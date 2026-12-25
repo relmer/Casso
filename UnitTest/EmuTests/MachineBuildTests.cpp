@@ -21,6 +21,7 @@
 #include "Shell/ShellInspectorHost.h"
 
 #include "../EhmTestHelper.h"
+#include "DeferredDiskIoQueue.h"
 #include "TestMachine.h"
 #include "Machines/MachineDefinition.h"
 
@@ -455,6 +456,41 @@ public:
         Assert::IsTrue   (FAILED (result.hr));
         Assert::AreEqual (std::string ("a.dsk"), result.path);
         Assert::AreEqual (std::wstring (L"The Wayback Machine is rewound to the past. Go live, then save again."), result.reason);
+    }
+
+
+    //  An insert that ends while an inspector save is waited for. The saved
+    //  disk's file is the one in the result, not the new disk's.
+    TEST_METHOD (InspectorSaveDuringAnInsert_HasTheSavedDisksPath)
+    {
+        CpuManager           cpuManager;
+        DeferredDiskIoQueue  io;
+        TestMachine          machine ("Apple2eEnhanced", TestMachine::Slots::DiskOnly);
+        ShellInspectorHost   host    (cpuManager, machine);
+        DiskImageStore     & store = machine.GetDiskStore();
+        InspectorSaveResult  result;
+        std::string          savedPath;
+
+
+
+        store.SetImageReader    ([] (const std::string &, vector<Byte> & bytes) { bytes.assign (NibbleFormat::kImageByteSize, 0x22); return S_OK; });
+        store.SetIdentityReader ([] (const std::string &) { return ImageIdentity(); });
+        store.SetFlushSink      ([&savedPath] (const std::string & path, const vector<Byte> &) { savedPath = path; return S_OK; });
+
+        AssertSucceeded (store.MountFromBytes (6, 0, "a.dsk", DiskFormat::Dsk, vector<Byte> (NibbleFormat::kImageByteSize)));
+
+        store.SetIoQueue (&io);
+        store.Mount (6, 0, "C:\\work\\b.dsk", [] (HRESULT, const MountDiagnosis &) {});
+        store.GetImage (6, 0)->MarkDirty();
+
+        result = host.SaveDrive (0);
+        store.SetIoQueue (nullptr);
+
+        AssertSucceeded  (result.hr);
+        Assert::AreEqual (std::string ("a.dsk"), savedPath);
+        Assert::IsTrue   (store.GetSourcePath (6, 0).ends_with ("b.dsk"), L"the insert ended during the save");
+        Assert::AreEqual (std::string ("a.dsk"), result.path);
+        Assert::IsFalse  (result.isPreservedCopy);
     }
 
 

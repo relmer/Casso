@@ -3,6 +3,7 @@
 #include "Shell/Components/ShellDisks.h"
 
 #include "Devices/Disk/ISavedImageDrive.h"
+#include "Devices/Disk/Store/DiskStoreMessages.h"
 #include "Devices/Disk/UnsavedDiskReport.h"
 #include "Shell/Components/ShellChrome.h"
 #include "Shell/Components/ShellDeskScene.h"
@@ -68,9 +69,19 @@ void ShellDisks::ReportRestoredImages (const std::vector<RestoredImage> & images
 
 void ShellDisks::ReportImage (const RestoredImage & image)
 {
+    RestoredImage                   question = image;
     std::unique_ptr<RestoredImage>  asked;
 
 
+
+    //  The new file isn't the one the drive is on.
+    if (image.file == RestoredImageFile::SavedFromHistory)
+    {
+        m_shell.m_chrome->PostNotice (DiskStoreMessages::FormatLaterChangesSaved (image.newPath));
+        return;
+    }
+
+    question.imageId = m_shell.m_machine.GetStorage().GetImageId (image.isHardDisk, image.slot, image.drive);
 
     if (!image.isInDrive || !image.newPath.empty())
     {
@@ -92,11 +103,11 @@ void ShellDisks::ReportImage (const RestoredImage & image)
     //  file, with no question.
     if (image.file == RestoredImageFile::Changed && m_shell.m_isUnattended)
     {
-        PostSavedChangeAnswer (image, ChangeAction::KeepHeld, true);
+        PostSavedChangeAnswer (question, ChangeAction::KeepHeld, true);
     }
     else if (image.file == RestoredImageFile::Changed && m_shell.m_hwnd != nullptr)
     {
-        asked = std::make_unique<RestoredImage> (image);
+        asked = std::make_unique<RestoredImage> (question);
 
         if (PostMessageW (m_shell.m_hwnd, (UINT) AppMessage::ShellSavedDiskAsk, 0, reinterpret_cast<LPARAM> (asked.get())))
         {
@@ -113,7 +124,7 @@ void ShellDisks::ReportImage (const RestoredImage & image)
     }
     else if (image.file == RestoredImageFile::FileNewer)
     {
-        ReportImageInMemory (image.isHardDisk, image.slot, image.drive, image.path, true);
+        ReportImageInMemory (image.isHardDisk, image.slot, image.drive, image.path, true, image.isCut);
     }
     else if (image.file == RestoredImageFile::LostInHistory)
     {
@@ -173,7 +184,7 @@ std::wstring ShellDisks::FormatMoved (const RestoredImage & image)
 
     if (image.file == RestoredImageFile::FileNewer)
     {
-        return ChangePrompt::FormatNewerFile (image.path, image.newPath);
+        return ChangePrompt::FormatNewerFile (image.path, image.newPath, image.isCut);
     }
 
     return std::format (L"Another program modified \"{}\". The disk in the drive was saved as \"{}\", and no changes were made to \"{}\".", file, copy, file);
@@ -199,6 +210,7 @@ std::wstring ShellDisks::FormatMoved (const UnsavedDiskReport & disk)
 
     image.path    = disk.path;
     image.newPath = disk.copyPath;
+    image.isCut   = disk.isCut;
     image.file    = disk.reason == ImageMoveReason::FileNewer     ? RestoredImageFile::FileNewer
                   : disk.reason == ImageMoveReason::NotWritten    ? RestoredImageFile::SavedBeside
                   : disk.reason == ImageMoveReason::FileNotOpened ? RestoredImageFile::Unavailable
@@ -486,9 +498,13 @@ void ShellDisks::ForgetLostImages()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDisks::ReportImageInMemory (bool isHardDisk, int slot, int drive, const std::string & path, bool isFileNewer)
+void ShellDisks::ReportImageInMemory (bool isHardDisk, int slot, int drive, const std::string & path, bool isFileNewer, bool isCut)
 {
-    PostHardDiskChange (AppMessage::ShellHardDiskLost, HardDiskImageChange { slot, drive, path, isHardDisk, isFileNewer });
+    uint64_t  imageId = m_shell.m_machine.GetStorage().GetImageId (isHardDisk, slot, drive);
+
+
+
+    PostHardDiskChange (AppMessage::ShellHardDiskLost, HardDiskImageChange { slot, drive, path, isHardDisk, isFileNewer, false, isCut, imageId });
 }
 
 
@@ -582,7 +598,7 @@ void ShellDisks::AskAboutSavedChange (const RestoredImage & image)
 void ShellDisks::PostSavedChangeAnswer (const RestoredImage & image, ChangeAction action, bool isUnattended)
 {
     m_shell.m_cpuManager.PostCommand (IDM_DISK_RESOLVE_SAVED,
-                                      std::format ("{} {} {} {} {}", image.isHardDisk ? 1 : 0, image.slot, image.drive, (int) action, image.path),
+                                      std::format ("{} {} {} {} {} {}", image.isHardDisk ? 1 : 0, image.slot, image.drive, (int) action, image.imageId, image.path),
                                       isUnattended);
 }
 
@@ -598,21 +614,31 @@ void ShellDisks::PostSavedChangeAnswer (const RestoredImage & image, ChangeActio
 //  disk from before. That disk was saved to a new file before the prompt if it had
 //  writes the first file didn't, and otherwise is saved to one here.
 //
+//  An answer about a disk that another one replaced is dropped. That disk was
+//  saved when it left the drive, so only an insert that doesn't happen is
+//  reported.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT ShellDisks::ResolveSavedChange (bool isHardDisk, int slot, int drive, int action, const std::string & path)
+HRESULT ShellDisks::ResolveSavedChange (bool isHardDisk, int slot, int drive, int action, uint64_t imageId, const std::string & path)
 {
-    HRESULT             hr       = S_OK;
-    MachineStorage    & storage  = m_shell.m_machine.GetStorage();
-    ISavedImageDrive  * target   = storage.FindImageDrive (isHardDisk, slot, drive);
-    bool                hasDisk  = target != nullptr && target->HasImage();
-    bool                isReload = action == (int) ChangeAction::ReloadInPlace;
+    HRESULT             hr         = S_OK;
+    MachineStorage    & storage    = m_shell.m_machine.GetStorage();
+    ISavedImageDrive  * target     = storage.FindImageDrive (isHardDisk, slot, drive);
+    bool                hasDisk    = target != nullptr && target->HasImage();
+    bool                isSameDisk = hasDisk && storage.GetImageId (isHardDisk, slot, drive) == imageId;
+    bool                isReload   = action == (int) ChangeAction::ReloadInPlace;
     std::string         saved;
     std::wstring        error;
 
 
 
-    CBREx (hasDisk, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
+    if (!isSameDisk && isReload)
+    {
+        m_shell.m_chrome->PostNotice (L"The disk could not be inserted.");
+    }
+
+    CBREx (isSameDisk, HRESULT_FROM_WIN32 (hasDisk ? ERROR_MEDIA_CHANGED : ERROR_NOT_FOUND));
 
     if (isReload)
     {

@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Debugger/CassoCommandReference.h"
+#include "Debugger/CommandModeHelp.h"
 #include "Debugger/DebugHandlerSet.h"
 #include "HandlerTestRig.h"
 
@@ -204,6 +205,18 @@ namespace DebuggerTests
                 Assert::IsNotNull (entry);
                 Assert::IsTrue    (std::string (entry->syntax).ends_with (" file"));
             }
+        }
+
+
+
+        TEST_METHOD (LoadStatesHelpHasTheRewoundMachine)
+        {
+            std::string  line;
+
+
+
+            Assert::IsTrue   (CommandModeHelp::TryDescribe (CommandMode::AppleWin, "LOADSTATE", line));
+            Assert::AreEqual (std::string ("LOADSTATE file: Replace the whole machine, disks included, with one a state file holds. LOADSTATE is declined while the machine is rewound. Go live first"), line);
         }
     };
 }

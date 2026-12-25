@@ -11,6 +11,7 @@
 #include "Shell/Components/ShellSettings.h"
 #include "Shell/EmulatorShell.h"
 #include "Shell/EmulatorShellInternal.h"
+#include "Shell/ShellDebugger.h"
 #include "Ui/Dialogs/DialogDefinition.h"
 #include "Ui/Settings/SettingsSheet.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
@@ -432,24 +433,47 @@ void EmulatorUpdaterHost::StopSharedCheckTimer()
 //  their files, so the update isn't installed. It isn't installed over a disk
 //  whose writes are in no file, either.
 //
+//  A disk inspector's edits are saved by a CPU thread command, and none runs
+//  during an install, so with unsaved edits the update isn't installed.
+//
+//  A search through history is one CPU thread command, and can take longer than
+//  the limit, so it is stopped first, as at exit.
+//
 //  The disk store's token is released after the saves. The CPU thread needs it
 //  when the deploy fails or the window closes. After a failed save,
 //  DeploySave::Resume releases it.
 //
+//  The window can be destroyed while a file dialog of SaveImagesForDeploy is
+//  open. The CPU thread has ended then, the exit has moved the token to this
+//  thread, and the update isn't installed. DeploySave::Resume releases the
+//  token here too.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT EmulatorUpdaterHost::PrepareForDeploy()
+HRESULT EmulatorUpdaterHost::PrepareForDeploy (UpdateFailure & outFailure)
 {
-    HRESULT           hr    = S_OK;
-    DiskImageStore  & store = m_shell.m_machine.GetDiskStore();
+    HRESULT           hr       = S_OK;
+    DiskImageStore  & store    = m_shell.m_machine.GetDiskStore();
+    bool              hasEdits = m_shell.HasInspectorEdits();
+    bool              isHeld   = false;
 
 
+
+    outFailure   = UpdateFailure::None;
+    m_deploySave = DeployFlushResult();
+
+    CBRFEx (!hasEdits, HRESULT_FROM_WIN32 (ERROR_BUSY), outFailure = UpdateFailure::InspectorEdits);
+
+    m_shell.m_debugger->GetHistory().StopForExit();
 
     hr = m_shell.m_deploySave.SaveAtLive (m_shell.m_cpuManager, store, kDeployTimeoutMs, m_deploySave);
-    CHR (hr);
+    CHRF (hr, outFailure = m_deploySave.failure);
 
     hr = m_shell.m_disks->SaveImagesForDeploy();
-    CHR (hr);
+    CHRF (hr, outFailure = UpdateFailure::DiskNotSaved);
+
+    isHeld = m_shell.m_cpuManager.IsHeldForDeploy();
+    CBRFEx (isHeld, E_UNEXPECTED, outFailure = UpdateFailure::MachineNotStopped);
 
     store.GetThreadOwnership().Release();
 
@@ -471,6 +495,8 @@ Error:
 
 void EmulatorUpdaterHost::ResumeAfterDeploy()
 {
+    m_shell.m_debugger->GetHistory().ResumeAfterStop();
+
     DeploySave::Resume (m_shell.m_cpuManager, m_shell.m_machine.GetDiskStore(), m_deploySave);
 }
 

@@ -4,6 +4,7 @@
 #include "Ui/Debugger/DebuggerStatusText.h"
 
 #include "Debugger/AppleWinFormatter.h"
+#include "Debugger/TraceInterruptMarks.h"
 #include "Debugger/TraceRowText.h"
 #include "Core/TextEncoding.h"
 
@@ -50,6 +51,10 @@ void TracePane::Configure()
 
 void TracePane::SetColumns()
 {
+    std::vector<DxuiListView::Column>  columns;
+
+
+
     if (m_layout == TraceLayout::GSSquared)
     {
         m_list->SetColumns ({ { L"Cycle",       0, false, DxuiTextHAlign::Left },
@@ -66,16 +71,94 @@ void TracePane::SetColumns()
     }
     else
     {
-        m_list->SetColumns ({ { L"Cycles",      0, false, DxuiTextHAlign::Left },
-                              { L"PC",          0, false, DxuiTextHAlign::Left },
-                              { L"Bytes",       0, false, DxuiTextHAlign::Left },
-                              { L"Label",       0, false, DxuiTextHAlign::Left },
-                              { L"Instruction", 0, false, DxuiTextHAlign::Left },
-                              { L"Registers",   0, false, DxuiTextHAlign::Left },
-                              { L"Access",      0, false, DxuiTextHAlign::Left } });
+        for (size_t c = 0; c < TraceColumns::kCount; c++)
+        {
+            columns.push_back ({ TraceColumns::GetTitle ((TraceColumn) c), 0, false, DxuiTextHAlign::Left });
+        }
+
+        m_list->SetColumns (std::move (columns));
     }
 
-    m_list->SetColumnVisible (TraceRowText::GetBytesColumn (m_layout), IsShowingBytes());
+    ApplyColumns();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TracePane::ApplyColumns
+//
+//  All of GSSquared's columns are visible but the bytes, hidden at first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TracePane::ApplyColumns()
+{
+    std::vector<bool>  visible;
+
+
+
+    m_markColumn = TraceRowText::GetMarkColumn (m_layout);
+
+    if (m_layout == TraceLayout::GSSquared)
+    {
+        m_list->SetColumnVisible (TraceRowText::kGsBytesColumn, m_showGsBytes);
+        return;
+    }
+
+    for (const TraceColumns::Place & place : m_columns.GetPlaces())
+    {
+        m_list->SetColumnVisible ((size_t) place.column, place.isShown);
+    }
+
+    m_list->SetColumnOrder (m_columns.GetOrder());
+
+    for (size_t c = 0; c < TraceColumns::kCount; c++)
+    {
+        visible.push_back (m_columns.IsShown ((TraceColumn) c));
+    }
+
+    m_markColumn = TraceRowText::GetMarkColumn (m_layout, visible);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TracePane::SetTraceColumns
+//
+//  The rows are set again, since the marker and the marks' words are in the
+//  first visible column.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TracePane::SetTraceColumns (const TraceColumns & columns)
+{
+    m_columns = columns;
+
+    ApplyColumns();
+    m_list->SetVirtualRowCount ((int) (m_total + m_next.size()));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TracePane::GetFirstColumn
+//
+//  The column the PC's marker and the marks' words are in.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t TracePane::GetFirstColumn() const
+{
+    return m_layout == TraceLayout::GSSquared ? 0 : (size_t) m_columns.GetShown().front();
 }
 
 
@@ -314,6 +397,7 @@ void TracePane::ProvideRow (int row, std::vector<DxuiListView::Cell> & out) cons
     const TraceRecord      * record   = nullptr;
     std::string              bytes;
     TraceRowText::Cells      cells;
+    size_t                   first    = GetFirstColumn();
     size_t                   c        = 0;
     bool                     isStart  = false;
     bool                     isEnd    = false;
@@ -348,11 +432,11 @@ void TracePane::ProvideRow (int row, std::vector<DxuiListView::Cell> & out) cons
 
         AddColors (out, m_layout, m_colors);
 
-        out[0].icon = m_blankMarker;
+        out[first].icon = m_blankMarker;
 
         if (index == m_total)
         {
-            out[0].icon = (m_isAtBreakpoint && m_stopIcon != nullptr) ? m_stopIcon : m_pcMarker;
+            out[first].icon = (m_isAtBreakpoint && m_stopIcon != nullptr) ? m_stopIcon : m_pcMarker;
 
             for (DxuiListView::Cell & cell : out)
             {
@@ -370,38 +454,41 @@ void TracePane::ProvideRow (int row, std::vector<DxuiListView::Cell> & out) cons
 
     record = &m_entries[(size_t) (index - m_first)];
 
-    //  An instruction history could not replay, or is replaying now.
-    out[0].icon = m_blankMarker;
+    out[first].icon = m_blankMarker;
 
+    //  An instruction history could not replay, or is replaying now. The
+    //  text is in the first column when the instruction's is hidden.
     if (!record->isAvailable)
     {
+        code           = m_list->IsColumnVisible (code) ? code : first;
         out[code].text = record->isRebuilding ? L"Rebuilding from history" : L"Not available: history could not be replayed here";
         out[code].dim  = true;
         return;
     }
 
     //  The same text a search of all of history matches.
-    TraceRowText::GetCells (*record, m_layout, cells);
+    TraceRowText::GetCells (*record, m_layout, cells, m_markColumn);
 
     for (c = 0; c < columns; c++)
     {
         out[c].text = std::move (cells[c]);
     }
 
-    AddColors (out, m_layout, m_colors);
+    AddColors    (out, m_layout, m_colors);
+    AddMarkColor (*record, out[m_markColumn]);
 
     //  The rows HISTORY SAVE ... MARKS saves from and to.
     isStart = m_markStart.has_value() && *m_markStart == record->cycles;
     isEnd   = m_markEnd.has_value()   && *m_markEnd   == record->cycles;
 
-    //  The word follows the cycle count, so the counts of the mark rows line
+    //  The word follows the cell's text, so the text of the mark rows lines
     //  up with every other row's.
     if (isStart || isEnd)
     {
-        word         = isStart ? L"Start" : L"End";
-        out[0].text += L"  ";
-        out[0].colorRanges.push_back ({ (int) out[0].text.size(), (int) (out[0].text.size() + word.size()), m_markWord });
-        out[0].text += word;
+        word             = isStart ? L"Start" : L"End";
+        out[first].text += L"  ";
+        out[first].colorRanges.push_back ({ (int) out[first].text.size(), (int) (out[first].text.size() + word.size()), m_markWord });
+        out[first].text += word;
 
         for (DxuiListView::Cell & cell : out)
         {
@@ -422,7 +509,11 @@ void TracePane::ProvideRow (int row, std::vector<DxuiListView::Cell> & out) cons
 
 void TracePane::AddColors (std::vector<DxuiListView::Cell> & row, TraceLayout layout, const DebuggerTextColors::Set & colors)
 {
-    if (colors.syntax.address == 0 || row.size() < TraceRowText::GetColumnCount (layout))
+    size_t  last = (layout == TraceLayout::GSSquared) ? TraceRowText::kGsLabelColumn : TraceRowText::kCassoInstructionColumn;
+
+
+
+    if (colors.syntax.address == 0 || row.size() <= last)
     {
         return;
     }
@@ -451,12 +542,36 @@ void TracePane::AddColors (std::vector<DxuiListView::Cell> & row, TraceLayout la
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TracePane::AddMarkColor
+//
+//  The interrupt marks are the last text in the cell.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TracePane::AddMarkColor (const TraceRecord & record, DxuiListView::Cell & cell) const
+{
+    size_t  length = TraceInterruptMarks::GetText (record).size();
+
+
+
+    if (length != 0 && m_colors.annotation != 0)
+    {
+        cell.colorRanges.push_back ({ (int) (cell.text.size() - length), (int) cell.text.size(), m_colors.annotation });
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TracePane::GetKeyAction
 //
 //  Single keys, so the pane steps and runs with no chord: Space, O and R step
 //  into, over and out, Enter runs, T turns tracing off and on, B shows and
-//  hides the bytes, and S saves the trace. A key with Ctrl or Alt is left to
-//  the window.
+//  hides the bytes, C chooses the columns, and S saves the trace. A key with
+//  Ctrl or Alt is left to the window.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -475,6 +590,7 @@ TracePane::KeyAction TracePane::GetKeyAction (WPARAM vk, bool ctrl, bool alt, bo
     case VK_RETURN: return KeyAction::Run;
     case 'T':       return KeyAction::ToggleTrace;
     case 'B':       return KeyAction::ToggleBytes;
+    case 'C':       return KeyAction::ChooseColumns;
     case 'S':       return KeyAction::Save;
     default:        return KeyAction::None;
     }
@@ -495,13 +611,14 @@ TracePane::KeyAction TracePane::GetKeyAction (WPARAM vk, bool ctrl, bool alt, bo
 
 std::vector<KeyHintLine::Pair> TracePane::GetKeyPairs()
 {
-    return { { L"Space",  L"step into",    (int) KeyAction::StepInto    },
-             { L"O",      L"step over",    (int) KeyAction::StepOver    },
-             { L"R",      L"step out",     (int) KeyAction::StepOut     },
-             { L"Enter",  L"run",          (int) KeyAction::Run         },
-             { L"T",      L"trace on/off", (int) KeyAction::ToggleTrace },
-             { L"B",      L"bytes",        (int) KeyAction::ToggleBytes },
-             { L"S",      L"save",         (int) KeyAction::Save        } };
+    return { { L"Space",  L"step into",    (int) KeyAction::StepInto      },
+             { L"O",      L"step over",    (int) KeyAction::StepOver      },
+             { L"R",      L"step out",     (int) KeyAction::StepOut       },
+             { L"Enter",  L"run",          (int) KeyAction::Run           },
+             { L"T",      L"trace on/off", (int) KeyAction::ToggleTrace   },
+             { L"B",      L"bytes",        (int) KeyAction::ToggleBytes   },
+             { L"C",      L"columns",      (int) KeyAction::ChooseColumns },
+             { L"S",      L"save",         (int) KeyAction::Save          } };
 }
 
 
@@ -529,16 +646,23 @@ std::wstring TracePane::GetKeyHint()
 //
 //  TracePane::ToggleBytes
 //
+//  The bytes can't be hidden while they are the only column.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void TracePane::ToggleBytes()
 {
-    bool  & isShown = (m_layout == TraceLayout::GSSquared) ? m_showGsBytes : m_showBytes;
+    if (m_layout == TraceLayout::GSSquared)
+    {
+        m_showGsBytes = !m_showGsBytes;
+        ApplyColumns();
+        return;
+    }
 
-
-
-    isShown = !isShown;
-    m_list->SetColumnVisible (TraceRowText::GetBytesColumn (m_layout), isShown);
+    if (m_columns.SetShown (TraceColumn::Bytes, !IsShowingBytes()))
+    {
+        SetTraceColumns (m_columns);
+    }
 }
 
 

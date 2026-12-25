@@ -5,6 +5,7 @@
 #include "Devices/Disk/ClientWorkQueue.h"
 #include "Devices/Disk/Containers/TwoImgContainer.h"
 #include "Devices/Disk/ExternalChangePolicy.h"
+#include "Devices/Disk/HistoryEnd.h"
 #include "Devices/Disk/IDiskIoQueue.h"
 #include "Devices/Disk/PreservedCopy.h"
 #include "Devices/Disk/Store/BayFileAccess.h"
@@ -12,6 +13,7 @@
 #include "Devices/Disk/Store/BayQuestionPoster.h"
 #include "Devices/Disk/Store/ChangeInbox.h"
 #include "Devices/Disk/Store/DiskBayTable.h"
+#include "Devices/Disk/Store/DiskChangesInFlight.h"
 #include "Devices/Disk/Store/DiskStoreHooks.h"
 #include "Devices/Disk/Store/DiskStoreInterfaces.h"
 #include "Devices/Disk/Store/DiskStoreMessages.h"
@@ -308,14 +310,16 @@ bool DiskFlusher::RescueOnTheWayOut (Entry & entry, const string & original, boo
 //  DiskFlusher::WriteRescuedDisk
 //
 //  Writes the disk to the file the user picked at exit. This fails for the
-//  file of a disk in another drive, as in SaveAnswerCopy.
+//  file of a disk in another drive, as in SaveAnswerCopy. The bay moves onto
+//  the file, so the next launch opens it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT DiskFlusher::WriteRescuedDisk (Entry & entry, const string & chosen)
 {
     HRESULT       hr         = S_OK;
-    string        written;
+    HRESULT       hrRepoint  = S_OK;
+    string        written    = chosen;
     bool          isNative   = false;
     int           otherSlot  = -1;
     int           otherDrive = -1;
@@ -335,15 +339,21 @@ HRESULT DiskFlusher::WriteRescuedDisk (Entry & entry, const string & chosen)
     {
         hr = CommitFile (chosen, held, CommitMode::Replace);
         CHR (hr);
-
-        entry.image->MarkSaved (held);
-        entry.sharedState.SetOnlyInMemory (false);
     }
     else
     {
-        hr = WriteWozCopy (entry, chosen, written);
+        hr = WriteWozCopy (entry, chosen, held, written);
         CHR (hr);
+
+        entry.image->ConvertToWoz();
     }
+
+    entry.image->MarkSaved (held);
+    entry.sharedState.SetOnlyInMemory (false);
+    entry.sharedState.SetPreservedPath (string());
+
+    hrRepoint = m_repoint.RepointBayToFile (entry.slot, entry.drive, written, m_files.ReadIdentity (written));
+    IGNORE_RETURN_VALUE (hrRepoint, S_OK);
 
 Error:
     return hr;
@@ -403,29 +413,23 @@ bool DiskFlusher::AskBeforeEject (Entry & entry, const FlushOutcome & outcome)
 //  file with that format's extension would misstate its contents. Another
 //  file at the .woz name is not replaced; see DiskFileOps::CommitWozCopy.
 //
-//  IT BECOMES THE RECOVERY COPY, marked as reported, because the user chose
-//  where it went. The bay stays on its file, and at a later save that cannot
-//  be stored either, this copy is current and nothing is written.
+//  outBytes and outPath are the file's contents and its path.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT DiskFlusher::WriteWozCopy (Entry & entry, const string & path, string & outPath)
+HRESULT DiskFlusher::WriteWozCopy (Entry & entry, const string & path, vector<Byte> & outBytes, string & outPath)
 {
-    HRESULT       hr = S_OK;
-    vector<Byte>  wozBytes;
+    HRESULT  hr = S_OK;
 
 
 
     outPath = fs::path (path).replace_extension (".woz").string();
 
-    hr = WozLoader::Serialize (*entry.image, wozBytes);
+    hr = WozLoader::Serialize (*entry.image, outBytes);
     CHR (hr);
 
-    hr = m_files.GetFileOps().CommitWozCopy (path, wozBytes, outPath);
+    hr = m_files.GetFileOps().CommitWozCopy (path, outBytes, outPath);
     CHR (hr);
-
-    entry.sharedState.SetRecovery (outPath, entry.image->GetImageId(), entry.image->GetTrackGenerations(), m_files.ReadIdentity (outPath));
-    entry.sharedState.MarkSaveFailureReported (outPath);
 
 Error:
     return hr;
@@ -932,12 +936,66 @@ void DiskFlusher::Save (Entry & entry, FlushMoment moment, SaveDone done)
         m_waiting[imageId];
         StartSave (entry, moment, std::move (done));
     }
+    else if (step == BayStep::CheckCopy)
+    {
+        CheckCopy (entry, moment, std::move (done));
+    }
     else if (done)
     {
         //  Behind live an explicit save isn't run. See BayPolicy.
         outcome.saveError = (step == BayStep::Fail) ? HRESULT_FROM_WIN32 (ERROR_BUSY) : S_OK;
         done (outcome.saveError, outcome);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::CheckCopy
+//
+//  The save of a clean disk whose writes are in a copy only. With the copy gone
+//  or changed, the save starts over with the disk dirty and writes another one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskFlusher::CheckCopy (Entry & entry, FlushMoment moment, SaveDone done)
+{
+    DiskFileOps         ops      = m_files.GetFileOps();
+    uint64_t            imageId  = entry.image->GetImageId();
+    string              path     = entry.sharedState.GetPreservedPath();
+    ImageIdentity       written  = entry.sharedState.GetPreservedIdentity();
+    shared_ptr<bool>    isIntact = std::make_shared<bool> (true);
+    SaveRequest         request  { moment, std::move (done), nullptr, IsUnattended() };
+
+
+
+    DeferSaves (imageId);
+
+    m_hooks.ioQueue->Post ([ops, path, written, isIntact] { *isIntact = ops.IsCopyIntact (path, written); },
+                           [this, imageId, isIntact, request]
+    {
+        Entry                     * bay     = m_bays.FindImage (imageId);
+        std::vector<SaveRequest>    waiting { request };
+
+
+
+        if (bay == nullptr || *isIntact)
+        {
+            FinishSave (imageId, S_OK, FlushOutcome(), waiting.front().done);
+        }
+        else
+        {
+            bay->sharedState.SetPreservedLost();
+            bay->image->MarkDirty();
+
+            waiting.insert (waiting.end(), m_waiting[imageId].begin(), m_waiting[imageId].end());
+            m_waiting.erase (imageId);
+            StartWaitingSaves (imageId, waiting);
+        }
+    });
 }
 
 
@@ -1032,6 +1090,7 @@ BaySituation DiskFlusher::MakeSave (const Entry & entry, FlushMoment moment) con
     situation.moment           = moment;
     situation.isDirty          = entry.image->IsDirty();
     situation.isOnlyInMemory   = state.IsOnlyInMemory();
+    situation.hasCopy          = state.IsPreservedWritten();
     situation.isFileReadOnly   = IsFileReadOnly (entry);
     situation.isFileNewer      = state.IsFileNewer();
     situation.isProtected      = entry.image->IsWriteProtected();
@@ -1459,6 +1518,10 @@ void DiskFlusher::CompleteSave (const shared_ptr<SaveJob> & job)
 //  Only for a bay that had an identity to begin with, so a mount from bytes
 //  does not acquire one by being saved.
 //
+//  WHEN THE STAT AFTER THE WRITE FAILS, the bay has the identity from before the
+//  save. The next save then finds a difference and writes a copy. With no
+//  identity it would write over the file with no check.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskFlusher::RecordSave (Entry & entry, const SaveJob & job)
@@ -1478,7 +1541,7 @@ void DiskFlusher::RecordSave (Entry & entry, const SaveJob & job)
 
     if (job.recorded.recorded)
     {
-        entry.sharedState.SetIdentity (job.after);
+        entry.sharedState.SetIdentity (job.after.recorded ? job.after : job.recorded);
     }
 }
 
@@ -1691,7 +1754,7 @@ void DiskFlusher::FinishPreserve (const shared_ptr<SaveJob> & job, const string 
     else if (entry != nullptr)
     {
         //  On disk under a separate name, so the bay has nothing unsaved.
-        entry->sharedState.SetPreservedWritten (true);
+        entry->sharedState.SetPreservedWritten (identity);
         entry->image->SetSourceCrcMismatch (false);
         m_bays.MarkStatusChanged();
 
@@ -2413,59 +2476,85 @@ void DiskFlusher::SaveLoadedImage (Entry & entry, const string & path, CopyDone 
 //
 //  DiskFlusher::WriteDiskCopy
 //
+//  A copy this mount wrote, at `path`, is written again. It has to be as it was
+//  written, and in no other drive. Any other file at `path` is another
+//  program's or another disk's, so the copy goes to a new file.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskFlusher::WriteDiskCopy (Entry & entry, const string & path, const vector<Byte> & source, const vector<uint64_t> & generations, CopyDone done)
 {
-    shared_ptr<vector<Byte>>   bytes     = std::make_shared<vector<Byte>> (source);
-    shared_ptr<string>         target    = std::make_shared<string> (path);
-    shared_ptr<HRESULT>        hrWrite   = std::make_shared<HRESULT> (S_OK);
-    shared_ptr<ImageIdentity>  identity  = std::make_shared<ImageIdentity>();
-    DiskFileOps                ops       = m_files.GetFileOps();
-    string                     imagePath = entry.path;
-    string                     stamp     = PreservedCopy::MakeStamp (m_hooks.timestamp ? m_hooks.timestamp() : time (nullptr));
-    int                        slot      = entry.slot;
-    int                        drive     = entry.drive;
-    uint64_t                   imageId   = entry.image->GetImageId();
-
-
-
-    m_hooks.ioQueue->Post ([ops, bytes, target, hrWrite, identity, imagePath, stamp]
+    struct CopyJob
     {
-        if (target->empty())
+        int            slot        = 0;
+        int            drive       = 0;
+        uint64_t       imageId     = 0;
+        string         imagePath;
+        string         stamp;
+        string         target;
+        bool           isEarlier   = false;
+        ImageIdentity  copyIdentity;
+        vector<Byte>   bytes;
+        HRESULT        hr          = S_OK;
+        ImageIdentity  after;
+    };
+
+
+
+    shared_ptr<CopyJob>        job         = std::make_shared<CopyJob>();
+    const MountedImageState  & state       = entry.sharedState;
+    DiskFileOps                ops         = m_files.GetFileOps();
+    int                        otherSlot   = -1;
+    int                        otherDrive  = -1;
+    bool                       isElsewhere = m_bays.IsFileInAnotherBay (path, entry.slot, entry.drive, otherSlot, otherDrive);
+
+
+
+    job->slot         = entry.slot;
+    job->drive        = entry.drive;
+    job->imageId      = entry.image->GetImageId();
+    job->imagePath    = entry.path;
+    job->stamp        = PreservedCopy::MakeStamp (m_hooks.timestamp ? m_hooks.timestamp() : time (nullptr));
+    job->target       = isElsewhere ? string() : path;
+    job->isEarlier    = !isElsewhere && state.IsPreservedWritten() && MountedImageState::IsSamePath (path, state.GetPreservedPath());
+    job->copyIdentity = state.GetPreservedIdentity();
+    job->bytes        = source;
+
+    m_hooks.ioQueue->Post ([job, ops]
+    {
+        if (job->isEarlier && ops.IsCopyIntact (job->target, job->copyIdentity))
         {
-            *hrWrite = ops.FindFreePreservedPath (imagePath, stamp, *target);
+            job->hr = ops.Commit (job->target, job->bytes, CommitMode::Replace);
+        }
+        else
+        {
+            job->hr = ops.WriteNewPreservedCopy (job->imagePath, job->stamp, job->bytes, job->target);
         }
 
-        if (SUCCEEDED (*hrWrite))
+        if (SUCCEEDED (job->hr))
         {
-            *hrWrite = ops.Commit (*target, *bytes, CommitMode::Replace);
-        }
-
-        if (SUCCEEDED (*hrWrite))
-        {
-            *identity = ops.ReadIdentity (*target);
+            job->after = ops.ReadIdentity (job->target);
         }
     },
-    [this, bytes, target, hrWrite, identity, slot, drive, imageId, generations, done]
+    [this, job, generations, done]
     {
-        Entry  * bay = m_bays.FindBay (slot, drive, imageId);
+        Entry  * bay = m_bays.FindBay (job->slot, job->drive, job->imageId);
 
 
 
-        if (SUCCEEDED (*hrWrite))
+        if (SUCCEEDED (job->hr))
         {
-            NoteWritten (imageId, generations);
+            NoteWritten (job->imageId, generations);
         }
 
-        if (bay != nullptr && SUCCEEDED (*hrWrite))
+        if (bay != nullptr && SUCCEEDED (job->hr))
         {
-            ApplyWritten (*bay->image, *bytes, generations);
+            ApplyWritten (*bay->image, job->bytes, generations);
         }
 
         if (done)
         {
-            done (*hrWrite, *target, *identity);
+            done (job->hr, job->target, job->after);
         }
     });
 }
@@ -3273,6 +3362,7 @@ void DiskFlusher::FlushAllForClose (bool isCopyAllowed, std::vector<UnsavedDiskR
             Entry                    & entry   = m_bays.GetBay (slot, drive);
             const MountedImageState  & state   = entry.sharedState;
             UnsavedDiskReport          report  { entry.path, std::string() };
+            bool                       isCut   = state.IsHistoryCut() || m_isBehindLive;
             ImageIdentity              before  = state.GetIdentity();
             bool                       isNewer = state.IsFileNewer() || state.IsHistoryCut() || m_isBehindLive;
             HRESULT                    hr      = FlushEntry (entry, moment);
@@ -3300,6 +3390,7 @@ void DiskFlusher::FlushAllForClose (bool isCopyAllowed, std::vector<UnsavedDiskR
             if (report.IsSaved())
             {
                 report.reason = FindMoveReason (report.path, before, isNewer);
+                report.isCut  = isCut;
             }
 
             if (FAILED (hr) || report.IsSaved())
@@ -3419,6 +3510,10 @@ void DiskFlusher::SaveAllUnlessHeld()
 //  runs out the step goes ahead: the save in flight writes the bytes taken
 //  here, and one queued behind it is skipped.
 //
+//  AN INSERT IN PROGRESS ENDS FIRST, so it is a change to the machine at live. One
+//  that ended after the step would replace a disk from the past. An insert that
+//  takes longer than the wait is canceled.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskFlusher::SaveBeforeHistory()
@@ -3431,6 +3526,8 @@ void DiskFlusher::SaveBeforeHistory()
 
 
     ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_changes.FinishAll (s_kLeaveLiveTimeoutMs, MountFailure::BehindLive);
 
     m_livePosition = (m_hooks.position != nullptr) ? *m_hooks.position : 0;
 
@@ -3518,7 +3615,7 @@ void DiskFlusher::NoteBehindLive()
 //  One left at an earlier point, where the user discarded the history after it,
 //  is dirty, and the next save writes it.
 //
-//  The user is notified of a disk whose writes from live are in no file.
+//  A disk whose writes from live are in no file is reported through the hooks.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -3536,12 +3633,14 @@ void DiskFlusher::ReturnToLive()
     {
         m_isBehindLive = false;
 
-        std::erase_if (m_unsavedAtLeave, [this] (const UnsavedDisk & disk) { return IsBackInBay (disk); });
         lost = TakeUnsavedAtLeave();
 
         for (const UnsavedDisk & disk : lost)
         {
-            EhmNotifyUser (DiskStoreMessages::FormatLaterChangesLostMessage (disk.path).c_str());
+            if (m_hooks.lostWriteSink)
+            {
+                m_hooks.lostWriteSink (disk.slot, disk.drive, disk.path);
+            }
         }
 
         for (slot = 0; slot < DiskBayTable::kSlotCount; slot++)
@@ -3579,6 +3678,34 @@ void DiskFlusher::ReturnToLive()
         m_liveDisks.clear();
         m_writeEnds.SetBehindLive (false);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::IsLiveVersion
+//
+//  A write open on a flux track was committed by the save at live, so it is
+//  committed ahead of the comparison.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskFlusher::IsLiveVersion (Entry & entry) const
+{
+    DiskTrackSnapshot  now;
+
+
+
+    entry.image->CommitPendingWrite();
+    now.Capture (*entry.image, nullptr);
+
+    return std::ranges::any_of (m_liveDisks, [&entry, &now] (const LiveDisk & live)
+    {
+        return live.imageId == entry.image->GetImageId() && live.tracks.HasSameTracks (now);
+    });
 }
 
 
@@ -3673,9 +3800,12 @@ Error:
 //  A save from live that is in flight here can put later writes in the file, so
 //  its disk counts as one that differs.
 //
+//  When the later history was discarded, a disk with every write from live goes
+//  to its file. That can be the case only when the save at live failed.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DiskFlusher::LeaveNewerFiles()
+bool DiskFlusher::LeaveNewerFiles (HistoryEnd end)
 {
     bool  isAny = false;
 
@@ -3690,8 +3820,14 @@ bool DiskFlusher::LeaveNewerFiles()
             Entry  & entry    = m_bays.GetBay (slot, drive);
             bool     hasBay   = entry.mounted && entry.image != nullptr && !entry.path.empty();
             bool     isSaving = hasBay && IsSaving (entry.image->GetImageId());
+            bool     isLive   = hasBay && end == HistoryEnd::Discarded && IsLiveVersion (entry);
 
 
+
+            if (isLive)
+            {
+                continue;
+            }
 
             //  ReturnToLive marks a disk clean that matches the bytes from
             //  before the save.
@@ -3703,7 +3839,7 @@ bool DiskFlusher::LeaveNewerFiles()
             if (hasBay && (isSaving || !IsSameAsFile (entry)))
             {
                 entry.sharedState.SetFileNewer (true);
-                entry.sharedState.SetHistoryCut (true);
+                entry.sharedState.SetHistoryCut (end == HistoryEnd::NotReplayed);
                 entry.image->MarkDirty();
 
                 isAny = true;
@@ -3810,12 +3946,7 @@ HRESULT DiskFlusher::SaveUnsavedDisk (const UnsavedDisk & disk)
         }
         else
         {
-            wait->hr = ops.FindFreePreservedPath (disk.path, stamp, *target);
-        }
-
-        if (!disk.isWoz && SUCCEEDED (wait->hr))
-        {
-            wait->hr = ops.Commit (*target, disk.bytes, CommitMode::Replace);
+            wait->hr = ops.WriteNewPreservedCopy (disk.path, stamp, disk.bytes, *target);
         }
     },
     [wait] { wait->isDone = true; });
@@ -3841,13 +3972,16 @@ Error:
 
 std::vector<DiskFlusher::UnsavedDisk> DiskFlusher::TakeUnsavedAtLeave()
 {
-    HRESULT                         hr      = S_OK;
-    const std::vector<UnsavedDisk>  unsaved = m_unsavedAtLeave;
-    std::vector<UnsavedDisk>        lost;
+    HRESULT                   hr = S_OK;
+    std::vector<UnsavedDisk>  unsaved;
+    std::vector<UnsavedDisk>  lost;
 
 
 
     ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    std::erase_if (m_unsavedAtLeave, [this] (const UnsavedDisk & disk) { return IsBackInBay (disk); });
+    unsaved = m_unsavedAtLeave;
 
     for (const UnsavedDisk & disk : unsaved)
     {

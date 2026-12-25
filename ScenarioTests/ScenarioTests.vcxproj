@@ -289,6 +289,7 @@
     <ClCompile Include="..\UnitTest\EmuTests\InlineWorkQueue.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\OwnerThreadStandIn.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\EmbeddedMachineJson.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\FakeDiskFileIo.cpp" />
     <ClCompile Include="ExeManifestTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\TestMachine.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\FixtureRomSource.cpp" />

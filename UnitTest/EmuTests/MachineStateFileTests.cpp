@@ -211,7 +211,7 @@ public:
 
         Load (target, bytes);
 
-        Assert::AreEqual<size_t> (readsBefore, targetLog.reads,   L"the load read no image file");
+        Assert::AreEqual<size_t> (readsBefore + 1, targetLog.reads, L"the load read the image file once, to compare it");
         Assert::AreEqual<size_t> (0,           targetLog.flushes, L"the load wrote no image file");
         Assert::IsTrue (Take (target).disk == savedDisk, L"the disk is the one the state holds");
 

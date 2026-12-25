@@ -76,6 +76,26 @@ bool HostFileVersions::IsCurrent (IDiskFileIo & fileIo, const std::string & path
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  HostFileVersions::IsChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool HostFileVersions::IsChanged (IDiskFileIo & fileIo, const std::string & path) const
+{
+    FileStamp  now   = ReadStamp (fileIo, path);
+    auto       found = m_files.find (GetHostPath (path));
+
+
+
+    return found != m_files.end() && (found->second.stamp.sizeBytes != now.sizeBytes || found->second.stamp.modifiedUnix != now.modifiedUnix);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  HostFileVersions::GetHostPath
 //
 ////////////////////////////////////////////////////////////////////////////////

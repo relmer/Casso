@@ -202,6 +202,7 @@
     <ClCompile Include="Update\Deflate.cpp" />
     <ClCompile Include="Update\Inflate.cpp" />
     <ClCompile Include="Update\InstallTypeDetector.cpp" />
+    <ClCompile Include="Update\DeployWait.cpp" />
     <ClCompile Include="Update\MsixPackageDeployer.cpp" />
     <ClCompile Include="Update\ReleaseInfo.cpp" />
     <ClCompile Include="Update\ReleaseNotesExtractor.cpp" />
@@ -362,6 +363,7 @@
     <ClCompile Include="Ui\Debugger\MemoryFileDialog.cpp" />
     <ClCompile Include="Ui\Debugger\TraceRangePanel.cpp" />
     <ClCompile Include="Ui\Debugger\TraceSaveDialog.cpp" />
+    <ClCompile Include="Ui\Debugger\TraceColumnsDialog.cpp" />
     <ClCompile Include="Ui\Debugger\SourceSyntax.cpp" />
     <ClCompile Include="Ui\Debugger\ConsoleHistory.cpp" />
     <ClCompile Include="Ui\Debugger\ConsoleLinks.cpp" />
@@ -500,6 +502,8 @@
     <ClCompile Include="Debugger\TraceController.cpp" />
     <ClCompile Include="Debugger\TraceFindProgress.cpp" />
     <ClCompile Include="Debugger\TraceFinder.cpp" />
+    <ClCompile Include="Debugger\TraceInterruptMarks.cpp" />
+    <ClCompile Include="Debugger\TraceWrites.cpp" />
     <ClCompile Include="Debugger\TraceRecordContext.cpp" />
     <ClCompile Include="Debugger\TraceRowText.cpp" />
     <ClCompile Include="Debugger\TraceLookahead.cpp" />
@@ -1656,6 +1660,7 @@
     <ClCompile Include="Devices\Disk\Store\BayQuestionPoster.cpp" />
     <ClCompile Include="Devices\Disk\Store\ChangeInbox.cpp" />
     <ClCompile Include="Devices\Disk\Store\WriteEndQueue.cpp" />
+    <ClCompile Include="Devices\Disk\Store\DiskChangesInFlight.cpp" />
     <ClCompile Include="Devices\Disk\Store\DiskBayTable.cpp" />
     <ClCompile Include="Devices\Disk\Store\DiskFileCommit.cpp" />
     <ClCompile Include="Devices\Disk\Store\DiskStoreMessages.cpp" />
@@ -2284,6 +2289,7 @@
     <ClInclude Include="Update\IPackageDeployer.h" />
     <ClInclude Include="Update\ISignatureVerifier.h" />
     <ClInclude Include="Update\IUpdateFileSystem.h" />
+    <ClInclude Include="Update\DeployWait.h" />
     <ClInclude Include="Update\MsixPackageDeployer.h" />
     <ClInclude Include="Update\ReleaseInfo.h" />
     <ClInclude Include="Update\ReleaseNotesExtractor.h" />
@@ -2407,6 +2413,7 @@
     <ClInclude Include="Ui\Debugger\MemoryFileDialog.h" />
     <ClInclude Include="Ui\Debugger\TraceRangePanel.h" />
     <ClInclude Include="Ui\Debugger\TraceSaveDialog.h" />
+    <ClInclude Include="Ui\Debugger\TraceColumnsDialog.h" />
     <ClInclude Include="Ui\Debugger\SourceSyntax.h" />
     <ClInclude Include="Ui\Debugger\ConsoleHistory.h" />
     <ClInclude Include="Ui\Debugger\ConsoleLinks.h" />
@@ -2592,6 +2599,8 @@
     <ClInclude Include="Debugger\TraceController.h" />
     <ClInclude Include="Debugger\TraceFindProgress.h" />
     <ClInclude Include="Debugger\TraceFinder.h" />
+    <ClInclude Include="Debugger\TraceInterruptMarks.h" />
+    <ClInclude Include="Debugger\TraceWrites.h" />
     <ClInclude Include="Debugger\TraceRecordContext.h" />
     <ClInclude Include="Debugger\TraceRowText.h" />
     <ClInclude Include="Debugger\TraceLookahead.h" />
@@ -3370,6 +3379,7 @@
     <ClInclude Include="Devices\Disk\Store\BayQuestionPoster.h" />
     <ClInclude Include="Devices\Disk\Store\ChangeInbox.h" />
     <ClInclude Include="Devices\Disk\Store\WriteEndQueue.h" />
+    <ClInclude Include="Devices\Disk\Store\DiskChangesInFlight.h" />
     <ClInclude Include="Devices\Disk\Store\FlushMoment.h" />
     <ClInclude Include="Devices\Disk\Store\DiskStoreHooks.h" />
     <ClInclude Include="Devices\Disk\Store\DiskBayTable.h" />
@@ -3431,6 +3441,7 @@
     <ClInclude Include="Controllers\XInputSampleDecoder.h" />
     <ClInclude Include="Devices\Disk\IImageWatcher.h" />
     <ClInclude Include="Devices\Disk\ExternalChangePolicy.h" />
+    <ClInclude Include="Devices\Disk\HistoryEnd.h" />
     <ClInclude Include="Devices\Disk\MountedImageState.h" />
     <ClInclude Include="Devices\Disk\WriteProtectChange.h" />
     <ClInclude Include="Devices\Disk\BayChange.h" />
@@ -4119,6 +4130,7 @@
     <ClInclude Include="Devices\Floppy35\Disk35Zones.h" />
     <ClInclude Include="Devices\Floppy35\HostFileVersions.h" />
     <ClInclude Include="Devices\Floppy35\Sony35DiskHistory.h" />
+    <ClInclude Include="Devices\Floppy35\Floppy35Status.h" />
     <ClInclude Include="Devices\Floppy35\Sony35Drive.h" />
     <ClInclude Include="Devices\Floppy35\ISony35Disk.h" />
     <ClInclude Include="Devices\Floppy35\Sony35BlockDisk.h" />

@@ -75,8 +75,9 @@ void TraceHandlers::Describe (DebugSession & session, std::vector<TraceRecord> &
 //
 //  TraceHandlers::Show
 //
-//  A cycle past the newest entry returns no entries; a window running past
-//  the newest is cut at it.
+//  The reply is empty for a cycle or an index past the newest entry; a
+//  window running past the newest is cut at it. Entries rebuilt from history are
+//  rebuilt before the reply, since a client reads each one once.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -93,12 +94,16 @@ void TraceHandlers::Show (DebugSession & session, const DebugCommand & command, 
     {
         first = FindCycle (session.GetTarget(), *command.fromCycle);
     }
+    else if (command.firstEntry.has_value())
+    {
+        first = (size_t) (std::min) (*command.firstEntry, (uint64_t) total);
+    }
     else
     {
         first = (total > count) ? total - count : 0;
     }
 
-    data = MakeWindow (session, first, count);
+    data = MakeWindow (session, first, count, true);
 
     if (command.fromCycle.has_value())
     {
@@ -191,11 +196,12 @@ size_t TraceHandlers::FindCycle (IDebugTarget & target, uint64_t cycle)
 //
 //  TraceHandlers::MakeWindow
 //
-//  The count entries from first, cut at the end, each described.
+//  The count entries from first, cut at the end, each with its text. With
+//  isRebuilt, an entry history has to replay is rebuilt before this returns.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-TraceData TraceHandlers::MakeWindow (DebugSession & session, size_t first, size_t count)
+TraceData TraceHandlers::MakeWindow (DebugSession & session, size_t first, size_t count, bool isRebuilt)
 {
     IDebugTarget  & target = session.GetTarget();
     TraceData       data;
@@ -204,7 +210,17 @@ TraceData TraceHandlers::MakeWindow (DebugSession & session, size_t first, size_
 
     data.isOn  = target.IsTraceOn();
     data.total = target.GetTraceSize();
-    target.GetTraceWindow ((std::min) (first, (size_t) data.total), count, data.entries);
+    data.first = (std::min) ((uint64_t) first, data.total);
+
+    if (isRebuilt)
+    {
+        target.GetTraceWindowNow ((size_t) data.first, count, data.entries);
+    }
+    else
+    {
+        target.GetTraceWindow ((size_t) data.first, count, data.entries);
+    }
+
     Describe (session, data.entries);
 
     return data;
@@ -245,9 +261,9 @@ void TraceHandlers::Switch (DebugSession & session, const DebugCommand & command
 //  HISTORY line each. The entries are rebuilt from history, formatted,
 //  filtered and written kSaveChunk at a time, so a span of any length fits
 //  in memory. A loop that runs on past a chunk's end is written with the
-//  next chunk, for up to kMaxHeld entries. The cycle column is left out
-//  with CYCLES OFF, and counts from the first line saved with CYCLES FROM0.
-//  A canceled save deletes the file.
+//  next chunk, for up to kMaxHeld entries. The columns are the command's,
+//  without the cycle column with CYCLES OFF; the cycles count from the first
+//  line saved with CYCLES FROM0. A canceled save deletes the file.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -270,6 +286,8 @@ void TraceHandlers::Save (DebugSession & session, const DebugCommand & command, 
     bool                       isWritten = false;
     bool                       isCancel  = false;
     uint64_t                   base      = 0;
+    bool                       isFrom0   = command.cycleColumn == TraceCycleColumn::FromFirstLine;
+    TraceColumns               columns   = command.columns;
     std::vector<TraceRecord>   chunk;
     std::vector<TraceRecord>   held;
     std::string                text;
@@ -281,6 +299,11 @@ void TraceHandlers::Save (DebugSession & session, const DebugCommand & command, 
 
     CBRF (files != nullptr, reply.SetError (CommandStatus::Error, "no file access", "This session cannot read or write host files."));
     CBRF (total != 0,       reply.SetError (CommandStatus::Error, "no trace", "The trace is empty. Use HISTORY ON to start one."));
+
+    if (command.cycleColumn == TraceCycleColumn::Off)
+    {
+        (void) columns.SetShown (TraceColumn::Cycles, false);
+    }
 
     hr = GetSaveSpan (session, command, reply, first, last);
     CHR (hr);
@@ -320,7 +343,7 @@ void TraceHandlers::Save (DebugSession & session, const DebugCommand & command, 
         }
 
         text.clear();
-        used = AppendLines (held, command.cycleColumn, base, command.isCollapsed, at + count >= last || held.size() >= kMaxHeld, text);
+        used = AppendLines (held, columns, isFrom0 ? base : 0, command.isCollapsed, at + count >= last || held.size() >= kMaxHeld, text);
         held.erase (held.begin(), held.begin() + (ptrdiff_t) used);
 
         hr = isWritten ? files->AppendAllText (path, text) : files->WriteAllText (path, text);
@@ -401,13 +424,13 @@ void TraceHandlers::KeepMatching (const IDebugExpressionContext & symbols, const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string TraceHandlers::FormatLines (const std::vector<TraceRecord> & entries, TraceCycleColumn column, uint64_t base, bool isCollapsed)
+std::string TraceHandlers::FormatLines (const std::vector<TraceRecord> & entries, const TraceColumns & columns, uint64_t base, bool isCollapsed)
 {
     std::string  text;
 
 
 
-    (void) AppendLines (entries, column, base, isCollapsed, true, text);
+    (void) AppendLines (entries, columns, base, isCollapsed, true, text);
     return text;
 }
 
@@ -427,7 +450,7 @@ std::string TraceHandlers::FormatLines (const std::vector<TraceRecord> & entries
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-size_t TraceHandlers::AppendLines (const std::vector<TraceRecord> & entries, TraceCycleColumn column, uint64_t base, bool isCollapsed, bool isLast, std::string & text)
+size_t TraceHandlers::AppendLines (const std::vector<TraceRecord> & entries, const TraceColumns & columns, uint64_t base, bool isCollapsed, bool isLast, std::string & text)
 {
     size_t  at      = 0;
     size_t  length  = 0;
@@ -455,7 +478,7 @@ size_t TraceHandlers::AppendLines (const std::vector<TraceRecord> & entries, Tra
 
         for (size_t i = at; i < at + length; i++)
         {
-            AppleWinFormatter::AppendTraceLine (text, entries[i], column, base);
+            AppleWinFormatter::AppendTraceLine (text, entries[i], columns, base);
             text += '\n';
         }
 
@@ -538,6 +561,7 @@ void TraceHandlers::Find (DebugSession & session, const DebugCommand & command, 
     std::shared_ptr<const SymbolTable>      symbols  = std::make_shared<const SymbolTable> (session.GetSymbols());
     TraceRowText                            text     (target.GetInstructionSet(), symbols);
     TraceFindQuery                          query;
+    TraceColumns                            searched;
     TraceSearchStatus                       status;
     MessageData                             message;
     std::vector<TraceRecord>                one;
@@ -551,9 +575,17 @@ void TraceHandlers::Find (DebugSession & session, const DebugCommand & command, 
 
     CBRF (total != 0, reply.SetError (CommandStatus::Error, "no trace", "The trace is empty. Use HISTORY ON to start one."));
 
-    query.needle    = TextEncoding::NarrowToWide (command.text);
-    query.matchCase = command.isCaseMatched;
-    query.columns.assign (TraceRowText::GetColumnCount (query.layout), true);
+    query.needle       = TextEncoding::NarrowToWide (command.text);
+    query.matchCase    = command.isCaseMatched;
+    query.writeAddress = command.writeAddress;
+
+    //  The default columns, which have every register, so text in a register's
+    //  separate column is not a second match.
+    for (size_t c = 0; c < TraceColumns::kCount; c++)
+    {
+        query.columns.push_back (searched.IsShown ((TraceColumn) c));
+    }
+
     text.SetQuery (query);
 
     if (command.fromCycle.has_value())
@@ -606,10 +638,15 @@ void TraceHandlers::Find (DebugSession & session, const DebugCommand & command, 
     switch (status.outcome)
     {
     case TraceSearchOutcome::Found:
+        if (command.writeAddress.has_value() && command.isBackward)
+        {
+            message.lines.push_back (std::format ("To find the write before it, use {}.", GetGoOnText (command, status.cycle)));
+        }
+
         break;
 
     case TraceSearchOutcome::NotFound:
-        message.lines.push_back (std::format ("{} {}", (found == 0) ? "No matches" : "No more matches",
+        message.lines.push_back (std::format ("{} {}", GetNoneFoundText (command, found),
                                               command.isBackward ? "back to the start of history." : "up to the newest instruction."));
         break;
 
@@ -723,8 +760,33 @@ std::string TraceHandlers::GetGoOnText (const DebugCommand & command, uint64_t c
     text += std::format (" FROM {}", cycle);
     text += (command.count > 1)           ? std::format (" MAX {}", command.count)       : std::string();
     text += command.timeLimit.has_value() ? std::format (" LIMIT {}", *command.timeLimit) : std::string();
+    text += command.writeAddress.has_value() ? std::format (" WRITE ${:04X}", *command.writeAddress) : " " + command.text;
 
-    return text + " " + command.text;
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceHandlers::GetNoneFoundText
+//
+//  The start of the line for a search that got to the end of history. A
+//  write by a card or a disk controller is no instruction's, so for WRITE
+//  the text is about instructions.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string TraceHandlers::GetNoneFoundText (const DebugCommand & command, size_t found)
+{
+    if (command.writeAddress.has_value())
+    {
+        return std::format ("No {}instruction wrote ${:04X}. Searched", (found == 0) ? "" : "other ", *command.writeAddress);
+    }
+
+    return (found == 0) ? "No matches" : "No more matches";
 }
 
 

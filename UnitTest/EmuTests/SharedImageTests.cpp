@@ -94,7 +94,7 @@ public:
 
         rig->WriteImage (kImagePath, 0x33);
         rig->FireAndSettle (kImagePath, ExternalChangeIntent::ReloadInPlace);
-        Assert::AreEqual ((size_t) 2, queue.GetPostedCount(), L"the copy and the read of the old file are posted");
+        Assert::AreEqual ((size_t) 1, queue.GetPostedCount(), L"only the copy is posted, and the change waits for it");
 
         queue.RunAll();
 

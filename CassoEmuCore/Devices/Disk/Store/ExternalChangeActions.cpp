@@ -37,6 +37,9 @@
 //  outstanding until then. A save in the middle of a sector fails, and an
 //  insert would put the rest of the write on another disk. The motor can be on.
 //
+//  A DISK THE USER PICKED OVER ITS FILE IS ONLY IN MEMORY until its copy is
+//  written, so an eject or an insert before that saves it.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void ExternalChangeActions::ResolvePendingChange (int slot, int drive, uint64_t questionId, ChangeAction chosen, const string & savePath)
@@ -111,6 +114,10 @@ void ExternalChangeActions::ResolvePendingChange (int slot, int drive, uint64_t 
             {
                 m_flusher.DeferSaves (imageId);
             }
+            else if (chosen == ChangeAction::KeepHeld)
+            {
+                entry.sharedState.SetOnlyInMemory (true);
+            }
 
             ReadForAnswer (entry, chosen);
         }
@@ -184,8 +191,9 @@ bool ExternalChangeActions::IsInsert (ChangeAction chosen)
 //  ExternalChangeActions::ReadForAnswer
 //
 //  The file the answer is about, read on the I/O queue with its
-//  writability, and the answer carried out in the completion while the same
-//  disk is in the bay. The guest can start a write during the read.
+//  writability, and the answer applied in the completion while the same disk is
+//  in the bay. The guest can start a write during the read. The identity is
+//  from before the read, for the reason in DiskMounter::ReadMountFile.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -202,10 +210,18 @@ void ExternalChangeActions::ReadForAnswer (Entry & entry, ChangeAction chosen)
     job->chosen  = chosen;
     job->path    = entry.path;
 
+    if (IsInsert (chosen) && entry.sharedState.IsPreservedWritten())
+    {
+        job->copyPath     = entry.sharedState.GetPreservedPath();
+        job->copyIdentity = entry.sharedState.GetPreservedIdentity();
+    }
+
     m_hooks.ioQueue->Post ([job, ops]
     {
-        job->hrRead  = ops.Read (job->path, job->bytes);
+        job->isCopyIntact = job->copyPath.empty() || ops.IsCopyIntact (job->copyPath, job->copyIdentity);
+
         job->current = ops.ReadIdentity (job->path);
+        job->hrRead  = ops.Read (job->path, job->bytes);
         DiskFileOps::ProbeWritability (job->path, job->isReadOnly, job->isDenied);
     },
     [this, job]
@@ -226,6 +242,10 @@ void ExternalChangeActions::ReadForAnswer (Entry & entry, ChangeAction chosen)
 //  the question is on screen or the file is read, and an insert replaces the
 //  image, so unsaved writes go to the preserved copy first. An open write on a
 //  flux track is one of them, and it is committed here.
+//
+//  AN EARLIER COPY CAN BE GONE, or have another program's changes. The guest's
+//  writes are then in no file, so the disk is dirty again and goes to a copy as
+//  it does after a new write.
 //
 //  With an eject requested by then there is no insert over unsaved writes. The
 //  eject's save starts when saves resume, and it writes the copy.
@@ -249,6 +269,12 @@ void ExternalChangeActions::ApplyAnswer (const AnswerJob & job)
         if (IsInsert (job.chosen) && SUCCEEDED (job.hrRead))
         {
             entry->image->CommitPendingWrite();
+        }
+
+        if (!job.isCopyIntact)
+        {
+            entry->sharedState.SetPreservedLost();
+            entry->image->MarkDirty();
         }
 
         question.kind  = QuestionKind::Version;
@@ -346,10 +372,9 @@ void ExternalChangeActions::CopyBeforeInsert (Entry & entry, ChangeAction chosen
 
 
 
-        UNREFERENCED_PARAMETER (identity);
-
         copied.preservedPath = path;
         copied.hrPreserve    = hr;
+        copied.copyIdentity  = identity;
 
         FinishInsertCopy (slot, drive, imageId, copied, hasEarlierCopy);
     });
@@ -398,7 +423,7 @@ void ExternalChangeActions::FinishInsertCopy (int slot, int drive, uint64_t imag
 
         if (isCopied)
         {
-            entry->sharedState.SetPreservedWritten (true);
+            entry->sharedState.SetPreservedWritten (result.copyIdentity);
             entry->sharedState.SetCopyUnreported   (true);
         }
         else
@@ -444,6 +469,14 @@ void ExternalChangeActions::FinishInsertCopy (int slot, int drive, uint64_t imag
 //  is serialized here and committed on the I/O queue. An answer that finishes
 //  an eject saves a disk whose format can't store its writes as WOZ.
 //
+//  ONE SAVE OF A DISK AT A TIME, and this is one. It starts after a save in
+//  flight, and later saves are deferred until the bay is on the new file. A
+//  save to the old file that ended after the move would mark the disk as saved
+//  with its last writes not in the new file.
+//
+//  The guest can start a write during the save in flight, and the copy would
+//  have half a sector, so the copy waits for the end of it.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void ExternalChangeActions::SaveForAnswer (Entry & entry, const BayQuestion & question, const string & savePath)
@@ -453,6 +486,48 @@ void ExternalChangeActions::SaveForAnswer (Entry & entry, const BayQuestion & qu
     uint64_t  imageId = entry.image->GetImageId();
 
 
+
+    m_flusher.RunAfterSaves (imageId, [this, slot, drive, imageId, question, savePath]
+    {
+        m_writeEnds.Run (slot, drive, [this, slot, drive, imageId, question, savePath]
+        {
+            Entry  * bay = m_bays.FindBay (slot, drive, imageId);
+
+
+
+            if (bay != nullptr && m_flusher.IsSaving (imageId))
+            {
+                SaveForAnswer (*bay, question, savePath);
+            }
+            else if (bay != nullptr)
+            {
+                StartAnswerCopy (*bay, question, savePath);
+            }
+        });
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExternalChangeActions::StartAnswerCopy
+//
+//  SaveForAnswer's copy, with no save of the disk in flight.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExternalChangeActions::StartAnswerCopy (Entry & entry, const BayQuestion & question, const string & savePath)
+{
+    int       slot    = entry.slot;
+    int       drive   = entry.drive;
+    uint64_t  imageId = entry.image->GetImageId();
+
+
+
+    m_flusher.DeferSaves (imageId);
 
     m_flusher.SaveAnswerCopy (entry, savePath, question.isEjecting, [this, slot, drive, imageId, question] (HRESULT hr, const string & written)
     {
@@ -468,6 +543,8 @@ void ExternalChangeActions::SaveForAnswer (Entry & entry, const BayQuestion & qu
 
             FinishSaveAnswer (*bay, question, BayPolicy::Decide (situation), hr, written);
         }
+
+        m_flusher.ResumeSaves (imageId);
     });
 }
 
@@ -669,7 +746,9 @@ void ExternalChangeActions::KeepWhenIdle (int slot, int drive, uint64_t imageId,
 //
 //  A flush may have written the copy already, under the name in the question.
 //  Then only its identity is read. The same file is written again when the
-//  guest has written since, or when the copy has been deleted.
+//  guest has written since, or when the copy has been deleted. A copy that
+//  another program changed, or that is in another drive, isn't this disk any
+//  more, so the disk goes to a new file.
 //
 //  THE DISK STAYS IN THE DRIVE. The image is not replaced, so a guest write
 //  during the copy makes it dirty and the next save writes it to the copy.
@@ -685,13 +764,17 @@ void ExternalChangeActions::KeepWhenIdle (int slot, int drive, uint64_t imageId,
 
 void ExternalChangeActions::StartKeep (int slot, int drive, uint64_t imageId, const ActionResult & result)
 {
-    Entry                      * entry     = m_bays.FindBay (slot, drive, imageId);
-    DiskFileOps                  ops       = m_files.GetFileOps();
-    shared_ptr<ImageIdentity>    identity  = std::make_shared<ImageIdentity>();
-    shared_ptr<bool>             isThere   = std::make_shared<bool> (false);
+    Entry                      * entry       = m_bays.FindBay (slot, drive, imageId);
+    DiskFileOps                  ops         = m_files.GetFileOps();
+    shared_ptr<ImageIdentity>    identity    = std::make_shared<ImageIdentity>();
+    shared_ptr<bool>             isIntact    = std::make_shared<bool> (false);
+    ImageIdentity                written;
     BayQuestion                  question;
     string                       path;
-    bool                         isWritten = false;
+    bool                         isWritten   = false;
+    bool                         isElsewhere = false;
+    int                          otherSlot   = -1;
+    int                          otherDrive  = -1;
 
 
 
@@ -704,24 +787,26 @@ void ExternalChangeActions::StartKeep (int slot, int drive, uint64_t imageId, co
 
     question.kind = QuestionKind::Version;
     path          = entry->sharedState.GetPreservedPath();
+    written       = entry->sharedState.GetPreservedIdentity();
     isWritten     = BayPolicy::Decide (MakeAnswer (*entry, question, result.action)) == BayStep::MoveToCopy;
+    isElsewhere   = m_bays.IsFileInAnotherBay (path, slot, drive, otherSlot, otherDrive);
 
     m_flusher.DeferSaves (imageId);
 
-    if (isWritten)
+    if (isWritten && !isElsewhere)
     {
-        m_hooks.ioQueue->Post ([ops, path, identity, isThere]
+        m_hooks.ioQueue->Post ([ops, path, written, identity, isIntact]
         {
-            *isThere  = ops.Exists (path);
-            *identity = ops.ReadIdentity (path);
+            *isIntact = ops.Exists (path) && ops.IsCopyIntact (path, written);
+            *identity = written.recorded ? written : ops.ReadIdentity (path);
         },
-        [this, slot, drive, imageId, result, path, identity, isThere]
+        [this, slot, drive, imageId, result, path, identity, isIntact]
         {
             Entry  * bay = m_bays.FindBay (slot, drive, imageId);
 
 
 
-            if (bay != nullptr && !*isThere)
+            if (bay != nullptr && !*isIntact)
             {
                 m_writeEnds.Run (slot, drive, [this, slot, drive, imageId, path, result] { WriteKeptCopy (slot, drive, imageId, path, result); });
             }

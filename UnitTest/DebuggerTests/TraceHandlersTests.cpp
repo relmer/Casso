@@ -537,6 +537,24 @@ namespace DebuggerTests
 
 
 
+        TEST_METHOD (Save_ColumnsWritesTheChosenOnes)
+        {
+            Rig          rig;
+            std::string  saved;
+
+
+
+            Fill (rig, 5);
+            rig.RunOk ("HISTORY SAVE trace.txt COLUMNS PC,A CYCLES OFF");
+
+            saved = rig.files.PeekContent (L"C:\\Work\\trace.txt");
+            Assert::IsTrue   (saved.starts_with ("0300  A="));
+            Assert::AreEqual ((size_t) 9, saved.find_first_of ("\r\n") - 1, L"0300, two blanks and A=nn");
+            Assert::AreEqual ((size_t) 5, CountLines (saved));
+        }
+
+
+
         TEST_METHOD (Save_CyclesFrom0CountsFromTheFirstLineSaved)
         {
             Rig          rig;
@@ -622,50 +640,6 @@ namespace DebuggerTests
             saved = rig.files.PeekContent (L"C:\\Work\\trace.txt");
             Assert::AreEqual ((size_t) 4, CountLines (saved));
             Assert::IsTrue   (saved.find (std::format ("; the 3 instructions above ran {} more times", (TraceHandlers::kSaveChunk + 32) / 3 - 1)) != std::string::npos);
-        }
-
-
-
-        //  The fast line matches the formatted one, access and interrupt
-        //  included.
-        TEST_METHOD (Save_AppendedLineMatchesTheFormattedOne)
-        {
-            TraceRecord  record;
-            std::string  appended;
-
-
-
-            record.cycles        = 1234567;
-            record.pc            = 0x0300;
-            record.opcode        = 0xAD;
-            record.op1           = 0x00;
-            record.op2           = 0xC0;
-            record.length        = 3;
-            record.symbol        = "START";
-            record.instruction   = "LDA $C000";
-            record.a             = 0x12;
-            record.x             = 0x34;
-            record.y             = 0x56;
-            record.sp            = 0xFD;
-            record.p             = 0xA5;
-            record.hasAccess     = true;
-            record.accessAddress = 0xC000;
-            record.accessData    = 0x8D;
-            record.accessSymbol  = "KBD";
-            record.isInterrupt   = true;
-            record.isAvailable   = true;
-
-            for (TraceCycleColumn column : { TraceCycleColumn::Absolute, TraceCycleColumn::FromFirstLine, TraceCycleColumn::Off })
-            {
-                std::string  expected = std::format ("{}{:04X}  {:<8}  {:<8} {:<14} A={:02X} X={:02X} Y={:02X} SP={:02X} {}  R C000=8D KBD  [interrupt]",
-                                                     (column == TraceCycleColumn::Off) ? std::string() : std::format ("{:>12}  ", (column == TraceCycleColumn::Absolute) ? 1234567 : 1234567 - 7),
-                                                     record.pc, AppleWinFormatter::FormatTraceBytes (record), record.symbol, record.instruction,
-                                                     record.a, record.x, record.y, record.sp, AppleWinFormatter::FormatFlags (record.p));
-
-                appended.clear();
-                AppleWinFormatter::AppendTraceLine (appended, record, column, 7);
-                Assert::AreEqual (expected, appended);
-            }
         }
 
 

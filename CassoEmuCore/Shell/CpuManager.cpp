@@ -537,6 +537,29 @@ void CpuManager::DrainCommandQueue()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DropAtStop
+//
+//  Removes the queued commands that don't run as the thread stops. A command
+//  can be posted while an earlier one runs, and the thread can stop before the
+//  next drain.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuManager::DropAtStop()
+{
+    std::lock_guard<std::mutex>  lock (m_cmdMutex);
+
+
+
+    std::erase_if (m_commandQueue, [this] (const EmulatorCommand & cmd) { return !m_stopFilter || !m_stopFilter (cmd.id); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MarkTickStart
 //
 //  The start of the host frame tick a pass belongs to. The pass itself takes
@@ -712,11 +735,11 @@ void CpuManager::WaitWhilePaused()
 //  hold hook. The request ends a paused thread's wait at once, with or
 //  without a service function. A request that does not take effect in time is
 //  withdrawn under the same mutex, so no hold starts after its caller has
-//  given up.
+//  given up. RunStoppingHooks calls onStop.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT CpuManager::HoldForDeploy (DWORD timeoutMs)
+HRESULT CpuManager::HoldForDeploy (DWORD timeoutMs, DeployHoldFn onStop)
 {
     HRESULT                       hr        = S_OK;
     bool                          isRunning = m_thread.joinable() && m_running.load (std::memory_order_acquire);
@@ -745,6 +768,8 @@ HRESULT CpuManager::HoldForDeploy (DWORD timeoutMs)
 
     CBREx (isHeld, HRESULT_FROM_WIN32 (ERROR_TIMEOUT));
 
+    m_onDeployStop = std::move (onStop);
+
 Error:
     return hr;
 }
@@ -769,8 +794,41 @@ void CpuManager::ReleaseDeployHold()
 
 
 
+    m_onDeployStop = nullptr;
     m_isDeployHoldRequested.store (false, std::memory_order_release);
     m_pauseCV.notify_all();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunStoppingHooks
+//
+//  Called first in Stop, on its caller's thread. During an install onStop has
+//  to run before Stop clears the run flag. The cleared flag ends the CPU
+//  thread's wait in ServeDeployHold, and the release hook then moves the disk
+//  store's token to the CPU thread.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuManager::RunStoppingHooks()
+{
+    DeployHoldFn  onDeployStop = std::exchange (m_onDeployStop, nullptr);
+
+
+
+    if (onDeployStop)
+    {
+        onDeployStop();
+    }
+
+    if (m_stoppingHook)
+    {
+        m_stoppingHook();
+    }
 }
 
 
@@ -871,7 +929,8 @@ bool CpuManager::ServeDeployHold()
 //  CPU-thread entry point. Sets the thread up, then on each pass runs the
 //  pause wait (WaitWhilePaused), the command drain, the service pass, the
 //  park that acknowledges a pause, the paced frame and the per-frame callback
-//  fan-out, and tears the thread down on the way out.
+//  fan-out. As it stops, it runs the queued commands that the stop filter
+//  allows, and then tears the thread down.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -949,6 +1008,9 @@ void CpuManager::ThreadProc()
             deadline = 0;
         }
     }
+
+    DropAtStop();
+    DrainCommandQueue();
 
 Error:
     TearDownThread (hTimer, fComInitialized);

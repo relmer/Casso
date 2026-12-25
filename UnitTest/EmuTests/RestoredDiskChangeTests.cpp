@@ -81,6 +81,48 @@ public:
     }
 
 
+
+    //  With no identity in the state, only the bytes indicate whether the file
+    //  has the state's disk.
+    TEST_METHOD (UnflushedWritesWithNoIdentityAreSaved)
+    {
+        SharedImageRig  rig;
+        Saved           saved    = Save (rig, kImagePath);
+        vector<Byte>    original = saved.bytes;
+
+
+
+        saved.identity = ImageIdentity();
+        saved.bytes.assign (saved.bytes.size(), kNewFill);
+
+        Restore (rig, kSlot, kImagePath, saved, true);
+        rig.store.Eject (kSlot, kDrive);
+
+        Assert::IsTrue   (original == rig.files[kImagePath], L"a file that can be newer isn't written over");
+        Assert::AreEqual<size_t> (1, rig.PreservedPaths().size(), L"the disk is in a copy");
+        Assert::IsTrue   (saved.bytes == rig.files[rig.PreservedPaths()[0]], L"with the writes the save had");
+    }
+
+
+
+    TEST_METHOD (ADiskWithNoIdentityThatIsInItsFileIsClean)
+    {
+        SharedImageRig  rig;
+        Saved           saved = Save (rig, kImagePath);
+
+
+
+        saved.identity = ImageIdentity();
+
+        Restore (rig, kSlot, kImagePath, saved, true);
+        Settle  (rig);
+
+        Assert::AreEqual<size_t> (0, rig.questions.size(), L"no question is put");
+        Assert::IsFalse  (rig.store.GetImage (kSlot, kDrive)->IsDirty());
+    }
+
+
+
     //  The state's disk is in the drive until the user picks the file.
     //  The file became read-only after the save, so it can't take the writes
     //  the save had.

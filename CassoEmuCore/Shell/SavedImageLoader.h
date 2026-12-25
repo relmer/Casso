@@ -31,7 +31,8 @@ class StateSaveProgress;
 //  writes the first file didn't, and is empty otherwise. `isInDrive` is false
 //  for a disk that another one replaces. `isMixed` is true for a disk that
 //  couldn't be read whole before the change, so some of its blocks can be the
-//  changed file's.
+//  changed file's. `imageId` is MachineStorage::GetImageId's number for the
+//  disk that a question is about.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -47,6 +48,7 @@ enum class RestoredImageFile
     FileNewer,
     LostInHistory,          // part of the history couldn't be replayed
     DiscardedWithHistory,   // the user went on from a point in the past
+    SavedFromHistory,       // the later writes are in newPath, and the disk in the drive isn't
 };
 
 
@@ -62,6 +64,8 @@ struct RestoredImage
     ChangeFound        found      = ChangeFound::OnStateLoad;
     bool               isInDrive  = true;
     bool               isMixed    = false;
+    bool               isCut      = true;     // for FileNewer: a replay failed
+    uint64_t           imageId    = 0;
 };
 
 

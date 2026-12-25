@@ -215,6 +215,9 @@ BayStep BayPolicy::DecideOnSave (const BaySituation & situation)
 //  read. When it can't be read, the disk stays in the drive and a later save
 //  writes them.
 //
+//  A clean disk whose writes are in a copy goes only after a check of the copy,
+//  since the user or another program can have deleted or changed it.
+//
 //  An explicit save waits for the end of a guest write, with nothing to save
 //  yet too: write protection follows it, and would cut the write off.
 //
@@ -230,6 +233,7 @@ BayStep BayPolicy::DecideBeforeSave (const BaySituation & situation)
     bool     isNewer    = situation.isFileNewer || situation.isBehindLive;
     bool     isUnwanted = situation.isDiscarded && !isExplicit && !IsLeaving (situation.moment);
     bool     isMemory   = situation.isOnlyInMemory && IsLeaving (situation.moment);
+    bool     isCopyOnly = situation.hasCopy && IsLeaving (situation.moment) && !isInState && !situation.isBehindLive;
     bool     needsCopy  = situation.file != BayFile::Same || situation.isFileReadOnly || isNewer;
     bool     isDropped  = situation.isProtected && !isMemory && !situation.isFileReadOnly && !isNewer;
     BayStep  step       = BayStep::Save;
@@ -250,7 +254,7 @@ BayStep BayPolicy::DecideBeforeSave (const BaySituation & situation)
     }
     else if ((isMemory && isInState) || (!situation.isDirty && !isMemory))
     {
-        step = BayStep::Done;
+        step = isCopyOnly ? BayStep::CheckCopy : BayStep::Done;
     }
     else if (isDropped)
     {
@@ -434,6 +438,9 @@ BayStep BayPolicy::DecideOnFailedCopy (const BaySituation & situation)
 //  a later eject saved the disk with that question open, there is nothing left
 //  to answer.
 //
+//  A disk the guest wrote to during a save before an insert is saved again. The
+//  save itself worked, so there is nothing to put to the user.
+//
 //  A disk that can't be saved is not replaced. An insert of another disk
 //  offers to discard its changes, and only that answer does. A reset reads the
 //  bay's file again, and the user is notified of a failed save once.
@@ -445,6 +452,7 @@ BayStep BayPolicy::DecideOnRelease (const BaySituation & situation)
     bool     isSaved   = situation.hasCopy || situation.isDiscarded || (!situation.isDirty && !situation.isOnlyInMemory);
     bool     isWaiting = situation.event == BayEvent::Eject && situation.isEjecting && !(isSaved && situation.isQuestionOpen);
     bool     isOffered = situation.event == BayEvent::Insert && situation.save == SaveResult::Failed && situation.canAsk && !situation.isQuestionOpen;
+    bool     isLate    = situation.event == BayEvent::Insert && situation.save != SaveResult::Failed && situation.isDirty && situation.isWrittenInSave;
     BayStep  step      = BayStep::Fail;
 
 
@@ -456,6 +464,10 @@ BayStep BayPolicy::DecideOnRelease (const BaySituation & situation)
     else if (isSaved)
     {
         step = BayStep::Release;
+    }
+    else if (isLate)
+    {
+        step = BayStep::Save;
     }
     else if (isOffered && !situation.isSameFile)
     {

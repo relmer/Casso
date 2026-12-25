@@ -1152,11 +1152,15 @@ JsonValue ReplyJson::MakeProfile (const ProfileData & data)
 //
 //  ReplyJson::MakeTrace
 //
+//  next is the index of the entry after the last one here, null when that is
+//  the newest.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 JsonValue ReplyJson::MakeTrace (const TraceData & data)
 {
     std::vector<JsonValue>  entries;
+    uint64_t                next    = data.first + data.entries.size();
 
 
 
@@ -1168,6 +1172,8 @@ JsonValue ReplyJson::MakeTrace (const TraceData & data)
     return JsonValue (Members { { "kind",         MakeString ("trace") },
                                 { "on",           JsonValue (data.isOn) },
                                 { "total",        MakeNumber ((int64_t) data.total) },
+                                { "first",        MakeNumber ((int64_t) data.first) },
+                                { "next",         (next < data.total) ? MakeNumber ((int64_t) next) : JsonValue (nullptr) },
                                 { "historyStart", data.historyStart.has_value() ? MakeNumber ((int64_t) *data.historyStart) : JsonValue (nullptr) },
                                 { "entries",      JsonValue (std::move (entries)) } });
 }
@@ -1180,15 +1186,22 @@ JsonValue ReplyJson::MakeTrace (const TraceData & data)
 //
 //  ReplyJson::MakeTraceRecord
 //
-//  An entry with no memory access has a null access.
+//  An entry with no memory access has a null access. interrupt is "irq" or
+//  "nmi" on the first instruction of an interrupt handler, else null.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 JsonValue ReplyJson::MakeTraceRecord (const TraceRecord & record)
 {
-    JsonValue  access (nullptr);
+    JsonValue  access    (nullptr);
+    JsonValue  interrupt (nullptr);
 
 
+
+    if (record.interrupt != TraceInterrupt::None)
+    {
+        interrupt = MakeString (record.interrupt == TraceInterrupt::Irq ? "irq" : "nmi");
+    }
 
     if (record.hasAccess)
     {
@@ -1216,7 +1229,7 @@ JsonValue ReplyJson::MakeTraceRecord (const TraceRecord & record)
                                 { "y",           MakeNumber (record.y) },
                                 { "sp",          MakeNumber (record.sp) },
                                 { "p",           MakeNumber (record.p) },
-                                { "interrupt",   JsonValue (record.isInterrupt) },
+                                { "interrupt",   std::move (interrupt) },
                                 { "access",      std::move (access) } });
 }
 

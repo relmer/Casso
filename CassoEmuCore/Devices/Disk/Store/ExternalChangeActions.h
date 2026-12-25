@@ -75,14 +75,15 @@ private:
     //  onto its copy.
     struct ActionResult
     {
-        ChangeAction  action        = ChangeAction::Ignore;
-        ChangeAuthor  author        = ChangeAuthor::AnotherProgram;
-        string        original;
-        string        preservedPath;
-        bool          isTakenUp     = false;
-        bool          isRestarted   = false;
-        bool          isPreserved   = false;
-        HRESULT       hrPreserve    = S_OK;
+        ChangeAction   action        = ChangeAction::Ignore;
+        ChangeAuthor   author        = ChangeAuthor::AnotherProgram;
+        string         original;
+        string         preservedPath;
+        bool           isTakenUp     = false;
+        bool           isRestarted   = false;
+        bool           isPreserved   = false;
+        HRESULT        hrPreserve    = S_OK;
+        ImageIdentity  copyIdentity;
     };
 
     //  The file an answer is about, read on the I/O queue.
@@ -98,6 +99,12 @@ private:
         bool           isDenied   = false;
         vector<Byte>   bytes;
         ImageIdentity  current;
+
+        //  The preserved copy at the time of the answer, and whether its file
+        //  is as it was written.
+        string         copyPath;
+        ImageIdentity  copyIdentity;
+        bool           isCopyIntact = true;
     };
 
     //  BayPolicy's situation for an answer to `question` about the bay.
@@ -106,6 +113,7 @@ private:
     //  An answer about where to save a disk: its copy, and the end of the
     //  answer.
     void  SaveForAnswer         (Entry & entry, const BayQuestion & question, const string & savePath);
+    void  StartAnswerCopy       (Entry & entry, const BayQuestion & question, const string & savePath);
     void  FinishSaveAnswer      (Entry & entry, const BayQuestion & question, BayStep step, HRESULT hr, const string & written);
 
     //  An answer about which version to use: a read of the file, and its

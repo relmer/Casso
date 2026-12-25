@@ -2,6 +2,7 @@
 
 #include "Debugger/IDebugCommandHandler.h"
 #include "Debugger/ITraceHistory.h"
+#include "Debugger/TraceColumns.h"
 
 class DebugSession;
 class IDebugTarget;
@@ -47,7 +48,7 @@ public:
 
     //  The count entries from the place in the trace first, without the
     //  command.
-    static TraceData  MakeWindow (DebugSession & session, size_t first, size_t count);
+    static TraceData  MakeWindow (DebugSession & session, size_t first, size_t count, bool isRebuilt = false);
 
     //  The place in the trace of the first entry at or after cycle; the
     //  trace's size when every entry is before it.
@@ -63,12 +64,12 @@ public:
     //  The saved text, one line per entry. With isCollapsed, a run of
     //  instructions that repeats straight after itself is written once,
     //  then a line with the number of times it ran again.
-    static std::string  FormatLines (const std::vector<TraceRecord> & entries, TraceCycleColumn column, uint64_t base, bool isCollapsed);
+    static std::string  FormatLines (const std::vector<TraceRecord> & entries, const TraceColumns & columns, uint64_t base, bool isCollapsed);
 
     //  FormatLines's text for the entries' first part, added to text, and
     //  the number of entries it covers. Before the last entries, a loop that
     //  can run on past their end is left for the next call.
-    static size_t  AppendLines (const std::vector<TraceRecord> & entries, TraceCycleColumn column, uint64_t base, bool isCollapsed, bool isLast, std::string & text);
+    static size_t  AppendLines (const std::vector<TraceRecord> & entries, const TraceColumns & columns, uint64_t base, bool isCollapsed, bool isLast, std::string & text);
 
     static constexpr size_t  kMaxLoopLength = 64;
 
@@ -104,6 +105,7 @@ private:
                                              std::chrono::steady_clock::time_point    deadline,
                                              const FindWatch                        & watch,
                                              size_t                                 & outIndex);
-    static std::string        GetGoOnText   (const DebugCommand & command, uint64_t cycle);
-    static size_t             GetRepeats    (const std::vector<TraceRecord> & entries, size_t first, size_t length);
+    static std::string        GetGoOnText      (const DebugCommand & command, uint64_t cycle);
+    static std::string        GetNoneFoundText (const DebugCommand & command, size_t found);
+    static size_t             GetRepeats       (const std::vector<TraceRecord> & entries, size_t first, size_t length);
 };

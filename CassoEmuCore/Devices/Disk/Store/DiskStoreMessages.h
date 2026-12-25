@@ -93,6 +93,7 @@ public:
     //  is gone, while the question about that file was open.
     static wstring FormatCopySavedMessage (int drive, const string & copyPath);
 
-    //  For a disk that reverse execution took back from its newest writes.
-    static wstring FormatLaterChangesLostMessage (const string & path);
+    //  A hard disk or 3.5-inch disk whose writes after a discarded point in
+    //  history were saved to a new file.
+    static wstring FormatLaterChangesSaved (const string & copyPath);
 };

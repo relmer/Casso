@@ -142,6 +142,14 @@ public:
     }
 
 
+    //  Casso can end at any point behind live or after the return to live, and
+    //  the file has the newest write at each of them.
+    TEST_METHOD (A525InchDisksFileHasTheNewestWriteBehindLiveAndAfterGoLive) { CheckFileBehindLive (Drive::Floppy525); }
+    TEST_METHOD (AHardDisksFileHasTheNewestWriteBehindLiveAndAfterGoLive)    { CheckFileBehindLive (Drive::HardDisk);  }
+    TEST_METHOD (A35InchDisksFileHasTheNewestWriteBehindLiveAndAfterGoLive)  { CheckFileBehindLive (Drive::Floppy35);  }
+    TEST_METHOD (AWozDisksFileHasTheNewestWriteBehindLiveAndAfterGoLive)     { CheckFileBehindLive (Drive::Woz35);     }
+
+
     //  No file could be written, so the write is only in the history.
     TEST_METHOD (AWriteInNoFileIsReportedAsLost)
     {
@@ -414,6 +422,35 @@ private:
         Assert::AreEqual (kFirstMark,  rig.ReadDisk());
         Assert::AreEqual (kLaterMark,  rig.ReadFile (rig.GetPath (0)));
         Assert::AreEqual ((size_t) 0,  GetNewFiles (rig).size());
+    }
+
+
+    static void CheckFileBehindLive (Drive kind)
+    {
+        Rig       rig    (kind);
+        uint64_t  before = 0;
+
+
+
+        rig.Run();
+        before = rig.GetPosition();
+        rig.Run();
+
+        rig.Write (kLaterMark, false);
+        rig.Run   (1);
+        Assert::AreEqual (kFirstMark, rig.ReadFile (rig.GetPath (0)), L"not flushed yet");
+
+        rig.Seek (before);
+        Assert::AreEqual (kFirstMark, rig.ReadDisk());
+        Assert::AreEqual (kLaterMark, rig.ReadFile (rig.GetPath (0)), L"the file after the step back");
+
+        rig.Flush();
+        Assert::AreEqual (kLaterMark, rig.ReadFile (rig.GetPath (0)), L"the file after a flush behind live");
+
+        rig.GetHistory().RunCommand (ReverseCommand::GoLive, 0);
+        Assert::IsFalse  (rig.GetHistory().IsBehindLive());
+        Assert::AreEqual (kLaterMark, rig.ReadDisk());
+        Assert::AreEqual (kLaterMark, rig.ReadFile (rig.GetPath (0)), L"the file after Go live, ahead of a flush");
     }
 
 

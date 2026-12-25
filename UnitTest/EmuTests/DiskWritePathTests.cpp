@@ -474,6 +474,67 @@ public:
     }
 
 
+    //  The same on a WOZ whose map refers to its last TRK record, so the image
+    //  has every slot a WOZ has room for. No quarter track maps to one record.
+    TEST_METHOD (LssWrite_OverAnUnmappedPositionOfAFullWoz_LandsAndIsSaved)
+    {
+        constexpr int                   kUnmapped = 4 * 20;
+        DiskImage                       img;
+        DiskImage                       reloaded;
+        Disk2NibbleEngine               eng;
+        std::vector<WozSyntheticTrack>  tracks (DiskImage::kQuarterTrackCount);
+        std::vector<Byte>               woz;
+        std::vector<Byte>               saved;
+        int                             qt        = 0;
+        int                             slot      = -1;
+
+
+
+        for (qt = 0; qt < DiskImage::kQuarterTrackCount; qt++)
+        {
+            if (qt != kUnmapped)
+            {
+                tracks[qt].data.assign (64, 0xFF);
+                tracks[qt].bitCount      = 512;
+                tracks[qt].quarterTracks = { qt };
+            }
+        }
+
+        AssertSucceeded (WozLoader::BuildSyntheticV21 (tracks, woz));
+        img.LoadFromBytes (DiskFormat::Woz, woz, "full.woz");
+
+        Assert::AreEqual (DiskImage::kQuarterTrackCount, img.GetTrackCount(), L"every slot is in use");
+        Assert::AreEqual (-1, img.ResolveQuarterTrack (kUnmapped), L"and the position has no data");
+        Assert::IsFalse  (img.IsWriteProtected());
+
+        eng.SetDiskImage    (&img);
+        eng.SetMotorOn      (true);
+        eng.SetCurrentTrack (kUnmapped);
+
+        WriteThroughEngine (eng, s_kBlankTrackWrite);
+        eng.SetDiskImage (nullptr);
+
+        slot = img.ResolveQuarterTrack (kUnmapped);
+
+        Assert::IsTrue   (slot >= 0, L"the write has a slot");
+        Assert::IsTrue   (img.IsDirty(), L"to be saved");
+        Assert::AreEqual (DiskImage::kQuarterTrackCount, img.GetTrackCount());
+
+        AssertSucceeded (WozLoader::Serialize (img, saved));
+        reloaded.LoadFromBytes (DiskFormat::Woz, saved, "full.woz");
+
+        slot = reloaded.ResolveQuarterTrack (kUnmapped);
+
+        Assert::IsTrue (slot >= 0, L"the saved file has the track");
+        Assert::IsTrue (FindSubsequence (FrameTrack (reloaded, slot), s_kPrologue) != std::string::npos, L"with the write");
+
+        for (qt = 0; qt < DiskImage::kQuarterTrackCount; qt++)
+        {
+            Assert::AreEqual (qt, reloaded.ResolveQuarterTrack (qt), L"each other position plays its track");
+        }
+    }
+
+
     //  The same over a TRK record whose counts are zero.
     TEST_METHOD (LssWrite_OverAnEmptyBitRecord_LandsAndReadsBack)
     {
@@ -1318,6 +1379,23 @@ public:
         void  WriteOneBit()
         {
             GetImage()->WriteBit (0, 0, (uint8_t) (GetImage()->ReadBit (0, 0) ^ 1));
+        }
+
+
+
+        //  The window's shutdown. The state folder is under a file, so no
+        //  state is saved.
+        void  StopWithNoState()
+        {
+            wchar_t  module[MAX_PATH] = {};
+            DWORD    length           = GetModuleFileNameW (nullptr, module, MAX_PATH);
+
+
+
+            Assert::IsTrue (length > 0, L"the test host's path");
+
+            shell->SetStateFolder (std::filesystem::path (module) / L"States");
+            shell->StopCpuThreadAndSaveState();
         }
 
 
@@ -2328,6 +2406,116 @@ public:
     }
 
 
+    //  Casso closes before the disk in the drive is written to its new file.
+    //  The drive has the new file before the store is destroyed.
+    TEST_METHOD (AnAnswersCopyInProgressAtExitIsFinished)
+    {
+        DeferredDiskIoQueue  queue;
+        int64_t              nowMs      = 0;
+        uint64_t             questionId = 0;
+        bool                 isAsked    = false;
+        ShellRig             rig;
+        std::vector<Byte>    saved      = rig.file;
+        std::string          path;
+
+
+
+        MountWithAQuestion (rig, saved, nowMs, questionId, isAsked);
+        Assert::IsTrue (isAsked);
+
+        rig.GetStore().SetIoQueue (&queue);
+        rig.Dispatch (IDM_DISK_RESOLVE_CHANGE, std::format ("6 0 {} {} ", (int) ChangeAction::KeepHeld, questionId));
+        Assert::IsTrue (rig.writes.empty(), L"the copy is not written yet");
+
+        rig.StopWithNoState();
+
+        path = rig.GetStore().GetSourcePath (6, 0);
+        Assert::AreNotEqual (std::string (kShellDiskPath), path, L"the disk is on its new file");
+        Assert::IsTrue      (std::ranges::find (rig.writes, path) != rig.writes.end());
+
+        rig.shell.reset();
+    }
+
+
+    //  No answer to a question is possible once Casso is closing, so none is
+    //  open.
+    TEST_METHOD (AQuestionAsCassoClosesIsNotOpened)
+    {
+        ShellRig                  rig;
+        std::vector<std::string>  payloads;
+        std::vector<Byte>         saved      = rig.file;
+        int64_t                   nowMs      = 0;
+        uint64_t                  questionId = 0;
+        bool                      isAsked    = false;
+
+
+
+        rig.shell->GetDisks().SetIsClientLoad (true);
+        rig.shell->GetCpuManager().SetCommandGate ([&payloads] (WORD, const std::string & payload) { payloads.push_back (payload); return true; });
+        rig.shell->GetCpuManager().Stop();
+
+        MountWithAQuestion (rig, saved, nowMs, questionId, isAsked, true);
+
+        Assert::IsTrue (payloads.empty());
+    }
+
+
+    //  Casso closes while an insert is reading its file.
+    TEST_METHOD (AnInsertInProgressAtExitIsFinished)
+    {
+        const std::string    next   = "C:\\work\\next.nib";
+        DeferredDiskIoQueue  queue;
+        ShellRig             rig;
+        bool                 isDone = false;
+
+
+
+        rig.GetStore().SetIoQueue (&queue);
+        rig.GetStore().Mount (6, 0, next, [&isDone] (HRESULT, const MountDiagnosis &) { isDone = true; });
+        Assert::IsFalse (isDone);
+
+        rig.StopWithNoState();
+
+        Assert::IsTrue   (isDone);
+        Assert::AreEqual (next, rig.GetStore().GetSourcePath (6, 0));
+
+        rig.shell.reset();
+    }
+
+
+    //  The last save of a disk times out, and then fails. The user picks
+    //  another file, and the disk is written to it.
+    TEST_METHOD (ASaveThatTimesOutAtExitAndFailsAsksForAnotherFile)
+    {
+        const std::string  picked = "C:\\work\\rescued.nib";
+        StuckQueue         queue;
+        ShellRig           rig;
+        int                asked  = 0;
+
+
+
+        rig.WriteOneBit();
+        rig.writeResult = HRESULT_FROM_WIN32 (ERROR_DISK_FULL);
+
+        rig.GetStore().SetIoQueue    (&queue);
+        rig.GetStore().SetRescueSink ([&] (const std::string &, std::string & chosen)
+        {
+            asked++;
+            queue.isStuck   = false;
+            rig.writeResult = S_OK;
+            chosen          = picked;
+            return asked == 1;
+        });
+
+        queue.isStuck = true;
+        rig.shell.reset();
+
+        Assert::AreEqual (1, asked);
+        Assert::IsFalse  (rig.writes.empty());
+        Assert::AreEqual (picked, rig.writes.back());
+    }
+
+
     //  The drive's write-protect switch saves the guest's writes before it
     //  protects the drive, because a protected disk is never saved.
     TEST_METHOD (DriveWriteProtectSwitch_PersistsPendingGuestWritesFirst)
@@ -2452,6 +2640,59 @@ private:
     {
         HRESULT  WaitUntilIdle (DWORD) override { return HRESULT_FROM_WIN32 (ERROR_TIMEOUT); }
     };
+
+
+    //  A state's disk whose file another program changed, and the question
+    //  about it.
+    static void MountWithAQuestion (ShellRig                & rig,
+                                    const std::vector<Byte> & saved,
+                                    int64_t                 & nowMs,
+                                    uint64_t                & questionId,
+                                    bool                    & isAsked,
+                                    bool                      isShellAsking = false)
+    {
+        ImageIdentity  identity;
+
+
+
+        //  Two sync bytes of the file differ from the state's.
+        rig.file[0] = 0x96;
+        rig.file[1] = 0x97;
+
+        identity.recorded        = true;
+        identity.stamp.sizeBytes = 1;
+
+        if (isShellAsking)
+        {
+            rig.InstallChangeReporting();
+        }
+        else
+        {
+            rig.GetStore().SetAskSink ([&questionId, &isAsked] (int, int, const ChangePrompt & prompt)
+            {
+                questionId = prompt.questionId;
+                isAsked    = true;
+                return true;
+            });
+        }
+
+        rig.GetStore().SetClock          ([&nowMs] { return nowMs; });
+        rig.GetStore().SetIdentityReader ([] (const std::string &)
+        {
+            ImageIdentity  changed;
+
+
+
+            changed.recorded        = true;
+            changed.stamp.sizeBytes = 2;
+            return changed;
+        });
+
+        AssertSucceeded (rig.GetStore().MountRestored (6, 0, kShellDiskPath, DiskFormat::Nib, saved, identity, false), L"MountRestored");
+
+        nowMs += MountedImageState::kQuietPeriodMs;
+        rig.GetStore().GetChangeMonitor().ApplyPendingReload();
+    }
 
 
     //  A command that saves the disk in drive 1, for a client or the user.
