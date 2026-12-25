@@ -40,7 +40,7 @@ STBACK     = 8                  ; quarter steps past a position, two tracks, bef
 STERPAGES  = 28                 ; sterase's bytes, in 256s: 229,376 cycles, about 1.1 revolutions
 STREADLIM  = 28                 ; stread's nibbles, in 256s: 7,168, about 1.1 revolutions
 STMAXF     = 32                 ; the address fields' track bytes stread stores
-STGAP1     = 608                ; self-sync bytes before sector 0, as the format's
+STGAP1     = 608                ; self-sync bytes before sector 0
 STGAP2     = 5                  ; and between an address field and its data field
 STGAP3     = 10                 ; and after each data field
 
@@ -503,8 +503,9 @@ stwrite: jsr stbuild
 ; stbuild: DTSTRM, the stream vplay writes: STGAP1 self-sync bytes, then for
 ; each sector 0 to 15 its address field, STGAP2 self-sync bytes, a data
 ; field of 342 zeros and its checksum, and STGAP3 self-sync bytes, then the
-; end mark. The track byte is A. It is the stream vbuild in DriveTest.s
-; builds, with every data value 0.
+; end mark. The track byte is A. Format and verify formats these tracks
+; again before it rewrites a data field in place, so STGAP2 needn't be
+; DriveTest.s's VGAP2.
 stbuild: sta stbyte
         lda #<DTSTRM
         sta vp

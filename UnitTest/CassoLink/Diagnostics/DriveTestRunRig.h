@@ -334,9 +334,13 @@ struct DriveTestRunRig
 
 
     static constexpr int       kIdTrack         = 0;
-    static constexpr int       kHalfSectorCells = 1527;   // 6,108 cycles at 4 cycles a bit
+    static constexpr int       kHalfSectorCells = 1537;   // 6,148 cycles at 4 cycles a bit
     static constexpr int       kHalfSectorSlack = 48;
     static constexpr int       kInPlaceSlack    = 16;
+    static constexpr int       kFormatDataCells = 182;    // 728 cycles from an address field's D5 to its data field's
+    static constexpr int       kSectorCells     = 3074;   // 12,296 cycles from one sector's address field to the next
+    static constexpr int       kMinInPlaceCells = 178;    // the rewritten data field's D5: 713 cycles, and up to 6 more
+    static constexpr int       kMaxInPlaceCells = 181;    // for the read that finds the address field
     static constexpr int       kDos33Volume     = 200;
 
 

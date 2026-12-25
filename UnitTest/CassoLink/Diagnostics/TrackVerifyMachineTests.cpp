@@ -257,6 +257,69 @@ public:
     }
 
 
+    //  The data field `sector` of the track was written at `cells` cells
+    //  from its address field, from the format's or the rewrite's gap.
+    static void  AssertDataFieldGaps (const FieldCells & address, const FieldCells & data, int64_t cells, int minCells, int maxCells, const wchar_t * what)
+    {
+        for (int sector = 0; sector < TrackVerifyTest::kSectorsPerTrack; sector++)
+        {
+            int64_t  gap = GetCellsAfter (address[sector], data[sector], cells);
+
+
+
+            Assert::IsTrue (address[sector] >= 0 && data[sector] >= 0, std::format (L"{}: sector {} is found", what, sector).c_str());
+            Assert::IsTrue (gap >= minCells && gap <= maxCells, std::format (L"{}: sector {}'s data field is {} cells after its address field", what, sector, gap).c_str());
+        }
+    }
+
+
+    //  Three passes are a format, a format half a sector later, and a
+    //  rewrite in place. The rewrite writes 5 self-sync bytes and puts the
+    //  data field a few cells before the format's place, so the format's gap
+    //  has room for them.
+    TEST_METHOD (Verify_ThreePasses_PassEverySector_AndWriteTheDataFieldsInTheirGaps)
+    {
+        static constexpr int  kPasses    = 3;
+        static constexpr int  kLastOfRun = 1;
+
+        ProgramRig         rig (std::vector<Byte> {});
+        DiskId             id    = MakeTestId (8);
+        FieldCells         address;
+        FieldCells         data;
+        std::vector<Byte>  request;
+        int64_t            cells = 0;
+
+
+
+        MountFixture (rig, kNormalFixture);
+        cells = (int64_t) rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0)->GetTrackBitCount (kIdTrack);
+
+        for (int pass = 1; pass <= kPasses; pass++)
+        {
+            const Byte  flags     = TrackVerifyTest::GetPassFlags (pass, kPasses);
+            const bool  isInPlace = (flags & TrackVerifyTest::kFlagInPlace) != 0;
+            VerifyRun   run;
+
+
+
+            Assert::AreEqual<bool> (pass == kPasses, isInPlace, L"only the last pass is in place");
+
+            TrackVerifyTest::BuildRequest (1, kIdTrack, kLastOfRun, pass, kPatternRandom, flags, id, request);
+            RunVerifyRequest (rig, request, pass > 1, run);
+            AssertEveryTrackPasses (run, kIdTrack, kLastOfRun);
+
+            ReadFieldCells (rig, kIdTrack, address, data);
+            AssertDataFieldGaps (address, data, cells, isInPlace ? kMinInPlaceCells : kFormatDataCells, isInPlace ? kMaxInPlaceCells : kFormatDataCells,
+                                 std::format (L"pass {}", pass).c_str());
+
+            for (int sector = 1; sector < TrackVerifyTest::kSectorsPerTrack; sector++)
+            {
+                Assert::AreEqual<int64_t> (kSectorCells, GetCellsAfter (address[sector - 1], address[sector], cells), std::format (L"pass {}: sector {} after the one before", pass, sector).c_str());
+            }
+        }
+    }
+
+
     //  The midpoint pass formats the track again half a sector later, so
     //  every sector starts half a sector after the first pass's.
     TEST_METHOD (Verify_MidpointPass_MovesEachSectorHalfASector)
