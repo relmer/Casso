@@ -445,21 +445,6 @@ wstring DiskStoreMessages::FormatExternalChangeMessage (const string & path)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DiskStoreMessages::FormatLaterChangesLostMessage
-//
-////////////////////////////////////////////////////////////////////////////////
-
-wstring DiskStoreMessages::FormatLaterChangesLostMessage (const string & path)
-{
-    return std::format (L"\"{}\" doesn't have the disk's latest changes. They were only in the Wayback Machine, and it could not save them before its history was discarded, so they're lost.", ChangePrompt::GetFileName (path));
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  DiskStoreMessages::FormatCopySavedMessage
 //
 ////////////////////////////////////////////////////////////////////////////////

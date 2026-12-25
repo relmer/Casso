@@ -3518,7 +3518,7 @@ void DiskFlusher::NoteBehindLive()
 //  One left at an earlier point, where the user discarded the history after it,
 //  is dirty, and the next save writes it.
 //
-//  The user is notified of a disk whose writes from live are in no file.
+//  A disk whose writes from live are in no file is reported through the hooks.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -3541,7 +3541,10 @@ void DiskFlusher::ReturnToLive()
 
         for (const UnsavedDisk & disk : lost)
         {
-            EhmNotifyUser (DiskStoreMessages::FormatLaterChangesLostMessage (disk.path).c_str());
+            if (m_hooks.lostWriteSink)
+            {
+                m_hooks.lostWriteSink (disk.slot, disk.drive, disk.path);
+            }
         }
 
         for (slot = 0; slot < DiskBayTable::kSlotCount; slot++)

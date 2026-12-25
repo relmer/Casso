@@ -263,6 +263,7 @@ public:
     void                        SetRescueSink             (DiskStoreHooks::RescueSink sink);
     void                        SetBayChangeSink          (DiskStoreHooks::BayChangeSink sink);
     void                        SetBayMovedSink           (DiskStoreHooks::BayMovedSink sink);
+    void                        SetLostWriteSink          (DiskStoreHooks::LostWriteSink sink);
     void                        SetQuestionOverSink       (DiskStoreHooks::QuestionOver sink);
     void                        SetInsertSink             (DiskStoreHooks::InsertSink sink);
     void                        SetDriveWriting           (DiskStoreHooks::DriveWriting isDriveWriting);

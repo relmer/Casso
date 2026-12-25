@@ -2,7 +2,6 @@
 
 #include "EmuTests/RewoundShellRig.h"
 #include "../EhmTestHelper.h"
-#include "Devices/Disk/Store/DiskStoreMessages.h"
 #include "Shell/Components/ShellDisks.h"
 #include "Shell/SavedImageLoader.h"
 
@@ -19,8 +18,8 @@ using namespace RewoundShellRig;
 //
 //  A write that no file could take, as on a full drive, is only in the disk in
 //  memory. When the machine goes back before it and on from there, the write is
-//  lost, and the user is told. DiskFlusher reports a 5.25-inch disk through
-//  EhmNotifyUser, and MachineStorage reports the others through its listener.
+//  lost. Each lost write has one report, through the listener that the infobars
+//  are made from, and none has a message box.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -28,8 +27,7 @@ TEST_CLASS (RewoundLostWriteTests)
 {
 public:
 
-    static inline int           s_notices = 0;
-    static inline std::wstring  s_expected;
+    static inline int  s_boxes = 0;
 
 
 
@@ -71,13 +69,42 @@ public:
 
         rig.Write (kWrittenMark, false);
         rig.Run();
-        Assert::AreEqual (0, lost + s_notices);
+        Assert::AreEqual (0, lost);
+        Assert::AreEqual (0, s_boxes);
     }
 
 
-    TEST_METHOD (TheNoticeHasTheFileAndTheCause)
+    TEST_METHOD (TheNoticeForAHardDiskHasTheFileAndTheCause)      { CheckNotice (Drive::HardDisk,  L"Disk 1.hdv"); }
+    TEST_METHOD (TheNoticeForA525InchDiskHasTheFileAndTheCause)   { CheckNotice (Drive::Floppy525, L"Disk 1.dsk"); }
+
+
+private:
+
+    //  Counts reports through the listener in `lost`, and message boxes about
+    //  history in s_boxes. A save that fails at live has a box too.
+    static void CountLost (Rig & rig, int & lost)
     {
-        Rig                        rig     (Drive::HardDisk);
+        s_boxes = 0;
+        SetNotifyFunction ([] (const wchar_t * text) { s_boxes += (wcsstr (text, L"Wayback Machine") != nullptr) ? 1 : 0; });
+
+        rig.GetStorage().SetImageListener ([&rig, &lost] (const RestoredImage & image)
+        {
+            lost += (image.file == RestoredImageFile::DiscardedWithHistory && image.path == rig.GetPath (0)) ? 1 : 0;
+        });
+    }
+
+
+    static void WriteWithNoRoom (Rig & rig)
+    {
+        rig.io.isFull = true;
+        rig.Write (kLaterMark, false);
+        rig.Run();
+    }
+
+
+    static void CheckNotice (Drive kind, const std::wstring & fileName)
+    {
+        Rig                        rig     (kind);
         uint64_t                   before  = 0;
         std::vector<std::wstring>  notices;
 
@@ -98,32 +125,7 @@ public:
         }
 
         Assert::AreEqual ((size_t) 1, notices.size());
-        Assert::AreEqual (std::wstring (L"\"Disk 1.hdv\" doesn't have the disk's latest changes. They were only in the Wayback Machine, and it could not save them before its history was discarded, so they're lost."), notices[0]);
-    }
-
-
-private:
-
-    //  Counts reports through the listener in `lost`, and those through
-    //  EhmNotifyUser in s_notices.
-    static void CountLost (Rig & rig, int & lost)
-    {
-        s_notices  = 0;
-        s_expected = DiskStoreMessages::FormatLaterChangesLostMessage (rig.GetPath (0));
-        SetNotifyFunction ([] (const wchar_t * text) { s_notices += (text == s_expected) ? 1 : 0; });
-
-        rig.GetStorage().SetImageListener ([&rig, &lost] (const RestoredImage & image)
-        {
-            lost += (image.file == RestoredImageFile::DiscardedWithHistory && image.path == rig.GetPath (0)) ? 1 : 0;
-        });
-    }
-
-
-    static void WriteWithNoRoom (Rig & rig)
-    {
-        rig.io.isFull = true;
-        rig.Write (kLaterMark, false);
-        rig.Run();
+        Assert::AreEqual (L"\"" + fileName + L"\" doesn't have the disk's latest changes. They were only in the Wayback Machine, and it could not save them before its history was discarded, so they're lost.", notices[0]);
     }
 
 
@@ -148,14 +150,15 @@ private:
         }
 
         rig.Seek (point);
-        Assert::AreEqual (0, lost + s_notices, L"nothing is lost until the machine goes on");
+        Assert::AreEqual (0, lost, L"nothing is lost until the machine goes on");
 
         rig.GoOn();
-        Assert::AreEqual (isBeforeTheWrite ? 1 : 0, lost + s_notices);
+        Assert::AreEqual (isBeforeTheWrite ? 1 : 0, lost);
         Assert::AreEqual (isBeforeTheWrite ? kFirstMark : kLaterMark, rig.ReadDisk());
 
         rig.GetStore().NotifyMediaChanged();
         rig.Run();
-        Assert::AreEqual (isBeforeTheWrite ? 1 : 0, lost + s_notices, L"reported once");
+        Assert::AreEqual (isBeforeTheWrite ? 1 : 0, lost, L"reported once");
+        Assert::AreEqual (0, s_boxes, L"no message box");
     }
 };

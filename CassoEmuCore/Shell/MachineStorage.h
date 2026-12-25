@@ -220,6 +220,9 @@ public:
     //  writes after that point that FlushBeforeHistory couldn't save.
     void     ReportWritesCut           ();
 
+    //  The same report for a 5.25-inch disk, from the disk store.
+    void     ReportLostWrite           (int slot, int drive, const std::string & path);
+
     //  The bytes the hard disks' write logs and the 3.5-inch disks that left
     //  their drives add to the history's budget.
     size_t   GetImageHistoryBytes      ();

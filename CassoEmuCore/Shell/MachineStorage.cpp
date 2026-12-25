@@ -1435,6 +1435,31 @@ void MachineStorage::ReportWritesCut()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineStorage::ReportLostWrite
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::ReportLostWrite (int slot, int drive, const std::string & path)
+{
+    RestoredImage  image;
+
+
+
+    image.isHardDisk = false;
+    image.slot       = slot;
+    image.drive      = drive;
+    image.path       = path;
+    image.file       = RestoredImageFile::DiscardedWithHistory;
+
+    ReportImage (image);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineStorage::ComputeContentsId
 //
 //  0 when another disk, or no disk, is in the drive.

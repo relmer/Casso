@@ -4727,6 +4727,9 @@ either again.
   Wayback Machine couldn't discard its history, so the change wasn't made.
   Choose Debug > Go live, then try again.` The console MUST have the same
   sentence as an error.
+- **FR-484**: A disk's lost writes MUST be reported in an infobar for every kind of
+  disk, with the text of FR-477, and once for each disk. No message box
+  reports them.
 
 ### Key Entities
 

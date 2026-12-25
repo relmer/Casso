@@ -3,7 +3,6 @@
 #include "DiskLossBench.h"
 
 #include "../EhmTestHelper.h"
-#include "Devices/Disk/Store/DiskStoreMessages.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -35,7 +34,7 @@ public:
     static constexpr BenchDrive  kOther   = BenchDrive::OtherDisk;
     static constexpr BenchDrive  kEmpty   = BenchDrive::Empty;
 
-    static inline std::wstring  s_notice;
+    static inline int  s_boxes = 0;
 
 
 
@@ -343,7 +342,8 @@ public:
 
     TEST_METHOD (AnUnsavedDiskWithNoCopy_IsReportedAsLost)
     {
-        DiskLossBench  bench (kDsk);
+        DiskLossBench             bench (kDsk);
+        std::vector<std::string>  lost;
 
 
 
@@ -352,11 +352,14 @@ public:
             bench.Do (step);
         }
 
-        s_notice.clear();
-        SetNotifyFunction ([] (const wchar_t * text) { s_notice += text; });
+        bench.rig.store.SetLostWriteSink ([&lost] (int, int, const std::string & path) { lost.push_back (path); });
+        s_boxes = 0;
+        SetNotifyFunction ([] (const wchar_t *) { s_boxes++; });
         bench.Do          (GoOn);
         SetNotifyFunction ([] (const wchar_t *) {});
 
-        Assert::AreEqual (DiskStoreMessages::FormatLaterChangesLostMessage (bench.rig.imagePath), s_notice);
+        Assert::AreEqual ((size_t) 1, lost.size());
+        Assert::AreEqual (bench.rig.imagePath, lost[0]);
+        Assert::AreEqual (0, s_boxes, L"no message box");
     }
 };

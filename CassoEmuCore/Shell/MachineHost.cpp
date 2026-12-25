@@ -57,6 +57,11 @@ MachineHost::MachineHost() :
         }
     });
 
+    m_diskStore->SetLostWriteSink ([this] (int slot, int drive, const std::string & path)
+    {
+        m_storage.ReportLostWrite (slot, drive, path);
+    });
+
     m_diskStore->SetDriveWriting ([this] (int slot, int drive)
     {
         const Disk2Controller  * controller = m_storage.FindDiskController (slot);
