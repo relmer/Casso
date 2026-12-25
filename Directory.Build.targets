@@ -19,4 +19,25 @@
     <ClCompile Remove="@(CassoPartOne)" Condition="'$(CassoAnalyzePart)' == '2'" />
   </ItemGroup>
 
+  <!--
+    Files compiled one at a time in a grouped build: the ones listed in the
+    project's Ungrouped.txt, whose private constants or macros clash with
+    another file's, and third-party code, which has no precompiled header.
+  -->
+  <Target Name="CassoUngroupedFiles" BeforeTargets="CreateUnityFiles" Condition="'$(EnableUnitySupport)' == 'true'">
+    <ReadLinesFromFile File="$(MSBuildThisFileDirectory)$(MSBuildProjectName)\Ungrouped.txt">
+      <Output TaskParameter="Lines" ItemName="CassoUngroupedFile" />
+    </ReadLinesFromFile>
+    <ItemGroup>
+      <ClCompile Condition="'@(ClCompile)' == '@(CassoUngroupedFile)' and '%(Identity)' != ''">
+        <IncludeInUnityFile>false</IncludeInUnityFile>
+      </ClCompile>
+    </ItemGroup>
+    <ItemGroup>
+      <ClCompile Condition="'%(ClCompile.PrecompiledHeader)' != 'Use'">
+        <IncludeInUnityFile>false</IncludeInUnityFile>
+      </ClCompile>
+    </ItemGroup>
+  </Target>
+
 </Project>

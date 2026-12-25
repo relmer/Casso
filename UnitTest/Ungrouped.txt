@@ -1,0 +1,17 @@
+FileTypes\QuickDrawFontLibraryTests.cpp
+FileTypes\QuickDrawTextTests.cpp
+HarteVectorSubset\GetHarteSubsetCmos1.cpp
+HarteVectorSubset\GetHarteSubsetCmos2.cpp
+HarteVectorSubset\GetHarteSubsetCmos3.cpp
+HarteVectorSubset\GetHarteSubsetCmos4.cpp
+HarteVectorSubset\GetHarteSubsetCmos5.cpp
+HarteVectorSubset\GetHarteSubsetCmos6.cpp
+HarteVectorSubset\GetHarteSubsetCmos7.cpp
+HarteVectorSubset\GetHarteSubsetNmos0.cpp
+HarteVectorSubset\GetHarteSubsetNmos1.cpp
+HarteVectorSubset\GetHarteSubsetNmos2.cpp
+HarteVectorSubset\GetHarteSubsetNmos3.cpp
+HarteVectorSubset\GetHarteSubsetNmos4.cpp
+HarteVectorSubset\GetHarteSubsetNmos5.cpp
+HarteVectorSubset\GetHarteSubsetNmos6.cpp
+HarteVectorSubset\GetHarteSubsetNmos7.cpp

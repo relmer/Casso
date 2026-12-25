@@ -229,4 +229,20 @@
     <EnableCppCoreCheck>true</EnableCppCoreCheck>
     <CodeAnalysisTreatWarningsAsErrors>true</CodeAnalysisTreatWarningsAsErrors>
   </PropertyGroup>
+  <!--
+    CassoGroupFiles
+      Compile the .cpp files of one folder together, several to a compile, so
+      a header they all include is read once for the group.
+  -->
+  <PropertyGroup Condition="'$(CassoGroupFiles)' == 'true' and ('$(MSBuildProjectName)' == 'CassoEmuCore' or '$(MSBuildProjectName)' == 'UnitTest')">
+    <EnableUnitySupport>true</EnableUnitySupport>
+    <CassoGroupSize Condition="'$(CassoGroupSize)' == ''">10</CassoGroupSize>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(EnableUnitySupport)' == 'true'">
+    <ClCompile>
+      <CombineFilesOnlyFromTheSameFolder>true</CombineFilesOnlyFromTheSameFolder>
+      <MaxFilesInUnityFile>$(CassoGroupSize)</MaxFilesInUnityFile>
+    </ClCompile>
+  </ItemDefinitionGroup>
+
 </Project>
