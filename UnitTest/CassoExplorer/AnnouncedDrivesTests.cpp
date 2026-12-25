@@ -53,7 +53,7 @@ public:
         HRESULT   ListenTcp    (uint16_t, LinkTransport, std::unique_ptr<IByteStream> &) override          { return E_NOTIMPL; }
         uint64_t  GetTickMs    () override                                                                 { return nowMs; }
 
-        void  WaitIdle (std::condition_variable_any &, std::unique_lock<std::mutex> &, std::stop_token, DWORD, const std::function<bool ()> &) override
+        void  WaitIdle (std::condition_variable_any &, std::unique_lock<std::mutex> &, std::stop_token, DWORD, const std::function<bool()> &) override
         {
             std::this_thread::yield();
         }
@@ -121,7 +121,7 @@ public:
             explicit PcEnd (std::shared_ptr<InProcessByteStream> end) : m_end (std::move (end)) {}
 
             HRESULT   Write            (const Byte * data, size_t count) override                                   { return m_end->Write (data, count); }
-            size_t    GetReadableCount () override                                                                  { return m_end->GetReadableCount(); }
+            size_t    GetReadableCount() override                                                                   { return m_end->GetReadableCount(); }
             bool      IsClosed         () const override                                                            { return m_end->IsClosed(); }
             void      Close            () override                                                                  { m_end->Close(); }
             uint64_t  GetTickMs        () override                                                                  { return m_nowMs; }
@@ -180,8 +180,8 @@ public:
         //  skipped, as the driver skips them.
         Byte  ReadBlock (const std::string & host, Byte & outFirst)
         {
-            static constexpr Byte                 kRequest[] = { 1, CassoLinkCodec::kVirtualRead, 2, 0 };
-            std::shared_ptr<InProcessByteStream>  line       = factory.WaitForLine (host);
+            static constexpr Byte                 kRequest[]  = { 1, CassoLinkCodec::kVirtualRead, 2, 0 };
+            std::shared_ptr<InProcessByteStream>  line        = factory.WaitForLine (host);
             std::vector<Byte>                     wire;
             std::vector<Byte>                     received;
             Byte                                  chunk[1024] = {};

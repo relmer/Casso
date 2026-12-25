@@ -200,8 +200,8 @@ private:
         static constexpr std::array<Byte, 4>  kBroadcastIp  = { 0xFF, 0xFF, 0xFF, 0xFF };
         std::vector<Byte>                     reply (300, 0);
         std::array<Byte, 6>                   client        = {};
-        Byte  type    = (message.size() > 242 && message[240] == 53) ? message[242] : 0;
-        Byte  reply53 = (type == 1) ? 2 : (type == 3) ? 5 : 0;
+        Byte                                  type          = (message.size() > 242 && message[240] == 53) ? message[242] : 0;
+        Byte                                  reply53       = (type == 1) ? 2 : (type == 3) ? 5 : 0;
 
 
 

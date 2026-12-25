@@ -204,7 +204,7 @@ public:
         CatStream (Rig & rig, std::shared_ptr<FakeSocketState> state, Finish & finished)
             : MachineSocketStream (rig.machine, std::move (state)), m_rig (rig), m_finished (finished), m_start (rig.machine.GetCpu()->GetTotalCycles()) {}
 
-        uint64_t  GetTickMs () override { return GetMachineMs (m_rig.machine); }
+        uint64_t  GetTickMs() override { return GetMachineMs (m_rig.machine); }
 
         HRESULT  Read (Byte * buffer, size_t capacity, DWORD timeoutMs, size_t & outRead) override
         {
@@ -269,7 +269,7 @@ public:
         HRESULT   ListenTcp    (uint16_t, LinkTransport, std::unique_ptr<IByteStream> &) override                   { return E_NOTIMPL; }
         uint64_t  GetTickMs    () override                                                                          { return GetMachineMs (m_rig.machine); }
 
-        void  WaitIdle (std::condition_variable_any &, std::unique_lock<std::mutex> &, std::stop_token, DWORD, const std::function<bool ()> &) override
+        void  WaitIdle (std::condition_variable_any &, std::unique_lock<std::mutex> &, std::stop_token, DWORD, const std::function<bool()> &) override
         {
             std::this_thread::yield();
         }

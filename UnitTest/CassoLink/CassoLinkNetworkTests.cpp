@@ -217,7 +217,7 @@ public:
         HRESULT   ConnectTcp   (const std::string &, uint16_t, std::unique_ptr<IByteStream> &) override             { return E_NOTIMPL; }
         uint64_t  GetTickMs    () override                                                                          { return (uint64_t) ((double) m_rig.machine->GetCpu()->GetTotalCycles() / CassoLinkHost::kCpuCyclesPerMs); }
 
-        void  WaitIdle (std::condition_variable_any &, std::unique_lock<std::mutex> &, std::stop_token, DWORD, const std::function<bool ()> &) override
+        void  WaitIdle (std::condition_variable_any &, std::unique_lock<std::mutex> &, std::stop_token, DWORD, const std::function<bool()> &) override
         {
             std::this_thread::yield();
         }

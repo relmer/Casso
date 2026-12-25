@@ -388,10 +388,10 @@ HRESULT CassoLinkConnections::ListComPorts (std::vector<std::wstring> & outPorts
 
 void CassoLinkConnections::Merge()
 {
-    std::vector<CassoLinkSettings>  links = m_saved;
-    std::vector<std::string>        stale;
-    const CassoLinkSettings       * search = FindDriveSearch();
-    std::string                     driveAddress;
+    std::vector<CassoLinkSettings>    links        = m_saved;
+    std::vector<std::string>          stale;
+    const CassoLinkSettings         * search       = FindDriveSearch();
+    std::string                       driveAddress;
 
 
 
