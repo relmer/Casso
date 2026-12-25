@@ -146,7 +146,7 @@ const std::string & TraceRowText::GetName (Word address)
 
 size_t TraceRowText::GetColumnCount (TraceLayout layout)
 {
-    return layout == TraceLayout::GSSquared ? 11 : 7;
+    return layout == TraceLayout::GSSquared ? kGsLabelColumn + 1 : TraceColumns::kCount;
 }
 
 
@@ -233,7 +233,8 @@ void TraceRowText::GetCells (const TraceRecord & record, TraceLayout layout, Cel
 
 void TraceRowText::GetCassoCells (const TraceRecord & record, Cells & outCells)
 {
-    std::string  access;
+    std::string   access;
+    std::wstring  flags = TextEncoding::NarrowToWide (AppleWinFormatter::FormatFlags (record.p));
 
 
 
@@ -248,13 +249,14 @@ void TraceRowText::GetCassoCells (const TraceRecord & record, Cells & outCells)
     outCells[2] = TextEncoding::NarrowToWide (AppleWinFormatter::FormatTraceBytes (record));
     outCells[3] = TextEncoding::NarrowToWide (record.symbol);
     outCells[4] = TextEncoding::NarrowToWide (record.instruction);
-    outCells[5] = std::format (L"A={:02X} X={:02X} Y={:02X} SP={:02X} ", record.a, record.x, record.y, record.sp);
+    outCells[5] = std::format (L"A={:02X} X={:02X} Y={:02X} SP={:02X} {}", record.a, record.x, record.y, record.sp, flags);
     outCells[6] = TextEncoding::NarrowToWide (access);
 
-    for (char ch : AppleWinFormatter::FormatFlags (record.p))
-    {
-        outCells[5] += (wchar_t) ch;
-    }
+    outCells[(size_t) TraceColumn::A]     = std::format (L"{:02X}", record.a);
+    outCells[(size_t) TraceColumn::X]     = std::format (L"{:02X}", record.x);
+    outCells[(size_t) TraceColumn::Y]     = std::format (L"{:02X}", record.y);
+    outCells[(size_t) TraceColumn::Sp]    = std::format (L"{:02X}", record.sp);
+    outCells[(size_t) TraceColumn::Flags] = flags;
 }
 
 

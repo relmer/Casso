@@ -387,8 +387,8 @@ bool AppleWinRunParser::TryParseCallsArguments (const AppleWinArguments & args, 
 //  AppleWinRunParser::TryParseHistoryArguments
 //
 //  HISTORY ON and HISTORY OFF switch the trace; HISTORY SAVE file [span]
-//  [CYCLES OFF|FROM0] writes it; HISTORY MARK START|END [cycle] and HISTORY
-//  MARK CLEAR set the marks a save can span; HISTORY cycle [count] lists
+//  [CYCLES OFF|FROM0] [COLUMNS list] writes it; HISTORY MARK START|END
+//  [cycle] and HISTORY MARK CLEAR set the marks a save can span; HISTORY cycle [count] lists
 //  count entries from the first at or after the cycle, and a bare HISTORY the
 //  newest. The numbers are decimal, since a cycle count runs past what a
 //  16-bit expression has room for.
@@ -719,10 +719,12 @@ bool AppleWinRunParser::TryParseSaveSpan (DebugCommand & command, NumberSyntax s
 //  AppleWinRunParser::TryParseSaveOptions
 //
 //  The words HISTORY SAVE takes off the end of the file name: CYCLES OFF or
-//  CYCLES FROM0, COLLAPSE, and one way to choose the span, HITS [breakpoint], FRAMES
-//  n, COUNT n or MARKS. Either may come last. A file name is at least one
-//  word, so a word that is the only one stays part of it. outIsRange
-//  indicates that a way to choose the span was taken.
+//  CYCLES FROM0, COLUMNS and a list of them, COLLAPSE, and one way to choose
+//  the span, HITS [breakpoint], FRAMES n, COUNT n or MARKS. Any of them may
+//  come last. A file name is at least one word, so a word that is the only
+//  one stays part of it, and so does a word after COLUMNS with a period or
+//  a quotation mark. outIsRange indicates that a way to choose the span was
+//  taken.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -739,6 +741,8 @@ bool AppleWinRunParser::TryParseSaveOptions (DebugCommand & command, NumberSynta
     bool         isNumber     = false;
     bool         isCounted    = false;
     bool         isZero       = false;
+    bool         isListed     = false;
+    bool         hasColumn    = false;
 
 
 
@@ -763,6 +767,14 @@ bool AppleWinRunParser::TryParseSaveOptions (DebugCommand & command, NumberSynta
             rest                = beforePrev;
             isTaken             = true;
         }
+        else if (prev == "COLUMNS" && !beforePrev.empty() && last.find_first_of (".\"") == std::string::npos)
+        {
+            isListed = TraceColumns::TryParseShown (last, command.columns);
+            CBRF (isListed, error = "HISTORY SAVE COLUMNS takes a list with commas and no spaces, each column once: CYCLES, PC, BYTES, LABEL, INSTR, REGS, ACCESS, A, X, Y, SP, and FLAGS.");
+
+            rest    = beforePrev;
+            isTaken = true;
+        }
         else if (!outIsRange && (last == "MARKS" || last == "HITS") && !beforeLast.empty())
         {
             command.historyRange = (last == "MARKS") ? HistoryRange::Marks : HistoryRange::Hits;
@@ -782,6 +794,12 @@ bool AppleWinRunParser::TryParseSaveOptions (DebugCommand & command, NumberSynta
             isZero = isCounted && value == 0;
             CBRF (!isZero, error = "HISTORY SAVE FRAMES and COUNT take a number above 0.");
         }
+    }
+
+    if (command.cycleColumn == TraceCycleColumn::Off)
+    {
+        hasColumn = command.columns.GetShown() != std::vector<TraceColumn> { TraceColumn::Cycles };
+        CBRF (hasColumn, error = "HISTORY SAVE has no columns left with CYCLES OFF.");
     }
 
     command.text = rest;

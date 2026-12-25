@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Debugger/Reply.h"
+#include "Debugger/TraceColumns.h"
 
 class Microcode;
 class SymbolTable;
@@ -69,12 +70,12 @@ struct TraceFindQuery
 class TraceRowText
 {
 public:
-    static constexpr size_t  kMaxColumns = 11;
+    static constexpr size_t  kMaxColumns = TraceColumns::kCount;
 
     using Cells = std::array<std::wstring, kMaxColumns>;
 
-    //  Casso's columns: cycles, PC, bytes, label, instruction, registers and
-    //  access.
+    //  Casso's columns, by TraceColumn: cycles, PC, bytes, label,
+    //  instruction, registers, access, then A, X, Y, SP and the flags.
     static constexpr size_t  kCassoPcColumn          = 1;
     static constexpr size_t  kCassoBytesColumn       = 2;
     static constexpr size_t  kCassoInstructionColumn = 4;

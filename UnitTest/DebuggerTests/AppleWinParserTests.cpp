@@ -615,6 +615,37 @@ namespace DebuggerTests
 
 
 
+        TEST_METHOD (Engine_HistorySaveColumns)
+        {
+            AppleWinParseResult  chosen  = ParseOk ("HISTORY SAVE my trace.txt LAST columns pc,Instr,a COLLAPSE IF X == 0");
+            AppleWinParseResult  plain   = ParseOk ("HISTORY SAVE trace.txt");
+            AppleWinParseResult  off     = ParseOk ("HISTORY SAVE trace.txt COLUMNS CYCLES,PC CYCLES OFF");
+            AppleWinParseResult  name    = ParseOk ("HISTORY SAVE columns pc");
+            AppleWinParseResult  dotted  = ParseOk ("HISTORY SAVE my columns run.txt");
+
+
+
+            Assert::AreEqual (std::string ("PC,INSTR,A"),    chosen.command.columns.FormatShown());
+            Assert::AreEqual (std::string ("my trace.txt"),  chosen.command.text);
+            Assert::IsTrue   (chosen.command.isFromLastStop);
+            Assert::IsTrue   (chosen.command.isCollapsed);
+            Assert::IsFalse  (chosen.command.expression.IsEmpty());
+
+            Assert::IsTrue   (plain.command.columns == TraceColumns(), L"the default ones");
+            Assert::AreEqual ((int) TraceCycleColumn::Off, (int) off.command.cycleColumn);
+
+            Assert::AreEqual (std::string ("columns pc"),         name.command.text,   L"the only words are the file name");
+            Assert::AreEqual (std::string ("my columns run.txt"), dotted.command.text, L"a word with a period is part of the file name");
+
+            ParseFails ("HISTORY SAVE trace.txt COLUMNS PC,Q", ParseStatus::Invalid);
+            ParseFails ("HISTORY SAVE trace.txt COLUMNS PC,PC", ParseStatus::Invalid);
+            ParseFails ("HISTORY SAVE trace.txt COLUMNS -PC,A", ParseStatus::Invalid);
+            ParseFails ("HISTORY SAVE trace.txt COLUMNS PC,", ParseStatus::Invalid);
+            ParseFails ("HISTORY SAVE trace.txt COLUMNS CYCLES CYCLES OFF", ParseStatus::Invalid);
+        }
+
+
+
         TEST_METHOD (Engine_HistorySaveRangesAndCycleColumn)
         {
             AppleWinParseResult  hits      = ParseOk ("HISTORY SAVE trace one.txt HITS");

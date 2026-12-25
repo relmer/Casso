@@ -537,6 +537,24 @@ namespace DebuggerTests
 
 
 
+        TEST_METHOD (Save_ColumnsWritesTheChosenOnes)
+        {
+            Rig          rig;
+            std::string  saved;
+
+
+
+            Fill (rig, 5);
+            rig.RunOk ("HISTORY SAVE trace.txt COLUMNS PC,A CYCLES OFF");
+
+            saved = rig.files.PeekContent (L"C:\\Work\\trace.txt");
+            Assert::IsTrue   (saved.starts_with ("0300  A="));
+            Assert::AreEqual ((size_t) 9, saved.find_first_of ("\r\n") - 1, L"0300, two blanks and A=nn");
+            Assert::AreEqual ((size_t) 5, CountLines (saved));
+        }
+
+
+
         TEST_METHOD (Save_CyclesFrom0CountsFromTheFirstLineSaved)
         {
             Rig          rig;

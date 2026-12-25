@@ -2,6 +2,7 @@
 
 #include "Debugger/DebugCommand.h"
 #include "Debugger/Reply.h"
+#include "Debugger/TraceColumns.h"
 
 
 
@@ -40,6 +41,10 @@ public:
     //  string made, for a save of millions of lines.
     static void         AppendTraceLine  (std::string & out, const TraceRecord & record, TraceCycleColumn column, uint64_t firstCycle);
 
+    //  The same with the columns chosen, in their order. The cycle column is
+    //  the count less firstCycle.
+    static void         AppendTraceLine  (std::string & out, const TraceRecord & record, const TraceColumns & columns, uint64_t firstCycle);
+
     // An entry's opcode bytes, as many as its instruction has ("8D 00 04").
     static std::string  FormatTraceBytes (const TraceRecord & record);
 
@@ -62,6 +67,8 @@ public:
 
 private:
     using Lines = std::vector<std::string>;
+
+    static void  AppendTraceCell (std::string & out, const TraceRecord & record, TraceColumn column, uint64_t firstCycle);
 
     static std::string  DescribeStop           (const StopEvent & stop);
     static std::string  DescribeBeamStop       (const StopEvent & stop);

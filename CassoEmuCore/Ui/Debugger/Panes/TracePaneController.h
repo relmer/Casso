@@ -5,6 +5,7 @@
 
 class DebuggerPaneFrame;
 class KeyHintLine;
+class TraceColumns;
 class TraceFindView;
 class TracePane;
 
@@ -52,16 +53,26 @@ public:
     bool                             Tick              (int64_t nowMs) override;
     bool                             RouteContentMouse (const DxuiMouseEvent & ev) override;
     bool                             RouteEditKey      (const DxuiKeyEvent & ev, IDxuiControl * focused) override;
+    void                             OnProjectSwitched () override;
     bool                             AddMenuItems      (DxuiListView * list, int row, PaneMenuItems & items) override;
     std::vector<DxuiToolbar *>       GetBars           () const override { return { m_modeBar.GetSlot().GetBar() }; }
     void                             PlaceBar          () override { m_modeBar.GetSlot().Place(); }
     bool                             RouteBarMouse     (const DxuiMouseEvent & ev) override { return m_modeBar.GetSlot().RouteMouse (ev); }
+
+    //  A check for each column, and the dialog that also changes their order.
+    bool                             AddColumnMenuItems (DxuiListView * list, std::vector<std::shared_ptr<DxuiCommand>> & commands) override;
 
 private:
     static constexpr int  kHintDip = 20;
 
     //  A trace key's action, from the key or a click on its hint.
     bool                             RunTraceAction    (int action);
+
+    //  The visible columns and their order: from the saved settings, and
+    //  into them.
+    void                             LoadColumns       ();
+    void                             SaveColumns       (const TraceColumns & columns);
+    void                             ChooseColumns     ();
 
     IDebuggerWindowHost * const         & m_windowHost;
     DxuiWindow                          & m_paneWindow;

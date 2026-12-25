@@ -2,6 +2,7 @@
 
 #include "Debugger/IDebugCommandHandler.h"
 #include "Debugger/ITraceHistory.h"
+#include "Debugger/TraceColumns.h"
 
 class DebugSession;
 class IDebugTarget;
@@ -63,12 +64,12 @@ public:
     //  The saved text, one line per entry. With isCollapsed, a run of
     //  instructions that repeats straight after itself is written once,
     //  then a line with the number of times it ran again.
-    static std::string  FormatLines (const std::vector<TraceRecord> & entries, TraceCycleColumn column, uint64_t base, bool isCollapsed);
+    static std::string  FormatLines (const std::vector<TraceRecord> & entries, const TraceColumns & columns, uint64_t base, bool isCollapsed);
 
     //  FormatLines's text for the entries' first part, added to text, and
     //  the number of entries it covers. Before the last entries, a loop that
     //  can run on past their end is left for the next call.
-    static size_t  AppendLines (const std::vector<TraceRecord> & entries, TraceCycleColumn column, uint64_t base, bool isCollapsed, bool isLast, std::string & text);
+    static size_t  AppendLines (const std::vector<TraceRecord> & entries, const TraceColumns & columns, uint64_t base, bool isCollapsed, bool isLast, std::string & text);
 
     static constexpr size_t  kMaxLoopLength = 64;
 

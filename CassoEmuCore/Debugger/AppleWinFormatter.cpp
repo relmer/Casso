@@ -12,6 +12,28 @@
 
 
 
+//  Each trace column's width in a line of text, and the blanks after it, by
+//  TraceColumn.
+static constexpr std::pair<size_t, size_t>  s_kTraceCells[TraceColumns::kCount] =
+{
+    { 12, 2 },   // cycles
+    { 4,  2 },   // PC
+    { 8,  2 },   // bytes
+    { 8,  1 },   // label
+    { 14, 1 },   // instruction
+    { 29, 2 },   // registers
+    { 20, 2 },   // access
+    { 4,  1 },   // A
+    { 4,  1 },   // X
+    { 4,  1 },   // Y
+    { 5,  1 },   // SP
+    { 8,  2 },   // flags
+};
+
+
+
+
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  AppleWinFormatter::Format
@@ -1021,30 +1043,39 @@ std::string AppleWinFormatter::FormatTraceLine (const TraceRecord & record, Trac
 //
 //  AppleWinFormatter::AppendTraceLine
 //
-//  The digits are written one at a time, since std::format for each field
-//  is most of the time a long save takes.
+//  The default columns, without the cycle column for TraceCycleColumn::Off.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void AppleWinFormatter::AppendTraceLine (std::string & out, const TraceRecord & record, TraceCycleColumn column, uint64_t firstCycle)
 {
-    static constexpr char     kHex[]      = "0123456789ABCDEF";
-    static constexpr char     kLetters[]  = "NVRBDIZC";
-    static constexpr size_t   kCycleWidth = 12;
-    static constexpr Byte     kKept       = 3;
-    const Byte                held[]      = { record.opcode, record.op1, record.op2 };
-    Byte                      count       = (record.length == 0 || record.length > kKept) ? kKept : record.length;
-    size_t                    start       = 0;
-    char                      digits[24]  = {};
-    char                    * end         = nullptr;
-    uint64_t                  cycles      = 0;
+    TraceColumns  columns;
 
 
 
-    auto  pad    = [&out] (size_t from, size_t width) { if (out.size() - from < width) { out.append (width - (out.size() - from), ' '); } };
-    auto  byte   = [&out] (Byte value)                { out += kHex[value >> 4]; out += kHex[value & 0xF]; };
-    auto  word   = [&byte] (Word value)               { byte ((Byte) (value >> 8)); byte ((Byte) value); };
-    auto  reg    = [&out, &byte] (const char * name, Byte value) { out += name; byte (value); };
+    (void) columns.SetShown (TraceColumn::Cycles, column != TraceCycleColumn::Off);
+    AppendTraceLine (out, record, columns, (column == TraceCycleColumn::FromFirstLine) ? firstCycle : 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppleWinFormatter::AppendTraceLine
+//
+//  Each cell starts where the one before it ends or at the end of its width,
+//  whichever is further, so the columns line up. The blanks are written only
+//  ahead of a cell with text, so a line never ends in blanks. The mark of an
+//  interrupt handler's first instruction is one more cell, after the ones
+//  chosen.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AppleWinFormatter::AppendTraceLine (std::string & out, const TraceRecord & record, const TraceColumns & columns, uint64_t firstCycle)
+{
+    size_t  next = out.size();
 
 
 
@@ -1054,73 +1085,133 @@ void AppleWinFormatter::AppendTraceLine (std::string & out, const TraceRecord & 
         return;
     }
 
-    if (column != TraceCycleColumn::Off)
+    for (const TraceColumns::Place & place : columns.GetPlaces())
     {
-        cycles = (column == TraceCycleColumn::FromFirstLine) ? record.cycles - firstCycle : record.cycles;
-        end    = std::to_chars (std::begin (digits), std::end (digits), cycles).ptr;
+        const auto & [width, gap] = s_kTraceCells[(size_t) place.column];
+        size_t         end          = out.size();
+        size_t         start        = next;
 
-        out.append (((size_t) (end - digits) < kCycleWidth) ? kCycleWidth - (size_t) (end - digits) : 0, ' ');
-        out.append (digits, end);
-        out += "  ";
-    }
-
-    word (record.pc);
-    out += "  ";
-
-    start = out.size();
-
-    for (Byte i = 0; i < count; i++)
-    {
-        if (i != 0)
+        if (!place.isShown)
         {
-            out += ' ';
+            continue;
         }
 
-        byte (held[i]);
-    }
+        out.append (start - end, ' ');
+        AppendTraceCell (out, record, place.column, firstCycle);
 
-    pad (start, 8);
-    out += "  ";
+        next = std::max (out.size(), start + width) + gap;
 
-    start = out.size();
-    out  += record.symbol;
-    pad (start, 8);
-    out += ' ';
-
-    start = out.size();
-    out  += record.instruction;
-    pad (start, 14);
-
-    reg (" A=",  record.a);
-    reg (" X=",  record.x);
-    reg (" Y=",  record.y);
-    reg (" SP=", record.sp);
-    out += ' ';
-
-    for (int i = 0; i < 8; i++)
-    {
-        out += (record.p & (0x80 >> i)) ? kLetters[i] : '.';
-    }
-
-    if (record.hasAccess)
-    {
-        out += "  ";
-        out += record.accessIsWrite ? 'W' : 'R';
-        out += ' ';
-        word (record.accessAddress);
-        out += '=';
-        byte (record.accessData);
-
-        if (!record.accessSymbol.empty())
+        if (out.size() == start)
         {
-            out += ' ';
-            out += record.accessSymbol;
+            out.resize (end);
         }
     }
 
     if (record.isInterrupt)
     {
         out += "  [interrupt]";
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppleWinFormatter::AppendTraceCell
+//
+//  The digits are written one at a time, since std::format for each field
+//  is most of the time a long save takes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AppleWinFormatter::AppendTraceCell (std::string & out, const TraceRecord & record, TraceColumn column, uint64_t firstCycle)
+{
+    static constexpr char     kHex[]      = "0123456789ABCDEF";
+    static constexpr char     kLetters[]  = "NVRBDIZC";
+    static constexpr size_t   kCycleWidth = 12;
+    static constexpr Byte     kKept       = 3;
+    const Byte                bytes[]     = { record.opcode, record.op1, record.op2 };
+    Byte                      count       = (record.length == 0 || record.length > kKept) ? kKept : record.length;
+    char                      digits[24]  = {};
+    char                    * end         = nullptr;
+
+
+
+    auto  byte  = [&out] (Byte value)                             { out += kHex[value >> 4]; out += kHex[value & 0xF]; };
+    auto  word  = [&byte] (Word value)                            { byte ((Byte) (value >> 8)); byte ((Byte) value); };
+    auto  reg   = [&out, &byte] (const char * name, Byte value)   { out += name; byte (value); };
+    auto  flags = [&out] (Byte p)                                 { for (int i = 0; i < 8; i++) { out += (p & (0x80 >> i)) ? kLetters[i] : '.'; } };
+
+
+
+    switch (column)
+    {
+    case TraceColumn::Cycles:
+        end = std::to_chars (std::begin (digits), std::end (digits), record.cycles - firstCycle).ptr;
+
+        out.append (((size_t) (end - digits) < kCycleWidth) ? kCycleWidth - (size_t) (end - digits) : 0, ' ');
+        out.append (digits, end);
+        break;
+
+    case TraceColumn::Pc:
+        word (record.pc);
+        break;
+
+    case TraceColumn::Bytes:
+        for (Byte i = 0; i < count; i++)
+        {
+            if (i != 0)
+            {
+                out += ' ';
+            }
+
+            byte (bytes[i]);
+        }
+
+        break;
+
+    case TraceColumn::Label:
+        out += record.symbol;
+        break;
+
+    case TraceColumn::Instruction:
+        out += record.instruction;
+        break;
+
+    case TraceColumn::Registers:
+        reg ("A=",   record.a);
+        reg (" X=",  record.x);
+        reg (" Y=",  record.y);
+        reg (" SP=", record.sp);
+        out += ' ';
+        flags (record.p);
+        break;
+
+    case TraceColumn::Access:
+        if (record.hasAccess)
+        {
+            out += record.accessIsWrite ? 'W' : 'R';
+            out += ' ';
+            word (record.accessAddress);
+            out += '=';
+            byte (record.accessData);
+
+            if (!record.accessSymbol.empty())
+            {
+                out += ' ';
+                out += record.accessSymbol;
+            }
+        }
+
+        break;
+
+    case TraceColumn::A:     reg ("A=",  record.a);  break;
+    case TraceColumn::X:     reg ("X=",  record.x);  break;
+    case TraceColumn::Y:     reg ("Y=",  record.y);  break;
+    case TraceColumn::Sp:    reg ("SP=", record.sp); break;
+    case TraceColumn::Flags: flags (record.p);       break;
     }
 }
 
