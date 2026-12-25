@@ -35,7 +35,6 @@ jobs:
   # Release, link-time code generation takes minutes for each program and test
   # DLL, so each test DLL has a job. The jobs with `programs` build all of the
   # programs, and check the demo disks with the CassoCli from that build.
-  # UnitTest needs Casso, because some tests read resources from Casso.exe.
   build-and-test:
     name: build-and-test (${{ matrix.configuration }}, ${{ matrix.platform }}, ${{ matrix.projects }})
     runs-on: windows-latest
@@ -54,7 +53,7 @@ jobs:
             projects: programs
           - platform: x64
             configuration: Release
-            projects: Casso+UnitTest
+            projects: UnitTest
           - platform: x64
             configuration: Release
             projects: DebuggerUnitTest
@@ -193,13 +192,7 @@ jobs:
     timeout-minutes: 90
     strategy:
       matrix:
-        include:
-          - project: UnitTest
-            targets: Casso;UnitTest
-          - project: DebuggerUnitTest
-            targets: DebuggerUnitTest
-          - project: MachineTests
-            targets: MachineTests
+        project: [UnitTest, DebuggerUnitTest, MachineTests]
       fail-fast: false
 
     steps:
@@ -220,7 +213,7 @@ jobs:
       - name: Build
         shell: pwsh
         run: |
-          msbuild Casso.sln -m -t:"${{ matrix.targets }}" -p:Configuration=Debug -p:Platform=x64 -p:CassoSanitize=Address -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
+          msbuild Casso.sln -m -t:"${{ matrix.project }}" -p:Configuration=Debug -p:Platform=x64 -p:CassoSanitize=Address -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Fetch fixture ROMs
