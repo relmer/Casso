@@ -235,7 +235,7 @@ static constexpr CassoCommandReference::Entry  s_kEntries[] =
     { "EXIT",        H::SessionAndSettings, "EXIT [KEEP|REPLACE|ASK] [COPY|DISCARD|FAIL]",    "Close Casso, as File > Exit does. KEEP or REPLACE skips the saved state prompt. COPY, DISCARD or FAIL is for a disk that can't be saved to its file" },
     { "HELP",        H::SessionAndSettings, "HELP [all|section|command|text]",                 "List the help sections, one section, every command, one command or the matches for text"},
     { "LOAD",        H::SessionAndSettings, "LOAD file",                                      "Run a script of commands, such as one SAVE wrote"                                        },
-    { "LOADSTATE",   H::SessionAndSettings, "LOADSTATE file",                                 "Replace the whole machine, disks included, with one a state file holds"                  },
+    { "LOADSTATE",   H::SessionAndSettings, "LOADSTATE file",                                 "Replace the whole machine, disks included, with one a state file holds. LOADSTATE is declined while the machine is rewound. Go live first" },
     { "LOG",         H::SessionAndSettings, "LOG [level]",                                    "Show or set which notifications print"                                                   },
     { "MODE",        H::SessionAndSettings, "MODE [mode]",                                    "Show or set the command mode, which sets the output too"                                 },
     { "MOTD",        H::SessionAndSettings, "MOTD",                                           "Show the message of the day"                                                             },

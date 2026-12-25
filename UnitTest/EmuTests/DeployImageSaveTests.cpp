@@ -1,10 +1,12 @@
 #include "Pch.h"
 
 #include "Core/TextEncoding.h"
+#include "Debugger/Reverse/IReverseStopTest.h"
 #include "EmuTests/RewoundShellRig.h"
 #include "Shell/Components/EmulatorUpdaterHost.h"
 #include "Shell/Components/ShellUpdater.h"
 #include "Shell/CpuManager.h"
+#include "Update/UpdateFailure.h"
 #include "Update/UpdateResult.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -47,10 +49,138 @@ public:
     TEST_METHOD (AnUpdateWhose35InchDiskIsSavedGoesAhead)            { CheckSaved (Drive::Floppy35); }
 
 
+    //  The window is closed while the file dialog is open, and a file is picked
+    //  after that. The CPU thread is no longer stopped for the install.
+    TEST_METHOD (AWindowClosedInTheHardDisksFileDialogDeclinesTheUpdate)     { CheckClosedInDialog (Drive::HardDisk); }
+    TEST_METHOD (AWindowClosedInThe35InchDisksFileDialogDeclinesTheUpdate)   { CheckClosedInDialog (Drive::Floppy35); }
+
+
+    //  A search through history is running when the install starts, and another
+    //  one is queued behind it. Neither runs to its end.
+    TEST_METHOD (AnUpdateStopsTheSearchesThroughHistory)
+    {
+        SlowSearch      search;
+        DeployRig       deploy    (Drive::HardDisk);
+        ShellHistory  & history   = deploy.rig.GetHistory();
+        bool            isRunning = false;
+
+
+
+        search.history = &history;
+        history.SetStopTest (&search);
+
+        //  A keyframe between the two runs, for each search to have a part of
+        //  the history to replay.
+        deploy.rig.Run (kSearchFrames);
+        deploy.rig.Write (kWrittenMark, false);
+        deploy.rig.Run (kSearchFrames);
+
+        deploy.onStarted = [&]
+        {
+            auto  deadline = std::chrono::steady_clock::now() + kDeadline;
+
+
+
+            history.PostCommand (ReverseCommand::ReverseContinue);
+            history.PostCommand (ReverseCommand::ReverseContinue);
+
+            while (!search.isSearching && std::chrono::steady_clock::now() < deadline)
+            {
+                std::this_thread::sleep_for (SlowSearch::kPoll);
+            }
+        };
+
+        isRunning = deploy.RunUpdate();
+        history.SetStopTest (nullptr);
+
+        Assert::IsTrue   (search.isSearching,                       L"a search was running");
+        Assert::IsFalse  (search.isTimedOut,                        L"and each search was stopped");
+        AssertSucceeded  (deploy.host.hrPrepare,                    L"PrepareForDeploy");
+        Assert::AreEqual (kWrittenMark, deploy.rig.ReadFile (deploy.rig.GetPath (0)), L"the file has the write");
+        Assert::IsTrue   (isRunning,                                L"an install that doesn't start runs the machine again");
+        Assert::IsFalse  (deploy.isStopRequested,                   L"and a later search isn't stopped");
+    }
+
+
+    //  A disk inspector window has edits that aren't saved when the install
+    //  starts, and the window is closed next. The Save answer posts a command
+    //  to the CPU thread, which doesn't run one during an install.
+    TEST_METHOD (AnUpdateWithUnsavedInspectorEditsIsDeclined)
+    {
+        DeployRig  deploy    (Drive::HardDisk);
+        bool       isRunning = false;
+
+
+
+        deploy.rig.shell->m_inspectorEditsFn = [] { return true; };
+        deploy.host.onPrepared               = [&deploy]
+        {
+            auto  deadline = std::chrono::steady_clock::now() + kServiceLimit;
+
+
+
+            deploy.rig.shell->GetCpuManager().PostCommand (IDM_DISK_INSPECTOR_SERVICE);
+
+            while (!deploy.isInspectorServed && std::chrono::steady_clock::now() < deadline)
+            {
+                std::this_thread::sleep_for (SlowSearch::kPoll);
+            }
+
+            deploy.wasServedInTime = deploy.isInspectorServed;
+        };
+
+        isRunning = deploy.RunUpdate();
+
+        Assert::IsTrue   (deploy.wasServedInTime,                   L"the save of the edits runs");
+        AssertFailed     (deploy.host.hrPrepare,                    L"PrepareForDeploy");
+        Assert::IsTrue   (deploy.host.failure == UpdateFailure::InspectorEdits, L"for the edits");
+        Assert::IsFalse  (deploy.host.isStopped,                    L"the CPU thread wasn't stopped");
+        Assert::AreEqual (1, deploy.host.notifications,             L"one failure on screen");
+        Assert::IsTrue   (isRunning,                                L"the machine runs, with the token on the CPU thread");
+    }
+
+
 private:
 
-    static constexpr std::chrono::seconds  kDeadline   { 5 };
-    static constexpr const char          * kPickedPath = "C:\\Picked\\Picked.img";
+    static constexpr std::chrono::seconds       kDeadline     { 5 };
+    static constexpr std::chrono::milliseconds  kServiceLimit { 200 };
+    static constexpr const char               * kPickedPath   = "C:\\Picked\\Picked.img";
+    static constexpr int                        kSearchFrames = 2;
+
+
+    //  A search that waits at an instruction until a stop is requested, for up
+    //  to kLimit in all.
+    struct SlowSearch : public IReverseStopTest
+    {
+        static constexpr std::chrono::milliseconds  kLimit { 200 };
+        static constexpr std::chrono::milliseconds  kPoll  { 1 };
+
+        const ShellHistory  * history     = nullptr;
+        std::atomic<bool>     isSearching = false;
+        std::atomic<bool>     isTimedOut  = false;
+
+
+
+        bool ShouldStopBefore (MachineHost &, Word) override
+        {
+            auto  deadline = std::chrono::steady_clock::now() + kLimit;
+
+
+
+            isSearching = true;
+
+            while (!isTimedOut && !history->IsStopRequested())
+            {
+                std::this_thread::sleep_for (kPoll);
+                isTimedOut = std::chrono::steady_clock::now() >= deadline;
+            }
+
+            return false;
+        }
+
+
+        bool TakePendingStop() override { return false; }
+    };
 
 
     //  The shell's host, with a record of the calls about the install.
@@ -58,9 +188,11 @@ private:
     {
         EmulatorShell          & shell;
         HRESULT                  hrPrepare     = E_PENDING;
+        UpdateFailure            failure       = UpdateFailure::None;
         int                      resumes       = 0;
         int                      notifications = 0;
         bool                     isStopped     = false;
+        std::function<void()>    onPrepared;
         std::function<void()>    onResume;
 
 
@@ -68,10 +200,17 @@ private:
         explicit RecordingHost (EmulatorShell & theShell) : EmulatorUpdaterHost (theShell), shell (theShell) {}
 
 
-        HRESULT PrepareForDeploy() override
+        HRESULT PrepareForDeploy (UpdateFailure & outFailure) override
         {
-            hrPrepare = EmulatorUpdaterHost::PrepareForDeploy();
+            hrPrepare = EmulatorUpdaterHost::PrepareForDeploy (outFailure);
+            failure   = outFailure;
             isStopped = shell.GetCpuManager().IsHeldForDeploy();
+
+            if (onPrepared)
+            {
+                onPrepared();
+            }
+
             return hrPrepare;
         }
 
@@ -93,12 +232,18 @@ private:
     struct DeployRig
     {
         //  Ahead of the shell, whose destructor saves the disks too.
-        int                        picks         = 0;
-        bool                       isRoomAtPick  = false;
-        int                        dialogs       = 0;
+        int                        picks             = 0;
+        bool                       isRoomAtPick      = false;
+        bool                       isClosedAtPick    = false;     // the CPU thread is stopped while the file dialog is open
+        bool                       hasTokenAtEnd     = false;     // the window thread has the store's token after the update
+        int                        dialogs           = 0;
+        bool                       isStopRequested   = false;     // of the history, after the update ends
+        std::atomic<bool>          isInspectorServed = false;   // the CPU thread ran the inspector's command
+        bool                       wasServedInTime   = false;
         std::vector<std::wstring>  reports;
         Rig                        rig;
-        RecordingHost              host          { *rig.shell };
+        RecordingHost              host              { *rig.shell };
+        std::function<void()>      onStarted;       // called with the CPU thread running, ahead of the update
 
 
 
@@ -114,6 +259,14 @@ private:
 
 
                 dialogs++;
+
+                //  As EmulatorShell::StopCpuThreadAndSaveState.
+                if (isClosedAtPick)
+                {
+                    rig.shell->GetCpuManager().Stop();
+                    rig.shell->GetMachine().ClaimDiskOwnership();
+                }
+
                 outPath       = isPicked ? TextEncoding::Utf8ToWide (kPickedPath) : std::wstring();
                 rig.io.isFull = rig.io.isFull && !(isPicked && isRoomAtPick);
                 return isPicked;
@@ -151,7 +304,11 @@ private:
             machine.ReleaseDiskOwnership();
 
             hr = cpu.Start ([&machine] { machine.ClaimDiskOwnership(); },
-                            [this] (const EmulatorCommand & command) { rig.shell->DispatchCpuCommand (command); },
+                            [this] (const EmulatorCommand & command)
+                            {
+                                rig.shell->DispatchCpuCommand (command);
+                                isInspectorServed = isInspectorServed || command.id == IDM_DISK_INSPECTOR_SERVICE;
+                            },
                             [&]
                             {
                                 if (isResumed.exchange (false))
@@ -162,9 +319,20 @@ private:
                             [&machine] { machine.ReleaseDiskOwnership(); });
             AssertSucceeded (hr, L"Start");
 
+            if (onStarted)
+            {
+                onStarted();
+            }
+
             updater.HandleUpdateResult (result);
 
-            isRunning = hasToken.wait_for (kDeadline) == std::future_status::ready && hasToken.get();
+            hasTokenAtEnd = machine.GetDiskStore().GetThreadOwnership().IsHeldByCurrentThread();
+
+            //  After a close, no CPU thread is left to run a frame.
+            isRunning = !isClosedAtPick && hasToken.wait_for (kDeadline) == std::future_status::ready && hasToken.get();
+
+            //  Ahead of Stop, which requests a stop too.
+            isStopRequested = rig.GetHistory().IsStopRequested();
 
             cpu.Stop();
             machine.ClaimDiskOwnership();
@@ -191,6 +359,7 @@ private:
         Assert::AreEqual (picks + 1, deploy.dialogs,                L"the last file dialog was canceled");
         Assert::IsTrue   (deploy.host.isStopped,                    L"with the CPU thread stopped");
         AssertFailed     (deploy.host.hrPrepare,                    L"PrepareForDeploy");
+        Assert::IsTrue   (deploy.host.failure == UpdateFailure::DiskNotSaved, L"for the disk");
         Assert::AreEqual (1, deploy.host.resumes,                   L"one resume");
         Assert::AreEqual (1, deploy.host.notifications,             L"and one failure on screen");
         Assert::IsTrue   (isRunning,                                L"the machine runs again, with the token on the CPU thread");
@@ -220,6 +389,31 @@ private:
         Assert::AreEqual (kWrittenMark, deploy.rig.ReadFile (kPickedPath), L"the picked file has the write");
         Assert::AreEqual (kind == Drive::HardDisk ? 1 : 0, deploy.rig.shell->settingsSaves, L"a hard disk's new file is in the machine's settings");
         Assert::IsTrue   (isRunning,                                L"an install that doesn't start runs the machine again");
+    }
+
+
+    //  Stop moves the token off the window thread, ClaimDiskOwnership moves it
+    //  back, and Resume releases it after the declined update.
+    static void CheckClosedInDialog (Drive kind)
+    {
+        DeployRig  deploy (kind);
+
+
+
+        deploy.picks          = 1;
+        deploy.isRoomAtPick   = true;
+        deploy.isClosedAtPick = true;
+        deploy.rig.io.isFull  = true;
+
+        (void) deploy.RunUpdate();
+
+        Assert::AreEqual (1, deploy.dialogs);
+        Assert::AreEqual (kWrittenMark, deploy.rig.ReadFile (kPickedPath), L"the picked file has the write");
+        Assert::IsFalse  (deploy.host.isStopped,                    L"no CPU thread is stopped for an install");
+        AssertFailed     (deploy.host.hrPrepare,                    L"PrepareForDeploy");
+        Assert::IsTrue   (deploy.host.failure == UpdateFailure::MachineNotStopped, L"for the CPU thread");
+        Assert::AreEqual (1, deploy.host.resumes,                   L"one resume");
+        Assert::IsFalse  (deploy.hasTokenAtEnd,                     L"which released the token");
     }
 
 

@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="790" viewBox="0 0 960 790" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="980" viewBox="0 0 960 980" role="img" aria-labelledby="title desc">
 <title id="title">Casso threads and the handoffs between them</title>
-<desc id="desc">Swimlanes for the controller input, UI, CPU, audio render, disk image watcher and printer threads, with every mechanism that passes data between them: posted window messages, the command queue, input atomics, the frame handoff, debug rings, the audio sample queue, pending disk changes, the printer byte ring and the printer raster.</desc>
+<desc id="desc">Swimlanes for the controller input, UI, CPU, audio render, disk image watcher, printer and disk I/O threads, with every mechanism that passes data between them: posted window messages, the command queue, input atomics, the frame handoff, debug rings, the audio sample queue, pending disk changes, the printer byte ring, the printer raster and the disk job and completion queues.</desc>
 <style>
   svg { font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
   .bg { fill: #FFFFFF; }
@@ -34,7 +34,7 @@
   }
 </style>
 <defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
-<rect class="bg" x="0" y="0" width="960" height="790" stroke="none"/>
+<rect class="bg" x="0" y="0" width="960" height="980" stroke="none"/>
 <rect class="lane" x="30" y="30" width="860" height="100" rx="8"/>
 <text x="46" y="52"><tspan class="lt">Controller input thread</tspan><tspan class="ls" dx="10">ControllerInputThread</tspan></text>
 <rect class="lane" x="30" y="220" width="860" height="100" rx="8"/>
@@ -50,6 +50,8 @@
 <rect class="lane" x="610" y="600" width="280" height="130" rx="8"/>
 <text class="lt" x="626" y="622">Printer thread</text>
 <text class="ls" x="626" y="640">PrinterWorker</text>
+<rect class="lane" x="30" y="820" width="860" height="100" rx="8"/>
+<text x="46" y="842"><tspan class="lt">Disk I/O thread</tspan><tspan class="ls" dx="10">ThreadedDiskIoQueue::Run</tspan></text>
 <g class="teal"><rect x="50" y="66" width="610" height="50" rx="4"/><text class="th" x="355" y="88" text-anchor="middle">ControllerInputService::Tick</text><text class="ts" x="355" y="105" text-anchor="middle">reads devices, submits samples</text></g>
 <g class="gray"><rect x="680" y="66" width="190" height="50" rx="4"/><text class="th" x="775" y="88" text-anchor="middle">Game controllers</text><text class="ts" x="775" y="105" text-anchor="middle">DirectInput, XInput</text></g>
 <line x1="680" y1="91" x2="662" y2="91" class="arr" marker-end="url(#arrow)"/>
@@ -64,6 +66,9 @@
 <g class="gray"><rect x="45" y="656" width="250" height="50" rx="4"/><text class="th" x="170" y="678" text-anchor="middle">WASAPI endpoint</text><text class="ts" x="170" y="695" text-anchor="middle">signals when it has room</text></g>
 <g class="gray"><rect x="335" y="656" width="250" height="50" rx="4"/><text class="th" x="460" y="678" text-anchor="middle">ReadDirectoryChangesW</text><text class="ts" x="460" y="695" text-anchor="middle">waits on the folder</text></g>
 <g class="teal"><rect x="625" y="656" width="250" height="50" rx="4"/><text class="th" x="750" y="678" text-anchor="middle">PrinterEngine::Tick</text><text class="ts" x="750" y="695" text-anchor="middle">every 4 ms</text></g>
+<g class="teal"><rect x="50" y="856" width="610" height="50" rx="4"/><text class="th" x="355" y="878" text-anchor="middle">Disk store file work</text><text class="ts" x="355" y="895" text-anchor="middle">reads and writes image files, one job at a time</text></g>
+<g class="gray"><rect x="680" y="856" width="190" height="50" rx="4"/><text class="th" x="775" y="878" text-anchor="middle">Win32 file I/O</text><text class="ts" x="775" y="895" text-anchor="middle">disk image files</text></g>
+<line x1="660" y1="881" x2="678" y2="881" class="arr" marker-end="url(#arrow)"/>
 <g class="purple"><rect x="45" y="148" width="200" height="54" rx="4"/><text class="th" x="145" y="172" text-anchor="middle">WM_APP_GAMEPORT_FLUSH</text><text class="ts" x="145" y="189" text-anchor="middle">stick and button samples</text></g>
 <line x1="145" y1="130" x2="145" y2="148" class="arr"/>
 <line x1="145" y1="202" x2="145" y2="218" class="arr" marker-end="url(#arrow)"/>
@@ -100,8 +105,14 @@
 <g class="purple"><rect x="670" y="528" width="160" height="54" rx="4"/><text class="th" x="750" y="552" text-anchor="middle">PrinterByteRing</text><text class="ts" x="750" y="569" text-anchor="middle">lock-free, 64 KiB</text></g>
 <line x1="750" y1="510" x2="750" y2="528" class="arr"/>
 <line x1="750" y1="582" x2="750" y2="598" class="arr" marker-end="url(#arrow)"/>
+<g class="purple"><rect x="235" y="748" width="160" height="54" rx="4"/><text class="th" x="315" y="772" text-anchor="middle">Disk jobs</text><text class="ts" x="315" y="789" text-anchor="middle">mutex, posting order</text></g>
+<line x1="315" y1="510" x2="315" y2="748" class="arr"/>
+<line x1="315" y1="802" x2="315" y2="818" class="arr" marker-end="url(#arrow)"/>
+<g class="purple"><rect x="525" y="748" width="160" height="54" rx="4"/><text class="th" x="605" y="772" text-anchor="middle">Completions</text><text class="ts" x="605" y="789" text-anchor="middle">mutex, CPU drains</text></g>
+<line x1="605" y1="820" x2="605" y2="802" class="arr"/>
+<line x1="605" y1="748" x2="605" y2="512" class="arr" marker-end="url(#arrow)"/>
 <path d="M875 681 H920 V281 H872" class="arr" marker-end="url(#arrow)"/>
 <text class="ts" transform="translate(936 481) rotate(-90)" text-anchor="middle">Printer raster, mutex</text>
-<text class="note" x="30" y="760">Teal: Casso code. Purple: a handoff between threads, with the arrow in the direction the data moves. Gray: a Windows API.</text>
-<text class="note" x="30" y="778">A machine switch on the CPU thread takes the machine lifetime lock exclusively; the UI thread takes it shared.</text>
+<text class="note" x="30" y="950">Teal: Casso code. Purple: a handoff between threads, with the arrow in the direction the data moves. Gray: a Windows API.</text>
+<text class="note" x="30" y="968">A machine switch on the CPU thread takes the machine lifetime lock exclusively; the UI thread takes it shared.</text>
 </svg>

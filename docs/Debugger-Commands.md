@@ -300,7 +300,7 @@ Casso commands:
   Session and settings
     EXIT [KEEP|REPLACE|ASK] [COPY|DISCARD|FAIL]
                               Close Casso, as File > Exit does. KEEP or REPLACE skips the saved state prompt. COPY, DISCARD or FAIL is for a disk that can't be saved to its file
-    LOADSTATE file            Replace the whole machine, disks included, with one a state file holds
+    LOADSTATE file            Replace the whole machine, disks included, with one a state file holds. LOADSTATE is declined while the machine is rewound. Go live first
     MODE [mode]               Show or set the command mode, which sets the output too
     OUTPUT [format]           Show or set the format replies are written in
     PROJECT [SAVEAS file|OPEN file|MERGE]
@@ -599,7 +599,7 @@ Casso commands:
     /HELP [all|section|command|text]
                               List the help sections, one section, every command, one command or the matches for text
     /LOAD file                Run a script of commands, such as one SAVE wrote
-    /LOADSTATE file           Replace the whole machine, disks included, with one a state file holds
+    /LOADSTATE file           Replace the whole machine, disks included, with one a state file holds. LOADSTATE is declined while the machine is rewound. Go live first
     /LOG [level]              Show or set which notifications print
     /MODE [mode]              Show or set the command mode, which sets the output too
     /MOTD                     Show the message of the day
@@ -846,7 +846,7 @@ Casso commands:
     ECHO text                 Print text
     EXIT [KEEP|REPLACE|ASK] [COPY|DISCARD|FAIL]
                               Close Casso, as File > Exit does. KEEP or REPLACE skips the saved state prompt. COPY, DISCARD or FAIL is for a disk that can't be saved to its file
-    LOADSTATE file            Replace the whole machine, disks included, with one a state file holds
+    LOADSTATE file            Replace the whole machine, disks included, with one a state file holds. LOADSTATE is declined while the machine is rewound. Go live first
     LOG [level]               Show or set which notifications print
     MODE [mode]               Show or set the command mode, which sets the output too
     MOTD                      Show the message of the day
@@ -1114,7 +1114,7 @@ Casso commands:
     !EXIT [KEEP|REPLACE|ASK] [COPY|DISCARD|FAIL]
                               Close Casso, as File > Exit does. KEEP or REPLACE skips the saved state prompt. COPY, DISCARD or FAIL is for a disk that can't be saved to its file
     !LOAD file                Run a script of commands, such as one SAVE wrote
-    !LOADSTATE file           Replace the whole machine, disks included, with one a state file holds
+    !LOADSTATE file           Replace the whole machine, disks included, with one a state file holds. LOADSTATE is declined while the machine is rewound. Go live first
     !LOG [level]              Show or set which notifications print
     !MODE [mode]              Show or set the command mode, which sets the output too
     !MOTD                     Show the message of the day
@@ -1410,7 +1410,7 @@ Casso commands:
     HELP [all|section|command|text]
                               List the help sections, one section, every command, one command or the matches for text
     LOAD file                 Run a script of commands, such as one SAVE wrote
-    LOADSTATE file            Replace the whole machine, disks included, with one a state file holds
+    LOADSTATE file            Replace the whole machine, disks included, with one a state file holds. LOADSTATE is declined while the machine is rewound. Go live first
     LOG [level]               Show or set which notifications print
     MODE [mode]               Show or set the command mode, which sets the output too
     MOTD                      Show the message of the day

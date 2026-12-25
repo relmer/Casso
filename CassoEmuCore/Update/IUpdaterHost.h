@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+#include "Update/UpdateFailure.h"
+
 struct DialogDefinition;
 struct GlobalUserPrefs;
 class IDxuiControl;
@@ -62,10 +64,10 @@ public:
 
     //  Installing. PrepareForDeploy stops the machine and saves its disks
     //  ahead of a deploy, since the deploy ends the process. When it fails,
-    //  nothing is deployed. ResumeAfterDeploy follows a deploy that failed, and
+    //  nothing is deployed, and outFailure is the reason. ResumeAfterDeploy follows a deploy that failed, and
     //  the machine runs again. RequestClose starts an ordinary exit.
     //  GetRelaunchArguments returns the options a relaunch repeats.
-    virtual HRESULT                    PrepareForDeploy     () = 0;
+    virtual HRESULT                    PrepareForDeploy     (UpdateFailure & outFailure) = 0;
     virtual void                       ResumeAfterDeploy    () = 0;
     virtual void                       RequestClose         () = 0;
     virtual std::vector<std::wstring>  GetRelaunchArguments () = 0;

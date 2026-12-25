@@ -141,6 +141,9 @@ LiveReturnOutcome DeploySave::GetLastOutcome() const
 //  held and the token on the calling thread. When the hold does not take
 //  effect, the token is left alone and the failure is returned.
 //
+//  The save can open a file dialog, and the window can be closed under it. Stop
+//  then moves the token off this thread before the CPU thread goes on.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT DeploySave::Flush (
@@ -155,7 +158,7 @@ HRESULT DeploySave::Flush (
 
     result = DeployFlushResult();
 
-    hr = cpu.HoldForDeploy (timeoutMs);
+    hr = cpu.HoldForDeploy (timeoutMs, [&store] { store.GetThreadOwnership().Release(); });
     CHR (hr);
 
     store.GetThreadOwnership().Claim();
@@ -183,6 +186,14 @@ Error:
 //
 //  SaveAtLive
 //
+//  Flush returns a failure for a disk whose file wasn't written, also when the
+//  writes went to a recovery copy or to a file picked in the file dialog. The
+//  writes are in a file then, and the update goes ahead.
+//
+//  The CPU thread has only the time to stop that the return to live didn't use,
+//  so the window doesn't respond for at most timeoutMs. A save takes as long as
+//  it takes.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT DeploySave::SaveAtLive (
@@ -191,27 +202,30 @@ HRESULT DeploySave::SaveAtLive (
     DWORD                timeoutMs,
     DeployFlushResult  & result)
 {
-    HRESULT            hr      = S_OK;
-    HRESULT            hrSave  = S_OK;
-    LiveReturnOutcome  outcome = RequestLiveReturn (cpu, timeoutMs);
-    bool               isLive  = outcome != LiveReturnOutcome::NotReached && outcome != LiveReturnOutcome::TimedOut;
-    bool               isHeld  = false;
+    HRESULT            hr       = S_OK;
+    HRESULT            hrSave   = S_OK;
+    TimePoint          deadline = m_now() + std::chrono::milliseconds (timeoutMs);
+    LiveReturnOutcome  outcome  = RequestLiveReturn (cpu, timeoutMs);
+    bool               isLive   = outcome != LiveReturnOutcome::NotReached && outcome != LiveReturnOutcome::TimedOut;
+    bool               isHeld   = false;
+    bool               isSaved  = false;
 
 
 
     result = DeployFlushResult();
 
-    CBREx (isLive, HRESULT_FROM_WIN32 (ERROR_BUSY));
+    CBRFEx (isLive, HRESULT_FROM_WIN32 (ERROR_BUSY), result.failure = UpdateFailure::MachineNotLive);
 
-    hrSave = Flush (cpu, store, timeoutMs, result);
-    isHeld = cpu.IsHeldForDeploy();
+    hrSave  = Flush (cpu, store, GetRemainingMs (deadline, m_now()), result);
+    isHeld  = cpu.IsHeldForDeploy();
+    isSaved = SUCCEEDED (hrSave) || (isHeld && store.GetFlusher().AreAllWritesSaved());
 
-    //  The CPU thread didn't stop, or the save of a disk failed.
-    CHR   (hrSave);
-    CBREx (isHeld, E_UNEXPECTED);
+    //  The CPU thread didn't stop, or the writes of a disk are in no file.
+    CBRFEx (isHeld,  FAILED (hrSave) ? hrSave : E_UNEXPECTED, result.failure = UpdateFailure::MachineNotStopped);
+    CBRFEx (isSaved, hrSave,                                  result.failure = UpdateFailure::DiskNotSaved);
 
     //  A command that ran after the return can move the machine back.
-    CBREx (!result.wasBehindLive, HRESULT_FROM_WIN32 (ERROR_BUSY));
+    CBRFEx (!result.wasBehindLive, HRESULT_FROM_WIN32 (ERROR_BUSY), result.failure = UpdateFailure::MachineNotLive);
 
 Error:
     return hr;
@@ -301,6 +315,29 @@ bool DeploySave::IsSavedBehindLive (
     const DeployFlushResult  & result)
 {
     return result.wasBehindLive || outcome == LiveReturnOutcome::HistoryCut;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetRemainingMs
+//
+//  The time from now to the deadline, and 0 once the deadline has passed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DWORD DeploySave::GetRemainingMs (
+    TimePoint  deadline,
+    TimePoint  now)
+{
+    int64_t  remainingMs = std::chrono::duration_cast<std::chrono::milliseconds> (deadline - now).count();
+
+
+
+    return static_cast<DWORD> (std::max<int64_t> (remainingMs, 0));
 }
 
 

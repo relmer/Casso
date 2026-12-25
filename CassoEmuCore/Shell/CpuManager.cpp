@@ -712,11 +712,11 @@ void CpuManager::WaitWhilePaused()
 //  hold hook. The request ends a paused thread's wait at once, with or
 //  without a service function. A request that does not take effect in time is
 //  withdrawn under the same mutex, so no hold starts after its caller has
-//  given up.
+//  given up. RunStoppingHooks calls onStop.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT CpuManager::HoldForDeploy (DWORD timeoutMs)
+HRESULT CpuManager::HoldForDeploy (DWORD timeoutMs, DeployHoldFn onStop)
 {
     HRESULT                       hr        = S_OK;
     bool                          isRunning = m_thread.joinable() && m_running.load (std::memory_order_acquire);
@@ -745,6 +745,8 @@ HRESULT CpuManager::HoldForDeploy (DWORD timeoutMs)
 
     CBREx (isHeld, HRESULT_FROM_WIN32 (ERROR_TIMEOUT));
 
+    m_onDeployStop = std::move (onStop);
+
 Error:
     return hr;
 }
@@ -769,8 +771,41 @@ void CpuManager::ReleaseDeployHold()
 
 
 
+    m_onDeployStop = nullptr;
     m_isDeployHoldRequested.store (false, std::memory_order_release);
     m_pauseCV.notify_all();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunStoppingHooks
+//
+//  Called first in Stop, on its caller's thread. During an install onStop has
+//  to run before Stop clears the run flag. The cleared flag ends the CPU
+//  thread's wait in ServeDeployHold, and the release hook then moves the disk
+//  store's token to the CPU thread.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuManager::RunStoppingHooks()
+{
+    DeployHoldFn  onDeployStop = std::exchange (m_onDeployStop, nullptr);
+
+
+
+    if (onDeployStop)
+    {
+        onDeployStop();
+    }
+
+    if (m_stoppingHook)
+    {
+        m_stoppingHook();
+    }
 }
 
 

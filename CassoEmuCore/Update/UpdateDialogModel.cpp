@@ -669,6 +669,11 @@ std::wstring UpdateDialogModel::DescribeFailure (UpdateFailure failure)
             text = L"Another copy of Casso or Casso Explorer is open. Close it, then try the update again.";
             break;
 
+        //  The reason for a declined install has no separate text.
+        case UpdateFailure::DiskNotSaved:
+        case UpdateFailure::MachineNotLive:
+        case UpdateFailure::MachineNotStopped:
+        case UpdateFailure::InspectorEdits:
         case UpdateFailure::InstallFailed:
             text = L"The update could not be installed, and the previous version was kept.";
             break;
