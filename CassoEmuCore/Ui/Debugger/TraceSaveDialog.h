@@ -3,6 +3,7 @@
 #include "Ui/Debugger/DebuggerActions.h"
 #include "Ui/Debugger/FieldDialogPanel.h"
 #include "Ui/Debugger/TraceRangePanel.h"
+#include "Debugger/TraceColumns.h"
 
 
 
@@ -13,7 +14,7 @@
 //  TraceSaveDialog
 //
 //  File > "Save trace..." and the Trace pane's save: for a file already
-//  picked, which entries to save, the cycle column, whether a repeating loop
+//  picked, which entries to save, the columns, whether a repeating loop
 //  is written once, and a condition true for each instruction saved. OK
 //  runs the matching HISTORY SAVE (FR-440), and takes the choices only once
 //  they make one that can run; until then the reason is under the fields.
@@ -33,6 +34,7 @@ public:
         Range         range       = Range::Newest;
         std::wstring  number;
         Cycles        cycles      = Cycles::Absolute;
+        TraceColumns  columns;
         bool          isCollapsed = false;
         std::wstring  condition;
     };
@@ -101,6 +103,10 @@ public:
     //  for one that began before the oldest entry.
     static std::wstring  GetRunText (const Marks & marks, LPCWSTR locale);
 
+    //  The Cycles choice that goes with the columns: left out when they lack
+    //  the cycle column, and counted from power-on when it is added again.
+    static Cycles  GetCyclesFor (const TraceColumns & columns, Cycles cycles);
+
     //  A file picker seeded with a path; the path picked, or none.
     using BrowseFn = std::function<std::optional<std::wstring> (const std::wstring & path)>;
 
@@ -115,6 +121,9 @@ private:
     //  Puts the number's or the filter's error under the fields, and marks
     //  the field it is about.
     void  Validate();
+
+    //  Runs the column chooser and takes its choice.
+    void  ChooseColumns();
 
     static constexpr int  kRangeDip  = 196;
     static constexpr int  kNoteDip   = 60;
@@ -143,6 +152,9 @@ private:
     std::array<std::array<DxuiLabel, 3>, 2>    m_markCells;
     DxuiLabel                                  m_cyclesLabel;
     DxuiComboBox                               m_cycles;
+    DxuiLabel                                  m_columnsLabel;
+    DxuiLabel                                  m_columns;
+    DxuiButton                                 m_columnsButton;
     DxuiLabel                                  m_loopsLabel;
     DxuiCheckbox                               m_collapse;
     DxuiLabel                                  m_conditionLabel;

@@ -18,7 +18,7 @@
 LinkWizardConnectionPage::LinkWizardConnectionPage (std::wstring title, CassoLinkWizard & wizard)
     : LinkWizardPageBase (std::move (title), wizard)
 {
-    Row  labelRow;
+    Row  choiceRow;
     Row  fieldRow;
 
 
@@ -32,20 +32,35 @@ LinkWizardConnectionPage::LinkWizardConnectionPage (std::wstring title, CassoLin
 
     m_speed->SetItems (CassoExplorerLinkChoices::GetSpeedLabels());
 
-    m_netNote   = AddText (kpszNetwork);
-    m_addrLabel = CreateChild<DxuiLabel> (std::wstring (kpszAddress));
-    m_address   = CreateChild<DxuiTextInput>();
-    m_address->SetOnChange ([this] (const std::wstring & text) { OnAddress (text); });
+    m_choiceLabel = AddText (kpszCardAddr);
+    m_addrChoice  = CreateChild<DxuiRadioGroup>();
+    m_address     = CreateChild<DxuiIpv4Input>();
+    m_netLabel    = CreateChild<DxuiLabel> (std::wstring (kpszNetPort));
+    m_netPort     = CreateChild<DxuiTextInput>();
 
-    labelRow.control  = m_addrLabel;
-    labelRow.widthDip = kLabelWidthDip;
+    m_addrChoice->SetOptions  ({ DxuiRadioOption { {}, kpszUseDhcp }, DxuiRadioOption { {}, kpszUseTyped } });
+    m_addrChoice->SetOnChange ([this] (int index) { OnChoice (index); });
+
+    m_address->SetOnChange       ([this] (const std::wstring &) { OnAddress(); });
+    m_address->SetOnPortPasted   ([this] (const std::wstring & port) { m_netPort->SetText (port); OnAddress(); });
+    m_address->SetOnFocusChanged ([this] (bool) { ShowAddress(); });
+
+    m_netPort->SetOnChange          ([this] (const std::wstring &) { OnAddress(); });
+    m_netPort->SetMaxLength         (kMaxPortDigits);
+    m_netPort->SetPlaceholder       (CassoExplorerLinkChoices::kDefaultNetPort);
+    m_netPort->SetPlaceholderItalic (true);
+
+    choiceRow.control   = m_addrChoice;
+    choiceRow.widthDip  = kChoiceWidthDip;
+    choiceRow.heightDip = kRowHeightDip * (int) m_addrChoice->GetOptions().size() + kGapDip;
+    AddRow (choiceRow);
+
     fieldRow.control  = m_address;
-    fieldRow.widthDip = kFieldWidthDip;
+    fieldRow.widthDip = kAddressWidthDip;
     fieldRow.isBeside = true;
-    AddRow (labelRow);
     AddRow (fieldRow);
 
-    m_addrError = AddText (std::wstring(), kLabelWidthDip);
+    m_addrError = AddText (std::wstring(), kStaticOptionWidthDip + kGapDip);
     m_addrError->SetTextRole (DxuiTextRole::Error);
 
     m_soundNote = AddText  (kpszSound);
@@ -106,6 +121,65 @@ DxuiComboBox * LinkWizardConnectionPage::AddCombo (const wchar_t * label, DxuiLa
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  LinkWizardConnectionPage::Layout
+//
+//  Each radio option is one row tall. The address box, which follows the
+//  radio group in the page's rows, is moved beside the second option, with
+//  the port's label and box after it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LinkWizardConnectionPage::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
+{
+    std::vector<DxuiRadioOption>  options  = m_addrChoice->GetOptions();
+    RECT                          choicePx = {};
+    RECT                          fieldPx  = {};
+    int                           rowPx    = scaler.ToPx (kRowHeightDip);
+    int                           top      = 0;
+
+
+
+    LinkWizardPageBase::Layout (boundsPx, scaler);
+
+    if (!m_addrChoice->IsVisible())
+    {
+        return;
+    }
+
+    choicePx     = m_addrChoice->GetBounds();
+    fieldPx.left = choicePx.left + scaler.ToPx (kStaticOptionWidthDip) + scaler.ToPx (kGapDip);
+    top          = choicePx.top;
+
+    for (DxuiRadioOption & option : options)
+    {
+        option.rect = RECT { choicePx.left, top, choicePx.right, top + rowPx };
+        top        += rowPx + scaler.ToPx (kGapDip);
+    }
+
+    options.back().rect.right = fieldPx.left;
+
+    fieldPx.top    = options.back().rect.top;
+    fieldPx.right  = fieldPx.left + scaler.ToPx (kAddressWidthDip);
+    fieldPx.bottom = options.back().rect.bottom;
+
+    m_addrChoice->SetOptions (std::move (options));
+    m_address->Layout (fieldPx, scaler);
+
+    fieldPx.left  = fieldPx.right + scaler.ToPx (kGapDip);
+    fieldPx.right = fieldPx.left  + scaler.ToPx (kPortLabelWidthDip);
+    m_netLabel->Layout (fieldPx, scaler);
+
+    fieldPx.left  = fieldPx.right;
+    fieldPx.right = fieldPx.left + scaler.ToPx (kPortWidthDip);
+    m_netPort->Layout (fieldPx, scaler);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LinkWizardConnectionPage::OnEnterPage
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -138,6 +212,8 @@ void LinkWizardConnectionPage::FillLists()
     ILinkWizardHost             & host   = m_wizard.GetHost();
     std::vector<std::wstring>     addresses;
     std::wstring                  dial;
+    std::wstring                  address;
+    std::wstring                  port;
 
 
 
@@ -166,13 +242,21 @@ void LinkWizardConnectionPage::FillLists()
     m_input->SetItems     (CassoExplorerLinkChoices::GetSoundLabels (m_inputs));
     m_input->SetSelected  (CassoExplorerLinkChoices::GetSoundIndex (m_inputs, fields.inputId));
 
-    m_address->SetText (fields.address);
+    CassoExplorerLinkChoices::SplitAddress (fields.address, address, port);
+    m_address->SetText (address);
+    m_netPort->SetText (port);
+
+    for (DxuiTextInput * box : std::initializer_list<DxuiTextInput *> { m_address, m_netPort })
+    {
+        box->SetHwnd         (m_wizard.GetHwnd());
+        box->SetTextRenderer (m_wizard.GetTextRenderer());
+    }
 
     addresses = host.GetPcAddresses();
 
-    for (const std::wstring & address : addresses)
+    for (const std::wstring & pcAddress : addresses)
     {
-        dial += (dial.empty() ? L"" : L"\n") + std::vformat (kpszDial, std::make_wformat_args (address, CassoLinkSettings::kModemPort));
+        dial += (dial.empty() ? L"" : L"\n") + std::vformat (kpszDial, std::make_wformat_args (pcAddress, CassoLinkSettings::kModemPort));
     }
 
     m_dial->SetText (dial.empty() ? std::wstring (kpszNoAddress) : dial);
@@ -184,34 +268,98 @@ void LinkWizardConnectionPage::FillLists()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  LinkWizardConnectionPage::OnAddress
+//  LinkWizardConnectionPage::IsUdp
 //
-//  An Uthernet or LANceGS requires an address; an Uthernet II with none is
-//  found on the network.
+//  Whether the address is an Uthernet's or a LANceGS's, which the link and
+//  ADTPro both use over UDP.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void LinkWizardConnectionPage::OnAddress (const std::wstring & text)
+bool LinkWizardConnectionPage::IsUdp() const
 {
-    LinkWizardChecklist  & checklist = m_wizard.GetChecklist();
-    bool                   isUdp     = LinkWizardRoutes::GetMedium (checklist) == LinkWizardMedium::Uthernet
-                                    || LinkWizardRoutes::GetAdtProMedium (checklist) == LinkWizardMedium::Uthernet;
-    LinkTransport          transport = isUdp ? LinkTransport::Udp : LinkTransport::Uthernet;
-    std::wstring           error     = CassoExplorerLinkChoices::ValidateAddressFor (transport, text);
+    const LinkWizardChecklist  & checklist = m_wizard.GetChecklist();
 
 
 
-    if (error.empty() && isUdp && text.empty())
+    return LinkWizardRoutes::GetMedium (checklist) == LinkWizardMedium::Uthernet
+        || LinkWizardRoutes::GetAdtProMedium (checklist) == LinkWizardMedium::Uthernet;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkWizardConnectionPage::OnAddress
+//
+//  The address field has the port after a colon only when one is typed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LinkWizardConnectionPage::OnAddress()
+{
+    const std::wstring  & port = m_netPort->GetText();
+
+
+
+    m_wizard.GetFields().address = m_address->GetText() + (port.empty() ? std::wstring() : L":" + port);
+
+    ShowAddress();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkWizardConnectionPage::OnChoice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LinkWizardConnectionPage::OnChoice (int index)
+{
+    m_wizard.GetFields().isDhcp = index == (int) AddressChoice::Dhcp;
+
+    ShowAddress();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkWizardConnectionPage::ShowAddress
+//
+//  A network card that doesn't use DHCP requires an address. With DHCP, the
+//  address and port boxes are disabled and their text isn't validated. While
+//  the address box has focus, an address that is only partly typed disables
+//  Next with no error displayed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LinkWizardConnectionPage::ShowAddress()
+{
+    bool          isRequired = m_address->IsVisible() && !m_wizard.GetFields().UsesDhcp();
+    bool          isComplete = m_address->IsComplete();
+    bool          isPartial  = m_address->IsFocused() && !isComplete;
+    std::wstring  error;
+
+
+
+    if (isRequired && !m_address->GetText().empty())
     {
-        error = kpszNeedsAddr;
+        error = CassoExplorerLinkChoices::ValidateHostAndPort (IsUdp() ? LinkTransport::Udp : LinkTransport::Uthernet, m_address->GetText(), m_netPort->GetText());
     }
 
-    m_wizard.GetFields().address = text;
-
+    m_address->SetEnabled   (isRequired);
+    m_netPort->SetEnabled   (isRequired);
     m_addrError->SetText    (error);
-    m_addrError->SetVisible (m_address->IsVisible() && !error.empty());
+    m_addrError->SetVisible (!error.empty() && !isPartial);
 
-    SetNextEnabled (!m_address->IsVisible() || error.empty());
+    SetNextEnabled (!isRequired || (error.empty() && isComplete));
     Relayout();
 }
 
@@ -223,50 +371,61 @@ void LinkWizardConnectionPage::OnAddress (const std::wstring & text)
 //
 //  LinkWizardConnectionPage::ShowMedium
 //
-//  The rows of the connection the link uses after boot, and the address
-//  too when ADTPro's client uses an Uthernet. A Wi-Fi modem's speed has a
-//  separate combo, below the addresses to dial, after the port 2 line on
-//  a //c or //c Plus. A Super Serial Card has its jumper line.
+//  The rows of the connection the link uses after boot, and a network card's
+//  too when ADTPro's client uses one. Every network card has the choice of
+//  DHCP or an address. A Wi-Fi modem's speed has a separate combo, below the
+//  addresses to dial, after the modem port's line on a //c or //c Plus. A
+//  Super Serial Card has its jumper line.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void LinkWizardConnectionPage::ShowMedium()
 {
-    LinkWizardChecklist  & checklist = m_wizard.GetChecklist();
-    LinkWizardMedium       medium    = LinkWizardRoutes::GetMedium (checklist);
-    LinkWizardMedium       adtPro    = LinkWizardRoutes::GetAdtProMedium (checklist);
-    bool                   serial    = medium == LinkWizardMedium::SerialCable;
-    bool                   network   = medium == LinkWizardMedium::Uthernet2 || medium == LinkWizardMedium::Uthernet
-                                    || adtPro == LinkWizardMedium::Uthernet2 || adtPro == LinkWizardMedium::Uthernet;
-    bool                   sound     = medium == LinkWizardMedium::AudioCable;
-    bool                   wifi      = medium == LinkWizardMedium::WifiModem;
-    bool                   isIIc     = checklist.model == AppleModel::AppleIIc || checklist.model == AppleModel::AppleIIcPlus;
+    LinkWizardChecklist         & checklist = m_wizard.GetChecklist();
+    LinkWizardConnectionFields  & fields    = m_wizard.GetFields();
+    LinkWizardMedium              medium    = LinkWizardRoutes::GetMedium (checklist);
+    LinkWizardMedium              adtPro    = LinkWizardRoutes::GetAdtProMedium (checklist);
+    bool                          serial    = medium == LinkWizardMedium::SerialCable;
+    bool                          network   = medium == LinkWizardMedium::Uthernet2 || medium == LinkWizardMedium::Uthernet
+                                           || adtPro == LinkWizardMedium::Uthernet2 || adtPro == LinkWizardMedium::Uthernet;
+    bool                          sound     = medium == LinkWizardMedium::AudioCable;
+    bool                          wifi      = medium == LinkWizardMedium::WifiModem;
+    bool                          isIIc     = checklist.model == AppleModel::AppleIIc || checklist.model == AppleModel::AppleIIcPlus;
 
 
 
-    m_serialNote->SetVisible (serial);
-    m_jumper->SetVisible     (serial && LinkWizardRoutes::UsesSlotCard (checklist));
-    m_portLabel->SetVisible  (serial);
-    m_port->SetVisible       (serial);
-    m_speedLabel->SetVisible (serial);
-    m_speed->SetVisible      (serial);
-    m_netNote->SetVisible    (network);
-    m_addrLabel->SetVisible  (network);
-    m_address->SetVisible    (network);
-    m_soundNote->SetVisible  (sound);
-    m_outLabel->SetVisible   (sound);
-    m_output->SetVisible     (sound);
-    m_inLabel->SetVisible    (sound);
-    m_input->SetVisible      (sound);
-    m_wifiNote->SetVisible   (wifi);
-    m_dial->SetVisible       (wifi);
-    m_modemPort->SetVisible  (wifi && isIIc);
-    m_modemNote->SetVisible  (wifi);
-    m_modemLabel->SetVisible (wifi);
-    m_modemSpeed->SetVisible (wifi);
-    m_none->SetVisible       (medium == LinkWizardMedium::None && adtPro == LinkWizardMedium::None);
+    m_serialNote->SetVisible  (serial);
+    m_jumper->SetVisible      (serial && LinkWizardRoutes::UsesSlotCard (checklist));
+    m_portLabel->SetVisible   (serial);
+    m_port->SetVisible        (serial);
+    m_speedLabel->SetVisible  (serial);
+    m_speed->SetVisible       (serial);
+    m_choiceLabel->SetVisible (network);
+    m_addrChoice->SetVisible  (network);
+    m_address->SetVisible     (network);
+    m_netLabel->SetVisible    (network);
+    m_netPort->SetVisible     (network);
+    m_soundNote->SetVisible   (sound);
+    m_outLabel->SetVisible    (sound);
+    m_output->SetVisible      (sound);
+    m_inLabel->SetVisible     (sound);
+    m_input->SetVisible       (sound);
+    m_wifiNote->SetVisible    (wifi);
+    m_dial->SetVisible        (wifi);
+    m_modemPort->SetVisible   (wifi && isIIc);
+    m_modemNote->SetVisible   (wifi);
+    m_modemLabel->SetVisible  (wifi);
+    m_modemSpeed->SetVisible  (wifi);
+    m_none->SetVisible        (medium == LinkWizardMedium::None && adtPro == LinkWizardMedium::None);
 
-    OnAddress (m_address->GetText());
+    //  The choice is stored, so clearing the address box doesn't change it.
+    if (network)
+    {
+        fields.isDhcp = fields.UsesDhcp();
+        m_addrChoice->SetSelected ((int) (fields.UsesDhcp() ? AddressChoice::Dhcp : AddressChoice::Typed));
+    }
+
+    ShowAddress();
 }
 
 

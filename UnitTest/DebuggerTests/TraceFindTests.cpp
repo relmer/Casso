@@ -94,7 +94,7 @@ namespace DebuggerTests
 
 
             text.Describe (record);
-            TraceRowText::GetCells (record, TraceLayout::Casso, cells);
+            TraceRowText::GetCells (record, TraceLayout::Casso, cells, TraceRowText::GetMarkColumn (TraceLayout::Casso));
 
             Assert::AreEqual (std::wstring (L"0300"),  cells[1]);
             Assert::AreEqual (std::wstring (L"START"), cells[3]);
@@ -117,7 +117,7 @@ namespace DebuggerTests
             record.p      = 0xA5;
 
             text.Describe (record);
-            TraceRowText::GetCells (record, TraceLayout::GSSquared, cells);
+            TraceRowText::GetCells (record, TraceLayout::GSSquared, cells, TraceRowText::GetMarkColumn (TraceLayout::GSSquared));
 
             Assert::AreEqual (std::wstring (L"1234567"),   cells[0], L"the cycle count in decimal, with no commas");
             Assert::AreEqual (std::wstring (L"41"),        cells[1], L"A");
@@ -140,7 +140,7 @@ namespace DebuggerTests
             record.hasAccess = false;
 
             text.Describe (record);
-            TraceRowText::GetCells (record, TraceLayout::GSSquared, cells);
+            TraceRowText::GetCells (record, TraceLayout::GSSquared, cells, TraceRowText::GetMarkColumn (TraceLayout::GSSquared));
 
             Assert::IsTrue   (cells[9].empty(),                                L"no access, no address or value");
             Assert::AreEqual (std::wstring (L"START"), cells[10],               L"the PC's name");
@@ -151,7 +151,7 @@ namespace DebuggerTests
             record.hasAccess = false;
 
             text.Describe (record);
-            TraceRowText::GetCells (record, TraceLayout::GSSquared, cells);
+            TraceRowText::GetCells (record, TraceLayout::GSSquared, cells, TraceRowText::GetMarkColumn (TraceLayout::GSSquared));
 
             Assert::AreEqual (std::wstring (L"KBD"), cells[10], L"the operand's name");
         }
@@ -216,6 +216,30 @@ namespace DebuggerTests
             query.needle = L"([";
             text.SetQuery (query);
             Assert::IsFalse (text.Matches (MakeRecord()), L"one that doesn't compile matches nothing");
+        }
+
+
+
+        TEST_METHOD (TheRegistersHaveSeparateColumnsToo)
+        {
+            TraceRecord          record;
+            TraceRowText::Cells  cells;
+
+
+
+            record.a  = 0x41;
+            record.x  = 0x02;
+            record.y  = 0x03;
+            record.sp = 0xFD;
+            record.p  = 0x81;
+            TraceRowText::GetCells (record, TraceLayout::Casso, cells, TraceRowText::GetMarkColumn (TraceLayout::Casso));
+
+            Assert::AreEqual (std::wstring (L"A=41 X=02 Y=03 SP=FD N......C"), cells[(size_t) TraceColumn::Registers]);
+            Assert::AreEqual (std::wstring (L"41"),                            cells[(size_t) TraceColumn::A]);
+            Assert::AreEqual (std::wstring (L"02"),                            cells[(size_t) TraceColumn::X]);
+            Assert::AreEqual (std::wstring (L"03"),                            cells[(size_t) TraceColumn::Y]);
+            Assert::AreEqual (std::wstring (L"FD"),                            cells[(size_t) TraceColumn::Sp]);
+            Assert::AreEqual (std::wstring (L"N......C"),                      cells[(size_t) TraceColumn::Flags]);
         }
 
 

@@ -771,7 +771,7 @@ void ShellUpdater::HandleUpdateApplyResult (UpdateResult & result)
 
     if (m_updateDialog != nullptr)
     {
-        m_updateDialog->ShowRestarting();
+        m_updateDialog->ShowClosing (result.installType);
         m_updateDialog->EndDialog (UpdateDialog::kIdPrimary);
     }
 

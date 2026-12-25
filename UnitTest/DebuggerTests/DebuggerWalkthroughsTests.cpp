@@ -32,12 +32,14 @@ namespace DebuggerTests
     class MockWalkthroughPrefs : public IDebuggerWalkthroughPrefs
     {
     public:
+        bool  AreWalkthroughsOff    () override                          { return isOff; }
         bool  IsAutoWalkthroughs    () override                          { return isAuto; }
         void  SetAutoWalkthroughs   (bool auto_) override                { isAuto = auto_; }
         bool  IsWalkthroughSeen     (const std::string & key) override   { return seen.contains (key); }
         void  MarkWalkthroughSeen   (const std::string & key) override   { seen.insert (key); }
         void  ClearWalkthroughsSeen() override                           { seen.clear(); }
 
+        bool                   isOff  = false;
         bool                   isAuto = true;
         std::set<std::string>  seen;
     };
@@ -275,6 +277,28 @@ namespace DebuggerTests
             walkthroughs.NoteReached (DebuggerTopic::HeatMap);
 
             Assert::IsFalse (walkthroughs.IsOpen());
+        }
+
+
+        TEST_METHOD (OptedOutOpensNothingByItselfAndTheHelpMenuOpensATopic)
+        {
+            MockWalkthroughHost   host;
+            MockWalkthroughPrefs  prefs;
+            DebuggerWalkthroughs  walkthroughs (host, &prefs);
+
+
+
+            prefs.isOff = true;
+            walkthroughs.OnWindowShown();
+            walkthroughs.NoteReached (DebuggerTopic::HeatMap);
+
+            Assert::IsFalse (walkthroughs.IsOpen());
+            Assert::IsFalse (walkthroughs.IsQueued (DebuggerTopic::HeatMap));
+            Assert::IsTrue  (prefs.seen.empty());
+
+            walkthroughs.Request (DebuggerTopic::HeatMap);
+
+            Assert::IsTrue (walkthroughs.IsOpen());
         }
 
 

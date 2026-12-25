@@ -665,7 +665,9 @@ CassoLinkSettings LinkWizardRoutes::MakeSettingsFor (LinkTransport transport, co
 //
 //  Settings with no connection when nothing is checked. A Wi-Fi modem has
 //  a separate speed field and runs at that one speed, so the bootstrap uses the
-//  link's speed. An Apple /// runs at kApple3MaxBaud at most.
+//  link's speed. An Apple /// runs at kApple3MaxBaud at most. A network card
+//  that uses DHCP has an empty address, whatever was typed. A static address
+//  with no port gets the default port.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -674,18 +676,28 @@ CassoLinkSettings LinkWizardRoutes::MakeSettings (const LinkWizardChecklist & ch
     LinkWizardMedium            medium = GetMedium (checklist);
     CassoLinkSettings           settings;
     LinkWizardConnectionFields  modem  = fields;
+    LinkWizardConnectionFields  card   = fields;
+    std::wstring                host;
+    std::wstring                port;
 
 
 
     modem.speedIndex = fields.wifiSpeedIndex;
+
+    if (!fields.UsesDhcp())
+    {
+        CassoExplorerLinkChoices::SplitAddress (fields.address, host, port);
+    }
+
+    card.address = CassoExplorerLinkChoices::JoinAddress (host, port);
 
     switch (medium)
     {
         case LinkWizardMedium::SerialCable: settings = MakeSettingsFor (LinkTransport::Serial,    fields);  break;
         case LinkWizardMedium::WifiModem:   settings = MakeSettingsFor (LinkTransport::WifiModem, modem);   break;
         case LinkWizardMedium::AudioCable:  settings = MakeSettingsFor (LinkTransport::Cassette,  fields);  break;
-        case LinkWizardMedium::Uthernet2:   settings = MakeSettingsFor (LinkTransport::Uthernet,  fields);  break;
-        case LinkWizardMedium::Uthernet:    settings = MakeSettingsFor (LinkTransport::Udp,       fields);  break;
+        case LinkWizardMedium::Uthernet2:   settings = MakeSettingsFor (LinkTransport::Uthernet,  card);    break;
+        case LinkWizardMedium::Uthernet:    settings = MakeSettingsFor (LinkTransport::Udp,       card);    break;
         case LinkWizardMedium::None:                                                                        break;
     }
 

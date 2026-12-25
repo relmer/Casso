@@ -26,7 +26,8 @@
 //  entry. The ROM reads that ONE sector and jumps to $0801 again, where the
 //  loader picks up where it left off. There is no first-time branch anywhere
 //  in it: the five variables it works from arrive as part of the sector,
-//  already set to what a first read needs.
+//  already set to what a first read needs. The one step that runs first and
+//  only once is the check for a block device, in the listing after this one.
 //
 //  WHY ONE SECTOR PER CALL RATHER THAN A WHOLE TRACK. The ROM's own loop reads
 //  ascending sector numbers into ascending pages, and the sixteen sectors lie
@@ -162,6 +163,121 @@ static constexpr Byte  s_kBootLoader[] =
     0xEE, 0xF2, 0x08,
     0x60,
 };
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  The block boot loader, assembled, for the free bytes between the loader
+//  above and its read order.
+//
+//  A SmartPort or hard disk card reads block 0 into $0800-$09FF and jumps to
+//  $0801 with the slot times 16 in X. There is no sector reader at $Cs5C, so
+//  the payload is read through the card's ProDOS block driver, whose entry is
+//  $Cs00 plus the byte at $CsFF. That byte is 0 on a 16-sector Disk II card,
+//  so the first step is a check of that byte.
+//
+//  WriteLoader replaces the loader's first instruction with a jump to $0880.
+//  On a Disk II, the code from $08CB puts the instruction back and runs it, so
+//  the later sectors are read with nothing added to the loop.
+//
+//  The driver's parameters are ProDOS's: $42 the command, 1 to read; $43 the
+//  unit; $44-$45 the buffer; $46-$47 the block. BuildReadOrder's order is also
+//  the order of the 256-byte halves of a track's ProDOS blocks, so the
+//  payload is in consecutive blocks from kFirstPayloadBlock, and each block is
+//  read straight to its two pages. A read that fails ends in the monitor.
+//
+//      0880  8A                  TXA
+//      0881  4A 4A 4A 4A         LSR / LSR / LSR / LSR
+//      0885  09 C0               ORA #$C0
+//      0887  8D 8F 08            STA $088F      ; -> LDA $CsFF
+//      088A  8D C7 08            STA $08C7      ; -> JMP $Csxx
+//      088D  AD FF C0            LDA $C0FF      ; the driver's entry's low byte
+//      0890  F0 39               BEQ disk2
+//      0892  8D C6 08            STA $08C6
+//      0895  86 2B               STX $2B        ; as the Disk II ROM sets it
+//      0897  86 43               STX $43        ; the unit: slot * 16
+//      0899  A9 01               LDA #$01
+//      089B  85 42               STA $42        ; read
+//      089D  A9 00               LDA #$00
+//      089F  85 44               STA $44        ; whole pages only
+//      08A1  85 47               STA $47        ; no block is above 255
+//      08A3  AD F1 08    loop    LDA curPage
+//      08A6  85 45               STA $45
+//      08A8  AD F6 08            LDA block
+//      08AB  85 46               STA $46
+//      08AD  20 C5 08            JSR call
+//      08B0  B0 16               BCS fail
+//      08B2  EE F1 08            INC curPage
+//      08B5  EE F1 08            INC curPage    ; 512 bytes
+//      08B8  EE F6 08            INC block
+//      08BB  CE F5 08            DEC blocksLeft
+//      08BE  D0 E3               BNE loop
+//      08C0  A6 2B               LDX $2B
+//      08C2  4C 53 08            JMP $0853      ; the loader's JMP entry
+//      08C5  4C 00 00    call    JMP driver
+//      08C8  4C 69 FF    fail    JMP $FF69      ; the monitor
+//      08CB  A9 AD       disk2   LDA #$AD       ; LDA secLeft, at $0801
+//      08CD  8D 01 08            STA $0801
+//      08D0  A9 F0               LDA #$F0
+//      08D2  8D 02 08            STA $0802
+//      08D5  A9 08               LDA #$08
+//      08D7  8D 03 08            STA $0803
+//      08DA  4C 01 08            JMP $0801
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static constexpr Byte  s_kBlockLoader[] =
+{
+    0x8A,
+    0x4A, 0x4A, 0x4A, 0x4A,
+    0x09, 0xC0,
+    0x8D, 0x8F, 0x08,
+    0x8D, 0xC7, 0x08,
+    0xAD, 0xFF, 0xC0,
+    0xF0, 0x39,
+    0x8D, 0xC6, 0x08,
+    0x86, 0x2B,
+    0x86, 0x43,
+    0xA9, 0x01,
+    0x85, 0x42,
+    0xA9, 0x00,
+    0x85, 0x44,
+    0x85, 0x47,
+    0xAD, 0xF1, 0x08,
+    0x85, 0x45,
+    0xAD, 0xF6, 0x08,
+    0x85, 0x46,
+    0x20, 0xC5, 0x08,
+    0xB0, 0x16,
+    0xEE, 0xF1, 0x08,
+    0xEE, 0xF1, 0x08,
+    0xEE, 0xF6, 0x08,
+    0xCE, 0xF5, 0x08,
+    0xD0, 0xE3,
+    0xA6, 0x2B,
+    0x4C, 0x53, 0x08,
+    0x4C, 0x00, 0x00,
+    0x4C, 0x69, 0xFF,
+    0xA9, 0xAD,
+    0x8D, 0x01, 0x08,
+    0xA9, 0xF0,
+    0x8D, 0x02, 0x08,
+    0xA9, 0x08,
+    0x8D, 0x03, 0x08,
+    0x4C, 0x01, 0x08,
+};
+
+static_assert (sizeof (s_kBlockLoader) == 0x5D, "the listing above ends at $08DC");
+
+
+
+
+
+//  The jump to the block boot loader, over the loader's first instruction.
+static constexpr Byte  s_kBlockLoaderJump[] = { 0x4C, 0x80, 0x08 };
 
 
 
@@ -438,6 +554,9 @@ Error:
 //  have far more to do between sectors than the boot ROM does. Which skew is
 //  right is a property of the reader, not of the medium.
 //
+//  The block boot loader depends on kInterleave being 2: that order is also
+//  the order of the 256-byte halves of a track's ProDOS blocks.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DirectBootBuilder::BuildReadOrder (Byte * outOrder)
@@ -468,12 +587,55 @@ void DirectBootBuilder::BuildReadOrder (Byte * outOrder)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DirectBootBuilder::CanLoadInBlocks
+//
+//  A block is two pages, so for an odd number of sectors a block device also
+//  writes the page after the payload. When that page is $C000, the write would
+//  be to the soft switches, and the disk boots from a Disk II only.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DirectBootBuilder::CanLoadInBlocks (Word loadAddress, size_t sectorCount)
+{
+    constexpr size_t  kSectorBytes = (size_t) NibbleFormat::kSectorByteSize;
+    size_t            firstPage    = loadAddress / kSectorBytes;
+    size_t            pages        = GetBlockCount (sectorCount) * kSectorsPerBlock;
+
+
+
+    return (firstPage + pages) * kSectorBytes <= kMemoryCeiling;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DirectBootBuilder::GetBlockCount
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t DirectBootBuilder::GetBlockCount (size_t sectorCount)
+{
+    return (sectorCount + kSectorsPerBlock - 1) / kSectorsPerBlock;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DirectBootBuilder::WriteLoader
 //
 //  The loader verbatim, then the bytes that make it this image's loader rather
 //  than any other's. The track, phase and index bytes are written rather than
 //  left to the zero fill, so the sector says what it starts from instead of
 //  inheriting it from whatever the buffer happened to be.
+//
+//  The block boot loader, and the jump to it, are added when a block device
+//  can load the payload.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -487,6 +649,9 @@ void DirectBootBuilder::WriteLoader (
     Byte              order[kPerTrack] = {};
 
 
+
+    static_assert (sizeof (s_kBootLoader) <= kBlockLoaderOffset,                 "the loader ends below the block boot loader");
+    static_assert (kBlockLoaderOffset + sizeof (s_kBlockLoader) <= kOrderOffset, "the block boot loader ends below the read order");
 
     at = Dos33Skeleton::GetSectorOffset (
              kLoaderTrack,
@@ -507,6 +672,18 @@ void DirectBootBuilder::WriteLoader (
     inOutSectors[at + kIndexOffset]       = 0;
     inOutSectors[at + kEntryLowOffset]    = (Byte) (spec.entryAddress & 0xFF);
     inOutSectors[at + kEntryHighOffset]   = (Byte) (spec.entryAddress >> 8);
+
+    if (CanLoadInBlocks (spec.loadAddress, sectorCount))
+    {
+        std::copy (std::begin (s_kBlockLoader), std::end (s_kBlockLoader),
+                   inOutSectors.begin() + at + kBlockLoaderOffset);
+
+        std::copy (std::begin (s_kBlockLoaderJump), std::end (s_kBlockLoaderJump),
+                   inOutSectors.begin() + at + kFirstInstructionOffset);
+
+        inOutSectors[at + kBlockCountOffset] = (Byte) GetBlockCount (sectorCount);
+        inOutSectors[at + kFirstBlockOffset] = (Byte) kFirstPayloadBlock;
+    }
 }
 
 

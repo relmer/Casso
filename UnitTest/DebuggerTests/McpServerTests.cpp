@@ -54,6 +54,7 @@ namespace DebuggerTests
         int                       pasteLeft     = 0;    // characters a PASTE status reports, less one each time
         std::vector<std::string>  calls;                // each mcpCall's tool and arguments
         std::vector<std::string>  unlogged;             // the lines sent with "log":false
+        std::string               traceData;            // the data of each reply to HISTORY, as JSON
     };
 
 
@@ -119,6 +120,10 @@ namespace DebuggerTests
             {
                 m_incoming.push_back (std::format (R"({{"type":"reply","id":{},"status":"ok","text":["{} characters left to type."],"data":{{"kind":"message"}}}})", id, m_casso.pasteLeft));
                 m_casso.pasteLeft = (std::max) (0, m_casso.pasteLeft - 1);
+            }
+            else if (text.starts_with ("HISTORY") && !m_casso.traceData.empty())
+            {
+                m_incoming.push_back (std::format (R"({{"type":"reply","id":{},"status":"ok","text":["a line","a line"],"data":{}}})", id, m_casso.traceData));
             }
             else if (text == m_casso.failing)
             {
@@ -442,6 +447,70 @@ namespace DebuggerTests
             result = rig.Call ("command", R"({"line":"BLOAD x.bin 300"})");
             Assert::IsTrue (IsError (result));
             Assert::IsTrue (GetText (result).find ("--allow-path") != std::string::npos, TextEncoding::NarrowToWide (GetText (result)).c_str());
+        }
+
+
+
+        //  The entries are fields in the structured content, and the text is
+        //  one line with the index to go on from.
+        TEST_METHOD (TraceReturnsEntriesAsFieldsAndTheNextIndex)
+        {
+            Rig                rig;
+            FakeCasso        & casso      = rig.directory.instances[100];
+            JsonValue          result;
+            const JsonValue  * structured = nullptr;
+            const JsonValue  * data       = nullptr;
+            const JsonValue  * entries    = nullptr;
+            int                next       = 0;
+
+
+
+            casso.traceData = R"({"kind":"trace","on":true,"total":900,"first":100,"next":102,"historyStart":null,"entries":[{"cycles":7},{"cycles":9}]})";
+            result          = rig.Call ("trace", R"({"first":100,"count":2})");
+
+            Assert::IsFalse  (IsError (result));
+            Assert::AreEqual (std::string ("HISTORY AT 100 2"), casso.lines.back());
+            Assert::AreEqual (std::string ("Entries 100 to 101 of 900. For the ones after them, pass first 102.\n"), GetText (result));
+            Assert::IsTrue   (result.HasObject ("structuredContent", structured) && structured->HasObject ("data", data));
+            _Analysis_assume_ (data != nullptr);
+            Assert::IsTrue   (data->HasArray ("entries", entries) && entries->GetArraySize() == 2);
+            Assert::IsTrue   (data->HasInt ("next", next));
+            Assert::AreEqual (102, next);
+
+            casso.traceData = R"({"kind":"trace","on":true,"total":102,"first":100,"next":null,"entries":[{"cycles":7},{"cycles":9}]})";
+            Assert::AreEqual (std::string ("Entries 100 to 101 of 102. The last one is the newest.\n"), GetText (rig.Call ("trace")));
+
+            casso.traceData = R"({"kind":"trace","on":true,"total":102,"first":102,"next":null,"entries":[]})";
+            Assert::AreEqual (std::string ("No entries there. The trace has 102, the newest at index 101.\n"), GetText (rig.Call ("trace", R"({"first":500})")));
+
+            casso.traceData = R"({"kind":"trace","on":false,"total":0,"first":0,"next":null,"entries":[]})";
+            Assert::AreEqual (std::string ("The trace is empty. Call command with the line HISTORY ON to start one.\n"), GetText (rig.Call ("trace")));
+        }
+
+
+
+        TEST_METHOD (TraceStartsAtAnIndexACycleOrTheNewest)
+        {
+            Rig          rig;
+            FakeCasso  & casso = rig.directory.instances[100];
+
+
+
+            (void) rig.Call ("trace");
+            Assert::AreEqual (std::string ("HISTORY LAST 50"), casso.lines.back(), L"the newest by default");
+
+            (void) rig.Call ("trace", R"({"count":100000})");
+            Assert::AreEqual (std::string ("HISTORY LAST 500"), casso.lines.back(), L"at most 500 a call");
+
+            (void) rig.Call ("trace", R"({"first":0,"count":10})");
+            Assert::AreEqual (std::string ("HISTORY AT 0 10"), casso.lines.back(), L"the oldest");
+
+            (void) rig.Call ("trace", R"({"from_cycle":5000000000,"count":10})");
+            Assert::AreEqual (std::string ("HISTORY 5000000000 10"), casso.lines.back(), L"a cycle past 32 bits");
+
+            Assert::IsTrue (IsError (rig.Call ("trace", R"({"first":0,"from_cycle":0})")));
+            Assert::IsTrue (IsError (rig.Call ("trace", R"({"first":-1})")));
+            Assert::IsTrue (IsError (rig.Call ("trace", R"({"from_cycle":1.5})")));
         }
 
 

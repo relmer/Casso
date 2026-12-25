@@ -503,6 +503,41 @@ namespace DebuggerCodeMenuTests
 
 
 
+        //  On a store's operand, the address stored to; elsewhere, and on an
+        //  operand with an index, the line's address.
+        TEST_METHOD (FindWriterIsForTheOperandsAddress)
+        {
+            CassoTheme             theme    = CassoTheme::MakeSkeuomorphic();
+            QuietDebuggerHost      host;
+            MenuWindow             window   (theme, host);
+            DxuiDpiScaler          scaler;
+            auto                   snapshot = MakeSnapshot();
+            Items                  items;
+            DisassemblyViewPane  * view     = nullptr;
+
+
+
+            snapshot->codeOpen[0] = true;
+
+            scaler.SetDpi (96);
+            window.OnCreate();
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+            window.TakeSnapshot (snapshot);
+
+            view = &window.GetCodeGroup().GetView (0);
+            Assert::IsTrue (view->AddMenuItems (view->GetList(), 2, items));
+            Run (items, L"Find what wrote $0305");
+            Assert::AreEqual (std::string ("HISTORY FIND BACK WRITE $0305"), host.commands.back());
+
+            Assert::IsTrue  (PaneMenuRows::GetOperandAddress ("$3E")   == std::optional<Word> ((Word) 0x3E));
+            Assert::IsTrue  (PaneMenuRows::GetOperandAddress ("$0400") == std::optional<Word> ((Word) 0x0400));
+            Assert::IsFalse (PaneMenuRows::GetOperandAddress ("$0400,X").has_value());
+            Assert::IsFalse (PaneMenuRows::GetOperandAddress ("($3E),Y").has_value());
+            Assert::IsFalse (PaneMenuRows::GetOperandAddress ("").has_value());
+        }
+
+
+
         //  The breakpoint rows a source document has too: Set breakpoint on a
         //  line with none, and on a line with one, Enable breakpoint or
         //  Disable breakpoint for its state, then Remove breakpoint.

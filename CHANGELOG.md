@@ -47,6 +47,9 @@ Entries before versioning was introduced use dates only.
 - Block the characters Windows doesn't allow in a file name when renaming a
   file in a folder, and list them in a tip, like File Explorer.
 - Add an icon for Full Send reads files.
+- Add a registry setting that stops the walkthroughs in Casso Explorer and the
+  debugger from opening by themselves in any build. The command is in the
+  README, under Build.
 - GH #199: Color C (`.C`, `.H`) and BASIC (`.BAS`) source in the preview, on
   CP/M disks and on the PC, and 8080 and Z80 assembly (`.ASM`, `.MAC`, `.Z80`)
   on CP/M disks.
@@ -71,6 +74,17 @@ Entries before versioning was introduced use dates only.
   `PLAYER.DATA` inside the disk image.
 - Add the summoned groups, position, items, and free slots to the preview of a
   Wizardry IV disk.
+- Add a choice of DHCP or a static IP address to the CassoLink wizard.
+- Add a masked box for a network card's IP address in the CassoLink wizard and
+  the connection dialog. The wizard's port is in a separate box.
+- Every CassoLink ProDOS virtual drives disk now includes the Uthernet II
+  driver as well as the serial driver, and uses the card it finds in any
+  slot.
+- The CassoLink ProDOS virtual drives disk now supports DHCP for an
+  Uthernet II, and Casso Explorer serves the drives to the Apple it finds on
+  the network.
+- Add MAC address randomization to CassoLink boot disks for the original
+  Uthernet and LANceGS.
 
 #### CassoCli
 
@@ -325,6 +339,15 @@ Entries before versioning was introduced use dates only.
   in the Full Send window's activity.
 - Fix boot results that were set on a renamed image when a new image was saved
   with its old name.
+- Check for an Uthernet II by its W5100's reset values instead of reading
+  back its address registers, because the W5100's datasheet doesn't
+  document those registers as readable and the read can fail on some cards.
+- Read the 140K CassoLink disk through a storage card's ProDOS driver, so
+  that it can now boot from storage cards as well as 5.25-inch drives.
+- Remove "Capture raw" and "Read again" from the CassoLink jobs window when
+  another job starts after a failed read.
+- Accept a full or relative path, and more than 64 characters, in the "File
+  name" box when saving an image.
 
 #### CassoCli
 

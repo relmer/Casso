@@ -77,7 +77,7 @@ void ShellDisks::ReportImage (const RestoredImage & image)
     //  The new file isn't the one the drive is on.
     if (image.file == RestoredImageFile::SavedFromHistory)
     {
-        m_shell.m_chrome->PostNotice (DiskStoreMessages::FormatCopySavedMessage (image.drive, image.newPath));
+        m_shell.m_chrome->PostNotice (DiskStoreMessages::FormatLaterChangesSaved (image.newPath));
         return;
     }
 

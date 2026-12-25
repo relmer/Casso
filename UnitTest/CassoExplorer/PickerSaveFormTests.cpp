@@ -54,10 +54,52 @@ public:
 
 
 
-        for (const wchar_t * name : { L"", L"   ", L"a\\b.dsk", L"a/b.dsk", L"a:b", L"what?.dsk", L"a*b", L"a|b", L"a<b", L"\"a\"" })
+        for (const wchar_t * name : { L"", L"   ", L"\"\"", L"a:b", L"C:b.dsk", L"what?.dsk", L"a*b", L"a|b", L"a<b", L"a\"b" })
         {
             Assert::AreEqual (std::wstring (L"<none>"), Make (request, folder, name), name);
         }
+    }
+
+
+
+    //  A full path is used as typed, and a relative one is in the folder
+    //  listed. Copy as path puts quotes around a path.
+    TEST_METHOD (TypedPath_IsUsed)
+    {
+        PickerRequest  request;
+        Location       folder = Location::MakeHostFolder (L"C:\\Disks");
+
+
+
+        request.filters = { { L"Disk images", L"*.dsk" } };
+
+        Assert::AreEqual (std::wstring (L"D:\\Games\\a.dsk"),        Make (request, folder, L"D:\\Games\\a.dsk"));
+        Assert::AreEqual (std::wstring (L"D:\\Games\\a.dsk"),        Make (request, folder, L"\"D:\\Games\\a.dsk\""));
+        Assert::AreEqual (std::wstring (L"D:\\Games\\a.dsk"),        Make (request, folder, L"D:/Games/a.dsk"));
+        Assert::AreEqual (std::wstring (L"D:\\Games.old\\a.dsk"),    Make (request, folder, L"D:\\Games.old\\a"), L"the folder's dot isn't an extension");
+        Assert::AreEqual (std::wstring (L"D:\\a.dsk"),               Make (request, folder, L"D:\\a.dsk"));
+        Assert::AreEqual (std::wstring (L"\\\\nas\\disks\\a.dsk"),   Make (request, folder, L"\\\\nas\\disks\\a.dsk"));
+        Assert::AreEqual (std::wstring (L"C:\\Disks\\Sub\\a.dsk"),   Make (request, folder, L"Sub\\a.dsk"));
+        Assert::AreEqual (std::wstring (L"C:\\a.dsk"),               Make (request, folder, L"..\\a.dsk"));
+        Assert::AreEqual (std::wstring (L"C:\\Games\\a.dsk"),        Make (request, folder, L"\\Games\\a.dsk"));
+        Assert::AreEqual (std::wstring (L"D:\\Games\\a.dsk"),        Make (request, Location::MakeRoot (L"casso:"), L"D:\\Games\\a.dsk"), L"a full path needs no folder listed");
+    }
+
+
+
+    TEST_METHOD (PathWithNoFileName_HasNoPath)
+    {
+        PickerRequest  request;
+        Location       folder = Location::MakeHostFolder (L"C:\\Disks");
+
+
+
+        for (const wchar_t * name : { L"D:\\", L"D:\\Games\\", L"D:\\Games\\..", L"..", L"\\\\nas", L"\\\\nas\\disks", L"D:\\a?\\b.dsk", L"D:\\a:b.dsk" })
+        {
+            Assert::AreEqual (std::wstring (L"<none>"), Make (request, folder, name), name);
+        }
+
+        Assert::AreEqual (std::wstring (L"<none>"), Make (request, Location::MakeRoot (L"casso:"), L"Sub\\a.dsk"), L"relative to no folder");
     }
 
 

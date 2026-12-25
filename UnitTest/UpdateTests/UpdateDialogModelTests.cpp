@@ -123,14 +123,22 @@ public:
 
 
 
-    //  A declined install has the general text, and the update button is there again.
-    TEST_METHOD (Text_DeclinedInstallHasTheGeneralText)
+    //  A declined install has its reason, and the update button is there again.
+    TEST_METHOD (Text_DeclinedInstallHasItsReason)
     {
         for (UpdateFailure failure : { UpdateFailure::DiskNotSaved, UpdateFailure::MachineNotLive, UpdateFailure::MachineNotStopped, UpdateFailure::InspectorEdits })
         {
-            Assert::AreEqual (UpdateDialogModel::DescribeFailure (UpdateFailure::InstallFailed), UpdateDialogModel::DescribeFailure (failure));
-            Assert::IsTrue   (UpdateDialogModel::SelectAfterFailure (UpdateButtonSet::UpdateNow, failure) == UpdateButtonSet::UpdateNow);
+            Assert::IsTrue (UpdateDialogModel::DescribeFailure (failure).find (L"so the update wasn't installed.") != std::wstring::npos);
+            Assert::IsTrue (UpdateDialogModel::SelectAfterFailure (UpdateButtonSet::UpdateNow, failure) == UpdateButtonSet::UpdateNow);
         }
+    }
+
+
+
+    TEST_METHOD (Text_ALongInstallHasTheTimeItCanTake)
+    {
+        Assert::AreEqual (UpdateDialogModel::kpszInstalling,     UpdateDialogModel::GetInstallingText (std::chrono::seconds (9)));
+        Assert::AreEqual (UpdateDialogModel::kpszInstallingLong, UpdateDialogModel::GetInstallingText (std::chrono::seconds (10)));
     }
 
 

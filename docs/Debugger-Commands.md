@@ -262,8 +262,8 @@ Casso commands:
     BASICOUT                  Run to the Applesoft statement after the active GOSUB returns
     BASICSTEP                 Run to the start of the next Applesoft statement
     BUDGET cycles             Stop each run after a number of cycles, in decimal; 0 removes the limit
-    HISTORY [ON|OFF|SAVE file [span]|FIND [BACK] [CASE] [FROM cycle] [MAX n] [LIMIT s] text|cycle [n]]
-                              List the instruction trace, turn it on or off, save it, or find text in it
+    HISTORY [ON|OFF|SAVE file [span]|FIND [BACK] [CASE] [FROM cycle] [MAX n] [LIMIT s] {text|WRITE addr}|cycle [n]|AT index [n]|LAST [n]]
+                              List the instruction trace, turn it on or off, save it, or find text or a write in it
     PASTE ["text"]            Type text as Edit > Paste does; \n is a return. With no text, the characters left to type
     PAUSE                     Stop the running machine
     PROFILE [ON|OFF|RESET|LIST [ADDR|ROUTINES|TREE]|SAVE [file]|HISTORY [seconds|ALL|CYCLES first last]]
@@ -358,8 +358,8 @@ Casso commands:
     /GG [addr [skip[,len|:last]]]
                               Run at full speed, stopping as G does
     /GU-                      Step back out to the JSR that called the current subroutine
-    /HISTORY [ON|OFF|SAVE file [span]|FIND [BACK] [CASE] [FROM cycle] [MAX n] [LIMIT s] text|cycle [n]]
-                              List the instruction trace, turn it on or off, save it, or find text in it
+    /HISTORY [ON|OFF|SAVE file [span]|FIND [BACK] [CASE] [FROM cycle] [MAX n] [LIMIT s] {text|WRITE addr}|cycle [n]|AT index [n]|LAST [n]]
+                              List the instruction trace, turn it on or off, save it, or find text or a write in it
     /JSR addr                 Call a subroutine and run until it returns
     /KEY byte [byte ...]      Queue key codes for the machine to read
     /LBR                      Show the last branch taken
@@ -668,8 +668,8 @@ Casso commands:
     FRAME [count]             Run one video frame, or count of them
     GG [addr [skip[,len|:last]]]
                               Run at full speed, stopping as G does
-    HISTORY [ON|OFF|SAVE file [span]|FIND [BACK] [CASE] [FROM cycle] [MAX n] [LIMIT s] text|cycle [n]]
-                              List the instruction trace, turn it on or off, save it, or find text in it
+    HISTORY [ON|OFF|SAVE file [span]|FIND [BACK] [CASE] [FROM cycle] [MAX n] [LIMIT s] {text|WRITE addr}|cycle [n]|AT index [n]|LAST [n]]
+                              List the instruction trace, turn it on or off, save it, or find text or a write in it
     JSR addr                  Call a subroutine and run until it returns
     KEY byte [byte ...]       Queue key codes for the machine to read
     LBR                       Show the last branch taken
@@ -924,8 +924,8 @@ Casso commands:
     !FRAME [count]            Run one video frame, or count of them
     !GG [addr [skip[,len|:last]]]
                               Run at full speed, stopping as G does
-    !HISTORY [ON|OFF|SAVE file [span]|FIND [BACK] [CASE] [FROM cycle] [MAX n] [LIMIT s] text|cycle [n]]
-                              List the instruction trace, turn it on or off, save it, or find text in it
+    !HISTORY [ON|OFF|SAVE file [span]|FIND [BACK] [CASE] [FROM cycle] [MAX n] [LIMIT s] {text|WRITE addr}|cycle [n]|AT index [n]|LAST [n]]
+                              List the instruction trace, turn it on or off, save it, or find text or a write in it
     !JSR addr                 Call a subroutine and run until it returns
     !KEY byte [byte ...]      Queue key codes for the machine to read
     !LBR                      Show the last branch taken
@@ -1152,8 +1152,8 @@ Casso commands:
     GG [addr [skip[,len|:last]]]
                               Run at full speed, stopping as G does
     GU-                       Step back out to the JSR that called the current subroutine
-    HISTORY [ON|OFF|SAVE file [span]|FIND [BACK] [CASE] [FROM cycle] [MAX n] [LIMIT s] text|cycle [n]]
-                              List the instruction trace, turn it on or off, save it, or find text in it
+    HISTORY [ON|OFF|SAVE file [span]|FIND [BACK] [CASE] [FROM cycle] [MAX n] [LIMIT s] {text|WRITE addr}|cycle [n]|AT index [n]|LAST [n]]
+                              List the instruction trace, turn it on or off, save it, or find text or a write in it
     JSR addr                  Call a subroutine and run until it returns
     KEY byte [byte ...]       Queue key codes for the machine to read
     LBR                       Show the last branch taken

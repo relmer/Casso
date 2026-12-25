@@ -233,6 +233,7 @@
     <ClCompile Include="Core\MachineScanner.cpp" />
     <ClCompile Include="Core\DataFolderResolver.cpp" />
     <ClCompile Include="Core\PathResolver.cpp" />
+    <ClCompile Include="Core\WalkthroughOptOut.cpp" />
     <ClCompile Include="Core\MemoryBus.cpp" />
     <ClCompile Include="Debugger\CapturedDebugTarget.cpp" />
     <ClCompile Include="Debugger\DebugMemoryView.cpp" />
@@ -362,6 +363,7 @@
     <ClCompile Include="Ui\Debugger\MemoryFileDialog.cpp" />
     <ClCompile Include="Ui\Debugger\TraceRangePanel.cpp" />
     <ClCompile Include="Ui\Debugger\TraceSaveDialog.cpp" />
+    <ClCompile Include="Ui\Debugger\TraceColumnsDialog.cpp" />
     <ClCompile Include="Ui\Debugger\SourceSyntax.cpp" />
     <ClCompile Include="Ui\Debugger\ConsoleHistory.cpp" />
     <ClCompile Include="Ui\Debugger\ConsoleLinks.cpp" />
@@ -500,6 +502,8 @@
     <ClCompile Include="Debugger\TraceController.cpp" />
     <ClCompile Include="Debugger\TraceFindProgress.cpp" />
     <ClCompile Include="Debugger\TraceFinder.cpp" />
+    <ClCompile Include="Debugger\TraceInterruptMarks.cpp" />
+    <ClCompile Include="Debugger\TraceWrites.cpp" />
     <ClCompile Include="Debugger\TraceRecordContext.cpp" />
     <ClCompile Include="Debugger\TraceRowText.cpp" />
     <ClCompile Include="Debugger\TraceLookahead.cpp" />
@@ -1149,6 +1153,7 @@
     <ClCompile Include="CassoExplorer\Model\TreeModel.cpp" />
     <ClCompile Include="CassoExplorer\Model\LinkImageDropRule.cpp" />
     <ClCompile Include="CassoExplorer\Model\CassoLinkConnections.cpp" />
+    <ClCompile Include="CassoExplorer\Model\CassoLinkConnectionsDrives.cpp" />
     <ClCompile Include="CassoExplorer\Model\CassoLinkConnectionsFirewall.cpp" />
     <ClCompile Include="CassoExplorer\Model\CassoLinkConnectionsProbe.cpp" />
     <ClCompile Include="CassoExplorer\Model\CassoLinkConnectionText.cpp" />
@@ -2408,6 +2413,7 @@
     <ClInclude Include="Ui\Debugger\MemoryFileDialog.h" />
     <ClInclude Include="Ui\Debugger\TraceRangePanel.h" />
     <ClInclude Include="Ui\Debugger\TraceSaveDialog.h" />
+    <ClInclude Include="Ui\Debugger\TraceColumnsDialog.h" />
     <ClInclude Include="Ui\Debugger\SourceSyntax.h" />
     <ClInclude Include="Ui\Debugger\ConsoleHistory.h" />
     <ClInclude Include="Ui\Debugger\ConsoleLinks.h" />
@@ -2593,6 +2599,8 @@
     <ClInclude Include="Debugger\TraceController.h" />
     <ClInclude Include="Debugger\TraceFindProgress.h" />
     <ClInclude Include="Debugger\TraceFinder.h" />
+    <ClInclude Include="Debugger\TraceInterruptMarks.h" />
+    <ClInclude Include="Debugger\TraceWrites.h" />
     <ClInclude Include="Debugger\TraceRecordContext.h" />
     <ClInclude Include="Debugger\TraceRowText.h" />
     <ClInclude Include="Debugger\TraceLookahead.h" />
@@ -2727,6 +2735,7 @@
     <ClInclude Include="Core\MachineScanner.h" />
     <ClInclude Include="Core\DataFolderResolver.h" />
     <ClInclude Include="Core\PathResolver.h" />
+    <ClInclude Include="Core\WalkthroughOptOut.h" />
     <ClInclude Include="Core\Prng.h" />
     <ClInclude Include="Core\DeviceDisplayNames.h" />
     <ClInclude Include="Core\DramPowerOnPattern.h" />
@@ -4164,6 +4173,7 @@
     <None Include="CassoLink\Apple\Modules\ThirteenSector.s" />
     <None Include="CassoLink\Apple\Modules\Sider.s" />
     <None Include="CassoLink\Apple\VirtualDrive.s" />
+    <None Include="CassoLink\Apple\W5100Net.s" />
     <None Include="CassoLink\Apple\Modules\Capture.s" />
     <None Include="CassoLink\Apple\SosInterp.s" />
     <None Include="CassoLink\Apple\AppleSources.targets" />

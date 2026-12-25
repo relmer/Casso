@@ -70,6 +70,9 @@ const McpTools::Tool McpTools::s_kTools[] =
     { "disassemble", "Disassemble memory, at the PC by default.",
       R"({"type":"object","properties":{"address":{"type":"string"},"length":{"type":"integer","description":"Bytes to disassemble"}}})", &McpTools::Disassemble },
 
+    { "trace", "Read entries of the instruction trace as fields: each instruction's cycle count, address, bytes, text, registers before it, memory access and interrupt. With neither first nor from_cycle, the newest entries. The structured result has them as data.entries, oldest first, with data.first, data.total and data.next, the index to pass as first for the entries after them, or null at the newest. The command tool turns the trace on with HISTORY ON.",
+      R"({"type":"object","properties":{"first":{"type":"integer","minimum":0,"description":"Index of the first entry, 0 for the oldest. Indexes shift when the oldest entries are discarded as the machine runs."},"from_cycle":{"type":"integer","minimum":0,"description":"Start at the first entry at or after this cycle count, in place of first"},"count":{"type":"integer","description":"Entries; 50 by default, at most 500"}}})", &McpTools::Trace },
+
     { "set_breakpoint", "Set an execution breakpoint at an address, a symbol or a source line (file:line), with an optional condition.",
       R"({"type":"object","properties":{"location":{"type":"string"},"condition":{"type":"string","description":"An expression, such as A == 41"}},"required":["location"]})", &McpTools::SetBreakpoint },
 
@@ -550,6 +553,32 @@ int McpTools::GetInt (const JsonValue & arguments, const char * key, int fallbac
 
 
     return arguments.HasInt (key, value) ? value : fallback;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  McpTools::TryGetCount
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool McpTools::TryGetCount (const JsonValue & arguments, const char * key, uint64_t & count)
+{
+    static constexpr double  kMaxWhole = 9007199254740991.0;     // the largest a JSON number has exactly
+    double                   value     = 0;
+
+
+
+    if (!arguments.HasNumber (key, value) || value < 0 || value > kMaxWhole || value != std::floor (value))
+    {
+        return false;
+    }
+
+    count = (uint64_t) value;
+    return true;
 }
 
 
@@ -1229,6 +1258,108 @@ void McpTools::Disassemble (const JsonValue & arguments, McpToolResult & result)
     line = "U " + address + ((length > 0) ? "," + DiskBreakSpecText::FormatHex ((uint32_t) std::min (length, kMaxReadLength)) : std::string());
 
     RunLine (line, result);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  McpTools::Trace
+//
+//  The entries are in the structured content as fields, so the text is one
+//  line about the window and not the entries again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void McpTools::Trace (const JsonValue & arguments, McpToolResult & result)
+{
+    int               count     = std::clamp (GetInt (arguments, "count", kDefaultTraceEntries), 1, kMaxTraceEntries);
+    uint64_t          first     = 0;
+    uint64_t          cycle     = 0;
+    double            number    = 0;
+    bool              hasFirst  = arguments.HasNumber ("first",      number);
+    bool              hasCycle  = arguments.HasNumber ("from_cycle", number);
+    std::string       line      = std::format ("HISTORY LAST {}", count);
+    std::string       summary;
+    McpChannelResult  channel;
+
+
+
+    if (hasFirst && hasCycle)
+    {
+        result.Fail ("trace takes first or from_cycle, not both.");
+        return;
+    }
+
+    if ((hasFirst && !TryGetCount (arguments, "first", first)) || (hasCycle && !TryGetCount (arguments, "from_cycle", cycle)))
+    {
+        result.Fail ("first and from_cycle are whole numbers, 0 or more.");
+        return;
+    }
+
+    if (hasFirst)
+    {
+        line = std::format ("HISTORY AT {} {}", first, count);
+    }
+    else if (hasCycle)
+    {
+        line = std::format ("HISTORY {} {}", cycle, count);
+    }
+
+    if (!EnsureAttached (result))
+    {
+        return;
+    }
+
+    m_channel->Execute (line, "applewin", kDefaultBudget, false, (DWORD) kDefaultRunSeconds * 1000, channel);
+    summary = channel.IsOk() ? GetTraceSummary (channel.data) : std::string();
+
+    if (!summary.empty())
+    {
+        channel.text = { summary };
+    }
+
+    ToResult (channel, result);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  McpTools::GetTraceSummary
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string McpTools::GetTraceSummary (const std::optional<JsonValue> & data)
+{
+    const JsonValue  * entries = nullptr;
+    uint64_t           first   = 0;
+    uint64_t           total   = 0;
+    uint64_t           next    = 0;
+
+
+
+    if (!data.has_value() || !data->HasArray ("entries", entries) || !TryGetCount (*data, "first", first) || !TryGetCount (*data, "total", total))
+    {
+        return std::string();
+    }
+
+    if (total == 0)
+    {
+        return "The trace is empty. Call command with the line HISTORY ON to start one.";
+    }
+
+    if (entries->GetArraySize() == 0)
+    {
+        return std::format ("No entries there. The trace has {}, the newest at index {}.", total, total - 1);
+    }
+
+    return std::format ("Entries {} to {} of {}. {}", first, first + entries->GetArraySize() - 1, total,
+                        TryGetCount (*data, "next", next) ? std::format ("For the ones after them, pass first {}.", next) : std::string ("The last one is the newest."));
 }
 
 

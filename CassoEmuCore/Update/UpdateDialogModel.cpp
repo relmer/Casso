@@ -620,6 +620,28 @@ std::wstring UpdateDialogModel::MakeProgressText (std::uint64_t bytesDone, std::
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  UpdateDialogModel::GetInstallingText
+//
+//  Windows has no progress for the install of a package, so after a while the
+//  text is about the time it can take.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+LPCWSTR UpdateDialogModel::GetInstallingText (std::chrono::milliseconds elapsed)
+{
+    static constexpr std::chrono::seconds  kLongInstall { 10 };
+
+
+
+    return elapsed < kLongInstall ? kpszInstalling : kpszInstallingLong;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  UpdateDialogModel::DescribeFailure
 //
 //  One plain sentence of cause per failure, for the line under the label.
@@ -669,11 +691,22 @@ std::wstring UpdateDialogModel::DescribeFailure (UpdateFailure failure)
             text = L"Another copy of Casso or Casso Explorer is open. Close it, then try the update again.";
             break;
 
-        //  The reason for a declined install has no separate text.
         case UpdateFailure::DiskNotSaved:
+            text = L"A disk couldn't be saved, so the update wasn't installed.";
+            break;
+
         case UpdateFailure::MachineNotLive:
+            text = L"The Wayback Machine couldn't return to live in time, so the update wasn't installed.";
+            break;
+
         case UpdateFailure::MachineNotStopped:
+            text = L"The machine was busy, so the update wasn't installed. Try again.";
+            break;
+
         case UpdateFailure::InspectorEdits:
+            text = L"A disk inspector has unsaved edits, so the update wasn't installed.";
+            break;
+
         case UpdateFailure::InstallFailed:
             text = L"The update could not be installed, and the previous version was kept.";
             break;
