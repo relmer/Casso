@@ -75,14 +75,15 @@ private:
     //  onto its copy.
     struct ActionResult
     {
-        ChangeAction  action        = ChangeAction::Ignore;
-        ChangeAuthor  author        = ChangeAuthor::AnotherProgram;
-        string        original;
-        string        preservedPath;
-        bool          isTakenUp     = false;
-        bool          isRestarted   = false;
-        bool          isPreserved   = false;
-        HRESULT       hrPreserve    = S_OK;
+        ChangeAction   action        = ChangeAction::Ignore;
+        ChangeAuthor   author        = ChangeAuthor::AnotherProgram;
+        string         original;
+        string         preservedPath;
+        bool           isTakenUp     = false;
+        bool           isRestarted   = false;
+        bool           isPreserved   = false;
+        HRESULT        hrPreserve    = S_OK;
+        ImageIdentity  copyIdentity;
     };
 
     //  The file an answer is about, read on the I/O queue.

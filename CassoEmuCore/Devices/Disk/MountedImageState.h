@@ -129,8 +129,11 @@ public:
     const std::string &  GetPreservedPath () const                   { return m_preservedPath; }
     void                 SetPreservedPath (const std::string & path) { m_preservedPath = path; }
 
-    bool  IsPreservedWritten  () const         { return m_preservedWritten; }
-    void  SetPreservedWritten (bool written)    { m_preservedWritten = written; }
+    //  With the copy's identity, read after the write, for the check before
+    //  the copy is written again or becomes the bay's file.
+    bool                   IsPreservedWritten   () const                         { return m_preservedWritten; }
+    void                   SetPreservedWritten  (const ImageIdentity & identity) { m_preservedWritten = true; m_preservedIdentity = identity; }
+    const ImageIdentity  & GetPreservedIdentity () const                         { return m_preservedIdentity; }
 
     //  Whether the user has yet to get a report or a question about the copy
     //  that was written. A later pass reports it with the reload; an eject or
@@ -232,6 +235,7 @@ private:
     BayQuestion       m_question;
     std::string       m_preservedPath;
     bool              m_preservedWritten  = false;
+    ImageIdentity     m_preservedIdentity;
     bool              m_isCopyUnreported  = false;
     bool              m_isOnlyInMemory    = false;
     bool              m_isFileLost        = false;

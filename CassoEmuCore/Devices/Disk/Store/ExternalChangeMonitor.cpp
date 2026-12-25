@@ -556,9 +556,7 @@ void ExternalChangeMonitor::PreserveGuestCopyForConflict (DiskBay & entry, const
 
     m_flusher.SaveLoadedImage (entry, entry.sharedState.GetPreservedPath(), [this, job] (HRESULT hr, const string & path, const ImageIdentity & identity)
     {
-        UNREFERENCED_PARAMETER (identity);
-
-        FinishConflictCopy (*job, hr, path);
+        FinishConflictCopy (*job, hr, path, identity);
     });
 }
 
@@ -594,7 +592,7 @@ void ExternalChangeMonitor::PreserveGuestCopyForConflict (DiskBay & entry, const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExternalChangeMonitor::FinishConflictCopy (ReloadJob & job, HRESULT hr, const string & savePath)
+void ExternalChangeMonitor::FinishConflictCopy (ReloadJob & job, HRESULT hr, const string & savePath, const ImageIdentity & identity)
 {
     DiskBay       * entry    = m_bays.FindBay (job.slot, job.drive, job.imageId);
     bool            isCopied = SUCCEEDED (hr);
@@ -610,7 +608,7 @@ void ExternalChangeMonitor::FinishConflictCopy (ReloadJob & job, HRESULT hr, con
 
         if (isCopied)
         {
-            entry->sharedState.SetPreservedWritten (true);
+            entry->sharedState.SetPreservedWritten (identity);
             entry->sharedState.SetCopyUnreported   (true);
             entry->image->CommitPendingWrite();
         }

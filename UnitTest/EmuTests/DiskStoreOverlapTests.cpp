@@ -141,6 +141,132 @@ public:
 
 
 
+    TEST_METHOD (ACopyInTheOtherDrive_IsNotWrittenOver)
+    {
+        DiskLossBench  bench (BenchDisk::Dsk);
+        std::string    copy;
+        vector<Byte>   before;
+
+
+
+        DoSteps (bench, { ChangeFile, Settle, Write, MotorStop });
+        copy   = GetCopyPath (bench);
+        before = bench.rig.files[copy];
+
+        AssertSucceeded (bench.rig.store.Mount (kSlot, kOtherDrive, copy));
+        DoSteps (bench, { Write, MotorStop });
+
+        Assert::IsTrue (before == bench.rig.files[copy], L"drive 2's file is as it was");
+        AssertNoLoss   (bench);
+    }
+
+
+
+    TEST_METHOD (ACopyAnotherProgramChanged_IsNotWrittenOver)
+    {
+        for (BenchStep answer : { Insert, Keep })
+        {
+            DiskLossBench  bench (BenchDisk::Dsk);
+            std::string    copy;
+
+
+
+            DoSteps (bench, { ChangeFile, Settle, Write, MotorStop });
+            copy = GetCopyPath (bench);
+            EditFile (bench, copy, kEditFill);
+
+            DoSteps        (bench, { Write, MotorStop });
+            AssertFill     (bench, copy, kEditFill);
+            AssertNoLoss   (bench);
+
+            bench.Do       (answer);
+            AssertFill     (bench, copy, kEditFill);
+            AssertNoLoss   (bench);
+        }
+    }
+
+
+
+    TEST_METHOD (KeepAfterAnotherProgramChangedTheCopy_WritesAnotherCopy)
+    {
+        DiskLossBench  bench (BenchDisk::Dsk);
+        std::string    copy;
+
+
+
+        DoSteps (bench, { ChangeFile, Settle, Write, MotorStop });
+        copy = GetCopyPath (bench);
+        EditFile (bench, copy, kEditFill);
+
+        bench.Do             (Keep);
+        Assert::AreNotEqual  (copy, GetPath (bench));
+        AssertNoLoss         (bench);
+
+        DoSteps      (bench, { Write, MotorStop });
+        AssertFill   (bench, copy, kEditFill);
+        AssertNoLoss (bench);
+    }
+
+
+
+    TEST_METHOD (AFileAtTheReservedPath_IsNotWrittenOver)
+    {
+        DiskLossBench  bench (BenchDisk::Dsk);
+        std::string    reserved;
+
+
+
+        DoSteps (bench, { ChangeFile, Settle });
+        reserved = GetCopyPath (bench);
+        Assert::IsFalse (reserved.empty(), L"the open question has a path for the copy");
+        EditFile (bench, reserved, kEditFill);
+
+        DoSteps      (bench, { Write, MotorStop });
+        AssertFill   (bench, reserved, kEditFill);
+        AssertNoLoss (bench);
+    }
+
+
+
+    //  A file that appears after the check for a free path and before the
+    //  write.
+    TEST_METHOD (AFileThatAppearsAtTheCopysPath_IsNotWrittenOver)
+    {
+        constexpr const char  *  kPath     = "C:\\work\\Loader.dsk";
+        constexpr time_t         kWhen     = 1700000000;
+        constexpr int64_t        kLater    = 9;
+        const vector<Byte>       kOriginal (NibbleFormat::kImageByteSize, 0x11);
+        const vector<Byte>       kOutside  (NibbleFormat::kImageByteSize, kNewerFill);
+        const vector<Byte>       kTaken    (NibbleFormat::kImageByteSize, kEditFill);
+        LateFileIo               io;
+        DiskImageStore           store;
+        std::string              path;
+
+
+
+        io.files[kPath]  = kOriginal;
+        io.stamps[kPath] = FileStamp { kOriginal.size(), 1 };
+        io.latePath      = PreservedCopy::MakePath (kPath, PreservedCopy::MakeStamp (kWhen), 0);
+
+        DiskStoreTestSupport::UseFileIo (store, io);
+        store.SetTimestampSource ([] () { return kWhen; });
+        AssertSucceeded (store.Mount (kSlot, kDrive, kPath));
+
+        DiskStoreTestSupport::WriteOneBit (store);
+        io.files[kPath]        = kOutside;
+        io.stamps[kPath]       = FileStamp { kOutside.size(), kLater };
+        io.files[io.latePath]  = kTaken;
+        AssertSucceeded (store.GetFlusher().Flush (kSlot, kDrive));
+
+        path = store.GetSourcePath (kSlot, kDrive);
+        Assert::IsTrue      (kTaken   == io.files[io.latePath], L"the other program's new file is as it was");
+        Assert::IsTrue      (kOutside == io.files[kPath],       L"and so is the changed file");
+        Assert::AreNotEqual (io.latePath, path);
+        Assert::IsTrue      (io.files.contains (path), L"the disk is in another file");
+    }
+
+
+
 private:
 
     //  A file that isn't found until after the first check for it.

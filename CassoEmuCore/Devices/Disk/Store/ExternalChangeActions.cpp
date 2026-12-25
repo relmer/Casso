@@ -346,10 +346,9 @@ void ExternalChangeActions::CopyBeforeInsert (Entry & entry, ChangeAction chosen
 
 
 
-        UNREFERENCED_PARAMETER (identity);
-
         copied.preservedPath = path;
         copied.hrPreserve    = hr;
+        copied.copyIdentity  = identity;
 
         FinishInsertCopy (slot, drive, imageId, copied, hasEarlierCopy);
     });
@@ -398,7 +397,7 @@ void ExternalChangeActions::FinishInsertCopy (int slot, int drive, uint64_t imag
 
         if (isCopied)
         {
-            entry->sharedState.SetPreservedWritten (true);
+            entry->sharedState.SetPreservedWritten (result.copyIdentity);
             entry->sharedState.SetCopyUnreported   (true);
         }
         else
@@ -721,7 +720,9 @@ void ExternalChangeActions::KeepWhenIdle (int slot, int drive, uint64_t imageId,
 //
 //  A flush may have written the copy already, under the name in the question.
 //  Then only its identity is read. The same file is written again when the
-//  guest has written since, or when the copy has been deleted.
+//  guest has written since, or when the copy has been deleted. A copy that
+//  another program changed, or that is in another drive, isn't this disk any
+//  more, so the disk goes to a new file.
 //
 //  THE DISK STAYS IN THE DRIVE. The image is not replaced, so a guest write
 //  during the copy makes it dirty and the next save writes it to the copy.
@@ -737,13 +738,17 @@ void ExternalChangeActions::KeepWhenIdle (int slot, int drive, uint64_t imageId,
 
 void ExternalChangeActions::StartKeep (int slot, int drive, uint64_t imageId, const ActionResult & result)
 {
-    Entry                      * entry     = m_bays.FindBay (slot, drive, imageId);
-    DiskFileOps                  ops       = m_files.GetFileOps();
-    shared_ptr<ImageIdentity>    identity  = std::make_shared<ImageIdentity>();
-    shared_ptr<bool>             isThere   = std::make_shared<bool> (false);
+    Entry                      * entry       = m_bays.FindBay (slot, drive, imageId);
+    DiskFileOps                  ops         = m_files.GetFileOps();
+    shared_ptr<ImageIdentity>    identity    = std::make_shared<ImageIdentity>();
+    shared_ptr<bool>             isIntact    = std::make_shared<bool> (false);
+    ImageIdentity                written;
     BayQuestion                  question;
     string                       path;
-    bool                         isWritten = false;
+    bool                         isWritten   = false;
+    bool                         isElsewhere = false;
+    int                          otherSlot   = -1;
+    int                          otherDrive  = -1;
 
 
 
@@ -756,24 +761,26 @@ void ExternalChangeActions::StartKeep (int slot, int drive, uint64_t imageId, co
 
     question.kind = QuestionKind::Version;
     path          = entry->sharedState.GetPreservedPath();
+    written       = entry->sharedState.GetPreservedIdentity();
     isWritten     = BayPolicy::Decide (MakeAnswer (*entry, question, result.action)) == BayStep::MoveToCopy;
+    isElsewhere   = m_bays.IsFileInAnotherBay (path, slot, drive, otherSlot, otherDrive);
 
     m_flusher.DeferSaves (imageId);
 
-    if (isWritten)
+    if (isWritten && !isElsewhere)
     {
-        m_hooks.ioQueue->Post ([ops, path, identity, isThere]
+        m_hooks.ioQueue->Post ([ops, path, written, identity, isIntact]
         {
-            *isThere  = ops.Exists (path);
-            *identity = ops.ReadIdentity (path);
+            *isIntact = ops.Exists (path) && ops.IsCopyIntact (path, written);
+            *identity = written.recorded ? written : ops.ReadIdentity (path);
         },
-        [this, slot, drive, imageId, result, path, identity, isThere]
+        [this, slot, drive, imageId, result, path, identity, isIntact]
         {
             Entry  * bay = m_bays.FindBay (slot, drive, imageId);
 
 
 
-            if (bay != nullptr && !*isThere)
+            if (bay != nullptr && !*isIntact)
             {
                 m_writeEnds.Run (slot, drive, [this, slot, drive, imageId, path, result] { WriteKeptCopy (slot, drive, imageId, path, result); });
             }

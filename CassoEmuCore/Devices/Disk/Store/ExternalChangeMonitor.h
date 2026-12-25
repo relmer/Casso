@@ -112,7 +112,7 @@ private:
     static void  RunReloadWork                (ReloadJob & job, const DiskFileOps & ops);
     void         ApplyChangedFile             (const shared_ptr<ReloadJob> & job);
     void         PreserveGuestCopyForConflict (DiskBay & entry, const shared_ptr<ReloadJob> & job);
-    void         FinishConflictCopy           (ReloadJob & job, HRESULT hr, const string & savePath);
+    void         FinishConflictCopy           (ReloadJob & job, HRESULT hr, const string & savePath, const ImageIdentity & identity);
     void         ReportFailedConflictCopy     (DiskBay & entry, HRESULT hr, const string & savePath);
     void         FinishChangedFile            (DiskBay & entry, const ReloadJob & job, BayStep step, bool isPreserved, const string & savePath);
     void         AskAboutChange               (DiskBay & entry, ChangeAction action, const string & freeName);

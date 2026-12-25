@@ -102,9 +102,10 @@ void MountedImageState::Eject()
 void MountedImageState::ClearPreserved()
 {
     m_preservedPath.clear();
-    m_preservedWritten = false;
-    m_isCopyUnreported = false;
-    m_copyMemory       = MemoryOnly::No;
+    m_preservedWritten  = false;
+    m_preservedIdentity = ImageIdentity();
+    m_isCopyUnreported  = false;
+    m_copyMemory        = MemoryOnly::No;
 
     return;
 }
