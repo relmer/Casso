@@ -67,6 +67,29 @@ public:
     }
 
 
+    TEST_METHOD (Reboot_IsCtrlAltRAndCtrlAltBreak)
+    {
+        std::vector<std::string>  entries = ReadEntries ("IDM_MACHINE_REBOOT");
+
+
+
+        Assert::AreEqual ((size_t) 2, entries.size());
+        Assert::IsTrue   (HasEntry (entries, "\"R\"",    true, true), L"Ctrl+Alt+R reboots");
+        Assert::IsTrue   (HasEntry (entries, "VK_CANCEL", true, true), L"Ctrl+Alt+Break reboots");
+    }
+
+
+    TEST_METHOD (Debugger_IsF7Alone)
+    {
+        std::vector<std::string>  entries = ReadEntries ("IDM_VIEW_DEBUGGER");
+
+
+
+        Assert::AreEqual ((size_t) 1, entries.size());
+        Assert::IsTrue   (HasEntry (entries, "VK_F7", false, false), L"F7 opens the debugger");
+    }
+
+
 private:
 
     static std::string GetRcPath()

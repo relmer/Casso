@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "IDiskImage.h"
+#include "Core/IMachineState.h"
 #include "FluxTrack.h"
 #include "Machines/Apple2/Common/WozMetadata.h"
 
@@ -76,9 +77,10 @@ struct DamagedQuarterTrack
 //
 //  IPendingWriteOwner
 //
-//  Whoever is holding a write to this image that has not reached it yet -- a
-//  drive in the middle of writing a flux track. A flush asks it to finish
-//  first, or the image would be saved without the write.
+//  A drive partway through a write to this image. Some of the write's changes
+//  are made only when it ends: the cells of a flux track, and the erased
+//  stretch of the tracks beside it. A flush ends the write first, or the image
+//  would be saved without them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -86,7 +88,13 @@ class IPendingWriteOwner
 {
 public:
     virtual       ~IPendingWriteOwner () = default;
+
+    //  Puts the changes so far in the image, for a save. The write goes on, and
+    //  its end makes the same image as with no save.
     virtual void  CommitPendingWrite  () = 0;
+
+    //  Ends the write, before the image is freed or its contents are replaced.
+    virtual void  EndPendingWrite     () = 0;
 };
 
 
@@ -108,7 +116,7 @@ public:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class DiskImage : public IDiskImage
+class DiskImage : public IDiskImage, public IMachineState
 {
 public:
     static constexpr int     kMaxTracks                  = 40;
@@ -117,6 +125,9 @@ public:
     static constexpr size_t  kDos33ImageSize             = 143360;
     static constexpr int     kQuarterTrackCount          = 160;
     static constexpr int     kQuarterTracksPerWholeTrack = 4;
+
+    // A quarter-track index as a track: "17", "17.25", "17.5" or "17.75".
+    static std::string  FormatQuarterTrack (int quarterTrack);
 
     DiskImage ();
 
@@ -192,6 +203,25 @@ public:
     bool             IsTrackDirty        (int track) const;
     void             ClearDirty          ();
 
+    //  The bytes Serialize produced are now what the file has: they become
+    //  the source a serializer copies clean tracks from, and the image is
+    //  clean. When only the dirty bits are cleared, the next save copies clean
+    //  tracks from the file as it was at mount.
+    void             MarkSaved           (const vector<Byte> & savedBytes);
+
+    //  Makes this a WOZ disk, for one whose format can't store its tracks. The
+    //  tracks are as they were.
+    void             ConvertToWoz        ();
+
+    //  A save wrote an earlier or later version of the disk than the image has,
+    //  so GetSourceBytes isn't the file until the next MarkSaved.
+    void             SetSourceOutdated   () { m_isSourceCurrent = false; }
+    bool             IsSourceCurrent     () const { return m_isSourceCurrent; }
+
+    //  Makes a dirty image clean when it serializes to the file's bytes, as
+    //  after reverse execution went back past a saved write and returned.
+    void             ClearDirtyIfSaved   ();
+
     //  Nibbles the guest loaded into the write latch over each record since
     //  the disk was inserted or reloaded; a save leaves them.
     void             CountGuestWrite     (int slot);
@@ -202,13 +232,12 @@ public:
     void             NoteSaved           () { m_saveCount++; }
     uint64_t         GetSaveCount        () const { return m_saveCount; }
 
-    //  The file's bytes as the disk was inserted or last reloaded. A save
-    //  leaves them, so they give the disk as it went in.
+    //  The file's bytes as last read or saved.
     const vector<Byte> &  GetSourceBytes () const { return m_rawSourceBytes; }
 
-    //  The file's bytes as the last save wrote them. A track with no changes
-    //  since then is copied from them, not from the file as it was inserted.
-    void             SetSavedBytes       (const vector<Byte> & bytes) { m_savedBytes = bytes; }
+    //  The file's bytes as the disk was inserted or last reloaded, for the
+    //  inspector's "As inserted" comparison (FR-117). Saves don't change them.
+    const vector<Byte> &  GetInsertedBytes () const { return m_insertedBytes.has_value() ? *m_insertedBytes : m_rawSourceBytes; }
 
     //  True for a disk loaded from a 2IMG file, which it is saved back into.
     bool             IsTwoImg            () const { return m_isTwoImg; }
@@ -278,6 +307,12 @@ public:
     // `start`, both parts of a turn. Called as the write ends.
     void             TrimNeighborBands        (int quarterTrack, double start, double share);
 
+    // Whether a guest wrote data between the tracks of a file format or past
+    // the last, so that no track of the file can store it. The file has
+    // `trackCount` tracks, one every `quarterTracksPerTrack` quarter tracks
+    // from 0.
+    bool             HasWriteOutsideTracks    (int trackCount, int quarterTracksPerTrack) const;
+
     // Flux slots. A slot is a flux track when the image's FLUX map refers to
     // it; its bit buffer then stays empty and every bit-level accessor sees
     // no data, so only code that asks for the flux reads it.
@@ -287,30 +322,33 @@ public:
     bool                HasFluxTracks        () const;
 
     // Puts a write into a flux track at the controller's cell timing and
-    // marks the track dirty. Does nothing on a write-protected image.
-    void                SpliceFluxWrite      (int slot, uint64_t startTick, const vector<uint8_t> & bits);
+    // marks the track dirty. Does nothing on a write-protected image. The
+    // start is where FluxTrack::SpliceWrite takes it.
+    void                SpliceFluxWrite      (int slot, uint64_t startUnits, const vector<uint8_t> & bits);
 
     // The bulk-writer counterpart, for sector edits made to an image in
     // memory. Like GetTrackBitsForWrite, it bypasses write-protect.
-    void                SpliceFluxBulk       (int slot, uint64_t startTick, const vector<uint8_t> & bits);
+    void                SpliceFluxBulk       (int slot, uint64_t startUnits, const vector<uint8_t> & bits);
 
     // Changes whenever what a quarter track resolves to, or a flux track's
     // bytes, may have changed. A reader that caches a resolved slot or a
     // flux cursor compares it to know when to look again.
     uint64_t            GetLayoutGeneration  () const { return m_layoutGeneration; }
 
-    // A drive holding an unfinished write registers itself here, and clears
-    // itself once the write is in. Flush and Eject finish it first.
+    // Set by a drive at the first cell of a write, and cleared when the write
+    // ends. Flush and Eject end it first.
     void  SetPendingWriteOwner (IPendingWriteOwner * owner) { m_pendingWriteOwner = owner; }
     void  CommitPendingWrite   ();
+    void  EndPendingWrite      ();
     void  ClearQuarterTrackMap ();
     void  SetQuarterTrackSlot  (int quarterTrack, int slot);
     void  EnsureTrackSlots     (int slotCount);
+    void  SetTrackSlotCount    (int slotCount);
 
     // Direct bit-buffer access for bulk writers (Nibblizer, WozLoader).
     // ResizeTrack must be called first; the returned buffer length matches the
     // packed-byte size for the track. Bypasses write-protect.
-    vector<Byte> &   GetTrackBitsForWrite (int track) { return m_trackBits[track]; }
+    vector<Byte> &   GetTrackBitsForWrite (int track) { TouchTrack (track); return m_trackBits[track]; }
 
     // Const counterpart for read-only serializers (WozLoader::Serialize).
     // Returns the packed MSB-first bit bytes backing a track slot.
@@ -323,7 +361,61 @@ public:
     // file. Track bit streams remain whatever the caller has put there.
     void  SetLoadedForTest (bool loaded, bool dirty);
 
+    // Change tracking for DiskTrackSnapshot. The identity is unique per loaded
+    // medium (renewed on construction, load and eject); a track's generation
+    // changes on every write to its bits or length. A snapshot can share a
+    // track buffer with an earlier one exactly when both match.
+    uint64_t         GetImageId          () const { return m_imageId; }
+    uint64_t         GetTrackGeneration  (int track) const;
+
+    // Every track's generation, in track order: equal for two moments exactly
+    // when no track of this medium was written between them.
+    const vector<uint64_t> &  GetTrackGenerations () const { return m_trackGeneration; }
+
+    // IMachineState: the guest-visible media, that is every track's bits and
+    // length or its flux, and the image and user write-protect flags. The
+    // file path, format, metadata and quarter-track map come from the file and
+    // are wiring: the loading machine must have the same medium mounted, and a
+    // mismatch in loaded state or track count fails.
+    HRESULT          SaveState           (StateWriter & writer) const override;
+    HRESULT          LoadState           (StateReader & reader) override;
+
+    static constexpr uint32_t  kStateTag           = IMachineState::MakeTag ('D', 'I', 'S', 'K');
+    static constexpr uint16_t  kStateVersion       = 7;
+    static constexpr uint16_t  kIndexStateVersion  = 7;   // the first with each flux track's index tick
+    static constexpr uint16_t  kOldestStateVersion = 3;   // versions 1 and 2 were never released
+    static constexpr uint32_t  kMaxStateTrackSize  = 0x100000;
+
 private:
+    friend class DiskTrackSnapshot;
+
+    // A track's bits and flux bytes as immutable buffers, kept while its
+    // generation holds, for a sharing StateWriter.
+    struct SharedTrack
+    {
+        uint64_t                        generation = 0;
+        shared_ptr<const vector<Byte>>  bits;
+        shared_ptr<const vector<Byte>>  flux;
+    };
+
+    const SharedTrack & GetSharedTrack (size_t track) const;
+
+    static void  MakeTrackHeader (uint64_t bitCount, uint32_t byteCount, Byte * outHeader);
+
+    static HRESULT  ReadStateTrack   (StateReader   & reader,
+                                      uint16_t        version,
+                                      vector<Byte>  & outBits,
+                                      size_t        & outBitCount,
+                                      TrackKind     & outKind,
+                                      FluxTrack     & outFlux);
+    void            CommitStateTrack (int                   track,
+                                      const vector<Byte>  & bits,
+                                      size_t                bitCount,
+                                      TrackKind             kind,
+                                      const FluxTrack     & flux);
+
+    void     TouchTrack        (int track);
+    void     RenewIdentity     ();
     HRESULT  LoadDsk           (const vector<Byte> & raw);
 
     //  The disk in its source format, without the 2IMG container. `source` is
@@ -332,6 +424,9 @@ private:
     HRESULT  SerializeTwoImg   (const vector<Byte> & source, vector<Byte> & outBytes) const;
     void     InitWholeTrackMap ();
 
+    // Back to 35 empty tracks, with no guest writes and no unsaved changes.
+    void     ClearTracks       ();
+
     // Splits a bit index into the byte offset and shift that address it
     // within `track`'s stream, wrapping around the track length because the
     // head runs in a circle. False when the track holds no data at all, in
@@ -339,8 +434,8 @@ private:
     bool     TryLocateBit     (int track, size_t bitIndex, size_t & byteIdx, int & shift) const;
 
     // Returns the quarter track a write to `slot` was centered on, or with no
-    // such write, the whole track that maps to it, else the middle of the
-    // quarter tracks that map to it. -1 for none.
+    // such write, the whole track that maps to it, else the half track, else
+    // the middle of the quarter tracks that map to it. -1 for none.
     int      GetSlotCenter    (int slot) const;
 
     // Whether every quarter track that maps to `slot` is within one of
@@ -351,6 +446,9 @@ private:
 
     // Whether a write in this drive removed the slot's last flux.
     bool     IsErasedByWrite  (int slot) const;
+
+    // The point of a track of `length` nearest a part of a turn.
+    static uint64_t  GetNearestPoint (double turns, uint64_t length);
 
     // Adds a slot with a copy of `fromSlot`, or a blank one where it is -1.
     int      CreateWriteSlot  (int fromSlot, size_t blankBitCount);
@@ -382,6 +480,18 @@ private:
     bool                           m_sourceCrcMismatch    = false;
     bool                           m_isTwoImg             = false;
     vector<Byte>                   m_rawSourceBytes;
-    vector<Byte>                   m_savedBytes;
+    bool                           m_isSourceCurrent      = true;
+
+    //  Set by the first save after the disk is inserted or reloaded. Without
+    //  a value, m_rawSourceBytes has the bytes as inserted.
+    std::optional<vector<Byte>>    m_insertedBytes;
     WozMetadata                    m_wozMetadata;
+    vector<uint64_t>               m_trackGeneration;
+    uint64_t                       m_imageId              = 0;
+    uint64_t                       m_lastGeneration       = 0;
+
+    // Filled by SaveState into a sharing writer, on the thread that runs the
+    // machine; a plain save never touches it.
+    mutable vector<SharedTrack>    m_sharedTracks;
+    mutable uint64_t               m_sharedImageId        = 0;
 };

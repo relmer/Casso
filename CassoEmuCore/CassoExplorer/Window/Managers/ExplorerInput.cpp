@@ -16,6 +16,7 @@
 #include "CassoExplorer/Window/Panes/ExplorerTreePane.h"
 #include "CassoExplorer/Window/Managers/ExplorerTabManager.h"
 #include "CassoExplorer/Window/Panes/ExplorerListPane.h"
+#include "CassoExplorer/Window/Panes/ExplorerListBars.h"
 #include "CassoExplorer/Window/Managers/ExplorerUndo.h"
 #include "CassoExplorer/Window/Managers/ExplorerRename.h"
 #include "CassoExplorer/Window/Panes/ExplorerStatusBar.h"
@@ -77,6 +78,7 @@ void ExplorerInput::SetFocusPane (ExplorerPane pane)
     m_context.pickerBar.HandleFocusChanged    (pane == ExplorerPane::PickerName);
     m_context.pickerSearch.HandleFocusChanged (pane == ExplorerPane::PickerSearch);
     m_context.pickerBar.SetButtonFocus        (pane == ExplorerPane::PickerButton ? m_pickerButton : -1);
+    m_context.listPane.GetBars().SetBarFocus  (pane == ExplorerPane::ListBar ? m_listBar : -1);
     m_context.toolbars.GetNavToolbar().SetFocusIndex      (pane == ExplorerPane::Toolbar ? m_toolbarFocus : -1);
     m_context.toolbars.GetCommandBar().SetFocusIndex   (pane == ExplorerPane::CommandBar ? m_commandBarFocus : -1);
     m_context.preview.HandleFocusChanged  (pane);
@@ -110,6 +112,7 @@ FocusStop ExplorerInput::GetFocusStop() const
         case ExplorerPane::PickerSearch: return FocusStop { FocusStop::Kind::PickerSearch };
         case ExplorerPane::PickerName:   return FocusStop { FocusStop::Kind::PickerName };
         case ExplorerPane::PickerButton: return FocusStop { FocusStop::Kind::PickerButton, m_pickerButton };
+        case ExplorerPane::ListBar:      return FocusStop { FocusStop::Kind::ListBar, m_listBar };
         default:            return FocusStop { FocusStop::Kind::Tree };
     }
 }
@@ -155,6 +158,11 @@ void ExplorerInput::SetFocusStop (const FocusStop & stop)
         case FocusStop::Kind::PickerButton:
             m_pickerButton = stop.entry;
             SetFocusPane (ExplorerPane::PickerButton);
+            break;
+
+        case FocusStop::Kind::ListBar:
+            m_listBar = stop.entry;
+            SetFocusPane (ExplorerPane::ListBar);
             break;
 
         default:                      SetFocusPane (ExplorerPane::Tree);    break;
@@ -266,6 +274,17 @@ std::vector<FocusStop> ExplorerInput::BuildFocusStops() const
     if (m_context.pickerSearch.HasBox())
     {
         stops.insert (std::find (stops.begin(), stops.end(), FocusStop { FocusStop::Kind::List }), FocusStop { FocusStop::Kind::PickerSearch });
+    }
+
+    //  An infobar above the list, while it has a button.
+    for (int i = 0; i < ExplorerListBars::kBarCount; i++)
+    {
+        const DxuiInfoBar  & bar = m_context.listPane.GetBars().GetBar (i);
+
+        if (bar.IsVisible() && bar.IsFocusable())
+        {
+            stops.insert (std::find (stops.begin(), stops.end(), FocusStop { FocusStop::Kind::List }), FocusStop { FocusStop::Kind::ListBar, i });
+        }
     }
 
     if (m_context.pickerBar.HasNameBox())
@@ -781,6 +800,11 @@ bool ExplorerInput::HandleKey (const DxuiKeyEvent & ev)
         return true;
     }
 
+    if (TryListBarKey (ev))
+    {
+        return true;
+    }
+
     //  The search box takes keys and characters first while it has focus;
     //  Tab and the keys it has no use for continue as usual.
     if (m_focus == ExplorerPane::LocationSearch)
@@ -941,6 +965,10 @@ bool ExplorerInput::HandleKey (const DxuiKeyEvent & ev)
         {
             m_context.preview.HandleFocusEntered (!ev.shift);
         }
+        else if (next.kind == FocusStop::Kind::ListBar)
+        {
+            m_context.listPane.GetBars().GetBar (next.entry).OnFocusEntered (!ev.shift);
+        }
         else if (next.kind == FocusStop::Kind::List)
         {
             m_context.listPane.GetLinkEmptyState().HandleFocusEntered (!ev.shift);
@@ -961,6 +989,7 @@ bool ExplorerInput::HandleKey (const DxuiKeyEvent & ev)
         case ExplorerPane::PickerName:                                           break;
         case ExplorerPane::PickerSearch:                                         break;
         case ExplorerPane::PickerButton: handled = m_context.pickerBar.HandleButtonKey (m_pickerButton, ev); break;
+        case ExplorerPane::ListBar:                                              break;
         case ExplorerPane::Tabs:    handled = m_context.tabManager.HandleKey (ev); break;
         case ExplorerPane::Tree:    handled = m_context.treePane.HandleKey (ev); break;
         case ExplorerPane::List:    handled = m_context.listPane.HandleKey (ev); break;
@@ -976,6 +1005,43 @@ bool ExplorerInput::HandleKey (const DxuiKeyEvent & ev)
     m_context.window.Invalidate();
 
     return handled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerInput::TryListBarKey
+//
+//  The keys of the focused infobar above the list. The keyboard moves to the
+//  list when the infobar is hidden, by the key or since the last one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ExplorerInput::TryListBarKey (const DxuiKeyEvent & ev)
+{
+    DxuiInfoBar  & bar       = m_context.listPane.GetBars().GetBar (m_listBar);
+    bool           isHandled = false;
+
+
+
+    if (m_focus != ExplorerPane::ListBar)
+    {
+        return false;
+    }
+
+    isHandled = bar.OnKey (ev);
+
+    if (bar.GetFocusStop() < 0 && m_focus == ExplorerPane::ListBar)
+    {
+        SetFocusPane (ExplorerPane::List);
+    }
+
+    m_context.window.Invalidate();
+
+    return isHandled;
 }
 
 

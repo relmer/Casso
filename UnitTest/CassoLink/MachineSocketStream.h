@@ -44,7 +44,7 @@ public:
 
         while (m_state->sent.empty() && !IsClosed() && spent < budget)
         {
-            m_machine.RunCycles (kStepCycles);
+            m_machine.GetRunner().RunCycles (kStepCycles);
             spent += kStepCycles;
         }
 

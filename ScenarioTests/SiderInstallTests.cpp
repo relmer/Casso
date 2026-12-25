@@ -158,7 +158,7 @@ public:
 
         while (!onScreen && spent < cycleCap)
         {
-            spent   += host.RunCycles (kSlice);
+            spent   += host.GetRunner().RunCycles (kSlice);
             onScreen = GuestSession::AnyRowContains (GetRows (host), needle);
         }
 
@@ -186,7 +186,7 @@ public:
         BootToMenu (machine);
         AssertSucceeded (KeystrokeInjector::InjectKey (machine, '3'));
         Assert::IsTrue (RunUntilScreenShows (machine, "YOU ARE NOW IN DOS", kBootCycles), L"DOS 3.3 from the drive");
-        machine.RunCycles (kSlice);
+        machine.GetRunner().RunCycles (kSlice);
     }
 
 
@@ -272,7 +272,7 @@ public:
             AssertSucceeded (hr);
         }
 
-        host.RunCycles (cycles);
+        host.GetRunner().RunCycles (cycles);
     }
 
 
@@ -296,7 +296,7 @@ public:
         //  Slot 7 boots first, and a blank drive's sector 0 stops in the
         //  monitor, where the installer is started from slot 6.
         GuestSession::Mount (*rig.machine, installer);
-        rig.machine->RunCycles (kMenuCycles);
+        rig.machine->GetRunner().RunCycles (kMenuCycles);
         Send (*rig.machine, "C600G\n", kMenuCycles);
         Assert::IsTrue (RunUntilScreenShows (*rig.machine, "Press RETURN to continue", kMenuCycles), L"the installer's introduction");
 

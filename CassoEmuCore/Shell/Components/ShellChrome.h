@@ -1,6 +1,11 @@
 #pragma once
 
 #include "Pch.h"
+#include "Shell/Components/ShellFrameRateReadout.h"
+#include "Shell/Components/ShellNotices.h"
+#include "Shell/Components/ShellStandInBar.h"
+#include "Shell/Components/ShellStatusBar.h"
+#include "Shell/Components/ShellToolbarEntries.h"
 
 #include "Ui/Chrome/Apple2cSwitchBar.h"
 #include "Ui/Chrome/CassoTheme.h"
@@ -8,13 +13,13 @@
 #include "Ui/Chrome/DriveBarFanControl.h"
 #include "Ui/Chrome/MainMenu.h"
 #include "Ui/Chrome/VolumeFlyout.h"
-#include "Shell/Components/ShellStatusBar.h"
 #include "Ui/Scene/DeskSceneLayout.h"
 
 
 
 class DriveWidget;
 class EmulatorShell;
+class PrinterStatusLed;
 struct DeskSceneComposition;
 
 
@@ -32,18 +37,10 @@ struct DeskSceneComposition;
 //  rate readout and the fullscreen top-edge reveal, and the chrome theme
 //  they are all painted in.
 //
-//  The window's message handlers -- OnSize above all, which is the one
-//  authoritative layout pass -- still read and write the band state
-//  directly, so the shell is a friend. The renderer's present path lays out,
-//  ticks and paints the chrome over each frame, so it is a friend too.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 class ShellChrome
 {
-    friend class EmulatorShell;
-    friend class ShellRenderer;
-
 public:
     explicit ShellChrome (EmulatorShell & shell);
     ~ShellChrome();
@@ -51,16 +48,109 @@ public:
     // The chrome theme everything is painted in.
     CassoTheme &  GetTheme () { return m_chromeTheme; }
 
-    // The caption buttons' tooltip, which the update indicator in the caption
-    // shares.
-    DxuiTooltip &  GetCaptionTooltip () { return m_captionTooltip; }
+    // Whether a menu from the menu bar is open.
+    bool  IsMenuOpen () const { return m_mainMenu.IsOpen(); }
 
-    // The command toolbar along the top.
-    DxuiToolbar &  GetToolbar () { return m_toolbar; }
+    // The menu bar and the command toolbar, for the shell's keyboard routing,
+    // focus ring and command wiring.
+    MainMenu     &  GetMainMenu () { return m_mainMenu; }
+    DxuiToolbar  &  GetToolbar  () { return m_toolbar; }
+
+    // The status bar along the bottom.
+    ShellStatusBar  &  GetStatus () { return m_status; }
+
+    // The panel the drive widgets are in, the //c switch bar, and the band
+    // the drive bar docks in.
+    DxuiPanel         &  GetDriveWidgetPanel () { return m_driveWidgetPanel; }
+    Apple2cSwitchBar  &  GetSwitchBar        () { return m_switchBar; }
+    ChromeBand        &  GetDriveBand        () { return m_driveBand; }
 
     // The height the status bar takes along the bottom edge in fullscreen,
     // or 0 when it is turned off.
     int  GetFullscreenStatusPx ();
+
+    // Registers the chrome bands and the center with the dock layout, once.
+    void  RegisterDock ();
+
+    // The chrome's controls, added to the window's root panel, which paints
+    // them in the order they were added. Split so the shell can add them in
+    // that order across components: the menu bar and the drive band's background
+    // under the drive row; the frame rate readout after it; the toolbar and
+    // the //c switch bar; and last the capture bar and the notices.
+    void                     AdoptMenuBar             (DxuiPanel & root);
+    void                     AdoptDriveBar            (DxuiPanel & root);
+    void                     AdoptDriveBarZoomReadout (DxuiPanel & root);
+    ShellFrameRateReadout  & GetFrameRateReadout      () { return m_frameRate; }
+    void                     AdoptToolbar             (DxuiPanel & root);
+    void                     AdoptBanners             (DxuiPanel & root);
+
+    // The host popup pool for the menu bar's drop-downs and the tooltips, and
+    // the tooltips' theme and Visual Studio frame.
+    void  AttachPopupHost (DxuiHwndSource & host);
+
+    // The text renderer the menu bar, the switch bar and the toolbar measure
+    // their labels with during Layout.
+    void  SetTextRendererForMeasure (IDxuiTextRenderer * text);
+
+    // The toolbar's entries, built and updated to match the emulator.
+    ShellToolbarEntries &  GetToolbarEntries () { return m_toolbarEntries; }
+
+    // Hides the toolbar, drive and switch bar tooltips at once.
+    void  HideTooltipsNow ();
+
+    // The capture bar's dock. The resize that follows it sends WM_CANCELMODE
+    // to the window with the pointer, and that one cancel is ignored: Mark
+    // stores when the dock happened (0 clears it), and TakeCaptureReflowEcho
+    // is true, once, for a cancel within s_kCaptureReflowEchoMs of it.
+    void  MarkCaptureReflow     (int64_t nowMs) { m_captureBar.m_captureReflowMs = nowMs; }
+
+    // OnSize's part: whether the layout pass is running, the disk presence
+    // and //c the window size accounts for, the drive band's bounds, and the
+    // drive band's background.
+    void  SetInLayout            (bool inLayout) { m_inChromeLayout = inLayout; }
+    void  RecordSizedFor         (bool hasDisk, bool isApple2c);
+    RECT  GetDriveBandBounds     () const { return m_driveBand.GetBounds(); }
+    void  LayoutDriveBandSurface (bool isVisible, const RECT & bounds);
+
+    // The present path's part: the capture bar, the tooltips' dwell timers,
+    // the band bounds and drive bar thickness, whether the drive tooltip is
+    // up, and the drive band's background.
+    ShellStandInBar  & GetStandInBar              () { return m_captureBar; }
+    void               TickTooltips               (int64_t nowMs);
+    RECT               GetSwitchBandBounds        () const { return m_switchBand.GetBounds(); }
+    int                GetDriveBarThicknessDp     () const { return m_driveBarThicknessDp; }
+    bool               IsDriveTooltipVisible      () const { return m_tooltip.IsVisible() && !m_driveTipText.empty() && m_tooltip.GetText() == m_driveTipText; }
+    void               SetDriveBandSurfaceVisible (bool isVisible) { m_driveBandSurface.SetVisible (isVisible); }
+    bool               IsDriveBandSurfaceVisible  () const { return m_driveBandSurface.IsVisible(); }
+    RECT               GetDriveBandSurfaceBounds  () const { return m_driveBandSurface.GetBounds(); }
+
+    // The idle frame loop's timeouts: true while a tooltip, the menu bar or
+    // the toolbar animates, and when the next notice appears or expires.
+    bool                    WantsAnimationTick    () const;
+    std::optional<int64_t>  GetNextNoticeChangeMs () const { return m_notifications.m_notices.GetNextChangeMs(); }
+
+    // The left button: a press outside the menu strip closes an open menu,
+    // and a press or release on the command toolbar or the //c switch bar is
+    // theirs.
+    void  DismissMenuOutside (int x, int y);
+    bool  OnLButtonDown      (int x, int y);
+    bool  OnLButtonUp        (int x, int y, Apple2cSwitchBar::Part & outSwitchPart);
+
+    // Pointer moves: the toolbar's and the switch bar's hover, and the window's
+    // tip, from the control the hit test finds under the pointer; and the hover
+    // reset for a pointer outside the window.
+    void  OnMouseMove         (int x, int y, int64_t nowMs);
+
+    // The drives' tip, at a point in the client area, which the shell finds:
+    // the controls in front of the drives, the toolbar and the switch bar,
+    // cover it.
+    void  SetDriveTipFn       (IDxuiControl::TipFn fn) { m_driveTipFn = std::move (fn); }
+    void  OnMouseLeave        (int64_t nowMs);
+
+    // The caption buttons' tooltip and its tip service; the update indicator
+    // in the caption has the same tooltip.
+    DxuiTooltip     & GetCaptionTooltip () { return m_captionTooltip; }
+    DxuiTipService  & GetCaptionTips    () { return m_captionTips; }
     //  How many bands peel an edge off the client area before the emulator
     //  viewport gets the rest. Named so the two directions that walk them
     //  cannot size their arrays differently.
@@ -98,10 +188,6 @@ public:
     // AppMessage::ShellUpdateTitle handler (the switch-completion signal).
     void    ReflowChromeForMachineChange  ();
 
-    // How tall the bar is at a given width, for the band that reserves the
-    // room and the paint that fills it. One answer, so the two cannot
-    // disagree about whether the band is big enough.
-    int           GetStandInBarHeightPx (float widthPx) const;
 
     // Lays the flat drive row (and the recorder after it) into the drive band.
     // visibleCount is how many drives will be SHOWN, which is not always the
@@ -175,6 +261,18 @@ public:
     // Re-solves the desk with the drives risen by `progress` (0 to 1).
     void    ComposeDeskSlide     (float progress);
 
+    // The desk's slide: how far the devices have risen, the rect the pointer
+    // stays in to leave them up, and the top of the zone that raises them.
+    // See m_deskSlideProgress and m_deskSlideRevealTopPx.
+    float  GetDeskSlideProgress     () const { return m_deskSlideProgress; }
+    float  GetDriveBarSlideProgress () const { return m_driveBarSlideProgress; }
+
+    // Animates the drive bar's fan and refreshes its labels and lamps while
+    // the bar shows; true when the bar changed.
+    bool    TickDriveBar            ();
+    RECT    GetDeskSlideCoverPx     () const { return m_deskSlideCoverPx; }
+    LONG    GetDeskSlideRevealTopPx () const { return m_deskSlideRevealTopPx; }
+
     // Eases the dock's magnification in while the pointer is over the risen
     // dock, and out once it is off it. Returns whether the desk changed.
     bool    UpdateDockHover      (POINT cursor, bool isOverDock, int64_t nowMs);
@@ -185,17 +283,11 @@ public:
     // //c switch strip -- so the glass-fill scene owns the whole client.
     void    SetChromeHiddenForFullscreenScene (bool hidden);
 
-    // The pointer-capture banner and the fullscreen top-edge chrome reveal,
-    // both driven from the per-frame UI upkeep.
-    void    SyncStandInBanner    ();
-    void    SyncFrameRateReadout ();
+    // The fullscreen top-edge chrome reveal, driven from the per-frame UI
+    // upkeep.
 
     void    TickFullscreenTopChrome();
 
-    // How tall the capture bar's band is right now: zero unless the pointer is
-    // held, and zero in fullscreen, where there are no bands at all and the
-    // bar rides under the toolbar reveal instead.
-    int     GetCaptureBandThicknessPx (int clientWidthPx) const;
 
     // Re-docks the chrome after the notice's band appears or goes.
     //
@@ -204,12 +296,10 @@ public:
     // to hold it: the picture gives up the height and takes it back.
     void    ReflowChromeForChangeBand ();
 
-    void  RefreshToolbarThemeList          ();
-    void  SyncToolbarState                 ();
 
-    void  ShowNotice   (const std::wstring & text);
-    void  PostNotice   (const std::wstring & text);
-    void  SyncNotice   ();
+    void            ShowNotice (const std::wstring & text);
+    void            PostNotice (const std::wstring & text);
+    ShellNotices  & GetNotices () { return m_notifications; }
 
     //  Takes down every tip, before a modal such as a file dialog opens over
     //  the window: a tip is a topmost popup and would be drawn over it.
@@ -241,6 +331,11 @@ public:
     static constexpr int64_t s_kCaptureReflowEchoMs = 750;
 
 private:
+    friend class ShellNotices;
+    friend class ShellStandInBar;
+    friend class ShellFrameRateReadout;
+    friend class ShellToolbarEntries;
+
     EmulatorShell  & m_shell;
 
     // Chrome surfaces. MainMenu owns the parity table for legacy IDM_*
@@ -258,7 +353,7 @@ private:
     // flyout -- are held by pointer from its entries. The light is the
     // printer component's.
     DxuiToolbar         m_toolbar;
-    VolumeFlyout        m_volumeFlyout;
+    ShellToolbarEntries m_toolbarEntries { m_shell, *this };
 
     // The status bar along the bottom: the machine, speed, controller and
     // the other values that were pickers on the toolbar.
@@ -267,9 +362,6 @@ private:
     // Whether the toolbar's pause button was last labeled Resume.
     bool                m_toolbarShowsPaused = false;
 
-    // Theme ids in the toolbar picker's row order, so a picked row resolves
-    // to the id ThemeManager wants. Rebuilt whenever the catalog is.
-    std::vector<std::string>  m_toolbarThemeIds;
 
     // Desk-scene zoom: the monitor's SceneScale from the last layout. The
     // drive widgets and the (scaled part of the) drive band follow it so the
@@ -337,8 +429,13 @@ private:
     void    PlaceDriveBarWidgets ();
     void    SetDiskIiBarCaptions (bool onBar);
 
-    DxuiTooltip          m_toolbarTooltip;   // labels for the toolbar's icon-only mode
-    DxuiTooltip          m_statusTooltip;    // and for the status bar's
+    // The client area's one tooltip, for the toolbar's buttons, the //c switch
+    // bar's parts and the drives, and its tip service. The drive tip's text,
+    // while the pointer is over a drive, indicates whether the tip that is up
+    // is the drive tip.
+    DxuiTooltip          m_tooltip;
+    DxuiTipService       m_tips             { m_tooltip };
+    std::wstring         m_driveTipText;
 
     // Apple //c case-switch strip (reset button + 80/40 and keyboard latching
     // switches + disk-use / power LEDs), painted in its own chrome band between
@@ -346,14 +443,14 @@ private:
     // band collapses to zero height on every other machine. Manually
     // hit-tested / actioned by the mouse handlers, like the other chrome.
     Apple2cSwitchBar  m_switchBar;
-    DxuiTooltip       m_switchBarTooltip;
 
-    // Hover tooltip for the drive widgets, surfaced when the pointer
-    // rests over a write-protected drive. Explains that the disk is
-    // write-protected and names the source(s) -- image flag, user
-    // setting, or an unwritable backing file. Shares the host popup pool
-    // with the other chrome tooltips (the hover regions are mutually exclusive).
-    DxuiTooltip               m_driveTooltip;
+    // The client area's controls for the tip's hit test: the drives' area at
+    // the back, over the whole client area, then the toolbar and the switch
+    // bar in front of it. The root comes after every control it adopts, so it
+    // is destroyed first.
+    IDxuiControl::TipFn  m_driveTipFn;
+    DxuiPanel            m_driveTipArea;
+    DxuiPanel            m_tipRoot;
 
     // The drive bar's zoom as a percent in shadowed text, up for a moment
     // after each Ctrl+wheel step over the bar and then faded out. It is
@@ -370,6 +467,7 @@ private:
     // The stock system tooltip for those is suppressed at the host, so this
     // is the only one, and it matches every other tooltip in the window.
     DxuiTooltip               m_captionTooltip;
+    DxuiTipService            m_captionTips      { m_captionTooltip };
 
     // Solid background for the bottom drive-bar band. The CRT composite
     // writes the whole back buffer (emulator frame + black), so the chrome
@@ -377,41 +475,14 @@ private:
     // cover their own bands, this covers the drive bar.
     DxuiSurface           m_driveBandSurface;
 
-    // "Press Esc to release the mouse and exit paddle mode", on screen for as
-    // long as the capture holds. The joystick button carries the same words, but
-    // it is chrome: fullscreen hides it, and a captured pointer with the
-    // cursor gone and no way out shown is how a user ends up killing the
-    // process. A message bar rather than a caption over the picture: it says
-    // something and asks nothing, which is what an info banner is, and the
-    // chrome under the command strip is the one place it covers nothing.
-    DxuiInfoBar             m_standInBar;
+    // The pointer-capture bar.
+    ShellStandInBar                m_captureBar { m_shell, *this };
 
-    // An opaque panel behind it, the way the drive bar has one. The banner's
-    // own fill is a tint meant to sit on chrome, and the bar does not: it
-    // hangs over the picture, and over the desk scene the monitor read
-    // straight through the words.
-    DxuiSurface                m_standInBarSurface;
+    // The transient notices, as message bars across the top.
+    ShellNotices                   m_notifications { m_shell, *this };
 
-    // The transient notices: a screenshot's filename or the reason it failed,
-    // which write-protect mechanism a Disk menu command changed, a controller
-    // that left. Their own bars rather than the mouse-capture one's, because
-    // the two can be wanted at once and these expire on a timer while that one
-    // tracks a state. Several can be up at once, stacked in arrival order,
-    // each for its own full time.
-    //
-    // MESSAGE BARS ACROSS THE TOP, NOT A CAPTION ON THE PICTURE. The notice
-    // was shadowed text over the bottom of the viewport, which put a filename
-    // -- the one thing here that is never about the machine -- in the middle
-    // of the photograph. It now reads as the same kind of thing the
-    // pointer-capture bar is, and says so by looking like it.
-    //
-    // AN OVERLAY, THOUGH, WHERE THAT ONE DOCKS. The stack hangs under whatever
-    // docked chrome is at the top and covers a little of the picture instead.
-    DxuiNoticeStack                m_notices;
-
-    // The frames-per-second readout. Shadowed rather than a notice: it
-    // wants a corner, not the centered band a notification takes.
-    DxuiShadowedText           m_fpsReadout;
+    // The frames-per-second readout.
+    ShellFrameRateReadout      m_frameRate { m_shell, *this };
 
     // The fullscreen menu-bar-and-toolbar reveal, the drive strip's bargain
     // mirrored along the top edge: shown while the pointer is up there,
@@ -452,18 +523,6 @@ private:
     // notice band cannot ask for another from inside it. See
     // ReflowChromeForChangeBand.
     bool                     m_inChromeLayout = false;
-
-    // Set when a capture band was found standing with no capture behind it,
-    // and cleared by the re-dock at the top of the next frame. A flag rather
-    // than the re-dock itself, because the sync that spots it runs inside the
-    // frame the re-dock would repaint.
-    bool                     m_standInBandStale = false;
-
-    // When the capture's own band was last docked, on the monotonic clock.
-    // The resize that follows bounces WM_CANCELMODE back at whoever holds the
-    // pointer, and that one cancel is ours to ignore -- see OnCancelMode.
-    // Zeroed once it has been used, so exactly one is ever swallowed.
-    int64_t                  m_captureReflowMs = 0;
 
     ChromeBand               m_driveBand;
     ChromeBand               m_switchBand;

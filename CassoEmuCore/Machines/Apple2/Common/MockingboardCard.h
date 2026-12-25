@@ -4,6 +4,8 @@
 
 #include "Core/MemoryDevice.h"
 #include "Core/IInterruptController.h"
+#include "Core/IMachineState.h"
+#include "Debugger/IDiagnosticsProvider.h"
 #include "Devices/Via6522.h"
 #include "Devices/Ay8910.h"
 #include "Devices/Ssi263.h"
@@ -68,7 +70,7 @@ enum class MockingboardVariant
     SoundSpeech,    // Mockingboard C: SSI 263A installed in socket 1
 };
 
-class MockingboardCard : public MemoryDevice
+class MockingboardCard : public MemoryDevice, public IDiagnosticsProvider, public IMachineState
 {
 public:
     static constexpr int     kViaCount   = 2;
@@ -96,6 +98,7 @@ public:
 
     // MemoryDevice
     Byte    Read       (Word address) override;
+    bool    TryPeekIo  (Word address, Byte & value) override;
     void    Write      (Word address, Byte value) override;
     Word    GetStart   () const override { return m_base; }
     Word    GetEnd     () const override { return static_cast<Word> (m_base + kPageSize - 1); }
@@ -115,12 +118,16 @@ public:
 
     int                        GetSlot        () const { return m_slot; }
     MockingboardVariant        GetVariant     () const { return m_variant; }
-    Via6522 &                  GetVia         (int index) { return m_via[index]; }
-    Ay8910 &                   GetPsg         (int index) { return m_psg[index]; }
-    MockingboardAudioSource *  GetAudioSource (int index) { return &m_audioSource[index]; }
+    Via6522                  & GetVia         (int index) { return m_via[index]; }
+    Ay8910                   & GetPsg         (int index) { return m_psg[index]; }
+    Byte                       GetLastControl (int index) const { return m_lastControl[index]; }
+    MockingboardAudioSource  * GetAudioSource (int index) { return &m_audioSource[index]; }
 
     // The installed voice chip, or nullptr on the sound-only variant.
     Ssi263 *  GetSpeech () { return m_speech.get(); }
+
+    // Whether a write at this offset in the card's page is also a write to the chip.
+    bool      IsInstalledSpeech (Word offset) const;
 
     // Center-panned speech source; silent whenever the chip is absent or idle.
     Ssi263AudioSource *  GetSpeechAudioSource () { return &m_speechSource; }
@@ -128,14 +135,39 @@ public:
     static unique_ptr<MemoryDevice> Create       (const DeviceConfig & config, MemoryBus & bus);
     static unique_ptr<MemoryDevice> CreateSpeech (const DeviceConfig & config, MemoryBus & bus);
 
+    // The channel a mute applies to: 0 to 5 for the AYs' channels, in order, and
+    // kSpeechMuteChannel for the speech chip. Nothing for one the card lacks.
+    static constexpr int  kSpeechMuteChannel = 6;
+    void    SetSoundMuted (int channel, bool isMuted);
+
+    // The Mockingboard panel: each 6522, each AY and the speech chip as rows,
+    // and the sound board its graphic draws.
+    // The main card's id and title have no slot; a second card's have its slot.
+    std::string  GetDiagnosticsId    () const override { return m_isSecondCard ? std::format ("mockingboard-{}", m_slot) : "mockingboard"; }
+    std::string  GetDiagnosticsTitle () const override { return m_isSecondCard ? std::format ("Mockingboard, slot {}", m_slot) : "Mockingboard"; }
+    void         SetIsSecondCard     (bool isSecond)     { m_isSecondCard = isSecond; }
+    void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
+
+    // IMachineState: each VIA's last PSG control lines, then both VIAs, both
+    // PSGs and the voice chip as nested sections. Whether a voice chip is
+    // installed is wiring, saved only to check that the card loading the state
+    // is the same variant. The audio sources hold host output, not state.
+    HRESULT  SaveState (StateWriter & writer) const override;
+    HRESULT  LoadState (StateReader & reader) override;
+
+    static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('M', 'O', 'C', 'K');
+    static constexpr uint16_t  kStateVersion = 1;
+
 private:
     void    SyncPsg            (int index);
-    bool    IsInstalledSpeech  (Word offset) const;
     void    SyncSpeechRequest  ();
 
-    int                   m_slot    = 0;
-    Word                  m_base    = 0;
-    MockingboardVariant   m_variant = MockingboardVariant::SoundOnly;
+    static std::string  GetBusState (Byte portB);
+
+    int                  m_slot         = 0;
+    bool                 m_isSecondCard = false;
+    Word                 m_base         = 0;
+    MockingboardVariant  m_variant      = MockingboardVariant::SoundOnly;
 
     unique_ptr<Ssi263>    m_speech;
     Ssi263AudioSource     m_speechSource;
@@ -144,6 +176,7 @@ private:
     Ay8910                     m_psg[kViaCount];
     MockingboardAudioSource    m_audioSource[kViaCount];
 
+protected:
     // Last control-line state (BDIR|BC1) seen on each VIA, for edge
     // detection of PSG bus operations.
     Byte     m_lastControl[kViaCount] = { 0, 0 };

@@ -314,7 +314,7 @@ void ShellSerialCard::OnAction (size_t index)
     else if (label == SerialCardNotice::kpszRestart)
     {
         Show (SerialCardNotice());
-        m_shell.PostCommand (IDM_FILE_OPEN, m_shell.GetCurrentMachineNameNarrow());
+        m_shell.RequestSwitchMachine (m_shell.GetCurrentMachineNameNarrow());
     }
     else
     {

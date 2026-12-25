@@ -1,0 +1,167 @@
+#include "Pch.h"
+
+#include "Shell/StorageDiagnostics.h"
+#include "Debugger/DiagnosticsSnapshot.h"
+#include "Devices/BlockDevice/AppleScsiCard.h"
+#include "Devices/BlockDevice/BlockDeviceMedia.h"
+#include "Devices/BlockDevice/ProFileCard.h"
+#include "Devices/BlockDevice/ProFileDrive.h"
+#include "Devices/BlockDevice/ScsiHardDisk.h"
+#include "Devices/BlockDevice/SiderCard.h"
+#include "Devices/BlockDevice/XebecS1410.h"
+#include "Devices/Floppy35/Sony35Drive.h"
+#include "Shell/MachineRefs.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StorageDiagnostics::HasDevices
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool StorageDiagnostics::HasDevices() const
+{
+    if (m_kind == Kind::Floppies35)
+    {
+        return !m_refs.floppy35Drives.empty();
+    }
+
+    return !m_refs.siderCards.empty() || !m_refs.proFileCards.empty() || !m_refs.scsiCards.empty();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StorageDiagnostics::GetDiagnostics
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void StorageDiagnostics::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
+{
+    if (m_kind == Kind::HardDisks)
+    {
+        AddHardDisks (snapshot);
+    }
+    else
+    {
+        AddFloppies35 (snapshot);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StorageDiagnostics::FormatMedia
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string StorageDiagnostics::FormatMedia (const BlockDeviceMedia & media)
+{
+    std::string  name = std::filesystem::path (media.GetPath()).filename().string();
+
+
+
+    if (!media.IsAttached())
+    {
+        return "Empty";
+    }
+
+    return std::format ("{} ({} blocks)", name.empty() ? std::string ("Image") : name, media.GetBlockCount());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StorageDiagnostics::AddHardDisks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void StorageDiagnostics::AddHardDisks (DiagnosticsSnapshot & snapshot) const
+{
+    for (SiderCard * card : m_refs.siderCards)
+    {
+        DiagnosticsGroup  group { std::format ("Sider, slot {}", card->GetSlot()), {} };
+
+        group.rows.push_back (MakeHexRow ("Status", card->GetStatus(), kByteDigits));
+
+        for (size_t port = 0; port < SiderCard::kPortCount; port++)
+        {
+            if (card->HasDrive (port))
+            {
+                group.rows.push_back (MakeTextRow (std::format ("Drive {}", port + 1), FormatMedia (card->GetDrive (port).GetMedia())));
+            }
+        }
+
+        snapshot.groups.push_back (std::move (group));
+    }
+
+    for (ProFileCard * card : m_refs.proFileCards)
+    {
+        DiagnosticsGroup  group { std::format ("ProFile, slot {}", card->GetSlot()), {} };
+
+        group.rows.push_back (MakeTextRow ("Firmware", card->IsCassoFirmware() ? "Casso" : "ProFile"));
+        group.rows.push_back (MakeHexRow  ("Lines",    card->GetLines(), kByteDigits));
+        group.rows.push_back (MakeTextRow ("Drive",    FormatMedia (card->GetDrive().GetMedia())));
+        group.rows.push_back (MakeFlagRow ("Busy",     card->GetDrive().IsBusy()));
+
+        snapshot.groups.push_back (std::move (group));
+    }
+
+    for (AppleScsiCard * card : m_refs.scsiCards)
+    {
+        DiagnosticsGroup  group { std::format ("SCSI card, slot {}", card->GetSlot()), {} };
+
+        group.rows.push_back (MakeTextRow ("Firmware", card->IsCassoFirmware() ? "Casso" : "Apple"));
+        group.rows.push_back (MakeHexRow  ("Bank",     card->GetBankLatch(), kByteDigits));
+
+        for (size_t i = 0; i < card->GetTargetCount(); i++)
+        {
+            const ScsiHardDisk  & target = card->GetTargetAt (i);
+
+            group.rows.push_back (MakeTextRow (std::format ("ID {}", target.GetScsiId()), FormatMedia (target.GetMedia())));
+        }
+
+        snapshot.groups.push_back (std::move (group));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StorageDiagnostics::AddFloppies35
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void StorageDiagnostics::AddFloppies35 (DiagnosticsSnapshot & snapshot) const
+{
+    for (size_t i = 0; i < m_refs.floppy35Drives.size(); i++)
+    {
+        const Sony35Drive  & drive = *m_refs.floppy35Drives[i];
+        DiagnosticsGroup     group { std::format ("Drive {}", i + 1), {} };
+        std::string          name  = std::filesystem::path (drive.GetImagePath()).filename().string();
+
+        group.rows.push_back (MakeTextRow ("Disk",            drive.HasDisk() ? (name.empty() ? std::string ("Inserted") : name) : std::string ("Empty")));
+        group.rows.push_back (MakeTextRow ("Sides",           std::format ("{}", drive.GetSides())));
+        group.rows.push_back (MakeFlagRow ("Write protected", drive.IsWriteProtected()));
+        group.rows.push_back (MakeFlagRow ("Motor",           drive.IsMotorOn()));
+        group.rows.push_back (MakeTextRow ("Track",           std::format ("{}", drive.GetTrack())));
+        group.rows.push_back (MakeTextRow ("Side",            std::format ("{}", drive.GetSide())));
+
+        snapshot.groups.push_back (std::move (group));
+    }
+}

@@ -88,6 +88,7 @@
 #include <type_traits>
 #include <unordered_map>
 #include <unordered_set>
+#include <variant>
 #include <vector>
 
 //
@@ -141,6 +142,7 @@
 #include <printpreview.h>
 #include <DispatcherQueue.h>
 #include <bcrypt.h>
+#include <compressapi.h>
 
 //
 //  Self-update: Authenticode verification, package identity, and the

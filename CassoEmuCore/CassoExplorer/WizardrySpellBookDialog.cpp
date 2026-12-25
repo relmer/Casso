@@ -164,7 +164,7 @@ void WizardrySpellBookPanel::PaintHeadingRules (IDxuiPainter & painter, const ID
 
 
 
-    painter.PushClipRect ((float) bounds.left, (float) bounds.top, (float) (bounds.right - bounds.left), (float) (bounds.bottom - bounds.top));
+    painter.PushClip ((float) bounds.left, (float) bounds.top, (float) (bounds.right - bounds.left), (float) (bounds.bottom - bounds.top));
 
     for (int row = 0; row < list.GetRowCount(); row++)
     {
@@ -179,7 +179,7 @@ void WizardrySpellBookPanel::PaintHeadingRules (IDxuiPainter & painter, const ID
         painter.FillRect ((float) (bounds.left + cell.left), (float) (bounds.top + cell.bottom - hairline), (float) (cell.right - cell.left), (float) hairline, theme.Border());
     }
 
-    painter.PopClipRect();
+    painter.PopClip();
 }
 
 
@@ -435,12 +435,12 @@ void WizardrySpellBookDialog::SetUpList (DxuiListView & list, int page)
     list.SetTheme               (m_theme);
     list.SetOwnerWindow         (GetHwnd());
     list.SetShowHeader          (false);
-    list.SetColumns             ({ DxuiListView::Column { L"Spell", 0, true, DxuiTextHAlign::Left, true, false, false, DxuiElide::Tail } });
+    list.SetColumns             ({ DxuiListView::Column { .title = L"Spell", .stretch = true, .elide = DxuiElide::Tail } });
     list.SetAlwaysShowSelection (true);
     list.SetOutlineFocusedRow   (true);
     list.SetRowBackground       (WizardryCharacterPanel::GetInsetColor (*m_theme));
     list.SetOnSelectionChanged  ([this, page] (int row) { OnSelection (page, row); });
-    list.SetOnCheckToggled      ([this, page] (int row) { OnToggle (page, row); });
+    list.SetOnCheckToggled      ([this, page] (int row, size_t, bool) { OnToggle (page, row); });
 }
 
 

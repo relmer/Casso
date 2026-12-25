@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Shell/EmulatorShell.h"
 #include "Shell/WindowCommandManager.h"
 #include "Ui/Chrome/MainMenu.h"
 #include "resource.h"
@@ -42,6 +43,8 @@ public:
     // in sync, which is exactly the point.
     static constexpr WORD kKnownMenuCommandIds[] =
     {
+        IDM_FILE_SAVE_STATE,
+        IDM_FILE_LOAD_STATE,
         IDM_FILE_EXIT,
 
         IDM_EDIT_COPY_TEXT,
@@ -50,10 +53,13 @@ public:
 
         IDM_MACHINE_RESET,
         IDM_MACHINE_POWERCYCLE,
+        IDM_MACHINE_REBOOT,
 
 
         IDM_MACHINE_PAUSE,
         IDM_MACHINE_STEP,
+        IDM_VIEW_DISK2_LOG,
+        IDM_VIEW_INPUT_LOG,
 
         IDM_DISK_INSERT1,
         IDM_DISK_EJECT1,
@@ -62,6 +68,8 @@ public:
 
         IDM_VIEW_FULLSCREEN,
         IDM_VIEW_RESET_SIZE,
+        IDM_VIEW_DEBUGGER,
+        IDM_DEBUG_RESTART,
 
         IDM_HELP_KEYMAP,
         IDM_HELP_CHECK_UPDATES,
@@ -84,12 +92,15 @@ public:
         { L"IDM_FILE_OPEN",                 IDM_FILE_OPEN                 },
         { L"IDM_FILE_RECENT",               IDM_FILE_RECENT               },
         { L"IDM_FILE_EXIT",                 IDM_FILE_EXIT                 },
+        { L"IDM_FILE_SAVE_STATE",           IDM_FILE_SAVE_STATE           },
+        { L"IDM_FILE_LOAD_STATE",           IDM_FILE_LOAD_STATE           },
         { L"IDM_EDIT_COPY_TEXT",            IDM_EDIT_COPY_TEXT            },
         { L"IDM_EDIT_COPY_SCREENSHOT",      IDM_EDIT_COPY_SCREENSHOT      },
         { L"IDM_EDIT_PASTE",                IDM_EDIT_PASTE                },
         { L"IDM_MACHINE_RESET_KEY",         IDM_MACHINE_RESET_KEY         },
         { L"IDM_MACHINE_RESET",             IDM_MACHINE_RESET             },
         { L"IDM_MACHINE_POWERCYCLE",        IDM_MACHINE_POWERCYCLE        },
+        { L"IDM_MACHINE_REBOOT",            IDM_MACHINE_REBOOT            },
         { L"IDM_MACHINE_PAUSE",             IDM_MACHINE_PAUSE             },
         { L"IDM_MACHINE_STEP",              IDM_MACHINE_STEP              },
         { L"IDM_MACHINE_SPEED_1X",          IDM_MACHINE_SPEED_1X          },
@@ -116,6 +127,7 @@ public:
         { L"IDM_DISK_THUMBNAIL2",           IDM_DISK_THUMBNAIL2           },
         { L"IDM_DISK_INSPECTOR_SERVICE",    IDM_DISK_INSPECTOR_SERVICE    },
         { L"IDM_DISK_RESOLVE_CHANGE",       IDM_DISK_RESOLVE_CHANGE       },
+        { L"IDM_DISK_RESOLVE_SAVED",        IDM_DISK_RESOLVE_SAVED        },
         { L"IDM_DISK_OPEN_CASSO_EXPLORER",  IDM_DISK_OPEN_CASSO_EXPLORER  },
         { L"IDM_TAPE_INSERT",               IDM_TAPE_INSERT               },
         { L"IDM_TAPE_NEW",                  IDM_TAPE_NEW                  },
@@ -132,6 +144,17 @@ public:
         { L"IDM_VIEW_FULLSCREEN",           IDM_VIEW_FULLSCREEN           },
         { L"IDM_VIEW_CRT_SHADER",           IDM_VIEW_CRT_SHADER           },
         { L"IDM_VIEW_RESET_SIZE",           IDM_VIEW_RESET_SIZE           },
+        { L"IDM_VIEW_INPUT_LOG",            IDM_VIEW_INPUT_LOG            },
+        { L"IDM_VIEW_DISK2_LOG",            IDM_VIEW_DISK2_LOG            },
+        { L"IDM_VIEW_DEBUGGER",             IDM_VIEW_DEBUGGER             },
+        { L"IDM_DEBUG_RESTART",             IDM_DEBUG_RESTART             },
+        { L"IDM_DEBUG_COMMAND",             IDM_DEBUG_COMMAND             },
+        { L"IDM_DEBUG_PAUSE_CHANGED",       IDM_DEBUG_PAUSE_CHANGED       },
+        { L"IDM_DEBUG_OPEN",                IDM_DEBUG_OPEN                },
+        { L"IDM_DEBUG_CLOSE",               IDM_DEBUG_CLOSE               },
+        { L"IDM_DEBUG_PAUSE",               IDM_DEBUG_PAUSE               },
+        { L"IDM_DEBUG_VIEW",                IDM_DEBUG_VIEW                },
+        { L"IDM_DEBUG_ACTION",              IDM_DEBUG_ACTION              },
         { L"IDM_VIEW_SETTINGS",             IDM_VIEW_SETTINGS             },
         { L"IDM_AUDIO_DRIVE_ENABLE",        IDM_AUDIO_DRIVE_ENABLE        },
         { L"IDM_AUDIO_DRIVE_DISABLE",       IDM_AUDIO_DRIVE_DISABLE       },
@@ -270,6 +293,29 @@ public:
     }
 
 
+    TEST_METHOD (Reboot_Routes_To_The_Machine_Handler)
+    {
+        std::unique_ptr<EmulatorShell>  shell    = std::make_unique<EmulatorShell>();
+        WindowCommandManager            commands (*shell);
+
+
+
+        Assert::IsTrue (WindowCommandManager::GetCommandRoute (IDM_MACHINE_REBOOT) == WindowCommandRoute::Machine);
+        Assert::IsTrue (commands.IsHandled (IDM_MACHINE_REBOOT));
+    }
+
+
+    //  The toolbar button, Ctrl+Alt+R and the debugger's Reboot all send
+    //  IDM_MACHINE_REBOOT. Memory, cards and disks survive a reboot, so it is
+    //  posted as it is, with no warning; only a power cycle warns.
+    TEST_METHOD (Reboot_Is_Posted_Without_The_Power_Cycle_Warning)
+    {
+        Assert::IsTrue (WindowCommandManager::GetMachineRestart (IDM_MACHINE_REBOOT)     == MachineRestart::Reboot);
+        Assert::IsTrue (WindowCommandManager::GetMachineRestart (IDM_MACHINE_RESET)      == MachineRestart::Reset);
+        Assert::IsTrue (WindowCommandManager::GetMachineRestart (IDM_MACHINE_POWERCYCLE) == MachineRestart::PowerCycle);
+    }
+
+
     TEST_METHOD (Check_For_Updates_Routes_To_The_Help_Handler)
     {
         Assert::IsTrue (WindowCommandManager::GetCommandRoute (IDM_HELP_CHECK_UPDATES) == WindowCommandRoute::Help);
@@ -282,7 +328,7 @@ public:
     }
 
 
-    TEST_METHOD (Reset_And_Power_Cycle_Rows_Have_Their_Keys)
+    TEST_METHOD (Restart_Rows_Have_Their_Keys)
     {
         int  checked = 0;
 
@@ -300,9 +346,14 @@ public:
                 Assert::AreEqual (L"Ctrl+Alt+P", e.accelerator);
                 checked++;
             }
+            else if (e.commandId == IDM_MACHINE_REBOOT)
+            {
+                Assert::AreEqual (L"Ctrl+Alt+R", e.accelerator);
+                checked++;
+            }
         }
 
-        Assert::AreEqual (2, checked, L"Both rows are in the menu");
+        Assert::AreEqual (3, checked, L"Every restart row is in the menu");
     }
 
 
@@ -583,5 +634,30 @@ public:
     {
         Assert::AreEqual (std::wstring (L"Show floppy drives below the &monitor"),  EmulatorCommands::GetFloppyPairPlaceLabel (true));
         Assert::AreEqual (std::wstring (L"Show floppy drives beside the &monitor"), EmulatorCommands::GetFloppyPairPlaceLabel (false));
+    }
+
+
+    //  Every menu command routed to the window's handlers has a case there.
+    //  A merge once dropped the Debugger command's case; the menu item and
+    //  its route compiled and did nothing.
+    TEST_METHOD (Every_Routed_Menu_Command_Has_A_Handler)
+    {
+        std::unique_ptr<EmulatorShell>  shell    = std::make_unique<EmulatorShell>();
+        WindowCommandManager            commands (*shell);
+
+
+
+        for (const EmulatorMenuEntry & entry : EmulatorCommands::GetMenuEntries())
+        {
+            if (EmulatorCommands::IsSeparator (entry) || WindowCommandManager::GetCommandRoute (entry.commandId) == WindowCommandRoute::None)
+            {
+                continue;
+            }
+
+            Assert::IsTrue (commands.IsHandled (entry.commandId), entry.label);
+        }
+
+        Assert::IsTrue  (commands.IsHandled (IDM_VIEW_DEBUGGER), L"the Debugger command");
+        Assert::IsFalse (commands.IsHandled (0xFFFF),            L"an id no handler has");
     }
 };

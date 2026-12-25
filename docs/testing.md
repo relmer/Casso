@@ -3,6 +3,152 @@
 How the Casso test suite is put together, what each part is for, and the one
 place where the default is deliberately weaker than what is available.
 
+## Quick reference
+
+Everything below runs from the repository root in PowerShell 7.
+
+### The test binaries
+
+| Binary | Source | Contents | How to run |
+|---|---|---|---|
+| `UnitTest.dll` | `UnitTest/`, except `UnitTest/DebuggerTests/` and the machine tests | The unit suite. CI runs it. | `.\scripts\RunTests.ps1 -Build` |
+| `DebuggerUnitTest.dll` | `UnitTest/DebuggerTests/`, built by `DebuggerUnitTest/DebuggerUnitTest.vcxproj` | The debugger tests, the other part of the unit suite. CI runs it. | The same command runs all three DLLs |
+| `MachineTests.dll` | `UnitTest/`, built by `MachineTests/MachineTests.vcxproj` | The tests that run an emulated machine. CI runs it. | The same command |
+| `ScenarioTests.dll` | `ScenarioTests/` | System tests that boot real guests from fetched disks. Not run by CI. | `.\scripts\RunTests.ps1 -Build -Scenario` |
+
+The unit suite is two DLLs, and the machine tests are a third. A DLL has at most 65,535 exports, and one over that
+limit fails to link with LNK1189. Each test takes two exports, from the
+`TEST_METHOD` in `UnitTest/Pch.h`. `RunTests.ps1` runs the three DLLs, applies
+`-Filter` to each, and prints one `Total:` line for them. The results CSV has
+the tests of all three.
+
+A new test source under `UnitTest/DebuggerTests/` goes in
+`DebuggerUnitTest.vcxproj`, one that runs an emulated machine in
+`MachineTests.vcxproj`, and any other in `UnitTest.vcxproj`. A source with
+tests is in one project only. A helper source with no tests, such as
+`EmuTests/TestMachine.cpp`, is in each project that uses it.
+
+### `RunTests.ps1` switches
+
+| Switch | Effect |
+|---|---|
+| `-Build` | Build first. Without it, a test assembly older than its sources is an error. |
+| `-Configuration Debug\|Release` | Which build to run. Default: Debug. |
+| `-Platform x64\|ARM64\|Auto` | Default: Auto, the host's architecture. |
+| `-Filter <text>` | Run matching tests only. See below. |
+| `-Scenario` | Run `ScenarioTests.dll` in place of the unit and machine test DLLs. Fetches the stock disks first. |
+| `-Sanitize` | Run the AddressSanitizer build. x64 only. Combine with `-Build`. |
+| `-AllowStale` | Run a test assembly that is older than its sources. |
+| `-NormalPriority` | Run at normal process priority. The default is below normal. |
+| `-LowPriority` | Run at idle priority. |
+
+### Filters
+
+A bare word matches any part of the fully qualified name. Text with a filter
+operator (`~ = ! & | ( )`) is passed to vstest as written.
+
+```powershell
+.\scripts\RunTests.ps1 -Filter Merlin                              # every test with Merlin in its name
+.\scripts\RunTests.ps1 -Filter "FullyQualifiedName~HeatHistoryTests"  # one class
+.\scripts\RunTests.ps1 -Filter "Name=OnePictureCostIsMeasured"       # one method, exact
+.\scripts\RunTests.ps1 -Filter "FullyQualifiedName~Reverse&Name!~Disk"
+.\scripts\RunTests.ps1 -Filter "Name~CostIsLogged|Name~CostIsMeasured"
+```
+
+The console lists each test by its method name alone, with its time. A method
+name used in more than one class is listed once per class, so two lines with
+one name and different times are two tests. Use
+`FullyQualifiedName~Class::Method` to run one of them.
+
+A filtered run prints `FILTERED RUN -- this is NOT the full suite.` Run the
+full suite before a merge.
+
+### Where the unit tests are
+
+| Folder | Area |
+|---|---|
+| `UnitTest/` (top level) | CPU, assembler, command line, Applesoft tokenizer, text codecs |
+| `UnitTest/EmuTests/` | The emulated machine: devices, disk, video, history, reverse execution |
+| `UnitTest/DebuggerTests/` | The debugger. Builds into `DebuggerUnitTest.dll`. |
+| `UnitTest/Dxui/` | The Dxui controls, with mock painter, text renderer and theme |
+| `UnitTest/UiTests/` | The shell and its windows |
+| `UnitTest/CassoExplorer/` | Casso Explorer |
+| `UnitTest/CassoLink/` | CassoLink |
+| `UnitTest/ControllerTests/` | Game controllers and input mapping |
+| `UnitTest/NetworkTests/` | The Uthernet II and the network layer |
+| `UnitTest/PrinterTests/` | Printers |
+| `UnitTest/Audio/`, `UnitTest/Devices/` | Sound and device cards |
+| `UnitTest/CaptureTests/` | Screen and video capture |
+| `UnitTest/UpdateTests/` | The updater |
+
+Fixtures are in `UnitTest/Fixtures/`, `UnitTest/HarteVectors/` and
+`UnitTest/MerlinCorpus/`. The ROMs are fetched by `scripts/FetchRoms.ps1`,
+which `RunTests.ps1` runs when one is missing.
+
+### Benchmarks
+
+Some unit tests time an operation at full scale and write the cost to the test
+output. A few also fail above a ceiling. They run in the default suite. Their
+times are fixed from run to run, and they take about 21 seconds of a Debug run.
+
+| Test | Cost measured | Build |
+|---|---|---|
+| `HeatHistoryTests.RebuildCostIsLogged` | Rebuilding the heat map from history | Both |
+| `HeatHistoryTests.TheNewChannelsCostIsLogged` | The heat map's added channels | Both |
+| `HistorySeekCostTests.EverySeekByCycleIsMeasured` | A history seek by cycle | Both |
+| `HistoryThumbnailCostTests.EveryThumbnailStageIsMeasured` | Each stage of a history thumbnail | Both |
+| `HistoryScratchPictureTests.OnePictureCostIsMeasured` | One history picture | Both |
+| `VideoFrameComposerTests.ComposeCostIsMeasured` | One video frame, in one mode and in eight, and one display switch access | Both |
+| `ReverseReplayTests.RecordingCostIsLogged` | History recording | Both |
+| `SliceInputSampleTests.SampleCostIsLogged` | An input sample | Both |
+| `CallRecorderCostTests.TheRecorderCostIsMeasuredOnEachWorkload` | The call recorder, per workload | Both |
+| `TapeTurboGovernorTests.SixteenKilobyteFastLoadTakesUnderTenSecondsOfHostTime` | A 16 KB tape fast load | Both |
+| `CallStackRebuildCostTests.RebuildCostIsLogged` | Rebuilding the call stack from history | Release |
+| `ShadowCpuCostTests.AScratchCpuIsCheapEnoughToBuildPerPrediction` | A scratch CPU for one prediction | Release |
+| `PerformanceTests.CycleEmulation_MeetsBudget` | Emulated cycles per second | Release |
+
+The Release tests are inside `#ifdef NDEBUG`. To read the costs, run the
+benchmarks alone. Each cost is printed above its test's result line:
+
+```powershell
+.\scripts\RunTests.ps1 -Build -Configuration Release -Filter "Name~CostIsLogged|Name~CostIsMeasured|Name~EverySeekByCycleIsMeasured|Name~EveryThumbnailStageIsMeasured|FullyQualifiedName~PerformanceTests|FullyQualifiedName~ShadowCpuCostTests|Name~SixteenKilobyteFastLoad"
+```
+
+```
+history picture: first 7.57 ms (builds the scratch machine), then 0.328 ms each; a strip of 20 at 8 a second refreshes in 2.5 s
+  Passed OnePictureCostIsMeasured [52 ms]
+```
+
+### Other test scripts
+
+| Script | Purpose |
+|---|---|
+| `scripts/RunHarteTests.ps1` | Download and generate the full Harte vector set, build, and run the Harte tests. `-Opcode A9` for one opcode, `-MaxVectors <n>` for a short run, `-Cpu`, `-SkipGenerate`. See "Getting the full set". |
+| `scripts/RunDormannTest.ps1` | Download Klaus Dormann's 6502 functional test and assemble it with `CassoCli.exe` in AS65 mode. |
+| `scripts/RunMerlinOracles.ps1` | Assemble each shipped Merlin Pro object from its vendor source through `CassoCli.exe` and compare. |
+| `scripts/RunCa65Oracles.ps1` | Assemble ca65 sources with cc65's tools and with `CassoCli.exe` and compare the programs. It needs an installed cc65. |
+| `scripts/RunCc65Oracles.ps1` | Build ca65 programs of one or more files with each mix of cc65's `ca65` and `ld65` and `CassoCli.exe`'s, and compare. It needs an installed cc65. |
+| `scripts/BuildCc65TestLibrary.ps1` | Build `apple2.lib` and `apple2enh.lib` from a cc65 source tree, for the `-Library` parameter of `RunCc65Oracles.ps1`. |
+| `scripts/BuildCa65Samples.ps1` | Build bootable disks from public ca65 projects. `-Clone` gets the projects, and `-Cc65Root` compares each program with the one cc65 builds. See [ca65-samples.md](ca65-samples.md). |
+| `scripts/RunMutation.ps1` | One mutation test: replace `-Anchor` with `-Mutation` in `-File`, run the suite, and restore the file. The run passes when a test fails. |
+| `scripts/RunBuildLoopGate.ps1` | Run the assemble, place, list, boot and launch loop and check it against its time budget. `-SkipLaunch` on a machine with no desktop. |
+| `scripts/CheckDemoDisks.ps1` | Rebuild each demo disk from its sources and compare with the committed disk. |
+| `scripts/UpdateCycleReference.ps1` | Regenerate `docs/cycle-reference.md`. `-Check` reports staleness only. |
+| `scripts/CheckStyle.ps1 -Mode Tree` | The style gate over the whole tree. CI runs it on every push. |
+
+### What CI runs
+
+`.github/workflows/ci.yml` runs the style gate over the tree, builds, fetches
+the fixture ROMs, runs `UnitTest.dll`, `DebuggerUnitTest.dll` and `MachineTests.dll` through
+`vstest.console.exe`, checks that the demo disks match their sources, and
+checks that the test run left the working tree as it was. The scenario suite, the AddressSanitizer builds and the
+full Harte depth are local runs.
+
+### From VS Code
+
+The `Run Tests` tasks do not build. The `Build + Test Debug (current arch)` and
+`Build + Test Release (current arch)` tasks build first.
+
 ## Running it
 
 ```powershell
@@ -12,8 +158,8 @@ place where the default is deliberately weaker than what is available.
 ```
 
 `RunTests.ps1` does not build unless you pass `-Build`, and it refuses to run
-when the test assembly is older than the newest source that compiles into it.
-That guard exists because a bare run against a stale `UnitTest.dll` reports a
+when a test assembly is older than the newest source that compiles into it.
+That guard exists because a bare run against a stale test DLL reports a
 confident green, which has bitten this project before.
 
 Debug and Release do **not** run the same tests, and Release is not a
@@ -196,11 +342,13 @@ and only the fixtures above. Its limit is 10 seconds.
 
 The sources are under `UnitTest/`, beside the unit tests, and
 `MachineTests/MachineTests.vcxproj` compiles them from there. Add a new source
-with tests to one of the two projects, not both. `CheckStyle.ps1 -Mode Tree`
-reports one that is in neither or both (CS0027). A helper source with no tests
-can be in both.
+with tests to one test project only. `CheckStyle.ps1 -Mode Tree` reports one
+that is in none or in two (CS0027). A helper source with no tests can be in
+several.
 
-`RunTests.ps1` runs both DLLs and prints one total for them, and CI does the same.
+`RunTests.ps1` runs the unit test DLLs and this one and prints one total for
+them, and CI does the same. A debugger test under `UnitTest/DebuggerTests/` is in
+`DebuggerUnitTest.dll` and has the unit test limit, though it may run a machine.
 
 ## The time limits
 
@@ -248,8 +396,8 @@ or a disk read back through the writer's own understanding, agrees with
 itself perfectly while being wrong; the guest is the oracle that cannot.
 
 They live in a **separate binary** rather than behind a category or filter,
-so they structurally cannot run in the other suites by accident: CI runs
-`UnitTest.dll` and `MachineTests.dll` only, and `RunTests.ps1 -Scenario` is the
+so they structurally cannot run in the other suites by accident: CI runs the
+unit test DLLs and `MachineTests.dll` only, and `RunTests.ps1 -Scenario` is the
 one deliberate way to run them. A case that cannot reach the master FAILS rather than skipping,
 because a guest-visible gate that never started a guest has checked nothing.
 
@@ -291,8 +439,8 @@ flavor is a build property, `CassoSanitize=Address` in `Directory.Build.props`,
 not a solution configuration, and it builds into `x64\DebugAsan\` or
 `x64\ReleaseAsan\` so its objects never mix with the plain build's. It builds
 the whole solution, because the suite runs `Casso.exe` and `CassoCli.exe`
-beside `UnitTest.dll`. MeshCreator is left uninstrumented: it runs during the
-build, and instrumented it locks the sanitizer runtime while `UnitTest` copies
+beside the test DLLs. MeshCreator is left uninstrumented: it runs during the
+build, and instrumented it locks the sanitizer runtime while the test projects copy
 it into the same folder.
 
 **What it catches.** A read or write of freed memory (use-after-free), and a

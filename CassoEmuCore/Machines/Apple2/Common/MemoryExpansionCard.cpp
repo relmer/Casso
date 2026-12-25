@@ -4,6 +4,8 @@
 #include "Core/MachineConfig.h"
 #include "Core/MemoryBus.h"
 #include "Core/Prng.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 
 
 
@@ -149,6 +151,7 @@ HRESULT MemoryExpansionCard::SetMemory (int memoryKB, std::string & outErrors)
     outErrors.clear();
 
     m_ram.assign (static_cast<size_t> (sizeKB) * s_kBytesPerKB, 0);
+    m_ramPages.Attach (&m_bus, m_ram.data(), m_ram.size(), kRamChunkPages);
 
     if (m_form == Form::SlotCard)
     {
@@ -172,7 +175,50 @@ Error:
 
 Byte MemoryExpansionCard::Read (Word address)
 {
-    Word      offset = static_cast<Word> (address - m_ioStart);
+    Word  offset = static_cast<Word> (address - m_ioStart);
+    Byte  result = PeekRegister (offset);
+
+
+
+    if (m_isEnabled && offset == kData)
+    {
+        SetAddressByte (kAddressLow, static_cast<Byte> (m_address[kAddressLow] + 1));
+    }
+
+    return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryPeekIo
+//
+//  Read's byte, without the data register's increment.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MemoryExpansionCard::TryPeekIo (Word address, Byte & value)
+{
+    value = PeekRegister (static_cast<Word> (address - m_ioStart));
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PeekRegister
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte MemoryExpansionCard::PeekRegister (Word offset) const
+{
     uint32_t  from   = 0;
     Byte      result = 0;
 
@@ -187,8 +233,6 @@ Byte MemoryExpansionCard::Read (Word address)
     {
         from   = GetAddress();
         result = from < m_ram.size() ? m_ram[from] : s_kNoMemory;
-
-        SetAddressByte (kAddressLow, static_cast<Byte> (m_address[kAddressLow] + 1));
     }
     else
     {
@@ -232,6 +276,7 @@ void MemoryExpansionCard::Write (Word address, Byte value)
         if (to < m_ram.size())
         {
             m_ram[to] = value;
+            m_ramPages.MarkWritten (to);
         }
 
         SetAddressByte (kAddressLow, static_cast<Byte> (m_address[kAddressLow] + 1));
@@ -294,6 +339,7 @@ void MemoryExpansionCard::PowerCycle (Prng & prng)
 
     m_address = {};
     prng.Fill (m_ram.data(), m_ram.size());
+    m_ramPages.MarkAllWritten();
 }
 
 
@@ -311,15 +357,108 @@ Byte MemoryExpansionCard::OnSlotPageAccess (Word address, bool isWrite, Byte val
     (void) isWrite;
     (void) value;
 
-    if (!m_firmware.IsBuilt())
+    if (m_firmware.IsBuilt())
     {
-        return m_bus.GetFloatingBusValue();
+        m_isEnabled           = true;
+        m_isExpansionSelected = true;
     }
 
-    m_isEnabled           = true;
-    m_isExpansionSelected = true;
+    return PeekSlotPage (address);
+}
 
-    return m_firmware.GetSlotByte (address);
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PeekSlotPage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte MemoryExpansionCard::PeekSlotPage (Word address) const
+{
+    return m_firmware.IsBuilt() ? m_firmware.GetSlotByte (address) : m_bus.GetFloatingBusValue();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveState
+//
+//  A sharing save, as each keyframe is, copies only the chunks of memory
+//  written since the last one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MemoryExpansionCard::SaveState (StateWriter & writer) const
+{
+    writer.BeginSection (kStateTag, kStateVersion);
+
+    writer.WriteBool   (m_isEnabled);
+    writer.WriteBool   (m_isExpansionSelected);
+    writer.WriteBytes  (m_address.data(), m_address.size());
+    writer.WriteUInt32 (static_cast<uint32_t> (m_ram.size()));
+
+    m_ramPages.Save (writer, m_ram.data(), m_ram.size());
+
+    return writer.EndSection();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadState
+//
+//  Fails with ERROR_INVALID_DATA for a card of another memory size, before
+//  any field is set.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MemoryExpansionCard::LoadState (StateReader & reader)
+{
+    HRESULT                          hr                    = S_OK;
+    uint16_t                         version               = 0;
+    uint32_t                         size                  = 0;
+    bool                             isEnabled             = false;
+    bool                             isExpansionSelected   = false;
+    std::array<Byte, kAddressBytes>  address               = {};
+    bool                             isSameSize            = false;
+
+
+
+    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    CHR (hr);
+
+    reader.ReadBool   (isEnabled);
+    reader.ReadBool   (isExpansionSelected);
+    reader.ReadBytes  (address.data(), address.size());
+    reader.ReadUInt32 (size);
+
+    hr = reader.GetResult();
+    CHR (hr);
+
+    isSameSize = size == m_ram.size();
+    CBREx (isSameSize, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    m_isEnabled           = isEnabled;
+    m_isExpansionSelected = isExpansionSelected;
+    m_address             = address;
+
+    reader.ReadBytes (m_ram.data(), m_ram.size());
+    m_ramPages.MarkAllWritten();
+
+    hr = reader.EndSection();
+    CHR (hr);
+
+Error:
+    return hr;
 }
 
 

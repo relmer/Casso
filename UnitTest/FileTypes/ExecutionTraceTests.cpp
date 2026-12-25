@@ -12,7 +12,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  ExecutionTraceTests
 //
-//  Trace text as Cpu::DumpTraceToFile writes it.
+//  Trace text as CpuTrace::DumpToFile writes it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

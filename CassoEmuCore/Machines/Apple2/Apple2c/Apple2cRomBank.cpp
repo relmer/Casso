@@ -3,6 +3,9 @@
 
 #include "Machines/Apple2/Common/LanguageCard.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
+#include "Devices/RomGeneration.h"
 
 
 
@@ -34,6 +37,7 @@ void Apple2cRomBank::SetBankImages (vector<Byte> bank0, vector<Byte> bank1)
 {
     m_bank[0] = std::move (bank0);
     m_bank[1] = std::move (bank1);
+    RomGeneration::Bump();
 
     ApplyBank (0);
 }
@@ -104,6 +108,43 @@ void Apple2cRomBank::ResetRomBank()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Apple2cRomBank::TryPatch
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Apple2cRomBank::TryPatch (Word address, Byte value)
+{
+    HRESULT         hr      = S_OK;
+    bool            patched = false;
+    bool            inCxxx  = address >= kCxxxStart  && address <  kCxxxStart + kCxxxSize;
+    bool            inLcRom = address >= kLcRomStart;
+    size_t          offset  = 0;
+    vector<Byte>  & image   = m_bank[m_current];
+
+
+
+    BAIL_OUT_IF (!inCxxx && !inLcRom, S_OK);
+
+    offset = inCxxx ? kCxxxOffset  + (size_t) (address - kCxxxStart)
+                    : kLcRomOffset + (size_t) (address - kLcRomStart);
+
+    BAIL_OUT_IF (offset >= image.size(), S_OK);
+
+    image[offset] = value;
+    RomGeneration::Bump();
+    patched       = inCxxx ? m_mmu.GetCxxxRouter()->TryPatch (address, value)
+                           : m_lc.TryPatchRom (address, value);
+
+Error:
+    return patched;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GetMainBankPage
 //
 //  A 256-byte page of bank 0 at `address` ($C100-$FFFF). The patch is applied
@@ -131,6 +172,62 @@ vector<Byte> Apple2cRomBank::GetMainBankPage (Word address) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Apple2cRomBank::SaveState (StateWriter & writer) const
+{
+    writer.BeginSection (kStateTag, kStateVersion);
+
+    writer.WriteByte (static_cast<Byte> (m_current));
+
+    return writer.EndSection();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadState
+//
+//  Fails with ERROR_INVALID_DATA for a bank other than 0 or 1.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Apple2cRomBank::LoadState (StateReader & reader)
+{
+    constexpr Byte  kBankCount = static_cast<Byte> (ARRAYSIZE (m_bank));
+    HRESULT         hr         = S_OK;
+    uint16_t        version    = 0;
+    Byte            bank       = 0;
+
+
+
+    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    CHR (hr);
+
+    reader.ReadByte (bank);
+
+    hr = reader.EndSection();
+    CHR (hr);
+
+    CBREx (bank < kBankCount, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    ApplyBank (bank);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PatchMainBankPage
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -147,6 +244,7 @@ void Apple2cRomBank::PatchMainBankPage (Word address, const vector<Byte> & data)
     }
 
     std::copy (data.begin(), data.end(), m_bank[0].begin() + offset);
+    RomGeneration::Bump();
 
     if (m_current == 0)
     {

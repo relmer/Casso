@@ -1,11 +1,15 @@
 #pragma once
 
 #include "Pch.h"
+#include "Core/IMachineState.h"
 #include "Core/MemoryDevice.h"
 #include "Core/MachineConfig.h"
 #include "Core/MemoryBus.h"
+#include "Core/RamPages.h"
+#include "Debugger/IDiagnosticsProvider.h"
 #include "Devices/IMmu.h"
 #include "Machines/Apple2/Common/CxxxRomRouter.h"
+#include "Debugger/DiagnosticsSnapshot.h"
 
 class NoSlotClock;
 
@@ -33,7 +37,7 @@ class NoSlotClock;
 // virtual IMmu getters (GetIntCxRom / GetSlotC3Rom / ...) when they are called
 // through a concrete `Apple2eMmu &` -- e.g. CxxxRomRouter pulls them on every
 // $Cxxx access, where the indirect call was showing up in profiles.
-class Apple2eMmu final : public IMmu
+class Apple2eMmu final : public IMmu, public IDiagnosticsProvider, public IMachineState
 {
 public:
     Apple2eMmu ();
@@ -69,20 +73,21 @@ public:
 
     void  SetIntC8Rom    (bool v) { m_intC8Rom = v; }
 
-    Byte *       GetAuxBuffer ()       { return m_auxRam.data (); }
-    const Byte * GetAuxBuffer () const { return m_auxRam.data (); }
+    Byte        * GetAuxBuffer ()       { return m_auxRam.data (); }
+    const Byte  * GetAuxBuffer () const { return m_auxRam.data (); }
 
     // Cxxx-ROM routing (audit C8 carryover). Internal $C100-$CFFF ROM
     // bytes and slot ROM bytes are attached after Initialize; the MMU
     // owns the CxxxRomRouter device that is registered on the bus.
-    void               AttachInternalCxxxRom (vector<Byte> data);
-    void               AttachSlotRom         (int slot, vector<Byte> data);
-    void               PatchSlotRom          (int slot, const vector<Byte> & data) { m_cxxxRouter.PatchSlotRom (slot, data); }
-    CxxxRomRouter *    GetCxxxRouter         () { return &m_cxxxRouter; }
+    void                    AttachInternalCxxxRom (vector<Byte> data);
+    void                    AttachSlotRom         (int slot, vector<Byte> data);
+    void                    PatchSlotRom          (int slot, const vector<Byte> & data) { m_cxxxRouter.PatchSlotRom (slot, data); }
+    CxxxRomRouter         * GetCxxxRouter         () { return &m_cxxxRouter; }
+    const CxxxRomRouter   * GetCxxxRouter         () const { return &m_cxxxRouter; }
 
     //  Points the read-page table at the router's internal ROM pages again,
     //  after the router's fast pages change.
-    void               RebindCxxxInternalRom ();
+    void                    RebindCxxxInternalRom ();
 
     // The no-slot clock under the internal ROM. Reset and power cycle go to it.
     void               EnableNoSlotClock     ();
@@ -91,22 +96,50 @@ public:
     // The language card owns $D000-$FFFF and page-maps it for fast reads. ALTZP
     // flips the aux/main LC RAM side, so SetAltZp re-points its window through
     // this handle. Null on machines without an LC (no-op).
-    void               SetLanguageCard       (LanguageCard * lc) { m_lc = lc; }
+    void                    SetLanguageCard       (LanguageCard * lc) { m_lc = lc; }
+
+    // The MMU panel: every switch, and the bank each page reads and writes.
+    std::string  GetDiagnosticsId    () const override { return "mmu"; }
+    std::string  GetDiagnosticsTitle () const override { return "MMU"; }
+    void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
+
+    DiagnosticsMemoryMap  GetMemoryMap () const;
+
+    // IMachineState: the seven switches, the 64 KiB of aux RAM, and the no-slot
+    // clock's section when there is a clock. The CxxxRomRouter it owns holds
+    // only ROM images and wiring, so it has no section of its own; its
+    // routing follows the switches saved here. A load
+    // re-derives the $0000-$BFFF page table and the language card's window.
+    HRESULT  SaveState (StateWriter & writer) const override;
+    HRESULT  LoadState (StateReader & reader) override;
+
+    //  Points every page of $0000-$BFFF at main or aux RAM by the switches'
+    //  settings, replacing whatever mapping the page table had.
+    void     RebindPageTable ();
+
+    static constexpr uint32_t  kStateTag          = IMachineState::MakeTag ('M', 'M', 'U', ' ');
+    static constexpr uint16_t  kStateVersion      = 2;
+    static constexpr uint16_t  kClockStateVersion = 2;   // the first version with the no-slot clock
 
 private:
-    void   RebindPageTable       ();
-    void   ResolveZeroPage     ();
-    void   ResolveMain02_BF    ();
-    void   ResolveText04_07    ();
-    void   ResolveHires20_3F   ();
-    Byte * SelectMainRead      (int page);
-    Byte * SelectMainWrite     (int page);
+    void            ResolveZeroPage       ();
+    void            ResolveMain02_BF      (Byte * readBank, Byte * writeBank);
+    void            ResolveText04_07      ();
+    void            ResolveHires20_3F     ();
+    void            MapPages              (int firstPage, int lastPage, Byte * readBank, Byte * writeBank);
+    Byte          * SelectMainRead        ();
+    Byte          * SelectMainWrite       ();
+    MemorySource    GetRamSource          (const Byte * page) const;
+    MemorySource    GetCxxxSource         (int page) const;
+    int             GetExpansionSlot      () const;
+    HRESULT         LoadClockState        (StateReader & reader);
 
     MemoryBus            *   m_bus         = nullptr;
     Byte                 *   m_mainRamPtr  = nullptr;
     AppleSoftSwitchBank  *   m_ssBank      = nullptr;
     LanguageCard         *   m_lc          = nullptr;
     vector<Byte>             m_auxRam;
+    RamPages                 m_auxPages;           // marks aux RAM's written pages; see RamPages
     CxxxRomRouter            m_cxxxRouter;
 
     std::unique_ptr<NoSlotClock>  m_clock;

@@ -6,6 +6,8 @@
 
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Machines/MachineDefinitions.h"
+#include "Core/JsonValue.h"
+#include "Machines/MachineDefinition.h"
 
 
 static constexpr int    kMinSlot       = 1;
@@ -915,6 +917,40 @@ int MachineConfig::GetDiskIiSlot() const
     }
 
     return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineConfig::RemoveDiskImages
+//
+//  The drives in a //c disk port's chain are entries under the port.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineConfig::RemoveDiskImages()
+{
+    auto  clearPort = [] (PortConfig & port)
+    {
+        port.image.clear();
+
+        for (PortConfig & entry : port.chain)
+        {
+            entry.image.clear();
+        }
+    };
+
+
+
+    for (SlotConfig & slot : slots)
+    {
+        std::for_each (slot.ports.begin(), slot.ports.end(), clearPort);
+    }
+
+    std::for_each (ports.begin(), ports.end(), clearPort);
 }
 
 

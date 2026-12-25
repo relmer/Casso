@@ -2,6 +2,9 @@
 
 #include "Machines/Apple2/Common/PrinterCard.h"
 #include "Core/MachineConfig.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
+#include "Debugger/DiagnosticsSnapshot.h"
 
 
 
@@ -18,9 +21,16 @@
 
 PrinterCard::PrinterCard (int slot)
 {
-    m_slot    = slot;
-    m_ioStart = (Word) (kSlotIoBase + slot * kSlotIoStride);
-    m_ioEnd   = (Word) (m_ioStart + kSlotIoSize - 1);
+    char    path[MAX_PATH] = {};
+    size_t  length         = 0;
+
+
+
+    (void) getenv_s (&length, path, kTextPathVariable);
+    m_textPath = (length > 0) ? path : "";
+    m_slot     = slot;
+    m_ioStart  = (Word) (kSlotIoBase + slot * kSlotIoStride);
+    m_ioEnd    = (Word) (m_ioStart + kSlotIoSize - 1);
 }
 
 
@@ -100,8 +110,77 @@ void PrinterCard::Write (Word address, Byte value)
     }
 
     m_everTouched = true;
+
+    if (m_isMuted)
+    {
+        return;
+    }
+
     pushed        = m_ring->TryPush (value);
     IGNORE_RETURN_VALUE (pushed, false);
+    WriteTextCopy (value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WriteTextCopy
+//
+//  A copy of what the guest prints, as text, for whoever set
+//  CASSO_PRINTER_TEXT to a path. The printer itself renders dots on paper,
+//  which is right for a printout and useless for reading the words back, so
+//  this tee exists to capture a program's printed output: the high bit the
+//  Apple II sets is dropped, and its carriage returns end lines.
+//
+//  Nothing is written when the variable is unset, which is every ordinary
+//  run.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PrinterCard::WriteTextCopy (Byte value)
+{
+    static constexpr Byte  kCarriageReturn = 0x0D;
+    static constexpr Byte  kLineFeed       = 0x0A;
+    char                   ch              = (char) (value & 0x7F);
+
+
+
+    if (m_textPath.empty())
+    {
+        return;
+    }
+
+    if (!m_text.is_open())
+    {
+        m_text.open (m_textPath, std::ios::binary | std::ios::app);
+
+        if (!m_text.is_open())
+        {
+            m_textPath.clear();
+            return;
+        }
+    }
+
+    //  The Apple II ends a line with a carriage return; a driver that adds
+    //  a line feed of its own would otherwise double-space the copy.
+    if (ch == kLineFeed)
+    {
+        return;
+    }
+
+    if (ch == kCarriageReturn)
+    {
+        m_text << '\n';
+    }
+    else
+    {
+        m_text << ch;
+    }
+
+    m_text.flush();
 }
 
 
@@ -144,4 +223,84 @@ Byte PrinterCard::ReadStatus() const
 
 
     return ready ? kStatusReady : kStatusBusy;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PrinterCard::GetDiagnostics
+//
+//  The status byte as the guest reads it: bit 7 ready, and the low three bits
+//  the Centronics lines a Grappler-style driver tests.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PrinterCard::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
+{
+    DiagnosticsGroup  group { "Card", {} };
+
+
+
+    group.rows.push_back (MakeTextRow ("Slot",          std::format ("{}", m_slot)));
+    group.rows.push_back (MakeByteRow ("Status",        ReadStatus(), { "READY", "", "", "", "", "PAPER OUT", "FAULT#", "SELECT" }));
+    group.rows.push_back (MakeFlagRow ("Used",          m_everTouched));
+    //  An empty connector has no ring, and nothing waiting.
+    if (m_ring != nullptr)
+    {
+        group.rows.push_back (MakeTextRow ("Bytes waiting", std::format ("{}", m_ring->GetApproxSize())));
+        group.rows.push_back (MakeTextRow ("Space left",    std::format ("{}", m_ring->GetFreeBytes())));
+    }
+
+    snapshot.groups.push_back (std::move (group));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT PrinterCard::SaveState (StateWriter & writer) const
+{
+    writer.BeginSection (kStateTag, kStateVersion);
+
+    writer.WriteBool (m_everTouched);
+
+    return writer.EndSection();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT PrinterCard::LoadState (StateReader & reader)
+{
+    HRESULT   hr      = S_OK;
+    uint16_t  version = 0;
+
+
+
+    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    CHR (hr);
+
+    reader.ReadBool (m_everTouched);
+
+    hr = reader.EndSection();
+    CHR (hr);
+
+Error:
+    return hr;
 }

@@ -58,8 +58,7 @@ struct SscMachine
           hasDiskII (setup.hasDiskII),
           machine   (setup.machineId, [&setup] (MachineConfig & config) { Configure (setup, config); })
     {
-        machine.SetVideoTiming (std::make_unique<VideoTiming>());
-        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+        machine.EnsureVideoTiming();
         machine.PowerCycle();
 
         AssertSucceeded (GetCard().SetFirmware (setup.firmware));
@@ -102,7 +101,7 @@ struct SscMachine
 
         while (!isMet && spent < most)
         {
-            spent += machine.RunCycles (step);
+            spent += machine.GetRunner().RunCycles (step);
             isMet  = isDone();
         }
 
@@ -116,7 +115,7 @@ struct SscMachine
     {
         if (hasDiskII || IsIntegerBasic())
         {
-            machine.RunCycles (kResetCycles);
+            machine.GetRunner().RunCycles (kResetCycles);
             machine.GetCpu()->SetPC (kBasicCold);
         }
 
@@ -128,7 +127,7 @@ struct SscMachine
     void  RunUntilPrompt (const wchar_t * what)
     {
         RunUntil ([this] () { return IsAtPrompt (GetPrompt()); }, kMostCycles, what);
-        machine.RunCycles (kStepCycles);
+        machine.GetRunner().RunCycles (kStepCycles);
     }
 
     //  The original ][ has Integer BASIC; the others have Applesoft.
@@ -160,7 +159,7 @@ struct SscMachine
         {
             machine.GetRefs().keyboard->PressKey ((Byte) key);
             RunUntil ([this] () { return machine.GetRefs().keyboard->IsStrobeClear(); }, kMostCycles, L"the key read", kKeyPollCycles);
-            machine.RunCycles (kKeyCycles);
+            machine.GetRunner().RunCycles (kKeyCycles);
         }
     }
 

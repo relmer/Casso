@@ -40,6 +40,10 @@ public:
     //  Whether every byte reached the stream. False on a closed pipe rather
     //  than a throw.
     static bool TryWrite  (std::FILE * stream, std::string_view text);
+
+    //  Errors, warnings, and notes, for the error stream. They have color
+    //  while a MessageColorScope has it on.
+    static void PrintMessage (std::string_view text);
 };
 
 

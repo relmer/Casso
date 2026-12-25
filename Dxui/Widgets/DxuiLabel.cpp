@@ -2,6 +2,7 @@
 
 #include "Widgets/DxuiLabel.h"
 
+#include "Core/DxuiTip.h"
 #include "Render/DxuiTextRenderer.h"
 #include "Render/IDxuiTextRenderer.h"
 #include "Theme/IDxuiTheme.h"
@@ -55,6 +56,69 @@ void DxuiLabel::Paint (IDxuiPainter & /*painter*/, IDxuiTextRenderer & text, con
 
 
     DrawResolved (text, argb, dip);
+
+    if (m_isRequired && IsEnabled())
+    {
+        DrawRequiredMark (text, theme.ErrorForeground(), dip);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiLabel::DrawRequiredMark
+//
+//  The mark is drawn just past the text, where the text ends on its line,
+//  for a label aligned left; the text is one line in every dialog that
+//  marks its fields. The mark has its measured width, so a label as wide
+//  as its text has the mark too.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiLabel::DrawRequiredMark (IDxuiTextRenderer & text, uint32_t argb, float fontDip) const
+{
+    HRESULT  hr        = S_OK;
+    float    fontPx    = m_scaler.ToPxf (fontDip);
+    float    width     = 0.0f;
+    float    height    = 0.0f;
+    float    markWidth = 0.0f;
+    float    left      = 0.0f;
+
+
+
+    m_markRect = {};
+
+    if (m_hAlign != DxuiTextHAlign::Left || m_text.empty())
+    {
+        return;
+    }
+
+    hr = text.MeasureString (m_text.c_str(), fontPx, m_fontFace.c_str(), width, height);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    hr = text.MeasureString (kRequiredMark, fontPx, m_fontFace.c_str(), markWidth, height);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    left = (float) m_boundsDip.left + width;
+
+    m_markRect = { (LONG) left, m_boundsDip.top, (LONG) std::ceil (left + markWidth) + 1, m_boundsDip.bottom };
+
+    hr = text.DrawString (kRequiredMark,
+                          left,
+                          (float) m_boundsDip.top,
+                          std::ceil (markWidth) + 1.0f,
+                          (float) (m_boundsDip.bottom - m_boundsDip.top),
+                          argb,
+                          fontPx,
+                          m_fontFace.c_str(),
+                          DxuiTextHAlign::Left,
+                          m_vAlign,
+                          m_weight,
+                          false);
+    IGNORE_RETURN_VALUE (hr, S_OK);
 }
 
 
@@ -147,6 +211,32 @@ HRESULT DxuiLabel::MeasureWrappedDip (float widthDip, float & outHeightDip) cons
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiLabel::TryGetTip
+//
+//  The required mark's tip over the mark as it was last drawn; elsewhere,
+//  the label's tip text or function.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiLabel::TryGetTip (POINT pointPx, DxuiTip & tip) const
+{
+    if (m_isRequired && IsVisible() && IsEnabled() && PtInRect (&m_markRect, pointPx))
+    {
+        tip        = DxuiTip();
+        tip.text   = kRequiredTip;
+        tip.anchor = m_markRect;
+        return true;
+    }
+
+    return IDxuiControl::TryGetTip (pointPx, tip);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiLabel::GetWrappedHeightDip
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -182,8 +272,3 @@ bool DxuiLabel::IsHeightCutOff() const
 {
     return m_scaler.ToPxf (GetWrappedHeightDip()) > (float) (m_boundsDip.bottom - m_boundsDip.top);
 }
-
-
-
-
-

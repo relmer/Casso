@@ -9,6 +9,7 @@
 #include "Machines/Apple2/Common/BlankDiskBuilder.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
+#include "Devices/Disk/MountDiagnosis.h"
 #include "Devices/Disk/Archives/ContainerPath.h"
 #include "Devices/Disk/Containers/ImageContainer.h"
 #include "Devices/Disk/Partitions/PartitionAccess.h"

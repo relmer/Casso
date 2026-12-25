@@ -1,6 +1,9 @@
 #include "Pch.h"
 
+#include "Debugger/DiagnosticsSnapshot.h"
 #include "Devices/Ay8910.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -280,6 +283,46 @@ namespace Ay8910TestNs
         }
 
 
+        //  The generators are not in a saved state. A repeating envelope
+        //  goes on ramping in a chip the state is loaded into.
+        TEST_METHOD (ARepeatingEnvelopeGoesOnAfterAStateLoad)
+        {
+            Ay8910       saved  (kClockHz);
+            Ay8910       loaded (kClockHz);
+            StateWriter  writer;
+            int          maxLevel = 0;
+            int          ramps    = 0;
+            int          last     = 0;
+
+
+
+            saved.SetSampleRate  (kSampleRate);
+            loaded.SetSampleRate (kSampleRate);
+
+            saved.WriteRegister (Ay8910::kRegEnvFine, 0x04);
+            saved.WriteRegister (Ay8910::kRegEnvCoarse, 0x00);
+            saved.WriteRegister (Ay8910::kRegAmpA, Ay8910::kAmpUseEnvelope);
+            saved.WriteRegister (Ay8910::kRegEnvShape, 0x0C);
+            saved.SaveState (writer);
+
+            StateReader  reader (writer.GetBytes());
+
+            Assert::AreEqual (S_OK, loaded.LoadState (reader));
+
+            for (int i = 0; i < 4000; i++)
+            {
+                loaded.GenerateSample();
+
+                maxLevel = (std::max) (maxLevel, loaded.GetEnvLevel());
+                ramps   += (last == Ay8910::kMaxEnvLevel && loaded.GetEnvLevel() < 4) ? 1 : 0;
+                last     = loaded.GetEnvLevel();
+            }
+
+            Assert::AreEqual (Ay8910::kMaxEnvLevel, maxLevel);
+            Assert::IsTrue   (ramps >= 1, L"the sawtooth starts again from the bottom");
+        }
+
+
         TEST_METHOD (EnvelopeSawtoothUpRampsAndRepeats)
         {
             uint32_t  i        = 0;
@@ -380,6 +423,55 @@ namespace Ay8910TestNs
             Assert::AreEqual (Ay8910::kMaxEnvLevel, ay.GetEnvLevel(),
                               L"Attack-hold envelope must hold at full level");
             Assert::IsTrue (ay.IsEnvHolding());
+        }
+
+
+        //  The debugger's picture places a level stopped at its end by the
+        //  time since it stopped, so its steps are counted on while the level
+        //  stays, up to the picture's four ramps, and a write of R13 starts
+        //  them over.
+        TEST_METHOD (AHeldEnvelopeCountsItsStepsForThePicture)
+        {
+            Ay8910               ay (kClockHz);
+            DiagnosticsSoundPsg  before;
+            DiagnosticsSoundPsg  after;
+
+
+
+            ay.SetSampleRate (kSampleRate);
+
+            ay.WriteRegister (Ay8910::kRegEnvFine, 0x01);
+            ay.WriteRegister (Ay8910::kRegEnvCoarse, 0x00);
+            ay.WriteRegister (Ay8910::kRegAmpA, Ay8910::kAmpUseEnvelope);
+            ay.WriteRegister (Ay8910::kRegEnvShape, 0x0D);   // attack, then stays at 15
+
+            for (int i = 0; i < 4000 && !ay.IsEnvHolding(); i++)
+            {
+                ay.GenerateSample();
+            }
+
+            ay.AppendSoundBoard (before);
+            ay.GenerateSample();
+            ay.GenerateSample();
+            ay.AppendSoundBoard (after);
+
+            Assert::IsTrue   (before.isEnvelopeHeld);
+            Assert::AreEqual (1, before.envelopeRamps, L"the one ramp before the level stopped");
+            Assert::IsTrue   (after.envelopeHeldSteps > before.envelopeHeldSteps, L"the steps are counted on while the level stays");
+
+            for (int i = 0; i < 4000; i++)
+            {
+                ay.GenerateSample();
+            }
+
+            after = {};
+            ay.AppendSoundBoard (after);
+            Assert::AreEqual (Ay8910::kEnvHeldStepCap, after.envelopeHeldSteps, L"up to the picture's span");
+
+            ay.WriteRegister (Ay8910::kRegEnvShape, 0x0D);
+            after = {};
+            ay.AppendSoundBoard (after);
+            Assert::AreEqual (0, after.envelopeHeldSteps, L"a write of R13 starts them over");
         }
 
 

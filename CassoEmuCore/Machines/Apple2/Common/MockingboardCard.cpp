@@ -2,6 +2,9 @@
 
 #include "Machines/Apple2/Common/MockingboardCard.h"
 #include "Core/MachineConfig.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
+#include "Debugger/DiagnosticsSnapshot.h"
 
 
 
@@ -97,6 +100,41 @@ Byte MockingboardCard::Read (Word address)
     }
 
     return m_via[index].ReadRegister (reg);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryPeekIo
+//
+//  Read's byte with no VIA flag cleared and nothing latched into port A: a
+//  PSG read puts the PSG's data on port A's input pins, as Read does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MockingboardCard::TryPeekIo (Word address, Byte & value)
+{
+    Word   offset = static_cast<Word> ((address - m_base) & (kPageSize - 1));
+    int    index  = (offset & kVia2Select) ? 1 : 0;
+    Byte   reg    = static_cast<Byte> (offset & Via6522::kRegisterMask);
+    Byte   portB  = m_via[index].GetPortB();
+
+
+
+    if ((reg == Via6522::kRegOra || reg == Via6522::kRegOraNh) &&
+        (portB & kAyResetLow) != 0 &&
+        (portB & kAyControlMask) == kAyBc1)
+    {
+        value = m_via[index].GetPortAWith (m_psg[index].ReadData());
+        return true;
+    }
+
+    value = m_via[index].PeekRegister (reg);
+
+    return true;
 }
 
 
@@ -435,4 +473,217 @@ bool MockingboardCard::IsInstalledSpeech (Word offset) const
 void MockingboardCard::SyncSpeechRequest()
 {
     m_via[1].SetCa1 (!m_speech->IsRequesting());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MockingboardCard::GetDiagnostics
+//
+//  Each 6522 beside the AY it drives, numbered as the card's two halves are,
+//  then the speech chip on a card that has one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MockingboardCard::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
+{
+    DiagnosticsSoundBoard  board;
+
+
+
+    for (int index = 0; index < kViaCount; index++)
+    {
+        DiagnosticsSoundHalf  half;
+
+        m_via[index].AppendDiagnostics (std::format ("6522 #{}", index + 1), snapshot);
+        m_psg[index].AppendDiagnostics (std::format ("AY #{}",   index + 1), snapshot);
+
+        half.index       = index;
+        half.baseAddress = (Word) (m_base + (index != 0 ? kVia2Select : 0));
+        half.busState    = GetBusState (m_via[index].GetPortB());
+
+        m_via[index].AppendSoundBoard ((double) kAppleCpuClock, half.via);
+        m_psg[index].AppendSoundBoard (half.psg);
+
+        board.halves.push_back (std::move (half));
+    }
+
+    if (m_speech != nullptr)
+    {
+        DiagnosticsSoundVoice  voice;
+
+        m_speech->AppendDiagnostics ("SSI-263", snapshot);
+        m_speech->AppendSoundBoard  (voice);
+
+        voice.isMuted = m_speechSource.IsMuted();
+        board.voice   = std::move (voice);
+    }
+
+    board.slot       = m_slot;
+    board.sampleRate = m_psg[0].GetSampleRate();
+    snapshot.visual  = std::move (board);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MockingboardCard::GetBusState
+//
+//  The AY operation port B's lines select, as in SyncPsg.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string MockingboardCard::GetBusState (Byte portB)
+{
+    if ((portB & kAyResetLow) == 0)
+    {
+        return "Reset";
+    }
+
+    switch (portB & kAyControlMask)
+    {
+    case (kAyBdir | kAyBc1): return "Latch";
+    case kAyBdir:            return "Write";
+    case kAyBc1:             return "Read";
+    default:                 return "Inactive";
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MockingboardCard::SetSoundMuted
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MockingboardCard::SetSoundMuted (int channel, bool isMuted)
+{
+    constexpr int  kPsgChannels = DiagnosticsSoundPsg::kChannelCount;
+
+
+
+    if (channel == kSpeechMuteChannel)
+    {
+        m_speechSource.SetMuted (isMuted);
+    }
+    else if (channel >= 0 && channel < kViaCount * kPsgChannels)
+    {
+        m_psg[channel / kPsgChannels].SetChannelMuted (channel % kPsgChannels, isMuted);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MockingboardCard::SaveState (StateWriter & writer) const
+{
+    HRESULT   hr = S_OK;
+    int       i  = 0;
+
+
+
+    writer.BeginSection (kStateTag, kStateVersion);
+
+    writer.WriteBool (m_speech != nullptr);
+
+    for (i = 0; i < kViaCount; i++)
+    {
+        writer.WriteByte (m_lastControl[i]);
+    }
+
+    for (i = 0; i < kViaCount; i++)
+    {
+        hr = m_via[i].SaveState (writer);
+        CHR (hr);
+
+        hr = m_psg[i].SaveState (writer);
+        CHR (hr);
+    }
+
+    if (m_speech != nullptr)
+    {
+        hr = m_speech->SaveState (writer);
+        CHR (hr);
+    }
+
+    hr = writer.EndSection();
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadState
+//
+//  A state saved from the other variant fails with ERROR_INVALID_DATA: its
+//  speech section would be missing, or left over.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MockingboardCard::LoadState (StateReader & reader)
+{
+    HRESULT   hr        = S_OK;
+    uint16_t  version   = 0;
+    bool      hasSpeech = false;
+    int       i         = 0;
+
+
+
+    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    CHR (hr);
+
+    reader.ReadBool (hasSpeech);
+
+    for (i = 0; i < kViaCount; i++)
+    {
+        reader.ReadByte (m_lastControl[i]);
+    }
+
+    hr = reader.GetResult();
+    CHR (hr);
+
+    CBREx (hasSpeech == (m_speech != nullptr), HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    for (i = 0; i < kViaCount; i++)
+    {
+        hr = m_via[i].LoadState (reader);
+        CHR (hr);
+
+        hr = m_psg[i].LoadState (reader);
+        CHR (hr);
+    }
+
+    if (m_speech != nullptr)
+    {
+        hr = m_speech->LoadState (reader);
+        CHR (hr);
+    }
+
+    hr = reader.EndSection();
+    CHR (hr);
+
+Error:
+    return hr;
 }

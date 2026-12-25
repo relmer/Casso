@@ -3,13 +3,15 @@
 ## Project Overview
 
 Casso is a 6502 CPU emulator, assembler, and Apple II platform emulator in C++.
-The solution has five projects:
+The main projects in the solution:
 
 - **CassoCore**: Static library containing CPU logic, assembler, parser, opcode table
 - **CassoEmuCore**: Static library containing Apple II devices, video modes, audio generator
 - **Casso**: Win32 GUI application (Apple II emulator, links CassoCore and CassoEmuCore)
 - **CassoCli**: Console application (AS65-compatible assembler CLI, links CassoCore)
 - **UnitTest**: DynamicLibrary (Microsoft Native CppUnitTest, links CassoCore and CassoEmuCore)
+- **DebuggerUnitTest**: DynamicLibrary with the debugger tests, built from the sources under `UnitTest/DebuggerTests/`
+- **MachineTests**: DynamicLibrary with the tests that run an emulated machine, built from sources under `UnitTest/`
 
 ### Architecture: Thin Exe, Rich Testable Core (NON-NEGOTIABLE)
 
@@ -529,6 +531,15 @@ void Function2()
 - Tests use a `TestCpu` subclass (in `TestHelpers.h`) that exposes `Cpu`'s protected members
 - No production code changes needed for testing
 - Test files are organized per module: `CpuInitializationTests.cpp`, `CpuOperationTests.cpp`, `AddressingModeTests.cpp`
+- **Debugger tests under `UnitTest/DebuggerTests/` build into
+  `DebuggerUnitTest.dll`**, from `DebuggerUnitTest/DebuggerUnitTest.vcxproj`.
+  Machine tests build into `MachineTests.dll`, as described below, and every
+  other unit test builds into `UnitTest.dll`. A DLL has at most 65,535
+  exports, and one over that limit fails to link (LNK1189). Each test takes two
+  exports, from the `TEST_METHOD` in `UnitTest/Pch.h`. Add a new `.cpp` with
+  tests to exactly one of the three projects. A helper `.cpp` with no tests goes
+  in each project that uses it. `RunTests.ps1` runs the three DLLs and prints
+  one total.
 
 ### Test Isolation
 - Tests must be **deterministic** and **repeatable**
@@ -568,7 +579,9 @@ one.
   bare CPU, is a unit test.
 - The sources of both are under `UnitTest/`. Add a machine test's file to
   `MachineTests/MachineTests.vcxproj`, and a unit test's to
-  `UnitTest/UnitTest.vcxproj`. CI runs both suites.
+  `UnitTest/UnitTest.vcxproj`. A debugger test under `UnitTest/DebuggerTests/`
+  goes in `DebuggerUnitTest/DebuggerUnitTest.vcxproj`, with a unit test's limit.
+  CI runs all three suites.
 - A class with any test that runs a machine goes in `MachineTests`. When only a
   few of its tests do, put those in a separate class and file.
 - A unit test may run several real components together, such as a real session,
@@ -722,7 +735,8 @@ above that reduce to a mechanical test: empty-paren spacing, anonymous
 namespaces, American spelling, angle-bracket includes, `Pch.h`-first, bare
 `goto Error`, cast spacing, producing `S_FALSE`, Claude attribution in commit
 messages, lookup tables in an executable (CS0021), strings converted by
-copying an iterator range (CS0024), the banner/blank-line structure rules
+copying an iterator range (CS0024), a test source in the wrong test project
+(CS0027, in `Tree` mode only), the banner/blank-line structure rules
 (CS0014–CS0017), and declaration-run column alignment (CS0019, flags only runs that
 `scripts/FixDeclAlign.ps1 -Apply` can mechanically repair; late declarations
 have a companion fixer in `scripts/FixLateDecls.ps1`). Commit subjects on
@@ -771,6 +785,15 @@ whole range, and a `string` built or assigned from a `.wstring()` /
 buffers, slices and `std::` algorithms are untouched. It cannot see a `.assign`
 or `.append` onto a wide string whose type is declared on another line, so
 those are review's job.
+
+**Each test source in one test project (CS0027).** A `.cpp` under `UnitTest/`
+with a `TEST_CLASS` or `TEST_METHOD` is compiled by exactly one of
+`UnitTest.vcxproj`, `DebuggerUnitTest.vcxproj` and `MachineTests.vcxproj`, and one under
+`UnitTest/DebuggerTests/` by `DebuggerUnitTest.vcxproj`. A source in no project
+never runs and nothing fails, which is easy to miss after a merge that touches a
+project file. `Tree` mode checks it, so CI does on a master push; the pre-push
+hook does not. Run `scripts/CheckStyle.ps1 -Mode Tree` after merging a branch
+that adds test sources.
 
 **`S_FALSE` (CS0009).** Do not *produce* `S_FALSE` without explicit
 approval. Returning it overloads the result with a second, private meaning (
@@ -881,9 +904,10 @@ the pre-merge gate.
   - `CassoEmuCore/Devices/Disk2Controller` -- the drive and its sequencer
   - `CassoCore/ApplesoftTokenizer` -- the bytes Applesoft itself would store
 - **The scenario suite is not run by CI and nothing else triggers it**, which
-  is the whole reason this rule exists. CI runs `UnitTest.dll` and
+  is the whole reason this rule exists. CI runs the unit suite and
   `MachineTests.dll` only, and no task or hook invokes the scenario binary. Six
-  cases once sat in the unit suite logging SKIPPED and returning, which the runner reported as passes:
+  cases once sat in the unit suite logging SKIPPED and returning, which the
+  runner reported as passes:
   they announced success while checking nothing, on every machine without the
   disks. Running it is one command and about nine seconds in Release.
 - **The disks it needs are fetched for you.** `-Scenario` runs
@@ -1094,7 +1118,12 @@ in conversation.
   only the ROM images the fixtures call for, writes them under
   `UnitTest/Fixtures/`, and that path is already gitignored, so nothing it
   fetches can reach a commit. This widens nothing else: no other script may
-  fetch a binary, and a ROM is still never committed.
+  fetch a binary except the one below, and a ROM is still never committed.
+- **`scripts/BuildCFixtures.ps1` is the second sanctioned exception.** It
+  downloads llvm-mos-sdk v23.4.0 from its GitHub release, checks a pinned
+  SHA-256 before extracting, and installs it under `%LOCALAPPDATA%\Programs`,
+  outside the tree. The SDK is a compiler that rebuilds the C debugging
+  fixtures from their checked-in sources. It is never committed.
 
 ## Tone & Personality
 

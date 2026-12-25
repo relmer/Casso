@@ -57,6 +57,15 @@ public:
     void  SetTextAlign   (DxuiTextHAlign h, DxuiTextVAlign v) { m_hAlign = h; m_vAlign = v; }
     void  SetFontWeight  (DxuiFontWeight w) { m_weight = w; }
 
+    //  A field's label that the field must be filled in for: a red * follows
+    //  the text, in the theme's error color. A dialog marks its required
+    //  fields only when it also has fields that may be left empty.
+    static constexpr const wchar_t *  kRequiredMark = L" *";
+    static constexpr const wchar_t *  kRequiredTip  = L"This field is required";
+
+    void  SetRequired    (bool isRequired) { m_isRequired = isRequired; }
+    bool  IsRequired     () const { return m_isRequired; }
+
     //  One line, cut to the label's width as the elision says, rather than
     //  wrapped onto lines below; None, the default, wraps.
     void  SetElide       (DxuiElide elide) { m_elide = elide; }
@@ -105,8 +114,12 @@ public:
     std::wstring        GetAccessibleName () const override { return m_text; }
     DxuiAccessibleRole  GetAccessibleRole () const override { return DxuiAccessibleRole::Label; }
 
+    //  Over the required mark, a tip that the field is required.
+    bool  TryGetTip (POINT pointPx, DxuiTip & tip) const override;
+
 private:
-    void  DrawResolved (IDxuiTextRenderer & text, uint32_t argb, float fontDip) const;
+    void  DrawResolved     (IDxuiTextRenderer & text, uint32_t argb, float fontDip) const;
+    void  DrawRequiredMark (IDxuiTextRenderer & text, uint32_t argb, float fontDip) const;
 
 
     static constexpr float  s_kFallbackFontDip = 13.0f;
@@ -123,6 +136,8 @@ private:
     DxuiElide       m_elide        = DxuiElide::None;
     bool            m_elideHeight  = false;
     DxuiTextRole    m_role         = DxuiTextRole::Body;
+    bool            m_isRequired   = false;
+    mutable RECT    m_markRect     = {};
 
     // Theme resolution is the DEFAULT, including for the default-constructed
     // label. It was once opt-in, set only by the text-taking constructor and

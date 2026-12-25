@@ -1,6 +1,7 @@
 #include "Pch.h"
 #include "ExplorerWindowPartsRig.h"
 #include "../ThreadCpuTime.h"
+#include "CassoExplorer/Model/FocusRing.h"
 #include "Core/TextEncoding.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 
@@ -502,7 +503,8 @@ public:
     //  tip: not one labeled with its path, nor a folder or image below one.
     TEST_METHOD (TreeTip_IsTheFullPathOfCassosFoldersShownByName)
     {
-        Rig                        rig;
+        auto                       owned = std::make_unique<Rig>();
+        Rig                      & rig   = *owned;
         std::vector<DxuiTreeNode>  roots;
         std::vector<DxuiTreeNode>  folders;
         std::wstring               disksId;
@@ -649,7 +651,8 @@ public:
 
     TEST_METHOD (Rename_OfAnImageInAFullSendFolder_RenamesItInTheManifest)
     {
-        Rig                rig;
+        auto               owned = std::make_unique<Rig>();
+        Rig              & rig   = *owned;
         DxuiKeyEvent       key;
         FullSendManifest   manifest;
         FullSendRow        row;
@@ -700,7 +703,8 @@ public:
     //  and put back when it is restored.
     TEST_METHOD (Delete_OfAnImageInAFullSendFolder_RemovesItFromTheManifestUntilRestored)
     {
-        Rig                rig;
+        auto               owned = std::make_unique<Rig>();
+        Rig              & rig   = *owned;
         FullSendManifest   manifest;
         FullSendRow        row;
         FullSendManifest   read;
@@ -735,7 +739,8 @@ public:
     //  its confirmation was canceled.
     TEST_METHOD (Delete_ThatLeftTheImage_LeavesTheManifest)
     {
-        Rig                rig;
+        auto               owned = std::make_unique<Rig>();
+        Rig              & rig   = *owned;
         FullSendManifest   manifest;
         FullSendRow        row;
         std::string        path  = "C:\\Sends\\" + std::string (FullSendManifest::kFileName);
@@ -1338,7 +1343,14 @@ public:
         rig.parts->listPane.FillList();
         Assert::IsTrue (bar.GetAction (0)->GetBounds().right > bar.GetAction (0)->GetBounds().left, L"the button has a place in the bar");
 
-        rig.Click (bar.GetAction (1)->GetBounds());
+        //  Tab stops on each button, just before the list.
+        rig.parts->input.SetFocusPane (ExplorerPane::List);
+        PressKey (rig, VK_TAB, false, true);
+        Assert::IsTrue   (rig.parts->input.GetFocusPane() == ExplorerPane::ListBar);
+        Assert::AreEqual (2, bar.GetFocusStop(), L"the close box is last");
+        PressKey (rig, VK_TAB, false, true);
+        Assert::AreEqual (1, bar.GetFocusStop());
+        PressKey (rig, VK_RETURN);
 
         Assert::AreEqual (std::string ("[drives]\nnumber=2\n1=system.po\n"), std::string (rig.io.files["E:\\A2retroNET.txt"].begin(), rig.io.files["E:\\A2retroNET.txt"].end()));
 
@@ -1348,6 +1360,11 @@ public:
         rig.parts->listPane.FillList();
         Assert::IsTrue   (bar.GetSeverity() == DxuiInfoBar::Severity::Info, bar.GetText().c_str());
         Assert::AreEqual ((size_t) 1, bar.GetActionCount(), L"A2retroNET drives alone");
+
+        rig.parts->input.SetFocusStop (FocusStop { FocusStop::Kind::ListBar, 1 });
+        PressKey (rig, VK_ESCAPE);
+        Assert::IsFalse (bar.IsVisible(), L"Esc closes the infobar");
+        Assert::IsTrue  (rig.parts->input.GetFocusPane() == ExplorerPane::List);
 
         Assert::IsTrue  (rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks"));
         rig.parts->listPane.FillList();

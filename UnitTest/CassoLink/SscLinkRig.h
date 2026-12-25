@@ -59,7 +59,7 @@ struct SscLinkRig : SscMachine
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (kDiskSlot, 1, "", DiskFormat::Dsk, disk));
 
         InProcessByteStream::CreateVirtualPair (machineEnd, pcEnd);
-        AssertSucceeded (machine.AttachSerialStream (setup.slot, machineEnd));
+        AssertSucceeded (machine.GetConnectors().AttachSerialStream (setup.slot, machineEnd));
 
         stream = std::make_shared<SteppedByteStream> (machine, pcEnd);
         host   = std::make_unique<CassoLinkHost> (stream, folder, [] () { return std::array<Byte, 4> {}; });
@@ -84,7 +84,7 @@ struct SscLinkRig : SscMachine
 
 
         AssertSucceeded (LinkProgram::BuildUniversalPayload (options, payload));
-        machine.RunCycles (kResetCycles);
+        machine.GetRunner().RunCycles (kResetCycles);
 
         for (Byte value : payload)
         {
@@ -121,13 +121,13 @@ struct SscLinkRig : SscMachine
             for (char c : line)
             {
                 AssertSucceeded (pcEnd->Write (reinterpret_cast<const Byte *> (&c), 1));
-                machine.RunCycles (kCharCycles);
+                machine.GetRunner().RunCycles (kCharCycles);
             }
 
             if (&line != &lines.back())
             {
                 RunUntil ([this] () { return IsAtPrompt (GetPrompt()) || IsAtPrompt ('*'); }, kLineCycles, L"the prompt after a line");
-                machine.RunCycles (kStepCycles);
+                machine.GetRunner().RunCycles (kStepCycles);
             }
         }
     }
@@ -149,7 +149,7 @@ struct SscLinkRig : SscMachine
 
             if (!isSent)
             {
-                spent += machine.RunCycles (kStepCycles);
+                spent += machine.GetRunner().RunCycles (kStepCycles);
             }
         }
 

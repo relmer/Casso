@@ -2,10 +2,11 @@
 
 #include "Pch.h"
 
-#include "DialogDefinition.h"
-
-
+class IDialogBodyExtra;
 class IDxuiControl;
+struct DialogImage;
+struct DialogTextRun;
+struct DialogDefinition;
 
 
 
@@ -66,6 +67,10 @@ public:
     // exclusive in practice with SetIcon (app-bitmap dialogs don't use a
     // semantic glyph).
     void  SetGlyphIcon (wchar_t glyph, uint32_t argb, int sizeDip);
+
+    // A control above or below the text, by its placement, the body's whole
+    // width, at its height. The body adopts it, so it outlives the body. Null for none.
+    void  SetBodyExtra (std::shared_ptr<IDialogBodyExtra> bodyExtra);
 
     // Estimated stacked height in DIP, used by the caller for the hosting
     // dialog's first size.
@@ -164,6 +169,7 @@ private:
     // the tallest of their heights, so their pictures are evenly spaced
     // however long one row's text runs.
     int          GetItemHeightDip  (const Item & item) const;
+    SIZE         GetIconFitDip     () const;
 
     // Centers a strip run's pieces across the line, each picture and label
     // centered on the line's height.
@@ -175,6 +181,10 @@ private:
     // being right: every row is measured the same way and every arrow is
     // placed at the same column, so they line up whatever the estimate says.
     static int  EstimateTextWidthDip (const std::wstring & text);
+
+
+    // The space the extra control takes, its gap included.
+    int   GetBodyExtraDip () const;
 
 
     std::vector<Item>      m_items;
@@ -196,4 +206,6 @@ private:
     uint32_t               m_glyphArgb    = 0;
     int                    m_glyphSizeDip = 0;
     RECT                   m_glyphRectPx  = {};
+
+    std::shared_ptr<IDialogBodyExtra>  m_bodyExtra;
 };

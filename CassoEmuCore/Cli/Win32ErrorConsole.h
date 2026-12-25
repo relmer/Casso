@@ -1,0 +1,20 @@
+#pragma once
+
+#include "IErrorConsole.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Win32ErrorConsole
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class Win32ErrorConsole : public IErrorConsole
+{
+public:
+    bool  TryGetMode (DWORD & mode) override;
+    bool  TrySetMode (DWORD mode)   override;
+};

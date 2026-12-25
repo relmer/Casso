@@ -48,6 +48,17 @@ namespace DxuiDialogControllerTestTypes
             lastFocused = focused;
         }
 
+        std::wstring  GetDialogTitle() const override { return L"Casso Wayback Machine"; }
+
+        void  CopyDialogText (const std::wstring & text) override
+        {
+            copyCalls++;
+            copied = text;
+        }
+
+        int             copyCalls        = 0;
+        std::wstring    copied;
+
         int             endCalls         = 0;
         int             lastResult       = 0;
         int             invalidates      = 0;
@@ -600,6 +611,90 @@ public:
 
 
 
+    TEST_METHOD (ALetter_ClicksTheButtonItStarts_WithoutAlt)
+    {
+        DialogFixture   fixture;
+        DxuiButton    & yes = fixture.AddButton (IDYES);
+        DxuiButton    & no  = fixture.AddButton (IDNO);
+
+        yes.SetLabel (L"Yes");
+        no.SetLabel  (L"No");
+        fixture.controller.Begin (nullptr, IDYES, true, nullptr);
+
+        Assert::IsTrue   (fixture.controller.HandleKey ('N', false, false));
+        Assert::AreEqual (IDNO, fixture.host.lastResult);
+
+        Assert::IsFalse  (fixture.controller.HandleKey ('N', false, true), L"Ctrl+N is not the access key");
+        Assert::AreEqual (1, fixture.host.endCalls);
+    }
+
+
+
+
+    TEST_METHOD (AnAmpersandLetter_WinsOverAFirstLetter_AndASharedFirstLetterClicksNothing)
+    {
+        DialogFixture   fixture;
+        DxuiButton    & copy  = fixture.AddButton (IDYES);
+        DxuiButton    & cut   = fixture.AddButton (IDNO);
+        DxuiButton    & clear = fixture.AddButton (IDRETRY);
+        DxuiButton    & close = fixture.AddButton (IDCANCEL);
+
+        copy.SetLabel  (L"Copy");
+        cut.SetLabel   (L"C&ut");
+        clear.SetLabel (L"Clear");
+        close.SetLabel (L"Close");
+        fixture.controller.Begin (nullptr, IDYES, true, nullptr);
+
+        Assert::IsFalse  (fixture.controller.HandleKey ('C', false, false), L"three labels start with C");
+        Assert::AreEqual (0, fixture.host.endCalls);
+
+        Assert::IsTrue   (fixture.controller.HandleKey ('U', false, false));
+        Assert::AreEqual (IDNO, fixture.host.lastResult, L"the & letter");
+    }
+
+
+
+
+    TEST_METHOD (ALetter_InADialogWithATextBox_NeedsAlt)
+    {
+        DialogFixture   fixture;
+        DxuiButton    & no = fixture.AddButton (IDNO);
+
+        no.SetLabel (L"No");
+        (void) fixture.root.Add<DxuiTextInput>();
+        fixture.controller.Begin (nullptr, IDNO, true, nullptr);
+
+        Assert::IsFalse  (fixture.controller.HandleKey ('N', false, false), L"the letter is typed in the box");
+        Assert::AreEqual (0, fixture.host.endCalls);
+
+        DxuiInputState::SetKeyReader ([] (int vk) { return (SHORT) ((vk == VK_MENU) ? 0x8000 : 0); });
+        Assert::IsTrue   (fixture.controller.HandleKey ('N', false, false), L"Alt+N");
+        DxuiInputState::SetKeyReader (nullptr);
+
+        Assert::AreEqual (IDNO, fixture.host.lastResult);
+    }
+
+
+
+
+    //  A letter typed in a list moves its selection, so with a list in the
+    //  dialog the letter doesn't click a button.
+    TEST_METHOD (ALetter_InADialogWithAList_NeedsAlt)
+    {
+        DialogFixture   fixture;
+        DxuiButton    & cancel = fixture.AddButton (IDCANCEL);
+
+        cancel.SetLabel (L"Cancel");
+        (void) fixture.root.Add<DxuiListView>();
+        fixture.controller.Begin (nullptr, IDCANCEL, true, nullptr);
+
+        Assert::IsFalse  (fixture.controller.HandleKey ('C', false, false), L"the letter is the list's");
+        Assert::AreEqual (0, fixture.host.endCalls);
+    }
+
+
+
+
     TEST_METHOD (End_Modal_ExitsTheLoopOnce_AndKeepsTheFirstResult)
     {
         DialogFixture  fixture;
@@ -660,5 +755,68 @@ public:
         Assert::IsFalse  (fixture.controller.IsModalDone());
         Assert::AreEqual (IDCANCEL, fixture.controller.GetModalResult());
         Assert::IsTrue   (fixture.controller.IsActive());
+    }
+
+
+
+
+    TEST_METHOD (CtrlC_CopiesTheTitleTextAndButtons)
+    {
+        DialogFixture   fixture;
+        DxuiLabel     & label     = fixture.root.Add<DxuiLabel>();
+        DxuiButton    & yes       = fixture.AddButton (IDYES);
+        DxuiButton    & no        = fixture.AddButton (IDNO);
+        bool            isHandled = false;
+
+        label.SetText (L"Discard it and make the change?");
+        yes.SetLabel  (L"&Yes");
+        no.SetLabel   (L"&No");
+
+        fixture.controller.Begin (nullptr, IDNO, true, nullptr);
+        isHandled = fixture.controller.HandleKey ('C', false, true);
+
+        Assert::IsTrue   (isHandled);
+        Assert::AreEqual (1, fixture.host.copyCalls);
+        Assert::AreEqual (std::wstring (L"---------------------------\r\nCasso Wayback Machine\r\n---------------------------\r\n"
+                                        L"Discard it and make the change?\r\n---------------------------\r\nYes   No\r\n"
+                                        L"---------------------------\r\n"),
+                          fixture.host.copied);
+        Assert::AreEqual (0, fixture.host.endCalls, L"the dialog stays open");
+    }
+
+
+
+
+    TEST_METHOD (CtrlC_TheFocusedControlUsesFirst)
+    {
+        DialogFixture      fixture;
+        MockDxuiControl  & box       = fixture.AddControl();
+        bool               isHandled = false;
+
+        box.SetFocusable (true);
+        box.consumeKey = true;
+
+        fixture.controller.Begin (nullptr, IDOK, true, &box);
+        isHandled = fixture.controller.HandleKey ('C', false, true);
+
+        Assert::IsTrue   (isHandled);
+        Assert::AreEqual (1, box.keyCount);
+        Assert::AreEqual (0, fixture.host.copyCalls);
+    }
+
+
+
+
+    TEST_METHOD (C_WithoutCtrlCopiesNothing)
+    {
+        DialogFixture  fixture;
+        bool           isHandled = false;
+
+        fixture.AddButton (IDOK);
+        fixture.controller.Begin (nullptr, IDOK, true, nullptr);
+        isHandled = fixture.controller.HandleKey ('C', false, false);
+
+        Assert::IsFalse  (isHandled);
+        Assert::AreEqual (0, fixture.host.copyCalls);
     }
 };

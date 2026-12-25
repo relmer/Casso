@@ -8,6 +8,7 @@
 #include "blit.ps.h"
 
 #include "Core/PerfStats.h"
+#include "Capture/CapturedImage.h"
 
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "dxgi.lib")
@@ -958,7 +959,7 @@ HRESULT D3DRenderer::ToggleFullscreen (HWND hwnd)
         fSuccess = GetWindowPlacement (hwnd, &m_windowedPlacement);
         CWRA (fSuccess);
 
-        hMon     = MonitorFromWindow (hwnd, MONITOR_DEFAULTTONEAREST);
+        hMon     = DxuiDisplay::Get().MonitorFromWindow (hwnd, MONITOR_DEFAULTTONEAREST);
         fSuccess = GetMonitorInfo (hMon, &mi);
         CWRA (fSuccess);
 

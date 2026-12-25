@@ -66,6 +66,10 @@ struct DxuiTheme : public IDxuiTheme
     //  back to the dropdown surface.
     uint32_t  controlBg                = 0;
 
+    //  A text or code view's background. A zero value falls back to the
+    //  content color.
+    uint32_t  textViewBg               = 0;
+
     //  List column title text, and lines within a content surface (a header's
     //  underline, the separators between columns). Both are much lower contrast
     //  than the panel edge: Explorer's are a few levels off its list
@@ -93,10 +97,53 @@ struct DxuiTheme : public IDxuiTheme
     uint32_t  buttonHover                  = 0;
     uint32_t  buttonPressed                = 0;
     uint32_t  buttonBorder                 = 0;
+
+    //  The tooltip's fill, border and text, each returned as it is set.
     uint32_t  tooltipBg                    = 0;
     uint32_t  tooltipBorder                = 0;
     uint32_t  tooltipText                  = 0;
     uint32_t  errorText                    = 0;
+
+    //  What an operand leaves, shown after it in a code listing. A zero value
+    //  falls back to a cyan for the surface's darkness.
+    uint32_t  resultText               = 0;
+
+    //  A value that changed since the last stop. A zero value falls back to a
+    //  red for the surface's darkness.
+    uint32_t  changedText              = 0;
+
+    //  A memory view's ROM bytes and I/O bytes. A zero value falls back to a
+    //  blue, and a gray, for the surface's darkness.
+    uint32_t  romText                  = 0;
+    uint32_t  ioText                   = 0;
+
+    //  A memory map's sources: main and aux RAM, the language card's two
+    //  banks, ROM, slot ROM and I/O. A zero value falls back to a mid-tone
+    //  that reads on a light and a dark background alike.
+    uint32_t  mapMainRam               = 0;
+    uint32_t  mapAuxRam                = 0;
+    uint32_t  mapLcBank1               = 0;
+    uint32_t  mapLcBank2               = 0;
+    uint32_t  mapRom                   = 0;
+    uint32_t  mapSlotRom               = 0;
+    uint32_t  mapIo                    = 0;
+
+    //  The gap between docked panes, the band behind a pane's tabs, the drop
+    //  targets a dragged pane shows, and the shade over where it would go.
+    //  Zero takes the derived color.
+    uint32_t  dockGap                  = 0;
+    uint32_t  paneBand                 = 0;
+    uint32_t  dockGuideBorder          = 0;
+    uint32_t  dockGuideFill            = 0;
+    uint32_t  dockGuideButtonBorder    = 0;
+    uint32_t  dockGuideButtonFill      = 0;
+    uint32_t  dockGuideGlyph           = 0;
+    uint32_t  dockGuideArrow           = 0;
+    uint32_t  dockPreview              = 0;
+
+    //  What marks the pane the user is working in. A zero value takes the
+    //  accent, or its complement where the panel shares its hue.
+    uint32_t  focusAccent              = 0;
 
     //  The disk inspector's colors; zero ones fall back by surface.
     DiskInspectorColors  diskInspector;
@@ -119,6 +166,7 @@ struct DxuiTheme : public IDxuiTheme
     uint32_t  TabStripEdge                 () const override { return tabStripEdge; }
     uint32_t  StatusBackground             () const override { return (statusBg  != 0) ? statusBg  : panelBg; }
     uint32_t  ControlBackground            () const override { return (controlBg != 0) ? controlBg : dropdownBg; }
+    uint32_t  TextViewBackground           () const override { return (textViewBg != 0) ? textViewBg : ContentBackground(); }
     uint32_t  HoverBackground              () const override { return navHover;           }
     uint32_t  MenuHover                    () const override { return (dropdownHover != 0) ? dropdownHover : navHover; }
     uint32_t  MenuHoverForeground          () const override { return (dropdownHover != 0 && dropdownHoverText  != 0) ? dropdownHoverText  : Foreground();      }
@@ -142,8 +190,19 @@ struct DxuiTheme : public IDxuiTheme
 
     uint32_t  Accent              () const override { return link;               }
     uint32_t  FocusRing           () const override { return link;               }
+    uint32_t  FocusAccent         () const override { return (focusAccent != 0) ? focusAccent : IDxuiTheme::FocusAccent(); }
     uint32_t  Border              () const override { return panelEdge;          }
     uint32_t  Divider             () const override { return buttonBorder;       }
+
+    uint32_t  DockGap               () const override { return (dockGap != 0) ? dockGap : IDxuiTheme::DockGap(); }
+    uint32_t  PaneBand              () const override { return (paneBand != 0) ? paneBand : IDxuiTheme::PaneBand(); }
+    uint32_t  DockGuideBorder       () const override { return (dockGuideBorder != 0) ? dockGuideBorder : IDxuiTheme::DockGuideBorder(); }
+    uint32_t  DockGuideFill         () const override { return (dockGuideFill != 0) ? dockGuideFill : IDxuiTheme::DockGuideFill(); }
+    uint32_t  DockGuideButtonBorder () const override { return (dockGuideButtonBorder != 0) ? dockGuideButtonBorder : IDxuiTheme::DockGuideButtonBorder(); }
+    uint32_t  DockGuideButtonFill   () const override { return (dockGuideButtonFill != 0) ? dockGuideButtonFill : IDxuiTheme::DockGuideButtonFill(); }
+    uint32_t  DockGuideGlyph        () const override { return (dockGuideGlyph != 0) ? dockGuideGlyph : IDxuiTheme::DockGuideGlyph(); }
+    uint32_t  DockGuideArrow        () const override { return (dockGuideArrow != 0) ? dockGuideArrow : IDxuiTheme::DockGuideArrow(); }
+    uint32_t  DockPreview           () const override { return (dockPreview != 0) ? dockPreview : IDxuiTheme::DockPreview(); }
 
     uint32_t  ButtonIdle          () const override { return buttonIdle;         }
     uint32_t  ButtonHover         () const override { return buttonHover;        }
@@ -160,9 +219,9 @@ struct DxuiTheme : public IDxuiTheme
     uint32_t  SystemCloseHover    () const override { return sysButtonCloseHover; }
     uint32_t  SystemClosePressed  () const override { return sysButtonClosePressed; }
 
-    uint32_t  TooltipBackground   () const override { return tooltipBg;     }
-    uint32_t  TooltipBorder       () const override { return tooltipBorder; }
-    uint32_t  TooltipForeground   () const override { return tooltipText;   }
+    uint32_t  TooltipBackground   () const override { return tooltipBg;          }
+    uint32_t  TooltipBorder       () const override { return tooltipBorder;      }
+    uint32_t  TooltipForeground   () const override { return tooltipText;        }
 
     // Typography. Faces and sizes are centralized here so widgets read
     // theme fonts instead of repeating literals. Icon-glyph faces (Segoe
@@ -252,10 +311,11 @@ struct DxuiTheme : public IDxuiTheme
         theme.buttonHover               = 0xFF45494F;
         theme.buttonPressed             = 0xFF23252A;
         theme.buttonBorder              = 0xFF55595F;
-        theme.tooltipBg                 = 0xFF2E3035;
-        theme.tooltipBorder             = 0xFF55595F;
+        theme.tooltipBg                 = 0xFF26282C;
+        theme.tooltipBorder             = 0xFF131416;
         theme.tooltipText               = 0xFFF0F0F0;
         theme.errorText                     = 0xFFFF6666;
+        theme.resultText                = 0xFF4EC9E0;
         theme.diskInspector                 = DiskInspectorColors::MakeDark();
         return theme;
     }
@@ -298,10 +358,11 @@ struct DxuiTheme : public IDxuiTheme
         theme.buttonHover               = 0xFFD0D0D0;
         theme.buttonPressed             = 0xFFC0C0C0;
         theme.buttonBorder              = 0xFFB0B0B0;
-        theme.tooltipBg                 = 0xFFFFFFFF;
-        theme.tooltipBorder             = 0xFFB0B0B0;
+        theme.tooltipBg                 = 0xFFEEEEEE;
+        theme.tooltipBorder             = 0xFF777777;
         theme.tooltipText               = 0xFF1A1A1A;
         theme.errorText                     = 0xFFC02020;
+        theme.resultText                = 0xFF00727D;
         theme.diskInspector                 = DiskInspectorColors::MakeLight();
         return theme;
     }

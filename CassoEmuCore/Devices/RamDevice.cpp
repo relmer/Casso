@@ -3,6 +3,8 @@
 #include "RamDevice.h"
 #include "Core/DramPowerOnPattern.h"
 #include "Core/Prng.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 
 
 
@@ -19,6 +21,7 @@ RamDevice::RamDevice (Word start, Word end)
       m_end   (end),
       m_data  (static_cast<size_t> (end - start + 1), 0)
 {
+    m_pages.Attach (nullptr, m_data.data(), m_data.size());
 }
 
 
@@ -49,6 +52,8 @@ Byte RamDevice::Read (Word address)
 void RamDevice::Write (Word address, Byte value)
 {
     m_data[address - m_start] = value;
+
+    m_pages.MarkWritten (static_cast<size_t> (address - m_start));
 }
 
 
@@ -64,6 +69,8 @@ void RamDevice::Write (Word address, Byte value)
 void RamDevice::Reset()
 {
     fill (m_data.begin(), m_data.end(), Byte (0));
+
+    m_pages.MarkAllWritten();
 }
 
 
@@ -100,6 +107,26 @@ void RamDevice::SoftReset()
 void RamDevice::PowerCycle (Prng & prng)
 {
     DramPowerOnPattern::Fill (m_data.data(), m_data.size(), prng);
+
+    m_pages.MarkAllWritten();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AttachPages
+//
+//  Registers the buffer with the bus, whose page table maps it, so every
+//  store into it marks the page written; see RamPages.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RamDevice::AttachPages (MemoryBus & bus)
+{
+    m_pages.Attach (&bus, m_data.data(), m_data.size());
 }
 
 
@@ -119,4 +146,70 @@ unique_ptr<MemoryDevice> RamDevice::Create (const DeviceConfig & config, MemoryB
     UNREFERENCED_PARAMETER (config);
     UNREFERENCED_PARAMETER (bus);
     return nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT RamDevice::SaveState (StateWriter & writer) const
+{
+    writer.BeginSection (kStateTag, kStateVersion);
+
+    writer.WriteWord  (m_start);
+    writer.WriteWord  (m_end);
+
+    m_pages.Save (writer, m_data.data(), m_data.size());
+
+    return writer.EndSection();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadState
+//
+//  Fails with ERROR_INVALID_DATA when the saved RAM covered other addresses,
+//  before any byte is read into this one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT RamDevice::LoadState (StateReader & reader)
+{
+    HRESULT   hr      = S_OK;
+    uint16_t  version = 0;
+    Word      start   = 0;
+    Word      end     = 0;
+
+
+
+    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    CHR (hr);
+
+    reader.ReadWord (start);
+    reader.ReadWord (end);
+
+    hr = reader.GetResult();
+    CHR (hr);
+
+    CBREx (start == m_start && end == m_end, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    reader.ReadBytes (m_data.data(), m_data.size());
+
+    m_pages.MarkAllWritten();
+
+    hr = reader.EndSection();
+    CHR (hr);
+
+Error:
+    return hr;
 }

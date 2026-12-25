@@ -128,7 +128,7 @@ public:
     TEST_METHOD (SetOptions_PointsAtEveryTable)
     {
         const AddressNameTables  & tables = AddressNames::Get (AddressNameOs::None);
-        DisassemblyOptions         options;
+        DisassemblyContext         options;
 
 
 

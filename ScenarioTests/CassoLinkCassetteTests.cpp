@@ -7,6 +7,7 @@
 #include "Machines/Apple2/Common/Denibblizer.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
+#include "MachineLoan.h"
 #include "MachineTime.h"
 #include "TestMachine.h"
 #include "CassoLink/CassetteLinkRig.h"
@@ -67,6 +68,8 @@ public:
 
         HRESULT  OpenCassette (const std::wstring &, const std::wstring &, std::unique_ptr<IByteStream> & outStream) override
         {
+            MachineLoan::ClaimForThisThread (m_machine);
+
             m_audio   = std::make_shared<EmulatedCassetteAudio> (m_machine);
             outStream = std::make_unique<DualCassetteByteStream> (m_audio);
             return S_OK;
@@ -190,10 +193,10 @@ public:
         rig.Type ("CALL -151\r");
         rig.Type (command);
 
-        rig.machine.GetTapeDeck().Insert (std::move (image));
-        rig.machine.GetTapeDeck().Play (*rig.machine.GetCpu()->GetBusCyclePtr());
+        rig.machine.GetTape().GetDeck().Insert (std::move (image));
+        rig.machine.GetTape().GetDeck().Play (*rig.machine.GetCpu()->GetBusCyclePtr());
         GuestWait::RunUntil (rig.machine, [&rig] () { return HasProgramStarted (rig); }, (uint64_t) ((seconds + kStartSeconds) * rig.machine.GetConfig().clockSpeed), L"the program is on the screen");
-        rig.machine.GetTapeDeck().Update (*rig.machine.GetCpu()->GetBusCyclePtr());
+        rig.machine.GetTape().GetDeck().Update (*rig.machine.GetCpu()->GetBusCyclePtr());
     }
 
 
@@ -238,6 +241,7 @@ public:
         InMemoryCassoLinkFolder            folder;
         FakeDiskFileIo                     fileIo;
         SessionSink                        sink;
+        std::optional<MachineLoan>         loan;
         std::unique_ptr<CassoLinkSession>  session;
         std::shared_ptr<LinkOperation>     read;
 
@@ -247,6 +251,7 @@ public:
         Assert::IsTrue (std::any_of (rig.disk.begin(), rig.disk.end(), [] (Byte b) { return b != 0; }), L"the disk has data");
         AssertSucceeded (rig.machine.GetDiskStore().MountFromBytes (CassetteLinkRig::kDiskSlot, 0, "", DiskFormat::Dsk, rig.disk));
 
+        loan.emplace (rig.machine);
         session = std::make_unique<CassoLinkSession> (factory, folder, fileIo, sink);
         AssertSucceeded (session->Start (MakeCassetteSettings()));
 
@@ -271,6 +276,7 @@ public:
         InMemoryCassoLinkFolder            folder;
         FakeDiskFileIo                     fileIo;
         SessionSink                        sink;
+        std::optional<MachineLoan>         loan;
         std::unique_ptr<CassoLinkSession>  session;
         std::shared_ptr<LinkOperation>     bootstrap;
         std::vector<double>                halves;
@@ -282,6 +288,7 @@ public:
         rig.Type ("CALL -151\r");
         rig.Type (command);
 
+        loan.emplace (rig.machine);
         session = std::make_unique<CassoLinkSession> (factory, folder, fileIo, sink);
         AssertSucceeded (session->StartWithBootstrap (MakeCassetteSettings(), bootstrap));
 
@@ -375,12 +382,12 @@ public:
         AssertSucceeded (rig.audio->Play (samples));
         ms = (double) samples.size() * 1000.0 / kRate;
 
-        for (double played = 0.0; played < ms && rig.machine.GetRefs().diskController->GetCurrentTrack() < kTracks; played += kStepMs)
+        for (double played = 0.0; played < ms && rig.machine.GetRefs().diskController->GetLines().GetCurrentTrack() < kTracks; played += kStepMs)
         {
             AssertSucceeded (rig.audio->Capture (kStepMs, heard));
         }
 
-        Assert::AreEqual (kTracks, rig.machine.GetRefs().diskController->GetCurrentTrack(), rig.WideScreen().c_str());
+        Assert::AreEqual (kTracks, rig.machine.GetRefs().diskController->GetLines().GetCurrentTrack(), rig.WideScreen().c_str());
         AssertSucceeded (Denibblizer::Denibblize (*rig.machine.GetDiskStore().GetImage (CassetteLinkRig::kDiskSlot, 0), DiskFormat::Dsk, written));
         Assert::IsTrue (written == expected, rig.WideScreen().c_str());
     }

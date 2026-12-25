@@ -20,7 +20,10 @@
 #include "Core/JsonWriter.h"
 #include "Core/PathResolver.h"
 #include "Config/DiskSettings.h"
+#include "Shell/AutoStatePolicy.h"
+#include "Shell/CardReconciler.h"
 #include "Shell/EmulatorShell.h"
+#include "Shell/MachineStateFile.h"
 #include "Ui/DriveWidgetState.h"
 #include "Shell/Components/ShellUpdater.h"
 #include "Core/MachineConfigSource.h"
@@ -41,6 +44,7 @@
 #include "Seams/Win32FirewallHelper.h"
 #include "Seams/Win32ProcessLauncher.h"
 #include "CassoExplorer/Model/LaunchCommand.h"
+#include "Machines/MachineDefinition.h"
 
 #pragma comment(lib, "ole32.lib")
 #pragma comment(lib, "dbghelp.lib")
@@ -214,6 +218,101 @@ static void ShowCommandLineDialog (HINSTANCE hInstance, const CommandLineOptions
 
     hr = CommandLineHelpDialog::Show (hInstance, &theme, content);
     IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsResumingAutoState
+//
+//  Whether the shell resumes the machine's automatic state at startup, by the
+//  rule EmulatorShell::ResumeAutoState applies. That machine starts with the
+//  disks in its state, so it skips the boot-disk picker. A state saved
+//  before states stored the machine's cards is deleted here, so the machine
+//  starts cold and the picker appears.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static bool IsResumingAutoState (const wstring & machineName, bool hasCommandLineMedia)
+{
+    GlobalUserPrefs       prefs;
+    Win32FileSystem       fsIo;
+    std::error_code       ec;
+    HRESULT               hr       = prefs.Load (AssetBootstrap::GetAssetBaseDirectory().wstring(), fsIo);
+    fs::path              path     = AutoStatePolicy::GetAutoStatePath (AssetBootstrap::GetStateDirectory(), machineName);
+    bool                  hasState = fs::exists (path, ec);
+    std::string           text;
+    MachineStateContents  contents;
+    MachineStateError     error;
+
+
+
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    hr = hasState ? fsIo.ReadAllText (path.wstring(), text) : E_FAIL;
+
+    if (SUCCEEDED (hr))
+    {
+        hr = MachineStateFile::Parse (std::vector<Byte> (text.begin(), text.end()), contents, error);
+
+        if (AutoStatePolicy::ShouldDeleteUnresumed (hr))
+        {
+            hasState = !fs::remove (path, ec);
+        }
+    }
+
+    return AutoStatePolicy::ShouldResumeAtStartup (prefs.autoSaveMachineState, hasCommandLineMedia, hasState);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReconcileCards
+//
+//  CardReconciler::RunForMachine for the machine starting up, before its
+//  config loads. Its dialog has no owner yet.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static HRESULT ReconcileCards (
+    HINSTANCE          hInstance,
+    const wstring    & machineName,
+    const fs::path   & configPath)
+{
+    HRESULT          hr        = S_OK;
+    GlobalUserPrefs  prefs;
+    Win32FileSystem  fsIo;
+    wstring          assetBase = AssetBootstrap::GetAssetBaseDirectory().wstring();
+    UserConfigStore  store (assetBase);
+    CassoTheme       theme;
+    string           text;
+    JsonValue        defaultJson;
+    JsonParseError   parseErr;
+    HRESULT          hrPrefs   = prefs.Load (assetBase, fsIo);
+
+
+
+    IGNORE_RETURN_VALUE (hrPrefs, S_OK);
+
+    theme = CassoTheme::MakeByName (prefs.activeTheme);
+
+    hr = MachineConfigSource::ReadConfigText (hInstance, machineName, configPath, text);
+    CHR (hr);
+
+    hr = JsonParser::Parse (text, defaultJson, parseErr);
+    CHR (hr);
+
+    hr = CardReconciler::RunForMachine (nullptr, &theme, TextEncoding::WideToNarrow (machineName), defaultJson, store, fsIo);
+    CHR (hr);
+
+Error:
+    return hr;
 }
 
 
@@ -418,6 +517,7 @@ static HRESULT LoadMachineConfig (
     HINSTANCE           hInstance,
     const wstring     & machineName,
     wstring           & inoutDisk1Path,
+    bool                isResumingAutoState,
     HWND                hwndParent,
     bool              & outUserExited,
     MachineConfig     & outConfig)
@@ -479,6 +579,11 @@ static HRESULT LoadMachineConfig (
         BAIL_OUT_IF (outUserExited, S_OK);
     }
 
+    // An update's new stock cards are merged with the user's, and a dialog
+    // appears for any conflict (FR-423).
+    hr = ReconcileCards (hInstance, machineName, configPath);
+    CHR (hr);
+
     // The user's changes to the machine are applied, so machine-level edits
     // persist across launches, matching MachineManager::SwitchMachine for an
     // in-session reboot.
@@ -487,9 +592,13 @@ static HRESULT LoadMachineConfig (
     CHRN (hr, TextEncoding::NarrowToWide (error).c_str());
 
     //  The startup form, for the drive the machine boots from, when that drive
-    //  has no image and none was given on the command line.
-    hr = RunStartupForm (hInstance, hwndParent, machineName, defaultJson, inoutDisk1Path, outConfig);
-    CHR (hr);
+    //  has no image and none was given on the command line. A machine that
+    //  resumes its automatic state skips it.
+    if (AutoStatePolicy::ShouldOfferBootDisk (!inoutDisk1Path.empty(), isResumingAutoState))
+    {
+        hr = RunStartupForm (hInstance, hwndParent, machineName, defaultJson, inoutDisk1Path, outConfig);
+        CHR (hr);
+    }
 
     // Validate disk images
     if (!inoutDisk1Path.empty())
@@ -521,9 +630,11 @@ Error:
 //
 //  --launch: a temporary copy of the user's saved machine, from --machine,
 //  else the last one selected, with the image placed on a drive the copy has
-//  or gains. Nothing here writes UserPrefs.json: the download dialog's
-//  choices aren't saved, and there is no startup form. A machine that can't
-//  take the image stops startup with the reason.
+//  or gains, and --disk2's image in drive 2. Nothing here writes
+//  UserPrefs.json: the download dialog's choices aren't saved, and there is no
+//  startup form. A machine that can't take an image stops startup with the
+//  reason. With --no-downloads there are no download dialogs, and a missing
+//  ROM the machine requires stops startup.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -532,12 +643,14 @@ static HRESULT LoadLaunchConfig (
     const CommandLineOptions::EmulatorOptions  & parsed,
     wstring                                    & outMachineName,
     wstring                                    & outDisk1Path,
+    wstring                                    & outDisk2Path,
     bool                                       & outUserExited,
     MachineConfig                              & outConfig)
 {
     HRESULT               hr        = S_OK;
     const StockMachine  * machine   = nullptr;
     wstring               image     = TextEncoding::Utf8ToWide (parsed.launch);
+    wstring               image2    = TextEncoding::Utf8ToWide (parsed.disk2);
     fs::path              configPath;
     vector<fs::path>      romSearchPaths;
     MachineConfig         saved;
@@ -570,17 +683,23 @@ static HRESULT LoadLaunchConfig (
     hasImage = fs::exists (fs::path (image));
     CBRN (hasImage, format (L"Disk image not found:\n{}", image).c_str());
 
+    hasImage = image2.empty() || fs::exists (fs::path (image2));
+    CBRN (hasImage, format (L"Disk image not found:\n{}", image2).c_str());
+
     hr = FindRomSearchPaths (outMachineName, configPath, romSearchPaths);
     CHR (hr);
 
     hrHasDisk = AssetBootstrap::HasDiskController (hInstance, outMachineName, hasDisk, error);
     IGNORE_RETURN_VALUE (hrHasDisk, S_OK);
 
-    hr = AssetBootstrap::RunStartupDownloader (hInstance, outMachineName, nullptr, romSearchPaths,
-                                               AssetBootstrap::GetAssetBaseDirectory(), hasDisk,
-                                               prefs, outUserExited, error);
-    CHRN (hr, format (L"Asset download failed:\n{}", TextEncoding::NarrowToWide (error)).c_str());
-    BAIL_OUT_IF (outUserExited, S_OK);
+    if (!parsed.noDownloads)
+    {
+        hr = AssetBootstrap::RunStartupDownloader (hInstance, outMachineName, nullptr, romSearchPaths,
+                                                   AssetBootstrap::GetAssetBaseDirectory(), hasDisk,
+                                                   prefs, outUserExited, error);
+        CHRN (hr, format (L"Asset download failed:\n{}", TextEncoding::NarrowToWide (error)).c_str());
+        BAIL_OUT_IF (outUserExited, S_OK);
+    }
 
     hr = StockMachines::LoadSavedConfig (hInstance, outMachineName, configPath, AssetBootstrap::GetAssetBaseDirectory().wstring(),
                                          romSearchPaths, saved, defaultJson, error);
@@ -588,19 +707,29 @@ static HRESULT LoadLaunchConfig (
 
     facts = DiskImageFacts::Read (fileIo, parsed.launch);
     plan  = LaunchPlacement::Place (facts, parsed.launch, *machine, saved);
+
+    if (!plan.IsRefused() && !parsed.disk2.empty())
+    {
+        LaunchPlacement::PlaceSecond (plan, DiskImageFacts::Read (fileIo, parsed.disk2), parsed.disk2, *machine);
+    }
+
     canOpen = !plan.IsRefused();
     CBRN (canOpen, plan.refusal.c_str());
 
     //  The cards and drives added to the copy may require ROMs too.
-    hr = AssetBootstrap::DownloadCardRoms (hInstance, plan.config, romSearchPaths, prefs.activeTheme, outUserExited, error);
-    CHRN (hr, format (L"Asset download failed:\n{}", TextEncoding::NarrowToWide (error)).c_str());
-    BAIL_OUT_IF (outUserExited, S_OK);
+    if (!parsed.noDownloads)
+    {
+        hr = AssetBootstrap::DownloadCardRoms (hInstance, plan.config, romSearchPaths, prefs.activeTheme, outUserExited, error);
+        CHRN (hr, format (L"Asset download failed:\n{}", TextEncoding::NarrowToWide (error)).c_str());
+        BAIL_OUT_IF (outUserExited, S_OK);
+    }
 
     hr = LaunchPlacement::ResolveFirmware (plan, machine->id, romSearchPaths, PathResolver::FindFile, error);
     CHRN (hr, format (L"Failed to load machine config:\n{}", TextEncoding::NarrowToWide (error)).c_str());
 
     outConfig    = std::move (plan.config);
     outDisk1Path = TextEncoding::Utf8ToWide (plan.disk1Path);
+    outDisk2Path = TextEncoding::Utf8ToWide (plan.disk2Path);
 
 Error:
     return hr;
@@ -850,13 +979,15 @@ static HRESULT LoadSavedMachineConfig (
     const CommandLineOptions::EmulatorOptions  & parsed,
     wstring                                    & machineName,
     wstring                                    & disk1Path,
+    bool                                         hasCommandLineMedia,
     bool                                       & userExited,
     MachineConfig                              & config)
 {
-    HRESULT  hr           = S_OK;
-    bool     hasRequested = false;
-    bool     hasEmbedded  = false;
-    bool     isKnown      = false;
+    HRESULT  hr                  = S_OK;
+    bool     hasRequested        = false;
+    bool     hasEmbedded         = false;
+    bool     isKnown             = false;
+    bool     isResumingAutoState = false;
 
 
 
@@ -913,7 +1044,9 @@ static HRESULT LoadSavedMachineConfig (
     // Load machine configuration. A user who dismissed one of the
     // startup dialogs wants out, so exit cleanly without a follow-up
     // error MessageBox.
-    hr = LoadMachineConfig (hInstance, machineName, disk1Path, nullptr, userExited, config);
+    isResumingAutoState = IsResumingAutoState (machineName, hasCommandLineMedia);
+
+    hr = LoadMachineConfig (hInstance, machineName, disk1Path, isResumingAutoState, nullptr, userExited, config);
     CHR (hr);
 
 Error:
@@ -1319,6 +1452,8 @@ extern "C" int WINAPI wCassoMain (
     noImageWatch  = parsed.noImageWatch;
 
     shell->SetImageWatchDisabled (noImageWatch);
+    shell->SetOpenDebuggerAtStart (parsed.openDebugger);
+    shell->SetSavedStateChoice (parsed.savedState);
 
     if (parsed.hasSeed)
     {
@@ -1419,7 +1554,7 @@ extern "C" int WINAPI wCassoMain (
     // saved machine boots.
     if (!parsed.launch.empty())
     {
-        hr = LoadLaunchConfig (hInstance, parsed, machineName, disk1Path, userExited, config);
+        hr = LoadLaunchConfig (hInstance, parsed, machineName, disk1Path, disk2Path, userExited, config);
     }
     else if (!parsed.open.empty() || !parsed.choose.empty())
     {
@@ -1427,7 +1562,9 @@ extern "C" int WINAPI wCassoMain (
     }
     else
     {
-        hr = LoadSavedMachineConfig (hInstance, parsed, machineName, disk1Path, userExited, config);
+        hr = LoadSavedMachineConfig (hInstance, parsed, machineName, disk1Path,
+                                     !disk1Path.empty() || !disk2Path.empty() || !tapePath.empty(),
+                                     userExited, config);
     }
 
     CHR (hr);

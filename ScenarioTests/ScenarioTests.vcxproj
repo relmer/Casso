@@ -100,7 +100,7 @@
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
-      <AdditionalDependencies>winhttp.lib;wintrust.lib;crypt32.lib;runtimeobject.lib;bcrypt.lib;version.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>d3d11.lib;winhttp.lib;wintrust.lib;crypt32.lib;runtimeobject.lib;bcrypt.lib;version.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(VCInstallDir)Auxiliary\VS\UnitTest\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
@@ -118,7 +118,7 @@
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
-      <AdditionalDependencies>winhttp.lib;wintrust.lib;crypt32.lib;runtimeobject.lib;bcrypt.lib;version.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>d3d11.lib;winhttp.lib;wintrust.lib;crypt32.lib;runtimeobject.lib;bcrypt.lib;version.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <AdditionalLibraryDirectories>$(VCInstallDir)Auxiliary\VS\UnitTest\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
@@ -136,7 +136,7 @@
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
-      <AdditionalDependencies>winhttp.lib;wintrust.lib;crypt32.lib;runtimeobject.lib;bcrypt.lib;version.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>d3d11.lib;winhttp.lib;wintrust.lib;crypt32.lib;runtimeobject.lib;bcrypt.lib;version.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(VCInstallDir)Auxiliary\VS\UnitTest\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
@@ -154,12 +154,15 @@
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
-      <AdditionalDependencies>winhttp.lib;wintrust.lib;crypt32.lib;runtimeobject.lib;bcrypt.lib;version.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>d3d11.lib;winhttp.lib;wintrust.lib;crypt32.lib;runtimeobject.lib;bcrypt.lib;version.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <AdditionalLibraryDirectories>$(VCInstallDir)Auxiliary\VS\UnitTest\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
+  <ItemGroup>
+    <ResourceCompile Include="..\UnitTest\EmuTests\MachineConfigs.rc" />
+  </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Pch.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>
@@ -167,6 +170,9 @@
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'">Create</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="AutoStateSafetyTests.cpp" />
+    <ClCompile Include="CDebugFixtureTests.cpp" />
+    <ClCompile Include="CSourceDebuggingTests.cpp" />
     <ClCompile Include="BootRuleHarnessTests.cpp" />
     <ClCompile Include="BootScoreTests.cpp" />
     <ClCompile Include="ThumbnailStoreFileTests.cpp" />
@@ -175,6 +181,7 @@
     <ClCompile Include="DisassemblerCorpusTests.cpp" />
     <ClCompile Include="InspectorPerformanceTests.cpp" />
     <ClCompile Include="EmulationPerformanceTests.cpp" />
+    <ClCompile Include="HardDiskStateTimingTests.cpp" />
     <ClCompile Include="IdleDevicePerformanceTests.cpp" />
     <ClCompile Include="..\UnitTest\Dxui\MockDxuiPainter.cpp" />
     <ClCompile Include="GutenbergTests.cpp" />
@@ -219,7 +226,27 @@
     <ClCompile Include="SiderChdTests.cpp" />
     <ClCompile Include="FileTypeFixtureTests.cpp" />
     <ClCompile Include="DurableCommitFileTests.cpp" />
+    <ClCompile Include="FolderWatcherTests.cpp" />
+    <ClCompile Include="HostAccessJunctionTests.cpp" />
     <ClCompile Include="SharedPrefsFileTests.cpp" />
+    <ClCompile Include="GuestVisibleBlankTrackTests.cpp" />
+    <ClCompile Include="GuestVisibleNibWriteTests.cpp" />
+    <ClCompile Include="NibbleGuestRewriteTests.cpp" />
+    <ClCompile Include="LongPathDiskTests.cpp" />
+    <ClCompile Include="IdleHistoryRateTests.cpp" />
+    <ClCompile Include="HistoryRateTests.cpp" />
+    <ClCompile Include="LongRunReplayTests.cpp" />
+    <ClCompile Include="DebugEventReplayRateTests.cpp" />
+    <ClCompile Include="TraceReplayRateTests.cpp" />
+    <ClCompile Include="Disk2SectorEventTests.cpp" />
+    <ClCompile Include="DiskBreakpointMachineTests.cpp" />
+    <ClCompile Include="ReverseDiskWriteTests.cpp" />
+    <ClCompile Include="DiskReadProbeTests.cpp" />
+    <ClCompile Include="DebugEventLogRebuildTests.cpp" />
+    <ClCompile Include="MusicDemoReplayTests.cpp" />
+    <ClCompile Include="DebugEventLogScrollTests.cpp" />
+    <ClCompile Include="IoLogCostTests.cpp" />
+    <ClCompile Include="MachineStateCompatibilityTests.cpp" />
     <ClCompile Include="RealPascalCpmDiskTests.cpp" />
     <ClCompile Include="CassoLinkDosProbeTests.cpp" />
     <ClCompile Include="CassoLinkSessionScenarioTests.cpp" />
@@ -230,7 +257,26 @@
     <ClCompile Include="HostFirewallTests.cpp" />
     <ClCompile Include="GuestVisibleKermitTests.cpp" />
     <ClCompile Include="GuestVisiblePascalTests.cpp" />
+    <ClCompile Include="AppleMouseTests.cpp" />
+    <ClCompile Include="BackwardsCompatTests.cpp" />
+    <ClCompile Include="CrtPostProcessTests.cpp" />
+    <ClCompile Include="CycleReferenceTests.cpp" />
+    <ClCompile Include="DebuggerCommandsDocTests.cpp" />
+    <ClCompile Include="DiskAudioFetchTests.cpp" />
+    <ClCompile Include="DiskReadbackTests.cpp" />
+    <ClCompile Include="DormannIntegrationTests.cpp" />
+    <ClCompile Include="DriveAudioMixerMechanismTests.cpp" />
+    <ClCompile Include="DriveStatusStressTests.cpp" />
+    <ClCompile Include="EmuIntegrationTests.cpp" />
+    <ClCompile Include="MachineConfigTests.cpp" />
+    <ClCompile Include="MerlinListingSymbolTableTests.cpp" />
+    <ClCompile Include="PathResolverTests.cpp" />
+    <ClCompile Include="PrinterCardTests.cpp" />
+    <ClCompile Include="Win32DiskFileIoTests.cpp" />
+    <ClCompile Include="Win32ImageWatcherTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\GoldenImage.cpp" />
     <ClCompile Include="..\UnitTest\ModuleSetup.cpp" />
+    <ClCompile Include="..\UnitTest\TestSystemState.cpp" />
     <ClCompile Include="..\UnitTest\EhmTestHelper.cpp" />
     <ClCompile Include="..\UnitTest\ThreadCpuTime.cpp" />
     <ClCompile Include="..\UnitTest\Dxui\MockDxuiTextRenderer.cpp" />
@@ -240,8 +286,12 @@
     <ClCompile Include="..\UnitTest\EmuTests\FileMapTestImages.cpp" />
     <ClCompile Include="..\UnitTest\Inspector\RepairFixtures.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\GuestSession.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\InlineWorkQueue.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\OwnerThreadStandIn.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\EmbeddedMachineJson.cpp" />
+    <ClCompile Include="ExeManifestTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\TestMachine.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\FixtureRomSource.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\KeystrokeInjector.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\MachineIdle.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\TextScreenScraper.cpp" />
@@ -269,6 +319,7 @@
     <ClInclude Include="EmulatorLink.h" />
     <ClInclude Include="SiderCommandLog.h" />
     <ClInclude Include="PacedRun.h" />
+    <ClInclude Include="MachineLoan.h" />
     <ClInclude Include="MachineTime.h" />
     <ClInclude Include="GuestWait.h" />
     <ClInclude Include="ParallelRun.h" />

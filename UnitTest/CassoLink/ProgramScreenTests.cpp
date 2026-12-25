@@ -64,7 +64,7 @@ public:
 
 
 
-        rig.machine.RunCycles (kSettleCycles);
+        rig.machine.GetRunner().RunCycles (kSettleCycles);
 
         text = TextScreenScraper::Scrape40 (rig.machine.GetMemoryBus(), 0x0400)[(size_t) row];
         return text.substr (0, text.find_last_not_of (' ') + 1);
@@ -186,7 +186,7 @@ public:
 
         AssertSucceeded (rig.host->SetSpeed (kFastControl));
         AssertSucceeded (rig.host->SetColumns (true));
-        rig.machine.RunCycles (kSettleCycles);
+        rig.machine.GetRunner().RunCycles (kSettleCycles);
 
         for (const Cell & cell : kCells)
         {
@@ -262,7 +262,7 @@ public:
         rig.host->SetProgress (0, 100);
         AssertSucceeded (rig.host->ReadSectors (2, kCatalogTrack, sector, data, status));
 
-        rig.machine.RunCycles (kGoneCycles);
+        rig.machine.GetRunner().RunCycles (kGoneCycles);
         AssertRow (rig, kRowBar2, "", L"with the PC gone");
     }
 
@@ -304,18 +304,18 @@ public:
 
         AssertSucceeded (rig.host->SetSpeed (kFastControl));
         AssertSucceeded (rig.host->SendSessionScreen (true, 0, { "Full Send", "Sent 21   Dup 2   Bad 2" }));
-        rig.machine.RunCycles (kSettleCycles);
+        rig.machine.GetRunner().RunCycles (kSettleCycles);
 
         //  A Wait for key from the first CE, which closes before a key is pressed.
         AssertSucceeded (CassoLinkCodec::Encode (CassoLinkCodec::kWaitForKey, prompt, packet));
         AssertSucceeded (rig.stream->Write (packet.data(), packet.size()));
-        rig.machine.RunCycles (kWaitCycles);
+        rig.machine.GetRunner().RunCycles (kWaitCycles);
 
         rig.host = std::make_unique<CassoLinkHost> (rig.stream, rig.folder, [] () { return std::array<Byte, 4> {}; });
 
         AssertSucceeded (rig.host->SetColumns (true));
         Assert::AreEqual (S_OK, rig.host->ClearSessionScreen(), L"a Ready reports the standard screen");
-        rig.machine.RunCycles (kSettleCycles);
+        rig.machine.GetRunner().RunCycles (kSettleCycles);
 
         keys = TextScreenScraper::Scrape (rig.machine)[(size_t) kRowKeys];
         head = TextScreenScraper::Scrape (rig.machine)[(size_t) kRowHistoryTitle];

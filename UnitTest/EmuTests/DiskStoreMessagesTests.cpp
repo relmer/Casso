@@ -296,20 +296,6 @@ public:
     }
 
 
-    TEST_METHOD (FormatDiscardedWritesMessage_GivesBothPathsAndSaysTheChangesAreGone)
-    {
-        wstring  message = DiskStoreMessages::FormatDiscardedWritesMessage ("C:\\disks\\Work.dsk",
-                                                                            "C:\\disks\\Work copy.dsk",
-                                                                            E_ACCESSDENIED);
-
-
-
-        Assert::IsTrue (message.find (L"C:\\disks\\Work.dsk") != wstring::npos);
-        Assert::IsTrue (message.find (L"C:\\disks\\Work copy.dsk") != wstring::npos);
-        Assert::IsTrue (message.find (L"cannot be recovered") != wstring::npos, message.c_str());
-    }
-
-
     TEST_METHOD (FormatSalvageFailedMessage_SaysTheOriginalIsUntouched)
     {
         wstring  message = DiskStoreMessages::FormatSalvageFailedMessage ("C:\\disks\\Bad.salvaged.woz");

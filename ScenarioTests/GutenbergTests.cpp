@@ -58,7 +58,7 @@ public:
     static void Press (TestMachine & machine, Byte key)
     {
         SharedBoot::Press (machine, key);
-        machine.RunCycles (kKeyCycles);
+        machine.GetRunner().RunCycles (kKeyCycles);
     }
 
 

@@ -3,6 +3,9 @@
 #include "Devices/Floppy35/IDiskDriveBus.h"
 #include "Devices/Floppy35/Iwm.h"
 
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
+
 
 
 
@@ -15,6 +18,11 @@ static constexpr Byte  s_kEnableBit    = 0x20;
 static constexpr Byte  s_kEmptyBit     = 0x80;
 static constexpr Byte  s_kNoUnderrun   = 0x40;
 static constexpr Byte  s_kLowBits      = 0x3F;
+static constexpr int   s_kIsmReadBit   = 0x08;
+static constexpr int   s_kIsmRegMask   = 0x07;
+static constexpr int   s_kIsmParam     = 3;
+static constexpr int   s_kIsmPhase     = 4;
+static constexpr int   s_kIsmModeRead  = 6;
 static constexpr Byte  s_kTopBit       = 0x80;
 
 
@@ -43,7 +51,7 @@ Byte Iwm::Access (int offset, bool isWrite, Byte value, uint64_t nowNs)
         return AccessIsm (offset, isWrite, value);
     }
 
-    SetSwitch ((offset >> 1) & 7, (offset & 1) != 0, nowNs);
+    SetSwitch (offset, nowNs);
 
     //  With Q6 on and Q7 off, the IWM is out of the read state: the shift
     //  register is cleared, nothing shifts in (MoveCell), and the next
@@ -79,23 +87,19 @@ Byte Iwm::Access (int offset, bool isWrite, Byte value, uint64_t nowNs)
 //  AccessIsm
 //
 //  The SWIM's ISM registers. Registers this model doesn't implement read
-//  as zero and ignore writes.
+//  as zero and ignore writes. A read of the parameter RAM advances its
+//  counter.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 Byte Iwm::AccessIsm (int offset, bool isWrite, Byte value)
 {
-    constexpr int   kReadBit     = 0x08;
-    constexpr int   kRegMask     = 0x07;
-    constexpr int   kParam       = 3;
-    constexpr int   kPhase       = 4;
     constexpr int   kModeZeros   = 6;
     constexpr int   kModeOnes    = 7;
-    constexpr int   kModeRead    = 6;
     constexpr Byte  kLevelMask   = 0x0F;
     constexpr int   kOutputShift = 4;
-    int             reg          = offset & kRegMask;
-    bool            isRead       = (offset & kReadBit) != 0;
+    int             reg          = offset & s_kIsmRegMask;
+    bool            isRead       = (offset & s_kIsmReadBit) != 0;
     Byte            result       = 0;
     Byte            levels       = 0;
 
@@ -103,18 +107,11 @@ Byte Iwm::AccessIsm (int offset, bool isWrite, Byte value)
 
     if (isRead && !isWrite)
     {
-        if (reg == kParam)
+        result = ReadIsmRegister (reg);
+
+        if (reg == s_kIsmParam)
         {
-            result = m_param[m_paramIndex];
             m_paramIndex = (m_paramIndex + 1) % kParamBytes;
-        }
-        else if (reg == kPhase)
-        {
-            result = m_ismPhase;
-        }
-        else if (reg == kModeRead)
-        {
-            result = m_ismMode;
         }
 
         return result;
@@ -125,12 +122,12 @@ Byte Iwm::AccessIsm (int offset, bool isWrite, Byte value)
         return result;
     }
 
-    if (reg == kParam)
+    if (reg == s_kIsmParam)
     {
         m_param[m_paramIndex] = value;
         m_paramIndex          = (m_paramIndex + 1) % kParamBytes;
     }
-    else if (reg == kPhase)
+    else if (reg == s_kIsmPhase)
     {
         m_ismPhase = value;
         levels     = (Byte) (value & (value >> kOutputShift) & kLevelMask);
@@ -150,6 +147,153 @@ Byte Iwm::AccessIsm (int offset, bool isWrite, Byte value)
     }
 
     return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadIsmRegister
+//
+//  An ISM register's byte, without the read's change to the parameter
+//  counter.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte Iwm::ReadIsmRegister (int reg) const
+{
+    return (reg == s_kIsmParam)    ? m_param[m_paramIndex]
+         : (reg == s_kIsmPhase)    ? m_ismPhase
+         : (reg == s_kIsmModeRead) ? m_ismMode
+         :                           (Byte) 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetSwitches
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Iwm::SwitchState Iwm::GetSwitches() const
+{
+    SwitchState  state;
+
+
+
+    state.q6           = m_q6;
+    state.q7           = m_q7;
+    state.isEnabled    = m_enabled;
+    state.isOffPending = m_motorOffPending;
+    state.drive        = m_driveSelect;
+    state.phases       = m_phases;
+
+    return state;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetSwitchesAfter
+//
+//  The switch at an offset applied to a copy of the switches. After the
+//  enable switch goes off, the drive is enabled for the timer's delay unless
+//  the mode's timer bit is set. In the SWIM's ISM mode no switch moves.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Iwm::SwitchState Iwm::GetSwitchesAfter (int offset) const
+{
+    int          sw     = (offset >> 1) & 7;
+    bool         on     = (offset & 1) != 0;
+    SwitchState  state  = GetSwitches();
+
+
+
+    if (m_ism)
+    {
+        return state;
+    }
+
+    if (sw < s_kSwitchEnable)
+    {
+        state.phases[(size_t) sw] = on;
+        state.isDriveMoved        = m_phases[(size_t) sw] != on;
+    }
+    else if (sw == s_kSwitchEnable)
+    {
+        if (on)
+        {
+            state.isEnabled    = true;
+            state.isOffPending = false;
+        }
+        else if (!IsMotorSwitchOn())
+        {
+            //  Already off: the timer starts only when the switch turns off.
+        }
+        else if ((m_mode & kModeNoTimer) == 0)
+        {
+            state.isOffPending   = true;
+            state.isTimerStarted = true;
+        }
+        else
+        {
+            state.isEnabled = false;
+        }
+    }
+    else if (sw == s_kSwitchSelect)
+    {
+        state.drive = on ? 1 : 0;
+    }
+    else if (sw == s_kSwitchQ6)
+    {
+        state.q6 = on;
+    }
+    else
+    {
+        state.q7 = on;
+    }
+
+    return state;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryPeekAccess
+//
+//  The register Q6 and Q7 select after the switch, from the same reads an
+//  access makes, with their changes discarded.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Iwm::TryPeekAccess (int offset, Byte & value) const
+{
+    RegisterRead  read;
+
+
+
+    if (m_ism)
+    {
+        value = ((offset & s_kIsmReadBit) != 0) ? ReadIsmRegister (offset & s_kIsmRegMask) : (Byte) 0;
+        return true;
+    }
+
+    read  = EvaluateRegister (GetSwitchesAfter (offset));
+    value = read.value;
+
+    return read.isKnown;
 }
 
 
@@ -318,61 +462,45 @@ void Iwm::Reset()
 //
 //  SetSwitch
 //
-//  After the enable switch goes off, the drive is enabled for the timer's
-//  delay unless the mode's timer bit is set. Setting Q7 with the drive enabled starts a write.
+//  Moves the switches as GetSwitchesAfter works them out. Setting Q7 with
+//  the drive enabled starts a write.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Iwm::SetSwitch (int sw, bool on, uint64_t nowNs)
+void Iwm::SetSwitch (int offset, uint64_t nowNs)
 {
-    if (sw < s_kSwitchEnable)
+    int          sw    = (offset >> 1) & 7;
+    SwitchState  after = GetSwitchesAfter (offset);
+
+
+
+    if (after.q7 && !m_q7)
     {
-        m_phases[(size_t) sw] = on;
+        m_bufferFull = false;
+        m_writeBits  = 0;
+        m_underrun   = false;
+    }
+
+    if (after.isTimerStarted)
+    {
+        m_motorOffAt = nowNs + kMotorOffNs;
+    }
+
+    m_phases          = after.phases;
+    m_enabled         = after.isEnabled;
+    m_motorOffPending = after.isOffPending;
+    m_driveSelect     = after.drive;
+    m_q6              = after.q6;
+    m_q7              = after.q7;
+
+    if (sw < s_kSwitchEnable || sw == s_kSwitchSelect)
+    {
         UpdatePhases();
     }
-    else if (sw == s_kSwitchEnable)
-    {
-        if (on)
-        {
-            m_enabled         = true;
-            m_motorOffPending = false;
-        }
-        else if (!IsMotorSwitchOn())
-        {
-            //  Already off: the timer starts only when the switch turns off.
-        }
-        else if ((m_mode & kModeNoTimer) == 0)
-        {
-            m_motorOffPending = true;
-            m_motorOffAt      = nowNs + kMotorOffNs;
-        }
-        else
-        {
-            m_enabled = false;
-        }
 
+    if (sw == s_kSwitchEnable || sw == s_kSwitchSelect)
+    {
         UpdateEnables();
-    }
-    else if (sw == s_kSwitchSelect)
-    {
-        m_driveSelect = on ? 1 : 0;
-        UpdatePhases();
-        UpdateEnables();
-    }
-    else if (sw == s_kSwitchQ6)
-    {
-        m_q6 = on;
-    }
-    else
-    {
-        if (on && !m_q7)
-        {
-            m_bufferFull = false;
-            m_writeBits  = 0;
-            m_underrun   = false;
-        }
-
-        m_q7 = on;
     }
 }
 
@@ -384,41 +512,79 @@ void Iwm::SetSwitch (int sw, bool on, uint64_t nowNs)
 //
 //  ReadRegister
 //
-//  In async mode a valid read, one with bit 7 set, clears the data register
-//  14 clocks later. A second read in that time returns the same byte.
+//  EvaluateRegister's byte, with its change made. In async mode a valid
+//  read, one with bit 7 set, clears the data register 14 clocks later. A
+//  second read in that time returns the same byte.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 Byte Iwm::ReadRegister (uint64_t nowNs)
 {
-    IDiskDriveBus  * drive = GetSelected();
-    Byte             value = 0xFF;
+    RegisterRead  read = EvaluateRegister (GetSwitches());
 
 
 
-    if (!m_q7 && !m_q6)
+    if (read.isDataTaken && !m_isClearPending)
     {
-        if (m_enabled)
-        {
-            value = m_data;
+        m_isClearPending = true;
+        m_clearAt        = nowNs + kClearNs;
+    }
 
-            if ((m_mode & kModeAsync) != 0 && (m_data & s_kTopBit) != 0 && !m_isClearPending)
-            {
-                m_isClearPending = true;
-                m_clearAt        = nowNs + kClearNs;
-            }
+    return read.value;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EvaluateRegister
+//
+//  A read of the register Q6 and Q7 select, with the switches as they are
+//  after an access. An asynchronous read of a finished byte takes it out of
+//  the data register. Starting a write empties the handshake register's
+//  buffer and underrun. A status read is unknown when the access moves a
+//  phase or selects another drive, since the drive's sense line follows
+//  both.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Iwm::RegisterRead Iwm::EvaluateRegister (const SwitchState & after) const
+{
+    IDiskDriveBus  * drive    = m_drives[(size_t) after.drive];
+    bool             isSame   = after.drive == m_driveSelect || m_drives[(size_t) m_driveSelect] == drive;
+    bool             isFresh  = after.q7 && !m_q7;
+    bool             isFull   = m_bufferFull && !isFresh;
+    bool             isUnder  = m_underrun && !isFresh;
+    RegisterRead     read;
+
+
+
+    if (!after.q7 && !after.q6)
+    {
+        if (after.isEnabled)
+        {
+            read.value       = m_data;
+            read.isDataTaken = (m_mode & kModeAsync) != 0 && (m_data & s_kTopBit) != 0;
         }
     }
-    else if (!m_q7 && m_q6)
+    else if (!after.q7 && after.q6)
     {
-        value = (Byte) (((drive == nullptr || drive->GetSense()) ? s_kSenseBit : 0) | (m_enabled ? s_kEnableBit : 0) | (m_mode & kModeMask));
+        read.isKnown = !after.isDriveMoved && isSame;
+
+        if (read.isKnown)
+        {
+            read.value = (Byte) (((drive == nullptr || drive->GetSense()) ? s_kSenseBit : 0) |
+                                 (after.isEnabled ? s_kEnableBit : 0) | (m_mode & kModeMask));
+        }
     }
-    else if (m_q7 && !m_q6)
+    else if (after.q7 && !after.q6)
     {
-        value = (Byte) ((m_bufferFull ? 0 : s_kEmptyBit) | (m_underrun ? 0 : s_kNoUnderrun) | s_kLowBits);
+        read.value = (Byte) ((isFull ? 0 : s_kEmptyBit) | (isUnder ? 0 : s_kNoUnderrun) | s_kLowBits);
     }
 
-    return value;
+    return read;
 }
 
 
@@ -625,4 +791,118 @@ void Iwm::UpdateEnables()
     {
         GetSelected()->SetEnabled (m_enabled);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Iwm::SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Iwm::SaveState (StateWriter & writer, uint64_t nowNs) const
+{
+    writer.WriteBool   (m_phases[0]);
+    writer.WriteBool   (m_phases[1]);
+    writer.WriteBool   (m_phases[2]);
+    writer.WriteBool   (m_phases[3]);
+    writer.WriteBool   (m_enabled);
+    writer.WriteBool   (m_motorOffPending);
+    writer.WriteUInt64 (m_motorOffAt);
+    writer.WriteUInt32 (static_cast<uint32_t> (m_driveSelect));
+    writer.WriteBool   (m_q6);
+    writer.WriteBool   (m_q7);
+    writer.WriteByte   (m_mode);
+    writer.WriteByte   (m_data);
+    writer.WriteByte   (m_shift);
+    writer.WriteBool   (m_isUpdatePending);
+    writer.WriteUInt64 (m_updateAt);
+    writer.WriteBool   (m_isClearPending);
+    writer.WriteUInt64 (m_clearAt);
+    writer.WriteBool   (m_hasFreshByte);
+    writer.WriteByte   (m_freshByte);
+    writer.WriteByte   (m_writeBuffer);
+    writer.WriteBool   (m_bufferFull);
+    writer.WriteUInt32 (static_cast<uint32_t> (m_writeBits));
+    writer.WriteBool   (m_underrun);
+    writer.WriteUInt64 (nowNs - m_lastNs);
+    writer.WriteUInt64 (m_cellCarryNs);
+    writer.WriteBool   (m_ism);
+    writer.WriteByte   (m_ismHistory);
+    writer.WriteByte   (m_ismMode);
+    writer.WriteByte   (m_ismPhase);
+    writer.WriteUInt64 (static_cast<uint64_t> (m_paramIndex));
+    writer.WriteBytes  (m_param.data(), m_param.size());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Iwm::LoadState
+//
+//  A drive select or parameter index past the chip's is bad data.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Iwm::LoadState (StateReader & reader, uint64_t nowNs)
+{
+    HRESULT   hr          = S_OK;
+    uint32_t  driveSelect = 0;
+    uint32_t  writeBits   = 0;
+    uint64_t  paramIndex  = 0;
+    uint64_t  lastNsAgo   = 0;
+
+
+
+    reader.ReadBool   (m_phases[0]);
+    reader.ReadBool   (m_phases[1]);
+    reader.ReadBool   (m_phases[2]);
+    reader.ReadBool   (m_phases[3]);
+    reader.ReadBool   (m_enabled);
+    reader.ReadBool   (m_motorOffPending);
+    reader.ReadUInt64 (m_motorOffAt);
+    reader.ReadUInt32 (driveSelect);
+    reader.ReadBool   (m_q6);
+    reader.ReadBool   (m_q7);
+    reader.ReadByte   (m_mode);
+    reader.ReadByte   (m_data);
+    reader.ReadByte   (m_shift);
+    reader.ReadBool   (m_isUpdatePending);
+    reader.ReadUInt64 (m_updateAt);
+    reader.ReadBool   (m_isClearPending);
+    reader.ReadUInt64 (m_clearAt);
+    reader.ReadBool   (m_hasFreshByte);
+    reader.ReadByte   (m_freshByte);
+    reader.ReadByte   (m_writeBuffer);
+    reader.ReadBool   (m_bufferFull);
+    reader.ReadUInt32 (writeBits);
+    reader.ReadBool   (m_underrun);
+    reader.ReadUInt64 (lastNsAgo);
+    reader.ReadUInt64 (m_cellCarryNs);
+    reader.ReadBool   (m_ism);
+    reader.ReadByte   (m_ismHistory);
+    reader.ReadByte   (m_ismMode);
+    reader.ReadByte   (m_ismPhase);
+    reader.ReadUInt64 (paramIndex);
+    reader.ReadBytes  (m_param.data(), m_param.size());
+
+    hr = reader.GetResult();
+    CHR (hr);
+
+    //  A byte shifting out has at most 8 bits left.
+    CBREx (driveSelect < kDrives && paramIndex < kParamBytes && writeBits <= 8, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    m_driveSelect = static_cast<int> (driveSelect);
+    m_writeBits   = static_cast<int> (writeBits);
+    m_paramIndex  = static_cast<size_t> (paramIndex);
+    m_lastNs      = nowNs - lastNsAgo;
+
+Error:
+    return hr;
 }

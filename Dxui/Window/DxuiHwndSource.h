@@ -16,6 +16,7 @@ class IDxuiHostClient;
 class DxuiCaptionBar;
 struct DxuiTitleChip;
 class DxuiTooltip;
+struct DxuiTypographySpec;
 
 // Opaque declaration rather than including IDxuiHostClient.h: this header keeps
 // the client interface to a forward declaration (it only ever holds a pointer),
@@ -50,6 +51,15 @@ enum class DxuiWindowPlacement
     CenteredOnOwner,   // centered on the owner's frame -- where a modal belongs
     CenteredOnScreen,  // centered on the work area, for a window with no owner to sit near
     BelowAnchorRect,   // centered below placementAnchorRectPx, lifted and shifted only enough to fit
+};
+
+
+//  What FitWindowToWorkArea may change. A DPI change can arrive in the middle
+//  of a drag across monitors, where moving the window would fight the user.
+enum class DxuiWorkAreaFit
+{
+    SizeAndPosition,   // no larger than the work area, and inside it
+    SizeOnly,          // no larger than the work area, top-left kept
 };
 
 
@@ -135,6 +145,7 @@ public:
         HWND                     ownerHwnd        = nullptr;
         bool                     borderless       = true;
         bool                     resizable        = true;
+        bool                     frameless        = false;   // no frame at all: the client area is the whole window
         bool                     roundedCorners   = true;
         bool                     darkMode         = true;
         DxuiHwndSourceBackdrop   backdrop         = DxuiHwndSourceBackdrop::Mica;
@@ -243,6 +254,11 @@ public:
         // that wants it focused shows it with an activating Show().
         bool                     createNoActivate         = false;
 
+        // When true, the window is a tool window (WS_EX_TOOLWINDOW): it has
+        // no taskbar button and is left out of Alt+Tab, as a floating pane
+        // owned by its main window is. Default false = an app window.
+        bool                     toolWindow               = false;
+
         // Where the window opens. The owner-relative modes need a window
         // to measure against and degrade to CenteredOnScreen without one.
         // Ignored when useInitialWindowRectPx supplies a placement
@@ -293,6 +309,71 @@ public:
     //  `work`. A size that already fits comes back unchanged.
     //
     static SIZE   FitSizeToWorkArea (const SIZE & windowSizePx, const RECT & work);
+
+    //
+    //  Pure placement geometry (no Win32 calls, so it is unit-tested
+    //  directly). The visible frame FitWindowToWorkArea moves a window to:
+    //  `visible` reduced to the work area on each axis, and then, for
+    //  SizeAndPosition, moved the minimum needed to sit inside it.
+    //
+    static RECT   FitVisibleRectToWorkArea (const RECT & visible, const RECT & work, DxuiWorkAreaFit fit);
+
+    //
+    //  Pure placement geometry (no Win32 calls, so it is unit-tested
+    //  directly). Reduces `info`'s minimum track size to the work area plus
+    //  the window's invisible `border`, so no minimum, the application's or
+    //  the system's, keeps a window larger than the screen it is on. The
+    //  maximum is left alone: maximizing is clamped to it, and a maximized
+    //  window overhangs the work area by its frame.
+    //
+    static void   ClampMinTrackToWorkArea (MINMAXINFO & info, const RECT & work, const RECT & border);
+
+    //
+    //  Pure placement geometry (no Win32 calls, so it is unit-tested
+    //  directly). The rect a window takes on a DPI change: `newMonitor` for a
+    //  window that covered `oldMonitor` exactly, so fullscreen stays
+    //  fullscreen, and `suggested` for any other.
+    //
+    static RECT   GetDpiChangeRect (const RECT & window, const RECT & oldMonitor, const RECT & suggested, const RECT & newMonitor);
+
+    //
+    //  NO WINDOW IS EVER LARGER THAN ITS MONITOR'S WORK AREA. Reduces the
+    //  window to the work area on each axis, then shifts it inside, in one
+    //  SetWindowPos; a window that already fits is left alone. Content that
+    //  does not fit the result scrolls, which is the only remedy that keeps
+    //  the whole frame reachable.
+    //
+    //  Every path that sizes a window ends here: creation, a restored
+    //  placement, and the rect Windows suggests on a DPI change, which
+    //  scales a window by the ratio of the two monitors and so can hand
+    //  back one larger than the screen it just arrived on.
+    //
+    //  A minimum track size never holds a window larger than this: every
+    //  window's minimum yields to its monitor's work area (see
+    //  ClampMinTrackToWorkArea), since WM_GETMINMAXINFO outranks
+    //  SetWindowPos.
+    //
+    //  Maximized, minimized and fullscreen windows are left alone: the first
+    //  two are sized by Windows, and fullscreen covers the taskbar by design.
+    //
+    static void   FitWindowToWorkArea (HWND hwnd, DxuiWorkAreaFit fit = DxuiWorkAreaFit::SizeAndPosition);
+
+    //
+    //  The window's rect in screen pixels, its fit to the work area, and the
+    //  mouse capture. A host with no window has a rect and a capture flag
+    //  instead, and fits the rect to the work area the reader returns for it,
+    //  or to a 1920x1080 area at the origin without a reader. A test moves
+    //  and captures such a window with no call to the system.
+    //
+    using WorkAreaReader = std::function<RECT (const RECT & windowRectPx)>;
+
+    RECT  GetWindowRectPx   () const;
+    void  SetWindowRectPx   (const RECT & rectPx);
+    void  FitToWorkArea     (DxuiWorkAreaFit fit);
+    void  SetWorkAreaReader (WorkAreaReader reader) { m_readWorkArea = std::move (reader); }
+    void  CaptureMouse      ();
+    void  ReleaseMouse      ();
+    bool  HasMouseCapture   () const;
 
     //
     //  Which side of the owner PlaceBesideOwner tries first. The other
@@ -398,6 +479,14 @@ public:
     bool                GetNcSystemButtonRectPx (POINT screenPx, RECT & outClientPx) const;
     void                SetTheme                (const IDxuiTheme * theme);
     const IDxuiTheme  * GetTheme                () const { return m_theme; }
+
+    //  The theme's typography, attached to the window so the window, its
+    //  popups and the windows it owns draw in it.
+    const DxuiTextRenderer::Typography &  GetTypography () const { return m_typography; }
+
+    //  Sets a typography's body face, glow and glyph color from a theme's
+    //  spec. A spec without font bytes is the system face.
+    static void  ApplyTypographySpec (const DxuiTypographySpec & spec, DxuiTextRenderer::Typography & typography);
 
     //  The one menu this window raises for a right-click, created on first
     //  use. Owned here so every context menu in the window shares one popup
@@ -563,6 +652,14 @@ public:
     void          SetDpiForTest              (UINT dpi) { m_scaler.SetDpi (dpi); }
     void          RelayoutRootForTest        (const RECT & clientPx) { MaybeRelayoutRoot (clientPx); }
 
+    //  The overlay pass, with a painter and text renderer of the test's:
+    //  false when no overlay is up, otherwise true once its paint has run.
+    bool          PaintOverlayForTest        (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme);
+
+    //  A message to the client as the window procedure passes it: whether
+    //  the client took it.
+    bool          SendClientMessageForTest   (UINT msg, WPARAM wp, LPARAM lp) { LRESULT  result = 0; return DispatchClientMessage (msg, wp, lp, result); }
+
     //
     //  Shared-device accessors. Full-ownership mode creates the D3D11
     //  device, immediate context, and DXGI flip-discard swap chain on
@@ -637,6 +734,24 @@ public:
     void  SetOverlayHooks  (std::function<bool()> isActive,
                             std::function<void(IDxuiPainter &, IDxuiTextRenderer &, const IDxuiTheme &)> paint);
 
+    //  A layer above the page that is not modal -- e.g. a docked pane slid
+    //  out over the others. It gets its own fill+text flush after the page's
+    //  and before any modal overlay's; input is the window's to route as ever.
+    void  SetTopLayerHooks (std::function<bool()> isActive,
+                            std::function<void(IDxuiPainter &, IDxuiTextRenderer &, const IDxuiTheme &)> paint);
+
+    //  What a drag shows over the window -- a dock site's drop preview and
+    //  guides. Its own fill+text flush comes after the top layer's and before
+    //  any modal overlay's, so its fills cover the text and pictures of the
+    //  page and of the top layer, a pane's images included.
+    void  SetDragLayerHooks (std::function<bool()> isActive,
+                             std::function<void(IDxuiPainter &, IDxuiTextRenderer &, const IDxuiTheme &)> paint);
+
+    //  A layer that moves while the rest of the window stands still, painted
+    //  last; while a drag layer or a modal overlay is up, it is not.
+    void  SetAnimationLayerHooks (std::function<bool()> isActive,
+                                  std::function<void(IDxuiPainter &, IDxuiTextRenderer &, const IDxuiTheme &)> paint);
+
     LRESULT  WndProc           (UINT msg, WPARAM wp, LPARAM lp);
 
     //
@@ -647,6 +762,15 @@ public:
     //
     DxuiPopupHost  *  AcquirePopup ();
     void              ReleasePopup (DxuiPopupHost * popup);
+
+    //  The popups open now, and those acquired after, are measured and drawn
+    //  in this typography, not this window's, until it is called again with
+    //  none, so the menus' face is fixed while the window's face changes.
+    void              PinPopupTypography      (const DxuiTextRenderer::Typography * typography);
+    bool              IsPopupTypographyPinned () const { return m_pinnedPopupTypography != nullptr; }
+
+    //  Each open popup is drawn again, as after a theme change.
+    void              MarkPopupsDirty         ();
 
     //
     //  Adopt-mode popup device. A full-ownership host seeds its popup
@@ -728,6 +852,11 @@ public:
     static HMENU    DropSystemMenuStyle (HWND hwnd);
 
     //
+    //  The extended window style Create gives a window of these params.
+    //
+    static DWORD  GetExtendedStyle (const CreateParams & params);
+
+    //
     //  Whether an NC mouse message may be claimed by a caption system
     //  button, or has to be left to the window manager. The message's
     //  wParam is the hit code the OS derived from our own WM_NCHITTEST
@@ -742,7 +871,16 @@ public:
     //
     static bool  NcMouseMayHitSystemButton (bool resizable, WPARAM hitTest);
 
+    //  The back buffers' extent for a client extent: a quarter more, and at
+    //  least kBufferSparePx more, in steps of 64. They are resized when the
+    //  client outgrows them or they are over twice its extent.
+    static UINT  GetBufferExtent    (UINT clientPx);
+    static bool  IsBufferResizeDue  (SIZE buffersPx, UINT widthPx, UINT heightPx);
+    static constexpr UINT  kBufferSparePx = 256;
+
 private:
+    void  LayoutSyntheticRoot ();
+
     static LRESULT CALLBACK  s_WndProcThunk   (HWND, UINT, WPARAM, LPARAM);
 
     // What EnumResourceNamesW hands back for the exe's first RT_GROUP_ICON.
@@ -757,14 +895,6 @@ private:
 
     static BOOL CALLBACK  FirstIconGroupProc (HMODULE, LPCWSTR, LPWSTR name, LONG_PTR param);
     static HICON          GetDefaultAppIcon  (bool big);
-
-    // Nudge a freshly-created, still-hidden CW_USEDEFAULT window the
-    // minimum needed so its whole frame sits within its monitor's work
-    // area -- fixing a cascade that would open the bottom edge (and its
-    // command-button row) beneath the taskbar -- without otherwise moving
-    // it (position only, no re-centering over the owner). rcWork already
-    // excludes the taskbar.
-    static void           NudgeWindowOnScreen (HWND hwnd);
 
     // Win32 half of every non-Default placement: owner frame + owner
     // monitor work area in, the chosen geometry helper's answer out.
@@ -801,6 +931,14 @@ private:
     void                  PaintContent         (ID3D11RenderTargetView * target, int widthPx, int heightPx, const IDxuiTheme & theme) override;
     void                  PresentFrame         () override;
 
+    //  One layer above the page, in a fill+text flush of its own.
+    using LayerPaintFn = std::function<void (IDxuiPainter &, IDxuiTextRenderer &, const IDxuiTheme &)>;
+
+    HRESULT  PaintLayer (ID3D11RenderTargetView * target, int widthPx, int heightPx, const IDxuiTheme & theme, const LayerPaintFn & paint);
+
+    bool  HasAnimationLayer   () const override;
+    void  PaintAnimationLayer (ID3D11RenderTargetView * target, int widthPx, int heightPx, const IDxuiTheme & theme) override;
+
     // What to do with the frame after the client claims a message. Most
     // handlers want nothing; input handlers repaint. `IfNotSuppressed` is the
     // wheel's variant -- a precision touchpad's message flood would otherwise
@@ -825,6 +963,7 @@ private:
     void         TrackClientMouseLeave       ();
     void         DispatchNcUpToTrackedButton (LPARAM lp);
     void         HandleDpiChanged            (WPARAM wp, LPARAM lp);
+    void         ClampMinTrackToMonitor      (MINMAXINFO & info) const;
     void         HandleSize                  (WPARAM wp, LPARAM lp);
     void         HandleSettingChange         ();
     void         HandleThemeChange           ();
@@ -845,10 +984,7 @@ private:
     static DxuiHitTestKind  ClassifyResizeEdge (POINT clientDip,
                                                 RECT  clientBoundsDip,
                                                 int   resizeBorderPx);
-
-    //  The point's distance in DIPs from the edge a straight resize edge
-    //  kind is for, or -1 for a corner or no edge.
-    static int  GetEdgeDistance (DxuiHitTestKind kind, POINT clientDip, RECT clientBoundsDip);
+    static int              GetDistanceToEdge  (DxuiHitTestKind kind, POINT clientDip, const RECT & clientBoundsDip);
 
     static void            NotifySystemButtonsMaximizedInTree (IDxuiControl * control, bool maximized);
     static IDxuiControl *  FindNcSystemControlInTree          (IDxuiControl * control, POINT clientDip);
@@ -881,6 +1017,17 @@ private:
     // until the first frame, which has no predecessor to be a delta from.
     DxuiFrameRate                     m_frameRate;
     long long                         m_lastPresentQpc = 0;
+
+    //  The window trace's frame statistics since the last line it wrote.
+    void                              NoteFrameStats (long long nowQpc, long long frequency);
+    long long                         m_inputQpc        = 0;
+    long long                         m_statsFromQpc    = 0;
+    int                               m_statsFrames     = 0;
+    double                            m_statsFrameSumMs = 0.0;
+    double                            m_statsFrameMaxMs = 0.0;
+    int                               m_statsInputs     = 0;
+    double                            m_statsInputSumMs = 0.0;
+    double                            m_statsInputMaxMs = 0.0;
 
     //  The keep-alive tick: Begin calls with no End yet, and a move.
     void                              UpdateKeepAliveTimer ();
@@ -920,6 +1067,7 @@ private:
     std::unique_ptr<DxuiTooltip>      m_captionTip;
     DxuiFocusManager                  m_focusManager;
     const IDxuiTheme *                m_theme              = nullptr;
+    DxuiTextRenderer::Typography      m_typography;
     std::unique_ptr<DxuiPopupMenu>    m_contextMenu;
     HMENU                             m_systemMenu         = nullptr;   // taken before the system menu style is dropped
 
@@ -927,8 +1075,12 @@ private:
     bool  m_ownsPaintPump           = false;
     bool  m_suppressInputInvalidate = false;
     bool  m_synthetic               = false;
+    bool  m_hasSyntheticCapture     = false;
     bool  m_adoptMode               = false;
     bool  m_classRegistered         = false;
+
+    RECT                              m_syntheticRectPx    = {};
+    WorkAreaReader                    m_readWorkArea;
 
     IDxuiHostClient *                 m_client             = nullptr;
 
@@ -937,6 +1089,12 @@ private:
     std::function<void(ID3D11RenderTargetView *, int, int)> m_afterPaintHook;
     std::function<bool()>                                                       m_overlayActiveHook;
     std::function<void(IDxuiPainter &, IDxuiTextRenderer &, const IDxuiTheme &)> m_overlayPaintHook;
+    std::function<bool()>                                                       m_topLayerActiveHook;
+    std::function<void(IDxuiPainter &, IDxuiTextRenderer &, const IDxuiTheme &)> m_topLayerPaintHook;
+    std::function<bool()>                                                       m_dragLayerActiveHook;
+    std::function<void(IDxuiPainter &, IDxuiTextRenderer &, const IDxuiTheme &)> m_dragLayerPaintHook;
+    std::function<bool()>                                                       m_animationLayerActiveHook;
+    std::function<void(IDxuiPainter &, IDxuiTextRenderer &, const IDxuiTheme &)> m_animationLayerPaintHook;
     std::function<LRESULT (HWND, UINT, WPARAM, LPARAM)>    m_defaultProcForTest;
     std::function<BOOL (TRACKMOUSEEVENT *)>                m_trackMouseEventForTest;
     IDxuiControl  * m_lastHoveredNcControl     = nullptr;
@@ -948,6 +1106,7 @@ private:
     // (WM_DPICHANGED_BEFOREPARENT) to live popups.
     std::vector<std::unique_ptr<DxuiPopupHost>>  m_popupPool;
     std::vector<DxuiPopupHost *>                 m_popupActive;
+    const DxuiTextRenderer::Typography         * m_pinnedPopupTypography = nullptr;
 
     // Adopt-mode popup device/context (non-owning). Null in
     // full-ownership mode (m_device/m_context are used instead).

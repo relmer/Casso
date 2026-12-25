@@ -5,6 +5,9 @@
 #include "DxuiRadio.h"
 
 #include "Core/DxuiFocusRing.h"
+#include "Render/IDxuiPainter.h"
+#include "Render/IDxuiTextRenderer.h"
+#include "Core/DxuiEvents.h"
 
 
 
@@ -59,6 +62,23 @@ int DxuiRadioGroup::HitTest (int x, int y) const
     }
 
     return hit;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetLabelLeft
+//
+//  Where an option's label begins, for text lined up under it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiRadioGroup::GetLabelLeft (int index) const
+{
+    return m_options[(size_t) index].rect.left + (int) std::ceil (m_scaler.ToPxf (kBoxSizeDip + kLabelGapDip));
 }
 
 

@@ -81,7 +81,7 @@ private:
 
 
         Assert::IsTrue (isText || first == CassoLinkCodec::kStart, L"the shim's Ready");
-        machine.RunCycles (kReadyCycles);
+        machine.GetRunner().RunCycles (kReadyCycles);
         AssertSucceeded (pcEnd.Read (rest, sizeof (rest), 0, read));
 
         return isText;
@@ -118,7 +118,7 @@ private:
 
             if (read == 0)
             {
-                spent += machine.RunCycles (kStepCycles);
+                spent += machine.GetRunner().RunCycles (kStepCycles);
             }
         }
 

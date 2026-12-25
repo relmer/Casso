@@ -55,7 +55,7 @@ enum class Disk2EventType : uint8_t
     HeadBump            = 5,
     AddrMark            = 6,
     DataRead            = 7,
-    DataWrite           = 8,    // declared but never fires in v1 (A-010)
+    DataWrite           = 8,
     DriveSelect         = 9,
     DiskInserted        = 10,
     DiskEjected         = 11,
@@ -68,6 +68,14 @@ enum class Disk2EventType : uint8_t
     AudioSilent         = 16,
     AudioLoopStarted    = 17,
     AudioLoopStopped    = 18,
+
+    // Controller-side, added after the audio events
+    ReadStall           = 19,   // payload.bump.atQt is the head's quarter track
+    AddrChecksumError   = 20,   // payload.addrMark, as the field decoded
+    DataChecksumError   = 21,   // payload.dataMark
+    DataCutOff          = 22,   // payload.addrMark: the address field the data field followed, -1 for none
+    DataNoAddress       = 23,   // payload.dataMark, its track, sector and volume -1
+    WriteProtected      = 24,   // no payload
 };
 
 
@@ -85,7 +93,7 @@ enum class Disk2EventType : uint8_t
 //      offset 0  : EventCategory   category   (uint8_t)
 //      offset 1  : Disk2EventType type       (uint8_t)
 //      offset 2  : int8_t          drive      (0-based; -1 == n/a)
-//      offset 3  : uint8_t         reserved   (alignment padding)
+//      offset 3  : uint8_t         slot       (the card's; 0 == n/a)
 //      offset 4  : uint32_t        reserved2  (alignment padding for cycle)
 //      offset 8  : uint64_t        cycle      (CPU cycle snapshot)
 //      offset 16 : payload union              (12 bytes max)
@@ -170,7 +178,7 @@ struct Disk2Event
     EventCategory           category;
     Disk2EventType          type;
     int8_t                  drive;
-    uint8_t                 reserved;
+    uint8_t                 slot;
     uint32_t                reserved2;
     uint64_t                cycle;
     Payload                 payload;

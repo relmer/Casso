@@ -1,6 +1,11 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/AppleSoftSwitchBank.h"
+#include "Machines/Apple2/Common/ScanlineSwitchTable.h"
+#include "Machines/Apple2/Common/VideoScanner.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
+#include "Debugger/DiagnosticsSnapshot.h"
 
 
 
@@ -33,10 +38,19 @@ AppleSoftSwitchBank::AppleSoftSwitchBank()
 //  $C056/$C057: LoRes/HiRes
 //  $C058-$C05D: AN0-AN2 off/on
 //
+//  None of these reads drives the data bus, so a read returns the floating
+//  bus: the byte the video scanner fetched on that cycle, before the switch
+//  the read flips takes effect (Sather, Understanding the Apple IIe, chapter
+//  5). With no floating-bus source wired, a read returns 0.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 Byte AppleSoftSwitchBank::Read (Word address)
 {
+    Byte  value = ReadFloatingBus();
+
+
+
     switch (address)
     {
         case 0xC050:
@@ -75,7 +89,108 @@ Byte AppleSoftSwitchBank::Read (Word address)
             break;
     }
 
-    return 0;
+    ReportDisplayState();
+
+    return value;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AttachScanlineTable
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AppleSoftSwitchBank::AttachScanlineTable (ScanlineSwitchTable * table, const VideoScanner * scanner)
+{
+    m_scanlineTable = table;
+    m_scanner       = scanner;
+
+    ResetScanlineTable();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ResetScanlineTable
+//
+//  The whole table takes the display state, for a change with no place in the
+//  frame: attaching, power-on, and a loaded state.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AppleSoftSwitchBank::ResetScanlineTable()
+{
+    if (m_scanlineTable != nullptr)
+    {
+        m_scanlineTable->Reset (GetDisplayState());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReportDisplayState
+//
+//  Called after every access that can change a display switch. One that
+//  changes nothing on the screen, such as PAGE2 under 80STORE, returns after
+//  the compare.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AppleSoftSwitchBank::ReportDisplayState()
+{
+    Byte  state = 0;
+
+
+
+    if (m_scanlineTable == nullptr)
+    {
+        return;
+    }
+
+    state = GetDisplayState();
+
+    if (state == m_scanlineTable->GetCurrentState())
+    {
+        return;
+    }
+
+    if (m_scanner != nullptr)
+    {
+        m_scanlineTable->SetState (state, m_scanner->GetAccessCycleInFrame(), m_scanner->GetAccessCycle());
+    }
+    else
+    {
+        m_scanlineTable->Reset (state);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetDisplayState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte AppleSoftSwitchBank::GetDisplayState() const
+{
+    return static_cast<Byte> ((m_graphicsMode ? ScanlineSwitchTable::kGraphics : 0)
+                            | (m_mixedMode    ? ScanlineSwitchTable::kMixed    : 0)
+                            | (m_page2        ? ScanlineSwitchTable::kPage2    : 0)
+                            | (m_hiresMode    ? ScanlineSwitchTable::kHires    : 0));
 }
 
 
@@ -163,6 +278,8 @@ void AppleSoftSwitchBank::Reset()
     m_mixedMode    = false;
     m_page2        = false;
     m_hiresMode    = false;
+
+    ReportDisplayState();
 }
 
 
@@ -205,6 +322,7 @@ void AppleSoftSwitchBank::PowerCycle (Prng & prng)
     m_annunciators.store (0, memory_order_release);
 
     SoftReset();
+    ResetScanlineTable();
 }
 
 
@@ -223,4 +341,219 @@ unique_ptr<MemoryDevice> AppleSoftSwitchBank::Create (const DeviceConfig & confi
     UNREFERENCED_PARAMETER (bus);
 
     return make_unique<AppleSoftSwitchBank> ();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppleSoftSwitchBank::GetDiagnostics
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AppleSoftSwitchBank::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
+{
+    DiagnosticsGroup  display { "Display", {} };
+
+
+
+    display.rows.push_back (MakeTextRow ("Mode",  GetModeName()));
+    display.rows.push_back (MakeFlagRow ("TEXT",  !m_graphicsMode));
+    display.rows.push_back (MakeFlagRow ("MIXED", m_mixedMode));
+    display.rows.push_back (MakeFlagRow ("PAGE2", m_page2));
+    display.rows.push_back (MakeFlagRow ("HIRES", m_hiresMode));
+
+    snapshot.groups.push_back (std::move (display));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppleSoftSwitchBank::GetModeName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string AppleSoftSwitchBank::GetModeName() const
+{
+    std::string  mode;
+
+
+
+    if (!m_graphicsMode)
+    {
+        return "text";
+    }
+
+    mode  = m_hiresMode ? "hi-res" : "lo-res";
+    mode += m_mixedMode ? ", mixed" : "";
+
+    return mode;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT AppleSoftSwitchBank::SaveState (StateWriter & writer) const
+{
+    writer.BeginSection (kStateTag, kStateVersion);
+
+    writer.WriteBool (m_graphicsMode);
+    writer.WriteBool (m_mixedMode);
+    writer.WriteBool (m_page2);
+    writer.WriteBool (m_hiresMode);
+    writer.WriteByte (m_annunciators.load (memory_order_acquire));
+
+    SaveScanlineTable (writer);
+
+    return writer.EndSection();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveScanlineTable
+//
+//  Whether a table is attached, then the table, brought up to the beam in a
+//  copy. The live table is brought up only when a switch changes or a frame is
+//  drawn, so without this the saved bytes would depend on when that was.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AppleSoftSwitchBank::SaveScanlineTable (StateWriter & writer) const
+{
+    ScanlineSwitchTable  table;
+    uint32_t             cycleInFrame  = 0;
+    uint64_t             absoluteCycle = 0;
+
+
+
+    writer.WriteBool (m_scanlineTable != nullptr);
+
+    if (m_scanlineTable == nullptr)
+    {
+        return;
+    }
+
+    table = *m_scanlineTable;
+
+    if (m_scanner != nullptr)
+    {
+        cycleInFrame  = m_scanner->GetInstructionCycleInFrame();
+        absoluteCycle = m_scanner->GetInstructionCycle();
+
+        table.SetState (GetDisplayState(), cycleInFrame, absoluteCycle);
+        table.Advance  (cycleInFrame, absoluteCycle);
+    }
+
+    table.SaveState (writer);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadState
+//
+//  Fails with ERROR_INVALID_DATA when the annunciator byte holds a bit past
+//  AN2.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT AppleSoftSwitchBank::LoadState (StateReader & reader)
+{
+    constexpr Byte  kValidAnnunciators = static_cast<Byte> ((1 << kAnnunciatorCount) - 1);
+    HRESULT         hr                 = S_OK;
+    uint16_t        version            = 0;
+    Byte            annunciators       = 0;
+
+
+
+    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    CHR (hr);
+
+    reader.ReadBool (m_graphicsMode);
+    reader.ReadBool (m_mixedMode);
+    reader.ReadBool (m_page2);
+    reader.ReadBool (m_hiresMode);
+    reader.ReadByte (annunciators);
+
+    hr = LoadScanlineTable (reader, version);
+    CHR (hr);
+
+    hr = reader.EndSection();
+    CHR (hr);
+
+    CBREx ((annunciators & ~kValidAnnunciators) == 0, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    m_annunciators.store (annunciators, memory_order_release);
+
+    if (!m_isTableLoaded)
+    {
+        ResetScanlineTable();
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadScanlineTable
+//
+//  Sets m_isTableLoaded when the attached table is restored. A saved table is
+//  read and dropped when none is attached.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT AppleSoftSwitchBank::LoadScanlineTable (StateReader & reader, uint16_t version)
+{
+    HRESULT              hr        = S_OK;
+    bool                 hasTable  = false;
+    ScanlineSwitchTable  discarded;
+
+
+
+    m_isTableLoaded = false;
+
+    if (version >= kScanlineTableVersion)
+    {
+        reader.ReadBool (hasTable);
+    }
+
+    if (hasTable && m_scanlineTable != nullptr)
+    {
+        hr = m_scanlineTable->LoadState (reader);
+        CHR (hr);
+
+        m_isTableLoaded = true;
+    }
+    else if (hasTable)
+    {
+        hr = discarded.LoadState (reader);
+        CHR (hr);
+    }
+
+Error:
+    return hr;
 }

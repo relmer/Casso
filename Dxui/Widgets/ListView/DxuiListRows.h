@@ -28,6 +28,7 @@ public:
     //  and the columns after the name are drawn at this strength, as
     //  Explorer's are against its full white.
     static constexpr int       s_kRowBoxEndInsetDip    = 4;
+    static constexpr int       s_kCheckBoxRowMarginDip = 1;
     static constexpr uint32_t  s_kSecondaryColumnAlpha = 0xCC000000u;
 
     //  A wrapped column's narrowest width before the list scrolls sideways.
@@ -39,10 +40,16 @@ public:
     bool  OnPress   (const DxuiMouseEvent & ev, int row);
     bool  OnDrag    (int ly);
     bool  EndPress  ();
-    bool  OnRelease (int row);
+    bool  OnRelease (int row, int lx, int ly);
 
-    //  A press on a cell's check box, in a list with check boxes.
-    bool  OnCheckPress (int lx, int row);
+    //  A press on a cell's check box, where a cell's box is drawn and hit,
+    //  and Space on the selected rows' boxes.
+    bool  OnCheckPress   (int lx, int ly, int row);
+    bool  GetCheckRectPx (int row, size_t column, RECT & outRect) const;
+    bool  ToggleChecks   (bool apply);
+
+    //  Whether a press on a check box other than an item's selects its row.
+    void  SetSelectOnCheckPress    (bool select) { m_selectOnCheckPress = select; }
 
     //  Ends a drag that is extending the selection, keeping what it selected.
     void  EndDragSelect            () { m_dragSelecting = false; }
@@ -91,6 +98,33 @@ public:
                          bool                               overText = false) const;
 
 private:
+    //  Where a cell is drawn in its row, the row's ends and fill, and whether
+    //  the cell is the first or last drawn and in the row's highlight.
+    struct CellSpot
+    {
+        float     left    = 0.0f;
+        float     width   = 0.0f;
+        float     rowLeft = 0.0f;
+        float     rowEnd  = 0.0f;
+        float     top     = 0.0f;
+        float     height  = 0.0f;
+        float     lineH   = 0.0f;
+        uint32_t  rowFill = 0;
+        uint32_t  above   = 0;   // a blended column's fill in the rows above and below
+        uint32_t  below   = 0;
+        bool      isFirst = false;
+        bool      isLast  = false;
+        bool      isLit   = false;
+    };
+
+    void      PaintCell           (IDxuiPainter & painter, IDxuiTextRenderer & text, const DxuiListViewTypes::Palette & pal, const DxuiListViewTypes::Cell & cell, int row, size_t c, const CellSpot & place) const;
+    void      FillTextRange       (IDxuiPainter & painter, IDxuiTextRenderer & text, const std::wstring & cellText, const wchar_t * face, float textX, float textW, int first, int last, float top, float height, float insetY, uint32_t fill, uint32_t edge) const;
+    void      PaintHeadingChevron (IDxuiPainter & painter, bool isOpen, float textX, float midY, float fontPx, uint32_t argb) const;
+    void      PaintTextRuns       (IDxuiTextRenderer & text, const DxuiListViewTypes::Palette & pal, const DxuiListViewTypes::Cell & cell, const wchar_t * face, uint32_t argb, uint32_t under, const std::vector<std::tuple<int, int, uint32_t>> & bands, float textX, float textW, float top, float height) const;
+    uint32_t  GetReadableInk      (uint32_t ink, uint32_t fill) const;
+    uint32_t  GetNeighborFill     (int row, size_t c) const;
+    void      FillBlended         (IDxuiPainter & painter, float x, float width, const CellSpot & place, uint32_t fill) const;
+
     //  Extends the selection from the row the drag began on to the row under
     //  the pointer.
     void  DragSelectTo (int ly);
@@ -113,6 +147,10 @@ private:
     int64_t  m_lastClickMs           = 0;
     int      m_lastCtrlClickRow      = -1;
     int64_t  m_lastCtrlClickMs       = 0;
+    bool     m_selectOnCheckPress    = true;
+
+    //  GetReadableInk's results, by ink and fill.
+    mutable std::unordered_map<uint64_t, uint32_t>  m_readableInks;
 
     //  Each row's height from the last paint while wrapping, the wrapped
     //  column's width it was measured at (-1 when the rows changed), one

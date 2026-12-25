@@ -5,6 +5,7 @@
 #include "Ui/Settings/SlotCards.h"
 #include "Config/NetworkCardSettings.h"
 #include "Controllers/ControllerTypes.h"
+#include "Core/DeviceDisplayNames.h"
 #include "Core/JsonValue.h"
 #include "Core/MachineConfig.h"
 #include "Machines/Apple2/Common/SscSwitches.h"
@@ -316,7 +317,7 @@ public:
 //  IsDirty and RequiresReset are separate questions. Dirty indicates whether
 //  anything needs saving; RequiresReset is narrower -- only a hardware ENABLE
 //  change requires a machine rebuild -- and it relabels OK to warn about the
-//  reboot.
+//  power cycle.
 //
 //  HasStorageSettings drives the sheet's dynamic Storage tab (#84): the tab
 //  has the disk drive settings and the cassette tape settings, so either a
@@ -329,7 +330,7 @@ public:
 //
 //  It answers from the STAGED hardware, not the running machine, so the tab
 //  appears and disappears as the user toggles a controller rather than after a
-//  reboot.
+//  power cycle.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -510,8 +511,8 @@ public:
     // The Uthernet II. The machine's slot list places it and the Machine tab
     // turns it on; turned on with no MAC address, it gets a random locally
     // administered one.
-    static constexpr const char *  kpszNetworkCardDevice = "uthernet2";
-    static constexpr const char *  kpszNetworkCardName   = "Uthernet II (Ethernet)";
+    static constexpr const char *  kpszNetworkCardDevice = DeviceDisplayNames::kpszNetworkCardDevice;
+    static constexpr const char *  kpszNetworkCardName   = DeviceDisplayNames::kpszNetworkCardName;
 
     // Apply
 

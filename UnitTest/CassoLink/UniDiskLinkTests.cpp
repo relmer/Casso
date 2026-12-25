@@ -65,7 +65,7 @@ public:
 
         for (int i = 0; i < 100 && GetMechanism (rig).HasDisk(); i++)
         {
-            rig.machine->RunCycles (SteppedByteStream::kStepCycles);
+            rig.machine->GetRunner().RunCycles (SteppedByteStream::kStepCycles);
         }
 
         Assert::IsFalse (GetMechanism (rig).HasDisk(), L"The CONTROL call ejects the disk");

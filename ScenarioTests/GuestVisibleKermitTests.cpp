@@ -171,7 +171,7 @@ private:
         for (const char * c = keys; *c != '\0'; c++)
         {
             SharedBoot::Press (machine, static_cast<Byte> (*c));
-            machine.RunCycles (kKeyGapCycles);
+            machine.GetRunner().RunCycles (kKeyGapCycles);
         }
 
         GuestWait::RunUntilText (machine, prompt, kCeilingCycles, L"after " + TextEncoding::NarrowToWide (keys));

@@ -25,6 +25,7 @@ enum class RecordedPaintKind
 {
     FillRect,
     FillGradientRect,
+    FillHorizontalGradientRect,
     OutlineRect,
     OutlineRoundedRect,
     FillRoundedRect,
@@ -45,7 +46,7 @@ struct RecordedPaintCall
     float              thickness    = 0.0f;     // the outline kinds only
     float              radius       = 0.0f;     // the rounded kinds only
     uint32_t           argb         = 0;
-    uint32_t           argbSecond   = 0;        // FillGradientRect bottom
+    uint32_t           argbSecond   = 0;        // a gradient's bottom or right
     bool               isClipped    = false;    // a clip was in force
     RECT               clip         = {};
 };
@@ -58,15 +59,16 @@ public:
     MockDxuiPainter  () = default;
     ~MockDxuiPainter() override = default;
 
-    const std::vector<RecordedPaintCall> &  Calls() const { return m_calls; }
-    void  Reset() { m_calls.clear(); }
+    const std::vector<RecordedPaintCall>  & Calls () const { return m_calls; }
+    void                                    Reset () { m_calls.clear(); }
 
-    void  FillRect          (float xPx, float yPx, float widthPx, float heightPx, uint32_t argbColor) override;
-    void  FillGradientRect  (float xPx, float yPx, float widthPx, float heightPx, uint32_t argbTop, uint32_t argbBottom) override;
-    void  OutlineRect       (float xPx, float yPx, float widthPx, float heightPx, float thicknessPx, uint32_t argbColor) override;
-    void  OutlineRoundedRect (float xPx, float yPx, float widthPx, float heightPx, float radiusPx, float thicknessPx, uint32_t argbColor) override;
-    void  FillRoundedRect   (float xPx, float yPx, float widthPx, float heightPx, float radiusPx, uint32_t argbColor) override;
-    void  FillCircle        (float cxPx, float cyPx, float radiusPx, uint32_t argbColor) override;
+    void  FillRect                   (float xPx, float yPx, float widthPx, float heightPx, uint32_t argbColor) override;
+    void  FillGradientRect           (float xPx, float yPx, float widthPx, float heightPx, uint32_t argbTop, uint32_t argbBottom) override;
+    void  FillHorizontalGradientRect (float xPx, float yPx, float widthPx, float heightPx, uint32_t argbLeft, uint32_t argbRight) override;
+    void  OutlineRect                (float xPx, float yPx, float widthPx, float heightPx, float thicknessPx, uint32_t argbColor) override;
+    void  OutlineRoundedRect         (float xPx, float yPx, float widthPx, float heightPx, float radiusPx, float thicknessPx, uint32_t argbColor) override;
+    void  FillRoundedRect            (float xPx, float yPx, float widthPx, float heightPx, float radiusPx, uint32_t argbColor) override;
+    void  FillCircle                 (float cxPx, float cyPx, float radiusPx, uint32_t argbColor) override;
     void  FillConvexQuad    (float x0, float y0, float x1, float y1,
                              float x2, float y2, float x3, float y3, uint32_t argbColor) override;
     void  FillEllipse       (float cxPx, float cyPx, float radiusXPx, float radiusYPx, uint32_t argbColor) override;
@@ -76,29 +78,16 @@ public:
     void  SetClipRect       (const RECT * clipPx) override        { m_hasClip = (clipPx != nullptr); m_clip = m_hasClip ? *clipPx : RECT {}; }
     bool  GetClipRect       (RECT & clipPx) const override        { clipPx = m_clip; return m_hasClip; }
 
-    //  A pushed clip is in force until its pop, which puts back the one before.
-    void  PushClipRect      (float xPx, float yPx, float widthPx, float heightPx) override
-    {
-        m_saved.push_back ({ m_hasClip, m_clip });
-        m_hasClip = true;
-        m_clip    = RECT { (LONG) xPx, (LONG) yPx, (LONG) (xPx + widthPx), (LONG) (yPx + heightPx) };
-    }
-
-    void  PopClipRect       () override
-    {
-        if (!m_saved.empty())
-        {
-            m_hasClip = m_saved.back().first;
-            m_clip    = m_saved.back().second;
-            m_saved.pop_back();
-        }
-    }
+    // Nested clips, each inside the one before; a recorded call holds the
+    // intersection of every one pushed and the SetClipRect clip.
+    void  PushClip          (float xPx, float yPx, float widthPx, float heightPx) override;
+    void  PopClip           () override;
 
 private:
     void  Record (RecordedPaintCall & call);
 
-    std::vector<RecordedPaintCall>        m_calls;
-    bool                                  m_hasClip = false;
-    RECT                                  m_clip    = {};
-    std::vector<std::pair<bool, RECT>>    m_saved;
+    std::vector<RecordedPaintCall>  m_calls;
+    bool                            m_hasClip   = false;
+    RECT                            m_clip      = {};
+    std::vector<RECT>               m_clipStack;
 };

@@ -1,11 +1,18 @@
 #pragma once
 
 #include "Pch.h"
+#include "Core/IMachineState.h"
 #include "Core/MemoryDevice.h"
-#include "Core/MachineConfig.h"
-#include "Core/MemoryBus.h"
+#include "Core/ObserverSlots.h"
+#include "Debugger/IDiagnosticsProvider.h"
 
+class HeldInputWatch;
 class IInputEventSink;
+class InputJournal;
+struct InputRecord;
+struct DeviceConfig;
+struct MachineConfig;
+class MemoryBus;
 
 
 
@@ -67,17 +74,18 @@ enum class AppleSpecialKey
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class AppleKeyboard : public MemoryDevice
+class AppleKeyboard : public MemoryDevice, public IDiagnosticsProvider, public IMachineState
 {
 public:
     AppleKeyboard ();
 
-    Byte Read     (Word address) override;
-    void Write    (Word address, Byte value) override;
-    Word GetStart () const override { return 0xC000; }
-    Word GetEnd   () const override { return 0xC01F; }
-    void Reset    () override;
-    void SoftReset () override;
+    Byte  Read      (Word address) override;
+    void  Write     (Word address, Byte value) override;
+    bool  TryPeekIo (Word address, Byte & value) override;
+    Word  GetStart  () const override { return 0xC000; }
+    Word  GetEnd    () const override { return 0xC01F; }
+    void  Reset     () override;
+    void  SoftReset () override;
 
     // Called from EmulatorShell when a key event arrives (UI thread)
     void PressKey (Byte asciiChar);
@@ -99,6 +107,35 @@ public:
     {
         return static_cast<Byte> (m_latchedKey.load (memory_order_acquire) & 0x7F);
     }
+
+    // The same bits for a guest status read on the CPU thread, which also
+    // journals a latch another thread wrote since the last read.
+    Byte ReadLatchedKeyDataBits();
+
+    // Reverse execution. While a journal is attached, the first CPU-thread
+    // read to see a latch value or key-down state another thread wrote
+    // records it there; detached (null), each read pays one null test.
+    // Attaching takes the current state as already seen.
+    void SetInputJournal (InputJournal * journal);
+
+    // Replay: put back a value a read observed, as a journal record holds
+    // it. Returns false for a record this keyboard does not hold.
+    virtual bool ApplyInput (const InputRecord & record);
+
+    // Journal attached, at a slice boundary: records what another thread
+    // changed since it was last seen, as a read would.
+    virtual void SampleHostInputs();
+
+    // Reverse execution, behind live: while attached, a read the input held
+    // back would change is reported to the watch. Null detaches.
+    void SetHeldInputWatch (HeldInputWatch * watch) { m_heldInputWatch = watch; }
+
+    // The latch a typed character leaves, strobe set, as PressKey sets it.
+    Byte GetTypedLatch (Byte asciiChar) const { return static_cast<Byte> (TranslateTypedChar (asciiChar) | 0x80); }
+
+    // Latch a key from the CPU thread when the caller journals the key
+    // itself (a paste), so the next read does not record it a second time.
+    void PressKeyOnCpuThread (Byte asciiChar);
 
     // Called from EmulatorShell for special keys (UI thread)
     void SetKeyDown (bool down) { m_anyKeyDown.store (down, memory_order_release); }
@@ -134,8 +171,12 @@ public:
 
     // Attach (or detach with nullptr) the input event sink. Set from
     // the UI thread; read from the CPU thread on the device's null
-    // fast-path, matching the Disk2 event-sink convention.
-    void SetInputEventSink (IInputEventSink * sink) noexcept { m_inputSink = sink; }
+    // fast-path, matching the Disk2 event-sink convention. The
+    // one-argument form sets the Panel slot; the History slot receives
+    // guest reads only.
+    void SetInputEventSink (IInputEventSink * sink) noexcept                    { m_inputSinks.Set (ObserverSlot::Panel, sink); }
+    void SetInputEventSink (ObserverSlot slot, IInputEventSink * sink) noexcept { m_inputSinks.Set (slot, sink); }
+
 
     // Advance the auto-repeat timer by the real time that has passed since
     // the previous call (CPU thread). Re-arms the $C000 strobe with the
@@ -143,9 +184,24 @@ public:
     // but only while the key remains physically down (any-key-down set).
     // Elapsed time beyond the initial delay is clamped, so a pause or a
     // breakpoint cannot bank up a burst of repeats to fire on resume.
-    void TickAutoRepeat (uint32_t elapsedMicroseconds);
+    Byte TickAutoRepeat (uint32_t elapsedMicroseconds);
 
     static unique_ptr<MemoryDevice> Create (const DeviceConfig & config, MemoryBus & bus);
+
+    // The keyboard panel: the latch, its strobe, and the key held down.
+    std::string  GetDiagnosticsId    () const override { return "keyboard"; }
+    std::string  GetDiagnosticsTitle () const override { return "Keyboard"; }
+    void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
+
+    // IMachineState: the latch and strobe, the key down, the auto-repeat
+    // timer, and the read edges (ReadEdges), from version 2; an older state
+    // loads with none reported.
+    HRESULT  SaveState (StateWriter & writer) const override;
+    HRESULT  LoadState (StateReader & reader) override;
+
+    static constexpr uint32_t  kStateTag          = IMachineState::MakeTag ('K', 'B', 'D', ' ');
+    static constexpr uint16_t  kStateVersion      = 2;
+    static constexpr uint16_t  kReadEdgesVersion  = 2;
 
 protected:
     // Fold one TYPED character to the case this keyboard can send. Never
@@ -153,12 +209,26 @@ protected:
     // and only MapSpecialKey answers the latter.
     virtual Byte TranslateTypedChar (Byte ch) const;
 
-private:
+protected:
     // Producer-side coalesced emit helpers (CPU thread). Each fires the
     // matching sink callback only when the observed value changed, so a
     // tight poll loop produces one event per transition.
     void EmitKbdDataRead (Word address, Byte value);
     void EmitKbdStrobe   (Word address, Byte value, bool clearedStrobe);
+
+    // CPU thread, journal attached only: record the latch or key-down state
+    // a read just saw when another thread changed it since the last read.
+    void ObserveLatch   (Byte latch);
+    void ObserveKeyDown (bool isDown);
+
+    // Take the current host-written state as seen: on attaching, and after
+    // the CPU thread itself rewrites it (reset, load).
+    virtual void SyncObservedInputs();
+
+    InputJournal   * m_inputJournal     = nullptr;
+    HeldInputWatch * m_heldInputWatch   = nullptr;
+    Byte             m_observedLatch    = 0;
+    bool             m_observedKeyDown  = false;
 
     // m_latchedKey bit 7 = strobe (new key available).  Atomic because
     // PressKey is called from the UI thread while Read is called from
@@ -174,19 +244,20 @@ private:
     static constexpr Byte kKeyArmedBit  = 0x80;
     static constexpr Byte kKeyCodeMask  = 0x7F;
 
-    atomic<Byte>   m_repeatKey{0};
-    uint32_t       m_repeatAccumUs = 0;
-    bool           m_repeatStarted = false;
-    Byte           m_lastRepeatKey = 0;
+    atomic<Byte>  m_repeatKey     {0};
+    uint32_t      m_repeatAccumUs = 0;
+    bool          m_repeatStarted = false;
+    Byte          m_lastRepeatKey = 0;
 
 protected:
     // Input event sink (null when nothing is observing). Plain pointer
     // per the Disk2 event-sink convention; written on the UI thread,
     // read on the CPU thread.
-    IInputEventSink * GetInputSink () const noexcept { return m_inputSink; }
+    IInputEventSink                         * GetInputSink  () const noexcept { return m_inputSinks.Get (ObserverSlot::Panel); }
+    const ObserverSlots<IInputEventSink>    & GetInputSinks () const noexcept { return m_inputSinks; }
 
-private:
-    IInputEventSink * m_inputSink = nullptr;
+protected:
+    ObserverSlots<IInputEventSink>  m_inputSinks;
 
     // Last-emitted values for guest-read coalescing (CPU thread only).
     // -1 means "nothing emitted yet"; a Byte never matches it.

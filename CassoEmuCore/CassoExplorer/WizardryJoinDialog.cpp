@@ -658,7 +658,7 @@ void WizardryJoinDialog::OnCreate()
 
     m_list.SetTheme               (m_theme);
     m_list.SetOwnerWindow         (GetHwnd());
-    m_list.SetColumns             ({ DxuiListView::Column { L"Party", 0, true, DxuiTextHAlign::Left, true, false, false, DxuiElide::Tail },
+    m_list.SetColumns             ({ DxuiListView::Column { .title = L"Party", .stretch = true, .elide = DxuiElide::Tail },
                                      DxuiListView::Column { L"Location", s_kPlaceDip } });
     m_list.SetAlwaysShowSelection (true);
     m_list.SetOutlineFocusedRow   (true);

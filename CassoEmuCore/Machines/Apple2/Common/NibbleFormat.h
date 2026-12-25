@@ -31,6 +31,7 @@ public:
     static constexpr Byte    kProlog0          = 0xD5;
     static constexpr Byte    kProlog1          = 0xAA;
     static constexpr Byte    kAddressProlog2   = 0x96;
+    static constexpr Byte    kAddress13Prolog2 = 0xB5;
     static constexpr Byte    kDataProlog2      = 0xAD;
 
     //  A data field's nibbles between its prologue and epilogue: 342 6-and-2

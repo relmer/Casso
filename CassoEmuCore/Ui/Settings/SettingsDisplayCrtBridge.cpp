@@ -9,6 +9,7 @@
 #include "Shell/Components/ShellRenderer.h"
 #include "Config/CrtPresets.h"
 #include "Config/CrtResolver.h"
+#include "Ui/Settings/SettingsPanelState.h"
 
 
 

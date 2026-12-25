@@ -72,7 +72,7 @@ jobs:
       - name: Build
         shell: pwsh
         run: |
-          msbuild Casso.sln -m -t:"Ehm;CassoCore;Dxui;MeshCreator;CassoEmuCore;Casso;CassoCli;CassoExplorer;CassoShellExtension;CassoStorageCardBroker;UnitTest;MachineTests" -p:Configuration=${{ matrix.configuration }} -p:Platform=${{ matrix.platform }} -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
+          msbuild Casso.sln -m -t:"Ehm;CassoCore;Dxui;MeshCreator;CassoEmuCore;Casso;CassoCli;CassoExplorer;CassoShellExtension;CassoStorageCardBroker;UnitTest;DebuggerUnitTest;MachineTests" -p:Configuration=${{ matrix.configuration }} -p:Platform=${{ matrix.platform }} -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # The ROMs are Apple's and are not in the repository. The suite reads
@@ -83,11 +83,11 @@ jobs:
       - name: Fetch fixture ROMs
         run: scripts/FetchRoms.ps1 -Fixtures
 
-      # One vstest.console per core, over both test DLLs. A single one runs the
-      # tests on one thread, which left three of the runner's four cores idle.
+      # One vstest.console per core, over the three test DLLs. A single one runs
+      # the tests on one thread, which left three of the runner's four cores idle.
       - name: Run Tests
         shell: pwsh
-        run: scripts/RunTestShards.ps1 -TestDll ${{ matrix.platform }}/${{ matrix.configuration }}/UnitTest.dll, ${{ matrix.platform }}/${{ matrix.configuration }}/MachineTests.dll
+        run: scripts/RunTestShards.ps1 -TestDll ${{ matrix.platform }}/${{ matrix.configuration }}/UnitTest.dll, ${{ matrix.platform }}/${{ matrix.configuration }}/DebuggerUnitTest.dll, ${{ matrix.platform }}/${{ matrix.configuration }}/MachineTests.dll
 
       # The committed demo disk has to be what its sources build.
       #
@@ -177,7 +177,7 @@ jobs:
       - name: Build
         shell: pwsh
         run: |
-          msbuild Casso.sln -m -t:"Ehm;CassoCore;Dxui;MeshCreator;CassoEmuCore;Casso;CassoCli;CassoExplorer;CassoShellExtension;CassoStorageCardBroker;UnitTest;MachineTests" -p:Configuration=Debug -p:Platform=x64 -p:CassoSanitize=Address -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
+          msbuild Casso.sln -m -t:"Ehm;CassoCore;Dxui;MeshCreator;CassoEmuCore;Casso;CassoCli;CassoExplorer;CassoShellExtension;CassoStorageCardBroker;UnitTest;DebuggerUnitTest;MachineTests" -p:Configuration=Debug -p:Platform=x64 -p:CassoSanitize=Address -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Fetch fixture ROMs
@@ -190,7 +190,7 @@ jobs:
         shell: pwsh
         run: |
           Remove-Item Env:ASAN_OPTIONS -ErrorAction SilentlyContinue
-          scripts/RunTestShards.ps1 -TestDll x64/DebugAsan/UnitTest.dll, x64/DebugAsan/MachineTests.dll
+          scripts/RunTestShards.ps1 -TestDll x64/DebugAsan/UnitTest.dll, x64/DebugAsan/DebuggerUnitTest.dll, x64/DebugAsan/MachineTests.dll
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   # Code analysis of x64 Debug, split across runners. Analysis makes a build
@@ -209,7 +209,7 @@ jobs:
           - group: core
             projects: Ehm+CassoCore+Dxui+MeshCreator+CassoEmuCore
           - group: programs-and-tests
-            projects: Casso+CassoCli+CassoExplorer+CassoShellExtension+CassoStorageCardBroker+UnitTest+MachineTests
+            projects: Casso+CassoCli+CassoExplorer+CassoShellExtension+CassoStorageCardBroker+UnitTest+DebuggerUnitTest+MachineTests
       fail-fast: false
 
     steps:
@@ -243,9 +243,10 @@ jobs:
       # 64-bit tools, as the x64 build above uses and for the same reason.
       #
       # Only the programs, the shell extension and the libraries they link.
-      # Not UnitTest, MachineTests, or ScenarioTests: they don't ship, and an ARM64 test DLL
-      # cannot run on this x64 runner. Building the two took over half of this
-      # job when it did: about twelve minutes to compile and analyze UnitTest,
+      # Not UnitTest, DebuggerUnitTest, MachineTests or ScenarioTests: they
+      # don't ship, and an ARM64 test DLL cannot run on this x64 runner.
+      # Building them took over half of this job when it did: about twelve
+      # minutes to compile and analyze UnitTest,
       # then six and a half for its link-time code generation. The x64 jobs
       # compile and run the same test code.
       #

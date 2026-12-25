@@ -5,6 +5,7 @@
 #include "resource.h"
 #include "Core/MachineConfig.h"
 #include "Core/UnicodeSymbols.h"
+#include "InputGlyphIcons.h"
 
 #include "PrinterStatusLed.h"
 #include "VolumeFlyout.h"
@@ -20,6 +21,9 @@
 // documented 3+ line exception rather than moving onto the class.
 static constexpr EmulatorMenuEntry  s_kMenuEntries[] =
 {
+    { IDM_FILE_SAVE_STATE,          MainMenuId::File,    L"&Save state...",         nullptr          },
+    { IDM_FILE_LOAD_STATE,          MainMenuId::File,    L"&Load state...",         nullptr          },
+    { 0,                            MainMenuId::File,    nullptr,                   nullptr          },
     { IDM_PRINTER_PREVIEW,          MainMenuId::File,    L"Show &printer preview",  nullptr          },
     { IDM_PRINTER_COPY,             MainMenuId::File,    L"&Copy printout to clipboard",    nullptr   },
     { IDM_PRINTER_DISCARD,          MainMenuId::File,    L"&Discard printout (tear off)",   nullptr   },
@@ -30,6 +34,7 @@ static constexpr EmulatorMenuEntry  s_kMenuEntries[] =
     { IDM_EDIT_PASTE,               MainMenuId::Edit,    L"&Paste",                 L"Ctrl+V"        },
     { IDM_MACHINE_RESET,            MainMenuId::Machine, L"&Reset",                 L"Ctrl+F12"      },
     { IDM_MACHINE_POWERCYCLE,       MainMenuId::Machine, L"Po&wer cycle",           L"Ctrl+Alt+P"    },
+    { IDM_MACHINE_REBOOT,           MainMenuId::Machine, L"Re&boot",                L"Ctrl+Alt+R"    },
     { IDM_MACHINE_PAUSE,            MainMenuId::Machine, L"P&ause",                 L"Pause"         },
     { IDM_MACHINE_ARROWS_JOYSTICK,  MainMenuId::Machine, L"Map arrows to &joystick", L"Ctrl+Shift+J",  true   },
     { IDM_MACHINE_ARROWS_PADDLE,    MainMenuId::Machine, L"Map mouse to &paddle",   nullptr,          true   },
@@ -89,6 +94,10 @@ static constexpr EmulatorMenuEntry  s_kMenuEntries[] =
     { IDM_HELP_CHECK_UPDATES,       MainMenuId::Help,    L"&Check for updates...",  nullptr          },
     { IDM_HELP_ABOUT,               MainMenuId::Help,    L"&About Casso...",        nullptr          },
     { IDM_MACHINE_STEP,             MainMenuId::Debug,   L"&Step",                  L"F11"           },
+    { IDM_VIEW_DISK2_LOG,           MainMenuId::Debug,   L"&Disk II log",           L"Ctrl+Shift+D"  },
+    { IDM_VIEW_INPUT_LOG,           MainMenuId::Debug,   L"&Input log",             L"Ctrl+Shift+I"  },
+    { IDM_VIEW_DEBUGGER,            MainMenuId::Debug,   L"Debugger...",            L"F7"            },
+    { IDM_DEBUG_RESTART,            MainMenuId::Debug,   L"&Restart under debugger", L""              },
     { 0,                            MainMenuId::Debug,   nullptr,                   nullptr          },
     { IDM_DEBUG_SAVE_TRACE,         MainMenuId::Debug,   L"Save CPU &trace",        nullptr          },
 };
@@ -124,6 +133,7 @@ static constexpr const wchar_t * s_kGlyphSettings   = L"\uE713";   // gear
 static constexpr const wchar_t * s_kGlyphScreenshot = L"\uE722";   // camera
 static constexpr const wchar_t * s_kGlyphReset      = L"\uE72C";   // refresh arrow
 static constexpr const wchar_t * s_kGlyphPower      = L"\uE7E8";   // power symbol
+static constexpr const wchar_t * s_kGlyphReboot     = L"\uE895";   // two arrows in a loop
 static constexpr const wchar_t * s_kGlyphVolume     = L"\uE767";   // speaker
 static constexpr const wchar_t * s_kGlyphMuted      = L"\uE74F";   // muted speaker
 static constexpr const wchar_t * s_kGlyphPrint      = L"\uE749";   // printer (monoline, matches the set)
@@ -182,15 +192,16 @@ static constexpr DxuiVectorIcon  s_kSlotCardIcon =
 
 static constexpr ToolbarRow  s_kToolbarRows[] =
 {
-    { IDM_MACHINE_POWERCYCLE,       DxuiToolbar::Kind::Command,  0, s_kGlyphPower,      L"Power",          nullptr, 9, 9, false },
-    { IDM_MACHINE_RESET,            DxuiToolbar::Kind::Command,  0, s_kGlyphReset,      L"Reset",          nullptr, 8, 8, false },
-    { IDM_MACHINE_PAUSE,            DxuiToolbar::Kind::Command,  0, s_kGlyphPause,      L"Pause",          nullptr, 2, 2, false },
-    { IDM_DISK_OPEN_CASSO_EXPLORER, DxuiToolbar::Kind::Command,  1, s_kGlyphExplorer,   L"Casso Explorer", nullptr, 7, 7, false },
-    { IDM_EDIT_PASTE,               DxuiToolbar::Kind::Command,  1, s_kGlyphPaste,      L"Paste",          nullptr, 3, 3, false },
-    { IDM_EDIT_COPY_SCREENSHOT,     DxuiToolbar::Kind::Command,  1, s_kGlyphScreenshot, L"Screenshot",     nullptr, 4, 4, false },
-    { IDM_VIEW_FULLSCREEN,          DxuiToolbar::Kind::Command,  2, s_kGlyphFullscreen, L"Full screen",    nullptr, 6, 6, false },
-    { IDM_PRINTER_PREVIEW,          DxuiToolbar::Kind::Command,  2, s_kGlyphPrint,      L"Printer",        nullptr, 5, 5, false },
-    { IDM_VIEW_SETTINGS,            DxuiToolbar::Kind::Command,  3, s_kGlyphSettings,   L"Settings",       nullptr, 0, 0, true  },
+    { IDM_MACHINE_POWERCYCLE,       DxuiToolbar::Kind::Command,  0, s_kGlyphPower,      L"Power",          nullptr,  9,  9, false },
+    { IDM_MACHINE_RESET,            DxuiToolbar::Kind::Command,  0, s_kGlyphReset,      L"Reset",          nullptr,  8,  8, false },
+    { IDM_MACHINE_REBOOT,           DxuiToolbar::Kind::Command,  0, s_kGlyphReboot,     L"Reboot",         nullptr, 10, 10, false },
+    { IDM_MACHINE_PAUSE,            DxuiToolbar::Kind::Command,  0, s_kGlyphPause,      L"Pause",          nullptr,  2,  2, false },
+    { IDM_DISK_OPEN_CASSO_EXPLORER, DxuiToolbar::Kind::Command,  1, s_kGlyphExplorer,   L"Casso Explorer", nullptr,  7,  7, false },
+    { IDM_EDIT_PASTE,               DxuiToolbar::Kind::Command,  1, s_kGlyphPaste,      L"Paste",          nullptr,  3,  3, false },
+    { IDM_EDIT_COPY_SCREENSHOT,     DxuiToolbar::Kind::Command,  1, s_kGlyphScreenshot, L"Screenshot",     nullptr,  4,  4, false },
+    { IDM_VIEW_FULLSCREEN,          DxuiToolbar::Kind::Command,  2, s_kGlyphFullscreen, L"Full screen",    nullptr,  6,  6, false },
+    { IDM_PRINTER_PREVIEW,          DxuiToolbar::Kind::Command,  2, s_kGlyphPrint,      L"Printer",        nullptr,  5,  5, false },
+    { IDM_VIEW_SETTINGS,            DxuiToolbar::Kind::Command,  3, s_kGlyphSettings,   L"Settings",       nullptr,  0,  0, true  },
 };
 
 // The machine, speed and zoom cells have no glyph, so they are labeled at
@@ -1016,8 +1027,14 @@ void EmulatorCommands::RebuildActionTips()
                                                 : std::wstring (L"Open Apple");
     std::shared_ptr<DxuiCommand>  reset   = FindMutable (IDM_MACHINE_RESET);
     std::shared_ptr<DxuiCommand>  power   = FindMutable (IDM_MACHINE_POWERCYCLE);
+    std::shared_ptr<DxuiCommand>  reboot  = FindMutable (IDM_MACHINE_REBOOT);
 
 
+
+    if (reboot != nullptr)
+    {
+        reboot->tip = L"Reboot the " + machine;
+    }
 
     if (reset != nullptr)
     {
@@ -1026,7 +1043,7 @@ void EmulatorCommands::RebuildActionTips()
 
     if (power != nullptr)
     {
-        power->tip = L"Power-cycle the " + machine;
+        power->tip = L"Power-cycle the " + machine + L" (Ctrl+click)";
     }
 }
 
@@ -1815,7 +1832,8 @@ std::vector<DxuiToolbar::Entry> EmulatorCommands::MakeEntries (std::span<const T
 //  EmulatorCommands::BuildToolbar
 //
 //  The actions. The printer entry follows card presence: no card, no
-//  printer button.
+//  printer button. The power button needs Ctrl, since one click would discard
+//  the machine's memory and history, and its tip is the hint without Ctrl.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1836,6 +1854,11 @@ void EmulatorCommands::BuildToolbar (DxuiToolbar & toolbar, PrinterStatusLed & l
         if (e.command != nullptr && e.command->id == IDM_PRINTER_PREVIEW)
         {
             e.decoration = led.MakeDecoration();
+        }
+        else if (e.command != nullptr && e.command->id == IDM_MACHINE_POWERCYCLE)
+        {
+            e.needsCtrl     = true;
+            e.onWithoutCtrl = [this, command = e.command] () { if (m_onHint) { m_onHint (command->tip); } };
         }
     }
 

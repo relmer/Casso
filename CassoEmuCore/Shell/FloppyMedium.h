@@ -42,8 +42,12 @@ struct FloppyMountReport
     FloppyMedium    medium    = FloppyMedium::FiveQuarterInch;
     int             slot      = 6;
     int             drive     = 0;
-    std::string     path;
+    std::string     path;                    // As the insert was requested; matched to the request's sender.
+    std::string     fullPath;                // The mounted file, in full and normalized. Empty when the mount failed.
     HRESULT         result    = S_OK;
     MountDiagnosis  diagnosis;
     std::wstring    error;
+
+    //  A debugger client inserted it, so a failure is an infobar and no dialog.
+    bool            isUnattended = false;
 };

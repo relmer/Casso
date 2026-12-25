@@ -5,6 +5,7 @@
 #include "FakeDiskFileIo.h"
 #include "GuestSession.h"
 #include "KeystrokeInjector.h"
+#include "MachineLoan.h"
 #include "MachineTime.h"
 #include "CassoLink/MachineSocketStream.h"
 #include "TestMachine.h"
@@ -208,7 +209,7 @@ public:
         bool      IsClosed() const override               { return inner->IsClosed(); }
         void      Close() override                        { }
         uint64_t  GetTickMs() override                    { return MachineTime::GetMs (*machine); }
-        void      Pause (uint64_t microseconds) override  { machine->RunCycles (microseconds * kClockHz / 1'000'000); }
+        void      Pause (uint64_t microseconds) override  { machine->GetRunner().RunCycles (microseconds * kClockHz / 1'000'000); }
     };
 
 
@@ -295,7 +296,7 @@ public:
 
             while (!isConnected && spent < cap)
             {
-                machine.RunCycles (SteppedByteStream::kStepCycles);
+                machine.GetRunner().RunCycles (SteppedByteStream::kStepCycles);
                 spent += SteppedByteStream::kStepCycles;
                 Pump();
             }
@@ -342,12 +343,14 @@ public:
                 return HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND);
             }
 
+            MachineLoan::ClaimForThisThread (*machine);
             outStream = Wrap (serial);
             return S_OK;
         }
 
         HRESULT  OpenCassette (const std::wstring &, const std::wstring &, std::unique_ptr<IByteStream> & outStream) override
         {
+            MachineLoan::ClaimForThisThread (*machine);
             outStream = std::make_unique<DualCassetteByteStream> (std::make_shared<EmulatedCassetteAudio> (*machine));
             return S_OK;
         }
@@ -373,6 +376,7 @@ public:
                 return E_NOTIMPL;
             }
 
+            MachineLoan::ClaimForThisThread (*machine);
             modem->RunUntilConnected (*machine, kConnectCycles);
 
             if (!modem->isConnected)
@@ -400,11 +404,13 @@ public:
                 return E_NOTIMPL;
             }
 
+            MachineLoan::ClaimForThisThread (*machine);
+
             for (listener = network->FindBound (HostSocketKind::Tcp, port);
                  !(listener && listener->listening && !listener->destroyed) && spent < kListenCycles;
                  listener = network->FindBound (HostSocketKind::Tcp, port))
             {
-                machine->RunCycles (MachineSocketStream::kStepCycles);
+                machine->GetRunner().RunCycles (MachineSocketStream::kStepCycles);
                 spent += MachineSocketStream::kStepCycles;
             }
 
@@ -494,8 +500,7 @@ public:
             machine  = std::make_unique<TestMachine> (GetMachineId (model), [firmware, sscSlot] (MachineConfig & config) { PlaceCard (config, sscSlot, firmware); });
         }
 
-        machine->SetVideoTiming (std::make_unique<VideoTiming>());
-        machine->GetCpu()->SetVideoTiming (machine->GetVideoTiming());
+        machine->EnsureVideoTiming();
         return machine;
     }
 
@@ -507,8 +512,7 @@ public:
 
 
 
-        machine->SetVideoTiming (std::make_unique<VideoTiming>());
-        machine->GetCpu()->SetVideoTiming (machine->GetVideoTiming());
+        machine->EnsureVideoTiming();
         return machine;
     }
 
@@ -528,9 +532,9 @@ public:
     {
         machine.PowerCycle();
         GuestSession::StartFromPowerOn (machine);
-        machine.RunCycles (kResetCycles);
+        machine.GetRunner().RunCycles (kResetCycles);
         machine.SoftReset();
-        machine.RunCycles (kResetCycles);
+        machine.GetRunner().RunCycles (kResetCycles);
     }
 
 
@@ -692,7 +696,7 @@ public:
                 return std::format ("the key {:02X} was not read: {}", (Byte) ch, GetScreen (machine));
             }
 
-            machine.RunCycles (kKeyCycles);
+            machine.GetRunner().RunCycles (kKeyCycles);
 
             if (modem != nullptr)
             {
@@ -789,6 +793,7 @@ public:
         InMemoryCassoLinkFolder            folder;
         FakeDiskFileIo                     fileIo;
         EmulatorLink::Sink                 sink;
+        MachineLoan                        loan (machine);
         std::unique_ptr<CassoLinkSession>  session;
         std::shared_ptr<LinkOperation>     bootstrap;
         bool                               isDone  = false;
@@ -816,6 +821,7 @@ public:
         InMemoryCassoLinkFolder            folder;
         FakeDiskFileIo                     fileIo;
         EmulatorLink::Sink                 sink;
+        MachineLoan                        loan (machine);
         std::unique_ptr<CassoLinkSession>  session;
         bool                               isReady = false;
 
@@ -856,7 +862,7 @@ public:
         Assert::IsTrue (settings.transport == LinkTransport::Serial, L"MakeSettings returns a serial connection");
 
         InProcessByteStream::CreatePair (machineEnd, pcEnd);
-        AssertSucceeded (machine->AttachSerialStream (port, machineEnd));
+        AssertSucceeded (machine->GetConnectors().AttachSerialStream (port, machineEnd));
 
         //  The Setup page opens the PC's COM port before the steps are
         //  typed, and a null-modem cable turns on the //c's clear to send,
@@ -1007,7 +1013,7 @@ public:
         }
 
         InProcessByteStream::CreatePair (machineEnd, modem.line);
-        AssertSucceeded (machine->AttachSerialStream (IsIIcFamily (model) ? kModemIicPort : LinkWizardChecklist::kDefaultSscSlot, machineEnd));
+        AssertSucceeded (machine->GetConnectors().AttachSerialStream (IsIIcFamily (model) ? kModemIicPort : LinkWizardChecklist::kDefaultSscSlot, machineEnd));
 
         ReachPrompt (*machine, true);
 
@@ -1071,7 +1077,7 @@ public:
     {
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (kDiskSlot, 0, "", DiskFormat::Dsk, disk));
         machine.PowerCycle();
-        machine.RunCycles (kBootCycles);
+        machine.GetRunner().RunCycles (kBootCycles);
     }
 
 
@@ -1096,7 +1102,7 @@ public:
         Assert::IsTrue (LinkWizardRoutes::GetDiskSize (checklist, LinkWizardRoute::SaveToDevice) == LinkDiskChoices::Size::Disk525, L"a 140K disk");
 
         InProcessByteStream::CreatePair (machineEnd, pcEnd);
-        AssertSucceeded (machine->AttachSerialStream (LinkWizardChecklist::kDefaultSscSlot, machineEnd));
+        AssertSucceeded (machine->GetConnectors().AttachSerialStream (LinkWizardChecklist::kDefaultSscSlot, machineEnd));
         BootFloppy (*machine, disk);
 
         factory.machine = machine.get();
@@ -1140,15 +1146,14 @@ public:
         io.stamps[kBlockPath] = FileStamp { disk.size(), 1 };
 
         machine = make (io);
-        machine->SetVideoTiming (std::make_unique<VideoTiming>());
-        machine->GetCpu()->SetVideoTiming (machine->GetVideoTiming());
+        machine->EnsureVideoTiming();
 
         InProcessByteStream::CreatePair (machineEnd, pcEnd);
-        AssertSucceeded (machine->AttachSerialStream (port, machineEnd));
+        AssertSucceeded (machine->GetConnectors().AttachSerialStream (port, machineEnd));
 
         machine->PowerCycle();
         GuestSession::StartFromPowerOn (*machine);
-        machine->RunCycles (kBlockBootCycles);
+        machine->GetRunner().RunCycles (kBlockBootCycles);
 
         factory.machine = machine.get();
         factory.serial  = std::make_shared<SteppedByteStream> (*machine, pcEnd);
@@ -1236,12 +1241,12 @@ public:
         disk     = MakeSavedDisk (checklist, fields);
 
         InProcessByteStream::CreatePair (machineEnd, modem.line);
-        AssertSucceeded (machine->AttachSerialStream (isIIc ? kModemIicPort : LinkWizardChecklist::kDefaultSscSlot, machineEnd));
+        AssertSucceeded (machine->GetConnectors().AttachSerialStream (isIIc ? kModemIicPort : LinkWizardChecklist::kDefaultSscSlot, machineEnd));
 
         if (isIIc)
         {
             InProcessByteStream::CreatePair (port1End, port1Line);
-            AssertSucceeded (machine->AttachSerialStream (kOtherIicPort, port1End));
+            AssertSucceeded (machine->GetConnectors().AttachSerialStream (kOtherIicPort, port1End));
         }
 
         AssertSucceeded (machine->GetDiskStore().MountFromBytes (kDiskSlot, 0, "", DiskFormat::Dsk, disk));
@@ -1323,8 +1328,7 @@ public:
         });
 
         Assert::IsNotNull (machine.GetRefs().uthernet, L"the card must be installed");
-        machine.SetVideoTiming (std::make_unique<VideoTiming>());
-        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+        machine.EnsureVideoTiming();
         BootFloppy (machine, disk);
 
         factory.machine       = &machine;
@@ -1332,6 +1336,7 @@ public:
         announcements.network = &network;
 
         {
+            MachineLoan           loan (machine);
             CassoLinkConnections  connections (factory, folder, fileIo);
 
             connections.SetAnnouncements (&announcements);
@@ -1412,19 +1417,23 @@ public:
     //  Runs the machine until the PC's listener has an announcement, as the
     //  explorer's drive poll reads it, and passes the announcements to the
     //  connections. Runs before the session starts, so only this thread runs
-    //  the machine.
+    //  the machine, and this thread claims the disk store's token for the run.
     static void  DeliverAnnouncements (TestMachine & machine, NetworkAnnouncements & announcements, CassoLinkConnections & connections)
     {
-        uint64_t  spent = 0;
+        ThreadOwnership & ownership = machine.GetDiskStore().GetThreadOwnership();
+        uint64_t          spent     = 0;
 
 
+
+        ownership.Claim();
 
         while (announcements.GetAnnounced().empty() && spent < kListenCycles)
         {
-            machine.RunCycles (MachineSocketStream::kStepCycles);
+            machine.GetRunner().RunCycles (MachineSocketStream::kStepCycles);
             spent += MachineSocketStream::kStepCycles;
         }
 
+        ownership.Release();
         connections.SetAnnounced (announcements.GetAnnounced());
     }
 
@@ -1529,7 +1538,7 @@ public:
         Assert::IsTrue (LinkWizardRoutes::GetDiskKind (checklist) == LinkDiskChoices::Kind::AppleIIBoot, L"the Apple II boot disk");
 
         InProcessByteStream::CreatePair (machineEnd, pcEnd);
-        AssertSucceeded (machine->AttachSerialStream (LinkWizardChecklist::kDefaultSscSlot, machineEnd));
+        AssertSucceeded (machine->GetConnectors().AttachSerialStream (LinkWizardChecklist::kDefaultSscSlot, machineEnd));
         ReachPrompt (*machine, true);
         AssertSucceeded (machine->GetDiskStore().MountFromBytes (kDiskSlot, 1, "", DiskFormat::Dsk, blank));
 
@@ -1540,6 +1549,7 @@ public:
         factory.serial  = std::make_shared<SteppedByteStream> (*machine, pcEnd);
 
         {
+            MachineLoan           loan (*machine);
             CassoLinkConnections  connections (factory, folder, fileIo);
 
             browser.SetLinks (&connections);
@@ -1587,7 +1597,7 @@ public:
         machine->GetDiskStore().Eject (kDiskSlot, 1);
         AssertSucceeded (machine->GetDiskStore().MountFromBytes (kDiskSlot, 0, "", DiskFormat::Woz, written));
         machine->PowerCycle();
-        machine->RunCycles (kBootCycles);
+        machine->GetRunner().RunCycles (kBootCycles);
 
         AssertStartReachesReady (*machine, factory, settings);
     }

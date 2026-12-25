@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 #include "Devices/Floppy35/UniDisk35Drive.h"
 
 
@@ -206,6 +208,18 @@ void UniDisk35Drive::Connect (SmartPortBus * bus, size_t position)
 //  Runs the CPU to the host's time. A drive in reset, or idle for more
 //  than a second, skips the time instead: its firmware is waiting for the
 //  bus either way.
+//
+//  The IWM's shift register moves between the CPU's accesses too, so its
+//  bits up to the host's time are on the bus before the host reads them.
+//  The CPU's time is in whole cycles, and the host's time can fall inside
+//  the CPU's current cycle, so the IWM runs through that cycle as far as
+//  the host's time. A bit the IWM ends in that part of a cycle is then on
+//  the bus before the host's IWM reads past it; were it written after, the
+//  host's IWM would drop it as too old, and the packet would arrive short.
+//  The CPU's next access starts by the end of its current cycle, so the
+//  IWM's clock runs ahead of it by less than a cycle.
+//  A CPU in its idle loop short of the host's time takes the IWM only
+//  through its current cycle.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -662,4 +676,103 @@ void UniDisk35Drive::MapPages()
 
     m_cpu.MapPages (0,        kRamPages, m_ram.data(), m_ram.data());
     m_cpu.MapPages (kRomPage, kRomPages, rom,          nullptr);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UniDisk35Drive::SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT UniDisk35Drive::SaveState (StateWriter & writer, uint64_t hostNowNs) const
+{
+    HRESULT  hr = S_OK;
+
+
+
+    hr = m_cpu.SaveState (writer, hostNowNs / kNsPerCycle);
+    CHR (hr);
+
+    m_iwm.SaveState (writer, GetNowNs());
+
+    hr = m_mechanism.SaveState (writer);
+    CHR (hr);
+
+    writer.WriteBytes (m_ram.data(), m_ram.size());
+
+    m_input.SaveState  (writer);
+    m_output.SaveState (writer);
+
+    for (bool phase : m_phases)
+    {
+        writer.WriteBool (phase);
+    }
+
+    writer.WriteByte   (m_reg0);
+    writer.WriteByte   (m_reg1);
+    writer.WriteBool   (m_latch1);
+    writer.WriteBool   (m_latch2);
+    writer.WriteBool   (m_resetHeld);
+    writer.WriteUInt64 (m_cpu.GetCycles() - m_idleAt);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UniDisk35Drive::LoadState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT UniDisk35Drive::LoadState (StateReader & reader, uint64_t hostNowNs)
+{
+    HRESULT   hr        = S_OK;
+    uint64_t  idleAtAgo = 0;
+
+
+
+    hr = m_cpu.LoadState (reader, hostNowNs / kNsPerCycle);
+    CHR (hr);
+
+    hr = m_iwm.LoadState (reader, GetNowNs());
+    CHR (hr);
+
+    hr = m_mechanism.LoadState (reader);
+    CHR (hr);
+
+    reader.ReadBytes (m_ram.data(), m_ram.size());
+
+    hr = m_input.LoadState (reader);
+    CHR (hr);
+
+    hr = m_output.LoadState (reader);
+    CHR (hr);
+
+    for (bool & phase : m_phases)
+    {
+        reader.ReadBool (phase);
+    }
+
+    reader.ReadByte   (m_reg0);
+    reader.ReadByte   (m_reg1);
+    reader.ReadBool   (m_latch1);
+    reader.ReadBool   (m_latch2);
+    reader.ReadBool   (m_resetHeld);
+    reader.ReadUInt64 (idleAtAgo);
+
+    m_idleAt = m_cpu.GetCycles() - idleAtAgo;
+
+    hr = reader.GetResult();
+
+Error:
+    return hr;
 }

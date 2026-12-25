@@ -1,6 +1,8 @@
 #pragma once
 
 #include "Pch.h"
+#include "Core/IMachineState.h"
+#include "Debugger/Reverse/InputJournal.h"
 #include "Machines/Apple2/Common/AppleKeyboard.h"
 
 class AppleSpeaker;
@@ -44,6 +46,7 @@ public:
 
     Byte  Read      (Word address) override;
     void  Write     (Word address, Byte value) override;
+    bool  TryPeekIo (Word address, Byte & value) override;
     Word  GetEnd    () const override { return 0xC063; }
     void  Reset     () override;
     void  SoftReset () override;
@@ -65,6 +68,8 @@ public:
     // so the window is the firmware's whatever the host's speed setting.
     static constexpr uint32_t kResetHoldCycles = 2'500'000;
 
+    // With Open Apple alone, Closed Apple reads as up for the same time, so
+    // a reboot by Ctrl+Alt+R with the right Alt key down isn't a self-test.
     void HoldAppleKeysThroughReset (bool openApple, bool closedApple);
     void TickResetHold             (uint32_t cycles);
 
@@ -152,17 +157,38 @@ public:
     // Phase 6 / FR-013 read-only modifier accessors used by the soft-switch
     // bank when sourcing bit 7 of $C061/$C062/$C063 status reads.
     bool IsOpenApplePressed   () const { return m_openApple.load   (memory_order_acquire); }
+
+    // Whether $C061 reads Open Apple as down: the key is pressed, or
+    // HoldAppleKeysThroughReset set it for a reset.
+    bool IsOpenAppleDown      () const { return m_openApple.load (memory_order_acquire) || m_holdOpenApple.load (memory_order_acquire); }
     bool IsClosedApplePressed () const { return m_closedApple.load (memory_order_acquire); }
+    bool IsClosedAppleDown    () const { return m_holdClosedApple.load (memory_order_acquire) || (m_closedApple.load (memory_order_acquire) && !m_holdOpenApple.load (memory_order_acquire)); }
     bool IsShiftPressed       () const { return m_shift.load       (memory_order_acquire); }
 
     static unique_ptr<MemoryDevice> Create (const DeviceConfig & config, MemoryBus & bus);
 
     Byte MapSpecialKey (AppleSpecialKey key) const override;
 
+    // Replay: the base keyboard's records plus Open Apple, Closed Apple,
+    // Shift and the //c 80/40 switch.
+    bool ApplyInput       (const InputRecord & record) override;
+    void SampleHostInputs () override;
+
+    // IMachineState: the base keyboard's section, the modifier keys, the
+    // reset hold, and the //c case switches. Whether the machine is a //c and
+    // the host layout are wiring and host settings, not saved.
+    HRESULT  SaveState (StateWriter & writer) const override;
+    HRESULT  LoadState (StateReader & reader) override;
+
+    //  Version 2 adds the buttons' read edges (ReadEdges).
+    static constexpr uint32_t  kStateTag          = IMachineState::MakeTag ('K', 'B', 'D', 'E');
+    static constexpr uint16_t  kStateVersion      = 2;
+    static constexpr uint16_t  kReadEdgesVersion  = 2;
+
 protected:
     Byte TranslateTypedChar (Byte ch) const override;
 
-private:
+protected:
     static constexpr Word kFirstButtonAddress = 0xC061;
     static constexpr int  kButtonCount        = 3;     // $C061-$C063
     static constexpr int  kHostButtonCount    = 2;     // Open / Closed Apple
@@ -181,7 +207,17 @@ private:
     // button: fires only when that button's returned byte changed.
     void EmitButtonRead (Word address, Byte value);
     void EmitHostButton (int index, bool pressed);
-    Byte ReadButton     (Word address) const;
+    Byte ReadButton     (Word address);
+    Byte PeekButton     (Word address) const;
+
+    // The host-written switches a read can see, in InputLine order up to the
+    // 80/40 switch. ObserveLine runs with a journal attached only.
+    static constexpr int  kObservedLineCount = static_cast<int> (InputLine::EightyColumnSwitch) + 1;
+
+    void ObserveLine        (InputLine line, bool isOn);
+    void SyncObservedInputs () override;
+
+    bool  m_observedLine[kObservedLineCount] = {};
 
     MemoryBus                    * m_bus               = nullptr;
     const class SiriusJoyport    * m_joyport           = nullptr;

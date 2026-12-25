@@ -66,7 +66,7 @@ public:
     static void  RunUntilPrompt (SscLinkRig & rig, char glyph, const wchar_t * what)
     {
         rig.RunUntil ([&rig, glyph] () { return rig.IsAtPrompt (glyph); }, SscLinkRig::kMostCycles, what);
-        rig.machine.RunCycles (SscLinkRig::kStepCycles);
+        rig.machine.GetRunner().RunCycles (SscLinkRig::kStepCycles);
     }
 
 

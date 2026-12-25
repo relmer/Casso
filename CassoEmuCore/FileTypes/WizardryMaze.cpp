@@ -8,6 +8,7 @@
 #include "FileTypes/WizardryVolume.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
+#include "Machines/Apple2/Common/SectorDecodeReport.h"
 
 
 

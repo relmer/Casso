@@ -42,12 +42,23 @@ public:
     void                          ResetCycles        ()       { m_totalCycles = 0; m_busCycle = 0; }
     uint64_t *                    GetCycleCounterPtr ()       { return &m_totalCycles; }
 
+    // History's cycles: the cycle count plus a base that each power cycle
+    // grows by the count at that moment, so they never go back. The base is
+    // saved with the CPU's state.
+    uint64_t                      GetHistoryCycleCount () const { return m_cycleBase + m_totalCycles; }
+    const uint64_t *              GetCycleBasePtr      () const { return &m_cycleBase; }
+
     // Issue #67: sub-instruction bus-cycle estimate. Unlike m_totalCycles
     // (which only advances at the post-StepOne rollup), this is current to
     // the in-flight memory access, so a $C0Ex disk read sees rotational
     // position at the access cycle rather than the instruction boundary.
     // Matches AppleWin attributing the disk update to the exact bus cycle.
     uint64_t *                    GetBusCyclePtr     ()       { return &m_busCycle; }
+
+    // Sets the bus cycle to the instruction boundary, for a device that reads
+    // the time between instructions: there it is otherwise the cycle of the
+    // last access that went through the bus, which a watch on a page moves.
+    void                          SyncBusCycle       ()       { m_busCycle = m_totalCycles; }
 
     // I6502DebugInfo
     Cpu6502Registers              GetRegisters     () const override;
@@ -66,11 +77,17 @@ public:
     // AddCycles rollup owns that, exactly as for a real instruction. Returns
     // true when an interrupt was dispatched (host skips StepOne that step).
     //
+    // An opcode watcher hears of the interrupt before it is taken (see
+    // IOpcodeWatcher).
+    //
     // Inlined: this runs once per instruction in the slice loop, and the
     // common path (no pending interrupt) is two branch tests. Keeping it in
     // the header lets it fold into EmuCpu::StepOne and the loop; only the rare
-    // dispatch path pays the out-of-line (virtual) DispatchVector call.
-    bool                          TryStepInterrupt()
+    // dispatch path pays the out-of-line (virtual) DispatchVector call. It is
+    // forced inline: left to the compiler it was called, and the linker kept
+    // whichever object's copy it met first, so an unrelated edit could move
+    // it far from the loop and change the loop's speed by 15%.
+    __forceinline bool            TryStepInterrupt()
     {
         //  A jammed CPU ignores interrupts; only a reset restarts it.
         if (m_isJammed)
@@ -82,19 +99,23 @@ public:
         {
             m_nmiPending = false;
 
-            MarkTraceInterrupt (kTraceIntrNmi);
+            m_fetchObservers.ObserveInterrupt (PC, SP);
+            m_trace.MarkInterrupt (CpuTrace::kIntrNmi);
             DispatchVector (nmiVector, false);
 
-            m_lastCycles = 7;
+            m_lastCycles    = 7;
+            m_lastPenalties = 0;
             return true;
         }
 
         if (m_irqLine && status.flags.interruptDisable == 0)
         {
-            MarkTraceInterrupt (kTraceIntrIrq);
+            m_fetchObservers.ObserveInterrupt (PC, SP);
+            m_trace.MarkInterrupt (CpuTrace::kIntrIrq);
             DispatchVector (irqVector, false);
 
-            m_lastCycles = 7;
+            m_lastCycles    = 7;
+            m_lastPenalties = 0;
             return true;
         }
 
@@ -125,4 +146,5 @@ protected:
     bool      m_nmiPending  = false;
     uint64_t  m_totalCycles = 0;
     uint64_t  m_busCycle    = 0;
+    uint64_t  m_cycleBase   = 0;     // the cycles counted before the last power cycle
 };

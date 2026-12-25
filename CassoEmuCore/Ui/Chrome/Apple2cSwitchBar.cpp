@@ -362,6 +362,33 @@ void Apple2cSwitchBar::RebuildResetTip() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Apple2cSwitchBar::TryGetTip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Apple2cSwitchBar::TryGetTip (POINT pointPx, DxuiTip & tip) const
+{
+    const wchar_t  * text = IsHitAt (pointPx) ? GetTooltipTextAt (pointPx.x, pointPx.y) : nullptr;
+
+
+
+    if (text == nullptr)
+    {
+        return false;
+    }
+
+    tip        = DxuiTip();
+    tip.text   = text;
+    tip.anchor = GetBounds();
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GetTooltipTextAt
 //
 ////////////////////////////////////////////////////////////////////////////////

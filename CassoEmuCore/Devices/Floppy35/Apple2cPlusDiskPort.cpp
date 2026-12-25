@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 #include "Devices/Floppy35/Apple2cPlusDiskPort.h"
 #include "Machines/Apple2/Apple2cPlus/MigChip.h"
 
@@ -62,6 +64,23 @@ void Apple2cPlusDiskPort::AdoptMig (std::unique_ptr<MigChip> mig)
 Byte Apple2cPlusDiskPort::Read (Word address)
 {
     return m_port.Access (address & kSwitchMask, false, 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryPeekIo
+//
+//  The IWM's byte for the switch, with the drives left where they are.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Apple2cPlusDiskPort::TryPeekIo (Word address, Byte & value)
+{
+    return m_port.GetIwm().TryPeekAccess (address & kSwitchMask, value);
 }
 
 
@@ -467,4 +486,257 @@ void Apple2cPlusDiskPort::PortDrive::SetEnabled (bool isEnabled)
 {
     m_diskPort.m_iwmEnabled[(size_t) m_drive] = isEnabled;
     m_diskPort.SyncEnables();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2cPlusDiskPort::GetReplayMedia
+//
+//  The internal drive, the external drives, then the chain.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2cPlusDiskPort::GetReplayMedia (std::vector<IReplayMedia *> & outDrives)
+{
+    int     drive = 0;
+    size_t  i     = 0;
+
+
+
+    outDrives.push_back (&m_internal);
+
+    for (drive = 0; drive < kMaxExternal; drive++)
+    {
+        outDrives.push_back (&m_externals[(size_t) drive]);
+    }
+
+    for (i = 0; i < m_port.GetDriveCount(); i++)
+    {
+        outDrives.push_back (&m_port.GetDrive (i).GetMechanism());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2cPlusDiskPort::SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Apple2cPlusDiskPort::SaveState (StateWriter & writer) const
+{
+    HRESULT  hr = S_OK;
+
+
+
+    writer.BeginSection (kStateTag, kStateVersion);
+
+    writer.WriteBool (m_mig != nullptr);
+
+    if (m_mig != nullptr)
+    {
+        m_mig->SaveState (writer);
+    }
+
+    hr = m_port.SaveState (writer);
+    CHR (hr);
+
+    hr = m_internal.SaveState (writer);
+    CHR (hr);
+
+    for (const Sony35Drive & external : m_externals)
+    {
+        hr = external.SaveState (writer);
+        CHR (hr);
+    }
+
+    for (const PortDrive & drive : m_drives)
+    {
+        writer.WriteByte (drive.GetDrivenId());
+    }
+
+    for (bool phase : m_phases)
+    {
+        writer.WriteBool (phase);
+    }
+
+    for (bool enabled : m_iwmEnabled)
+    {
+        writer.WriteBool (enabled);
+    }
+
+    for (const FloppyPhaseGate & gate : m_gates)
+    {
+        for (bool ignored : gate.GetIgnored())
+        {
+            writer.WriteBool (ignored);
+        }
+    }
+
+    hr = writer.EndSection();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2cPlusDiskPort::LoadState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Apple2cPlusDiskPort::LoadState (StateReader & reader)
+{
+    HRESULT                  hr       = S_OK;
+    uint16_t                 version  = 0;
+    bool                     hasMig   = false;
+    Byte                     drivenId = 0;
+    FloppyPhaseGate::Phases  ignored  = {};
+
+
+
+    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    CHR (hr);
+
+    CBREx (version >= kOldestStateVersion, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    reader.ReadBool (hasMig);
+    CBREx (hasMig == (m_mig != nullptr), HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    if (m_mig != nullptr)
+    {
+        hr = m_mig->LoadState (reader);
+        CHR (hr);
+    }
+
+    hr = m_port.LoadState (reader);
+    CHR (hr);
+
+    hr = m_internal.LoadState (reader);
+    CHR (hr);
+
+    for (Sony35Drive & external : m_externals)
+    {
+        hr = external.LoadState (reader);
+        CHR (hr);
+    }
+
+    for (PortDrive & drive : m_drives)
+    {
+        reader.ReadByte (drivenId);
+
+        hr = reader.GetResult();
+        CHR (hr);
+
+        hr = drive.SetDrivenId (drivenId);
+        CHR (hr);
+    }
+
+    for (bool & phase : m_phases)
+    {
+        reader.ReadBool (phase);
+    }
+
+    for (bool & enabled : m_iwmEnabled)
+    {
+        reader.ReadBool (enabled);
+    }
+
+    for (FloppyPhaseGate & gate : m_gates)
+    {
+        for (bool & phase : ignored)
+        {
+            reader.ReadBool (phase);
+        }
+
+        gate.Connect (ignored);
+    }
+
+    hr = reader.EndSection();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PortDrive::GetDrivenId
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte Apple2cPlusDiskPort::PortDrive::GetDrivenId() const
+{
+    Byte  id = kDrivenChain;
+
+
+
+    if (m_driven == nullptr)
+    {
+        id = kDrivenNone;
+    }
+    else if (m_driven == &m_diskPort.m_internal)
+    {
+        id = kDrivenInternal;
+    }
+    else if (m_driven == &m_diskPort.m_externals[(size_t) m_drive])
+    {
+        id = kDrivenExternal;
+    }
+    else if (m_diskPort.IsFloppy (m_drive, *m_driven))
+    {
+        id = kDrivenFloppy;
+    }
+
+    return id;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PortDrive::SetDrivenId
+//
+//  An ID that isn't one GetDrivenId returns is bad data, and so is a
+//  5.25-inch drive on a port with none attached.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Apple2cPlusDiskPort::PortDrive::SetDrivenId (Byte id)
+{
+    HRESULT          hr     = S_OK;
+    IDiskDriveBus  * floppy = m_diskPort.m_floppies[(size_t) m_drive];
+
+
+
+    CBREx (id <= kDrivenFloppy,                      HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (id != kDrivenFloppy || floppy != nullptr, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    switch (id)
+    {
+        case kDrivenNone:     m_driven = nullptr;                                         break;
+        case kDrivenInternal: m_driven = &m_diskPort.m_internal;                          break;
+        case kDrivenExternal: m_driven = &m_diskPort.m_externals[(size_t) m_drive];       break;
+        case kDrivenFloppy:   m_driven = floppy;                                          break;
+        default:              m_driven = &m_diskPort.m_port.GetBus();                     break;
+    }
+
+Error:
+    return hr;
 }

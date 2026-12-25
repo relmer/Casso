@@ -6,6 +6,9 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 namespace fs = std::filesystem;
 
+//  The module this code is linked into, the test assembly. See DemoAssets.cpp.
+extern "C" IMAGE_DOS_HEADER  __ImageBase;
+
 
 
 
@@ -18,72 +21,68 @@ namespace fs = std::filesystem;
 
 std::string EmbeddedMachineJson::Load (int resourceId)
 {
-    HMODULE       hExe    = nullptr;
-    HRSRC         hRes    = nullptr;
-    HGLOBAL       hMem    = nullptr;
-    DWORD         size    = 0;
-    const void *  data    = nullptr;
-    std::string   jsonText;
-    fs::path      exePath = LocateCassoExe();
+    HMODULE       module = reinterpret_cast<HMODULE> (&__ImageBase);
+    HRSRC         found  = FindResourceW (module, MAKEINTRESOURCEW (resourceId), RT_RCDATA);
+    HGLOBAL       loaded = nullptr;
+    DWORD         size   = 0;
+    const void *  data   = nullptr;
 
 
 
-    // Every guard below ends in Assert::Fail, which THROWS -- so nothing after
-    // it runs and no early return is needed. The FreeLibrary calls must still
-    // come BEFORE the Fail: the throw unwinds straight past this frame, so
-    // anything after it would leak the module.
-    if (exePath.empty())
+    Assert::IsNotNull (found, L"a machine configuration is missing from the test assembly; MachineConfigs.rc did not compile it in");
+
+    size   = SizeofResource (module, found);
+    loaded = LoadResource (module, found);
+    data   = (loaded != nullptr) ? LockResource (loaded) : nullptr;
+
+    Assert::IsTrue (size > 0 && data != nullptr, L"a machine configuration is embedded but empty");
+
+    return (data != nullptr) ? std::string (static_cast<const char *> (data), size) : std::string();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmbeddedMachineJson::LoadFromCassoExe
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string EmbeddedMachineJson::LoadFromCassoExe (int resourceId)
+{
+    constexpr DWORD  kFlags  = LOAD_LIBRARY_AS_IMAGE_RESOURCE | LOAD_LIBRARY_AS_DATAFILE_EXCLUSIVE;
+    fs::path         exePath = LocateCassoExe();
+    HMODULE          module  = nullptr;
+    HRSRC            found   = nullptr;
+    HGLOBAL          loaded  = nullptr;
+    const void     * data    = nullptr;
+    DWORD            size    = 0;
+    std::string      bytes;
+
+
+
+    Assert::IsFalse (exePath.empty(), L"Casso.exe isn't beside the test assembly");
+
+    module = LoadLibraryExW (exePath.c_str(), nullptr, kFlags);
+    Assert::IsNotNull (module, L"Casso.exe can't be loaded");
+
+    found  = FindResourceW (module, MAKEINTRESOURCEW (resourceId), RT_RCDATA);
+    size   = (found  != nullptr) ? SizeofResource (module, found) : 0;
+    loaded = (found  != nullptr) ? LoadResource   (module, found) : nullptr;
+    data   = (loaded != nullptr) ? LockResource   (loaded)        : nullptr;
+
+    if (data != nullptr)
     {
-        Assert::Fail (L"Casso.exe not found next to the test DLL");
+        bytes.assign (static_cast<const char *> (data), size);
     }
 
-    hExe = LoadLibraryExW (exePath.wstring().c_str(),
-                           nullptr,
-                           LOAD_LIBRARY_AS_IMAGE_RESOURCE | LOAD_LIBRARY_AS_DATAFILE_EXCLUSIVE);
+    FreeLibrary (module);
 
-    if (hExe == nullptr)
-    {
-        Assert::Fail (std::format (L"LoadLibraryExW failed for {}",
-                                   exePath.wstring()).c_str());
-    }
+    Assert::IsFalse (bytes.empty(), L"the resource is missing from Casso.exe or is empty");
 
-    hRes = FindResourceW (hExe, MAKEINTRESOURCEW (resourceId), RT_RCDATA);
-
-    if (hRes == nullptr)
-    {
-        FreeLibrary (hExe);
-        Assert::Fail (L"Embedded RCDATA resource not found in Casso.exe");
-    }
-
-    size = SizeofResource (hExe, hRes);
-
-    if (size == 0)
-    {
-        FreeLibrary (hExe);
-        Assert::Fail (L"Embedded resource is empty");
-    }
-
-    hMem = LoadResource (hExe, hRes);
-
-    if (hMem == nullptr)
-    {
-        FreeLibrary (hExe);
-        Assert::Fail (L"LoadResource failed");
-    }
-
-    data = LockResource (hMem);
-
-    if (data == nullptr)
-    {
-        FreeLibrary (hExe);
-        Assert::Fail (L"LockResource failed");
-    }
-
-    jsonText.assign (static_cast<const char *> (data), size);
-
-    FreeLibrary (hExe);
-
-    return (jsonText);
+    return bytes;
 }
 
 
