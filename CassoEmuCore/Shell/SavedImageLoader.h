@@ -62,6 +62,7 @@ struct RestoredImage
     ChangeFound        found      = ChangeFound::OnStateLoad;
     bool               isInDrive  = true;
     bool               isMixed    = false;
+    bool               isCut      = true;     // for FileNewer: a replay failed
 };
 
 

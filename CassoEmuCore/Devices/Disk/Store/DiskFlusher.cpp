@@ -5,6 +5,7 @@
 #include "Devices/Disk/ClientWorkQueue.h"
 #include "Devices/Disk/Containers/TwoImgContainer.h"
 #include "Devices/Disk/ExternalChangePolicy.h"
+#include "Devices/Disk/HistoryEnd.h"
 #include "Devices/Disk/IDiskIoQueue.h"
 #include "Devices/Disk/PreservedCopy.h"
 #include "Devices/Disk/Store/BayFileAccess.h"
@@ -3273,6 +3274,7 @@ void DiskFlusher::FlushAllForClose (bool isCopyAllowed, std::vector<UnsavedDiskR
             Entry                    & entry   = m_bays.GetBay (slot, drive);
             const MountedImageState  & state   = entry.sharedState;
             UnsavedDiskReport          report  { entry.path, std::string() };
+            bool                       isCut   = state.IsHistoryCut() || m_isBehindLive;
             ImageIdentity              before  = state.GetIdentity();
             bool                       isNewer = state.IsFileNewer() || state.IsHistoryCut() || m_isBehindLive;
             HRESULT                    hr      = FlushEntry (entry, moment);
@@ -3300,6 +3302,7 @@ void DiskFlusher::FlushAllForClose (bool isCopyAllowed, std::vector<UnsavedDiskR
             if (report.IsSaved())
             {
                 report.reason = FindMoveReason (report.path, before, isNewer);
+                report.isCut  = isCut;
             }
 
             if (FAILED (hr) || report.IsSaved())
@@ -3536,7 +3539,6 @@ void DiskFlusher::ReturnToLive()
     {
         m_isBehindLive = false;
 
-        std::erase_if (m_unsavedAtLeave, [this] (const UnsavedDisk & disk) { return IsBackInBay (disk); });
         lost = TakeUnsavedAtLeave();
 
         for (const UnsavedDisk & disk : lost)
@@ -3582,6 +3584,34 @@ void DiskFlusher::ReturnToLive()
         m_liveDisks.clear();
         m_writeEnds.SetBehindLive (false);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::IsLiveVersion
+//
+//  A write open on a flux track was committed by the save at live, so it is
+//  committed ahead of the comparison.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskFlusher::IsLiveVersion (Entry & entry) const
+{
+    DiskTrackSnapshot  now;
+
+
+
+    entry.image->CommitPendingWrite();
+    now.Capture (*entry.image, nullptr);
+
+    return std::ranges::any_of (m_liveDisks, [&entry, &now] (const LiveDisk & live)
+    {
+        return live.imageId == entry.image->GetImageId() && live.tracks.HasSameTracks (now);
+    });
 }
 
 
@@ -3676,9 +3706,12 @@ Error:
 //  A save from live that is in flight here can put later writes in the file, so
 //  its disk counts as one that differs.
 //
+//  When the later history was discarded, a disk with every write from live goes
+//  to its file. That can be the case only when the save at live failed.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DiskFlusher::LeaveNewerFiles()
+bool DiskFlusher::LeaveNewerFiles (HistoryEnd end)
 {
     bool  isAny = false;
 
@@ -3693,8 +3726,14 @@ bool DiskFlusher::LeaveNewerFiles()
             Entry  & entry    = m_bays.GetBay (slot, drive);
             bool     hasBay   = entry.mounted && entry.image != nullptr && !entry.path.empty();
             bool     isSaving = hasBay && IsSaving (entry.image->GetImageId());
+            bool     isLive   = hasBay && end == HistoryEnd::Discarded && IsLiveVersion (entry);
 
 
+
+            if (isLive)
+            {
+                continue;
+            }
 
             //  ReturnToLive marks a disk clean that matches the bytes from
             //  before the save.
@@ -3706,7 +3745,7 @@ bool DiskFlusher::LeaveNewerFiles()
             if (hasBay && (isSaving || !IsSameAsFile (entry)))
             {
                 entry.sharedState.SetFileNewer (true);
-                entry.sharedState.SetHistoryCut (true);
+                entry.sharedState.SetHistoryCut (end == HistoryEnd::NotReplayed);
                 entry.image->MarkDirty();
 
                 isAny = true;
@@ -3844,13 +3883,16 @@ Error:
 
 std::vector<DiskFlusher::UnsavedDisk> DiskFlusher::TakeUnsavedAtLeave()
 {
-    HRESULT                         hr      = S_OK;
-    const std::vector<UnsavedDisk>  unsaved = m_unsavedAtLeave;
-    std::vector<UnsavedDisk>        lost;
+    HRESULT                   hr = S_OK;
+    std::vector<UnsavedDisk>  unsaved;
+    std::vector<UnsavedDisk>  lost;
 
 
 
     ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    std::erase_if (m_unsavedAtLeave, [this] (const UnsavedDisk & disk) { return IsBackInBay (disk); });
+    unsaved = m_unsavedAtLeave;
 
     for (const UnsavedDisk & disk : unsaved)
     {

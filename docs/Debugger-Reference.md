@@ -1013,7 +1013,10 @@ batch run replies that they are not available.
 In the past, a reset, an insert or an eject discards the history after that
 point with no question, and the reply has the line
 `The Wayback Machine discarded its history after this point.` If the history
-can't be discarded, the reply is an error and the change isn't made.
+can't be discarded, the reply is an error and the change isn't made. A disk
+that is older than its file afterward doesn't go over the file: a 5.25-inch
+disk is saved to a new file, and a hard disk or 3.5-inch disk is in memory
+until it's saved to one.
 
 | Command | Effect |
 |---|---|

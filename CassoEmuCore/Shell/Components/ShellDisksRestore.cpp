@@ -113,7 +113,7 @@ void ShellDisks::ReportImage (const RestoredImage & image)
     }
     else if (image.file == RestoredImageFile::FileNewer)
     {
-        ReportImageInMemory (image.isHardDisk, image.slot, image.drive, image.path, true);
+        ReportImageInMemory (image.isHardDisk, image.slot, image.drive, image.path, true, image.isCut);
     }
     else if (image.file == RestoredImageFile::LostInHistory)
     {
@@ -173,7 +173,7 @@ std::wstring ShellDisks::FormatMoved (const RestoredImage & image)
 
     if (image.file == RestoredImageFile::FileNewer)
     {
-        return ChangePrompt::FormatNewerFile (image.path, image.newPath);
+        return ChangePrompt::FormatNewerFile (image.path, image.newPath, image.isCut);
     }
 
     return std::format (L"Another program modified \"{}\". The disk in the drive was saved as \"{}\", and no changes were made to \"{}\".", file, copy, file);
@@ -199,6 +199,7 @@ std::wstring ShellDisks::FormatMoved (const UnsavedDiskReport & disk)
 
     image.path    = disk.path;
     image.newPath = disk.copyPath;
+    image.isCut   = disk.isCut;
     image.file    = disk.reason == ImageMoveReason::FileNewer     ? RestoredImageFile::FileNewer
                   : disk.reason == ImageMoveReason::NotWritten    ? RestoredImageFile::SavedBeside
                   : disk.reason == ImageMoveReason::FileNotOpened ? RestoredImageFile::Unavailable
@@ -486,9 +487,9 @@ void ShellDisks::ForgetLostImages()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDisks::ReportImageInMemory (bool isHardDisk, int slot, int drive, const std::string & path, bool isFileNewer)
+void ShellDisks::ReportImageInMemory (bool isHardDisk, int slot, int drive, const std::string & path, bool isFileNewer, bool isCut)
 {
-    PostHardDiskChange (AppMessage::ShellHardDiskLost, HardDiskImageChange { slot, drive, path, isHardDisk, isFileNewer });
+    PostHardDiskChange (AppMessage::ShellHardDiskLost, HardDiskImageChange { slot, drive, path, isHardDisk, isFileNewer, false, isCut });
 }
 
 

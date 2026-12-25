@@ -577,11 +577,7 @@ void DiskLossBench::DoHistoryStep (BenchStep step)
 
             break;
 
-        case BenchStep::GoOn:
-            NoteWentOn();
-            m_history.GoOn();
-            break;
-
+        case BenchStep::GoOn:          m_history.GoOn();         break;
         case BenchStep::GoLiveOlder:   m_history.GoLiveOlder();  break;
         case BenchStep::CutHistory:    m_history.Cut();          break;
         case BenchStep::StopHistory:   m_history.Stop();         break;
@@ -605,38 +601,14 @@ void DiskLossBench::DoHistoryStep (BenchStep step)
 void DiskLossBench::NoteWentBack()
 {
     auto    found = rig.files.find (rig.imagePath);
-    auto    inBay = rig.files.find (rig.store.GetSourcePath (SharedImageRig::kSlot, SharedImageRig::kDrive));
     size_t  i     = 0;
 
 
 
     for (i = 0; i < m_writes.size(); i++)
     {
-        m_writes[i].isLater     = i >= m_pointWrites;
-        m_writes[i].isInFile    = found != rig.files.end() && HasWrite (GetDecoded (found->first, found->second), m_writes[i]);
-        m_writes[i].isInBayFile = inBay != rig.files.end() && HasWrite (GetDecoded (inBay->first, inBay->second), m_writes[i]);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DiskLossBench::NoteWentOn
-//
-//  The user agreed to drop the later history of the disk in the drive, and the
-//  disk's file gets the disk as it is. That doesn't apply to a write that is in
-//  no file, or to one from a later insert of the same file.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DiskLossBench::NoteWentOn()
-{
-    if (m_history.IsSameMount())
-    {
-        std::erase_if (m_writes, [] (const GuestWrite & write) { return write.isLater && write.isInBayFile; });
+        m_writes[i].isLater  = i >= m_pointWrites;
+        m_writes[i].isInFile = found != rig.files.end() && HasWrite (GetDecoded (found->first, found->second), m_writes[i]);
     }
 }
 

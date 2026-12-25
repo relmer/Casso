@@ -32,6 +32,7 @@ public:
         bool          isDiskIi    = false;       // a 5.25-inch disk, with its question in `prompt`
         ChangePrompt  prompt;
         uint64_t      id          = 0;           // set in Add
+        bool          isCut       = true;        // for isFileNewer: a replay failed
     };
 
     //  In place of the drive's earlier entry, or else last.

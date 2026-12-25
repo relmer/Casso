@@ -20,6 +20,7 @@ class MountDiagnosis;
 struct MachineConfig;
 struct MachineParts;
 struct RestoredImage;
+enum class HistoryEnd;
 enum class RestoredImageFile;
 class Sony35Drive;
 struct TrackCopy;
@@ -209,18 +210,15 @@ public:
     //  3.5-inch disk's pending changes to its file, since a replay that fails can't make them again.
     void     FlushBeforeHistory        ();
 
-    //  For a machine that isn't at live and can't be moved there: no disk's
+    //  For a machine that isn't at live and won't be moved there: no disk's
     //  file is written with contents from before the file's. A hard disk or
     //  3.5-inch disk that differs from its file goes to memory, and a 5.25-inch
-    //  disk's next flush goes to a new file. True when a disk differs from its
+    //  disk's next flush goes to a new file. The writes that FlushBeforeHistory
+    //  couldn't save are reported as lost. True when a disk differs from its
     //  file.
-    bool     LeaveNewerFiles           ();
+    bool     LeaveNewerFiles           (HistoryEnd end);
 
-    //  The machine goes on from a point in the past. Reports each disk with
-    //  writes after that point that FlushBeforeHistory couldn't save.
-    void     ReportWritesCut           ();
-
-    //  The same report for a 5.25-inch disk, from the disk store.
+    //  The report of lost writes for a 5.25-inch disk, from the disk store.
     void     ReportLostWrite           (int slot, int drive, const std::string & path);
 
     //  The bytes the hard disks' write logs and the 3.5-inch disks that left
@@ -317,7 +315,8 @@ private:
     HRESULT  ChangeHardDisk (int slot, int drive, const std::string & path, bool isReload, std::wstring & outError);
 
     void      ReturnFloppies35ToFiles ();
-    void      ReportLostWrites        (RestoredImageFile file);
+    bool      IsChangedOutside        (bool isHardDisk, const std::string & path);
+    void      ReportLostWrites        (HistoryEnd end);
     uint64_t  ComputeContentsId       (const UnsavedImage & disk);
 
     //  Reports a disk that was saved to a new file.
@@ -340,6 +339,7 @@ private:
     //  The hard disks and 3.5-inch disks with changes in no file when the
     //  machine last left live.
     std::vector<UnsavedImage>           m_unsavedAtLive;
+    std::set<std::string>               m_discardedPaths;   // the files of older disks in memory, with no failed replay
     std::shared_ptr<HostFileVersions>   m_floppy35Versions;
     std::vector<Disk2Roms>              m_disk2Roms;
     std::vector<DiskBootRoms>           m_bootRoms;

@@ -27,6 +27,7 @@ struct UnsavedDiskReport
     std::string      copyPath;
     MemoryOnly       memory = MemoryOnly::No;
     ImageMoveReason  reason = ImageMoveReason::FileChanged;
+    bool             isCut  = true;     // for FileNewer: a replay failed
 
     bool  IsSaved () const { return !copyPath.empty(); }
 };

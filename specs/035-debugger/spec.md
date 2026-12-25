@@ -4708,9 +4708,7 @@ either again.
 - **FR-480**: While history is on, a hard disk image that another image replaced
   MUST attach to the drive again. Each point in history MUST have the blocks
   from the time the image was in the drive then. When the machine goes on from
-  an earlier one of those times, the file MUST get its content at that point if
-  only Casso has written to it since. If another program changed it, the file
-  isn't written and the image is in memory, with a notice.
+  an earlier one of those times, FR-486 applies.
 - **FR-481**: When the user answers No to the question about discarding history
   for a reset, a reboot, a power cycle or the Reset key, a paused machine MUST
   stay paused. After a Yes it runs.
@@ -4736,6 +4734,14 @@ either again.
   about it, a disk saved as another file, a disk that is back in its drive after
   a failed eject, and write protection. Going back past it and then going live
   MUST match the history.
+- **FR-486**: When the history after a point in the past is discarded, by a Yes to
+  the question or by a debug channel client's reset, power cycle, insert or
+  eject, a disk that is older than its file MUST NOT be written over the file. A
+  hard disk or 3.5-inch disk MUST stay in memory with an infobar, as in FR-454,
+  and be saved as in FR-450. A 5.25-inch disk MUST go to a new file beside it,
+  with an infobar. The infobars MUST NOT have the clause about a part of the
+  history that couldn't be replayed. A disk that has its file's contents, or
+  every write from live, MUST stay on the file.
 
 ### Key Entities
 
