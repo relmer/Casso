@@ -444,6 +444,14 @@ void ExternalChangeActions::FinishInsertCopy (int slot, int drive, uint64_t imag
 //  is serialized here and committed on the I/O queue. An answer that finishes
 //  an eject saves a disk whose format can't store its writes as WOZ.
 //
+//  ONE SAVE OF A DISK AT A TIME, and this is one. It starts after a save in
+//  flight, and later saves are deferred until the bay is on the new file. A
+//  save to the old file that ended after the move would mark the disk as saved
+//  with its last writes not in the new file.
+//
+//  The guest can start a write during the save in flight, and the copy would
+//  have half a sector, so the copy waits for the end of it.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void ExternalChangeActions::SaveForAnswer (Entry & entry, const BayQuestion & question, const string & savePath)
@@ -453,6 +461,48 @@ void ExternalChangeActions::SaveForAnswer (Entry & entry, const BayQuestion & qu
     uint64_t  imageId = entry.image->GetImageId();
 
 
+
+    m_flusher.RunAfterSaves (imageId, [this, slot, drive, imageId, question, savePath]
+    {
+        m_writeEnds.Run (slot, drive, [this, slot, drive, imageId, question, savePath]
+        {
+            Entry  * bay = m_bays.FindBay (slot, drive, imageId);
+
+
+
+            if (bay != nullptr && m_flusher.IsSaving (imageId))
+            {
+                SaveForAnswer (*bay, question, savePath);
+            }
+            else if (bay != nullptr)
+            {
+                StartAnswerCopy (*bay, question, savePath);
+            }
+        });
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExternalChangeActions::StartAnswerCopy
+//
+//  SaveForAnswer's copy, with no save of the disk in flight.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExternalChangeActions::StartAnswerCopy (Entry & entry, const BayQuestion & question, const string & savePath)
+{
+    int       slot    = entry.slot;
+    int       drive   = entry.drive;
+    uint64_t  imageId = entry.image->GetImageId();
+
+
+
+    m_flusher.DeferSaves (imageId);
 
     m_flusher.SaveAnswerCopy (entry, savePath, question.isEjecting, [this, slot, drive, imageId, question] (HRESULT hr, const string & written)
     {
@@ -468,6 +518,8 @@ void ExternalChangeActions::SaveForAnswer (Entry & entry, const BayQuestion & qu
 
             FinishSaveAnswer (*bay, question, BayPolicy::Decide (situation), hr, written);
         }
+
+        m_flusher.ResumeSaves (imageId);
     });
 }
 

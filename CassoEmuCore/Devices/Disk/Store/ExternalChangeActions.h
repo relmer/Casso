@@ -106,6 +106,7 @@ private:
     //  An answer about where to save a disk: its copy, and the end of the
     //  answer.
     void  SaveForAnswer         (Entry & entry, const BayQuestion & question, const string & savePath);
+    void  StartAnswerCopy       (Entry & entry, const BayQuestion & question, const string & savePath);
     void  FinishSaveAnswer      (Entry & entry, const BayQuestion & question, BayStep step, HRESULT hr, const string & written);
 
     //  An answer about which version to use: a read of the file, and its
