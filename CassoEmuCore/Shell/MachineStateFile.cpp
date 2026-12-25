@@ -521,6 +521,8 @@ Error:
 //  writes could not be saved, to its file or to a current recovery copy,
 //  declines it, ahead of anything that changes the machine.
 //
+//  An insert in progress ends first, so it doesn't replace a disk of the state.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT MachineStateFile::SaveDisksFirst (
@@ -532,6 +534,8 @@ HRESULT MachineStateFile::SaveDisksFirst (
     std::string       unsaved;
 
 
+
+    store.FinishDiskChanges();
 
     hr = store.GetFlusher().FlushAllForReplace (unsaved);
     CHRF (hr, outError = MakeUnsavedError (unsaved, store.GetFlusher().GetMemoryOnly (unsaved)));

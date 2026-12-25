@@ -138,6 +138,48 @@ public:
 
 
 
+    //  The switch reads the drive's path right after these saves, and mounts
+    //  that file on the new machine.
+    TEST_METHOD (AnInsertInProgressEndsBeforeAMachineSwitch)
+    {
+        DeferredDiskIoQueue  queue;
+        Rig                  rig    (RewoundShellRig::Drive::Floppy525);
+        InsertResult         insert;
+        std::string          path;
+
+
+
+        StartInsert     (rig, queue, insert);
+        AssertSucceeded (rig.shell->SaveBeforeSwitch (true), L"SaveBeforeSwitch");
+        path = rig.GetDrivePath();
+        Finish          (rig, queue);
+
+        Assert::AreEqual (rig.GetPath (1), path);
+        AssertSucceeded  (insert.hr, L"the insert");
+    }
+
+
+
+    TEST_METHOD (AnInsertInProgressDoesNotReplaceALoadedStatesDisk)
+    {
+        DeferredDiskIoQueue  queue;
+        Rig                  rig    (RewoundShellRig::Drive::Floppy525);
+        InsertResult         insert;
+        MachineStateError    error;
+        std::vector<Byte>    state  = rig.BuildState();
+
+
+
+        StartInsert     (rig, queue, insert);
+        AssertSucceeded (rig.Load (state, error), L"Load");
+        Finish          (rig, queue);
+
+        Assert::IsTrue   (insert.isDone);
+        Assert::AreEqual (rig.GetPath (0), rig.GetDrivePath(), L"the state's disk is in the drive");
+    }
+
+
+
 private:
 
     //  A queue whose work outlasts every wait for it.

@@ -240,6 +240,11 @@ public:
     //  store's token. During a replay they wait for the end of it.
     void                        DrainIo                   ();
 
+    //  Finishes the inserts in progress, or cancels one that takes longer than a
+    //  mount that waits. For a machine switch and a state load, ahead of
+    //  anything that reads the drives or replaces the disks in them.
+    void                        FinishDiskChanges         ();
+
     //  The queue the store's file work runs on, for a caller whose file work
     //  goes with a disk operation and is to run in order with it.
     IDiskIoQueue              & GetIoQueue                ();
