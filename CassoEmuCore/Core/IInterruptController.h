@@ -15,6 +15,10 @@
 //  aggregate and call ICpu::SetInterruptLine(kMaskable, ...). Level-sensitive:
 //  aggregate=true keeps the line asserted continuously.
 //
+//  AssertAt is Assert for a source that can compute the CPU cycle on which it
+//  pulls the line low, as counted by ICpu::GetCycleCount. ClearAt is Clear for
+//  one that can compute the first cycle on which it no longer does.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 using IrqSourceId = uint8_t;
@@ -28,4 +32,16 @@ public:
     virtual void          Assert         (IrqSourceId source) = 0;
     virtual void          Clear          (IrqSourceId source) = 0;
     virtual bool          IsAnyAsserted  () const = 0;
+
+    virtual void          AssertAt       (IrqSourceId source, uint64_t cycle)
+    {
+        UNREFERENCED_PARAMETER (cycle);
+        Assert (source);
+    }
+
+    virtual void          ClearAt        (IrqSourceId source, uint64_t cycle)
+    {
+        UNREFERENCED_PARAMETER (cycle);
+        Clear (source);
+    }
 };

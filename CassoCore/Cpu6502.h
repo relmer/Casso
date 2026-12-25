@@ -30,23 +30,25 @@ public:
                                   ~Cpu6502 () override = default;
 
     // ICpu
-    HRESULT                       Reset            () override;
-    HRESULT                       Step             (uint32_t & outCycles) override;
-    void                          SetInterruptLine (CpuInterruptKind kind, bool asserted) override;
-    uint64_t                      GetCycleCount    () const override { return m_totalCycles; }
+    HRESULT                       Reset                  () override;
+    HRESULT                       Step                   (uint32_t & outCycles) override;
+    void                          SetInterruptLine       (CpuInterruptKind kind, bool asserted) override;
+    void                          AssertInterruptLineAt  (CpuInterruptKind kind, uint64_t cycle) override;
+    void                          ReleaseInterruptLineAt (CpuInterruptKind kind, uint64_t cycle) override;
+    uint64_t                      GetCycleCount          () const override { return m_totalCycles; }
 
     // Cycle-counter mutators used by host wiring (e.g. EmuCpu, speaker
     // sample timing). The accumulator is shared with ICpu::GetCycleCount
     // and advances once per instruction at the post-StepOne rollup.
     void                          AddCycles          (Byte n) { m_totalCycles += n; }
-    void                          ResetCycles        ()       { m_totalCycles = 0; m_busCycle = 0; }
+    void                          ResetCycles        ()       { m_totalCycles = 0; m_busCycle = 0; m_irqPollCycle = 0; m_irqReleaseCycle = kNoIrqRelease; }
     uint64_t *                    GetCycleCounterPtr ()       { return &m_totalCycles; }
 
-    // Issue #67: sub-instruction bus-cycle estimate. Unlike m_totalCycles
-    // (which only advances at the post-StepOne rollup), this is current to
-    // the in-flight memory access, so a $C0Ex disk read sees rotational
-    // position at the access cycle rather than the instruction boundary.
-    // Matches AppleWin attributing the disk update to the exact bus cycle.
+    // The cycle of the last memory access outside the direct-read pages. Unlike
+    // m_totalCycles, which only advances at the post-StepOne rollup, this is
+    // current to the access in progress, so a $C0Ex disk read uses the
+    // rotational position at the access cycle rather than at the instruction
+    // boundary.
     uint64_t *                    GetBusCyclePtr     ()       { return &m_busCycle; }
 
     // I6502DebugInfo
@@ -67,15 +69,31 @@ public:
     // true when an interrupt was dispatched (host skips StepOne that step).
     //
     // Inlined: this runs once per instruction in the slice loop, and the
-    // common path (no pending interrupt) is two branch tests. Keeping it in
+    // common path (no pending interrupt) is a few branch tests. Keeping it in
     // the header lets it fold into EmuCpu::StepOne and the loop; only the rare
     // dispatch path pays the out-of-line (virtual) DispatchVector call.
+    //
+    // The poll after CLI, SEI or PLP uses the I flag from before that
+    // instruction; see Cpu::LatchIrqMask. RTI has no such delay.
+    //
+    // An IRQ asserted or released on a known cycle is taken only if the line
+    // was low when the last instruction sampled it; see IsIrqPollDue.
     bool                          TryStepInterrupt()
     {
+        bool  isIrqMasked = status.flags.interruptDisable != 0;
+
+
+
         //  A jammed CPU ignores interrupts; only a reset restarts it.
         if (m_isJammed)
         {
             return false;
+        }
+
+        if (m_isIrqMaskLatched)
+        {
+            isIrqMasked        = m_latchedIrqMask;
+            m_isIrqMaskLatched = false;
         }
 
         if (m_nmiPending)
@@ -89,7 +107,7 @@ public:
             return true;
         }
 
-        if (m_irqLine && status.flags.interruptDisable == 0)
+        if (!isIrqMasked && IsIrqPollDue())
         {
             MarkTraceInterrupt (kTraceIntrIrq);
             DispatchVector (irqVector, false);
@@ -111,18 +129,83 @@ protected:
     // the 65C02 core can additionally clear the decimal flag on entry.
     virtual void                  DispatchVector (Word vector, bool fromBrk);
 
-    // Issue #67: refresh m_busCycle to the cycle of the in-flight memory
-    // access. Called from the MemoryBusCpu read/write override so the disk
-    // catch-up sees sub-instruction rotational position.
+    // Sets m_busCycle to the cycle of the memory access in progress. The
+    // MemoryBusCpu read and write overrides call it before each bus access.
     void                          UpdateBusCycle ();
+
+    // The CPU samples IRQ on the second-to-last cycle of an instruction. After
+    // one that ends at a total of E cycles, that is cycle E - 2. The poll takes
+    // an IRQ asserted on cycle F and released on cycle R if F <= E - 2 < R,
+    // where F is the first cycle the line is low and R is the first cycle it is
+    // high again. So the poll takes an IRQ that is released at the end of
+    // either of the instruction's last two cycles, and misses one that is
+    // asserted at the end of either of them.
+    //
+    // The line can be released and asserted again within an instruction. The
+    // poll checks both assertions, and an instruction takes one interrupt.
+    //
+    // An IRQ asserted or released with no cycle is not sampled: the poll uses
+    // the state of the line at the end of the instruction.
+    //
+    // After an NMOS branch taken within its page, the CPU sampled IRQ a cycle
+    // earlier; see CpuOperations::ChargeBranchCycles.
+    bool                          IsIrqPollDue() const
+    {
+        return (m_irqLine && IsAssertedBySample (m_irqPollCycle)) || IsReleasedIrqPollDue();
+    }
+
+    // The sample is on or after the assertion unless the total is one or two
+    // less than `pollCycle`.
+    //
+    // Only those two totals are excluded, not every smaller one. A line that
+    // is asserted when the cycle counter is zeroed is therefore never ignored
+    // for longer than one instruction. The subtraction wraps for a
+    // total at or past `pollCycle`, and for the 0 of an untimed assertion.
+    bool                          IsAssertedBySample (uint64_t pollCycle) const
+    {
+        uint64_t  early = m_isIrqSampledEarly ? 1 : 0;
+
+
+
+        return pollCycle + early - m_totalCycles - 1 >= kIrqPollCycles + early;
+    }
+
+    // The sample is ahead of the release when the total is less than two cycles
+    // past it. The subtraction wraps for a total below m_irqReleaseCycle, which
+    // it is after the cycle counter is zeroed, and for kNoIrqRelease.
+    bool                          IsReleasedIrqPollDue() const
+    {
+        uint64_t  early = m_isIrqSampledEarly ? 1 : 0;
+
+
+
+        return m_totalCycles - m_irqReleaseCycle < kIrqPollCycles + early && IsAssertedBySample (m_releasedPollCycle);
+    }
 
 protected:
     static constexpr Byte         kStatusBreakBit     = 0x10;
     static constexpr Byte         kStatusAlwaysOneBit = 0x20;
 
-    bool      m_irqLine     = false;
-    bool      m_nmiLine     = false;
-    bool      m_nmiPending  = false;
-    uint64_t  m_totalCycles = 0;
-    uint64_t  m_busCycle    = 0;
+    // Cycles from an IRQ assertion to the end of the earliest instruction that
+    // can be followed by the interrupt.
+    static constexpr uint64_t     kIrqPollCycles      = 2;
+
+    // m_irqReleaseCycle when the line has no timed release. No total is within
+    // two cycles of it.
+    static constexpr uint64_t     kNoIrqRelease       = UINT64_MAX / 2;
+
+    bool      m_irqLine      = false;
+    bool      m_nmiLine      = false;
+    bool      m_nmiPending   = false;
+    uint64_t  m_totalCycles  = 0;
+    uint64_t  m_busCycle     = 0;
+
+    // The lowest total cycle count at which a poll can take the asserted IRQ,
+    // or 0 if the cycle it was asserted on is unknown.
+    uint64_t  m_irqPollCycle = 0;
+
+    // The cycle on which the last timed release took effect, and the
+    // m_irqPollCycle of the assertion that it ended.
+    uint64_t  m_irqReleaseCycle   = kNoIrqRelease;
+    uint64_t  m_releasedPollCycle = 0;
 };

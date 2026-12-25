@@ -94,8 +94,8 @@ void MemoryBusCpu::WriteByte (Word address, Byte value)
 
 Word MemoryBusCpu::ReadWord (Word address)
 {
-    Byte lo = ReadByte (address);
-    Byte hi = ReadByte (static_cast<Word> (address + 1));
+    Byte lo = ReadByte (address, kOpcodeCycle);
+    Byte hi = ReadByte (static_cast<Word> (address + 1), kOpcodeCycle);
 
 
 
@@ -145,7 +145,9 @@ void MemoryBusCpu::InitForEmulation (Prng & prng)
     X = 0;
     Y = 0;
 
-    m_totalCycles = 0;
+    m_totalCycles     = 0;
+    m_irqPollCycle    = 0;
+    m_irqReleaseCycle = kNoIrqRelease;
 
     PC = ReadWord (resVector);
 }
@@ -172,10 +174,14 @@ void MemoryBusCpu::SoftReset()
     status.flags.interruptDisable = 1;
     status.flags.alwaysOne        = 1;
 
-    m_irqLine    = false;
-    m_nmiLine    = false;
-    m_nmiPending = false;
-    m_isJammed   = false;
+    m_irqLine           = false;
+    m_nmiLine           = false;
+    m_nmiPending        = false;
+    m_isJammed          = false;
+    m_isIrqMaskLatched  = false;
+    m_isIrqSampledEarly = false;
+    m_irqPollCycle      = 0;
+    m_irqReleaseCycle   = kNoIrqRelease;
 
     PC = ReadWord (resVector);
 }

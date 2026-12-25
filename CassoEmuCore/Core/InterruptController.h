@@ -36,6 +36,8 @@ public:
     void                            Assert         (IrqSourceId source) override;
     void                            Clear          (IrqSourceId source) override;
     bool                            IsAnyAsserted  () const override { return m_aggregate != 0; }
+    void                            AssertAt       (IrqSourceId source, uint64_t cycle) override;
+    void                            ClearAt        (IrqSourceId source, uint64_t cycle) override;
 
     // Setter for late-binding the CPU after construction.
     void                            SetCpu (ICpu * cpu) { m_cpu = cpu; }

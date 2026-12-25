@@ -143,6 +143,10 @@ void CpuOperations::BitTest (Cpu & cpu, Byte operand)
 //  not-taken branch would, so it read as not taken and was billed a cycle
 //  short. The Harte vectors for BPL and BNE exercise that case.
 //
+//  The NMOS 6502 samples IRQ on the first cycle of a branch, and again only if
+//  the branch crosses a page. After a branch taken within its page, an IRQ
+//  asserted later than that is therefore taken one instruction later.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void CpuOperations::ChargeBranchCycles (Cpu & cpu, Word target)
@@ -156,6 +160,10 @@ void CpuOperations::ChargeBranchCycles (Cpu & cpu, Word target)
     if ((cpu.PC & kPageMask) != (target & kPageMask))
     {
         cpu.m_lastCycles++;
+    }
+    else
+    {
+        cpu.m_isIrqSampledEarly = !cpu.m_isCmos;
     }
 }
 
@@ -207,11 +215,11 @@ void CpuOperations::Break (Cpu & cpu)
 
     // BRK is a two-byte instruction though it ignores the second 
     // byte so we need to add one to the return address we push 
-    cpu.PushWord (cpu.PC + 1);          
-    cpu.PushByte (cpu.status.status);
+    cpu.PushWord (cpu.PC + 1, Cpu::kPushCycle);
+    cpu.PushByte (cpu.status.status, Cpu::kPushCycle + 2);
     
     cpu.status.flags.interruptDisable = 1;
-    cpu.PC                            = cpu.ReadWord (cpu.irqVector);
+    cpu.PC                            = cpu.ReadWord (cpu.irqVector, Cpu::kVectorCycle);
 }
 
 
@@ -247,7 +255,7 @@ void CpuOperations::Compare (Cpu & cpu, Byte & registerAffected, Byte operand)
 
 void CpuOperations::Decrement (Cpu & cpu, Byte * pRegisterAffected, Word effectiveAddress)
 {
-    Byte value = pRegisterAffected ? *pRegisterAffected : cpu.ReadByte (effectiveAddress);
+    Byte value = pRegisterAffected ? *pRegisterAffected : cpu.ReadForModify (effectiveAddress);
 
 
 
@@ -259,7 +267,7 @@ void CpuOperations::Decrement (Cpu & cpu, Byte * pRegisterAffected, Word effecti
     }
     else
     {
-        cpu.WriteByte (effectiveAddress, value);
+        cpu.WriteByte (effectiveAddress, value, cpu.GetLastCycle());
     }
 
     cpu.status.flags.zero     = value == 0;
@@ -281,13 +289,13 @@ void CpuOperations::Decrement (Cpu & cpu, Byte * pRegisterAffected, Word effecti
 
 void CpuOperations::DecrementAndCompare (Cpu & cpu, Word effectiveAddress)
 {
-    Byte value = cpu.ReadByte (effectiveAddress);
+    Byte value = cpu.ReadForModify (effectiveAddress);
 
 
 
     value--;
 
-    cpu.WriteByte (effectiveAddress, value);
+    cpu.WriteByte (effectiveAddress, value, cpu.GetLastCycle());
 
     Compare (cpu, cpu.A, value);
 }
@@ -306,7 +314,7 @@ void CpuOperations::DecrementAndCompare (Cpu & cpu, Word effectiveAddress)
 
 void CpuOperations::StoreAccumulatorAndX (Cpu & cpu, Word effectiveAddress)
 {
-    cpu.WriteByte (effectiveAddress, cpu.A & cpu.X);
+    cpu.WriteByte (effectiveAddress, cpu.A & cpu.X, cpu.GetLastCycle());
 }
 
 
@@ -343,14 +351,14 @@ void CpuOperations::LoadAccumulatorAndX (Cpu & cpu, Byte operand)
 
 void CpuOperations::ShiftLeftAndOr (Cpu & cpu, Word effectiveAddress)
 {
-    Byte value = cpu.ReadByte (effectiveAddress);
+    Byte value = cpu.ReadForModify (effectiveAddress);
 
 
 
     cpu.status.flags.carry = value >> 7;
     value <<= 1;
 
-    cpu.WriteByte (effectiveAddress, value);
+    cpu.WriteByte (effectiveAddress, value, cpu.GetLastCycle());
 
     Or (cpu, value);
 }
@@ -370,7 +378,7 @@ void CpuOperations::ShiftLeftAndOr (Cpu & cpu, Word effectiveAddress)
 
 void CpuOperations::RotateLeftAndAnd (Cpu & cpu, Word effectiveAddress)
 {
-    Byte value   = cpu.ReadByte (effectiveAddress);
+    Byte value   = cpu.ReadForModify (effectiveAddress);
     Byte carryIn = cpu.status.flags.carry;
 
 
@@ -379,7 +387,7 @@ void CpuOperations::RotateLeftAndAnd (Cpu & cpu, Word effectiveAddress)
     value <<= 1;
     value  |= carryIn;
 
-    cpu.WriteByte (effectiveAddress, value);
+    cpu.WriteByte (effectiveAddress, value, cpu.GetLastCycle());
 
     And (cpu, value);
 }
@@ -399,14 +407,14 @@ void CpuOperations::RotateLeftAndAnd (Cpu & cpu, Word effectiveAddress)
 
 void CpuOperations::ShiftRightAndXor (Cpu & cpu, Word effectiveAddress)
 {
-    Byte value = cpu.ReadByte (effectiveAddress);
+    Byte value = cpu.ReadForModify (effectiveAddress);
 
 
 
     cpu.status.flags.carry = value & 1;
     value >>= 1;
 
-    cpu.WriteByte (effectiveAddress, value);
+    cpu.WriteByte (effectiveAddress, value, cpu.GetLastCycle());
 
     Xor (cpu, value);
 }
@@ -427,7 +435,7 @@ void CpuOperations::ShiftRightAndXor (Cpu & cpu, Word effectiveAddress)
 
 void CpuOperations::RotateRightAndAdd (Cpu & cpu, Word effectiveAddress)
 {
-    Byte value   = cpu.ReadByte (effectiveAddress);
+    Byte value   = cpu.ReadForModify (effectiveAddress);
     Byte carryIn = cpu.status.flags.carry;
 
 
@@ -436,7 +444,7 @@ void CpuOperations::RotateRightAndAdd (Cpu & cpu, Word effectiveAddress)
     value >>= 1;
     value  |= (Byte) (carryIn << 7);
 
-    cpu.WriteByte (effectiveAddress, value);
+    cpu.WriteByte (effectiveAddress, value, cpu.GetLastCycle());
 
     AddWithCarry (cpu, value);
 }
@@ -456,13 +464,13 @@ void CpuOperations::RotateRightAndAdd (Cpu & cpu, Word effectiveAddress)
 
 void CpuOperations::IncrementAndSubtract (Cpu & cpu, Word effectiveAddress)
 {
-    Byte value = cpu.ReadByte (effectiveAddress);
+    Byte value = cpu.ReadForModify (effectiveAddress);
 
 
 
     value++;
 
-    cpu.WriteByte (effectiveAddress, value);
+    cpu.WriteByte (effectiveAddress, value, cpu.GetLastCycle());
 
     SubtractWithCarry (cpu, value);
 }
@@ -689,7 +697,7 @@ void CpuOperations::StoreAndHighByte (Cpu & cpu, Byte value, Word effectiveAddre
         effectiveAddress = (Word) ((stored << kByteBits) | (effectiveAddress & kOffsetMask));
     }
 
-    cpu.WriteByte (effectiveAddress, stored);
+    cpu.WriteByte (effectiveAddress, stored, cpu.GetLastCycle());
 }
 
 
@@ -775,7 +783,7 @@ void CpuOperations::SetSpAndStore (Cpu & cpu, Word effectiveAddress)
 
 void CpuOperations::Increment (Cpu & cpu, Byte * pRegisterAffected, Word effectiveAddress)
 {
-    Byte value = pRegisterAffected ? *pRegisterAffected : cpu.ReadByte (effectiveAddress);
+    Byte value = pRegisterAffected ? *pRegisterAffected : cpu.ReadForModify (effectiveAddress);
 
 
 
@@ -787,7 +795,7 @@ void CpuOperations::Increment (Cpu & cpu, Byte * pRegisterAffected, Word effecti
     }
     else
     {
-        cpu.WriteByte (effectiveAddress, value);
+        cpu.WriteByte (effectiveAddress, value, cpu.GetLastCycle());
     }
 
     cpu.status.flags.zero     = value == 0;
@@ -828,13 +836,12 @@ void CpuOperations::JumpSubroutine (Cpu & cpu, Word operand)
     // On the real 6502, JSR reads the low operand byte, pushes the return
     // address, then reads the high operand byte. If the stack overlaps the
     // operand, the push can overwrite the high byte before it's read.
-    // We simulate this by re-reading the high byte after pushing.
     Word hiByteAddr = cpu.PC - 1;
     Byte lo         = (Byte) operand;
 
-    cpu.PushWord (cpu.PC - 1);
+    cpu.PushWord (cpu.PC - 1, Cpu::kSubroutinePushCycle);
 
-    hi = cpu.ReadByte (hiByteAddr);
+    hi = cpu.ReadByte (hiByteAddr, Cpu::kSubroutineHighCycle);
     cpu.PC  = lo | ((Word) hi << 8);
 }
 
@@ -911,7 +918,7 @@ void CpuOperations::Push (Cpu & cpu, Byte * pSourceRegister)
         value |= 0x30;
     }
 
-    cpu.PushByte (value);
+    cpu.PushByte (value, Cpu::kPushCycle);
 }
 
 
@@ -926,7 +933,7 @@ void CpuOperations::Push (Cpu & cpu, Byte * pSourceRegister)
 
 void CpuOperations::Pull (Cpu & cpu, Byte * pDestinationRegister)
 {
-    Byte value = cpu.PopByte();
+    Byte value = cpu.PopByte (Cpu::kPullCycle);
 
 
 
@@ -935,6 +942,8 @@ void CpuOperations::Pull (Cpu & cpu, Byte * pDestinationRegister)
         // PLP: pull processor status. Break and AlwaysOne bits are not affected
         // in the actual status register (per 6502 hardware behavior).
         Byte preserved = cpu.status.status & 0x30;
+
+        cpu.LatchIrqMask();
         cpu.status.status = (value & ~0x30) | preserved;
     }
     else
@@ -957,14 +966,14 @@ void CpuOperations::Pull (Cpu & cpu, Byte * pDestinationRegister)
 
 void CpuOperations::ReturnFromInterrupt (Cpu & cpu)
 {
-    Byte pulled      = cpu.PopByte();
+    Byte pulled      = cpu.PopByte (Cpu::kPullCycle);
     Byte preserved   = cpu.status.status & 0x30;
 
 
 
     cpu.status.status = (pulled & ~0x30) | preserved;
 
-    cpu.PC = cpu.PopWord();
+    cpu.PC = cpu.PopWord (Cpu::kPullCycle + 1);
 }
 
 
@@ -979,7 +988,7 @@ void CpuOperations::ReturnFromInterrupt (Cpu & cpu)
 
 void CpuOperations::ReturnFromSubroutine (Cpu & cpu)
 {
-    cpu.PC = cpu.PopWord() + 1;
+    cpu.PC = cpu.PopWord (Cpu::kPullCycle) + 1;
 }
 
 
@@ -998,8 +1007,8 @@ void CpuOperations::SetFlag (Cpu & cpu, Instruction instruction)
     {
     case 0x18: cpu.status.flags.carry            = 0; break;  // CLC
     case 0x38: cpu.status.flags.carry            = 1; break;  // SEC
-    case 0x58: cpu.status.flags.interruptDisable = 0; break;  // CLI
-    case 0x78: cpu.status.flags.interruptDisable = 1; break;  // SEI
+    case 0x58: cpu.LatchIrqMask(); cpu.status.flags.interruptDisable = 0; break;  // CLI
+    case 0x78: cpu.LatchIrqMask(); cpu.status.flags.interruptDisable = 1; break;  // SEI
     case 0xB8: cpu.status.flags.overflow         = 0; break;  // CLV
     case 0xD8: cpu.status.flags.decimal          = 0; break;  // CLD
     case 0xF8: cpu.status.flags.decimal          = 1; break;  // SED
@@ -1041,7 +1050,7 @@ void CpuOperations::Transfer (Cpu & cpu, Byte * pSourceRegister, Byte * pDestina
 
 void CpuOperations::RotateLeft (Cpu & cpu, Byte * pRegisterAffected, Word effectiveAddress)
 {
-    Byte value         = pRegisterAffected ? *pRegisterAffected : cpu.ReadByte (effectiveAddress);
+    Byte value         = pRegisterAffected ? *pRegisterAffected : cpu.ReadForModify (effectiveAddress);
     Byte originalValue = value;
 
 
@@ -1055,7 +1064,7 @@ void CpuOperations::RotateLeft (Cpu & cpu, Byte * pRegisterAffected, Word effect
     }
     else
     {
-        cpu.WriteByte (effectiveAddress, value);
+        cpu.WriteByte (effectiveAddress, value, cpu.GetLastCycle());
     }
 
     cpu.status.flags.carry    = originalValue >> 7;
@@ -1075,7 +1084,7 @@ void CpuOperations::RotateLeft (Cpu & cpu, Byte * pRegisterAffected, Word effect
 
 void CpuOperations::RotateRight (Cpu & cpu, Byte * pRegisterAffected, Word effectiveAddress)
 {
-    Byte value         = pRegisterAffected ? *pRegisterAffected : cpu.ReadByte (effectiveAddress);
+    Byte value         = pRegisterAffected ? *pRegisterAffected : cpu.ReadForModify (effectiveAddress);
     Byte originalValue = value;
 
 
@@ -1089,7 +1098,7 @@ void CpuOperations::RotateRight (Cpu & cpu, Byte * pRegisterAffected, Word effec
     }
     else
     {
-        cpu.WriteByte (effectiveAddress, value);
+        cpu.WriteByte (effectiveAddress, value, cpu.GetLastCycle());
     }
 
     cpu.status.flags.carry    = originalValue & 1;
@@ -1143,7 +1152,7 @@ void CpuOperations::ShiftRight (Cpu & cpu, Byte * pRegisterAffected, Word effect
 
 void CpuOperations::Store (Cpu & cpu, Byte & registerAffected, Word effectiveAddress)
 {
-    cpu.WriteByte (effectiveAddress, registerAffected);
+    cpu.WriteByte (effectiveAddress, registerAffected, cpu.GetLastCycle());
 }
 
 
@@ -1247,7 +1256,7 @@ void CpuOperations::Xor (Cpu & cpu, Byte operand)
 
 void CpuOperations::StoreZero (Cpu & cpu, Word effectiveAddress)
 {
-    cpu.WriteByte (effectiveAddress, 0);
+    cpu.WriteByte (effectiveAddress, 0, cpu.GetLastCycle());
 }
 
 
@@ -1264,13 +1273,13 @@ void CpuOperations::StoreZero (Cpu & cpu, Word effectiveAddress)
 
 void CpuOperations::TestAndSetBits (Cpu & cpu, Word effectiveAddress)
 {
-    Byte value = cpu.ReadByte (effectiveAddress);
+    Byte value = cpu.ReadForModify (effectiveAddress);
 
 
 
     cpu.status.flags.zero = (cpu.A & value) == 0;
 
-    cpu.WriteByte (effectiveAddress, static_cast<Byte> (value | cpu.A));
+    cpu.WriteByte (effectiveAddress, static_cast<Byte> (value | cpu.A), cpu.GetLastCycle());
 }
 
 
@@ -1287,13 +1296,13 @@ void CpuOperations::TestAndSetBits (Cpu & cpu, Word effectiveAddress)
 
 void CpuOperations::TestAndResetBits (Cpu & cpu, Word effectiveAddress)
 {
-    Byte value = cpu.ReadByte (effectiveAddress);
+    Byte value = cpu.ReadForModify (effectiveAddress);
 
 
 
     cpu.status.flags.zero = (cpu.A & value) == 0;
 
-    cpu.WriteByte (effectiveAddress, static_cast<Byte> (value & ~cpu.A));
+    cpu.WriteByte (effectiveAddress, static_cast<Byte> (value & ~cpu.A), cpu.GetLastCycle());
 }
 
 
@@ -1311,13 +1320,13 @@ void CpuOperations::TestAndResetBits (Cpu & cpu, Word effectiveAddress)
 void CpuOperations::ResetMemoryBit (Cpu & cpu, Instruction instruction, Word effectiveAddress)
 {
     Byte bit   = (instruction.asByte >> 4) & 0x07;
-    Byte value = cpu.ReadByte (effectiveAddress);
+    Byte value = cpu.ReadForModify (effectiveAddress);
 
 
 
     value &= static_cast<Byte> (~(1 << bit));
 
-    cpu.WriteByte (effectiveAddress, value);
+    cpu.WriteByte (effectiveAddress, value, cpu.GetLastCycle());
 }
 
 
@@ -1335,13 +1344,13 @@ void CpuOperations::ResetMemoryBit (Cpu & cpu, Instruction instruction, Word eff
 void CpuOperations::SetMemoryBit (Cpu & cpu, Instruction instruction, Word effectiveAddress)
 {
     Byte bit   = (instruction.asByte >> 4) & 0x07;
-    Byte value = cpu.ReadByte (effectiveAddress);
+    Byte value = cpu.ReadForModify (effectiveAddress);
 
 
 
     value |= static_cast<Byte> (1 << bit);
 
-    cpu.WriteByte (effectiveAddress, value);
+    cpu.WriteByte (effectiveAddress, value, cpu.GetLastCycle());
 }
 
 
@@ -1457,7 +1466,7 @@ void CpuOperations::BitTestImmediate (Cpu & cpu, Byte operand)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CpuOperations::AddWithCarryCmos (Cpu & cpu, Byte operand)
+void CpuOperations::AddWithCarryCmos (Cpu & cpu, const Microcode & microcode, Byte operand, Word effectiveAddress)
 {
     Byte carryIn   = cpu.status.flags.carry;
     Byte originalA = cpu.A;
@@ -1490,7 +1499,7 @@ void CpuOperations::AddWithCarryCmos (Cpu & cpu, Byte operand)
         cpu.status.flags.zero     = cpu.A == 0;
         cpu.status.flags.negative = (bool) (cpu.A & 0x80);
 
-        ++cpu.m_lastCycles;
+        ChargeDecimalCycle (cpu, microcode, effectiveAddress);
     }
     else
     {
@@ -1508,6 +1517,29 @@ void CpuOperations::AddWithCarryCmos (Cpu & cpu, Byte operand)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ChargeDecimalCycle
+//
+//  The cycle a 65C02 ADC or SBC adds in decimal mode. The CPU reads the operand
+//  again on it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuOperations::ChargeDecimalCycle (Cpu & cpu, const Microcode & microcode, Word effectiveAddress)
+{
+    cpu.m_lastCycles++;
+
+    if (microcode.targetAccess == Microcode::TargetAccess::Read)
+    {
+        cpu.ReadUnused (effectiveAddress, cpu.GetLastCycle());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SubtractWithCarryCmos
 //
 //  65C02 SBC. C and V are from the binary subtraction (as on NMOS); N and Z
@@ -1515,7 +1547,7 @@ void CpuOperations::AddWithCarryCmos (Cpu & cpu, Byte operand)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CpuOperations::SubtractWithCarryCmos (Cpu & cpu, Byte operand)
+void CpuOperations::SubtractWithCarryCmos (Cpu & cpu, const Microcode & microcode, Byte operand, Word effectiveAddress)
 {
     Byte borrowIn   = !cpu.status.flags.carry;
     Word difference = cpu.A - operand - borrowIn;
@@ -1550,7 +1582,7 @@ void CpuOperations::SubtractWithCarryCmos (Cpu & cpu, Byte operand)
         cpu.status.flags.zero     = cpu.A == 0;
         cpu.status.flags.negative = (bool) (cpu.A & 0x80);
 
-        ++cpu.m_lastCycles;
+        ChargeDecimalCycle (cpu, microcode, effectiveAddress);
     }
     else
     {
@@ -1576,10 +1608,10 @@ void CpuOperations::BreakCmos (Cpu & cpu)
 {
     cpu.status.flags.brk = 1;
 
-    cpu.PushWord (cpu.PC + 1);
-    cpu.PushByte (cpu.status.status);
+    cpu.PushWord (cpu.PC + 1, Cpu::kPushCycle);
+    cpu.PushByte (cpu.status.status, Cpu::kPushCycle + 2);
 
     cpu.status.flags.interruptDisable = 1;
     cpu.status.flags.decimal          = 0;
-    cpu.PC                            = cpu.ReadWord (cpu.irqVector);
+    cpu.PC                            = cpu.ReadWord (cpu.irqVector, Cpu::kVectorCycle);
 }

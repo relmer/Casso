@@ -32,6 +32,10 @@ MockingboardCard::MockingboardCard (int slot, MockingboardVariant variant)
     m_psg[0].SetClock (static_cast<double> (kAppleCpuClock));
     m_psg[1].SetClock (static_cast<double> (kAppleCpuClock));
 
+    // The card has AY-3-8913s, the part with no I/O ports.
+    m_psg[0].SetVariant (AyVariant::Ay8913);
+    m_psg[1].SetVariant (AyVariant::Ay8913);
+
     // The sound+speech variant installs the voice chip in socket 1. The
     // sound-only variant allocates nothing, so it cannot even accidentally
     // acquire speech behavior.
@@ -69,6 +73,8 @@ MockingboardCard::MockingboardCard (int slot, MockingboardVariant variant)
 //  PSG first when the control lines currently select a PSG read so the CPU
 //  sees live AY data.
 //
+//  The chips are first advanced through every cycle before the access.
+//
 //  Every read on this card is a VIA read. The voice chip is decoded for writes
 //  only and drives nothing onto the data bus, so $Cn40-$Cn44 read back as VIA
 //  #1's registers reached through the third mirror -- $Cn40 is its port B, and
@@ -85,16 +91,15 @@ Byte MockingboardCard::Read (Word address)
     Word   offset = static_cast<Word> ((address - m_base) & (kPageSize - 1));
     int    index  = (offset & kVia2Select) ? 1 : 0;
     Byte   reg    = static_cast<Byte> (offset & Via6522::kRegisterMask);
-    Byte   portB  = m_via[index].GetPortB();
 
 
 
-    if ((reg == Via6522::kRegOra || reg == Via6522::kRegOraNh) &&
-        (portB & kAyResetLow) != 0 &&
-        (portB & kAyControlMask) == kAyBc1)
+    if (HasCycleSource())
     {
-        m_via[index].SetPortAInput (m_psg[index].ReadData());
+        SyncToCycle (*m_busCycle);
     }
+
+    SyncPortAInput (index);
 
     return m_via[index].ReadRegister (reg);
 }
@@ -112,6 +117,10 @@ Byte MockingboardCard::Read (Word address)
 //  offset decodes to an installed voice chip, the same write ALSO reaches the
 //  chip: a tap, not a replacement.
 //
+//  A write clears the flags that are set at the start of its cycle and stores
+//  its value at the end, so the chips are advanced through that cycle between
+//  the two. A counter loaded here starts to count on the next one.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void MockingboardCard::Write (Word address, Byte value)
@@ -122,7 +131,17 @@ void MockingboardCard::Write (Word address, Byte value)
 
 
 
-    m_via[index].WriteRegister (reg, value);
+    if (HasCycleSource())
+    {
+        SyncToCycle (*m_busCycle);
+        m_via[index].BeginWrite (reg, value);
+        SyncToCycle (*m_busCycle + 1);
+        m_via[index].EndWrite (reg, value);
+    }
+    else
+    {
+        m_via[index].WriteRegister (reg, value);
+    }
 
     SyncPsg (index);
 
@@ -174,7 +193,8 @@ void MockingboardCard::Reset()
 //  SoftReset
 //
 //  The card's RESET line is tied to the Apple reset line, so Ctrl-Reset
-//  silences the PSGs and clears the VIAs.
+//  silences the PSGs and clears the VIAs, except for the timer counters, the
+//  timer latches and the shift register.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -191,17 +211,34 @@ void MockingboardCard::SoftReset()
 //
 //  PowerCycle
 //
-//  The Mockingboard has no DRAM-shaped state to randomise, so a cold start
-//  is identical to a reset; the Prng required by the MemoryDevice contract
-//  is unused.
+//  A reset, plus zeroing the VIA state that the reset line does not clear.
+//  The Mockingboard has no DRAM to randomize, so the Prng required by the
+//  MemoryDevice contract is unused.
+//
+//  The CPU's cycle count is zeroed after the devices are power cycled.
+//  SyncToCycle detects that at the next access or tick.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MockingboardCard::PowerCycle (Prng & prng)
 {
+    int   i = 0;
+
+
+
     UNREFERENCED_PARAMETER (prng);
 
+    for (i = 0; i < kViaCount; i++)
+    {
+        m_via[i].PowerCycle();
+    }
+
     Reset();
+
+    if (HasCycleSource())
+    {
+        m_syncedCycles = *m_totalCycles;
+    }
 }
 
 
@@ -212,13 +249,108 @@ void MockingboardCard::PowerCycle (Prng & prng)
 //
 //  Tick
 //
-//  Advances the card by `cycles` phi2 clocks. Both the VIA timers and the
-//  voice chip's phoneme countdown are in that domain; the voice chip's own XCK
-//  is a separate clock and never counts here.
+//  Advances the card at the end of an instruction of `cycles` phi2 clocks. With
+//  a cycle source attached, some or all of those cycles may have been applied
+//  already by a register access in that instruction, so the card is advanced to
+//  the CPU's total cycle count instead.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MockingboardCard::Tick (uint32_t cycles)
+{
+    if (HasCycleSource())
+    {
+        SyncToCycle (*m_totalCycles);
+    }
+    else
+    {
+        AdvanceChips (cycles);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetCpuCycleSource
+//
+//  Cycles before the source is attached are not applied to the chips. The VIAs
+//  compute the cycle of each interrupt assertion and release from the synced
+//  count.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MockingboardCard::SetCpuCycleSource (const uint64_t * busCycle, const uint64_t * totalCycles)
+{
+    int   i = 0;
+
+
+
+    m_busCycle     = busCycle;
+    m_totalCycles  = totalCycles;
+    m_syncedCycles = HasCycleSource() ? *m_totalCycles : 0;
+
+    for (i = 0; i < kViaCount; i++)
+    {
+        m_via[i].SetCycleCount (HasCycleSource() ? &m_syncedCycles : nullptr);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SyncToCycle
+//
+//  Advances the chips until `target` CPU cycles have been applied, which is
+//  nothing when that many already have been: a write advances the chips one
+//  cycle past a read at the same bus cycle, and a debugger's read with the CPU
+//  stopped uses the bus cycle of the last access.
+//
+//  A power cycle zeroes the CPU's cycle counters. The synced count is then far
+//  ahead of the total, and it restarts from the target. The total is what is
+//  compared, because the bus cycle may be well behind it when a debugger reads
+//  the card.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MockingboardCard::SyncToCycle (uint64_t target)
+{
+    if (m_syncedCycles > *m_totalCycles + kMaxCyclesAhead)
+    {
+        m_syncedCycles = target;
+    }
+
+    if (target > m_syncedCycles)
+    {
+        AdvanceChips (static_cast<uint32_t> (target - m_syncedCycles));
+
+        m_syncedCycles = target;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AdvanceChips
+//
+//  Advances both VIAs and the voice chip by `cycles` phi2 clocks. Both the VIA
+//  timers and the voice chip's phoneme countdown are in that domain. The voice
+//  chip's XCK is a separate clock.
+//
+//  SyncToCycle updates the synced count after this returns, so during a tick it
+//  is the cycle the tick starts on.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MockingboardCard::AdvanceChips (uint32_t cycles)
 {
     int   i = 0;
 
@@ -297,22 +429,50 @@ void MockingboardCard::SetSampleRate (uint32_t sampleRate)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SyncPortAInput
+//
+//  Sets the level of the port-A pins that the VIA doesn't drive. The PSG drives
+//  them only during a read, and at any other time the 6522's pull-ups make them
+//  read as 1.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MockingboardCard::SyncPortAInput (int index)
+{
+    Byte  portB  = m_via[index].GetPortB();
+    bool  isRead = (portB & kAyResetLow) != 0 && (portB & kAyControlMask) == kAyBc1;
+
+
+
+    m_via[index].SetPortAInput (isRead ? m_psg[index].ReadData() : Via6522::kUndrivenPort);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SyncPsg
 //
 //  Translates the current VIA port state into a PSG bus operation. RESET
 //  (PB2 low) clears the chip; otherwise a change in the BDIR/BC1 lines into
-//  an active combination latches an address, writes data, or hands PSG data
-//  back to the port-A input latch.
+//  an active combination latches an address or writes data. A read is a level
+//  and not an event; see SyncPortAInput.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MockingboardCard::SyncPsg (int index)
 {
     Byte   portB   = m_via[index].GetPortB();
-    Byte   portA   = m_via[index].GetPortA();
+    Byte   portA   = 0;
     Byte   control = static_cast<Byte> (portB & kAyControlMask);
 
 
+
+    SyncPortAInput (index);
+
+    portA = m_via[index].GetPortA();
 
     if ((portB & kAyResetLow) == 0)
     {
@@ -331,11 +491,7 @@ void MockingboardCard::SyncPsg (int index)
             m_psg[index].WriteData (portA);
             break;
 
-        case kAyBc1:               // read data from the latched register
-            m_via[index].SetPortAInput (m_psg[index].ReadData());
-            break;
-
-        default:                   // inactive
+        default:                   // read or inactive
             break;
         }
 
@@ -389,24 +545,19 @@ unique_ptr<MemoryDevice> MockingboardCard::CreateSpeech (const DeviceConfig & co
 //
 //  IsInstalledSpeech
 //
-//  True when the page offset decodes to a speech socket that actually holds
-//  a chip. The board selects a socket when A4 is clear, A5 or A6 is set, and
-//  A7 is clear; A6 picks the socket. Only socket 1 is populated on the
-//  sound+speech variant, and no socket exists to decode on the sound-only
-//  variant -- so the A takes one branch here and nothing else changes.
+//  True when the page offset selects the speech chip. A6 selects the socket
+//  that has one on the sound+speech variant, and A5 selects the empty one. The
+//  sound-only variant has no sockets.
+//
+//  A Phasor in its native mode also requires A4 and A7 to be clear. mb-audit's
+//  SSI-263 test A, which was run on a Mockingboard C, requires the chip at
+//  every address with A6 set.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool MockingboardCard::IsInstalledSpeech (Word offset) const
 {
-    if (m_speech == nullptr)
-    {
-        return false;
-    }
-
-    return (offset & kSpeechA4) == 0 &&
-           (offset & kVia2Select) == 0 &&
-           (offset & kSpeechChip1) != 0;
+    return m_speech != nullptr && (offset & kSpeechSelect) != 0;
 }
 
 

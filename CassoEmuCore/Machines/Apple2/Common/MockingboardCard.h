@@ -23,7 +23,7 @@ struct DeviceConfig;
 //  MockingboardCard
 //
 //  Sweet Micro Systems Mockingboard A/C: two 6522 VIAs, each wired to one
-//  AY-3-8910 PSG, occupying a slot's $Cn00 I/O-select page. Within the
+//  AY-3-8913 PSG, occupying a slot's $Cn00 I/O-select page. Within the
 //  page, address bit 7 selects the VIA (0 -> VIA #1 / PSG #1 at $Cn00,
 //  1 -> VIA #2 / PSG #2 at $Cn80); the low four address bits select the
 //  VIA register, so the register file mirrors every 16 bytes.
@@ -42,23 +42,25 @@ struct DeviceConfig;
 //
 //  The card comes in two variants matching the product line. The
 //  Mockingboard A is the sound half above with two EMPTY speech sockets;
-//  the Mockingboard C is the A with one SSI 263A installed. The board
-//  decodes a speech socket when A4 is clear, A5 or A6 is set, and A7 is
-//  clear -- A6 picks the socket, so chip 1 (the one the C populates)
-//  answers at $Cn40-$Cn4F and $Cn60-$Cn6F.
+//  the Mockingboard C is the A with one SSI 263A installed. Address bit 6
+//  alone selects that chip, so it is written at $Cn40-$Cn7F and
+//  $CnC0-$CnFF.
 //
 //  The board's VIAs see none of A4-A6, so the speech chip is a TAP, not a
-//  replacement: a write in a populated speech range reaches BOTH the VIA
-//  mirror and the chip (verified against real hardware), and a read there
-//  carries the chip's request status on D7 -- the only line the chip
-//  drives -- over the VIA mirror's remaining bits. An empty socket leaves
-//  its range behaving exactly as the A, which is also what real hardware
-//  does.
+//  replacement: a write in the speech range goes to BOTH the chip and the
+//  VIA mirror (verified against real hardware). A read there returns the
+//  VIA register alone, because the chip is decoded for writes only. The
+//  range of an empty socket is the same as on the A, which is also what
+//  real hardware does.
 //
-//  The chip's A/R request output is wired to VIA #1's CA1, so speech
+//  The chip's A/R request output is wired to VIA #2's CA1, so speech
 //  software takes its ready interrupt through the same VIA IFR/IER path
 //  the timers use. A/R is active low: request asserted pulls the line
 //  down, and PCR bit 0 = 0 (falling edge) is the setting real drivers use.
+//
+//  With a CPU cycle source attached, the VIAs and the speech chip are advanced
+//  to the cycle of each register access rather than to the end of the last
+//  instruction, so software that reads a timer gets the count at that cycle.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -85,11 +87,10 @@ public:
     static constexpr Byte  kAyResetLow    = 0x04;   // PB2, active low
     static constexpr Byte  kAyControlMask = kAyBdir | kAyBc1;
 
-    // Speech-socket decode within the slot page: A4 clear, A5 or A6 set,
-    // A7 clear. A6 picks the socket.
-    static constexpr Word    kSpeechA4     = 0x10;
-    static constexpr Word    kSpeechSelect = 0x60;
-    static constexpr Word    kSpeechChip1  = 0x40;
+    // The address bit that selects the populated speech socket. It is the
+    // only bit in the decode, so the chip is at $Cn40-$Cn7F and
+    // $CnC0-$CnFF.
+    static constexpr Word    kSpeechSelect = 0x40;
 
     explicit MockingboardCard (int slot,
                                MockingboardVariant variant = MockingboardVariant::SoundOnly);
@@ -103,9 +104,14 @@ public:
     void    SoftReset  () override;
     void    PowerCycle (Prng & prng) override;
 
-    // Advance both VIA timers and the voice chip by `cycles` phi2 clocks
-    // (fires timer IRQs).
+    // Advance both VIA timers and the voice chip (fires timer IRQs): to the
+    // CPU's total cycle count when a cycle source is attached, and by `cycles`
+    // phi2 clocks otherwise.
     void    Tick       (uint32_t cycles);
+
+    // Attach the cycle of the CPU's current bus access and its total cycle
+    // count. Pass both, or nullptr for both to detach.
+    void    SetCpuCycleSource (const uint64_t * busCycle, const uint64_t * totalCycles);
 
     // Register both VIAs' IRQ sources with the shared controller.
     HRESULT AttachInterruptController (IInterruptController * ic);
@@ -130,8 +136,16 @@ public:
 
 private:
     void    SyncPsg            (int index);
+    void    SyncPortAInput     (int index);
     bool    IsInstalledSpeech  (Word offset) const;
     void    SyncSpeechRequest  ();
+    bool    HasCycleSource     () const { return m_busCycle != nullptr && m_totalCycles != nullptr; }
+    void    AdvanceChips       (uint32_t cycles);
+    void    SyncToCycle        (uint64_t target);
+
+    // An access is at most one instruction past the total cycle count, so a
+    // synced count further ahead of it than this means the count was zeroed.
+    static constexpr uint64_t  kMaxCyclesAhead = 16;
 
     int                   m_slot    = 0;
     Word                  m_base    = 0;
@@ -147,4 +161,9 @@ private:
     // Last control-line state (BDIR|BC1) seen on each VIA, for edge
     // detection of PSG bus operations.
     Byte     m_lastControl[kViaCount] = { 0, 0 };
+
+    // The CPU's cycle counters, and the cycles already applied to the chips.
+    const uint64_t *  m_busCycle     = nullptr;
+    const uint64_t *  m_totalCycles  = nullptr;
+    uint64_t          m_syncedCycles = 0;
 };

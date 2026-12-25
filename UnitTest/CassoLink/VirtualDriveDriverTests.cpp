@@ -96,6 +96,7 @@ public:
         Byte                  command         = 0;
         Byte                  control         = 0;
         size_t                port1Bytes      = 0;
+        size_t                dataReads       = 0;   // of either port's data register
         bool                  page2           = false;
         std::array<Byte, 40>  auxLine         = {};   // auxiliary memory's bottom line
 
@@ -115,6 +116,11 @@ public:
             Byte  value = memory[address];
 
 
+
+            if (address == kAciaData || address == kPort1Data)
+            {
+                dataReads++;
+            }
 
             if (address == kPort1Stat)
             {
@@ -608,6 +614,40 @@ public:
         Assert::IsTrue   (cpu.port1Bytes > 0);
         Assert::IsTrue (cpu.Status().flags.carry != 0, L"an error");
         Assert::AreEqual (kErrIo, cpu.RegA());
+    }
+
+
+    //  Sending a byte doesn't read the 6551's data register, which would drop a
+    //  byte received. With nothing received, the driver has no other reason to
+    //  read it, on either port.
+    TEST_METHOD (SendingARequest_DoesNotReadTheDataRegister)
+    {
+        DriverCpu  cpu;
+
+
+
+        Install (cpu);
+        cpu.dataReads = 0;
+        CallDriver (cpu, kWrite, 0x70, 0);
+
+        Assert::IsFalse  (cpu.requests.empty(), L"sent on port 2");
+        Assert::IsTrue   (cpu.port1Bytes > 0,   L"sent on port 1");
+        Assert::AreEqual ((size_t) 0, cpu.dataReads);
+    }
+
+
+    TEST_METHOD (DialingTheModem_DoesNotReadTheDataRegister)
+    {
+        DriverCpu  cpu;
+
+
+
+        InstallOnAModem (cpu);
+        cpu.dataReads = 0;
+        CallDriver (cpu, kRead, 0x70, 0);
+
+        Assert::IsFalse  (cpu.dialed.empty(), L"the dial command sent");
+        Assert::AreEqual ((size_t) 0, cpu.dataReads);
     }
 
 
