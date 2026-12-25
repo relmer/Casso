@@ -230,6 +230,16 @@
     <CodeAnalysisTreatWarningsAsErrors>true</CodeAnalysisTreatWarningsAsErrors>
   </PropertyGroup>
   <!--
+    /Gw lets the linker drop a constant or variable that a program doesn't
+    use. Without it, the linker drops only unused functions.
+  -->
+  <ItemDefinitionGroup Condition="'$(Configuration)' == 'Release'">
+    <ClCompile>
+      <AdditionalOptions>/Gw %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+
+  <!--
     CassoGroupFiles
       Compile the .cpp files of one folder together, several to a compile, so
       a header they all include is read once for the group.
