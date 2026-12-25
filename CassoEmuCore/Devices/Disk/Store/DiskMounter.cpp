@@ -1059,8 +1059,10 @@ HRESULT DiskMounter::Mount (int slot, int drive, const string & path)
 //  pass. A flush before that pass finds the identities differ and writes to a
 //  new file, so the changed file is never overwritten.
 //
-//  A state without an identity gets the file's current one, and
-//  hasUnflushedWrites is not used: nothing indicates whether the file changed.
+//  A state without an identity gets the file's current one. When it has
+//  unflushed writes, only the file's bytes indicate whether they are in the
+//  file. With any other bytes the bay gets an identity no file has, and the
+//  disk is treated as one whose file changed.
 //
 //  THE IMAGE IS LOADED FIRST, so the bay is as it was when the bytes do not
 //  load. A disk in the bay is retired without a save, so the caller saves
@@ -1086,7 +1088,8 @@ HRESULT DiskMounter::MountRestored (
     bool                   isSafeToSwap = false;
     bool                   isAttached   = false;
     bool                   isCurrent    = true;
-    bool                   isUnwritten  = hasUnflushedWrites && savedIdentity.recorded;
+    bool                   isUnwritten  = hasUnflushedWrites;
+    bool                   isCompared   = false;
     vector<Byte>           fileBytes;
     string                 fullPath     = m_files.GetFileOps().GetFullPath (path);
     unique_ptr<DiskImage>  loaded;
@@ -1125,9 +1128,10 @@ HRESULT DiskMounter::MountRestored (
         SwapInImage (entry, std::move (loaded), fullPath, fmt);
     }
 
-    identity = m_files.ReadIdentity (fullPath);
+    identity   = m_files.ReadIdentity (fullPath);
+    isCompared = savedIdentity.recorded ? !savedIdentity.Matches (identity) : hasUnflushedWrites;
 
-    if (savedIdentity.recorded && !savedIdentity.Matches (identity))
+    if (isCompared)
     {
         hrRead    = m_files.ReadImageFile (fullPath, fileBytes);
         isCurrent = identity.recorded && SUCCEEDED (hrRead) && fileBytes == bytes;
@@ -1138,7 +1142,8 @@ HRESULT DiskMounter::MountRestored (
         }
         else
         {
-            identity = savedIdentity;
+            identity          = savedIdentity;
+            identity.recorded = true;
         }
     }
 
