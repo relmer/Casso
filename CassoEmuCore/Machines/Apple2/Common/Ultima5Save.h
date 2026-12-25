@@ -43,9 +43,18 @@ public:
     static constexpr int     kCharacters  = 16;
     static constexpr size_t  kRosterBytes = 1024;
     static constexpr size_t  kPartyBytes  = 48;
+    static constexpr size_t  kNameBytes   = 8;
+    static constexpr size_t  kRecordBytes = 16;
 
     static bool          IsFound          (const std::vector<Byte> & sectors);
     static HRESULT       Decode           (const std::vector<Byte> & sectors, std::span<const bool> unreadable, DecodedFile & outFile, std::wstring & outError);
+
+    //  The place in the buffer of each byte of ROSTER and of PRTY.DATA.
+    static bool          TryFindFiles     (const std::vector<Byte> & sectors, std::vector<size_t> & outRoster, std::vector<size_t> & outParty);
+
+    //  The offsets in ROSTER of a character's name, then of its record.
+    static std::vector<size_t>  GetCharacterOffsets (int index);
+
     static bool          TryReadCharacter (std::span<const Byte> roster, int index, Character & outCharacter);
     static Byte          GetTile          (const std::vector<Byte> & sectors, int x, int y);
     static std::wstring  GetClassName     (wchar_t letter);
@@ -57,9 +66,7 @@ private:
     static constexpr int     kMapFirstBlock = 152;
     static constexpr int     kRegionSide    = 16;
     static constexpr size_t  kChunkBytes    = 256;
-    static constexpr size_t  kNameBytes     = 8;
     static constexpr size_t  kRecordsAt     = 0x80;
-    static constexpr size_t  kRecordBytes   = 16;
     static constexpr size_t  kFoodAt        = 0x180;
     static constexpr size_t  kGoldAt        = 0x182;
 

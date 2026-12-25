@@ -1,5 +1,6 @@
 #include "Pch.h"
 #include "../EhmTestHelper.h"
+#include "Ultima3DiskBuilder.h"
 #include "FileTypes/DiskSaveTable.h"
 #include "Machines/Apple2/Common/Ultima3Save.h"
 
@@ -24,74 +25,7 @@ TEST_CLASS (Ultima3SaveTests)
 {
 public:
 
-    static constexpr size_t  kPartyAt   = 0x3500;
-    static constexpr size_t  kMembersAt = 0x3600;
-    static constexpr size_t  kRosterAt  = 0x3700;
-    static constexpr size_t  kMapAt     = 0x3D00;
-    static constexpr size_t  kRecord    = 64;
-    static constexpr Byte    kGrass     = 0x04;
-    static constexpr Byte    kTown      = 0x18;
-
-
-    static void PutName (std::vector<Byte> & bytes, size_t at, const char * name)
-    {
-        for (size_t i = 0; name[i] != 0; i++)
-        {
-            bytes[at + i] = (Byte) (name[i] | 0x80);
-        }
-    }
-
-
-    //  A character: an elf paladin, or a dwarf cleric, with stats and
-    //  amounts in binary-coded decimal.
-    static void PutCharacter (std::vector<Byte> & bytes, size_t at, const char * name, bool isPaladin)
-    {
-        PutName (bytes, at, name);
-
-        bytes[at + 0x11] = 'G' | 0x80;
-        bytes[at + 0x12] = 0x20;
-        bytes[at + 0x13] = 0x15;
-        bytes[at + 0x14] = 0x05;
-        bytes[at + 0x15] = 0x10;
-        bytes[at + 0x16] = (isPaladin ? 'E' : 'D') | 0x80;
-        bytes[at + 0x17] = (isPaladin ? 'P' : 'C') | 0x80;
-        bytes[at + 0x18] = (isPaladin ? 'M' : 'F') | 0x80;
-        bytes[at + 0x19] = 0x02;
-        bytes[at + 0x1A] = 0x01;
-        bytes[at + 0x1B] = 0x23;
-        bytes[at + 0x1C] = 0x01;
-        bytes[at + 0x1D] = 0x50;
-        bytes[at + 0x1F] = 0x30;
-        bytes[at + 0x21] = 0x35;
-        bytes[at + 0x24] = 0x55;
-        bytes[at + 0x28] = 2;
-        bytes[at + 0x30] = 5;
-    }
-
-
-    static std::vector<Byte> MakeDisk()
-    {
-        std::vector<Byte>  bytes (Ultima3Save::kImageBytes, 0);
-
-
-
-        bytes[kPartyAt + 1] = 2;
-        bytes[kPartyAt + 3] = 6;
-        bytes[kPartyAt + 4] = 13;
-        bytes[kPartyAt + 6] = 3;
-        bytes[kPartyAt + 7] = 1;
-
-        PutCharacter (bytes, kMembersAt,               "ROB",    true);
-        PutCharacter (bytes, kMembersAt + kRecord,     "MANDI",  false);
-        PutCharacter (bytes, kRosterAt,                "MANDI",  false);
-        PutCharacter (bytes, kRosterAt + kRecord,      "LOKIL",  false);
-        PutCharacter (bytes, kRosterAt + 2 * kRecord,  "ROB",    true);
-
-        std::fill (bytes.begin() + kMapAt + 64, bytes.begin() + kMapAt + 64 * 64, kGrass);
-        bytes[kMapAt + 13 * 64 + 6] = kTown;
-
-        return bytes;
-    }
+    using Builder = Ultima3DiskBuilder;
 
 
     static std::wstring GetText (const DecodedFile & decoded)
@@ -127,7 +61,7 @@ public:
 
     TEST_METHOD (APlayerDiskIsFound)
     {
-        std::vector<Byte>  disk = MakeDisk();
+        std::vector<Byte>  disk = Builder::MakeDisk();
 
         Assert::IsTrue (Ultima3Save::IsFound (disk));
     }
@@ -135,9 +69,9 @@ public:
 
     TEST_METHOD (ADiskWithNoPartyIsNotFound)
     {
-        std::vector<Byte>  disk = MakeDisk();
+        std::vector<Byte>  disk = Builder::MakeDisk();
 
-        disk[kPartyAt + 1] = 0;
+        disk[Builder::kPartyAt + 1] = 0;
 
         Assert::IsFalse (Ultima3Save::IsFound (disk), L"the scenario side has no party, and nothing to show");
     }
@@ -145,9 +79,9 @@ public:
 
     TEST_METHOD (ADiskWhoseMapIsNotTerrainIsNotFound)
     {
-        std::vector<Byte>  disk = MakeDisk();
+        std::vector<Byte>  disk = Builder::MakeDisk();
 
-        std::fill (disk.begin() + kMapAt, disk.begin() + kMapAt + 64 * 64, (Byte) 0x9D);
+        std::fill (disk.begin() + Builder::kMapAt, disk.begin() + Builder::kMapAt + 64 * 64, (Byte) 0x9D);
 
         Assert::IsFalse (Ultima3Save::IsFound (disk));
     }
@@ -155,7 +89,7 @@ public:
 
     TEST_METHOD (ADiskOfTheWrongSizeIsNotFound)
     {
-        std::vector<Byte>  disk = MakeDisk();
+        std::vector<Byte>  disk = Builder::MakeDisk();
 
         disk.resize (disk.size() / 2);
 
@@ -165,7 +99,7 @@ public:
 
     TEST_METHOD (ThePartyIsReadWithItsSlotsFromZero)
     {
-        std::vector<Byte>   disk = MakeDisk();
+        std::vector<Byte>   disk = Builder::MakeDisk();
         Ultima3Save::Party  party;
 
         Assert::IsTrue (Ultima3Save::TryReadParty (disk, party));
@@ -180,10 +114,10 @@ public:
 
     TEST_METHOD (ACharacterIsReadAsDecimal)
     {
-        std::vector<Byte>       disk = MakeDisk();
+        std::vector<Byte>       disk = Builder::MakeDisk();
         Ultima3Save::Character  character;
 
-        Assert::IsTrue (Ultima3Save::TryReadCharacter (std::span<const Byte> (disk).subspan (kMembersAt, kRecord), character));
+        Assert::IsTrue (Ultima3Save::TryReadCharacter (std::span<const Byte> (disk).subspan (Builder::kMembersAt, Builder::kRecord), character));
         Assert::AreEqual (std::wstring (L"ROB"), character.name);
         Assert::AreEqual (20,  character.strength);
         Assert::AreEqual (15,  character.dexterity);
@@ -198,16 +132,16 @@ public:
 
     TEST_METHOD (AnEmptySlotIsNotACharacter)
     {
-        std::vector<Byte>       disk = MakeDisk();
+        std::vector<Byte>       disk = Builder::MakeDisk();
         Ultima3Save::Character  character;
 
-        Assert::IsFalse (Ultima3Save::TryReadCharacter (std::span<const Byte> (disk).subspan (kRosterAt + 5 * kRecord, kRecord), character));
+        Assert::IsFalse (Ultima3Save::TryReadCharacter (std::span<const Byte> (disk).subspan (Builder::kRosterAt + 5 * Builder::kRecord, Builder::kRecord), character));
     }
 
 
     TEST_METHOD (TheDocumentListsTheMembersAndTheRestOfTheRoster)
     {
-        std::vector<Byte>  disk = MakeDisk();
+        std::vector<Byte>  disk = Builder::MakeDisk();
         DecodedFile        decoded;
         std::wstring       error;
         std::wstring       text;
@@ -229,7 +163,7 @@ public:
 
     TEST_METHOD (TheMapComesFirstWithThePartyMarked)
     {
-        std::vector<Byte>  disk      = MakeDisk();
+        std::vector<Byte>  disk      = Builder::MakeDisk();
         DecodedFile        decoded;
         std::wstring       error;
         size_t             pictureAt = 0;
@@ -261,7 +195,7 @@ public:
 
     TEST_METHOD (AnUnreadableSectorsRowsAreStriped)
     {
-        std::vector<Byte>  disk       = MakeDisk();
+        std::vector<Byte>  disk       = Builder::MakeDisk();
         bool               lost[560]  = {};
         DecodedFile        decoded;
         std::wstring       error;
@@ -287,7 +221,7 @@ public:
 
     TEST_METHOD (EachMapTileHasALabelWithItsTerrainAndPlace)
     {
-        std::vector<Byte>  disk = MakeDisk();
+        std::vector<Byte>  disk = Builder::MakeDisk();
         DecodedFile        decoded;
         std::wstring       error;
         size_t             at   = 0;
@@ -321,7 +255,7 @@ public:
 
     TEST_METHOD (ThePartyAndRosterAreRecordTables)
     {
-        std::vector<Byte>                 disk = MakeDisk();
+        std::vector<Byte>                 disk = Builder::MakeDisk();
         DecodedFile                       decoded;
         std::wstring                      error;
         std::vector<const RecordTable *>  tables;
@@ -348,7 +282,7 @@ public:
 
     TEST_METHOD (TheSaveTableFindsAPlayerDisk)
     {
-        std::vector<Byte>             disk  = MakeDisk();
+        std::vector<Byte>             disk  = Builder::MakeDisk();
         const DiskSaveTable::Entry  * entry = DiskSaveTable::Find (disk);
         DecodedFile                   decoded;
 
@@ -366,5 +300,17 @@ public:
 
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), Ultima3Save::Decode (disk, {}, decoded, error));
         Assert::IsFalse (error.empty());
+    }
+
+
+    TEST_METHOD (TheLayoutHasThePartyTheMembersAndTheRoster)
+    {
+        Ultima3Save::Layout  layout;
+
+        Assert::IsTrue   (Ultima3Save::TryFindLayout (Builder::MakeDisk(), layout));
+        Assert::AreEqual (Builder::kPartyAt,   layout.partyAt);
+        Assert::AreEqual (Builder::kMembersAt, layout.membersAt);
+        Assert::AreEqual (Builder::kRosterAt,  layout.rosterAt);
+        Assert::IsFalse  (Ultima3Save::TryFindLayout (std::vector<Byte> (Ultima3Save::kImageBytes, 0), layout));
     }
 };

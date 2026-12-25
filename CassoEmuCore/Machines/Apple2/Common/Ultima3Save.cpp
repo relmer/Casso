@@ -272,6 +272,32 @@ bool Ultima3Save::IsFound (std::span<const Byte> sectors)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Ultima3Save::TryFindLayout
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Ultima3Save::TryFindLayout (std::span<const Byte> sectors, Layout & outLayout)
+{
+    bool  isFound = IsFound (sectors);
+
+
+
+    if (isFound)
+    {
+        outLayout.partyAt   = kPartyAt;
+        outLayout.membersAt = kMembersAt;
+        outLayout.rosterAt  = kRosterAt;
+    }
+
+    return isFound;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Ultima3Save::RenderMap
 //
 //  Each tile s_kTilePixels square in its terrain's color, the party's tile

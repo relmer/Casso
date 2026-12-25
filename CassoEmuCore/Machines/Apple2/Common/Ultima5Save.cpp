@@ -3,6 +3,7 @@
 #include "Machines/Apple2/Common/Ultima5Save.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
+#include "Machines/Apple2/Common/UltimaFields.h"
 
 
 
@@ -170,6 +171,76 @@ bool Ultima5Save::TryReadFiles (const std::vector<Byte> & sectors, std::vector<B
 
 Error:
     return SUCCEEDED (hr);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima5Save::TryFindFiles
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Ultima5Save::TryFindFiles (const std::vector<Byte> & sectors, std::vector<size_t> & outRoster, std::vector<size_t> & outParty)
+{
+    HRESULT              hr          = S_OK;
+    ProDosVolume         volume (sectors);
+    std::vector<size_t>  roster;
+    std::vector<size_t>  party;
+    size_t               rosterBytes = 0;
+    size_t               partyBytes  = 0;
+
+
+
+    static_assert (ProDosVolume::kNoOffset == UltimaFields::kNoPlace);
+
+    hr = volume.GetFileByteOffsets (FilePath::Parse ("ROSTER"), roster);
+    CHR (hr);
+
+    hr = volume.GetFileByteOffsets (FilePath::Parse ("PRTY.DATA"), party);
+    CHR (hr);
+
+    rosterBytes = roster.size();
+    partyBytes  = party.size();
+    CBR (rosterBytes >= kRosterBytes);
+    CBR (partyBytes  >= kPartyBytes);
+
+    outRoster.assign (roster.begin(), roster.begin() + (ptrdiff_t) kRosterBytes);
+    outParty.assign  (party.begin(),  party.begin()  + (ptrdiff_t) kPartyBytes);
+
+Error:
+    return SUCCEEDED (hr);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima5Save::GetCharacterOffsets
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<size_t> Ultima5Save::GetCharacterOffsets (int index)
+{
+    std::vector<size_t>  offsets;
+
+
+
+    for (size_t i = 0; i < kNameBytes; i++)
+    {
+        offsets.push_back ((size_t) index * kNameBytes + i);
+    }
+
+    for (size_t i = 0; i < kRecordBytes; i++)
+    {
+        offsets.push_back (kRecordsAt + (size_t) index * kRecordBytes + i);
+    }
+
+    return offsets;
 }
 
 

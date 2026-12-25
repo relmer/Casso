@@ -63,13 +63,27 @@ public:
         std::vector<int>  slots;            // each member's roster slot, from 0
     };
 
+    //  The places in the buffer of the party's data, the members' characters
+    //  and the roster.
+    struct Layout
+    {
+        size_t  partyAt   = 0;
+        size_t  membersAt = 0;
+        size_t  rosterAt  = 0;
+    };
+
     static constexpr size_t  kImageBytes  = 143360;
+    static constexpr size_t  kPartyBytes  = 16;
+    static constexpr size_t  kRecordBytes = 64;
     static constexpr int     kMapSide     = 64;
     static constexpr int     kRosterSlots = 20;
     static constexpr int     kMaxParty    = 4;
 
     //  Whether a 140K disk in DOS logical order is an Ultima III player disk.
     static bool          IsFound          (std::span<const Byte> sectors);
+
+    //  Where a disk that IsFound accepts has its characters.
+    static bool          TryFindLayout    (std::span<const Byte> sectors, Layout & outLayout);
 
     //  The saved game as a document. `unreadable` has a flag for each of the
     //  disk's 560 sectors, set for one that couldn't be read, or is empty.
@@ -91,7 +105,6 @@ public:
 private:
     static constexpr int     kSectorsPerTrack = 16;
     static constexpr size_t  kSectorBytes     = 256;
-    static constexpr size_t  kRecordBytes     = 64;
     static constexpr size_t  kNameBytes       = 14;
     static constexpr size_t  kPartyAt         = (3 * kSectorsPerTrack + 5)  * kSectorBytes;
     static constexpr size_t  kMembersAt       = (3 * kSectorsPerTrack + 6)  * kSectorBytes;

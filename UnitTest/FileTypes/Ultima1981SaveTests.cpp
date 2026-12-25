@@ -1,9 +1,10 @@
 #include "Pch.h"
 #include "../EhmTestHelper.h"
+#include "Ultima1981DiskBuilder.h"
 #include "../Inspector/RepairFixtures.h"
 #include "FileTypes/DiskSaveTable.h"
-#include "Machines/Apple2/Common/Dos33Volume.h"
 #include "Machines/Apple2/Common/Ultima1981Save.h"
+#include "Machines/Apple2/Common/UltimaFields.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -26,100 +27,13 @@ TEST_CLASS (Ultima1981SaveTests)
 {
 public:
 
-    //  Applesoft floats: 100, 25, 18, 12, 10, 15, 3, 4, 96.5, 1, 40 and 34.
-    static constexpr Byte  k100[]  = { 0x87, 0x48, 0, 0, 0 };
-    static constexpr Byte  k25[]   = { 0x85, 0x48, 0, 0, 0 };
-    static constexpr Byte  k18[]   = { 0x85, 0x10, 0, 0, 0 };
-    static constexpr Byte  k12[]   = { 0x84, 0x40, 0, 0, 0 };
-    static constexpr Byte  k10[]   = { 0x84, 0x20, 0, 0, 0 };
-    static constexpr Byte  k15[]   = { 0x84, 0x70, 0, 0, 0 };
-    static constexpr Byte  k3[]    = { 0x82, 0x40, 0, 0, 0 };
-    static constexpr Byte  k4[]    = { 0x83, 0x00, 0, 0, 0 };
-    static constexpr Byte  k96[]   = { 0x87, 0x41, 0, 0, 0 };
-    static constexpr Byte  k1[]    = { 0x81, 0x00, 0, 0, 0 };
-    static constexpr Byte  k40[]   = { 0x86, 0x20, 0, 0, 0 };
-    static constexpr Byte  k34[]   = { 0x86, 0x08, 0, 0, 0 };
-    static constexpr Byte  k0[]    = { 0x00, 0x00, 0, 0, 0 };
-    static constexpr Byte  k2[]    = { 0x82, 0x00, 0, 0, 0 };
-
-
-    static void Append (std::vector<Byte> & image, std::initializer_list<Byte> bytes)
-    {
-        image.insert (image.end(), bytes);
-    }
-
-
-    static void AppendFloat (std::vector<Byte> & image, const Byte (&value)[5])
-    {
-        image.insert (image.end(), std::begin (value), std::end (value));
-    }
-
-
-    static void AppendVariable (std::vector<Byte> & image, char first, char second, const Byte (&value)[5])
-    {
-        Append (image, { (Byte) first, (Byte) second });
-        AppendFloat (image, value);
-    }
-
-
-    static std::vector<Byte> MakeDisk()
-    {
-        std::vector<Byte>  disk = RepairFixtures::MakeDos33();
-        std::vector<Byte>  written;
-        std::vector<Byte>  image (0x15, 0);
-        FilePayload        payload;
-        FilePayload        terrain;
-
-        payload.bytes = { 0x8D };
-        payload.type  = 0x00;
-
-        AssertSucceeded (Dos33Volume (disk).Write (FilePath::Parse ("NAME=CASSO"), payload, written));
-        disk = std::move (written);
-
-        //  Grass everywhere, with a town at the top left.
-        terrain.bytes.assign (4096, 0x10);
-        terrain.bytes[0]       = 0x62;
-        terrain.type           = 0x04;
-        terrain.loadAddress    = 0x1000;
-        terrain.hasLoadAddress = true;
-
-        AssertSucceeded (Dos33Volume (disk).Write (FilePath::Parse ("BTERRA1"), terrain, written));
-        disk = std::move (written);
-
-        AppendVariable (image, 'X',  0,  k1);
-        AppendVariable (image, 'F', 'O', k96);
-        AppendVariable (image, 'E', 'P', k1);
-        AppendVariable (image, 'T', 'X', k40);
-        AppendVariable (image, 'T', 'Y', k34);
-        AppendVariable (image, 'F', 'A', k1);
-        Append (image, { 'C', 0x00, 0x39, 0x00, 0x01, 0x00, 0x0A });
-
-        for (const auto * value : { &k100, &k25, &k25, &k18, &k12, &k10, &k15, &k100, &k3, &k4 })
-        {
-            AppendFloat (image, *value);
-        }
-
-        //  PW: hands, then two daggers.
-        Append (image, { 'P', 'W', 0x16, 0x00, 0x01, 0x00, 0x02 });
-        AppendFloat (image, k0);
-        AppendFloat (image, k2);
-        AppendFloat (image, k0);
-
-        for (size_t i = 0; i < image.size(); i++)
-        {
-            size_t  sector = 11 - i / 256;
-
-            disk[(26 * 16 + sector) * 256 + i % 256] = image[i];
-        }
-
-        return disk;
-    }
+    using Builder = Ultima1981DiskBuilder;
 
 
     TEST_METHOD (AnApplesoftFloatIsRead)
     {
-        Assert::AreEqual (100.0, Ultima1981Save::ReadFloat (k100, 0));
-        Assert::AreEqual (96.5,  Ultima1981Save::ReadFloat (k96,  0));
+        Assert::AreEqual (100.0, Ultima1981Save::ReadFloat (Builder::k100, 0));
+        Assert::AreEqual (96.5,  Ultima1981Save::ReadFloat (Builder::k96,  0));
         Assert::AreEqual (0.0,   Ultima1981Save::ReadFloat (std::vector<Byte> (5, 0), 0));
     }
 
@@ -189,7 +103,7 @@ public:
     {
         Ultima1981Save::Character  c;
 
-        Assert::IsTrue   (Ultima1981Save::TryParse (MakeDisk(), c));
+        Assert::IsTrue   (Ultima1981Save::TryParse (Builder::MakeDisk(), c));
         Assert::AreEqual (std::wstring (L"CASSO"), c.name);
         Assert::AreEqual (std::wstring (L"Dwarf"), Ultima1981Save::GetRaceName (c.race));
         Assert::AreEqual (std::wstring (L"Thief"), Ultima1981Save::GetClassName (c.characterClass));
@@ -215,7 +129,7 @@ public:
 
     TEST_METHOD (TheSaveTableFindsAPlayerDisk)
     {
-        std::vector<Byte>             disk  = MakeDisk();
+        std::vector<Byte>             disk  = Builder::MakeDisk();
         const DiskSaveTable::Entry  * entry = DiskSaveTable::Find (disk);
         DecodedFile                   decoded;
         std::wstring                  text;
@@ -240,7 +154,7 @@ public:
 
     TEST_METHOD (TheContinentIsDrawnFromItsTerrainFile)
     {
-        std::vector<Byte>  disk = MakeDisk();
+        std::vector<Byte>  disk = Builder::MakeDisk();
         DecodedFile        decoded;
         std::wstring       error;
         const Paragraph  * map  = nullptr;
@@ -256,5 +170,49 @@ public:
         Assert::IsTrue   (map->pingX >= 0);
         Assert::AreEqual (std::wstring (L"Town"), map->tips[0].lines.back().second);
         Assert::AreEqual (std::wstring (L"Grass"), map->tips[1].lines.back().second);
+    }
+
+
+    TEST_METHOD (TheRecordHasThePlaceOfEachNumber)
+    {
+        std::vector<Byte>               disk     = Builder::MakeDisk();
+        std::vector<size_t>             places;
+        std::vector<Byte>               record;
+        const std::pair<size_t, double> kNumbers[] = { { 0 * Ultima1981Save::kNumberBytes,                             100.0 },
+                                                       { 3 * Ultima1981Save::kNumberBytes,                             18.0  },
+                                                       { 9 * Ultima1981Save::kNumberBytes,                             4.0   },
+                                                       { Ultima1981Save::kFoodAt,                                      96.5  },
+                                                       { Ultima1981Save::kExperienceAt,                                1.0   },
+                                                       { Ultima1981Save::kXAt,                                         40.0  },
+                                                       { Ultima1981Save::kYAt,                                         34.0  },
+                                                       { Ultima1981Save::kContinentAt,                                 1.0   },
+                                                       { Ultima1981Save::kWeaponsAt + Ultima1981Save::kNumberBytes,    2.0   } };
+
+        Assert::IsTrue   (Ultima1981Save::TryFindRecord (disk, places));
+        Assert::AreEqual (Ultima1981Save::kRecordBytes, places.size());
+
+        for (size_t place : places)
+        {
+            record.push_back (place == UltimaFields::kNoPlace ? (Byte) 0 : disk[place]);
+        }
+
+        for (const auto & [at, value] : kNumbers)
+        {
+            Assert::AreNotEqual (UltimaFields::kNoPlace, places[at]);
+            Assert::AreEqual    (value, Ultima1981Save::ReadFloat (record, at));
+        }
+
+        //  The disk has three of PW's elements, and no AR or SP.
+        Assert::AreEqual (UltimaFields::kNoPlace, places[Ultima1981Save::kWeaponsAt + 3 * Ultima1981Save::kNumberBytes]);
+        Assert::AreEqual (UltimaFields::kNoPlace, places[Ultima1981Save::kArmorAt]);
+        Assert::AreEqual (UltimaFields::kNoPlace, places[Ultima1981Save::kSpellsAt]);
+    }
+
+
+    TEST_METHOD (ADiskWithNoCharacterHasNoRecord)
+    {
+        std::vector<size_t>  places;
+
+        Assert::IsFalse (Ultima1981Save::TryFindRecord (RepairFixtures::MakeDos33(), places));
     }
 };

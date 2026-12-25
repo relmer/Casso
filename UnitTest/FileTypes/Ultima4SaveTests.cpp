@@ -1,8 +1,8 @@
 #include "Pch.h"
 #include "../EhmTestHelper.h"
+#include "Ultima4DiskBuilder.h"
 #include "../Inspector/RepairFixtures.h"
 #include "FileTypes/DiskSaveTable.h"
-#include "Machines/Apple2/Common/Dos33Volume.h"
 #include "Machines/Apple2/Common/Ultima4Save.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -26,80 +26,7 @@ TEST_CLASS (Ultima4SaveTests)
 {
 public:
 
-    static constexpr size_t  kRecord = 32;
-    static constexpr Byte    kGrass  = 0x04;
-    static constexpr Byte    kTown   = 0x0A;
-    static constexpr int     kPartyX = 86;
-    static constexpr int     kPartyY = 107;
-
-
-    static void PutCharacter (std::vector<Byte> & roster, size_t at, const char * name, bool isFemale, Byte classIndex)
-    {
-        for (size_t i = 0; name[i] != 0; i++)
-        {
-            roster[at + i] = (Byte) (name[i] | 0x80);
-        }
-
-        roster[at + 0x10] = isFemale ? 0x7B : 0x5C;
-        roster[at + 0x11] = classIndex;
-        roster[at + 0x12] = 'G' | 0x80;
-        roster[at + 0x13] = 0x21;
-        roster[at + 0x14] = 0x26;
-        roster[at + 0x15] = 0x16;
-        roster[at + 0x16] = 0x16;
-        roster[at + 0x18] = 0x03;
-        roster[at + 0x1A] = 0x03;
-        roster[at + 0x1C] = 0x02;
-        roster[at + 0x1D] = 0x40;
-        roster[at + 0x1E] = 3;
-        roster[at + 0x1F] = 1;
-    }
-
-
-    static void PutFile (std::vector<Byte> & disk, const char * name, const std::vector<Byte> & bytes)
-    {
-        FilePayload        payload;
-        std::vector<Byte>  written;
-
-        payload.bytes          = bytes;
-        payload.type           = 0x04;
-        payload.loadAddress    = 0x1000;
-        payload.hasLoadAddress = true;
-
-        AssertSucceeded (Dos33Volume (disk).Write (FilePath::Parse (name), payload, written));
-        disk = std::move (written);
-    }
-
-
-    static std::vector<Byte> MakeDisk()
-    {
-        std::vector<Byte>  disk   = RepairFixtures::MakeDos33();
-        std::vector<Byte>  roster (Ultima4Save::kRosterBytes, 0);
-        std::vector<Byte>  party  (Ultima4Save::kPartyBytes, 0);
-        size_t             region = (size_t) (kPartyY / 16) * 16 + (size_t) (kPartyX / 16);
-
-
-
-        PutCharacter (roster, 0,       "JAMES",  false, 1);
-        PutCharacter (roster, kRecord, "MARIAH", true,  0);
-
-        for (size_t i = 0; i < 8; i++)
-        {
-            roster[0x100 + i] = (Byte) (0x50 + i);
-        }
-
-        party[0] = kPartyX;
-        party[1] = kPartyY;
-
-        PutFile (disk, "ROST", roster);
-        PutFile (disk, "PRTY", party);
-
-        //  The world after the files, which DOS puts from track 17 out.
-        std::fill (disk.begin(), disk.begin() + 16 * 16 * 256, kGrass);
-        disk[region * 256 + (size_t) (kPartyY % 16) * 16 + (size_t) (kPartyX % 16)] = kTown;
-
-        return disk;
-    }
+    using Builder = Ultima4DiskBuilder;
 
 
     static std::wstring GetText (const DecodedFile & decoded)
@@ -135,7 +62,7 @@ public:
 
     TEST_METHOD (ASaveDiskIsFound)
     {
-        Assert::IsTrue (Ultima4Save::IsFound (MakeDisk()));
+        Assert::IsTrue (Ultima4Save::IsFound (Builder::MakeDisk()));
     }
 
 
@@ -149,7 +76,7 @@ public:
     {
         std::vector<Byte>  disk = RepairFixtures::MakeDos33();
 
-        std::fill (disk.begin(), disk.begin() + 16 * 16 * 256, kGrass);
+        std::fill (disk.begin(), disk.begin() + 16 * 16 * 256, Builder::kGrass);
 
         Assert::IsFalse (Ultima4Save::IsFound (disk));
     }
@@ -157,27 +84,27 @@ public:
 
     TEST_METHOD (TheWorldIsReadARegionASector)
     {
-        std::vector<Byte>  disk = MakeDisk();
+        std::vector<Byte>  disk = Builder::MakeDisk();
 
-        Assert::AreEqual (kTown,  Ultima4Save::GetTile (disk, kPartyX, kPartyY));
-        Assert::AreEqual (kGrass, Ultima4Save::GetTile (disk, kPartyX + 1, kPartyY));
+        Assert::AreEqual (Builder::kTown,  Ultima4Save::GetTile (disk, Builder::kPartyX, Builder::kPartyY));
+        Assert::AreEqual (Builder::kGrass, Ultima4Save::GetTile (disk, Builder::kPartyX + 1, Builder::kPartyY));
     }
 
 
     TEST_METHOD (TheMapHasThePartyMarkedAndATipForEachTile)
     {
-        std::vector<Byte>  disk = MakeDisk();
+        std::vector<Byte>  disk = Builder::MakeDisk();
         DecodedFile        decoded;
         std::wstring       error;
 
         AssertSucceeded (Ultima4Save::Decode (disk, {}, decoded, error));
 
         const Paragraph &   map   = FindMap (decoded);
-        const PictureTip *  party = map.GetTipAt (kPartyX * 2, kPartyY * 2);
+        const PictureTip *  party = map.GetTipAt (Builder::kPartyX * 2, Builder::kPartyY * 2);
 
         Assert::AreEqual (512, map.width);
-        Assert::AreEqual (kPartyX * 2 + 1, map.pingX, L"the ping is the middle of the party's tile");
-        Assert::AreEqual (kPartyY * 2 + 1, map.pingY);
+        Assert::AreEqual (Builder::kPartyX * 2 + 1, map.pingX, L"the ping is the middle of the party's tile");
+        Assert::AreEqual (Builder::kPartyY * 2 + 1, map.pingY);
         Assert::IsTrue   (map.canZoom);
         Assert::IsTrue   ((&map)[1].isLegend, L"the legend follows the map");
         Assert::AreEqual ((size_t) 256 * 256, map.tips.size());
@@ -185,13 +112,13 @@ public:
         Assert::AreEqual (std::wstring (L"Column 86, row 107"), party->lines[0].second);
         Assert::AreEqual (std::wstring (L"The party"),          party->lines[1].second);
         Assert::AreEqual (std::wstring (L"Town"),               party->lines[2].second);
-        Assert::AreEqual (0xFFFFFFFFu, map.picture[(size_t) (kPartyY * 2) * 512 + (size_t) (kPartyX * 2)], L"the party's mark is white");
+        Assert::AreEqual (0xFFFFFFFFu, map.picture[(size_t) (Builder::kPartyY * 2) * 512 + (size_t) (Builder::kPartyX * 2)], L"the party's mark is white");
     }
 
 
     TEST_METHOD (TheCharactersAreATableWithArmorAndWeaponLabeled)
     {
-        std::vector<Byte>  disk = MakeDisk();
+        std::vector<Byte>  disk = Builder::MakeDisk();
         DecodedFile        decoded;
         std::wstring       error;
         std::wstring       text;
@@ -213,12 +140,50 @@ public:
 
     TEST_METHOD (TheSaveTableFindsASaveDisk)
     {
-        std::vector<Byte>             disk  = MakeDisk();
+        std::vector<Byte>             disk  = Builder::MakeDisk();
         const DiskSaveTable::Entry  * entry = DiskSaveTable::Find (disk);
         DecodedFile                   decoded;
 
         Assert::IsNotNull (entry);
         AssertSucceeded (entry->decode (disk, {}, decoded));
         Assert::IsTrue (decoded.format == FileFormat::UltimaSave);
+    }
+
+
+    TEST_METHOD (TheFilesHaveThePlaceOfEachByte)
+    {
+        std::vector<Byte>    roster      = Builder::MakeRoster();
+        std::vector<Byte>    disk        = Builder::MakeDisk (roster, 2);
+        std::vector<size_t>  rosterPlaces;
+        std::vector<size_t>  partyPlaces;
+
+        Assert::IsTrue   (Ultima4Save::TryFindFiles (disk, rosterPlaces, partyPlaces));
+        Assert::AreEqual (Ultima4Save::kRosterBytes, rosterPlaces.size());
+        Assert::AreEqual (Ultima4Save::kPartyBytes,  partyPlaces.size());
+
+        for (size_t i = 0; i < roster.size(); i++)
+        {
+            Assert::AreEqual (roster[i], disk[rosterPlaces[i]]);
+        }
+
+        Assert::AreEqual ((Byte) Builder::kPartyX, disk[partyPlaces[0]]);
+        Assert::AreEqual ((Byte) Builder::kPartyY, disk[partyPlaces[1]]);
+        Assert::IsFalse  (Ultima4Save::TryFindFiles (RepairFixtures::MakeDos33(), rosterPlaces, partyPlaces));
+    }
+
+
+    TEST_METHOD (ThePartySizeIsFrom0To8)
+    {
+        std::vector<Byte>  party (Ultima4Save::kPartyBytes, 0xEE);
+
+        for (int size : { 0, 1, 8 })
+        {
+            party[0x0F] = (Byte) size;
+            Assert::AreEqual (size, Ultima4Save::GetPartySize (party));
+        }
+
+        party[0x0F] = 9;
+        Assert::AreEqual (0, Ultima4Save::GetPartySize (party), L"9 isn't a size");
+        Assert::AreEqual (0, Ultima4Save::GetPartySize ({}));
     }
 };

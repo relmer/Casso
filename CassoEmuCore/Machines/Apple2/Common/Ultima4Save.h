@@ -55,6 +55,7 @@ public:
     static constexpr int     kVirtues      = 8;
     static constexpr size_t  kRosterBytes  = 512;
     static constexpr size_t  kPartyBytes   = 32;
+    static constexpr size_t  kRecordBytes  = 32;
 
     //  Whether a 140K DOS 3.3 disk in DOS logical order is an Ultima IV save disk.
     static bool          IsFound          (const std::vector<Byte> & sectors);
@@ -62,6 +63,12 @@ public:
     //  The saved game as a document. `unreadable` has a flag for each of the
     //  disk's 560 sectors, set for one that couldn't be read, or is empty.
     static HRESULT       Decode           (const std::vector<Byte> & sectors, std::span<const bool> unreadable, DecodedFile & outFile, std::wstring & outError);
+
+    //  The place in the buffer of each byte of ROST and of PRTY.
+    static bool          TryFindFiles     (const std::vector<Byte> & sectors, std::vector<size_t> & outRoster, std::vector<size_t> & outParty);
+
+    //  How many characters are in the party, from the first in ROST.
+    static int           GetPartySize     (std::span<const Byte> party);
 
     static bool          TryReadCharacter (std::span<const Byte> record, Character & outCharacter);
 
@@ -78,7 +85,6 @@ public:
 private:
     static constexpr size_t  kSectorBytes   = 256;
     static constexpr int     kRegionSide    = 16;
-    static constexpr size_t  kRecordBytes   = 32;
     static constexpr size_t  kNameBytes     = 16;
     static constexpr size_t  kVirtuesAt     = 0x100;
 

@@ -3,6 +3,7 @@
 #include "Machines/Apple2/Common/Ultima1981Save.h"
 #include "Machines/Apple2/Common/Ultima1Map.h"
 #include "Machines/Apple2/Common/Dos33Volume.h"
+#include "Machines/Apple2/Common/UltimaFields.h"
 
 
 
@@ -212,20 +213,51 @@ bool Ultima1981Save::TryFindStats (std::span<const Byte> image, size_t & outAt)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Ultima1981Save::TryFindVariable
+//  Ultima1981Save::FindVariables
 //
-//  A simple float variable's value, from the table of seven-byte entries
-//  between tableAt and tableEnd.
+//  Where the table of simple variables begins. It ends at array C, so the
+//  table is found by walking back from there a seven-byte entry at a time.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool Ultima1981Save::TryFindVariable (std::span<const Byte> image, size_t tableAt, size_t tableEnd, char first, char second, double & outValue)
+size_t Ultima1981Save::FindVariables (std::span<const Byte> image, size_t statsAt)
 {
+    size_t  tableAt = statsAt;
+
+
+
+    while (tableAt >= kEntryBytes && IsVariableName (image[tableAt - kEntryBytes], image[tableAt - kEntryBytes + 1]))
+    {
+        tableAt -= kEntryBytes;
+    }
+
+    return tableAt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima1981Save::TryFindVariable
+//
+//  Where a simple float variable's value is, from the table of seven-byte
+//  entries between tableAt and tableEnd.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Ultima1981Save::TryFindVariable (std::span<const Byte> image, size_t tableAt, size_t tableEnd, char first, char second, size_t & outAt)
+{
+    constexpr size_t  kNameBytes = 2;
+
+
+
     for (size_t at = tableAt; at + kEntryBytes <= tableEnd; at += kEntryBytes)
     {
         if (image[at] == (Byte) first && image[at + 1] == (Byte) second)
         {
-            outValue = ReadFloat (image, at + 2);
+            outAt = at + kNameBytes;
             return true;
         }
     }
@@ -239,11 +271,72 @@ bool Ultima1981Save::TryFindVariable (std::span<const Byte> image, size_t tableA
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Ultima1981Save::AddInventory
+//  Ultima1981Save::TryReadVariable
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Ultima1981Save::TryReadVariable (std::span<const Byte> image, size_t tableAt, size_t tableEnd, char first, char second, double & outValue)
+{
+    size_t  at      = 0;
+    bool    isFound = TryFindVariable (image, tableAt, tableEnd, first, second, at);
+
+
+
+    if (isFound)
+    {
+        outValue = ReadFloat (image, at);
+    }
+
+    return isFound;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima1981Save::CollectArrays
 //
 //  Walks the array table from array C, each array its two name bytes, its
-//  size in bytes, its dimension count and bounds, then its values, and
-//  adds each item in arrays PW, AR and SP whose count is more than zero.
+//  size in bytes, its dimension count and bounds, then its values.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<Ultima1981Save::Array> Ultima1981Save::CollectArrays (std::span<const Byte> image, size_t statsAt)
+{
+    constexpr size_t    kHeaderBytes = 7;
+    constexpr int       kByteBits    = 8;
+    std::vector<Array>  arrays;
+    size_t              at           = statsAt;
+
+
+
+    while (at + kHeaderBytes <= image.size() && IsVariableName (image[at], image[at + 1]))
+    {
+        size_t  bytes = image[at + 2] | ((size_t) image[at + 3] << kByteBits);
+
+        if (bytes < kHeaderBytes || at + bytes > image.size())
+        {
+            break;
+        }
+
+        arrays.push_back ({ image[at], image[at + 1], at, bytes });
+        at += bytes;
+    }
+
+    return arrays;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima1981Save::AddInventory
+//
+//  Adds each item in arrays PW, AR and SP whose count is more than zero.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -251,45 +344,35 @@ void Ultima1981Save::AddInventory (std::span<const Byte> image, size_t statsAt, 
 {
     constexpr size_t  kHeaderBytes = 7;
     constexpr size_t  kFloatBytes  = 5;
-    constexpr int     kByteBits    = 8;
-    size_t            at           = statsAt;
 
 
 
-    while (at + kHeaderBytes <= image.size() && IsVariableName (image[at], image[at + 1]))
+    for (const Array & array : CollectArrays (image, statsAt))
     {
-        size_t                            size  = image[at + 2] | ((size_t) image[at + 3] << kByteBits);
         std::span<const wchar_t * const>  names;
 
-        if (size < kHeaderBytes || at + size > image.size())
-        {
-            break;
-        }
-
-        if (image[at] == 'P' && image[at + 1] == 'W')
+        if (array.first == 'P' && array.second == 'W')
         {
             names = s_kWeapons;
         }
-        else if (image[at] == 'A' && image[at + 1] == 'R')
+        else if (array.first == 'A' && array.second == 'R')
         {
             names = s_kArmor;
         }
-        else if (image[at] == 'S' && image[at + 1] == 'P')
+        else if (array.first == 'S' && array.second == 'P')
         {
             names = s_kSpells;
         }
 
-        for (size_t i = 1; i < names.size() && kHeaderBytes + (i + 1) * kFloatBytes <= size; i++)
+        for (size_t i = 1; i < names.size() && kHeaderBytes + (i + 1) * kFloatBytes <= array.bytes; i++)
         {
-            int  count = (int) ReadFloat (image, at + kHeaderBytes + i * kFloatBytes);
+            int  count = (int) ReadFloat (image, array.at + kHeaderBytes + i * kFloatBytes);
 
             if (count > 0)
             {
                 ioCharacter.inventory.emplace_back (names[i], count);
             }
         }
-
-        at += size;
     }
 }
 
@@ -338,8 +421,7 @@ Error:
 //
 //  Ultima1981Save::TryParse
 //
-//  The simple variables lie just before array C, so the table is found by
-//  walking back from it a seven-byte entry at a time.
+//  Fails without a name in the catalog, array C, or any variable but FA.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -372,24 +454,19 @@ bool Ultima1981Save::TryParse (const std::vector<Byte> & sectors, Character & ou
         return false;
     }
 
-    tableAt = statsAt;
+    tableAt = FindVariables (image, statsAt);
 
-    while (tableAt >= kEntryBytes && IsVariableName (image[tableAt - kEntryBytes], image[tableAt - kEntryBytes + 1]))
-    {
-        tableAt -= kEntryBytes;
-    }
-
-    if (!TryFindVariable (image, tableAt, statsAt, 'F', 'O', food)
-        || !TryFindVariable (image, tableAt, statsAt, 'E', 'P', experience)
-        || !TryFindVariable (image, tableAt, statsAt, 'T', 'X', x)
-        || !TryFindVariable (image, tableAt, statsAt, 'T', 'Y', y))
+    if (!TryReadVariable (image, tableAt, statsAt, 'F', 'O', food)
+        || !TryReadVariable (image, tableAt, statsAt, 'E', 'P', experience)
+        || !TryReadVariable (image, tableAt, statsAt, 'T', 'X', x)
+        || !TryReadVariable (image, tableAt, statsAt, 'T', 'Y', y))
     {
         return false;
     }
 
     //  FA is the continent the player is on, the n of the file BTERRAn that
     //  has its map. A save without it is on the first.
-    TryFindVariable (image, tableAt, statsAt, 'F', 'A', continent);
+    TryReadVariable (image, tableAt, statsAt, 'F', 'A', continent);
 
     valuesAt = statsAt + kEntryBytes;
 
@@ -417,6 +494,126 @@ bool Ultima1981Save::TryParse (const std::vector<Byte> & sectors, Character & ou
     AddInventory (image, statsAt, c);
 
     outCharacter = std::move (c);
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima1981Save::SetPlaces
+//
+//  The places on the disk of `bytes` bytes of the save, which is in the order
+//  of GetImage: the last of its sectors first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Ultima1981Save::SetPlaces (std::vector<size_t> & ioPlaces, size_t recordAt, size_t imageAt, size_t bytes)
+{
+    constexpr size_t  kFirstSector = (size_t) kSaveTrack * 16;
+
+
+
+    for (size_t i = 0; i < bytes; i++)
+    {
+        size_t  at     = imageAt + i;
+        size_t  sector = kFirstSector + (size_t) kSaveSectors - 1 - at / kSectorBytes;
+
+        ioPlaces[recordAt + i] = sector * kSectorBytes + at % kSectorBytes;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima1981Save::TryFindRecord
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Ultima1981Save::TryFindRecord (const std::vector<Byte> & sectors, std::vector<size_t> & outPlaces)
+{
+    struct Variable
+    {
+        char    first;
+        char    second;
+        size_t  recordAt;
+    };
+
+    struct Counts
+    {
+        char    first;
+        char    second;
+        size_t  recordAt;
+        size_t  bytes;
+    };
+
+    static constexpr Variable  kVariables[] =
+    {
+        { 'F', 'O', kFoodAt       },
+        { 'E', 'P', kExperienceAt },
+        { 'T', 'X', kXAt          },
+        { 'T', 'Y', kYAt          },
+        { 'F', 'A', kContinentAt  },
+    };
+
+    static constexpr Counts  kCounts[] =
+    {
+        { 'P', 'W', kWeaponsAt, kArmorAt     - kWeaponsAt },
+        { 'A', 'R', kArmorAt,   kSpellsAt    - kArmorAt   },
+        { 'S', 'P', kSpellsAt,  kRecordBytes - kSpellsAt  },
+    };
+
+    constexpr size_t   kHeaderBytes = 7;
+    std::vector<Byte>  image;
+    size_t             statsAt      = 0;
+    size_t             tableAt      = 0;
+    size_t             at           = 0;
+
+
+
+    outPlaces.clear();
+
+    if (!IsFound (sectors))
+    {
+        return false;
+    }
+
+    image = GetImage (sectors);
+
+    if (!TryFindStats (image, statsAt))
+    {
+        return false;
+    }
+
+    outPlaces.assign (kRecordBytes, UltimaFields::kNoPlace);
+    SetPlaces (outPlaces, 0, statsAt + kHeaderBytes, kStatsCount * kNumberBytes);
+
+    tableAt = FindVariables (image, statsAt);
+
+    for (const Variable & variable : kVariables)
+    {
+        if (TryFindVariable (image, tableAt, statsAt, variable.first, variable.second, at))
+        {
+            SetPlaces (outPlaces, variable.recordAt, at, kNumberBytes);
+        }
+    }
+
+    for (const Array & array : CollectArrays (image, statsAt))
+    {
+        for (const Counts & counts : kCounts)
+        {
+            if (array.first == (Byte) counts.first && array.second == (Byte) counts.second)
+            {
+                SetPlaces (outPlaces, counts.recordAt, array.at + kHeaderBytes, (std::min) (counts.bytes, array.bytes - kHeaderBytes));
+            }
+        }
+    }
 
     return true;
 }

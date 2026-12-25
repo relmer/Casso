@@ -507,6 +507,7 @@
     <ClCompile Include="FileTypes\Ultima1MapTests.cpp" />
     <ClCompile Include="FileTypes\Ultima1981SaveTests.cpp" />
     <ClCompile Include="FileTypes\UltimaFieldsTests.cpp" />
+    <ClCompile Include="FileTypes\UltimaSavedGameTests.cpp" />
     <ClCompile Include="FileTypes\DiskSaveTableTests.cpp" />
     <ClCompile Include="CassoExplorer\PreviewMapsTests.cpp" />
     <ClCompile Include="CassoExplorer\SavedGamePreviewTests.cpp" />
@@ -1267,6 +1268,12 @@
     <ClInclude Include="FileTypes\WizardryMazeBuilder.h" />
     <ClInclude Include="FileTypes\WizardryMessagesBuilder.h" />
     <ClInclude Include="FileTypes\WizardryVolumeBuilder.h" />
+    <ClInclude Include="FileTypes\Ultima1981DiskBuilder.h" />
+    <ClInclude Include="FileTypes\Ultima1DiskBuilder.h" />
+    <ClInclude Include="FileTypes\Ultima2DiskBuilder.h" />
+    <ClInclude Include="FileTypes\Ultima3DiskBuilder.h" />
+    <ClInclude Include="FileTypes\Ultima4DiskBuilder.h" />
+    <ClInclude Include="FileTypes\Ultima5DiskBuilder.h" />
     <ClInclude Include="EmuTests\InfocomSaveBuilder.h" />
     <ClInclude Include="EmuTests\SiderImageBuilder.h" />
     <ClInclude Include="Devices\ChdTestData.h" />

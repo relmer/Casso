@@ -81,8 +81,8 @@
 - [x] T034 Implement `UltimaFields` in `CassoEmuCore/Machines/Apple2/Common/UltimaFields.cpp`
 - [x] T035 [P] Write tests in `UnitTest/FileTypes/Ultima1981SaveTests.cpp` for `Ultima1981Save::WriteFloat` against `ReadFloat`: 0, 1, 99,999, and 4,294,967,295, and the bytes of known Applesoft numbers (R-003)
 - [x] T036 Implement `WriteFloat` in `CassoEmuCore/Machines/Apple2/Common/Ultima1981Save.cpp`
-- [ ] T037 Write tests in `UnitTest/FileTypes/UltimaSavedGameTests.cpp`: a disk of each game built in memory is recognized, with its characters, their places in the buffer, and the members in order; an empty slot isn't listed; and a disk with no Ultima save fails. In Ultima III a member is listed once, with the party's values
-- [ ] T038 Implement `UltimaSavedGame` in `CassoEmuCore/Machines/Apple2/Common/UltimaSavedGame.cpp`, with the decoders in `CassoEmuCore/Machines/Apple2/Common/` and the offsets from T025 and T027. Read the size of Ultima IV's party from `PRTY` $0F in `CassoEmuCore/Machines/Apple2/Common/Ultima4Save.cpp` (R-014, From S-7)
+- [x] T037 Write tests in `UnitTest/FileTypes/UltimaSavedGameTests.cpp`: a disk of each game built in memory is recognized, with its characters, their places in the buffer, and the members in order; an empty slot isn't listed; and a disk with no Ultima save fails. In Ultima III a member is listed once, with the party's values
+- [x] T038 Implement `UltimaSavedGame` in `CassoEmuCore/Machines/Apple2/Common/UltimaSavedGame.cpp`, with the decoders in `CassoEmuCore/Machines/Apple2/Common/` and the offsets from T025 and T027. Read the size of Ultima IV's party from `PRTY` $0F in `CassoEmuCore/Machines/Apple2/Common/Ultima4Save.cpp` (R-014, From S-7)
 - [ ] T039 Write tests in `UnitTest/CassoExplorer/UltimaEditSessionTests.cpp`, with a mocked `IRosterWriteTarget` and a table with confirmed and unconfirmed fields:
   - `GetEntries` has Party first, then "the members in order, then the other characters", and one entry in Ultima I and II (FR-007).
   - `GetFields` has only confirmed fields, and a name with a character the game doesn't accept, or longer than its field, is invalid (FR-009).

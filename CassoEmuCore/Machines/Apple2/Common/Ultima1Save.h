@@ -52,6 +52,10 @@ public:
     static bool          IsFound       (const std::vector<Byte> & sectors);
     static HRESULT       Decode        (const std::vector<Byte> & sectors, std::span<const bool> unreadable, DecodedFile & outFile, std::wstring & outError);
     static HRESULT       DecodeWithMap (const std::vector<Byte> & sectors, const std::vector<Byte> * gameSectors, DecodedFile & outFile, std::wstring & outError);
+
+    //  The place in the buffer of each byte of U1.VARS.
+    static bool          TryFindRecord (const std::vector<Byte> & sectors, std::vector<size_t> & outPlaces);
+
     static bool          TryParse      (std::span<const Byte> vars, Character & outCharacter);
     static std::wstring  GetRaceName   (int race);
     static std::wstring  GetClassName  (int characterClass);

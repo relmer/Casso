@@ -3,6 +3,7 @@
 #include "Machines/Apple2/Common/Ultima1Save.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
 #include "Machines/Apple2/Common/Ultima1Map.h"
+#include "Machines/Apple2/Common/UltimaFields.h"
 
 
 
@@ -211,6 +212,36 @@ bool Ultima1Save::IsFound (const std::vector<Byte> & sectors)
 
 
     return TryReadVars (sectors, vars) && TryParse (vars, character);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima1Save::TryFindRecord
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Ultima1Save::TryFindRecord (const std::vector<Byte> & sectors, std::vector<size_t> & outPlaces)
+{
+    HRESULT  hr      = S_OK;
+    bool     isFound = IsFound (sectors);
+
+
+
+    static_assert (ProDosVolume::kNoOffset == UltimaFields::kNoPlace);
+
+    outPlaces.clear();
+
+    CBR (isFound);
+
+    hr = ProDosVolume (sectors).GetFileByteOffsets (FilePath::Parse ("U1.VARS"), outPlaces);
+    CHR (hr);
+
+Error:
+    return SUCCEEDED (hr);
 }
 
 

@@ -1,5 +1,6 @@
 #include "Pch.h"
 #include "../EhmTestHelper.h"
+#include "Ultima2DiskBuilder.h"
 #include "FileTypes/DiskSaveTable.h"
 #include "Machines/Apple2/Common/Ultima2Save.h"
 
@@ -22,25 +23,12 @@ TEST_CLASS (Ultima2SaveTests)
 {
 public:
 
-    static std::vector<Byte> MakeDisk()
-    {
-        static constexpr Byte  kRecord[] =
-        {
-            0x00, 0x4E, 0x00, 0x01, 0xC3, 0xC1, 0xD3, 0xD3, 0xCF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-            0x00, 0x00, 0x00, 0x00, 0xC6, 0x03, 0x02, 0x02, 0x00, 0x25, 0x25, 0x18, 0x22, 0x10, 0x15, 0x04,
-            0x00, 0x03, 0x99, 0x02, 0x00, 0x00, 0x04, 0x00, 0x12, 0x14, 0x00, 0xD1,
-        };
-        std::vector<Byte>  disk (Ultima2Save::kImageBytes, 0);
-
-        std::copy (std::begin (kRecord), std::end (kRecord), disk.begin() + Ultima2Save::kRecordAt);
-
-        return disk;
-    }
+    using Builder = Ultima2DiskBuilder;
 
 
     TEST_METHOD (TheCharacterIsParsed)
     {
-        std::vector<Byte>       disk = MakeDisk();
+        std::vector<Byte>       disk = Builder::MakeDisk();
         Ultima2Save::Character  c;
 
         Assert::IsTrue   (Ultima2Save::TryParse (std::span<const Byte> (disk).subspan (Ultima2Save::kRecordAt, Ultima2Save::kRecordBytes), c));
@@ -60,7 +48,7 @@ public:
 
     TEST_METHOD (TheInventoryIsListed)
     {
-        std::vector<Byte>       disk   = MakeDisk();
+        std::vector<Byte>       disk   = Builder::MakeDisk();
         size_t                  at     = Ultima2Save::kRecordAt;
         Ultima2Save::Character  c;
 
@@ -87,7 +75,7 @@ public:
 
     TEST_METHOD (TheSaveTableFindsAPlayerDisk)
     {
-        std::vector<Byte>             disk  = MakeDisk();
+        std::vector<Byte>             disk  = Builder::MakeDisk();
         const DiskSaveTable::Entry  * entry = DiskSaveTable::Find (disk);
         DecodedFile                   decoded;
         std::wstring                  text;

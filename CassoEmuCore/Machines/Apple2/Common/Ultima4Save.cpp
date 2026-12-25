@@ -181,6 +181,73 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Ultima4Save::TryFindFiles
+//
+//  A binary file's bytes on a DOS 3.3 disk begin with its address and length,
+//  which aren't part of the game's data.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Ultima4Save::TryFindFiles (const std::vector<Byte> & sectors, std::vector<size_t> & outRoster, std::vector<size_t> & outParty)
+{
+    constexpr size_t     kHeaderBytes = 4;
+    HRESULT              hr           = S_OK;
+    Dos33Volume          volume (sectors);
+    std::vector<size_t>  roster;
+    std::vector<size_t>  party;
+    size_t               rosterBytes  = 0;
+    size_t               partyBytes   = 0;
+
+
+
+    hr = volume.GetFileByteOffsets (FilePath::Parse ("ROST"), roster);
+    CHR (hr);
+
+    hr = volume.GetFileByteOffsets (FilePath::Parse ("PRTY"), party);
+    CHR (hr);
+
+    rosterBytes = roster.size();
+    partyBytes  = party.size();
+    CBR (rosterBytes >= kHeaderBytes + kRosterBytes);
+    CBR (partyBytes  >= kHeaderBytes + kPartyBytes);
+
+    outRoster.assign (roster.begin() + kHeaderBytes, roster.begin() + (ptrdiff_t) (kHeaderBytes + kRosterBytes));
+    outParty.assign  (party.begin()  + kHeaderBytes, party.begin()  + (ptrdiff_t) (kHeaderBytes + kPartyBytes));
+
+Error:
+    return SUCCEEDED (hr);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::GetPartySize
+//
+//  The place of the size is from a published disassembly of a remaster, and
+//  hasn't been checked in the game. A byte past the last character isn't a
+//  size, and is no members.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int Ultima4Save::GetPartySize (std::span<const Byte> party)
+{
+    constexpr size_t  kSizeAt = 0x0F;
+    int               size    = party.size() > kSizeAt ? party[kSizeAt] : 0;
+
+
+
+    return size <= kCharacters ? size : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Ultima4Save::TryReadCharacter
 //
 //  One 32-byte character, or false when the slot is empty: its name isn't

@@ -94,6 +94,10 @@ struct UltimaField
 class UltimaFields
 {
 public:
+    //  The offset of a byte with no place in the disk's buffer, as in a sparse
+    //  block of a file.
+    static constexpr size_t  kNoPlace = SIZE_MAX;
+
     static HRESULT  Read  (std::span<const Byte> buffer, const UltimaField & field, int64_t & outValue);
     static HRESULT  Write (std::span<Byte>       buffer, const UltimaField & field, int64_t   value);
 

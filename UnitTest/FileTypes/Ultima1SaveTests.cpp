@@ -1,8 +1,7 @@
 #include "Pch.h"
 #include "../EhmTestHelper.h"
+#include "Ultima1DiskBuilder.h"
 #include "FileTypes/DiskSaveTable.h"
-#include "Machines/Apple2/Common/ProDosSkeleton.h"
-#include "Machines/Apple2/Common/ProDosVolume.h"
 #include "Machines/Apple2/Common/Ultima1Save.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -24,67 +23,14 @@ TEST_CLASS (Ultima1SaveTests)
 {
 public:
 
-    static void PutWord (std::vector<Byte> & vars, size_t at, int value)
-    {
-        vars[at]     = (Byte) (value & 0xFF);
-        vars[at + 1] = (Byte) (value >> 8);
-    }
-
-
-    static std::vector<Byte> MakeVars()
-    {
-        std::vector<Byte>  vars (458, 0);
-        const char       * name = "Casso";
-        int                words[] = { 150, 25, 25, 17, 10, 13, 15, 100, 3, 4 };
-
-        vars[0x06] = 39;
-        vars[0x07] = 33;
-        vars[0x4A] = 1;
-        vars[0x0D] = 1;
-        vars[0x0E] = 1;
-        vars[0x11] = 1;
-        vars[0x17] = 2;
-        vars[0x32] = 1;
-        PutWord (vars, 0x78, 200);
-
-        for (size_t i = 0; name[i] != 0; i++)
-        {
-            vars[0x4B + i] = (Byte) name[i];
-        }
-
-        for (size_t i = 0; i < std::size (words); i++)
-        {
-            PutWord (vars, 0x59 + i * 2, words[i]);
-        }
-
-        return vars;
-    }
-
-
-    static std::vector<Byte> MakeDisk (const std::vector<Byte> & vars)
-    {
-        std::vector<Byte>  disk (143360, 0);
-        std::vector<Byte>  written;
-        FilePayload        payload;
-
-        AssertSucceeded (ProDosSkeleton::Write (disk, "U1.PLAYER"));
-
-        payload.bytes          = vars;
-        payload.type           = ProDosVolume::kTypeBinary;
-        payload.loadAddress    = 0x1000;
-        payload.hasLoadAddress = true;
-
-        AssertSucceeded (ProDosVolume (disk).Write (FilePath::Parse ("U1.VARS"), payload, written));
-
-        return written;
-    }
+    using Builder = Ultima1DiskBuilder;
 
 
     TEST_METHOD (TheCharacterIsParsed)
     {
         Ultima1Save::Character  c;
 
-        Assert::IsTrue   (Ultima1Save::TryParse (MakeVars(), c));
+        Assert::IsTrue   (Ultima1Save::TryParse (Builder::MakeVars(), c));
         Assert::AreEqual (std::wstring (L"Casso"), c.name);
         Assert::IsTrue   (c.isFemale);
         Assert::AreEqual (std::wstring (L"Dwarf"), Ultima1Save::GetRaceName (c.race));
@@ -105,10 +51,10 @@ public:
 
     TEST_METHOD (ARaceOutOfRangeIsNotACharacter)
     {
-        std::vector<Byte>       vars = MakeVars();
+        std::vector<Byte>       vars = Builder::MakeVars();
         Ultima1Save::Character  c;
 
-        PutWord (vars, 0x69, 9);
+        Builder::PutWord (vars, 0x69, 9);
 
         Assert::IsFalse (Ultima1Save::TryParse (vars, c));
     }
@@ -116,7 +62,7 @@ public:
 
     TEST_METHOD (TheSaveTableFindsAPlayerDisk)
     {
-        std::vector<Byte>             disk  = MakeDisk (MakeVars());
+        std::vector<Byte>             disk  = Builder::MakeDisk (Builder::MakeVars());
         const DiskSaveTable::Entry  * entry = DiskSaveTable::Find (disk);
         DecodedFile                   decoded;
         std::wstring                  text;
@@ -135,5 +81,23 @@ public:
         Assert::IsTrue (text.find (L"Ultima I: The Beginning") != std::wstring::npos);
         Assert::IsTrue (text.find (L"Dwarf Thief, female") != std::wstring::npos);
         Assert::IsTrue (text.find (L"column 39, row 33") != std::wstring::npos);
+    }
+
+
+    TEST_METHOD (TheRecordHasThePlaceOfEachByteOfTheFile)
+    {
+        std::vector<Byte>    vars   = Builder::MakeVars();
+        std::vector<Byte>    disk   = Builder::MakeDisk (vars);
+        std::vector<size_t>  places;
+
+        Assert::IsTrue   (Ultima1Save::TryFindRecord (disk, places));
+        Assert::AreEqual (vars.size(), places.size());
+
+        for (size_t i = 0; i < vars.size(); i++)
+        {
+            Assert::AreEqual (vars[i], disk[places[i]]);
+        }
+
+        Assert::IsFalse (Ultima1Save::TryFindRecord (std::vector<Byte> (disk.size(), 0), places));
     }
 };
