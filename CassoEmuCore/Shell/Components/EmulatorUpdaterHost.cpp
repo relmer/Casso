@@ -442,20 +442,22 @@ void EmulatorUpdaterHost::StopSharedCheckTimer()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT EmulatorUpdaterHost::PrepareForDeploy()
+HRESULT EmulatorUpdaterHost::PrepareForDeploy (UpdateFailure & outFailure)
 {
     HRESULT           hr    = S_OK;
     DiskImageStore  & store = m_shell.m_machine.GetDiskStore();
 
 
 
+    outFailure = UpdateFailure::None;
+
     m_shell.m_debugger->GetHistory().StopForExit();
 
     hr = m_shell.m_deploySave.SaveAtLive (m_shell.m_cpuManager, store, kDeployTimeoutMs, m_deploySave);
-    CHR (hr);
+    CHRF (hr, outFailure = m_deploySave.failure);
 
     hr = m_shell.m_disks->SaveImagesForDeploy();
-    CHR (hr);
+    CHRF (hr, outFailure = UpdateFailure::DiskNotSaved);
 
     store.GetThreadOwnership().Release();
 

@@ -6,6 +6,7 @@
 #include "Shell/Components/EmulatorUpdaterHost.h"
 #include "Shell/Components/ShellUpdater.h"
 #include "Shell/CpuManager.h"
+#include "Update/UpdateFailure.h"
 #include "Update/UpdateResult.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -142,6 +143,7 @@ private:
     {
         EmulatorShell          & shell;
         HRESULT                  hrPrepare     = E_PENDING;
+        UpdateFailure            failure       = UpdateFailure::None;
         int                      resumes       = 0;
         int                      notifications = 0;
         bool                     isStopped     = false;
@@ -152,9 +154,10 @@ private:
         explicit RecordingHost (EmulatorShell & theShell) : EmulatorUpdaterHost (theShell), shell (theShell) {}
 
 
-        HRESULT PrepareForDeploy() override
+        HRESULT PrepareForDeploy (UpdateFailure & outFailure) override
         {
-            hrPrepare = EmulatorUpdaterHost::PrepareForDeploy();
+            hrPrepare = EmulatorUpdaterHost::PrepareForDeploy (outFailure);
+            failure   = outFailure;
             isStopped = shell.GetCpuManager().IsHeldForDeploy();
             return hrPrepare;
         }
@@ -285,6 +288,7 @@ private:
         Assert::AreEqual (picks + 1, deploy.dialogs,                L"the last file dialog was canceled");
         Assert::IsTrue   (deploy.host.isStopped,                    L"with the CPU thread stopped");
         AssertFailed     (deploy.host.hrPrepare,                    L"PrepareForDeploy");
+        Assert::IsTrue   (deploy.host.failure == UpdateFailure::DiskNotSaved, L"for the disk");
         Assert::AreEqual (1, deploy.host.resumes,                   L"one resume");
         Assert::AreEqual (1, deploy.host.notifications,             L"and one failure on screen");
         Assert::IsTrue   (isRunning,                                L"the machine runs again, with the token on the CPU thread");

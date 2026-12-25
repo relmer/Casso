@@ -733,7 +733,7 @@ void ShellUpdater::HandleUpdateApplyResult (UpdateResult & result)
             m_updateDialog->ShowInstalling();
         }
 
-        hr = m_host.PrepareForDeploy();
+        hr = m_host.PrepareForDeploy (m_deployFailure);
 
         if (SUCCEEDED (hr))
         {
@@ -742,16 +742,17 @@ void ShellUpdater::HandleUpdateApplyResult (UpdateResult & result)
 
         if (FAILED (hr))
         {
+            m_deployFailure = (m_deployFailure == UpdateFailure::None) ? UpdateFailure::InstallFailed : m_deployFailure;
             m_host.ResumeAfterDeploy();
         }
 
         if (FAILED (hr) && m_updateDialog != nullptr)
         {
-            m_updateDialog->ShowFailure (UpdateFailure::InstallFailed);
+            m_updateDialog->ShowFailure (m_deployFailure);
         }
         else if (FAILED (hr))
         {
-            m_host.ShowNotification (UpdateDialogModel::MakeUpdateFailedText (UpdateFailure::InstallFailed));
+            m_host.ShowNotification (UpdateDialogModel::MakeUpdateFailedText (m_deployFailure));
         }
 
         return;

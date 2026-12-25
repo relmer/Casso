@@ -582,6 +582,7 @@ public:
         Assert::AreEqual (1, run.rescues,         L"and the file dialog was canceled");
         Assert::IsTrue   (run.isStopped,          L"with the CPU thread stopped");
         AssertFailed     (run.hr,                 L"SaveAtLive");
+        Assert::IsTrue   (run.failure == UpdateFailure::DiskNotSaved, L"for the disk");
         Assert::IsTrue   (run.isDirty,            L"the writes are in memory");
         Assert::IsTrue   (run.hasRunAgain,        L"the machine runs again");
         Assert::IsTrue   (run.hasCpuToken,        L"with the token on the CPU thread");
@@ -684,6 +685,7 @@ private:
     struct DeploySaveRun
     {
         HRESULT       hr             = S_OK;
+        UpdateFailure failure        = UpdateFailure::None;
         size_t        writes         = 0;
         std::string   lastWritten;
         int           rescues        = 0;
@@ -786,6 +788,7 @@ private:
         AssertSucceeded (hr, L"Start");
 
         run.hr        = deploy.SaveAtLive (cpu, *store, s_kDeployWaitMs, result);
+        run.failure   = result.failure;
         run.isStopped = cpu.IsHeldForDeploy();
         run.isDirty   = store->GetImage (s_kHoldSlot, s_kHoldDrive)->IsDirty();
 

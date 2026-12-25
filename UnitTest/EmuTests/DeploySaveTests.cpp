@@ -172,16 +172,70 @@ public:
     }
 
 
+    TEST_METHOD (ADeclinedInstallHasItsReason)
+    {
+        struct Row
+        {
+            LiveReturnOutcome  outcome       = LiveReturnOutcome::NotBehindLive;
+            int64_t            returnMs      = 0;        // how long the return to live takes
+            bool               isBehindAgain = false;    // the machine goes behind live after it
+            HRESULT            hr            = S_OK;
+            UpdateFailure      failure       = UpdateFailure::None;
+            const wchar_t    * name          = nullptr;
+        };
+
+        const Row  rows[] =
+        {
+            { LiveReturnOutcome::ReachedLiveEnd, 0,                false, S_OK,                               UpdateFailure::None,              L"not declined"             },
+            { LiveReturnOutcome::NotReached,     0,                false, HRESULT_FROM_WIN32 (ERROR_BUSY),    UpdateFailure::MachineNotLive,    L"not at live"              },
+            { LiveReturnOutcome::TimedOut,       0,                false, HRESULT_FROM_WIN32 (ERROR_BUSY),    UpdateFailure::MachineNotLive,    L"the return took too long" },
+            { LiveReturnOutcome::ReachedLiveEnd, 0,                true,  HRESULT_FROM_WIN32 (ERROR_BUSY),    UpdateFailure::MachineNotLive,    L"behind live again"        },
+            { LiveReturnOutcome::ReachedLiveEnd, s_kRequestWaitMs, false, HRESULT_FROM_WIN32 (ERROR_TIMEOUT), UpdateFailure::MachineNotStopped, L"no time to stop in"       },
+        };
+
+
+
+        for (const Row & row : rows)
+        {
+            DeployFlushResult  result;
+            HRESULT            hr     = RunSaveAtLive (row.outcome, row.returnMs, row.isBehindAgain, result);
+
+
+
+            Assert::AreEqual<HRESULT> (row.hr, hr, row.name);
+            Assert::IsTrue (row.failure == result.failure, row.name);
+        }
+    }
+
+
     //  The return to live takes the whole limit, by a clock the test sets, so
     //  no time remains for the CPU thread to stop. The CPU thread would stop at
     //  once if there were any.
     TEST_METHOD (TheReturnToLiveAndTheStopHaveOneLimit)
     {
+        DeployFlushResult  result;
+
+
+
+        Assert::AreEqual<HRESULT> (HRESULT_FROM_WIN32 (ERROR_TIMEOUT),
+                                   RunSaveAtLive (LiveReturnOutcome::NotBehindLive, s_kRequestWaitMs, false, result));
+    }
+
+
+private:
+
+    //  SaveAtLive and then Resume, with an empty disk store. The return to live
+    //  takes returnMs by a clock that no time passes on otherwise.
+    static HRESULT RunSaveAtLive (
+        LiveReturnOutcome    outcome,
+        int64_t              returnMs,
+        bool                 isBehindAgain,
+        DeployFlushResult  & result)
+    {
         std::atomic<int64_t>   nowMs     = 0;
         auto                   store     = std::make_unique<DiskImageStore>();
         ThreadOwnership      & ownership = store->GetThreadOwnership();
         DeploySave             deploy;
-        DeployFlushResult      result;
         CpuManager             cpu;
         HRESULT                hr        = S_OK;
         HRESULT                hrSave    = S_OK;
@@ -199,8 +253,9 @@ public:
 
                             if (cmd.id == IDM_DEPLOY_GO_LIVE && DeploySave::TryParseSerial (cmd.payload, serial))
                             {
-                                nowMs = s_kRequestWaitMs;
-                                deploy.CompleteLiveReturn (serial, LiveReturnOutcome::NotBehindLive);
+                                nowMs = returnMs;
+                                store->SetFlushHold (isBehindAgain);
+                                deploy.CompleteLiveReturn (serial, outcome);
                             }
                         },
                         nullptr,
@@ -213,6 +268,6 @@ public:
         cpu.Stop();
         ownership.Claim();
 
-        Assert::AreEqual<HRESULT> (HRESULT_FROM_WIN32 (ERROR_TIMEOUT), hrSave);
+        return hrSave;
     }
 };

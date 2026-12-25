@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Debugger/Reverse/ReverseOutcome.h"
+#include "Update/UpdateFailure.h"
 
 
 class CpuManager;
@@ -43,8 +44,9 @@ enum class LiveReturnOutcome
 
 struct DeployFlushResult
 {
-    bool  wasBehindLive = false;    // SetFlushHold was on or the replay flag was set
-    bool  wasReplaying  = false;    // the replay flag's value before the save cleared it
+    bool           wasBehindLive = false;                  // SetFlushHold was on or the replay flag was set
+    bool           wasReplaying  = false;                  // the replay flag's value before the save cleared it
+    UpdateFailure  failure       = UpdateFailure::None;    // the reason SaveAtLive failed
 };
 
 

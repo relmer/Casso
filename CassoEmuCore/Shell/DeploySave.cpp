@@ -214,18 +214,18 @@ HRESULT DeploySave::SaveAtLive (
 
     result = DeployFlushResult();
 
-    CBREx (isLive, HRESULT_FROM_WIN32 (ERROR_BUSY));
+    CBRFEx (isLive, HRESULT_FROM_WIN32 (ERROR_BUSY), result.failure = UpdateFailure::MachineNotLive);
 
     hrSave  = Flush (cpu, store, GetRemainingMs (deadline, m_now()), result);
     isHeld  = cpu.IsHeldForDeploy();
     isSaved = SUCCEEDED (hrSave) || (isHeld && store.GetFlusher().AreAllWritesSaved());
 
     //  The CPU thread didn't stop, or the writes of a disk are in no file.
-    CBREx (isSaved, hrSave);
-    CBREx (isHeld,  E_UNEXPECTED);
+    CBRFEx (isHeld,  FAILED (hrSave) ? hrSave : E_UNEXPECTED, result.failure = UpdateFailure::MachineNotStopped);
+    CBRFEx (isSaved, hrSave,                                  result.failure = UpdateFailure::DiskNotSaved);
 
     //  A command that ran after the return can move the machine back.
-    CBREx (!result.wasBehindLive, HRESULT_FROM_WIN32 (ERROR_BUSY));
+    CBRFEx (!result.wasBehindLive, HRESULT_FROM_WIN32 (ERROR_BUSY), result.failure = UpdateFailure::MachineNotLive);
 
 Error:
     return hr;

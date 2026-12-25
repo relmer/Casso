@@ -3,6 +3,7 @@
 #include "Config/GlobalUserPrefs.h"
 #include "Shell/Components/ShellUpdater.h"
 #include "Update/IUpdaterHost.h"
+#include "Update/UpdateDialogModel.h"
 #include "Update/UpdateResult.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -45,7 +46,7 @@ public:
     void                       RefreshUpdateStatus() override {}
     HRESULT                    StartSharedCheckTimer      (UINT) override { isTimerRunning = true; return S_OK; }
     void                       StopSharedCheckTimer() override { isTimerRunning = false; }
-    HRESULT                    PrepareForDeploy() override { return prepareResult; }
+    HRESULT                    PrepareForDeploy           (UpdateFailure & outFailure) override { outFailure = prepareFailure; return prepareResult; }
     void                       ResumeAfterDeploy() override { resumes++; }
     void                       RequestClose() override { closes++; }
     std::vector<std::wstring>  GetRelaunchArguments() override { return {}; }
@@ -61,6 +62,7 @@ public:
     int                        closes         = 0;
     int                        resumes        = 0;
     HRESULT                    prepareResult  = S_OK;
+    UpdateFailure              prepareFailure = UpdateFailure::None;
     bool                       isTimerRunning = false;
 };
 
@@ -269,6 +271,48 @@ public:
         Assert::AreEqual (1, host.resumes);
         Assert::AreEqual ((size_t) 1, host.notifications.size());
         Assert::AreEqual (0, host.closes);
+    }
+
+
+    //  The reason from the host is the one the message is about. A failure
+    //  with no reason is InstallFailed.
+    TEST_METHOD (InstallDeclined_MessageIsForTheHostsReason)
+    {
+        struct Row
+        {
+            UpdateFailure  prepare  = UpdateFailure::None;
+            UpdateFailure  expected = UpdateFailure::None;
+        };
+
+        const Row  rows[] =
+        {
+            { UpdateFailure::DiskNotSaved,      UpdateFailure::DiskNotSaved      },
+            { UpdateFailure::MachineNotLive,    UpdateFailure::MachineNotLive    },
+            { UpdateFailure::MachineNotStopped, UpdateFailure::MachineNotStopped },
+            { UpdateFailure::None,              UpdateFailure::InstallFailed     },
+        };
+
+
+
+        for (const Row & row : rows)
+        {
+            FakeUpdaterHost  host;
+            ShellUpdater     updater (host);
+            UpdateResult     result;
+
+
+
+            host.prepareResult  = E_FAIL;
+            host.prepareFailure = row.prepare;
+            result.kind         = UpdateResultKind::ReadyToDeploy;
+            result.installType  = InstallType::Msix;
+
+            updater.HandleUpdateResult (result);
+
+            Assert::IsTrue   (row.expected == updater.GetDeployFailure());
+            Assert::AreEqual ((size_t) 1, host.notifications.size());
+            Assert::AreEqual (UpdateDialogModel::MakeUpdateFailedText (row.expected), host.notifications[0]);
+        }
     }
 
 
