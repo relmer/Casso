@@ -4699,8 +4699,12 @@ either again.
 - **FR-479**: When the history can't be cut for a command in the past, such as
   when a keyframe can't be read, the command MUST be dropped. The machine, its
   disks, their files and the recorded input MUST be the same as before the
-  command, and the machine MUST be behind live. A debugger edit is dropped the
-  same way.
+  command, and the machine MUST be behind live. The user MUST get the notice
+  `The Wayback Machine couldn't discard its history, so the reset wasn't made.
+  Choose Debug > Go live, then try again.` For an insert or an eject it has `the
+  disk wasn't inserted` or `the disk wasn't ejected`, and for any other command
+  `the change wasn't made`. A debugger edit is dropped the same way, without the
+  notice.
 - **FR-480**: While history is on, a hard disk image that another image replaced
   MUST attach to the drive again. Each point in history MUST have the blocks
   from the time the image was in the drive then. When the machine goes on from

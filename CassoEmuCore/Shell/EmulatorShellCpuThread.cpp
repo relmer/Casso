@@ -282,6 +282,7 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
     //  could replace a newer file.
     if (FAILED (hrCut))
     {
+        m_chrome->PostNotice (DivergenceGate::FormatNotCut (cmd.id));
         return;
     }
 

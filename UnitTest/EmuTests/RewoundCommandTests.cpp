@@ -43,7 +43,7 @@ public:
 
 
 
-        CheckDropped   (rig, IDM_MACHINE_RESET);
+        CheckDropped   (rig, IDM_MACHINE_RESET, L"the reset wasn't made");
         Assert::IsTrue (IsAtLoop (rig), L"no reset");
     }
 
@@ -54,7 +54,7 @@ public:
 
 
 
-        CheckDropped (rig, IDM_DISK_EJECT1);
+        CheckDropped (rig, IDM_DISK_EJECT1, L"the disk wasn't ejected");
     }
 
 
@@ -64,7 +64,18 @@ public:
 
 
 
-        CheckDropped (rig, IDM_DISK_INSERT1, rig.GetPath (1));
+        CheckDropped (rig, IDM_DISK_INSERT1, L"the disk wasn't inserted", rig.GetPath (1));
+    }
+
+
+    TEST_METHOD (NoPowerCycleIsMadeWhenTheHistoryCannotBeCut)
+    {
+        Rig  rig (Drive::Floppy525);
+
+
+
+        CheckDropped   (rig, IDM_MACHINE_POWERCYCLE, L"the change wasn't made");
+        Assert::IsTrue (IsAtLoop (rig), L"no power cycle");
     }
 
 
@@ -77,7 +88,7 @@ public:
 
 
 
-        CheckDropped     (rig, IDM_MACHINE_RESET);
+        CheckDropped     (rig, IDM_MACHINE_RESET, L"the reset wasn't made");
         rig.Dispatch     (IDM_MACHINE_RESET);
         Assert::IsFalse  (rig.GetHistory().IsBehindLive());
         Assert::IsFalse  (IsAtLoop (rig), L"the machine was reset");
@@ -212,9 +223,15 @@ private:
 
 
     //  The command changes nothing, and the machine is behind live after it.
-    static void CheckDropped (Rig & rig, WORD id, const std::string & payload = "")
+    //  The notice has `result` in it.
+    static void CheckDropped (
+        Rig                 & rig,
+        WORD                  id,
+        const std::wstring  & result,
+        const std::string   & payload = "")
     {
-        size_t  count = 0;
+        size_t                     count   = 0;
+        std::vector<std::wstring>  notices;
 
 
 
@@ -222,7 +239,15 @@ private:
         rig.DamageEveryKeyframe();
         count = rig.shell->GetMachine().GetHostInput().GetJournal().GetEndIndex();
 
-        rig.Dispatch     (id, payload);
+        {
+            NoticeWindow  window (*rig.shell);
+
+            rig.Dispatch (id, payload);
+            notices = window.TakeNotices();
+        }
+
+        Assert::AreEqual ((size_t) 1, notices.size());
+        Assert::AreEqual (L"The Wayback Machine couldn't discard its history, so " + result + L". Choose Debug > Go live, then try again.", notices[0]);
         Assert::IsTrue   (rig.GetHistory().IsBehindLive());
         Assert::AreEqual (count, rig.shell->GetMachine().GetHostInput().GetJournal().GetEndIndex(), L"the journal is the same");
         Assert::AreEqual (rig.GetPath (0), rig.GetDrivePath());
