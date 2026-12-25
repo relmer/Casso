@@ -46,7 +46,7 @@ namespace KeyframeStoreBranchTests
         }
 
 
-        explicit BranchRig (uint32_t wholeEvery = 3)
+        explicit BranchRig (uint32_t wholeEvery = 3, size_t budgetBytes = KeyframeSettings().budgetBytes)
         {
             KeyframeSettings  settings;
 
@@ -55,6 +55,7 @@ namespace KeyframeStoreBranchTests
             settings.intervalCycles = kInterval;
             settings.wholeEvery     = wholeEvery;
             settings.longestGroup   = wholeEvery;
+            settings.budgetBytes    = budgetBytes;
 
             store.Configure    (settings);
             store.SetWallClock (&Tick);
@@ -99,6 +100,48 @@ namespace KeyframeStoreBranchTests
 
             hr = store.WaitForPending();
             AssertSucceeded (hr, L"WaitForPending");
+        }
+
+
+        //  As Fill, with states of zeros and the position, which pack to far
+        //  less than a slot of the table, as an idle machine's do.
+        void FillQuiet (uint64_t first, uint64_t last)
+        {
+            HRESULT            hr = S_OK;
+            std::vector<Byte>  state (kStateBytes);
+
+
+
+            for (uint64_t at = first; at <= last; at += kStride)
+            {
+                position = at;
+                memcpy (state.data(), &at, sizeof (at));
+
+                hr = store.Add (at, at / kStride * kInterval, journal.GetEndIndex(), state);
+                AssertSucceeded (hr, L"Add");
+            }
+
+            hr = store.WaitForPending();
+            AssertSucceeded (hr, L"WaitForPending");
+        }
+
+
+        //  The keyframes in the branch with the id; 0 without the branch.
+        size_t GetBranchKeyframeCount (uint32_t id) const
+        {
+            std::vector<KeyframeBranch>  branches;
+            size_t                       count    = 0;
+
+
+
+            store.GetArena().GetBranches (branches);
+
+            for (const KeyframeBranch & each : branches)
+            {
+                count += (each.id == id) ? each.keyframeCount : 0;
+            }
+
+            return count;
         }
 
 
@@ -430,6 +473,33 @@ namespace KeyframeStoreBranchTests
 
             Assert::IsTrue (rig.DoesRestore (2000, 1), L"its live end restores");
             Assert::IsTrue (HasGapFrom (rig.store, 500), L"after a gap from the fork");
+        }
+
+
+        TEST_METHOD (AGrowingTableHasRoomForTheBranches)
+        {
+            constexpr size_t  kBudget    = 1024 * 1024;
+            BranchRig         rig (3, kBudget);
+            size_t            branchKept = 0;
+            size_t            capacity   = 0;
+            uint32_t          id         = 0;
+
+
+
+            //  The branch's noise takes over half of the arena, and the
+            //  active path fills the table with small keyframes.
+            rig.Fill (0, 12000, 1);
+            rig.Fork (100);
+
+            id         = rig.GetBranchId (0);
+            branchKept = rig.GetBranchKeyframeCount (id);
+            capacity   = rig.store.GetArena().GetCapacity();
+
+            rig.FillQuiet (100, (capacity + 10) * kStride);
+
+            Assert::IsTrue   (rig.store.GetArena().GetCapacity() > capacity, L"the table grew");
+            Assert::AreEqual (branchKept, rig.GetBranchKeyframeCount (id), L"with room for every keyframe in the branch");
+            Assert::IsTrue   (rig.store.GetReservedBytes() < kBudget + kBudget / 10, L"and within the budget, apart from the packing buffers");
         }
     };
 }

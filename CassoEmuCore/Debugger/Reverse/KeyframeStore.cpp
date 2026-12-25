@@ -397,8 +397,9 @@ void KeyframeStore::ComputeLayout (
 //  A table that fills while much of the arena is free (keyframes smaller
 //  than the budget sized the table for, as an idle machine's are) takes
 //  slots from the arena, so the budget fits as many keyframes as their bytes
-//  allow rather than as the table allows. outGrew is false when the arena
-//  has too little to spare, or no more slots would fit.
+//  allow rather than as the table allows. The branches' keyframes take
+//  their bytes from the same arena. outGrew is false when the arena has too
+//  little to spare, or no more slots would fit.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -408,7 +409,7 @@ HRESULT KeyframeStore::TryGrowTable (bool & outGrew)
     size_t   wholeBytes = m_arena.GetWholeBytes();
     size_t   usable     = (m_settings.budgetBytes > wholeBytes) ? m_settings.budgetBytes - wholeBytes : 0;
     size_t   room       = std::min (m_arena.GetArenaBytes(), usable);
-    size_t   spare      = room - std::min (m_arena.GetStoredBytes(), room);
+    size_t   spare      = room - std::min (m_arena.GetStoredBytes() + m_arena.GetBranchBytes(), room);
     size_t   slotCount  = 0;
     size_t   arenaBytes = 0;
 
@@ -421,6 +422,7 @@ HRESULT KeyframeStore::TryGrowTable (bool & outGrew)
     KeyframeLayout::ComputeFitLayout (m_settings,
                                       m_arena.GetPlacedCount(),
                                       m_arena.GetStoredBytes(),
+                                      m_arena.GetBranchBytes(),
                                       wholeBytes,
                                       m_arena.GetCapacity(),
                                       KeyframeArena::GetEntryBytes(),

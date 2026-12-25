@@ -54,11 +54,12 @@ public:
                                 size_t                 & outSlotCount,
                                 size_t                 & outArenaBytes);
 
-    //  A table and arena that split the budget by the average packed size of
-    //  the keyframes stored so far.
+    //  A table and arena that split the budget, less the branches' bytes, by
+    //  the average packed size of the active path's keyframes so far.
     static void  ComputeFitLayout (const KeyframeSettings & settings,
                                    size_t                   collected,
                                    size_t                   storedBytes,
+                                   size_t                   branchBytes,
                                    size_t                   wholeBytes,
                                    size_t                   slotCount,
                                    size_t                   entryBytes,

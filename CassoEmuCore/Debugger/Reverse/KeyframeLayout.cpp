@@ -121,9 +121,10 @@ void KeyframeLayout::ComputeLayout (
 //
 //  KeyframeLayout::ComputeFitLayout
 //
-//  A slot for every keyframe of the average packed size the budget fits,
-//  and the rest for the arena. Never fewer slots than slotCount, and never
-//  an arena smaller than the least arena.
+//  A slot for every keyframe of the average packed size the budget fits
+//  beside the branches, and the rest for the arena, which has the branches'
+//  bytes too. Never fewer slots than slotCount, and never an arena smaller
+//  than the least arena.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -131,6 +132,7 @@ void KeyframeLayout::ComputeFitLayout (
     const KeyframeSettings  & settings,
     size_t                    collected,
     size_t                    storedBytes,
+    size_t                    branchBytes,
     size_t                    wholeBytes,
     size_t                    slotCount,
     size_t                    entryBytes,
@@ -139,11 +141,12 @@ void KeyframeLayout::ComputeFitLayout (
 {
     size_t  average    = (collected > 0) ? storedBytes / collected : kBudgetPerEntry;
     size_t  usable     = (settings.budgetBytes > wholeBytes) ? settings.budgetBytes - wholeBytes : 0;
+    size_t  pathBytes  = (usable > branchBytes) ? usable - branchBytes : 0;
     size_t  leastArena = GetLeastArena (settings, wholeBytes);
 
 
 
-    outSlotCount  = std::max (usable / (average + entryBytes), slotCount);
+    outSlotCount  = std::max (pathBytes / (average + entryBytes), slotCount);
     outArenaBytes = (usable > outSlotCount * entryBytes) ? usable - outSlotCount * entryBytes : 0;
     outArenaBytes = std::max (outArenaBytes, leastArena);
 }
