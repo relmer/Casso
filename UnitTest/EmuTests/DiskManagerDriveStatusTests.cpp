@@ -261,6 +261,68 @@ public:
     }
 
 
+    //  The machines and memory a WOZ declares, for the info icon, are in its
+    //  drive's widget once the mount is published, and are gone after the
+    //  eject is.
+    TEST_METHOD (DriveWidgetsHaveThePublishedWozRequirements)
+    {
+        static constexpr uint16_t  kHardware = WozCompatibility::kApple2 | WozCompatibility::kApple2Plus;
+        static constexpr uint16_t  kRamK     = 48;
+
+        TestMachine        machine   ("Apple2e");
+        auto               rig       = std::make_unique<DiskManagerRig>();
+        DiskImageStore   & store     = machine.GetDiskStore();
+        vector<Byte>       woz       = MakeWoz();
+        WozLoader::Edits   edits;
+        WozRequirements    early;
+        WozRequirements    shown;
+        WozRequirements    other;
+        WozRequirements    late;
+        WozRequirements    empty;
+        WozRequirements    expected  { .compatibleHardware = kHardware, .requiredRamK = kRamK };
+        HRESULT            hr        = S_OK;
+
+
+
+        edits.compatibleHardware = kHardware;
+        edits.requiredRamK       = kRamK;
+        AssertSucceeded (WozLoader::ApplyEdits (woz, edits), L"ApplyEdits");
+
+        {
+            DiskManager  manager (machine, store, rig->audioSources, rig->audio, rig->widgets,
+                                  rig->widgetState, rig->chrome, rig->cpuManager, rig->machineName,
+                                  rig->config, rig->fs, rig->writeProtect, rig->workingDirectory);
+
+            (void) manager.PublishDriveStatus (true);
+            manager.UpdateDriveWidgets();
+
+            hr = store.MountFromBytes (6, s_kShownDrive, "declared.woz", DiskFormat::Woz, woz);
+            AssertSucceeded (hr, L"MountFromBytes");
+            manager.UpdateDriveWidgets();
+            early = rig->widgetState[s_kShownDrive].wozRequirements;
+
+            (void) manager.PublishDriveStatus (true);
+            manager.UpdateDriveWidgets();
+            shown = rig->widgetState[s_kShownDrive].wozRequirements;
+            other = rig->widgetState[1].wozRequirements;
+
+            store.Eject (6, s_kShownDrive);
+            manager.UpdateDriveWidgets();
+            late = rig->widgetState[s_kShownDrive].wozRequirements;
+
+            (void) manager.PublishDriveStatus (true);
+            manager.UpdateDriveWidgets();
+            empty = rig->widgetState[s_kShownDrive].wozRequirements;
+        }
+
+        Assert::IsTrue (early == WozRequirements(), L"nothing before the mount is published");
+        Assert::IsTrue (shown == expected,          L"what the disk declares, once it is");
+        Assert::IsTrue (other == WozRequirements(), L"and nothing in the other drive's widget");
+        Assert::IsTrue (late  == expected,          L"the same until the eject is published");
+        Assert::IsTrue (empty == WozRequirements(), L"and nothing after it");
+    }
+
+
     TEST_METHOD (DriveWidgetsShowThePublishedActivityNotTheLiveEngine)
     {
         TestMachine       machine  ("Apple2e");

@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "EmuTests/DiskStoreTestSupport.h"
 #include "EmuTests/OwnerThreadStandIn.h"
 #include "EmuTests/RewoundShellRig.h"
 #include "../EhmTestHelper.h"
@@ -30,11 +31,12 @@ using namespace RewoundShellRig;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-TEST_CLASS (ShownDriveStatusTests)
+TEST_CLASS (ShownDriveStatusTests), public DiskStoreTestSupport
 {
 public:
 
     static constexpr int  kSlot       = Rig::kFloppy35Slot;
+    static constexpr int  kBay        = Rig::kFloppy525Bay;
     static constexpr int  kCmdStepIn  = 0x0;
     static constexpr int  kCmdStep    = 0x4;
     static constexpr int  kClientW    = 1600;
@@ -166,7 +168,101 @@ public:
     }
 
 
+    //  The drive menu offers the write protection toggle for a disk that can
+    //  take it, and not for a damaged one or an empty drive.
+    TEST_METHOD (TheWriteProtectToggleIsOfferedFromTheShownStatus)
+    {
+        Rig                                      rig        (Drive::HardDisk);
+        ShellDisks                             & disks      = rig.shell->GetDisks();
+        OwnerThreadStandIn                       standIn;
+        UnitTestHelpers::WorkerThreadEhmCapture  capture;
+        bool                                     isOffered  = false;
+        bool                                     isDamaged  = false;
+        bool                                     isEmpty    = false;
+
+
+
+        InitializeDisks (rig);
+        AssertSucceeded (rig.GetStore().MountFromBytes (kBay, 0, "good.woz",    DiskFormat::Woz, MakeWoz()),                L"MountFromBytes");
+        AssertSucceeded (rig.GetStore().MountFromBytes (kBay, 1, "damaged.woz", DiskFormat::Woz, MakeDamagedStandardWoz()), L"MountFromBytes damaged");
+        Show (rig);
+
+        SwapBays (rig);
+
+        AssertSucceeded (standIn.Take (rig.GetStore().GetThreadOwnership()), L"Take");
+        isOffered = disks.IsWriteProtectToggleOffered (kBay, 0);
+        isDamaged = disks.IsWriteProtectToggleOffered (kBay, 1);
+        AssertSucceeded (standIn.GiveBack(), L"GiveBack");
+
+        rig.GetStore().Eject (kBay, 0);
+        rig.GetStore().Eject (kBay, 1);
+        Show (rig);
+
+        AssertSucceeded (standIn.Take (rig.GetStore().GetThreadOwnership()), L"Take");
+        isEmpty = !disks.IsWriteProtectToggleOffered (kBay, 0) && !disks.IsWriteProtectToggleOffered (kBay, 1);
+        AssertSucceeded (standIn.GiveBack(), L"GiveBack");
+
+        Assert::AreEqual (std::wstring(), capture.TakeFailures(), L"no read of the store");
+        Assert::IsTrue   (isOffered,  L"for the good disk in the status");
+        Assert::IsFalse  (isDamaged,  L"and not for the damaged one");
+        Assert::IsTrue   (isEmpty,    L"or an empty drive");
+    }
+
+
+    //  The drive menu offers a salvage for a damaged disk with a standard
+    //  layout, and not for a good disk or an empty drive.
+    TEST_METHOD (TheSalvageIsOfferedFromTheShownStatus)
+    {
+        Rig                                      rig        (Drive::HardDisk);
+        ShellDisks                             & disks      = rig.shell->GetDisks();
+        OwnerThreadStandIn                       standIn;
+        UnitTestHelpers::WorkerThreadEhmCapture  capture;
+        bool                                     isGood     = false;
+        bool                                     isOffered  = false;
+        bool                                     isEmpty    = false;
+
+
+
+        InitializeDisks (rig);
+        AssertSucceeded (rig.GetStore().MountFromBytes (kBay, 0, "good.woz",    DiskFormat::Woz, MakeWoz()),                L"MountFromBytes");
+        AssertSucceeded (rig.GetStore().MountFromBytes (kBay, 1, "damaged.woz", DiskFormat::Woz, MakeDamagedStandardWoz()), L"MountFromBytes damaged");
+        Show (rig);
+
+        SwapBays (rig);
+
+        AssertSucceeded (standIn.Take (rig.GetStore().GetThreadOwnership()), L"Take");
+        isGood    = disks.IsSalvageOffered (kBay, 0);
+        isOffered = disks.IsSalvageOffered (kBay, 1);
+        AssertSucceeded (standIn.GiveBack(), L"GiveBack");
+
+        rig.GetStore().Eject (kBay, 0);
+        rig.GetStore().Eject (kBay, 1);
+        Show (rig);
+
+        AssertSucceeded (standIn.Take (rig.GetStore().GetThreadOwnership()), L"Take");
+        isEmpty = !disks.IsSalvageOffered (kBay, 0) && !disks.IsSalvageOffered (kBay, 1);
+        AssertSucceeded (standIn.GiveBack(), L"GiveBack");
+
+        Assert::AreEqual (std::wstring(), capture.TakeFailures(), L"no read of the store");
+        Assert::IsFalse  (isGood,    L"not for the good disk in the status");
+        Assert::IsTrue   (isOffered, L"but for the damaged one");
+        Assert::IsTrue   (isEmpty,   L"and not for an empty drive");
+    }
+
+
 private:
+
+    //  The damaged disk goes in drive 1 and the good one in drive 2, with
+    //  nothing published.
+    void SwapBays (Rig & rig)
+    {
+        rig.GetStore().Eject (kBay, 0);
+        rig.GetStore().Eject (kBay, 1);
+
+        AssertSucceeded (rig.GetStore().MountFromBytes (kBay, 0, "damaged.woz", DiskFormat::Woz, MakeDamagedStandardWoz()), L"MountFromBytes damaged");
+        AssertSucceeded (rig.GetStore().MountFromBytes (kBay, 1, "good.woz",    DiskFormat::Woz, MakeWoz()),                L"MountFromBytes");
+    }
+
 
     //  The disk manager puts the store on the host's files and its I/O thread,
     //  so the store goes back on the rig's files after it.
