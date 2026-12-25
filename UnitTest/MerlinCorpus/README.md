@@ -349,3 +349,60 @@ never claim a version stamp.
 
 Keeping the classes distinct is what makes it always clear where a given
 expectation came from.
+
+## Driving Merlin under emulation
+
+Capturing from real Merlin means driving it by posted keystrokes. Every step
+below cost a session to learn, so none of it is obvious from the tree.
+
+**Send WM_CHAR only.** `scripts/SendCassoKeys.ps1` posts characters; bracketing
+them with WM_KEYDOWN/WM_KEYUP corrupts shifted characters, which in Merlin means
+corrupted filenames and operands.
+
+**Wait for Merlin's menu, never a fixed delay.** Poll the screen (Edit > Copy
+Text, IDM 40005, then read the clipboard) until it contains `MERLIN-PRO`. Typing
+into a machine that is still booting is silently discarded, and the resulting
+failure looks exactly like a disk or emulation defect. This is the single
+biggest time sink here: a whole investigation into a nonexistent `I/O ERROR`
+came from typing too early.
+
+**Load source from the Executive menu, not from the editor.** The menu's `L` is
+"Load source" and prompts for a name on its own line (`%Load:`), pre-filling the
+previous one. The **editor's** `L` is List, so `L` followed by a filename there
+draws `ERR: Extra command characters` rather than loading anything. `Q` leaves
+the editor for the menu; `E` ("Enter ED/ASM") goes the other way. The task text's
+`L`, `E`, `ASM` is that order and means exactly this.
+
+**Merlin appends `.S` to the name itself.** Answer its Load prompt with
+`LABELS`, not `LABELS.S` -- the latter searches for `LABELS.S.S` and reports
+`FILE NOT FOUND`. The prompt renders as `%Load:LABELS?`; the trailing `?` is
+Merlin's own hint character, not part of what was typed.
+
+**A `KBD` directive stops the assembly to ask a question, and anything already
+in flight answers it.** `KEYMAC.S` asks `Save object code? (YES/NO):` partway
+through. Keystrokes sent to page the listing arrive at that prompt instead, so
+the answer becomes whatever was queued and the assembly fails further down on
+the unset symbol (`Unknown label in line: 304`). Worse, an answer typed after
+the prompt has passed lands in the **source buffer** as a new line, where a bare
+word becomes a label definition. Answer each prompt in order and send nothing
+else until the listing is actually scrolling. `UnitTest/Fixtures/Merlin/README.md`
+records which sources take `KBD` input; `LABELS.S` and `MAKE DUMP.S` take none.
+
+**Read the whole screen, never a grep for one expected string.** Filtering for
+`FILE NOT FOUND` alone reads an `I/O ERROR` screen as success.
+
+**`ASM` stops at `Update source (Y/N)?` before it lists anything.** Answer `N`;
+that also keeps the capture from writing to the disk image.
+
+**A listing advances one line per keypress, not one page.** Space is not a pager
+here, so a capture loop reading a screen per press re-reads 23 lines it already
+has. Collect and de-duplicate rather than assuming page boundaries.
+
+**Source is type-B at $0901 in high-bit ASCII with CR terminators**, so it is
+text, not a binary to `BLOAD`. BLOADing one at $0901 lands it in the BASIC
+program area and corrupts DOS: the first appears to succeed and every later disk
+operation fails, which reads convincingly as a track-dependent disk fault. Use
+`CassoCli disk get` to extract source instead.
+
+**Work on a copy.** The pristine image is pinned by SHA-256 in
+`scripts/CaptureMerlinCorpus.ps1 -Verify`; never drive Merlin against it.

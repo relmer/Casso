@@ -118,8 +118,7 @@ struct SccLinkRig
         AssertSucceeded (fixtures.OpenFixture ("CassoExplorer/dos33.dsk", bytes));
         disk.assign (bytes.begin(), bytes.end());
 
-        machine.SetVideoTiming (std::make_unique<VideoTiming>());
-        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+        machine.EnsureVideoTiming();
 
         PatchIdCall();
         ioPage = std::make_unique<IigsIoPage> (*machine.GetRefs().keyboard, scc);
@@ -198,7 +197,7 @@ struct SccLinkRig
 
         while (Screen().find (text) == std::string::npos && spent < kMostCycles)
         {
-            spent += machine.RunCycles (kStepCycles);
+            spent += machine.GetRunner().RunCycles (kStepCycles);
         }
 
         Assert::IsTrue (Screen().find (text) != std::string::npos, TextEncoding::NarrowToWide (Screen()).c_str());

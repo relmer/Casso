@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Pch.h"
+#include "Core/ObserverSlots.h"
 #include "Machines/Apple2/Common/AppleSoftSwitchBank.h"
 
 class Apple2eMmu;
@@ -11,6 +12,9 @@ class IVideoTiming;
 class IInputEventSink;
 class IRomBankSwitch;
 class SiriusJoyport;
+class HeldInputWatch;
+class InputJournal;
+struct InputRecord;
 
 
 
@@ -54,6 +58,7 @@ public:
     };
 
     Byte Read      (Word address) override;
+    bool TryPeekIo (Word address, Byte & value) override;
     void Write     (Word address, Byte value) override;
     Word GetEnd    () const override { return 0xC07F; }
     void Reset     () override;
@@ -63,6 +68,9 @@ public:
     bool IsDoubleHiRes  () const { return m_doubleHiRes; }
     bool IsAltCharSet   () const { return m_altCharSet; }
     bool Is80Store      () const;
+
+    Byte GetDisplayState () const override;
+    void GetDiagnostics  (DiagnosticsSnapshot & snapshot) const override;
 
     void SetMmu          (Apple2eMmu * mmu)         { m_mmu          = mmu; }
     void SetKeyboard     (Apple2eKeyboard * kbd)    { m_keyboard     = kbd; }
@@ -92,14 +100,49 @@ public:
     void SetCassettePort (class CassettePort * port) { m_cassettePort = port; }
 
     // Attach the input-debug notification sink.
-    void SetInputEventSink (IInputEventSink * sink) noexcept { m_inputSink = sink; }
+    void SetInputEventSink (IInputEventSink * sink) noexcept                    { m_inputSinks.Set (ObserverSlot::Panel, sink); }
+    void SetInputEventSink (ObserverSlot slot, IInputEventSink * sink) noexcept { m_inputSinks.Set (slot, sink); }
+
 
     // Stage an analog axis position (0-255, s_knPaddleCenter = neutral).
     void SetPaddle (int axis, Byte position);
 
+    // Reverse execution: while attached, the first paddle read to see a
+    // position another thread staged records it (see InputJournal). Null
+    // detaches. ApplyInput puts a recorded position back for a replay and
+    // returns false for a record this bank does not hold.
+    void SetInputJournal (InputJournal * journal);
+    bool ApplyInput      (const InputRecord & record);
+
+    // Journal attached, at a slice boundary: records a position another
+    // thread staged since it was last seen, as a read would.
+    void SampleHostInputs();
+
+    // Reverse execution, behind live: while attached, a paddle read the input
+    // held back would change is reported to the watch.
+    void SetHeldInputWatch (HeldInputWatch * watch) { m_heldInputWatch = watch; }
+
     static unique_ptr<MemoryDevice> Create (const DeviceConfig & config, MemoryBus & bus);
 
     static constexpr Byte s_knPaddleCenter = 127;
+
+    // IMachineState: the base bank's section nested inside this one, then
+    // 80COL, DHIRES, ALTCHARSET, the paddle one-shot's trigger cycle and the
+    // staged paddle positions. The host-sink dedupe is not machine state. A
+    // load re-resolves the MMU's PAGE2 and HIRES routed pages.
+    HRESULT SaveState (StateWriter & writer) const override;
+    HRESULT LoadState (StateReader & reader) override;
+
+    uint64_t GetPaddleTriggerCycle () const          { return m_paddleTriggerCycle; }
+    Byte     GetPaddle             (int axis) const;
+
+    //  Version 2 adds the paddles' read edges (ReadEdges).
+    static constexpr uint32_t  kStateTag          = IMachineState::MakeTag ('S', 'S', 'W', 'E');
+    static constexpr uint16_t  kStateVersion      = 2;
+    static constexpr uint16_t  kReadEdgesVersion  = 2;
+
+protected:
+    std::string  GetModeName () const override;
 
 private:
     static constexpr int      s_knPaddleAxisCount   = 4;
@@ -117,27 +160,34 @@ private:
     static constexpr Byte     s_knPaddleTiming        = 0x80;
 
     Byte ReadStatusRegister (Word address);
-    Byte ReadPaddle         (Word address) const;
+    Byte GetStatusBit       (Word address);
+    Byte PeekPaddle         (Word address) const;
+    Byte ReadPaddle         (Word address);
+    void ObservePaddle      (int axis, Byte position);
+    void SyncObservedInputs ();
     void EmitHostPaddle     (int axis, Byte value);
     void EmitPaddleTrigger  ();
     void EmitPaddleRead     (Word address, Byte value);
 
-    MemoryBus            * m_bus                                        = nullptr;
-    Apple2eMmu           * m_mmu                                        = nullptr;
-    IRomBankSwitch       * m_romBank                                    = nullptr;
-    class AppleMouse     * m_mouse                                      = nullptr;
-    Apple2eKeyboard      * m_keyboard                                   = nullptr;
-    LanguageCard         * m_lc                                         = nullptr;
-    IVideoTiming         * m_videoTiming                                = nullptr;
-    IInputEventSink      * m_inputSink                                  = nullptr;
-    const uint64_t       * m_cpuCycleSource                             = nullptr;
-    const SiriusJoyport  * m_joyport                                    = nullptr;
-    class CassettePort   * m_cassettePort                               = nullptr;
-    uint64_t               m_paddleTriggerCycle                         = 0;
-    bool                   m_80colMode                                  = false;
-    bool                   m_doubleHiRes                                = false;
-    bool                   m_altCharSet                                 = false;
-    atomic<Byte>           m_paddlePosition[s_knPaddleAxisCount];
-    int                    m_lastEmittedPaddle[s_knPaddleAxisCount]     = { -1, -1, -1, -1 };
-    int                    m_lastEmittedHostPaddle[s_knPaddleAxisCount] = { -1, -1, -1, -1 };
+    MemoryBus                       * m_bus                                        = nullptr;
+    Apple2eMmu                      * m_mmu                                        = nullptr;
+    IRomBankSwitch                  * m_romBank                                    = nullptr;
+    class AppleMouse                * m_mouse                                      = nullptr;
+    Apple2eKeyboard                 * m_keyboard                                   = nullptr;
+    LanguageCard                    * m_lc                                         = nullptr;
+    IVideoTiming                    * m_videoTiming                                = nullptr;
+    ObserverSlots<IInputEventSink>    m_inputSinks;
+    const uint64_t                  * m_cpuCycleSource                             = nullptr;
+    const SiriusJoyport             * m_joyport                                    = nullptr;
+    InputJournal                    * m_inputJournal                               = nullptr;
+    HeldInputWatch                  * m_heldInputWatch                             = nullptr;
+    Byte                              m_observedPaddle[s_knPaddleAxisCount]        = {};
+    class CassettePort              * m_cassettePort                               = nullptr;
+    uint64_t                          m_paddleTriggerCycle                         = 0;
+    bool                              m_80colMode                                  = false;
+    bool                              m_doubleHiRes                                = false;
+    bool                              m_altCharSet                                 = false;
+    atomic<Byte>                      m_paddlePosition[s_knPaddleAxisCount];
+    int                               m_lastEmittedPaddle[s_knPaddleAxisCount]     = { -1, -1, -1, -1 };
+    int                               m_lastEmittedHostPaddle[s_knPaddleAxisCount] = { -1, -1, -1, -1 };
 };

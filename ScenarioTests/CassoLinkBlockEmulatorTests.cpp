@@ -5,6 +5,7 @@
 #include "FakeDiskFileIo.h"
 #include "GuestSession.h"
 #include "KeystrokeInjector.h"
+#include "MachineLoan.h"
 #include "TestMachine.h"
 #include "CassoLink/BlockLinkRig.h"
 #include "CassoLink/CassoLinkHost.h"
@@ -364,13 +365,12 @@ public:
             ports.back().image    = kDrivePath;
 
             machine = std::make_unique<TestMachine> ("Apple2eEnhanced", TestMachine::Slots::AsShipped, std::vector<TestMachine::BlockCard> { { kSlot, kpszSiderCardDevice, ports } }, io, ConfigureCard);
-            machine->SetVideoTiming (std::make_unique<VideoTiming>());
-            machine->GetCpu()->SetVideoTiming (machine->GetVideoTiming());
+            machine->EnsureVideoTiming();
             machine->PowerCycle();
-            machine->RunCycles (kStartCycles);
+            machine->GetRunner().RunCycles (kStartCycles);
 
             InProcessByteStream::CreatePair (machineEnd, pcEnd);
-            AssertSucceeded (machine->AttachSerialStream (kPort, machineEnd));
+            AssertSucceeded (machine->GetConnectors().AttachSerialStream (kPort, machineEnd));
 
             stream = std::make_shared<SteppedByteStream> (*machine, pcEnd);
 
@@ -398,7 +398,7 @@ public:
             std::shared_ptr<IByteStream>  inner;
             TestMachine                 * machine = nullptr;
 
-            void      Pause (uint64_t microseconds) override                                            { machine->RunCycles (microseconds * machine->GetConfig().clockSpeed / 1'000'000); }
+            void      Pause (uint64_t microseconds) override                                            { machine->GetRunner().RunCycles (microseconds * machine->GetConfig().clockSpeed / 1'000'000); }
             HRESULT   Write (const Byte * data, size_t count) override                                  { return inner->Write (data, count); }
             HRESULT   Read (Byte * buffer, size_t capacity, DWORD timeoutMs, size_t & outRead) override { return inner->Read (buffer, capacity, timeoutMs, outRead); }
             size_t    GetReadableCount() override                                                       { return inner->GetReadableCount(); }
@@ -419,6 +419,8 @@ public:
             auto  shared = std::make_unique<Shared>();
 
 
+
+            MachineLoan::ClaimForThisThread (*machine);
 
             shared->inner   = stream;
             shared->machine = machine;
@@ -478,6 +480,7 @@ public:
         FakeDiskFileIo                     fileIo;
         InMemoryCassoLinkFolder            folder;
         EmulatorLink::Sink                 sink;
+        std::optional<MachineLoan>         loan;
         std::unique_ptr<CassoLinkSession>  session;
         CassoLinkSettings                  settings;
         FilePayload                        text;
@@ -510,6 +513,7 @@ public:
         settings.transport = LinkTransport::Serial;
         settings.port      = "COM9";
 
+        loan.emplace (*machine);
         session = std::make_unique<CassoLinkSession> (streams, folder, fileIo, sink);
         AssertSucceeded (session->Start (settings));
         Assert::IsTrue (sink.WaitForState (LinkState::Ready, kFileMs), L"the link is ready");
@@ -533,6 +537,7 @@ public:
         Assert::IsTrue (read->file.bytes == binary.bytes, L"/HARD2's file is read back through the link");
 
         session.reset();
+        loan.reset();
 
         image = rig->GetImage();
 
@@ -562,7 +567,7 @@ public:
         machine->PowerCycle();
         GuestSession::StartFromPowerOn (*machine);
 
-        for (uint64_t spent = 0; !listed && spent < kMenuCycles; spent += machine->RunCycles (kSlice))
+        for (uint64_t spent = 0; !listed && spent < kMenuCycles; spent += machine->GetRunner().RunCycles (kSlice))
         {
             std::vector<std::string>  rows;
 
@@ -575,7 +580,7 @@ public:
 
         listed = false;
 
-        for (uint64_t spent = 0; !listed && spent < kBootCycles; spent += machine->RunCycles (kSlice))
+        for (uint64_t spent = 0; !listed && spent < kBootCycles; spent += machine->GetRunner().RunCycles (kSlice))
         {
             std::vector<std::string>  rows;
 
@@ -584,13 +589,13 @@ public:
         }
 
         Assert::IsTrue (listed, L"DOS 3.3 from the drive");
-        machine->RunCycles (kSlice);
+        machine->GetRunner().RunCycles (kSlice);
 
         KeystrokeInjector::InjectLine (*machine, "CATALOG,S7,D1,V3", kBootCycles);
 
         listed = false;
 
-        for (uint64_t spent = 0; !listed && spent < kBootCycles; spent += machine->RunCycles (kSlice))
+        for (uint64_t spent = 0; !listed && spent < kBootCycles; spent += machine->GetRunner().RunCycles (kSlice))
         {
             std::vector<std::string>  rows;
 
@@ -614,6 +619,7 @@ public:
         FakeDiskFileIo                     fileIo;
         InMemoryCassoLinkFolder            folder;
         EmulatorLink::Sink                 sink;
+        std::optional<MachineLoan>         loan;
         std::unique_ptr<CassoLinkSession>  session;
 
         explicit SessionRig (const std::vector<Byte> & drive)
@@ -629,6 +635,7 @@ public:
             settings.transport = LinkTransport::Serial;
             settings.port      = "COM9";
 
+            loan.emplace (*rig.machine);
             session = std::make_unique<CassoLinkSession> (streams, folder, fileIo, sink);
             AssertSucceeded (session->Start (settings));
             Assert::IsTrue (sink.WaitForState (LinkState::Ready, kListMs), L"the link is ready");
@@ -861,7 +868,7 @@ public:
         machine.PowerCycle();
         GuestSession::StartFromPowerOn (machine);
 
-        for (uint64_t spent = 0; !listed && spent < kMenuCycles; spent += machine.RunCycles (kSlice))
+        for (uint64_t spent = 0; !listed && spent < kMenuCycles; spent += machine.GetRunner().RunCycles (kSlice))
         {
             std::vector<std::string>  rows;
 

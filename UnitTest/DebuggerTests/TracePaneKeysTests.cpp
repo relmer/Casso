@@ -1,0 +1,772 @@
+#include "Pch.h"
+
+#include "CaptureTests/FakeHostDialogs.h"
+#include "ControllerRig.h"
+#include "Debugger/TraceLookahead.h"
+#include "TestHelpers.h"
+#include "Ui/Chrome/CassoTheme.h"
+#include "Ui/Debugger/DebuggerLayout.h"
+#include "Ui/Debugger/DebuggerWindow.h"
+#include "Ui/Debugger/Panes/TracePane.h"
+#include "Ui/Debugger/Panes/TracePaneController.h"
+
+#include "../Dxui/MockDxuiPainter.h"
+#include "../Dxui/MockDxuiTextRenderer.h"
+#include "../Dxui/MockDxuiTheme.h"
+
+#include "CppUnitTest.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+namespace DebuggerTests
+{
+    ////////////////////////////////////////////////////////////////////////////////
+    //
+    //  TraceKeysHost
+    //
+    //  Records each line the window runs.
+    //
+    ////////////////////////////////////////////////////////////////////////////////
+
+    class TraceKeysHost : public IDebuggerWindowHost
+    {
+    public:
+        void  RunDebuggerCommand      (const std::string & line)                 override { lines.push_back (line); }
+        void  RunDebuggerAction       (const DebuggerAction & action)            override { lines.push_back (action.echo); }
+        void  PauseDebugger           ()                                         override {}
+        void  SetDebuggerCodeLines    (int, int)                                 override {}
+        void  SetDebuggerCodeAddress  (std::optional<Word>, int)                 override {}
+        void  SetDebuggerCodeTop      (Word, int)                                override {}
+        void  SetDebuggerFollowView   (int)                                      override {}
+        void  CloseDebuggerCodeView   (int)                                      override {}
+        void  SetDebuggerMemoryWindow (int, std::optional<Word>)                 override {}
+        void  SetDebuggerTraceTop     (std::optional<uint64_t>)                  override {}
+        void  GoToDebuggerMemory      (int, const std::string &)                 override {}
+        void  ScrollDebuggerCode      (int, int)                                 override {}
+        void  OnDebuggerWindowClosed  ()                                         override {}
+        void  SetDebuggerKeyScheme    (const std::string &)                      override {}
+        void  SetDebuggerLayout       (const std::string &)                      override {}
+        void  SetDebuggerOpenViews    (const std::string &)                      override {}
+        void  SetDebuggerPlacement    (const RECT &)                             override {}
+
+        void  RunDebuggerCommandInMode (const std::string & line, CommandMode) override { lines.push_back (line); }
+
+        bool  TakeDebuggerUpdate (std::shared_ptr<const DebuggerViewSnapshot> &, std::vector<std::string> &) override { return false; }
+        bool  TryGetDebuggerPlacement (RECT &)                                   override { return false; }
+
+        IHostDialogs &  GetHostDialogs()         noexcept override { return dialogs; }
+        std::string     GetDebuggerKeyScheme()            override { return {}; }
+        std::string     GetDebuggerLayout()               override { return {}; }
+        std::string     GetDebuggerOpenViews()            override { return {}; }
+
+        SourceLookup  FindDebuggerSource         (const DebugSourceFile &, const std::wstring &, const std::string &)                     override { return {}; }
+        SourceLookup  MatchDroppedDebuggerSource (const std::vector<DebugSourceFile> &, const std::wstring &, const std::string &, int &) override { return {}; }
+
+        void  SetDebuggerWindowState (const std::string & name, const std::string & text) override
+        {
+            if (name == "columns")
+            {
+                savedColumns = text;
+            }
+        }
+
+        FakeHostDialogs           dialogs;
+        std::vector<std::string>  lines;
+        std::string               savedColumns;
+    };
+
+
+
+
+
+    ////////////////////////////////////////////////////////////////////////////////
+    //
+    //  TraceKeysWindow
+    //
+    ////////////////////////////////////////////////////////////////////////////////
+
+    class TraceKeysWindow : public DebuggerWindow
+    {
+    public:
+        TraceKeysWindow (const CassoTheme & theme, IDebuggerWindowHost & host)
+        {
+            m_look.SetTheme (&theme);
+            m_host  = &host;
+        }
+
+        using DebuggerWindow::OnCreate;
+        using DebuggerWindow::Layout;
+        using DebuggerWindow::OnKey;
+        using DebuggerWindow::GetKeyRouter;
+        using DebuggerWindow::FocusControl;
+        using DebuggerWindow::TakeSnapshot;
+        using DebuggerWindow::GetTracePane;
+        using DebuggerWindow::ShowPane;
+        using DebuggerWindow::GetFocusManagerForTest;
+        using DebuggerWindow::GetPaneOfControl;
+
+        //  The choices as the dialog opens with them, without the dialog: the
+        //  path from Browse when isBrowsed, none when isCanceled.
+        std::optional<TraceSaveDialog::Fields>  RunTraceSaveDialog (const TraceSaveDialog::Fields & initial, const TraceSaveDialog::Marks &, TraceSaveDialog::BrowseFn browse) override
+        {
+            TraceSaveDialog::Fields      fields = initial;
+            std::optional<std::wstring>  picked;
+
+
+
+            saveDialogs++;
+            initialPath = initial.path;
+
+            if (isBrowsed && browse)
+            {
+                picked      = browse (initial.path);
+                fields.path = picked.value_or (fields.path);
+            }
+
+            return isCanceled ? std::nullopt : std::optional<TraceSaveDialog::Fields> (fields);
+        }
+
+        int           saveDialogs = 0;
+        bool          isBrowsed   = false;
+        bool          isCanceled  = false;
+        std::wstring  initialPath;
+
+        bool  Press (WPARAM vk)
+        {
+            DxuiKeyEvent  ev = { DxuiKeyEventKind::Down, vk, false, false, false, false };
+
+            return OnKey (ev) || GetKeyRouter().RouteMappedKey (ev);
+        }
+
+        std::vector<DxuiLabel *>  GetTraceLabels()
+        {
+            std::vector<DxuiLabel *>  labels;
+
+
+
+            for (size_t i = 0; i < GetChildCount(); i++)
+            {
+                if (GetPaneOfControl (GetChild (i)) == DebuggerLayout::kTrace)
+                {
+                    labels.push_back (dynamic_cast<DxuiLabel *> (GetChild (i)));
+                }
+            }
+
+            return labels;
+        }
+
+        DxuiListView *  GetTrace()
+        {
+            for (size_t i = 0; i < GetChildCount(); i++)
+            {
+                if (GetPaneOfControl (GetChild (i)) == DebuggerLayout::kTrace)
+                {
+                    if (DxuiListView * list = dynamic_cast<DxuiListView *> (GetChild (i)))
+                    {
+                        return list;
+                    }
+                }
+            }
+
+            return nullptr;
+        }
+    };
+
+
+
+
+
+    ////////////////////////////////////////////////////////////////////////////////
+    //
+    //  TracePaneKeysTests
+    //
+    //  The trace pane's key line and its keys, the instructions to run next
+    //  below its rows, and its save.
+    //
+    ////////////////////////////////////////////////////////////////////////////////
+
+    TEST_CLASS (TracePaneKeysTests)
+    {
+    public:
+
+        static void  Open (TraceKeysWindow & window, DxuiListView *& trace)
+        {
+            DxuiDpiScaler  scaler;
+            auto           snapshot = std::make_shared<DebuggerViewSnapshot>();
+
+
+
+            scaler.SetDpi (96);
+            window.OnCreate();
+            window.Layout (RECT { 0, 0, 1100, 840 }, scaler);
+
+            snapshot->isPaused    = true;
+            snapshot->trace.isOn  = true;
+            snapshot->trace.total = 10;
+            snapshot->trace.entries.resize (10);
+            window.TakeSnapshot (snapshot);
+            window.Layout (RECT { 0, 0, 1100, 840 }, scaler);
+
+            trace = window.GetTrace();
+            Assert::IsNotNull (trace);
+            window.FocusControl (trace);
+        }
+
+
+
+        TEST_METHOD (GetKeyAction_MapsTheSingleKeys)
+        {
+            using Key = TracePane::KeyAction;
+
+
+
+            Assert::IsTrue (TracePane::GetKeyAction (VK_SPACE,  false, false, false) == Key::StepInto);
+            Assert::IsTrue (TracePane::GetKeyAction ('O',       false, false, false) == Key::StepOver);
+            Assert::IsTrue (TracePane::GetKeyAction ('R',       false, false, false) == Key::StepOut);
+            Assert::IsTrue (TracePane::GetKeyAction (VK_RETURN, false, false, false) == Key::Run);
+            Assert::IsTrue (TracePane::GetKeyAction ('T',       false, false, false) == Key::ToggleTrace);
+            Assert::IsTrue (TracePane::GetKeyAction ('B',       false, false, false) == Key::ToggleBytes);
+            Assert::IsTrue (TracePane::GetKeyAction ('S',       false, false, false) == Key::Save);
+            Assert::IsTrue (TracePane::GetKeyAction ('O',       true,  false, false) == Key::None, L"a chord is left to the window");
+            Assert::IsTrue (TracePane::GetKeyAction ('X',       false, false, false) == Key::None);
+        }
+
+
+
+        TEST_METHOD (KeyHint_IsAPartOfThePane)
+        {
+            CassoTheme       theme    = CassoTheme::MakeSkeuomorphic();
+            TraceKeysHost    host;
+            TraceKeysWindow  window   (theme, host);
+            DxuiListView   * trace    = nullptr;
+            bool             hasHint  = false;
+
+
+
+            Open (window, trace);
+
+            for (DxuiLabel * label : window.GetTraceLabels())
+            {
+                if (label != nullptr)
+                {
+                    hasHint = label->GetText() == TracePane::GetKeyHint();
+                }
+            }
+
+            Assert::IsTrue (hasHint, L"the trace pane holds its key line");
+        }
+
+
+
+        TEST_METHOD (Keys_InTheTracePane_StepRunAndSave)
+        {
+            CassoTheme       theme    = CassoTheme::MakeSkeuomorphic();
+            TraceKeysHost    host;
+            TraceKeysWindow  window   (theme, host);
+            DxuiListView   * trace    = nullptr;
+
+
+
+            Open (window, trace);
+            host.dialogs.path = L"C:\\out\\trace.txt";
+            window.isBrowsed  = true;
+
+            Assert::IsTrue (window.Press (VK_SPACE));
+            Assert::IsTrue (window.Press ('O'));
+            Assert::IsTrue (window.Press ('R'));
+            Assert::IsTrue (window.Press (VK_RETURN));
+            Assert::IsTrue (window.Press ('T'));
+            Assert::IsTrue (window.Press ('S'));
+
+            Assert::AreEqual ((size_t) 6, host.lines.size());
+            Assert::AreEqual (std::string ("T"),                                  host.lines[0]);
+            Assert::AreEqual (std::string ("P"),                                  host.lines[1]);
+            Assert::AreEqual (std::string ("RTS"),                                host.lines[2]);
+            Assert::AreEqual (std::string ("G"),                                  host.lines[3]);
+            Assert::AreEqual (std::string ("HISTORY OFF"),                        host.lines[4]);
+            Assert::AreEqual (std::string ("HISTORY SAVE \"C:\\out\\trace.txt\" LAST"), host.lines[5], L"stopped: since the last stop");
+            Assert::AreEqual (1, host.dialogs.saves, L"Browse opens the picker");
+            Assert::AreEqual (1, window.saveDialogs);
+            Assert::IsTrue   (window.initialPath.ends_with (L".txt"), L"a file name to start with");
+        }
+
+
+
+        TEST_METHOD (SaveKey_BackingOut_SavesNothing)
+        {
+            CassoTheme       theme    = CassoTheme::MakeSkeuomorphic();
+            TraceKeysHost    host;
+            TraceKeysWindow  window   (theme, host);
+            DxuiListView   * trace    = nullptr;
+
+
+
+            Open (window, trace);
+            window.isCanceled = true;
+
+            window.Press ('S');
+
+            Assert::AreEqual (0, host.dialogs.saves, L"no picker without Browse");
+            Assert::IsTrue   (host.lines.empty());
+        }
+
+
+
+        TEST_METHOD (BKey_HidesAndShowsTheBytesColumn)
+        {
+            static constexpr size_t  kBytes = 2;
+
+            CassoTheme       theme    = CassoTheme::MakeSkeuomorphic();
+            TraceKeysHost    host;
+            TraceKeysWindow  window   (theme, host);
+            DxuiListView   * trace    = nullptr;
+
+
+
+            Open (window, trace);
+            Assert::IsTrue  (trace->IsColumnVisible (kBytes));
+
+            window.Press ('B');
+            Assert::IsFalse (trace->IsColumnVisible (kBytes), L"B hides the bytes");
+
+            window.Press ('B');
+            Assert::IsTrue  (trace->IsColumnVisible (kBytes), L"and shows them again");
+        }
+
+
+
+        //  A snapshot as Open's, in a command mode.
+        static void  SetMode (TraceKeysWindow & window, CommandMode mode)
+        {
+            auto  snapshot = std::make_shared<DebuggerViewSnapshot>();
+
+
+
+            snapshot->isPaused    = true;
+            snapshot->mode        = mode;
+            snapshot->trace.isOn  = true;
+            snapshot->trace.total = 10;
+            snapshot->trace.entries.resize (10);
+            window.TakeSnapshot (snapshot);
+        }
+
+
+
+        TEST_METHOD (GSSquaredMode_HasItsColumns_BytesOff)
+        {
+            CassoTheme       theme    = CassoTheme::MakeSkeuomorphic();
+            TraceKeysHost    host;
+            TraceKeysWindow  window   (theme, host);
+            DxuiListView   * trace    = nullptr;
+
+
+
+            Open (window, trace);
+            Assert::AreEqual (TraceRowText::GetColumnCount (TraceLayout::Casso), trace->GetColumnCount());
+
+            SetMode (window, CommandMode::GSSquared);
+            Assert::AreEqual (TraceRowText::GetColumnCount (TraceLayout::GSSquared), trace->GetColumnCount());
+            Assert::IsFalse  (trace->IsColumnVisible (TraceRowText::kGsBytesColumn), L"Bytes is off at first, as in GSSquared");
+            Assert::AreEqual (10, trace->GetRowCount(), L"the rows are the same ones");
+
+            window.Press ('B');
+            Assert::IsTrue (trace->IsColumnVisible (TraceRowText::kGsBytesColumn), L"B shows the bytes");
+
+            SetMode (window, CommandMode::AppleWin);
+            Assert::AreEqual (TraceRowText::GetColumnCount (TraceLayout::Casso), trace->GetColumnCount());
+            Assert::IsTrue   (trace->IsColumnVisible (TraceRowText::kCassoBytesColumn), L"Casso's Bytes setting is a separate one");
+
+            SetMode (window, CommandMode::GSSquared);
+            Assert::IsTrue (trace->IsColumnVisible (TraceRowText::kGsBytesColumn), L"and GSSquared's is as B set it");
+        }
+
+
+
+        TEST_METHOD (ModeBar_IsAPartOfThePane_WithTheModeInForce)
+        {
+            CassoTheme       theme    = CassoTheme::MakeSkeuomorphic();
+            TraceKeysHost    host;
+            TraceKeysWindow  window   (theme, host);
+            DxuiListView   * trace    = nullptr;
+            DxuiToolbar    * bar      = nullptr;
+            DxuiDpiScaler    scaler;
+            int              barStop  = -1;
+            int              listStop = -1;
+
+
+
+            scaler.SetDpi (96);
+            Open (window, trace);
+
+            //  The trace's tab is behind the console's at first.
+            window.ShowPane (DebuggerLayout::kTrace);
+            window.Layout (RECT { 0, 0, 1100, 840 }, scaler);
+
+            bar = window.GetTracePane().GetModeBar().GetSlot().GetBar();
+            Assert::IsNotNull (bar);
+            Assert::AreEqual  (std::wstring (DebuggerLayout::kTrace), window.GetPaneOfControl (bar));
+            Assert::IsTrue    (bar->IsVisible(), L"the bar is on screen with the trace");
+            Assert::AreEqual  (CommandModeBar::kDialectEntry, bar->GetEntryCommandId (1), L"after the Mode: label");
+            Assert::AreEqual  (std::wstring (L"AppleWin"), window.GetTracePane().GetModeBar().GetModeText());
+
+            SetMode (window, CommandMode::GSSquared);
+            Assert::AreEqual (std::wstring (L"GSSquared"), window.GetTracePane().GetModeBar().GetModeText());
+
+            //  Tab stops at the bar ahead of the rows.
+            for (size_t i = 0; i < window.GetFocusManagerForTest().GetTabOrderCount(); i++)
+            {
+                barStop  = (window.GetFocusManagerForTest().GetTabOrderAt (i) == bar)   ? (int) i : barStop;
+                listStop = (window.GetFocusManagerForTest().GetTabOrderAt (i) == trace) ? (int) i : listStop;
+            }
+
+            Assert::IsTrue (barStop >= 0, L"the bar is a tab stop");
+            Assert::IsTrue (barStop < listStop);
+        }
+
+
+        //  A width sized in one layout is not the other layout's, and each
+        //  is saved under a separate name.
+        TEST_METHOD (ColumnWidths_AreSavedForEachLayout)
+        {
+            CassoTheme            theme    = CassoTheme::MakeSkeuomorphic();
+            TraceKeysHost         host;
+            TraceKeysWindow       window   (theme, host);
+            DxuiListView        * trace    = nullptr;
+            MockDxuiPainter       painter;
+            MockDxuiTextRenderer  text;
+            MockDxuiTheme         listTheme;
+            int                   sizedPx  = 0;
+
+
+
+            Open (window, trace);
+            trace->FitColumnToContent (1);
+            trace->Paint (painter, text, listTheme);
+
+            sizedPx = trace->GetColumnOverrideWidthPx (1);
+            Assert::IsTrue (sizedPx > 0);
+            Assert::IsTrue (host.savedColumns.find ("trace=") != std::string::npos);
+
+            SetMode (window, CommandMode::GSSquared);
+            Assert::AreEqual (-1, trace->GetColumnOverrideWidthPx (1), L"GSSquared's columns are not sized");
+
+            trace->FitColumnToContent (2);
+            trace->Paint (painter, text, listTheme);
+            Assert::IsTrue (host.savedColumns.find ("trace.gssquared=") != std::string::npos);
+            Assert::IsTrue (host.savedColumns.find ("trace=") != std::string::npos, L"Casso's widths are saved as they were");
+
+            SetMode (window, CommandMode::AppleWin);
+            Assert::AreEqual (sizedPx, trace->GetColumnOverrideWidthPx (1), L"Casso's width is back");
+            Assert::AreEqual (-1,      trace->GetColumnOverrideWidthPx (2));
+        }
+
+
+
+        TEST_METHOD (NextRows_FollowTheLastEntry)
+        {
+            DxuiListView                          list;
+            TracePane                             pane (&list, [] (std::optional<uint64_t>) {});
+            DebuggerViewSnapshot::TraceState      trace;
+            std::vector<DxuiListView::Cell>       cells;
+
+
+
+            pane.Configure();
+
+            trace.total = 2;
+            trace.entries.resize (2);
+            trace.next.resize (2);
+            trace.next[0].pc          = 0x0300;
+            trace.next[0].instruction = "LDA #$05";
+            trace.next[1].pc          = 0x0302;
+            pane.Apply (trace);
+
+            Assert::AreEqual (4, list.GetRowCount(), L"two entries and two to run next");
+
+            pane.ProvideRow (2, cells);
+            Assert::AreEqual (std::wstring (L"next"),     cells[0].text);
+            Assert::AreEqual (std::wstring (L"0300"),     cells[1].text);
+            Assert::AreEqual (std::wstring (L"LDA #$05"), cells[4].text);
+            Assert::IsTrue   (cells[5].text.empty(), L"no registers before it runs");
+
+            pane.ProvideRow (3, cells);
+            Assert::AreEqual (std::wstring (L"0302"), cells[1].text);
+        }
+
+
+        //  The row about to run, the PC's, has the PC's marker and row color,
+        //  as the disassembly's does; every other row has a clear image of the
+        //  marker's size in its place.
+        TEST_METHOD (TheBreakpointsDotMarksThePcAtABreakpoint)
+        {
+            auto                               dot    = std::make_shared<DxuiIconImage>();
+            auto                               marker = std::make_shared<DxuiIconImage>();
+            DxuiListView                       list;
+            TracePane                          pane   (&list, [] (std::optional<uint64_t>) {});
+            DebuggerViewSnapshot::TraceState   trace;
+            std::vector<DxuiListView::Cell>    cells;
+
+
+
+            marker->width  = 12;
+            marker->height = 10;
+            marker->bgraPremul.assign (120, 0xFFFFFFFF);
+            dot->width     = 8;
+            dot->height    = 8;
+            dot->bgraPremul.assign (64, 0xFFFF0000);
+
+            pane.Configure();
+            pane.SetPcStyle (marker, 0);
+            pane.SetStopIcon (dot);
+
+            trace.total = 2;
+            trace.entries.resize (2);
+            trace.entries[0].isAvailable = true;
+            trace.entries[1].isAvailable = true;
+            trace.next.resize (1);
+            pane.Apply (trace);
+            pane.SetAtBreakpoint (true);
+
+            pane.ProvideRow (2, cells);
+            Assert::IsNotNull (cells[0].icon.get());
+            Assert::AreEqual (12, cells[0].icon->width, L"the marker's size, so the cycles line up");
+            Assert::AreEqual (10, cells[0].icon->height);
+            Assert::AreEqual (0xFFFF0000u, cells[0].icon->bgraPremul[5 * 12 + 6]);
+
+            pane.ProvideRow (1, cells);
+            Assert::AreEqual (0u, cells[0].icon->bgraPremul[5 * 12 + 6], L"the history rows have no dot");
+
+            pane.SetAtBreakpoint (false);
+            pane.ProvideRow (2, cells);
+            Assert::IsTrue (cells[0].icon == marker, L"the PC's marker when nothing stopped at a breakpoint");
+        }
+
+
+
+        TEST_METHOD (TheMarksRowsReadStartAndEnd)
+        {
+            constexpr uint32_t                 kMarkRow  = 0xFF203050;
+            constexpr uint32_t                 kMarkWord = 0xFF3080F0;
+            DxuiListView                       list;
+            TracePane                          pane     (&list, [] (std::optional<uint64_t>) {});
+            DebuggerViewSnapshot::TraceState   trace;
+            std::vector<DxuiListView::Cell>    cells;
+
+
+
+            pane.Configure();
+            pane.SetMarkRowArgb (kMarkRow, kMarkWord);
+
+            trace.total = 3;
+            trace.entries.resize (3);
+            trace.entries[0].cycles = 100;
+            trace.entries[1].cycles = 105;
+            trace.entries[2].cycles = 110;
+            trace.markStart         = 100;
+            trace.markEnd           = 110;
+            pane.Apply (trace);
+
+            pane.ProvideRow (0, cells);
+            Assert::IsTrue   (cells[0].text.starts_with (L"100") && cells[0].text.ends_with (L"  Start"), cells[0].text.c_str());
+            Assert::AreEqual (kMarkRow, cells[4].background);
+            Assert::AreEqual ((size_t) 1, cells[0].colorRanges.size());
+            Assert::AreEqual ((int) cells[0].text.size() - 5, std::get<0> (cells[0].colorRanges[0]));
+            Assert::AreEqual (kMarkWord, std::get<2> (cells[0].colorRanges[0]));
+
+            pane.ProvideRow (1, cells);
+            Assert::IsFalse  (cells[0].text.ends_with (L"Start"));
+            Assert::AreNotEqual (kMarkRow, cells[4].background);
+
+            pane.ProvideRow (2, cells);
+            Assert::IsTrue   (cells[0].text.starts_with (L"110") && cells[0].text.ends_with (L"  End"), L"the count first, lined up with every other row");
+        }
+
+
+
+        TEST_METHOD (ThePcsRowHasThePcsMarkerAndColor)
+        {
+            constexpr uint32_t                     kPcRow = 0xFF403810;
+            DxuiListView                           list;
+            TracePane                              pane   (&list, [] (std::optional<uint64_t>) {});
+            DebuggerViewSnapshot::TraceState       trace;
+            std::vector<DxuiListView::Cell>        cells;
+            auto                                   image  = std::make_shared<DxuiIconImage>();
+            std::shared_ptr<const DxuiIconImage>   marker;
+
+
+
+            image->width  = 9;
+            image->height = 9;
+            image->bgraPremul.assign (81, 0xFFFFFFFFu);
+            marker = image;
+
+            pane.Configure();
+            pane.SetPcStyle (marker, kPcRow);
+
+            trace.total = 1;
+            trace.entries.resize (1);
+            trace.next.resize (2);
+            pane.Apply (trace);
+
+            pane.ProvideRow (1, cells);
+            Assert::IsTrue (cells[0].icon == marker, L"the marker on the PC's row");
+
+            for (const DxuiListView::Cell & cell : cells)
+            {
+                Assert::AreEqual (kPcRow, cell.background, L"and its color across it");
+            }
+
+            pane.ProvideRow (2, cells);
+            Assert::IsTrue   (cells[0].icon != marker,  L"not the marker on the row after it");
+            Assert::IsTrue   (cells[0].icon != nullptr, L"but a clear image of its size, so every row's text starts at one column");
+            Assert::AreEqual (marker->width, cells[0].icon->width);
+            Assert::AreEqual (0u, cells[0].background);
+
+            pane.ProvideRow (0, cells);
+            Assert::AreEqual (0u, cells[0].background, L"nor on an entry that ran");
+            Assert::IsTrue   (cells[0].icon != nullptr && cells[0].icon != marker, L"which has the clear image too");
+        }
+    };
+
+
+
+
+
+    ////////////////////////////////////////////////////////////////////////////////
+    //
+    //  TraceLookaheadTests
+    //
+    ////////////////////////////////////////////////////////////////////////////////
+
+    TEST_CLASS (TraceLookaheadTests)
+    {
+    public:
+
+        static constexpr Byte  kZero  = 0x02;
+        static constexpr Byte  kCarry = 0x01;
+
+        static std::vector<Word>  Walk (std::initializer_list<std::pair<Word, std::vector<Byte>>> code, Word pc, Byte p, size_t count = 8)
+        {
+            std::vector<Byte>          memory (0x10000);   // heap: 64 KB overflows the frame (C6262)
+            TestCpu                    cpu;
+            std::vector<Word>          addresses;
+
+
+
+            cpu.InitForTest();
+
+            for (const auto & [at, bytes] : code)
+            {
+                std::copy (bytes.begin(), bytes.end(), memory.begin() + at);
+            }
+
+            for (const DisassembledInstruction & instruction :
+                 TraceLookahead::FindNext (cpu.GetInstructionSet(), pc, p,
+                                           [&memory] (Word address, Byte & value) { value = memory[address]; return true; }, count))
+            {
+                addresses.push_back (instruction.address);
+            }
+
+            return addresses;
+        }
+
+
+
+        //  With tracing on, a stopped machine's snapshot has the instructions
+        //  it runs next; with tracing off, none.
+        TEST_METHOD (Snapshot_WhileStopped_HoldsTheNextInstructions)
+        {
+            ControllerRig         rig;
+            DebuggerViewSnapshot  snapshot = rig.view.Build (rig.controller.GetSession());
+
+
+
+            Assert::IsTrue (snapshot.trace.next.empty(), L"tracing off: no preview");
+
+            rig.controller.GetSession().ExecuteLine ("HISTORY ON");
+            snapshot = rig.view.Build (rig.controller.GetSession());
+
+            //  LDA #$41 / STA $0400 / RTS at $0300, the PC on the first.
+            Assert::AreEqual ((size_t) 3,                snapshot.trace.next.size(), L"up to and including the RTS");
+            Assert::AreEqual ((Word) 0x0300,             snapshot.trace.next[0].pc);
+            Assert::AreEqual (std::string ("LDA #$41"),  snapshot.trace.next[0].instruction);
+            Assert::AreEqual ((Word) 0x0302,             snapshot.trace.next[1].pc);
+            Assert::AreEqual ((Word) 0x0305,             snapshot.trace.next[2].pc);
+        }
+
+
+
+        TEST_METHOD (Straight_StopsAtTheCount)
+        {
+            //  NOP x 10
+            std::vector<Word>  walk = Walk ({ { 0x0300, std::vector<Byte> (10, 0xEA) } }, 0x0300, 0, 4);
+
+
+
+            Assert::AreEqual ((size_t) 4, walk.size());
+            Assert::AreEqual ((Word) 0x0303, walk[3]);
+        }
+
+
+
+        TEST_METHOD (Branch_FlagsKnown_IsFollowed)
+        {
+            //  $0300: BEQ $0310    $0302: NOP    $0310: RTS
+            std::vector<Word>  taken    = Walk ({ { 0x0300, { 0xF0, 0x0E, 0xEA } }, { 0x0310, { 0x60 } } }, 0x0300, kZero);
+            std::vector<Word>  notTaken = Walk ({ { 0x0300, { 0xF0, 0x0E, 0x60 } } },                       0x0300, 0);
+
+
+
+            Assert::AreEqual ((size_t) 2, taken.size());
+            Assert::AreEqual ((Word) 0x0310, taken[1], L"Z set: the branch is taken");
+
+            Assert::AreEqual ((size_t) 2, notTaken.size());
+            Assert::AreEqual ((Word) 0x0302, notTaken[1], L"Z clear: it falls through");
+        }
+
+
+
+        TEST_METHOD (Branch_AfterAFlagChange_EndsTheWalk)
+        {
+            //  $0300: LDA #$00    $0302: BEQ $0310    $0310: NOP
+            std::vector<Word>  walk = Walk ({ { 0x0300, { 0xA9, 0x00, 0xF0, 0x0C } }, { 0x0310, { 0xEA } } }, 0x0300, 0);
+
+
+
+            Assert::AreEqual ((size_t) 2, walk.size(), L"the branch is shown, and the walk ends at it");
+            Assert::AreEqual ((Word) 0x0302, walk[1]);
+        }
+
+
+
+        TEST_METHOD (SecThenBcs_IsFollowed)
+        {
+            //  $0300: SEC    $0301: BCS $0310    $0310: RTS
+            std::vector<Word>  walk = Walk ({ { 0x0300, { 0x38, 0xB0, 0x0D } }, { 0x0310, { 0x60 } } }, 0x0300, 0);
+
+
+
+            Assert::AreEqual ((size_t) 3, walk.size());
+            Assert::AreEqual ((Word) 0x0310, walk[2], L"SEC sets the carry the branch then reads");
+            (void) kCarry;
+        }
+
+
+
+        TEST_METHOD (JsrAndJmp_AreFollowed)
+        {
+            //  $0300: JSR $0400    $0400: JMP $0500    $0500: RTS
+            std::vector<Word>  walk = Walk ({ { 0x0300, { 0x20, 0x00, 0x04 } }, { 0x0400, { 0x4C, 0x00, 0x05 } }, { 0x0500, { 0x60 } } }, 0x0300, 0);
+
+
+
+            Assert::AreEqual ((size_t) 3, walk.size());
+            Assert::AreEqual ((Word) 0x0400, walk[1]);
+            Assert::AreEqual ((Word) 0x0500, walk[2]);
+        }
+    };
+}

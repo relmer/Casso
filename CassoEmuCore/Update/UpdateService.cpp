@@ -4,6 +4,7 @@
 #include "Update/ZipUpdateInstaller.h"
 #include "Devices/Printer/PngCodec.h"
 #include "Core/TextEncoding.h"
+#include "Devices/Printer/RgbaImage.h"
 
 
 

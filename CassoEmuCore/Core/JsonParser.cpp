@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "JsonParser.h"
+#include "Core/JsonValue.h"
 
 
 
@@ -82,13 +83,18 @@ Error:
 //  keyword parser only verifies the spelling, so the typed value is built here
 //  rather than being inferred from a string.
 //
+//  Objects and arrays nest at most kMaxDepth deep. A deeper value is a parse
+//  error, so a line of a million `[` fails at the limit instead of recursing
+//  until the stack overflows.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT JsonParser::ParseValue (JsonValue & outValue)
 {
-    HRESULT hr       = S_OK;
-    char    ch       = 0;
-    bool    hasInput = false;
+    HRESULT hr            = S_OK;
+    char    ch            = 0;
+    bool    hasInput      = false;
+    bool    isWithinDepth = false;
     string  str;
 
 
@@ -109,12 +115,13 @@ HRESULT JsonParser::ParseValue (JsonValue & outValue)
             break;
         
         case '{':
-            hr = ParseObject (outValue);
-            CHR (hr);
-            break;
-
         case '[':
-            hr = ParseArray (outValue);
+            isWithinDepth = m_depth < kMaxDepth;
+            CBRF (isWithinDepth, SetError (format ("JSON nested more than {} levels deep", kMaxDepth)));
+
+            m_depth++;
+            hr = (ch == '{') ? ParseObject (outValue) : ParseArray (outValue);
+            m_depth--;
             CHR (hr);
             break;
 
@@ -161,16 +168,49 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  JsonParser::AppendUtf8
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void JsonParser::AppendUtf8 (string & text, unsigned long code)
+{
+    if (code < 0x80)
+    {
+        text += static_cast<char> (code);
+    }
+    else if (code < 0x800)
+    {
+        text += static_cast<char> (0xC0 | (code >> 6));
+        text += static_cast<char> (0x80 | (code & 0x3F));
+    }
+    else if (code < 0x10000)
+    {
+        text += static_cast<char> (0xE0 | (code >> 12));
+        text += static_cast<char> (0x80 | ((code >> 6) & 0x3F));
+        text += static_cast<char> (0x80 | (code & 0x3F));
+    }
+    else
+    {
+        text += static_cast<char> (0xF0 | (code >> 18));
+        text += static_cast<char> (0x80 | ((code >> 12) & 0x3F));
+        text += static_cast<char> (0x80 | ((code >> 6) & 0x3F));
+        text += static_cast<char> (0x80 | (code & 0x3F));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  JsonParser::ParseString
 //
 //  Parses a quoted string, decoding the JSON escape sequences.
 //
-//  \u escapes are decoded but only EMITTED below U+0080. The parser's output
-//  is a narrow std::string, and the configs it reads -- machine definitions,
-//  theme files, user prefs -- are ASCII by design, so a higher code point is
-//  consumed and dropped rather than being written as a mojibake byte or
-//  forcing a UTF-8 encoder into the core. It stays consumed so the four hex
-//  digits never leak into the string as literal text.
+//  A \u escape is written as UTF-8, the encoding of the rest of the text,
+//  and a pair of them for one character past U+FFFF as that one character.
+//  A debug client's file path can have any character in it.
 //
 //  A truncated escape, a truncated \u, and a missing closing quote are all
 //  errors rather than being tolerated at end of input -- a file cut short mid
@@ -185,6 +225,8 @@ HRESULT JsonParser::ParseString (string & outStr)
     char          esc       = 0;
     string        hex;
     unsigned long code      = 0;
+    unsigned long pending   = 0;
+    bool          isPaired  = false;
     bool          done      = false;
     bool          hasInput  = false;
     bool          isQuote   = false;
@@ -246,11 +288,27 @@ HRESULT JsonParser::ParseString (string & outStr)
 
                 code = strtoul (hex.c_str(), nullptr, 16);
 
-                if (code < 0x80)
+                //  The first half of a pair waits for the second; a half
+                //  with no partner is dropped.
+                if (code >= kHighSurrogate && code < kLowSurrogate)
                 {
-                    outStr += static_cast<char> (code);
+                    pending = code;
+                    break;
                 }
 
+                if (code >= kLowSurrogate && code < kSurrogateEnd)
+                {
+                    isPaired = pending != 0;
+                    code     = 0x10000 + ((pending - kHighSurrogate) << 10) + (code - kLowSurrogate);
+                    pending  = 0;
+
+                    if (!isPaired)
+                    {
+                        break;
+                    }
+                }
+
+                AppendUtf8 (outStr, code);
                 break;
             }
 
@@ -500,8 +558,8 @@ Error:
 //  The empty array is likewise tested before the loop, since the loop starts
 //  by demanding a value.
 //
-//  Elements are parsed through ParseValue, so arrays nest arbitrarily and can
-//  hold mixed types. Nothing here validates homogeneity: that is the consuming
+//  Elements are parsed through ParseValue, so arrays nest up to kMaxDepth and
+//  can contain mixed types. Nothing here validates homogeneity: that is the consuming
 //  loader's business, and it can say something far more useful than "type
 //  mismatch at element 3".
 //

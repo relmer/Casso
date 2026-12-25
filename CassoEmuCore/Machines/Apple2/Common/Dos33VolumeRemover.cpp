@@ -57,9 +57,9 @@ void Dos33VolumeRemover::AppendDeleteWarnings (DeleteOutcome & inOutOutcome)
     if (!inOutOutcome.catalogFullyParsed)
     {
         inOutOutcome.warnings.push_back (
-            "the catalog did not parse completely, so an entry that could not be"
-            " read claims nothing this pass can see, and a sector it shares with the"
-            " deleted file may have been freed while that entry still uses it");
+            "the catalog did not parse completely, so a sector that an unreadable entry"
+            " shares with the deleted file may have been freed while that entry still"
+            " uses it");
     }
 }
 

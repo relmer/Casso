@@ -152,10 +152,12 @@ void CpuOperations::ChargeBranchCycles (Cpu & cpu, Word target)
 
 
     cpu.m_lastCycles++;
+    cpu.m_lastPenalties |= Cpu::kPenaltyBranchTaken;
 
     if ((cpu.PC & kPageMask) != (target & kPageMask))
     {
         cpu.m_lastCycles++;
+        cpu.m_lastPenalties |= Cpu::kPenaltyBranchCross;
     }
 }
 
@@ -658,12 +660,12 @@ void CpuOperations::LoadAXWithUnstableA (Cpu & cpu, Byte operand)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  StoreAndHighByte
+//  GetHighByteStore
 //
-//  The store shared by SHA, SHX, SHY and TAS: `value` AND the high byte of the
+//  The byte SHA, SHX, SHY and TAS store: `value` AND the high byte of the
 //  target address plus one, where the address is the one before indexing.
-//  When indexing crosses a page, the stored byte also replaces the high byte
-//  of the address written to.
+//  Returns the address written to. When indexing crosses a page, the stored
+//  byte also replaces the high byte of that address.
 //
 //  On a real 6502 the AND is lost when RDY halts the CPU in the middle of the
 //  instruction. Nothing in an Apple II does that in normal operation, so RDY
@@ -671,7 +673,7 @@ void CpuOperations::LoadAXWithUnstableA (Cpu & cpu, Byte operand)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CpuOperations::StoreAndHighByte (Cpu & cpu, Byte value, Word effectiveAddress, Byte index)
+Word CpuOperations::GetHighByteStore (Byte value, Word effectiveAddress, Byte index, Byte & stored)
 {
     static constexpr Word  kPageMask   = 0xFF00;
     static constexpr Word  kOffsetMask = 0x00FF;
@@ -680,16 +682,39 @@ void CpuOperations::StoreAndHighByte (Cpu & cpu, Byte value, Word effectiveAddre
 
 
     Word  baseAddress = (Word) (effectiveAddress - index);
-    Byte  stored      = (Byte) (value & ((baseAddress >> kByteBits) + 1));
 
 
+
+    stored = (Byte) (value & ((baseAddress >> kByteBits) + 1));
 
     if ((baseAddress & kPageMask) != (effectiveAddress & kPageMask))
     {
         effectiveAddress = (Word) ((stored << kByteBits) | (effectiveAddress & kOffsetMask));
     }
 
-    cpu.WriteByte (effectiveAddress, stored);
+    return effectiveAddress;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StoreAndHighByte
+//
+//  The store shared by SHA, SHX, SHY and TAS: see GetHighByteStore.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuOperations::StoreAndHighByte (Cpu & cpu, Byte value, Word effectiveAddress, Byte index)
+{
+    Byte  stored  = 0;
+    Word  address = GetHighByteStore (value, effectiveAddress, index, stored);
+
+
+
+    cpu.WriteByte (address, stored);
 }
 
 

@@ -2,6 +2,9 @@
 
 #include "Widgets/ListView/DxuiListRows.h"
 #include "Widgets/ListView/DxuiListIcons.h"
+#include "Widgets/ListView/DxuiListFind.h"
+#include "Theme/DxuiColor.h"
+#include "Core/DxuiSystemSettings.h"
 #include "Theme/DxuiRowLook.h"
 #include "Theme/DxuiVisualStyleCheckBox.h"
 #include "Widgets/DxuiListView.h"
@@ -106,56 +109,187 @@ bool DxuiListRows::OnPress (const DxuiMouseEvent & ev, int row)
 //
 //  DxuiListRows::OnCheckPress
 //
-//  A press on a cell's check box toggles the box. Returns whether the press
-//  was on one.
+//  A press on a cell's check box toggles the box; a fixed one takes the
+//  press and stays as it is. An item check box adds its row to the
+//  selection or takes it out, as Explorer's does, by way of the host. Any
+//  other check box selects its row alone, unless SetSelectOnCheckPress turns
+//  that off, as Visual Studio's Breakpoints window has it.
+//  Returns whether the press was on one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DxuiListRows::OnCheckPress (int lx, int row)
+bool DxuiListRows::OnCheckPress (int lx, int ly, int row)
 {
-    int               cap     = m_list.m_scrollbars.GetVisibleRowCapacity();
-    bool              needBar = (m_list.m_grouping.GetLineCount() > cap) && (cap > 0);
-    int               fullW   = (m_list.m_boundsDip.right - m_list.m_boundsDip.left) - (needBar ? m_list.GetScrollbarWidthPx() : 0);
-    int               xAdj    = m_list.m_hScrollEnabled ? (lx + m_list.m_leftPx) : lx;
-    int               boxPx   = m_list.GetCheckBoxPx();
-    std::vector<int>  colXPx;
-    std::vector<int>  colWPx;
+    RECT  box = {};
 
 
 
-    if (!m_list.m_onCheckToggled || row < 0 || m_list.IsItemsView())
+    if (row < 0 || m_list.IsItemsView())
     {
         return false;
     }
 
     const std::vector<DxuiListViewTypes::Cell> &  cells = m_list.GetRowCells (row);
 
-    m_list.m_columnSizing.ComputeColumnLayout ((float) fullW, colXPx, colWPx);
-
     for (size_t c = 0; c < m_list.m_columns.size() && c < cells.size(); c++)
     {
-        int  left = (c < colXPx.size()) ? colXPx[c] + (int) GetCheckBoxLeftPx (c, (float) m_list.m_columnSizing.GetCellPadLeftPx (c)) : 0;
+        DxuiListViewTypes::Cell::Check  check = cells[c].check;
 
-        if (cells[c].check == DxuiListViewTypes::Cell::Check::None || !m_list.m_columns[c].visible || colWPx[c] <= 0)
+        if (!GetCheckRectPx (row, c, box) || lx < box.left || lx >= box.right || ly < box.top || ly >= box.bottom)
         {
             continue;
         }
 
-        //  An item check box adds its row to the selection or takes it out, as
-        //  Explorer's does; any other check box selects its row alone.
-        if (xAdj >= left && xAdj < left + boxPx)
+        if (check == DxuiListViewTypes::Cell::Check::OnFixed || check == DxuiListViewTypes::Cell::Check::OffFixed)
         {
-            if (!(m_list.m_itemCheckBoxes && c == 0))
-            {
-                m_list.ClickRow (row, false, false);
-            }
-
-            m_list.m_onCheckToggled (row);
             return true;
         }
+
+        if (!(m_list.m_itemCheckBoxes && c == 0) && m_selectOnCheckPress)
+        {
+            m_list.ClickRow (row, false, false);
+        }
+
+        if (m_list.m_onCheckToggled)
+        {
+            m_list.m_onCheckToggled (row, c, check != DxuiListViewTypes::Cell::Check::On);
+        }
+
+        return true;
     }
 
     return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiListRows::GetCheckRectPx
+//
+//  Where a cell's check box is drawn and hit, relative to the list's
+//  top-left. The press takes the whole height of the row across the box's
+//  width, as a Windows list's does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiListRows::GetCheckRectPx (int row, size_t column, RECT & outRect) const
+{
+    int               cap     = m_list.m_scrollbars.GetVisibleRowCapacity();
+    bool              needBar = (m_list.m_grouping.GetLineCount() > cap) && (cap > 0);
+    int               fullW   = (m_list.m_boundsDip.right - m_list.m_boundsDip.left) - (needBar ? m_list.GetScrollbarWidthPx() : 0);
+    int               colOff  = m_list.m_hScrollEnabled ? -m_list.m_leftPx : 0;
+    int               boxPx   = m_list.GetCheckBoxPx();
+    int               rowH    = m_list.GetRowHeightPx();
+    int               line    = 0;
+    int               top     = 0;
+    std::vector<int>  colXPx;
+    std::vector<int>  colWPx;
+
+
+
+    if (m_list.IsItemsView() || row < 0 || row >= m_list.GetRowCount() || column >= m_list.m_columns.size() ||
+        !m_list.m_columns[column].visible || column >= m_list.GetRowCells (row).size() ||
+        m_list.GetRowCells (row)[column].check == DxuiListViewTypes::Cell::Check::None)
+    {
+        return false;
+    }
+
+    line = m_list.m_grouping.GetLineOfRow (row);
+
+    if (line < m_list.m_topRow || line >= m_list.m_topRow + m_list.m_scrollbars.GetShownRowCount())
+    {
+        return false;
+    }
+
+    m_list.m_columnSizing.ComputeColumnLayout ((float) fullW, colXPx, colWPx);
+
+    if (colWPx[column] <= 0)
+    {
+        return false;
+    }
+
+    top     = m_list.GetHeaderHeightPx() + (m_list.m_showHeader ? m_list.GetHeaderGapPx() : 0) + (line - m_list.m_topRow) * rowH - m_list.m_scrollbars.GetRowShiftPx();
+    outRect = RECT { colXPx[column] + colOff + (int) GetCheckBoxLeftPx (column, (float) m_list.m_columnSizing.GetCellPadLeftPx (column)), top + (rowH - boxPx) / 2, 0, 0 };
+
+    outRect.right  = outRect.left + boxPx;
+    outRect.bottom = outRect.top  + boxPx;
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiListRows::ToggleChecks
+//
+//  Space toggles the check boxes of the selected rows: each row's first
+//  box, to the opposite of the keyboard row's box. A row whose
+//  first box is fixed is left alone, and so is a row whose box is that way
+//  already: a host that flips the box it is called for would undo it.
+//  Without `apply`, only whether there is a box to toggle.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiListRows::ToggleChecks (bool apply)
+{
+    std::vector<int>     rows   = { m_list.m_selectedRow };
+    std::optional<bool>  target;
+
+
+
+    //  The keyboard row first, so its state decides; then the rest once each.
+    for (int row : m_list.m_selectedRows)
+    {
+        if (row != m_list.m_selectedRow)
+        {
+            rows.push_back (row);
+        }
+    }
+
+    for (int row : rows)
+    {
+        if (row < 0 || row >= m_list.GetRowCount())
+        {
+            continue;
+        }
+
+        const std::vector<DxuiListViewTypes::Cell> &  cells = m_list.GetRowCells (row);
+
+        for (size_t c = 0; c < cells.size() && c < m_list.m_columns.size(); c++)
+        {
+            DxuiListViewTypes::Cell::Check  check = cells[c].check;
+
+            if (check == DxuiListViewTypes::Cell::Check::None)
+            {
+                continue;
+            }
+
+            if (check == DxuiListViewTypes::Cell::Check::OnFixed || check == DxuiListViewTypes::Cell::Check::OffFixed)
+            {
+                break;
+            }
+
+            if (!target.has_value())
+            {
+                target = check != DxuiListViewTypes::Cell::Check::On;
+            }
+
+            if (apply && m_list.m_onCheckToggled && (check == DxuiListViewTypes::Cell::Check::On) != *target)
+            {
+                m_list.m_onCheckToggled (row, c, *target);
+            }
+
+            break;
+        }
+    }
+
+    return target.has_value();
 }
 
 
@@ -205,16 +339,24 @@ void DxuiListRows::PaintCheckBox (IDxuiPainter                     & painter,
     const IDxuiTheme &  theme   = *m_list.m_theme;
     float               sizePx  = m_list.m_scaler.ToPxf ((float) DxuiListView::s_kCheckBoxDip);
     uint32_t            outline = (theme.Foreground() & 0x00FFFFFFu) | 0x99000000u;
-    uint32_t            fill    = (check == DxuiListViewTypes::Cell::Check::OnFixed) ? theme.ForegroundDisabled() : theme.Accent();
-    DxuiVisualStyleCheckBox::State  state = (check == DxuiListViewTypes::Cell::Check::Off)     ? DxuiVisualStyleCheckBox::State::Unchecked
+    bool                isFixed = check == DxuiListViewTypes::Cell::Check::OnFixed || check == DxuiListViewTypes::Cell::Check::OffFixed;
+    bool                isOn    = check == DxuiListViewTypes::Cell::Check::On || check == DxuiListViewTypes::Cell::Check::OnFixed;
+    uint32_t            fill    = isFixed ? theme.ForegroundDisabled() : theme.Accent();
+    DxuiVisualStyleCheckBox::State  state = !isOn                                              ? DxuiVisualStyleCheckBox::State::Unchecked
                                           : (check == DxuiListViewTypes::Cell::Check::OnFixed) ? DxuiVisualStyleCheckBox::State::CheckedDisabled
                                                                                                : DxuiVisualStyleCheckBox::State::Checked;
 
 
 
     //  File Explorer's box is the visual style's, drawn over the text layer so
-    //  that it is above an icon it overlaps.
-    if (m_list.m_explorerCheckBoxes)
+    //  that it is above an icon it overlaps. The style has no clear box that
+    //  is disabled, so a fixed clear box is drawn as the others are, in the
+    //  disabled color.
+    if (isFixed && !isOn)
+    {
+        outline = theme.ForegroundDisabled();
+    }
+    else if (m_list.m_explorerCheckBoxes)
     {
         const DxuiIconImage &  image = DxuiVisualStyleCheckBox::GetImage (m_list.m_scaler.GetDpi(), state);
 
@@ -231,12 +373,16 @@ void DxuiListRows::PaintCheckBox (IDxuiPainter                     & painter,
     if (overText)
     {
         DxuiCheckbox::PaintBoxOverText (text, left, rowTop + (rowH - sizePx) * 0.5f, sizePx, m_list.m_scaler.ToPxf (1.0f),
-                                        check != DxuiListViewTypes::Cell::Check::Off, theme.ButtonIdle(), outline, fill, DxuiTheme::GetContrastingText (fill));
+                                        isOn, theme.ButtonIdle(), outline, fill, DxuiTheme::GetContrastingText (fill));
     }
     else
     {
+        //  A details row shorter than the box with its margin has a smaller
+        //  box, so the box is inside the row's fill.
+        sizePx = std::min (sizePx, std::floor (rowH - 2.0f * m_list.m_scaler.ToPxf ((float) s_kCheckBoxRowMarginDip)));
+
         DxuiCheckbox::PaintBox (painter, text, left, rowTop + (rowH - sizePx) * 0.5f, sizePx, m_list.m_scaler.ToPxf (1.0f),
-                                check != DxuiListViewTypes::Cell::Check::Off, theme.ButtonIdle(), outline, fill, DxuiTheme::GetContrastingText (fill));
+                                isOn, theme.ButtonIdle(), outline, fill, DxuiTheme::GetContrastingText (fill));
     }
 }
 
@@ -309,7 +455,7 @@ bool DxuiListRows::EndPress()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DxuiListRows::OnRelease (int row)
+bool DxuiListRows::OnRelease (int row, int lx, int ly)
 {
     bool  activate  = true;
     bool  collapsed = m_list.m_selectedRows.size() > 1;
@@ -338,12 +484,18 @@ bool DxuiListRows::OnRelease (int row)
         int64_t  nowMs = (int64_t) GetTickCount64();
 
         activate = (row == m_lastClickRow) &&
-                   (nowMs - m_lastClickMs) <= (int64_t) GetDoubleClickTime();
+                   (nowMs - m_lastClickMs) <= (int64_t) DxuiSystemSettings::Instance().GetDoubleClickMs();
 
         // A completed double-click consumes the pair so a third click
         // starts a fresh count instead of chaining activations.
         m_lastClickRow = activate ? -1 : row;
         m_lastClickMs  = nowMs;
+    }
+
+    //  In text, a double-click is a word, as it is in an editor.
+    if (activate && m_activateOnDoubleClick && m_list.m_textSelect.IsEnabled())
+    {
+        m_list.m_textSelect.SelectWordAt (lx, ly);
     }
 
     if (activate && m_list.m_onActivateRow)
@@ -611,16 +763,17 @@ DxuiListViewTypes::ScrollLayout DxuiListRows::MeasureForPaint (IDxuiTextRenderer
 {
     DxuiListViewTypes::ScrollLayout  layout;
     int                              pass   = 0;
+    bool                             wasGdi = false;
 
 
 
-    //  The columns are measured by GDI's advances, as the rows draw with them.
+    //  The columns and the wrapped rows are measured in the text mode the
+    //  rows draw in.
+    wasGdi = text.SetGdiClassicText (m_list.m_gdiTextMetrics);
+
     if (m_list.m_theme != nullptr && !m_list.m_columns.empty())
     {
-        bool  wasGdi = text.SetGdiClassicText (true);
-
         m_list.m_columnSizing.EnsureMeasured (text);
-        text.SetGdiClassicText (wasGdi);
     }
 
     layout = m_list.m_scrollbars.ComputeScrollLayout();
@@ -630,6 +783,8 @@ DxuiListViewTypes::ScrollLayout DxuiListRows::MeasureForPaint (IDxuiTextRenderer
         MeasureRowHeights (text, layout.viewportW);
         layout = m_list.m_scrollbars.ComputeScrollLayout();
     }
+
+    text.SetGdiClassicText (wasGdi);
 
     return layout;
 }
@@ -703,35 +858,34 @@ void DxuiListRows::MeasureRowHeights (IDxuiTextRenderer & text, int viewportW) c
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PaintDataRows
+//  Paint
 //
 //  Paints the visible data rows in [firstRow, lastRow): selection and
-//  hover backgrounds followed by each cell's text.
+//  hover backgrounds followed by each cell.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DxuiListRows::Paint (
-    IDxuiPainter           & painter,
-    IDxuiTextRenderer    & text,
-    const DxuiListViewTypes::Palette          & pal,
-    float                    x,
-    float                    y,
-    float                    layoutW,
-    int                      firstRow,
-    int                      lastRow,
-    const std::vector<int> & colXPx,
-    const std::vector<int> & colWPx) const
+    IDxuiPainter                     & painter,
+    IDxuiTextRenderer                & text,
+    const DxuiListViewTypes::Palette & pal,
+    float                              x,
+    float                              y,
+    float                              layoutW,
+    int                                firstRow,
+    int                                lastRow,
+    const std::vector<int>           & colXPx,
+    const std::vector<int>           & colWPx) const
 {
     HRESULT                                   hr        = S_OK;
     float                                     rowH      = (float) m_list.GetRowHeightPx();
-    float                                     headerH   = (float) (m_list.m_showHeader ? m_list.GetHeaderBarPx() : 0);
-    float                                     hdrGap    = (float) (m_list.m_showHeader ? m_list.GetHeaderGapPx()    : 0);
-    float                                     cellPadR  = (float) m_list.m_scaler.ToPx (DxuiListView::s_kCellPadRightDip);
-    float                                     fontPx    = (float) m_list.m_scaler.ToPxf (m_list.m_fontDip);
+    float                                     headerH   = (float) m_list.GetHeaderHeightPx();
+    float                                     hdrGap    = (float) (m_list.m_showHeader ? m_list.GetHeaderGapPx() : 0);
     float                                     colOff    = m_list.m_hScrollEnabled ? -(float) m_list.m_leftPx : 0.0f;
     float                                     boxInsetY = m_list.m_textSelectionColors ? 0.0f : (float) m_list.m_scaler.ToPx (DxuiListView::s_kRowBoxInsetYDip);
     float                                     boxW      = layoutW;
     float                                     boxL      = (float) m_list.GetDetailsLeftPx();
+    int                                       firstX    = m_list.GetDetailsLeftPx() + m_list.m_columnSizing.GetPaneLeadPx();
     float                                     lastRight = 0.0f;
     float                                     clipTop   = 0.0f;
     float                                     clipH     = 0.0f;
@@ -740,6 +894,8 @@ void DxuiListRows::Paint (
     std::vector<DxuiListViewTypes::LineSpot>  spots;
 
 
+
+    m_list.m_measureText = &text;
 
     //  A row's highlight ends where its columns do, less Explorer's margin,
     //  rather than running on across the empty width past them.
@@ -784,14 +940,14 @@ void DxuiListRows::Paint (
 
     for (const DxuiListViewTypes::LineSpot & spot : spots)
     {
-        int                        r     = spot.row;
-        float                      ry    = spot.y;
+        int    r  = spot.row;
+        float  ry = spot.y;
 
         if (spot.slid && !clipped)
         {
             hr = text.PushClipRect (x, clipTop, layoutW, clipH);
             IGNORE_RETURN_VALUE (hr, S_OK);
-            painter.PushClipRect (x, clipTop, layoutW, clipH);
+            painter.PushClip (x, clipTop, layoutW, clipH);
             clipped = true;
         }
 
@@ -801,13 +957,42 @@ void DxuiListRows::Paint (
             continue;
         }
 
-        const std::vector<DxuiListViewTypes::Cell>  & cells = m_list.GetRowCells (r);
-        float                                         thisH = (float) GetRowHeightPx (r);
-        bool                                          isHov = (r == m_list.m_hovered);
-        bool                       isSel = m_list.m_selectionPainted && (m_list.m_listFocused || m_list.m_alwaysShowSelection) &&
-                                           (m_list.m_multiSelect ? m_list.IsRowSelected (r) : r == m_list.m_selectedRow);
-        bool                       isKey = m_list.m_selectionPainted && r == m_list.m_selectedRow && m_list.m_focusGroup < 0;
-        DxuiRowLook                look  = DxuiRowLook::Resolve (*m_list.m_theme, isSel, isKey, isHov, m_list.m_listFocused);
+        std::vector<std::pair<uint32_t, uint32_t>>    neighbors  (m_list.m_columns.size());
+
+        //  A virtual list reads each row into one scratch vector, so the
+        //  neighbors' fills are read before the row's cells.
+        for (size_t c = 0; c < m_list.m_columns.size(); ++c)
+        {
+            if (m_list.m_columns[c].isBlended)
+            {
+                neighbors[c] = { GetNeighborFill (r - 1, c), GetNeighborFill (r + 1, c) };
+            }
+        }
+
+        const std::vector<DxuiListViewTypes::Cell>  & cells      = m_list.GetRowCells (r);
+        float                                         thisH      = (float) GetRowHeightPx (r);
+        bool                                          isHov      = (r == m_list.m_hovered);
+        //  Selected text is the selection while there is any; the row it
+        //  began on is not marked as well.
+        bool                                          isSel      = m_list.m_selectionPainted && ((m_list.m_listFocused || m_list.m_alwaysShowSelection) && !m_list.m_textSelect.HasSelection() &&
+                                                                    (m_list.m_multiSelect ? m_list.IsRowSelected (r) : r == m_list.m_selectedRow));
+        //  A row an in-place tip is up for is drawn in the selection color,
+        //  the tip's fill, from its highlight column on, so the row and the
+        //  tip read as one block.
+        bool                                          isLit      = r == m_list.m_highlightRow;
+        bool                                          isKey      = m_list.m_selectionPainted && r == m_list.m_selectedRow && m_list.m_focusGroup < 0;
+        DxuiRowLook                                   look       = DxuiRowLook::Resolve (*m_list.m_theme, isSel, isKey, isHov && !isLit, m_list.m_listFocused);
+        size_t                                        lastColumn = 0;
+        float                                         rowInsetY  = boxInsetY;
+        CellSpot                                      place;
+
+        //  In a selection of several rows, the row the keyboard is on has the
+        //  strong outline, as a focus rectangle marks it, and the others have
+        //  the plain selection's.
+        if (isSel && m_list.m_listFocused && m_list.m_multiSelect && m_list.m_selectedRows.size() > 1)
+        {
+            look.edge = (r == m_list.m_selectedRow) ? m_list.m_theme->ContentSelectionMultiEdge() : m_list.m_theme->ContentSelectionEdge();
+        }
 
         if (m_list.m_outlineFocusedRow && look.edge == 0 && isKey && m_list.m_listFocused)
         {
@@ -818,7 +1003,7 @@ void DxuiListRows::Paint (
         //  selection color, no outline.
         if (m_list.m_textSelectionColors)
         {
-            look.fill = isSel ? pal.bgSel : (isHov ? pal.bgHover : 0u);
+            look.fill = isSel ? pal.bgSel : ((isHov && !isLit) ? pal.bgHover : 0u);
             look.edge = 0;
         }
 
@@ -832,15 +1017,19 @@ void DxuiListRows::Paint (
             look.edge = m_list.m_theme->ContentSelectionMultiEdge();
         }
 
+        //  A check box is nearly as tall as the row, so the fill of a row with
+        //  one is the row's whole height; inset, the box was taller than the fill.
+        rowInsetY = std::ranges::any_of (cells, [] (const DxuiListViewTypes::Cell & cell) { return cell.check != DxuiListViewTypes::Cell::Check::None; }) ? 0.0f : boxInsetY;
+
         if (look.fill != 0)
         {
             if (m_list.m_rowCornerDip > 0.0f)
             {
-                painter.FillRoundedRect (x + boxL, ry + boxInsetY, boxW - boxL, thisH - boxInsetY * 2.0f, m_list.m_scaler.ToPxf (m_list.m_rowCornerDip), look.fill);
+                painter.FillRoundedRect (x + boxL, ry + rowInsetY, boxW - boxL, thisH - rowInsetY * 2.0f, m_list.m_scaler.ToPxf (m_list.m_rowCornerDip), look.fill);
             }
             else
             {
-                painter.FillRect (x + boxL, ry + boxInsetY, boxW - boxL, thisH - boxInsetY * 2.0f, look.fill);
+                painter.FillRect (x + boxL, ry + rowInsetY, boxW - boxL, thisH - rowInsetY * 2.0f, look.fill);
             }
         }
 
@@ -848,250 +1037,51 @@ void DxuiListRows::Paint (
         {
             if (m_list.m_rowCornerDip > 0.0f)
             {
-                painter.OutlineRoundedRect (x + boxL, ry + boxInsetY, boxW - boxL, thisH - boxInsetY * 2.0f, m_list.m_scaler.ToPxf (m_list.m_rowCornerDip),
+                painter.OutlineRoundedRect (x + boxL, ry + rowInsetY, boxW - boxL, thisH - rowInsetY * 2.0f, m_list.m_scaler.ToPxf (m_list.m_rowCornerDip),
                                             DxuiRowLook::GetOutlinePx (m_list.m_scaler.ToPxf (1.0f)), look.edge);
             }
             else
             {
-                painter.OutlineRect (x + boxL, ry + boxInsetY, boxW - boxL, thisH - boxInsetY * 2.0f, DxuiRowLook::GetOutlinePx (m_list.m_scaler.ToPxf (1.0f)), look.edge);
+                painter.OutlineRect (x + boxL, ry + rowInsetY, boxW - boxL, thisH - rowInsetY * 2.0f, DxuiRowLook::GetOutlinePx (m_list.m_scaler.ToPxf (1.0f)), look.edge);
             }
         }
 
+        //  The last column drawn is filled to the row's end, so a filled row
+        //  runs to the list's edge whatever its columns add up to.
         for (size_t c = 0; c < m_list.m_columns.size() && c < cells.size(); ++c)
         {
-            uint32_t      argb      = cells[c].dim ? pal.fgDim : (cells[c].argb != 0 ? cells[c].argb : pal.fg);
-            float         padL      = (float) m_list.m_columnSizing.GetCellPadLeftPx (c);
-            float         iconShift = 0.0f;
-            float         alpha     = text.GetGlobalAlpha();
-            std::wstring  shown;
+            lastColumn = (m_list.m_columns[c].visible && colWPx[c] > 0) ? c : lastColumn;
+        }
 
-            //  Explorer draws the columns after the name a step dimmer than it.
-            if (m_list.m_explorerDetails && c > 0 && !cells[c].dim && cells[c].argb == 0)
-            {
-                argb = (pal.fg & 0x00FFFFFFu) | s_kSecondaryColumnAlpha;
-            }
+        place.rowLeft = x + colOff;
+        place.rowEnd  = x + layoutW;
+        place.top     = ry;
+        place.height  = thisH;
+        place.lineH   = rowH;
+        place.rowFill = DxuiColor::Composite (look.fill, pal.bgRow);
+        place.isLit   = isLit;
 
+        for (size_t c = 0; c < m_list.m_columns.size() && c < cells.size(); ++c)
+        {
             if (!m_list.m_columns[c].visible || colWPx[c] <= 0)
             {
                 continue;
             }
 
-            if (cells[c].treeDepth >= 0)
+            place.left    = x + colOff + (float) colXPx[c];
+            place.width   = (float) colWPx[c];
+            place.isFirst = colXPx[c] == firstX;
+            place.isLast  = c == lastColumn;
+            place.isLit   = isLit && c >= m_list.m_highlightColumn;
+            place.above   = neighbors[c].first;
+            place.below   = neighbors[c].second;
+
+            PaintCell (painter, text, pal, cells[c], r, c, place);
+
+            //  A spanning cell runs to the row's end and ends the row.
+            if (cells[c].spansRow)
             {
-                float  stepPx = (float) m_list.GetTreeStepPx();
-
-                if (cells[c].twisty != DxuiListViewTypes::Cell::Twisty::None)
-                {
-                    DxuiTreeView::PaintChevron (painter, x + colOff + (float) colXPx[c] + padL + stepPx * ((float) cells[c].treeDepth + 0.5f), ry + rowH * 0.5f, stepPx,
-                                                (std::max) (m_list.m_scaler.ToPxf (1.5f), 1.0f), cells[c].twisty == DxuiListViewTypes::Cell::Twisty::Expanded, pal.fgDim);
-                }
-
-                padL += (float) m_list.GetTreeLeadPx (cells[c]);
-            }
-
-            if (m_list.HasCheckBoxSpace (cells[c], c))
-            {
-                if (cells[c].check != DxuiListViewTypes::Cell::Check::None)
-                {
-                    PaintCheckBox (painter, text, cells[c].check, x + colOff + (float) colXPx[c] + GetCheckBoxLeftPx (c, padL), ry, rowH);
-                }
-
-                padL += (float) m_list.GetCheckBoxSpanPx();
-            }
-
-            if (cells[c].icon && !cells[c].icon->bgraPremul.empty())
-            {
-                float  iconPx = m_list.m_scaler.ToPxf ((float) DxuiListView::s_kCellIconDip);
-
-                if (cells[c].iconGhosted)
-                {
-                    text.SetGlobalAlpha (alpha * DxuiListIcons::s_kGhostedIconAlpha);
-                }
-
-                hr = text.DrawIconBitmap (cells[c].icon->bgraPremul.data(), cells[c].icon->width, cells[c].icon->height,
-                                          x + colOff + (float) colXPx[c] + padL,
-                                          ry + (rowH - iconPx) * 0.5f,
-                                          iconPx, iconPx);
-                IGNORE_RETURN_VALUE (hr, S_OK);
-
-                text.SetGlobalAlpha (alpha);
-
-                if (cells[c].iconBroken)
-                {
-                    DxuiListIcons::PaintBrokenBadge (text, x + colOff + (float) colXPx[c] + padL, ry + (rowH - iconPx) * 0.5f, iconPx, m_list.m_scaler.ToPxf (DxuiListView::s_kBrokenBadgeMinDip));
-                }
-
-                if (cells[c].iconNew)
-                {
-                    DxuiListIcons::PaintActivityDot (text, x + colOff + (float) colXPx[c] + padL, ry + (rowH - iconPx) * 0.5f, iconPx, m_list.m_theme->Accent(), m_list.m_theme->ContentBackground(), 1.0f);
-                }
-
-                iconShift = iconPx + (float) m_list.GetCellIconGapPx();
-            }
-            else if ((int) c == m_list.m_iconColumn)
-            {
-                //  Its name still lines up with the others' names.
-                iconShift = (float) (m_list.m_scaler.ToPx (DxuiListView::s_kCellIconDip) + m_list.GetCellIconGapPx());
-            }
-
-            // Search-match highlight: an accent band behind each matched
-            // character range, painted before the text. Left-aligned columns
-            // only -- the offset math measures prefixes from the cell's left.
-            if (!cells[c].matches.empty() && m_list.m_columns[c].align == DxuiTextHAlign::Left)
-            {
-                const std::wstring &  cellText  = cells[c].text;
-                float                 cellX     = x + colOff + (float) colXPx[c] + padL + iconShift;
-                float                 cellMaxW  = (float) colWPx[c] - padL - cellPadR - iconShift;
-                float                 bandInset = rowH * 0.14f;
-
-                for (const std::pair<int, int> & mr : cells[c].matches)
-                {
-                    int      s       = std::clamp (mr.first,  0, (int) cellText.size());
-                    int      e       = std::clamp (mr.second, s, (int) cellText.size());
-                    float    wS      = 0.0f;
-                    float    wE      = 0.0f;
-                    float    hIgnore = 0.0f;
-                    HRESULT  hrM     = S_OK;
-                    float    hx      = 0.0f;
-                    float    hw      = 0.0f;
-
-                    if (s > 0)
-                    {
-                        hrM = text.MeasureString (cellText.substr (0, (size_t) s).c_str(),
-                                                  fontPx, m_list.GetBodyFace(), wS, hIgnore);
-                        IGNORE_RETURN_VALUE (hrM, S_OK);
-                    }
-
-                    hrM = text.MeasureString (cellText.substr (0, (size_t) e).c_str(),
-                                              fontPx, m_list.GetBodyFace(), wE, hIgnore);
-                    IGNORE_RETURN_VALUE (hrM, S_OK);
-
-                    hx = cellX + wS;
-                    hw = wE - wS;
-
-                    if (hx < cellX)                 { hw -= (cellX - hx); hx = cellX; }
-                    if (hx + hw > cellX + cellMaxW) { hw  = cellX + cellMaxW - hx;    }
-
-                    if (hw > 0.0f)
-                    {
-                        painter.FillRect    (hx, ry + bandInset, hw, rowH - 2.0f * bandInset, pal.matchBg);
-                        painter.OutlineRect (hx, ry + bandInset, hw, rowH - 2.0f * bandInset, 1.0f, pal.matchEdge);
-                    }
-                }
-            }
-
-            // Muted ranges: the text is drawn a run at a time, each run placed
-            // by measuring the text before it, the way a match band is placed.
-            // Text wider than its column ends in an ellipsis and is noted for a
-            // tip, as below.
-            if (!cells[c].dimRanges.empty() && m_list.m_columns[c].align == DxuiTextHAlign::Left)
-            {
-                float         cellX    = x + colOff + (float) colXPx[c] + padL + iconShift;
-                float         cellMaxW = (float) colWPx[c] - padL - cellPadR - iconShift;
-                std::wstring  cellText = DxuiTextElide::ToWidth (text, cells[c].text, fontPx, m_list.GetBodyFace(), cellMaxW, DxuiElide::Tail);
-                int           pos      = 0;
-                size_t        next     = 0;
-
-                if (cellText != cells[c].text)
-                {
-                    m_clipped.push_back ({ r, c });
-                }
-
-                while (pos < (int) cellText.size())
-                {
-                    bool      inRange = next < cells[c].dimRanges.size() && pos >= cells[c].dimRanges[next].first;
-                    int       end     = inRange ? cells[c].dimRanges[next].second
-                                                : (next < cells[c].dimRanges.size() ? cells[c].dimRanges[next].first : (int) cellText.size());
-                    float     offset  = 0.0f;
-                    float     hIgnore = 0.0f;
-                    HRESULT   hrM     = S_OK;
-
-                    end = std::clamp (end, pos + 1, (int) cellText.size());
-
-                    if (pos > 0)
-                    {
-                        hrM = text.MeasureString (cellText.substr (0, (size_t) pos).c_str(), fontPx, m_list.GetBodyFace(), offset, hIgnore);
-                        IGNORE_RETURN_VALUE (hrM, S_OK);
-                    }
-
-                    if (offset >= cellMaxW)
-                    {
-                        break;
-                    }
-
-                    hr = text.DrawString (cellText.substr ((size_t) pos, (size_t) (end - pos)).c_str(),
-                                          cellX + offset,
-                                          ry,
-                                          cellMaxW - offset,
-                                          rowH,
-                                          inRange ? pal.fgDim : argb,
-                                          fontPx,
-                                          m_list.GetBodyFace(),
-                                          DxuiTextHAlign::Left,
-                                          DxuiTextVAlign::CenterOnCapHeight,
-                                          DxuiFontWeight::Normal,
-                                          false);
-                    IGNORE_RETURN_VALUE (hr, S_OK);
-
-                    next += inRange ? 1 : 0;
-                    pos   = end;
-                }
-
-                continue;
-            }
-
-            //  Text wider than its column ends in an ellipsis, as Explorer's does,
-            //  rather than being cut through a letter, unless the column or cell
-            //  cuts it another way or the list wraps it. A cell cut short is
-            //  noted, for a tip with its full text.
-            {
-                DxuiElide  mode    = (cells[c].elide != DxuiElide::None) ? cells[c].elide
-                                   : (m_list.m_columns[c].elide != DxuiElide::None) ? m_list.m_columns[c].elide : DxuiElide::Tail;
-                bool       isWrap  = IsWrappedCell (c, cells[c]);
-                bool       isTall  = thisH > rowH;
-                float      linePad = (rowH - m_wrapLinePx) / 2.0f;
-                float      cellX   = x + colOff + (float) colXPx[c] + padL + iconShift;
-
-                shown = isWrap ? cells[c].text : DxuiTextElide::ToWidth (text, cells[c].text, fontPx, m_list.GetBodyFace(),
-                                                                          (float) colWPx[c] - padL - cellPadR - iconShift, mode);
-
-                if (shown != cells[c].text)
-                {
-                    m_clipped.push_back ({ r, c });
-                }
-
-                if (cells[c].isHeading)
-                {
-                    float  size  = fontPx * 0.3f;
-                    float  cx    = cellX + size * 1.5f;
-                    float  cy    = ry + rowH / 2.0f;
-                    float  thick = (std::max) (1.0f, m_list.m_scaler.ToPxf (1.0f));
-
-                    if (cells[c].isOpen)
-                    {
-                        DxuiStroke::Segment (painter, cx - size, cy - size / 2.0f, cx, cy + size / 2.0f, thick, argb);
-                        DxuiStroke::Segment (painter, cx, cy + size / 2.0f, cx + size, cy - size / 2.0f, thick, argb);
-                    }
-                    else
-                    {
-                        DxuiStroke::Segment (painter, cx - size / 2.0f, cy - size, cx + size / 2.0f, cy, thick, argb);
-                        DxuiStroke::Segment (painter, cx + size / 2.0f, cy, cx - size / 2.0f, cy + size, thick, argb);
-                    }
-                }
-
-                hr = text.DrawString (shown.c_str(),
-                                      cellX,
-                                      isTall ? ry + linePad : ry,
-                                      (float) colWPx[c] - padL - cellPadR - iconShift,
-                                      isTall ? thisH - 2.0f * linePad : rowH,
-                                      argb,
-                                      fontPx,
-                                      m_list.GetBodyFace(),
-                                      m_list.m_columns[c].align,
-                                      isTall ? DxuiTextVAlign::Top : DxuiTextVAlign::CenterOnCapHeight,
-                                      cells[c].isStrong ? DxuiFontWeight::SemiBold : DxuiFontWeight::Normal,
-                                      isWrap);
-                IGNORE_RETURN_VALUE (hr, S_OK);
+                break;
             }
         }
     }
@@ -1100,6 +1090,561 @@ void DxuiListRows::Paint (
     {
         hr = text.PopClipRect();
         IGNORE_RETURN_VALUE (hr, S_OK);
-        painter.PopClipRect();
+        painter.PopClip();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PaintCell
+//
+//  A cell's fill, its check box, icon and swatch, any selected characters,
+//  background ranges and match bands behind its text, and the text: in one
+//  run, or a run for each change of color.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListRows::PaintCell (
+    IDxuiPainter                     & painter,
+    IDxuiTextRenderer                & text,
+    const DxuiListViewTypes::Palette & pal,
+    const DxuiListViewTypes::Cell    & cell,
+    int                                row,
+    size_t                             c,
+    const CellSpot                   & place) const
+{
+    HRESULT                                      hr        = S_OK;
+    const DxuiDpiScaler                        & scaler    = m_list.m_scaler;
+    float                                        fontPx    = scaler.ToPxf (m_list.m_fontDip);
+    float                                        padL      = (float) m_list.m_columnSizing.GetCellPadLeftPx (c);
+    float                                        padR      = (float) m_list.m_columnSizing.GetCellPadRightPx();
+    float                                        trailPx   = scaler.ToPxf ((float) cell.trailDip);
+    float                                        cellW     = cell.spansRow ? (std::max) (place.width, place.rowEnd - place.left) : place.width;
+    float                                        iconShift = 0.0f;
+    float                                        alpha     = text.GetGlobalAlpha();
+    bool                                         isLeft    = m_list.m_columns[c].align == DxuiTextHAlign::Left;
+    bool                                         isPaler   = m_list.m_explorerDetails && c > 0 && !cell.dim && cell.argb == 0;
+    uint32_t                                     argb      = (cell.argb != 0) ? cell.argb : (cell.dim ? pal.fgDim : pal.fg);
+    uint32_t                                     under     = place.isLit ? DxuiColor::Composite (pal.bgSel, pal.bgRow)
+                                                           : (cell.background != 0) ? DxuiColor::Composite (cell.background, place.rowFill) : place.rowFill;
+    const wchar_t                              * face      = (cell.face != nullptr) ? cell.face : m_list.GetBodyFace();
+    float                                        textX     = 0.0f;
+    float                                        textW     = 0.0f;
+    std::vector<std::tuple<int, int, uint32_t>>  bands;
+
+
+
+    //  Whatever the row is filled with, the text reads on it. Explorer draws
+    //  the columns after the name a step dimmer than it.
+    argb = isPaler ? (pal.fg & 0x00FFFFFFu) | s_kSecondaryColumnAlpha : GetReadableInk (argb, under);
+
+    //  The first column's fill runs back over the pane lead to the list's
+    //  left, so a colored cell still meets the pane's edge.
+    if (place.isLit)
+    {
+        painter.FillRect (place.left, place.top, place.isLast ? (std::max) (cellW, place.rowEnd - place.left) : cellW, place.height, pal.bgSel);
+    }
+    else if (cell.background != 0)
+    {
+        float  fillX = place.isFirst ? place.rowLeft : place.left;
+        float  fillW = cellW + place.left - fillX;
+
+
+
+        fillW = place.isLast ? (std::max) (fillW, place.rowEnd - fillX) : fillW;
+
+        if (m_list.m_columns[c].isBlended)
+        {
+            FillBlended (painter, fillX, fillW, place, cell.background);
+        }
+        else
+        {
+            painter.FillRect (fillX, place.top, fillW, place.height, cell.background);
+        }
+    }
+
+    if (cell.treeDepth >= 0)
+    {
+        float  stepPx = (float) m_list.GetTreeStepPx();
+
+        if (cell.twisty != DxuiListViewTypes::Cell::Twisty::None)
+        {
+            DxuiTreeView::PaintChevron (painter, place.left + padL + stepPx * ((float) cell.treeDepth + 0.5f), place.top + place.lineH * 0.5f, stepPx,
+                                        (std::max) (scaler.ToPxf (1.5f), 1.0f), cell.twisty == DxuiListViewTypes::Cell::Twisty::Expanded, pal.fgDim);
+        }
+
+        padL += (float) m_list.GetTreeLeadPx (cell);
+    }
+
+    if (m_list.HasCheckBoxSpace (cell, c))
+    {
+        if (cell.check != DxuiListViewTypes::Cell::Check::None)
+        {
+            PaintCheckBox (painter, text, cell.check, place.left + GetCheckBoxLeftPx (c, padL), place.top, place.height);
+        }
+
+        padL += (float) m_list.GetCheckBoxSpanPx();
+    }
+
+    if (cell.icon && !cell.icon->bgraPremul.empty())
+    {
+        float  iconPx = scaler.ToPxf ((float) DxuiListView::s_kCellIconDip);
+        float  iconW  = iconPx * (float) cell.icon->width / (float) (std::max) (1, cell.icon->height);
+        float  iconX  = place.left + padL;
+        float  iconY  = place.top + (place.height - iconPx) * 0.5f;
+
+        //  A glyph margin centers its icon's first square on a set line; a
+        //  wider icon runs on to the right.
+        if (c == 0 && m_list.m_glyphCenterDip > 0.0f)
+        {
+            iconX = place.rowLeft + scaler.ToPxf (m_list.m_glyphCenterDip) - iconPx * 0.5f;
+        }
+
+        if (cell.iconGhosted)
+        {
+            text.SetGlobalAlpha (alpha * DxuiListIcons::s_kGhostedIconAlpha);
+        }
+
+        hr = text.DrawIconBitmap (cell.icon->bgraPremul.data(), cell.icon->width, cell.icon->height, iconX, iconY, iconW, iconPx);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        text.SetGlobalAlpha (alpha);
+
+        if (cell.iconBroken)
+        {
+            DxuiListIcons::PaintBrokenBadge (text, iconX, iconY, iconPx, scaler.ToPxf (DxuiListView::s_kBrokenBadgeMinDip));
+        }
+
+        if (cell.iconNew)
+        {
+            DxuiListIcons::PaintActivityDot (text, iconX, iconY, iconPx, m_list.m_theme->Accent(), m_list.m_theme->ContentBackground(), 1.0f);
+        }
+
+        //  The text starts past the icon's right edge, which a wide icon
+        //  has past its height.
+        iconShift = (std::max) (iconPx, iconX + iconW - (place.left + padL)) + (float) m_list.GetCellIconGapPx();
+    }
+    else if ((int) c == m_list.m_iconColumn)
+    {
+        //  Its name still lines up with the others' names.
+        iconShift = (float) (scaler.ToPx (DxuiListView::s_kCellIconDip) + m_list.GetCellIconGapPx());
+    }
+
+    if (cell.swatch != 0)
+    {
+        float  swatchPx = scaler.ToPxf ((float) DxuiListColumns::s_kCellSwatchDip);
+
+        painter.FillRect (place.left + padL + iconShift, place.top + std::round ((place.height - swatchPx) * 0.5f), swatchPx, swatchPx, cell.swatch);
+
+        iconShift += swatchPx + scaler.ToPxf ((float) DxuiListColumns::s_kCellIconGapDip);
+    }
+
+    textX = place.left + padL + iconShift;
+    textW = cellW - padL - padR - iconShift - trailPx;
+
+    //  Selected characters, as a text box draws them: the selection color
+    //  behind the text.
+    if (int s = 0, e = 0; isLeft && m_list.m_textSelect.GetCellSelection (row, c, (int) cell.text.size(), s, e))
+    {
+        FillTextRange (painter, text, cell.text, face, textX, textW, s, e, place.top, place.height, 0.0f, pal.textSel, 0);
+    }
+
+    // Background ranges: a fill behind each range of characters, the row's
+    // height tall.
+    if (isLeft)
+    {
+        for (const auto & [first, last, rangeArgb] : cell.backgroundRanges)
+        {
+            if ((rangeArgb >> 24) != 0)
+            {
+                FillTextRange (painter, text, cell.text, face, textX, textW, first, last, place.top, place.height, 0.0f, rangeArgb, 0);
+            }
+        }
+    }
+
+    // Search-match highlight: a band behind each matched character range,
+    // painted before the text: the matches set on the cell, and the find's, the
+    // selected one on a separate fill. A right-aligned or centered cell's
+    // text starts after the space its width spares.
+    bands = m_list.m_find.GetMatchBands (row, c, cell, pal.matchBg, under);
+
+    if (!bands.empty())
+    {
+        float  bandX = textX;
+        float  fullW = 0.0f;
+        float  fullH = 0.0f;
+
+        if (!isLeft)
+        {
+            hr = text.MeasureString (cell.text.c_str(), fontPx, face, fullW, fullH);
+            IGNORE_RETURN_VALUE (hr, S_OK);
+
+            bandX += (m_list.m_columns[c].align == DxuiTextHAlign::Right) ? (std::max) (0.0f, textW - fullW) : (std::max) (0.0f, (textW - fullW) * 0.5f);
+        }
+
+        for (const auto & [first, last, bandArgb] : bands)
+        {
+            FillTextRange (painter, text, cell.text, face, bandX, textW - (bandX - textX), first, last, place.top, place.height,
+                           place.height * 0.14f, bandArgb, (bandArgb == pal.matchBg) ? pal.matchEdge : 0);
+        }
+    }
+
+    // Muted ranges, colored ranges and matches: the text is drawn a run at a
+    // time, each run placed by measuring the text before it. Text with muted
+    // ranges that is wider than its column ends in an ellipsis and is noted for
+    // a tip, as below, except in a fixed-width list.
+    if ((!cell.dimRanges.empty() || !cell.colorRanges.empty() || !cell.backgroundRanges.empty() || !bands.empty()) && isLeft)
+    {
+        if (!cell.dimRanges.empty() && !m_list.m_monospace)
+        {
+            std::wstring  shown = DxuiTextElide::ToWidth (text, cell.text, fontPx, face, textW, DxuiElide::Tail);
+
+
+
+            if (shown != cell.text)
+            {
+                DxuiListViewTypes::Cell  shortened = cell;
+
+
+
+                m_clipped.push_back ({ row, c });
+                shortened.text = std::move (shown);
+                PaintTextRuns (text, pal, shortened, face, argb, under, bands, textX, textW, place.top, place.height);
+                return;
+            }
+        }
+
+        PaintTextRuns (text, pal, cell, face, argb, under, bands, textX, textW, place.top, place.height);
+        return;
+    }
+
+    //  Text wider than its column ends in an ellipsis, as Explorer's does,
+    //  rather than being cut through a letter, unless the column or cell cuts
+    //  it another way or the list wraps it. A fixed-width list, a hex dump or
+    //  a disassembly, is cut at the column's edge as a text editor's is, and
+    //  its cells are not measured on every paint. A cell cut short is noted,
+    //  for a tip with its full text.
+    {
+        DxuiElide     mode    = (cell.elide != DxuiElide::None) ? cell.elide
+                              : (m_list.m_columns[c].elide != DxuiElide::None) ? m_list.m_columns[c].elide : DxuiElide::Tail;
+        bool          isWrap  = IsWrappedCell (c, cell);
+        bool          isTall  = place.height > place.lineH;
+        float         linePad = (place.lineH - m_wrapLinePx) / 2.0f;
+        std::wstring  shown   = (isWrap || m_list.m_monospace) ? cell.text : DxuiTextElide::ToWidth (text, cell.text, fontPx, face, textW, mode);
+
+
+
+        if (shown != cell.text)
+        {
+            m_clipped.push_back ({ row, c });
+        }
+
+        if (cell.isHeading)
+        {
+            PaintHeadingChevron (painter, cell.isOpen, textX, place.top + place.lineH / 2.0f, fontPx, argb);
+        }
+
+        hr = text.DrawString (shown.c_str(),
+                              textX,
+                              isTall ? place.top + linePad : place.top,
+                              textW,
+                              isTall ? place.height - 2.0f * linePad : place.height,
+                              argb,
+                              fontPx,
+                              face,
+                              m_list.m_columns[c].align,
+                              isTall ? DxuiTextVAlign::Top : DxuiTextVAlign::CenterOnCapHeight,
+                              cell.isStrong ? DxuiFontWeight::SemiBold : cell.weight,
+                              isWrap);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PaintHeadingChevron
+//
+//  A group heading's chevron, at the start of its text, which starts with
+//  spaces for it: pointing down while the group is open, right while closed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListRows::PaintHeadingChevron (IDxuiPainter & painter, bool isOpen, float textX, float midY, float fontPx, uint32_t argb) const
+{
+    float  size  = fontPx * 0.3f;
+    float  cx    = textX + size * 1.5f;
+    float  thick = (std::max) (1.0f, m_list.m_scaler.ToPxf (1.0f));
+
+
+
+    if (isOpen)
+    {
+        DxuiStroke::Segment (painter, cx - size, midY - size / 2.0f, cx, midY + size / 2.0f, thick, argb);
+        DxuiStroke::Segment (painter, cx, midY + size / 2.0f, cx + size, midY - size / 2.0f, thick, argb);
+    }
+    else
+    {
+        DxuiStroke::Segment (painter, cx - size / 2.0f, midY - size, cx + size / 2.0f, midY, thick, argb);
+        DxuiStroke::Segment (painter, cx + size / 2.0f, midY, cx - size / 2.0f, midY + size, thick, argb);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FillTextRange
+//
+//  A fill behind the characters [first, last) of a cell's text, placed by
+//  measuring the text before them and cut at the cell's text width, inset
+//  from the row's top and bottom, and outlined when an edge color is given.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListRows::FillTextRange (
+    IDxuiPainter         & painter,
+    IDxuiTextRenderer    & text,
+    const std::wstring   & cellText,
+    const wchar_t        * face,
+    float                  textX,
+    float                  textW,
+    int                    first,
+    int                    last,
+    float                  top,
+    float                  height,
+    float                  insetY,
+    uint32_t               fill,
+    uint32_t               edge) const
+{
+    HRESULT  hr      = S_OK;
+    float    fontPx  = m_list.m_scaler.ToPxf (m_list.m_fontDip);
+    int      s       = std::clamp (first, 0, (int) cellText.size());
+    int      e       = std::clamp (last,  s, (int) cellText.size());
+    float    wS      = 0.0f;
+    float    wE      = 0.0f;
+    float    hIgnore = 0.0f;
+    float    hx      = 0.0f;
+    float    hw      = 0.0f;
+
+
+
+    if (s > 0)
+    {
+        hr = text.MeasureString (cellText.substr (0, (size_t) s).c_str(), fontPx, face, wS, hIgnore);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    hr = text.MeasureString (cellText.substr (0, (size_t) e).c_str(), fontPx, face, wE, hIgnore);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    hx = textX + wS;
+    hw = (std::min) (wE - wS, textX + textW - hx);
+
+    if (hw <= 0.0f)
+    {
+        return;
+    }
+
+    painter.FillRect (hx, top + insetY, hw, height - 2.0f * insetY, fill);
+
+    if (edge != 0)
+    {
+        painter.OutlineRect (hx, top + insetY, hw, height - 2.0f * insetY, 1.0f, edge);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PaintTextRuns
+//
+//  A cell's text in runs of one color: the cell's, a colored range's, the
+//  muted color over a muted range, each made readable on the fill under it,
+//  and over a match band an ink that reads on the band.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListRows::PaintTextRuns (
+    IDxuiTextRenderer                                  & text,
+    const DxuiListViewTypes::Palette                   & pal,
+    const DxuiListViewTypes::Cell                      & cell,
+    const wchar_t                                      * face,
+    uint32_t                                             argb,
+    uint32_t                                             under,
+    const std::vector<std::tuple<int, int, uint32_t>>  & bands,
+    float                                                textX,
+    float                                                textW,
+    float                                                top,
+    float                                                height) const
+{
+    HRESULT                hr     = S_OK;
+    float                  fontPx = m_list.m_scaler.ToPxf (m_list.m_fontDip);
+    const std::wstring   & s      = cell.text;
+    int                    pos    = 0;
+    std::vector<uint32_t>  colors (s.size(), argb);
+    std::vector<uint32_t>  fills  = DxuiListFind::GetCharacterFills (cell, under);
+
+
+
+    for (const auto & [first, last, rangeArgb] : cell.colorRanges)
+    {
+        for (int k = (std::max) (0, first); k < last && k < (int) colors.size(); k++)
+        {
+            colors[(size_t) k] = rangeArgb;
+        }
+    }
+
+    for (const std::pair<int, int> & range : cell.dimRanges)
+    {
+        for (int k = (std::max) (0, range.first); k < range.second && k < (int) colors.size(); k++)
+        {
+            colors[(size_t) k] = pal.fgDim;
+        }
+    }
+
+    for (size_t k = 0; k < colors.size(); k++)
+    {
+        colors[k] = GetReadableInk (colors[k], fills[k]);
+    }
+
+    for (const auto & [first, last, bandArgb] : bands)
+    {
+        for (int k = (std::max) (0, first); k < last && k < (int) colors.size(); k++)
+        {
+            colors[(size_t) k] = DxuiColor::ChooseInkFor (bandArgb, 0xFF101010u, 0xFFF8F8F8u);
+        }
+    }
+
+    while (pos < (int) s.size())
+    {
+        int    end     = pos + 1;
+        float  offset  = 0.0f;
+        float  hIgnore = 0.0f;
+
+        while (end < (int) s.size() && colors[(size_t) end] == colors[(size_t) pos])
+        {
+            end++;
+        }
+
+        if (pos > 0)
+        {
+            hr = text.MeasureString (s.substr (0, (size_t) pos).c_str(), fontPx, face, offset, hIgnore);
+            IGNORE_RETURN_VALUE (hr, S_OK);
+        }
+
+        if (offset >= textW)
+        {
+            break;
+        }
+
+        hr = text.DrawString (s.substr ((size_t) pos, (size_t) (end - pos)).c_str(),
+                              textX + offset,
+                              top,
+                              textW - offset,
+                              height,
+                              colors[(size_t) pos],
+                              fontPx,
+                              face,
+                              DxuiTextHAlign::Left,
+                              DxuiTextVAlign::CenterOnCapHeight,
+                              (cell.weight == DxuiFontWeight::Italic) ? DxuiFontWeight::Italic : DxuiFontWeight::Normal,
+                              false);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        pos = end;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetReadableInk
+//
+//  An ink moved, as little as it takes, to read on a fill; the results are
+//  cached by ink and fill, since a list draws the same few pairs on every
+//  paint.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t DxuiListRows::GetReadableInk (uint32_t ink, uint32_t fill) const
+{
+    constexpr float  kTextContrast = 4.5f;   // WCAG AA for text
+    uint64_t         key           = ((uint64_t) ink << 32) | fill;
+    auto             found         = m_readableInks.find (key);
+
+
+
+    if (found != m_readableInks.end())
+    {
+        return found->second;
+    }
+
+    return m_readableInks[key] = DxuiColor::ComputeInkForContrast (ink, fill, kTextContrast);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiListRows::GetNeighborFill
+//
+//  A row's fill in a column, or zero past either end of the list.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t DxuiListRows::GetNeighborFill (int row, size_t c) const
+{
+    if (row < 0 || row >= m_list.GetRowCount())
+    {
+        return 0;
+    }
+
+    const std::vector<DxuiListViewTypes::Cell> &  cells = m_list.GetRowCells (row);
+
+    return (c < cells.size()) ? cells[c].background : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiListRows::FillBlended
+//
+//  The cell's color at its middle, fading to the midpoint with the row above
+//  at its top and with the row below at its bottom. At an edge with no fill
+//  beyond it, the color fades out to clear.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListRows::FillBlended (IDxuiPainter & painter, float x, float width, const CellSpot & place, uint32_t fill) const
+{
+    float     half   = place.height / 2.0f;
+    uint32_t  clear  = fill & 0x00FFFFFFu;
+    uint32_t  top    = (place.above != 0) ? DxuiColor::Mix (place.above, fill, 0.5f) : clear;
+    uint32_t  bottom = (place.below != 0) ? DxuiColor::Mix (fill, place.below, 0.5f) : clear;
+
+
+
+    painter.FillGradientRect (x, place.top,        width, half,                top,  fill);
+    painter.FillGradientRect (x, place.top + half, width, place.height - half, fill, bottom);
 }

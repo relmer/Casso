@@ -68,7 +68,7 @@ public:
 
         while (machine.GetCpu()->GetPC() != kDone && spent < kCap)
         {
-            spent += machine.StepOne();
+            spent += machine.GetRunner().StepOne();
         }
 
         Assert::IsTrue (spent < kCap, L"the loop finishes");
@@ -107,7 +107,7 @@ public:
         observers.input = &sink;
 
         PowerOnToTheBanner (machine);
-        machine.AttachObservers (observers);
+        machine.GetObserverWiring().AttachObservers (observers);
 
         resetAt = machine.GetCpu()->GetTotalCycles();
         keyboard->HoldAppleKeysThroughReset (true, false);
@@ -163,8 +163,6 @@ public:
 
         GuestRun::RunUntil (machine, [this, &machine] ()
         {
-            machine.GetRefs().iieKeyboard->TickResetHold (kTick);
-
             return IsAcceleratorOff (machine);
         }, kStartCap, L"off after the reset", kTick);
     }
@@ -177,12 +175,10 @@ private:
 
     static void RunOneTick (TestMachine & machine)
     {
-        machine.RunCycles (kTick);
-        machine.GetRefs().iieKeyboard->TickResetHold (kTick);
+        machine.GetRunner().RunCycles (kTick);
     }
 
 
-    //  Counts down the time a key is down after a reset, as the shell does.
     static void RunToTheBanner (TestMachine & machine)
     {
         constexpr int  kTicksPerLook = 50;

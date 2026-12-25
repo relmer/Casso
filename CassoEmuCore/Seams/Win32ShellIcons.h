@@ -103,9 +103,14 @@ public:
 
     static constexpr int  kDefaultSizePx = 16;
 
+    //  Whether the item looks like every other file with its extension, so
+    //  its image is found by type instead of by opening the file.
+    static bool  IsFoundByType (const std::wstring & path, bool isDirectory);
+
 private:
     //  File types that have an icon of their own rather than their extension's.
     static constexpr const wchar_t *  kOwnIconExtensions[] = { L".exe", L".lnk", L".ico", L".url" };
+    static constexpr const wchar_t *  kExtensionKeyPrefix  = L"*ext:";
 
     struct Request
     {

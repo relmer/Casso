@@ -1,0 +1,528 @@
+#include "Pch.h"
+
+#include "Debugger/Reverse/InputJournal.h"
+#include "Debugger/Reverse/ReverseCommand.h"
+#include "Debugger/Reverse/ReverseHost.h"
+#include "EmuTests/FixtureRomSource.h"
+#include "EmuTests/GuestRun.h"
+#include "EmuTests/GuestSession.h"
+#include "EmuTests/TestMachine.h"
+#include "HResultAssert.h"
+#include "Machines/Apple2/Apple2e/Apple2eKeyboard.h"
+#include "resource.h"
+#include "Shell/CpuCommandDispatcher.h"
+#include "Shell/EmulatorShell.h"
+#include "Shell/HeadlessMachineFactory.h"
+#include "Shell/MachineBuilder.h"
+#include "Shell/ShellDebugger.h"
+#include "Shell/WindowCommandManager.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RestartKeyShellTests
+//
+//  The commands the restart keys post, on a real shell. The Alt keys are the
+//  Apple keys, so they are down in the machine when Ctrl+Alt+R reboots it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (RestartKeyShellTests)
+{
+public:
+
+    TEST_METHOD (ATwoeRebootsWithTheLeftAltKeyDown)            { CheckReboot ("Apple2e",         true,  false); }
+    TEST_METHOD (ATwoeRebootsWithTheRightAltKeyDown)           { CheckReboot ("Apple2e",         false, true);  }
+    TEST_METHOD (ATwoeRebootsWithBothAltKeysDown)              { CheckReboot ("Apple2e",         true,  true);  }
+    TEST_METHOD (AnEnhancedTwoeRebootsWithTheLeftAltKeyDown)   { CheckReboot ("Apple2eEnhanced", true,  false); }
+    TEST_METHOD (AnEnhancedTwoeRebootsWithTheRightAltKeyDown)  { CheckReboot ("Apple2eEnhanced", false, true);  }
+    TEST_METHOD (AnEnhancedTwoeRebootsWithBothAltKeysDown)     { CheckReboot ("Apple2eEnhanced", true,  true);  }
+    TEST_METHOD (ATwocRebootsWithTheLeftAltKeyDown)            { CheckReboot ("Apple2c",         true,  false); }
+    TEST_METHOD (ATwocRebootsWithTheRightAltKeyDown)           { CheckReboot ("Apple2c",         false, true);  }
+    TEST_METHOD (ATwocPlusRebootsWithTheRightAltKeyDown)       { CheckReboot ("Apple2cPlus",     false, true);  }
+
+
+    TEST_METHOD (ControlResetWithClosedAppleTestsATwoe)
+    {
+        CheckSelfTest ("Apple2e", "closed", false, true);
+    }
+
+
+    TEST_METHOD (ControlResetWithClosedAppleTestsAnEnhancedTwoe)
+    {
+        CheckSelfTest ("Apple2eEnhanced", "closed", false, true);
+    }
+
+
+    TEST_METHOD (ControlResetWithBothAppleKeysTestsATwoe)
+    {
+        CheckSelfTest ("Apple2eEnhanced", "open closed", true, true);
+    }
+
+
+    //  The Alt keys read as they are again once the reset's time is over.
+    TEST_METHOD (ClosedAppleReadsAsDownAgainAfterAReboot)
+    {
+        Rig  rig ("Apple2eEnhanced");
+
+
+
+        rig.GetKeyboard().SetClosedApple (true);
+        rig.Dispatch (IDM_MACHINE_REBOOT);
+        Assert::AreEqual<Byte> (0x80, rig.ReadButton (0xC061));
+        Assert::AreEqual<Byte> (0x00, rig.ReadButton (0xC062));
+
+        rig.GetKeyboard().TickResetHold (Apple2eKeyboard::kResetHoldCycles);
+        Assert::AreEqual<Byte> (0x00, rig.ReadButton (0xC061));
+        Assert::AreEqual<Byte> (0x80, rig.ReadButton (0xC062));
+    }
+
+
+    TEST_METHOD (TheResetKeyPostsAResetOnlyWhereItNeedsNoControl)
+    {
+        Rig                   plus     ("Apple2Plus");
+        Rig                   twoe     ("Apple2eEnhanced");
+        WindowCommandManager  plusKeys (*plus.shell);
+        WindowCommandManager  twoeKeys (*twoe.shell);
+
+
+
+        plusKeys.OnMachineCommand (IDM_MACHINE_RESET_KEY);
+        twoeKeys.OnMachineCommand (IDM_MACHINE_RESET_KEY);
+
+        Assert::IsTrue  (plus.shell->HasPendingCommandsForTest());
+        Assert::IsFalse (twoe.shell->HasPendingCommandsForTest());
+    }
+
+
+    //  The machine is paused in the past, and the user answers No to the
+    //  question about discarding history.
+    TEST_METHOD (ANoToAResetWhilePausedLeavesTheMachinePaused)         { CheckPause ("Apple2eEnhanced", IDM_MACHINE_RESET,     false); }
+    TEST_METHOD (ANoToARebootWhilePausedLeavesTheMachinePaused)        { CheckPause ("Apple2eEnhanced", IDM_MACHINE_REBOOT,    false); }
+    TEST_METHOD (ANoToTheResetKeyWhilePausedLeavesTheMachinePaused)    { CheckPause ("Apple2Plus",      IDM_MACHINE_RESET_KEY, false); }
+    TEST_METHOD (AYesToAResetWhilePausedRunsTheMachine)                { CheckPause ("Apple2eEnhanced", IDM_MACHINE_RESET,     true); }
+    TEST_METHOD (AYesToARebootWhilePausedRunsTheMachine)               { CheckPause ("Apple2eEnhanced", IDM_MACHINE_REBOOT,    true); }
+    TEST_METHOD (AYesToTheResetKeyWhilePausedRunsTheMachine)           { CheckPause ("Apple2Plus",      IDM_MACHINE_RESET_KEY, true); }
+
+
+    TEST_METHOD (TheResetKeyIsInHistoryAsAReset)
+    {
+        Rig     rig   ("Apple2Plus");
+        size_t  count = 0;
+
+
+
+        rig.StartHistory();
+        rig.Run (kFrames);
+        count = rig.GetJournal().GetEndIndex();
+
+        rig.Dispatch (IDM_MACHINE_RESET_KEY);
+
+        Assert::AreEqual (count + 1, rig.GetJournal().GetEndIndex());
+        AssertIsReset    (rig.GetJournal().GetRecord (count));
+        Assert::IsFalse  (rig.IsAtLoop(), L"the machine was reset");
+    }
+
+
+    //  After a yes to the question, or for a command posted before the machine
+    //  went back, the later history ends and the reset is the next input.
+    TEST_METHOD (TheResetKeyBehindLiveEndsTheHistoryAfterIt)
+    {
+        Rig       rig      ("Apple2Plus");
+        uint64_t  position = 0;
+
+
+
+        rig.StartHistory();
+        rig.Run (kFrames);
+        position = rig.GetPosition();
+        rig.Run (kFrames);
+
+        rig.GetHistory().RunCommand (ReverseCommand::Seek, position);
+        Assert::IsTrue (rig.GetHistory().IsBehindLive());
+
+        rig.Dispatch (IDM_MACHINE_RESET_KEY);
+
+        Assert::IsFalse            (rig.GetHistory().IsBehindLive());
+        Assert::AreEqual<uint64_t> (position, rig.GetPosition());
+        AssertIsReset              (rig.GetJournal().GetRecord (rig.GetJournal().GetEndIndex() - 1));
+        Assert::IsFalse            (rig.IsAtLoop(), L"the machine was reset");
+    }
+
+
+    //  The key can be posted ahead of a switch to a machine that needs Control.
+    TEST_METHOD (TheResetKeyChangesNoHistoryWhereItNeedsControl)
+    {
+        Rig       rig      ("Apple2eEnhanced");
+        uint64_t  position = 0;
+        size_t    count    = 0;
+
+
+
+        rig.StartHistory();
+        rig.Run (kFrames);
+        position = rig.GetPosition();
+        rig.Run (kFrames);
+
+        rig.GetHistory().RunCommand (ReverseCommand::Seek, position);
+        count = rig.GetJournal().GetEndIndex();
+
+        rig.Dispatch (IDM_MACHINE_RESET_KEY);
+
+        Assert::IsTrue   (rig.GetHistory().IsBehindLive(), L"the later history is there");
+        Assert::AreEqual (count, rig.GetJournal().GetEndIndex());
+        Assert::IsTrue   (rig.IsAtLoop(), L"no reset");
+    }
+
+
+    //  In history the buttons read as they did, just before the reset's time is
+    //  over and just after.
+    TEST_METHOD (ARebootWithTheRightAltKeyDownReplays)
+    {
+        Rig       rig    ("Apple2eEnhanced");
+        uint64_t  during = 0;
+        uint64_t  after  = 0;
+
+
+
+        rig.StartHistory();
+        rig.Run (kFrames);
+
+        rig.GetKeyboard().SetClosedApple (true);
+        rig.Dispatch (IDM_MACHINE_REBOOT);
+
+        rig.Run (kHoldFrames - 1);
+        during = rig.GetPosition();
+        Assert::AreEqual<Byte> (0x00, rig.ReadButton (0xC062));
+
+        rig.Run (kFrames);
+        after = rig.GetPosition();
+        Assert::AreEqual<Byte> (0x80, rig.ReadButton (0xC062));
+
+        rig.Run (kFrames);
+
+        rig.GetHistory().RunCommand (ReverseCommand::Seek, during);
+        Assert::AreEqual       (during, rig.GetPosition());
+        Assert::AreEqual<Byte> (0x80, rig.ReadButton (0xC061), L"Open Apple during the reset");
+        Assert::AreEqual<Byte> (0x00, rig.ReadButton (0xC062), L"Closed Apple during the reset");
+
+        rig.GetHistory().RunCommand (ReverseCommand::Seek, after);
+        Assert::AreEqual       (after, rig.GetPosition());
+        Assert::AreEqual<Byte> (0x00, rig.ReadButton (0xC061), L"Open Apple after it");
+        Assert::AreEqual<Byte> (0x80, rig.ReadButton (0xC062), L"Closed Apple after it");
+    }
+
+
+    TEST_METHOD (AResetWithClosedAppleReplays)     { CheckReplay (IDM_MACHINE_RESET,      "closed",      false, true,  false); }
+    TEST_METHOD (AResetWithBothAppleKeysReplays)   { CheckReplay (IDM_MACHINE_RESET,      "open closed", true,  true,  false); }
+    TEST_METHOD (AResetWithEscapeReplays)          { CheckReplay (IDM_MACHINE_RESET,      "escape",      false, false, true);  }
+    TEST_METHOD (APowerCycleWithEscapeReplays)     { CheckReplay (IDM_MACHINE_POWERCYCLE, "escape",      false, false, true);  }
+    TEST_METHOD (ARebootReplays)                   { CheckReplay (IDM_MACHINE_REBOOT,     "",            true,  false, false); }
+
+
+    //  The key comes up at the end of the reset's time, also when the machine
+    //  goes on from a point in history before that.
+    TEST_METHOD (EscapeComesUpAfterGoingOnDuringAReset)
+    {
+        Rig       rig    ("Apple2eEnhanced");
+        uint64_t  during = 0;
+
+
+
+        rig.StartHistory();
+        rig.Run          (kFrames);
+        rig.Dispatch     (IDM_MACHINE_RESET, "escape");
+        rig.Run          (kFrames);
+        during = rig.GetPosition();
+        rig.Run          (kHoldFrames);
+        Assert::IsFalse  (rig.IsKeyDown());
+
+        rig.GetHistory().RunCommand (ReverseCommand::Seek, during);
+        Assert::IsTrue   (rig.IsKeyDown());
+
+        AssertSucceeded (rig.shell->GetDebugger().DivergeHistory(), L"DivergeHistory");
+        rig.Run          (kHoldFrames + 1);
+        Assert::IsFalse  (rig.IsKeyDown());
+    }
+
+
+private:
+
+    static constexpr int       kFrames       = 12;
+    static constexpr uint64_t  kFrameCycles  = 17'030;
+    static constexpr int       kHoldFrames   = static_cast<int> (Apple2eKeyboard::kResetHoldCycles / kFrameCycles);
+    static constexpr uint32_t  kTick         = 10'000;
+    static constexpr uint64_t  kBootCap      = 6'000'000;
+    static constexpr uint64_t  kRestartRun   = 4'000'000;
+    static constexpr Word      kLoop         = 0x0800;
+    static constexpr Word      kText         = 0x0400;
+    static constexpr Word      kTextEnd      = 0x0800;
+    static constexpr Word      kProgramEndLo = 0x00AF;
+    static constexpr Byte      kFakeEnd      = 0x20;
+    static constexpr Byte      kEmptyEnd     = 0x08;
+
+
+    struct NeverStops : public IReverseStopTest
+    {
+        bool          ShouldStopBefore (MachineHost &, Word) override { return false; }
+        bool          TakePendingStop  () override                    { return false; }
+        IWatchSink *  GetWatchSink     () override                    { return nullptr; }
+    };
+
+
+    struct RigShell : public EmulatorShell
+    {
+        using EmulatorShell::HasPendingCommandsForTest;
+    };
+
+
+    //  A shell over a machine with empty slots, started from power-on.
+    struct Rig
+    {
+        std::unique_ptr<RigShell>  shell    = std::make_unique<RigShell>();
+        MachineBuildServices       services;
+        MachineBuilder             builder  { shell->GetMachine(), services };
+
+
+
+        explicit Rig (const std::string & machineId)
+        {
+            FixtureRomSource  source;
+            std::string       error;
+            HRESULT           hr     = HeadlessMachineFactory::Build (shell->GetMachine(), builder, source, machineId, TestMachine::Slots::Empty, TestMachine::kSeed, error);
+
+
+
+            AssertSucceeded (hr, L"the shell's machine builds");
+
+            shell->GetMachine().PowerCycle();
+            shell->GetDebugger().PrepareFramebuffers();
+            shell->GetCpuManager().SetPaused (false);
+        }
+
+
+        Apple2eKeyboard     & GetKeyboard()         { return *shell->GetMachine().GetRefs().iieKeyboard; }
+        ShellHistory        & GetHistory()          { return shell->GetDebugger().GetHistory(); }
+        const InputJournal  & GetJournal()          { return shell->GetMachine().GetHostInput().GetJournal(); }
+        uint64_t              GetPosition()         { return shell->GetMachine().GetRunner().GetPosition(); }
+        bool                  IsAtLoop()            { return shell->GetMachine().GetCpu()->GetPC() == kLoop; }
+        Byte                  Peek (Word address)   { return shell->GetMachine().GetMemoryBus().ReadByte (address); }
+
+
+        bool IsKeyDown()
+        {
+            Byte  value = 0;
+
+
+
+            Assert::IsTrue (GetKeyboard().TryPeekIo (0xC010, value));
+            return (value & 0x80) != 0;
+        }
+
+
+        Byte ReadButton (Word address)
+        {
+            return static_cast<Byte> (Peek (address) & 0x80);
+        }
+
+
+        void Dispatch (WORD id, const std::string & payload = std::string())
+        {
+            EmulatorCommand  command;
+
+
+
+            command.id      = id;
+            command.payload = payload;
+            shell->DispatchCpuCommand (command);
+        }
+
+
+        void RunCycles (uint64_t cycles)
+        {
+            shell->GetMachine().GetRunner().RunCycles (cycles);
+        }
+
+
+        void Run (int frames)
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                GetHistory().RecordFrame();
+                RunCycles (kFrameCycles);
+            }
+        }
+
+
+        void StartHistory()
+        {
+            static constexpr Byte  kCode[] = { 0x4C, 0x00, 0x08 };   // JMP $0800
+
+            constexpr int          kBudgetMb = 16;
+            EmulatorCommand        options;
+
+
+
+            for (size_t i = 0; i < sizeof (kCode); i++)
+            {
+                shell->GetMachine().GetMemoryBus().WriteByte (static_cast<Word> (kLoop + i), kCode[i]);
+            }
+
+            shell->GetMachine().GetCpu()->SetPC (kLoop);
+
+            options.id   = IDM_DEBUG_REVERSE_OPTIONS;
+            options.call = [] (IDebugCommandTarget & debug) { debug.ApplyReverseOptions (true, kBudgetMb); };
+            shell->DispatchCpuCommand (options);
+        }
+
+
+        std::string GetScreen()
+        {
+            std::string  screen;
+
+
+
+            for (Word address = kText; address < kTextEnd; address++)
+            {
+                screen.push_back (static_cast<char> (Peek (address)));
+            }
+
+            return screen;
+        }
+    };
+
+
+    static void AssertIsReset (const InputRecord & record)
+    {
+        Assert::IsTrue             (record.kind == InputKind::Reset);
+        Assert::AreEqual<uint16_t> (0, record.detail);
+    }
+
+
+    //  The queue's gate gives the user's answer.
+    static void CheckPause (const std::string & machineId, WORD id, bool isYes)
+    {
+        Rig                   rig  (machineId);
+        WindowCommandManager  keys (*rig.shell);
+
+
+
+        rig.shell->GetCpuManager().SetCommandGate ([id, isYes] (WORD posted, const std::string &) { return posted != id || isYes; });
+        rig.shell->GetCpuManager().SetPaused (true);
+
+        keys.OnMachineCommand (id);
+
+        Assert::AreEqual (!isYes, rig.shell->GetCpuManager().IsPaused());
+        Assert::AreEqual (isYes,  rig.shell->HasPendingCommandsForTest());
+    }
+
+
+    //  Searches the whole history, and then runs from before a reset up to live
+    //  again. Each goes through the keyframes taken while the reset's keys are
+    //  down and the ones after, and each keyframe has to match.
+    static void CheckReplay (WORD id, const std::string & payload, bool isOpenDown, bool isClosedDown, bool isEscapeDown)
+    {
+        Rig            rig    ("Apple2eEnhanced");
+        NeverStops     search;
+        ReverseResult  result;
+        HRESULT        hr     = S_OK;
+        uint64_t       before = 0;
+        uint64_t       during = 0;
+        uint64_t       live   = 0;
+
+
+
+        rig.StartHistory();
+        rig.Run (kFrames);
+        before = rig.GetPosition();
+        rig.Dispatch (id, payload);
+        rig.Run (kFrames);
+        during = rig.GetPosition();
+        rig.Run (kHoldFrames + kFrames);
+        live = rig.GetPosition();
+
+        //  The shell's history has no access that isn't const.
+        hr = const_cast<ReverseHost *> (rig.GetHistory().GetReverseHost())->Execute (ReverseCommand::ReverseContinue, 0, &search, result);
+        AssertSucceeded (hr, L"ReverseContinue");
+        Assert::IsTrue  (result.outcome == ReverseOutcome::AtHistoryStart, L"no cut in the search");
+
+        rig.GetHistory().RunCommand (ReverseCommand::Seek, before - 1);
+
+        while (rig.GetHistory().IsBehindLive() && rig.GetPosition() < during)
+        {
+            rig.Run (1);
+        }
+
+        Assert::IsTrue   (rig.GetPosition() >= during, L"no cut while the keys are down");
+        Assert::AreEqual (isOpenDown,   rig.GetKeyboard().IsOpenAppleDown());
+        Assert::AreEqual (isClosedDown, rig.GetKeyboard().IsClosedAppleDown());
+        Assert::AreEqual (isEscapeDown, rig.IsKeyDown());
+
+        while (rig.GetHistory().IsBehindLive() && rig.GetPosition() < live)
+        {
+            rig.Run (1);
+        }
+
+        Assert::IsTrue  (rig.GetPosition() >= live, L"no cut up to live");
+        Assert::IsFalse (rig.GetHistory().IsBehindLive());
+        Assert::IsFalse (rig.GetKeyboard().IsOpenAppleDown() || rig.GetKeyboard().IsClosedAppleDown() || rig.IsKeyDown());
+    }
+
+
+    //  The machine at the end of its restart, with a program in memory before
+    //  it, so a cold start and a warm one differ.
+    static void Restart (Rig & rig, WORD id, const std::string & payload, bool isLeftDown, bool isRightDown)
+    {
+        GuestRun::RunUntilText (rig.shell->GetMachine(), "Apple", kBootCap, L"the ROM's banner");
+        rig.RunCycles (kBootCap / 4);
+
+        rig.shell->GetMachine().GetMemoryBus().WriteByte (kProgramEndLo + 1, kFakeEnd);
+        rig.GetKeyboard().SetOpenApple   (isLeftDown);
+        rig.GetKeyboard().SetClosedApple (isRightDown);
+
+        rig.Dispatch (id, payload);
+
+        for (uint64_t ran = 0; ran < kRestartRun; ran += kTick)
+        {
+            rig.RunCycles (kTick);
+        }
+    }
+
+
+    //  The same screen as after a reboot with no Alt key down.
+    static void CheckReboot (const std::string & machineId, bool isLeftDown, bool isRightDown)
+    {
+        Rig  plain (machineId);
+        Rig  held  (machineId);
+
+
+
+        Restart (plain, IDM_MACHINE_REBOOT, "", false,      false);
+        Restart (held,  IDM_MACHINE_REBOOT, "", isLeftDown, isRightDown);
+
+        Assert::IsTrue (plain.GetScreen() == held.GetScreen(), L"the reboot ends at the same screen");
+
+        if (machineId.starts_with ("Apple2e"))
+        {
+            Assert::AreEqual (kEmptyEnd, held.Peek (kProgramEndLo + 1), L"a cold start");
+        }
+    }
+
+
+    static void CheckSelfTest (const std::string & machineId, const std::string & payload, bool isLeftDown, bool isRightDown)
+    {
+        Rig  rig (machineId);
+
+
+
+        Restart (rig, IDM_MACHINE_RESET, payload, isLeftDown, isRightDown);
+
+        Assert::IsFalse (GuestSession::IsAtBarePrompt (rig.shell->GetMachine()), L"not at BASIC's prompt");
+        Assert::IsFalse (GuestRun::IsOnScreen (rig.shell->GetMachine(), "Apple"), L"no banner");
+    }
+};

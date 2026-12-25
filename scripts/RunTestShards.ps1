@@ -59,7 +59,7 @@
     Default: <Dll>-<Config>-<time>.
 
 .EXAMPLE
-    .\RunTestShards.ps1 -TestDll x64\Debug\UnitTest.dll, x64\Debug\MachineTests.dll
+    .\RunTestShards.ps1 -TestDll x64\Debug\UnitTest.dll, x64\Debug\DebuggerUnitTest.dll, x64\Debug\MachineTests.dll
 #>
 param(
     [Parameter(Mandatory = $true)]

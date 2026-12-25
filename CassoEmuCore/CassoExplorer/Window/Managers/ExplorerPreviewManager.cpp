@@ -201,7 +201,7 @@ void ExplorerPreviewManager::Layout (const RECT & rect)
 
     if (m_summary->IsVisible())
     {
-        m_summary->GetScroll().SetVerticalScrollbarHidden (m_thumbnail.IsShown());
+        m_summary->SetVerticalScrollbarHidden (m_thumbnail.IsShown());
         m_summary->Layout  (content, scaler);
         m_summary->Measure (*m_context.window.GetTextRenderer(), *m_context.theme);
     }
@@ -234,11 +234,11 @@ void ExplorerPreviewManager::Layout (const RECT & rect)
         //  The details scroll away by whole lines once the thumbnail is gone.
         if (m_summary->IsVisible())
         {
-            int  lineH  = (std::max) (1, m_summary->GetLayout().GetCellHeightPx());
+            int  lineH  = (std::max) (1, m_summary->GetCellHeightPx());
             int  hidden = (std::max) (0, m_headerScroll - height);
             int  lines  = (hidden + lineH - 1) / lineH;
 
-            m_summary->GetScroll().SetVerticalScrollbarHidden (true);
+            m_summary->SetVerticalScrollbarHidden (true);
             summaryTop = lines;
 
             //  The box shrinks by the lines scrolled away, not the pixels, so
@@ -257,7 +257,7 @@ void ExplorerPreviewManager::Layout (const RECT & rect)
         //  pane's width, up to a share of the pane.
         if (m_summary->IsVisible())
         {
-            m_summary->GetScroll().SetVerticalScrollbarHidden (false);
+            m_summary->SetVerticalScrollbarHidden (false);
             summaryPx = (std::min) (m_summary->GetContentHeightPx(), (int) (content.bottom - content.top) / kSummaryShare);
         }
     }
@@ -278,7 +278,7 @@ void ExplorerPreviewManager::Layout (const RECT & rect)
         //  the height it had before.
         if (summaryTop >= 0)
         {
-            m_summary->GetScroll().SetTopLine (summaryTop);
+            m_summary->SetTopLine (summaryTop);
         }
 
         m_ruleBand  = RECT { content.left, content.top + summaryPx, content.right, content.top + summaryPx + scaler.ToPx (kRuleBandDip) };

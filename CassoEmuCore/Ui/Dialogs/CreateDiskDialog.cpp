@@ -3,6 +3,8 @@
 #include "Devices/Disk/MountDiagnosis.h"
 
 #include "CreateDiskDialog.h"
+#include "Config/IFileSystem.h"
+#include "Ui/CreateDiskBodyPanel.h"
 
 
 
@@ -108,6 +110,7 @@ void CreateDiskDialog::OnCreate()
     m_nameLabel.SetTextRole  (DxuiTextRole::Body);
     m_nameLabel.SetText      (L"Name:");
     m_nameLabel.SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Center);
+    m_nameLabel.SetRequired  (true);
 
     m_nameInput.SetTheme (m_theme);
     m_nameInput.SetHwnd  (GetHwnd());

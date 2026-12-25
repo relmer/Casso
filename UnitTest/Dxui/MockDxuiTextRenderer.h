@@ -31,6 +31,7 @@ enum class RecordedTextKind
     PushClipRect,
     PopClipRect,
     DrawFramebuffer,      // text is unused; width and height are the destination
+    DrawLine,             // x and y are the start, width and height the end
 };
 
 
@@ -53,6 +54,18 @@ struct RecordedTextCall
 
 
 
+struct RecordedVectorIconCall
+{
+    const DxuiVectorIcon  * icon       = nullptr;
+    float                   x          = 0.0f;
+    float                   y          = 0.0f;
+    float                   size       = 0.0f;
+    uint32_t                foreground = 0;
+    uint32_t                accent     = 0;
+};
+
+
+
 class MockDxuiTextRenderer : public IDxuiTextRenderer
 {
 public:
@@ -60,7 +73,13 @@ public:
     ~MockDxuiTextRenderer() override = default;
 
     const std::vector<RecordedTextCall>  & Calls () const { return m_calls; }
-    void                                   Reset () { m_calls.clear(); }
+    void                                   Reset () { m_calls.clear(); m_iconCalls.clear(); m_vectorIconCalls.clear(); }
+
+    //  DrawIconBitmap's destinations, apart from the other calls.
+    const std::vector<RecordedTextCall> &  IconCalls() const { return m_iconCalls; }
+
+    //  FillVectorIcon's calls, apart from the other calls.
+    const std::vector<RecordedVectorIconCall> &  VectorIconCalls() const { return m_vectorIconCalls; }
 
     void  SetCannedMetrics  (const std::wstring & text, SIZE sizeDip);
 
@@ -82,6 +101,19 @@ public:
 
     bool  SetGdiClassicText (bool on) override { return std::exchange (m_gdiClassic, on); }
 
+    //  MeasureString with GDI classic text on, whichever mode is set.
+    HRESULT  MeasureStringGdi (const wchar_t * text, float fontSizePx, const wchar_t * fontFamily, float & outWidthPx) override
+    {
+        bool     was    = SetGdiClassicText (true);
+        float    height = 0.0f;
+        HRESULT  hr     = MeasureString (text, fontSizePx, fontFamily, outWidthPx, height);
+
+
+
+        (void) SetGdiClassicText (was);
+        return hr;
+    }
+
     HRESULT  DrawString    (const wchar_t      * text,
                             float                xDip,
                             float                yDip,
@@ -99,6 +131,9 @@ public:
     HRESULT  PopClipRect   () override;
 
     HRESULT  FillRect      (float xDip, float yDip, float widthDip, float heightDip, uint32_t argbColor) override;
+    HRESULT  DrawLine      (float x0Dip, float y0Dip, float x1Dip, float y1Dip, float thicknessDip, uint32_t argbColor) override;
+
+    HRESULT  FillVectorIcon (const DxuiVectorIcon & icon, float xDip, float yDip, float sizeDip, uint32_t foreground, uint32_t accent) override;
 
     HRESULT  MeasureString (const wchar_t * text,
                             float           fontSizeDip,
@@ -142,6 +177,19 @@ public:
                                    float         & outWidthDip,
                                    float         & outHeightDip) override;
 
+    //  The wrapped measurement above. Each call's text and weight are added to
+    //  WrappedMeasures.
+    HRESULT  MeasureStringWrappedWeighted (const wchar_t * text,
+                                           float           fontSizeDip,
+                                           const wchar_t * fontFamily,
+                                           DxuiFontWeight  weight,
+                                           float           maxWidthDip,
+                                           float         & outWidthDip,
+                                           float         & outHeightDip) override;
+
+    //  Each weighted wrapped measurement's text and weight, in order.
+    const std::vector<std::pair<std::wstring, DxuiFontWeight>> &  WrappedMeasures() const { return m_wrappedMeasures; }
+
     //  Greedy word wrap: how many lines `text` needs in a box `maxWidthDip`
     //  wide, at `glyphWidthDip` per character. See the .cpp.
     static int  CountWrappedLines (const std::wstring & text,
@@ -174,13 +222,16 @@ public:
     const std::wstring &  GetLastMeasureFamily() const { return m_lastMeasureFamily; }
 
 private:
-    std::vector<RecordedTextCall>          m_calls;
-    std::map<std::wstring, SIZE>           m_cannedMetrics;
-    std::wstring                           m_lastMeasureFamily;
-    bool                                   m_measureReturnsZero = false;
-    float                                  m_boldGlyphWidthDip  = 0.0f;
-    float                                  m_gdiGlyphWidthDip   = 0.0f;
-    bool                                   m_gdiClassic         = false;
-    int                                    m_lastFramebufferW   = 0;
-    int                                    m_lastFramebufferH   = 0;
+    std::vector<RecordedTextCall>                         m_calls;
+    std::vector<RecordedTextCall>                         m_iconCalls;
+    std::vector<RecordedVectorIconCall>                   m_vectorIconCalls;
+    std::map<std::wstring, SIZE>                          m_cannedMetrics;
+    std::vector<std::pair<std::wstring, DxuiFontWeight>>  m_wrappedMeasures;
+    std::wstring                                          m_lastMeasureFamily;
+    bool                                                  m_measureReturnsZero = false;
+    float                                                 m_boldGlyphWidthDip  = 0.0f;
+    float                                                 m_gdiGlyphWidthDip   = 0.0f;
+    bool                                                  m_gdiClassic         = false;
+    int                                                   m_lastFramebufferW   = 0;
+    int                                                   m_lastFramebufferH   = 0;
 };

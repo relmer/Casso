@@ -5,6 +5,7 @@
 #include "Core/MachineConfig.h"
 #include "FakeDiskFileIo.h"
 #include "Core/Prng.h"
+#include "Shell/HeadlessMachineFactory.h"
 #include "Shell/MachineBuilder.h"
 #include "Shell/MachineHost.h"
 
@@ -37,16 +38,11 @@
 //
 //  Name a shipped machine and you get it: its configuration read from the
 //  JSON the executable carries, its ROMs resolved out of UnitTest/Fixtures,
-//  and every device wired by MachineBuilder in the production order. Nothing
-//  is faked and nothing is reimplemented -- the difference between this and
-//  a running Casso is that no mixer is attached to the speaker and no thread
-//  drains the printer, because MachineBuildServices leaves those out.
-//
-//  It replaces HeadlessHost, which built the same machines a second time
-//  from a hand-copied wiring order. That copy could only ever be as right as
-//  someone remembered to keep it, and it had already drifted: its power
-//  cycle skipped the disk flush the real one does, and it composed no
-//  machine at all for the ][ and ][+.
+//  and every device wired by MachineBuilder in the production order, through
+//  HeadlessMachineFactory. Nothing is faked and nothing is reimplemented --
+//  the difference between this and a running Casso is that no mixer is
+//  attached to the speaker and no thread drains the printer, because
+//  MachineBuildServices leaves those out.
 //
 //  It IS a MachineHost rather than holding one, so a test reads the machine
 //  it built without a hop through it and hands it to anything taking a
@@ -67,27 +63,12 @@ class TestMachine : public MachineHost
 public:
 
     //  Pinned so a power cycle produces the same DRAM twice running.
-    static constexpr uint64_t  kSeed = 0xCA550001ULL;
+    static constexpr uint64_t  kSeed = HeadlessMachineFactory::kDefaultSeed;
 
-    //  What goes in the machine's card slots.
-    //
-    //  AsShipped is the machine a user gets, Disk ][ in slot 6 and all. A
-    //  machine with a drive and no disk in it does what the real one does:
-    //  the autostart ROM hands over to slot 6 and the drive spins, so it
-    //  never reaches BASIC. A test that wants a prompt without mounting
-    //  anything wants a machine with no disk card -- which is a machine a
-    //  user can configure, not a fiction for testing.
-    enum class Slots
-    {
-        AsShipped,
-        Empty,
-        DiskOnly,     // slot 6 and nothing else
-    };
+    using Slots = HeadlessMachineFactory::Slots;
 
-    //  `machineId` is a shipped machine's directory name: "Apple2",
-    //  "Apple2Plus", "Apple2e", "Apple2eEnhanced" or "Apple2c". Asserts
-    //  rather than failing softly -- a test whose machine did not build has
-    //  nothing left to say.
+    //  Asserts rather than failing softly -- a test whose machine did not
+    //  build has nothing left to say.
     explicit TestMachine (const std::string & machineId, Slots slots = Slots::AsShipped);
 
     //  The devices go first, while the in-memory file system their images
@@ -152,11 +133,28 @@ public:
 
         MachineBuilder  &  GetBuilder() noexcept { return m_builder; }
 
-    //  The machine's shipped config, loaded out of the fixtures.
+    //  A video timing for a machine built without one, with the CPU and the
+    //  floating bus pointed at the machine's timing. A timing set before the
+    //  build isn't replaced: the keyboard, soft switches and mouse point at
+    //  it, so a replacement would free what they read.
+    void  EnsureVideoTiming ();
+
+    //  The shipped config with the fixture ROMs, for a test that builds
+    //  another host, such as a shell's machine, from it.
     static void  LoadConfig (const std::string & machineId, MachineConfig & outConfig);
+
+    //  Finds a storage card's firmware in the fixtures, for a config a test
+    //  adds a card to.
+    static void  ResolveCard (const std::string & machineId, SlotConfig & slot);
+
+    //  The shipped config's JSON, and a config's JSON loaded with the fixture
+    //  ROMs, for a test that edits the JSON before loading it.
+    static std::string  GetShippedJson (const std::string & machineId);
+    static void         LoadConfigJson (const std::string & machineId, const std::string & jsonText, MachineConfig & outConfig);
 
 private:
 
+    static std::string                        GetShippedId        (const std::string & machineId);
     static MachineConfigLoader::FileResolver  MakeFixtureResolver ();
     void                                      BuildFrom           (const std::string & machineId, const MachineConfig & config);
 

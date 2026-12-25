@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 #include "Core/MachineConfig.h"
 #include "Core/MemoryBus.h"
 #include "Devices/BlockDevice/AppleScsiCard.h"
@@ -133,6 +135,47 @@ Byte AppleScsiCard::Read (Word address)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TryPeekIo
+//
+//  Read's byte, with the 5380's registers, its DMA port and its DRQ line read
+//  by their peeks.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AppleScsiCard::TryPeekIo (Word address, Byte & value)
+{
+    Word  offset = (Word) (address - m_ioStart);
+
+
+
+    value = m_memoryBus.GetFloatingBusValue();
+
+    if (offset <= s_kNcrLast)
+    {
+        value = m_ncr.PeekRegister (offset);
+    }
+    else if (offset == s_kDmaPort)
+    {
+        value = m_ncr.PeekDma();
+    }
+    else if (offset == s_kIdPort)
+    {
+        value = (Byte) (1 << kCardId);
+    }
+    else if (offset == s_kDrqPort)
+    {
+        value = m_ncr.PeekDrq() ? s_kDrqBit : (Byte) 0;
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Write
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -236,10 +279,6 @@ void AppleScsiCard::PowerCycle (Prng & prng)
 
 Byte AppleScsiCard::OnSlotPageAccess (Word address, bool isWrite, Byte value)
 {
-    constexpr Word  kPageMask = 0xFF;
-
-
-
     (void) isWrite;
     (void) value;
 
@@ -249,6 +288,25 @@ Byte AppleScsiCard::OnSlotPageAccess (Word address, bool isWrite, Byte value)
     }
 
     m_selected = true;
+
+    return PeekSlotPage (address);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PeekSlotPage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte AppleScsiCard::PeekSlotPage (Word address) const
+{
+    constexpr Word  kPageMask = 0xFF;
+
+
 
     return m_rom.empty() ? m_memoryBus.GetFloatingBusValue() : m_rom[address & kPageMask];
 }
@@ -264,6 +322,24 @@ Byte AppleScsiCard::OnSlotPageAccess (Word address, bool isWrite, Byte value)
 ////////////////////////////////////////////////////////////////////////////////
 
 Byte AppleScsiCard::ReadExpansionRom (Word address)
+{
+    return PeekExpansionRom (address);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PeekExpansionRom
+//
+//  The RAM bank below $CC00 and the ROM bank from it, as the bank latch
+//  selects them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte AppleScsiCard::PeekExpansionRom (Word address) const
 {
     size_t  ramBank = (size_t) ((m_bankLatch >> s_kRamShift) & s_kRamBankMask);
     size_t  romBank = (size_t) (m_bankLatch & s_kRomBankMask);
@@ -456,4 +532,146 @@ void AppleScsiCard::ResetCard()
     m_selected  = false;
     m_ncr.Reset();
     m_casso.Reset();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppleScsiCard::GetReplayMedia
+//
+//  Each target, by SCSI ID.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AppleScsiCard::GetReplayMedia (std::vector<IReplayMedia *> & outDrives)
+{
+    int  id = 0;
+
+
+
+    for (id = 0; id < kTargets; id++)
+    {
+        outDrives.push_back (&GetTarget (id).GetMedia());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppleScsiCard::SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT AppleScsiCard::SaveState (StateWriter & writer) const
+{
+    HRESULT  hr = S_OK;
+
+
+
+    writer.BeginSection (kStateTag, kStateVersion);
+
+    writer.WriteBytes  (m_ram.data(), m_ram.size());
+    writer.WriteByte   (m_bankLatch);
+    writer.WriteBool   (m_selected);
+
+    hr = m_ncr.SaveState (writer);
+    CHR (hr);
+
+    hr = m_bus.SaveState (writer);
+    CHR (hr);
+
+    writer.WriteUInt32 (static_cast<uint32_t> (m_targets.size()));
+
+    for (const std::unique_ptr<ScsiHardDisk> & target : m_targets)
+    {
+        hr = target->SaveState (writer);
+        CHR (hr);
+    }
+
+    for (const std::unique_ptr<ScsiHardDisk> & target : m_targets)
+    {
+        writer.WriteUInt32 (target->GetCylinder());
+    }
+
+    m_casso.SaveState (writer);
+
+    hr = writer.EndSection();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppleScsiCard::LoadState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT AppleScsiCard::LoadState (StateReader & reader)
+{
+    HRESULT   hr          = S_OK;
+    bool      isSameCount = false;
+    uint16_t  version     = 0;
+    uint32_t  targetCount = 0;
+
+
+
+    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    CHR (hr);
+
+    reader.ReadBytes  (m_ram.data(), m_ram.size());
+    reader.ReadByte   (m_bankLatch);
+    reader.ReadBool   (m_selected);
+
+    hr = m_ncr.LoadState (reader);
+    CHR (hr);
+
+    hr = m_bus.LoadState (reader);
+    CHR (hr);
+
+    reader.ReadUInt32 (targetCount);
+    isSameCount = targetCount == m_targets.size();
+    CBREx (isSameCount, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    for (std::unique_ptr<ScsiHardDisk> & target : m_targets)
+    {
+        hr = target->LoadState (reader);
+        CHR (hr);
+    }
+
+    //  A state from before the heads and the firmware ports were saved has
+    //  each head at cylinder 0 and the ports as a reset has them.
+    for (std::unique_ptr<ScsiHardDisk> & target : m_targets)
+    {
+        uint32_t  cylinder = 0;
+
+
+
+        if (version >= kFirstWithHeads)
+        {
+            reader.ReadUInt32 (cylinder);
+        }
+
+        target->SetCylinder (cylinder);
+    }
+
+    if (version >= kFirstWithHeads)
+    {
+        m_casso.LoadState (reader);
+    }
+
+    hr = reader.EndSection();
+
+Error:
+    return hr;
 }

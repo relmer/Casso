@@ -90,10 +90,10 @@ DriveHeadState InspectorStatusPublisher::Build (const Disk2Controller * controll
 
     if (controller != nullptr)
     {
-        const Disk2NibbleEngine &  engine = controller->GetEngine (port);
+        const Disk2NibbleEngine &  engine = controller->GetDrive (port).GetEngine();
 
-        state.isMotorOn        = controller->IsMotorOn();
-        state.isEnabled        = controller->GetActiveDrive() == port;
+        state.isMotorOn        = controller->GetLines().IsMotorOn();
+        state.isEnabled        = controller->GetLines().GetActiveDrive() == port;
         state.isTurning        = state.isMotorOn && state.isEnabled;
         state.headQuarterTrack = engine.GetCurrentTrack();
         state.trackRecord      = engine.GetSlot();
@@ -103,7 +103,7 @@ DriveHeadState InspectorStatusPublisher::Build (const Disk2Controller * controll
 
         if (state.isTurning && engine.IsWriteMode())
         {
-            state.activity = controller->IsWriteBlocked (port) ? HeadActivity::WriteBlocked : HeadActivity::Writing;
+            state.activity = controller->GetDrive (port).IsWriteBlocked() ? HeadActivity::WriteBlocked : HeadActivity::Writing;
         }
         else if (state.isTurning)
         {
@@ -112,12 +112,12 @@ DriveHeadState InspectorStatusPublisher::Build (const Disk2Controller * controll
 
         for (int qt = 0; qt < DiskImage::kQuarterTrackCount; qt++)
         {
-            state.visitCounts[qt]  = controller->GetVisitCount (port, qt);
-            state.nibblesTaken[qt] = controller->GetAccessLog (port).GetNibblesTaken (qt);
+            state.visitCounts[qt]  = controller->GetDrive (port).GetVisitCount (qt);
+            state.nibblesTaken[qt] = controller->GetDrive (port).GetAccessLog().GetNibblesTaken (qt);
         }
 
         //  The spans are copied only when the log has changed.
-        state.accessGeneration = controller->GetAccessLog (port).GetGeneration();
+        state.accessGeneration = controller->GetDrive (port).GetAccessLog().GetGeneration();
 
         if (previous != nullptr && previous->access != nullptr && previous->accessGeneration == state.accessGeneration)
         {
@@ -127,9 +127,9 @@ DriveHeadState InspectorStatusPublisher::Build (const Disk2Controller * controll
         {
             auto  access = std::make_shared<DriveAccess>();
 
-            access->reads  = controller->GetAccessLog (port).GetReads();
-            access->writes = controller->GetAccessLog (port).GetWrites();
-            access->scans  = controller->GetAccessLog (port).GetScans();
+            access->reads  = controller->GetDrive (port).GetAccessLog().GetReads();
+            access->writes = controller->GetDrive (port).GetAccessLog().GetWrites();
+            access->scans  = controller->GetDrive (port).GetAccessLog().GetScans();
             state.access   = access;
         }
     }

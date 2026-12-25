@@ -181,7 +181,7 @@ private:
 
     void  AssertDisksAttached()
     {
-        Assert::IsTrue (m_machine->GetBlockMediaProblems().empty(), L"every disk is in its drive");
+        Assert::IsTrue (m_machine->GetStorage().GetBlockMediaProblems().empty(), L"every disk is in its drive");
     }
 
 

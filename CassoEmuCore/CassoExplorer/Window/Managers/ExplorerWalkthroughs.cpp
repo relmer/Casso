@@ -357,14 +357,14 @@ bool ExplorerWalkthroughs::IsSeen (ExplorerTopic topic) const
 //
 //  ExplorerWalkthroughs::IsAllowed
 //
-//  Whether a topic opens by itself: the general one always, the others with
-//  walkthroughs turned on.
+//  Whether a topic opens by itself: none with WalkthroughOptOut set.
+//  Otherwise the general one always, the others with walkthroughs turned on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool ExplorerWalkthroughs::IsAllowed (ExplorerTopic topic) const
 {
-    return topic == ExplorerTopic::General || m_context.prefs.autoWalkthroughs;
+    return !m_context.app.walkthroughsOff && (topic == ExplorerTopic::General || m_context.prefs.autoWalkthroughs);
 }
 
 

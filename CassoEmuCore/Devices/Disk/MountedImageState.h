@@ -3,6 +3,9 @@
 #include "Pch.h"
 #include "ImageIdentity.h"
 #include "ExternalChangePolicy.h"
+#include "BayQuestion.h"
+#include "ChangePrompt.h"
+#include "OnlyInMemoryText.h"
 
 
 
@@ -96,28 +99,18 @@ public:
 
     const PendingChange &  GetPending () const { return m_pending; }
 
+    //  When the change was found, for the question's text. It is WhileRunning
+    //  again after a mount, an eject and an answer.
+    ChangeFound  GetChangeFound () const            { return m_changeFound; }
+    void         SetChangeFound (ChangeFound found) { m_changeFound = found; }
+
     //  The change has been dealt with.
     void  ClearPending ();
 
-    //  Whether a question has been put to the user and not yet answered.
-    //
-    //  WITHOUT IT THE QUESTION WOULD BE ASKED AGAIN EVERY IDLE TICK. Asking
-    //  runs on the thread that owns disk writes and answering happens on the
-    //  one that owns the screen, so the change necessarily stays pending while
-    //  the user reads it -- and a pending change is exactly what the pick-up
-    //  path looks for.
-    bool  IsAskOutstanding  () const          { return m_askOutstanding; }
-    void  SetAskOutstanding (bool outstanding) { m_askOutstanding = outstanding; }
-
-    //  Which question was put to the user, so the answer can be read in the
-    //  terms it was asked in.
-    //
-    //  "SAVE A COPY" MEANS DIFFERENT THINGS IN DIFFERENT QUESTIONS. Answering
-    //  it about a file that has gone saves the disk and empties the drive;
-    //  there is no other question where it would do that, and an answer read
-    //  without knowing what was asked is how the wrong one gets carried out.
-    ChangeAction  GetAskedAction () const           { return m_askedAction; }
-    void          SetAskedAction (ChangeAction action) { m_askedAction = action; }
+    //  The question to the user about this disk, or a closed one. BayQuestionPoster
+    //  opens it. While it is open the change is pending, and nothing acts on it.
+    BayQuestion        &  GetQuestion ()       { return m_question; }
+    const BayQuestion  &  GetQuestion () const { return m_question; }
 
     //  The name the guest's version goes under, and whether it is there yet.
     //
@@ -139,19 +132,74 @@ public:
     bool  IsPreservedWritten  () const         { return m_preservedWritten; }
     void  SetPreservedWritten (bool written)    { m_preservedWritten = written; }
 
-    //  Whether the question standing over this bay was raised by an eject
-    //  that has not happened yet.
-    //
-    //  THE EJECT WAITS FOR THE ANSWER RATHER THAN GOING AHEAD WITHOUT ONE. A
-    //  bay whose rescue copy cannot be written has its disk only in memory,
-    //  and emptying it is what destroys that disk -- so the one moment the
-    //  user must be asked is the moment it was about to happen anyway. The
-    //  answer finishes the eject, whichever answer it is.
-    bool  IsEjectWhenAnswered  () const        { return m_ejectWhenAnswered; }
-    void  SetEjectWhenAnswered (bool ejecting)  { m_ejectWhenAnswered = ejecting; }
+    //  Whether the user has yet to get a report or a question about the copy
+    //  that was written. A later pass reports it with the reload; an eject or
+    //  a mount before that pass reports it instead.
+    bool  IsCopyUnreported    () const         { return m_isCopyUnreported; }
+    void  SetCopyUnreported   (bool unreported) { SetCopyUnreported (unreported, MemoryOnly::No); }
+
+    //  With whether the disk was only in memory before the copy, for the
+    //  report's text.
+    void        SetCopyUnreported (bool unreported, MemoryOnly memory) { m_isCopyUnreported = unreported; m_copyMemory = memory; }
+    MemoryOnly  GetCopyMemory     () const                             { return m_copyMemory; }
+
+    //  Whether the disk's file is gone, or has another program's version the
+    //  user did not choose, so the disk is only in memory although the guest
+    //  wrote nothing to it. A disk like this is saved before an eject
+    //  or a replacement. A preserved copy that was written has the disk.
+    bool  IsOnlyInMemory  () const          { return m_isOnlyInMemory && !m_preservedWritten; }
+    void  SetOnlyInMemory (bool onlyInMemory) { m_isOnlyInMemory = onlyInMemory; m_isFileLost = false; }
+
+    //  Whether the disk's file was gone, or couldn't be read as a disk, when
+    //  Casso last checked. It selects the text of a message, and no save
+    //  depends on it.
+    bool  IsFileLost  () const    { return m_isFileLost && !m_preservedWritten; }
+    void  SetFileLost (bool lost) { m_isFileLost = lost; }
+
+    //  Whether the file has writes from later in the machine's history than
+    //  the disk, so the disk's flush goes to a new file.
+    bool  IsFileNewer  () const       { return m_isFileNewer; }
+    void  SetFileNewer (bool isNewer) { m_isFileNewer = isNewer; }
+
+    //  Whether the disk is the older one because its history couldn't be
+    //  replayed. It selects the text of a report.
+    bool  IsHistoryCut  () const     { return m_isHistoryCut; }
+    void  SetHistoryCut (bool isCut) { m_isHistoryCut = isCut; }
 
     //  A copy under this name is no longer this bay's concern.
     void  ClearPreserved ();
+
+    //  The pending change, the question about it and the copy's name are
+    //  cleared, for a retained disk out of its bay with no dialog up for it.
+    void  ClearQuestion ();
+
+    //  The recovery copy this mount wrote for writes its format cannot store,
+    //  and what it was written from: the image, its track generations, and the
+    //  copy file's identity once written.
+    const std::string    & GetRecoveryPath     () const { return m_recoveryPath; }
+    const ImageIdentity  & GetRecoveryIdentity () const { return m_recoveryIdentity; }
+    bool                   IsRecoveryCurrent   (uint64_t imageId, const std::vector<uint64_t> & generations) const;
+    void                   SetRecovery         (const std::string &           path,
+                                                uint64_t                      imageId,
+                                                const std::vector<uint64_t> & generations,
+                                                const ImageIdentity &         identity);
+
+    //  Whether a save failure nobody asked for is news: a recovery copy at a
+    //  path not reported yet, or, with no copy, the first plain failure. An
+    //  empty `recoveryPath` is a plain failure.
+    bool  ShouldReportSaveFailure (const std::string & recoveryPath) const;
+    void  MarkSaveFailureReported (const std::string & recoveryPath);
+    bool  IsPlainFailureReported  () const { return m_isPlainFailureReported; }
+    bool  IsSaveFailureReported   () const;
+
+    //  The file the user discards this disk's changes for. A mount of it goes
+    //  ahead with no save.
+    const std::string &  GetDiscardedFor () const                   { return m_discardedFor; }
+    void                 SetDiscardedFor (const std::string & path) { m_discardedFor = path; }
+
+    //  The session was saved, or replaced: the copy and both reports are
+    //  forgotten.
+    void  ClearRecovery ();
 
     //  Gives back a preserved name that was reserved and never used.
     //
@@ -177,13 +225,26 @@ public:
     static std::string  GetDirectory (const std::string & path);
 
 private:
-    ImageIdentity  m_identity;
-    PendingChange  m_pending;
-    bool           m_mounted           = false;
-    bool           m_watching          = false;
-    bool           m_askOutstanding    = false;
-    ChangeAction   m_askedAction       = ChangeAction::Ignore;
-    std::string    m_preservedPath;
-    bool           m_preservedWritten  = false;
-    bool           m_ejectWhenAnswered = false;
+    ImageIdentity     m_identity;
+    PendingChange     m_pending;
+    bool              m_mounted           = false;
+    bool              m_watching          = false;
+    BayQuestion       m_question;
+    std::string       m_preservedPath;
+    bool              m_preservedWritten  = false;
+    bool              m_isCopyUnreported  = false;
+    bool              m_isOnlyInMemory    = false;
+    bool              m_isFileLost        = false;
+    bool              m_isFileNewer       = false;
+    bool              m_isHistoryCut      = false;
+    MemoryOnly        m_copyMemory        = MemoryOnly::No;
+    ChangeFound       m_changeFound       = ChangeFound::WhileRunning;
+
+    std::string            m_recoveryPath;
+    ImageIdentity          m_recoveryIdentity;
+    uint64_t               m_recoveryImageId        = 0;
+    std::vector<uint64_t>  m_recoveryGenerations;
+    std::string            m_reportedRecoveryPath;
+    std::string            m_discardedFor;
+    bool                   m_isPlainFailureReported = false;
 };

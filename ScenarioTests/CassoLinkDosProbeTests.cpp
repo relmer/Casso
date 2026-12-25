@@ -62,15 +62,14 @@ public:
         //  typed.
         Rig()
         {
-            machine.SetVideoTiming (std::make_unique<VideoTiming>());
-            machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+            machine.EnsureVideoTiming();
             machine.PowerCycle();
 
             AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "master.dsk", DiskFormat::Dsk, GuestSession::RequireDos33Master()));
             SharedBoot::Boot (machine, L"DOS 3.3's master");
 
             InProcessByteStream::CreatePair (machineEnd, pcEnd);
-            Assert::AreEqual (S_OK, machine.AttachSerialStream (kPort, machineEnd));
+            Assert::AreEqual (S_OK, machine.GetConnectors().AttachSerialStream (kPort, machineEnd));
 
             Type ("IN#2\r");
             Type ("\x01" "14B");
@@ -81,7 +80,7 @@ public:
             for (size_t i = 0; text[i] != '\0'; i++)
             {
                 machine.GetRefs().iieKeyboard->PressKey ((Byte) text[i]);
-                machine.RunCycles (kKeyCycles);
+                machine.GetRunner().RunCycles (kKeyCycles);
             }
         }
 
@@ -94,10 +93,10 @@ public:
                 for (size_t at = std::min (dropped, line.size()); at < line.size(); at++)
                 {
                     AssertSucceeded (pcEnd->Write (reinterpret_cast<const Byte *> (line.data() + at), 1));
-                    machine.RunCycles (kCharCycles);
+                    machine.GetRunner().RunCycles (kCharCycles);
                 }
 
-                machine.RunCycles (kLineCycles);
+                machine.GetRunner().RunCycles (kLineCycles);
             }
         }
 
@@ -118,7 +117,7 @@ public:
                     return spent;
                 }
 
-                machine.RunCycles (kStepCycles);
+                machine.GetRunner().RunCycles (kStepCycles);
                 spent += kStepCycles;
             }
 
@@ -192,7 +191,7 @@ public:
 
         rig.Send ({ std::begin (CassoLinkConnector::kPromptProbe), std::end (CassoLinkConnector::kPromptProbe) }, kDropped);
         AssertReadyInTime (rig.AwaitReady (kProbeWait), kProbeWait, L"the probe with characters missing");
-        rig.machine.RunCycles (kLineCycles);
+        rig.machine.GetRunner().RunCycles (kLineCycles);
 
         rig.Send (Rig::ProbeLines());
         AssertReadyInTime (rig.AwaitReady (kProbeWait), kProbeWait, L"the probe");

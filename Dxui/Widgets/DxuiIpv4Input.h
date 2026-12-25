@@ -38,7 +38,6 @@ public:
     //  Text that isn't an IPv4 address or the start of one empties the field.
     void  SetText        (const std::wstring & text) override;
     void  PasteText      (std::wstring ins) override;
-    bool  OnKey          (WPARAM vk) override;
     bool  OnChar         (wchar_t ch) override;
     void  OnFocusChanged (bool focused) override;
     bool  IsOverstrike   () const override { return m_overstrike; }
@@ -50,9 +49,10 @@ public:
     bool  IsComplete () const;
 
 protected:
-    void          DeleteSelection () override;
-    std::wstring  GetDisplayText  () const override;
-    size_t        GetDisplayIndex (size_t index) const override;
+    bool          OnKeyWithModifiers (WPARAM vk, bool shift, bool ctrl, bool alt) override;
+    void          DeleteSelection    () override;
+    std::wstring  GetDisplayText     () const override;
+    size_t        GetDisplayIndex    (size_t index) const override;
 
 private:
     static bool  IsOctet     (const std::wstring & digits);

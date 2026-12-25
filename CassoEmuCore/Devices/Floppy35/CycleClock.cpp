@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 #include "Devices/Floppy35/CycleClock.h"
 
 
@@ -17,10 +19,11 @@ static constexpr uint64_t  s_kNsPerSec = 1'000'000'000;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CycleClock::SetSource (const uint64_t * cycles, uint32_t clockHz)
+void CycleClock::SetSource (const uint64_t * cycles, uint32_t clockHz, const uint64_t * stateCycles)
 {
-    m_cycles = cycles;
-    m_hz     = clockHz;
+    m_cycles      = cycles;
+    m_stateCycles = stateCycles;
+    m_hz          = clockHz;
 
     Restart();
 }
@@ -59,8 +62,7 @@ void CycleClock::Restart()
 
 uint64_t CycleClock::GetNowNs()
 {
-    uint64_t  cycles  = GetCycles();
-    uint64_t  elapsed = 0;
+    uint64_t  cycles = GetCycles();
 
 
 
@@ -71,12 +73,80 @@ uint64_t CycleClock::GetNowNs()
     }
 
     m_lastCycles = cycles;
-    elapsed      = cycles - m_epochCycles;
-
-    if (m_hz != 0)
-    {
-        m_lastNs = std::max (m_lastNs, m_epochNs + elapsed / m_hz * s_kNsPerSec + elapsed % m_hz * s_kNsPerSec / m_hz);
-    }
+    m_lastNs     = std::max (m_lastNs, GetTimeAt (cycles));
 
     return m_lastNs;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetTimeAt
+//
+//  The Apple's time in nanoseconds at a cycle count in the current epoch.
+//  With no clock rate, the time doesn't move past the epoch's start.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t CycleClock::GetTimeAt (uint64_t cycles) const
+{
+    uint64_t  elapsed = cycles - m_epochCycles;
+
+
+
+    if (m_hz == 0)
+    {
+        return m_epochNs;
+    }
+
+    return m_epochNs + elapsed / m_hz * s_kNsPerSec + elapsed % m_hz * s_kNsPerSec / m_hz;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CycleClock::SaveState (StateWriter & writer) const
+{
+    writer.WriteUInt64 (m_counted);
+    writer.WriteUInt64 (m_epochCycles);
+    writer.WriteUInt64 (m_epochNs);
+    writer.WriteUInt64 (GetStateCycles() - m_lastCycles);
+    writer.WriteUInt64 (m_lastNs - GetTimeAt (m_lastCycles));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CycleClock::LoadState (StateReader & reader)
+{
+    uint64_t  cyclesAgo   = 0;
+    uint64_t  nsPastCount = 0;
+
+
+
+    reader.ReadUInt64 (m_counted);
+    reader.ReadUInt64 (m_epochCycles);
+    reader.ReadUInt64 (m_epochNs);
+    reader.ReadUInt64 (cyclesAgo);
+    reader.ReadUInt64 (nsPastCount);
+
+    m_lastCycles = GetStateCycles() - cyclesAgo;
+    m_lastNs     = GetTimeAt (m_lastCycles) + nsPastCount;
 }

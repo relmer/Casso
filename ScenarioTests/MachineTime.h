@@ -54,7 +54,7 @@ public:
         while (!isReady() && !stop.stop_requested() && GetMs (machine) < deadline)
         {
             lock.unlock();
-            machine.RunCycles (sliceCycles);
+            machine.GetRunner().RunCycles (sliceCycles);
             lock.lock();
         }
     }

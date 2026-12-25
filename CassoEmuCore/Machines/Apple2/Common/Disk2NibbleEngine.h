@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Core/IMachineState.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/FluxTrack.h"
 
@@ -63,7 +64,7 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class Disk2NibbleEngine : public IPendingWriteOwner
+class Disk2NibbleEngine : public IMachineState, public IPendingWriteOwner
 {
 public:
     static constexpr int   kCyclesPerBit = 4;
@@ -96,13 +97,14 @@ public:
 
     bool    IsMotorOn       () const { return m_motorOn; }
     bool    IsWriteMode     () const { return m_writeMode; }
+    bool    IsWriting       () const;
     int     GetCurrentTrack () const { return m_currentTrack; }
     size_t  GetBitPosition  () const { return m_bitPos; }
     int     GetReadLagCells () const { return m_readLagCells; }
 
-    // Lifetime nibble I/O counters surfaced to the UI status-bar
-    // tooltip. The read counter increments once per assembled nibble
-    // (LSS "byte ready" rising edge); the write counter increments on
+    // Lifetime nibble I/O counters, read on the CPU thread by the drive
+    // status publisher. The read counter increments once per assembled
+    // nibble (LSS "byte ready" rising edge); the write counter increments on
     // each CPU latch write while in write mode.
     uint64_t  GetReadNibbles  () const { return m_readNibbles; }
     uint64_t  GetWriteNibbles () const { return m_writeNibbles; }
@@ -112,6 +114,34 @@ public:
     // ReadLatch but const and counter-free.
     uint8_t    PeekReadLatch() const { return m_readLatch; }
 
+    // The latch after cpuCycles more cycles of reading, worked out on a copy
+    // of the engine, so the drive itself does not move: the debugger's peek.
+    // Only for a drive that is not writing.
+    uint8_t    PeekLatchAfter (uint32_t cpuCycles) const;
+
+    // A copy for peeks, with no write open, so nothing it does is written to
+    // the image; and the copy run on by cpuCycles more cycles of reading. A copy
+    // run on twice is where one run on by the sum is. Only for a drive that
+    // is not writing.
+    Disk2NibbleEngine  MakePeekCopy    () const;
+    void               AdvancePeekCopy (uint32_t cpuCycles);
+
+    // Moves a peek copy's head on by up to cpuCycles without running the
+    // sequencer, and returns the cycles it moved. The sequencer's state is
+    // then stale, so the copy must be run on before its latch is read.
+    uint64_t           SkipPeekCopy    (uint64_t cpuCycles);
+
+    // Whether the drive is where `other` is, in everything a run on from
+    // there reads: its disk, track, motor and modes, the bit under the head,
+    // the sequencer and its latch, and the weak-bit generator.
+    bool               IsSameReadState (const Disk2NibbleEngine & other) const;
+
+    // The next `count` nibbles the latch will assemble, read on a copy of the
+    // engine, so the drive and its latch do not move; isRandom is set when
+    // any bit came from the rule for long runs without a transition. Fewer
+    // come back when the disk does not turn. Only for a drive not writing.
+    void       PeekNibbles (int count, std::vector<Byte> & outNibbles, bool & outIsRandom) const;
+
     void     Tick       (uint32_t cpuCycles);
     uint8_t  ReadLatch  ();
     void     WriteLatch (uint8_t value);
@@ -120,8 +150,8 @@ public:
     // sequencer: returns 1 when the read head finds a transition in the
     // cell, and with `isWriting` writes `bit` to it instead. A flux track
     // moves on by the cell's eight sequencer clocks.
-    uint8_t  StepCell         (bool isWriting, uint8_t bit);
-    void     CountReadNibble  () { m_readNibbles++; }
+    uint8_t    StepCell        (bool isWriting, uint8_t bit);
+    void       CountReadNibble () { m_readNibbles++; }
 
     // Passive-watcher hook: returns true exactly once per fully-
     // assembled MSB-set nibble. ReadLatch is a pure sample with no
@@ -136,11 +166,32 @@ public:
     // signal. Does NOT affect ReadLatch's CPU-visible value.
     bool       ConsumeFreshNibble (uint8_t & outNibble);
 
-    // Puts any write the drive is in the middle of on a flux track into the
-    // track now. A write to a flux track is held until it ends -- write mode
-    // off, a step, motor off, a disk change -- and a flush has to end it
-    // first or it would save the track without it.
+    // IMachineState: head position, motor and Q6/Q7 as last pushed in, the bit
+    // cursor, the sequencer registers, the head window, the weak-bit generator,
+    // the nibble counters, the flux timeline, any write held for a flux
+    // track, the cells read since the last read lag clock, the stretch a
+    // write has covered so far, for the trim as it ends, and the direction of
+    // the last step, for what an erased track reads. The read lag itself
+    // is wiring. The disk pointer is wiring and is not saved, so the media must
+    // be loaded before this, which checks the bit cursor against the track
+    // under the head.
+    HRESULT    SaveState (StateWriter & writer) const override;
+    HRESULT    LoadState (StateReader & reader) override;
+
+    static constexpr uint32_t  kStateTag           = IMachineState::MakeTag ('D', '2', 'E', 'N');
+    static constexpr uint16_t  kStateVersion       = 7;
+    static constexpr uint16_t  kLagStateVersion    = 4;   // the first with the read lag's cell count
+    static constexpr uint16_t  kTrimStateVersion   = 5;   // the first with the stretch a write covered
+    static constexpr uint16_t  kStepStateVersion   = 6;   // the first with the direction of the last step
+    static constexpr uint16_t  kUnitStateVersion   = 7;   // the first with a flux write's start in 1/45-tick units
+    static constexpr uint16_t  kOldestStateVersion = 2;   // version 1 was never released
+
+    // Puts the changes of the open write in the image, if there is one: the
+    // cells written to a flux track are spliced into it, and the tracks beside
+    // the write are trimmed. DiskImage calls the first before a save, and the
+    // second, which also ends the write, before an eject or a reload.
     void       CommitPendingWrite() override;
+    void       EndPendingWrite   () override;
 
     // Diagnostic / test peek at the flux timeline, in 1/45-tick units.
     uint64_t  GetFluxTime           () const { return m_fluxNow; }
@@ -225,9 +276,17 @@ private:
     };
 
     void     StepLss            ();
+
+    //  StepLss's steps: the read pulse for this clock, the sequencer's
+    //  command and next state, and the bit cell's write and head motion.
+    uint8_t  SampleReadPulse    (bool readClock, bool hasTrack);
+    void     RunSequencer       (uint8_t pulse);
+    void     StepBitCell        (bool hasTrack);
+
     uint8_t  ApplyHeadWindow    (uint8_t inBit);
     uint8_t  NextFakeBit        ();
     void     ResolveSlot        ();
+    void     FindSlot           (bool canReadBeside);
     void     RefreshSlot        ();
     void     PlaceHead          (double angle);
     void     SeekFlux           (double angle);
@@ -236,7 +295,34 @@ private:
     void     PrepareWrite       ();
     void     NoteWrittenCell    ();
     void     TrimNeighbors      ();
+    void     EndTrim            ();
+    void     SpliceWrite        ();
+    bool     IsWriteOpen        () const { return m_burstActive || m_trimCells > 0; }
+    void     SettleSlot         ();
 
+    // The flux playback and held-write fields of a saved state, read and
+    // checked before any of them is committed.
+    struct SavedFlux
+    {
+        uint64_t           now            = 0;
+        uint64_t           due            = 0;
+        uint64_t           lastPulse      = 0;
+        uint64_t           revUnits       = 0;
+        FluxTrack::Cursor  cursor;
+        uint64_t           pulseClock     = 0;
+        uint64_t           pulseCount     = 0;
+        bool               burstActive    = false;
+        int                burstSlot      = -1;
+        uint64_t           burstStart     = 0;
+        vector<uint8_t>    burstBits;
+    };
+
+    void            WriteFluxState (StateWriter & writer) const;
+    static HRESULT  ReadFluxState  (StateReader & reader, SavedFlux & outFlux);
+    HRESULT         CheckFluxState (const SavedFlux & flux) const;
+    bool            IsOnFluxTrack  (const SavedFlux & flux, int slot) const;
+    void            ApplyFluxState (SavedFlux & flux, bool isSlotBeside);
+protected:
     DiskImage *  m_disk          = nullptr;
     int          m_currentTrack  = 0;
     int          m_lastStep      = 0;        // 1 after a step up, -1 after a step down
@@ -305,9 +391,10 @@ private:
     uint64_t           m_fluxPulseClock = 0;
     uint64_t           m_fluxPulseCount = 0;
 
-    // A write to a flux track, held until it ends.
+    // A write to a flux track. It is spliced into the track when it ends. The
+    // start is in 1/45-tick units.
     bool               m_burstActive    = false;
     int                m_burstSlot      = -1;
-    uint64_t           m_burstStartTick = 0;
+    uint64_t           m_burstStart     = 0;
     vector<uint8_t>    m_burstBits;
 };

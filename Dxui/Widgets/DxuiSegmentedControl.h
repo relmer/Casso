@@ -51,6 +51,9 @@ public:
     void  SetOnChange (ChangeFn fn) { m_change = std::move (fn); }
     void  SetFocused  (bool focused) { m_focused = focused; }
 
+    // The control the Tab order places this one just ahead of.
+    void  SetTabAnchor (const IDxuiControl * anchor) { m_tabAnchor = anchor; }
+
     // Whether a selection slides the pill; seeded from the system's
     // animation setting.
     void  SetAnimationsEnabled (bool on) { m_animationsEnabled = on; }
@@ -78,14 +81,15 @@ public:
     //
     //  IDxuiControl overrides
     //
-    void                Layout            (const RECT & boundsDip, const DxuiDpiScaler & scaler) override;
-    void                Paint             (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
-    bool                OnMouse           (const DxuiMouseEvent & ev) override;
-    bool                OnKey             (const DxuiKeyEvent   & ev) override;
-    void                OnFocusChanged    (bool focused) override { SetFocused (focused); }
-    void                Tick              (int64_t nowMs) override;
-    std::wstring        GetAccessibleName () const override;
-    DxuiAccessibleRole  GetAccessibleRole () const override { return DxuiAccessibleRole::TabStrip; }
+    void                  Layout            (const RECT & boundsDip, const DxuiDpiScaler & scaler) override;
+    void                  Paint             (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
+    bool                  OnMouse           (const DxuiMouseEvent & ev) override;
+    bool                  OnKey             (const DxuiKeyEvent   & ev) override;
+    void                  OnFocusChanged    (bool focused) override { SetFocused (focused); }
+    const IDxuiControl  * GetTabAnchor      () const override { return m_tabAnchor; }
+    void                  Tick              (int64_t nowMs) override;
+    std::wstring          GetAccessibleName () const override;
+    DxuiAccessibleRole    GetAccessibleRole () const override { return DxuiAccessibleRole::TabStrip; }
 
 private:
     void   Commit          (int newIndex);
@@ -108,6 +112,7 @@ private:
     int                        m_hover             = -1;
     int                        m_pressed           = -1;
     bool                       m_focused           = false;
+    const IDxuiControl       * m_tabAnchor         = nullptr;
     bool                       m_animationsEnabled = true;
     bool                       m_isSliding         = false;
     float                      m_pillPos           = 0.0f;

@@ -12,7 +12,7 @@
 class MemoryBus;
 class Microcode;
 struct AddressNameTables;
-struct DisassembledLine;
+struct DisassembledInstruction;
 enum class VolumeKind;
 struct ApplesoftListingError;
 
@@ -425,7 +425,7 @@ private:
     static const Microcode  * GetNmosTable   ();
     static const Microcode  * GetCmosTable   ();
 
-    static void  AddRelocationLines (std::span<const Byte> trailer, Word origin, Word end, std::vector<DisassembledLine> & ioLines);
+    static void  AddRelocationLines (std::span<const Byte> trailer, Word origin, Word end, std::vector<DisassembledInstruction> & ioLines);
 
     //  The MLI's entry, on ProDOS's global page.
     static constexpr Word          s_kMliEntry = 0xBF00;

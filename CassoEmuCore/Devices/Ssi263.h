@@ -2,6 +2,11 @@
 
 #include "Pch.h"
 
+#include "Core/IMachineState.h"
+
+struct DiagnosticsSnapshot;
+struct DiagnosticsSoundVoice;
+
 
 
 
@@ -107,7 +112,7 @@ struct Ssi263PhonemeSpec
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class Ssi263
+class Ssi263 : public IMachineState
 {
 public:
     static constexpr Byte    kRegCount    = 5;
@@ -120,6 +125,7 @@ public:
     static constexpr Byte    kRegFilterFreq      = 4;
 
     static constexpr Byte    kPhonemeMask   = 0x3F;
+    static constexpr Byte    kPausePhoneme  = 0x00;
     static constexpr Byte    kPhonemeCount  = 64;
     static constexpr Byte    kDurationShift = 6;
 
@@ -191,12 +197,42 @@ public:
 
     static Byte  SelectRegister (Byte address);
 
+    // The phoneme's datasheet name and example word, as in "IU (you)".
+    static const char *  GetPhonemeName (Byte phoneme);
+
+    // The debugger panel's rows: the registers decoded.
+    void    AppendDiagnostics (const std::string & title, DiagnosticsSnapshot & snapshot) const;
+
+    // A sound board's view of this chip. Each call starts the scope's capture
+    // again for kScopeCaptureSeconds, so it stops after the panel closes.
+    void    AppendSoundBoard  (DiagnosticsSoundVoice & out) const;
+    bool    IsScopeCapturing  () const { return m_scopeSamplesLeft > 0; }
+
+    // The audio source's silent samples, which skip GenerateSample.
+    void    CaptureSilence    (uint32_t samples);
+
+    static constexpr size_t  kScopeSamples        = 1024;
+    static constexpr int     kScopeCaptureSeconds = 2;
+    static constexpr int     kRecentCount         = 256;
+
     // Nominal vocal-tract filter clock; the filter register scales formants
     // relative to it, changing "voice type" as the datasheet describes.
     static constexpr double  kNominalFilterHz = 20000.0;
 
+    // IMachineState: the registers, the latched mode, A/R, the phoneme countdown
+    // and the recent phonemes; not the synthesis, which the host's audio thread
+    // advances (see SaveState). XCK, the tick clock, the host sample rate and
+    // the formant table are configuration and are not saved.
+    HRESULT  SaveState (StateWriter & writer) const override;
+    HRESULT  LoadState (StateReader & reader) override;
+
+    static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('S', 'S', 'I', ' ');
+    static constexpr uint16_t  kStateVersion = 4;
+
 private:
+    void    CaptureScope        (float sample);
     double  GetTickClockHz      () const { return (m_tickClockHz > 0.0) ? m_tickClockHz : m_xckHz; }
+    double  GetFormantScale     () const;
 
     void    LatchMode           ();
     void    BeginPhoneme        ();
@@ -208,6 +244,7 @@ private:
     float   ResonateFricative   (float input, double centerHz);
 
     static bool  HasAnySource   (const Ssi263PhonemeSpec & spec);
+    static void  SkipSynthesis  (StateReader & reader);
 
     const Ssi263PhonemeSpec &  GetActiveSpec () const;
 
@@ -223,6 +260,24 @@ private:
     // device rate (see s_kSourceBreakHz). Set by SetSampleRate.
     float      m_sourcePole   = 0.0065f;
 
+    // The scope, a ring of kScopeSamples, made on first use since only an open
+    // panel has a use for it.
+    mutable std::vector<float>  m_scope;
+    mutable int64_t             m_scopeSamplesLeft = 0;
+    size_t                      m_scopeAt          = 0;
+
+protected:
+    // The phonemes started, a ring.
+    struct RecentPhoneme
+    {
+        Byte   code    = 0;
+        float  seconds = 0.0f;
+    };
+
+    std::array<RecentPhoneme, kRecentCount>  m_recent      = {};
+    int                                      m_recentAt    = 0;
+    int                                      m_recentCount = 0;
+
     Byte       m_reg[kRegCount] = {};
 
     // Mode latched on the CTL one-to-zero transition, from the DR bits as they
@@ -237,9 +292,11 @@ private:
     double     m_phonemeCycles = 0.0;
     bool       m_sounding      = false;
 
+private:
     // Acoustic table in force; the built-in set unless replaced.
     const Ssi263PhonemeSpec *   m_formants = nullptr;
 
+protected:
     // Formant glide state: current center frequencies easing toward the
     // active phoneme's targets at the articulation rate.
     double     m_fCur[3] = { 0.0, 0.0, 0.0 };

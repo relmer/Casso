@@ -1,12 +1,15 @@
 #include "Pch.h"
+#include "Shell/Components/ShellInput.h"
+#include "Ui/Dialogs/DialogDefinition.h"
 
 #include "Core/ThreadName.h"
-
 #include "WindowCommandManager.h"
 
 #include "Config/WindowPlacementProfile.h"
 #include "Devices/Tape/TapeImageLoader.h"
 #include "Shell/EmulatorShell.h"
+#include "Devices/Disk/DriveStatus.h"
+#include "Shell/ShellDebugger.h"
 #include "Shell/ClipboardManager.h"
 #include "Shell/DiskMenuRule.h"
 #include "Shell/Components/ShellWindow.h"
@@ -46,8 +49,21 @@
 #include "CassoExplorer/Model/KnownFolderStore.h"
 #include "CassoExplorer/Model/LaunchCommand.h"
 #include "Config/Win32FileSystem.h"
+#include "Core/LongPath.h"
 #include "Core/PathResolver.h"
 #include "Seams/Win32ProcessLauncher.h"
+#include "Ui/Chrome/TapeDeckWidget.h"
+
+
+
+
+
+//  A command's case in a handler's switch. While IsHandled probes, the case
+//  returns before its body, so a command with a case is found without
+//  running it. In a group of labels with one body, write the macro for the
+//  last label only and plain case labels for the others, so no statement
+//  falls through into the next label.
+#define COMMAND_CASE(id)  case id: if (m_isProbing) { return true; }
 
 
 
@@ -122,266 +138,6 @@ std::wstring  WindowCommandManager::FormatSystemError (HRESULT hr)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  HrFromSpoolResult
-//
-//  StartPage / EndPage / EndDoc report failure as a return value <= 0 using
-//  the SP_* family, and frequently do NOT set GetLastError -- which is how a
-//  print failure used to degrade to "Unspecified error" (or worse: CWRF's
-//  HRESULT_FROM_WIN32(0) == S_OK, a silent false success). Map the result to
-//  an honest HRESULT: a user abort (the Print-to-PDF Save-As cancel can
-//  surface mid-job on modern Windows, not just at StartDoc) becomes
-//  HRESULT_FROM_WIN32 (ERROR_CANCELLED), which names itself at the call
-//  site; disk-full / out-of-memory get their real codes; anything else uses
-//  GetLastError when present and only degrades to E_FAIL when the driver
-//  reported nothing at all.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT WindowCommandManager::HrFromSpoolResult (int ret, const wchar_t * call, int pageIx)
-{
-    HRESULT   hr  = S_OK;
-    DWORD     gle = ::GetLastError();   // capture before logging can clobber it
-
-
-
-    if (ret <= 0)
-    {
-        if      (ret == SP_USERABORT)                                    { hr = HRESULT_FROM_WIN32 (ERROR_CANCELLED); }
-        else if (ret == SP_APPABORT)                                     { hr = E_ABORT;                              }
-        else if (ret == SP_OUTOFDISK)                                    { hr = HRESULT_FROM_WIN32 (ERROR_DISK_FULL); }
-        else if (ret == SP_OUTOFMEMORY)                                  { hr = E_OUTOFMEMORY;                        }
-        else if (gle == ERROR_CANCELLED || gle == ERROR_PRINT_CANCELLED) { hr = HRESULT_FROM_WIN32 (ERROR_CANCELLED); }
-        else if (gle != 0)                                               { hr = HRESULT_FROM_WIN32 (gle);             }
-        else                                                             { hr = E_FAIL;                               }
-    }
-
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  PrimeDefaultPrinterDriver
-//
-//  Load ("prime") the default printer's driver on a short-lived no-COM (MTA)
-//  thread. v4 / XPS print drivers -- notably Microsoft Print to PDF -- create
-//  their device context through cross-process COM that aborts with 995
-//  (ERROR_OPERATION_ABORTED) when first touched from our STA UI thread at
-//  Medium integrity, yet succeeds from an MTA thread. Doing one MTA CreateDC
-//  loads the driver so a subsequent PrintDlg on the UI thread creates its DC
-//  normally. PD_RETURNDEFAULT gives us the default printer with no UI and no
-//  DC of its own. Best-effort; any failure is ignored (the real path still
-//  has its own fallback).
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void  WindowCommandManager::PrimeDefaultPrinterDriver()
-{
-    PRINTDLGW   def = {};
-
-
-
-    def.lStructSize = sizeof (def);
-    def.Flags       = PD_RETURNDEFAULT | PD_NOPAGENUMS | PD_NOSELECTION;
-
-    if (PrintDlgW (&def) && def.hDevNames != nullptr)
-    {
-        std::wstring       driver;
-        std::wstring       device;
-        const DEVNAMES *   dnp = (const DEVNAMES *) GlobalLock (def.hDevNames);
-
-        if (dnp != nullptr)
-        {
-            const wchar_t *  b = (const wchar_t *) dnp;
-            driver = b + dnp->wDriverOffset;
-            device = b + dnp->wDeviceOffset;
-            GlobalUnlock (def.hDevNames);
-        }
-
-        std::thread ([driver, device] ()
-        {
-            HRESULT  hrName = ThreadName::SetForCurrentThread (L"Casso printer probe");
-
-            IGNORE_RETURN_VALUE (hrName, S_OK);
-            HDC  h = CreateDCW (driver.c_str(), device.c_str(), nullptr, nullptr);
-            if (h != nullptr) { DeleteDC (h); }
-        }).join();
-    }
-
-    if (def.hDevMode  != nullptr) { GlobalFree (def.hDevMode); }
-    if (def.hDevNames != nullptr) { GlobalFree (def.hDevNames); }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  CreateDcFromDevNames
-//
-//  Build a printer DC from the DEVNAMES + DEVMODE the print dialog returned,
-//  when PrintDlg's own PD_RETURNDC came back null (a v4 driver flaking on the
-//  STA UI thread). Created on a plain (no-COM / MTA) thread for the same
-//  reason priming works -- an STA CreateDC aborts (995) where an MTA one
-//  succeeds. NULL port: the Print-to-PDF file prompt belongs at StartDoc, not
-//  DC creation. Returns null only if the names are missing or CreateDC fails.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HDC  WindowCommandManager::CreateDcFromDevNames (const PRINTDLGW & pd)
-{
-    std::wstring                 driver;
-    std::wstring                 device;
-    std::vector<unsigned char>   devmode;
-    HDC                          hdc = nullptr;
-
-
-
-    // The driver / device names are mandatory: without them there is nothing
-    // to hand CreateDC. Note the GlobalUnlock is paired inside the same
-    // branch that locked -- a bare return between the two would leak the lock.
-    if (pd.hDevNames != nullptr)
-    {
-        const DEVNAMES *  dn = (const DEVNAMES *) GlobalLock (pd.hDevNames);
-
-        if (dn != nullptr)
-        {
-            const wchar_t *  base = (const wchar_t *) dn;
-
-            driver = base + dn->wDriverOffset;
-            device = base + dn->wDeviceOffset;
-            GlobalUnlock (pd.hDevNames);
-        }
-    }
-
-    // Copy the (variable-length) DEVMODE so the worker thread owns stable
-    // memory independent of the caller's global handle lock.
-    if (!device.empty() && pd.hDevMode != nullptr)
-    {
-        const DEVMODEW *  dm = (const DEVMODEW *) GlobalLock (pd.hDevMode);
-
-        if (dm != nullptr)
-        {
-            const unsigned char *  p  = (const unsigned char *) dm;
-            size_t                 sz = (size_t) dm->dmSize + dm->dmDriverExtra;
-
-            devmode.assign (p, p + sz);
-            GlobalUnlock (pd.hDevMode);
-        }
-    }
-
-    // A null DEVMODE is fine (driver defaults); an empty device name is not.
-    if (!device.empty())
-    {
-        std::thread ([&] ()
-        {
-            const DEVMODEW *  dmp    = devmode.empty() ? nullptr : (const DEVMODEW *) devmode.data();
-            HRESULT           hrName = ThreadName::SetForCurrentThread (L"Casso printer probe");
-
-            IGNORE_RETURN_VALUE (hrName, S_OK);
-
-            hdc = CreateDCW (driver.c_str(), device.c_str(), nullptr, dmp);
-        }).join();
-    }
-
-    return hdc;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BlitRgbaToDc
-//
-//  Blit an R,G,B,A image onto a printer HDC. The strip is scaled to fit the
-//  page WIDTH (uniform scale, aspect preserved) and top-aligned so the
-//  fanfold continues downward across page breaks. Fitting to width -- not
-//  min(width,height) -- is deliberate: the strip width is identical on every
-//  page, so a width fit gives every page the same horizontal scale and left
-//  edge. A min() fit would height-limit full pages but width-limit the short
-//  last page, scaling their columns differently and misaligning page-to-page.
-//  GDI DIBs are BGRA, so the channels are swapped into a scratch buffer.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT WindowCommandManager::BlitRgbaToDc (HDC hdc, const RgbaImage & img, int pageW, int pageH, int outputDpi)
-{
-    HRESULT                    hr    = S_OK;
-    vector<Byte>               bgra;
-    BITMAPINFO                 bmi   = {};
-    size_t                     count = 0;
-    size_t                     i     = 0;
-    PrintPagination::PageFit   fit;
-    int                        destW = 0;
-    int                        destH = 0;
-    int                        blit  = 0;
-
-
-
-    CBR (img.width > 0 && img.height > 0);
-    CBR (pageW > 0 && pageH > 0);
-
-    count = (size_t) img.width * img.height;
-    bgra.resize (count * 4);
-    for (i = 0; i < count; i++)
-    {
-        bgra[i * 4 + 0] = img.rgba[i * 4 + 2];   // B
-        bgra[i * 4 + 1] = img.rgba[i * 4 + 1];   // G
-        bgra[i * 4 + 2] = img.rgba[i * 4 + 0];   // R
-        bgra[i * 4 + 3] = img.rgba[i * 4 + 3];   // A
-    }
-
-    // Fit a FULL page to the printable height, capped by width, at one uniform
-    // scale (device pixels, so the output dpi is the box's vertical unit). The
-    // shared fanfold fit, so classic print, modern print and preview all agree.
-    fit   = PrintPagination::FitFullPageToBox ((double) img.width, (double) img.height,
-                                               (double) pageW, (double) pageH, (double) outputDpi);
-    destW = (std::max) (1, (int) (img.width  * fit.scale));
-    destH = (std::max) (1, (int) (img.height * fit.scale));
-
-    bmi.bmiHeader.biSize        = sizeof (BITMAPINFOHEADER);
-    bmi.bmiHeader.biWidth       = img.width;
-    bmi.bmiHeader.biHeight      = -img.height;   // negative == top-down
-    bmi.bmiHeader.biPlanes      = 1;
-    bmi.bmiHeader.biBitCount    = 32;
-    bmi.bmiHeader.biCompression = BI_RGB;
-
-    SetStretchBltMode (hdc, HALFTONE);
-    SetBrushOrgEx     (hdc, 0, 0, nullptr);
-
-    // Failure is GDI_ERROR (-1 as an int) *or* zero scan lines copied (the
-    // destination always spans >= 1 line, so a genuine success copies at
-    // least one) -- blit <= 0 covers both. GDI often reports these with
-    // GetLastError()==0; CWRF would turn that into HRESULT_FROM_WIN32(0)
-    // == S_OK -- a silent false success -- so fall back to E_FAIL
-    // explicitly when there is no error code to keep.
-    blit = StretchDIBits (hdc,
-                          (pageW - destW) / 2, 0, destW, destH,
-                          0, 0, img.width, img.height,
-                          bgra.data(), &bmi, DIB_RGB_COLORS, SRCCOPY);
-    if (blit <= 0)
-    {
-        DWORD   gle = ::GetLastError();
-
-        hr = (gle != 0) ? HRESULT_FROM_WIN32 (gle) : E_FAIL;
-    }
-
-Error:
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  WindowCommandManager
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -443,7 +199,8 @@ WindowCommandRoute WindowCommandManager::GetCommandRoute (int id)
 
     if      (id >= IDM_EDIT_COPY_TEXT && id <= IDM_EDIT_PASTE)              { route = WindowCommandRoute::Edit; }
     else if (id >= IDM_FILE_OPEN      && id <= IDM_FILE_EXIT)               { route = WindowCommandRoute::File; }
-    else if (id >= IDM_MACHINE_RESET  && id <= IDM_MACHINE_ARROWS_PADDLE)   { route = WindowCommandRoute::Machine; }
+    else if (id == IDM_FILE_SAVE_STATE || id == IDM_FILE_LOAD_STATE)        { route = WindowCommandRoute::File; }
+    else if (id >= IDM_MACHINE_REBOOT && id <= IDM_MACHINE_ARROWS_PADDLE)   { route = WindowCommandRoute::Machine; }
     else if (id == IDM_MACHINE_RESET_KEY)                                   { route = WindowCommandRoute::Machine; }
     else if (id >= IDM_DISK_INSERT1   && id <= IDM_DISK_WP2)                { route = WindowCommandRoute::Disk; }
     else if (id == IDM_DISK_SALVAGE1  || id == IDM_DISK_SALVAGE2)           { route = WindowCommandRoute::Disk; }
@@ -465,6 +222,8 @@ WindowCommandRoute WindowCommandManager::GetCommandRoute (int id)
     else if (id == IDM_VIEW_FLOPPY_PAIR_BESIDE)                            { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_FRAME_RATE)                                    { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_SCENE_VIEW)                                    { route = WindowCommandRoute::View; }
+    else if (id == IDM_VIEW_DEBUGGER)                                      { route = WindowCommandRoute::View; }
+    else if (id == IDM_DEBUG_RESTART)                                      { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_CONTROLLER_SETTINGS)                           { route = WindowCommandRoute::View; }
     else if (id == IDM_VIEW_CRT_SETTINGS)                                  { route = WindowCommandRoute::View; }
     else if (id == IDM_DEBUG_SAVE_TRACE)                                   { route = WindowCommandRoute::Machine; }
@@ -505,24 +264,93 @@ bool WindowCommandManager::OnCommand (HWND hwnd, int id)
 {
     UNREFERENCED_PARAMETER (hwnd);
 
-    switch (GetCommandRoute (id))
-    {
-        case WindowCommandRoute::File:                OnFileCommand (id);          break;
-        case WindowCommandRoute::Edit:                OnEditCommand (id);          break;
-        case WindowCommandRoute::Machine:             OnMachineCommand (id);       break;
-        case WindowCommandRoute::Disk:                OnDiskCommand (id);          break;
-        case WindowCommandRoute::View:                OnViewCommand (id);          break;
-        case WindowCommandRoute::Printer:             OnPrinterCommand (id);       break;
-        case WindowCommandRoute::PrinterPreview:      m_shell.m_printer->ShowPrinterPanel();  break;
-        case WindowCommandRoute::PrinterModernSent:   OnModernPrintResult (true);  break;
-        case WindowCommandRoute::PrinterModernFailed: OnModernPrintResult (false); break;
-        case WindowCommandRoute::Help:                OnHelpCommand (id);          break;
-        case WindowCommandRoute::ExternalDrive:       OnExternalDriveCommand (id); break;
-        case WindowCommandRoute::MouseConnect:        OnMouseConnectCommand (id);  break;
-        case WindowCommandRoute::None:                                             break;
-    }
+    (void) Dispatch (id);
 
     return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsHandled
+//
+//  Whether the command's route leads to a handler with a case for it. The
+//  probe returns from the case before its body, so nothing runs.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WindowCommandManager::IsHandled (int id)
+{
+    bool  handled = false;
+
+
+
+    m_isProbing = true;
+    handled     = Dispatch (id);
+    m_isProbing = false;
+
+    return handled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Dispatch
+//
+//  Runs the command's handler. The printer, external drive and mouse routes
+//  each have one handler for every id routed to them, so a probe of those
+//  routes ends at the route.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WindowCommandManager::Dispatch (int id)
+{
+    WindowCommandRoute  route   = GetCommandRoute (id);
+    bool                handled = false;
+
+
+
+    switch (route)
+    {
+        case WindowCommandRoute::File:    handled = OnFileCommand    (id); break;
+        case WindowCommandRoute::Edit:    handled = OnEditCommand    (id); break;
+        case WindowCommandRoute::Machine: handled = OnMachineCommand (id); break;
+        case WindowCommandRoute::Disk:    handled = OnDiskCommand    (id); break;
+        case WindowCommandRoute::View:    handled = OnViewCommand    (id); break;
+        case WindowCommandRoute::Help:    handled = OnHelpCommand    (id); break;
+        case WindowCommandRoute::None:                                     break;
+
+        default:
+        {
+            handled = true;
+
+            if (m_isProbing)
+            {
+                break;
+            }
+
+            switch (route)
+            {
+                case WindowCommandRoute::Printer:             m_shell.m_printer->OnPrinterCommand (id);       break;
+                case WindowCommandRoute::PrinterPreview:      m_shell.m_printer->ShowPrinterPanel();          break;
+                case WindowCommandRoute::PrinterModernSent:   m_shell.m_printer->OnModernPrintResult (true);  break;
+                case WindowCommandRoute::PrinterModernFailed: m_shell.m_printer->OnModernPrintResult (false); break;
+                case WindowCommandRoute::ExternalDrive:       OnExternalDriveCommand (id);                    break;
+                case WindowCommandRoute::MouseConnect:        OnMouseConnectCommand (id);                     break;
+                default:                                                                                      break;
+            }
+
+            break;
+        }
+    }
+
+    return handled;
 }
 
 
@@ -553,15 +381,15 @@ void WindowCommandManager::OnMouseConnectCommand (int id)
 
 
 
-    if (connected != m_shell.m_mouseConnected)
+    if (connected != m_shell.m_input->IsMouseConnected())
     {
-        m_shell.m_mouseConnected = connected;
+        m_shell.m_input->SetMouseConnected (connected);
 
-        if (!connected && m_shell.m_pointerMode == InputMappingMode::Mouse)
+        if (!connected && m_shell.m_input->GetPointerMode() == InputMappingMode::Mouse)
         {
             // Drops Mouse mode; SetPointerMapping re-syncs the selector as a
             // side effect (SyncInputModeUi -> SyncSelectorState).
-            m_shell.SetPointerMapping (InputMappingMode::Off);
+            m_shell.m_input->SetPointerMapping (InputMappingMode::Off);
         }
         else
         {
@@ -570,7 +398,7 @@ void WindowCommandManager::OnMouseConnectCommand (int id)
             // the Mouse segment reappears / disappears -- SetState flips the
             // availability flag and the toolbar rebuilds the 2<->3 segment
             // geometry + hit map. UI-thread routed (posted WM_COMMAND).
-            m_shell.SyncSelectorState();
+            m_shell.m_input->GetControllers().SyncPaddleSourceList();
         }
     }
 }
@@ -592,19 +420,33 @@ void WindowCommandManager::OnExternalDriveCommand (int id)
 
 
 
-    if (connected != m_shell.m_disks->IsExternalDriveConnected())
     {
-        m_shell.m_disks->SetExternalDriveConnected (connected);
-        fChanged = true;
-    }
+        // A machine switch rewrites the running config under the exclusive
+        // side of this lock, so the flag and the config change only under
+        // the shared side. While a switch has it, the command is posted again
+        // for the next pass of the message loop.
+        std::shared_lock<std::shared_mutex>  lifetime (m_shell.m_machine.GetLifetimeLock(), std::try_to_lock);
 
-    // A carded machine's answer lives in the card's second connector, so the
-    // RUNNING config has to move too -- ShouldShowExternalDrive reads the
-    // attached count from there for anything that is not a //c, and would
-    // otherwise keep reporting the old one however the flag above is set.
-    if (m_shell.m_machine.GetConfig().SetDiskIiPortAttached (1, connected))
-    {
-        fChanged = true;
+        if (!lifetime.owns_lock())
+        {
+            PostMessageW (m_shell.m_hwnd, WM_COMMAND, MAKEWPARAM (id, 0), 0);
+            return;
+        }
+
+        if (connected != m_shell.m_disks->IsExternalDriveConnected())
+        {
+            m_shell.m_disks->SetExternalDriveConnected (connected);
+            fChanged = true;
+        }
+
+        // A carded machine's answer is in the card's second connector, so the
+        // RUNNING config has to move too -- ShouldShowExternalDrive reads the
+        // attached count from there for anything that is not a //c, and would
+        // otherwise keep reporting the old one however the flag above is set.
+        if (m_shell.m_machine.GetConfig().SetDiskIiPortAttached (1, connected))
+        {
+            fChanged = true;
+        }
     }
 
     if (m_shell.m_machine.GetConfig().SetDiskPortAttached (connected))
@@ -618,6 +460,8 @@ void WindowCommandManager::OnExternalDriveCommand (int id)
     {
         return;
     }
+
+    m_shell.RefreshMachineChromeFacts();
 
     // A detached drive cannot still be holding a disk. Ejecting flushes it
     // through DiskImageStore, so pulling the drive does not quietly strand
@@ -643,26 +487,38 @@ void WindowCommandManager::OnExternalDriveCommand (int id)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void WindowCommandManager::OnFileCommand (int id)
+bool WindowCommandManager::OnFileCommand (int id)
 {
     switch (id)
     {
-        case IDM_FILE_OPEN:
+        COMMAND_CASE (IDM_FILE_OPEN)
         {
             m_shell.ShowMachinePicker();
             break;
         }
 
-        case IDM_FILE_EXIT:
+        COMMAND_CASE (IDM_FILE_SAVE_STATE)
         {
-            if (m_shell.OnClose() == DxuiMessageResult::NotHandled)
-            {
-                DestroyWindow (m_shell.m_hwnd);
-            }
+            m_shell.ShowSaveStateDialog();
+            break;
+        }
 
+        COMMAND_CASE (IDM_FILE_LOAD_STATE)
+        {
+            m_shell.ShowLoadStateDialog();
+            break;
+        }
+
+        // Through WM_CLOSE like every other way out, so the automatic state's
+        // prompt runs for this one too.
+        COMMAND_CASE (IDM_FILE_EXIT)
+        {
+            PostMessageW (m_shell.m_hwnd, WM_CLOSE, 0, 0);
             break;
         }
     }
+
+    return !m_isProbing;
 }
 
 
@@ -675,11 +531,11 @@ void WindowCommandManager::OnFileCommand (int id)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void WindowCommandManager::OnEditCommand (int id)
+bool WindowCommandManager::OnEditCommand (int id)
 {
     switch (id)
     {
-        case IDM_EDIT_COPY_TEXT:
+        COMMAND_CASE (IDM_EDIT_COPY_TEXT)
         {
             // Main RAM comes in only where an MMU banks it: there the bus may
             // be serving aux at the text page.
@@ -687,17 +543,43 @@ void WindowCommandManager::OnEditCommand (int id)
             break;
         }
 
-        case IDM_EDIT_COPY_SCREENSHOT:
+        COMMAND_CASE (IDM_EDIT_COPY_SCREENSHOT)
         {
             m_shell.m_renderer->TakeScreenshot();
             break;
         }
 
-        case IDM_EDIT_PASTE:
+        COMMAND_CASE (IDM_EDIT_PASTE)
         {
-            m_shell.PasteClipboardText();
+            m_shell.m_input->PasteClipboardText();
             break;
         }
+    }
+
+    return !m_isProbing;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetMachineRestart
+//
+//  The toolbar's Reboot, Ctrl+Alt+R and the debugger's Reboot all send
+//  IDM_MACHINE_REBOOT here. Memory, cards and disks survive a reboot.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+MachineRestart WindowCommandManager::GetMachineRestart (int id)
+{
+    switch (id)
+    {
+        case IDM_MACHINE_RESET:      return MachineRestart::Reset;
+        case IDM_MACHINE_REBOOT:     return MachineRestart::Reboot;
+        case IDM_MACHINE_POWERCYCLE: return MachineRestart::PowerCycle;
+        default:                     return MachineRestart::None;
     }
 }
 
@@ -719,49 +601,110 @@ void WindowCommandManager::OnEditCommand (int id)
 //  mutate device state the CPU thread is actively using and must land between
 //  instructions rather than mid-execution.
 //
-//  Step is driven DIRECTLY from the UI thread, which looks like a violation of
-//  that rule and is not. Step only runs while paused, and a paused CPU thread
-//  is provably idle -- blocked in pauseCV.wait -- so there is no concurrent
-//  access to race with. Posting it would in fact deadlock: the CPU thread
-//  cannot drain its command queue while it is parked. It is delegated back
-//  through the shell to keep Disk2Controller's full definition out of this
-//  header.
+//  Step is posted too, and only while paused. A paused CPU thread still
+//  drains its queue: a posted command wakes it from the pause wait without
+//  resuming the machine, so the step runs on the CPU thread, between
+//  instructions, like every other command that touches the machine.
 //
-//  Speed and pause are plain CpuManager calls -- atomics the CPU thread reads
-//  each frame -- so they need no marshalling at all.
+//  Speed and pause are plain CpuManager calls -- flags the CPU thread reads,
+//  the pause one before every instruction -- so they need no marshalling at
+//  all. A pause then waits, briefly, for the CPU thread to park.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void WindowCommandManager::OnMachineCommand (int id)
+bool WindowCommandManager::OnMachineCommand (int id)
 {
     switch (id)
     {
         case IDM_MACHINE_RESET:
+        case IDM_MACHINE_REBOOT:
+        COMMAND_CASE (IDM_MACHINE_POWERCYCLE)
         {
-            m_shell.RequestReset();
+            MachineRestart  restart  = GetMachineRestart (id);
+            bool            isPosted = false;
+
+            if (restart == MachineRestart::Reset)
+            {
+                isPosted = m_shell.RequestReset();
+            }
+            else if (restart == MachineRestart::Reboot)
+            {
+                isPosted = m_shell.PostCommand (static_cast<WORD> (id));
+            }
+            else
+            {
+                m_shell.RequestPowerCycle();
+                isPosted = true;
+            }
+
+            //  A restart runs the machine: a paused CPU thread drains its
+            //  queue, so the restart is done before the machine resumes. After
+            //  a No to the question about discarding history there is no
+            //  restart, and a paused machine stays paused.
+            if (isPosted && m_shell.m_cpuManager.IsPaused())
+            {
+                OnMachineCommand (IDM_MACHINE_PAUSE);
+            }
+
             break;
         }
 
-        case IDM_MACHINE_RESET_KEY:
+        //  F12 alone resets a ][ or ][ plus, and does nothing on a machine
+        //  whose Reset key takes Control. During a machine switch the key
+        //  is dropped, since the switch replaces the keyboard.
+        COMMAND_CASE (IDM_MACHINE_RESET_KEY)
         {
-            m_shell.PostCommand (static_cast<WORD> (id));
+            std::shared_lock<std::shared_mutex>  lifetime (m_shell.m_machine.GetLifetimeLock(), std::try_to_lock);
+            bool                                 isReset  = lifetime.owns_lock() && !m_shell.m_machine.DoesResetNeedControl();
+            bool                                 isPosted = false;
+
+
+
+            if (!isReset)
+            {
+                break;
+            }
+
+            lifetime.unlock();
+            isPosted = m_shell.PostCommand (static_cast<WORD> (id));
+
+            if (isPosted && m_shell.m_cpuManager.IsPaused())
+            {
+                OnMachineCommand (IDM_MACHINE_PAUSE);
+            }
+
             break;
         }
 
-        case IDM_MACHINE_POWERCYCLE:
+        COMMAND_CASE (IDM_MACHINE_PAUSE)
         {
-            m_shell.RequestPowerCycle();
-            break;
-        }
+            constexpr std::chrono::milliseconds  kParkWait { 100 };
+            bool                                 isParked  = false;
 
-        case IDM_MACHINE_PAUSE:
-        {
+
+
             m_shell.m_cpuManager.TogglePaused();
+
+            // The pause is acted on before anything reports it: the CPU thread
+            // stops the machine on the next instruction boundary and parks.
+            // The wait is bounded: the thread may first be busy with a long
+            // command, and the UI waits a moment for it rather than hanging.
+            if (m_shell.m_cpuManager.IsPaused())
+            {
+                isParked = m_shell.m_cpuManager.TryWaitUntilParked (kParkWait);
+                IGNORE_RETURN_VALUE (isParked, false);
+            }
+
+            // An attached debugger hears about it on the CPU thread, where the
+            // session and any run in progress live.
+            m_shell.m_cpuManager.PostCommand (IDM_DEBUG_PAUSE_CHANGED,
+                                              [isPaused = m_shell.m_cpuManager.IsPaused()] (IDebugCommandTarget & target) { target.NotifyDebugPauseChanged (isPaused); });
+
             m_shell.m_window->UpdateWindowTitle();
             break;
         }
 
-        case IDM_DEBUG_SAVE_TRACE:
+        COMMAND_CASE (IDM_DEBUG_SAVE_TRACE)
         {
             // The ring belongs to the CPU thread, and pausing only sets a
             // flag, so the write is queued to run there between slices.
@@ -777,42 +720,38 @@ void WindowCommandManager::OnMachineCommand (int id)
             break;
         }
 
-        case IDM_MACHINE_STEP:
+        COMMAND_CASE (IDM_MACHINE_STEP)
         {
             if (! m_shell.m_cpuManager.IsPaused())
             {
                 break;
             }
 
-            // The paused CPU thread runs no slices, so the step is driven
-            // directly from the UI thread. It does still drain its command
-            // queue while paused; the shell takes the machine's lifetime
-            // lock so a switch in flight skips the step rather than
-            // racing it. Delegated through the shell to avoid pulling
-            // Disk2Controller's full definition into this header.
-            m_shell.StepInstructionWhilePaused();
+            // The step runs on the CPU thread, where the machine always runs.
+            // A paused CPU thread still drains its queue, so it arrives.
+            m_shell.PostCommand (static_cast<WORD> (id));
             break;
         }
 
-        case IDM_MACHINE_SPEED_1X:
+        COMMAND_CASE (IDM_MACHINE_SPEED_1X)
         {
-            m_shell.m_cpuManager.SetSpeedMode (SpeedMode::Authentic);
+            m_shell.m_cpuManager.SetSpeedMode (SpeedMode::Authentic, SpeedChooser::User);
             break;
         }
 
-        case IDM_MACHINE_SPEED_2X:
+        COMMAND_CASE (IDM_MACHINE_SPEED_2X)
         {
-            m_shell.m_cpuManager.SetSpeedMode (SpeedMode::Double);
+            m_shell.m_cpuManager.SetSpeedMode (SpeedMode::Double, SpeedChooser::User);
             break;
         }
 
-        case IDM_MACHINE_SPEED_MAX:
+        COMMAND_CASE (IDM_MACHINE_SPEED_MAX)
         {
-            m_shell.m_cpuManager.SetSpeedMode (SpeedMode::Maximum);
+            m_shell.m_cpuManager.SetSpeedMode (SpeedMode::Maximum, SpeedChooser::User);
             break;
         }
 
-        case IDM_MACHINE_INFO:
+        COMMAND_CASE (IDM_MACHINE_INFO)
         {
             DialogDefinition  def;
 
@@ -837,18 +776,20 @@ void WindowCommandManager::OnMachineCommand (int id)
             break;
         }
 
-        case IDM_MACHINE_ARROWS_JOYSTICK:
+        COMMAND_CASE (IDM_MACHINE_ARROWS_JOYSTICK)
         {
-            m_shell.ToggleInputMappingMode (InputMappingMode::Joystick);
+            m_shell.m_input->ToggleInputMappingMode (InputMappingMode::Joystick);
             break;
         }
 
-        case IDM_MACHINE_ARROWS_PADDLE:
+        COMMAND_CASE (IDM_MACHINE_ARROWS_PADDLE)
         {
-            m_shell.ToggleInputMappingMode (InputMappingMode::Paddle);
+            m_shell.m_input->ToggleInputMappingMode (InputMappingMode::Paddle);
             break;
         }
     }
+
+    return !m_isProbing;
 }
 
 
@@ -886,35 +827,35 @@ void WindowCommandManager::OnMachineCommand (int id)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void WindowCommandManager::OnViewCommand (int id)
+bool WindowCommandManager::OnViewCommand (int id)
 {
     switch (id)
     {
-        case IDM_VIEW_COLOR:
+        COMMAND_CASE (IDM_VIEW_COLOR)
         {
             m_shell.m_renderer->SetColorMode (ColorMode::Color);
             break;
         }
 
-        case IDM_VIEW_GREEN:
+        COMMAND_CASE (IDM_VIEW_GREEN)
         {
             m_shell.m_renderer->SetColorMode (ColorMode::GreenMono);
             break;
         }
 
-        case IDM_VIEW_AMBER:
+        COMMAND_CASE (IDM_VIEW_AMBER)
         {
             m_shell.m_renderer->SetColorMode (ColorMode::AmberMono);
             break;
         }
 
-        case IDM_VIEW_WHITE:
+        COMMAND_CASE (IDM_VIEW_WHITE)
         {
             m_shell.m_renderer->SetColorMode (ColorMode::WhiteMono);
             break;
         }
 
-        case IDM_VIEW_FULLSCREEN:
+        COMMAND_CASE (IDM_VIEW_FULLSCREEN)
         {
             RECT  rcClient = {};
 
@@ -935,7 +876,7 @@ void WindowCommandManager::OnViewCommand (int id)
             break;
         }
 
-        case IDM_VIEW_FRAME_RATE:
+        COMMAND_CASE (IDM_VIEW_FRAME_RATE)
         {
             // Persisted, so the choice outlives the session in either build.
             m_shell.m_settings->GetPrefs().showFrameRate = !m_shell.m_settings->GetPrefs().showFrameRate;
@@ -943,7 +884,7 @@ void WindowCommandManager::OnViewCommand (int id)
             break;
         }
 
-        case IDM_VIEW_SCENE_VIEW:
+        COMMAND_CASE (IDM_VIEW_SCENE_VIEW)
         {
             m_shell.m_settings->GetPrefs().showSceneView = !m_shell.m_settings->GetPrefs().showSceneView;
             m_shell.m_settings->SaveGlobalPrefs();
@@ -951,7 +892,7 @@ void WindowCommandManager::OnViewCommand (int id)
         }
 
         // The setter posts the Ctrl+0 reset.
-        case IDM_VIEW_AUTOHIDE_DRIVES:
+        COMMAND_CASE (IDM_VIEW_AUTOHIDE_DRIVES)
         {
             m_shell.m_chrome->SetAutoHideDrives (!m_shell.m_settings->GetPrefs().autoHideDrives);
             break;
@@ -959,7 +900,7 @@ void WindowCommandManager::OnViewCommand (int id)
 
         // The picture shrinks or grows by the bar's height. The window size
         // is the same, as for a notice.
-        case IDM_VIEW_STATUS_BAR:
+        COMMAND_CASE (IDM_VIEW_STATUS_BAR)
         {
             m_shell.m_settings->GetPrefs().showStatusBar = !m_shell.m_settings->GetPrefs().showStatusBar;
             m_shell.m_settings->SaveGlobalPrefs();
@@ -968,7 +909,7 @@ void WindowCommandManager::OnViewCommand (int id)
         }
 
         // The setter posts the Ctrl+0 reset.
-        case IDM_VIEW_MONITOR_FRAME:
+        COMMAND_CASE (IDM_VIEW_MONITOR_FRAME)
         {
             m_shell.m_chrome->SetCrtMonitorEnabled (!m_shell.m_settings->GetPrefs().crtMonitor);
             break;
@@ -976,14 +917,14 @@ void WindowCommandManager::OnViewCommand (int id)
 
         // The picture grows or shrinks by the bar's height, as for the status
         // bar.
-        case IDM_VIEW_SWITCH_BAR:
+        COMMAND_CASE (IDM_VIEW_SWITCH_BAR)
         {
             m_shell.m_chrome->SetSwitchBarShown (!m_shell.m_settings->GetPrefs().showSwitchBar);
             break;
         }
 
         case IDM_VIEW_FLOPPIES_ON_DESK:
-        case IDM_VIEW_HARD_DISKS_ON_DESK:
+        COMMAND_CASE (IDM_VIEW_HARD_DISKS_ON_DESK)
         {
             // A move changes what the scene has to fit, so the view and the
             // window are reset as Ctrl+0 resets them.
@@ -992,21 +933,21 @@ void WindowCommandManager::OnViewCommand (int id)
             break;
         }
 
-        case IDM_VIEW_RECORDER_ON_DESK:
+        COMMAND_CASE (IDM_VIEW_RECORDER_ON_DESK)
         {
             m_shell.m_scene->ToggleRecorderOnDesk();
             OnViewCommand (IDM_VIEW_RESET_SIZE);
             break;
         }
 
-        case IDM_VIEW_FLOPPY_PAIR_BESIDE:
+        COMMAND_CASE (IDM_VIEW_FLOPPY_PAIR_BESIDE)
         {
             m_shell.m_scene->ToggleFloppyPairBeside();
             OnViewCommand (IDM_VIEW_RESET_SIZE);
             break;
         }
 
-        case IDM_VIEW_RESET_SIZE:
+        COMMAND_CASE (IDM_VIEW_RESET_SIZE)
         {
             // One key puts everything back: the machine faces front at its
             // default zoom, and the window goes to 100%. Splitting these
@@ -1031,37 +972,59 @@ void WindowCommandManager::OnViewCommand (int id)
             break;
         }
 
-        case IDM_VIEW_ZOOM_IN:
+        COMMAND_CASE (IDM_VIEW_ZOOM_IN)
         {
             ZoomWindow (kZoomStepPercent);
             break;
         }
 
-        case IDM_VIEW_ZOOM_OUT:
+        COMMAND_CASE (IDM_VIEW_ZOOM_OUT)
         {
             ZoomWindow (-kZoomStepPercent);
             break;
         }
 
-        case IDM_VIEW_SETTINGS:
+        COMMAND_CASE (IDM_VIEW_DEBUGGER)
+        {
+            m_shell.m_debugger->OpenDebuggerWindow();
+            break;
+        }
+
+        case IDM_VIEW_DISK2_LOG:
+        COMMAND_CASE (IDM_VIEW_INPUT_LOG)
+        {
+            m_shell.m_debugger->OpenDebuggerLog ((id == IDM_VIEW_DISK2_LOG) ? DebugLogKind::Disk : DebugLogKind::Input);
+            break;
+        }
+
+        COMMAND_CASE (IDM_DEBUG_RESTART)
+        {
+            // Both go to the CPU queue in order: the channel opens, which
+            // starts the call-stack recorder, before the power cycle runs.
+            m_shell.m_debugger->OpenDebuggerWindow();
+            m_shell.PostCommand (IDM_MACHINE_POWERCYCLE);
+            break;
+        }
+
+        COMMAND_CASE (IDM_VIEW_SETTINGS)
         {
             m_shell.m_settings->OpenSettings();
             break;
         }
 
-        case IDM_VIEW_CONTROLLER_SETTINGS:
+        COMMAND_CASE (IDM_VIEW_CONTROLLER_SETTINGS)
         {
             m_shell.m_settings->OpenSettings (true);
             break;
         }
 
-        case IDM_VIEW_CRT_SETTINGS:
+        COMMAND_CASE (IDM_VIEW_CRT_SETTINGS)
         {
             m_shell.m_settings->OpenCrtSettings();
             break;
         }
 
-        case IDM_VIEW_DRIVE_STRIP:
+        COMMAND_CASE (IDM_VIEW_DRIVE_STRIP)
         {
             // Only meaningful while the drives are auto-hidden, in fullscreen
             // or with auto-hide on; the FSM consumes the edge on its next tick
@@ -1076,6 +1039,8 @@ void WindowCommandManager::OnViewCommand (int id)
             break;
         }
     }
+
+    return !m_isProbing;
 }
 
 
@@ -1488,12 +1453,12 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void WindowCommandManager::OnDiskCommand (int id)
+bool WindowCommandManager::OnDiskCommand (int id)
 {
     bool           isDrive1 = (id == IDM_DISK_INSERT1  || id == IDM_DISK_EJECT1   || id == IDM_DISK_WP1 ||
                                id == IDM_DISK_SALVAGE1 || id == IDM_DISK_INSPECT1 || id == IDM_DISK_THUMBNAIL1);
     bool           isDrive3 = (id >= IDM_DISK_INSERT3 && id <= IDM_DISK_THUMBNAIL3);
-    DiskMenuDrive  target   = m_shell.m_disks->GetMenuDrive (isDrive1 ? 0 : (isDrive3 ? 2 : 1));
+    DiskMenuDrive  target   = m_isProbing ? DiskMenuDrive() : m_shell.m_disks->GetMenuDrive (isDrive1 ? 0 : (isDrive3 ? 2 : 1));
     int            drive    = target.diskIiDrive;
 
 
@@ -1502,7 +1467,7 @@ void WindowCommandManager::OnDiskCommand (int id)
     {
         case IDM_DISK_INSERT1:
         case IDM_DISK_INSERT2:
-        case IDM_DISK_INSERT3:
+        COMMAND_CASE (IDM_DISK_INSERT3)
         {
             if (target.isBuiltIn35 && m_shell.m_scene)
             {
@@ -1518,7 +1483,7 @@ void WindowCommandManager::OnDiskCommand (int id)
 
         case IDM_DISK_EJECT1:
         case IDM_DISK_EJECT2:
-        case IDM_DISK_EJECT3:
+        COMMAND_CASE (IDM_DISK_EJECT3)
         {
             if (target.isBuiltIn35)
             {
@@ -1534,7 +1499,7 @@ void WindowCommandManager::OnDiskCommand (int id)
 
         case IDM_DISK_WP1:
         case IDM_DISK_WP2:
-        case IDM_DISK_WP3:
+        COMMAND_CASE (IDM_DISK_WP3)
         {
             // The toggle runs on the CPU thread (like mount / eject) so its
             // flush never races the drive engine.
@@ -1548,9 +1513,10 @@ void WindowCommandManager::OnDiskCommand (int id)
 
         case IDM_DISK_SALVAGE1:
         case IDM_DISK_SALVAGE2:
-        case IDM_DISK_SALVAGE3:
+        COMMAND_CASE (IDM_DISK_SALVAGE3)
         {
-            // Stays on the UI thread: the flow opens Dxui modals.
+            // The CPU thread, which has the disk, assesses it and posts the
+            // offer back; the dialogs open on the UI thread from there.
             if (target.IsDiskIi())
             {
                 m_shell.m_disks->RunSalvageFlow (6, drive);
@@ -1559,7 +1525,7 @@ void WindowCommandManager::OnDiskCommand (int id)
             break;
         }
 
-        case IDM_DISK_OPEN_CASSO_EXPLORER:
+        COMMAND_CASE (IDM_DISK_OPEN_CASSO_EXPLORER)
         {
             // The first time stops the toolbar button's sparkle for good.
             if (!m_shell.m_settings->GetPrefs().explorerButtonTried)
@@ -1576,7 +1542,7 @@ void WindowCommandManager::OnDiskCommand (int id)
 
         case IDM_DISK_INSPECT1:
         case IDM_DISK_INSPECT2:
-        case IDM_DISK_INSPECT3:
+        COMMAND_CASE (IDM_DISK_INSPECT3)
         {
             if (target.IsDiskIi())
             {
@@ -1588,7 +1554,7 @@ void WindowCommandManager::OnDiskCommand (int id)
 
         case IDM_DISK_THUMBNAIL1:
         case IDM_DISK_THUMBNAIL2:
-        case IDM_DISK_THUMBNAIL3:
+        COMMAND_CASE (IDM_DISK_THUMBNAIL3)
         {
             if (target.IsDiskIi())
             {
@@ -1600,21 +1566,23 @@ void WindowCommandManager::OnDiskCommand (int id)
 
         // The tape items open their pickers here; the deck commands are
         // queued to the CPU thread by the tape manager.
-        case IDM_TAPE_INSERT:      m_shell.m_tapeDeck->PickTape();                                     break;
-        case IDM_TAPE_NEW:         m_shell.m_tapeDeck->CreateBlankTape();                              break;
-        case IDM_TAPE_EJECT:       m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::Eject);        break;
-        case IDM_TAPE_PLAY:        m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::Play);         break;
-        case IDM_TAPE_STOP:        m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::Stop);         break;
-        case IDM_TAPE_REWIND:      m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::Rewind);       break;
-        case IDM_TAPE_FASTFORWARD: m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::FastForward);  break;
+        COMMAND_CASE (IDM_TAPE_INSERT)      m_shell.m_tapeDeck->PickTape();                                     break;
+        COMMAND_CASE (IDM_TAPE_NEW)         m_shell.m_tapeDeck->CreateBlankTape();                              break;
+        COMMAND_CASE (IDM_TAPE_EJECT)       m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::Eject);        break;
+        COMMAND_CASE (IDM_TAPE_PLAY)        m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::Play);         break;
+        COMMAND_CASE (IDM_TAPE_STOP)        m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::Stop);         break;
+        COMMAND_CASE (IDM_TAPE_REWIND)      m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::Rewind);       break;
+        COMMAND_CASE (IDM_TAPE_FASTFORWARD) m_shell.m_tapeDeck->HandleTapeClick (TapeDeckRegion::FastForward);  break;
 
         // Each flips its device, connected to disconnected or back.
-        case IDM_STORAGE_DRIVE2:   m_shell.SetSecondDriveConnected  (!m_shell.m_disks->ShouldShowExternalDrive()); break;
-        case IDM_STORAGE_RECORDER: m_shell.SetTapeRecorderConnected (!m_shell.m_tapeDeck->IsRecorderConnected());  break;
+        COMMAND_CASE (IDM_STORAGE_DRIVE2)   m_shell.SetSecondDriveConnected  (!m_shell.m_disks->ShouldShowExternalDrive()); break;
+        COMMAND_CASE (IDM_STORAGE_RECORDER) m_shell.SetTapeRecorderConnected (!m_shell.m_tapeDeck->IsRecorderConnected());  break;
 
-        case IDM_STORAGE_ATTACH_APPLE35: m_shell.ChangePortDrive (PortDriveChange::PlugIn, kpszApple35DriveDevice, 0); break;
-        case IDM_STORAGE_ATTACH_FLOPPY:  m_shell.ChangePortDrive (PortDriveChange::PlugIn, kpszDiskIicDevice,      0); break;
+        COMMAND_CASE (IDM_STORAGE_ATTACH_APPLE35) m_shell.ChangePortDrive (PortDriveChange::PlugIn, kpszApple35DriveDevice, 0); break;
+        COMMAND_CASE (IDM_STORAGE_ATTACH_FLOPPY)  m_shell.ChangePortDrive (PortDriveChange::PlugIn, kpszDiskIicDevice,      0); break;
     }
+
+    return !m_isProbing;
 }
 
 
@@ -1661,786 +1629,6 @@ void WindowCommandManager::OpenCassoExplorer()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PrintDpiFromPrefs
-//
-//  Settings > Printing knobs, read live from GlobalUserPrefs at each eject.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-static int PrintDpiFromPrefs (const GlobalUserPrefs & p)
-{
-    return (p.printOutputDpi == 288) ? 288 : 576;   // only 288 / 576 valid (FR-028)
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  PrintDotStyleFromPrefs
-//
-////////////////////////////////////////////////////////////////////////////////
-
-static DotStyle PrintDotStyleFromPrefs (const GlobalUserPrefs & p)
-{
-    return (p.printDotStyle == "plain") ? DotStyle::Plain : DotStyle::Ink;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  WholeStripDpi
-//
-//  Cap the render dpi for a WHOLE-strip render (PNG file, clipboard) so a long
-//  fanfold banner's single RGBA image stays within a memory budget instead of
-//  ballooning to gigabytes (each row at 576 dpi is 4608 px * 4 B; a 60-page
-//  banner is ~95k rows). The native grid is only 160x144 dpi, so dropping a huge
-//  banner from 576 toward ~150 dpi is still well above source resolution -- no
-//  meaningful quality loss, and it never OOMs. Short jobs keep the full dpi.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-static int WholeStripDpi (const GlobalUserPrefs & prefs, int rows)
-{
-    const double   kBudgetPx = 128.0 * 1024.0 * 1024.0;   // ~512 MB of RGBA
-    int            dpi       = PrintDpiFromPrefs (prefs);
-
-
-
-    if (rows > 0)
-    {
-        // outPx = (kDotsPerRow/160 * dpi) * (rows/144 * dpi)
-        //       = kDotsPerRow * rows * dpi^2 / (160 * 144)
-        double   maxDpi = std::sqrt (kBudgetPx * 160.0 * 144.0
-                                     / ((double) PrinterGrid::kDotsPerRow * (double) rows));
-
-        if ((int) maxDpi < dpi)
-        {
-            dpi = (std::max) (120, (int) maxDpi);
-        }
-    }
-
-    return dpi;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  SavePrintoutAs
-//
-//  The user picks the destination through IFileSaveDialog (seeded with the
-//  default folder <Pictures>\Casso Prints and a timestamped name), and the
-//  strip renders to that exact path at the configured dpi + dot style.
-//  Cancellation is reported through outOutcome, not the result code.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT WindowCommandManager::SavePrintoutAs (const PrintRaster & raster, fs::path & outFile, PrintOutcome & outOutcome)
-{
-    HRESULT                   hr          = S_OK;
-    PWSTR                     picturesRaw = nullptr;
-    FileDialogSpec            spec;
-    fs::path                  folder;
-    fs::path                  suggested;
-    vector<Byte>              png;
-    SYSTEMTIME                now         = {};
-    bool                      isOpen      = false;
-    bool                      wroteWell   = false;
-    bool                      picked      = false;
-    HRESULT                   hrPictures  = S_OK;
-    std::error_code           ec;
-    const GlobalUserPrefs &   prefs       = m_shell.m_settings->GetPrefs();
-
-
-
-    outOutcome = PrintOutcome::Delivered;
-
-    // Seed the default folder <Pictures>\Casso Prints + a timestamped name.
-    hrPictures = SHGetKnownFolderPath (FOLDERID_Pictures, 0, nullptr, &picturesRaw);
-    if (SUCCEEDED (hrPictures))
-    {
-        folder = fs::path (picturesRaw) / L"Casso Prints";
-        fs::create_directories (folder, ec);
-    }
-
-    GetLocalTime (&now);
-    suggested = PrintFileNaming::ComposeTimestampedPath (folder, L"Casso Print", L".png", now,
-                    [] (const fs::path & p) { std::error_code e; return fs::exists (p, e); });
-
-    spec.filters          = { { L"PNG image", L"*.png" } };
-    spec.defaultExtension = L"png";
-    spec.defaultFileName  = suggested.filename().wstring();
-    spec.initialFolder    = folder;
-
-    hr = m_shell.GetHostDialogs().PickFileToSave (m_shell.m_printer->GetPrinterDialogOwner(), spec, outFile, picked);
-    CHR (hr);
-
-    // A user cancel is not a delivery failure.
-    if (!picked)
-    {
-        outOutcome = PrintOutcome::Canceled;
-    }
-
-    BAIL_OUT_IF (!picked, S_OK);
-
-    hr = PrintDelivery::RenderToPng (raster, 0, raster.GetRowsUsed() - 1,
-                                     WholeStripDpi (prefs, raster.GetRowsUsed()),
-                                     PrintDotStyleFromPrefs (prefs), png);
-    CHR (hr);
-
-    {
-        std::ofstream   out (outFile, std::ios::binary | std::ios::trunc);
-
-        isOpen = out.is_open();
-        CBR (isOpen);
-
-        out.write ((const char *) png.data(), (std::streamsize) png.size());
-        wroteWell = out.good();
-        CBR (wroteWell);
-    }
-
-Error:
-    if (picturesRaw != nullptr)
-    {
-        CoTaskMemFree (picturesRaw);
-    }
-
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  PrintToWindowsPrinter
-//
-//  Delivers the strip to a Windows printer through the standard print dialog.
-//  The strip is paginated (PrintPagination -- core, unit-tested) and each
-//  page's row span is rendered (PaperRenderer -- core) and StretchDIBits'd onto
-//  the printer DC. Only the dialog + GDI job are here (the untestable Win32
-//  edge). Cancellation -- of the dialog, the Save-As
-//  prompt inside StartDoc, or (modern Print-to-PDF) an abort surfacing at a
-//  later spool call. On failure `failedStage` names the call that failed so
-//  the error dialog's Details line pinpoints it.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT WindowCommandManager::PrintToWindowsPrinter (const PrintRaster & raster, std::wstring & failedStage, PrintOutcome & outOutcome)
-{
-    HRESULT                               hr       = S_OK;
-    const GlobalUserPrefs               & prefs    = m_shell.m_settings->GetPrefs();
-    vector<PrintPagination::PageRange>    pages    = PrintPagination::Paginate (raster);
-    PRINTDLGW                             pd       = {};
-    DOCINFOW                              di       = {};
-    bool                                  started  = false;
-    BOOL                                  dlgOk    = FALSE;
-    int                                   pageW    = 0;
-    int                                   pageH    = 0;
-    int                                   pageIx   = 0;
-    bool                                  hasPages = false;
-
-
-
-    outOutcome = PrintOutcome::Delivered;
-
-    hasPages = !pages.empty();
-    CBRF (hasPages,
-          failedStage = L"pagination (the page has no printable content)");
-
-    // Microsoft Print to PDF (and other v4 / XPS print drivers) create their
-    // device context through cross-process COM that aborts with 995
-    // (ERROR_OPERATION_ABORTED) the first time it is touched from our STA UI
-    // thread (OleInitialize) at Medium integrity, but succeeds from a plain MTA
-    // thread. Loading the driver once on a short-lived no-COM thread lets the
-    // PrintDlg below then create its DC on the UI thread normally. Diagnosed
-    // live: the STA CreateDC fails 995, an MTA CreateDC succeeds, and the real
-    // PrintDlg then returns a valid DC and the job completes. Best-effort.
-    PrimeDefaultPrinterDriver();
-
-    pd.lStructSize = sizeof (pd);
-    pd.hwndOwner   = m_shell.m_hwnd;
-    pd.Flags       = PD_RETURNDC | PD_NOPAGENUMS | PD_NOSELECTION | PD_USEDEVMODECOPIESANDCOLLATE;
-    pd.nCopies     = 1;
-
-    // A false return is overwhelmingly the user closing the dialog
-    // (CommDlgExtendedError() == 0); the Error label turns ERROR_CANCELLED
-    // into outOutcome = Canceled with a success code.
-    dlgOk = PrintDlgW (&pd);
-    BAIL_OUT_IF (!dlgOk, HRESULT_FROM_WIN32 (ERROR_CANCELLED));
-
-    // PD_RETURNDC should have created the DC. When it flakes (TRUE + null hDC +
-    // no error -- seen intermittently with Print-to-PDF in a long-lived
-    // process), build the DC ourselves from the dialog's DEVNAMES/DEVMODE rather
-    // than surfacing a spurious failure. We own this DC exactly as we would the
-    // PrintDlg-created one (the Error cleanup DeleteDC's pd.hDC either way).
-    if (pd.hDC == nullptr)
-    {
-        pd.hDC = CreateDcFromDevNames (pd);
-    }
-
-    CBRF (pd.hDC != nullptr,
-            failedStage = L"PrintDlg (the chosen printer returned no device context)");
-
-    di.cbSize      = sizeof (di);
-    di.lpszDocName = L"Casso printout";
-
-    // "Microsoft Print to PDF" (and some drivers) pop a Save-As prompt inside
-    // StartDoc; canceling it is a user cancel, not a delivery failure -- so it
-    // reports exactly like a canceled print dialog (outOutcome = Canceled: keep the page, no
-    // scary "could not deliver" popup). HrFromSpoolResult owns that mapping,
-    // including the SP_* codes and the GetLastError()==0 case.
-    hr = HrFromSpoolResult (StartDocW (pd.hDC, &di), L"StartDoc", 0);
-    CHRF (hr, failedStage = L"StartDoc (starting the print job)");
-
-    started = true;
-
-    pageW = GetDeviceCaps (pd.hDC, HORZRES);
-    pageH = GetDeviceCaps (pd.hDC, VERTRES);
-
-    for (const PrintPagination::PageRange & pr : pages)
-    {
-        PaperRenderer            renderer;
-        PaperRenderer::Options   opt;
-        RgbaImage                img;
-
-        opt.outputDpi = PrintDpiFromPrefs (prefs);
-        opt.style     = PrintDotStyleFromPrefs (prefs);
-
-        hr = renderer.Render (raster, pr.firstRow, pr.lastRow, opt, img);
-        CHRF (hr, failedStage = std::format (L"rendering page {}", pageIx + 1));
-
-        // Every spool call routes through HrFromSpoolResult: SP_* return codes
-        // and GetLastError map to honest HRESULTs, and a mid-job user abort
-        // (Print-to-PDF Save-As cancel on modern Windows) surfaces as ERROR_CANCELLED --
-        // exit quietly, keep the page, no failure dialog.
-        hr = HrFromSpoolResult (StartPage (pd.hDC), L"StartPage", pageIx);
-        CHRF (hr, failedStage = std::format (L"StartPage (page {})", pageIx + 1));
-
-        hr = BlitRgbaToDc (pd.hDC, img, pageW, pageH, opt.outputDpi);
-        CHRF (hr, failedStage = std::format (L"drawing page {} onto the printer", pageIx + 1));
-
-        hr = HrFromSpoolResult (EndPage (pd.hDC), L"EndPage", pageIx);
-        CHRF (hr, failedStage = std::format (L"EndPage (page {})", pageIx + 1));
-
-        pageIx++;
-    }
-
-    hr = HrFromSpoolResult (EndDoc (pd.hDC), L"EndDoc", pageIx);
-    CHRF (hr, failedStage = L"EndDoc (finishing the print job)");
-
-    started = false;
-
-Error:
-    // A user cancel anywhere in the job -- the print dialog up front, or the
-    // Print-to-PDF Save-As prompt that surfaces mid-job -- is not a delivery
-    // failure. Every stage reports it the same way, so the mapping lives here
-    // once rather than being repeated at each spool call. failedStage is
-    // cleared because there is no failing stage to name.
-    if (hr == HRESULT_FROM_WIN32 (ERROR_CANCELLED))
-    {
-        outOutcome = PrintOutcome::Canceled;
-        failedStage.clear();
-        hr         = S_OK;
-    }
-
-    if (started && pd.hDC != nullptr)
-    {
-        AbortDoc (pd.hDC);
-    }
-
-    if (pd.hDC != nullptr)
-    {
-        DeleteDC (pd.hDC);
-    }
-
-    if (pd.hDevMode != nullptr)
-    {
-        GlobalFree (pd.hDevMode);
-    }
-
-    if (pd.hDevNames != nullptr)
-    {
-        GlobalFree (pd.hDevNames);
-    }
-
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  CopyPrintoutToClipboard
-//
-//  Copies the finished strip to the clipboard as one continuous image (the
-//  fanfold metaphor -- no pagination). Offers CF_DIB (bottom-up BGRA) for
-//  classic paste targets and a registered "PNG" blob for apps that prefer
-//  lossless. Render/encode are core (unit-tested); only the DIB packing and
-//  Win32 clipboard calls live here. Does not consume the strip.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT WindowCommandManager::CopyPrintoutToClipboard (const PrintRaster & raster)
-{
-    HRESULT                  hr       = S_OK;
-    const GlobalUserPrefs &  prefs    = m_shell.m_settings->GetPrefs();
-    PaperRenderer            renderer;
-    PaperRenderer::Options   opt;
-    RgbaImage                img;
-    vector<Byte>             png;
-    HGLOBAL                  hDib     = nullptr;
-    HGLOBAL                  hPng     = nullptr;
-    bool                     opened   = false;
-    bool                     didOpen  = false;
-    bool                     didEmpty = false;
-    HRESULT                  hrEncode = S_OK;
-    size_t                   px       = 0;
-    size_t                   dibBytes = 0;
-    // A 32bpp DIB of the whole strip must stay bounded so a huge multi-page
-    // banner cannot try to place gigabytes on the clipboard. Above the cap we
-    // skip the bitmap and rely on the (compressed) PNG blob instead.
-    const size_t             kMaxDibBytes = (size_t) 256 * 1024 * 1024;
-
-
-
-    // Render the whole strip exactly once, capping dpi for very tall banners so
-    // neither the DIB below nor the PNG blob materializes gigabytes. The source
-    // is only 160x144 dpi, so the cap is effectively lossless.
-    opt.outputDpi = WholeStripDpi (prefs, raster.GetRowsUsed());
-    opt.style     = PrintDotStyleFromPrefs (prefs);
-
-    hr = renderer.Render (raster, 0, raster.GetRowsUsed() - 1, opt, img);
-    CHR (hr);
-    CBR (img.width > 0 && img.height > 0);
-
-    px       = (size_t) img.width * img.height;
-    dibBytes = sizeof (BITMAPINFOHEADER) + px * 4;
-
-    if (dibBytes <= kMaxDibBytes)
-    {
-        Byte *             dest = nullptr;
-        BITMAPINFOHEADER   bih  = {};
-
-        hDib = GlobalAlloc (GMEM_MOVEABLE, dibBytes);
-        CPR (hDib);
-
-        dest = (Byte *) GlobalLock (hDib);
-        CPR (dest);
-
-        bih.biSize        = sizeof (bih);
-        bih.biWidth       = img.width;
-        bih.biHeight      = img.height;   // positive == bottom-up rows
-        bih.biPlanes      = 1;
-        bih.biBitCount    = 32;
-        bih.biCompression = BI_RGB;
-        bih.biSizeImage   = (DWORD) (px * 4);
-
-        memcpy (dest, &bih, sizeof (bih));
-        dest += sizeof (bih);
-
-        // Bottom-up DIB: emit rows last-to-first, swapping RGBA -> BGRA.
-        for (int y = img.height - 1; y >= 0; y--)
-        {
-            const Byte * src = &img.rgba[(size_t) y * img.width * 4];
-
-            for (int x = 0; x < img.width; x++)
-            {
-                dest[x * 4 + 0] = src[x * 4 + 2];   // B
-                dest[x * 4 + 1] = src[x * 4 + 1];   // G
-                dest[x * 4 + 2] = src[x * 4 + 0];   // R
-                dest[x * 4 + 3] = src[x * 4 + 3];   // A
-            }
-
-            dest += (size_t) img.width * 4;
-        }
-
-        GlobalUnlock (hDib);
-    }
-
-    // Encode the PNG from the image we already rendered rather than rendering
-    // the strip a second time (the old path doubled peak memory on big banners).
-    hrEncode = PngCodec::EncodeRgba (img, opt.outputDpi, png);
-
-    if (SUCCEEDED (hrEncode) && !png.empty())
-    {
-        Byte *   dest = nullptr;
-
-        hPng = GlobalAlloc (GMEM_MOVEABLE, png.size());
-
-        if (hPng != nullptr)
-        {
-            dest = (Byte *) GlobalLock (hPng);
-
-            if (dest != nullptr)
-            {
-                memcpy (dest, png.data(), png.size());
-                GlobalUnlock (hPng);
-            }
-            else
-            {
-                GlobalFree (hPng);
-                hPng = nullptr;
-            }
-        }
-    }
-
-    CBR (hDib != nullptr || hPng != nullptr);
-
-    didOpen = OpenClipboard (m_shell.m_hwnd);
-    CBR (didOpen);
-
-    opened = true;
-
-    didEmpty = EmptyClipboard();
-    CBR (didEmpty);
-
-    // On success the clipboard takes ownership, so null the handle to keep the
-    // cleanup path from freeing it out from under the clipboard.
-    if (hDib != nullptr && SetClipboardData (CF_DIB, hDib) != nullptr)
-    {
-        hDib = nullptr;
-    }
-
-    if (hPng != nullptr)
-    {
-        UINT   fmt = RegisterClipboardFormatW (L"PNG");
-
-        if (fmt != 0 && SetClipboardData (fmt, hPng) != nullptr)
-        {
-            hPng = nullptr;
-        }
-    }
-
-Error:
-    if (opened)          { CloseClipboard(); }
-    if (hDib != nullptr) { GlobalFree (hDib); }
-    if (hPng != nullptr) { GlobalFree (hPng); }
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  OnPrinterCommand
-//
-//  Handle the strip-level printer commands. Print / Save / Copy are all
-//  NON-DESTRUCTIVE: they deliver the current strip and leave the paper in
-//  the printer, so one printout can be printed AND saved AND copied. Discard
-//  is the one explicit tear-off (confirmed, clears the persisted pending
-//  copy, FR-029). All drain the ring first so they act on the complete
-//  strip, reading the raster from a quiesced worker. Print always targets a
-//  Windows printer; Save always writes a PNG through the file dialog -- the
-//  destination is chosen by which command runs, not a stored preference.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void WindowCommandManager::OnPrinterCommand (int id)
-{
-    PrinterJob *   job   = nullptr;
-    bool           known = (id == IDM_PRINTER_DISCARD || id == IDM_PRINTER_COPY ||
-                            id == IDM_PRINTER_PRINT   || id == IDM_PRINTER_SAVEAS)
-                           && m_shell.m_machine.GetRefs().printerRing != nullptr;
-
-
-
-    if (known)
-    {
-        // Take ownership of the strip: stop the worker, then flush any tail
-        // bytes. Every strip-level command acts on the whole page, so we drain
-        // first and read the job's raster from a quiesced worker (no
-        // concurrent mutation). Every arm below is responsible for restarting
-        // the worker -- that is why they take the job rather than re-reading it.
-        m_shell.m_printer->GetWorker().Stop();
-
-        {
-            vector<PrinterEvent>   events;
-            m_shell.m_printer->GetWorker().FlushNow (events);
-        }
-
-        job = m_shell.m_printer->GetWorker().GetJob();
-
-        // "No page" also covers a strip whose drained bytes left nothing on the
-        // paper (no ink AND no feed -- e.g. a bare escape preamble): HasContent
-        // is true but GetRowsUsed is 0, which would otherwise reach delivery,
-        // paginate to zero pages, and surface as a scary "something went wrong".
-        if (job == nullptr || !job->HasContent() || job->GetRaster().GetRowsUsed() <= 0)
-        {
-            OnPrinterNoPage (id, job);
-        }
-        else if (id == IDM_PRINTER_COPY)
-        {
-            OnPrinterCopy (job);
-        }
-        else if (id == IDM_PRINTER_DISCARD)
-        {
-            OnPrinterDiscard (job);
-        }
-        else
-        {
-            OnPrinterDeliver (job, id == IDM_PRINTER_PRINT);
-        }
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  OnPrinterNoPage
-//
-//  Nothing on the paper: say so in the command's own words and resume. A
-//  null job means the worker never had one, so it restarts empty.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void WindowCommandManager::OnPrinterNoPage (int id, PrinterJob * job)
-{
-    const wchar_t * emptyMsg =
-        (id == IDM_PRINTER_COPY)    ? L"The printer has no page to copy yet."
-      : (id == IDM_PRINTER_DISCARD) ? L"The printer has no page to discard."
-      : (id == IDM_PRINTER_PRINT)   ? L"The printer has no page to print yet."
-                                    : L"The printer has no page to save yet.";
-
-
-
-    DxuiMessageBox (m_shell.m_printer->GetPrinterDialogOwner(), &m_shell.m_chrome->GetTheme(), emptyMsg, L"Casso printer", MB_OK | MB_ICONINFORMATION);
-
-    if (job != nullptr)
-    {
-        m_shell.m_printer->GetWorker().Start (m_shell.m_machine.GetPrinterRing(), job->GetRaster());
-    }
-    else
-    {
-        m_shell.m_printer->GetWorker().Start (m_shell.m_machine.GetPrinterRing());
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  OnPrinterCopy
-//
-//  Copy never consumes the strip: the worker resumes on the same page
-//  whether or not the clipboard accepted it.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void WindowCommandManager::OnPrinterCopy (PrinterJob * job)
-{
-    HRESULT  hr = CopyPrintoutToClipboard (job->GetRaster());
-
-
-
-    m_shell.m_printer->GetWorker().Start (m_shell.m_machine.GetPrinterRing(), job->GetRaster());
-    m_shell.m_printer->NotePrinterDeliveryResult (FAILED (hr));
-
-    if (FAILED (hr))
-    {
-        DxuiMessageBox (m_shell.m_printer->GetPrinterDialogOwner(), &m_shell.m_chrome->GetTheme(), L"Could not copy the printout to the clipboard.",
-                     L"Casso printer", MB_OK | MB_ICONWARNING);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  OnPrinterDiscard
-//
-//  Tear off and throw away the current page (FR-029). Confirm first --
-//  there is no undo -- and default the dialog to "No" so a stray Enter
-//  never destroys a page.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void WindowCommandManager::OnPrinterDiscard (PrinterJob * job)
-{
-    int   choice = DxuiMessageBox (
-        m_shell.m_printer->GetPrinterDialogOwner(),
-        &m_shell.m_chrome->GetTheme(),
-        L"Tear off and discard the current printout?\n\n"
-        L"The page in the printer will be thrown away without saving. "
-        L"This cannot be undone.",
-        L"Discard printout", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2);
-
-
-
-    if (choice != IDYES)
-    {
-        // Canceled: keep the strip and resume on the same page.
-        m_shell.m_printer->GetWorker().Start (m_shell.m_machine.GetPrinterRing(), job->GetRaster());
-    }
-    else
-    {
-        // Confirmed: play the tear-off (a random paper-tear), start a fresh
-        // sheet, and drop the persisted pending copy. The problem page (if
-        // any) went with it, so a latched delivery error clears too.
-        m_shell.m_audio->GetPrinterAudio().PlayTearOff();
-        m_shell.m_printer->GetWorker().Start (m_shell.m_machine.GetPrinterRing());
-        PrintJobStore::Clear (m_shell.GetPendingPrintDir());
-        m_shell.m_printer->NotePrinterDeliveryResult (false);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  OnPrinterDeliver
-//
-//  Print -> Windows printer; Save -> PNG via file dialog. Both are
-//  non-destructive: the paper stays so it can be delivered again, which is
-//  why every arm here restarts the worker with the SAME raster.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void WindowCommandManager::OnPrinterDeliver (PrinterJob * job, bool print)
-{
-    HRESULT       hr              = S_OK;
-    PrintOutcome  outcome         = PrintOutcome::Delivered;
-    fs::path      file;
-    std::wstring  failedStage;
-    wchar_t       forceClassic[8] = {};
-    bool          modernUp        = false;
-
-
-
-    if (print && GetEnvironmentVariableW (L"CASSO_CLASSIC_PRINT", forceClassic, 8) == 0)
-    {
-        // DCR-1: the modern OS print UI with a live preview is the default --
-        // it follows the documented PrintManagerInterop contract and delivers a
-        // real paginated preview, then posts IDM_PRINTER_MODERN_SENT / _FAILED
-        // on completion. ShowAsync returns S_OK once the experience is up; a
-        // hard failure returns FAILED and we fall back to the classic dialog
-        // (which prints with honest error reporting, just no preview pane). The
-        // CASSO_CLASSIC_PRINT env var forces the classic path -- a support
-        // hatch for the rare machine whose print stack misbehaves.
-        const GlobalUserPrefs &  prefs  = m_shell.m_settings->GetPrefs();
-        HRESULT                  hrShow = m_shell.m_printer->GetPrintDialog().ShowAsync (m_shell.m_hwnd, job->GetRaster(),
-                                                                                         PrintDpiFromPrefs (prefs),
-                                                                                         PrintDotStyleFromPrefs (prefs));
-
-        // The async session owns the outcome from here; resume and let its
-        // completion callback post the result.
-        modernUp = SUCCEEDED (hrShow);
-    }
-
-    if (!modernUp)
-    {
-        hr = print ? PrintToWindowsPrinter (job->GetRaster(), failedStage, outcome)
-                   : SavePrintoutAs (job->GetRaster(), file, outcome);
-    }
-
-    if (modernUp || outcome == PrintOutcome::Canceled)
-    {
-        // Modern session up, or the user canceled the print / save dialog:
-        // keep the strip either way, no clear.
-        m_shell.m_printer->GetWorker().Start (m_shell.m_machine.GetPrinterRing(), job->GetRaster());
-    }
-    else if (SUCCEEDED (hr))
-    {
-        std::wstring   msg = print
-                                 ? std::wstring (L"Sent the printout to the printer.")
-                                 : (L"Saved printout to:\n" + file.wstring());
-
-        m_shell.m_printer->NotePrinterDeliveryResult (false);
-        DxuiMessageBox (m_shell.m_printer->GetPrinterDialogOwner(), &m_shell.m_chrome->GetTheme(), msg.c_str(), L"Casso printer", MB_OK | MB_ICONINFORMATION);
-
-        // Non-destructive: keep the paper so it can also be saved / printed.
-        m_shell.m_printer->GetWorker().Start (m_shell.m_machine.GetPrinterRing(), job->GetRaster());
-    }
-    else
-    {
-        // Human sentence first, then a "Details:" trailer with the failing stage
-        // + hr + OS message so a nerd (or a bug report) can see exactly what
-        // failed without the dialog reading like a stack trace.
-        std::wstring   msg = print
-                                 ? std::wstring (L"Something went wrong while sending your printout, so it is still waiting in the printer. Please try printing again.")
-                                 : std::wstring (L"Something went wrong while saving your printout, so it is still waiting in the printer. Please try again.");
-
-        msg += L"\n\nDetails: ";
-        if (!failedStage.empty())
-        {
-            msg += failedStage + L"\n";
-        }
-
-        msg += FormatSystemError (hr);
-
-        m_shell.m_printer->NotePrinterDeliveryResult (true);   // toolbar LED: red until resolved
-
-        DxuiMessageBox (m_shell.m_printer->GetPrinterDialogOwner(), &m_shell.m_chrome->GetTheme(), msg.c_str(),
-                     L"Casso printer", MB_OK | MB_ICONWARNING);
-
-        // Keep the strip so the user can retry -- reseed the worker with it
-        // (copied before the old job is replaced). It re-persists on exit.
-        m_shell.m_printer->GetWorker().Start (m_shell.m_machine.GetPrinterRing(), job->GetRaster());
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  OnModernPrintResult
-//
-//  Posted back by the modern print session's completion callback (which runs
-//  on a print-system thread and must not raise UI itself). The strip was
-//  copied into the session and the worker already resumed, so there is
-//  nothing to reseed here -- just tell the user how it went. Cancel posts
-//  nothing, matching the classic dialog's silent cancellation.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void WindowCommandManager::OnModernPrintResult (bool succeeded)
-{
-    m_shell.m_printer->NotePrinterDeliveryResult (!succeeded);   // toolbar LED tracks the outcome
-
-    if (succeeded)
-    {
-        DxuiMessageBox (m_shell.m_printer->GetPrinterDialogOwner(), &m_shell.m_chrome->GetTheme(),
-                        L"Sent the printout to the printer.",
-                        L"Casso printer", MB_OK | MB_ICONINFORMATION);
-    }
-    else
-    {
-        DxuiMessageBox (m_shell.m_printer->GetPrinterDialogOwner(), &m_shell.m_chrome->GetTheme(),
-                        L"Something went wrong while sending your printout, so it is still "
-                        L"waiting in the printer. Please try printing again.",
-                        L"Casso printer", MB_OK | MB_ICONWARNING);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  OnHelpCommand
 //
 //  The Help menu: the keyboard map, the update check, and the About box.
@@ -2461,11 +1649,11 @@ void WindowCommandManager::OnModernPrintResult (bool succeeded)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void WindowCommandManager::OnHelpCommand (int id)
+bool WindowCommandManager::OnHelpCommand (int id)
 {
     switch (id)
     {
-        case IDM_HELP_KEYMAP:
+        COMMAND_CASE (IDM_HELP_KEYMAP)
         {
             DialogDefinition          def     = {};
             KeyboardMapText::Machine  machine = {};
@@ -2485,7 +1673,7 @@ void WindowCommandManager::OnHelpCommand (int id)
             break;
         }
 
-        case IDM_HELP_CHECK_UPDATES:
+        COMMAND_CASE (IDM_HELP_CHECK_UPDATES)
         {
             // Runs on the update service's thread; the result comes back to
             // the shell, which reports it whatever it is.
@@ -2493,7 +1681,7 @@ void WindowCommandManager::OnHelpCommand (int id)
             break;
         }
 
-        case IDM_HELP_ABOUT:
+        COMMAND_CASE (IDM_HELP_ABOUT)
         {
             static constexpr int  kAttributionsResult = 100;
 
@@ -2542,6 +1730,8 @@ void WindowCommandManager::OnHelpCommand (int id)
             break;
         }
     }
+
+    return !m_isProbing;
 }
 
 

@@ -19,6 +19,8 @@ void ChooseDetailsPanel::Init (DxuiLabel & prompt, DxuiListView & list, std::vec
     m_list    = &list;
     m_buttons = std::move (buttons);
 
+    list.SetGdiTextMetrics (true);
+
     Adopt (prompt);
     Adopt (list);
 
@@ -197,7 +199,7 @@ void ChooseDetailsDialog::OnCreate()
     m_list.SetKeyboardColumnNav  (true);
     m_list.SetAlwaysShowSelection (true);
     m_list.SetMultiSelect         (true);
-    m_list.SetOnCheckToggled     ([this] (int row) { m_model->Toggle ((size_t) row); FillList(); });
+    m_list.SetOnCheckToggled     ([this] (int row, size_t, bool) { m_model->Toggle ((size_t) row); FillList(); });
     m_list.SetOnSelectionChanged ([this] (int row) { m_selected = row; UpdateButtons(); });
 
 

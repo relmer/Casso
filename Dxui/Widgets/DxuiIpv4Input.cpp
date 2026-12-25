@@ -613,22 +613,22 @@ bool DxuiIpv4Input::OnChar (wchar_t ch)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DxuiIpv4Input::OnKey
+//  DxuiIpv4Input::OnKeyWithModifiers
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DxuiIpv4Input::OnKey (WPARAM vk)
+bool DxuiIpv4Input::OnKeyWithModifiers (WPARAM vk, bool shift, bool ctrl, bool alt)
 {
     bool  isActive = IsFocused() && IsEnabled();
-    bool  isPlain  = !IsShiftKeyDown() && !IsControlKeyDown() && !IsAltKeyDown();
-    bool  isDelete = vk == VK_BACK || (vk == VK_DELETE && !IsShiftKeyDown());
+    bool  isPlain  = !shift && !ctrl && !alt;
+    bool  isDelete = vk == VK_BACK || (vk == VK_DELETE && !shift);
     bool  handled  = isActive && ((vk == VK_INSERT && isPlain) || (isDelete && m_caret == m_anchor));
 
 
 
     if (!handled)
     {
-        return DxuiTextInput::OnKey (vk);
+        return DxuiTextInput::OnKeyWithModifiers (vk, shift, ctrl, alt);
     }
 
     if (vk == VK_INSERT)

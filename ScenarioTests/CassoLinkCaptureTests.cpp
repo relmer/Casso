@@ -316,10 +316,11 @@ public:
         GetEnvironmentVariableA ("CASSO_TRACE_MACHINE", model, sizeof (model));
 
         TestMachine        machine (model);
-        Disk2Controller  & disk = *machine.GetRefs().diskController;
-        EmuCpu           & cpu  = *machine.GetCpu();
-        MemoryBus        & bus  = machine.GetMemoryBus();
-        std::ofstream      log  (std::filesystem::path (folder) / L"trace.txt", std::ios::binary | std::ios::trunc);
+        Disk2Controller  & disk  = *machine.GetRefs().diskController;
+        Disk2Lines       & lines = disk.GetLines();
+        EmuCpu           & cpu   = *machine.GetCpu();
+        MemoryBus        & bus   = machine.GetMemoryBus();
+        std::ofstream      log   (std::filesystem::path (folder) / L"trace.txt", std::ios::binary | std::ios::trunc);
 
         machine.PowerCycle();
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, std::filesystem::path (image).string(), DiskFormat::Woz, bytes));
@@ -344,19 +345,19 @@ public:
                 stop.bits, stop.phasesRead, text);
         };
 
-        stop.qt = disk.GetQuarterTrack();
+        stop.qt = lines.GetQuarterTrack();
 
         while (cpu.GetTotalCycles() < kBudget)
         {
             Word      pc     = cpu.GetPC();
             Byte      op     = bus.ReadByte (pc);
             Word      addr   = GetOperandAddress (bus, cpu, pc);
-            int       before = disk.GetQuarterTrack();
+            int       before = lines.GetQuarterTrack();
             bool      isIo   = (addr & 0xFFF0) == 0xC0E0;
             int       sw     = addr & 0x0F;
             uint64_t  now    = 0;
 
-            machine.StepOne();
+            machine.GetRunner().StepOne();
 
             now = cpu.GetTotalCycles();
 
@@ -392,8 +393,8 @@ public:
                 if (stop.reads == 0)
                 {
                     stop.firstRead  = now;
-                    stop.angleRead  = disk.GetEngine (0).GetAngle();
-                    stop.bits       = disk.GetEngine (0).GetCurrentTrackBits();
+                    stop.angleRead  = disk.GetDrive (0).GetEngine().GetAngle();
+                    stop.bits       = disk.GetDrive (0).GetEngine().GetCurrentTrackBits();
                     stop.phasesRead = phases;
                 }
 
@@ -406,27 +407,27 @@ public:
                 }
             }
 
-            if (disk.GetQuarterTrack() != before)
+            if (lines.GetQuarterTrack() != before)
             {
                 closeStop (now);
-                log << std::format ("MOVE {} -> {} at {} phases={:04b} pc={:04X} op={:02X} {:02X} {:02X} x={:02X} y={:02X}\n", before, disk.GetQuarterTrack(), now, phases, pc,
+                log << std::format ("MOVE {} -> {} at {} phases={:04b} pc={:04X} op={:02X} {:02X} {:02X} x={:02X} y={:02X}\n", before, lines.GetQuarterTrack(), now, phases, pc,
                                     op, bus.ReadByte ((Word) (pc + 1)), bus.ReadByte ((Word) (pc + 2)), cpu.GetX(), cpu.GetY());
-                recalibrations += disk.GetQuarterTrack() == 0 ? 1 : 0;
+                recalibrations += lines.GetQuarterTrack() == 0 ? 1 : 0;
                 stop            = Stop {};
-                stop.qt         = disk.GetQuarterTrack();
+                stop.qt         = lines.GetQuarterTrack();
                 stop.arrived    = now;
             }
         }
 
         closeStop (cpu.GetTotalCycles());
-        log << std::format ("END pc={:04X} qt={} motor={}\n", cpu.GetPC(), disk.GetQuarterTrack(), disk.IsMotorOn());
+        log << std::format ("END pc={:04X} qt={} motor={}\n", cpu.GetPC(), lines.GetQuarterTrack(), lines.IsMotorOn());
         log << std::format ("SUMMARY machine={} arrivalsAtTrack0={} text0400={:02X}\n", model, recalibrations, bus.ReadByte (0x0400));
 
-        for (int qt = 0; qt <= Disk2Controller::kMaxQuarterTrack; qt++)
+        for (int qt = 0; qt <= Disk2Drive::kMaxQuarterTrack; qt++)
         {
-            if (disk.GetVisitCount (0, qt) != 0)
+            if (disk.GetDrive (0).GetVisitCount (qt) != 0)
             {
-                log << std::format ("VISITS qt={} count={}\n", qt, disk.GetVisitCount (0, qt));
+                log << std::format ("VISITS qt={} count={}\n", qt, disk.GetDrive (0).GetVisitCount (qt));
             }
         }
     }

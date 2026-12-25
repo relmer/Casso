@@ -3,6 +3,8 @@
 #include "Pch.h"
 
 class IDiskDriveBus;
+class StateReader;
+class StateWriter;
 
 
 
@@ -70,6 +72,30 @@ public:
     //  a read returns.
     Byte  Access (int offset, bool isWrite, Byte value, uint64_t nowNs);
 
+    //  The switches after an access to `offset`, worked out without changing
+    //  anything; Access sets the switches from them.
+    struct SwitchState
+    {
+        bool                 q6             = false;
+        bool                 q7             = false;
+        bool                 isEnabled      = false;
+        bool                 isOffPending   = false;
+        bool                 isTimerStarted = false;
+        int                  drive          = 0;
+        std::array<bool, 4>  phases         = {};
+        bool                 isDriveMoved   = false;
+    };
+
+    SwitchState  GetSwitches      () const;
+    SwitchState  GetSwitchesAfter (int offset) const;
+
+    //  The byte a read of switch `offset` returns, as of the IWM's last
+    //  access or advance, without the read's changes: a data byte stays
+    //  fresh, the SWIM's parameter counter stays, no bits move. False where
+    //  the byte depends on a drive's lines the access changes: a status
+    //  read that selects another drive or moves a phase.
+    bool  TryPeekAccess (int offset, Byte & value) const;
+
     //  Moves bits up to `nowNs`.
     void  AdvanceTo (uint64_t nowNs);
 
@@ -91,6 +117,15 @@ public:
     bool  GetPhase        (int phase) const { return m_phases[(size_t) phase]; }
     bool  IsIsmMode       () const { return m_ism; }
 
+    //  The chip's registers, latches, timers and the SWIM's parameter RAM,
+    //  written into and read from the owner's state section. The drives are
+    //  the owner's. The time the chip's cells last moved to is saved as its
+    //  distance behind nowNs, the owner's time, so an IWM caught up to an
+    //  idle owner saves the same bytes each frame; the load takes the same
+    //  time back.
+    void     SaveState (StateWriter & writer, uint64_t nowNs) const;
+    HRESULT  LoadState (StateReader & reader, uint64_t nowNs);
+
 private:
     static constexpr uint64_t  kClockHz       = 7'159'090;
     static constexpr uint64_t  kMotorOffNs    = (1ull << 23) * 1'000'000'000 / kClockHz;
@@ -102,16 +137,27 @@ private:
     static constexpr Byte      kHistoryMask   = 0x0F;
     static constexpr Byte      kIsmPhaseReset = 0xF0;
 
-    Byte   AccessIsm      (int offset, bool isWrite, Byte value);
+    //  A register read's byte and its change, which ReadRegister makes and a
+    //  peek discards.
+    struct RegisterRead
+    {
+        Byte  value       = 0xFF;
+        bool  isKnown     = true;
+        bool  isDataTaken = false;
+    };
 
-    IDiskDriveBus  * GetSelected   () const { return m_drives[(size_t) m_driveSelect]; }
-    void             SetSwitch     (int sw, bool on, uint64_t nowNs);
-    Byte             ReadRegister  (uint64_t nowNs);
-    void             ClearByTime   (uint64_t nowNs);
-    void             WriteRegister (Byte value);
-    void             MoveCell      (uint64_t cellEndNs);
-    void             UpdatePhases  ();
-    void             UpdateEnables ();
+    Byte   AccessIsm       (int offset, bool isWrite, Byte value);
+    Byte   ReadIsmRegister (int reg) const;
+
+    IDiskDriveBus  * GetSelected      () const { return m_drives[(size_t) m_driveSelect]; }
+    void             SetSwitch        (int offset, uint64_t nowNs);
+    Byte             ReadRegister     (uint64_t nowNs);
+    RegisterRead     EvaluateRegister (const SwitchState & after) const;
+    void             ClearByTime      (uint64_t nowNs);
+    void             WriteRegister    (Byte value);
+    void             MoveCell         (uint64_t cellEndNs);
+    void             UpdatePhases     ();
+    void             UpdateEnables    ();
 
     std::array<IDiskDriveBus *, kDrives>  m_drives          = {};
     std::array<bool, 4>                   m_phases          = {};

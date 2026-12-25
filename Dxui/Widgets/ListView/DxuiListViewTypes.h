@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 #include "Core/DxuiTextElide.h"
+#include "Core/DxuiTip.h"
 
 struct DxuiIconImage;
 
@@ -28,10 +29,33 @@ struct DxuiListViewTypes
         DxuiTextHAlign  align    = DxuiTextHAlign::Left;
         bool            visible  = true;
 
-        //  A column the list can be filtered on has File Explorer's chevron
-        //  on its header while hovered, and always while filtered.
-        bool            filterable = false;
+        //  Tip text for the heading, put up by the host, and a color scale for
+        //  each of its lines that has one (DxuiTooltip::SetLineScales). The
+        //  list never draws them.
+        std::wstring                        tip;
+        std::vector<std::vector<uint32_t>>  tipLineScales;
+
+        //  A filter is in force on the column. A column the list can be
+        //  filtered on has File Explorer's chevron on its header while
+        //  hovered, and always while filtered; a filter the host sets some
+        //  other way, on a column that isn't filterable, draws a funnel at the
+        //  right end of its heading.
         bool            filtered   = false;
+
+        //  Whether the list's find searches the column. A column of values
+        //  that exist for the rows on screen alone isn't searched when the
+        //  host's find covers more rows than those.
+        bool            isSearched = true;
+
+        //  Whether the cells are text to read and select. A strip of glyphs,
+        //  as a heat column's, is not, and the pointer is an arrow over it.
+        bool            isText     = true;
+        bool            filterable = false;
+
+        //  Each cell's fill fades into the fills of the rows above and below
+        //  it, to the midpoint color at each edge, as a heat column's.
+        //  An edge next to a row without a fill in the column is flat.
+        bool            isBlended  = false;
 
         //  How a cell too wide for the column is cut; None cuts its end, as
         //  Explorer's do.
@@ -78,7 +102,10 @@ struct DxuiListViewTypes
         //  A check box ahead of the icon and text, as a Windows list with
         //  check boxes draws one. A fixed box is drawn disabled and doesn't
         //  toggle.
-        enum class Check { None, Off, On, OnFixed };
+        enum class Check { None, Off, On, OnFixed, OffFixed };
+
+        //  A box's state from whether it is checked and whether it is fixed.
+        static Check  GetCheck (bool isOn, bool isFixed = false) { return isFixed ? (isOn ? Check::OnFixed : Check::OffFixed) : (isOn ? Check::On : Check::Off); }
 
         Check         check       = Check::None;
 
@@ -117,6 +144,59 @@ struct DxuiListViewTypes
         //  A search result's folder, ahead of the first line under the name
         //  and cut short to leave that line room, as Explorer shows it.
         std::wstring       contentPath;
+
+        //  Half-open character ranges drawn in a color of their own: first,
+        //  end and color. Sorted, non-overlapping, left-aligned columns only;
+        //  a muted range over one wins.
+        std::vector<std::tuple<int, int, uint32_t>>  colorRanges;
+
+        //  Half-open character ranges with a fill behind them, the row's
+        //  height tall: first, end and color, which may be partly
+        //  transparent. Sorted, non-overlapping, left-aligned columns only.
+        //  The text over a range is drawn in an ink that reads on its fill.
+        std::vector<std::tuple<int, int, uint32_t>>  backgroundRanges;
+
+        //  Half-open character ranges, each with a tip: first, end and text.
+        //  The tip over the pointer is the range's, with the cell's under it.
+        std::vector<std::tuple<int, int, std::wstring>>  rangeTips;
+
+        //  A square of this color after the check box and icon, the text moved
+        //  along past it, for a key to colors drawn elsewhere; zero for none.
+        uint32_t           swatch     = 0;
+
+        //  A fill behind the cell; zero leaves it as the list would draw it.
+        //  A fill given on every cell of a row marks the row.
+        uint32_t           background = 0;
+
+        //  The text runs on across the columns after this one to the row's
+        //  end, whose cells are not drawn, and counts toward no column's
+        //  fitted width: a line between the rows rather than a value in a
+        //  column.
+        bool               spansRow   = false;
+
+        //  Room left clear at the cell's right, inside its width: the text is
+        //  cut off before it, and a fitted column is that much wider. For
+        //  something the host draws over the list there.
+        int                trailDip   = 0;
+
+        //  A face and weight of the cell's own in place of the list's, for a
+        //  row that is a label rather than a value, or a value whose
+        //  characters line up only in a fixed-width face; null for the
+        //  list's. The face is honored in every run of the cell, and so is
+        //  italic, whose characters a fixed-width face places where it places
+        //  upright ones; any other weight only where the cell is drawn in one
+        //  color.
+        const wchar_t    * face       = nullptr;
+        DxuiFontWeight     weight     = DxuiFontWeight::Normal;
+
+        //  A tip for the host to show over the cell, such as what its color
+        //  means. The list keeps it with the cell and never draws it.
+        std::wstring       tip;
+
+        //  The color scales for the tip to draw under its text, and where on
+        //  each the cell's color is (DxuiTooltip::SetBars); none for a tip of
+        //  text alone.
+        std::vector<DxuiTipBar>  tipBars;
 
         //  How a cell too wide for its column is cut; None takes the column's.
         DxuiElide          elide     = DxuiElide::None;
@@ -262,7 +342,33 @@ struct DxuiListViewTypes
         uint32_t  border    = 0;
         uint32_t  matchBg   = 0;
         uint32_t  matchEdge = 0;   // the outline around a search match, as File Explorer draws it
+        uint32_t  textSel   = 0;   // behind selected characters, as a text box draws them
     };
+
+    //  A match of the list's find: its row, column and character range.
+    struct FindSpot
+    {
+        int     row    = -1;
+        size_t  column = 0;
+        int     start  = 0;
+        int     end    = 0;
+
+        auto operator<=> (const FindSpot & other) const = default;
+    };
+
+    //  A place in the list's text, ordered as it reads: row, then column,
+    //  then character.
+    struct TextPos
+    {
+        int  row = -1;
+        int  col = 0;
+        int  ch  = 0;
+
+        auto  operator<=> (const TextPos &) const = default;
+    };
+
+    //  A check box toggled: the row, the column, and the state it asks for.
+    using CheckToggledFn = std::function<void (int row, size_t column, bool checked)>;
 
     // Resolved scrollbar state for the current rect, columns, and rows.
     // vBar / hBar account for one another (the horizontal bar steals row

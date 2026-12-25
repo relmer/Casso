@@ -5,6 +5,7 @@
 #include "FakeSignatureVerifier.h"
 #include "MockUpdateFileSystem.h"
 #include "TestZipBuilder.h"
+#include "HResultAssert.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 

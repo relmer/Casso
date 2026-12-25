@@ -7,6 +7,9 @@
 #include "Devices/BlockDevice/IBlockDeviceEventSink.h"
 #include "Devices/BlockDevice/ISasiController.h"
 
+class StateReader;
+class StateWriter;
+
 
 
 
@@ -107,6 +110,11 @@ public:
     //  activity lamp; 0 before the first.
     uint64_t                  GetLastActivityCycle () const { return m_lastActivity.load (std::memory_order_relaxed); }
 
+    //  The bus phase, the transfer under way, the drive parameters, the
+    //  head's cylinder and the disk's writes.
+    HRESULT  SaveState (StateWriter & writer) const;
+    HRESULT  LoadState (StateReader & reader);
+
 private:
     struct Parameters
     {
@@ -121,7 +129,7 @@ private:
     void      FinishDataOut     ();
     void      Complete          (Byte sense, uint32_t sector, bool isAddressValid);
     void      StartDataIn       ();
-    void      StartDataOut      (size_t length);
+    void      StartDataOut      ();
     Byte      CheckRange        (uint32_t sector, uint32_t count) const;
     Byte      ReadSectors       (uint32_t sector, uint32_t count, size_t trailing);
     Byte      WriteSectors      (uint32_t sector, uint32_t count, size_t stride);
@@ -135,6 +143,7 @@ private:
     void      Delay             (uint64_t cycles);
     void      ApplyMechanics    ();
     uint32_t  GetCommandSector  () const;
+    size_t    GetDataOutLength  () const;
     uint32_t  GetImageSectors   () const { return m_media.GetBlockCount() * 2; }
     uint64_t  GetNow            () const { return m_clock != nullptr ? *m_clock : 0; }
 

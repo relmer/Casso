@@ -26,8 +26,8 @@ struct DiskEventLog : IDisk2EventSink
     void OnHeadStep      (int, int newQt)                override { position = newQt; highest = std::max (highest, newQt); Add (std::format ("step {}", newQt / 4.0)); }
     void OnHeadBump      (int atQt)                      override { position = atQt;  Add (std::format ("bump {}", atQt / 4.0)); }
     void OnAddressMark   (int track, int sector, int)    override { lastMark = cycles; Add (std::format ("addr {} t{} s{}", position / 4.0, track, sector)); }
-    void OnDataMarkRead  (int track, int sector, int, int) override { lastMark = cycles; reads++; Add (std::format ("data {} t{} s{}", position / 4.0, track, sector)); }
-    void OnDataMarkWrite (int track, int sector, int, int) override { Add (std::format ("WRITE {} t{} s{}", position / 4.0, track, sector)); }
+    void OnDataMarkRead  (int track, int sector, int, std::span<const Byte>) override { lastMark = cycles; reads++; Add (std::format ("data {} t{} s{}", position / 4.0, track, sector)); }
+    void OnDataMarkWrite (int track, int sector, int, std::span<const Byte>) override { Add (std::format ("WRITE {} t{} s{}", position / 4.0, track, sector)); }
 
     void OnDriveSelect  (int drive) override { Add (std::format ("drive {}", drive + 1)); }
     void OnDiskInserted (int) override {}

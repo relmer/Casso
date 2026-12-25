@@ -16,10 +16,10 @@
 
 struct FocusStop
 {
-    enum class Kind { ToolbarEntry, Address, Tabs, Tree, List, PreviewToolbarEntry, Preview, CommandBarEntry, PickerSearch, PickerName, PickerButton };
+    enum class Kind { ToolbarEntry, Address, Tabs, Tree, List, PreviewToolbarEntry, Preview, CommandBarEntry, PickerSearch, PickerName, PickerButton, ListBar };
 
     Kind  kind  = Kind::Tree;
-    int   entry = -1;     // a toolbar entry's index; -1 for every other kind
+    int   entry = -1;     // a toolbar entry's, a picker button's or a list bar's index; -1 for every other kind
 
     bool operator== (const FocusStop & other) const { return kind == other.kind && entry == other.entry; }
 };

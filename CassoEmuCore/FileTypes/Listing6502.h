@@ -31,31 +31,31 @@
 class Listing6502
 {
 public:
-    static void  List (std::span<const Byte>         bytes,
-                       Word                          origin,
-                       const Microcode             * instructionSet,
-                       const DisassemblyOptions    & options,
-                       std::vector<DisassembledLine> & outLines,
-                       std::map<Word, std::string> & outLabels);
+    static void  List (std::span<const Byte>                  bytes,
+                       Word                                   origin,
+                       const Microcode                      * instructionSet,
+                       const DisassemblyContext             & options,
+                       std::vector<DisassembledInstruction> & outLines,
+                       std::map<Word, std::string>          & outLabels);
 
 private:
     struct State
     {
-        std::span<const Byte>             bytes;
-        Word                              origin         = 0;
-        const Microcode                 * instructionSet = nullptr;
-        const DisassemblyOptions        * options        = nullptr;
-        std::map<uint32_t, CodeWidths>    code;          // each instruction's address
-        std::set<uint32_t>                mliCalls;      // each MLI call number's address
-        std::map<uint32_t, uint32_t>      skipped;       // bytes a branch goes past, by start, to the branch target
-        std::map<uint32_t, std::string>   labels;
-        std::vector<DisassembledLine>     lines;
+        std::span<const Byte>                   bytes;
+        Word                                    origin         = 0;
+        const Microcode                       * instructionSet = nullptr;
+        const DisassemblyContext              * options        = nullptr;
+        std::map<uint32_t, CodeWidths>          code;       // each instruction's address
+        std::set<uint32_t>                      mliCalls;   // each MLI call number's address
+        std::map<uint32_t, uint32_t>            skipped;    // bytes a branch goes past, by start, to the branch target
+        std::map<uint32_t, std::string>         labels;
+        std::vector<DisassembledInstruction>    lines;
     };
 
     static void      FindCode     (State & state);
     static void      Walk         (State & state);
     static void      AddMliCall   (State & state, uint32_t & ioAddress);
     static void      AddSkipped   (State & state, uint32_t & ioAddress);
-    static void      ApplyLabel   (const State & state, DisassembledLine & ioLine);
+    static void      ApplyLabel   (const State & state, DisassembledInstruction & ioLine);
     static uint32_t  GetDataLimit (const State & state, uint32_t address);
 };

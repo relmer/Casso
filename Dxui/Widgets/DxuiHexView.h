@@ -261,6 +261,9 @@ public:
     //  typed, so the tip never sits over an edit in progress.
     bool       TryGetByteTipAt  (POINT clientDip, RECT & outCellDip, std::wstring & outTip) const;
 
+    //  The same for the byte at the keyboard caret, in the active column.
+    bool       TryGetCaretTip   (RECT & outCellDip, std::wstring & outTip) const;
+
     //  The full text of a region label cut off at the view's right, when a
     //  point is on it, and the label's rect.
     bool       TryGetLabelTipAt (POINT clientDip, RECT & outRectDip, std::wstring & outTip) const { return m_regions.TryGetCutLabel (clientDip, outTip, outRectDip); }
@@ -284,6 +287,11 @@ public:
     TextEncoding  GetTextEncoding () const                { return m_encoding; }
 
     void  SetMarkColor     (MarkColorFn fn)   { m_painter.m_markColor = std::move (fn); }
+
+    //  Bytes with this mark that are drawn on a fill get a box in the mark's
+    //  color and the ordinary ink in place of the mark's, so the mark is easy
+    //  to see on a fill near its color. Zero turns the box off.
+    void  SetOutlinedMark  (uint8_t mark)     { m_painter.m_outlinedMark = mark; }
 
     //  A byte's fill in the value and text columns, under the selection and
     //  the caret, which are drawn over it.

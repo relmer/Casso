@@ -11,8 +11,8 @@
 #include "Shell/Components/ShellTapeDeck.h"
 #include "Shell/Components/ShellWindow.h"
 #include "Shell/Layout/DriveLabel.h"
+#include "Devices/Disk/DriveStatus.h"
 #include "Devices/Floppy35/Sony35Drive.h"
-#include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Ui/Chrome/DriveWidget.h"
 
 
@@ -853,8 +853,9 @@ bool ShellChrome::SyncDriveBarViews()
 
             if (!view.diskII)
             {
-                Sony35Drive      * sony = DeskDrivePlan::IsDiskII (drive.model) ? nullptr : m_shell.m_machine.FindFloppy35 (drive.slot, drive.drive);
-                Disk2Controller  * card = DeskDrivePlan::IsDiskII (drive.model) ? m_shell.m_machine.FindDiskController (drive.slot) : nullptr;
+                bool           isDiskIi = DeskDrivePlan::IsDiskII (drive.model);
+                Sony35Drive  * sony     = isDiskIi ? nullptr : m_shell.m_machine.GetStorage().FindFloppy35 (drive.slot, drive.drive);
+                int            track    = isDiskIi ? m_shell.GetShownDriveStatus().GetActivity (drive.slot, drive.drive).headQuarterTrack : -1;
 
                 path      = m_shell.m_scene->GetDriveImagePath (drive);
                 view.name = path.empty() ? std::wstring() : fs::path (path).filename().wstring();
@@ -866,9 +867,9 @@ bool ShellChrome::SyncDriveBarViews()
                     view.head = (float) sony->GetTrack() / (float) kSonyMaxTrack;
                 }
 
-                if (card != nullptr)
+                if (track >= 0)
                 {
-                    view.head = DriveWidget::GetHeadFraction (card->GetEngine (drive.drive).GetCurrentTrack());
+                    view.head = DriveWidget::GetHeadFraction (track);
                 }
 
                 // The fade after the drive goes quiet runs from the last frame it was busy.

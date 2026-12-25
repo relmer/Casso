@@ -80,18 +80,17 @@ public:
 
 
 
-        machine.SetVideoTiming (std::make_unique<VideoTiming>());
-        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+        machine.EnsureVideoTiming();
         machine.PowerCycle();
         GuestSession::StartFromPowerOn (machine);
 
         while (cycles < kBootCycles && !ReadTopRow (machine).starts_with (GetTitle()))
         {
-            machine.RunCycles (kSliceCycles);
+            machine.GetRunner().RunCycles (kSliceCycles);
             cycles += kSliceCycles;
         }
 
-        machine.RunCycles (kSettleCycles);
+        machine.GetRunner().RunCycles (kSettleCycles);
 
         return ReadTopRow (machine);
     }

@@ -306,6 +306,47 @@ public:
 
     ////////////////////////////////////////////////////////////////////////////
     //
+    //  With 80STORE off, RAMRD alone moves every read of $0200-$BFFF to aux
+    //  and no write, and RAMWRT alone every write and no read.
+    //
+    ////////////////////////////////////////////////////////////////////////////
+
+    TEST_METHOD (RamRdAndRamWrtEachMoveOneSideOfEveryPage)
+    {
+        static constexpr Byte  kMain    = 0x11;
+        static constexpr Byte  kAux     = 0x22;
+        static constexpr Byte  kWritten = 0x33;
+        MmuFixture             f;
+
+
+
+        for (int address = 0x0200; address < 0xC000; address += 0x100)
+        {
+            f.mainRam.GetData()[address]  = kMain;
+            f.mmu.GetAuxBuffer()[address] = kAux;
+        }
+
+        for (int address = 0x0200; address < 0xC000; address += 0x100)
+        {
+            f.sw.Write (0xC003, 0);
+            Assert::AreEqual (kAux, f.bus.ReadByte ((Word) address), L"RAMRD on reads aux");
+            f.bus.WriteByte ((Word) (address + 1), kWritten);
+            Assert::AreEqual (kWritten, f.mainRam.GetData()[address + 1], L"RAMRD on writes main");
+            f.sw.Write (0xC002, 0);
+
+            f.sw.Write (0xC005, 0);
+            Assert::AreEqual (kMain, f.bus.ReadByte ((Word) address), L"RAMWRT on reads main");
+            f.bus.WriteByte ((Word) (address + 2), kWritten);
+            Assert::AreEqual (kWritten, f.mmu.GetAuxBuffer()[address + 2], L"RAMWRT on writes aux");
+            f.sw.Write (0xC004, 0);
+
+            f.bus.WriteByte ((Word) (address + 3), kWritten);
+            Assert::AreEqual (kWritten, f.mainRam.GetData()[address + 3], L"both off writes main");
+        }
+    }
+
+    ////////////////////////////////////////////////////////////////////////////
+    //
     //  The display scans main for 40-column text, lo-res and hi-res whatever
     //  the CPU's banking. RAMRD, and 80STORE with PAGE2 (and HIRES for the
     //  hi-res page), move only the CPU's view; a renderer given main RAM must
@@ -649,6 +690,16 @@ public:
         Assert::AreEqual (static_cast<Byte> (0xEE), x.f.bus.ReadByte (0xC800));
         Assert::AreEqual (static_cast<Word> (0), x.card.m_lastRomAddress,
             L"no I/O STROBE while INTCXROM is set");
+    }
+
+    TEST_METHOD (ExpansionCard_PeekReadsThePageWithoutSelecting)
+    {
+        ExpansionFixture  x;
+        Byte              value = 0;
+
+        Assert::IsTrue  (x.f.mmu.GetCxxxRouter()->TryPeek (0xC200, value), L"the card's page has a side-effect-free byte");
+        Assert::AreEqual (static_cast<Byte> (0x99), value);
+        Assert::IsFalse (x.card.m_selected, L"a peek does not select the card");
     }
 
     TEST_METHOD (ExpansionCard_IntC8RomHidesExpansionAndKeepsTheCardSelected)

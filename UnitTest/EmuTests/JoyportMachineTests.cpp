@@ -138,7 +138,7 @@ public:
         {
             PretendAProgramIsLoaded (machine);
             machine.SoftReset();
-            machine.RunCycles (kSettleCycles);
+            machine.GetRunner().RunCycles (kSettleCycles);
 
             Assert::AreEqual<Word> (kFakeProgramEnd, ProgramEnd (machine),
                 std::format (L"reset {} was not a plain warm reset", i + 1).c_str());
@@ -175,7 +175,7 @@ public:
         //  What the shell does for Ctrl-Open-Apple-Reset.
         machine.GetRefs().iieKeyboard->HoldAppleKeysThroughReset (true, false);
         machine.SoftReset();
-        RunTickingTheHold (machine, kSettleCycles);
+        machine.GetRunner().RunCycles (kSettleCycles);
 
         Assert::AreEqual<Word> (kEmptyProgramEnd, ProgramEnd (machine), L"a cold start, as with no Joyport");
     }
@@ -195,7 +195,7 @@ public:
         machine.GetJoyport()->SetAttached (true);
 
         machine.SoftReset();
-        machine.RunCycles (kSettleCycles);
+        machine.GetRunner().RunCycles (kSettleCycles);
 
         Assert::AreEqual<Word> (kFakeProgramEnd, ProgramEnd (machine), L"still a plain warm reset");
     }
@@ -238,7 +238,7 @@ public:
         Assert::AreEqual<Byte> (0x00, ReadButton (machine, kPb0),
             L"right after power-on PB0 is the keyboard's Open Apple, released, not the Joyport's open line");
 
-        machine.RunCycles (SiriusJoyport::kReleaseCycles);
+        machine.GetRunner().RunCycles (SiriusJoyport::kReleaseCycles);
         Assert::AreEqual<Byte> (0x80, ReadButton (machine, kPb0), L"and the Joyport's once the window has run");
     }
 
@@ -294,7 +294,6 @@ protected:
 
     static constexpr uint32_t  kBootCycles      = 5'000'000;
     static constexpr uint32_t  kSettleCycles    = 2'000'000;
-    static constexpr uint32_t  kTickCycles      = 1'000;
     static constexpr int       kRepeats         = 20;
     static constexpr int       kPowerOns        = 10;
     static constexpr Word      kPb0             = 0xC061;
@@ -336,21 +335,10 @@ protected:
     }
 
 
-    //  The CPU thread's slice loop, which is what counts a reset hold down.
-    static void RunTickingTheHold (MachineHost & machine, uint32_t cycles)
-    {
-        for (uint32_t ran = 0; ran < cycles; ran += kTickCycles)
-        {
-            machine.RunCycles (kTickCycles);
-            machine.GetRefs().iieKeyboard->TickResetHold (kTickCycles);
-        }
-    }
-
-
     static void BootToPrompt (MachineHost & machine)
     {
         machine.PowerCycle();
-        machine.RunCycles (kBootCycles);
+        machine.GetRunner().RunCycles (kBootCycles);
     }
 
 
@@ -385,7 +373,7 @@ protected:
         constexpr uint32_t  kPastFullScale = 3'000;
 
         machine.GetMemoryBus().ReadByte (0xC070);
-        machine.RunCycles (kPastFullScale);
+        machine.GetRunner().RunCycles (kPastFullScale);
 
         return (machine.GetMemoryBus().ReadByte (0xC064) & kButtonBit) != 0;
     }

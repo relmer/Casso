@@ -1,27 +1,10 @@
 #pragma once
 
+#include "CpuFetchObservers.h"
+#include "CpuOperandInfo.h"
 #include "CpuStatus.h"
+#include "CpuTrace.h"
 #include "Microcode.h"
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  CpuTraceStep
-//
-//  One traced instruction: its address, its opcode and the stack pointer
-//  before it ran.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-struct CpuTraceStep
-{
-    Word  pc     = 0;
-    Byte  opcode = 0;
-    Byte  sp     = 0;
-};
 
 
 
@@ -70,16 +53,25 @@ public:
     Byte                GetX              () const            { return X; }
     Byte                GetY              () const            { return Y; }
     Byte                GetSP             () const            { return SP; }
+    Byte                GetP              () const            { return status.status; }
     const Microcode &   GetMicrocode      (Byte opcode) const { return instructionSet[opcode]; }
     const Microcode *   GetInstructionSet () const            { return instructionSet.data (); }
 
-    void          StepOne                  ();
-    bool          IsJammed                 () const                   { return m_isJammed; }
-    Byte          GetLastInstructionCycles () const                   { return m_lastCycles; }
-    Byte          PeekByte                 (Word address) const       { return memory[address]; }
-    void          PokeByte                 (Word address, Byte value) { memory[address] = value; }
-    Word          PeekWord                 (Word address) const       { return memory[address] | (memory[(Word) (address + 1)] << 8); }
-    const Byte  * GetMemory                () const                   { return memory.data (); }
+    void StepOne                  ();
+    bool IsJammed                 () const                   { return m_isJammed; }
+    Byte GetLastInstructionCycles () const                   { return m_lastCycles; }
+    Byte GetLastPenalties         () const                   { return m_lastPenalties; }
+    bool TryGetLastBranch         (Word & from) const        { from = m_lastBranchFrom; return m_hasLastBranch; }
+    bool TryGetLastBranchTarget   (Word & to) const          { to = m_lastBranchTo; return m_hasLastBranchTo; }
+
+    // The address of the instruction StepOne is executing, or last executed,
+    // for a device that reports which instruction touched it.
+    const Word * GetInstructionStartPtr () const             { return &m_instructionStart; }
+
+    Byte          PeekByte  (Word address) const       { return memory[address]; }
+    void          PokeByte  (Word address, Byte value) { memory[address] = value; }
+    Word          PeekWord  (Word address) const       { return memory[address] | (memory[(Word) (address + 1)] << 8); }
+    const Byte  * GetMemory () const                   { return memory.data (); }
 
     // Load a raw binary file into memory at the specified address.
     // E_INVALIDARG if the file cannot be opened, or if the image does not fit
@@ -92,41 +84,36 @@ public:
     // touching the filesystem; the filename overload is a thin wrapper.
     HRESULT LoadBinary (std::istream & stream, Word address);
 
-protected:
-    struct OperandInfo
-    {
-        Word location;
-        Word effectiveAddress;
-        Word operand;
-    };
+    // The trace of recent instructions, and what each opcode fetch goes to.
+    CpuTrace                  & GetTrace          ()       { return m_trace; }
+    const CpuTrace            & GetTrace          () const { return m_trace; }
+    CpuFetchObservers         & GetFetchObservers ()       { return m_fetchObservers; }
 
-    void PrintSingleStepInfo           (Word initialPC, Byte opcode, const OperandInfo & operandInfo);
-    void PrintOperandAndComment        (Byte opcode, const OperandInfo & operandInfo);
-    void PrintOperandBytes             (Word initialPC, Byte opcode);
-    static bool ReadsTarget            (const Microcode & microcode);
-    void FetchOperand                  (const Microcode & microcode, OperandInfo & operandInfo);
-    void FetchOperandAbsoluteX       (Cpu::OperandInfo & operandInfo);
-    void FetchOperandAbsoluteY         (Cpu::OperandInfo & operandInfo);
-    void FetchOperandZeroPageX         (Cpu::OperandInfo & operandInfo);
-    void FetchOperandZeroPageY         (Cpu::OperandInfo & operandInfo);
-    void FetchOperandZeroPageIndirectY (Cpu::OperandInfo & operandInfo);
-    void FetchOperandAbsolute          (Cpu::OperandInfo & operandInfo);
-    void FetchOperandImmediate         (Cpu::OperandInfo & operandInfo);
-    void FetchOperandJumpAbsolute      (Cpu::OperandInfo & operandInfo);
-    void FetchOperandJumpIndirect      (Cpu::OperandInfo & operandInfo);
-    void FetchOperandRelative          (Cpu::OperandInfo & operandInfo);
-    void FetchOperandZeroPage          (Cpu::OperandInfo & operandInfo);
-    void FetchOperandZeroPageXIndirect (Cpu::OperandInfo & operandInfo);
+protected:
+    static bool  ReadsTarget                   (const Microcode & microcode);
+    void         FetchOperand                  (const Microcode & microcode, CpuOperandInfo & operandInfo);
+    void         FetchOperandAbsoluteX         (CpuOperandInfo & operandInfo);
+    void         FetchOperandAbsoluteY         (CpuOperandInfo & operandInfo);
+    void         FetchOperandZeroPageX         (CpuOperandInfo & operandInfo);
+    void         FetchOperandZeroPageY         (CpuOperandInfo & operandInfo);
+    void         FetchOperandZeroPageIndirectY (CpuOperandInfo & operandInfo);
+    void         FetchOperandAbsolute          (CpuOperandInfo & operandInfo);
+    void         FetchOperandImmediate         (CpuOperandInfo & operandInfo);
+    void         FetchOperandJumpAbsolute      (CpuOperandInfo & operandInfo);
+    void         FetchOperandJumpIndirect      (CpuOperandInfo & operandInfo);
+    void         FetchOperandRelative          (CpuOperandInfo & operandInfo);
+    void         FetchOperandZeroPage          (CpuOperandInfo & operandInfo);
+    void         FetchOperandZeroPageXIndirect (CpuOperandInfo & operandInfo);
 
     // 65C02 addressing-mode fetches. Selected purely by the CMOS instruction
     // table; the NMOS table never references them, so NMOS decode is unchanged.
     // FetchOperandJumpIndirectCmos is the page-boundary-correct JMP ($xxFF).
-    void FetchOperandZeroPageIndirect  (Cpu::OperandInfo & operandInfo);
-    void FetchOperandAbsoluteXIndirect (Cpu::OperandInfo & operandInfo);
-    void FetchOperandZeroPageRelative  (Cpu::OperandInfo & operandInfo);
-    void FetchOperandJumpIndirectCmos  (Cpu::OperandInfo & operandInfo);
+    void FetchOperandZeroPageIndirect  (CpuOperandInfo & operandInfo);
+    void FetchOperandAbsoluteXIndirect (CpuOperandInfo & operandInfo);
+    void FetchOperandZeroPageRelative  (CpuOperandInfo & operandInfo);
+    void FetchOperandJumpIndirectCmos  (CpuOperandInfo & operandInfo);
 
-    void ExecuteInstruction            (const Microcode & microcode, const OperandInfo & operandInfo);
+    void ExecuteInstruction            (const Microcode & microcode, const CpuOperandInfo & operandInfo);
 
     // Stack operations
     void PushByte (Byte value);
@@ -145,6 +132,12 @@ protected:
     // slow path into memory[].
     virtual void WriteByte     (Word address, Byte value);
     virtual void WriteWord     (Word address, Word value);
+
+    // A push's write while the watched fetches go to a buffer, apart from
+    // WriteByte so that a derived CPU can store it without reporting it to
+    // a watch on the stack page that is for stores.
+    virtual void WritePushed   (Word address, Byte value) { WriteByte (address, value); }
+
     Byte         ReadByte      (Word address)
     {
         if (m_readPages != nullptr)
@@ -161,24 +154,14 @@ protected:
     }
 
     virtual Byte ReadByteSlow  (Word address);
+
+    //  A fetch flag for each byte a page maps, by page; null where none. The
+    //  table is set by a CPU on a bus that has the flags, and a flag is set at
+    //  each opcode fetch.
+    Byte * const *  m_fetchTable = nullptr;
     virtual Word ReadWord      (Word address);
 
     void InitializeInstructionSet ();
-
-    void InitializeGroup00 ();
-    void InitializeGroup01 ();
-    void InitializeGroup10 ();
-    void InitializeMisc ();
-    void InitializeUndocumented ();
-
-    void CreateInstruction (uint32_t                        addressingModeMax, 
-                            const char              * const instructionName[], 
-                            Byte                            opcode, 
-                            Byte                            addressingModeFlags, 
-                            Byte                            group, 
-                            Microcode::Operation            operation, 
-                            Byte                    *       pSourceRegister,
-                            Byte                    *       pDestinationRegister);
     
 
 
@@ -211,8 +194,14 @@ protected:
 protected:
     // Heap-allocated for the same reason as `memory`: keeps the ~10 KB
     // instruction table off the stack of any function holding a Cpu.
-    std::vector<Microcode> instructionSet {std::vector<Microcode> (256)};
-    Byte                  m_lastCycles = 0;
+    std::vector<Microcode>  instructionSet  {std::vector<Microcode> (256)};
+    Byte                    m_lastCycles    = 0;
+    Byte                    m_lastPenalties = 0;
+
+    // The address of the last instruction that sent PC somewhere other than
+    // the next instruction: a taken branch, a jump, a call, a return or BRK.
+    Word                  m_lastBranchFrom = 0;
+    bool                  m_hasLastBranch  = false;
 
     // Set by an NMOS JAM opcode, which stops the CPU until a reset.
     bool                  m_isJammed   = false;
@@ -221,73 +210,47 @@ protected:
 
     static bool IsJamOpcode (Byte opcode);
 
-    // Circular trace of recent instructions for post-mortem debugging.
-    // Runtime-gated by m_traceEnabled and allocated only when tracing is
-    // on, so it costs one predicted branch per step when disabled and is
-    // available in every build config (driven by the --trace switch). In
-    // Debug a small look-back ring is auto-enabled at construction so the
-    // illegal-opcode stderr dump keeps working without --trace.
-    struct TraceEntry
-    {
-        Word    pc;
-        Byte    opcode;
-        Byte    op1;    // operand byte at PC+1 (raw RAM backing; exact for
-        Byte    op2;    // $0000-$BFFF, approximate for ROM/banked regions)
-        Byte    a;
-        Byte    x;
-        Byte    y;
-        Byte    sp;
-        Byte    p;
-        Byte    intr;   // kTraceIntr*: this instruction is a handler entry
-    };
+    //  Where it sent PC; unknown after loading a state from a build without it.
+    Word                  m_lastBranchTo    = 0;
+    bool                  m_hasLastBranchTo = false;
 
-    static constexpr size_t  kTraceDefaultLookback = 256;
-
-    // Interrupt-dispatch tags for the trace. The dispatch path stamps the
-    // pending kind before the vector is taken; the next TracePush moves it
-    // onto that entry (the handler's first instruction). This lets the dump
-    // flag interrupt entries and summarize the rate -- an interrupt storm
-    // (stuck IRQ line, unacknowledged source, ISR that never returns) is
-    // otherwise invisible in a flat instruction trace.
-    static constexpr Byte    kTraceIntrNone = 0;
-    static constexpr Byte    kTraceIntrIrq  = 1;
-    static constexpr Byte    kTraceIntrNmi  = 2;
-
-    std::vector<TraceEntry>  m_trace;   // sized by EnableTrace
-    size_t                   m_traceCapacity    = 0;
-    size_t                   m_traceHead        = 0;   // next slot to write
-    uint64_t                 m_traceCount       = 0;   // total entries pushed
-    bool                     m_traceEnabled     = false;
-    Byte                     m_pendingTraceIntr = kTraceIntrNone;
-
-    // Called from the interrupt-dispatch path just before the vector is taken.
-    // Cheap no-op while tracing is off (the common case).
-    void MarkTraceInterrupt (Byte kind) { if (m_traceEnabled) m_pendingTraceIntr = kind; }
+    Word                  m_instructionStart = 0;
 
 public:
-    // Enable execution tracing with the given ring capacity (in entries).
-    // Allocates the buffer and resets head/count. A capacity of 0 disables
-    // tracing and frees the buffer.
-    void     EnableTrace    (size_t capacity);
-    bool     IsTraceEnabled () const { return m_traceEnabled; }
-    void     GetTracePcs    (std::vector<Word> & outPcs) const;
-    void     GetTraceSteps  (std::vector<CpuTraceStep> & outSteps) const;
-    uint64_t GetTraceCount  () const { return m_traceCount; }
-
-    // Write the recorded ring to a text file, oldest-first. `onProgress`
-    // (may be empty) is invoked periodically with (entriesWritten,
-    // totalEntries) so a UI can show progress. Returns true on success.
-    // CassoCore stays UI-free; the caller owns any progress dialog.
-    // `preamble` is written under the title line as given.
-    HRESULT  DumpTraceToFile (const std::wstring & path,
-                              const std::string  & preamble,
-                              const std::function<void (uint64_t, uint64_t)> & onProgress) const;
+    // The penalty kinds the last instruction paid, one bit each, each worth one
+    // cycle already counted in m_lastCycles. The profiler subtracts them to find
+    // the base cost and bills them to their own buckets.
+    static constexpr Byte  kPenaltyPageCross   = 0x01;
+    static constexpr Byte  kPenaltyBranchTaken = 0x02;
+    static constexpr Byte  kPenaltyBranchCross = 0x04;
 
 protected:
-    void TracePush    (Byte opcode);
+    // The trace reads mnemonics from instructionSet, which is declared
+    // above it so it is constructed first.
+    CpuFetchObservers        m_fetchObservers;
+    CpuTrace                 m_trace;
+
+    // Where TracePush reads the operand bytes: a derived CPU whose read
+    // table can be unpublished page by page (a watched bus) points it at a
+    // table that always has the mapped pages. Null means the read table.
+    Byte * const *           m_tracePeekPages   = nullptr;
+
+    // Forced inline: it runs once per instruction while a fetch is observed.
+    __forceinline void ObserveFetch (Byte opcode)
+    {
+        m_fetchObservers.ObserveWatch (opcode, PC, SP);
+
+        if (m_trace.IsEnabled())
+        {
+            TracePush (opcode);
+        }
+
+        m_fetchObservers.ObserveSink (opcode, PC);
+    }
+
+    void TracePush (Byte opcode);
 
     // Side-effect-free read for the trace, routed through the same read-page
     // table the fetch uses so operands come from the bank that executed.
-    Byte PeekForTrace (Word address) const;
-    void DumpInstructionTrace (Byte faultOpcode, Word faultPC) const;
+    Byte  PeekForTrace (Word address) const;
 };

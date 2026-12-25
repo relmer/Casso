@@ -66,7 +66,7 @@ struct NetworkRigBase
 
         while (!done() && spent < kWaitCycles)
         {
-            machine->RunCycles (kStepCycles);
+            machine->GetRunner().RunCycles (kStepCycles);
             spent += kStepCycles;
         }
 

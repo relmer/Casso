@@ -69,7 +69,7 @@ DxuiListViewTypes::ScrollLayout DxuiListScrollbars::ComputeScrollLayout() const
         layout.rowCap    = cap;
         layout.partialPx = (rowH > 0 && bodyH > 0) ? (bodyH % rowH) : 0;
         layout.bodyH     = bodyH;
-        layout.vBar     = (cap > 0) && (rows > cap);
+        layout.vBar     = m_vertModel.has_value() ? IsVertModelScrollable() : (cap > 0) && (rows > cap);
 
         //  Wrapped rows count by their own heights, and none is lifted.
         if (m_list.m_rows.IsWrapped())
@@ -489,6 +489,11 @@ bool DxuiListScrollbars::IsScrollbarVisible() const
 
 
 
+    if (m_vertModel.has_value())
+    {
+        return IsVertModelScrollable();
+    }
+
     return (cap > 0) && (m_list.m_grouping.GetLineCount() > cap);
 }
 
@@ -525,10 +530,10 @@ void DxuiListScrollbars::SyncVertScroll() const
     m_vertScroll.SetTrack (RECT{ fullW - barW, by, fullW, by + bh });
 
     info.fMask = SIF_RANGE | SIF_PAGE | SIF_POS;
-    info.nMin  = 0;
-    info.nMax  = m_list.m_grouping.GetLineCount();
-    info.nPage = layout.rowCap;
-    info.nPos  = m_list.m_topRow;
+    info.nMin  = m_vertModel.has_value() ? m_vertModel->nMin  : 0;
+    info.nMax  = m_vertModel.has_value() ? m_vertModel->nMax  : m_list.m_grouping.GetLineCount();
+    info.nPage = m_vertModel.has_value() ? m_vertModel->nPage : (UINT) layout.rowCap;
+    info.nPos  = m_vertModel.has_value() ? m_vertModel->nPos  : m_list.m_topRow;
     m_vertScroll.SetScrollInfo (info);
 }
 
@@ -715,6 +720,16 @@ void DxuiListScrollbars::GetPageFromTrackClick (int yPx)
     shownPx = m_list.GetShownScrollPx();
     restPx  = m_list.m_items.GetRestScrollPx();
 
+    if (m_vertModel.has_value())
+    {
+        if (m_onVertModel)
+        {
+            m_onVertModel (((float) yPx < m.thumbTop) ? SB_PAGEUP : SB_PAGEDOWN, m_vertModel->nPos);
+        }
+
+        BAIL_OUT_IF (true, S_OK);
+    }
+
     if ((float) yPx < m.thumbTop)
     {
         SetTopRow (m_list.m_topRow - cap);
@@ -786,6 +801,17 @@ void DxuiListScrollbars::UpdateThumbDrag (int yPx)
     ratio    = (travel > 0.0f) ? (thumbTop / travel) : 0.0f;
 
     m_vertScroll.SetDragOffset (thumbTop);
+
+    if (m_vertModel.has_value())
+    {
+        if (m_onVertModel)
+        {
+            m_onVertModel (SB_THUMBTRACK, m_vertModel->nMin + (int) std::lround (ratio * (float) (m_vertModel->nMax - m_vertModel->nMin - (int) m_vertModel->nPage)));
+        }
+
+        BAIL_OUT_IF (true, S_OK);
+    }
+
     SetTopRow ((travel > 0.0f && thumbTop >= travel) ? maxTop + 1 : (int) std::lround (ratio * (float) maxTop));
 
 Error:
@@ -1264,8 +1290,8 @@ bool DxuiListScrollbars::OnPress (int lx, int ly)
     else if (HitTestHorzScrollbarArrowRight (lx, ly)) { SetLeftPx (m_list.m_leftPx + hStep);       m_scrollRepeat = DxuiListViewTypes::ScrollRepeat::HorzArrowRight; }
     else if (HitTestHorzScrollbarThumb      (lx, ly)) { BeginHorzThumbDrag (lx); }
     else if (HitTestHorzScrollbarTrack      (lx, ly)) { GetPageFromHorzTrackClick (lx);        m_scrollRepeat = DxuiListViewTypes::ScrollRepeat::HorzTrack;      }
-    else if (HitTestScrollbarArrowUp     (lx, ly)) { m_list.ScrollByRows (-1);                     m_scrollRepeat = DxuiListViewTypes::ScrollRepeat::VertArrowUp;    }
-    else if (HitTestScrollbarArrowDown   (lx, ly)) { m_list.ScrollByRows (1);                      m_scrollRepeat = DxuiListViewTypes::ScrollRepeat::VertArrowDown;  }
+    else if (HitTestScrollbarArrowUp     (lx, ly)) { ScrollVertLines (-1);                         m_scrollRepeat = DxuiListViewTypes::ScrollRepeat::VertArrowUp;    }
+    else if (HitTestScrollbarArrowDown   (lx, ly)) { ScrollVertLines (1);                          m_scrollRepeat = DxuiListViewTypes::ScrollRepeat::VertArrowDown;  }
     else if (HitTestScrollbarThumb       (lx, ly)) { BeginThumbDrag (ly); }
     else if (HitTestScrollbarTrack       (lx, ly)) { GetPageFromTrackClick (ly);               m_scrollRepeat = DxuiListViewTypes::ScrollRepeat::VertTrack;      }
     else                                           { handled = false; }
@@ -1461,8 +1487,8 @@ void DxuiListScrollbars::Tick (int64_t nowMs)
 
         switch (m_scrollRepeat)
         {
-            case DxuiListViewTypes::ScrollRepeat::VertArrowUp:    m_list.ScrollByRows (-1);            break;
-            case DxuiListViewTypes::ScrollRepeat::VertArrowDown:  m_list.ScrollByRows (1);             break;
+            case DxuiListViewTypes::ScrollRepeat::VertArrowUp:    ScrollVertLines (-1);                break;
+            case DxuiListViewTypes::ScrollRepeat::VertArrowDown:  ScrollVertLines (1);                 break;
             case DxuiListViewTypes::ScrollRepeat::HorzArrowLeft:  SetLeftPx (m_list.m_leftPx - hStep); break;
             case DxuiListViewTypes::ScrollRepeat::HorzArrowRight: SetLeftPx (m_list.m_leftPx + hStep); break;
 
@@ -1539,3 +1565,60 @@ int DxuiListScrollbars::GetWheelLinesPerNotch() const
 
     return (cap > 0) ? cap : 1;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetVertModel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListScrollbars::SetVertModel (const std::optional<SCROLLINFO> & model, std::function<void (int sbCode, int pos)> onScroll)
+{
+    m_vertModel   = model;
+    m_onVertModel = std::move (onScroll);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ScrollVertLines
+//
+//  A line up or down: the rows, or with a model set, the host's lines.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListScrollbars::ScrollVertLines (int delta)
+{
+    if (!m_vertModel.has_value())
+    {
+        m_list.ScrollByRows (delta);
+        return;
+    }
+
+    if (m_onVertModel)
+    {
+        m_onVertModel ((delta < 0) ? SB_LINEUP : SB_LINEDOWN, m_vertModel->nPos);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsVertModelScrollable
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiListScrollbars::IsVertModelScrollable() const
+{
+    return m_vertModel->nMax - m_vertModel->nMin > (int) m_vertModel->nPage;
+}

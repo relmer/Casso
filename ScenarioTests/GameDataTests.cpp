@@ -220,7 +220,7 @@ public:
         for (char c : text)
         {
             SharedBoot::Press (machine, (Byte) c);
-            machine.RunCycles (kPerKey);
+            machine.GetRunner().RunCycles (kPerKey);
         }
     }
 
@@ -363,7 +363,7 @@ public:
         GuestWait::RunUntilText (machine, "SCENARIO MASTER IN DRV 1", kCap, L"the next screen");
 
         machine.GetDiskStore().Eject (6, 0);
-        machine.RunCycles (2'000'000ULL);
+        machine.GetRunner().RunCycles (2'000'000ULL);
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "wizardry1-scenario.dsk", DiskFormat::Dsk, scenario));
         TypeToWizardry (machine, "\r");
         GuestWait::RunUntilText (machine, "MASTER/DUPLICATE IN DRV 1", kCap, L"the next screen");

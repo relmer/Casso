@@ -1,4 +1,5 @@
 #include "Pch.h"
+#include "Shell/Components/ShellInput.h"
 
 #include "CassoExplorer/CassoExplorerPromptDialog.h"
 #include "CassoExplorer/Window/ExplorerMetrics.h"

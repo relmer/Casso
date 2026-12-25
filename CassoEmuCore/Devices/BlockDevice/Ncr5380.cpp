@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 #include "Devices/BlockDevice/Ncr5380.h"
 #include "Devices/BlockDevice/ScsiBus.h"
 
@@ -11,55 +13,81 @@
 //
 //  ReadRegister
 //
+//  EvaluateRegister's byte, with its changes made.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 Byte Ncr5380::ReadRegister (int reg)
 {
+    ReadResult  result = EvaluateRegister (reg);
+
+
+
+    Apply (result);
+    return result.value;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EvaluateRegister
+//
+//  A register read's byte and the changes the read makes. Every read
+//  starts arbitration when ARBITRATE is set and the bus is free, so the
+//  byte is worked out from the bus as the chip then drives it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Ncr5380::ReadResult Ncr5380::EvaluateRegister (int reg) const
+{
     constexpr Byte  kIcrWritable = 0x9F;
     constexpr Byte  kTcrMask     = 0x0F;
-    Byte            value        = 0;
+    ReadResult      result       = StartRead();
+    bool            isTaking     = result.takesBus;
 
 
-
-    UpdateArbitration();
 
     switch (reg & kRegisterMask)
     {
         case 0:
-            value = m_bus.GetData();
+            result.value = isTaking ? (Byte) (m_odr | m_bus.GetTargetData()) : m_bus.GetData();
             break;
 
         case 1:
-            value = (Byte) ((m_icr & kIcrWritable) | (m_arbitrating ? kIcrAip : 0));
+            result.value = (Byte) ((m_icr & kIcrWritable) | ((m_arbitrating || isTaking) ? kIcrAip : 0));
             break;
 
         case 2:
-            value = m_mode;
+            result.value = m_mode;
             break;
 
         case 3:
-            value = (Byte) (m_tcr & kTcrMask);
+            result.value = (Byte) (m_tcr & kTcrMask);
             break;
 
         case 4:
-            value = GetBusStatus();
+            result.value = (Byte) (GetBusStatus() | (isTaking ? kBusBsy : 0));
             break;
 
         case 5:
-            value = GetBusAndStatus();
+            EvaluatePhaseCheck (result);
+            result.value = GetBusAndStatus (result);
             break;
 
         case 6:
-            value = m_idr;
+            result.value = m_idr;
             break;
 
         default:
-            m_irq       = false;
-            m_busyError = false;
+            result.irq       = false;
+            result.busyError = false;
             break;
     }
 
-    return value;
+    return result;
 }
 
 
@@ -149,17 +177,37 @@ void Ncr5380::WriteRegister (int reg, Byte value)
 
 Byte Ncr5380::ReadDma()
 {
-    bool  isDrq = IsDrq();
+    ReadResult  result = EvaluateDma();
 
 
 
-    if (isDrq && m_dma == DmaMode::InitiatorReceive)
-    {
-        m_idr = m_bus.GetData();
-        PulseAck();
-    }
+    Apply (result);
+    return result.value;
+}
 
-    return m_idr;
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EvaluateDma
+//
+//  ReadDma's byte: the byte on the bus while a receive has a request
+//  pending, which the read takes, otherwise the last byte read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Ncr5380::ReadResult Ncr5380::EvaluateDma() const
+{
+    ReadResult  result = EvaluateDrq();
+
+
+
+    result.takesByte = result.isDrq && m_dma == DmaMode::InitiatorReceive;
+    result.value     = result.takesByte ? m_bus.GetData() : m_idr;
+
+    return result;
 }
 
 
@@ -204,13 +252,38 @@ void Ncr5380::WriteDma (Byte value)
 
 bool Ncr5380::IsDrq()
 {
-    bool  isDmaMode = (m_mode & kModeDma) != 0;
+    ReadResult  result = EvaluateDrq();
 
 
 
-    CheckPhaseMismatch();
+    Apply (result);
+    return result.isDrq;
+}
 
-    return m_dma != DmaMode::None && isDmaMode && m_bus.IsReq() && IsPhaseMatch();
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EvaluateDrq
+//
+//  DRQ, and the phase check that comes with it. A phase mismatch ends the
+//  transfer and fails the phase match, so DRQ is off either way.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Ncr5380::ReadResult Ncr5380::EvaluateDrq() const
+{
+    ReadResult  result    = { .irq = m_irq, .busyError = m_busyError };
+    bool        isDmaMode = (m_mode & kModeDma) != 0;
+
+
+
+    EvaluatePhaseCheck (result);
+    result.isDrq = m_dma != DmaMode::None && isDmaMode && m_bus.IsReq() && IsPhaseMatch();
+
+    return result;
 }
 
 
@@ -275,6 +348,32 @@ void Ncr5380::Drive()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  StartRead
+//
+//  A register read's changes before its register is chosen: arbitration
+//  starts when ARBITRATE is set, the chip isn't arbitrating and the bus
+//  is free.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Ncr5380::ReadResult Ncr5380::StartRead() const
+{
+    bool        wantsBus = (m_mode & kModeArbitrate) != 0 && !m_arbitrating;
+    bool        isFree   = !m_bus.IsBsy() && !m_bus.IsSel();
+    ReadResult  result   = { .irq = m_irq, .busyError = m_busyError };
+
+
+
+    result.takesBus = wantsBus && isFree;
+    return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  UpdateArbitration
 //
 //  With ARBITRATE set, the chip takes the bus as soon as it is free.
@@ -283,16 +382,7 @@ void Ncr5380::Drive()
 
 void Ncr5380::UpdateArbitration()
 {
-    bool  wantsBus = (m_mode & kModeArbitrate) != 0 && !m_arbitrating;
-    bool  isFree   = !m_bus.IsBsy() && !m_bus.IsSel();
-
-
-
-    if (wantsBus && isFree)
-    {
-        m_arbitrating = true;
-        Drive();
-    }
+    Apply (StartRead());
 }
 
 
@@ -353,20 +443,24 @@ Byte Ncr5380::GetBusStatus() const
 //
 //  GetBusAndStatus
 //
+//  The bus and status register, with the interrupt and busy error as they
+//  are after the read.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-Byte Ncr5380::GetBusAndStatus()
+Byte Ncr5380::GetBusAndStatus (const ReadResult & result) const
 {
-    Byte  value = 0;
+    ReadResult  drq   = EvaluateDrq();
+    Byte        value = 0;
 
 
 
-    value |= IsDrq()          ? kBsrDrq        : 0;
-    value |= m_irq            ? kBsrIrq        : 0;
-    value |= IsPhaseMatch()   ? kBsrPhaseMatch : 0;
-    value |= m_busyError      ? kBsrBusyError  : 0;
-    value |= m_bus.IsAtn()    ? kBsrAtn        : 0;
-    value |= m_bus.IsAck()    ? kBsrAck        : 0;
+    value |= drq.isDrq           ? kBsrDrq        : 0;
+    value |= result.irq          ? kBsrIrq        : 0;
+    value |= IsPhaseMatch()      ? kBsrPhaseMatch : 0;
+    value |= result.busyError    ? kBsrBusyError  : 0;
+    value |= m_bus.IsAtn()       ? kBsrAtn        : 0;
+    value |= m_bus.IsAck()       ? kBsrAck        : 0;
 
     return value;
 }
@@ -377,30 +471,68 @@ Byte Ncr5380::GetBusAndStatus()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CheckPhaseMismatch
+//  EvaluatePhaseCheck
 //
 //  A target that requests in a phase other than the one the transfer is for
 //  raises the interrupt, and the transfer ends. With MONITOR BUSY set, a
-//  target that lets go of BSY is a busy error.
+//  target that lets go of BSY is a busy error. A read that starts
+//  arbitration asserts BSY.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Ncr5380::CheckPhaseMismatch()
+void Ncr5380::EvaluatePhaseCheck (ReadResult & result) const
 {
     bool  isMonitoring = (m_mode & kModeMonitorBsy) != 0;
+    bool  isBusy       = m_bus.IsBsy() || result.takesBus;
 
 
 
     if (m_dma != DmaMode::None && m_bus.IsReq() && !IsPhaseMatch())
     {
-        m_irq = true;
+        result.irq     = true;
+        result.endsDma = true;
+    }
+
+    if (isMonitoring && !isBusy)
+    {
+        result.busyError = true;
+        result.irq       = true;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apply
+//
+//  Makes a read's changes: arbitration, the interrupt and busy error, the
+//  end of the transfer, and a DMA byte taken with its handshake.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Ncr5380::Apply (const ReadResult & result)
+{
+    if (result.takesBus)
+    {
+        m_arbitrating = true;
+        Drive();
+    }
+
+    m_irq       = result.irq;
+    m_busyError = result.busyError;
+
+    if (result.endsDma)
+    {
         m_dma = DmaMode::None;
     }
 
-    if (isMonitoring && !m_bus.IsBsy())
+    if (result.takesByte)
     {
-        m_busyError = true;
-        m_irq       = true;
+        m_idr = result.value;
+        PulseAck();
     }
 }
 
@@ -435,4 +567,68 @@ void Ncr5380::PulseAck()
     m_bus.SetInitiatorLines (lines);
 
     Drive();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ncr5380::SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Ncr5380::SaveState (StateWriter & writer) const
+{
+    writer.WriteByte (m_odr);
+    writer.WriteByte (m_icr);
+    writer.WriteByte (m_mode);
+    writer.WriteByte (m_tcr);
+    writer.WriteByte (m_ser);
+    writer.WriteByte (m_idr);
+    writer.WriteBool (m_arbitrating);
+    writer.WriteBool (m_irq);
+    writer.WriteBool (m_busyError);
+    writer.WriteByte (static_cast<Byte> (m_dma));
+
+    return S_OK;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ncr5380::LoadState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Ncr5380::LoadState (StateReader & reader)
+{
+    HRESULT  hr  = S_OK;
+    Byte     dma = 0;
+
+
+
+    reader.ReadByte (m_odr);
+    reader.ReadByte (m_icr);
+    reader.ReadByte (m_mode);
+    reader.ReadByte (m_tcr);
+    reader.ReadByte (m_ser);
+    reader.ReadByte (m_idr);
+    reader.ReadBool (m_arbitrating);
+    reader.ReadBool (m_irq);
+    reader.ReadBool (m_busyError);
+    reader.ReadByte (dma);
+
+    hr = reader.GetResult();
+    CHR (hr);
+
+    CBREx (dma <= static_cast<Byte> (DmaMode::InitiatorReceive), HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    m_dma = static_cast<DmaMode> (dma);
+
+Error:
+    return hr;
 }

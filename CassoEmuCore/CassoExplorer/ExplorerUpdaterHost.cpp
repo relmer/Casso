@@ -498,12 +498,14 @@ void ExplorerUpdaterHost::StopSharedCheckTimer()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExplorerUpdaterHost::PrepareForDeploy()
+HRESULT ExplorerUpdaterHost::PrepareForDeploy()
 {
     if (m_window != nullptr)
     {
         m_window->SaveSession();
     }
+
+    return S_OK;
 }
 
 

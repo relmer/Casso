@@ -123,7 +123,7 @@ public:
                  !(listener && listener->listening && !listener->destroyed) && spent < kListenCap;
                  listener = network.FindBound (HostSocketKind::Tcp, port))
             {
-                machine.RunCycles (MachineSocketStream::kStepCycles);
+                machine.GetRunner().RunCycles (MachineSocketStream::kStepCycles);
                 spent += MachineSocketStream::kStepCycles;
             }
 
@@ -471,7 +471,7 @@ public:
 
         while (rig.GetAnnouncements().size() == before && rig.machine.GetCpu()->GetTotalCycles() - start < kStepCap)
         {
-            rig.machine.RunCycles (MachineSocketStream::kStepCycles);
+            rig.machine.GetRunner().RunCycles (MachineSocketStream::kStepCycles);
         }
 
         Assert::IsTrue   (rig.GetAnnouncements().size() > before, L"an announcement from the driver");
@@ -518,7 +518,7 @@ public:
 
         while (rig.GetAnnouncements().empty() && rig.machine.GetCpu()->GetTotalCycles() - start < kListenCap)
         {
-            rig.machine.RunCycles (MachineSocketStream::kStepCycles);
+            rig.machine.GetRunner().RunCycles (MachineSocketStream::kStepCycles);
         }
 
         Assert::IsFalse (rig.GetAnnouncements().empty(), L"an announcement from the installer");

@@ -45,7 +45,7 @@ public:
 
     static std::vector<uint8_t> ReadMesh (const Model & model)
     {
-        std::string  bytes = EmbeddedMachineJson::Load (model.resourceId);
+        std::string  bytes = EmbeddedMachineJson::LoadFromCassoExe (model.resourceId);
 
 
 

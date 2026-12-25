@@ -12,18 +12,18 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DisassembledLine ListingData::MakeLine (
+DisassembledInstruction ListingData::MakeLine (
     std::span<const Byte>     bytes,
     uint32_t                  origin,
     uint32_t                & ioAt,
     uint32_t                  limit,
     const ListingDataStyle  & style)
 {
-    DisassembledLine  line;
-    size_t            length  = 0;
-    bool              highBit = false;
-    uint32_t          end     = ioAt + 1;
-    std::string       text;
+    DisassembledInstruction  line;
+    size_t                   length  = 0;
+    bool                     highBit = false;
+    uint32_t                 end     = ioAt + 1;
+    std::string              text;
 
 
 

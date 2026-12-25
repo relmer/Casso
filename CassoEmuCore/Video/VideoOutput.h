@@ -25,6 +25,16 @@ public:
         int fbWidth,
         int fbHeight) = 0;
 
+    // Draws only emulated lines [firstLine, endLine) of the 192, each doubled
+    // into two rows of the 560x384 framebuffer.
+    virtual void RenderScanlines (
+        int          firstLine,
+        int          endLine,
+        const Byte * videoRam,
+        uint32_t   * framebuffer,
+        int          fbWidth,
+        int          fbHeight) = 0;
+
     virtual Word GetActivePageAddress (bool page2) const = 0;
 
     virtual const char * GetModeName () const = 0;
@@ -34,5 +44,8 @@ public:
     bool IsPage2  () const     { return m_page2; }
 
 protected:
+    static constexpr int  kScanlineCount = 192;
+    static constexpr int  kLineScale     = 2;
+
     bool m_page2 = false;
 };

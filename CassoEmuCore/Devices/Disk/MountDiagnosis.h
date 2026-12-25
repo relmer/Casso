@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "IDiskImage.h"
+#include "OnlyInMemoryText.h"
 
 
 
@@ -52,6 +53,9 @@
 //                          header or checksum, so a file that is the right size
 //                          and holds high bits is indistinguishable from a real
 //                          one until something tries to boot it.
+//      UnsavedWrites       the disk already in the drive has writes that are in
+//                          no file, so it stays in the drive and the mount does
+//                          not happen
 //      Not525              a WOZ image whose INFO marks a disk other than a
 //                          5.25-inch one, or a 2IMG image of a 400K or 800K
 //                          disk, which a 3.5-inch drive mounts and a Disk II
@@ -80,6 +84,8 @@ enum class MountFailure
     WrongSizeForTrackstar,
     MalformedTrackstar,
     AlreadyMounted,
+    UnsavedWrites,
+    BehindLive,
     Not525,
     MalformedTwoImg,
     NoDrive,
@@ -121,6 +127,23 @@ public:
     //  on its own sends the reader to look in both drives.
     int           occupiedDrive = -1;
 
+    //  For a decline over an occupied drive: the path of the disk that stays
+    //  in it, and for UnsavedWrites the save's error (S_OK when no save was
+    //  attempted), whether the new path is that disk's file, and whether this
+    //  mount had already reported a save failure.
+    string        keptPath;
+    HRESULT       saveError     = S_OK;
+    bool          isSameFile    = false;
+    bool          wasReported   = false;
+
+    //  For UnsavedWrites, whether the decline is in an infobar with the
+    //  answers to it.
+    bool          isInInfobar   = false;
+
+    //  For UnsavedWrites, whether the disk that stays in the drive is only in
+    //  memory.
+    MemoryOnly    keptMemory    = MemoryOnly::No;
+
     //  The drive with nothing attached, zero-based, for NoDrive alone.
     int           missingDrive  = -1;
 
@@ -129,6 +152,10 @@ public:
     string        problem;
 
     bool    HasFailure      () const { return failure != MountFailure::None; }
+
+    //  Whether the decline is reported: false for a same-file decline whose
+    //  save failure this mount has already reported, and for one in an infobar.
+    bool    ShouldReport    () const;
 
     //  The reason as a clause about the file, ready to follow its name, or,
     //  for an image of a disk the drive can't take, a whole sentence:

@@ -105,9 +105,9 @@ public:
 
             if (!shown)
             {
-                top = view->GetScroll().GetTopLine();
+                top = view->GetTopLine();
                 rig.parts->input.HandleMouse (wheel);
-                moved = view->GetScroll().GetTopLine() != top;
+                moved = view->GetTopLine() != top;
             }
         }
 

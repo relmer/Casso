@@ -1,6 +1,14 @@
 #include "Pch.h"
+#include "Core/TextEncoding.h"
+#include "Shell/Components/ShellStateSave.h"
+#include "Shell/SavedImageLoader.h"
+#include "Shell/Components/ShellInput.h"
+
+#include "Core/ThreadName.h"
 
 #include "Shell/EmulatorShell.h"
+#include "Devices/Disk/DriveStatus.h"
+#include "Shell/ShellDebugger.h"
 #include "Shell/WindowCommandManager.h"
 #include "Shell/Components/ShellWindow.h"
 #include "Shell/Components/ShellRenderer.h"
@@ -25,6 +33,7 @@
 #include "Config/MonitorCatalog.h"
 #include "Config/MachineInputPrefs.h"
 #include "Config/CrtPresets.h"
+#include "Config/UserConfigStore.h"
 #include "Config/CrtResolver.h"
 #include "Print/PrintJobStore.h"
 #include "Machines/Apple2/Common/PrinterCard.h"
@@ -77,6 +86,7 @@
 #include "Devices/Disk/PreservedCopy.h"
 #include "Devices/Disk/WriteProtectChange.h"
 #include "Core/AppTimerIds.h"
+#include "Shell/DiskManager.h"
 #include "Devices/Disk/Store/ExternalChangeMonitor.h"
 
 
@@ -191,7 +201,7 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
 
     if (dpi == 0)
     {
-        dpi = GetDpiForSystem();
+        dpi = DxuiDisplay::Get().GetDpiForSystem();
     }
 
     // Seed our authoritative DPI so the chrome-band dock (which scales
@@ -258,12 +268,37 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
         m_window->CenterInWorkArea (work, windowW, windowH, windowX, windowY);
     }
 
-    hadSavedPlacement = m_window->m_windowManager->TryLoadSavedWindowPlacement (activeMon, windowX, windowY, windowW, windowH, m_window->m_startMaximized);
+    hadSavedPlacement = m_window->TryLoadSavedPlacement (windowX, windowY, windowW, windowH);
 
     // Clamp a restored placement to the work area as well: prefs written by
     // older builds could hold a full-monitor rect (a fullscreen transition
     // once saved its rect as the windowed placement), which would restore a
     // taskbar-covering "windowed" window. Pull it back onto the desktop.
+    //
+    // THE CLAMP USES THE SAVED RECT'S OWN MONITOR, not the cursor's. Clamping
+    // a placement on one screen against the work area of another drags the
+    // window onto the cursor's monitor: a window left on a second screen
+    // reopened in the primary's top-left corner, every launch.
+    if (hadSavedPlacement)
+    {
+        RECT         saved     = { windowX, windowY, windowX + windowW, windowY + windowH };
+        HMONITOR     savedMon  = DxuiDisplay::Get().MonitorFromRect (&saved, MONITOR_DEFAULTTONEAREST);
+        MONITORINFO  savedInfo = { sizeof (savedInfo) };
+
+
+
+        if (savedMon != nullptr && DxuiDisplay::Get().GetMonitorInfoW (savedMon, &savedInfo))
+        {
+            work     = savedInfo.rcWork;
+            haveWork = true;
+        }
+    }
+
+    //  The saved rect is the VISIBLE one, so the work area is the right
+    //  yardstick for it with no allowance either way: a rect that covers the
+    //  taskbar is still caught, and a snapped one is left alone. The window
+    //  rect that puts this visible rect on screen is worked out after the
+    //  window exists and its border can be measured.
     if (hadSavedPlacement && haveWork)
     {
         windowW = std::min (windowW, (int) (work.right  - work.left));
@@ -271,6 +306,9 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
         windowX = std::clamp (windowX, work.left, std::max (work.left, work.right  - windowW));
         windowY = std::clamp (windowY, work.top,  std::max (work.top,  work.bottom - windowH));
     }
+
+    WindowTrace::LogRect ("create.request", "main", windowX, windowY, windowW, windowH,
+                          hadSavedPlacement ? "from saved placement" : "default placement");
 
     // Preload the app icons so DxuiHwndSource::Create can attach them
     // via WM_SETICON before the window is shown. The taskbar and
@@ -319,10 +357,31 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
     m_host->SetClient (this);
 
     hr = m_host->Create (params);
+
+    //  Created at the visible rect, which is short by the invisible border
+    //  this window turns out to carry. Now it exists, the border can be
+    //  measured and the window rect that lands the visible frame where the
+    //  user left it applied.
+    if (hadSavedPlacement)
+    {
+        RECT  visible = { windowX, windowY, windowX + windowW, windowY + windowH };
+        RECT  placed  = DxuiWindowFrame::ToWindowRect (m_host->GetHwnd(), visible);
+
+
+
+        SetWindowPos (m_host->GetHwnd(), nullptr, placed.left, placed.top,
+                      placed.right - placed.left, placed.bottom - placed.top,
+                      SWP_NOZORDER | SWP_NOACTIVATE);
+
+        //  A rect saved on a larger or less scaled screen can exceed this one.
+        DxuiHwndSource::FitWindowToWorkArea (m_host->GetHwnd());
+    }
+
+    WindowTrace::LogWindow ("create.actual", "main", m_host->GetHwnd(), "after Create");
     CHR (hr);
 
     m_hwnd = m_host->GetHwnd();
-    m_scaler.SetDpi (GetDpiForWindow (m_hwnd));
+    m_scaler.SetDpi (DxuiDisplay::Get().GetDpiForWindow (m_hwnd));
 
     // There is a window to parent a dialog to now, so anything reported
     // during startup can finally be shown.
@@ -365,181 +424,45 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
     // (createSwapChain = true) now paints these adopted controls on top
     // of the Apple ][ framebuffer each frame. The title bar is NOT here:
     // the host owns the caption strip itself.
-    m_host->GetRoot().Adopt (m_chrome->m_mainMenu);
-    m_host->GetRoot().Adopt (m_chrome->m_driveBandSurface);
+    m_chrome->AdoptMenuBar (m_host->GetRoot());
 
-    m_host->GetRoot().Adopt (m_chrome->m_fpsReadout);
-    m_host->GetRoot().Adopt (m_scene->m_sceneViewReadout);
-    m_host->GetRoot().Adopt (m_scene->m_sceneDriveLabel[0]);
-    m_host->GetRoot().Adopt (m_scene->m_sceneDriveLabel[1]);
-    m_host->GetRoot().Adopt (m_scene->m_sceneDriveInfoIcon[0]);
-    m_host->GetRoot().Adopt (m_scene->m_sceneDriveInfoIcon[1]);
-    m_host->GetRoot().Adopt (m_scene->m_stripTapeLabel[0]);
-    m_host->GetRoot().Adopt (m_scene->m_stripTapeLabel[1]);
-    m_host->GetRoot().Adopt (m_scene->m_stripTapeLabel[2]);
-    m_host->GetRoot().Adopt (m_scene->m_sceneCompass);
-    m_host->GetRoot().Adopt (m_scene->m_compassHint);
-
-    // The compass reports gestures; the shell owns what they mean. The signs
-    // follow the drag's bargain -- the CONTENT goes where the arrow points --
-    // so the right arrow and a rightward drag turn the scene the same way.
-    // With Ctrl held the compass pans instead, as Ctrl does to a drag on the
-    // scene itself: an arrow click moves the scene a pan step its way, and a
-    // drag moves it with the pointer.
-    m_scene->m_sceneCompass.SetOnStep ([this] (DxuiOrbitControl::Part part)
-    {
-        float  step = ShellDeskScene::s_kScenePanStep;
-
-        if ((GetKeyState (VK_CONTROL) & 0x8000) != 0)
-        {
-            switch (part)
-            {
-                case DxuiOrbitControl::Part::Left:   m_scene->PanSceneByCompass (-step, 0.0f); break;
-                case DxuiOrbitControl::Part::Right:  m_scene->PanSceneByCompass ( step, 0.0f); break;
-                case DxuiOrbitControl::Part::Up:     m_scene->PanSceneByCompass (0.0f, -step); break;
-                case DxuiOrbitControl::Part::Down:   m_scene->PanSceneByCompass (0.0f,  step); break;
-                default: break;
-            }
-
-            return;
-        }
-
-        switch (part)
-        {
-            case DxuiOrbitControl::Part::Left:   m_scene->OrbitSceneBy ( ShellDeskScene::kCompassStepYawRad,   0.0f); break;
-            case DxuiOrbitControl::Part::Right:  m_scene->OrbitSceneBy (-ShellDeskScene::kCompassStepYawRad,   0.0f); break;
-            case DxuiOrbitControl::Part::Up:     m_scene->OrbitSceneBy (0.0f, -ShellDeskScene::kCompassStepPitchRad); break;
-            case DxuiOrbitControl::Part::Down:   m_scene->OrbitSceneBy (0.0f,  ShellDeskScene::kCompassStepPitchRad); break;
-            default: break;
-        }
-    });
-
-    m_scene->m_sceneCompass.SetOnDrag ([this] (DxuiOrbitControl::Part part, float dxPx, float dyPx)
-    {
-        float  rate = m_scene->OrbitRadPerPx();
-
-        if ((GetKeyState (VK_CONTROL) & 0x8000) != 0)
-        {
-            const RECT &  vp = m_scene->m_deskScene.Composition().viewportPx;
-
-            if (vp.right > vp.left && vp.bottom > vp.top)
-            {
-                m_scene->PanSceneByCompass (dxPx / (float) (vp.right - vp.left) * 2.0f,
-                                            dyPx / (float) (vp.bottom - vp.top) * 2.0f);
-            }
-
-            return;
-        }
-
-        // Axis-locked to the arrow the drag started on: the arrow names an
-        // axis, and a free two-axis tumble from a single arrow would make
-        // the four of them meaningless.
-        switch (part)
-        {
-            case DxuiOrbitControl::Part::Left:
-            case DxuiOrbitControl::Part::Right:  m_scene->OrbitSceneBy (-dxPx * rate, 0.0f); break;
-            case DxuiOrbitControl::Part::Up:
-            case DxuiOrbitControl::Part::Down:   m_scene->OrbitSceneBy (0.0f,  dyPx * rate); break;
-            default: break;
-        }
-    });
-
-    // Ctrl+click on the center is Ctrl+0: the whole view reset, zoom and
-    // window size included, with the window's placement saved.
-    m_scene->m_sceneCompass.SetOnHome ([this] ()
-    {
-        if ((GetKeyState (VK_CONTROL) & 0x8000) != 0)
-        {
-            PostMessage (m_hwnd, WM_COMMAND, IDM_VIEW_RESET_SIZE, 0);
-            return;
-        }
-
-        m_scene->m_sceneView.orbitYawRad   = 0.0f;
-        m_scene->m_sceneView.orbitPitchRad = 0.0f;
-        m_scene->InvalidateSceneComposition();
-    });
-    m_host->GetRoot().Adopt (m_chrome->m_toolbar);
-    m_host->GetRoot().Adopt (m_chrome->m_switchBar);
+    m_chrome->GetFrameRateReadout().AdoptFrameRateReadout (m_host->GetRoot());
+    m_scene->AdoptOverlays (m_host->GetRoot());
+    m_chrome->AdoptToolbar (m_host->GetRoot());
 
     // The drive bar is behind the Disk II widgets, which are placed on its
     // fan's panel. Both go after the //c's switch strip, so an open stack
     // of drives is drawn over the strip. The bar's zoom readout is drawn
     // over the bar.
-    m_chrome->m_driveWidgetPanel.Adopt (m_chrome->m_driveBarFan);
-    m_chrome->m_driveWidgetPanel.Adopt (m_tapeDeck->GetWidget());   // after the bar, so it is drawn inside its box
+    m_chrome->AdoptDriveBar (m_chrome->GetDriveWidgetPanel());
+    m_chrome->GetDriveWidgetPanel().Adopt (m_tapeDeck->GetWidget());   // after the bar, so it is drawn inside its box
     m_chrome->HideDriveBar();
 
     // Hidden until the first frame's SyncTapeChrome places it. The window is
     // painted under a startup error box before that frame, and the recorder
     // appeared in the title bar at the position of its measuring layout.
     m_tapeDeck->GetWidget().SetVisible (false);
-    m_chrome->m_driveWidgetPanel.Adopt (m_disks->GetDriveChrome()[0]);
-    m_chrome->m_driveWidgetPanel.Adopt (m_disks->GetDriveChrome()[1]);
-    m_host->GetRoot().Adopt (m_chrome->m_driveWidgetPanel);
-    m_host->GetRoot().Adopt (m_chrome->m_driveBarZoomReadout);
+    m_chrome->GetDriveWidgetPanel().Adopt (m_disks->GetDriveChrome()[0]);
+    m_chrome->GetDriveWidgetPanel().Adopt (m_disks->GetDriveChrome()[1]);
+    m_host->GetRoot().Adopt (m_chrome->GetDriveWidgetPanel());
+    m_chrome->AdoptDriveBarZoomReadout (m_host->GetRoot());
     m_host->GetRoot().Adopt (m_disks->GetChangeBanner());
     m_host->GetRoot().Adopt (m_serialCard->GetBanner());
     m_host->GetRoot().Adopt (m_networkCard->GetBanner());
-    //  The backing goes in FIRST: the root paints its children in the order
-    //  they were adopted, so the panel lands under the words rather than over
-    //  them.
-    m_chrome->m_standInBarSurface.SetToken (DxuiSurface::Token::Background);
-    m_host->GetRoot().Adopt (m_chrome->m_standInBarSurface);
-    m_host->GetRoot().Adopt (m_chrome->m_standInBar);
-
-    //  FIXED WORDS, SET ONCE. The bar says the same thing every time it is up,
-    //  and its band is measured from that text before the bar has ever been
-    //  shown -- so the text cannot wait until the first capture to exist.
-    m_chrome->m_standInBar.SetSeverity (DxuiInfoBar::Severity::Info);
-
-    //  CENTERED, because this bar spans the window rather than sitting in a
-    //  dialog: one short line held against the leading edge of a wide strip
-    //  reads as something that failed to lay out.
-    m_chrome->m_standInBar.SetCentered (true);
-    m_chrome->m_standInBar.SetVisible  (false);
-
-    //  THE NOTICES, ADOPTED AFTER THE CAPTURE BAR so that when both are up
-    //  the notices are on top -- they are the newer, and the older one is
-    //  still readable in the strip above them.
-    m_host->GetRoot().Adopt (m_chrome->m_notices);
+    m_chrome->AdoptBanners (m_host->GetRoot());
 
     // Last, so the volume flyout, which opens above the status bar, is drawn
     // over the drive bar and anything else docked above it.
-    m_host->GetRoot().Adopt (m_chrome->m_status.GetBar());
+    m_host->GetRoot().Adopt (m_chrome->GetStatus().GetBar());
 
     // Give the host the chrome theme so its paint pump renders the
     // adopted chrome -- PaintPump no-ops when no theme is set.
     // m_chromeTheme is reassigned in place on theme switches, so this
     // pointer stays valid and the host reads the updated palette on the
     // next paint.
-    m_host->SetTheme (&m_chrome->m_chromeTheme);
+    m_host->SetTheme (&m_chrome->GetTheme());
 
-    // Route the menu bar's open submenu through the host popup pool so
-    // the dropdown renders as a real top-level window (escapes the
-    // client area + occludes). The strip stays in-window. The
-    // full-ownership host owns the device, so its pool makes real popups.
-    m_chrome->m_mainMenu.SetPopupHost (m_host.get());
-
-    // The hover tooltips render through the host popup pool too; their
-    // dwell timers are driven from the main frame loop's Tick. SetTheme
-    // seeds the tooltip surface colors.
-    m_chrome->m_toolbarTooltip.SetPopupHost  (m_host.get());
-    m_chrome->m_toolbarTooltip.SetTheme      (m_chrome->m_chromeTheme);
-    m_chrome->m_statusTooltip.SetPopupHost   (m_host.get());
-    m_chrome->m_statusTooltip.SetTheme       (m_chrome->m_chromeTheme);
-
-    // The //c switch strip shares the same deferred-tooltip pattern.
-    m_chrome->m_switchBarTooltip.SetPopupHost (m_host.get());
-    m_chrome->m_switchBarTooltip.SetTheme     (m_chrome->m_chromeTheme);
-    // The drive-widget write-protect tooltip shares the host popup pool.
-    // It surfaces on a dwell over a write-protected drive and names the
-    // protection source(s).
-    m_chrome->m_driveTooltip.SetPopupHost (m_host.get());
-    m_chrome->m_driveTooltip.SetTheme     (m_chrome->m_chromeTheme);
-
-    // The caption buttons' tooltip, in place of the stock system one.
-    m_chrome->m_captionTooltip.SetPopupHost (m_host.get());
-    m_chrome->m_captionTooltip.SetTheme     (m_chrome->m_chromeTheme);
+    m_chrome->AttachPopupHost (*m_host);
 
     // Defer the size reconcile until after ShowWindow. The NC frame
     // (border carve-out from DefWindowProc + DWM rounded corners +
@@ -548,7 +471,7 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
     // shrink the window to match the (wrong) measurement. The flag
     // tells ReconcileInitialClientSize whether to run; saved
     // placement deliberately bypasses the reset-to-default sizing.
-    m_window->m_initialSizeReconciled = hadSavedPlacement;
+    m_window->SetInitialSizeReconciled (hadSavedPlacement);
 
     // Legacy Win32 menu bar is retired (FR-026). All menu
     // commands now route through `MainMenu` + the native nav strip;
@@ -582,7 +505,7 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
         // another monitor. The actual chrome metrics need to match
         // the monitor the window is actually on so the framebuffer
         // aspect-fit produces no pillarbox at default size.
-        windowDpi = GetDpiForWindow (m_hwnd);
+        windowDpi = DxuiDisplay::Get().GetDpiForWindow (m_hwnd);
         if (windowDpi != 0)
         {
             dpi = windowDpi;
@@ -593,57 +516,41 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
     {
         RECT  menuBarBounds = { 0, m_host->GetCaptionHeightPx(), clientW, m_host->GetCaptionHeightPx() };
 
-        m_chrome->m_mainMenu.Layout (menuBarBounds, m_scaler);
+        m_chrome->GetMainMenu().Layout (menuBarBounds, m_scaler);
     }
 
-    m_chrome->m_mainMenu.SetDispatch ([this] (WORD commandId) { HandleCommand (commandId); });
+    m_chrome->GetMainMenu().SetDispatch ([this] (WORD commandId) { HandleCommand (commandId); });
 
     // Command toolbar: its entries are the same command table the menu
     // reads, so a click dispatches through HandleCommand like a menu row;
     // the volume group drives the master output gain and persists in
     // GlobalUserPrefs through the coalescing save below.
-    m_chrome->m_mainMenu.GetCommands().BuildToolbar (m_chrome->m_toolbar, m_printer->GetLed());
+    m_chrome->GetToolbarEntries().BuildToolbar (m_printer->GetLed());
 
     // Casso Explorer's button sparkles until Casso Explorer is first opened.
-    m_chrome->m_toolbar.SetSparkles (IDM_DISK_OPEN_CASSO_EXPLORER, !m_settings->GetPrefs().explorerButtonTried);
-    m_chrome->m_status.Initialize (m_chrome->m_mainMenu.GetCommands(), m_chrome->m_volumeFlyout);
+    m_chrome->GetToolbar().SetSparkles (IDM_DISK_OPEN_CASSO_EXPLORER, !m_settings->GetPrefs().explorerButtonTried);
+    m_chrome->GetStatus().Initialize (m_chrome->GetMainMenu().GetCommands(), m_chrome->GetToolbarEntries().GetVolumeFlyout());
 
     // Mouse mode routes through the same toggle the band selector used, so
     // the leave-time release of a held guest button runs identically. It is
     // offered only where there is a mouse to drive: the //c.
-    m_chrome->m_mainMenu.GetCommands().SetMouseModeFns (
-        [this] () { return m_pointerMode == InputMappingMode::Mouse; },
-        [this] () { return m_machine.GetMouse() != nullptr && m_mouseConnected; },
-        [this] () { ToggleInputMappingMode (InputMappingMode::Mouse); });
-
-    m_chrome->m_volumeFlyout.SetSink ([this] (float volume01, bool muted)
-    {
-        m_settings->GetPrefs().masterVolume = volume01;
-        m_settings->GetPrefs().masterMuted  = muted;
-        m_audio->GetOutput().SetMasterGain (muted ? 0.0f : volume01);
-        m_chrome->m_mainMenu.GetCommands().SetMuted (muted);
-
-        // Deferred, not immediate: the slider reports every intermediate
-        // value, so a save here would rewrite the prefs file on each tick of
-        // a drag.
-        m_settings->SaveGlobalPrefsDeferred();
-    });
-    m_chrome->m_volumeFlyout.SetVolume (m_settings->GetPrefs().masterVolume, m_settings->GetPrefs().masterMuted);
-    m_chrome->m_mainMenu.GetCommands().SetMuted (m_settings->GetPrefs().masterMuted);
-    m_audio->GetOutput().SetMasterGain (m_settings->GetPrefs().masterMuted ? 0.0f : m_settings->GetPrefs().masterVolume);
+    m_chrome->GetMainMenu().GetCommands().SetMouseModeFns (
+        [this] () { return m_input->GetPointerMode() == InputMappingMode::Mouse; },
+        [this] () { return m_machine.GetMouse() != nullptr && m_input->IsMouseConnected(); },
+        [this] () { m_input->ToggleInputMappingMode (InputMappingMode::Mouse); });
 
     // The theme + monitor-color pickers, and the catalog behind the first of
     // them. Both option lists render through the host popup pool for the same
     // reason the menu bar's does: they hang off the strip over the viewport.
-    WireToolbarPickers();
-    m_chrome->RefreshToolbarThemeList();
-    m_chrome->SyncToolbarState();
-    m_chrome->m_mainMenu.SetCheckQuery ([this] (WORD commandId) -> bool
+    m_chrome->GetToolbarEntries().WireToolbarPickers();
+    m_chrome->GetToolbarEntries().RefreshToolbarThemeList();
+    m_chrome->GetToolbarEntries().SyncToolbarState();
+    m_chrome->GetMainMenu().SetCheckQuery ([this] (WORD commandId) -> bool
     {
         switch (commandId)
         {
-            case IDM_MACHINE_ARROWS_JOYSTICK: return m_arrowsJoystick;
-            case IDM_MACHINE_ARROWS_PADDLE:   return m_pointerMode == InputMappingMode::Paddle;
+            case IDM_MACHINE_ARROWS_JOYSTICK: return m_input->IsArrowsJoystick();
+            case IDM_MACHINE_ARROWS_PADDLE:   return m_input->GetPointerMode() == InputMappingMode::Paddle;
             case IDM_VIEW_FRAME_RATE:         return m_settings->GetPrefs().showFrameRate;
             case IDM_VIEW_SCENE_VIEW:         return m_settings->GetPrefs().showSceneView;
             case IDM_VIEW_AUTOHIDE_DRIVES:    return m_settings->GetPrefs().autoHideDrives;
@@ -656,32 +563,32 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
         }
     });
 
-    m_chrome->m_mainMenu.GetCommands().SetPlayerPickedFn (
+    m_chrome->GetMainMenu().GetCommands().SetPlayerPickedFn (
         [this] (size_t player, const PlayerEntry & entry)
         {
-            PickPlayer (player, entry);
+            m_input->GetControllers().PickPlayer (player, entry);
         });
 
-    m_chrome->m_mainMenu.GetCommands().SetPlayerModeFn (
+    m_chrome->GetMainMenu().GetCommands().SetPlayerModeFn (
         [this] (size_t player, PlayerMode mode)
         {
-            SetPlayerMode (player, mode);
+            m_input->GetControllers().SetPlayerMode (player, mode);
         });
 
-    m_chrome->m_mainMenu.GetCommands().SetProfilePickedFn (
+    m_chrome->GetMainMenu().GetCommands().SetProfilePickedFn (
         [this] (const ControllerUnitKey & unit, const std::string & profileName)
         {
-            PickControllerProfile (unit, profileName);
+            m_input->GetControllers().PickControllerProfile (unit, profileName);
         });
 
-    m_chrome->m_mainMenu.GetCommands().SetNewProfileFn ([this] (const ControllerUnitKey & unit)
+    m_chrome->GetMainMenu().GetCommands().SetNewProfileFn ([this] (const ControllerUnitKey & unit)
     {
-        StartNewControllerProfile (unit);
+        m_input->GetControllers().StartNewControllerProfile (unit);
     });
 
     // A drive command is offered for the Disk II drive it acts on, and the
     // //c Plus's built-in drive has only insert and eject.
-    m_chrome->m_mainMenu.SetEnableQuery ([this] (WORD commandId) -> bool
+    m_chrome->GetMainMenu().SetEnableQuery ([this] (WORD commandId) -> bool
     {
         int   drive1  = m_disks->GetMenuDrive (0).diskIiDrive;
         int   drive2  = m_disks->GetMenuDrive (1).diskIiDrive;
@@ -720,7 +627,7 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
         }
     });
 
-    m_chrome->m_mainMenu.SetVisibleQuery ([this] (WORD commandId) -> bool
+    m_chrome->GetMainMenu().SetVisibleQuery ([this] (WORD commandId) -> bool
     {
         const MachineConfig  & config    = m_machine.GetConfig();
         bool                   visible   = true;
@@ -761,22 +668,21 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
             case IDM_DISK_INSPECT1:
             case IDM_DISK_THUMBNAIL1:         visible = !m_disks->GetMenuDrive (0).isBuiltIn35;                                     break;
 
-            // A machine without a cassette port has no recorder rows. The
-            // tape commands appear only while the recorder is attached.
-            case IDM_STORAGE_RECORDER:        visible = m_tapeDeck->MachineHasCassettePort();                                       break;
+            // A machine without a cassette port has no recorder rows.
+            case IDM_STORAGE_RECORDER:
             case IDM_TAPE_INSERT:
             case IDM_TAPE_PLAY:
             case IDM_TAPE_STOP:
             case IDM_TAPE_REWIND:
             case IDM_TAPE_FASTFORWARD:
-            case IDM_TAPE_EJECT:              visible = m_tapeDeck->IsTapeRecorderShown();                                          break;
+            case IDM_TAPE_EJECT:              visible = m_tapeDeck->MachineHasCassettePort();                                       break;
             default:                                                                                                                break;
         }
 
         return visible;
     });
 
-    m_chrome->m_mainMenu.SetLabelQuery ([this] (WORD commandId) -> std::wstring
+    m_chrome->GetMainMenu().SetLabelQuery ([this] (WORD commandId) -> std::wstring
     {
         switch (commandId)
         {
@@ -839,16 +745,15 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
                 // empty return keeps the static "Write-protect disk N" label
                 // for an empty (disabled) drive.
                 int           drive = m_disks->GetMenuDrive ((commandId == IDM_DISK_WP1) ? 0 : ((commandId == IDM_DISK_WP3) ? 2 : 1)).diskIiDrive;
-                DiskImage  *  image = (drive >= 0) ? m_machine.GetDiskStore().GetImage (6, drive) : nullptr;
+                BayStatus     bay   = (drive >= 0) ? GetShownDriveStatus().GetBay (6, drive) : BayStatus {};
                 std::wstring  name;
 
-                if (image == nullptr)
+                if (!bay.isMounted)
                 {
                     return std::wstring();
                 }
 
-                name = std::filesystem::path (
-                           m_machine.GetDiskStore().GetSourcePath (6, drive)).filename().wstring();
+                name = std::filesystem::path (bay.path).filename().wstring();
 
                 if (name.empty())
                 {
@@ -856,7 +761,7 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
                 }
 
                 return WriteProtectChange::GetMenuLabel (
-                           WriteProtectChange::IsImageProtected (image->GetWriteProtectInfo()), name);
+                           WriteProtectChange::IsImageProtected (bay.writeProtect), name);
             }
 
             default:
@@ -893,7 +798,7 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
 
     {
         RECT  vr            = m_chrome->ComputeViewportRect (clientW, clientH);
-        RECT  driveRect     = m_chrome->m_driveBand.GetBounds();
+        RECT  driveRect     = m_chrome->GetDriveBandBounds();
         int   driveBottomPx = driveRect.bottom;          // above the status bar
         int   bottomInsetPx = driveBottomPx - driveRect.top;   // drive band height only
 
@@ -914,22 +819,21 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
         else if (!AreDrivesOnStrip())
         {
             m_chrome->HideDriveBar();
-            m_chrome->LayoutDriveWidgetsInCommandBar (m_disks->GetDriveChrome(), bottomInsetPx, clientW, driveBottomPx, m_chrome->m_chromeSceneScale,
+            m_chrome->LayoutDriveWidgetsInCommandBar (m_disks->GetDriveChrome(), bottomInsetPx, clientW, driveBottomPx, m_chrome->GetSceneScale(),
                                                       m_disks->ShouldShowExternalDrive() ? 2 : 1);
         }
 
         if (!AreDrivesOnStrip())
         {
-            m_chrome->m_driveBandSurface.SetVisible (!DeskSceneActive() || m_scene->AreDrivesOnBar());
-            m_chrome->m_driveBandSurface.SetBounds (RECT{ 0, driveRect.top, clientW, driveBottomPx });
+            m_chrome->LayoutDriveBandSurface (!DeskSceneActive() || m_scene->AreDrivesOnBar(), RECT{ 0, driveRect.top, clientW, driveBottomPx });
         }
 
         m_chrome->LayoutSwitchBar (dpi);
     }
 
     // Load accelerator table
-    m_window->m_accelTable = LoadAccelerators (hInstance, MAKEINTRESOURCE (IDR_ACCELERATOR));
-    CWRA (m_window->m_accelTable);
+    hr = m_window->LoadAcceleratorTable (hInstance);
+    CHR (hr);
 
 Error:
     return hr;
@@ -954,8 +858,8 @@ Error:
 void EmulatorShell::OnViewportBoundsChanged (const RECT & boundsPx)
 {
     m_viewportBoundsPx = boundsPx;
-    m_renderer->m_d3dRenderer.SetTargetBounds (boundsPx);
-    m_renderer->m_d3dRenderer.MarkRedrawNeeded();
+    m_renderer->GetD3D().SetTargetBounds (boundsPx);
+    m_renderer->GetD3D().MarkRedrawNeeded();
 
 }
 
@@ -974,10 +878,7 @@ DxuiMessageResult EmulatorShell::OnMove (int x, int y)
     UNREFERENCED_PARAMETER (x);
     UNREFERENCED_PARAMETER (y);
 
-    if (m_chrome->m_mainMenu.IsOpen())
-    {
-        m_chrome->m_mainMenu.Hide();
-    }
+    m_window->OnMoved();
 
     return DxuiMessageResult::NotHandled;
 }
@@ -988,24 +889,13 @@ DxuiMessageResult EmulatorShell::OnMove (int x, int y)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  EmulatorShell::OnExitSizeMove
-//
-//  WHERE THE WINDOW'S PLACEMENT IS PERSISTED, and the only place a move or a
-//  drag-resize is.
-//
-//  It used to be saved from OnMove and OnSize, which fire for a PROGRAMMATIC
-//  SetWindowPos exactly as they do for the user: a script that positioned the
-//  window to photograph it, or any tool that nudged it, silently overwrote the
-//  size and place the user had chosen. The OS drag loop runs only for a real
-//  drag of the caption or a border, so its end is the moment that means "the
-//  user put it here".
+//  EmulatorShell::OnEnterSizeMove
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void EmulatorShell::OnExitSizeMove()
+void EmulatorShell::OnEnterSizeMove()
 {
-    m_inSizeMove = false;
-    m_window->m_windowManager->SaveWindowPlacement (m_hwnd, m_renderer->m_d3dRenderer.IsFullscreen());
+    m_window->OnEnterSizeMove();
 }
 
 
@@ -1014,15 +904,13 @@ void EmulatorShell::OnExitSizeMove()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  EmulatorShell::OnEnterSizeMove
-//
-//  A drag of the caption or a border begins.
+//  EmulatorShell::OnExitSizeMove
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void EmulatorShell::OnEnterSizeMove()
+void EmulatorShell::OnExitSizeMove()
 {
-    m_inSizeMove = true;
+    m_window->OnExitSizeMove();
 }
 
 
@@ -1041,7 +929,7 @@ void EmulatorShell::OnEnterSizeMove()
 
 void EmulatorShell::OnUserWindowStateCommand()
 {
-    m_window->m_userStateChange = true;
+    m_window->MarkUserStateChange();
 }
 
 
@@ -1129,11 +1017,32 @@ int EmulatorShell::RunMessageLoop()
 
 
 
+    ThreadName::Set (L"Casso UI");
+
     // Auto-reset wake signal the CPU thread raises after each published
     // frame, so the idle UI loop can block on it instead of spin-polling.
     // Must exist before the CPU thread starts publishing.
-    m_renderer->m_frameReadyEvent = CreateEventW (nullptr, FALSE, FALSE, nullptr);
-    CWRA (m_renderer->m_frameReadyEvent);
+    hr = m_renderer->CreateFrameReadyEvent();
+    CHR (hr);
+
+    // The debug channel has to answer clients while the machine is paused,
+    // when no frame runs, so it is pumped from the CPU manager's service tick.
+    m_cpuManager.SetServiceFunction ([this] { ServiceCpuThread(); });
+    m_cpuManager.SetCommandGate     ([this] (WORD id, const std::string & payload) { return m_debugger->GetDivergence().AllowCommand (id, payload); });
+
+    // The disk store's token moves off the CPU thread while an update
+    // installer's hold lasts, so the window thread can save the disks, and
+    // moves back after. A write the guest is partway through ends first.
+    m_cpuManager.SetDeployHoldHooks ([this] { (void) m_machine.FinishDiskWrites(); m_machine.ReleaseDiskOwnership(); },
+                                     [this] { m_machine.ClaimDiskOwnership(); });
+
+    // Cold-boot mount window is closed once the UI message loop is
+    // ready to deliver user input -- any mount issued from here on
+    // is treated as a real, user-initiated swap and fires the
+    // drive-audio door-close (FR-013). Before the start, because the disk
+    // store's token moves to the CPU thread with it.
+    m_disks->GetManager()->SetColdBootMountWindow (false);
+    m_machine.ReleaseDiskOwnership();
 
     hr = m_cpuManager.Start (
         [this] { OnCpuThreadStart(); },
@@ -1142,11 +1051,12 @@ int EmulatorShell::RunMessageLoop()
         [this] { OnCpuThreadStop(); });
     CHRA (hr);
 
-    // Cold-boot mount window is closed once the UI message loop is
-    // ready to deliver user input -- any mount issued from here on
-    // is treated as a real, user-initiated swap and fires the
-    // drive-audio door-close (FR-013).
-    m_disks->GetManager()->SetColdBootMountWindow (false);
+    // --debugger: the window opens beside the machine, which opens the channel.
+    // The machine's window keeps the foreground Windows gave the launch.
+    if (m_openDebuggerAtStart)
+    {
+        m_debugger->OpenDebuggerWindow (false);
+    }
 
     // The shell's roots are read now, so the first drive picker opens
     // without waiting on the shell for them.
@@ -1162,7 +1072,7 @@ int EmulatorShell::RunMessageLoop()
         {
             // The sheet may have created, renamed or deleted profiles, and
             // the command bar's profile list is built from them.
-            SyncPaddleSourceList();
+            m_input->GetControllers().SyncPaddleSourceList();
         }
 
         // A drive picker closes inside a message of its window, so it is
@@ -1202,9 +1112,16 @@ int EmulatorShell::RunMessageLoop()
                 continue;
             }
 
+            if (m_stateSave->TryProcessDialogMessage (msg))
+            {
+                continue;
+            }
+
             // Suppress the emulator's accelerators while the settings sheet is
             // the active window, so keystrokes meant for it (the color-picker
             // hex field, Ctrl chords) never leak into emulator menu commands.
+            // The debugger window and its floating panes have keys of their
+            // own, so they are left alone too.
             bool  settingsActive = (m_settings->GetSheet() != nullptr &&
                                     m_settings->GetSheet()->GetHwnd() == GetActiveWindow());
 
@@ -1217,9 +1134,9 @@ int EmulatorShell::RunMessageLoop()
             // inspector's are.
             bool  pickerTarget = msg.hwnd != nullptr && m_drivePickers->IsPickerWindow (msg.hwnd);
 
-            if (settingsActive || inspectorTarget || pickerTarget ||
-                m_window->m_accelTable == nullptr ||
-                !TranslateAccelerator (m_hwnd, m_window->m_accelTable, &msg))
+            if (settingsActive || m_stateSave->IsDialogActive() || inspectorTarget || pickerTarget ||
+                m_debugger->IsDebuggerMessage (msg) ||
+                !m_window->TranslateAcceleratorMessage (msg))
             {
                 TranslateMessage (&msg);
                 DispatchMessage (&msg);
@@ -1253,7 +1170,7 @@ int EmulatorShell::RunMessageLoop()
     m_cpuManager.Stop();
 
 Error:
-    DestroyFrameReadyEvent();
+    m_renderer->DestroyFrameReadyEvent();
     return exitCode;
 }
 
@@ -1309,26 +1226,19 @@ void EmulatorShell::WaitForFrameOrMessage()
 {
     DWORD                   timeout      = s_kIdleUpkeepMs;
     DWORD                   waited       = 0;
-    std::optional<int64_t>  nextChangeMs = m_chrome->m_notices.GetNextChangeMs();
+    HANDLE                  frameReady   = nullptr;
+    std::optional<int64_t>  nextChangeMs = m_chrome->GetNextNoticeChangeMs();
     std::optional<int64_t>  shimmerMs    = m_updater->GetMsUntilShimmer ((int64_t) GetTickCount64());
-    std::optional<int64_t>  sparkleMs    = m_chrome->m_toolbar.GetMsUntilSparkle ((int64_t) GetTickCount64());
+    std::optional<int64_t>  sparkleMs    = m_chrome->GetToolbar().GetMsUntilSparkle ((int64_t) GetTickCount64());
     int64_t                 untilMs      = 0;
     int64_t                 nowMs        = (int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (
                                                std::chrono::steady_clock::now().time_since_epoch()).count();
 
 
 
-    if (m_chrome->m_switchBarTooltip.WantsTick() ||
-        m_chrome->m_driveTooltip.WantsTick()     ||
-        m_chrome->IsDriveBarZoomReadoutUp()      ||
-        m_chrome->m_captionTooltip.WantsTick()   ||
-        m_scene->m_sceneCompass.WantsTick()     ||
-        m_scene->m_compassHintOpacity != (m_scene->m_sceneCompass.IsHovered() ? 1.0f : 0.0f) ||
-        m_chrome->m_mainMenu.WantsTick()         ||
-        (m_host != nullptr && m_host->GetContextMenu().WantsTick()) ||
-        m_chrome->m_toolbar.WantsTick()          ||
-        m_chrome->m_status.GetBar().WantsTick()  ||
-        m_chrome->m_statusTooltip.WantsTick())
+    if (m_chrome->WantsAnimationTick() ||
+        m_scene->WantsAnimationTick()  ||
+        (m_host != nullptr && m_host->GetContextMenu().WantsTick()))
     {
         timeout = s_kIdleAnimationTickMs;
     }
@@ -1351,31 +1261,10 @@ void EmulatorShell::WaitForFrameOrMessage()
         timeout = (DWORD) std::clamp (*sparkleMs, (int64_t) 0, (int64_t) timeout);
     }
 
-    waited = MsgWaitForMultipleObjectsEx (1, &m_renderer->m_frameReadyEvent, timeout,
+    frameReady = m_renderer->GetFrameReadyEvent();
+    waited     = MsgWaitForMultipleObjectsEx (1, &frameReady, timeout,
                                           QS_ALLINPUT, MWMO_INPUTAVAILABLE);
     IGNORE_RETURN_VALUE (waited, 0u);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DestroyFrameReadyEvent
-//
-//  Closes the frame-ready wake event. Idempotent; the caller must have
-//  stopped (joined) the CPU thread first so no SetEvent can race the close.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void EmulatorShell::DestroyFrameReadyEvent()
-{
-    if (m_renderer->m_frameReadyEvent != nullptr)
-    {
-        CloseHandle (m_renderer->m_frameReadyEvent);
-        m_renderer->m_frameReadyEvent = nullptr;
-    }
 }
 
 
@@ -1423,6 +1312,67 @@ DxuiMessageResult EmulatorShell::OnCommand (WORD commandId)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  OnClose
+//
+//  Every way out of Casso comes through here: the close box, Alt+F4, File >
+//  Exit and the updater's restart. With unsaved changes in a disk inspector
+//  window, a confirmation comes first, and Casso stays open when the user
+//  cancels (FR-108). For a command-line launch's machine, a prompt runs
+//  before the automatic state it did not resume is replaced; the window
+//  closes whatever the choice. A debugger EXIT's saved-state choice applies
+//  to this close alone, and to the close that follows a Save in the
+//  confirmation.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiMessageResult EmulatorShell::OnClose()
+{
+    ExitRequest  request   = m_exitChoice.Take();
+    bool         isClient  = request.unsavedDisks.has_value();
+    bool         isGoingOn = true;
+
+
+
+    //  With no confirmation for a debugger client, Casso stays open when an
+    //  inspector has unsaved edits.
+    if (isClient)
+    {
+        isGoingOn = !HasInspectorEdits();
+    }
+    else
+    {
+        isGoingOn = ConfirmInspectorDiscard ([this, request] ()
+        {
+            m_exitChoice.Set (request);
+            PostMessageW (m_hwnd, WM_CLOSE, 0, 0);
+        });
+    }
+
+    if (!isGoingOn)
+    {
+        return DxuiMessageResult::Handled;
+    }
+
+    m_clientClose = request.unsavedDisks;
+
+    if (request.savedState.has_value())
+    {
+        SetSavedStateChoice (*request.savedState);
+    }
+
+    SaveInspectorPrefs (nullptr);
+    m_printer->SavePanelPlacement();
+    PromptToReplaceAutoState();
+
+    return DxuiMessageResult::NotHandled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  OnDestroy
 //
 //  Shutdown, in the one order that works. Each step here is placed against a
@@ -1459,7 +1409,7 @@ void EmulatorShell::OnDestroy()
 
     // P6 -- revoke the IDropTarget before the HWND is destroyed.
     // RevokeDragDrop requires a valid window handle.
-    m_window->m_dragDropTarget.Shutdown();
+    m_window->ShutdownDragDrop();
 
     // The pickers are owned by this window and insert in this machine's
     // drives.
@@ -1470,7 +1420,7 @@ void EmulatorShell::OnDestroy()
     // sidecar. Loss on abnormal termination is acceptable per the spec.
     m_printer->StopAndSavePendingStrip();
 
-    m_cpuManager.Stop();
+    StopCpuThreadAndSaveState();
 
     // IDxuiHostClient::OnDestroy is notification-only — the host
     // does NOT call PostQuitMessage. EmulatorShell is the
@@ -1500,16 +1450,13 @@ DxuiMessageResult EmulatorShell::OnActivateApp (bool active)
 {
     if (!active)
     {
-        StopPaddleCapture();
+        m_input->GetMouseInput().StopPaddleCapture();
     }
 
     // Controller input follows the application, not one window: the Settings
     // sheet is Casso too, and XInput was measured still delivering while
     // another application was in front, so the gate has to be ours.
-    if (m_controllerService != nullptr)
-    {
-        m_controllerService->SetActive (active);
-    }
+    m_input->GetControllers().SetControllersActive (active);
 
     return DxuiMessageResult::NotHandled;
 }
@@ -1526,14 +1473,14 @@ DxuiMessageResult EmulatorShell::OnActivateApp (bool active)
 
 DxuiMessageResult EmulatorShell::OnKillFocus()
 {
-    StopPaddleCapture();
+    m_input->GetMouseInput().StopPaddleCapture();
 
     // Losing keyboard focus means the matching WM_KEYUPs will never arrive
     // here -- whatever window took focus gets them. Release the guest keyboard
     // latch, its armed auto-repeat, and the modifier states, so a key held
     // across a focus change (Enter while a window pops up, Alt-Tab mid-key)
     // can never leave the emulated key repeating forever.
-    ReleaseGuestKeys();
+    m_input->ReleaseGuestKeys();
     return DxuiMessageResult::NotHandled;
 }
 
@@ -1560,19 +1507,18 @@ DxuiMessageResult EmulatorShell::OnCancelMode()
     //  other cancel -- a modal, a secure desktop, a real takeover -- releases
     //  the pointer as it always did, which is what keeps a hidden cursor from
     //  being stranded behind someone else's window.
-    if (m_paddleCaptured && m_chrome->m_captureReflowMs != 0
-        && ChangeBannerNowMs() - m_chrome->m_captureReflowMs <= ShellChrome::s_kCaptureReflowEchoMs
+    if (m_input->GetMouseInput().IsPaddleCaptured()
         && GetForegroundWindow() == m_hwnd
-        && !m_chrome->m_mainMenu.IsOpen())
+        && !m_chrome->IsMenuOpen()
+        && m_chrome->GetStandInBar().TakeCaptureReflowEcho (ChangeBannerNowMs()))
     {
-        m_chrome->m_captureReflowMs = 0;
         SetCapture (m_hwnd);
-        ClipPaddleCursorToClient();
+        m_input->GetMouseInput().ClipPaddleCursorToClient();
 
         return DxuiMessageResult::Handled;
     }
 
-    StopPaddleCapture();
+    m_input->GetMouseInput().StopPaddleCapture();
     return DxuiMessageResult::NotHandled;
 }
 
@@ -1584,51 +1530,11 @@ DxuiMessageResult EmulatorShell::OnCancelMode()
 //
 //  EmulatorShell::OnGetMinMax
 //
-//  Clamps the window's minimum track size so the bottom drive bar can
-//  never be dragged up into the menu strip / NC area. The floor is the
-//  client size for a minimum emulator viewport (the chrome-band dock
-//  adds the live title / nav / drive-bar insets), widened so no menu
-//  title clips, then translated to a window size by the live NC overhead.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 DxuiMessageResult EmulatorShell::OnGetMinMax (MINMAXINFO * info)
 {
-    HRESULT            hr          = S_OK;
-    DxuiMessageResult  result      = DxuiMessageResult::NotHandled;
-    RECT               rcClient    = {};
-    RECT               rcWindow    = {};
-    SIZE               minClient   = {};
-    int                ncOverheadW = 0;
-    int                ncOverheadH = 0;
-
-
-
-    BAIL_OUT_IF (info == nullptr || m_hwnd == nullptr, S_OK);
-
-    // Client size for the minimum center: the chrome-band dock adds the
-    // live title / nav / drive-bar insets around the requested viewport.
-    // The smallest window is the picture at 50%. The menu strip's titles past
-    // its right edge are cut off at that size.
-    minClient = m_chrome->GetClientSizeForCenterPx (m_scaler.ToPx (kFramebufferWidth) / 2,
-                                                    m_scaler.ToPx (kFramebufferHeight) / 2);
-
-    // Translate the client floor to a window floor via the live NC overhead
-    // (the custom chrome keeps this small -- just the resize borders -- but
-    // it is non-zero).
-    if (GetClientRect (m_hwnd, &rcClient) && GetWindowRect (m_hwnd, &rcWindow))
-    {
-        ncOverheadW = (rcWindow.right  - rcWindow.left) - (rcClient.right  - rcClient.left);
-        ncOverheadH = (rcWindow.bottom - rcWindow.top)  - (rcClient.bottom - rcClient.top);
-    }
-
-    info->ptMinTrackSize.x = minClient.cx + ncOverheadW;
-    info->ptMinTrackSize.y = minClient.cy + ncOverheadH;
-
-    result = DxuiMessageResult::Handled;
-
-Error:
-    return result;
+    return m_window->ClampMinMax (info);
 }
 
 
@@ -1639,272 +1545,11 @@ Error:
 //
 //  OnSize
 //
-//  The authoritative chrome layout pass. Everything positioned in the window
-//  is settled here, in a dependency order that is not interchangeable:
-//
-//    1. back-buffer size    the CRT post-process needs the new dimensions
-//    2. UiShell + menu bar  top-anchored chrome
-//    3. viewport layout     settles the desk-scene scale and band heights
-//    4. drive widgets       positioned INSIDE the band step 3 just sized
-//    5. joystick / switch   the remaining band occupants
-//    6. hit-test rects      re-registered from the final geometry
-//
-//  Step 3 before step 4 is the fix for widgets that lagged one resize behind:
-//  laying the widgets against the previous scale left them disagreeing with
-//  the band they sit in until the next size event.
-//
-//  The swap chain is NOT resized here. DxuiHwndSource::HandleSize already did
-//  it, along with recreating the back-buffer RTV and D2D target, before this
-//  ran -- the renderer no longer owns the swap chain and only needs to be
-//  told the new size.
-//
-//  Machines with no Disk II controller collapse both drive widgets to empty
-//  rects rather than skipping the layout, because an empty rect is also what
-//  makes the drag-drop overlay treat the whole window as a drop target. The
-//  joystick button still lays out: joystick input does not depend on disks.
-//  On a //c, the external drive is re-hidden after layout because the shared
-//  layout helper un-hides both.
-//
-//  The disk-presence and //c-ness this size accounts for are recorded here
-//  precisely because OnSize is authoritative -- it fires on real WM_SIZE only,
-//  never per frame -- so ReflowChromeForMachineChange can read the pre-switch
-//  values and grow or shrink the window by the band delta after a machine
-//  change that produces no WM_SIZE of its own.
-//
-//  The synchronous repaint at the end is what keeps an interactive drag-resize
-//  from showing stale or black frames: RunMessageLoop is blocked inside the OS
-//  modal resize loop and cannot present, so this drives the paint directly.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 DxuiMessageResult EmulatorShell::OnSize (UINT widthPx, UINT heightPx)
 {
-    int       width     = static_cast<int> (widthPx);
-    int       renderH   = static_cast<int> (heightPx);
-
-
-
-    UNREFERENCED_PARAMETER (widthPx);
-
-    m_chrome->m_inChromeLayout = true;
-
-    // A drive connected or removed since the desk was planned moves the
-    // floppies, and this layout is laid out from the plan.
-    m_scene->ReplanIfDrivesChanged();
-
-    // A resize restretches the window; drop any open menu so its
-    // window-anchored popup is not left stranded.
-    if (m_chrome->m_mainMenu.IsOpen())
-    {
-        m_chrome->m_mainMenu.Hide();
-    }
-
-    // The host (DxuiHwndSource::HandleSize) already resized its swap
-    // chain and recreated the back-buffer RTV + D2D target before this
-    // OnSize fired. The renderer no longer owns the swap chain; it just
-    // needs the new back-buffer dimensions for the CRT post-process.
-    m_renderer->m_d3dRenderer.SetBackBufferSize (static_cast<int> (width), renderH);
-
-    {
-        UINT  dpi           = GetDpiForWindow (m_hwnd);
-        RECT  menuBarBounds = {};
-        HRESULT  hrUiR           = m_uiShell.OnResize (m_renderer->m_d3dRenderer.GetBackBufferWidth(),
-                                                       m_renderer->m_d3dRenderer.GetBackBufferHeight(),
-                                                       dpi);
-
-        IGNORE_RETURN_VALUE (hrUiR, S_OK);
-
-        // THE SCALER TAKES THE WINDOW'S DPI BEFORE ANYTHING IS LAID OUT. A
-        // move to a monitor of another DPI resizes the window from inside the
-        // host's WM_DPICHANGED, so this WM_SIZE arrives before OnDpiChanged
-        // has updated the scaler. Laying out at the old DPI against a caption
-        // already at the new one overlapped the menu strip and the command
-        // bar, and nothing laid them out again until the next resize.
-        if (dpi != 0)
-        {
-            m_scaler.SetDpi (dpi);
-        }
-
-        // Fullscreen presentation (FR-014): the picture owns the whole client
-        // and every chrome element collapses, whichever theme is on. The
-        // windowed path below is the one that restores everything --
-        // including the host caption -- when fullscreen exits, because this
-        // OnSize runs on both transitions.
-        if (m_renderer->m_d3dRenderer.IsFullscreen())
-        {
-            m_chrome->SetChromeHiddenForFullscreenScene (true);
-            m_chrome->UpdateViewportLayout (static_cast<int> (width), renderH);
-
-            // The drive bar rides the slide over the picture, as the desk's
-            // drives do.
-            if (m_scene->AreDrivesOnBar())
-            {
-                m_chrome->LayoutDriveBar (0, static_cast<int> (width), renderH, dpi);
-                m_scene->SyncSceneDriveChrome();
-            }
-
-            m_chrome->m_chromeSizedForHasDisk = (m_disks->GetManager() != nullptr) && m_disks->GetManager()->HasSlot6Controller();
-            m_chrome->m_chromeSizedForApple2c = IsSwitchBarShown();
-        }
-        else
-        {
-
-        // Chrome visibility FIRST: the caption height feeds the menu bar's
-        // anchor, and a hidden caption reports zero.
-        m_chrome->SetChromeHiddenForFullscreenScene (false);
-
-        menuBarBounds = { 0, m_host->GetCaptionHeightPx(), static_cast<int> (width), m_host->GetCaptionHeightPx() };
-        m_chrome->m_mainMenu.Layout (menuBarBounds, m_scaler);
-
-        // Settle the desk-scene scale (monitor fit + scaled band heights) for
-        // THIS size before laying the drive widgets, so widgets and band agree
-        // instead of the widgets lagging one resize behind.
-        m_chrome->UpdateViewportLayout (static_cast<int> (width), renderH);
-
-        {
-            RECT  vr            = m_chrome->ComputeViewportRect (static_cast<int> (width), renderH);
-            RECT  driveRect     = m_chrome->m_driveBand.GetBounds();
-            int   driveBottomPx = driveRect.bottom;          // above the status bar
-            int   bottomInsetPx = driveBottomPx - driveRect.top;   // drive band height only
-            bool  fHasDisk      = (m_disks->GetManager() != nullptr) && m_disks->GetManager()->HasSlot6Controller();
-
-            (void) vr;                                        // dock side-effect: bands arranged
-
-            if (m_scene->AreDrivesOnBar())
-            {
-                // Drives are on the drive bar, so the bar is laid out in the
-                // band under the scene or the compact theme's picture, or on
-                // the slide when auto-hidden.
-                m_chrome->LayoutDriveBar (bottomInsetPx, static_cast<int> (width), driveBottomPx, dpi);
-            }
-            else if (DeskSceneActive())
-            {
-                m_chrome->HideDriveBar();
-
-                // The 3D scene owns the drives; nothing to lay out. The hit
-                // registry is refreshed below with the rest of the chrome.
-            }
-            else if (AreDrivesOnStrip())
-            {
-                // Auto-hide: the strip lays the widgets out each frame while it
-                // is up, and hides them while it is down. It's placed now too,
-                // so the frame this resize draws has it at the new size.
-                m_chrome->HideDriveBar();
-
-                if (m_scene->IsStripShowing())
-                {
-                    m_renderer->PlaceStripSlide ((int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (
-                                                     std::chrono::steady_clock::now().time_since_epoch()).count());
-                }
-            }
-            else if (fHasDisk)
-            {
-                m_chrome->HideDriveBar();
-                m_chrome->LayoutDriveWidgetsInCommandBar (m_disks->GetDriveChrome(), bottomInsetPx, static_cast<int> (width), driveBottomPx,
-                                                          m_chrome->m_chromeSceneScale, m_disks->ShouldShowExternalDrive() ? 2 : 1);
-
-                // LayoutDriveWidgetsInCommandBar lays out (and un-hides) BOTH
-                // widgets. Re-collapse the external one when it is an optional
-                // //c drive the user has not connected, so only the internal
-                // drive shows.
-                if (!m_disks->ShouldShowExternalDrive())
-                {
-                    m_disks->GetDriveChrome()[1].Hide();
-                }
-            }
-            else
-            {
-                // Machine has no Disk II controller (e.g. stripped Apple II
-                // config). Collapse the drive widget rects so DriveWidget
-                // paints nothing and the drag-drop overlay's empty-rect
-                // path treats the whole window as the drop target. The
-                // joystick-mode button still paints -- joystick input is
-                // independent of disk presence.
-                m_chrome->HideDriveBar();
-                m_disks->GetDriveChrome()[0].Hide();
-                m_disks->GetDriveChrome()[1].Hide();
-            }
-
-            // OnSize is the authoritative layout (only fires on a real WM_SIZE,
-            // never per-frame), so record the disk-presence + //c-ness this
-            // window size now accounts for. ReflowChromeForMachineChange reads
-            // these pre-switch values to grow/shrink the window by the band delta.
-            m_chrome->m_chromeSizedForHasDisk = fHasDisk;
-            m_chrome->m_chromeSizedForApple2c = IsSwitchBarShown();
-
-            // On the auto-hide strip, the band surface is the strip's, which
-            // places it each frame; a resize doesn't change it.
-            if (!AreDrivesOnStrip())
-            {
-                m_chrome->m_driveBandSurface.SetVisible (!DeskSceneActive() || m_scene->AreDrivesOnBar());
-                m_chrome->m_driveBandSurface.SetBounds (RECT{ 0, driveRect.top, static_cast<int> (width), driveBottomPx });
-            }
-
-            m_chrome->LayoutSwitchBar (dpi);
-
-            if (DeskSceneActive() || m_scene->AreDrivesOnBar())
-            {
-                m_scene->SyncSceneDriveChrome();
-            }
-            else
-            {
-                m_uiShell.GetHitTester().Clear();
-
-                // With auto-hide on, no drive rects are registered, as in
-                // fullscreen: the widgets are off screen most of the time.
-                if (fHasDisk && !AreDrivesOnStrip())
-                {
-                    m_uiShell.GetHitTester().Register (DxuiHitRect { m_disks->GetDriveChrome()[0].GetBodyRect(), DxuiHitSlot::Custom, 0 });
-                    if (m_disks->ShouldShowExternalDrive())
-                    {
-                        m_uiShell.GetHitTester().Register (DxuiHitRect { m_disks->GetDriveChrome()[1].GetBodyRect(), DxuiHitSlot::Custom, 1 });
-                    }
-                }
-
-                m_tapeDeck->RegisterTapeDropTarget();
-            }
-        }
-
-        }   // windowed chrome path
-    }
-
-    // (Viewport layout already settled above, before the drive widgets.)
-
-    {
-        lock_guard<mutex> lock (m_renderer->m_framebufferMutex);
-
-        if (!m_renderer->m_uiFramebuffer.empty())
-        {
-            CrtParams  params = {};
-
-            params = MakeCrtParams (m_renderer->ResolveCrtForCurrentMode(),
-                                    (float) m_renderer->m_d3dRenderer.GetBackBufferWidth(),
-                                    (float) m_renderer->m_d3dRenderer.GetBackBufferHeight());
-            m_renderer->m_d3dRenderer.SetCrtParams (params);
-
-            m_renderer->m_pendingFramebuffer = m_renderer->m_uiFramebuffer.data();
-        }
-    }
-
-    // Repaint immediately at the new size through the host pump. The
-    // host already resized its swap chain in HandleSize; driving a
-    // synchronous WM_PAINT here avoids a stale / black frame during an
-    // interactive drag-resize (when RunMessageLoop is blocked in the OS
-    // modal resize loop).
-    InvalidateRect (m_hwnd, nullptr, FALSE);
-    UpdateWindow   (m_hwnd);
-
-    // A MAXIMIZE OR RESTORE THE USER ASKED FOR, carried out. Those never
-    // enter the OS drag loop, so OnExitSizeMove cannot see them; the flag
-    // is what says this one was theirs rather than a programmatic
-    // ShowWindow, which produces an identical WM_SIZE.
-    if (m_window->m_userStateChange)
-    {
-        m_window->m_userStateChange = false;
-        m_window->m_windowManager->SaveWindowPlacement (m_hwnd, m_renderer->m_d3dRenderer.IsFullscreen());
-    }
-
-    m_chrome->m_inChromeLayout = false;
+    m_window->LayOutForSize (widthPx, heightPx);
 
     return DxuiMessageResult::NotHandled;
 }
@@ -1943,8 +1588,9 @@ LRESULT EmulatorShell::OnDrawItem (HWND hwnd, UINT msg, WPARAM wParam, LPARAM lP
 //
 //  The coalescing global-prefs write. It is a one-shot: the timer is armed by
 //  SaveGlobalPrefsDeferred, re-armed by each further change, and killed here
-//  once the changes have stopped long enough for it to fire. Also the poll
-//  for another instance's update check record.
+//  once the changes have stopped long enough for it to fire. Also the end of
+//  a guest mouse click held behind live, and the poll for another instance's
+//  update check record.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1953,6 +1599,18 @@ DxuiMessageResult EmulatorShell::OnTimer (UINT_PTR timerId)
     HRESULT  hr = S_OK;
 
 
+
+    if (timerId == (UINT_PTR) AppTimerId::ShellClickRelease)
+    {
+        m_debugger->GetDivergence().ReleaseMouseAfterClick();
+        return DxuiMessageResult::Handled;
+    }
+
+    if (timerId == (UINT_PTR) AppTimerId::ShellStateSave)
+    {
+        m_stateSave->OnTimer();
+        return DxuiMessageResult::Handled;
+    }
 
     if (timerId == (UINT_PTR) AppTimerId::ShellSharedCheck)
     {
@@ -2032,6 +1690,7 @@ DxuiMessageResult EmulatorShell::OnNcMouseMove (LRESULT hitTest, int xScreen, in
                                   std::chrono::steady_clock::now().time_since_epoch()).count();
     const wchar_t  * tip    = nullptr;
     RECT             anchor = {};
+    DxuiTip          captionTip;
 
 
 
@@ -2049,18 +1708,21 @@ DxuiMessageResult EmulatorShell::OnNcMouseMove (LRESULT hitTest, int xScreen, in
     if (tip != nullptr && m_host != nullptr &&
         m_host->GetNcSystemButtonRectPx (POINT { xScreen, yScreen }, anchor))
     {
-        m_chrome->m_captionTooltip.RequestShow (anchor, tip, nowMs);
+        captionTip.text   = tip;
+        captionTip.anchor = anchor;
+
+        m_chrome->GetCaptionTips().Show (captionTip, POINT { xScreen, yScreen }, nowMs);
     }
     else
     {
-        m_chrome->m_captionTooltip.RequestHide (nowMs);
+        m_chrome->GetCaptionTips().Hide (nowMs);
     }
 
     // The host owns caption / system-button hover now. Our only stake in
     // a non-client move is dropping a latched menu hover: when the
     // pointer leaves the menu upward into the caption the client
     // mouse-move stream stops, so this is the one signal that clears it.
-    m_chrome->m_mainMenu.ClearHover();
+    m_chrome->GetMainMenu().ClearHover();
     InvalidateRect (m_hwnd, nullptr, FALSE);
     return DxuiMessageResult::NotHandled;
 }
@@ -2083,7 +1745,7 @@ DxuiMessageResult EmulatorShell::OnNcMouseLeave()
 
 
     // Caption-button hover teardown is the host's job. The tooltip is ours.
-    m_chrome->m_captionTooltip.RequestHide (nowMs);
+    m_chrome->GetCaptionTips().OnLeave (nowMs);
 
     return DxuiMessageResult::NotHandled;
 }
@@ -2109,9 +1771,9 @@ DxuiMessageResult EmulatorShell::OnNcLButtonDown (LRESULT hitTest, int xScreen, 
     // and a move / system action would strand it. The host then routes
     // the press to its own DxuiSystemButton (press state) or to
     // DefWindowProc (caption drag), so we never claim the message.
-    if (m_chrome->m_mainMenu.IsOpen())
+    if (m_chrome->GetMainMenu().IsOpen())
     {
-        m_chrome->m_mainMenu.Hide();
+        m_chrome->GetMainMenu().Hide();
     }
 
     return DxuiMessageResult::NotHandled;
@@ -2171,32 +1833,20 @@ DxuiMessageResult EmulatorShell::OnNcLButtonUp (LRESULT hitTest, int xScreen, in
 
 DxuiMessageResult EmulatorShell::OnAppMessage (UINT msg, WPARAM wParam, LPARAM lParam)
 {
-    // A disk changed outside Casso. The store decided on the thread that owns
-    // disk writes; both of these build UI, so they land here.
-    if (msg == (UINT) AppMessage::ShellChangeReport)
+    DxuiMessageResult  result = OnDiskAppMessage (msg, lParam);
+
+
+
+    UNREFERENCED_PARAMETER (wParam);
+
+    if (result == DxuiMessageResult::NotHandled)
     {
-        ShellDisks::ChangeNotice *  carried = reinterpret_cast<ShellDisks::ChangeNotice *> (lParam);
-
-        if (carried != nullptr)
-        {
-            m_disks->ShowChangeBanner (*carried);
-            delete carried;
-        }
-
-        return DxuiMessageResult::Handled;
+        result = OnInputAppMessage (msg);
     }
 
-    if (msg == (UINT) AppMessage::ShellChangeAsk)
+    if (result == DxuiMessageResult::Handled)
     {
-        ShellDisks::ChangeNotice *  carried = reinterpret_cast<ShellDisks::ChangeNotice *> (lParam);
-
-        if (carried != nullptr)
-        {
-            m_disks->AskAboutChange (*carried);
-            delete carried;
-        }
-
-        return DxuiMessageResult::Handled;
+        return result;
     }
 
     if (msg == (UINT) AppMessage::ShellNotifyUser)
@@ -2225,62 +1875,79 @@ DxuiMessageResult EmulatorShell::OnAppMessage (UINT msg, WPARAM wParam, LPARAM l
         return DxuiMessageResult::Handled;
     }
 
-    // A hard disk's new image attached on the CPU thread, saved with the
-    // machine here.
-    if (msg == (UINT) AppMessage::ShellHardDiskImage)
+    // A piece of update work finished on the update service's thread.
+    if (msg == (UINT) AppMessage::ShellUpdateResult)
     {
-        ShellDisks::HardDiskImageChange *  change = reinterpret_cast<ShellDisks::HardDiskImageChange *> (lParam);
+        UpdateResult *  carried = reinterpret_cast<UpdateResult *> (lParam);
 
-        if (change != nullptr)
+        if (carried != nullptr)
         {
-            SaveHardDiskImage (change->slot, change->drive, change->path);
-            delete change;
+            m_updater->HandleUpdateResult (*carried);
+            delete carried;
         }
 
         return DxuiMessageResult::Handled;
     }
 
-    // Game-port input submitted off the UI thread (the controller thread, or a
-    // machine rebuild) waits here to be written: the device setters report
-    // host input to their input event sink, which is UI-thread only.
-    if (msg == (UINT) AppMessage::ShellGameportFlush)
+    // The CPU thread switched machines and can't read the preferences.
+    if (msg == (UINT) AppMessage::ShellTemporaryPrefs)
     {
-        m_gamePortMixer.FlushPending();
+        m_settings->GetConfigStore()->SyncTemporaryPrefs();
 
         return DxuiMessageResult::Handled;
     }
 
-    // The players' slots changed, or a controller came or went. Saying so and
-    // writing it to the prefs both belong here, not on the controller thread.
-    if (msg == (UINT) AppMessage::ShellControllerPick)
+    if (msg == (UINT) AppMessage::ShellUpdateTitle)
     {
-        std::vector<std::wstring>  notices;
-        bool                       haveEntriesChanged     = false;
-        bool                       haveLastHoldersChanged = false;
+        ReflectMachineChange();
 
+        return DxuiMessageResult::Handled;
+    }
+
+    return DxuiMessageResult::NotHandled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::OnDiskAppMessage
+//
+//  The disk messages: a change made outside Casso, its question, a mount's
+//  outcome, salvage's two results, a hard disk's new or lost image, a change
+//  to the real speed disks and an answer for a tool that sent a request. Each
+//  builds UI or saves the prefs, so it runs on this thread.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiMessageResult EmulatorShell::OnDiskAppMessage (UINT msg, LPARAM lParam)
+{
+    // A disk changed outside Casso. The store decided on the thread that owns
+    // disk writes; both of these build UI, so they land here.
+    if (msg == (UINT) AppMessage::ShellChangeReport)
+    {
+        ShellDisks::ChangeNotice *  carried = reinterpret_cast<ShellDisks::ChangeNotice *> (lParam);
+
+        if (carried != nullptr)
         {
-            std::lock_guard<std::mutex>  lock (m_controllerPickMutex);
-
-            notices.swap (m_controllerPickNotices);
-            haveEntriesChanged         = m_controllerPickHasEntries;
-            haveLastHoldersChanged     = m_controllerPickHasHolders;
-            m_controllerPickHasEntries = false;
-            m_controllerPickHasHolders = false;
+            m_disks->ShowChangeBanner (*carried);
+            delete carried;
         }
 
-        // A device arriving or leaving changes the rows even when it changes
-        // nothing else, so the list is rebuilt on every one of these.
-        ApplyControllerSlotsChange (notices, haveEntriesChanged, haveLastHoldersChanged);
-        SyncPaddleSourceList();
-
         return DxuiMessageResult::Handled;
     }
 
-    // A mount that ran on the CPU thread wants its damage report raised here,
-    // where a modal can be built.
-    if (msg == (UINT) AppMessage::ShellReportDamage)
+    if (msg == (UINT) AppMessage::ShellChangeAsk)
     {
-        m_disks->ReportDamagedMount ((int) lParam, (int) wParam);
+        ShellDisks::ChangeNotice *  carried = reinterpret_cast<ShellDisks::ChangeNotice *> (lParam);
+
+        if (carried != nullptr)
+        {
+            m_disks->AskAboutChange (*carried);
+            delete carried;
+        }
 
         return DxuiMessageResult::Handled;
     }
@@ -2301,6 +1968,99 @@ DxuiMessageResult EmulatorShell::OnAppMessage (UINT msg, WPARAM wParam, LPARAM l
         return DxuiMessageResult::Handled;
     }
 
+    // Salvage: the CPU thread assessed the disk, or wrote the copy, and the
+    // dialogs for each open here.
+    if (msg == (UINT) AppMessage::ShellSalvageOffer)
+    {
+        ShellDisks::SalvageOffer *  carried = reinterpret_cast<ShellDisks::SalvageOffer *> (lParam);
+
+        if (carried != nullptr)
+        {
+            m_disks->ShowSalvageOffer (*carried);
+            delete carried;
+        }
+
+        return DxuiMessageResult::Handled;
+    }
+
+    if (msg == (UINT) AppMessage::ShellSalvageDone)
+    {
+        ShellDisks::SalvageOutcome *  carried = reinterpret_cast<ShellDisks::SalvageOutcome *> (lParam);
+
+        if (carried != nullptr)
+        {
+            m_disks->ShowSalvageOutcome (*carried);
+            delete carried;
+        }
+
+        return DxuiMessageResult::Handled;
+    }
+
+    // A hard disk's new image attached on the CPU thread, saved with the
+    // machine here.
+    if (msg == (UINT) AppMessage::ShellHardDiskImage)
+    {
+        ShellDisks::HardDiskImageChange *  change = reinterpret_cast<ShellDisks::HardDiskImageChange *> (lParam);
+
+        if (change != nullptr)
+        {
+            m_disks->RemoveLostImage (true, change->slot, change->drive);
+            SaveHardDiskImage (change->slot, change->drive, change->path);
+            delete change;
+        }
+
+        return DxuiMessageResult::Handled;
+    }
+
+    if (msg == (UINT) AppMessage::ShellHasInspectorEdits)
+    {
+        ReplyMessage (HasInspectorEdits());
+        return DxuiMessageResult::Handled;
+    }
+
+    if (msg == (UINT) AppMessage::ShellStateSaveStarted)
+    {
+        m_stateSave->OnStarted();
+        return DxuiMessageResult::Handled;
+    }
+
+    // A hard disk or 3.5-inch disk whose file another program changed.
+    if (msg == (UINT) AppMessage::ShellSavedDiskAsk)
+    {
+        RestoredImage *  image = reinterpret_cast<RestoredImage *> (lParam);
+
+        if (image != nullptr)
+        {
+            m_disks->AskAboutSavedChange (*image);
+            delete image;
+        }
+
+        return DxuiMessageResult::Handled;
+    }
+
+    // A hard disk or 3.5-inch disk whose file didn't open or is gone, or one
+    // of those once it is saved.
+    if (msg == (UINT) AppMessage::ShellHardDiskLost)
+    {
+        ShellDisks::HardDiskImageChange *  lost = reinterpret_cast<ShellDisks::HardDiskImageChange *> (lParam);
+
+        if (lost != nullptr)
+        {
+            m_disks->OnLostImage (*lost);
+            delete lost;
+        }
+
+        return DxuiMessageResult::Handled;
+    }
+
+    // The CPU thread changed the real speed disk list, saved here.
+    if (msg == (UINT) AppMessage::ShellRealSpeedChanged)
+    {
+        m_disks->SaveRealSpeedDisks();
+
+        return DxuiMessageResult::Handled;
+    }
+
     // An answer for a tool that asked, known on another thread or inside the
     // tool's own send.
     if (msg == (UINT) AppMessage::ShellIntentReply)
@@ -2316,45 +2076,190 @@ DxuiMessageResult EmulatorShell::OnAppMessage (UINT msg, WPARAM wParam, LPARAM l
         return DxuiMessageResult::Handled;
     }
 
-    // A piece of update work finished on the update service's thread.
-    if (msg == (UINT) AppMessage::ShellUpdateResult)
-    {
-        UpdateResult *  carried = reinterpret_cast<UpdateResult *> (lParam);
+    return DxuiMessageResult::NotHandled;
+}
 
-        if (carried != nullptr)
-        {
-            m_updater->HandleUpdateResult (*carried);
-            delete carried;
-        }
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::OnInputAppMessage
+//
+//  The input messages: game-port input written on this thread, the questions
+//  about diverging from history, and a change to the players' controllers.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiMessageResult EmulatorShell::OnInputAppMessage (UINT msg)
+{
+    // Game-port input submitted off the UI thread (the controller thread, or a
+    // machine rebuild) waits here to be written: the device setters report
+    // host input to their input event sink, which is UI-thread only. Going
+    // live in reverse execution posts it too, so the keys and mouse button let
+    // go of behind live are released here first.
+    if (msg == (UINT) AppMessage::ShellGameportFlush)
+    {
+        ApplyPostedGamePortInput();
 
         return DxuiMessageResult::Handled;
     }
 
-    if (msg == (UINT) AppMessage::ShellUpdateTitle)
+    // The //c's 80/40 switch behind live waits on this question.
+    if (msg == (UINT) AppMessage::ShellConfirmInput)
     {
-        // The switched machine's drives are not the ones the open pickers
-        // were opened for.
-        m_drivePickers->CloseAll();
+        m_debugger->GetDivergence().OnConfirmInputDiverge();
 
-        m_window->UpdateWindowTitle();
-        m_chrome->ReflowChromeForMachineChange();
+        return DxuiMessageResult::Handled;
+    }
 
-        // The machine may now sit in front of a different monitor, which
-        // changes every override key. This is the UI-thread side of the
-        // switch; SwitchMachine runs on the CPU thread and must not do file
-        // work or race the render path.
-        m_renderer->RefreshCrtOverrideKeys();
+    // The replay stopped where the guest reads input held behind live.
+    if (msg == (UINT) AppMessage::ShellHeldInputRead)
+    {
+        m_debugger->GetDivergence().OnHeldInputRead();
 
-        // A switch adopts the machine's own input mapping and may change the
-        // default pointer mode, both on the CPU thread, which defers their UI
-        // reflection here. Sync the selector state on the UI thread; it is
-        // idempotent when nothing changed.
-        SyncSelectorState();
+        return DxuiMessageResult::Handled;
+    }
 
+    // A debugger edit behind live waits on this question.
+    if (msg == (UINT) AppMessage::ShellConfirmDiverge)
+    {
+        m_debugger->GetDivergence().OnConfirmDiverge();
+
+        return DxuiMessageResult::Handled;
+    }
+
+    // PASTE's text, queued on the CPU thread, typed as Edit > Paste types.
+    if (msg == (UINT) AppMessage::ShellPasteText)
+    {
+        m_input->DeliverQueuedPaste();
+
+        return DxuiMessageResult::Handled;
+    }
+
+    // A more specific debug project opened, with the last one's items on offer.
+    if (msg == (UINT) AppMessage::ShellConfirmProjectMerge)
+    {
+        m_debugger->GetProject().GetMerge().OnConfirm();
+
+        return DxuiMessageResult::Handled;
+    }
+
+    // The players' slots changed, or a controller came or went. Saying so and
+    // writing it to the prefs both belong here, not on the controller thread.
+    if (msg == (UINT) AppMessage::ShellControllerPick)
+    {
+        m_input->GetControllers().ApplyPendingControllerPick();
         return DxuiMessageResult::Handled;
     }
 
     return DxuiMessageResult::NotHandled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::ApplyPostedGamePortInput
+//
+//  Writes game-port input posted from off the UI thread, then, once the
+//  machine is live, applies the input set aside behind live.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::ApplyPostedGamePortInput()
+{
+    HRESULT                    hr           = S_OK;
+    bool                       isBehindLive = false;
+    std::vector<DxuiKeyEvent>  held;
+    std::vector<HeldInput>     heldInputs;
+    std::optional<uint32_t>    mouseTarget;
+
+
+
+    m_input->ReleaseInputsLetGoBehindLive();
+    m_input->FlushGamePort();
+
+    // A controller's flush can arrive behind live, before the cut a yes
+    // queued; the input set aside waits for the one going live posts.
+    isBehindLive = m_debugger->GetDivergence().IsBehindLiveForUi();
+    BAIL_OUT_IF (isBehindLive, S_OK);
+
+    m_debugger->GetDivergence().GetGate().OnLive();
+
+    if (m_debugger->GetDivergence().TakeJoyportSyncOwed())
+    {
+        m_input->GetControllers().SyncJoyport();
+    }
+
+    // Input set aside behind live lands now: confirmed at a read, or never
+    // read before the replay reached live.
+    mouseTarget = m_debugger->GetDivergence().GetGate().GetMouseTarget();
+    m_debugger->GetDivergence().GetGate().TakeHeld (held, heldInputs);
+    m_debugger->GetDivergence().PublishHeldInput();
+
+    for (const DxuiKeyEvent & ev : held)
+    {
+        (void) OnViewportKey (ev);
+    }
+
+    m_debugger->GetDivergence().ApplyHeldInputs (heldInputs);
+
+    if (mouseTarget.has_value())
+    {
+        m_debugger->GetDivergence().ApplyHeldMouseTarget (*mouseTarget);
+    }
+
+    m_debugger->GetDivergence().ResumeAfterHeldInput();
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::ReflectMachineChange
+//
+//  The UI-thread side of a machine switch: the open drive pickers, the title,
+//  the chrome, the CRT override keys, the paddle source list and the machine
+//  the next launch boots.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::ReflectMachineChange()
+{
+    // The switched machine's drives are not the ones the open pickers were
+    // opened for.
+    m_drivePickers->CloseAll();
+
+    // GlobalUserPrefs is the UI thread's, so the switch's choice of machine
+    // is saved here rather than in SwitchMachine. The call writes nothing
+    // when the machine is the same.
+    m_settings->RecordActiveMachineSelection();
+
+    RefreshMachineChromeFacts();
+
+    m_window->UpdateWindowTitle();
+    m_chrome->ReflowChromeForMachineChange();
+
+    // The machine may now sit in front of a different monitor, which
+    // changes every override key. This is the UI-thread side of the
+    // switch; SwitchMachine runs on the CPU thread and must not do file
+    // work or race the render path.
+    m_renderer->RefreshCrtOverrideKeys();
+
+    // A switch adopts the machine's own input mapping and may change the
+    // default pointer mode, both on the CPU thread, which defers their UI
+    // reflection here. Sync the selector state on the UI thread; it is
+    // idempotent when nothing changed.
+    m_input->GetControllers().SyncPaddleSourceList();
 }
 
 
@@ -2412,9 +2317,11 @@ DxuiMessageResult EmulatorShell::OnCopyData (WPARAM sender, LPARAM data)
     switch (payload.intent)
     {
         case ExternalChangeIntent::InsertDisk:
-            //  Through the drive widget's own mount, so an occupied drive is
-            //  flushed and ejected before the new disk goes in. The answer
-            //  waits for the mount to finish on the CPU thread.
+            //  Through the drive widget's mount, so the new disk is loaded
+            //  first and the disk in an occupied drive is saved before it is
+            //  replaced. A disk whose save fails stays in the drive, and the
+            //  mount is declined. The answer waits for the mount to finish
+            //  on the CPU thread.
             widePath = fs::path (std::u8string (payload.imagePath.begin(), payload.imagePath.end())).wstring();
 
             m_disks->GetIntentReplies().NoteInsert (payload.drive - 1, fs::path (widePath).string(), replyTo);
@@ -2424,8 +2331,8 @@ DxuiMessageResult EmulatorShell::OnCopyData (WPARAM sender, LPARAM data)
 
         case ExternalChangeIntent::DescribeMachine:
             reply.kind       = Win32IntentChannel::ReplyKind::MachineDescription;
-            reply.driveCount = m_machine.GetConfig().AttachedDiskIiDriveCount();
-            reply.text       = m_machine.GetConfig().name;
+            reply.driveCount = m_chromeFacts.attachedDiskIiDrives;
+            reply.text       = TextEncoding::WideToNarrow (m_chromeFacts.displayName);
 
             //  Answered after this handler returns: the sender is still inside
             //  its own send, and a send back to it now would wait on itself.

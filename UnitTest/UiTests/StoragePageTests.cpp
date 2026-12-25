@@ -2,6 +2,7 @@
 
 #include "Ui/Settings/DiskPage.h"
 #include "../Dxui/MockDxuiTextRenderer.h"
+#include "Ui/Settings/SettingsPanelState.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -126,12 +127,13 @@ public:
 
     TEST_METHOD (RuleRunsMarginToMarginAndFollowsAResize)
     {
-        constexpr int        kLeft   = 20;
-        constexpr int        kNarrow = 500;
-        constexpr int        kWide   = 900;
-        DiskPage             page (L"Storage");
-        const DxuiDivider  * rule    = nullptr;
-        int                  margin  = 0;
+        constexpr int                kLeft     = 20;
+        constexpr int                kNarrow   = 500;
+        constexpr int                kWide     = 900;
+        std::unique_ptr<DiskPage>    pageOwner = std::make_unique<DiskPage> (L"Storage");   // heap: the page overflows the frame (C6262)
+        DiskPage                   & page      = *pageOwner;
+        const DxuiDivider          * rule      = nullptr;
+        int                          margin    = 0;
 
 
 
@@ -151,13 +153,14 @@ public:
 
     TEST_METHOD (DisksComeFirstThenTheRuleThenTape)
     {
-        DiskPage             page (L"Storage");
-        const DxuiLabel    * disks     = nullptr;
-        const DxuiLabel    * writeMode = nullptr;
-        const DxuiLabel    * defaults  = nullptr;
-        const DxuiDivider  * rule      = nullptr;
-        const DxuiLabel    * tape      = nullptr;
-        const DxuiLabel    * fastTape  = nullptr;
+        std::unique_ptr<DiskPage>    pageOwner = std::make_unique<DiskPage> (L"Storage");   // heap: the page overflows the frame (C6262)
+        DiskPage                   & page      = *pageOwner;
+        const DxuiLabel            * disks     = nullptr;
+        const DxuiLabel            * writeMode = nullptr;
+        const DxuiLabel            * defaults  = nullptr;
+        const DxuiDivider          * rule      = nullptr;
+        const DxuiLabel            * tape      = nullptr;
+        const DxuiLabel            * fastTape  = nullptr;
 
 
 
@@ -185,12 +188,13 @@ public:
 
     TEST_METHOD (ControlsClearTheWidestLabelAndTipsFollowTheirText)
     {
-        constexpr int           kWidestPx   = 220;
-        constexpr int           kWavTextPx  = 130;
-        constexpr int           kLinePx     = 16;
-        DiskPage                page (L"Storage");
-        MockDxuiTextRenderer    text;
-        const DxuiLabel       * idleStop    = nullptr;
+        constexpr int                kWidestPx  = 220;
+        constexpr int                kWavTextPx = 130;
+        constexpr int                kLinePx    = 16;
+        std::unique_ptr<DiskPage>    pageOwner  = std::make_unique<DiskPage> (L"Storage");   // heap: the page overflows the frame (C6262)
+        DiskPage                   & page       = *pageOwner;
+        MockDxuiTextRenderer         text;
+        const DxuiLabel            * idleStop   = nullptr;
 
 
 
@@ -211,9 +215,10 @@ public:
 
     TEST_METHOD (RestoreDefaultsResetsTheWholePageTapeIncluded)
     {
-        DiskPage                page (L"Storage");
-        SettingsPanelState      state;
-        const SettingsUiPrefs   defaults;
+        std::unique_ptr<DiskPage>    pageOwner = std::make_unique<DiskPage> (L"Storage");   // heap: the page overflows the frame (C6262)
+        DiskPage                   & page      = *pageOwner;
+        SettingsPanelState           state;
+        const SettingsUiPrefs        defaults;
 
 
 
@@ -383,8 +388,9 @@ public:
 
     TEST_METHOD (RestoreDefaultsSitsBelowTheTapeSection)
     {
-        DiskPage           page (L"Storage");
-        const DxuiLabel  * autoStop = nullptr;
+        std::unique_ptr<DiskPage>    pageOwner = std::make_unique<DiskPage> (L"Storage");   // heap: the page overflows the frame (C6262)
+        DiskPage                   & page      = *pageOwner;
+        const DxuiLabel            * autoStop  = nullptr;
 
 
 

@@ -62,7 +62,7 @@ public:
 
         while (ran < cycles)
         {
-            ran += machine.RunCycles (std::min (kFrameCycles, cycles - ran));
+            ran += machine.GetRunner().RunCycles (std::min (kFrameCycles, cycles - ran));
         }
     }
 

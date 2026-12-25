@@ -1,12 +1,17 @@
 #pragma once
 
 #include "Pch.h"
+#include "Debugger/IDiagnosticsProvider.h"
+#include "Core/IMachineState.h"
 
 #include "Core/ICycleSink.h"
 #include "Core/IInterruptController.h"
 
+class HeldInputWatch;
 class IVideoTiming;
 class MemoryBus;
+class InputJournal;
+struct InputRecord;
 
 
 
@@ -59,7 +64,7 @@ class MemoryBus;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class AppleMouse : public ICycleSink
+class AppleMouse : public ICycleSink, public IDiagnosticsProvider, public IMachineState
 {
 public:
     AppleMouse() = default;
@@ -99,6 +104,25 @@ public:
     void    SetHostTargetFraction (uint16_t fx, uint16_t fy);
     void    ClearHostTarget       () { m_hasTarget.store (false, std::memory_order_release); }
 
+    // Reverse execution (CPU thread). While attached, the first CPU-thread
+    // look at host state another thread wrote records it (see InputJournal):
+    // the button at a $C063 read, the motion Tick drains, and the target
+    // the retarget pass reads. A record made in Tick is stamped with the
+    // cycle the instruction whose cycles it counts began at, so a replay
+    // applying it before that instruction has it in place when Tick runs.
+    // Null detaches. ApplyInput puts a recorded value back and returns false
+    // for a record the mouse does not hold.
+    void    SetInputJournal (InputJournal * journal);
+    bool    ApplyInput      (const InputRecord & record);
+
+    // Journal attached, at a slice boundary: records the button, the target
+    // and motion not yet taken in, where each changed since last seen.
+    void    SampleHostInputs();
+
+    // Reverse execution, behind live: while attached, a button read or a
+    // retarget pass the input held back would change is reported to the watch.
+    void    SetHeldInputWatch (HeldInputWatch * watch) { m_heldInputWatch = watch; }
+
     // ICycleSink (CPU thread, from EmuCpu::AddCycles)
 
     // Cadence for the mouse's per-tick bookkeeping (retarget countdown, VBL
@@ -130,14 +154,15 @@ public:
     Byte    ReadYInterruptStatus () const { return m_yInt   ? 0x80 : 0x00; }   // $C017 bit 7
     Byte    ReadVblInterrupt     () const { return m_vblInt ? 0x80 : 0x00; }   // $C019 bit 7
     Byte    ReadButton           () const;                                      // $C063 bit 7
+    Byte    PeekButton           () const { return m_hostButton.load (std::memory_order_acquire) ? 0x00 : 0x80; }   // the same byte for the debugger: nothing is journaled
     Byte    ReadMouX1            () const { return m_mouX1; }                   // $C066 bit 7
     Byte    ReadMouY1            () const { return m_mouY1; }                   // $C067 bit 7
 
-    void    AccessRstXY   ();                          // $C048 any access
-    void    AccessPtrig   ();                          // $C070 read side effect
-    void    WriteIouAccess (bool enabled) { m_iouAccessEnabled = enabled; }   // $C079/$C078
-    bool    IsIouAccessEnabled() const   { return m_iouAccessEnabled; }
-    void    AccessIouSwitch (Word address);            // $C058-$C05F while enabled
+    void  AccessRstXY        ();                          // $C048 any access
+    void  AccessPtrig        ();                          // $C070 read side effect
+    void  WriteIouAccess     (bool enabled) { m_iouAccessEnabled = enabled; }   // $C079/$C078
+    bool  IsIouAccessEnabled () const   { return m_iouAccessEnabled; }
+    void  AccessIouSwitch    (Word address);            // $C058-$C05F while enabled
 
     // Lifecycle
 
@@ -145,12 +170,32 @@ public:
 
     // Inspectors (tests)
 
-    bool    AreXyInterruptsEnabled  () const { return m_xyEnabled; }
-    bool    AreVblInterruptsEnabled() const { return m_vblEnabled; }
+    bool  AreXyInterruptsEnabled  () const { return m_xyEnabled; }
+    bool  AreVblInterruptsEnabled () const { return m_vblEnabled; }
 
-private:
-    void    UpdateIrqLines();
-    void    RetargetFromHoles();
+    // IMachineState: host motion not yet drained, the host target, the
+    // movement queue, latches, direction lines, IOU programming and the
+    // sample cadence. A load drives the IRQ lines from the loaded latches.
+    HRESULT  SaveState (StateWriter & writer) const override;
+    HRESULT  LoadState (StateReader & reader) override;
+
+    static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('M', 'O', 'U', 'S');
+    static constexpr uint16_t  kStateVersion = 1;
+
+    //  IDiagnosticsProvider: the motion not yet latched, the direction lines, and the interrupts.
+    std::string  GetDiagnosticsId    () const override { return "mouse"; }
+    std::string  GetDiagnosticsTitle () const override { return "Mouse"; }
+    void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
+
+protected:
+    void  UpdateIrqLines     ();
+    void  RetargetFromHoles  (uint32_t cpuCycles);
+    bool  TryProjectTarget   (uint32_t target, int & outPendingX, int & outPendingY) const;
+    void  CheckHeldTarget    ();
+    void  ObserveButton      (bool isDown) const;
+    void  SyncObservedInputs ();
+
+    static uint64_t  PackMotion (int dx, int dy);
 
     // Firmware screen holes (slot 7): position, clamp min/max, per axis.
     static constexpr Word     kHoleXPosLo  = 0x047F, kHoleXPosHi  = 0x057F;
@@ -170,11 +215,21 @@ private:
     std::atomic<bool>         m_hostButton  { false };
 
     // Absolute target: packed fx<<16|fy viewport fractions + validity flag.
-    std::atomic<uint32_t>     m_hostTarget  { 0 };
-    std::atomic<bool>         m_hasTarget   { false };
-    uint32_t           m_retargetCountdown = 0;
-    class MemoryBus  * m_bus               = nullptr;
-    const Byte       * m_mainRam           = nullptr;
+    std::atomic<uint32_t>    m_hostTarget        { 0 };
+    std::atomic<bool>        m_hasTarget         { false };
+    uint32_t                 m_retargetCountdown = 0;
+    class MemoryBus        * m_bus               = nullptr;
+    const Byte             * m_mainRam           = nullptr;
+
+    // The host state the journal last saw (CPU thread, journal attached).
+    // The button is read by a const status read, so it is mutable.
+    InputJournal     * m_inputJournal      = nullptr;
+    HeldInputWatch   * m_heldInputWatch    = nullptr;
+    mutable bool       m_observedButton    = false;
+    bool               m_observedHasTarget = false;
+    uint32_t           m_observedTarget    = 0;
+    int                m_observedDx        = 0;
+    int                m_observedDy        = 0;
 
     // CPU-side movement queue: signed units not yet latched.
     int                       m_pendingX    = 0;

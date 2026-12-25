@@ -138,6 +138,46 @@ public:
     }
 
 
+    //  A press and release on a row, with Ctrl or not.
+    static void  Click (DxuiListView & list, int row, bool ctrl)
+    {
+        DxuiMouseEvent  ev;
+        RECT            cell = {};
+
+        Assert::IsTrue (list.GetCellTextRectPx (row, 0, cell));
+
+        ev.button      = DxuiMouseButton::Left;
+        ev.positionDip = POINT { (cell.left + cell.right) / 2, (cell.top + cell.bottom) / 2 };
+        ev.ctrl        = ctrl;
+
+        ev.kind = DxuiMouseEventKind::Down;
+        (void) list.AsControl().OnMouse (ev);
+
+        ev.kind = DxuiMouseEventKind::Up;
+        (void) list.AsControl().OnMouse (ev);
+    }
+
+
+    //  A row a Ctrl+click takes out of the selection is out of it after the
+    //  button comes up, even when one row is left, or none.
+    TEST_METHOD (CtrlClickOffStaysOffOnRelease)
+    {
+        DxuiListView  list;
+
+        ConfigureList (list, 10);
+
+        Click (list, 2, false);
+        Click (list, 4, true);
+        Click (list, 4, true);
+
+        Assert::IsTrue (list.GetSelectedRows() == Rows ({ 2 }), L"the row taken out stays out");
+
+        Click (list, 2, true);
+
+        Assert::IsTrue (list.GetSelectedRows().empty(), L"the only row taken out too");
+    }
+
+
     TEST_METHOD (ShiftClick_ExtendsFromAnchorInEitherDirection)
     {
         DxuiListView  list;
@@ -238,6 +278,30 @@ public:
     }
 
 
+    //  A single-select list calls the selection callback for a keyboard
+    //  move only once it opts in, as the debugger's panes do.
+    TEST_METHOD (SingleSelect_KeyboardMoveIsReportedWhenAsked)
+    {
+        DxuiListView  list;
+        int           reported = -1;
+
+        ConfigureList (list, 10);
+        list.SetMultiSelect        (false);
+        list.SetOnSelectionChanged ([&reported] (int row) { reported = row; });
+        list.ClickRow              (2, false, false);
+        reported = -1;
+
+        Assert::IsTrue   (list.OnKey (MakeKey (VK_TAB)));
+        Assert::IsTrue   (list.OnKey (MakeKey (VK_DOWN)));
+        Assert::AreEqual (-1, reported, L"not reported by default");
+
+        list.SetKeyboardMoveNotify (true);
+
+        Assert::IsTrue   (list.OnKey (MakeKey (VK_DOWN)));
+        Assert::AreEqual (4, reported, L"reported once asked");
+    }
+
+
     TEST_METHOD (Enter_ReportsActivateForTheKeyboardRow)
     {
         DxuiListView  list;
@@ -255,6 +319,24 @@ public:
     }
 
 
+    //  A list without keyboard column navigation, as the debugger's call
+    //  stack, activates its selected row on Enter too.
+    TEST_METHOD (Enter_ActivatesTheRowWithoutColumnNavigation)
+    {
+        DxuiListView  list;
+        int           activated = -1;
+
+        ConfigureList (list, 10);
+        list.SetKeyboardColumnNav (false);
+        list.SetOnActivateRow ([&activated] (int row) { activated = row; });
+
+        list.ClickRow (2, false, false);
+
+        Assert::IsTrue   (list.OnKey (MakeKey (VK_RETURN)));
+        Assert::AreEqual (2, activated);
+    }
+
+
     TEST_METHOD (HeaderEnter_ReportsSortColumnWithoutReorderingRows)
     {
         DxuiListView  list;
@@ -263,6 +345,7 @@ public:
         ConfigureList (list, 3);
         list.SetShowHeader   (true);
         list.SetOnSortColumn ([&sorted] (int column) { sorted = column; });
+        list.SetShowHeader   (true);
 
         list.ClickRow (2, false, false);
 

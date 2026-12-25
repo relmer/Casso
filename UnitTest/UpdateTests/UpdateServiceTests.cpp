@@ -10,6 +10,11 @@
 #include "MockUpdateFileSystem.h"
 #include "RecordingResultPoster.h"
 #include "TestZipBuilder.h"
+#include "Update/InstallTypeDetector.h"
+#include "Update/IPackageDeployer.h"
+#include "Update/UpdateSchedule.h"
+#include "Update/ReleaseInfo.h"
+#include "HResultAssert.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 

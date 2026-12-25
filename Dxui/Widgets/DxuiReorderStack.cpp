@@ -552,7 +552,7 @@ void DxuiReorderStack::PushClip (IDxuiPainter & painter, IDxuiTextRenderer & tex
 
 
 
-    painter.PushClipRect ((float) clip.left, (float) clip.top, (float) (clip.right - clip.left), (float) (clip.bottom - clip.top));
+    painter.PushClip ((float) clip.left, (float) clip.top, (float) (clip.right - clip.left), (float) (clip.bottom - clip.top));
 
     hr = text.PushClipRect ((float) clip.left, (float) clip.top, (float) (clip.right - clip.left), (float) (clip.bottom - clip.top));
     IGNORE_RETURN_VALUE (hr, S_OK);
@@ -574,7 +574,7 @@ void DxuiReorderStack::PopClip (IDxuiPainter & painter, IDxuiTextRenderer & text
 
 
 
-    painter.PopClipRect();
+    painter.PopClip();
 
     hr = text.PopClipRect();
     IGNORE_RETURN_VALUE (hr, S_OK);

@@ -100,6 +100,8 @@ void PrinterWorker::Stop()
 
 void PrinterWorker::Run()
 {
+    ThreadName::Set (L"Casso printer");
+
     while (!m_stopRequested)
     {
         int64_t   nowMs = (int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (

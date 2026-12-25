@@ -144,6 +144,62 @@ HRESULT MockDxuiTextRenderer::FillRect (float xDip, float yDip, float widthDip, 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MockDxuiTextRenderer::DrawLine
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MockDxuiTextRenderer::DrawLine (float x0Dip, float y0Dip, float x1Dip, float y1Dip, float thicknessDip, uint32_t argbColor)
+{
+    RecordedTextCall  call;
+
+
+
+    (void) thicknessDip;
+
+    call.kind   = RecordedTextKind::DrawLine;
+    call.x      = x0Dip;
+    call.y      = y0Dip;
+    call.width  = x1Dip;
+    call.height = y1Dip;
+    call.argb   = argbColor;
+    m_calls.push_back (call);
+
+    return S_OK;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MockDxuiTextRenderer::FillVectorIcon
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MockDxuiTextRenderer::FillVectorIcon (const DxuiVectorIcon & icon, float xDip, float yDip, float sizeDip, uint32_t foreground, uint32_t accent)
+{
+    RecordedVectorIconCall  call;
+
+
+
+    call.icon       = &icon;
+    call.x          = xDip;
+    call.y          = yDip;
+    call.size       = sizeDip;
+    call.foreground = foreground;
+    call.accent     = accent;
+    m_vectorIconCalls.push_back (call);
+
+    return S_OK;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MeasureString
 //
 //  Returns the canned size if the caller registered one for the
@@ -338,23 +394,58 @@ HRESULT MockDxuiTextRenderer::MeasureStringWrapped (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MockDxuiTextRenderer::MeasureStringWrappedWeighted
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MockDxuiTextRenderer::MeasureStringWrappedWeighted (
+    const wchar_t * text,
+    float           fontSizeDip,
+    const wchar_t * fontFamily,
+    DxuiFontWeight  weight,
+    float           maxWidthDip,
+    float         & outWidthDip,
+    float         & outHeightDip)
+{
+    m_wrappedMeasures.emplace_back ((text != nullptr) ? text : L"", weight);
+
+    return MeasureStringWrapped (text, fontSizeDip, fontFamily, maxWidthDip, outWidthDip, outHeightDip);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DrawIconBitmap
 //
-//  No-op for tests: paint paths in this phase don't exercise icon
-//  blitting. Returns S_OK so callers' IGNORE_RETURN_VALUE flows match
-//  the runtime path.
+//  Records the destination and the first source pixel, the color of a line
+//  drawn as one pixel stretched, in a list of its own so tests counting the
+//  other calls see none of them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT MockDxuiTextRenderer::DrawIconBitmap (
-    const uint32_t * /*srcBgraPremul*/,
-    int              /*srcWidthPx*/,
-    int              /*srcHeightPx*/,
-    float            /*destXDip*/,
-    float            /*destYDip*/,
-    float            /*destWidthDip*/,
-    float            /*destHeightDip*/)
+    const uint32_t * srcBgraPremul,
+    int              srcWidthPx,
+    int              srcHeightPx,
+    float            destXDip,
+    float            destYDip,
+    float            destWidthDip,
+    float            destHeightDip)
 {
+    RecordedTextCall  call;
+
+
+
+    call.x      = destXDip;
+    call.y      = destYDip;
+    call.width  = destWidthDip;
+    call.height = destHeightDip;
+    call.argb   = (srcBgraPremul != nullptr && srcWidthPx > 0 && srcHeightPx > 0) ? srcBgraPremul[0] : 0;
+    m_iconCalls.push_back (call);
+
     return S_OK;
 }
 

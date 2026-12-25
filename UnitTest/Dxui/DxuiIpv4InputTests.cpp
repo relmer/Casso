@@ -44,7 +44,11 @@ public:
 
     static void  Press (DxuiIpv4Input & input, WPARAM vk)
     {
-        Assert::IsTrue (input.OnKey (vk));
+        IDxuiControl & control = input;
+
+
+
+        Assert::IsTrue (control.OnKey (DxuiInputState::MakeKeyEvent (DxuiKeyEventKind::Down, vk)));
     }
 
 
