@@ -296,7 +296,9 @@ HRESULT DriveSuiteSteps::RunVerify (const DriveSuiteStep & step, DriveSpeedFeed 
 //  DriveSuiteSteps::RunLeave
 //
 //  The pass that leaves the disk formatted, after the last pattern's
-//  passes. Its tracks are in the feed of its step.
+//  passes. Its tracks are in the feed of its step. A pass that ran to its
+//  end is Failed unless every sector of every track passed, which is the
+//  outcome the page's findings have (LeavePassTally).
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -308,14 +310,21 @@ HRESULT DriveSuiteSteps::RunLeave (DriveSpeedFeed & feed, DriveSuiteStepResult &
 
 
     hr = DriveTestRuns::RunLeavePass (m_host, m_drive, (std::max) (m_settings.passes + 1, DriveTestRuns::kFirstLaterPass), false, m_disk, m_settings.leave,
-                                      m_prompt, feed, m_report, ending.status, ending.outcome);
+                                      m_prompt, feed, m_report, ending);
 
     ending.isDone = DriveTestRuns::IsRunDone (hr, ending.status, ending.outcome, m_isCanceled);
 
     feed.Finish (hr, ending.status);
     m_report (0);
 
-    return Judge (hr, ending, outResult);
+    hr = Judge (hr, ending, outResult);
+
+    if (outResult.end == DriveSuiteStepEnd::Done && ending.leaveOutcome != VerifyFormatOutcome::Ready)
+    {
+        outResult.state = DriveSuiteStepState::Failed;
+    }
+
+    return hr;
 }
 
 

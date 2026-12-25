@@ -26,8 +26,9 @@ class DriveTestPrompt;
 //
 //  A step's state for a stepper test or a verify is the health of the results
 //  area the Apple sends: good is Passed, a warning is Warning, and bad is
-//  Failed. A step that ends with an Apple status of no disk or no drive ends
-//  the suite, and the disk check's refusals do too.
+//  Failed. The Leave step is Passed only when every sector of every track
+//  passed, and otherwise Failed. A step that ends with an Apple status of no
+//  disk or no drive ends the suite, and the disk check's refusals do too.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

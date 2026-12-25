@@ -117,9 +117,8 @@ void DriveTestPageModel::ClearResults()
     m_pass          = 0;
     m_track         = -1;
     m_phaseTrack    = -1;
-    m_leaveTracks   = 0;
+    m_leaveTally    = LeavePassTally {};
     m_writtenTracks = 0;
-    m_isLeaveFailed = false;
     m_hasSecondHalf = false;
     m_isLeaving     = false;
 
@@ -1135,9 +1134,8 @@ std::vector<VerifySector> DriveTestPageModel::GetHalfSectors (int half) const
 //
 //  DriveTestPageModel::GetVerifyFindings
 //
-//  The format pass is Ready when it verified every track, NotRun when it
-//  reported none, and Failed otherwise. The oxide rule and the cause of the
-//  failures are the verify's.
+//  The format pass's outcome is from LeavePassTally. The oxide rule and the
+//  cause of the failures are the verify's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1167,9 +1165,7 @@ VerifyFindings DriveTestPageModel::GetVerifyFindings (DriveTestKind kind) const
 
     if (findings.leaveFormat != VerifyLeaveFormat::None)
     {
-        findings.formatOutcome = m_leaveTracks == 0                                               ? VerifyFormatOutcome::NotRun
-                               : m_leaveTracks == TrackVerifyTest::kTrackCount && !m_isLeaveFailed ? VerifyFormatOutcome::Ready
-                                                                                                  : VerifyFormatOutcome::Failed;
+        findings.formatOutcome = m_leaveTally.GetOutcome();
     }
 
     return findings;
@@ -1409,10 +1405,10 @@ void DriveTestPageModel::AddLeaveTrack (int track, const std::array<VerifyResult
         return;
     }
 
-    m_leaveTracks++;
-    m_isLeaveFailed = m_isLeaveFailed || std::any_of (results.begin(), results.end(), [] (VerifyResult result) { return result != VerifyResult::Pass; });
-    m_isLeaving     = true;
-    m_track         = track;
+    m_leaveTally.AddTrack (track, results);
+
+    m_isLeaving = true;
+    m_track     = track;
     SetState (DriveTestState::Running);
 }
 
@@ -1446,10 +1442,9 @@ std::wstring DriveTestPageModel::GetLeavingText() const
 
 void DriveTestPageModel::ResetLeave (DriveTestKind kind)
 {
-    m_runLeave      = GetLeave (kind);
-    m_leaveTracks   = 0;
-    m_isLeaveFailed = false;
-    m_isLeaving     = false;
+    m_runLeave   = GetLeave (kind);
+    m_leaveTally = LeavePassTally {};
+    m_isLeaving  = false;
 }
 
 

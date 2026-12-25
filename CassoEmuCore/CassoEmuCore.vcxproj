@@ -323,6 +323,7 @@
     <ClCompile Include="CassoLink\Diagnostics\FailureDiagnosis.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\TestDiskId.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\TrackVerifyTest.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\LeavePassTally.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\TrackCaptureTest.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\QuarterTrackScan.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\StepperTest.cpp" />
@@ -2622,6 +2623,7 @@
     <ClInclude Include="CassoLink\Diagnostics\FailureDiagnosis.h" />
     <ClInclude Include="CassoLink\Diagnostics\TestDiskId.h" />
     <ClInclude Include="CassoLink\Diagnostics\TrackVerifyTest.h" />
+    <ClInclude Include="CassoLink\Diagnostics\LeavePassTally.h" />
     <ClInclude Include="CassoLink\Diagnostics\TrackCaptureTest.h" />
     <ClInclude Include="CassoLink\Diagnostics\QuarterTrackScan.h" />
     <ClInclude Include="CassoLink\Diagnostics\StepperTest.h" />

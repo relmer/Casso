@@ -6,6 +6,7 @@
 #include "CassoLink/Diagnostics/DiagnosticReport.h"
 #include "CassoLink/Diagnostics/DriveSpeedTest.h"
 #include "CassoLink/Diagnostics/DriveSuite.h"
+#include "CassoLink/Diagnostics/LeavePassTally.h"
 #include "CassoLink/Diagnostics/QuarterTrackScan.h"
 #include "CassoLink/Diagnostics/StepperTest.h"
 #include "CassoLink/Diagnostics/TrackCaptureTest.h"
@@ -475,8 +476,7 @@ private:
     int                              m_pass             = 0;
     int                              m_track            = -1;
     int                              m_phaseTrack       = -1;
-    int                              m_leaveTracks      = 0;
-    bool                             m_isLeaveFailed    = false;
+    LeavePassTally                   m_leaveTally;
     bool                             m_hasSecondHalf    = false;
     VerifyFindings                   m_runLeave;
     std::array<LeaveOptions, 2>      m_leave;

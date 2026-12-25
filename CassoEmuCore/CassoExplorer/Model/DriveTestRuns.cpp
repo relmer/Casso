@@ -5,6 +5,7 @@
 #include "CassoExplorer/Model/DriveTestPrompt.h"
 #include "CassoLink/CassoLinkCodec.h"
 #include "CassoLink/Diagnostics/AlignmentTest.h"
+#include "CassoLink/Diagnostics/LeavePassTally.h"
 #include "CassoLink/Diagnostics/QuarterTrackScan.h"
 #include "CassoLink/Diagnostics/StepperTest.h"
 #include "CassoLink/Diagnostics/TrackCaptureTest.h"
@@ -196,7 +197,7 @@ HRESULT DriveTestRuns::RunVerifyTest (
 
     if (!ending.isDone && leave.leaveFormat != VerifyLeaveFormat::None)
     {
-        hr = RunLeavePass (host, drive, (std::max) (passes + 1, kFirstLaterPass), false, disk, leave, prompt, feed, report, ending.status, ending.outcome);
+        hr = RunLeavePass (host, drive, (std::max) (passes + 1, kFirstLaterPass), false, disk, leave, prompt, feed, report, ending);
     }
 
     prompt.SetOnRequest (nullptr);
@@ -314,11 +315,12 @@ HRESULT DriveTestRuns::RunFormatTrack0 (
 //  DriveTestRuns::AddVerifyReply
 //
 //  A CMDDTPHASE is added as the track's phase, and a CMDDTTRACK as the
-//  pass's results for its track. Any other packet is dropped.
+//  pass's results for its track, which are added to `tally` too when it
+//  isn't null. Any other packet is dropped.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DriveTestRuns::AddVerifyReply (const CassoLinkPacket & packet, int pass, DriveSpeedFeed & feed)
+void DriveTestRuns::AddVerifyReply (const CassoLinkPacket & packet, int pass, DriveSpeedFeed & feed, LeavePassTally * tally)
 {
     HRESULT      hr = S_OK;
     VerifyTrack  track;
@@ -345,6 +347,11 @@ void DriveTestRuns::AddVerifyReply (const CassoLinkPacket & packet, int pass, Dr
     {
         track.pass = pass;
         feed.AddTrack (track);
+
+        if (tally != nullptr)
+        {
+            tally->AddTrack (track.track, track.results);
+        }
     }
 }
 
@@ -519,7 +526,8 @@ Error:
 //  run's disk ID first, through the disk check, as a later pass of the run
 //  that wrote the disk. The data pass is pass `pass`, at least 2, so the
 //  Apple adds to the results of the passes before it. Each track it reports is
-//  added to the feed as pass kLeavePass.
+//  added to the feed as pass kLeavePass, and to the tally whose outcome is
+//  ioEnding.leaveOutcome.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -533,22 +541,24 @@ HRESULT DriveTestRuns::RunLeavePass (
     DriveTestPrompt       & prompt,
     DriveSpeedFeed        & feed,
     const ReportFn        & report,
-    CassoLinkStatus       & outStatus,
-    DiskCheckOutcome      & outOutcome)
+    Ending                & ioEnding)
 {
     HRESULT            hr     = S_OK;
     std::vector<Byte>  image;
     std::vector<Byte>  request;
+    LeavePassTally     tally;
 
 
+
+    ioEnding.leaveOutcome = VerifyFormatOutcome::NotRun;
 
     if (isFormatFirst)
     {
         TrackVerifyTest::BuildRequest ((Byte) drive, DriveTestPageModel::kFirstTrack, DriveTestPageModel::kLastTrack, 1, TrackVerifyTest::kPatternIdentity, 0, disk.Get(), request);
 
-        hr = RunVerifyPass (host, drive, request, false, true, disk, prompt, [&report] (const CassoLinkPacket &) { report (0); }, outStatus, outOutcome);
+        hr = RunVerifyPass (host, drive, request, false, true, disk, prompt, [&report] (const CassoLinkPacket &) { report (0); }, ioEnding.status, ioEnding.outcome);
         CHR (hr);
-        BAIL_OUT_IF (IsRunDone (hr, outStatus, outOutcome, nullptr), S_OK);
+        BAIL_OUT_IF (IsRunDone (hr, ioEnding.status, ioEnding.outcome, nullptr), S_OK);
     }
 
     //  The volume is built after the format, whose disk check sets the ID.
@@ -564,11 +574,13 @@ HRESULT DriveTestRuns::RunLeavePass (
     TrackVerifyTest::BuildRequest ((Byte) drive, DriveTestPageModel::kFirstTrack, DriveTestPageModel::kLastTrack, pass, TrackVerifyTest::kPatternIdentity,
                                    TrackVerifyTest::kFlagDataFromPc | TrackVerifyTest::kFlagInPlace, disk.Get(), request);
 
-    hr = RunVerifyPass (host, drive, request, true, true, disk, prompt, [&feed, &report] (const CassoLinkPacket & packet)
+    hr = RunVerifyPass (host, drive, request, true, true, disk, prompt, [&feed, &report, &tally] (const CassoLinkPacket & packet)
     {
-        AddVerifyReply (packet, kLeavePass, feed);
+        AddVerifyReply (packet, kLeavePass, feed, &tally);
         report (0);
-    }, outStatus, outOutcome);
+    }, ioEnding.status, ioEnding.outcome);
+
+    ioEnding.leaveOutcome = tally.GetOutcome();
 
     host.SetDriveTestData (nullptr);
     CHR (hr);
@@ -625,7 +637,7 @@ HRESULT DriveTestRuns::RunStepperTest (
 
     if (!ending.isDone && leave.leaveFormat != VerifyLeaveFormat::None)
     {
-        hr = RunLeavePass (host, drive, kFirstLaterPass, true, disk, leave, prompt, feed, report, ending.status, ending.outcome);
+        hr = RunLeavePass (host, drive, kFirstLaterPass, true, disk, leave, prompt, feed, report, ending);
     }
     else if (!ending.isDone)
     {

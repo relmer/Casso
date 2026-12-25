@@ -10,6 +10,7 @@
 
 class DriveSpeedFeed;
 class DriveTestPrompt;
+class LeavePassTally;
 
 
 
@@ -67,12 +68,14 @@ public:
         bool  isConfirmed = false;
     };
 
-    //  The state a run that writes ended in, besides the Status.
+    //  The state a run that writes ended in, besides the Status. leaveOutcome
+    //  is the result of the final format pass (RunLeavePass).
     struct Ending
     {
-        CassoLinkStatus   status;
-        DiskCheckOutcome  outcome = DiskCheckOutcome::CheckFailed;
-        bool              isDone  = false;
+        CassoLinkStatus      status;
+        DiskCheckOutcome     outcome      = DiskCheckOutcome::CheckFailed;
+        VerifyFormatOutcome  leaveOutcome = VerifyFormatOutcome::NotRun;
+        bool                 isDone       = false;
     };
 
     //  The speed test's work: each reading added to the feed until the
@@ -111,9 +114,10 @@ public:
 
     //  The pass that leaves the disk formatted: leave's empty volume, written
     //  as a pass whose data comes from the PC. isFormatFirst formats the disk
-    //  with the disk ID first.
+    //  with the disk ID first. ioEnding's status and outcomes are set, and
+    //  its isDone isn't.
     static HRESULT  RunLeavePass (CassoLinkHost & host, int drive, int pass, bool isFormatFirst, TestDiskId & disk, const VerifyFindings & leave,
-                                  DriveTestPrompt & prompt, DriveSpeedFeed & feed, const ReportFn & report, CassoLinkStatus & outStatus, DiskCheckOutcome & outOutcome);
+                                  DriveTestPrompt & prompt, DriveSpeedFeed & feed, const ReportFn & report, Ending & ioEnding);
 
     //  The stepper test's work: a disk check and a CMDSTSTEP of every whole
     //  track, then another of every quarter track, each reply added to the
@@ -164,7 +168,7 @@ public:
 private:
     static HRESULT  RunChecked     (CassoLinkHost & host, int drive, Byte command, std::span<const Byte> request, bool isConfirmedRun, TestDiskId & disk, DriveTestPrompt & prompt,
                                     const std::function<void (const CassoLinkPacket &)> & onReply, CassoLinkStatus & outStatus, DiskCheckOutcome & outOutcome);
-    static void     AddVerifyReply (const CassoLinkPacket & packet, int pass, DriveSpeedFeed & feed);
+    static void     AddVerifyReply (const CassoLinkPacket & packet, int pass, DriveSpeedFeed & feed, LeavePassTally * tally = nullptr);
     static HRESULT  RunVerifyPass  (CassoLinkHost & host, int drive, std::span<const Byte> request, bool isDirect, bool isConfirmedRun, TestDiskId & disk, DriveTestPrompt & prompt,
                                     const std::function<void (const CassoLinkPacket &)> & onReply, CassoLinkStatus & outStatus, DiskCheckOutcome & outOutcome);
 };

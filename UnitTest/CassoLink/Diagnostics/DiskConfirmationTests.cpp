@@ -209,9 +209,9 @@ public:
         VerifyFindings    leave;
         TestDiskId        disk;
         DriveSpeedFeed    feed;
-        CassoLinkStatus   status;
-        DiskCheckOutcome  outcome = DiskCheckOutcome::CheckFailed;
-        HRESULT           hr      = S_OK;
+        HRESULT           hr = S_OK;
+
+        DriveTestRuns::Ending  ending;
 
 
 
@@ -219,11 +219,11 @@ public:
         leave.volumeName  = "BLANK";
         rig.isCanceling   = true;
 
-        hr = DriveTestRuns::RunLeavePass (*rig.rig.host, 1, DriveTestRuns::kFirstLaterPass, true, disk, leave, rig.prompt, feed, rig.GetReport(), status, outcome);
+        hr = DriveTestRuns::RunLeavePass (*rig.rig.host, 1, DriveTestRuns::kFirstLaterPass, true, disk, leave, rig.prompt, feed, rig.GetReport(), ending);
 
         IGNORE_RETURN_VALUE (hr, S_OK);
 
-        Assert::IsTrue (outcome == DiskCheckOutcome::Go, L"the format goes ahead");
+        Assert::IsTrue (ending.outcome == DiskCheckOutcome::Go, L"the format goes ahead");
         Assert::IsTrue (rig.prompts.empty(), L"no confirmation");
     }
 
