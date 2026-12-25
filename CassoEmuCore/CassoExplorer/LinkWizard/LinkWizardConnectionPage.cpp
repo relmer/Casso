@@ -50,7 +50,7 @@ LinkWizardConnectionPage::LinkWizardConnectionPage (std::wstring title, CassoLin
     fieldRow.isBeside = true;
     AddRow (fieldRow);
 
-    m_addrError = AddText (std::wstring(), kLabelWidthDip);
+    m_addrError = AddText (std::wstring(), kStaticOptionWidthDip + kGapDip);
     m_addrError->SetTextRole (DxuiTextRole::Error);
 
     m_soundNote = AddText  (kpszSound);
@@ -137,7 +137,7 @@ void LinkWizardConnectionPage::Layout (const RECT & boundsPx, const DxuiDpiScale
     }
 
     choicePx     = m_addrChoice->GetBounds();
-    fieldPx.left = choicePx.left + scaler.ToPx (kLabelWidthDip) + scaler.ToPx (kGapDip);
+    fieldPx.left = choicePx.left + scaler.ToPx (kStaticOptionWidthDip) + scaler.ToPx (kGapDip);
     top          = choicePx.top;
 
     for (DxuiRadioOption & option : options)

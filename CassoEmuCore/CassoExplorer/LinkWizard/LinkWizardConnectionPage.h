@@ -51,7 +51,7 @@ public:
     static constexpr const wchar_t *  kpszSpeed     = L"Speed";
     static constexpr const wchar_t *  kpszCardAddr  = L"Card address";
     static constexpr const wchar_t *  kpszUseDhcp   = L"Get an address automatically (DHCP)";
-    static constexpr const wchar_t *  kpszUseTyped  = L"Use this address:";
+    static constexpr const wchar_t *  kpszUseTyped  = L"Use a static IP address:";
     static constexpr const wchar_t *  kpszSound     = L"Choose the sound devices your audio cable is plugged into.";
     static constexpr const wchar_t *  kpszOutput    = L"Sound output";
     static constexpr const wchar_t *  kpszInput     = L"Sound input";
@@ -68,6 +68,9 @@ public:
 
     //  The radio group is as wide as a label and its field.
     static constexpr int  kChoiceWidthDip = kLabelWidthDip + kGapDip + kFieldWidthDip;
+
+    //  Room for the static IP address option's button and text, left of the box.
+    static constexpr int  kStaticOptionWidthDip = 180;
 
 
 private:
