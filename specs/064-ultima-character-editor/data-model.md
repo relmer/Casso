@@ -8,12 +8,13 @@ One field that the editor reads and writes.
 
 | Member | Type | Notes |
 |--------|------|-------|
-| id | enum | HitPointsLeft, HitPointsMost, Attribute, Experience, Food, and so on |
+| id | enum | Name, HitPointsLeft, HitPointsMost, Attribute, Experience, Food, and so on |
 | index | int | For a field in a list: which attribute, weapon, reagent, or virtue |
 | label | text | From the UI contract |
 | scope | enum | Character or Party |
 | offset | int | From the start of the character's record, or of the party's data |
-| encoding | enum | Byte, Word, Bcd1, Bcd2, Float, Letter, Bit, Index |
+| encoding | enum | Byte, Word, Bcd1, Bcd2, Float, Letter, Bit, Index, Text, HighText, HighTextEnd |
+| textBytes | int | The size of a text field. `most` is then the most characters |
 | least, most | int | The game's range. Until the cap is confirmed, `most` is the highest value seen on a real save (FR-014) |
 | isConfirmed | bool | False for a field whose place isn't confirmed in the game. It isn't written (FR-047). A cap that isn't confirmed doesn't make it false |
 
@@ -31,6 +32,9 @@ One field that the editor reads and writes.
 | Letter | 1, high bit set | A status |
 | Bit | One bit | Yes or no |
 | Index | 1 | An entry of a list |
+| Text | `textBytes` | ASCII, with zeros after the last character |
+| HighText | `textBytes` | The same, with the high bit set |
+| HighTextEnd | `textBytes` | The same, with the high bit clear in the last character |
 
 ## Fields by game
 
@@ -164,6 +168,7 @@ For Ultima III, a member is listed once, with the values in the party's records 
 - `Open(sectors)`: decodes the disk. It fails when no Ultima saved game is found.
 - `GetEntries()`: the list's entries. Ultima III, IV, and V have Party first, then the members in order, then the other characters. Ultima I and II have one entry, and the dialog has no list.
 - `GetFields(entry)`: the fields of the entry that are confirmed, in the order of the contract.
+- `SetName(entry, text)`: the name, in a game whose name field is confirmed.
 - `SetNumber(entry, field, text)`: a number from its text. Text that isn't a number marks the field as unreadable, and the value is as it was.
 - `SetStatus(entry, status)`: Dead, or Ashes in Ultima III, sets the hit points left to 0. A living status after either sets them to 1 when they are 0.
 - `SetEquipped`, `SetFlag`, `SetVirtue`: the lists, the check boxes, and the virtues.

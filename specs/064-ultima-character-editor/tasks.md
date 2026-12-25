@@ -83,7 +83,7 @@
 - [x] T036 Implement `WriteFloat` in `CassoEmuCore/Machines/Apple2/Common/Ultima1981Save.cpp`
 - [x] T037 Write tests in `UnitTest/FileTypes/UltimaSavedGameTests.cpp`: a disk of each game built in memory is recognized, with its characters, their places in the buffer, and the members in order; an empty slot isn't listed; and a disk with no Ultima save fails. In Ultima III a member is listed once, with the party's values
 - [x] T038 Implement `UltimaSavedGame` in `CassoEmuCore/Machines/Apple2/Common/UltimaSavedGame.cpp`, with the decoders in `CassoEmuCore/Machines/Apple2/Common/` and the offsets from T025 and T027. Read the size of Ultima IV's party from `PRTY` $0F in `CassoEmuCore/Machines/Apple2/Common/Ultima4Save.cpp` (R-014, From S-7)
-- [ ] T039 Write tests in `UnitTest/CassoExplorer/UltimaEditSessionTests.cpp`, with a mocked `IRosterWriteTarget` and a table with confirmed and unconfirmed fields:
+- [x] T039 Write tests in `UnitTest/CassoExplorer/UltimaEditSessionTests.cpp`, with a mocked `IRosterWriteTarget` and a table with confirmed and unconfirmed fields:
   - `GetEntries` has Party first, then "the members in order, then the other characters", and one entry in Ultima I and II (FR-007).
   - `GetFields` has only confirmed fields, and a name with a character the game doesn't accept, or longer than its field, is invalid (FR-009).
   - The choices of status are the game's (FR-018).
@@ -92,7 +92,7 @@
   - An unrecognized status letter is a choice for that character only, and a weapon number past the end of the list is valid until it is edited.
   - `BuildSectors` is the same size, and differs only in the edited fields (FR-030).
   - `Commit` writes once, and doesn't write when the disk changed or nothing changed (FR-032)
-- [ ] T040 Implement `UltimaEditSession` in `CassoEmuCore/CassoExplorer/Model/UltimaEditSession.cpp`: `Open`, `GetEntries`, `GetFields`, the setters, `Validate`, `GetWarnings`, `CanCommit`, `BuildSectors`, and `Commit`
+- [x] T040 Implement `UltimaEditSession` in `CassoEmuCore/CassoExplorer/Model/UltimaEditSession.cpp`: `Open`, `GetEntries`, `GetFields`, the setters, `Validate`, `GetWarnings`, `CanCommit`, `BuildSectors`, and `Commit`
 - [ ] T041 Build the frame of `UltimaCharacterDialog` in `CassoEmuCore/CassoExplorer/UltimaCharacterDialog.cpp` on `CharacterPanel`: the title, the list with its groups in the games with a party, the header with the read-only race, class, and sex (FR-008), the name, editable only when its field is confirmed (FR-009), the character's sections made from the session's fields, the note, and OK and Cancel. The layout is the Wizardry dialog's (FR-005), and the size is the same for every entry (FR-006). Small numbers have up and down buttons, and gold, experience, food, and hit points don't (FR-010). Invalid fields are marked, and OK is disabled while a field is invalid or nothing changed
 - [ ] T042 Set the Tab order (the list, "Level up...", the name, the attributes column, the status column, then the rest), the access keys, and the arrow keys from the contract's Keyboard section in `CassoEmuCore/CassoExplorer/UltimaCharacterDialog.cpp`, and skip disabled controls (FR-011)
 

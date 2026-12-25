@@ -1,0 +1,987 @@
+#include "Pch.h"
+#include "../EhmTestHelper.h"
+#include "../FileTypes/Ultima1981DiskBuilder.h"
+#include "../FileTypes/Ultima1DiskBuilder.h"
+#include "../FileTypes/Ultima2DiskBuilder.h"
+#include "../FileTypes/Ultima3DiskBuilder.h"
+#include "../FileTypes/Ultima4DiskBuilder.h"
+#include "../FileTypes/Ultima5DiskBuilder.h"
+#include "CassoExplorer/Model/UltimaEditSession.h"
+#include "Machines/Apple2/Common/IUltimaGameTables.h"
+#include "Machines/Apple2/Common/Ultima1981Save.h"
+#include "Machines/Apple2/Common/Ultima3Save.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSessionTests
+//
+//  The disks built for each game's decoder, with small tables of fields made
+//  here. The Ultima III disk has ROB and MANDI in the party, and LOKIL on the
+//  roster. The write goes to a fake target.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (UltimaEditSessionTests)
+{
+public:
+
+    using Game     = UltimaSavedGame::Game;
+    using Id       = UltimaField::Id;
+    using Scope    = UltimaField::Scope;
+    using Encoding = UltimaField::Encoding;
+    using Kind     = UltimaEditSession::Entry::Kind;
+    using Problem  = UltimaEntryEdit::Problem;
+
+    static constexpr size_t  kParty        = 0;
+    static constexpr size_t  kRob          = 1;
+    static constexpr size_t  kMandi        = 2;
+    static constexpr size_t  kLokil        = 3;
+
+    static constexpr size_t  kRobAt        = Ultima3DiskBuilder::kMembersAt;
+    static constexpr size_t  kLokilAt      = Ultima3DiskBuilder::kRosterAt + Ultima3DiskBuilder::kRecord;
+
+    static constexpr size_t  kCardsAt      = 0x0E;
+    static constexpr size_t  kStatusAt     = 0x11;
+    static constexpr size_t  kStrengthAt   = 0x12;
+    static constexpr size_t  kHitPointsAt  = 0x1A;
+    static constexpr size_t  kGoldAt       = 0x23;
+    static constexpr size_t  kWeaponAt     = 0x30;
+
+
+    struct FakeTables : IUltimaGameTables
+    {
+        std::map<Game, std::vector<UltimaField>>  tables;
+
+        std::span<const UltimaField>  GetFields (Game game) const override
+        {
+            auto  found = tables.find (game);
+
+            return found == tables.end() ? std::span<const UltimaField>() : std::span<const UltimaField> (found->second);
+        }
+
+        UltimaField & Get (Game game, Id id)
+        {
+            return *std::ranges::find (tables[game], id, &UltimaField::id);
+        }
+    };
+
+
+    struct FakeTarget : IRosterWriteTarget
+    {
+        bool               isSame  = true;
+        bool               fails   = false;
+        int                writes  = 0;
+        std::vector<Byte>  compared;
+        std::vector<Byte>  written;
+
+        bool  IsSameFile (std::span<const Byte> fileBytes) override
+        {
+            compared.assign (fileBytes.begin(), fileBytes.end());
+            return isSame;
+        }
+
+        Outcome  Write (std::span<const Byte> bytes) override
+        {
+            Outcome  outcome;
+
+            writes++;
+            written.assign (bytes.begin(), bytes.end());
+
+            outcome.succeeded = !fails;
+            outcome.message   = fails ? L"The disk is full." : L"";
+
+            return outcome;
+        }
+    };
+
+
+    static UltimaField MakeField (Id id, size_t offset, Encoding encoding, int64_t least, int64_t most, int index = 0, Scope scope = Scope::Character)
+    {
+        UltimaField  field;
+
+        field.id          = id;
+        field.index       = index;
+        field.scope       = scope;
+        field.offset      = offset;
+        field.encoding    = encoding;
+        field.least       = least;
+        field.most        = most;
+        field.isConfirmed = true;
+
+        return field;
+    }
+
+
+    static UltimaField MakeName (size_t offset, Encoding encoding, size_t textBytes, int64_t most)
+    {
+        UltimaField  field = MakeField (Id::Name, offset, encoding, 1, most);
+
+        field.textBytes = textBytes;
+
+        return field;
+    }
+
+
+    static UltimaField MakeFlag (Id id, size_t offset, int bit)
+    {
+        UltimaField  field = MakeField (id, offset, Encoding::Bit, 0, 1);
+
+        field.bit = bit;
+
+        return field;
+    }
+
+
+    static FakeTables MakeTables()
+    {
+        FakeTables  tables;
+
+        tables.tables[Game::Ultima1981] = { MakeField (Id::HitPointsLeft, 0,                                                      Encoding::Float, 0, 9999),
+                                            MakeField (Id::Food,          Ultima1981Save::kFoodAt,                                Encoding::Float, 0, 9999),
+                                            MakeField (Id::Armor,         Ultima1981Save::kArmorAt + Ultima1981Save::kNumberBytes, Encoding::Float, 0, 99, 1) };
+
+        tables.tables[Game::Ultima1]    = { MakeName  (0x4B, Encoding::Text, 14, 14),
+                                            MakeField (Id::HitPointsLeft, 0x59, Encoding::Word, 0, 9999),
+                                            MakeField (Id::Gold,          0x67, Encoding::Word, 0, 9999) };
+
+        tables.tables[Game::Ultima2]    = { MakeField (Id::HitPointsLeft, 0x1F, Encoding::Bcd2, 0, 9999),
+                                            MakeField (Id::Gold,          0x26, Encoding::Bcd2, 0, 9999) };
+
+        tables.tables[Game::Ultima3]    = { MakeName  (0x00, Encoding::HighText, 14, 13),
+                                            MakeField (Id::Status,         kStatusAt,       Encoding::Letter, 0, 0),
+                                            MakeField (Id::Attribute,      kStrengthAt,     Encoding::Bcd1,   0, 75, 0),
+                                            MakeField (Id::Attribute,      kStrengthAt + 1, Encoding::Bcd1,   0, 75, 1),
+                                            MakeField (Id::HitPointsLeft,  kHitPointsAt,    Encoding::Bcd2,   0, 9999),
+                                            MakeField (Id::HitPointsMost,  0x1C,            Encoding::Bcd2,   1, 2550),
+                                            MakeField (Id::Experience,     0x1E,            Encoding::Bcd2,   0, 9999),
+                                            MakeField (Id::MagicPoints,    0x19,            Encoding::Bcd1,   0, 99),
+                                            MakeField (Id::Food,           0x20,            Encoding::Bcd2,   0, 9999),
+                                            MakeField (Id::Gold,           kGoldAt,         Encoding::Bcd2,   0, 9999),
+                                            MakeField (Id::Weapon,         kWeaponAt + 1,   Encoding::Bcd1,   0, 99, 1),
+                                            MakeField (Id::EquippedWeapon, kWeaponAt,       Encoding::Index,  0, 15),
+                                            MakeFlag  (Id::Card,           kCardsAt,        0),
+                                            MakeFlag  (Id::Mark,           kCardsAt,        4) };
+
+        tables.tables[Game::Ultima4]    = { MakeField (Id::Status,        0x12,  Encoding::Letter, 0, 0),
+                                            MakeField (Id::HitPointsLeft, 0x18,  Encoding::Bcd2,   0, 9999),
+                                            MakeField (Id::Food,          0x110, Encoding::Bcd2,   0, 9999, 0, Scope::Party),
+                                            MakeField (Id::Gold,          0x113, Encoding::Bcd2,   0, 9999, 0, Scope::Party),
+                                            MakeField (Id::Virtue,        0x100, Encoding::Bcd1,   1, 99,   0, Scope::Party) };
+
+        tables.tables[Game::Ultima5]    = { MakeName  (0, Encoding::HighTextEnd, 8, 8),
+                                            MakeField (Id::Status, 11, Encoding::Letter, 0, 0) };
+
+        tables.Get (Game::Ultima3, Id::MagicPoints).isConfirmed = false;
+
+        return tables;
+    }
+
+
+    static void Open (UltimaEditSession & session, const std::vector<Byte> & disk)
+    {
+        AssertSucceeded (session.Open (disk, L"player.dsk"));
+    }
+
+
+    static UltimaField GetField (const UltimaEditSession & session, size_t entry, Id id, int index = 0)
+    {
+        const UltimaFieldEdit  * edit = session.GetEdit (entry).Find (id, index);
+
+        Assert::IsNotNull (edit);
+
+        return edit->field;
+    }
+
+
+    static int64_t GetValue (const UltimaEditSession & session, size_t entry, Id id, int index = 0)
+    {
+        const UltimaFieldEdit  * edit = session.GetEdit (entry).Find (id, index);
+
+        Assert::IsNotNull (edit);
+
+        return edit->edited;
+    }
+
+
+    static void SetNumber (UltimaEditSession & session, size_t entry, Id id, const wchar_t * text, int index = 0)
+    {
+        session.SetNumber (entry, GetField (session, entry, id, index), text);
+    }
+
+
+    static void AssertValid (const UltimaEditSession & session, size_t entry)
+    {
+        Assert::IsTrue (session.Validate (entry).empty());
+    }
+
+
+    static void AssertProblem (const UltimaEditSession & session, size_t entry, Id id, const wchar_t * message, int index = 0)
+    {
+        std::vector<Problem>  problems = session.Validate (entry);
+
+        Assert::AreEqual ((size_t) 1, problems.size());
+        Assert::IsTrue   (problems[0].id == id);
+        Assert::AreEqual (index, problems[0].index);
+        Assert::AreEqual (std::wstring (message), problems[0].message);
+        Assert::IsFalse  (session.CanCommit());
+    }
+
+
+    static std::vector<Byte> Build (const UltimaEditSession & session)
+    {
+        std::vector<Byte>  sectors;
+
+        AssertSucceeded (session.BuildSectors (sectors));
+
+        return sectors;
+    }
+
+
+    static void AssertEntry (const UltimaEditSession & session, size_t entry, Kind kind, const wchar_t * name)
+    {
+        Assert::IsTrue   (session.GetEntries()[entry].kind == kind);
+        Assert::AreEqual (std::wstring (name), session.GetEntries()[entry].name);
+    }
+
+
+    TEST_METHOD (Ultima3ListsThePartyThenTheMembersThenTheOthers)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  session (tables);
+
+        Open (session, Ultima3DiskBuilder::MakeDisk());
+
+        Assert::AreEqual ((size_t) 4, session.GetEntries().size());
+        AssertEntry (session, kParty, Kind::Party,  L"");
+        AssertEntry (session, kRob,   Kind::Member, L"ROB");
+        AssertEntry (session, kMandi, Kind::Member, L"MANDI");
+        AssertEntry (session, kLokil, Kind::Other,  L"LOKIL");
+        Assert::IsFalse (session.CanCommit());
+    }
+
+
+    TEST_METHOD (Ultima4ListsTheCompanionsAfterTheMembers)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  session (tables);
+
+        Open (session, Ultima4DiskBuilder::MakeDisk (Ultima4DiskBuilder::MakeRoster(), 1));
+
+        Assert::AreEqual ((size_t) 3, session.GetEntries().size());
+        AssertEntry (session, 0, Kind::Party,  L"");
+        AssertEntry (session, 1, Kind::Member, L"JAMES");
+        AssertEntry (session, 2, Kind::Other,  L"MARIAH");
+    }
+
+
+    TEST_METHOD (Ultima5ListsAMemberInALaterSlotFirst)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  session (tables);
+        std::vector<Byte>  roster  = Ultima5DiskBuilder::MakeRoster();
+
+        Ultima5DiskBuilder::PutCharacter (roster, 2, "JAANA", true, true, 'M');
+        Open (session, Ultima5DiskBuilder::MakeDisk (roster));
+
+        Assert::AreEqual ((size_t) 4, session.GetEntries().size());
+        AssertEntry (session, 0, Kind::Party,  L"");
+        AssertEntry (session, 1, Kind::Member, L"CASSO");
+        AssertEntry (session, 2, Kind::Member, L"JAANA");
+        AssertEntry (session, 3, Kind::Other,  L"IOLO");
+        Assert::AreEqual (2, session.GetEntries()[2].slot);
+    }
+
+
+    TEST_METHOD (UltimaIAndIIHaveOneEntry)
+    {
+        FakeTables               tables   = MakeTables();
+        const std::vector<Byte>  kDisks[] = { Ultima1981DiskBuilder::MakeDisk(), Ultima1DiskBuilder::MakeDisk (Ultima1DiskBuilder::MakeVars()), Ultima2DiskBuilder::MakeDisk() };
+
+        for (const std::vector<Byte> & disk : kDisks)
+        {
+            UltimaEditSession  session (tables);
+
+            Open (session, disk);
+
+            Assert::AreEqual ((size_t) 1, session.GetEntries().size());
+            Assert::IsTrue   (session.GetEntries()[0].kind == Kind::Other);
+            Assert::IsFalse  (session.GetEntries()[0].name.empty());
+            Assert::IsFalse  (session.GetFields (0).empty());
+        }
+    }
+
+
+    TEST_METHOD (ADiskWithNoSavedGameDoesNotOpen)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  session (tables);
+        HRESULT            hr      = S_OK;
+
+        Open (session, Ultima3DiskBuilder::MakeDisk());
+        hr = session.Open (std::vector<Byte> (Ultima3Save::kImageBytes, 0), L"blank.dsk");
+
+        Assert::IsTrue  (FAILED (hr));
+        Assert::IsTrue  (session.GetEntries().empty());
+        Assert::IsFalse (session.CanCommit());
+    }
+
+
+    TEST_METHOD (OnlyConfirmedFieldsAreListed)
+    {
+        FakeTables                tables  = MakeTables();
+        UltimaEditSession         session (tables);
+        std::vector<UltimaField>  fields;
+
+        Open (session, Ultima3DiskBuilder::MakeDisk());
+        fields = session.GetFields (kRob);
+
+        Assert::AreEqual (tables.tables[Game::Ultima3].size() - 1, fields.size());
+        Assert::IsTrue   (fields[0].id == Id::Name);
+        Assert::IsTrue   (fields[1].id == Id::Status);
+        Assert::IsTrue   (std::ranges::find (fields, Id::MagicPoints, &UltimaField::id) == fields.end());
+        Assert::IsTrue   (session.GetFields (kParty).empty(), L"no field is the party's");
+    }
+
+
+    TEST_METHOD (AnUnconfirmedFieldIsNotSet)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  session (tables);
+
+        Open (session, Ultima3DiskBuilder::MakeDisk());
+        session.SetNumber (kRob, tables.Get (Game::Ultima3, Id::MagicPoints), L"50");
+
+        Assert::IsFalse (session.GetEdit (kRob).IsChanged());
+        Assert::IsFalse (session.CanCommit());
+    }
+
+
+    TEST_METHOD (AFieldWithNoPlaceOnTheDiskIsNotListed)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  session (tables);
+
+        Open (session, Ultima1981DiskBuilder::MakeDisk());
+
+        Assert::AreEqual ((size_t) 2, session.GetFields (0).size(), L"the disk has no array of armor");
+        Assert::IsNull   (session.GetEdit (0).Find (Id::Armor, 1));
+    }
+
+
+    TEST_METHOD (AFieldPastTheEndOfTheRecordIsNotListed)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  session (tables);
+
+        tables.Get (Game::Ultima3, Id::Gold).offset = Ultima3DiskBuilder::kRecord - 1;
+        Open (session, Ultima3DiskBuilder::MakeDisk());
+
+        Assert::IsNull (session.GetEdit (kRob).Find (Id::Gold));
+    }
+
+
+    TEST_METHOD (ANameIsLettersDigitsAndSpaces)
+    {
+        constexpr const wchar_t  * kMessage = L"Use 1 to 13 letters, digits, or spaces.";
+        FakeTables                 tables   = MakeTables();
+        UltimaEditSession          session (tables);
+        std::vector<Byte>          disk     = Ultima3DiskBuilder::MakeDisk();
+
+        Open (session, disk);
+
+        for (const wchar_t * name : { L"", L"ROB!", L"R\u00D6B", L"ABCDEFGHIJKLMN" })
+        {
+            session.SetName (kRob, name);
+            AssertProblem (session, kRob, Id::Name, kMessage);
+        }
+
+        session.SetName (kRob, L"Rob the 2nd X");
+        AssertValid (session, kRob);
+        Assert::IsTrue (session.CanCommit());
+
+        session.SetName (kRob, L"AL");
+        std::fill_n (disk.begin() + kRobAt, 14, (Byte) 0);
+        Ultima3DiskBuilder::PutName (disk, kRobAt, "AL");
+        Assert::IsTrue (Build (session) == disk);
+    }
+
+
+    TEST_METHOD (ANameOnTheDiskIsValidAsItIs)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  session (tables);
+        std::vector<Byte>  disk    = Ultima3DiskBuilder::MakeDisk();
+
+        Ultima3DiskBuilder::PutName (disk, kRobAt, "R*B");
+        Open (session, disk);
+
+        session.SetName (kRob, L"ROB");
+        session.SetName (kRob, L"R*B");
+
+        AssertValid (session, kRob);
+        Assert::IsFalse (session.CanCommit());
+    }
+
+
+    TEST_METHOD (TheStatusChoicesAreTheGames)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  three  (tables);
+        UltimaEditSession  four   (tables);
+        UltimaEditSession  five   (tables);
+        UltimaEditSession  two    (tables);
+
+        Open (three, Ultima3DiskBuilder::MakeDisk());
+        Open (four,  Ultima4DiskBuilder::MakeDisk());
+        Open (five,  Ultima5DiskBuilder::MakeDisk());
+        Open (two,   Ultima2DiskBuilder::MakeDisk());
+
+        Assert::IsTrue (three.GetEdit (kRob).GetStatusChoices() == std::vector<wchar_t> { L'G', L'P', L'D', L'A' });
+        Assert::IsTrue (four.GetEdit  (1).GetStatusChoices()    == std::vector<wchar_t> { L'G', L'P', L'S', L'D' });
+        Assert::IsTrue (five.GetEdit  (1).GetStatusChoices()    == std::vector<wchar_t> { L'G', L'P', L'S', L'D' });
+        Assert::IsTrue (two.GetEdit   (0).GetStatusChoices().empty());
+
+        Assert::AreEqual (std::wstring (L"Good"),     three.GetStatusName (L'G'));
+        Assert::AreEqual (std::wstring (L"Poisoned"), three.GetStatusName (L'P'));
+        Assert::AreEqual (std::wstring (L"Dead"),     three.GetStatusName (L'D'));
+        Assert::AreEqual (std::wstring (L"Ashes"),    three.GetStatusName (L'A'));
+        Assert::AreEqual (std::wstring (L"Asleep"),   four.GetStatusName  (L'S'));
+        Assert::AreEqual (std::wstring (L"Asleep"),   five.GetStatusName  (L'S'));
+    }
+
+
+    TEST_METHOD (AnUnrecognizedStatusIsAChoiceForThatCharacterOnly)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  session (tables);
+        std::vector<Byte>  disk    = Ultima3DiskBuilder::MakeDisk();
+
+        disk[kRobAt + kStatusAt] = 'X' | 0x80;
+        Open (session, disk);
+
+        Assert::IsTrue (session.GetEdit (kRob).GetStatusChoices()   == std::vector<wchar_t> { L'G', L'P', L'D', L'A', L'X' });
+        Assert::IsTrue (session.GetEdit (kMandi).GetStatusChoices() == std::vector<wchar_t> { L'G', L'P', L'D', L'A' });
+
+        session.SetStatus (kRob, L'G');
+        session.SetStatus (kRob, L'X');
+        AssertValid (session, kRob);
+        Assert::IsFalse (session.CanCommit());
+
+        session.SetStatus (kMandi, L'X');
+        AssertProblem (session, kMandi, Id::Status, L"");
+    }
+
+
+    TEST_METHOD (AStatusIsWrittenWithItsHighBit)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  session (tables);
+        std::vector<Byte>  disk    = Ultima3DiskBuilder::MakeDisk();
+
+        Open (session, disk);
+        session.SetStatus (kRob, L'P');
+
+        disk[kRobAt + kStatusAt] = 'P' | 0x80;
+        Assert::IsTrue (Build (session) == disk);
+    }
+
+
+    TEST_METHOD (AValueOutOfRangeIsInvalid)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  session (tables);
+
+        Open (session, Ultima3DiskBuilder::MakeDisk());
+
+        SetNumber     (session, kRob, Id::Attribute, L"76", 1);
+        AssertProblem (session, kRob, Id::Attribute, L"Enter each attribute from 0 to 75.", 1);
+        AssertValid   (session, kMandi);
+
+        SetNumber     (session, kRob, Id::Attribute, L"75", 1);
+        AssertValid   (session, kRob);
+        Assert::IsTrue (session.CanCommit());
+    }
+
+
+    TEST_METHOD (EachFieldHasItsMessage)
+    {
+        struct Case
+        {
+            Id               id;
+            int              index;
+            const wchar_t  * text;
+            const wchar_t  * message;
+        };
+
+        static constexpr Case  s_kCases[] =
+        {
+            { Id::HitPointsMost, 0, L"2551",  L"Enter the maximum hit points from 1 to 2,550." },
+            { Id::Experience,    0, L"10000", L"Enter the experience from 0 to 9,999."         },
+            { Id::MagicPoints,   0, L"100",   L"Enter the magic points from 0 to 99."          },
+            { Id::Food,          0, L"10000", L"Enter food from 0 to 9,999."                   },
+            { Id::Gold,          0, L"10000", L"Enter gold from 0 to 9,999."                   },
+            { Id::Weapon,        1, L"100",   L"Enter a count from 0 to 99."                   },
+        };
+
+        FakeTables         tables  = MakeTables();
+        std::vector<Byte>  disk    = Ultima3DiskBuilder::MakeDisk();
+
+        tables.Get (Game::Ultima3, Id::MagicPoints).isConfirmed = true;
+
+        for (const Case & test : s_kCases)
+        {
+            UltimaEditSession  session (tables);
+
+            Open          (session, disk);
+            SetNumber     (session, kRob, test.id, test.text, test.index);
+            AssertProblem (session, kRob, test.id, test.message, test.index);
+        }
+    }
+
+
+    TEST_METHOD (OtherGamesHaveTheirMessages)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  one    (tables);
+        UltimaEditSession  two    (tables);
+        UltimaEditSession  four   (tables);
+
+        Open (one,  Ultima1DiskBuilder::MakeDisk (Ultima1DiskBuilder::MakeVars()));
+        Open (two,  Ultima2DiskBuilder::MakeDisk());
+        Open (four, Ultima4DiskBuilder::MakeDisk());
+
+        SetNumber     (one, 0, Id::Gold, L"10000");
+        AssertProblem (one, 0, Id::Gold, L"Enter coin from 0 to 9,999.");
+
+        SetNumber     (two, 0, Id::HitPointsLeft, L"10000");
+        AssertProblem (two, 0, Id::HitPointsLeft, L"Enter hit points from 0 to 9,999.");
+
+        SetNumber     (two, 0, Id::HitPointsLeft, L"0");
+        AssertValid   (two, 0);
+
+        SetNumber     (four, kParty, Id::Virtue, L"0");
+        AssertProblem (four, kParty, Id::Virtue, L"Enter each virtue from 1 to 99, or check Avatar.");
+    }
+
+
+    TEST_METHOD (TextThatIsNotANumberDoesNotChangeTheValue)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  session (tables);
+
+        Open (session, Ultima3DiskBuilder::MakeDisk());
+
+        for (const wchar_t * text : { L"", L"12x", L"-5", L"1.5" })
+        {
+            SetNumber        (session, kRob, Id::Gold, text);
+            AssertProblem    (session, kRob, Id::Gold, L"Enter a whole number.");
+            Assert::AreEqual ((int64_t) 55, GetValue (session, kRob, Id::Gold));
+            Assert::IsTrue   (session.GetEdit (kRob).IsChanged());
+        }
+
+        SetNumber   (session, kRob, Id::Gold, L"1,234");
+        AssertValid (session, kRob);
+        Assert::AreEqual ((int64_t) 1234, GetValue (session, kRob, Id::Gold));
+
+        SetNumber     (session, kRob, Id::Gold, L"9999999999999999999");
+        AssertProblem (session, kRob, Id::Gold, L"Enter gold from 0 to 9,999.");
+    }
+
+
+    TEST_METHOD (AValueOutOfRangeOnTheDiskIsValidUntilItIsAnother)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  session (tables);
+        std::vector<Byte>  disk    = Ultima3DiskBuilder::MakeDisk();
+
+        disk[kRobAt + kStrengthAt] = 0x99;
+        Open (session, disk);
+        AssertValid (session, kRob);
+
+        SetNumber     (session, kRob, Id::Attribute, L"98");
+        AssertProblem (session, kRob, Id::Attribute, L"Enter each attribute from 0 to 75.");
+
+        SetNumber     (session, kRob, Id::Attribute, L"99");
+        AssertValid   (session, kRob);
+
+        SetNumber     (session, kRob, Id::Gold, L"56");
+        Assert::IsTrue (session.CanCommit(), L"another field's edit isn't prevented");
+    }
+
+
+    TEST_METHOD (ALimitIsTheHighestValueSeenUntilTheCapIsConfirmed)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  seen   (tables);
+        UltimaEditSession  capped (tables);
+        std::vector<Byte>  disk    = Ultima3DiskBuilder::MakeDisk();
+
+        tables.Get (Game::Ultima3, Id::Gold).most = 812;
+        Open (seen, disk);
+        SetNumber     (seen, kRob, Id::Gold, L"812");
+        AssertValid   (seen, kRob);
+        SetNumber     (seen, kRob, Id::Gold, L"813");
+        AssertProblem (seen, kRob, Id::Gold, L"Enter gold from 0 to 812.");
+
+        tables.Get (Game::Ultima3, Id::Gold).most = 9999;
+        Open (capped, disk);
+        SetNumber     (capped, kRob, Id::Gold, L"813");
+        AssertValid   (capped, kRob);
+    }
+
+
+    TEST_METHOD (ALimitIsNeverMoreThanTheFieldCanStore)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  session (tables);
+
+        tables.Get (Game::Ultima3, Id::Gold).most = 50000;
+        Open (session, Ultima3DiskBuilder::MakeDisk());
+
+        SetNumber     (session, kRob, Id::Gold, L"10000");
+        AssertProblem (session, kRob, Id::Gold, L"Enter gold from 0 to 9,999.");
+    }
+
+
+    TEST_METHOD (DeadAndAshesSetTheHitPointsLeftTo0)
+    {
+        FakeTables         tables  = MakeTables();
+        std::vector<Byte>  disk    = Ultima3DiskBuilder::MakeDisk();
+
+        for (wchar_t status : { L'D', L'A' })
+        {
+            UltimaEditSession  session (tables);
+
+            Open (session, disk);
+            session.SetStatus (kRob, status);
+
+            Assert::IsTrue   (session.GetEdit (kRob).IsDead());
+            Assert::AreEqual ((int64_t) 0, GetValue (session, kRob, Id::HitPointsLeft));
+            AssertValid      (session, kRob);
+
+            SetNumber        (session, kRob, Id::HitPointsLeft, L"50");
+            Assert::AreEqual ((int64_t) 0, GetValue (session, kRob, Id::HitPointsLeft), L"a dead character's can't be edited");
+
+            session.SetStatus (kRob, L'P');
+            Assert::AreEqual ((int64_t) 1, GetValue (session, kRob, Id::HitPointsLeft));
+            AssertValid      (session, kRob);
+        }
+    }
+
+
+    TEST_METHOD (ADeadStatusReplacesTextThatIsNotANumber)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  session (tables);
+
+        Open (session, Ultima3DiskBuilder::MakeDisk());
+        SetNumber (session, kRob, Id::HitPointsLeft, L"x");
+        session.SetStatus (kRob, L'D');
+
+        AssertValid    (session, kRob);
+        Assert::IsTrue (session.CanCommit());
+    }
+
+
+    TEST_METHOD (ALivingStatusDoesNotChangeHitPointsAbove0)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  session (tables);
+        std::vector<Byte>  disk    = Ultima3DiskBuilder::MakeDisk();
+
+        disk[kRobAt + kStatusAt] = 'D' | 0x80;
+        Open (session, disk);
+        AssertValid (session, kRob);
+
+        session.SetStatus (kRob, L'G');
+
+        Assert::AreEqual ((int64_t) 123, GetValue (session, kRob, Id::HitPointsLeft));
+        AssertValid (session, kRob);
+    }
+
+
+    TEST_METHOD (AshesIsAStatusOfUltima3Only)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  session (tables);
+        std::vector<Byte>  roster  = Ultima4DiskBuilder::MakeRoster();
+
+        roster[0x12] = 'A' | 0x80;
+        Open (session, Ultima4DiskBuilder::MakeDisk (roster, 1));
+
+        Assert::IsFalse (session.GetEdit (1).IsDead());
+
+        session.SetStatus (1, L'D');
+        Assert::IsTrue (session.GetEdit (1).IsDead());
+        Assert::AreEqual ((int64_t) 0, GetValue (session, 1, Id::HitPointsLeft));
+    }
+
+
+    TEST_METHOD (HitPointsLeftAreFrom1ToTheMost)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  session (tables);
+
+        Open (session, Ultima3DiskBuilder::MakeDisk());
+
+        SetNumber     (session, kRob, Id::HitPointsLeft, L"151");
+        AssertProblem (session, kRob, Id::HitPointsLeft, L"Enter the hit points left from 1 to 150.");
+
+        SetNumber     (session, kRob, Id::HitPointsLeft, L"0");
+        AssertProblem (session, kRob, Id::HitPointsLeft, L"Enter the hit points left from 1 to 150.");
+
+        SetNumber     (session, kRob, Id::HitPointsLeft, L"150");
+        AssertValid   (session, kRob);
+    }
+
+
+    TEST_METHOD (ALowerMostMarksTheHitPointsLeft)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  session (tables);
+
+        Open (session, Ultima3DiskBuilder::MakeDisk());
+
+        SetNumber     (session, kRob, Id::HitPointsMost, L"122");
+        AssertProblem (session, kRob, Id::HitPointsLeft, L"Enter the hit points left from 1 to 122.");
+
+        SetNumber     (session, kRob, Id::HitPointsMost, L"123");
+        AssertValid   (session, kRob);
+    }
+
+
+    TEST_METHOD (ALivingCharacterWith0HitPointsOnTheDiskIsValid)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  session (tables);
+        std::vector<Byte>  disk    = Ultima3DiskBuilder::MakeDisk();
+
+        disk[kRobAt + kHitPointsAt]     = 0;
+        disk[kRobAt + kHitPointsAt + 1] = 0;
+        Open (session, disk);
+        AssertValid (session, kRob);
+
+        session.SetStatus (kRob, L'P');
+        AssertValid (session, kRob);
+        Assert::AreEqual ((int64_t) 0, GetValue (session, kRob, Id::HitPointsLeft), L"the character wasn't dead");
+    }
+
+
+    TEST_METHOD (AWeaponPastTheListIsValidUntilItIsAnother)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  session (tables);
+        std::vector<Byte>  disk    = Ultima3DiskBuilder::MakeDisk();
+        UltimaField        weapon;
+
+        disk[kRobAt + kWeaponAt] = 200;
+        Open (session, disk);
+        weapon = GetField (session, kRob, Id::EquippedWeapon);
+        AssertValid (session, kRob);
+
+        session.SetEquipped (kRob, weapon, 201);
+        AssertProblem (session, kRob, Id::EquippedWeapon, L"");
+
+        session.SetEquipped (kRob, weapon, 200);
+        AssertValid (session, kRob);
+        Assert::IsFalse (session.CanCommit());
+
+        session.SetEquipped (kRob, weapon, 3);
+        disk[kRobAt + kWeaponAt] = 3;
+        AssertValid (session, kRob);
+        Assert::IsTrue (Build (session) == disk);
+    }
+
+
+    TEST_METHOD (FlagsInOneByteAreSetTogether)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  session (tables);
+        std::vector<Byte>  disk    = Ultima3DiskBuilder::MakeDisk();
+
+        disk[kRobAt + kCardsAt] = 0x82;
+        Open (session, disk);
+        session.SetFlag (kRob, GetField (session, kRob, Id::Card), true);
+        session.SetFlag (kRob, GetField (session, kRob, Id::Mark), true);
+
+        disk[kRobAt + kCardsAt] = 0x93;
+        Assert::IsTrue (session.CanCommit());
+        Assert::IsTrue (Build (session) == disk);
+
+        session.SetFlag (kRob, GetField (session, kRob, Id::Card), false);
+        session.SetFlag (kRob, GetField (session, kRob, Id::Mark), false);
+        Assert::IsFalse (session.CanCommit());
+    }
+
+
+    //  A flag that is a whole byte, as Ultima IV's horn is.
+    TEST_METHOD (ASetFlagReturnsToTheValueOnTheDisk)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  session (tables);
+        std::vector<Byte>  disk    = Ultima3DiskBuilder::MakeDisk();
+        UltimaField        horn;
+
+        tables.tables[Game::Ultima3].push_back (MakeField (Id::Item, 0x3F, Encoding::Byte, 0, 1));
+        disk[kRobAt + 0x3F] = 0x40;
+        Open (session, disk);
+        horn = GetField (session, kRob, Id::Item);
+
+        session.SetFlag (kRob, horn, false);
+        Assert::AreEqual ((int64_t) 0, GetValue (session, kRob, Id::Item));
+
+        session.SetFlag (kRob, horn, true);
+        Assert::AreEqual ((int64_t) 0x40, GetValue (session, kRob, Id::Item));
+        Assert::IsFalse  (session.CanCommit());
+    }
+
+
+    TEST_METHOD (OnlyTheEditedFieldsAreWritten)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  session (tables);
+        std::vector<Byte>  disk    = Ultima3DiskBuilder::MakeDisk();
+
+        Open (session, disk);
+        Assert::IsTrue (Build (session) == disk, L"no edits");
+
+        SetNumber (session, kRob,   Id::Gold,      L"1234");
+        SetNumber (session, kLokil, Id::Attribute, L"7");
+
+        disk[kRobAt   + kGoldAt]     = 0x12;
+        disk[kRobAt   + kGoldAt + 1] = 0x34;
+        disk[kLokilAt + kStrengthAt] = 0x07;
+
+        Assert::IsTrue (Build (session) == disk);
+    }
+
+
+    TEST_METHOD (ThePartysFieldsAreWritten)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  session (tables);
+        std::vector<Byte>  roster  = Ultima4DiskBuilder::MakeRoster();
+        std::vector<Byte>  disk    = Ultima4DiskBuilder::MakeDisk (roster, 2);
+
+        Open (session, disk);
+        SetNumber (session, kParty, Id::Food,          L"4321");
+        SetNumber (session, 2,      Id::HitPointsLeft, L"299");
+
+        roster[0x110] = 0x43;
+        roster[0x111] = 0x21;
+        roster[0x38]  = 0x02;
+        roster[0x39]  = 0x99;
+
+        Assert::IsTrue (Build (session) == Ultima4DiskBuilder::MakeDisk (roster, 2));
+    }
+
+
+    TEST_METHOD (AFractionIsWrittenOverOnlyWhenItsFieldIsEdited)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  session (tables);
+        std::vector<Byte>  disk    = Ultima1981DiskBuilder::MakeDisk();
+
+        Open (session, disk);
+        Assert::AreEqual ((int64_t) 96, GetValue (session, 0, Id::Food), L"96.5 on the disk");
+
+        SetNumber (session, 0, Id::Food, L"96");
+        Assert::IsFalse (session.CanCommit());
+
+        SetNumber (session, 0, Id::Food, L"97");
+        Assert::IsTrue  (session.CanCommit());
+        Assert::IsFalse (Build (session) == disk);
+    }
+
+
+    TEST_METHOD (CommitWritesOnce)
+    {
+        FakeTables                   tables  = MakeTables();
+        UltimaEditSession            session (tables);
+        FakeTarget                   target;
+        std::vector<Byte>            disk    = Ultima3DiskBuilder::MakeDisk();
+        IRosterWriteTarget::Outcome  outcome;
+
+        Open (session, disk);
+        SetNumber (session, kRob,   Id::Gold, L"1");
+        SetNumber (session, kMandi, Id::Gold, L"2");
+
+        outcome = session.Commit (target);
+
+        Assert::IsTrue   (outcome.succeeded);
+        Assert::AreEqual (1, target.writes);
+        Assert::IsTrue   (target.compared == disk);
+        Assert::IsTrue   (target.written  == Build (session));
+    }
+
+
+    TEST_METHOD (AChangedDiskIsNotWritten)
+    {
+        FakeTables                   tables  = MakeTables();
+        UltimaEditSession            session (tables);
+        FakeTarget                   target;
+        IRosterWriteTarget::Outcome  outcome;
+
+        Open (session, Ultima3DiskBuilder::MakeDisk());
+        SetNumber (session, kRob, Id::Gold, L"1");
+        target.isSame = false;
+
+        outcome = session.Commit (target);
+
+        Assert::IsFalse  (outcome.succeeded);
+        Assert::AreEqual (0, target.writes);
+        Assert::AreEqual (std::wstring (L"player.dsk changed on the disk since the editor opened. Nothing was written."), outcome.message);
+    }
+
+
+    TEST_METHOD (AFailedWriteIsReported)
+    {
+        FakeTables                   tables  = MakeTables();
+        UltimaEditSession            session (tables);
+        FakeTarget                   target;
+        IRosterWriteTarget::Outcome  outcome;
+
+        Open (session, Ultima3DiskBuilder::MakeDisk());
+        SetNumber (session, kRob, Id::Gold, L"1");
+        target.fails = true;
+
+        outcome = session.Commit (target);
+
+        Assert::IsFalse  (outcome.succeeded);
+        Assert::AreEqual (std::wstring (L"The disk is full.\n\nThe disk wasn't changed."), outcome.message);
+    }
+
+
+    TEST_METHOD (CommitWithNoValidChangeWritesNothing)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  session (tables);
+        FakeTarget         target;
+
+        Open (session, Ultima3DiskBuilder::MakeDisk());
+        Assert::IsFalse (session.Commit (target).succeeded);
+
+        SetNumber (session, kRob,   Id::Gold, L"1");
+        SetNumber (session, kMandi, Id::Gold, L"x");
+        Assert::IsFalse  (session.CanCommit(), L"another character has an invalid field");
+        Assert::IsFalse  (session.Commit (target).succeeded);
+        Assert::AreEqual (0, target.writes);
+    }
+
+
+    TEST_METHOD (NoGameHasAWarningYet)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  session (tables);
+
+        Open (session, Ultima3DiskBuilder::MakeDisk());
+
+        Assert::IsTrue (session.GetWarnings (kRob).empty());
+    }
+};

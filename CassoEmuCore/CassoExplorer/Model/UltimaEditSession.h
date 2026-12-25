@@ -1,0 +1,94 @@
+#pragma once
+
+#include "Pch.h"
+
+#include "CassoExplorer/Model/IRosterWriteTarget.h"
+#include "CassoExplorer/Model/UltimaEntryEdit.h"
+#include "Machines/Apple2/Common/UltimaSavedGame.h"
+
+class IUltimaGameTables;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession
+//
+//  The characters and the party of an Ultima saved game, edited: the disk's
+//  sectors as read when the editor opened, and an edit for each entry of the
+//  list. Commit writes every changed field in one same-size write, through an
+//  IRosterWriteTarget. A field is edited only when the game's table has it
+//  as confirmed, so a call to set another field has no effect.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class UltimaEditSession
+{
+public:
+    using Game = UltimaSavedGame::Game;
+
+    struct Entry
+    {
+        enum class Kind
+        {
+            Party,
+            Member,
+            Other,     // a character outside the party, or the only one of Ultima I and II
+        };
+
+        Kind          kind = Kind::Other;
+        std::wstring  name;               // a character's, as on the disk
+        int           slot = 0;           // a character's place in the game's list, from 0
+    };
+
+    //  The tables must be valid as long as the session is.
+    explicit UltimaEditSession (const IUltimaGameTables & tables) : m_tables (tables) {}
+
+    //  `imageName` is for the messages of Commit.
+    HRESULT                                Open             (std::span<const Byte> sectors, const std::wstring & imageName);
+
+    Game                                   GetGame          () const { return m_save.GetGame(); }
+
+    //  The party, the members in party order, and the other characters. Ultima
+    //  I and II have one entry.
+    const std::vector<Entry>             & GetEntries       () const { return m_entries; }
+    const UltimaEntryEdit                & GetEdit          (size_t entry) const { return m_edits[entry]; }
+
+    //  The fields that can be edited, in the table's order.
+    std::vector<UltimaField>               GetFields        (size_t entry) const { return m_edits[entry].GetFields(); }
+
+    std::wstring                           GetStatusName    (wchar_t status) const;
+
+    void                                   SetName          (size_t entry, const std::wstring & name);
+    void                                   SetNumber        (size_t entry, const UltimaField & field, const std::wstring & text);
+
+    //  Dead, or Ashes in Ultima III, sets the hit points left to 0, and
+    //  SetNumber doesn't change them until the character has another status.
+    void                                   SetStatus        (size_t entry, wchar_t status);
+    void                                   SetEquipped      (size_t entry, const UltimaField & field, int item);
+    void                                   SetFlag          (size_t entry, const UltimaField & field, bool isSet);
+
+    std::vector<UltimaEntryEdit::Problem>  Validate         (size_t entry) const { return m_edits[entry].Validate(); }
+
+    //  Messages that don't prevent a write. No rule for one is confirmed in
+    //  any game, so there are none.
+    std::vector<std::wstring>              GetWarnings      (size_t entry) const;
+
+    bool                                   CanCommit        () const;
+
+    //  The disk's sectors with every edit. Fails for a value its field can't
+    //  store, which Validate reports.
+    HRESULT                                BuildSectors     (std::vector<Byte> & outSectors) const;
+    IRosterWriteTarget::Outcome            Commit           (IRosterWriteTarget & target) const;
+
+private:
+    void                                   AddCharacter     (const UltimaSavedGame::Character & character);
+
+    const IUltimaGameTables       & m_tables;
+    UltimaSavedGame                 m_save;
+    std::wstring                    m_imageName;
+    std::vector<Entry>              m_entries;
+    std::vector<UltimaEntryEdit>    m_edits;
+};

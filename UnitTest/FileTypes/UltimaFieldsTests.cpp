@@ -296,4 +296,84 @@ public:
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED), UltimaFields::Write (buffer, field, 7));
         Assert::IsTrue   (buffer == before);
     }
+
+
+    static UltimaField MakeText (Encoding encoding)
+    {
+        UltimaField  field = MakeField (encoding);
+
+        field.id        = UltimaField::Id::Name;
+        field.textBytes = 6;
+        field.most      = 5;
+
+        return field;
+    }
+
+
+    //  The bytes are read as the text, and the text is written as the bytes
+    //  over a field of $A5.
+    static void AssertTextStored (const UltimaField & field, std::initializer_list<Byte> bytes, const std::wstring & text)
+    {
+        std::vector<Byte>  expected = MakeBuffer (bytes);
+        std::vector<Byte>  buffer   (kBufferBytes, kFill);
+        std::wstring       read;
+
+        AssertSucceeded  (UltimaFields::ReadText (expected, field, read));
+        Assert::AreEqual (text, read);
+
+        AssertSucceeded (UltimaFields::WriteText (buffer, field, text));
+        Assert::IsTrue  (buffer == expected, text.c_str());
+    }
+
+
+    TEST_METHOD (TextHasZerosAfterItsLastCharacter)
+    {
+        AssertTextStored (MakeText (Encoding::Text),        { 'B',  'o',  'b',  0,    0,    0    }, L"Bob");
+        AssertTextStored (MakeText (Encoding::HighText),    { 0xD2, 0xCF, 0xC2, 0,    0,    0    }, L"ROB");
+        AssertTextStored (MakeText (Encoding::HighTextEnd), { 0xD2, 0xCF, 0x42, 0,    0,    0    }, L"ROB");
+        AssertTextStored (MakeText (Encoding::Text),        { 'A',  'B',  'C',  'D',  'E',  'F'  }, L"ABCDEF");
+        AssertTextStored (MakeText (Encoding::HighTextEnd), { 0xC1, 0xC2, 0xC3, 0xC4, 0xC5, 0x46 }, L"ABCDEF");
+    }
+
+
+    TEST_METHOD (BytesAfterTheEndOfTextAreNotRead)
+    {
+        std::wstring  text;
+
+        AssertSucceeded  (UltimaFields::ReadText (MakeBuffer ({ 0xD2, 0x00, 0xC2 }), MakeText (Encoding::HighText), text));
+        Assert::AreEqual (std::wstring (L"R"), text);
+
+        AssertSucceeded  (UltimaFields::ReadText (MakeBuffer ({ 0xD2, 0x4F, 0xD8 }), MakeText (Encoding::HighTextEnd), text));
+        Assert::AreEqual (std::wstring (L"RO"), text);
+    }
+
+
+    TEST_METHOD (TextThatCannotBeStoredIsNotWritten)
+    {
+        const std::vector<Byte>  before (kBufferBytes, kFill);
+        std::vector<Byte>        buffer      = before;
+        UltimaField              field       = MakeText (Encoding::HighText);
+        UltimaField              unconfirmed = field;
+        UltimaField              pastEnd     = field;
+
+        unconfirmed.isConfirmed = false;
+        pastEnd.offset          = kBufferBytes - 5;
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_ARITHMETIC_OVERFLOW),  UltimaFields::WriteText (buffer, field,       L"SEVENTH"));
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA),         UltimaFields::WriteText (buffer, field,       L"R\u00D6B"));
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED),        UltimaFields::WriteText (buffer, unconfirmed, L"ROB"));
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_HANDLE_EOF),           UltimaFields::WriteText (buffer, pastEnd,     L"ROB"));
+        Assert::IsTrue   (buffer == before);
+    }
+
+
+    TEST_METHOD (TextIsNotReadOrWrittenAsANumber)
+    {
+        std::vector<Byte>  buffer (kBufferBytes, kFill);
+        int64_t            value = 0;
+        ExpectedEhmAssert  expect;
+
+        Assert::AreEqual (E_INVALIDARG, UltimaFields::Read  (buffer, MakeText (Encoding::HighText), value));
+        Assert::AreEqual (E_INVALIDARG, UltimaFields::Write (buffer, MakeText (Encoding::HighText), 1));
+    }
 };

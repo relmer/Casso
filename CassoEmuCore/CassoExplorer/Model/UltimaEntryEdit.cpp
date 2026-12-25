@@ -1,0 +1,534 @@
+#include "Pch.h"
+
+#include "CassoExplorer/Model/UltimaEntryEdit.h"
+#include "Core/NumberFormat.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEntryEdit::UltimaEntryEdit
+//
+//  A number that isn't valid in its encoding is edited as the number the
+//  preview displays for it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+UltimaEntryEdit::UltimaEntryEdit (const UltimaSavedGame & save, std::span<const size_t> places, std::span<const UltimaField> table, UltimaField::Scope scope) :
+    m_game   (save.GetGame()),
+    m_places (places.begin(), places.end())
+{
+    HRESULT            hr     = S_OK;
+    std::vector<Byte>  record = UltimaSavedGame::ReadBytes (save.GetSectors(), places);
+
+
+
+    for (const UltimaField & field : table)
+    {
+        UltimaFieldEdit  edit;
+
+        if (field.scope != scope || !field.isConfirmed || !IsOnDisk (field))
+        {
+            continue;
+        }
+
+        edit.field = field;
+
+        if (UltimaFields::IsText (field.encoding))
+        {
+            hr = UltimaFields::ReadText (record, field, edit.originalText);
+        }
+        else
+        {
+            hr = UltimaFields::Read (record, field, edit.original);
+        }
+
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        edit.edited     = edit.original;
+        edit.editedText = edit.originalText;
+
+        m_edits.push_back (std::move (edit));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEntryEdit::IsOnDisk
+//
+//  Whether every byte of the field has a place in the disk's sectors.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool UltimaEntryEdit::IsOnDisk (const UltimaField & field) const
+{
+    size_t  bytes = UltimaFields::GetByteCount (field);
+
+
+
+    if (field.offset > m_places.size() || m_places.size() - field.offset < bytes)
+    {
+        return false;
+    }
+
+    return std::ranges::none_of (std::span (m_places).subspan (field.offset, bytes), [] (size_t place) { return place == UltimaFields::kNoPlace; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEntryEdit::GetFields
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<UltimaField> UltimaEntryEdit::GetFields() const
+{
+    std::vector<UltimaField>  fields;
+
+
+
+    for (const UltimaFieldEdit & edit : m_edits)
+    {
+        fields.push_back (edit.field);
+    }
+
+    return fields;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEntryEdit::Find
+//
+//  Null for a field that can't be edited.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const UltimaFieldEdit * UltimaEntryEdit::Find (UltimaField::Id id, int index) const
+{
+    auto  found = std::ranges::find_if (m_edits, [id, index] (const UltimaFieldEdit & edit) { return edit.field.id == id && edit.field.index == index; });
+
+
+
+    return found == m_edits.end() ? nullptr : &*found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEntryEdit::Find
+//
+////////////////////////////////////////////////////////////////////////////////
+
+UltimaFieldEdit * UltimaEntryEdit::Find (UltimaField::Id id, int index)
+{
+    return const_cast<UltimaFieldEdit *> (std::as_const (*this).Find (id, index));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEntryEdit::IsChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool UltimaEntryEdit::IsChanged() const
+{
+    return std::ranges::any_of (m_edits, &UltimaFieldEdit::IsChanged);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEntryEdit::IsDeadStatus
+//
+//  Ashes is a status in Ultima III only.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool UltimaEntryEdit::IsDeadStatus (int64_t letter) const
+{
+    return letter == L'D' || (letter == L'A' && m_game == Game::Ultima3);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEntryEdit::IsDead
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool UltimaEntryEdit::IsDead() const
+{
+    const UltimaFieldEdit  * status = Find (UltimaField::Id::Status);
+
+
+
+    return status != nullptr && IsDeadStatus (status->edited);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEntryEdit::GetStatusLetters
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring_view UltimaEntryEdit::GetStatusLetters (Game game)
+{
+    switch (game)
+    {
+        case Game::Ultima3:
+            return L"GPDA";
+
+        case Game::Ultima4:
+        case Game::Ultima5:
+            return L"GPSD";
+
+        default:
+            return {};
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEntryEdit::GetStatusChoices
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<wchar_t> UltimaEntryEdit::GetStatusChoices() const
+{
+    const UltimaFieldEdit  * status  = Find (UltimaField::Id::Status);
+    std::wstring_view        letters = GetStatusLetters (m_game);
+    std::vector<wchar_t>     choices;
+
+
+
+    if (status == nullptr)
+    {
+        return choices;
+    }
+
+    choices.assign (letters.begin(), letters.end());
+
+    if (!letters.contains ((wchar_t) status->original))
+    {
+        choices.push_back ((wchar_t) status->original);
+    }
+
+    return choices;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEntryEdit::GetMost
+//
+//  The table's most, or the most the field can store when that is less.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int64_t UltimaEntryEdit::GetMost (const UltimaField & field)
+{
+    return UltimaFields::IsText (field.encoding) ? field.most : (std::min) (field.most, UltimaFields::GetMost (field.encoding));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEntryEdit::IsNameCharacter
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool UltimaEntryEdit::IsNameCharacter (wchar_t ch)
+{
+    return (ch >= L'A' && ch <= L'Z') || (ch >= L'a' && ch <= L'z') || (ch >= L'0' && ch <= L'9') || ch == L' ';
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEntryEdit::IsNameValid
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool UltimaEntryEdit::IsNameValid (const UltimaFieldEdit & edit)
+{
+    const std::wstring  & name = edit.editedText;
+
+
+
+    return !name.empty() && (int64_t) name.size() <= GetMost (edit.field) && std::ranges::all_of (name, IsNameCharacter);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEntryEdit::IsValueValid
+//
+//  A value equal to the one on the disk is always valid.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool UltimaEntryEdit::IsValueValid (const UltimaFieldEdit & edit) const
+{
+    if (edit.isUnreadable)
+    {
+        return false;
+    }
+
+    if (!edit.HasNewValue())
+    {
+        return true;
+    }
+
+    if (UltimaFields::IsText (edit.field.encoding))
+    {
+        return IsNameValid (edit);
+    }
+
+    if (edit.field.id == UltimaField::Id::Status)
+    {
+        return GetStatusLetters (m_game).contains ((wchar_t) edit.edited);
+    }
+
+    return edit.edited >= edit.field.least && edit.edited <= GetMost (edit.field);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEntryEdit::IsHitPointsLeftValid
+//
+//  In a game that also has a most. A living character needs at least 1, but
+//  one with 0 on the disk is valid until an edit of the hit points or of a
+//  dead status.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool UltimaEntryEdit::IsHitPointsLeftValid (const UltimaFieldEdit & left, const UltimaFieldEdit & most) const
+{
+    const UltimaFieldEdit  * status    = Find (UltimaField::Id::Status);
+    bool                     isRevived = status != nullptr && IsDeadStatus (status->original) && !IsDead();
+    bool                     isEdited  = left.HasNewValue() || isRevived;
+
+
+
+    if (left.isUnreadable)
+    {
+        return false;
+    }
+
+    if (IsDead() || (!isEdited && !most.HasNewValue()))
+    {
+        return true;
+    }
+
+    return left.edited >= (isEdited ? 1 : 0) && left.edited <= most.edited && (!left.HasNewValue() || left.edited <= GetMost (left.field));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEntryEdit::MakeMessage
+//
+//  Every message for an invalid field, except for text that isn't a number.
+//  Empty for a status or an equipped item, which are chosen from a list.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring UltimaEntryEdit::MakeMessage (const UltimaField & field) const
+{
+    const UltimaFieldEdit  * hitPoints = Find (UltimaField::Id::HitPointsMost);
+    std::wstring             least     = NumberFormat::FormatInteger (field.least);
+    std::wstring             most      = NumberFormat::FormatInteger (GetMost (field));
+
+
+
+    switch (field.id)
+    {
+        case UltimaField::Id::Name:
+            return std::format (L"Use 1 to {} letters, digits, or spaces.", most);
+
+        case UltimaField::Id::HitPointsLeft:
+            if (hitPoints != nullptr)
+            {
+                most = NumberFormat::FormatInteger ((std::min) (hitPoints->edited, GetMost (field)));
+
+                return std::format (L"Enter the hit points left from 1 to {}.", most);
+            }
+
+            return std::format (L"Enter hit points from {} to {}.", least, most);
+
+        case UltimaField::Id::HitPointsMost:
+            return std::format (L"Enter the maximum hit points from {} to {}.", least, most);
+
+        case UltimaField::Id::MagicPoints:
+            return std::format (L"Enter the magic points from {} to {}.", least, most);
+
+        case UltimaField::Id::Experience:
+            return std::format (L"Enter the experience from {} to {}.", least, most);
+
+        case UltimaField::Id::Food:
+            return std::format (L"Enter food from {} to {}.", least, most);
+
+        case UltimaField::Id::Gold:
+            return std::format (L"Enter {} from {} to {}.", m_game == Game::Ultima1 ? L"coin" : L"gold", least, most);
+
+        case UltimaField::Id::Attribute:
+            return std::format (L"Enter each attribute from {} to {}.", least, most);
+
+        case UltimaField::Id::Virtue:
+            return std::format (L"Enter each virtue from {} to {}, or check Avatar.", least, most);
+
+        case UltimaField::Id::Status:
+        case UltimaField::Id::EquippedWeapon:
+        case UltimaField::Id::EquippedArmor:
+        case UltimaField::Id::ReadiedSpell:
+            return {};
+
+        default:
+            return std::format (L"Enter a count from {} to {}.", least, most);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEntryEdit::Validate
+//
+//  The hit points left aren't compared with a most that is itself invalid.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<UltimaEntryEdit::Problem> UltimaEntryEdit::Validate() const
+{
+    const UltimaFieldEdit  * most     = Find (UltimaField::Id::HitPointsMost);
+    std::vector<Problem>     problems;
+
+
+
+    for (const UltimaFieldEdit & edit : m_edits)
+    {
+        bool  isCompared = edit.field.id == UltimaField::Id::HitPointsLeft && most != nullptr && IsValueValid (*most);
+        bool  isValid    = isCompared ? IsHitPointsLeftValid (edit, *most) : IsValueValid (edit);
+
+        if (!isValid)
+        {
+            problems.push_back ({ edit.field.id, edit.field.index, edit.isUnreadable ? L"Enter a whole number." : MakeMessage (edit.field) });
+        }
+    }
+
+    return problems;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEntryEdit::WriteTo
+//
+//  Fields can share a byte, so each is written over the ones before it. After
+//  a failure the sectors can have some of the fields.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT UltimaEntryEdit::WriteTo (std::span<Byte> ioSectors) const
+{
+    HRESULT            hr     = S_OK;
+    std::vector<Byte>  record = UltimaSavedGame::ReadBytes (ioSectors, m_places);
+
+
+
+    for (const UltimaFieldEdit & edit : m_edits)
+    {
+        size_t  end = edit.field.offset + UltimaFields::GetByteCount (edit.field);
+
+        if (!edit.HasNewValue())
+        {
+            continue;
+        }
+
+        if (UltimaFields::IsText (edit.field.encoding))
+        {
+            hr = UltimaFields::WriteText (record, edit.field, edit.editedText);
+            CHR (hr);
+        }
+        else
+        {
+            hr = UltimaFields::Write (record, edit.field, edit.edited);
+            CHR (hr);
+        }
+
+        for (size_t i = edit.field.offset; i < end; i++)
+        {
+            size_t  place     = m_places[i];
+            bool    isInRange = place < ioSectors.size();
+
+            CBRAEx (isInRange, E_INVALIDARG);
+            ioSectors[place] = record[i];
+        }
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+

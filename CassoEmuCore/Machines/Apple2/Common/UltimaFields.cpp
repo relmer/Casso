@@ -9,18 +9,33 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  UltimaFields::IsText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool UltimaFields::IsText (UltimaField::Encoding encoding)
+{
+    return encoding == UltimaField::Encoding::Text || encoding == UltimaField::Encoding::HighText || encoding == UltimaField::Encoding::HighTextEnd;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  UltimaFields::GetByteCount
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-size_t UltimaFields::GetByteCount (UltimaField::Encoding encoding)
+size_t UltimaFields::GetByteCount (const UltimaField & field)
 {
     constexpr size_t  kWordBytes  = 2;
     constexpr size_t  kFloatBytes = 5;
 
 
 
-    switch (encoding)
+    switch (field.encoding)
     {
         case UltimaField::Encoding::Word:
         case UltimaField::Encoding::Bcd2:
@@ -28,6 +43,11 @@ size_t UltimaFields::GetByteCount (UltimaField::Encoding encoding)
 
         case UltimaField::Encoding::Float:
             return kFloatBytes;
+
+        case UltimaField::Encoding::Text:
+        case UltimaField::Encoding::HighText:
+        case UltimaField::Encoding::HighTextEnd:
+            return field.textBytes;
 
         default:
             return 1;
@@ -41,8 +61,6 @@ size_t UltimaFields::GetByteCount (UltimaField::Encoding encoding)
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  UltimaFields::GetMost
-//
-//  The highest value the encoding can store. The lowest is 0.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -91,7 +109,7 @@ int64_t UltimaFields::GetMost (UltimaField::Encoding encoding)
 
 bool UltimaFields::IsInBuffer (size_t bufferBytes, const UltimaField & field)
 {
-    return field.offset <= bufferBytes && bufferBytes - field.offset >= GetByteCount (field.encoding);
+    return field.offset <= bufferBytes && bufferBytes - field.offset >= GetByteCount (field);
 }
 
 
@@ -179,6 +197,7 @@ Error:
 HRESULT UltimaFields::Read (std::span<const Byte> buffer, const UltimaField & field, int64_t & outValue)
 {
     HRESULT                hr         = S_OK;
+    bool                   isText     = IsText     (field.encoding);
     bool                   isInBuffer = IsInBuffer (buffer.size(), field);
     std::span<const Byte>  bytes;
 
@@ -186,9 +205,10 @@ HRESULT UltimaFields::Read (std::span<const Byte> buffer, const UltimaField & fi
 
     outValue = 0;
 
-    CBREx (isInBuffer, HRESULT_FROM_WIN32 (ERROR_HANDLE_EOF));
+    CBRAEx (!isText,    E_INVALIDARG);
+    CBREx  (isInBuffer, HRESULT_FROM_WIN32 (ERROR_HANDLE_EOF));
 
-    bytes = buffer.subspan (field.offset, GetByteCount (field.encoding));
+    bytes = buffer.subspan (field.offset, GetByteCount (field));
 
     switch (field.encoding)
     {
@@ -244,6 +264,7 @@ Error:
 HRESULT UltimaFields::Write (std::span<Byte> buffer, const UltimaField & field, int64_t value)
 {
     HRESULT          hr         = S_OK;
+    bool             isText     = IsText     (field.encoding);
     bool             isInBuffer = IsInBuffer (buffer.size(), field);
     int64_t          most       = GetMost    (field.encoding);
     std::span<Byte>  bytes;
@@ -251,11 +272,12 @@ HRESULT UltimaFields::Write (std::span<Byte> buffer, const UltimaField & field, 
 
 
 
-    CBREx (field.isConfirmed,           HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
-    CBREx (isInBuffer,                  HRESULT_FROM_WIN32 (ERROR_HANDLE_EOF));
-    CBREx (value >= 0 && value <= most, HRESULT_FROM_WIN32 (ERROR_ARITHMETIC_OVERFLOW));
+    CBRAEx (!isText,                     E_INVALIDARG);
+    CBREx  (field.isConfirmed,           HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
+    CBREx  (isInBuffer,                  HRESULT_FROM_WIN32 (ERROR_HANDLE_EOF));
+    CBREx  (value >= 0 && value <= most, HRESULT_FROM_WIN32 (ERROR_ARITHMETIC_OVERFLOW));
 
-    bytes = buffer.subspan (field.offset, GetByteCount (field.encoding));
+    bytes = buffer.subspan (field.offset, GetByteCount (field));
 
     switch (field.encoding)
     {
@@ -287,6 +309,101 @@ HRESULT UltimaFields::Write (std::span<Byte> buffer, const UltimaField & field, 
         default:
             bytes[0] = (Byte) value;
             break;
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaFields::ReadText
+//
+//  The characters up to a zero, the end of the field, or in HighTextEnd the
+//  first one with the high bit clear.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT UltimaFields::ReadText (std::span<const Byte> buffer, const UltimaField & field, std::wstring & outText)
+{
+    HRESULT  hr         = S_OK;
+    bool     isText     = IsText     (field.encoding);
+    bool     isInBuffer = IsInBuffer (buffer.size(), field);
+
+
+
+    outText.clear();
+
+    CBRAEx (isText,     E_INVALIDARG);
+    CBREx  (isInBuffer, HRESULT_FROM_WIN32 (ERROR_HANDLE_EOF));
+
+    for (Byte b : buffer.subspan (field.offset, field.textBytes))
+    {
+        if (b == 0)
+        {
+            break;
+        }
+
+        outText += (wchar_t) (field.encoding == UltimaField::Encoding::Text ? b : b & ~kHighBit);
+
+        if (field.encoding == UltimaField::Encoding::HighTextEnd && (b & kHighBit) == 0)
+        {
+            break;
+        }
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaFields::WriteText
+//
+//  Writes every byte of the field, with zeros after the text. After a failure
+//  the buffer is as it was. Fails for a field whose place isn't confirmed, a
+//  field past the end of the buffer, text longer than the field, and a
+//  character that isn't printable ASCII.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT UltimaFields::WriteText (std::span<Byte> buffer, const UltimaField & field, std::wstring_view text)
+{
+    HRESULT          hr          = S_OK;
+    bool             isText      = IsText      (field.encoding);
+    bool             isInBuffer  = IsInBuffer  (buffer.size(), field);
+    bool             isFitting   = text.size() <= field.textBytes;
+    bool             isPrintable = std::all_of (text.begin(), text.end(), [] (wchar_t ch) { return ch >= L' ' && ch <= L'~'; });
+    Byte             highBit     = field.encoding == UltimaField::Encoding::Text ? (Byte) 0 : kHighBit;
+    std::span<Byte>  bytes;
+
+
+
+    CBRAEx (isText,            E_INVALIDARG);
+    CBREx  (field.isConfirmed, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
+    CBREx  (isInBuffer,        HRESULT_FROM_WIN32 (ERROR_HANDLE_EOF));
+    CBREx  (isFitting,         HRESULT_FROM_WIN32 (ERROR_ARITHMETIC_OVERFLOW));
+    CBREx  (isPrintable,       HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    bytes = buffer.subspan (field.offset, field.textBytes);
+    std::fill (bytes.begin(), bytes.end(), (Byte) 0);
+
+    for (size_t i = 0; i < text.size(); i++)
+    {
+        bytes[i] = (Byte) (text[i] | highBit);
+    }
+
+    if (field.encoding == UltimaField::Encoding::HighTextEnd && !text.empty())
+    {
+        bytes[text.size() - 1] &= (Byte) ~kHighBit;
     }
 
 Error:

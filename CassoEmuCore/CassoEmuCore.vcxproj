@@ -682,6 +682,8 @@
     <ClCompile Include="CassoExplorer\Model\ImageSectorsTarget.cpp" />
     <ClCompile Include="CassoExplorer\Model\EditSessionTools.cpp" />
     <ClCompile Include="CassoExplorer\Model\RosterEditSession.cpp" />
+    <ClCompile Include="CassoExplorer\Model\UltimaEditSession.cpp" />
+    <ClCompile Include="CassoExplorer\Model\UltimaEntryEdit.cpp" />
     <ClCompile Include="CassoExplorer\Model\WizardryCharacterText.cpp" />
     <ClCompile Include="CassoExplorer\Model\WizardryListKeys.cpp" />
     <ClCompile Include="CassoExplorer\Model\WizardrySheetLayout.cpp" />
@@ -1993,6 +1995,7 @@
     <ClInclude Include="Machines\Apple2\Common\Ultima1Save.h" />
     <ClInclude Include="Machines\Apple2\Common\Ultima1981Save.h" />
     <ClInclude Include="Machines\Apple2\Common\Ultima2Save.h" />
+    <ClInclude Include="Machines\Apple2\Common\IUltimaGameTables.h" />
     <ClInclude Include="Machines\Apple2\Common\UltimaFields.h" />
     <ClInclude Include="Machines\Apple2\Common\UltimaSavedGame.h" />
     <ClInclude Include="Machines\Apple2\Common\Ultima1Map.h" />
@@ -2181,6 +2184,8 @@
     <ClInclude Include="CassoExplorer\Model\ImageSectorsTarget.h" />
     <ClInclude Include="CassoExplorer\Model\EditSessionTools.h" />
     <ClInclude Include="CassoExplorer\Model\RosterEditSession.h" />
+    <ClInclude Include="CassoExplorer\Model\UltimaEditSession.h" />
+    <ClInclude Include="CassoExplorer\Model\UltimaEntryEdit.h" />
     <ClInclude Include="CassoExplorer\Model\WizardryCharacterText.h" />
     <ClInclude Include="CassoExplorer\Model\WizardryListKeys.h" />
     <ClInclude Include="CassoExplorer\Model\WizardrySheetLayout.h" />

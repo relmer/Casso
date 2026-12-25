@@ -1,0 +1,366 @@
+#include "Pch.h"
+
+#include "CassoExplorer/Model/UltimaEditSession.h"
+#include "CassoExplorer/Model/EditSessionTools.h"
+#include "Machines/Apple2/Common/IUltimaGameTables.h"
+#include "Machines/Apple2/Common/Ultima3Save.h"
+#include "Machines/Apple2/Common/Ultima4Save.h"
+#include "Machines/Apple2/Common/Ultima5Save.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::Open
+//
+//  Fails for a disk with no Ultima saved game, and the session then has no
+//  entries.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT UltimaEditSession::Open (std::span<const Byte> sectors, const std::wstring & imageName)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    m_imageName = imageName;
+    m_entries.clear();
+    m_edits.clear();
+
+    hr = m_save.Open (sectors);
+    CHR (hr);
+
+    if (m_save.HasParty())
+    {
+        m_entries.push_back  ({ Entry::Kind::Party });
+        m_edits.emplace_back (m_save, m_save.GetPartyPlaces(), m_tables.GetFields (m_save.GetGame()), UltimaField::Scope::Party);
+    }
+
+    for (size_t member : m_save.GetMembers())
+    {
+        AddCharacter (m_save.GetCharacters()[member]);
+    }
+
+    for (const UltimaSavedGame::Character & character : m_save.GetCharacters())
+    {
+        if (!character.isInParty)
+        {
+            AddCharacter (character);
+        }
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::AddCharacter
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaEditSession::AddCharacter (const UltimaSavedGame::Character & character)
+{
+    Entry::Kind  kind = character.isInParty ? Entry::Kind::Member : Entry::Kind::Other;
+
+
+
+    m_entries.push_back  ({ kind, character.name, character.slot });
+    m_edits.emplace_back (m_save, character.places, m_tables.GetFields (m_save.GetGame()), UltimaField::Scope::Character);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::GetStatusName
+//
+//  The words of the game's preview. Empty for a game whose characters have no
+//  status.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring UltimaEditSession::GetStatusName (wchar_t status) const
+{
+    switch (m_save.GetGame())
+    {
+        case Game::Ultima3: return Ultima3Save::GetStatusName (status);
+        case Game::Ultima4: return Ultima4Save::GetStatusName (status);
+        case Game::Ultima5: return Ultima5Save::GetStatusName (status);
+        default:            return {};
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::SetName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaEditSession::SetName (size_t entry, const std::wstring & name)
+{
+    UltimaFieldEdit  * edit = m_edits[entry].Find (UltimaField::Id::Name);
+
+
+
+    if (edit != nullptr)
+    {
+        edit->editedText = name;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::SetNumber
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaEditSession::SetNumber (size_t entry, const UltimaField & field, const std::wstring & text)
+{
+    constexpr uint64_t   kMost      = (uint64_t) std::numeric_limits<int64_t>::max();
+    UltimaFieldEdit    * edit       = m_edits[entry].Find (field.id, field.index);
+    bool                 isReadOnly = field.id == UltimaField::Id::HitPointsLeft && m_edits[entry].IsDead();
+    uint64_t             value      = 0;
+
+
+
+    if (edit == nullptr || isReadOnly || UltimaFields::IsText (edit->field.encoding))
+    {
+        return;
+    }
+
+    edit->isUnreadable = !EditSessionTools::TryParseNumber (text, value);
+
+    if (!edit->isUnreadable)
+    {
+        edit->edited = (int64_t) (std::min) (value, kMost);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::SetStatus
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaEditSession::SetStatus (size_t entry, wchar_t status)
+{
+    UltimaEntryEdit  & edit    = m_edits[entry];
+    UltimaFieldEdit  * letter  = edit.Find (UltimaField::Id::Status);
+    UltimaFieldEdit  * left    = edit.Find (UltimaField::Id::HitPointsLeft);
+    bool               wasDead = edit.IsDead();
+
+
+
+    if (letter == nullptr || letter->edited == status)
+    {
+        return;
+    }
+
+    letter->edited = status;
+
+    if (left == nullptr)
+    {
+        return;
+    }
+
+    if (edit.IsDead())
+    {
+        left->edited       = 0;
+        left->isUnreadable = false;
+    }
+    else if (wasDead && left->edited == 0)
+    {
+        left->edited = 1;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::SetEquipped
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaEditSession::SetEquipped (size_t entry, const UltimaField & field, int item)
+{
+    UltimaFieldEdit  * edit = m_edits[entry].Find (field.id, field.index);
+
+
+
+    if (edit != nullptr)
+    {
+        edit->edited = item;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::SetFlag
+//
+//  A flag that is a whole byte can be set by any number but 0, and setting it
+//  again returns to the number on the disk.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaEditSession::SetFlag (size_t entry, const UltimaField & field, bool isSet)
+{
+    UltimaFieldEdit  * edit = m_edits[entry].Find (field.id, field.index);
+
+
+
+    if (edit == nullptr)
+    {
+        return;
+    }
+
+    if (!isSet)
+    {
+        edit->edited = 0;
+    }
+    else
+    {
+        edit->edited = edit->original != 0 ? edit->original : 1;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::GetWarnings
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> UltimaEditSession::GetWarnings (size_t entry) const
+{
+    UNREFERENCED_PARAMETER (entry);
+
+    return {};
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::CanCommit
+//
+//  Something changed, and every value is valid.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool UltimaEditSession::CanCommit() const
+{
+    bool  isChanged = std::ranges::any_of (m_edits, &UltimaEntryEdit::IsChanged);
+    bool  isValid   = std::ranges::all_of (m_edits, [] (const UltimaEntryEdit & edit) { return edit.Validate().empty(); });
+
+
+
+    return isChanged && isValid;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::BuildSectors
+//
+//  `outSectors` is empty after a failure.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT UltimaEditSession::BuildSectors (std::vector<Byte> & outSectors) const
+{
+    HRESULT  hr = S_OK;
+
+
+
+    outSectors = m_save.GetSectors();
+
+    for (const UltimaEntryEdit & edit : m_edits)
+    {
+        hr = edit.WriteTo (outSectors);
+        CHR (hr);
+    }
+
+Error:
+    if (FAILED (hr))
+    {
+        outSectors.clear();
+    }
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::Commit
+//
+//  Without a valid change, nothing is written, and the outcome has no message.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IRosterWriteTarget::Outcome UltimaEditSession::Commit (IRosterWriteTarget & target) const
+{
+    HRESULT                      hr        = S_OK;
+    bool                         canCommit = CanCommit();
+    IRosterWriteTarget::Outcome  outcome;
+    std::vector<Byte>            sectors;
+
+
+
+    CBR (canCommit);
+
+    outcome.message = L"The disk wasn't changed.";
+
+    hr = BuildSectors (sectors);
+    CHR (hr);
+
+    outcome = EditSessionTools::WriteFile (target, m_save.GetSectors(), sectors, m_imageName);
+
+Error:
+    return outcome;
+}
+
+
+
+
+
