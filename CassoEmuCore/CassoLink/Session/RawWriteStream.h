@@ -119,27 +119,48 @@ public:
     //  with data, and each half or quarter position whose data differs from
     //  the whole tracks on either side and isn't them read off center
     //  (DropOffCenterReads), with outSkipped the positions left out: those
-    //  and any whose track has no bits (TryFromSlot).
+    //  and any whose track has no bits (TryFromSlot). A stream at several
+    //  positions in a row is written once: at a whole track when it has one,
+    //  and otherwise at the half track, the middle of three positions.
     //  Positions less than a full track apart with arcs of data (RawWriteArcs)
     //  are one entry with a plan, after the erases of their positions.
     //  ERROR_INVALID_DATA for a file that doesn't load, with outTooLong the
     //  first position of a track longer than the module's buffers, or -1.
+    //  A fat track's erases and ring come first (FatTrackWrite::PlanImage).
     static HRESULT  GetImageTracks (std::span<const Byte> fileBytes, std::vector<RawWriteTrack> & outTracks, std::vector<RawWriteSkip> & outSkipped, int & outTooLong);
+
+    //  GetImageTracks's tracks with every fat track as separate whole tracks.
+    //  outImage has a WOZ file's tracks, and is empty for a NIB or NB2 file.
+    static HRESULT  ListImageTracks (std::span<const Byte> fileBytes, DiskImage & outImage, std::vector<RawWriteTrack> & outTracks, std::vector<RawWriteSkip> & outSkipped, int & outTooLong);
 
     //  Whether a quarter-track position's stream is only the whole tracks on
     //  either side read off center, as a capture stores it: each D5 AA in it
-    //  begins s_kSectorBytes bytes found in one of them. A half track with a
-    //  sector of its own, as copy protection reads, isn't. Writing an
-    //  off-center read would overwrite the track beside it. Either neighbor
-    //  can be null.
+    //  begins s_kSectorBytes bytes found in one of them, and no sector's data
+    //  nor most of the stream is missing from both. A half track with a
+    //  sector or a stream that neither has, as copy protection reads, isn't.
+    //  Writing an off-center read would overwrite the track beside it. Either
+    //  neighbor can be null.
     static bool     IsOffCenterRead (const RawWriteStream & quarter, const RawWriteStream * below, const RawWriteStream * above);
 
-    //  Drops each quarter position that is IsOffCenterRead. A whole track
+    //  Whether a track has data that isn't in the tracks beside it: a sector,
+    //  or most of the track (IsOtherTrack).
+    static bool     HasOtherData    (const RawWriteStream & track, const RawWriteStream * below, const RawWriteStream * above);
+
+    //  Whether most of a track isn't in the tracks beside it.
+    static bool     IsOtherTrack    (const RawWriteStream & track, const RawWriteStream * below, const RawWriteStream * above);
+
+    //  Drops each quarter position that is IsOffCenterRead, and sets
+    //  isMostlyCopy for one that is written but isn't IsOtherTrack. A whole track
     //  beside a half track that is kept, with no sector of its own and at
     //  least s_kBleedShare of it in that half track, becomes an erase of sync
     //  bytes moved ahead of the half track. outSkipped has the positions
-    //  dropped, other than those erased.
-    static void     DropOffCenterReads (std::vector<RawWriteTrack> & ioTracks, std::vector<RawWriteSkip> & outSkipped);
+    //  dropped, other than those erased. `planned` has the tracks written as
+    //  a plan's arcs, which the quarter positions beside them are compared with.
+    static void     DropOffCenterReads (std::vector<RawWriteTrack> & ioTracks, std::vector<RawWriteSkip> & outSkipped, std::span<const RawWriteTrack> planned = {});
+
+    //  Drops each odd quarter position with the same stream as the half track
+    //  beside it.
+    static void     DropHalfTrackCopies (std::vector<RawWriteTrack> & ioTracks);
 
     //  A track for the activity log: its bits, the most that fit the drive's
     //  turn, and the sync bytes and weak bits added or dropped to fit. The
@@ -221,6 +242,9 @@ private:
     static constexpr size_t  s_kWeakZeros     = 16;       // the fewest zero bits FitToTurn leaves in a weak-bit run it shortens, and the shortest run written as weak
     static constexpr Byte    s_kWeakFlux      = 0x80;     // a weak-bit run's filler byte: one flux change, then seven cells with none
     static constexpr size_t  s_kSectorBytes   = 16;       // the bytes from a D5 AA that IsOffCenterRead looks for in the tracks beside
+    static constexpr double  s_kOtherShare    = 0.5;      // the share of a sector or a stream found in no track beside it that makes it different data (HasOtherData)
+    static constexpr double  s_kUnreadable    = 0.05;     // the most of a stream that is unreadable when it is a track rather than an off-center read
+    static constexpr size_t  s_kMinSector     = 128;      // the bytes from a D5 AA to the next, below which it is an address field or a piece of a sector
     static constexpr size_t  s_kChunkBytes    = 12;       // the chunk GetSharedPart looks for in the tracks beside
     static constexpr double  s_kBleedShare    = 0.75;     // the part of a whole track found in the half track beside that makes it that half track's edge
     static constexpr Byte    s_kEraseEnd      = 0x96;     // the byte that ends each of an erase's sync runs
@@ -297,6 +321,21 @@ private:
     //  The part of a stream's chunks found in either neighbor, 0 to 1.
     static double  GetSharedPart      (const RawWriteStream & stream, const RawWriteStream * below, const RawWriteStream * above);
 
+    //  Whether each byte of a track is readable and in neither track beside it.
+    static void  FindOtherBytes  (const RawWriteStream & track, const RawWriteStream * below, const RawWriteStream * above, std::vector<bool> & outOther);
+
+    //  From those bytes, whether over s_kOtherShare of a sector, or of the
+    //  whole track, is different (HasOtherData, IsOtherTrack).
+    static bool  HasOtherSector  (const RawWriteStream & track, const std::vector<bool> & other);
+    static bool  IsMostlyOther   (const RawWriteStream & track, const std::vector<bool> & other);
+
+    //  Whether each D5 AA of a quarter position, with the bytes after it, is in
+    //  a track beside it (IsOffCenterRead).
+    static bool  HasSectorStarts (const RawWriteStream & quarter, const RawWriteStream * below, const RawWriteStream * above);
+
+    //  The bytes of a sector's field from its D5 AA prolog.
+    size_t  GetSectorLength  (size_t prolog) const;
+
     //  Where the write's seam goes: the longest run of sync bytes when it has
     //  kSyncRun or more, with outSync set and outLength its length. A track
     //  packed too tightly for one, as Karateka's are, can have sector data
@@ -346,6 +385,20 @@ private:
 
 
 
+//  A track's part in the write of a fat track, one stream that covers two or
+//  more whole tracks (FatTrackWrite).
+enum class FatTrackPart
+{
+    None,
+    Erase,          // a turn with no flux changes
+    Ring,           // the fat track's one stream, at its middle
+    LeftOut,        // the first track of a fat track of three or more whole tracks, which are written separately
+};
+
+
+
+
+
 //  A track of a raw image to write, at its quarter-track position.
 struct RawWriteTrack
 {
@@ -354,4 +407,8 @@ struct RawWriteTrack
     bool                                    isErase          = false;    // sync bytes in place of a whole track beside a half track (DropOffCenterReads), or before a plan's arcs
     bool                                    hasVariedBitRate = false;    // a flux track with a bit rate that varies along it, written at one bit rate
     std::shared_ptr<const RawWriteArcPlan>  plan;                // the arcs written from this position on, in place of a stream
+    FatTrackPart                            fatPart          = FatTrackPart::None;
+    int                                     fatFirst         = 0;        // the whole tracks a Ring or LeftOut fat track covers
+    int                                     fatLast          = 0;
+    bool                                    isMostlyCopy     = false;    // a quarter position with most of its data in the whole tracks beside it, written because some of it isn't
 };

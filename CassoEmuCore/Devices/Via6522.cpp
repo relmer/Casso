@@ -1,6 +1,10 @@
 #include "Pch.h"
 
 #include "Devices/Via6522.h"
+#include "Debugger/IDiagnosticsProvider.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
+#include "Debugger/DiagnosticsSnapshot.h"
 
 
 
@@ -10,93 +14,67 @@
 //
 //  ReadRegister
 //
-//  Reads that touch a timer's low counter clear that timer's interrupt
-//  flag; every other read is side-effect free. Port reads combine the
-//  output register (for output pins) with the external input latch (for
-//  input pins).
+//  Reads that touch a port with handshaking or a timer's low counter clear
+//  that interrupt flag; every other read is side-effect free.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 Byte Via6522::ReadRegister (Byte reg)
 {
-    Byte   result = 0;
+    Byte  result = PeekRegister (reg);
 
 
 
     switch (reg & kRegisterMask)
     {
-    case kRegOrb:
-        ClearFlag (kIrqCb1);
-        result = GetPortB();
-        break;
+    case kRegOrb:   ClearFlag (kIrqCb1);    break;
+    case kRegOra:   ClearFlag (kIrqCa1);    break;   // $F, the no-handshake alias, does not
+    case kRegT1CL:  ClearFlag (kIrqTimer1); break;
+    case kRegT2CL:  ClearFlag (kIrqTimer2); break;
+    default:                                break;
+    }
 
+    return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PeekRegister
+//
+//  Port reads combine the output register (for output pins) with the
+//  external input latch (for input pins).
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte Via6522::PeekRegister (Byte reg) const
+{
+    Byte  result = 0;
+
+
+
+    switch (reg & kRegisterMask)
+    {
+    case kRegOrb:   result = GetPortB();                                    break;
     case kRegOra:
-        // Reading the handshaking port clears CA1; $F is the no-handshake
-        // alias and deliberately does not.
-        ClearFlag (kIrqCa1);
-        result = GetPortA();
-        break;
-
-    case kRegOraNh:
-        result = GetPortA();
-        break;
-
-    case kRegDdrb:
-        result = m_ddrb;
-        break;
-
-    case kRegDdra:
-        result = m_ddra;
-        break;
-
-    case kRegT1CL:
-        ClearFlag (kIrqTimer1);
-        result = static_cast<Byte> (m_t1Counter & 0xFF);
-        break;
-
-    case kRegT1CH:
-        result = static_cast<Byte> ((m_t1Counter >> 8) & 0xFF);
-        break;
-
-    case kRegT1LL:
-        result = m_t1LatchLo;
-        break;
-
-    case kRegT1LH:
-        result = m_t1LatchHi;
-        break;
-
-    case kRegT2CL:
-        ClearFlag (kIrqTimer2);
-        result = static_cast<Byte> (m_t2Counter & 0xFF);
-        break;
-
-    case kRegT2CH:
-        result = static_cast<Byte> ((m_t2Counter >> 8) & 0xFF);
-        break;
-
-    case kRegSr:
-        result = m_sr;
-        break;
-
-    case kRegAcr:
-        result = m_acr;
-        break;
-
-    case kRegPcr:
-        result = m_pcr;
-        break;
-
-    case kRegIfr:
-        result = GetIfr();
-        break;
-
-    case kRegIer:
-        result = GetIer();
-        break;
-
-    default:
-        break;
+    case kRegOraNh: result = GetPortA();                                    break;
+    case kRegDdrb:  result = m_ddrb;                                        break;
+    case kRegDdra:  result = m_ddra;                                        break;
+    case kRegT1CL:  result = static_cast<Byte> (m_t1Counter & 0xFF);        break;
+    case kRegT1CH:  result = static_cast<Byte> ((m_t1Counter >> 8) & 0xFF); break;
+    case kRegT1LL:  result = m_t1LatchLo;                                   break;
+    case kRegT1LH:  result = m_t1LatchHi;                                   break;
+    case kRegT2CL:  result = static_cast<Byte> (m_t2Counter & 0xFF);        break;
+    case kRegT2CH:  result = static_cast<Byte> ((m_t2Counter >> 8) & 0xFF); break;
+    case kRegSr:    result = m_sr;                                          break;
+    case kRegAcr:   result = m_acr;                                         break;
+    case kRegPcr:   result = m_pcr;                                         break;
+    case kRegIfr:   result = GetIfr();                                      break;
+    case kRegIer:   result = GetIer();                                      break;
+    default:                                                                break;
     }
 
     return result;
@@ -232,6 +210,7 @@ void Via6522::EndWrite (Byte reg, Byte value)
 
     case kRegT2CH:
         m_t2Counter = (static_cast<int32_t> (value) << 8) | m_t2LatchLo;
+        m_t2Start   = m_t2Counter;
         m_t2Armed   = true;
         break;
 
@@ -376,6 +355,7 @@ void Via6522::PowerCycle()
     m_t1Counter = 0;
 
     m_t2LatchLo = 0;
+    m_t2Start   = 0;
     m_t2Counter = 0;
 
     Reset();
@@ -725,4 +705,237 @@ void Via6522::UpdateIrqAt (uint32_t cyclesAhead)
     {
         m_ic->ClearAt (m_irqSource, *m_cycleCount + cyclesAhead);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Via6522::AppendDiagnostics
+//
+//  The ports as the pins read, the timers' counts and latches, and IFR and
+//  IER with a decode of each interrupt source.
+//
+//  IER shows the enables alone. Its bit 7 is the set/clear control of a
+//  write, not an enable, and a read of the register returns it as 1, so
+//  showing the register as read would light it whatever is enabled.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Via6522::AppendDiagnostics (const std::string & title, DiagnosticsSnapshot & snapshot) const
+{
+    using P = IDiagnosticsProvider;
+
+    static constexpr std::array<const char *, 8>  kIrqBits  = { "IRQ", "T1", "T2", "CB1", "CB2", "SR", "CA1", "CA2" };
+    static constexpr std::array<const char *, 8>  kIerBits  = { "",    "T1", "T2", "CB1", "CB2", "SR", "CA1", "CA2" };
+    constexpr int                                 kByteBits = 8;
+    DiagnosticsGroup                              group     { title, {} };
+    Word                                          t1Latch   = (Word) ((m_t1LatchHi << kByteBits) | m_t1LatchLo);
+    Byte                                          enables   = (Byte) (m_ier & ~kIerSetClear);
+
+
+
+    group.rows.push_back (P::MakeHexRow  ("Port A",    GetPortA(), P::kByteDigits));
+    group.rows.push_back (P::MakeHexRow  ("DDR A",     m_ddra,     P::kByteDigits));
+    group.rows.push_back (P::MakeHexRow  ("Port B",    GetPortB(), P::kByteDigits));
+    group.rows.push_back (P::MakeHexRow  ("DDR B",     m_ddrb,     P::kByteDigits));
+    group.rows.push_back (P::MakeHexRow  ("T1 count",  GetTimer1(), P::kWordDigits));
+    group.rows.push_back (P::MakeHexRow  ("T1 latch",  t1Latch,    P::kWordDigits));
+    group.rows.push_back (P::MakeFlagRow ("T1 armed",  m_t1Armed));
+    group.rows.push_back (P::MakeHexRow  ("T2 count",  GetTimer2(), P::kWordDigits));
+    group.rows.push_back (P::MakeFlagRow ("T2 armed",  m_t2Armed));
+    group.rows.push_back (P::MakeHexRow  ("ACR",       m_acr,      P::kByteDigits));
+    group.rows.push_back (P::MakeHexRow  ("PCR",       m_pcr,      P::kByteDigits));
+    group.rows.push_back (P::MakeByteRow ("IFR",       GetIfr(),   kIrqBits));
+    group.rows.push_back (P::MakeByteRow ("IER",       enables,    kIerBits));
+
+    snapshot.groups.push_back (std::move (group));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Via6522::AppendTimerLevels
+//
+//  A timer is a bar only while it is armed, as the fraction left of the count
+//  it started from: timer 1's latch, or what timer 2 was last started with.
+//  The panel samples once a frame, so a timer whose count runs out faster
+//  than that, or one counting with nothing armed (a fired one-shot goes on
+//  counting), would show a bar at a random place each frame; it shows a
+//  steady "running" instead.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Via6522::AppendTimerLevels (const std::string & title, DiagnosticsMeters & meters) const
+{
+    //  The cycles in one 60 Hz frame of the 1.023 MHz Apple II clock.
+    constexpr int    kFrameCycles = 17030;
+    constexpr int    kByteBits    = 8;
+    int              t1Latch      = (m_t1LatchHi << kByteBits) | m_t1LatchLo;
+    auto             makeLevel    = [] (const std::string & name, bool armed, int count, int start)
+    {
+        DiagnosticsMeters::Level  level { name, 0.0f, {} };
+
+        if (armed && start >= kFrameCycles)
+        {
+            level.level = std::clamp ((float) count / (float) start, 0.0f, 1.0f);
+        }
+        else
+        {
+            level.status = "running";
+        }
+
+        return level;
+    };
+
+
+
+    meters.levels.push_back (makeLevel (title + " T1", m_t1Armed, GetTimer1(), t1Latch));
+    meters.levels.push_back (makeLevel (title + " T2", m_t2Armed, GetTimer2(), m_t2Start));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Via6522::AppendSoundBoard
+//
+//  T1 runs free at clock / (latch + 2) with ACR's continuous bit set, the only
+//  case with a rate. It is running then or while armed. It fired if its IFR bit
+//  is set, which is an interrupt only with its IER bit set too.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Via6522::AppendSoundBoard (double clockHz, DiagnosticsSoundVia & out) const
+{
+    constexpr int     kByteBits       = 8;
+    constexpr double  kFreeRunPeriod  = 2.0;
+    bool              isFreeRunning   = (m_acr & kAcrT1Continuous) != 0;
+
+
+
+    out.ora       = GetOra();
+    out.orb       = GetOrb();
+    out.ddra      = GetDdra();
+    out.ddrb      = GetDdrb();
+    out.acr       = m_acr;
+    out.pcr       = m_pcr;
+    out.ifr       = GetIfr();
+    out.ier       = (Byte) (m_ier & ~kIerSetClear);
+    out.t1Count   = GetTimer1();
+    out.t1Latch   = (uint16_t) ((m_t1LatchHi << kByteBits) | m_t1LatchLo);
+    out.t2Count   = GetTimer2();
+    out.t1RateHz  = isFreeRunning ? clockHz / (out.t1Latch + kFreeRunPeriod) : 0.0;
+    out.isRunning = isFreeRunning || m_t1Armed;
+    out.isFired   = (out.ifr & kIrqTimer1) != 0;
+    out.isT1Irq   = (out.ifr & out.ier & kIrqTimer1) != 0;
+    out.isIrq     = (out.ifr & kIrqAny) != 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Via6522::SaveState (StateWriter & writer) const
+{
+    writer.BeginSection (kStateTag, kStateVersion);
+
+    writer.WriteByte   (m_ora);
+    writer.WriteByte   (m_orb);
+    writer.WriteByte   (m_ddra);
+    writer.WriteByte   (m_ddrb);
+    writer.WriteByte   (m_portAIn);
+    writer.WriteByte   (m_portBIn);
+    writer.WriteBool   (m_ca1);
+    writer.WriteBool   (m_cb1);
+    writer.WriteByte   (m_sr);
+    writer.WriteByte   (m_acr);
+    writer.WriteByte   (m_pcr);
+    writer.WriteByte   (m_ifr);
+    writer.WriteByte   (m_ier);
+    writer.WriteByte   (m_t1LatchLo);
+    writer.WriteByte   (m_t1LatchHi);
+    writer.WriteUInt32 (static_cast<uint32_t> (m_t1Counter));
+    writer.WriteBool   (m_t1Armed);
+    writer.WriteByte   (m_t2LatchLo);
+    writer.WriteUInt32 (static_cast<uint32_t> (m_t2Start));
+    writer.WriteUInt32 (static_cast<uint32_t> (m_t2Counter));
+    writer.WriteBool   (m_t2Armed);
+
+    return writer.EndSection();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadState
+//
+//  IFR and IER hold source bits 0-6 only; a saved bit 7 in either is not
+//  something this class ever stores, so it fails the load.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Via6522::LoadState (StateReader & reader)
+{
+    HRESULT   hr        = S_OK;
+    uint16_t  version   = 0;
+    uint32_t  t1Counter = 0;
+    uint32_t  t2Start   = 0;
+    uint32_t  t2Counter = 0;
+
+
+
+    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    CHR (hr);
+
+    reader.ReadByte   (m_ora);
+    reader.ReadByte   (m_orb);
+    reader.ReadByte   (m_ddra);
+    reader.ReadByte   (m_ddrb);
+    reader.ReadByte   (m_portAIn);
+    reader.ReadByte   (m_portBIn);
+    reader.ReadBool   (m_ca1);
+    reader.ReadBool   (m_cb1);
+    reader.ReadByte   (m_sr);
+    reader.ReadByte   (m_acr);
+    reader.ReadByte   (m_pcr);
+    reader.ReadByte   (m_ifr);
+    reader.ReadByte   (m_ier);
+    reader.ReadByte   (m_t1LatchLo);
+    reader.ReadByte   (m_t1LatchHi);
+    reader.ReadUInt32 (t1Counter);
+    reader.ReadBool   (m_t1Armed);
+    reader.ReadByte   (m_t2LatchLo);
+    reader.ReadUInt32 (t2Start);
+    reader.ReadUInt32 (t2Counter);
+    reader.ReadBool   (m_t2Armed);
+
+    hr = reader.EndSection();
+    CHR (hr);
+
+    CBREx ((m_ifr & kIrqAny) == 0, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx ((m_ier & kIrqAny) == 0, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    m_t1Counter = static_cast<int32_t> (t1Counter);
+    m_t2Start   = static_cast<int32_t> (t2Start);
+    m_t2Counter = static_cast<int32_t> (t2Counter);
+
+Error:
+    return hr;
 }

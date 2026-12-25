@@ -2,7 +2,9 @@
 
 #include "Pch.h"
 
+#include "Core/IMachineState.h"
 #include "Core/MemoryDevice.h"
+#include "Devices/BlockDevice/IReplayMedia.h"
 #include "Devices/BlockDevice/CassoBlockFirmware.h"
 #include "Devices/BlockDevice/IBlockDeviceEventSink.h"
 #include "Devices/BlockDevice/ProFileDrive.h"
@@ -43,7 +45,7 @@ struct DeviceConfig;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class ProFileCard : public MemoryDevice, public IExpansionRomCard, public IBlockDeviceEventSource
+class ProFileCard : public MemoryDevice, public IExpansionRomCard, public IBlockDeviceEventSource, public IMachineState, public IReplayMediaSource
 {
 public:
     static constexpr size_t  kRomSize      = 0x800;
@@ -60,11 +62,14 @@ public:
     Word  GetEnd     () const override { return m_ioEnd; }
     void  Reset      () override;
     void  SoftReset  () override;
+    bool  TryPeekIo  (Word address, Byte & value) override;
 
     // IExpansionRomCard
     Byte  OnSlotPageAccess       (Word address, bool isWrite, Byte value) override;
+    Byte  PeekSlotPage           (Word address) const override;
     bool  IsExpansionRomSelected () const override { return m_selected; }
     Byte  ReadExpansionRom       (Word address) override;
+    Byte  PeekExpansionRom       (Word address) const override;
     void  DeselectExpansionRom   () override { m_selected = false; }
 
     // IBlockDeviceEventSource
@@ -82,13 +87,25 @@ public:
     CassoBlockFirmware  & GetCassoFirmware ()       { return m_casso; }
     ProFileDrive        & GetDrive         () { return *m_drive; }
     SlotRomPage         & GetSlotPage      () { return m_slotPage; }
+    int                   GetSlot          () const override { return m_slot; }
     Byte                  GetLines         () const { return m_lines; }
+
+    //  IMachineState: the handshake lines, the expansion ROM's selection
+    //  and the drive, its written blocks included.
+    HRESULT  SaveState      (StateWriter & writer) const override;
+    HRESULT  LoadState      (StateReader & reader) override;
+    void     GetReplayMedia (std::vector<IReplayMedia *> & outDrives) override;
+
+    static constexpr uint32_t  kStateTag      = IMachineState::MakeTag ('P', 'R', 'O', 'F');
+    static constexpr uint16_t  kStateVersion  = 2;
+    static constexpr uint16_t  kFirstWithHead = 2;   // the drive's head position and the block firmware's ports
 
 private:
     static constexpr Word  kSlotIoBase   = 0xC080;
     static constexpr Word  kSlotIoStride = 0x10;
     static constexpr Word  kExpansionAt  = 0xC800;
 
+    Byte  PeekIo       (Word offset) const;
     void  OnLineAccess (Byte offset);
 
     int                             m_slot     = 0;

@@ -5,6 +5,8 @@
 #include "CassoExplorer/Model/LaunchCommand.h"
 #include "Ui/Dialogs/DialogBodyContent.h"
 #include "../CassoExplorer/FakeProcessLauncher.h"
+#include "HResultAssert.h"
+#include "Ui/Dialogs/DialogDefinition.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -107,6 +109,23 @@ public:
         Assert::AreEqual ((size_t) 1, launcher.launched.size());
         Assert::AreEqual (std::wstring (L"C:\\Casso\\x64\\Release\\CassoExplorer.exe"), launcher.launched[0].exePath);
         Assert::AreEqual (std::wstring (L"--owner 4660 --title \"my worktree\""), launcher.launched[0].arguments);
+    }
+
+
+
+    TEST_METHOD (Launch_CassoExplorerAtAFileSelectsIt)
+    {
+        FakeProcessLauncher     launcher;
+        LaunchCommand::Outcome  outcome = LaunchCommand::LaunchCassoExplorerAt (launcher, L"C:\\Casso", L"C:\\Work\\demo.dbg", L"");
+
+        Assert::IsTrue   (outcome == LaunchCommand::Outcome::Missing, L"no browser beside the emulator");
+        Assert::IsTrue   (launcher.launched.empty());
+
+        launcher.present.push_back (L"C:\\Casso\\CassoExplorer.exe");
+        outcome = LaunchCommand::LaunchCassoExplorerAt (launcher, L"C:\\Casso", L"C:\\Work\\demo.dbg", L"");
+
+        Assert::IsTrue   (outcome == LaunchCommand::Outcome::Launched);
+        Assert::AreEqual (std::wstring (L"/select,C:\\Work\\demo.dbg"), launcher.launched[0].arguments);
     }
 
 

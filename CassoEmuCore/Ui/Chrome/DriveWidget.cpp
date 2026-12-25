@@ -331,10 +331,10 @@ float DriveWidget::GetHeadFraction (int quarterTrack)
 //
 //  Where the lit core sits along the rail for a head at a given quarter-track.
 //
-//  The position is held to the rail's own last track first. Disk2NibbleEngine
-//  clamps to ITS maximum, quarter-track 159, which is past the 140 this rail
-//  spans, so a disk that steps the head outward beyond track 35 arrives with a
-//  position the scale has no room for. Without the hold it produced a fraction
+//  The position is held to the rail's own last track first. The controller
+//  stops the head at quarter-track 158, past the 140 this rail spans, so a
+//  disk that steps the head outward beyond track 35 arrives with a position
+//  the scale has no room for. Without the hold it produced a fraction
 //  above 1 and put the core clean off the end of the bar, over whatever stood
 //  to the right of it.
 //
@@ -608,9 +608,9 @@ void DriveWidget::Paint (
     // //c switch strip, and its rail was drawn over the strip.
     if (m_hasTextClip)
     {
-        painter.PushClipRect ((float) m_textClip.left, (float) m_textClip.top,
-                              (float) (m_textClip.right  - m_textClip.left),
-                              (float) (m_textClip.bottom - m_textClip.top));
+        painter.PushClip ((float) m_textClip.left, (float) m_textClip.top,
+                          (float) (m_textClip.right  - m_textClip.left),
+                          (float) (m_textClip.bottom - m_textClip.top));
 
         hr = text.PushClipRect ((float) m_textClip.left, (float) m_textClip.top,
                                 (float) (m_textClip.right  - m_textClip.left),
@@ -743,7 +743,7 @@ Error:
 
     if (m_hasTextClip && !m_hidden)
     {
-        painter.PopClipRect();
+        painter.PopClip();
     }
 
     return;

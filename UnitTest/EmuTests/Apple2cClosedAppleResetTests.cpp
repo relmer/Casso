@@ -18,8 +18,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  Closed Apple alone down during a reset doesn't start the self-test in the
 //  //c's ROM or the //c Plus's: the ROM tests Open Apple first, and the reset
 //  ends at BASIC's prompt, which the self-test never returns to. The key is
-//  pressed as EmulatorShell::RequestReset presses it. The self-test itself
-//  takes seconds, so it is in the scenario suite's Apple2cSelfTestTests.
+//  pressed as EmulatorShell::RequestReset presses it. Apple2cSelfTestTests
+//  has the self-test itself.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -44,10 +44,8 @@ public:
         keyboard->HoldAppleKeysThroughReset (false, true);
         machine.SoftReset();
 
-        GuestRun::RunUntil (machine, [&machine, keyboard] ()
+        GuestRun::RunUntil (machine, [&machine] ()
         {
-            keyboard->TickResetHold (kTick);
-
             return GuestSession::IsAtBarePrompt (machine);
         }, kStartCap, L"BASIC's prompt after the reset", kTick);
     }

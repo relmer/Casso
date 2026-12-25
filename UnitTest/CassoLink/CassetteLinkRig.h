@@ -65,8 +65,7 @@ struct CassetteLinkRig
         machine (model, TestMachine::Slots::DiskOnly),
         disk    (drive1)
     {
-        machine.SetVideoTiming (std::make_unique<VideoTiming>());
-        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+        machine.EnsureVideoTiming();
         machine.PowerCycle();
 
         if (start == Start::AtPrompt)
@@ -138,12 +137,12 @@ struct CassetteLinkRig
 
 
 
-        machine.RunCycles (kResetCycles);
+        machine.GetRunner().RunCycles (kResetCycles);
         machine.GetCpu()->SetPC (kBasicEntry);
 
         while (Screen().find ("| ]") == std::string::npos && spent < kPromptCap)
         {
-            spent += machine.RunCycles (kSlice);
+            spent += machine.GetRunner().RunCycles (kSlice);
         }
 
         Assert::IsTrue (spent < kPromptCap, WideScreen().c_str());

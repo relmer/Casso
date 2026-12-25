@@ -2,6 +2,8 @@
 
 #include "EhmTestHelper.h"
 #include "FixtureProvider.h"
+#include "ParallelRun.h"
+#include "Core/TextEncoding.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/Inspector/DecodeSettings.h"
 #include "Devices/Disk/Inspector/DiskCopy.h"
@@ -76,33 +78,23 @@ public:
 
 
 
-    static void LoadImage (const char * name, DiskImage & outImage)
+    static HRESULT LoadImage (const char * name, const vector<Byte> & bytes, DiskImage & outImage)
     {
-        FixtureProvider  fixtures;
-        vector<Byte>     bytes;
-
-
-
-        HRESULT          hr = fixtures.OpenFixture (name, bytes);
-
-
-
-        Assert::IsTrue (SUCCEEDED (hr), std::wstring (L"open ") .append (name, name + strlen (name)).c_str());
-
-        hr = std::string_view (name).ends_with (".dsk") ? Nibblizer::NibblizeDsk (bytes, outImage) : WozLoader::Load (bytes, outImage);
-        Assert::IsTrue (SUCCEEDED (hr), std::wstring (L"load ") .append (name, name + strlen (name)).c_str());
+        return std::string_view (name).ends_with (".dsk") ? Nibblizer::NibblizeDsk (bytes, outImage) : WozLoader::Load (bytes, outImage);
     }
 
 
 
-    static void SetStamp (DiskImage & image, const FormatStamp & stamp)
+    static HRESULT SetStamp (DiskImage & image, const FormatStamp & stamp)
     {
         WozMetadata  meta = image.GetWozMetadata();
+        HRESULT      hr   = FormatStampChunk::SetStamp (meta, stamp);
 
 
 
-        AssertSucceeded (FormatStampChunk::SetStamp (meta, stamp));
         image.SetWozMetadata (meta);
+
+        return hr;
     }
 
 
@@ -121,97 +113,134 @@ public:
 
 
     //  Every sector the plain read verified reads the same with the stamp.
-    static void AssertNoWorse (const Read & plain, const Read & stamped, const char * name)
+    static bool IsNoWorse (const Read & plain, const Read & stamped)
     {
-        std::wstring  label (name, name + strlen (name));
-
-
-
         for (int track = 0; track < plain.report.GetTrackCount(); track++)
         {
-            Word  plainCoverage   = plain.report.GetCoverage (track);
-            Word  stampedCoverage = stamped.report.GetCoverage (track);
+            Word  plainCoverage = plain.report.GetCoverage (track);
 
-            Assert::AreEqual ((int) plainCoverage, (int) (plainCoverage & stampedCoverage), label.c_str());
+            if ((plainCoverage & stamped.report.GetCoverage (track)) != plainCoverage)
+            {
+                return false;
+            }
 
             for (int sector = 0; sector < plain.perTrack; sector++)
             {
                 size_t  at = ((size_t) track * plain.perTrack + sector) * plain.sectorBytes;
 
-                if ((plainCoverage & (1 << sector)) != 0)
+                if ((plainCoverage & (1 << sector)) != 0 && !std::equal (plain.sectors.begin() + (ptrdiff_t) at, plain.sectors.begin() + (ptrdiff_t) (at + plain.sectorBytes), stamped.sectors.begin() + (ptrdiff_t) at))
                 {
-                    Assert::IsTrue (std::equal (plain.sectors.begin() + (ptrdiff_t) at, plain.sectors.begin() + (ptrdiff_t) (at + plain.sectorBytes), stamped.sectors.begin() + (ptrdiff_t) at), label.c_str());
+                    return false;
                 }
             }
         }
+
+        return true;
     }
 
 
 
-    TEST_METHOD (EveryImage_ReadsNoWorseWithItsStamp)
+    static bool IsSame (const Read & plain, const Read & wrong)
     {
-        int  checked = 0;
+        bool  isSame = plain.sectors == wrong.sectors;
 
 
 
-        for (const char * name : s_kImages)
+        for (int track = 0; track < plain.report.GetTrackCount(); track++)
         {
-            DiskImage  image;
-            Read       plain;
-            Read       stamped;
-
-            LoadImage (name, image);
-            ReadImage (image, plain);
-
-            SetStamp  (image, BuildStamp (image));
-            ReadImage (image, stamped);
-
-            AssertNoWorse (plain, stamped, name);
-            checked++;
+            isSame = isSame && plain.report.GetOutcome (track) == wrong.report.GetOutcome (track);
         }
 
-        Assert::AreEqual ((int) std::size (s_kImages), checked);
+        return isSame;
     }
 
 
 
-    TEST_METHOD (EveryImage_ReadsTheSameWithAWrongStamp)
+    static int CountSectors (const Read & read)
     {
-        int  checked = 0;
+        int  sectors = 0;
 
 
 
-        for (const char * name : s_kImages)
+        for (int track = 0; track < read.report.GetTrackCount(); track++)
         {
-            DiskImage    image;
-            Read         plain;
-            Read         wrong;
-            FormatStamp  stamp;
-
-            LoadImage (name, image);
-            ReadImage (image, plain);
-
-            stamp = BuildStamp (image);
-
-            for (StampTrack & track : stamp.tracks)
-            {
-                for (vector<Byte> & prolog : track.addressPrologs) { prolog[0] = kWrongFirst; }
-                for (vector<Byte> & prolog : track.dataPrologs)    { prolog[0] = kWrongFirst; }
-            }
-
-            SetStamp  (image, stamp);
-            ReadImage (image, wrong);
-
-            Assert::IsTrue (plain.sectors == wrong.sectors, std::wstring (name, name + strlen (name)).c_str());
-
-            for (int track = 0; track < plain.report.GetTrackCount(); track++)
-            {
-                Assert::IsTrue (plain.report.GetOutcome (track) == wrong.report.GetOutcome (track));
-            }
-
-            checked++;
+            sectors += std::popcount (read.report.GetCoverage (track));
         }
 
-        Assert::AreEqual ((int) std::size (s_kImages), checked);
+        return sectors;
+    }
+
+
+
+    //  What is wrong with the image's reads, or empty.
+    static std::string CheckImage (const char * name, const vector<Byte> & bytes)
+    {
+        DiskImage    image;
+        Read         plain;
+        Read         stamped;
+        Read         wrong;
+        FormatStamp  stamp;
+        std::string  failures;
+        size_t       changed  = 0;
+        HRESULT      hr       = LoadImage (name, bytes, image);
+
+
+
+        if (FAILED (hr))
+        {
+            return "not loaded\n";
+        }
+
+        ReadImage (image, plain);
+        stamp = BuildStamp (image);
+
+        hr    = SetStamp (image, stamp);
+
+        failures += CountSectors (plain) > 0 ? "" : "no sector reads with no stamp\n";
+        failures += SUCCEEDED (hr)           ? "" : "its stamp isn't set\n";
+
+        ReadImage (image, stamped);
+        failures += IsNoWorse (plain, stamped) ? "" : "a sector is lost or different with its stamp\n";
+
+        for (StampTrack & track : stamp.tracks)
+        {
+            for (vector<Byte> & prolog : track.addressPrologs) { prolog[0] = kWrongFirst; changed++; }
+            for (vector<Byte> & prolog : track.dataPrologs)    { prolog[0] = kWrongFirst; changed++; }
+        }
+
+        hr = SetStamp (image, stamp);
+
+        failures += changed > 0    ? "" : "its stamp has no marks\n";
+        failures += SUCCEEDED (hr) ? "" : "the wrong stamp isn't set\n";
+
+        ReadImage (image, wrong);
+        failures += IsSame (plain, wrong) ? "" : "a sector or track is different with a wrong stamp\n";
+
+        return failures;
+    }
+
+
+
+    TEST_METHOD (EveryImage_ReadsNoWorseWithItsStamp_AndTheSameWithAWrongOne)
+    {
+        static constexpr size_t  kImages = std::size (s_kImages);
+
+        FixtureProvider                        fixtures;
+        std::array<vector<Byte>, kImages>      bytes;
+        std::array<std::string, kImages>       failures;
+
+
+
+        for (size_t i = 0; i < kImages; i++)
+        {
+            AssertSucceeded (fixtures.OpenFixture (s_kImages[i], bytes[i]), TextEncoding::Utf8ToWide (std::format ("{} is missing. Run scripts/FetchCiderPressTestFiles.ps1.", s_kImages[i])).c_str());
+        }
+
+        ParallelRun::ForEach (kImages, [&] (size_t i) { failures[i] = CheckImage (s_kImages[i], bytes[i]); });
+
+        for (size_t i = 0; i < kImages; i++)
+        {
+            Assert::IsTrue (failures[i].empty(), TextEncoding::Utf8ToWide (std::format ("{}: {}", s_kImages[i], failures[i])).c_str());
+        }
     }
 };

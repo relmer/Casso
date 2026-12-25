@@ -77,7 +77,7 @@ public:
 
             line = help.substr (lineStart, lineEnd - lineStart);
 
-            if (line.rfind ("  CassoCli ", 0) == 0 || line.rfind ("  Casso.exe ", 0) == 0)
+            if (line.starts_with ("  CassoCli "))
             {
                 lines.push_back (line);
             }
@@ -229,15 +229,15 @@ public:
         std::string               help  = DiskHelpPage::BuildHelpText();
         std::vector<std::string>  lines = ExampleCommandLines (help);
 
-        //  Six commands: make the disk, assemble, place the program, place
-        //  the greeting, set the greeting, launch. The count is asserted
-        //  first because every assertion below iterates, and a loop over
-        //  nothing passes.
+        //  Five commands: make the disk, assemble, place the program, place
+        //  the greeting, set the greeting. The count is asserted first
+        //  because every assertion below iterates, and a loop over nothing
+        //  passes.
         //
         //  THE FIRST STEP WAS MISSING FOR A LONG TIME. Every other line
         //  wrote to mydisk.dsk and nothing made it, so a reader following
         //  the example from an empty directory failed at step two.
-        Assert::AreEqual (size_t (6), lines.size(), L"the example runs the loop end to end");
+        Assert::AreEqual (size_t (5), lines.size(), L"the example runs the loop end to end");
 
         Assert::AreEqual (std::string ("  CassoCli disk create mydisk.dsk --bootable"),
                           lines[0], L"make the disk");
@@ -258,10 +258,6 @@ public:
                           lines[3], L"place the greeting");
         Assert::AreEqual (std::string ("  CassoCli disk boot mydisk.dsk STARTUP"),
                           lines[4], L"set the greeting");
-        //  The launch line names the MACHINE as well as the disk: a reader
-        //  following the loop should land on the //e the rest of it assumes.
-        Assert::AreEqual (std::string ("  Casso.exe --machine Apple2e --disk1 mydisk.dsk"),
-                          lines[5], L"launch");
     }
 
     TEST_METHOD (HelpText_EveryOptionTheExampleTypes_IsDescribedElsewhereInTheSameHelp)
@@ -270,7 +266,7 @@ public:
         std::string               rest    = HelpWithoutExampleCommands (help);
         std::vector<std::string>  options = OptionsUsedByExample (help);
         std::vector<std::string>  expected { "--bootable", "-o", "--as", "--type",
-                                             "--load", "--basic", "--machine", "--disk1" };
+                                             "--load", "--basic" };
 
         //  The exact set, not merely a non-empty one. A scanner that found
         //  nothing, or found only the first line's two, would satisfy the loop
@@ -875,9 +871,8 @@ public:
     //  default, leaving the flag nothing to do but cancel a `--text` earlier on
     //  the same line.
     //
-    //  WHAT THE COLUMNS ARE is asserted against the LISTING of a real ProDOS
-    //  disk, in the scenario suite's DiskCommandRealDiskTests, where a rendered
-    //  row is compared whole.
+    //  WHAT THE COLUMNS ARE is asserted against the LISTING of a ProDOS
+    //  disk, in DiskCommandFileTests, where a rendered row is compared whole.
     //  This test used to also require the help to contain the words "eof= and
     //  aux=", which pinned a sentence rather than a behavior and kept a
     //  paragraph on the page that a reader gets from running the command.

@@ -4,8 +4,10 @@
 
 #include "Config/IFileSystem.h"
 #include "Config/GlobalUserPrefs.h"
+#include "Config/TemporaryPrefs.h"
 
 #include "Core/JsonValue.h"
+#include "Core/MachineCards.h"
 
 struct MachineConfig;
 
@@ -100,16 +102,53 @@ public:
                                     const JsonValue   & currentJson,
                                     const JsonValue   & defaultJson,
                                     IFileSystem       & fs) const;
+    // The slots and ports the last Load of the machine found changed
+    // differently by an update's stock cards and by the user
+    // (MachineCards::Merge). Until ResolveCards runs, Load returns the user's
+    // card for each, and the settings stay as they were.
+    std::vector<MachineCardConflict>  GetCardConflicts (const std::string & machineName) const;
+    // Load, with each conflict taking the new stock card where takeStock has
+    // true, and the merged cards saved.
+    HRESULT      ResolveCards      (const std::string       & machineName,
+                                    const JsonValue         & defaultJson,
+                                    const std::vector<bool> & takeStock,
+                                    IFileSystem             & fs,
+                                    JsonValue               & outMerged) const;
+    // ResolveCards without saving.
+    HRESULT      PreviewCards      (const std::string       & machineName,
+                                    const JsonValue         & defaultJson,
+                                    const std::vector<bool> & takeStock,
+                                    IFileSystem             & fs,
+                                    JsonValue               & outMerged) const;
     // Removes the machine's saved overrides from the written file, not only
     // from this store's cache. Callers holding a merged config for it must
     // re-Load before their next SaveDelta.
     HRESULT      Reset             (const std::string & machineName,
                                     IFileSystem       & fs) const;
+
+    // Writes `values` into the machine's $cassoUiPrefs block and saves the
+    // machine's delta, in one read-modify-write, so two callers writing
+    // different keys of the same machine both land.
+    HRESULT      UpdateUiPrefs     (const std::string                                     & machineName,
+                                    const JsonValue                                       & defaultJson,
+                                    const std::vector<std::pair<std::string, JsonValue>>  & values,
+                                    IFileSystem                                           & fs) const;
     std::wstring GetUserFilePath      (const std::string & machineName) const;
 
     // While the running machine's config has isTemporary, every write of
-    // UserPrefs.json returns S_OK without writing.
+    // UserPrefs.json returns S_OK without writing. When a saved machine
+    // replaces a temporary one, the settings of every other machine go back to
+    // what they were before it, and later writes don't include a global
+    // preference changed only while the temporary one ran.
     void         SetRunningMachine    (const MachineConfig & config);
+
+    // After a SetRunningMachine on another thread, on the thread that called
+    // LoadAll. A preference changed later is written.
+    void         SyncTemporaryPrefs   () const;
+
+    // Whether a saved machine has replaced a temporary one since the last call.
+    // The name of a temporary machine is never written to UserPrefs.json.
+    bool         TakeTemporaryEnd     ();
     std::wstring GetUserPrefsFilePath () const;
 
     // The clock the preserved copy's filename is stamped from. Tests install a
@@ -157,6 +196,30 @@ private:
     static constexpr const char *  kpszUiPrefsKey       = "$cassoUiPrefs";
     static constexpr const char *  kpszGlobalKey        = "global";
     static constexpr const char *  kpszMachinesKey      = "machines";
+
+    // The stock cards a machine's saved changes were made from, beside any
+    // change to its cards. An update's stock cards are merged with the
+    // user's against them.
+    static constexpr const char *  kpszStockCardsKey    = "$cassoStockCards";
+
+    static JsonValue    GetCards       (const JsonValue & root);
+    static JsonValue    AddStockCards  (const JsonValue & delta, const JsonValue & defaultJson);
+    static JsonValue    RemoveKey      (const JsonValue & root, const std::string & key);
+
+    HRESULT  LoadMerged      (const std::string       & machineName,
+                              const JsonValue         & defaultJson,
+                              IFileSystem             & fs,
+                              const std::vector<bool> * takeStock,
+                              bool                      isSaving,
+                              JsonValue               & outMerged) const;
+    HRESULT  MergeStockCards (const std::string       & machineName,
+                              const JsonValue         & defaultJson,
+                              const JsonValue         & userJson,
+                              const JsonValue         & baseCards,
+                              IFileSystem             & fs,
+                              const std::vector<bool> * takeStock,
+                              bool                      isSaving,
+                              JsonValue               & ioMerged) const;
 
     static std::wstring  Widen  (const std::string & narrow);
     static std::string   Narrow (const std::wstring & wide);
@@ -242,6 +305,7 @@ private:
 
     static int  FindInternalByType (const JsonValue & arr, const std::string & type);
     static int  FindSlotByNumber   (const JsonValue & arr, int slot);
+    static bool IsSlotCard         (const JsonValue & entry);
 
     static JsonValue  MergeHardwareArray (
         const JsonValue & defaultArr,
@@ -280,6 +344,8 @@ private:
     HRESULT      SaveCombinedJson    (const GlobalUserPrefs * prefs,
                                       IFileSystem           & fs,
                                       const std::string     * omitMachine) const;
+    HRESULT      SaveWithGlobalPrefs (IFileSystem           & fs,
+                                      const std::string     * omitMachine) const;
     HRESULT      BuildCombinedJson   (const GlobalUserPrefs * prefs,
                                       IFileSystem           & fs,
                                       const std::string     * omitMachine,
@@ -294,8 +360,41 @@ private:
     HRESULT      LoadCombinedJson    (const JsonValue & root,
                                       GlobalUserPrefs & prefs) const;
 
+    // Load and SaveDelta, for a caller that has m_lock: UpdateUiPrefs runs
+    // both under one lock. MigrateMachinePrefs is Load's migration of an
+    // out-of-date delta, which saves.
+    HRESULT      LoadLocked           (const std::string & machineName,
+                                       const JsonValue   & defaultJson,
+                                       IFileSystem       & fs,
+                                       JsonValue         & outMerged) const;
+    HRESULT      SaveDeltaLocked      (const std::string & machineName,
+                                       const JsonValue   & currentJson,
+                                       const JsonValue   & defaultJson,
+                                       IFileSystem       & fs) const;
+    HRESULT      MigrateMachinePrefs  (const std::string & machineName,
+                                       const JsonValue   & defaultJson,
+                                       IFileSystem       & fs,
+                                       JsonValue         & inOutUserJson) const;
+
+    // SyncTemporaryPrefs, for a caller that has m_lock.
+    void         SyncTemporaryPrefsLocked () const;
+
+    // The prefs LoadAll was given, on the thread that called it, and null on
+    // any other: a save from another thread writes the global section back as
+    // the file has it, and never reads a struct that thread may be changing.
+    const GlobalUserPrefs *  GetPrefsForCaller () const;
+
+    void             KeepBeforeTemporary  (const std::string & machineName) const;
+    GlobalUserPrefs  RemoveTemporaryPrefs (const GlobalUserPrefs & prefs) const;
+
+    // One caller at a time, from any thread: each cache change, the read-back
+    // of the file and its write are one unit. Take it before calling the
+    // private helpers above.
+    mutable std::mutex                          m_lock;
+
     std::wstring                                m_userDir;
     mutable std::map<std::string, JsonValue>    m_machinePrefs;
+    mutable std::map<std::string, std::vector<MachineCardConflict>>  m_cardConflicts;
 
     // Whether this store has established what the document on disk holds,
     // either through LoadAll or through Load's first-touch read. The cache
@@ -313,9 +412,17 @@ private:
     bool                                        m_loadUnresolved = false;
 
     GlobalUserPrefs                           * m_prefs          = nullptr;
+    std::thread::id                             m_prefsOwner;
 
     // The running machine's MachineConfig::isTemporary.
-    bool                                        m_isTemporary    = false;
+    bool                                        m_isTemporary       = false;
+    bool                                        m_hasTemporaryEnded = false;
+
+    // Each machine's settings from before a change made while the running
+    // machine is temporary; nullopt for a machine with none in memory.
+    mutable std::map<std::string, std::optional<JsonValue>>  m_beforeTemporary;
+
+    mutable TemporaryPrefs                      m_temporaryPrefs;
 
     std::function<time_t ()>                    m_timestamp;
 };

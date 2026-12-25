@@ -1,35 +1,8 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/VideoTiming.h"
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Tick
-//
-//  Advances the cycle-in-frame counter wrapped modulo 17,030. Per FR-033
-//  / audit §1.2, every emulated CPU cycle ticks the //e video circuit;
-//  EmuCpu::AddCycles fans the per-instruction count into here so that
-//  $C019 readers see the correct phase of the 262-line frame.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void VideoTiming::Tick (uint32_t cpuCycles)
-{
-    uint32_t    total = m_cycleCounter + cpuCycles;
-
-
-
-    // Called once per instruction, so the increment is tiny (<= one
-    // instruction's cycles) and m_cycleCounter is always < kCyclesPerFrame --
-    // the sum almost never crosses a frame boundary. Take the cheap compare on
-    // the common path and only pay the integer division on the ~once-per-frame
-    // wrap (the modulo still handles any larger increment correctly).
-    m_cycleCounter = (total < kCyclesPerFrame) ? total : (total % kCyclesPerFrame);
-}
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 
 
 
@@ -39,7 +12,8 @@ void VideoTiming::Tick (uint32_t cpuCycles)
 //
 //  PowerCycle
 //
-//  Same effect as SoftReset — the timing model has no DRAM-shaped state.
+//  Zeroes the counter, as power-on zeroes the CPU's cycle count, so the two
+//  start together. The timing model has no DRAM-shaped state to seed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -47,5 +21,57 @@ void VideoTiming::PowerCycle (Prng & prng)
 {
     UNREFERENCED_PARAMETER (prng);
 
-    SoftReset();
+    Reset();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT VideoTiming::SaveState (StateWriter & writer) const
+{
+    writer.BeginSection (kStateTag, kStateVersion);
+    writer.WriteUInt32  (m_cycleCounter);
+
+    return writer.EndSection();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT VideoTiming::LoadState (StateReader & reader)
+{
+    HRESULT   hr           = S_OK;
+    uint16_t  version      = 0;
+    uint32_t  cycleCounter = 0;
+
+
+
+    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    CHR (hr);
+
+    reader.ReadUInt32 (cycleCounter);
+
+    hr = reader.EndSection();
+    CHR (hr);
+
+    CBREx (cycleCounter < kCyclesPerFrame, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    m_cycleCounter = cycleCounter;
+
+Error:
+    return hr;
 }

@@ -7,6 +7,8 @@
 
 #include "Core/JsonParser.h"
 #include "Core/JsonWriter.h"
+#include "HResultAssert.h"
+#include "Config/GlobalUserPrefs.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -78,6 +80,66 @@ public:
 
             return InMemoryFileSystem::Delete (path);
         }
+    };
+
+
+    // Blocks the next write after Arm() at a gate until Release(), so a test
+    // can start a second save while the first is partway through its write.
+    class GatedFileSystem : public InMemoryFileSystem
+    {
+    public:
+        void  Arm()
+        {
+            std::lock_guard<std::mutex>  guard (m_gateLock);
+
+            m_isArmed    = true;
+            m_isBlocked  = false;
+            m_isReleased = false;
+        }
+
+        // Returns whether a write blocked at the gate within `timeout`.
+        bool  WaitUntilBlocked (std::chrono::milliseconds timeout)
+        {
+            std::unique_lock<std::mutex>  guard (m_gateLock);
+
+            return m_gateChanged.wait_for (guard, timeout, [this] { return m_isBlocked; });
+        }
+
+        void  Release()
+        {
+            {
+                std::lock_guard<std::mutex>  guard (m_gateLock);
+
+                m_isReleased = true;
+            }
+
+            m_gateChanged.notify_all();
+        }
+
+        HRESULT WriteAllText (const std::wstring & path,
+                              const std::string  & content) override
+        {
+            {
+                std::unique_lock<std::mutex>  guard (m_gateLock);
+
+                if (m_isArmed)
+                {
+                    m_isArmed   = false;
+                    m_isBlocked = true;
+                    m_gateChanged.notify_all();
+                    m_gateChanged.wait (guard, [this] { return m_isReleased; });
+                }
+            }
+
+            return InMemoryFileSystem::WriteAllText (path, content);
+        }
+
+    private:
+        std::mutex               m_gateLock;
+        std::condition_variable  m_gateChanged;
+        bool                     m_isArmed    = false;
+        bool                     m_isBlocked  = false;
+        bool                     m_isReleased = false;
     };
 
 
@@ -1729,6 +1791,332 @@ public:
     }
 
 
+    //  The user changes both machines' settings in a temporary Apple2e's
+    //  session, then opens the Apple2c. The Apple2c has the change, and the
+    //  Apple2e doesn't.
+    TEST_METHOD (SavedMachine_AfterTemporary_DropsChangesToTheOthers)
+    {
+        InMemoryFileSystem  fs;
+        HRESULT             hr          = S_OK;
+        std::string         text;
+        UserConfigStore     store (L"C:\\Casso");
+        MachineConfig       running;
+        JsonValue           merged;
+        JsonValue           defaultJson = ParseOrFail ("{\"$cassoMachineVersion\":1,\"speedMode\":\"Authentic\"}");
+        JsonValue           savedJson   = ParseOrFail ("{\"$cassoMachineVersion\":1,\"speedMode\":\"Double\"}");
+        JsonValue           changedJson = ParseOrFail ("{\"$cassoMachineVersion\":1,\"speedMode\":\"Maximum\"}");
+        JsonValue           openedJson  = ParseOrFail ("{\"$cassoMachineVersion\":1,\"speedMode\":\"Triple\"}");
+
+
+
+        hr = store.SaveDelta ("Apple2e", savedJson, defaultJson, fs);
+        AssertSucceeded (hr);
+
+        running.isTemporary = true;
+        running.machineId   = "Apple2e";
+        store.SetRunningMachine (running);
+
+        hr = store.SaveDelta ("Apple2e", changedJson, defaultJson, fs);
+        AssertSucceeded (hr);
+        hr = store.SaveDelta ("Apple2c", openedJson, defaultJson, fs);
+        AssertSucceeded (hr);
+
+        running.isTemporary = false;
+        running.machineId   = "Apple2c";
+        store.SetRunningMachine (running);
+
+        hr = store.SaveDelta ("Apple2c", openedJson, defaultJson, fs);
+        AssertSucceeded (hr);
+        hr = fs.ReadAllText (store.GetUserPrefsFilePath(), text);
+        AssertSucceeded (hr);
+
+        Assert::IsTrue (text.find ("Double")  != std::string::npos, L"the Apple2e's saved speed");
+        Assert::IsTrue (text.find ("Maximum") == std::string::npos, L"the change to the Apple2e");
+        Assert::IsTrue (text.find ("Triple")  != std::string::npos, L"the change to the Apple2c");
+    }
+
+
+    //  A store whose preferences are loaded with a temporary machine running,
+    //  which the user then changes and opens a saved machine.
+    struct TemporarySession
+    {
+        InMemoryFileSystem  fs;
+        UserConfigStore     store   { L"C:\\Casso" };
+        GlobalUserPrefs     prefs;
+        MachineConfig       running;
+
+
+
+        explicit TemporarySession (const GlobalUserPrefs & saved)
+        {
+            UserConfigStore              earlier (L"C:\\Casso");
+            UserConfigStore::LoadReport  report;
+            HRESULT                      hr      = S_OK;
+
+
+
+            hr = earlier.SaveAll (saved, fs);
+            AssertSucceeded (hr);
+
+            running.isTemporary = true;
+            store.SetRunningMachine (running);
+
+            hr = store.LoadAll (prefs, fs, report);
+            AssertSucceeded (hr);
+        }
+
+
+        void OpenSaved()
+        {
+            running.isTemporary = false;
+            store.SetRunningMachine (running);
+        }
+
+
+        GlobalUserPrefs Save()
+        {
+            HRESULT  hr = store.SaveAll (prefs, fs);
+
+
+
+            AssertSucceeded (hr);
+            return Read();
+        }
+
+
+        GlobalUserPrefs Read()
+        {
+            GlobalUserPrefs  written;
+            HRESULT          hr      = store.ReadGlobalPrefs (fs, written);
+
+
+
+            AssertSucceeded (hr);
+            return written;
+        }
+    };
+
+
+    TEST_METHOD (GlobalPrefs_ChangedWhileTemporary_AreNotWritten)
+    {
+        GlobalUserPrefs  saved;
+        GlobalUserPrefs  written;
+        JsonValue        defaultJson = ParseOrFail ("{\"$cassoMachineVersion\":1,\"speedMode\":\"Authentic\"}");
+        JsonValue        currentJson = ParseOrFail ("{\"$cassoMachineVersion\":1,\"speedMode\":\"Double\"}");
+        HRESULT          hr          = S_OK;
+
+
+
+        saved.activeTheme            = "Skeuomorphic";
+        saved.debugger.keyScheme     = "AppleWin";
+        saved.lastSelectedMachine    = "Apple2c";
+
+        TemporarySession  session (saved);
+
+        session.prefs.activeTheme         = "Green";
+        session.prefs.masterMuted         = !saved.masterMuted;
+        session.prefs.debugger.keyScheme  = "GSSquared";
+        session.OpenSaved();
+        session.prefs.showStatusBar       = !saved.showStatusBar;
+        session.prefs.lastSelectedMachine = "Apple2e";
+
+        written = session.Save();
+        Assert::AreEqual (saved.activeTheme,        written.activeTheme);
+        Assert::AreEqual (saved.masterMuted,        written.masterMuted);
+        Assert::AreEqual (saved.debugger.keyScheme, written.debugger.keyScheme);
+        Assert::AreEqual (!saved.showStatusBar,     written.showStatusBar, L"changed after the switch");
+        Assert::AreEqual (std::string ("Apple2e"),  written.lastSelectedMachine);
+        Assert::AreEqual (std::string ("Green"),    session.prefs.activeTheme, L"this session's theme");
+
+        hr = session.store.SaveDelta ("Apple2e", currentJson, defaultJson, session.fs);
+        AssertSucceeded (hr);
+        Assert::AreEqual (saved.activeTheme, session.Read().activeTheme, L"a machine's save");
+
+        //  Changed after the switch, and then to the temporary one's value.
+        session.prefs.activeTheme = "Amber";
+        Assert::AreEqual (std::string ("Amber"), session.Save().activeTheme);
+        session.prefs.activeTheme = "Green";
+        Assert::AreEqual (std::string ("Green"), session.Save().activeTheme);
+    }
+
+
+    //  A machine switch runs on the CPU thread, and only the thread that loaded
+    //  the prefs can read them.
+    TEST_METHOD (GlobalPrefs_ChangedWhileTemporary_AreNotWrittenAfterASwitchOnAnotherThread)
+    {
+        GlobalUserPrefs  saved;
+        GlobalUserPrefs  written;
+        JsonValue        defaultJson = ParseOrFail ("{\"$cassoMachineVersion\":1,\"speedMode\":\"Authentic\"}");
+        JsonValue        currentJson = ParseOrFail ("{\"$cassoMachineVersion\":1,\"speedMode\":\"Double\"}");
+        HRESULT          hrThread    = E_PENDING;
+
+
+
+        saved.activeTheme         = "Skeuomorphic";
+        saved.lastSelectedMachine = "Apple2c";
+
+        TemporarySession  session (saved);
+
+        session.prefs.activeTheme         = "Green";
+        session.prefs.lastSelectedMachine = "Apple2e";
+        Assert::IsFalse (session.store.TakeTemporaryEnd());
+
+        std::thread  cpu ([&]
+        {
+            session.OpenSaved();
+            hrThread = session.store.SaveDelta ("Apple2e", currentJson, defaultJson, session.fs);
+        });
+
+        cpu.join();
+        AssertSucceeded  (hrThread);
+        Assert::AreEqual (saved.activeTheme,         session.Read().activeTheme, L"the switch's save");
+        Assert::AreEqual (saved.lastSelectedMachine, session.Read().lastSelectedMachine);
+        Assert::IsTrue   (session.store.TakeTemporaryEnd(),  L"the new machine's name is due a save");
+        Assert::IsFalse  (session.store.TakeTemporaryEnd());
+
+        written = session.Save();
+        Assert::AreEqual (saved.activeTheme,       written.activeTheme);
+        Assert::AreEqual (std::string ("Apple2e"), written.lastSelectedMachine);
+
+        session.prefs.showStatusBar = !saved.showStatusBar;
+        Assert::AreEqual (!saved.showStatusBar, session.Save().showStatusBar, L"changed after the switch");
+    }
+
+
+    //  A machine switch runs on the CPU thread, and only the thread that loaded
+    //  the prefs can read them. It then calls SyncTemporaryPrefs. The user
+    //  changes a preference before any save.
+    TEST_METHOD (GlobalPrefs_ChangedAfterASwitchOnAnotherThread_AreWritten)
+    {
+        GlobalUserPrefs  saved;
+        GlobalUserPrefs  written;
+        JsonValue        defaultJson = ParseOrFail ("{\"$cassoMachineVersion\":1,\"speedMode\":\"Authentic\"}");
+        JsonValue        currentJson = ParseOrFail ("{\"$cassoMachineVersion\":1,\"speedMode\":\"Double\"}");
+        HRESULT          hrThread    = E_PENDING;
+
+
+
+        saved.activeTheme         = "Skeuomorphic";
+        saved.lastSelectedMachine = "Apple2c";
+
+        TemporarySession  session (saved);
+
+        session.prefs.activeTheme         = "Green";
+        session.prefs.lastSelectedMachine = "Apple2e";
+        Assert::IsFalse (session.store.TakeTemporaryEnd());
+
+        std::thread  cpu ([&]
+        {
+            session.OpenSaved();
+            hrThread = session.store.SaveDelta ("Apple2e", currentJson, defaultJson, session.fs);
+        });
+
+        cpu.join();
+        AssertSucceeded  (hrThread);
+        Assert::AreEqual (saved.activeTheme,         session.Read().activeTheme,         L"the switch's save");
+        Assert::AreEqual (saved.lastSelectedMachine, session.Read().lastSelectedMachine, L"the other thread doesn't read the prefs");
+
+        session.store.SyncTemporaryPrefs();
+        session.prefs.showStatusBar = !saved.showStatusBar;
+
+        Assert::IsTrue   (session.store.TakeTemporaryEnd(), L"the new machine's name is due a save");
+        Assert::IsFalse  (session.store.TakeTemporaryEnd());
+
+        written = session.Save();
+        Assert::AreEqual (saved.activeTheme,       written.activeTheme);
+        Assert::AreEqual (std::string ("Apple2e"), written.lastSelectedMachine);
+        Assert::AreEqual (!saved.showStatusBar,    written.showStatusBar, L"changed after the switch, before any save");
+    }
+
+
+    TEST_METHOD (GlobalPrefs_ChangedInASecondTemporaryMachine_AreNotWritten)
+    {
+        GlobalUserPrefs  saved;
+        GlobalUserPrefs  written;
+
+
+
+        saved.activeTheme = "Skeuomorphic";
+
+        TemporarySession  session (saved);
+
+        session.prefs.activeTheme     = "Green";
+        session.OpenSaved();
+        session.running.isTemporary   = true;
+        session.store.SetRunningMachine (session.running);
+        session.prefs.printOutputDpi  = saved.printOutputDpi + 1;
+        session.OpenSaved();
+
+        written = session.Save();
+        Assert::AreEqual (saved.activeTheme,    written.activeTheme);
+        Assert::AreEqual (saved.printOutputDpi, written.printOutputDpi);
+    }
+
+
+    //  A disk loaded while the machine was temporary isn't written with one
+    //  loaded later, and each time stays with its disk.
+    TEST_METHOD (RecentDisks_LoadedWhileTemporary_AreNotWritten)
+    {
+        GlobalUserPrefs            saved;
+        GlobalUserPrefs            written;
+        std::vector<std::string>   paths = { "new.dsk", "a.dsk", "b.dsk" };
+        std::vector<std::int64_t>  times = { 9, 2, 1 };
+        std::vector<std::string>   seen  = { "topic", "later" };
+
+
+
+        saved.recentDisks              = { "a.dsk", "b.dsk" };
+        saved.recentDiskLoadedAt       = { 2, 1 };
+        saved.debugger.walkthroughsSeen = { "topic" };
+
+        TemporarySession  session (saved);
+
+        session.prefs.recentDisks               = { "b.dsk", "temporary.dsk", "a.dsk" };
+        session.prefs.recentDiskLoadedAt        = { 6, 5, 2 };
+        session.prefs.debugger.walkthroughsSeen = { "topic", "temporary" };
+        session.OpenSaved();
+        session.prefs.recentDisks               = { "new.dsk", "b.dsk", "temporary.dsk", "a.dsk" };
+        session.prefs.recentDiskLoadedAt        = { 9, 6, 5, 2 };
+        session.prefs.debugger.walkthroughsSeen = { "topic", "temporary", "later" };
+
+        written = session.Save();
+        Assert::IsTrue (written.recentDisks        == paths);
+        Assert::IsTrue (written.recentDiskLoadedAt == times);
+        Assert::IsTrue (written.debugger.walkthroughsSeen == seen);
+    }
+
+
+    //  A window moved while the machine was temporary is where the file has it,
+    //  and one moved later has the current position and size.
+    TEST_METHOD (Placements_ChangedWhileTemporary_AreNotWritten)
+    {
+        GlobalUserPrefs                saved;
+        GlobalUserPrefs                written;
+        GlobalUserPrefs::WindowBounds  before { 10, 20, 300, 400 };
+        GlobalUserPrefs::WindowBounds  during { 50, 60, 700, 800 };
+
+
+
+        saved.window.placements["desk"]         = before;
+        saved.window.debuggerPlacements["desk"] = before;
+
+        TemporarySession  session (saved);
+
+        session.prefs.window.placements["desk"]         = during;
+        session.prefs.window.debuggerPlacements["desk"] = during;
+        session.prefs.window.touched                    = { "desk" };
+        session.prefs.window.touchedDebugger            = { "desk" };
+        session.OpenSaved();
+        session.prefs.window.placements["desk"].x       = 90;
+
+        written = session.Save();
+        Assert::AreEqual (90,       written.window.placements["desk"].x);
+        Assert::AreEqual (during.w, written.window.placements["desk"].w);
+        Assert::AreEqual (before.x, written.window.debuggerPlacements["desk"].x);
+        Assert::AreEqual (before.w, written.window.debuggerPlacements["desk"].w);
+    }
+
+
     TEST_METHOD (SaveDelta_WithoutLoadAll_PreservesGlobalSection)
     {
         InMemoryFileSystem  fs;
@@ -1832,6 +2220,205 @@ public:
         savedGlobal = ParseOrFail (GlobalTextOrFail (fs, store).c_str());
         Assert::AreEqual (std::string ("DarkModern"),
                           FindObjectValueForTest (savedGlobal, "activeTheme")->GetString());
+    }
+
+
+    // A machine's save from another thread writes the global section back as
+    // the file has it, not the loading thread's prefs, which that thread may
+    // be changing.
+    TEST_METHOD (SaveDelta_OnAnotherThread_LeavesTheGlobalSectionAsWritten)
+    {
+        InMemoryFileSystem           fs;
+        GlobalUserPrefs              prefs;
+        JsonValue                    savedGlobal;
+        JsonValue                    machine;
+        std::string                  speedMode;
+        HRESULT                      hr          = S_OK;
+        HRESULT                      hrThread    = E_FAIL;
+        UserConfigStore::LoadReport  report;
+        UserConfigStore              store (L"C:\\Casso");
+        JsonValue                    defaultJson = ParseOrFail ("{\"$cassoMachineVersion\":1,\"speedMode\":\"Authentic\"}");
+        JsonValue                    currentJson = ParseOrFail ("{\"$cassoMachineVersion\":1,\"speedMode\":\"Double\"}");
+
+
+
+        hr = fs.WriteAllText (store.GetUserPrefsFilePath(), kpszSeededPrefs);
+        AssertSucceeded (hr);
+
+        hr = store.LoadAll (prefs, fs, report);
+        AssertSucceeded (hr);
+
+        //  The loading thread's prefs, changed and not saved.
+        prefs.activeTheme = "DarkModern";
+
+        {
+            std::thread  cpu ([&] { hrThread = store.SaveDelta ("Apple2e", currentJson, defaultJson, fs); });
+
+            cpu.join();
+        }
+
+        AssertSucceeded (hrThread);
+
+        machine = ReadMachineOrFail (fs, store, "Apple2e");
+        Assert::IsTrue   (machine.HasString ("speedMode", speedMode), L"the machine's delta is saved");
+        Assert::AreEqual (std::string ("Double"), speedMode);
+
+        savedGlobal = ParseOrFail (GlobalTextOrFail (fs, store).c_str());
+        Assert::AreEqual (std::string ("Retro Terminal"),
+                          FindObjectValueForTest (savedGlobal, "activeTheme")->GetString(),
+                          L"and the global section is as the file had it");
+    }
+
+
+    // A save of the global prefs while another thread's save is partway
+    // through waits for it, and the file has both writes.
+    TEST_METHOD (SaveAll_WhileAnotherThreadIsSaving_WaitsAndKeepsBothWrites)
+    {
+        GatedFileSystem              fs;
+        GlobalUserPrefs              prefs;
+        JsonValue                    savedGlobal;
+        JsonValue                    machine;
+        std::string                  speedMode;
+        HRESULT                      hr               = S_OK;
+        HRESULT                      hrCpu            = E_FAIL;
+        HRESULT                      hrUi             = E_FAIL;
+        bool                         isBlocked        = false;
+        bool                         isDoneEarly      = false;
+        std::atomic<bool>            isUiDone         = false;
+        UserConfigStore::LoadReport  report;
+        UserConfigStore              store (L"C:\\Casso");
+        JsonValue                    defaultJson      = ParseOrFail ("{\"$cassoMachineVersion\":1,\"speedMode\":\"Authentic\"}");
+        JsonValue                    currentJson      = ParseOrFail ("{\"$cassoMachineVersion\":1,\"speedMode\":\"Double\"}");
+        std::chrono::steady_clock::time_point  deadline;
+
+
+
+        hr = fs.WriteAllText (store.GetUserPrefsFilePath(), kpszSeededPrefs);
+        AssertSucceeded (hr);
+
+        hr = store.LoadAll (prefs, fs, report);
+        AssertSucceeded (hr);
+
+        fs.Arm();
+
+        {
+            std::thread  cpu ([&] { hrCpu = store.SaveDelta ("Apple2e", currentJson, defaultJson, fs); });
+            std::thread  ui;
+
+            isBlocked = fs.WaitUntilBlocked (std::chrono::seconds (5));
+
+            if (isBlocked)
+            {
+                prefs.activeTheme = "DarkModern";
+
+                ui = std::thread ([&] { hrUi = store.SaveAll (prefs, fs); isUiDone = true; });
+
+                deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds (200);
+
+                while (!isUiDone && std::chrono::steady_clock::now() < deadline)
+                {
+                    std::this_thread::sleep_for (std::chrono::milliseconds (5));
+                }
+
+                isDoneEarly = isUiDone;
+            }
+
+            //  Both threads are joined before any assertion, so a failure
+            //  cannot destroy a joinable thread.
+            fs.Release();
+            cpu.join();
+
+            if (ui.joinable())
+            {
+                ui.join();
+            }
+        }
+
+        Assert::IsTrue  (isBlocked, L"the machine's save blocks at the gate");
+        Assert::IsFalse (isDoneEarly, L"the global save waits for it");
+        AssertSucceeded (hrCpu);
+        AssertSucceeded (hrUi);
+
+        savedGlobal = ParseOrFail (GlobalTextOrFail (fs, store).c_str());
+        Assert::AreEqual (std::string ("DarkModern"),
+                          FindObjectValueForTest (savedGlobal, "activeTheme")->GetString(),
+                          L"the file has the global save");
+
+        machine = ReadMachineOrFail (fs, store, "Apple2e");
+        Assert::IsTrue   (machine.HasString ("speedMode", speedMode), L"and the machine's delta");
+        Assert::AreEqual (std::string ("Double"), speedMode);
+    }
+
+
+    // Two threads writing different keys of one machine's UI prefs both
+    // land: each read-modify-write is whole.
+    TEST_METHOD (UpdateUiPrefs_FromTwoThreads_KeepsBothKeys)
+    {
+        GatedFileSystem              fs;
+        JsonValue                    merged;
+        const JsonValue            * uiPrefs      = nullptr;
+        std::string                  disk2Path;
+        std::string                  colorMode;
+        HRESULT                      hr           = S_OK;
+        HRESULT                      hrFirst      = E_FAIL;
+        HRESULT                      hrSecond     = E_FAIL;
+        bool                         isBlocked    = false;
+        bool                         isDoneEarly  = false;
+        std::atomic<bool>            isSecondDone = false;
+        UserConfigStore              store (L"C:\\Casso");
+        UserConfigStore              reader (L"C:\\Casso");
+        JsonValue                    defaultJson  = ParseOrFail ("{\"$cassoMachineVersion\":1,\"speedMode\":\"Authentic\"}");
+        std::chrono::steady_clock::time_point  deadline;
+        std::vector<std::pair<std::string, JsonValue>>  first  { { "disk2Path", JsonValue (std::string ("C:\\Disks\\second.dsk")) } };
+        std::vector<std::pair<std::string, JsonValue>>  second { { "colorMode", JsonValue (std::string ("green")) } };
+
+
+
+        hr = fs.WriteAllText (store.GetUserPrefsFilePath(), kpszSeededPrefs);
+        AssertSucceeded (hr);
+
+        fs.Arm();
+
+        {
+            std::thread  one ([&] { hrFirst = store.UpdateUiPrefs ("Apple2e", defaultJson, first, fs); });
+            std::thread  two;
+
+            isBlocked = fs.WaitUntilBlocked (std::chrono::seconds (5));
+
+            if (isBlocked)
+            {
+                two = std::thread ([&] { hrSecond = store.UpdateUiPrefs ("Apple2e", defaultJson, second, fs); isSecondDone = true; });
+
+                deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds (200);
+
+                while (!isSecondDone && std::chrono::steady_clock::now() < deadline)
+                {
+                    std::this_thread::sleep_for (std::chrono::milliseconds (5));
+                }
+
+                isDoneEarly = isSecondDone;
+            }
+
+            fs.Release();
+            one.join();
+
+            if (two.joinable())
+            {
+                two.join();
+            }
+        }
+
+        Assert::IsTrue  (isBlocked, L"the first update blocks at the gate");
+        Assert::IsFalse (isDoneEarly, L"the second waits for it");
+        AssertSucceeded (hrFirst);
+        AssertSucceeded (hrSecond);
+
+        hr = reader.Load ("Apple2e", defaultJson, fs, merged);
+        AssertSucceeded (hr);
+
+        uiPrefs = GetUiPrefsOrFail (merged);
+        Assert::IsTrue (uiPrefs->HasString ("disk2Path", disk2Path), L"the first update's key is saved");
+        Assert::IsTrue (uiPrefs->HasString ("colorMode", colorMode), L"and so is the second's");
     }
 
 
@@ -2558,6 +3145,34 @@ public:
     }
 
 
+    TEST_METHOD (Merge_EnablementForASlotTheMachineLacks_IsDropped)
+    {
+        JsonValue  m;
+
+
+
+        JsonValue d = ParseOrFail (R"JSON({
+            "slots": [
+                { "slot": 4, "device": "mockingboard-c" },
+                { "slot": 6, "device": "disk-ii" }
+            ]
+        })JSON");
+
+        //  An enablement saved for a card in slot 3, which this machine's
+        //  config does not have, with no device or ROM of its own.
+        JsonValue u = ParseOrFail (R"JSON({
+            "slots": [
+                { "slot": 3, "enabled": true }
+            ]
+        })JSON");
+
+        m = UserConfigStore::MergeJson (d, u);
+
+        Assert::IsTrue (UserConfigStore::AreJsonEqual (d, m),
+                        L"an enablement with no card must not become a slot entry");
+    }
+
+
     TEST_METHOD (Merge_ChangesToACardNoLongerShipped_AreDropped)
     {
         JsonValue  m;
@@ -2707,5 +3322,155 @@ public:
 
         Assert::IsTrue  (FAILED (hr));
         Assert::IsFalse (fs.Exists (store.GetUserPrefsFilePath()), L"a read writes nothing");
+    }
+
+
+    TEST_METHOD (AnUpdatesNewCardIsMergedWithTheUsersChange)
+    {
+        InMemoryFileSystem  fs;
+        JsonValue           merged;
+        std::string         text;
+        HRESULT             hr       = S_OK;
+
+
+
+        SaveCardChange (fs);
+
+        {
+            UserConfigStore  store (L"C:\\Casso");
+
+
+
+            hr = store.Load ("Apple2e", ParseOrFail (s_kpszStockWithSerial), fs, merged);
+            AssertSucceeded (hr);
+
+            Assert::AreEqual (std::string (R"([{"slot":4,"device":"mockingboard","enabled":false},{"slot":5,"device":"super-serial-card"}])"), GetSlotsText (merged));
+            Assert::IsTrue   (store.GetCardConflicts ("Apple2e").empty(), L"no conflict");
+        }
+
+        hr = fs.ReadAllText (L"C:\\Casso\\UserPrefs.json", text);
+        AssertSucceeded (hr);
+        Assert::IsTrue (text.find ("super-serial-card") != std::string::npos, L"the merge is saved with the new stock cards");
+    }
+
+
+    TEST_METHOD (ASlotBothChangedIsAConflictUntilResolved)
+    {
+        InMemoryFileSystem  fs;
+        JsonValue           merged;
+        JsonValue           stock    = ParseOrFail (s_kpszStockWithSerialInSlot4);
+        std::string         before;
+        std::string         after;
+        HRESULT             hr       = S_OK;
+
+
+
+        SaveCardChange (fs);
+
+        hr = fs.ReadAllText (L"C:\\Casso\\UserPrefs.json", before);
+        AssertSucceeded (hr);
+
+        {
+            UserConfigStore  store (L"C:\\Casso");
+
+
+
+            hr = store.Load ("Apple2e", stock, fs, merged);
+            AssertSucceeded (hr);
+
+            Assert::AreEqual (std::string (R"([{"slot":4,"device":"mockingboard","enabled":false}])"), GetSlotsText (merged), L"the user's card until resolved");
+            Assert::AreEqual (size_t (1), store.GetCardConflicts ("Apple2e").size());
+
+            hr = fs.ReadAllText (L"C:\\Casso\\UserPrefs.json", after);
+            AssertSucceeded (hr);
+            Assert::AreEqual (before, after, L"nothing saved before the user picks");
+
+            hr = store.ResolveCards ("Apple2e", stock, { true }, fs, merged);
+            AssertSucceeded (hr);
+
+            Assert::AreEqual (std::string (R"([{"slot":4,"device":"super-serial-card"}])"), GetSlotsText (merged));
+        }
+
+        {
+            UserConfigStore  store (L"C:\\Casso");
+
+
+
+            hr = store.Load ("Apple2e", stock, fs, merged);
+            AssertSucceeded (hr);
+
+            Assert::AreEqual (std::string (R"([{"slot":4,"device":"super-serial-card"}])"), GetSlotsText (merged), L"the pick is saved");
+            Assert::IsTrue   (store.GetCardConflicts ("Apple2e").empty());
+        }
+    }
+
+
+    TEST_METHOD (AConflictResolvedWithNoPicksKeepsTheUsersCard)
+    {
+        InMemoryFileSystem  fs;
+        JsonValue           merged;
+        JsonValue           stock    = ParseOrFail (s_kpszStockWithSerialInSlot4);
+        HRESULT             hr       = S_OK;
+
+
+
+        SaveCardChange (fs);
+
+        {
+            UserConfigStore  store (L"C:\\Casso");
+
+
+
+            hr = store.ResolveCards ("Apple2e", stock, {}, fs, merged);
+            AssertSucceeded (hr);
+        }
+
+        {
+            UserConfigStore  store (L"C:\\Casso");
+
+
+
+            hr = store.Load ("Apple2e", stock, fs, merged);
+            AssertSucceeded (hr);
+
+            Assert::AreEqual (std::string (R"([{"slot":4,"device":"mockingboard","enabled":false}])"), GetSlotsText (merged));
+            Assert::IsTrue   (store.GetCardConflicts ("Apple2e").empty(), L"the conflict is settled");
+        }
+    }
+
+
+private:
+
+    static constexpr const char *  s_kpszStock                   = R"({"$cassoMachineVersion":1,"slots":[{"slot":4,"device":"mockingboard"}]})";
+    static constexpr const char *  s_kpszStockWithSerial         = R"({"$cassoMachineVersion":1,"slots":[{"slot":4,"device":"mockingboard"},{"slot":5,"device":"super-serial-card"}]})";
+    static constexpr const char *  s_kpszStockWithSerialInSlot4  = R"({"$cassoMachineVersion":1,"slots":[{"slot":4,"device":"super-serial-card"}]})";
+
+
+    //  The user turns off the stock Mockingboard in slot 4, and the change is
+    //  saved.
+    static void SaveCardChange (InMemoryFileSystem & fs)
+    {
+        UserConfigStore  store (L"C:\\Casso");
+        HRESULT          hr    = S_OK;
+
+
+
+        hr = store.SaveDelta ("Apple2e",
+                              ParseOrFail (R"({"$cassoMachineVersion":1,"slots":[{"slot":4,"device":"mockingboard","enabled":false}]})"),
+                              ParseOrFail (s_kpszStock),
+                              fs);
+        AssertSucceeded (hr);
+    }
+
+
+    static std::string GetSlotsText (const JsonValue & root)
+    {
+        const JsonValue  * slots = nullptr;
+
+
+
+        Assert::IsTrue (root.HasArray ("slots", slots), L"slots");
+
+        return JsonWriter::Write (*slots);
     }
 };

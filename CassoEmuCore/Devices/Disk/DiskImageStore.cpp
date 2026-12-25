@@ -1,9 +1,10 @@
 #include "Pch.h"
 
 #include "Devices/Disk/DiskImageStore.h"
-#include "Devices/Disk/ImageClassifier.h"
 #include "Devices/Disk/Store/DiskSourceFormat.h"
-#include "Machines/Apple2/Common/WozLoader.h"
+#include "Devices/Disk/Store/BayPolicy.h"
+#include "Devices/Disk/Store/DiskStoreMessages.h"
+#include "Machines/Apple2/Common/WozCompatibility.h"
 
 
 
@@ -11,26 +12,17 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MountFromBytes
+//  DiskImageStore::DiskImageStore
 //
-//  Test-friendly mount path that bypasses the host filesystem. The
-//  virtualPath is used purely as the round-trip identifier; production
-//  code uses Mount() which reads from disk.
+//  The store's file work runs on the inline queue until SetIoQueue installs
+//  another.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT DiskImageStore::MountFromBytes (
-    int                    slot,
-    int                    drive,
-    const string        &  virtualPath,
-    DiskFormat             fmt,
-    const vector<Byte>  &  bytes)
+DiskImageStore::DiskImageStore()
 {
-    MountDiagnosis  ignored;
-
-
-
-    return MountFromBytes (slot, drive, virtualPath, fmt, bytes, ignored);
+    m_hooks.ioQueue    = &m_clientWork;
+    m_hooks.clientWork = &m_clientWork;
 }
 
 
@@ -39,172 +31,13 @@ HRESULT DiskImageStore::MountFromBytes (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MountFromBytes
-//
-//  The same mount, saying why it refused. A load that fails is classified from
-//  the bytes it was given, which is where the answer is: the store knows how
-//  many bytes arrived and which container the name promised, and the WOZ
-//  loader knows whether its header was ever there.
-//
-//  A mount that succeeds calls the bay-change sink with Inserted, as Mount
-//  does, so a controller attached by that sink reads the new image.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT DiskImageStore::MountFromBytes (
-    int                    slot,
-    int                    drive,
-    const string        &  virtualPath,
-    DiskFormat             fmt,
-    const vector<Byte>  &  bytes,
-    MountDiagnosis      &  outDiagnosis)
-{
-    HRESULT   hr = S_OK;
-
-
-
-    hr = LoadIntoBay (slot, drive, virtualPath, fmt, bytes, outDiagnosis);
-    CHR (hr);
-
-    EmitBayChange (slot, drive, BayChange::Inserted);
-
-Error:
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  LoadIntoBay
-//
-//  Replaces a bay's image with one loaded from bytes, flushing the old one
-//  first. When the loader cannot load the bytes, the bay ends empty.
-//
-//  THE OLD IMAGE IS FREED BEFORE THE LOAD, so a bay that had a disk and ends
-//  empty calls the bay-change sink with Ejected. Without that call, a
-//  controller attached to the old image reads freed memory after a failed
-//  remount.
-//
-//  A WOZ image of any disk but a 5.25-inch one is refused before the bay is
-//  touched, as a file in another bay is: the bay keeps its disk.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT DiskImageStore::LoadIntoBay (
-    int                    slot,
-    int                    drive,
-    const string        &  virtualPath,
-    DiskFormat             fmt,
-    const vector<Byte>  &  bytes,
-    MountDiagnosis      &  outDiagnosis)
-{
-    HRESULT                 hr         = S_OK;
-    bool                    wasMounted = false;
-    bool                    is525      = true;
-    bool                    isAttached = false;
-    WozLoader::Description  about;
-
-
-
-    outDiagnosis              = MountDiagnosis();
-    outDiagnosis.format       = fmt;
-    outDiagnosis.fileByteSize = bytes.size();
-
-    CBRAEx (slot >= 0 && slot < DiskBayTable::kSlotCount && drive >= 0 && drive < DiskBayTable::kDriveCount, E_INVALIDARG);
-
-    isAttached                = IsDriveAttached (slot, drive);
-    outDiagnosis.missingDrive = drive;
-    CBRFEx (isAttached, HRESULT_FROM_WIN32 (ERROR_DEV_NOT_EXIST), outDiagnosis.failure = MountFailure::NoDrive);
-
-    if (fmt == DiskFormat::Woz)
-    {
-        WozLoader::Describe (bytes, about);
-
-        //  A file that isn't a WOZ at all fails in the loader, with its reason.
-        is525 = !about.isWoz || about.diskType == WozLoader::kDiskType525;
-    }
-
-    CBRFEx (is525, HRESULT_FROM_WIN32 (ERROR_BAD_FORMAT), outDiagnosis.failure = MountFailure::Not525);
-
-    {
-        DiskBay &   entry = m_bays.GetBay (slot, drive);
-
-        wasMounted = entry.mounted;
-
-        //  The watch is keyed by the old image's directory, so it is dropped
-        //  before the path changes; Mount watches the new one on success.
-        if (wasMounted)
-        {
-            hr = m_flusher.FlushEntry (entry, FlushMoment::Running);
-            IGNORE_RETURN_VALUE (hr, S_OK);
-
-            m_watches.EndWatching (slot, drive);
-        }
-
-        entry.image   = make_unique<DiskImage> ();
-        entry.path    = virtualPath;
-        entry.format  = fmt;
-        entry.mounted = true;
-
-        entry.image->LoadFromBytes (fmt, bytes, virtualPath);
-
-        // A format the loader rejects leaves the slot empty rather than
-        // half-mounted.
-        if (!entry.image->IsLoaded())
-        {
-            entry.image.reset();
-            entry.path.clear();
-            entry.mounted        = false;
-            entry.salvageOffered = false;
-            outDiagnosis         = DiskSourceFormat::ClassifyLoadFailure (fmt, bytes);
-            hr = E_FAIL;
-
-            if (wasMounted)
-            {
-                entry.sharedState.Eject();
-                EmitBayChange (slot, drive, BayChange::Ejected);
-            }
-        }
-        else
-        {
-            // Decide the salvage question once, here, where the cost is paid
-            // by a mount the user already asked for. Undamaged images settle
-            // it for free; a damaged one is decoded once instead of on every
-            // menu draw.
-            SalvageAssessment  assessment;
-            HRESULT            hrAssess = m_salvager.AssessSalvage (slot, drive, assessment);
-
-            entry.salvageOffered = SUCCEEDED (hrAssess) && assessment.isOffered;
-        }
-    }
-
-Error:
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Mount
-//
-//  Production mount path. Reads the file from the host filesystem then
-//  routes through the appropriate loader, by its header or its extension.
+//  DiskImageStore::Mount
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT DiskImageStore::Mount (int slot, int drive, const string & path)
 {
-    MountDiagnosis  ignored;
-
-
-
-    return Mount (slot, drive, path, ignored);
+    return m_mounter.Mount (slot, drive, path);
 }
 
 
@@ -213,78 +46,13 @@ HRESULT DiskImageStore::Mount (int slot, int drive, const string & path)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Mount
-//
-//  The same mount, saying why it refused. The two failures BEFORE any loader
-//  runs are settled here and nowhere else: a name no loader claims, and bytes
-//  that never arrived. Neither is visible further in -- the loaders are handed
-//  a buffer and a format, and by then the file name and the read are history.
+//  DiskImageStore::Mount, with a diagnosis
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT DiskImageStore::Mount (int slot, int drive, const string & path,
-                               MountDiagnosis & outDiagnosis)
+HRESULT DiskImageStore::Mount (int slot, int drive, const string & path, MountDiagnosis & outDiagnosis)
 {
-    HRESULT       hr         = S_OK;
-    DiskFormat    fmt        = DiskFormat::Dsk;
-    bool          elsewhere  = false;
-    bool          isImage    = ImageClassifier::IsImageExtension (fs::path (path).extension().wstring());
-    int           otherSlot  = -1;
-    vector<Byte>  bytes;
-
-
-
-    outDiagnosis = MountDiagnosis();
-
-    //  ONE FILE, ONE DRIVE. Two bays on one file each hold their own
-    //  DiskImage, and a flush writes the whole image, so from the guest's
-    //  first write each drive overwrites whatever the other saved. A file
-    //  already in another drive is ejected from it first, so the disk moves.
-    //
-    //  THE SAME FILE BACK INTO THE SAME DRIVE IS NOT THIS. Re-mounting is how
-    //  a machine switch and a reload put the disk back, so the bay being
-    //  mounted into is the one bay this does not look at.
-    elsewhere = m_bays.IsFileInAnotherBay (path, slot, drive, otherSlot, outDiagnosis.occupiedDrive);
-
-    if (elsewhere)
-    {
-        Eject (otherSlot, outDiagnosis.occupiedDrive);
-        elsewhere = m_bays.IsFileInAnotherBay (path, slot, drive, otherSlot, outDiagnosis.occupiedDrive);
-    }
-
-    //  The eject waits when its flush put a question up, and the disk stays
-    //  in the other drive until the user answers.
-    CBRFEx (!elsewhere, E_INVALIDARG,
-            outDiagnosis.failure = MountFailure::AlreadyMounted);
-
-    CBRF (isImage, outDiagnosis.failure = MountFailure::UnknownExtension);
-
-    hr = m_files.ReadImageFile (path, bytes);
-    CHRF (hr, outDiagnosis.failure = MountFailure::FileUnreadable);
-
-    hr = DiskSourceFormat::ResolveFormat (path, bytes, fmt, outDiagnosis);
-    CHR (hr);
-
-    hr = LoadIntoBay (slot, drive, path, fmt, bytes, outDiagnosis);
-    CHR (hr);
-
-    //  Recorded AFTER the read and only on success, matching the command
-    //  line's read-then-stamp order. A stamp taken before the read could
-    //  describe a file the loaded bytes did not come from, and a stamp
-    //  recorded for a mount that failed would sit on an empty bay.
-    m_bays.GetBay (slot, drive).sharedState.Mount (m_files.ReadIdentity (path));
-
-    //  Mount registers the watch. It is orchestration rather than platform
-    //  work, so it lives here and not in whatever built the watcher.
-    m_watches.BeginWatching (slot, drive);
-
-    //  A disk went in. The shell wires the controller and lights the door from
-    //  here rather than from the path that called Mount, so a command-line
-    //  mount and a picker mount and a machine-switch remount all react alike.
-    EmitBayChange (slot, drive, BayChange::Inserted);
-
-Error:
-    return hr;
+    return m_mounter.Mount (slot, drive, path, outDiagnosis);
 }
 
 
@@ -293,18 +61,65 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  IsSalvageOffered
+//  DiskImageStore::Mount, through the I/O queue
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DiskImageStore::IsSalvageOffered (int slot, int drive) const
+void DiskImageStore::Mount (int slot, int drive, const string & path, MountDone done)
 {
-    if (!DiskBayTable::IsValidBay (slot, drive))
-    {
-        return false;
-    }
+    m_mounter.Mount (slot, drive, path, std::move (done));
+}
 
-    return m_bays.GetBay (slot, drive).salvageOffered;
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::MountFromBytes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskImageStore::MountFromBytes (int slot, int drive, const string & virtualPath, DiskFormat fmt, const vector<Byte> & bytes)
+{
+    return m_mounter.MountFromBytes (slot, drive, virtualPath, fmt, bytes);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::MountFromBytes, with a diagnosis
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskImageStore::MountFromBytes (int slot, int drive, const string & virtualPath, DiskFormat fmt, const vector<Byte> & bytes, MountDiagnosis & outDiagnosis)
+{
+    return m_mounter.MountFromBytes (slot, drive, virtualPath, fmt, bytes, outDiagnosis);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::MountRestored
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskImageStore::MountRestored (
+    int                    slot,
+    int                    drive,
+    const string        &  path,
+    DiskFormat             fmt,
+    const vector<Byte>  &  bytes,
+    const ImageIdentity &  savedIdentity,
+    bool                   hasUnflushedWrites)
+{
+    return m_mounter.MountRestored (slot, drive, path, fmt, bytes, savedIdentity, hasUnflushedWrites);
 }
 
 
@@ -315,50 +130,224 @@ bool DiskImageStore::IsSalvageOffered (int slot, int drive) const
 //
 //  Eject
 //
-//  Auto-flush dirty before releasing. Honors FR-025.
+//  Saves the disk, then empties the bay.
+//
+//  THE DISK COMES OUT OF THE DRIVE FIRST, as from a real drive, so the guest
+//  cannot write it while its save is in flight; a write then would make the
+//  disk dirty again after the save and decline the eject. Its position in history
+//  is where it left the drive. During a replay the guest's writes are not
+//  saved, so the disk stays in the drive and the decline is immediate.
+//
+//  THE BAY IS EMPTIED ONLY WHEN EVERY GUEST WRITE IS IN A FILE: the disk's
+//  file, or a recovery copy that is current. After a failed save, either a
+//  question is up, and its answer finishes the eject, or a notice states why
+//  the disk is in the drive. During a replay nothing is saved or reported, so
+//  the decline is reported here.
+//
+//  The save runs on the I/O queue, and done runs when the eject is over, with
+//  whether the bay is empty.
+//
+//  AN EJECT DOESN'T WAIT FOR THE END OF A GUEST WRITE. An answer that is waiting
+//  for one is applied first, and it can empty the bay.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::Eject (int slot, int drive, EjectDone done)
+{
+    bool            isMounted = false;
+    uint64_t        imageId   = 0;
+    WriteEndBypass  bypass (m_writeEnds, slot, drive);
+
+
+
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    // An out-of-range bay and an empty one are both nothing to eject.
+    isMounted = DiskBayTable::IsValidBay (slot, drive) && m_bays.GetBay (slot, drive).mounted;
+
+    if (!isMounted)
+    {
+        if (done)
+        {
+            done (true);
+        }
+    }
+    else
+    {
+        imageId = (m_bays.GetBay (slot, drive).image != nullptr) ? m_bays.GetBay (slot, drive).image->GetImageId() : 0;
+
+        m_bays.GetBay (slot, drive).isEjecting = true;
+        TakeOutOfDrive (slot, drive);
+        m_flusher.DeferCopyReports();
+
+        m_flusher.Save (m_bays.GetBay (slot, drive), FlushMoment::Ejecting,
+                     [this, slot, drive, imageId, done] (HRESULT hr, const FlushOutcome & outcome)
+        {
+            UNREFERENCED_PARAMETER (outcome);
+
+            FinishEject (slot, drive, imageId, hr);
+            m_flusher.ResumeCopyReports();
+
+            if (done)
+            {
+                done (!m_bays.GetBay (slot, drive).mounted);
+            }
+        });
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FinishEject
+//
+//  After the eject's save: the bay is emptied when the writes are in a
+//  file, and otherwise the disk goes back in the drive, and the question's
+//  answer finishes the eject, or the notice states why the disk is in the
+//  drive. Nothing is done when another disk is in the bay by then. A disk
+//  reloaded by a question's answer during the eject has a new image id and is
+//  the disk being ejected: isEjecting is true until the bay is empty.
+//
+//  An earlier eject's question about where to save the disk ends when this
+//  save lands. With the question answered, the answer finishes the eject.
+//
+//  A guest copy written before the eject with no report is reported after it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::FinishEject (int slot, int drive, uint64_t imageId, HRESULT hr)
+{
+    Entry         & entry  = m_bays.GetBay (slot, drive);
+    bool            isSame = entry.mounted && (entry.image == nullptr || entry.image->GetImageId() == imageId || entry.isEjecting);
+    BaySituation    situation;
+    BayStep         step   = BayStep::Done;
+
+
+
+    if (isSame)
+    {
+        situation.event          = BayEvent::Eject;
+        situation.isDirty        = !m_flusher.AreWritesSaved (entry);
+        situation.isEjecting     = entry.sharedState.GetQuestion().isEjecting;
+        situation.isQuestionOpen = entry.sharedState.GetQuestion().IsBlocking();
+        step                     = BayPolicy::Decide (situation);
+    }
+
+    if (isSame && step != BayStep::Release)
+    {
+        entry.isEjecting = false;
+        PutBackInDrive (slot, drive);
+    }
+
+    if (step == BayStep::Fail && SUCCEEDED (hr))
+    {
+        EhmNotifyUser (DiskStoreMessages::FormatBehindLiveEjectMessage (drive).c_str());
+    }
+
+    if (step == BayStep::Release)
+    {
+        //  Before the path goes: the watch is keyed by the directory the
+        //  image sits in, and there is no finding that from a cleared path.
+        m_watches.EndWatching (slot, drive);
+
+        if (entry.sharedState.IsCopyUnreported())
+        {
+            m_flusher.ReportMovedCopy (slot, drive, entry.path, entry.sharedState.GetPreservedPath(), imageId);
+        }
+
+        //  In memory while reverse execution may put it back.
+        m_media.RetireBay (entry);
+
+        //  The disk left. Emitted after the bay is empty, so the handler
+        //  that detaches the controller runs in the post-eject state.
+        EmitBayChange (slot, drive, BayChange::Ejected);
+
+        m_bays.NotifyMediaChanged();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TakeOutOfDrive
+//
+//  The drive's disk while an eject's save or a conflict's copy runs. The
+//  controller's drive is pointed at no disk through the bay-change sink.
+//  During a replay the disk stays in the drive.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::TakeOutOfDrive (int slot, int drive)
+{
+    Entry  & entry = m_bays.GetBay (slot, drive);
+
+
+
+    if (!entry.isOutOfDrive && !m_bays.IsReplaying())
+    {
+        entry.isOutOfDrive = true;
+        entry.outOfDriveAt = m_media.GetPosition();
+
+        EmitBayChange (entry.slot, entry.drive, BayChange::OutOfDrive);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PutBackInDrive
+//
+//  The controller's drive is pointed at the bay's disk again, unless an eject
+//  of the disk is in progress.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::PutBackInDrive (int slot, int drive)
+{
+    Entry  & entry = m_bays.GetBay (slot, drive);
+
+
+
+    if (entry.isOutOfDrive && !entry.isEjecting)
+    {
+        entry.isOutOfDrive = false;
+
+        EmitBayChange (entry.slot, entry.drive, BayChange::BackInDrive);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Eject, waiting
+//
+//  The eject above, for a caller that uses the bay's state when it returns.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskImageStore::Eject (int slot, int drive)
 {
-    HRESULT   hr = S_OK;
+    shared_ptr<bool>  isDone = std::make_shared<bool> (false);
+    HRESULT           hr     = S_OK;
 
 
 
-    // An out-of-range bay and an empty one are both nothing to eject.
-    if (DiskBayTable::IsValidBay (slot, drive) && m_bays.GetBay (slot, drive).mounted)
-    {
-        DiskBay &   entry = m_bays.GetBay (slot, drive);
+    Eject (slot, drive, [isDone] (bool isEjected) { UNREFERENCED_PARAMETER (isEjected); *isDone = true; });
 
-        // Flush failures are reported to the user by FlushEntry itself; the
-        // eject proceeds either way, because refusing to unmount would leave
-        // the user with no way to get the disk out.
-        hr = m_flusher.FlushEntry (entry, FlushMoment::Ejecting);
-        IGNORE_RETURN_VALUE (hr, S_OK);
-
-        //  EXCEPT WHEN THE FLUSH PUT A QUESTION UP, which it does only when
-        //  the guest's version has nowhere to go and this eject is what would
-        //  destroy it. The disk stays until the answer comes, and the answer
-        //  finishes what this call started -- both of the answers it offers
-        //  end with the drive empty, so nothing is stuck.
-        if (entry.sharedState.IsEjectWhenAnswered())
-        {
-            return;
-        }
-
-        //  Before the path goes: the watch is keyed by the directory the
-        //  image sits in, and there is no finding that from a cleared path.
-        m_watches.EndWatching (slot, drive);
-
-        entry.image.reset();
-        entry.path.clear();
-        entry.mounted = false;
-        entry.sharedState.Eject();
-
-        //  The disk left. Emitted after the bay is empty, so the handler that
-        //  detaches the controller sees the post-eject state.
-        EmitBayChange (slot, drive, BayChange::Ejected);
-    }
+    hr = WaitForIo (*isDone);
+    IGNORE_RETURN_VALUE (hr, S_OK);
 }
 
 
@@ -369,18 +358,19 @@ void DiskImageStore::Eject (int slot, int drive)
 //
 //  SoftReset
 //
-//  FR-034 / Phase 4 contract: keep mounts mounted, flush every dirty
-//  image so a soft reset never loses user writes.
+//  Every disk stays mounted and every dirty image is saved, so the guest's
+//  writes survive a soft reset, unless the reverse-execution hold or a
+//  replay is in force. Then the writes are machine state a step can change,
+//  and the files are left alone. The saves are posted: the reset does not
+//  use their result, and a failure is reported from its completion.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskImageStore::SoftReset()
 {
-    HRESULT   hr = m_flusher.FlushAll();
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
 
-
-
-    IGNORE_RETURN_VALUE (hr, S_OK);
+    m_flusher.SaveAllUnlessHeld();
 }
 
 
@@ -402,6 +392,8 @@ void DiskImageStore::PowerCycle()
 
 
 
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
     for (slot = 0; slot < DiskBayTable::kSlotCount; slot++)
     {
         for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
@@ -417,14 +409,137 @@ void DiskImageStore::PowerCycle()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  GetImage / IsMounted / GetSourcePath
+//  HasUnsavedWrites
+//
+//  Whether any mounted disk holds writes its file does not.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DiskImage * DiskImageStore::GetImage (int slot, int drive)
+bool DiskImageStore::HasUnsavedWrites() const
 {
-    // Null for a bad bay is the same answer as for an empty one: no image.
-    return DiskBayTable::IsValidBay (slot, drive) ? m_bays.GetBay (slot, drive).image.get() : nullptr;
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    return CountUnsavedDisks() > 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CountUnsavedDisks
+//
+//  How many mounted disks hold writes their files do not.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DiskImageStore::CountUnsavedDisks() const
+{
+    int  count = 0;
+    int  slot  = 0;
+    int  drive = 0;
+
+
+
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    for (slot = 0; slot < DiskBayTable::kSlotCount; slot++)
+    {
+        for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
+        {
+            const DiskBay &  entry = m_bays.GetBay (slot, drive);
+
+            if (entry.mounted && entry.image != nullptr && entry.image->IsDirty())
+            {
+                count++;
+            }
+        }
+    }
+
+    return count;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommitHeldWrites
+//
+//  Writes every bay as it stands now, through the ordinary flush, which
+//  replaces each file atomically.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskImageStore::CommitHeldWrites()
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    return m_flusher.FlushAll();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiscardHeldWrites
+//
+//  Reloads every bay holding unsaved writes from its file, through the same
+//  swap a changed file takes, so nothing is flushed on the way. A bay whose
+//  file cannot be read keeps its writes and the first failure is returned.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskImageStore::DiscardHeldWrites()
+{
+    HRESULT       hr      = S_OK;
+    HRESULT       hrFirst = S_OK;
+    int           slot    = 0;
+    int           drive   = 0;
+    vector<Byte>  bytes;
+
+
+
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    for (slot = 0; slot < DiskBayTable::kSlotCount; slot++)
+    {
+        for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
+        {
+            Entry &  entry = m_bays.GetBay (slot, drive);
+
+            if (!entry.mounted || entry.image == nullptr || entry.path.empty())
+            {
+                continue;
+            }
+
+            //  An open flux write is part of what is discarded.
+            entry.image->EndPendingWrite();
+
+            if (!entry.image->IsDirty())
+            {
+                continue;
+            }
+
+            hr = m_files.ReadImageFile (entry.path, bytes);
+
+            if (SUCCEEDED (hr))
+            {
+                hr = MountExternallyModifiedDisk (slot, drive, bytes);
+            }
+
+            if (FAILED (hr) && SUCCEEDED (hrFirst))
+            {
+                hrFirst = hr;
+            }
+        }
+    }
+
+    return hrFirst;
 }
 
 
@@ -439,7 +554,18 @@ DiskImage * DiskImageStore::GetImage (int slot, int drive)
 
 uint64_t DiskImageStore::GetMediaId (int slot, int drive) const
 {
-    return DiskBayTable::IsValidBay (slot, drive) ? m_bays.GetBay (slot, drive).mediaId : 0;
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    if (!DiskBayTable::IsValidBay (slot, drive))
+    {
+        return 0;
+    }
+
+    {
+        const Entry &  entry = m_bays.GetBay (slot, drive);
+
+        return (entry.mounted && entry.image != nullptr) ? entry.image->GetImageId() : 0;
+    }
 }
 
 
@@ -448,17 +574,33 @@ uint64_t DiskImageStore::GetMediaId (int slot, int drive) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  NoteStateRestored
+//  GetImage / IsMounted / GetSourcePath
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DiskImageStore::NoteStateRestored (int slot, int drive)
+DiskImage * DiskImageStore::GetImage (int slot, int drive)
 {
-    if (DiskBayTable::IsValidBay (slot, drive) && m_bays.GetBay (slot, drive).image != nullptr)
-    {
-        m_bays.GetBay (slot, drive).mediaId = m_bays.TakeNextMediaId();
-        EmitBayChange (slot, drive, BayChange::Restored);
-    }
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    // Null for a bad bay is the same answer as for an empty one: no image.
+    return DiskBayTable::IsValidBay (slot, drive) ? m_bays.GetBay (slot, drive).image.get() : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetImageInDrive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiskImage * DiskImageStore::GetImageInDrive (int slot, int drive)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    return (DiskBayTable::IsValidBay (slot, drive) && !m_bays.GetBay (slot, drive).isOutOfDrive) ? m_bays.GetBay (slot, drive).image.get() : nullptr;
 }
 
 
@@ -473,40 +615,9 @@ void DiskImageStore::NoteStateRestored (int slot, int drive)
 
 bool DiskImageStore::IsMounted (int slot, int drive) const
 {
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
     return DiskBayTable::IsValidBay (slot, drive) && m_bays.GetBay (slot, drive).mounted;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  SetDriveAttached
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DiskImageStore::SetDriveAttached (int slot, int drive, bool attached)
-{
-    if (DiskBayTable::IsValidBay (slot, drive))
-    {
-        m_detached[(size_t) slot][(size_t) drive] = !attached;
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  IsDriveAttached
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool DiskImageStore::IsDriveAttached (int slot, int drive) const
-{
-    return !DiskBayTable::IsValidBay (slot, drive) || !m_detached[(size_t) slot][(size_t) drive];
 }
 
 
@@ -521,6 +632,8 @@ bool DiskImageStore::IsDriveAttached (int slot, int drive) const
 
 const string & DiskImageStore::GetSourcePath (int slot, int drive) const
 {
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
     // Returns a reference, so a bad bay yields the member empty string rather
     // than a temporary.
     return DiskBayTable::IsValidBay (slot, drive) ? m_bays.GetBay (slot, drive).path : m_emptyPath;
@@ -548,11 +661,13 @@ std::vector<DiskImageStore::MountedSource> DiskImageStore::GetMountedSourcePaths
 
 
 
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
     for (slot = 0; slot < DiskBayTable::kSlotCount; slot++)
     {
         for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
         {
-            const DiskBay &  entry = m_bays.GetBay (slot, drive);
+            const Entry &  entry = m_bays.GetBay (slot, drive);
 
             if (entry.mounted && !entry.path.empty())
             {
@@ -562,6 +677,150 @@ std::vector<DiskImageStore::MountedSource> DiskImageStore::GetMountedSourcePaths
     }
 
     return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetBayStatus
+//
+//  A copy of the bay, with nothing in it for an empty or invalid bay.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+BayStatus DiskImageStore::GetBayStatus (int slot, int drive) const
+{
+    BayStatus  status;
+    bool       isValid = DiskBayTable::IsValidBay (slot, drive);
+
+
+
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    if (isValid)
+    {
+        const Entry &  entry = m_bays.GetBay (slot, drive);
+
+        if (entry.mounted)
+        {
+            status.isMounted        = true;
+            status.path             = entry.path;
+            status.format           = entry.format;
+            status.writeProtect     = (entry.image != nullptr) ? entry.image->GetWriteProtectInfo() : WriteProtectInfo();
+            status.isSalvageOffered = entry.salvageOffered;
+            status.wozRequirements  = (entry.image != nullptr) ? WozCompatibility::ReadRequirements (entry.image->GetWozMetadata()) : WozRequirements();
+        }
+    }
+
+    return status;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetUserWriteProtect
+//
+//  The user's write-protect setting, from a command. A protected disk is
+//  never saved, so protecting saves the disk first, at Running, as an
+//  explicit save, which writes under the flush hold too.
+//
+//  This fails partway through a guest write, since the write can't end before
+//  the call returns.
+//
+//  AFTER A FAILED SAVE THE DISK IS WRITABLE, with its writes. The media change
+//  it reports makes the boundary keyframe at this position record the drive
+//  unprotected, so a replay of the journaled protect ends as the live machine
+//  did.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskImageStore::SetUserWriteProtect (int slot, int drive, bool isProtected)
+{
+    HRESULT              hr        = S_OK;
+    shared_ptr<bool>     isDone    = std::make_shared<bool> (false);
+    shared_ptr<HRESULT>  result    = std::make_shared<HRESULT> (S_OK);
+    bool                 isWriting = isProtected && m_writeEnds.IsWriting (slot, drive);
+
+
+
+    CBREx (!isWriting, HRESULT_FROM_WIN32 (ERROR_BUSY));
+
+    SetUserWriteProtect (slot, drive, isProtected, [isDone, result] (HRESULT hrSet)
+    {
+        *result = hrSet;
+        *isDone = true;
+    });
+
+    hr = WaitForIo (*isDone);
+    CHR (hr);
+
+    hr = *result;
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetUserWriteProtect, through the I/O queue
+//
+//  The protect's save runs on the I/O queue, after the end of a guest write,
+//  and the flag is set in its completion, when the save succeeded.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetUserWriteProtect (int slot, int drive, bool isProtected, std::function<void (HRESULT)> done)
+{
+    HRESULT  hr        = S_OK;
+    bool     isValid   = DiskBayTable::IsValidBay (slot, drive);
+    bool     isMounted = false;
+
+
+
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    CBRAEx (isValid, E_INVALIDARG);
+
+    isMounted = m_bays.GetBay (slot, drive).mounted && m_bays.GetBay (slot, drive).image != nullptr;
+    BAIL_OUT_IF (!isMounted, S_OK);
+
+    if (isProtected)
+    {
+        m_flusher.SaveBeforeProtect (m_bays.GetBay (slot, drive), [this, slot, drive, done] (HRESULT hrSave)
+        {
+            if (FAILED (hrSave))
+            {
+                m_bays.NotifyMediaChanged();
+            }
+            else
+            {
+                SetUserWriteProtectFlag (slot, drive, true);
+            }
+
+            done (hrSave);
+        });
+
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    SetUserWriteProtectFlag (slot, drive, false);
+
+Error:
+    if (!isMounted || !isProtected || FAILED (hr))
+    {
+        done (hr);
+    }
 }
 
 
@@ -584,6 +843,8 @@ MountedImageState * DiskImageStore::GetSharedState (int slot, int drive)
     MountedImageState *  state = nullptr;
 
 
+
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
 
     if (DiskBayTable::IsValidBay (slot, drive))
     {
@@ -611,44 +872,14 @@ const MountedImageState * DiskImageStore::GetSharedState (int slot, int drive) c
 
 
 
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
     if (DiskBayTable::IsValidBay (slot, drive))
     {
         state = &m_bays.GetBay (slot, drive).sharedState;
     }
 
     return state;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DiskImageStore::EmitBayChange
-//
-//  Tells the shell a bay's disk changed.
-//
-//  EVERY MUTATION PATH ENDS HERE. Mount, user eject, pick-up, lost file -- the
-//  door and its sounds are lit from this one call, so a new path that moves a
-//  disk cannot forget to. A null sink is a headless or test session with no
-//  drive on screen, and does nothing.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DiskImageStore::EmitBayChange (int slot, int drive, BayChange change)
-{
-    if (slot >= 0 && slot < DiskBayTable::kSlotCount && drive >= 0 && drive < DiskBayTable::kDriveCount)
-    {
-        m_bays.GetBay (slot, drive).mediaId = m_bays.TakeNextMediaId();
-    }
-
-    if (m_hooks.bayChangeSink)
-    {
-        m_hooks.bayChangeSink (slot, drive, change);
-    }
-
-    return;
 }
 
 
@@ -669,12 +900,36 @@ void DiskImageStore::EmitBayChange (int slot, int drive, BayChange change)
 //  mounted disk exactly as it was. The machine is running and what it holds is
 //  known-good; there is no version of this worth half-doing.
 //
+//  With retention on, the outgoing disk is kept as an ejected one is, so
+//  stepping back across the reload can put it back in the drive. It is kept
+//  without the change this reload deals with and without the name of any copy
+//  of the guest's writes made on the way. Put back with them, the change would
+//  be acted on a second time, and the disk's next conflict saved over that
+//  copy.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT DiskImageStore::MountExternallyModifiedDisk (int slot, int drive, const vector<Byte> & bytes)
 {
+    return MountExternallyModifiedDisk (slot, drive, bytes, m_files.ReadIdentity (m_bays.GetBay (slot, drive).path));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::MountExternallyModifiedDisk, with the file's identity
+//
+//  For a caller whose job read the file and stat'd it after the read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskImageStore::MountExternallyModifiedDisk (int slot, int drive, const vector<Byte> & bytes, const ImageIdentity & identity)
+{
     HRESULT                  hr         = S_OK;
-    DiskBay                & entry      = m_bays.GetBay (slot, drive);
+    Entry                  & entry      = m_bays.GetBay (slot, drive);
     DiskFormat               format     = entry.format;
     HRESULT                  hrFormat   = S_OK;
     MountDiagnosis           ignored;
@@ -682,6 +937,7 @@ HRESULT DiskImageStore::MountExternallyModifiedDisk (int slot, int drive, const 
     HRESULT                  hrAssess   = S_OK;
     bool                     usable     = false;
     unique_ptr<DiskImage>    loaded     = make_unique<DiskImage> ();
+    Entry                    outgoing;
 
 
 
@@ -698,6 +954,29 @@ HRESULT DiskImageStore::MountExternallyModifiedDisk (int slot, int drive, const 
     usable = loaded->IsLoaded();
     CBR (usable);
 
+    //  The drive's open write is a write to the outgoing contents. It is
+    //  committed here, so it goes into the disk that is leaving, or into the
+    //  copy for history, instead of into the one arriving.
+    entry.image->EndPendingWrite();
+
+    if (m_media.IsRetaining())
+    {
+        outgoing.image          = make_unique<DiskImage>();
+        *outgoing.image         = std::move (*entry.image);
+        outgoing.path           = entry.path;
+        outgoing.format         = entry.format;
+        outgoing.mounted        = true;
+        outgoing.salvageOffered = entry.salvageOffered;
+        outgoing.sharedState    = entry.sharedState;
+
+        //  The identity stays the one recorded when this disk was loaded, so
+        //  a flush of the disk once it is back still finds the file changed.
+        outgoing.sharedState.ClearPending();
+        outgoing.sharedState.ClearPreserved();
+
+        m_media.RetireBay (outgoing);
+    }
+
     //  THE CONTENTS MOVE, THE OBJECT STAYS. The controller holds a raw pointer
     //  to this DiskImage -- SetExternalDisk hands one over at mount -- so
     //  replacing the unique_ptr would leave the drive reading freed memory the
@@ -707,17 +986,23 @@ HRESULT DiskImageStore::MountExternallyModifiedDisk (int slot, int drive, const 
     entry.format = format;
 
     //  The identity is refreshed from the file the bytes came from, so the
-    //  swap does not immediately look like another external change.
-    entry.sharedState.SetIdentity (m_files.ReadIdentity (entry.path));
-    entry.mediaId = m_bays.TakeNextMediaId();
+    //  swap does not immediately look like another external change. The
+    //  session a recovery copy was taken from is gone, so its record is too.
+    entry.sharedState.SetIdentity (identity);
+    entry.sharedState.SetOnlyInMemory (false);
+    entry.sharedState.ClearRecovery();
 
     hrAssess             = m_salvager.AssessSalvage (slot, drive, assessment);
     entry.salvageOffered = SUCCEEDED (hrAssess) && assessment.isOffered;
+
+    m_bays.MarkStatusChanged();
 
     //  The disk in the drive was replaced under the running machine. Swapped,
     //  not Inserted: the door opens and closes rather than only closing,
     //  because from the user's seat a disk came out and another went in.
     EmitBayChange (slot, drive, BayChange::Swapped);
+
+    m_bays.NotifyMediaChanged();
 
 Error:
     return hr;
@@ -741,9 +1026,12 @@ Error:
 //  Two disks out of one folder share a watch, so the common case of a
 //  timestamped copy beside its original costs nothing.
 //
+//  The new file's identity comes from the caller's job, so this does no file
+//  I/O.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT DiskImageStore::RepointBayToFile (int slot, int drive, const string & newPath)
+HRESULT DiskImageStore::RepointBayToFile (int slot, int drive, const string & newPath, const ImageIdentity & identity)
 {
     HRESULT  hr     = S_OK;
     bool     usable = DiskBayTable::IsValidBay (slot, drive) && !newPath.empty();
@@ -753,7 +1041,7 @@ HRESULT DiskImageStore::RepointBayToFile (int slot, int drive, const string & ne
     CBR (usable);
 
     {
-        DiskBay &  entry = m_bays.GetBay (slot, drive);
+        Entry &  entry = m_bays.GetBay (slot, drive);
 
         CBR (entry.mounted && entry.image != nullptr);
 
@@ -761,17 +1049,59 @@ HRESULT DiskImageStore::RepointBayToFile (int slot, int drive, const string & ne
         //  directory this bay was using.
         m_watches.EndWatching (slot, drive);
 
-        entry.path = newPath;
+        entry.path = m_files.GetFileOps().GetFullPath (newPath);
+
+        //  A disk its last file's format couldn't store is a WOZ in a .woz.
+        if (entry.image->GetSourceFormat() == DiskFormat::Woz)
+        {
+            entry.format = DiskFormat::Woz;
+        }
+
+        m_questions.CloseOffer (entry);
 
         //  A fresh identity for the new file, and nothing pending against the
         //  old one. Mount is what records both.
-        entry.sharedState.Mount (m_files.ReadIdentity (newPath));
+        entry.sharedState.Mount (identity);
 
+        m_bays.MarkStatusChanged();
         m_watches.BeginWatching (slot, drive);
+
+        if (m_hooks.bayMovedSink)
+        {
+            m_hooks.bayMovedSink (slot, drive, entry.path);
+        }
     }
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::InsertAfterDiscard
+//
+//  Marks the disk's changes as discarded for this file and mounts it. The disk
+//  and its changes are in the drive until the new image is read, so a file
+//  that can't be read discards nothing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::InsertAfterDiscard (int slot, int drive, const string & path)
+{
+    m_bays.GetBay (slot, drive).sharedState.SetDiscardedFor (path);
+
+    if (m_hooks.insertSink)
+    {
+        m_hooks.insertSink (slot, drive, path);
+    }
+    else
+    {
+        Mount (slot, drive, path, nullptr);
+    }
 }
 
 
@@ -803,20 +1133,25 @@ void DiskImageStore::EjectLostImage (int slot, int drive)
     }
 
     {
-        DiskBay &  entry = m_bays.GetBay (slot, drive);
+        Entry &  entry = m_bays.GetBay (slot, drive);
 
         m_watches.EndWatching (slot, drive);
 
-        entry.image.reset();
-        entry.path.clear();
-        entry.mounted        = false;
-        entry.salvageOffered = false;
-        entry.sharedState.Eject();
+        //  RetireBay frees the disk, and the drive ends an open flux write on
+        //  it once the bay change below arrives.
+        if (entry.image != nullptr)
+        {
+            entry.image->EndPendingWrite();
+        }
+
+        m_media.RetireBay (entry);
     }
 
     //  A file that vanished empties the drive the same as a user eject, and
     //  the door and its sound follow the same way.
     EmitBayChange (slot, drive, BayChange::Ejected);
+
+    m_bays.NotifyMediaChanged();
 
     return;
 }
@@ -825,3 +1160,1007 @@ void DiskImageStore::EjectLostImage (int slot, int drive)
 
 
 
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::SetFlushHold / IsFlushHeld
+//
+//  The flag is set while the machine is behind live. A reverse step can take a
+//  disk out of its bay and a later one put it back, so the reports of guest
+//  copies are deferred until the machine is live again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetFlushHold (bool isHeld)
+{
+    bool  wasHeld = m_bays.IsFlushHeld();
+
+
+
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_bays.SetFlushHold (isHeld);
+
+    if (isHeld && !wasHeld)
+    {
+        m_flusher.DeferCopyReports();
+    }
+    else if (!isHeld && wasHeld)
+    {
+        m_flusher.ResumeCopyReports();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::IsFlushHeld
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskImageStore::IsFlushHeld() const
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    return m_bays.IsFlushHeld();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::GetFlushHold
+//
+//  The flag itself, for the hard disk and 3.5-inch drives. Only the thread that
+//  has the store's token reads it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::shared_ptr<const bool> DiskImageStore::GetFlushHold() const
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    return m_bays.GetFlushHold();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::SetReplaying / IsReplaying
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetReplaying (bool isReplaying)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_bays.SetReplaying (isReplaying);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::IsReplaying
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskImageStore::IsReplaying() const
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    return m_bays.IsReplaying();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::SetMediaRetention and the retained media
+//
+//  Forward to RetainedMedia.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetMediaRetention (bool isOn)
+{
+    m_media.SetMediaRetention (isOn);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::IsRetainingMedia
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskImageStore::IsRetainingMedia() const
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    return m_media.IsRetaining();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::GetRetainedMediaCount
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t DiskImageStore::GetRetainedMediaCount() const
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    return m_media.GetRetainedCount();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::CanSeatMedia
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskImageStore::CanSeatMedia (int slot, int drive, uint64_t mediaId) const
+{
+    return m_media.CanSeatMedia (slot, drive, mediaId);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::SeatMedia
+//
+//  When this takes a disk out of the bay and its guest copy has no report, the
+//  copy is reported, with the bay's disk in the text once the machine is live.
+//  The retained disk has no record of the copy, so there is one report.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskImageStore::SeatMedia (int slot, int drive, uint64_t mediaId, bool & outChanged)
+{
+    HRESULT   hr           = S_OK;
+    bool      isValid      = DiskBayTable::IsValidBay (slot, drive);
+    bool      isUnreported = isValid && m_bays.GetBay (slot, drive).sharedState.IsCopyUnreported();
+    uint64_t  imageId      = 0;
+    string    original;
+    string    copy;
+
+
+
+    if (isUnreported)
+    {
+        original = m_bays.GetBay (slot, drive).path;
+        copy     = m_bays.GetBay (slot, drive).sharedState.GetPreservedPath();
+        imageId  = m_bays.GetMountedImageId (slot, drive);
+    }
+
+    hr = m_media.SeatMedia (slot, drive, mediaId, outChanged);
+    CHR (hr);
+
+    if (outChanged && isUnreported)
+    {
+        m_flusher.ReportMovedCopy (slot, drive, original, copy, imageId);
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::ReportSeatedMedia
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::ReportSeatedMedia (int slot, int drive, uint64_t previousMediaId)
+{
+    m_media.ReportSeatedMedia (slot, drive, previousMediaId);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::PruneRetainedMedia
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::PruneRetainedMedia (uint64_t oldestPosition)
+{
+    m_media.PruneRetainedMedia (oldestPosition);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::SetPositionSource
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetPositionSource (const uint64_t * source)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_media.SetPositionSource (source);
+    m_hooks.position = source;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::GetPosition
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t DiskImageStore::GetPosition() const
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    return m_media.GetPosition();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::SetMediaChangeListener
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetMediaChangeListener (std::function<void()> listener)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_bays.SetMediaChangeListener (std::move (listener));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::NotifyMediaChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::NotifyMediaChanged() const
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_bays.NotifyMediaChanged();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::GetWriteEndQueue
+//
+////////////////////////////////////////////////////////////////////////////////
+
+WriteEndQueue & DiskImageStore::GetWriteEndQueue()
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    return m_writeEnds;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::GetFlusher / GetSalvager / GetChangeActions /
+//  GetChangeMonitor
+//
+//  Each component checks the store's token in its members.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiskFlusher & DiskImageStore::GetFlusher()
+{
+    return m_flusher;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::GetSalvager
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiskSalvager & DiskImageStore::GetSalvager()
+{
+    return m_salvager;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::GetChangeActions
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ExternalChangeActions & DiskImageStore::GetChangeActions()
+{
+    return m_changeActions;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::GetChangeMonitor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ExternalChangeMonitor & DiskImageStore::GetChangeMonitor()
+{
+    return m_changeMonitor;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::GetViewerMediaId
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t DiskImageStore::GetViewerMediaId (int slot, int drive) const
+{
+    return DiskBayTable::IsValidBay (slot, drive) ? m_bays.GetBay (slot, drive).mediaId : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::SetDriveAttached / IsDriveAttached
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetDriveAttached (int slot, int drive, bool attached)
+{
+    m_bays.SetDriveAttached (slot, drive, attached);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::IsDriveAttached
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskImageStore::IsDriveAttached (int slot, int drive) const
+{
+    return m_bays.IsDriveAttached (slot, drive);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::IsSalvageOffered
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskImageStore::IsSalvageOffered (int slot, int drive) const
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    if (!DiskBayTable::IsValidBay (slot, drive))
+    {
+        return false;
+    }
+
+    return m_bays.GetBay (slot, drive).salvageOffered;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::NoteStateRestored
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::NoteStateRestored (int slot, int drive)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    if (DiskBayTable::IsValidBay (slot, drive) && m_bays.GetBay (slot, drive).image != nullptr)
+    {
+        EmitBayChange (slot, drive, BayChange::Restored);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::GetStatusGeneration / MarkStatusChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t DiskImageStore::GetStatusGeneration() const
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    return m_bays.GetStatusGeneration();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::MarkStatusChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::MarkStatusChanged()
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_bays.MarkStatusChanged();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::SetUserWriteProtectFlag / SetFileWriteProtect
+//
+//  Nothing is saved: unsaved writes remain in the image when the user's
+//  setting turns on.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetUserWriteProtectFlag (int slot, int drive, bool isProtected)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_bays.SetUserWriteProtectFlag (slot, drive, isProtected);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::SetFileWriteProtect
+//
+//  The guest's next write goes to the disk or not by this state, so reverse
+//  execution needs a new state in its history as a media change.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetFileWriteProtect (int slot, int drive, bool isReadOnly, bool hasNoPermission)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    if (m_bays.SetFileWriteProtect (slot, drive, isReadOnly, hasNoPermission))
+    {
+        m_bays.NotifyMediaChanged();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::SetIoQueue / DrainIo / GetIoQueue
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetIoQueue (IDiskIoQueue * queue)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_clientWork.SetTarget ((queue != nullptr) ? *queue : m_inlineQueue);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::DrainIo
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::DrainIo()
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_hooks.ioQueue->DrainCompletions();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::GetIoQueue
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IDiskIoQueue & DiskImageStore::GetIoQueue()
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    return *m_hooks.ioQueue;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore's hook setters
+//
+//  One per field of DiskStoreHooks.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetFlushSink (DiskStoreHooks::FlushSink sink)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_hooks.flushSink = std::move (sink);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::SetImageReader
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetImageReader (DiskStoreHooks::ImageReader reader)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_hooks.imageReader = std::move (reader);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::SetIdentityReader
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetIdentityReader (DiskStoreHooks::IdentityReader reader)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_hooks.identityReader = std::move (reader);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::SetImageWatcher
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetImageWatcher (IImageWatcher * watcher)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_hooks.watcher = watcher;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::SetFileIo
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetFileIo (IDiskFileIo * fileIo)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_hooks.fileIo = fileIo;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::SetFileBacked
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetFileBacked (bool isFileBacked)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_hooks.isFileBacked = isFileBacked;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::SetMachineName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetMachineName (const string & name)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_hooks.machineName = name;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::SetMachineRestartCallback
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetMachineRestartCallback (std::function<void()> cb)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_hooks.restartCallback = std::move (cb);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::SetChangeReportSink
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetChangeReportSink (DiskStoreHooks::ReportSink sink)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_hooks.reportSink = std::move (sink);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::SetAskSink
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetAskSink (DiskStoreHooks::AskSink sink)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_hooks.askSink = std::move (sink);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::SetRescueSink
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetRescueSink (DiskStoreHooks::RescueSink sink)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_hooks.rescueSink = std::move (sink);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::SetBayChangeSink
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetBayChangeSink (DiskStoreHooks::BayChangeSink sink)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_hooks.bayChangeSink = std::move (sink);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::SetBayMovedSink
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetBayMovedSink (DiskStoreHooks::BayMovedSink sink)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_hooks.bayMovedSink = std::move (sink);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::SetQuestionOverSink
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetQuestionOverSink (DiskStoreHooks::QuestionOver sink)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_hooks.questionOverSink = std::move (sink);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::SetInsertSink
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetInsertSink (DiskStoreHooks::InsertSink sink)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_hooks.insertSink = std::move (sink);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::SetDriveWriting
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetDriveWriting (DiskStoreHooks::DriveWriting isDriveWriting)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_hooks.isDriveWriting = std::move (isDriveWriting);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::SetDecisionSink
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetDecisionSink (DiskStoreHooks::DecisionSink sink)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_hooks.decisionSink = std::move (sink);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::SetClock
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetClock (std::function<int64_t()> clock)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_hooks.clock = std::move (clock);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::SetTimestampSource
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetTimestampSource (std::function<time_t()> source)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_hooks.timestamp = std::move (source);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::EmitBayChange
+//
+//  Tells the shell a bay's disk changed.
+//
+//  EVERY MUTATION PATH ENDS HERE. Mount, user eject, pick-up, lost file -- the
+//  door and its sounds are lit from this one call, so a new path that moves a
+//  disk cannot forget to. A null sink is a headless or test session with no
+//  drive on screen, and does nothing.
+//
+//  The bay's viewer medium moves on with every change but the disk leaving
+//  the drive for an eject's save and coming back: the disk is the same one.
+//  With another disk in the drive, or none, an infobar about it is over.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::EmitBayChange (int slot, int drive, BayChange change)
+{
+    bool  isSameDisk = change == BayChange::OutOfDrive || change == BayChange::BackInDrive;
+
+
+
+    if (DiskBayTable::IsValidBay (slot, drive) && !isSameDisk)
+    {
+        m_bays.GetBay (slot, drive).mediaId = m_bays.TakeNextMediaId();
+    }
+
+    if (!isSameDisk && change != BayChange::Restored && m_hooks.questionOverSink)
+    {
+        m_hooks.questionOverSink (slot, drive);
+    }
+
+    if (m_hooks.bayChangeSink)
+    {
+        m_hooks.bayChangeSink (slot, drive, change);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::WaitForIo
+//
+//  For a caller that uses a result before it returns. With the inline queue
+//  the work is done; with a threaded one the store's thread drains until it
+//  is, for at most s_kSyncIoTimeoutMs.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskImageStore::WaitForIo (const bool & isDone)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    if (!isDone)
+    {
+        hr = m_hooks.ioQueue->WaitUntil ([&isDone] () { return isDone; }, s_kSyncIoTimeoutMs);
+        CHR (hr);
+    }
+
+    CBREx (isDone, HRESULT_FROM_WIN32 (ERROR_TIMEOUT));
+
+Error:
+    return hr;
+}

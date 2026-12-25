@@ -149,9 +149,10 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ResourceCompile Include="..\UnitTest\EmuTests\DemoAssets.rc" />
+    <ResourceCompile Include="..\UnitTest\EmuTests\MachineConfigs.rc" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="..\UnitTest\Pch.cpp">
+    <ClCompile Include="Pch.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'">Create</PrecompiledHeader>
@@ -161,6 +162,7 @@
     <ClCompile Include="..\UnitTest\EmuTests\TapeRomLoadTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\TapeTestEncoder.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\DemoAssets.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ConsoleBeamBreakTests.cpp" />
     <ClCompile Include="..\UnitTest\EhmTestHelper.cpp" />
     <ClCompile Include="..\UnitTest\ModuleSetup.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\JoyportMachineTests.cpp" />
@@ -194,15 +196,20 @@
     <ClCompile Include="..\UnitTest\CassoLink\PromptProbeTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\CassoLinkSuperSerialTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\CassoLinkOldApplesTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\OldAppleResetTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\CassoLinkSccTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\CaptureCardDosTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\CapturedTrackTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\EmulatedCaptureTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\SerialLoaderTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\SessionDeadlineTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\ShimTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\CassoLinkNetworkTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\SiderLinkTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\UniDiskLinkTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\UthernetBlockTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\UthernetProgramTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\UthernetVirtualDriveTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\OpenAppleResetTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\GuestSession.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\SuperSerialCardMachineTests.cpp" />
@@ -229,15 +236,18 @@
     <ClCompile Include="..\UnitTest\EmuTests\GuestStartupProgramTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\BlankProDosBootTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\Apple2cClosedAppleResetTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\Apple2cSelfTestTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\Apple2cPlusMachineTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\Apple2cMemoryExpansionTests.cpp" />
     <ClCompile Include="..\UnitTest\Floppy35Tests\DiskPortPowerOnTests.cpp" />
     <ClCompile Include="..\UnitTest\BlockDeviceTests\HardDiskMachineTests.cpp" />
     <ClCompile Include="..\UnitTest\BlockDeviceTests\CardBootTests.cpp" />
+    <ClCompile Include="..\UnitTest\BlockDeviceTests\ScsiProDosTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\ProDosGuestTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoExplorer\A2PicoCardTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\GameBootTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\DiskWritePathTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\GuestWriteFixtures.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\FiveAndThreeGuestReadTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\GuestFluxTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\GuestInspectorEditTests.cpp" />
@@ -247,6 +257,10 @@
     <ClCompile Include="..\UnitTest\EmuTests\EmbeddedMachineJson.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\Machines\MachineModelTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\TestMachine.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\FixtureRomSource.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\InlineWorkQueue.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ThreadAllocationCounter.cpp" />
+    <ClCompile Include="..\UnitTest\TestSystemState.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\MachineHostLifecycleTests.cpp" />
     <ClCompile Include="..\UnitTest\NetworkTests\FakeHostSocket.cpp" />
     <ClCompile Include="..\UnitTest\NetworkTests\FakeHostNetwork.cpp" />
@@ -260,8 +274,74 @@
     <ClCompile Include="..\UnitTest\EmuTests\CrossFormatBootTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\TrackMeasuresProgramTests.cpp" />
     <ClCompile Include="..\UnitTest\DiskCheck\BootProbeRunTests.cpp" />
+    <ClCompile Include="..\UnitTest\DiskCheck\ExplorerBootWorkerRunTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\FileMapTestImages.cpp" />
+    <ClCompile Include="..\UnitTest\Inspector\RepairFixtures.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\MachineBootTests.cpp" />
     <ClCompile Include="..\UnitTest\BlockDeviceTests\SiderBootTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\AutoStateShellTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\StateLoadOrderTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\RestartKeyShellTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ConsoleStopLineTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\RewoundSwapTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\RewoundReplayTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\RewoundLostWriteTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\DeployImageSaveTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\RewoundCommandTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\RewoundInspectorTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\RewoundStateTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\UnreachableLiveTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\DebugEventLogsTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\DebugEventRebuildTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\DiskHistoryTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\DiskProtectionHistoryTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\FrameTimingTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\HeatChannelHistoryTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\HeatHistoryTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\HeldInputReadTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\HistoryScratchPictureTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\HistorySeekCostTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\HistoryThumbnailCostTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\HistoryTraceTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\KeyframeCaptureTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\KeyframeQueueSeekTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\MachineHostStateTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\MachineRebootTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\MachineRunCostTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\MachineStateFileTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\MachineStateGoldenTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\MemoryExpansionHistoryTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ObserverSlotTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ProfileHistoryTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\RecordingBufferTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ReplayOutputGateTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ReplayStopTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ReverseBasicBreakpointTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ReverseClockTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ReverseCommandTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ReverseContinueSpeedTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ReverseDebuggerEditTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ReverseDiskBreakpointTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ReverseHostTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ReverseNoCallerTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ReversePowerCycleReplayTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ReverseReplayTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ReverseSerialTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ReverseSessionStopTestTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ReverseStepOutSeekTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ReverseThunderClockTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\SecondDiskCardHistoryTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\SharedCheckpointTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\SliceInputSampleTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\TraceHistoryTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\VideoScannerFloatingBusTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\MidScreenReplayTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\MidScreenVideoModeTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\WrittenPageTests.cpp" />
+    <ClCompile Include="..\UnitTest\Floppy35Tests\Floppy35HistoryTests.cpp" />
+    <ClCompile Include="..\UnitTest\UiTests\CpuManagerPauseTests.cpp" />
+    <ClCompile Include="..\UnitTest\BlockDeviceTests\HardDiskAttachTests.cpp" />
+    <ClCompile Include="..\UnitTest\BlockDeviceTests\SiderWareTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Ehm\Ehm.vcxproj">

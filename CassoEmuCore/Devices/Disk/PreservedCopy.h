@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+class IDiskFileIo;
+
 
 
 
@@ -61,4 +63,12 @@ public:
     //  in front of the machine, matching what their clock said when the
     //  conflict happened.
     static std::string  MakeStamp (time_t when);
+
+    //  The first path MakePath makes for the time now that no file has, with
+    //  `extension` in place of the image's. An image inside another file goes
+    //  beside that file. The path is UTF-8.
+    static HRESULT  FindPathBeside (IDiskFileIo       & fileIo,
+                                    const std::string & imagePath,
+                                    const std::string & extension,
+                                    std::string       & outPath);
 };

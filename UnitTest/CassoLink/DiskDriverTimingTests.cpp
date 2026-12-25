@@ -113,8 +113,6 @@ public:
             AssertSucceeded (fixtures.OpenFixture ("CassoExplorer/dos33.dsk", bytes));
             dos.assign (bytes.begin(), bytes.end());
 
-            machine.SetVideoTiming (std::make_unique<VideoTiming>());
-            machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
             machine.PowerCycle();
 
             AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "", DiskFormat::Dsk, dos));
@@ -125,7 +123,7 @@ public:
             machine.GetMemoryBus().AddDevice (log.get());
 
             InProcessByteStream::CreateVirtualPair (machineEnd, pcEnd);
-            Assert::AreEqual (S_OK, machine.AttachSerialStream (2, machineEnd));
+            Assert::AreEqual (S_OK, machine.GetConnectors().AttachSerialStream (2, machineEnd));
 
             host = std::make_unique<CassoLinkHost> (std::make_shared<SteppedByteStream> (machine, pcEnd), folder, [] () { return std::array<Byte, 4> {}; });
 

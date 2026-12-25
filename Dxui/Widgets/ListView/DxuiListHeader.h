@@ -56,6 +56,22 @@ public:
 
     static constexpr int  s_kChevronDip = 16;
 
+    //  Whether a heading has the funnel a host's filter draws on a column
+    //  that isn't filterable, and whether the sort chevron fits above the
+    //  titles. A header set shorter than the default has it at the right
+    //  end of the heading instead, left of any funnel.
+    bool  HasFunnel        (size_t column) const;
+    bool  IsSortAboveTitle () const;
+
+    //  The width a funnel takes, with room on its left; the width a sort
+    //  chevron at a heading's right end takes; the space above a centered
+    //  title that a chevron over it takes; and a title's line height as a
+    //  share of its font.
+    static constexpr float  s_kFilterGlyphDip = 12.0f;
+    static constexpr float  s_kSortGlyphDip   = 10.0f;
+    static constexpr float  s_kSortAboveDip   = 8.0f;
+    static constexpr float  s_kTitleLineEm    = 1.3f;
+
     //  File Explorer's box in the name column's header, with item check
     //  boxes, that selects every row or none. Its rect is from the header's
     //  top left, in the column starting at colLeftPx.

@@ -6,6 +6,9 @@
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 
+static constexpr HRESULT  s_kDiskFull = HRESULT_FROM_WIN32 (ERROR_DISK_FULL);
+
+
 
 
 
@@ -13,31 +16,14 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  ExternalChangePolicyTests
 //
-//  The whole decision surface, swept in both directions.
-//
-//  BOTH DIRECTIONS IS THE POINT AND NOT A FLOURISH. Sweeping the inputs and
-//  checking each outcome proves every row present is right; sweeping the
-//  OUTCOMES and checking which inputs produce them is what catches a row that
-//  is missing. A table swept one way hides exactly the case nobody wrote.
+//  The text of the prompts about a changed file. BayPolicyTests has the choice
+//  of what to do about one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 TEST_CLASS (ExternalChangePolicyTests)
 {
 public:
-
-    using Situation = ExternalChangePolicy::Situation;
-
-    static Situation  Seen()
-    {
-        Situation  situation;
-
-        situation.changeSeen = true;
-
-        return situation;
-    }
-
-
 
     //  How many times a message prints something. The interesting property
     //  of these strings is repetition, so counting is what the tests assert
@@ -56,205 +42,6 @@ public:
         }
 
         return found;
-    }
-
-
-
-    static const wchar_t *  NameOf (ChangeAction action)
-    {
-        switch (action)
-        {
-        case ChangeAction::Ignore:        return L"Ignore";
-        case ChangeAction::ReloadInPlace: return L"ReloadInPlace";
-        case ChangeAction::Restart:       return L"Restart";
-        case ChangeAction::Ask:           return L"Ask";
-        case ChangeAction::Conflict:      return L"Conflict";
-        case ChangeAction::Unusable:      return L"Unusable";
-        case ChangeAction::KeepHeld:      return L"KeepHeld";
-        case ChangeAction::Discard:       return L"Discard";
-        case ChangeAction::PreserveCopy:  return L"PreserveCopy";
-        }
-
-        return L"(unnamed)";
-    }
-
-
-
-    static void  AssertDecides (const Situation & situation, ChangeAction expected)
-    {
-        ChangeAction  actual = ExternalChangePolicy::Decide (situation);
-
-        Assert::IsTrue (actual == expected,
-                        (std::wstring (L"expected ") + NameOf (expected)
-                                                     + L", got " + NameOf (actual)).c_str());
-    }
-
-
-
-    TEST_METHOD (NoChangeSeenDecidesNothing)
-    {
-        Situation  situation;
-
-
-
-        //  Every other field is at its default and none of them matter: with
-        //  nothing seen there is no question to answer.
-        AssertDecides (situation, ChangeAction::Ignore);
-    }
-
-
-
-    TEST_METHOD (EveryIntentOnACleanImage)
-    {
-        struct Row
-        {
-            ExternalChangeIntent  intent;
-            ChangeAction          expected;
-        };
-
-        //  Three intents, three rows, no second axis. The stored fallback that
-        //  used to multiply this by three is gone: a writer that can speak says
-        //  what it meant, and one that cannot leaves the question to a person.
-        const Row  rows[] =
-        {
-            { ExternalChangeIntent::ReloadInPlace, ChangeAction::ReloadInPlace },
-            { ExternalChangeIntent::Restart,       ChangeAction::Restart },
-            { ExternalChangeIntent::Unstated,      ChangeAction::Ask },
-        };
-
-
-
-        for (const Row & row : rows)
-        {
-            Situation  situation = Seen();
-
-            situation.intent = row.intent;
-
-            AssertDecides (situation, row.expected);
-        }
-    }
-
-
-
-    TEST_METHOD (AConflictOutranksEveryStatedIntent)
-    {
-        //  The rule the whole feature exists for: an intent says how the guest
-        //  continues, and never that work may be discarded. If this row ever
-        //  moves below the intent test, `--on-change reload` silently throws
-        //  away the guest's unsaved writes.
-        const ExternalChangeIntent  intents[] = { ExternalChangeIntent::Unstated,
-                                          ExternalChangeIntent::ReloadInPlace,
-                                          ExternalChangeIntent::Restart };
-
-
-
-        for (ExternalChangeIntent intent : intents)
-        {
-            Situation  situation = Seen();
-
-            situation.guestDirty = true;
-            situation.intent     = intent;
-
-            AssertDecides (situation, ChangeAction::Conflict);
-        }
-    }
-
-
-
-    TEST_METHOD (UnusableOutranksTheConflictAndEverythingUnderIt)
-    {
-        const ExternalChangeIntent  intents[] = { ExternalChangeIntent::Unstated,
-                                          ExternalChangeIntent::ReloadInPlace,
-                                          ExternalChangeIntent::Restart };
-
-
-
-        for (ExternalChangeIntent intent : intents)
-        {
-            Situation  situation = Seen();
-
-            situation.usable     = false;
-            situation.guestDirty = true;
-            situation.intent     = intent;
-
-            //  There is nothing to reload, so what the guest has written is
-            //  not yet the question.
-            AssertDecides (situation, ChangeAction::Unusable);
-        }
-    }
-
-
-
-    TEST_METHOD (EveryOutcomeThePolicyCanReachIsReachedByAKnownSituation)
-    {
-        //  The reverse sweep. For each outcome the policy is capable of
-        //  producing, name the situation that produces it -- which is what
-        //  catches a row nobody wrote, as opposed to a row written wrongly.
-        struct Reach
-        {
-            ChangeAction  outcome;
-            Situation     situation;
-        };
-
-        std::vector<Reach>  reaches;
-        Situation           situation;
-
-
-
-        reaches.push_back (Reach { ChangeAction::Ignore, Situation() });
-
-        situation        = Seen();
-        situation.usable = false;
-        reaches.push_back (Reach { ChangeAction::Unusable, situation });
-
-        situation            = Seen();
-        situation.guestDirty = true;
-        reaches.push_back (Reach { ChangeAction::Conflict, situation });
-
-        situation        = Seen();
-        situation.intent = ExternalChangeIntent::ReloadInPlace;
-        reaches.push_back (Reach { ChangeAction::ReloadInPlace, situation });
-
-        situation        = Seen();
-        situation.intent = ExternalChangeIntent::Restart;
-        reaches.push_back (Reach { ChangeAction::Restart, situation });
-
-        situation = Seen();
-        reaches.push_back (Reach { ChangeAction::Ask, situation });
-
-        for (const Reach & reach : reaches)
-        {
-            AssertDecides (reach.situation, reach.outcome);
-        }
-
-        //  KeepHeld, PreserveCopy and Discard are answers a person gives,
-        //  never outcomes the policy reaches on its own. Asserted so that
-        //  making one of them reachable from a rule has to be a deliberate
-        //  edit here.
-        for (const Reach & reach : reaches)
-        {
-            Assert::IsTrue (reach.outcome != ChangeAction::KeepHeld
-                         && reach.outcome != ChangeAction::PreserveCopy
-                         && reach.outcome != ChangeAction::Discard,
-                            L"these are answers, not decisions");
-        }
-    }
-
-
-
-    TEST_METHOD (AConflictIsNoLongerAQuestion)
-    {
-        //  It was one. Both versions survive whatever happens now, so there is
-        //  no wrong answer to protect the user from -- only a fact to report.
-        Assert::IsFalse (ExternalChangePolicy::NeedsAnAnswer (ChangeAction::Conflict));
-
-        Assert::IsTrue  (ExternalChangePolicy::NeedsAnAnswer (ChangeAction::Ask));
-        Assert::IsTrue  (ExternalChangePolicy::NeedsAnAnswer (ChangeAction::Unusable));
-        Assert::IsTrue  (ExternalChangePolicy::NeedsAnAnswer (ChangeAction::Deleted));
-
-        Assert::IsFalse (ExternalChangePolicy::NeedsAnAnswer (ChangeAction::Ignore));
-        Assert::IsFalse (ExternalChangePolicy::NeedsAnAnswer (ChangeAction::ReloadInPlace));
-        Assert::IsFalse (ExternalChangePolicy::NeedsAnAnswer (ChangeAction::Restart));
     }
 
 
@@ -640,6 +427,7 @@ public:
     {
         const ChangePrompt  bar[] = {
             ChangePrompt::ComposeConflictReport ("Work.dsk", 0, "Work.x.dsk"),
+            ChangePrompt::ComposeConflictReport ("Work.dsk", 0, "Work.x.dsk", false),
             ChangePrompt::ComposeReloadReport ("Work.dsk", 0, false, "Apple //e",
                                                ChangeAuthor::CassoCli, "Work.x.dsk", true),
             ChangePrompt::ComposeReloadReport ("Work.dsk", 0, true, "Apple //e",
@@ -941,6 +729,67 @@ public:
 
 
 
+    //  The question after a state is loaded. Only a hard disk's has the
+    //  restart, and the copy is either written or not.
+    TEST_METHOD (TheQuestionAfterALoadHasTheFileTheDriveAndTheCopy)
+    {
+        ChangePrompt  hard   = ChangePrompt::ComposeQuestion (L"Work.hdv", L"ProFile",     true,  L"",          false, ChangeFound::OnStateLoad);
+        ChangePrompt  floppy = ChangePrompt::ComposeQuestion (L"Work.po",  L"UniDisk 3.5", false, L"Work.x.po", true,  ChangeFound::OnStateLoad);
+
+
+
+        Assert::AreEqual (std::wstring (L"This disk's file changed after the state was saved."
+                                        L"\n\nWork.hdv (ProFile)"
+                                        L"\n\nInsert the modified disk to use the other program's version. This restarts the machine."
+                                        L"\n\nKeep your current version to continue using the disk as it is. It will be saved to a new file so that it doesn't conflict with the modified file."),
+                          hard.message);
+        Assert::AreEqual (std::wstring (L"This disk's file changed after the state was saved."
+                                        L"\n\nWork.po (UniDisk 3.5)"
+                                        L"\n\nYour disk has been renamed to Work.x.po."
+                                        L"\n\nInsert the modified disk to use the other program's version."
+                                        L"\n\nKeep your current version to continue using the disk as it is."),
+                          floppy.message);
+
+        for (const ChangePrompt & prompt : { hard, floppy })
+        {
+            Assert::AreEqual ((size_t) 2, prompt.answers.size());
+            Assert::IsTrue   (prompt.answers[prompt.safeAnswer].action == ChangeAction::KeepHeld);
+        }
+    }
+
+
+    TEST_METHOD (TheWarningAboutPartsOfTheModifiedFileIsLast)
+    {
+        ChangePrompt  prompt = ChangePrompt::ComposeQuestion (L"Work.hdv", L"ProFile", true, L"", false, ChangeFound::WhileRunning);
+        std::wstring  before = prompt.message;
+
+
+
+        prompt.AddMixedWarning();
+
+        Assert::AreEqual (before + L"\n\nSome of this disk couldn't be read before the change, so your current version can have parts of the modified file.", prompt.message);
+    }
+
+
+    //  Only the first line depends on when the change was found.
+    TEST_METHOD (TheQuestionWhileRunningDiffersOnlyInItsFirstLine)
+    {
+        const std::wstring  kRunning = L"Another program modified this disk while it was mounted in Casso:";
+        const std::wstring  kLoaded  = L"This disk's file changed after the state was saved.";
+        ChangePrompt        running  = ChangePrompt::Compose ("Work.dsk", 1, ChangeAction::Ask, "Work.x.dsk", false);
+        ChangePrompt        loaded   = ChangePrompt::Compose ("Work.dsk", 1, ChangeAction::Ask, "Work.x.dsk", false, ChangeFound::OnStateLoad);
+        std::wstring        rest     = L"\n\nWork.dsk (Drive 2)"
+                                       L"\n\nInsert the modified disk to use the other program's version."
+                                       L"\n\nKeep your current version to continue using the disk as it is. It will be renamed to Work.x.dsk so that it doesn't conflict with the modified file.";
+
+
+
+        Assert::AreEqual (kRunning + rest, running.message);
+        Assert::AreEqual (kLoaded  + rest, loaded.message);
+        Assert::AreEqual (running.title, loaded.title);
+    }
+
+
     //  EVERY PROMPT'S SAFE ANSWER COSTS THE USER NOTHING. It is what Enter and
     //  the close box take, and taking it to be the last answer everywhere
     //  meant the lost-file question defaulted to Discard -- throwing away a
@@ -977,4 +826,73 @@ public:
         }
     }
 
+
+
+    //  The eject question's answers, the safe one first.
+    static void AssertEjectAnswers (const ChangePrompt & prompt)
+    {
+        Assert::AreEqual (std::wstring (L"Disk not saved"), prompt.title);
+        Assert::AreEqual ((size_t) 2, prompt.answers.size());
+        Assert::AreEqual (std::wstring (L"Save as..."), prompt.answers[0].label);
+        Assert::IsTrue   (prompt.answers[0].action == ChangeAction::PreserveCopy);
+        Assert::AreEqual (std::wstring (L"Eject and discard"), prompt.answers[1].label);
+        Assert::IsTrue   (prompt.answers[1].action == ChangeAction::Discard);
+        Assert::AreEqual ((size_t) 0, prompt.safeAnswer, L"Enter and the close box take Save as");
+    }
+
+
+
+    TEST_METHOD (ComposeSaveFailure_Unwritable_OffersSaveAsAndEjectAndDiscard)
+    {
+        HRESULT       reason   = s_kDiskFull;
+        ChangePrompt  prompt   = ChangePrompt::ComposeSaveFailure ("C:\\work\\Loader.dsk", 1, "C:\\work\\Loader.dsk",
+                                                                   reason, SaveFailureCause::Unwritable);
+        std::wstring  expected = L"Your changes to Loader.dsk could not be saved to\n\nC:\\work\\Loader.dsk\n\nError: "
+                               + ChangePrompt::DescribeError (reason)
+                               + L"\n\nThe disk is still in drive 2. Save the changes to another file before ejecting, "
+                                 L"or eject the disk and discard them.";
+
+
+
+        Assert::AreEqual (expected, prompt.message, L"the approved text");
+        AssertEjectAnswers (prompt);
+    }
+
+
+
+    TEST_METHOD (ComposeSaveFailure_Unserializable_OffersAWozCopy)
+    {
+        HRESULT       reason   = s_kDiskFull;
+        ChangePrompt  prompt   = ChangePrompt::ComposeSaveFailure ("C:\\work\\Loader.dsk", 0,
+                                                                   "C:\\work\\Loader.recovered.woz",
+                                                                   reason, SaveFailureCause::Unserializable);
+        std::wstring  expected = L"Your changes to Loader.dsk cannot be stored as a .dsk image. Casso tried to save "
+                                 L"them to Loader.recovered.woz instead, but failed: "
+                               + ChangePrompt::DescribeErrorAsSentence (reason)
+                               + L"\n\nThe disk is still in drive 1. Save a WOZ copy to another file before ejecting, "
+                                 L"or eject the disk and discard the changes.";
+
+
+
+        Assert::AreEqual (expected, prompt.message, L"the approved text");
+        Assert::IsTrue   (prompt.message.find (L"Another program") == std::wstring::npos, L"no program changed the file");
+        AssertEjectAnswers (prompt);
+    }
+
+
+    //  The question about a lost file includes the copy a save already wrote
+    //  beside it, and does not include one when none was written.
+    TEST_METHOD (ALostFileQuestionGivesTheCopyAlreadyWritten)
+    {
+        ChangePrompt  written = ChangePrompt::Compose ("C:\\disks\\Work.dsk", 0, ChangeAction::Deleted,
+                                                       "C:\\disks\\Work.preserved.dsk", true);
+        ChangePrompt  pending = ChangePrompt::Compose ("C:\\disks\\Work.dsk", 0, ChangeAction::Deleted,
+                                                       "C:\\disks\\Work.preserved.dsk", false);
+
+
+
+        Assert::IsTrue  (written.message.find (L"Work.preserved.dsk") != std::wstring::npos, written.message.c_str());
+        Assert::IsFalse (pending.message.find (L"Work.preserved.dsk") != std::wstring::npos, pending.message.c_str());
+        Assert::IsTrue  (written.answers[written.safeAnswer].action == ChangeAction::PreserveCopy, L"and Save as is the safe answer either way");
+    }
 };

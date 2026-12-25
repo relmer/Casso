@@ -16,10 +16,10 @@
 
 struct FocusStop
 {
-    enum class Kind { ToolbarEntry, Address, Tabs, Tree, List, PreviewToolbarEntry, Preview, CommandBarEntry, PickerSearch, PickerName, PickerButton };
+    enum class Kind { ToolbarEntry, Address, Tabs, Tree, List, PreviewToolbarEntry, Preview, CommandBarEntry, PickerSearch, PickerName, PickerButton, ListBar };
 
     Kind  kind  = Kind::Tree;
-    int   entry = -1;     // a toolbar entry's index; -1 for every other kind
+    int   entry = -1;     // a toolbar entry's, a picker button's or a list bar's index; -1 for every other kind
 
     bool operator== (const FocusStop & other) const { return kind == other.kind && entry == other.entry; }
 };
@@ -51,13 +51,14 @@ class FocusRing
 {
 public:
     //  The stops in Tab order, leaving out a toolbar button that cannot be
-    //  used right now and the preview while it is hidden. The preview's own
-    //  toolbar buttons come just before the preview.
+    //  used right now, and the tree and the preview while hidden. The
+    //  preview's own toolbar buttons come just before the preview.
     //  The command bar's buttons come after the address bar, as its row does.
     static std::vector<FocusStop>  BuildStops (const std::vector<bool> & toolbarEnabled,
                                                bool                      previewVisible,
                                                const std::vector<bool> & previewToolbarEnabled = {},
-                                               const std::vector<bool> & commandBarEnabled     = {});
+                                               const std::vector<bool> & commandBarEnabled     = {},
+                                               bool                      treeVisible           = true);
 
     //  The stops of a tab whose preview fills it: the tab strip, the preview's
     //  toolbar buttons and the preview.

@@ -306,7 +306,7 @@ For the cases that stay:
 | Helper | Made of | Used by |
 |---|---|---|
 | SharedBoot | One booted guest per class, with the disk under test in drive 2 or inserted after the boot. A machine snapshot would do this for every class. Master lacks one; the 045 branch adds `IMachineState` | Catalog reproduction, DOS 3.2, ProDOS file dates, DOS probe, old Apples, Sider install, Uthernet software |
-| ExtractionHashes | A committed list of path, fork, size and hash from cp2's extraction, in place of the `extracted` folder that no script creates | Archive, DOS 3.2, large volume, RDOS |
+| ExtractionHashes | A committed list of path, fork, size and hash from cp2's extraction, in place of the `extracted` folder, which `scripts/FetchCiderPressTestFiles.ps1 -Extract` creates with `cp2.exe` | Archive, DOS 3.2, large volume, RDOS |
 | MameRig | One copy of `StartMame`, the Lua script writer and the null-modem setup, unthrottled, with steps that wait for screen text and 50 ms polls | Every MAME class |
 | SiderImage | The reference drive from `SiderDefaultImage::Build` at class setup | Sider classes |
 
@@ -458,6 +458,78 @@ Checks that the moved cases dropped or changed:
 - The many-blocks write case fails at three sync groups between sectors and
   passes at six, as the old case did.
 
+### Steps 8 and 9, measured
+
+Steps 8 and 9 were done on 2026-12-23, after the `MachineTests` project was
+added with a 10-second limit for cases that run an emulated machine. Step 7
+is being done on the 058 branch, which has the virtual-time rig.
+
+The scenario suite is 68 classes and 249 regular cases. Its Debug class time
+is 786 seconds, the same as after step 6, for three reasons:
+
+- The classes changed in these steps went from 513 to 430 seconds.
+- The protected-game captures now run in Debug, on the protected tracks only.
+  They were compiled out of Debug before. That added about 67 seconds.
+- The session and wizard classes, which step 7 moves, measured 355 seconds
+  against 273 after step 6 with no change to their files. The machine was
+  busier during this run.
+
+The unit and machine suites are 13,642 cases.
+
+| Group | Result |
+|---|---|
+| Cases left over from steps 5 and 6 at 1 to 10 seconds | 24 moved to `MachineTests`, the slowest at 6.8 seconds; 16 not moved |
+| Disk command, block count, desk model, archive, Explorer contents and search | 19 moved to `UnitTest`; 39 not moved, because the registry, real files, a filter process or another program's output is the subject |
+| Boot check and thumbnail store | `ExplorerBootWorker::Check` reads through `IDiskFileIo`, and `ThumbnailStore` reads and writes through `IThumbnailFiles`. The Full Send file-system check cases moved to `MachineTests` and the thumbnail record cases to `UnitTest`. `ThumbnailStoreFileTests` is a new scenario class for the real files |
+| Fetched-disk classes | One guest boot per class (`ScenarioTests/SharedBoot.h`), the Uthernet software on an in-memory network, waits that end on a condition |
+| Real-disk classes | One image per file system in the block mode cases, parallel reads, three capture cases moved to `MachineTests` |
+
+A case whose disk, extraction folder or tool is missing now fails with a
+message in `ArchiveTests`, `Dos32Tests`, `LargeVolumeTests`, `RdosTests`,
+`PartitionTests`, `SiderChdTests`, `GameDataTests`, `BlockModeTests` and the
+boot inventory case. The extraction folder comes from
+`scripts/FetchCiderPressTestFiles.ps1 -Extract`, which needs `cp2.exe`.
+
+Checks that the cases dropped or changed:
+
+- The Full Send file-system check cases use built disks. The boot worker's
+  check is not run on the DOS 3.3 System Master or Choplifter.
+- `ExplorerBootWorker::Check` reads with `Win32DiskFileIo` in place of
+  `std::ifstream`: a cloud placeholder is downloaded, a short read is an
+  error, and a file over 4 GB is an error.
+- The DOS 3.2 cases reboot from the saved `.d13` on the ][ plus only. Kermit
+  runs on the enhanced //e only. The Uthernet software cases use no Windows
+  sockets.
+- The protected-disk boot cases stop sooner after the boot, so a loader that
+  fails late could pass.
+- The capture cases capture the protected tracks and put them back in the
+  original image. The seeds are not the read angles that once failed, since
+  those came from capturing the whole disk. Choplifter is captured whole and
+  in Release only.
+- The moved old-Apple, clock and Uthernet virtual drive cases boot DOS 3.3 or
+  ProDOS from the committed Merlin disk. The moved Sider cases use a drive
+  built by `SiderDefaultImage`.
+
+### After steps 8 and 9
+
+- `HalfTrack_WithTheWholeTracksStream_IsReadAgain_AndHasAStream` is in
+  `CassoLinkCaptureBootScenarioTests` again. It took 6.2 s alone and 10.2 s
+  on a loaded machine, over the 10-second limit of the machine tests.
+- A `SiderInstallTests` case fails when a drive image or SiderWare disk is
+  missing. The installer cases have the `OnDemand_` prefix, and
+  `CASSO_SIDER_INSTALL` is no longer read.
+- Captures in the owner's `Downloads\Casso Full Send` folder were
+  rewritten on 2026-12-22, and the hashes in `ScenarioTests/BootInventory.tsv`
+  differed for the rows of some of them. The boot check was run on each. The
+  DOS 3.2.1 master, Ultima IV disk A and `0027.woz` boot, as listed in
+  their rows. Archon D2 attempts 4 and 5 now boot to the title board, so their
+  rows changed from did-not-boot to booted.
+- `PlatterRendererTests::ZoomFromFitTo600xStaysWithinAFrame` times this
+  machine's GPU and took 1.0 s alone. It is now
+  `PlatterZoomTimingTests::OnDemand_ZoomFromFitTo600xStaysWithinAFrame` in
+  `ScenarioTests`, and it fails on a machine with no hardware device.
+- Step 7 is being done on the 058 branch.
+
 ## Cases that pass without checking anything
 
 The project rule is that a test that cannot get to its data fails. These
@@ -465,8 +537,8 @@ don't follow it.
 
 - **Missing files, logged and passed.** 13 "matches CiderPress" cases in
   `ArchiveTests`, `Dos32Tests`, `LargeVolumeTests` and `RdosTests` need
-  `UnitTest/Fixtures/CiderPress/extracted`. No script creates that folder,
-  and neither this checkout nor the main repo has it. All 12
+  `UnitTest/Fixtures/CiderPress/extracted`. `scripts/FetchCiderPressTestFiles.ps1 -Extract` creates that folder with
+  `cp2.exe`, and neither this checkout nor the main repo had it. All 12
   `SiderInstallTests`, all 5 `SiderChdTests` and most `CassoLinkSiderTests`
   return a pass without the Sider images. Seven or more `GameDataTests` and
   `VisiCalcTests` do the same without their disks.

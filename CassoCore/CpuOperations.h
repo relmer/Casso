@@ -92,6 +92,9 @@ public:
     static void StoreYAndHighByte    (Cpu & cpu, Word effectiveAddress);
     static void SetSpAndStore        (Cpu & cpu, Word effectiveAddress);
 
+    // Where those stores write, and the byte they write there.
+    static Word GetHighByteStore     (Byte value, Word effectiveAddress, Byte index, Byte & stored);
+
     // 65C02 (CMOS) operations.
     static void StoreZero             (Cpu & cpu, Word effectiveAddress);
     static void TestAndSetBits        (Cpu & cpu, Word effectiveAddress);

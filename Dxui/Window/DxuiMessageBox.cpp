@@ -5,6 +5,7 @@
 #include "Window/DxuiDialogWindow.h"
 #include "Core/IDxuiControl.h"
 #include "Core/DxuiPanel.h"
+#include "Widgets/DxuiCheckbox.h"
 #include "Render/IDxuiPainter.h"
 #include "Render/IDxuiTextRenderer.h"
 #include "Theme/IDxuiTheme.h"
@@ -46,12 +47,11 @@ static constexpr int  s_kGlyphRowDip     =  44;
 // its ink.
 static constexpr int  s_kGlyphLiftDip    =   1;
 static constexpr int  s_kLineHeightDip   =  20;
-static constexpr int  s_kCheckRowDip     =  28;   // the checkbox's row under the text
-static constexpr int  s_kCheckGapDip     =  12;   // between the text and the checkbox
 static constexpr int  s_kChromeHeightDip = 124;   // caption + button row + a margin above and below the content
 static constexpr int  s_kMinHeightDip    = 148;
 static constexpr int  s_kMaxHeightDip    = 560;
 static constexpr int  s_kWorkAreaMarginDip = 40;   // kept clear above and below a box as tall as the screen allows
+static constexpr int  s_kCheckRowDip     =  32;   // a check box under the text, with room above it
 
 
 
@@ -74,33 +74,49 @@ public:
         m_severity = severity;
     }
 
-    //  A checkbox under the text, for a box that has one.
-    void  SetCheck (const std::wstring & label, bool checked)
+    //  A check box under the text, such as a notice's box that turns it off.
+    void  SetCheck (const std::wstring & label, bool isChecked, DxuiCheckbox::ChangeFn onChange)
     {
-        m_check.SetLabel   (label);
-        m_check.SetChecked (checked);
-
-        m_hasCheck = true;
-        Adopt (m_check);
+        m_check = CreateChild<DxuiCheckbox>();
+        m_check->SetLabel    (label);
+        m_check->SetChecked  (isChecked);
+        m_check->SetOnChange (std::move (onChange));
     }
 
-    void  SetOnCheckChange (DxuiCheckbox::ChangeFn change) { m_check.SetOnChange (std::move (change)); }
+    //  The message without its ** marks, for Ctrl+C and screen readers.
+    std::wstring  GetAccessibleName() const override
+    {
+        std::wstring  name = m_text;
+        size_t        mark = name.find (L"**");
 
-    //  The text above the checkbox's row, and the row at the bottom, under
-    //  the text's column.
+
+
+        while (mark != std::wstring::npos)
+        {
+            name.erase (mark, 2);
+            mark = name.find (L"**", mark);
+        }
+
+        return name;
+    }
+
+    DxuiAccessibleRole  GetAccessibleRole() const override { return DxuiAccessibleRole::Label; }
+
     void  Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler) override
     {
-        int  textLeft = boundsPx.left + (m_severity != DxuiMessageSeverity::None ? scaler.ToPx (s_kIconColDip) + scaler.ToPx (s_kIconTextGapDip) : 0);
-        int  rowTop   = boundsPx.bottom - scaler.ToPx (s_kCheckRowDip);
+        RECT  check = boundsPx;
+
+
 
         m_bounds = boundsPx;
         m_scaler = scaler;
         SetBounds (boundsPx);
 
-        if (m_hasCheck)
+        if (m_check != nullptr)
         {
-            m_bounds.bottom = rowTop - scaler.ToPx (s_kCheckGapDip);
-            m_check.Layout (RECT { textLeft, rowTop, boundsPx.right, boundsPx.bottom }, scaler);
+            m_bounds.bottom -= scaler.ToPx (s_kCheckRowDip);
+            check.top        = m_bounds.bottom;
+            m_check->Layout (check, scaler);
         }
     }
 
@@ -183,9 +199,9 @@ true);
             IGNORE_RETURN_VALUE (hr, S_OK);
         }
 
-        if (m_hasCheck)
+        if (m_check != nullptr)
         {
-            m_check.Paint (painter, text, theme);
+            m_check->Paint (painter, text, theme);
         }
     }
 
@@ -260,13 +276,12 @@ private:
     void  LayOutRuns (IDxuiTextRenderer & text, const DxuiFontHandle & bf, float sizePx, float widthPx,
                       std::vector<DxuiPlacedTextRun> & outRuns, float & outLineH, float & outTotal) const;
 
+    DxuiCheckbox       * m_check     = nullptr;
     std::wstring         m_text;
     DxuiMessageSeverity  m_severity  = DxuiMessageSeverity::None;
     RECT                 m_bounds    = {};
     DxuiDpiScaler        m_scaler;
     int                  m_overrunPx = 0;
-    DxuiCheckbox         m_check     { L"" };
-    bool                 m_hasCheck  = false;
 };
 
 
@@ -322,9 +337,9 @@ bool DxuiMessageBoxBody::TryMeasureHeightPx (IDxuiTextRenderer & text, const IDx
         heightPx = std::max (heightPx, m_scaler.ToPx (s_kGlyphRowDip));
     }
 
-    if (m_hasCheck)
+    if (m_check != nullptr)
     {
-        heightPx += m_scaler.ToPx (s_kCheckGapDip) + m_scaler.ToPx (s_kCheckRowDip);
+        heightPx += m_scaler.ToPx (s_kCheckRowDip);
     }
 
 Error:
@@ -387,9 +402,9 @@ class DxuiMessageBoxWindow : public DxuiDialogWindow
 public:
     struct ButtonSpec
     {
-        const wchar_t *  label  = nullptr;
-        int              id     = 0;
-        bool             danger = false;
+        std::wstring  label;
+        int           id     = 0;
+        bool          danger = false;
     };
 
     // Rough (renderer-free) wrapped-line estimate for the window's first
@@ -406,8 +421,20 @@ public:
         m_buttons  = std::move (buttons);
     }
 
-    void  SetCheck (std::wstring label, bool checked) { m_checkLabel = std::move (label); m_checked = checked; }
-    bool  IsChecked() const                           { return m_checked; }
+    void  SetCheck  (const std::wstring & label, bool isChecked) { m_checkLabel = label; m_isChecked = isChecked; }
+    bool  IsChecked() const                                      { return m_isChecked; }
+
+    //  The box with its buttons, and the check box under the text when
+    //  checkLabel is given, ioChecked its state before and after.
+    static int  Run (HWND                                      owner,
+                     const IDxuiTheme                        * theme,
+                     const wchar_t                           * text,
+                     const wchar_t                           * caption,
+                     UINT                                      uType,
+                     const std::vector<DxuiMessageBoxButton>  & buttons,
+                     int                                       defaultId,
+                     const std::wstring                      * checkLabel,
+                     bool                                    * ioChecked);
 
 protected:
     void  OnCreate() override
@@ -416,15 +443,16 @@ protected:
 
         m_body->Set (m_text, m_severity);
 
+        //  The state is copied here as it changes, since the box's controls
+        //  are destroyed with its window when it closes.
         if (!m_checkLabel.empty())
         {
-            m_body->SetCheck (m_checkLabel, m_checked);
-            m_body->SetOnCheckChange ([this] (bool checked) { m_checked = checked; });
+            m_body->SetCheck (m_checkLabel, m_isChecked, [this] (bool isChecked) { m_isChecked = isChecked; });
         }
 
         for (const ButtonSpec & b : m_buttons)
         {
-            DxuiButton  * button = AddDialogButton (b.label, b.id);
+            DxuiButton  * button = AddDialogButton (b.label.c_str(), b.id);
 
             if (b.danger && button != nullptr)
             {
@@ -449,11 +477,11 @@ protected:
 
 private:
     DxuiMessageBoxBody      * m_body      = nullptr;
+    std::wstring              m_checkLabel;
+    bool                      m_isChecked = false;
     std::wstring              m_text;
     DxuiMessageSeverity       m_severity  = DxuiMessageSeverity::None;
     std::vector<ButtonSpec>   m_buttons;
-    std::wstring              m_checkLabel;
-    bool                      m_checked   = false;
 };
 
 
@@ -783,25 +811,13 @@ static HWND GetFrontWindow (HWND fallback)
 static int ShowMessageBox (HWND owner, const IDxuiTheme * theme, const wchar_t * text, const wchar_t * caption, UINT uType,
                            const std::vector<const wchar_t *> & buttonLabels, int dangerButton, const wchar_t * checkLabel, bool * ioChecked)
 {
-    using                     ButtonSpec = DxuiMessageBoxWindow::ButtonSpec;
-    DxuiMessageSeverity       severity   = DxuiMessageSeverity::None;
-    int                       defIndex   = 0;
-    int                       defaultCmd = 0;
-    int                       heightDip  = 0;
-    int                       textDip    = 0;
-    HRESULT                   hr         = S_OK;
-    int                       choice     = 0;
-    DxuiMessageBoxWindow      dlg;
-    DxuiWindow::CreateParams  params;
-    HINSTANCE                 hInst      = nullptr;
+    std::vector<DxuiMessageBoxButton>  buttons;
+    int                                defIndex  = 0;
+    std::wstring                       check     = (checkLabel != nullptr) ? checkLabel : L"";
+    bool                               isChecked = (ioChecked != nullptr) && *ioChecked;
+    int                                choice    = IDCANCEL;
 
 
-
-    std::vector<ButtonSpec>   buttons;
-    std::wstring              body       = (text != nullptr) ? text : L"";
-    std::wstring              plain      = StripRunMarks (body);
-    defaultCmd = IDOK;
-    choice = IDOK;
 
     switch (uType & MB_TYPEMASK)
     {
@@ -829,12 +845,154 @@ static int ShowMessageBox (HWND owner, const IDxuiTheme * theme, const wchar_t *
     }
 
     defIndex = (int) ((uType & MB_DEFMASK) >> 8);
+
     if (defIndex < 0 || defIndex >= (int) buttons.size())
     {
         defIndex = 0;
     }
 
-    defaultCmd = buttons[(size_t) defIndex].id;
+    choice = DxuiMessageBoxWindow::Run (owner, theme, text, caption, uType, buttons, buttons[(size_t) defIndex].id,
+                                        (checkLabel != nullptr) ? &check : nullptr, &isChecked);
+
+    if (ioChecked != nullptr)
+    {
+        *ioChecked = isChecked;
+    }
+
+    return choice;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiMessageBox (buttons)
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiMessageBox (HWND                                      owner,
+                    const IDxuiTheme                        * theme,
+                    const wchar_t                           * text,
+                    const wchar_t                           * caption,
+                    UINT                                      uType,
+                    const std::vector<DxuiMessageBoxButton>  & buttons,
+                    int                                       defaultId)
+{
+    return DxuiMessageBoxWindow::Run (owner, theme, text, caption, uType, buttons, defaultId, nullptr, nullptr);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiMessageBox (check box)
+//
+//  The box with uType's buttons, as the first form has them, and a check box
+//  under the text.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiMessageBox (HWND                 owner,
+                    const IDxuiTheme   * theme,
+                    const wchar_t      * text,
+                    const wchar_t      * caption,
+                    UINT                 uType,
+                    const std::wstring & checkLabel,
+                    bool               & ioChecked)
+{
+    std::vector<DxuiMessageBoxButton>  buttons = (uType & MB_TYPEMASK) == MB_OKCANCEL ? std::vector<DxuiMessageBoxButton> { { L"OK", IDOK }, { L"Cancel", IDCANCEL } }
+                                                                                      : std::vector<DxuiMessageBoxButton> { { L"OK", IDOK } };
+
+
+
+    return DxuiMessageBoxWindow::Run (owner, theme, text, caption, uType, buttons, IDOK, &checkLabel, &ioChecked);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiMakeMessageBoxParams
+//
+//  The box is placed when its window is created, centered on the owner, the
+//  way every other owned dialog is, and so sized in the owner's DPI rather
+//  than the system's. Moving it there after creating it at the cascade
+//  position left it sized for the cascade monitor's DPI and, with the owner
+//  minimized, measured the owner's off-screen parking spot, which the clamp
+//  turned into the corner of the primary monitor.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiWindow::CreateParams DxuiMakeMessageBoxParams (
+    HWND             owner,
+    const wchar_t  * caption,
+    int              heightDip)
+{
+    DxuiWindow::CreateParams  params;
+
+
+
+    params.title                    = (caption != nullptr) ? caption : L"";
+    params.ownerHwnd                = owner;
+    params.placement                = (owner != nullptr) ? DxuiWindowPlacement::CenteredOnOwner : DxuiWindowPlacement::Default;
+    params.initialSizeDip           = { s_kWidthDip, heightDip };
+    params.resizable                = false;
+    params.insetContentBelowCaption = true;
+    params.captionStyle             = DxuiCaptionStyle::CloseOnly;
+
+    return params;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiMessageBoxWindow::Run
+//
+//  The icon mask picks a glyph and its color; the rest of uType is unused.
+//  Without a Dxui backend the system box is used instead, and ioChecked is
+//  left as it was.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiMessageBoxWindow::Run (HWND                                      owner,
+                               const IDxuiTheme                        * theme,
+                               const wchar_t                           * text,
+                               const wchar_t                           * caption,
+                               UINT                                      uType,
+                               const std::vector<DxuiMessageBoxButton>  & buttons,
+                               int                                       defaultId,
+                               const std::wstring                      * checkLabel,
+                               bool                                    * ioChecked)
+{
+    DxuiMessageSeverity       severity   = DxuiMessageSeverity::None;
+    int                       heightDip  = 0;
+    int                       textDip    = 0;
+    HRESULT                   hr         = S_OK;
+    int                       choice     = IDCANCEL;
+    DxuiMessageBoxWindow      dlg;
+    DxuiWindow::CreateParams  params;
+    HINSTANCE                 hInst      = nullptr;
+    std::vector<ButtonSpec>   specs;
+    std::wstring              body       = (text != nullptr) ? text : L"";
+    std::wstring              plain      = StripRunMarks (body);
+    UINT                      systemType = UINT_MAX;
+    bool                      isSystem   = false;
+
+
+
+    for (const DxuiMessageBoxButton & button : buttons)
+    {
+        specs.push_back ({ button.label, button.id, button.danger });
+    }
 
     switch (uType & MB_ICONMASK)
     {
@@ -852,33 +1010,33 @@ static int ShowMessageBox (HWND owner, const IDxuiTheme * theme, const wchar_t *
                 ? reinterpret_cast<HINSTANCE> (GetWindowLongPtrW (owner, GWLP_HINSTANCE))
                 : GetModuleHandleW (nullptr);
 
-    dlg.Configure (body, severity, buttons);
+    dlg.Configure (body, severity, specs);
 
-    if (checkLabel != nullptr)
+    if (checkLabel != nullptr && ioChecked != nullptr)
     {
-        dlg.SetCheck (checkLabel, ioChecked != nullptr && *ioChecked);
+        dlg.SetCheck (*checkLabel, *ioChecked);
+        heightDip = std::min (heightDip + s_kCheckRowDip, GetMaxHeightDip (owner));
     }
 
-    params.title                    = (caption != nullptr) ? caption : L"";
-    params.hInstance                = hInst;
-    params.ownerHwnd                = owner;
-    params.initialSizeDip           = { s_kWidthDip, heightDip };
-    params.resizable                = false;
-    params.insetContentBelowCaption = true;
-    params.captionStyle             = DxuiCaptionStyle::CloseOnly;
-
-    //  Placed by its owner, the box is sized in the owner's DPI rather than
-    //  the system's, which differ on a monitor scaled unlike the primary one
-    //  or after the scale changes while Windows is running.
-    params.placement                = (owner != nullptr) ? DxuiWindowPlacement::CenteredOnOwner : DxuiWindowPlacement::Default;
+    params           = DxuiMakeMessageBoxParams (owner, caption, heightDip);
+    params.hInstance = hInst;
 
     hr = dlg.Create (params);
 
     if (FAILED (hr))
     {
         // The Dxui backend could not be created -- fall back to the system box
-        // so the caller still gets a decision rather than a silent default.
-        choice = MessageBoxW (owner, plain.c_str(), caption, uType);
+        // so the caller gets a decision rather than a silent default. A set
+        // of buttons the system box has uses that system type, and its choice
+        // is returned; any other set is OK, for the first button, and Cancel.
+        systemType = DxuiGetSystemMessageBoxType (buttons);
+        isSystem   = systemType != UINT_MAX;
+        choice     = MessageBoxW (owner, plain.c_str(), caption, (uType & ~MB_TYPEMASK) | (isSystem ? systemType : ((buttons.size() > 1) ? MB_OKCANCEL : MB_OK)));
+
+        if (!isSystem)
+        {
+            choice = (choice == IDOK && !buttons.empty()) ? buttons.front().id : IDCANCEL;
+        }
     }
     else
     {
@@ -887,7 +1045,7 @@ static int ShowMessageBox (HWND owner, const IDxuiTheme * theme, const wchar_t *
         hr = FitToClient (dlg.GetHwnd(), owner, plain, severity, theme);
         IGNORE_RETURN_VALUE (hr, S_OK);
 
-        // Center the box on its owner (Win32 MessageBox centers on the owner too),
+        // Center the box on its owner again at the height FitToClient gave it,
         // clamped to the owner's monitor work area so it never lands off-screen. The
         // window is created hidden, so this places it before ShowModalDialog shows it.
         if (owner != nullptr && dlg.GetHwnd() != nullptr)
@@ -916,7 +1074,12 @@ static int ShowMessageBox (HWND owner, const IDxuiTheme * theme, const wchar_t *
             }
         }
 
-        choice = dlg.ShowModalDialog (defaultCmd);
+        choice = dlg.ShowModalDialog (defaultId);
+
+        if (ioChecked != nullptr)
+        {
+            *ioChecked = dlg.IsChecked();
+        }
     }
 
     if (ioChecked != nullptr && checkLabel != nullptr)
@@ -925,6 +1088,46 @@ static int ShowMessageBox (HWND owner, const IDxuiTheme * theme, const wchar_t *
     }
 
     return choice;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiGetSystemMessageBoxType
+//
+////////////////////////////////////////////////////////////////////////////////
+
+UINT DxuiGetSystemMessageBoxType (const std::vector<DxuiMessageBoxButton> & buttons)
+{
+    static const std::pair<UINT, std::vector<int>>  kTypes[] =
+    {
+        { MB_OK,          { IDOK } },
+        { MB_OKCANCEL,    { IDOK, IDCANCEL } },
+        { MB_YESNO,       { IDYES, IDNO } },
+        { MB_YESNOCANCEL, { IDYES, IDNO, IDCANCEL } },
+        { MB_RETRYCANCEL, { IDRETRY, IDCANCEL } },
+    };
+    std::vector<int>  ids;
+
+
+
+    for (const DxuiMessageBoxButton & button : buttons)
+    {
+        ids.push_back (button.id);
+    }
+
+    for (const auto & [type, set] : kTypes)
+    {
+        if (set == ids)
+        {
+            return type;
+        }
+    }
+
+    return UINT_MAX;
 }
 
 

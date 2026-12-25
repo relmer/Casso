@@ -201,7 +201,7 @@ void ExplorerPreviewManager::Layout (const RECT & rect)
 
     if (m_summary->IsVisible())
     {
-        m_summary->GetScroll().SetVerticalScrollbarHidden (m_thumbnail.IsShown());
+        m_summary->SetVerticalScrollbarHidden (m_thumbnail.IsShown());
         m_summary->Layout  (content, scaler);
         m_summary->Measure (*m_context.window.GetTextRenderer(), *m_context.theme);
     }
@@ -234,11 +234,11 @@ void ExplorerPreviewManager::Layout (const RECT & rect)
         //  The details scroll away by whole lines once the thumbnail is gone.
         if (m_summary->IsVisible())
         {
-            int  lineH  = (std::max) (1, m_summary->GetLayout().GetCellHeightPx());
+            int  lineH  = (std::max) (1, m_summary->GetCellHeightPx());
             int  hidden = (std::max) (0, m_headerScroll - height);
             int  lines  = (hidden + lineH - 1) / lineH;
 
-            m_summary->GetScroll().SetVerticalScrollbarHidden (true);
+            m_summary->SetVerticalScrollbarHidden (true);
             summaryTop = lines;
 
             //  The box shrinks by the lines scrolled away, not the pixels, so
@@ -257,7 +257,7 @@ void ExplorerPreviewManager::Layout (const RECT & rect)
         //  pane's width, up to a share of the pane.
         if (m_summary->IsVisible())
         {
-            m_summary->GetScroll().SetVerticalScrollbarHidden (false);
+            m_summary->SetVerticalScrollbarHidden (false);
             summaryPx = (std::min) (m_summary->GetContentHeightPx(), (int) (content.bottom - content.top) / kSummaryShare);
         }
     }
@@ -278,7 +278,7 @@ void ExplorerPreviewManager::Layout (const RECT & rect)
         //  the height it had before.
         if (summaryTop >= 0)
         {
-            m_summary->GetScroll().SetTopLine (summaryTop);
+            m_summary->SetTopLine (summaryTop);
         }
 
         m_ruleBand  = RECT { content.left, content.top + summaryPx, content.right, content.top + summaryPx + scaler.ToPx (kRuleBandDip) };
@@ -457,12 +457,14 @@ void ExplorerPreviewManager::FillContent()
     bool                    forms    = picture && m_context.browser.GetPreviewer().GetMonitorChoice().CanTogglePictureColor();
     bool                    shell    = preview.kind == PreviewContent::Kind::Shell;
     bool                    woz      = !preview.wozPath.empty();
+    bool                    roster   = preview.rosterCharacters >= 0;
     bool                    random   = preview.recordLength > 0;
     bool                    sets     = preview.charset != Charset::Default;
     bool                    sheet    = preview.sheetForm != SheetForm::None;
     bool                    details  = visible && ((woz && preview.kind == PreviewContent::Kind::Catalog) || preview.detailsAbove) && !preview.details.empty();
     bool                    warned   = visible && (hex || picture) && (!preview.warning.empty() || !preview.fontNotes.empty());
     bool                    hadThem  = m_summary->IsVisible();
+    bool                    hasViews = !preview.viewChoices.empty();
     int                     mode     = !visible ? CassoExplorerCommands::kPreviewBarNone
                                      : hex      ? CassoExplorerCommands::kPreviewBarHex
                                      : program  ? CassoExplorerCommands::kPreviewBarListing
@@ -472,6 +474,7 @@ void ExplorerPreviewManager::FillContent()
                                      : random   ? CassoExplorerCommands::kPreviewBarRecords
                                      : sets     ? CassoExplorerCommands::kPreviewBarText
                                      : sheet    ? CassoExplorerCommands::kPreviewBarSheet
+                                     : roster   ? CassoExplorerCommands::kPreviewBarRoster
                                      : woz      ? CassoExplorerCommands::kPreviewBarWoz
                                                 : CassoExplorerCommands::kPreviewBarNone;
 
@@ -555,13 +558,23 @@ void ExplorerPreviewManager::FillContent()
         m_context.layout.RecomputeLayout();
     }
 
-    if (mode != m_barMode || !m_isBarBuilt || m_isBarExpanded != IsExpanded())
+    //  The tip of a disabled Edit characters indicates the reason.
+    if (roster)
+    {
+        std::wstring  block = m_context.commandManager.GetEditCharactersBlock();
+        std::wstring  tip   = preview.rosterIsSlots ? L"Edit the saved games on the disk" : L"Edit the characters on the disk";
+
+        m_context.commands.SetTip (CassoExplorerCommands::kEditCharacters, block.empty() ? tip : block);
+    }
+
+    if (mode != m_barMode || !m_isBarBuilt || m_isBarExpanded != IsExpanded() || m_hasBarViews != hasViews)
     {
         m_barMode       = mode;
         m_isBarBuilt    = true;
         m_isBarExpanded = IsExpanded();
+        m_hasBarViews   = hasViews;
 
-        m_toolbar->SetEntries (m_context.commands.BuildPreviewToolbarEntries (mode, m_isBarExpanded, m_find.GetSearchBox(), m_find.GetGoToBox()));
+        m_toolbar->SetEntries (m_context.commands.BuildPreviewToolbarEntries (mode, m_isBarExpanded, m_hasBarViews, m_find.GetSearchBox(), m_find.GetGoToBox()));
 
         //  The boxes go with the hex view's toolbar, and their focus with it;
         //  the variables' toolbar has the search box alone.
@@ -575,6 +588,7 @@ void ExplorerPreviewManager::FillContent()
     }
 
     //  View as lists the file's default view and the others that apply.
+    if (hasViews)
     {
         std::vector<DxuiPopupMenuItem>  views = { DxuiPopupMenuItem::ForCommand (m_context.commands.Find (CassoExplorerCommands::kViewAsDefault)) };
 
@@ -699,6 +713,39 @@ void ExplorerPreviewManager::TakeFileSystemCheck()
         m_context.layout.RecomputeLayout();
         m_context.window.Invalidate();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerPreviewManager::TakeMaps
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerPreviewManager::TakeMaps()
+{
+    PreviewMaps::Change  change = m_context.browser.GetPreviewer().TakeArrivedMaps();
+
+
+
+    if (change == PreviewMaps::Change::None)
+    {
+        return;
+    }
+
+    if (change == PreviewMaps::Change::Document)
+    {
+        m_text.Refill (m_context.browser.GetPreviewer().GetPreview());
+    }
+    else
+    {
+        m_text.UpdatePictures (m_context.browser.GetPreviewer().GetPreview());
+    }
+
+    m_context.window.Invalidate();
 }
 
 
@@ -1571,6 +1618,23 @@ bool ExplorerPreviewManager::IsArchiveLocation() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ExplorerPreviewManager::GetBarCommandIds
+//
+//  The commands on the preview's toolbar, in its order.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<int> ExplorerPreviewManager::GetBarCommandIds() const
+{
+    return CassoExplorerCommands::GetPreviewToolbarCommandIds (m_barMode, IsExpanded(), m_hasBarViews);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ExplorerPreviewManager::GetPreviewStopIndex
 //
 //  A command's place among the hex view toolbar's stops, or -1 while that
@@ -1580,7 +1644,7 @@ bool ExplorerPreviewManager::IsArchiveLocation() const
 
 int ExplorerPreviewManager::GetPreviewStopIndex (int commandId) const
 {
-    std::vector<int>  ids = CassoExplorerCommands::GetPreviewToolbarCommandIds (m_barMode, IsExpanded());
+    std::vector<int>  ids = GetBarCommandIds();
 
 
 

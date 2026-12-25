@@ -74,9 +74,11 @@ struct RawWriteArcPlan
 //  A protected disk can have data at positions less than a full track apart,
 //  as Karateka has at tracks 2 and 2.5: each is a few arcs of a turn with
 //  blank between, placed so that no arc is beside another at the same angle.
-//  A write is about three quarter tracks wide, so a whole turn written at one
-//  of those positions trims the turn written at the other. Find lists the
-//  arcs and the positions each is found at, so each can be written once.
+//  A write destroys a track a quarter or a half track away from it, except
+//  that a whole track a half track above it can survive, so two whole turns
+//  that close can't both be written. Turns three quarters of a track apart
+//  can both be read. Find lists the arcs and the positions each is found at,
+//  so each can be written once.
 //
 //  An image's positions aren't aligned to each other in angle, so an arc is
 //  matched from one position to another by its bytes, and its angle is taken

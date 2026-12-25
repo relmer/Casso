@@ -3,7 +3,9 @@
 #include "Pch.h"
 #include "Core/DxuiCommand.h"
 #include "Theme/DxuiMenuMetrics.h"
+#include "Core/DxuiEvents.h"
 #include "Core/IDxuiControl.h"
+#include "Widgets/DxuiInPlaceTip.h"
 #include "Widgets/DxuiPopupMenuTypes.h"
 #include "Widgets/DxuiPopupMenuLayout.h"
 #include "Widgets/DxuiPopupMenuPainter.h"
@@ -88,11 +90,11 @@ struct DxuiPopupMenuItem
 //  no label can reach into them. There is no fixed width and no setter for
 //  one, only a floor.
 //
-//  Up and Down skip separators and disabled rows and wrap. Right on a submenu
-//  row opens its child with the first enabled row highlighted; the pointer
-//  resting on it opens the child unhighlighted, and hovering another row of
-//  the parent closes it again. Left or Escape with a child open closes only
-//  the child. Escape on the root hides it uncommitted.
+//  Up and Down skip separators and disabled rows and wrap, unless turned
+//  off. Right on a submenu row opens its child with the first enabled row
+//  highlighted; the pointer resting on it opens the child unhighlighted, and
+//  hovering another row of the parent closes it again. Left or Escape with a
+//  child open closes only the child. Escape on the root hides it uncommitted.
 //
 //  Three callbacks. Highlight change fires on every move by pointer or key,
 //  for a caller that previews. Closed fires once per visible-to-hidden edge,
@@ -150,7 +152,8 @@ public:
     DxuiPopupMenu  ();
     ~DxuiPopupMenu () override;
 
-    void  SetTheme    (const IDxuiTheme * th)   { m_theme = th; }
+    void  SetDpi      (UINT dpi)                { m_scaler.SetDpi (dpi); RefreshMetrics(); }
+    void  SetTheme    (const IDxuiTheme * th)   { m_theme = th; if (m_child != nullptr) { m_child->SetTheme (th); } }
     void  SetOnSelect (SelectFn fn)             { m_onSelect = std::move (fn); }
 
     void  SetOnHighlightChange (SelectFn fn)    { m_onHighlight = std::move (fn); }
@@ -182,8 +185,9 @@ public:
     void  ClearColors ()                        { m_colorsSet = false; }
 
     //  Underline each row's mnemonic letter, as a menu opened from the
-    //  keyboard does.
-    void  SetShowMnemonicCues (bool show)       { m_showCues = show; }
+    //  keyboard does. An open submenu follows, as pressing Alt reaches every
+    //  level of an open menu.
+    void  SetShowMnemonicCues (bool show);
 
     //  The dimensions the menu lays out with, read from the Windows menu
     //  settings and refreshed on every DPI change. A caller that sets them
@@ -219,6 +223,13 @@ public:
     //  so the strip still sees the pointer and can swap titles on hover.
     void  SetGrabsCapture (bool grabs)          { m_grabsCapture = grabs; }
 
+    //  The next show is for display only, as in a walkthrough's
+    //  demonstration: the pointer passes through the menu to the window
+    //  under it, and only Hide closes it. A submenu it opens is the same.
+    //  The setting ends when the menu closes.
+    void  SetDisplayOnly  (bool isDisplayOnly)  { m_isDisplayOnly = isDisplayOnly; }
+    bool  IsDisplayOnly   () const              { return m_isDisplayOnly; }
+
     //  Rows half a dip shorter, as a command bar's drop-down is beside a
     //  context menu.
     void  SetCompactRows  (bool compact)        { m_compactRows = compact; RefreshMetrics(); }
@@ -237,9 +248,34 @@ public:
     //  it has no monitor.
     void  SetMaxHeightPx (int px)               { m_layout.m_maxHeightPx = (px > 0) ? px : 0; }
 
+    //  Whether a highlighted row whose label was cut has its whole label laid
+    //  over it; on unless turned off, as for a list where every row is cut.
+    void  SetCutTipShown (bool isShown)         { m_isCutTipShown = isShown; }
+
+    //  Whether Up from the first row goes to the last and Down from the last
+    //  to the first; on unless turned off, as for a list where the ends are
+    //  the oldest and newest entries.
+    void  SetWrapping    (bool isWrapping)      { m_isWrapping = isWrapping; }
+
+    //  From the menu's left edge to its labels, as laid out when it last opened.
+    int   GetLabelLeftPx () const               { return m_layout.m_labelLeftPx; }
+
+    //  The widest the menu may be, in pixels, the next time it is opened. A
+    //  label too long for it is cut off with an ellipsis, and the whole label
+    //  is drawn over its row while the highlight is on it. With zero, the
+    //  width is the content's.
+    void  SetMaxWidthPx  (int px)               { m_maxWidthPx = (px > 0) ? px : 0; }
+
+    //  The face the rows are drawn in: the UI face unless one is set.
+    void             SetFace (const wchar_t * face) { m_face = face; }
+    const wchar_t  * GetFace () const;
+
+    //  True for a row whose label is cut off to fit the menu's width.
+    bool  IsRowCut       (int index) const;
+
     int   GetScrollRow   () const               { return m_layout.m_scrollRow; }
     bool  IsScrollable   () const               { return m_layout.m_viewportPx > 0; }
-    void  ScrollByRows   (int rows) { m_layout.ScrollByRows (rows); }
+    void  ScrollByRows   (int rows)             { m_layout.ScrollByRows (rows); }
 
     void              SetPopupHost   (DxuiHwndSource * host) { m_popupHost = host; }
     DxuiHwndSource *  GetPopupHost   () const { return m_popupHost;   }
@@ -257,6 +293,9 @@ public:
                           std::vector<DxuiPopupMenuItem>   items,
                           IDxuiTextRenderer              & text,
                           const RECT                     & hostClient);
+
+    //  Rising from the anchor's top edge, scrolled to its end, so the last
+    //  row is the one nearest the anchor.
     void  ShowAbove      (const RECT                     & anchor,
                           std::vector<DxuiPopupMenuItem>   items,
                           IDxuiTextRenderer              & text,
@@ -412,6 +451,13 @@ private:
     void  DropHiddenRows      ();
     bool  OpensUpward         (int originX, int originY, int heightPx, Anchoring anchoring) const;
     int   HitTestIndex        (int x, int y) const;
+    void  FindCutRows         (IDxuiTextRenderer & text);
+    void  ShowCutTip          (int index);
+
+    //  One line for the trace: where the pointer landed, which row that
+    //  picked, and the band that row occupies -- the three numbers a
+    //  mis-aimed menu hit is settled with.
+    std::string  DescribeHit  (POINT localPx, int row) const;
 
     void  ShowCore           (int                              originX,
                               int                              originY,
@@ -423,6 +469,7 @@ private:
     void             AcquirePopup         (const RECT & anchor, Anchoring anchoring);
     void             SetHover             (int index);
     void             RefitToTypography    ();
+    void             UsePinnedText        ();
     void             ArmChild             (int index);
     void             DisarmChild          ();
     void             OpenChild            (int index, bool highlightFirst);
@@ -479,10 +526,18 @@ private:
     DxuiHwndSource     * m_popupHost        = nullptr;
     DxuiPopupHost      * m_activePopup      = nullptr;
     bool                 m_grabsCapture     = true;
+    bool                 m_isDisplayOnly    = false;
     bool                 m_compactRows      = false;
     bool                 m_acrylic          = false;   // shown with a blurred backdrop under a translucent card
     int                  m_cardPadPx        = 0;
     int                  m_minWidthPx       = 0;
+    bool                 m_isCutTipShown    = true;
+    bool                 m_isWrapping       = true;
+    int                  m_maxWidthPx       = 0;
+    const wchar_t      * m_face             = nullptr;
+    std::vector<bool>    m_cutRows;
+    DxuiInPlaceTip       m_cutTip;
+    DxuiWheelNotches     m_wheel;
     bool                 m_reopenGuard      = true;
     uint32_t             m_faceGeneration   = 0;       // the body face the rows were measured in
 

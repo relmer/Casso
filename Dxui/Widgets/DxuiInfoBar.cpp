@@ -3,12 +3,14 @@
 #include "Widgets/DxuiInfoBar.h"
 #include "Widgets/DxuiSeverityBadge.h"
 #include "Widgets/DxuiWarningBadge.h"
+#include "Core/DxuiFocusRing.h"
 #include "Core/DxuiUnicodeSymbols.h"
 #include "Core/DxuiSystemSettings.h"
 
 #include "Render/IDxuiPainter.h"
 #include "Render/IDxuiTextRenderer.h"
 #include "Theme/IDxuiTheme.h"
+#include "Window/DxuiButtonRow.h"
 
 
 
@@ -675,6 +677,11 @@ void DxuiInfoBar::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
     // reads as a notice, not a button. A warning carries its own hue rather
     // than the theme accent -- caution should not depend on what the accent
     // happens to be.
+    if (m_isOverContent)
+    {
+        painter.FillRect (left, top, width, height, theme.Background());
+    }
+
     if (m_severity == Severity::Warning)
     {
         painter.FillRect    (left, top, width, height, theme.InfoBarWarningBackground());
@@ -765,6 +772,7 @@ void DxuiInfoBar::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
 
     for (const std::unique_ptr<DxuiButton> & action : m_actions)
     {
+        action->SetFocusCueVisible (m_focusCueVisible);
         action->Paint (painter, text, theme);
     }
 
@@ -817,6 +825,217 @@ void DxuiInfoBar::SetActions (const std::vector<std::wstring> & labels)
 
         m_actions.push_back (std::move (button));
     }
+
+    UpdateFocusable();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiInfoBar::SetDismissible
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiInfoBar::SetDismissible (bool dismissible)
+{
+    m_dismissible = dismissible;
+
+    UpdateFocusable();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiInfoBar::UpdateFocusable
+//
+//  The bar is in the tab order while it has a stop. The focused stop stays in
+//  range when the actions change under it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiInfoBar::UpdateFocusable()
+{
+    m_focusable = GetStopCount() > 0;
+
+    SetFocusStop (std::min (m_focusStop, GetStopCount() - 1));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiInfoBar::SetFocusStop
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiInfoBar::SetFocusStop (int stop)
+{
+    size_t  i = 0;
+
+
+
+    m_focusStop = stop;
+
+    for (i = 0; i < m_actions.size(); i++)
+    {
+        m_actions[i]->SetFocused ((int) i == stop);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiInfoBar::PressFocusStop
+//
+//  The action's function can replace the actions, so nothing here uses the
+//  button after the click.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiInfoBar::PressFocusStop()
+{
+    if (m_focusStop < (int) m_actions.size())
+    {
+        m_actions[(size_t) m_focusStop]->Click();
+    }
+    else if (m_onDismiss)
+    {
+        m_onDismiss();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiInfoBar::OnKey
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiInfoBar::OnKey (const DxuiKeyEvent & ev)
+{
+    int   next      = m_focusStop;
+    bool  isHandled = false;
+
+
+
+    if (ev.kind != DxuiKeyEventKind::Down || ev.ctrl || ev.alt || !m_visible || m_focusStop < 0)
+    {
+        return false;
+    }
+
+    switch (ev.vk)
+    {
+    case VK_TAB:
+        next     += ev.shift ? -1 : 1;
+        isHandled = next >= 0 && next < GetStopCount();
+        break;
+
+    case VK_LEFT:
+    case VK_RIGHT:
+        next      = std::clamp (next + (ev.vk == VK_RIGHT ? 1 : -1), 0, GetStopCount() - 1);
+        isHandled = true;
+        break;
+
+    case VK_RETURN:
+    case VK_SPACE:
+        PressFocusStop();
+        return true;
+
+    case VK_ESCAPE:
+        isHandled = m_dismissible && m_onDismiss;
+
+        if (isHandled)
+        {
+            m_onDismiss();
+        }
+
+        return isHandled;
+
+    default:
+        break;
+    }
+
+    if (isHandled)
+    {
+        m_focusCueVisible = true;
+        SetFocusStop (next);
+    }
+
+    return isHandled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiInfoBar::OnFocusChanged
+//
+//  A press on a stop can set it before the bar gets the focus.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiInfoBar::OnFocusChanged (bool focused)
+{
+    if (!focused)
+    {
+        SetFocusStop (-1);
+    }
+    else if (m_focusStop < 0 && GetStopCount() > 0)
+    {
+        SetFocusStop (0);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiInfoBar::OnFocusEntered
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiInfoBar::OnFocusEntered (bool forward)
+{
+    SetFocusStop (forward ? std::min (0, GetStopCount() - 1) : GetStopCount() - 1);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiInfoBar::OnVisibilityChanged
+//
+//  A bar that is hidden loses its stop, since the focus manager drops a hidden
+//  control without a call to it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiInfoBar::OnVisibilityChanged()
+{
+    if (!m_visible)
+    {
+        SetFocusStop (-1);
+    }
 }
 
 
@@ -856,8 +1075,12 @@ float DxuiInfoBar::GetControlColumnPx (const DxuiDpiScaler & scaler) const
 
     if (!m_actions.empty() || m_dismissible)
     {
-        width = (scaler.ToPxf (m_actionWidthDip) + scaler.ToPxf (s_kActionGapDip)) * (float) m_actions.size()
-              + scaler.ToPxf (s_kEdgePadDip);
+        for (const std::unique_ptr<DxuiButton> & action : m_actions)
+        {
+            width += scaler.ToPxf (GetActionWidthDip (*action)) + scaler.ToPxf (s_kActionGapDip);
+        }
+
+        width += scaler.ToPxf (s_kEdgePadDip);
     }
 
     if (m_dismissible)
@@ -983,7 +1206,7 @@ float DxuiInfoBar::GetControlHeightPx (const DxuiDpiScaler & scaler) const
 
 void DxuiInfoBar::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 {
-    float  actionW = scaler.ToPxf (m_actionWidthDip);
+    float  actionW = 0.0f;
     float  actionH = scaler.ToPxf (s_kActionHeightDip);
     float  gap     = scaler.ToPxf (s_kActionGapDip);
     float  closeW  = scaler.ToPxf (s_kCloseBoxDip);
@@ -1018,6 +1241,8 @@ void DxuiInfoBar::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
     //  from the edge and the buttons read left to right in the order given.
     for (i = m_actions.size(); i > 0; i--)
     {
+        actionW = scaler.ToPxf (GetActionWidthDip (*m_actions[i - 1]));
+
         RECT  slot = { (LONG) (right - actionW), (LONG) (midY - actionH * 0.5f), (LONG) right, (LONG) (midY + actionH * 0.5f) };
 
         m_actions[i - 1]->Layout (slot, scaler);
@@ -1051,6 +1276,13 @@ bool DxuiInfoBar::OnMouse (const DxuiMouseEvent & ev)
     for (i = 0; i < m_actions.size() && !handled; i++)
     {
         handled = m_actions[i]->OnMouse (ev);
+
+        //  A click's function can replace the actions, so the stop is set on
+        //  the press.
+        if (handled && ev.kind == DxuiMouseEventKind::Down && m_focusStop >= 0)
+        {
+            SetFocusStop ((int) i);
+        }
     }
 
     if (!handled && m_dismissible)
@@ -1063,6 +1295,11 @@ bool DxuiInfoBar::OnMouse (const DxuiMouseEvent & ev)
         {
             m_dismissPressed = true;
             handled          = true;
+
+            if (m_focusStop >= 0)
+            {
+                SetFocusStop ((int) m_actions.size());
+            }
         }
         else if (ev.kind == DxuiMouseEventKind::Up && m_dismissPressed)
         {
@@ -1116,4 +1353,36 @@ void DxuiInfoBar::PaintCloseBox (IDxuiPainter & painter, IDxuiTextRenderer & tex
                           m_scaler.ToPxf (s_kCloseGlyphDip), kMdl2Family,
                           DxuiTextHAlign::Center, DxuiTextVAlign::Center);
     IGNORE_RETURN_VALUE (hr, S_OK);
+
+    if (m_focusStop == (int) m_actions.size() && m_focusCueVisible)
+    {
+        DxuiFocusRing::Around (painter, left, top, width, height, m_scaler, theme.FocusRing());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiInfoBar::GetActionWidthDip
+//
+//  A fixed width put a longer label such as "Show invocation" against the
+//  button's sides, so each is sized to its label as dialog buttons are.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float DxuiInfoBar::GetActionWidthDip (const DxuiButton & action) const
+{
+    float  width = (float) DxuiButtonRow::GetWidthForLabel (action.GetAccessibleName());
+
+
+
+    if (m_isActionWidthSet)
+    {
+        return m_actionWidthDip;
+    }
+
+    return (width > s_kActionWidthDip) ? width : s_kActionWidthDip;
 }

@@ -4,8 +4,10 @@
 #include "CassoLink/Session/CassoLinkCapture.h"
 #include "CassoLink/Session/CassoLinkDiskStatus.h"
 #include "CassoLink/Session/CassoLinkThirteenSector.h"
+#include "CassoLink/Session/FatTrackWrite.h"
 #include "CassoLink/Session/LinkImageSource.h"
 #include "CassoLink/Session/RawWritePass.h"
+#include "CassoLink/Session/RawWriteSpacing.h"
 #include "CassoLink/Session/RawWriteStream.h"
 #include "CassoLink/Session/TrackMeasures.h"
 #include "CassoLink/Session/TrackVerifier.h"
@@ -151,6 +153,11 @@ HRESULT CassoLinkDiskTransfer::CaptureWholeDisk (LinkOperation & operation)
         operation.message += (operation.message.empty() ? "" : " ") + std::string ("Tracks whose reads differ in length: ") + listTracks (result.unstable) + ".";
     }
 
+    if (!result.leftOut.empty())
+    {
+        operation.message += (operation.message.empty() ? "" : " ") + std::string ("Tracks that could not be read consistently and were not added to the image: ") + listTracks (result.leftOut) + ".";
+    }
+
     operation.message += (operation.message.empty() ? "" : " ") + FormatCaptureTimes (result);
     operation.summary       = MakeCaptureSummary (result);
     operation.weakPositions = result.weak;
@@ -243,6 +250,7 @@ std::vector<std::pair<std::string, std::string>> CassoLinkDiskTransfer::MakeCapt
 
     rows.push_back ({ "Tracks with weak bits",          list (result.weak) });
     rows.push_back ({ "Tracks whose reads vary in length", list (result.unstable) });
+    rows.push_back ({ "Tracks that could not be read", list (result.leftOut) });
     rows.push_back ({ "Reads",                          std::to_string (result.reads) });
     rows.push_back ({ "Stepping and reading",           FormatDuration (result.diskMs / 1000.0) });
     rows.push_back ({ "Sending",                        std::format ("{}, {} KB compressed to {} KB, at {:.1f} KB/s", FormatDuration (result.lineMs / 1000.0),
@@ -1320,40 +1328,44 @@ Error:
 //
 //  Each track is written at its position, in order, so a half or quarter
 //  track is written after the whole track before it, as a disk mastered in
-//  one pass across it was. The drive's sectors and listing are dropped
-//  after, as the disk is another one.
+//  one pass across it was. A fat track's erases and ring are written first.
+//  The drive's sectors and listing are dropped after, as the disk is another
+//  one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const std::vector<Byte> & fileBytes)
 {
-    HRESULT                             hr       = S_OK;
-    size_t                              index    = (size_t) operation.drive - 1;
-    std::vector<Byte>                   module;
-    std::vector<RawWriteTrack>          tracks;
-    std::vector<RawWriteSkip>           skipped;
-    RawWriteFit                         fit;
-    CassoLinkStatus                     status;
-    int                                 tooLong  = -1;
-    int                                 turn     = 0;
-    Byte                                gap      = 0;
-    bool                                canceled = false;
-    std::vector<int>                    wrapped;
-    std::vector<int>                    cut;
-    std::string                         arcsMessage;
-    std::string                         variedMessage;
-    std::string                         overrunMessage;
-    RawWritePass                        pass;
-    bool                                arcsFit  = true;
-    RawWriteStream                      before;
-    RawWriteFit                         fitBefore;
-    int                                 beforeAt = -1;
-    bool                                aligned  = false;
-    std::string                         line;
-    RawWriteStream                      whole;
-    RawWriteFit                         fitWhole;
-    int                                 wholeAt  = -1;
-    const RawWriteArcPlan             * piece    = nullptr;
+    HRESULT                                hr             = S_OK;
+    size_t                                 index          = (size_t) operation.drive - 1;
+    std::vector<Byte>                      module;
+    std::vector<RawWriteTrack>             tracks;
+    std::vector<RawWriteSkip>              skipped;
+    RawWriteFit                            fit;
+    CassoLinkStatus                        status;
+    int                                    tooLong        = -1;
+    int                                    turn           = 0;
+    Byte                                   gap            = 0;
+    bool                                   canceled       = false;
+    std::vector<int>                       wrapped;
+    std::vector<int>                       cut;
+    std::vector<RawWriteSpacing::Range>    close;
+    std::string                            closeMessage;
+    std::string                            variedMessage;
+    std::string                            overrunMessage;
+    std::string                            ringMessage;
+    std::string                            fatMessage;
+    RawWritePass                           pass;
+    bool                                   arcsFit        = true;
+    RawWriteStream                         before;
+    RawWriteFit                            fitBefore;
+    int                                    beforeAt       = -1;
+    bool                                   aligned        = false;
+    std::string                            line;
+    RawWriteStream                         whole;
+    RawWriteFit                            fitWhole;
+    int                                    wholeAt        = -1;
+    const RawWriteArcPlan                * piece          = nullptr;
 
 
 
@@ -1401,6 +1413,28 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
         m_session.m_sink.OnActivity (overrunMessage);
     }
 
+    ringMessage = FatTrackWrite::DescribeRings (tracks);
+
+    if (!ringMessage.empty())
+    {
+        m_session.m_sink.OnActivity (ringMessage);
+    }
+
+    RawWriteSpacing::Find (tracks, close);
+    closeMessage = RawWriteSpacing::Describe (close);
+
+    if (!closeMessage.empty())
+    {
+        m_session.m_sink.OnActivity (closeMessage);
+    }
+
+    fatMessage = FatTrackWrite::DescribeLeftOut (tracks);
+
+    if (!fatMessage.empty())
+    {
+        m_session.m_sink.OnActivity (fatMessage);
+    }
+
     for (size_t i = 0; i < tracks.size(); i++)
     {
         RawWriteTrack  & track = tracks[i];
@@ -1422,7 +1456,7 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
 
             if (!arcsFit || !track.plan->lost.empty())
             {
-                arcsMessage = std::format ("Tracks {} to {} have data closer together than this drive can write. This copy may not work.", track.plan->positions.front() / 4.0, track.plan->positions.back() / 4.0);
+                RawWriteSpacing::AddPlan (*track.plan, close);
             }
 
             if (!arcsFit)
@@ -1455,7 +1489,7 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
             continue;
         }
 
-        if (!track.stream.FitToTurn ((size_t) turn, fit))
+        if (!FatTrackWrite::FitTrack (track, (size_t) turn, fit))
         {
             if (fit.cutBytes > 0)
             {
@@ -1470,6 +1504,7 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
         //  A whole or half track is written at its source angle from the one
         //  written before it, after a marker read from that one.
         aligned = track.position % RawWritePass::kEvenPositions == 0
+                  && !FatTrackWrite::IsBandStep (track)
                   && beforeAt >= 0
                   && std::abs (track.position - beforeAt) <= RawWritePass::kMarkerReach
                   && pass.TryBuildAligned (before, fitBefore, beforeAt, track.stream, fit, track.position, (size_t) turn);
@@ -1502,6 +1537,19 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
             m_session.m_sink.OnActivity (RawWritePass::DescribeMarkerMissed (beforeAt));
         }
 
+        if (track.fatPart == FatTrackPart::Ring)
+        {
+            for (int covered = track.fatFirst; covered <= track.fatLast; covered++)
+            {
+                MarkWrittenTrack (operation, covered);
+            }
+        }
+
+        if (FatTrackWrite::IsBandStep (track))
+        {
+            continue;
+        }
+
         if (track.position % RawWritePass::kEvenPositions == 0)
         {
             before    = track.stream;
@@ -1532,7 +1580,12 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
 
         for (const RawWriteTrack & track : tracks)
         {
-            if (track.position / DiskImage::kQuarterTracksPerWholeTrack < FullSendDriveStatus::kTracks)
+            for (int covered = track.fatFirst; track.fatPart == FatTrackPart::Ring && covered <= track.fatLast && covered < FullSendDriveStatus::kTracks; covered++)
+            {
+                hasData[(size_t) covered] = true;
+            }
+
+            if (!FatTrackWrite::IsBandStep (track) && track.position / DiskImage::kQuarterTracksPerWholeTrack < FullSendDriveStatus::kTracks)
             {
                 hasData[(size_t) (track.position / DiskImage::kQuarterTracksPerWholeTrack)] = true;
             }
@@ -1547,14 +1600,14 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
         }
     }
 
-    if (!arcsMessage.empty())
+    if (!close.empty() || !wrapped.empty() || !cut.empty())
     {
-        operation.message = arcsMessage;
+        operation.message = RawWriteSpacing::Describe (close, RawWriteStream::DescribeUnfitTracks (wrapped, cut));
     }
 
-    if (!wrapped.empty() || !cut.empty())
+    if (!fatMessage.empty())
     {
-        operation.message = RawWriteStream::DescribeUnfitTracks (wrapped, cut);
+        operation.message += (operation.message.empty() ? "" : " ") + fatMessage;
     }
 
 Error:

@@ -26,7 +26,9 @@ class FluxTrack
 {
 public:
     // 125 ns ticks. A Disk II bit cell is four CPU cycles of the 45/44 MHz
-    // clock, which is 1408/45 = 31.29 ticks, not the format's nominal 32.
+    // clock, which is 1408/45 = 31.29 ticks, not the format's nominal 32. In
+    // units of 1/45 tick a cell is kCellNumerator units, and a tick is
+    // kCellDenominator.
     static constexpr uint64_t  kCellNumerator          = 1408;
     static constexpr uint64_t  kCellDenominator        = 45;
     static constexpr uint64_t  kNominalRevolutionCells = 51200;
@@ -54,15 +56,27 @@ public:
     uint64_t                GetRevolutionTicks      () const;
     size_t                  GetTransitionCount      () const { return m_transitionCount; }
     bool                    HasTransitions          () const { return m_transitionCount > 0; }
-    Cursor                  FindTransitionAtOrAfter (uint64_t tickInRevolution) const;
     void                    AdvanceCursor           (Cursor & cursor) const;
 
-    // Replaces the stretch starting at startTick with the given cells, one
-    // transition per 1 bit, at the controller's cell. The revolution length
-    // is unchanged.
-    void                    SpliceWrite             (uint64_t startTick, const vector<uint8_t> & bits);
+    // The first transition at or after a tick of the head's revolution, which
+    // starts GetIndexTick() ticks into the bytes.
+    Cursor                  FindTransitionAtOrAfter (uint64_t tickInRevolution) const;
+    uint64_t                GetIndexTick            () const { return m_indexTick; }
 
-    // The absolute tick of every transition in one revolution, in order.
+    // Puts back a saved index tick. False, with no change, for one that isn't
+    // in the first gap.
+    bool                    TrySetIndexTick         (uint64_t indexTick);
+
+    // Replaces the stretch starting at startUnits, in units of 1/45 tick from
+    // the start of the head's revolution, with the given cells, one transition
+    // per 1 bit, at the controller's cell.
+    void                    SpliceWrite             (uint64_t startUnits, const vector<uint8_t> & bits);
+
+    // Removes the transitions in a stretch of the head's revolution, in the
+    // same units. False when there were none.
+    bool                    EraseStretch            (uint64_t startUnits, uint64_t lengthUnits);
+
+    // The tick of every transition in the bytes, in order.
     void                    GetTransitionTicks      (vector<uint64_t> & outTicks) const;
 
     // The track rebuilt from absolute transition ticks in (0, revolution],
@@ -72,9 +86,17 @@ public:
 private:
     void                    Recount                 ();
     void                    Encode                  (const vector<uint64_t> & ticks, uint64_t revolution);
+
+    // The ticks in the head's revolution of the transitions outside a stretch.
+    vector<uint64_t>        GetTicksOutside         (uint64_t startUnits, uint64_t lengthUnits) const;
     size_t                  DecodeGap               (size_t index, uint64_t & outGap) const;
 
     vector<Byte>      m_bytes;
     uint64_t          m_totalTicks      = 0;
     size_t            m_transitionCount = 0;
+
+    // How far into the bytes the head's revolution starts. It is the time from
+    // the last transition to the end of that revolution, and it is always less
+    // than the first gap.
+    uint64_t          m_indexTick       = 0;
 };

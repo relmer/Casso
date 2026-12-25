@@ -238,6 +238,28 @@ bool DxuiHexView::TryGetByteTipAt (POINT clientDip, RECT & outCellDip, std::wstr
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiHexView::TryGetCaretTip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiHexView::TryGetCaretTip (RECT & outCellDip, std::wstring & outTip) const
+{
+    if (m_source == nullptr || IsDragging() || m_sourceEdit.HasPendingDigits() || !m_source->TryGetByteTip (GetCaret(), outTip))
+    {
+        return false;
+    }
+
+    outCellDip = GetByteRect (GetCaret(), GetActiveColumn());
+
+    return outCellDip.right > outCellDip.left;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiHexView::GetSelectionFill
 //
 //  A theme's selection can sit close to its background, which reads as faint
@@ -882,9 +904,9 @@ void DxuiHexView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
 
     if (m_regions.IsDrawn())
     {
-        painter.PushClipRect (x, y, width, height);
-        m_regions.Paint      (painter, text, theme);
-        painter.PopClipRect  ();
+        painter.PushClip  (x, y, width, height);
+        m_regions.Paint   (painter, text, theme);
+        painter.PopClip   ();
     }
 
     for (int row = 0; row < cap; row++)
@@ -901,6 +923,8 @@ void DxuiHexView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
 
         m_painter.PaintRow (text, theme, index, count);
     }
+
+    m_painter.DrawOutlines (text, (LONG) y, (LONG) (y + height));
 
     hr = text.PopClipRect();
     IGNORE_RETURN_VALUE (hr, S_OK);

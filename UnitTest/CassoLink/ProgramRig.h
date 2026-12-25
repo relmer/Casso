@@ -50,8 +50,6 @@ struct ProgramRig
 
 
 
-        machine.SetVideoTiming (std::make_unique<VideoTiming>());
-        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
         machine.PowerCycle();
 
         if (!drive1.empty())
@@ -65,7 +63,7 @@ struct ProgramRig
         }
 
         InProcessByteStream::CreateVirtualPair (machineEnd, pcEnd);
-        AssertSucceeded (machine.AttachSerialStream (kPort, machineEnd));
+        AssertSucceeded (machine.GetConnectors().AttachSerialStream (kPort, machineEnd));
 
         stream = std::make_shared<SteppedByteStream> (machine, pcEnd);
         host   = std::make_unique<CassoLinkHost> (stream, folder, [] () { return std::array<Byte, 4> {}; });

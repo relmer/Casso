@@ -1,8 +1,13 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/AppleMouse.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 #include "Core/MemoryBus.h"
+#include "Debugger/Reverse/HeldInputWatch.h"
+#include "Debugger/Reverse/InputJournal.h"
 #include "Machines/Apple2/Common/IVideoTiming.h"
+#include "Debugger/DiagnosticsSnapshot.h"
 
 
 
@@ -105,7 +110,7 @@ void AppleMouse::Tick (uint32_t cpuCycles)
         if (m_retargetCountdown <= cyc)
         {
             m_retargetCountdown = kRetargetIntervalCycles;
-            RetargetFromHoles();
+            RetargetFromHoles (cpuCycles);
         }
         else
         {
@@ -132,6 +137,16 @@ void AppleMouse::Tick (uint32_t cpuCycles)
 
             int  dx = m_hostDx.exchange (0, std::memory_order_acq_rel);
             int  dy = m_hostDy.exchange (0, std::memory_order_acq_rel);
+
+            // Both deltas in one record, X in the high half. A slice-boundary
+            // sample may already have recorded exactly this motion.
+            if (m_inputJournal != nullptr && (dx != m_observedDx || dy != m_observedDy))
+            {
+                m_inputJournal->RecordObserved (m_inputJournal->GetCycle() - cpuCycles, InputKind::MouseMove, 0, 0, PackMotion (dx, dy));
+            }
+
+            m_observedDx = 0;
+            m_observedDy = 0;
 
             m_pendingX = std::clamp (m_pendingX + dx, -kMaxPending, kMaxPending);
             m_pendingY = std::clamp (m_pendingY + dy, -kMaxPending, kMaxPending);
@@ -209,64 +224,153 @@ void AppleMouse::SetHostTargetFraction (uint16_t fx, uint16_t fy)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void AppleMouse::RetargetFromHoles()
+void AppleMouse::RetargetFromHoles (uint32_t cpuCycles)
 {
-    // No memory to read the holes from, or no host position staged: nothing
-    // to project.
-    if ((m_mainRam != nullptr || m_bus != nullptr) && m_hasTarget.load (std::memory_order_acquire))
+    bool      hasTarget = m_hasTarget.load (std::memory_order_acquire);
+    uint32_t  target    = m_hostTarget.load (std::memory_order_acquire);
+    int       pendingX  = 0;
+    int       pendingY  = 0;
+
+
+
+    // The flag and the position are one input: a change to either records
+    // both, as this pass read them.
+    if (m_inputJournal != nullptr && (hasTarget != m_observedHasTarget || target != m_observedTarget))
     {
-        uint32_t  packed = m_hostTarget.load (std::memory_order_acquire);
-        int       fx     = static_cast<int> (packed >> 16);
-        int       fy     = static_cast<int> (packed & 0xFFFF);
-        int       xMin   = 0;
-        int       xMax   = 0;
-        int       yMin   = 0;
-        int       yMax   = 0;
-        int       curX   = 0;
-        int       curY   = 0;
+        m_inputJournal->RecordObserved (m_inputJournal->GetCycle() - cpuCycles, InputKind::MouseTarget, hasTarget ? 1 : 0, 0, target);
+        m_observedHasTarget = hasTarget;
+        m_observedTarget    = target;
+    }
 
-        // The holes are main RAM. The bus serves whichever bank RAMRD or
-        // 80STORE+PAGE2 selects for the CPU, so it is only the fallback.
-        auto rd8 = [this] (Word addr)
-        {
-            return static_cast<int> (m_mainRam != nullptr ? m_mainRam[addr] : m_bus->ReadByte (addr));
-        };
+    // No host position staged: nothing to project.
+    if (hasTarget && TryProjectTarget (target, pendingX, pendingY))
+    {
+        m_pendingX = pendingX;
+        m_pendingY = pendingY;
+    }
 
-        auto rd16 = [&rd8] (Word lo, Word hi)
-        {
-            return rd8 (lo) | (rd8 (hi) << 8);
-        };
+    if (m_heldInputWatch != nullptr)
+    {
+        CheckHeldTarget();
+    }
+}
 
-        xMin = rd16 (kHoleXMinLo, kHoleXMinHi);
-        xMax = rd16 (kHoleXMaxLo, kHoleXMaxHi);
-        yMin = rd16 (kHoleYMinLo, kHoleYMinHi);
-        yMax = rd16 (kHoleYMaxLo, kHoleYMaxHi);
-        curX = rd16 (kHoleXPosLo, kHoleXPosHi);
-        curY = rd16 (kHoleYPosLo, kHoleYPosHi);
 
-        // Sanity: a live clamp window is ordered, spans at most the firmware's
-        // 0..1023 default range, and contains the current position. Failing
-        // any of these means the holes are pre-INITMOUSE garbage, so the
-        // retarget is skipped entirely rather than acting on nonsense.
-        bool  holesLive = xMax > xMin && yMax > yMin
-                          && xMax - xMin <= 1023 && yMax - yMin <= 1023
-                          && curX >= xMin && curX <= xMax
-                          && curY >= yMin && curY <= yMax;
 
-        if (holesLive)
-        {
-            int  targetX = xMin + (fx * (xMax - xMin)) / 65535;
-            int  targetY = yMin + (fy * (yMax - yMin)) / 65535;
 
-            // A latched, unacknowledged unit will land as +/-1 when the
-            // firmware services it; count it as already applied so it isn't
-            // double-queued.
-            int  inFlightX = m_xInt ? (((m_mouX1 & 0x80) != 0) ? +1 : -1) : 0;
-            int  inFlightY = m_yInt ? (((m_mouY1 & 0x80) != 0) ? -1 : +1) : 0;
 
-            m_pendingX = (targetX - curX) - inFlightX;
-            m_pendingY = (targetY - curY) - inFlightY;
-        }
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryProjectTarget
+//
+//  The motion a host target asks of the firmware now: the target projected
+//  into the live clamp window, less the firmware's current position, less a
+//  latched, unacknowledged unit, which will land as +/-1 when the firmware
+//  services it and so counts as already applied. False with no bus, or while
+//  the holes are not live.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AppleMouse::TryProjectTarget (
+    uint32_t  target,
+    int     & outPendingX,
+    int     & outPendingY) const
+{
+    constexpr int  kMaxSpan      = 1023;
+    constexpr int  kFullFraction = 65535;
+    int            fx            = static_cast<int> (target >> 16);
+    int            fy            = static_cast<int> (target & 0xFFFF);
+    int            xMin          = 0;
+    int            xMax          = 0;
+    int            yMin          = 0;
+    int            yMax          = 0;
+    int            curX          = 0;
+    int            curY          = 0;
+    int            inFlightX     = 0;
+    int            inFlightY     = 0;
+    bool           holesLive     = false;
+
+
+
+    // No memory to read the holes from: nothing to project.
+    if (m_mainRam == nullptr && m_bus == nullptr)
+    {
+        return false;
+    }
+
+    // The holes are main RAM. The bus serves whichever bank RAMRD or
+    // 80STORE+PAGE2 selects for the CPU, so it is only the fallback.
+    auto rd8 = [this] (Word addr)
+    {
+        return static_cast<int> (m_mainRam != nullptr ? m_mainRam[addr] : m_bus->ReadByte (addr));
+    };
+
+    auto rd16 = [&rd8] (Word lo, Word hi)
+    {
+        return rd8 (lo) | (rd8 (hi) << 8);
+    };
+
+    xMin = rd16 (kHoleXMinLo, kHoleXMinHi);
+    xMax = rd16 (kHoleXMaxLo, kHoleXMaxHi);
+    yMin = rd16 (kHoleYMinLo, kHoleYMinHi);
+    yMax = rd16 (kHoleYMaxLo, kHoleYMaxHi);
+    curX = rd16 (kHoleXPosLo, kHoleXPosHi);
+    curY = rd16 (kHoleYPosLo, kHoleYPosHi);
+
+    // Sanity: a live clamp window is ordered, spans at most the firmware's
+    // 0..1023 default range, and contains the current position. Failing
+    // any of these means the holes are pre-INITMOUSE garbage, so the
+    // retarget is skipped entirely rather than acting on nonsense.
+    holesLive = xMax > xMin && yMax > yMin
+                && xMax - xMin <= kMaxSpan && yMax - yMin <= kMaxSpan
+                && curX >= xMin && curX <= xMax
+                && curY >= yMin && curY <= yMax;
+
+    if (!holesLive)
+    {
+        return false;
+    }
+
+    inFlightX = m_xInt ? (((m_mouX1 & 0x80) != 0) ? +1 : -1) : 0;
+    inFlightY = m_yInt ? (((m_mouY1 & 0x80) != 0) ? -1 : +1) : 0;
+
+    outPendingX = (xMin + (fx * (xMax - xMin)) / kFullFraction - curX) - inFlightX;
+    outPendingY = (yMin + (fy * (yMax - yMin)) / kFullFraction - curY) - inFlightY;
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CheckHeldTarget
+//
+//  Watch attached, after a retarget pass. The pass is where the host pointer
+//  enters the machine: the motion the held target would queue, against the
+//  motion the recorded pass left queued. Before the guest has set the mouse
+//  up the holes are not live and nothing is queued either way.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__declspec (noinline) void AppleMouse::CheckHeldTarget()
+{
+    const std::optional<uint32_t>  & held     = m_heldInputWatch->GetLines().mouseTarget;
+    int                              pendingX = 0;
+    int                              pendingY = 0;
+
+
+
+    if (!held.has_value() || !TryProjectTarget (*held, pendingX, pendingY))
+    {
+        return;
+    }
+
+    if (pendingX != m_pendingX || pendingY != m_pendingY)
+    {
+        m_heldInputWatch->ReportDifference();
     }
 }
 
@@ -287,7 +391,186 @@ void AppleMouse::RetargetFromHoles()
 
 Byte AppleMouse::ReadButton() const
 {
-    return m_hostButton.load (std::memory_order_acquire) ? 0x00 : 0x80;
+    bool  isDown = m_hostButton.load (std::memory_order_acquire);
+
+
+
+    if (m_inputJournal != nullptr)
+    {
+        ObserveButton (isDown);
+    }
+
+    if (m_heldInputWatch != nullptr)
+    {
+        m_heldInputWatch->CheckMouseButton (isDown);
+    }
+
+    return isDown ? 0x00 : 0x80;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ObserveButton
+//
+//  Journal attached. Records the button when another thread changed it since
+//  the last read that saw it; out of line, so a read with the journal off
+//  pays only the null test.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__declspec (noinline) void AppleMouse::ObserveButton (bool isDown) const
+{
+    if (isDown != m_observedButton)
+    {
+        m_inputJournal->RecordObserved (m_inputJournal->GetCycle(), InputKind::MouseButton, isDown ? 1 : 0, 0, 0);
+        m_observedButton = isDown;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetInputJournal
+//
+//  The host state at the moment of attaching is what a keyframe taken then
+//  holds, so it counts as seen.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AppleMouse::SetInputJournal (InputJournal * journal)
+{
+    m_inputJournal = journal;
+    SyncObservedInputs();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ApplyInput
+//
+//  Motion is stored, not added: the record holds everything the drain took,
+//  and with no host thread writing during a replay there is nothing else.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AppleMouse::ApplyInput (const InputRecord & record)
+{
+    bool  isApplied = true;
+
+
+
+    switch (record.kind)
+    {
+        case InputKind::MouseMove:
+            m_hostDx.store (static_cast<int> (static_cast<uint32_t> (record.data >> 32)), std::memory_order_release);
+            m_hostDy.store (static_cast<int> (static_cast<uint32_t> (record.data)),       std::memory_order_release);
+            m_observedDx = static_cast<int> (static_cast<uint32_t> (record.data >> 32));
+            m_observedDy = static_cast<int> (static_cast<uint32_t> (record.data));
+            break;
+
+        case InputKind::MouseButton:
+            m_hostButton.store (record.value != 0, std::memory_order_release);
+            m_observedButton = record.value != 0;
+            break;
+
+        case InputKind::MouseTarget:
+            m_hostTarget.store (static_cast<uint32_t> (record.data), std::memory_order_release);
+            m_hasTarget.store  (record.value != 0,                    std::memory_order_release);
+            m_observedTarget    = static_cast<uint32_t> (record.data);
+            m_observedHasTarget = record.value != 0;
+            break;
+
+        default:
+            isApplied = false;
+            break;
+    }
+
+    return isApplied;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SyncObservedInputs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AppleMouse::SyncObservedInputs()
+{
+    m_observedButton    = m_hostButton.load (std::memory_order_acquire);
+    m_observedHasTarget = m_hasTarget.load  (std::memory_order_acquire);
+    m_observedTarget    = m_hostTarget.load (std::memory_order_acquire);
+    m_observedDx        = m_hostDx.load     (std::memory_order_acquire);
+    m_observedDy        = m_hostDy.load     (std::memory_order_acquire);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SampleHostInputs
+//
+//  Motion is recorded as the whole amount waiting, which a replay stores; the
+//  drain in Tick records again only when more arrived after this.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AppleMouse::SampleHostInputs()
+{
+    bool      hasTarget = m_hasTarget.load  (std::memory_order_acquire);
+    uint32_t  target    = m_hostTarget.load (std::memory_order_acquire);
+    int       dx        = m_hostDx.load     (std::memory_order_acquire);
+    int       dy        = m_hostDy.load     (std::memory_order_acquire);
+
+
+
+    ObserveButton (m_hostButton.load (std::memory_order_acquire));
+
+    if (hasTarget != m_observedHasTarget || target != m_observedTarget)
+    {
+        m_inputJournal->RecordObserved (m_inputJournal->GetCycle(), InputKind::MouseTarget, hasTarget ? 1 : 0, 0, target);
+        m_observedHasTarget = hasTarget;
+        m_observedTarget    = target;
+    }
+
+    if (dx != m_observedDx || dy != m_observedDy)
+    {
+        m_inputJournal->RecordObserved (m_inputJournal->GetCycle(), InputKind::MouseMove, 0, 0, PackMotion (dx, dy));
+        m_observedDx = dx;
+        m_observedDy = dy;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PackMotion
+//
+//  Both deltas in one record's data, X in the high half.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t AppleMouse::PackMotion (int dx, int dy)
+{
+    return (static_cast<uint64_t> (static_cast<uint32_t> (dx)) << 32) | static_cast<uint32_t> (dy);
 }
 
 
@@ -400,6 +683,7 @@ void AppleMouse::Reset()
     m_lastInVblank     = false;
     m_sampleAccum = 0;
 
+    SyncObservedInputs();
     UpdateIrqLines();
 }
 
@@ -440,4 +724,150 @@ void AppleMouse::UpdateIrqLines()
     {
         m_ic->Clear (m_vblSource);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT AppleMouse::SaveState (StateWriter & writer) const
+{
+    writer.BeginSection (kStateTag, kStateVersion);
+
+    writer.WriteUInt32 (static_cast<uint32_t> (m_hostDx.load (std::memory_order_acquire)));
+    writer.WriteUInt32 (static_cast<uint32_t> (m_hostDy.load (std::memory_order_acquire)));
+    writer.WriteBool   (m_hostButton.load (std::memory_order_acquire));
+    writer.WriteUInt32 (m_hostTarget.load (std::memory_order_acquire));
+    writer.WriteBool   (m_hasTarget.load  (std::memory_order_acquire));
+    writer.WriteUInt32 (m_retargetCountdown);
+    writer.WriteUInt32 (static_cast<uint32_t> (m_pendingX));
+    writer.WriteUInt32 (static_cast<uint32_t> (m_pendingY));
+    writer.WriteBool   (m_xInt);
+    writer.WriteBool   (m_yInt);
+    writer.WriteBool   (m_vblInt);
+    writer.WriteByte   (m_mouX1);
+    writer.WriteByte   (m_mouY1);
+    writer.WriteBool   (m_xyEnabled);
+    writer.WriteBool   (m_vblEnabled);
+    writer.WriteBool   (m_x0EdgeFalling);
+    writer.WriteBool   (m_y0EdgeFalling);
+    writer.WriteBool   (m_iouAccessEnabled);
+    writer.WriteBool   (m_lastInVblank);
+    writer.WriteUInt32 (m_sampleAccum);
+
+    return writer.EndSection();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadState
+//
+//  The movement queue is range-checked against the clamp Tick applies, so a
+//  loaded queue can never hold more than live motion could have built up.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT AppleMouse::LoadState (StateReader & reader)
+{
+    constexpr int  kMaxPending = 1023;
+    HRESULT        hr          = S_OK;
+    uint16_t       version     = 0;
+    uint32_t       hostDx      = 0;
+    uint32_t       hostDy      = 0;
+    bool           hostButton  = false;
+    uint32_t       hostTarget  = 0;
+    bool           hasTarget   = false;
+    uint32_t       pendingX    = 0;
+    uint32_t       pendingY    = 0;
+
+
+
+    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    CHR (hr);
+
+    reader.ReadUInt32 (hostDx);
+    reader.ReadUInt32 (hostDy);
+    reader.ReadBool   (hostButton);
+    reader.ReadUInt32 (hostTarget);
+    reader.ReadBool   (hasTarget);
+    reader.ReadUInt32 (m_retargetCountdown);
+    reader.ReadUInt32 (pendingX);
+    reader.ReadUInt32 (pendingY);
+    reader.ReadBool   (m_xInt);
+    reader.ReadBool   (m_yInt);
+    reader.ReadBool   (m_vblInt);
+    reader.ReadByte   (m_mouX1);
+    reader.ReadByte   (m_mouY1);
+    reader.ReadBool   (m_xyEnabled);
+    reader.ReadBool   (m_vblEnabled);
+    reader.ReadBool   (m_x0EdgeFalling);
+    reader.ReadBool   (m_y0EdgeFalling);
+    reader.ReadBool   (m_iouAccessEnabled);
+    reader.ReadBool   (m_lastInVblank);
+    reader.ReadUInt32 (m_sampleAccum);
+
+    hr = reader.EndSection();
+    CHR (hr);
+
+    m_pendingX = static_cast<int> (pendingX);
+    m_pendingY = static_cast<int> (pendingY);
+
+    CBREx (m_pendingX >= -kMaxPending && m_pendingX <= kMaxPending, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (m_pendingY >= -kMaxPending && m_pendingY <= kMaxPending, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    m_hostDx.store     (static_cast<int> (hostDx), std::memory_order_release);
+    m_hostDy.store     (static_cast<int> (hostDy), std::memory_order_release);
+    m_hostButton.store (hostButton,                std::memory_order_release);
+    m_hostTarget.store (hostTarget,                std::memory_order_release);
+    m_hasTarget.store  (hasTarget,                 std::memory_order_release);
+
+    SyncObservedInputs();
+    UpdateIrqLines();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppleMouse::GetDiagnostics
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AppleMouse::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
+{
+    DiagnosticsGroup  motion     { "Motion",     {} };
+    DiagnosticsGroup  interrupts { "Interrupts", {} };
+
+
+
+    motion.rows.push_back (MakeFlagRow ("Button",    m_hostButton.load (std::memory_order_acquire)));
+    motion.rows.push_back (MakeTextRow ("X to move", std::format ("{}", m_pendingX)));
+    motion.rows.push_back (MakeTextRow ("Y to move", std::format ("{}", m_pendingY)));
+    motion.rows.push_back (MakeFlagRow ("X1",        (m_mouX1 & 0x80) != 0));
+    motion.rows.push_back (MakeFlagRow ("Y1",        (m_mouY1 & 0x80) != 0));
+
+    interrupts.rows.push_back (MakeFlagRow ("X and Y on", m_xyEnabled));
+    interrupts.rows.push_back (MakeFlagRow ("VBL on",     m_vblEnabled));
+    interrupts.rows.push_back (MakeFlagRow ("X",          m_xInt));
+    interrupts.rows.push_back (MakeFlagRow ("Y",          m_yInt));
+    interrupts.rows.push_back (MakeFlagRow ("VBL",        m_vblInt));
+    interrupts.rows.push_back (MakeFlagRow ("IOU access", m_iouAccessEnabled));
+
+    snapshot.groups.push_back (std::move (motion));
+    snapshot.groups.push_back (std::move (interrupts));
 }

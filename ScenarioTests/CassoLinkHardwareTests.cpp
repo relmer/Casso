@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "DiskEventLog.h"
 #include "EhmTestHelper.h"
 #include "GuestSession.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
@@ -240,7 +241,7 @@ public:
         AssertSucceeded (RawWriteStream::GetImageTracks (file, tracks, skipped, tooLong));
 
         log.open (folder / "write.log");
-        log << RawWriteStream::DescribeSkipped (skipped) << "\n" << RawWriteStream::DescribeVariedBitRate (tracks) << "\n";
+        log << RawWriteStream::DescribeSkipped (skipped) << "\n" << RawWriteStream::DescribeVariedBitRate (tracks) << "\n" << FatTrackWrite::DescribeRings (tracks) << "\n" << FatTrackWrite::DescribeLeftOut (tracks) << "\n";
 
         OpenPort (factory, port, settings, opened);
 
@@ -334,13 +335,14 @@ public:
                 continue;
             }
 
-            if (!track.stream.FitToTurn (turn, fit))
+            if (!FatTrackWrite::FitTrack (track, turn, fit))
             {
                 log << std::format ("Track {} doesn't fit the turn, so it wraps\n", track.position / 4.0);
             }
 
             //  Lined up with the track before, as a write from Casso Explorer is.
             aligned = track.position % RawWritePass::kEvenPositions == 0
+                      && !FatTrackWrite::IsBandStep (track)
                       && beforeAt >= 0
                       && std::abs (track.position - beforeAt) <= RawWritePass::kMarkerReach
                       && alignedPass.TryBuildAligned (before, fitBefore, beforeAt, track.stream, fit, track.position, turn);
@@ -364,14 +366,14 @@ public:
 
             Assert::AreEqual ((Byte) 0, status.error);
 
-            if (track.position % RawWritePass::kEvenPositions == 0)
+            if (track.position % RawWritePass::kEvenPositions == 0 && !FatTrackWrite::IsBandStep (track))
             {
                 before    = track.stream;
                 fitBefore = fit;
                 beforeAt  = track.position;
             }
 
-            if (track.position % DiskImage::kQuarterTracksPerWholeTrack == 0 && !track.isErase)
+            if (track.position % DiskImage::kQuarterTracksPerWholeTrack == 0 && !track.isErase && !FatTrackWrite::IsBandStep (track))
             {
                 whole    = track.stream;
                 fitWhole = fit;
@@ -601,15 +603,16 @@ public:
     }
 
     //  The fat track of the WOZ in CASSO_FAT_IMAGE written to the floppy in
-    //  drive CASSO_LINK_DRIVE (FatTrackWrite): 4.75 to 6.25 erased with no
-    //  flux, the image's track 5 written at each quarter-track position of
-    //  CASSO_FAT_RINGS, 22 when unset, in order, then the other tracks. Then
-    //  4.5 to 6.75 are read in quarter steps, each CassoLinkCapture::
-    //  kWholeReads times, with the sectors that verify in each read logged
-    //  to fat.log in CASSO_LINK_OUT and the reads saved as fat.reads. With
-    //  CASSO_FAT_READ_ONLY set, nothing is written. CASSO_FAT_ERASES, as
-    //  18,20,22,24,26, sets the erases' positions. Run only when
-    //  CASSO_LINK_PORT, CASSO_LINK_DRIVE and CASSO_FAT_IMAGE are set.
+    //  drive CASSO_LINK_DRIVE (FatTrackWrite): 4.5 to 6.5 erased with no flux
+    //  in half-track steps, the image's track 5 written at each quarter-track
+    //  position of CASSO_FAT_RINGS, 22 when unset, in order, then the other
+    //  tracks. Then 4.5 to 6.75 are read in quarter steps, each
+    //  CassoLinkCapture::kWholeReads times, with the sectors that verify in
+    //  each read logged to fat.log in CASSO_LINK_OUT and the reads saved as
+    //  fat.reads. With CASSO_FAT_READ_ONLY set, nothing is written.
+    //  CASSO_FAT_ERASES, as 19,21,23,25, sets other positions to erase. Run
+    //  only when CASSO_LINK_PORT, CASSO_LINK_DRIVE and CASSO_FAT_IMAGE are
+    //  set.
     TEST_METHOD (OnDemand_RealApple_WritesAFatTrack)
     {
         std::string                              port     = GetSetting ("CASSO_LINK_PORT", "");
@@ -1049,11 +1052,11 @@ public:
 
             for (int slice = 0; slice < s_kBootSlices; slice++)
             {
-                machine.RunCycles (s_kBootStep / s_kBootSlices);
+                machine.GetRunner().RunCycles (s_kBootStep / s_kBootSlices);
 
                 if (machine.GetRefs().diskController != nullptr)
                 {
-                    heads.insert (machine.GetRefs().diskController->GetQuarterTrack());
+                    heads.insert (machine.GetRefs().diskController->GetLines().GetQuarterTrack());
                 }
             }
 
@@ -1709,13 +1712,13 @@ public:
 
         machine.PowerCycle();
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "boot.woz", DiskFormat::Woz, woz));
-        machine.RunCycles (cycles);
+        machine.GetRunner().RunCycles (cycles);
 
         for (int i = 0; i < kSamples && passes; i++)
         {
             Word  pc = 0;
 
-            machine.RunCycles (997);
+            machine.GetRunner().RunCycles (997);
             pc     = machine.GetCpu()->GetPC();
             passes = pc < kBreakFirst || pc >= kBreakEnd;
         }
@@ -1781,12 +1784,12 @@ public:
         AssertSucceeded (VolumeImage::Load (woz, "image.woz", sectors, report));
 
         GuestSession::MountWoz (machine, woz, sectors);
-        machine.RunCycles (s_kRunBootCycles);
+        machine.GetRunner().RunCycles (s_kRunBootCycles);
 
         for (char key : keys)
         {
             machine.GetRefs().iieKeyboard->PressKey ((Byte) key);
-            machine.RunCycles (s_kRunKeyCycles);
+            machine.GetRunner().RunCycles (s_kRunKeyCycles);
         }
 
         while (at < joy.size())
@@ -1800,7 +1803,7 @@ public:
 
             machine.GetRefs().iieSoftSwitches->SetPaddle (0, (Byte) std::stoi (step.substr (0, first)));
             machine.GetRefs().iieSoftSwitches->SetPaddle (1, (Byte) std::stoi (step.substr (first + 1, second - first - 1)));
-            machine.RunCycles ((uint64_t) (std::stod (step.substr (second + 1)) * 1e6));
+            machine.GetRunner().RunCycles ((uint64_t) (std::stod (step.substr (second + 1)) * 1e6));
         }
 
         GuestSession::CollectRows (machine, rows);
@@ -1845,33 +1848,6 @@ public:
         Logger::WriteMessage (log.c_str());
     }
 
-    //  The head's steps and the sectors read, each with the time in cycles.
-    class DiskEventLog : public IDisk2EventSink
-    {
-    public:
-        void OnMotorCommandOn()  override {}
-        void OnMotorEngaged()    override { Add ("motor on"); }
-        void OnMotorCommandOff() override {}
-        void OnMotorDisengaged() override { Add ("motor off"); }
-
-        void OnHeadStep      (int, int newQt)                override { position = newQt; Add (std::format ("step {}", newQt / 4.0)); }
-        void OnHeadBump      (int atQt)                      override { position = atQt;  Add (std::format ("bump {}", atQt / 4.0)); }
-        void OnAddressMark   (int track, int sector, int)    override { Add (std::format ("addr {} t{} s{}", position / 4.0, track, sector)); }
-        void OnDataMarkRead  (int track, int sector, int, int) override { Add (std::format ("data {} t{} s{}", position / 4.0, track, sector)); }
-        void OnDataMarkWrite (int track, int sector, int, int) override { Add (std::format ("WRITE {} t{} s{}", position / 4.0, track, sector)); }
-
-        void OnDriveSelect  (int drive) override { Add (std::format ("drive {}", drive + 1)); }
-        void OnDiskInserted (int) override {}
-        void OnDiskEjected  (int) override {}
-
-        void Add (const std::string & text) { lines += std::format ("{:>12} {}\n", cycles, text); }
-
-        uint64_t     cycles   = 0;
-        int          position = 0;
-        std::string  lines;
-    };
-
-
     //  Boots CASSO_TRACE_IMAGE in a //c with no window, and writes its disk
     //  events and its hi-res pages to CASSO_LINK_OUT. CASSO_TRACE_KEYS has
     //  the keys, each as its time in millions of cycles and its character
@@ -1913,7 +1889,7 @@ public:
                 presses.erase (presses.begin());
             }
 
-            machine.RunCycles (s_kTraceSlice);
+            machine.GetRunner().RunCycles (s_kTraceSlice);
             log.cycles += s_kTraceSlice;
 
             if (log.cycles % s_kTraceScreen == 0)

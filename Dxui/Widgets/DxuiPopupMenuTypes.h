@@ -31,7 +31,7 @@ struct DxuiPopupMenuPalette
 enum class DxuiPopupMenuAnchoring
 {
     Below,
+    Above,
     AtPoint,
     Beside,
-    Above,
 };

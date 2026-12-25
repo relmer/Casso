@@ -19,6 +19,10 @@
 #include "Core/TextEncoding.h"
 #include "Core/AppMessages.h"
 #include "Seams/Win32IntentChannel.h"
+#include "Core/MachineConfig.h"
+#include "Config/GlobalUserPrefs.h"
+#include "Core/PathResolver.h"
+#include "Core/JsonParser.h"
 
 
 

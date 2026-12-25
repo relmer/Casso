@@ -408,7 +408,7 @@ private:
         std::unique_ptr<CassoLinkSession>                          session;
         std::map<std::string, std::shared_ptr<LinkOperation>>      requests;
         std::map<std::string, std::shared_ptr<LinkOperation>>      shown;       // each listing as last read, listed while it is read again
-        bool                                                       connected = false;   // as ProbeDrives last found it
+        uint32_t                                                   connections = 0;     // the session's count, as ProbeDrives last found it
     };
 
     static std::string  MakeKey (int drive, const std::string & path, bool file);

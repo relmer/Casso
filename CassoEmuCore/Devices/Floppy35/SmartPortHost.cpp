@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 #include "Devices/Floppy35/SmartPortHost.h"
 
 
@@ -116,4 +118,78 @@ void SmartPortHost::SetFloppy35EventSink (IFloppy35EventSink * sink)
     {
         drive->SetFloppy35EventSink (sink);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SmartPortHost::SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT SmartPortHost::SaveState (StateWriter & writer) const
+{
+    HRESULT  hr = S_OK;
+
+
+
+    m_clock.SaveState (writer);
+    m_iwm.SaveState   (writer, m_clock.GetLastNs());
+    m_bus.SaveState   (writer);
+
+    writer.WriteUInt32 (static_cast<uint32_t> (m_drives.size()));
+
+    for (const std::unique_ptr<UniDisk35Drive> & drive : m_drives)
+    {
+        hr = drive->SaveState (writer, m_clock.GetLastNs());
+        CHR (hr);
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SmartPortHost::LoadState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT SmartPortHost::LoadState (StateReader & reader)
+{
+    HRESULT   hr          = S_OK;
+    bool      isSameCount = false;
+    uint32_t  driveCount  = 0;
+
+
+
+    m_clock.LoadState (reader);
+
+    hr = m_iwm.LoadState (reader, m_clock.GetLastNs());
+    CHR (hr);
+
+    hr = m_bus.LoadState (reader);
+    CHR (hr);
+
+    reader.ReadUInt32 (driveCount);
+    isSameCount = driveCount == m_drives.size();
+    CBREx (isSameCount, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    for (std::unique_ptr<UniDisk35Drive> & drive : m_drives)
+    {
+        hr = drive->LoadState (reader, m_clock.GetLastNs());
+        CHR (hr);
+    }
+
+    hr = reader.GetResult();
+
+Error:
+    return hr;
 }

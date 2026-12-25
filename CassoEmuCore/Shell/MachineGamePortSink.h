@@ -8,6 +8,8 @@ class AppleGamePort;
 class Apple2eSoftSwitchBank;
 class Apple2eKeyboard;
 class SiriusJoyport;
+class DivergenceGate;
+class HostInputGate;
 
 
 
@@ -57,14 +59,26 @@ public:
 
     MachineGamePortSink (std::shared_mutex & lifetimeLock, TargetsFn getTargets);
 
+    void SetInputGate (HostInputGate * inputGate) { m_inputGate = inputGate; }
+
+    // Behind live, a write the input gate blocks is held here, line by line,
+    // and onHeld is called so the shell can watch for the guest reading it.
+    void SetDivergenceGate (DivergenceGate * divergenceGate, std::function<void()> onHeld);
+
     bool TryApply (const GamePortState & target, const GamePortState * lastApplied) override;
 
 private:
 
-    static void WritePaddles (const GamePortTargets & targets, const GamePortState & target, const GamePortState * lastApplied);
-    static void WriteButtons (const GamePortTargets & targets, const GamePortState & target, const GamePortState * lastApplied);
-    static void WriteJacks   (const GamePortTargets & targets, const GamePortState & target, const GamePortState * lastApplied);
+    static void           WritePaddles (const GamePortTargets & targets, const GamePortState & target, const GamePortState * lastApplied);
+    static void           WriteButtons (const GamePortTargets & targets, const GamePortState & target, const GamePortState * lastApplied);
+    static void           WriteJacks   (const GamePortTargets & targets, const GamePortState & target, const GamePortState * lastApplied);
+    static void           MaskUnread   (const GamePortTargets & targets, GamePortState & state);
 
-    std::shared_mutex  & m_lifetimeLock;
-    TargetsFn            m_getTargets;
+    void                  JudgeBehindLive (const GamePortTargets & targets, const GamePortState & target, const GamePortState * lastApplied);
+
+    std::shared_mutex      & m_lifetimeLock;
+    HostInputGate          * m_inputGate      = nullptr;
+    DivergenceGate         * m_divergenceGate = nullptr;
+    std::function<void()>    m_onHeld;
+    TargetsFn                m_getTargets;
 };

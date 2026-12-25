@@ -2,6 +2,7 @@
 
 #include "KeyboardMapText.h"
 #include "Core/UnicodeSymbols.h"
+#include "Ui/Dialogs/DialogDefinition.h"
 
 
 
@@ -40,17 +41,25 @@ std::vector<DialogTextRun> KeyboardMapText::BuildBody (const Machine & machine)
         // the two differ by fill alone and a reader who has not met them
         // cannot tell which is which from the picture. The words say which.
         row.text      = L"Left Alt";
-        row.rightText = std::wstring (s_kpszOpenApple) + L" open Apple";
+        row.rightText = std::wstring (s_kpszOpenApple) + L" Open Apple";
         body.push_back (row);
 
         row.text      = L"Right Alt";
-        row.rightText = std::wstring (s_kpszClosedApple) + L" closed Apple";
+        row.rightText = std::wstring (s_kpszClosedApple) + L" Closed Apple";
         body.push_back (row);
     }
 
     // True of every model: the Apple has no separate backspace key, so the
     // host's reaches the left arrow, which is the one that erases.
     row.text = L"Backspace";  row.rightText = L"Left arrow, the Apple's backspace";
+    body.push_back (row);
+
+    // Ctrl+F12 is on the Machine menu too, but F12 is on no menu, and the two
+    // are clearest side by side.
+    row.text = L"F12";        row.rightText = L"Reset";
+    body.push_back (row);
+
+    row.text = L"Ctrl+F12";   row.rightText = L"Control-Reset";
     body.push_back (row);
 
     if (machine.hasGamePort)

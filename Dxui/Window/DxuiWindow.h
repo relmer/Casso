@@ -3,14 +3,22 @@
 #include "Pch.h"
 #include "Core/DxuiPanel.h"
 #include "Core/DxuiFocusManager.h"
-#include "Window/DxuiDialogController.h"
-#include "Window/DxuiDialogRunner.h"
+#include "Core/DxuiKeyMap.h"
 #include "Window/DxuiHwndSource.h"
+#include "Window/IDxuiHostClient.h"
+#include "Window/IDxuiDialogHost.h"
+#include "Window/DxuiDialogController.h"
+#include "Window/DxuiInputFilters.h"
+#include "Core/DxuiPointerPath.h"
+#include "Core/DxuiEvents.h"
+#include "Window/DxuiDialogRunner.h"
 #include "Window/DxuiKeyRouter.h"
 #include "Window/DxuiMouseRouter.h"
 #include "Window/DxuiWindowSizer.h"
-#include "Window/IDxuiDialogHost.h"
-#include "Window/IDxuiHostClient.h"
+
+
+class DxuiTextInput;
+class DxuiWalkthrough;
 
 
 
@@ -53,8 +61,8 @@ class DxuiWindow : public DxuiPanel,
                    private IDxuiDialogHost,
                    private IDxuiMouseRouterHost,
                    private IDxuiKeyRouterHost,
-                   private IDxuiDialogRunnerHost,
-                   private IDxuiWindowSizerHost
+                   private IDxuiWindowSizerHost,
+                   private IDxuiDialogRunnerHost
 {
 public:
     struct CreateParams
@@ -65,6 +73,19 @@ public:
         SIZE              initialSizeDip           = { 1024, 768 };
         SIZE              minSizeDip               = { 0, 0 };
         bool              resizable                = true;
+
+        // Where the window opens, in screen pixels and frame and all, in
+        // place of initialSizeDip and placement, for a window its owner
+        // places: it is made on the monitor it belongs on, at that monitor's
+        // scale, rather than made on the primary monitor and moved across.
+        bool              useInitialWindowRectPx   = false;
+        RECT              initialWindowRectPx      = {};
+
+        // No frame on any side, so the client area is the whole window, as a
+        // floating toolbar's is. A window that does not resize otherwise gets
+        // the system's fixed frame along its sides and bottom once it is
+        // sized after it was made.
+        bool              frameless                = false;
         bool              insetContentBelowCaption = false;
         DxuiCaptionStyle  captionStyle             = DxuiCaptionStyle::Standard;
         bool              composited               = false;   // composited-transparent window (enables SetComposedOpacity)
@@ -92,6 +113,10 @@ public:
         // their own (the auto-opened print preview); an activating Show()
         // still focuses them on demand.
         bool                createNoActivate  = false;
+
+        // A tool window: no taskbar button and left out of Alt+Tab, for a
+        // window that belongs to its owner, such as a floating pane.
+        bool                toolWindow        = false;
 
         // Where the window opens: beside the owner, centered on it, or
         // centered on the screen -- instead of the OS cascade position,
@@ -126,11 +151,29 @@ public:
     //  the subclass can populate its children. Call Show() to display.
     //
     HRESULT  Create      (const CreateParams & params);
+
+    //
+    //  The window with no OS window behind it, for a test: a host with no
+    //  HWND and no device, at the initial window rect, or at the initial
+    //  size at the origin. Its messages arrive through Deliver, its rect
+    //  and capture are the host's, and nothing is drawn.
+    //
+    HRESULT  CreateHeadless (const CreateParams & params);
+
+    //  A message to the window's procedure, as the system sends one, for a
+    //  window CreateHeadless made.
+    LRESULT  Deliver     (UINT msg, WPARAM wp, LPARAM lp) { return m_source != nullptr ? m_source->WndProc (msg, wp, lp) : 0; }
     // activate=false shows the window without pulling foreground/focus (for
     // windows that pop up on their own and must not steal keystrokes).
-    void  Show  (bool activate = true);
-    void  Hide  ();
-    void  Close ();
+    void     Show        (bool activate = true);
+    // Maximized, with or without taking the foreground and the focus.
+    void  ShowMaximized (bool activate);
+    void  Hide          ();
+
+    //  Whether files dragged from the shell may be dropped here; each drop
+    //  arrives at OnFilesDropped.
+    void  SetAcceptsDroppedFiles (bool accepts);
+    void  Close                  ();
 
     //
     //  Modal show. Displays the window, disables its owner, and runs a
@@ -173,10 +216,6 @@ public:
     //
     void     SetComposedOpacity (float opacity);
 
-    //  The window's key routing, whose ProcessDialogMessage the host's
-    //  shared message loop calls for a modeless dialog.
-    DxuiKeyRouter &  GetKeyRouter () { return m_keys; }
-
     //
     //  Modeless close callback: invoked by EndDialog() with the result
     //  code when a modeless window closes (a command button, Escape, or
@@ -194,6 +233,37 @@ public:
     //
     void     SetOnModalLoopTick (std::function<void ()> fn) { m_onModalLoopTick = std::move (fn); }
 
+    //  The same keep-alive, run from a move loop another window owns, as an
+    //  owned window being dragged keeps its owner's frames going.
+    void     RunModalLoopTick   ()                          { OnModalLoopTick(); }
+
+    //
+    //  Handlers that see the window's input ahead of its own routing, for a
+    //  helper such as a toolbar host whose drag must not lose a move, a
+    //  release or Escape to whatever the pointer crosses, and must know when
+    //  the window loses the mouse. The mouse and key handlers keep an event
+    //  by returning true; a modal overlay still comes first for the mouse.
+    //  The loss handler is told of WM_CAPTURECHANGED to another window, or
+    //  none, and of WM_CANCELMODE, with the message. One filter per key;
+    //  adding a key again replaces its filter. Any handler may be empty.
+    //
+    using InputFilter = DxuiInputFilters::Filter;
+
+    void     AddInputFilter     (const void * key, InputFilter filter) { m_inputFilters.Add (key, std::move (filter)); }
+    void     RemoveInputFilter  (const void * key)                     { m_inputFilters.Remove (key); }
+
+    //
+    //  A walkthrough over the window. While it is open the window paints it
+    //  over everything else, with the rectangle GetWalkthroughBoundsPx
+    //  returns dimmed, and sends it every mouse event and every key, ahead of
+    //  the input filters, a modal overlay, and the controls. Key releases and
+    //  characters stop there too, the pointer is the arrow, and the window
+    //  repaints whenever the card changes. The walkthrough is borrowed: it
+    //  must outlive the window or be detached with null first.
+    //
+    void     SetWalkthrough     (DxuiWalkthrough * walkthrough);
+    bool     IsWalkthroughOpen  () const;
+
     //
     //  Control to focus when the dialog is first shown (e.g. a picker's
     //  search box), so typing / Tab work immediately. Null = focus
@@ -202,10 +272,18 @@ public:
     //
     void     SetInitialFocus (IDxuiControl * ctl) { m_dialogRunner.SetInitialFocus (ctl); }
 
+    //  The controls of a dialog that Alt and a key press, whichever control
+    //  has the focus.
+    void     SetAccessKeys   (std::vector<std::pair<WPARAM, IDxuiControl *>> keys) { m_dialog.SetAccessKeys (std::move (keys)); }
+
     //  Moves the dialog's keyboard focus to `ctl` right now (both sides get
     //  their OnFocusChanged), so a host can implement click-to-focus: the
     //  prior control drops its caret / focus cue and the new one arms.
     void     FocusControl    (IDxuiControl * ctl) { m_focus.SetFocused (ctl); }
+
+    //  The window's key routing, whose key map a key-down nothing claimed is
+    //  looked up in. A match goes to OnMappedCommand.
+    DxuiKeyRouter &  GetKeyRouter () { return m_keys; }
 
     //  The window's size limits and its fit to TryGetMaxClientSizePx.
     using MaxSizeMode = DxuiWindowSizer::MaxSizeMode;
@@ -222,7 +300,8 @@ public:
     //  returns, except between BeginPaintBatch and EndPaintBatch: then it
     //  is painted once, by the outermost EndPaintBatch.
     //
-    void     Invalidate () override;
+    void  Invalidate               () override;
+    void  InvalidateAnimationLayer ();
 
     //  A frame of the content last painted under the top layer hook's
     //  drawing, for a window with DxuiRenderTarget::SetTopLayerHook set.
@@ -232,8 +311,8 @@ public:
     //  Every mouse event, key and character is a batch. A subclass makes
     //  one of its other messages a batch with these two, or with a
     //  PaintBatch for the length of a scope.
-    void     BeginPaintBatch ();
-    void     EndPaintBatch   ();
+    void  BeginPaintBatch ();
+    void  EndPaintBatch   ();
 
     class PaintBatch
     {
@@ -273,6 +352,9 @@ public:
 
 
 protected:
+    //  The window's mouse routing.
+    DxuiMouseRouter &  GetMouseRouter () { return m_mouse; }
+
     //
     //  THE TAB ORDER IS A SNAPSHOT of the visible, enabled subtree, taken when
     //  the dialog enters dialog mode. A subclass that later SHOWS OR HIDES part
@@ -303,6 +385,23 @@ protected:
     virtual void  OnWindowDestroy () {}
 
     //
+    //  The window took the keyboard focus (WM_SETFOCUS) or lost it
+    //  (WM_KILLFOCUS), after the window's own handling of either.
+    //
+    virtual void  OnWindowFocusChanged (bool focused) { UNREFERENCED_PARAMETER (focused); }
+
+    //  The window disabled or enabled again, as a modal dialog it owns does
+    //  when it opens and closes.
+    virtual void  OnWindowEnabled      (bool enabled) { UNREFERENCED_PARAMETER (enabled); }
+
+    //
+    //  The user finished dragging or resizing this window by its caption or
+    //  border. A programmatic move never gets here, so this is the moment
+    //  that means the user put the window where it is.
+    //
+    virtual void  OnWindowPlaced   () {}
+
+    //
     //  Dialog periodic hook. While a dialog (modal or modeless) is
     //  showing, the window drives a timer that repaints (so a focused
     //  caret blinks) and calls this each tick -- override for a poller
@@ -328,11 +427,29 @@ protected:
     bool  OnDialogTabSwitch (bool backward) override { UNREFERENCED_PARAMETER (backward); return false; }
 
     //
+    //  A key-down no control claimed, translated through the key map. Return
+    //  true if the command was carried out. Default: not handled.
+    //
+    virtual bool  OnMappedCommand (int commandId) { UNREFERENCED_PARAMETER (commandId); return false; }
+
+    //
+    //  Files dragged from the shell and dropped on the window, once
+    //  SetAcceptsDroppedFiles has turned that on. Return true if taken.
+    //
+    virtual bool  OnFilesDropped (const std::vector<std::wstring> & paths) { UNREFERENCED_PARAMETER (paths); return false; }
+
+    //
     //  A dialog key (Tab, an arrow, Enter) was consumed, and `focused` holds
     //  the keyboard focus afterward (null for none). A scrolling window
     //  brings it into view here. Default no-op.
     //
     void  OnDialogKeyHandled (IDxuiControl * focused) override { UNREFERENCED_PARAMETER (focused); }
+
+    //  The window's caption text.
+    std::wstring  GetDialogTitle () const override;
+
+    //  The clipboard takes the text, and the caption flashes once.
+    void  CopyDialogText (const std::wstring & text) override;
 
     //
     //  The largest client size the user can drag a resizable window to, in
@@ -372,6 +489,34 @@ protected:
     virtual bool  OnOverlayKey      (WPARAM vk)                 { UNREFERENCED_PARAMETER (vk); return false; }
 
     //
+    //  A right-press over a text box in the window's controls focuses the box
+    //  and opens its edit menu, ahead of OnMouse. False when no box is under
+    //  the point. A window that routes presses to its boxes itself returns
+    //  false.
+    //
+    virtual bool  TryShowTextBoxMenu (POINT clientPx);
+
+    //
+    //  What a drag shows over the window, as a dock site's drop preview and
+    //  guides. While HasDragLayer() returns true the window paints
+    //  PaintDragLayer in a flush of its own, after the page's and the top
+    //  layer's, so its fills cover their text and pictures. Defaults leave a
+    //  window without one.
+    //
+    virtual bool  HasDragLayer      () const { return false; }
+    virtual void  PaintDragLayer    (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
+                  { UNREFERENCED_PARAMETER (painter); UNREFERENCED_PARAMETER (text); UNREFERENCED_PARAMETER (theme); }
+
+    //
+    //  A layer that moves while the rest of the window stands still, painted
+    //  last. InvalidateAnimationLayer paints only it, over the frame saved
+    //  under it, unless a paint was already asked for.
+    //
+    virtual bool  HasAnimationLayer   () const { return false; }
+    virtual void  PaintAnimationLayer (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
+                  { UNREFERENCED_PARAMETER (painter); UNREFERENCED_PARAMETER (text); UNREFERENCED_PARAMETER (theme); }
+
+    //
     //  Tune the dialog repaint / tick cadence (ms). The default suits caret
     //  blink; a poller (e.g. download progress) sets a faster interval.
     //  Set while a dialog is showing, it takes effect at once.
@@ -388,33 +533,77 @@ protected:
     //
     void  DestroyBackend ();
 
+    //  The host, for a subclass that moves the window or takes the mouse
+    //  through it, so a window CreateHeadless made moves and captures too.
+    DxuiHwndSource *  GetSource () const { return m_source.get(); }
+
     //  The button handlers a window adds to, as for mouse capture around
     //  them.
-    DxuiMessageResult  OnLButtonUp     (WPARAM wParam, LPARAM lParam) override;
-    DxuiMessageResult  OnRButtonDown   (WPARAM wParam, LPARAM lParam) override;
-    DxuiMessageResult  OnRButtonUp     (WPARAM wParam, LPARAM lParam) override;
+    DxuiMessageResult  OnLButtonUp      (WPARAM wParam, LPARAM lParam) override;
+    DxuiMessageResult  OnRButtonDown    (WPARAM wParam, LPARAM lParam) override;
+    DxuiMessageResult  OnRButtonUp      (WPARAM wParam, LPARAM lParam) override;
+
+    //  A release is passed to OnWindowKeyUp unless a walkthrough is open.
+    DxuiMessageResult  OnKeyUp          (WPARAM vk, LPARAM lParam) final;
+
+
+protected:
+    //
+    //  The walkthrough's hooks. GetWalkthroughBoundsPx returns the rectangle
+    //  dimmed around a step's area, which the card is placed inside; default
+    //  the client area. PaintOverWalkthrough paints over the card, as a
+    //  demonstration's pointer and menu are. The preview handlers are called
+    //  with each event ahead of the walkthrough, and an event one returns
+    //  true for is not passed to it, for a control that stays usable over
+    //  the dimming. OnWindowKeyUp is a key release while no walkthrough is
+    //  open.
+    //
+    virtual RECT               GetWalkthroughBoundsPx  () const;
+    virtual void               PaintOverWalkthrough    (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
+                               { UNREFERENCED_PARAMETER (painter); UNREFERENCED_PARAMETER (text); UNREFERENCED_PARAMETER (theme); }
+    virtual bool               PreviewWalkthroughMouse (const DxuiMouseEvent & ev) { UNREFERENCED_PARAMETER (ev); return false; }
+    virtual bool               PreviewWalkthroughKey   (const DxuiKeyEvent & ev)   { UNREFERENCED_PARAMETER (ev); return false; }
+    virtual DxuiMessageResult  OnWindowKeyUp           (WPARAM vk, LPARAM lParam)  { UNREFERENCED_PARAMETER (vk); UNREFERENCED_PARAMETER (lParam); return DxuiMessageResult::NotHandled; }
 
 
 private:
-    DxuiMessageResult  OnLButtonDown   (WPARAM wParam, LPARAM lParam) override;
-    DxuiMessageResult  OnXButtonUp     (WPARAM wParam, LPARAM lParam) override;
-    DxuiMessageResult  OnMouseMove     (WPARAM wParam, LPARAM lParam) override;
-    DxuiMessageResult  OnMouseLeave    () override;
-    DxuiMessageResult  OnMouseWheel    (WPARAM wParam, LPARAM lParam, bool horizontal) override;
-    DxuiMessageResult  OnKeyDown       (WPARAM vk, LPARAM lParam) override;
-    DxuiMessageResult  OnChar          (WPARAM ch, LPARAM lParam) override;
-    DxuiMessageResult  OnSetCursor     (WORD hitTest) override;
-    DxuiMessageResult  OnGetMinMax     (MINMAXINFO * info) override;
-    DxuiMessageResult  OnTimer         (UINT_PTR timerId) override;
-    void               OnModalLoopTick () override;
-    DxuiMessageResult  OnClose         () override;
-    void               OnDestroy       () override;
+    void               PaintWalkthrough    (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme);
+    void               OnWalkthroughChange ();
+    void               ClearStaleHover     ();
+    bool               IsAltF4             (WPARAM vk) const;
+
+    void               AttachSource     ();
+    DxuiMessageResult  OnLButtonDown    (WPARAM wParam, LPARAM lParam) override;
+    DxuiMessageResult  OnXButtonUp      (WPARAM wParam, LPARAM lParam) override;
+    DxuiMessageResult  OnMouseMove      (WPARAM wParam, LPARAM lParam) override;
+    DxuiMessageResult  OnMouseWheel     (WPARAM wParam, LPARAM lParam, bool horizontal) override;
+    DxuiMessageResult  OnMouseLeave     () override;
+    DxuiMessageResult  OnKeyDown        (WPARAM vk, LPARAM lParam) override;
+    DxuiMessageResult  OnChar           (WPARAM ch, LPARAM lParam) override;
+    DxuiMessageResult  OnSetCursor      (WORD hitTest) override;
+    DxuiMessageResult  OnSetFocus       () override;
+    DxuiMessageResult  OnKillFocus      () override;
+    DxuiMessageResult  OnCancelMode     () override;
+    DxuiMessageResult  OnEnable         (bool enabled) override { OnWindowEnabled (enabled); return DxuiMessageResult::NotHandled; }
+    DxuiMessageResult  OnCaptureChanged (HWND newCapture) override;
+    DxuiMessageResult  OnGetMinMax      (MINMAXINFO * info) override;
+    DxuiMessageResult  OnTimer          (UINT_PTR timerId) override;
+    void               OnModalLoopTick  () override;
+    DxuiMessageResult  OnSize           (UINT widthPx, UINT heightPx) override;
+    DxuiMessageResult  OnMove           (int x, int y) override;
+    void               OnEnterSizeMove  () override;
+    void               OnExitSizeMove   () override;
+    DxuiMessageResult  OnClose          () override;
+    DxuiMessageResult  OnDropFiles      (HDROP drop) override;
+    void               OnDestroy        () override;
 
     //  IDxuiMouseRouterHost
     IDxuiControl &     GetMouseRoot        () override                            { return *this; }
     HWND               GetMouseHwnd        () const override                      { return GetHwnd(); }
     bool               RouteOverlayMouse   (const DxuiMouseEvent & ev) override;
     void               FocusPressedControl (POINT clientPx) override;
+    bool               OpenTextBoxMenu     (POINT clientPx) override              { return TryShowTextBoxMenu (clientPx); }
+    bool               RouteFilteredMouse  (const DxuiMouseEvent & ev) override   { return m_inputFilters.RunMouse (ev); }
     void               TickDialogMenu      () override;
     void               BeginMouseBatch     () override                            { BeginPaintBatch(); }
     void               EndMouseBatch       () override                            { EndPaintBatch(); }
@@ -422,12 +611,21 @@ private:
 
     //  IDxuiKeyRouterHost
     HWND               GetKeyHwnd          () const override                      { return GetHwnd(); }
+    bool               RouteFilteredKey    (WPARAM vk) override;
     bool               RouteOverlayKey     (WPARAM vk) override;
     bool               RouteOverlayChar    (wchar_t ch) override;
     DxuiPopupMenu *    GetOpenContextMenu  () override;
     bool               RouteKeyToControls  (const DxuiKeyEvent & ev) override     { return OnKey (ev); }
+    bool               RunMappedCommand    (int commandId) override               { return OnMappedCommand (commandId); }
     void               BeginKeyBatch       () override                            { BeginPaintBatch(); }
     void               EndKeyBatch         () override                            { EndPaintBatch(); }
+
+    //  IDxuiWindowSizerHost
+    DxuiHwndSource *   GetSizerSource      () const override                      { return m_source.get(); }
+    bool               GetMaxClientSizePx  (SIZE & outSizePx) const override      { return TryGetMaxClientSizePx (outSizePx); }
+    bool               GetMaxTrackSizePx   (SIZE & outSizePx) const override      { return TryGetMaxTrackSizePx (outSizePx); }
+    bool               GetMinClientSizePx  (SIZE & outSizePx) const override      { return TryGetMinClientSizePx (outSizePx); }
+    void               NotifyWindowPlaced  () override                            { OnWindowPlaced(); }
 
     //  IDxuiDialogRunnerHost
     DxuiHwndSource    * GetDialogSource     () const override                      { return m_source.get(); }
@@ -437,22 +635,24 @@ private:
     void                NotifyDialogShowing () override                            { OnDialogShowing(); }
     void                NotifyDialogTick    () override                            { OnDialogTick(); Invalidate(); }
 
-    //  IDxuiWindowSizerHost
-    DxuiHwndSource *   GetSizerSource      () const override                      { return m_source.get(); }
-    bool               GetMaxClientSizePx  (SIZE & outSizePx) const override      { return TryGetMaxClientSizePx (outSizePx); }
-    bool               GetMaxTrackSizePx   (SIZE & outSizePx) const override      { return TryGetMaxTrackSizePx (outSizePx); }
-    bool               GetMinClientSizePx  (SIZE & outSizePx) const override      { return TryGetMinClientSizePx (outSizePx); }
+    static void        SetTextInputsWindowActive (IDxuiControl * node, bool active);
 
     std::unique_ptr<DxuiHwndSource>    m_source;
-    HWND                               m_ownerHwnd       = nullptr;
-    const IDxuiTheme                 * m_theme           = nullptr;
+    HWND                               m_ownerHwnd          = nullptr;
+    const IDxuiTheme                 * m_theme              = nullptr;
     DxuiFocusManager                   m_focus;
-    DxuiDialogController               m_dialog          { *this, m_focus, *this };
-    int                                m_batchDepth      = 0;   // paint batches open, nested ones included
-    bool                               m_paintAfterBatch = false;   // invalidated during the open batch
-    std::function<void ()>           m_onModalLoopTick;        // OS size/move-loop keep-alive tick
-    DxuiMouseRouter                    m_mouse           { *this };
-    DxuiKeyRouter                      m_keys            { *this, m_dialog, m_focus };
-    DxuiDialogRunner                   m_dialogRunner    { *this, m_dialog, m_keys };
-    DxuiWindowSizer                    m_sizer           { *this };
+    std::function<void ()>             m_onModalLoopTick;              // OS size/move-loop keep-alive tick
+    DxuiDialogController               m_dialog             { *this, m_focus, *this };
+    int                                m_batchDepth         = 0;       // paint batches open, nested ones included
+    bool                               m_paintAfterBatch    = false;   // invalidated during the open batch
+    DxuiInputFilters                   m_inputFilters;
+    DxuiWalkthrough                  * m_walkthrough        = nullptr;
+    bool                               m_wasWalkthroughOpen = false;   // open at its last change
+    bool                               m_isHoverStale       = false;   // the walkthrough opened over a hover not yet cleared
+    bool                               m_isControlPress     = false;   // a press the controls took is not yet released
+    bool                               m_isCharTaken        = false;   // the walkthrough took the last key, so its character is discarded
+    DxuiMouseRouter                    m_mouse              { *this };
+    DxuiKeyRouter                      m_keys               { *this, m_dialog, m_focus };
+    DxuiWindowSizer                    m_sizer              { *this };
+    DxuiDialogRunner                   m_dialogRunner       { *this, m_dialog, m_keys };
 };

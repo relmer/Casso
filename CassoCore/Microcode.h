@@ -183,4 +183,12 @@ public:
     // operation can express -- the operation is identical on both cores and only
     // the timing differs. Defaults false; set only by the CMOS retiming pass.
     bool                                   crossingAPageCostsACycle = false;
+
+    // A jump, call, return or software interrupt: it loads PC however it runs,
+    // so it is a transfer even when it lands on the next instruction. A branch
+    // is not one, since it may not be taken.
+    bool                                   isJump                   = false;
+
+private:
+    static bool  IsJump (Operation operation);
 };

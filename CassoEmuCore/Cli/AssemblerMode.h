@@ -97,6 +97,9 @@ protected:
     HRESULT              RefuseUnusableOutputRequest (const CommandLineOptions & options,
                                                       const AssemblyResult & result) const;
 
+    //  Adds the folders of the environment. The default does nothing.
+    virtual void         AddSearchFolders        (AssemblerOptions & asmOptions) const;
+
     //  What the object file is called. The default is the name the flags
     //  resolved; a dialect whose source can name its own object overrides it.
     virtual std::string  ResolveOutputName       (const CommandLineOptions & options, const AssemblyResult & result) const;
@@ -110,4 +113,7 @@ protected:
 
     //  Anything beyond the listing and the object. Nothing, by default.
     virtual HRESULT      WriteExtraArtifacts     (const CommandLineOptions & options, const AssemblyResult & result) const;
+
+    //  The files that list the source files, for make. Nothing, by default.
+    virtual HRESULT      WriteDependencies       (const CommandLineOptions & options, const AssemblyResult & result, ArtifactSink & sink) const;
 };

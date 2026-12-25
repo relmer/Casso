@@ -1,0 +1,132 @@
+#pragma once
+
+#include "Pch.h"
+
+#include "Debugger/Reply.h"
+
+class Microcode;
+class SymbolTable;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceLayout
+//
+//  The columns of a trace row: Casso's, or GSSquared's trace window's for
+//  the GSSquared command mode.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class TraceLayout
+{
+    Casso,
+    GSSquared,
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceFindQuery
+//
+//  What a search of the trace's rows looks for: the find bar's text and
+//  options, and the columns searched.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct TraceFindQuery
+{
+    std::wstring       needle;
+    bool               matchCase = false;
+    bool               wholeWord = false;
+    bool               isRegex   = false;
+    TraceLayout        layout    = TraceLayout::Casso;
+    std::vector<bool>  columns;               // searched, by column of the layout; empty for every one
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceRowText
+//
+//  The text of a trace row: an entry's instruction and symbols, and its
+//  columns as the trace pane writes them, and whether a find matches them.
+//  The instruction, its length and the symbols at an address are cached after
+//  the first time, since a trace runs the same instructions over and over.
+//  An instance is used on one thread; a copy can go to another as long as
+//  the tables it was made with are not changed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class TraceRowText
+{
+public:
+    static constexpr size_t  kMaxColumns = 11;
+
+    using Cells = std::array<std::wstring, kMaxColumns>;
+
+    //  Casso's columns: cycles, PC, bytes, label, instruction, registers and
+    //  access.
+    static constexpr size_t  kCassoPcColumn          = 1;
+    static constexpr size_t  kCassoBytesColumn       = 2;
+    static constexpr size_t  kCassoInstructionColumn = 4;
+
+    //  GSSquared's: cycles, A, X, Y, SP, P, PC, bytes, instruction, access
+    //  and label.
+    static constexpr size_t  kGsPcColumn          = 6;
+    static constexpr size_t  kGsBytesColumn       = 7;
+    static constexpr size_t  kGsInstructionColumn = 8;
+    static constexpr size_t  kGsAccessColumn      = 9;
+    static constexpr size_t  kGsLabelColumn       = 10;
+
+    static size_t  GetColumnCount       (TraceLayout layout);
+    static size_t  GetPcColumn          (TraceLayout layout);
+    static size_t  GetBytesColumn       (TraceLayout layout);
+    static size_t  GetInstructionColumn (TraceLayout layout);
+
+    TraceRowText (const Microcode * instructionSet, std::shared_ptr<const SymbolTable> symbols);
+
+    //  The record's instruction, length and symbols filled in from its
+    //  bytes, not from memory now.
+    void  Describe (TraceRecord & record);
+
+    //  The columns of a record Describe filled in, in the layout's order.
+    static void  GetCells (const TraceRecord & record, TraceLayout layout, Cells & outCells);
+
+    //  Whether a record's searched columns, after Describe, have a match.
+    //  Set the query first; a regular expression that does not compile
+    //  matches nothing.
+    void  SetQuery (const TraceFindQuery & query);
+    bool  Matches  (const TraceRecord & raw);
+
+private:
+    struct Described
+    {
+        std::string  instruction;
+        std::string  plainInstruction;
+        std::string  symbol;
+        std::string  operandSymbol;
+        Byte         length = 0;
+    };
+
+    const std::string  & GetName (Word address);
+
+    static void  GetCassoCells     (const TraceRecord & record, Cells & outCells);
+    static void  GetGSSquaredCells (const TraceRecord & record, Cells & outCells);
+
+    const Microcode                        * m_instructionSet = nullptr;
+    std::shared_ptr<const SymbolTable>       m_symbols;
+    std::unordered_map<uint64_t, Described>  m_described;      // by the PC and the three bytes
+    std::unordered_map<Word, std::string>    m_names;
+    TraceFindQuery                           m_query;
+    std::optional<std::wregex>               m_pattern;
+    bool                                     m_isBadPattern   = false;
+};

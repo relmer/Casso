@@ -1,6 +1,9 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/AppleSpeaker.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
+#include "Debugger/DiagnosticsSnapshot.h"
 
 
 
@@ -33,8 +36,8 @@ Byte AppleSpeaker::Read (Word address)
     // Toggle speaker state (use +/-1.0 to match audio pipeline expectations)
     m_speakerState = (m_speakerState > 0.0f) ? -0.25f : 0.25f;
 
-    // Record frame-relative timestamp
-    if (m_pTotalCycles != nullptr)
+    // Record frame-relative timestamp, unless muted
+    if (m_pTotalCycles != nullptr && !m_isMuted)
     {
         uint32_t relCycle = static_cast<uint32_t> (*m_pTotalCycles - m_frameCycleStart);
         m_toggleTimestamps.push_back (relCycle);
@@ -112,4 +115,76 @@ unique_ptr<MemoryDevice> AppleSpeaker::Create (const DeviceConfig & config, Memo
     UNREFERENCED_PARAMETER (bus);
 
     return make_unique<AppleSpeaker> ();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT AppleSpeaker::SaveState (StateWriter & writer) const
+{
+    writer.BeginSection (kStateTag, kStateVersion);
+    writer.WriteBool    (m_speakerState > 0.0f);
+
+    return writer.EndSection();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT AppleSpeaker::LoadState (StateReader & reader)
+{
+    HRESULT   hr      = S_OK;
+    uint16_t  version = 0;
+    bool      isHigh  = false;
+
+
+
+    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    CHR (hr);
+
+    reader.ReadBool (isHigh);
+
+    hr = reader.EndSection();
+    CHR (hr);
+
+    m_speakerState = isHigh ? 0.25f : -0.25f;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppleSpeaker::GetDiagnostics
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AppleSpeaker::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
+{
+    DiagnosticsGroup  group { "Speaker", {} };
+
+
+
+    group.rows.push_back (MakeTextRow ("Cone",  (m_speakerState > 0.0f) ? "Out" : "In"));
+    group.rows.push_back (MakeFlagRow ("Muted", m_isMuted));
+
+    snapshot.groups.push_back (std::move (group));
 }

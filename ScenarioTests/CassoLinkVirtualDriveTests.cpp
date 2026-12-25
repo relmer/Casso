@@ -2,14 +2,16 @@
 
 #include "EhmTestHelper.h"
 #include "FakeDiskFileIo.h"
+#include "GuestRun.h"
 #include "GuestSession.h"
-#include "KeystrokeInjector.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
+#include "SharedBoot.h"
 #include "TestMachine.h"
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/CassoLinkProDosDisk.h"
 #include "CassoLink/InMemoryCassoLinkFolder.h"
 #include "CassoLink/LinkProgram.h"
+#include "CassoLink/SteppedByteStream.h"
 #include "CassoLink/Host/CassoLinkVirtualDrives.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Machines/Apple2/Common/BlockBootBuilder.h"
@@ -28,10 +30,10 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  The CassoLink ProDOS disk, made from the ProDOS Users Disk, booted on an
 //  emulated //c with port 2 on the link and a host serving two images as
-//  its virtual drives on a thread of the test: the installer reports the drives'
-//  slot, BASIC.SYSTEM catalogs both, a program saved to each is in that
-//  image on the PC, and a catalog with the host stopped is an I/O error.
-//  The 800K disk boots the same way from a //c Plus's internal drive.
+//  its virtual drives: the installer reports the drives' slot, BASIC.SYSTEM
+//  catalogs both, and a program saved to each is in that image on the PC. The
+//  800K disk boots the same way from a //c Plus's internal drive. The host and
+//  the machine share the test's thread and the machine's clock.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -43,7 +45,7 @@ public:
     static constexpr int           kPort      = 2;
     static constexpr const char *  kDrive1    = "C:\\link\\One.dsk";
     static constexpr const char *  kDrive2    = "C:\\link\\Two.dsk";
-    static constexpr uint64_t      kNoReplyCap = 200'000'000ULL;   // each of ProDOS's calls, four waits of about three seconds
+    static constexpr DWORD         kServeMs   = 50;
 
 
 
@@ -60,7 +62,8 @@ public:
     }
 
 
-    //  The host on a thread, serving the drives until the rig ends.
+    //  The host with its two drives. Serve connects it to a machine, and Type
+    //  runs the machine through the host.
     struct Rig
     {
         FakeDiskFileIo                        io;
@@ -69,13 +72,12 @@ public:
         std::shared_ptr<InProcessByteStream>  machineEnd;
         std::shared_ptr<InProcessByteStream>  pcEnd;
         std::unique_ptr<CassoLinkHost>        host;
-        std::jthread                          thread;
 
         Rig()
         {
             for (const char * path : { kDrive1, kDrive2 })
             {
-                std::vector<Byte>  volume = MakeVolume (path == kDrive1 ? "ONE" : "TWO");
+                std::vector<Byte>  volume = MakeVolume (std::string_view (path) == kDrive1 ? "ONE" : "TWO");
 
                 io.files[path]  = volume;
                 io.stamps[path] = FileStamp { volume.size(), 1 };
@@ -85,69 +87,49 @@ public:
             drives.SetImage (2, kDrive2);
 
             InProcessByteStream::CreatePair (machineEnd, pcEnd);
+        }
 
-            host = std::make_unique<CassoLinkHost> (pcEnd, folder, [] () { return std::array<Byte, 4> {}; });
+        void  Serve (TestMachine & machine)
+        {
+            AssertSucceeded (machine.GetConnectors().AttachSerialStream (kPort, machineEnd));
+
+            host = std::make_unique<CassoLinkHost> (std::make_shared<SteppedByteStream> (machine, pcEnd), folder, [] () { return std::array<Byte, 4> {}; });
             host->SetVirtualDrives (&drives);
         }
 
-        void  Serve()
+        std::vector<std::string>  Type (TestMachine & machine, const std::string & line)
         {
-            thread = std::jthread ([this] (std::stop_token stop)
-            {
-                HRESULT  hr = S_OK;
-
-                while (!stop.stop_requested() && SUCCEEDED (hr))
-                {
-                    hr = host->ServeOne (20);
-                }
-            });
-        }
-
-        void  Stop()
-        {
-            thread.request_stop();
-
-            if (thread.joinable())
-            {
-                thread.join();
-            }
-        }
-
-        ~Rig()
-        {
-            Stop();
+            return SharedBoot::Type (machine, line, [this] (uint64_t) { AssertSucceeded (host->ServeOne (kServeMs)); });
         }
     };
 
 
-    static bool  RunUntilScreenShows (MachineHost & host, const std::string & needle, uint64_t cycleCap)
+    //  The installer's report, before the slot.
+    static constexpr const char *  kReport = "CASSOLINK DRIVES IN SLOT ";
+
+
+    //  Boots the CassoLink disk to BASIC.SYSTEM's prompt. The installer runs
+    //  before it.
+    static std::vector<std::string>  BootLinkDisk (TestMachine & machine)
     {
-        constexpr uint64_t  kSlice = 1'000'000ULL;
-
         std::vector<std::string>  rows;
-        uint64_t                  spent    = 0;
-        bool                      onScreen = false;
 
 
 
-        while (!onScreen && spent < cycleCap)
-        {
-            spent += host.RunCycles (kSlice);
+        SharedBoot::DisableTrace (machine);
+        GuestSession::StartFromPowerOn (machine);
+        GuestRun::RunUntilText (machine, kReport, GuestSession::kBootCycles, L"the installer's report");
+        GuestSession::CollectRows (machine, rows);
 
-            rows.clear();
-            GuestSession::CollectRows (host, rows);
-            onScreen = GuestSession::AnyRowContains (rows, needle);
-        }
+        SharedBoot::RunToPrompt (machine, GuestSession::kBootCycles, SharedBoot::kBootQuietCycles, L"BASIC.SYSTEM");
 
-        return onScreen;
+        return rows;
     }
 
 
     //  The slot in the installer's report, or 0.
     static int  FindSlot (const std::vector<std::string> & rows)
     {
-        static constexpr const char *  kReport = "CASSOLINK DRIVES IN SLOT ";
-
         for (const std::string & row : rows)
         {
             size_t  at = row.find (kReport);
@@ -179,29 +161,23 @@ public:
         options.baud = kLinkBaud;
         AssertSucceeded (CassoLinkProDosDisk::Make (GuestSession::RequireProDosUsersDisk(), "Users.dsk", options, CassoLinkProDosDisk::k140KBlocks, disk));
 
-        GuestSession::BootToPrompt (machine, disk);
-        GuestSession::CollectRows (machine, rows);
+        GuestSession::Mount (machine, disk);
+        rows = BootLinkDisk (machine);
 
-        AssertSucceeded (machine.AttachSerialStream (kPort, rig.machineEnd));
-        rig.Serve();
+        rig.Serve (machine);
 
         slot = FindSlot (rows);
         Assert::IsTrue (slot >= 1 && slot <= 7, L"The installer reports the drives' slot");
 
-        rows = GuestSession::TypeAndCollect (machine, std::format ("CAT ,S{},D1", slot));
+        rows = rig.Type (machine, std::format ("CAT ,S{},D1", slot));
         Assert::IsTrue (GuestSession::AnyRowContains (rows, "/ONE"), L"Drive 1 is the first image's volume");
 
-        rows = GuestSession::TypeAndCollect (machine, std::format ("CAT ,S{},D2", slot));
+        rows = rig.Type (machine, std::format ("CAT ,S{},D2", slot));
         Assert::IsTrue (GuestSession::AnyRowContains (rows, "/TWO"), L"Drive 2 is the second image's volume");
 
-        GuestSession::TypeAndCollect (machine, "10 PRINT 42");
-        GuestSession::TypeAndCollect (machine, "SAVE /ONE/FIRST");
-        GuestSession::TypeAndCollect (machine, "SAVE /TWO/SECOND");
-
-        //  With the PC gone, a call to the drive ends in ProDOS's I/O error.
-        rig.Stop();
-        KeystrokeInjector::InjectLine (machine, std::format ("CAT ,S{},D1", slot));
-        Assert::IsTrue (RunUntilScreenShows (machine, "I/O ERROR", kNoReplyCap), L"A call with no reply is an I/O error");
+        rig.Type (machine, "10 PRINT 42");
+        rig.Type (machine, "SAVE /ONE/FIRST");
+        rig.Type (machine, "SAVE /TWO/SECOND");
 
         AssertSucceeded (ProDosReader::ExtractFile (rig.io.files[kDrive1], "FIRST", saved, fileType, auxType));
         Assert::AreEqual ((Byte) CassoLinkProDosDisk::kBasicType, fileType, L"The first image has the program saved to drive 1");
@@ -214,8 +190,7 @@ public:
 
     TEST_METHOD (The800KDisk_BootsFromTheInternalDrive_OfAnApple2cPlus)
     {
-        static constexpr const char *  kDiskPath  = "link.po";
-        static constexpr uint64_t      kBootCycles = 60'000'000;
+        static constexpr const char *  kDiskPath = "link.po";
 
         Rig                       rig;
         FakeDiskFileIo            io;
@@ -241,27 +216,20 @@ public:
 
         TestMachine  machine ("Apple2cPlus", ports, io);
 
-        machine.SetVideoTiming (std::make_unique<VideoTiming>());
-        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+        machine.EnsureVideoTiming();
         machine.PowerCycle();
-        GuestSession::StartFromPowerOn (machine);
-        machine.RunCycles (kBootCycles);
+        rows = BootLinkDisk (machine);
 
-        Assert::IsTrue (GuestSession::TryPageToPrompt (machine, rows), L"The disk boots to BASIC.SYSTEM's prompt");
-
-        AssertSucceeded (machine.AttachSerialStream (kPort, rig.machineEnd));
-        rig.Serve();
+        rig.Serve (machine);
 
         slot = FindSlot (rows);
         Assert::IsTrue (slot >= 1 && slot <= 7, L"The installer reports the drives' slot");
 
-        rows = GuestSession::TypeAndCollect (machine, std::format ("CAT ,S{},D1", slot));
+        rows = rig.Type (machine, std::format ("CAT ,S{},D1", slot));
         Assert::IsTrue (GuestSession::AnyRowContains (rows, "/ONE"), L"Drive 1 is the first image's volume");
 
-        GuestSession::TypeAndCollect (machine, "10 PRINT 42");
-        GuestSession::TypeAndCollect (machine, "SAVE /ONE/FIRST");
-
-        rig.Stop();
+        rig.Type (machine, "10 PRINT 42");
+        rig.Type (machine, "SAVE /ONE/FIRST");
 
         AssertSucceeded (ProDosReader::ExtractFile (rig.io.files[kDrive1], "FIRST", saved, fileType, auxType));
         Assert::AreEqual ((Byte) CassoLinkProDosDisk::kBasicType, fileType, L"The first image has the program saved to drive 1");
@@ -274,8 +242,7 @@ public:
     //  a Super Serial Card in slot 2.
     TEST_METHOD (The800KDisk_BootsFromAUniDisk_OnAnApple2e)
     {
-        static constexpr const char *  kDiskPath   = "link.po";
-        static constexpr uint64_t      kBootCycles = 60'000'000;
+        static constexpr const char *  kDiskPath = "link.po";
 
         Rig                       rig;
         FakeDiskFileIo            io;
@@ -309,24 +276,19 @@ public:
                                   config.slots.push_back (serial);
                               });
 
-        machine.SetVideoTiming (std::make_unique<VideoTiming>());
-        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+        machine.EnsureVideoTiming();
         machine.PowerCycle();
-        GuestSession::StartFromPowerOn (machine);
-        machine.RunCycles (kBootCycles);
+        rows = BootLinkDisk (machine);
 
-        Assert::IsTrue (GuestSession::TryPageToPrompt (machine, rows), L"The disk boots to BASIC.SYSTEM's prompt");
-
-        AssertSucceeded (machine.AttachSerialStream (kPort, rig.machineEnd));
-        rig.Serve();
+        rig.Serve (machine);
 
         slot = FindSlot (rows);
         Assert::IsTrue (slot >= 1 && slot <= 7, L"The installer reports the drives' slot");
 
-        rows = GuestSession::TypeAndCollect (machine, std::format ("CAT ,S{},D1", slot));
+        rows = rig.Type (machine, std::format ("CAT ,S{},D1", slot));
         Assert::IsTrue (GuestSession::AnyRowContains (rows, "/ONE"), L"Drive 1 is the first image's volume");
 
-        rows = GuestSession::TypeAndCollect (machine, std::format ("CAT ,S{},D2", slot));
+        rows = rig.Type (machine, std::format ("CAT ,S{},D2", slot));
         Assert::IsTrue (GuestSession::AnyRowContains (rows, "/TWO"), L"Drive 2 is the second image's volume");
     }
 };

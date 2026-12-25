@@ -2,7 +2,10 @@
 
 #include "Pch.h"
 
+#include "Core/IMachineState.h"
 #include "Core/MemoryDevice.h"
+#include "Devices/BlockDevice/IReplayMedia.h"
+#include "Devices/Floppy35/ICatchUpDevice.h"
 #include "Devices/Floppy35/FloppyPhaseGate.h"
 #include "Devices/Floppy35/IDiskDriveBus.h"
 #include "Devices/Floppy35/IFloppy35EventSink.h"
@@ -32,7 +35,7 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class Apple2cSmartPort : public MemoryDevice, public IDiskPort, public IFloppy35EventSource
+class Apple2cSmartPort : public MemoryDevice, public IDiskPort, public IFloppy35EventSource, public IMachineState, public IReplayMediaSource, public ICatchUpDevice
 {
 public:
     static constexpr int  kDriveOne = 0;
@@ -59,6 +62,20 @@ public:
 
     SmartPortHost  & GetPort () { return m_port; }
 
+    void  CatchUp (CatchUpKind kind) override { m_port.CatchUp (kind); }
+
+    //  IMachineState: the SmartPort chain on the disk port, its drives'
+    //  CPUs, RAM and disks included, the phases, what each IWM drive is
+    //  connected to, and the drive enables. The 5.25-inch drives are the
+    //  controller's.
+    HRESULT  SaveState      (StateWriter & writer) const override;
+    HRESULT  LoadState      (StateReader & reader) override;
+    void     GetReplayMedia (std::vector<IReplayMedia *> & outDrives) override;
+
+    static constexpr uint32_t  kStateTag           = IMachineState::MakeTag ('C', '2', 'S', 'P');
+    static constexpr uint16_t  kStateVersion       = 3;
+    static constexpr uint16_t  kOldestStateVersion = 3;   // versions 1 and 2 were never released
+
 private:
     //  One of the IWM's two drives, connected to a 5.25-inch drive or the
     //  bus.
@@ -76,8 +93,17 @@ private:
         uint64_t  GetQuietUntil () const override;
         void      SetEnabled    (bool isEnabled) override;
 
+        //  The device the phases were last set on, as an ID in the state
+        //  section: none, the bus or the 5.25-inch drive.
+        Byte     GetDrivenId () const;
+        HRESULT  SetDrivenId (Byte id);
+
     private:
         IDiskDriveBus  & Sync ();
+
+        static constexpr Byte  kDrivenNone   = 0;
+        static constexpr Byte  kDrivenBus    = 1;
+        static constexpr Byte  kDrivenFloppy = 2;
 
         Apple2cSmartPort  & m_smartPort;
         int                 m_drive  = 0;

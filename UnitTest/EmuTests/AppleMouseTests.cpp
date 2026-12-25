@@ -9,6 +9,8 @@
 #include "Core/InterruptController.h"
 #include "Devices/RamDevice.h"
 #include "Machines/Apple2/Common/VideoTiming.h"
+#include "HResultAssert.h"
+#include "Debugger/Reverse/InputJournal.h"
 
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -316,6 +318,25 @@ public:
     }
 
 
+    //  The debugger's peek of $C063 has the guest's byte and adds nothing
+    //  to the input journal; the guest's read adds the change.
+    TEST_METHOD (Button_APeekIsNotJournaled)
+    {
+        AppleMouse    mouse;
+        InputJournal  journal;
+
+        journal.SetOn (true);
+        mouse.SetInputJournal (&journal);
+        mouse.SetButton (true);
+
+        Assert::AreEqual<Byte> (0x00, mouse.PeekButton());
+        Assert::AreEqual (journal.GetBeginIndex(), journal.GetEndIndex(), L"a peek is no input");
+
+        Assert::AreEqual<Byte> (0x00, mouse.ReadButton());
+        Assert::AreEqual (journal.GetBeginIndex() + 1, journal.GetEndIndex(), L"the guest's read is");
+    }
+
+
     // $C063: ACTIVE LOW. Idle high (0x80); a press pulls the line to 0.
     TEST_METHOD (Button_ActiveLow)
     {
@@ -548,7 +569,7 @@ public:
             // Let the reset firmware initialize (screen, zero page) and run
             // past the first VBL onset so the VBL latch is set -- the firmware's
             // interrupt-enable path samples $C019 before programming the IOU.
-            machine.RunCycles (60'000);
+            machine.GetRunner().RunCycles (60'000);
 
             // Driver 1 @ $0300: INITMOUSE, SETMOUSE(mode 1), CLI, spin.
             // Protocol: X = $Cn, Y = $n0 (n = 7), A = argument.
@@ -568,11 +589,11 @@ public:
             for (Byte b : kInit) { machine.GetCpu()->WriteByte (addr++, b); }
 
             machine.GetCpu()->SetPC (0x0300);
-            machine.RunCycles (150'000);
+            machine.GetRunner().RunCycles (150'000);
 
             // Inject host motion; the firmware services it one unit per IRQ.
             machine.GetMouse()->MoveBy (+5, +3);
-            machine.RunCycles (300'000);
+            machine.GetRunner().RunCycles (300'000);
 
             // Driver 2 @ $0320: READMOUSE, spin.
             const Byte kRead[] =
@@ -586,7 +607,7 @@ public:
             for (Byte b : kRead) { machine.GetCpu()->WriteByte (addr++, b); }
 
             machine.GetCpu()->SetPC (0x0320);
-            machine.RunCycles (100'000);
+            machine.GetRunner().RunCycles (100'000);
 
             // Slot-7 screen holes: $047F/$057F = X lo/hi, $04FF/$05FF = Y lo/hi.
             x = machine.GetCpu()->ReadByte (0x047F) | (machine.GetCpu()->ReadByte (0x057F) << 8);
@@ -615,7 +636,7 @@ public:
             // Button: press, READMOUSE again, status hole $077F bit 7 = down.
             machine.GetMouse()->SetButton (true);
             machine.GetCpu()->SetPC (0x0320);
-            machine.RunCycles (100'000);
+            machine.GetRunner().RunCycles (100'000);
 
             status = machine.GetCpu()->ReadByte (0x077F);
             Assert::IsTrue ((status & 0x80) != 0, L"$077F bit 7: button currently down");
@@ -628,10 +649,10 @@ public:
             // Regression: the original UI-thread PeekByte mapping read stale
             // memory and silently no-oped in production (X/Y stuck at 0).
             machine.GetMouse()->SetHostTargetFraction (0x8000, 0x8000);
-            machine.RunCycles (8'000'000);
+            machine.GetRunner().RunCycles (8'000'000);
 
             machine.GetCpu()->SetPC (0x0320);                          // READMOUSE stub
-            machine.RunCycles (100'000);
+            machine.GetRunner().RunCycles (100'000);
 
             tx = machine.GetCpu()->ReadByte (0x047F) | (machine.GetCpu()->ReadByte (0x057F) << 8);
             ty = machine.GetCpu()->ReadByte (0x04FF) | (machine.GetCpu()->ReadByte (0x05FF) << 8);
@@ -639,79 +660,6 @@ public:
             Logger::WriteMessage (msg);
             Assert::IsTrue (tx > 495 && tx < 528, L"absolute X lands near mid-clamp (~511)");
             Assert::IsTrue (ty > 495 && ty < 528, L"absolute Y lands near mid-clamp (~511)");
-        }
-    }
-
-
-    //  A TOOL, NOT A TEST. It asserts nothing about what it observes: it boots
-    //  a //c from a writable DOS 3.3 disk, types the BASIC mouse program
-    //  (PR#7 plus CHR$(1) to turn the mouse on, IN#7 to redirect input so
-    //  INPUT reads X, Y and the button from the firmware), injects host
-    //  motion and a click, then DUMPS the screen and a status line for a
-    //  human to read. Whatever it finds, it passes.
-    //
-    //  So do not read a green run here as evidence of anything. It is the
-    //  instrument to reach for when a mouse problem is being investigated and
-    //  the question is what the firmware hook actually does, which the
-    //  protocol-entry oracle tests above cannot show because they check the
-    //  device rather than the BASIC path through it.
-    //
-    //  RUN IT DELIBERATELY, ON DEMAND:
-    //
-    //      scripts\RunTests.ps1 -Filter Diag_BasicInSevenHookTracksMotion
-    //
-    //  and put a bootable, writable DOS 3.3 disk at
-    //  %LOCALAPPDATA%\Casso\Disks\DOS 3.3 Writable.woz first -- save one from
-    //  a running emulator, or build one with
-    //  `CassoCli disk create "<that path>" --format dos33 --bootable <master>`.
-    //  Absent that disk it skips, which is why it costs an ordinary suite run
-    //  nothing.
-    TEST_METHOD (Diag_BasicInSevenHookTracksMotion)
-    {
-        const std::string  kDiskPath = DiagWritableDiskPath();
-        std::ifstream f (kDiskPath, std::ios::binary);
-
-        if (!f.good())
-        {
-            Logger::WriteMessage ("SKIPPED: local writable DOS 3.3 disk absent");
-        }
-        else
-        {
-            TestMachine  machine ("Apple2c");
-            char          st[128];
-
-            std::vector<uint8_t>  bytes ((std::istreambuf_iterator<char> (f)), std::istreambuf_iterator<char> ());
-
-            machine.PowerCycle();
-            AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, kDiskPath, DiskFormat::Woz, bytes));
-
-            MachineIdle::RunUntilIdle (machine, 60'000'000);                       // boot DOS 3.3 to ]
-            auto dump = [&] (const char * tag)
-            {
-                Logger::WriteMessage (tag);
-                for (const std::string & row : TextScreenScraper::Scrape (machine))
-                {
-                    Logger::WriteMessage (row.c_str());
-                }
-            };
-
-            KeystrokeInjector::InjectLine (machine, "10 D$=CHR$(4)");
-            KeystrokeInjector::InjectLine (machine, "20 PRINT D$;\"PR#7\":PRINT CHR$(1):PRINT D$;\"PR#0\"");
-            KeystrokeInjector::InjectLine (machine, "30 PRINT D$;\"IN#7\"");
-            KeystrokeInjector::InjectLine (machine, "40 INPUT \"\";X,Y,B");
-            KeystrokeInjector::InjectLine (machine, "50 PRINT X;\" \";Y;\" \";B");
-            KeystrokeInjector::InjectLine (machine, "60 GOTO 40");
-            KeystrokeInjector::InjectLine (machine, "RUN", 2'000'000);
-
-            machine.GetMouse()->MoveBy (+7, +4);                       // host motion
-            machine.RunCycles (4'000'000);
-            machine.GetMouse()->SetButton (true);
-            machine.RunCycles (2'000'000);
-            dump ("---- screen after RUN + motion ----");
-            sprintf_s (st, "xyEn=%d mode07FF=%02X PC=%04X",
-                       machine.GetMouse()->AreXyInterruptsEnabled() ? 1 : 0,
-                       machine.GetCpu()->ReadByte (0x07FF), machine.GetCpu()->GetPC());
-            Logger::WriteMessage (st);
         }
     }
 };

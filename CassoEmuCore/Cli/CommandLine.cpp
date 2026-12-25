@@ -29,11 +29,39 @@
 //  its own function and a declaration block cannot hold both.
 static const char *  s_kRunOptionLines[] =
 {
-    "  {0}load <addr>{1}          Load address (default: $8000)",
+    "  {0}load <addr>{1}          Load address (default: $8000, or the configuration's for ca65 source)",
     "  {0}exec <addr>{1}          Where execution starts. Defaults to the load address",
     "  {0}reset-vector{1}         Use reset vector at $FFFC/$FFFD",
     "  {0}stop <addr>{1}          Stop when PC reaches address",
     "  {0}max-cycles <n>{1}       Maximum cycles before stopping",
+};
+
+
+
+//  The debug options, in the same shape.
+static const char *  s_kDebugOptionLines[] =
+{
+    "  {0}machine <name>{1}       The machine to build: Apple2, Apple2Plus, Apple2e, Apple2eEnhanced or Apple2c",
+    "  {0}disk1 <image>{1}        A disk image for drive 1; {0}disk2 for drive 2",
+    "  {0}tape <file>{1}          A WAV, AIFF or FLAC recording in the cassette recorder, stopped at its start",
+    "  {0}script <path>{1}        A file of command lines, one per line; - reads standard input",
+    "  {0}command <line>{1}       One command line; repeatable, run after the script",
+    "  {0}mode <mode>{1}          The starting command mode: applewin (default), monitor, or gssquared",
+    "  {0}output <format>{1}      The starting output format, applewin, monitor, or gssquared; default: the mode's own",
+    "  {0}json{1}                 Print one JSON Lines record per reply and notification instead of text",
+    "  {0}max-cycles <n>{1}       The cycle budget for every run the script starts (default: 100000000)",
+    "  {0}seed <n>{1}             The DRAM power-on pattern seed (default: 0xCA550001), so two runs match",
+    "  {0}write-disks{1}          Persist guest disk writes; without it they go to an in-memory overlay",
+    "  {0}list{1}                 List the running Casso instances with a debug channel open: pid, title, machine and disks",
+    "  {0}attach <pid>{1}         Run the script against that running Casso instead of building a machine",
+    "  {0}timeout <seconds>{1}    With {0}attach, how long to wait for a run to stop before pausing it (default: 120)",
+};
+
+
+//  The mcp options, in the same layout.
+static const char *  s_kMcpOptionLines[] =
+{
+    "  {0}allow-path <folder>{1}  A folder the client's commands may also read and write; repeatable",
 };
 
 
@@ -570,9 +598,198 @@ void CommandLine::PrintMerlinPage (char prefix)
     PrintDialectFlags (DialectId::Merlin, prefix);
 
     PrintSectionHeading ("Supported subset");
-    PrintUsageLine ("  Casso assembles the Merlin sources that produce a finished binary. Anything outside that is refused explicitly, with what it would take to support it. See docs\\Assembler.md.");
+    PrintUsageLine ("  Casso assembles the Merlin sources that produce a finished binary. Anything outside that is reported as an error, with what it would take to support it. See docs\\Assembler.md.");
 
     PrintExitCodes (CommandLineParser::BuildAssembleExitCodes (GetInstalledGigabytes(), false));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommandLine::PrintCa65Page
+//
+//  The options match ca65's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommandLine::PrintCa65Page (char prefix)
+{
+    PrintPageBanner (CommandLineOptions::Subcommand::Ca65);
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("  <source>   A ca65 assembly source file. Given no extension, .a65, .asm and .s are tried in that order.");
+
+    PrintSectionHeading ("ca65 directives");
+    PrintUsageLine ("  The source sets the processor and the origin:");
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("    .setcpu  Select \"6502\", \"6502X\", \"65SC02\" or \"65C02\". .p02, .p02x, .psc02 and .pc02 do the same.");
+    PrintUsageLine ("    .org     Set an absolute origin. Without it, the linker sets the addresses.");
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("  For more details, see docs\\Assembler.md and the ca65 documentation.");
+
+    PrintSectionHeading ("Object files");
+    PrintUsageLine ("  The output is an object file in cc65's format. Link it with CassoCli ld65, or use CassoCli cl65 to assemble and link in one step.");
+
+    PrintSectionHeading ("ca65 options");
+    PrintDialectFlags (DialectId::Ca65, prefix);
+    PrintUsageBlock   (DialectHelp::ComposeCa65LongOptionLines (prefix));
+
+    PrintSectionHeading ("Search folders");
+    PrintUsageLine ("  An included file is searched for beside the source, then in the folders of the options above, then in these environment variables:");
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("    CA65_INC   The folder of included files");
+    PrintUsageLine ("    CC65_HOME  The folder of a cc65 installation, with its asminc folder");
+
+    PrintExitCodes (CommandLineParser::BuildAssembleExitCodes (GetInstalledGigabytes(), false));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommandLine::PrintLd65Page
+//
+//  The options match ld65's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommandLine::PrintLd65Page (char prefix)
+{
+    PrintPageBanner (CommandLineOptions::Subcommand::Ld65);
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("  <files>  Object files from ca65, and cc65 libraries, in the order they are linked.");
+
+    PrintSectionHeading ("Libraries");
+    PrintUsageLine (std::format ("  A module of a library is linked only when a file before the library uses one of its symbols, so libraries are last. Put {0}( and {0}) around libraries that use each other's symbols.", prefix));
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("  Casso does not include cc65's libraries. They are in the lib folder of a cc65 installation.");
+
+    PrintSectionHeading ("Linker configurations");
+    PrintUsageLine (std::format ("  A configuration sets the memory areas and the segments in them. {0}t uses the target's configuration. {0}C uses a file, which can be one of cc65's.", prefix));
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine (std::format ("  These are built in, for {}C:", prefix));
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("    none.cfg            No target machine");
+    PrintUsageLine ("    apple2.cfg          A program with cc65's startup code");
+    PrintUsageLine ("    apple2-asm.cfg      An assembly program, with no startup code");
+    PrintUsageLine ("    apple2-hgr.cfg      A program around the first hi-res page");
+    PrintUsageLine ("    apple2-overlay.cfg  A program with up to nine overlays, each in a file");
+    PrintUsageLine ("    apple2-system.cfg   A ProDOS system program");
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("  Each apple2 file has an apple2enh one too, such as apple2enh-asm.cfg.");
+
+    PrintSectionHeading ("ld65 options");
+    PrintUsageBlock     (DialectHelp::ComposeLd65OptionLines (prefix));
+
+    PrintSectionHeading ("Search folders");
+    PrintUsageLine ("  A file is searched for in the current folder, then in the folders of the options above, then in these environment variables:");
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("    LD65_CFG   The folder of linker configurations");
+    PrintUsageLine ("    LD65_LIB   The folder of libraries");
+    PrintUsageLine ("    LD65_OBJ   The folder of object files");
+    PrintUsageLine ("    CC65_HOME  The folder of a cc65 installation, with its cfg and lib folders");
+
+    PrintExitCodes (std::string (CommandLineParser::kLinkExitStatusHelpText));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommandLine::PrintCl65Page
+//
+//  The options match cl65's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommandLine::PrintCl65Page (char prefix)
+{
+    PrintPageBanner (CommandLineOptions::Subcommand::Cl65);
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("  <files>  ca65 sources (.s, .asm or .a65), object files (.o or .obj), and cc65 libraries (.a or .lib), in the order they are linked.");
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("  A C source (.c) is an error, because Casso has no C compiler.");
+
+    PrintSectionHeading ("Target and configuration");
+    PrintUsageLine (std::format ("  The default is an assembly program for the Apple II at $0803, as with {0}t apple2 {0}C apple2-asm.cfg.", prefix));
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine (std::format ("  {0}t alone uses the target's configuration, for a program with cc65's startup code. {0}C uses a file or a built-in configuration. The ld65 page lists the built-in ones.", prefix));
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("  The target's library, such as apple2.lib, is linked last. Casso does not include cc65's libraries, and a program that does not use one links without it.");
+
+    PrintSectionHeading ("cl65 options");
+    PrintUsageBlock     (DialectHelp::ComposeCl65OptionLines (prefix));
+
+    PrintSectionHeading ("Search folders");
+    PrintUsageLine ("  A file is searched for in the current folder, then in the folders of the options above, then in these environment variables:");
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("    CA65_INC   The folder of included files");
+    PrintUsageLine ("    LD65_CFG   The folder of linker configurations");
+    PrintUsageLine ("    LD65_LIB   The folder of libraries");
+    PrintUsageLine ("    LD65_OBJ   The folder of object files");
+    PrintUsageLine ("    CC65_HOME  The folder of a cc65 installation, with its asminc, cfg and lib folders");
+
+    PrintExitCodes (std::string (CommandLineParser::kBuildExitStatusHelpText));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommandLine::PrintAr65Page
+//
+//  The operations match ar65's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommandLine::PrintAr65Page (char prefix)
+{
+    PrintPageBanner (CommandLineOptions::Subcommand::Ar65);
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("  <library>  A cc65 library, such as game.lib. CassoCli ld65 links the modules in it, which are object files from ca65.");
+
+    PrintSectionHeading ("ar65 operations");
+    PrintUsageBlock     (DialectHelp::ComposeAr65OperationLines());
+
+    PrintSectionHeading ("ar65 options");
+    PrintUsageLine (std::format ("    {:<24}Show this help",    CommandLineParser::FormatLongOption ("--help", prefix)));
+    PrintUsageLine (std::format ("    {:<24}Print the version", CommandLineParser::FormatLongOption ("--version", prefix)));
+
+    PrintExitCodes (std::string (CommandLineParser::kLibraryExitStatusHelpText));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommandLine::PrintOd65Page
+//
+//  The options match od65's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommandLine::PrintOd65Page (char prefix)
+{
+    PrintPageBanner (CommandLineOptions::Subcommand::Od65);
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("  <files>  Object files from ca65. Put the options before the files.");
+
+    PrintSectionHeading ("od65 options");
+    PrintUsageBlock     (DialectHelp::ComposeOd65OptionLines (prefix));
+    PrintUsageLine (std::format ("    {:<24}Show this help",    std::format ("{}h  {}", prefix, CommandLineParser::FormatLongOption ("--help", prefix))));
+    PrintUsageLine (std::format ("    {:<24}Print the version", std::format ("{}V  {}", prefix, CommandLineParser::FormatLongOption ("--version", prefix))));
+
+    PrintExitCodes (std::string (CommandLineParser::kDumpExitStatusHelpText));
 }
 
 
@@ -617,8 +834,36 @@ void CommandLine::PrintUsage (const CommandLineOptions & options)
         PrintMerlinPage (prefix);
         break;
 
+    case CommandLineOptions::HelpPage::Ca65:
+        PrintCa65Page (prefix);
+        break;
+
+    case CommandLineOptions::HelpPage::Ld65:
+        PrintLd65Page (prefix);
+        break;
+
+    case CommandLineOptions::HelpPage::Cl65:
+        PrintCl65Page (prefix);
+        break;
+
+    case CommandLineOptions::HelpPage::Ar65:
+        PrintAr65Page (prefix);
+        break;
+
+    case CommandLineOptions::HelpPage::Od65:
+        PrintOd65Page (prefix);
+        break;
+
     case CommandLineOptions::HelpPage::Run:
         PrintRunPage (prefix);
+        break;
+
+    case CommandLineOptions::HelpPage::Debug:
+        PrintDebugPage (prefix);
+        break;
+
+    case CommandLineOptions::HelpPage::Mcp:
+        PrintMcpPage (prefix);
         break;
 
     default:
@@ -662,8 +907,36 @@ void CommandLine::PrintPageFor (CommandLineOptions::Subcommand mode, char prefix
         PrintMerlinPage (prefix);
         break;
 
+    case CommandLineOptions::Subcommand::Ca65:
+        PrintCa65Page (prefix);
+        break;
+
+    case CommandLineOptions::Subcommand::Ld65:
+        PrintLd65Page (prefix);
+        break;
+
+    case CommandLineOptions::Subcommand::Cl65:
+        PrintCl65Page (prefix);
+        break;
+
+    case CommandLineOptions::Subcommand::Ar65:
+        PrintAr65Page (prefix);
+        break;
+
+    case CommandLineOptions::Subcommand::Od65:
+        PrintOd65Page (prefix);
+        break;
+
     case CommandLineOptions::Subcommand::Run:
         PrintRunPage (prefix);
+        break;
+
+    case CommandLineOptions::Subcommand::Debug:
+        PrintDebugPage (prefix);
+        break;
+
+    case CommandLineOptions::Subcommand::Mcp:
+        PrintMcpPage (prefix);
         break;
 
     case CommandLineOptions::Subcommand::Disk:
@@ -718,10 +991,11 @@ void CommandLine::PrintRunPage (char prefix)
     PrintPageBanner (CommandLineOptions::Subcommand::Run);
     CliOutput::PrintLine (s_pUsageStream);
     PrintUsageLine ("  <binary>   An assembled image to load and execute.");
-    PrintUsageLine ("  <source>   An assembly source file to assemble and then execute. Name the assembler,");
-    PrintUsageLine (std::format ("             {} or {}.",
+    PrintUsageLine ("  <source>   An assembly source file to assemble and then execute.");
+    PrintUsageLine (std::format ("             Specify the assembler: {}, {} or {}.",
                                  CommandLineParser::FormatLongOption ("--as65", prefix),
-                                 CommandLineParser::FormatLongOption ("--merlin", prefix)));
+                                 CommandLineParser::FormatLongOption ("--merlin", prefix),
+                                 CommandLineParser::FormatLongOption ("--ca65", prefix)));
 
     PrintSectionHeading ("Run options");
 
@@ -744,14 +1018,97 @@ void CommandLine::PrintRunPage (char prefix)
                                  CommandLineParser::FormatLongOption ("--as65", prefix), sp, sp));
     PrintUsageLine (std::format ("  {:<22} Assemble the source as Merlin. Allows {}d; the CPU comes from the source's XC directive.",
                                  CommandLineParser::FormatLongOption ("--merlin", prefix), sp));
+    PrintUsageLine (std::format ("  {:<22} Assemble the source as ca65 and link it, as cl65 does. Allows {}d, {}t <target> and {}C <file>; the CPU comes from the source's .setcpu directive.",
+                                 CommandLineParser::FormatLongOption ("--ca65", prefix), sp, sp, sp));
 
     PrintSectionHeading ("Examples");
     PrintUsageLine (std::format ("  CassoCli run prog.a65 {0}as65 {0}stop $6010 {0}max-cycles 10000", lp));
     PrintUsageLine ("      Assembles prog.a65 as AS65, loads it at $8000, and runs until the PC reaches $6010 or ten thousand cycles have passed, whichever comes first.");
     PrintUsageLine (std::format ("  CassoCli run prog.bin {0}load $8000", lp));
-    PrintUsageLine ("      Loads an already-assembled binary at $8000 and runs it. A binary names no assembler, because none reads it.");
+    PrintUsageLine ("      Loads an already-assembled binary at $8000 and runs it. A binary needs no assembler option.");
 
     PrintExitCodes (std::string (CommandLineParser::kRunExitStatusHelpText));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommandLine::PrintDebugPage
+//
+//  Reached by asking `debug` for help in any form. The machine is built
+//  paused at power-on reset and the script runs line by line; the page ends
+//  with the statuses a script reads back.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommandLine::PrintDebugPage (char prefix)
+{
+    const char *  lp  = (prefix == '/') ? "/"  : "--";
+    const char *  pad = (prefix == '/') ? " "  : "";
+
+
+
+    PrintPageBanner (CommandLineOptions::Subcommand::Debug);
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("  Builds the machine paused at power-on reset, runs the script's lines and then the command lines, and exits after the last one. Each line is a debugger command in the current mode: AppleWin's names, or the Apple II Monitor's after MODE MONITOR. A line whose first non-blank character is ; is a comment.");
+
+    PrintSectionHeading ("Debug options");
+
+    for (const char * fmt : s_kDebugOptionLines)
+    {
+        PrintUsageLine (std::vformat (fmt, std::make_format_args (lp, pad)));
+    }
+
+    PrintSectionHeading ("Examples");
+    PrintUsageLine (std::format ("  CassoCli debug {0}machine Apple2e {0}script stop.txt", lp));
+    PrintUsageLine ("      Runs stop.txt against a //e with no disk, printing each command and its reply.");
+    PrintUsageLine (std::format ("  CassoCli debug {0}machine Apple2e {0}disk1 game.woz {0}command \"bpmr C000\" {0}command g {0}json", lp));
+    PrintUsageLine ("      Boots the disk, stops at the first keyboard read, and prints the reply and stop records as JSON Lines.");
+    PrintUsageLine (std::format ("  CassoCli debug {0}list", lp));
+    PrintUsageLine ("      Lists every running Casso started with --debugger.");
+    PrintUsageLine (std::format ("  CassoCli debug {0}attach 1234 {0}command r", lp));
+    PrintUsageLine ("      Prints the registers of the running Casso whose process id is 1234.");
+
+    PrintExitCodes (std::string (CommandLineParser::kDebugExitStatusHelpText));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommandLine::PrintMcpPage
+//
+//  Printed for `mcp --help` in any form: what the server does, and the
+//  options that widen the host file access of its client's commands.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommandLine::PrintMcpPage (char prefix)
+{
+    const char *  lp  = (prefix == '/') ? "/"  : "--";
+    const char *  pad = (prefix == '/') ? " "  : "";
+
+
+
+    PrintPageBanner (CommandLineOptions::Subcommand::Mcp);
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("  Serves the debugger of a running Casso to an MCP client, one JSON-RPC message a line on standard input and output. The client's commands read and write host files only in the folders of the mounted disk images and the loaded debug and symbol files, Documents\\Casso, and any folder given with --allow-path. A write never replaces a file unless the command's overwrite option is set, and never writes a program, script or shortcut file or into a Startup folder.");
+
+    PrintSectionHeading ("MCP options");
+
+    for (const char * fmt : s_kMcpOptionLines)
+    {
+        PrintUsageLine (std::vformat (fmt, std::make_format_args (lp, pad)));
+    }
+
+    PrintSectionHeading ("Examples");
+    PrintUsageLine (std::format ("  CassoCli mcp {0}allow-path C:\\Work\\Game", lp));
+    PrintUsageLine ("      Serves the debugger, and lets the client's commands read and write files under C:\\Work\\Game too.");
 }
 
 
@@ -830,7 +1187,7 @@ void CommandLine::PrintUnrecognizedArgument (const std::string & word, char pref
 
     if (CommandLineParser::IsAssemblySource (word))
     {
-        std::cerr << "       it looks like a source file; assembling states its dialect:\n"
+        std::cerr << "       It looks like a source file. To assemble it, give its dialect:\n"
                   << "       CassoCli as65 " << word << "\n";
     }
     else

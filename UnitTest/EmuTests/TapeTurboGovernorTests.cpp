@@ -4,6 +4,7 @@
 #include "Shell/CpuManager.h"
 #include "TapeTestEncoder.h"
 #include "TestMachine.h"
+#include "Ui/UiCommandTypes.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -220,8 +221,8 @@ public:
 
         now = *machine.GetCpu()->GetBusCyclePtr();
 
-        Assert::IsFalse (TapeTurboGovernor::ShouldRunAtMaximum (true, machine.GetTapeDeck(), now, kClock));
-        Assert::IsFalse (machine.GetTapeDeck().HasBeenAccessed());
+        Assert::IsFalse (TapeTurboGovernor::ShouldRunAtMaximum (true, machine.GetTape().GetDeck(), now, kClock));
+        Assert::IsFalse (machine.GetTape().GetDeck().HasBeenAccessed());
     }
 
 
@@ -231,7 +232,7 @@ public:
 
 
 
-        cpu.SetSpeedMode (SpeedMode::Double);
+        cpu.SetSpeedMode (SpeedMode::Double, SpeedChooser::User);
         cpu.SetTurboReason (TurboReason::Tape);
 
         Assert::IsTrue (cpu.GetEffectiveSpeedMode() == SpeedMode::Maximum);

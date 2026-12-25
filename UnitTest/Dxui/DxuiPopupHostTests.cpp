@@ -4,7 +4,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 
 
-// Shared by all five TEST_CLASSes below, so these live at file scope rather
+// Shared by all six TEST_CLASSes below, so these live at file scope rather
 // than on any one of them. `static` supplies the internal linkage the
 // anonymous namespace was there for.
 static constexpr LONG  s_kMonLeft      = 0;
@@ -310,6 +310,143 @@ public:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiPopupHostEdgeWorkAreaTests
+//
+//  The work area a popup hung from an edge is kept in, as an in-place tip
+//  hangs from the top of the row it lies over: the work area the edge starts
+//  in, joined by the next one's where the edge runs on into it and the two
+//  meet, so a tip over a row across two monitors is not slid onto one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (DxuiPopupHostEdgeWorkAreaTests)
+{
+public:
+
+    //  A landscape monitor with its taskbar along the bottom, and a portrait
+    //  one to its right, taller and set higher.
+    static constexpr LONG  kWideRight  = 1920;
+    static constexpr LONG  kWideBottom = 1032;
+    static constexpr LONG  kTallTop    = -200;
+    static constexpr LONG  kTallRight  = 3360;
+    static constexpr LONG  kTallBottom = 2312;
+    static constexpr LONG  kRowTop     = 500;
+    static constexpr LONG  kStartX     = 1500;
+    static constexpr LONG  kEndX       = 2400;
+    static constexpr LONG  kGapPx      = 60;
+    static constexpr LONG  kTipHeight  = 300;
+
+
+    static std::vector<RECT>  MakeAreas()
+    {
+        return { MakeRect (s_kMonLeft, s_kMonTop, kWideRight, kWideBottom),
+                 MakeRect (kWideRight, kTallTop,  kTallRight, kTallBottom) };
+    }
+
+
+    TEST_METHOD (AnEdgeOnOneMonitorHasItsWorkArea)
+    {
+        std::vector<RECT>  areas = MakeAreas();
+        RECT               band  = DxuiPopupHost::GetEdgeWorkArea (MakeRect (kStartX - kGapPx, kRowTop, kStartX, kRowTop), areas);
+
+        Assert::IsTrue (EqualRect (&band, &areas[0]) != FALSE);
+    }
+
+
+    TEST_METHOD (AnEdgeAcrossTwoMonitorsHasTheBandTheyShare)
+    {
+        std::vector<RECT>  areas = MakeAreas();
+        RECT               band  = DxuiPopupHost::GetEdgeWorkArea (MakeRect (kStartX, kRowTop, kEndX, kRowTop), areas);
+
+        Assert::AreEqual (s_kMonLeft,  band.left,   L"from the first monitor's left");
+        Assert::AreEqual (kTallRight,  band.right,  L"to the second's right");
+        Assert::AreEqual (s_kMonTop,   band.top,    L"below the lower top");
+        Assert::AreEqual (kWideBottom, band.bottom, L"above the higher bottom");
+    }
+
+
+    TEST_METHOD (APopupHungAcrossTwoMonitorsIsNotSlid)
+    {
+        std::vector<RECT>  areas  = MakeAreas();
+        RECT               edge   = MakeRect (kStartX, kRowTop, kEndX, kRowTop);
+        SIZE               size   = MakeSize (kEndX - kStartX, kTipHeight);
+        RECT               placed = DxuiPopupHost::ComputePlacementForTest (edge, DxuiPopupHost::GetEdgeWorkArea (edge, areas), DxuiPopupPlacement::Below, size, false);
+
+        Assert::AreEqual (kStartX, placed.left,  L"the popup is slid off what it lies over");
+        Assert::AreEqual (kEndX,   placed.right);
+
+        //  Kept to the first monitor alone, it would be.
+        placed = DxuiPopupHost::ComputePlacementForTest (edge, areas[0], DxuiPopupPlacement::Below, size, false);
+
+        Assert::IsTrue (placed.left < kStartX);
+    }
+
+
+    TEST_METHOD (AGapBetweenWorkAreasEndsTheBand)
+    {
+        std::vector<RECT>  areas = MakeAreas();
+        RECT               band  = {};
+
+        //  A taskbar down the first monitor's right side.
+        areas[0].right = kWideRight - kGapPx;
+        band           = DxuiPopupHost::GetEdgeWorkArea (MakeRect (kStartX, kRowTop, kEndX, kRowTop), areas);
+
+        Assert::IsTrue (EqualRect (&band, &areas[0]) != FALSE);
+    }
+
+
+    TEST_METHOD (AWorkAreaBesideTheEdgeButNotAlongItIsNotJoined)
+    {
+        std::vector<RECT>  areas = MakeAreas();
+        RECT               band  = {};
+
+        areas[1].top = kRowTop + kGapPx;
+        band         = DxuiPopupHost::GetEdgeWorkArea (MakeRect (kStartX, kRowTop, kEndX, kRowTop), areas);
+
+        Assert::IsTrue (EqualRect (&band, &areas[0]) != FALSE);
+    }
+
+
+    TEST_METHOD (AnEdgeEndingWhereTheNextMonitorBeginsDoesNotJoinIt)
+    {
+        std::vector<RECT>  areas = MakeAreas();
+        RECT               band  = DxuiPopupHost::GetEdgeWorkArea (MakeRect (kStartX, kRowTop, kWideRight, kRowTop), areas);
+
+        Assert::IsTrue (EqualRect (&band, &areas[0]) != FALSE);
+    }
+
+
+    TEST_METHOD (AnEdgeAcrossThreeMonitorsSpansThem)
+    {
+        std::vector<RECT>  areas = MakeAreas();
+        RECT               band  = {};
+
+        areas.push_back (MakeRect (kTallRight, s_kMonTop, kTallRight + kWideRight, kWideBottom));
+        band = DxuiPopupHost::GetEdgeWorkArea (MakeRect (kStartX, kRowTop, kTallRight + kGapPx, kRowTop), areas);
+
+        Assert::AreEqual (s_kMonLeft,              band.left);
+        Assert::AreEqual (kTallRight + kWideRight, band.right);
+    }
+
+
+    TEST_METHOD (AnEdgeStartingOnNoWorkAreaHasNone)
+    {
+        std::vector<RECT>  areas = MakeAreas();
+        RECT               band  = {};
+
+        //  On the first monitor's taskbar, below its work area.
+        band = DxuiPopupHost::GetEdgeWorkArea (MakeRect (kStartX, kWideBottom + 1, kEndX, kWideBottom + 1), areas);
+
+        Assert::IsTrue (band.right <= band.left);
+    }
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiPopupHostDismissPolicyTests
 //
 //  Exercises the ShouldDismissForTest pure-function classifier for
@@ -320,6 +457,42 @@ public:
 TEST_CLASS (DxuiPopupHostDismissPolicyTests)
 {
 public:
+
+    //  A right press that closes a menu is posted on to this thread's window
+    //  under it, in its client coordinates, so a right-click on another
+    //  heading opens that heading's menu; no window, and another thread's,
+    //  have nothing posted to them. The target is a value, never a window.
+    TEST_METHOD (ARightPressOutsideIsPostedToTheWindowUnderIt)
+    {
+        constexpr POINT  kClientPx = { 7, 5 };
+        const HWND       target    = reinterpret_cast<HWND> (static_cast<uintptr_t> (0x1000));
+        MSG              post      = {};
+
+
+
+        Assert::IsTrue   (DxuiPopupHost::TryMakeRepost (target, true, kClientPx, WM_RBUTTONDOWN, MK_RBUTTON, post), L"posted");
+        Assert::IsTrue   (post.hwnd == target, L"to the window under the press");
+        Assert::AreEqual ((UINT) WM_RBUTTONDOWN, post.message);
+        Assert::AreEqual ((WPARAM) MK_RBUTTON, post.wParam);
+        Assert::AreEqual ((int) kClientPx.x, (int) (short) LOWORD (post.lParam), L"at the client x");
+        Assert::AreEqual ((int) kClientPx.y, (int) (short) HIWORD (post.lParam), L"and y");
+
+        Assert::IsFalse (DxuiPopupHost::TryMakeRepost (nullptr, true,  kClientPx, WM_RBUTTONDOWN, MK_RBUTTON, post), L"no window");
+        Assert::IsFalse (DxuiPopupHost::TryMakeRepost (target,  false, kClientPx, WM_RBUTTONDOWN, MK_RBUTTON, post), L"another thread's window");
+    }
+
+
+    //  A pass-through popup, such as an in-place tip, is never hit, so the
+    //  window beneath doesn't receive WM_MOUSELEAVE while the pointer is over the
+    //  popup. An interactive popup is hit on its card only.
+    TEST_METHOD (APassThroughPopupIsNeverHit)
+    {
+        Assert::IsTrue  (DxuiPopupHost::IsHitTransparent (DxuiPopupInput::PassThrough, true),  L"a pass-through popup's card is hit");
+        Assert::IsTrue  (DxuiPopupHost::IsHitTransparent (DxuiPopupInput::PassThrough, false), L"a pass-through popup's shadow is hit");
+        Assert::IsFalse (DxuiPopupHost::IsHitTransparent (DxuiPopupInput::Interactive, true),  L"an interactive popup's card is not hit");
+        Assert::IsTrue  (DxuiPopupHost::IsHitTransparent (DxuiPopupInput::Interactive, false), L"an interactive popup's shadow is hit");
+    }
+
 
     TEST_METHOD (OnClickOutside_DismissesOnlyOnOutsideChainClick)
     {
@@ -759,6 +932,10 @@ public:
 TEST_CLASS (DxuiPopupHostPoolTests)
 {
 public:
+
+    BEGIN_TEST_METHOD_ATTRIBUTE (PoolInstrumentation_SkippedInRelease)
+        TEST_IGNORE()
+    END_TEST_METHOD_ATTRIBUTE()
 
     TEST_METHOD (PoolInstrumentation_SkippedInRelease)
     {

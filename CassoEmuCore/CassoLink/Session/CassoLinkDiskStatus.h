@@ -31,7 +31,7 @@ public:
     static void  NoteCapture       (FullSendStatus & status, int drive, const CassoLinkCapture::Progress & where);
 
     //  A finished capture: the positions after the last one read were
-    //  skipped, and the weak, unstable and repaired positions are marked or
-    //  listed, with the capture's times.
+    //  skipped, and the weak, unstable, repaired and left out positions are
+    //  marked or listed, with the capture's times.
     static void  NoteCaptureResult (FullSendStatus & status, int drive, const CassoLinkCapture::Result & result);
 };

@@ -1,9 +1,15 @@
 #include "Pch.h"
+#include "Shell/Components/ShellInput.h"
 
 #include "Devices/BlockDevice/AppleScsiCard.h"
 #include "Devices/BlockDevice/ProFileCard.h"
 #include "Shell/Components/ShellRenderer.h"
+#include "Shell/StateThumbnail.h"
+#include "Capture/CapturedImage.h"
+#include "Devices/Printer/PngCodec.h"
+#include "Devices/Printer/RgbaImage.h"
 #include "Shell/EmulatorShell.h"
+#include "Shell/ShellDebugger.h"
 #include "Shell/MachineBuilder.h"
 #include "Shell/Components/ShellChrome.h"
 #include "Shell/Components/ShellSerialCard.h"
@@ -61,6 +67,9 @@
 #include "Machines/Apple2/Common/AppleDoubleHiResMode.h"
 #include "Video/PixelFormat.h"
 #include "Video/MonochromeTint.h"
+#include "Video/BeamOverlay.h"
+#include "Video/VideoFrameComposer.h"
+#include "Debugger/DebugSession.h"
 #include "Ui/Chrome/ChromeMetrics.h"
 #include "Ui/DriveWidgetController.h"
 #include "Shell/DiskMru.h"
@@ -71,6 +80,11 @@
 #include "Ui/Settings/SettingsSheet.h"   // TEMP (T162 3a dev trigger)
 #include "Seams/Win32IntentChannel.h"
 #include "Devices/Disk/PreservedCopy.h"
+#include "Capture/CaptureOutcome.h"
+#include "Capture/ScreenshotMetadata.h"
+#include "Ui/ThemeManager.h"
+#include "Shell/DiskManager.h"
+#include "Devices/Printer/PngMetadata.h"
 
 
 
@@ -184,9 +198,7 @@ HRESULT ShellRenderer::InitializeRenderer()
             // edges) -- and NOT positioned by the projected bounding box,
             // whose keystone slop would shear the texel alignment.
             RECT  glassPx     = m_d3dRenderer.GetTargetBounds();
-            int   measuredH   = (int) lroundf (DeskSceneLayout::MeasurePictureHeightPx (
-                                    m_shell.m_scene->m_deskScene.Composition(), m_shell.m_scene->m_deskScene.MonitorModel().Surface(),
-                                    kFramebufferWidth, kFramebufferHeight));
+            int   measuredH   = (int) lroundf (m_shell.m_scene->MeasurePictureHeightPx (kFramebufferWidth, kFramebufferHeight));
             int   pictureH    = (measuredH > 0) ? measuredH : (int) (glassPx.bottom - glassPx.top);
             int   pictureW    = 0;
             RECT  pictureRect = {};
@@ -220,56 +232,18 @@ HRESULT ShellRenderer::InitializeRenderer()
                                                             kFramebufferWidth, kFramebufferHeight);
                 CrtUvRect                  uv         = ComputeUvRectForFit (fitted,
                                                             pictureW, pictureH);
-                ID3D11ShaderResourceView * displaySrv = m_d3dRenderer.GetSceneContentSrv();
+                ID3D11ShaderResourceView * displaySrv = m_shell.m_scene->GetDisplaySrv (m_d3dRenderer.GetSceneContentSrv(), fitted);
+                int                        bbW        = m_d3dRenderer.GetBackBufferWidth();
+                int                        bbH        = m_d3dRenderer.GetBackBufferHeight();
 
-                // Calibration mode: swap in the stripe pattern so the glass
-                // texel mapping can be verified end to end.
-                if (m_shell.m_scene->m_deskSceneDebug >= 2)
-                {
-                    m_shell.m_scene->EnsureSceneCalibration (fitted);
+                hrComposite = m_shell.m_scene->RenderMonitor (m_shell.m_host->GetBackBufferRtv(), displaySrv, uv,
+                                                              kFramebufferWidth, kFramebufferHeight);
 
-                    if (m_shell.m_scene->m_sceneCalibSrv != nullptr)
-                    {
-                        displaySrv = m_shell.m_scene->m_sceneCalibSrv.Get();
-                    }
-                }
+                // Drive overlay strip, in fullscreen or with auto-hide on, and the
+                // hidden strip's activity glimmer (FR-015).
+                m_shell.m_scene->RenderStripOverlay (m_shell.m_host->GetBackBufferRtv());
 
-                hrComposite = m_shell.m_scene->m_deskScene.Render (m_shell.m_host->GetBackBufferRtv(),
-                                                                   displaySrv, uv,
-                                                                   kFramebufferWidth, kFramebufferHeight);
-
-                // Drive overlay strip, in fullscreen or with auto-hide on: the
-                // slid band composed by TryPresentUiFrame's FSM tick.
-                if (m_shell.AreDrivesOnStrip() &&
-                    m_shell.m_scene->m_stripRectPx.bottom > m_shell.m_scene->m_stripRectPx.top)
-                {
-                    HRESULT  hrStrip = RenderClippedStrip (m_shell.m_host->GetBackBufferRtv());
-
-                    IGNORE_RETURN_VALUE (hrStrip, S_OK);
-                }
-
-                // Layout diagnosis overlay: scene viewport red, projected
-                // glass green, drive band yellow, switch band magenta.
-                if (m_shell.m_scene->m_deskSceneDebug)
-                {
-                    int   bbW = m_d3dRenderer.GetBackBufferWidth();
-                    int   bbH = m_d3dRenderer.GetBackBufferHeight();
-
-                    m_shell.m_scene->m_deskScene.DrawDebugRect (m_shell.m_scene->m_deskScene.Composition().viewportPx, bbW, bbH, 0xFFFF3030);
-                    m_shell.m_scene->m_deskScene.DrawDebugRect (m_shell.m_scene->m_deskScene.Composition().glassRectPx, bbW, bbH, 0xFF30FF30);
-
-                    // The projected drive bounds ARE the drop-target rects the
-                    // hit registry carries, so drawing them shows whether a
-                    // refused drag is a bad rect or something upstream.
-                    for (int i = 0; i < m_shell.m_scene->m_deskScene.Composition().driveCount; i++)
-                    {
-                        m_shell.m_scene->m_deskScene.DrawDebugRect (m_shell.m_scene->m_deskScene.Composition().driveRectPx[i], bbW, bbH, 0xFFFFA030);
-                    }
-
-                    m_shell.m_scene->m_deskScene.DrawDebugRect (m_shell.m_chrome->m_driveBand.GetBounds(), bbW, bbH, 0xFFFFFF30);
-                    m_shell.m_scene->m_deskScene.DrawDebugRect (m_shell.m_chrome->m_switchBand.GetBounds(), bbW, bbH, 0xFFFF30FF);
-                    m_shell.m_scene->m_deskScene.DrawDebugRect (m_shell.m_scene->m_stripRectPx, bbW, bbH, 0xFF30FFFF);
-                }
+                m_shell.m_scene->DrawLayoutDebug (bbW, bbH);
             }
         }
         else
@@ -323,14 +297,11 @@ HRESULT ShellRenderer::InitializeRenderer()
             // Fullscreen without the monitor, or auto-hide on: the drives
             // live in the slide-up overlay strip, same as they do with the
             // monitor on.
-            if (m_shell.m_scene->m_stripRectPx.bottom > m_shell.m_scene->m_stripRectPx.top)
-            {
-                hrDrives = RenderClippedStrip (rtv);
-            }
+            m_shell.m_scene->RenderStripOverlay (rtv);
         }
         else
         {
-            hrDrives = m_shell.m_scene->m_deskScene.RenderStrip (rtv, m_shell.m_scene->m_deskScene.Composition());
+            hrDrives = m_shell.m_scene->RenderDriveRow (rtv);
         }
 
         IGNORE_RETURN_VALUE (hrDrives, S_OK);
@@ -564,9 +535,8 @@ bool ShellRenderer::TryPresentUiFrame()
     //  The capture band a lost grab left standing, given back -- here, at the
     //  top of the frame, because re-docking repaints and nothing has been
     //  composed yet. See SyncStandInBanner for what sets this.
-    if (m_shell.m_chrome->m_standInBandStale)
+    if (m_shell.m_chrome->GetStandInBar().TakeStandInBandStale())
     {
-        m_shell.m_chrome->m_standInBandStale = false;
         m_shell.m_chrome->ReflowChromeForChangeBand();
     }
 
@@ -624,10 +594,10 @@ bool ShellRenderer::TryPresentUiFrame()
     // toolbar, and bounds the tick has not written yet put the bar where the
     // strip was last frame -- visibly trailing it through the reveal.
     m_shell.m_chrome->TickFullscreenTopChrome();
-    m_shell.m_chrome->SyncStandInBanner();
-    m_shell.TraceControllerState();
-    m_shell.m_chrome->SyncNotice();
-    m_shell.m_chrome->SyncFrameRateReadout();
+    m_shell.m_chrome->GetStandInBar().SyncStandInBanner();
+    m_shell.m_input->GetControllers().TraceControllerState();
+    m_shell.m_chrome->GetNotices().SyncNotice();
+    m_shell.m_chrome->GetFrameRateReadout().SyncFrameRateReadout();
     m_shell.m_scene->SyncSceneViewReadout();
 
 
@@ -647,7 +617,7 @@ bool ShellRenderer::TryPresentUiFrame()
         // with the motor already running changes no flag, so without this the
         // readout would sit still until something else asked for a frame.
         //
-        // EIGHT bits, because the value is in quarter-tracks and runs to 139.
+        // EIGHT bits, because the value is in quarter-tracks and runs to 158.
         // Six bits was the first cut and it aliased: quarter-track 64 folded
         // onto 0, so a seek across the outer half of the disk moved the
         // signature not at all. The unknown -1 folds to 0xFF, which is past
@@ -735,293 +705,17 @@ bool ShellRenderer::TryPresentUiFrame()
 
     // Refresh the drive bar's labels and lamps, in the desk theme and in a
     // compact one.
-    if (m_shell.m_chrome->m_driveBarFan.IsVisible())
+    if (m_shell.m_chrome->TickDriveBar())
     {
-        bool  sliding = m_shell.m_chrome->AnimateDriveBarFan();
-        bool  changed = m_shell.m_chrome->SyncDriveBarViews();
-
-        if (sliding || changed)
-        {
-            m_d3dRenderer.MarkRedrawNeeded();
-        }
+        m_d3dRenderer.MarkRedrawNeeded();
     }
 
-    // 3D scene drive visuals: activity lamp, door swing, and the padlock,
-    // pushed from the same per-drive state the 2D widgets mirror. The scene
-    // only rebuilds geometry when a value actually moved.
-    if (m_shell.DeskSceneActive())
-    {
-        int64_t  nowMs = (int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (
-                             std::chrono::steady_clock::now().time_since_epoch()).count();
+    // The 3D scene's drive visuals, recorder and labels.
+    m_shell.m_scene->SyncDeviceVisuals (badgeMoved);
 
-        for (int i = 0; i < 2; i++)
-        {
-            const DriveWidgetState &  st       = m_shell.m_disks->GetDriveWidgetState()[i];
-            float                     t        = std::clamp ((float) (nowMs - st.animationStartTimeMs) /
-                                                             (float) DriveWidgetState::kDoorAnimationMs, 0.0f, 1.0f);
-            float                     progress = 0.0f;
-            bool                      lampOn   = st.motorOn.load    (memory_order_relaxed) ||
-                                                 st.diskActive.load (memory_order_relaxed);
-
-            switch (st.doorState)
-            {
-                case DriveWidgetState::Door::Open:     progress = 1.0f;     break;
-                case DriveWidgetState::Door::Opening:  progress = t;        break;
-                case DriveWidgetState::Door::Closing:  progress = 1.0f - t; break;
-                case DriveWidgetState::Door::Closed:   progress = 0.0f;     break;
-            }
-
-            m_shell.m_scene->m_deskScene.SetDriveVisuals (i, lampOn, progress, st.writeProtect.Any());
-        }
-
-        // Each desk drive's lamp is lit for a tenth of a second after a hard
-        // disk command, so a run of reads reads as steady activity, and while
-        // a 3.5-inch drive's motor runs. A 3.5-inch drive with a disk in is
-        // drawn with the disk in its slot. An HD20SC's front has its card's
-        // model label ("20SC").
-        {
-            const auto  & cards  = m_shell.m_machine.GetRefs().scsiCards;
-            uint64_t      now    = m_shell.m_machine.GetCpu() != nullptr ? *m_shell.m_machine.GetCpu()->GetBusCyclePtr() : 0;
-            uint64_t      window = m_shell.m_machine.GetConfig().clockSpeed / 10;
-            DeskScene   & scene  = m_shell.m_scene->m_deskScene;
-
-
-
-            for (int i = 0; i < scene.GetExtraCount(); i++)
-            {
-                const DeskDrive  & drive = scene.GetExtraDrive (i);
-                std::wstring       label = (drive.model == DeskDriveModel::HardDisk20SC && !cards.empty()) ? cards[0]->GetModelLabel() : std::wstring();
-
-
-
-                scene.SetExtraVisuals (i, m_shell.m_scene->IsDriveBusy (drive, now, window), m_shell.m_scene->HasDiskIn (drive), label);
-            }
-        }
-
-        // The volume wheel stands where the tape volume is, however it was
-        // last set -- dragged, or from the Settings slider.
-        m_shell.m_scene->m_deskScene.SetRecorderVolumeTurn (m_shell.m_audio->GetTapeSource().GetVolume() * ShellDeskScene::s_kVolumeWheelTurnRad);
-
-        // A mount or eject changes the basename strip under the drive, and so
-        // does write-protecting the disk, since the padlock is a glyph at the
-        // head of that name, and so does the info icon after it. None of them
-        // runs a layout pass, so watch them here and re-hang the labels (with
-        // their text measurement) on a change.
-        {
-            bool  labelsMoved = badgeMoved;
-
-            for (int i = 0; i < (int) m_shell.m_scene->m_sceneLabelPath.size(); i++)
-            {
-                std::string  source = m_shell.m_machine.GetDiskStore().GetSourcePath (6, i);
-
-                if (source != m_shell.m_scene->m_sceneLabelPath[i])
-                {
-                    m_shell.m_scene->m_sceneLabelPath[i] = source;
-                    labelsMoved         = true;
-                }
-            }
-
-            // A second Disk II card's drives have their names in the desk's
-            // extra drives' labels.
-            for (int i = 0; i < (int) m_shell.m_scene->m_sceneExtraPath.size() && i < m_shell.m_scene->m_deskScene.GetExtraCount(); i++)
-            {
-                const DeskDrive  & drive  = m_shell.m_scene->m_deskScene.GetExtraDrive (i);
-                std::string        source = ShellDeskScene::IsSecondDiskII (drive) ? m_shell.m_scene->GetDriveImagePath (drive) : std::string();
-
-                if (!source.empty() && m_shell.m_scene->IsDriveWriteProtected (drive))
-                {
-                    source += "*";
-                }
-
-                if (source != m_shell.m_scene->m_sceneExtraPath[(size_t) i])
-                {
-                    m_shell.m_scene->m_sceneExtraPath[(size_t) i] = source;
-                    labelsMoved                                   = true;
-                }
-            }
-
-            // The recorder's keys follow the transport, and a clicked key's
-            // dip needs frames until it is back up.
-            if (m_shell.m_scene->SyncRecorderKeys ((int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (
-                                                       std::chrono::steady_clock::now().time_since_epoch()).count()))
-            {
-                m_d3dRenderer.MarkRedrawNeeded();
-            }
-
-            // A name scrolling under the pointer moves every frame.
-            if (m_shell.m_scene->m_sceneLabelHover >= 0 && m_shell.m_scene->m_sceneDiskLabelPeriod[(size_t) m_shell.m_scene->m_sceneLabelHover] > 0.0f)
-            {
-                labelsMoved = true;
-            }
-
-            if ((m_shell.m_scene->m_hoverExtra >= 0 || m_shell.m_scene->m_hoverDiskIi >= 0) &&
-                m_shell.m_scene->m_sceneDiskLabelPeriod[(size_t) ShellDeskScene::s_kSceneHoverCell] > 0.0f)
-            {
-                labelsMoved = true;
-            }
-
-            if (labelsMoved)
-            {
-                m_shell.m_scene->SyncSceneDriveLabels();
-                m_d3dRenderer.MarkRedrawNeeded();
-            }
-        }
-    }
-
-    // Fullscreen drive overlay strip (FR-015): tick the FSM from this
-    // frame's observations, apply its capture effects, and compose the slid
-    // band the hook will render. The flat themes ride the same FSM with the
-    // 2D widgets laid into the band, so fullscreen hides the drives the same
-    // way everywhere and brings them back the same way too.
-    // The desk slide also raises the 3.5-inch drives, so a desk with only
-    // those has drives to reveal too.
-    bool  stripHasDrives = m_shell.DeskSceneActive()
-                         ? m_shell.m_scene->DeskSceneDriveCount() > 0 || m_shell.m_scene->AreDrivesOnBar() ||
-                           (m_shell.IsDeskSlideActive() && m_shell.m_scene->HasDockedExtra())
-                         : ((m_shell.m_disks->GetManager() != nullptr) && m_shell.m_disks->GetManager()->HasSlot6Controller()) ||
-                           m_shell.m_scene->AreDrivesOnBar();
-
-    // On the windowed desk with the monitor, the same FSM moves the desk's
-    // drives instead: its progress raises them onto the desk.
-    if ((m_shell.AreDrivesOnStrip() || m_shell.IsDeskSlideActive()) && stripHasDrives)
-    {
-        StripInputs   inputs;
-        StripEffects  effects;
-        POINT         cursor     = {};
-        RECT          client     = {};
-        RECT          area       = m_shell.m_chrome->m_driveStripAreaPx;
-        bool          deskSlide  = m_shell.IsDeskSlideActive();
-        RECT          engageRect = deskSlide ? m_shell.m_chrome->m_deskSlideCoverPx : m_shell.m_scene->m_stripRectPx;
-        bool          isHovering = false;
-        int64_t       stripNowMs = (int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (
-                                       std::chrono::steady_clock::now().time_since_epoch()).count();
-
-        GetClientRect (m_shell.m_hwnd, &client);
-        SetFlatStripTextClip (&area);
-
-        inputs.nowMs = stripNowMs;
-
-        // The reveal zone is one inch tall at the bottom of the strip's area
-        // (the screen's bottom in fullscreen, the bottom of the center band
-        // in a window), or the bottom half of the free space under the
-        // monitor when that is more than two inches.
-        isHovering = m_shell.TryGetHoverPoint (cursor) && PtInRect (&client, cursor);
-
-        if (isHovering)
-        {
-            LONG  edgeTop = m_shell.m_chrome->m_deskSlideRevealTopPx;
-
-
-
-            inputs.pointerAtBottomEdge = PtInRect (&area, cursor) && cursor.y >= edgeTop;
-            // Mid-slide the strip extends below its area, over the //c switch
-            // strip. The strip stays raised only for a pointer on the part in
-            // the area; otherwise a pointer on the switch strip raised it
-            // again each time it went down.
-            IntersectRect (&engageRect, &engageRect, &area);
-
-            inputs.pointerOverStrip    = m_shell.m_scene->m_stripState.Mode() != StripMode::Hidden &&
-                                         (PtInRect (&engageRect, cursor) || m_shell.m_chrome->IsPointOnDriveBar (cursor));
-        }
-
-        inputs.hotkey        = m_shell.m_scene->m_stripHotkeyPending;
-        m_shell.m_scene->m_stripHotkeyPending = false;
-
-        // A drive's menu pins the strip too, or the drive it was opened on
-        // would slide away while the pointer is on the menu. So does a drag
-        // of the window's frame, which takes the pointer off the strip.
-        // The status bar doesn't pin the strip: a pointer on it is not on the
-        // drives.
-        inputs.pinned        = m_shell.m_inSizeMove || m_shell.m_scene->m_stripBrowseOpen || m_shell.m_chrome->m_driveTooltip.IsVisible() ||
-                               (m_shell.m_host != nullptr && m_shell.m_host->GetContextMenu().IsVisible());
-
-        // LIVE, not Active: Mouse mode being CONFIGURED is not the guest
-        // owning the pointer. At a BASIC prompt in Mouse mode the host
-        // cursor is the only pointer there is, and the bottom edge must
-        // summon the strip -- Active gated the reveal off for the whole
-        // session on a machine whose mouse is built in.
-        inputs.guestPointer  = m_shell.m_paddleCaptured    ? GuestPointerMode::Paddle
-                             : m_shell.IsGuestMouseLive()    ? GuestPointerMode::Mouse
-                             :                       GuestPointerMode::None;
-
-        effects = m_shell.m_scene->m_stripState.Tick (inputs);
-
-        if (effects.releaseCapture)
-        {
-            if (m_shell.m_paddleCaptured)
-            {
-                m_shell.StopPaddleCapture();
-            }
-            else
-            {
-                m_shell.m_scene->m_stripSuppressGuestMouse = true;
-            }
-        }
-
-        if (effects.restoreCapture == GuestPointerMode::Paddle)
-        {
-            m_shell.StartPaddleCapture();
-        }
-        else if (effects.restoreCapture == GuestPointerMode::Mouse)
-        {
-            m_shell.m_scene->m_stripSuppressGuestMouse = false;
-        }
-
-        // The desk's slide re-solves the scene only when the progress moves,
-        // and the frame at progress 0 is presented too, so nothing is left
-        // part-way up.
-        if (deskSlide)
-        {
-            float  progress = m_shell.m_scene->m_stripState.SlideProgress (stripNowMs);
-
-            if (progress != m_shell.m_chrome->m_deskSlideProgress)
-            {
-                m_shell.m_chrome->ComposeDeskSlide (progress);
-                m_shell.m_chrome->SlideDriveBar (progress);
-                m_d3dRenderer.MarkRedrawNeeded();
-            }
-
-            // The dock magnifies under the pointer once it is up.
-            if (m_shell.m_chrome->UpdateDockHover (cursor, isHovering && PtInRect (&engageRect, cursor), stripNowMs))
-            {
-                m_d3dRenderer.MarkRedrawNeeded();
-            }
-        }
-
-        // The band slides up from the bottom edge: only the top
-        // `progress * height` sliver is on-screen mid-animation. The flat
-        // widgets' band is the windowed drive bar's height; the scene's is
-        // the row its drives compose into.
-        else
-        {
-            PlaceStripSlide (stripNowMs);
-        }
-
-        // The strip's names ride its slide: re-hung every pass so they track
-        // the band on its way in and out, and retire with it. The flat
-        // widgets carry their own names.
-        // The desk's slide re-hangs them in ComposeDeskSlide.
-        if (m_shell.DeskSceneActive() && !deskSlide)
-        {
-            m_shell.m_scene->SyncSceneDriveLabels();
-        }
-
-        if (m_shell.m_scene->m_stripState.Mode() != StripMode::Hidden)
-        {
-            m_d3dRenderer.MarkRedrawNeeded();
-        }
-    }
-    else
-    {
-        // Not presenting the strip (windowed without auto-hide, or fullscreen
-        // left): never strand a suppressed guest mouse.
-        m_shell.m_scene->m_stripSuppressGuestMouse = false;
-        m_shell.m_scene->m_stripRectPx             = {};
-
-        SetFlatStripTextClip (nullptr);
-    }
-
-    PlaceFullscreenStatusBar ((m_shell.AreDrivesOnStrip() || m_shell.IsDeskSlideActive()) && stripHasDrives);
+    // The drive overlay strip, in fullscreen or with auto-hide on, and the
+    // desk's slide (FR-015).
+    m_shell.m_scene->TickStrip();
 
     // Keep presenting while the drives' visible state is CHANGING, plus the
     // one frame after it settles so the last change actually reaches the
@@ -1050,12 +744,14 @@ bool ShellRenderer::TryPresentUiFrame()
         m_shell.m_chrome->SyncSwitchBarState();
     }
 
+    m_shell.m_debugger->RenderWindowFrame();
+
     hr = m_shell.m_printer->RenderPanelFrame();
     IGNORE_RETURN_VALUE (hr, S_OK);
 
     m_shell.RenderDiskInspectors();
 
-    if (m_shell.m_chrome->m_mainMenu.IsOpen())
+    if (m_shell.m_chrome->GetMainMenu().IsOpen())
     {
         m_d3dRenderer.MarkRedrawNeeded();
     }
@@ -1076,9 +772,9 @@ bool ShellRenderer::TryPresentUiFrame()
     // An open toolbar picker previews live, so it needs the same treatment:
     // a highlight change alters the chrome or the picture, and without a
     // forced present the preview would wait for the next unrelated redraw.
-    m_shell.m_chrome->SyncToolbarState();
+    m_shell.m_chrome->GetToolbarEntries().SyncToolbarState();
 
-    if (m_shell.m_chrome->m_toolbar.IsMenuOpen() || m_shell.m_chrome->m_status.GetBar().IsMenuOpen())
+    if (m_shell.m_chrome->GetToolbar().IsMenuOpen() || m_shell.m_chrome->GetStatus().GetBar().IsMenuOpen())
     {
         m_d3dRenderer.MarkRedrawNeeded();
     }
@@ -1090,11 +786,7 @@ bool ShellRenderer::TryPresentUiFrame()
         int64_t  nowMs = (int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (
                              std::chrono::steady_clock::now().time_since_epoch()).count();
 
-        m_shell.m_chrome->m_toolbarTooltip.Tick   (nowMs);
-        m_shell.m_chrome->m_statusTooltip.Tick    (nowMs);
-        m_shell.m_chrome->m_switchBarTooltip.Tick (nowMs);
-        m_shell.m_chrome->m_driveTooltip.Tick     (nowMs);
-        m_shell.m_chrome->m_captionTooltip.Tick   (nowMs);
+        m_shell.m_chrome->TickTooltips (nowMs);
 
         if (m_shell.m_chrome->TickDriveBarZoomReadout (nowMs))
         {
@@ -1109,7 +801,7 @@ bool ShellRenderer::TryPresentUiFrame()
         }
 
         // A new toolbar button's sparkle, the same way.
-        if (m_shell.m_chrome->m_toolbar.TickSparkle ((int64_t) GetTickCount64(), DxuiSystemSettings::Instance().AreAnimationsEnabled()))
+        if (m_shell.m_chrome->GetToolbar().TickSparkle ((int64_t) GetTickCount64(), DxuiSystemSettings::Instance().AreAnimationsEnabled()))
         {
             m_d3dRenderer.MarkRedrawNeeded();
         }
@@ -1117,11 +809,11 @@ bool ShellRenderer::TryPresentUiFrame()
         // An open menu's submenu waits out the system's show delay before it
         // opens, and the pointer resting on the row produces no messages, so
         // a present is requested every frame one is armed, as for the compass.
-        if (m_shell.m_chrome->m_mainMenu.WantsTick() || m_shell.m_chrome->m_toolbar.WantsTick() || m_shell.m_chrome->m_status.GetBar().WantsTick())
+        if (m_shell.m_chrome->GetMainMenu().WantsTick() || m_shell.m_chrome->GetToolbar().WantsTick() || m_shell.m_chrome->GetStatus().GetBar().WantsTick())
         {
-            m_shell.m_chrome->m_mainMenu.TickMenus         (nowMs);
-            m_shell.m_chrome->m_toolbar.TickMenus          (nowMs);
-            m_shell.m_chrome->m_status.GetBar().TickMenus (nowMs);
+            m_shell.m_chrome->GetMainMenu().TickMenus         (nowMs);
+            m_shell.m_chrome->GetToolbar().TickMenus          (nowMs);
+            m_shell.m_chrome->GetStatus().GetBar().TickMenus (nowMs);
 
             m_d3dRenderer.MarkRedrawNeeded();
         }
@@ -1136,15 +828,9 @@ bool ShellRenderer::TryPresentUiFrame()
             m_d3dRenderer.MarkRedrawNeeded();
         }
 
-        // A HELD COMPASS ARROW REPEATS, and a held arrow produces no messages
-        // to wake this loop -- the pointer is not moving, which is the very
-        // condition the repeat exists for. So it votes for a present the
-        // whole time it is held, not only on the frames it fires: without
-        // that the loop parks and the repeat stops between steps.
-        if (m_shell.m_scene->m_sceneCompass.WantsTick())
+        // A pressed compass arrow repeats; see ShellDeskScene::TickCompass.
+        if (m_shell.m_scene->TickCompass (nowMs))
         {
-            m_shell.m_scene->m_sceneCompass.Tick (nowMs);
-
             m_d3dRenderer.MarkRedrawNeeded();
         }
 
@@ -1277,15 +963,17 @@ bool ShellRenderer::ShouldPublishFrame()
 //
 //  Packs every soft-switch that changes what the renderer produces into a
 //  small integer: the base graphics/mixed/page2/hi-res selects plus the //e
-//  80STORE / 80COL / ALTCHARSET / double-hi-res bits. Any change re-renders.
-//  Mirrors exactly the inputs MachineManager::SelectVideoMode reads.
+//  80STORE / 80COL / ALTCHARSET / double-hi-res bits, combined with the hash
+//  of the scanline table's lines. Any change re-renders, and a split screen
+//  that is the same every frame does not.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 uint32_t ShellRenderer::ComputeVideoModeSig()
 {
-    uint32_t                  sig = 0;
-    Apple2eSoftSwitchBank *   iie = m_shell.m_machine.GetRefs().iieSoftSwitches;
+    constexpr uint32_t        kSigPrime = 16777619u;
+    uint32_t                  sig       = 0;
+    Apple2eSoftSwitchBank *   iie       = m_shell.m_machine.GetRefs().iieSoftSwitches;
 
 
 
@@ -1305,7 +993,9 @@ uint32_t ShellRenderer::ComputeVideoModeSig()
         }
     }
 
-    return sig;
+    VideoFrameComposer::AdvanceToBeam (m_shell.m_machine);
+
+    return (sig * kSigPrime) ^ m_shell.m_machine.GetScanlineSwitches().GetSignature();
 }
 
 
@@ -1353,12 +1043,14 @@ bool ShellRenderer::ComputeFlashOn()
 
 uint64_t ShellRenderer::ComputeColorSig()
 {
-    uint64_t  mode = (uint64_t) m_colorMode.load (memory_order_acquire);
-    uint64_t  argb = (uint64_t) m_colorMonitorTextArgb.load (memory_order_acquire);
+    // The mode sits in bits 32-39; the beam mark takes the bits above it.
+    static constexpr uint64_t  kBeamSigShift = 40;
+    uint64_t                   mode          = (uint64_t) m_colorMode.load (memory_order_acquire);
+    uint64_t                   argb          = (uint64_t) m_colorMonitorTextArgb.load (memory_order_acquire);
 
 
 
-    return (mode << 32) | argb;
+    return (mode << 32) | argb | (ComputeBeamOverlaySig() << kBeamSigShift);
 }
 
 
@@ -1407,57 +1099,6 @@ void ShellRenderer::ServiceCaptureRequest (CapturePoint atPoint)
     m_pendingCapture.captured = SUCCEEDED (hr);
 
     IGNORE_RETURN_VALUE (hr, S_OK);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  SetFlatStripTextClip
-//
-//  The flat counterpart of RenderClippedStrip. The widgets' fills are drawn
-//  before the //c switch strip and stay under it; their text is drawn in a
-//  later pass, so only the text is cropped.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void ShellRenderer::SetFlatStripTextClip (const RECT * clipPx)
-{
-    m_shell.m_disks->GetDriveChrome()[0].SetTextClip (clipPx);
-    m_shell.m_disks->GetDriveChrome()[1].SetTextClip (clipPx);
-    m_shell.m_tapeDeck->GetWidget().SetTextClip (clipPx);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  RenderClippedStrip
-//
-//  Crops the 3D strip to the picture area. Mid-slide the strip extends below
-//  that area, and in a window the //c switch strip is down there: cropped,
-//  the drives slide in and out from behind it instead of over it.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT ShellRenderer::RenderClippedStrip (ID3D11RenderTargetView * rtv)
-{
-    HRESULT  hr   = S_OK;
-    RECT     area = m_shell.m_chrome->m_driveStripAreaPx;
-
-
-
-    m_shell.m_scene->m_deskScene.SetClipRect (&area);
-
-    hr = m_shell.m_scene->m_deskScene.RenderStrip (rtv, m_shell.m_scene->m_stripComp);
-
-    m_shell.m_scene->m_deskScene.SetClipRect (nullptr);
-
-    return hr;
 }
 
 
@@ -1522,11 +1163,11 @@ ScreenshotFacts ShellRenderer::BuildScreenshotFacts (ScreenshotMode mode, const 
     if (m_shell.DeskSceneActive())
     {
         facts.hasScenePose  = true;
-        facts.orbitYawRad   = m_shell.m_scene->m_sceneView.orbitYawRad;
-        facts.orbitPitchRad = m_shell.m_scene->m_sceneView.orbitPitchRad;
-        facts.zoom          = m_shell.m_scene->m_sceneView.zoom;
-        facts.panX          = m_shell.m_scene->m_sceneView.panX;
-        facts.panY          = m_shell.m_scene->m_sceneView.panY;
+        facts.orbitYawRad   = m_shell.m_scene->GetView().orbitYawRad;
+        facts.orbitPitchRad = m_shell.m_scene->GetView().orbitPitchRad;
+        facts.zoom          = m_shell.m_scene->GetView().zoom;
+        facts.panX          = m_shell.m_scene->GetView().panX;
+        facts.panY          = m_shell.m_scene->GetView().panY;
     }
 
     facts.crt.brightness        = crt.brightness;
@@ -1539,6 +1180,102 @@ ScreenshotFacts ShellRenderer::BuildScreenshotFacts (ScreenshotMode mode, const 
     facts.crt.persistence       = crt.persistence;
 
     return facts;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellRenderer::CaptureStateThumbnail
+//
+//  The published frame is copied under its lock and encoded outside it, so
+//  the encode never delays a frame.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ShellRenderer::CaptureStateThumbnail (std::vector<Byte> & outPng)
+{
+    HRESULT                hr       = S_OK;
+    std::vector<uint32_t>  frame;
+    bool                   hasFrame = false;
+
+
+
+    outPng.clear();
+
+    {
+        lock_guard<mutex>  lock (m_framebufferMutex);
+
+        frame = m_uiFramebuffer;
+    }
+
+    hasFrame = frame.size() == (size_t) kFramebufferWidth * (size_t) kFramebufferHeight;
+    BAIL_OUT_IF (!hasFrame, S_OK);
+
+    hr = StateThumbnail::Encode (frame, kFramebufferWidth, kFramebufferHeight, outPng);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CaptureFramePng
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ShellRenderer::CaptureFramePng (std::vector<Byte> & outPng, int & width, int & height)
+{
+    constexpr int          kScreenshotDpi = 96;
+    HRESULT                hr             = S_OK;
+    bool                   hasFrame       = false;
+    std::vector<uint32_t>  frame;
+    CapturedImage          image;
+    RgbaImage              rgba;
+
+
+
+    outPng.clear();
+    width  = kFramebufferWidth;
+    height = kFramebufferHeight;
+
+    {
+        lock_guard<mutex>  lock (m_framebufferMutex);
+
+        frame = m_uiFramebuffer;
+    }
+
+    hasFrame = frame.size() == (size_t) kFramebufferWidth * (size_t) kFramebufferHeight;
+    CBREx (hasFrame, E_NOT_VALID_STATE);
+
+    //  The words are 0xAARRGGBB, B, G, R, A in memory, as a capture's bytes
+    //  are; the alpha is made opaque, since the renderer doesn't set it.
+    image.widthPx  = kFramebufferWidth;
+    image.heightPx = kFramebufferHeight;
+    image.bgra.resize (frame.size() * CapturedImage::kBytesPerPixel);
+
+    for (size_t i = 0; i < frame.size(); i++)
+    {
+        uint32_t  word = frame[i] | 0xFF000000u;
+
+        memcpy (&image.bgra[i * CapturedImage::kBytesPerPixel], &word, sizeof (word));
+    }
+
+    hr = CapturedImage::ToRgbaImage (image, rgba);
+    CHR (hr);
+
+    hr = PngCodec::EncodeRgba (rgba, kScreenshotDpi, outPng);
+    CHR (hr);
+
+Error:
+    return hr;
 }
 
 
@@ -1609,7 +1346,7 @@ void ShellRenderer::TakeScreenshot()
     //          back buffer at its target bounds.
     if (m_shell.DeskSceneActive())
     {
-        inputs.viewportPx = m_shell.m_scene->m_deskScene.Composition().viewportPx;
+        inputs.viewportPx = m_shell.m_scene->GetComposition().viewportPx;
         inputs.picturePx  = m_d3dRenderer.GetScenePictureRect();
     }
     else
@@ -1623,10 +1360,10 @@ void ShellRenderer::TakeScreenshot()
         //  out, which made it identical to Screen only in every flat theme.
         //  The //c switch bar is under the drives, and those switches are the
         //  machine's too, so it is part of the union.
-        if (m_shell.m_chrome->m_driveBandSurface.IsVisible())
+        if (m_shell.m_chrome->IsDriveBandSurfaceVisible())
         {
-            RECT  drives   = m_shell.m_chrome->m_driveBandSurface.GetBounds();
-            RECT  switches = m_shell.m_chrome->m_switchBand.GetBounds();
+            RECT  drives   = m_shell.m_chrome->GetDriveBandSurfaceBounds();
+            RECT  switches = m_shell.m_chrome->GetSwitchBandBounds();
 
             UnionRect (&inputs.machineChromePx, &drives, &switches);
         }
@@ -1736,9 +1473,8 @@ void ShellRenderer::TakeScreenshot()
 //  the CPU's banking (RAMRD, and 80STORE with PAGE2 / HIRES). On a ][ or ][+
 //  there is no banking, and the renderers read through the bus.
 //
-//  Mixed mode overlays rows 20-23 through the same RenderRowRange entry point
-//  on both the 40- and 80-column renderers, so the split screen is one code
-//  path with a width choice rather than two duplicated ones (FR-017a/FR-020).
+//  VideoFrameComposer selects each line's mode from the switches in effect
+//  when the beam drew it, and draws the text rows of a mixed screen.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1785,7 +1521,8 @@ void ShellRenderer::RenderFramebuffer()
         m_shell.m_machine.GetRefs().doubleHiRes->SetMonochrome (monoMonitor);
     }
 
-    m_shell.m_machineBuilder->SelectVideoMode();
+    VideoFrameComposer::AdvanceToBeam (m_shell.m_machine);
+    VideoFrameComposer::SelectMode    (m_shell.m_machine, *m_shell.m_machineBuilder);
 
     // Dirty-row text cache: force a full re-raster when reusing last frame's
     // rows would be unsafe. (1) A monochrome color mode applies a
@@ -1795,7 +1532,8 @@ void ShellRenderer::RenderFramebuffer()
     // color text hits neither and lets AppleTextMode redraw only changed rows.
     {
         bool forceFullText = (color != ColorMode::Color)
-                          || (m_shell.m_machine.GetRefs().activeVideoMode != m_prevActiveVideoMode);
+                          || (m_shell.m_machine.GetRefs().activeVideoMode != m_prevActiveVideoMode)
+                          || (ComputeBeamOverlaySig() != m_lastBeamOverlaySig);
 
         if (forceFullText)
         {
@@ -1806,48 +1544,11 @@ void ShellRenderer::RenderFramebuffer()
 
     m_prevActiveVideoMode = m_shell.m_machine.GetRefs().activeVideoMode;
 
-    if (m_shell.m_machine.GetRefs().activeVideoMode != nullptr)
-    {
-        // No videoRam: the renderer reads its own RAM buffers, or the bus on
-        // a machine with no MMU (see the comment above this function).
-        m_shell.m_machine.GetRefs().activeVideoMode->Render (nullptr,
-                                           m_cpuFramebuffer.data(),
-                                           kFramebufferWidth,
-                                           kFramebufferHeight);
-    }
-
-    // Mixed mode: overlay text on the bottom 4 rows (rows 20-23) via the
-    // composed renderer (FR-017a / FR-020). When 80COL is active on the //e
-    // we route through Apple80ColTextMode::RenderRowRange; otherwise through
-    // AppleTextMode::RenderRowRange. Both share a single composed code path
-    // (no branched duplicated render logic).
-    if (m_shell.m_machine.GetSoftSwitchMirror().mixedMode && m_shell.m_machine.GetSoftSwitchMirror().graphicsMode)
-    {
-        static constexpr int kMixedFirstRow = 20;
-        static constexpr int kMixedLastRow  = 24;
-
-        bool  use80Col = m_shell.m_machine.GetRefs().iieSoftSwitches != nullptr
-                      && m_shell.m_machine.GetRefs().iieSoftSwitches->Is80ColMode();
-
-        if (use80Col)
-        {
-            m_shell.m_machine.GetRefs().text80->SetPage2 (false);
-            m_shell.m_machine.GetRefs().text80->RenderRowRange (kMixedFirstRow, kMixedLastRow,
-                                                   nullptr,
-                                                   m_cpuFramebuffer.data(),
-                                                   kFramebufferWidth,
-                                                   kFramebufferHeight);
-        }
-        else
-        {
-            m_shell.m_machine.GetRefs().text40->SetPage2 (m_shell.m_machine.GetSoftSwitchMirror().page2);
-            m_shell.m_machine.GetRefs().text40->RenderRowRange (kMixedFirstRow, kMixedLastRow,
-                                                   nullptr,
-                                                   m_cpuFramebuffer.data(),
-                                                   kFramebufferWidth,
-                                                   kFramebufferHeight);
-        }
-    }
+    VideoFrameComposer::Draw (m_shell.m_machine,
+                              *m_shell.m_machineBuilder,
+                              m_cpuFramebuffer.data(),
+                              kFramebufferWidth,
+                              kFramebufferHeight);
 
     // Apply monochrome tint via Video/MonochromeTint.h helpers (kept
     // out-of-line in CassoEmuCore so the BGRA arithmetic is unit-
@@ -1876,6 +1577,20 @@ void ShellRenderer::RenderFramebuffer()
                     break;
             }
         }
+    }
+
+    // The debugger's beam mark goes on last, so a monochrome tint leaves it
+    // in its own color.
+    // A text row the cache skips keeps whatever mark was drawn over it, so a
+    // mark that moves or goes away re-rasterizes every row (above).
+    m_lastBeamOverlaySig = ComputeBeamOverlaySig();
+
+    if (m_lastBeamOverlaySig != 0)
+    {
+        BeamOverlay::Draw (m_cpuFramebuffer.data(), kFramebufferWidth, kFramebufferHeight,
+                           m_shell.m_machine.GetVideoTiming()->GetCurrentScanline(),
+                           m_shell.m_machine.GetVideoTiming()->GetHorizontalPos(),
+                           s_kBeamOverlayArgb);
     }
 }
 
@@ -1907,47 +1622,26 @@ void ShellRenderer::AllocateFramebuffers()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ShellRenderer::PlaceFullscreenStatusBar
+//  ComputeBeamOverlaySig
 //
-//  In fullscreen the status bar is along the bottom edge, under the drive
-//  strip, and slides up with it. It stays up while the pointer is on the bar
-//  and while one of its menus is open, after the strip has gone. With no
-//  strip, the pointer at the bottom edge also raises it.
+//  Zero unless the beam is marked on the picture, which it is only while the
+//  debugger has the machine stopped; then one past the beam's cycle in the
+//  frame, so a stop at another place re-renders the frame with the mark moved.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellRenderer::PlaceFullscreenStatusBar (bool isStripRunning)
+uint64_t ShellRenderer::ComputeBeamOverlaySig()
 {
-    ShellStatusBar  & status   = m_shell.m_chrome->m_status;
-    RECT              client   = {};
-    POINT             cursor   = {};
-    float             progress = 0.0f;
-    int               edgePx   = m_shell.m_scaler.ToPx (status.GetBar().GetBandDp());
-    int64_t           nowMs    = (int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (
-                                     std::chrono::steady_clock::now().time_since_epoch()).count();
+    const VideoTiming  * timing = m_shell.m_machine.GetVideoTiming();
 
 
 
-    if (!m_d3dRenderer.IsFullscreen() || m_shell.m_hwnd == nullptr || !GetClientRect (m_shell.m_hwnd, &client))
+    if (timing == nullptr || !m_shell.m_debugger->IsBeamMarkShown())
     {
-        return;
+        return 0;
     }
 
-    if (isStripRunning)
-    {
-        progress = m_shell.m_scene->m_stripState.SlideProgress (nowMs);
-
-        if (m_shell.TryGetHoverPoint (cursor) && status.IsHolding (cursor))
-        {
-            progress = 1.0f;
-        }
-    }
-    else if (m_shell.TryGetHoverPoint (cursor))
-    {
-        progress = (cursor.y >= client.bottom - edgePx || status.IsHolding (cursor)) ? 1.0f : 0.0f;
-    }
-
-    status.PlaceFullscreen (client, progress);
+    return 1 + (uint64_t) timing->GetCycleInFrame();
 }
 
 
@@ -1956,109 +1650,155 @@ void ShellRenderer::PlaceFullscreenStatusBar (bool isStripRunning)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ShellRenderer::PlaceStripSlide
+//  RedrawStoppedFrame
 //
-//  Places the auto-hide strip where its slide is at nowMs: its band, and the
-//  drives on it. Called each UI frame, and by a resize, so the strip follows
-//  the window's new size in the frame the resize draws.
+//  A stopped machine runs no frame, so nothing else would draw the picture
+//  again when the debugger's beam mark is turned on or off. Drawn only when
+//  the colors that went into the last frame changed. CPU thread.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellRenderer::PlaceStripSlide (int64_t nowMs)
+void ShellRenderer::RedrawStoppedFrame()
 {
-    RECT   area       = m_shell.m_chrome->m_driveStripAreaPx;
-    float  progress   = m_shell.m_scene->m_stripState.SlideProgress (nowMs);
-    float  stripZoom  = m_shell.m_chrome->GetStripZoom();
-    int    bandH      = m_shell.DeskSceneActive() ? m_shell.m_scaler.ToPx (s_kStripBandDp)
-                                                  : m_shell.m_scaler.Zoomed (stripZoom).ToPx (m_shell.m_chrome->m_driveBarThicknessDp);
-    bool   wasShowing = m_shell.m_scene->m_stripRectPx.bottom > m_shell.m_scene->m_stripRectPx.top;
+    uint64_t  colorSig = ComputeColorSig();
 
 
 
-    // The widgets' text is cropped to the area this layout has, which a
-    // resize moves.
-    SetFlatStripTextClip (&area);
-
-    // The drive bar rides the strip's slide too.
-    if ((m_shell.DeskSceneActive() || m_shell.m_scene->AreDrivesOnBar()) && progress != m_shell.m_chrome->m_driveBarSlideProgress)
+    if (colorSig == m_lastRenderColorSig)
     {
-        m_shell.m_chrome->SlideDriveBar (progress);
-        m_d3dRenderer.MarkRedrawNeeded();
+        return;
     }
 
-    // On the frame where the strip finishes hiding, the mode is
-    // already Hidden, so nothing else requests a present. Without
-    // this, the last partly-slid frame stays on screen.
-    if (progress <= 0.0f && wasShowing)
+    RenderFramebuffer();
+    PublishFramebuffer();
+
+    m_lastRenderColorSig = colorSig;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellRenderer::PublishFrameIfChanged
+//
+//  A steady screen renders nothing: the throttle, then a few cheap
+//  comparisons of what goes into the picture. Returns whether the throttle
+//  allowed a frame, which is also when drive activity is due.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellRenderer::PublishFrameIfChanged()
+{
+    FrameSignature  current;
+    FrameSignature  lastRendered;
+    bool            isPublishDue = ShouldPublishFrame();
+
+
+
+    if (!isPublishDue)
     {
-        m_d3dRenderer.MarkRedrawNeeded();
+        return isPublishDue;
     }
 
-    if (progress > 0.0f)
+    current.videoDirty    = m_shell.m_machine.GetMemoryBus().IsVideoDirty();
+    current.modeSig       = ComputeVideoModeSig();
+    current.flashOn       = ComputeFlashOn();
+    current.colorSig      = ComputeColorSig();
+    lastRendered.modeSig  = m_lastRenderModeSig;
+    lastRendered.flashOn  = m_lastRenderFlashOn;
+    lastRendered.colorSig = m_lastRenderColorSig;
+
+    if (!FramePacing::NeedsRender (current, lastRendered))
     {
-        m_shell.m_scene->m_stripRectPx = { area.left, area.bottom - (int) (progress * (float) bandH),
-                                           area.right, area.bottom - (int) (progress * (float) bandH) + bandH };
-
-        if (m_shell.DeskSceneActive())
-        {
-            HRESULT  hrStrip  = S_OK;
-            RECT     driveRow = {};
-
-            // The drives get the band LESS the name strip, the way the
-            // windowed drive band reserves it: the disk's name and its
-            // padlock belong under the drive here too, and a row composed
-            // into the whole band would put them off the screen's edge.
-            // The recorder has a second row, its counter, under its
-            // tape name, so it needs one more strip.
-            driveRow         = m_shell.m_scene->m_stripRectPx;
-            driveRow.bottom -= m_shell.m_scaler.ToPx (s_kSceneDriveLabelStripDp + s_kSceneDriveLabelGapDp);
-
-            if (m_shell.m_scene->m_deskScene.HasRecorder() && m_shell.m_tapeDeck->IsRecorderOnDesk())
-            {
-                driveRow.bottom -= m_shell.m_scaler.ToPx (s_kSceneDriveLabelStripDp);
-            }
-
-            // The drive band's calibrated look-down, not the desk's
-            // near-level default: the band angle is what shows the
-            // drives' tops, and the fullscreen strip is the same
-            // drives-only row the windowed band composes.
-            // With the drives on the drive bar, there is no row to compose.
-            m_shell.m_scene->m_stripComp = {};
-
-            if (m_shell.m_scene->DeskSceneDriveCount() > 0)
-            {
-                hrStrip = DeskSceneLayout::ComputeStrip (driveRow, m_shell.m_scaler.GetDpi(),
-                                                         m_shell.m_scene->DeskSceneDriveCount(),
-                                                         m_shell.m_scene->m_deskScene.Metrics(), m_shell.m_scene->m_stripComp,
-                                                         DeskSceneLayout::kDriveBandGazeDownRad);
-                IGNORE_RETURN_VALUE (hrStrip, S_OK);
-            }
-        }
-        else if (!m_shell.m_scene->AreDrivesOnBar())
-        {
-            // The flat widgets sit in the band wherever the slide has
-            // put it this frame, bottom-anchored the way the windowed
-            // bar anchors them, over the band's own surface. They paint
-            // after the picture, so they ride over it.
-            m_shell.m_chrome->m_driveBandSurface.SetBounds (m_shell.m_scene->m_stripRectPx);
-            m_shell.m_chrome->m_driveBandSurface.SetVisible (true);
-            m_shell.m_chrome->LayoutDriveWidgetsInCommandBar (m_shell.m_disks->GetDriveChrome(), bandH, area.right,
-                                                              m_shell.m_scene->m_stripRectPx.bottom, stripZoom,
-                                                              m_shell.m_disks->ShouldShowExternalDrive() ? 2 : 1);
-        }
+        return isPublishDue;
     }
-    else
+
+    RenderFramebuffer();
+    PublishFramebuffer();
+
+    m_shell.m_machine.GetMemoryBus().ClearVideoDirty();
+    m_lastRenderModeSig  = current.modeSig;
+    m_lastRenderFlashOn  = current.flashOn;
+    m_lastRenderColorSig = current.colorSig;
+
+    return isPublishDue;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellRenderer::CreateFrameReadyEvent
+//
+//  Auto-reset, so each wait takes one published frame.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ShellRenderer::CreateFrameReadyEvent()
+{
+    HRESULT  hr = S_OK;
+
+
+
+    m_frameReadyEvent = CreateEventW (nullptr, FALSE, FALSE, nullptr);
+    CWRA (m_frameReadyEvent);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellRenderer::DestroyFrameReadyEvent
+//
+//  Idempotent. The CPU thread must have been joined first, so no SetEvent
+//  can race the close.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellRenderer::DestroyFrameReadyEvent()
+{
+    if (m_frameReadyEvent != nullptr)
     {
-        m_shell.m_scene->m_stripRectPx = {};
-        m_shell.m_scene->m_stripComp   = {};
-
-        if (!m_shell.DeskSceneActive() && !m_shell.m_scene->AreDrivesOnBar())
-        {
-            m_shell.m_chrome->m_driveBandSurface.SetVisible (false);
-            m_shell.m_disks->GetDriveChrome()[0].SetVisible (false);
-            m_shell.m_disks->GetDriveChrome()[1].SetVisible (false);
-            m_shell.m_disks->GetDriveChrome()[0].Hide();
-            m_shell.m_disks->GetDriveChrome()[1].Hide();
-        }
+        CloseHandle (m_frameReadyEvent);
+        m_frameReadyEvent = nullptr;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellRenderer::StageFramebufferForResize
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellRenderer::StageFramebufferForResize()
+{
+    lock_guard<mutex>  lock (m_framebufferMutex);
+    CrtParams          params = {};
+
+
+
+    if (m_uiFramebuffer.empty())
+    {
+        return;
+    }
+
+    params = MakeCrtParams (ResolveCrtForCurrentMode(),
+                            (float) m_d3dRenderer.GetBackBufferWidth(),
+                            (float) m_d3dRenderer.GetBackBufferHeight());
+    m_d3dRenderer.SetCrtParams (params);
+
+    m_pendingFramebuffer = m_uiFramebuffer.data();
 }

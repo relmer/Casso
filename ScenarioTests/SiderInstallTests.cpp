@@ -1,6 +1,5 @@
 #include "Pch.h"
 
-#include "EmulatorLink.h"
 #include "FakeDiskFileIo.h"
 #include "GuestSession.h"
 #include "KeystrokeInjector.h"
@@ -14,7 +13,6 @@
 #include "Devices/Disk/Partitions/SiderLayout.h"
 #include "Devices/Disk/Partitions/SiderDefaultImage.h"
 #include "Machines/Apple2/Common/Dos33Volume.h"
-#include "Machines/Apple2/Common/ProDosVolume.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -27,15 +25,16 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  SiderInstallTests
 //
 //  The Sider card's ROM and SiderWare on an enhanced //e with the card in
-//  slot 7: the reference drive's main menu, DOS 3.3 and ProDOS started from
-//  it, files written by the guest and by Casso, the unmodified installer on
-//  a blank drive, and a second drive on the card. Each case has a cycle
-//  budget. The drive images and
-//  SiderWare disks are in ScenarioTests\Fixtures\Sider, which git doesn't
-//  track; a case whose files are absent is skipped with a message.
+//  slot 7: the unmodified installer on a blank drive and on a second drive,
+//  Casso's default image compared with an installed drive, and Apple Pascal
+//  started from the drive's menu. Each case has a cycle budget. The drive
+//  images and SiderWare disks are in ScenarioTests\Fixtures\Sider, which git
+//  doesn't track; a case whose files are absent fails.
+//  SiderWareTests in MachineTests has DOS 3.3 and ProDOS on a drive that Casso
+//  builds.
 //
-//  The three cases that run the installer take minutes, so they run only
-//  when CASSO_SIDER_INSTALL is set.
+//  The three cases that run the installer take minutes, so their OnDemand_
+//  prefix excludes them from every run whose filter doesn't contain OnDemand.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -110,8 +109,7 @@ public:
     }
 
 
-    //  The fixture's bytes, or empty with a SKIPPED message when it isn't on
-    //  this machine.
+    //  The fixture's bytes. Fails when the file isn't on this machine.
     static std::vector<Byte> ReadFixture (const char * name)
     {
         std::ifstream      file (GetFixture (name), std::ios::binary);
@@ -124,29 +122,9 @@ public:
             bytes.assign (std::istreambuf_iterator<char> (file), std::istreambuf_iterator<char>());
         }
 
-        if (bytes.empty())
-        {
-            Logger::WriteMessage (std::format ("SKIPPED: ScenarioTests\\Fixtures\\Sider\\{} is not on this machine\n", name).c_str());
-        }
+        Assert::IsFalse (bytes.empty(), std::format (L"ScenarioTests\\Fixtures\\Sider\\{} isn't on this machine", TextEncoding::NarrowToWide (name)).c_str());
 
         return bytes;
-    }
-
-
-    //  Whether CASSO_SIDER_INSTALL is set, with a NOT RUN message when it
-    //  isn't.
-    static bool IsInstallRequested()
-    {
-        bool  isRequested = !EmulatorLink::GetSetting ("CASSO_SIDER_INSTALL").empty();
-
-
-
-        if (!isRequested)
-        {
-            Logger::WriteMessage ("NOT RUN: set CASSO_SIDER_INSTALL to run the Sider installer\n");
-        }
-
-        return isRequested;
     }
 
 
@@ -180,7 +158,7 @@ public:
 
         while (!onScreen && spent < cycleCap)
         {
-            spent   += host.RunCycles (kSlice);
+            spent   += host.GetRunner().RunCycles (kSlice);
             onScreen = GuestSession::AnyRowContains (GetRows (host), needle);
         }
 
@@ -208,7 +186,7 @@ public:
         BootToMenu (machine);
         AssertSucceeded (KeystrokeInjector::InjectKey (machine, '3'));
         Assert::IsTrue (RunUntilScreenShows (machine, "YOU ARE NOW IN DOS", kBootCycles), L"DOS 3.3 from the drive");
-        machine.RunCycles (kSlice);
+        machine.GetRunner().RunCycles (kSlice);
     }
 
 
@@ -251,12 +229,6 @@ public:
     }
 
 
-    static void StorePartition (std::vector<Byte> & image, const Partition & partition, const std::vector<Byte> & bytes)
-    {
-        std::copy (bytes.begin(), bytes.end(), image.begin() + (ptrdiff_t) ((size_t) partition.firstBlock * kBlockBytes));
-    }
-
-
     static bool HasDosFile (const std::vector<Byte> & image, const std::string & volume, const std::string & file)
     {
         VolumeListing  listing;
@@ -272,88 +244,6 @@ public:
         }
 
         return found;
-    }
-
-
-    //  The free and used blocks of the last CAT on the screen, added.
-    static std::string GetCatalogTotal (TestMachine & machine)
-    {
-        unsigned  freeBlocks = 0;
-        unsigned  usedBlocks = 0;
-        size_t    at         = std::string::npos;
-
-
-
-        for (const std::string & row : GetRows (machine))
-        {
-            at = row.find ("BLOCKS FREE:");
-
-            if (at != std::string::npos)
-            {
-                (void) sscanf_s (row.c_str() + at, "BLOCKS FREE: %u BLOCKS USED: %u", &freeBlocks, &usedBlocks);
-            }
-        }
-
-        return std::format ("{}", freeBlocks + usedBlocks);
-    }
-
-
-    //  (f) A FILE SAVED UNDER DOS 3.3 is in the image afterward.
-    TEST_METHOD (Dos_SavedFileIsInTheImage)
-    {
-        std::vector<Byte>  drive = ReadFixture ("default.raw");
-
-
-
-        if (drive.empty())
-        {
-            return;
-        }
-
-        Rig  rig (drive);
-
-        Assert::IsFalse (HasDosFile (rig.GetImage(), "Volume 3", "SIDERTEST"));
-
-        BootDos (*rig.machine);
-        KeystrokeInjector::InjectLine (*rig.machine, "10 PRINT 1", kBootCycles);
-        KeystrokeInjector::InjectLine (*rig.machine, "SAVE SIDERTEST,S7,D1,V3", kBootCycles);
-        KeystrokeInjector::InjectLine (*rig.machine, "CATALOG,S7,D1,V3", kBootCycles);
-        Assert::IsTrue (RunUntilScreenShows (*rig.machine, "DISK VOLUME 003", kBootCycles), L"volume 3's catalog");
-        Assert::IsTrue (RunUntilScreenShows (*rig.machine, "SIDERTEST", kBootCycles), L"DOS lists the file");
-
-        Assert::IsTrue (HasDosFile (rig.GetImage(), "Volume 3", "SIDERTEST"), L"the image has the file");
-    }
-
-
-    //  (f) A FILE ADDED through SiderLayout and the DOS 3.3 writer is listed
-    //  by CATALOG.
-    TEST_METHOD (Dos_FileAddedByCassoIsListed)
-    {
-        std::vector<Byte>  drive = ReadFixture ("default.raw");
-        std::vector<Byte>  next;
-        FilePayload        file;
-        Partition          volume;
-
-
-
-        if (drive.empty())
-        {
-            return;
-        }
-
-        volume = FindPartition (GetPartitions (drive), "Volume 3");
-
-        file.bytes.assign (kSectorBytes, 0xA0);
-        file.type = Dos33Volume::kTypeText;
-
-        AssertSucceeded (Dos33Volume (CopyPartition (drive, volume)).Write (FilePath::Parse ("FROMCASSO"), file, next));
-        StorePartition (drive, volume, next);
-
-        Rig  rig (drive);
-
-        BootDos (*rig.machine);
-        KeystrokeInjector::InjectLine (*rig.machine, "CATALOG,S7,D1,V3", kBootCycles);
-        Assert::IsTrue (RunUntilScreenShows (*rig.machine, "FROMCASSO", kBootCycles), L"CATALOG lists the file");
     }
 
 
@@ -382,7 +272,7 @@ public:
             AssertSucceeded (hr);
         }
 
-        host.RunCycles (cycles);
+        host.GetRunner().RunCycles (cycles);
     }
 
 
@@ -401,22 +291,12 @@ public:
 
 
 
-        if (!IsInstallRequested())
-        {
-            return;
-        }
-
-        if (reference.empty() || installer.empty() || support.empty())
-        {
-            return;
-        }
-
         Rig  rig (drive, device);
 
         //  Slot 7 boots first, and a blank drive's sector 0 stops in the
         //  monitor, where the installer is started from slot 6.
         GuestSession::Mount (*rig.machine, installer);
-        rig.machine->RunCycles (kMenuCycles);
+        rig.machine->GetRunner().RunCycles (kMenuCycles);
         Send (*rig.machine, "C600G\n", kMenuCycles);
         Assert::IsTrue (RunUntilScreenShows (*rig.machine, "Press RETURN to continue", kMenuCycles), L"the installer's introduction");
 
@@ -453,7 +333,7 @@ public:
     //  drive complete, the support disk's host adapter and controller tests
     //  included, and the drive's partition table equals the reference
     //  drive's. The installer's defaults are the reference drive's choices.
-    TEST_METHOD (Install_Blank20MbDrive_MatchesTheReference)
+    TEST_METHOD (OnDemand_Install_Blank20MbDrive_MatchesTheReference)
     {
         InstallOnBlankDrive ("default.raw", kpszSider20Device, BlockDeviceMedia::kSider20MbBlocks, "2");
     }
@@ -471,11 +351,6 @@ public:
         size_t             first     = 0;
 
 
-
-        if (drive.empty() || installer.empty() || support.empty())
-        {
-            return;
-        }
 
         monitor.assign (drive.begin() + kMonitorFirst, drive.begin() + kMonitorFirst + SiderDefaultImage::kMonitorBytes);
 
@@ -495,7 +370,7 @@ public:
 
     //  (e) THE SAME on a blank 10 MB drive, against a 10 MB drive installed
     //  with the default partitions.
-    TEST_METHOD (Install_Blank10MbDrive_MatchesTheReference)
+    TEST_METHOD (OnDemand_Install_Blank10MbDrive_MatchesTheReference)
     {
         InstallOnBlankDrive ("default-10mb.raw", kpszSider10Device, BlockDeviceMedia::kSider10MbBlocks, "1");
     }
@@ -536,7 +411,7 @@ public:
     //  equals the reference drive's. DOS 3.3 from the first drive saves a
     //  file with D2; the file is in the second image, and the first image
     //  has no change.
-    TEST_METHOD (Install_SecondDrive_WritesOnlyTheSecondImage)
+    TEST_METHOD (OnDemand_Install_SecondDrive_WritesOnlyTheSecondImage)
     {
         std::vector<Byte>  reference = ReadFixture ("default.raw");
         std::vector<Byte>  installer = ReadFixture ("SIDERWARE_INSTALLATION_UTILS.dsk");
@@ -544,16 +419,6 @@ public:
         std::vector<Byte>  blank ((size_t) BlockDeviceMedia::kSider20MbBlocks * kBlockBytes, 0);
 
 
-
-        if (!IsInstallRequested())
-        {
-            return;
-        }
-
-        if (reference.empty() || installer.empty() || support.empty())
-        {
-            return;
-        }
 
         Rig              rig (reference, blank);
         SiderCommandLog  log (*rig.machine->GetRefs().siderCards[0], kSlot);
@@ -599,77 +464,6 @@ public:
     }
 
 
-    //  (h) WITH ONE DRIVE, D2 under DOS 3.3 selects ID bit $02. No
-    //  controller raises BSY, and DOS reports an I/O error.
-    TEST_METHOD (Dos_SecondDriveAbsent_IsAnIoError)
-    {
-        std::vector<Byte>  drive = ReadFixture ("default.raw");
-
-
-
-        if (drive.empty())
-        {
-            return;
-        }
-
-        Rig  rig (drive);
-
-        BootDos (*rig.machine);
-        KeystrokeInjector::InjectLine (*rig.machine, "CATALOG,S7,D2,V3", kBootCycles);
-        Assert::IsTrue (RunUntilScreenShows (*rig.machine, "I/O ERROR", kBootCycles), L"DOS reports an I/O error");
-        Assert::IsTrue (rig.GetImage() == drive, L"the drive has no change");
-    }
-
-
-    //  (i) PRODOS through the ROM has two units in the slot, both on the
-    //  first drive: /HARD1 and /HARD2 with the first drive's sizes, even
-    //  with a drive of other sizes on the second port. Every command selects
-    //  ID bit $01.
-    TEST_METHOD (ProDos_BothUnitsAreOnTheFirstDrive)
-    {
-        std::vector<Byte>         drive  = ReadFixture ("default.raw");
-        std::vector<Byte>         drive2 = ReadFixture ("variant.raw");
-        std::vector<Partition>    partitions;
-        std::vector<std::string>  rows;
-        std::string               blocks1;
-        std::string               blocks2;
-
-
-
-        if (drive.empty() || drive2.empty())
-        {
-            return;
-        }
-
-        partitions = GetPartitions (drive);
-        blocks1    = std::format ("{}", FindPartition (partitions, "HARD1").blockCount);
-        blocks2    = std::format ("{}", FindPartition (partitions, "HARD2").blockCount);
-
-        Rig              rig (drive, drive2);
-        SiderCommandLog  log (*rig.machine->GetRefs().siderCards[0], kSlot);
-
-        rig.machine->GetMemoryBus().SetIoObserver (&log);
-        GuestSession::Mount (*rig.machine, GuestSession::RequireProDosUsersDisk());
-        Assert::IsTrue (RunUntilScreenShows (*rig.machine, "CHOOSE ONE OF THE ABOVE", kMenuCycles), L"the Sider main menu");
-        AssertSucceeded (KeystrokeInjector::InjectKey (*rig.machine, '6'));
-        Assert::IsTrue (RunUntilScreenShows (*rig.machine, "B - APPLESOFT BASIC", kBootCycles), L"the ProDOS Users Disk's menu");
-        AssertSucceeded (KeystrokeInjector::InjectKey (*rig.machine, 'B'));
-        rig.machine->RunCycles (kBootCycles);
-        Assert::IsTrue (GuestSession::TryPageToPrompt (*rig.machine, rows), L"BASIC.SYSTEM's prompt");
-
-        KeystrokeInjector::InjectLine (*rig.machine, "CAT,S7,D1", kBootCycles);
-        Assert::IsTrue (RunUntilScreenShows (*rig.machine, "BLOCKS FREE", kBootCycles), L"unit 1 is online");
-        Assert::AreEqual (blocks1, GetCatalogTotal (*rig.machine), L"unit 1 is the first drive's /HARD1");
-
-        KeystrokeInjector::InjectLine (*rig.machine, "CAT,S7,D2", kBootCycles);
-        Assert::IsTrue (RunUntilScreenShows (*rig.machine, "/HARD2", kBootCycles), L"unit 2 is online");
-        Assert::AreEqual (blocks2, GetCatalogTotal (*rig.machine), L"unit 2 is the first drive's /HARD2");
-
-        rig.machine->GetMemoryBus().SetIoObserver (nullptr);
-        Assert::IsTrue (AreAllSentTo (log.GetLines(), "01"), L"every command selects ID bit $01");
-    }
-
-
     //  (j) PASCAL: the Sider menu's Pascal choice boots Apple Pascal 1.3
     //  from unit 4, the disk in slot 6, with the Sider's units attached. The
     //  Filer's volume list has the reference drive's four Pascal units as
@@ -681,11 +475,6 @@ public:
         std::vector<Byte>  pascalDisk = GuestSession::RequireFetchedDisk ("apple-pascal-1.3.dsk");
 
 
-
-        if (drive.empty())
-        {
-            return;
-        }
 
         Rig  rig (drive);
 

@@ -2,10 +2,16 @@
 
 #include "DxuiWindow.h"
 
+#include "Core/DxuiClipboard.h"
 #include "Core/DxuiEvents.h"
 #include "Core/DxuiIconImage.h"
+#include "Core/DxuiInputState.h"
+#include "Core/DxuiWindowFrame.h"
 #include "Widgets/DxuiInfoTip.h"
 #include "Widgets/DxuiPopupMenu.h"
+#include "Widgets/DxuiContextMenu.h"
+#include "Widgets/DxuiTextInput.h"
+#include "Widgets/DxuiWalkthrough.h"
 
 
 static constexpr UINT_PTR  s_kMenuTimerId     = 2;      // advances a dialog's context menu
@@ -37,35 +43,39 @@ HRESULT DxuiWindow::Create (const CreateParams & params)
     BAIL_OUT_IF (m_source != nullptr, S_OK);
     CBRAEx (params.hInstance, E_INVALIDARG);
 
-    m_ownerHwnd = params.ownerHwnd;
     m_sizer.SetMinSizeDip (params.minSizeDip);
+    m_ownerHwnd  = params.ownerHwnd;
 
-    hostParams.title                 = params.title;
-    hostParams.hInstance             = params.hInstance;
-    hostParams.ownerHwnd             = params.ownerHwnd;
-    hostParams.borderless            = true;
-    hostParams.resizable             = params.resizable;
-    hostParams.roundedCorners        = true;
-    hostParams.darkMode              = true;
-    hostParams.backdrop              = !params.micaBackdrop ? DxuiHwndSourceBackdrop::None
-                                     : params.micaAlt       ? DxuiHwndSourceBackdrop::MicaAlt
-                                                            : DxuiHwndSourceBackdrop::Mica;
-    hostParams.drawOverBackdrop      = params.micaBackdrop;
-    hostParams.createSwapChain       = true;
-    hostParams.captionStyle          = params.captionStyle;
-    hostParams.composited            = params.composited;
-    hostParams.classNameOverride     = params.classNameOverride;
-    hostParams.initialSizeDip        = params.initialSizeDip;
-    hostParams.insetRootBelowCaption = params.insetContentBelowCaption;
-    hostParams.appIconBig            = params.appIconBig;
-    hostParams.appIconSmall          = params.appIconSmall;
-    hostParams.presentSyncInterval   = params.presentSyncInterval;
-    hostParams.paceFrames            = params.paceFrames;
-    hostParams.createNoActivate      = params.createNoActivate;
-    hostParams.placement             = params.placement;
-    hostParams.placementAnchorHwnd   = params.placementAnchorHwnd;
-    hostParams.placementAnchorRectPx = params.placementAnchorRectPx;
-    hostParams.fitToWorkArea         = params.fitToWorkArea;
+    hostParams.title                  = params.title;
+    hostParams.hInstance              = params.hInstance;
+    hostParams.ownerHwnd              = params.ownerHwnd;
+    hostParams.borderless             = true;
+    hostParams.resizable              = params.resizable;
+    hostParams.frameless              = params.frameless;
+    hostParams.roundedCorners         = true;
+    hostParams.darkMode               = true;
+    hostParams.backdrop               = !params.micaBackdrop ? DxuiHwndSourceBackdrop::None
+                                      : params.micaAlt       ? DxuiHwndSourceBackdrop::MicaAlt
+                                                             : DxuiHwndSourceBackdrop::Mica;
+    hostParams.drawOverBackdrop       = params.micaBackdrop;
+    hostParams.createSwapChain        = true;
+    hostParams.captionStyle           = params.captionStyle;
+    hostParams.composited             = params.composited;
+    hostParams.classNameOverride      = params.classNameOverride;
+    hostParams.initialSizeDip         = params.initialSizeDip;
+    hostParams.useInitialWindowRectPx = params.useInitialWindowRectPx;
+    hostParams.initialWindowRectPx    = params.initialWindowRectPx;
+    hostParams.insetRootBelowCaption  = params.insetContentBelowCaption;
+    hostParams.fitToWorkArea          = params.fitToWorkArea;
+    hostParams.appIconBig             = params.appIconBig;
+    hostParams.appIconSmall           = params.appIconSmall;
+    hostParams.presentSyncInterval    = params.presentSyncInterval;
+    hostParams.paceFrames             = params.paceFrames;
+    hostParams.createNoActivate       = params.createNoActivate;
+    hostParams.toolWindow             = params.toolWindow;
+    hostParams.placement              = params.placement;
+    hostParams.placementAnchorHwnd    = params.placementAnchorHwnd;
+    hostParams.placementAnchorRectPx  = params.placementAnchorRectPx;
 
     m_source = std::make_unique<DxuiHwndSource>();
     m_source->SetClient (this);
@@ -73,13 +83,106 @@ HRESULT DxuiWindow::Create (const CreateParams & params)
     hr = m_source->Create (hostParams);
     CHRF (hr, m_source.reset());
 
+    AttachSource();
+
+    //  A theme set before the window was created reaches the new host.
+    if (m_theme != nullptr)
+    {
+        m_source->SetTheme (m_theme);
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiWindow::CreateHeadless
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DxuiWindow::CreateHeadless (const CreateParams & params)
+{
+    constexpr float  kResizeBorderDip = 6.0f;
+    HRESULT          hr               = S_OK;
+    RECT             boundsDip        = { 0, 0, params.initialSizeDip.cx, params.initialSizeDip.cy };
+    RECT             rectPx           = params.useInitialWindowRectPx ? params.initialWindowRectPx : boundsDip;
+
+
+
+    BAIL_OUT_IF (m_source != nullptr, S_OK);
+
+    m_sizer.SetMinSizeDip (params.minSizeDip);
+    m_ownerHwnd  = params.ownerHwnd;
+
+    m_source = std::make_unique<DxuiHwndSource> (boundsDip, kResizeBorderDip, nullptr);
+    m_source->SetClient       (this);
+    m_source->SetWindowRectPx (rectPx);
+
+    AttachSource();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiWindow::AttachSource
+//
+//  The host's hooks, the children OnCreate adds, and this panel as the root.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiWindow::AttachSource()
+{
     // Paint a subclass modal overlay (e.g. the Settings color picker) as a top
-    // layer while it is up. The predicate keeps idle dialogs off the extra flush.
+    // layer while it is up, and an open walkthrough over that. With neither
+    // up, the predicate returns false and the extra flush is skipped.
     m_source->SetOverlayHooks (
-        [this] () { return HasModalOverlay(); },
+        [this] () { return HasModalOverlay() || IsWalkthroughOpen(); },
         [this] (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
         {
-            PaintModalOverlay (painter, text, theme);
+            if (HasModalOverlay())
+            {
+                PaintModalOverlay (painter, text, theme);
+                painter.FlushLayer();
+            }
+
+            PaintWalkthrough (painter, text, theme);
+        });
+
+    // Children painted above the page, a slid-out pane for one, get a flush
+    // of their own so they cover the page's text.
+    m_source->SetTopLayerHooks (
+        [this] () { return HasTopLayer(); },
+        [this] (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
+        {
+            //  Through the panel, so a window's override of it runs.
+            static_cast<DxuiPanel *> (this)->PaintTopLayer (painter, text, theme);
+        });
+
+    // What a drag shows gets a flush above both, so it covers their pictures.
+    m_source->SetDragLayerHooks (
+        [this] () { return HasDragLayer(); },
+        [this] (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
+        {
+            PaintDragLayer (painter, text, theme);
+        });
+
+    // A layer that moves alone paints last, over the frame saved under it.
+    m_source->SetAnimationLayerHooks (
+        [this] () { return HasAnimationLayer(); },
+        [this] (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
+        {
+            PaintAnimationLayer (painter, text, theme);
         });
 
     // Populate children BEFORE installing the root so the first layout
@@ -87,9 +190,6 @@ HRESULT DxuiWindow::Create (const CreateParams & params)
     OnCreate();
 
     m_source->SetContentRootRef (this);
-
-Error:
-    return hr;
 }
 
 
@@ -166,6 +266,63 @@ void DxuiWindow::Show (bool activate)
             ShowWindow (hwnd, SW_SHOWNA);
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShowMaximized
+//
+//  Windows has no show command that maximizes without activating: SW_MAXIMIZE
+//  and SW_SHOWMAXIMIZED both take the foreground. A window that must not take
+//  it is maximized by hand -- the maximized style, then the work area of its
+//  monitor with its invisible border outside it -- and shown without
+//  activation. The rect it had before stays its restored rect.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiWindow::ShowMaximized (bool activate)
+{
+    HRESULT      hr      = S_OK;
+    HWND         hwnd    = GetHwnd();
+    HMONITOR     monitor = nullptr;
+    MONITORINFO  info    = { sizeof (info) };
+    RECT         placed  = {};
+    BOOL         gotInfo = FALSE;
+    BOOL         moved   = FALSE;
+    LONG_PTR     style   = 0;
+
+
+
+    BAIL_OUT_IF (hwnd == nullptr, S_OK);
+
+    if (activate)
+    {
+        ShowWindow (hwnd, SW_MAXIMIZE);
+    }
+
+    BAIL_OUT_IF (activate, S_OK);
+
+    monitor = DxuiDisplay::Get().MonitorFromWindow (hwnd, MONITOR_DEFAULTTONEAREST);
+    gotInfo = DxuiDisplay::Get().GetMonitorInfoW (monitor, &info);
+    CWRA (gotInfo);
+
+    style = GetWindowLongPtrW (hwnd, GWL_STYLE);
+    SetWindowLongPtrW (hwnd, GWL_STYLE, style | WS_MAXIMIZE);
+
+    placed = DxuiWindowFrame::ToWindowRect (hwnd, info.rcWork);
+    moved  = SetWindowPos (hwnd, nullptr, placed.left, placed.top,
+                           placed.right - placed.left, placed.bottom - placed.top,
+                           SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    CWRA (moved);
+
+    ShowWindow (hwnd, SW_SHOWNA);
+
+Error:
+    return;
 }
 
 
@@ -308,26 +465,6 @@ void DxuiWindow::EndPaintBatch()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  SetTheme
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DxuiWindow::SetTheme (const IDxuiTheme * theme)
-{
-    m_theme = theme;
-
-    if (m_source != nullptr)
-    {
-        m_source->SetTheme (theme);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  SetAppIcon
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -352,6 +489,77 @@ void DxuiWindow::SetAppIcon (HICON icon)
     if (SUCCEEDED (hr))
     {
         m_source->SetCaptionIcon (std::move (image.bgraPremul), image.width, image.height);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetTitleChips
+//
+//  Chips drawn after the title in the caption, such as "Read as CP/M".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiWindow::SetTitleChips (const std::vector<DxuiTitleChip> & chips)
+{
+    if (m_source != nullptr)
+    {
+        m_source->SetTitleChips (chips);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InvalidateAnimationLayer
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiWindow::InvalidateAnimationLayer()
+{
+    HWND  hwnd    = GetHwnd();
+    RECT  pending = {};
+
+
+
+    if (hwnd == nullptr)
+    {
+        return;
+    }
+
+    //  A paint already asked for, by input or a change, is a whole frame.
+    if (!GetUpdateRect (hwnd, &pending, FALSE))
+    {
+        m_source->RequestAnimationFrame();
+    }
+
+    Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetTheme
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiWindow::SetTheme (const IDxuiTheme * theme)
+{
+    m_theme = theme;
+
+    if (m_source != nullptr)
+    {
+        m_source->SetTheme (theme);
     }
 }
 
@@ -394,26 +602,6 @@ void DxuiWindow::SetTitle (const std::wstring & title, const std::vector<size_t>
     if (m_source != nullptr)
     {
         m_source->SetTitle (title, marks);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  SetTitleChips
-//
-//  Chips drawn after the title in the caption, such as "Read as CP/M".
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DxuiWindow::SetTitleChips (const std::vector<DxuiTitleChip> & chips)
-{
-    if (m_source != nullptr)
-    {
-        m_source->SetTitleChips (chips);
     }
 }
 
@@ -499,6 +687,33 @@ DxuiMessageResult DxuiWindow::OnRButtonDown (WPARAM wParam, LPARAM lParam)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TryShowTextBoxMenu
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiWindow::TryShowTextBoxMenu (POINT clientPx)
+{
+    DxuiTextInput  * box = DxuiMouseRouter::FindTextBoxAt (*this, clientPx);
+
+
+
+    if (box == nullptr || GetPopupHost() == nullptr)
+    {
+        return false;
+    }
+
+    m_focus.SetFocused (box);
+    DxuiContextMenu::Show (*GetPopupHost(), clientPx.x, clientPx.y, DxuiContextMenu::MakeEditItems (*box));
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  OnRButtonUp
 //
 //  The release too, for a context menu that opens as the button comes up, as
@@ -558,14 +773,15 @@ DxuiMessageResult DxuiWindow::OnMouseMove (WPARAM wParam, LPARAM lParam)
 //
 //  OnMouseLeave
 //
-//  NotHandled, so DefWindowProc is called too.
+//  WM_MOUSELEAVE. Without it a control's hover, a tip or a preview stayed up
+//  when the pointer moved to another of the app's windows or onto a popup,
+//  since this window then got no more moves.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 DxuiMessageResult DxuiWindow::OnMouseLeave()
 {
-    m_mouse.OnLeave();
-
+    m_mouse.SendMouseLeave (GetHwnd() != nullptr && ::GetCapture() == GetHwnd());
     return DxuiMessageResult::NotHandled;
 }
 
@@ -592,11 +808,20 @@ DxuiMessageResult DxuiWindow::OnMouseWheel (WPARAM wParam, LPARAM lParam, bool h
 //
 //  OnKeyDown
 //
+//  Alt+F4 over an open walkthrough or a modal overlay goes to no control
+//  and is left to DefWindowProc, which closes the window, as it does in any
+//  other.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 DxuiMessageResult DxuiWindow::OnKeyDown (WPARAM vk, LPARAM lParam)
 {
     UNREFERENCED_PARAMETER (lParam);
+
+    if (IsAltF4 (vk) && (IsWalkthroughOpen() || HasModalOverlay()))
+    {
+        return DxuiMessageResult::NotHandled;
+    }
 
     return m_keys.OnKeyDown (vk);
 }
@@ -624,11 +849,122 @@ DxuiMessageResult DxuiWindow::OnChar (WPARAM ch, LPARAM lParam)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  OnSetFocus
+//
+//  A text field's caret shows only while its window holds the focus, so a
+//  window behind another app or another window has nothing blinking. Both
+//  then run OnWindowFocusChanged, and return NotHandled so DefWindowProc
+//  still runs.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiMessageResult DxuiWindow::OnSetFocus()
+{
+    SetTextInputsWindowActive (this, true);
+    Invalidate();
+    OnWindowFocusChanged (true);
+    return DxuiMessageResult::NotHandled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnKillFocus
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiMessageResult DxuiWindow::OnKillFocus()
+{
+    SetTextInputsWindowActive (this, false);
+    Invalidate();
+    OnWindowFocusChanged (false);
+    return DxuiMessageResult::NotHandled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnCancelMode
+//
+//  The system canceling whatever mode the window is in, as it does before a
+//  dialog or a menu comes up. DefWindowProc still runs, and releases the
+//  capture.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiMessageResult DxuiWindow::OnCancelMode()
+{
+    m_isControlPress = false;
+    m_inputFilters.RunMouseLost (WM_CANCELMODE);
+    return DxuiMessageResult::NotHandled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnCaptureChanged
+//
+//  The window's own capture moving to itself is not a loss.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiMessageResult DxuiWindow::OnCaptureChanged (HWND newCapture)
+{
+    if (newCapture != GetHwnd())
+    {
+        m_isControlPress = false;
+        m_inputFilters.RunMouseLost (WM_CAPTURECHANGED);
+    }
+
+    return DxuiMessageResult::NotHandled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetTextInputsWindowActive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiWindow::SetTextInputsWindowActive (IDxuiControl * node, bool active)
+{
+    if (node == nullptr)
+    {
+        return;
+    }
+
+    node->OnWindowActiveChanged (active);
+
+    for (size_t i = 0; i < node->GetChildCount(); ++i)
+    {
+        SetTextInputsWindowActive (node->GetChild (i), active);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  OnSetCursor
 //
 //  Delegates to the panel tree's CursorForPoint so a content control
 //  (e.g. a DxuiListView column-resize handle) can request a non-default
 //  cursor. Returns NotHandled for the plain arrow so DefWindowProc runs.
+//  Over an open walkthrough the pointer is the arrow.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -641,7 +977,12 @@ DxuiMessageResult DxuiWindow::OnSetCursor (WORD hitTest)
 
 
 
-    if (hitTest == HTCLIENT && hwnd != nullptr && GetCursorPos (&cursor) != FALSE)
+    if (hitTest == HTCLIENT && IsWalkthroughOpen())
+    {
+        SetCursor (LoadCursorW (nullptr, IDC_ARROW));
+        result = DxuiMessageResult::Handled;
+    }
+    else if (hitTest == HTCLIENT && hwnd != nullptr && DxuiInputState::GetCursorPos (&cursor) != FALSE)
     {
         ScreenToClient (hwnd, &cursor);
         cursorName = GetCursorForPoint (cursor);
@@ -722,6 +1063,79 @@ DxuiMessageResult DxuiWindow::OnTimer (UINT_PTR timerId)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  OnEnterSizeMove
+//
+//  A window is placed by more than a drag: the snap layouts, Win+arrow, a
+//  monitor going away, an arrangement restored by the shell. Those arrive as
+//  WM_SIZE and WM_MOVE outside the OS drag loop, and each is a placement;
+//  inside the loop only its end is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiWindow::OnEnterSizeMove()
+{
+    m_sizer.BeginSizeMove();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnSize
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiMessageResult DxuiWindow::OnSize (UINT widthPx, UINT heightPx)
+{
+    UNREFERENCED_PARAMETER (widthPx);
+    UNREFERENCED_PARAMETER (heightPx);
+
+    m_sizer.NoteGeometry();
+    return DxuiMessageResult::NotHandled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnMove
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiMessageResult DxuiWindow::OnMove (int x, int y)
+{
+    UNREFERENCED_PARAMETER (x);
+    UNREFERENCED_PARAMETER (y);
+
+    m_sizer.NoteGeometry();
+    return DxuiMessageResult::NotHandled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnExitSizeMove
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiWindow::OnExitSizeMove()
+{
+    m_sizer.EndSizeMove();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  OnModalLoopTick
 //
 //  Fires while the OS runs its modal move / size loop for this window (the user
@@ -737,6 +1151,76 @@ void DxuiWindow::OnModalLoopTick()
     {
         m_onModalLoopTick();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetAcceptsDroppedFiles
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiWindow::SetAcceptsDroppedFiles (bool accepts)
+{
+    constexpr UINT  kWmCopyGlobalData = 0x0049;
+    HWND            hwnd              = GetHwnd();
+
+
+
+    if (hwnd == nullptr)
+    {
+        return;
+    }
+
+    DragAcceptFiles (hwnd, accepts ? TRUE : FALSE);
+
+    //  An elevated window would otherwise never see a drop from an ordinary
+    //  Explorer: UIPI drops the messages that carry it, with no error.
+    if (accepts)
+    {
+        (void) ChangeWindowMessageFilterEx (hwnd, WM_DROPFILES,      MSGFLT_ALLOW, nullptr);
+        (void) ChangeWindowMessageFilterEx (hwnd, WM_COPYDATA,       MSGFLT_ALLOW, nullptr);
+        (void) ChangeWindowMessageFilterEx (hwnd, kWmCopyGlobalData, MSGFLT_ALLOW, nullptr);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnDropFiles
+//
+//  Every path in the drop, then the handle released, whatever the subclass
+//  does with them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiMessageResult DxuiWindow::OnDropFiles (HDROP drop)
+{
+    std::vector<std::wstring>  paths;
+    UINT                       count = DragQueryFileW (drop, 0xFFFFFFFF, nullptr, 0);
+    bool                       taken = false;
+
+
+
+    for (UINT i = 0; i < count; i++)
+    {
+        UINT          length = DragQueryFileW (drop, i, nullptr, 0);
+        std::wstring  path (length, L'\0');
+
+        DragQueryFileW (drop, i, path.data(), length + 1);
+        paths.push_back (std::move (path));
+    }
+
+    DragFinish (drop);
+    taken = OnFilesDropped (paths);
+
+    return taken ? DxuiMessageResult::Handled : DxuiMessageResult::NotHandled;
 }
 
 
@@ -787,15 +1271,89 @@ void DxuiWindow::OnDestroy()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  RefreshFocusOrder
+//
+//  Re-walks the visible tree for Tab traversal, and rescues focus if it was
+//  left on something that has just become invisible.
+//
+//  DxuiDialogMode::Begin builds the order once, which is right for a dialog whose
+//  contents never change shape. It is wrong the moment part of the tree is
+//  shown or hidden afterwards: the hidden controls stay in the order and the
+//  newly shown ones are absent from it, so Tab reaches what cannot be seen
+//  and misses what can.
+//
+//  Rebuilding on the visibility change rather than on each Tab keeps the walk
+//  on the event that actually invalidates the answer -- page switches are
+//  rare, keystrokes are not.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiWindow::RefreshFocusOrder (IDxuiControl * fallback)
+{
+    IDxuiControl *   focused = nullptr;
+
+
+
+    m_focus.Rebuild();
+
+    focused = m_focus.GetFocusedControl();
+
+    if (focused != nullptr && !focused->IsVisible())
+    {
+        m_focus.SetFocused (fallback);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RouteOverlayMouse
 //
-//  A modal overlay captures all mouse input so the page beneath it stays
-//  inert (clicks outside the overlay dialog are simply ignored).
+//  An open walkthrough, or else a modal overlay, has all mouse input, so the
+//  page beneath it stays inert. The walkthrough's buttons change as the
+//  pointer moves over them, so every event repaints. A press the controls
+//  took before a walkthrough opened goes on to them until it is released,
+//  so a drag under way, such as a scrub that opens a walkthrough, ends.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DxuiWindow::RouteOverlayMouse (const DxuiMouseEvent & ev)
 {
+    bool  isControlDrag = m_isControlPress;
+
+
+
+    if (ev.kind == DxuiMouseEventKind::Down)
+    {
+        m_isControlPress = !IsWalkthroughOpen() && !HasModalOverlay();
+        isControlDrag    = false;
+    }
+    else if (ev.kind == DxuiMouseEventKind::Up)
+    {
+        m_isControlPress = false;
+    }
+
+    if (isControlDrag)
+    {
+        return false;
+    }
+
+    if (IsWalkthroughOpen())
+    {
+        ClearStaleHover();
+
+        if (!PreviewWalkthroughMouse (ev))
+        {
+            (void) m_walkthrough->OnMouse (ev);
+        }
+
+        Invalidate();
+        return true;
+    }
+
     if (!HasModalOverlay())
     {
         return false;
@@ -834,17 +1392,20 @@ void DxuiWindow::FocusPressedControl (POINT clientPx)
 //
 //  TickDialogMenu
 //
-//  A context menu open in a dialog is ticked from here; otherwise only an
-//  application window ticks one.
+//  A context menu open in a dialog is ticked by the window's menu timer;
+//  otherwise only an application window ticks one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DxuiWindow::TickDialogMenu()
 {
+    HRESULT  hr = S_OK;
+
+
+
     if (m_dialog.IsActive() && m_source != nullptr && m_source->GetContextMenu().IsVisible())
     {
-        HRESULT  hr = m_source->SetTimer (s_kMenuTimerId, s_kMenuTickMs);
-
+        hr = m_source->SetTimer (s_kMenuTimerId, s_kMenuTickMs);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 }
@@ -857,14 +1418,36 @@ void DxuiWindow::TickDialogMenu()
 //
 //  RouteOverlayKey
 //
-//  A modal overlay swallows every key, routing the ones it wants to its own
-//  handler. The overlay's own return is discarded on purpose: handled or
-//  not, the key stops here.
+//  An open walkthrough, or else a modal overlay, has every key. The
+//  overlay's result is discarded: handled or not, the key stops at the overlay. The character
+//  of a key the walkthrough took is discarded too, as the key may have
+//  closed it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DxuiWindow::RouteOverlayKey (WPARAM vk)
 {
+    DxuiKeyEvent  ev = {};
+
+
+
+    m_isCharTaken = false;
+
+    if (IsWalkthroughOpen())
+    {
+        m_isCharTaken = true;
+
+        ev = DxuiInputState::MakeKeyEvent (DxuiKeyEventKind::Down, vk);
+
+        if (!PreviewWalkthroughKey (ev))
+        {
+            (void) m_walkthrough->OnKey (ev);
+        }
+
+        Invalidate();
+        return true;
+    }
+
     if (!HasModalOverlay())
     {
         return false;
@@ -882,12 +1465,21 @@ bool DxuiWindow::RouteOverlayKey (WPARAM vk)
 //
 //  RouteOverlayChar
 //
-//  A modal overlay has text entry, as the color picker's hex field does.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DxuiWindow::RouteOverlayChar (wchar_t ch)
 {
+    bool  isTaken = m_isCharTaken;
+
+
+
+    m_isCharTaken = false;
+
+    if (IsWalkthroughOpen() || isTaken)
+    {
+        return true;
+    }
+
     if (!HasModalOverlay())
     {
         return false;
@@ -903,17 +1495,27 @@ bool DxuiWindow::RouteOverlayChar (wchar_t ch)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  GetOpenContextMenu
+//  SetWalkthrough
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DxuiPopupMenu * DxuiWindow::GetOpenContextMenu()
+void DxuiWindow::SetWalkthrough (DxuiWalkthrough * walkthrough)
 {
-    DxuiHwndSource  * host = GetPopupHost();
+    if (m_walkthrough != nullptr)
+    {
+        m_walkthrough->SetOnChange (nullptr);
+    }
 
+    m_walkthrough = walkthrough;
 
+    m_wasWalkthroughOpen = false;
 
-    return (host != nullptr && host->GetContextMenu().IsVisible()) ? &host->GetContextMenu() : nullptr;
+    if (m_walkthrough != nullptr)
+    {
+        m_walkthrough->SetOnChange ([this] () { OnWalkthroughChange(); });
+    }
+
+    OnWalkthroughChange();
 }
 
 
@@ -922,36 +1524,48 @@ DxuiPopupMenu * DxuiWindow::GetOpenContextMenu()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  RefreshFocusOrder
+//  OnWalkthroughChange
 //
-//  Re-walks the visible tree for Tab traversal, and rescues focus if it was
-//  left on something that has just become invisible.
-//
-//  Entering dialog mode builds the order once, which is right for a dialog whose
-//  contents never change shape. It is wrong the moment part of the tree is
-//  shown or hidden afterwards: the hidden controls stay in the order and the
-//  newly shown ones are absent from it, so Tab reaches what cannot be seen
-//  and misses what can.
-//
-//  Rebuilding on the visibility change rather than on each Tab keeps the walk
-//  on the event that actually invalidates the answer -- page switches are
-//  rare, keystrokes are not.
+//  Repaints. A walkthrough that has just opened ends the hover of the
+//  controls under the pointer, which would otherwise stay lit behind the
+//  dimming, once no press of theirs is under way.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DxuiWindow::RefreshFocusOrder (IDxuiControl * fallback)
+void DxuiWindow::OnWalkthroughChange()
 {
-    IDxuiControl *   focused = nullptr;
+    bool  isOpen = IsWalkthroughOpen();
 
 
 
-    m_focus.Rebuild();
-
-    focused = m_focus.GetFocusedControl();
-
-    if (focused != nullptr && !focused->IsVisible())
+    if (isOpen && !m_wasWalkthroughOpen)
     {
-        m_focus.SetFocused (fallback);
+        m_isHoverStale = true;
+    }
+
+    m_wasWalkthroughOpen = isOpen;
+    m_isHoverStale       = m_isHoverStale && isOpen;
+
+    ClearStaleHover();
+    Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ClearStaleHover
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiWindow::ClearStaleHover()
+{
+    if (m_isHoverStale && !m_isControlPress)
+    {
+        m_isHoverStale = false;
+        m_mouse.ClearPointerPath();
     }
 }
 
@@ -959,3 +1573,195 @@ void DxuiWindow::RefreshFocusOrder (IDxuiControl * fallback)
 
 
 
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RouteFilteredKey
+//
+//  The input filters, unless a walkthrough is open, which has every key.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiWindow::RouteFilteredKey (WPARAM vk)
+{
+    m_isCharTaken = false;
+
+    return !IsWalkthroughOpen() && m_inputFilters.RunKey (vk);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsAltF4
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiWindow::IsAltF4 (WPARAM vk) const
+{
+    return vk == VK_F4 && DxuiInputState::IsKeyDown (VK_MENU) && !DxuiInputState::IsKeyDown (VK_CONTROL) && !DxuiInputState::IsKeyDown (VK_SHIFT);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsWalkthroughOpen
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiWindow::IsWalkthroughOpen() const
+{
+    return m_walkthrough != nullptr && m_walkthrough->IsOpen();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetWalkthroughBoundsPx
+//
+//  The client area, or the panel's bounds for a window with no HWND.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DxuiWindow::GetWalkthroughBoundsPx() const
+{
+    RECT  bounds = GetBounds();
+
+
+
+    if (GetHwnd() != nullptr)
+    {
+        GetClientRect (GetHwnd(), &bounds);
+    }
+
+    return bounds;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PaintWalkthrough
+//
+//  The card in the window's top layer, then, in a separate flush so it
+//  covers the card, what the window paints over it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiWindow::PaintWalkthrough (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
+{
+    const DxuiDpiScaler  * scaler   = GetScaler();
+    DxuiDpiScaler          fallback;
+
+
+
+    if (!IsWalkthroughOpen())
+    {
+        return;
+    }
+
+    m_walkthrough->Paint (painter, text, theme, (scaler != nullptr) ? *scaler : fallback, GetWalkthroughBoundsPx());
+
+    painter.FlushLayer();
+
+    PaintOverWalkthrough (painter, text, theme);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnKeyUp
+//
+//  A release while a walkthrough is open stops here, so a tap of Alt doesn't
+//  focus a menu bar behind it or open the window menu.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiMessageResult DxuiWindow::OnKeyUp (WPARAM vk, LPARAM lParam)
+{
+    return IsWalkthroughOpen() ? DxuiMessageResult::Handled : OnWindowKeyUp (vk, lParam);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetDialogTitle
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DxuiWindow::GetDialogTitle() const
+{
+    HWND          hwnd   = GetHwnd();
+    int           length = (hwnd != nullptr) ? GetWindowTextLengthW (hwnd) : 0;
+    std::wstring  title (length, L'\0');
+
+
+
+    if (length > 0)
+    {
+        length = GetWindowTextW (hwnd, title.data(), length + 1);
+        title.resize (length);
+    }
+
+    return title;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CopyDialogText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiWindow::CopyDialogText (const std::wstring & text)
+{
+    HWND         hwnd  = GetHwnd();
+    FLASHWINFO   flash = { sizeof (flash), hwnd, FLASHW_CAPTION, 1, 0 };
+
+
+
+    DxuiClipboard::SetText (hwnd, text);
+
+    if (hwnd != nullptr)
+    {
+        FlashWindowEx (&flash);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetOpenContextMenu
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiPopupMenu * DxuiWindow::GetOpenContextMenu()
+{
+    if (m_source == nullptr || !m_source->GetContextMenu().IsVisible())
+    {
+        return nullptr;
+    }
+
+    return &m_source->GetContextMenu();
+}

@@ -2,12 +2,10 @@
 
 #include "Pch.h"
 
-#include "Core/MemoryBus.h"
-#include "Capture/CapturedImage.h"
-#include "Seams/IHostClipboard.h"
-
-
 class AppleKeyboard;
+class MemoryBus;
+struct CapturedImage;
+class IHostClipboard;
 
 
 
@@ -63,9 +61,18 @@ public:
     // `capsLockOn`. True when that raised at least one letter.
     bool  PasteFromClipboard (HWND hwnd, bool capsLockOn);
 
+    // Queues the text as PasteFromClipboard queues the clipboard's.
+    bool  PasteText          (const std::wstring & text, bool capsLockOn);
+
     // `cyclesElapsed` is the emulated-cycle budget of the slice about to run
     // -- the settle pacing below is measured in guest time.
-    void  DrainPasteBuffer   (uint32_t cyclesElapsed);
+    Byte  DrainPasteBuffer   (uint32_t cyclesElapsed);
+
+    // The queued text's length and, when there is any, the character it
+    // types first; and the queue cut back to a length it had before, which
+    // drops what was pasted since.
+    size_t  GetPasteLength    (Byte & outFirst) const;
+    void    TruncatePaste     (size_t length);
 
     //  Keys typed when a text appears on the screen, for a program the user
     //  is walked into. A step is plain data, so a history of the steps can
@@ -103,6 +110,11 @@ public:
     // trailing spaces trimmed.
     std::wstring  BuildScreenText (const Byte * mainRam, const Byte * auxRam) const;
 
+    // Whether the text screen is 80 columns: the machine has an aux bank and
+    // the 80-column display is on (RD80VID, $C01F bit 7).
+    bool          IsEightyColumns (const Byte * auxRam) const;
+    Byte          PeekSwitch      (Word address) const;
+
     // The CF_DIB payload for a captured image: a BITMAPINFOHEADER and the
     // rows bottom-up, which is the order a DIB stores them. Built here rather
     // than at the clipboard so what is placed can be read back by a test.
@@ -115,6 +127,10 @@ public:
     // when any did.
     static bool  AppendPasteText (const std::wstring & text, bool capsLockOn, std::string & pasteBuffer);
 
+    // The character on screen for a text-screen byte, inverse and flashing
+    // ones included; with the //e's alternate set, MouseText copies as a space.
+    static wchar_t  DecodeScreenByte (Byte ch, bool isAltCharset = false);
+
 private:
     static constexpr Byte  kHighBitMask      = 0x80;
     static constexpr Byte  kPrintableLow     = 0x20;
@@ -123,10 +139,7 @@ private:
     static constexpr Word  kRd80Store        = 0xC018;   // 80STORE status
     static constexpr Word  kRdPage2          = 0xC01C;   // PAGE2 status
     static constexpr Word  kRd80Vid          = 0xC01F;   // 80-column display status
-
-    // Map one raw text-screen byte to a printable wchar (high bit stripped,
-    // non-printables blanked).
-    static wchar_t  DecodeScreenByte (Byte ch);
+    static constexpr Word  kRdAltChar        = 0xC01E;   // alternate character set status
 
     IHostClipboard         & m_clipboard;
     MemoryBus              & m_memoryBus;

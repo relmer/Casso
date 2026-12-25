@@ -2,9 +2,17 @@
 
 #include "Shell/CpuCommandDispatcher.h"
 
+#include "Debugger/DebugCommandPayload.h"
+#include "Debugger/HeatMapRangeSets.h"
 #include "resource.h"
 #include "Core/TextEncoding.h"
+#include "Shell/CpuManager.h"
+#include "Shell/DeploySave.h"
+#include "Shell/MachineStorage.h"
+#include "Devices/Disk/ChangePrompt.h"
+#include "Debugger/Reverse/InputJournal.h"
 #include "Core/JsonParser.h"
+#include "Core/JsonValue.h"
 #include "Config/NetworkCardSettings.h"
 
 
@@ -17,7 +25,9 @@
 //
 //  The reset paths read the disks back from the host first, so an image
 //  regenerated outside the emulator (hack on a demo, rebuild the disk, hit
-//  Reset) is what the boot ROM finds. A power cycle remounts AFTER, because
+//  Reset) is what the boot ROM finds. Each disk is saved before its file is
+//  read back, and a disk whose save fails is in the drive afterward, with
+//  its writes. A power cycle remounts AFTER, because
 //  Disk2Controller::PowerCycle points each engine back at its empty internal
 //  sentinel and the drives would otherwise come up empty.
 //
@@ -58,8 +68,23 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
             targets.machine.SoftReset();
             break;
 
+        case IDM_MACHINE_RESET_KEY:
+            if (!targets.machine.DoesResetNeedControl())
+            {
+                targets.machine.CancelInstall();
+                targets.disks.RemountDisks();
+            }
+
+            targets.machine.PressResetKey();
+            break;
+
+        case IDM_MACHINE_REBOOT:
+            targets.disks.RemountDisks();
+            targets.machine.Reboot();
+            break;
+
         case IDM_MACHINE_POWERCYCLE:
-            if (cmd.payload == "escape")
+            if (cmd.payload.find ("escape") != std::string::npos)
             {
                 targets.machine.HoldEscapeThroughReset();
             }
@@ -96,6 +121,10 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
             DispatchHardDiskAttach (cmd, targets);
             break;
 
+        case IDM_HARDDISK_SAVE_AS:
+            DispatchImageSaveAs (cmd.payload, targets.disks);
+            break;
+
         case IDM_START_FROM_SLOT_ONCE:
             DispatchStartFromSlotOnce (cmd.payload, targets.machine);
             break;
@@ -130,6 +159,20 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
             DispatchResolveChange (cmd.payload, targets.disks);
             break;
 
+        case IDM_DISK_SALVAGE1:
+        case IDM_DISK_SALVAGE2:
+            // The payload is a second Disk II card's slot, empty for slot 6.
+            targets.disks.AssessSalvage (cmd.payload.empty() ? 6 : std::atoi (cmd.payload.c_str()), (cmd.id == IDM_DISK_SALVAGE1) ? 0 : 1);
+            break;
+
+        case IDM_DISK_SALVAGE_WRITE:
+            DispatchSalvageWrite (cmd.payload, targets.disks);
+            break;
+
+        case IDM_DISK_RESOLVE_SAVED:
+            DispatchResolveSaved (cmd.payload, targets);
+            break;
+
         case IDM_AUDIO_DRIVE_ENABLE:
         case IDM_AUDIO_DRIVE_DISABLE:
             targets.driveAudio.SetDriveAudioEnabled (cmd.id == IDM_AUDIO_DRIVE_ENABLE);
@@ -152,6 +195,75 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
 
         case IDM_AUDIO_DRIVE_TEST:
             DispatchDriveTest (cmd.payload, targets.driveAudio);
+            break;
+
+        case IDM_DEBUG_COMMAND:
+        {
+            //  A payload that cannot be read names no client to answer, so it
+            //  is dropped rather than run with its reply sent nowhere.
+            DebugCommandPayload  decoded;
+
+            if (DebugCommandPayload::TryDecode (cmd.payload, decoded))
+            {
+                targets.debug.RunDebugCommand (decoded.clientId, decoded.line, decoded.mode);
+            }
+
+            break;
+        }
+
+        //  A debugger request is the call it was posted with. One posted
+        //  with no call does nothing.
+        case IDM_DEBUG_PAUSE_CHANGED:
+        case IDM_DEBUG_CLOSE:
+        case IDM_DEBUG_VIEW:
+        case IDM_DEBUG_REVERSE:
+        case IDM_DEBUG_REVERSE_OPTIONS:
+            if (cmd.call)
+            {
+                cmd.call (targets.debug);
+            }
+
+            break;
+
+        case IDM_DEBUG_OPEN:
+            targets.debug.OpenDebugChannel();
+            break;
+
+        case IDM_DEBUG_PAUSE:
+            targets.debug.PauseDebugRun();
+            break;
+
+        case IDM_DEBUG_ACTION:
+            targets.debug.RunDebugActions();
+            break;
+
+        case IDM_DEBUG_DIVERGE:
+            hr = targets.debug.DivergeHistory();
+            IGNORE_RETURN_VALUE (hr, S_OK);
+            break;
+
+        case IDM_DEPLOY_GO_LIVE:
+        {
+            uint64_t  serial = 0;
+
+            if (DeploySave::TryParseSerial (cmd.payload, serial))
+            {
+                targets.debug.GoLiveForDeploy (serial);
+            }
+
+            break;
+        }
+
+        case IDM_FILE_SAVE_STATE:
+            targets.machine.SaveMachineState (PayloadToPath (cmd.payload));
+            break;
+
+        case IDM_FILE_LOAD_STATE:
+            targets.machine.LoadMachineState (PayloadToPath (cmd.payload));
+            break;
+
+        case IDM_BASIC_LOAD:
+            targets.machine.LoadBasicProgram (std::vector<Byte> (cmd.payload.begin(), cmd.payload.end()));
             break;
 
         case IDM_TAPE_INSERT:
@@ -211,25 +323,191 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TryGetJournalInput
+//
+//  The commands that change what the machine computes: reset, reboot, power
+//  cycle, a disk mount, eject or write-protect change, and a hard disk image
+//  change. Each is journaled with the drive in value, and a reset with the
+//  Apple keys that are down in detail, so a replay can make the same call.
+//  A reboot is a reset with kResetReboots in detail, since memory survives
+//  it. Everything else --
+//  audio, the debugger, a machine switch, which replaces the whole machine --
+//  is not an input.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CpuCommandDispatcher::TryGetJournalInput (
+    const EmulatorCommand  & cmd,
+    InputRecord            & input,
+    const MachineStorage   * storage)
+{
+    bool  isInput = true;
+
+
+
+    input = InputRecord();
+
+    switch (cmd.id)
+    {
+        case IDM_MACHINE_RESET:
+            input.kind = InputKind::Reset;
+
+            if (cmd.payload.find ("open") != std::string::npos)
+            {
+                input.detail |= kResetHoldsOpenApple;
+            }
+
+            if (cmd.payload.find ("closed") != std::string::npos)
+            {
+                input.detail |= kResetHoldsClosedApple;
+            }
+
+            if (cmd.payload.find ("escape") != std::string::npos)
+            {
+                input.detail |= kResetHoldsEscape;
+            }
+
+            break;
+
+        case IDM_MACHINE_RESET_KEY:
+            input.kind = InputKind::Reset;
+            break;
+
+        case IDM_MACHINE_REBOOT:
+            input.kind   = InputKind::Reset;
+            input.detail = kResetReboots;
+            break;
+
+        case IDM_MACHINE_POWERCYCLE:
+            input.kind   = InputKind::PowerCycle;
+            input.detail = (cmd.payload.find ("escape") != std::string::npos) ? kResetHoldsEscape : 0;
+            break;
+
+        case IDM_DISK_INSERT1:
+        case IDM_DISK_INSERT2:
+            input.kind    = InputKind::DiskMount;
+            input.value   = (cmd.id == IDM_DISK_INSERT1) ? 0 : 1;
+            input.payload = cmd.payload;
+            break;
+
+        case IDM_DISK_EJECT1:
+        case IDM_DISK_EJECT2:
+            input.kind  = InputKind::DiskEject;
+            input.value = (cmd.id == IDM_DISK_EJECT1) ? 0 : 1;
+            break;
+
+        case IDM_DISK_WRITEPROTECT1:
+        case IDM_DISK_WRITEPROTECT2:
+            input.kind   = InputKind::DriveWriteProtect;
+            input.value  = (cmd.id == IDM_DISK_WRITEPROTECT1) ? 0 : 1;
+            input.detail = (!cmd.payload.empty() && cmd.payload[0] == '1') ? 1 : 0;
+            break;
+
+        case IDM_HARDDISK_ATTACH:
+            input.kind    = InputKind::HardDiskAttach;
+            input.payload = cmd.payload;
+            break;
+
+        case IDM_DISK_WP1:
+        case IDM_DISK_WP2:
+            input.kind  = InputKind::ImageWriteProtect;
+            input.value = (cmd.id == IDM_DISK_WP1) ? 0 : 1;
+            input.SetDiskBay (cmd.payload.empty() ? InputRecord::kMainDiskBay : std::atoi (cmd.payload.c_str()));
+            break;
+
+        case IDM_FLOPPY35_INSERT:
+        case IDM_FLOPPY35_EJECT:
+            isInput = TryGetSlotDisk (cmd, storage, input);
+            break;
+
+        default:
+            isInput = false;
+            break;
+    }
+
+    return isInput;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryGetSlotDisk
+//
+//  "<slot> <drive> <path>" for an insert and "<slot> <drive>" for an eject,
+//  of a second Disk II card's drive or a 3.5-inch drive. Slot 0 is a //c's
+//  disk port. A slot and drive the machine doesn't have is not an input.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CpuCommandDispatcher::TryGetSlotDisk (
+    const EmulatorCommand  & cmd,
+    const MachineStorage   * storage,
+    InputRecord            & input)
+{
+    int   slot     = 0;
+    int   drive    = 0;
+    int   consumed = 0;
+    int   fields   = sscanf_s (cmd.payload.c_str(), "%d %d %n", &slot, &drive, &consumed);
+    bool  isInsert = cmd.id == IDM_FLOPPY35_INSERT;
+    bool  isKnown  = fields == 2 && storage != nullptr;
+    bool  isSecond = isKnown && slot != InputRecord::kMainDiskBay && storage->FindDiskController (slot) != nullptr;
+    bool  is35     = isKnown && !isSecond && storage->FindFloppy35 (slot, drive) != nullptr;
+
+
+
+    if (isSecond)
+    {
+        input.kind = isInsert ? InputKind::DiskMount : InputKind::DiskEject;
+        input.SetDiskBay (slot);
+    }
+    else if (is35)
+    {
+        input.kind   = isInsert ? InputKind::Floppy35Mount : InputKind::Floppy35Eject;
+        input.detail = static_cast<uint16_t> (slot << InputRecord::kDiskBayShift);
+    }
+
+    if (isSecond || is35)
+    {
+        input.value = static_cast<Byte> (drive);
+    }
+
+    if ((isSecond || is35) && isInsert)
+    {
+        input.payload = cmd.payload.substr ((size_t) consumed);
+    }
+
+    return isSecond || is35;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DispatchResolveChange
 //
-//  "<slot> <drive> <action> <path>", chosen on the UI thread and carried out
-//  here. The path is last and takes the rest of the line, since it may
-//  contain spaces.
+//  "<slot> <drive> <action> <question id> <save path>", chosen on the UI
+//  thread and applied here. The path takes the rest of the line, since it may
+//  contain spaces, and it is empty for an answer with no file.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void CpuCommandDispatcher::DispatchResolveChange (const std::string & payload, ICpuDiskCommands & disks)
 {
     std::istringstream  reader (payload);
-    int                 slot   = 0;
-    int                 drive  = 0;
-    int                 action = 0;
+    int                 slot       = 0;
+    int                 drive      = 0;
+    int                 action     = 0;
+    uint64_t            questionId = 0;
     std::string         savePath;
 
 
 
-    reader >> slot >> drive >> action;
+    reader >> slot >> drive >> action >> questionId;
 
     if (reader.fail())
     {
@@ -243,7 +521,93 @@ void CpuCommandDispatcher::DispatchResolveChange (const std::string & payload, I
         savePath.erase (savePath.begin());
     }
 
-    disks.ResolvePendingChange (slot, drive, action, savePath);
+    disks.ResolvePendingChange (slot, drive, action, questionId, savePath);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DispatchSalvageWrite
+//
+//  "<slot> <drive> <mediaId> <path>", confirmed in the salvage dialog and
+//  written here. The path is last and takes the rest of the line, since it may
+//  contain spaces; a payload with no path writes nothing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuCommandDispatcher::DispatchSalvageWrite (const std::string & payload, ICpuDiskCommands & disks)
+{
+    std::istringstream  reader (payload);
+    int                 slot    = 0;
+    int                 drive   = 0;
+    uint64_t            mediaId = 0;
+    std::string         path;
+
+
+
+    reader >> slot >> drive >> mediaId;
+
+    if (reader.fail())
+    {
+        return;
+    }
+
+    std::getline (reader, path);
+
+    while (!path.empty() && path.front() == ' ')
+    {
+        path.erase (path.begin());
+    }
+
+    if (path.empty())
+    {
+        return;
+    }
+
+    disks.WriteSalvagedCopy (slot, drive, mediaId, path);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DispatchResolveSaved
+//
+//  "<0|1> <slot> <drive> <action> <path>", 1 for a hard disk. The machine
+//  reboots once a hard disk's changed file is attached, as for any other new
+//  image.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuCommandDispatcher::DispatchResolveSaved (const std::string & payload, const CpuCommandTargets & targets)
+{
+    constexpr int  kFields    = 4;
+    HRESULT        hr         = S_OK;
+    int            isHardDisk = 0;
+    int            slot       = 0;
+    int            drive      = 0;
+    int            action     = 0;
+    int            consumed   = 0;
+    int            fields     = sscanf_s (payload.c_str(), "%d %d %d %d %n", &isHardDisk, &slot, &drive, &action, &consumed);
+
+
+
+    BAIL_OUT_IF (fields != kFields, S_OK);
+
+    hr = targets.disks.ResolveSavedChange (isHardDisk != 0, slot, drive, action, payload.substr ((size_t) consumed));
+
+    if (SUCCEEDED (hr) && isHardDisk != 0 && action == (int) ChangeAction::ReloadInPlace)
+    {
+        targets.machine.Reboot();
+    }
+
+Error:
+    return;
 }
 
 
@@ -390,6 +754,25 @@ void CpuCommandDispatcher::DispatchSerialConnect (const std::string & payload, I
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  IsSeek
+//
+//  The reverse commands with an argument: a position, a cycle, or the
+//  milliseconds back from live.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CpuCommandDispatcher::IsSeek (ReverseCommand command)
+{
+    return command == ReverseCommand::Seek     || command == ReverseCommand::SeekCycle ||
+           command == ReverseCommand::ScrubCycle || command == ReverseCommand::SeekBack;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DispatchParallelPrinter
 //
 //  "slot:1" attaches the printer and "slot:0" takes it off.
@@ -408,6 +791,46 @@ void CpuCommandDispatcher::DispatchParallelPrinter (const std::string & payload,
         hr = machine.ConnectParallelPrinter (payload[0] - '0', payload[2] == '1');
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PathToPayload
+//
+//  UTF-8, so a path the active code page cannot hold survives the queue.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string CpuCommandDispatcher::PathToPayload (const std::filesystem::path & path)
+{
+    std::u8string  text = path.u8string();
+
+
+
+    return std::string (text.begin(), text.end());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PayloadToPath
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::filesystem::path CpuCommandDispatcher::PayloadToPath (const std::string & payload)
+{
+    std::u8string  text (payload.begin(), payload.end());
+
+
+
+    return std::filesystem::path (text);
 }
 
 
@@ -545,8 +968,9 @@ void CpuCommandDispatcher::DispatchStartFromSlotOnce (const std::string & payloa
 //  DispatchHardDiskAttach
 //
 //  The payload is "slot drive path". The guest registered the drive and read
-//  its volume when it booted, so an attached image restarts the machine, as
-//  a power cycle does. When the image doesn't attach, the machine runs on.
+//  its volume when it booted, so an attached image reboots the machine, as
+//  IDM_MACHINE_REBOOT does: a media change is not a power cycle. When the
+//  image doesn't attach, the machine runs on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -565,8 +989,41 @@ void CpuCommandDispatcher::DispatchHardDiskAttach (const EmulatorCommand & cmd, 
     hr = targets.disks.AttachHardDisk (slot, drive, cmd.payload.substr ((size_t) consumed));
     BAIL_OUT_IF (FAILED (hr), S_OK);
 
-    targets.machine.PowerCycle();
     targets.disks.RemountDisks();
+    targets.machine.Reboot();
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DispatchImageSaveAs
+//
+//  The payload is "0|1 slot drive path", with 1 for a hard disk. The machine
+//  runs on: the guest reads the same blocks.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuCommandDispatcher::DispatchImageSaveAs (const std::string & payload, ICpuDiskCommands & disks)
+{
+    HRESULT  hr         = S_OK;
+    int      isHardDisk = 0;
+    int      slot       = 0;
+    int      drive      = 0;
+    int      consumed   = 0;
+    int      fields     = sscanf_s (payload.c_str(), "%d %d %d %n", &isHardDisk, &slot, &drive, &consumed);
+
+
+
+    BAIL_OUT_IF (fields != 3, S_OK);
+
+    hr = disks.SaveImageAs (isHardDisk != 0, slot, drive, payload.substr ((size_t) consumed));
+    IGNORE_RETURN_VALUE (hr, S_OK);
 
 Error:
     return;

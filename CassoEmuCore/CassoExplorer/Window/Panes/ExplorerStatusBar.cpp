@@ -84,7 +84,7 @@ void ExplorerStatusBar::Create()
 void ExplorerStatusBar::Configure()
 {
     m_status->SetFields ({ { L"", 0, false, -1, true }, { L"", 0, false, -1, true }, { L"", 0, false, -1, true }, { L"", 0, true },
-                           { L"", 0, false, -1, true }, { L"", kStatusDetailDip, false }, { L"", kStatusZoomDip, false } });
+                           { L"", 0, false, -1, true }, { L"", kStatusDetailDip, false }, { L"", kStatusZoomDip, false, -1, false, true } });
 }
 
 
@@ -407,7 +407,7 @@ void ExplorerStatusBar::Layout (const RECT & band)
                            { L"", 0, true },
                            { L"", 0, false, -1, true },
                            { L"", 0, false, detail },
-                           { L"", zoomDip, false } });
+                           { L"", zoomDip, false, -1, false, true } });
     m_status->Layout (band, m_context.scaler);
 
     zoom = m_status->GetFieldRect (kStatusZoom);

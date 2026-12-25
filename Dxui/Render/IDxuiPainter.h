@@ -68,6 +68,18 @@ public:
                                      uint32_t argbTop,
                                      uint32_t argbBottom)                       = 0;
 
+    // The same blend run left to right, for a fill that grows across a
+    // field. Defaulted to the left color, solid, on the same terms as the
+    // rounded shapes below: a painter without it still shows how far the fill
+    // reaches, which is the part that holds the meaning.
+    virtual void  FillHorizontalGradientRect (float    xPx,
+                                              float    yPx,
+                                              float    widthPx,
+                                              float    heightPx,
+                                              uint32_t argbLeft,
+                                              uint32_t argbRight)
+    { (void) argbRight; FillRect (xPx, yPx, widthPx, heightPx, argbLeft); }
+
     virtual void  OutlineRect       (float    xPx,
                                      float    yPx,
                                      float    widthPx,
@@ -196,11 +208,19 @@ public:
     virtual bool   GetClipRect    (RECT & clipPx) const                          { (void) clipPx; return false; }
     virtual float  GetGlobalAlpha () const                                    { return 1.0f; }
 
-    // Clips everything drawn until the matching pop to a rect, in the same
-    // coordinates as the drawing, intersected with any clip already pushed.
-    // Defaulted to no-ops so a mock or a simple painter compiles unchanged.
-    virtual void   PushClipRect (float xPx, float yPx, float widthPx, float heightPx) { (void) xPx; (void) yPx; (void) widthPx; (void) heightPx; }
-    virtual void   PopClipRect  ()                                                       {}
+    // A rectangle nothing drawn after it reaches outside of, until the
+    // matching PopClip. Clips nest, each inside the one before. Defaulted to
+    // a no-op so a mock or a simple painter compiles unchanged.
+    virtual void   PushClip (float xPx, float yPx, float widthPx, float heightPx) { (void) xPx; (void) yPx; (void) widthPx; (void) heightPx; }
+    virtual void   PopClip  ()                                                    {}
+
+    // While set, everything drawn up to the batch's end takes coverage away
+    // from what is under it instead of drawing over it: a shape of alpha a
+    // leaves (1 - a) of each pixel, alpha included, so a composited window
+    // shows the desktop through it. Source-over cannot do that, since it
+    // never lowers an opaque pixel's alpha. Cleared by the next batch.
+    virtual void   SetErase (bool erase)                                          { (void) erase; }
+
     // Runs `draw` to render D3D11 content of its own into `rectPx`, between
     // the shapes drawn before this call, which it covers, and the shapes and
     // text drawn after it, which cover it. The painter draws its queued shapes

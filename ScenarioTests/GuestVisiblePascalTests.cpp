@@ -6,6 +6,7 @@
 #include "GuestSession.h"
 #include "GuestWait.h"
 #include "KeystrokeInjector.h"
+#include "SharedBoot.h"
 #include "TestMachine.h"
 #include "CassoExplorer/CassoExplorerActions.h"
 #include "CassoExplorer/Model/DiskOperations.h"
@@ -41,6 +42,7 @@ public:
 
 
 
+        SharedBoot::DisableTrace (machine);
         GuestSession::Mount (machine, disk);
 
         TypeAndWait (machine, "",        "Command: E(dit");
@@ -68,7 +70,7 @@ private:
         for (const char * c = keys; *c != '\0'; c++)
         {
             KeystrokeInjector::InjectKey (machine, static_cast<Byte> (*c));
-            machine.RunCycles (kKeyGapCycles);
+            machine.GetRunner().RunCycles (kKeyGapCycles);
         }
 
         GuestWait::RunUntilText (machine, prompt, kCeilingCycles, L"after \"" + TextEncoding::NarrowToWide (keys) + L"\"");

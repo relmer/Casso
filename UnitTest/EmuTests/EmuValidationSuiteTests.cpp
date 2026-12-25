@@ -7,6 +7,7 @@
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "Machines/Apple2/Common/Apple80ColTextMode.h"
 #include "Machines/Apple2/Common/AppleHiResMode.h"
+#include "HResultAssert.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -123,7 +124,7 @@ public:
         Assert::IsTrue ((machine.GetCpu() != nullptr && machine.GetMmu() != nullptr), L"//e wiring must be complete");
 
         machine.PowerCycle();
-        machine.RunCycles  (kColdBootCycles);
+        machine.GetRunner().RunCycles (kColdBootCycles);
     }
 
 
@@ -255,7 +256,7 @@ public:
         Assert::AreEqual (size_t (3), consumed,
             L"`GR` + Return must be fully consumed");
 
-        machine.RunCycles (kAfterCommandCycles);
+        machine.GetRunner().RunCycles (kAfterCommandCycles);
 
         Assert::IsTrue  (machine.GetRefs().iieSoftSwitches->IsGraphicsMode(),
             L"GR must engage graphics mode (TEXT off)");
@@ -300,7 +301,7 @@ public:
         Assert::AreEqual (size_t (4), consumed,
             L"`HGR` + Return must be fully consumed");
 
-        machine.RunCycles (kAfterCommandCycles);
+        machine.GetRunner().RunCycles (kAfterCommandCycles);
 
         Assert::IsTrue  (machine.GetRefs().iieSoftSwitches->IsGraphicsMode(),
             L"HGR must engage graphics mode (TEXT off)");
@@ -315,7 +316,7 @@ public:
         Assert::IsTrue (consumed >= 18,
             L"HPLOT line must be fully consumed");
 
-        machine.RunCycles (kAfterCommandCycles);
+        machine.GetRunner().RunCycles (kAfterCommandCycles);
 
         std::vector<std::string>   rows = TextScreenScraper::Scrape40 (
             machine.GetMemoryBus(), TextScreenScraper::kTextPage1);
@@ -344,7 +345,7 @@ public:
         Assert::AreEqual (size_t (5), consumed,
             L"`HGR2` + Return must be fully consumed");
 
-        machine.RunCycles (kAfterCommandCycles);
+        machine.GetRunner().RunCycles (kAfterCommandCycles);
 
         Assert::IsTrue  (machine.GetRefs().iieSoftSwitches->IsGraphicsMode(),
             L"HGR2 must engage graphics mode (TEXT off)");
@@ -391,7 +392,7 @@ public:
         AssertSucceeded (hr, L"BuildApple2e must succeed");
 
         machine.PowerCycle();
-        machine.RunCycles  (kColdBootCycles);
+        machine.GetRunner().RunCycles (kColdBootCycles);
 
         // Engage HIRES + MIXED + 80COL via the documented soft-switch
         // surface. Drives the same flag state Applesoft would set after
@@ -496,11 +497,11 @@ public:
         Assert::IsTrue (external->GetTrackBitCount (0) > 0,
             L"DOS 3.3 .dsk mount must produce a nibblized track 0");
 
-        machine.RunCycles (kBootDiskCycles);
+        machine.GetRunner().RunCycles (kBootDiskCycles);
 
-        bitsAfter = machine.GetRefs().diskController->GetEngine (kDrive1).GetBitPosition();
+        bitsAfter = machine.GetRefs().diskController->GetDrive (kDrive1).GetEngine().GetBitPosition();
 
-        Assert::IsTrue (machine.GetRefs().diskController->IsMotorOn(),
+        Assert::IsTrue (machine.GetRefs().diskController->GetLines().IsMotorOn(),
             L"Boot ROM must turn the motor on (FR-021)");
         Assert::IsTrue (bitsAfter > 0,
             L"DOS 3.3 boot ROM must read at least one nibble from track 0");
@@ -548,11 +549,11 @@ public:
         Assert::IsTrue (external->GetSourceFormat() == DiskFormat::Po,
             L"ProDOS .po mount must record source format");
 
-        machine.RunCycles (kBootDiskCycles);
+        machine.GetRunner().RunCycles (kBootDiskCycles);
 
-        bitsAfter = machine.GetRefs().diskController->GetEngine (kDrive1).GetBitPosition();
+        bitsAfter = machine.GetRefs().diskController->GetDrive (kDrive1).GetEngine().GetBitPosition();
 
-        Assert::IsTrue (machine.GetRefs().diskController->IsMotorOn(),
+        Assert::IsTrue (machine.GetRefs().diskController->GetLines().IsMotorOn(),
             L"Boot ROM must spin up the drive on a .po mount");
         Assert::IsTrue (bitsAfter > 0,
             L"ProDOS boot ROM must read at least one nibble from a .po image");
@@ -607,13 +608,13 @@ public:
         Assert::AreEqual (kWozTrackBitCount, external->GetTrackBitCount (0),
             L"WOZ track 0 must preserve the synthetic 51200-bit length");
 
-        machine.RunCycles (kBootDiskCycles);
+        machine.GetRunner().RunCycles (kBootDiskCycles);
 
-        bitsAfter = machine.GetRefs().diskController->GetEngine (kDrive1).GetBitPosition();
+        bitsAfter = machine.GetRefs().diskController->GetDrive (kDrive1).GetEngine().GetBitPosition();
 
         Assert::IsTrue (bitsAfter > 0,
             L"WOZ nibble engine must advance through the bit stream (FR-022)");
-        Assert::IsTrue (machine.GetRefs().diskController->IsMotorOn(),
+        Assert::IsTrue (machine.GetRefs().diskController->GetLines().IsMotorOn(),
             L"Boot ROM must spin up the drive on a WOZ mount");
     }
 
@@ -645,9 +646,9 @@ public:
         Assert::AreEqual (kCpTrackBitCount, external->GetTrackBitCount (0),
             L"CP-style WOZ must preserve the non-standard 50000-bit track length");
 
-        machine.RunCycles (kBootDiskCycles);
+        machine.GetRunner().RunCycles (kBootDiskCycles);
 
-        bitsAfter = machine.GetRefs().diskController->GetEngine (kDrive1).GetBitPosition();
+        bitsAfter = machine.GetRefs().diskController->GetDrive (kDrive1).GetEngine().GetBitPosition();
 
         Assert::IsTrue (bitsAfter > 0,
             L"Engine must advance through the variable-length CP track (FR-024)");

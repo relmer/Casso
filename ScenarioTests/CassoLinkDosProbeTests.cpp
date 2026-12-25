@@ -4,6 +4,7 @@
 #include "FixtureProvider.h"
 #include "GuestSession.h"
 #include "Machines/Apple2/Common/SectorInterleave.h"
+#include "SharedBoot.h"
 #include "TestMachine.h"
 #include "TextScreenScraper.h"
 #include "CassoLink/CassoLinkHost.h"
@@ -25,8 +26,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  CassoLinkDosProbeTests
 //
-//  The prompt probe and the typed bootstrap on a //c's firmware, at Applesoft's
-//  prompt and under DOS 3.3, with IN#2 and Ctrl-A 14B typed. The probe's and
+//  The prompt probe and the typed bootstrap on a //c's firmware under DOS 3.3,
+//  with IN#2 and Ctrl-A 14B typed, all on one boot. The probe's and
 //  the loader's lines are written to port 2 at the session's pace, converted
 //  to the machine's cycles, and each $A5 has to arrive within the session's
 //  wait for it, also in cycles. The machine runs only when the test runs it,
@@ -57,28 +58,18 @@ public:
         std::shared_ptr<InProcessByteStream>  machineEnd;
         std::shared_ptr<InProcessByteStream>  pcEnd;
 
-        //  At Applesoft's prompt, or under DOS 3.3 booted from its master,
-        //  with IN#2 and Ctrl-A 14B typed.
-        explicit Rig (bool underDos)
+        //  Under DOS 3.3 booted from its master, with IN#2 and Ctrl-A 14B
+        //  typed.
+        Rig()
         {
-            machine.SetVideoTiming (std::make_unique<VideoTiming>());
-            machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+            machine.EnsureVideoTiming();
             machine.PowerCycle();
 
-            if (underDos)
-            {
-                AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "master.dsk", DiskFormat::Dsk, GuestSession::RequireDos33Master()));
-                machine.RunCycles (15 * kClockHz);
-            }
-            else
-            {
-                machine.RunCycles (2 * kClockHz);
-                machine.GetCpu()->SetPC (0xE000);
-                machine.RunCycles (2 * kClockHz);
-            }
+            AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "master.dsk", DiskFormat::Dsk, GuestSession::RequireDos33Master()));
+            SharedBoot::Boot (machine, L"DOS 3.3's master");
 
             InProcessByteStream::CreatePair (machineEnd, pcEnd);
-            Assert::AreEqual (S_OK, machine.AttachSerialStream (kPort, machineEnd));
+            Assert::AreEqual (S_OK, machine.GetConnectors().AttachSerialStream (kPort, machineEnd));
 
             Type ("IN#2\r");
             Type ("\x01" "14B");
@@ -89,7 +80,7 @@ public:
             for (size_t i = 0; text[i] != '\0'; i++)
             {
                 machine.GetRefs().iieKeyboard->PressKey ((Byte) text[i]);
-                machine.RunCycles (kKeyCycles);
+                machine.GetRunner().RunCycles (kKeyCycles);
             }
         }
 
@@ -102,10 +93,10 @@ public:
                 for (size_t at = std::min (dropped, line.size()); at < line.size(); at++)
                 {
                     AssertSucceeded (pcEnd->Write (reinterpret_cast<const Byte *> (line.data() + at), 1));
-                    machine.RunCycles (kCharCycles);
+                    machine.GetRunner().RunCycles (kCharCycles);
                 }
 
-                machine.RunCycles (kLineCycles);
+                machine.GetRunner().RunCycles (kLineCycles);
             }
         }
 
@@ -126,7 +117,7 @@ public:
                     return spent;
                 }
 
-                machine.RunCycles (kStepCycles);
+                machine.GetRunner().RunCycles (kStepCycles);
                 spent += kStepCycles;
             }
 
@@ -163,41 +154,19 @@ public:
 
 
 
-    TEST_METHOD (UnderDos_TheProbe_SendsA5WithinTheProbesWait)
-    {
-        Rig  rig (true);
-
-        rig.Send (Rig::ProbeLines());
-
-        AssertReadyInTime (rig.AwaitReady (kProbeWait), kProbeWait, L"the probe");
-    }
-
-
-
-    //  On a real //c under DOS 3.3, the first characters of a probe line
-    //  typed after the line before it ran were dropped. With the first two
-    //  characters of every line dropped, the probe's $A5 arrives.
-    TEST_METHOD (UnderDos_TheProbe_WithEachLinesFirstTwoCharactersLost_SendsA5)
+    //  The probe, first with the first two characters of each line missing.
+    //  On a real //c under DOS 3.3, the first characters of a probe line typed
+    //  after the line before it ran were dropped. Then the loader typed into
+    //  the monitor and the shim sent to it, the program loaded by the host and
+    //  both drives read, and Escape. RWTS at $BD00 to $BFFF is intact, and
+    //  DOS's CATALOG reads drive 1 with no I/O error.
+    TEST_METHOD (UnderDos_TheProbesTheBootstrapAndALink_LeaveDosWorkingAfterEscape)
     {
         static constexpr size_t  kDropped = 2;
 
-        Rig                       rig (true);
-        std::vector<std::string>  lines (std::begin (CassoLinkConnector::kPromptProbe), std::end (CassoLinkConnector::kPromptProbe));
-
-        rig.Send (lines, kDropped);
-
-        AssertReadyInTime (rig.AwaitReady (kProbeWait), kProbeWait, L"the probe");
-    }
 
 
-
-    //  Under DOS 3.3: the probe, then the loader typed into the monitor and
-    //  the shim sent to it, then the program loaded by the host and both
-    //  drives read, then Escape. RWTS at $BD00 to $BFFF is intact, and DOS's
-    //  CATALOG reads drive 1 with no I/O error.
-    TEST_METHOD (UnderDos_TheBootstrapAndALink_LeaveDosWorkingAfterEscape)
-    {
-        Rig                                  rig (true);
+        Rig                                  rig;
         FixtureProvider                      fixtures;
         std::vector<uint8_t>                 bytes;
         std::vector<Byte>                    disk;
@@ -209,6 +178,7 @@ public:
         InMemoryCassoLinkFolder              folder;
         const Byte                           sector[] = { 0 };
         std::string                          screen;
+        std::vector<std::string>             rows;
 
         AssertSucceeded (fixtures.OpenFixture ("CassoExplorer/dos33.dsk", bytes));
         disk.assign (bytes.begin(), bytes.end());
@@ -218,6 +188,10 @@ public:
         {
             rwts.push_back (rig.machine.GetMemoryBus().ReadByte (at));
         }
+
+        rig.Send ({ std::begin (CassoLinkConnector::kPromptProbe), std::end (CassoLinkConnector::kPromptProbe) }, kDropped);
+        AssertReadyInTime (rig.AwaitReady (kProbeWait), kProbeWait, L"the probe with characters missing");
+        rig.machine.GetRunner().RunCycles (kLineCycles);
 
         rig.Send (Rig::ProbeLines());
         AssertReadyInTime (rig.AwaitReady (kProbeWait), kProbeWait, L"the probe");
@@ -249,7 +223,7 @@ public:
         Assert::AreNotEqual (std::string::npos, screen.find ("CassoLink"), L"the program's status screen, before Escape");
 
         rig.machine.GetRefs().iieKeyboard->PressKey (0x1B);
-        rig.machine.RunCycles (2 * kClockHz);
+        SharedBoot::RunToPrompt (rig.machine, 2 * kClockHz, SharedBoot::kLineQuietCycles, L"DOS after Escape");
 
         for (size_t i = 0; i < rwts.size(); i++)
         {
@@ -258,11 +232,8 @@ public:
             Assert::AreEqual<int> (rwts[i], rig.machine.GetMemoryBus().ReadByte (at), std::format (L"RWTS at ${:04X}", at).c_str());
         }
 
-        rig.Type ("CATALOG\r");
-        rig.machine.RunCycles (5 * kClockHz);
-
-        screen = rig.Screen();
-        Assert::AreEqual (std::string::npos, screen.find ("ERROR"), TextEncoding::NarrowToWide (screen).c_str());
-        Assert::AreNotEqual (std::string::npos, screen.find ("HELLO"), TextEncoding::NarrowToWide (screen).c_str());
+        rows = SharedBoot::Type (rig.machine, "CATALOG");
+        Assert::IsFalse (GuestSession::AnyRowContains (rows, "ERROR"), L"CATALOG reads drive 1");
+        Assert::IsTrue  (GuestSession::AnyRowContains (rows, "HELLO"), L"CATALOG lists the master's greeting");
     }
 };

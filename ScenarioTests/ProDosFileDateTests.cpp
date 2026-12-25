@@ -1,9 +1,10 @@
 #include "Pch.h"
 
 #include "EhmTestHelper.h"
+#include "GuestRun.h"
 #include "GuestSession.h"
 #include "KeystrokeInjector.h"
-#include "MachineIdle.h"
+#include "SharedBoot.h"
 #include "TestMachine.h"
 #include "AssetBootstrap.h"
 #include "Core/TextEncoding.h"
@@ -34,6 +35,9 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  out wrong, so each test sets a year its version has. The no-slot clock's
 //  driver reads the year from the clock.
 //
+//  ProDOS looks for a clock while it boots, so each clock and disk needs a boot.
+//  The two tests of ProDOS 2.4.3 with the card on a ][ plus use one.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 TEST_CLASS (ProDosFileDateTests)
@@ -51,6 +55,7 @@ public:
     static constexpr Word          kProgram       = 0x0300;
     static constexpr int64_t       kSecondsPerDay = 24 * 60 * 60;
     static constexpr uint64_t      kCallCycles    = 3'000;
+    static constexpr uint64_t      kKeyCycles     = 2'000'000;
 
     enum class Clocks
     {
@@ -186,12 +191,6 @@ public:
 
     static void Boot (TestMachine & machine, const std::vector<Byte> & image, Clocks clocks, const HostTime & time)
     {
-        std::vector<std::string>  rows;
-        uint64_t                  ran      = 0;
-        bool                      isPrompt = false;
-
-
-
         if (clocks != Clocks::NoSlotClock)
         {
             ThunderClockCard  * card = FindCard (machine);
@@ -208,28 +207,60 @@ public:
             clock->SetTimeSource ([time] () { return time; });
         }
 
-        machine.SetVideoTiming (std::make_unique<VideoTiming>());
-        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
         machine.PowerCycle();
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (kSlot6, kDrive1, "prodos.dsk", DiskFormat::Dsk, image));
 
         GuestSession::StartFromPowerOn (machine);
-        ran = MachineIdle::RunUntilIdle (machine, GuestSession::kBootCycles);
-        IGNORE_RETURN_VALUE (ran, 0);
+    }
 
-        //  The User's Disk starts a menu, where B is Applesoft BASIC.
-        GuestSession::CollectRows (machine, rows);
 
-        if (GuestSession::AnyRowContains (rows, kpszUsersMenu))
+    //  ProDOS 2.4.3's disk, whose startup program is BASIC.SYSTEM.
+    static void Boot243 (TestMachine & machine, Clocks clocks, const HostTime & time)
+    {
+        Boot (machine, Make243Disk (clocks != Clocks::ThunderClock), clocks, time);
+        Log  (SharedBoot::Boot (machine, L"ProDOS 2.4.3"));
+    }
+
+
+    //  The User's Disk starts a menu, where B is Applesoft BASIC.
+    static void BootUsersDisk (TestMachine & machine, Clocks clocks, const HostTime & time)
+    {
+        Boot (machine, MakeUsersDisk (clocks != Clocks::ThunderClock), clocks, time);
+
+        GuestRun::RunUntilText (machine, kpszUsersMenu, GuestSession::kBootCycles, L"the User's Disk menu");
+        AssertSucceeded (KeystrokeInjector::InjectKey (machine, 'B', kKeyCycles), L"the menu reads the key");
+
+        Log (SharedBoot::RunToPrompt (machine, GuestSession::kBootCycles, SharedBoot::kBootQuietCycles, L"BASIC from the menu"));
+    }
+
+
+    static std::unique_ptr<TestMachine> MakeMachine (const char * machineId, Clocks clocks)
+    {
+        return std::make_unique<TestMachine> (machineId, [clocks] (MachineConfig & config) { Configure (config, clocks); });
+    }
+
+
+    //  A ][ plus with the card, at the prompt of ProDOS 2.4.3.
+    static SharedBoot & GetCardBoot()
+    {
+        static SharedBoot  s_boot ([] ()
         {
-            KeystrokeInjector::InjectKey (machine, 'B');
-            ran = MachineIdle::RunUntilIdle (machine, GuestSession::kBootCycles);
-            IGNORE_RETURN_VALUE (ran, 0);
-        }
+            std::unique_ptr<TestMachine>  machine = MakeMachine ("Apple2Plus", Clocks::ThunderClock);
 
-        isPrompt = GuestSession::TryPageToPrompt (machine, rows);
-        Log (rows);
-        Assert::IsTrue (isPrompt, L"the disk boots to BASIC's prompt");
+
+
+            Boot243 (*machine, Clocks::ThunderClock, MakeTime (2026, 12, 9));
+
+            return machine;
+        });
+
+        return s_boot;
+    }
+
+
+    TEST_CLASS_CLEANUP (ReleaseTheGuest)
+    {
+        GetCardBoot().Release();
     }
 
 
@@ -251,10 +282,10 @@ public:
 
 
 
-        rows = GuestSession::TypeAndCollect (machine, "NEW");
-        rows = GuestSession::TypeAndCollect (machine, "10 PRINT 1");
-        rows = GuestSession::TypeAndCollect (machine, std::string ("SAVE ") + kpszFile);
-        rows = GuestSession::TypeAndCollect (machine, "CATALOG");
+        rows = SharedBoot::Type (machine, "NEW");
+        rows = SharedBoot::Type (machine, "10 PRINT 1");
+        rows = SharedBoot::Type (machine, std::string ("SAVE ") + kpszFile);
+        rows = SharedBoot::Type (machine, "CATALOG");
         Log (rows);
 
         for (size_t i = 0; i + 1 < rows.size(); i++)
@@ -270,15 +301,11 @@ public:
     }
 
 
-    static void AssertDated (const char * machineId, Clocks clocks, const std::vector<Byte> & image, const HostTime & time, const char * date)
+    static void AssertDated (TestMachine & machine, const char * date)
     {
-        TestMachine  machine (machineId, [&] (MachineConfig & config) { Configure (config, clocks); });
-        std::string  entry;
+        std::string  entry = SaveAndCatalog (machine);
 
 
-
-        Boot (machine, image, clocks, time);
-        entry = SaveAndCatalog (machine);
 
         Assert::IsTrue (entry.find (date) != std::string::npos,
                         TextEncoding::NarrowToWide (std::format ("{} in: {}", date, entry)).c_str());
@@ -287,58 +314,82 @@ public:
     }
 
 
+    static void AssertDated243 (const char * machineId, Clocks clocks)
+    {
+        std::unique_ptr<TestMachine>  machine = MakeMachine (machineId, clocks);
+
+
+
+        Boot243     (*machine, clocks, MakeTime (2026, 12, 9));
+        AssertDated (*machine, "9-DEC-26");
+    }
+
+
     TEST_METHOD (Apple2Plus_ThunderClock_ProDos243)
     {
-        AssertDated ("Apple2Plus", Clocks::ThunderClock, Make243Disk (false), MakeTime (2026, 12, 9), "9-DEC-26");
+        AssertDated (GetCardBoot().Take(), "9-DEC-26");
+        GetCardBoot().Return();
     }
 
 
     //  The ProDOS User's Disk has the years 1982 to 1987.
     TEST_METHOD (Apple2Plus_ThunderClock_UsersDisk)
     {
-        AssertDated ("Apple2Plus", Clocks::ThunderClock, MakeUsersDisk (false), MakeTime (1985, 12, 9), "9-DEC-85");
+        std::unique_ptr<TestMachine>  machine = MakeMachine ("Apple2Plus", Clocks::ThunderClock);
+
+
+
+        BootUsersDisk (*machine, Clocks::ThunderClock, MakeTime (1985, 12, 9));
+        AssertDated   (*machine, "9-DEC-85");
     }
 
 
     TEST_METHOD (Apple2eEnhanced_ThunderClock_ProDos243)
     {
-        AssertDated ("Apple2eEnhanced", Clocks::ThunderClock, Make243Disk (false), MakeTime (2026, 12, 9), "9-DEC-26");
+        AssertDated243 ("Apple2eEnhanced", Clocks::ThunderClock);
     }
 
 
     TEST_METHOD (Apple2eEnhanced_NoSlotClock_ProDos243)
     {
-        AssertDated ("Apple2eEnhanced", Clocks::NoSlotClock, Make243Disk (true), MakeTime (2026, 12, 9), "9-DEC-26");
+        AssertDated243 ("Apple2eEnhanced", Clocks::NoSlotClock);
     }
 
 
     TEST_METHOD (Apple2eEnhanced_NoSlotClock_UsersDisk)
     {
-        AssertDated ("Apple2eEnhanced", Clocks::NoSlotClock, MakeUsersDisk (true), MakeTime (2026, 12, 9), "9-DEC-26");
+        std::unique_ptr<TestMachine>  machine = MakeMachine ("Apple2eEnhanced", Clocks::NoSlotClock);
+
+
+
+        BootUsersDisk (*machine, Clocks::NoSlotClock, MakeTime (2026, 12, 9));
+        AssertDated   (*machine, "9-DEC-26");
     }
 
 
     //  With both, ProDOS reads the card, and CASSONSC.SYSTEM installs nothing.
     TEST_METHOD (Apple2eEnhanced_BothClocks_ProDos243)
     {
-        AssertDated ("Apple2eEnhanced", Clocks::Both, Make243Disk (true), MakeTime (2026, 12, 9), "9-DEC-26");
+        AssertDated243 ("Apple2eEnhanced", Clocks::Both);
     }
 
 
     //  Every day from 2023 through February 2028, the dates ProDOS 2.4.3's
-    //  table covers, read with a GET_TIME call to the MLI.
+    //  table covers, read with a GET_TIME call to the MLI. The guest isn't
+    //  returned, because the program in it doesn't end.
     TEST_METHOD (Apple2Plus_ThunderClock_ProDos243YearsCovered)
     {
-        constexpr Byte  kGetTime[] = { 0x20, 0x00, 0xBF, 0x82, 0x00, 0x00, 0x4C, 0x06, 0x03 };    // JSR MLI, GET_TIME, JMP to itself
-        TestMachine     machine ("Apple2Plus", [&] (MachineConfig & config) { Configure (config, Clocks::ThunderClock); });
-        HostTime        time    = MakeTime (2023, 1, 1);
-        int64_t         first   = HostClock::ToSeconds (time);
-        int64_t         last    = HostClock::ToSeconds (MakeTime (2028, 2, 29));
-        int             days    = 0;
+        //  JSR MLI, GET_TIME, JMP to itself.
+        constexpr Byte  kGetTime[] = { 0x20, 0x00, 0xBF, 0x82, 0x00, 0x00, 0x4C, 0x06, 0x03 };
+
+        TestMachine  & machine = GetCardBoot().Take();
+        HostTime       time    = MakeTime (2023, 1, 1);
+        int64_t        first   = HostClock::ToSeconds (time);
+        int64_t        last    = HostClock::ToSeconds (MakeTime (2028, 2, 29));
+        int            days    = 0;
 
 
 
-        Boot (machine, Make243Disk (false), Clocks::ThunderClock, time);
         FindCard (machine)->SetTimeSource ([&time] () { return time; });
 
         for (size_t i = 0; i < sizeof (kGetTime); i++)
@@ -356,7 +407,7 @@ public:
             time = HostClock::FromSeconds (seconds, 0);
 
             machine.GetCpu()->SetPC (kProgram);
-            machine.RunCycles (kCallCycles);
+            machine.GetRunner().RunCycles (kCallCycles);
 
             stamp    = GuestSession::GuestBytesAt (machine, kDateTime, 4);
             expected = ((time.year % 100) << 9) | (time.month << 5) | time.day;
@@ -367,6 +418,8 @@ public:
             Assert::AreEqual (time.hour,   (int) stamp[3]);
             days++;
         }
+
+        FindCard (machine)->SetTimeSource ([time] () { return time; });
 
         Assert::IsTrue (days > 0, L"at least one day was checked");
     }

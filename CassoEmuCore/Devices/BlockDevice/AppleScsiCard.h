@@ -2,7 +2,9 @@
 
 #include "Pch.h"
 
+#include "Core/IMachineState.h"
 #include "Core/MemoryDevice.h"
+#include "Devices/BlockDevice/IReplayMedia.h"
 #include "Devices/BlockDevice/CassoBlockFirmware.h"
 #include "Devices/BlockDevice/IBlockDeviceEventSink.h"
 #include "Devices/BlockDevice/Ncr5380.h"
@@ -42,7 +44,7 @@ struct DeviceConfig;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class AppleScsiCard : public MemoryDevice, public IExpansionRomCard, public IBlockDeviceEventSource
+class AppleScsiCard : public MemoryDevice, public IExpansionRomCard, public IBlockDeviceEventSource, public IMachineState, public IReplayMediaSource
 {
 public:
     static constexpr size_t  kRomSize   = 0x4000;
@@ -63,11 +65,14 @@ public:
     void  Reset      () override;
     void  SoftReset  () override;
     void  PowerCycle (Prng & prng) override;
+    bool  TryPeekIo  (Word address, Byte & value) override;
 
     // IExpansionRomCard
     Byte  OnSlotPageAccess       (Word address, bool isWrite, Byte value) override;
+    Byte  PeekSlotPage           (Word address) const override;
     bool  IsExpansionRomSelected () const override { return m_selected; }
     Byte  ReadExpansionRom       (Word address) override;
+    Byte  PeekExpansionRom       (Word address) const override;
     void  DeselectExpansionRom   () override { m_selected = false; }
     void  WriteExpansionRom      (Word address, Byte value) override;
     bool  UsesStrobePage         () const override { return true; }
@@ -87,6 +92,10 @@ public:
 
     ScsiHardDisk  & GetTarget   (int id);
 
+    //  The targets on the bus, in the order they were added.
+    size_t                GetTargetCount () const             { return m_targets.size(); }
+    const ScsiHardDisk  & GetTargetAt    (size_t index) const { return *m_targets[index]; }
+
     //  True while any target ran a command in the last `windowCycles`.
     bool            IsBusy      (uint64_t now, uint64_t windowCycles) const;
 
@@ -101,7 +110,18 @@ public:
     ScsiBus       & GetScsiBus    ()       { return m_bus; }
     Ncr5380       & GetNcr5380    ()       { return m_ncr; }
     SlotRomPage   & GetSlotPage   ()       { return m_slotPage; }
-    int             GetSlot       () const { return m_slot; }
+    int             GetSlot       () const override { return m_slot; }
+
+    //  IMachineState: the card's RAM, bank latch and selection, the NCR
+    //  5380, the bus and each disk on it, its written blocks included. A
+    //  state saved with another set of disks doesn't load.
+    HRESULT  SaveState      (StateWriter & writer) const override;
+    HRESULT  LoadState      (StateReader & reader) override;
+    void     GetReplayMedia (std::vector<IReplayMedia *> & outDrives) override;
+
+    static constexpr uint32_t  kStateTag       = IMachineState::MakeTag ('S', 'C', 'S', 'I');
+    static constexpr uint16_t  kStateVersion   = 2;
+    static constexpr uint16_t  kFirstWithHeads = 2;   // each drive's head position and the block firmware's ports
     Byte            GetBankLatch  () const { return m_bankLatch; }
 
 private:

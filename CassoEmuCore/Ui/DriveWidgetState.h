@@ -17,24 +17,17 @@
 //
 //  DriveWidgetState
 //
-//  Per-drive runtime state shared between the CPU thread (motor + track
-//  read/write signals) and the UI thread (door animation, mounted path).
-//  Owned per-drive by `EmulatorShell`; read each UI frame and pushed into
-//  the corresponding chrome drive widget via `SyncFromState`.
+//  Per-drive state for the drive widget: the door animation, the mounted
+//  path, the motor, activity and head, and the padlock. Owned per-drive by
+//  the shell; DiskManager::UpdateDriveWidgets writes it each UI frame from
+//  the published drive status and pushes it into the chrome drive widget
+//  via `SyncFromState`.
 //
 //  Concurrency
 //  -----------
-//  Per data-model.md:
-//      mountedImagePath      -- UI thread only (insert/eject path)
-//      motorOn               -- atomic<bool>, written by CPU thread
-//      diskActive            -- atomic<bool>, written by CPU thread
-//      headQuarterTrack      -- atomic<int>, written by CPU thread
-//      doorState             -- UI thread only
-//      animationStartTimeMs  -- UI thread only
-//
-//  The atomics are the existing pattern used by the audio system to
-//  observe motor state from a second thread; no new sync primitives are
-//  introduced (P6 constitution check gate).
+//  Every field is written on the UI thread only. motorOn, diskActive and
+//  headQuarterTrack are atomics for the desk scene and the theme preview,
+//  which read them on that thread too.
 //
 //  Door animation FSM
 //  --------------------------
@@ -66,19 +59,14 @@ struct DriveWidgetState
     std::atomic<bool> motorOn              { false };
     std::atomic<bool> diskActive           { false };
 
-    // Where the head is sitting, in QUARTER-tracks (0 to 139), sampled each
-    // UI frame from the drive's own nibble engine. Divide by four for a track
-    // number.
+    // Where the head is sitting, in QUARTER-tracks (0 to
+    // Disk2Drive::kMaxQuarterTrack, 158), sampled each UI frame from the
+    // drive's own nibble engine. Divide by four for a track number.
     //
     // The units are the engine's, and its accessor is misnamed:
     // Disk2NibbleEngine::GetCurrentTrack returns quarter-tracks, while
     // Disk2Controller::GetCurrentTrack next door returns whole ones. See
     // GH #136, which renames them.
-    //
-    // Sampled per drive rather than from the controller's own quarter-track,
-    // which is a single member for the whole card and so follows whichever
-    // drive is selected. Drive 1's head drawn under drive 2's name would be a
-    // worse fault than a coarse readout. GH #135 covers the underlying defect.
     //
     // -1 means the position is not known, which is every drive on a machine
     // with no Disk ][ controller. A reader must not render that as track 0.
@@ -127,6 +115,10 @@ struct DriveWidgetState
     // another going in -- one gesture the path poll cannot see, since the file
     // in the drive did not change.
     bool              reinsertPending      = false;
+
+    // The window posted an eject the CPU thread has not run yet, so the disk
+    // in the frame's drive status is on its way out.
+    bool              isEjectPosted        = false;
 
     // UI-thread mutators (pure logic)
 

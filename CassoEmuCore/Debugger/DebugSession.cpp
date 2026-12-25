@@ -1,0 +1,2169 @@
+#include "Pch.h"
+
+#include "Debugger/DebugSession.h"
+
+#include "Disassembler.h"
+#include "Debugger/AppleWinFormatter.h"
+#include "Debugger/CDebug/CDebugInfo.h"
+#include "Debugger/CDebug/CExpressionParser.h"
+#include "Debugger/CSessionWatches.h"
+#include "Debugger/CSoftRegisters.h"
+#include "Debugger/CommandModeHelp.h"
+#include "Debugger/CommandModeNames.h"
+#include "Debugger/DiskCallVector.h"
+#include "Debugger/DiskValueSymbols.h"
+#include "Debugger/GSSquaredFormatter.h"
+#include "Debugger/IDebugCommandHandler.h"
+#include "Debugger/IDebugNotificationSink.h"
+#include "Debugger/IInstructionObserver.h"
+#include "Debugger/MonitorFormatter.h"
+#include "Debugger/MonitorRun.h"
+#include "Debugger/RomSymbols.h"
+#include "Debugger/RunStopHook.h"
+#include "Debugger/WinDbgFormatter.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::DebugSession
+//
+//  A batch session starts paused; an emulator session starts in whichever
+//  state the machine is in when the debugger opens. The session installs
+//  itself as the target's stop conditions and run observer, and the
+//  watchpoint table as both the source of the target's watch mask and the
+//  sink every access to a watched page is reported to.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugSession::DebugSession (IDebugTarget & target, IDebugNotificationSink & sink, RunState initialState) :
+    m_target (target),
+    m_sink   (sink),
+    m_parts  (std::make_unique<Parts> (target, *this)),
+    m_state  (initialState)
+{
+    //  A machine already running when the debugger opens is in a run that
+    //  began, as far as the debugger knows, here.
+    if (initialState != RunState::Paused)
+    {
+        m_runStartCycle = m_target.GetHistoryCycleCount();
+    GetLocalTime (&m_runStartTime);
+        GetLocalTime (&m_runStartTime);
+    }
+
+    SetFilter (&m_parts->hookFilter);
+
+    m_target.SetStopConditions               (this);
+    m_target.SetRunObserver                  (this);
+    m_target.SetWatchSink                    (&m_parts->watchpoints);
+    m_parts->watchpoints.SetContext          (this);
+    m_parts->watchpoints.SetValueBreakpoints (&m_parts->breakpoints);
+    m_parts->watchpoints.SetTarget           (&m_target);
+    m_parts->diskMonitor.SetNotice           ([this] (const std::string & line) { m_sink.OnDiskNotice (line); });
+    m_parts->watchpoints.SetVectorWriteSink  ([this] { ResolveDiskCalls(); });
+    m_parts->callRecords.SetSoftStackLocator ([this] { return m_parts->files.GetSoftStackAddress(); });
+    RefreshHookFilter();
+    LoadRomSymbols();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::LoadRomSymbols
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::LoadRomSymbols()
+{
+    std::string  error;
+    size_t       loaded = 0;
+    HRESULT      hr     = S_OK;
+
+
+
+    hr = m_parts->symbols.LoadFrom (SymbolTableId::Main, RomSymbols::GetMain (m_target.GetMachineInfo().name), 0, loaded, error);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+    hr = m_parts->symbols.LoadFrom (SymbolTableId::Basic, RomSymbols::GetBasic(), 0, loaded, error);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+    hr = m_parts->symbols.LoadFrom (SymbolTableId::Dos33, RomSymbols::GetDos33(), 0, loaded, error);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+    hr = m_parts->symbols.LoadFrom (SymbolTableId::ProDos, RomSymbols::GetProDos(), 0, loaded, error);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::TryFindData
+//
+//  A data directive's block first, then the debug file's, which counts only
+//  while the program in memory is the file's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::TryFindData (Word address, DataBlockEntry & block, DataOrigin & origin) const
+{
+    origin = DataOrigin::None;
+
+    if (m_parts->dataBlocks.TryFindAt (address, block))
+    {
+        origin = DataOrigin::Marked;
+    }
+    else if (m_parts->files.TryFindDebugFileData (address, block))
+    {
+        origin = DataOrigin::DebugFile;
+    }
+
+    return origin != DataOrigin::None;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::RemoveData
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::RemoveData (Word first, Word last)
+{
+    m_parts->dataBlocks.Remove (first, last);
+    m_parts->files.RemoveDebugFileData (first, last);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::SetDebugFileCheck
+//
+//  The check runs at once while the machine is paused, and otherwise at the
+//  next stop.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::SetDebugFileCheck (std::vector<ProgramCheck::Entry> entries)
+{
+    m_parts->files.SetDebugFileCheck (std::move (entries));
+
+    if (m_state == RunState::Paused)
+    {
+        m_parts->files.CheckProgram();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::SetLabelCheck
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::SetLabelCheck (SymbolTableId table)
+{
+    m_parts->files.SetLabelCheck (table);
+
+    if (m_state == RunState::Paused)
+    {
+        m_parts->files.CheckProgram();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::~DebugSession
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugSession::~DebugSession()
+{
+    m_parts->watchpoints.SetTarget (nullptr);
+    m_target.SetWatchSink          (nullptr);
+    m_target.SetStopConditions     (nullptr);
+    m_target.SetRunObserver        (nullptr);
+    m_target.SetHookInstalled      (false);
+    m_target.SetOpcodeWatch        (nullptr, nullptr);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::Execute
+//
+//  The session's own commands first, then each registered family in turn.
+//  A verb nobody handles leaves the session unchanged and says so.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Reply DebugSession::Execute (const DebugCommand & command)
+{
+    Reply     reply;
+    uint64_t  failuresBefore = m_parts->hostFiles.GetHostAccessFailures();
+
+
+
+    reply.command = command.sourceName;
+    reply.verb    = command.verb;
+
+    if (command.verb == DebugVerb::None)
+    {
+        SetError (reply, CommandStatus::Unknown, "unknown command",
+                  std::format ("{} is not a command.", command.sourceName));
+        return reply;
+    }
+
+    if (!command.space.empty())
+    {
+        return ExecuteInSpace (command, reply);
+    }
+
+    //  A step moves a stopped machine from where it stands, so a running one
+    //  has nothing to step from. During a debugger run the run's own refusal
+    //  applies, which says how to stop it.
+    if (IsStepVerb (command.verb) && m_state == RunState::FreeRunning)
+    {
+        SetError (reply, CommandStatus::Error, "machine running",
+                  std::format ("{} steps a paused machine. Pause the machine first.", command.sourceName));
+        return reply;
+    }
+
+    if (TryExecuteEngineCommand (command, reply))
+    {
+        return reply;
+    }
+
+    //  Registers and memory are changed only with the machine stopped: a
+    //  running program would overwrite the change, or be changed under the
+    //  code using it. A step in the emulator is still running until it stops.
+    //  A Monitor deposit's source is only a colon, which does not start a
+    //  sentence, so the error says "This command" for it.
+    if (IsMachineWrite (command.verb) && m_state != RunState::Paused)
+    {
+        SetError (reply, CommandStatus::Error, "machine running",
+                  std::format ("{} changes registers or memory. Pause the machine first.",
+                               command.sourceName == ":" ? std::string ("This command") : command.sourceName));
+        return reply;
+    }
+
+    //  Behind live the change would discard recorded history: the host asks
+    //  the user first, and runs the command again on a yes.
+    if (IsMachineWrite (command.verb) && m_parts->historyGuard && !m_parts->historyGuard (command))
+    {
+        SetError (reply, CommandStatus::Error, "history kept",
+                  "This change discards the history after this point. Answer the question in the Casso window to make the change.");
+        return reply;
+    }
+
+    for (IDebugCommandHandler * handler : m_handlers)
+    {
+        if (handler->TryExecute (*this, command, reply))
+        {
+            m_parts->hostFiles.ApplyHostAccessFailure (failuresBefore, reply);
+
+            if (IsMachineWrite (command.verb))
+            {
+                ResolveDiskCalls();
+                m_parts->basicMonitor.TakeValues (*this);
+            }
+
+            return reply;
+        }
+    }
+
+    SetError (reply, CommandStatus::NotAvailable, "command not available",
+              std::format ("{} is not available yet.", command.sourceName));
+    return reply;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::IsMachineWrite
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::IsMachineWrite (DebugVerb verb)
+{
+    switch (verb)
+    {
+    case DebugVerb::SetProgramCounter:
+    case DebugVerb::CallSubroutine:
+    case DebugVerb::WriteNop:
+    case DebugVerb::SetRegister:
+    case DebugVerb::ClearFlag:
+    case DebugVerb::SetFlag:
+    case DebugVerb::PopStack:
+    case DebugVerb::PopStackWord:
+    case DebugVerb::PushStack:
+    case DebugVerb::EnterBytes:
+    case DebugVerb::EnterWords:
+    case DebugVerb::PatchBytes:
+    case DebugVerb::MoveMemory:
+    case DebugVerb::FillMemory:
+    case DebugVerb::LoadBinary:
+    case DebugVerb::ReadIo:
+    case DebugVerb::WriteIo:
+    case DebugVerb::Deposit:
+    case DebugVerb::EditRegisters:
+    case DebugVerb::ReadFile:
+    case DebugVerb::EnterAssembler:
+    case DebugVerb::SetInverse:
+    case DebugVerb::SetNormal:
+    case DebugVerb::SetInputSlot:
+    case DebugVerb::SetOutputSlot:
+        return true;
+
+    default:
+        return false;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::IsStepVerb
+//
+//  Run to cursor has no verb of its own: it is G with a stop address, a run,
+//  and a run stays usable while the machine runs. The steps back are refused
+//  by their own handler, which says why in history's terms.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::IsStepVerb (DebugVerb verb)
+{
+    switch (verb)
+    {
+    case DebugVerb::StepInto:
+    case DebugVerb::StepOver:
+    case DebugVerb::StepOut:
+    case DebugVerb::RunFrame:
+    case DebugVerb::BasicStep:
+    case DebugVerb::BasicStepLine:
+    case DebugVerb::BasicStepOut:
+        return true;
+
+    default:
+        return false;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::AddHandler
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::AddHandler (IDebugCommandHandler * handler)
+{
+    m_handlers.push_back (handler);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::GetPrompt
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const char * DebugSession::GetPrompt (CommandMode mode)
+{
+    return mode == CommandMode::Monitor ? "*"
+         : mode == CommandMode::WinDbg  ? "0:000> "
+         :                                ">";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::FormatReply
+//
+//  In the session's output format, which MODE sets and OUTPUT changes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::FormatReply (Reply & reply) const
+{
+    RenderReply (reply, m_outputFormat);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::FormatReply
+//
+//  For a line run in a given mode. A line in the session's own mode renders
+//  in the session's output format; a line a client ran in another mode, for
+//  itself alone, renders in that mode's own format.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::FormatReply (Reply & reply, CommandMode mode) const
+{
+    RenderReply (reply, mode == m_mode ? m_outputFormat : CommandModeNames::GetOutputFormat (mode));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::RenderReply
+//
+//  Each format renders what it has a layout for and keeps the AppleWin text
+//  for the rest.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::RenderReply (Reply & reply, OutputFormat format)
+{
+    if (reply.isFormatted)
+    {
+        return;
+    }
+
+    switch (format)
+    {
+    case OutputFormat::Monitor:    MonitorFormatter::Format   (reply); break;
+    case OutputFormat::GSSquared:  GSSquaredFormatter::Format (reply); break;
+    case OutputFormat::WinDbg:     WinDbgFormatter::Format    (reply); break;
+    default:                       AppleWinFormatter::Format  (reply); break;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::OnStopConditionsChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::OnStopConditionsChanged()
+{
+    m_parts->watchpoints.RefreshWatchedPages();
+    UpdateHookInstalled();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::ClearAllBreakpoints
+//
+//  With both tables empty no id is live, so numbering starts over, which
+//  lets a saved breakpoint script address its entries by number. The video,
+//  beam and read before written breaks go too.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::ClearAllBreakpoints()
+{
+    m_parts->breakpoints.ClearAll();
+    m_parts->watchpoints.ClearAll();
+    m_parts->nextId = 0;
+
+    m_parts->stops.ClearBreaks();
+    UpdateHookInstalled();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::OnInstruction
+//
+//  Every instruction about to execute. The address is what a watchpoint hit
+//  during the instruction reports as its access PC: recorded here rather
+//  than only in ShouldStopBefore, because the first instruction of a run is
+//  never asked whether to stop, and a read it makes was reported from $0000.
+//  Recording runs only during a run the debugger started, and profiling in
+//  any run.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::OnInstruction (Word pc)
+{
+    bool  isDebuggerRun = m_state == RunState::DebugRun || m_state == RunState::Stepping || IsProfiling();
+
+
+
+    m_parts->watchpoints.SetAccessPc (pc);
+
+    if (m_parts->watchpoints.HasEnabled())
+    {
+        m_parts->stops.NoteCpuOwnReads (pc);
+    }
+
+    if (isDebuggerRun && m_instructionObserver != nullptr)
+    {
+        m_instructionObserver->OnInstruction (*this, pc);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::OnInterrupt
+//
+//  An interrupt dispatched in place of the instruction at pc. Its pushes are
+//  reported from pc, as the instruction's own accesses would have been, but
+//  it fetches none of the instruction's bytes, and the instruction itself
+//  runs only after the return.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::OnInterrupt (Word pc)
+{
+    bool  isDebuggerRun = m_state == RunState::DebugRun || m_state == RunState::Stepping || IsProfiling();
+
+
+
+    m_parts->watchpoints.SetAccessPc (pc);
+
+    if (m_parts->watchpoints.HasEnabled())
+    {
+        m_parts->watchpoints.SetCpuOwnReads (pc, 0, std::nullopt);
+    }
+
+    if (isDebuggerRun && m_instructionObserver != nullptr)
+    {
+        m_instructionObserver->OnInterrupt (*this, pc);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::OnMachineChanged
+//
+//  A different machine makes every address meaningless, so breakpoints,
+//  watchpoints, the trace and the profile go and the call record starts
+//  over. Watches and bookmarks are only labels and stay. With no breakpoint
+//  id left live, numbering starts over as it does after BPC *. An A block
+//  ends, since its opcodes were the old CPU's, and so does what is left of a
+//  counted step. The new machine is paused or running as the caller says.
+//
+//  In a state loaded into the same kind of machine the addresses mean what
+//  they did, so with isKeepingStops the breakpoints and watchpoints stay,
+//  with their ids, and only what the old run built starts over.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::OnMachineChanged (const std::string & machineName, bool isPaused, bool isKeepingStops)
+{
+    if (!isKeepingStops)
+    {
+        m_parts->breakpoints.ClearAll();
+        m_parts->watchpoints.ClearAll();
+        m_parts->nextId = 0;
+    }
+
+    m_parts->stops.OnMachineChanged (isKeepingStops);
+    m_parts->interpreter.EndAssembly();
+    m_parts->countedSteps.Reset();
+    m_state = isPaused ? RunState::Paused : RunState::FreeRunning;
+    m_target.ClearTrace();
+    m_target.ClearHeatMap();
+
+    //  The new machine's bus has no watch sink.
+    m_target.SetWatchSink (&m_parts->watchpoints);
+
+    m_parts->callRecords.OnMachineChanged();
+
+    if (m_instructionObserver != nullptr)
+    {
+        m_instructionObserver->OnMachineChanged (*this);
+    }
+
+    UpdateHookInstalled();
+    LoadRomSymbols();
+
+    if (isKeepingStops)
+    {
+        OnStopConditionsChanged();
+    }
+
+    m_sink.OnMachineChanged (machineName);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::OnReset
+//
+//  The call record starts over from the reset, and the stop at a Monitor
+//  `G`'s return is disarmed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::OnReset (bool isPowerCycle)
+{
+    m_parts->stops.OnReset();
+    UpdateHookInstalled();
+    m_parts->callRecords.OnReset (isPowerCycle);
+    m_sink.OnReset (isPowerCycle);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::OnUserPaused
+//
+//  The user paused the machine in Casso. A client is told the same way it is
+//  told about any other stop, so it can read where the machine is without
+//  knowing who stopped it.
+//
+//  A machine that was already paused announces nothing: the stop a client last
+//  heard about is still the true one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::OnUserPaused()
+{
+    StopEvent  stop;
+
+
+
+    if (m_state == RunState::Paused)
+    {
+        return;
+    }
+
+    m_state = RunState::Paused;
+    UpdateHookInstalled();
+    m_parts->callRecords.Settle();
+
+    stop.reason    = StopReason::Pause;
+    stop.registers = m_target.GetRegisters();
+    stop.pc        = stop.registers.pc;
+
+    m_parts->files.TryGetSourceLine (stop.pc, stop.sourceFile, stop.sourceLine);
+    stop.frames = CSessionWatches::GetStopFrames (*this);
+    NoteLastStop (stop);
+    m_sink.OnStopped (stop);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::NoteLastStop
+//
+//  The status bar has the first line of the stop's text.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::NoteLastStop (const StopEvent & stop)
+{
+    m_lastStopReason     = stop.reason;
+    m_lastStopBreakpoint = stop.breakpointId;
+    m_lastStopText       = AppleWinFormatter::FormatStop (stop);
+    m_lastStopText       = m_lastStopText.substr (0, m_lastStopText.find ('\n'));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::AttachSymbol
+//
+//  The symbol where the machine stopped, for a breakpoint on an address or a
+//  range of them, or the symbol of the one address in memory a breakpoint is
+//  on.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::AttachSymbol (StopEvent & stop) const
+{
+    bool           isCode   = stop.breakpoint.has_value() && stop.breakpoint->kind == BreakpointKind::Address;
+    bool           isMemory = stop.breakpoint.has_value() && stop.breakpoint->last <= stop.breakpoint->address &&
+                              (stop.breakpoint->kind == BreakpointKind::Memory || stop.breakpoint->kind == BreakpointKind::MemoryValue);
+    SymbolTableId  table    = SymbolTableId::Main;
+    std::string    name;
+
+
+
+    if ((isCode || isMemory) && m_parts->symbols.TryFindName (isCode ? stop.pc : stop.breakpoint->address, name, table))
+    {
+        stop.breakpoint->symbol = name;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::OnUserResumed
+//
+//  The user resumed the machine in Casso: it runs freely, and the stop
+//  conditions stay armed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::OnUserResumed()
+{
+    if (m_state == RunState::FreeRunning)
+    {
+        return;
+    }
+
+    m_state         = RunState::FreeRunning;
+    m_runStartCycle = m_target.GetHistoryCycleCount();
+    GetLocalTime (&m_runStartTime);
+    UpdateHookInstalled();
+    m_sink.OnResumed();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::SetAttached
+//
+//  The bus reports to the watchpoints while the debugger is detached, so a
+//  pending hit is dropped on either change.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::SetAttached (bool isAttached)
+{
+    m_isAttached = isAttached;
+    m_parts->watchpoints.ClearPending();
+    UpdateHookInstalled();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::OnFreeRunSlice
+//
+//  A slice of a free run has executed without stopping. What waits on the
+//  guest, such as queued keys, is fed here, since no run reports its
+//  instructions.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::OnFreeRunSlice()
+{
+    if (m_instructionObserver != nullptr)
+    {
+        m_instructionObserver->OnFreeRunSlice (*this);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::OnStopped
+//
+//  Every stop, whether it ends a debugger run or interrupts a free-running
+//  machine, pauses the session and is announced, with the cause
+//  DebugStopMonitor stored.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::OnStopped (const StopEvent & stop)
+{
+    StopEvent  event = stop;
+
+
+
+    if (m_parts->countedSteps.TryContinue (event))
+    {
+        return;
+    }
+
+    m_parts->stops.ReportStop (event);
+    m_parts->files.CheckProgram();
+    event.notes = m_parts->files.TakeNotices();
+    m_parts->files.TryGetSourceLine (event.pc, event.sourceFile, event.sourceLine);
+    AttachSymbol                    (event);
+    NoteLastStop                    (event);
+    m_parts->callRecords.NoteStopPc (event.pc);
+
+    m_parts->stops.OnStopped();
+    m_state = RunState::Paused;
+
+    m_parts->callRecords.OnStopped();
+    m_parts->stops.ClearTemporary (event);
+    UpdateHookInstalled();
+
+    if (m_instructionObserver != nullptr)
+    {
+        m_instructionObserver->OnRunStopped (*this, event);
+    }
+
+    event.frames = CSessionWatches::GetStopFrames (*this);
+    m_sink.OnStopped (event);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::PauseForNextStep
+//
+//  ICountedStepOwner: between the steps of a count, the machine is paused,
+//  so the next step's run starts as a run from a stop does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::PauseForNextStep()
+{
+    m_state = RunState::Paused;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::StartStep
+//
+//  ICountedStepOwner: the count's next step, run as its command would be.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::StartStep (const DebugCommand & step)
+{
+    Reply  next;
+
+
+
+    ExecuteRun (step, next);
+    return next.status == CommandStatus::Ok;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::DeliverStop
+//
+//  ICountedStepOwner: the stop that ends a count whose next step didn't
+//  start.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::DeliverStop (const StopEvent & stop)
+{
+    OnStopped (stop);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::ExecuteBasicStep
+//
+//  BASICSTEP, BASICLINE and BASICOUT run as G does, the step armed, and stop
+//  where it ends unless something else stops the run first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::ExecuteBasicStep (const DebugCommand & command, Reply & reply)
+{
+    DebugCommand   run   = command;
+    BasicStepKind  kind  = (command.verb == DebugVerb::BasicStepLine) ? BasicStepKind::Line
+                         : (command.verb == DebugVerb::BasicStepOut)  ? BasicStepKind::Out
+                         :                                              BasicStepKind::Statement;
+    std::string    error;
+
+
+
+    run.verb  = DebugVerb::Go;
+    run.hasA1 = false;
+    run.hasA2 = false;
+    run.hasA3 = false;
+    run.count = 0;
+
+    //  During a run, G's error is returned, with how to stop the run.
+    if (m_state != RunState::DebugRun && m_state != RunState::Stepping && !m_parts->basicMonitor.TryBeginStep (kind, *this, error))
+    {
+        SetError (reply, CommandStatus::Error, "cannot step", error);
+        return;
+    }
+
+    ExecuteRun (run, reply);
+
+    if (reply.status != CommandStatus::Ok)
+    {
+        m_parts->basicMonitor.EndStep();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::ResolveDiskCalls
+//
+//  A machine with no Disk II controller resolves a driver breakpoint as
+//  slot 6's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::ResolveDiskCalls()
+{
+    static constexpr int  kDefaultSlot = 6;
+    DebugDiskState        state;
+    std::vector<Word>     bytes;
+    std::vector<int>      ids;
+    int                   slot         = m_target.TryGetDiskState (IDebugTarget::kMainDiskBay, state) ? state.slot : kDefaultSlot;
+
+
+
+    m_parts->breakpoints.SetMainDiskSlot (slot);
+
+    for (const Breakpoint & entry : m_parts->breakpoints.GetAll())
+    {
+        if (entry.IsDiskCall())
+        {
+            ids.push_back (entry.id);
+            DiskCallVector::AddVectorBytes (*entry.disk, slot, bytes);
+        }
+    }
+
+    for (int id : ids)
+    {
+        Breakpoint  entry;
+
+
+
+        m_parts->breakpoints.TryFind (id, entry);
+        m_parts->breakpoints.TrySetResolved (id, DiskCallVector::TryResolve (*entry.disk, slot, *this));
+    }
+
+    std::ranges::sort (bytes);
+    bytes.erase (std::unique (bytes.begin(), bytes.end()), bytes.end());
+    m_parts->watchpoints.SetVectorBytes (bytes);
+    RefreshHookFilter();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::TryGetRegister
+//
+//  RC0-RC31 and RS0-RS15 are registers while llvm-mos debug info is loaded.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::TryGetRegister (const std::string & name, Word & value) const
+{
+    Cpu6502Registers                   registers = m_target.GetRegisters();
+    std::shared_ptr<const CDebugInfo>  info      = m_parts->files.GetCDebugInfo();
+    bool                               isKnown   = true;
+
+
+
+    if      (name == "A")  { value = registers.a;  }
+    else if (name == "X")  { value = registers.x;  }
+    else if (name == "Y")  { value = registers.y;  }
+    else if (name == "P")  { value = registers.p;  }
+    else if (name == "S")  { value = registers.sp; }
+    else if (name == "PC") { value = registers.pc; }
+    else                   { isKnown = info != nullptr && CSoftRegisters::TryReadNamed (m_target, info->registerMap, name, value); }
+
+    return isKnown;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::TryPeek
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::TryPeek (Word address, Byte & value) const
+{
+    return m_target.TryPeek (address, value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::TryPeekIo
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::TryPeekIo (Word address, Byte & value) const
+{
+    return m_target.TryPeekIo (address, value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::GetNumberSyntax
+//
+//  The console's mode, so a value typed in a dialog reads as it would in the
+//  console.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+NumberSyntax DebugSession::GetNumberSyntax() const
+{
+    return CommandModeHelp::GetNumberSyntax (GetLineMode());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::TryResolveSymbol
+//
+//  The disk values come first, ahead of any program symbol with the same
+//  name, and are unknown on a machine with no Disk II. P.C, P.Z, P.I, P.D,
+//  P.B, P.V and P.N are P's flags, 0 or 1. @n is the nth search result,
+//  counted from 1; any other name is looked up in the enabled symbol
+//  tables.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::TryResolveSymbol (const std::string & name, Word & address) const
+{
+    size_t         index = 0;
+    SymbolTableId  table = SymbolTableId::Main;
+    Byte           mask  = 0;
+    Word           p     = 0;
+
+
+
+    if (DiskValueSymbols::IsDiskValue (name))
+    {
+        return DiskValueSymbols::TryResolve (name, m_target, IDebugTarget::kMainDiskBay, address);
+    }
+
+    if (TryGetFlagMask (name, mask))
+    {
+        if (!TryGetRegister ("P", p))
+        {
+            return false;
+        }
+
+        address = (p & mask) != 0 ? 1 : 0;
+        return true;
+    }
+
+    if (name.size() < 2 || name[0] != '@' || name.find_first_not_of ("0123456789", 1) != std::string::npos)
+    {
+        return m_parts->symbols.TryResolve (name, address, table);
+    }
+
+    auto [end, error] = std::from_chars (name.data() + 1, name.data() + name.size(), index);
+
+    if (error != std::errc() || index == 0 || index > m_searchResults.size())
+    {
+        return false;
+    }
+
+    address = m_searchResults[index - 1];
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::TryGetFlagMask
+//
+//  P's bit for a flag's name, P.C through P.N, in any case.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::TryGetFlagMask (const std::string & name, Byte & mask)
+{
+    static constexpr std::pair<char, Byte>  kFlags[] =
+    {
+        { 'C', 0x01 }, { 'Z', 0x02 }, { 'I', 0x04 }, { 'D', 0x08 }, { 'B', 0x10 }, { 'V', 0x40 }, { 'N', 0x80 },
+    };
+
+
+
+    if (name.size() != 3 || std::toupper ((unsigned char) name[0]) != 'P' || name[1] != '.')
+    {
+        return false;
+    }
+
+    for (const auto & [letter, bit] : kFlags)
+    {
+        if (std::toupper ((unsigned char) name[2]) == letter)
+        {
+            mask = bit;
+            return true;
+        }
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::IsCExpression
+//
+//  A breakpoint's condition is tested at every pass through its address,
+//  and the answer for a text changes only with the debug files. It is
+//  worked out once per text, and again after the files change.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::IsCExpression (const std::string & text) const
+{
+    uint64_t                           revision = GetFiles().GetFilesRevision();
+    std::shared_ptr<const CDebugInfo>  info;
+    auto                               found    = m_cExpressions.end();
+
+
+
+    if (revision != m_cExpressionsRevision || m_cExpressions.size() >= kCExpressionLimit)
+    {
+        m_cExpressions.clear();
+        m_cExpressionsRevision = revision;
+    }
+
+    found = m_cExpressions.find (text);
+
+    if (found == m_cExpressions.end())
+    {
+        info  = GetFiles().GetCDebugInfo();
+        found = m_cExpressions.emplace (text, info != nullptr && CExpressionParser::IsCCondition (*info, text)).first;
+    }
+
+    return found->second;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::EvaluateC
+//
+//  At the innermost frame, at the live PC.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DebugSession::EvaluateC (const std::string & text, int32_t & value, std::string & error) const
+{
+    return CSessionWatches::EvaluateNumber (*this, m_target, text, value, error);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::GetSymbolRevision
+//
+//  A disk value or a search result is worked out at each lookup; any other
+//  name changes only with the symbol tables.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t DebugSession::GetSymbolRevision (const std::string & name) const
+{
+    Byte  mask = 0;
+
+
+
+    if (DiskValueSymbols::IsDiskValue (name) || name.starts_with ('@') || TryGetFlagMask (name, mask))
+    {
+        return 0;
+    }
+
+    return m_parts->symbols.GetRevision();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::TryExecuteEngineCommand
+//
+//  The commands that change the session itself: mode, budget, pause, and
+//  starting a run.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::TryExecuteEngineCommand (const DebugCommand & command, Reply & reply)
+{
+    RunKind  kind = RunKind::Go;
+
+
+
+    switch (command.verb)
+    {
+    case DebugVerb::SetMode:
+        m_mode         = command.mode;
+        m_outputFormat = CommandModeNames::GetOutputFormat (m_mode);
+        reply.data     = ModeData { m_mode };
+        m_sink.OnModeChanged (m_mode);
+        return true;
+
+    case DebugVerb::ShowMode:
+        reply.data = ModeData { m_mode };
+        return true;
+
+    case DebugVerb::SetBudget:
+        m_budget   = (command.count == 0) ? std::nullopt : std::optional<uint64_t> (command.count);
+        reply.data = MessageData { { m_budget.has_value() ? std::format ("Budget set to {} cycles.", *m_budget) : std::string ("Budget removed.") } };
+        return true;
+
+    case DebugVerb::Pause:
+        m_target.RequestPause();
+
+        //  A run ends through its driver, which reports the stop. A machine
+        //  running freely has no run to end: it is stopped where it is, and
+        //  that is announced here, as a pause from the main window is. A
+        //  pause that lands later in the frame is announced by the driver
+        //  when it does.
+        if (m_state == RunState::FreeRunning && !m_target.IsPausePending())
+        {
+            OnUserPaused();
+        }
+
+        return true;
+
+    case DebugVerb::ShowSource:
+    case DebugVerb::SetSourceStepping:
+        m_parts->files.ExecuteSource (command, m_target.GetRegisters().pc, reply);
+        return true;
+
+    case DebugVerb::ListStepFilter:
+    case DebugVerb::AddStepFilter:
+    case DebugVerb::RemoveStepFilter:
+    case DebugVerb::ClearStepFilter:
+        ExecuteStepFilter (command, reply);
+        return true;
+
+    case DebugVerb::BasicStep:
+    case DebugVerb::BasicStepLine:
+    case DebugVerb::BasicStepOut:
+        ExecuteBasicStep (command, reply);
+        return true;
+
+    case DebugVerb::Project:
+        if (!m_parts->projectRequester)
+        {
+            SetError (reply, CommandStatus::NotAvailable, "no debug projects", "Only the emulator's debugger has debug projects.");
+            return true;
+        }
+
+        m_parts->projectRequester (command.text, reply);
+        return true;
+
+    default:
+        break;
+    }
+
+    if (TryGetRunKind (command.verb, kind))
+    {
+        ExecuteRun (command, reply);
+        return true;
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::ExecuteStepFilter
+//
+//  SKIP and its forms. Each replies with the list as it stands afterward.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::ExecuteStepFilter (const DebugCommand & command, Reply & reply)
+{
+    std::optional<std::pair<Word, Word>>  range;
+
+
+
+    switch (command.verb)
+    {
+    case DebugVerb::AddStepFilter:
+        m_parts->stepFilter.Add (command.text, command.a1, command.a2);
+        break;
+
+    case DebugVerb::RemoveStepFilter:
+        if (command.hasA1)
+        {
+            range = std::pair<Word, Word> (command.a1, command.a2);
+        }
+
+        if (!m_parts->stepFilter.TryRemove (command.text, range))
+        {
+            SetError (reply, CommandStatus::Error, "not in the step filter",
+                      std::format ("{} is not in the step filter. Use SKIP to list the filter.", command.text));
+            return;
+        }
+
+        break;
+
+    case DebugVerb::ClearStepFilter:
+        m_parts->stepFilter.Clear();
+        break;
+
+    default:
+        break;
+    }
+
+    reply.data = StepFilterData { m_parts->stepFilter.GetEntries() };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::ExecuteRun
+//
+//  A run while one is in progress is an error. A run on a free-running
+//  machine adopts it. The state is set before the run starts because a
+//  synchronous target delivers the stop before StartRun returns.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::ExecuteRun (const DebugCommand & command, Reply & reply)
+{
+    RunRequest          request;
+    MonitorRun::Pushed  monitorReturn;
+    HRESULT             hr     = S_OK;
+    bool                isStep = false;
+
+
+
+    if (!TryPrepareRun (command, request, isStep, reply))
+    {
+        return;
+    }
+
+    SetRunStart (command, request, isStep, monitorReturn);
+
+    if (command.mode == CommandMode::Monitor && request.kind == RunKind::StepInto)
+    {
+        reply.data = MonitorRun::GetStepLine (m_target);
+    }
+
+    FillRunRequest (command, isStep, request, reply);
+
+    m_parts->stops.OnRunStarting();
+
+    m_state         = isStep ? RunState::Stepping : RunState::DebugRun;
+    m_runStartCycle = m_target.GetHistoryCycleCount();
+    GetLocalTime (&m_runStartTime);
+    UpdateHookInstalled();
+
+    hr = m_parts->countedSteps.Begin (m_target, request);
+
+    if (FAILED (hr))
+    {
+        MonitorRun::Undo (m_target, m_parts->stops, monitorReturn);
+
+        m_state = RunState::Paused;
+        UpdateHookInstalled();
+        SetError (reply, CommandStatus::Error, "run failed", "The machine could not start the run.");
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::TryPrepareRun
+//
+//  The run's kind from the command, and the errors that stop it before it
+//  starts: a run while one is in progress, and a run from an address while
+//  the machine runs, since setting the program counter, like any register
+//  change, waits for the machine to stop. G with a stop address runs to it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::TryPrepareRun (
+    const DebugCommand  & command,
+    RunRequest          & request,
+    bool                & outIsStep,
+    Reply               & reply)
+{
+    if (m_state == RunState::DebugRun || m_state == RunState::Stepping)
+    {
+        //  PAUSE as the line's mode types it: /PAUSE in Monitor mode, !PAUSE in
+        //  WinDbg mode.
+        SetError (reply, CommandStatus::Error, "already running",
+                  std::format ("A run is in progress. Use {} to stop it.", CommandModeHelp::GetTypedName (command.mode, "PAUSE")));
+        return false;
+    }
+
+    TryGetRunKind (command.verb, request.kind);
+
+    if (request.kind == RunKind::Go && command.hasA1)
+    {
+        request.kind = RunKind::RunTo;
+    }
+
+    outIsStep = request.kind != RunKind::Go && request.kind != RunKind::RunTo;
+
+    if (m_state != RunState::Paused &&
+        ((request.kind == RunKind::Go && command.hasA3 && !command.hasA2) || (outIsStep && command.hasA1)))
+    {
+        SetError (reply, CommandStatus::Error, "machine running",
+                  std::format ("{} from an address sets the program counter. Pause the machine first.", command.sourceName));
+        return false;
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::SetRunStart
+//
+//  addrG sets the program counter first. A Monitor `G` leaves the Monitor's
+//  return address on the stack before it, so a program ending in RTS comes
+//  back rather than running on into whatever follows it; outReturn has what
+//  the push replaced, for MonitorRun::Undo. The Monitor's `300S` and `300T`
+//  step and trace FROM an address, where AppleWin's T and P take a count and
+//  never an address. Keying on the address being present is what lets one
+//  run path serve both.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::SetRunStart (
+    const DebugCommand  & command,
+    const RunRequest    & request,
+    bool                  isStep,
+    MonitorRun::Pushed  & outReturn)
+{
+    Cpu6502Registers  registers = {};
+
+
+
+    if (request.kind == RunKind::Go && command.hasA3 && !command.hasA2)
+    {
+        if (command.mode == CommandMode::Monitor)
+        {
+            outReturn = MonitorRun::Push (m_target, m_parts->stops);
+            RefreshHookFilter();
+        }
+
+        registers    = m_target.GetRegisters();
+        registers.pc = command.a3;
+        m_target.SetRegisters (registers);
+    }
+
+    if (isStep && command.hasA1)
+    {
+        registers    = m_target.GetRegisters();
+        registers.pc = command.a1;
+        m_target.SetRegisters (registers);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::FillRunRequest
+//
+//  The run's stop address, skip range, count, budget, line table and step
+//  filter. The Monitor's T traces until a stop or the budget: no count is no
+//  end. A step out looks up its frame, and adds a notice when there is no
+//  frame to step out to.
+//  A count of steps CountedStepRunner runs one at a time goes to it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::FillRunRequest (
+    const DebugCommand  & command,
+    bool                  isStep,
+    RunRequest          & request,
+    Reply               & reply)
+{
+    request.fullSpeed  = command.verb == DebugVerb::GoFullSpeed;
+    request.hasUntilPc = command.hasA1 && request.kind == RunKind::RunTo;
+    request.untilPc    = command.a1;
+    request.hasSkip    = command.hasA2 && command.hasA3 && !isStep;
+    request.skipFirst  = command.a2;
+    request.skipLast   = command.a3;
+    request.count      = (command.count != 0) ? command.count : (request.kind == RunKind::Trace) ? UINT32_MAX : 1;
+    request.budget     = command.budget.has_value() ? command.budget : m_budget;
+    request.lineTable  = isStep ? m_parts->files.GetSteppingLineTable() : nullptr;
+    request.stepFilter = (isStep && !m_parts->stepFilter.IsEmpty()) ? &m_parts->stepFilter : nullptr;
+
+    m_runNotice.clear();
+
+    if (request.kind == RunKind::StepOut && !RunStopHook::IsInlineStepOut (request, m_target.GetRegisters().pc))
+    {
+        m_parts->callRecords.SetStepOutFrame (request, m_runNotice);
+
+        if (!m_runNotice.empty())
+        {
+            reply.text.push_back (m_runNotice);
+            reply.hasNotice = true;
+        }
+    }
+
+    m_parts->countedSteps.Arm (command, request);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::GetCallStack
+//
+//  With a debug file loaded, the walk keeps only calls to a routine entry,
+//  which is any address a label in the file has.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+CallStackData DebugSession::GetCallStack()
+{
+    std::set<Word>  entries;
+    bool            hasFile = m_parts->files.HasCurrentFile();
+
+
+
+    if (hasFile)
+    {
+        m_parts->files.GetRoutineEntries (entries);
+    }
+
+    return m_parts->callRecords.GetCallStack (m_parts->symbols, hasFile ? &entries : nullptr);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::TakePendingScript
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::TakePendingScript (PendingScript & outScript)
+{
+    if (m_pendingScripts.empty())
+    {
+        return false;
+    }
+
+    outScript = std::move (m_pendingScripts.front());
+    m_pendingScripts.erase (m_pendingScripts.begin());
+    m_pendingInsertAt = 0;
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::SetPendingScript
+//
+//  The scripts set aside while one runs go ahead of those already waiting,
+//  in the order they were set aside: an inner script's rest, then the rest
+//  of the script that ran it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::SetPendingScript (PendingScript script)
+{
+    size_t  at = std::min (m_pendingInsertAt, m_pendingScripts.size());
+
+
+
+    script.owner = m_scriptOwner;
+    m_pendingScripts.insert (m_pendingScripts.begin() + (ptrdiff_t) at, std::move (script));
+    m_pendingInsertAt = at + 1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::IsScriptPendingFor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::IsScriptPendingFor (uint64_t owner) const
+{
+    return std::ranges::any_of (m_pendingScripts, [owner] (const PendingScript & each) { return each.owner == owner; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::TakeHitLogs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::string> DebugSession::TakeHitLogs()
+{
+    std::vector<std::string>  logs    = m_parts->breakpoints.TakeLogs();
+    std::vector<std::string>  watches = m_parts->watchpoints.TakeLogs();
+
+
+
+    std::ranges::copy (watches, std::back_inserter (logs));
+
+    for (const std::string & log : logs)
+    {
+        m_parts->recentHitLogs.push_back (log);
+    }
+
+    while (m_parts->recentHitLogs.size() > kRecentHitLogs)
+    {
+        m_parts->recentHitLogs.pop_front();
+    }
+
+    return logs;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::GetRecentHitLogs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::string> DebugSession::GetRecentHitLogs (size_t count) const
+{
+    std::vector<std::string>  all (m_parts->recentHitLogs.begin(), m_parts->recentHitLogs.end());
+
+
+
+    std::ranges::copy (m_parts->breakpoints.GetLogs(), std::back_inserter (all));
+    std::ranges::copy (m_parts->watchpoints.GetLogs(), std::back_inserter (all));
+
+    if (all.size() > count)
+    {
+        all.erase (all.begin(), all.end() - (ptrdiff_t) count);
+    }
+
+    return all;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::TakeView
+//
+//  Copies only what is small or has changed: the symbols and the debug file
+//  already in out are kept while their revisions match, so taking a view
+//  copies them once per change rather than once per frame.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::TakeView (DebugSessionView & out)
+{
+    m_parts->callRecords.Settle();
+
+    out.breakpoints      = m_parts->breakpoints.GetAll();
+    out.watchpoints      = m_parts->watchpoints.GetAll();
+    out.watches          = m_parts->watches;
+    out.zeroPage         = m_parts->zeroPage;
+    out.bookmarks        = m_parts->bookmarks;
+    out.dataBlocks       = m_parts->dataBlocks;
+    out.mode             = m_mode;
+    out.assemblyAddress  = m_parts->interpreter.GetAssemblyAddress();
+    out.cycleMarker      = m_cycleMarker;
+    out.lastStopReason     = m_lastStopReason;
+    out.lastStopBreakpoint = m_lastStopBreakpoint;
+    out.lastStopText       = m_lastStopText;
+    out.runNotice          = m_runNotice;
+    out.traceMarkStart   = m_traceMarks.start;
+    out.traceMarkEnd     = m_traceMarks.end;
+    out.runStartCycle    = m_runStartCycle;
+    out.runStartTime     = m_runStartTime;
+    out.searchResults    = m_searchResults;
+    out.searchRegions    = m_searchRegions;
+    out.searchSerial     = m_searchSerial;
+    out.compareResults   = m_compareResults;
+    out.compareSerial    = m_compareSerial;
+    out.fileSystem       = m_parts->hostFiles.GetFileSystem();
+    out.currentDirectory = m_parts->hostFiles.GetCurrentDirectory();
+    out.nextId           = m_parts->nextId;
+    out.videoBreak       = m_parts->stops.GetBeamBreaks().GetVideoBreak();
+    out.beamBreak        = m_parts->stops.GetBeamBreaks().GetBeamBreak();
+    out.isUnwrittenBreak = m_parts->stops.HasUnwrittenBreak();
+    out.isUnstableBreak  = m_parts->stops.HasUnstableBreak();
+
+    m_parts->callRecords.TakeView (out);
+
+    if (out.symbols == nullptr || out.symbols->GetRevision() != m_parts->symbols.GetRevision())
+    {
+        out.symbols = std::make_shared<const SymbolTable> (m_parts->symbols);
+    }
+
+    m_parts->files.TakeView (out);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::InstallView
+//
+//  For a session that only builds the panes: its tables become the copy's,
+//  each entry keeping its id. The symbols and the debug file are copied in
+//  only when their revisions differ from the ones this session already has.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::InstallView (const DebugSessionView & view)
+{
+    bool  isAdopted = false;
+
+
+
+    m_parts->breakpoints.ClearAll();
+
+    for (const Breakpoint & entry : view.breakpoints)
+    {
+        isAdopted = m_parts->breakpoints.TryAdopt (entry);
+        IGNORE_RETURN_VALUE (isAdopted, false);
+    }
+
+    m_parts->watchpoints.ClearAll();
+
+    for (const Watchpoint & entry : view.watchpoints)
+    {
+        isAdopted = m_parts->watchpoints.TryAdopt (entry);
+        IGNORE_RETURN_VALUE (isAdopted, false);
+    }
+
+    m_parts->stops.ClearBreaks();
+    m_parts->stops.SetUnwrittenBreak (view.isUnwrittenBreak);
+    m_parts->stops.SetUnstableBreak  (view.isUnstableBreak);
+
+    if (view.videoBreak.has_value())
+    {
+        m_parts->stops.GetBeamBreaks().SetVideoBreak (view.videoBreak->first, view.videoBreak->second);
+    }
+
+    if (view.beamBreak.has_value())
+    {
+        m_parts->stops.GetBeamBreaks().SetBeamBreak (*view.beamBreak, 1, false);
+    }
+
+    m_parts->watches          = view.watches;
+    m_parts->zeroPage         = view.zeroPage;
+    m_parts->bookmarks        = view.bookmarks;
+    m_parts->dataBlocks       = view.dataBlocks;
+    m_mode             = view.mode;
+    m_cycleMarker      = view.cycleMarker;
+    m_lastStopReason     = view.lastStopReason;
+    m_lastStopBreakpoint = view.lastStopBreakpoint;
+    m_lastStopText       = view.lastStopText;
+    m_runNotice          = view.runNotice;
+    m_traceMarks.start = view.traceMarkStart;
+    m_traceMarks.end   = view.traceMarkEnd;
+    m_runStartCycle    = view.runStartCycle;
+    m_runStartTime     = view.runStartTime;
+    m_searchResults    = view.searchResults;
+    m_searchRegions    = view.searchRegions;
+    m_searchSerial     = view.searchSerial;
+    m_compareResults   = view.compareResults;
+    m_compareSerial    = view.compareSerial;
+    m_parts->nextId           = view.nextId;
+
+    m_parts->interpreter.SetAssemblyAddress (view.assemblyAddress);
+    m_parts->hostFiles.SetFileSystem        (view.fileSystem);
+    m_parts->hostFiles.SetCurrentDirectory  (view.currentDirectory);
+    m_parts->callRecords.InstallView        (view);
+
+    if (view.symbols != nullptr && view.symbols->GetRevision() != m_parts->symbols.GetRevision())
+    {
+        m_parts->symbols = *view.symbols;
+    }
+
+    m_parts->files.InstallView (view);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::UpdateHookInstalled
+//
+//  The hook is installed while the debugger is attached and any enabled stop
+//  condition exists, a run is active or profiling is on, and removed
+//  otherwise, so a machine with no debugger interest pays only the null test.
+//  The call record is fed without it: the CPU reports the instructions the
+//  record uses (CallRecordKeeper::OnWatchedFetch).
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::UpdateHookInstalled()
+{
+    bool  shouldInstall = m_isAttached && (m_parts->stops.HasStopConditions() || m_state == RunState::DebugRun || m_state == RunState::Stepping || IsProfiling());
+
+
+
+    m_parts->diskMonitor.Refresh();
+    m_parts->diskMonitor.SetPaused (m_state == RunState::Paused);
+    ResolveDiskCalls();
+
+    if (shouldInstall != m_hookInstalled)
+    {
+        m_hookInstalled = shouldInstall;
+        m_target.SetHookInstalled (shouldInstall);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::RefreshHookFilter
+//
+//  Every instruction during a run the debugger started or while profiling
+//  is on; otherwise the ones DebugStopMonitor::BuildHookFilter marks.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::RefreshHookFilter()
+{
+    m_parts->stops.BuildHookFilter (m_parts->hookFilter, m_state == RunState::DebugRun || m_state == RunState::Stepping || IsProfiling());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::IsProfiling
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::IsProfiling() const
+{
+    return m_instructionObserver != nullptr && m_instructionObserver->IsProfiling();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::TryGetRunKind
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::TryGetRunKind (DebugVerb verb, RunKind & kind)
+{
+    bool  isRun = true;
+
+
+
+    switch (verb)
+    {
+    case DebugVerb::Go:
+    case DebugVerb::GoFullSpeed: kind = RunKind::Go;       break;
+    case DebugVerb::StepInto:    kind = RunKind::StepInto; break;
+    case DebugVerb::StepOver:    kind = RunKind::StepOver; break;
+    case DebugVerb::StepOut:     kind = RunKind::StepOut;  break;
+    case DebugVerb::Trace:       kind = RunKind::Trace;    break;
+    default:                     isRun = false;            break;
+    }
+
+    return isRun;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::SetError
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::SetError (
+    Reply              & reply,
+    CommandStatus        status,
+    const std::string  & label,
+    const std::string  & detail)
+{
+    reply.status       = status;
+    reply.error.label  = label;
+    reply.error.detail = detail;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::ExecuteInSpace
+//
+//  A memory command with a bank prefix runs with the target reading and
+//  writing that space, then the target returns to the current view. The
+//  prefix is an illegal address on a command that doesn't read or write
+//  memory, on a machine without the space, and outside the space's ranges.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Reply DebugSession::ExecuteInSpace (const DebugCommand & command, Reply & reply)
+{
+    std::vector<DebugMemorySpace>  spaces;
+    DebugCommand                   inner   = command;
+    bool                           isKnown = false;
+
+
+
+    m_target.GetMemorySpaces (spaces);
+    isKnown = std::ranges::any_of (spaces, [&] (const DebugMemorySpace & space) { return space.word == command.space; });
+
+    if (!IsMemoryVerb (command.verb))
+    {
+        SetError (reply, CommandStatus::Error, "illegal address", std::format ("A bank prefix works only in memory commands, not {}.", command.sourceName));
+    }
+    else if (!isKnown)
+    {
+        SetError (reply, CommandStatus::Error, "illegal address", std::format ("This machine doesn't have {} memory.", command.space));
+    }
+    else if ((command.hasA1 && !IsInSpace (spaces, command.space, command.a1)) || (command.hasA2 && !IsInSpace (spaces, command.space, command.a2)))
+    {
+        SetError (reply, CommandStatus::Error, "illegal address", std::format ("{} covers {}.", command.space, DescribeSpace (spaces, command.space)));
+    }
+    else
+    {
+        inner.space = std::string();
+        (void) m_target.TrySelectMemorySpace (command.space);
+        reply = Execute (inner);
+        (void) m_target.TrySelectMemorySpace (std::string());
+    }
+
+    return reply;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::IsMemoryVerb
+//
+//  The commands a bank prefix applies to: they read or write memory at the
+//  addresses typed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::IsMemoryVerb (DebugVerb verb)
+{
+    switch (verb)
+    {
+    case DebugVerb::DumpMemory:
+    case DebugVerb::EnterBytes:
+    case DebugVerb::EnterWords:
+    case DebugVerb::MoveMemory:
+    case DebugVerb::CompareMemory:
+    case DebugVerb::FillMemory:
+    case DebugVerb::SearchMemory:
+    case DebugVerb::SearchHex:
+    case DebugVerb::LoadBinary:
+    case DebugVerb::SaveBinary:
+    case DebugVerb::Examine:
+    case DebugVerb::Deposit:
+    case DebugVerb::Verify:
+    case DebugVerb::ReadFile:
+    case DebugVerb::WriteFile:
+        return true;
+
+    default:
+        return false;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::IsInSpace
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::IsInSpace (const std::vector<DebugMemorySpace> & spaces, const std::string & word, Word address)
+{
+    return std::ranges::any_of (spaces, [&] (const DebugMemorySpace & space) { return space.word == word && address >= space.first && address <= space.last; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::DescribeSpace
+//
+//  The space's ranges, as "$0000-$BFFF" or "$0000-$1FFF and $A000-$FFFF".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DebugSession::DescribeSpace (const std::vector<DebugMemorySpace> & spaces, const std::string & word)
+{
+    std::string  text;
+
+
+
+    for (const DebugMemorySpace & space : spaces)
+    {
+        if (space.word == word)
+        {
+            text += std::format ("{}${:04X}-${:04X}", text.empty() ? "" : " and ", space.first, space.last);
+        }
+    }
+
+    return text;
+}

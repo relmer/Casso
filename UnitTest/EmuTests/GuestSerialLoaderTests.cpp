@@ -92,7 +92,7 @@ private:
         GuestRun::RunUntil (machine, [&machine] () { return GuestSession::IsAtBarePrompt (machine); }, GuestProgramRig::kBootCap, L"the //c starts the operating system");
 
         machine.SoftReset();
-        machine.RunCycles (kResetCycles);
+        machine.GetRunner().RunCycles (kResetCycles);
 
         port1 = machine.GetRefs().serialChips[0];
         port1->SetEndpoint (&recorder);
@@ -117,7 +117,7 @@ private:
             for (char c : line)
             {
                 port1->EnqueueReceivedBytes (reinterpret_cast<const Byte *> (&c), 1);
-                machine.RunCycles (kCharCycles);
+                machine.GetRunner().RunCycles (kCharCycles);
                 GuestRun::RunUntil (machine, isRead, kTypeCap, L"the monitor reads the character", kReadSlice);
             }
         }

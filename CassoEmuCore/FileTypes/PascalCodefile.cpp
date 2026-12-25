@@ -445,10 +445,10 @@ void PascalCodefile::ListPCode (std::span<const Byte> code, int number, size_t a
 
 void PascalCodefile::ListNative (std::span<const Byte> code, int number, size_t attributes, DecodedFile & ioFile)
 {
-    std::vector<DisassembledLine>  lines;
-    size_t                         at      = attributes - 2;
-    size_t                         enter   = 0;
-    bool                           damaged = attributes < 2;
+    std::vector<DisassembledInstruction>  lines;
+    size_t                                at      = attributes - 2;
+    size_t                                enter   = 0;
+    bool                                  damaged = attributes < 2;
 
 
 
@@ -483,7 +483,7 @@ void PascalCodefile::ListNative (std::span<const Byte> code, int number, size_t 
 
     Disassembler::Disassemble (code.subspan (enter, at - enter), (Word) enter, GetNmosTable(), lines);
 
-    for (const DisassembledLine & line : lines)
+    for (const DisassembledInstruction & line : lines)
     {
         AddLine (ioFile, "    " + Disassembler::FormatLine (line));
     }

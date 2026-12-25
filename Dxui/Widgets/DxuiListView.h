@@ -13,6 +13,10 @@
 #include "Widgets/ListView/DxuiListRows.h"
 #include "Widgets/ListView/DxuiListBand.h"
 #include "Widgets/ListView/DxuiListFlowLayout.h"
+#include "Widgets/ListView/DxuiListTextSelect.h"
+#include "Widgets/ListView/DxuiListFind.h"
+#include "Widgets/ListView/DxuiListTips.h"
+#include "Widgets/IDxuiFindTarget.h"
 #include "Theme/DxuiTheme.h"
 
 struct DxuiIconImage;
@@ -39,7 +43,7 @@ struct DxuiIconImage;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class DxuiListView : public IDxuiControl, public DxuiListViewTypes
+class DxuiListView : public IDxuiControl, public IDxuiFindTarget, public DxuiListViewTypes
 {
 public:
 
@@ -54,6 +58,10 @@ public:
     //  and a slightly shorter header. Off by default.
     void  SetExplorerDetails (bool on)                       { m_explorerDetails = on; }
 
+    //  Text drawn, measured and cut by GDI's advances rather than
+    //  DirectWrite's, as File Explorer's list draws its names. Off by default.
+    void  SetGdiTextMetrics  (bool on)                       { m_gdiTextMetrics = on; }
+
     //  Room for an item check box on every item, drawn or not, as File
     //  Explorer has with item check boxes on: a column ahead of the name in
     //  Details, and space left of the icon in the views with the name beside
@@ -61,6 +69,7 @@ public:
     void  SetItemCheckBoxes  (bool on)                       { m_itemCheckBoxes = on; }
     bool  HasCheckBoxSpace   (const Cell & cell, size_t column) const { return cell.check != Cell::Check::None || (column == 0 && m_itemCheckBoxes); }
     void  SetHoveredRow      (int row);
+    void  SetHighlightRow    (int row, size_t fromColumn = 0) { m_highlightRow = row; m_highlightColumn = fromColumn; }
 
     //  Draws check boxes as File Explorer does: the visual style's box, where
     //  Explorer draws it in each view, and with item check boxes a box in the
@@ -119,6 +128,7 @@ public:
     void  SetColumnVisible          (size_t idx, bool visible) { m_columnSizing.SetColumnVisible (idx, visible); }
     void  SetColumnTitle            (size_t idx, const std::wstring & title) { if (idx < m_columns.size()) { m_columns[idx].title = title; } }
     bool  IsColumnVisible           (size_t idx) const     { return (idx < m_columns.size()) && m_columns[idx].visible; }
+    void  SetColumnSearched         (size_t idx, bool isSearched) { if (idx < m_columns.size()) { m_columns[idx].isSearched = isSearched; } }
     void  SetColumnOverrideWidthPx  (size_t idx, int px) { m_columnSizing.SetColumnOverrideWidthPx (idx, px); }
 
     //  Sets a column's width to what its content wants, as a double-click on
@@ -177,6 +187,33 @@ public:
     // double-click re-fits one column on demand. Default off.
     void  SetPreciseAutoFit         (bool enabled)       { m_columnSizing.m_preciseAutoFit = enabled; }
 
+    //  The width the content auto-fit sets for a cell of `chars` characters
+    //  with no lead, padding included.
+    int   GetFittedWidthPx          (size_t chars) const { return m_columnSizing.GetFittedWidthPx (chars); }
+
+    //  Whether a column's heading has the filter funnel; the heading is
+    //  measured again with room for it.
+    void  SetColumnFiltered         (size_t idx, bool isFiltered);
+    bool  IsColumnFiltered          (size_t idx) const   { return idx < m_columns.size() && m_columns[idx].filtered; }
+
+    // Text a fitted column must have room for, for a list whose rows come
+    // from a provider and are never measured: each string not noted before
+    // is measured at the next paint, in the list's face, and its column is
+    // at least that wide from then on. A column whose text comes from a
+    // fixed set notes the whole set once.
+    void  NoteFitText               (size_t idx, const std::wstring & text) { m_columnSizing.NoteFitText (idx, text); }
+
+    // Opt-in re-fit for a list whose rows change on every refresh (a
+    // debugger pane): SetRows asks the next paint to re-measure, and precise
+    // widths only grow. Off by default, because a large list pays for a
+    // re-measure on every refill.
+    void  SetRefitOnSetRows         (bool enabled)       { m_refitOnSetRows = enabled; }
+
+    //  Each fitted column grows to the rows on screen when the rows or the
+    //  scroll position change (DxuiListColumns::QueueGrowsToVisibleRows).
+    //  Off by default, as Explorer's columns are sized once for a view.
+    void  SetGrowColumnsToVisibleRows (bool enabled)     { m_growToVisible = enabled; }
+
     // Column / row queries.
     size_t         GetColumnCount () const                 { return m_columns.size(); }
     const Column & GetColumnAt    (size_t idx) const       { return m_columns[idx]; }
@@ -185,9 +222,14 @@ public:
     // and paint bounds go through this so the two modes share one code path.
     int   GetRowCount              () const { return m_virtual ? m_virtualCount : (int) m_rowData.size(); }
 
+    //  A row's cells as the list draws them.
+    const std::vector<Cell> &  GetCellsOfRow (int row) const { return GetRowCells (row); }
+
     int   GetHoveredRow            () const                 { return m_hovered; }
+    int   GetHighlightRow          () const                 { return m_highlightRow; }
     bool  IsHeaderShown            () const                 { return m_showHeader; }
     int   GetHeaderHeightPx        () const                 { return m_showHeader ? GetHeaderBarPx() : 0; }
+    void  SetHeaderHeightDip       (int dip)                { m_headerHeightDip = (dip > 0) ? dip : s_kHeaderHeightDip; }
     int   GetVisibleColumnCount    () const { return m_columnSizing.GetVisibleColumnCount(); }
     int   GetNthVisibleColumnIndex (int n) const { return m_columnSizing.GetNthVisibleColumnIndex (n); }
     int   GetVisibleIndexOfColumn  (size_t absCol) const { return m_columnSizing.GetVisibleIndexOfColumn (absCol); }
@@ -217,6 +259,12 @@ public:
     bool                      IsRowSelected   (int row) const;
     int                       GetAnchorRow    () const   { return m_anchorRow; }
 
+    // The set, its anchor and the keyboard's row set again after the rows
+    // under them moved, with no scrolling, so a Shift+arrow or a drag in
+    // progress extends from where it began. An anchor or keyboard row
+    // outside the list becomes the last row in the set.
+    void                      RestoreSelectedRows (std::vector<int> rows, int anchor, int keyboardRow);
+
     // A click that selects, as the mouse delivers it: the modifiers decide
     // whether it replaces, toggles or extends the selection. Raises the
     // selection-changed callback with the row the click landed on.
@@ -231,7 +279,27 @@ public:
     //  Copy is offered once a window to own the clipboard is set: the selected
     //  rows as text, one to a line, their cells separated by tabs.
     void          SetOwnerWindow   (HWND hwnd)    { m_ownerHwnd = hwnd; }
-    std::wstring  GetSelectionText () const;
+    std::wstring  GetSelectionText () const override;
+
+    //  Text selection, for a list that reads as text rather than as rows, as
+    //  a disassembly does: a drag selects characters across cells and rows,
+    //  a Ctrl+drag only in the column it began in, a double-click selects the
+    //  word under the pointer, and Copy takes the characters rather than
+    //  whole rows. Off by default. A click selects its row either way, and a
+    //  selection clears when the rows under it change.
+    void  SetTextSelection     (bool enabled)  { m_textSelect.SetEnabled (enabled); }
+    bool  HasTextSelection     () const        { return m_textSelect.HasSelection(); }
+    void  ClearTextSelection   ()              { m_textSelect.Clear(); }
+
+    //  The first and last rows the text selection touches; false without one.
+    bool  GetTextSelectionRows (int & first, int & last) const { return m_textSelect.GetRows (first, last); }
+
+    //  The row, the cell and the caret position in the cell's text under a
+    //  point in the list's pixels; false off the rows or the cells' text.
+    bool  TryHitTestCellChar   (POINT localPx, int & row, size_t & column, int & ch) const { return m_textSelect.TryHitTestCellChar (localPx, row, column, ch); }
+
+    //  Whether any of a cell's characters are in the text selection.
+    bool  IsCellTextSelected   (int row, size_t col) const { return m_textSelect.IsCellSelected (row, col); }
 
     // Opt-in keyboard column navigation. When enabled, OnKey walks the
     // header / divider sub-stops and the list body via Tab and acts on
@@ -239,6 +307,11 @@ public:
     // so a consumer no longer has to reimplement that routing. Default
     // off: OnKey is inert for every existing consumer.
     void  SetKeyboardColumnNav    (bool enabled)           { m_kbColNavEnabled = enabled; }
+
+    // Opt-in: a single-select list calls the selection-changed callback for
+    // a keyboard move too, as it does for a click. Default off, so existing
+    // consumers, which track keyboard moves themselves, are unaffected.
+    void  SetKeyboardMoveNotify   (bool enabled)           { m_kbMoveNotify = enabled; }
 
     // Selects the header keyboard model (only meaningful when column nav is
     // on). Off (default): the header is a single Tab sub-stop after the body
@@ -267,6 +340,16 @@ public:
     bool   IsOverBar       (const DxuiScrollbar & bar, POINT pt) const { return bar.HitTest (pt.x, pt.y) || bar.HitTest (pt.x - m_boundsDip.left, pt.y - m_boundsDip.top); }
     POINT  GetBarPoint     (const DxuiScrollbar & bar, POINT pt) const { return bar.HitTest (pt.x, pt.y) ? pt : POINT { pt.x - m_boundsDip.left, pt.y - m_boundsDip.top }; }
     int    GetTopRow       () const                 { return m_topRow; }
+    void   ScrollVertLines (int delta)              { m_scrollbars.ScrollVertLines (delta); }
+
+    //  For a host that scrolls through more than the rows set on the list,
+    //  as a disassembly does through the address space: while a model is
+    //  set, the vertical bar is drawn from its range, page and position, and
+    //  clicks on its arrows and track and drags of its thumb call onScroll
+    //  with a Win32 scroll code (SB_LINEUP, SB_PAGEDOWN, SB_THUMBTRACK and
+    //  so on) and a position, instead of moving the rows. Passing
+    //  std::nullopt returns the bar to the rows.
+    void   SetVertScrollModel (const std::optional<SCROLLINFO> & model, std::function<void (int sbCode, int pos)> onScroll) { m_scrollbars.SetVertModel (model, std::move (onScroll)); }
 
     //  Draws the background and the header but no rows or bars while set, as
     //  File Explorer's list is drawn for a moment when it is refreshed.
@@ -289,6 +372,10 @@ public:
     // Scroll just enough to bring `row` into the visible window, without
     // changing selection (SetSelectedRow does the same but also selects).
     void  EnsureVisible         (int row);
+
+    // Scrolls to the first row whose key the last call did not have, as when
+    // a row was added. The first call only takes note of the keys.
+    void  ShowNewRow            (const std::vector<std::wstring> & keys);
     // Scroll so `row` sits as close to the middle of the visible window as
     // the ends of the list allow, without changing selection.
     void  CenterOnRow           (int row);
@@ -326,8 +413,26 @@ public:
     void  SetRowHeightDip              (int dip)               { m_rowHeightDip = (dip > 0) ? dip : s_kRowHeightDip; }
 
     //  The cells' font size; zero restores the default.
-    void  SetFontDip                   (float dip)             { m_fontDip = (dip > 0.0f) ? dip : s_kFontDip; }
-    float GetFontDip                   () const                { return m_fontDip; }
+    void             SetFontDip     (float dip)             { m_fontDip = (dip > 0.0f) ? dip : s_kFontDip; }
+    float            GetFontDip     () const                { return m_fontDip; }
+    void             SetFontSizeDip (float dip)             { SetFontDip (dip); }
+    float            GetFontSizeDip () const                { return m_fontDip; }
+    const wchar_t  * GetFace        () const                { return GetBodyFace(); }
+
+    //  The space either side of a cell's text. A dense list pairs small
+    //  padding with a row near the line height; a negative padding restores
+    //  the default.
+    void  SetCellPaddingDip            (int left, int right);
+    int   GetCellPadLeftDip            () const                { return m_cellPadLeftDip; }
+    int   GetCellPadRightDip           () const                { return m_cellPadRightDip; }
+
+    //  A list that fills a pane: the columns start far enough in that the
+    //  first column's text lines up with the pane's title, while the row,
+    //  header and first cell fills still run from the list's left. Off by
+    //  default. The lead is the space before the first column, 0 when off.
+    void  SetPaneTextInset             (bool on)               { m_paneTextInset = on; }
+    bool  HasPaneTextInset             () const                { return m_paneTextInset; }
+    int   GetPaneLeadPx                () const                { return m_columnSizing.GetPaneLeadPx(); }
 
     //  The width that fits a column's title and every row in full, measured
     //  now, and the padding around a cell's text.
@@ -346,6 +451,10 @@ public:
     // the list with another bar; the bar's strip stays reserved, so the
     // host's bar has the room. Off by default.
     void  SetVerticalScrollbarHidden   (bool hidden)           { m_vertBarHidden = hidden; }
+
+    // The vertical bar at its full width while the content is longer than the
+    // list, without the pointer near it. Off by default.
+    void  SetVerticalScrollbarWide     (bool wide)             { m_scrollbars.m_vertScroll.SetAlwaysWide (wide); }
     bool  IsHorizontalScrollEnabled    () const                { return m_hScrollEnabled; }
     int   GetContentWidthPx            () const { return m_columnSizing.GetContentWidthPx(); }
     int   GetMaxLeftPx                 () const { return m_scrollbars.GetMaxLeftPx(); }
@@ -375,6 +484,10 @@ public:
     int   HitTestRow          (int xPx, int yPx) const;
     int   GetColumnsRightPx   () const;
     bool  IsOverBarStrip      (int xPx, int yPx) const;
+
+    //  The column under an x, counted from the pane lead, where a point in
+    //  the lead is in the first column; -1 past the last.
+    int   HitTestColumn       (int xPx) const { return m_tips.HitTestColumn (xPx); }
 
     //  The full text of the cell under a point, list-relative as HitTestRow's,
     //  when the last paint cut it short.
@@ -448,6 +561,15 @@ public:
     //  hidden column.
     bool  GetCellTextRectPx   (int row, size_t column, RECT & outRect) const { return m_columnSizing.GetCellTextRectPx (row, column, outRect); }
 
+    //  Where Paint starts a visible row's text in a column and where its
+    //  drawing of the text is clipped, in the same coordinates. False where
+    //  GetCellTextRectPx is false.
+    bool  TryGetCellTextClipPx (int row, size_t column, float & left, float & right) const { return m_tips.TryGetCellTextClipPx (row, column, left, right); }
+
+    //  Where a cell's check box is drawn and hit, in the same coordinates;
+    //  false for a cell with none, a row out of view or a hidden column.
+    bool  GetCheckRectPx      (int row, size_t column, RECT & outRect) const { return m_rows.GetCheckRectPx (row, column, outRect); }
+
     //  A Details row's whole cell in view, list-relative, from the column's left
     //  edge to its right; false out of view or in another view.
     bool  GetCellRectPx       (int row, size_t column, RECT & outRect) const { return m_columnSizing.GetCellRectPx (row, column, outRect); }
@@ -468,6 +590,9 @@ public:
     //  Ctrl+double-click on a row, in a list that activates on double-click.
     //  The row is left selected.
     void  SetOnCtrlActivateRow  (std::function<void (int)>  cb)  { m_onCtrlActivateRow  = std::move (cb); }
+
+    //  Paste (Ctrl+V and Edit > Paste) on the list; with none, Paste is off.
+    void  SetOnPaste            (std::function<void()>      cb)  { m_onPaste            = std::move (cb); }
     void  SetOnSortColumn       (std::function<void (int)>  cb)  { m_header.m_onSortColumn       = std::move (cb); }
     //  A press on a filterable header's chevron, with the chevron's rect in
     //  the list's pixels, for the host to open its filter choices under.
@@ -478,9 +603,12 @@ public:
     //  closes; -1 for none.
     void  SetOpenFilterColumn   (int column)                     { m_header.m_openFilterCol = column; }
 
-    //  A press on a row's check box, or Space with the row selected; the host
-    //  changes the cell's check and the list redraws it.
-    void  SetOnCheckToggled     (std::function<void (int)>  cb)  { m_onCheckToggled = std::move (cb); }
+    //  A press on a row's check box, or Space with rows selected: the row, the
+    //  column, and the new state. The host changes the cell's check and the
+    //  list redraws it. A press on a box other than an item's selects
+    //  its row unless SetSelectOnCheckPress turns that off.
+    void  SetOnCheckToggled     (CheckToggledFn cb)              { m_onCheckToggled = std::move (cb); }
+    void  SetSelectOnCheckPress (bool select)                    { m_rows.SetSelectOnCheckPress (select); }
 
     // Mouse activation policy. By default a click release over a row raises
     // onActivateRow; with double-click required, the release only activates
@@ -497,6 +625,12 @@ public:
     // keyboard focus (its focus cue). File-picker-style consumers keep the
     // selection visible regardless, like a real list view.
     void  SetAlwaysShowSelection   (bool enabled)                { m_alwaysShowSelection = enabled; }
+    void  SetRowBackground         (uint32_t argb)               { m_rowBackground = argb; }
+
+    // In Details, outlines the keyboard's row in the theme's focus color
+    // while the list has focus, when the theme has no outline for a selected
+    // row. Off by default.
+    void  SetOutlineFocusedRow     (bool enabled)                { m_outlineFocusedRow = enabled; }
 
     // A host that marks the selected row itself, as the Slots page's outline
     // does, turns off the row's selection fill and focus cue. The hover
@@ -512,6 +646,20 @@ public:
     // list uses.
     void  SetTextSelectionColors   (bool enabled)                { m_textSelectionColors = enabled; }
 
+    // Rows on the background of a text or code view rather than a list's, as
+    // a disassembly is an editor's text in Visual Studio.
+    void  SetTextViewSurface       (bool enabled)                { m_textViewSurface = enabled; }
+
+    // The fill the rows lie on, under any hover or selection: the one set by
+    // SetRowBackground, or the theme's.
+    uint32_t  GetRowBackground     (const IDxuiTheme & theme) const { return (m_rowBackground != 0) ? m_rowBackground : m_textViewSurface ? theme.TextViewBackground() : theme.ContentBackground(); }
+
+    // Column 0 as an editor's glyph margin: its icon centered this far in
+    // from the list's left edge, as Visual Studio centers a breakpoint, in
+    // place of after the cell's padding. Zero, the default, keeps the usual
+    // place.
+    void  SetGlyphCenterDip        (float dip)                   { m_glyphCenterDip = dip; }
+
     // Opt-in word wrap for pushed rows. When on, a stretch-column cell with
     // `elide == DxuiElide::None` wraps inside the column, and its row grows by
     // the extra lines. Default off; a grouped list doesn't wrap.
@@ -521,8 +669,8 @@ public:
     // the column index and its new effective width in physical pixels.
     // Lets a host that owns a persisted column model (e.g. the debug
     // panels) record the user's width without re-implementing the drag.
-    void  SetOnColumnResized    (std::function<void (int, int)>  cb)  { m_onColumnResized = std::move (cb); }
-    bool  IsInteracting         () const  { return m_scrollbars.IsInteracting() || m_header.IsInteracting() || m_rows.IsDragSelecting() || m_band.IsActive(); }
+    void          SetOnColumnResized (std::function<void (int, int)>  cb)  { m_onColumnResized = std::move (cb); }
+    virtual bool  IsInteracting      () const  { return m_scrollbars.IsInteracting() || m_header.IsInteracting() || m_rows.IsDragSelecting() || m_band.IsActive() || m_textSelect.IsPressed(); }
 
     //  Ends a drag that is extending the selection, keeping what it selected,
     //  for a host that turns the drag into something else, such as moving the
@@ -562,7 +710,7 @@ public:
     //  opt-in keyboard column navigation (see SetKeyboardColumnNav); it is
     //  inert unless that flag is set, so existing consumers are unaffected.
     //
-    //  OnMouse and GetCursorForPoint are private, so they are reachable only
+    //  OnMouse and GetCursorForPoint are protected, so they are reachable only
     //  through IDxuiControl: a DxuiPanel parent, or AsControl() for a host
     //  that calls the list directly. A caller written for the old
     //  list-relative convention, `list.OnMouse (local)`, fails to compile
@@ -588,6 +736,57 @@ public:
     //  elsewhere. Its rows scroll the view.
     std::vector<DxuiPopupMenuItem>  GetScrollbarMenu  (POINT pt);
     bool                            ShowScrollbarMenu (HWND hwnd, POINT pt) override { return DxuiScrollbar::ShowMenu (hwnd, pt, GetScrollbarMenu (POINT { pt.x - m_boundsDip.left, pt.y - m_boundsDip.top })); }
+    bool                            TryGetTip         (POINT pointPx, DxuiTip & tip) const override;
+
+    //  The tip of the heading or the cell under a point, in local pixels,
+    //  without the host's tip function.
+    bool                            TryGetCellTip     (POINT pointPx, DxuiTip & tip) const { return m_tips.TryGetCellTip (pointPx, tip); }
+
+    //  Whether the cells' and headings' tips are drawn in a fixed-width face,
+    //  for tips whose characters line up in columns, such as a hex dump.
+    void                            SetMonospaceTips  (bool mono) { m_isMonospaceTips = mono; }
+
+    //  Whether a cell cut short by its column, with no cell tip, has its whole
+    //  text as its tip.
+    void                            SetCutTextTips    (bool isOn) { m_isCutTextTipped = isOn; }
+
+    //  Find, over the text of the visible columns of every row: each match is
+    //  drawn on the match fill, the selected one on the current fill, and the
+    //  selected match's row is selected.
+    IDxuiControl  * GetFindControl          () override       { return this; }
+    RECT            GetFindBounds           () const override { return GetBounds(); }
+    bool            IsFindVisible           () const override { return IsVisible(); }
+    DxuiFindResult  SelectMatch             (const std::wstring & needle, bool matchCase, bool wholeWord, bool isRegex, bool forward, int & outIndex, int & outCount) override;
+    DxuiFindResult  SelectMatchInView       (const std::wstring & needle, bool matchCase, bool wholeWord, bool isRegex, int & outIndex, int & outCount) override;
+    void            SetFindScopeToSelection () override {}
+    void            ClearFindScope          () override {}
+    void            ClearFindHighlights     () override;
+    void            HighlightFindMatches    (const std::wstring & needle, bool matchCase, bool wholeWord, bool isRegex);
+    void            SetFindColors           (uint32_t matchArgb, uint32_t currentArgb) override { m_find.SetColors (matchArgb, currentArgb); }
+    void            SetFindCoveredPx        (int coveredPx) override { m_findCoveredPx = coveredPx; }
+
+    //  Scrolls a row the find box covers down below it.
+    void            KeepRowClearOfFind      (int row);
+
+    //  The vertical scrollbar has a mark for each row with a match while a
+    //  find is open. For a list that scrolls through more than its rows, as
+    //  a code view does, the host sets the marks, as fractions of what it
+    //  scrolls through; any other list marks the rows its find matched.
+    void            SetScrollMarks          (std::vector<DxuiScrollbar::Mark> marks);
+
+    const std::vector<DxuiScrollbar::Mark> &  GetScrollMarks () const { return m_scrollbars.m_vertScroll.GetMarks(); }
+
+    //  Every match of the last search, in row, column and character order.
+    std::vector<FindSpot>            GetFindSpots   () const { return m_find.GetSpots(); }
+    const std::optional<FindSpot>  & GetFindCurrent () const { return m_find.GetCurrent(); }
+
+    //  A cell's highlight bands, each a range and its fill.
+    std::vector<std::tuple<int, int, uint32_t>>  GetMatchBands (int row, size_t column, const Cell & cell, uint32_t listArgb, uint32_t under) const { return m_find.GetMatchBands (row, column, cell, listArgb, under); }
+
+    //  The fill under each of a cell's characters, and the range tip at a
+    //  caret position in a cell's text.
+    static std::vector<uint32_t>    GetCharacterFills (const Cell & cell, uint32_t under) { return DxuiListFind::GetCharacterFills (cell, under); }
+    static const std::wstring     * FindRangeTip      (const Cell & cell, int position)  { return DxuiListFind::FindRangeTip (cell, position); }
     bool                            OnKey             (const DxuiKeyEvent   & ev) override;
 
     //  A dialog passes typed characters here rather than to OnKey.
@@ -595,14 +794,19 @@ public:
     bool                            QueryCommand      (DxuiStandardCommand command, bool & outEnabled) const override;
     bool                            InvokeCommand     (DxuiStandardCommand command) override;
     void                            OnFocusChanged    (bool focused) override;
+    void                            OnFocusEntered    (bool forward) override;
     DxuiAccessibleRole              GetAccessibleRole () const override { return DxuiAccessibleRole::ListView; }
 
 private:
     void     ApplyScaler       (const DxuiDpiScaler & scaler);
+
+protected:
+    //  For a class derived from the list, such as DxuiEditableGrid.
     bool     OnMouse           (const DxuiMouseEvent & ev) override;
     LPCWSTR  GetCursorForPoint (POINT clientPx) const      override;
     bool     TryGetHoverState  (uint64_t & outState) const override;
 
+private:
     static constexpr int    s_kRowHeightDip          = 30;
     static constexpr int    s_kHeaderHeightDip       = 32;
     static constexpr int    s_kHeaderGapDip          = 2;
@@ -612,7 +816,7 @@ private:
     static constexpr int    s_kExplorerHeaderGapDip  = 1;
     static constexpr float  s_kExplorerIconGapDip    = 4.0f;     // from the icon to the name
 
-    int   GetHeaderBarPx      () const { return m_scaler.ToPx (m_explorerDetails ? s_kExplorerHeaderDip : s_kHeaderHeightDip); }
+    int   GetHeaderBarPx      () const { return m_scaler.ToPx (m_explorerDetails ? s_kExplorerHeaderDip : m_headerHeightDip); }
     int   GetHeaderGapPx      () const { return m_scaler.ToPx (m_explorerDetails ? s_kExplorerHeaderGapDip : s_kHeaderGapDip); }
     int   GetCellIconGapPx    () const { return m_explorerDetails ? (int) std::lround (m_scaler.ToPxf (s_kExplorerIconGapDip)) : m_scaler.ToPx (DxuiListColumns::s_kCellIconGapDip); }
     int   GetDetailsLeftPx    () const { return m_explorerDetails ? (int) std::lround (m_scaler.ToPxf (s_kItemsLeftDip)) : 0; }
@@ -693,11 +897,18 @@ private:
     // SetRows / AppendRows / SetVirtualRowCount / SetRowProvider).
     void         ClampTopAfterCountChange (bool wasSticky);
 
+    // The scrollbar's marks for the find's matches, found again after a
+    // search and after the rows change.
+    void         RefreshFindMarks         ();
+
     // Sets the selection to the rows from the anchor to `row`, inclusive.
     void    SelectRangeFromAnchor    (int row);
 
     // Drops selected rows past the end after the row count changes.
     void    PruneSelection           ();
+
+    //  Whether two row sets have the same text in every cell.
+    static bool  HasSameText (const std::vector<std::vector<Cell>> & a, const std::vector<std::vector<Cell>> & b);
 
     //  The colors the rows, items, header and bars are drawn in, from the theme.
     Palette  MakePalette () const;
@@ -722,10 +933,34 @@ private:
 
     bool   m_monospace          = false;
     int    m_rowHeightDip       = s_kRowHeightDip;
-    bool   m_explorerDetails    = false;
-    bool   m_itemCheckBoxes     = false;
-    bool   m_explorerCheckBoxes = false;
-    float  m_fontDip            = s_kFontDip;
+    int    m_headerHeightDip    = s_kHeaderHeightDip;
+    int    m_cellPadLeftDip     = DxuiListColumns::s_kCellPadLeftDip;
+    int    m_cellPadRightDip    = s_kCellPadRightDip;
+    bool   m_paneTextInset      = false;
+    bool   m_refitOnSetRows     = false;
+    bool   m_growToVisible      = false;
+    int    m_grownRowsVersion   = -1;   // the row set, row count and top row the last grow was queued for
+    int    m_grownRowCount      = -1;
+    int    m_grownTopRow        = -1;
+    bool   m_textViewSurface    = false;
+    float  m_glyphCenterDip     = 0.0f;
+    bool   m_isMonospaceTips    = false;
+    bool   m_isCutTextTipped    = false;
+    bool   m_kbMoveNotify       = false;
+    int    m_highlightRow       = -1;
+    size_t m_highlightColumn    = 0;
+
+    //  The keys ShowNewRow was last given, sorted.
+    std::optional<std::vector<std::wstring>>  m_rowKeys;
+
+    //  The renderer the last paint used, kept so a press can find the
+    //  character under it: only a renderer can measure where one ends.
+    mutable IDxuiTextRenderer  * m_measureText        = nullptr;
+    bool                         m_explorerDetails    = false;
+    bool                         m_gdiTextMetrics     = false;
+    bool                         m_itemCheckBoxes     = false;
+    bool                         m_explorerCheckBoxes = false;
+    float                        m_fontDip            = s_kFontDip;
     std::function<int (UINT)> m_rowHeightPxFn;
     DxuiDpiScaler             m_scaler;
     mutable DxuiWrapCache     m_wrapCache;
@@ -741,10 +976,13 @@ private:
     int                        m_selectedRow         = -1;
     bool                       m_multiSelect         = false;
     std::vector<int>           m_selectedRows;
+    int                        m_findCoveredPx       = 0;
     int                        m_anchorRow           = -1;
     int                        m_hovered             = -1;
     int                        m_dropRow             = -1;
     bool                       m_alwaysShowSelection = false;
+    bool                       m_outlineFocusedRow   = false;
+    uint32_t                   m_rowBackground       = 0;       // 0: the theme's color
     bool                       m_selectionPainted    = true;
     float                      m_rowCornerDip        = 0.0f;
     bool                       m_textSelectionColors = false;
@@ -767,7 +1005,8 @@ private:
     std::function<void (int)>         m_onActivateRow;
     std::function<void (int)>         m_onCtrlActivateRow;
     std::function<void (int, int)>    m_onColumnResized;
-    std::function<void (int)>         m_onCheckToggled;
+    std::function<void()>             m_onPaste;
+    CheckToggledFn                    m_onCheckToggled;
 
     int64_t  GetClockMs        () const;
 
@@ -784,6 +1023,9 @@ private:
     friend class         DxuiListRows;
     friend class         DxuiListBand;
     friend class         DxuiListFlowLayout;
+    friend class         DxuiListTextSelect;
+    friend class         DxuiListFind;
+    friend class         DxuiListTips;
     DxuiListScrollbars   m_scrollbars        { *this };
     DxuiListGroups       m_grouping          { *this };
     DxuiListHeader       m_header            { *this };
@@ -795,5 +1037,8 @@ private:
     DxuiListRows         m_rows              { *this };
     DxuiListBand         m_band              { *this };
     DxuiListFlowLayout   m_flow              { *this };
+    DxuiListTextSelect   m_textSelect        { *this };
+    DxuiListFind         m_find              { *this };
+    DxuiListTips         m_tips              { *this };
 };
 

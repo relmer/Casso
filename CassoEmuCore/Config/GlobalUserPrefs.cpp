@@ -10,6 +10,7 @@
 #include "Core/JsonWriter.h"
 
 #include "Config/CrtResolver.h"
+#include "Config/IFileSystem.h"
 
 
 
@@ -94,7 +95,12 @@ static const std::set<std::string>  s_kKnownTopLevel = {
     "masterMuted",
     "settingsWidthDip",
     "settingsHeightDip",
+    "reverseRecording",
+    "reverseBudgetMb",
+    "reverseIntervalFrames",
+    "traceWindowEntries",
     "autoUpdateCheck",
+    "autoSaveMachineState",
     "lastUpdateCheckUtc",
     "latestKnownVersion",
     "skippedVersion",
@@ -104,6 +110,38 @@ static const std::set<std::string>  s_kKnownTopLevel = {
     "screenshotMode",
     "screenshotSaveFile",
     "screenshotFolder",
+    "debuggerKeyScheme",
+    "debuggerTheme",
+    "debuggerLayout",
+    "debuggerClosedPanes",
+    "debuggerCommandBarDock",
+    "debuggerTimelineDock",
+    "debuggerFocusedPane",
+    "debuggerPlacements",
+    "debuggerDisassemblyOptions",
+    "debuggerHeatMapOptions",
+    "debuggerDiskDrives",
+    "debuggerProfilerPeriod",
+    "debuggerHeatMapRanges",
+    "debuggerDiskLogOptions",
+    "debuggerInputLogOptions",
+    "debuggerVideoLogOptions",
+    "debuggerSoundLogOptions",
+    "debuggerSerialLogOptions",
+    "debuggerNetworkLogOptions",
+    "debuggerEchoActions",
+    "debuggerLinksInFileExplorer",
+    "debuggerSkipNotice",
+    "debuggerCc65NoticeShownPaths",
+    "debuggerCc65NoticeHidden",
+    "debuggerAutoWalkthroughs",
+    "debuggerWalkthroughsSeen",
+    "debuggerOpenViews",
+    "debuggerTextZoomPercent",
+    "debuggerSoftRegisterView",
+    "debuggerSourceFolders",
+    "debuggerProgramSourceFolders",
+    "debuggerWindowState",
     "diskInspector",
     "printerWindow"
 };
@@ -853,6 +891,64 @@ void GlobalUserPrefs::RecentDiskTimesFromJson (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GlobalUserPrefs::FolderMapToJson
+//
+//  An object whose keys are programs and whose values are folder lists.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+JsonValue GlobalUserPrefs::FolderMapToJson (const std::map<std::string, std::vector<std::string>> & folders)
+{
+    std::vector<std::pair<std::string, JsonValue>>  members;
+
+
+
+    for (const auto & each : folders)
+    {
+        members.emplace_back (each.first, RecentDisksToJson (each.second));
+    }
+
+    return JsonValue (std::move (members));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GlobalUserPrefs::FolderMapFromJson
+//
+//  A member that is not an array is dropped, as is an empty list.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void GlobalUserPrefs::FolderMapFromJson (const JsonValue & object, std::map<std::string, std::vector<std::string>> & folders)
+{
+    for (const auto & member : object.GetObjectEntries())
+    {
+        std::vector<std::string>  list;
+
+        if (member.second.GetType() != JsonType::Array)
+        {
+            continue;
+        }
+
+        RecentDisksFromJson (member.second, list);
+
+        if (!list.empty())
+        {
+            folders[member.first] = std::move (list);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GlobalUserPrefs::GetFilePath
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -979,13 +1075,35 @@ HRESULT GlobalUserPrefs::Save (
     JsonValue            existing;
     JsonParseError       err;
     JsonWriter::Options  opts;
-    JsonValue            global           = ToJson();
+    GlobalUserPrefs      onDisk;
+    HRESULT              hrDisk           = S_OK;
+    GlobalUserPrefs      merged           = *this;
+    JsonValue            global;
     JsonObject           rootEntries;
     JsonObject           machines;
     bool                 isObject         = false;
 
 
 
+    //  Placements are the user's, and another Casso may have recorded one
+    //  since this instance read the file. Only the keys this instance's user
+    //  placed are written; the rest keep whatever is on disk, so a save
+    //  triggered by something else never moves another window.
+    hrDisk = onDisk.Load (baseDir, fs);
+
+    NoteDebuggerChange();
+    merged.isDebuggerChanged = isDebuggerChanged;
+
+    if (SUCCEEDED (hrDisk))
+    {
+        merged.MergeUntouched (onDisk);
+        WindowTrace::Log ("prefs.merge", "prefs",
+                          "disk had " + std::to_string (onDisk.window.debuggerPlacements.size()) +
+                          " debugger placement(s); writing " +
+                          std::to_string (merged.window.debuggerPlacements.size()));
+    }
+
+    global = merged.ToJson();
     // Preserve any machines section the file already has on disk so that
     // this "global only" save path doesn't clobber per-machine user prefs
     // written by UserConfigStore. Without this, every Main.cpp pre-flight
@@ -1031,6 +1149,46 @@ HRESULT GlobalUserPrefs::Save (
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GlobalUserPrefs::MergeUntouched
+//
+//  Placements this object never set come back from the file. A key is this
+//  object's only once a window of THIS instance was put somewhere, which
+//  Touch marks; every other key takes the file's value. The debugger
+//  settings come back from the file too until a save finds them changed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void GlobalUserPrefs::MergeUntouched (const GlobalUserPrefs & onDisk)
+{
+    if (!isDebuggerChanged && debugger == debuggerAsRead)
+    {
+        debugger = onDisk.debugger;
+    }
+
+    for (const auto & each : onDisk.window.placements)
+    {
+        if (std::find (window.touched.begin(), window.touched.end(), each.first) == window.touched.end())
+        {
+            window.placements[each.first] = each.second;
+        }
+    }
+
+    for (const auto & each : onDisk.window.debuggerPlacements)
+    {
+        if (std::find (window.touchedDebugger.begin(), window.touchedDebugger.end(), each.first) ==
+            window.touchedDebugger.end())
+        {
+            window.debuggerPlacements[each.first] = each.second;
+        }
+    }
 }
 
 
@@ -1123,6 +1281,11 @@ JsonValue GlobalUserPrefs::ToJson() const
 
     root.emplace_back ("window", JsonValue (std::move (windowObj)));
 
+    //  The debugger window's placements are a key of their own, outside
+    //  "window": a build without the debugger writes "window" from its own
+    //  fields only, and writes an unknown top-level key back as it read it.
+    root.emplace_back ("debuggerPlacements", PlacementsToJson (window.debuggerPlacements));
+
     // monitorTilt: radians by monitor name. Written only for monitors the
     // user has actually moved, so an untouched install carries none.
     {
@@ -1167,6 +1330,48 @@ JsonValue GlobalUserPrefs::ToJson() const
     root.emplace_back ("screenshotSaveFile", JsonValue (screenshotSaveFile));
     root.emplace_back ("screenshotFolder",   JsonValue (screenshotFolder));
 
+    root.emplace_back ("debuggerKeyScheme",  JsonValue (debugger.keyScheme));
+    root.emplace_back ("debuggerTheme",      JsonValue (debugger.theme));
+    root.emplace_back ("debuggerLayout",     JsonValue (debugger.layout));
+    root.emplace_back ("debuggerClosedPanes", JsonValue (debugger.closedPanes));
+    root.emplace_back ("debuggerCommandBarDock", JsonValue (debugger.commandBarDock));
+    root.emplace_back ("debuggerTimelineDock", JsonValue (debugger.timelineDock));
+    root.emplace_back ("debuggerFocusedPane", JsonValue (debugger.focusedPane));
+    root.emplace_back ("debuggerDisassemblyOptions", JsonValue (debugger.disassemblyOptions));
+    root.emplace_back ("debuggerHeatMapOptions",     JsonValue (debugger.heatMapOptions));
+    root.emplace_back ("debuggerDiskDrives",         JsonValue (debugger.diskDrives));
+    root.emplace_back ("debuggerProfilerPeriod",     JsonValue (debugger.profilerPeriod));
+    root.emplace_back ("debuggerHeatMapRanges",      JsonValue (debugger.heatMapRanges));
+    root.emplace_back ("debuggerDiskLogOptions",     JsonValue (debugger.diskLogOptions));
+    root.emplace_back ("debuggerInputLogOptions",    JsonValue (debugger.inputLogOptions));
+    root.emplace_back ("debuggerVideoLogOptions",    JsonValue (debugger.videoLogOptions));
+    root.emplace_back ("debuggerSoundLogOptions",    JsonValue (debugger.soundLogOptions));
+    root.emplace_back ("debuggerSerialLogOptions",   JsonValue (debugger.serialLogOptions));
+    root.emplace_back ("debuggerNetworkLogOptions",  JsonValue (debugger.networkLogOptions));
+    root.emplace_back ("debuggerEchoActions",        JsonValue (debugger.echoActions));
+    root.emplace_back ("debuggerLinksInFileExplorer", JsonValue (debugger.linksInFileExplorer));
+    root.emplace_back ("debuggerSkipNotice",         JsonValue (debugger.skipNoticeShown));
+    root.emplace_back ("debuggerCc65NoticeShownPaths", RecentDisksToJson (debugger.cc65NoticeShownPaths));
+    root.emplace_back ("debuggerCc65NoticeHidden",     JsonValue (debugger.isCc65NoticeHidden));
+    root.emplace_back ("debuggerAutoWalkthroughs",     JsonValue (debugger.autoWalkthroughs));
+    root.emplace_back ("debuggerWalkthroughsSeen",     RecentDisksToJson (debugger.walkthroughsSeen));
+    root.emplace_back ("debuggerOpenViews",  JsonValue (debugger.openViews));
+    root.emplace_back ("debuggerTextZoomPercent", JsonValue ((double) debugger.textZoomPercent));
+    root.emplace_back ("debuggerSoftRegisterView", JsonValue ((double) debugger.softRegisterView));
+    root.emplace_back ("debuggerSourceFolders",        RecentDisksToJson (debugger.sourceFolders));
+    root.emplace_back ("debuggerProgramSourceFolders", FolderMapToJson (debugger.programSourceFolders));
+
+    {
+        std::vector<std::pair<std::string, JsonValue>>  state;
+
+        for (const auto & [name, text] : debugger.windowState)
+        {
+            state.emplace_back (name, JsonValue (text));
+        }
+
+        root.emplace_back ("debuggerWindowState", JsonValue (std::move (state)));
+    }
+
     // Printer mechanical-audio prefs (FR-034).
     root.emplace_back ("printerAudioEnabled",     JsonValue (printerAudioEnabled));
     root.emplace_back ("printerAudioVolume",      JsonValue ((double) printerAudioVolume));
@@ -1184,12 +1389,21 @@ JsonValue GlobalUserPrefs::ToJson() const
         root.emplace_back ("settingsHeightDip", JsonValue ((double) settingsHeightDip));
     }
 
+    // Reverse execution's history.
+    root.emplace_back ("reverseRecording",      JsonValue (debugger.reverseRecording));
+    root.emplace_back ("reverseBudgetMb",       JsonValue ((double) debugger.reverseBudgetMb));
+    root.emplace_back ("reverseIntervalFrames", JsonValue ((double) debugger.reverseIntervalFrames));
+    root.emplace_back ("traceWindowEntries",    JsonValue ((double) debugger.traceWindowEntries));
+
     // The update check.
     root.emplace_back ("autoUpdateCheck",    JsonValue (autoUpdateCheck));
     root.emplace_back ("lastUpdateCheckUtc", JsonValue ((double) lastUpdateCheckUtc));
     root.emplace_back ("latestKnownVersion", JsonValue (latestKnownVersion));
     root.emplace_back ("skippedVersion",     JsonValue (skippedVersion));
     root.emplace_back ("pendingUpdateVersion", JsonValue (pendingUpdateVersion));
+
+    // The machine states saved at exit and resumed at startup.
+    root.emplace_back ("autoSaveMachineState", JsonValue (autoSaveMachineState));
     root.emplace_back ("pendingUpdateKind",    JsonValue (pendingUpdateKind));
     root.emplace_back ("pendingUpdateFailure", JsonValue ((double) pendingUpdateFailure));
 
@@ -1255,17 +1469,19 @@ JsonValue GlobalUserPrefs::ToJson() const
 
 HRESULT GlobalUserPrefs::FromJson (const JsonValue & v)
 {
-    HRESULT             hr            = S_OK;
-    const JsonValue *   windowSub     = nullptr;
-    const JsonValue *   placementsObj = nullptr;
-    const JsonValue *   recentArr     = nullptr;
-    const JsonValue *   loadedArr     = nullptr;
-    const JsonValue *   realSpeedArr  = nullptr;
-    const JsonValue *   inspectorObj  = nullptr;
-    const JsonValue *   printerObj    = nullptr;
-    std::string         inputModeStr;
-    std::string         textModeStr;
-    bool                legacyArrows  = false;
+    HRESULT            hr               = S_OK;
+    const JsonValue  * windowSub        = nullptr;
+    const JsonValue  * placementsObj    = nullptr;
+    const JsonValue  * recentArr        = nullptr;
+    const JsonValue  * loadedArr        = nullptr;
+    const JsonValue  * sourceFolderArr  = nullptr;
+    const JsonValue  * programFolderObj = nullptr;
+    const JsonValue  * realSpeedArr     = nullptr;
+    const JsonValue  * inspectorObj     = nullptr;
+    const JsonValue  * printerObj       = nullptr;
+    std::string        inputModeStr;
+    std::string        textModeStr;
+    bool               legacyArrows     = false;
 
 
 
@@ -1389,7 +1605,18 @@ HRESULT GlobalUserPrefs::FromJson (const JsonValue & v)
             PlacementsFromJson (*placementsObj, window.placements);
         }
 
+        //  Where earlier builds wrote the debugger window's placements.
+        if (windowSub->HasObject ("debuggerPlacements", placementsObj))
+        {
+            PlacementsFromJson (*placementsObj, window.debuggerPlacements);
+        }
+
         window.fullscreen = TryGetBoolOpt (*windowSub, "fullscreen", window.fullscreen);
+    }
+
+    if (v.HasObject ("debuggerPlacements", placementsObj))
+    {
+        PlacementsFromJson (*placementsObj, window.debuggerPlacements);
     }
 
     // recentDisks: drop non-string and empty entries silently per
@@ -1423,6 +1650,75 @@ HRESULT GlobalUserPrefs::FromJson (const JsonValue & v)
     screenshotSaveFile = TryGetBoolOpt  (v, "screenshotSaveFile", screenshotSaveFile);
     screenshotFolder   = GetStringOpt   (v, "screenshotFolder",   screenshotFolder);
 
+    debugger.keyScheme  = GetStringOpt   (v, "debuggerKeyScheme",  debugger.keyScheme);
+    debugger.theme      = GetStringOpt   (v, "debuggerTheme",      debugger.theme);
+    debugger.layout     = GetStringOpt   (v, "debuggerLayout",     debugger.layout);
+    debugger.openViews  = GetStringOpt   (v, "debuggerOpenViews",  debugger.openViews);
+
+    debugger.closedPanes = GetStringOpt (v, "debuggerClosedPanes", debugger.closedPanes);
+    debugger.commandBarDock = GetStringOpt (v, "debuggerCommandBarDock", debugger.commandBarDock);
+    debugger.timelineDock   = GetStringOpt (v, "debuggerTimelineDock",   debugger.timelineDock);
+    debugger.focusedPane    = GetStringOpt (v, "debuggerFocusedPane",    debugger.focusedPane);
+
+    debugger.disassemblyOptions = GetStringOpt (v, "debuggerDisassemblyOptions", debugger.disassemblyOptions);
+    debugger.heatMapOptions     = GetStringOpt (v, "debuggerHeatMapOptions",     debugger.heatMapOptions);
+    debugger.diskDrives         = GetStringOpt (v, "debuggerDiskDrives",         debugger.diskDrives);
+    debugger.profilerPeriod     = GetStringOpt (v, "debuggerProfilerPeriod",     debugger.profilerPeriod);
+    debugger.heatMapRanges      = GetStringOpt (v, "debuggerHeatMapRanges",      debugger.heatMapRanges);
+    debugger.diskLogOptions     = GetStringOpt (v, "debuggerDiskLogOptions",     debugger.diskLogOptions);
+    debugger.inputLogOptions    = GetStringOpt (v, "debuggerInputLogOptions",    debugger.inputLogOptions);
+    debugger.videoLogOptions    = GetStringOpt (v, "debuggerVideoLogOptions",    debugger.videoLogOptions);
+    debugger.soundLogOptions    = GetStringOpt (v, "debuggerSoundLogOptions",    debugger.soundLogOptions);
+    debugger.serialLogOptions   = GetStringOpt (v, "debuggerSerialLogOptions",   debugger.serialLogOptions);
+    debugger.networkLogOptions  = GetStringOpt (v, "debuggerNetworkLogOptions",  debugger.networkLogOptions);
+
+    debugger.echoActions     = TryGetBoolOpt (v, "debuggerEchoActions", debugger.echoActions);
+    debugger.linksInFileExplorer = TryGetBoolOpt (v, "debuggerLinksInFileExplorer", debugger.linksInFileExplorer);
+    debugger.skipNoticeShown = TryGetBoolOpt (v, "debuggerSkipNotice",  debugger.skipNoticeShown);
+    debugger.isCc65NoticeHidden = TryGetBoolOpt (v, "debuggerCc65NoticeHidden", debugger.isCc65NoticeHidden);
+    debugger.autoWalkthroughs   = TryGetBoolOpt (v, "debuggerAutoWalkthroughs", debugger.autoWalkthroughs);
+
+    debugger.textZoomPercent = std::clamp (GetIntOpt (v, "debuggerTextZoomPercent", debugger.textZoomPercent),
+                                          DebuggerSettings::kMinTextZoomPercent, DebuggerSettings::kMaxTextZoomPercent);
+
+    debugger.softRegisterView = GetIntOpt (v, "debuggerSoftRegisterView", debugger.softRegisterView);
+
+    debugger.walkthroughsSeen.clear();
+    if (v.HasArray ("debuggerWalkthroughsSeen", sourceFolderArr))
+    {
+        RecentDisksFromJson (*sourceFolderArr, debugger.walkthroughsSeen);
+    }
+
+    debugger.cc65NoticeShownPaths.clear();
+    if (v.HasArray ("debuggerCc65NoticeShownPaths", sourceFolderArr))
+    {
+        RecentDisksFromJson (*sourceFolderArr, debugger.cc65NoticeShownPaths);
+    }
+
+    debugger.sourceFolders.clear();
+    if (v.HasArray ("debuggerSourceFolders", sourceFolderArr))
+    {
+        RecentDisksFromJson (*sourceFolderArr, debugger.sourceFolders);
+    }
+
+    debugger.programSourceFolders.clear();
+    if (v.HasObject ("debuggerProgramSourceFolders", programFolderObj))
+    {
+        FolderMapFromJson (*programFolderObj, debugger.programSourceFolders);
+    }
+
+    debugger.windowState.clear();
+    if (v.HasObject ("debuggerWindowState", programFolderObj))
+    {
+        for (const auto & [name, value] : programFolderObj->GetObjectEntries())
+        {
+            if (value.GetType() == JsonType::String)
+            {
+                debugger.windowState[name] = value.GetString();
+            }
+        }
+    }
+
     // Printer mechanical-audio prefs (FR-034); absent keys keep struct defaults.
     // Legacy pre-toggle files stored the inverse `printerAudioMuted`; fall back
     // to it (inverted) so an older mute survives the rename to `enabled`.
@@ -1443,11 +1739,21 @@ HRESULT GlobalUserPrefs::FromJson (const JsonValue & v)
     settingsWidthDip  = std::max (GetIntOpt (v, "settingsWidthDip",  settingsWidthDip),  0);
     settingsHeightDip = std::max (GetIntOpt (v, "settingsHeightDip", settingsHeightDip), 0);
 
+    // Reverse execution's history: a budget below a few megabytes holds
+    // almost nothing, and a keyframe more than ten seconds apart makes every
+    // step back replay that long.
+    debugger.reverseRecording      = TryGetBoolOpt (v, "reverseRecording", debugger.reverseRecording);
+    debugger.reverseBudgetMb       = std::clamp (GetIntOpt (v, "reverseBudgetMb",       debugger.reverseBudgetMb),       DebuggerSettings::kMinReverseBudgetMb, DebuggerSettings::kMaxReverseBudgetMb);
+    debugger.reverseIntervalFrames = std::clamp (GetIntOpt (v, "reverseIntervalFrames", debugger.reverseIntervalFrames), 1,                   DebuggerSettings::kMaxReverseIntervalFrames);
+    debugger.traceWindowEntries    = std::clamp (GetIntOpt (v, "traceWindowEntries",    debugger.traceWindowEntries),    DebuggerSettings::kMinTraceWindowEntries, DebuggerSettings::kMaxTraceWindowEntries);
+
     // The update check; absent keys keep struct defaults.
     autoUpdateCheck    = TryGetBoolOpt (v, "autoUpdateCheck", autoUpdateCheck);
     lastUpdateCheckUtc = (std::int64_t) GetNumberOpt (v, "lastUpdateCheckUtc", (double) lastUpdateCheckUtc);
     latestKnownVersion = GetStringOpt  (v, "latestKnownVersion", latestKnownVersion);
     skippedVersion     = GetStringOpt  (v, "skippedVersion",     skippedVersion);
+
+    autoSaveMachineState = TryGetBoolOpt (v, "autoSaveMachineState", autoSaveMachineState);
 
     pendingUpdateVersion = GetStringOpt (v, "pendingUpdateVersion", pendingUpdateVersion);
     pendingUpdateKind    = GetStringOpt (v, "pendingUpdateKind",    pendingUpdateKind);
@@ -1473,6 +1779,8 @@ HRESULT GlobalUserPrefs::FromJson (const JsonValue & v)
             unknownPassthrough.emplace_back (entry.first, entry.second);
         }
     }
+
+    debuggerAsRead = debugger;
 
 Error:
     return hr;

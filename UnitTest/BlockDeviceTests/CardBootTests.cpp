@@ -38,7 +38,7 @@ public:
         {
             TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { CardBootRig::MakeScsiCard (CardBootRig::kDiskPath, true) }, io);
 
-            Assert::IsTrue (machine.GetBlockMediaProblems().empty());
+            Assert::IsTrue (machine.GetStorage().GetBlockMediaProblems().empty());
             Assert::IsTrue (machine.GetRefs().scsiCards[0]->IsCassoFirmware());
 
             CardBootRig::PowerOn (machine);
@@ -65,7 +65,7 @@ public:
         {
             TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { CardBootRig::MakeProFileCard (kpszProFile5Device) }, io);
 
-            Assert::IsTrue (machine.GetBlockMediaProblems().empty());
+            Assert::IsTrue (machine.GetStorage().GetBlockMediaProblems().empty());
             Assert::IsTrue (machine.GetRefs().proFileCards[0]->HasFirmware(), L"the card's ROM is in the fixtures");
 
             CardBootRig::PowerOn (machine);
@@ -191,7 +191,7 @@ public:
 
 
 
-        Assert::IsTrue (machine.GetBlockMediaProblems().empty());
+        Assert::IsTrue (machine.GetStorage().GetBlockMediaProblems().empty());
         Assert::IsTrue (machine.GetRefs().scsiCards.empty());
 
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (kFloppySlot, 0, "a.dsk", DiskFormat::Dsk, BootMarker::MakeDisk (NibbleFormat::kImageByteSize)));

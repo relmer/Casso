@@ -4,6 +4,7 @@
 #include "Audio/DriveAudioMixer.h"
 #include "Core/MachineConfig.h"
 #include "Core/TextEncoding.h"
+#include "Devices/Disk/DiskImageStore.h"
 #include "Devices/RamDevice.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 #include "Machines/Apple2/Apple2e/Apple2eSoftSwitchBank.h"
@@ -13,12 +14,15 @@
 #include "Machines/Apple2/Common/AppleTextMode.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/MockingboardCard.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/SiriusJoyport.h"
 #include "Machines/MachineDefinitions.h"
 #include "Shell/CpuManager.h"
 #include "Shell/ShellInspectorHost.h"
 
+#include "../EhmTestHelper.h"
 #include "TestMachine.h"
+#include "Machines/MachineDefinition.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -138,14 +142,26 @@ public:
         Assert::IsNotNull (machine.GetRefs().languageCard,    L"language card");
         Assert::IsNotNull (machine.GetRefs().diskController,  L"slot 6 Disk ][");
 
-        //  All five renderers exist on every machine, because the per-frame
+        //  All of the renderers exist on every machine, because the per-frame
         //  mode selection switches between them and cannot afford to build
         //  one mid-render.
         Assert::IsNotNull (machine.GetRefs().text40,      L"40-column text");
         Assert::IsNotNull (machine.GetRefs().text80,      L"80-column text");
         Assert::IsNotNull (machine.GetRefs().loRes,       L"lo-res");
         Assert::IsNotNull (machine.GetRefs().hiRes,       L"hi-res");
+        Assert::IsNotNull (machine.GetRefs().doubleLoRes, L"double lo-res");
         Assert::IsNotNull (machine.GetRefs().doubleHiRes, L"double hi-res");
+    }
+
+
+    //  `CassoCli debug --machine apple2e` builds the //e: the name is matched
+    //  to the shipped id without regard to case.
+    TEST_METHOD (AMachineNameInAnyCaseBuildsTheShippedMachine)
+    {
+        TestMachine  machine ("apple2e");
+
+        Assert::AreEqual (std::wstring (L"Apple2e"), machine.GetCurrentMachineName());
+        Assert::IsNotNull (machine.GetMmu(), L"//e MMU");
     }
 
 
@@ -161,6 +177,26 @@ public:
             machine.GetMemoryBus().WriteByte (addr, 0x5A);
             Assert::AreEqual<Byte> (0x5A, machine.GetMemoryBus().ReadByte (addr),
                 std::format (L"main RAM must answer at ${:04X}", addr).c_str());
+        }
+    }
+
+
+    TEST_METHOD (AnIIeMapsTheMmusMainRamFromTheStart)
+    {
+        //  A load maps every page to the MMU's main RAM, so a read of a page
+        //  mapped to the CPU's own memory at build would return other bytes
+        //  after one.
+        TestMachine   machine ("Apple2e");
+        const Byte  * mainRam = machine.GetRefs().mainRamDev->GetData();
+
+        for (int page : { 0x00, 0x01, 0x02, 0x04, 0x20, 0xBF })
+        {
+            Word  addr = (Word) (page << 8);
+
+            Assert::IsTrue (machine.GetMemoryBus().GetShadowReadPage (addr) == mainRam + addr,
+                std::format (L"page ${:02X} must read the MMU's main RAM", page).c_str());
+            Assert::IsTrue (machine.GetMemoryBus().GetShadowWritePage (addr) == mainRam + addr,
+                std::format (L"page ${:02X} must write the MMU's main RAM", page).c_str());
         }
     }
 
@@ -390,6 +426,35 @@ public:
         card->Tick (1);
 
         Assert::AreEqual<uint16_t> ((uint16_t) (before - kElapsed), card->GetVia (0).GetTimer1());
+    }
+
+
+    //  An edit behind live has no file to go to, so its save fails and the
+    //  notice in the inspector has the reason.
+    TEST_METHOD (InspectorSaveBehindLive_FailsWithTheReason)
+    {
+        CpuManager           cpuManager;
+        TestMachine          machine ("Apple2eEnhanced", TestMachine::Slots::DiskOnly);
+        ShellInspectorHost   host    (cpuManager, machine);
+        DiskImageStore     & store = machine.GetDiskStore();
+        InspectorSaveResult  result;
+
+
+
+        AssertSucceeded (store.MountFromBytes (6, 0, "a.dsk", DiskFormat::Dsk, vector<Byte> (NibbleFormat::kImageByteSize)));
+
+        store.GetFlusher().NoteBehindLive();
+        store.GetImage (6, 0)->SetSourceOutdated();
+        store.GetImage (6, 0)->MarkDirty();
+
+        result = host.SaveDrive (0);
+
+        store.GetImage (6, 0)->ClearDirty();
+        store.GetFlusher().ReturnToLive();
+
+        Assert::IsTrue   (FAILED (result.hr));
+        Assert::AreEqual (std::string ("a.dsk"), result.path);
+        Assert::AreEqual (std::wstring (L"The Wayback Machine is rewound to the past. Go live, then save again."), result.reason);
     }
 
 

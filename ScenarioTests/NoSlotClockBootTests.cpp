@@ -23,9 +23,9 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  The stock ProDOS 2.4.3 disk, with CASSONSC.SYSTEM installed, boots to Bitsy
 //  Bye, the program it boots to without the driver. ProDOS reads the clock on
-//  each MLI call, so on a //e or //c with the no-slot clock, the date and time
-//  in the ProDOS global page are the clock's. The unit suite's
-//  ProDosGuestTests has the driver on each model, with and without the clock.
+//  each MLI call, so on a //e with the no-slot clock, the date and time in the
+//  ProDOS global page are the clock's. ProDosGuestTests in MachineTests has the
+//  driver on each model with ProDOS 1.1.1, with and without the clock.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -37,7 +37,6 @@ public:
     static constexpr int           kDrive1      = 0;
     static constexpr uint64_t      kBootCycles  = 80'000'000ULL;
     static constexpr const char *  kpszBanner   = "BITSY";
-    static constexpr const char *  kpszMenu     = "PLEASE SELECT ONE OF THE ABOVE";
     static constexpr Word          kDateTime    = 0xBF90;
     static constexpr Word          kMachId      = 0xBF98;
     static constexpr int           kClockBit    = 0x01;
@@ -110,8 +109,7 @@ public:
 
 
 
-        machine.SetVideoTiming (std::make_unique<VideoTiming>());
-        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+        machine.EnsureVideoTiming();
 
         GuestSession::StartFromPowerOn (machine);
         GuestWait::RunUntilText (machine, kpszBanner, kBootCycles, L"CASSONSC.SYSTEM ran the next system file");
@@ -177,43 +175,4 @@ public:
     {
         AssertDatedOn140K ("Apple2eEnhanced");
     }
-
-
-    //  The ProDOS 1.0.1 User's Disk with the driver boots to its STARTUP menu.
-    //  ProDOS calls the clock driver on each MLI call, so the menu's file
-    //  calls put the clock's date in the global page.
-    static void AssertUsersDiskDated (const char * machineId)
-    {
-        TestMachine        machine (machineId);
-        std::vector<Byte>  image   = GuestSession::RequireProDosUsersDisk();
-
-
-
-        AssertSucceeded (CassoNscInstaller::Install (image));
-
-        SetFixedTime (machine);
-        machine.SetVideoTiming (std::make_unique<VideoTiming>());
-        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
-        machine.PowerCycle();
-        AssertSucceeded (machine.GetDiskStore().MountFromBytes (kSlot6, kDrive1, "users.dsk", DiskFormat::Dsk, image));
-
-        GuestSession::StartFromPowerOn (machine);
-        GuestWait::RunUntilText (machine, kpszMenu, kBootCycles, L"the User's Disk boots to its menu");
-
-        AssertClockDate (machine);
-    }
-
-
-    TEST_METHOD (Apple2e_UsersDisk_ProDosReadsTheClock)
-    {
-        AssertUsersDiskDated ("Apple2eEnhanced");
-    }
-
-
-    TEST_METHOD (Apple2c_UsersDisk_ProDosReadsTheClock)
-    {
-        AssertUsersDiskDated ("Apple2c");
-    }
-
-
 };

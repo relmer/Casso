@@ -61,10 +61,10 @@ public:
             rig.Type (command);
         }
 
-        rig.machine.GetTapeDeck().Insert (std::move (image));
-        rig.machine.GetTapeDeck().Play (*rig.machine.GetCpu()->GetBusCyclePtr());
-        rig.machine.RunCycles ((uint64_t) ((seconds + 1.0) * rig.machine.GetConfig().clockSpeed));
-        rig.machine.GetTapeDeck().Update (*rig.machine.GetCpu()->GetBusCyclePtr());
+        rig.machine.GetTape().GetDeck().Insert (std::move (image));
+        rig.machine.GetTape().GetDeck().Play (*rig.machine.GetCpu()->GetBusCyclePtr());
+        rig.machine.GetRunner().RunCycles ((uint64_t) ((seconds + 1.0) * rig.machine.GetConfig().clockSpeed));
+        rig.machine.GetTape().GetDeck().Update (*rig.machine.GetCpu()->GetBusCyclePtr());
     }
 
     //  Faults on for the test, and off with none left armed after it.

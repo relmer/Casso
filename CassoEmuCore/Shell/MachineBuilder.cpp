@@ -29,6 +29,7 @@
 #include "Machines/Apple2/Apple2e/Apple2eSoftSwitchBank.h"
 #include "Machines/Apple2/Common/Apple80ColTextMode.h"
 #include "Machines/Apple2/Common/AppleDoubleHiResMode.h"
+#include "Machines/Apple2/Common/AppleDoubleLoResMode.h"
 #include "Machines/Apple2/Common/AppleGamePort.h"
 #include "Machines/Apple2/Common/AppleHiResMode.h"
 #include "Machines/Apple2/Common/AppleKeyboard.h"
@@ -70,6 +71,8 @@
 #include "Print/PrinterWorker.h"
 #include "WasapiAudio.h"
 #include "../AssetBootstrap.h"
+#include "Machines/Apple2/Common/CharacterRomData.h"
+#include "Machines/MachineDefinition.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "Devices/Disk/Store/ExternalChangeMonitor.h"
 
@@ -113,7 +116,7 @@ HRESULT MachineBuilder::Build (const MachineConfig & config)
     //  `continue`. The machine that needs the factories is the one being
     //  built, and this is where it is built.
     ComponentRegistry::RegisterBuiltinDevices (m_host.GetRegistry());
-    m_host.GetBlockMediaProblems().clear();
+    m_host.GetStorage().GetBlockMediaProblems().clear();
 
     hr = CreateMemoryDevices (config);
     CHR (hr);
@@ -145,9 +148,14 @@ HRESULT MachineBuilder::Build (const MachineConfig & config)
 
     WirePageTable();
 
+    WireFloatingBus();
     MarkVideoWatchPages();
 
-    m_host.InsertStartupFloppies();
+    m_host.GetStorage().InsertStartupFloppies();
+
+    // A journal that was on before a machine switch records against the new
+    // devices too.
+    m_host.AttachDevices();
 
 Error:
     return hr;
@@ -239,6 +247,7 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
         end = static_cast<Word> (region.address + region.size - 1);
 
         device = std::make_unique<RamDevice> (start, end);
+        device->AttachPages (m_host.GetMemoryBus());
 
         if (m_host.GetRefs().mainRamDev == nullptr)
         {
@@ -442,12 +451,13 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
         else if (config.noSlotClock)
         {
             m_host.GetMmu()->EnableNoSlotClock();
+            m_host.GetRefs().noSlotClock = m_host.GetMmu()->GetNoSlotClock();
         }
     }
 
     // Slot devices and slot ROMs. The last machine's Disk II ROMs go with its
     // devices.
-    m_host.ClearDisk2Roms();
+    m_host.GetStorage().ClearDisk2Roms();
 
     for (const auto & slot : config.slots)
     {
@@ -493,6 +503,10 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
                 else if (slot.device == kpszMemoryExpansionDevice)
                 {
                     WireMemoryExpansion (slot, *static_cast<MemoryExpansionCard *> (raw));
+                }
+                else if (slot.device == kpszThunderClockDevice)
+                {
+                    m_host.GetRefs().thunderClocks.push_back (static_cast<ThunderClockCard *> (raw));
                 }
                 else if (slot.device == kpszAppleScsiCardDevice)
                 {
@@ -690,11 +704,13 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
             hrIc = acia->AttachInterruptController (&m_host.GetInterruptController());
             IGNORE_RETURN_VALUE (hrIc, S_OK);
 
-            acia->SetCpuClockHz (m_host.GetConfig().clockSpeed);
+            acia->SetCpuClockHz      (m_host.GetConfig().clockSpeed);
+            acia->SetDiagnosticsName (std::format ("serial-port-{}", slot), std::format ("Serial port {}", slot));
+            acia->SetCommPort        ((Byte) (Acia6551::kCommPortBuiltIn | slot));
 
             m_host.GetRefs().serialChips.push_back (acia.get());
             m_host.GetMemoryBus().AddDevice (acia.get());
-            m_host.SetSerialPort (slot, acia.get());
+            m_host.GetConnectors().SetSerialPort (slot, acia.get());
             m_host.GetOwnedDevices().push_back (std::move (acia));
         }
 
@@ -717,35 +733,7 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
         }
     }
 
-    // Cache Disk2Controller pointer for the status-bar drive activity
-    // indicator and the disk store's bay 6: slot 6's, else the first one
-    // found. A second card in slot 5 is built ahead of slot 6, so the first
-    // one found is not always slot 6's.
-    m_host.GetRefs().diskController = nullptr;
-    for (auto & dev : m_host.GetOwnedDevices())
-    {
-        Disk2Controller *  dc = dynamic_cast<Disk2Controller *> (dev.get());
-
-        if (dc != nullptr)
-        {
-            m_host.GetRefs().diskControllers.push_back (dc);
-        }
-
-        if (dc != nullptr && (m_host.GetRefs().diskController == nullptr || dc->GetSlot() == 6))
-        {
-            m_host.GetRefs().diskController = dc;
-        }
-    }
-
-    // A bay with no drive behind it fails a mount instead of taking a disk
-    // the guest can never read.
-    for (int slot = 0; slot < DiskBayTable::kSlotCount; slot++)
-    {
-        for (int drive = 0; drive < DiskBayTable::kDriveCount; drive++)
-        {
-            m_host.GetDiskStore().SetDriveAttached (slot, drive, config.IsDiskDriveAttached (slot, drive));
-        }
-    }
+    WireDiskControllers (config);
 
     // Drive-audio wiring (spec 005-disk-ii-audio FR-008 / FR-012 /
     // FR-015 / FR-016). Allocate one Disk2AudioSource per drive, register
@@ -817,7 +805,7 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
         // when the machine actually has the Disk ][ controller realized.
         if (m_host.GetRefs().diskController != nullptr && !m_services.diskAudioSources->empty())
         {
-            m_host.GetRefs().diskController->SetAudioSink ((*m_services.diskAudioSources)[0].get());
+            m_host.GetRefs().diskController->GetSignals().SetAudioSink ((*m_services.diskAudioSources)[0].get());
         }
 
         WireSecondDiskAudio();
@@ -884,7 +872,7 @@ void MachineBuilder::WireSecondDiskAudio()
             source->SetVolumes (*m_services.driveMotorVolume, *m_services.driveHeadVolume, *m_services.driveDoorVolume);
         }
 
-        controller->SetAudioSink (source.get());
+        controller->GetSignals().SetAudioSink (source.get());
         m_services.diskAudioSources->push_back (std::move (source));
     }
 }
@@ -905,7 +893,7 @@ bool MachineBuilder::IsOtherDiskMotorOn (const Disk2Controller * controller) con
 
 
 
-    return std::any_of (all.begin(), all.end(), [controller] (const Disk2Controller * other) { return other != controller && other->IsMotorOn(); });
+    return std::any_of (all.begin(), all.end(), [controller] (const Disk2Controller * other) { return other != controller && other->GetLines().IsMotorOn(); });
 }
 
 
@@ -983,6 +971,11 @@ HRESULT MachineBuilder::WireMockingboards()
 
     refs.mockingboard = refs.mockingboards.empty() ? nullptr : refs.mockingboards.front();
 
+    for (MockingboardCard * mb : refs.mockingboards)
+    {
+        mb->SetIsSecondCard (mb != refs.mockingboard);
+    }
+
 Error:
     return hr;
 }
@@ -1043,6 +1036,64 @@ HRESULT MachineBuilder::WireUthernet (const MachineConfig & config)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WireDiskControllers
+//
+//  Points every Disk II controller at the disk store's thread token, so the
+//  drives and their disks move between threads together. Slot 6's
+//  controller, else the first one found, goes in the refs for the status-bar
+//  drive indicator and the disk store's bay 6: a second card in slot 5 is built
+//  ahead of slot 6, so the first one found is not always slot 6's. A bay with
+//  no drive behind it fails a mount instead of taking a disk the guest can
+//  never read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineBuilder::WireDiskControllers (const MachineConfig & config)
+{
+    ThreadOwnership  & ownership = m_host.GetDiskStore().GetThreadOwnership();
+
+
+
+    m_host.GetRefs().diskController = nullptr;
+
+    for (auto & dev : m_host.GetOwnedDevices())
+    {
+        Disk2Controller *  dc = dynamic_cast<Disk2Controller *> (dev.get());
+
+        if (dc == nullptr)
+        {
+            continue;
+        }
+
+        dc->SetThreadOwnership (ownership);
+        m_host.GetRefs().diskControllers.push_back (dc);
+
+        if (m_host.GetRefs().diskController == nullptr || dc->GetSlot() == 6)
+        {
+            m_host.GetRefs().diskController = dc;
+        }
+    }
+
+    for (Disk2Controller * controller : m_host.GetRefs().diskControllers)
+    {
+        controller->SetIsSecondCard (controller != m_host.GetRefs().diskController);
+    }
+
+    for (int slot = 0; slot < DiskBayTable::kSlotCount; slot++)
+    {
+        for (int drive = 0; drive < DiskBayTable::kDriveCount; drive++)
+        {
+            m_host.GetDiskStore().SetDriveAttached (slot, drive, config.IsDiskDriveAttached (slot, drive));
+        }
+    }
 }
 
 
@@ -1215,7 +1266,8 @@ void MachineBuilder::WireLanguageCard()
 //
 //  Starts the background printer drain on the host's ring, seeding it with
 //  this machine's persisted pending strip if one exists. A missing
-//  or corrupt sidecar falls back to empty paper. Symmetric save is in
+//  or corrupt sidecar falls back to empty paper, and a temporary machine
+//  starts with empty paper. Symmetric save is in
 //  SwitchMachine teardown and OnDestroy. A drain already running is left
 //  as it is, so the printer can move between connectors mid-page.
 //
@@ -1224,14 +1276,17 @@ void MachineBuilder::WireLanguageCard()
 void MachineBuilder::StartPrinterDrain (MachineHost & host, PrinterWorker * worker, uint64_t * autoOpenActivity)
 {
     PrintRaster  pending;
-    HRESULT      hrLoad   = S_OK;
+    HRESULT      hrLoad   = E_FAIL;
     bool         starting = worker != nullptr && !worker->IsRunning();
 
 
 
     if (starting)
     {
-        hrLoad = PrintJobStore::Load (host.GetPendingPrintDir(), pending);
+        if (!host.GetConfig().isTemporary)
+        {
+            hrLoad = PrintJobStore::Load (host.GetPendingPrintDir(), pending);
+        }
 
         worker->Start (host.GetPrinterRing(), SUCCEEDED (hrLoad) ? std::move (pending) : PrintRaster());
 
@@ -1388,7 +1443,7 @@ void MachineBuilder::WireBankedRom()
 
             if (SUCCEEDED (hr13) && rom13.size() == rom16.size())
             {
-                m_host.AddDisk2Roms (kDiskSlot, std::move (rom16), std::move (rom13), nullptr);
+                m_host.GetStorage().AddDisk2Roms (kDiskSlot, std::move (rom16), std::move (rom13), nullptr);
             }
         }
     }
@@ -1406,6 +1461,11 @@ void MachineBuilder::WireBankedRom()
 //  the CPU's main RAM buffer (memory[]). This is the baseline
 //  mapping; the IIe may later swap pages to aux RAM via 80STORE /
 //  PAGE2 banking.
+//
+//  On a machine with an MMU, the MMU's mapping replaces the baseline at
+//  once. Main RAM there is the first RAM device, and a load maps every page
+//  to it, so a read of a page mapped to memory[] until its switch changed
+//  would return other bytes once a snapshot was loaded.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1439,6 +1499,75 @@ void MachineBuilder::WirePageTable()
 
     // Initial state
     RebuildBankingPages();
+
+    if (m_host.GetMmu() != nullptr)
+    {
+        m_host.GetMmu()->RebindPageTable();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WireFloatingBus
+//
+//  Points the video scanner at this machine's timing, display switches and
+//  main RAM, and makes it what unmapped I/O and the display switches read.
+//  The display switches also get the machine's scanline table, with the
+//  scanner to time their changes.
+//
+//  The ][ and ][+ keep their RAM in the CPU's memory array; the //e's and
+//  the //c's main bank is the first RAM device, which the MMU pages from.
+//  The //c reads the scanner's byte too. Neither edition of the Apple IIc
+//  Technical Reference Manual describes a floating bus, but ProDOS 2.4.2
+//  probes the empty slot 4 for a status the screen's bytes satisfy, and
+//  hangs on ADTPro's client disk when the read returns the 0 just written.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineBuilder::WireFloatingBus()
+{
+    VideoScanner         &  scanner = m_host.GetVideoScanner();
+    IFloatingBusSource   *  source  = nullptr;
+    const Byte           *  mainRam = nullptr;
+
+
+
+    scanner = VideoScanner();
+
+    if (m_host.GetCpu() != nullptr && m_host.GetVideoTiming() != nullptr)
+    {
+        if (m_host.GetMmu() == nullptr)
+        {
+            mainRam = m_host.GetCpu()->GetMemory();
+        }
+        else if (m_host.GetRefs().mainRamDev != nullptr)
+        {
+            mainRam = m_host.GetRefs().mainRamDev->GetData();
+        }
+    }
+
+    if (mainRam != nullptr)
+    {
+        scanner.SetTiming        (m_host.GetVideoTiming());
+        scanner.SetCycleCounters (m_host.GetCpu()->GetCycleCounterPtr(), m_host.GetCpu()->GetBusCyclePtr());
+        scanner.SetSwitches      (m_host.GetRefs().softSwitches, m_host.GetRefs().iieSoftSwitches);
+        scanner.SetMainRam       (mainRam);
+        scanner.SetApple2OrPlus  (m_host.GetMmu() == nullptr);
+
+        source = &scanner;
+    }
+
+    m_host.GetMemoryBus().SetFloatingBusSource (source);
+
+    if (m_host.GetRefs().softSwitches != nullptr)
+    {
+        m_host.GetRefs().softSwitches->SetFloatingBusSource (source);
+        m_host.GetRefs().softSwitches->AttachScanlineTable (&m_host.GetScanlineSwitches(), (source != nullptr) ? &scanner : nullptr);
+    }
 }
 
 
@@ -1584,7 +1713,7 @@ void MachineBuilder::RebuildBankingPages()
 //
 //  CreateVideoModes
 //
-//  Builds all five renderers up front, publishes each one by name in
+//  Builds every renderer up front, publishes each one by name in
 //  the refs, and installs 40-column text as the active one.
 //
 //  Every mode is created regardless of machine, because SelectVideoMode
@@ -1598,8 +1727,8 @@ void MachineBuilder::RebuildBankingPages()
 //  caller reached in by index and downcast to whatever it believed that slot
 //  held.
 //
-//  Aux memory is wired into the two modes that read it -- 80-column text and
-//  double hi-res -- and main RAM into all five, only when an MMU actually
+//  Aux memory is wired into the modes that read it -- 80-column text, double
+//  lo-res, and double hi-res -- and main RAM into every mode, only when an MMU
 //  provides them, so a ][+ gets the same objects reading through the bus
 //  rather than a shorter list.
 //
@@ -1616,6 +1745,7 @@ void MachineBuilder::CreateVideoModes()
     std::unique_ptr<AppleLoResMode>          loResMode;
     std::unique_ptr<AppleHiResMode>          hiResMode;
     std::unique_ptr<AppleDoubleHiResMode>    doubleHiResMode;
+    std::unique_ptr<AppleDoubleLoResMode>    doubleLoResMode;
     std::unique_ptr<Apple80ColTextMode>      text80;
 
 
@@ -1624,12 +1754,14 @@ void MachineBuilder::CreateVideoModes()
     loResMode       = std::make_unique<AppleLoResMode>       (m_host.GetMemoryBus());
     hiResMode       = std::make_unique<AppleHiResMode>       (m_host.GetMemoryBus());
     doubleHiResMode = std::make_unique<AppleDoubleHiResMode> (m_host.GetMemoryBus());
+    doubleLoResMode = std::make_unique<AppleDoubleLoResMode> (m_host.GetMemoryBus());
     text80          = std::make_unique<Apple80ColTextMode>   (m_host.GetMemoryBus(), m_host.GetCharacterRom());
 
     m_host.GetRefs().text40      = textMode.get();
     m_host.GetRefs().loRes       = loResMode.get();
     m_host.GetRefs().hiRes       = hiResMode.get();
     m_host.GetRefs().doubleHiRes = doubleHiResMode.get();
+    m_host.GetRefs().doubleLoRes = doubleLoResMode.get();
     m_host.GetRefs().text80      = text80.get();
 
     m_host.GetRefs().activeVideoMode = m_host.GetRefs().text40;
@@ -1641,22 +1773,24 @@ void MachineBuilder::CreateVideoModes()
     {
         text80->SetAuxMemory          (auxBuf);
         doubleHiResMode->SetAuxMemory (auxBuf);
+        doubleLoResMode->SetAuxMemory (auxBuf);
     }
 
     // Every mode reads main RAM directly where an MMU banks the bus. The bus
     // pages follow the CPU's banking -- RAMRD, and 80STORE with PAGE2
     // ($0400-$07FF always, $2000-$3FFF with HIRES) -- while the display scans
     // main for 40-column text, lo-res and hi-res whatever that banking is, and
-    // DHR and 80-column text need both banks at once. Read through the bus,
-    // the 40-column modes showed aux while a program had RAMRD on, DHR
-    // rendered the aux bytes into both halves of every pair, and the
-    // mixed-mode text overlay showed aux in both columns.
+    // DHR, double lo-res, and 80-column text need both banks at once. Read
+    // through the bus, the 40-column modes showed aux while a program had
+    // RAMRD on, DHR rendered the aux bytes into both halves of every pair,
+    // and the mixed-mode text overlay showed aux in both columns.
     if (mainBuf != nullptr)
     {
         textMode->SetMainMemory        (mainBuf);
         loResMode->SetMainMemory       (mainBuf);
         hiResMode->SetMainMemory       (mainBuf);
         doubleHiResMode->SetMainMemory (mainBuf);
+        doubleLoResMode->SetMainMemory (mainBuf);
         text80->SetMainMemory          (mainBuf);
     }
 
@@ -1664,6 +1798,7 @@ void MachineBuilder::CreateVideoModes()
     m_host.GetVideoModes().push_back (std::move (loResMode));
     m_host.GetVideoModes().push_back (std::move (hiResMode));
     m_host.GetVideoModes().push_back (std::move (doubleHiResMode));
+    m_host.GetVideoModes().push_back (std::move (doubleLoResMode));
     m_host.GetVideoModes().push_back (std::move (text80));
 }
 
@@ -1820,6 +1955,13 @@ HRESULT MachineBuilder::CreateCpu (const MachineConfig & config)
 
     m_host.GetCpu()->InitForEmulation(*m_host.GetPrng());
 
+    // On a machine with an MMU, main RAM is the first RAM device, so it is
+    // filled with the power-on pattern too.
+    if (m_host.GetMmu() != nullptr && m_host.GetRefs().mainRamDev != nullptr)
+    {
+        m_host.GetRefs().mainRamDev->PowerCycle (*m_host.GetPrng());
+    }
+
     // Connect speaker to CPU cycle counter for audio timestamps
     if (m_host.GetRefs().speaker != nullptr)
     {
@@ -1862,72 +2004,78 @@ HRESULT MachineBuilder::CreateCpu (const MachineConfig & config)
 
     for (Apple35ControllerCard * apple35Card : m_host.GetRefs().apple35Cards)
     {
-        apple35Card->SetHostClock (m_host.GetCpu()->GetBusCyclePtr(), m_host.GetConfig().clockSpeed);
+        apple35Card->SetHostClock (m_host.GetCpu()->GetBusCyclePtr(), m_host.GetCpu()->GetCycleCounterPtr(), m_host.GetConfig().clockSpeed);
     }
 
     for (LironCard * lironCard : m_host.GetRefs().lironCards)
     {
-        lironCard->SetHostClock (m_host.GetCpu()->GetBusCyclePtr(), m_host.GetConfig().clockSpeed);
+        lironCard->SetHostClock (m_host.GetCpu()->GetBusCyclePtr(), m_host.GetCpu()->GetCycleCounterPtr(), m_host.GetConfig().clockSpeed);
     }
 
     if (m_host.GetRefs().apple2cSmartPort != nullptr)
     {
-        m_host.GetRefs().apple2cSmartPort->GetPort().SetHostClock (m_host.GetCpu()->GetBusCyclePtr(), m_host.GetConfig().clockSpeed);
+        m_host.GetRefs().apple2cSmartPort->GetPort().SetHostClock (m_host.GetCpu()->GetBusCyclePtr(), m_host.GetCpu()->GetCycleCounterPtr(), m_host.GetConfig().clockSpeed);
     }
 
     if (m_host.GetRefs().apple2cPlusDiskPort != nullptr)
     {
-        m_host.GetRefs().apple2cPlusDiskPort->GetPort().SetHostClock (m_host.GetCpu()->GetBusCyclePtr(), m_host.GetConfig().clockSpeed);
+        m_host.GetRefs().apple2cPlusDiskPort->GetPort().SetHostClock (m_host.GetCpu()->GetBusCyclePtr(), m_host.GetCpu()->GetCycleCounterPtr(), m_host.GetConfig().clockSpeed);
         m_host.SetAccelerator (std::make_unique<Apple2cPlusAccelerator> (m_host.GetCpu()->GetBusCyclePtr(), m_host.GetConfig().clockSpeed));
     }
 
     for (Disk2Controller * controller : m_host.GetRefs().diskControllers)
     {
         controller->SetCpuCycleSource (m_host.GetCpu()->GetBusCyclePtr(), m_host.GetConfig().clockSpeed);
+        controller->GetRecorder().SetInstructionAddressSource (m_host.GetCpu()->GetInstructionStartPtr());
 
         // Motor-idle auto-flush: when the drive spins down (operation done),
         // persist dirty images so writes survive a crash / kill before the
         // next eject or exit. The callback fires on the CPU thread inside
-        // Tick, which owns the disk writes, so it races nothing; FlushAll
-        // skips clean images and the flush-error reporter surfaces failures.
+        // Tick, which makes the guest's disk writes, so no guest write is in
+        // progress. It skips clean images, does nothing behind live or while a
+        // replay runs, and the flush-error reporter surfaces failures.
         // A second card's motor may be running with a sector half written, so
         // the flush is done when the last motor stops.
-        controller->SetMotorOffFlushCallback ([this, controller] ()
+        controller->GetSignals().SetMotorOffFlushCallback ([this, controller] ()
         {
             if (IsOtherDiskMotorOn (controller))
             {
                 return;
             }
 
-            m_host.GetDiskStore().GetFlusher().FlushAll();
+            m_host.GetDiskStore().GetFlusher().SaveAllUnlessHeld();
+
+            m_host.GetDiskStore().GetWriteEndQueue().RunReady();
 
             // The disk has just stopped, so this is the quietest moment there
             // is to swap what is under it. One line and no decisions: which
             // bay, whether anything settled and what to do about it are all
             // the store's.
             m_host.GetDiskStore().GetChangeMonitor().ApplyPendingReload();
+            m_host.GetDiskStore().DrainIo();
         });
 
         // The spindown hook above is not enough on its own, and the gap is the
         // ordinary case rather than an edge: it fires only on a motor-on to
         // motor-off transition, so a guest sitting at a BASIC prompt -- which
         // is exactly where a build loop leaves it -- would never learn that its
-        // disk changed. This fires while nothing is in flight, which is nearly
-        // always, rate-limited to once an emulated frame.
-        //  Left uninstalled under --no-image-watch, which is the measurement
-        //  seam: with neither the watcher nor this, nothing learns of a change
-        //  until the emulator is about to write, and the re-check made there
-        //  is what has to carry the guarantee on its own.
-        if (!m_services.IsImageWatchDisabled())
+        // disk changed. It is rate-limited to once an emulated frame.
+        //  A motor can be on, on this card or another. The store skips a drive
+        //  partway through a write.
+        //  Under --no-image-watch, the measurement seam, this is only for the
+        //  end of a write. A change is found by the check before a save, which
+        //  has to be enough without the watcher.
+        controller->GetSignals().SetIdleCallback ([this] ()
         {
-            controller->SetIdleCallback ([this, controller] ()
+            m_host.GetDiskStore().GetWriteEndQueue().RunReady();
+
+            if (!m_services.IsImageWatchDisabled())
             {
-                if (!IsOtherDiskMotorOn (controller))
-                {
-                    m_host.GetDiskStore().GetChangeMonitor().ApplyPendingReload();
-                }
-            });
-        }
+                m_host.GetDiskStore().GetChangeMonitor().ApplyPendingReload();
+            }
+
+            m_host.GetDiskStore().DrainIo();
+        });
 
         // Restarting after a pick-up. The decision is the store's and the
         // action is the shell's -- a device-layer image store reaching machine
@@ -2048,7 +2196,7 @@ void MachineBuilder::AttachSerialDevices (const MachineConfig & config)
             device = (port.name == kpszPortNames[number - 1]) ? port.device : device;
         }
 
-        hr = m_host.ConnectSerialPort (number, device, m_services.streamFactory, log);
+        hr = m_host.GetConnectors().ConnectSerialPort (number, device, m_services.streamFactory, log);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 }
@@ -2082,8 +2230,8 @@ void MachineBuilder::WireCassettePort()
     }
 
     port->SetCpuCycleSource (m_host.GetCpu()->GetBusCyclePtr());
-    port->SetDeck           (&m_host.GetTapeDeck());
-    m_host.GetTapeDeck().SetCpuClock ((double) m_host.GetConfig().clockSpeed);
+    port->SetDeck           (&m_host.GetTape().GetDeck());
+    m_host.GetTape().GetDeck().SetCpuClock ((double) m_host.GetConfig().clockSpeed);
 
     if (refs.gamePort != nullptr)
     {
@@ -2109,36 +2257,37 @@ void MachineBuilder::WireCassettePort()
 //
 //  SelectVideoMode
 //
-//  Resolves the soft-switch state into the active renderer, once per frame.
-//
-//  The switches are read fresh each call rather than being tracked on change,
-//  because a program may flip them at any point in a frame and the renderer
-//  only needs their state at render time.
-//
-//  Two //e cases are not obvious from the switch names.
-//
-//  When 80STORE is active, $C054/$C055 no longer mean page 1 / page 2 -- they
-//  select MAIN vs AUX memory. So page2 is forced false for rendering purposes;
-//  honoring it would display the wrong half of memory whenever a program uses
-//  80STORE banking, which is most //e software that touches aux.
-//
-//  Double hi-res requires DHIRES *and* 80COL together. DHIRES alone is not
-//  enough -- the mode depends on the 80-column circuitry to interleave main
-//  and aux -- so a program that sets only DHIRES still gets standard hi-res,
-//  which is what the hardware does (FR-019).
-//
-//  Page 2 and ALTCHARSET are pushed to renderers OTHER than the active one on
-//  purpose: mixed mode overlays text rows over graphics, so the text renderers
-//  must stay current even while a graphics mode is active.
+//  The active renderer and the switch mirror, from the live switches.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineBuilder::SelectVideoMode()
 {
-    bool                     is80ColMode     = false;
-    bool                     altCharSet      = false;
-    bool                     doubleHiRes     = false;
-    Apple2eSoftSwitchBank *  iieSoftSwitches = m_host.GetRefs().iieSoftSwitches;
+    AppleSoftSwitchBank  * softSwitches = m_host.GetRefs().softSwitches;
+
+
+
+    SelectVideoMode ((softSwitches != nullptr) ? softSwitches->GetDisplayState() : static_cast<Byte> (0));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SelectVideoMode
+//
+//  The active renderer and the switch mirror, from a packed display state.
+//
+//  Page 2 is set on the 40-column text renderer as well as the active one,
+//  because mixed mode overlays text rows over graphics.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineBuilder::SelectVideoMode (Byte displayState)
+{
+    SoftSwitchMirror  & mirror = m_host.GetSoftSwitchMirror();
 
 
 
@@ -2149,67 +2298,65 @@ void MachineBuilder::SelectVideoMode()
         return;
     }
 
-    // Read soft switch state
-    if (m_host.GetRefs().softSwitches)
-    {
-        m_host.GetSoftSwitchMirror().graphicsMode = m_host.GetRefs().softSwitches->IsGraphicsMode();
-        m_host.GetSoftSwitchMirror().mixedMode    = m_host.GetRefs().softSwitches->IsMixedMode();
-        m_host.GetSoftSwitchMirror().page2        = m_host.GetRefs().softSwitches->IsPage2();
-        m_host.GetSoftSwitchMirror().hiresMode    = m_host.GetRefs().softSwitches->IsHiresMode();
-    }
+    mirror.graphicsMode = (displayState & ScanlineSwitchTable::kGraphics) != 0;
+    mirror.mixedMode    = (displayState & ScanlineSwitchTable::kMixed)    != 0;
+    mirror.page2        = (displayState & ScanlineSwitchTable::kPage2)    != 0;
+    mirror.hiresMode    = (displayState & ScanlineSwitchTable::kHires)    != 0;
 
-    // Everything the //e bank contributes, gathered under one test: it is
-    // null on a ][ / ][+, where the defaults above are the right answer.
-    if (iieSoftSwitches != nullptr)
-    {
-        // When 80STORE is active, $C054/$C055 control aux/main memory
-        // selection -- not page 1/page 2. Suppress page2 for rendering.
-        if (iieSoftSwitches->Is80Store())
-        {
-            m_host.GetSoftSwitchMirror().page2 = false;
-        }
+    m_host.GetRefs().activeVideoMode = PrepareVideoMode (displayState);
 
-        is80ColMode = iieSoftSwitches->Is80ColMode();
-        altCharSet  = iieSoftSwitches->IsAltCharSet();
-        doubleHiRes = iieSoftSwitches->IsDoubleHiRes();
-    }
+    m_host.GetRefs().text40->SetPage2 (mirror.page2);
+}
 
-    // Select video mode based on soft switch state
-    if (!m_host.GetSoftSwitchMirror().graphicsMode)
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PrepareVideoMode
+//
+//  The renderer for a display state, with the state's page set on it and the
+//  state's character set on both text renderers.
+//
+//  Double hi-res and double lo-res require AN3 off *and* 80COL together. AN3
+//  alone is not enough -- the modes depend on the 80-column circuitry to
+//  interleave main and aux -- so a program that sets only AN3 gets standard
+//  hi-res or lo-res, which is what the hardware does.
+//
+//  The machine's renderers must exist.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+VideoOutput * MachineBuilder::PrepareVideoMode (Byte displayState)
+{
+    MachineRefs  & refs       = m_host.GetRefs();
+    VideoOutput  * mode       = nullptr;
+    bool           is80Col    = (displayState & ScanlineSwitchTable::k80Col)       != 0;
+    bool           isDouble   = (displayState & ScanlineSwitchTable::kDoubleHires) != 0 && is80Col;
+    bool           altCharSet = (displayState & ScanlineSwitchTable::kAltCharSet)  != 0;
+
+
+
+    if ((displayState & ScanlineSwitchTable::kGraphics) == 0)
     {
-        // Text mode: use 80-col on //e if enabled, else 40-col
-        m_host.GetRefs().activeVideoMode = is80ColMode
-                                             ? static_cast<VideoOutput *> (m_host.GetRefs().text80)
-                                             : static_cast<VideoOutput *> (m_host.GetRefs().text40);
+        mode = is80Col ? static_cast<VideoOutput *> (refs.text80) : static_cast<VideoOutput *> (refs.text40);
     }
-    else if (!m_host.GetSoftSwitchMirror().hiresMode)
+    else if ((displayState & ScanlineSwitchTable::kHires) == 0)
     {
-        // Lo-res graphics
-        m_host.GetRefs().activeVideoMode = m_host.GetRefs().loRes;
+        mode = isDouble ? static_cast<VideoOutput *> (refs.doubleLoRes) : static_cast<VideoOutput *> (refs.loRes);
     }
     else
     {
-        // Hi-res graphics -- double hi-res needs DHIRES *and* 80COL together
-        // on the //e (FR-019, audit M8). Otherwise standard hi-res.
-        bool useDhr = doubleHiRes && is80ColMode;
-
-        m_host.GetRefs().activeVideoMode = useDhr
-                                             ? static_cast<VideoOutput *> (m_host.GetRefs().doubleHiRes)
-                                             : static_cast<VideoOutput *> (m_host.GetRefs().hiRes);
+        mode = isDouble ? static_cast<VideoOutput *> (refs.doubleHiRes) : static_cast<VideoOutput *> (refs.hiRes);
     }
 
-    // Pass page2 state to the active renderer
-    if (m_host.GetRefs().activeVideoMode != nullptr)
-    {
-        m_host.GetRefs().activeVideoMode->SetPage2 (m_host.GetSoftSwitchMirror().page2);
-    }
+    mode->SetPage2 ((displayState & ScanlineSwitchTable::kPage2) != 0);
 
-    // Keep text mode page2-aware for mixed-mode overlay rendering
-    m_host.GetRefs().text40->SetPage2 (m_host.GetSoftSwitchMirror().page2);
+    refs.text40->SetAltCharSet (altCharSet);
+    refs.text80->SetAltCharSet (altCharSet);
 
-    // Propagate ALTCHARSET to both text-mode renderers.
-    m_host.GetRefs().text40->SetAltCharSet (altCharSet);
-    m_host.GetRefs().text80->SetAltCharSet (altCharSet);
+    return mode;
 }
 
 
@@ -2273,11 +2420,11 @@ void MachineBuilder::WireParallelPrinter (const SlotConfig & slot, PrinterCard &
 
 
 
-    m_host.SetParallelCard (slot.slot, &card);
+    m_host.GetConnectors().SetParallelCard (slot.slot, &card);
 
     if (wanted && refs.printerRing == nullptr)
     {
-        hr = m_host.ConnectParallelPrinter (slot.slot, true);
+        hr = m_host.GetConnectors().ConnectParallelPrinter (slot.slot, true);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 }
@@ -2347,6 +2494,7 @@ void MachineBuilder::WireSuperSerialCard (const SlotConfig & slot, SuperSerialCa
     IGNORE_RETURN_VALUE (hr, S_OK);
 
     card.GetAcia().SetCpuClockHz (m_host.GetConfig().clockSpeed);
+    card.GetAcia().SetCommPort   ((Byte) slot.slot);
     refs.serialChips.push_back (&card.GetAcia());
 
     if (refs.superSerialCard == nullptr)
@@ -2354,7 +2502,7 @@ void MachineBuilder::WireSuperSerialCard (const SlotConfig & slot, SuperSerialCa
         refs.superSerialCard = &card;
     }
 
-    m_host.SetSerialPort (slot.slot, &card.GetAcia(), true);
+    m_host.GetConnectors().SetSerialPort (slot.slot, &card.GetAcia(), true);
     AttachSerialEndpoint (slot, card);
 }
 
@@ -2472,12 +2620,12 @@ void MachineBuilder::AttachSerialEndpoint (const SlotConfig & slot, SuperSerialC
         path   = slot.ports.front().path;
     }
 
-    hr = m_host.ConnectSerialPort (slot.slot, device, m_services.streamFactory,
+    hr = m_host.GetConnectors().ConnectSerialPort (slot.slot, device, m_services.streamFactory,
                                    (m_services.serialLog != nullptr) ? m_services.serialLog->get() : nullptr, path);
 
     if (FAILED (hr))
     {
-        card.SetAttachmentProblem (MachineHost::DescribeAttachmentFailure (device, path));
+        card.SetAttachmentProblem (MachineConnectors::DescribeAttachmentFailure (device, path));
     }
 }
 
@@ -2512,5 +2660,5 @@ void MachineBuilder::WireDisk2Roms (RomDevice & device, const SlotConfig & slot)
         sibling.clear();
     }
 
-    m_host.AddDisk2Roms (slot.slot, is13 ? sibling : current, is13 ? current : sibling, m_host.GetMmu() == nullptr ? &device : nullptr);
+    m_host.GetStorage().AddDisk2Roms (slot.slot, is13 ? sibling : current, is13 ? current : sibling, m_host.GetMmu() == nullptr ? &device : nullptr);
 }

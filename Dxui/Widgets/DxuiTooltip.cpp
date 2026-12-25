@@ -1,88 +1,39 @@
 #include "Pch.h"
 #include "Theme/DxuiTheme.h"
+#include "Theme/DxuiColor.h"
 
 #include "DxuiTooltip.h"
 #include "Window/DxuiHwndSource.h"
 #include "Window/DxuiPopupHost.h"
+#include "Core/DxuiPaneMetrics.h"
 #include "Core/DxuiSystemSettings.h"
 
 
 
 
-static constexpr float     s_kPadXDip         = 8.0f;
-static constexpr float     s_kPadYDip         = 4.0f;
-static constexpr float     s_kBorderDip       = 1.0f;
-
-//
-//  Text wider than this wraps onto additional lines instead of growing the
-//  balloon past the window edge.
-//
+static constexpr float     s_kPadXDip            = 8.0f;
+static constexpr float     s_kPadYDip            = 4.0f;
+static constexpr float     s_kBorderDip          = 1.0f;
 static constexpr int       s_kPointerGapDip      = 26;   // above the pointer, as Explorer places its tips
 static constexpr int       s_kPointerBelowGapDip = 4;    // below the pointer's arrow, when there is no room above
 
-//
-//  Fallback glyph metrics used to size the balloon when precise text
-//  measurement is unavailable (e.g. test mode, where the popup has no
-//  DWrite factory). Deliberately a little generous so text never clips.
-//
-static constexpr float     s_kEstCharWidthEm  = 0.62f;
-static constexpr float     s_kEstLineHeightEm = 1.4f;
-
-//
-//  A swatch is a square a little smaller than the text's height, set off
-//  from the text by a small gap.
-//
-static constexpr float     s_kSwatchEm        = 0.85f;
-static constexpr float     s_kSwatchGapDip    = 6.0f;
-
-//  A tip with swatches is not wrapped: each swatch sits beside one line, so
-//  a line must stay one line.
-static constexpr float     s_kMaxSwatchTextWidthDip = 2000.0f;
-
-//  A table's columns are set apart by this gap, and the table from the text
-//  above it by one blank line.
-static constexpr float     s_kTableGapDip     = 8.0f;
-static constexpr float     s_kTableTopLines   = 1.0f;
-
-//  A headed table's header row is set off from the rows under it by a rule
-//  centered in this gap.
-static constexpr float     s_kTableRuleGapDip = 6.0f;
-static constexpr float     s_kTableRuleDip    = 1.0f;
-
-//  A headed table's columns are set farther apart, with a rule between them.
-static constexpr float     s_kHeadedTableGapDip = 17.0f;
-
 
 
 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PaintHatch
+//  ~DxuiTooltip
 //
-//  Light, with dark diagonal stripes two pixels wide every four, a pixel
-//  at a time.
+//  Releases a balloon that is up. Its close callback refers to the
+//  tip, and the host would otherwise run it after the tip is freed, as when
+//  a tip is destroyed before the window that hosts its balloon.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DxuiTooltip::PaintHatch (IDxuiPainter & painter, float left, float top, float side)
+DxuiTooltip::~DxuiTooltip()
 {
-    int  count = (int) side;
-
-
-
-    painter.FillRect (left, top, side, side, DxuiTooltipSwatch::kHatchLight);
-
-    for (int y = 0; y < count; y++)
-    {
-        for (int x = 0; x < count; x++)
-        {
-            if ((x + y) % 4 < 2)
-            {
-                painter.FillRect (left + (float) x, top + (float) y, 1.0f, 1.0f, DxuiTooltipSwatch::kHatchDark);
-            }
-        }
-    }
+    ReleaseActivePopup();
 }
 
 
@@ -115,6 +66,133 @@ int DxuiTooltip::ComputeVisibleMs (size_t textLength, int systemMs)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ApplyVisualStudioLook
+//
+//  Visual Studio 2026's tip, measured at 125% on 2026-10-08: corners of
+//  8 pixels, 6.4 DIP; a one-pixel border with the 8- and 4-DIP padding
+//  inside it, which makes a one-line tip 32 pixels tall; and a shadow that
+//  reaches only a few pixels, 1 above, 3 to the sides and 6 below. Under
+//  the bottom edge it is 14% black on a dark theme, fitted at 150%, and
+//  about half that on a light one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTooltip::ApplyVisualStudioLook()
+{
+    constexpr float     kCornerDip       = 6.4f;
+    constexpr float     kShadowBlurDip   = 4.0f;
+    constexpr float     kShadowOffsetDip = 2.0f;
+    constexpr float     kShadowInsetDip  = 1.0f;
+    constexpr float     kShadowOnDark    = 0.14f;
+    constexpr float     kShadowOnLight   = 0.075f;
+    DxuiShadow::Style   onDark           = { kShadowBlurDip, kShadowOffsetDip, kShadowInsetDip, kShadowOnDark  };
+    DxuiShadow::Style   onLight          = { kShadowBlurDip, kShadowOffsetDip, kShadowInsetDip, kShadowOnLight };
+
+
+
+    SetCornerRadiusDip (kCornerDip);
+    SetWholePixelFrame (true);
+    SetShadow          (onDark, onLight);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetBorderPx
+//
+//  A whole-pixel frame's border is a pane's outline: one DIP rounded to whole
+//  pixels, never less than one. The default is one DIP as it falls.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float DxuiTooltip::GetBorderPx() const
+{
+    return m_isWholePixelFrame ? (float) DxuiPaneMetrics::GetLinePx (m_scaler) : m_scaler.ToPxf (s_kBorderDip);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetPadXPx
+//
+//  From the balloon's left edge to its text. A whole-pixel frame measures
+//  the padding inside its border, in whole pixels, so the text starts on a
+//  pixel; the default draws its border inside the padding.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float DxuiTooltip::GetPadXPx() const
+{
+    return m_isWholePixelFrame ? GetBorderPx() + (float) m_scaler.ToPx ((int) s_kPadXDip) : m_scaler.ToPxf (s_kPadXDip);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetPadYPx
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float DxuiTooltip::GetPadYPx() const
+{
+    return m_isWholePixelFrame ? GetBorderPx() + (float) m_scaler.ToPx ((int) s_kPadYDip) : m_scaler.ToPxf (s_kPadYDip);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetCornerRadiusPx
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float DxuiTooltip::GetCornerRadiusPx() const
+{
+    float  radius = m_scaler.ToPxf (m_cornerDip);
+
+
+
+    return m_isWholePixelFrame ? (float) std::lround (radius) : radius;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetShadow
+//
+//  The shadow for the fill the theme gives: a light tip's is the lighter.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const DxuiShadow::Style & DxuiTooltip::GetShadow() const
+{
+    constexpr float  kLightLuminance = 0.5f;
+
+
+
+    return (DxuiColor::ComputeRelativeLuminance (m_bgArgb) > kLightLuminance) ? m_shadowOnLight : m_shadowOnDark;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MeasurePointerExtent
 //
 //  The rows of the current pointer's image that draw anything, measured from
@@ -131,7 +209,7 @@ DxuiTooltip::PointerExtent DxuiTooltip::MeasurePointerExtent()
     constexpr WORD        kBitsPerPixel = 32;
     constexpr uint32_t    kRgbMask      = 0x00FFFFFFu;
     HRESULT               hr            = S_OK;
-    PointerExtent         extent        = { 0, GetSystemMetrics (SM_CYCURSOR) };
+    PointerExtent         extent        = { 0, DxuiSystemSettings::Instance().GetCursorHeightPx() };
     CURSORINFO            cursor        = { sizeof (cursor) };
     ICONINFO              icon          = {};
     BITMAP                mask          = {};
@@ -251,10 +329,10 @@ RECT DxuiTooltip::MakePointerClearAnchor (const RECT & anchor, const PointerExte
 //  GetPlacementAnchor
 //
 //  A hover tip sits by the pointer, as the system's own tips do: below the
-//  pointer's image from where it rests, or above where below would leave the
-//  screen. Placed against its control instead, a tip lined up flush with the
-//  control's edge, away from where the user was looking. A timed notice
-//  keeps its anchor, since the pointer may be captured while it shows.
+//  pointer's image from where it rests, or above where below would run off
+//  the screen. Placed against its control instead, a tip lined up flush with
+//  the control's edge, away from where the user was looking. A timed notice
+//  and a tip stacked under another are placed against their anchor.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -263,17 +341,39 @@ RECT DxuiTooltip::GetPlacementAnchor() const
     RECT   anchor  = m_anchor;
     POINT  pointer = {};
     HWND   owner   = (m_popupHost != nullptr) ? m_popupHost->GetHwnd() : nullptr;
+    float  widthPx = 0.0f;
+    float  tallPx  = 0.0f;
+    LONG   boxW    = 0;
+    LONG   left    = 0;
 
 
 
-    if (m_isPointerTip && !m_isBelowPointer && m_pfnLocatePointer != nullptr && m_pfnLocatePointer (owner, pointer))
+    //  A balloon held to a span is placed against an anchor as wide as it is,
+    //  centered on the anchor's, then moved in to fit.
+    if (!m_isPointerTip && m_hasSpan && MeasureBoxPx (widthPx, tallPx, m_spanText))
+    {
+        boxW = (LONG) std::ceil (widthPx);
+        left = (anchor.left + anchor.right) / 2 - boxW / 2;
+        left = std::max (m_spanLeft, std::min (left, m_spanRight - boxW));
+
+        return RECT { left, anchor.top, left + boxW, anchor.bottom };
+    }
+
+    if (!m_isPointerTip)
+    {
+        return anchor;
+    }
+
+    if (m_pfnLocatePointer != nullptr && m_pfnLocatePointer (owner, pointer))
     {
         anchor = { pointer.x, pointer.y, pointer.x + 1, pointer.y + 1 };
     }
 
-    if (m_isPointerTip && m_pfnMeasurePointer != nullptr)
+    //  The pointer's image is read once when the tip comes up, not on every
+    //  move it follows.
+    if (m_pfnMeasurePointer != nullptr)
     {
-        anchor = MakePointerClearAnchor (anchor, m_pfnMeasurePointer(), m_scaler.ToPx (kPointerGapDip));
+        anchor = MakePointerClearAnchor (anchor, m_hasPointerExtent ? m_pointerExtent : m_pfnMeasurePointer(), m_scaler.ToPx (kPointerGapDip));
     }
 
     return anchor;
@@ -291,7 +391,7 @@ RECT DxuiTooltip::GetPlacementAnchor() const
 
 bool DxuiTooltip::LocatePointer (HWND owner, POINT & outClientPx)
 {
-    bool  isFound = GetCursorPos (&outClientPx) != FALSE;
+    bool  isFound = DxuiInputState::GetCursorPos (&outClientPx) != FALSE;
 
 
 
@@ -309,62 +409,15 @@ bool DxuiTooltip::LocatePointer (HWND owner, POINT & outClientPx)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  IsAppActive
+//  GetHoverHideAtMs
 //
-//  With no foreground window, as during a switch between windows, the app
-//  counts as active.
+//  Zero, for no hide time, unless SetHasLifetime turned the lifetime on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DxuiTooltip::IsAppActive()
+int64_t DxuiTooltip::GetHoverHideAtMs (int64_t nowMs) const
 {
-    HWND   foreground = GetForegroundWindow();
-    DWORD  processId  = 0;
-
-
-
-    if (foreground != nullptr)
-    {
-        GetWindowThreadProcessId (foreground, &processId);
-    }
-
-    return foreground == nullptr || processId == GetCurrentProcessId();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  IsAllowed
-//
-//  Whether a hover tip may be up: while a window of this app is in the
-//  foreground, as the system's tips are. A tip below the pointer, such as a
-//  map cell's, is also allowed while the pointer is over its owner window,
-//  so pointing at the window without clicking it first has the tip.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool DxuiTooltip::IsAllowed (bool isBelowPointer) const
-{
-    POINT  cursor = {};
-    HWND   under  = nullptr;
-    HWND   owner  = (m_popupHost != nullptr) ? GetAncestor (m_popupHost->GetHwnd(), GA_ROOT) : nullptr;
-
-
-
-    if (m_pfnIsActive == nullptr || m_pfnIsActive())
-    {
-        return true;
-    }
-
-    if (isBelowPointer && owner != nullptr && GetCursorPos (&cursor))
-    {
-        under = WindowFromPoint (cursor);
-    }
-
-    return under != nullptr && GetAncestor (under, GA_ROOT) == owner;
+    return m_hasLifetime ? nowMs + ComputeVisibleMs (m_text.size(), GetSystemVisibleMs()) : 0;
 }
 
 
@@ -379,7 +432,7 @@ bool DxuiTooltip::IsAllowed (bool isBelowPointer) const
 
 int DxuiTooltip::GetSystemVisibleMs()
 {
-    UINT  doubleClickMs = GetDoubleClickTime();
+    UINT  doubleClickMs = (UINT) DxuiSystemSettings::Instance().GetDoubleClickMs();
 
 
 
@@ -398,31 +451,49 @@ int DxuiTooltip::GetSystemVisibleMs()
 //  the tooltip is already up over a different anchor, swap text +
 //  anchor instantly.
 //
+//  ONLY FROM A TIP THAT WAITED ITS OWN DWELL. An instant tip -- the heat
+//  map's, which follows the pointer across the map -- is up the moment the
+//  pointer enters the map, so swapping from it made every control beside the
+//  map show its tip at once: the Skip unchanged writes toggle above it had no
+//  delay at all. That tip goes, and this one waits as though none were up.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-void DxuiTooltip::RequestShow (const RECT & anchor, const std::wstring & text, int64_t nowMs)
+void DxuiTooltip::RequestShow (const RECT & anchor, const std::wstring & text, int64_t nowMs, bool isAtPointer)
 {
-    m_isInstant     = false;
-    m_isPointerTip  = true;
-    m_isBelowPointer = false;
-    m_placement     = DxuiPopupPlacement::Below;
+    bool  wasAtPointer = m_isPointerTip;
+    bool  wasInstant   = m_isInstant;
+
+
+
+    m_isInstant        = false;
+    m_isPendingInstant = false;
+    m_isNextPointerTip = isAtPointer;
+
+    if (m_visible && wasInstant)
+    {
+        HideImmediate();
+    }
 
     if (m_visible)
     {
-        bool  changed = (text != m_text) ||
-                        anchor.left   != m_anchor.left  ||
-                        anchor.top    != m_anchor.top   ||
-                        anchor.right  != m_anchor.right ||
-                        anchor.bottom != m_anchor.bottom;
+        bool  isNewText = text != m_text;
+        bool  isNewLook = IsNewLook();
+        bool  changed   = wasAtPointer != isAtPointer || isNewText || isNewLook ||
+                          anchor.left   != m_anchor.left  ||
+                          anchor.top    != m_anchor.top   ||
+                          anchor.right  != m_anchor.right ||
+                          anchor.bottom != m_anchor.bottom;
 
-        m_anchor = anchor;
-        m_text   = text;
+        m_anchor       = anchor;
+        m_text         = text;
+        m_isPointerTip = isAtPointer;
 
         //  The pointer is back on the control: a tip with a link that was
         //  about to go stays up.
         if (!changed && !m_linkText.empty())
         {
-            m_hideAtMs = GetHideAtMs (nowMs);
+            m_hideAtMs = GetHoverHideAtMs (nowMs);
         }
 
         // THE DEADLINE SURVIVES A RE-REQUEST for the same tip. Consumers
@@ -446,11 +517,26 @@ void DxuiTooltip::RequestShow (const RECT & anchor, const std::wstring & text, i
             return;
         }
 
-        if ((changed || m_isSwatchChanged) && m_popupHost != nullptr)
+        //  A balloon already up takes the new anchor and text in place: sized
+        //  and drawn again only for new text or colors, and only moved for a
+        //  new anchor, so a pointer crossing from part to part of a view does
+        //  not close one window and open another, which flickered.
+        if (changed && m_popupHost != nullptr && m_activePopup != nullptr && wasAtPointer == isAtPointer)
         {
-            m_hideAtMs = GetHideAtMs (nowMs);
+            m_hideAtMs = isNewText ? GetHoverHideAtMs (nowMs) : m_hideAtMs;
 
-            UpdatePopup();
+            TakeLook();
+            MovePopup (isNewText || isNewLook);
+            return;
+        }
+
+        if (changed && m_popupHost != nullptr)
+        {
+            m_hideAtMs = GetHoverHideAtMs (nowMs);
+
+            MeasurePointerForPlacement();
+            ReleaseActivePopup();
+            ShowPopup();
         }
 
         return;
@@ -477,13 +563,90 @@ void DxuiTooltip::RequestShow (const RECT & anchor, const std::wstring & text, i
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  RequestShowNow
+//  RequestShowFollowing
+//
+//  A tip already following the pointer moves with it. Otherwise the request
+//  waits the open dwell, its clock running on while the pointer moves, and the tip
+//  that comes up then follows the pointer as RequestShowNow's does.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DxuiTooltip::RequestShowNow (const RECT & anchor, const std::wstring & text, int64_t nowMs)
+void DxuiTooltip::RequestShowFollowing (const RECT & anchor, const std::wstring & text, int64_t nowMs)
 {
-    ShowNow (anchor, text, nowMs, false);
+    if (m_visible && !m_fadingOut && m_isInstant)
+    {
+        RequestShowNow (anchor, text, nowMs);
+        return;
+    }
+
+    m_pendingAnchor = anchor;
+    m_pendingText   = text;
+
+    if (m_pending && m_isPendingInstant)
+    {
+        return;
+    }
+
+    if (m_visible)
+    {
+        HideImmediate();
+    }
+
+    m_isPendingInstant = true;
+    m_isNextPointerTip = true;
+    m_pending          = true;
+    m_showAtMs         = nowMs + (int64_t) m_dwellOpenMs;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MeasurePointerForPlacement
+//
+//  The pointer's image, read once as a tip comes up.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTooltip::MeasurePointerForPlacement()
+{
+    m_hasPointerExtent = false;
+
+    if (m_pfnMeasurePointer != nullptr)
+    {
+        m_pointerExtent    = m_pfnMeasurePointer();
+        m_hasPointerExtent = true;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetSwatches
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTooltip::SetSwatches (const std::vector<DxuiTooltipSwatch> & swatches)
+{
+    std::vector<uint32_t>  argbs;
+
+
+
+    for (const DxuiTooltipSwatch & swatch : swatches)
+    {
+        if (swatch.line >= 0)
+        {
+            argbs.resize ((std::max) (argbs.size(), (size_t) swatch.line + 1), 0);
+            argbs[(size_t) swatch.line] = swatch.argb;
+        }
+    }
+
+    SetLineSwatches (std::move (argbs));
 }
 
 
@@ -498,7 +661,8 @@ void DxuiTooltip::RequestShowNow (const RECT & anchor, const std::wstring & text
 
 void DxuiTooltip::RequestShowNowBelowPointer (POINT pointerPx, const std::wstring & text, int64_t nowMs)
 {
-    ShowNow (RECT { pointerPx.x, pointerPx.y, pointerPx.x + 1, pointerPx.y + 1 }, text, nowMs, true);
+    SetPlacement   (DxuiPopupPlacement::Below);
+    RequestShowNow (RECT { pointerPx.x, pointerPx.y, pointerPx.x + 1, pointerPx.y + 1 }, text, nowMs);
 }
 
 
@@ -507,38 +671,106 @@ void DxuiTooltip::RequestShowNowBelowPointer (POINT pointerPx, const std::wstrin
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ShowNow
+//  RequestShowNow
 //
-//  The tip is put up on the request itself. A repeat for the same anchor,
-//  text and placement has no effect, so the tip and its deadline stay, as
-//  with RequestShow; a new request replaces the tip at once and starts a new
-//  lifetime. A tip that isn't allowed, as Tick would hide it, isn't put up:
-//  put up again at each move, the tip blinked on and off.
+//  Shown on the request itself. A repeat for the same anchor and text keeps
+//  the tip and its deadline, as RequestShow's does.
+//
+//  A TIP ALREADY FOLLOWING THE POINTER IS MOVED, NOT RAISED AGAIN. Hiding the
+//  balloon and showing a new one at every cell the pointer crossed made the
+//  tip flicker from place to place; the one window that is up moves to the
+//  new anchor instead, with its text replaced in place. New text starts its
+//  own lifetime; the same text moved along keeps the one it has.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DxuiTooltip::ShowNow (const RECT & anchor, const std::wstring & text, int64_t nowMs, bool isBelowPointer)
+void DxuiTooltip::RequestShowNow (const RECT & anchor, const std::wstring & text, int64_t nowMs)
 {
-    bool  isSame     = IsShown() && !m_fadingOut && !m_isSwatchChanged && isBelowPointer == m_isBelowPointer && text == m_text && EqualRect (&anchor, &m_anchor) != FALSE;
-    bool  isAllowed  = IsAllowed (isBelowPointer);
+    bool  isUp      = m_visible && !m_fadingOut && m_isInstant;
+    bool  isNewLook = IsNewLook();
+    bool  isSame    = isUp && !isNewLook && text == m_text && EqualRect (&anchor, &m_anchor) != FALSE;
+    bool  isMoved   = isUp && m_activePopup != nullptr;
+    bool  isNew     = text != m_text;
 
 
 
-    if (!isSame && isAllowed)
+    //  A tip Tick would hide at once isn't put up: put up again at each move,
+    //  it blinked on and off.
+    if (isSame || (m_pfnIsActive != nullptr && !m_pfnIsActive()))
     {
-        m_anchor        = anchor;
-        m_text          = text;
-        m_pending       = false;
-        m_visible       = true;
-        m_fadingOut     = false;
-        m_isInstant     = true;
-        m_isPointerTip  = true;
-        m_isBelowPointer = isBelowPointer;
-        m_placement     = DxuiPopupPlacement::Below;
-        m_hideAtMs      = GetHideAtMs (nowMs);
-
-        UpdatePopup();
+        return;
     }
+
+    m_anchor           = anchor;
+    m_text             = text;
+    m_pending          = false;
+    m_isPendingInstant = false;
+    m_visible          = true;
+    m_fadingOut        = false;
+    m_isInstant        = true;
+
+    if (!isUp || isNew)
+    {
+        m_hideAtMs = GetHoverHideAtMs (nowMs);
+    }
+
+    if (isMoved)
+    {
+        TakeLook();
+        MovePopup (isNew || isNewLook);
+        return;
+    }
+
+    m_instantMaxPx = {};
+    m_isPointerTip = true;
+
+    MeasurePointerForPlacement();
+    ReleaseActivePopup();
+    ShowPopup();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShowAt
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTooltip::ShowAt (const RECT & anchor, const std::wstring & text)
+{
+    bool  isUp  = m_visible && !m_fadingOut && !m_isPointerTip && m_activePopup != nullptr;
+    bool  isNew = text != m_text;
+
+
+
+    if (isUp && !isNew && EqualRect (&anchor, &m_anchor) != FALSE)
+    {
+        return;
+    }
+
+    m_anchor       = anchor;
+    m_text         = text;
+    m_pending      = false;
+    m_visible      = true;
+    m_fadingOut    = false;
+    m_isInstant    = true;
+    m_isPointerTip = false;
+    m_hideAtMs     = 0;
+
+    if (isUp)
+    {
+        isNew = isNew || IsNewLook();
+
+        TakeLook();
+        MovePopup (isNew);
+        return;
+    }
+
+    ReleaseActivePopup();
+    ShowPopup();
 }
 
 
@@ -554,26 +786,25 @@ void DxuiTooltip::ShowNow (const RECT & anchor, const std::wstring & text, int64
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DxuiTooltip::ShowTimed (const RECT & anchor, const std::wstring & text, int64_t nowMs, int durationMs, DxuiPopupPlacement placement)
+void DxuiTooltip::ShowTimed (const RECT & anchor, const std::wstring & text, int64_t nowMs, int durationMs)
 {
     bool  changed = !m_visible || m_fadingOut || text != m_text;
 
 
 
-    m_fadingOut = false;
-    m_placement = placement;
-    m_anchor    = anchor;
-    m_text      = text;
-    m_pending   = false;
-    m_visible   = true;
-    m_isInstant     = false;
-    m_isPointerTip  = false;
-    m_isBelowPointer = false;
-    m_hideAtMs      = nowMs + (int64_t) durationMs;
+    m_fadingOut    = false;
+    m_anchor       = anchor;
+    m_text         = text;
+    m_pending      = false;
+    m_visible      = true;
+    m_isInstant    = false;
+    m_isPointerTip = false;
+    m_hideAtMs     = nowMs + (int64_t) durationMs;
 
-    if (m_popupHost != nullptr && (changed || m_isSwatchChanged || m_activePopup == nullptr))
+    if (m_popupHost != nullptr && (changed || m_activePopup == nullptr))
     {
-        UpdatePopup();
+        ReleaseActivePopup();
+        ShowPopup();
     }
 }
 
@@ -606,16 +837,56 @@ void DxuiTooltip::RequestHide (int64_t nowMs)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  IsPointerOverApp
+//
+//  Whether the window under the pointer is one of this process's. A test of
+//  the app in front hid every tip while the user hovered the debugger with
+//  another app in front, and closed the instant ones a frame after they
+//  opened.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiTooltip::IsPointerOverApp()
+{
+    POINT  pointer   = {};
+    HWND   under     = nullptr;
+    DWORD  processId = 0;
+
+
+
+    if (DxuiInputState::GetCursorPos (&pointer) == FALSE)
+    {
+        return true;
+    }
+
+    under = DxuiDisplay::Get().WindowFromPoint (pointer);
+
+    if (under == nullptr)
+    {
+        return false;
+    }
+
+    GetWindowThreadProcessId (under, &processId);
+    return processId == GetCurrentProcessId();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Tick
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DxuiTooltip::Tick (int64_t nowMs)
 {
-    //  A hover tip is hidden when another app is in the foreground, since the
-    //  app's windows then get no pointer messages to dismiss it. A timed notice
-    //  ends at its set time.
-    if (m_isPointerTip && (m_pending || m_visible) && !IsAllowed (m_isBelowPointer))
+    //  A hover tip is hidden once the pointer is over another app's window,
+    //  such as one brought over this one, since this app's windows get no
+    //  pointer messages to dismiss it then. A timed notice ends at its set
+    //  time.
+    if (m_isPointerTip && (m_pending || m_visible) && m_pfnIsActive != nullptr && !m_pfnIsActive())
     {
         m_pending = false;
         FinishHide();
@@ -623,15 +894,23 @@ void DxuiTooltip::Tick (int64_t nowMs)
 
     if (m_pending && nowMs >= m_showAtMs)
     {
-        m_anchor   = m_pendingAnchor;
-        m_text     = m_pendingText;
-        m_visible  = true;
-        m_pending  = false;
+        m_anchor           = m_pendingAnchor;
+        m_text             = m_pendingText;
+        m_visible          = true;
+        m_pending          = false;
+        m_isPointerTip     = m_isNextPointerTip;
+        m_isInstant        = m_isPendingInstant;
+        m_isPendingInstant = false;
 
-        // A hover tip has no hide time unless SetHasLifetime turned that on. A
-        // caller that captures the pointer calls HideImmediate as the capture
-        // starts, since no later move dismisses the tip.
-        m_hideAtMs = GetHideAtMs (nowMs);
+        MeasurePointerForPlacement();
+
+        // A hover tip has no hide time unless SetHasLifetime turned that on.
+        // With one, a consumer that requests the tip again on every frame
+        // closed it at the deadline and opened it again a dwell later, with
+        // the pointer at rest. A caller that captures the pointer calls
+        // HideImmediate as the capture starts, since no later move dismisses
+        // the tip.
+        m_hideAtMs = GetHoverHideAtMs (nowMs);
 
         ShowPopup();
 
@@ -659,6 +938,8 @@ void DxuiTooltip::Tick (int64_t nowMs)
         }
     }
 
+    GrowIfTooSmall();
+
     // Drive whatever animation is running. AdvanceReveal reports false when
     // nothing is, which is the ordinary case, so the fade-out completion is
     // read only while one was actually started.
@@ -685,6 +966,7 @@ void DxuiTooltip::Tick (int64_t nowMs)
 
 void DxuiTooltip::FinishHide()
 {
+    m_instantMaxPx = {};
     m_visible   = false;
     m_fadingOut = false;
     m_hideAtMs  = 0;
@@ -705,12 +987,51 @@ void DxuiTooltip::FinishHide()
 
 void DxuiTooltip::HideImmediate()
 {
-    m_pending  = false;
-    m_visible  = false;
-    m_hideAtMs = 0;
+    m_instantMaxPx = {};
+    m_pending   = false;
+    m_visible   = false;
+    m_fadingOut = false;
+    m_hideAtMs  = 0;
     m_text.clear();
 
     ReleaseActivePopup();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExtendVisible
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTooltip::ExtendVisible (int64_t atMs)
+{
+    if (m_visible && !m_fadingOut)
+    {
+        m_hideAtMs = std::max (m_hideAtMs, atMs);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsOnPopup
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiTooltip::IsOnPopup (POINT screenPt) const
+{
+    RECT  rect = {};
+
+
+
+    return m_activePopup != nullptr && m_activePopup->GetHwnd() != nullptr && GetWindowRect (m_activePopup->GetHwnd(), &rect) && PtInRect (&rect, screenPt);
 }
 
 
@@ -744,8 +1065,11 @@ void DxuiTooltip::HideImmediate()
 void DxuiTooltip::ShowPopup()
 {
     DxuiPopupHost::ShowParams  showParams;
+    HWND                       owner    = nullptr;
     HRESULT                    hr       = S_OK;
     bool                       shows    = false;
+    float                      widthPx  = 0.0f;
+    float                      heightPx = 0.0f;
 
 
 
@@ -755,11 +1079,26 @@ void DxuiTooltip::ShowPopup()
     // then this function may have just acquired one.
     shows = (m_popupHost != nullptr && m_activePopup == nullptr && !m_text.empty());
 
+    //  The look this tip is drawn with, with a popup or, without a host, in
+    //  the window by Paint.
+    if (m_activePopup == nullptr)
+    {
+        TakeLook();
+    }
+
+    //  A new tip ends any fade-out the last one began, which would otherwise
+    //  hide this one as its fade-in ends.
+    if (shows)
+    {
+        m_fadingOut = false;
+    }
+
     if (shows)
     {
         // The tooltip's DPI follows its host window.
         m_scaler = m_popupHost->GetScaler();
 
+        owner         = m_popupHost->GetHwnd();
         m_activePopup = m_popupHost->AcquirePopup();
 
         // The pool can be exhausted, leaving no balloon to fill in.
@@ -768,28 +1107,33 @@ void DxuiTooltip::ShowPopup()
 
     if (shows)
     {
-        MeasureBox (showParams.anchorRectScreen, showParams.sizeDip);
+        TakeLook();
 
-        showParams.ownerHwnd        = m_popupHost->GetHwnd();
+        showParams.ownerHwnd        = owner;
+        showParams.anchorRectScreen = GetScreenAnchor();
         showParams.placement        = m_placement;
 
         //  An anchor as wide as the tip, centered on the pointer and spanning
-        //  the pointer's height, so above it the tip clears the pointer's
+        //  the pointer's own height, so above it the tip clears the pointer's
         //  tip and below it clears the arrow. With a pointer offset, the tip
-        //  starts that far right of the pointer instead. The host moves it
-        //  onto the monitor.
-        if (m_followPointer && m_isPointerTip && !m_isBelowPointer)
+        //  starts that far right of the pointer instead. The host keeps it on
+        //  the monitor.
+        if (m_followPointer)
         {
             POINT  pointer = {};
-            int    boxWPx  = MulDiv (showParams.sizeDip.cx, (int) m_scaler.GetDpi(), (int) DxuiDpiScaler::kBaseDpi);
             int    gap     = m_scaler.ToPx (s_kPointerGapDip);
-            int    below   = GetSystemMetrics (SM_CYCURSOR) / 2;
-            int    halfW   = (m_pointerOffsetDip > 0) ? -m_scaler.ToPx (m_pointerOffsetDip) : boxWPx / 2;
-            BOOL   got     = GetCursorPos (&pointer);
+            int    below   = DxuiSystemSettings::Instance().GetCursorHeightPx() / 2;
+            int    boxW    = 0;
+            int    halfW   = 0;
+            BOOL   got     = DxuiInputState::GetCursorPos (&pointer);
 
             IGNORE_RETURN_VALUE (got, TRUE);
 
-            showParams.anchorRectScreen = { pointer.x - halfW, pointer.y - gap, pointer.x - halfW + boxWPx, pointer.y + below + m_scaler.ToPx (s_kPointerBelowGapDip) };
+            MeasureBoxPx (widthPx, heightPx);
+            boxW  = (int) std::ceil (widthPx);
+            halfW = (m_pointerOffsetDip > 0) ? -m_scaler.ToPx (m_pointerOffsetDip) : boxW / 2;
+
+            showParams.anchorRectScreen = { pointer.x - halfW, pointer.y - gap, pointer.x - halfW + boxW, pointer.y + below + m_scaler.ToPx (s_kPointerBelowGapDip) };
             showParams.placement        = DxuiPopupPlacement::Above;
         }
 
@@ -797,7 +1141,19 @@ void DxuiTooltip::ShowPopup()
         showParams.dismiss          = DxuiPopupDismiss::Manual;
         showParams.input            = DxuiPopupInput::PassThrough;
         showParams.shadow           = true;
+        showParams.shadowStyle      = GetShadow();
+        showParams.cornerRadiusPx   = GetCornerRadiusPx();
+        showParams.sizeDip          = MeasureBoxDip();
         showParams.backgroundArgb   = m_bgArgb;
+
+        //  A whole-pixel frame is sized to the pixel, which whole DIPs cannot
+        //  always give.
+        if (m_isWholePixelFrame)
+        {
+            MeasureBoxPx (widthPx, heightPx);
+
+            showParams.sizePx = SIZE { (LONG) std::ceil (widthPx), (LONG) std::ceil (heightPx) };
+        }
 
         // A tip fades in rather than appearing. Same switch the menus read,
         // so turning menu animation off turns this off with it. An instant
@@ -816,10 +1172,10 @@ void DxuiTooltip::ShowPopup()
             showParams.onClickInside   = [this] (POINT localPx) { OnPopupClick (localPx); };
         }
 
-        //  When the host closes the balloon on its own, as when another popup
+        //  When the host closes the balloon itself, as when another popup
         //  takes its place, the tip is marked hidden, so the next request
-        //  opens it again. A balloon this tip releases is no longer the active
-        //  one by the time it closes.
+        //  opens it again. A balloon this tip released is no longer the
+        //  active one by the time it closes.
         showParams.onClosed         = [this, popup = m_activePopup] ()
         {
             if (m_activePopup == popup)
@@ -836,54 +1192,15 @@ void DxuiTooltip::ShowPopup()
             m_popupHost->ReleasePopup (m_activePopup);
             m_activePopup = nullptr;
         }
+        else
+        {
+            m_showCount++;
+        }
 
         //  A new balloon replaces one that was fading out.
         m_fadingOut = false;
         AssertPopupShown();
     }
-
-    m_isSwatchChanged = false;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  UpdatePopup
-//
-//  The balloon already up is updated in place with the new text, anchor or
-//  swatch, so a tip that follows the pointer does not blink at each change. A
-//  balloon fading out, or one that fails to update, is replaced by a new one.
-//  The popup's own fade state is tested, since a request clears m_fadingOut
-//  before this runs; updated in place, a fading balloon ended its fade open
-//  and invisible, and every later tip went to it unseen.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DxuiTooltip::UpdatePopup()
-{
-    HRESULT  hr      = E_FAIL;
-    RECT     anchor  = {};
-    SIZE     sizeDip = {};
-
-
-
-    if (m_activePopup != nullptr && !m_fadingOut && !m_activePopup->IsFadingOut() && !m_text.empty())
-    {
-        MeasureBox (anchor, sizeDip);
-        hr = m_activePopup->Update (anchor, sizeDip);
-        AssertPopupShown();
-    }
-
-    if (FAILED (hr))
-    {
-        ReleaseActivePopup();
-        ShowPopup();
-    }
-
-    m_isSwatchChanged = false;
 }
 
 
@@ -894,9 +1211,9 @@ void DxuiTooltip::UpdatePopup()
 //
 //  AssertPopupShown
 //
-//  Debug builds only. Asserts that a balloon just opened or updated is on
-//  screen: visible, not fading out, and above its owner window in the
-//  z-order. A test-mode popup has no window and is not checked.
+//  Debug builds only. Asserts that a balloon just opened or moved is on
+//  screen: visible or about to be shown from the message loop, not fading
+//  out, and above its owner window in the z-order. A test-mode popup has no window and is not checked.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -913,8 +1230,9 @@ void DxuiTooltip::AssertPopupShown() const
 
     BAIL_OUT_IF (hwnd == nullptr || owner == nullptr, S_OK);
 
-    isUp = IsWindowVisible (hwnd) != FALSE && !m_activePopup->IsFadingOut();
+    isUp = (IsWindowVisible (hwnd) != FALSE || m_activePopup->IsShowPending()) && !m_activePopup->IsFadingOut();
     CBRA (isUp);
+    BAIL_OUT_IF (m_activePopup->IsShowPending(), S_OK);
 
     //  The owner comes after the balloon in the z-order.
     while (next != nullptr && next != owner)
@@ -935,322 +1253,622 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MeasureBox
+//  NoteIfTooSmall
 //
-//  The balloon's size in DIPs and the anchor in screen pixels, for the
-//  active popup.
-//
-//  Text is measured on the pooled popup's own text renderer BEFORE Show builds
-//  the swap chain, so the balloon is created at the right size rather than
-//  resized after appearing. When that renderer is unavailable -- test mode has
-//  no device -- it falls back to a glyph-count estimate, so placement logic
-//  stays testable without a GPU. Swatches take a column of their own before
-//  the text.
+//  Only a measurement counts: an estimate made without a renderer is not
+//  a reason to resize. The balloon is only ever grown, so a balloon drawn
+//  again at its new size is never noted again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DxuiTooltip::MeasureBox (RECT & outAnchorScreen, SIZE & outSizeDip)
+void DxuiTooltip::NoteIfTooSmall (IDxuiTextRenderer & text, float widthPx, float heightPx) const
 {
-    HRESULT  hr       = S_OK;
-    RECT     anchor   = GetPlacementAnchor();
-    POINT    topLeft  = { anchor.left,  anchor.top };
-    POINT    botRight = { anchor.right, anchor.bottom };
-    HWND     owner    = m_popupHost->GetHwnd();
-    UINT     dpi      = m_popupHost->GetScaler().GetDpi();
-    float    fontPx   = m_scaler.ToPxf (m_fontDip);
-    float    maxWPx   = m_scaler.ToPxf ((m_swatches.empty() && m_lineArgbs.empty()) ? m_maxTextWidthDip : s_kMaxSwatchTextWidthDip);
-    float    padXPx   = m_scaler.ToPxf (s_kPadXDip);
-    float    padYPx   = m_scaler.ToPxf (s_kPadYDip);
-    float    textWPx  = 0.0f;
-    float    textHPx  = 0.0f;
-    float    lineWPx  = 0.0f;
-    float    boxWPx   = 0.0f;
-    float    boxHPx   = 0.0f;
+    float  neededW = 0.0f;
+    float  neededH = 0.0f;
+
+
+
+    if (!MeasureBoxPx (neededW, neededH, &text))
+    {
+        return;
+    }
+
+    neededW = std::ceil (neededW);
+    neededH = std::ceil (neededH);
+
+    if (neededW <= widthPx && neededH <= heightPx)
+    {
+        return;
+    }
+
+    m_neededPx   = SIZE { (LONG) std::max (neededW, widthPx), (LONG) std::max (neededH, heightPx) };
+    m_isTooSmall = true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GrowIfTooSmall
+//
+//  Moved to the anchor it was placed against, at the size measured, so a tip
+//  placed by the pointer stays by the pointer.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTooltip::GrowIfTooSmall()
+{
+    HRESULT  hr = S_OK;
+
+
+
+    if (!m_isTooSmall)
+    {
+        return;
+    }
+
+    m_isTooSmall = false;
+
+    if (m_activePopup == nullptr)
+    {
+        return;
+    }
+
+    hr = m_activePopup->MoveToPx (m_activePopup->GetParams().anchorRectScreen, m_neededPx);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MeasureBoxPx
+//
+//  The balloon's size for the current text, in pixels: the text, rounded up
+//  to whole pixels, and the padding on each side.
+//
+//  MEASURED IN THE PIXELS IT WILL BE DRAWN IN, not in DIPs. RenderPopup draws
+//  at the DPI-scaled font, and a string's width at that size is not its width
+//  at 96 DPI scaled up -- hinting rounds each glyph. A balloon sized from the
+//  DIP measurement therefore came out a hair narrow, which is all DWrite needs
+//  to wrap at the last break opportunity and hide a trailing glyph on a second
+//  line the balloon has no room for. "Power-cycle the Apple //e" lost its "e"
+//  that way, to the break after the slashes.
+//
+//  The pooled popup's renderer is bound at 96 DPI, so its logical units ARE
+//  pixels and it measures whatever size it is handed. If it is unavailable
+//  (test mode) the size falls back to a glyph-count estimate wrapped the same
+//  way.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiTooltip::MeasureBoxPx (
+    float              & widthPx,
+    float              & heightPx,
+    IDxuiTextRenderer  * text) const
+{
+    HRESULT                   hr         = S_OK;
+    DxuiTooltipBody           body       = GetShownBody();
+    float                     fontPx     = body.GetFontPx();
+    float                     maxWPx     = m_scaler.ToPxf (body.GetMaxTextWidthDip());
+    float                     textWPx    = 0.0f;
+    float                     textHPx    = 0.0f;
+    bool                      isMeasured = true;
+    DxuiTooltipBody::Margins  margins;
+    auto                      measure    = [this, text, &body] (const wchar_t * what, float sizePx, float wrapPx, float & w, float & h) -> HRESULT
+    {
+        if (text != nullptr)
+        {
+            return text->MeasureStringWrapped (what, sizePx, body.GetFace(), wrapPx, w, h);
+        }
+
+        return (m_activePopup != nullptr) ? m_activePopup->MeasureTextWrapped (what, sizePx, body.GetFace(), wrapPx, w, h) : E_FAIL;
+    };
+
+
+
+    if (body.IsTableTip())
+    {
+        TableLayout  table;
+
+        hr = LayOutTable (m_text, fontPx, [&measure, fontPx] (const std::wstring & part, float & w, float & h)
+        {
+            return measure (part.c_str(), fontPx, DxuiTooltipBody::kNoWrapPx, w, h);
+        }, table);
+
+        textWPx = table.width + body.GetLineIndentPx (table.lineHeight);
+        textHPx = table.lineHeight * (float) table.lines.size();
+    }
+    else
+    {
+        hr = measure (m_text.c_str(), fontPx, maxWPx, textWPx, textHPx);
+    }
+
+    if (FAILED (hr) || textWPx <= 0.0f)
+    {
+        float  estWPx   = (float) m_text.size() * fontPx * DxuiTooltipBody::kEstCharWidthEm;
+        float  estLines = std::ceil (estWPx / maxWPx);
+
+        isMeasured = false;
+        textWPx    = std::min (estWPx, maxWPx);
+        textHPx    = std::max (estLines, 1.0f) * fontPx * DxuiTooltipBody::kEstLineHeightEm;
+    }
+
+    if (textHPx <= 0.0f)
+    {
+        textHPx = fontPx * DxuiTooltipBody::kEstLineHeightEm;
+    }
+
+    margins  = body.GetContentMargins (GetPadXPx(), GetPadYPx());
+
+    //  Put the link on a separate line, half a line under the text.
+    if (!m_linkText.empty())
+    {
+        float  lineHPx = fontPx * DxuiTooltipBody::kEstLineHeightEm;
+
+
+
+        hr = measure (m_linkText.c_str(), fontPx, maxWPx, m_linkWPx, m_linkHPx);
+
+        if (FAILED (hr) || m_linkHPx <= 0.0f)
+        {
+            m_linkWPx = std::min ((float) m_linkText.size() * fontPx * DxuiTooltipBody::kEstCharWidthEm, maxWPx);
+            m_linkHPx = lineHPx;
+        }
+
+        m_linkTopPx = margins.top + std::ceil (textHPx) + lineHPx / 2.0f;
+        textWPx     = std::max (textWPx, m_linkWPx);
+        textHPx     = std::ceil (textHPx) + lineHPx / 2.0f + m_linkHPx;
+    }
+
+    textWPx += body.GetCornerTagPx (measure);
+    widthPx  = std::ceil (textWPx) + margins.left + margins.right;
+    heightPx = std::ceil (textHPx) + margins.top  + margins.bottom;
+
+    if (body.HasBars())
+    {
+        widthPx   = std::max (widthPx, body.GetBarsWidthPx (measure) + margins.left + margins.right);
+        heightPx += body.GetBarsHeightPx();
+    }
+
+    if (body.HasFrame())
+    {
+        widthPx = std::max (widthPx, body.GetFrameWidthPx (measure));
+    }
+
+    //  A tip that follows the pointer from cell to cell stays at the largest
+    //  width it has had since it opened, so a cell whose text is shorter
+    //  doesn't narrow the balloon and widen it again as the pointer moves. Its
+    //  height fits each cell, so a short cell has no empty space under it.
+    if (m_isInstant)
+    {
+        widthPx              = std::max (widthPx, m_instantMaxPx.width);
+        m_instantMaxPx.width = widthPx;
+    }
+
+    return isMeasured;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MeasureBoxDip
+//
+//  The balloon's size in DIPs. The popup scales the size back up by the
+//  owner DPI, so the trip into DIPs rounds UP -- rounding down would hand
+//  back the pixel the measurement exists to keep.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SIZE DxuiTooltip::MeasureBoxDip()
+{
+    UINT   dpi      = m_scaler.GetDpi();
+    float  widthPx  = 0.0f;
+    float  heightPx = 0.0f;
+    SIZE   sizeDip  = {};
 
 
 
     dpi = (dpi == 0) ? (UINT) DxuiDpiScaler::kBaseDpi : dpi;
 
+    MeasureBoxPx (widthPx, heightPx);
 
-    // MEASURED IN THE PIXELS IT WILL BE DRAWN IN, not in DIPs. RenderPopup
-    // draws at the DPI-scaled font, and a string's width at that size is
-    // not its width at 96 DPI scaled up -- hinting rounds each glyph. A
-    // balloon sized from the DIP measurement therefore came out a hair
-    // narrow, which is all DWrite needs to wrap at the last break
-    // opportunity and hide a trailing glyph on a second line the balloon
-    // has no room for. "Power-cycle the Apple //e" lost its "e" that way,
-    // to the break after the slashes.
-    hr = m_activePopup->MeasureTextWrapped (m_text.c_str(), fontPx, GetFace(), maxWPx, textWPx, textHPx);
+    sizeDip.cx = (int) std::ceil (widthPx  * (float) DxuiDpiScaler::kBaseDpi / (float) dpi);
+    sizeDip.cy = (int) std::ceil (heightPx * (float) DxuiDpiScaler::kBaseDpi / (float) dpi);
 
-    if (FAILED (hr) || textWPx <= 0.0f)
+    return sizeDip;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetScreenAnchor
+//
+//  The placement anchor, which arrives in client pixels, in the screen pixels
+//  the popup is placed in.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DxuiTooltip::GetScreenAnchor() const
+{
+    RECT   anchor   = GetPlacementAnchor();
+    POINT  topLeft  = { anchor.left,  anchor.top    };
+    POINT  botRight = { anchor.right, anchor.bottom };
+    HWND   owner    = (m_popupHost != nullptr) ? m_popupHost->GetHwnd() : nullptr;
+
+
+
+    if (owner != nullptr)
     {
-        float  estWPx   = (float) m_text.size() * fontPx * s_kEstCharWidthEm;
-        float  estLines = std::ceil (estWPx / maxWPx);
-
-        textWPx = std::min (estWPx, maxWPx);
-        textHPx = std::max (estLines, 1.0f) * fontPx * s_kEstLineHeightEm;
+        ClientToScreen (owner, &topLeft);
+        ClientToScreen (owner, &botRight);
     }
 
-    if (textHPx <= 0.0f)
+    return RECT { topLeft.x, topLeft.y, botRight.x, botRight.y };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MovePopup
+//
+//  The balloon that is up goes to the current anchor without being hidden:
+//  sized again and drawn with the new text before it moves, or, for the same
+//  text, moved as it is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTooltip::MovePopup (bool isNewText)
+{
+    HRESULT  hr       = S_OK;
+    float    widthPx  = 0.0f;
+    float    heightPx = 0.0f;
+
+
+
+    if (m_activePopup == nullptr)
     {
-        textHPx = fontPx * s_kEstLineHeightEm;
+        return;
     }
 
-    //  One line's height places the swatch beside its line.
-    hr = m_activePopup->MeasureTextWrapped (L"Ag", fontPx, GetFace(), maxWPx, lineWPx, m_lineHeightPx);
-    m_lineHeightPx = (FAILED (hr) || m_lineHeightPx <= 0.0f) ? fontPx * s_kEstLineHeightEm : m_lineHeightPx;
-
-    if (!m_table.empty())
+    //  A balloon fading out is replaced rather than moved: moved, it ended its
+    //  fade open and invisible, and every later tip went to it unseen.
+    if (m_activePopup->IsFadingOut())
     {
-        float  tableWPx = 0.0f;
-        float  tableHPx = 0.0f;
+        ReleaseActivePopup();
+        ShowPopup();
+        return;
+    }
 
-        MeasureTable (fontPx, tableWPx, tableHPx);
+    if (isNewText && m_isWholePixelFrame)
+    {
+        MeasureBoxPx (widthPx, heightPx);
 
-        //  With no text, the table is at the top.
-        if (IsTextBlank())
+        hr = m_activePopup->MoveToPx (GetScreenAnchor(), SIZE { (LONG) std::ceil (widthPx), (LONG) std::ceil (heightPx) });
+    }
+    else if (isNewText)
+    {
+        hr = m_activePopup->MoveTo (GetScreenAnchor(), MeasureBoxDip());
+    }
+    else
+    {
+        hr = m_activePopup->Reposition (GetScreenAnchor());
+    }
+
+    //  A balloon that fails to move is replaced by a new one.
+    if (FAILED (hr))
+    {
+        ReleaseActivePopup();
+        ShowPopup();
+        return;
+    }
+
+    AssertPopupShown();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReleaseActivePopup
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTooltip::ReleaseActivePopup()
+{
+    DxuiPopupHost *  popup = m_activePopup;
+
+
+
+    // Null the pointer first so the popup's onClosed callback (which
+    // routes back here) is a no-op and cannot double-release.
+    m_activePopup = nullptr;
+
+    if (popup != nullptr && m_popupHost != nullptr)
+    {
+        m_popupHost->ReleasePopup (popup);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Paint
+//
+//  Draws the IN-WINDOW tooltip: the fallback used when no popup host is
+//  available.
+//
+//  It exits immediately when a popup IS active, because that balloon renders
+//  itself in its own window. Painting both would double-draw the tooltip, once
+//  clipped to the client area and once not.
+//
+//  The box is placed below the anchor and then CLAMPED to the viewport on both
+//  axes, so a tooltip near a window edge stays fully visible instead of being
+//  clipped away -- which is the whole limitation of the in-window path, and
+//  why the popup-hosted version exists.
+//
+//  Text is measured at paint time rather than cached, since the string changes
+//  with whatever is hovered and the measurement is one call for a short label.
+//
+//  Dimensions are ceiled before padding is added, so a fractional text width
+//  cannot round down and clip the final glyph.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTooltip::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text) const
+{
+    constexpr float     s_kAnchorGapDip = 4.0f;
+
+
+
+    HRESULT          hr        = S_OK;
+    DxuiTooltipBody  body      = GetShownBody();
+    float            fontPx    = body.GetFontPx();
+    float            padX      = GetPadXPx();
+    float            padY      = GetPadYPx();
+    float            borderPx  = GetBorderPx();
+    float            anchorGap = m_scaler.ToPxf (s_kAnchorGapDip);
+    float            textW     = 0.0f;
+    float            textH     = 0.0f;
+    float            width     = 0.0f;
+    float            height    = 0.0f;
+    float            boxLeft   = 0.0f;
+    float            boxTop    = 0.0f;
+    RECT             anchor    = {};
+    bool             isTable   = body.IsTableTip();
+    TableLayout      table;
+
+
+
+    if (!m_visible || m_text.empty() || m_activePopup != nullptr)
+    {
+        return;
+    }
+
+    if (isTable)
+    {
+        hr = body.LayOutTableWith (const_cast<IDxuiTextRenderer &> (text), table);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        textW = table.width + body.GetSwatchIndentPx (table.lineHeight);
+        textH = table.lineHeight * (float) table.lines.size();
+    }
+    else
+    {
+        hr = const_cast<IDxuiTextRenderer &> (text).MeasureStringWrapped (
+                 m_text.c_str(), fontPx, body.GetFace(),
+                 m_scaler.ToPxf (body.GetMaxTextWidthDip()), textW, textH);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    anchor  = GetPlacementAnchor();
+    width   = std::ceil (textW)  + padX * 2.0f;
+    height  = std::ceil (textH)  + padY * 2.0f;
+    boxLeft = (float) anchor.left;
+    boxTop  = (float) anchor.bottom + anchorGap;
+
+    if (m_viewportWPx > 0)
+    {
+        float  edgePad = m_scaler.ToPxf (s_kAnchorGapDip);
+
+        if (boxLeft + width > (float) m_viewportWPx - edgePad)
         {
-            m_tableTopPx = padYPx;
-            textWPx      = tableWPx;
-            textHPx      = tableHPx;
+            boxLeft = (float) m_viewportWPx - edgePad - width;
         }
-        else
+
+        if (boxLeft < edgePad)
         {
-            m_tableTopPx = padYPx + std::ceil (textHPx) + m_lineHeightPx * s_kTableTopLines;
-            textWPx      = std::max (textWPx, tableWPx);
-            textHPx      = std::ceil (textHPx) + m_lineHeightPx * s_kTableTopLines + tableHPx;
+            boxLeft = edgePad;
         }
     }
 
-    //  Put the link on a separate line, half a line under the text.
+    if (m_viewportHPx > 0)
+    {
+        float  flippedTop = (float) anchor.top - anchorGap - height;
+
+        if (boxTop + height > (float) m_viewportHPx && flippedTop >= 0.0f)
+        {
+            boxTop = flippedTop;
+        }
+    }
+
+    painter.FillRect    (boxLeft, boxTop, width, height, m_bgArgb);
+    painter.OutlineRect (boxLeft, boxTop, width, height, borderPx, m_borderArgb);
+
+    if (isTable)
+    {
+        body.DrawTable (painter, text, table, boxLeft + padX, boxTop + padY);
+        return;
+    }
+
+    hr = text.DrawString (m_text.c_str(),
+                          boxLeft + padX,
+                          boxTop  + padY,
+                          width  - padX * 2.0f,
+                          height - padY * 2.0f,
+                          m_textArgb,
+                          fontPx,
+                          body.GetFace());
+    IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTooltip::Layout  (IDxuiControl override)
+//
+//  The popup geometry is driven by RequestShow / Paint anchor-based
+//  placement; the override just records bounds and DPI for the panel.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTooltip::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
+{
+    SetBounds (boundsDip);
+
+    //  A balloon in a popup is measured and drawn at its host's DPI, set by
+    //  ShowPopup. The scaler a layout passes can be a zoomed one; set while a
+    //  balloon is up, it would draw the text larger than the box it was
+    //  measured into.
+    if (m_popupHost == nullptr)
+    {
+        m_scaler = scaler;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTooltip::Paint  (IDxuiControl override)
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTooltip::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
+{
+    SetTheme (theme);
+    static_cast<const DxuiTooltip *> (this)->Paint (painter, text);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RenderPopup
+//
+//  Popup-host render hook. The host has already filled the card with
+//  m_bgArgb, passed as showParams.backgroundArgb, so this only draws the
+//  border (painter / D3D, under the text) and the text (D2D, composited on
+//  top). Coordinates are popup-local pixels with the origin at the balloon's
+//  top-left. Around a frame the tip's edge is drawn close to its fill, so
+//  the frame is the border that reads.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTooltip::RenderPopup (IDxuiPainter & painter, IDxuiTextRenderer & text) const
+{
+    HRESULT                   hr       = S_OK;
+    RECT                      placed   = {};
+    float                     width    = 0.0f;
+    float                     height   = 0.0f;
+    DxuiTooltipBody           body     = GetShownBody();
+    DxuiTooltipBody::Margins  margins  = body.GetContentMargins (GetPadXPx(), GetPadYPx());
+    float                     borderPx = GetBorderPx();
+    float                     fontPx   = body.GetFontPx();
+
+
+
+    if (m_activePopup == nullptr)
+    {
+        return;
+    }
+
+    placed = m_activePopup->GetPlacedRectScreenPx();
+    width  = (float) (placed.right  - placed.left);
+    height = (float) (placed.bottom - placed.top);
+
+    NoteIfTooSmall (text, width, height);
+
+    //  A tip that follows the pointer is a card with a shadow and no border.
+    if (!m_followPointer)
+    {
+        painter.OutlineRoundedRect (0.0f, 0.0f, width, height, GetCornerRadiusPx(), borderPx, body.GetEdgeArgb());
+    }
+
+    if (body.HasFrame())
+    {
+        body.DrawFrame (painter, text, width, height);
+    }
+
+    if (body.HasBars())
+    {
+        body.DrawBars (painter, text, margins.left, width - margins.left - margins.right, height - margins.bottom);
+        height -= body.GetBarsHeightPx();
+    }
+
+    if (body.IsTableTip())
+    {
+        TableLayout  table;
+
+        hr = body.LayOutTableWith (text, table);
+
+        if (SUCCEEDED (hr))
+        {
+            body.DrawTable     (painter, text, table, margins.left, margins.top);
+            body.DrawCornerTag (text, width - margins.right, margins.top, table.lineHeight);
+        }
+
+        return;
+    }
+
+    body.DrawCornerTag (text, width - margins.right, margins.top, fontPx * DxuiTooltipBody::kEstLineHeightEm);
+
     if (!m_linkText.empty())
     {
-        hr = m_activePopup->MeasureTextWrapped (m_linkText.c_str(), fontPx, GetFace(), maxWPx, m_linkWPx, m_linkHPx);
+        hr = text.DrawString (m_linkText.c_str(), margins.left, m_linkTopPx, m_linkWPx + 1.0f, m_linkHPx,
+                              m_linkArgb, fontPx, body.GetFace(), DxuiTextHAlign::Left, DxuiTextVAlign::Top, DxuiFontWeight::Normal, false);
+        IGNORE_RETURN_VALUE (hr, S_OK);
 
-        if (FAILED (hr) || m_linkHPx <= 0.0f)
+        if (m_isLinkHot)
         {
-            m_linkWPx = std::min ((float) m_linkText.size() * fontPx * s_kEstCharWidthEm, maxWPx);
-            m_linkHPx = m_lineHeightPx;
-        }
-
-        m_linkTopPx = padYPx + std::ceil (textHPx) + m_lineHeightPx / 2.0f;
-        textWPx     = std::max (textWPx, m_linkWPx);
-        textHPx     = std::ceil (textHPx) + m_lineHeightPx / 2.0f + m_linkHPx;
-    }
-
-    boxWPx = std::ceil (textWPx) + padXPx * 2.0f + GetSwatchColumnPx();
-    boxHPx = std::ceil (textHPx) + padYPx * 2.0f;
-
-    // Anchor arrives in client pixels; the popup wants screen pixels.
-    ClientToScreen (owner, &topLeft);
-    ClientToScreen (owner, &botRight);
-
-    outAnchorScreen = { topLeft.x, topLeft.y, botRight.x, botRight.y };
-
-    //  A tip below the pointer is centered on it, as wide as the tip.
-    if (m_isBelowPointer)
-    {
-        LONG  boxW = (LONG) std::ceil (boxWPx);
-
-        outAnchorScreen.left  = (topLeft.x + botRight.x) / 2 - boxW / 2;
-        outAnchorScreen.right = outAnchorScreen.left + boxW;
-    }
-
-    //  With a pointer offset, the tip starts that far right of the anchor.
-    if (m_pointerOffsetDip > 0)
-    {
-        LONG  offset = m_scaler.ToPx (m_pointerOffsetDip);
-
-        outAnchorScreen.left  += offset;
-        outAnchorScreen.right += offset;
-    }
-
-    // Show scales these back up by the owner DPI, so the trip into DIPs
-    // rounds UP -- rounding down here would hand back the pixel the
-    // measurement above exists to keep.
-    outSizeDip.cx = (int) std::ceil (boxWPx * (float) DxuiDpiScaler::kBaseDpi / (float) dpi);
-    outSizeDip.cy = (int) std::ceil (boxHPx * (float) DxuiDpiScaler::kBaseDpi / (float) dpi);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MeasureTable
-//
-//  Each column's width, its widest cell's, and the table's size with the
-//  gaps between columns.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DxuiTooltip::MeasureTable (float fontPx, float & outWidthPx, float & outHeightPx)
-{
-    HRESULT  hr    = S_OK;
-    float    gapPx = GetColumnGapPx();
-    float    cellW = 0.0f;
-    float    cellH = 0.0f;
-
-
-
-    m_tableColumnsPx.clear();
-
-    for (const std::vector<std::wstring> & row : m_table)
-    {
-        m_tableColumnsPx.resize (std::max (m_tableColumnsPx.size(), row.size()), 0.0f);
-
-        for (size_t c = 0; c < row.size(); c++)
-        {
-            hr    = (m_isTableHeaded && &row == &m_table.front()) ? m_activePopup->MeasureTextWeighted (row[c].c_str(), fontPx, GetFace(), DxuiFontWeight::SemiBold, cellW, cellH) :
-                                                                    m_activePopup->MeasureTextWrapped (row[c].c_str(), fontPx, GetFace(), m_scaler.ToPxf (s_kMaxSwatchTextWidthDip), cellW, cellH);
-            cellW = SUCCEEDED (hr) ? cellW : static_cast<float> (row[c].size()) * fontPx * s_kEstCharWidthEm;
-
-            m_tableColumnsPx[c] = std::max (m_tableColumnsPx[c], std::ceil (cellW));
+            painter.FillRect (margins.left, m_linkTopPx + m_linkHPx - borderPx, m_linkWPx, borderPx, m_linkArgb);
         }
     }
 
-    outWidthPx = 0.0f;
-
-    for (float column : m_tableColumnsPx)
-    {
-        outWidthPx += column;
-    }
-
-    outWidthPx  += gapPx * static_cast<float> (std::max<size_t> (m_tableColumnsPx.size(), 1) - 1);
-    outHeightPx  = m_lineHeightPx * static_cast<float> (m_table.size()) + GetHeaderGapPx();
-    m_tableWPx   = outWidthPx;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  GetColumnGapPx
-//
-////////////////////////////////////////////////////////////////////////////////
-
-float DxuiTooltip::GetColumnGapPx() const
-{
-    return m_scaler.ToPxf (m_isTableHeaded ? s_kHeadedTableGapDip : s_kTableGapDip);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  GetHeaderGapPx
-//
-//  The room between a headed table's header row and the rows under it, or
-//  0 for a table with no header.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-float DxuiTooltip::GetHeaderGapPx() const
-{
-    return (m_isTableHeaded && m_table.size() > 1) ? m_scaler.ToPxf (s_kTableRuleGapDip) : 0.0f;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  IsTextBlank
-//
-//  Whether the text above a table is only spaces and line breaks.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool DxuiTooltip::IsTextBlank() const
-{
-    return m_text.find_first_not_of (L" \n") == std::wstring::npos;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  GetSwatchColumnPx
-//
-//  The room a swatch takes before the text, or none without one.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-float DxuiTooltip::GetSwatchColumnPx() const
-{
-    return m_swatches.empty() ? 0.0f : m_scaler.ToPxf (m_fontDip * s_kSwatchEm + s_kSwatchGapDip);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  GetHideAtMs
-//
-//  When a tip shown now dismisses itself, or never for one without a
-//  lifetime.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-int64_t DxuiTooltip::GetHideAtMs (int64_t nowMs) const
-{
-    return m_hasLifetime ? nowMs + ComputeVisibleMs (m_text.size(), GetSystemVisibleMs()) : 0;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  SetSwatches
-//
-//  A square of a color beside each of the given lines, for a tip about
-//  colors; with an empty list, no squares are drawn. Applies from the next
-//  RequestShow or RequestShowNow.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DxuiTooltip::SetSwatches (const std::vector<DxuiTooltipSwatch> & swatches)
-{
-    bool  isSame = swatches.size() == m_swatches.size() &&
-                   std::equal (swatches.begin(), swatches.end(), m_swatches.begin(),
-                               [] (const DxuiTooltipSwatch & a, const DxuiTooltipSwatch & b) { return a.line == b.line && a.argb == b.argb; });
-
-
-
-    m_isSwatchChanged = m_isSwatchChanged || !isSame;
-    m_swatches        = swatches;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  SetLineColors
-//
-//  A color for each line from the top; zero, or a line past the last, is
-//  drawn in the tip's text color. A change raises the tip again, as a
-//  change of swatches does.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DxuiTooltip::SetLineColors (const std::vector<uint32_t> & argbs)
-{
-    m_isSwatchChanged = m_isSwatchChanged || argbs != m_lineArgbs;
-    m_lineArgbs       = argbs;
+    hr = text.DrawString (m_text.c_str(),
+                          margins.left,
+                          margins.top,
+                          width  - margins.left - margins.right,
+                          (!m_linkText.empty() ? m_linkTopPx : height - margins.bottom) - margins.top,
+                          m_textArgb,
+                          fontPx,
+                          body.GetFace());
+    IGNORE_RETURN_VALUE (hr, S_OK);
 }
 
 
@@ -1309,7 +1927,7 @@ bool DxuiTooltip::IsPointerOverPopup() const
 
 bool DxuiTooltip::IsOverLink (POINT localPx) const
 {
-    float  left = m_scaler.ToPxf (s_kPadXDip) + GetSwatchColumnPx();
+    float  left = GetShownBody().GetContentMargins (GetPadXPx(), GetPadYPx()).left;
 
 
 
@@ -1377,363 +1995,23 @@ void DxuiTooltip::OnPopupClick (POINT localPx)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  SetTable
-//
-//  A change raises the tip again, as a change of swatches does.
+//  GetSwatches
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DxuiTooltip::SetTable (const std::vector<std::vector<std::wstring>> & rows, bool isHeaded)
+std::vector<DxuiTooltipSwatch> DxuiTooltip::GetSwatches() const
 {
-    m_isSwatchChanged = m_isSwatchChanged || rows != m_table || isHeaded != m_isTableHeaded;
-    m_table           = rows;
-    m_isTableHeaded   = isHeaded;
-}
+    std::vector<DxuiTooltipSwatch>  swatches;
 
 
 
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ReleaseActivePopup
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DxuiTooltip::ReleaseActivePopup()
-{
-    DxuiPopupHost *  popup = m_activePopup;
-
-
-
-    // Null the pointer first so the popup's onClosed callback (which
-    // routes back here) is a no-op and cannot double-release.
-    m_activePopup = nullptr;
-
-    if (popup != nullptr && m_popupHost != nullptr)
+    for (size_t line = 0; line < m_look.lineSwatches.size(); line++)
     {
-        m_popupHost->ReleasePopup (popup);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Paint
-//
-//  Draws the IN-WINDOW tooltip: the fallback used when no popup host is
-//  available.
-//
-//  It exits immediately when a popup IS active, because that balloon renders
-//  itself in its own window. Painting both would double-draw the tooltip, once
-//  clipped to the client area and once not.
-//
-//  The box is placed below the anchor and then CLAMPED to the viewport on both
-//  axes, so a tooltip near a window edge stays fully visible instead of being
-//  clipped away -- which is the whole limitation of the in-window path, and
-//  why the popup-hosted version exists.
-//
-//  Text is measured at paint time rather than cached, since the string changes
-//  with whatever is hovered and the measurement is one call for a short label.
-//
-//  Dimensions are ceiled before padding is added, so a fractional text width
-//  cannot round down and clip the final glyph.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DxuiTooltip::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text) const
-{
-    constexpr float     s_kAnchorGapDip = 4.0f;
-
-
-
-    HRESULT  hr        = S_OK;
-    float    fontPx    = m_scaler.ToPxf (m_fontDip);
-    float    padX      = m_scaler.ToPxf (s_kPadXDip);
-    float    padY      = m_scaler.ToPxf (s_kPadYDip);
-    float    borderPx  = m_scaler.ToPxf (s_kBorderDip);
-    float    anchorGap = m_scaler.ToPxf (s_kAnchorGapDip);
-    float    textW     = 0.0f;
-    float    textH     = 0.0f;
-    float    width     = 0.0f;
-    float    height    = 0.0f;
-    float    boxLeft   = 0.0f;
-    float    boxTop    = 0.0f;
-    RECT     anchor    = {};
-
-
-
-    if (!m_visible || m_text.empty() || m_activePopup != nullptr)
-    {
-        return;
-    }
-
-    hr = const_cast<IDxuiTextRenderer &> (text).MeasureStringWrapped (
-             m_text.c_str(), fontPx, GetFace(),
-             m_scaler.ToPxf (m_maxTextWidthDip), textW, textH);
-    IGNORE_RETURN_VALUE (hr, S_OK);
-
-    anchor  = GetPlacementAnchor();
-    width   = std::ceil (textW)  + padX * 2.0f;
-    height  = std::ceil (textH)  + padY * 2.0f;
-    boxLeft = (float) anchor.left;
-    boxTop  = (float) anchor.bottom + anchorGap;
-
-    if (m_viewportWPx > 0)
-    {
-        float  edgePad = m_scaler.ToPxf (s_kAnchorGapDip);
-
-        if (boxLeft + width > (float) m_viewportWPx - edgePad)
+        if (m_look.lineSwatches[line] != 0)
         {
-            boxLeft = (float) m_viewportWPx - edgePad - width;
-        }
-
-        if (boxLeft < edgePad)
-        {
-            boxLeft = edgePad;
+            swatches.push_back ({ (int) line, m_look.lineSwatches[line] });
         }
     }
 
-    if (m_viewportHPx > 0)
-    {
-        float  flippedTop = (float) anchor.top - anchorGap - height;
-
-        if (boxTop + height > (float) m_viewportHPx && flippedTop >= 0.0f)
-        {
-            boxTop = flippedTop;
-        }
-    }
-
-    painter.FillRect    (boxLeft, boxTop, width, height, m_bgArgb);
-    painter.OutlineRect (boxLeft, boxTop, width, height, borderPx, m_borderArgb);
-
-    hr = text.DrawString (m_text.c_str(),
-                          boxLeft + padX,
-                          boxTop  + padY,
-                          width  - padX * 2.0f - GetSwatchColumnPx(),
-                          height - padY * 2.0f,
-                          m_textArgb,
-                          fontPx,
-                          GetFace());
-    IGNORE_RETURN_VALUE (hr, S_OK);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DxuiTooltip::Layout  (IDxuiControl override)
-//
-//  The popup geometry is driven by RequestShow / Paint anchor-based
-//  placement; the override just records bounds and DPI for the panel.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DxuiTooltip::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
-{
-    SetBounds (boundsDip);
-
-    //  A balloon in a popup is measured and drawn at its host's DPI, set by
-    //  ShowPopup. The scaler a layout passes can be a zoomed one; set while a
-    //  balloon is up, it would draw the text larger than the box it was
-    //  measured into.
-    if (m_popupHost == nullptr)
-    {
-        m_scaler = scaler;
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DxuiTooltip::Paint  (IDxuiControl override)
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DxuiTooltip::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
-{
-    SetTheme (theme);
-    static_cast<const DxuiTooltip *> (this)->Paint (painter, text);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  RenderPopup
-//
-//  Popup-host render hook. The host has already cleared the back buffer
-//  to s_kBgArgb, so this only draws the border (painter / D3D, under the
-//  text) and the text (D2D, composited on top). Coordinates are popup-
-//  local pixels with the origin at the balloon's top-left.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DxuiTooltip::RenderPopup (IDxuiPainter & painter, IDxuiTextRenderer & text) const
-{
-    HRESULT  hr        = S_OK;
-    RECT     placed    = {};
-    float    width     = 0.0f;
-    float    height    = 0.0f;
-    float    padX      = m_scaler.ToPxf (s_kPadXDip);
-    float    padY      = m_scaler.ToPxf (s_kPadYDip);
-    float    borderPx  = m_scaler.ToPxf (s_kBorderDip);
-    float    fontPx    = m_scaler.ToPxf (m_fontDip);
-    float    swatch    = m_scaler.ToPxf (m_fontDip * s_kSwatchEm);
-    bool     isWrapped = m_swatches.empty() && m_lineArgbs.empty();
-
-
-
-    if (m_activePopup == nullptr)
-    {
-        return;
-    }
-
-    placed = m_activePopup->GetPlacedRectScreenPx();
-    width  = (float) (placed.right  - placed.left);
-    height = (float) (placed.bottom - placed.top);
-
-    //  A tip that follows the pointer is a card with a shadow and no border,
-    //  as Explorer's are.
-    if (!m_followPointer)
-    {
-        painter.OutlineRoundedRect (0.0f, 0.0f, width, height, m_scaler.ToPxf (DxuiTheme::kOverlayCornerRadiusDip), borderPx, m_borderArgb);
-    }
-
-    //  Each swatch beside its line, outlined so a color close to the
-    //  balloon's own is visible against it.
-    for (const DxuiTooltipSwatch & s : m_swatches)
-    {
-        float  top = padY + s.line * m_lineHeightPx + (m_lineHeightPx - swatch) / 2.0f;
-
-        if (s.argb == DxuiTooltipSwatch::kHatchedArgb)
-        {
-            PaintHatch (painter, padX, top, swatch);
-        }
-        else
-        {
-            painter.FillRect (padX, top, swatch, swatch, s.argb);
-        }
-
-        painter.OutlineRect (padX, top, swatch, swatch, borderPx, m_borderArgb);
-    }
-
-    if (!m_linkText.empty())
-    {
-        hr = text.DrawString (m_linkText.c_str(), padX + GetSwatchColumnPx(), m_linkTopPx, m_linkWPx + 1.0f, m_linkHPx,
-                              m_linkArgb, fontPx, GetFace(), DxuiTextHAlign::Left, DxuiTextVAlign::Top, DxuiFontWeight::Normal, false);
-        IGNORE_RETURN_VALUE (hr, S_OK);
-
-        if (m_isLinkHot)
-        {
-            painter.FillRect (padX + GetSwatchColumnPx(), m_linkTopPx + m_linkHPx - borderPx, m_linkWPx, borderPx, m_linkArgb);
-        }
-    }
-
-    if (isWrapped && !(IsTextBlank() && !m_table.empty()))
-    {
-        hr = text.DrawString (m_text.c_str(),
-                              padX + GetSwatchColumnPx(),
-                              padY,
-                              width  - padX * 2.0f - GetSwatchColumnPx(),
-                              (!m_linkText.empty() ? m_linkTopPx : m_table.empty() ? height - padY : m_tableTopPx) - padY,
-                              m_textArgb,
-                              fontPx,
-                              GetFace());
-        IGNORE_RETURN_VALUE (hr, S_OK);
-    }
-
-    for (size_t r = 0; r < m_table.size(); r++)
-    {
-        float  x = padX + GetSwatchColumnPx();
-        float  y = m_tableTopPx + static_cast<float> (r) * m_lineHeightPx + ((r > 0) ? GetHeaderGapPx() : 0.0f);
-
-        for (size_t c = 0; c < m_table[r].size() && c < m_tableColumnsPx.size(); c++)
-        {
-            hr = text.DrawString (m_table[r][c].c_str(), x, y, m_tableColumnsPx[c], m_lineHeightPx,
-                                  m_textArgb, fontPx, GetFace(), (c == 0 || m_isTableHeaded) ? DxuiTextHAlign::Left : DxuiTextHAlign::Center, DxuiTextVAlign::Top,
-                                  (m_isTableHeaded && r == 0) ? DxuiFontWeight::SemiBold : DxuiFontWeight::Normal, false);
-            IGNORE_RETURN_VALUE (hr, S_OK);
-
-            x += m_tableColumnsPx[c] + GetColumnGapPx();
-        }
-    }
-
-    if (m_isTableHeaded && !m_table.empty())
-    {
-        PaintTableRules (painter);
-    }
-
-    //  With swatches or line colors, each line is drawn alone and unwrapped,
-    //  at the line height the swatches use.
-    for (size_t start = 0, line = 0; !isWrapped && start <= m_text.size(); line++)
-    {
-        size_t        end  = std::min (m_text.find (L'\n', start), m_text.size());
-        std::wstring  part = m_text.substr (start, end - start);
-        uint32_t      argb = (line < m_lineArgbs.size() && m_lineArgbs[line] != 0) ? m_lineArgbs[line] : m_textArgb;
-
-        hr = text.DrawString (part.c_str(),
-                              padX + GetSwatchColumnPx(),
-                              padY + static_cast<float> (line) * m_lineHeightPx,
-                              width - padX * 2.0f - GetSwatchColumnPx(),
-                              m_lineHeightPx,
-                              argb,
-                              fontPx,
-                              GetFace(),
-                              DxuiTextHAlign::Left,
-                              DxuiTextVAlign::Top,
-                              DxuiFontWeight::Normal,
-                              false);
-        IGNORE_RETURN_VALUE (hr, S_OK);
-
-        start = end + 1;
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  PaintTableRules
-//
-//  A headed table's rule under its header row, and a rule centered in each
-//  gap between columns, from the table's top to its bottom.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DxuiTooltip::PaintTableRules (IDxuiPainter & painter) const
-{
-    float  left   = m_scaler.ToPxf (s_kPadXDip) + GetSwatchColumnPx();
-    float  gapPx  = GetColumnGapPx();
-    float  rulePx = std::max (1.0f, std::round (m_scaler.ToPxf (s_kTableRuleDip)));
-    float  height = m_lineHeightPx * static_cast<float> (m_table.size()) + GetHeaderGapPx();
-    float  x      = left;
-
-
-
-    if (m_table.size() > 1)
-    {
-        painter.FillRect (left, std::round (m_tableTopPx + m_lineHeightPx + (GetHeaderGapPx() - rulePx) / 2.0f), m_tableWPx, rulePx, m_borderArgb);
-    }
-
-    for (size_t c = 0; c + 1 < m_tableColumnsPx.size(); c++)
-    {
-        x += m_tableColumnsPx[c];
-
-        painter.FillRect (std::round (x + (gapPx - rulePx) / 2.0f), m_tableTopPx, rulePx, height, m_borderArgb);
-
-        x += gapPx;
-    }
+    return swatches;
 }

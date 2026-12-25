@@ -1,5 +1,8 @@
 #include "Pch.h"
 
+#include "MockDxuiPainter.h"
+#include "MockDxuiTextRenderer.h"
+
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -164,27 +167,6 @@ public:
 
     static inline bool  s_isActive = true;
 
-    TEST_METHOD (HoverTip_GoesWhenTheAppLosesTheForeground)
-    {
-        DxuiTooltip  t;
-
-        s_isActive = true;
-        t.SetActiveTest  (IsActiveForTest);
-        t.SetDwellOpenMs (0);
-        t.RequestShow (MakeRect (0, 0, 50, 20), L"x", 0);
-        t.Tick (0);
-        Assert::IsTrue (t.IsVisible());
-        Assert::IsTrue (t.WantsTick(), L"a tick detects the change");
-
-        s_isActive = false;
-        t.Tick (1);
-        Assert::IsFalse (t.IsVisible());
-
-        t.RequestShow (MakeRect (0, 0, 50, 20), L"x", 2);
-        t.Tick (2);
-        Assert::IsFalse (t.IsVisible(), L"nor does one open while the app is in the background");
-    }
-
     TEST_METHOD (TimedNotice_IgnoresTheForeground)
     {
         DxuiTooltip  t;
@@ -246,6 +228,25 @@ public:
         Assert::AreEqual (std::wstring (L"Copy"), t.GetText());
     }
 
+    TEST_METHOD (ShowFollowing_WaitsTheDelayAndThenFollows)
+    {
+        DxuiTooltip  t;
+        t.SetDwellOpenMs (500);
+
+        t.RequestShowFollowing (MakeRect (0, 0, 1, 1), L"$0300", 0);
+        t.RequestShowFollowing (MakeRect (5, 0, 6, 1), L"$0301", 300);
+        Assert::IsFalse (t.IsVisible(), L"The open delay first, as other tips have");
+
+        t.Tick (500);
+        Assert::IsTrue   (t.IsVisible(), L"The delay runs from the first request");
+        Assert::AreEqual (std::wstring (L"$0301"), t.GetText(), L"at the latest byte");
+
+        t.RequestShowFollowing (MakeRect (9, 0, 10, 1), L"$0302", 600);
+        Assert::IsTrue   (t.IsVisible(), L"Once up, the tip follows at once");
+        Assert::AreEqual ((LONG) 9, t.GetAnchor().left);
+        Assert::AreEqual (std::wstring (L"$0302"), t.GetText());
+    }
+
     TEST_METHOD (Request_SwapAnchorWhileVisible)
     {
         DxuiTooltip  t;
@@ -262,6 +263,49 @@ public:
     }
 
     //
+    //  A hover tip has no lifetime: a consumer that requests it on every frame
+    //  closed it at the deadline and raised it again a dwell later, with the
+    //  pointer at rest.
+    //
+    TEST_METHOD (Visible_HoverTipStaysUpWhileThePointerRests)
+    {
+        DxuiTooltip  t;
+        t.SetDwellOpenMs (100);
+
+        t.RequestShow (MakeRect (0, 0, 50, 20), L"x", 0);
+        t.Tick (100);
+
+        for (int64_t now = 110; now < 100 + DxuiTooltip::kMaxReadMs * 2; now += 1000)
+        {
+            t.RequestShow (MakeRect (0, 0, 50, 20), L"x", now);
+            t.Tick (now);
+            Assert::IsTrue (t.IsVisible(), L"A hover tip must stay up while the pointer rests on its area.");
+        }
+    }
+
+    //
+    //  A hover tip is hidden once the pointer is over another app's window,
+    //  since no pointer message dismisses it then. It is shown while the
+    //  pointer is over this app's, whichever app is in front.
+    //
+    TEST_METHOD (Visible_HoverTipHidesWhenThePointerIsOverAnotherApp)
+    {
+        static bool  s_isOverApp = true;
+        DxuiTooltip  t;
+        t.SetDwellOpenMs (100);
+        t.SetActiveTest ([] () { return s_isOverApp; });
+
+        s_isOverApp = true;
+        t.RequestShow (MakeRect (0, 0, 50, 20), L"x", 0);
+        t.Tick (100);
+        Assert::IsTrue (t.IsVisible());
+
+        s_isOverApp = false;
+        t.Tick (200);
+        Assert::IsFalse (t.IsVisible(), L"A hover tip must hide when the pointer is over another app's window.");
+    }
+
+    //
     //  A tip with a lifetime dismisses itself.
     //
     TEST_METHOD (Visible_DismissesAfterMaxLifetime)
@@ -269,6 +313,7 @@ public:
         DxuiTooltip  t;
         t.SetHasLifetime (true);
         t.SetDwellOpenMs (100);
+        t.SetHasLifetime (true);
 
         t.RequestShow (MakeRect (0, 0, 50, 20), L"x", 0);
         t.Tick (100);
@@ -293,6 +338,7 @@ public:
         DxuiTooltip  t;
         t.SetHasLifetime (true);
         t.SetDwellOpenMs (100);
+        t.SetHasLifetime (true);
 
         t.RequestShow (MakeRect (0, 0, 50, 20), L"x", 0);
         t.Tick (100);
@@ -335,11 +381,33 @@ public:
         Assert::IsTrue  (t.IsVisible());
     }
 
+    //  A control's tip reached from an instant tip waits its own dwell: the
+    //  heat map's tip is up the moment the pointer is over the map, and the
+    //  toggle above it showed its tip at once on leaving it (FR-209).
+    TEST_METHOD (RequestShow_FromAnInstantTipWaitsItsDwell)
+    {
+        DxuiTooltip  t;
+        t.SetDwellOpenMs (500);
+
+        t.RequestShowNow (MakeRect (0, 50, 10, 60), L"$0400", 0);
+        Assert::IsTrue (t.IsVisible(), L"the map's tip, at once");
+
+        t.RequestShow (MakeRect (0, 0, 50, 20), L"Skip unchanged writes", 100);
+        Assert::IsFalse (t.IsVisible(), L"the map's tip goes, and the control's waits");
+
+        t.Tick (599);
+        Assert::IsFalse (t.IsVisible(), L"still within the dwell");
+
+        t.Tick (600);
+        Assert::IsTrue   (t.IsVisible(), L"shown after the dwell");
+        Assert::AreEqual (std::wstring (L"Skip unchanged writes"), t.GetText());
+    }
+
     //  A pointer twenty pixels tall below its hot spot, and two above it.
     static DxuiTooltip::PointerExtent  GetTallPointer() { return DxuiTooltip::PointerExtent { 2, 20 }; }
 
     //  No pointer to be found, and a pointer resting at (150, 400).
-    static bool  FindNoPointer     (HWND, POINT &)       { return false; }
+    static bool  FindNoPointer      (HWND, POINT &)       { return false; }
     static bool  FindRestingPointer (HWND, POINT & out)  { out = { 150, 400 }; return true; }
 
     //  A tip is placed clear of the pointer's whole image plus a gap, below
@@ -383,19 +451,240 @@ public:
         Assert::AreEqual (cell.bottom + 20 + kGapPx, anchor.bottom, L"a dwelled tip clears the pointer too");
     }
 
+    //  A tip that follows the pointer keeps the one balloon it raised and
+    //  moves it: hiding it and raising another at every step made it flicker
+    //  from place to place. New text is put in place and starts its own
+    //  lifetime; the same text moved along keeps the deadline it had.
+    //  A tip fades in over several ticks, so WantsTick is true until the
+    //  fade ends. Without that, a hover tip with no lifetime stopped at the
+    //  first frame of its fade and was invisible until the pointer moved off.
+    TEST_METHOD (AFadingInTipWantsTicksUntilTheFadeEnds)
+    {
+        DxuiHwndSource  host;
+        DxuiTooltip     t;
 
+
+
+        t.SetPopupHost       (&host);
+        t.SetPointerMeasurer (GetTallPointer);
+        t.SetPointerLocator  (FindNoPointer);
+        t.SetDwellOpenMs     (100);
+
+        t.RequestShow (MakeRect (100, 200, 140, 220), L"Run", 0);
+        t.Tick (100);
+
+        Assert::IsTrue    (t.IsVisible(), L"up after its dwell");
+        Assert::IsNotNull (t.GetActivePopup());
+        Assert::IsFalse   (t.WantsTick(), L"a hover tip with no fade has no close time to wait for");
+
+        t.GetActivePopup()->SetRevealingForTest (true);
+        Assert::IsTrue (t.WantsTick(), L"fading in, so more ticks are wanted");
+
+        t.Tick (200);
+        Assert::IsFalse (t.WantsTick(), L"the fade is over");
+
+        t.HideImmediate();
+    }
+
+
+    TEST_METHOD (RequestShowNow_MovesTheBalloonItHasUp)
+    {
+        DxuiHwndSource     host;
+        DxuiTooltip        t;
+        DxuiPopupHost    * popup  = nullptr;
+        RECT               placed = {};
+
+
+
+        t.SetPopupHost       (&host);
+        t.SetPointerMeasurer (GetTallPointer);
+        t.SetPointerLocator  (FindNoPointer);
+
+        t.RequestShowNow (MakeRect (100, 200, 101, 201), L"$0400", 0);
+
+        popup = t.GetActivePopup();
+        Assert::IsNotNull (popup);
+        Assert::AreEqual  (1, t.GetShowCount());
+
+        placed = popup->GetPlacedRectScreenPx();
+
+        t.RequestShowNow (MakeRect (130, 200, 131, 201), L"$0400", 10);
+        Assert::AreEqual (1, t.GetShowCount(), L"moved along, not raised again");
+        Assert::IsTrue   (t.GetActivePopup() == popup, L"the same balloon");
+        Assert::AreEqual (placed.left + 30, popup->GetPlacedRectScreenPx().left, L"with the pointer");
+
+        t.RequestShowNow (MakeRect (160, 200, 161, 201), L"$0401", 20);
+        Assert::AreEqual (1, t.GetShowCount(), L"new text is put in place");
+        Assert::AreEqual (std::wstring (L"$0401"), t.GetText());
+        Assert::AreEqual (placed.left + 60, popup->GetPlacedRectScreenPx().left);
+
+        t.HideImmediate();
+    }
+
+
+    //  A tip destroyed with its balloon up closes the balloon. Left open, the
+    //  balloon's close callback read the freed tip when the window hosting it
+    //  was destroyed later.
+    TEST_METHOD (ATipDestroyedWithItsBalloonUpClosesIt)
+    {
+        DxuiHwndSource                 host;
+        std::unique_ptr<DxuiTooltip>   tip   = std::make_unique<DxuiTooltip>();
+        DxuiPopupHost                * popup = nullptr;
+
+
+
+        tip->SetPopupHost       (&host);
+        tip->SetPointerMeasurer (GetTallPointer);
+        tip->SetPointerLocator  (FindNoPointer);
+
+        tip->RequestShowNow (MakeRect (100, 200, 101, 201), L"$0400", 0);
+
+        popup = tip->GetActivePopup();
+        Assert::IsNotNull (popup);
+        Assert::IsTrue    (popup->IsOpen());
+
+        tip.reset();
+
+        Assert::IsFalse (popup->IsOpen(), L"the balloon closes with its tip");
+    }
+
+    //  A tip's tab-separated parts start at the same columns on every line,
+    //  each column as wide as its widest part and a gap after it; a line with
+    //  no tab spans the columns and widens only the whole table.
+    //  A table line with a color of its own is drawn in it, every part of
+    //  it; the other lines are in the tip's text color.
+    TEST_METHOD (ATableLineTakesItsOwnColor)
+    {
+        constexpr uint32_t    kRed = 0xFFE05050;
+        DxuiTooltip           t;
+        MockDxuiPainter       painter;
+        MockDxuiTextRenderer  text;
+
+
+
+        t.SetPointerLocator (FindNoPointer);
+        t.SetLineColors     ({ 0, kRed });
+        t.RequestShowNow    (MakeRect (0, 0, 10, 10), L"N\tNegative\t0\nZ\tZero\t1", 0);
+        t.Paint             (painter, text);
+
+        for (const RecordedTextCall & call : text.Calls())
+        {
+            bool  isZeroLine = call.text == L"Z" || call.text == L"Zero" || call.text == L"1";
+
+            Assert::AreEqual (DxuiColor::ComputeInkForContrast (isZeroLine ? kRed : t.GetTextArgb(), t.GetBackgroundArgb(), 4.5f), call.argb, call.text.c_str());
+            Assert::IsTrue   (DxuiColor::ComputeContrastRatio (call.argb | 0xFF000000u, t.GetBackgroundArgb()) >= 4.5f, L"each line reads on the tip");
+        }
+
+        Assert::AreEqual ((size_t) 6, text.Calls().size(), L"three parts on each of two lines");
+    }
+
+    //  Line colors take effect in a tip with no table too, as a sector's
+    //  checksum error line is drawn in the failed sector's color.
+    TEST_METHOD (APlainLineTakesItsOwnColor)
+    {
+        constexpr uint32_t    kRed    = 0xFFE05050;
+        DxuiTooltip           t;
+        MockDxuiPainter       painter;
+        MockDxuiTextRenderer  text;
+        bool                  isDrawn = false;
+
+
+
+        t.SetPointerLocator (FindNoPointer);
+        t.SetLineColors     ({ 0, kRed });
+        t.RequestShowNow    (MakeRect (0, 0, 10, 10), L"Sector 3\nChecksum error", 0);
+        t.Paint             (painter, text);
+
+        for (const RecordedTextCall & call : text.Calls())
+        {
+            if (call.text == L"Checksum error")
+            {
+                isDrawn = true;
+                Assert::AreEqual (DxuiColor::ComputeInkForContrast (kRed, t.GetBackgroundArgb(), 4.5f), call.argb);
+            }
+        }
+
+        Assert::IsTrue (isDrawn, L"the colored line is drawn as its own line");
+    }
+
+    //  A line with a swatch has a square of its color before it, inside
+    //  the line; every line's text moves right by the same indent, so the
+    //  lines without one stay lined up with the rest.
+    TEST_METHOD (ASwatchIsDrawnBeforeItsLine)
+    {
+        constexpr uint32_t    kBlue   = 0xFF5B9BD5;
+        DxuiTooltip           t;
+        MockDxuiPainter       painter;
+        MockDxuiTextRenderer  text;
+        float                 swatchX = -1.0f;
+        float                 headX   = -1.0f;
+        float                 lineX   = -1.0f;
+
+
+
+        t.SetPointerLocator (FindNoPointer);
+        t.SetLineSwatches   ({ 0, kBlue });
+        t.RequestShowNow    (MakeRect (0, 0, 10, 10), L"Frame 9\nPLOT", 0);
+        t.Paint             (painter, text);
+
+        for (const RecordedPaintCall & call : painter.Calls())
+        {
+            swatchX = (call.kind == RecordedPaintKind::FillRect && call.argb == kBlue) ? call.x : swatchX;
+        }
+
+        for (const RecordedTextCall & call : text.Calls())
+        {
+            headX = (call.text == L"Frame 9") ? call.x : headX;
+            lineX = (call.text == L"PLOT")    ? call.x : lineX;
+        }
+
+        Assert::IsTrue   (swatchX >= 0.0f, L"the blue line's swatch is drawn");
+        Assert::IsTrue   (lineX > swatchX, L"after its swatch");
+        Assert::AreEqual (headX, lineX, L"the line without one indented the same");
+    }
+
+    TEST_METHOD (LayOutTable_LinesUpTheColumnsOfEveryLine)
+    {
+        DxuiTooltip::TableLayout  table;
+        HRESULT                   hr      = S_OK;
+        auto                      measure = [] (const std::wstring & part, float & w, float & h)
+        {
+            w = 10.0f * (float) part.size();
+            h = 16.0f;
+            return S_OK;
+        };
+
+
+
+        hr = DxuiTooltip::LayOutTable (L"N\tNegative\t1\nZ\tZero\t0\nA line that spans the two columns", 12.0f, measure, table);
+
+        Assert::AreEqual (S_OK, hr);
+        Assert::AreEqual ((size_t) 3, table.lines.size());
+        Assert::AreEqual ((size_t) 3, table.columnX.size());
+        Assert::AreEqual (0.0f,                 table.columnX[0]);
+        Assert::AreEqual (10.0f + 12.0f,        table.columnX[1], L"after the widest letter and the gap");
+        Assert::AreEqual (22.0f + 80.0f + 12.0f, table.columnX[2], L"after Negative, the wider name");
+        Assert::AreEqual (330.0f,               table.width,      L"the spanning line is the widest");
+        Assert::AreEqual (16.0f,                table.lineHeight);
+        Assert::IsFalse  (DxuiTooltip::IsTable (L"no tabs here"));
+    }
 
     //  A hover tip sits by the pointer, wherever on its control the pointer
-    //  rests, as the system's own tips do; a timed notice keeps its anchor.
+    //  rests, as the system's own tips do; a request again for the same tip
+    //  while it is up does not raise it again. A tip stacked under another
+    //  and a timed notice are placed against their anchor.
     TEST_METHOD (AHoverTipSitsByThePointer)
     {
-        constexpr int  kGapPx  = 4;
-        DxuiTooltip    t;
-        RECT           control = MakeRect (100, 200, 300, 260);
-        RECT           anchor  = {};
+        constexpr int   kGapPx  = 4;
+        DxuiHwndSource  host;
+        DxuiTooltip     t;
+        RECT            control = MakeRect (100, 200, 300, 260);
+        RECT            anchor  = {};
+        int             raised  = 0;
 
 
 
+        t.SetPopupHost       (&host);
         t.SetPointerMeasurer (GetTallPointer);
         t.SetPointerLocator  (FindRestingPointer);
         t.SetDwellOpenMs (0);
@@ -403,11 +692,21 @@ public:
         t.Tick (0);
 
         anchor = t.GetPlacementAnchor();
-        Assert::AreEqual (150L,                anchor.left,   L"at the pointer, not the control's edge");
-        Assert::AreEqual (401L + 20 + kGapPx,  anchor.bottom, L"below the pointer's image");
+        Assert::AreEqual (150L,               anchor.left,   L"at the pointer, not the control's edge");
+        Assert::AreEqual (401L + 20 + kGapPx, anchor.bottom, L"below the pointer's image");
 
-        t.ShowTimed (control, L"a notice", 0, 1000);
+        raised = t.GetShowCount();
+        t.RequestShow (control, L"a control's tip", 10);
+        Assert::AreEqual (raised, t.GetShowCount(), L"a move within the control does not raise it again");
+
+        t.RequestShow (control, L"stacked", 20, false);
         anchor = t.GetPlacementAnchor();
-        Assert::IsTrue (EqualRect (&anchor, &control) != FALSE, L"a timed notice keeps its anchor");
+        Assert::IsTrue (EqualRect (&anchor, &control) != FALSE, L"a stacked tip is placed against its anchor");
+
+        t.ShowTimed (control, L"a notice", 30, 1000);
+        anchor = t.GetPlacementAnchor();
+        Assert::IsTrue (EqualRect (&anchor, &control) != FALSE, L"a timed notice is placed against its anchor");
+
+        t.HideImmediate();
     }
 };

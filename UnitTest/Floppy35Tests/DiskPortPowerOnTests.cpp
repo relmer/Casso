@@ -74,7 +74,7 @@ public:
         machine.PowerCycle();
         GuestRun::RunUntilText (machine, "Apple", kStartCap, L"the banner is on the screen after the first power-on");
 
-        machine.RunCycles (kRanFirst);
+        machine.GetRunner().RunCycles (kRanFirst);
         machine.PowerCycle();
 
         GuestRun::RunUntilText (machine, "Apple", kSecondCap, L"and as soon after the second");

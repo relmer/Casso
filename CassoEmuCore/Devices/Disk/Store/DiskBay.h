@@ -46,4 +46,15 @@ struct DiskBay
     //  next: a new number at every bay change and every reload from the
     //  file, never reused in a session, and 0 while nothing has mounted.
     uint64_t               mediaId = 0;
+
+    //  For a kept disk, the position at which it left its bay.
+    uint64_t               retiredAt = 0;
+
+    //  Whether the disk is out of the drive while its eject's save or a
+    //  conflict's copy runs, and the position at which it left the drive.
+    bool                   isOutOfDrive = false;
+    uint64_t               outOfDriveAt = 0;
+
+    //  Whether an eject is in progress, from its start to FinishEject.
+    bool                   isEjecting   = false;
 };

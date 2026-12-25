@@ -2,7 +2,9 @@
 
 #include "Pch.h"
 
+#include "Core/IMachineState.h"
 #include "Core/MemoryDevice.h"
+#include "Core/RamPages.h"
 #include "Machines/Apple2/Common/IExpansionRomCard.h"
 #include "Machines/Apple2/Common/MemoryExpansionFirmware.h"
 #include "Machines/Apple2/Common/SlotRomPage.h"
@@ -38,7 +40,7 @@ struct DeviceConfig;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class MemoryExpansionCard : public MemoryDevice, public IExpansionRomCard
+class MemoryExpansionCard : public MemoryDevice, public IExpansionRomCard, public IMachineState
 {
 public:
     enum class Form
@@ -58,6 +60,9 @@ public:
     static constexpr Word  kAddressMiddle    = 0x1;
     static constexpr Word  kAddressHigh      = 0x2;
     static constexpr Word  kData             = 0x3;
+
+    // The pages of memory in one chunk of a keyframe's save.
+    static constexpr size_t  kRamChunkPages  = 64;
 
     MemoryExpansionCard (int slot, Form form, MemoryBus & bus);
 
@@ -79,6 +84,7 @@ public:
     // MemoryDevice: the I/O window.
     Byte    Read       (Word address) override;
     void    Write      (Word address, Byte value) override;
+    bool    TryPeekIo  (Word address, Byte & value) override;
     Word    GetStart   () const override { return m_ioStart; }
     Word    GetEnd     () const override { return m_ioEnd; }
     void    Reset      () override;
@@ -87,16 +93,28 @@ public:
 
     // IExpansionRomCard
     Byte    OnSlotPageAccess       (Word address, bool isWrite, Byte value) override;
+    Byte    PeekSlotPage           (Word address) const override;
     bool    IsExpansionRomSelected () const override { return m_isExpansionSelected; }
-    Byte    ReadExpansionRom       (Word address) override { return m_firmware.GetRomByte (address); }
+    Byte    ReadExpansionRom       (Word address) override       { return m_firmware.GetRomByte (address); }
+    Byte    PeekExpansionRom       (Word address) const override { return m_firmware.GetRomByte (address); }
     void    DeselectExpansionRom   () override { m_isExpansionSelected = false; }
+    int     GetSlot                () const override { return m_slot; }
 
     SlotRomPage  &  GetSlotPage () { return m_slotPage; }
-    int             GetSlot     () const { return m_slot; }
+
+    // IMachineState: the memory, the address, and whether the registers and
+    // the expansion ROM are selected. A state saved with another memory size
+    // doesn't load.
+    HRESULT  SaveState (StateWriter & writer) const override;
+    HRESULT  LoadState (StateReader & reader) override;
+
+    static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('M', 'E', 'X', 'P');
+    static constexpr uint16_t  kStateVersion = 1;
 
 private:
     static constexpr size_t  kAddressBytes = 3;
 
+    Byte      PeekRegister   (Word offset) const;
     void      SetAddressByte (size_t index, Byte value);
     uint32_t  GetAddress     () const;
     bool      HasHighNibble  () const;
@@ -109,6 +127,7 @@ private:
     SlotRomPage                      m_slotPage;
     MemoryExpansionFirmware          m_firmware;
     std::vector<Byte>                m_ram;
+    RamPages                         m_ramPages;                         // marks the memory's written pages; see RamPages
     std::array<Byte, kAddressBytes>  m_address             = {};
     bool                             m_isEnabled           = false;
     bool                             m_isExpansionSelected = false;

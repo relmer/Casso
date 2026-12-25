@@ -4,6 +4,7 @@
 #include "ICpu.h"
 #include "MockIrqAsserter.h"
 #include "../TestHelpers.h"
+#include "HResultAssert.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 

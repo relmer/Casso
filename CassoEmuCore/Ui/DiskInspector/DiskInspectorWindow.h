@@ -98,6 +98,9 @@ public:
     bool     ConfirmDiscardEdits (const std::wstring & action, std::function<void()> afterSave) override;
     bool     HasUnsavedEdits     () const { return !m_session.edits.IsEmpty(); }
 
+    //  The focused infobar's keys, Tab between its buttons and Esc included.
+    bool     TryInfobarKey       (const DxuiKeyEvent & ev);
+
     //  The window's state to save, and the saved state applied to a new
     //  window before ShowDrive (FR-080). The host sets `isOpen`, and
     //  `isPositioned` for the first inspector window open.
@@ -147,10 +150,10 @@ protected:
     void  OnCreate      () override;
     void  OnWindowClose () override;
 
-    DxuiMessageResult  OnSysCommand (UINT command) override;
-    DxuiMessageResult  OnKeyUp      (WPARAM vk, LPARAM lParam) override;
-    DxuiMessageResult  OnRButtonUp  (WPARAM wParam, LPARAM lParam) override;
-    DxuiMessageResult  OnCopyData   (WPARAM sender, LPARAM data) override;
+    DxuiMessageResult  OnSysCommand  (UINT command) override;
+    DxuiMessageResult  OnWindowKeyUp (WPARAM vk, LPARAM lParam) override;
+    DxuiMessageResult  OnRButtonUp   (WPARAM wParam, LPARAM lParam) override;
+    DxuiMessageResult  OnCopyData    (WPARAM sender, LPARAM data) override;
 
 private:
     //  IInspectorComponentHost, through which the components call the window.

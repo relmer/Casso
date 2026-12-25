@@ -3,6 +3,7 @@
 #include "Core/ThreadName.h"
 
 #include "Shell/ControllerInputThread.h"
+#include "Seams/IControllerBackend.h"
 
 
 
@@ -137,6 +138,8 @@ void ControllerInputThread::Run()
     ControllerWaitSources  wait;
 
 
+
+    ThreadName::Set (L"Casso controller input");
 
     hrCom = CoInitializeEx (nullptr, COINIT_MULTITHREADED);
     IGNORE_RETURN_VALUE (hrCom, S_OK);

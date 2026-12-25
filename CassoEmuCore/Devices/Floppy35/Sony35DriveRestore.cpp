@@ -1,0 +1,604 @@
+#include "Pch.h"
+
+#include "Devices/Floppy35/Sony35Drive.h"
+
+#include "Core/StateWriter.h"
+#include "Devices/Disk/ChangePrompt.h"
+#include "Devices/Disk/DiskImage.h"
+#include "Devices/Disk/IDiskFileIo.h"
+#include "Devices/Disk/PreservedCopy.h"
+#include "Devices/Disk/SavedImage.h"
+#include "Devices/Floppy35/Gcr35Track.h"
+#include "Devices/Floppy35/Sony35BlockDisk.h"
+#include "Devices/Floppy35/Sony35WozDisk.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35Drive::SaveImage
+//
+//  A track written since the last flush is in the drive's state, and the file
+//  doesn't have it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35Drive::SaveImage (SavedImage & outImage)
+{
+    HRESULT  hr      = S_OK;
+    bool     hasDisk = HasDisk();
+
+
+
+    CBREx (hasDisk, HRESULT_FROM_WIN32 (ERROR_NOT_READY));
+
+    hr = m_disk->SaveImage (outImage);
+    CHR (hr);
+
+    outImage.hasUnflushedWrites = outImage.hasUnflushedWrites || !m_dirty.empty();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35Drive::ComputeContentsId
+//
+//  From the tracks as the disk has them. A keyframe from before a flush has the
+//  tracks the guest wrote apart from the disk, so they are put on it first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t Sony35Drive::ComputeContentsId()
+{
+    HRESULT            hr       = S_OK;
+    uint64_t           contents = 0;
+    std::vector<Byte>  bits;
+    StateWriter        writer;
+
+
+
+    BAIL_OUT_IF (!HasDisk(), S_OK);
+
+    hr = PutTracks (true);
+    CHR (hr);
+
+    for (int track = 0; track < Gcr35Track::kTracks; track++)
+    {
+        for (int side = 0; side < m_disk->GetSides(); side++)
+        {
+            m_disk->ReadTrack (track, side, bits);
+            writer.WriteBytes (bits.data(), bits.size());
+        }
+    }
+
+    contents = writer.ComputeHash();
+
+Error:
+    return contents;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35Drive::BeginRestore
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Sony35Drive::BeginRestore()
+{
+    m_setAside = std::make_unique<SetAsideDisk>();
+
+    m_setAside->disk        = std::move (m_disk);
+    m_setAside->sides       = m_sides;
+    m_setAside->tracks      = std::move (m_tracks);
+    m_setAside->dirty       = std::move (m_dirty);
+    m_setAside->mediaId     = m_mediaId;
+    m_setAside->insertedAt  = m_insertedAt;
+    m_setAside->ejectedAt   = m_ejectedAt;
+    m_setAside->fileIo      = m_fileIo;
+    m_setAside->fileVersion = m_fileVersion;
+
+    m_mediaId = kEmptyMediaId;
+    m_tracks.clear();
+    m_dirty.clear();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35Drive::UndoRestore
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Sony35Drive::UndoRestore()
+{
+    if (m_setAside != nullptr)
+    {
+        m_disk        = std::move (m_setAside->disk);
+        m_sides       = m_setAside->sides;
+        m_tracks      = std::move (m_setAside->tracks);
+        m_dirty       = std::move (m_setAside->dirty);
+        m_mediaId     = m_setAside->mediaId;
+        m_insertedAt  = m_setAside->insertedAt;
+        m_ejectedAt   = m_setAside->ejectedAt;
+        m_fileIo      = m_setAside->fileIo;
+        m_fileVersion = m_setAside->fileVersion;
+
+        m_setAside.reset();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35Drive::CommitRestore
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Sony35Drive::CommitRestore()
+{
+    bool         isOnFile   = m_setAside != nullptr && m_setAside->disk != nullptr && !m_setAside->disk->IsInMemory();
+    bool         hasChanged = false;
+    std::string  path;
+
+
+
+    if (isOnFile)
+    {
+        path       = m_setAside->disk->GetPath();
+        hasChanged = m_setAside->disk->HasChangedOnHost();
+
+        m_setAside->disk->Release();
+
+        if (m_setAside->fileIo != nullptr)
+        {
+            m_fileVersions->Close (*m_setAside->fileIo, path, hasChanged);
+        }
+    }
+
+    m_setAside.reset();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35Drive::MountSaved
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35Drive::MountSaved (const SavedImage & saved, std::shared_ptr<const std::vector<Byte>> content)
+{
+    HRESULT                           hr       = S_OK;
+    bool                              isUsable = !HasDisk() && content != nullptr && saved.kind != SavedImageKind::HardDisk;
+    std::unique_ptr<Sony35WozDisk>    woz;
+    std::unique_ptr<Sony35BlockDisk>  blocks;
+
+
+
+    CBREx (isUsable, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    if (saved.kind == SavedImageKind::Floppy35Woz)
+    {
+        woz = std::make_unique<Sony35WozDisk>();
+        hr  = woz->MountSaved (saved, *content);
+        CHR (hr);
+
+        m_disk = std::move (woz);
+    }
+    else
+    {
+        blocks = std::make_unique<Sony35BlockDisk>();
+        hr     = blocks->MountSaved (saved, std::move (content));
+        CHR (hr);
+
+        m_disk = std::move (blocks);
+    }
+
+    m_sides      = m_disk->GetSides();
+    m_mediaId    = m_nextMediaId++;
+    m_insertedAt = GetHistoryPosition().value_or (0);
+    m_ejectedAt  = Sony35DiskHistory::kLatest;
+
+    m_tracks.clear();
+    m_dirty.clear();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35Drive::ReturnSavedToFile
+//
+//  The tracks that weren't flushed at the save go to the disk in memory first,
+//  since a flush after the save put them in the file.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35Drive::ReturnSavedToFile (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool hasUnflushedWrites)
+{
+    HRESULT  hr      = S_OK;
+    bool     hasDisk = HasDisk();
+
+
+
+    CBREx (hasDisk, HRESULT_FROM_WIN32 (ERROR_NOT_READY));
+
+    m_offFileId = m_mediaId;
+    m_fileIo    = &fileIo;
+
+    SetUnsaved (hasUnflushedWrites, ImageMoveReason::FileChanged);
+
+    hr = PutTracks (IsFlushHeld());
+    CHR (hr);
+
+    hr = m_disk->ReturnSavedToFile (fileIo, hostProtect, hasUnflushedWrites);
+    CHR (hr);
+
+    ClearUnsaved();
+
+    m_offFileId   = kNoMediaId;
+    m_fileVersion = m_fileVersions->Open (fileIo, GetImagePath());
+
+Error:
+    m_reason = FAILED (hr) ? GetReasonInMemory (hr) : m_reason;
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35Drive::KeepInMemory
+//
+//  The tracks that weren't flushed at the save go to the disk in memory first,
+//  so only a later write by the guest is a new one. A track that fails is
+//  put on the disk by the next flush.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Sony35Drive::KeepInMemory (IDiskFileIo & fileIo)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    if (HasDisk())
+    {
+        hr = PutTracks (IsFlushHeld());
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        m_fileIo    = &fileIo;
+        m_offFileId = m_mediaId;
+
+        m_keptIds.insert (m_mediaId);
+        SetUnsaved (false, ImageMoveReason::TemporaryMachine);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35Drive::LeaveNewerFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35Drive::LeaveNewerFile (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool & outIsMoved)
+{
+    HRESULT  hr        = S_OK;
+    bool     isUnsaved = HasDisk() && m_disk->IsInMemory() && (m_mediaId == m_offFileId || m_keptIds.contains (m_mediaId));
+
+
+
+    outIsMoved = false;
+
+    BAIL_OUT_IF (!HasDisk() || isUnsaved, S_OK);
+
+    hr = MoveToMemory (fileIo);
+    CHR (hr);
+
+    m_disk->ForgetFile();
+
+    hr         = ReturnSavedToFile (fileIo, hostProtect, true);
+    outIsMoved = FAILED (hr);
+
+    if (hr == STG_E_NOTCURRENT)
+    {
+        m_reason = ImageMoveReason::FileNewer;
+    }
+
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35Drive::SaveBesideFile
+//
+//  A block image is saved in ProDOS order.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35Drive::SaveBesideFile (IDiskFileIo & fileIo, std::string & outNewPath)
+{
+    HRESULT       hr        = S_OK;
+    HRESULT       hrRemove  = S_OK;
+    bool          hasDisk   = HasDisk();
+    bool          isWriting = false;
+    std::string   path;
+    std::wstring  error;
+
+
+
+    outNewPath.clear();
+
+    CBREx (hasDisk, HRESULT_FROM_WIN32 (ERROR_NOT_READY));
+
+    hr = PreservedCopy::FindPathBeside (fileIo, GetImagePath(), m_disk->IsWoz() ? ".woz" : ".po", path);
+    CHR (hr);
+
+    isWriting = true;
+
+    hr = SaveToFile (fileIo, path, error);
+    CHR (hr);
+
+    outNewPath = path;
+
+Error:
+    if (FAILED (hr) && isWriting)
+    {
+        hrRemove = fileIo.Remove (path);
+        IGNORE_RETURN_VALUE (hrRemove, S_OK);
+    }
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35Drive::SaveToFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35Drive::SaveToFile (IDiskFileIo & fileIo, const std::string & path, std::wstring & outError)
+{
+    HRESULT      hr       = S_OK;
+    bool         hasDisk  = HasDisk();
+    bool         isOnFile = hasDisk && !m_disk->IsInMemory();
+    std::string  oldPath  = GetImagePath();
+
+
+
+    (void) outError;
+
+    CBREx (hasDisk, HRESULT_FROM_WIN32 (ERROR_NOT_READY));
+
+    //  Tracks written since the last flush. A disk on a file that changed
+    //  takes them and doesn't write the file, which is the failure here.
+    hr = PutTracks (IsFlushHeld());
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    hr = m_disk->SaveToNewFile (fileIo, path);
+    CHR (hr);
+
+    if (isOnFile)
+    {
+        m_fileVersions->Close (fileIo, oldPath, true);
+    }
+
+    ClearUnsaved();
+    m_keptIds.erase (m_mediaId);
+
+    m_offFileId   = kNoMediaId;
+    m_fileIo      = &fileIo;
+    m_fileVersion = m_fileVersions->Open (fileIo, path);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35Drive::FlushOrSaveBeside
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35Drive::FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush flush, std::string & outNewPath, ImageMoveReason & outReason)
+{
+    HRESULT  hr        = S_OK;
+    bool     isNewFile = false;
+
+
+
+    outNewPath.clear();
+
+    BAIL_OUT_IF (!HasDisk(), S_OK);
+
+    hr = PutTracks (IsFlushHeld());
+    BAIL_OUT_IF (IsFlushHeld(), hr);
+
+    isNewFile = (FAILED (hr) && !m_disk->IsInMemory()) || IsFlushedToNewFile (flush);
+    outReason = m_disk->IsInMemory() ? m_reason
+              : m_hasFailed          ? ImageMoveReason::NotWritten
+                                     : ImageMoveReason::FileChanged;
+
+    if (flush == ImageFlush::InPlace)
+    {
+        hr = (SUCCEEDED (hr) && IsFlushedToNewFile (ImageFlush::Whole)) ? STG_E_NOTCURRENT : hr;
+    }
+    else if (isNewFile)
+    {
+        hr = SaveBesideFile (fileIo, outNewPath);
+    }
+
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35Drive::MoveToMemory
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35Drive::MoveToMemory (IDiskFileIo & fileIo)
+{
+    HRESULT      hr        = S_OK;
+    bool         hasDisk   = HasDisk();
+    bool         hasWrites = HasPendingWrites();
+    std::string  path      = GetImagePath();
+
+
+
+    CBREx (hasDisk, HRESULT_FROM_WIN32 (ERROR_NOT_READY));
+    BAIL_OUT_IF (m_disk->IsInMemory(), S_OK);
+
+    hr = m_disk->MoveToMemory (fileIo);
+    CHR (hr);
+
+    m_fileVersions->Close (fileIo, path, true);
+    m_offFileId = m_mediaId;
+
+    SetUnsaved (hasWrites, ImageMoveReason::FileChanged);
+
+    hr = PutTracks (IsFlushHeld());
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35Drive::ReplaceDisk
+//
+//  The disk's writes that are in no file go to a new one first. With history
+//  on, the disk then goes in the history, and a failure takes it back from
+//  there and puts it back on its file, if it was on one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35Drive::ReplaceDisk (IDiskFileIo & fileIo, const std::string & path, const WriteProtectInfo & hostProtect, std::wstring & outError)
+{
+    HRESULT          hr         = S_OK;
+    HRESULT          hrSeat     = S_OK;
+    uint64_t         mediaId    = m_mediaId;
+    bool             hasHistory = GetHistoryPosition().has_value();
+    std::string      oldPath    = GetImagePath();
+    std::string      newPath;
+    std::string      movedPath;
+    ImageMoveReason  reason     = ImageMoveReason::FileChanged;
+
+
+
+    hr = FlushOrSaveBeside (fileIo, ImageFlush::Writes, newPath, reason);
+    CHRF (hr, outError = ChangePrompt::FormatNotChanged (oldPath));
+
+    if (hasHistory)
+    {
+        hr = RemoveDisk();
+        CHR (hr);
+    }
+    else
+    {
+        BeginRestore();
+    }
+
+    hr = Insert (fileIo, path, hostProtect, outError);
+
+    if (FAILED (hr) && hasHistory)
+    {
+        hrSeat = SeatDisk (mediaId);
+
+        if (SUCCEEDED (hrSeat))
+        {
+            hrSeat = ReturnToFile (fileIo, movedPath);
+        }
+
+        IGNORE_RETURN_VALUE (hrSeat, S_OK);
+    }
+    else if (FAILED (hr))
+    {
+        UndoRestore();
+    }
+    else
+    {
+        CommitRestore();
+    }
+
+    //  ReturnToFile makes a new file only for a disk whose file changed.
+    if (!movedPath.empty())
+    {
+        newPath = movedPath;
+        reason  = ImageMoveReason::FileChanged;
+    }
+
+    if (!newPath.empty() && m_onMove)
+    {
+        m_onMove (oldPath, newPath, reason, FAILED (hr));
+    }
+
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+

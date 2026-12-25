@@ -13,6 +13,7 @@
 #include "Devices/Disk/Containers/TwoImgContainer.h"
 #include "Devices/Disk/Containers/DiskCopy42Container.h"
 #include "Devices/Disk/Containers/ImageContainer.h"
+#include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/DiskImageSession.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -369,6 +370,26 @@ public:
         Assert::IsTrue (sectors == volume);
         Assert::IsTrue (VolumeImage::DetectFilesystem (sectors) == VolumeKind::ProDos);
     }
+
+
+    //  A caller that reads a few 5.25-inch tracks gets a 3.5-inch image whole.
+    //  One side of 80 tracks makes the test short, and there are many more than
+    //  the two asked for. The blocks are unlike any other test's, so they aren't
+    //  in the cache.
+    TEST_METHOD (LoadTracks_ReadsA35InchWozWhole)
+    {
+        constexpr int  kTracks[] = { 0, 1 };
+
+        std::vector<Byte>  blocks (800 * 512, (Byte) 0x5C);
+        std::vector<Byte>  woz = Woz35Builder::Build (blocks);
+        std::vector<Byte>  sectors;
+
+
+
+        AssertSucceeded (VolumeImage::LoadTracks (woz, "disk.woz", kTracks, sectors));
+        Assert::IsTrue (sectors == blocks);
+    }
+
 
 
     //  A changed block goes into the image, and the tracks without one stay

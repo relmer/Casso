@@ -115,7 +115,7 @@ public:
 
         while (spent < kCallCycles && Peek (machine, kResult + 4) != 0xA5)
         {
-            spent += machine.RunCycles (kSlice);
+            spent += machine.GetRunner().RunCycles (kSlice);
         }
 
         Assert::AreEqual<Byte> (0xA5, Peek (machine, kResult + 4), L"the call returned past its inline bytes");
@@ -586,7 +586,7 @@ public:
 
         Poke (machine, 0x0385, { 0 });
         machine.GetCpu()->SetPC (0xC700);
-        machine.RunCycles (100'000);
+        machine.GetRunner().RunCycles (100'000);
 
         Assert::AreEqual<Byte> (kSlot * 16, Peek (machine, 0x0385));
         Assert::AreEqual<Word> (0x0804, machine.GetCpu()->GetPC());
@@ -609,7 +609,7 @@ public:
 
         for (int i = 0; i < 400'000 && !isInSlot6; i++)
         {
-            machine.StepOne();
+            machine.GetRunner().StepOne();
             isInSlot6 = (machine.GetCpu()->GetPC() & 0xFF00) == 0xC600;
         }
 
@@ -633,7 +633,7 @@ public:
 
         for (int i = 0; i < 400'000 && !isInBasic; i++)
         {
-            machine.StepOne();
+            machine.GetRunner().StepOne();
             isInBasic = machine.GetCpu()->GetPC() == 0xE003;
         }
 

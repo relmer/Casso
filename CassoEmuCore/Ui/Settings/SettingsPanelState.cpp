@@ -12,6 +12,7 @@
 #include "Core/JsonWriter.h"
 #include "Config/UserConfigStore.h"
 #include "Machines/MachineDefinitions.h"
+#include "Machines/MachineDefinition.h"
 #include "Machines/MachineDeviceTypes.h"
 
 

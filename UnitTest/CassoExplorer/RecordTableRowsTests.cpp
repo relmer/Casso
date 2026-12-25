@@ -84,6 +84,146 @@ public:
     }
 
 
+    TEST_METHOD (Fields_HeadingReplacesTheFirstCellAndItsColumns)
+    {
+        auto                            table = std::make_shared<RecordTable>();
+        RecordTable::Record             record;
+        Paragraph                       holder;
+        std::vector<DxuiTextView::Row>  rows;
+
+
+
+        record.cells     = { Run { L"ELVE" }, Run { L"18" }, Run { L"Bishop" }, Run { L"32" }, Run { L"Good" } };
+        record.heading   = { Run { L"ELVE", true }, Run { L", Good Bishop" } };
+        table->headings  = { L"Name", L"Age", L"Class", L"Gold", L"Alignment" };
+        table->records   = { record };
+        table->notInFields = { 2, 4 };
+        holder.table     = table;
+
+        rows = PreviewText::BuildDocumentRows ({ holder }, {}, TableForm::TwoFields);
+
+        Assert::AreEqual ((size_t) 2, rows.size());
+        Assert::AreEqual (std::wstring (L"ELVE, Good Bishop"), rows[0].cells[0]);
+        Assert::IsTrue   (rows[1].cells == std::vector<std::wstring> ({ L"   Age 18   ", L"Gold 32" }));
+        Assert::IsTrue   (std::any_of (rows[1].spans.begin(), rows[1].spans.end(), [] (const DxuiTextView::Span & s) { return s.cell == 1 && s.start == 5 && s.bold; }), L"A plain value is bold, as in the details");
+    }
+
+
+    //  A detail's label is at the fields' indent, and its value starts in the
+    //  second field's column.
+    TEST_METHOD (Fields_LineUpWithTheDetailsUnderThem)
+    {
+        auto                            table = std::make_shared<RecordTable>();
+        RecordTable::Record             record;
+        Paragraph                       detail;
+        Paragraph                       holder;
+        std::vector<DxuiTextView::Row>  rows;
+
+
+
+        detail.runs     = { Run { L"Items", false, false, false, RunColor::Muted }, Run { L"\t" }, Run { L"MACE, HELM", true } };
+        record.cells    = { Run { L"ELVE" }, Run { L"18" }, Run { L"32" } };
+        record.details  = { detail };
+        table->headings = { L"Name", L"Age", L"Gold" };
+        table->records  = { record };
+        holder.table    = table;
+
+        rows = PreviewText::BuildDocumentRows ({ holder }, {}, TableForm::TwoFields);
+
+        Assert::AreEqual ((size_t) 3, rows.size());
+        Assert::IsTrue   (rows[1].cells == std::vector<std::wstring> ({ L"   Age 18   ", L"Gold 32" }));
+        Assert::IsTrue   (rows[2].cells == std::vector<std::wstring> ({ L"   Items   ", L"MACE, HELM" }));
+        Assert::IsTrue   (rows[2].canWrap && !rows[1].canWrap, L"A long list wraps, and the fields don't");
+        Assert::AreEqual (0, rows[2].spans.back().start, L"The indent moves only the label's span");
+
+        rows = PreviewText::BuildDocumentRows ({ holder }, {}, TableForm::Table);
+
+        Assert::IsTrue (rows[2].cells == std::vector<std::wstring> ({ L"Items", L"MACE, HELM" }), L"In a table the label is under the name");
+    }
+
+
+    TEST_METHOD (Narrow_KeepsALabelWithItsValue)
+    {
+        auto                            table = std::make_shared<RecordTable>();
+        RecordTable::Record             record;
+        Paragraph                       card;
+        Paragraph                       holder;
+        std::vector<DxuiTextView::Row>  rows;
+
+
+
+        card.runs      = { Run { L"HP ", false, false, false, RunColor::Muted }, Run { L"8/8" }, Run { L"   Age ", false, false, false, RunColor::Muted }, Run { L"19" } };
+        record.cells   = { Run { L"ELVE" } };
+        record.card    = { card };
+        table->records = { record };
+        holder.table   = table;
+
+        rows = PreviewText::BuildDocumentRows ({ holder }, {}, TableForm::Cards);
+
+        Assert::AreEqual (std::wstring (L"HP\u00A08/8   Age\u00A019"), rows.back().cells[0]);
+    }
+
+
+    TEST_METHOD (Wide_OmitsTheRunsThatRepeatTheCells)
+    {
+        auto                            table = std::make_shared<RecordTable>();
+        RecordTable::Record             record;
+        Paragraph                       age;
+        Paragraph                       mixed;
+        Paragraph                       holder;
+        std::vector<DxuiTextView::Row>  rows;
+
+
+
+        age.runs       = { Run { L"Age " }, Run { L"19" } };
+        age.cellRuns   = 2;
+        mixed.runs     = { Run { L"Age 19" }, Run { L"Marks 0" } };
+        mixed.cellRuns = 1;
+
+        record.cells       = { Run { L"ELVE" }, Run { L"19" } };
+        record.details     = { age, mixed };
+        table->headings    = { L"Name", L"Age" };
+        table->notInFields = { 1 };
+        table->records     = { record };
+        holder.table       = table;
+
+        rows = PreviewText::BuildDocumentRows ({ holder }, {}, TableForm::Table);
+
+        Assert::AreEqual ((size_t) 3, rows.size(), L"The headings, the record, and the one detail with more than its cells");
+        Assert::AreEqual (std::wstring (L"Marks 0"), rows[2].cells[0]);
+        Assert::AreEqual (std::wstring (L"Age 19Marks 0"), PreviewText::BuildDocumentRows ({ holder }, {}, TableForm::TwoFields).back().cells[0].substr (3));
+    }
+
+
+    TEST_METHOD (Short_HasTheShortRunsOfADetailInEveryForm)
+    {
+        auto                 table = std::make_shared<RecordTable>();
+        RecordTable::Record  record;
+        Paragraph            detail;
+        Paragraph            holder;
+
+
+
+        detail.runs      = { Run { L"Stats" }, Run { L"\t" }, Run { L"Strength 9" } };
+        detail.shortRuns = { Run { L"Stats" }, Run { L"\t" }, Run { L"Str 9" } };
+        record.cells     = { Run { L"ELVE" }, Run { L"18" } };
+        record.details   = { detail };
+        table->headings  = { L"Name", L"Age" };
+        table->records   = { record };
+        holder.table     = table;
+
+        for (TableForm form : { TableForm::Cards, TableForm::TwoFields, TableForm::Table })
+        {
+            std::vector<DxuiTextView::Row>  full    = PreviewText::BuildDocumentRows ({ holder }, {}, form);
+            std::vector<DxuiTextView::Row>  shorter = PreviewText::BuildDocumentRows ({ holder }, {}, form, nullptr, 0, true);
+
+            Assert::IsTrue   (full.back().hasShort);
+            Assert::AreEqual (std::wstring (L"Strength 9"), full.back().cells[1]);
+            Assert::AreEqual (std::wstring (L"Str 9"),      shorter.back().cells[1]);
+        }
+    }
+
+
     TEST_METHOD (Narrow_IsEachRecordsCard)
     {
         std::vector<DxuiTextView::Row>  rows = PreviewText::BuildDocumentRows (MakeDocument(), {}, TableForm::Cards);

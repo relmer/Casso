@@ -48,7 +48,7 @@ public:
 
         while (!isMet && spent < cycleCap)
         {
-            spent += host.RunCycles (kSliceCycles);
+            spent += host.GetRunner().RunCycles (kSliceCycles);
             isMet  = isDone();
         }
 

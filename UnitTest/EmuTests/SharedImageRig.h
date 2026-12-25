@@ -34,6 +34,8 @@ public:
     static constexpr const char *  kDirectory = "C:\\work";
     static constexpr const char *  kImagePath = "C:\\work\\Loader.dsk";
 
+    static constexpr time_t  kWallClock = 1756500000;
+
     //
     //  Only the two questions the store asks the platform outside its read,
     //  write and identity seams: whether a path is taken, and whether somebody
@@ -49,8 +51,9 @@ public:
 
         explicit FileIo (SharedImageRig & owner) : rig (owner) {}
 
-        bool  Exists                 (const std::string & path) override;
-        bool  IsHeldByAnotherProcess (const std::string &) override { return false; }
+        bool         Exists                 (const std::string & path) override;
+        bool         IsHeldByAnotherProcess (const std::string &) override { return false; }
+        std::string  GetWorkingDirectory    () const override { return kDirectory; }
 
         //  Nothing below is reached: the store reads, writes and stats through
         //  its own seams, and this exists for the two questions above.
@@ -77,6 +80,10 @@ public:
                                                       ExternalChangeIntent intent = ExternalChangeIntent::Unstated,
                                                       bool fromCassoExplorer = false);
 
+    //  The user's answer to the last question, with the question's file, as the
+    //  shell sends it.
+    void                              Answer         (ChangeAction action, const std::string & savePath = std::string());
+
     static Byte                       FirstTrackByte (DiskImageStore & store);
 
     DiskImageStore                                 store;
@@ -88,12 +95,19 @@ public:
 
     //  Fixed, so every preserved copy in one test is stamped alike unless
     //  the test says otherwise.
-    time_t                                         wallClock = 1756500000;
+    time_t                                         wallClock = kWallClock;
 
     //  Makes every attempt to write a preserved copy fail, which is the
     //  only way to reach the rule that a version is never destroyed for
     //  want of somewhere to put the other one.
     bool                                           refusePreserve = false;
+
+    //  Makes every write to the mounted file fail, as a full disk does.
+    bool                                           refuseOriginal = false;
+
+    //  The file of the disk a test is about. A write to any other path is a
+    //  preserved copy.
+    std::string                                    imagePath = kImagePath;
 
     //  Makes the ask sink report that the question never reached anywhere
     //  it could be answered -- what the shell returns when it has no
