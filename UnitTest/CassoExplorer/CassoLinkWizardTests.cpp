@@ -810,6 +810,10 @@ public:
         TypeAddress (box, L"192.168.1.999");
         Assert::IsFalse (wizard.IsNextEnabled(), L"a bad address");
 
+        TypeAddress (box, L"192.168.1.50");
+        Assert::IsTrue   (wizard.IsNextEnabled(), L"an address with no port");
+        Assert::AreEqual ("192.168.1.50:6502", wizard.MakeSettings().address.c_str());
+
         TypeAddress (box, kpszCardAddress);
         Assert::IsTrue   (wizard.IsNextEnabled());
         Assert::AreEqual ("192.168.1.50:6502", wizard.MakeSettings().address.c_str());
@@ -942,6 +946,10 @@ public:
 
         TypeAddress (box, L"192.168.1.999");
         Assert::IsFalse (wizard.IsNextEnabled(), L"a bad address");
+
+        TypeAddress (box, L"192.168.1.50");
+        Assert::IsTrue   (wizard.IsNextEnabled(), L"an address with no port");
+        Assert::AreEqual ("192.168.1.50:6502", wizard.MakeSettings().address.c_str());
 
         TypeAddress (box, kpszCardAddress);
         Assert::IsTrue   (wizard.IsNextEnabled());

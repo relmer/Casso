@@ -126,8 +126,8 @@ public:
 
     //  Why an address cannot be used, or empty when it can; an empty one has
     //  no error displayed, though the connection cannot be added without
-    //  one. An address is a host, a colon and a port from 1 to 65535, and an
-    //  Uthernet II's host is an IPv4 address.
+    //  one. An address is a host, a colon and a port from 1 to 65535. A
+    //  network card's is an IPv4 address, and its port is optional.
     static std::wstring  ValidateAddress    (const std::wstring & address);
     static std::wstring  ValidateAddressFor (LinkTransport transport, const std::wstring & text);
 

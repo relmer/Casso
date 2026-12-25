@@ -38,6 +38,10 @@ public:
     {
         Assert::IsTrue  (CassoExplorerLinkChoices::ValidateAddressFor (LinkTransport::Uthernet, L"192.168.1.50:6502").empty());
         Assert::IsFalse (CassoExplorerLinkChoices::ValidateAddressFor (LinkTransport::Uthernet, L"apple.local:6502").empty());
+        Assert::IsFalse (CassoExplorerLinkChoices::ValidateAddressFor (LinkTransport::Uthernet, L"192.1").empty());
+        Assert::IsFalse (CassoExplorerLinkChoices::ValidateAddressFor (LinkTransport::Uthernet, L"192.168.1.50:70000").empty());
+        Assert::IsTrue  (CassoExplorerLinkChoices::ValidateAddressFor (LinkTransport::Uthernet, L"192.168.1.50").empty(), L"the port is optional");
+        Assert::IsTrue  (CassoExplorerLinkChoices::ValidateAddressFor (LinkTransport::Udp,      L"192.168.1.50").empty(), L"the port is optional");
         Assert::IsTrue  (CassoExplorerLinkChoices::ValidateAddressFor (LinkTransport::Tcp, L"apple.local:6502").empty());
     }
 

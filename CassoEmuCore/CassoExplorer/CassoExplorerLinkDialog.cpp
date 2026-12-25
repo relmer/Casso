@@ -470,27 +470,32 @@ std::wstring CassoExplorerLinkChoices::ValidateAddress (const std::wstring & add
 //
 //  CassoExplorerLinkChoices::ValidateAddressFor
 //
-//  The card's own address is set into its chip, so it is an IPv4 address,
-//  not a name.
+//  A network card's address is set into its chip, so it is an IPv4 address,
+//  not a host name. Its port is optional, with kDefaultNetPort for none.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring CassoExplorerLinkChoices::ValidateAddressFor (LinkTransport transport, const std::wstring & text)
 {
-    std::wstring       error = ValidateAddress (text);
+    bool               card  = transport == LinkTransport::Uthernet || transport == LinkTransport::Udp;
+    std::wstring       error = card ? std::wstring() : ValidateAddress (text);
+    std::wstring       host;
+    std::wstring       port;
     CassoLinkSettings  settings;
     LinkNetworkConfig  network;
     HRESULT            hr    = S_OK;
 
 
 
-    if (error.empty() && !text.empty() && (transport == LinkTransport::Uthernet || transport == LinkTransport::Udp))
+    if (card && !text.empty())
     {
+        SplitAddress (text, host, port);
+
         settings.transport = transport;
-        settings.address   = TextEncoding::WideToNarrow (text);
+        settings.address   = TextEncoding::WideToNarrow (JoinAddress (host, port));
 
         hr    = CassoLinkShimBuilder::MakeNetworkConfig (settings, {}, network);
-        error = FAILED (hr) ? std::wstring (L"Enter the card's IPv4 address and a port, such as 192.168.1.50:6502.") : std::wstring();
+        error = FAILED (hr) ? std::wstring (L"Enter the card's IPv4 address, such as 192.168.1.50.") : std::wstring();
     }
 
     return error;

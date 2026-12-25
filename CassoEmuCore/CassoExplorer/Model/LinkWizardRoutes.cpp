@@ -666,7 +666,8 @@ CassoLinkSettings LinkWizardRoutes::MakeSettingsFor (LinkTransport transport, co
 //  Settings with no connection when nothing is checked. A Wi-Fi modem has
 //  a separate speed field and runs at that one speed, so the bootstrap uses the
 //  link's speed. An Apple /// runs at kApple3MaxBaud at most. A network card
-//  that uses DHCP has an empty address, whatever was typed.
+//  that uses DHCP has an empty address, whatever was typed. A static address
+//  with no port gets the default port.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -676,15 +677,19 @@ CassoLinkSettings LinkWizardRoutes::MakeSettings (const LinkWizardChecklist & ch
     CassoLinkSettings           settings;
     LinkWizardConnectionFields  modem  = fields;
     LinkWizardConnectionFields  card   = fields;
+    std::wstring                host;
+    std::wstring                port;
 
 
 
     modem.speedIndex = fields.wifiSpeedIndex;
 
-    if (fields.UsesDhcp())
+    if (!fields.UsesDhcp())
     {
-        card.address.clear();
+        CassoExplorerLinkChoices::SplitAddress (fields.address, host, port);
     }
+
+    card.address = CassoExplorerLinkChoices::JoinAddress (host, port);
 
     switch (medium)
     {

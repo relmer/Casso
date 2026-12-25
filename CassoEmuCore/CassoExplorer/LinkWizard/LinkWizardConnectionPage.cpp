@@ -42,7 +42,7 @@ LinkWizardConnectionPage::LinkWizardConnectionPage (std::wstring title, CassoLin
 
     choiceRow.control   = m_addrChoice;
     choiceRow.widthDip  = kChoiceWidthDip;
-    choiceRow.heightDip = kRowHeightDip * (int) m_addrChoice->GetOptions().size();
+    choiceRow.heightDip = kRowHeightDip * (int) m_addrChoice->GetOptions().size() + kGapDip;
     AddRow (choiceRow);
 
     fieldRow.control  = m_address;
@@ -143,7 +143,7 @@ void LinkWizardConnectionPage::Layout (const RECT & boundsPx, const DxuiDpiScale
     for (DxuiRadioOption & option : options)
     {
         option.rect = RECT { choicePx.left, top, choicePx.right, top + rowPx };
-        top        += rowPx;
+        top        += rowPx + scaler.ToPx (kGapDip);
     }
 
     options.back().rect.right = fieldPx.left;
