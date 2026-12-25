@@ -245,6 +245,9 @@ public:
     //  anything that reads the drives or replaces the disks in them.
     void                        FinishDiskChanges         ();
 
+    //  For a change that a caller makes in several steps of file work.
+    DiskChangesInFlight       & GetChangesInFlight        ()       { return m_changes; }
+
     //  The queue the store's file work runs on, for a caller whose file work
     //  goes with a disk operation and is to run in order with it.
     IDiskIoQueue              & GetIoQueue                ();

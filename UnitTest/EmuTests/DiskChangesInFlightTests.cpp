@@ -180,6 +180,65 @@ public:
 
 
 
+    TEST_METHOD (AWriteProtectChangeInProgressEndsBeforeAStepBack)
+    {
+        DeferredDiskIoQueue  queue;
+
+
+
+        RunToggle (queue, [] (DiskImageStore & store, DeferredDiskIoQueue & jobs, const int & changes)
+        {
+            int  changesAtLeave = 0;
+
+
+
+            LeaveLive (store);
+            Assert::IsTrue (store.GetImage (kSlot, kDrive)->IsWriteProtected(), L"the change is over before the step");
+
+            changesAtLeave = changes;
+            jobs.RunAll();
+            Assert::AreEqual (changesAtLeave, changes, L"and nothing changes behind live");
+        });
+    }
+
+
+
+    //  The wait before the step back runs out after the file is read-only.
+    TEST_METHOD (AWriteProtectChangeThatEndsBehindLiveIsAppliedAtLive)
+    {
+        StuckQueue  queue;
+
+
+
+        RunToggle (queue, [] (DiskImageStore & store, DeferredDiskIoQueue & jobs, const int & changes)
+        {
+            int  i              = 0;
+            int  changesAtLeave = 0;
+
+
+
+            //  The attribute's read and its set.
+            for (i = 0; i < 2; i++)
+            {
+                Assert::IsTrue (jobs.RunNextWork());
+                jobs.DrainCompletions();
+            }
+
+            LeaveLive (store);
+            changesAtLeave = changes;
+            jobs.RunAll();
+
+            Assert::IsFalse  (store.GetImage (kSlot, kDrive)->IsWriteProtected(), L"the disk in the past is as it was");
+            Assert::AreEqual (changesAtLeave, changes);
+
+            store.SetFlushHold (false);
+            store.GetFlusher().ReturnToLive();
+            Assert::IsTrue (store.GetImage (kSlot, kDrive)->IsWriteProtected(), L"the disk at live is as its file is");
+        });
+    }
+
+
+
 private:
 
     //  A queue whose work outlasts every wait for it.
@@ -223,5 +282,70 @@ private:
     {
         queue.RunAll();
         rig.GetStore().SetIoQueue (nullptr);
+    }
+
+
+
+    //  The store's calls for a step back, with no machine history.
+    static void LeaveLive (DiskImageStore & store)
+    {
+        store.GetFlusher().SaveBeforeHistory();
+        store.SetFlushHold (true);
+        store.GetFlusher().NoteBehindLive();
+    }
+
+
+
+    //  Starts a write-protect change of a disk that can be written, then runs
+    //  `test` with the number of media changes so far.
+    static void RunToggle (DeferredDiskIoQueue & queue, const std::function<void (DiskImageStore &, DeferredDiskIoQueue &, const int &)> & test)
+    {
+        static constexpr const wchar_t  * kPath = L"toggle.nib";
+
+        TestMachine        machine ("Apple2e");
+        auto               rig     = std::make_unique<DiskManagerRig>();
+        DiskImageStore   & store   = machine.GetDiskStore();
+        int                changes = 0;
+
+
+
+        AssertSucceeded (store.MountFromBytes (kSlot, kDrive, "toggle.nib", DiskFormat::Nib, MakeImage()), L"MountFromBytes");
+        AssertSucceeded (rig->fs.WriteAllText (kPath, std::string()), L"the file exists");
+        store.SetMediaChangeListener ([&changes] () { changes++; });
+        store.SetIoQueue             (&queue);
+
+        {
+            DiskManager  manager (machine, store, rig->audioSources, rig->audio, rig->widgets,
+                                  rig->widgetState, rig->chrome, rig->cpuManager, rig->machineName,
+                                  rig->config, rig->fs, rig->writeProtect, rig->workingDirectory);
+
+
+
+            AssertSucceeded (manager.ToggleImageWriteProtect (kSlot, kDrive), L"ToggleImageWriteProtect");
+            test (store, queue, changes);
+            queue.RunAll();
+        }
+
+        store.SetIoQueue             (nullptr);
+        store.SetMediaChangeListener (nullptr);
+    }
+
+
+
+    static vector<Byte> MakeImage()
+    {
+        constexpr size_t  kPattern = 43;
+        constexpr Byte    kHighBit = 0x80;
+        vector<Byte>      bytes    (NibbleImageCodec::kNibImageSize, 0);
+        size_t            i        = 0;
+
+
+
+        for (i = 0; i < bytes.size(); i++)
+        {
+            bytes[i] = static_cast<Byte> ((i * kPattern) | kHighBit);
+        }
+
+        return bytes;
     }
 };
