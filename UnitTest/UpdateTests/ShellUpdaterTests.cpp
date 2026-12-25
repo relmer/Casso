@@ -333,6 +333,45 @@ public:
     }
 
 
+    //  The machine is stopped for the install, and only the exit is left.
+    TEST_METHOD (Applied_MsixClosesThroughHost)
+    {
+        FakeUpdaterHost  host;
+        ShellUpdater     updater (host);
+        UpdateResult     result;
+
+
+
+        result.kind        = UpdateResultKind::Applied;
+        result.installType = InstallType::Msix;
+
+        updater.HandleUpdateResult (result);
+
+        Assert::AreEqual (1, host.closes);
+        Assert::AreEqual (0, host.resumes, L"the machine doesn't run again");
+        Assert::AreEqual ((size_t) 0, host.notifications.size());
+    }
+
+
+    //  Windows installs this one after Casso closes, so the machine runs on.
+    TEST_METHOD (Pending_MsixDoesNotClose)
+    {
+        FakeUpdaterHost  host;
+        ShellUpdater     updater (host);
+        UpdateResult     result;
+
+
+
+        result.kind        = UpdateResultKind::Applied;
+        result.installType = InstallType::Msix;
+        result.isPending   = true;
+
+        updater.HandleUpdateResult (result);
+
+        Assert::AreEqual (0, host.closes);
+    }
+
+
     TEST_METHOD (RebindIndicator_BeforeStartLeavesCaptionAlone)
     {
         FakeUpdaterHost  host;
