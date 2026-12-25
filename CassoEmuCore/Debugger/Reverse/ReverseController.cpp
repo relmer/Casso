@@ -31,6 +31,8 @@ ReverseController::ReverseController (MachineHost & machine) :
 {
     m_replayer.SetOutputGate ([&machine] (bool isMuted) { machine.GetOutputMute().SetMuted (isMuted); });
 
+    m_replayer.SetReplayingCallback ([this] (bool isReplaying) { m_span.SetReplaying (isReplaying); });
+
     m_replayer.SetStateLoadedCallback ([this] ()
     {
         IHistoryObserver  * observer = m_capturer.GetObserver();

@@ -23,6 +23,9 @@ public:
     void  Start ();
     void  Stop  ();
 
+    //  A replay of history starts or ends.
+    void  SetReplaying (bool isReplaying);
+
     //  The machine moves into history: history ends at position and cycle.
     //  False when it was already behind live.
     bool  Leave (uint64_t position, uint64_t cycle);
@@ -44,6 +47,14 @@ public:
     bool      IsLive             () const { return m_isLive; }
     bool      IsInHistory        () const { return m_isRecording && !m_isLive; }
 
+    //  Whether the event logs add what the machine does now: always while
+    //  history is off, and otherwise only while the machine is live and not
+    //  replaying history. The event feed tests this on every event, so it is a
+    //  flag, updated by each function here that changes it, and the feed has
+    //  its address.
+    bool          IsLogging      () const { return m_isLogging; }
+    const bool *  GetLoggingPtr  () const { return &m_isLogging; }
+
     //  The newest position history has: the machine's while live, where it
     //  left live otherwise. The cycle likewise.
     uint64_t  GetLiveEndPosition (uint64_t position) const { return m_isLive ? position : m_liveEndPosition; }
@@ -54,8 +65,12 @@ public:
     uint64_t  GetLeftCycle       () const { return m_liveEndCycle; }
 
 private:
+    void  UpdateLogging ();
+
     bool      m_isRecording     = false;
     bool      m_isLive          = true;
+    bool      m_isReplaying     = false;
+    bool      m_isLogging       = true;
     bool      m_isEditPending   = false;
     uint64_t  m_liveEndPosition = 0;
     uint64_t  m_liveEndCycle    = 0;

@@ -588,6 +588,7 @@ namespace DebugEventLogsTests
             Session        session;
             uint64_t       diskEnd  = 0;
             uint64_t       inputEnd = 0;
+            uint64_t       soundEnd = 0;
             int            i        = 0;
             HRESULT        hr       = S_OK;
             ReverseResult  result;
@@ -600,6 +601,9 @@ namespace DebugEventLogsTests
 
             diskEnd  = session.logs.GetDiskCache().GetEndSerial();
             inputEnd = session.logs.GetInputCache().GetEndSerial();
+            soundEnd = session.logs.GetSoundCache().GetEndSerial();
+
+            Assert::IsTrue (soundEnd > 0, L"the loop toggles the speaker");
 
             for (i = 0; i < 3; i++)
             {
@@ -613,6 +617,7 @@ namespace DebugEventLogsTests
             Assert::IsTrue   (session.controller.GetSpan().IsInHistory());
             Assert::AreEqual (diskEnd,  session.logs.GetDiskCache().GetEndSerial(),  L"no disk event cached behind live");
             Assert::AreEqual (inputEnd, session.logs.GetInputCache().GetEndSerial(), L"no input event cached behind live");
+            Assert::AreEqual (soundEnd, session.logs.GetSoundCache().GetEndSerial(), L"no speaker toggle cached behind live");
         }
 
 
