@@ -180,6 +180,7 @@ public:
         MachineStateError               error;
         MachineStateContents            contents;
         std::vector<RestoredImage>      images;
+        uint64_t                        imageId  = 0;
         size_t                          files    = 0;
         HRESULT                         hr       = S_OK;
 
@@ -208,7 +209,8 @@ public:
         Assert::IsTrue   (GetHardDisk (*shell).IsInMemory());
         Assert::AreEqual (files, io.files.size(), L"no file is written before the answer");
 
-        Dispatch (*shell, IDM_DISK_RESOLVE_SAVED, std::format ("1 {} 0 {} {}", kCardSlot, (int) ChangeAction::KeepHeld, kDiskPath));
+        imageId = shell->GetMachine().GetStorage().GetImageId (true, kCardSlot, 0);
+        Dispatch (*shell, IDM_DISK_RESOLVE_SAVED, std::format ("1 {} 0 {} {} {}", kCardSlot, (int) ChangeAction::KeepHeld, imageId, kDiskPath));
 
         Assert::IsFalse     (GetHardDisk (*shell).IsInMemory());
         Assert::AreNotEqual (std::string (kDiskPath), GetHardDisk (*shell).GetImagePath());
@@ -216,10 +218,75 @@ public:
         Assert::AreEqual<int> (0x11, io.files[GetHardDisk (*shell).GetImagePath()][0]);
         Assert::AreEqual<int> (0xCC, io.files[kDiskPath][0], L"the changed file is not written");
 
-        Dispatch (*shell, IDM_DISK_RESOLVE_SAVED, std::format ("1 {} 0 {} {}", kCardSlot, (int) ChangeAction::ReloadInPlace, kDiskPath));
+        Dispatch (*shell, IDM_DISK_RESOLVE_SAVED, std::format ("1 {} 0 {} {} {}", kCardSlot, (int) ChangeAction::ReloadInPlace, imageId, kDiskPath));
 
         Assert::IsFalse  (GetHardDisk (*shell).IsInMemory());
         Assert::AreEqual (std::string (kDiskPath), GetHardDisk (*shell).GetImagePath());
+    }
+
+
+    //  A question about one hard disk is on screen when another one goes in the
+    //  drive. The answer is about a disk that isn't there.
+    TEST_METHOD (AnAnswerAboutAReplacedHardDiskDoesNotChangeTheNewOne)
+    {
+        for (ChangeAction action : { ChangeAction::ReloadInPlace, ChangeAction::KeepHeld })
+        {
+            FakeDiskFileIo                  io;
+            MachineBuildServices            services;
+            std::unique_ptr<EmulatorShell>  shell    = std::make_unique<EmulatorShell>();
+            MachineBuilder                  builder    (shell->GetMachine(), services);
+            uint64_t                        asked    = 0;
+            size_t                          files    = 0;
+
+
+
+            AddDiskFile (io);
+            io.files[kNextDiskPath]  = std::vector<Byte> (kDiskBytes, 0x22);
+            io.stamps[kNextDiskPath] = FileStamp { kDiskBytes, 1 };
+
+            BuildWithHardDisk (*shell, builder, io);
+            asked = shell->GetMachine().GetStorage().GetImageId (true, kCardSlot, 0);
+
+            AssertSucceeded (shell->GetDisks().AttachHardDisk (kCardSlot, 0, kNextDiskPath), L"AttachHardDisk");
+
+            io.files[kNextDiskPath][0]            = 0xCC;
+            io.stamps[kNextDiskPath].modifiedUnix = 50;
+            files                                 = io.files.size();
+
+            Dispatch (*shell, IDM_DISK_RESOLVE_SAVED, std::format ("1 {} 0 {} {} {}", kCardSlot, (int) action, asked, kDiskPath));
+
+            Assert::AreEqual (std::string (kNextDiskPath), GetHardDisk (*shell).GetImagePath());
+            Assert::AreEqual (files, io.files.size(), L"no new file");
+        }
+    }
+
+
+    //  The file picked for one hard disk isn't written with another one that is
+    //  in the drive by then.
+    TEST_METHOD (AFilePickedForAReplacedHardDiskIsNotWrittenWithTheNewOne)
+    {
+        const std::string               picked   = "C:\\Disks\\Picked.hdv";
+        FakeDiskFileIo                  io;
+        MachineBuildServices            services;
+        std::unique_ptr<EmulatorShell>  shell    = std::make_unique<EmulatorShell>();
+        MachineBuilder                  builder    (shell->GetMachine(), services);
+        uint64_t                        asked    = 0;
+
+
+
+        AddDiskFile (io);
+        io.files[kNextDiskPath]  = std::vector<Byte> (kDiskBytes, 0x22);
+        io.stamps[kNextDiskPath] = FileStamp { kDiskBytes, 1 };
+
+        BuildWithHardDisk (*shell, builder, io);
+        asked = shell->GetMachine().GetStorage().GetImageId (true, kCardSlot, 0);
+
+        AssertSucceeded (shell->GetDisks().AttachHardDisk (kCardSlot, 0, kNextDiskPath), L"AttachHardDisk");
+
+        Dispatch (*shell, IDM_HARDDISK_SAVE_AS, std::format ("1 {} 0 {} {}", kCardSlot, asked, picked));
+
+        Assert::IsFalse  (io.files.contains (picked));
+        Assert::AreEqual (std::string (kNextDiskPath), GetHardDisk (*shell).GetImagePath());
     }
 
 
@@ -567,6 +634,8 @@ private:
     static constexpr int           kCardSlot  = 7;
     static constexpr size_t        kDiskBytes = 4096 * BlockDeviceMedia::kBlockBytes;
     static constexpr const char  * kDiskPath  = "C:\\Disks\\Hard Disk.hdv";
+
+    static constexpr const char  * kNextDiskPath = "C:\\Disks\\Next Disk.hdv";
 
 
     //  Every whole-file write fails but one to `writable`, as with a full drive

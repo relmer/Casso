@@ -264,6 +264,8 @@ HRESULT MachineStorage::InsertFloppy (
     m_diskStore.NotifyMediaChanged();
     CHR (hr);
 
+    NoteImageChanged (false, slot, drive);
+
 Error:
     return hr;
 }
@@ -324,6 +326,8 @@ Error:
 
 void MachineStorage::InsertStartupFloppies()
 {
+    NoteAllImagesChanged();
+
     VisitImageDrives ([this] (ISavedImageDrive & drive, bool, int, int) { drive.SetFlushHold (m_diskStore.GetFlushHold()); });
 
     VisitFloppies35 ([this] (Sony35Drive & drive, int slot, int index)
@@ -429,6 +433,7 @@ HRESULT MachineStorage::ReloadImage (bool isHardDisk, int slot, int drive, const
     hr = target->ReplaceDisk (GetBlockMediaFileIo(), path, ProbeBlockMedia (path), outError);
     CHR (hr);
 
+    NoteImageChanged (false, slot, drive);
     m_diskStore.NotifyMediaChanged();
 
 Error:
@@ -478,6 +483,56 @@ ISavedImageDrive * MachineStorage::FindImageDrive (bool isHardDisk, int slot, in
     });
 
     return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::GetImageId
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t MachineStorage::GetImageId (bool isHardDisk, int slot, int drive) const
+{
+    auto  found = m_imageIds.find ({ isHardDisk, slot, drive });
+
+
+
+    return (found != m_imageIds.end()) ? found->second : m_allImagesId;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::NoteImageChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::NoteImageChanged (bool isHardDisk, int slot, int drive)
+{
+    m_imageIds[{ isHardDisk, slot, drive }] = ++m_lastImageId;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::NoteAllImagesChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::NoteAllImagesChanged()
+{
+    m_imageIds.clear();
+    m_allImagesId = ++m_lastImageId;
 }
 
 
@@ -650,6 +705,7 @@ HRESULT MachineStorage::ChangeHardDisk (int slot, int drive, const std::string &
     CHR (hr);
 
     port->image = path;
+    NoteImageChanged (true, slot, drive);
 
     if (sider != nullptr && !notice.empty())
     {

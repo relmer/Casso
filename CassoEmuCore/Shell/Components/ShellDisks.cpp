@@ -2812,24 +2812,31 @@ Error:
 //
 //  CPU thread. An image that isn't saved is reported in a notice, and the
 //  infobar about it is up again. A saved hard disk is posted to the UI thread
-//  to be saved with the machine.
+//  to be saved with the machine. The user can pick the file after another disk
+//  went in the drive, and that disk isn't written to it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT ShellDisks::SaveImageAs (bool isHardDisk, int slot, int drive, const std::string & path)
+HRESULT ShellDisks::SaveImageAs (bool isHardDisk, int slot, int drive, uint64_t imageId, const std::string & path)
 {
-    MachineStorage    & storage = m_shell.m_machine.GetStorage();
-    ISavedImageDrive  * lost    = storage.FindImageDrive (isHardDisk, slot, drive);
+    MachineStorage    & storage    = m_shell.m_machine.GetStorage();
+    ISavedImageDrive  * lost       = storage.FindImageDrive (isHardDisk, slot, drive);
+    bool                isSameDisk = storage.GetImageId (isHardDisk, slot, drive) == imageId;
     std::wstring        error;
-    HRESULT             hr      = storage.SaveImageAs (isHardDisk, slot, drive, path, error);
+    HRESULT             hr         = HRESULT_FROM_WIN32 (ERROR_MEDIA_CHANGED);
 
 
+
+    if (isSameDisk)
+    {
+        hr = storage.SaveImageAs (isHardDisk, slot, drive, path, error);
+    }
 
     if (FAILED (hr))
     {
         m_shell.m_chrome->PostNotice (error.empty() ? std::format (L"\"{}\" couldn't be saved.", GetUtf8FileName (path)) : error);
 
-        if (lost != nullptr && lost->IsInMemory())
+        if (isSameDisk && lost != nullptr && lost->IsInMemory())
         {
             ReportImageInMemory (isHardDisk, slot, drive, lost->GetImagePath());
         }
@@ -2896,7 +2903,10 @@ void ShellDisks::OnLostImage (const HardDiskImageChange & lost)
     }
     else
     {
-        m_lostImages.Add ({ lost.isHardDisk, lost.slot, lost.drive, lost.path, lost.isFileNewer });
+        LostImageQueue::Image  image { lost.isHardDisk, lost.slot, lost.drive, lost.path, lost.isFileNewer };
+
+        image.imageId = lost.imageId;
+        m_lostImages.Add (image);
         ShowLostImage();
     }
 }
@@ -3089,6 +3099,6 @@ void ShellDisks::SaveLostImage (const LostImageQueue::Image & lost)
         m_lostImages.RemoveExact (lost);
 
         m_shell.PostCommand (IDM_HARDDISK_SAVE_AS,
-                             std::format ("{} {} {} {}", lost.isHardDisk ? 1 : 0, lost.slot, lost.drive, TextEncoding::WideToUtf8 (chosen)));
+                             std::format ("{} {} {} {} {}", lost.isHardDisk ? 1 : 0, lost.slot, lost.drive, lost.imageId, TextEncoding::WideToUtf8 (chosen)));
     }
 }

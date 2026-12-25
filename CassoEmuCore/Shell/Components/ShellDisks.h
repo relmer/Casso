@@ -110,7 +110,7 @@ public:
     void     InsertFloppy35          (int slot, int drive, const std::string & path) override;
     void     EjectFloppy35           (int slot, int drive) override;
     HRESULT  AttachHardDisk          (int slot, int drive, const std::string & path) override;
-    HRESULT  SaveImageAs             (bool isHardDisk, int slot, int drive, const std::string & path) override;
+    HRESULT  SaveImageAs             (bool isHardDisk, int slot, int drive, uint64_t imageId, const std::string & path) override;
 
     // A hard disk's image back on its file after the machine went on from
     // before an image change: saved with the machine, or an infobar that
@@ -153,7 +153,7 @@ public:
     void     ReportUnsavedAtExit     (const std::vector<MachineStorage::UnsavedImage> & unsaved);
     HRESULT  SaveUnsavedImagesAtExit (const std::vector<MachineStorage::UnsavedImage> & unsaved);
     void     AskAboutSavedChange     (const struct RestoredImage & image);
-    HRESULT  ResolveSavedChange      (bool isHardDisk, int slot, int drive, int action, const std::string & path) override;
+    HRESULT  ResolveSavedChange      (bool isHardDisk, int slot, int drive, int action, uint64_t imageId, const std::string & path) override;
 
     // A hard disk's new image, posted from the CPU thread to the UI thread
     // as AppMessage::ShellHardDiskImage, which saves it with the machine.
@@ -165,6 +165,7 @@ public:
         bool         isHardDisk  = true;
         bool         isFileNewer = false;
         bool         isDiskIi    = false;
+        uint64_t     imageId     = 0;
     };
 
     // IDriveCommandSink

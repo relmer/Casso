@@ -375,11 +375,11 @@ public:
     {
         Notebook  target;
 
-        Dispatch (IDM_HARDDISK_SAVE_AS, "1 7 0 C:\\My Disks\\saved disk.po", target);
+        Dispatch (IDM_HARDDISK_SAVE_AS, "1 7 0 12 C:\\My Disks\\saved disk.po", target);
         Dispatch (IDM_HARDDISK_SAVE_AS, "junk", target);
 
         Assert::AreEqual ((size_t) 1, target.calls.size(), L"no reboot, and garbage is dropped");
-        Assert::AreEqual (std::string ("SaveImageAs 1 7 0 C:\\My Disks\\saved disk.po"), target.calls[0]);
+        Assert::AreEqual (std::string ("SaveImageAs 1 7 0 12 C:\\My Disks\\saved disk.po"), target.calls[0]);
     }
 
 
@@ -388,8 +388,8 @@ public:
     //  question on screen.
     TEST_METHOD (ASavedHardDisksChangedFileRebootsTheMachine)
     {
-        std::string  use    = std::format ("{} C:\\My Disks\\big disk.hdv", (int) ChangeAction::ReloadInPlace);
-        std::string  keep   = std::format ("{} C:\\My Disks\\big disk.hdv", (int) ChangeAction::KeepHeld);
+        std::string  use    = std::format ("{} 34 C:\\My Disks\\big disk.hdv", (int) ChangeAction::ReloadInPlace);
+        std::string  keep   = std::format ("{} 34 C:\\My Disks\\big disk.hdv", (int) ChangeAction::KeepHeld);
         Notebook     hard;
         Notebook     others;
 
@@ -794,17 +794,17 @@ private:
             return attachResult;
         }
 
-        HRESULT  SaveImageAs (bool isHardDisk, int slot, int drive, const std::string & path) override
+        HRESULT  SaveImageAs (bool isHardDisk, int slot, int drive, uint64_t imageId, const std::string & path) override
         {
-            calls.push_back (std::format ("SaveImageAs {} {} {} {}", isHardDisk ? 1 : 0, slot, drive, path));
+            calls.push_back (std::format ("SaveImageAs {} {} {} {} {}", isHardDisk ? 1 : 0, slot, drive, imageId, path));
             return S_OK;
         }
 
         HRESULT  resolveResult = S_OK;
 
-        HRESULT  ResolveSavedChange (bool isHardDisk, int slot, int drive, int action, const std::string & path) override
+        HRESULT  ResolveSavedChange (bool isHardDisk, int slot, int drive, int action, uint64_t imageId, const std::string & path) override
         {
-            calls.push_back (std::format ("ResolveSavedChange {} {} {} {} {}", isHardDisk ? "hard" : "3.5", slot, drive, action, path));
+            calls.push_back (std::format ("ResolveSavedChange {} {} {} {} {} {}", isHardDisk ? "hard" : "3.5", slot, drive, action, imageId, path));
             return resolveResult;
         }
 
