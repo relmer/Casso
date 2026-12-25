@@ -14,7 +14,8 @@
 //  VerifyResult
 //
 //  One sector's result byte from the Apple. NotTested is the value stored
-//  for a sector the Apple has not tested yet.
+//  for a sector the Apple has not tested yet. A run saved before NoDataField
+//  was added has BadDataChecksum for a sector with no data field.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -26,6 +27,7 @@ enum class VerifyResult : Byte
     BadDataChecksum    = 3,
     DataMismatch       = 4,
     NeighborDamage     = 5,
+    NoDataField        = 6,
     NotTested          = 0xFF
 };
 
@@ -74,6 +76,7 @@ struct VerifyTotals
     int  badDataChecksum    = 0;
     int  dataMismatch       = 0;
     int  neighborDamage     = 0;
+    int  noDataField        = 0;
     int  totalFailures      = 0;
 };
 
@@ -217,7 +220,7 @@ public:
     static constexpr Byte    kPatternMask       = 0x07;
     static constexpr Byte    kNeighborCheckBit  = 0x80;
     static constexpr Byte    kReadOnlyBit       = 0x40;
-    static constexpr Byte    kMaxResult         = 5;
+    static constexpr Byte    kMaxResult         = 6;
     static constexpr int     kMaxFailureCount   = 255;
 
     //  The patterns.

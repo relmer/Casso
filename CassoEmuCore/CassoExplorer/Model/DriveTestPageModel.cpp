@@ -1517,6 +1517,7 @@ std::wstring DriveTestPageModel::GetResultText (VerifyResult result)
         case VerifyResult::Missing:            text = L"missing";                          break;
         case VerifyResult::BadAddressChecksum: text = L"bad address checksum";             break;
         case VerifyResult::BadDataChecksum:    text = L"bad data checksum";                break;
+        case VerifyResult::NoDataField:        text = L"no data field";                    break;
         case VerifyResult::DataMismatch:       text = L"data mismatch";                    break;
         case VerifyResult::NeighborDamage:     text = L"damaged by the neighboring track"; break;
         case VerifyResult::NotTested:          text = L"not tested";                       break;

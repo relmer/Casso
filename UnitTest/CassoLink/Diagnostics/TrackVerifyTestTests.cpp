@@ -91,7 +91,7 @@ public:
 
 
 
-        for (size_t at = 0; at < 6; at++)
+        for (size_t at = 0; at <= TrackVerifyTest::kMaxResult; at++)
         {
             payload[1 + at] = (Byte) at;
         }
@@ -106,7 +106,8 @@ public:
         Assert::IsTrue (results[3]  == VerifyResult::BadDataChecksum);
         Assert::IsTrue (results[4]  == VerifyResult::DataMismatch);
         Assert::IsTrue (results[5]  == VerifyResult::NeighborDamage);
-        Assert::IsTrue (results[6]  == VerifyResult::Pass);
+        Assert::IsTrue (results[6]  == VerifyResult::NoDataField);
+        Assert::IsTrue (results[7]  == VerifyResult::Pass);
         Assert::IsTrue (results[15] == VerifyResult::NotTested);
     }
 
@@ -140,7 +141,7 @@ public:
 
 
 
-        badResult[9] = 6;
+        badResult[9] = TrackVerifyTest::kMaxResult + 1;
 
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), TrackVerifyTest::DecodeTrack (empty,     track, results));
         Assert::AreEqual (0, track, L"the track is cleared on failure");
@@ -192,7 +193,7 @@ public:
 
 
 
-        for (Byte kind = 0; kind <= 5; kind++)
+        for (Byte kind = 0; kind <= TrackVerifyTest::kMaxResult; kind++)
         {
             SetSector (area, 0, kind, kind, 0);
         }
@@ -204,6 +205,7 @@ public:
         Assert::IsTrue (sectors[3].result == VerifyResult::BadDataChecksum);
         Assert::IsTrue (sectors[4].result == VerifyResult::DataMismatch);
         Assert::IsTrue (sectors[5].result == VerifyResult::NeighborDamage);
+        Assert::IsTrue (sectors[6].result == VerifyResult::NoDataField);
     }
 
 
@@ -249,12 +251,14 @@ public:
         SetSector (area, 1, 5, 3, 1);
         SetSector (area, 1, 6, 4, 1);
         SetSector (area, 1, 7, 5, 1);
+        SetSector (area, 1, 8, 6, 1);
+        SetSector (area, 1, 9, 6, 1);
 
         Assert::AreEqual (S_OK, TrackVerifyTest::DecodeSectors (area, sectors));
 
         TrackVerifyTest::ComputeTotals (sectors, totals);
 
-        Assert::AreEqual (552, totals.sectorsPassed);
+        Assert::AreEqual (550, totals.sectorsPassed);
         Assert::AreEqual (560, totals.sectorsTested);
         Assert::AreEqual (0,   totals.sectorsNotTested);
         Assert::AreEqual (1,   totals.missing);
@@ -262,7 +266,8 @@ public:
         Assert::AreEqual (3,   totals.badDataChecksum);
         Assert::AreEqual (1,   totals.dataMismatch);
         Assert::AreEqual (1,   totals.neighborDamage);
-        Assert::AreEqual (8,   totals.totalFailures);
+        Assert::AreEqual (2,   totals.noDataField);
+        Assert::AreEqual (10,  totals.totalFailures);
     }
 
 
@@ -348,6 +353,7 @@ public:
         Assert::IsTrue  (TrackVerifyTest::IsFailure (VerifyResult::BadDataChecksum));
         Assert::IsTrue  (TrackVerifyTest::IsFailure (VerifyResult::DataMismatch));
         Assert::IsTrue  (TrackVerifyTest::IsFailure (VerifyResult::NeighborDamage));
+        Assert::IsTrue  (TrackVerifyTest::IsFailure (VerifyResult::NoDataField));
     }
 
 
@@ -408,7 +414,7 @@ public:
         speedId[0]   = 1;
         badStatus[1] = 7;
         badPattern[5] = 5;
-        badResult[kResultsOffset + 100] = 6;
+        badResult[kResultsOffset + 100] = TrackVerifyTest::kMaxResult + 1;
 
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), test.Decode (empty,        report));
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), test.Decode (headerOnly,   report));

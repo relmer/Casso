@@ -18,7 +18,7 @@ In the module area after the code. Every diagnostics module uses this header.
 - **Format and verify data**: 35 tracks of 16 bytes, one a sector, in
   physical sector order. Each byte is the result of the latest pass: 0
   pass, 1 missing sector, 2 bad address checksum, 3 bad data checksum, 4 data
-  mismatch, 5 neighbor damage, `$FF` not yet tested. A second array of 35 by 16 bytes counts the
+  mismatch, 5 neighbor damage, 6 no data field, `$FF` not yet tested. A second array of 35 by 16 bytes counts the
   failures across passes, capped at 255.
 - **Quarter-track scan data**: 140 positions of 4 bytes: valid nibbles in a
   revolution divided by 32, prologues found, good address fields, and a

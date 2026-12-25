@@ -598,6 +598,7 @@ void HealthReport::AppendVerifyCounts (std::string & out, const VerifyTotals & t
     out += Row ("Missing sector",       std::format ("{}", totals.missing));
     out += Row ("Bad address checksum", std::format ("{}", totals.badAddressChecksum));
     out += Row ("Bad data checksum",    std::format ("{}", totals.badDataChecksum));
+    out += Row ("No data field",        std::format ("{}", totals.noDataField));
     out += Row ("Data mismatch",        std::format ("{}", totals.dataMismatch));
     out += Row ("Damaged by the neighboring track", std::format ("{}", totals.neighborDamage));
     out += "</table>\n";

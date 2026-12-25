@@ -96,6 +96,45 @@ public:
     }
 
 
+    //  A bit of one data field's prologue is changed, so its address field
+    //  has no data field after it. Read only, so the format doesn't write
+    //  over it.
+    TEST_METHOD (Verify_ReadOnly_WithADamagedDataPrologue_ReportsNoDataField)
+    {
+        static constexpr int     kDamagedSector = 4;
+        static constexpr int     kPrologueBit   = 2;      // $D5 becomes $F5
+        static constexpr size_t  kBitsPerByte   = 8;
+
+        ProgramRig   rig (std::vector<Byte> {});
+        VerifyRun    run;
+        FieldCells   address;
+        FieldCells   data;
+        size_t       bit = 0;
+
+
+
+        MountFixture (rig, kNormalFixture);
+        ReadFieldCells (rig, kIdTrack, address, data);
+        Assert::IsTrue (data[kDamagedSector] >= 0, L"the data field is found");
+
+        bit = (size_t) data[kDamagedSector] + kPrologueBit;
+        rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0)->GetTrackBitsForWrite (kIdTrack)[bit / kBitsPerByte] |= (Byte) (0x80 >> (bit % kBitsPerByte));
+
+        RunVerify (rig, kIdTrack, kIdTrack, kReadOnly, run);
+
+        Assert::AreEqual<size_t> (1, run.tracks.size(), L"the track is reported");
+
+        for (int sector = 0; sector < TrackVerifyTest::kSectorsPerTrack; sector++)
+        {
+            VerifyResult  expected = (sector == kDamagedSector) ? VerifyResult::NoDataField : VerifyResult::Pass;
+
+
+
+            Assert::AreEqual<int> ((int) expected, (int) run.tracks.at (kIdTrack)[(size_t) sector], std::format (L"sector {}", sector).c_str());
+        }
+    }
+
+
     TEST_METHOD (Verify_WriteProtectedDisk_EndsBeforeWriting)
     {
         ProgramRig         rig (std::vector<Byte> {});

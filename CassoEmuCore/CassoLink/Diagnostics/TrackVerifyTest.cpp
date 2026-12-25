@@ -16,7 +16,7 @@
 //
 //  TrackVerifyTest::IsResultValid
 //
-//  0 through 5, or NotTested.
+//  0 through 6, or NotTested.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -226,6 +226,7 @@ void TrackVerifyTest::ComputeTotals (const std::vector<VerifySector> & sectors, 
             case VerifyResult::BadDataChecksum:    outTotals.badDataChecksum++;    break;
             case VerifyResult::DataMismatch:       outTotals.dataMismatch++;       break;
             case VerifyResult::NeighborDamage:     outTotals.neighborDamage++;     break;
+            case VerifyResult::NoDataField:        outTotals.noDataField++;        break;
             default:                               outTotals.sectorsNotTested++;   break;
         }
     }

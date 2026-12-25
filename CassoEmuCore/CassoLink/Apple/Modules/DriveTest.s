@@ -421,9 +421,9 @@ dsndone: rts
 ; the pattern, the flags, and the disk ID: each track from the first to the
 ; last is written with 16 DOS 3.3 sectors of the pattern (vwrtrk), read back
 ; (vread), and each sector's result stored (vclass, vstore): 0 pass, 1 no
-; address field, 2 a bad address checksum, 3 a bad data checksum or no data
-; field, 4 data that differs from the pattern, 5 neighbor damage. Each
-; failure adds 1 to the sector's count, up to 255. For a request whose pass
+; address field, 2 a bad address checksum, 3 a bad data checksum, 4 data
+; that differs from the pattern, 5 neighbor damage, 6 no data field after the
+; address field. Each failure adds 1 to the sector's count, up to 255. For a request whose pass
 ; is 2 or more, after a verify, the results area's data is copied across
 ; dtbegin, so the counts are added to and the other half's results remain.
 ; CMDDTTRACK goes out after each track: the track, then its 16 results.
@@ -453,8 +453,8 @@ dsndone: rts
 ; first read and fails the second is result 5. A VFDATA pass has no
 ; neighbor-track check. Its bit 6 is read only: no write protection check,
 ; no write, and no comparison with the pattern, so the sectors on the disk
-; are classified as missing, bad address checksum, bad data checksum, or
-; pass.
+; are classified as missing, bad address checksum, bad data checksum, no
+; data field, or pass.
 ;
 ; The pattern is the 342 six-bit values on the disk, before translation to
 ; disk bytes (vgen), not the sector's data bytes. A data field's nibble i is
@@ -1207,7 +1207,7 @@ vcpc:   jsr ckdec
         bne vcmis
         beq vcpass              ; always
 
-vcmap:  .byte 1, 2, 0, 3        ; vstate to result, for the states with no data read
+vcmap:  .byte 1, 2, 0, 6        ; vstate to result, for the states with no data read
 
 ; vstore: vres sent as CMDDTTRACK, the track and its 16 results, and except
 ; for a VFDATA pass, stored for vtrack in the half's results, each failure

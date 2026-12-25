@@ -430,6 +430,19 @@ public:
 
 
 
+    TEST_METHOD (Build_AVerifyRunWithNoDataField_HasItsCountAndText)
+    {
+        std::string  html = Build ({ MakeVerifyRun ("r1", "2026-12-13T10:20:30Z", MakeSectors ({ { 0, 0 } }, VerifyResult::NoDataField)) });
+
+
+
+        AssertHas (html, "<tr><th>No data field</th><td>1</td></tr>");
+        AssertHas (html, "<tr><th>Bad data checksum</th><td>0</td></tr>");
+        AssertHas (html, "Track 0, sector 0: no data field");
+    }
+
+
+
     TEST_METHOD (Build_AVerifyRun_HasACellForEverySectorAndACrossOnEachFailure)
     {
         std::string  html = Build ({ MakeVerifyRun ("r1", "2026-12-13T10:20:30Z", MakeSectors ({ { 3, 5 }, { 4, 1 } }, VerifyResult::BadDataChecksum)) });

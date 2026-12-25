@@ -36,13 +36,13 @@ the test's statuses 0, 1, and 2 to `ERRNONE`, 3 to `ERRPROTECT`, 4 to
 `ERRPROT` without writing. The PC sends it only after the user confirms.
 
 A track's result bytes are, by physical sector: 0 pass, 1 no address field,
-2 bad address checksum, 3 bad data checksum or no data field, 4 data that
-differs from the pattern, 5 neighbor damage.
+2 bad address checksum, 3 bad data checksum, 4 data that differs from the
+pattern, 5 neighbor damage, 6 no data field after the address field.
 
 Bit 6 of the pattern byte is read only: the module doesn't check write
 protection, write, or compare the data with the pattern. Each sector is
 classified as it is on the disk: pass, no address field, bad address
-checksum, or bad data checksum. It reads a disk's faults without
+checksum, bad data checksum, or no data field. It reads a disk's faults without
 formatting over them, as the scenario tests do with the fault fixture.
 
 The raw track capture uses `CMDCAPTURE` from the capture module, with no
