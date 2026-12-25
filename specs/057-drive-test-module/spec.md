@@ -103,6 +103,17 @@ After the first walk through the drive test on the emulator and the owner's
 - Q: Are 3.5-inch drives tested? → A: No. A 3.5-inch drive is listed in the
   tree with no tests, so that later tests fit the saved data.
 
+### Session 2026-12-25
+
+- Q: How is a disk with data checked without erasing it? → A: With a read test,
+  which never writes. It ends with a verdict in plain words, so that the user
+  never has to study raw reads or a log.
+- Q: Is the read test a step of Run full suite? → A: No. The full suite erases
+  a scratch disk, and the read test is for disks with data. It is a separate
+  test beside the others.
+- Q: How are the progress and the findings displayed? → A: As a picture of the
+  disk that fills in as it is read, with the damage marked on it.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Set the drive speed (Priority: P1)
@@ -545,6 +556,50 @@ the image's nibbles for that track.
 
 ---
 
+### User Story 13 - Check a disk without erasing it (Priority: P2)
+
+The user has a disk with data on it, and the disk may be damaged. They
+choose Read test on the drive's page. Nothing is written, so there is no erase
+prompt and no scratch disk. A picture of the disk fills in as each sector is
+read, with the head at its track. When the test ends, a verdict states whether
+the disk reads cleanly, where any damage is, what it looks like, and which files
+it affects. If there are errors, the result requests a read of the same disk in
+another drive, and then states whether the disk or the drive is at fault.
+
+**Why this priority**: "Is this old disk good?" is the most common question,
+and every other test of a disk erases it. It comes before User Story 10.
+
+**Independent Test**: In the emulator, read a disk image with injected read
+errors in a known place. The verdict lists that place and the files in it, and
+the image has no writes.
+
+**Acceptance Scenarios**:
+
+1. **Given** any disk, **When** the read test runs, **Then** no write occurs and
+   no erase prompt appears.
+2. **Given** a disk with no errors, **Then** the verdict is that the disk reads
+   cleanly.
+3. **Given** a sector that is read only after retries, **Then** it is weak, and
+   the verdict counts it apart from the unreadable sectors.
+4. **Given** errors at the same angle on neighboring tracks, **Then** the verdict
+   is damage in a line toward the hub, such as a crease or a scratch.
+5. **Given** errors only in blocks or sectors the disk marks as free, **Then** the
+   verdict states that no files are affected. **Given** errors in a file,
+   **Then** the verdict lists that file.
+6. **Given** a disk with errors in one drive, **When** it has errors at the same
+   places in another drive, **Then** the verdict is that the disk is bad.
+7. **Given** a disk with errors in one drive, **When** another drive reads it
+   cleanly, **Then** the first drive is the suspect, and the result requests a
+   test of that drive.
+8. **Given** a disk with no catalog Casso Explorer can read, **Then** the verdict
+   states that the files couldn't be checked, and the rest of it is complete.
+9. **Given** a finished or stopped test, **Then** the user can save an image from
+   the results page without a second read of the disk.
+10. **Given** a saved run, **When** the user opens it, **Then** the picture and the
+    verdict are the ones from the end of the test.
+
+---
+
 ### Edge Cases
 
 - The drive has no disk, the door is open, or the disk is upside down.
@@ -797,6 +852,48 @@ the image's nibbles for that track.
 - **FR-055**: The read-only scan MUST save a `.dsk` or `.po` image, with zeros
   in unreadable sectors, at any time after the first pass.
 
+**Read test**
+
+- **FR-056**: The read test MUST NOT write, MUST NOT display an erase prompt, and
+  MUST have text on its page that it never writes to the disk. It MUST NOT be a
+  step of the full suite.
+- **FR-057**: The read test MUST read every sector twice, and retry each one that
+  fails. It MUST class each sector as good, weak (read after a retry), or
+  unreadable. It MUST NOT capture raw tracks, which is the job of the recovery
+  scan of User Story 11, and MUST offer that scan when sectors are unreadable.
+- **FR-058**: The result MUST have a verdict in plain words: the disk reads
+  cleanly, the disk has weak sectors, or the disk is damaged on listed tracks.
+  With damage, it MUST state the likely kind: a line toward the hub, a single
+  spot, a ring of whole tracks, or scattered.
+- **FR-059**: For a ProDOS or DOS 3.3 disk, the result MUST list the files with an
+  unreadable or weak sector, or state that the errors are in free space. An
+  unreadable sector of the catalog or the free-space map MUST be reported as such.
+- **FR-060**: With errors, the result MUST request a read of the same disk in
+  another drive, and MUST compare the two runs by track and sector. The user
+  confirms that it is the same disk and the same side, since the test can't
+  write an ID on it. The verdict MUST be the disk, the first drive, or
+  undetermined.
+- **FR-061**: The results page MUST have Save image, with zeros in unreadable
+  sectors and a list of them, from the data already read.
+
+**Read test graphics**
+
+- **FR-062**: The page MUST have a picture of the disk: a round platter with a
+  ring for each track and a cell for each sector, which fills in as sectors are
+  read. The head's place MUST be marked, and the sector being retried MUST be
+  distinct from the ones that are done.
+- **FR-063**: When the test ends, the picture MUST mark the damaged area, with an
+  outline around it and a label for its kind and its tracks. With files on the
+  disk, the user MUST be able to highlight the sectors of a file.
+- **FR-064**: A comparison of two drives MUST have both pictures side by side,
+  with the places that failed in both marked.
+- **FR-065**: The picture MUST use the same colors as the other tests' maps, and
+  MUST NOT use color as the only sign of a class. The flat sector map MUST be
+  available as a second view. Each sector MUST be selectable by mouse and by
+  keyboard, with its track, sector, class, retries, and file in text.
+- **FR-066**: Animation MUST follow the reads the Apple reports, and MUST be off
+  when Windows has animation effects turned off.
+
 **Raw capture**
 
 - **FR-009**: Raw track capture MUST cover at least one full revolution and MUST be
@@ -821,6 +918,8 @@ the image's nibbles for that track.
   each direction, and the three findings.
 - **Disk check result**: write protection, whether any track has readable
   data, the format, the volume name, and whether the disk is blocked.
+- **Read test result**: each sector's class and retries, the verdict, the kind of
+  damage and its tracks, the affected files, and the run it was compared with.
 - **Recovered sector**: a track, a sector, its class, and its data.
 - **Track capture**: a quarter-track position, the raw nibble stream, and the time
   of one revolution.
@@ -858,7 +957,18 @@ the image's nibbles for that track.
 - **SC-012**: A user can move a drive to another computer in one action, by
   mouse and by keyboard.
 
+- **SC-013**: In the emulator, the read test never writes to a disk, and it
+  finds every injected unreadable sector and no others.
+- **SC-014**: On the owner's //c, a clean disk is checked in under 2 minutes, and a
+  user can state from the results page alone whether the disk is good.
+- **SC-015**: The owner's creased disk of 2026-12-24 gets the verdict of damage in a
+  line toward the hub on tracks 28 to 34, with no files affected.
+
 ## Assumptions
+
+- The angle between one track and the next is not in the sector reads. The read
+  test needs the Apple to time it, or an estimate from the errors. Until that is
+  settled in research.md R24, the picture's rings are aligned by sector number.
 
 - The user already has a working CassoLink connection, set up by the Getting
   started with CassoLink wizard.
