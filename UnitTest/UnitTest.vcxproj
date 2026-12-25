@@ -150,6 +150,9 @@
   <ItemGroup>
     <ResourceCompile Include="EmuTests\DemoAssets.rc" />
     <ResourceCompile Include="EmuTests\MachineConfigs.rc" />
+    <ResourceCompile Include="UiTests\DeskModels.rc">
+      <AdditionalIncludeDirectories>$(IntDir)Models;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="CassoExplorer\DiskImageCatalogTests.cpp" />
@@ -1352,6 +1355,7 @@
     <ClCompile Include="UiTests\SettingsDefinedDevicesTests.cpp" />
     <ClCompile Include="EmuTests\FramePacingTests.cpp" />
     <ClCompile Include="EmuTests\EmbeddedMachineJson.cpp" />
+    <ClCompile Include="EmuTests\FakeDiskFileIo.cpp" />
     <ClCompile Include="EmuTests\Machines\Apple2eCharacterRomTests.cpp" />
     <ClCompile Include="EmuTests\MachineBuildTests.cpp" />
     <ClCompile Include="EmuTests\TestMachine.cpp" />
@@ -1601,7 +1605,19 @@
       <Project>{C981717F-FA2A-4AEA-9AE6-FA36152C38E5}</Project>
     </ProjectReference>
   </ItemGroup>
+  <ItemGroup>
+    <BakedMesh Include="HardDisk20SC" />
+    <BakedMesh Include="ProFile" />
+    <BakedMesh Include="Sider" />
+    <BakedMesh Include="UniDisk35" />
+    <BakedMesh Include="Apple35Drive" />
+    <BakedMesh Include="ImageWriterII" />
+  </ItemGroup>
+  <PropertyGroup>
+    <BakedMeshResFile>DeskModels.res</BakedMeshResFile>
+  </PropertyGroup>
   <Import Project="..\CassoEmuCore\Shaders\Shaders.targets" />
+  <Import Project="..\MeshCreator\BakeMeshes.targets" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
