@@ -41,8 +41,15 @@ public:
     void  HideNextJobWindow (const std::string & link) { m_hideNext.insert (link); }
 
     //  A read that couldn't read every sector: its tab offers a raw capture
-    //  of the disk or a read again with those sectors written as zeros.
-    void  SetOffer   (const std::string & link, std::function<void()> captureRaw, std::function<void()> readAgain);
+    //  of the disk or a read again with those sectors written as zeros. A
+    //  later job on the connection doesn't get the offer.
+    void  SetOffer   (const std::string & link, const LinkOperation & read, std::function<void()> captureRaw, std::function<void()> readAgain);
+
+    //  The window on a connection's tab.
+    void  Show       (const std::string & link, bool activate);
+
+    //  The window's tabs, one for each connection's latest disk job.
+    std::vector<CassoLinkJobView>  BuildViews ();
 
     //  The status bar's line for the running disk jobs, empty with none.
     std::wstring  DescribeJobs () const;
@@ -61,18 +68,17 @@ private:
 
     struct Offer
     {
-        std::function<void()>  captureRaw;
-        std::function<void()>  readAgain;
+        const LinkOperation   * read       = nullptr;   // only compared with a job's operation
+        std::function<void()>   captureRaw;
+        std::function<void()>   readAgain;
     };
 
     //  The pending jobs looked at again, with outStarted and outEnded the
     //  connection of a job that started or ended since the last look. The
     //  window isn't touched, so the window's own refresh can call it.
     void                           Track      (std::string & outStarted, std::string & outEnded);
-    void                           Show       (const std::string & link, bool activate);
     CassoLinkJobView               MakeView   (const std::string & link, const LinkOperation & operation) const;
     void                           TakeOffer  (const std::string & link, bool captureRaw);
-    std::vector<CassoLinkJobView>  BuildViews ();
     void                           SelectFile (const std::wstring & imagePath, bool open);
     std::string                    GetNewest  () const;
 

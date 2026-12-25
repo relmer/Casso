@@ -328,6 +328,8 @@ Entries before versioning was introduced use dates only.
   in the Full Send window's activity.
 - Fix boot results that were set on a renamed image when a new image was saved
   with its old name.
+- Remove "Capture raw" and "Read again" from the CassoLink jobs window when
+  another job starts after a failed read.
 
 #### CassoCli
 
