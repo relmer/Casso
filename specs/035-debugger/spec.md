@@ -4684,8 +4684,8 @@ either again.
   the history, as an insert is. Going back past it and then forward again, or
   going live, MUST have the edit in the drive and in the file.
 - **FR-477**: When the machine goes on from a point in the past, the user MUST
-  get a notice for each disk with writes after that point that no file has, as
-  when the file couldn't be written: `"X" doesn't have the disk's latest
+  get a notice for each disk with writes after that point that no file has and
+  that couldn't go to a new file (FR-487): `"X" doesn't have the disk's latest
   changes. They were only in the Wayback Machine, and it could not save them
   before its history was discarded, so they're lost.` The notice of FR-472 is
   only for a replay that doesn't match its history. A disk whose contents are
@@ -4742,6 +4742,10 @@ either again.
   with an infobar. The infobars MUST NOT have the clause about a part of the
   history that couldn't be replayed. A disk that has its file's contents, or
   every write from live, MUST stay on the file.
+- **FR-487**: When history is discarded, or cut by a replay that doesn't match it, a
+  hard disk's or 3.5-inch disk's later writes that no file has MUST go to a new
+  file beside the disk's, as a 5.25-inch disk's do, with an infobar. They are
+  reported as lost only when that file can't be written.
 
 ### Key Entities
 

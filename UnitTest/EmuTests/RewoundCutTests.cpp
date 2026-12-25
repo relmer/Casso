@@ -1,7 +1,9 @@
 #include "Pch.h"
 
 #include "Devices/Disk/ChangePrompt.h"
+#include "Devices/Disk/Store/DiskStoreMessages.h"
 #include "EmuTests/RewoundShellRig.h"
+#include "Shell/Components/ShellDisks.h"
 #include "Shell/SavedImageLoader.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -16,7 +18,8 @@ using namespace RewoundShellRig;
 //  RewoundCutTests
 //
 //  The machine goes on from a point in the past, with the history after it
-//  discarded. A disk that is older than its file goes to a new file.
+//  discarded. A disk that is older than its file goes to a new file, and so do
+//  the later writes that are in no file.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -68,6 +71,64 @@ public:
     }
 
 
+    //  The disk's file is locked, and its folder isn't.
+    TEST_METHOD (A525InchDisksLaterWriteGoesToANewFile)  { CheckLockedFile (Drive::Floppy525); }
+    TEST_METHOD (AHardDisksLaterWriteGoesToANewFile)     { CheckLockedFile (Drive::HardDisk);  }
+    TEST_METHOD (A35InchDisksLaterWriteGoesToANewFile)   { CheckLockedFile (Drive::Floppy35);  }
+    TEST_METHOD (AWozDisksLaterWriteGoesToANewFile)      { CheckLockedFile (Drive::Woz35);     }
+
+
+    TEST_METHOD (OneNoticeHasTheNewFile)
+    {
+        Rig                        rig     (Drive::HardDisk);
+        uint64_t                   before  = 0;
+        std::vector<std::wstring>  notices;
+        std::vector<std::string>   files;
+
+
+
+        rig.GetStorage().SetImageListener ([&rig] (const RestoredImage & image) { rig.shell->GetDisks().ReportImage (image); });
+        before = WriteToLockedFile (rig);
+        rig.Seek (before);
+
+        {
+            NoticeWindow  window (*rig.shell);
+
+            rig.GoOn();
+            notices = window.TakeNotices();
+        }
+
+        files = GetNewFiles (rig);
+        Assert::AreEqual ((size_t) 1, files.size());
+        Assert::AreEqual ((size_t) 1, notices.size());
+        Assert::AreEqual (DiskStoreMessages::FormatCopySavedMessage (0, files.front()), notices.front());
+    }
+
+
+    //  A replay that didn't match its history cuts it too.
+    TEST_METHOD (AFailedReplaysLaterWriteGoesToANewFile)
+    {
+        Rig                         rig     (Drive::HardDisk);
+        uint64_t                    before  = 0;
+        std::vector<RestoredImage>  images;
+        std::vector<std::string>    files;
+
+
+
+        rig.GetStorage().SetImageListener ([&images] (const RestoredImage & image) { images.push_back (image); });
+        before = WriteToLockedFile (rig);
+        rig.Seek (before);
+        rig.DamageKeyframeAfter (before, false);
+        rig.Run  (3 * kFrames);
+
+        files = GetNewFiles (rig);
+        Assert::IsFalse  (rig.GetHistory().IsBehindLive());
+        Assert::AreEqual ((size_t) 1, files.size());
+        Assert::AreEqual (kLaterMark, rig.ReadFile (files.front()));
+        Assert::IsFalse  (HasLostWrite (images));
+    }
+
+
 private:
 
     //  The files other than the rig's two.
@@ -86,6 +147,15 @@ private:
         }
 
         return paths;
+    }
+
+
+    static bool HasLostWrite (const std::vector<RestoredImage> & images)
+    {
+        return std::ranges::any_of (images, [] (const RestoredImage & image)
+        {
+            return image.file == RestoredImageFile::LostInHistory || image.file == RestoredImageFile::DiscardedWithHistory;
+        });
     }
 
 
@@ -250,5 +320,32 @@ private:
         Assert::AreEqual (kLaterMark, rig.ReadFile (rig.GetPath (0)));
         Assert::AreEqual (rig.GetPath (0), rig.GetDrivePath());
         Assert::AreEqual ((size_t) 0, GetNewFiles (rig).size());
+    }
+
+
+    static void CheckLockedFile (Drive kind)
+    {
+        Rig                         rig    (kind);
+        std::vector<RestoredImage>  images;
+        std::vector<std::string>    files;
+        uint64_t                    before = 0;
+
+
+
+        SetNotifyFunction ([] (const wchar_t *) {});
+        rig.GetStorage().SetImageListener ([&images] (const RestoredImage & image) { images.push_back (image); });
+
+        before = WriteToLockedFile (rig);
+        rig.Seek (before);
+        rig.GoOn();
+
+        files = GetNewFiles (rig);
+        Assert::AreEqual ((size_t) 1, files.size(), L"one new file");
+        Assert::AreEqual (kLaterMark, rig.ReadFile (files.front()), L"the later write");
+        Assert::IsFalse  (HasLostWrite (images));
+
+        Assert::AreEqual (kFirstMark, rig.ReadDisk(), L"the disk in the drive");
+        Assert::AreEqual (kFirstMark, rig.ReadFile (rig.GetPath (0)), L"the disk's file");
+        Assert::AreEqual (rig.GetPath (0), rig.GetDrivePath(), L"the disk in the drive is on its file");
     }
 };

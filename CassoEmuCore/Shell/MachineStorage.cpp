@@ -2,6 +2,8 @@
 
 #include "Shell/MachineStorage.h"
 #include "Core/MachineConfig.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 #include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/AppleScsiCard.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
@@ -16,6 +18,8 @@
 #include "Devices/Disk/Inspector/TrackCopy.h"
 #include "Devices/Disk/MountDiagnosis.h"
 #include "Devices/Disk/MountedImageState.h"
+#include "Devices/Disk/PackedImage.h"
+#include "Devices/Disk/SavedImage.h"
 #include "Devices/Disk/Store/DiskFileOps.h"
 #include "Devices/Disk/Store/DiskStoreMessages.h"
 #include "Devices/Floppy35/Apple2cPlusDiskPort.h"
@@ -1355,9 +1359,54 @@ void MachineStorage::FlushBeforeHistory()
 
         if (drive.HasImage() && (drive.IsInMemory() || drive.HasPendingWrites()))
         {
-            m_unsavedAtLive.push_back ({ isHardDisk, slot, index, drive.GetImagePath(), drive.IsInMemory(), drive.ComputeContentsId() });
+            NoteUnsavedAtLive (drive, isHardDisk, slot, index);
         }
     });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::NoteUnsavedAtLive
+//
+//  The disk's image and its written blocks or tracks, as a state file has them.
+//  An image is packed once. With no image, the disk's writes can't be saved at a
+//  cut.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::NoteUnsavedAtLive (ISavedImageDrive & drive, bool isHardDisk, int slot, int index)
+{
+    HRESULT                      hr     = S_OK;
+    std::shared_ptr<SavedImage>  image  = std::make_shared<SavedImage>();
+    UnsavedImage                 disk   = { isHardDisk, slot, index, drive.GetImagePath(), drive.IsInMemory(), drive.ComputeContentsId() };
+    BlockDeviceMedia           * media  = dynamic_cast<BlockDeviceMedia *> (&drive);
+    Sony35Drive                * floppy = dynamic_cast<Sony35Drive *>      (&drive);
+    StateWriter                  writer;
+
+
+
+    hr = drive.SaveImage (*image);
+    CHR (hr);
+
+    if (media != nullptr)
+    {
+        media->SaveState (writer);
+    }
+    else if (floppy != nullptr)
+    {
+        hr = floppy->SaveState (writer);
+        CHR (hr);
+    }
+
+    disk.image = image;
+    disk.state = writer.GetBytes();
+
+Error:
+    m_unsavedAtLive.push_back (std::move (disk));
 }
 
 
@@ -1440,7 +1489,7 @@ bool MachineStorage::LeaveNewerFiles (HistoryEnd end)
         }
     });
 
-    ReportLostWrites (end);
+    SaveOrReportLostWrites (end);
 
     return isAny;
 }
@@ -1527,13 +1576,59 @@ bool MachineStorage::IsChangedOutside (bool isHardDisk, const std::string & path
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MachineStorage::ReportLostWrites
+//  MachineStorage::SaveDiskFromLive
+//
+//  The disk is put in a drive of its kind that no machine has, as a load of a
+//  state file does, and is saved from there.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineStorage::ReportLostWrites (HistoryEnd end)
+HRESULT MachineStorage::SaveDiskFromLive (const UnsavedImage & disk, std::string & outNewPath)
 {
-    std::vector<UnsavedImage>  lost = std::move (m_unsavedAtLive);
+    HRESULT             hr       = S_OK;
+    bool                hasImage = disk.image != nullptr && disk.image->image != nullptr;
+    BlockDeviceMedia    media;
+    Sony35Drive         floppy   (0);
+    ISavedImageDrive  & drive    = disk.isHardDisk ? static_cast<ISavedImageDrive &> (media) : floppy;
+    StateReader         reader   (disk.state);
+    std::vector<Byte>   content;
+
+
+
+    CBREx (hasImage, STG_E_CANTSAVE);
+
+    hr = disk.image->image->Unpack (content);
+    CHR (hr);
+
+    hr = drive.MountSaved (*disk.image, std::make_shared<const std::vector<Byte>> (std::move (content)));
+    CHR (hr);
+
+    hr = disk.isHardDisk ? media.LoadState (reader) : floppy.LoadState (reader);
+    CHR (hr);
+
+    hr = drive.SaveBesideFile (GetBlockMediaFileIo(), outNewPath);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::SaveOrReportLostWrites
+//
+//  The 5.25-inch disks' writes are saved, and reported, by the disk store. The
+//  ones it returns couldn't be saved.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::SaveOrReportLostWrites (HistoryEnd end)
+{
+    std::vector<UnsavedImage>  unsaved = std::move (m_unsavedAtLive);
 
 
 
@@ -1541,20 +1636,23 @@ void MachineStorage::ReportLostWrites (HistoryEnd end)
 
     for (const DiskFlusher::UnsavedDisk & disk : m_diskStore.GetFlusher().TakeUnsavedAtLeave())
     {
-        lost.push_back ({ false, disk.slot, disk.drive, disk.path, true });
+        unsaved.push_back ({ false, disk.slot, disk.drive, disk.path, true });
     }
 
-    for (const UnsavedImage & unsaved : lost)
+    for (const UnsavedImage & disk : unsaved)
     {
         RestoredImage  image;
+        HRESULT        hr    = SaveDiskFromLive (disk, image.newPath);
 
 
 
-        image.isHardDisk = unsaved.isHardDisk;
-        image.slot       = unsaved.slot;
-        image.drive      = unsaved.drive;
-        image.path       = unsaved.path;
-        image.file       = (end == HistoryEnd::Discarded) ? RestoredImageFile::DiscardedWithHistory : RestoredImageFile::LostInHistory;
+        image.isHardDisk = disk.isHardDisk;
+        image.slot       = disk.slot;
+        image.drive      = disk.drive;
+        image.path       = disk.path;
+        image.file       = SUCCEEDED (hr)                 ? RestoredImageFile::SavedFromHistory
+                         : (end == HistoryEnd::Discarded) ? RestoredImageFile::DiscardedWithHistory
+                                                          : RestoredImageFile::LostInHistory;
 
         ReportImage (image);
     }

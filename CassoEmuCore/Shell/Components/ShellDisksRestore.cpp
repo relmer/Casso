@@ -3,6 +3,7 @@
 #include "Shell/Components/ShellDisks.h"
 
 #include "Devices/Disk/ISavedImageDrive.h"
+#include "Devices/Disk/Store/DiskStoreMessages.h"
 #include "Devices/Disk/UnsavedDiskReport.h"
 #include "Shell/Components/ShellChrome.h"
 #include "Shell/Components/ShellDeskScene.h"
@@ -71,6 +72,13 @@ void ShellDisks::ReportImage (const RestoredImage & image)
     std::unique_ptr<RestoredImage>  asked;
 
 
+
+    //  The new file isn't the one the drive is on.
+    if (image.file == RestoredImageFile::SavedFromHistory)
+    {
+        m_shell.m_chrome->PostNotice (DiskStoreMessages::FormatCopySavedMessage (image.drive, image.newPath));
+        return;
+    }
 
     if (!image.isInDrive || !image.newPath.empty())
     {

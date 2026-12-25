@@ -172,8 +172,11 @@ public:
         std::string  path;
         bool         isInMemory = false;
 
-        //  For a disk that FlushBeforeHistory couldn't save.
-        uint64_t     contentsId = 0;
+        //  For a disk that FlushBeforeHistory couldn't save: the disk, as in a
+        //  state file.
+        uint64_t                           contentsId = 0;
+        std::shared_ptr<const SavedImage>  image;
+        std::vector<Byte>                  state;
     };
 
     //  Writes pending changes to the disks' files, before other disks or
@@ -214,8 +217,8 @@ public:
     //  file is written with contents from before the file's. A hard disk or
     //  3.5-inch disk that differs from its file goes to memory, and a 5.25-inch
     //  disk's next flush goes to a new file. The writes that FlushBeforeHistory
-    //  couldn't save are reported as lost. True when a disk differs from its
-    //  file.
+    //  couldn't save go to new files, and the ones that can't are reported as
+    //  lost. True when a disk differs from its file.
     bool     LeaveNewerFiles           (HistoryEnd end);
 
     //  The report of lost writes for a 5.25-inch disk, from the disk store.
@@ -316,7 +319,9 @@ private:
 
     void      ReturnFloppies35ToFiles ();
     bool      IsChangedOutside        (bool isHardDisk, const std::string & path);
-    void      ReportLostWrites        (HistoryEnd end);
+    void      SaveOrReportLostWrites  (HistoryEnd end);
+    HRESULT   SaveDiskFromLive        (const UnsavedImage & disk, std::string & outNewPath);
+    void      NoteUnsavedAtLive       (ISavedImageDrive & drive, bool isHardDisk, int slot, int index);
     uint64_t  ComputeContentsId       (const UnsavedImage & disk);
 
     //  Reports a disk that was saved to a new file.
