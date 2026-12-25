@@ -738,7 +738,7 @@ TraceRecord TraceController::MakeRecord (const CpuTrace::Entry & entry)
     record.y             = entry.y;
     record.sp            = entry.sp;
     record.p             = entry.p;
-    record.isInterrupt   = entry.intr != CpuTrace::kIntrNone;
+    record.interrupt     = (entry.intr == CpuTrace::kIntrIrq) ? TraceInterrupt::Irq : (entry.intr == CpuTrace::kIntrNmi) ? TraceInterrupt::Nmi : TraceInterrupt::None;
     record.hasAccess     = entry.hasAccess;
     record.accessIsWrite = entry.accessIsWrite;
     record.accessData    = entry.accessData;

@@ -389,7 +389,8 @@ bool AppleWinRunParser::TryParseCallsArguments (const AppleWinArguments & args, 
 //  HISTORY ON and HISTORY OFF switch the trace; HISTORY SAVE file [span]
 //  [CYCLES OFF|FROM0] writes it; HISTORY MARK START|END [cycle] and HISTORY
 //  MARK CLEAR set the marks a save can span; HISTORY cycle [count] lists
-//  count entries from the first at or after the cycle, and a bare HISTORY the
+//  count entries from the first at or after the cycle, HISTORY AT index
+//  [count] from an index, and HISTORY LAST [count] or a bare HISTORY the
 //  newest. The numbers are decimal, since a cycle count runs past what a
 //  16-bit expression has room for.
 //
@@ -397,10 +398,8 @@ bool AppleWinRunParser::TryParseCallsArguments (const AppleWinArguments & args, 
 
 bool AppleWinRunParser::TryParseHistoryArguments (const AppleWinArguments & args, DebugCommand & command, std::string & error)
 {
-    static constexpr const char * kUsage = "HISTORY takes ON, OFF, SAVE and a file name, MARK, FIND and text, or a cycle and a count in decimal.";
-    std::string                   first;
-    uint64_t                      value  = 0;
-    NumberSyntax                  syntax = args.context->GetNumberSyntax();
+    NumberSyntax  syntax = args.context->GetNumberSyntax();
+    std::string   first;
 
 
 
@@ -443,20 +442,51 @@ bool AppleWinRunParser::TryParseHistoryArguments (const AppleWinArguments & args
         command.verb = DebugVerb::FindHistory;
         command.text = AppleWinArgumentForms::GetTextAfterFirstWord (args);
 
-        return TryParseFindOptions (command, syntax, error);
+        return TryParseFindOptions (command, *args.context, error);
     }
 
-    if (args.tokens.size() > 2 || !AppleWinArgumentForms::TryParseDecimal (args.tokens[0], value, syntax))
+    return TryParseWindowArguments (args, command, syntax, error);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppleWinRunParser::TryParseWindowArguments
+//
+//  The entries HISTORY lists: from a cycle, AT an index, or the LAST ones,
+//  each with a count after it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AppleWinRunParser::TryParseWindowArguments (const AppleWinArguments & args, DebugCommand & command, NumberSyntax syntax, std::string & error)
+{
+    static constexpr const char * kUsage = "HISTORY takes ON, OFF, SAVE and a file name, MARK, FIND and text, AT and an index, LAST, or a cycle, with a count after the last three, in decimal.";
+    std::string                   first  = AppleWinText::ToUpper (args.tokens[0]);
+    bool                          isLast = first == "LAST";
+    size_t                        used   = (first == "AT") ? 1 : 0;
+    uint64_t                      value  = 0;
+
+
+
+    if (!isLast)
     {
-        error = kUsage;
-        return false;
+        if (args.tokens.size() <= used || !AppleWinArgumentForms::TryParseDecimal (args.tokens[used], value, syntax))
+        {
+            error = kUsage;
+            return false;
+        }
+
+        (used == 0 ? command.fromCycle : command.firstEntry) = value;
     }
 
-    command.fromCycle = value;
+    used++;
 
-    if (args.tokens.size() == 2)
+    if (args.tokens.size() > used)
     {
-        if (!AppleWinArgumentForms::TryParseDecimal (args.tokens[1], value, syntax) || value == 0 || value > UINT32_MAX)
+        if (args.tokens.size() > used + 1 || !AppleWinArgumentForms::TryParseDecimal (args.tokens[used], value, syntax) || value == 0 || value > UINT32_MAX)
         {
             error = kUsage;
             return false;
@@ -478,19 +508,22 @@ bool AppleWinRunParser::TryParseHistoryArguments (const AppleWinArguments & args
 //
 //  HISTORY FIND's words ahead of the text: BACK, CASE, FROM cycle, MAX count
 //  and LIMIT seconds, in any order, the numbers in decimal. The rest is the
-//  text to find, taken off them.
+//  text to find, taken off them. WRITE and an address take the place of the
+//  text, and options can follow them; WRITE alone is text.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool AppleWinRunParser::TryParseFindOptions (DebugCommand & command, NumberSyntax syntax, std::string & error)
+bool AppleWinRunParser::TryParseFindOptions (DebugCommand & command, const IDebugExpressionContext & context, std::string & error)
 {
-    static constexpr const char * kUsage    = "Use HISTORY FIND [BACK] [CASE] [FROM cycle] [MAX count] [LIMIT seconds] text.";
+    static constexpr const char * kUsage    = "Use HISTORY FIND [BACK] [CASE] [FROM cycle] [MAX count] [LIMIT seconds] and then text or WRITE address.";
     static constexpr uint64_t     kMaxCount = 100;
     static constexpr uint64_t     kMaxLimit = 3600;
+    NumberSyntax                  syntax    = context.GetNumberSyntax();
     std::string                   rest      = command.text;
     std::string                   word;
     std::string                   number;
     uint64_t                      value     = 0;
+    Word                          address   = 0;
     bool                          isNumber  = false;
 
 
@@ -508,6 +541,18 @@ bool AppleWinRunParser::TryParseFindOptions (DebugCommand & command, NumberSynta
             command.isBackward    = command.isBackward    || word == "BACK";
             command.isCaseMatched = command.isCaseMatched || word == "CASE";
             rest                  = remaining;
+            continue;
+        }
+
+        if (word == "WRITE" && !remaining.empty() && !command.writeAddress.has_value())
+        {
+            if (!AppleWinArgumentForms::TryEvaluate (TakeWord (remaining), context, address, error))
+            {
+                return false;
+            }
+
+            command.writeAddress = address;
+            rest                 = remaining;
             continue;
         }
 
@@ -541,7 +586,7 @@ bool AppleWinRunParser::TryParseFindOptions (DebugCommand & command, NumberSynta
         rest = remaining;
     }
 
-    if (rest.empty())
+    if (rest.empty() != command.writeAddress.has_value())
     {
         error = kUsage;
         return false;

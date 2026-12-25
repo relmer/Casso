@@ -47,6 +47,9 @@ struct TraceFindQuery
     bool               isRegex   = false;
     TraceLayout        layout    = TraceLayout::Casso;
     std::vector<bool>  columns;               // searched, by column of the layout; empty for every one
+
+    //  Found in place of the needle: the instructions that wrote this address.
+    std::optional<Word>  writeAddress;
 };
 
 
@@ -78,6 +81,7 @@ public:
     static constexpr size_t  kCassoPcColumn          = 1;
     static constexpr size_t  kCassoBytesColumn       = 2;
     static constexpr size_t  kCassoInstructionColumn = 4;
+    static constexpr size_t  kCassoAccessColumn      = 6;
 
     //  GSSquared's: cycles, A, X, Y, SP, P, PC, bytes, instruction, access
     //  and label.
@@ -91,6 +95,7 @@ public:
     static size_t  GetPcColumn          (TraceLayout layout);
     static size_t  GetBytesColumn       (TraceLayout layout);
     static size_t  GetInstructionColumn (TraceLayout layout);
+    static size_t  GetAccessColumn      (TraceLayout layout);
 
     TraceRowText (const Microcode * instructionSet, std::shared_ptr<const SymbolTable> symbols);
 

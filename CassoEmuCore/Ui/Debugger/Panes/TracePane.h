@@ -111,7 +111,11 @@ private:
     //  short scroll back does not ask again.
     static constexpr uint64_t  kLeadRows = 16;
 
-    void  SetColumns ();
+    void  SetColumns   ();
+
+    //  The interrupt marks at the end of a row's access cell, in the
+    //  annotation color.
+    void  AddMarkColor (const TraceRecord & record, DxuiListView::Cell & cell) const;
 
     DxuiListView                          * m_list           = nullptr;
     MoveFn                                  m_move;

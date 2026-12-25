@@ -75,8 +75,9 @@ void TraceHandlers::Describe (DebugSession & session, std::vector<TraceRecord> &
 //
 //  TraceHandlers::Show
 //
-//  A cycle past the newest entry returns no entries; a window running past
-//  the newest is cut at it.
+//  The reply is empty for a cycle or an index past the newest entry; a
+//  window running past the newest is cut at it. Entries rebuilt from history are
+//  rebuilt before the reply, since a client reads each one once.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -93,12 +94,16 @@ void TraceHandlers::Show (DebugSession & session, const DebugCommand & command, 
     {
         first = FindCycle (session.GetTarget(), *command.fromCycle);
     }
+    else if (command.firstEntry.has_value())
+    {
+        first = (size_t) (std::min) (*command.firstEntry, (uint64_t) total);
+    }
     else
     {
         first = (total > count) ? total - count : 0;
     }
 
-    data = MakeWindow (session, first, count);
+    data = MakeWindow (session, first, count, true);
 
     if (command.fromCycle.has_value())
     {
@@ -191,11 +196,12 @@ size_t TraceHandlers::FindCycle (IDebugTarget & target, uint64_t cycle)
 //
 //  TraceHandlers::MakeWindow
 //
-//  The count entries from first, cut at the end, each described.
+//  The count entries from first, cut at the end, each with its text. With
+//  isRebuilt, an entry history has to replay is rebuilt before this returns.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-TraceData TraceHandlers::MakeWindow (DebugSession & session, size_t first, size_t count)
+TraceData TraceHandlers::MakeWindow (DebugSession & session, size_t first, size_t count, bool isRebuilt)
 {
     IDebugTarget  & target = session.GetTarget();
     TraceData       data;
@@ -204,7 +210,17 @@ TraceData TraceHandlers::MakeWindow (DebugSession & session, size_t first, size_
 
     data.isOn  = target.IsTraceOn();
     data.total = target.GetTraceSize();
-    target.GetTraceWindow ((std::min) (first, (size_t) data.total), count, data.entries);
+    data.first = (std::min) ((uint64_t) first, data.total);
+
+    if (isRebuilt)
+    {
+        target.GetTraceWindowNow ((size_t) data.first, count, data.entries);
+    }
+    else
+    {
+        target.GetTraceWindow ((size_t) data.first, count, data.entries);
+    }
+
     Describe (session, data.entries);
 
     return data;
@@ -551,8 +567,9 @@ void TraceHandlers::Find (DebugSession & session, const DebugCommand & command, 
 
     CBRF (total != 0, reply.SetError (CommandStatus::Error, "no trace", "The trace is empty. Use HISTORY ON to start one."));
 
-    query.needle    = TextEncoding::NarrowToWide (command.text);
-    query.matchCase = command.isCaseMatched;
+    query.needle       = TextEncoding::NarrowToWide (command.text);
+    query.matchCase    = command.isCaseMatched;
+    query.writeAddress = command.writeAddress;
     query.columns.assign (TraceRowText::GetColumnCount (query.layout), true);
     text.SetQuery (query);
 
@@ -606,10 +623,15 @@ void TraceHandlers::Find (DebugSession & session, const DebugCommand & command, 
     switch (status.outcome)
     {
     case TraceSearchOutcome::Found:
+        if (command.writeAddress.has_value() && command.isBackward)
+        {
+            message.lines.push_back (std::format ("To find the write before it, use {}.", GetGoOnText (command, status.cycle)));
+        }
+
         break;
 
     case TraceSearchOutcome::NotFound:
-        message.lines.push_back (std::format ("{} {}", (found == 0) ? "No matches" : "No more matches",
+        message.lines.push_back (std::format ("{} {}", GetNoneFoundText (command, found),
                                               command.isBackward ? "back to the start of history." : "up to the newest instruction."));
         break;
 
@@ -723,8 +745,33 @@ std::string TraceHandlers::GetGoOnText (const DebugCommand & command, uint64_t c
     text += std::format (" FROM {}", cycle);
     text += (command.count > 1)           ? std::format (" MAX {}", command.count)       : std::string();
     text += command.timeLimit.has_value() ? std::format (" LIMIT {}", *command.timeLimit) : std::string();
+    text += command.writeAddress.has_value() ? std::format (" WRITE ${:04X}", *command.writeAddress) : " " + command.text;
 
-    return text + " " + command.text;
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceHandlers::GetNoneFoundText
+//
+//  The start of the line for a search that got to the end of history. A
+//  write by a card or a disk controller is no instruction's, so for WRITE
+//  the text is about instructions.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string TraceHandlers::GetNoneFoundText (const DebugCommand & command, size_t found)
+{
+    if (command.writeAddress.has_value())
+    {
+        return std::format ("No {}instruction wrote ${:04X}", (found == 0) ? "" : "other ", *command.writeAddress);
+    }
+
+    return (found == 0) ? "No matches" : "No more matches";
 }
 
 

@@ -2521,7 +2521,9 @@ history starts at.
 
 ```text
 HISTORY                  the newest 20 entries
+HISTORY LAST 40          the newest 40 entries
 HISTORY 1175751201 40    40 entries from the first at or after that cycle (decimal)
+HISTORY AT 5000 40       40 entries from index 5000 (decimal), 0 for the oldest
 HISTORY SAVE run.txt     the newest 1,000,000 entries
 HISTORY SAVE run.txt 1175751201:1176000000
                          the entries from the first cycle up to the second
@@ -2531,6 +2533,11 @@ HISTORY SAVE run.txt LAST
 
 Each entry is identified by its cycle count, which no later instruction
 changes.
+
+The first instruction of an interrupt's handler ends with `[IRQ]` or `[NMI]`,
+a `BRK` with `[BRK]`, and an `RTI` with `[RTI]`, in `HISTORY`, in a saved
+trace, and in the trace pane's access column. `HISTORY FIND [IRQ]` finds the
+handler's entry, and `HISTORY FIND IRQ` also finds a symbol with IRQ in it.
 
 `HISTORY SAVE` can choose its entries by an event or a count instead of a
 cycle span.
@@ -2619,6 +2626,63 @@ HISTORY FIND JSR $FDED           the oldest call to COUT
 HISTORY FIND BACK MAX 5 STA $C0  the five newest matches
 HISTORY FIND FROM 1175751201 LIMIT 60 ROMIN
 ```
+
+`HISTORY FIND [BACK] WRITE address` finds the instructions that wrote an
+address, with any addressing mode. `BACK` finds the newest one, and the reply ends with the command for the write before it. The address can be
+a symbol, and the options can also follow it. "Find writer" in a memory
+window's menu and in the disassembly's runs the search with `BACK`, for the byte
+or for the address of the operand clicked; on an operand with an index it is for
+the line's address. The reply appears over the pane, or in the console with
+**Show UI actions as commands** on.
+
+A stack write is found too: the two bytes `JSR` pushes, the three `BRK` pushes,
+and the three an interrupt pushes, which match its handler's first instruction.
+The address is the one the CPU used, so a write to main memory and one to
+auxiliary memory or a bank at the same address both match. A write by a card is
+not an instruction and is not found.
+
+```
+HISTORY FIND BACK WRITE $0400              the newest write to $0400
+HISTORY FIND BACK FROM 1175751201 WRITE $0400
+                                           the newest one before that cycle
+HISTORY FIND WRITE $01FF MAX 10            the ten oldest writes to $01FF
+```
+
+#### Trace entries as fields
+
+A program reads the trace with the MCP server's `trace` tool, or by sending
+`HISTORY` on the debug channel. The tool takes `count`, 50 by default and 500 at
+most, and either `first`, an index with 0 for the oldest entry, or `from_cycle`,
+for the first entry at or after a cycle count. With neither, the entries are the
+newest.
+
+The reply's `data` has:
+
+| Field | Value |
+|---|---|
+| `on` | whether the trace is on |
+| `total` | how many entries the trace has |
+| `first` | the index of the first entry in the reply |
+| `next` | the index to pass as `first` for the entries after these, or null at the newest |
+| `historyStart` | the oldest entry's cycle count when the requested cycle is before it, or null |
+| `entries` | the entries, oldest first |
+
+Each entry has:
+
+| Field | Value |
+|---|---|
+| `cycles` | the cycle count when the instruction began |
+| `pc`, `bytes` | the address, and the opcode and the two bytes after it |
+| `instruction`, `symbol` | the instruction's text, and the symbol at `pc` or null |
+| `a`, `x`, `y`, `sp`, `p` | the registers before the instruction |
+| `interrupt` | `"irq"` or `"nmi"` on the first instruction of an interrupt's handler, or null |
+| `access` | the last data access: `address`, `direction` (`"read"` or `"write"`), `data` and `symbol`, or null |
+
+An entry history can't replay has only `available`, false, and `rebuilding`.
+
+The trace discards its oldest entries as the machine runs, which shifts every
+index. Pause the machine to read by index, or go on with `from_cycle`, one more
+than the last entry's `cycles`.
 
 The trace costs nothing while it is off.
 

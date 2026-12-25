@@ -47,7 +47,7 @@ public:
 
     //  The count entries from the place in the trace first, without the
     //  command.
-    static TraceData  MakeWindow (DebugSession & session, size_t first, size_t count);
+    static TraceData  MakeWindow (DebugSession & session, size_t first, size_t count, bool isRebuilt = false);
 
     //  The place in the trace of the first entry at or after cycle; the
     //  trace's size when every entry is before it.
@@ -104,6 +104,7 @@ private:
                                              std::chrono::steady_clock::time_point    deadline,
                                              const FindWatch                        & watch,
                                              size_t                                 & outIndex);
-    static std::string        GetGoOnText   (const DebugCommand & command, uint64_t cycle);
-    static size_t             GetRepeats    (const std::vector<TraceRecord> & entries, size_t first, size_t length);
+    static std::string        GetGoOnText      (const DebugCommand & command, uint64_t cycle);
+    static std::string        GetNoneFoundText (const DebugCommand & command, size_t found);
+    static size_t             GetRepeats       (const std::vector<TraceRecord> & entries, size_t first, size_t length);
 };
