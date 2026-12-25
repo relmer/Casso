@@ -44,7 +44,10 @@ jobs:
         include:
           - platform: x64
             configuration: Debug
-            projects: programs+UnitTest
+            projects: programs
+          - platform: x64
+            configuration: Debug
+            projects: UnitTest
           - platform: x64
             configuration: Debug
             projects: DebuggerUnitTest+MachineTests
@@ -92,12 +95,17 @@ jobs:
       #
       # Every project but ScenarioTests. CI doesn't run the scenario tests, and
       # building them took a sixth of each job. Build.ps1 builds them locally.
+      #
+      # The jobs with only tests compile the files of CassoEmuCore and UnitTest
+      # in groups, in under half the time. The programs are compiled a file at
+      # a time, the way they are for a release.
       - name: Build
         shell: pwsh
         run: |
-          $programs = 'Casso;CassoCli;CassoExplorer;CassoShellExtension;CassoStorageCardBroker'
-          $targets  = '${{ matrix.projects }}' -replace 'programs', $programs -replace '\+', ';'
-          msbuild Casso.sln -m -t:"$targets" -p:Configuration=${{ matrix.configuration }} -p:Platform=${{ matrix.platform }} -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
+          $programs  = 'Casso;CassoCli;CassoExplorer;CassoShellExtension;CassoStorageCardBroker'
+          $targets   = '${{ matrix.projects }}' -replace 'programs', $programs -replace '\+', ';'
+          $isGrouped = '${{ matrix.projects }}' -notmatch 'programs'
+          msbuild Casso.sln -m -t:"$targets" -p:Configuration=${{ matrix.configuration }} -p:Platform=${{ matrix.platform }} -p:CassoGroupFiles=$isGrouped -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # The ROMs are Apple's and are not in the repository. The suite reads
@@ -213,7 +221,7 @@ jobs:
       - name: Build
         shell: pwsh
         run: |
-          msbuild Casso.sln -m -t:"${{ matrix.project }}" -p:Configuration=Debug -p:Platform=x64 -p:CassoSanitize=Address -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
+          msbuild Casso.sln -m -t:"${{ matrix.project }}" -p:Configuration=Debug -p:Platform=x64 -p:CassoSanitize=Address -p:CassoGroupFiles=true -p:PreBuildEventUseInBuild=false -p:PostBuildEventUseInBuild=false -p:PreferredToolArchitecture=x64
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Fetch fixture ROMs
