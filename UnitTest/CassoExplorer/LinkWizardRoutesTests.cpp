@@ -1329,14 +1329,21 @@ public:
 
 
 
-    TEST_METHOD (MakeSettings_Uthernet_IgnoresTheDhcpChoice)
+    TEST_METHOD (MakeSettings_Uthernet_WithDhcp_IsASearchWithNoAddress)
     {
         LinkWizardChecklist         checklist = MakeChecklist (AppleModel::AppleIIe);
         LinkWizardConnectionFields  fields    = MakeFields();
+        CassoLinkSettings           settings;
 
         checklist.hasUthernet = true;
         fields.isDhcp         = true;
+        settings              = LinkWizardRoutes::MakeSettings (checklist, fields);
 
+        Assert::IsTrue (settings.transport == LinkTransport::Udp);
+        Assert::IsTrue (settings.address.empty());
+        Assert::IsTrue (settings.IsSearch());
+
+        fields.isDhcp = false;
         Assert::AreEqual (std::string ("192.168.1.20:6502"), LinkWizardRoutes::MakeSettings (checklist, fields).address);
     }
 

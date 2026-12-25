@@ -18,9 +18,8 @@
 LinkWizardConnectionPage::LinkWizardConnectionPage (std::wstring title, CassoLinkWizard & wizard)
     : LinkWizardPageBase (std::move (title), wizard)
 {
-    Row  labelRow;
-    Row  fieldRow;
     Row  choiceRow;
+    Row  fieldRow;
 
 
 
@@ -33,10 +32,8 @@ LinkWizardConnectionPage::LinkWizardConnectionPage (std::wstring title, CassoLin
 
     m_speed->SetItems (CassoExplorerLinkChoices::GetSpeedLabels());
 
-    m_netNote     = AddText (kpszNetwork);
     m_choiceLabel = AddText (kpszCardAddr);
     m_addrChoice  = CreateChild<DxuiRadioGroup>();
-    m_addrLabel   = CreateChild<DxuiLabel> (std::wstring (kpszAddress));
     m_address     = CreateChild<DxuiTextInput>();
 
     m_addrChoice->SetOptions  ({ DxuiRadioOption { {}, kpszUseDhcp }, DxuiRadioOption { {}, kpszUseTyped } });
@@ -48,12 +45,9 @@ LinkWizardConnectionPage::LinkWizardConnectionPage (std::wstring title, CassoLin
     choiceRow.heightDip = kRowHeightDip * (int) m_addrChoice->GetOptions().size();
     AddRow (choiceRow);
 
-    labelRow.control  = m_addrLabel;
-    labelRow.widthDip = kLabelWidthDip;
     fieldRow.control  = m_address;
     fieldRow.widthDip = kFieldWidthDip;
     fieldRow.isBeside = true;
-    AddRow (labelRow);
     AddRow (fieldRow);
 
     m_addrError = AddText (std::wstring(), kLabelWidthDip);
@@ -305,29 +299,22 @@ void LinkWizardConnectionPage::OnChoice (int index)
 //
 //  LinkWizardConnectionPage::ShowAddress
 //
-//  An Uthernet or LANceGS requires an address, and so does an Uthernet II
-//  that doesn't use DHCP. With DHCP, the address box is disabled and its text
-//  isn't validated.
+//  A network card that doesn't use DHCP requires an address. With DHCP, the
+//  address box is disabled and its text isn't validated.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void LinkWizardConnectionPage::ShowAddress()
 {
     const LinkWizardConnectionFields  & fields     = m_wizard.GetFields();
-    bool                                isUdp      = IsUdp();
-    bool                                isRequired = m_address->IsVisible() && (isUdp || !fields.UsesDhcp());
+    bool                                isRequired = m_address->IsVisible() && !fields.UsesDhcp();
     std::wstring                        error;
 
 
 
     if (isRequired)
     {
-        error = CassoExplorerLinkChoices::ValidateAddressFor (isUdp ? LinkTransport::Udp : LinkTransport::Uthernet, fields.address);
-    }
-
-    if (isRequired && isUdp && fields.address.empty())
-    {
-        error = kpszNeedsAddr;
+        error = CassoExplorerLinkChoices::ValidateAddressFor (IsUdp() ? LinkTransport::Udp : LinkTransport::Uthernet, fields.address);
     }
 
     m_address->SetEnabled   (isRequired);
@@ -346,12 +333,11 @@ void LinkWizardConnectionPage::ShowAddress()
 //
 //  LinkWizardConnectionPage::ShowMedium
 //
-//  The rows of the connection the link uses after boot, and the address
-//  too when ADTPro's client uses an Uthernet. An Uthernet II has the choice
-//  of DHCP or an address, and an Uthernet has only the address. A Wi-Fi
-//  modem's speed has a separate combo, below the addresses to dial, after the
-//  modem port's line on a //c or //c Plus. A Super Serial Card has its jumper
-//  line.
+//  The rows of the connection the link uses after boot, and a network card's
+//  too when ADTPro's client uses one. Every network card has the choice of
+//  DHCP or an address. A Wi-Fi modem's speed has a separate combo, below the
+//  addresses to dial, after the modem port's line on a //c or //c Plus. A
+//  Super Serial Card has its jumper line.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -364,8 +350,6 @@ void LinkWizardConnectionPage::ShowMedium()
     bool                          serial    = medium == LinkWizardMedium::SerialCable;
     bool                          network   = medium == LinkWizardMedium::Uthernet2 || medium == LinkWizardMedium::Uthernet
                                            || adtPro == LinkWizardMedium::Uthernet2 || adtPro == LinkWizardMedium::Uthernet;
-    bool                          udp       = network && IsUdp();
-    bool                          choice    = network && !udp;
     bool                          sound     = medium == LinkWizardMedium::AudioCable;
     bool                          wifi      = medium == LinkWizardMedium::WifiModem;
     bool                          isIIc     = checklist.model == AppleModel::AppleIIc || checklist.model == AppleModel::AppleIIcPlus;
@@ -378,10 +362,8 @@ void LinkWizardConnectionPage::ShowMedium()
     m_port->SetVisible        (serial);
     m_speedLabel->SetVisible  (serial);
     m_speed->SetVisible       (serial);
-    m_netNote->SetVisible     (udp);
-    m_choiceLabel->SetVisible (choice);
-    m_addrChoice->SetVisible  (choice);
-    m_addrLabel->SetVisible   (udp);
+    m_choiceLabel->SetVisible (network);
+    m_addrChoice->SetVisible  (network);
     m_address->SetVisible     (network);
     m_soundNote->SetVisible   (sound);
     m_outLabel->SetVisible    (sound);
@@ -397,7 +379,7 @@ void LinkWizardConnectionPage::ShowMedium()
     m_none->SetVisible        (medium == LinkWizardMedium::None && adtPro == LinkWizardMedium::None);
 
     //  The choice is stored, so clearing the address box doesn't change it.
-    if (choice)
+    if (network)
     {
         fields.isDhcp = fields.UsesDhcp();
         m_addrChoice->SetSelected ((int) (fields.UsesDhcp() ? AddressChoice::Dhcp : AddressChoice::Typed));

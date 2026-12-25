@@ -745,6 +745,16 @@ public:
         return checklist;
     }
 
+    //  The same Apple with an original Uthernet or a LANceGS instead.
+    static LinkWizardChecklist  MakeUthernetChecklist()
+    {
+        LinkWizardChecklist  checklist = MakeUthernet2Checklist();
+
+        checklist.hasUthernet2 = false;
+        checklist.hasUthernet  = true;
+        return checklist;
+    }
+
     //  An arrow key on the focused radio group.
     static void  PressArrow (DxuiRadioGroup & choice, WPARAM vk)
     {
@@ -861,11 +871,13 @@ public:
     }
 
 
-    TEST_METHOD (ConnectionPage_Uthernet2_TabSkipsTheDisabledAddressBox)
+    //  Tab stops at the radio group, and at the address box only when it is
+    //  enabled.
+    static void  CheckAddressTabOrder (const LinkWizardChecklist & checklist)
     {
         constexpr RECT              kPageRect = { 0, 0, 500, 400 };
         FakeLinkWizardHost          host;
-        TestWizard                  wizard (host, MakeUthernet2Checklist());
+        TestWizard                  wizard (host, checklist);
         LinkWizardConnectionPage  * page   = GoToConnection (wizard);
         DxuiRadioGroup            & choice = page->GetAddressChoice();
         DxuiTextInput             & box    = page->GetAddressBox();
@@ -888,25 +900,56 @@ public:
     }
 
 
-    TEST_METHOD (ConnectionPage_Uthernet_RequiresAnAddressAndHasNoChoice)
+    TEST_METHOD (ConnectionPage_Uthernet2_TabSkipsTheDisabledAddressBox)
+    {
+        CheckAddressTabOrder (MakeUthernet2Checklist());
+    }
+
+
+    TEST_METHOD (ConnectionPage_Uthernet_TabSkipsTheDisabledAddressBox)
+    {
+        CheckAddressTabOrder (MakeUthernetChecklist());
+    }
+
+
+    TEST_METHOD (ConnectionPage_Uthernet_StartsOnDhcpWithNextEnabled)
     {
         FakeLinkWizardHost          host;
-        LinkWizardChecklist         checklist = MakeUthernet2Checklist();
-        LinkWizardConnectionPage  * page      = nullptr;
+        TestWizard                  wizard (host, MakeUthernetChecklist());
+        LinkWizardConnectionPage  * page     = GoToConnection (wizard);
+        CassoLinkSettings           settings = wizard.MakeSettings();
 
-        checklist.hasUthernet2 = false;
-        checklist.hasUthernet  = true;
+        Assert::IsTrue   (page->GetAddressChoice().IsVisible());
+        Assert::AreEqual (0, page->GetAddressChoice().GetSelected());
+        Assert::IsTrue   (page->GetAddressBox().IsVisible());
+        Assert::IsFalse  (page->GetAddressBox().IsEnabled());
+        Assert::IsTrue   (wizard.IsNextEnabled());
+        Assert::IsTrue   (settings.transport == LinkTransport::Udp);
+        Assert::IsTrue   (settings.IsSearch());
+    }
 
-        TestWizard  wizard (host, checklist);
 
-        page = GoToConnection (wizard);
-        Assert::IsFalse (page->GetAddressChoice().IsVisible());
-        Assert::IsTrue  (page->GetAddressBox().IsVisible());
-        Assert::IsTrue  (page->GetAddressBox().IsEnabled());
-        Assert::IsFalse (wizard.IsNextEnabled());
+    TEST_METHOD (ConnectionPage_Uthernet_ATypedAddressMustBeValid)
+    {
+        FakeLinkWizardHost          host;
+        TestWizard                  wizard (host, MakeUthernetChecklist());
+        LinkWizardConnectionPage  * page = GoToConnection (wizard);
+        DxuiTextInput             & box  = page->GetAddressBox();
 
-        TypeAddress (page->GetAddressBox(), kpszCardAddress);
+        PressArrow (page->GetAddressChoice(), VK_DOWN);
+        Assert::IsTrue  (box.IsEnabled());
+        Assert::IsFalse (wizard.IsNextEnabled(), L"an empty address");
+
+        TypeAddress (box, L"192.168.1.999");
+        Assert::IsFalse (wizard.IsNextEnabled(), L"a bad address");
+
+        TypeAddress (box, kpszCardAddress);
+        Assert::IsTrue   (wizard.IsNextEnabled());
+        Assert::AreEqual ("192.168.1.50:6502", wizard.MakeSettings().address.c_str());
+
+        PressArrow (page->GetAddressChoice(), VK_UP);
         Assert::IsTrue (wizard.IsNextEnabled());
+        Assert::IsTrue (wizard.MakeSettings().address.empty(), L"DHCP, with an address in the box");
     }
 
 

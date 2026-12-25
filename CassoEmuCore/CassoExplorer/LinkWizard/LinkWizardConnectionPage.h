@@ -15,11 +15,10 @@
 //
 //  The PC's side of the connection, with only the fields of the checked
 //  connection, as the connection dialog has them: the COM port and speed
-//  for a serial cable, DHCP or an address for an Uthernet II, the address for
-//  an Uthernet, and the sound devices for an audio cable. A Wi-Fi modem dials
-//  the PC, so its page lists the PC's addresses and port to dial, and the
-//  modem's speed. A serial cable on a Super Serial Card has the card's jumper
-//  setting.
+//  for a serial cable, DHCP or an address for a network card, and the sound
+//  devices for an audio cable. A Wi-Fi modem dials the PC, so its page lists
+//  the PC's addresses and port to dial, and the modem's speed. A serial cable
+//  on a Super Serial Card has the card's jumper setting.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -35,8 +34,7 @@ public:
     bool  IsPort2Shown  () const { return m_modemPort->IsVisible(); }
     bool  IsJumperShown () const { return m_jumper->IsVisible(); }
 
-    //  The Uthernet II's choice of DHCP or an address, and the address box,
-    //  which an Uthernet has too.
+    //  A network card's choice of DHCP or an address, and the address box.
     DxuiRadioGroup  & GetAddressChoice () { return *m_addrChoice; }
     DxuiTextInput   & GetAddressBox    () { return *m_address; }
 
@@ -51,8 +49,6 @@ public:
     static constexpr const wchar_t *  kpszSerial    = L"Choose the COM port your serial cable is plugged into. With Any, each port is searched in turn.";
     static constexpr const wchar_t *  kpszPort      = L"COM port";
     static constexpr const wchar_t *  kpszSpeed     = L"Speed";
-    static constexpr const wchar_t *  kpszNetwork   = L"Type your Apple's address, or leave it empty for an Uthernet II to be found on your network.";
-    static constexpr const wchar_t *  kpszAddress   = L"Address";
     static constexpr const wchar_t *  kpszCardAddr  = L"Card address";
     static constexpr const wchar_t *  kpszUseDhcp   = L"Get an address automatically (DHCP)";
     static constexpr const wchar_t *  kpszUseTyped  = L"Use this address:";
@@ -66,7 +62,6 @@ public:
     static constexpr const wchar_t *  kpszJumper    = L"On the Super Serial Card, point the jumper block toward MODEM.";
     static constexpr const wchar_t *  kpszNoAddress = L"Your PC isn't on a network. Connect it to the network your Wi-Fi modem uses.";
     static constexpr const wchar_t *  kpszNone      = L"You haven't checked a connection. Go back and check how your Apple connects to your PC.";
-    static constexpr const wchar_t *  kpszNeedsAddr = L"Type the address of your Uthernet or LANceGS.";
 
     static constexpr int  kLabelWidthDip = 120;
     static constexpr int  kFieldWidthDip = 260;
@@ -90,10 +85,8 @@ private:
     DxuiComboBox                    * m_port        = nullptr;
     DxuiLabel                       * m_speedLabel  = nullptr;
     DxuiComboBox                    * m_speed       = nullptr;
-    DxuiLabel                       * m_netNote     = nullptr;
     DxuiLabel                       * m_choiceLabel = nullptr;
     DxuiRadioGroup                  * m_addrChoice  = nullptr;
-    DxuiLabel                       * m_addrLabel   = nullptr;
     DxuiTextInput                   * m_address     = nullptr;
     DxuiLabel                       * m_addrError   = nullptr;
     DxuiLabel                       * m_soundNote   = nullptr;

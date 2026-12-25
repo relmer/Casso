@@ -86,10 +86,9 @@ enum class LinkWizardPage
 //  The values on the connection page: the PC's COM ports and the one chosen
 //  (0 for Any, then the ports in order), the serial cable's speed and the
 //  Wi-Fi modem's speed as indexes in CassoExplorerLinkChoices::kSpeeds, the
-//  address of an Uthernet II or an
-//  Uthernet, whether an Uthernet II gets its address by DHCP instead, the
-//  audio device ids for an audio cable (empty for the Windows default), and
-//  the folder an ADTPro server serves.
+//  address of a network card, whether the card gets its address by DHCP
+//  instead, the audio device ids for an audio cable (empty for the Windows
+//  default), and the folder an ADTPro server serves.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -101,7 +100,7 @@ struct LinkWizardConnectionFields
     //  modem's bootstrap works at.
     static int  GetDefaultWifiSpeedIndex ();
 
-    //  The Uthernet II's choice. Until one is made, DHCP is used only when
+    //  The network card's choice. Until one is made, DHCP is used only when
     //  there is no address.
     bool  UsesDhcp () const { return isDhcp.value_or (address.empty()); }
 
