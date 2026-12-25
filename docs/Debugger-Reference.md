@@ -2517,7 +2517,9 @@ history starts at.
 
 ```text
 HISTORY                  the newest 20 entries
+HISTORY LAST 40          the newest 40 entries
 HISTORY 1175751201 40    40 entries from the first at or after that cycle (decimal)
+HISTORY AT 5000 40       40 entries from index 5000 (decimal), 0 for the oldest
 HISTORY SAVE run.txt     the newest 1,000,000 entries
 HISTORY SAVE run.txt 1175751201:1176000000
                          the entries from the first cycle up to the second
@@ -2641,6 +2643,42 @@ HISTORY FIND BACK FROM 1175751201 WRITE $0400
                                            the newest one before that cycle
 HISTORY FIND WRITE $01FF MAX 10            the ten oldest writes to $01FF
 ```
+
+#### Trace entries as fields
+
+A program reads the trace with the MCP server's `trace` tool, or by sending
+`HISTORY` on the debug channel. The tool takes `count`, 50 by default and 500 at
+most, and either `first`, an index with 0 for the oldest entry, or `from_cycle`,
+for the first entry at or after a cycle count. With neither, the entries are the
+newest.
+
+The reply's `data` has:
+
+| Field | Value |
+|---|---|
+| `on` | whether the trace is on |
+| `total` | how many entries the trace has |
+| `first` | the index of the first entry in the reply |
+| `next` | the index to pass as `first` for the entries after these, or null at the newest |
+| `historyStart` | the oldest entry's cycle count when the requested cycle is before it, or null |
+| `entries` | the entries, oldest first |
+
+Each entry has:
+
+| Field | Value |
+|---|---|
+| `cycles` | the cycle count when the instruction began |
+| `pc`, `bytes` | the address, and the opcode and the two bytes after it |
+| `instruction`, `symbol` | the instruction's text, and the symbol at `pc` or null |
+| `a`, `x`, `y`, `sp`, `p` | the registers before the instruction |
+| `interrupt` | `"irq"` or `"nmi"` on the first instruction of an interrupt's handler, or null |
+| `access` | the last data access: `address`, `direction` (`"read"` or `"write"`), `data` and `symbol`, or null |
+
+An entry history can't replay has only `available`, false, and `rebuilding`.
+
+The trace discards its oldest entries as the machine runs, which shifts every
+index. Pause the machine to read by index, or go on with `from_cycle`, one more
+than the last entry's `cycles`.
 
 The trace costs nothing while it is off.
 

@@ -687,6 +687,7 @@ struct TraceData
 {
     bool                      isOn  = false;
     uint64_t                  total = 0;
+    uint64_t                  first = 0;      // the index of entries' first, 0 for the oldest in the trace
     std::vector<TraceRecord>  entries;
     std::optional<uint64_t>   historyStart;
 };

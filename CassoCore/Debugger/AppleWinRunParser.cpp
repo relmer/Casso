@@ -389,7 +389,8 @@ bool AppleWinRunParser::TryParseCallsArguments (const AppleWinArguments & args, 
 //  HISTORY ON and HISTORY OFF switch the trace; HISTORY SAVE file [span]
 //  [CYCLES OFF|FROM0] writes it; HISTORY MARK START|END [cycle] and HISTORY
 //  MARK CLEAR set the marks a save can span; HISTORY cycle [count] lists
-//  count entries from the first at or after the cycle, and a bare HISTORY the
+//  count entries from the first at or after the cycle, HISTORY AT index
+//  [count] from an index, and HISTORY LAST [count] or a bare HISTORY the
 //  newest. The numbers are decimal, since a cycle count runs past what a
 //  16-bit expression has room for.
 //
@@ -397,10 +398,8 @@ bool AppleWinRunParser::TryParseCallsArguments (const AppleWinArguments & args, 
 
 bool AppleWinRunParser::TryParseHistoryArguments (const AppleWinArguments & args, DebugCommand & command, std::string & error)
 {
-    static constexpr const char * kUsage = "HISTORY takes ON, OFF, SAVE and a file name, MARK, FIND and text, or a cycle and a count in decimal.";
-    std::string                   first;
-    uint64_t                      value  = 0;
-    NumberSyntax                  syntax = args.context->GetNumberSyntax();
+    NumberSyntax  syntax = args.context->GetNumberSyntax();
+    std::string   first;
 
 
 
@@ -446,17 +445,48 @@ bool AppleWinRunParser::TryParseHistoryArguments (const AppleWinArguments & args
         return TryParseFindOptions (command, *args.context, error);
     }
 
-    if (args.tokens.size() > 2 || !AppleWinArgumentForms::TryParseDecimal (args.tokens[0], value, syntax))
+    return TryParseWindowArguments (args, command, syntax, error);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppleWinRunParser::TryParseWindowArguments
+//
+//  The entries HISTORY lists: from a cycle, AT an index, or the LAST ones,
+//  each with a count after it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AppleWinRunParser::TryParseWindowArguments (const AppleWinArguments & args, DebugCommand & command, NumberSyntax syntax, std::string & error)
+{
+    static constexpr const char * kUsage = "HISTORY takes ON, OFF, SAVE and a file name, MARK, FIND and text, AT and an index, LAST, or a cycle, with a count after the last three, in decimal.";
+    std::string                   first  = AppleWinText::ToUpper (args.tokens[0]);
+    bool                          isLast = first == "LAST";
+    size_t                        used   = (first == "AT") ? 1 : 0;
+    uint64_t                      value  = 0;
+
+
+
+    if (!isLast)
     {
-        error = kUsage;
-        return false;
+        if (args.tokens.size() <= used || !AppleWinArgumentForms::TryParseDecimal (args.tokens[used], value, syntax))
+        {
+            error = kUsage;
+            return false;
+        }
+
+        (used == 0 ? command.fromCycle : command.firstEntry) = value;
     }
 
-    command.fromCycle = value;
+    used++;
 
-    if (args.tokens.size() == 2)
+    if (args.tokens.size() > used)
     {
-        if (!AppleWinArgumentForms::TryParseDecimal (args.tokens[1], value, syntax) || value == 0 || value > UINT32_MAX)
+        if (args.tokens.size() > used + 1 || !AppleWinArgumentForms::TryParseDecimal (args.tokens[used], value, syntax) || value == 0 || value > UINT32_MAX)
         {
             error = kUsage;
             return false;

@@ -47,7 +47,7 @@ public:
 
     //  The count entries from the place in the trace first, without the
     //  command.
-    static TraceData  MakeWindow (DebugSession & session, size_t first, size_t count);
+    static TraceData  MakeWindow (DebugSession & session, size_t first, size_t count, bool isRebuilt = false);
 
     //  The place in the trace of the first entry at or after cycle; the
     //  trace's size when every entry is before it.

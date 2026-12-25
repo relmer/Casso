@@ -75,8 +75,9 @@ void TraceHandlers::Describe (DebugSession & session, std::vector<TraceRecord> &
 //
 //  TraceHandlers::Show
 //
-//  A cycle past the newest entry returns no entries; a window running past
-//  the newest is cut at it.
+//  The reply is empty for a cycle or an index past the newest entry; a
+//  window running past the newest is cut at it. Entries rebuilt from history are
+//  rebuilt before the reply, since a client reads each one once.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -93,12 +94,16 @@ void TraceHandlers::Show (DebugSession & session, const DebugCommand & command, 
     {
         first = FindCycle (session.GetTarget(), *command.fromCycle);
     }
+    else if (command.firstEntry.has_value())
+    {
+        first = (size_t) (std::min) (*command.firstEntry, (uint64_t) total);
+    }
     else
     {
         first = (total > count) ? total - count : 0;
     }
 
-    data = MakeWindow (session, first, count);
+    data = MakeWindow (session, first, count, true);
 
     if (command.fromCycle.has_value())
     {
@@ -191,11 +196,12 @@ size_t TraceHandlers::FindCycle (IDebugTarget & target, uint64_t cycle)
 //
 //  TraceHandlers::MakeWindow
 //
-//  The count entries from first, cut at the end, each described.
+//  The count entries from first, cut at the end, each with its text. With
+//  isRebuilt, an entry history has to replay is rebuilt before this returns.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-TraceData TraceHandlers::MakeWindow (DebugSession & session, size_t first, size_t count)
+TraceData TraceHandlers::MakeWindow (DebugSession & session, size_t first, size_t count, bool isRebuilt)
 {
     IDebugTarget  & target = session.GetTarget();
     TraceData       data;
@@ -204,7 +210,17 @@ TraceData TraceHandlers::MakeWindow (DebugSession & session, size_t first, size_
 
     data.isOn  = target.IsTraceOn();
     data.total = target.GetTraceSize();
-    target.GetTraceWindow ((std::min) (first, (size_t) data.total), count, data.entries);
+    data.first = (std::min) ((uint64_t) first, data.total);
+
+    if (isRebuilt)
+    {
+        target.GetTraceWindowNow ((size_t) data.first, count, data.entries);
+    }
+    else
+    {
+        target.GetTraceWindow ((size_t) data.first, count, data.entries);
+    }
+
     Describe (session, data.entries);
 
     return data;

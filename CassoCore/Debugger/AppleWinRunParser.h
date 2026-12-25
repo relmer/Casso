@@ -34,6 +34,7 @@ private:
     static bool  TryParseSkipRange         (const std::string & text, const IDebugExpressionContext & context, DebugCommand & command, std::string & error);
     static bool  TryParseCallsArguments    (const AppleWinArguments & args, DebugCommand & command, std::string & error);
     static bool  TryParseHistoryArguments  (const AppleWinArguments & args, DebugCommand & command, std::string & error);
+    static bool  TryParseWindowArguments   (const AppleWinArguments & args, DebugCommand & command, NumberSyntax syntax, std::string & error);
     static bool  TryParseSaveFilter        (DebugCommand & command, NumberSyntax syntax, std::string & error);
     static bool  TryParseSaveSpan          (DebugCommand & command, NumberSyntax syntax, std::string & error);
     static bool  TryParseSaveOptions       (DebugCommand & command, NumberSyntax syntax, bool & outIsRange, std::string & error);
