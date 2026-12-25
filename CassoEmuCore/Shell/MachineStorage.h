@@ -358,8 +358,8 @@ private:
     //  GetImageId's numbers, each from the last change of the drive's disk. The
     //  drive isn't in the map until its first change after every disk changed.
     std::map<std::tuple<bool, int, int>, uint64_t>  m_imageIds;
-    uint64_t                            m_allImagesId = 1;
-    uint64_t                            m_lastImageId = 1;
+    uint64_t                                        m_allImagesId = 1;
+    uint64_t                                        m_lastImageId = 1;
 
     //  The hard disks and 3.5-inch disks with changes in no file when the
     //  machine last left live.

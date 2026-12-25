@@ -57,7 +57,7 @@ public:
         Assert::AreEqual (bench.GetSavePath(), GetPath (bench));
 
         bench.Do     (Eject);
-        queue.RunAll ();
+        queue.RunAll();
         bench.rig.store.SetIoQueue (nullptr);
 
         Assert::AreEqual ((size_t) 2, CountSavedWrites (bench, bench.GetSavePath()), L"the new file has both guest writes");
@@ -79,7 +79,7 @@ public:
         DoSteps (bench, { Write, MotorStop, SaveAs, Write });
         queue.RunAll();
         bench.Do     (Eject);
-        queue.RunAll ();
+        queue.RunAll();
         bench.rig.store.SetIoQueue (nullptr);
 
         Assert::IsFalse  (bench.rig.store.IsMounted (kSlot, kDrive), L"the disk is saved, so the eject is over");
@@ -103,7 +103,7 @@ public:
         Assert::AreEqual ((size_t) 1, queue.GetPostedCount(), L"the save of the old disk is posted");
 
         bench.Do     (OpenFluxWrite);
-        queue.RunAll ();
+        queue.RunAll();
         bench.rig.store.SetIoQueue (nullptr);
 
         Assert::AreEqual (std::string (DiskLossBench::kOtherPath), GetPath (bench));
@@ -131,7 +131,7 @@ public:
         Assert::AreEqual ((size_t) 1, queue.GetPostedCount(), L"the read is posted");
 
         bench.Do     (Write);
-        queue.RunAll ();
+        queue.RunAll();
         bench.rig.store.SetIoQueue (nullptr);
 
         problem = bench.FindDriveMismatch (BenchDrive::GuestDisk);

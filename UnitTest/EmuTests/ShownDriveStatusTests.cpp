@@ -50,16 +50,16 @@ public:
     TEST_METHOD (TheDeskReadsA35InchDriveFromTheShownStatus)
     {
         Rig                                      rig      (Drive::Floppy35);
-        DeskDrive                                drive    = { DeskDriveModel::UniDisk35, kSlot, 0 };
-        ShellDeskScene                         & desk     = rig.shell->GetDeskScene();
-        OwnerThreadStandIn                       standIn;
-        UnitTestHelpers::WorkerThreadEhmCapture  capture;
-        std::string                              path;
-        uint32_t                                 blocks    = 0;
-        bool                                     isBusy    = false;
-        bool                                     hasDisk   = false;
-        bool                                     isProtect = false;
-        bool                                     isReal    = false;
+        DeskDrive                                  drive     = { DeskDriveModel::UniDisk35, kSlot, 0 };
+        ShellDeskScene                           & desk      = rig.shell->GetDeskScene();
+        OwnerThreadStandIn                         standIn;
+        UnitTestHelpers::WorkerThreadEhmCapture    capture;
+        std::string                                path;
+        uint32_t                                   blocks    = 0;
+        bool                                       isBusy    = false;
+        bool                                       hasDisk   = false;
+        bool                                       isProtect = false;
+        bool                                       isReal    = false;
 
 
 
