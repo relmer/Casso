@@ -496,11 +496,12 @@ HRESULT DiskImageStore::CommitHeldWrites()
 
 HRESULT DiskImageStore::DiscardHeldWrites()
 {
-    HRESULT       hr      = S_OK;
-    HRESULT       hrFirst = S_OK;
-    int           slot    = 0;
-    int           drive   = 0;
-    vector<Byte>  bytes;
+    HRESULT        hr       = S_OK;
+    HRESULT        hrFirst  = S_OK;
+    int            slot     = 0;
+    int            drive    = 0;
+    vector<Byte>   bytes;
+    ImageIdentity  identity;
 
 
 
@@ -525,11 +526,12 @@ HRESULT DiskImageStore::DiscardHeldWrites()
                 continue;
             }
 
-            hr = m_files.ReadImageFile (entry.path, bytes);
+            identity = m_files.ReadIdentity  (entry.path);
+            hr       = m_files.ReadImageFile (entry.path, bytes);
 
             if (SUCCEEDED (hr))
             {
-                hr = MountExternallyModifiedDisk (slot, drive, bytes);
+                hr = MountExternallyModifiedDisk (slot, drive, bytes, identity);
             }
 
             if (FAILED (hr) && SUCCEEDED (hrFirst))
@@ -907,22 +909,8 @@ const MountedImageState * DiskImageStore::GetSharedState (int slot, int drive) c
 //  be acted on a second time, and the disk's next conflict saved over that
 //  copy.
 //
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT DiskImageStore::MountExternallyModifiedDisk (int slot, int drive, const vector<Byte> & bytes)
-{
-    return MountExternallyModifiedDisk (slot, drive, bytes, m_files.ReadIdentity (m_bays.GetBay (slot, drive).path));
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DiskImageStore::MountExternallyModifiedDisk, with the file's identity
-//
-//  For a caller whose job read the file and stat'd it after the read.
+//  `identity` is the file's from before the read of `bytes`, for the reason in
+//  DiskMounter::ReadMountFile.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

@@ -704,9 +704,10 @@ void DiskMounter::CheckSameFile (const shared_ptr<MountJob> & job, HRESULT hr)
 //
 //  ReadMountFile
 //
-//  The file's bytes, read on the I/O queue, and its identity stat'd after the
-//  read, matching the command line's read-then-stamp order. A stamp taken
-//  before the read could be of a file the loaded bytes did not come from. The
+//  The file's bytes, read on the I/O queue, and its identity, stat'd before the
+//  read. Another program can change the file between the two. The bay then has
+//  the older identity, and the next save finds the change. A stat after the
+//  read would be of the new version, and the save would write over it. The
 //  loader is selected by the file's header or its extension.
 //
 //  THE BAY'S FILE IS READ AGAIN AFTER A GUEST WRITE during the read. The write
@@ -723,11 +724,11 @@ void DiskMounter::ReadMountFile (const shared_ptr<MountJob> & job)
 
     m_hooks.ioQueue->Post ([job, ops]
     {
-        job->result = ops.Read (job->path, job->bytes);
+        job->identity = ops.ReadIdentity (job->path);
+        job->result   = ops.Read (job->path, job->bytes);
 
         if (SUCCEEDED (job->result))
         {
-            job->identity = ops.ReadIdentity (job->path);
             DiskFileOps::ProbeWritability (job->path, job->isReadOnly, job->isDenied);
         }
     },

@@ -267,6 +267,85 @@ public:
 
 
 
+    TEST_METHOD (AFileChangedRightAfterAMountReadIt_IsNotWrittenOver)
+    {
+        DiskLossBench  bench (BenchDisk::Dsk);
+        bool           isDue = false;
+
+
+
+        bench.Do        (Eject);
+        ChangeAfterRead (bench, isDue);
+        isDue = true;
+        AssertSucceeded (bench.rig.store.Mount (kSlot, kDrive, bench.rig.imagePath));
+        Assert::IsFalse (isDue);
+
+        DoSteps      (bench, { Write, MotorStop });
+        AssertNoLoss (bench);
+    }
+
+
+
+    TEST_METHOD (AFileChangedRightAfterAReloadReadIt_IsNotWrittenOver)
+    {
+        DiskLossBench  bench (BenchDisk::Dsk);
+        bool           isDue = false;
+
+
+
+        ChangeAfterRead (bench, isDue);
+        isDue = true;
+        EditFile        (bench, bench.rig.imagePath, kNewerFill);
+        bench.rig.FireAndSettle (bench.rig.imagePath, ExternalChangeIntent::ReloadInPlace);
+        Assert::IsFalse (isDue);
+
+        DoSteps      (bench, { Write, MotorStop });
+        AssertNoLoss (bench);
+    }
+
+
+
+    TEST_METHOD (AFileChangedRightAfterAnAnswerReadIt_IsNotWrittenOver)
+    {
+        DiskLossBench  bench (BenchDisk::Dsk);
+        bool           isDue = false;
+
+
+
+        ChangeAfterRead (bench, isDue);
+        EditFile        (bench, bench.rig.imagePath, kNewerFill);
+        bench.Do        (Settle);
+        isDue = true;
+        bench.Do        (Insert);
+        Assert::IsFalse (isDue);
+
+        DoSteps      (bench, { Write, MotorStop });
+        AssertNoLoss (bench);
+    }
+
+
+
+    TEST_METHOD (AFileChangedRightAfterADiscardReadIt_IsNotWrittenOver)
+    {
+        DiskLossBench  bench (BenchDisk::Dsk);
+        bool           isDue = false;
+        vector<Byte>   outside;
+
+
+
+        ChangeAfterRead (bench, isDue);
+        bench.Do        (Write);
+        isDue = true;
+        AssertSucceeded (bench.rig.store.DiscardHeldWrites());
+        Assert::IsFalse (isDue);
+        outside = bench.rig.files[bench.rig.imagePath];
+
+        DoSteps        (bench, { Write, MotorStop });
+        Assert::IsTrue (outside == bench.rig.files[bench.rig.imagePath], L"the other program's version is in the file");
+    }
+
+
+
 private:
 
     //  A file that isn't found until after the first check for it.

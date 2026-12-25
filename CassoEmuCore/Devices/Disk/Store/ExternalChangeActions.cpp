@@ -184,8 +184,9 @@ bool ExternalChangeActions::IsInsert (ChangeAction chosen)
 //  ExternalChangeActions::ReadForAnswer
 //
 //  The file the answer is about, read on the I/O queue with its
-//  writability, and the answer carried out in the completion while the same
-//  disk is in the bay. The guest can start a write during the read.
+//  writability, and the answer applied in the completion while the same disk is
+//  in the bay. The guest can start a write during the read. The identity is
+//  from before the read, for the reason in DiskMounter::ReadMountFile.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -204,8 +205,8 @@ void ExternalChangeActions::ReadForAnswer (Entry & entry, ChangeAction chosen)
 
     m_hooks.ioQueue->Post ([job, ops]
     {
-        job->hrRead  = ops.Read (job->path, job->bytes);
         job->current = ops.ReadIdentity (job->path);
+        job->hrRead  = ops.Read (job->path, job->bytes);
         DiskFileOps::ProbeWritability (job->path, job->isReadOnly, job->isDenied);
     },
     [this, job]

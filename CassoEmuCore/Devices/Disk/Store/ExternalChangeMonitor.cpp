@@ -212,7 +212,8 @@ void ExternalChangeMonitor::ApplyPendingReloadToBay (int slot, int drive)
 //
 //  I/O thread. A file another program has open is left for a later pass;
 //  otherwise the file is stat'd, and read when it differs from the bay's
-//  identity.
+//  identity. The bay gets the identity from that stat, before the read, for
+//  the reason in DiskMounter::ReadMountFile.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -222,13 +223,13 @@ void ExternalChangeMonitor::RunReloadWork (ReloadJob & job, const DiskFileOps & 
 
     if (!job.isHeldElsewhere)
     {
-        job.isChanged = !job.recorded.Matches (ops.ReadIdentity (job.path));
+        job.current   = ops.ReadIdentity (job.path);
+        job.isChanged = !job.recorded.Matches (job.current);
     }
 
     if (job.isChanged)
     {
         job.hrRead   = ops.Read (job.path, job.bytes);
-        job.current  = ops.ReadIdentity (job.path);
         job.isExists = ops.Exists (job.path);
         DiskFileOps::ProbeWritability (job.path, job.isReadOnly, job.isDenied);
 

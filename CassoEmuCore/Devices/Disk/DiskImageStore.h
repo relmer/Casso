@@ -280,7 +280,6 @@ private:
                                                              const ImageIdentity & identity) override;
     void                        EjectLostImage              (int slot, int drive) override;
     void                        InsertAfterDiscard          (int slot, int drive, const string & path) override;
-    HRESULT                     MountExternallyModifiedDisk (int slot, int drive, const vector<Byte> & bytes);
     HRESULT                     MountExternallyModifiedDisk (int slot, int drive, const vector<Byte> & bytes,
                                                              const ImageIdentity & identity) override;
 
