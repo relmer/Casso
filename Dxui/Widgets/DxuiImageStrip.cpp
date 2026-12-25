@@ -333,6 +333,8 @@ void DxuiImageStrip::Layout (
 
     if (count != m_count)
     {
+        m_isKeyPoint = false;
+
         SetHovered (-1);
         HidePreview();
     }
@@ -770,8 +772,9 @@ bool DxuiImageStrip::OnMouseMove (
         return true;
     }
 
-    m_pointer   = POINT { x, y };
-    m_hoverPart = HitTestPart (x, y);
+    m_isKeyPoint = false;
+    m_pointer    = POINT { x, y };
+    m_hoverPart  = HitTestPart (x, y);
 
     m_marks.Track (m_source, m_popupHost, x, y);
 
@@ -866,6 +869,9 @@ bool DxuiImageStrip::OnLButtonDown (
 //
 //  DxuiImageStrip::OnMouseLeave
 //
+//  Also called for each move of the pointer somewhere else, so a point placed
+//  by the arrow keys stays.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DxuiImageStrip::OnMouseLeave()
@@ -884,10 +890,15 @@ void DxuiImageStrip::OnMouseLeave()
         }
     }
 
+    m_marks.Untrack (m_source);
+
+    if (m_isKeyPoint)
+    {
+        return;
+    }
+
     SetHovered (-1);
     HidePreview();
-
-    m_marks.Untrack (m_source);
 }
 
 

@@ -39,6 +39,7 @@ public:
     void         SetPopupHost    (DxuiHwndSource & host) { m_rewindBar.SetPopupHost (&host); }
     void         Sync            ();
     void         SetHidden       (bool hidden);
+    void         FocusRewindBar  (bool isForward) { m_rewindBar.OnFocusEntered (m_screenRectPx, isForward); }
     bool         WantsTick       () const { return m_rewindBar.WantsTick() || m_replayIndicator.IsVisible(); }
 
 private:

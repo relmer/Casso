@@ -29,6 +29,12 @@ pointer on a picture to see it full size. Click or drag along the bar to move
 the machine there; the machine is paused where you let go. Move the pointer
 away and the bar closes.
 
+From the keyboard, press F10, then Tab until the bar opens. Tab and Shift+Tab
+move between the start time, the pictures, each fork, and Live. On the pictures,
+Left and Right move one picture at a time, Home and End go to the oldest point
+and the live end, and Enter or Space moves the machine there. Escape closes the
+bar. The same keys work on the debugger's timeline.
+
 ## Running from the past
 
 Press Run anywhere behind the live end, and the machine replays what it did,
@@ -54,6 +60,10 @@ left first. Each row has the branch's last frame, how long it ran past the fork,
 and when you left it. Rest on a row to see that frame beside the list, above
 the bar; click it to switch to that branch, which pauses the machine at the
 branch's live end, exactly as it was there. The path you left becomes a branch in turn.
+
+From the keyboard, press Enter, Space or Down on a fork to list its branches. Up,
+Down, Home and End choose a branch, Enter or Space switches to it, and Escape
+closes the list.
 
 Rewinding, stepping and the timeline follow the active branch only. All
 branches share the history budget: when it is full, the oldest parts of the

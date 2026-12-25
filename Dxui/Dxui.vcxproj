@@ -252,6 +252,7 @@
     <ClCompile Include="Widgets\DxuiTextPictures.cpp" />
     <ClCompile Include="Widgets\DxuiToolbarEditBox.cpp" />
     <ClCompile Include="Widgets\DxuiImageStrip.cpp" />
+    <ClCompile Include="Widgets\DxuiImageStripKeys.cpp" />
     <ClCompile Include="Widgets\DxuiImageStripPreview.cpp" />
     <ClCompile Include="Widgets\DxuiShimmer.cpp" />
     <ClCompile Include="Widgets\DxuiToolbarLabelPlan.cpp" />

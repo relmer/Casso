@@ -130,6 +130,11 @@ void EmulatorShell::UpdateChromeFocusVisuals()
     m_chrome->GetStatus().GetBar().SetFocusIndex ((index >= s_kChromeFocusStatusFirst && index <= s_kChromeFocusStatusLast)
                                                       ? index - s_kChromeFocusStatusFirst : -1);
 
+    if (index != s_kChromeFocusRewindBar)
+    {
+        m_chrome->GetRewindBar().OnFocusLeft();
+    }
+
     m_disks->GetDriveChrome()[0].SetFocused (index == s_kChromeFocusDrive0);
     m_disks->GetDriveChrome()[1].SetFocused (index == s_kChromeFocusDrive1);
 
@@ -138,6 +143,21 @@ void EmulatorShell::UpdateChromeFocusVisuals()
         GetInfobarAtFocusIndex (i)->SetFocusCueVisible (true);
         GetInfobarAtFocusIndex (i)->OnFocusChanged     (i == index);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::GetHistoryOverlaysForTest
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ShellHistoryOverlays & EmulatorShell::GetHistoryOverlaysForTest()
+{
+    return m_chrome->GetHistoryOverlays();
 }
 
 
@@ -179,6 +199,11 @@ void EmulatorShell::StepChromeFocus (int dir)
     {
         const DxuiInfoBar  * bar = GetInfobarAtFocusIndex (stop);
 
+        if (stop == s_kChromeFocusRewindBar)
+        {
+            return m_chrome->GetRewindBar().CanFocus() && !m_input->GetMouseInput().IsPaddleCaptured();
+        }
+
         return bar == nullptr || (bar->IsVisible() && bar->IsFocusable());
     });
     DxuiInfoBar  * bar   = GetInfobarAtFocusIndex (index);
@@ -190,6 +215,12 @@ void EmulatorShell::StepChromeFocus (int dir)
     if (bar != nullptr)
     {
         bar->OnFocusEntered (dir > 0);
+    }
+
+    if (index == s_kChromeFocusRewindBar)
+    {
+        m_chrome->GetHistoryOverlays().FocusRewindBar (dir > 0);
+        m_renderer->GetD3D().MarkRedrawNeeded();
     }
 }
 
@@ -228,20 +259,44 @@ bool EmulatorShell::TryInfobarFocusKey (WPARAM vk)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  EmulatorShell::DropHiddenInfobarFocus
-//
-//  An infobar can be hidden while it is focused, as its notice's cause ends. The
-//  ring would then take the guest's keys with nothing focused.
+//  EmulatorShell::TryRewindBarFocusKey
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void EmulatorShell::DropHiddenInfobarFocus()
+bool EmulatorShell::TryRewindBarFocusKey (WPARAM vk)
 {
-    const DxuiInfoBar  * bar = GetInfobarAtFocusIndex (m_chromeFocusIndex);
+    if (m_chromeFocusIndex != s_kChromeFocusRewindBar)
+    {
+        return false;
+    }
+
+    m_renderer->GetD3D().MarkRedrawNeeded();
+
+    return m_chrome->GetRewindBar().OnKey (DxuiInputState::MakeKeyEvent (DxuiKeyEventKind::Down, vk));
+}
 
 
 
-    if (bar != nullptr && bar->GetFocusStop() < 0)
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::DropHiddenFocus
+//
+//  An infobar can be hidden while it is focused, as its notice's cause ends,
+//  and the rewind bar closed, as history is turned off. The ring would then
+//  take the guest's keys with nothing focused.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::DropHiddenFocus()
+{
+    const DxuiInfoBar  * bar          = GetInfobarAtFocusIndex (m_chromeFocusIndex);
+    bool                 isBarClosed  = m_chromeFocusIndex == s_kChromeFocusRewindBar && !m_chrome->GetRewindBar().IsFocused();
+
+
+
+    if (isBarClosed || (bar != nullptr && bar->GetFocusStop() < 0))
     {
         SetChromeFocusIndex (s_kChromeFocusNone);
     }
@@ -323,6 +378,12 @@ bool EmulatorShell::HandleChromeFocusKey (WPARAM vk)
     // An infobar moves between its buttons and presses them, and Esc closes
     // one that has a close box.
     else if (TryInfobarFocusKey (vk))
+    {
+    }
+
+    // The rewind bar moves between its parts and activates them. Escape closes
+    // the open list of branches, and pressed again exits the ring.
+    else if (TryRewindBarFocusKey (vk))
     {
     }
     else if (exitVk)
@@ -1590,7 +1651,7 @@ DxuiMessageResult EmulatorShell::OnKeyDown (WPARAM vk, LPARAM lParam)
     // -- it carries a character, not a key -- and re-asking this question when
     // it arrives gives the wrong answer whenever the key CHANGED the state,
     // which Escape over an open picker does by closing the picker.
-    DropHiddenInfobarFocus();
+    DropHiddenFocus();
 
     owner = m_keyOwnerFn (GetKeyRoutingState(), vk);
 

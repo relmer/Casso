@@ -5,6 +5,7 @@
 #include "Debugger/Reverse/HistoryTimelineScrub.h"
 
 class ShellHistory;
+struct DxuiKeyEvent;
 struct HistoryThumbnailCell;
 
 
@@ -23,6 +24,9 @@ struct HistoryThumbnailCell;
 //  pointer moves into the strip's fork flyout, when the flyout closes. It
 //  never opens while the pointer is captured or history is off, and covers
 //  nothing while closed.
+//
+//  The keyboard focus opens the bar too, and closes it as it moves away, unless
+//  the pointer is over the bar. The keys on it are the strip's.
 //
 //  A click on the strip seeks there and a drag of its playhead line scrubs,
 //  through HistoryTimelineClick and HistoryTimelineScrub as the debugger's
@@ -75,6 +79,15 @@ public:
     bool  OfferMouse   (DxuiMouseEventKind kind, int x, int y, bool isCaptured, int64_t nowMs);
     void  Close        ();
 
+    //  The window's keyboard focus on the bar: whether it can be there, as it
+    //  moves on, over the screen as drawn, a key, false for one the bar has no
+    //  use for, and as it moves off.
+    bool  CanFocus       () const;
+    void  OnFocusEntered (const RECT & screen, bool isForward);
+    bool  OnKey          (const DxuiKeyEvent & ev);
+    void  OnFocusLeft    ();
+    bool  IsFocused      () const { return m_isFocused; }
+
     //  Once a frame: the pictures drawn only while the bar is open, the
     //  strip's preview, and the seek a drag is due.
     void  Sync         ();
@@ -100,6 +113,7 @@ private:
     void  OnScrub       (uint64_t cycle, bool isFinal);
     void  ApplyScrub    (const HistoryTimelineScrubStep & step);
     void  ShowState     ();
+    void  OnPointerOff  ();
 
     ShellHistory                  * m_history         = nullptr;
     DxuiToolbar                     m_bar;
@@ -114,4 +128,6 @@ private:
     bool                            m_isPressed       = false;   // a press on the bar, whose drag and release go to the bar too
     bool                            m_isHidden        = false;
     bool                            m_isLeftForFlyout = false;   // the pointer left the bar for the strip's flyout
+    bool                            m_isFocused       = false;
+    bool                            m_isPointerOver   = false;
 };

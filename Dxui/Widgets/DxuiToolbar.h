@@ -112,6 +112,17 @@ public:
     //  focus itself, such as a text box; null for none. The toolbar's
     //  Tab stops pass over such an entry.
     virtual IDxuiControl *   GetFocusTarget () const                                                                    { return nullptr; }
+
+    //  An entry with keyboard stops of its parts overrides these. While the
+    //  toolbar's focus is on the entry, a key goes to OnFocusKey first, and
+    //  the toolbar acts on it only when that returns false. The toolbar draws
+    //  the focus frame around the rect TryGetFocusRect returns, in place of
+    //  the ring around the entry. forward is false for a focus that came from
+    //  the control after it.
+    virtual void             OnFocusEntered  (bool forward)                                                             { (void) forward; }
+    virtual void             OnFocusLeft     ()                                                                         {}
+    virtual bool             OnFocusKey      (const DxuiKeyEvent & ev)                                                  { (void) ev; return false; }
+    virtual bool             TryGetFocusRect (RECT & outRect) const                                                     { (void) outRect; return false; }
 };
 
 
@@ -456,7 +467,7 @@ public:
     void  SetBandDp           (int bandDp)                { m_bandDp = bandDp; }
     bool  IsLabeled           (int commandId) const;
     bool  TryGetEntryRect     (int commandId, RECT & outRect) const;
-    RECT  GetKeyboardPartRect () const override { return (m_focusIndex >= 0 && m_focusIndex < (int) m_slots.size()) ? m_slots[(size_t) m_focusIndex].rc : RECT {}; }
+    RECT  GetKeyboardPartRect () const override;
 
     //  Changes the icon an entry draws, as Explorer's View button shows the
     //  current view's.
@@ -517,7 +528,7 @@ public:
     //  entry there is on the strip rather than in See more's menu.
     int   GetEntryCommandId (int index) const            { return (index >= 0 && index < (int) m_slots.size() && m_slots[(size_t) index].entry.command != nullptr) ? m_slots[(size_t) index].entry.command->id : 0; }
     bool  IsEntryShown      (int index) const            { return index >= 0 && index < (int) m_slots.size() && !m_slots[(size_t) index].hidden; }
-    void  SetFocusIndex     (int index);
+    void  SetFocusIndex     (int index, bool isForward = true);
     int   GetFocusIndex     () const                      { return m_focusIndex; }
     void  ActivateFocused   ();
     bool  IsMenuOpen        () const;
@@ -639,8 +650,12 @@ private:
         bool                            previewed = false;
     };
 
-    static bool          IsPointInRect  (const RECT & rc, int x, int y);
-    int                  GetNextStop    (int from, int step) const;
+    static bool  IsPointInRect   (const RECT & rc, int x, int y);
+    int          GetNextStop     (int from, int step) const;
+    void         PaintFocusFrame (IDxuiTextRenderer & text, const IDxuiTheme & theme, const RECT & rc) const;
+
+    IDxuiToolbarCustomEntry *  GetFocusedCustomEntry () const;
+
     static std::wstring  GetButtonText  (const DxuiCommand & cmd);
 
     //  A label is drawn a run at a time: text in the UI face, and Private Use

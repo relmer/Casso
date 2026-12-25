@@ -28,6 +28,11 @@ class IDxuiTextRenderer;
 //  once drawn, and a row that comes under a resting pointer goes to the
 //  source as hovered.
 //
+//  Activated from the keyboard, the mark opens its rows at once with the first
+//  highlighted, and the pointer does not close them. The keys are a menu's:
+//  Up, Down, Home and End move the highlight, Enter or Space is a click on the
+//  row, and Escape closes the flyout.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class DxuiStripFlyout
@@ -48,6 +53,12 @@ public:
     //  over no mark with rows (isOverMark false).
     void  Track        (IDxuiImageStripSource * source, bool isOverMark, uint64_t markId, const RECT & anchorScreen, int64_t nowMs);
 
+    //  The mark's rows at once, for a mark activated from the keyboard.
+    void  OpenByKeyboard (IDxuiImageStripSource * source, uint64_t markId, const RECT & anchorScreen);
+
+    //  A key pressed while the rows are open; false for one with no effect here.
+    bool  OnKey        (WPARAM vk);
+
     //  Once a frame: a flyout due opens, and an open one takes the pictures
     //  drawn since.
     void  Sync         (int64_t nowMs);
@@ -61,6 +72,7 @@ public:
     void  ClickAt      (POINT localPx);
 
     bool  IsOpen       () const { return m_isOpen; }
+    bool  IsByKeyboard () const { return m_isOpen && m_isByKeyboard; }
     bool  WantsTick    () const { return m_isOverMark || m_isOpen; }
     bool  IsPointerOn  () const;
 
@@ -76,19 +88,24 @@ public:
 private:
     void  Open         ();
     void  SetHovered   (int row);
+    void  FollowRow    (uint64_t hoveredId);
+    void  ChooseRow    (int row);
+    bool  IsHostActive () const;
     void  Render       (IDxuiPainter & painter, IDxuiTextRenderer & text);
     int   GetRowPx     () const;
     SIZE  GetSizeDip   () const;
 
-    IDxuiImageStripSource          * m_source     = nullptr;
-    DxuiHwndSource                 * m_popupHost  = nullptr;
-    DxuiPopupHost                  * m_popup      = nullptr;
+    IDxuiImageStripSource          * m_source        = nullptr;
+    DxuiHwndSource                 * m_popupHost     = nullptr;
+    DxuiPopupHost                  * m_popup         = nullptr;
     std::vector<DxuiStripForkRow>    m_rows;
-    RECT                             m_anchor     = {};
-    uint64_t                         m_markId     = 0;
-    int64_t                          m_restSince  = 0;
-    int                              m_hoveredRow = -1;
-    float                            m_aspect     = 560.0f / 384.0f;
-    bool                             m_isOverMark = false;
-    bool                             m_isOpen     = false;
+    RECT                             m_anchor        = {};
+    uint64_t                         m_markId        = 0;
+    int64_t                          m_restSince     = 0;
+    int                              m_hoveredRow    = -1;
+    float                            m_aspect        = 560.0f / 384.0f;
+    bool                             m_isOverMark    = false;
+    bool                             m_isOpen        = false;
+    bool                             m_isByKeyboard  = false;
+    bool                             m_wasHostActive = false;   // since a flyout opened by keyboard opened
 };

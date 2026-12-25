@@ -1,8 +1,11 @@
 #include "Pch.h"
+#include "Shell/Components/ShellHistoryOverlays.h"
 #include "Shell/Components/ShellNetworkCard.h"
 #include "Shell/EmulatorShell.h"
 #include "Shell/ShellDebugger.h"
+#include "Shell/ShellHistory.h"
 #include "Machines/Apple2/Common/AppleKeyboard.h"
+#include "../Dxui/MockDxuiTextRenderer.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -61,6 +64,8 @@ public:
     class TestShell : public EmulatorShell
     {
     public:
+        using EmulatorShell::GetHistoryOverlaysForTest;
+
         bool  IsSwallowArmed() const            { return m_swallowMetaChar; }
         void  ArmSwallow     (bool armed)       { m_swallowMetaChar = armed; }
         void  SetViewport    (DxuiViewport * v) { m_viewport = v; }
@@ -251,6 +256,66 @@ public:
 
         (void) host->OnKeyDown (VK_RETURN, 0);
         Assert::AreEqual (1, presses);
+        Assert::AreEqual (0, viewport.keys, L"the guest has had no key");
+
+        (void) host->OnKeyDown ('A', 0);
+        Assert::AreEqual (1, viewport.keys, L"the keyboard is the guest's again");
+
+        DxuiInputState::SetKeyReader (nullptr);
+    }
+
+
+    //  The rewind bar is closed until the pointer goes to it or Tab does. It
+    //  closes again when Tab or Escape moves the focus away.
+    TEST_METHOD (TabOpensTheRewindBarAndEscapeClosesIt)
+    {
+        constexpr RECT               kScreen  = { 0, 0, 1120, 768 };
+        constexpr int                kMaxTabs = 40;
+        MockDxuiTextRenderer         text;
+        std::unique_ptr<TestShell>   shell    = std::make_unique<TestShell>();
+        IDxuiHostClient            * host     = shell.get();
+        ShellHistoryOverlays       & overlays = shell->GetHistoryOverlaysForTest();
+        RewindBar                  & bar      = overlays.GetRewindBar();
+        StubViewport                 viewport;
+        AppleKeyboard                keyboard;
+        int                          tabs     = 0;
+
+
+
+        DxuiInputState::SetKeyReader ([] (int) { return SHORT (0); });
+
+        shell->SetViewport (&viewport);
+        shell->GetMachine().GetRefs().keyboard = &keyboard;
+
+        bar.Configure   (shell->GetHistory(), &text);
+        overlays.Layout (kScreen);
+
+        (void) host->OnKeyDown (VK_F10, 0);
+
+        for (tabs = 0; tabs < kMaxTabs && !bar.IsOpen(); tabs++)
+        {
+            (void) host->OnKeyDown (VK_TAB, 0);
+        }
+
+        Assert::IsTrue (bar.IsOpen(), L"Tab opens the bar");
+
+        for (tabs = 0; tabs < kMaxTabs && bar.IsOpen(); tabs++)
+        {
+            (void) host->OnKeyDown (VK_TAB, 0);
+        }
+
+        Assert::IsFalse (bar.IsOpen(), L"and closes it on the way to the next control");
+
+        for (tabs = 0; tabs < kMaxTabs && !bar.IsOpen(); tabs++)
+        {
+            (void) host->OnKeyDown (VK_TAB, 0);
+        }
+
+        (void) bar.OfferMouse (DxuiMouseEventKind::Move, 0, 0, false, 0);
+        Assert::IsTrue (bar.IsOpen(), L"a move of the pointer somewhere else doesn't close it");
+
+        (void) host->OnKeyDown (VK_ESCAPE, 0);
+        Assert::IsFalse  (bar.IsOpen(), L"Escape does");
         Assert::AreEqual (0, viewport.keys, L"the guest has had no key");
 
         (void) host->OnKeyDown ('A', 0);

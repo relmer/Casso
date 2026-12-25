@@ -843,7 +843,8 @@ private:
     DxuiInfoBar *  GetInfobarAtFocusIndex (int index) const;
     void           StepChromeFocus        (int dir);
     bool           TryInfobarFocusKey     (WPARAM vk);
-    void           DropHiddenInfobarFocus ();
+    bool           TryRewindBarFocusKey   (WPARAM vk);
+    void           DropHiddenFocus        ();
 
     // The chrome state a keydown's owner is decided over, and the hand-off to
     // whichever part of the chrome that owner names. Keeping the decision in
@@ -1065,6 +1066,9 @@ protected:
     RECT  GetDriveRectForTest        (size_t drive) const;
     RECT  GetTapeAnchorForTest       () const;
     void  SetRecorderAttachedForTest (bool attached);
+
+    // The rewind bar and its layout, for the keyboard focus tests.
+    class ShellHistoryOverlays &  GetHistoryOverlaysForTest ();
 
     // For the exit choice tests: a debugger EXIT request, and a function that
     // replaces the disk inspector's unsaved-changes confirmation. The function

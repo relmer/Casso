@@ -674,12 +674,18 @@ void DxuiToolbar::CloseFlyout()
 //  DxuiToolbar::SetFocusIndex / ActivateFocused / OwnsKeyboard
 //
 //  Focus moving off an entry closes a flyout it opened by keyboard, since
-//  the panel's keys belong to that entry.
+//  the panel's keys belong to that entry. A custom entry gets a call as the
+//  focus moves on or off it, with the direction it came from.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DxuiToolbar::SetFocusIndex (int index)
+void DxuiToolbar::SetFocusIndex (int index, bool isForward)
 {
+    IDxuiToolbarCustomEntry  * before = GetFocusedCustomEntry();
+    IDxuiToolbarCustomEntry  * after  = nullptr;
+
+
+
     if (index < 0 || index >= (int) m_slots.size())
     {
         index = -1;
@@ -690,7 +696,107 @@ void DxuiToolbar::SetFocusIndex (int index)
         CloseFlyout();
     }
 
+    if (index == m_focusIndex)
+    {
+        return;
+    }
+
     m_focusIndex = index;
+
+    after = GetFocusedCustomEntry();
+
+    if (before != nullptr)
+    {
+        before->OnFocusLeft();
+    }
+
+    if (after != nullptr)
+    {
+        after->OnFocusEntered (isForward);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiToolbar::GetFocusedCustomEntry
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IDxuiToolbarCustomEntry * DxuiToolbar::GetFocusedCustomEntry() const
+{
+    return (m_focusIndex >= 0 && m_focusIndex < (int) m_slots.size()) ? m_slots[(size_t) m_focusIndex].entry.custom : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiToolbar::PaintFocusFrame
+//
+//  Just inside the rect. Each side is drawn as a picture is, one pixel
+//  stretched, since pictures draw over filled rectangles and the part can be a
+//  picture.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiToolbar::PaintFocusFrame (
+    IDxuiTextRenderer  & text,
+    const IDxuiTheme   & theme,
+    const RECT         & rc) const
+{
+    constexpr uint32_t  kOpaque = 0xFF000000u;
+    HRESULT             hr      = S_OK;
+    float               pen     = (std::max) (1.0f, (float) std::lround (m_scaler.ToPxf (theme.FocusRingWidthDip())));
+    float               left    = (float) rc.left;
+    float               top     = (float) rc.top;
+    float               width   = (float) (rc.right - rc.left);
+    float               height  = (float) (rc.bottom - rc.top);
+    uint32_t            ink     = theme.FocusRing() | kOpaque;
+
+
+
+    hr = text.DrawIconBitmap (&ink, 1, 1, left, top, width, pen);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    hr = text.DrawIconBitmap (&ink, 1, 1, left, top + height - pen, width, pen);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    hr = text.DrawIconBitmap (&ink, 1, 1, left, top, pen, height);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    hr = text.DrawIconBitmap (&ink, 1, 1, left + width - pen, top, pen, height);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiToolbar::GetKeyboardPartRect
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DxuiToolbar::GetKeyboardPartRect() const
+{
+    IDxuiToolbarCustomEntry  * custom = GetFocusedCustomEntry();
+    RECT                       part   = {};
+
+
+
+    if (custom != nullptr && custom->TryGetFocusRect (part))
+    {
+        return part;
+    }
+
+    return (m_focusIndex >= 0 && m_focusIndex < (int) m_slots.size()) ? m_slots[(size_t) m_focusIndex].rc : RECT {};
 }
 
 
@@ -836,8 +942,9 @@ bool DxuiToolbar::HostsControl (const IDxuiControl * control) const
 
 bool DxuiToolbar::OnKey (const DxuiKeyEvent & ev)
 {
-    int   step = 0;
-    int   next = -1;
+    IDxuiToolbarCustomEntry  * custom = GetFocusedCustomEntry();
+    int                        step   = 0;
+    int                        next   = -1;
 
 
 
@@ -856,6 +963,11 @@ bool DxuiToolbar::OnKey (const DxuiKeyEvent & ev)
         return false;
     }
 
+    if (custom != nullptr && custom->OnFocusKey (ev))
+    {
+        return true;
+    }
+
     switch (ev.vk)
     {
     case VK_RETURN:
@@ -866,11 +978,12 @@ bool DxuiToolbar::OnKey (const DxuiKeyEvent & ev)
 
     case VK_LEFT:
     case VK_RIGHT:
-        next = GetNextStop (m_focusIndex, (ev.vk == VK_RIGHT) ? 1 : -1);
+        step = (ev.vk == VK_RIGHT) ? 1 : -1;
+        next = GetNextStop (m_focusIndex, step);
 
         if (next >= 0)
         {
-            SetFocusIndex (next);
+            SetFocusIndex (next, step > 0);
         }
 
         return true;
@@ -884,7 +997,7 @@ bool DxuiToolbar::OnKey (const DxuiKeyEvent & ev)
             return false;
         }
 
-        SetFocusIndex (next);
+        SetFocusIndex (next, step > 0);
         return true;
 
     default:
@@ -908,7 +1021,8 @@ void DxuiToolbar::OnFocusEntered (bool forward)
 {
     if (m_keyboardStops)
     {
-        SetFocusIndex (forward ? GetNextStop (-1, 1) : GetNextStop (-1, -1));
+        SetFocusIndex (-1);
+        SetFocusIndex (GetNextStop (-1, forward ? 1 : -1), forward);
     }
 }
 
@@ -3041,22 +3155,25 @@ void DxuiToolbar::PaintSlot (Slot & slot, IDxuiPainter & painter, IDxuiTextRende
     bool                 enabled = cmd != nullptr && cmd->IsEnabled();
     bool                 checked = slot.entry.kind == Kind::Toggle && cmd != nullptr && cmd->IsChecked();
     //  The entry whose menu is open is not lit as hovered, as Explorer's is not.
-    bool                menuOpen = m_dropdown.IsVisible() && cmd != nullptr && cmd->id == m_openPicker;
-    bool                hovered  = slot.hovered && !menuOpen;
-    bool                active   = hovered || slot.pressed || checked;
-    float               bl       = (float) slot.rc.left;
-    float               bt       = (float) slot.rc.top;
-    float               bw       = (float) (slot.rc.right  - slot.rc.left);
-    float               bh       = (float) (slot.rc.bottom - slot.rc.top);
-    float               fontDip  = GetChromeFontPx();
-    float               iconDip  = m_scaler.ToPxf (m_iconDip);
-    int                 padX     = GetButtonPadPx();
-    int                 iconGap  = (int) std::lround (m_scaler.ToPxf (m_iconGapDip));
-    uint32_t            ink      = m_stripColorsSet ? m_textOverride : theme.ButtonText();
-    uint32_t            accent   = slot.entry.getAccent ? slot.entry.getAccent() : theme.Accent();
-    float               textX    = 0.0f;
+    bool                menuOpen    = m_dropdown.IsVisible() && cmd != nullptr && cmd->id == m_openPicker;
+    bool                hovered     = slot.hovered && !menuOpen;
+    bool                active      = hovered || slot.pressed || checked;
+    float               bl          = (float) slot.rc.left;
+    float               bt          = (float) slot.rc.top;
+    float               bw          = (float) (slot.rc.right  - slot.rc.left);
+    float               bh          = (float) (slot.rc.bottom - slot.rc.top);
+    float               fontDip     = GetChromeFontPx();
+    float               iconDip     = m_scaler.ToPxf (m_iconDip);
+    int                 padX        = GetButtonPadPx();
+    int                 iconGap     = (int) std::lround (m_scaler.ToPxf (m_iconGapDip));
+    uint32_t            ink         = m_stripColorsSet ? m_textOverride : theme.ButtonText();
+    uint32_t            accent      = slot.entry.getAccent ? slot.entry.getAccent() : theme.Accent();
+    float               textX       = 0.0f;
     DxuiToolbarIconBox  icon;
     std::wstring        label;
+    RECT                part        = {};
+    bool                isFocused   = false;
+    bool                hasPartRect = false;
 
 
 
@@ -3095,7 +3212,12 @@ void DxuiToolbar::PaintSlot (Slot & slot, IDxuiPainter & painter, IDxuiTextRende
     // widgets draw theirs, so it never covers the hover chrome. Its radius is
     // the entry's plus the gap between them, which keeps the ring parallel to
     // the rounded entry; the entry's own radius would pinch in at the corners.
-    if (&slot == &m_slots[(size_t) (std::max) (m_focusIndex, 0)] && m_focusIndex >= 0 && (!m_keyboardStops || IsFocusCueVisible()))
+    //  A custom entry with a stop for each part has a frame around the
+    //  focused one instead, drawn after the entry.
+    isFocused   = &slot == &m_slots[(size_t) (std::max) (m_focusIndex, 0)] && m_focusIndex >= 0 && (!m_keyboardStops || IsFocusCueVisible());
+    hasPartRect = isFocused && slot.entry.custom != nullptr && slot.entry.custom->TryGetFocusRect (part);
+
+    if (isFocused && !hasPartRect)
     {
         float  ring = (float) m_scaler.ToPx (2);
         float  pen  = (float) (std::max) (1, m_scaler.ToPx (1));
@@ -3108,6 +3230,12 @@ void DxuiToolbar::PaintSlot (Slot & slot, IDxuiPainter & painter, IDxuiTextRende
     if (slot.entry.custom != nullptr)
     {
         slot.entry.custom->Paint (painter, text, theme, slot.hovered, slot.pressed, slot.labeled);
+
+        if (hasPartRect)
+        {
+            PaintFocusFrame (text, theme, part);
+        }
+
         return;
     }
 

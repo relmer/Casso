@@ -33,7 +33,6 @@ void DxuiStripMarks::Paint (
     constexpr uint32_t  kOpaque    = 0xFF000000u;
     constexpr uint32_t  kColorMask = 0x00FFFFFFu;
     constexpr uint32_t  kBadgeArgb = 0xE0000000u;
-    constexpr float     kCountWide = 2.0f;
     HRESULT             hr         = S_OK;
     RECT                rc         = strip.GetPicturesRect();
     float               thick      = std::max (1.0f, (float) std::lround (scaler.ToPxf (kLineDip)));
@@ -47,19 +46,18 @@ void DxuiStripMarks::Paint (
     std::wstring        label;
     float               labelLeft  = 0.0f;
     float               labelWidth = 0.0f;
-    Badge               placed;
 
 
 
-    m_badges.clear();
+    Place (source, strip, scaler);
 
-    source.GetMarks (m_marks);
-
-    Join (strip, badge);
-
-    for (const DxuiStripMark & mark : m_marks)
+    for (size_t i = 0; i < m_marks.size(); i++)
     {
-        along = strip.GetLineAlong (mark.offset);
+        const DxuiStripMark  & mark = m_marks[i];
+
+
+
+        along = m_badges[i].along;
 
         label = (mark.art == DxuiStripMarkArt::Glyph) ? std::wstring (1, mark.glyph) : std::wstring();
 
@@ -68,7 +66,7 @@ void DxuiStripMarks::Paint (
             label += std::to_wstring (mark.count);
         }
 
-        width = (mark.count > 1) ? badge * kCountWide : badge;
+        width = GetBadgeWidth (mark, badge);
 
         hr = text.DrawIconBitmap (&ink, 1, 1, along - thick / 2.0f, (float) rc.top, thick, (float) (rc.bottom - rc.top));
         IGNORE_RETURN_VALUE (hr, S_OK);
@@ -94,6 +92,43 @@ void DxuiStripMarks::Paint (
                                   DxuiTextHAlign::Center, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
             IGNORE_RETURN_VALUE (hr, S_OK);
         }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiStripMarks::Place
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiStripMarks::Place (
+    IDxuiImageStripSource  & source,
+    const DxuiImageStrip   & strip,
+    const DxuiDpiScaler    & scaler)
+{
+    RECT   rc    = strip.GetPicturesRect();
+    float  badge = scaler.ToPxf (kBadgeDip);
+    float  top   = (float) rc.bottom - badge;
+    float  along = 0.0f;
+    float  width = 0.0f;
+    Badge  placed;
+
+
+
+    m_badges.clear();
+
+    source.GetMarks (m_marks);
+
+    Join (strip, badge);
+
+    for (const DxuiStripMark & mark : m_marks)
+    {
+        along = strip.GetLineAlong (mark.offset);
+        width = GetBadgeWidth (mark, badge);
 
         placed.rect    = RECT { (LONG) std::lround (along - width / 2.0f), (LONG) std::lround (top), (LONG) std::lround (along + width / 2.0f), rc.bottom };
         placed.along   = along;
@@ -217,20 +252,67 @@ void DxuiStripMarks::Track (
 {
     size_t  badge    = 0;
     bool    isOver   = TryGetBadgeAt (x, y, badge) && m_badges[badge].hasRows;
-    RECT    anchor   = isOver ? m_badges[badge].rect : RECT {};
-    POINT   topLeft  = { anchor.left,  anchor.top };
-    POINT   botRight = { anchor.right, anchor.bottom };
-    HWND    owner    = (popupHost != nullptr) ? popupHost->GetHwnd() : nullptr;
+    RECT    anchor   = isOver ? GetScreenRect (popupHost, m_badges[badge].rect) : RECT {};
 
 
 
-    if (isOver && owner != nullptr)
+    m_flyout.Track (source, isOver, isOver ? m_badges[badge].id : 0, anchor, (int64_t) GetTickCount64());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiStripMarks::OpenRows
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiStripMarks::OpenRows (
+    IDxuiImageStripSource  * source,
+    DxuiHwndSource         * popupHost,
+    uint64_t                 markId)
+{
+    for (const Badge & badge : m_badges)
+    {
+        if (badge.hasRows && badge.id == markId)
+        {
+            m_flyout.OpenByKeyboard (source, markId, GetScreenRect (popupHost, badge.rect));
+            return;
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiStripMarks::GetScreenRect
+//
+//  With no window, as in tests, the result is in client pixels.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DxuiStripMarks::GetScreenRect (
+    DxuiHwndSource  * popupHost,
+    const RECT      & rect)
+{
+    POINT  topLeft  = { rect.left,  rect.top };
+    POINT  botRight = { rect.right, rect.bottom };
+    HWND   owner    = (popupHost != nullptr) ? popupHost->GetHwnd() : nullptr;
+
+
+
+    if (owner != nullptr)
     {
         ClientToScreen (owner, &topLeft);
         ClientToScreen (owner, &botRight);
     }
 
-    m_flyout.Track (source, isOver, isOver ? m_badges[badge].id : 0, RECT { topLeft.x, topLeft.y, botRight.x, botRight.y }, (int64_t) GetTickCount64());
+    return RECT { topLeft.x, topLeft.y, botRight.x, botRight.y };
 }
 
 

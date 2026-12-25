@@ -39,6 +39,12 @@ class DxuiHwndSource;
 //  the drag. The labels at the strip's two ends are buttons, with the
 //  toolbar's hover and pressed chrome, a tip each and a click of their own.
 //
+//  From the keyboard, Tab stops on the leading label, the pictures, each mark
+//  with rows and the trailing label. On the pictures, Left and Right move the
+//  point a cell, with its labels and preview, Home and End move it to the
+//  ends, and Enter or Space is a click there. Enter or Space clicks an end
+//  label, and opens a mark's rows, as Down does.
+//
 //  The host calls Sync once a frame, so a preview the source had not drawn
 //  yet appears when it has, and keeps its popup host current as the toolbar
 //  docks and floats.
@@ -170,6 +176,11 @@ public:
     void             OnLButtonUp   (int x, int y) override;
     LPCWSTR          GetCursorAt   (int x, int y) const override;
 
+    void             OnFocusEntered  (bool forward) override;
+    void             OnFocusLeft     () override;
+    bool             OnFocusKey      (const DxuiKeyEvent & ev) override;
+    bool             TryGetFocusRect (RECT & outRect) const override;
+
 private:
     static constexpr float  kDefaultAspect    = 560.0f / 384.0f;
     static constexpr float  kMarkerDip        = 4.0f;
@@ -190,6 +201,27 @@ private:
 
     //  The end labels, each a button.
     enum class Part { None, Leading, Trailing };
+
+    //  Where Tab stops: each mark is a stop, with the mark's id.
+    enum class StopKind { None, Leading, Pictures, Mark, Trailing };
+
+    struct KeyStop
+    {
+        StopKind  kind   = StopKind::None;
+        uint64_t  markId = 0;
+
+        bool operator== (const KeyStop &) const = default;
+    };
+
+    std::vector<KeyStop>  GetKeyStops () const;
+    KeyStop               FindKeyStop () const;
+
+    void  SetKeyStop        (const KeyStop & stop);
+    bool  StepKeyStop       (int dir);
+    void  ActivateKeyStop   ();
+    bool  MoveKeyPoint      (WPARAM vk);
+    void  ShowKeyPoint      ();
+    void  HideKeyPoint      ();
 
     void  SetHovered        (int index);
     Part  HitTestPart       (int x, int y) const;
@@ -261,4 +293,8 @@ private:
     mutable std::wstring  m_tip;          // an end label's tip, kept while it shows
 
     DxuiStripMarks  m_marks;
+
+    KeyStop  m_keyStop;                 // the part with the keyboard focus
+    float    m_keyOffset  = 0.0f;       // the point the arrows moved to, in cells
+    bool     m_isKeyPoint = false;      // the hover line, labels and preview are at that point, not at the pointer
 };

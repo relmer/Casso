@@ -45,6 +45,13 @@ public:
 
     void  Paint          (IDxuiImageStripSource & source, const DxuiImageStrip & strip, const DxuiDpiScaler & scaler, IDxuiTextRenderer & text, const IDxuiTheme & theme);
     void  ClearBadges    () { m_badges.clear(); }
+
+    //  Reads the marks and places their badges without a paint, for a strip
+    //  the focus moves onto before its first one.
+    void  Place          (IDxuiImageStripSource & source, const DxuiImageStrip & strip, const DxuiDpiScaler & scaler);
+
+    //  Opens a mark's rows from the keyboard.
+    void  OpenRows       (IDxuiImageStripSource * source, DxuiHwndSource * popupHost, uint64_t markId);
     void  Track          (IDxuiImageStripSource * source, DxuiHwndSource * popupHost, int x, int y);
     void  Untrack        (IDxuiImageStripSource * source);
     bool  TryGetBadgeAt  (int x, int y, size_t & outIndex) const;
@@ -57,7 +64,11 @@ private:
     static constexpr float    kLineDip   = 1.0f;    // a mark's line across the pictures
     static constexpr float    kBadgeDip  = 14.0f;   // a mark's badge, square for a glyph alone
     static constexpr float    kGlyphDip  = 10.0f;   // the glyph in it
+    static constexpr float    kCountWide = 2.0f;    // a badge with a count, in badges
     static constexpr wchar_t  kGlyphFace[] = L"Segoe MDL2 Assets";
+
+    static float  GetBadgeWidth (const DxuiStripMark & mark, float badgePx) { return (mark.count > 1) ? badgePx * kCountWide : badgePx; }
+    static RECT   GetScreenRect (DxuiHwndSource * popupHost, const RECT & rect);
 
     void  Join           (const DxuiImageStrip & strip, float badgePx);
     void  PaintBranchArt (IDxuiTextRenderer & text, float x, float y, float sizePx, uint32_t ink);

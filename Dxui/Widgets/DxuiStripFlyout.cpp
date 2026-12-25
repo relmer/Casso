@@ -58,7 +58,7 @@ void DxuiStripFlyout::SetPopupHost (DxuiHwndSource * host)
 //  Resting on the same mark goes on counting toward the open; a move to
 //  another mark starts counting again, and closes a flyout open for the
 //  last one. A move off every mark closes it, unless the pointer went into
-//  it.
+//  it or it was opened from the keyboard.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -80,7 +80,7 @@ void DxuiStripFlyout::Track (
         return;
     }
 
-    if (!isOverMark && m_isOpen && IsPointerOn())
+    if (!isOverMark && m_isOpen && (m_isByKeyboard || IsPointerOn()))
     {
         return;
     }
@@ -99,10 +99,127 @@ void DxuiStripFlyout::Track (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiStripFlyout::OpenByKeyboard
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiStripFlyout::OpenByKeyboard (
+    IDxuiImageStripSource  * source,
+    uint64_t                 markId,
+    const RECT             & anchorScreen)
+{
+    Close();
+
+    m_source       = source;
+    m_markId       = markId;
+    m_anchor       = anchorScreen;
+    m_isByKeyboard = true;
+
+    if (m_source != nullptr)
+    {
+        Open();
+    }
+
+    if (!m_isOpen)
+    {
+        m_isByKeyboard = false;
+        return;
+    }
+
+    m_wasHostActive = IsHostActive();
+
+    SetHovered (0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiStripFlyout::OnKey
+//
+//  Up and Down wrap at the ends, as in a menu. Left and Right are taken and
+//  do nothing, so they don't move the strip's point under the open rows.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiStripFlyout::OnKey (WPARAM vk)
+{
+    int  count = (int) m_rows.size();
+
+
+
+    if (!m_isOpen || count == 0)
+    {
+        return false;
+    }
+
+    switch (vk)
+    {
+    case VK_DOWN:
+        SetHovered ((m_hoveredRow + 1) % count);
+        return true;
+
+    case VK_UP:
+        SetHovered ((m_hoveredRow > 0) ? m_hoveredRow - 1 : count - 1);
+        return true;
+
+    case VK_HOME:
+        SetHovered (0);
+        return true;
+
+    case VK_END:
+        SetHovered (count - 1);
+        return true;
+
+    case VK_RETURN:
+    case VK_SPACE:
+        ChooseRow (m_hoveredRow);
+        return true;
+
+    case VK_ESCAPE:
+        Close();
+        return true;
+
+    case VK_LEFT:
+    case VK_RIGHT:
+        return true;
+
+    default:
+        return false;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiStripFlyout::IsHostActive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiStripFlyout::IsHostActive() const
+{
+    HWND  hwnd = (m_popupHost != nullptr) ? m_popupHost->GetHwnd() : nullptr;
+
+
+
+    return hwnd != nullptr && GetActiveWindow() == GetAncestor (hwnd, GA_ROOT);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiStripFlyout::Sync
 //
-//  Rows that changed under the pointer go to the source as a hover again: the
-//  same height can be another branch's row now, or past the last one.
+//  A flyout opened from the keyboard is above every window, so it closes once
+//  its window stops being the active one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -110,6 +227,7 @@ void DxuiStripFlyout::Sync (int64_t nowMs)
 {
     std::vector<DxuiStripForkRow>  rows;
     bool                           isChanged = false;
+    bool                           isActive  = false;
     uint64_t                       hoveredId = 0;
 
 
@@ -129,6 +247,16 @@ void DxuiStripFlyout::Sync (int64_t nowMs)
     {
         return;
     }
+
+    isActive = m_isByKeyboard && IsHostActive();
+
+    if (m_isByKeyboard && m_wasHostActive && !isActive)
+    {
+        Close();
+        return;
+    }
+
+    m_wasHostActive = isActive;
 
     m_source->GetForkRows (m_markId, rows);
 
@@ -154,18 +282,58 @@ void DxuiStripFlyout::Sync (int64_t nowMs)
         return;
     }
 
-    if (m_hoveredRow >= (int) m_rows.size())
-    {
-        SetHovered (-1);
-    }
-    else if (m_hoveredRow >= 0 && m_rows[(size_t) m_hoveredRow].id != hoveredId)
-    {
-        SetHovered (m_hoveredRow);
-    }
+    FollowRow (hoveredId);
 
     if (m_popup != nullptr)
     {
         m_popup->MarkDirty();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiStripFlyout::FollowRow
+//
+//  Rows that changed under the pointer go to the source as a hover again: the
+//  same height can be another branch's row now, or past the last one. A
+//  highlight moved by keys stays on its branch, or goes to a row left when
+//  that branch is gone.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiStripFlyout::FollowRow (uint64_t hoveredId)
+{
+    int  count = (int) m_rows.size();
+    int  row   = m_hoveredRow;
+
+
+
+    if (row < 0)
+    {
+        return;
+    }
+
+    for (int i = 0; m_isByKeyboard && i < count; i++)
+    {
+        if (m_rows[(size_t) i].id == hoveredId)
+        {
+            m_hoveredRow = i;
+            return;
+        }
+    }
+
+    if (row >= count)
+    {
+        row = m_isByKeyboard ? count - 1 : -1;
+    }
+
+    if (row < 0 || m_rows[(size_t) row].id != hoveredId)
+    {
+        SetHovered (row);
     }
 }
 
@@ -216,7 +384,7 @@ void DxuiStripFlyout::Open()
     params.anchorRectScreen = m_anchor;
     params.placement        = DxuiPopupPlacement::Above;
     params.flipIfOffscreen  = true;
-    params.dismiss          = DxuiPopupDismiss::OnPointerLeave;
+    params.dismiss          = m_isByKeyboard ? DxuiPopupDismiss::Manual : DxuiPopupDismiss::OnPointerLeave;
     params.input            = DxuiPopupInput::Interactive;
     params.shadow           = true;
     params.grabsCapture     = false;
@@ -255,10 +423,11 @@ void DxuiStripFlyout::Close()
 
 
 
-    m_popup      = nullptr;
-    m_isOpen     = false;
-    m_isOverMark = false;
-    m_hoveredRow = -1;
+    m_popup        = nullptr;
+    m_isOpen       = false;
+    m_isOverMark   = false;
+    m_isByKeyboard = false;
+    m_hoveredRow   = -1;
 
     m_rows.clear();
 
@@ -351,7 +520,21 @@ void DxuiStripFlyout::SetHovered (int row)
 
 void DxuiStripFlyout::ClickAt (POINT localPx)
 {
-    int                       row    = HitTestRow (localPx.y, GetRowPx(), (int) m_rows.size());
+    ChooseRow (HitTestRow (localPx.y, GetRowPx(), (int) m_rows.size()));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiStripFlyout::ChooseRow
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiStripFlyout::ChooseRow (int row)
+{
     uint64_t                  id     = 0;
     IDxuiImageStripSource   * source = m_source;
 

@@ -372,15 +372,16 @@ bool RewindBar::OfferMouse (
     }
 
     bounds = m_bar.GetBounds();
-    isOver = m_isOpen && PtInRect (&bounds, pointer) != FALSE;
+    isOver = m_isOpen && kind != DxuiMouseEventKind::Leave && PtInRect (&bounds, pointer) != FALSE;
 
+    m_isPointerOver = isOver;
 
     switch (kind)
     {
         case DxuiMouseEventKind::Move:
             if (!isOver && !m_isPressed)
             {
-                Close();
+                OnPointerOff();
                 break;
             }
 
@@ -425,7 +426,7 @@ bool RewindBar::OfferMouse (
 
                 if (!isOver)
                 {
-                    Close();
+                    OnPointerOff();
                 }
 
                 isTaken = true;
@@ -442,7 +443,7 @@ bool RewindBar::OfferMouse (
             }
             else if (!m_isPressed)
             {
-                Close();
+                OnPointerOff();
             }
 
             break;
@@ -452,6 +453,114 @@ bool RewindBar::OfferMouse (
     }
 
     return isTaken;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RewindBar::OnPointerOff
+//
+//  A focused bar doesn't close. Only the pointer's hover and tip are cleared.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RewindBar::OnPointerOff()
+{
+    m_isLeftForFlyout = false;
+
+    if (!m_isFocused)
+    {
+        Close();
+        return;
+    }
+
+    m_bar.OnToolbarMouseLeave();
+    m_tooltip.HideImmediate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RewindBar::CanFocus
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RewindBar::CanFocus() const
+{
+    return m_history != nullptr && !m_isHidden && m_history->GetSettings().isRecording;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RewindBar::OnFocusEntered
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RewindBar::OnFocusEntered (
+    const RECT  & screen,
+    bool          isForward)
+{
+    if (!m_isOpen)
+    {
+        PlaceBar (screen);
+        Open();
+    }
+
+    m_isFocused = true;
+
+    m_bar.SetFocusIndex (-1);
+    m_bar.SetFocusIndex (0, isForward);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RewindBar::OnKey
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RewindBar::OnKey (const DxuiKeyEvent & ev)
+{
+    return m_isFocused && m_strip.OnFocusKey (ev);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RewindBar::OnFocusLeft
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RewindBar::OnFocusLeft()
+{
+    if (!m_isFocused)
+    {
+        return;
+    }
+
+    m_isFocused = false;
+    m_bar.SetFocusIndex (-1);
+
+    if (!m_isPointerOver)
+    {
+        Close();
+    }
 }
 
 
@@ -491,7 +600,9 @@ void RewindBar::Close()
     m_isOpen          = false;
     m_isPressed       = false;
     m_isLeftForFlyout = false;
+    m_isFocused       = false;
 
+    m_bar.SetFocusIndex (-1);
     m_bar.OnToolbarMouseLeave();
     m_strip.HidePreview();
     m_tooltip.HideImmediate();
@@ -575,9 +686,15 @@ void RewindBar::Sync()
         return;
     }
 
-    if (m_isLeftForFlyout && !m_strip.GetFlyout().IsOpen())
+    if (m_isFocused && !m_history->GetSettings().isRecording)
     {
         Close();
+        return;
+    }
+
+    if (m_isLeftForFlyout && !m_strip.GetFlyout().IsOpen())
+    {
+        OnPointerOff();
         return;
     }
 

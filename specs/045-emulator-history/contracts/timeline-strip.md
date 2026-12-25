@@ -59,6 +59,25 @@ All on the UI thread, as the existing members are. A source with no marks uses t
 
 The flyout is a popup from the strip's popup host, as the preview is, and takes neither focus nor the pointer's capture.
 
+### Keyboard
+
+The strip is a toolbar entry with keyboard stops of its parts (`IDxuiToolbarCustomEntry::OnFocusEntered`, `OnFocusKey`, `OnFocusLeft` and `TryGetFocusRect`). The toolbar draws a frame around the focused part.
+
+| Key | Result |
+|---|---|
+| Tab, Shift+Tab | The next or previous stop: the leading label, the pictures, each mark with rows, and the trailing label while it is a button; past either end, the next control |
+| Left, Right, on the pictures | The point moves a cell, with its labels and preview (Up and Down too on a strip standing up) |
+| Home, End, on the pictures | The point moves to the oldest point or the live end |
+| Enter or Space | A click on the focused label, or on the pictures at the point; on a mark, its rows open with the first highlighted |
+| Down, on a mark | Its rows open |
+| Left, Right, on a label or a mark | The previous or next stop |
+| Up, Down, Home, End, with rows open | The highlight moves, through `OnForkRowHovered`; Up and Down wrap |
+| Enter or Space, with rows open | `OnForkRowClicked` for the highlighted row; the flyout closes |
+| Escape, with rows open | The flyout closes, with the focus on the mark |
+| Tab, with rows open | The flyout closes, and the focus moves to the next stop |
+
+A flyout opened from the keyboard doesn't close when the pointer moves. It closes when the focus moves off the strip or its window is no longer active.
+
 ## `HistoryThumbnails` as the source
 
 | Member | Behavior |
@@ -73,7 +92,9 @@ The flyout is a popup from the strip's popup host, as the preview is, and takes 
 | Event | Result |
 |---|---|
 | Pointer enters the bottom 8 DIPs of the emulated screen, scaled for the monitor's DPI (on the desk scene, of the glass under the pointer, found by the scene's hit test) | The bar opens over the bottom of the screen within 150 ms (SC-008) |
-| Pointer moves off the bar | The bar closes |
+| Pointer moves off the bar | The bar closes, unless the keyboard focus is on it |
+| The focus ring (F10, then Tab) moves onto the bar, after the notices and before the drives | The bar opens, with the strip's keys |
+| Escape, or Tab past either end of the bar | The bar closes, unless the pointer is over it |
 | Pointer captured (paddle mode), or history off | The bar does not open |
 | Click or drag on the bar | The strip's, never the guest mouse's |
 | Drag along the strip | A silent seek to the point under the pointer, as the debugger timeline's scrub does (`HistoryTimelineScrub`) |
@@ -82,4 +103,5 @@ The flyout is a popup from the strip's popup host, as the preview is, and takes 
 
 - `DxuiImageStrip`: marks at offsets paint and hit-test; a fork mark with a count; merged marks; the flyout opens, routes a hover and a click, and closes.
 - `HistoryThumbnails`: marks from a synthetic journal and segment tree; fork rows for a fork position; pictures dropped after `PathChanged`.
+- The strip from the keyboard: every stop in both directions, the point on the pictures, and the rows of a mark; the emulator window's focus ring opens and closes the bar.
 - The rewind bar's opening rule as a pure function of the pointer, the viewport, the DPI and the capture state.

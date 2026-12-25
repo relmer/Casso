@@ -330,7 +330,6 @@ void KeyframeArena::DropBranch (size_t branchIndex)
 
 
 
-
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  KeyframeArena::DropBranchesForkedAfter

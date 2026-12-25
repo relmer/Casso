@@ -506,7 +506,7 @@ namespace DxuiImageStripMarkTests
             flyout.Track   (&source, true, kForkMark, RECT {}, 0);
             flyout.Sync    (DxuiStripFlyout::kOpenDelayMs);
             flyout.HoverAt (POINT { 10, 1 });
-            flyout.Close   ();
+            flyout.Close();
 
             Assert::AreEqual (1, source.ends, L"the hover ends once");
             Assert::IsFalse  (source.wasOpen, L"with the flyout closed already");
@@ -606,6 +606,330 @@ namespace DxuiImageStripMarkTests
             rig.Paint();
 
             Assert::IsTrue (rig.strip.GetMarkBadges().empty(), L"no badges");
+        }
+    };
+
+
+
+
+
+    ////////////////////////////////////////////////////////////////////////////////
+    //
+    //  KeySource
+    //
+    //  A marking source with a label at each end, both buttons, that counts
+    //  the clicks on each part of the strip.
+    //
+    ////////////////////////////////////////////////////////////////////////////////
+
+    class KeySource : public MarkingSource
+    {
+    public:
+        std::wstring  GetLeadingLabel() override                    { return L"10:00 PM"; }
+        void          OnLeadingLabelClicked() override              { leads++; }
+        std::wstring  GetTrailingLabel() override                   { return L"Live"; }
+        void          OnTrailingLabelClicked() override             { trails++; }
+        void          SetHoveredCell (int index) override           { cell = index; }
+        void          OnStripClicked (int, float offset) override   { offsets.push_back (offset); }
+
+        int                 leads  = 0;
+        int                 trails = 0;
+        int                 cell   = -1;
+        std::vector<float>  offsets;
+    };
+
+
+
+
+
+    ////////////////////////////////////////////////////////////////////////////////
+    //
+    //  KeyRig
+    //
+    //  The strip as a toolbar's one entry, with a fork mark of two rows, and
+    //  the toolbar's keyboard stops on, as the debugger's timeline is.
+    //
+    ////////////////////////////////////////////////////////////////////////////////
+
+    class KeyRig
+    {
+    public:
+        DxuiImageStrip        strip;
+        KeySource             source;
+        DxuiToolbar           bar;
+        MockDxuiTextRenderer  text;
+        MockDxuiPainter       painter;
+        MockDxuiTheme         theme;
+        DxuiDpiScaler         scaler;
+
+
+
+        KeyRig()
+        {
+            std::shared_ptr<DxuiCommand>     command = std::make_shared<DxuiCommand>();
+            std::vector<DxuiToolbar::Entry>  entries (1);
+            DxuiStripMark                    mark    = MarkingSource::MakeMark (2.0f, kForkGlyph, L"Other branches");
+
+
+
+            command->id        = 1;
+            entries[0].command = command;
+            entries[0].custom  = &strip;
+            entries[0].fill    = true;
+
+            mark.id         = kForkMark;
+            mark.hasRows    = true;
+            source.marks    = { mark };
+            source.forkMark = kForkMark;
+            source.rows     = { MakeRow (11), MakeRow (12), MakeRow (13) };
+
+            strip.SetSource       (&source);
+            strip.SetAspect       (kAspect);
+            strip.SetTextRenderer (&text);
+            strip.SetLabelRoomDp  (kLabelRoom);
+
+            bar.SetTextRenderer  (&text);
+            bar.SetKeyboardStops (true);
+            bar.SetBandDp        (kStripRect.bottom);
+            bar.SetEntries       (std::move (entries));
+            bar.Layout           (kStripRect, scaler);
+
+            Paint();
+        }
+
+
+
+        static DxuiStripForkRow MakeRow (uint64_t id)
+        {
+            DxuiStripForkRow  row;
+
+
+
+            row.id = id;
+            return row;
+        }
+
+
+
+        void Paint()
+        {
+            bar.Paint (painter, text, theme);
+        }
+
+
+
+        bool Press (WPARAM vk, bool isShift = false)
+        {
+            DxuiKeyEvent  ev;
+
+
+
+            ev.vk    = vk;
+            ev.shift = isShift;
+            return bar.OnKey (ev);
+        }
+
+
+
+        //  Tab from the leading label to the mark, and Enter on it.
+        void OpenRows()
+        {
+            bar.OnFocusEntered (true);
+
+            (void) Press (VK_TAB);
+            (void) Press (VK_TAB);
+            (void) Press (VK_RETURN);
+        }
+    };
+
+
+
+
+
+    ////////////////////////////////////////////////////////////////////////////////
+    //
+    //  DxuiImageStripKeyTests
+    //
+    //  The strip from the keyboard: Tab stops on each end label, the pictures
+    //  and each mark with rows; the arrows move the point on the pictures and
+    //  the highlighted row; Enter does what a click does.
+    //
+    ////////////////////////////////////////////////////////////////////////////////
+
+    TEST_CLASS (DxuiImageStripKeyTests)
+    {
+    public:
+
+        TEST_METHOD (TabStopsOnEveryPartAndEnterActsOnIt)
+        {
+            KeyRig  rig;
+
+
+
+            rig.bar.OnFocusEntered (true);
+
+            Assert::IsTrue   (rig.Press (VK_RETURN));
+            Assert::AreEqual (1, rig.source.leads, L"the leading label first");
+
+            Assert::IsTrue           (rig.Press (VK_TAB));
+            Assert::IsTrue           (rig.Press (VK_SPACE));
+            Assert::AreEqual<size_t> (1, rig.source.offsets.size(), L"then the pictures");
+
+            Assert::IsTrue (rig.Press (VK_TAB));
+            Assert::IsTrue (rig.Press (VK_RETURN));
+            Assert::IsTrue (rig.strip.GetFlyout().IsOpen(), L"then the mark, which opens its rows");
+
+            Assert::IsTrue  (rig.Press (VK_ESCAPE));
+            Assert::IsFalse (rig.strip.GetFlyout().IsOpen(), L"Escape closes them");
+
+            Assert::IsTrue   (rig.Press (VK_TAB));
+            Assert::IsTrue   (rig.Press (VK_RETURN));
+            Assert::AreEqual (1, rig.source.trails, L"then the trailing label");
+
+            Assert::IsFalse (rig.Press (VK_TAB), L"and Tab goes on to the next control");
+        }
+
+
+        TEST_METHOD (ShiftTabGoesThroughTheStripBackward)
+        {
+            KeyRig  rig;
+
+
+
+            rig.bar.OnFocusEntered (false);
+
+            Assert::IsTrue   (rig.Press (VK_RETURN));
+            Assert::AreEqual (1, rig.source.trails, L"the trailing label first");
+
+            Assert::IsTrue (rig.Press (VK_TAB, true));
+            Assert::IsTrue (rig.Press (VK_DOWN));
+            Assert::IsTrue (rig.strip.GetFlyout().IsOpen(), L"then the mark, which Down opens too");
+
+            Assert::IsTrue           (rig.Press (VK_TAB, true));
+            Assert::IsFalse          (rig.strip.GetFlyout().IsOpen(), L"Shift+Tab closes the rows");
+            Assert::IsTrue           (rig.Press (VK_RETURN));
+            Assert::AreEqual<size_t> (1, rig.source.offsets.size(), L"on the way to the pictures");
+
+            Assert::IsTrue   (rig.Press (VK_TAB, true));
+            Assert::IsTrue   (rig.Press (VK_RETURN));
+            Assert::AreEqual (1, rig.source.leads, L"then the leading label");
+
+            Assert::IsFalse (rig.Press (VK_TAB, true), L"and Shift+Tab goes on to the control before");
+        }
+
+
+        TEST_METHOD (ArrowsMoveThroughTheRowsAndEnterSwitches)
+        {
+            KeyRig  rig;
+
+
+
+            rig.OpenRows();
+            Assert::AreEqual<uint64_t> (11, rig.source.hovered, L"the first row is highlighted");
+
+            (void) rig.Press (VK_DOWN);
+            Assert::AreEqual<uint64_t> (12, rig.source.hovered, L"Down");
+
+            (void) rig.Press (VK_END);
+            Assert::AreEqual<uint64_t> (13, rig.source.hovered, L"End");
+
+            (void) rig.Press (VK_DOWN);
+            Assert::AreEqual<uint64_t> (11, rig.source.hovered, L"Down past the last row goes to the first");
+
+            (void) rig.Press (VK_UP);
+            Assert::AreEqual<uint64_t> (13, rig.source.hovered, L"and Up from the first to the last");
+
+            (void) rig.Press (VK_HOME);
+            (void) rig.Press (VK_DOWN);
+            (void) rig.Press (VK_RETURN);
+
+            Assert::AreEqual<uint64_t> (12, rig.source.clicked, L"Enter switches to the row's branch");
+            Assert::AreEqual<uint64_t> (0,  rig.source.hovered, L"and ends the highlight");
+            Assert::IsFalse            (rig.strip.GetFlyout().IsOpen(), L"with the rows closed");
+        }
+
+
+        TEST_METHOD (ArrowsMoveThePointOnThePictures)
+        {
+            KeyRig  rig;
+            float   last = 0.0f;
+
+
+
+            rig.bar.OnFocusEntered (true);
+
+            (void) rig.Press (VK_TAB);
+            (void) rig.Press (VK_HOME);
+            (void) rig.Press (VK_LEFT);
+            (void) rig.Press (VK_RIGHT);
+
+            Assert::AreEqual (1, rig.source.cell, L"the second picture has the preview");
+
+            (void) rig.Press (VK_RETURN);
+            (void) rig.Press (VK_END);
+            (void) rig.Press (VK_RIGHT);
+            (void) rig.Press (VK_RETURN);
+
+            last = (float) rig.strip.GetCellCount();
+
+            Assert::AreEqual<size_t> (2, rig.source.offsets.size(), L"Enter goes to the point");
+            Assert::AreEqual         (1.0f, rig.source.offsets[0], L"one picture from the oldest point");
+            Assert::AreEqual         (last, rig.source.offsets[1], L"and the live end");
+
+            rig.bar.OnFocusChanged (false);
+            Assert::AreEqual (-1, rig.source.cell, L"the preview goes when the focus does");
+        }
+
+
+        //  The pointer can be anywhere while the keyboard is in use.
+        TEST_METHOD (ThePointerDoesNotCloseRowsOpenedFromTheKeyboard)
+        {
+            KeyRig  rig;
+
+
+
+            rig.OpenRows();
+            rig.bar.OnToolbarMouseLeave();
+            Assert::IsTrue (rig.strip.GetFlyout().IsOpen(), L"open with the pointer off the strip");
+
+            rig.bar.OnFocusChanged (false);
+            Assert::IsFalse (rig.strip.GetFlyout().IsOpen(), L"and closed once the focus moves away");
+        }
+
+
+        TEST_METHOD (TheHighlightStaysOnItsBranchAsTheRowsChange)
+        {
+            KeyRig  rig;
+
+
+
+            rig.OpenRows();
+            (void) rig.Press (VK_DOWN);
+
+            rig.source.rows.erase (rig.source.rows.begin());
+            rig.strip.Sync();
+            (void) rig.Press (VK_RETURN);
+
+            Assert::AreEqual<uint64_t> (12, rig.source.clicked, L"the branch that was highlighted");
+        }
+
+
+        //  A switch or a trim removes marks.
+        TEST_METHOD (AFocusedMarkThatIsGoneMovesTheFocusToThePictures)
+        {
+            KeyRig  rig;
+
+
+
+            rig.bar.OnFocusEntered (true);
+            (void) rig.Press (VK_TAB);
+            (void) rig.Press (VK_TAB);
+
+            rig.source.marks.clear();
+            rig.Paint();
+
+            Assert::IsTrue           (rig.Press (VK_RETURN));
+            Assert::AreEqual<size_t> (1, rig.source.offsets.size(), L"Enter acts on the pictures");
         }
     };
 }

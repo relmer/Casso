@@ -874,7 +874,9 @@ void DebuggerWindow::OnWindowClose()
     m_timelineHost.Hide();
 
     //  OnMouseLeave clears the hover with the preview; with the hover set,
-    //  the next frame's Sync opens the preview again for that cell.
+    //  the next frame's Sync opens the preview again for that cell. A hover
+    //  from the arrow keys goes with the focus.
+    m_timelineBar->SetFocusIndex (-1);
     m_timeline.OnMouseLeave();
 
     if (m_host != nullptr && m_host->GetHistoryThumbnails() != nullptr)
