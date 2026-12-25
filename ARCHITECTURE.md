@@ -223,8 +223,10 @@ status once per frame in `DiskManager::UpdateDriveWidgets`, and
 widgets, the desk scene, the drive bar, the tooltips, the Disk menu and the
 drive pickers.
 
-The published status contains only the Disk II bays. For a 3.5-inch drive, the
-window thread currently reads the `Sony35Drive` directly, outside the token.
+The published status also has each 3.5-inch drive: a `Floppy35Status` for its disk
+and a `Floppy35Activity` for its motor and head. `MachineStorage::FindFloppy35`
+asserts in Debug when a thread without the token calls it. For a hard disk, the
+window thread reads the device directly, outside the token.
 
 ---
 

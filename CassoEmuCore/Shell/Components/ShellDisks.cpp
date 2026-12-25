@@ -2155,6 +2155,8 @@ HRESULT ShellDisks::ToggleImageWriteProtect (int slot, int drive)
 //  match the file at the next mount, which can be under another path. A
 //  3.5-inch disk's bytes are read from its file.
 //
+//  On the thread with the disk store's token, since it reads the drive.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool ShellDisks::TryGetDiskKey (
@@ -2164,7 +2166,6 @@ bool ShellDisks::TryGetDiskKey (
     DiskKey            & outKey)
 {
     HRESULT        hr     = S_OK;
-    DiskImage    * image  = nullptr;
     Sony35Drive  * target = nullptr;
     bool           hasKey = false;
 
@@ -2172,12 +2173,14 @@ bool ShellDisks::TryGetDiskKey (
 
     if (medium == FloppyMedium::FiveQuarterInch)
     {
-        image  = m_shell.m_machine.GetDiskStore().GetImage (slot, drive);
-        hasKey = image != nullptr;
+        outKey.image = m_shell.m_machine.GetDiskStore().GetImage (slot, drive);
+        hasKey       = outKey.image != nullptr;
         CBR (hasKey);
 
         outKey.path  = m_shell.m_machine.GetDiskStore().GetSourcePath (slot, drive);
-        outKey.bytes = image->GetSourceBytes();
+        outKey.bytes = outKey.image->GetSourceBytes();
+        hr           = DiskIdentity::ComputeFile (outKey.bytes, outKey.sha256);
+        CHR (hr);
     }
     else
     {
@@ -2185,14 +2188,40 @@ bool ShellDisks::TryGetDiskKey (
         hasKey = target != nullptr && target->HasDisk();
         CBR (hasKey);
 
-        image      = target->GetWozImage();
-        outKey.path = target->GetImagePath();
-        hr          = m_shell.m_machine.GetStorage().GetBlockMediaFileIo().ReadAllBytes (outKey.path, outKey.bytes);
-        CHR (hr);
+        outKey.image = target->GetWozImage();
+        hasKey       = TryGetFileKey (target->GetImagePath(), outKey);
+        CBR (hasKey);
     }
 
-    outKey.image = image;
-    hr           = DiskIdentity::ComputeFile (outKey.bytes, outKey.sha256);
+Error:
+    return SUCCEEDED (hr);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryGetFileKey
+//
+//  A 3.5-inch disk's path, its file's bytes and their SHA-256. The drive isn't
+//  read, so the UI thread may call this.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellDisks::TryGetFileKey (const std::string & path, DiskKey & outKey)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    outKey.path = path;
+
+    hr = m_shell.m_machine.GetStorage().GetBlockMediaFileIo().ReadAllBytes (outKey.path, outKey.bytes);
+    CHR (hr);
+
+    hr = DiskIdentity::ComputeFile (outKey.bytes, outKey.sha256);
     CHR (hr);
 
 Error:
@@ -2428,7 +2457,7 @@ void ShellDisks::SetDiskRealSpeed (
 //
 //  UI thread. Posts the change to the CPU thread for the file and the drive.
 //  A 3.5-inch disk's list entry changes here, and SetDiskRealSpeed changes a
-//  5.25-inch disk's.
+//  5.25-inch disk's. The disk is the one in the window frame's drive status.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2437,11 +2466,12 @@ void ShellDisks::ToggleRealSpeed (
     int           slot,
     int           drive)
 {
-    HRESULT  hr       = S_OK;
-    DiskKey  key;
-    bool     isDiskIi = medium == FloppyMedium::FiveQuarterInch;
-    bool     isMarked = !IsRealSpeed (medium, slot, drive);
-    bool     hasDisk  = false;
+    HRESULT                 hr       = S_OK;
+    DiskKey                 key;
+    const Floppy35Status  & floppy35 = m_shell.GetShownDriveStatus().GetFloppy35 (slot, drive);
+    bool                    isDiskIi = medium == FloppyMedium::FiveQuarterInch;
+    bool                    isMarked = !IsRealSpeed (medium, slot, drive);
+    bool                    hasDisk  = false;
 
 
 
@@ -2454,7 +2484,7 @@ void ShellDisks::ToggleRealSpeed (
     }
     else
     {
-        hasDisk = TryGetDiskKey (medium, slot, drive, key);
+        hasDisk = floppy35.hasDisk && TryGetFileKey (floppy35.path, key);
         CBR (hasDisk);
 
         m_realSpeedDisks.SetMarked (key.path, key.sha256, isMarked);
@@ -2517,6 +2547,8 @@ void ShellDisks::SaveRealSpeedDisks()
 //
 //  IsRealSpeed
 //
+//  UI thread. A 3.5-inch drive's setting is in the window frame's drive status.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool ShellDisks::IsRealSpeed (
@@ -2524,8 +2556,7 @@ bool ShellDisks::IsRealSpeed (
     int           slot,
     int           drive)
 {
-    Sony35Drive  * target  = nullptr;
-    bool           inRange = DiskBayTable::IsValidBay (slot, drive);
+    bool  inRange = DiskBayTable::IsValidBay (slot, drive);
 
 
 
@@ -2534,8 +2565,7 @@ bool ShellDisks::IsRealSpeed (
         return inRange && m_isDriveRealSpeed[(size_t) slot][(size_t) drive].load();
     }
 
-    target = m_shell.m_machine.GetStorage().FindFloppy35 (slot, drive);
-    return target != nullptr && target->IsRealSpeed();
+    return m_shell.GetShownDriveStatus().GetFloppy35 (slot, drive).isRealSpeed;
 }
 
 

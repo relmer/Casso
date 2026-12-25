@@ -25,6 +25,7 @@
 #include "Devices/Floppy35/Apple2cPlusDiskPort.h"
 #include "Devices/Floppy35/Apple2cSmartPort.h"
 #include "Devices/Floppy35/Apple35ControllerCard.h"
+#include "Devices/Floppy35/Floppy35Status.h"
 #include "Devices/Floppy35/LironCard.h"
 #include "Devices/Floppy35/SmartPortHost.h"
 #include "Devices/Floppy35/Sony35Drive.h"
@@ -180,6 +181,8 @@ Sony35Drive * MachineStorage::FindFloppy35 (int slot, int drive) const
 
 
 
+    ASSERT_THREAD_OWNERSHIP (m_diskStore.GetThreadOwnership());
+
     if (slot == 0 && refs.apple2cPlusDiskPort != nullptr)
     {
         Apple2cPlusDiskPort  & port = *refs.apple2cPlusDiskPort;
@@ -223,6 +226,53 @@ Sony35Drive * MachineStorage::FindFloppy35 (int slot, int drive) const
     }
 
     return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::SampleFloppies35
+//
+//  A copy of every 3.5-inch drive for the drive status, which has no
+//  reference to the drive.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::SampleFloppies35 (Floppy35Sample & outSample) const
+{
+    const Sony35Drive  * drive = nullptr;
+
+
+
+    outSample.drives.clear();
+    outSample.activity.clear();
+
+    for (int s = 0; s < s_kSlotCount; s++)
+    {
+        for (int d = 0; d < s_kDriveLimit; d++)
+        {
+            drive = FindFloppy35 (s, d);
+
+            if (drive != nullptr)
+            {
+                outSample.drives.push_back (
+                {
+                    .slot             = s,
+                    .drive            = d,
+                    .hasDisk          = drive->HasDisk(),
+                    .path             = drive->GetImagePath(),
+                    .sides            = drive->HasDisk() ? drive->GetSides() : 0,
+                    .isWriteProtected = drive->IsWriteProtected(),
+                    .isRealSpeed      = drive->IsRealSpeed(),
+                });
+
+                outSample.activity.push_back ({ .isMotorOn = drive->IsMotorOn(), .track = drive->GetTrack() });
+            }
+        }
+    }
 }
 
 

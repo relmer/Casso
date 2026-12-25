@@ -19,6 +19,7 @@ class ISavedImageDrive;
 class MountDiagnosis;
 struct MachineConfig;
 struct MachineParts;
+struct Floppy35Sample;
 struct RestoredImage;
 enum class HistoryEnd;
 enum class RestoredImageFile;
@@ -108,9 +109,12 @@ public:
     //  The 3.5-inch drive at `drive` of the UniDisk 3.5 or 3.5 controller
     //  card in `slot`, or for slot 0 the //c disk port's: the //c Plus's
     //  internal drive as drive 0, then the drives on the chain. Null for a
-    //  slot or drive without one. Inserting or ejecting runs on the CPU
-    //  thread.
+    //  slot or drive without one. The CPU thread writes the drive's state, so
+    //  these run on the thread with the disk store's token, and any other
+    //  thread reads the published DriveStatus, which SampleFloppies35 is for.
+    //  Inserting or ejecting runs on the CPU thread.
     Sony35Drive  * FindFloppy35           (int slot, int drive) const;
+    void           SampleFloppies35       (Floppy35Sample & outSample) const;
     HRESULT        EjectFloppy35          (int slot, int drive);
     HRESULT        EjectFloppy35Elsewhere (int slot, int drive, const std::string & path);
 
