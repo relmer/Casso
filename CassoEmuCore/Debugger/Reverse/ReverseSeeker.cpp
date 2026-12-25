@@ -10,6 +10,8 @@
 #include "Debugger/Reverse/ReplayControl.h"
 #include "Debugger/Reverse/Replayer.h"
 #include "Debugger/Reverse/ReplayStepTable.h"
+#include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/Store/DiskFlusher.h"
 #include "Shell/MachineHost.h"
 
 
@@ -520,7 +522,6 @@ HRESULT ReverseSeeker::CutAfter (
     ReverseResult      & result)
 {
     HRESULT       hr         = S_OK;
-    HRESULT       hrFlush    = S_OK;
     bool          isAnyMoved = false;
     KeyframeInfo  info       = m_keyframes.GetArena().GetInfo (good);
 
@@ -545,10 +546,9 @@ HRESULT ReverseSeeker::CutAfter (
 
     BecomeLive();
 
-    //  The notice for each 5.25-inch disk that goes to a new file is up now,
+    //  Each 5.25-inch disk that is older than its file goes to a new file now,
     //  and not after the guest's next write.
-    hrFlush = m_machine.GetDiskStore().GetFlusher().FlushAllUnlessHeld();
-    IGNORE_RETURN_VALUE (hrFlush, S_OK);
+    m_machine.GetDiskStore().GetFlusher().SaveAllUnlessHeld();
 
     //  The drives changed outside the inputs, so history takes a boundary
     //  keyframe.
@@ -593,6 +593,7 @@ HRESULT ReverseSeeker::OnMachineChanged()
     HRESULT   hr       = S_OK;
     EmuCpu  * cpu      = m_machine.GetCpu();
     uint64_t  position = m_machine.GetRunner().GetPosition();
+    bool      isCut    = m_span.IsRecording() && !m_span.IsLive();
 
 
 
@@ -601,6 +602,11 @@ HRESULT ReverseSeeker::OnMachineChanged()
 
     if (!m_span.IsLive())
     {
+        //  With no fork, the journal has every input, and the machine isn't
+        //  live.
+        hr = m_keyframes.CheckFork (position);
+        CHR (hr);
+
         m_machine.GetHostInput().ResyncConnections (m_replayer.GetJournalCursor());
 
         hr = m_keyframes.Fork (position, cpu->GetHistoryCycles(), m_machine.GetHostInput().GetJournal(), m_replayer.GetJournalCursor());
@@ -619,6 +625,11 @@ HRESULT ReverseSeeker::OnMachineChanged()
     }
 
     BecomeLive();
+
+    if (isCut)
+    {
+        m_machine.GetStorage().ReportWritesCut();
+    }
 
     hr = m_capturer.CaptureBoundary();
     CHR (hr);
@@ -740,30 +751,40 @@ Error:
 //
 //  ReverseSeeker::LeaveLive
 //
-//  Notes where history ends before the machine moves into it, and stores the
-//  live end as a keyframe, so a switch back to this branch from another
-//  loads it exactly. The disks are flushed ahead of that keyframe, so it has
-//  their state after the flush. A debugger edit made live is stored first, so
-//  going back and then forward again comes back to the edited machine. From
+//  Notes where history ends before the machine moves into it. The disks are
+//  saved first, once, so their files have the guest's newest writes while the
+//  machine is behind live. A media change in those saves is an edit, which is
+//  why they come ahead of it, and a copy they write of a disk is reported once
+//  the machine is live. A debugger edit made live is stored first, so going
+//  back and then forward again comes back to the edited machine. A keyframe is
+//  taken at the end, unless the newest one is there: Go live and a switch back
+//  to this branch load it, and a replay up to live is checked against it. From
 //  here the history recorder is called at every instruction start, which is
 //  how a machine run from the past without a seek is noticed.
 //
-//  The live end's keyframe is packed before the machine goes back. If the
-//  packing fails, the machine stays live, and the next command captures the
-//  keyframe again, as a boundary if it was one. Without it, a return to live
-//  could load a disk older than its file, and a flush would write that disk
-//  over the file.
+//  The keyframe is packed before the machine goes back. If the packing fails,
+//  the machine stays live, and the next command captures the keyframe again,
+//  as a boundary if it was one. Without it, a return to live could load a
+//  disk older than its file.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT ReverseSeeker::LeaveLive()
 {
-    HRESULT   hr       = S_OK;
-    uint64_t  position = m_machine.GetRunner().GetPosition();
-    bool      isEdited = m_span.IsLive() && m_span.TakeEdit();
-    bool      isLeft   = false;
+    HRESULT             hr       = S_OK;
+    uint64_t            position = m_machine.GetRunner().GetPosition();
+    bool                isEdited = false;
+    bool                isLeft   = false;
+    DiskFlusher       & flusher  = m_machine.GetDiskStore().GetFlusher();
+    CopyReportDeferral  reports  (flusher);
 
 
+
+    if (m_span.IsLive())
+    {
+        flusher.SaveBeforeHistory();
+        isEdited = m_span.TakeEdit();
+    }
 
     if (isEdited)
     {
@@ -792,7 +813,9 @@ HRESULT ReverseSeeker::LeaveLive()
 
     if (isLeft)
     {
+        m_replayer.StartAtLive();
         m_machine.GetDiskStore().SetFlushHold (true);
+        flusher.NoteBehindLive();
     }
 
     if (m_onLiveChanged)
@@ -813,7 +836,9 @@ Error:
 //  ReverseSeeker::CaptureLiveEnd
 //
 //  A keyframe at the live end, marked as one: the newest, when it was taken
-//  at this position already, as after a gap or a boundary.
+//  here already, as after a gap or a boundary. None is taken before the first
+//  keyframe of the history, or right after a power cycle, whose first keyframe
+//  replaces the earlier ones.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -821,19 +846,23 @@ HRESULT ReverseSeeker::CaptureLiveEnd()
 {
     HRESULT  hr      = S_OK;
     size_t   count   = m_keyframes.GetArena().GetCount();
-    bool     isThere = count > 0 && m_keyframes.GetArena().GetInfo (count - 1).position == m_machine.GetRunner().GetPosition();
+    bool     isThere = false;
 
 
 
-    if (!isThere)
+    if (count > 0 && m_keyframes.GetArena().GetInfo (count - 1).cycle < m_machine.GetCpu()->GetHistoryCycles())
     {
         hr = m_capturer.CaptureNow();
         CHR (hr);
     }
 
-    BAIL_OUT_IF (m_keyframes.GetArena().GetCount() == 0, S_OK);
+    count   = m_keyframes.GetArena().GetCount();
+    isThere = count > 0 && m_keyframes.GetArena().GetInfo (count - 1).position == m_machine.GetRunner().GetPosition();
 
-    m_keyframes.MarkNewestLiveEnd();
+    if (isThere)
+    {
+        m_keyframes.MarkNewestLiveEnd();
+    }
 
 Error:
     return hr;
@@ -849,8 +878,8 @@ Error:
 //
 //  The branch of history becomes the active path, and the machine loads its
 //  live end, exactly as it was there, and is live. Live, the disks are
-//  flushed and the live end is captured first as in LeaveLive, with a pending
-//  edit and a pause gap, so a switch back loads it too. The flush writes a
+//  saved and the live end is captured first as in LeaveLive, with a pending
+//  edit and a pause gap, so a switch back loads it too. The save writes a
 //  disk that the branch switched to doesn't have. The host connections are
 //  brought in step with the loaded live end, since they are those of the path
 //  left. A switch to a branch dropped since its row was drawn, or dropped to
@@ -862,8 +891,10 @@ HRESULT ReverseSeeker::SwitchBranch (
     uint32_t         branchId,
     ReverseResult  & result)
 {
-    HRESULT  hr          = S_OK;
-    bool     isRecording = m_span.IsRecording();
+    HRESULT             hr          = S_OK;
+    bool                isRecording = m_span.IsRecording();
+    DiskFlusher       & flusher     = m_machine.GetDiskStore().GetFlusher();
+    CopyReportDeferral  reports     (flusher);
 
 
 
@@ -873,6 +904,11 @@ HRESULT ReverseSeeker::SwitchBranch (
     result.outcome = ReverseOutcome::Stopped;
 
     BAIL_OUT_IF (!m_keyframes.GetArena().HasBranch (branchId), S_OK);
+
+    if (m_span.IsLive())
+    {
+        flusher.SaveBeforeHistory();
+    }
 
     if (m_span.IsLive() && m_span.TakeEdit())
     {
@@ -931,6 +967,7 @@ void ReverseSeeker::BecomeLive()
 
     m_machine.GetDiskStore().SetFlushHold (false);
     m_machine.GetDiskStore().SetReplaying (false);
+    m_machine.GetDiskStore().GetFlusher().ReturnToLive();
     m_machine.GetOutputMute().SetMuted (false);
 
     m_machine.GetStorage().ReturnImagesToFiles();

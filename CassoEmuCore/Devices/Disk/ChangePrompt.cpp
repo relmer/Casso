@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "ChangePrompt.h"
+#include "OnlyInMemoryText.h"
 #include "Core/TextEncoding.h"
 
 
@@ -113,6 +114,33 @@ std::wstring ChangePrompt::DescribeError (HRESULT reason)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ChangePrompt::DescribeErrorAsSentence
+//
+//  DescribeError with a closing period. The system's text usually ends with
+//  one, and a code with no text has none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ChangePrompt::DescribeErrorAsSentence (HRESULT reason)
+{
+    std::wstring  described = DescribeError (reason);
+
+
+
+    if (!described.ends_with (L"."))
+    {
+        described += L".";
+    }
+
+    return described;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ChangePrompt::ComposeQuestion
 //
 //  A disk already saved to a new file has the copy in a separate paragraph.
@@ -207,6 +235,21 @@ std::wstring ChangePrompt::FormatUnsaved (const std::string & path)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ChangePrompt::FormatNotSaved
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ChangePrompt::FormatNotSaved (const std::filesystem::path & path)
+{
+    return std::format (L"\"{}\" couldn't be saved.", path.filename().wstring());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ChangePrompt::FormatNotEjected
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -281,7 +324,7 @@ ChangePrompt ChangePrompt::Compose (const std::string & imagePath, int drive,
 
     case ChangeAction::Unusable:
     case ChangeAction::Deleted:
-        prompt = ComposeLostFile (imagePath, drive, action);
+        prompt = ComposeLostFile (imagePath, drive, action, copyPath, copyAlreadyWritten);
         break;
 
     default:
@@ -290,7 +333,8 @@ ChangePrompt ChangePrompt::Compose (const std::string & imagePath, int drive,
         break;
     }
 
-    prompt.found = found;
+    prompt.imagePath = imagePath;
+    prompt.found     = found;
 
     return prompt;
 }
@@ -390,6 +434,8 @@ ChangePrompt ChangePrompt::ComposeReloadReport (const std::string & imagePath, i
     //  question -- so the notice does not need dismissing.
     prompt.selfDismisses = true;
 
+    prompt.imagePath = imagePath;
+
     return prompt;
 }
 
@@ -416,24 +462,75 @@ ChangePrompt ChangePrompt::ComposeReloadReport (const std::string & imagePath, i
 ////////////////////////////////////////////////////////////////////////////////
 
 ChangePrompt ChangePrompt::ComposeConflictReport (const std::string & imagePath, int drive,
-                                                  const std::string & copyPath)
+                                                  const std::string & copyPath,
+                                                  bool isRemounted,
+                                                  MemoryOnly memory)
 {
     ChangePrompt  prompt;
-    std::wstring  file  = GetFileName (imagePath);
-    std::wstring  where = DriveLabel (drive);
-    std::wstring  copy  = GetFileName (copyPath);
+    std::wstring  file    = GetFileName (imagePath);
+    std::wstring  where   = DriveLabel (drive);
+    std::wstring  copy    = GetFileName (copyPath);
+    std::wstring  outcome = isRemounted ? L"was saved as \"" + copy + L"\" and remounted in " + where
+                                        : L"has been saved as " + copy;
 
 
 
     prompt.title   = L"Disk modified outside Casso";
 
     prompt.message = L"Another program modified " + file + L" while it was mounted in "
-                   + where + L". Your disk was saved as \"" + copy
-                   + L"\" and remounted in " + where
+                   + where + L". Your disk " + outcome
                    + L". No changes were made to the other program's modified version "
                      L"of " + file + L".";
 
+    if (memory == MemoryOnly::FileLost)
+    {
+        prompt.message = OnlyInMemoryText::FormatMoved (imagePath, drive, copyPath, isRemounted);
+    }
+
     prompt.answers.push_back (PromptAnswer { L"Dismiss", ChangeAction::Ignore });
+
+    prompt.imagePath = imagePath;
+
+    return prompt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ChangePrompt::ComposeReplacedReport
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ChangePrompt ChangePrompt::ComposeReplacedReport (const std::string & imagePath, int drive,
+                                                  const std::string & copyPath,
+                                                  const std::string & insertedPath,
+                                                  MemoryOnly memory)
+{
+    ChangePrompt  prompt;
+    std::wstring  file     = GetFileName (imagePath);
+    std::wstring  copy     = fs::path (copyPath).wstring();
+    std::wstring  inserted = fs::path (insertedPath).wstring();
+
+
+
+    prompt.title   = L"Disk modified outside Casso";
+
+    prompt.message = L"Another program changed " + file + L" while drive " + std::to_wstring (drive + 1)
+                   + L" had unsaved changes to it. Casso saved your version to\n\n" + copy
+                   + L"\n\nand then inserted\n\n" + inserted
+                   + L"\n\nThe original file keeps the other program's version.";
+
+    if (memory != MemoryOnly::No)
+    {
+        prompt.message = OnlyInMemoryText::FormatReplaced (imagePath, drive, copyPath, insertedPath, memory);
+    }
+
+    prompt.answers.push_back (PromptAnswer { L"Dismiss", ChangeAction::Ignore });
+
+    prompt.imagePath = imagePath;
 
     return prompt;
 }
@@ -475,14 +572,14 @@ ChangePrompt ChangePrompt::ComposeReadOnlyReport (const std::string & imagePath,
 ////////////////////////////////////////////////////////////////////////////////
 
 ChangePrompt ChangePrompt::ComposeNewerFileReport (const std::string & imagePath, int drive,
-                                                   const std::string & copyPath)
+                                                   const std::string & copyPath, bool isHistoryCut)
 {
     ChangePrompt  prompt;
 
 
 
     prompt.title   = L"Disk saved to a new file";
-    prompt.message = FormatNewerFile (imagePath, copyPath) + L" The new file is in " + DriveLabel (drive) + L".";
+    prompt.message = FormatNewerFile (imagePath, copyPath, isHistoryCut) + L" The new file is in " + DriveLabel (drive) + L".";
 
     prompt.answers.push_back (PromptAnswer { L"Dismiss", ChangeAction::Ignore });
 
@@ -499,13 +596,14 @@ ChangePrompt ChangePrompt::ComposeNewerFileReport (const std::string & imagePath
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring ChangePrompt::FormatNewerFile (const std::string & path, const std::string & copyPath)
+std::wstring ChangePrompt::FormatNewerFile (const std::string & path, const std::string & copyPath, bool isHistoryCut)
 {
-    std::wstring  file = GetFileName (path);
+    std::wstring  file  = GetFileName (path);
+    std::wstring  cause = isHistoryCut ? L"The Wayback Machine couldn't replay part of its history, and " : L"";
 
 
 
-    return std::format (L"Part of the history couldn't be replayed, and \"{}\" has later changes than the disk in the drive. The disk in the drive was saved as \"{}\" in the same folder, and no changes were made to \"{}\".", file, GetFileName (copyPath), file);
+    return cause + std::format (L"\"{}\" has later changes than the disk in the drive. The disk in the drive was saved as \"{}\" in the same folder, and no changes were made to \"{}\".", file, GetFileName (copyPath), file);
 }
 
 
@@ -529,55 +627,170 @@ ChangePrompt ChangePrompt::ComposeSaveFailure (const std::string & imagePath, in
                                                SaveFailureCause    cause)
 {
     ChangePrompt  prompt;
+    std::wstring  file           = GetFileName (imagePath);
+    std::wstring  where          = DriveLabel (drive);
+    std::wstring  full           = fs::path (attemptedPath).wstring();
+    bool          isOnlyInMemory = cause == SaveFailureCause::OnlyInMemory || cause == SaveFailureCause::OnlyInMemoryEjecting;
+    bool          isEjecting     = cause == SaveFailureCause::Ejecting     || cause == SaveFailureCause::OnlyInMemoryEjecting;
+
+
+
+    if (cause == SaveFailureCause::Unwritable || cause == SaveFailureCause::Unserializable)
+    {
+        prompt = ComposeEjectSaveFailure (imagePath, drive, attemptedPath, reason, cause);
+    }
+    else
+    {
+        prompt.title = L"Error saving to disk";
+
+        prompt.message = (cause == SaveFailureCause::FileLost)
+                             ? (file + L" is gone. Your changes could not be saved to")
+                             : (L"Another program modified " + file
+                                + L". Your changes could not be saved to");
+
+        prompt.message += L"\n\n" + full + L"\n\nError: " + DescribeError (reason) + L"\n\n";
+
+        if (cause == SaveFailureCause::FileLost)
+        {
+            prompt.message += L"Your disk is still in " + where + L".";
+        }
+        else if (cause == SaveFailureCause::Ejecting)
+        {
+            prompt.message += L"Your changes are only in " + where + L", which is about to "
+                              L"be emptied. Save them somewhere, or let them go.";
+        }
+        else
+        {
+            prompt.message += L"Your changes are still in " + where + L", and the modified "
+                            + file + L" hasn't been inserted.";
+        }
+
+        if (isOnlyInMemory)
+        {
+            prompt.message = OnlyInMemoryText::FormatQuestion (imagePath, drive, attemptedPath, reason, isEjecting);
+        }
+
+        if (isEjecting)
+        {
+            //  THE DISK COMES OUT EITHER WAY, and the labels say which of the two
+            //  ways. There is no answer here that costs nothing: the nearest is
+            //  the one that keeps the disk, so that is what Enter and the close
+            //  box take.
+            prompt.safeAnswer = 0;
+
+            prompt.answers.push_back (PromptAnswer { L"Save as...",       ChangeAction::PreserveCopy });
+            prompt.answers.push_back (PromptAnswer { L"Eject and discard", ChangeAction::Discard });
+        }
+        else
+        {
+            //  Dismissing leaves the copy unwritten and the drive as it was.
+            prompt.safeAnswer = 1;
+
+            prompt.answers.push_back (PromptAnswer { L"Save as...", ChangeAction::PreserveCopy });
+            prompt.answers.push_back (PromptAnswer { L"Dismiss",    ChangeAction::Ignore });
+        }
+
+        prompt.imagePath = imagePath;
+    }
+
+    return prompt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ChangePrompt::ComposeEjectSaveFailure
+//
+//  The question an eject raises when its save to the disk's file failed and
+//  there is no current recovery copy. Either answer finishes the eject, and
+//  the safe answer is Save as.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ChangePrompt ChangePrompt::ComposeEjectSaveFailure (const std::string & imagePath, int drive,
+                                                    const std::string & attemptedPath,
+                                                    HRESULT             reason,
+                                                    SaveFailureCause    cause)
+{
+    ChangePrompt  prompt;
     std::wstring  file  = GetFileName (imagePath);
-    std::wstring  where = DriveLabel (drive);
-    std::wstring  full  = fs::path (attemptedPath).wstring();
+    std::wstring  where = L"drive " + std::to_wstring (drive + 1);
 
 
 
-    prompt.title = L"Error saving to disk";
+    prompt.title = L"Disk not saved";
 
-    prompt.message = (cause == SaveFailureCause::FileLost)
-                         ? (file + L" is gone. Your changes could not be saved to")
-                         : (L"Another program modified " + file
-                            + L". Your changes could not be saved to");
-
-    prompt.message += L"\n\n" + full + L"\n\nError: " + DescribeError (reason) + L"\n\n";
-
-    if (cause == SaveFailureCause::FileLost)
+    if (cause == SaveFailureCause::Unserializable)
     {
-        prompt.message += L"Your disk is still in " + where + L".";
-    }
-    else if (cause == SaveFailureCause::Ejecting)
-    {
-        prompt.message += L"Your changes are only in " + where + L", which is about to "
-                          L"be emptied. Save them somewhere, or let them go.";
+        prompt.message = L"Your changes to " + file + L" cannot be stored as a "
+                       + fs::path (imagePath).extension().wstring() + L" image. Casso tried to save them to "
+                       + fs::path (attemptedPath).filename().wstring() + L" instead, but failed: "
+                       + DescribeErrorAsSentence (reason)
+                       + L"\n\nThe disk is still in " + where + L". Save a WOZ copy to another file before "
+                         L"ejecting, or eject the disk and discard the changes.";
     }
     else
     {
-        prompt.message += L"Your changes are still in " + where + L", and the modified "
-                        + file + L" hasn't been inserted.";
+        prompt.message = L"Your changes to " + file + L" could not be saved to\n\n"
+                       + fs::path (attemptedPath).wstring() + L"\n\nError: " + DescribeError (reason)
+                       + L"\n\nThe disk is still in " + where + L". Save the changes to another file before "
+                         L"ejecting, or eject the disk and discard them.";
     }
 
-    if (cause == SaveFailureCause::Ejecting)
-    {
-        //  THE DISK COMES OUT EITHER WAY, and the labels say which of the two
-        //  ways. There is no answer here that costs nothing: the nearest is
-        //  the one that keeps the disk, so that is what Enter and the close
-        //  box take.
-        prompt.safeAnswer = 0;
+    prompt.safeAnswer = 0;
 
-        prompt.answers.push_back (PromptAnswer { L"Save as...",       ChangeAction::PreserveCopy });
-        prompt.answers.push_back (PromptAnswer { L"Eject and discard", ChangeAction::Discard });
+    prompt.answers.push_back (PromptAnswer { L"Save as...",        ChangeAction::PreserveCopy });
+    prompt.answers.push_back (PromptAnswer { L"Eject and discard", ChangeAction::Discard });
+
+    prompt.imagePath = imagePath;
+
+    return prompt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ChangePrompt::ComposeUnsaved
+//
+//  The infobar's close box is the safe answer. The disk stays in the drive
+//  with its changes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ChangePrompt ChangePrompt::ComposeUnsaved (const std::string & imagePath, HRESULT reason, const std::string & insertPath)
+{
+    ChangePrompt  prompt;
+    std::wstring  file     = GetFileName (imagePath);
+    std::wstring  inserted = GetFileName (insertPath);
+    std::wstring  error    = DescribeErrorAsSentence (reason);
+
+
+
+    prompt.title     = L"Disk not saved";
+    prompt.isInfobar = true;
+    prompt.imagePath = imagePath;
+
+    prompt.answers.push_back (PromptAnswer { L"Save as...", ChangeAction::PreserveCopy });
+
+    if (insertPath.empty())
+    {
+        prompt.message = std::format (L"Changes to \"{}\" couldn't be saved: {} They are in memory only. Save the disk to a new file to keep them.", file, error);
     }
     else
     {
-        //  Dismissing leaves the copy unwritten and the drive as it was.
-        prompt.safeAnswer = 1;
+        prompt.message = std::format (L"\"{}\" wasn't inserted, since changes to \"{}\" couldn't be saved: {} Save that disk to a new file, or discard its changes to insert \"{}\".", inserted, file, error, inserted);
 
-        prompt.answers.push_back (PromptAnswer { L"Save as...", ChangeAction::PreserveCopy });
-        prompt.answers.push_back (PromptAnswer { L"Dismiss",    ChangeAction::Ignore });
+        prompt.answers.push_back (PromptAnswer { L"Discard changes", ChangeAction::Discard });
     }
+
+    prompt.safeAnswer = prompt.answers.size();
+    prompt.answers.push_back (PromptAnswer { L"Dismiss", ChangeAction::Ignore });
 
     return prompt;
 }
@@ -603,7 +816,9 @@ ChangePrompt ChangePrompt::ComposeSaveFailure (const std::string & imagePath, in
 ////////////////////////////////////////////////////////////////////////////////
 
 ChangePrompt ChangePrompt::ComposeLostFile (const std::string & imagePath, int drive,
-                                            ChangeAction action)
+                                            ChangeAction action,
+                                            const std::string & copyPath,
+                                            bool copyAlreadyWritten)
 {
     ChangePrompt  prompt;
     std::wstring  full  = fs::path (imagePath).wstring();
@@ -614,9 +829,23 @@ ChangePrompt ChangePrompt::ComposeLostFile (const std::string & imagePath, int d
     prompt.title = (action == ChangeAction::Deleted) ? L"Mounted disk has been removed"
                                                      : L"Mounted disk can't be read";
 
-    prompt.message = full + L"\n\n" + where
-                   + L" still has the disk's contents in memory. "
-                     L"You can save it to a new file or discard it.";
+    //  A COPY ALREADY WRITTEN IS STATED. A save that found the file gone
+    //  wrote the guest's version beside it, under the name a question
+    //  reserved, and without this sentence the question read as though the
+    //  disk existed only in memory.
+    if (copyAlreadyWritten && !copyPath.empty())
+    {
+        prompt.message = full + L"\n\n" + where
+                       + L" has the disk's contents in memory; they are also saved in "
+                       + GetFileName (copyPath) + L" in the same folder. "
+                         L"You can save them to another file or discard them.";
+    }
+    else
+    {
+        prompt.message = full + L"\n\n" + where
+                       + L" still has the disk's contents in memory. "
+                         L"You can save it to a new file or discard it.";
+    }
 
     //  THIS ONE IS DELIBERATELY STICKY, and it is the only prompt that is.
     //  The disk in the drive exists in memory and nowhere else, so there is no
@@ -628,6 +857,8 @@ ChangePrompt ChangePrompt::ComposeLostFile (const std::string & imagePath, int d
 
     prompt.answers.push_back (PromptAnswer { L"Save as...", ChangeAction::PreserveCopy });
     prompt.answers.push_back (PromptAnswer { L"Discard",    ChangeAction::Discard });
+
+    prompt.imagePath = imagePath;
 
     return prompt;
 }

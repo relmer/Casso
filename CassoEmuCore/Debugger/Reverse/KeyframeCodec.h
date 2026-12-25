@@ -42,6 +42,9 @@ public:
     HRESULT  Unpack       (const Packed & whole, const Packed & keyframe, bool isNewestGroup, std::vector<Byte> & outState);
     HRESULT  ReloadLatest (const Packed & whole);
 
+    //  Fails when a whole snapshot can't be unpacked.
+    HRESULT  CheckWhole   (const Packed & whole);
+
     static uint64_t  ComputeChecksum (const Byte * data, size_t size);
     static void      XorBytes        (const Byte * a, const Byte * b, Byte * out, size_t count);
 

@@ -80,6 +80,11 @@ public:
         //  Painted over the field's cell after its text, as for an effect
         //  that marks work under way.
         std::function<void (IDxuiPainter &, const RECT &)>  overlay;
+
+        //  A fixed field that is narrowed, to no less than its text, when the
+        //  stretch field's text would otherwise be cut short. An empty one
+        //  can go to no width. Not for a bar with flowing fields.
+        bool          canNarrow     = false;
     };
 
     DxuiStatusBar() = default;
@@ -143,6 +148,9 @@ private:
     //  Where flowing text has to end: the left edge of the first reserved
     //  field that has any width, or the band's right edge.
     float  GetFlowLimitPx     (float padPx) const;
+
+    void   FitStretchField    (IDxuiTextRenderer & text);
+    int    FindStretchField   () const;
 
     //  The room the non-empty flowing fields after `index` take, each one's
     //  text and divider.

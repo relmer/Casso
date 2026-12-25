@@ -334,6 +334,37 @@ public:
     }
 
 
+    //  An image attached by a relative path, a rooted path without a drive or a
+    //  path with `..` in it can't also be attached by its full path. The
+    //  media's path is the one it was attached by.
+    TEST_METHOD (OneWriterPerFileWhateverTheFormOfThePath)
+    {
+        static constexpr const char *  kFull = "C:\\work\\disks\\one.po";
+
+        for (const char * form : { "disks\\one.po", "\\work\\disks\\one.po", "..\\work\\disks\\one.po" })
+        {
+            FakeDiskFileIo     io;
+            BlockDeviceMedia   first;
+            BlockDeviceMedia   second;
+            std::wstring       error;
+            std::wstring       label (form, form + strlen (form));
+
+
+
+            AddFile (io, form,  MakeBlocks (kBlocks));
+            AddFile (io, kFull, MakeBlocks (kBlocks));
+
+            Assert::AreEqual (S_OK, AttachPath (first, io, form), label.c_str());
+            Assert::AreEqual (std::string (form), first.GetPath(), label.c_str());
+            Assert::IsTrue   (BlockDeviceMedia::IsPathAttached (io, kFull), label.c_str());
+            Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_SHARING_VIOLATION), second.Attach (io, kFull, kMaxBlocks, {}, error), label.c_str());
+
+            Assert::AreEqual (S_OK, first.Detach(), label.c_str());
+            Assert::IsFalse  (BlockDeviceMedia::IsPathAttached (io, kFull), label.c_str());
+        }
+    }
+
+
     //  A FILE CHANGED ON THE HOST WHILE ATTACHED IS REPORTED, and a flush
     //  writes nothing over it.
     TEST_METHOD (HostChangeBlocksTheFlush)

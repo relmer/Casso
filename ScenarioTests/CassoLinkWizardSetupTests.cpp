@@ -5,6 +5,7 @@
 #include "FakeDiskFileIo.h"
 #include "GuestSession.h"
 #include "KeystrokeInjector.h"
+#include "MachineLoan.h"
 #include "MachineTime.h"
 #include "CassoLink/MachineSocketStream.h"
 #include "TestMachine.h"
@@ -342,12 +343,14 @@ public:
                 return HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND);
             }
 
+            MachineLoan::ClaimForThisThread (*machine);
             outStream = Wrap (serial);
             return S_OK;
         }
 
         HRESULT  OpenCassette (const std::wstring &, const std::wstring &, std::unique_ptr<IByteStream> & outStream) override
         {
+            MachineLoan::ClaimForThisThread (*machine);
             outStream = std::make_unique<DualCassetteByteStream> (std::make_shared<EmulatedCassetteAudio> (*machine));
             return S_OK;
         }
@@ -373,6 +376,7 @@ public:
                 return E_NOTIMPL;
             }
 
+            MachineLoan::ClaimForThisThread (*machine);
             modem->RunUntilConnected (*machine, kConnectCycles);
 
             if (!modem->isConnected)
@@ -399,6 +403,8 @@ public:
             {
                 return E_NOTIMPL;
             }
+
+            MachineLoan::ClaimForThisThread (*machine);
 
             for (listener = network->FindBound (HostSocketKind::Tcp, port);
                  !(listener && listener->listening && !listener->destroyed) && spent < kListenCycles;
@@ -787,6 +793,7 @@ public:
         InMemoryCassoLinkFolder            folder;
         FakeDiskFileIo                     fileIo;
         EmulatorLink::Sink                 sink;
+        MachineLoan                        loan (machine);
         std::unique_ptr<CassoLinkSession>  session;
         std::shared_ptr<LinkOperation>     bootstrap;
         bool                               isDone  = false;
@@ -814,6 +821,7 @@ public:
         InMemoryCassoLinkFolder            folder;
         FakeDiskFileIo                     fileIo;
         EmulatorLink::Sink                 sink;
+        MachineLoan                        loan (machine);
         std::unique_ptr<CassoLinkSession>  session;
         bool                               isReady = false;
 
@@ -1328,6 +1336,7 @@ public:
         announcements.network = &network;
 
         {
+            MachineLoan           loan (machine);
             CassoLinkConnections  connections (factory, folder, fileIo);
 
             connections.SetAnnouncements (&announcements);
@@ -1408,12 +1417,15 @@ public:
     //  Runs the machine until the PC's listener has an announcement, as the
     //  explorer's drive poll reads it, and passes the announcements to the
     //  connections. Runs before the session starts, so only this thread runs
-    //  the machine.
+    //  the machine, and this thread claims the disk store's token for the run.
     static void  DeliverAnnouncements (TestMachine & machine, NetworkAnnouncements & announcements, CassoLinkConnections & connections)
     {
-        uint64_t  spent = 0;
+        ThreadOwnership & ownership = machine.GetDiskStore().GetThreadOwnership();
+        uint64_t          spent     = 0;
 
 
+
+        ownership.Claim();
 
         while (announcements.GetAnnounced().empty() && spent < kListenCycles)
         {
@@ -1421,6 +1433,7 @@ public:
             spent += MachineSocketStream::kStepCycles;
         }
 
+        ownership.Release();
         connections.SetAnnounced (announcements.GetAnnounced());
     }
 
@@ -1536,6 +1549,7 @@ public:
         factory.serial  = std::make_shared<SteppedByteStream> (*machine, pcEnd);
 
         {
+            MachineLoan           loan (*machine);
             CassoLinkConnections  connections (factory, folder, fileIo);
 
             browser.SetLinks (&connections);

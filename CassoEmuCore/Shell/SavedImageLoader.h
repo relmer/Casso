@@ -45,7 +45,8 @@ enum class RestoredImageFile
     OnlyInMemory,
     NotEjected,
     FileNewer,
-    LostInHistory,
+    LostInHistory,          // part of the history couldn't be replayed
+    DiscardedWithHistory,   // the user went on from a point in the past
 };
 
 

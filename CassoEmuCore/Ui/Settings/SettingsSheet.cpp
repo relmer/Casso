@@ -1011,40 +1011,22 @@ void SettingsSheet::ActivateControllersPage()
 //  OnOk
 //
 //  Commit hook from DxuiPropertySheet's button row. OnOk runs the apply
-//  controller's full commit pipeline then closes (return S_OK). A switch to
-//  another machine type has the switch machine warning first, and a card or
-//  slot change the power cycle warning; with both, the switch
-//  warning appears.
+//  controller's full commit pipeline then closes (return S_OK). A card or slot
+//  change power-cycles the machine, so its automatic state is deleted first.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT SettingsSheet::OnOk()
 {
-    HRESULT  hr        = S_OK;
-    bool     isSwitch  = m_apply.WillMachineChange() && m_emuShell != nullptr;
-    bool     isCycle   = !isSwitch && m_apply.ShouldWarnBeforeOk() && m_emuShell != nullptr;
-    bool     isProceed = true;
-
-
-
-    if (isSwitch)
+    if (m_emuShell != nullptr && m_apply.WillPowerCycle())
     {
-        isProceed = m_emuShell->ConfirmSwitchMachine ((m_hardwarePage != nullptr) ? m_hardwarePage->GetSelectedMachineDisplayName() : std::wstring());
+        m_emuShell->DeleteAutoState();
     }
-    else if (isCycle)
-    {
-        isProceed = m_emuShell->ConfirmPowerCycle();
-    }
-
-    // After Cancel in the warning, the sheet stays open and the edit isn't
-    // applied.
-    BAIL_OUT_IF (!isProceed, HRESULT_FROM_WIN32 (ERROR_CANCELLED));
 
     CommitHistoryOptions();
     m_apply.CommitApply();
 
-Error:
-    return hr;
+    return S_OK;
 }
 
 

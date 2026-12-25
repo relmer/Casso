@@ -70,7 +70,9 @@ bool HistoryDivergence::IsBehindLiveForUi()
 //  The command queue's gate, called on the posting thread. A command that
 //  changes the machine, posted from the UI thread while the machine is behind
 //  live, has a fork queued ahead of it, with no question, unless the command
-//  saves the disks as they are at live. Every command goes ahead.
+//  saves the disks as they are at live. Every command goes ahead. A machine
+//  switch, a power cycle and a state load from the menus skip this gate
+//  (CpuManager::PostUngatedCommand).
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -111,7 +113,7 @@ bool HistoryDivergence::AllowCommand (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void HistoryDivergence::Diverge()
+HRESULT HistoryDivergence::Diverge()
 {
     HRESULT  hr = S_OK;
 
@@ -126,7 +128,7 @@ void HistoryDivergence::Diverge()
     m_viewModel.MarkDirty();
 
 Error:
-    return;
+    return hr;
 }
 
 
@@ -138,20 +140,25 @@ Error:
 //  HistoryDivergence::GuardEdit
 //
 //  CPU thread, the debugger session's history guard. Behind live, history
-//  forks first, with no question, and the edit is then made live.
+//  forks first, with no question, and the edit is then made live. An edit
+//  isn't made when history can't be forked.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool HistoryDivergence::GuardEdit (const DebugCommand & command)
 {
+    HRESULT  hr = S_OK;
+
+
+
     UNREFERENCED_PARAMETER (command);
 
     if (m_history.IsBehindLive())
     {
-        Diverge();
+        hr = Diverge();
     }
 
-    return true;
+    return SUCCEEDED (hr);
 }
 
 

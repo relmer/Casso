@@ -375,7 +375,7 @@ public:
         using Type = BreakpointDefinition::Type;
 
         ControllerRig                    rig;
-        ControllerRig                    cmos ("Apple2eEnhanced");
+        std::unique_ptr<ControllerRig>   cmos     = std::make_unique<ControllerRig> ("Apple2eEnhanced");   // heap: two rigs overflow the frame (C6262)
         CommandMode                      aw       = CommandMode::AppleWin;
         auto                             snapshot = std::make_unique<DebuggerViewSnapshot>();
         BreakpointColumns::Cells         cells;
@@ -390,7 +390,7 @@ public:
         Assert::AreEqual (-1, snapshot->breakpoints[0].id);
         Assert::IsTrue   (BreakpointDialog::GetType (snapshot->breakpoints[0].info) == Type::UnstableOpcode);
         Assert::IsTrue   (snapshot->hasUnstableOpcodes);
-        Assert::IsFalse  (cmos.view.Build (cmos.controller.GetSession()).hasUnstableOpcodes);
+        Assert::IsFalse  (cmos->view.Build (cmos->controller.GetSession()).hasUnstableOpcodes);
 
         cells = BreakpointColumns::GetCells (*snapshot, snapshot->breakpoints[0]);
         Assert::AreEqual (std::string ("Unstable opcodes"), cells[(size_t) BreakpointColumns::Column::Name]);

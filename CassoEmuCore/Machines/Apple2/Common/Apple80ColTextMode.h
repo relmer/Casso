@@ -30,6 +30,14 @@ public:
         int fbWidth,
         int fbHeight) override;
 
+    void RenderScanlines (
+        int          firstLine,
+        int          endLine,
+        const Byte * videoRam,
+        uint32_t   * framebuffer,
+        int          fbWidth,
+        int          fbHeight) override;
+
     // Render only rows [startRow, endRow). Used by the composed
     // mixed-mode path (FR-017a / FR-020) to draw the bottom 4 text
     // rows on top of a graphics frame when 80COL is active. The full

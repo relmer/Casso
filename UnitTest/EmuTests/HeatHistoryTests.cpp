@@ -10,6 +10,12 @@
 #include "Debugger/HeatKeyframeSide.h"
 #include "Debugger/MachineDebugTarget.h"
 #include "Shell/ScratchHeatReplayer.h"
+#include "Shell/ScratchReplayMachine.h"
+#include "Debugger/Reverse/ReplayDiskCopier.h"
+#include "Devices/Disk/DiskImage.h"
+#include "Devices/Disk/DiskImageStore.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
+#include "EmuTests/TestMachine.h"
 #include "HResultAssert.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -1001,6 +1007,110 @@ public:
         Assert::AreEqual ((size_t) 1, results.size());
 
         AssertSameHeat (GetStraightHeat (at, HeatHistoryChecks::kSlices, kFade), results[0].heat, at);
+    }
+
+
+    //  A replayer's scratch machine belongs to the thread running a rebuild,
+    //  so the next rebuild on another thread takes its disks over rather than
+    //  touching a store the last thread still holds.
+    TEST_METHOD (AReplayerReusedOnAnotherThreadTakesItsDisksWithIt)
+    {
+        constexpr uint64_t                         kBehindLive = 1000;
+        HeatHistoryRig                             rig         (ReverseSessionRig::MakeSettings (KeyframeSettings::kDefaultFrames));
+        ScratchHeatReplayer                        replayer;
+        HeatRebuildJob                             job;
+        std::vector<HeatRebuildResult>             first;
+        std::vector<HeatRebuildResult>             second;
+        bool                                       hasWindow   = false;
+        HRESULT                                    hr          = S_OK;
+        HRESULT                                    hrWorker    = E_FAIL;
+
+
+
+        rig.script.RunTo (rig.machine, UINT64_MAX);
+
+        replayer.SetMachine (rig.machine.GetConfig(), rig.machine.GetCurrentMachineName());
+        rig.Seek (rig.machine.GetRunner().GetPosition() - kBehindLive);
+
+        hr = rig.target.GetHeatHistory().MakeRebuildJob (job, hasWindow);
+        AssertSucceeded (hr, L"MakeRebuildJob");
+
+        {
+            std::thread  worker ([&] { hrWorker = replayer.Rebuild (job, first); });
+
+            worker.join();
+        }
+
+        AssertSucceeded (hrWorker, L"Rebuild on the worker thread");
+
+        hr = replayer.Rebuild (job, second);
+        AssertSucceeded (hr, L"Rebuild on the test thread");
+    }
+
+
+    //  A rebuild mounts the history's disks into its scratch machine, over
+    //  the disks there. A scratch disk with guest writes its format cannot
+    //  store is replaced without a save, because the scratch machine's store
+    //  has no files.
+    TEST_METHOD (ARebuildReplacesAScratchDiskWhoseWritesCannotBeStored)
+    {
+        TestMachine           live    ("Apple2e");
+        ScratchReplayMachine  scratch;
+        ReplayDisk            first;
+        ReplayDisk            second;
+        DiskImage           * image   = nullptr;
+        HRESULT               hr      = S_OK;
+
+
+
+        first.slot       = 6;
+        first.mediaId    = 1;
+        first.trackCount = NibbleFormat::kTrackCount;
+        first.format     = DiskFormat::Dsk;
+        first.image      = std::make_shared<const std::vector<Byte>> (NibbleFormat::kImageByteSize, (Byte) 0x5A);
+
+        second         = first;
+        second.mediaId = 2;
+
+        scratch.SetMachine (live.GetConfig(), L"Apple2e");
+
+        hr = scratch.Build();
+        AssertSucceeded (hr, L"Build");
+
+        hr = scratch.MountDisks ({ first }, {});
+        AssertSucceeded (hr, L"MountDisks, the first disk");
+
+        image = scratch.GetMachine()->GetDiskStore().GetImage (6, 0);
+        CorruptOneAddressField (*image, 3);
+        image->SetLoadedForTest (true, true);
+
+        hr = scratch.MountDisks ({ second }, {});
+        AssertSucceeded (hr, L"the second disk replaces the first");
+        Assert::IsFalse (scratch.GetMachine()->GetDiskStore().GetImage (6, 0)->IsDirty(), L"and is the one in the drive");
+    }
+
+
+    //  Breaks one address field's checksum, so the track no longer
+    //  denibblizes and the image does not serialize to its format.
+    static void CorruptOneAddressField (DiskImage & img, int track)
+    {
+        std::vector<Byte> &  bits = img.GetTrackBitsForWrite (track);
+        size_t               i    = 0;
+        bool                 done = false;
+
+
+
+        for (i = 0; i + 10 < bits.size() && !done; i++)
+        {
+            if (bits[i] == 0xD5 && bits[i + 1] == 0xAA && bits[i + 2] == 0x96)
+            {
+                bits[i + 9]  = 0xAA;
+                bits[i + 10] = 0xAA;
+                done         = true;
+            }
+        }
+
+        Assert::IsTrue (done, L"the track has an address field to corrupt");
     }
 
 

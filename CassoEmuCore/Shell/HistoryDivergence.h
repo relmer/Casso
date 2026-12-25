@@ -54,7 +54,10 @@ public:
 
     //  Commands and debugger edits behind live.
     bool  AllowCommand           (WORD id, const std::string & payload);
-    void  Diverge                ();
+
+    //  Fails when history couldn't be forked, and then the change isn't made.
+    HRESULT  Diverge             ();
+
     bool  GuardEdit              (const DebugCommand & command);
 
     //  Input deferred behind live, and the read that stops the replay for it.

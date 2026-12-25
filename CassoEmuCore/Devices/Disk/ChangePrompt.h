@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 #include "ExternalChangePolicy.h"
+#include "OnlyInMemoryText.h"
 
 
 
@@ -56,6 +57,21 @@ enum class SaveFailureCause
     //  Here the bay is about to be emptied, so declining is the end of that
     //  disk -- and the offer has to say so rather than reading as "not now".
     Ejecting,
+
+    //  The disk's file could not be written, found as the disk was coming out
+    //  of the drive.
+    Unwritable,
+
+    //  The disk's format cannot store its writes, and the WOZ copy of them
+    //  could not be written either, found as the disk was coming out of the
+    //  drive.
+    Unserializable,
+
+    //  The disk is only in memory and couldn't be saved to a new file, before
+    //  an insert, a machine switch or a state load, or as the disk was coming
+    //  out of the drive.
+    OnlyInMemory,
+    OnlyInMemoryEjecting,
 };
 
 
@@ -152,8 +168,25 @@ struct ChangePrompt
     //  answers is safe rather than inherit a rule written for a different one.
     size_t                     safeAnswer = 0;
 
+    // The image file the prompt was composed from. The answer to a question,
+    // after its modal, uses this, not the bay's path, which may have moved by
+    // then.
+    std::string                imagePath;
+
+    //  The file a Save as answer's picker opens on, or empty for the image's
+    //  file. A disk whose format cannot store its writes is saved as WOZ, so
+    //  its question offers a .woz name.
+    std::string                suggestedSavePath;
+
     //  For a question about a changed or lost file: when the change was found.
     ChangeFound                found = ChangeFound::WhileRunning;
+
+    //  For a question: its BayQuestion's id, which its answer is returned with.
+    uint64_t                   questionId = 0;
+
+    //  Whether the question goes in an infobar, with its Ignore answer as the
+    //  close box, and not in a dialog.
+    bool                       isInfobar  = false;
 
     //  Whether there is anything to show at all. An action that needs no answer
     //  composes an empty prompt rather than a blank dialog.
@@ -201,6 +234,9 @@ struct ChangePrompt
     static std::wstring  FormatUnsaved    (const std::string & path);
     static std::wstring  FormatNotEjected (const std::string & path);
 
+    //  The notice about a file picked at exit that couldn't be written.
+    static std::wstring  FormatNotSaved   (const std::filesystem::path & path);
+
     //  Adds the risk to the question about a disk that couldn't be read whole
     //  before the change: the current version can have some of the changed
     //  file's blocks.
@@ -231,9 +267,21 @@ struct ChangePrompt
                                               bool copyAlreadyWritten        = false);
 
     //  The notice shown when a flush found the file changed underneath it and
-    //  moved the guest's version to a file of its own.
+    //  moved the guest's version to a separate file. `isRemounted` is whether
+    //  the drive has the copy afterward, rather than no disk. The text for a
+    //  disk whose file is gone, by `memory`, has no other program in it.
     static ChangePrompt  ComposeConflictReport (const std::string & imagePath, int drive,
-                                                const std::string & copyPath);
+                                                const std::string & copyPath,
+                                                bool isRemounted  = true,
+                                                MemoryOnly memory = MemoryOnly::No);
+
+    //  The notice when the save before an insert of another file finds the
+    //  disk's file changed by another program: the guest's version is written
+    //  to a new file, and then the new disk is inserted.
+    static ChangePrompt  ComposeReplacedReport (const std::string & imagePath, int drive,
+                                                const std::string & copyPath,
+                                                const std::string & insertedPath,
+                                                MemoryOnly memory = MemoryOnly::No);
 
     //  The notice for a disk whose writes its file can't take, since the file
     //  is read-only, after the disk moved to a new file.
@@ -244,8 +292,8 @@ struct ChangePrompt
     //  writes from later in the machine's history, and its text without the
     //  drive.
     static ChangePrompt  ComposeNewerFileReport (const std::string & imagePath, int drive,
-                                                 const std::string & copyPath);
-    static std::wstring  FormatNewerFile        (const std::string & path, const std::string & copyPath);
+                                                 const std::string & copyPath, bool isHistoryCut = true);
+    static std::wstring  FormatNewerFile        (const std::string & path, const std::string & copyPath, bool isHistoryCut = true);
 
     //  The failure shown when a copy could not be written.
     //
@@ -257,6 +305,21 @@ struct ChangePrompt
                                              HRESULT             reason,
                                              SaveFailureCause    cause);
 
+    //  ComposeSaveFailure for an eject whose save to the disk's file failed.
+    //  The message for `Unwritable` contains the file whose write failed, and
+    //  for `Unserializable` the WOZ copy whose write failed. The eject waits
+    //  for the answer.
+    static ChangePrompt  ComposeEjectSaveFailure (const std::string & imagePath, int drive,
+                                                  const std::string & attemptedPath,
+                                                  HRESULT             reason,
+                                                  SaveFailureCause    cause);
+
+    //  The infobar for a disk that is in the drive with changes that couldn't
+    //  be saved. `insertPath` is the file whose insert was declined for it, or
+    //  empty.
+    static ChangePrompt  ComposeUnsaved          (const std::string & imagePath, HRESULT reason,
+                                                  const std::string & insertPath);
+
     //  What is shown when the file behind a mounted disk has gone or can no
     //  longer be read, with the offer to write out what is still in memory.
     //
@@ -264,7 +327,9 @@ struct ChangePrompt
     //  gone, what the emulator holds may be the only copy of that disk either
     //  way.
     static ChangePrompt  ComposeLostFile (const std::string & imagePath, int drive,
-                                          ChangeAction action);
+                                          ChangeAction action,
+                                          const std::string & copyPath   = std::string(),
+                                          bool copyAlreadyWritten        = false);
 
     //  "work.dsk". The file alone, not the path: a message about a disk in a
     //  drive is about the disk, and a folder in the middle of a sentence buries
@@ -280,4 +345,8 @@ struct ChangePrompt
     //  system's own text when there is one, because a bare code sends the
     //  reader to a search engine and text alone cannot be looked up at all.
     static std::wstring  DescribeError (HRESULT reason);
+
+    //  DescribeError, ending with a period, for a sentence that ends with the
+    //  reason.
+    static std::wstring  DescribeErrorAsSentence (HRESULT reason);
 };

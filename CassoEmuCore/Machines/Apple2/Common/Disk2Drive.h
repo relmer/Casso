@@ -48,7 +48,11 @@ class Disk2Drive
 public:
     static constexpr int  kPerController   = 2;     // drives on one controller
     static constexpr int  kPhaseCount      = 4;
-    static constexpr int  kMaxQuarterTrack = 139;
+
+    //  The outer stop: the last half-track detent of the quarter-track map,
+    //  quarter track 158, on track 39. Every stepper move is a half track,
+    //  so at an odd stop the head would rest between detents.
+    static constexpr int  kMaxQuarterTrack = DiskImage::kQuarterTrackCount - 2;
 
     // A phase's magnets are a half track (two quarter tracks) from the next
     // phase's.

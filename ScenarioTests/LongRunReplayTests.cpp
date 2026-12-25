@@ -124,7 +124,7 @@ private:
         std::vector<Byte>  live;
         HRESULT            hr         = S_OK;
         size_t             keyframes  = 0;
-        size_t             liveEnd    = 0;
+        size_t             expected   = 0;
         uint64_t           oldest     = 0;
         uint64_t           frame      = 0;
         uint64_t           frames     = kSeconds * kFramesPerSecond;
@@ -169,11 +169,15 @@ private:
 
         live      = Save (machine);
         keyframes = controller.GetKeyframes().GetArena().GetCount();
-        oldest    = controller.GetSeeker().GetOldestPosition();
+        expected  = keyframes;
 
-        //  Leaving live takes a keyframe at the live end, unless the newest
-        //  is there already.
-        liveEnd = (controller.GetKeyframes().GetArena().GetInfo (keyframes - 1).position == machine.GetRunner().GetPosition()) ? 0 : 1;
+        //  Leaving live takes one more, unless the newest is there.
+        if (controller.GetKeyframes().GetArena().GetInfo (keyframes - 1).position != machine.GetRunner().GetPosition())
+        {
+            expected++;
+        }
+
+        oldest    = controller.GetSeeker().GetOldestPosition();
 
         Assert::IsTrue (keyframes > kSeconds, (name + L": the run spans many keyframes").c_str());
 
@@ -183,7 +187,7 @@ private:
         Assert::IsTrue (result.outcome != ReverseOutcome::HistoryCut, (name + L": the replay matched every keyframe").c_str());
         Assert::IsTrue (result.outcome == ReverseOutcome::AtHistoryStart, (name + L": nothing stopped it, so it reached the start").c_str());
         Assert::AreEqual<uint64_t> (oldest, machine.GetRunner().GetPosition(), (name + L": at the oldest position").c_str());
-        Assert::AreEqual<size_t>   (keyframes + liveEnd, controller.GetKeyframes().GetArena().GetCount(), (name + L": no keyframe was dropped").c_str());
+        Assert::AreEqual<size_t>   (expected, controller.GetKeyframes().GetArena().GetCount(), (name + L": no keyframe was dropped").c_str());
 
         hr = controller.GetSeeker().SeekToCycle (UINT64_MAX, result);
         AssertSucceeded (hr, (name + L": SeekToCycle live").c_str());

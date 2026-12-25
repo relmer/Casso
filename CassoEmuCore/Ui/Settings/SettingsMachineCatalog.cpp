@@ -433,6 +433,6 @@ void SettingsMachineCatalog::DoMachineSelect (const std::string & machineName)
         // re-open.
         m_emuShell->ReconcileCards (TextEncoding::NarrowToWide (std::string (machineName)));
         m_emuShell->PromptToReplaceAutoState();
-        m_emuShell->PostCommand (IDM_FILE_OPEN, std::string (machineName));
+        m_emuShell->RequestSwitchMachine (machineName);
     }
 }

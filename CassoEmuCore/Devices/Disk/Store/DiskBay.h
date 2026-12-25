@@ -29,11 +29,6 @@ struct DiskBay
     //  too much work to repeat every time a menu is drawn.
     bool                   salvageOffered = false;
 
-    //  Whether the last flush wrote a recovery copy, since the image has a
-    //  track its format can't store.
-    bool                   hasRecoveryCopy = false;
-    std::string            recoveryCopyPath;
-
     //  What this bay knows about the file behind it. Set at mount, cleared
     //  at eject, refreshed after every commit this store makes.
     MountedImageState      sharedState;
@@ -54,4 +49,12 @@ struct DiskBay
 
     //  For a kept disk, the position at which it left its bay.
     uint64_t               retiredAt = 0;
+
+    //  Whether the disk is out of the drive while its eject's save or a
+    //  conflict's copy runs, and the position at which it left the drive.
+    bool                   isOutOfDrive = false;
+    uint64_t               outOfDriveAt = 0;
+
+    //  Whether an eject is in progress, from its start to FinishEject.
+    bool                   isEjecting   = false;
 };

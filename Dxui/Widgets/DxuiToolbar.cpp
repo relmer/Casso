@@ -737,17 +737,46 @@ void DxuiToolbar::ActivateFocused()
         {
             OpenFlyout (true);
         }
-        else if (cmd->dispatch)
+        else
         {
-            cmd->dispatch();
+            RunCommand (slot->entry);
         }
 
         break;
 
     case Kind::Command:
     case Kind::Toggle:
-        if (cmd->dispatch) { cmd->dispatch(); }
+        RunCommand (slot->entry);
         break;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiToolbar::RunCommand
+//
+//  Ctrl is read as the click or key is handled. The entry is copied, since a
+//  command can replace the toolbar's entries.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiToolbar::RunCommand (Entry entry)
+{
+    bool  isRun = !entry.needsCtrl || DxuiInputState::IsKeyDown (VK_CONTROL);
+
+
+
+    if (isRun && entry.command->dispatch)
+    {
+        entry.command->dispatch();
+    }
+    else if (!isRun && entry.onWithoutCtrl)
+    {
+        entry.onWithoutCtrl();
     }
 }
 
@@ -836,8 +865,9 @@ bool DxuiToolbar::HostsControl (const IDxuiControl * control) const
 
 bool DxuiToolbar::OnKey (const DxuiKeyEvent & ev)
 {
-    int   step = 0;
-    int   next = -1;
+    int   step      = 0;
+    int   next      = -1;
+    bool  isCtrlRun = false;
 
 
 
@@ -851,7 +881,10 @@ bool DxuiToolbar::OnKey (const DxuiKeyEvent & ev)
         return HandleKey (ev.vk);
     }
 
-    if (ev.ctrl || ev.alt)
+    isCtrlRun = ev.ctrl && !ev.alt && (ev.vk == VK_RETURN || ev.vk == VK_SPACE) &&
+                m_focusIndex >= 0 && m_focusIndex < (int) m_slots.size() && m_slots[(size_t) m_focusIndex].entry.needsCtrl;
+
+    if ((ev.ctrl && !isCtrlRun) || ev.alt)
     {
         return false;
     }
@@ -2620,7 +2653,7 @@ bool DxuiToolbar::OnToolbarLButtonUp (int x, int y)
             case Kind::Command:
             case Kind::Toggle:
             case Kind::Flyout:
-                if (cmd->dispatch) { cmd->dispatch(); }
+                RunCommand (slot.entry);
                 break;
             }
         }

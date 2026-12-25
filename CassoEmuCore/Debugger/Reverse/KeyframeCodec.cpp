@@ -173,6 +173,25 @@ HRESULT KeyframeCodec::ReloadLatest (const Packed & whole)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  KeyframeCodec::CheckWhole
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT KeyframeCodec::CheckWhole (const Packed & whole)
+{
+    std::vector<Byte>  state;
+
+
+
+    return m_compressor.Decompress (whole.data, whole.packedBytes, whole.stateBytes, state);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  KeyframeCodec::ComputeChecksum
 //
 //  StateHash over the whole state. It detects a replay that diverged, not

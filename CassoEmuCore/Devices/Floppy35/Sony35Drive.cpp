@@ -206,7 +206,7 @@ HRESULT Sony35Drive::RemoveDisk()
 
     BAIL_OUT_IF (!hasDisk, S_OK);
 
-    hr = PutTracks();
+    hr = PutTracks (IsFlushHeld());
     CHR (hr);
 
     path       = GetImagePath();
@@ -613,7 +613,7 @@ HRESULT Sony35Drive::Flush()
 
     BAIL_OUT_IF (!HasDisk(), S_OK);
 
-    hr        = PutTracks();
+    hr        = PutTracks (IsFlushHeld());
     isNewFile = hr == HRESULT_FROM_WIN32 (ERROR_FILE_INVALID);
 
     if (isNewFile && !m_disk->IsInMemory() && m_fileIo != nullptr)
@@ -642,10 +642,9 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT Sony35Drive::PutTracks()
+HRESULT Sony35Drive::PutTracks (bool isHeld)
 {
-    HRESULT  hr     = S_OK;
-    bool     isHeld = IsFlushHeld();
+    HRESULT  hr = S_OK;
 
 
 
@@ -983,6 +982,8 @@ Byte Sony35Drive::ReadCell (uint64_t cellEndNs)
 
     (void) cellEndNs;
 
+    m_isWriting = false;
+
     if (!IsTurning())
     {
         return 0;
@@ -1027,6 +1028,8 @@ void Sony35Drive::WriteCell (Byte bit, uint64_t cellEndNs)
 {
     (void) cellEndNs;
 
+    m_isWriting = false;
+
     if (!IsTurning())
     {
         return;
@@ -1051,6 +1054,7 @@ void Sony35Drive::WriteCell (Byte bit, uint64_t cellEndNs)
         bits[m_position] = bit;
         m_position       = (m_position + 1) % bits.size();
         m_dirty.insert (m_track * kSides + GetSide());
+        m_isWriting = true;
     }
 }
 
@@ -1311,6 +1315,7 @@ void Sony35Drive::TurnUnread()
 
     m_position  = (size_t) ((m_position + cells) % GetTurnBits());
     m_unreadNs -= cells * kCellNs;
+    m_isWriting = false;
     m_markShift = 0;
     m_markLeft  = 0;
 }

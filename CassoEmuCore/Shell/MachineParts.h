@@ -7,6 +7,7 @@
 #include "Core/InterruptController.h"
 #include "Core/MemoryBus.h"
 #include "Machines/Apple2/Apple2cPlus/Apple2cPlusAccelerator.h"
+#include "Machines/Apple2/Common/ScanlineSwitchTable.h"
 #include "Machines/Apple2/Common/VideoScanner.h"
 #include "Machines/Apple2/Common/VideoTiming.h"
 #include "Shell/MachineRefs.h"
@@ -77,4 +78,7 @@ struct MachineParts
 
     // Owns nothing; the builder points it at each new machine's parts.
     VideoScanner                                 videoScanner;
+
+    // The display switches in effect on each line of the frame.
+    ScanlineSwitchTable                          scanlineSwitches;
 };

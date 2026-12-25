@@ -59,6 +59,10 @@
 #define IDM_DISK_SALVAGE1           40070
 #define IDM_DISK_SALVAGE2           40071
 
+//  Writing the salvaged copy the user confirmed: "<drive> <mediaId> <path>".
+//  Posted to the CPU queue by the salvage dialog and never sent as WM_COMMAND.
+#define IDM_DISK_SALVAGE_WRITE      40403
+
 // Start the disk browser beside this executable.
 #define IDM_DISK_OPEN_CASSO_EXPLORER       40089
 
@@ -178,6 +182,10 @@
 #define IDM_DISK_THUMBNAIL2         40511
 #define IDM_DISK_INSPECTOR_SERVICE  40196  // internal: the CPU thread answers the disk inspector's requests
 #define IDM_SSC_SWITCHES            40400  // Settings: the Super Serial Card's DIP switches
+
+// The update installer's return to the live end before it saves the disks.
+// The payload is the request's serial (DeploySave::FormatSerial).
+#define IDM_DEPLOY_GO_LIVE          40402
 
 // Apply the Uthernet II's LAN access and port forwards to the running card.
 // The payload is the card's settings as JSON.

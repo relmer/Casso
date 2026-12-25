@@ -149,6 +149,14 @@ string MountDiagnosis::Describe() const
             text = "is not in a disk image format Casso can read";
             break;
 
+        case MountFailure::UnsavedWrites:
+            text = "was not inserted, because the disk has changes that could not be saved";
+            break;
+
+        case MountFailure::BehindLive:
+            text = "was not inserted, because the Wayback Machine was rewound to the past when the insert ran";
+            break;
+
         case MountFailure::Not525:
             text = kpsz35In525;
             break;
@@ -156,10 +164,6 @@ string MountDiagnosis::Describe() const
         case MountFailure::MalformedTwoImg:
             //  The caller adds the last period.
             text = "is not a valid 2IMG image. " + problem.substr (0, problem.find_last_not_of ('.') + 1);
-            break;
-
-        case MountFailure::NotSaved:
-            text = problem.substr (0, problem.find_last_not_of ('.') + 1);
             break;
 
         case MountFailure::NoDrive:
@@ -184,6 +188,21 @@ string MountDiagnosis::Describe() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MountDiagnosis::ShouldReport
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MountDiagnosis::ShouldReport() const
+{
+    return !(failure == MountFailure::UnsavedWrites && (isInInfobar || (isSameFile && wasReported)));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MountDiagnosis::IsWholeSentence
 //
 //  A 400K or 800K sector image, or a WOZ of a 3.5-inch disk, in a 5.25-inch
@@ -197,7 +216,7 @@ bool MountDiagnosis::IsWholeSentence() const
 
 
 
-    return failure == MountFailure::Not525 || failure == MountFailure::NoDrive || failure == MountFailure::NotSaved || (failure == MountFailure::WrongSizeForFormat && is35Size);
+    return failure == MountFailure::Not525 || failure == MountFailure::NoDrive || (failure == MountFailure::WrongSizeForFormat && is35Size);
 }
 
 

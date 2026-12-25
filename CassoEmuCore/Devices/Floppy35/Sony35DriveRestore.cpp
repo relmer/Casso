@@ -9,6 +9,7 @@
 #include "Devices/Disk/IDiskFileIo.h"
 #include "Devices/Disk/PreservedCopy.h"
 #include "Devices/Disk/SavedImage.h"
+#include "Devices/Floppy35/Gcr35Track.h"
 #include "Devices/Floppy35/Sony35BlockDisk.h"
 #include "Devices/Floppy35/Sony35WozDisk.h"
 
@@ -41,6 +42,48 @@ HRESULT Sony35Drive::SaveImage (SavedImage & outImage)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35Drive::ComputeContentsId
+//
+//  From the tracks as the disk has them. A keyframe from before a flush has the
+//  tracks the guest wrote apart from the disk, so they are put on it first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t Sony35Drive::ComputeContentsId()
+{
+    HRESULT            hr       = S_OK;
+    uint64_t           contents = 0;
+    std::vector<Byte>  bits;
+    StateWriter        writer;
+
+
+
+    BAIL_OUT_IF (!HasDisk(), S_OK);
+
+    hr = PutTracks (true);
+    CHR (hr);
+
+    for (int track = 0; track < Gcr35Track::kTracks; track++)
+    {
+        for (int side = 0; side < m_disk->GetSides(); side++)
+        {
+            m_disk->ReadTrack (track, side, bits);
+            writer.WriteBytes (bits.data(), bits.size());
+        }
+    }
+
+    contents = writer.ComputeHash();
+
+Error:
+    return contents;
 }
 
 
@@ -247,7 +290,7 @@ HRESULT Sony35Drive::ReturnSavedToFile (IDiskFileIo & fileIo, const WriteProtect
 
     SetUnsaved (hasUnflushedWrites, ImageMoveReason::FileChanged);
 
-    hr = PutTracks();
+    hr = PutTracks (IsFlushHeld());
     CHR (hr);
 
     hr = m_disk->ReturnSavedToFile (fileIo, hostProtect, hasUnflushedWrites);
@@ -286,7 +329,7 @@ void Sony35Drive::KeepInMemory (IDiskFileIo & fileIo)
 
     if (HasDisk())
     {
-        hr = PutTracks();
+        hr = PutTracks (IsFlushHeld());
         IGNORE_RETURN_VALUE (hr, S_OK);
 
         m_fileIo    = &fileIo;
@@ -428,7 +471,7 @@ HRESULT Sony35Drive::SaveToFile (IDiskFileIo & fileIo, const std::string & path,
 
     //  Tracks written since the last flush. A disk on a file that changed
     //  takes them and doesn't write the file, which is the failure here.
-    hr = PutTracks();
+    hr = PutTracks (IsFlushHeld());
     IGNORE_RETURN_VALUE (hr, S_OK);
 
     hrSave = m_disk->SaveToNewFile (fileIo, path);
@@ -485,7 +528,7 @@ HRESULT Sony35Drive::FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush flush, 
 
     BAIL_OUT_IF (!HasDisk(), S_OK);
 
-    hr = PutTracks();
+    hr = PutTracks (IsFlushHeld());
     BAIL_OUT_IF (IsFlushHeld(), hr);
 
     isNewFile = (FAILED (hr) && !m_disk->IsInMemory()) || IsFlushedToNewFile (flush);
@@ -538,7 +581,7 @@ HRESULT Sony35Drive::MoveToMemory (IDiskFileIo & fileIo)
 
     SetUnsaved (hasWrites, ImageMoveReason::FileChanged);
 
-    hr = PutTracks();
+    hr = PutTracks (IsFlushHeld());
     CHR (hr);
 
 Error:

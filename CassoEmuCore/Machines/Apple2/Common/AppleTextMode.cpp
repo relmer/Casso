@@ -290,6 +290,30 @@ void AppleTextMode::RenderRowRange (
     int          fbWidth,
     int          fbHeight)
 {
+    RenderScanlines (startRow * kCharHeight, endRow * kCharHeight, videoRam, framebuffer, fbWidth, fbHeight);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RenderScanlines
+//
+//  Lines [firstLine, endLine), clipped to those glyph rows in the first and
+//  last character rows. The dirty-row cache is neither read nor updated.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AppleTextMode::RenderScanlines (
+    int          firstLine,
+    int          endLine,
+    const Byte * videoRam,
+    uint32_t   * framebuffer,
+    int          fbWidth,
+    int          fbHeight)
+{
     Word  pageBase   = 0;
     int   charStride = 0;
 
@@ -300,10 +324,12 @@ void AppleTextMode::RenderRowRange (
     pageBase = GetActivePageAddress (m_page2);
     charStride = kCharWidth * kScaleX;
 
-    for (int row = startRow; row < endRow; row++)
+    for (int row = firstLine / kCharHeight; row * kCharHeight < endLine; row++)
     {
         Word rowAddr     = GetRowBaseAddress (row, pageBase);
-        int  fbRowOrigin = row * kCharHeight * kScaleY * fbWidth;
+        int  firstPy     = std::max (firstLine - row * kCharHeight, 0);
+        int  endPy       = std::min (endLine - row * kCharHeight, kCharHeight);
+        int  fbRowOrigin = (row * kCharHeight + firstPy) * kScaleY * fbWidth;
 
         for (int col = 0; col < kTextCols; col++)
         {
@@ -342,7 +368,7 @@ void AppleTextMode::RenderRowRange (
             fbColOrigin = fbRowOrigin + col * charStride;
 
             // Render the 7x8 glyph scaled 2x to 14x16 in the framebuffer.
-            for (int py = 0; py < kCharHeight; py++)
+            for (int py = firstPy; py < endPy; py++)
             {
                 Byte       glyphRow = m_charRom.GetGlyphRow (charCode, py, m_altCharSet);
                 uint32_t * row0     = framebuffer + fbColOrigin;

@@ -1026,25 +1026,34 @@ Error:
 //  ReloadLatestWhole
 //
 //  Unpacks the newest group's whole snapshot into the codec after a
-//  truncation, and recounts that group.
+//  truncation, and recounts that group. When that group is ending, the next
+//  keyframe is stored whole, so a failure to unpack is ignored.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT KeyframeStore::ReloadLatestWhole()
 {
-    HRESULT  hr    = S_OK;
-    size_t   count = m_arena.GetCount();
+    HRESULT  hr       = S_OK;
+    size_t   count    = m_arena.GetCount();
+    bool     isEnding = m_isGroupEnding;
 
 
 
     CBRA (count > 0);
 
     hr = m_packQueue.GetCodec().ReloadLatest (m_arena.GetPacked (m_arena.FindGroupStart (count - 1)));
+    BAIL_OUT_IF (FAILED (hr) && isEnding, S_OK);
     CHR (hr);
 
     m_arena.RecountNewestGroup();
 
 Error:
+    //  A keyframe can't be a difference from a snapshot that wasn't unpacked.
+    if (FAILED (hr))
+    {
+        EndGroup();
+    }
+
     return hr;
 }
 

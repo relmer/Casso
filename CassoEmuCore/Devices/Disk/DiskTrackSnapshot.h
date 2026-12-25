@@ -1,8 +1,7 @@
 #pragma once
 
 #include "Pch.h"
-
-class DiskImage;
+#include "DiskImage.h"
 
 
 
@@ -18,9 +17,10 @@ class DiskImage;
 //  bits have not changed since, so a keyframe costs only the tracks the guest
 //  wrote (about 6.5 KB each) rather than the whole disk.
 //
-//  Restore puts the tracks, their lengths and dirty flags, the image dirty
-//  flag and the write-protect flags back, so stepping back across a guest
-//  write leaves the disk as it was at that position. It writes nothing to the
+//  Restore puts the tracks, their lengths, flux and dirty flags, the
+//  quarter-track map, the image dirty flag and the write-protect flags back.
+//  After a step back across a guest write, including one that added a slot,
+//  the disk is as it was at that position. Restore writes nothing to the
 //  host file; when the file is written is the store's business.
 //
 //  Buffers are immutable once captured and shared by reference count, so a
@@ -42,17 +42,25 @@ public:
     // which is how a keyframe avoids copying an unchanged track.
     bool     IsTrackSharedWith (int track, const DiskTrackSnapshot & other) const;
 
+    // Whether both have the same tracks, wherever their buffers are.
+    bool     HasSameTracks     (const DiskTrackSnapshot & other) const;
+
 private:
+    // flux is null for a bit track.
     struct Track
     {
         shared_ptr<const vector<Byte>>  bits;
+        shared_ptr<const FluxTrack>     flux;
         size_t                          bitCount   = 0;
         uint64_t                        generation = 0;
+        TrackKind                       kind       = TrackKind::Bits;
         bool                            dirty      = false;
     };
 
     uint64_t       m_imageId             = 0;
     vector<Track>  m_tracks;
+    vector<int>    m_quarterTrackMap;
+    vector<bool>   m_isWriteCenter;
     bool           m_loaded              = false;
     bool           m_dirty               = false;
     bool           m_imageWriteProtected = false;

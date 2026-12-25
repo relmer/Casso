@@ -247,6 +247,7 @@ void ShellToolbarEntries::BuildToolbar (PrinterStatusLed & printerLed)
 
 
 
+    m_chrome.m_mainMenu.GetCommands().SetHintFn ([this] (const std::wstring & text) { m_chrome.GetNotices().ShowHint (text); });
     m_chrome.m_mainMenu.GetCommands().BuildToolbar (m_chrome.m_toolbar, printerLed);
 
     m_volumeFlyout.SetSink ([this] (float volume01, bool muted)

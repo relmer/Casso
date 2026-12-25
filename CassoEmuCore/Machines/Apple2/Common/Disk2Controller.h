@@ -5,6 +5,7 @@
 #include "Core/MachineConfig.h"
 #include "Core/MemoryDevice.h"
 #include "Core/ObserverSlots.h"
+#include "Core/ThreadOwnership.h"
 #include "Core/IMachineState.h"
 #include "Debugger/IDiagnosticsProvider.h"
 #include "Machines/Apple2/Common/Disk2CardSequencer.h"
@@ -46,6 +47,12 @@ public:
     Disk2Controller (const Disk2Controller &)             = delete;
     Disk2Controller & operator= (const Disk2Controller &) = delete;
 
+    //  Which thread may use this controller: the disk store's, once the
+    //  builder wires it, so the drive and its disks change hands together.
+    //  Until then the controller checks a token of its own. The calling
+    //  thread must hold both the current token and the new one.
+    void  SetThreadOwnership (const ThreadOwnership & ownership);
+
     Byte  Read       (Word address) override;
     void  Write      (Word address, Byte value) override;
     bool  TryPeekIo  (Word address, Byte & value) override;
@@ -70,13 +77,13 @@ public:
     //  Sets the slot in the signals and in the address-mark watcher, which
     //  reports its marks through the same sinks. The one-argument form sets
     //  the panel's slot. Caller-owned; nullptr detaches.
-    void  SetEventSink (IDisk2EventSink * sink) noexcept { SetEventSink (ObserverSlot::Panel, sink); }
-    void  SetEventSink (ObserverSlot slot, IDisk2EventSink * sink) noexcept;
+    void  SetEventSink (IDisk2EventSink * sink) { SetEventSink (ObserverSlot::Panel, sink); }
+    void  SetEventSink (ObserverSlot slot, IDisk2EventSink * sink);
 
     // Apple //c IWM mode: the switches go to the IWM, whose two drives are
     // this controller's, read and written a cell at a time. Off by default,
     // for a Disk II card.
-    void  SetIwmMode (bool isIwm) { m_iwmMode = isIwm; }
+    void  SetIwmMode (bool isIwm) { ASSERT_THREAD_OWNERSHIP (*m_ownership); m_iwmMode = isIwm; }
     bool  IsIwmMode  () const     { return m_iwmMode; }
 
     //  A chain on the //c's or //c Plus's disk port. The port has the IWM,
@@ -94,8 +101,11 @@ public:
     // load at real speed. Clears the flag. It is polled once per slice, and a
     // load runs at Maximum while it is set.
     bool  ConsumeActivity     ()                       { bool was = m_hasActivity; m_hasActivity = false; return was; }
-    void  SetRealSpeed        (int drive, bool isOn)   { m_isRealSpeed[(size_t) std::clamp (drive, 0, kDriveCount - 1)] = isOn; }
+    void  SetRealSpeed        (int drive, bool isOn)   { ASSERT_THREAD_OWNERSHIP (*m_ownership); m_isRealSpeed[(size_t) std::clamp (drive, 0, kDriveCount - 1)] = isOn; }
     bool  IsRealSpeed         (int drive) const        { return m_isRealSpeed[(size_t) std::clamp (drive, 0, kDriveCount - 1)]; }
+
+    //  Whether the guest is partway through a write to the drive's disk.
+    bool  IsWriting           (int drive) const;
 
     int  GetSlot() const { return m_slot; }
 
@@ -172,6 +182,11 @@ private:
     Disk2Lines           m_lines    { m_drives, m_recorder, m_signals };
     Disk2CardSequencer   m_card     { m_lines, m_drives, m_signals, m_recorder, m_clock };
     Disk2IwmPort         m_iwmPort  { m_lines, m_drives, m_signals, m_recorder, m_clock };
+
+    //  The token checked at each guarded entry point: the controller's own
+    //  until SetThreadOwnership points it at the disk store's.
+    ThreadOwnership          m_ownOwnership;
+    const ThreadOwnership *  m_ownership = &m_ownOwnership;
 
     // The drive lag: a Disk II engine adds one sequencer clock every 62
     // cells read. Disk2IwmDriveBus lengthens an IWM read cell to match.

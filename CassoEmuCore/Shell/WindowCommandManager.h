@@ -31,7 +31,7 @@ enum class WindowCommandRoute
 };
 
 // What a machine restart command does: a reset or a reboot is posted to the
-// machine as it is, and the power cycle warning appears before a power cycle.
+// machine as it is, and a power cycle starts it fresh with a new history.
 enum class MachineRestart
 {
     None,

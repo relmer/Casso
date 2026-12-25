@@ -372,13 +372,13 @@ public:
         other = log;
 
         log.DropUnused (first);
-        Assert::IsFalse  (log.Has (kFork + 1));
+        Assert::IsFalse  (log.HasVersion (kFork + 1));
         Assert::AreEqual (0x11, GetFill (log, kBase + 1, 1));
         Assert::AreEqual (0x33, GetFill (log, kBase + 3, 1));
         Assert::AreEqual<size_t> (2, log.GetEntryCount(), L"the write before the first version is folded");
 
         other.DropUnused (second);
-        Assert::IsFalse  (other.Has (kBase + 3));
+        Assert::IsFalse  (other.HasVersion (kBase + 3));
         Assert::AreEqual (0x11, GetFill (other, kFork + 1, 1));
         Assert::AreEqual (0x77, GetFill (other, kFork + 1, 2));
         Assert::AreEqual<size_t> (0, other.GetEntryCount());
@@ -409,7 +409,7 @@ public:
         Assert::AreEqual (0x77, GetFill (log, kFork + 1, 3));
         Assert::AreEqual (0x77, GetFill (log, kFork * 2, 3));
         Assert::AreEqual (0x22, GetFill (log, kFork * 2, 2));
-        Assert::IsFalse  (log.Has (kFork + 2), L"a write no version needs");
+        Assert::IsFalse  (log.HasVersion (kFork + 2), L"a write no version needs");
     }
 
 
@@ -504,7 +504,7 @@ public:
         Assert::AreEqual (0xA1, GetFill (log, kFork * 2,     1), L"attached: not in the loaded state");
         Assert::AreEqual (0xA9, GetFill (log, kFork * 2,     9));
 
-        Assert::IsFalse  (log.Has (kBase + 4));
+        Assert::IsFalse  (log.HasVersion (kBase + 4));
         Assert::AreEqual (kFork * 2, log.GetLastVersion());
     }
 

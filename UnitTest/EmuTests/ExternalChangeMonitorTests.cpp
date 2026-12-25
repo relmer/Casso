@@ -1,15 +1,24 @@
 #include "Pch.h"
 
 #include "../EhmTestHelper.h"
+#include "Devices/Disk/DiskIoQueue.h"
 #include "Devices/Disk/MountedImageState.h"
 #include "Devices/Disk/Store/BayFileAccess.h"
+#include "Devices/Disk/Store/BayQuestionPoster.h"
+#include "Devices/Disk/Store/ChangeInbox.h"
 #include "Devices/Disk/Store/DiskBayTable.h"
+#include "Devices/Disk/Store/DiskFlusher.h"
 #include "Devices/Disk/Store/DiskStoreHooks.h"
 #include "Devices/Disk/Store/DiskStoreInterfaces.h"
 #include "Devices/Disk/Store/ExternalChangeMonitor.h"
+#include "Devices/Disk/Store/WriteEndQueue.h"
+#include "Machines/Apple2/Common/Disk2NibbleEngine.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/Nibblizer.h"
+#include "Machines/Apple2/Common/WozLoader.h"
 #include "FakeDiskFileIo.h"
+#include "NoFileWriteNotes.h"
+#include "GuestWriteFixtures.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -34,6 +43,7 @@ public:
     static constexpr int           kSlot      = 6;
     static constexpr int           kDrive     = 0;
     static constexpr const char *  kImagePath = "C:\\disks\\Work.dsk";
+    static constexpr const char *  kWozPath   = "C:\\disks\\Work.woz";
     static constexpr int64_t       kSettledMs = 60 * 1000;
 
 
@@ -43,11 +53,28 @@ public:
         vector<ChangeAction>  actions;
         vector<ChangeAuthor>  authors;
 
-        void CarryOutChangeAction (int, int, ChangeAction action, const vector<Byte> &, ChangeAuthor author) override
+        void CarryOutChangeAction (int, int, ChangeAction action, const vector<Byte> &, ChangeAuthor author,
+                                   const ImageIdentity &) override
         {
             actions.push_back (action);
             authors.push_back (author);
         }
+    };
+
+
+    struct NoRepoint : public IBayRepoint
+    {
+        HRESULT RepointBayToFile (int, int, const string &, const ImageIdentity &) override  { return S_OK; }
+    };
+
+
+    struct FakeDrive : public IDriveBlock
+    {
+        int  outs  = 0;
+        int  backs = 0;
+
+        void TakeOutOfDrive (int, int) override  { outs++; }
+        void PutBackInDrive (int, int) override  { backs++; }
     };
 
 
@@ -56,9 +83,17 @@ public:
         DiskStoreHooks         hooks;
         DiskBayTable           bays;
         BayFileAccess          files     { hooks };
+        NoRepoint              repoint;
+        ChangeInbox            inbox;
+        BayQuestionPoster      poster    { bays, hooks };
+        WriteEndQueue          writeEnds { bays, hooks };
+        NoFileWriteNotes       writeNotes;
+        DiskFlusher            flusher   { bays, hooks, files, inbox, poster, repoint, writeEnds, writeNotes };
         FakeActions            actions;
-        ExternalChangeMonitor  monitor   { bays, hooks, files, actions };
+        FakeDrive              drive;
+        ExternalChangeMonitor  monitor   { bays, hooks, files, flusher, inbox, poster, actions, drive, writeEnds };
         FakeDiskFileIo         fileIo;
+        InlineDiskIoQueue      ioQueue;
         int64_t                nowMs     = 1000;
         uint64_t               fileSize  = 100;
         int                    questions = 0;
@@ -66,6 +101,7 @@ public:
         Rig()
         {
             hooks.fileIo         = &fileIo;
+            hooks.ioQueue        = &ioQueue;
             hooks.clock          = [this] () { return nowMs; };
             hooks.identityReader = [this] (const string &) { return MakeIdentity (fileSize); };
             hooks.imageReader    = [] (const string &, vector<Byte> & out) -> HRESULT
@@ -206,7 +242,7 @@ public:
 
 
 
-        bay.sharedState.SetAskOutstanding (true);
+        bay.sharedState.GetQuestion().id = 1;
         rig.fileSize = 200;
         rig.monitor.NoteExternalChange (kImagePath, ExternalChangeIntent::ReloadInPlace);
         rig.nowMs += kSettledMs;
@@ -215,6 +251,37 @@ public:
 
         Assert::AreEqual ((size_t) 0, rig.actions.actions.size());
         Assert::IsTrue (bay.sharedState.GetPending().seen, L"the change waits behind the answer");
+    }
+
+
+    TEST_METHOD (ApplyPendingReload_WithGuestWrites_CopiesThemWithTheDiskOutOfTheDrive)
+    {
+        Rig        rig;
+        DiskBay  & bay          = rig.Mount();
+        int        outsAtWrite  = -1;
+        int        backsAtWrite = -1;
+
+
+
+        rig.hooks.flushSink = [&rig, &outsAtWrite, &backsAtWrite] (const string &, const vector<Byte> &)
+                              {
+                                  outsAtWrite  = rig.drive.outs;
+                                  backsAtWrite = rig.drive.backs;
+                                  return S_OK;
+                              };
+
+        bay.image->WriteBit (0, 0, static_cast<uint8_t> (bay.image->ReadBit (0, 0) ^ 1));
+        rig.fileSize = 200;
+        rig.monitor.NoteExternalChange (kImagePath, ExternalChangeIntent::ReloadInPlace);
+        rig.nowMs += kSettledMs;
+
+        rig.monitor.ApplyPendingReload();
+
+        Assert::AreEqual (1, outsAtWrite,     L"the disk is out of the drive at the write");
+        Assert::AreEqual (0, backsAtWrite);
+        Assert::AreEqual (1, rig.drive.backs, L"and back after it");
+        Assert::AreEqual ((size_t) 1, rig.actions.actions.size());
+        Assert::IsTrue   (rig.actions.actions[0] == ChangeAction::ReloadInPlace);
     }
 
 
@@ -233,6 +300,55 @@ public:
 
         Assert::AreEqual (1, rig.questions);
         Assert::AreEqual ((size_t) 0, rig.actions.actions.size(), L"nothing is done until it is answered");
+    }
+
+
+    //  A write to a flux track doesn't set the dirty bit until it ends. The
+    //  copy of the guest's version must have it.
+    TEST_METHOD (ApplyPendingReload_DuringAWriteToAnUnwrittenDisk_SavesACopyWithTheWrite)
+    {
+        for (int quarterTrack : { GuestWriteFixtures::kWozFluxQt, GuestWriteFixtures::kWozHalfQt })
+        {
+            Rig                             rig;
+            DiskBay                       & bay     = rig.Mount();
+            vector<Byte>                    woz     = GuestWriteFixtures::MakeFluxAndHalfTrackWoz (0xFF);
+            std::map<string, vector<Byte>>  written;
+            DiskImage                       ended;
+            DiskImage                       saved;
+            Disk2NibbleEngine               drive;
+            Disk2NibbleEngine               other;
+
+            rig.hooks.timestamp   = [] () { return (time_t) 1700000000; };
+            rig.hooks.imageReader = [] (const string &, vector<Byte> & out) -> HRESULT
+                                    {
+                                        out = GuestWriteFixtures::MakeFluxAndHalfTrackWoz (0xAA);
+                                        return S_OK;
+                                    };
+            rig.hooks.flushSink   = [&written] (const string & path, const vector<Byte> & bytes) -> HRESULT
+                                    {
+                                        written[path] = bytes;
+                                        return S_OK;
+                                    };
+
+            AssertSucceeded (WozLoader::Load (woz, ended));
+            GuestWriteFixtures::StartWrite (other, ended, quarterTrack);
+            other.SetWriteMode (false);
+
+            bay.image->LoadFromBytes (DiskFormat::Woz, woz, kWozPath);
+            bay.path   = kWozPath;
+            bay.format = DiskFormat::Woz;
+            Assert::IsFalse (bay.image->IsDirty());
+            GuestWriteFixtures::StartWrite (drive, *bay.image, quarterTrack);
+
+            rig.fileSize = 200;
+            rig.monitor.NoteExternalChange (kWozPath, ExternalChangeIntent::ReloadInPlace);
+            rig.nowMs += kSettledMs;
+            rig.monitor.ApplyPendingReload();
+
+            Assert::AreEqual ((size_t) 1, written.size(), L"the guest's version must be in a copy");
+            AssertSucceeded (WozLoader::Load (written.begin()->second, saved));
+            GuestWriteFixtures::AssertSameTracks (ended, saved);
+        }
     }
 
 

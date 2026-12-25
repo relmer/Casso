@@ -8,6 +8,7 @@
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/ScsiHardDisk.h"
 #include "EmuTests/FakeDiskFileIo.h"
+#include "Machines/Apple2/Common/ScanlineSwitchTable.h"
 #include "Shell/ScratchMachineRenderer.h"
 #include "Shell/ScratchReplayMachine.h"
 #include "Video/MachineFrameRenderer.h"
@@ -69,6 +70,49 @@ public:
     }
 
 
+    //  Text at the top of the screen and lo-res from partway down.
+    TEST_METHOD (TheScratchMachineDrawsASplitScreen)
+    {
+        constexpr uint32_t      kSplitCycle = 100 * VideoTiming::kCyclesPerScanline;
+        constexpr uint64_t      kAfterSplit = 60  * VideoTiming::kCyclesPerScanline;
+
+        TestMachine             machine ("Apple2e");
+        ScratchMachineRenderer  scratch;
+        StateWriter             writer;
+        std::vector<Byte>       state;
+        std::vector<uint32_t>   expected;
+        std::vector<uint32_t>   actual;
+        uint32_t                cycle   = 0;
+        int                     width   = 0;
+        int                     height  = 0;
+        HRESULT                 hr      = S_OK;
+
+
+
+        Snapshot (machine, state);
+
+        cycle = machine.GetVideoTiming()->GetCycleInFrame();
+        machine.GetRunner().RunCycles ((VideoTiming::kCyclesPerFrame + kSplitCycle - cycle) % VideoTiming::kCyclesPerFrame);
+        machine.GetMemoryBus().WriteByte (0xC050, 0);
+        machine.GetRunner().RunCycles (kAfterSplit);
+
+        hr = machine.GetStateStream().SaveState (writer);
+        AssertSucceeded (hr, L"SaveState");
+        state = writer.GetBytes();
+
+        hr = MachineFrameRenderer::Render (machine, machine.GetBuilder(), true, expected);
+        AssertSucceeded (hr, L"the machine's picture");
+        Assert::IsFalse (machine.GetScanlineSwitches().IsUniform(), L"the screen is split");
+
+        scratch.SetMachine (machine.GetConfig(), machine.GetCurrentMachineName());
+
+        hr = scratch.Render (state, actual, width, height);
+        AssertSucceeded (hr, L"the scratch machine's picture");
+
+        Assert::IsTrue (actual == expected, L"the same picture, pixel for pixel");
+    }
+
+
     TEST_METHOD (ASnapshotOfAnotherMachineIsRefused)
     {
         TestMachine             machine ("Apple2e");
@@ -90,6 +134,40 @@ public:
 
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), hr, L"another machine's state is not drawn");
         Assert::AreEqual (0, width, L"and no picture is claimed");
+    }
+
+
+    //  The renderer's scratch machine belongs to the thread drawing with it,
+    //  so the next picture on another thread takes its disks over rather than
+    //  touching a store the last thread still holds.
+    TEST_METHOD (ARendererReusedOnAnotherThreadTakesItsDisksWithIt)
+    {
+        TestMachine             machine  ("Apple2e");
+        ScratchMachineRenderer  scratch;
+        std::vector<Byte>       state;
+        std::vector<uint32_t>   first;
+        std::vector<uint32_t>   second;
+        int                     width    = 0;
+        int                     height   = 0;
+        HRESULT                 hr       = S_OK;
+        HRESULT                 hrWorker = E_FAIL;
+
+
+
+        Snapshot (machine, state);
+
+        scratch.SetMachine (machine.GetConfig(), machine.GetCurrentMachineName());
+
+        {
+            std::thread  worker ([&] { hrWorker = scratch.Render (state, first, width, height); });
+
+            worker.join();
+        }
+
+        AssertSucceeded (hrWorker, L"Render on the worker thread");
+
+        hr = scratch.Render (state, second, width, height);
+        AssertSucceeded (hr, L"Render on the test thread");
     }
 
 

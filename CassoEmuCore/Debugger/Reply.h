@@ -100,9 +100,12 @@ enum class SymbolTableId
 };
 
 // Lines with no other structure: ECHO, PRINT, a script's collected output.
+// isHistoryDiscarded is for a command that ended the history after a point in
+// the past, and one of the lines is about it too.
 struct MessageData
 {
     std::vector<std::string>  lines;
+    bool                      isHistoryDiscarded = false;
 };
 
 // BPLOGS: the messages logging breakpoints wrote, oldest first; none is an
@@ -221,6 +224,9 @@ struct BreakpointListData
     //  A BPV scanline break, first and last line. The session has it, not a
     //  table, so it has no id.
     std::optional<std::pair<uint32_t, uint32_t>>  videoBreak;
+
+    //  A BPBEAM break, its scanline and cycle in the line, with no id either.
+    std::optional<std::pair<uint32_t, uint32_t>>  beamBreak;
 };
 
 //  A BASIC watch has its variable's name, and its value as PRINT writes it,

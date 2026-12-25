@@ -10,6 +10,48 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CheckFork
+//
+//  Fails when the group before position can't be unpacked, since a keyframe
+//  taken after a fork there would be a difference from it. No keyframe moves.
+//  That group ends, so a second fork there succeeds, and the next keyframe
+//  begins a group.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT KeyframeStore::CheckFork (uint64_t position)
+{
+    HRESULT  hr      = S_OK;
+    size_t   newest  = 0;
+    bool     isFound = false;
+
+
+
+    hr = WaitForPending();
+    CHR (hr);
+
+    isFound = position > 0 && m_arena.TryFindByPosition (position - 1, newest);
+    BAIL_OUT_IF (!isFound || m_isGroupEnding, S_OK);
+
+    hr = m_packQueue.GetCodec().CheckWhole (m_arena.GetPacked (m_arena.FindGroupStart (newest)));
+
+    if (FAILED (hr))
+    {
+        EndGroup();
+    }
+
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Fork
 //
 //  The keyframes at and after position, and the journal's records from

@@ -119,6 +119,8 @@ public:
     //  after a cut, dropped. The arena has the branches left behind.
     static constexpr size_t  kMaxBranches = KeyframeArena::kMaxBranches;
 
+    //  CheckFork fails, with no keyframe moved, when a fork at position would.
+    HRESULT   CheckFork               (uint64_t position);
     HRESULT   Fork                    (uint64_t position, uint64_t cycle, InputJournal & journal, size_t journalIndex);
     HRESULT   SwitchTo                (uint32_t branchId, InputJournal & journal);
     void      DropBranchesForkedAfter (uint64_t position) { m_arena.DropBranchesForkedAfter (position); }
