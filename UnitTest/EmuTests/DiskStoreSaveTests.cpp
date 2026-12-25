@@ -27,7 +27,7 @@ public:
     {
         DiskImageStore  store;
         FakeDiskFileIo  io;
-        DiskImageStore  reloaded;
+        auto            reloaded = make_unique<DiskImageStore>();
         string          copyPath = "Q:/casso-no-such-root/image.recovered.woz";
         int             spin     = 0;
 
@@ -51,8 +51,8 @@ public:
         AssertFailed (store.GetFlusher().FlushAll());
 
         Assert::AreEqual (size_t (1), CountRecoveryFiles (io), L"a guest write replaces it");
-        AssertSucceeded (reloaded.MountFromBytes (kSlot, kDrive, copyPath, DiskFormat::Woz, io.files[copyPath]));
-        Assert::AreEqual (Byte (1), reloaded.GetImage (kSlot, kDrive)->ReadBit (10, 0), L"and the copy has the new bit");
+        AssertSucceeded (reloaded->MountFromBytes (kSlot, kDrive, copyPath, DiskFormat::Woz, io.files[copyPath]));
+        Assert::AreEqual (Byte (1), reloaded->GetImage (kSlot, kDrive)->ReadBit (10, 0), L"and the copy has the new bit");
     }
 
 
@@ -325,8 +325,8 @@ public:
         DiskImageStore  store;
         FakeDiskFileIo  io;
         AskRecorder     asks;
-        DiskImageStore  reloaded;
-        string          wozPath = "Q:/casso-no-such-root/chosen.woz";
+        auto            reloaded = make_unique<DiskImageStore>();
+        string          wozPath  = "Q:/casso-no-such-root/chosen.woz";
 
 
 
@@ -354,8 +354,8 @@ public:
         Assert::IsFalse (store.IsMounted (kSlot, kDrive), L"the answer finishes the eject");
         Assert::IsFalse (io.files.contains ("Q:/casso-no-such-root/chosen.dsk"), L"no .dsk is written");
         Assert::IsTrue  (io.files.contains (wozPath), L"the changes are in a WOZ copy at the chosen name");
-        AssertSucceeded (reloaded.MountFromBytes (kSlot, kDrive, wozPath, DiskFormat::Woz, io.files[wozPath]));
-        Assert::AreEqual (Byte (1), reloaded.GetImage (kSlot, kDrive)->ReadBit (10, 0), L"with the guest's write");
+        AssertSucceeded (reloaded->MountFromBytes (kSlot, kDrive, wozPath, DiskFormat::Woz, io.files[wozPath]));
+        Assert::AreEqual (Byte (1), reloaded->GetImage (kSlot, kDrive)->ReadBit (10, 0), L"with the guest's write");
     }
 
 
@@ -657,7 +657,7 @@ public:
         // that buffer holds zeros exactly where the unreadable track was, so it
         // would discard the very content the refusal existed to protect.
         DiskImageStore  store;
-        DiskImageStore  reloaded;
+        auto            reloaded         = make_unique<DiskImageStore>();
         vector<Byte>    recoveryBytes;
         vector<Byte>    originalTrackBits;
         size_t          originalBitCount = 0;
@@ -685,11 +685,11 @@ public:
 
         Assert::IsTrue (recoveryBytes.size() > 0, L"a recovery image must have been produced");
 
-        AssertSucceeded (reloaded.MountFromBytes (kSlot, kDrive, "C:\\disks\\Session.recovered.woz",
+        AssertSucceeded (reloaded->MountFromBytes (kSlot, kDrive, "C:\\disks\\Session.recovered.woz",
                                                   DiskFormat::Woz, recoveryBytes));
 
         {
-            DiskImage *  after     = reloaded.GetImage (kSlot, kDrive);
+            DiskImage *  after     = reloaded->GetImage (kSlot, kDrive);
             size_t       bit       = 0;
             bool         identical = after->GetTrackBitCount (kTrack) == originalBitCount;
 

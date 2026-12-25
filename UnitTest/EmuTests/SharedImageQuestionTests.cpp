@@ -340,14 +340,14 @@ public:
         //  track, so what each fill looks like there is measured rather than
         //  written down.
         {
-            SharedImageRig  reference;
+            auto  reference = std::make_unique<SharedImageRig>();
 
-            reference.WriteImage (kImagePath, 0x33);
-            AssertSucceeded (reference.store.Mount (kSlot, kDrive, kImagePath));
+            reference->WriteImage (kImagePath, 0x33);
+            AssertSucceeded (reference->store.Mount (kSlot, kDrive, kImagePath));
 
             OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::ReloadInPlace, "");
 
-            Assert::AreEqual ((int) SharedImageRig::FirstTrackByte (reference.store),
+            Assert::AreEqual ((int) SharedImageRig::FirstTrackByte (reference->store),
                               (int) SharedImageRig::FirstTrackByte (rig.store),
                               L"the answer takes up whatever is on disk when it comes");
         }
