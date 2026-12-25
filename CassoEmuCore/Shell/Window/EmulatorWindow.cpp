@@ -7,6 +7,7 @@
 #include "Core/ThreadName.h"
 
 #include "Shell/EmulatorShell.h"
+#include "Shell/CpuCommandDispatcher.h"
 #include "Devices/Disk/DriveStatus.h"
 #include "Shell/ShellDebugger.h"
 #include "Shell/WindowCommandManager.h"
@@ -1029,6 +1030,7 @@ int EmulatorShell::RunMessageLoop()
     // when no frame runs, so it is pumped from the CPU manager's service tick.
     m_cpuManager.SetServiceFunction ([this] { ServiceCpuThread(); });
     m_cpuManager.SetCommandGate     ([this] (WORD id, const std::string & payload) { return m_debugger->GetDivergence().AllowCommand (id, payload); });
+    m_cpuManager.SetStopFilter      (CpuCommandDispatcher::IsRunAtStop);
 
     // The disk store's token moves off the CPU thread while an update
     // installer's hold lasts, so the window thread can save the disks, and
@@ -1046,7 +1048,7 @@ int EmulatorShell::RunMessageLoop()
 
     hr = m_cpuManager.Start (
         [this] { OnCpuThreadStart(); },
-        [this] (const EmulatorCommand & cmd) { DispatchCpuCommand (cmd); },
+        [this] (const EmulatorCommand & cmd) { RunQueuedCommand (cmd); },
         [this] { RunCpuThreadFrame(); },
         [this] { OnCpuThreadStop(); });
     CHRA (hr);

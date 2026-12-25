@@ -47,31 +47,30 @@ void WriteEndQueue::Run (int slot, int drive, Action action)
 //
 //  WriteEndQueue::RunReady
 //
-//  An action can add another, so the list is taken before any of them runs.
+//  An action can add another, or start a bypass that runs the ones after it,
+//  so each is taken off the list before it runs and the search starts over.
 //  A replay runs what already happened, so nothing new happens during one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void WriteEndQueue::RunReady()
 {
-    vector<Waiting>  waiting;
+    bool  isRun = true;
 
 
 
-    if (!m_bays.IsReplaying() && !m_isBehindLive)
+    while (isRun && !m_bays.IsReplaying() && !m_isBehindLive)
     {
-        waiting.swap (m_waiting);
-    }
+        auto  next = std::ranges::find_if (m_waiting, [this] (const Waiting & waiting) { return !IsWriting (waiting.slot, waiting.drive); });
 
-    for (Waiting & next : waiting)
-    {
-        if (IsWriting (next.slot, next.drive))
+        isRun = next != m_waiting.end();
+
+        if (isRun)
         {
-            m_waiting.push_back (std::move (next));
-        }
-        else
-        {
-            next.action();
+            Action  action = std::move (next->action);
+
+            m_waiting.erase (next);
+            action();
         }
     }
 }

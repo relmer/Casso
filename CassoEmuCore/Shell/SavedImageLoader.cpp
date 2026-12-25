@@ -223,6 +223,7 @@ void SavedImageLoader::Finish (std::vector<RestoredImage> & outRestored)
     outRestored.clear();
 
     m_storage.VisitImageDrives ([] (ISavedImageDrive & drive, bool, int, int) { drive.CommitRestore(); });
+    m_storage.NoteAllImagesChanged();
 
     for (size_t i = 0; i < m_images.size(); i++)
     {

@@ -31,7 +31,8 @@ class StateSaveProgress;
 //  writes the first file didn't, and is empty otherwise. `isInDrive` is false
 //  for a disk that another one replaces. `isMixed` is true for a disk that
 //  couldn't be read whole before the change, so some of its blocks can be the
-//  changed file's.
+//  changed file's. `imageId` is MachineStorage::GetImageId's number for the
+//  disk that a question is about.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -64,6 +65,7 @@ struct RestoredImage
     bool               isInDrive  = true;
     bool               isMixed    = false;
     bool               isCut      = true;     // for FileNewer: a replay failed
+    uint64_t           imageId    = 0;
 };
 
 

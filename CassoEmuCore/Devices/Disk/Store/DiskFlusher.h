@@ -256,10 +256,8 @@ public:
     //  case the eject continues only after its answer.
     bool     AskBeforeEject       (Entry & entry, const FlushOutcome & outcome);
 
-    //  Writes the bay's image as WOZ at `path` with a .woz extension, and
-    //  makes it the bay's recovery copy, marked as reported. The bay stays on
-    //  its file, whose format cannot change.
-    HRESULT  WriteWozCopy         (Entry & entry, const string & path, string & outPath);
+    //  Writes the bay's image as WOZ at `path` with a .woz extension.
+    HRESULT  WriteWozCopy         (Entry & entry, const string & path, vector<Byte> & outBytes, string & outPath);
 
     //  A Save as answer: a native copy at `savePath`, with the bay moved onto
     //  it, or a WOZ copy when the image does not serialize natively. The path

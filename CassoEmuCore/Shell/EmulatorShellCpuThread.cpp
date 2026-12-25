@@ -258,6 +258,30 @@ void EmulatorShell::StopHistoryAtExit()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  RunQueuedCommand
+//
+//  The notices of a debugger client's command aren't collected, because the
+//  exit report is a box.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::RunQueuedCommand (const EmulatorCommand & cmd)
+{
+    bool  isAtStop = !m_cpuManager.IsRunning() && !cmd.isUnattended && CpuCommandDispatcher::IsRunAtStop (cmd.id);
+
+
+
+    SetCollectingNotices (isAtStop);
+    DispatchCpuCommand   (cmd);
+    SetCollectingNotices (false);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DispatchCpuCommand
 //
 //  Invoked by CpuManager once per drained EmulatorCommand, on the CPU

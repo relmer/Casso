@@ -310,14 +310,16 @@ bool DiskFlusher::RescueOnTheWayOut (Entry & entry, const string & original, boo
 //  DiskFlusher::WriteRescuedDisk
 //
 //  Writes the disk to the file the user picked at exit. This fails for the
-//  file of a disk in another drive, as in SaveAnswerCopy.
+//  file of a disk in another drive, as in SaveAnswerCopy. The bay moves onto
+//  the file, so the next launch opens it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT DiskFlusher::WriteRescuedDisk (Entry & entry, const string & chosen)
 {
     HRESULT       hr         = S_OK;
-    string        written;
+    HRESULT       hrRepoint  = S_OK;
+    string        written    = chosen;
     bool          isNative   = false;
     int           otherSlot  = -1;
     int           otherDrive = -1;
@@ -337,15 +339,21 @@ HRESULT DiskFlusher::WriteRescuedDisk (Entry & entry, const string & chosen)
     {
         hr = CommitFile (chosen, held, CommitMode::Replace);
         CHR (hr);
-
-        entry.image->MarkSaved (held);
-        entry.sharedState.SetOnlyInMemory (false);
     }
     else
     {
-        hr = WriteWozCopy (entry, chosen, written);
+        hr = WriteWozCopy (entry, chosen, held, written);
         CHR (hr);
+
+        entry.image->ConvertToWoz();
     }
+
+    entry.image->MarkSaved (held);
+    entry.sharedState.SetOnlyInMemory (false);
+    entry.sharedState.SetPreservedPath (string());
+
+    hrRepoint = m_repoint.RepointBayToFile (entry.slot, entry.drive, written, m_files.ReadIdentity (written));
+    IGNORE_RETURN_VALUE (hrRepoint, S_OK);
 
 Error:
     return hr;
@@ -405,29 +413,23 @@ bool DiskFlusher::AskBeforeEject (Entry & entry, const FlushOutcome & outcome)
 //  file with that format's extension would misstate its contents. Another
 //  file at the .woz name is not replaced; see DiskFileOps::CommitWozCopy.
 //
-//  IT BECOMES THE RECOVERY COPY, marked as reported, because the user chose
-//  where it went. The bay stays on its file, and at a later save that cannot
-//  be stored either, this copy is current and nothing is written.
+//  outBytes and outPath are the file's contents and its path.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT DiskFlusher::WriteWozCopy (Entry & entry, const string & path, string & outPath)
+HRESULT DiskFlusher::WriteWozCopy (Entry & entry, const string & path, vector<Byte> & outBytes, string & outPath)
 {
-    HRESULT       hr = S_OK;
-    vector<Byte>  wozBytes;
+    HRESULT  hr = S_OK;
 
 
 
     outPath = fs::path (path).replace_extension (".woz").string();
 
-    hr = WozLoader::Serialize (*entry.image, wozBytes);
+    hr = WozLoader::Serialize (*entry.image, outBytes);
     CHR (hr);
 
-    hr = m_files.GetFileOps().CommitWozCopy (path, wozBytes, outPath);
+    hr = m_files.GetFileOps().CommitWozCopy (path, outBytes, outPath);
     CHR (hr);
-
-    entry.sharedState.SetRecovery (outPath, entry.image->GetImageId(), entry.image->GetTrackGenerations(), m_files.ReadIdentity (outPath));
-    entry.sharedState.MarkSaveFailureReported (outPath);
 
 Error:
     return hr;

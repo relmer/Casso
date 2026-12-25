@@ -225,6 +225,35 @@ public:
     }
 
 
+    //  Two changes are on the list when a write ends, and the first one starts
+    //  a bypass, as a save does. The second one runs at the bypass's start.
+    TEST_METHOD (ABypassInAWaitingActionRunsTheActionsAfterIt)
+    {
+        Rig            rig;
+        bool           isWriting = true;
+        vector<string> order;
+
+
+
+        rig.hooks.isDriveWriting = [&isWriting] (int, int) { return isWriting; };
+
+        rig.writeEnds.Run (kSlot, kDrive, [&]
+        {
+            WriteEndBypass  bypass (rig.writeEnds, kSlot, kDrive);
+
+            order.push_back ("save");
+        });
+
+        rig.writeEnds.Run (kSlot, kDrive, [&] { order.push_back ("protect"); });
+        Assert::IsTrue (order.empty());
+
+        isWriting = false;
+        rig.writeEnds.RunReady();
+
+        Assert::IsTrue (order == vector<string> { "protect", "save" });
+    }
+
+
     TEST_METHOD (FlushAll_WritesEveryDirtyBay)
     {
         Rig        rig;

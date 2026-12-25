@@ -169,6 +169,10 @@ public:
     //  II card or a 3.5-inch drive there.
     static bool  TryGetJournalInput (const EmulatorCommand & cmd, InputRecord & input, const MachineStorage * storage = nullptr);
 
+    //  Whether the command runs when Casso closes with it in the queue: the
+    //  user's answer about a disk, or a save to a file the user picked.
+    static bool  IsRunAtStop (WORD id);
+
     //  The reverse commands with an argument.
     static bool  IsSeek (ReverseCommand command);
 
