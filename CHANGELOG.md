@@ -59,8 +59,6 @@ Entries before versioning was introduced use dates only.
 
 #### Casso
 
-- Decline a `LOADSTATE` from the debugger console or a debugger client while
-  the machine is rewound.
 - Press a dialog button's letter to choose it, without Alt, in a dialog with
   no text box.
 

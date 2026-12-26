@@ -359,9 +359,8 @@ public:
 
 
     //  LOADSTATE from the console or a client.
-    TEST_METHOD (ALoadCommandBehindLiveIsDeclinedWithNoQuestion)
+    TEST_METHOD (ALoadCommandBehindLiveIsQueued)
     {
-        int                                   questions  = 0;
         InMemoryPipeTransport                 transport;
         InMemoryFileSystem                    files;
         std::unique_ptr<MenuShell>            menuShell  = std::make_unique<MenuShell>();
@@ -380,14 +379,11 @@ public:
         AssertSucceeded (controller->Open(), L"the debugger opens");
         shell.GetDebugger().AttachDebugger (std::move (controller));
 
-        CountQuestions (shell, questions);
         reply = debugger->GetSession().ExecuteLine ("LOADSTATE game.cassostate", CommandMode::AppleWin);
 
-        Assert::IsTrue   (reply.status == CommandStatus::Error);
-        Assert::AreEqual (std::string (DivergenceGate::kpszLoadDeclined), reply.error.detail);
+        Assert::IsTrue   (reply.status == CommandStatus::Ok);
         Assert::AreEqual (0, shell.dialogs);
-        Assert::AreEqual (0, questions);
-        Assert::IsFalse  (shell.GetCpuManager().HasPendingCommands(), L"no command is queued");
+        Assert::IsTrue   (shell.GetCpuManager().HasPendingCommands(), L"the load is queued");
 
         AssertNothingChanged (rig);
         shell.GetDebugger().CloseDebugger();

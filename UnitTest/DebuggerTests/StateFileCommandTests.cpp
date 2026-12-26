@@ -101,7 +101,7 @@ namespace DebuggerTests
 
 
 
-        //  A load the host declines with a reason, such as behind live.
+        //  A load the host declines with a reason.
         TEST_METHOD (ADeclinedLoadHasTheReasonInItsReply)
         {
             MockDebugTarget            target;
@@ -216,7 +216,7 @@ namespace DebuggerTests
 
 
             Assert::IsTrue   (CommandModeHelp::TryDescribe (CommandMode::AppleWin, "LOADSTATE", line));
-            Assert::AreEqual (std::string ("LOADSTATE file: Replace the whole machine, disks included, with one a state file holds. LOADSTATE is declined while the machine is rewound. Go live first"), line);
+            Assert::AreEqual (std::string ("LOADSTATE file: Replace the whole machine, disks included, with the one in a state file"), line);
         }
     };
 }

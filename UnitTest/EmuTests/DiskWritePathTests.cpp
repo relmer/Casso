@@ -1639,56 +1639,35 @@ public:
     }
 
 
-    //  A state load from the debugger's console or a client behind live changes
-    //  nothing. The File menu's load, posted after a yes to its question, goes
-    //  ahead.
-    TEST_METHOD (BehindLive_ADebuggersStateLoadIsDeclined)
+    //  A state load behind live, from the File menu or the debugger's console
+    //  and from a client, goes ahead with no dialog. The newest write is in the
+    //  disk's file.
+    TEST_METHOD (BehindLive_AStateLoadGoesAhead)
     {
-        static constexpr struct
-        {
-            bool  isUnattended;
-            bool  isFromDebugger;
-        } kSources[] = { { false, true }, { true, true }, { false, false } };
-
-
-
-        for (const auto & source : kSources)
+        for (bool isUnattended : { false, true })
         {
             ScopedNoticeCapture  notices;
             ShellRig             rig;
             EmulatorCommand      command;
             MachineStateError    error;
             std::vector<Byte>    written;
-            uint64_t             position = 0;
-            bool                 isLoaded = !source.isFromDebugger;
 
 
 
             AssertSucceeded (MachineStateFile::Build (rig.shell->GetMachine(), rig.shell->state, error), L"Build");
 
             StepBehindASavedWrite (rig);
-            written  = rig.file;
-            position = rig.shell->GetMachine().GetRunner().GetPosition();
+            written = rig.file;
 
-            command.id             = IDM_FILE_LOAD_STATE;
-            command.isUnattended   = source.isUnattended;
-            command.isFromDebugger = source.isFromDebugger;
+            command.id           = IDM_FILE_LOAD_STATE;
+            command.isUnattended = isUnattended;
             rig.shell->DispatchCpuCommand (command);
 
-            Assert::AreEqual (isLoaded ? 1 : 0, rig.shell->loads);
+            Assert::AreEqual (1, rig.shell->loads);
+            AssertSucceeded  (rig.shell->hrLoad, L"LoadMachineStateBytes");
             Assert::IsTrue   (rig.file == written, L"the disk's file has the newest write");
-            Assert::AreEqual (!isLoaded, rig.shell->GetDebugger().GetHistory().IsBehindLive());
+            Assert::IsFalse  (rig.shell->GetDebugger().GetHistory().IsBehindLive());
             Assert::AreEqual (0, ScopedNoticeCapture::s_count, L"no dialog");
-
-            if (!isLoaded)
-            {
-                Assert::AreEqual (position, rig.shell->GetMachine().GetRunner().GetPosition());
-
-                rig.shell->GetDebugger().GetHistory().RunCommand (ReverseCommand::GoLive, 0);
-                rig.shell->DispatchCpuCommand (command);
-                Assert::AreEqual (1, rig.shell->loads, L"at live the load goes ahead");
-                AssertSucceeded  (rig.shell->hrLoad, L"LoadMachineStateBytes");
-            }
         }
     }
 
