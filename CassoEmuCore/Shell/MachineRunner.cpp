@@ -4,7 +4,7 @@
 #include "Debugger/DebugHook.h"
 #include "Debugger/Reverse/HeldInputWatch.h"
 #include "Debugger/Reverse/HistoryRecorder.h"
-#include "Devices/Acia6551.h"
+#include "Devices/ISerialChannel.h"
 #include "Devices/Floppy35/DeviceCpu.h"
 #include "Devices/Floppy35/ICatchUpDevice.h"
 #include "Machines/Apple2/Apple2e/Apple2eKeyboard.h"
@@ -320,9 +320,9 @@ __forceinline Byte MachineRunner::FinishStep()
         mockingboard->Tick (cycles);
     }
 
-    for (Acia6551 * acia : refs.serialChips)
+    for (ISerialChannel * port : refs.serialChips)
     {
-        acia->Tick (cycles);
+        port->Tick (cycles);
     }
 
     m_connectors.Tick (cycles);

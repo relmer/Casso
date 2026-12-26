@@ -74,10 +74,10 @@ struct MachineRefs
     // the //e the CxxxRomRouter calls it.
     class ExpansionRomBus *       expansionRomBus  = nullptr;
 
-    // Every 6551 the machine has, the //c's built-in ports and any Super
-    // Serial Card's, ticked once per instruction so their character timing
+    // Every serial port the machine has, the //c's built-in ports and any
+    // Super Serial Card's, ticked once per instruction so their character timing
     // follows the CPU clock.
-    std::vector<class Acia6551 *> serialChips;
+    std::vector<class ISerialChannel *> serialChips;
 
     // Every Mockingboard in a slot. `mockingboard` is the first of them.
     std::vector<class MockingboardCard *>         mockingboards;

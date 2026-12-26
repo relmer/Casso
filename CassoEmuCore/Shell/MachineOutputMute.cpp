@@ -2,7 +2,7 @@
 
 #include "Shell/MachineOutputMute.h"
 #include "Audio/IDriveAudioSink.h"
-#include "Devices/Acia6551.h"
+#include "Devices/ISerialChannel.h"
 #include "Machines/Apple2/Common/AppleSpeaker.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/PrinterCard.h"
@@ -57,9 +57,9 @@ void MachineOutputMute::SetMuted (bool isSoundMuted, bool isPrinterMuted)
 
     m_isPrinterMuted = isPrinterMuted;
 
-    for (Acia6551 * acia : refs.serialChips)
+    for (ISerialChannel * port : refs.serialChips)
     {
-        acia->SetOutputMuted (isPrinterMuted);
+        port->SetOutputMuted (isPrinterMuted);
     }
 
     if (isSoundMuted == m_isSoundMuted)

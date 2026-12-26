@@ -104,7 +104,7 @@ public:
 
         Wizard::FollowSteps (rig, steps);
         AssertConnectionEndsReady (rig);
-        Assert::AreEqual (isDsrOff, (rig.line.GetChip()->GetStatus() & Acia6551::kStatusDsr) != 0, L"the port's DSR input");
+        Assert::AreEqual (isDsrOff, (dynamic_cast<Acia6551 *> (rig.line.GetChip())->GetStatus() & Acia6551::kStatusDsr) != 0, L"the port's DSR input");
     }
 
 

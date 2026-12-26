@@ -1,7 +1,7 @@
 #include "Pch.h"
 
 #include "Shell/MachineObserverWiring.h"
-#include "Devices/Acia6551.h"
+#include "Devices/ISerialChannel.h"
 #include "Devices/BlockDevice/IBlockDeviceEventSink.h"
 #include "Devices/Floppy35/IFloppy35EventSink.h"
 #include "Machines/Apple2/Apple2e/Apple2eSoftSwitchBank.h"
@@ -92,9 +92,9 @@ void MachineObserverWiring::AttachCommEventSink (ICommEventSink * sink)
 {
     m_commSink = sink;
 
-    for (Acia6551 * acia : m_parts.refs.serialChips)
+    for (ISerialChannel * port : m_parts.refs.serialChips)
     {
-        acia->SetCommEventSink (sink);
+        port->SetCommEventSink (sink);
     }
 
     if (m_parts.refs.uthernet != nullptr)

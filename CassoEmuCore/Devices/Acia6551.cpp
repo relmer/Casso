@@ -426,10 +426,10 @@ void Acia6551::EnqueueLoopedBackByte (Byte value)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Acia6551::SetInputJournal (InputJournal * journal, uint16_t chipIndex)
+void Acia6551::SetInputJournal (InputJournal * journal, uint16_t portIndex)
 {
     m_inputJournal = journal;
-    m_chipIndex    = chipIndex;
+    m_portIndex    = portIndex;
 }
 
 
@@ -447,7 +447,7 @@ void Acia6551::SetInputJournal (InputJournal * journal, uint16_t chipIndex)
 
 bool Acia6551::ApplyInput (const InputRecord & record)
 {
-    bool  isApplied = record.kind == InputKind::AciaByte && record.detail == m_chipIndex;
+    bool  isApplied = record.kind == InputKind::AciaByte && record.detail == m_portIndex;
 
 
 
@@ -601,7 +601,7 @@ void Acia6551::TakeHostBytes (uint32_t cycles)
 
         if (m_inputJournal != nullptr)
         {
-            m_inputJournal->RecordObserved (m_inputJournal->GetCycle() - cycles, InputKind::AciaByte, value, m_chipIndex, 0);
+            m_inputJournal->RecordObserved (m_inputJournal->GetCycle() - cycles, InputKind::AciaByte, value, m_portIndex, 0);
         }
     }
 }

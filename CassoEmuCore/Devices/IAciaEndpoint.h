@@ -10,17 +10,17 @@
 //
 //  IAciaEndpoint
 //
-//  Whatever is plugged into a 6551's serial connector: a host file, a
+//  Whatever is plugged into a serial chip's connector: a host file, a
 //  loopback plug, or, from the Apple II link, a socket or a COM port.
 //
-//  The 6551 calls these on the emulation thread. An endpoint that forwards
+//  The chip calls these on the emulation thread. An endpoint that forwards
 //  to another thread copies what it is passed and returns at once.
 //
-//  Bytes travel the other way through Acia6551::EnqueueReceivedBytes, and
-//  the modem inputs through Acia6551::SetModemInputs; both are safe from any
-//  thread.
+//  Bytes travel the other way through ISerialChannel::EnqueueReceivedBytes,
+//  and the modem inputs through ISerialChannel::SetModemInputs; both are safe
+//  from any thread.
 //
-//  Endpoints are caller-owned; the ACIA never deletes its endpoint.
+//  Endpoints are caller-owned; the chip never deletes its endpoint.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

@@ -3592,6 +3592,7 @@
     <ClInclude Include="Machines\Apple2\Common\MockingboardAudioSource.h" />
     <ClInclude Include="Machines\Apple2\Common\MockingboardCard.h" />
     <ClInclude Include="Devices\IAciaEndpoint.h" />
+    <ClInclude Include="Devices\ISerialChannel.h" />
     <ClInclude Include="Devices\SerialByteQueue.h" />
     <ClInclude Include="Machines\Apple2\Common\Disk2Controller.h" />
     <ClInclude Include="Machines\Apple2\Common\Disk2IwmPort.h" />

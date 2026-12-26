@@ -1,7 +1,7 @@
 #include "Pch.h"
 
 #include "AciaEndpoints.h"
-#include "Acia6551.h"
+#include "ISerialChannel.h"
 #include "Devices/Printer/PrinterByteRing.h"
 
 
@@ -16,9 +16,9 @@
 
 void AciaLoopbackEndpoint::OnByteTransmitted (Byte value)
 {
-    if (m_acia != nullptr)
+    if (m_port != nullptr)
     {
-        m_acia->EnqueueLoopedBackByte (value);
+        m_port->EnqueueLoopedBackByte (value);
     }
 }
 
@@ -36,9 +36,9 @@ void AciaLoopbackEndpoint::OnByteTransmitted (Byte value)
 
 void AciaLoopbackEndpoint::OnModemControlChanged (bool dtr, bool rts)
 {
-    if (m_acia != nullptr)
+    if (m_port != nullptr)
     {
-        m_acia->SetModemInputs (rts, dtr, dtr);
+        m_port->SetModemInputs (rts, dtr, dtr);
     }
 }
 
@@ -120,9 +120,9 @@ void AciaPrinterEndpoint::Update()
 
 
 
-    if (ready != m_ready && m_acia != nullptr)
+    if (ready != m_ready && m_port != nullptr)
     {
-        m_acia->SetModemInputs (ready, ready, ready);
+        m_port->SetModemInputs (ready, ready, ready);
     }
 
     m_ready = ready;
@@ -199,7 +199,7 @@ void AciaFileEndpoint::OnByteTransmitted (Byte value)
 //
 //  AciaBridgeEndpoint::OnByteTransmitted
 //
-//  The ACIA passes each byte as its shift ends. A byte that cannot be
+//  The port passes each byte as its shift ends. A byte that cannot be
 //  written, with nothing at the other end, is dropped, as with an unplugged
 //  cable.
 //
@@ -231,11 +231,11 @@ void AciaBridgeEndpoint::OnByteTransmitted (Byte value)
 //
 //  AciaBridgeEndpoint::Tick
 //
-//  Whatever the stream has received goes to the ACIA's receive queue, which
+//  Whatever the stream has received goes to the port's receive queue, which
 //  lands it one character time apart. The stream is checked once per
 //  character time, since no byte can land sooner and a COM port's check is a
 //  call into the system. The queue is topped up to kQueueCap, so a backlog
-//  stays in the stream's buffer rather than the ACIA's, as on a real line.
+//  stays in the stream's buffer rather than the port's, as on a real line.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -246,16 +246,18 @@ void AciaBridgeEndpoint::Tick (uint32_t cpuCycles)
     size_t   readable   = 0;
     size_t   got        = 0;
     size_t   i          = 0;
+    int64_t  character  = 0;
 
 
 
     m_cycle    += cpuCycles;
     m_pollWait -= cpuCycles;
 
-    BAIL_OUT_IF (m_stream == nullptr || m_acia == nullptr, S_OK);
+    BAIL_OUT_IF (m_stream == nullptr || m_port == nullptr, S_OK);
     BAIL_OUT_IF (m_pollWait > 0, S_OK);
 
-    m_pollWait = (std::max) ((int64_t) std::ceil (m_acia->GetTransmitCharacterCycles()), (int64_t) 1);
+    character  = (int64_t) std::ceil (m_port->GetTransmitCharacterCycles());
+    m_pollWait = (character > 0) ? character : kNoClockPollWait;
     readable   = (std::min) (m_stream->GetReadableCount(), GetQueueRoom());
 
     while (readable > 0)
@@ -264,7 +266,7 @@ void AciaBridgeEndpoint::Tick (uint32_t cpuCycles)
         CHR (hr);
         BAIL_OUT_IF (got == 0, S_OK);
 
-        m_acia->EnqueueReceivedBytes (buffer, got);
+        m_port->EnqueueReceivedBytes (buffer, got);
 
         for (i = 0; m_log && i < got; i++)
         {
@@ -290,7 +292,7 @@ Error:
 
 size_t AciaBridgeEndpoint::GetQueueRoom() const
 {
-    size_t  queued = m_acia->GetQueuedReceiveCount();
+    size_t  queued = m_port->GetQueuedReceiveCount();
 
 
 

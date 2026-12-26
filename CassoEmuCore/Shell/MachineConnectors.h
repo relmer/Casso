@@ -2,12 +2,12 @@
 
 #include "Pch.h"
 
-class Acia6551;
 class AciaBridgeEndpoint;
 class AciaPrinterEndpoint;
 class IAciaEndpoint;
 class IByteStream;
 class IByteStreamFactory;
+class ISerialChannel;
 class PrinterByteRing;
 class PrinterCard;
 class RunningCassoRegistry;
@@ -57,7 +57,7 @@ public:
     //  The ImageWriter II is attached to one connector at a time, so it
     //  fails with ERROR_BUSY on a port while another connector has it.
     //  Called on the CPU thread.
-    void     SetSerialPort      (int port, Acia6551 * acia, bool onCard = false);
+    void     SetSerialPort      (int port, ISerialChannel * channel, bool onCard = false);
     HRESULT  ConnectSerialPort  (int port, const std::string & device, IByteStreamFactory * factory, SerialTrafficLog * log,
                                  const std::string & path = std::string());
 
@@ -105,7 +105,7 @@ private:
     PrinterByteRing       & m_printerRing;
     const MachineConfig   & m_config;
 
-    std::array<Acia6551 *, kPortCount + 1>                        m_serialPorts     = {};
+    std::array<ISerialChannel *, kPortCount + 1>                  m_serialPorts     = {};
     std::array<std::unique_ptr<IAciaEndpoint>, kPortCount + 1>   m_serialEndpoints;
     std::array<AciaBridgeEndpoint *, kPortCount + 1>              m_serialBridges   = {};
     std::array<bool, kPortCount + 1>                              m_serialOnCard    = {};

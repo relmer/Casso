@@ -2,9 +2,9 @@
 
 #include "CassoLink/RunningCassoRegistry.h"
 #include "Core/MachineConfig.h"
-#include "Devices/Acia6551.h"
 #include "Devices/AciaByteSourceEndpoint.h"
 #include "Devices/AciaEndpoints.h"
+#include "Devices/ISerialChannel.h"
 #include "Devices/Printer/PrinterByteRing.h"
 #include "Devices/SerialPortDevice.h"
 #include "Devices/SerialTrafficLog.h"
@@ -53,11 +53,11 @@ MachineConnectors::~MachineConnectors() = default;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineConnectors::SetSerialPort (int port, Acia6551 * acia, bool onCard)
+void MachineConnectors::SetSerialPort (int port, ISerialChannel * channel, bool onCard)
 {
     if (port >= 1 && port <= kPortCount)
     {
-        m_serialPorts[(size_t) port]  = acia;
+        m_serialPorts[(size_t) port]  = channel;
         m_serialOnCard[(size_t) port] = onCard;
     }
 }
@@ -78,19 +78,19 @@ void MachineConnectors::SetSerialPort (int port, Acia6551 * acia, bool onCard)
 HRESULT MachineConnectors::ConnectSerialPort (int port, const std::string & device, IByteStreamFactory * factory, SerialTrafficLog * log,
                                         const std::string & path)
 {
-    HRESULT           hr     = S_OK;
-    bool              known  = port >= 1 && port <= kPortCount;
-    Acia6551        * acia   = known ? m_serialPorts[(size_t) port] : nullptr;
-    bool              onCard = known && m_serialOnCard[(size_t) port];
-    bool              cardly = onCard && (device == kpszSerialLoopback || device == kpszSerialFileOut || device == kpszSerialFileIn);
+    HRESULT           hr      = S_OK;
+    bool              known   = port >= 1 && port <= kPortCount;
+    ISerialChannel  * channel = known ? m_serialPorts[(size_t) port] : nullptr;
+    bool              onCard  = known && m_serialOnCard[(size_t) port];
+    bool              cardly  = onCard && (device == kpszSerialLoopback || device == kpszSerialFileOut || device == kpszSerialFileIn);
     SerialPortDevice  parsed;
 
 
 
     CBRAEx (known, E_INVALIDARG);
-    CBREx (acia != nullptr, HRESULT_FROM_WIN32 (ERROR_DEV_NOT_EXIST));
+    CBREx (channel != nullptr, HRESULT_FROM_WIN32 (ERROR_DEV_NOT_EXIST));
 
-    InstallSerialEndpoint (port, onCard ? nullptr : std::make_unique<AciaLoopbackEndpoint> (acia), nullptr);
+    InstallSerialEndpoint (port, onCard ? nullptr : std::make_unique<AciaLoopbackEndpoint> (channel), nullptr);
 
     if (m_runningRegistry != nullptr)
     {
@@ -141,7 +141,7 @@ Error:
 HRESULT MachineConnectors::AttachCardEndpoint (int port, const std::string & device, const std::string & path)
 {
     HRESULT                                  hr      = S_OK;
-    Acia6551                               * acia    = m_serialPorts[(size_t) port];
+    ISerialChannel                         * channel = m_serialPorts[(size_t) port];
     std::unique_ptr<AciaFileEndpoint>        fileOut;
     std::unique_ptr<AciaByteSourceEndpoint>  fileIn;
     AciaByteSourceEndpoint                 * source  = nullptr;
@@ -151,7 +151,7 @@ HRESULT MachineConnectors::AttachCardEndpoint (int port, const std::string & dev
 
     if (device == kpszSerialLoopback)
     {
-        InstallSerialEndpoint (port, std::make_unique<AciaLoopbackEndpoint> (acia), nullptr);
+        InstallSerialEndpoint (port, std::make_unique<AciaLoopbackEndpoint> (channel), nullptr);
     }
     else if (device == kpszSerialFileOut)
     {
@@ -167,7 +167,7 @@ HRESULT MachineConnectors::AttachCardEndpoint (int port, const std::string & dev
         hr = MachineBuilder::ReadRomFileBytes (path, bytes);
         CHR (hr);
 
-        fileIn = std::make_unique<AciaByteSourceEndpoint> (acia, std::move (bytes));
+        fileIn = std::make_unique<AciaByteSourceEndpoint> (channel, std::move (bytes));
         source = fileIn.get();
 
         InstallSerialEndpoint (port, std::move (fileIn), nullptr);
@@ -428,20 +428,20 @@ Error:
 
 HRESULT MachineConnectors::AttachSerialStream (int port, std::shared_ptr<IByteStream> stream, AciaBridgeEndpoint ** outBridge)
 {
-    HRESULT                              hr     = S_OK;
-    Acia6551                           * acia   = nullptr;
+    HRESULT                              hr      = S_OK;
+    ISerialChannel                     * channel = nullptr;
     std::unique_ptr<AciaBridgeEndpoint>  bridge;
-    AciaBridgeEndpoint                 * raw    = nullptr;
+    AciaBridgeEndpoint                 * raw     = nullptr;
 
 
 
     CBRAEx (port >= 1 && port <= kPortCount, E_INVALIDARG);
     CBRAEx (stream != nullptr, E_INVALIDARG);
 
-    acia = m_serialPorts[(size_t) port];
-    CBREx (acia != nullptr, HRESULT_FROM_WIN32 (ERROR_DEV_NOT_EXIST));
+    channel = m_serialPorts[(size_t) port];
+    CBREx (channel != nullptr, HRESULT_FROM_WIN32 (ERROR_DEV_NOT_EXIST));
 
-    bridge = std::make_unique<AciaBridgeEndpoint> (acia, std::move (stream));
+    bridge = std::make_unique<AciaBridgeEndpoint> (channel, std::move (stream));
     raw    = bridge.get();
 
     InstallSerialEndpoint (port, std::move (bridge), raw);
@@ -509,17 +509,17 @@ void MachineConnectors::DetachSerialPorts()
 {
     for (int port = 1; port <= kPortCount; port++)
     {
-        AciaBridgeEndpoint  * bridge = m_serialBridges[(size_t) port];
-        Acia6551            * acia   = m_serialPorts[(size_t) port];
+        AciaBridgeEndpoint  * bridge  = m_serialBridges[(size_t) port];
+        ISerialChannel      * channel = m_serialPorts[(size_t) port];
 
         if (bridge != nullptr && bridge->GetStream() != nullptr)
         {
             bridge->GetStream()->Close();
         }
 
-        if (acia != nullptr)
+        if (channel != nullptr)
         {
-            acia->SetEndpoint (nullptr);
+            channel->SetEndpoint (nullptr);
         }
 
     }

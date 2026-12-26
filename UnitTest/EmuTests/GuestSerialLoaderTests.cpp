@@ -3,7 +3,7 @@
 #include "GuestProgramRig.h"
 #include "CassoExplorer/Model/LinkBootstrapChoices.h"
 #include "CassoLink/LinkBootstrap.h"
-#include "Devices/Acia6551.h"
+#include "Devices/ISerialChannel.h"
 #include "Devices/IAciaEndpoint.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -83,8 +83,8 @@ private:
         std::string               pokes    = TextEncoding::WideToNarrow (LinkBootstrapSteps::BuildPort1Pokes (os));
         std::vector<std::string>  lines;
         Recorder                  recorder;
-        Acia6551                * port1    = nullptr;
-        const auto                isRead   = [&port1] () { return port1->GetQueuedReceiveCount() == 0 && (port1->GetStatus() & Acia6551::kStatusRxFull) == 0; };
+        ISerialChannel          * port1    = nullptr;
+        const auto                isRead   = [&port1] () { return port1->GetQueuedReceiveCount() == 0 && !port1->HasUnreadByte(); };
         const auto                isReady  = [&recorder] () { return std::ranges::find (recorder.sent, LinkBootstrap::kLoaderReady) != recorder.sent.end(); };
 
 

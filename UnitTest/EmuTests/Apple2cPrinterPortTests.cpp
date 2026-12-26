@@ -5,7 +5,7 @@
 #include "TestMachine.h"
 #include "TextScreenScraper.h"
 #include "Core/TextEncoding.h"
-#include "Devices/Acia6551.h"
+#include "Devices/ISerialChannel.h"
 #include "Devices/IAciaEndpoint.h"
 #include "Machines/Apple2/Common/AppleKeyboard.h"
 
@@ -34,11 +34,11 @@ public:
     //  printer port finished sending on.
     TEST_METHOD (AListingSentToThePrinterPort_IsPacedAtItsBaudRate)
     {
-        TestMachine    machine    ("Apple2c");
-        Acia6551     * port1      = nullptr;
-        Recorder       recorder;
-        uint64_t       minGap     = UINT64_MAX;
-        double         charCycles = 0.0;
+        TestMachine       machine    ("Apple2c");
+        ISerialChannel  * port1      = nullptr;
+        Recorder          recorder;
+        uint64_t          minGap     = UINT64_MAX;
+        double            charCycles = 0.0;
 
 
 

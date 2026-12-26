@@ -9,7 +9,7 @@
 #include "CassoLink/LinkProgram.h"
 #include "Core/MachineConfig.h"
 #include "Core/ThreadOwnership.h"
-#include "Devices/Acia6551.h"
+#include "Devices/ISerialChannel.h"
 #include "Seams/FaultInjectingByteStream.h"
 #include "Seams/IByteStreamFactory.h"
 #include "Seams/InProcessByteStream.h"
@@ -153,7 +153,7 @@ public:
     //  Apple and the session, and the 6551 at the Apple's end, or nullptr with
     //  kNoPort.
     std::shared_ptr<InProcessByteStream>  GetEnd  () const { return m_end; }
-    Acia6551                            * GetChip () const { return m_port; }
+    ISerialChannel                      * GetChip () const { return m_port; }
 
     //  Whether the program has the PC as there: a byte has arrived, and it is
     //  not silent.
@@ -372,11 +372,11 @@ private:
 
     //  The 6551 of the card in slot `port`, or of a //c's port. The machine's
     //  chips are in the order of its cards.
-    static Acia6551 *  FindChip (TestMachine & machine, int port)
+    static ISerialChannel *  FindChip (TestMachine & machine, int port)
     {
-        const std::vector<Acia6551 *>  & chips = machine.GetRefs().serialChips;
-        size_t                           at    = 0;
-        bool                             found = false;
+        const std::vector<ISerialChannel *>  & chips = machine.GetRefs().serialChips;
+        size_t                                 at    = 0;
+        bool                                   found = false;
 
 
 
@@ -549,12 +549,12 @@ private:
     //  the last byte sent has left the port, and none is on its way.
     bool  IsLineQuiet()
     {
-        return m_machine.GetCpu()->ReadByte (m_waitedAddress) != 0 && (m_port->GetStatus() & Acia6551::kStatusRxFull) == 0
+        return m_machine.GetCpu()->ReadByte (m_waitedAddress) != 0 && !m_port->HasUnreadByte()
             && m_port->GetQueuedReceiveCount() == 0 && m_machineEnd->GetReadableCount() == 0;
     }
 
     TestMachine                           & m_machine;
-    Acia6551                              * m_port          = nullptr;
+    ISerialChannel                        * m_port          = nullptr;
     std::shared_ptr<InProcessByteStream>    m_machineEnd;
     std::shared_ptr<InProcessByteStream>    m_end;
     std::unordered_map<std::string, Word>   m_symbols;

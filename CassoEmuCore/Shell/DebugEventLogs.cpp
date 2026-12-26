@@ -3,7 +3,7 @@
 #include "Debugger/Reverse/InputJournal.h"
 #include "Debugger/Reverse/KeyframeStore.h"
 #include "Debugger/Reverse/ReverseController.h"
-#include "Devices/Acia6551.h"
+#include "Devices/ISerialChannel.h"
 #include "Shell/DebugEventLogs.h"
 #include "Shell/MachineHost.h"
 

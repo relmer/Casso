@@ -6,6 +6,7 @@
 #include "Core/IInterruptController.h"
 #include "Core/IMachineState.h"
 #include "Debugger/IDiagnosticsProvider.h"
+#include "Devices/ISerialChannel.h"
 #include "Devices/SerialByteQueue.h"
 
 class MemoryBus;
@@ -63,7 +64,7 @@ enum class IoEventKind : uint8_t;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class Acia6551 : public MemoryDevice, public IMachineState, public IDiagnosticsProvider
+class Acia6551 : public MemoryDevice, public ISerialChannel, public IMachineState, public IDiagnosticsProvider
 {
 public:
     // Slot I/O geometry: slot n decodes $C080 + n*16; the ACIA sits at
@@ -77,10 +78,6 @@ public:
     static constexpr Word  kRegCommand    = 2;
     static constexpr Word  kRegControl    = 3;
     static constexpr Word  kRegisterCount = 4;
-
-    // The serial log's port: a card's slot number, or a built-in port's
-    // number with this bit set.
-    static constexpr Byte  kCommPortBuiltIn = 0x80;
 
     // Status register bits.
     static constexpr Byte    kStatusParityError  = 0x01;
@@ -135,60 +132,36 @@ public:
     // Whether the IRQ latch drives the CPU's IRQ line. Defaults to true.
     void    SetIrqConnected (bool connected);
 
-    // Timing. Tick advances the shift register and receive delivery; the
-    // machine calls it once per instruction with the cycles it took.
-    void    SetCpuClockHz (uint32_t hz);
-    void    Tick          (uint32_t cycles);
+    void    SetCpuClockHz   (uint32_t hz);
+    void    SetCommPort     (Byte port) { m_commPort = port; }
 
-    // Route transmitted bytes. Caller-owned; pass nullptr to detach. Any
-    // change empties the receive queue and restores CTS, DSR and DCD to true.
-    // Emulation thread only.
-    void    SetEndpoint (IAciaEndpoint * endpoint);
+    // ISerialChannel
+    void    Tick                       (uint32_t cycles) override;
+    void    SetEndpoint                (IAciaEndpoint * endpoint) override;
+    void    SetOutputMuted             (bool isMuted) override { m_isOutputMuted = isMuted; }
+    void    EnqueueReceivedBytes       (const Byte * bytes, size_t count) override;
+    void    EnqueueLoopedBackByte      (Byte value) override;
+    void    SetModemInputs             (bool cts, bool dsr, bool dcd) override;
+    size_t  GetQueuedReceiveCount      () const override { return m_rxInbox.GetCount() + m_rxQueue.GetCount(); }
+    double  GetTransmitCharacterCycles () const override;
+    bool    HasUnreadByte              () const override { return (m_status & kStatusRxFull) != 0; }
+    bool    IsCtsTrue                  () const override { return m_cts; }
+    bool    IsDtrOn                    () const override { return (m_command & kCommandDtr) != 0; }
+    bool    IsRtsOn                    () const override;
+    void    SetInputJournal            (InputJournal * journal, uint16_t portIndex) override;
+    void    SetHostInputGate           (const HostInputGate * gate) override { m_inputGate = gate; }
+    bool    ApplyInput                 (const InputRecord & record) override;
+    void    RequeueReceivedBytes       (std::span<const Byte> bytes) override { m_rxQueue.Push (bytes.data(), bytes.size()); }
+    void    SetCommEventSink           (ICommEventSink * sink) override;
+    Byte    GetCommPort                () const override { return m_commPort; }
 
-    // While muted, as in a replay of what was sent live, transmitted bytes
-    // go to a loopback plug only. Emulation thread.
-    void    SetOutputMuted (bool isMuted) { m_isOutputMuted = isMuted; }
-
-    // Called by an attachment, from any thread.
-    void    EnqueueReceivedBytes  (const Byte * bytes, size_t count);
-    void    SetModemInputs        (bool cts, bool dsr, bool dcd);
-    size_t  GetQueuedReceiveCount () const { return m_rxInbox.GetCount() + m_rxQueue.GetCount(); }
-
-    // Called by a loopback plug, on the emulation thread, with a byte the
-    // chip itself sent.
-    void    EnqueueLoopedBackByte (Byte value);
-
-    // A resume from the past, on the emulation thread: the bytes the chip
-    // took from its attachment after the point go to the receiver again,
-    // behind the ones restored with the point.
-    void    RequeueReceivedBytes  (std::span<const Byte> bytes) { m_rxQueue.Push (bytes.data(), bytes.size()); }
-
-    // Reverse execution: the journal for the bytes taken from an attachment,
-    // or null, with this chip's index among the machine's serial chips; the
-    // gate checked before they are taken; and, in a replay, a journaled byte
-    // put back into the receive queue. Emulation thread.
-    void    SetInputJournal  (InputJournal * journal, uint16_t chipIndex);
-    void    SetHostInputGate (const HostInputGate * gate) { m_inputGate = gate; }
-    bool    ApplyInput       (const InputRecord & record);
-
-    // The debugger's serial log: settings, line changes, each byte sent and
-    // received and each overrun go to `sink`, or nowhere when it is null,
-    // as this chip's port. Emulation thread.
-    void    SetCommEventSink (ICommEventSink * sink);
-    void    SetCommPort      (Byte port) { m_commPort = port; }
-    Byte    GetCommPort      () const    { return m_commPort; }
+    const IDiagnosticsProvider *  GetDiagnosticsProvider () const override { return m_diagnosticsId.empty() ? nullptr : this; }
 
     // Inspectors for tests and board wiring.
     Byte  GetStatus         () const { return m_status; }
     Byte  GetCommand        () const { return m_command; }
     Byte  GetControl        () const { return m_control; }
     int   GetWordLengthBits () const;
-    bool  IsCtsTrue         () const { return m_cts; }
-    bool  IsDtrOn           () const { return (m_command & kCommandDtr) != 0; }
-    bool  IsRtsOn           () const;
-
-    // Character time in CPU cycles for the transmitter's current format.
-    double  GetTransmitCharacterCycles () const;
 
     // Bits per second for a control-register baud code, 0 being crystal / 16.
     static double  GetBaudRate (int code);
@@ -293,7 +266,7 @@ private:
     bool                      m_isOutputMuted = false;
 
     InputJournal         *    m_inputJournal = nullptr;
-    uint16_t                  m_chipIndex    = 0;
+    uint16_t                  m_portIndex    = 0;
     const HostInputGate  *    m_inputGate    = nullptr;
 
     ICommEventSink       *    m_commSink     = nullptr;

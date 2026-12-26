@@ -381,14 +381,14 @@ public:
             machine.GetMemoryBus().WriteByte (command, kCmdPolled);
             charTime = static_cast<uint32_t> (ceil (machine.GetRefs().serialChips.front()->GetTransmitCharacterCycles()));
 
-            for (Acia6551 * acia : machine.GetRefs().serialChips)
+            for (ISerialChannel * acia : machine.GetRefs().serialChips)
             {
                 acia->Tick (1);     // CTS follows RTS through the plug
             }
 
             machine.GetMemoryBus().WriteByte (data, 0x5A);            // transmit -> loopback
 
-            for (Acia6551 * acia : machine.GetRefs().serialChips)
+            for (ISerialChannel * acia : machine.GetRefs().serialChips)
             {
                 acia->Tick (charTime);
                 acia->Tick (charTime * (kCharTimes - 1));
