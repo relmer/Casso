@@ -27,6 +27,7 @@ enum class RomBoot
     None,         // the original ][ monitor, which stops at its * prompt
     DiskIiOnly,   // the Autostart and //e ROMs, which pass over a card without the Disk II's signature
     AnyCard,      // the enhanced //e and //c ROMs, which boot any card with a ProDOS signature
+    BuiltInDrive, // the Apple /// ROM, which boots its built-in 5.25-inch drive only
 };
 
 
@@ -62,4 +63,6 @@ inline constexpr StockMachine  kStockMachines[] =
     { "Apple2eEnhanced", L"Apple //e Enhanced", true,  false, RomBoot::AnyCard,    true  },
     { "Apple2c",         L"Apple //c",          false, false, RomBoot::AnyCard,    true  },
     { "Apple2cPlus",     L"Apple //c Plus",     false, false, RomBoot::AnyCard,    false },
+    { "Apple3",          L"Apple ///",          false, true,  RomBoot::BuiltInDrive, true },
+    { "Apple3Plus",      L"Apple /// Plus",     false, true,  RomBoot::BuiltInDrive, true },
 };

@@ -567,7 +567,7 @@ struct MachineConfig
 
     // Every byte of RAM the machine has, in K: its regions, plus a language
     // card's 16K for each bank -- main, and aux on a machine that has one.
-    // ROM is not counted.
+    // An Apple ///'s is its banked memory. ROM is not counted.
     uint32_t  GetTotalRamK () const
     {
         constexpr uint32_t  kBytesPerK    = 1024;
@@ -592,7 +592,7 @@ struct MachineConfig
             hasLanguageCard = hasLanguageCard || device.type == kpszLanguageCardDevice;
         }
 
-        return bytes / kBytesPerK + (hasLanguageCard ? banks * kLanguageCardRamK : 0);
+        return memoryK + bytes / kBytesPerK + (hasLanguageCard ? banks * kLanguageCardRamK : 0);
     }
 
 

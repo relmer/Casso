@@ -32,7 +32,7 @@ public:
     TEST_METHOD (GetAll_ListsTheModelsInOrder)
     {
         std::vector<std::string>  ids;
-        std::vector<std::string>  listed = { "Apple2", "Apple2Plus", "Apple2e", "Apple2eEnhanced", "Apple2c", "Apple2cPlus" };
+        std::vector<std::string>  listed = { "Apple2", "Apple2Plus", "Apple2e", "Apple2eEnhanced", "Apple2c", "Apple2cPlus", "Apple3", "Apple3Plus" };
 
 
 
@@ -62,7 +62,7 @@ public:
 
     TEST_METHOD (Find_UnknownOrPrefix_ReturnsNull)
     {
-        Assert::IsNull (StockMachines::Find ("Apple3"));
+        Assert::IsNull (StockMachines::Find ("Apple4"));
         Assert::IsNull (StockMachines::Find ("Apple2c2"));
         Assert::IsNull (StockMachines::Find ("Apple"));
         Assert::IsNull (StockMachines::Find (""));
@@ -76,11 +76,12 @@ public:
         Assert::IsTrue  (StockMachines::Find ("Apple2eEnhanced")->hasSlots);
         Assert::IsFalse (StockMachines::Find ("Apple2c")->hasSlots);
         Assert::IsFalse (StockMachines::Find ("Apple2cPlus")->hasSlots);
+        Assert::IsTrue  (StockMachines::Find ("Apple3")->romBoot == RomBoot::BuiltInDrive);
     }
 
     TEST_METHOD (FormatUnknown_ListsEveryModel)
     {
-        Assert::AreEqual (std::wstring (L"Unknown machine 'Foo'. Expected Apple2, Apple2Plus, Apple2e, Apple2eEnhanced, Apple2c or Apple2cPlus."),
+        Assert::AreEqual (std::wstring (L"Unknown machine 'Foo'. Expected Apple2, Apple2Plus, Apple2e, Apple2eEnhanced, Apple2c, Apple2cPlus, Apple3 or Apple3Plus."),
                           StockMachines::FormatUnknown ("Foo"));
     }
 };
