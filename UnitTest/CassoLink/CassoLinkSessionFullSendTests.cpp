@@ -36,6 +36,7 @@ public:
     static constexpr size_t    k400KBlocks   = 800;
     static constexpr size_t    kFloppyBlocks = 280;
     static constexpr uint64_t  kSendMs       = 10 * 60 * 1000;
+    static constexpr uint64_t  kSwapMs       = 1000;                // from a disk's eject to the next disk put in
     static constexpr uint64_t  kPromptMs     = 60 * 1000;
 
     static constexpr const char *  kSavedFloppy = "0001.dsk";
@@ -342,8 +343,11 @@ public:
         AssertThat (rig, IsEjected (rig, blanks), std::format ("each disk is ejected: {} blank, {} sent;{}", CountBlanks (rig), CountSent (rig), GetActivity (rig)));
         AssertThat (rig, CountDuplicates (rig) == floppies, std::format ("{} disks are duplicates, not {}", CountDuplicates (rig), floppies));
 
+        //  A disk put in within a few milliseconds of the eject is there before
+        //  the drive ends the command, and the firmware ejects it too.
         if (!later.empty())
         {
+            rig.RunFor (kSwapMs);
             rig.InsertVolume (0, later);
             blanks++;
             rig.WaitFor ([&] () { return IsEjected (rig, blanks) || rig.IsDone (send); }, kSendMs);
