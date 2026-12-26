@@ -6,6 +6,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 Versioned entries use `MAJOR.MINOR.PATCH` from [Version.h](CassoCore/Version.h).
 Entries before versioning was introduced use dates only.
 
+## [Unreleased]
+
+### Fixed
+
+#### Casso
+
+- Fix the I/O ERROR when DOS 3.3 or DOS 3.2 saves to a `.nib` or `.nb2` disk.
+  Each write made the next sector on the track unreadable.
+- Fix sectors going missing from a `.nib` or `.nb2` file when it is saved.
+- Fix a `.nib` file being damaged by a Disk Inspector edit made after the
+  guest wrote to the same track.
+- Fix the I/O ERROR when DOS saves to a Trackstar `.app` disk, and sectors going
+  missing from the file when it is saved.
+- Fix a copy-protected track in an `.app` file getting shorter each time it is
+  written and saved.
+- Fix the track length stored in a Trackstar `.app` file for an erased track.
+
 ## [1.35.0] - 2026-12-25
 
 ### Added

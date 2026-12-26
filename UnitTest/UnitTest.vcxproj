@@ -404,6 +404,7 @@
     <ClCompile Include="EmuTests\DiskPutCommandTests.cpp" />
     <ClCompile Include="EmuTests\DiskPutConversionTests.cpp" />
     <ClCompile Include="EmuTests\DiskRunnerFixtures.cpp" />
+    <ClCompile Include="EmuTests\GuestWriteFixtures.cpp" />
     <ClCompile Include="EmuTests\DiskSectorCommandTests.cpp" />
     <ClCompile Include="EmuTests\InfocomSaveTests.cpp" />
     <ClCompile Include="EmuTests\DiskHelpTextTests.cpp" />
