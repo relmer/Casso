@@ -7,6 +7,7 @@
 #include "Debugger/IDiagnosticsProvider.h"
 
 class Apple3TimeBase;
+class HeldInputWatch;
 class IInputEventSink;
 class InputJournal;
 struct InputRecord;
@@ -49,6 +50,8 @@ public:
     static constexpr uint32_t  kOffsetMicros     = 360;
     static constexpr uint32_t  kMicrosPerStep    = 8;
     static constexpr Byte      kCentered         = 128;
+    static constexpr size_t    kPortCount        = 2;          // port A, port B
+    static constexpr int       kNoPlayer         = -1;
 
     static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('A', '3', 'A', 'D');
     static constexpr uint16_t  kStateVersion = 1;
@@ -84,6 +87,14 @@ public:
     void      SetInputEventSink (ObserverSlot slot, IInputEventSink * sink) { m_inputSinks.Set (slot, sink); }
     void      NoteSwitchRead    (Word address, Byte value);
 
+    //  Input held behind live: a read of a joystick switch or of the A/D
+    //  timeout is checked against the held line of the player whose joystick
+    //  is in the port. The players are set on the UI thread; kNoPlayer is an
+    //  empty port.
+    void      SetHeldInputWatch (HeldInputWatch * watch) { m_heldInputWatch = watch; }
+    void      SetPortPlayer     (size_t port, int player);
+    void      CheckHeldInput    (Word address) const;
+
     void      SampleHostInputs ();
     bool      ApplyInput       (const InputRecord & record);
 
@@ -106,6 +117,9 @@ private:
     InputJournal                 * m_inputJournal   = nullptr;
     std::array<Byte, kAxisCount>   m_observedAxis   = { kCentered, kCentered, kCentered, kCentered };
     std::array<bool, kButtonCount> m_observedButton = {};
+
+    HeldInputWatch                            * m_heldInputWatch = nullptr;
+    std::array<std::atomic<int>, kPortCount>    m_portPlayers    = { 0, 1 };
 
     ObserverSlots<IInputEventSink>    m_inputSinks;
     std::array<Byte, kReadSlotCount>  m_lastSwitchBit = {};   // per address from $C060: 0 not read yet, 1 bit 7 clear, 2 set

@@ -205,6 +205,7 @@ Byte Apple3IoSpace::Access (Word address, bool isWrite, Byte value)
         if (!isWrite)
         {
             m_analog.NoteSwitchRead (address, result);
+            m_analog.CheckHeldInput (address);
         }
     }
 

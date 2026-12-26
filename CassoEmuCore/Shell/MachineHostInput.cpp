@@ -437,6 +437,11 @@ void MachineHostInput::SetHeldInputWatch (HeldInputWatch * watch)
     {
         m_parts.joyport->SetHeldInputWatch (watch);
     }
+
+    if (m_parts.apple3 != nullptr)
+    {
+        m_parts.apple3->GetAnalogInputs().SetHeldInputWatch (watch);
+    }
 }
 
 

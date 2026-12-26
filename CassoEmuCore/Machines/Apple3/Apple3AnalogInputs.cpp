@@ -5,6 +5,7 @@
 #include "Core/StateReader.h"
 #include "Debugger/DiagnosticsSnapshot.h"
 #include "Core/StateWriter.h"
+#include "Debugger/Reverse/HeldInputWatch.h"
 #include "Debugger/Reverse/InputJournal.h"
 #include "Devices/IInputEventSink.h"
 
@@ -27,6 +28,13 @@ static constexpr uint64_t  s_kMicrosPerSec = 1000000;
 
 static constexpr Byte      s_kBattery      = 200;
 static constexpr Byte      s_kFullScale    = 255;
+static constexpr Word      s_kAdTimeout    = 0xC066;
+
+//  Each player's lines are two axes and two buttons.
+static constexpr int       s_kLinesPerPlayer = 2;
+
+//  The port and the number of each switch from $C060.
+static constexpr std::array<std::pair<size_t, int>, Apple3AnalogInputs::kButtonCount>  s_kSwitches = { { { 1, 1 }, { 0, 0 }, { 1, 0 }, { 0, 1 } } };
 
 enum : Byte
 {
@@ -336,7 +344,6 @@ void Apple3AnalogInputs::SetInputJournal (InputJournal * journal)
 
 void Apple3AnalogInputs::NoteSwitchRead (Word address, Byte value)
 {
-    constexpr Word  kAdTimeout = 0xC066;
     constexpr Byte  kBit7      = 0x80;
     size_t          index      = (size_t) (address - kFirstButton);
     bool            isSwitch   = address >= kFirstButton && address <= kLastButton;
@@ -344,7 +351,7 @@ void Apple3AnalogInputs::NoteSwitchRead (Word address, Byte value)
 
 
 
-    if (!m_inputSinks.IsAny() || (!isSwitch && address != kAdTimeout) || m_lastSwitchBit[index] == bit)
+    if (!m_inputSinks.IsAny() || (!isSwitch && address != s_kAdTimeout) || m_lastSwitchBit[index] == bit)
     {
         return;
     }
@@ -362,6 +369,78 @@ void Apple3AnalogInputs::NoteSwitchRead (Word address, Byte value)
             sink.OnApple3AnalogRead (address, value);
         }
     });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetPortPlayer
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple3AnalogInputs::SetPortPlayer (size_t port, int player)
+{
+    if (port < kPortCount)
+    {
+        m_portPlayers[port].store (player, std::memory_order_release);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CheckHeldInput
+//
+//  The timeout's bit 7 is whether the ramp runs, so it differs between the end
+//  of the ramp for the position in the history and the end for the new one. The
+//  offset every ramp starts with is the same for both.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple3AnalogInputs::CheckHeldInput (Word address) const
+{
+    bool      isSwitch = address >= kFirstButton && address <= kLastButton;
+    int       axis     = GetSelectedAxis();
+    int       player   = kNoPlayer;
+    uint64_t  micros   = 0;
+
+
+
+    if (m_heldInputWatch == nullptr)
+    {
+        return;
+    }
+
+    if (isSwitch)
+    {
+        const auto  & [port, number] = s_kSwitches[(size_t) (address - kFirstButton)];
+
+
+
+        player = m_portPlayers[port].load (std::memory_order_acquire);
+
+        if (player != kNoPlayer)
+        {
+            m_heldInputWatch->CheckButton ((size_t) (player * s_kLinesPerPlayer + number), IsButtonPressed (address));
+        }
+    }
+    else if (address == s_kAdTimeout && axis >= 0 && m_rampEnd != 0)
+    {
+        micros = (m_timeBase.GetMasterClocks() - m_rampStart) * s_kMicrosPerSec / Apple3TimeBase::kMasterClockHz;
+        player = m_portPlayers[(size_t) axis % kPortCount].load (std::memory_order_acquire);
+
+        if (player != kNoPlayer && micros >= kOffsetMicros)
+        {
+            m_heldInputWatch->CheckPaddle ((size_t) (player * s_kLinesPerPlayer + axis / (int) kPortCount), m_axes[(size_t) axis],
+                                           micros - kOffsetMicros, kMicrosPerStep);
+        }
+    }
 }
 
 

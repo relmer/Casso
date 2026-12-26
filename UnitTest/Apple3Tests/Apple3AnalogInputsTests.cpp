@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Debugger/Reverse/HeldInputWatch.h"
 #include "Machines/Apple3/Apple3AnalogInputs.h"
 #include "Machines/Apple3/Apple3TimeBase.h"
 
@@ -107,5 +108,71 @@ public:
             analog.SetButton (button, false);
             Assert::IsFalse (analog.IsButtonPressed ((Word) (Apple3AnalogInputs::kFirstButton + button)));
         }
+    }
+
+
+    //  Input held behind live is in question at a read it would change: the
+    //  switch of the player's port, and the timeout between the two ramps'
+    //  ends.
+    TEST_METHOD (HeldInput_StopsAtTheSwitchOfThePlayersPort)
+    {
+        Apple3TimeBase      timeBase;
+        Apple3AnalogInputs  analog (timeBase);
+        HeldInputWatch      watch;
+        HeldInputLines      lines;
+
+
+
+        lines.buttons[0] = true;
+        watch.Publish (lines);
+        watch.Refresh();
+        analog.SetHeldInputWatch (&watch);
+
+        analog.CheckHeldInput (0xC062);
+        analog.CheckHeldInput (0xC063);
+        Assert::IsFalse (watch.HasHit(), L"other switches");
+
+        analog.CheckHeldInput (0xC061);
+        Assert::IsTrue (watch.HasHit(), L"port A switch 0 is player 1's first button");
+
+        watch.Refresh();
+        analog.SetPortPlayer (0, 1);
+        analog.SetPortPlayer (1, 0);
+        analog.CheckHeldInput (0xC061);
+        Assert::IsFalse (watch.HasHit(), L"player 2 is in port A");
+
+        analog.CheckHeldInput (0xC062);
+        Assert::IsTrue (watch.HasHit(), L"player 1 is in port B");
+    }
+
+
+    TEST_METHOD (HeldInput_StopsBetweenTheTwoRampsEnds)
+    {
+        Apple3TimeBase      timeBase;
+        Apple3AnalogInputs  analog (timeBase);
+        HeldInputWatch      watch;
+        HeldInputLines      lines;
+        uint32_t            cyclesPer100us = (uint32_t) (100e-6 * Apple3TimeBase::kMasterClockHz / Apple3TimeBase::kMasterPerTick / 2);
+
+
+
+        lines.paddles[0] = (Byte) 100;
+        watch.Publish (lines);
+        watch.Refresh();
+        analog.SetHeldInputWatch (&watch);
+        timeBase.SetOneMhz (true);
+
+        analog.SetAxis (0, 50);
+        Select (analog, 3);
+        analog.HandleSwitch (kCharge);
+        analog.HandleSwitch (kStart);
+
+        timeBase.ChargeCycles (cyclesPer100us * 6, Apple3Access::Ram);
+        analog.CheckHeldInput (0xC066);
+        Assert::IsFalse (watch.HasHit(), L"both ramps run at 600 us");
+
+        timeBase.ChargeCycles (cyclesPer100us * 3, Apple3Access::Ram);
+        analog.CheckHeldInput (0xC066);
+        Assert::IsTrue (watch.HasHit(), L"only the held one runs at 900 us");
     }
 };

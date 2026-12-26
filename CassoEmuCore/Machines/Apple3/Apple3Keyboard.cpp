@@ -5,8 +5,10 @@
 #include "Core/StateReader.h"
 #include "Debugger/DiagnosticsSnapshot.h"
 #include "Core/StateWriter.h"
+#include "Debugger/Reverse/HeldInputWatch.h"
 #include "Debugger/Reverse/InputJournal.h"
 #include "Devices/IInputEventSink.h"
+#include "Devices/Via6522.h"
 
 
 
@@ -323,6 +325,11 @@ Byte Apple3Keyboard::Read (Word address)
         value = GetKbPort();
         NoteKbPortRead (address, value);
 
+        if (m_heldInputWatch != nullptr)
+        {
+            m_heldInputWatch->CheckKeyDown ((value & kKbAnyKey) != 0);
+        }
+
         return value;
     }
 
@@ -433,10 +440,15 @@ void Apple3Keyboard::UpdateInterruptLine()
         ObserveLatch (latch);
     }
 
-
-
     if (m_vias != nullptr)
     {
+        //  A key held behind live is in question here too: with the keyboard
+        //  interrupt on, it interrupts the CPU before any port is read.
+        if (m_heldInputWatch != nullptr && !isReady && (m_vias->GetE().GetIer() & Via6522::kIrqCa2) != 0)
+        {
+            m_heldInputWatch->CheckLatch (latch);
+        }
+
         m_vias->GetE().SetCa2 (!isReady);
     }
 }

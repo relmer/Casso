@@ -146,6 +146,15 @@ void MachineGamePortSink::JudgeBehindLive (
         lastWritten = *lastApplied;
     }
 
+    for (size_t port = 0; targets.apple3 != nullptr && port < s_kApple3PortCount; port++)
+    {
+        std::optional<size_t>  player = targets.apple3Players[port];
+
+
+
+        targets.apple3->SetPortPlayer (port, player.has_value() ? (int) *player : Apple3AnalogInputs::kNoPlayer);
+    }
+
     MaskUnread (targets, lastWritten);
     MaskUnread (targets, wanted);
 

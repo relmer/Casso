@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Debugger/Reverse/HeldInputWatch.h"
 #include "Apple3TestFixture.h"
 #include "Devices/Via6522.h"
 #include "Machines/Apple3/Apple3Keyboard.h"
@@ -346,6 +347,38 @@ public:
 
         Assert::AreEqual ((Byte) (0x08 | kStrobe), keyboard.Read (kKa));
         Assert::AreEqual (Apple3Keyboard::kKbSpecial, (Byte) (keyboard.Read (kKb) & Apple3Keyboard::kKbSpecial));
+    }
+
+
+    //  A key held behind live is in question once it would interrupt the CPU,
+    //  and with the interrupt off, at the first read of the KA port.
+    TEST_METHOD (HeldKey_StopsAtTheInterruptOrTheRead)
+    {
+        Apple3TestFixture  fixture;
+        Apple3SystemVias   vias (fixture.mmu);
+        Apple3Keyboard     keyboard;
+        HeldInputWatch     watch;
+        HeldInputLines     lines;
+
+
+
+        keyboard.AttachVias (&vias);
+        keyboard.SetHeldInputWatch (&watch);
+        lines.keyLatch = (Byte) (0x51 | kStrobe);
+        watch.Publish (lines);
+        watch.Refresh();
+
+        keyboard.UpdateInterruptLine();
+        keyboard.Read (kKb);
+        Assert::IsFalse (watch.HasHit(), L"the keyboard interrupt is off");
+
+        keyboard.Read (kKa);
+        Assert::IsTrue (watch.HasHit(), L"a KA read");
+
+        watch.Refresh();
+        vias.GetE().WriteRegister (Via6522::kRegIer, (Byte) (Via6522::kIerSetClear | Via6522::kIrqCa2));
+        keyboard.UpdateInterruptLine();
+        Assert::IsTrue (watch.HasHit(), L"the keyboard interrupt is on");
     }
 
 
