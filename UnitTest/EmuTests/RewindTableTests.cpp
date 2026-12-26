@@ -222,6 +222,52 @@ public:
 
 
 
+    //  A flux write, and then a half track write whose keyframe wasn't stored.
+    TEST_METHOD (AWozDiskWithALostKeyframe_HasItsLaterWriteInItsFile)
+    {
+        DiskLossBench::RunRows (
+        {
+            { L"lost keyframe, motor stop, .woz", kWoz, { FluxWrite, MotorStop, SetPoint, HalfTrackWrite, GoBack, GoLiveOlder, MotorStop },              kGuest, 0 },
+            { L"lost keyframe, write, .woz",      kWoz, { FluxWrite, MotorStop, SetPoint, HalfTrackWrite, GoBack, GoLiveOlder, FluxWrite, MotorStop },   kGuest, 0 },
+            { L"lost keyframe, eject, .woz",      kWoz, { FluxWrite, MotorStop, SetPoint, HalfTrackWrite, GoBack, GoLiveOlder, Eject },                  kEmpty, 0 },
+        });
+    }
+
+
+
+
+
+    TEST_METHOD (AWozDiskAfterAFailedStepBack_HasItsWritesInItsFile)
+    {
+        DiskLossBench::RunRows (
+        {
+            { L"failed step back, eject, .woz",      kWoz, { FluxWrite, SetPoint, HalfTrackWrite, LeaveFails, Eject },                           kEmpty, 0 },
+            { L"failed step back, then back, .woz",  kWoz, { FluxWrite, SetPoint, HalfTrackWrite, LeaveFails, GoBack, GoLive, MotorStop },        kGuest, 0 },
+            { L"failed step back, then older, .woz", kWoz, { FluxWrite, SetPoint, HalfTrackWrite, LeaveFails, GoBack, GoLiveOlder, MotorStop },   kGuest, 0 },
+        });
+    }
+
+
+
+
+
+    //  The branches have different disks in the drive.
+    TEST_METHOD (ABranchSwitch_SavesTheDiskOfTheBranchItLeaves)
+    {
+        DiskLossBench::RunRows (
+        {
+            { L"switch",                kDsk, { SetPoint, InsertOther, GoBack, GoOn, Write, SwitchBranch, MotorStop },                             kOther, 0 },
+            { L"switch, .woz",          kWoz, { SetPoint, InsertOther, GoBack, GoOn, Write, SwitchBranch, MotorStop },                             kOther, 0 },
+            { L"switch and back",       kDsk, { SetPoint, InsertOther, GoBack, GoOn, Write, SwitchBranch, SwitchBranch, Write, MotorStop },        kGuest, 0 },
+            { L"switch from behind",    kDsk, { SetPoint, InsertOther, GoBack, GoOn, SetPoint, Write, GoBack, SwitchBranch, MotorStop },           kOther, 0 },
+            { L"from behind, and back", kDsk, { SetPoint, InsertOther, GoBack, GoOn, SetPoint, Write, GoBack, SwitchBranch, SwitchBranch, Write }, kGuest, 0 },
+        });
+    }
+
+
+
+
+
     //  The guest's later writes are in no file when the machine goes back, and
     //  the history that has them ends.
     TEST_METHOD (AnUnsavedDisk_AfterGoingOnOrGoingLive_IsInAFileWhenItsHistoryEnds)

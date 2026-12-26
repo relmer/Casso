@@ -44,6 +44,13 @@ public:
     //  Recording stops, as when Casso closes with the machine behind live.
     void      Stop            ();
 
+    //  The live end can't be stored, so the machine stays live.
+    void      FailToLeave     ();
+
+    //  The machine is live at the end of the history that the last GoOn or
+    //  SwitchBranch left.
+    void      SwitchBranch    ();
+
     //  Drops the disks that history no longer needs.
     void      Prune           ();
 
@@ -69,4 +76,5 @@ private:
     bool              m_isRecording = false;
     Point             m_past;
     Point             m_live;
+    Point             m_other;
 };

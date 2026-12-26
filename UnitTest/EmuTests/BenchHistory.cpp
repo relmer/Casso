@@ -129,6 +129,8 @@ void BenchHistory::GoLiveOlder()
 
 void BenchHistory::GoOn()
 {
+    m_other = m_live;
+
     m_store.SetFlushHold (false);
     (void) m_store.GetFlusher().LeaveNewerFiles (HistoryEnd::Discarded);
     (void) m_store.GetFlusher().TakeUnsavedAtLeave();
@@ -184,6 +186,61 @@ void BenchHistory::Stop()
     m_store.SetMediaRetention (false);
     m_isBehind    = false;
     m_isRecording = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BenchHistory::FailToLeave
+//
+//  As ReverseSeeker::LeaveLive does when the keyframe of the live end fails.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BenchHistory::FailToLeave()
+{
+    DiskFlusher       & flusher = m_store.GetFlusher();
+    CopyReportDeferral  reports  (flusher);
+
+
+
+    flusher.SaveBeforeHistory();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BenchHistory::SwitchBranch
+//
+//  As ReverseSeeker::SwitchBranch does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BenchHistory::SwitchBranch()
+{
+    DiskFlusher       & flusher = m_store.GetFlusher();
+    CopyReportDeferral  reports  (flusher);
+
+
+
+    if (!m_isBehind)
+    {
+        flusher.SaveBeforeHistory();
+
+        m_position++;
+        m_live = Capture();
+    }
+
+    std::swap (m_live, m_other);
+
+    Load (m_live);
+    BecomeLive();
 }
 
 

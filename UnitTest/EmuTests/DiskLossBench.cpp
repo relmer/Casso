@@ -568,7 +568,15 @@ void DiskLossBench::DoHistoryStep (BenchStep step)
             break;
 
         case BenchStep::GoLive:
-            m_history.GoLive();
+        case BenchStep::SwitchBranch:
+            if (step == BenchStep::GoLive)
+            {
+                m_history.GoLive();
+            }
+            else
+            {
+                m_history.SwitchBranch();
+            }
 
             for (GuestWrite & write : m_writes)
             {
@@ -581,6 +589,7 @@ void DiskLossBench::DoHistoryStep (BenchStep step)
         case BenchStep::GoLiveOlder:   m_history.GoLiveOlder();  break;
         case BenchStep::CutHistory:    m_history.Cut();          break;
         case BenchStep::StopHistory:   m_history.Stop();         break;
+        case BenchStep::LeaveFails:    m_history.FailToLeave();  break;
         case BenchStep::PruneHistory:  m_history.Prune();        break;
         default:                                                 break;
     }
