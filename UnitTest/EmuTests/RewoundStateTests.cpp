@@ -140,12 +140,12 @@ TEST_CLASS (StateDiskLossTests)
 {
 public:
 
-    //  A state in format version 4 has the 5.25-inch disks and what the guest
-    //  wrote to the others, and not the others' images.
-    TEST_METHOD (AVersion4StateLeavesThe525InchFile)               { CheckVersion4State (Drive::Floppy525, kLaterMark);   }
-    TEST_METHOD (AVersion4StatePutsTheOlderHardDiskInItsFile)      { CheckVersion4State (Drive::HardDisk,  kWrittenMark); }
-    TEST_METHOD (AVersion4StatePutsTheOlder35InchDiskInItsFile)    { CheckVersion4State (Drive::Floppy35,  kWrittenMark); }
-    TEST_METHOD (AVersion4StatePutsTheOlderWozDiskInItsFile)       { CheckVersion4State (Drive::Woz35,     kWrittenMark); }
+    //  A state in format version 4 has no hard disk or 3.5-inch disk images, so a
+    //  load would put older contents over a newer file.
+    TEST_METHOD (AVersion4StateLeavesThe525InchFile)               { CheckVersion4State (Drive::Floppy525); }
+    TEST_METHOD (AVersion4StateLeavesTheHardDiskFile)              { CheckVersion4State (Drive::HardDisk);  }
+    TEST_METHOD (AVersion4StateLeavesThe35InchFile)                { CheckVersion4State (Drive::Floppy35);  }
+    TEST_METHOD (AVersion4StateLeavesTheWozDiskFile)               { CheckVersion4State (Drive::Woz35);     }
 
     //  The drive is full at exit, so no disk's writes can be saved in a file.
     //  The user cancels the dialog for a 5.25-inch disk.
@@ -172,26 +172,28 @@ private:
 
 
     //  The state is loaded by the Casso that saved it, and by one started
-    //  later. No infobar or question is about the hard disk or 3.5-inch disk.
-    static void CheckVersion4State (Drive kind, Byte expected)
+    //  later.
+    static void CheckVersion4State (Drive kind)
     {
+        constexpr size_t  kVersionOffset = 8;
+
+
+
         for (bool isLaterCasso : { false, true })
         {
-            Rig                         rig      (kind);
-            std::unique_ptr<Rig>        another;
-            Rig                       * loader   = &rig;
-            std::vector<Byte>           state;
-            MachineStateContents        contents;
-            std::vector<RestoredImage>  images;
-            int                         reports  = 0;
-            size_t                      files    = 0;
-            MachineStateError           error;
-            HRESULT                     hr       = S_OK;
+            Rig                   rig     (kind);
+            std::unique_ptr<Rig>  another;
+            Rig                 * loader  = &rig;
+            std::vector<Byte>     state;
+            size_t                files   = 0;
+            MachineStateError     error;
 
 
 
             rig.Write (kWrittenMark);
             state = rig.BuildState();
+            state[kVersionOffset] = 4;
+
             rig.Write (kLaterMark);
             files = rig.io.files.size();
             Assert::AreEqual (kLaterMark, rig.ReadFile (rig.GetPath (0)));
@@ -202,25 +204,14 @@ private:
                 loader  = another.get();
             }
 
-            loader->GetStorage().SetImageListener ([&reports] (const RestoredImage &) { reports++; });
-
-            AssertSucceeded (MachineStateFile::Parse (state, contents, error), L"Parse");
-            contents.hasImages = false;
-            contents.images.clear();
-
-            hr = MachineStateFile::Apply (loader->shell->GetMachine(), contents, images, error);
-            AssertSucceeded  (hr, TextEncoding::Utf8ToWide (error.detail).c_str());
-            Assert::AreEqual (kWrittenMark, loader->ReadDisk());
+            Assert::AreEqual (MachineStateFile::kOldFormat, loader->Load (state, error));
+            Assert::AreEqual (std::string ("old state format"), error.label);
+            Assert::AreEqual (kLaterMark, loader->ReadDisk());
 
             loader->Run      (1);
             loader->Flush();
-            Assert::AreEqual (expected, loader->ReadFile (loader->GetPath (0)), isLaterCasso ? L"another Casso" : L"the same Casso");
-
-            if (kind != Drive::Floppy525)
-            {
-                Assert::AreEqual (0, reports);
-                Assert::AreEqual (files, loader->io.files.size());
-            }
+            Assert::AreEqual (kLaterMark, loader->ReadFile (loader->GetPath (0)), isLaterCasso ? L"another Casso" : L"the same Casso");
+            Assert::AreEqual (files, loader->io.files.size());
         }
     }
 

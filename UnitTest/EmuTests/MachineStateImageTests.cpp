@@ -502,36 +502,6 @@ public:
     }
 
 
-    //  A state from before states had the images loads over the disks in the
-    //  drives.
-    TEST_METHOD (AStateWithNoImagesUsesTheFiles)
-    {
-        FakeDiskFileIo              io;
-        std::vector<Byte>           bytes;
-        std::vector<RestoredImage>  restored;
-        MachineStateContents        contents;
-        MachineStateError           error;
-
-
-
-        AddHardDisk (io, kScsiPath, kBlocks);
-
-        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { MakeScsiCard (kScsiPath) }, io);
-
-        WriteMark (machine, kScsiSlot, kScsiDrive, 0x11);
-        bytes = Build (machine);
-        WriteMark (machine, kScsiSlot, kScsiDrive, 0x22);
-
-        AssertSucceeded (MachineStateFile::Parse (bytes, contents, error), L"Parse");
-        contents.hasImages = false;
-        contents.images.clear();
-
-        AssertSucceeded (MachineStateFile::Apply (machine, contents, restored, error), L"Apply");
-        Assert::IsTrue   (restored.empty());
-        Assert::AreEqual<int> (0x11, ReadMark (machine, kScsiSlot, kScsiDrive));
-    }
-
-
     //  Another Casso can have the files in its drives. They aren't opened, and
     //  a disk the guest writes to is saved to a new file on eject and at exit.
     TEST_METHOD (ATemporaryMachineHasAStatesDisksOnlyInMemory)

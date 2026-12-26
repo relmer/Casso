@@ -270,7 +270,7 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     if (!isOtherMachine)
     {
         currentCards = MachineCards::Write (m_machine.GetConfig());
-        isOtherCards = !MachineCards::AreSame (savedCards, currentCards, !contents.hasImages);
+        isOtherCards = savedCards != currentCards;
     }
 
     // These are the loads that build a machine.
@@ -291,7 +291,7 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     if (isOtherMachine)
     {
         currentCards = settingsCards;
-        isOtherCards = !MachineCards::AreSame (savedCards, currentCards, !contents.hasImages);
+        isOtherCards = savedCards != currentCards;
     }
 
     if (isOtherCards)
@@ -1119,8 +1119,8 @@ Error:
 //  before the CPU thread starts, and late in a machine switch, after the
 //  machine is built and power cycled and before history starts. When the
 //  state does not resume, the cold-booted machine runs on, the file is not
-//  modified, and a notice with the reason appears. A state saved before
-//  states stored the machine's cards is deleted instead, with no notice.
+//  modified, and a notice with the reason appears. A state in a format older
+//  than the oldest that loads is deleted instead, with no notice.
 //
 //  A state saved with other cards rebuilds the machine with them first, and
 //  settings don't change. When they can't be built, the machine runs on

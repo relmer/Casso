@@ -95,9 +95,8 @@ bool AutoStatePolicy::ShouldResumeOnSwitch (
 //
 //  AutoStatePolicy::ShouldDeleteUnresumed
 //
-//  An automatic state saved before states stored the machine's cards is
-//  deleted, and the machine starts cold. Any other failure leaves the file in
-//  place.
+//  An automatic state in a format older than the oldest that loads is deleted,
+//  and the machine starts cold. After any other failure the file stays.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

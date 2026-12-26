@@ -148,7 +148,6 @@ HRESULT MachineStateFile::Build (
     contents.machineState = state.GetBytes();
     contents.savedAtUtc   = savedAt.QuadPart;
     contents.thumbnailPng = thumbnailPng;
-    contents.hasImages    = true;
 
     hr = SavedImageLoader::Collect (machine.GetStorage(), contents.images, unread, progress);
     CHRF (hr, outError = MakeError ("disk not saved", std::format ("\"{}\" couldn't be read, so the state was not saved.", unread.substr (unread.find_last_of ("\\/") + 1)).c_str()));
@@ -271,7 +270,7 @@ Error:
 //  payload hash are checked first, so a damaged or cut-short file fails here
 //  with ERROR_INVALID_DATA, and a file a newer Casso wrote with
 //  ERROR_REVISION_MISMATCH, whether the header or the payload section has
-//  the newer version, and a file from a test build before version 4 with
+//  the newer version, and a file from a test build before version 5 with
 //  kOldFormat. The payload is unpacked after those checks. Each disk image's
 //  packed bytes are checked against the hash in the list, and unpacked only
 //  when the state is applied, since a startup reads the file twice.
@@ -408,10 +407,9 @@ HRESULT MachineStateFile::Apply (
 //
 //  MachineStateFile::Apply
 //
-//  The hard disks and 3.5-inch disks are the state's too, from a state that
-//  has their images: each drive's disk is set aside, and the state's goes in
-//  its place in memory. An earlier state loads over the disks in the drives.
-//  The state's disks go back on their files last, when nothing else can fail.
+//  The hard disks and 3.5-inch disks are the state's too: each drive's disk is
+//  set aside, and the state's goes in its place in memory. The state's disks go
+//  back on their files last, when nothing else can fail.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -447,11 +445,8 @@ HRESULT MachineStateFile::Apply (
     hr = SaveDisksFirst (machine, outError);
     CHR (hr);
 
-    if (contents.hasImages)
-    {
-        hr = images.Flush (unsaved);
-        CHRF (hr, outError = MakeUnsavedError (unsaved));
-    }
+    hr = images.Flush (unsaved);
+    CHRF (hr, outError = MakeUnsavedError (unsaved));
 
     hr = machine.GetStateStream().SaveState (before);
     CHRF (hr, outError = MakeError ("state not loaded", s_kpszNotLoaded));
@@ -464,11 +459,8 @@ HRESULT MachineStateFile::Apply (
     hr = RestoreDisks (machine, contents, flushed);
     CHRAF (hr, outError = MakeError ("damaged state file", s_kpszDamagedFile));
 
-    if (contents.hasImages)
-    {
-        hr = images.Mount();
-        CHRF (hr, outError = MakeDiskError (hr));
-    }
+    hr = images.Mount();
+    CHRF (hr, outError = MakeDiskError (hr));
 
     hr      = machine.GetStateStream().LoadStateOverMountedMedia (reader);
     isNewer = hr == HRESULT_FROM_WIN32 (ERROR_REVISION_MISMATCH);
@@ -500,7 +492,7 @@ Error:
         store.SetMediaRetention (false);
     }
 
-    if (SUCCEEDED (hr) && contents.hasImages)
+    if (SUCCEEDED (hr))
     {
         images.Finish (outImages);
     }
@@ -714,7 +706,7 @@ void MachineStateFile::WriteHeader (
 //
 //  MachineStateFile::CheckHeader
 //
-//  Before the format with disk images, the payload is the rest of the file.
+//  The disk images follow the payload.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -754,7 +746,7 @@ HRESULT MachineStateFile::CheckHeader (
     payloadSize = ReadLittleEndian (bytes.data() + kSizeOffset, sizeof (uint64_t));
     hash        = ReadLittleEndian (bytes.data() + kHashOffset, sizeof (uint64_t));
 
-    isWholeFile = payloadSize == bytes.size() - kHeaderSize || (version >= kFirstFormatWithImages && payloadSize < bytes.size() - kHeaderSize);
+    isWholeFile = payloadSize <= bytes.size() - kHeaderSize;
     CBRFEx (isWholeFile, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), outError = MakeError ("damaged state file", s_kpszDamagedFile));
 
     outPayloadSize = static_cast<size_t> (payloadSize);
@@ -774,8 +766,7 @@ Error:
 //
 //  MachineStateFile::PackPayload
 //
-//  The stored payload for format version 3: the section's size, then the
-//  section compressed.
+//  The stored payload: the section's size, then the section compressed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -810,7 +801,7 @@ Error:
 //
 //  MachineStateFile::UnpackPayload
 //
-//  The section from a version 3 payload. A size past
+//  The section from a stored payload. A size past
 //  kMaxUnpackedPayloadBytes fails before anything is allocated, so a damaged
 //  size field cannot request gigabytes; a stream that does not unpack to
 //  exactly that size fails with ERROR_INVALID_DATA.
@@ -854,7 +845,8 @@ Error:
 //  MachineStateFile::ReadPayload
 //
 //  Every length is checked against what is left before anything is sized
-//  from it, and the payload must be read to its last byte.
+//  from it, and the payload must be read to its last byte. No state with this
+//  header has an older section.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -874,6 +866,7 @@ HRESULT MachineStateFile::ReadPayload (
     Word         ch         = 0;
     Byte         value      = 0;
     bool         fits       = false;
+    bool         isCurrent  = false;
     bool         isAtEnd    = false;
     SavedDisk    disk;
 
@@ -881,6 +874,9 @@ HRESULT MachineStateFile::ReadPayload (
 
     hr = reader.BeginSection (kPayloadTag, kPayloadVersion, version);
     CHR (hr);
+
+    isCurrent = version == kPayloadVersion;
+    CBREx (isCurrent, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     reader.ReadUInt32 (count);
     fits = count <= size;
@@ -926,16 +922,12 @@ HRESULT MachineStateFile::ReadPayload (
         disk.image.resize (length);
         reader.ReadBytes (disk.image.data(), length);
 
-        // Version 3 adds the image file's identity and the unflushed flag.
-        if (version >= kFirstVersionWithIdentity)
-        {
-            reader.ReadBool   (disk.identity.recorded);
-            reader.ReadUInt64 (disk.identity.stamp.sizeBytes);
-            reader.ReadUInt64 (modified);
-            reader.ReadBool   (disk.hasUnflushedWrites);
+        reader.ReadBool   (disk.identity.recorded);
+        reader.ReadUInt64 (disk.identity.stamp.sizeBytes);
+        reader.ReadUInt64 (modified);
+        reader.ReadBool   (disk.hasUnflushedWrites);
 
-            disk.identity.stamp.modifiedUnix = static_cast<int64_t> (modified);
-        }
+        disk.identity.stamp.modifiedUnix = static_cast<int64_t> (modified);
 
         outContents.disks.push_back (std::move (disk));
     }
@@ -947,25 +939,17 @@ HRESULT MachineStateFile::ReadPayload (
     outContents.machineState.resize (length);
     reader.ReadBytes (outContents.machineState.data(), length);
 
-    // Version 2 adds the time the state was saved and its thumbnail.
-    if (version >= kFirstVersionWithThumbnail)
-    {
-        reader.ReadUInt64 (outContents.savedAtUtc);
-        reader.ReadUInt32 (length);
+    reader.ReadUInt64 (outContents.savedAtUtc);
+    reader.ReadUInt32 (length);
 
-        fits = length <= size;
-        CBREx (fits, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    fits = length <= size;
+    CBREx (fits, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-        outContents.thumbnailPng.resize (length);
-        reader.ReadBytes (outContents.thumbnailPng.data(), length);
-    }
+    outContents.thumbnailPng.resize (length);
+    reader.ReadBytes (outContents.thumbnailPng.data(), length);
 
-    // Version 4 adds the hard disks' and 3.5-inch disks' images.
-    if (version >= kFirstVersionWithImages)
-    {
-        hr = ReadImageList (reader, size, outContents, outStreams);
-        CHR (hr);
-    }
+    hr = ReadImageList (reader, size, outContents, outStreams);
+    CHR (hr);
 
     hr = reader.EndSection();
     CHR (hr);
@@ -1060,8 +1044,6 @@ HRESULT MachineStateFile::ReadImageList (
     reader.ReadUInt32 (count);
     isValid = count <= kMostImages;
     CBREx (isValid, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
-
-    outContents.hasImages = true;
 
     for (uint32_t i = 0; i < count; i++)
     {
