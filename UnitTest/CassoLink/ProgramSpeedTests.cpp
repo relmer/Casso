@@ -336,6 +336,45 @@ public:
         }
     }
 
+    //  A UniDisk 3.5 card's ROM times its drive with counted loops, so a
+    //  IIgs calls it at 1 MHz. The ID byte at $CnFB is 0 on that card alone.
+    TEST_METHOD (AUniDiskCardsRom_IsCalledAt1MHz)
+    {
+        static constexpr Word  kRom        = 0xC500;
+        static constexpr Word  kDispatch   = 0xC50D;
+        static constexpr Byte  kBuiltInId  = 0xC0;
+
+        //  The return address moved past the call's three bytes, and C clear.
+        static constexpr Byte  s_kReturn[] = { 0x68, 0x18, 0x69, 0x03, 0xA8, 0x68, 0x69, 0x00, 0x48, 0x98, 0x48, 0x18, 0xA9, 0x00, 0x60 };
+
+        SpeedCpu  cpu;
+
+
+
+        StartEither (cpu, Machine::IIgs);
+        cpu.Poke (cpu.GetModuleSymbol ("bslot"), 5);
+        cpu.Poke (kRom + 0xFF, 0x0A);
+
+        for (size_t at = 0; at < std::size (s_kReturn); at++)
+        {
+            cpu.Poke ((Word) (kDispatch + at), s_kReturn[at]);
+        }
+
+        cpu.Poke (kRom + 0xFB, kBuiltInId);
+        cpu.Call (cpu.GetModuleSymbol ("entry"));
+        Assert::AreEqual<int> (0, cpu.Peek (cpu.GetModuleSymbol ("fwslow")), L"a IIgs's built-in SmartPort");
+
+        cpu.Poke (kRom + 0xFB, 0);
+        cpu.Call (cpu.GetModuleSymbol ("entry"));
+
+        cpu.Poke (SpeedCpu::kStub, 0x20);
+        cpu.PokeWord ((Word) (SpeedCpu::kStub + 1), cpu.GetModuleSymbol ("spstatus"));
+        cpu.AssertSlowAt (kDispatch, SpeedCpu::kStub, (Word) (SpeedCpu::kStub + 3), L"a UniDisk 3.5 card's ROM");
+
+        Assert::IsFalse (cpu.IsSlow(), L"fast after it");
+        Assert::AreEqual<int> (0, cpu.Peek (cpu.GetProgramSymbol ("nslow")), L"no slow without a fast");
+    }
+
     //  Time drive ends at main, which sets the fast speed.
     TEST_METHOD (TimeDrive_RunsAt1MHz_AndEndsFast)
     {

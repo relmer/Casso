@@ -3731,6 +3731,7 @@ wkpolls: .byte 0                ; wkwait: its polls, in parts of a getbt round
         ifdef CASSETTE
 slow:                           ; no machine with a fast speed has a cassette port
 fast:   rts
+fastm:  .byte 0
         else
 ; slow: 1 MHz on a IIgs or a //c Plus, for code counted in cycles; fast: the
 ; fast speed again. The calls nest, and nslow counts them, so delayms can be

@@ -1520,7 +1520,10 @@ ibno:   sec
         rts
 
 ; entry: pdjmp at bslot's ProDOS entry, $Cn00 plus the byte at $CnFF, and
-; spjsr at its SmartPort dispatch, three bytes past it.
+; spjsr at its SmartPort dispatch, three bytes past it. On a IIgs, fwslow is
+; nonzero for a SmartPort whose ID byte at $CnFB is 0, a UniDisk 3.5 card's:
+; its ROM times the drive with counted loops, so it is called at 1 MHz. A
+; IIgs's built-in SmartPort and a SCSI card's have bits set there.
 entry:  lda bslot
         ora #$C0
         sta bptr+1
@@ -1534,7 +1537,22 @@ entry:  lda bslot
         clc
         adc #3
         sta spjsr+1
-        rts
+        sty fwslow
+        bit p_fastm
+        bpl endone
+        ldy #$FC                ; $CnFB, from $CnFF in the page before
+        dec bptr+1
+        lda (bptr),y
+        ldy #$08                ; and $CnFF+8 less a page, $Cn07
+        ora (bptr),y
+        bne endone
+        inc fwslow
+endone: rts
+
+; fwspeed: 1 MHz ahead of a call when fwslow is set; fwdone ends it.
+fwspeed: lda fwslow
+        beq endone
+        jmp p_slow
 
 ; devio: block bblk of the unit read (A = 1) or written (A = 2) at bptr,
 ; through its SmartPort or its ProDOS driver, whose commands have the same
@@ -1605,6 +1623,7 @@ pdunit: sta $43
         sta $46
         lda bblk+1
         sta $47
+        jsr fwspeed
         php
         sei
         jsr pdjmp
@@ -1699,6 +1718,7 @@ mzrl:   lda MZBUF,x
 spcall: sta spcmd
         jsr p_motoroff
         jsr zpsave
+        jsr fwspeed
         php
         sei
 spjsr:  jsr $C000               ; patched: the SmartPort dispatch
@@ -1712,7 +1732,10 @@ fwdone: sta fwres
         php
         pla
         sta fwflags
-        jsr zprest
+        lda fwslow
+        beq fwrest
+        jsr p_fast
+fwrest: jsr zprest
         plp
         lda fwflags
         lsr a                   ; the call's carry
@@ -1758,6 +1781,7 @@ fwres:   .byte 0
 fwx:     .byte 0
 fwy:     .byte 0
 fwflags: .byte 0
+fwslow:  .byte 0                ; nonzero to call the slot's ROM at 1 MHz
 zplazy:  .byte 0                ; nonzero for sidcall to save the zero page once
 zpheld:  .byte 0                ; nonzero once it has, until zpback
 bpage:   .byte 0                ; the block's first page, as setsrc set it
