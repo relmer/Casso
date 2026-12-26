@@ -64,6 +64,34 @@ bool BayQuestionPoster::TryPost (DiskBay & bay, BayQuestion question, ChangeProm
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BayQuestionPoster::TryPostSaveFailure
+//
+//  A question about a failed save, which another open question can block. The
+//  failure isn't found again later, so a notice has its text then.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BayQuestionPoster::TryPostSaveFailure (DiskBay & bay, BayQuestion question, ChangePrompt & prompt, Unput unput) const
+{
+    bool  canAsk = CanAsk (bay);
+    bool  isUp   = canAsk && TryPost (bay, question, prompt, unput);
+
+
+
+    if (!canAsk && unput == Unput::Notice)
+    {
+        EhmNotifyUser (prompt.message.c_str());
+    }
+
+    return isUp;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BayQuestionPoster::TryOfferSave
 //
 //  A disk whose format can't store its writes is saved as WOZ, so the file
@@ -71,7 +99,7 @@ bool BayQuestionPoster::TryPost (DiskBay & bay, BayQuestion question, ChangeProm
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BayQuestionPoster::TryOfferSave (DiskBay & bay, SaveFailureCause cause, HRESULT reason, const string & insertPath) const
+bool BayQuestionPoster::TryOfferSave (DiskBay & bay, SaveFailureCause cause, HRESULT reason, const string & insertPath, Unput unput) const
 {
     const BayQuestion  & open     = bay.sharedState.GetQuestion();
     bool                 isUp     = open.IsOpen() && open.isInfobar && (insertPath.empty() || insertPath == open.insertPath);
@@ -80,7 +108,7 @@ bool BayQuestionPoster::TryOfferSave (DiskBay & bay, SaveFailureCause cause, HRE
 
 
 
-    if (!isUp && CanAsk (bay))
+    if (!isUp)
     {
         question.kind       = QuestionKind::SaveFailure;
         question.cause      = cause;
@@ -93,7 +121,7 @@ bool BayQuestionPoster::TryOfferSave (DiskBay & bay, SaveFailureCause cause, HRE
             prompt.suggestedSavePath = BayFileAccess::MakeRecoveryPath (bay.path, 0);
         }
 
-        isUp = TryPost (bay, question, prompt, Unput::Nothing);
+        isUp = TryPostSaveFailure (bay, question, prompt, unput);
     }
 
     return isUp;
@@ -205,20 +233,14 @@ bool BayQuestionPoster::TryAskLostFileAgain (DiskBay & bay, ChangeAction loss, c
     bool               isGone   = loss == ChangeAction::Deleted && bay.image != nullptr && bay.image->IsDirty();
     SaveFailureCause   cause    = isGone ? SaveFailureCause::FileLost : SaveFailureCause::OnlyInMemory;
     BayQuestion        question;
-    ChangePrompt       prompt;
-    bool               isUp     = false;
+    ChangePrompt       prompt   = ChangePrompt::ComposeSaveFailure (bay.path, bay.drive, attemptedPath, reason, cause);
 
 
 
-    if (CanAsk (bay))
-    {
-        question.kind = QuestionKind::LostFile;
-        question.loss = loss;
-        prompt        = ChangePrompt::ComposeSaveFailure (bay.path, bay.drive, attemptedPath, reason, cause);
-        isUp          = TryPost (bay, question, prompt, Unput::Nothing);
-    }
+    question.kind = QuestionKind::LostFile;
+    question.loss = loss;
 
-    return isUp;
+    return TryPostSaveFailure (bay, question, prompt, Unput::Notice);
 }
 
 
@@ -244,25 +266,18 @@ bool BayQuestionPoster::TryAskWhereToSave (
     Unput              unput) const
 {
     BayQuestion   question;
-    ChangePrompt  prompt;
-    bool          isUp     = false;
+    ChangePrompt  prompt   = ChangePrompt::ComposeSaveFailure (bay.path, bay.drive, attemptedPath, reason, cause);
 
 
 
-    if (CanAsk (bay))
+    question.kind       = QuestionKind::SaveFailure;
+    question.cause      = cause;
+    question.isEjecting = isEjecting;
+
+    if (cause == SaveFailureCause::Unserializable)
     {
-        question.kind       = QuestionKind::SaveFailure;
-        question.cause      = cause;
-        question.isEjecting = isEjecting;
-        prompt              = ChangePrompt::ComposeSaveFailure (bay.path, bay.drive, attemptedPath, reason, cause);
-
-        if (cause == SaveFailureCause::Unserializable)
-        {
-            prompt.suggestedSavePath = BayFileAccess::MakeRecoveryPath (bay.path, 0);
-        }
-
-        isUp = TryPost (bay, question, prompt, unput);
+        prompt.suggestedSavePath = BayFileAccess::MakeRecoveryPath (bay.path, 0);
     }
 
-    return isUp;
+    return TryPostSaveFailure (bay, question, prompt, unput);
 }

@@ -210,6 +210,8 @@ void ExternalChangeActions::ReadForAnswer (Entry & entry, ChangeAction chosen)
     job->chosen  = chosen;
     job->path    = entry.path;
 
+    job->lastSeenMs = entry.sharedState.GetPending().lastSeenMs;
+
     if (IsInsert (chosen) && entry.sharedState.IsPreservedWritten())
     {
         job->copyPath     = entry.sharedState.GetPreservedPath();
@@ -313,10 +315,19 @@ void ExternalChangeActions::ApplyAnswer (const AnswerJob & job)
 //
 //  ExternalChangeActions::CarryOutAnswer
 //
+//  The answer is about the version that was read. A change found since then is
+//  pending again after it, unless the disk is on another file by then.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void ExternalChangeActions::CarryOutAnswer (const AnswerJob & job, ChangeAction action)
 {
+    Entry          & entry   = m_bays.GetBay (job.slot, job.drive);
+    PendingChange    later   = entry.sharedState.GetPending();
+    bool             isLater = later.seen && later.lastSeenMs != job.lastSeenMs;
+
+
+
     if (IsInsert (job.chosen))
     {
         m_driveBlock.PutBackInDrive (job.slot, job.drive);
@@ -328,9 +339,14 @@ void ExternalChangeActions::CarryOutAnswer (const AnswerJob & job, ChangeAction 
     //  author.
     CarryOutChangeAction (job.slot, job.drive, action, job.bytes, ChangeAuthor::AnotherProgram, job.current);
 
+    if (isLater && entry.mounted && MountedImageState::IsSamePath (entry.path, job.path))
+    {
+        entry.sharedState.NoteChange (later.lastSeenMs, later.intent, later.fromCassoExplorer);
+    }
+
     //  A new write-protect state is a media change too: the reload above
     //  reported one before the state was set.
-    if (m_bays.GetBay (job.slot, job.drive).mounted && m_bays.SetFileWriteProtect (job.slot, job.drive, job.isReadOnly, job.isDenied))
+    if (entry.mounted && m_bays.SetFileWriteProtect (job.slot, job.drive, job.isReadOnly, job.isDenied))
     {
         m_bays.NotifyMediaChanged();
     }
@@ -591,7 +607,7 @@ void ExternalChangeActions::FinishSaveAnswer (Entry & entry, const BayQuestion &
 
     if (step == BayStep::AskWhereToSave && question.isInfobar)
     {
-        (void) m_questions.TryOfferSave (entry, question.cause, hr, question.insertPath);
+        (void) m_questions.TryOfferSave (entry, question.cause, hr, question.insertPath, BayQuestionPoster::Unput::Notice);
     }
     else if (step == BayStep::DiscardAndInsert)
     {
@@ -600,7 +616,7 @@ void ExternalChangeActions::FinishSaveAnswer (Entry & entry, const BayQuestion &
     else if (step == BayStep::AskWhereToSave)
     {
         state.GetQuestion() = BayQuestion();
-        (void) m_questions.TryAskWhereToSave (entry, written, hr, question.cause, question.isEjecting);
+        (void) m_questions.TryAskWhereToSave (entry, written, hr, question.cause, question.isEjecting, BayQuestionPoster::Unput::Notice);
     }
     else if (step == BayStep::AskLostFile)
     {
