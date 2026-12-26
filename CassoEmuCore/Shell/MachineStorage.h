@@ -272,7 +272,7 @@ public:
     //  lost. True when a disk differs from its file.
     bool     LeaveNewerFiles           (HistoryEnd end);
 
-    //  The file each hard disk and 3.5-inch disk is on, for the live end of a
+    //  The file each disk is on, for the live end of a
     //  branch of history. After a switch to the branch, PutImagesOnBranchFiles
     //  puts each disk back on that file. When the file has other contents, the
     //  disk is moved to memory and reported.

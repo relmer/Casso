@@ -22,6 +22,10 @@
 class DeferredDiskIoQueue : public IDiskIoQueue
 {
 public:
+    //  A slow drive: WaitUntil runs no work and times out when its limit is
+    //  shorter than this.
+    DWORD    shortestWaitMs = 0;
+
     void     Post             (Work work, Completion completion) override
     {
         m_jobs.push_back (Job { std::move (work), std::move (completion) });
@@ -56,9 +60,7 @@ public:
     //  then the oldest posted work, until isDone returns true.
     HRESULT  WaitUntil        (const std::function<bool ()> & isDone, DWORD timeoutMs) override
     {
-        UNREFERENCED_PARAMETER (timeoutMs);
-
-        while (!isDone() && IsBusy())
+        while (timeoutMs >= shortestWaitMs && !isDone() && IsBusy())
         {
             if (!m_ready.empty())
             {

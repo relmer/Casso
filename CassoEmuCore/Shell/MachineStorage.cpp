@@ -1880,6 +1880,11 @@ void MachineStorage::ReportOlderDisk (const ISavedImageDrive & drive, RestoredIm
 
 void MachineStorage::GetImagePaths (DiskFilePaths & outFiles)
 {
+    for (const DiskImageStore::MountedSource & floppy : m_diskStore.GetMountedSourcePaths())
+    {
+        outFiles.push_back ({ DiskFileDrive::Floppy525, floppy.slot, floppy.drive, floppy.path });
+    }
+
     VisitImageDrives ([&outFiles] (ISavedImageDrive & drive, bool isHardDisk, int slot, int index)
     {
         if (drive.HasImage())
@@ -1915,6 +1920,13 @@ void MachineStorage::PutImagesOnBranchFiles (const DiskFilePaths & files)
     };
 
 
+
+    for (const DiskImageStore::MountedSource & floppy : m_diskStore.GetMountedSourcePaths())
+    {
+        auto  found = std::ranges::find_if (files, [&floppy] (const DiskFilePath & file) { return file.kind == DiskFileDrive::Floppy525 && file.slot == floppy.slot && file.drive == floppy.drive; });
+
+        m_diskStore.GetFlusher().ReturnToBranchFile (floppy.slot, floppy.drive, (found != files.end()) ? found->path : floppy.path);
+    }
 
     VisitHardDisks  ([] (BlockDeviceMedia & media, int, int) { media.ReleaseRetainedFiles(); });
     VisitFloppies35 ([] (Sony35Drive & drive, int, int)      { drive.ReleaseReplacedFiles(); });

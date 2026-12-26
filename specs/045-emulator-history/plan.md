@@ -93,7 +93,7 @@ CassoEmuCore/
 ├── Ui/Settings/SettingsSheet.h/.cpp                     # the History page
 ├── Ui/Debugger/HistoryOptionsPage.h/.cpp                # the same settings
 ├── Ui/Chrome/EmulatorCommands.cpp, resource.h           # the History menu
-└── Devices/Disk/DiskImageStore.h/.cpp                   # a bay put on a branch's file (R-011)
+└── Devices/Disk/Store/DiskFlusher.h/.cpp                # a bay put on a branch's file (R-011)
 Dxui/Widgets/
 ├── IDxuiImageStripSource.h                  # marks and fork rows
 └── DxuiImageStrip.h/.cpp                    # painting and hit-testing marks, the flyout

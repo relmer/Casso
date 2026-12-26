@@ -183,8 +183,8 @@
 - [X] T071 [US3] `UnitTest/EmuTests/BranchDiskFileTests.cpp` for a hard disk, a 3.5-inch block image and a 3.5-inch WOZ image: a switch puts the branch's file back in the drive, a save on one branch is not written to another's file, a branch older than its file is saved to a new file, and a state file has every branch's files (SC-005)
 - [X] T072 [US3] `KeyframeInfo::diskFiles` on each live-end keyframe, set in `ReverseSeeker::SaveLiveEnd`, and `SavedHistory` version 7 with it
 - [X] T073 [US3] `ISavedImageDrive::ReturnToBranchFile` for hard disks and 3.5-inch disks, and `MachineStorage::PutImagesOnBranchFiles`, called by `ReverseSeeker::SwitchBranch`
-- [ ] T074 [US3] The same for 5.25-inch disks: `BranchDiskFileTests` cases first, then a disk store call that puts a bay on a given file with the contents check. Needs the disk store freeze lifted, or the call made on `Debugger`
-- [ ] T075 [US3] Rows for branch switches with separate files in `RewindTableTests`
+- [X] T074 [US3] The same for 5.25-inch disks: `BranchDiskFileTests` cases first, then `DiskFlusher::ReturnToBranchFile`, a new disk store call that puts a bay on a given file after a check of its contents
+- [ ] T075 [US3] Rows for branch switches with separate files in `RewindTableTests`, and the same cases for hard disks and 3.5-inch disks in `BranchDiskFileTests`: the branch's file changed, deleted or locked since, a save in flight, unsaved writes, and the file in the other drive. Two rows with a later write on a flux track are not in yet: `DiskFlusher::IsSameAsFile` doesn't compare flux data, so the older disk is saved over the newer file. `Debugger` has the same bug
 - [ ] T076 [US3] `ScenarioTests/BranchDiskScenarioTests.cpp`: on a scratch copy of the DOS 3.3 master, `SAVE T1` on one branch and `SAVE T2` on another; after each switch the drive has the branch's file, and DOS 3.3 catalogs its files; add it to the project
 - [ ] T077 [US3] Run quickstart.md Story 3 on screen with a scratch disk, fix what fails, commit and push
 
