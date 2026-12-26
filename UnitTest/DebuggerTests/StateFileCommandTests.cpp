@@ -216,7 +216,7 @@ namespace DebuggerTests
 
 
             Assert::IsTrue   (CommandModeHelp::TryDescribe (CommandMode::AppleWin, "LOADSTATE", line));
-            Assert::AreEqual (std::string ("LOADSTATE file: Replace the whole machine, disks included, with the one in a state file"), line);
+            Assert::AreEqual (std::string ("LOADSTATE file: Replace the machine's current state, including mounted disks"), line);
         }
     };
 }
