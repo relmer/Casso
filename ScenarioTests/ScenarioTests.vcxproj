@@ -310,6 +310,7 @@
     <ClCompile Include="Floppy35BootTests.cpp" />
     <ClCompile Include="LanguageCardBootTests.cpp" />
     <ClCompile Include="Woz35FileTests.cpp" />
+    <ClCompile Include="Apple3FrameTests.cpp" />
     <ClCompile Include="Apple3Guest.cpp" />
     <ClCompile Include="Apple3ConfidenceTests.cpp" />
     <ClCompile Include="Apple3SosTests.cpp" />
