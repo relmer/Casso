@@ -681,6 +681,7 @@ A review of 041's diff against `035-debugger` found these, each confirmed by rea
 - [X] T212 An MSIX install that succeeded without ending the process left the machine stopped. `ShellUpdater` requests a close for MSIX as for a zip install (`7cb9606ff`); Casso Explorer has the same code. Not tested: whether Casso restarts after that close.
 - [X] T213 A window closed during a hard disk or 3.5-inch disk file dialog of an install ended the stop of the CPU thread, and the install went ahead. `PrepareForDeploy` checks `IsHeldForDeploy` after `SaveImagesForDeploy` and declines (`d88b24b09`).
 - [X] T214 A guest write to a position with no track, on a WOZ image with every track record in use, was dropped with no message, and a write to a position that shares a record went over the other position's data. `DiskImage::CreateWriteSlot` uses a record that no other position maps to (`7c450d6d3`, `DiskImageTests`, `DiskWritePathTests`). Not tested: rewinding across a reused record.
+- [X] T215 From T205: the window reads the hard disks directly too (`ShellDeskScene.cpp`), and copies a path while the CPU thread can replace it. Publish a status for them as for the 3.5-inch drives. **Done 2026-12-26**: `HardDiskStatus`, `MachineStorage::SampleHardDisks`. The cards assert on any thread but the store's owner. Tests: `ShownDriveStatusTests`, `DriveStatusPublisherTests`, `DiskManagerDriveStatusTests`, `DiskOwnershipTests`.
 
 ---
 ## Phase 10: After 035 reaches `master`
