@@ -533,6 +533,21 @@ void ShellDebugger::SetDebuggerTraceTop (std::optional<uint64_t> first)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SetDebuggerTraceSkip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebugger::SetDebuggerTraceSkip (const TraceSkip & skip)
+{
+    m_cpuManager.PostCommand (IDM_DEBUG_VIEW, [skip] (IDebugCommandTarget & target) { target.SetDebugTraceSkip (skip); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  StartDebuggerTraceFind
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -576,7 +591,38 @@ void ShellDebugger::StartDebugTraceFind (const TraceFindRequest & request)
         return;
     }
 
-    m_debugController->GetTraceFinder().Start (m_debugController->GetSession(), request);
+    if (m_debugController->GetTraceRows().IsOn())
+    {
+        m_debugController->GetTraceFinder().Start (m_debugController->GetSession(), request, m_debugController->GetTraceRows(), m_cpuManager.IsPaused());
+    }
+    else
+    {
+        m_debugController->GetTraceFinder().Start (m_debugController->GetSession(), request);
+    }
+
+    m_viewModel.MarkDirty();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetDebugTraceSkip
+//
+//  CPU thread.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebugger::SetDebugTraceSkip (const TraceSkip & skip)
+{
+    if (m_debugController == nullptr)
+    {
+        return;
+    }
+
+    m_debugController->GetTraceRows().SetSkip (skip);
     m_viewModel.MarkDirty();
 }
 
@@ -1850,7 +1896,14 @@ void ShellDebugger::ServiceEventLogs()
 
     //  A find in the trace pane over history; each change of where it is
     //  goes out in the next snapshot.
-    if (m_debugController != nullptr && m_debugController->GetTraceFinder().Pump (m_debugController->GetTarget()))
+    if (m_debugController != nullptr && m_debugController->GetTraceFinder().Pump (m_debugController->GetTarget(), m_cpuManager.IsPaused()))
+    {
+        m_viewModel.MarkDirty();
+    }
+
+    //  The trace pane's rows without the skipped routines, once they are all
+    //  found.
+    if (m_debugController != nullptr && m_viewModel.GetState().IsTraceShown() && m_debugController->GetTraceRows().Update (m_debugController->GetTarget(), m_cpuManager.IsPaused()))
     {
         m_viewModel.MarkDirty();
     }

@@ -56,11 +56,12 @@ public:
         ToggleTrace,
         ToggleBytes,
         ChooseColumns,
+        ToggleSkip,
         Save,
     };
 
     static KeyAction                       GetKeyAction (WPARAM vk, bool ctrl, bool alt, bool shift);
-    static std::vector<KeyHintLine::Pair>  GetKeyPairs  ();
+    static std::vector<KeyHintLine::Pair>  GetKeyPairs  (bool isSkipping = false);
     static std::wstring                    GetKeyHint   ();
 
     void  ToggleBytes    ();
@@ -89,6 +90,13 @@ public:
     //  The cycle of a row's instruction, none for a row not read yet or one
     //  of the instructions after the trace's newest.
     std::optional<uint64_t>  GetRowCycle (int row) const;
+
+    //  The entry of a row, null for a row not read yet or one of the
+    //  instructions after the trace's newest.
+    const TraceRecord     *  GetRowRecord (int row) const;
+
+    //  The newest rows, with none selected.
+    void  GoToNewest ();
 
     //  A row's address, bytes, label and instruction in the disassembly's
     //  colors; the cycles in the muted one.

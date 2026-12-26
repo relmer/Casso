@@ -231,6 +231,44 @@ void TracePane::Apply (const DebuggerViewSnapshot::TraceState & trace)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TracePane::GetRowRecord
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const TraceRecord * TracePane::GetRowRecord (int row) const
+{
+    uint64_t  index = (uint64_t) row;
+
+
+
+    return (row >= 0 && index < m_total && index >= m_first && index - m_first < m_entries.size()) ? &m_entries[(size_t) (index - m_first)] : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TracePane::GoToNewest
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TracePane::GoToNewest()
+{
+    m_list->SetSelectedRow (-1);
+    m_list->SetTopRow      (INT_MAX);
+
+    m_requested = kFollowEnd;
+    m_move (std::nullopt);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TracePane::FollowScroll
 //
 //  A read already asked for is not asked for again while it is on its way.
@@ -570,8 +608,9 @@ void TracePane::AddMarkColor (const TraceRecord & record, DxuiListView::Cell & c
 //
 //  Single keys, so the pane steps and runs with no chord: Space, O and R step
 //  into, over and out, Enter runs, T turns tracing off and on, B shows and
-//  hides the bytes, C chooses the columns, and S saves the trace. A key with
-//  Ctrl or Alt is left to the window.
+//  hides the bytes, C chooses the columns, K skips the calls or stops
+//  skipping, and S saves the trace. A key with Ctrl or Alt is left to the
+//  window.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -591,6 +630,7 @@ TracePane::KeyAction TracePane::GetKeyAction (WPARAM vk, bool ctrl, bool alt, bo
     case 'T':       return KeyAction::ToggleTrace;
     case 'B':       return KeyAction::ToggleBytes;
     case 'C':       return KeyAction::ChooseColumns;
+    case 'K':       return KeyAction::ToggleSkip;
     case 'S':       return KeyAction::Save;
     default:        return KeyAction::None;
     }
@@ -609,8 +649,12 @@ TracePane::KeyAction TracePane::GetKeyAction (WPARAM vk, bool ctrl, bool alt, bo
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<KeyHintLine::Pair> TracePane::GetKeyPairs()
+std::vector<KeyHintLine::Pair> TracePane::GetKeyPairs (bool isSkipping)
 {
+    const wchar_t  * skip = isSkipping ? L"show calls" : L"skip calls";
+
+
+
     return { { L"Space",  L"step into",    (int) KeyAction::StepInto      },
              { L"O",      L"step over",    (int) KeyAction::StepOver      },
              { L"R",      L"step out",     (int) KeyAction::StepOut       },
@@ -618,6 +662,7 @@ std::vector<KeyHintLine::Pair> TracePane::GetKeyPairs()
              { L"T",      L"trace on/off", (int) KeyAction::ToggleTrace   },
              { L"B",      L"bytes",        (int) KeyAction::ToggleBytes   },
              { L"C",      L"columns",      (int) KeyAction::ChooseColumns },
+             { L"K",      skip,            (int) KeyAction::ToggleSkip    },
              { L"S",      L"save",         (int) KeyAction::Save          } };
 }
 

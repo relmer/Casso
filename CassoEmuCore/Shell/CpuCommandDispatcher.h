@@ -72,6 +72,7 @@ public:
     //  A find in the trace pane started, or the one under way stopped.
     virtual void     StartDebugTraceFind      (const TraceFindRequest & request)                { (void) request; }
     virtual void     CancelDebugTraceFind     ()                                                {}
+    virtual void     SetDebugTraceSkip        (const TraceSkip & skip)                          { (void) skip; }
 
     //  An event log pane's request.
     virtual void     SetDebugEventLog         (DebugLogKind kind, const DebugLogRequest & request) { (void) kind; (void) request; }

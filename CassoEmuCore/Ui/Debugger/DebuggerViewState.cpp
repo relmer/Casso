@@ -572,13 +572,14 @@ void DebuggerViewState::BuildTrace (DebugSession & session, DebuggerViewSnapshot
 
 
 
-    snapshot.trace.isOn      = data.isOn;
-    snapshot.trace.total     = data.total;
-    snapshot.trace.first     = first;
-    snapshot.trace.entries   = std::move (data.entries);
-    snapshot.trace.markStart = session.GetTraceMarks().start;
-    snapshot.trace.markEnd   = session.GetTraceMarks().end;
-    snapshot.trace.runStart  = session.GetLastRunStart();
+    snapshot.trace.isOn         = data.isOn;
+    snapshot.trace.total        = data.total;
+    snapshot.trace.entryCount   = data.total;
+    snapshot.trace.first        = first;
+    snapshot.trace.entries      = std::move (data.entries);
+    snapshot.trace.markStart    = session.GetTraceMarks().start;
+    snapshot.trace.markEnd      = session.GetTraceMarks().end;
+    snapshot.trace.runStart     = session.GetLastRunStart();
     snapshot.trace.runStartTime = session.GetLastRunStartTime();
 
     if (snapshot.isPaused && (data.isOn || data.total > 0))

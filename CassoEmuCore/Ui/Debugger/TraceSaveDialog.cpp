@@ -292,10 +292,54 @@ void TraceSaveDialog::ChooseColumns()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TraceSaveDialog::GetCallsItems
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> TraceSaveDialog::GetCallsItems (const TraceSkip & paneSkip)
+{
+    std::vector<std::wstring>  items = { L"Save every call", L"Skip all calls" };
+
+
+
+    if (!paneSkip.IsEmpty() && !paneSkip.areCallsSkipped)
+    {
+        items.push_back (L"Skip the calls the Trace pane skips");
+    }
+
+    return items;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceSaveDialog::GetSkipFor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TraceSkip TraceSaveDialog::GetSkipFor (Calls calls, const TraceSkip & paneSkip)
+{
+    TraceSkip  skip = (calls == Calls::AsPane) ? paneSkip : TraceSkip();
+
+
+
+    skip.areCallsSkipped = skip.areCallsSkipped || calls == Calls::Skip;
+    return skip;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TraceSaveDialog::TryMakeSave
 //
 //  The words follow the file name in the order HISTORY SAVE takes them off
-//  its end: the span, then CYCLES, then COLUMNS, then COLLAPSE, then IF. The
+//  its end: the span, then CYCLES, COLUMNS, SKIP, COLLAPSE and IF. The
 //  newest entries with a number are COUNT. The default columns have no
 //  COLUMNS, with the cycle column or without it.
 //
@@ -366,6 +410,7 @@ bool TraceSaveDialog::TryMakeSave (const std::string & path, const Fields & fiel
 
     line += (isOff && !isListed) ? " CYCLES OFF" : (fields.cycles == Cycles::FromFirstLine) ? " CYCLES FROM0" : "";
     line += isListed ? " COLUMNS " + columns.FormatShown() : "";
+    line += fields.skip.IsEmpty() ? "" : " SKIP " + fields.skip.FormatWord();
     line += fields.isCollapsed ? " COLLAPSE" : "";
     line += expression.IsEmpty() ? std::string() : " IF " + condition;
 
@@ -376,6 +421,7 @@ bool TraceSaveDialog::TryMakeSave (const std::string & path, const Fields & fiel
     action.command.rangeArgument  = hasNumber ? std::optional<uint64_t> (value) : std::nullopt;
     action.command.cycleColumn    = isOff ? TraceCycleColumn::Off : (fields.cycles == Cycles::FromFirstLine) ? TraceCycleColumn::FromFirstLine : TraceCycleColumn::Absolute;
     action.command.columns        = isListed ? columns : TraceColumns();
+    action.command.traceSkip      = fields.skip;
     action.command.isCollapsed    = fields.isCollapsed;
     action.command.expression     = std::move (expression);
     return true;
@@ -399,7 +445,7 @@ void TraceSaveDialog::OnCreate()
 
 
 
-    for (DxuiLabel * label : { &m_fileLabel, &m_file, &m_rangeLabel, &m_newestAfter, &m_framesAfter, &m_cyclesLabel, &m_columnsLabel, &m_columns, &m_loopsLabel,
+    for (DxuiLabel * label : { &m_fileLabel, &m_file, &m_rangeLabel, &m_newestAfter, &m_framesAfter, &m_cyclesLabel, &m_columnsLabel, &m_columns, &m_callsLabel, &m_loopsLabel,
                                &m_conditionLabel, &m_conditionNoteLabel, &m_conditionNote, &m_error })
     {
         label->SetTextRole  (DxuiTextRole::Body);
@@ -426,6 +472,7 @@ void TraceSaveDialog::OnCreate()
     m_rangeLabel.SetText     (L"Save");
     m_cyclesLabel.SetText    (L"Cycles");
     m_columnsLabel.SetText   (L"Columns");
+    m_callsLabel.SetText     (L"Calls");
     m_loopsLabel.SetText     (L"Loops");
     m_conditionLabel.SetText (L"Filter");
     m_conditionNote.SetText  (L"Saves only the entries where the filter is true. The expression is evaluated at each trace entry "
@@ -451,6 +498,10 @@ void TraceSaveDialog::OnCreate()
     m_breakpoint.SetItems     (GetBreakpointItems (m_marks));
     m_breakpoint.SetSelected  (0);
     m_breakpoint.SetPopupHost (GetPopupHost());
+
+    m_calls.SetItems     (GetCallsItems (m_marks.paneSkip));
+    m_calls.SetSelected  ((int) Calls::Save);
+    m_calls.SetPopupHost (GetPopupHost());
 
     m_collapse.SetLabel    (L"Write a repeating loop once, then the number of times it ran again");
     m_collapse.SetChecked  (m_fields.isCollapsed);
@@ -567,6 +618,7 @@ void TraceSaveDialog::OnCreate()
     m_body->Add      (m_rangeLabel,         m_ranges, kRangeDip);
     m_body->Add      (m_cyclesLabel,        m_cycles);
     m_body->Add      (m_columnsLabel,       m_columns, m_columnsButton, kBrowseDip);
+    m_body->Add      (m_callsLabel,         m_calls);
     m_body->Add      (m_loopsLabel,         m_collapse);
     m_body->Add      (m_conditionLabel,     m_condition);
     m_body->Add      (m_conditionNoteLabel, m_conditionNote, kNoteDip);
@@ -600,6 +652,7 @@ void TraceSaveDialog::OnCreate()
 
         edited.cycles      = (Cycles) m_cycles.GetSelectedIndex();
         edited.columns     = m_fields.columns;
+        edited.skip        = GetSkipFor ((Calls) m_calls.GetSelectedIndex(), m_marks.paneSkip);
         edited.isCollapsed = m_collapse.IsChecked();
         edited.condition   = m_condition.GetText();
 

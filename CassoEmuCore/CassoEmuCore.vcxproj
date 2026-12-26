@@ -506,6 +506,7 @@
     <ClCompile Include="Debugger\TraceWrites.cpp" />
     <ClCompile Include="Debugger\TraceEntryFilter.cpp" />
     <ClCompile Include="Debugger\TraceRecordContext.cpp" />
+    <ClCompile Include="Debugger\TraceRowMap.cpp" />
     <ClCompile Include="Debugger\TraceRowText.cpp" />
     <ClCompile Include="Debugger\TraceLookahead.cpp" />
     <ClCompile Include="Debugger\Reverse\HistoryTimeline.cpp" />
@@ -2604,6 +2605,7 @@
     <ClInclude Include="Debugger\TraceWrites.h" />
     <ClInclude Include="Debugger\TraceEntryFilter.h" />
     <ClInclude Include="Debugger\TraceRecordContext.h" />
+    <ClInclude Include="Debugger\TraceRowMap.h" />
     <ClInclude Include="Debugger\TraceRowText.h" />
     <ClInclude Include="Debugger\TraceLookahead.h" />
     <ClInclude Include="Debugger\Reverse\HistoryTimeline.h" />

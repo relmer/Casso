@@ -723,6 +723,12 @@ namespace DebuggerTests
             state.isForward = true;
             Assert::AreEqual (std::wstring (L"No more matches up to the newest instruction"), TraceFindView::GetStatusText (state));
 
+            state.isInRows = true;
+            Assert::AreEqual (std::wstring (L"No more matches up to the newest row"), TraceFindView::GetStatusText (state));
+
+            state.isForward = false;
+            Assert::AreEqual (std::wstring (L"No more matches back to the oldest row"), TraceFindView::GetStatusText (state));
+
             state.outcome = TraceSearchOutcome::Failed;
             Assert::AreEqual (std::wstring (L"Search failed"), TraceFindView::GetStatusText (state));
         }

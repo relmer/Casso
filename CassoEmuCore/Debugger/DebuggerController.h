@@ -11,6 +11,7 @@
 #include "Debugger/MachineDebugTarget.h"
 #include "Debugger/Reverse/ReverseStopTest.h"
 #include "Debugger/TraceFinder.h"
+#include "Debugger/TraceRowMap.h"
 
 class CpuManager;
 class IPipeTransport;
@@ -78,6 +79,9 @@ public:
     //  Rebuilds the session's call record from history when it starts mid-run.
     CallStackHistory     & GetCallHistory () { return m_callHistory; }
     TraceFinder          & GetTraceFinder () { return m_traceFinder; }
+
+    //  The trace pane's rows while it skips routines.
+    TraceRowMap          & GetTraceRows   () { return m_traceRows; }
 
     //  The session's stop conditions, as reverse continue tests them.
     IReverseStopTest     & GetReverseStopTest () { return m_reverseStopTest; }
@@ -168,4 +172,5 @@ private:
     ReverseStopTest        m_reverseStopTest { m_session };
     CallStackHistory       m_callHistory     { m_host, m_session };
     TraceFinder            m_traceFinder;
+    TraceRowMap            m_traceRows;
 };

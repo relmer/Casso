@@ -7,6 +7,7 @@
 
 class DebugSession;
 class IDebugTarget;
+class TraceRowMap;
 
 
 
@@ -17,8 +18,8 @@ class IDebugTarget;
 //  TraceFindRequest
 //
 //  A find in the trace: the query, the place in the trace it starts from,
-//  and which way it goes. Going forward the entry at first is searched;
-//  going back, the ones before it.
+//  or its row while the pane skips routines, and which way it goes. Going
+//  forward the entry at first is searched; going back, the ones before it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -48,6 +49,7 @@ struct TraceFindState
     uint64_t            id        = 0;
     TraceSearchOutcome  outcome   = TraceSearchOutcome::NotFound;
     bool                isForward = true;
+    bool                isInRows  = false;   // only the rows of a pane that skips routines are searched, and index is a row
     size_t              index     = 0;
     uint64_t            cycle     = 0;
     uint64_t            searched  = 0;
@@ -70,14 +72,21 @@ struct TraceFindState
 //  thread changes; Pump, each pass, returns whether the state changed; and
 //  Cancel stops it. A new find replaces one under way.
 //
+//  While the pane skips routines, only its rows are searched, kRowChunk of
+//  them on each Pump. A find ends when the rows change under it or the
+//  machine runs.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class TraceFinder
 {
 public:
+    static constexpr size_t  kRowChunk = 20'000;
+
     void  Start  (DebugSession & session, const TraceFindRequest & request);
+    void  Start  (DebugSession & session, const TraceFindRequest & request, TraceRowMap & rows, bool isPaused = true);
     void  Cancel (IDebugTarget & target);
-    bool  Pump   (IDebugTarget & target);
+    bool  Pump   (IDebugTarget & target, bool isPaused = true);
 
     const TraceFindState  & GetState () const { return m_state; }
 
@@ -86,5 +95,12 @@ public:
     static std::function<bool (const TraceRecord &)>  MakeMatch (const TraceRowText & text);
 
 private:
-    TraceFindState  m_state;
+    TraceRowText  Begin    (DebugSession & session, const TraceFindRequest & request);
+    void          PumpRows (IDebugTarget & target, bool isPaused);
+
+    TraceFindState                              m_state;
+    TraceRowMap                               * m_rows          = nullptr;   // the rows searched, null for all of history
+    std::function<bool (const TraceRecord &)>   m_matches;
+    std::optional<uint64_t>                     m_rowRevision;               // the rows' revision once their search began
+    size_t                                      m_firstRow      = 0;
 };

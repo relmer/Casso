@@ -78,6 +78,40 @@ namespace DebuggerTests
 
 
 
+        TEST_METHOD (SkippedCallsAreInTheSave)
+        {
+            using Calls = TraceSaveDialog::Calls;
+
+            Fields          fields;
+            DebuggerAction  action;
+            std::wstring    error;
+            TraceSkip       pane;
+            TraceSkip       all;
+
+
+
+            pane.routines       = { { 0xFDED, 0xFDED }, { 0xF800, 0xFFFF } };
+            all.areCallsSkipped = true;
+
+            Assert::AreEqual ((size_t) 2, TraceSaveDialog::GetCallsItems (TraceSkip()).size());
+            Assert::AreEqual ((size_t) 2, TraceSaveDialog::GetCallsItems (all).size(), L"the second choice already is the pane's");
+            Assert::AreEqual ((size_t) 3, TraceSaveDialog::GetCallsItems (pane).size());
+
+            Assert::IsTrue   (TraceSaveDialog::GetSkipFor (Calls::Save, pane).IsEmpty());
+
+            fields.skip = TraceSaveDialog::GetSkipFor (Calls::Skip, pane);
+            Assert::IsTrue   (MakeSave (fields, action, error));
+            Assert::AreEqual (std::string ("HISTORY SAVE \"run.txt\" SKIP CALLS"), action.echo);
+            Assert::IsTrue   (action.command.traceSkip == all);
+
+            fields.skip = TraceSaveDialog::GetSkipFor (Calls::AsPane, pane);
+            Assert::IsTrue   (MakeSave (fields, action, error));
+            Assert::AreEqual (std::string ("HISTORY SAVE \"run.txt\" SKIP $FDED,$F800.$FFFF"), action.echo);
+            Assert::IsTrue   (action.command.traceSkip == pane);
+        }
+
+
+
         TEST_METHOD (ChosenColumnsAreInTheSave)
         {
             Fields          fields;

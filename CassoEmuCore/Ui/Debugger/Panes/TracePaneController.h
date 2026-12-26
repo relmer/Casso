@@ -74,6 +74,12 @@ private:
     void                             SaveColumns       (const TraceColumns & columns);
     void                             ChooseColumns     ();
 
+    //  Changes the routines the pane skips, and goes to the newest row,
+    //  since a row's place isn't the same in the new rows.
+    void                             SetSkip           (const TraceSkip & skip);
+    void                             ToggleSkip        ();
+    void                             AddSkipItems      (int row, PaneMenuItems & items);
+
     IDebuggerWindowHost * const         & m_windowHost;
     DxuiWindow                          & m_paneWindow;
     IPaneDialogs                        & m_paneDialogs;
@@ -83,6 +89,7 @@ private:
     IPaneCommands                       & m_paneCommands;
     const LatestSnapshot                & m_latest;
     const DebuggerPaneLook              & m_look;
+    bool                                  m_isSkipping   = false;   // whether the keys' line reads that calls are skipped
     std::filesystem::path                 m_traceFolder;   // the folder of the last trace saved
     DxuiListView                        * m_list         = nullptr;
     KeyHintLine                         * m_hint         = nullptr;
