@@ -350,6 +350,10 @@ std::wstring MemoryRegionKeys::GetRangeLabel (uint16_t key, Word first, int coun
 //  The //e's INTCXROM puts its internal firmware over the slots' ROM, and
 //  SLOTC3ROM puts slot 3's back.
 //
+//  An Apple /// selects its memory with registers: the zero page register at
+//  $FFD0, the bank register at $FFEF, and the environment register at $FFDF,
+//  which turns on the I/O space and the ROM.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring MemoryRegionKeys::GetSwitches (uint16_t key, Word first, const SlotCards & cards, const std::string & machineId)
@@ -371,9 +375,17 @@ std::wstring MemoryRegionKeys::GetSwitches (uint16_t key, Word first, const Slot
         { 0x4000, 0x6000, L"HIRES, PAGE2",          L"HIRES, PAGE2" },
     };
 
+    static constexpr RamSwitches  kApple3Ram[] =
+    {
+        { 0x0000, 0x0200, L"$FFD0", L"$FFD0" },
+        { 0x0400, 0x0C00, L"PAGE2", L"PAGE2" },
+        { 0x2000, 0xA000, L"$FFEF", L"$FFEF" },
+    };
+
     constexpr Word  kSlotRom   = 0xC100;
     constexpr Word  kLcRam     = 0xD000;
     constexpr Word  kSlot3Page = 0xC3;
+    bool            isApple3   = machineId.starts_with ("Apple3");
     bool            isIie      = machineId.starts_with ("Apple2e");
     bool            hasAux     = isIie || machineId.starts_with ("Apple2c");
     bool            isRom      = key == kRegionRom || IsRomPart (key);
@@ -383,7 +395,7 @@ std::wstring MemoryRegionKeys::GetSwitches (uint16_t key, Word first, const Slot
 
     if (key == 0)
     {
-        for (const RamSwitches & span : kRam)
+        for (const RamSwitches & span : isApple3 ? std::span<const RamSwitches> (kApple3Ram) : std::span<const RamSwitches> (kRam))
         {
             if (first >= span.first && first < span.end)
             {
@@ -392,6 +404,11 @@ std::wstring MemoryRegionKeys::GetSwitches (uint16_t key, Word first, const Slot
         }
 
         return {};
+    }
+
+    if (isApple3)
+    {
+        return (isRom || isSlotRom || key == kRegionIo) ? L"$FFDF" : L"";
     }
 
     if (key == kRegionLcBank1 || key == kRegionLcBank2 || (isRom && first >= kLcRam && (hasAux || !cards[0].empty())))
