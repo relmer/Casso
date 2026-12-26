@@ -149,6 +149,16 @@ During the `VERIFY` loop, history grew by 36.6 MB in 60 emulated seconds, about 
 - A state with no history is marked with an `InputKind::StateLoad` entry and a boundary keyframe. The loaded state's history cycles count from the power-on before its save, and a count below the newest keyframe's would clear history, so they are raised to those before the load.
 - Timing, Release, `SavedHistoryScenarioTests` on a //e drawing random hi-res lines: 6440 s of recording, 38,654 keyframes in 60.4 MB, a 69.7 MB file; save 76 ms, load 57 ms. SC-007 allows 1 s for the load. **Update 2026-12-23**: the scenario test fills 16 MB of history with synthetic keyframes after a real //e boot, loads it, and scales the load time to the default budget in proportion to the keyframes' bytes. It asserts SC-007's one second for the scaled time in Debug and Release. Scaling multiplies the fixed part of a load as well, so the result is an overestimate. Measured in Debug: load 48 ms, scaled 186 ms.
 
+**Hard disk writes in saved history, measured 2026-12-26** (Release, `SavedHistoryScenarioTests::AHardDisksHistoryIsMeasured`: a //e with an Apple SCSI Card and a 32 MB hard disk full of data that doesn't compress, at the default 64 MB budget). The load time is for the whole state:
+
+| Session | State without history | State with history | Save | Load |
+|---|---|---|---|---|
+| 2 MB of writes | 35.8 MB | 40.3 MB | 63 ms | 75 ms |
+| Writes past the budget | 67.5 MB | 168 MB | 765 ms | 262 ms |
+| Writes past the budget, then another disk inserted | 33.7 MB | 168 MB | 697 ms | 138 ms |
+
+SC-007 allows one second for a load, so nothing changes. The budget limits the write log to 64 MB. A block that was written is in the file again in the log's base, and a disk that left the drive is there as a packed image, and the budget counts neither. If the file size becomes a problem, the write log is the part to pack.
+
 **Update 2026-12-23: a hard disk or 3.5-inch disk file that another program changed.** This is a third place where 045 departs from 035's code. A resume with a changed file displays a prompt with two choices, and 035 starts history again after either one (`EmulatorShell::DispatchCpuCommand`). On 045 loaded history and new history go on after either choice:
 
 - **The path alone doesn't identify a disk.** A hard disk's keyframe has its write log's version, which is unique in the process, and a 3.5-inch drive's has its disk's number. Those are different for the state's disk and the changed file, though both have one path.

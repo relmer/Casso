@@ -1,11 +1,15 @@
 #include "Pch.h"
 
+#include "FakeDiskFileIo.h"
 #include "GuestSession.h"
 #include "HResultAssert.h"
 #include "KeystrokeInjector.h"
 #include "TestMachine.h"
 #include "Core/StateWriter.h"
 #include "Debugger/Reverse/ReverseHost.h"
+#include "Devices/BlockDevice/AppleScsiCard.h"
+#include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Devices/BlockDevice/ScsiHardDisk.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Shell/MachineStateFile.h"
 #include "Shell/SavedHistory.h"
@@ -24,7 +28,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  a session with a fork, saved and loaded into a fresh machine, switches
 //  branches there as on the machine it was saved from. A full history loads
 //  within a second: a small history of synthetic keyframes is saved and
-//  loaded, and its load time is scaled to the default budget.
+//  loaded, and its load time is scaled to the default budget. A hard disk's
+//  writes in a history are measured in the same way.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -394,5 +399,151 @@ public:
         Assert::AreEqual<uint64_t> (Checksum (source), Checksum (target), L"the loaded machine is the saved one");
         AssertSameKeyframes (sourceHost.GetController().GetKeyframes().GetArena(), targetHost.GetController().GetKeyframes().GetArena());
         Assert::IsTrue (scaledMs < kLoadLimitMs, L"a full history loads within a second");
+    }
+
+
+    //  A //e with an Apple SCSI Card and a 32 MB hard disk full of noise,
+    //  which doesn't compress, and a second one to swap it for.
+    struct HardDiskMachine
+    {
+        static constexpr int     kSlot       = 5;
+        static constexpr size_t  kBlocks     = 65535;
+        static constexpr size_t  kBlockBytes = BlockDeviceMedia::kBlockBytes;
+
+        FakeDiskFileIo                io;
+        std::string                   path   = "C:\\Disks\\first.hdv";
+        std::string                   second = "C:\\Disks\\second.hdv";
+        std::unique_ptr<TestMachine>  machine;
+        std::unique_ptr<ReverseHost>  host;
+
+
+
+        HardDiskMachine()
+        {
+            TestMachine::BlockCard  card;
+            std::mt19937_64         random (0xCA550046);
+            std::vector<Byte>       image  (kBlocks * kBlockBytes);
+
+
+
+            FillNoise (random, image.data(), image.size());
+
+            for (const std::string & each : std::array { path, second })
+            {
+                io.files[each]  = image;
+                io.stamps[each] = FileStamp { image.size(), 1 };
+            }
+
+            card.slot   = kSlot;
+            card.device = kpszAppleScsiCardDevice;
+            card.ports.assign (1, PortConfig {});
+            card.ports[0].device = kpszHd20scDevice;
+            card.ports[0].image  = path;
+
+            machine = std::make_unique<TestMachine> ("Apple2eEnhanced", TestMachine::Slots::AsShipped, std::vector<TestMachine::BlockCard> { card }, io);
+            host    = std::make_unique<ReverseHost> (*machine);
+
+            machine->GetDiskStore().SetFlushSink ([] (const std::string &, const std::vector<Byte> &) { return S_OK; });
+        }
+
+
+        BlockDeviceMedia & GetMedia() { return machine->GetRefs().scsiCards[0]->GetTarget (0).GetMedia(); }
+
+
+        //  Writes noise to the disk's blocks in order, from the first again
+        //  after the last, some in each frame.
+        void Write (size_t bytes, size_t blocksPerFrame)
+        {
+            std::mt19937_64    random  (0xCA550047);
+            std::vector<Byte>  block   (kBlockBytes);
+            size_t             count   = bytes / kBlockBytes;
+            size_t             written = 0;
+            HRESULT            hr      = S_OK;
+
+
+
+            for (written = 0; written < count; written++)
+            {
+                FillNoise (random, block.data(), block.size());
+
+                hr = GetMedia().WriteBlock (static_cast<uint32_t> (written % kBlocks), block);
+                AssertSucceeded (hr, L"WriteBlock");
+
+                if (written % blocksPerFrame == blocksPerFrame - 1)
+                {
+                    machine->GetHostInput().Sample();
+                    machine->GetRunner().RunCycles (KeyframeSettings::kFrameCycles);
+                }
+            }
+        }
+    };
+
+
+    //  Saves and loads a history with a hard disk's writes in it. The time
+    //  limit is for a Release build.
+    static void MeasureHardDisk (const char * what, size_t writtenBytes, size_t blocksPerFrame, bool isSwapped)
+    {
+        HardDiskMachine       source;
+        HardDiskMachine       target;
+        std::wstring          error;
+        MachineStateError     stateError;
+        std::vector<Byte>     plain;
+        size_t                fileBytes = 0;
+        double                saveMs    = 0;
+        double                loadMs    = 0;
+        HRESULT               hr        = S_OK;
+
+
+
+        GuestSession::BootToPrompt (*source.machine, GuestSession::RequireDos33Master());
+
+        hr = source.host->StartRecording (ReverseSettings());
+        AssertSucceeded (hr, L"StartRecording");
+
+        source.Write (writtenBytes, blocksPerFrame);
+
+        if (isSwapped)
+        {
+            hr = source.machine->GetStorage().AttachHardDisk (HardDiskMachine::kSlot, 0, source.second, error);
+            AssertSucceeded (hr, L"AttachHardDisk");
+        }
+
+        RunSeconds (*source.machine, 1);
+
+        hr = MachineStateFile::Build (*source.machine, std::vector<Byte>(), std::vector<Byte>(), plain, stateError);
+        AssertSucceeded (hr, L"MachineStateFile::Build");
+
+        fileBytes = TimeSaveAndLoad (*source.machine, *source.host, *target.machine, *target.host, saveMs, loadMs);
+
+        Logger::WriteMessage (std::format ("{}: {} keyframes in {} bytes; disk writes {} bytes; state without history {} bytes, with it {} bytes; save {:.0f} ms, load {:.0f} ms\n",
+                                           what,
+                                           source.host->GetController().GetKeyframes().GetArena().GetCount(),
+                                           source.host->GetController().GetKeyframes().GetArena().GetByteCount(),
+                                           source.machine->GetStorage().GetImageHistoryBytes(),
+                                           plain.size(),
+                                           fileBytes,
+                                           saveMs,
+                                           loadMs).c_str());
+
+        Assert::AreEqual<uint64_t> (Checksum (*source.machine), Checksum (*target.machine), L"the loaded machine is the saved one");
+
+#ifdef NDEBUG
+        Assert::IsTrue (loadMs < kLoadLimitMs, L"the state and its history load within a second");
+#endif
+    }
+
+
+    //  The writes in the log are limited by the history budget, so the most
+    //  writes are more than the budget.
+    TEST_METHOD (AHardDisksHistoryIsMeasured)
+    {
+        constexpr size_t  kMegabyte = 1024 * 1024;
+        constexpr size_t  kMost     = KeyframeSettings::kDefaultBudgetBytes + 8 * kMegabyte;
+
+
+
+        MeasureHardDisk ("a session's writes",         2 * kMegabyte, 4,   false);
+        MeasureHardDisk ("the most writes",            kMost,         256, false);
+        MeasureHardDisk ("the most writes, then swap", kMost,         256, true);
     }
 };
