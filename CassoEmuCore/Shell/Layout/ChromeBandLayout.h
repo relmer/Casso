@@ -20,7 +20,7 @@ struct ChromeBandInputs
     bool   crtMonitorActive    = false;   // the desk scene models the drives itself
     bool   drivesOnStrip       = false;   // auto-hide: the drives slide up over the picture
     bool   drivesOnBar         = false;   // the desk plan puts drives on the drive bar
-    bool   hasCaseSwitches     = false;   // only the //c has the switch strip
+    bool   hasCaseSwitches     = false;   // the //c and the Apple /// Plus have the switch strip
     int    driveBarThicknessDp = 0;
     int    dockRecorderDp      = 0;       // a docked recorder's row height, 0 when it is not docked
     float  chromeSceneScale    = 1.0f;    // the drive band zooms with the scene

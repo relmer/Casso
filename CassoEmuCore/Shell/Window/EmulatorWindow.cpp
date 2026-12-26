@@ -750,8 +750,7 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
 
             case IDM_VIEW_SWITCH_BAR:
             {
-                return m_settings->GetPrefs().showSwitchBar ? std::wstring (L"Hide //c s&witch bar")
-                                                            : std::wstring (L"Show //c s&witch bar");
+                return EmulatorCommands::GetSwitchBarLabel (m_settings->GetPrefs().showSwitchBar, MachineHasApple2cSwitches());
             }
 
             case IDM_DISK_WP1:

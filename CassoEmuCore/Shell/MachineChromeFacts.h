@@ -31,6 +31,7 @@ struct MachineChromeFacts
 {
     bool          hasDiskController      = false;
     bool          hasCaseSwitches        = false;
+    bool          hasInterlaceSwitch     = false;
     bool          hasBuiltInDrive        = false;
     bool          hasBankedSystemRom     = false;
     bool          isSlotless             = false;

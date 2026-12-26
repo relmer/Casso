@@ -14,6 +14,7 @@
 #include "Machines/MachineDefinitions.h"
 #include "Machines/MachineDefinition.h"
 #include "Machines/MachineDeviceTypes.h"
+#include "Shell/TextInterlaceSwitch.h"
 
 
 
@@ -85,6 +86,17 @@ HRESULT SettingsPanelState::LoadFromMachine (
     //  hardware tree needs was just put there.
     hr = SettingsJson::ExtractUiPrefs (m_mergedJson, m_original.prefs);
     CHR (hr);
+
+    // A machine with the switch always has a value, off when none is saved,
+    // and no other machine has one.
+    if (TextInterlaceSwitch::IsPresent (m_machineName))
+    {
+        m_original.prefs.textInterlace = m_original.prefs.textInterlace.value_or (false);
+    }
+    else
+    {
+        m_original.prefs.textInterlace.reset();
+    }
 
     hr = SettingsJson::ExtractMachineInfo (machineName, m_mergedJson, m_machineInfo);
     CHR (hr);
@@ -1550,6 +1562,9 @@ void SettingsPanelState::RefreshMergedJson (const JsonValue & mergedJson)
         {
             m_current.prefs.tapeRecorderConnected  = fresh.tapeRecorderConnected;
             m_original.prefs.tapeRecorderConnected = fresh.tapeRecorderConnected;
+
+            // The switch bar saves the interlace switch as it is clicked.
+            FollowTextInterlace (fresh.textInterlace.value_or (false));
         }
     }
 
@@ -1558,6 +1573,33 @@ void SettingsPanelState::RefreshMergedJson (const JsonValue & mergedJson)
         m_current.prefs.externalDriveConnected  = SecondDriveAttached();
         m_original.prefs.externalDriveConnected = m_current.prefs.externalDriveConnected;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SettingsPanelState::FollowTextInterlace
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SettingsPanelState::FollowTextInterlace (bool isOn)
+{
+    bool  isChanged = IsTextInterlaceAvailable()
+                   && m_current.prefs.textInterlace == m_original.prefs.textInterlace
+                   && m_current.prefs.textInterlace != isOn;
+
+
+
+    if (isChanged)
+    {
+        m_current.prefs.textInterlace  = isOn;
+        m_original.prefs.textInterlace = isOn;
+    }
+
+    return isChanged;
 }
 
 
@@ -1608,6 +1650,11 @@ HRESULT SettingsPanelState::Apply (
 
     sink.ApplyExternalDriveConnected (m_current.prefs.externalDriveConnected);
     sink.ApplyMouseConnected (m_current.prefs.mouseConnected);
+
+    if (m_current.prefs.textInterlace.has_value())
+    {
+        sink.ApplyTextInterlace (*m_current.prefs.textInterlace);
+    }
 
     // A connector is reconnected only when its device changed, since
     // reconnecting drops whatever is connected to it. A reset rebuilds them

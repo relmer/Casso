@@ -726,8 +726,9 @@ private:
     // about whether the case has switches on it and whether the drive is built
     // in, and the machine is who knows that. Asking the model directly meant
     // every new machine with a switch panel would need another arm added here.
-    bool    MachineHasCaseSwitches () const;
-    bool    IsSwitchBarShown       () const;
+    bool    MachineHasCaseSwitches    () const;
+    bool    MachineHasApple2cSwitches () const;
+    bool    IsSwitchBarShown          () const;
 
     // The layout's copy of the machine, and taking it again. The UI thread
     // reads the copy rather than the machine, whose config and devices a

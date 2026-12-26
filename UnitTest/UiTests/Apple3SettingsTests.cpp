@@ -278,6 +278,61 @@ public:
     }
 
 
+    //  The setting is saved in the pref the switch bar uses and applied with
+    //  no reset. An Apple /// doesn't write the pref.
+    TEST_METHOD (TextInterlace_IsSavedAndAppliedWithNoReset)
+    {
+        SettingsPanelState     plus;
+        SettingsPanelState     apple3;
+        SettingsRecordingSink  plusSink;
+        SettingsRecordingSink  apple3Sink;
+        JsonValue              saved;
+
+
+
+        LoadMachine (plus,   "Apple3Plus", IDR_MACHINE_APPLE3_PLUS);
+        LoadMachine (apple3, "Apple3",     IDR_MACHINE_APPLE3);
+
+        plus.SetTextInterlace (true);
+
+        Assert::IsTrue  (plus.IsDirty());
+        Assert::IsFalse (plus.RequiresReset());
+        AssertSucceeded (plus.Apply (plusSink, saved));
+        Assert::AreEqual (0, plusSink.queuedResetCount);
+        Assert::IsTrue  (plusSink.lastTextInterlace == true);
+        Assert::IsTrue  (Contains (Write (saved), "\"textInterlace\":true"));
+
+        AssertSucceeded (apple3.Apply (apple3Sink, saved));
+        Assert::IsFalse (apple3Sink.lastTextInterlace.has_value());
+        Assert::IsFalse (Contains (Write (saved), "textInterlace"));
+    }
+
+
+    //  A click on the switch bar while the sheet is open is what OK saves,
+    //  unless the checkbox was changed too.
+    TEST_METHOD (TextInterlace_FollowsTheSwitchBar)
+    {
+        SettingsPanelState  state;
+        SettingsPanelState  bar;
+
+
+
+        LoadMachine (state, "Apple3Plus", IDR_MACHINE_APPLE3_PLUS);
+        LoadMachine (bar,   "Apple3Plus", IDR_MACHINE_APPLE3_PLUS);
+        bar.SetTextInterlace (true);
+
+        state.RefreshMergedJson (bar.BuildCurrentJson());
+
+        Assert::IsTrue  (state.GetPrefs().textInterlace == true);
+        Assert::IsFalse (state.IsDirty());
+
+        state.SetTextInterlace (false);
+
+        Assert::IsFalse (state.FollowTextInterlace (true));
+        Assert::IsTrue  (state.GetPrefs().textInterlace == false);
+    }
+
+
     TEST_METHOD (SerialPort_IsTheBuiltInPort)
     {
         SettingsPanelState     state;

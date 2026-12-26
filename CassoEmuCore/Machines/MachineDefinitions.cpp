@@ -139,6 +139,7 @@ std::map<std::string, MachineDefinition> MachineDefinitions::BuildTable()
         definition.hasAnnunciators = machine->HasAnnunciators();
         definition.hasCassettePort = machine->HasCassettePort();
         definition.hasCaseSwitches = machine->HasCaseSwitches();
+        definition.hasTextInterlaceSwitch = machine->HasTextInterlaceSwitch();
         definition.hasBuiltInDrive = machine->HasBuiltInDrive();
         definition.diskPortFloppyCount = machine->GetDiskPortFloppyCount();
         definition.diskPortApple35Count = machine->GetDiskPortApple35Count();

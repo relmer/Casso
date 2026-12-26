@@ -12,6 +12,7 @@
 #include "Machines/Apple2/Common/MemoryExpansionCard.h"
 #include "Machines/MachineDefinitions.h"
 #include "Machines/MachineDefinition.h"
+#include "Shell/TextInterlaceSwitch.h"
 
 
 
@@ -568,6 +569,7 @@ HRESULT SettingsJson::ExtractUiPrefs (
     size_t              i              = 0;
     JsonType            mergedRootType = JsonType::Null;
     bool                hasUiPrefs     = false;
+    bool                isInterlaced   = false;
     int                 memoryKB       = 0;
 
 
@@ -620,6 +622,11 @@ HRESULT SettingsJson::ExtractUiPrefs (
     outPrefs.mouseConnected         = TryGetBoolOpt (*uiObj, "mouseConnected", true);
     outPrefs.proFilePlacement       = ProFilePlacementFromString (GetStringOpt (*uiObj, kpszProFilePlacementKey, ""),
                                                                   SettingsProFilePlacement::OnComputer);
+
+    if (uiObj->HasBool (TextInterlaceSwitch::kPrefKey, isInterlaced))
+    {
+        outPrefs.textInterlace = isInterlaced;
+    }
 
     outPrefs.driveMotorVolume = (float) GetNumberOpt (*uiObj, "driveMotorVolume", SettingsUiPrefs::kDefaultDriveMotorVolume);
     outPrefs.driveHeadVolume  = (float) GetNumberOpt (*uiObj, "driveHeadVolume",  SettingsUiPrefs::kDefaultDriveHeadVolume);
@@ -1782,6 +1789,11 @@ JsonValue SettingsJson::BuildJson (
         uiObj.emplace_back (kpszProFilePlacementKey, JsonValue (std::string (ProFilePlacementToString (prefs.proFilePlacement))));
     }
 
+    if (prefs.textInterlace.has_value())
+    {
+        uiObj.emplace_back (TextInterlaceSwitch::kPrefKey, JsonValue (*prefs.textInterlace));
+    }
+
     uiObj.emplace_back ("driveMotorVolume",   JsonValue ((double) prefs.driveMotorVolume));
     uiObj.emplace_back ("driveHeadVolume",    JsonValue ((double) prefs.driveHeadVolume));
     uiObj.emplace_back ("driveDoorVolume",    JsonValue ((double) prefs.driveDoorVolume));
@@ -1922,6 +1934,7 @@ bool SettingsJson::ArePrefsEqual (
         && a.proFilePlacement       == b.proFilePlacement
         && a.noSlotClock            == b.noSlotClock
         && a.accelerator            == b.accelerator
+        && a.textInterlace          == b.textInterlace
         && a.memoryExpansionKB      == b.memoryExpansionKB
         && a.driveMotorVolume       == b.driveMotorVolume
         && a.driveHeadVolume        == b.driveHeadVolume

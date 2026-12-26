@@ -6,9 +6,12 @@
 #include "Shell/Components/ShellAudio.h"
 #include "Shell/Components/ShellDisks.h"
 #include "Shell/Components/ShellPrinter.h"
+#include "Shell/Components/ShellRenderer.h"
 #include "Shell/Components/ShellTapeDeck.h"
 #include "Core/JsonWriter.h"
 #include "Shell/DiskDriveCommands.h"
+#include "Shell/MachineHost.h"
+#include "Shell/TextInterlaceSwitch.h"
 #include "resource.h"
 
 
@@ -305,6 +308,32 @@ void SettingsApplyAdapter::ApplyMouseConnected (bool connected)
 
 
     PostMessageW (m_shell.GetHwnd(), WM_COMMAND, MAKEWPARAM (id, 0), 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SettingsApplyAdapter::ApplyTextInterlace
+//
+//  Sets the switch on the UI thread, as a click on the switch bar does, with
+//  the machine locked against a rebuild. A rebuild restores the switch from the
+//  saved pref.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsApplyAdapter::ApplyTextInterlace (bool isOn)
+{
+    std::shared_lock<std::shared_mutex>  lifetime (m_shell.GetMachine().GetLifetimeLock(), std::try_to_lock);
+
+
+
+    if (lifetime.owns_lock() && TextInterlaceSwitch::Set (m_shell.GetMachine(), isOn))
+    {
+        m_shell.GetRenderer().GetD3D().MarkRedrawNeeded();
+    }
 }
 
 

@@ -2046,6 +2046,7 @@
     <ClCompile Include="Shell\MachineRomIdentity.cpp" />
     <ClCompile Include="Shell\MachineStateStream.cpp" />
     <ClCompile Include="Shell\MachineManager.cpp" />
+    <ClCompile Include="Shell\TextInterlaceSwitch.cpp" />
     <ClCompile Include="Shell\ModernPrintDialog.cpp" />
     <ClCompile Include="Shell\WindowCommandManager.cpp" />
     <ClCompile Include="Shell\WindowManager.cpp" />
@@ -4039,6 +4040,7 @@
     <ClInclude Include="Shell\MachineStateStream.h" />
     <ClInclude Include="Shell\MachineRefs.h" />
     <ClInclude Include="Shell\MachineManager.h" />
+    <ClInclude Include="Shell\TextInterlaceSwitch.h" />
     <ClInclude Include="Shell\ModernPrintDialog.h" />
     <ClInclude Include="Shell\WindowCommandManager.h" />
     <ClInclude Include="Shell\WindowManager.h" />

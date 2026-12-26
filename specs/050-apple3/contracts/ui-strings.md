@@ -19,6 +19,8 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Machine page, serial port options | None, Loopback plug, Write output to file, Read input from file (the Super Serial Card page's strings) | approved 2026-12-23 |
 | Machine page, serial port file | File:, (none chosen), Browse... (the Super Serial Card page's strings) | approved 2026-12-23 |
 | Machine page, joystick port options | None, Player 1, Player 2 | approved 2026-12-23 |
+| Machine page, Apple /// Plus checkbox | Text interlace | awaiting approval |
+| Theme page, switch bar checkbox | Show the //c and /// Plus switch bar (was "Show the //c switch bar") | awaiting approval |
 | Monitor list | Apple Monitor /// | approved 2026-11-18 |
 | Desk page | ProFile placement | approved 2026-11-18 |
 | Desk page options | On the computer, To the side, Hidden | approved 2026-11-18 |
@@ -34,6 +36,9 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Drive tips | Built-in drive | approved 2026-11-18 |
 | Desk drive tips | Built-in drive; Disk ///, drive 2 (3, 4) | approved 2026-11-18 |
 | Drive bar titles | Drive 1 - Built-in; Drive 2 - Disk /// (3, 4) | approved 2026-11-18 |
+| Switch bar label, Apple /// Plus | interlace | awaiting approval |
+| Switch bar tip, Apple /// Plus | Text interlace switch. Pressed in selects the interlaced, 384-line picture. (new line) Out is the standard 192-line picture. | awaiting approval |
+| View menu and switch bar menu, Apple /// Plus | Hide s&witch bar, Show s&witch bar | awaiting approval |
 | Status bar speed, 1 MHz mode | 2 MHz (1 MHz software requested); at twice the speed, 4 MHz (2 MHz software requested) | approved 2026-12-21 |
 
 ## Messages

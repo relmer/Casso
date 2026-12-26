@@ -73,11 +73,14 @@ public:
     //  True on the ][, ][+ and //e; the //c dropped them.
     virtual bool  HasCassettePort () const = 0;
 
-    //  Whether the machine's case carries switches the user can reach -- the
-    //  //c's 40/80 column and keyboard-layout switches. A presentation
-    //  question rather than an emulation one, and the machine is who knows the
-    //  answer.
+    //  Whether the machine's case has switches on it: the //c's
+    //  40/80 column and keyboard-layout switches, or the Apple /// Plus's
+    //  text interlace switch.
     virtual bool  HasCaseSwitches () const = 0;
+
+    //  Whether one of the case switches selects interlaced text. True on the
+    //  Apple /// Plus only.
+    virtual bool  HasTextInterlaceSwitch () const { return false; }
 
     //  Whether the machine's drive is built into it rather than plugged into a
     //  card. Decides which drive the desk scene draws.

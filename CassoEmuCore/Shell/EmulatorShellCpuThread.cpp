@@ -62,6 +62,7 @@
 #include "Machines/MachineDefinitions.h"
 #include "Shell/FloppyTurboGovernor.h"
 #include "Shell/FrameCycleBudget.h"
+#include "Shell/TextInterlaceSwitch.h"
 #include "Shell/FramePacing.h"
 #include "Shell/Input/AppleKeyMapping.h"
 #include "Shell/Layout/DriveRowLayout.h"
@@ -101,7 +102,7 @@
 //  ApplyPersistedMachinePrefs
 //
 //  Seeds the input mapping, the //c default pointer, the drive sounds, the
-//  tape settings and the //c case switches from the per-machine
+//  tape settings and the case switches from the per-machine
 //  $cassoUiPrefs JSON, before the audio thread first opens the output.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -159,17 +160,7 @@ void EmulatorShell::ApplyPersistedMachinePrefs()
         }
     }
 
-    // The Apple /// Plus's text interlace switch. Only the Plus's prefs
-    // have the key, so an absent key leaves the switch off.
-    if (m_machine.GetApple3() != nullptr)
-    {
-        bool  isInterlaced = false;
-
-        if (uiPrefs->HasBool ("textInterlace", isInterlaced))
-        {
-            m_machine.GetApple3()->GetVideo().SetInterlace (isInterlaced);
-        }
-    }
+    TextInterlaceSwitch::Restore (m_machine, uiPrefs);
 
 Error:
     return;

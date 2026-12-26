@@ -713,7 +713,7 @@ void ShellSettings::OpenCrtSettings()
 //
 //  ShellSettings::PersistSwitchState
 //
-//  Writes one //c case-switch latch into the current machine's per-machine
+//  Writes one case-switch latch into the current machine's per-machine
 //  $cassoUiPrefs block so the position survives across runs. Best-effort: a
 //  missing store / machine name, or a write failure, just leaves the on-disk
 //  state as it was.

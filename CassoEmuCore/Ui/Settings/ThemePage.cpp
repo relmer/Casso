@@ -476,9 +476,9 @@ ThemePage::ThemePage(std::wstring title)
         if (m_onAutoHideDrivesToggled) { m_onAutoHideDrivesToggled (checked); }
     });
 
-    // Only the //c has a switch bar, but the choice is kept for whenever one
-    // is booted, so this row is never removed either.
-    m_switchBarCheckbox.SetLabel (L"Show the //c switch bar");
+    // Only the //c and the Apple /// Plus have a switch bar, but the choice is
+    // global, so this row is on the page for every machine.
+    m_switchBarCheckbox.SetLabel (L"Show the //c and /// Plus switch bar");
     m_switchBarCheckbox.SetSingleLineLabel (true);
     m_switchBarCheckbox.SetOnChange ([this] (bool checked)
     {

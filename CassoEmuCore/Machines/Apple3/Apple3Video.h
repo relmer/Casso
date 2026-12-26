@@ -45,7 +45,8 @@ class Apple3SystemVias;
 //
 //  The Apple /// Plus has a text interlace switch on the left side of its
 //  case. With it on, the monitor draws a second field of the same dots
-//  between the lines of the first, so the picture is 560 by 384.
+//  between the lines of the first, so the picture is 560 by 384. The UI
+//  thread sets the switch while the machine runs, so it is an atomic.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -139,7 +140,7 @@ private:
     bool                   m_isScreenOn      = false;
     bool                   m_isVerticalBlank = false;
     bool                   m_isFlashOn       = false;
-    bool                   m_isInterlaced    = false;
+    std::atomic<bool>      m_isInterlaced    = false;
     uint32_t               m_flashFrames     = 0;
     uint32_t               m_beamLine        = 0;
 };

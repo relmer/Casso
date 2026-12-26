@@ -52,6 +52,7 @@ public:
     void ApplyWriteProtect           (int drive, bool wp)                    override;
     void ApplyExternalDriveConnected (bool connected)                        override;
     void ApplyMouseConnected         (bool connected)                        override;
+    void ApplyTextInterlace          (bool isOn)                             override;
     void ApplySerialPortDevice       (int port, const std::string & device, const std::string & path) override;
     void ApplyParallelPrinter        (int slot, bool attached)               override;
     void ApplySerialCardSwitches     (const std::string & sw1, const std::string & sw2) override;

@@ -115,6 +115,7 @@ public:
     const DxuiComboBox              & GetSpeedDropdown      () const { return m_speed; }
     DxuiComboBox                    & GetMemoryDropdown     ()       { return m_memoryDropdown; }
     const DxuiToggle                & GetAcceleratorToggle  () const { return m_accelerator; }
+    const DxuiCheckbox              & GetInterlaceCheckbox  () const { return m_interlace; }
     DxuiComboBox                    & GetSerialDropdown     (int port)   { return m_serialDropdowns[(size_t) port]; }
     DxuiButton                      & GetSerialBrowseButton ()           { return m_serialBrowse; }
     const DxuiLabel                 & GetSerialPathValue    () const     { return m_serialPathValue; }
@@ -123,6 +124,9 @@ public:
     const DxuiTreeView              & GetTree               () const { return m_tree; }
     const std::vector<std::string>  & GetMachines           () const { return m_machines; }
     int                               GetActiveMachineIndex () const { return m_activeMachineIndex; }
+
+    // Displays the staged text interlace switch, on a machine that has one.
+    void  SyncInterlace ();
 
     // Friendly display name of the machine the dropdown currently shows
     // (e.g. "Apple ][") for the FR-131 restart notice. Empty if none.
@@ -207,6 +211,7 @@ private:
     int                            PlaceSerialPathRows (int x, int controlsX, int y, int labelWidth, int dropWidth, int rowHeight, int sectionGap);
     int                            PlaceJoystickRows   (int x, int controlsX, int y, int labelWidth, int dropWidth, int rowHeight, int sectionGap);
     int                            PlaceBankedRows     (int x, int controlsX, int y, int labelWidth, int dropWidth, int rowHeight, int sectionGap);
+    void                           RebuildInterlace    (SettingsPanelState & state);
     void                           RebuildMemory       (SettingsPanelState & state);
     void                           RebuildRunningCards ();
     int                            LayoutRunningNotice (int x, int y, int right);
@@ -275,6 +280,10 @@ private:
     DxuiLabel                                                m_proFileLabel;
     DxuiComboBox                                             m_proFileDropdown;
     bool                                                     m_showBanked  = false;
+
+    // The Apple /// Plus's text interlace switch, on that machine only.
+    DxuiCheckbox                                             m_interlace;
+    bool                                                     m_showInterlace = false;
 
     std::string                                              m_runningMachineId;
     std::wstring                                             m_runningNoticeText;

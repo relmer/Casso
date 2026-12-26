@@ -166,6 +166,7 @@ HardwarePage::HardwarePage(std::wstring title)
     Adopt (m_drivesDropdown);
     Adopt (m_proFileLabel);
     Adopt (m_proFileDropdown);
+    Adopt (m_interlace);
 
     m_runningNotice.SetSeverity (DxuiInfoBar::Severity::Warning);
     Adopt (m_runningNotice);
@@ -339,6 +340,19 @@ void HardwarePage::SetRect (const RECT & rect, const DxuiDpiScaler & scaler)
     y = PlaceSerialPathRows (x, controlsX, y, labelWidth, (int) rect.right - pad - controlsX, rowHeight, sectionGap);
     y = PlaceJoystickRows   (x, controlsX, y, labelWidth, dropWidth, rowHeight, sectionGap);
     y = PlaceBankedRows     (x, controlsX, y, labelWidth, dropWidth, rowHeight, sectionGap);
+
+    // The Apple /// Plus's text interlace switch.
+    m_interlace.SetLabel           (L"Text interlace");
+    m_interlace.SetSingleLineLabel (true);
+    m_interlace.SetVisible         (m_showInterlace);
+
+    if (m_showInterlace)
+    {
+        m_interlace.SetRect (MakeRect (controlsX, y, dropWidth, rowHeight));
+        y += rowHeight + sectionGap;
+    }
+
+    m_interlace.Layout (m_interlace.GetBounds(), scaler);
 
     // A //c's memory expansion.
     m_memoryLabel.SetText       (L"Memory expansion:");
@@ -634,6 +648,7 @@ void HardwarePage::Rebuild()
         RebuildSerialPath  (*state);
         RebuildJoysticks   (*state);
         RebuildBanked      (*state);
+        RebuildInterlace   (*state);
         RebuildRunningCards();
         RebuildMemory      (*state);
 
@@ -1395,6 +1410,50 @@ void HardwarePage::RebuildBanked (SettingsPanelState & state)
     {
         m_showBanked = show;
         SetRect (m_baseRect, m_scaler);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::RebuildInterlace
+//
+//  A change in whether the machine has the switch moves the rows below it, so
+//  the page is laid out again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::RebuildInterlace (SettingsPanelState & state)
+{
+    m_interlace.SetOnChange ([statePtr = &state] (bool checked) { statePtr->SetTextInterlace (checked); });
+
+    if (m_showInterlace != state.IsTextInterlaceAvailable())
+    {
+        m_showInterlace = state.IsTextInterlaceAvailable();
+        RelayoutRows();
+    }
+
+    SyncInterlace();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::SyncInterlace
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::SyncInterlace()
+{
+    if (m_state != nullptr && m_state->IsTextInterlaceAvailable())
+    {
+        m_interlace.SetChecked (*m_state->GetPrefs().textInterlace);
     }
 }
 

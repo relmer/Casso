@@ -649,6 +649,15 @@ public:
     }
 
 
+    TEST_METHOD (Switch_Bar_Row_Has_The_Machine_On_The_Apple2c_Only)
+    {
+        Assert::AreEqual (std::wstring (L"Hide //c s&witch bar"), EmulatorCommands::GetSwitchBarLabel (true,  true));
+        Assert::AreEqual (std::wstring (L"Show //c s&witch bar"), EmulatorCommands::GetSwitchBarLabel (false, true));
+        Assert::AreEqual (std::wstring (L"Hide s&witch bar"),     EmulatorCommands::GetSwitchBarLabel (true,  false));
+        Assert::AreEqual (std::wstring (L"Show s&witch bar"),     EmulatorCommands::GetSwitchBarLabel (false, false));
+    }
+
+
     //  Every menu command routed to the window's handlers has a case there.
     //  A merge once dropped the Debugger command's case; the menu item and
     //  its route compiled and did nothing.

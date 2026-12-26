@@ -43,6 +43,7 @@
 #include "Machines/Apple2/Apple2c/Apple2cRomBank.h"
 #include "Machines/MachineDefinitions.h"
 #include "Shell/FramePacing.h"
+#include "Shell/TextInterlaceSwitch.h"
 #include "Shell/Input/AppleKeyMapping.h"
 #include "Shell/Layout/ChromeBandLayout.h"
 #include "Shell/Layout/DriveRowLayout.h"
@@ -1156,7 +1157,7 @@ void ShellChrome::ReflowChromeForMachineChange()
     // reload too. Attaching or detaching the recorder is not: its model stays
     // loaded while the machine has the jacks, and is only shown or hidden.
     if (m_shell.m_scene->IsReady() &&
-        (m_shell.MachineHasCaseSwitches() != m_shell.m_scene->IsMachineC() ||
+        (m_shell.MachineHasApple2cSwitches() != m_shell.m_scene->IsMachineC() ||
          m_shell.m_disks->GetFloppyModel() != m_shell.m_scene->GetFloppyModel() ||
          m_shell.m_tapeDeck->MachineHasCassettePort() != m_shell.m_scene->GetScene().IsRecorderLoaded()))
     {
@@ -1498,8 +1499,9 @@ Error:
 //
 //  ShellChrome::LayoutSwitchBar
 //
-//  Positions the //c case-switch strip over its chrome band. On any other
-//  machine the band is zero-height, so the strip is hidden (and un-hit-tested).
+//  Positions the case-switch strip over its chrome band, with the //c's parts
+//  or the Apple /// Plus's text interlace switch. On any other machine the band
+//  is zero-height, so the strip is hidden (and un-hit-tested).
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1516,6 +1518,7 @@ void ShellChrome::LayoutSwitchBar (UINT dpi)
     }
 
     scaler.SetDpi (dpi);
+    m_switchBar.SetHasInterlaceSwitch (m_shell.GetChromeFacts().hasInterlaceSwitch);
     m_switchBar.Layout (m_switchBand.GetBounds(), scaler);
 }
 
@@ -1531,7 +1534,8 @@ void ShellChrome::LayoutSwitchBar (UINT dpi)
 //  latching switches are read back from the keyboard device (single source of
 //  truth), the disk-use LED tracks slot-6 drive activity, power is always lit
 //  while the machine runs, and the reset button is "armed" only while Ctrl is
-//  held (real Control-Reset).
+//  held (real Control-Reset). The interlace switch is read back from the
+//  Apple /// Plus's video.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1547,6 +1551,8 @@ void ShellChrome::SyncSwitchBarState()
         m_switchBar.SetEightyFortyIn (iieKbd->IsEightyColumnSwitchIn());
         m_switchBar.SetKeyboardIn    (iieKbd->IsKeyboardSwitchDvorak());
     }
+
+    m_switchBar.SetInterlaceIn (TextInterlaceSwitch::IsOn (m_shell.m_machine));
 
     for (const DriveWidget & drive : m_shell.m_disks->GetDriveChrome())
     {
@@ -1565,12 +1571,14 @@ void ShellChrome::SyncSwitchBarState()
 //
 //  ShellChrome::HandleSwitchBarClick
 //
-//  Actions a left-button release over one of the //c switch-strip parts. The
+//  Actions a left-button release over one of the switch-strip parts. The
 //  reset button is inert unless Ctrl is held (the real //c key does nothing on
 //  its own); Open-Apple / Closed-Apple, mapped from the held Alt keys, ride the
 //  reset into the firmware for a cold boot / diagnostics. The 80/40 and
 //  keyboard switches latch: each click flips the switch state on the keyboard
-//  device, which the strip re-reads on the next SyncSwitchBarState.
+//  device, which the strip re-reads on the next SyncSwitchBarState. The
+//  interlace switch latches the same way, and the picture is redrawn with the
+//  new line count at once, paused or running.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1621,6 +1629,15 @@ void ShellChrome::HandleSwitchBarClick (Apple2cSwitchBar::Part part)
                 m_shell.m_settings->PersistSwitchState ("keyboardDvorak", newDvorak);
             }
 
+            break;
+
+        case Apple2cSwitchBar::Part::Interlace:
+            TextInterlaceSwitch::Toggle (m_shell.m_machine, [this] (const char * key, bool isOn)
+            {
+                m_shell.m_settings->PersistSwitchState (key, isOn);
+            });
+
+            m_shell.m_renderer->GetD3D().MarkRedrawNeeded();
             break;
 
         default:

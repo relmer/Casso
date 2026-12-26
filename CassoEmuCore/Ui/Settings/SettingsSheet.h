@@ -282,6 +282,10 @@ private:
 
     void           OfferCardFirmware ();
 
+    // Updates the Text interlace checkbox after a click on the switch bar
+    // while the sheet is open.
+    void           FollowSwitchBar ();
+
     void           UpdateSerialTabVisibility ();
     bool           IsSerialFirmwareMissing   () const;
     std::wstring   GetSerialFirmwareStatus   () const;

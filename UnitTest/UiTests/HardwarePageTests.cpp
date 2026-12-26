@@ -424,6 +424,58 @@ public:
     }
 
 
+    //  Tab moves to the Apple /// Plus's Text interlace checkbox and Space
+    //  changes the setting. No other machine's page has the checkbox.
+    TEST_METHOD (TextInterlace_IsReachedByTabOnTheApple3PlusOnly)
+    {
+        for (const char * id : { "Apple3Plus", "Apple3", "Apple2c", "Apple2eEnhanced" })
+        {
+            SettingsPanelState  state;
+            HardwarePage        page     (L"Machine");
+            DxuiFocusManager    focus;
+            DxuiDpiScaler       scaler;
+            JsonValue           machine;
+            JsonParseError      error;
+            DxuiKeyEvent        space;
+            bool                isPlus   = std::string (id) == "Apple3Plus";
+            bool                isFound  = false;
+
+
+
+            Assert::AreEqual (S_OK, JsonParser::Parse (R"({ "$cassoMachineVersion": 1, "name": "Test", "internalDevices": [], "slots": [] })", machine, error));
+            Assert::AreEqual (S_OK, state.LoadFromMachine (id, machine, machine));
+
+            page.SetState (&state);
+            page.SetRect  (RECT { 0, 0, 700, 900 }, scaler);
+            page.Rebuild();
+
+            Assert::AreEqual (isPlus, page.GetInterlaceCheckbox().IsVisible());
+
+            focus.Attach (&page);
+
+            for (int i = 0; i < 20 && !isFound; i++)
+            {
+                focus.HandleKey (DxuiFocusKey::Tab);
+                isFound = focus.GetFocusedControl() == &page.GetInterlaceCheckbox();
+            }
+
+            Assert::AreEqual (isPlus, isFound);
+
+            if (isPlus)
+            {
+                Assert::AreEqual (std::wstring (L"Text interlace"), page.GetInterlaceCheckbox().GetLabel());
+                Assert::IsFalse  (page.GetInterlaceCheckbox().IsChecked());
+
+                space.vk = VK_SPACE;
+                Assert::IsTrue (focus.GetFocusedControl()->OnKey (space));
+
+                Assert::IsTrue (page.GetInterlaceCheckbox().IsChecked());
+                Assert::IsTrue (state.GetPrefs().textInterlace == true);
+            }
+        }
+    }
+
+
     TEST_METHOD (SerialChoices_SelectTheCurrentDevice)
     {
         std::vector<std::wstring>  labels;

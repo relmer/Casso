@@ -835,6 +835,29 @@ std::wstring EmulatorCommands::GetRecorderPlaceLabel (bool isOnDesk)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  EmulatorCommands::GetSwitchBarLabel
+//
+//  What a click on the switch bar's row does. The //c's row has the machine in
+//  it, and the Apple /// Plus's doesn't.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring EmulatorCommands::GetSwitchBarLabel (bool isShown, bool isApple2c)
+{
+    if (isApple2c)
+    {
+        return isShown ? L"Hide //c s&witch bar" : L"Show //c s&witch bar";
+    }
+
+    return isShown ? L"Hide s&witch bar" : L"Show s&witch bar";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  EmulatorCommands::GetFloppyPairPlaceLabel
 //
 //  Where a click on the floppy pair's row moves the two drives on the desk:

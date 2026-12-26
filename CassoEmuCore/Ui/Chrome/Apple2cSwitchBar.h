@@ -28,6 +28,10 @@ class IDxuiTheme;
 //  key) when in and proud (a raised, highlit key) when out. The disk-use LED
 //  lights on drive activity, the power LED is lit whenever the machine is on.
 //
+//  On the Apple /// Plus the band has one switch, the text interlace switch,
+//  drawn and latched like the //c's two switches. SetHasInterlaceSwitch selects
+//  that layout.
+//
 //  Like the drive widgets, this control is manually hit-tested and actioned
 //  by EmulatorShell rather than through the Dxui auto-input path; it exposes
 //  GetPartAt/HitTest for that routing. It reads CassoTheme only for text color
@@ -45,6 +49,7 @@ public:
         Reset,
         EightyForty,
         Keyboard,
+        Interlace,
     };
 
     void  SetTextRenderer (IDxuiTextRenderer * pText) { m_textRenderer = pText; }
@@ -53,10 +58,15 @@ public:
     {
         SetBounds (RECT {});
 
-        m_resetRect  = {};
-        m_eightyRect = {};
-        m_kbdRect    = {};
+        m_resetRect     = {};
+        m_eightyRect    = {};
+        m_kbdRect       = {};
+        m_interlaceRect = {};
     }
+
+    // Whether the band has the Apple /// Plus's text interlace switch in place
+    // of the //c's parts. Takes effect at the next Layout.
+    void  SetHasInterlaceSwitch (bool has) { m_hasInterlaceSwitch = has; }
 
     // Latching-switch + indicator state, fed by the shell. "In" == pressed
     // in (active): 80/40 in selects 80-column startup ($C060), keyboard in
@@ -67,11 +77,13 @@ public:
 
     void  SetEightyFortyIn (bool in) { m_eightyFortyIn = in; }
     void  SetKeyboardIn    (bool in) { m_keyboardIn    = in; }
+    void  SetInterlaceIn   (bool in) { m_interlaceIn   = in; }
     void  SetDiskActive    (bool on) { m_diskActive    = on; }
     void  SetPowerOn       (bool on) { m_powerOn       = on; }
 
     bool  IsEightyFortyIn  () const { return m_eightyFortyIn; }
     bool  IsKeyboardIn     () const { return m_keyboardIn; }
+    bool  IsInterlaceIn    () const { return m_interlaceIn; }
 
     // Interaction state: the owner drives it (see the class comment).
     //  Each setter answers whether the strip now looks different, because the
@@ -189,6 +201,7 @@ private:
     static constexpr const wchar_t * kLabelDiskUse  = L"disk use";
     static constexpr const wchar_t * kLabelPower    = L"power";
     static constexpr const wchar_t * kLabelReset    = L"reset";
+    static constexpr const wchar_t * kLabelInterlace = L"interlace";
 
     // Assembled rather than a literal: the machine name is not known until
     // runtime, and the open Apple glyph arrives as a named constant, which
@@ -216,8 +229,12 @@ private:
     static constexpr wchar_t  kTipKeyboard[] =
         L"Keyboard layout switch. Pressed in selects the Dvorak layout.\n"
         L"Out is the standard QWERTY layout.";
+    static constexpr wchar_t  kTipInterlace[] =
+        L"Text interlace switch. Pressed in selects the interlaced, 384-line picture.\n"
+        L"Out is the standard 192-line picture.";
 
-    float  MeasureLabel (const wchar_t * text, float fontPx) const;
+    float  MeasureLabel    (const wchar_t * text, float fontPx) const;
+    void   LayoutInterlace (const RECT & bounds);
 
     // Painters for the composable pieces.
     void  PaintResetButton (IDxuiPainter & p, IDxuiTextRenderer & text, const RECT & r);
@@ -244,25 +261,30 @@ private:
     static void      ShearGradH (IDxuiPainter & p, float xL, float yTop, float w, float h,
                                  float tan, float refBottom, uint32_t left, uint32_t right, int cols);
 
-    RECT                 m_resetRect    = {};
-    RECT                 m_eightyRect   = {};   // clickable: key + label
-    RECT                 m_kbdRect      = {};
-    RECT                 m_eightyKey    = {};   // just the key glyph
-    RECT                 m_kbdKey       = {};
-    RECT                 m_eightyLabel  = {};
-    RECT                 m_kbdLabel     = {};
-    RECT                 m_diskLed      = {};
-    RECT                 m_diskLabel    = {};
-    RECT                 m_powerLed     = {};
-    RECT                 m_powerLabel   = {};
-    UINT                 m_dpi          = 96;
-    IDxuiTextRenderer *  m_textRenderer = nullptr;
+    RECT                 m_resetRect      = {};
+    RECT                 m_eightyRect     = {};   // clickable: key + label
+    RECT                 m_kbdRect        = {};
+    RECT                 m_eightyKey      = {};   // just the key glyph
+    RECT                 m_kbdKey         = {};
+    RECT                 m_eightyLabel    = {};
+    RECT                 m_kbdLabel       = {};
+    RECT                 m_interlaceRect  = {};
+    RECT                 m_interlaceKey   = {};
+    RECT                 m_interlaceLabel = {};
+    RECT                 m_diskLed        = {};
+    RECT                 m_diskLabel      = {};
+    RECT                 m_powerLed       = {};
+    RECT                 m_powerLabel     = {};
+    UINT                 m_dpi            = 96;
+    IDxuiTextRenderer  * m_textRenderer   = nullptr;
 
-    bool   m_eightyFortyIn = false;
-    bool   m_keyboardIn    = false;
-    bool   m_diskActive    = false;
-    bool   m_powerOn       = true;
-    bool   m_hovered       = false;
-    Part   m_hoverPart     = Part::None;
-    Part   m_pressedPart   = Part::None;
+    bool  m_eightyFortyIn      = false;
+    bool  m_keyboardIn         = false;
+    bool  m_interlaceIn        = false;
+    bool  m_hasInterlaceSwitch = false;
+    bool  m_diskActive         = false;
+    bool  m_powerOn            = true;
+    bool  m_hovered            = false;
+    Part  m_hoverPart          = Part::None;
+    Part  m_pressedPart        = Part::None;
 };

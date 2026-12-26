@@ -56,8 +56,9 @@ struct MachineDefinition
 
     //  Presentation facts the shell used to answer by asking whether the
     //  machine was a //c.
-    bool                         hasCaseSwitches = false;
-    bool                         hasBuiltInDrive = false;
+    bool  hasCaseSwitches        = false;
+    bool  hasTextInterlaceSwitch = false;
+    bool  hasBuiltInDrive        = false;
 
     //  The 5.25-inch drives at the end of the disk port's chain.
     int                          diskPortFloppyCount = 0;

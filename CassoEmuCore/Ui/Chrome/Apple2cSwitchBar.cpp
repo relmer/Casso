@@ -180,7 +180,8 @@ float Apple2cSwitchBar::MeasureLabel (const wchar_t * text, float fontPx) const
 //  boundsDip is the whole band rect. The reset button and the two latching
 //  switches anchor to the left edge; the disk-use and power indicators anchor
 //  to the right edge, so the wide neutral case in the middle mirrors the real
-//  //c top panel.
+//  //c top panel. The Apple /// Plus has only its interlace switch, at the left
+//  edge, and the //c parts get empty rects.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -238,7 +239,14 @@ void Apple2cSwitchBar::Layout (const RECT & boundsDip, const DxuiDpiScaler & sca
 
 
     m_dpi    = eDpi;
+    Hide();
     SetBounds (boundsDip);
+
+    if (m_hasInterlaceSwitch)
+    {
+        LayoutInterlace (boundsDip);
+        return;
+    }
 
     // Left group: [reset] [80/40 key] "80/40" [keyboard key] "keyboard".
     x = boundsDip.left + edge;
@@ -282,6 +290,38 @@ void Apple2cSwitchBar::Layout (const RECT & boundsDip, const DxuiDpiScaler & sca
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Apple2cSwitchBar::LayoutInterlace
+//
+//  [interlace key] "interlace" at the left edge, with the metrics of the //c's
+//  switches.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2cSwitchBar::LayoutInterlace (const RECT & bounds)
+{
+    int    dpi    = (int) m_dpi;
+    int    keyW   = MulDiv (kKeyWDp,     dpi, 96);
+    int    keyH   = MulDiv (kKeyHDp,     dpi, 96);
+    int    lblGap = MulDiv (kLabelGapDp, dpi, 96);
+    int    slant  = (int) (keyH * kSlantTan + 0.5f);
+    int    left   = bounds.left + MulDiv (kEdgePadDp, dpi, 96);
+    int    cy     = (bounds.top + bounds.bottom) / 2;
+    float  fontPx = kFontDip * (float) m_dpi / 96.0f;
+    int    lblW   = (int) (MeasureLabel (kLabelInterlace, fontPx) + 0.5f);
+
+
+
+    m_interlaceKey   = RECT { left, cy - keyH / 2, left + keyW + slant, cy + keyH / 2 };
+    m_interlaceLabel = RECT { m_interlaceKey.right + lblGap, bounds.top, m_interlaceKey.right + lblGap + lblW, bounds.bottom };
+    m_interlaceRect  = RECT { m_interlaceKey.left, m_interlaceKey.top, m_interlaceLabel.right, m_interlaceKey.bottom };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GetPartAt / GetTooltipTextAt
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -297,9 +337,10 @@ Apple2cSwitchBar::Part Apple2cSwitchBar::GetPartAt (int x, int y) const
 
     Part  part = Part::None;
 
-    if      (inside (m_resetRect,  x, y)) { part = Part::Reset;       }
-    else if (inside (m_eightyRect, x, y)) { part = Part::EightyForty; }
-    else if (inside (m_kbdRect,    x, y)) { part = Part::Keyboard;    }
+    if      (inside (m_resetRect,     x, y)) { part = Part::Reset;       }
+    else if (inside (m_eightyRect,    x, y)) { part = Part::EightyForty; }
+    else if (inside (m_kbdRect,       x, y)) { part = Part::Keyboard;    }
+    else if (inside (m_interlaceRect, x, y)) { part = Part::Interlace;   }
 
     return part;
 }
@@ -405,6 +446,7 @@ const wchar_t * Apple2cSwitchBar::GetTooltipTextAt (int x, int y) const
         case Part::Reset:       tip = ResetTip();    break;
         case Part::EightyForty: tip = kTipEighty;    break;
         case Part::Keyboard:    tip = kTipKeyboard;  break;
+        case Part::Interlace:   tip = kTipInterlace; break;
         default:                                     break;
     }
 
@@ -646,7 +688,8 @@ void Apple2cSwitchBar::PaintLed (IDxuiPainter & p, const RECT & r, bool lit)
 //  Paint
 //
 //  Draws the //c's switch strip: the reset button, the 80/40 and keyboard
-//  keys, the disk-use LED, and their labels.
+//  keys, the disk-use LED, and their labels. On the Apple /// Plus the panel
+//  has only the interlace key and its label.
 //
 //  This models a real part of the machine. The //c had these switches on its
 //  case above the keyboard, so the strip is painted as a molded platinum panel
@@ -654,9 +697,9 @@ void Apple2cSwitchBar::PaintLed (IDxuiPainter & p, const RECT & r, bool lit)
 //  rather than as flat UI. Those three one-pixel bands are what make it read
 //  as an edge instead of a rectangle.
 //
-//  A COLLAPSED bounds rect returns immediately. The strip exists only on the
-//  //c, and on every other machine it is sized to nothing; without this guard
-//  the gradients would still be issued against a degenerate rect.
+//  A COLLAPSED bounds rect returns immediately. On a machine with no case
+//  switches the strip is sized to nothing; without this guard the gradients
+//  would be issued against a degenerate rect.
 //
 //  Each element delegates to its own painter, so the two keys share one
 //  latched-key rendering and the LED shares the indicator used elsewhere --
@@ -697,6 +740,13 @@ void Apple2cSwitchBar::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, 
     painter.FillRect         (x, y, w, 1.0f, kCaseHi);              // top catchlight
     painter.FillRect         (x, y + h - 1.0f, w, 1.0f, kCaseLo);   // bottom shade
     painter.FillRect         (x, y + h - 1.0f, w, 1.0f, kCaseEdge); // seam to the drive bar
+
+    if (m_hasInterlaceSwitch)
+    {
+        PaintKey   (painter, m_interlaceKey, m_interlaceIn, m_hovered && m_hoverPart == Part::Interlace);
+        PaintLabel (text, m_interlaceLabel, kLabelInterlace, fontPx);
+        return;
+    }
 
     PaintResetButton (painter, text, m_resetRect);
 

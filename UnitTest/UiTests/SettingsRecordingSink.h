@@ -38,6 +38,7 @@ public:
     float                     lastDriveTwoPan            = 0.0f;
     bool                      lastExternalDriveConnected = false;
     bool                      lastMouseConnected         = true;
+    std::optional<bool>       lastTextInterlace;
     int                       queuedResetCount           = 0;
     std::vector<std::string>  serialConnects;
     std::string               lastSerialSw1;
@@ -84,6 +85,8 @@ public:
         lastExternalDriveConnected = connected;
         ++applyCount;
     }
+
+    void ApplyTextInterlace (bool isOn) override { lastTextInterlace = isOn; }
 
     void ApplyMouseConnected (bool connected) override
     {

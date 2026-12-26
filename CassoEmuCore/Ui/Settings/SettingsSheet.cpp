@@ -15,6 +15,7 @@
 #include "Shell/Components/ShellPrinter.h"
 #include "Shell/Components/ShellSerialCard.h"
 #include "Shell/Components/ShellNetworkCard.h"
+#include "Shell/TextInterlaceSwitch.h"
 #include "Ui/Settings/SerialCardPage.h"
 #include "Core/MachineConfig.h"
 #include "Core/TextEncoding.h"
@@ -581,7 +582,7 @@ HRESULT SettingsSheet::OpenModeless (
             m_controllersState.Load (snapshot.devices,
                                      service->GetModelSettings(),
                                      service->GetCalibrations(),
-                                     !m_emuShell->MachineHasCaseSwitches(),
+                                     !m_emuShell->MachineHasApple2cSwitches(),
                                      snapshot.activeProfiles,
                                      snapshot.slots[0].holder);
 
@@ -1152,6 +1153,7 @@ void SettingsSheet::OnDialogTick()
     UpdateTickInterval();
     ShowPendingNotice();
     OfferCardFirmware();
+    FollowSwitchBar();
 
     // The Machine tab's tree, a machine switch and Cancel all change the
     // staged card behind the Network page, and the connectors the printer
@@ -1746,6 +1748,37 @@ void SettingsSheet::ShowPendingNotice()
     if (!notice.empty())
     {
         DxuiMessageBox (GetHwnd(), &m_emuShell->GetChrome().GetTheme(), notice.c_str(), L"Settings", MB_OK | MB_ICONINFORMATION);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SettingsSheet::FollowSwitchBar
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsSheet::FollowSwitchBar()
+{
+    std::shared_lock<std::shared_mutex>  lifetime;
+
+
+
+    if (m_emuShell == nullptr || m_hardwarePage == nullptr || !m_state.IsTextInterlaceAvailable())
+    {
+        return;
+    }
+
+    lifetime = std::shared_lock<std::shared_mutex> (m_emuShell->GetMachine().GetLifetimeLock(), std::try_to_lock);
+
+    if (lifetime.owns_lock() &&
+        m_emuShell->GetMachine().GetConfig().machineId == m_state.GetMachineName() &&
+        m_state.FollowTextInterlace (TextInterlaceSwitch::IsOn (m_emuShell->GetMachine())))
+    {
+        m_hardwarePage->SyncInterlace();
     }
 }
 

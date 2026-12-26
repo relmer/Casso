@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Core/TextEncoding.h"
 #include "Shell/Layout/ChromeBandLayout.h"
 #include "Shell/MachineChromeFacts.h"
 #include "EmuTests/TestMachine.h"
@@ -170,6 +171,27 @@ public:
 
         Assert::AreEqual (4, MachineChromeFacts::Capture (config, refs, false).GetDeskSceneDriveCount());
         Assert::IsTrue   (MachineChromeFacts::Capture (config, refs, false).ShouldShowExternalDrive());
+    }
+
+
+
+    //  The layout reads whether the switch bar has the text interlace switch
+    //  from the copy.
+    TEST_METHOD (OnlyTheAppleThreePlusHasAnInterlaceSwitch)
+    {
+        MachineRefs    refs;
+        MachineConfig  config;
+
+
+
+        for (const char * machineId : { "Apple2c", "Apple3", "Apple3Plus" })
+        {
+            config.machineId = machineId;
+
+            Assert::AreEqual (config.machineId == "Apple3Plus", MachineChromeFacts::Capture (config, refs, false).hasInterlaceSwitch, TextEncoding::NarrowToWide (machineId).c_str());
+        }
+
+        Assert::IsTrue (MachineChromeFacts::Capture (config, refs, false).hasCaseSwitches, L"and the bar to show it on");
     }
 
 

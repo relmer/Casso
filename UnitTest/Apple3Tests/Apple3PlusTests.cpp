@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "Config/UserConfigStore.h"
+#include "Core/JsonValue.h"
 #include "Core/MachineConfig.h"
 #include "Core/Prng.h"
 #include "Core/TextEncoding.h"
@@ -14,6 +16,7 @@
 #include "Machines/Apple3/Apple3VideoOutput.h"
 #include "Machines/MachineDefinition.h"
 #include "Machines/MachineDefinitions.h"
+#include "Shell/TextInterlaceSwitch.h"
 #include "resource.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -31,7 +34,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  for 128K, and a machine that builds with 256K and starts in the ROM.
 //  The Apple /// keyboard layout. The text interlace switch: off at
 //  power-on, and on, a 384-line picture whose second field repeats the
-//  dots of the first.
+//  dots of the first. The switch is on the Plus only, and a click on it
+//  changes the video and the saved pref together.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -152,6 +156,76 @@ public:
 
         machine.GetApple3()->GetKeyboard().PressStroke (stroke);
         Assert::AreEqual ((Byte) (0x37 | kStrobe), machine.GetApple3()->GetKeyboard().Read (kKa));
+    }
+
+
+    TEST_METHOD (InterlaceSwitch_IsOnThePlusOnly)
+    {
+        for (const std::string & id : MachineDefinitions::GetKnownIds())
+        {
+            const MachineDefinition  * machine = MachineDefinitions::Find (id);
+            bool                       isPlus  = id == "Apple3Plus";
+            bool                       is2c    = id == "Apple2c" || id == "Apple2cPlus";
+            std::wstring               name    = TextEncoding::NarrowToWide (id);
+
+
+
+            Assert::AreEqual (isPlus,         machine->hasTextInterlaceSwitch,     name.c_str());
+            Assert::AreEqual (isPlus,         TextInterlaceSwitch::IsPresent (id), name.c_str());
+            Assert::AreEqual (isPlus || is2c, machine->hasCaseSwitches,            name.c_str());
+        }
+    }
+
+
+    //  A click turns the video's interlace on and saves the textInterlace
+    //  pref, a second click turns both off, and the saved pref restores the
+    //  switch.
+    TEST_METHOD (InterlaceSwitch_Toggle_ChangesTheVideoAndThePref)
+    {
+        TestMachine                   machine ("Apple3Plus");
+        JsonValue                     doc     { std::vector<std::pair<std::string, JsonValue>>() };
+        const JsonValue             * uiPrefs = nullptr;
+        bool                          isOn    = false;
+        TextInterlaceSwitch::Persist  persist = [&doc] (const char * key, bool value)
+        {
+            doc = UserConfigStore::SpliceUiPrefs (doc, { { std::string (key), JsonValue (value) } });
+        };
+
+
+
+        TextInterlaceSwitch::Toggle (machine, persist);
+
+        Assert::IsTrue   (machine.GetApple3()->GetVideo().IsInterlaced());
+        Assert::IsTrue   (TextInterlaceSwitch::IsOn (machine));
+        Assert::IsTrue   (doc.HasObject ("$cassoUiPrefs", uiPrefs));
+        Assert::IsTrue   (uiPrefs->HasBool ("textInterlace", isOn));
+        Assert::IsTrue   (isOn);
+
+        TextInterlaceSwitch::Set     (machine, false);
+        TextInterlaceSwitch::Restore (machine, uiPrefs);
+        Assert::IsTrue   (machine.GetApple3()->GetVideo().IsInterlaced(), L"restored from the pref");
+
+        TextInterlaceSwitch::Toggle (machine, persist);
+
+        Assert::IsFalse  (machine.GetApple3()->GetVideo().IsInterlaced());
+        Assert::IsTrue   (doc.HasObject ("$cassoUiPrefs", uiPrefs));
+        Assert::IsTrue   (uiPrefs->HasBool ("textInterlace", isOn));
+        Assert::IsFalse  (isOn);
+    }
+
+
+    //  The Apple /// has the same video and no switch.
+    TEST_METHOD (InterlaceSwitch_DoesNothingOnTheApple3)
+    {
+        TestMachine  machine ("Apple3");
+        int          saves   = 0;
+
+
+
+        TextInterlaceSwitch::Toggle (machine, [&saves] (const char *, bool) { saves++; });
+
+        Assert::AreEqual (0, saves);
+        Assert::IsFalse  (machine.GetApple3()->GetVideo().IsInterlaced());
     }
 
 

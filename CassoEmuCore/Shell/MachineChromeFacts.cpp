@@ -25,6 +25,7 @@ MachineChromeFacts MachineChromeFacts::Capture (const MachineConfig & config, co
 
     facts.hasDiskController      = refs.diskController != nullptr;
     facts.hasCaseSwitches        = definition != nullptr && definition->hasCaseSwitches;
+    facts.hasInterlaceSwitch     = definition != nullptr && definition->hasTextInterlaceSwitch;
     facts.hasBuiltInDrive        = definition != nullptr && definition->hasBuiltInDrive;
     facts.hasBankedSystemRom     = config.systemRom.romBankSize != 0;
     facts.isSlotless             = config.slots.empty();

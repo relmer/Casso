@@ -128,6 +128,7 @@ public:
     static std::wstring  GetDrivePlaceLabel      (bool isHardDisk, bool isOnDesk);
     static std::wstring  GetRecorderPlaceLabel   (bool isOnDesk);
     static std::wstring  GetFloppyPairPlaceLabel (bool isBeside);
+    static std::wstring  GetSwitchBarLabel       (bool isShown, bool isApple2c);
 
     // Shell sinks. Read live by every command's functors, so they can be
     // set or replaced at any time without rebuilding anything.

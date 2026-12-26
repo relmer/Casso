@@ -14,6 +14,7 @@
 #include "Shell/Components/ShellSettings.h"
 #include "Shell/Components/ShellTapeDeck.h"
 #include "Shell/TapeManager.h"
+#include "Shell/TextInterlaceSwitch.h"
 #include "Shell/Components/ShellAudio.h"
 #include "Shell/Components/ShellDisks.h"
 #include "Shell/Components/ShellDeskScene.h"
@@ -469,6 +470,9 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
         // attaches it where it is in effect, before the power cycle below opens
         // the reset window. The //c reads it as off and leaves it as it was.
         m_shell.m_input->GetControllers().ApplyJoyportToMachine();
+
+        // The new machine's video starts with the interlace switch off.
+        TextInterlaceSwitch::Restore (m_shell.m_machine, incoming.uiPrefs);
     }
 
     // The new devices hold none of the game-port state the mixer wrote to the

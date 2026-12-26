@@ -762,8 +762,9 @@ bool ShellRenderer::TryPresentUiFrame()
     m_driveSigSettling = (driveSig != m_lastDriveSig);
     m_lastDriveSig     = driveSig;
 
-    // //c switch strip: refresh the disk-use LED (drive activity) and the
-    // Ctrl-armed reset cue every UI frame so they track live state.
+    // Case switch strip: refresh the switches, the //c's disk-use LED (drive
+    // activity) and its Ctrl-armed reset cue every UI frame so they track live
+    // state.
     if (m_shell.MachineHasCaseSwitches())
     {
         m_shell.m_chrome->SyncSwitchBarState();

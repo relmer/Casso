@@ -132,6 +132,10 @@ struct SettingsUiPrefs
 
     // Saved as the machine document's top-level "accelerator".
     bool                      accelerator      = true;
+
+    // Apple /// Plus only: the text interlace switch, the pref the switch bar
+    // sets. Empty on every other machine.
+    std::optional<bool>       textInterlace;
     // Drive-audio component gains (0..1). Defaults mirror the
     // DriveAudioMixer / Disk2AudioSource sound-mix defaults.
     static constexpr float kDefaultDriveMotorVolume = 0.90f;
@@ -315,6 +319,7 @@ public:
     virtual void  ApplyWriteProtect           (int drive, bool wp)            = 0;
     virtual void  ApplyExternalDriveConnected (bool connected)        = 0;
     virtual void  ApplyMouseConnected         (bool connected)        = 0;
+    virtual void  ApplyTextInterlace          (bool isOn)             = 0;
     virtual void  ApplySerialPortDevice       (int port, const std::string & device, const std::string & path) = 0;
     virtual void  ApplyParallelPrinter        (int slot, bool attached)       = 0;
     virtual void  ApplySerialCardSwitches     (const std::string & sw1, const std::string & sw2) = 0;
@@ -400,6 +405,13 @@ public:
     bool       IsMemoryExpansionAvailable () const { return m_machineName == "Apple2c" || m_machineName == "Apple2cPlus"; }
     void       SetAccelerator           (bool isOn) { m_current.prefs.accelerator = isOn; }
     bool       IsAcceleratorAvailable   () const { return m_machineName == "Apple2cPlus"; }
+
+    // The Apple /// Plus's text interlace switch. A change takes effect on OK,
+    // with no reset. FollowTextInterlace takes a position the switch bar set,
+    // unless the checkbox was changed, and returns whether the value is new.
+    void       SetTextInterlace         (bool isOn) { m_current.prefs.textInterlace = isOn; }
+    bool       IsTextInterlaceAvailable () const { return m_current.prefs.textInterlace.has_value(); }
+    bool       FollowTextInterlace      (bool isOn);
     JsonValue  BuildCurrentJson         () const;
 
     // A machine with banked memory, the Apple ///: its memory size, its

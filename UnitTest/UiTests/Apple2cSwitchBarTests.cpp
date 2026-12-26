@@ -120,6 +120,72 @@ public:
             L"a neutral gap separates the switches from the right-edge indicators");
     }
 
+    //  The Apple /// Plus's band has the interlace switch and no //c part, and
+    //  laid out again for a //c it has no interlace switch.
+    TEST_METHOD (InterlaceLayout_HasOnlyTheInterlaceSwitch)
+    {
+        MockDxuiTextRenderer  text;
+        Apple2cSwitchBar      bar     = MakeLaidOutBar (text);
+        DxuiDpiScaler         scaler;
+        int                   midY    = (s_kBand.top + s_kBand.bottom) / 2;
+        bool                  sawPart = false;
+
+        scaler.SetDpi (96);
+        bar.SetHasInterlaceSwitch (true);
+        bar.Layout (s_kBand, scaler);
+
+        for (int x = s_kBand.left; x < s_kBand.right; ++x)
+        {
+            Apple2cSwitchBar::Part  part = bar.GetPartAt (x, midY);
+
+            Assert::IsTrue (part == Apple2cSwitchBar::Part::None || part == Apple2cSwitchBar::Part::Interlace, L"no //c part");
+
+            if (part == Apple2cSwitchBar::Part::Interlace)
+            {
+                Assert::IsNotNull (bar.GetTooltipTextAt (x, midY));
+                sawPart = true;
+            }
+        }
+
+        Assert::IsTrue (sawPart, L"the interlace switch can be clicked");
+
+        bar.SetHasInterlaceSwitch (false);
+        bar.Layout (s_kBand, scaler);
+
+        for (int x = s_kBand.left; x < s_kBand.right; ++x)
+        {
+            Assert::IsTrue (bar.GetPartAt (x, midY) != Apple2cSwitchBar::Part::Interlace, L"no interlace switch on a //c");
+        }
+    }
+
+    //  Pressed in, the interlace key is painted sunk.
+    TEST_METHOD (InterlaceKey_PaintsInAndOutDifferently)
+    {
+        MockDxuiTextRenderer  text;
+        MockDxuiTheme         theme;
+        Apple2cSwitchBar      bar    = MakeLaidOutBar (text);
+        DxuiDpiScaler         scaler;
+        MockDxuiPainter       out;
+        MockDxuiPainter       in;
+        bool                  isSame = true;
+
+        scaler.SetDpi (96);
+        bar.SetHasInterlaceSwitch (true);
+        bar.Layout (s_kBand, scaler);
+
+        bar.Paint (out, text, theme);
+        bar.SetInterlaceIn (true);
+        bar.Paint (in, text, theme);
+
+        for (size_t i = 0; i < out.Calls().size() && i < in.Calls().size(); ++i)
+        {
+            isSame = isSame && out.Calls()[i].argb == in.Calls()[i].argb && out.Calls()[i].y == in.Calls()[i].y;
+        }
+
+        Assert::IsTrue  (bar.IsInterlaceIn());
+        Assert::IsFalse (isSame, L"the key pressed in differs from the key out");
+    }
+
     TEST_METHOD (Hide_ClearsBoundsAndHitRegions)
     {
         MockDxuiTextRenderer  text;
