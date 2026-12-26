@@ -4,6 +4,7 @@
 #include "Apple3CharacterSet.h"
 #include "Apple3Screen.h"
 #include "Apple3SystemVias.h"
+#include "Apple3TextCells.h"
 #include "Core/StateReader.h"
 #include "Debugger/DiagnosticsSnapshot.h"
 #include "Core/StateWriter.h"
@@ -18,6 +19,16 @@ static constexpr int  s_kPage2Switch    = 2;
 static constexpr int  s_kGraphicsSwitch = 3;
 static constexpr int  s_kScrollMask     = 0x07;
 static constexpr Word s_kGraphicsStart  = 0x2000;
+static constexpr Word s_kGraphicsPage2  = 0x6000;
+static constexpr Word s_kGraphicsEnd    = 0xA000;
+static constexpr Word s_kApple2HiRes2   = 0x4000;
+static constexpr Word s_kApple2HiResEnd = 0x6000;
+static constexpr Word s_kTextEnd        = 0x0C00;
+static constexpr Word s_kScreenBlock    = 0x7F;
+static constexpr Word s_kFirstHole      = 0x78;
+
+static constexpr uint32_t  s_kHashBasis = 2166136261u;
+static constexpr uint32_t  s_kHashPrime = 16777619u;
 
 
 
@@ -268,6 +279,90 @@ void Apple3Video::Render (Apple3Screen & screen) const
     else
     {
         screen.Clear();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetFrameSignature
+//
+//  A switch or a write through the bank registers can change the picture without
+//  a write to a page the bus watches, so the picture's inputs are hashed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t Apple3Video::GetFrameSignature() const
+{
+    bool      isEmulation = IsEmulationMode();
+    bool      isPicture   = isEmulation ? !m_isColor && m_isGraphics : m_isGraphics;
+    bool      isText      = isEmulation || !m_isGraphics;
+    int       scroll      = (m_isSmoothScroll && m_scrollSource) ? m_scrollSource() & s_kScrollMask : 0;
+    uint32_t  hash        = s_kHashBasis;
+    Word      first       = 0;
+    Word      end         = 0;
+
+
+
+    for (bool flag : { m_isColor, m_is80Columns, m_isPage2, m_isGraphics, m_isScreenOn, m_isFlashOn, isEmulation })
+    {
+        hash = (hash ^ (flag ? 1u : 0u)) * s_kHashPrime;
+    }
+
+    hash = (hash ^ (uint32_t) scroll) * s_kHashPrime;
+
+    if (!m_isScreenOn)
+    {
+        return hash;
+    }
+
+    if (isPicture)
+    {
+        first = isEmulation ? (m_isPage2 ? s_kApple2HiRes2   : s_kGraphicsStart) : (m_isPage2 ? s_kGraphicsPage2 : s_kGraphicsStart);
+        end   = isEmulation ? (m_isPage2 ? s_kApple2HiResEnd : s_kApple2HiRes2)  : (m_isPage2 ? s_kGraphicsEnd   : s_kGraphicsPage2);
+
+        HashDisplay (first, end, hash);
+    }
+
+    if (isText)
+    {
+        HashDisplay (Apple3TextCells::kPage1, s_kTextEnd, hash);
+
+        for (int code = 0; code < IGlyphSource::kCharacterCount; code++)
+        {
+            for (int row = 0; row < IGlyphSource::kRowCount; row++)
+            {
+                hash = (hash ^ m_characterSet.GetGlyphRow ((Byte) code, row)) * s_kHashPrime;
+            }
+        }
+    }
+
+    return hash;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HashDisplay
+//
+//  The displayed bytes only: the last eight of each 128 are never drawn.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple3Video::HashDisplay (Word first, Word end, uint32_t & hash) const
+{
+    for (Word address = first; address < end; address++)
+    {
+        if ((address & s_kScreenBlock) < s_kFirstHole)
+        {
+            hash = (hash ^ PeekDisplay (address)) * s_kHashPrime;
+        }
     }
 }
 

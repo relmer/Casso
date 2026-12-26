@@ -85,6 +85,11 @@ public:
 
     const IApple3VideoMode  * GetMode () const;
 
+    //  A hash of everything the picture is drawn from: the mode, the flash
+    //  phase, the scroll, the glyphs, and the displayed memory. The renderer
+    //  redraws when it changes.
+    uint32_t GetFrameSignature () const;
+
     bool     IsColor           () const { return m_isColor; }
     bool     Is80Columns       () const { return m_is80Columns; }
     bool     IsPage2           () const { return m_isPage2; }
@@ -119,6 +124,7 @@ public:
 
 private:
     void     SetVerticalBlank  (bool isBlank);
+    void     HashDisplay       (Word first, Word end, uint32_t & hash) const;
 
     Apple3CharacterSet   & m_characterSet;
     Apple3SystemVias     * m_vias            = nullptr;

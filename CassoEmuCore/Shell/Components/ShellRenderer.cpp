@@ -85,6 +85,7 @@
 #include "Ui/ThemeManager.h"
 #include "Shell/DiskManager.h"
 #include "Devices/Printer/PngMetadata.h"
+#include "Machines/Apple3/Apple3Video.h"
 #include "Machines/Apple3/Apple3VideoOutput.h"
 
 
@@ -991,7 +992,8 @@ bool ShellRenderer::ShouldPublishFrame()
 //  small integer: the base graphics/mixed/page2/hi-res selects plus the //e
 //  80STORE / 80COL / ALTCHARSET / double-hi-res bits, combined with the hash
 //  of the scanline table's lines. Any change re-renders, and a split screen
-//  that is the same every frame does not.
+//  that is the same every frame does not. The Apple ///'s signature
+//  comes from Apple3Video.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1000,6 +1002,7 @@ uint32_t ShellRenderer::ComputeVideoModeSig()
     constexpr uint32_t        kSigPrime = 16777619u;
     uint32_t                  sig       = 0;
     Apple2eSoftSwitchBank *   iie       = m_shell.m_machine.GetRefs().iieSoftSwitches;
+    const Apple3Video     *   apple3    = m_shell.GetApple3Video();
 
 
 
@@ -1017,6 +1020,11 @@ uint32_t ShellRenderer::ComputeVideoModeSig()
             sig |= iie->IsAltCharSet()  ? 0x40u : 0u;
             sig |= iie->IsDoubleHiRes() ? 0x80u : 0u;
         }
+    }
+
+    if (apple3 != nullptr)
+    {
+        sig = apple3->GetFrameSignature();
     }
 
     VideoFrameComposer::AdvanceToBeam (m_shell.m_machine);

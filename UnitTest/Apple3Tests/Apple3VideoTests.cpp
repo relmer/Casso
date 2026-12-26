@@ -6,6 +6,7 @@
 #include "Machines/Apple3/Apple3Screen.h"
 #include "Machines/Apple3/Apple3SystemVias.h"
 #include "Machines/Apple3/Apple3Video.h"
+#include "Shell/ClipboardManager.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -219,5 +220,99 @@ public:
         rig->video.SetScreenOn (true);
         rig->video.Render (rig->screen);
         Assert::AreEqual (Apple3Screen::kWhite, rig->screen.Get (0, 0), L"An inverse blank cell is lit");
+    }
+
+
+    //  The renderer redraws when the signature changes, so it must change
+    //  with a switch, a displayed byte, the flash phase and a graphics byte
+    //  above the pages the bus watches, and with nothing else.
+    TEST_METHOD (FrameSignature_ChangesWithThePictureOnly)
+    {
+        auto                     rig      = std::make_unique<Rig>();
+        std::vector<Byte>        graphics (0xA000);
+        uint32_t                 before   = 0;
+        static constexpr Word    kHole    = 0x0478;
+        static constexpr Word    kPage2   = 0x9000;
+
+
+
+        rig->video.SetGraphicsReader ([&graphics] (Word address) { return graphics[address]; });
+        rig->video.SetScreenOn (true);
+
+        before = rig->video.GetFrameSignature();
+        Assert::AreEqual (before, rig->video.GetFrameSignature(), L"the same picture");
+
+        rig->ram[kHole] = 1;
+        graphics[kPage2] = 1;
+        Assert::AreEqual (before, rig->video.GetFrameSignature(), L"bytes that aren't displayed");
+
+        rig->ram[0x0400] = 1;
+        Assert::AreNotEqual (before, rig->video.GetFrameSignature(), L"a displayed character");
+
+        before = rig->video.GetFrameSignature();
+        rig->video.HandleSwitch (0xC053);
+        Assert::AreNotEqual (before, rig->video.GetFrameSignature(), L"80 columns");
+
+        rig->video.HandleSwitch (0xC057);
+        rig->video.HandleSwitch (0xC055);
+        before           = rig->video.GetFrameSignature();
+        graphics[kPage2] = 2;
+        Assert::AreNotEqual (before, rig->video.GetFrameSignature(), L"graphics page 2");
+
+        before = rig->video.GetFrameSignature();
+
+        for (uint32_t frame = 0; frame < Apple3Video::kFlashFrames; frame++)
+        {
+            rig->RunFrame();
+        }
+
+        Assert::AreNotEqual (before, rig->video.GetFrameSignature(), L"the flash phase");
+    }
+
+
+    //  Edit > Copy text: 80 columns alternate between the two text pages,
+    //  and the lockout's bytes are an Apple II's.
+    TEST_METHOD (ScreenText_ReadsBothPagesInEightyColumns)
+    {
+        auto          rig  = std::make_unique<Rig>();
+        std::wstring  text;
+
+
+
+        rig->ram.fill (0xA0);
+        rig->ram[0x0400] = 0xC8;    // H
+        rig->ram[0x0800] = 0xE9;    // i
+        rig->ram[0x0401] = 0x21;    // inverse !
+        rig->ram[0x0801] = 0x85;    // a character software drew
+
+        text = ClipboardManager::BuildApple3ScreenText (rig->video);
+        Assert::AreEqual (std::wstring (L"H!"), text.substr (0, text.find (L"\r\n")), L"40 columns");
+
+        rig->video.HandleSwitch (0xC053);
+        text = ClipboardManager::BuildApple3ScreenText (rig->video);
+        Assert::AreEqual (std::wstring (L"Hi!"), text.substr (0, text.find (L"\r\n")), L"80 columns");
+
+        rig->video.HandleSwitch (0xC055);
+        text = ClipboardManager::BuildApple3ScreenText (rig->video);
+        Assert::AreEqual (std::wstring (L"iH !"), text.substr (0, text.find (L"\r\n")), L"80 columns, page 2 first");
+    }
+
+
+    TEST_METHOD (ScreenText_UnderTheLockoutIsAnApple2s)
+    {
+        auto          rig  = std::make_unique<Rig>();
+        std::wstring  text;
+
+
+
+        rig->ram.fill (0xA0);
+        rig->ram[0x0400] = 0x08;    // inverse H
+        rig->ram[0x0401] = 0x49;    // flashing I
+        rig->systemVias.Write (0xFFE3, 0x4F);
+        rig->systemVias.Write (0xFFEF, 0x00);
+        rig->video.HandleSwitch (0xC053);
+
+        text = ClipboardManager::BuildApple3ScreenText (rig->video);
+        Assert::AreEqual (std::wstring (L"HI"), text.substr (0, text.find (L"\r\n")));
     }
 };
