@@ -40,6 +40,10 @@ public:
         // A game port or //e soft-switch bank to drive, without which the
         // joystick mapping has nothing to move.
         bool  hasGamePort = false;
+
+        // Whether F12, the Reset key without Control, does anything: a reset
+        // on a ][ or ][+, the NMI on an Apple ///, and nothing elsewhere.
+        bool  hasResetKeyAlone = false;
     };
 
     static std::vector<DialogTextRun>  BuildBody (const Machine & machine);

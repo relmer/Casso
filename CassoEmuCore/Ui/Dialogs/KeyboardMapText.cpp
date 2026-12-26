@@ -76,8 +76,11 @@ std::vector<DialogTextRun> KeyboardMapText::BuildBody (const Machine & machine)
 
     // Ctrl+F12 is on the Machine menu too, but F12 is on no menu, and the two
     // are clearest side by side.
-    row.text = L"F12";        row.rightText = L"Reset";
-    body.push_back (row);
+    if (machine.hasResetKeyAlone)
+    {
+        row.text = L"F12";    row.rightText = L"Reset";
+        body.push_back (row);
+    }
 
     row.text = L"Ctrl+F12";   row.rightText = L"Control-Reset";
     body.push_back (row);

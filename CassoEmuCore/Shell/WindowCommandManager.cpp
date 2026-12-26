@@ -1674,6 +1674,8 @@ bool WindowCommandManager::OnHelpCommand (int id)
                                     m_shell.m_machine.GetRefs().gamePort != nullptr ||
                                     m_shell.m_machine.GetApple3() != nullptr;
 
+            machine.hasResetKeyAlone = m_shell.m_machine.DoesResetKeyWorkAlone();
+
             def.title = L"Keyboard map";
             def.icon  = DialogIcon::Info;
             def.body  = KeyboardMapText::BuildBody (machine);

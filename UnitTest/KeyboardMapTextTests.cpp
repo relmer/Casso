@@ -30,8 +30,9 @@ public:
     {
         KeyboardMapText::Machine  m;
 
-        m.hasAppleKeys = false;
-        m.hasGamePort  = true;    // the ][+ has a game port
+        m.hasAppleKeys     = false;
+        m.hasGamePort      = true;    // the ][+ has a game port
+        m.hasResetKeyAlone = true;
 
         return m;
     }
@@ -52,8 +53,9 @@ public:
     {
         KeyboardMapText::Machine  m;
 
-        m.hasApple3Keys = true;
-        m.hasGamePort   = true;
+        m.hasApple3Keys    = true;
+        m.hasGamePort      = true;
+        m.hasResetKeyAlone = true;
 
         return m;
     }
@@ -146,15 +148,18 @@ public:
         Assert::IsFalse (Mentions (body, L"Closed Apple"));
     }
 
-    TEST_METHOD (EveryMachine_ListsBothResetKeys)
+    TEST_METHOD (F12_IsListedOnlyWhereItWorksAlone)
     {
         for (const KeyboardMapText::Machine & m : { MakeTwoPlus(), MakeTwoe(), MakeAppleThree() })
         {
-            std::vector<DialogTextRun>  body = KeyboardMapText::BuildBody (m);
+            std::vector<DialogTextRun>  body  = KeyboardMapText::BuildBody (m);
+            std::wstring                alone = m.hasResetKeyAlone ? L"Reset" : L"";
 
-            Assert::AreEqual (std::wstring (L"Reset"),         FindRightText (body, L"F12"));
+            Assert::AreEqual (alone,                           FindRightText (body, L"F12"));
             Assert::AreEqual (std::wstring (L"Control-Reset"), FindRightText (body, L"Ctrl+F12"));
         }
+
+        Assert::IsFalse (MakeTwoe().hasResetKeyAlone, L"the //e is the machine with no F12 row");
     }
 
     //  The dialog sizes itself from the rows, so a machine with fewer keys
