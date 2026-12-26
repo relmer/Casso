@@ -31,6 +31,15 @@
 .PARAMETER Shards
     How many vstest.console processes. Default: the logical core count.
 
+.PARAMETER Parts
+    How many machines the tests are split across. Each one runs this script
+    with the same DLLs, -Shards, -Filter and -Parts, and a different -Part.
+    The classes are dealt by test count, since the saved times differ
+    between machines, and each class must be in only one part. Default: 1.
+
+.PARAMETER Part
+    Which part to run, from 1 to -Parts. Default: 1.
+
 .PARAMETER VSTestPath
     vstest.console.exe. Default: vstest.console.exe on PATH, as CI sets it up.
 
@@ -67,6 +76,12 @@ param(
 
     [int]$Shards = [Environment]::ProcessorCount,
 
+    [ValidateRange(1, 64)]
+    [int]$Parts = 1,
+
+    [ValidateRange(1, 64)]
+    [int]$Part = 1,
+
     [string]$VSTestPath = 'vstest.console.exe',
 
     [string]$Filter = '',
@@ -81,6 +96,10 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+if ($Part -gt $Parts) {
+    throw "-Part $Part is more than -Parts $Parts."
+}
 
 $TestDll  = @($TestDll | ForEach-Object { (Resolve-Path -LiteralPath $_).Path })
 $dllNames = ($TestDll | ForEach-Object { Split-Path $_ -Leaf }) -join ' and '
@@ -192,7 +211,7 @@ foreach ($a in $byClass) {
 #  floor keeps a run of zero-second tests ordered by count.
 $recorded = @{}
 
-if (Test-Path $timesPath) {
+if ($Parts -eq 1 -and (Test-Path $timesPath)) {
     foreach ($row in (Import-Csv $timesPath)) {
         $recorded[$row.Test] = [double] $row.Seconds
     }
@@ -223,9 +242,9 @@ $classes = @($byClass |
             Cost  = ($tests | ForEach-Object { $costOf[$_] } | Measure-Object -Sum).Sum
         }
     } |
-    Sort-Object Cost -Descending)
+    Sort-Object @{ Expression = 'Cost'; Descending = $true }, @{ Expression = { $_.Names[0] } })
 
-$shardCount = [Math]::Max(1, [Math]::Min($Shards, $classes.Count))
+$shardCount = [Math]::Max(1, [Math]::Min($Shards * $Parts, $classes.Count))
 $shardTests = New-Object int[] $shardCount
 $shardCost  = New-Object double[] $shardCount
 $shardNames = [System.Collections.Generic.List[object]]::new()
@@ -239,6 +258,27 @@ foreach ($class in $classes) {
     $shardNames[$target].AddRange([string[]] $class.Names)
     $shardTests[$target] += $class.Count
     $shardCost[$target]  += $class.Cost
+}
+
+#  The classes are dealt to the shards of every part, and only this part's
+#  shards run. The totals below are for this part.
+if ($Parts -gt 1) {
+    $listedCount = $allTests.Count
+    $mine        = @(0..($shardCount - 1) | Where-Object { $_ % $Parts -eq $Part - 1 })
+
+    if ($mine.Count -eq 0) {
+        throw "Part $Part of $Parts has no tests. $dllNames has too few test classes for that many parts."
+    }
+
+    $shardNames = @($mine | ForEach-Object { , $shardNames[$_] })
+    $shardTests = @($mine | ForEach-Object { $shardTests[$_] })
+    $shardCost  = @($mine | ForEach-Object { $shardCost[$_] })
+    $shardCount = $mine.Count
+    $myClasses  = @($shardNames | ForEach-Object { $_ })
+    $byClass    = @($byClass | Where-Object { $_.Name -cin $myClasses })
+    $allTests   = @($byClass | ForEach-Object { $_.Group })
+
+    Write-Host "Part $Part of ${Parts}: $($allTests.Count) of $listedCount tests"
 }
 
 Write-Host ("{0} tests in {1} classes in {2}, {3} shards ({4})" -f $allTests.Count, $byClass.Count, $dllNames, $shardCount, ($recorded.Count -gt 0 ? "balanced by times in $timesPath" : 'no recorded times, balanced by count'))
@@ -439,9 +479,9 @@ if ($failedNames.Count -gt 0) {
 
 Remove-Item -Recurse -Force $workDir -ErrorAction SilentlyContinue
 
-#  A passing run's times become the next run's prediction. A filtered run
-#  has only some of the tests, so it does not replace the record.
-if (-not $failed -and -not $Filter -and (Test-Path $csvPath)) {
+#  A passing run's times become the next run's prediction. A filtered run or
+#  one part has only some of the tests, so it does not replace the record.
+if (-not $failed -and -not $Filter -and $Parts -eq 1 -and (Test-Path $csvPath)) {
     New-Item -ItemType Directory -Force $timesDir | Out-Null
     Copy-Item $csvPath $timesPath -Force
 }
