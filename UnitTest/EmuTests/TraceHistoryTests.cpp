@@ -22,6 +22,8 @@ namespace TraceHistoryTests
     //  An enhanced //e recording history from its start, with the live trace
     //  ring on, run long enough for history to have many stretches; the
     //  machine counts as stopped, so the trace's history rebuilds at once.
+    //  With interrupts, it runs a loop that a Mockingboard timer interrupts
+    //  over and over; without, it boots its ROM.
     //
     ////////////////////////////////////////////////////////////////////////////////
 
@@ -38,11 +40,16 @@ namespace TraceHistoryTests
 
 
 
-        TraceRig()
+        explicit TraceRig (bool hasInterrupts = false)
         {
             HRESULT  hr = S_OK;
 
 
+
+            if (hasInterrupts)
+            {
+                LoadInterruptLoop();
+            }
 
             hr = controller.Start (ReverseSettings());
             AssertSucceeded (hr, L"Start");
@@ -66,6 +73,60 @@ namespace TraceHistoryTests
             trace.Off();
             logs.Stop();
             controller.Stop();
+        }
+
+
+
+        //  The loop and its handler. The interrupt vector is in Language Card
+        //  RAM and goes straight to the handler.
+        void LoadInterruptLoop()
+        {
+            static constexpr Word  kMain           = 0x0A00;
+            static constexpr Word  kHandler        = 0x0B00;
+            static constexpr Word  kIrqVector      = 0xFFFE;
+            static constexpr Word  kLcRamReadWrite = 0xC08B;
+            static constexpr Byte  kMainCode[]     =
+            {
+                0xA9, 0x40,             // 0A00  LDA #$40
+                0x8D, 0x0B, 0xC4,       // 0A02  STA $C40B    ACR: free running
+                0xA9, 0xC0,             // 0A05  LDA #$C0
+                0x8D, 0x0E, 0xC4,       // 0A07  STA $C40E    IER: timer 1
+                0xA9, 0x00,             // 0A0A  LDA #$00
+                0x8D, 0x04, 0xC4,       // 0A0C  STA $C404    timer 1 low latch
+                0xA9, 0x08,             // 0A0F  LDA #$08
+                0x8D, 0x05, 0xC4,       // 0A11  STA $C405    timer 1 high: start
+                0x58,                   // 0A14  CLI
+                0xE6, 0x06,             // 0A15  INC $06
+                0x4C, 0x15, 0x0A,       // 0A17  JMP $0A15
+            };
+            static constexpr Byte  kHandlerCode[]  =
+            {
+                0xAD, 0x04, 0xC4,       // 0B00  LDA $C404    acknowledge
+                0x40,                   // 0B03  RTI
+            };
+            Byte    ignored = 0;
+            size_t  i       = 0;
+
+
+
+            for (i = 0; i < sizeof (kMainCode); i++)
+            {
+                machine.GetMemoryBus().WriteByte (static_cast<Word> (kMain + i), kMainCode[i]);
+            }
+
+            for (i = 0; i < sizeof (kHandlerCode); i++)
+            {
+                machine.GetMemoryBus().WriteByte (static_cast<Word> (kHandler + i), kHandlerCode[i]);
+            }
+
+            //  Two reads read and write-enable the Language Card RAM.
+            ignored = machine.GetMemoryBus().ReadByte (kLcRamReadWrite);
+            ignored = machine.GetMemoryBus().ReadByte (kLcRamReadWrite);
+            IGNORE_RETURN_VALUE (ignored, 0);
+
+            machine.GetMemoryBus().WriteByte (kIrqVector,     static_cast<Byte> (kHandler & 0xFF));
+            machine.GetMemoryBus().WriteByte (kIrqVector + 1, static_cast<Byte> (kHandler >> 8));
+            machine.GetCpu()->SetPC (kMain);
         }
 
 
@@ -123,6 +184,47 @@ namespace TraceHistoryTests
                 Assert::IsTrue (rebuilt[i].isAvailable, std::format (L"entry {} available", i).c_str());
                 Assert::IsTrue (TraceRig::IsSame (live, rebuilt[i].entry), std::format (L"entry {} at position {} matches", i, position - size + i).c_str());
             }
+        }
+
+
+
+
+
+        ////////////////////////////////////////////////////////////////////////////////
+        //
+        //  InterruptsDoNotMoveTheRebuiltInstructions
+        //
+        //  On a machine interrupted over and over, the ring matches
+        //  history at every position.
+        //
+        ////////////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (InterruptsDoNotMoveTheRebuiltInstructions)
+        {
+            TraceRig                         rig        (true);
+            std::vector<TraceHistoryEntry>   rebuilt;
+            CpuTrace::Entry                  live       = {};
+            uint64_t                         position   = rig.machine.GetRunner().GetPosition();
+            size_t                           size       = rig.GetCpu()->GetTrace().GetSize();
+            size_t                           interrupts = 0;
+            size_t                           i          = 0;
+
+
+
+            Assert::IsTrue   (rig.logs.GetTraceHistory().TryGetEntries (position - size, position, rebuilt), L"history rebuilds the ring's span");
+            Assert::AreEqual (size, rebuilt.size());
+
+            for (i = 0; i < size; i++)
+            {
+                Assert::IsTrue (rig.GetCpu()->GetTrace().TryGetEntry (i, live));
+                Assert::IsTrue (rebuilt[i].isAvailable, std::format (L"entry {} of {} available", i, size).c_str());
+                Assert::IsTrue (TraceRig::IsSame (live, rebuilt[i].entry), std::format (L"entry {} at position {} matches", i, position - size + i).c_str());
+
+                interrupts += (live.intr != CpuTrace::kIntrNone) ? 1 : 0;
+            }
+
+            Assert::IsTrue   (interrupts > 0, L"the run had interrupts");
+            Assert::AreEqual (position, rig.GetCpu()->GetTrace().GetCount(), L"the ring has an entry for every position");
         }
 
 

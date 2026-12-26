@@ -144,6 +144,39 @@ void Cpu::TracePush (Byte opcode)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TracePushInterrupt
+//
+//  The state before the vector is taken: PC is the instruction the interrupt
+//  came ahead of, which hasn't run.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Cpu::TracePushInterrupt (Byte kind)
+{
+    CpuTrace::Entry  & e = m_trace.PushNext();
+
+
+
+    e.pc       = PC;
+    e.opcode   = 0;
+    e.op1      = 0;
+    e.op2      = 0;
+    e.a        = A;
+    e.x        = X;
+    e.y        = Y;
+    e.sp       = SP;
+    e.p        = status.status;
+    e.dispatch = kind;
+
+    m_trace.MarkInterrupt (kind);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  StepOne
 //
 //  Executes one instruction and leaves its exact cycle cost in m_lastCycles,
@@ -179,6 +212,8 @@ void Cpu::StepOne()
 
     if (m_isJammed)
     {
+        m_trace.SkipStep();
+
         m_lastCycles    = kJammedStepCycles;
         m_lastPenalties = 0;
         return;

@@ -7,6 +7,7 @@
 #include "Debugger/SymbolTable.h"
 #include "Debugger/TraceInterruptMarks.h"
 #include "Debugger/TraceRowText.h"
+#include "Debugger/TraceWrites.h"
 #include "HandlerTestRig.h"
 #include "HResultAssert.h"
 #include "Ui/Debugger/Panes/TracePane.h"
@@ -238,10 +239,92 @@ namespace DebuggerTests
             Assert::IsTrue   (entries.size() > 4, std::format (L"{} entries", entries.size()).c_str());
             Assert::AreEqual ((ptrdiff_t) 1, std::ranges::count (entries, TraceInterrupt::Irq, &TraceRecord::interrupt));
             Assert::AreEqual ((ptrdiff_t) 1, std::ranges::count (entries, TraceInterrupt::Nmi, &TraceRecord::interrupt));
-            Assert::IsTrue   (entries[2].interrupt == TraceInterrupt::Irq, L"right after the two instructions before it");
+            Assert::IsTrue   (entries[2].dispatch  == TraceInterrupt::Irq, L"the interrupt, right after the two instructions before it");
+            Assert::IsTrue   (entries[3].interrupt == TraceInterrupt::Irq, L"and then its handler");
 
             found = rig.RunOk ("HISTORY FIND [NMI]").text.at (0);
             Assert::IsTrue   (found.ends_with ("[NMI]"), TextEncoding::NarrowToWide (found).c_str());
+        }
+
+
+
+        //  The interrupt itself is one entry, ahead of its handler's, at the
+        //  address it returns to. It has no bytes, and no BRK mark or writes
+        //  from the opcode it doesn't have.
+        TEST_METHOD (AnInterruptHasAnEntry)
+        {
+            Rig                       rig;
+            std::vector<TraceRecord>  entries;
+            TraceData                 data;
+            Reply                     reply;
+            std::string               line;
+            std::string               json;
+
+
+
+            rig.Load (0x03FB, { kInx, kInx, kInx, kInx }, kStart);
+            LoadProgram (rig);
+            rig.RunOk ("HISTORY ON");
+            rig.RunOk ("T 2");
+            RaiseNmi (rig);
+            rig.RunOk ("T 2");
+
+            rig.target.GetTraceWindow (0, rig.target.GetTraceSize(), entries);
+            TraceHandlers::Describe (rig.session, entries);
+
+            Assert::IsTrue   (entries.size() >= 4, std::format (L"{} entries", entries.size()).c_str());
+            Assert::IsTrue   (entries[2].dispatch == TraceInterrupt::Nmi);
+            Assert::IsTrue   (entries[2].interrupt == TraceInterrupt::None);
+            Assert::AreEqual ((Word) (kStart + 2), entries[2].pc);
+            Assert::AreEqual (std::string ("NMI"), entries[2].instruction);
+            Assert::AreEqual (std::string(), AppleWinFormatter::FormatTraceBytes (entries[2]));
+            Assert::AreEqual (std::string(), TraceInterruptMarks::GetText (entries[2]));
+            Assert::IsFalse  (TraceWrites::IsWriteTo (entries[2], (Word) (0x0100 | entries[2].sp)), L"the handler's entry has the pushes");
+            Assert::IsTrue   (entries[3].interrupt == TraceInterrupt::Nmi);
+            Assert::IsTrue   (TraceWrites::IsWriteTo (entries[3], (Word) (0x0100 | entries[2].sp)));
+            Assert::AreEqual ((uint64_t) 7, entries[3].cycles - entries[2].cycles);
+
+            line = AppleWinFormatter::FormatTraceLine (entries[2]);
+            Assert::IsTrue   (line.find ("NMI") != std::string::npos, TextEncoding::NarrowToWide (line).c_str());
+
+            data.entries = { entries[2] };
+            reply.data   = std::move (data);
+            json         = ReplyJson::WriteReply (reply, std::nullopt);
+            Assert::IsTrue   (json.find ("\"bytes\":[],\"instruction\":\"NMI\"") != std::string::npos, TextEncoding::NarrowToWide (json).c_str());
+        }
+
+
+
+        //  A jammed CPU's steps have positions and no entries, so the
+        //  instructions after a reset come after all of them.
+        TEST_METHOD (InstructionsAfterAJamHaveTheirPositions)
+        {
+            Rig                                            rig;
+            TraceEventProbe                                probe;
+            std::vector<DebugEventEntry<CpuTrace::Entry>>  entries;
+            HRESULT                                        hr       = S_OK;
+            uint64_t                                       position = 0;
+            Word                                           pc       = 0;
+
+
+
+            rig.Load (kStart, { kInx, 0x02 }, kStart);
+
+            hr = probe.Attach (rig.machine, entries);
+            AssertSucceeded (hr, L"Attach");
+
+            rig.machine.GetRunner().RunCycles (200);
+            Assert::IsTrue (rig.machine.GetCpu()->IsJammed());
+
+            rig.machine.SoftReset();
+            position = rig.machine.GetRunner().GetPosition();
+            pc       = rig.machine.GetCpu()->GetPC();
+            rig.machine.GetRunner().StepOne();
+            probe.Detach (rig.machine);
+
+            Assert::AreEqual ((size_t) 3, entries.size(), L"the INX, the jam and the first after the reset");
+            Assert::AreEqual (position,   entries[2].position);
+            Assert::AreEqual (pc,         entries[2].event.pc);
         }
 
 
@@ -266,8 +349,9 @@ namespace DebuggerTests
             rig.machine.GetRunner().RunCycles (20);
             probe.Detach (rig.machine);
 
-            Assert::IsFalse  (entries.empty());
-            Assert::AreEqual ((int) CpuTrace::kIntrNmi, (int) entries[0].event.intr);
+            Assert::IsTrue   (entries.size() > 1);
+            Assert::AreEqual ((int) CpuTrace::kIntrNmi, (int) entries[0].event.dispatch);
+            Assert::AreEqual ((int) CpuTrace::kIntrNmi, (int) entries[1].event.intr);
         }
     };
 }

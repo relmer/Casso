@@ -81,7 +81,8 @@ Error:
 //
 //  The ring's entries, oldest first. When the stretch ran longer than the
 //  ring's capacity, the first instructions are gone, and the first entry's
-//  position is later than the stretch's start.
+//  position is later than the stretch's start. A jammed CPU's steps have
+//  positions and no entries.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -89,7 +90,9 @@ void TraceEventProbe::Detach (MachineHost & machine)
 {
     Cpu              * cpu     = (machine.GetCpu() != nullptr) ? machine.GetCpu()->GetCpu6502() : nullptr;
     size_t             size    = 0;
-    uint64_t           first   = 0;
+    size_t             gap     = 0;
+    uint64_t           count   = 0;
+    uint64_t           skipped = 0;
     size_t             i       = 0;
     CpuTrace::Entry    entry   = {};
 
@@ -106,13 +109,22 @@ void TraceEventProbe::Detach (MachineHost & machine)
     cpu->GetTrace().Stop();
 
     size  = cpu->GetTrace().GetSize();
-    first = m_start + (cpu->GetTrace().GetCount() - size);
+    count = cpu->GetTrace().GetCount() - size;
 
     m_entries->reserve (m_entries->size() + size);
 
     for (i = 0; i < size && cpu->GetTrace().TryGetEntry (i, entry); i++)
     {
-        m_entries->push_back ({ DebugEventEntryKind::Event, first + i, entry.cycles, entry, nullptr });
+        const std::vector<CpuTrace::Gap>  & gaps = cpu->GetTrace().GetGaps();
+
+
+
+        for (; gap < gaps.size() && gaps[gap].count <= count + i; gap++)
+        {
+            skipped += gaps[gap].steps;
+        }
+
+        m_entries->push_back ({ DebugEventEntryKind::Event, m_start + count + skipped + i, entry.cycles, entry, nullptr });
     }
 
     m_entries = nullptr;

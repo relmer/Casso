@@ -641,7 +641,8 @@ struct CallStackModeData
     CallStackMechanism  mechanism = CallStackMechanism::Hybrid;
 };
 
-// The hardware interrupt whose handler an instruction is the first of.
+// A hardware interrupt, on its entry in the trace or on the first instruction
+// of its handler.
 enum class TraceInterrupt
 {
     None,
@@ -652,7 +653,9 @@ enum class TraceInterrupt
 // One executed instruction in the trace: the cycle count and registers
 // before it, and the last memory access it made when it made one. index is
 // its place among the retained entries, oldest first. The instruction text
-// and the symbols are filled by the command that reports it.
+// and the symbols are filled by the command that reports it. An interrupt has
+// an entry too, with dispatch set and no opcode: pc is the instruction it came
+// ahead of.
 struct TraceRecord
 {
     uint64_t        cycles        = 0;
@@ -666,7 +669,8 @@ struct TraceRecord
     Byte            y             = 0;
     Byte            sp            = 0;
     Byte            p             = 0;
-    TraceInterrupt  interrupt     = TraceInterrupt::None;
+    TraceInterrupt  interrupt     = TraceInterrupt::None;    // the interrupt whose handler begins here
+    TraceInterrupt  dispatch      = TraceInterrupt::None;    // the interrupt taken here in place of an instruction
     bool            isAvailable   = true;    // false when history could not be replayed there, or not yet
     bool            isRebuilding  = false;   // history's rebuild of it is running
     bool            hasAccess     = false;

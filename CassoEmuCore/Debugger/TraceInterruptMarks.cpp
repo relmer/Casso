@@ -36,7 +36,7 @@ std::string TraceInterruptMarks::GetText (const TraceRecord & record)
     case TraceInterrupt::None:                 break;
     }
 
-    if (record.opcode == kBrk || record.opcode == kRti)
+    if (record.dispatch == TraceInterrupt::None && (record.opcode == kBrk || record.opcode == kRti))
     {
         text += text.empty() ? "" : " ";
         text += (record.opcode == kBrk) ? "[BRK]" : "[RTI]";

@@ -2539,6 +2539,10 @@ a `BRK` with `[BRK]`, and an `RTI` with `[RTI]`, in `HISTORY`, in a saved
 trace, and in the trace pane's access column. `HISTORY FIND [IRQ]` finds the
 handler's entry, and `HISTORY FIND IRQ` also finds a symbol with IRQ in it.
 
+The interrupt has a separate entry ahead of its handler's, for the seven
+cycles it takes. Its instruction is `IRQ` or `NMI`, it has no bytes, and its
+address is the one the handler returns to.
+
 `HISTORY SAVE` can choose its entries by an event or a count instead of a
 cycle span.
 

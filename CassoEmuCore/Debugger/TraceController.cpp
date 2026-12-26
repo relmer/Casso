@@ -718,6 +718,26 @@ void TraceController::SearchRing (size_t first, bool isForward, const ITraceHist
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TraceController::GetInterrupt
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TraceInterrupt TraceController::GetInterrupt (Byte kind)
+{
+    switch (kind)
+    {
+    case CpuTrace::kIntrIrq:  return TraceInterrupt::Irq;
+    case CpuTrace::kIntrNmi:  return TraceInterrupt::Nmi;
+    default:                  return TraceInterrupt::None;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TraceController::MakeRecord
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -738,7 +758,8 @@ TraceRecord TraceController::MakeRecord (const CpuTrace::Entry & entry)
     record.y             = entry.y;
     record.sp            = entry.sp;
     record.p             = entry.p;
-    record.interrupt     = (entry.intr == CpuTrace::kIntrIrq) ? TraceInterrupt::Irq : (entry.intr == CpuTrace::kIntrNmi) ? TraceInterrupt::Nmi : TraceInterrupt::None;
+    record.interrupt     = GetInterrupt (entry.intr);
+    record.dispatch      = GetInterrupt (entry.dispatch);
     record.hasAccess     = entry.hasAccess;
     record.accessIsWrite = entry.accessIsWrite;
     record.accessData    = entry.accessData;

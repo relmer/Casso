@@ -1133,7 +1133,7 @@ void AppleWinFormatter::AppendTraceCell (std::string & out, const TraceRecord & 
         break;
 
     case TraceColumn::Bytes:
-        for (Byte i = 0; i < count; i++)
+        for (Byte i = 0; i < count && record.dispatch == TraceInterrupt::None; i++)
         {
             if (i != 0)
             {
