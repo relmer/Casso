@@ -174,9 +174,9 @@
 
 **Independent Test**: quickstart.md Story 3.
 
-**Blocked**: until 041-disk-integrity is merged to master. If it is not there when Phase 6 ends, stop and tell the owner; the feature does not merge without this phase.
+**Update (2026-12-26)**: no longer blocked. 041's disk store came with the `Debugger` branch, merged at `50180fbd8`. The feature does not merge without this phase.
 
-- [ ] T069 [US3] Confirm 041 is on master (`git log origin/master --oneline --grep 041` and its merge commit), run `scripts/CheckStyle.ps1 -Mode Tree`, merge `origin/master` into `045-emulator-history` (renames merge cleanly and then fail to compile; fix every call site the compiler reports), build both configurations, run the full suites, and push
+- [X] T069 [US3] Replaced: 041's work is on `Debugger`, not master, and `Debugger` is merged into 045 at `50180fbd8`. The task was: confirm 041 is on master (`git log origin/master --oneline --grep 041` and its merge commit), run `scripts/CheckStyle.ps1 -Mode Tree`, merge `origin/master` into `045-emulator-history` (renames merge cleanly and then fail to compile; fix every call site the compiler reports), build both configurations, run the full suites, and push
 - [ ] T070 [US3] Reread `specs/041-disk-integrity/plan.md`, `research.md` and the shipped `DiskImageStore.h` on master; update research.md R-011 with the actual commit, flush and retention functions this phase uses, and the FR-017 reset behavior
 - [ ] T071 [P] [US3] `UnitTest/EmuTests/BranchDiskTests.cpp`, through the store's flush sink (no real file): after a fork, and after a switch, each disk image matches the new active branch's version byte for byte (SC-005); a disk the guest never wrote is not written; a branch with a different disk in a drive puts that disk in the drive (FR-021); behind live without a fork, the motor stopping, a reset and a power cycle in replay write nothing (FR-019); a machine switch and exit behind live write the live end's version (FR-020, SC-006); an eject behind live forks and writes the version on screen
 - [ ] T072 [US3] `BranchDiskVersion` per data-model.md in `KeyframeStore::Segment`: when a branch is left behind, each disk that left a bay after the fork on it, packed with `SnapshotCompressor` and counted against the budget; `HBDV` added to `SavedHistory`

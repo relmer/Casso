@@ -16,7 +16,7 @@ The first research item measured history's cost on ordinary software: 0.03% to 0
 
 **Primary Dependencies**: Windows SDK and the C++ STL; Dxui (the tree's Direct2D and DirectWrite UI library); the Windows Compression API (XPRESS in the keyframe store, MSZIP in state files). No new dependency.
 
-**Storage**: the machine state file (`.cassostate`, `MachineStateFile`), format version 4 with an optional history section (contracts/saved-history-format.md); the user preferences JSON (`GlobalUserPrefs`).
+**Storage**: the machine state file (`.cassostate`, `MachineStateFile`), format version 6 with an optional history section (contracts/saved-history-format.md); the user preferences JSON (`GlobalUserPrefs`).
 
 **Testing**: Microsoft C++ Unit Test Framework in `UnitTest` (no real files, as the constitution requires); `ScenarioTests` for real DOS 3.3 boots, the cost measurement, persistence timing and, after 041, the disk rule over real guest writes.
 
@@ -75,7 +75,7 @@ CassoEmuCore/
 │   ├── ShellDebugger.h/.cpp, ShellDebuggerReverse.cpp   # history members and functions move out
 │   ├── EmulatorShell*.cpp, MachineManager.cpp           # start, stop, save and load through ShellHistory
 │   ├── EmulatorShellState.cpp                           # state load: replace history, or a marked change
-│   ├── MachineStateFile.h/.cpp                          # format version 4, the history section
+│   ├── MachineStateFile.h/.cpp                          # format version 6, the history section
 │   ├── SavedHistory.h/.cpp                              # new: the section's writer and reader
 │   ├── Input/ShellKeyRouting.h/.cpp                     # ShellKeyOwner::Rewind
 │   └── Window/EmulatorWindowInput.cpp                   # F2 press and release, the bar's pointer band
@@ -115,11 +115,13 @@ The phases order the work; the feature merges to master whole, after 035, in one
 2. **Ownership and settings** (Story 5's foundation): `ShellHistory` takes history out of `ShellDebugger`; `HistorySettings` and the General page group; recording at Maximum speed (R-007).
 3. **The emulator window** (Story 1): the strip's marks, the rewind bar overlay, F2 and the rewind loop with its SC-002 measurement, the History menu and keys, the replay indicator, the off confirmation.
 4. **Forking** (Story 2, Story 5): the extent allocator and the segment tree; journal moves; fork in place of every cut; the live-end keyframe; branch switches; eviction order and the cap; the fork marks and flyout; the debugger's consumers following `PathChanged`.
-5. **Persistence** (Story 4): format version 4 and the history section; save at exit, at a switch and from File > Save state; load at launch and from a state file; discard rules; the resume position; load and save timing.
+5. **Persistence** (Story 4): format version 6 and the history section; save at exit, at a switch and from File > Save state; load at launch and from a state file; discard rules; the resume position; load and save timing.
 6. **The disk rule** (Story 3): once 041 is on master, merge master into 045, then branch disk versions, the writes at a fork and a switch, forced writes at the live end, pruning by referenced media, and the scenario test.
 7. **Polish**: SC-001b re-measured; `docs/` and help for the new keys; CHANGELOG and README entries for the owner's approval, last.
 
 ## Coordination with 041-disk-integrity
+
+**Update (2026-12-26)**: 041 and 035 are both on the `Debugger` branch, and `Debugger` is merged into 045 (`50180fbd8`), so Phase 7 no longer waits for master. 045 merges to master after `Debugger`.
 
 041 merges to master before 045 (owner decision, 2026-10-26). Until master with 041 is merged into 045, no 045 task edits `DiskImageStore`, `MountedImageState`, `CommitPlan` or `Disk2Controller`, so 041's merge has no 045 conflict there. Phases 2 to 5 depend on the store only through its existing public interface (`SetFlushHold`, `SetReplaying`, `SeatMedia`, `GetMediaId`, `SetMediaRetention`). Phase 6 builds on what 041 brings (R-011): the split `FlushEntry` and `DurableCommit`, `FlushMoment::Background`, the single owning thread, and FR-017's reset that writes only through the store, which FR-019 depends on. If 041 is not on master when Phase 5 ends, Phase 6 waits, and the feature does not merge without it.
 

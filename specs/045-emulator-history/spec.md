@@ -1,6 +1,6 @@
 # Feature Specification: Machine History in the Emulator
 
-**Feature Branch**: `045-emulator-history`, to be cut from `035-debugger` (the spec was written there)
+**Feature Branch**: `045-emulator-history`. Its parent is `Debugger`, which has the work of 035-debugger and 041-disk-integrity.
 
 **Created**: 2026-10-25
 
@@ -62,6 +62,10 @@ This feature adds history to the emulator window, makes it non-destructive (a ch
 ### Session 2026-12-23
 
 - Q: After "Keep your current version" for a hard disk, 3.5-inch disk or 5.25-inch disk, which file does the machine have at its next start without the saved state? -> A: "Save the new file for keep your current version." The machine's settings get the new file the disk was saved to, in place of the changed one. A disk that isn't in the settings, such as a 3.5-inch disk inserted from the menu, doesn't change them.
+
+### Session 2026-12-26
+
+- Q: What does 045 merge after? -> A: "045 will definitely ship after debugger, so no concerns on ordering." 045 takes the `Debugger` branch's commits by merge, and merges to master after it. This replaces the order of 041 and 035 in the earlier sessions.
 
 ## User Scenarios & Testing *(mandatory)*
 

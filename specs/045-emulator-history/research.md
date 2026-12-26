@@ -161,6 +161,8 @@ During the `VERIFY` loop, history grew by 36.6 MB in 60 emulated seconds, about 
 
 ## R-011: The disk rule and 041
 
+**Update (2026-12-26)**: 041's disk store is on `Debugger`, merged into 045 at `50180fbd8`. That store never writes older contents over a newer file when the machine goes on from the past: the file has its later contents, and the older disk is in memory or in a new file. FR-018 requires the opposite at a fork. A branch switch does what FR-018 requires: with one disk in both branches, the switch writes the disk of the branch switched to over the file, and the other branch's version is then only in history. T071 to T077 wait for the owner to pick one rule for both.
+
 **Decision**: the disk rule (FR-018 to FR-021) is built last, after 041-disk-integrity is on master and master is merged into 045 (owner decision, 2026-10-26). Until then no 045 task edits `DiskImageStore.h/.cpp`, `MountedImageState`, `CommitPlan` or `Disk2Controller`.
 
 **What 041 changes underneath** (`origin/041-disk-integrity` at `986aea9b6`):
