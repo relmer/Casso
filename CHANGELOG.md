@@ -6,7 +6,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 Versioned entries use `MAJOR.MINOR.PATCH` from [Version.h](CassoCore/Version.h).
 Entries before versioning was introduced use dates only.
 
-## [Unreleased]
+## [1.35.0] - 2026-12-25
 
 ### Added
 
@@ -52,7 +52,8 @@ Entries before versioning was introduced use dates only.
 - Show the name of the disk being booted for its thumbnail in the status bar.
 - Add a character editor for Wizardry I, II, III, and V. Edit stats, passwords,
   levels, and spells, bring back lost characters, and return characters from
-  the maze or add them to a party there.
+  the maze or add them to a party there. Undo changes discards one character's
+  edits, and a backup copy of the image is saved before the first change.
 - Add a saved game editor for Wizardry IV. Edit Werdna and the summoned
   groups, and copy or free save slots.
 - Add a map of every maze level to the preview of a Wizardry disk, not only the
@@ -92,6 +93,8 @@ Entries before versioning was introduced use dates only.
 
 #### Casso
 
+- Change the Reset shortcut to Ctrl+F12 and the power cycle shortcut to
+  Ctrl+Alt+P. On a ][ or ][+, F12 alone also resets.
 - Start new setups on the Apple //e Enhanced.
 - GH #187: Install a Language Card in the ][+ by default, so ProDOS boots on it.
   To remove it, set slot 0 to Empty in Settings, on the Slots tab.
@@ -152,6 +155,8 @@ Entries before versioning was introduced use dates only.
   cassette port.
 - Match Apple's timing for the //c disk port after its motor is turned off,
   and stop a SmartPort write when the program runs out of bytes.
+- Fix 3.5-inch drive reads that could return 0 when a program read the same
+  byte twice in quick succession.
 - Erase the written stretch from the data a half track to either side of a
   disk write, as a real drive's head does.
 - Boot a copy of a disk with an extra-wide track, such as Archon, that was
