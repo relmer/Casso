@@ -35,6 +35,7 @@ private:
 
     static UltimaField  MakeField    (UltimaField::Id id, int index, const wchar_t * label, size_t offset, UltimaField::Encoding encoding, int64_t least, int64_t most);
     static void         AddItems     (UltimaField::Id id, std::span<const wchar_t * const> names, size_t equippedAt, std::vector<UltimaField> & ioFields, const Counts & counts = {});
+    static void         AddPlace     (size_t mapAt, size_t columnAt, size_t rowAt, size_t transportAt, std::vector<UltimaField> & ioFields);
     static void         AddFlags     (UltimaField::Id id, std::span<const wchar_t * const> names, size_t offset, int firstBit, std::vector<UltimaField> & ioFields);
 
     static void  AddCounts              (UltimaField::Id id, std::span<const wchar_t * const> names, size_t offset, std::vector<UltimaField> & ioFields, const Counts & counts = {});

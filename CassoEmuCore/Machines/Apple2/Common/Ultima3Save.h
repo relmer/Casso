@@ -106,6 +106,13 @@ public:
     static constexpr int     kRosterSlots = 20;
     static constexpr int     kMaxParty    = 4;
 
+    //  The party's data.
+    static constexpr size_t  kTransportAt = 0x00;
+    static constexpr size_t  kLocationAt  = 0x02;       // 0 for Sosaria
+    static constexpr size_t  kColumnAt    = 0x03;
+    static constexpr size_t  kRowAt       = 0x04;
+    static constexpr int     kOnFoot      = 0x7E;
+
     //  Whether a 140K disk in DOS logical order is an Ultima III player disk.
     static bool          IsFound          (std::span<const Byte> sectors);
 
@@ -116,6 +123,7 @@ public:
     //  disk's 560 sectors, set for one that couldn't be read, or is empty.
     static HRESULT       Decode           (std::span<const Byte> sectors, std::span<const bool> unreadable, DecodedFile & outFile, std::wstring & outError);
 
+    static std::wstring  GetTransportName (int transport);
     static bool          TryReadParty     (std::span<const Byte> sectors, const Layout & layout, Party & outParty);
     static bool          TryReadCharacter (std::span<const Byte> record, Character & outCharacter);
     static bool          HasQuest         (const Character & character, Quest quest);

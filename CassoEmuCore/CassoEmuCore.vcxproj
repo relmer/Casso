@@ -710,6 +710,9 @@
     <ClCompile Include="CassoExplorer\UltimaFieldControls.cpp" />
     <ClCompile Include="CassoExplorer\UltimaItemList.cpp" />
     <ClCompile Include="CassoExplorer\UltimaAddItemsDialog.cpp" />
+    <ClCompile Include="CassoExplorer\UltimaPartyPage.cpp" />
+    <ClCompile Include="CassoExplorer\UltimaLevelDialog.cpp" />
+    <ClCompile Include="CassoExplorer\Model\UltimaLevelPlanner.cpp" />
     <ClCompile Include="CassoExplorer\WizardryCharacterDialog.cpp" />
     <ClCompile Include="CassoExplorer\WizardryJoinDialog.cpp" />
     <ClCompile Include="CassoExplorer\WizardryLevelDialog.cpp" />
@@ -2226,6 +2229,10 @@
     <ClInclude Include="CassoExplorer\UltimaFieldControls.h" />
     <ClInclude Include="CassoExplorer\UltimaItemList.h" />
     <ClInclude Include="CassoExplorer\UltimaAddItemsDialog.h" />
+    <ClInclude Include="CassoExplorer\IUltimaPage.h" />
+    <ClInclude Include="CassoExplorer\UltimaPartyPage.h" />
+    <ClInclude Include="CassoExplorer\UltimaLevelDialog.h" />
+    <ClInclude Include="CassoExplorer\Model\UltimaLevelPlanner.h" />
     <ClInclude Include="CassoExplorer\WizardryCharacterDialog.h" />
     <ClInclude Include="CassoExplorer\WizardryJoinDialog.h" />
     <ClInclude Include="CassoExplorer\WizardryLevelDialog.h" />

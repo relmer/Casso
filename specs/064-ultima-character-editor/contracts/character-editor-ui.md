@@ -87,10 +87,10 @@ Displayed at the right when "Party" is selected.
 
 | Label       | Control                                                        |
 |-------------|----------------------------------------------------------------|
-| (header)    | "Party", and the name of each member on one line, in party order           |
+| (header)    | "Party", "4 members" at the right, and the name of each member on one line, in party order |
 | Location    | Read-only, as "Column 86, row 108", or "Britannia, column 86, row 108" where the map is known, and the button "Move to a safe place" |
 | Transport   | Read-only: "On foot", "Horse", "Ship", "Balloon", or "Transport N" for another value |
-| Supplies    | Number edits: Food, Gold, Torches, Gems, Keys, Sextants. Ultima IV and V |
+| Supplies    | Number edits, two in a row: Food, Gold, Torches, Gems, Keys, Sextants. Ultima IV and V. The sextant of Ultima V is in its inventory |
 | Inventory   | As in a character, with the groups "Weapons", "Armor", "Reagents", and "Mixtures". Ultima IV and V |
 | Virtues     | For each of the eight, a number edit and a check box "Avatar". The number is disabled while it is checked. Ultima IV |
 | Stones      | Eight check boxes: Blue, Yellow, Red, Green, Orange, Purple, White, Black. Ultima IV |
@@ -99,7 +99,7 @@ Displayed at the right when "Party" is selected.
 
 - Ultima III has only the header, Location, and Transport, and the muted text "Each character has separate food, gold, and items."
 - The virtues, stones, runes, and quest items are on a second page of the Party details, so the size doesn't change. The pages are "Supplies" and "Quest".
-- Ultima V's inventory has the groups "Weapons", "Armor", "Rings and amulets", "Reagents", "Mixtures", "Scrolls", "Potions", "Items", and "Special items". "Items" has the torches, gems, keys, skull keys, magic carpets, and the grapple. "Special items" has the shards, the quest's items, and the moonstones. An item the party has or hasn't, as the sextant, has a count of 1 or 0.
+- Ultima V's inventory has the groups "Weapons", "Armor", "Rings and amulets", "Reagents", "Mixtures", "Scrolls", "Potions", "Items", and "Special items". "Items" has the skull keys, magic carpets, and the grapple. "Special items" has the shards, the quest's items, and the moonstones. An item the party has or hasn't, as the sextant, has a count of 1 or 0.
 
 ### Buttons
 
@@ -160,10 +160,10 @@ For Ultima III, IV, and V. Title: "NAME: Level up"
 |-------------------|--------------------------------------------------------------|
 | "Experience:"     | Slider with a step for each level, and a number edit         |
 | "Level:"          | Read-only: the level before and after, as "1 → 2", or just the level when it doesn't change |
-| "Max hit points:" | Read-only, or a number edit and "from N to N" in a game with more than one value for a level |
+| "Max hit points:" | Read-only, as "300 → 500", or in Ultima III a drop-down of the values the game can give for the level |
 | "Attributes:"     | Read-only: each attribute with its change, as "Strength 24 (+3)". Ultima IV and V |
 
-- Button "Reroll" in Ultima IV and V, and beside it, muted: "The game rolls dice at each level for attribute changes. Reroll rolls them again."
+- Button "Reroll" in Ultima IV and V, and beside it, muted: "The game rolls dice for attribute changes. Reroll rolls them again." Reroll is disabled while the level isn't higher
 - Buttons: OK (Enter) and Cancel (Esc).
 
 ## Add items dialog

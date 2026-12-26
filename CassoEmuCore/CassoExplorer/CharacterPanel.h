@@ -38,6 +38,9 @@ public:
     };
 
     void     Init               (const Parts & parts);
+
+    //  Other parts in place of the ones displayed, with the same list.
+    void     SetParts           (const Parts & parts);
     void     SetOnChildPressed  (std::function<void (IDxuiControl *)> fn) { m_onPressed = std::move (fn); }
     void     SetOnMouse         (std::function<void (const DxuiMouseEvent &)> fn) { m_onMouse = std::move (fn); }
     void     SetIsItemRow       (std::function<bool (int)> fn) { m_isItemRow = std::move (fn); }
@@ -88,6 +91,7 @@ private:
 
     Parts                                           m_parts;
     std::vector<AppleFilePropertiesPanel *>         m_panels;               // every part except the list
+    std::set<AppleFilePropertiesPanel *>            m_adopted;              // of every page
     IDxuiTextRenderer                             * m_text    = nullptr;
     std::vector<RECT>                               m_rules;
     RECT                                            m_divider = {};

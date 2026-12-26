@@ -151,6 +151,40 @@ void UltimaGameTables::AddFlags (UltimaField::Id id, std::span<const wchar_t * c
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  UltimaGameTables::AddPlace
+//
+//  Where a party is, and how it travels.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaGameTables::AddPlace (size_t mapAt, size_t columnAt, size_t rowAt, size_t transportAt, std::vector<UltimaField> & ioFields)
+{
+    using Id       = UltimaField::Id;
+    using Encoding = UltimaField::Encoding;
+
+
+
+    constexpr int64_t  kMostByte = 0xFF;
+    const UltimaField  fields[]  = { MakeField (Id::Map,       0, L"Map",       mapAt,       Encoding::Byte, 0, kMostByte),
+                                     MakeField (Id::Column,    0, L"Column",    columnAt,    Encoding::Byte, 0, kMostByte),
+                                     MakeField (Id::Row,       0, L"Row",       rowAt,       Encoding::Byte, 0, kMostByte),
+                                     MakeField (Id::Transport, 0, L"Transport", transportAt, Encoding::Byte, 0, kMostByte) };
+
+
+
+    for (UltimaField field : fields)
+    {
+        field.scope = UltimaField::Scope::Party;
+        ioFields.push_back (field);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  UltimaGameTables::BuildUltima1981
 //
 //  The game has no limit for a number, and its status area displays asterisks
@@ -399,6 +433,8 @@ void UltimaGameTables::BuildUltima3()
     AddItems (Id::Armor,  Ultima3Save::GetArmorNames(),  kArmorAt,  m_ultima3);
     AddFlags (Id::Mark,   s_kpszMarks, kQuestsAt, kFirstMark, m_ultima3);
     AddFlags (Id::Card,   s_kpszCards, kQuestsAt, 0,          m_ultima3);
+
+    AddPlace (Ultima3Save::kLocationAt, Ultima3Save::kColumnAt, Ultima3Save::kRowAt, Ultima3Save::kTransportAt, m_ultima3);
 }
 
 
@@ -410,7 +446,7 @@ void UltimaGameTables::BuildUltima3()
 //  UltimaGameTables::BuildUltima4
 //
 //  A member's fields, then the party's, whose offsets are from the start of
-//  ROST. A virtue's range is of one that isn't complete.
+//  ROST, with PRTY after it. A virtue's range is of one that isn't complete.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -426,6 +462,7 @@ void UltimaGameTables::BuildUltima4()
     constexpr int64_t  kMostWord    = 9999;
     constexpr int64_t  kMostHits    = 899;
     constexpr int64_t  kLeastHits   = 100;
+    constexpr size_t   kParty       = Ultima4Save::kRosterBytes;
     int64_t            mostWeapon   = (int64_t) Ultima4Save::GetWeaponNames().size() - 1;
     int64_t            mostArmor    = (int64_t) Ultima4Save::GetArmorNames().size() - 1;
     size_t             partyFields  = 0;
@@ -470,6 +507,8 @@ void UltimaGameTables::BuildUltima4()
         field.scope = UltimaField::Scope::Party;
         field.least = field.id == Id::Virtue ? 1 : 0;
     }
+
+    AddPlace (kParty + Ultima4Save::kLocationAt, kParty + Ultima4Save::kXAt, kParty + Ultima4Save::kYAt, kParty + Ultima4Save::kTransportAt, m_ultima4);
 }
 
 
@@ -551,7 +590,8 @@ void UltimaGameTables::AddUltima4Quest()
 //  UltimaGameTables::BuildUltima5
 //
 //  A character's fields, whose offsets are in its name, its record, and its
-//  equipment, then the party's, whose offsets are from the start of ROSTER.
+//  equipment, then the party's, whose offsets are from the start of ROSTER,
+//  with PRTY.DATA after it.
 //  The place an equipment field is for depends on the character.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -567,6 +607,7 @@ void UltimaGameTables::BuildUltima5()
     constexpr size_t   kNameBytes   = Save::kNameBytes;
     constexpr size_t   kRecord      = Save::kNameBytes;
     constexpr size_t   kEquipment   = Save::kNameBytes + Save::kRecordBytes;
+    constexpr size_t   kParty       = Save::kRosterBytes;
     constexpr int64_t  kMostByte    = 99;
     constexpr int64_t  kMostWord    = 9999;
     constexpr int64_t  kHitsPer     = 30;       // the most hit points for each level
@@ -603,7 +644,7 @@ void UltimaGameTables::BuildUltima5()
     m_ultima5.push_back (MakeField (Id::Torch, 0, L"Torches",       Save::kTorchesAt,   Encoding::Bcd1, 0, kMostByte));
     m_ultima5.push_back (MakeField (Id::Gem,   0, L"Gems",          Save::kGemsAt,      Encoding::Bcd1, 0, kMostByte));
     m_ultima5.push_back (MakeField (Id::Key,   0, L"Keys",          Save::kKeysAt,      Encoding::Bcd1, 0, kMostByte));
-    m_ultima5.push_back (MakeField (Id::Key,   1, L"Skull keys",    Save::kSkullKeysAt, Encoding::Bcd1, 0, kMostByte));
+    m_ultima5.push_back (MakeField (Id::Item,  2, L"Skull keys",    Save::kSkullKeysAt, Encoding::Bcd1, 0, kMostByte));
     m_ultima5.push_back (MakeField (Id::Item,  0, L"Magic carpets", Save::kCarpetsAt,   Encoding::Bcd1, 0, kMostByte));
     m_ultima5.push_back (MakeField (Id::Item,  1, L"Grapple",       Save::kGrappleAt,   Encoding::Flag, 0, 1));
 
@@ -618,6 +659,8 @@ void UltimaGameTables::BuildUltima5()
     {
         field.scope = UltimaField::Scope::Party;
     }
+
+    AddPlace (kParty + Save::kMapLevelAt, kParty + Save::kColumnAt, kParty + Save::kRowAt, kParty + Save::kTransportAt, m_ultima5);
 }
 
 

@@ -43,4 +43,23 @@ public:
         Assert::AreEqual (std::wstring (L"one\ntwo"), UltimaCharacterText::JoinLines ({ L"one", L"", L"two", L"one" }));
         Assert::AreEqual (std::wstring(),            UltimaCharacterText::JoinLines ({}));
     }
+
+
+    TEST_METHOD (ThePartysRowHasItsMembers)
+    {
+        size_t  mutedAt = 0;
+
+
+
+        Assert::AreEqual (std::wstring (L"Party  4 members"), UltimaCharacterText::GetPartyRow (4, mutedAt));
+        Assert::AreEqual ((size_t) 7, mutedAt);
+        Assert::AreEqual (std::wstring (L"Party  1 member"),  UltimaCharacterText::GetPartyRow (1, mutedAt));
+    }
+
+
+    TEST_METHOD (AnAttributeHasItsChange)
+    {
+        Assert::AreEqual (std::wstring (L"Strength 24 (+3)"), UltimaCharacterText::GetAttributeChangeText (L"Strength", 24, 3));
+        Assert::AreEqual (std::wstring (L"Strength 24"),      UltimaCharacterText::GetAttributeChangeText (L"Strength", 24, 0));
+    }
 };

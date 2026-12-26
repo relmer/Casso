@@ -4,6 +4,7 @@
 
 #include "CassoExplorer/Model/IRosterWriteTarget.h"
 #include "CassoExplorer/Model/UltimaEntryEdit.h"
+#include "CassoExplorer/Model/UltimaLevelPlanner.h"
 #include "Machines/Apple2/Common/UltimaSavedGame.h"
 
 class IUltimaGameTables;
@@ -79,9 +80,21 @@ public:
     //  here, and an edit of it is written in capitals.
     std::wstring                           GetName          (size_t entry) const;
     std::optional<int>                     GetLevel         (size_t entry) const;
-    //  Where the character or the party is, and how it travels. Empty when
-    //  the entry doesn't have a place.
+
+    //  Where the character or the party is, and for a character, how it
+    //  travels. Empty when the entry doesn't have a place.
     std::wstring                           GetLocationText  (size_t entry) const;
+    std::wstring                           GetTransportText (size_t entry) const;
+
+    //  The names in party order, with commas between them.
+    std::wstring                           GetMembersText   () const;
+    int                                    CountMembers     () const;
+
+    //  For the Level dialog.
+    UltimaLevelPlanner::Start              GetLevelStart    (size_t entry) const;
+    std::wstring                           GetAttributeName (size_t entry, int attribute) const;
+    void                                   ApplyLevelPlan   (size_t entry, const UltimaLevelPlan & plan);
+
     //  The vehicles of the only character of Ultima I, as "Horse (1), Raft
     //  (2)", or None. Empty in the other games.
     std::wstring                           GetVehiclesText  (size_t entry) const;
@@ -131,6 +144,7 @@ public:
 
 private:
     void                                   AddCharacter     (const UltimaSavedGame::Character & character);
+    void                                   SetValue         (size_t entry, UltimaField::Id id, int index, int64_t value);
     std::wstring                           GetChoiceName    (const UltimaField & field, int value) const;
 
     const IUltimaGameTables       & m_tables;

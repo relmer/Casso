@@ -944,3 +944,29 @@ HRESULT Ultima3Save::Decode (std::span<const Byte> sectors, std::span<const bool
 Error:
     return hr;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima3Save::GetTransportName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring Ultima3Save::GetTransportName (int transport)
+{
+    constexpr int  kHorse = 0x14;
+    constexpr int  kShip  = 0x16;
+
+
+
+    switch (transport)
+    {
+        case kOnFoot: return L"On foot";
+        case kHorse:  return L"Horse";
+        case kShip:   return L"Ship";
+        default:      return std::format (L"Transport {}", transport);
+    }
+}

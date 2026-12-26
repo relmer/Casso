@@ -25,7 +25,7 @@ public:
     static std::wstring  GetMapName       (Game game, int map);
     static std::wstring  GetTransportName (Game game, int transport);
 
-    //  The map, if it has a name, the column and row, and the transport, as
+    //  The map, if it has a name, the column and row, and any transport, as
     //  "The Lands of Lord British, column 39, row 33, on foot".
-    static std::wstring  GetLocationText  (Game game, int map, int column, int row, int transport);
+    static std::wstring  GetLocationText  (Game game, int map, int column, int row, std::optional<int> transport = std::nullopt);
 };

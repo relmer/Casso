@@ -111,6 +111,7 @@ public:
     //  The party's data in PRTY.
     static constexpr size_t  kXAt          = 0x00;
     static constexpr size_t  kYAt          = 0x01;
+    static constexpr size_t  kLocationAt   = 0x0A;       // 0 for Britannia
     static constexpr size_t  kTransportAt  = 0x0E;
     static constexpr size_t  kSizeAt       = 0x0F;
 

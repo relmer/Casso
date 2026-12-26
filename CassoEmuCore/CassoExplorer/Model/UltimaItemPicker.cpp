@@ -21,7 +21,7 @@ UltimaItemPicker::UltimaItemPicker (const UltimaEditSession & session, size_t en
     {
         std::wstring  text = session.GetNumberText (entry, field.id, field.index);
 
-        if (UltimaInventory::IsItem (field.id))
+        if (UltimaInventory::IsItem (field))
         {
             m_items.push_back ({ field, text, text });
         }

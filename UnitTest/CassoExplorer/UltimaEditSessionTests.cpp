@@ -1743,4 +1743,142 @@ public:
         Assert::AreEqual ((Byte) kIronHelm, bytes[Ultima5Save::kEquipmentAt + 5]);
         Assert::AreEqual ((ptrdiff_t) 1, std::ranges::count (std::span (bytes).subspan (Ultima5Save::kEquipmentAt, Ultima5Save::kSlots), (Byte) kHalberd));
     }
+
+
+    TEST_METHOD (ThePartyHasItsMembersAndPlace)
+    {
+        UltimaGameTables   tables;
+        UltimaEditSession  session (tables);
+
+
+
+        Open (session, Ultima3DiskBuilder::MakeDisk());
+        Assert::AreEqual (2, session.CountMembers());
+        Assert::AreEqual (std::wstring (L"Rob, Mandi"),                  session.GetMembersText());
+        Assert::AreEqual (std::wstring (L"Sosaria, column 6, row 13"),   session.GetLocationText (kParty));
+        Assert::AreEqual (std::wstring (L"Transport 0"),                 session.GetTransportText (kParty));
+
+        OpenUltima4 (session);
+        Assert::AreEqual (std::wstring (L"James"),                         session.GetMembersText());
+        Assert::AreEqual (std::wstring (L"Britannia, column 86, row 107"), session.GetLocationText (0));
+
+        Open (session, Ultima5DiskBuilder::MakeDisk());
+        Assert::AreEqual (std::wstring (L"Britannia, column 74, row 9"),   session.GetLocationText (0));
+    }
+
+
+    TEST_METHOD (ALevelInUltima4HealsTheCharacter)
+    {
+        UltimaGameTables   tables;
+        UltimaEditSession  session (tables);
+        UltimaLevelPlan    plan;
+
+
+
+        OpenUltima4 (session);
+        session.SetStatus (1, L'P');
+        Assert::AreEqual (3, session.GetLevelStart (1).level);
+        Assert::AreEqual ((size_t) 3, session.GetLevelStart (1).attributes.size());
+
+        plan.experience    = 800;
+        plan.level         = 5;
+        plan.hitPointsMost = 500;
+        plan.attributes    = { 24, 26, 16 };
+        plan.changes       = { 3, 0, 0 };
+        plan.isRaised      = true;
+        session.ApplyLevelPlan (1, plan);
+
+        Assert::AreEqual ((int64_t) 800, GetValue (session, 1, Id::Experience));
+        Assert::AreEqual ((int64_t) 500, GetValue (session, 1, Id::HitPointsMost));
+        Assert::AreEqual ((int64_t) 500, GetValue (session, 1, Id::HitPointsLeft));
+        Assert::AreEqual ((int64_t) L'G', GetValue (session, 1, Id::Status));
+        Assert::AreEqual ((int64_t) 24,  GetValue (session, 1, Id::Attribute, 0));
+        Assert::AreEqual (5, *session.GetLevel (1));
+        AssertValid (session, 1);
+    }
+
+
+    TEST_METHOD (ALevelInUltima5IsWrittenWithTheMagicPoints)
+    {
+        UltimaGameTables   tables;
+        UltimaEditSession  session (tables);
+        UltimaLevelPlan    plan;
+
+
+
+        Open (session, Ultima5DiskBuilder::MakeDisk());
+
+        plan.experience    = 400;
+        plan.level         = 4;
+        plan.hitPointsMost = 120;
+        plan.attributes    = { 21, 19, 16 };
+        plan.changes       = { 0, 0, 1 };
+        plan.isRaised      = true;
+        session.ApplyLevelPlan (1, plan);
+
+        Assert::AreEqual (4, *session.GetLevel (1));
+        Assert::AreEqual ((int64_t) 120, GetValue (session, 1, Id::HitPointsLeft));
+        Assert::AreEqual ((int64_t) 16,  GetValue (session, 1, Id::MagicPoints), L"the Avatar's intelligence");
+        AssertValid (session, 1);
+    }
+
+
+    TEST_METHOD (ALowerLevelLimitsTheHitPointsLeft)
+    {
+        UltimaGameTables   tables;
+        UltimaEditSession  session (tables);
+        UltimaLevelPlan    plan;
+
+
+
+        OpenUltima4 (session);
+
+        plan.experience    = 100;
+        plan.level         = 2;
+        plan.hitPointsMost = 200;
+        plan.attributes    = { 21, 26, 16 };
+        plan.changes       = { 0, 0, 0 };
+        session.ApplyLevelPlan (1, plan);
+
+        Assert::AreEqual ((int64_t) 200, GetValue (session, 1, Id::HitPointsLeft));
+        Assert::AreEqual (2, *session.GetLevel (1));
+        AssertValid (session, 1);
+
+        session.ApplyLevelPlan (2, plan);
+        Assert::IsFalse (session.GetEdit (2).IsChanged(), L"a companion who hasn't joined");
+    }
+
+
+    TEST_METHOD (ThePartysFieldsAreInTheDialogsOrder)
+    {
+        const std::vector<Id>  s_kPlace   = { Id::Map, Id::Column, Id::Row, Id::Transport };
+        const std::vector<Id>  s_kUltima4 = { Id::Food, Id::Gold, Id::Torch, Id::Gem, Id::Key, Id::Sextant, Id::Weapon, Id::Armor, Id::Reagent, Id::Mixture, Id::Virtue };
+        UltimaGameTables       tables;
+        UltimaEditSession      session (tables);
+        std::vector<Id>        order;
+
+
+
+        Open (session, Ultima3DiskBuilder::MakeDisk());
+
+        for (const UltimaField & field : session.GetFields (kParty))
+        {
+            order.push_back (field.id);
+        }
+
+        Assert::IsTrue (order == s_kPlace);
+        order.clear();
+        OpenUltima4 (session);
+
+        for (const UltimaField & field : session.GetFields (0))
+        {
+            if (order.empty() || order.back() != field.id)
+            {
+                order.push_back (field.id);
+            }
+        }
+
+        Assert::IsTrue (std::ranges::equal (s_kUltima4, std::span (order).first (s_kUltima4.size())));
+        Assert::IsTrue (std::ranges::equal (s_kPlace,   std::span (order).last  (s_kPlace.size())));
+    }
 };

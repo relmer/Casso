@@ -246,12 +246,12 @@ No Apple II source was found for the stores and equipment (R-015). The PC file i
 
 **Independent Test**: User story 3's and 5's tests on a copy of a save from T008.
 
-- [ ] T127 [US3] Write tests in `UnitTest/CassoExplorer/UltimaEditSessionTests.cpp` for the fields of the "Party" entry in each game with a party, in the order of the contract. Ultima III has only the location and the transport
-- [ ] T128 [US3] Add the "Party" entry to the list, and its Supplies page, with the header, location, transport, supplies, and inventory, to `CassoEmuCore/CassoExplorer/UltimaCharacterDialog.cpp` and `CassoEmuCore/CassoExplorer/Model/UltimaEditSession.cpp` (FR-007, FR-022 to FR-024). Ultima III has the contract's muted text
-- [ ] T129 [US5] Add the Quest page, with the virtues, stones, runes, and quest items, to `CassoEmuCore/CassoExplorer/UltimaCharacterDialog.cpp`, at the same size as the other pages (FR-006, FR-025)
-- [ ] T130 [US2] Write tests in `UnitTest/CassoExplorer/UltimaLevelPlannerTests.cpp`, with a fixed sequence of rolls: the level at and just below each threshold in Ultima III, IV, and V; the hit points and attributes for each game, as "each attribute up by 1 to 8, to 50 at most" in Ultima IV; the same result until `Reroll`; and "A lower level reduces the hit points, and the attributes and the status aren't edited"
-- [ ] T131 [US2] Implement `UltimaLevelPlanner` in `CassoEmuCore/CassoExplorer/Model/UltimaLevelPlanner.cpp`, and `ApplyLevelPlan` in `CassoEmuCore/CassoExplorer/Model/UltimaEditSession.cpp`, for each game whose C-4 passed (T051, T065, and T118)
-- [ ] T132 [US2] Build `UltimaLevelDialog` in `CassoEmuCore/CassoExplorer/UltimaLevelDialog.cpp`, and open it with "Level up..." in `CassoEmuCore/CassoExplorer/UltimaCharacterDialog.cpp`. Ultima III has no attributes row and no Reroll, and the contract's instructions without the attributes (FR-019)
+- [X] T127 [US3] Write tests in `UnitTest/CassoExplorer/UltimaEditSessionTests.cpp` for the fields of the "Party" entry in each game with a party, in the order of the contract. Ultima III has only the location and the transport
+- [X] T128 [US3] Add the "Party" entry to the list, and its Supplies page, with the header, location, transport, supplies, and inventory, to `CassoEmuCore/CassoExplorer/UltimaCharacterDialog.cpp` and `CassoEmuCore/CassoExplorer/Model/UltimaEditSession.cpp` (FR-007, FR-022 to FR-024). Ultima III has the contract's muted text
+- [X] T129 [US5] Add the Quest page, with the virtues, stones, runes, and quest items, to `CassoEmuCore/CassoExplorer/UltimaCharacterDialog.cpp`, at the same size as the other pages (FR-006, FR-025)
+- [X] T130 [US2] Write tests in `UnitTest/CassoExplorer/UltimaLevelPlannerTests.cpp`, with a fixed sequence of rolls: the level at and just below each threshold in Ultima III, IV, and V; the hit points and attributes for each game, as "each attribute up by 1 to 8, to 50 at most" in Ultima IV; the same result until `Reroll`; and "A lower level reduces the hit points, and the attributes and the status aren't edited"
+- [X] T131 [US2] Implement `UltimaLevelPlanner` in `CassoEmuCore/CassoExplorer/Model/UltimaLevelPlanner.cpp`, and `ApplyLevelPlan` in `CassoEmuCore/CassoExplorer/Model/UltimaEditSession.cpp`, for each game whose C-4 passed (T051, T065, and T118)
+- [X] T132 [US2] Build `UltimaLevelDialog` in `CassoEmuCore/CassoExplorer/UltimaLevelDialog.cpp`, and open it with "Level up..." in `CassoEmuCore/CassoExplorer/UltimaCharacterDialog.cpp`. Ultima III has no attributes row and no Reroll, and the contract's instructions without the attributes (FR-019)
 
 ## Phase 14: User Story 8, the safe place and the members
 

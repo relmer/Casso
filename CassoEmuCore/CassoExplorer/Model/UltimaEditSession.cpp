@@ -281,6 +281,7 @@ std::wstring UltimaEditSession::GetLocationText (size_t entry) const
 {
     const UltimaEntryEdit  & edit   = m_edits[entry];
     auto                     getInt = [&edit] (UltimaField::Id id) { const UltimaFieldEdit * found = edit.Find (id); return found == nullptr ? 0 : (int) found->edited; };
+    std::optional<int>       transport;
 
 
 
@@ -289,7 +290,215 @@ std::wstring UltimaEditSession::GetLocationText (size_t entry) const
         return {};
     }
 
-    return UltimaPlaces::GetLocationText (m_save.GetGame(), getInt (UltimaField::Id::Map), getInt (UltimaField::Id::Column), getInt (UltimaField::Id::Row), getInt (UltimaField::Id::Transport));
+    if (!HasParty())
+    {
+        transport = getInt (UltimaField::Id::Transport);
+    }
+
+    return UltimaPlaces::GetLocationText (m_save.GetGame(), getInt (UltimaField::Id::Map), getInt (UltimaField::Id::Column), getInt (UltimaField::Id::Row), transport);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::GetTransportText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring UltimaEditSession::GetTransportText (size_t entry) const
+{
+    const UltimaFieldEdit  * transport = m_edits[entry].Find (UltimaField::Id::Transport);
+
+
+
+    return transport == nullptr ? std::wstring() : UltimaPlaces::GetTransportName (m_save.GetGame(), (int) transport->edited);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::GetMembersText
+//
+//  As their names are edited.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring UltimaEditSession::GetMembersText() const
+{
+    std::wstring  text;
+
+
+
+    for (size_t i = 0; i < m_entries.size(); i++)
+    {
+        if (m_entries[i].kind == Entry::Kind::Member)
+        {
+            text += (text.empty() ? L"" : L", ") + GetName (i);
+        }
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::CountMembers
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int UltimaEditSession::CountMembers() const
+{
+    return (int) std::ranges::count (m_entries, Entry::Kind::Member, &Entry::kind);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::GetLevelStart
+//
+//  The values as edited.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+UltimaLevelPlanner::Start UltimaEditSession::GetLevelStart (size_t entry) const
+{
+    const UltimaEntryEdit      & edit  = m_edits[entry];
+    UltimaLevelPlanner::Start    start;
+    auto                         get   = [&edit] (UltimaField::Id id) { const UltimaFieldEdit * found = edit.Find (id); return found == nullptr ? 0 : found->edited; };
+
+
+
+    start.game          = GetGame();
+    start.experience    = get (UltimaField::Id::Experience);
+    start.level         = GetLevel (entry).value_or (1);
+    start.hitPointsMost = get (UltimaField::Id::HitPointsMost);
+
+    for (int i = 0; edit.Find (UltimaField::Id::Attribute, i) != nullptr; i++)
+    {
+        start.attributes.push_back ((int) edit.Find (UltimaField::Id::Attribute, i)->edited);
+    }
+
+    return start;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::SetValue
+//
+//  A number that replaces the field's text, whether it was a number or not.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaEditSession::SetValue (size_t entry, UltimaField::Id id, int index, int64_t value)
+{
+    UltimaFieldEdit  * edit = m_edits[entry].Find (id, index);
+
+
+
+    if (edit != nullptr)
+    {
+        edit->edited       = value;
+        edit->isUnreadable = false;
+        edit->editedText   = edit->originalText;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::GetAttributeName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring UltimaEditSession::GetAttributeName (size_t entry, int attribute) const
+{
+    const UltimaFieldEdit  * edit = m_edits[entry].Find (UltimaField::Id::Attribute, attribute);
+
+
+
+    return edit == nullptr ? std::wstring() : std::wstring (edit->field.label);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::ApplyLevelPlan
+//
+//  As the game does it, a level gained in Ultima IV and V also returns all of
+//  the hit points and sets the status to Good, and in Ultima V, returns all
+//  of the magic points. A dead character stays dead.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaEditSession::ApplyLevelPlan (size_t entry, const UltimaLevelPlan & plan)
+{
+    using Id = UltimaField::Id;
+
+
+
+    UltimaEntryEdit  & edit     = m_edits[entry];
+    UltimaFieldEdit  * left     = edit.Find (Id::HitPointsLeft);
+    UltimaFieldEdit  * magic    = edit.Find (Id::MagicPoints);
+    UltimaFieldEdit  * most     = edit.Find (Id::HitPointsMost);
+    bool               isLess   = most != nullptr && plan.hitPointsMost < most->edited;
+    bool               isHealed = plan.isRaised && UltimaLevelPlanner::HasAttributeGains (GetGame()) && !edit.IsDead();
+
+
+
+    if (edit.IsLocked())
+    {
+        return;
+    }
+
+    SetValue (entry, Id::Experience,    0, plan.experience);
+    SetValue (entry, Id::Level,         0, plan.level);
+    SetValue (entry, Id::HitPointsMost, 0, plan.hitPointsMost);
+
+    for (size_t i = 0; i < plan.attributes.size(); i++)
+    {
+        if (plan.changes[i] != 0)
+        {
+            SetValue (entry, Id::Attribute, (int) i, plan.attributes[i]);
+        }
+    }
+
+    if (isHealed)
+    {
+        SetStatus (entry, L'G');
+        SetValue  (entry, Id::HitPointsLeft, 0, plan.hitPointsMost);
+    }
+    else if (isLess && left != nullptr && !left->isUnreadable)
+    {
+        left->edited = (std::min) (left->edited, plan.hitPointsMost);
+    }
+
+    if (isHealed && GetGame() == Game::Ultima5 && magic != nullptr)
+    {
+        SetValue (entry, Id::MagicPoints, 0, edit.GetMost (magic->field));
+    }
 }
 
 

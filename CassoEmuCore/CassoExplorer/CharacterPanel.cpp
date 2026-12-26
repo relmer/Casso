@@ -16,18 +16,49 @@
 
 void CharacterPanel::Init (const Parts & parts)
 {
-    m_parts  = parts;
-    m_panels = { parts.header, parts.leftColumn, parts.rightColumn };
-    m_panels.insert (m_panels.end(), parts.sections.begin(), parts.sections.end());
-
     if (parts.list != nullptr)
     {
         Adopt (*parts.list);
     }
 
+    m_parts.list = parts.list;
+    SetParts (parts);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CharacterPanel::SetParts
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CharacterPanel::SetParts (const Parts & parts)
+{
+    DxuiListView  * list = m_parts.list;
+
+
+
     for (AppleFilePropertiesPanel * panel : m_panels)
     {
-        Adopt (*panel);
+        panel->SetVisible (false);
+    }
+
+    m_parts      = parts;
+    m_parts.list = list;
+    m_panels     = { parts.header, parts.leftColumn, parts.rightColumn };
+    m_panels.insert (m_panels.end(), parts.sections.begin(), parts.sections.end());
+
+    for (AppleFilePropertiesPanel * panel : m_panels)
+    {
+        panel->SetVisible (true);
+
+        if (m_adopted.insert (panel).second)
+        {
+            Adopt (*panel);
+        }
     }
 }
 

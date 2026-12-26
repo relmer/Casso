@@ -46,9 +46,30 @@ const std::vector<UltimaInventory::Kind> & UltimaInventory::GetKinds()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool UltimaInventory::IsItem (UltimaField::Id id)
+bool UltimaInventory::IsItem (const UltimaField & field)
 {
-    return std::ranges::any_of (GetKinds(), [id] (const Kind & kind) { return std::ranges::contains (kind.ids, id); });
+    return !IsSupply (field) && std::ranges::any_of (GetKinds(), [&field] (const Kind & kind) { return std::ranges::contains (kind.ids, field.id); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaInventory::IsSupply
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool UltimaInventory::IsSupply (const UltimaField & field)
+{
+    using Id = UltimaField::Id;
+
+    constexpr Id  kSupplies[] = { Id::Food, Id::Gold, Id::Torch, Id::Gem, Id::Key, Id::Sextant };
+
+
+
+    return field.scope == UltimaField::Scope::Party && std::ranges::contains (kSupplies, field.id);
 }
 
 
@@ -131,7 +152,7 @@ std::vector<UltimaItemRow> UltimaInventory::GetCarriedRows (const UltimaEntryEdi
 
     for (const UltimaField & field : edit.GetFields())
     {
-        if (IsItem (field.id) && edit.Find (field.id, field.index)->IsListed())
+        if (IsItem (field) && edit.Find (field.id, field.index)->IsListed())
         {
             carried.push_back (field);
         }

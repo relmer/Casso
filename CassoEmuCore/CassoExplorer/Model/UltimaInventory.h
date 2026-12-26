@@ -43,7 +43,11 @@ class UltimaInventory
 public:
     using GetCountFn = std::function<std::wstring (const UltimaField &)>;
 
-    static bool                        IsItem         (UltimaField::Id id);
+    static bool                        IsItem         (const UltimaField & field);
+
+    //  A party's food, gold, torches, gems, keys, and sextants, which have
+    //  number edits outside of the list.
+    static bool                        IsSupply       (const UltimaField & field);
 
     //  The items the character or the party has, and those whose count was
     //  lowered to 0 in the editor.

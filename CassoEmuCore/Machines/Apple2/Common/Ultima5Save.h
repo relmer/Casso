@@ -67,6 +67,14 @@ public:
     static constexpr size_t  kMoonstonesAt = 0x290;
     static constexpr size_t  kReagentsAt   = 0x2A0;
 
+    //  Offsets in PRTY.DATA.
+    static constexpr size_t  kColumnAt     = 0x00;
+    static constexpr size_t  kRowAt        = 0x01;
+    static constexpr size_t  kMapLevelAt   = 0x09;       // 0 for Britannia
+    static constexpr size_t  kLocationAt   = 0x0A;       // 0 outside of every place
+    static constexpr size_t  kTransportAt  = 0x0C;
+    static constexpr int     kOnFoot       = 0x1C;
+
     static bool          IsFound          (const std::vector<Byte> & sectors);
     static HRESULT       Decode           (const std::vector<Byte> & sectors, std::span<const bool> unreadable, DecodedFile & outFile, std::wstring & outError);
 
@@ -81,6 +89,7 @@ public:
     static Byte          GetTile          (const std::vector<Byte> & sectors, int x, int y);
     static std::wstring  GetClassName     (wchar_t letter);
     static std::wstring  GetStatusName    (wchar_t letter);
+    static std::wstring  GetTransportName (int transport);
     static std::wstring  GetTileName      (Byte tile);
     static uint32_t      GetTileColor     (Byte tile);
 

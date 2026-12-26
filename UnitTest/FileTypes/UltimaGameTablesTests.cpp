@@ -64,7 +64,7 @@ public:
     //  field, and no other bit of its byte, is different.
     static void AssertOnlyTheFieldIsWritten (const UltimaField & field, int64_t value)
     {
-        std::vector<Byte>  record (Ultima5Save::kRosterBytes, kFill);
+        std::vector<Byte>  record (Ultima5Save::kRosterBytes + Ultima5Save::kPartyBytes, kFill);
         int64_t            read   = -1;
         size_t             end    = field.offset + UltimaFields::GetByteCount (field);
 
@@ -85,19 +85,19 @@ public:
 
     TEST_METHOD (EachUltima3FieldIsWrittenAlone)
     {
-        UltimaGameTables  tables;
-        std::set<size_t>  bytes;
+        UltimaGameTables                                 tables;
+        std::set<std::pair<UltimaField::Scope, size_t>>  bytes;
 
         Assert::IsFalse (tables.GetFields (Game::Ultima3).empty());
 
         for (const UltimaField & field : tables.GetFields (Game::Ultima3))
         {
             Assert::IsTrue (field.isConfirmed, field.label);
-            Assert::IsTrue (field.scope == UltimaField::Scope::Character, field.label);
+            Assert::IsTrue (field.offset + UltimaFields::GetByteCount (field) <= (field.scope == UltimaField::Scope::Party ? Ultima3Save::kPartyBytes : Ultima3Save::kRecordBytes), field.label);
 
             for (size_t i = 0; field.encoding != Encoding::Bit && i < UltimaFields::GetByteCount (field); i++)
             {
-                Assert::IsTrue (bytes.insert (field.offset + i).second, L"no two fields have the same byte");
+                Assert::IsTrue (bytes.insert ({ field.scope, field.offset + i }).second, L"no two fields have the same byte");
             }
 
             if (UltimaFields::IsText (field.encoding))
@@ -187,7 +187,7 @@ public:
 
 
             Assert::IsTrue (field.isConfirmed, field.label);
-            Assert::IsTrue (end <= (field.scope == UltimaField::Scope::Party ? Ultima4Save::kRosterBytes : Ultima4Save::kRecordBytes), field.label);
+            Assert::IsTrue (end <= (field.scope == UltimaField::Scope::Party ? Ultima4Save::kRosterBytes + Ultima4Save::kPartyBytes : Ultima4Save::kRecordBytes), field.label);
 
             for (size_t i = field.offset; !IsPart (field) && i < end; i++)
             {
@@ -438,7 +438,7 @@ public:
 
 
             Assert::IsTrue (field.isConfirmed, field.label);
-            Assert::IsTrue (end <= (field.scope == UltimaField::Scope::Party ? Ultima5Save::kRosterBytes : kCharacter), field.label);
+            Assert::IsTrue (end <= (field.scope == UltimaField::Scope::Party ? Ultima5Save::kRosterBytes + Ultima5Save::kPartyBytes : kCharacter), field.label);
 
             for (size_t i = field.offset; i < end; i++)
             {
@@ -479,7 +479,7 @@ public:
         AssertField (get (Id::Torch),           L"Torches",                  0x186, 0,  99);
         AssertField (get (Id::Item, 1),         L"Grapple",                  0x187, 0,  1);
         AssertField (get (Id::Item, 0),         L"Magic carpets",            0x188, 0,  99);
-        AssertField (get (Id::Key, 1),          L"Skull keys",               0x1F7, 0,  99);
+        AssertField (get (Id::Item, 2),         L"Skull keys",               0x1F7, 0,  99);
         AssertField (get (Id::Armor, 0),        L"Leather helm",             0x200, 0,  99);
         AssertField (get (Id::Weapon, 16),      L"Dagger",                   0x210, 0,  99);
         AssertField (get (Id::Weapon, 41),      L"Mystic sword",             0x229, 0,  99);

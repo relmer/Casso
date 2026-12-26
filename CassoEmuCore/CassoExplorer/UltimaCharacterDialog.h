@@ -5,6 +5,7 @@
 #include "CassoExplorer/CharacterPanel.h"
 #include "CassoExplorer/Model/UltimaEditSession.h"
 #include "CassoExplorer/UltimaCharacterPage.h"
+#include "CassoExplorer/UltimaPartyPage.h"
 
 class IDxuiTheme;
 class IRosterWriteTarget;
@@ -61,6 +62,8 @@ private:
     IDxuiControl            * GetFirstControl ();
     void                      CreateList      ();
     void                      SetKeys         ();
+    void                      ShowPage        (IUltimaPage & page);
+    size_t                    GetFirstEntry   () const;
     void                      FillList        ();
     void                      RefreshList     ();
     std::vector<bool>         GetIsItem       () const;
@@ -91,7 +94,9 @@ private:
     std::vector<std::optional<size_t>>      m_rowEntries;     // empty for a heading
     DxuiListView                            m_list;
     DxuiTooltip                             m_tip;
-    UltimaCharacterPage                     m_page;
+    UltimaCharacterPage                     m_character;
+    UltimaPartyPage                         m_party;
+    IUltimaPage                           * m_page    = nullptr;       // the one displayed
     UltimaCharacterPanel                  * m_body    = nullptr;
     DxuiButton                            * m_ok      = nullptr;
     DxuiButton                            * m_undo    = nullptr;

@@ -3,6 +3,7 @@
 #include "CassoExplorer/UltimaCharacterPage.h"
 #include "CassoExplorer/Model/UltimaCharacterText.h"
 #include "CassoExplorer/UltimaAddItemsDialog.h"
+#include "CassoExplorer/UltimaLevelDialog.h"
 #include "CassoExplorer/Window/ExplorerTextStyles.h"
 #include "Core/NumberFormat.h"
 #include "Machines/Apple2/Common/Ultima5Items.h"
@@ -148,7 +149,7 @@ void UltimaCharacterPage::CreateFields()
                 break;
 
             default:
-                m_hasItems = m_hasItems || UltimaInventory::IsItem (field.id);
+                m_hasItems = m_hasItems || UltimaInventory::IsItem (field);
                 break;
         }
     }
@@ -160,6 +161,7 @@ void UltimaCharacterPage::CreateFields()
     m_items.SetOnCount  ([this] (const UltimaField & field, const std::wstring & text) { m_session->SetNumber (m_entry, field, text); FillItems(); m_host.onChanged(); });
     m_items.SetOnFinish ([this] (const UltimaField & field) { m_session->RemoveEmptyEquipment (m_entry, field); m_fields.Load (m_entry); m_host.onChanged(); });
     m_addItems.SetOnClick ([this]() { ShowAddItems(); });
+    m_levelUp.SetOnClick  ([this]() { ShowLevel(); });
 }
 
 
@@ -239,6 +241,16 @@ void UltimaCharacterPage::AddHeader()
     if (m_hasName)
     {
         rows.push_back ({ &m_nameLabel, { { &m_nameEdit, s_kNameDip } }, false, s_kRowDip });
+    }
+
+    if (HasLevelDialog())
+    {
+        if (!m_hasName)
+        {
+            rows.push_back ({ nullptr, {}, false, s_kRowDip });
+        }
+
+        rows.back().fields.push_back ({ &m_levelUp, CharacterPanel::GetButtonWidthDip ({ &m_levelUp }), true });
     }
 
     m_header.Init (std::move (rows));
@@ -463,6 +475,60 @@ void UltimaCharacterPage::ShowAddItems()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  UltimaCharacterPage::ShowLevel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaCharacterPage::ShowLevel()
+{
+    if (UltimaLevelDialog::Show (m_host.hwnd, m_host.theme, *m_session, m_entry, m_random))
+    {
+        Load (m_entry);
+        m_host.onChanged();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaCharacterPage::TryGetTip
+//
+//  Why the level's button is disabled, or the whole note when it is cut off.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool UltimaCharacterPage::TryGetTip (POINT point, RECT & outBounds, std::wstring & outText) const
+{
+    RECT  button = m_levelUp.GetBounds();
+    RECT  note   = m_note.GetBounds();
+
+
+
+    outText.clear();
+
+    if (HasLevelDialog() && m_session->GetEdit (m_entry).IsLocked() && PtInRect (&button, point))
+    {
+        outBounds = button;
+        outText   = L"The character isn't in the party.";
+    }
+    else if (PtInRect (&note, point) && m_note.IsHeightCutOff())
+    {
+        outBounds = note;
+        outText   = m_note.GetText();
+    }
+
+    return !outText.empty();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  UltimaCharacterPage::FindLabel
 //
 //  The label of an invalid field. An item's is the heading of the inventory.
@@ -517,6 +583,7 @@ void UltimaCharacterPage::Refresh()
     }
 
     m_nameEdit.SetEnabled (!edit.IsLocked());
+    m_levelUp.SetEnabled  (!edit.IsLocked());
 
     for (const UltimaEntryEdit::Problem & problem : problems)
     {
@@ -563,7 +630,7 @@ void UltimaCharacterPage::Refresh()
 
 std::vector<IDxuiControl *> UltimaCharacterPage::GetTabOrder()
 {
-    std::vector<IDxuiControl *>  order = { m_hasName ? &m_nameEdit : nullptr };
+    std::vector<IDxuiControl *>  order = { HasLevelDialog() ? &m_levelUp : nullptr, m_hasName ? &m_nameEdit : nullptr };
 
 
 
@@ -625,6 +692,11 @@ std::vector<std::pair<WPARAM, IDxuiControl *>> UltimaCharacterPage::GetAccessKey
                                                                { 'F', Id::Food }, { 'G', Id::Gold }, { 'W', Id::EquippedWeapon }, { 'R', Id::EquippedArmor }, { 'Y', Id::ReadiedSpell } };
 
 
+
+    if (HasLevelDialog())
+    {
+        keys.push_back ({ 'L', &m_levelUp });
+    }
 
     if (m_hasName)
     {

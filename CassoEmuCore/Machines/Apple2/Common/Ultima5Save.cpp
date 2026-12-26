@@ -592,6 +592,42 @@ std::wstring Ultima5Save::GetStatusName (wchar_t letter)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Ultima5Save::GetTransportName
+//
+//  Each has a number for every direction it faces.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring Ultima5Save::GetTransportName (int transport)
+{
+    static constexpr struct { int first; int last; const wchar_t * pszName; } s_kTransport[] =
+    {
+        { 0x10, 0x13, L"Horse"        },
+        { 0x14, 0x15, L"Magic carpet" },
+        { 0x1C, 0x1F, L"On foot"      },
+        { 0x20, 0x27, L"Ship"         },
+        { 0x28, 0x2B, L"Skiff"        },
+    };
+
+
+
+    for (const auto & kind : s_kTransport)
+    {
+        if (transport >= kind.first && transport <= kind.last)
+        {
+            return kind.pszName;
+        }
+    }
+
+    return std::format (L"Transport {}", transport);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Ultima5Save::MakeParagraph
 //
 ////////////////////////////////////////////////////////////////////////////////

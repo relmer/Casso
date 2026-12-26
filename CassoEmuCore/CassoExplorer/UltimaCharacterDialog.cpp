@@ -114,16 +114,22 @@ void UltimaCharacterDialog::OnCreate()
 
     CreateList();
     FillList();
-    m_listRow = GetItemRow (0);
-    m_current = *m_rowEntries[(size_t) m_listRow];
+    m_current = GetFirstEntry();
+    m_character.Create (host, *m_session, m_current);
+    m_page = &m_character;
 
-    m_page.Create (host, *m_session, m_current);
-    parts      = m_page.GetParts();
+    if (m_session->HasParty())
+    {
+        m_party.Create    (host, *m_session, 0);
+        m_party.SetOnPage ([this]() { ShowPage (m_party); OnChanged(); });
+    }
+
+    parts      = m_page->GetParts();
     parts.list = m_session->HasParty() ? &m_list : nullptr;
 
     m_body = CreateDialogContent<UltimaCharacterPanel>();
     m_body->Init (parts);
-    m_body->SetItemList       (m_page.GetItemList());
+    m_body->SetItemList       (m_page->GetItemList());
     m_body->SetOnChildPressed (host.focus);
     m_body->SetOnMouse        ([this] (const DxuiMouseEvent & ev) { ShowTip (ev); });
     m_body->SetIsItemRow      ([this] (int row) { return row >= 0 && (size_t) row < m_rowEntries.size() && m_rowEntries[(size_t) row].has_value(); });
@@ -160,7 +166,7 @@ void UltimaCharacterDialog::OnCreate()
 
 IDxuiControl * UltimaCharacterDialog::GetFirstControl()
 {
-    std::vector<IDxuiControl *>  order = m_page.GetTabOrder();
+    std::vector<IDxuiControl *>  order = m_page->GetTabOrder();
     IDxuiControl               * first = &m_list;
 
 
@@ -210,14 +216,14 @@ void UltimaCharacterDialog::CreateList()
 
 void UltimaCharacterDialog::SetKeys()
 {
-    std::vector<std::pair<WPARAM, IDxuiControl *>>  keys  = m_page.GetAccessKeys();
+    std::vector<std::pair<WPARAM, IDxuiControl *>>  keys  = m_page->GetAccessKeys();
     int                                             index = 1;
 
 
 
     m_list.SetTabIndex (0);
 
-    for (IDxuiControl * control : m_page.GetTabOrder())
+    for (IDxuiControl * control : m_page->GetTabOrder())
     {
         control->SetTabIndex (index++);
     }
@@ -230,7 +236,7 @@ void UltimaCharacterDialog::SetKeys()
     keys.push_back ({ 'U', m_undo });
 
     SetAccessKeys (std::move (keys));
-    SetGroupKeys  (m_page.GetGroupKeys());
+    SetGroupKeys  (m_page->GetGroupKeys());
 }
 
 
@@ -241,7 +247,8 @@ void UltimaCharacterDialog::SetKeys()
 //
 //  UltimaCharacterDialog::FillList
 //
-//  The members in party order, then the other characters, under headings.
+//  The party, the members in party order, then the other characters, under
+//  headings.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -256,6 +263,18 @@ void UltimaCharacterDialog::FillList()
 
 
     m_rowEntries.clear();
+
+    if (m_session->HasParty())
+    {
+        size_t              mutedAt = 0;
+        DxuiListView::Cell  cell;
+
+        cell.text      = UltimaCharacterText::GetPartyRow (m_session->CountMembers(), mutedAt);
+        cell.treeDepth = 0;
+        cell.dimRanges = { { (int) mutedAt, (int) cell.text.size() } };
+        rows.push_back ({ cell });
+        m_rowEntries.push_back (0);
+    }
 
     for (const auto & [heading, kind] : groups)
     {
@@ -399,7 +418,8 @@ void UltimaCharacterDialog::OnListSelection (int row)
 
 void UltimaCharacterDialog::SelectEntry (size_t entry)
 {
-    auto  row = std::ranges::find (m_rowEntries, std::optional<size_t> (entry));
+    auto           row  = std::ranges::find (m_rowEntries, std::optional<size_t> (entry));
+    IUltimaPage  & page = m_session->GetEntries()[entry].kind == UltimaEditSession::Entry::Kind::Party ? (IUltimaPage &) m_party : m_character;
 
 
 
@@ -412,8 +432,59 @@ void UltimaCharacterDialog::SelectEntry (size_t entry)
     m_listRow = (int) (row - m_rowEntries.begin());
     m_list.SetSelectedRow (m_listRow);
 
-    m_page.Load (entry);
+    page.Load (entry);
+
+    if (&page != m_page)
+    {
+        ShowPage (page);
+    }
+
     OnChanged();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaCharacterDialog::ShowPage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaCharacterDialog::ShowPage (IUltimaPage & page)
+{
+    m_page = &page;
+    m_body->SetParts    (page.GetParts());
+    m_body->SetItemList (page.GetItemList());
+    SetKeys();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaCharacterDialog::GetFirstEntry
+//
+//  The first member, or with no member, the first character.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t UltimaCharacterDialog::GetFirstEntry() const
+{
+    const std::vector<UltimaEditSession::Entry> & entries = m_session->GetEntries();
+    size_t                                        first   = 0;
+
+
+
+    while (first + 1 < entries.size() && entries[first].kind == UltimaEditSession::Entry::Kind::Party)
+    {
+        first++;
+    }
+
+    return first;
 }
 
 
@@ -452,7 +523,7 @@ bool UltimaCharacterDialog::OnListKey (WPARAM vk)
 
 void UltimaCharacterDialog::OnChanged()
 {
-    m_page.Refresh();
+    m_page->Refresh();
     RefreshList();
     m_undo->SetEnabled (m_session->GetEdit (m_current).IsChanged());
     m_ok->SetEnabled   (m_session->CanCommit());
@@ -492,16 +563,16 @@ void UltimaCharacterDialog::Relayout()
 //
 //  UltimaCharacterDialog::ShowTip
 //
-//  Over a note that is cut off, the tip has all of it.
+//  The page has the text.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void UltimaCharacterDialog::ShowTip (const DxuiMouseEvent & ev)
 {
-    int64_t            now    = (int64_t) GetTickCount64();
-    const DxuiLabel  & note   = m_page.GetNote();
-    RECT               bounds = note.GetBounds();
-    POINT              point  = { ev.positionDip.x, ev.positionDip.y };
+    int64_t       now    = (int64_t) GetTickCount64();
+    POINT         point  = { ev.positionDip.x, ev.positionDip.y };
+    RECT          bounds = {};
+    std::wstring  text;
 
 
 
@@ -510,9 +581,9 @@ void UltimaCharacterDialog::ShowTip (const DxuiMouseEvent & ev)
         return;
     }
 
-    if (PtInRect (&bounds, point) && note.IsHeightCutOff())
+    if (m_page->TryGetTip (point, bounds, text))
     {
-        m_tip.RequestShow (bounds, note.GetText(), now);
+        m_tip.RequestShow (bounds, text, now);
     }
     else
     {

@@ -5,6 +5,8 @@
 #include "CassoExplorer/AppleFilePropertiesDialog.h"
 #include "CassoExplorer/CharacterPanel.h"
 #include "CassoExplorer/UltimaFieldControls.h"
+#include "CassoExplorer/IUltimaPage.h"
+#include "CassoExplorer/Model/WizardryRandom.h"
 #include "CassoExplorer/UltimaItemList.h"
 
 
@@ -21,30 +23,21 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class UltimaCharacterPage
+class UltimaCharacterPage : public IUltimaPage
 {
 public:
     //  `entry` is any character, since each has the same fields. In a game
     //  with one character, the page also has the character's place.
     void                                                 Create        (const UltimaPageHost & host, UltimaEditSession & session, size_t entry);
 
-    //  The page's parts, without the list of characters.
-    CharacterPanel::Parts                                GetParts      ();
-    void                                                 Load          (size_t entry);
-
-    //  The labels of the invalid fields in the error color, the header, and
-    //  the note with the messages and the warnings.
-    void                                                 Refresh       ();
-
-    std::vector<IDxuiControl *>                          GetTabOrder   ();
-    std::vector<std::pair<WPARAM, IDxuiControl *>>       GetAccessKeys ();
-
-    //  The keys that focus the first control of a group.
-    std::vector<std::pair<WPARAM, IDxuiControl *>>       GetGroupKeys  ();
-
-    //  Null in a game with no items.
-    UltimaItemList                                     * GetItemList   () { return m_hasItems ? &m_items : nullptr; }
-    DxuiLabel                                          & GetNote       () { return m_note; }
+    CharacterPanel::Parts                                GetParts      () override;
+    void                                                 Load          (size_t entry) override;
+    void                                                 Refresh       () override;
+    std::vector<IDxuiControl *>                          GetTabOrder   () override;
+    std::vector<std::pair<WPARAM, IDxuiControl *>>       GetAccessKeys () override;
+    std::vector<std::pair<WPARAM, IDxuiControl *>>       GetGroupKeys  () override;
+    UltimaItemList                                     * GetItemList   () override { return m_hasItems ? &m_items : nullptr; }
+    bool                                                 TryGetTip     (POINT point, RECT & outBounds, std::wstring & outText) const override;
 
 private:
     using Id  = UltimaField::Id;
@@ -59,6 +52,7 @@ private:
     void          AddFlags        ();
     void          FillItems       ();
     void          ShowAddItems    ();
+    void          ShowLevel       ();
     bool          HasLevelDialog  () const;
     DxuiLabel   * FindLabel       (const UltimaEntryEdit::Problem & problem);
 
@@ -100,6 +94,8 @@ private:
     DxuiLabel                   m_identity;
     DxuiLabel                   m_level;
     DxuiLabel                   m_exp;
+    DxuiButton                  m_levelUp { L"Level up..." };
+    WizardryRandom              m_random;
     DxuiLabel                   m_nameLabel;
     DxuiTextInput               m_nameEdit;
     DxuiLabel                   m_attrLabel;

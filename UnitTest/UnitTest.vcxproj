@@ -508,6 +508,7 @@
     <ClCompile Include="FileTypes\Ultima1MapTests.cpp" />
     <ClCompile Include="FileTypes\Ultima1981SaveTests.cpp" />
     <ClCompile Include="FileTypes\UltimaFieldsTests.cpp" />
+    <ClCompile Include="FileTypes\UltimaPlacesTests.cpp" />
     <ClCompile Include="FileTypes\UltimaGameTablesTests.cpp" />
     <ClCompile Include="FileTypes\UltimaRulesTests.cpp" />
     <ClCompile Include="FileTypes\UltimaSavedGameTests.cpp" />
@@ -811,6 +812,7 @@
     <ClCompile Include="CassoExplorer\RosterEditSessionTests.cpp" />
     <ClCompile Include="CassoExplorer\UltimaCharacterTextTests.cpp" />
     <ClCompile Include="CassoExplorer\UltimaInventoryTests.cpp" />
+    <ClCompile Include="CassoExplorer\UltimaLevelPlannerTests.cpp" />
     <ClCompile Include="CassoExplorer\UltimaEditSessionTests.cpp" />
     <ClCompile Include="CassoExplorer\WizardryCharacterTextTests.cpp" />
     <ClCompile Include="CassoExplorer\WizardryListKeysTests.cpp" />
