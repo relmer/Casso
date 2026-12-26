@@ -596,7 +596,7 @@ private:
     std::atomic<bool>              m_isInstallTurbo      { false };
     AcceleratorSlowdownGovernor    m_slowdownGovernor;   // CPU thread only
     TurboDisplayHold               m_turboDisplay;       // CPU thread only
-    Apple2cPlusAccelerator       * m_governedAccelerator = nullptr;   // the one m_slowdownGovernor was reset for
+    ICpuClockScaler              * m_governedAccelerator = nullptr;   // the one m_slowdownGovernor was reset for
 
     void  OnCpuThreadStart       ();
     void  OnCpuThreadStop        ();

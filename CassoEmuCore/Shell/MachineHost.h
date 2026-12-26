@@ -102,7 +102,7 @@ public:
     Apple2eMmu              * GetMmu            () noexcept { return m_parts.mmu.get(); }
     Apple2cRomBank          * GetApple2cRomBank () noexcept { return m_parts.apple2cRomBank.get(); }
     AppleMouse              * GetMouse          () noexcept { return m_parts.mouse.get(); }
-    Apple2cPlusAccelerator  * GetAccelerator    () noexcept { return m_parts.accelerator.get(); }
+    ICpuClockScaler         * GetAccelerator    () noexcept { return m_parts.accelerator.get(); }
     SiriusJoyport           * GetJoyport        () noexcept { return m_parts.joyport.get(); }
     VideoTiming             * GetVideoTiming    () noexcept { return m_parts.videoTiming.get(); }
 
@@ -119,7 +119,7 @@ public:
     void  SetMmu            (std::unique_ptr<Apple2eMmu>             mmu);
     void  SetApple2cRomBank (std::unique_ptr<Apple2cRomBank>         romBank);
     void  SetMouse          (std::unique_ptr<AppleMouse>             mouse);
-    void  SetAccelerator    (std::unique_ptr<Apple2cPlusAccelerator> accelerator);
+    void  SetAccelerator    (std::unique_ptr<ICpuClockScaler> accelerator);
     void  SetJoyport        (std::unique_ptr<SiriusJoyport>          joyport);
     void  SetVideoTiming    (std::unique_ptr<VideoTiming>            videoTiming);
 

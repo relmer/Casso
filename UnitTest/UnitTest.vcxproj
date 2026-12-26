@@ -1468,6 +1468,7 @@
     <ClCompile Include="Floppy35Tests\DiskPortChainTests.cpp" />
     <ClCompile Include="BlockDeviceTests\DefaultCardsTests.cpp" />
     <ClCompile Include="EmuTests\Apple2cPlusDeviceTests.cpp" />
+    <ClCompile Include="EmuTests\FpiClockTests.cpp" />
     <ClCompile Include="EmuTests\NoSlotClockTests.cpp" />
     <ClCompile Include="EmuTests\MemoryExpansionCardTests.cpp" />
     <ClCompile Include="EmuTests\ThunderClockCardTests.cpp" />

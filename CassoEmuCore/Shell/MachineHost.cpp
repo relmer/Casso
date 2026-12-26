@@ -223,7 +223,7 @@ void MachineHost::SetMouse (std::unique_ptr<AppleMouse> mouse)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineHost::SetAccelerator (std::unique_ptr<Apple2cPlusAccelerator> accelerator)
+void MachineHost::SetAccelerator (std::unique_ptr<ICpuClockScaler> accelerator)
 {
     m_parts.memoryBus->SetIoObserver (accelerator.get());
     m_parts.accelerator = std::move (accelerator);

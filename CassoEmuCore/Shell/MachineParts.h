@@ -6,7 +6,7 @@
 #include "Core/EmuCpu.h"
 #include "Core/InterruptController.h"
 #include "Core/MemoryBus.h"
-#include "Machines/Apple2/Apple2cPlus/Apple2cPlusAccelerator.h"
+#include "Core/ICpuClockScaler.h"
 #include "Machines/Apple2/Common/ScanlineSwitchTable.h"
 #include "Machines/Apple2/Common/VideoScanner.h"
 #include "Machines/Apple2/Common/VideoTiming.h"
@@ -72,7 +72,7 @@ struct MachineParts
     std::unique_ptr<Apple2eMmu>                  mmu;
     std::unique_ptr<Apple2cRomBank>              apple2cRomBank;
     std::unique_ptr<AppleMouse>                  mouse;
-    std::unique_ptr<Apple2cPlusAccelerator>      accelerator;
+    std::unique_ptr<ICpuClockScaler>             accelerator;
     std::unique_ptr<SiriusJoyport>               joyport;
     std::unique_ptr<VideoTiming>                 videoTiming;
 

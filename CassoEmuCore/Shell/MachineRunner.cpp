@@ -292,7 +292,7 @@ __forceinline Byte MachineRunner::FinishStep()
 
 
 
-    //  The //c Plus's accelerator runs the CPU faster than the machine's
+    //  The //c Plus's or the IIgs's CPU runs faster than the machine's
     //  clock, so the instruction takes fewer of the machine's cycles.
     if (m_parts.accelerator != nullptr)
     {

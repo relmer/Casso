@@ -31,7 +31,10 @@ class IIoAccessObserver
 public:
     virtual ~IIoAccessObserver() = default;
 
-    virtual bool  OnIoAccess (Word address, bool isWrite, Byte value, Byte & outValue) = 0;
+    virtual bool  OnIoAccess        (Word address, bool isWrite, Byte value, Byte & outValue) = 0;
+
+    //  Whether OnIoAccess is called for the slots' ROM space, $C100-$CFFF, too.
+    virtual bool  IsSlotRomObserved () const { return false; }
 };
 
 
@@ -108,9 +111,9 @@ public:
     // ReadFloatingBus for the same reason.
     void SetFloatingBusSource (IFloatingBusSource * source) { m_floatingBusSource = source; }
 
-    //  The observer of the $C000-$C0FF soft switches; caller-owned, null for
-    //  none.
-    void  SetIoObserver        (IIoAccessObserver * observer) { m_ioObserver = observer; }
+    //  The observer of the $C000-$C0FF soft switches, and of $C100-$CFFF when
+    //  its IsSlotRomObserved is true; caller-owned, null for none.
+    void  SetIoObserver        (IIoAccessObserver * observer);
     bool  HasFloatingBusSource () const                      { return m_floatingBusSource != nullptr; }
     Byte  ReadFloatingBus      ()                            { return (m_floatingBusSource != nullptr) ? m_floatingBusSource->GetFloatingBusByte() : m_floatingBusValue; }
 
@@ -285,6 +288,7 @@ private:
     void StoreToPage      (Byte * page, Word address, Byte value);
     void StoreInline      (Byte * page, Word address, Byte value);
     bool IsIoObserved     (Word address, Byte value);
+    bool IsObservedPage   (Word address) const { return m_ioObserver != nullptr && address >= kIoFirst && address <= m_lastObserved; }
     void PublishPage      (int pageIndex);
     void UpdateReporting  (int pageIndex);
     void ReportAccess     (Word address, Byte value, BusAccess access, std::optional<Byte> previous);
@@ -310,6 +314,7 @@ private:
     Byte                  m_floatingBusValue  = 0xFF;
     IFloatingBusSource  * m_floatingBusSource = nullptr;
     IIoAccessObserver   * m_ioObserver        = nullptr;
+    Word                  m_lastObserved      = 0;
 
     // I/O dispatch map. FindDevice used to linear-scan the device list on every
     // $C000+ read and write -- I/O plus ROM/language-card fetches, since only
