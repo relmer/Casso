@@ -192,7 +192,7 @@ No published notes on the Apple II saves of Ultima II or Ultima V were found. S-
 
 - **The food, C-12, confirmed in the game on 2026-12-23**: The food is at $20 and $21, high byte first. `Ultima3Save` reads the right bytes, so the tree is right. No code change is needed for T015 and T016. S-4 and S-5 are wrong about the food.
   - **Disks**: In `C:\Users\relmer\Downloads\Casso\064-ultima\`, `ultima3-program.woz` is the woz-a-day program side with its copy protection, and `ultima3-player-sideb.woz` is the player disk that was used. It is a copy of the woz-a-day side B, with track 3 sectors 5 to 11 of `ultima3-player.woz` written to sectors 6 to 12.
-  - **Two layouts**: `ultima3-player.woz` doesn't run with that program. After "Journey onward", the game crashed into a BRK loop, with roster sector 7 in memory at $4000. The two player disks have the same game data, but each sector is one place later on the woz-a-day disk. There, the party is on track 3 sector 6, the members are on sector 7, and the roster is on sectors 8 to 12. `Ultima3Save` reads only the layout with the party on sector 5. The editor has to detect the layout, or not offer to edit the other one.
+  - **Two layouts**: `ultima3-player.woz` doesn't run with that program. After "Journey onward", the game crashed into a BRK loop, with roster sector 7 in memory at $4000. The two player disks have the same game data, but each sector is one place later on the woz-a-day disk. There, the party is on track 3 sector 6, the members are on sector 7, the roster is on sectors 8 to 12, and the map starts on sector 14. `Ultima3Save` finds either layout (T176).
   - **Results**: ROB, the first member, in the party panel and in Ztats:
 
 | Offset | Bytes set | Displayed | Result |

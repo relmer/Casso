@@ -25,6 +25,8 @@
 //    track 3 sector 13 to  the world map, 64 by 64 tiles, a row at a time
 //    track 4 sector 12
 //
+//  Another release of the game has the same data, each part one sector later.
+//
 //  A character is 64 bytes: the name in high-bit ASCII, the status, race,
 //  class and sex as letters, and the stats, hit points, experience, food
 //  and gold as binary-coded decimal.
@@ -53,6 +55,30 @@ public:
         int           gold           = 0;
         int           armor          = 0;
         int           weapon         = 0;
+        int           torches        = 0;
+        int           gems           = 0;
+        int           keys           = 0;
+        int           powders        = 0;
+
+        //  Bit n is set for Quest n: the cards, then the marks.
+        Byte          quests         = 0;
+
+        //  How many of each, by the numbers GetArmorName and GetWeaponName
+        //  take. Skin and hands aren't counted, so their counts are 0.
+        std::array<int, 8>   armorCounts  = {};
+        std::array<int, 16>  weaponCounts = {};
+    };
+
+    enum class Quest
+    {
+        CardOfLove,
+        CardOfSol,
+        CardOfMoons,
+        CardOfDeath,
+        MarkOfForce,
+        MarkOfFire,
+        MarkOfSnake,
+        MarkOfKings,
     };
 
     struct Party
@@ -63,13 +89,14 @@ public:
         std::vector<int>  slots;            // each member's roster slot, from 0
     };
 
-    //  The places in the buffer of the party's data, the members' characters
-    //  and the roster.
+    //  The places in the buffer of the party's data, the members' characters,
+    //  the roster and the map.
     struct Layout
     {
         size_t  partyAt   = 0;
         size_t  membersAt = 0;
         size_t  rosterAt  = 0;
+        size_t  mapAt     = 0;
     };
 
     static constexpr size_t  kImageBytes  = 143360;
@@ -89,12 +116,13 @@ public:
     //  disk's 560 sectors, set for one that couldn't be read, or is empty.
     static HRESULT       Decode           (std::span<const Byte> sectors, std::span<const bool> unreadable, DecodedFile & outFile, std::wstring & outError);
 
-    static bool          TryReadParty     (std::span<const Byte> sectors, Party & outParty);
+    static bool          TryReadParty     (std::span<const Byte> sectors, const Layout & layout, Party & outParty);
     static bool          TryReadCharacter (std::span<const Byte> record, Character & outCharacter);
+    static bool          HasQuest         (const Character & character, Quest quest);
 
     //  The map in 32-bit BGRA pixels, the party's tile marked and each row
     //  an unreadable sector covers hatched.
-    static void          RenderMap        (std::span<const Byte> sectors, std::span<const bool> unreadable, int partyX, int partyY, std::vector<uint32_t> & outBgra, int & outWidth, int & outHeight);
+    static void          RenderMap        (std::span<const Byte> sectors, std::span<const bool> unreadable, const Layout & layout, int partyX, int partyY, std::vector<uint32_t> & outBgra, int & outWidth, int & outHeight);
 
     static std::wstring  GetRaceName      (wchar_t letter);
     static std::wstring  GetClassName     (wchar_t letter);
@@ -111,12 +139,14 @@ private:
     static constexpr size_t  kRosterAt        = (3 * kSectorsPerTrack + 7)  * kSectorBytes;
     static constexpr size_t  kMapAt           = (3 * kSectorsPerTrack + 13) * kSectorBytes;
     static constexpr size_t  kMapBytes        = (size_t) kMapSide * kMapSide;
+    static constexpr int     kLayouts         = 2;
 
+    static bool                          IsLayoutFound      (std::span<const Byte> sectors, const Layout & layout);
     static int                           ReadBcd            (std::span<const Byte> bytes, size_t at, size_t count);
     static bool                          IsBcd              (Byte value);
     static void                          AddCharacter       (const Character & character, RecordTable & ioTable);
     static void                          AddLegend          (std::vector<Paragraph> & ioParagraphs);
-    static void                          LabelMap           (std::span<const Byte> sectors, std::span<const bool> unreadable, int partyX, int partyY, Paragraph & ioMap);
+    static void                          LabelMap           (std::span<const Byte> sectors, std::span<const bool> unreadable, const Layout & layout, int partyX, int partyY, Paragraph & ioMap);
     static Paragraph                     MakeParagraph      (std::vector<Run> runs);
     static Run                           MakeLabel          (const std::wstring & text);
     static Run                           MakeValue          (const std::wstring & text);

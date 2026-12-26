@@ -159,6 +159,20 @@ public:
     }
 
 
+    TEST_METHOD (Ultima3sOtherReleaseHasEachPlaceOneSectorLater)
+    {
+        UltimaSavedGame  save = Open (Ultima3DiskBuilder::MakeLaterDisk(), Game::Ultima3);
+
+        Assert::AreEqual ((size_t) 3, save.GetCharacters().size());
+        Assert::IsTrue   (save.GetMembers() == std::vector<size_t> { 0, 1 });
+        AssertCharacter  (save.GetCharacters()[0], L"ROB",   2, true);
+        AssertCharacter  (save.GetCharacters()[2], L"LOKIL", 1, false);
+        AssertRun        (save.GetCharacters()[0].places, 0x3700, 64);
+        AssertRun        (save.GetCharacters()[2].places, 0x3840, 64);
+        AssertRun        (save.GetPartyPlaces(),          0x3600, 16);
+    }
+
+
     TEST_METHOD (Ultima3SectorsOfZerosHaveNoCharacter)
     {
         std::vector<Byte>  disk = Ultima3DiskBuilder::MakeDisk();

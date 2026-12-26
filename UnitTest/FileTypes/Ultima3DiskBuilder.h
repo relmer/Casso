@@ -14,7 +14,8 @@
 //  A player disk in the layout Ultima III writes: a party of two at column 6,
 //  row 13, from roster slots 3 and 1; the two members' characters; a roster
 //  with those two and one more; and a map of grass with water along its top
-//  row and a town under the party.
+//  row and a town under the party. MakeLaterDisk builds the same saved game in
+//  the layout of the other release, one sector later on the disk.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -27,6 +28,7 @@ public:
     static constexpr size_t  kRosterAt  = 0x3700;
     static constexpr size_t  kMapAt     = 0x3D00;
     static constexpr size_t  kRecord    = 64;
+    static constexpr size_t  kLaterBy   = 0x100;
     static constexpr Byte    kGrass     = 0x04;
     static constexpr Byte    kTown      = 0x18;
 
@@ -87,6 +89,19 @@ public:
 
         std::fill (bytes.begin() + kMapAt + 64, bytes.begin() + kMapAt + 64 * 64, kGrass);
         bytes[kMapAt + 13 * 64 + 6] = kTown;
+
+        return bytes;
+    }
+
+
+    static std::vector<Byte> MakeLaterDisk()
+    {
+        std::vector<Byte>  bytes = MakeDisk();
+
+
+
+        bytes.insert (bytes.begin(), kLaterBy, (Byte) 0);
+        bytes.resize (Ultima3Save::kImageBytes);
 
         return bytes;
     }

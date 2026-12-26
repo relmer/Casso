@@ -785,6 +785,25 @@ public:
     }
 
 
+    //  The other release's player disk, with each part of the saved game one
+    //  sector later. The game displayed 1234 for the first member's food.
+    TEST_METHOD (OnDemand_UltimaIII_TheOtherReleaseHasItsParty)
+    {
+        DecodedFile  file;
+
+
+
+        if (!DecodeSave ("ultima3-player-sideb.woz", file))
+        {
+            return;
+        }
+
+        Assert::IsTrue (HasLine (file, L"Ultima III: Exodus"));
+        Assert::IsTrue (HasLine (file, L"Saved game, the party at column 6, row 13"));
+        Assert::IsTrue (HasLine (file, L"Exp 30   Food 1234   Gold 55"));
+    }
+
+
     //  4am's crack of Ultima IV, side C, with a game in progress. Each value
     //  below matches the game's Ztats screen for the first character, booted
     //  in Casso from side A.

@@ -214,7 +214,7 @@ bool UltimaSavedGame::TryOpenUltima3()
 
 
 
-    if (!Ultima3Save::TryFindLayout (m_sectors, layout) || !Ultima3Save::TryReadParty (m_sectors, party))
+    if (!Ultima3Save::TryFindLayout (m_sectors, layout) || !Ultima3Save::TryReadParty (m_sectors, layout, party))
     {
         return false;
     }

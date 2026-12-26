@@ -108,6 +108,8 @@ int Ultima3Save::ReadBcd (std::span<const Byte> bytes, size_t at, size_t count)
 
 bool Ultima3Save::TryReadCharacter (std::span<const Byte> record, Character & outCharacter)
 {
+    constexpr size_t  kQuestsAt     = 0x0E;
+    constexpr size_t  kTorchesAt    = 0x0F;
     constexpr size_t  kStatusAt     = 0x11;
     constexpr size_t  kStrengthAt   = 0x12;
     constexpr size_t  kDexterityAt  = 0x13;
@@ -122,6 +124,9 @@ bool Ultima3Save::TryReadCharacter (std::span<const Byte> record, Character & ou
     constexpr size_t  kExperienceAt = 0x1E;
     constexpr size_t  kFoodAt       = 0x20;
     constexpr size_t  kGoldAt       = 0x23;
+    constexpr size_t  kGemsAt       = 0x25;
+    constexpr size_t  kKeysAt       = 0x26;
+    constexpr size_t  kPowdersAt    = 0x27;
     constexpr size_t  kArmorAt      = 0x28;
     constexpr size_t  kWeaponAt     = 0x30;
     constexpr size_t  kWordBytes    = 2;
@@ -169,8 +174,39 @@ bool Ultima3Save::TryReadCharacter (std::span<const Byte> record, Character & ou
     outCharacter.gold           = ReadBcd (record, kGoldAt,       kWordBytes);
     outCharacter.armor          = record[kArmorAt];
     outCharacter.weapon         = record[kWeaponAt];
+    outCharacter.torches        = ReadBcd (record, kTorchesAt,    1);
+    outCharacter.gems           = ReadBcd (record, kGemsAt,       1);
+    outCharacter.keys           = ReadBcd (record, kKeysAt,       1);
+    outCharacter.powders        = ReadBcd (record, kPowdersAt,    1);
+    outCharacter.quests         = record[kQuestsAt];
+
+    //  The counts follow the number of the equipped item, from item 1.
+    for (size_t i = 1; i < outCharacter.armorCounts.size(); i++)
+    {
+        outCharacter.armorCounts[i] = ReadBcd (record, kArmorAt + i, 1);
+    }
+
+    for (size_t i = 1; i < outCharacter.weaponCounts.size(); i++)
+    {
+        outCharacter.weaponCounts[i] = ReadBcd (record, kWeaponAt + i, 1);
+    }
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima3Save::HasQuest
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Ultima3Save::HasQuest (const Character & character, Quest quest)
+{
+    return (character.quests & (1 << (int) quest)) != 0;
 }
 
 
@@ -186,7 +222,7 @@ bool Ultima3Save::TryReadCharacter (std::span<const Byte> record, Character & ou
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool Ultima3Save::TryReadParty (std::span<const Byte> sectors, Party & outParty)
+bool Ultima3Save::TryReadParty (std::span<const Byte> sectors, const Layout & layout, Party & outParty)
 {
     constexpr size_t  kSizeAt  = 1;
     constexpr size_t  kXAt     = 3;
@@ -202,14 +238,14 @@ bool Ultima3Save::TryReadParty (std::span<const Byte> sectors, Party & outParty)
     }
 
     outParty      = Party();
-    outParty.size = sectors[kPartyAt + kSizeAt];
-    outParty.x    = sectors[kPartyAt + kXAt];
-    outParty.y    = sectors[kPartyAt + kYAt];
+    outParty.size = sectors[layout.partyAt + kSizeAt];
+    outParty.x    = sectors[layout.partyAt + kXAt];
+    outParty.y    = sectors[layout.partyAt + kYAt];
     isValid       = outParty.size >= 1 && outParty.size <= kMaxParty && outParty.x < kMapSide && outParty.y < kMapSide;
 
     for (int i = 0; isValid && i < outParty.size; i++)
     {
-        int  slot = sectors[kPartyAt + kSlotsAt + (size_t) i];
+        int  slot = sectors[layout.partyAt + kSlotsAt + (size_t) i];
 
         isValid = slot >= 1 && slot <= kRosterSlots;
         outParty.slots.push_back (slot - 1);
@@ -226,12 +262,31 @@ bool Ultima3Save::TryReadParty (std::span<const Byte> sectors, Party & outParty)
 //
 //  Ultima3Save::IsFound
 //
+////////////////////////////////////////////////////////////////////////////////
+
+bool Ultima3Save::IsFound (std::span<const Byte> sectors)
+{
+    Layout  layout;
+
+
+
+    return TryFindLayout (sectors, layout);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima3Save::IsLayoutFound
+//
 //  A party is formed, each member's character can be read, and nearly all
 //  of the map is terrain: the rest is monsters and ships drawn on it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool Ultima3Save::IsFound (std::span<const Byte> sectors)
+bool Ultima3Save::IsLayoutFound (std::span<const Byte> sectors, const Layout & layout)
 {
     constexpr int   kTerrainPercent = 90;
     constexpr int   kPercent        = 100;
@@ -239,13 +294,13 @@ bool Ultima3Save::IsFound (std::span<const Byte> sectors)
     Party           party;
     Character       character;
     int             terrain         = 0;
-    bool            isFound         = TryReadParty (sectors, party);
+    bool            isFound         = TryReadParty (sectors, layout, party);
 
 
 
     for (int i = 0; isFound && i < party.size; i++)
     {
-        isFound = TryReadCharacter (sectors.subspan (kMembersAt + (size_t) i * kRecordBytes, kRecordBytes), character);
+        isFound = TryReadCharacter (sectors.subspan (layout.membersAt + (size_t) i * kRecordBytes, kRecordBytes), character);
     }
 
     if (!isFound)
@@ -255,7 +310,7 @@ bool Ultima3Save::IsFound (std::span<const Byte> sectors)
 
     for (size_t i = 0; i < kMapBytes; i++)
     {
-        Byte  tile = sectors[kMapAt + i];
+        Byte  tile = sectors[layout.mapAt + i];
 
         if (tile % kTileStep == 0 && tile / kTileStep < (Byte) std::size (s_kTerrain))
         {
@@ -274,19 +329,32 @@ bool Ultima3Save::IsFound (std::span<const Byte> sectors)
 //
 //  Ultima3Save::TryFindLayout
 //
+//  Every part of the saved game is one sector later in the second layout
+//  than in the first.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool Ultima3Save::TryFindLayout (std::span<const Byte> sectors, Layout & outLayout)
 {
-    bool  isFound = IsFound (sectors);
+    Layout  layout;
+    bool    isFound = false;
 
 
+
+    for (int i = 0; !isFound && i < kLayouts; i++)
+    {
+        size_t  laterBy = (size_t) i * kSectorBytes;
+
+        layout.partyAt   = kPartyAt   + laterBy;
+        layout.membersAt = kMembersAt + laterBy;
+        layout.rosterAt  = kRosterAt  + laterBy;
+        layout.mapAt     = kMapAt     + laterBy;
+        isFound          = IsLayoutFound (sectors, layout);
+    }
 
     if (isFound)
     {
-        outLayout.partyAt   = kPartyAt;
-        outLayout.membersAt = kMembersAt;
-        outLayout.rosterAt  = kRosterAt;
+        outLayout = layout;
     }
 
     return isFound;
@@ -306,7 +374,7 @@ bool Ultima3Save::TryFindLayout (std::span<const Byte> sectors, Layout & outLayo
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Ultima3Save::RenderMap (std::span<const Byte> sectors, std::span<const bool> unreadable, int partyX, int partyY, std::vector<uint32_t> & outBgra, int & outWidth, int & outHeight)
+void Ultima3Save::RenderMap (std::span<const Byte> sectors, std::span<const bool> unreadable, const Layout & layout, int partyX, int partyY, std::vector<uint32_t> & outBgra, int & outWidth, int & outHeight)
 {
     constexpr Byte  kTileStep    = 4;
     constexpr int   kStripeWidth = 2;
@@ -321,7 +389,7 @@ void Ultima3Save::RenderMap (std::span<const Byte> sectors, std::span<const bool
 
     for (int y = 0; y < kMapSide; y++)
     {
-        size_t  rowAt   = kMapAt + (size_t) y * rowBytes;
+        size_t  rowAt   = layout.mapAt + (size_t) y * rowBytes;
         size_t  sector  = rowAt / kSectorBytes;
         bool    isLost  = sector < unreadable.size() && unreadable[sector];
 
@@ -701,7 +769,7 @@ void Ultima3Save::AddLegend (std::vector<Paragraph> & ioParagraphs)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Ultima3Save::LabelMap (std::span<const Byte> sectors, std::span<const bool> unreadable, int partyX, int partyY, Paragraph & ioMap)
+void Ultima3Save::LabelMap (std::span<const Byte> sectors, std::span<const bool> unreadable, const Layout & layout, int partyX, int partyY, Paragraph & ioMap)
 {
     constexpr Byte  kTileStep = 4;
 
@@ -715,7 +783,7 @@ void Ultima3Save::LabelMap (std::span<const Byte> sectors, std::span<const bool>
 
     for (int y = 0; y < kMapSide; y++)
     {
-        size_t  rowAt   = kMapAt + (size_t) y * (size_t) kMapSide;
+        size_t  rowAt   = layout.mapAt + (size_t) y * (size_t) kMapSide;
         size_t  sector  = rowAt / kSectorBytes;
         bool    isLost  = sector < unreadable.size() && unreadable[sector];
 
@@ -765,12 +833,13 @@ void Ultima3Save::LabelMap (std::span<const Byte> sectors, std::span<const bool>
 HRESULT Ultima3Save::Decode (std::span<const Byte> sectors, std::span<const bool> unreadable, DecodedFile & outFile, std::wstring & outError)
 {
     HRESULT    hr       = S_OK;
+    Layout     layout;
     Party      party;
     Character  character;
     Paragraph  map;
     auto       members  = MakeTable();
     auto       roster   = MakeTable();
-    bool       isFound  = IsFound (sectors);
+    bool       isFound  = TryFindLayout (sectors, layout);
     bool       isParty  = false;
 
 
@@ -781,11 +850,11 @@ HRESULT Ultima3Save::Decode (std::span<const Byte> sectors, std::span<const bool
 
     CBRFEx (isFound, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), outError = L"The disk doesn't have an Ultima III saved game.");
 
-    isParty = TryReadParty (sectors, party);
+    isParty = TryReadParty (sectors, layout, party);
     CBRAEx (isParty, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-    RenderMap (sectors, unreadable, party.x, party.y, map.picture, map.width, map.height);
-    LabelMap  (sectors, unreadable, party.x, party.y, map);
+    RenderMap (sectors, unreadable, layout, party.x, party.y, map.picture, map.width, map.height);
+    LabelMap  (sectors, unreadable, layout, party.x, party.y, map);
 
     map.pingX   = party.x * s_kTilePixels + s_kTilePixels / 2;
     map.pingY   = party.y * s_kTilePixels + s_kTilePixels / 2;
@@ -801,7 +870,7 @@ HRESULT Ultima3Save::Decode (std::span<const Byte> sectors, std::span<const bool
 
     for (int i = 0; i < party.size; i++)
     {
-        if (TryReadCharacter (sectors.subspan (kMembersAt + (size_t) i * kRecordBytes, kRecordBytes), character))
+        if (TryReadCharacter (sectors.subspan (layout.membersAt + (size_t) i * kRecordBytes, kRecordBytes), character))
         {
             AddCharacter (character, *members);
         }
@@ -815,7 +884,7 @@ HRESULT Ultima3Save::Decode (std::span<const Byte> sectors, std::span<const bool
     {
         bool  isMember = std::find (party.slots.begin(), party.slots.end(), slot) != party.slots.end();
 
-        if (!isMember && TryReadCharacter (sectors.subspan (kRosterAt + (size_t) slot * kRecordBytes, kRecordBytes), character))
+        if (!isMember && TryReadCharacter (sectors.subspan (layout.rosterAt + (size_t) slot * kRecordBytes, kRecordBytes), character))
         {
             AddCharacter (character, *roster);
         }
