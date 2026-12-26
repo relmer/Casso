@@ -22,6 +22,8 @@ class AppleFilePropertiesPanel;
 class CharacterPanel : public DxuiPanel, public IDxuiMeasuredContent
 {
 public:
+    static constexpr int  kLeftColumnDip = 128;
+
     //  The sections are from top to bottom, each under a rule.
     struct Parts
     {
@@ -30,6 +32,8 @@ public:
         AppleFilePropertiesPanel                * leftColumn  = nullptr;
         AppleFilePropertiesPanel                * rightColumn = nullptr;
         std::vector<AppleFilePropertiesPanel *>   sections;
+
+        int  leftColumnDip = kLeftColumnDip;
     };
 
     void     Init               (const Parts & parts);
@@ -51,7 +55,6 @@ public:
 
     static constexpr int    kListMinWidthDip = 160;
     static constexpr int    kListMaxWidthDip = 240;
-    static constexpr int    kLeftColumnDip   = 128;
     static constexpr int    kGapDip          = 16;
     static constexpr int    kSectionGapDip   = 5;
     static constexpr int    kRosterPadDip    = 12;

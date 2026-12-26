@@ -231,6 +231,9 @@ bool UltimaSavedGame::TryOpenUltima3()
             AddCharacter (character.name, party.slots[i], true, std::move (places));
             m_characters.back().race           = character.race;
             m_characters.back().characterClass = character.characterClass;
+            m_characters.back().raceName       = Ultima3Save::GetRaceName  (character.race);
+            m_characters.back().className      = Ultima3Save::GetClassName (character.characterClass);
+            m_characters.back().sexName        = Ultima3Save::GetSexName   (character.sex);
         }
     }
 
@@ -245,6 +248,9 @@ bool UltimaSavedGame::TryOpenUltima3()
             AddCharacter (character.name, slot, false, std::move (places));
             m_characters.back().race           = character.race;
             m_characters.back().characterClass = character.characterClass;
+            m_characters.back().raceName       = Ultima3Save::GetRaceName  (character.race);
+            m_characters.back().className      = Ultima3Save::GetClassName (character.characterClass);
+            m_characters.back().sexName        = Ultima3Save::GetSexName   (character.sex);
         }
     }
 

@@ -484,6 +484,26 @@ std::wstring Ultima3Save::GetClassName (wchar_t letter)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Ultima3Save::GetSexName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring Ultima3Save::GetSexName (wchar_t letter)
+{
+    switch (letter)
+    {
+        case L'M': return L"male";
+        case L'F': return L"female";
+        default:   return L"other";
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Ultima3Save::GetStatusName
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -705,7 +725,7 @@ RunColor Ultima3Save::GetHealthColor (int hitPoints, int maxHitPoints)
 
 void Ultima3Save::AddCharacter (const Character & character, RecordTable & ioTable)
 {
-    std::wstring         sex     = (character.sex == L'M') ? L"male" : (character.sex == L'F') ? L"female" : L"other";
+    std::wstring         sex     = GetSexName (character.sex);
     bool                 isGood  = character.status == L'G';
     bool                 isDead  = character.status == L'D' || character.status == L'A';
     RunColor             status  = isGood ? RunColor::Good : RunColor::Bad;

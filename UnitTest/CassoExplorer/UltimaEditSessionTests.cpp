@@ -978,6 +978,66 @@ public:
     }
 
 
+    TEST_METHOD (ACharacterHasItsNamesAndLevel)
+    {
+        UltimaGameTables   tables;
+        UltimaEditSession  session (tables);
+
+        Open (session, Ultima3DiskBuilder::MakeDisk());
+
+        Assert::AreEqual (std::wstring (L"Elf"),     session.GetEntries()[kRob].race);
+        Assert::AreEqual (std::wstring (L"paladin"), session.GetEntries()[kRob].className);
+        Assert::AreEqual (std::wstring (L"male"),    session.GetEntries()[kRob].sex);
+        Assert::AreEqual (std::wstring (L"female"),  session.GetEntries()[kLokil].sex);
+        Assert::AreEqual (1, *session.GetLevel (kRob));
+
+        SetNumber        (session, kRob, Id::Experience, L"250");
+        Assert::AreEqual (3, *session.GetLevel (kRob));
+
+        session.SetName  (kRob, L"ROBIN");
+        Assert::AreEqual (std::wstring (L"ROBIN"), session.GetName (kRob));
+    }
+
+
+    TEST_METHOD (TheEquipmentOnTheDiskIsAlwaysAChoice)
+    {
+        constexpr Byte     kStrange = 0x40;
+        UltimaGameTables   tables;
+        UltimaEditSession  session (tables);
+        std::vector<Byte>  disk    = Ultima3DiskBuilder::MakeDisk();
+
+        disk[Ultima3DiskBuilder::kMembersAt + 0x30] = kStrange;
+        Open (session, disk);
+
+        auto  weapons = session.GetEquippedChoices (kRob, session.GetEdit (kRob).Find (Id::EquippedWeapon)->field);
+        auto  armor   = session.GetEquippedChoices (kRob, session.GetEdit (kRob).Find (Id::EquippedArmor)->field);
+
+        Assert::AreEqual (std::wstring (L"Hands"), weapons.front().second);
+        Assert::AreEqual ((int) kStrange,          weapons.back().first);
+        Assert::AreEqual ((size_t) 17,             weapons.size());
+        Assert::AreEqual (std::wstring (L"Skin"),  armor.front().second);
+        Assert::AreEqual ((size_t) 8,              armor.size());
+    }
+
+
+    TEST_METHOD (TextThatIsNotANumberIsStillTheFieldsText)
+    {
+        UltimaGameTables   tables;
+        UltimaEditSession  session (tables);
+
+        Open (session, Ultima3DiskBuilder::MakeDisk());
+
+        Assert::AreEqual (std::wstring (L"55"), session.GetNumberText (kRob, Id::Gold));
+
+        SetNumber        (session, kRob, Id::Gold, L"5x");
+        Assert::AreEqual (std::wstring (L"5x"), session.GetNumberText (kRob, Id::Gold));
+
+        SetNumber        (session, kRob, Id::Gold, L"55");
+        Assert::AreEqual (std::wstring (L"55"), session.GetNumberText (kRob, Id::Gold));
+        Assert::IsFalse  (session.GetEdit (kRob).IsChanged());
+    }
+
+
     TEST_METHOD (UndoReturnsOneCharacterToTheDisksValues)
     {
         FakeTables         tables  = MakeTables();

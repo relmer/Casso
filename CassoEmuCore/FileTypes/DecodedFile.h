@@ -433,5 +433,8 @@ struct DecodedFile
     bool                       rosterIsSlots    = false;   // the roster is Wizardry IV's save slots
     int                        ultimaCharacters = -1;   // the characters in an Ultima saved game; -1 for any other file
 
+    bool  ultimaIsProtected = false;   // the image file is marked write-protected
+    bool  ultimaCanWrite    = true;    // a changed character can be written in the image's format
+
     std::optional<UltimaSavedGame::Game>  ultimaGame;   // empty for any other file
 };

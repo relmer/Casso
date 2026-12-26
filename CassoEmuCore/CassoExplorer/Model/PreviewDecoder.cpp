@@ -981,6 +981,8 @@ void PreviewDecoder::FromDecoded (const DecodedFile & decoded, PreviewContent & 
     outContent.rosterIsSlots    = decoded.rosterIsSlots;
     outContent.ultimaCharacters = decoded.ultimaCharacters;
     outContent.ultimaGame       = decoded.ultimaGame;
+    outContent.ultimaIsProtected = decoded.ultimaIsProtected;
+    outContent.ultimaCanWrite    = decoded.ultimaCanWrite;
 
     switch (decoded.kind)
     {

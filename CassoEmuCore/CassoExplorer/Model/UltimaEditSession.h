@@ -41,6 +41,9 @@ public:
         Kind          kind = Kind::Other;
         std::wstring  name;               // a character's, as on the disk
         int           slot = 0;           // a character's place in the game's list, from 0
+        std::wstring  race;               // each empty in a game without it
+        std::wstring  className;
+        std::wstring  sex;
     };
 
     //  The tables must be valid as long as the session is.
@@ -60,6 +63,15 @@ public:
     std::vector<UltimaField>               GetFields        (size_t entry) const { return m_edits[entry].GetFields(); }
 
     std::wstring                           GetStatusName    (wchar_t status) const;
+
+    //  The number and the text of each item in the drop-down of weapons or
+    //  armor: the game's, and the one on the disk when it isn't one of them.
+    std::vector<std::pair<int, std::wstring>>  GetEquippedChoices (size_t entry, const UltimaField & field) const;
+
+    //  The number as edited, or the text typed when it isn't a number.
+    std::wstring                           GetNumberText    (size_t entry, UltimaField::Id id, int index = 0) const;
+    std::wstring                           GetName          (size_t entry) const;
+    std::optional<int>                     GetLevel         (size_t entry) const;
 
     void                                   SetName          (size_t entry, const std::wstring & name);
     void                                   SetNumber        (size_t entry, const UltimaField & field, const std::wstring & text);

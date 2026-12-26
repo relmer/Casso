@@ -457,7 +457,7 @@ void ExplorerPreviewManager::FillContent()
     bool                    forms    = picture && m_context.browser.GetPreviewer().GetMonitorChoice().CanTogglePictureColor();
     bool                    shell    = preview.kind == PreviewContent::Kind::Shell;
     bool                    woz      = !preview.wozPath.empty();
-    bool                    roster   = preview.rosterCharacters >= 0;
+    bool                    roster   = preview.rosterCharacters >= 0 || preview.ultimaGame.has_value();
     bool                    random   = preview.recordLength > 0;
     bool                    sets     = preview.charset != Charset::Default;
     bool                    sheet    = preview.sheetForm != SheetForm::None;

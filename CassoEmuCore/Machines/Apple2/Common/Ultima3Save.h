@@ -126,6 +126,7 @@ public:
 
     static std::wstring  GetRaceName      (wchar_t letter);
     static std::wstring  GetClassName     (wchar_t letter);
+    static std::wstring  GetSexName       (wchar_t letter);
     static std::wstring  GetStatusName    (wchar_t letter);
     static std::wstring  GetArmorName     (int armor);
     static std::wstring  GetWeaponName    (int weapon);

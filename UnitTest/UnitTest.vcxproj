@@ -808,6 +808,7 @@
     <ClCompile Include="CassoExplorer\ImageSectorsTargetTests.cpp" />
     <ClCompile Include="CassoExplorer\EditSessionToolsTests.cpp" />
     <ClCompile Include="CassoExplorer\RosterEditSessionTests.cpp" />
+    <ClCompile Include="CassoExplorer\UltimaCharacterTextTests.cpp" />
     <ClCompile Include="CassoExplorer\UltimaEditSessionTests.cpp" />
     <ClCompile Include="CassoExplorer\WizardryCharacterTextTests.cpp" />
     <ClCompile Include="CassoExplorer\WizardryListKeysTests.cpp" />

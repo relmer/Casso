@@ -14,7 +14,8 @@
 //  UltimaFieldEdit
 //
 //  One field as read and as edited. When a number field's text isn't a
-//  number, `isUnreadable` is set, and `edited` is as it was.
+//  number, `isUnreadable` is set, `editedText` is the text, and `edited` is
+//  as it was.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -27,7 +28,7 @@ struct UltimaFieldEdit
     std::wstring  editedText;
     bool          isUnreadable = false;
 
-    bool  HasNewValue() const { return edited != original || editedText != originalText; }
+    bool  HasNewValue() const { return edited != original || (!isUnreadable && editedText != originalText); }
     bool  IsChanged  () const { return isUnreadable || HasNewValue(); }
 };
 

@@ -143,6 +143,14 @@ std::wstring ExplorerCommandManager::GetEditCharactersBlock() const
 
 
 
+    if (preview.ultimaGame.has_value())
+    {
+        hr = browser.GetFileSystem().GetReadOnlyAttribute (preview.ultimaImage, locked);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        return EditSessionTools::GetEditBlockReason (!preview.ultimaImage.empty(), preview.ultimaIsProtected || locked, false, preview.ultimaCharacters, false, preview.ultimaCanWrite);
+    }
+
     if (count < 0)
     {
         return L"The file isn't a Wizardry roster.";
@@ -615,7 +623,7 @@ void ExplorerCommandManager::Dispatch (int id)
         case CassoExplorerCommands::kPictureCrt:         m_context.preview.GetPicture().ToggleCrt();                                    break;
         case CassoExplorerCommands::kGetFonts:           GetFonts();                                                                    break;
         case CassoExplorerCommands::kEditWozMetadata:    m_context.properties.ShowWozProperties (m_context.browser.GetPreviewer().GetPreview().wozPath, WozPropertiesDialog::kMetaTab); break;
-        case CassoExplorerCommands::kEditCharacters:     m_context.properties.ShowWizardryCharacters();                                 break;
+        case CassoExplorerCommands::kEditCharacters:     m_context.properties.ShowCharacters();                                         break;
 
         case CassoExplorerCommands::kCharsetAppleText:   ChooseCharset (Charset::AppleText);  break;
         case CassoExplorerCommands::kCharsetMacOsRoman:  ChooseCharset (Charset::MacOsRoman); break;

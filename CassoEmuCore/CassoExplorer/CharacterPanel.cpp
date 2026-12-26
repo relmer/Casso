@@ -131,7 +131,7 @@ void CharacterPanel::LayoutParts (const RECT & boundsPx, const DxuiDpiScaler & s
     int  left       = divider + sheetPad;
     int  right      = boundsPx.right - sheetPad;
     int  top        = boundsPx.top + sheetPad;
-    int  split      = left + scaler.ToPx (kLeftColumnDip);
+    int  split      = left + scaler.ToPx (m_parts.leftColumnDip);
     int  gap        = scaler.ToPx (kSectionGapDip);
     int  y          = top + scaler.ToPx (m_parts.header->GetRequiredHeightDip());
     int  columnsDip = (std::max) (m_parts.leftColumn->GetRequiredHeightDip(), m_parts.rightColumn->GetRequiredHeightDip());

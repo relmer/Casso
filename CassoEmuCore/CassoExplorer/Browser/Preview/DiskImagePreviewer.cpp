@@ -281,6 +281,7 @@ void DiskImagePreviewer::PreviewImageCatalog (const std::wstring & imagePath)
         if (hasSave && m_previewParts.viewState.IsSavedGameShown())
         {
             PreviewDecoder::FromDecoded (diskSave, m_previewParts.preview);
+            m_previewParts.preview.ultimaImage    = imagePath;
             m_previewParts.preview.hasSavedGame   = true;
             m_previewParts.preview.savedGameShown = true;
             m_previewParts.preview.savedGameName  = diskSave.viewName;
@@ -326,6 +327,7 @@ void DiskImagePreviewer::PreviewImageCatalog (const std::wstring & imagePath)
     if (hasSave && m_previewParts.viewState.IsSavedGameShown())
     {
         PreviewDecoder::FromDecoded (diskSave, m_previewParts.preview);
+        m_previewParts.preview.ultimaImage    = imagePath;
         m_previewParts.preview.hasSavedGame   = true;
         m_previewParts.preview.savedGameShown = true;
         m_previewParts.preview.savedGameName  = diskSave.viewName;

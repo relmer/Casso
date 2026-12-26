@@ -6,6 +6,7 @@
 #include "Machines/Apple2/Common/Ultima3Save.h"
 #include "Machines/Apple2/Common/Ultima4Save.h"
 #include "Machines/Apple2/Common/Ultima5Save.h"
+#include "Machines/Apple2/Common/UltimaRules.h"
 
 
 
@@ -72,7 +73,7 @@ void UltimaEditSession::AddCharacter (const UltimaSavedGame::Character & charact
 
 
 
-    m_entries.push_back  ({ kind, character.name, character.slot });
+    m_entries.push_back  ({ kind, character.name, character.slot, character.raceName, character.className, character.sexName });
     m_edits.emplace_back (m_save, character, m_tables.GetFields (m_save.GetGame()));
 }
 
@@ -98,6 +99,116 @@ std::wstring UltimaEditSession::GetStatusName (wchar_t status) const
         case Game::Ultima5: return Ultima5Save::GetStatusName (status);
         default:            return {};
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::GetEquippedChoices
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::pair<int, std::wstring>> UltimaEditSession::GetEquippedChoices (size_t entry, const UltimaField & field) const
+{
+    const UltimaFieldEdit                      * edit     = m_edits[entry].Find (field.id, field.index);
+    bool                                         isWeapon = field.id == UltimaField::Id::EquippedWeapon;
+    std::vector<int>                             items;
+    std::vector<std::pair<int, std::wstring>>    choices;
+
+
+
+    if (edit == nullptr)
+    {
+        return choices;
+    }
+
+    for (int item = (int) field.least; item <= (int) field.most; item++)
+    {
+        items.push_back (item);
+    }
+
+    if (!std::ranges::contains (items, (int) edit->original))
+    {
+        items.push_back ((int) edit->original);
+    }
+
+    for (int item : items)
+    {
+        choices.emplace_back (item, isWeapon ? UltimaRules::GetWeaponName (m_save.GetGame(), item) : UltimaRules::GetArmorName (m_save.GetGame(), item));
+    }
+
+    return choices;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::GetNumberText
+//
+//  Empty for a field that can't be edited.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring UltimaEditSession::GetNumberText (size_t entry, UltimaField::Id id, int index) const
+{
+    const UltimaFieldEdit  * edit = m_edits[entry].Find (id, index);
+
+
+
+    if (edit == nullptr)
+    {
+        return std::wstring();
+    }
+
+    return edit->isUnreadable ? edit->editedText : std::format (L"{}", edit->edited);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::GetName
+//
+//  As edited, or as on the disk in a game with no edit for it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring UltimaEditSession::GetName (size_t entry) const
+{
+    const UltimaFieldEdit  * edit = m_edits[entry].Find (UltimaField::Id::Name);
+
+
+
+    return edit == nullptr ? m_entries[entry].name : edit->editedText;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::GetLevel
+//
+//  For the experience as edited. Empty in a game whose rule isn't known.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<int> UltimaEditSession::GetLevel (size_t entry) const
+{
+    const UltimaFieldEdit  * edit = m_edits[entry].Find (UltimaField::Id::Experience);
+
+
+
+    return edit == nullptr ? std::nullopt : UltimaRules::GetLevel (m_save.GetGame(), edit->edited);
 }
 
 
@@ -148,6 +259,8 @@ void UltimaEditSession::SetNumber (size_t entry, const UltimaField & field, cons
 
     edit->isUnreadable = !EditSessionTools::TryParseNumber (text, value);
 
+    edit->editedText   = edit->isUnreadable ? text : std::wstring();
+
     if (!edit->isUnreadable)
     {
         edit->edited = (int64_t) (std::min) (value, kMost);
@@ -189,6 +302,7 @@ void UltimaEditSession::SetStatus (size_t entry, wchar_t status)
     {
         left->edited       = 0;
         left->isUnreadable = false;
+        left->editedText.clear();
     }
     else if (wasDead && left->edited == 0)
     {

@@ -30,7 +30,10 @@ public:
     void         ShowHostAppleProperties (const std::wstring & path);
     void         ShowWozProperties       (const std::wstring & path, int tab);
     void         ShowTrackstarProperties (const std::wstring & path);
-    void         ShowWizardryCharacters  ();
+
+    //  The character editor of the previewed Wizardry or Ultima saved game.
+    void         ShowCharacters          ();
+
     void         ShowLocationProperties  (const Location & location);
     void         ShowHostProperties      (const std::wstring & path);
     void         ShowHostProperties      (const std::vector<std::wstring> & paths);
@@ -39,5 +42,10 @@ public:
     static bool  IsTrackstarImage        (const std::wstring & path);
 
 private:
+    void         ShowWizardryCharacters  ();
+    void         ShowUltimaCharacters    ();
+
+    static std::chrono::local_seconds  GetLocalTime ();
+
     ExplorerContext  & m_context;
 };

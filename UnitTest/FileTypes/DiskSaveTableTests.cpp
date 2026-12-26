@@ -2,6 +2,11 @@
 #include "../EhmTestHelper.h"
 #include "../EmuTests/InfocomSaveBuilder.h"
 #include "FileTypes/DiskSaveTable.h"
+#include "../EmuTests/DiskRunnerFixtures.h"
+#include "../EmuTests/FakeDiskFileIo.h"
+#include "Devices/Disk/DiskCommandRunner.h"
+#include "Machines/Apple2/Common/VolumeImage.h"
+#include "Machines/Apple2/Common/WozLoader.h"
 #include "Ultima1981DiskBuilder.h"
 #include "Ultima1DiskBuilder.h"
 #include "Ultima2DiskBuilder.h"
@@ -167,6 +172,63 @@ public:
         AssertUltima (Ultima3DiskBuilder::MakeDisk(),                                 Game::Ultima3,    3);
         AssertUltima (Ultima4DiskBuilder::MakeDisk(),                                 Game::Ultima4,    2);
         AssertUltima (Ultima5DiskBuilder::MakeDisk(),                                 Game::Ultima5,    2);
+    }
+
+
+    static DecodedFile DecodeUltima3Image (const std::vector<Byte> & bytes, const std::string & path)
+    {
+        DecodedFile  file;
+        HRESULT      hr = DiskSaveTable::DecodeImage (bytes, path, nullptr, file);
+
+        Assert::IsTrue (SUCCEEDED (hr));
+
+        return file;
+    }
+
+
+    static void MakeWoz (const std::vector<Byte> & sectors, std::vector<Byte> & outWoz)
+    {
+        constexpr const char  * kImage = "player.woz";
+        FakeDiskFileIo          io;
+        DiskCommandRunner       runner (io);
+        CommandLineOptions      options;
+        std::string             reason;
+        HRESULT                 hr     = S_OK;
+
+        options.disk.command    = CommandLineOptions::DiskOptions::Command::Create;
+        options.disk.imagePath  = kImage;
+        options.disk.formatName = "dos";
+
+        Assert::AreEqual (DiskCommandResult::kClean, runner.Run (options).exitStatus);
+
+        hr = VolumeImage::Save (io.files[kImage], kImage, sectors, outWoz, reason);
+        Assert::IsTrue (SUCCEEDED (hr));
+    }
+
+
+    TEST_METHOD (AnUltimaImage_CanBeWrittenUnlessItIsMarkedProtected)
+    {
+        std::vector<Byte>  sectors  = Ultima3DiskBuilder::MakeDisk();
+        std::vector<Byte>  woz;
+        DecodedFile        plain    = DecodeUltima3Image (sectors, "player.dsk");
+        DecodedFile        nibbles;
+        DecodedFile        locked;
+        HRESULT            hr       = S_OK;
+
+        Assert::IsTrue  (plain.ultimaCanWrite);
+        Assert::IsFalse (plain.ultimaIsProtected);
+
+        MakeWoz (sectors, woz);
+
+        nibbles = DecodeUltima3Image (woz, "player.woz");
+        Assert::IsTrue  (nibbles.ultimaCanWrite);
+        Assert::IsFalse (nibbles.ultimaIsProtected);
+
+        hr = WozLoader::SetWriteProtectFlag (woz, true);
+        Assert::IsTrue  (SUCCEEDED (hr));
+
+        locked = DecodeUltima3Image (woz, "player.woz");
+        Assert::IsTrue  (locked.ultimaIsProtected);
     }
 
 

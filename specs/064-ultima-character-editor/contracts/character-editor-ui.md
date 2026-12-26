@@ -59,7 +59,7 @@ The layout, the inset areas, and the sizes are the Wizardry character dialog's. 
 | Weapon        | Drop-down of the game's weapons, with "Hands" first          |
 | Armor         | Drop-down of the game's armor, with "Skin" first             |
 | Readied spell | Drop-down, in Ultima I, 1986, and Ultima II                  |
-| Inventory     | A list with the columns Item and Count, and a number edit with up and down buttons for the selected item, labeled "Count" |
+| Inventory     | A list with the columns Item and Count, and below it a number edit with up and down buttons for the selected item, labeled "Count". The items are in the groups "Weapons", "Armor", "Spells", and "Items", since an exotic weapon and exotic armor have the same text. An item with a count of 0 is muted |
 | Marks, Cards  | A check box for each, in Ultima III                          |
 | Location      | Read-only, in Ultima I and II, as "Column 40, row 40, on foot", and the button "Move to a safe place" |
 | (membership)  | Button "Add to party" or "Remove from party", in Ultima III, IV, and V |
@@ -91,7 +91,7 @@ Displayed at the right when "Party" is selected.
 
 ### Buttons
 
-"Undo changes", OK (Enter), and Cancel (Esc). Undo changes applies to the selected entry, and is disabled when the entry has no unsaved changes. OK is disabled while any field is invalid or nothing changed.
+"Undo changes", OK (Enter), and Cancel (Esc). Undo changes applies to the selected entry, and is disabled when the entry has no unsaved changes. The list has the focus after it. OK is disabled while any field is invalid or nothing changed.
 
 Disabled tooltips:
 

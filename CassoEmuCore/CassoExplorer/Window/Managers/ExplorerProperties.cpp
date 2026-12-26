@@ -10,8 +10,10 @@
 #include "CassoExplorer/CassoExplorerPromptDialog.h"
 #include "CassoExplorer/CassoExplorerProperties.h"
 #include "CassoExplorer/WozPropertiesDialog.h"
+#include "CassoExplorer/UltimaCharacterDialog.h"
 #include "CassoExplorer/WizardryCharacterDialog.h"
 #include "CassoExplorer/WizardrySlotDialog.h"
+#include "CassoExplorer/Model/ImageSectorsTarget.h"
 #include "CassoExplorer/Model/IRosterWriteTarget.h"
 #include "CassoExplorer/Model/WizardrySlotSession.h"
 #include "CassoExplorer/Model/DiskImageBackup.h"
@@ -25,6 +27,7 @@
 #include "CassoExplorer/Window/Panes/ExplorerListPane.h"
 #include "CassoExplorer/Browser/BrowserRowPaths.h"
 #include "FileTypes/WizardryMaze.h"
+#include "Machines/Apple2/Common/UltimaGameTables.h"
 
 
 
@@ -234,6 +237,98 @@ private:
     size_t            m_catalogIndex = 0;
     bool              m_backedUp     = false;
 };
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerProperties::ShowCharacters
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerProperties::ShowCharacters()
+{
+    if (m_context.browser.GetPreviewer().GetPreview().ultimaGame.has_value())
+    {
+        ShowUltimaCharacters();
+    }
+    else
+    {
+        ShowWizardryCharacters();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerProperties::GetLocalTime
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::chrono::local_seconds ExplorerProperties::GetLocalTime()
+{
+    return std::chrono::current_zone()->to_local (std::chrono::floor<std::chrono::seconds> (std::chrono::system_clock::now()));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerProperties::ShowUltimaCharacters
+//
+//  The character editor for the previewed Ultima disk image. It opens only
+//  when the image can be written.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerProperties::ShowUltimaCharacters()
+{
+    CassoExplorerBrowser    & browser   = m_context.browser;
+    HRESULT                   hr        = S_OK;
+    std::wstring              path      = browser.GetPreviewer().GetPreview().ultimaImage;
+    std::wstring              fileName  = std::filesystem::path (path).filename().wstring();
+    std::string               image     = TextEncoding::WideToNarrow (path);
+    std::wstring              reason    = m_context.commandManager.GetEditCharactersBlock();
+    std::wstring              title     = std::format (L"Characters on {}", fileName);
+    UltimaGameTables          tables;
+    UltimaEditSession         session (tables);
+    std::vector<Byte>         sectors;
+    DiskOperations::Result    result;
+    bool                      isWritten = false;
+    ImageSectorsTarget        target (browser.GetOperations(), image, &ExplorerProperties::GetLocalTime);
+
+
+
+    BAIL_OUT_IF (!reason.empty(), S_OK);
+
+    result = browser.GetOperations().ReadRawSectors (image, sectors);
+    hr     = result.hr;
+    CHR (hr);
+
+    hr = session.Open (sectors, fileName);
+    CHR (hr);
+
+    isWritten = UltimaCharacterDialog::Show (m_context.window.GetHwnd(), m_context.theme, title, session, target);
+
+    if (isWritten)
+    {
+        browser.RefreshKeepingSelection();
+        m_context.listPane.FillList();
+    }
+
+Error:
+    if (FAILED (hr))
+    {
+        DxuiMessageBox (m_context.window.GetHwnd(), m_context.theme, std::format (L"{} can't be read as an Ultima saved game.", fileName).c_str(), L"Edit characters", MB_OK | MB_ICONWARNING);
+    }
+}
 
 
 

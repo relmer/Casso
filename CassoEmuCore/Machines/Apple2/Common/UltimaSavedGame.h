@@ -29,6 +29,9 @@ public:
         std::vector<size_t>  places;              // of each byte of the record, in the sectors
         wchar_t              race           = 0;  // as a letter, in a game with rules for it
         wchar_t              characterClass = 0;
+        std::wstring         raceName;            // each empty in a game without it
+        std::wstring         className;
+        std::wstring         sexName;
     };
 
     HRESULT                         Open           (std::span<const Byte> sectors);

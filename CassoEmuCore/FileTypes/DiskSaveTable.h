@@ -53,6 +53,10 @@ public:
     //  for a disk with no Ultima saved game.
     static void     SetUltimaGame (const std::vector<Byte> & sectors, DecodedFile & outFile);
 
+    //  Whether an image file with an Ultima saved game is write-protected,
+    //  and whether the image's format can store a changed character.
+    static void     SetUltimaWrite (const std::vector<Byte> & bytes, const std::string & path, const std::vector<Byte> & sectors, DecodedFile & ioFile);
+
     //  The first disk image in the same folder as path that isCompanion accepts.
     static bool     FindBeside  (IDiskFileIo & io, const std::string & path, IsFoundFn isCompanion, std::vector<Byte> & outSectors);
 

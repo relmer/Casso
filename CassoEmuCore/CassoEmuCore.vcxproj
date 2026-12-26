@@ -684,6 +684,7 @@
     <ClCompile Include="CassoExplorer\Model\ImageSectorsTarget.cpp" />
     <ClCompile Include="CassoExplorer\Model\EditSessionTools.cpp" />
     <ClCompile Include="CassoExplorer\Model\RosterEditSession.cpp" />
+    <ClCompile Include="CassoExplorer\Model\UltimaCharacterText.cpp" />
     <ClCompile Include="CassoExplorer\Model\UltimaEditSession.cpp" />
     <ClCompile Include="CassoExplorer\Model\UltimaEntryEdit.cpp" />
     <ClCompile Include="CassoExplorer\Model\WizardryCharacterText.cpp" />
@@ -700,6 +701,7 @@
     <ClCompile Include="CassoExplorer\Model\HostAppleFile.cpp" />
     <ClCompile Include="CassoExplorer\AppleFilePropertiesDialog.cpp" />
     <ClCompile Include="CassoExplorer\CharacterPanel.cpp" />
+    <ClCompile Include="CassoExplorer\UltimaCharacterDialog.cpp" />
     <ClCompile Include="CassoExplorer\WizardryCharacterDialog.cpp" />
     <ClCompile Include="CassoExplorer\WizardryJoinDialog.cpp" />
     <ClCompile Include="CassoExplorer\WizardryLevelDialog.cpp" />
@@ -2188,6 +2190,7 @@
     <ClInclude Include="CassoExplorer\Model\ImageSectorsTarget.h" />
     <ClInclude Include="CassoExplorer\Model\EditSessionTools.h" />
     <ClInclude Include="CassoExplorer\Model\RosterEditSession.h" />
+    <ClInclude Include="CassoExplorer\Model\UltimaCharacterText.h" />
     <ClInclude Include="CassoExplorer\Model\UltimaEditSession.h" />
     <ClInclude Include="CassoExplorer\Model\UltimaEntryEdit.h" />
     <ClInclude Include="CassoExplorer\Model\WizardryCharacterText.h" />
@@ -2206,6 +2209,7 @@
     <ClInclude Include="CassoExplorer\Model\HostAppleFile.h" />
     <ClInclude Include="CassoExplorer\AppleFilePropertiesDialog.h" />
     <ClInclude Include="CassoExplorer\CharacterPanel.h" />
+    <ClInclude Include="CassoExplorer\UltimaCharacterDialog.h" />
     <ClInclude Include="CassoExplorer\WizardryCharacterDialog.h" />
     <ClInclude Include="CassoExplorer\WizardryJoinDialog.h" />
     <ClInclude Include="CassoExplorer\WizardryLevelDialog.h" />
