@@ -219,20 +219,22 @@ private:
         {
             //  Socket 0 opens in UDP on port 1000; the loop below reads how
             //  much it has received and frees it with RECV. The W5100 is in
-            //  indirect mode with the address incrementing: $C0B5 and $C0B6
-            //  are the address, $C0B7 the data.
-            KeystrokeInjector::InjectLine (machine, "5 POKE 49332,3 : A = 49333 : B = 49334 : C = 49335");
-            KeystrokeInjector::InjectLine (machine, "6 POKE A,4 : POKE B,4 : POKE C,3 : POKE C,232 : POKE A,4 : POKE B,0 : POKE C,2 : POKE C,1");
+            //  indirect mode: $C0B5 and $C0B6 are the address, $C0B7 the data.
+            //  The address doesn't increment, because POKE's STA (zp),Y reads
+            //  the location before it writes it on an NMOS 6502, and that read
+            //  would increment it too.
+            KeystrokeInjector::InjectLine (machine, "5 POKE 49332,1 : A = 49333 : B = 49334 : C = 49335");
+            KeystrokeInjector::InjectLine (machine, "6 POKE A,4 : POKE B,4 : POKE C,3 : POKE B,5 : POKE C,232 : POKE B,0 : POKE C,2 : POKE B,1 : POKE C,1");
         }
 
         KeystrokeInjector::InjectLine (machine, "10 HGR : HCOLOR= 3 : K = 0");
         KeystrokeInjector::InjectLine (machine, "20 HPLOT RND (1) * 279, RND (1) * 159 : X = PEEK (-16336) : P = PDL (0)");
         KeystrokeInjector::InjectLine (machine, "30 K = PEEK (-16384) : IF K > 127 THEN POKE -16368,0 : K = K - 128");
         KeystrokeInjector::InjectLine (machine, "40 " + serial);
-        KeystrokeInjector::InjectLine (machine, isUthernet ? "50 POKE A,4 : POKE B,38 : H = PEEK (C) : L = PEEK (C) : R = H * 256 + L" : "50 R = 0");
+        KeystrokeInjector::InjectLine (machine, isUthernet ? "50 POKE A,4 : POKE B,38 : H = PEEK (C) : POKE B,39 : L = PEEK (C) : R = H * 256 + L" : "50 R = 0");
         KeystrokeInjector::InjectLine (machine, "55 IF R = 0 THEN 60");
-        KeystrokeInjector::InjectLine (machine, "56 POKE A,4 : POKE B,40 : H = PEEK (C) : L = PEEK (C) : D = H * 256 + L + R : D = D - INT (D / 65536) * 65536");
-        KeystrokeInjector::InjectLine (machine, "57 POKE A,4 : POKE B,40 : POKE C, INT (D / 256) : POKE C,D - INT (D / 256) * 256 : POKE A,4 : POKE B,1 : POKE C,64");
+        KeystrokeInjector::InjectLine (machine, "56 POKE A,4 : POKE B,40 : H = PEEK (C) : POKE B,41 : L = PEEK (C) : D = H * 256 + L + R : D = D - INT (D / 65536) * 65536");
+        KeystrokeInjector::InjectLine (machine, "57 POKE A,4 : POKE B,40 : POKE C, INT (D / 256) : POKE B,41 : POKE C,D - INT (D / 256) * 256 : POKE B,1 : POKE C,64");
         KeystrokeInjector::InjectLine (machine, "60 IF RND (1) < 0.002 THEN PRINT CHR$ (4);\"CATALOG\"");
         KeystrokeInjector::InjectLine (machine, "70 GOTO 20");
         KeystrokeInjector::InjectLine (machine, "RUN");

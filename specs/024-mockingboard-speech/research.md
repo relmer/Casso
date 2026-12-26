@@ -616,10 +616,12 @@ D10 — supplied both facts the datasheet could not:
 - **Decode**: the speech chip is selected when **A4 clear, (A5 or A6) set, A7
   clear**; A6 selects between two chips. That yields `$20`–`$2F` for chip 0 and
   `$40`–`$4F` plus `$60`–`$6F` for chip 1, with `$30`/`$50`/`$70` excluded by the
-  A4 term. Recorded in the contract.
+  A4 term. *(Superseded: by mb-audit's checks of real cards, A6 alone
+  selects the C's chip, for writes at `$40`–`$7F` and `$C0`–`$FF`. The contract
+  has the corrected rule.)*
 - **Interrupt**: **A/R drives the 6522's CA1**, falling edge selected by clearing
   PCR bit 0 — exactly the seam already built, and consistent with the datasheet's
-  own description of A/R.
+  own description of A/R. *(On the C it is VIA #2's CA1.)*
 
 **But cross-checking against the Mockingboard mini-manual put two of this spec's
 premises in doubt, and neither should be resolved by picking the more convenient
@@ -700,8 +702,9 @@ schemes into one, which is exactly why it looked tidy and was wrong.
    Casso's existing 2-VIA + 2-PSG card **is exactly a Mockingboard A**, so the
    current implementation was already faithful to the lettered line.
 4. **Part-number nuance**: the lettered boards carry the **AY-3-8913**, the
-   24-pin variant of the 8910 without the I/O ports. Register-compatible for
-   everything Casso models; recorded for naming precision, no code change.
+   24-pin variant of the 8910 without the I/O ports. The sound is the same, but
+   reads of registers 7, 14, and 15 differ, and `MockingboardCard` selects the
+   8913.
 
 ### F3 — The "removed mirror" premise was wrong: the speech chip is a tap, not a replacement
 
@@ -711,17 +714,16 @@ do not decode A4–A6 (which is *why* today's whole-page mirroring in Casso's ca
 is faithful, not loose), and adding a speech chip does not change that. The chip
 is an **additional listener** on its ranges:
 
-- **Writes** in `$40`–`$4F`/`$60`–`$6F` reach **both** VIA #1's mirrored register
-  and the speech chip.
-- **Reads** in a populated range return the chip's status on **D7** (the only
-  line the chip drives). Real software tests D7 with `BMI`/`BPL` and ignores the
-  rest.
+- **Writes** in `$40`–`$7F` and `$C0`–`$FF` reach **both** the VIA's mirrored
+  register and the speech chip.
+- **Reads** return the VIA register alone. The board decodes the chip for writes
+  only, so its status is not on **D7**.
 - An **empty socket** (position 0 on the C, both positions on the A) leaves the
   range behaving exactly as the A does today.
 
 This *retires the spec's first named compatibility risk* — "a lost address
 mirror" — in the best possible way: the mirror is not lost. The C differs from
-the A only by adding a listener and driving one bit on read. D3's guarantee (the
+the A only by adding a listener for writes and its request line. D3's guarantee (the
 A executes today's path unchanged) survives intact, and the C's decode becomes
 additive rather than substitutive, which is strictly easier to verify.
 

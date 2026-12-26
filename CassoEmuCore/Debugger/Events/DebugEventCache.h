@@ -87,7 +87,29 @@ public:
 
     void  Append (uint64_t position, uint64_t cycle, const T & event, std::shared_ptr<const std::vector<Byte>> data = nullptr)
     {
-        Push (DebugEventEntryKind::Event, position, cycle, event, std::move (data));
+        Entry  & entry = Push (position, cycle);
+
+
+
+        entry.event = event;
+        entry.data  = std::move (data);
+    }
+
+    //  Appends an entry with no bytes and returns its event for the caller to
+    //  fill in. The event has the values of the entry it overwrites, so every
+    //  field needs a new one.
+    T &   AppendInPlace (uint64_t position, uint64_t cycle)
+    {
+        Entry  & entry = Push (position, cycle);
+
+
+
+        if (entry.data != nullptr)
+        {
+            entry.data.reset();
+        }
+
+        return entry.event;
     }
 
     //  Drops every entry at or after position, newest first. After a cut to
@@ -157,7 +179,7 @@ public:
 private:
     //  The slot is found without a division: an append is on the path of
     //  every event the machine produces.
-    void  Push (DebugEventEntryKind kind, uint64_t position, uint64_t cycle, const T & event, std::shared_ptr<const std::vector<Byte>> data)
+    Entry &  Push (uint64_t position, uint64_t cycle)
     {
         size_t    size  = m_entries.size();
         size_t    slot  = m_first + m_count;
@@ -182,14 +204,14 @@ private:
             m_count--;
         }
 
-        entry->kind     = kind;
+        entry->kind     = DebugEventEntryKind::Event;
         entry->position = position;
         entry->cycle    = cycle;
-        entry->event    = event;
-        entry->data     = std::move (data);
 
         m_count++;
         m_endSerial++;
+
+        return *entry;
     }
 
     std::vector<Entry>  m_entries;

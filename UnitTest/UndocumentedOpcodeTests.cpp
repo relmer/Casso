@@ -658,14 +658,14 @@ namespace CpuOperationTests
 
         ////////////////////////////////////////////////////////////////////////////////
         //
-        //  UnstableStores_DoNotReadTheirTarget
+        //  UnstableStores_ReadTheirTargetOnce
         //
-        //  A read of an I/O location can change a device, so a store only writes.
-        //  LAS reads the address, so its count is 1.
+        //  An indexed store that doesn't cross a page reads its target on the
+        //  cycle before it writes it, as STA abs,X does. LAS only reads.
         //
         ////////////////////////////////////////////////////////////////////////////////
 
-        TEST_METHOD (UnstableStores_DoNotReadTheirTarget)
+        TEST_METHOD (UnstableStores_ReadTheirTargetOnce)
         {
             for (Byte opcode : { (Byte) 0x9F, (Byte) 0x9E, (Byte) 0x9C, (Byte) 0x9B, (Byte) 0x93, (Byte) 0xBB })
             {
@@ -680,7 +680,7 @@ namespace CpuOperationTests
                 cpu.WriteBytes (0x8000, { opcode, 0xB0, 0xC0 });
                 cpu.StepAndCountCycles();
 
-                Assert::AreEqual (opcode == 0xBB ? 1 : 0, cpu.m_reads, std::format (L"${:02X}", opcode).c_str());
+                Assert::AreEqual (1, cpu.m_reads, std::format (L"${:02X}", opcode).c_str());
             }
         }
 

@@ -101,7 +101,7 @@ void DebugEventLogs::Start (ReverseController * controller)
 
     m_feed.AttachToCaches (m_machine,
                            { &m_disk.cache, &m_input.cache, &m_video.cache, &m_sound.cache, &m_serial.cache, &m_network.cache },
-                           [this] () { return IsRecording(); });
+                           (controller != nullptr) ? controller->GetSpan().GetLoggingPtr() : nullptr);
     m_isStarted = true;
 
     if (controller != nullptr)
@@ -836,25 +836,6 @@ HRESULT DebugEventLogs::RebuildIoBefore (
 
 Error:
     return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  IsRecording
-//
-//  Whether the caches take what the machine does now: always while history
-//  is off, and while history is on, only when the machine is live and not
-//  paused or replaying.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool DebugEventLogs::IsRecording() const
-{
-    return m_controller == nullptr || !m_controller->GetSpan().IsRecording() || m_controller->IsRecordingLive();
 }
 
 

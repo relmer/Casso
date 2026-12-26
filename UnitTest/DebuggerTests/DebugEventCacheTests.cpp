@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Debugger/Events/DebugEventCache.h"
+#include "Debugger/Events/IoEventDecoder.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -139,5 +140,78 @@ public:
         Assert::AreEqual (6, span.back().event, L"the end is not part of the span");
         Assert::AreEqual ((size_t) 0, cache.FindFirstAtOrAfter (2), L"before the oldest, the oldest");
         Assert::AreEqual ((size_t) 6, cache.FindFirstAtOrAfter (20), L"after the newest, the count");
+    }
+
+
+    TEST_METHOD (AnAppendInPlaceAdvancesTheRingAsAnAppendDoes)
+    {
+        Cache  cache (3);
+        int    i     = 0;
+
+
+
+        cache.Reset (0);
+        Fill (cache, 0, 2);
+
+        for (i = 2; i < 5; i++)
+        {
+            cache.AppendInPlace (i, i * 4) = i;
+        }
+
+        Assert::AreEqual ((size_t) 3, cache.GetCount());
+        Assert::AreEqual (2, cache.GetAt (0).event);
+        Assert::AreEqual (4, cache.GetAt (2).event);
+        Assert::AreEqual ((uint64_t) 16, cache.GetAt (2).cycle);
+        Assert::AreEqual ((uint64_t) 5, cache.GetEndSerial());
+        Assert::AreEqual ((uint64_t) 2, cache.GetCoveredFrom());
+        Assert::IsTrue   (cache.HasDropped());
+    }
+
+
+    TEST_METHOD (AnAppendInPlaceDropsTheBytesOfTheEntryItOverwrites)
+    {
+        Cache  cache (1);
+
+
+
+        cache.Reset  (0);
+        cache.Append (0, 0, 7, std::make_shared<const std::vector<Byte>> (3, (Byte) 0xAA));
+
+        cache.AppendInPlace (1, 4) = 8;
+
+        Assert::IsTrue   (cache.GetAt (0).data == nullptr);
+        Assert::AreEqual (8, cache.GetAt (0).event);
+    }
+
+
+    TEST_METHOD (ASpeakerEntryWrittenInPlaceHasOnlyItsFields)
+    {
+        DebugEventCache<IoEvent>  cache    (1);
+        IoEventDecoder            decoder;
+        IoEvent                   expected;
+        IoEvent                   board;
+
+
+
+        board.cycle    = 99;
+        board.kind     = IoEventKind::VideoMode;
+        board.address  = 0xC481;
+        board.scanline = 12;
+        board.turnedOn = 3;
+        board.slot     = 4;
+        board.chip     = 1;
+        board.reg      = 7;
+        board.value    = 0x55;
+        board.control  = 6;
+        board.length   = 9;
+
+        expected.kind    = IoEventKind::Speaker;
+        expected.address = 0xC030;
+
+        cache.Reset  (0);
+        cache.Append (0, 99, board);
+        decoder.FillSpeaker (0xC030, cache.AppendInPlace (1, 0));
+
+        Assert::IsTrue (cache.GetAt (0).event == expected);
     }
 };

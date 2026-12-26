@@ -400,6 +400,36 @@ public:
     }
 
 
+    //  A Mockingboard's timers run off the CPU's cycle counters, so a tick
+    //  advances them to the total count and not by its argument.
+    TEST_METHOD (AMockingboardIsWiredToTheCpuCycleCounters)
+    {
+        static constexpr uint64_t  kElapsed = 100;
+
+        TestMachine         machine ("Apple2eEnhanced", TestMachine::Slots::Empty, [] (MachineConfig & config, MachineBuildServices &)
+        {
+            SlotConfig  card;
+
+            card.slot   = 4;
+            card.device = "mockingboard";
+            config.slots.push_back (card);
+        });
+        MockingboardCard  * card   = machine.GetRefs().mockingboard;
+        uint16_t            before = 0;
+
+
+
+        Assert::IsNotNull (card);
+        card->GetVia (0).WriteRegister (Via6522::kRegT1CH, 0x10);
+        before = card->GetVia (0).GetTimer1();
+
+        *machine.GetCpu()->GetCycleCounterPtr() += kElapsed;
+        card->Tick (1);
+
+        Assert::AreEqual<uint16_t> ((uint16_t) (before - kElapsed), card->GetVia (0).GetTimer1());
+    }
+
+
     //  An edit behind live has no file to go to, so its save fails and the
     //  notice in the inspector has the reason.
     TEST_METHOD (InspectorSaveBehindLive_FailsWithTheReason)

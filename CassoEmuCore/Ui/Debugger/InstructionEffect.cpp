@@ -18,6 +18,8 @@ ShadowCpu::ShadowCpu (
     const Microcode                * instructionSet) :
     m_memory (&memory)
 {
+    m_isUnusedSkipped = true;
+
     if (instructionSet != nullptr)
     {
         AdoptInstructionSet (instructionSet);

@@ -224,6 +224,13 @@ Entries before versioning was introduced use dates only.
 - Fix a heap corruption crash when two machines start at the same time.
 - Fix I/O errors when saving to a SCSI hard disk.
 - Draw the screen behind a prompt that opens while Casso starts.
+- Fix the Mockingboard's timer, interrupt, and sound register errors that the
+  mb-audit test program found.
+- Repeat a Mockingboard speech sound until the program sends the next one. It
+  used to stop early.
+- Fix interrupts that were taken an instruction too early or too late.
+- Fix the extra I/O reads and writes that a real 6502 and 65C02 make during
+  indexed and read-modify-write instructions.
 
 #### Casso Explorer
 

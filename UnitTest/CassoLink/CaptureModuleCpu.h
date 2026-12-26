@@ -305,8 +305,8 @@ public:
     //  card as it is.
     void  PressReset()
     {
-        Byte  low  = ReadByte (resVector);
-        Byte  high = ReadByte ((Word) (resVector + 1));
+        Byte  low  = ReadByte (resVector, kVectorCycle);
+        Byte  high = ReadByte ((Word) (resVector + 1), kVectorCycle + 1);
 
 
 

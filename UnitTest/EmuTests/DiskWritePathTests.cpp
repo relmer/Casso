@@ -86,7 +86,9 @@ public:
     // soft switches resolve to $C0E9/$C0EC/$C0ED/$C0EE/$C0EF. Each loop body
     // is padded with NOPs to the exact bit-cell budget the LSS expects: 40
     // cycles/nibble for self-sync $FF (10 bit cells) and 32 cycles/nibble
-    // for the payload (8 bit cells). PLEN is the payload length; the test
+    // for the payload (8 bit cells). The time from one store to the next is a
+    // multiple of 4 cycles across the loops too, since the sequencer loads a
+    // byte only every fourth cycle once it is in write mode. PLEN is the payload length; the test
     // asserts it stays in step with s_kPayload before running the routine.
     static constexpr char  kWriteSource[] = R"(
                     .org $6000
@@ -95,17 +97,33 @@ public:
         Q6H   = $C08D
         Q7L   = $C08E
         Q7H   = $C08F
+        ZERO  = $06
+        COUNT = $07
         PTAB  = $7000
         PLEN  = 26                  ; == s_kPayload.size()
         start:
                     ldx #$60
+                    ldy #0
+                    sty ZERO
+                    ldy #20
+                    sty COUNT
                     lda MOTOR,x         ; motor on
-                    lda Q7L,x           ; Q7 off (read)
-                    lda Q6L,x           ; Q6 off
-                    lda Q7H,x           ; Q7 on (write armed)
+                    lda Q6H,x           ; the write protect sense, which sets
+                    lda Q7L,x           ; the sequencer's state to 0
+                    lda #$FF
+                    sta Q7H,x           ; write mode, a self-sync byte loaded
+                    lda Q6L,x           ; 4  shift
+                    ldy #40             ; 2
 
-                    ; leading self-sync: 40 x $FF at 40 cycles/nibble
-                    ldy #40
+                    ; leading self-sync: 40 x $FF at 40 cycles/nibble. The
+                    ; first store is 28 cycles after the one above.
+                    nop                 ; 15 cycles
+                    nop
+                    nop
+                    nop
+                    nop
+                    nop
+                    bit ZERO
         sync1:
                     lda #$FF            ; 2
                     sta Q6H,x           ; 5  load
@@ -126,7 +144,7 @@ public:
                     bne sync1           ; 3
 
                     ; payload: PLEN nibbles at 32 cycles/nibble
-                    ldy #0
+                    ldy ZERO            ; 3: 44 from the last sync's store
         data1:
                     lda PTAB,y          ; 4
                     sta Q6H,x           ; 5  load
@@ -142,7 +160,7 @@ public:
                     bne data1           ; 3
 
                     ; trailing self-sync so the payload is bracketed by gaps
-                    ldy #20
+                    ldy COUNT           ; 3: 32 from the last data store
         sync2:
                     lda #$FF
                     sta Q6H,x
