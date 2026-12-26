@@ -367,6 +367,44 @@ namespace DebuggerTests
 
 
 
+        //  Cycle 0 is no place to go on from: a search back from there finds
+        //  nothing.
+        TEST_METHOD (HistoryFindWithNothingSearchedSuggestsMoreTime)
+        {
+            Rig  rig;
+
+
+
+            Fill (rig, 20, { 3, 12, 16 });
+            rig.target.traceSearchHeld = true;
+            rig.target.traceSearchIdle = true;
+
+            Assert::AreEqual (std::string ("Nothing was searched in 0 seconds. To allow more time, use HISTORY FIND BACK LIMIT 30 JSR."),
+                              rig.RunOk ("HISTORY FIND BACK LIMIT 0 JSR").text.back());
+            Assert::AreEqual (std::string ("Nothing was searched in 0 seconds. To allow more time, use HISTORY FIND FROM 9 LIMIT 30 JSR."),
+                              rig.RunOk ("HISTORY FIND FROM 9 LIMIT 0 JSR").text.back());
+        }
+
+
+
+        TEST_METHOD (HistoryFindCanceledWithNothingSearchedHasNoCycle)
+        {
+            Rig                rig;
+            TraceFindProgress  progress;
+
+
+
+            Fill (rig, 20, { 3, 12, 16 });
+            rig.target.traceSearchHeld   = true;
+            rig.target.traceSearchIdle   = true;
+            rig.target.onTraceSearchPoll = [&] { (void) progress.TryRequestCancel(); };
+            rig.session.SetFindProgress (&progress);
+
+            Assert::AreEqual (std::string ("Search canceled before anything was searched."), rig.RunOk ("HISTORY FIND JSR").text.back());
+        }
+
+
+
         TEST_METHOD (HistoryFindFromTheConsoleReportsProgressAndCancels)
         {
             Rig                         rig;

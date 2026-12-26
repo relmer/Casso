@@ -140,6 +140,23 @@ namespace DebuggerTests
 
 
 
+        //  "Trace off" alone would be wrong: every instruction is in history
+        //  with the trace on or off.
+        TEST_METHOD (WithTheWaybackMachineRecording_TheReplyIsAboutIt)
+        {
+            Rig  rig;
+
+
+
+            rig.target.traceHistory = true;
+            Fill (rig, 3);
+
+            Assert::AreEqual (std::string ("The Wayback Machine has 3 instructions."),            rig.RunOk ("HISTORY").text.at (0));
+            Assert::AreEqual (std::string ("Trace off. The Wayback Machine is still recording."), rig.RunOk ("HISTORY OFF").text.at (0));
+        }
+
+
+
         TEST_METHOD (OneEntry_IsSingular)
         {
             Rig  rig;

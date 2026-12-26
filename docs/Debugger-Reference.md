@@ -2498,7 +2498,9 @@ the second, and `CYCLES PART` reports the cycles in between.
 
 With `HISTORY ON`, every instruction the machine runs is saved, up to the
 newest 1,000,000: the cycle count, the registers before it, and the memory access it
-made, with symbols. `HISTORY OFF` stops recording without clearing the trace.
+made, with symbols. `HISTORY OFF` turns that off without clearing the trace. The
+Wayback Machine has its instructions with the trace on or off, and `HISTORY`
+lists them.
 
 While history recording is on, the trace starts where history starts,
 `HISTORY ON` or not, and the window's Trace switch is unavailable: the window

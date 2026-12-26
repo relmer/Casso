@@ -62,6 +62,9 @@ public:
     bool    IsOn      () const { return m_isOn; }
     size_t  GetSize   () const;
 
+    //  Whether history has instructions, with the trace on or off.
+    bool    HasHistory () const;
+
     //  The instructions that ran ahead of the first entry.
     uint64_t  GetOrigin () const;
 

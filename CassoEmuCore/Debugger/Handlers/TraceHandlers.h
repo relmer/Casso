@@ -41,6 +41,10 @@ public:
     //  The seconds HISTORY FIND searches for without a LIMIT.
     static constexpr uint32_t  kFindSeconds  = 10;
 
+    //  The multiple of the time limit in the command a search with nothing
+    //  searched is followed by.
+    static constexpr uint32_t  kLongerFactor = 3;
+
     bool  TryExecute (DebugSession & session, const DebugCommand & command, Reply & reply) override;
 
     //  Fills each entry's instruction text and symbols.
@@ -101,7 +105,8 @@ private:
                                              std::chrono::steady_clock::time_point    deadline,
                                              const FindWatch                        & watch,
                                              size_t                                 & outIndex);
-    static std::string        GetGoOnText      (const DebugCommand & command, uint64_t cycle);
+    static std::string        GetGoOnText      (const DebugCommand & command, std::optional<uint64_t> cycle);
+    static std::string        GetLongerText    (const DebugCommand & command, uint32_t seconds);
     static std::string        GetNoneFoundText (const DebugCommand & command, size_t found);
     static size_t             GetRepeats       (const std::vector<TraceRecord> & entries, size_t first, size_t length);
 };
