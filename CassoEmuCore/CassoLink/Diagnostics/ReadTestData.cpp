@@ -2,6 +2,8 @@
 
 #include "CassoLink/Diagnostics/ReadTestData.h"
 
+#include "CassoLink/CassoLinkCodec.h"
+
 
 
 
@@ -30,6 +32,41 @@ ReadCounts ReadTestData::GetCounts() const
     }
 
     return counts;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadTestData::HasChecksums
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ReadTestData::HasChecksums() const
+{
+    return std::any_of (checksums.begin(), checksums.end(), [] (Word each) { return each != 0; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadTestData::ComputeChecksum
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Word ReadTestData::ComputeChecksum (std::span<const Byte> sector)
+{
+    bool  isEmpty  = std::all_of (sector.begin(), sector.end(), [&sector] (Byte each) { return each == sector.front(); });
+    Word  checksum = isEmpty ? (Word) 0 : CassoLinkCodec::ComputeCrc (sector);
+
+
+
+    return (isEmpty || checksum != 0) ? checksum : (Word) 1;
 }
 
 
@@ -71,6 +108,12 @@ void ReadTestData::Encode (std::vector<Byte> & outResults) const
     owners.Encode (outResults);
     SectorOwners::AppendText (comparedRunId, outResults);
     SectorOwners::AppendText (comparedLabel, outResults);
+
+    for (Word checksum : checksums)
+    {
+        outResults.push_back ((Byte) checksum);
+        outResults.push_back ((Byte) (checksum >> 8));
+    }
 }
 
 
@@ -88,12 +131,13 @@ void ReadTestData::Encode (std::vector<Byte> & outResults) const
 
 HRESULT ReadTestData::Decode (std::span<const Byte> results, ReadTestData & outData)
 {
-    HRESULT       hr       = S_OK;
-    bool          isWhole  = results.size() >= kOffsetOwners;
-    bool          isRead   = isWhole && results[kOffsetTestId] == kTestId;
-    bool          isKnown  = true;
-    bool          hasTexts = false;
-    size_t        at       = kOffsetOwners;
+    HRESULT       hr           = S_OK;
+    bool          isWhole      = results.size() >= kOffsetOwners;
+    bool          isRead       = isWhole && results[kOffsetTestId] == kTestId;
+    bool          isKnown      = true;
+    bool          hasTexts     = false;
+    bool          hasChecksums = false;
+    size_t        at           = kOffsetOwners;
     ReadTestData  data;
 
 
@@ -125,6 +169,15 @@ HRESULT ReadTestData::Decode (std::span<const Byte> results, ReadTestData & outD
 
     hasTexts = SectorOwners::TryReadText (results, at, data.comparedRunId) && SectorOwners::TryReadText (results, at, data.comparedLabel);
     CBREx (hasTexts, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    hasChecksums = results.size() > at;
+    isWhole      = !hasChecksums || results.size() - at >= kChecksumsSize;
+    CBREx (isWhole, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    for (size_t index = 0; index < kSectorCount && hasChecksums; index++)
+    {
+        data.checksums[index] = (Word) (results[at + index * 2] | (results[at + index * 2 + 1] << 8));
+    }
 
     outData = std::move (data);
 

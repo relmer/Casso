@@ -23,7 +23,10 @@
 
 RunPage::RunPage (IDriveTestHost & host, DriveTestServices & services)
     : DriveTestFormPane (host),
-      m_services        (services)
+      m_services        (services),
+      m_choice          (host, [this] (const DxuiLabel & label, int widthPx) { return GetTextHeightPx (label, widthPx); },
+                         [this] (const std::wstring & label) { return GetButtonWidthPx (label); },
+                         [this]() { RequestRebuild(); })
 {
 }
 
@@ -76,6 +79,8 @@ void RunPage::CreateControls()
     m_diskView = DiskView();
     m_disk     = RunDiskModel();
 
+    m_choice.Clear();
+
     if (found != runs.end())
     {
         for (const DiagnosticRun & each : found->second)
@@ -106,6 +111,16 @@ void RunPage::CreateControls()
     if (!m_disk.IsEmpty())
     {
         CreateDisk();
+    }
+
+    if (!m_disk.HasDisk() && std::any_of (run->reports.begin(), run->reports.end(), [] (const DiagnosticReport & report) { return report.testId == ReadTestData::kTestId; }))
+    {
+        m_choice.Create (*m_panel, m_services, m_runId);
+
+        for (IDxuiControl * stop : m_choice.GetStops())
+        {
+            AddStop (*stop);
+        }
     }
 
     for (const RunSection & section : m_model.GetSections())
@@ -689,6 +704,11 @@ void RunPage::PlaceControls (int left, int right, int top)
     if (m_diskView.heading != nullptr)
     {
         top = PlaceDisk (left, right, top) + gap;
+    }
+
+    if (m_choice.IsShown())
+    {
+        top = m_choice.Place (*m_panel, left, right, top) + gap;
     }
 
     if (m_diskView.diagnosis != nullptr)

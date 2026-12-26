@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "CassoExplorer/Model/DiskAssignment.h"
 #include "CassoExplorer/Model/DrivePageModel.h"
 #include "CassoExplorer/Model/DriveTestTreeModel.h"
 
@@ -24,6 +25,10 @@ class DriveTestConnections;
 //  run state is what a running test leaves the drive's page to start.
 //  openVerify opens the format and verify of the drive whose id is given.
 //
+//  chooseDisk opens the dialog that picks a run's disk, and setDisk changes it
+//  with no dialog. Both return true when the run's disk was changed.
+//  openReadTest opens the read test of a drive for a disk, which can be empty.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 struct DriveTestServices
@@ -36,4 +41,7 @@ struct DriveTestServices
     std::function<void (const std::string & driveId, const std::string & runId)>  exportReport;
     std::function<DriveRunState (const std::string & driveId)>  getRunState;
     std::function<void (const std::string & driveId)>           openVerify;
+    std::function<bool (const std::string & runId)>             chooseDisk;
+    std::function<bool (const std::string & runId, const DiskChoice & choice)>          setDisk;
+    std::function<void (const std::string & driveId, const std::string & diskId)>       openReadTest;
 };

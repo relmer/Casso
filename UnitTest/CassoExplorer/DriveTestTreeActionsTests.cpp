@@ -361,7 +361,7 @@ public:
 
 
 
-    TEST_METHOD (GetMenu_Run_HasExportAndDelete)
+    TEST_METHOD (GetMenu_Run_HasChooseDiskExportAndDelete)
     {
         InMemoryFileSystem  fs;
         DiagnosticStore     store (fs, kRoot);
@@ -370,7 +370,7 @@ public:
 
 
 
-        Assert::IsTrue (GetActions (menu) == std::vector<DriveTestTreeAction> { DriveTestTreeAction::ExportReport, DriveTestTreeAction::Delete });
+        Assert::IsTrue (GetActions (menu) == std::vector<DriveTestTreeAction> { DriveTestTreeAction::ChooseDisk, DriveTestTreeAction::ExportReport, DriveTestTreeAction::Delete });
         Assert::IsTrue (FindEntry (menu, DriveTestTreeAction::Delete)->isEnabled);
     }
 

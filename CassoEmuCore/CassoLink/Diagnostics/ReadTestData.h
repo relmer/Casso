@@ -60,11 +60,14 @@ struct ReadCounts
 //  A read test's result, as it is saved: each sector's class and failed reads,
 //  the angles between the tracks, the disk's files, and the saved run it was
 //  compared with, whose id is empty for none. Sectors are physical, and
-//  GetIndex is a sector's place in the lists.
+//  GetIndex is a sector's place in the lists. A checksum is zero for a sector
+//  that isn't good or whose bytes are all the same, since an empty sector
+//  can't be used to recognize a disk.
 //
 //  The results area of a saved run is the 8-byte header of every diagnostic,
 //  then the classes, the failed reads, the angles, and then the files as
-//  SectorOwners::Encode writes them and the compared run's id and drive label.
+//  SectorOwners::Encode writes them, the compared run's id and drive label, and
+//  the checksums. A run saved without checksums ends before them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -84,11 +87,16 @@ struct ReadTestData
     SectorOwners                         owners;
     std::string                          comparedRunId;
     std::string                          comparedLabel;
+    std::array<Word, kSectorCount>       checksums     = {};
 
     static size_t  GetIndex (int track, int sector) { return (size_t) track * kSectorsPerTrack + (size_t) sector; }
 
-    ReadClass   GetClass  (int track, int sector) const { return classes[GetIndex (track, sector)]; }
-    ReadCounts  GetCounts () const;
+    ReadClass   GetClass     (int track, int sector) const { return classes[GetIndex (track, sector)]; }
+    ReadCounts  GetCounts    () const;
+    bool        HasChecksums () const;
+
+    //  Never zero for a sector with bytes that differ.
+    static Word  ComputeChecksum (std::span<const Byte> sector);
 
     void            Encode (std::vector<Byte> & outResults) const;
     static HRESULT  Decode (std::span<const Byte> results, ReadTestData & outData);
@@ -101,6 +109,7 @@ private:
     static constexpr size_t  kHeaderSize     = 8;
     static constexpr size_t  kOffsetFailures = kHeaderSize + kSectorCount;
     static constexpr size_t  kOffsetAngles   = kOffsetFailures + kSectorCount;
+    static constexpr size_t  kChecksumsSize  = kSectorCount * 2;
     static constexpr size_t  kOffsetOwners   = kOffsetAngles + kTrackCount * TrackAngle::kEncodedSize;
 };
 

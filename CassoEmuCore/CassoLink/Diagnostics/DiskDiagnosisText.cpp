@@ -212,7 +212,28 @@ std::string DiskDiagnosisText::GetDiskLabel (const DiagnosticCatalogData & catal
 
 
 
-    return (found != catalog.disks.end()) ? found->label : "Deleted disk";
+    return (found != catalog.disks.end()) ? GetDiskLabel (*found) : "Deleted disk";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskDiagnosisText::GetDiskLabel
+//
+//  The side is in the label of a disk with two sides, and of side B.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DiskDiagnosisText::GetDiskLabel (const TestDisk & disk)
+{
+    bool  hasSide = !disk.otherSideId.empty() || disk.side == DiskSide::B;
+
+
+
+    return hasSide ? std::format ("{}, side {}", disk.label, (disk.side == DiskSide::A) ? 'A' : 'B') : disk.label;
 }
 
 

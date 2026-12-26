@@ -85,8 +85,12 @@ public:
     //  empty for one that isn't compared, and `file` -1 for no file.
     static DiskPicture::CellList  MakeCells (const ReadTestData & data, const ReadTestProgress * progress, const std::vector<Byte> & common, int file);
 
+    //  One picture, and the legend of every picture, for a page that
+    //  places them itself.
+    static DiskPicture        * CreatePicture (IDriveTestHost & host, DxuiScrollPanel & panel, const ReadTestData & data, const std::vector<Byte> & common);
+    static DiskPictureLegend  * CreateLegend  (DxuiScrollPanel & panel);
+
 private:
-    DiskPicture  * CreatePicture (DxuiScrollPanel & panel, const ReadTestData & data, const std::vector<Byte> & common);
     void           CreateBelow   (DxuiScrollPanel & panel);
     void           CreateText    (DxuiScrollPanel & panel, const std::wstring & heading, const std::wstring & detail, const std::wstring & next);
     void           Highlight     (int file);

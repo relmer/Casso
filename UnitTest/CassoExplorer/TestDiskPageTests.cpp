@@ -1,0 +1,261 @@
+#include "Pch.h"
+
+#include "../HResultAssert.h"
+#include "../CassoLink/Diagnostics/FakeRecoveryLink.h"
+#include "DriveTestPagesFixture.h"
+#include "DriveTestWalkAsserts.h"
+#include "ExplorerWindowPartsRig.h"
+#include "FakeDriveTestHost.h"
+#include "CassoExplorer/Model/DiskAssignment.h"
+#include "CassoExplorer/Model/DiskTreeNodes.h"
+#include "CassoExplorer/Model/ReadTestDrives.h"
+#include "CassoExplorer/Window/ReadTestPage.h"
+#include "CassoExplorer/Window/RunPage.h"
+#include "CassoExplorer/Window/TestDiskPage.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TestDiskPageTests
+//
+//  The page of a disk and the Disk line of a saved read test, with no window: the
+//  walk, the read test it opens, and the disk that a run is changed to.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (TestDiskPageTests)
+{
+public:
+
+    static constexpr RECT          kContent = { 0, 0, 900, 700 };
+    static constexpr const char  * kDisk    = "0102030405060708090A0B0C0D0E0F10";
+
+
+    //  A fixture with saved read tests, and the services that change a disk.
+    struct Rig
+    {
+        DriveTestPagesFixture                             fixture;
+        FakeDriveTestHost                                 host;
+        std::vector<std::pair<std::string, std::string>>  opened;
+
+        Rig()
+        {
+            fixture.services.setDisk = [this] (const std::string & runId, const DiskChoice & choice)
+            {
+                std::string  diskId;
+                HRESULT      hr = DiskAssignment::Apply (fixture.store, fixture.runs, runId, choice, diskId);
+
+
+
+                Reload();
+
+                return SUCCEEDED (hr);
+            };
+
+            fixture.services.chooseDisk   = [this] (const std::string & runId) { return fixture.services.setDisk (runId, DiskChoice { "", "Boot disk", DiskSide::B }); };
+            fixture.services.openReadTest = [this] (const std::string & driveId, const std::string & diskId) { opened.push_back ({ driveId, diskId }); };
+        }
+
+        void  Reload()
+        {
+            size_t  unreadable = 0;
+
+
+
+            for (const Drive & drive : fixture.store.GetCatalog().drives)
+            {
+                AssertSucceeded (fixture.store.ListRuns (drive.id, fixture.runs[drive.id], unreadable));
+            }
+        }
+
+        DiagnosticRun  Read (Byte driveNumber, const std::string & diskId, bool hasErrors)
+        {
+            ReadTestRun               run;
+            FakeRecoveryLink          link;
+            DiagnosticRun             saved;
+            ReadTestDrives::DriveRef  drive;
+            std::string               driveId;
+
+
+
+            Assert::IsTrue (ReadTestDrives::TryFind (fixture.store.GetCatalog(), fixture.connections, fixture.FindDriveAt (DrivePositionKind::Slot, driveNumber), drive));
+
+            if (hasErrors)
+            {
+                link.failures[{ 28, 3 }] = FakeRecoveryLink::kNeverReads;
+            }
+
+            run.SetDrive (drive.drive);
+            run.Start();
+            AssertSucceeded (run.RunTest (link));
+            Assert::IsTrue (run.Refresh());
+            AssertSucceeded (run.BuildRun (fixture.kNow, saved));
+
+            saved.diskId       = diskId;
+            saved.isDiskPicked = !diskId.empty();
+
+            AssertSucceeded (fixture.recorder.RecordRun (fixture.kLink, driveNumber, saved, driveId));
+            Reload();
+
+            return saved;
+        }
+    };
+
+
+    static DriveTestSelection  SelectDisk (const std::string & diskId)
+    {
+        DriveTestSelection  selection;
+
+
+
+        selection.kind   = DriveTestNodeKind::Disk;
+        selection.diskId = diskId;
+
+        return selection;
+    }
+
+
+    TEST_METHOD (DiskPage_WithTwoReads_VisitsEveryControl_AndOpensTheReadTest)
+    {
+        Rig           rig;
+        TestDiskPage  page (rig.host, rig.fixture.services);
+
+
+
+        AssertSucceeded (rig.fixture.store.AddDiskByName (kDisk, "Boot disk", DiskSide::A));
+        rig.Read (1, kDisk, true);
+        rig.Read (2, kDisk, true);
+
+        page.Create();
+        page.Open   (SelectDisk (kDisk));
+        page.Layout (kContent);
+        DriveTestWalkAsserts::AssertPageWalk   (page, L"Disk");
+        DriveTestWalkAsserts::AssertWindowWalk (page, true, false, L"Disk");
+        Assert::IsTrue (page.GetModel().GetHistory().GetFinding() == DiskFinding::Disk);
+
+        page.GetReadButton()->Click();
+        page.ApplyPending();
+        Assert::AreEqual<size_t> (1, rig.opened.size());
+        Assert::AreEqual (std::string (kDisk), rig.opened[0].second);
+    }
+
+
+    TEST_METHOD (DiskPage_WithNoTests_AndNoComputer_HasTheReadTestDisabled)
+    {
+        Rig           rig;
+        TestDiskPage  page (rig.host, rig.fixture.services);
+
+
+
+        AssertSucceeded (rig.fixture.store.AddDiskByName (kDisk, "Boot disk", DiskSide::A));
+        rig.fixture.Disconnect();
+
+        page.Create();
+        page.Open   (SelectDisk (kDisk));
+        page.Layout (kContent);
+        Assert::IsFalse (page.GetReadButton()->IsEnabled());
+        Assert::AreEqual (std::wstring (L"No read tests"), page.GetModel().GetHeading());
+
+        page.Open   (SelectDisk ("gone"));
+        page.Layout (kContent);
+    }
+
+
+    TEST_METHOD (RunPage_WithNoDisk_HasTheDiskLine_AndAMatchCanBeAccepted)
+    {
+        Rig            rig;
+        RunPage        page (rig.host, rig.fixture.services);
+        DiagnosticRun  first;
+        DiagnosticRun  second;
+
+
+
+        AssertSucceeded (rig.fixture.store.AddDiskByName (kDisk, "Boot disk", DiskSide::B));
+        first  = rig.Read (1, kDisk, true);
+        second = rig.Read (2, "",    true);
+
+        page.Create();
+        page.Open   (second.driveId, second.id);
+        page.Layout (kContent);
+        DriveTestWalkAsserts::AssertPageWalk (page, L"Saved read test with a match");
+        Assert::AreEqual (std::string (kDisk), page.GetDiskView().GetMatch().diskId);
+
+        dynamic_cast<DxuiButton *> (page.GetDiskView().GetStops().front())->Click();
+        Assert::AreEqual (std::string (kDisk), DiskAssignment::FindRun (rig.fixture.runs, second.id)->diskId);
+
+        page.ApplyPending();
+        page.Layout (kContent);
+        DriveTestWalkAsserts::AssertPageWalk (page, L"Saved read test on a disk");
+    }
+
+
+    TEST_METHOD (ReadTestPage_AfterACleanRead_OffersAnotherDrive_AndMovesTheDiskWithIt)
+    {
+        Rig                     rig;
+        ExplorerWindowPartsRig  parts;
+        ReadTestPage            page (parts.parts->context, rig.host);
+        DiagnosticRun           saved = rig.Read (1, "", false);
+        FakeRecoveryLink            link;
+        DxuiButton                * other  = nullptr;
+        ReadTestDrives::DriveRef    drive;
+        ReadTestDrives::DriveRef    second;
+
+
+
+        Assert::IsTrue (ReadTestDrives::TryFind (rig.fixture.store.GetCatalog(), rig.fixture.connections, saved.driveId, drive));
+        second = ReadTestDrives::ListOthers (rig.fixture.store.GetCatalog(), rig.fixture.connections, drive.id)[0];
+
+        page.SetServices       (rig.fixture.services);
+        page.SetOnRunEnded     ([&saved] (const std::string &, ReadTestRun &) { return saved.id; });
+        page.SetGetOtherDrives ([&second] (const std::string &) { return std::vector { second }; });
+        page.SetOnReadOther    ([&] (const std::string &) { page.Open (second); });
+        page.Create();
+        page.Open (drive);
+        page.GetRun().Start();
+        AssertSucceeded (page.GetRun().RunTest (link));
+        page.Refresh();
+        page.ApplyPending();
+        page.Layout (kContent);
+        DriveTestWalkAsserts::AssertPageWalk (page, L"Read test with the disk line");
+        Assert::IsTrue (page.GetDiskView().IsShown());
+        Assert::AreEqual (std::wstring (L"No name"), page.GetDiskView().GetDisk()->GetText());
+
+        Assert::IsTrue (rig.fixture.services.chooseDisk (saved.id));
+
+        page.ClearFocus();
+        page.HandleFocusEntered (true);
+
+        for (int step = 0; step < 20 && other == nullptr; step++)
+        {
+            DxuiButton  * button = dynamic_cast<DxuiButton *> (page.GetFocusedControl());
+
+            other = button != nullptr && button->GetAccessibleName() == L"Read in another drive" ? button : nullptr;
+            (void) page.HandleTabKey (MakeKey (VK_TAB));
+        }
+
+        Assert::IsNotNull (other);
+        parts.boxes->answer = IDOK;
+        other->Click();
+        page.ApplyPending();
+        Assert::IsFalse  (page.GetDiskId().empty());
+        Assert::AreEqual (DiskAssignment::FindRun (rig.fixture.runs, saved.id)->diskId, page.GetDiskId());
+    }
+
+
+    static DxuiKeyEvent  MakeKey (WORD vk)
+    {
+        DxuiKeyEvent  ev;
+
+
+
+        ev.kind = DxuiKeyEventKind::Down;
+        ev.vk   = vk;
+
+        return ev;
+    }
+};

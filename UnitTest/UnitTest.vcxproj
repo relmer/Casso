@@ -710,6 +710,8 @@
     <ClCompile Include="CassoExplorer\DiskFileListTests.cpp" />
     <ClCompile Include="CassoExplorer\DiskPictureTests.cpp" />
     <ClCompile Include="CassoExplorer\ReadTestPageTests.cpp" />
+    <ClCompile Include="CassoExplorer\DiskTreeTests.cpp" />
+    <ClCompile Include="CassoExplorer\TestDiskPageTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveSuiteQueueTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveSuiteRunTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveVerificationTests.cpp" />
@@ -725,6 +727,7 @@
     <ClCompile Include="CassoExplorer\DriveTestConnectionsTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DiskDiagnosisHealthTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DiskDiagnosisTests.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\DiskCatalogTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\FailureDiagnosisTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\TestDiskIdTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\TrackVerifyTestTests.cpp" />

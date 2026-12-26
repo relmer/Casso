@@ -297,13 +297,39 @@ JsonValue DiagnosticStore::ToJson (const Drive & drive)
 
 JsonValue DiagnosticStore::ToJson (const TestDisk & disk)
 {
-    JsonFields  fields;
+    JsonFields              fields;
+    std::vector<JsonValue>  ids;
 
 
 
     fields.emplace_back ("id",        JsonValue (disk.id));
     fields.emplace_back ("label",     JsonValue (disk.label));
     fields.emplace_back ("reference", JsonValue (disk.isReference));
+
+    if (disk.side == DiskSide::B)
+    {
+        fields.emplace_back ("side", JsonValue (std::string (kSideB)));
+    }
+
+    if (!disk.otherSideId.empty())
+    {
+        fields.emplace_back ("otherSide", JsonValue (disk.otherSideId));
+    }
+
+    if (disk.isByName)
+    {
+        fields.emplace_back ("byName", JsonValue (true));
+    }
+
+    for (const std::string & id : disk.writtenIds)
+    {
+        ids.push_back (JsonValue (id));
+    }
+
+    if (!ids.empty())
+    {
+        fields.emplace_back ("writtenIds", JsonValue (std::move (ids)));
+    }
 
     return JsonValue (std::move (fields));
 }
@@ -506,12 +532,15 @@ Error:
 
 HRESULT DiagnosticStore::ParseDisk (const JsonValue & json, TestDisk & outDisk)
 {
-    HRESULT   hr           = S_OK;
-    TestDisk  parsed;
-    bool      hasId        = false;
-    bool      hasLabel     = false;
-    bool      hasReference = false;
-    bool      idIsValid    = false;
+    HRESULT            hr           = S_OK;
+    TestDisk           parsed;
+    const JsonValue  * idsJson      = nullptr;
+    std::string        side;
+    bool               hasId        = false;
+    bool               hasLabel     = false;
+    bool               hasReference = false;
+    bool               hasIds       = false;
+    bool               idIsValid    = false;
 
 
 
@@ -524,6 +553,23 @@ HRESULT DiagnosticStore::ParseDisk (const JsonValue & json, TestDisk & outDisk)
 
     idIsValid = IsDiskId (parsed.id);
     CBREx (idIsValid, kBadFile);
+
+    json.HasString ("side",      side);
+    json.HasString ("otherSide", parsed.otherSideId);
+    json.HasBool   ("byName",    parsed.isByName);
+
+    parsed.side = (side == kSideB) ? DiskSide::B : DiskSide::A;
+    hasIds      = json.HasArray ("writtenIds", idsJson);
+
+    for (size_t index = 0; hasIds && index < idsJson->GetArraySize(); index++)
+    {
+        const JsonValue  & each = idsJson->GetArrayElement (index);
+
+        if (each.GetType() == JsonType::String && IsDiskId (each.GetString()))
+        {
+            parsed.writtenIds.push_back (each.GetString());
+        }
+    }
 
     outDisk = std::move (parsed);
 
@@ -676,6 +722,8 @@ HRESULT DiagnosticStore::FromCatalogText (const std::string & text, DiagnosticCa
         parsed.disks.push_back (std::move (disk));
     }
 
+    RepairSides (parsed);
+
     outCatalog = std::move (parsed);
 
 Error:
@@ -733,6 +781,7 @@ HRESULT DiagnosticStore::ToRunText (const DiagnosticRun & run, std::string & out
     fields.emplace_back ("computerId", JsonValue (run.computerId));
     fields.emplace_back ("driveId",    JsonValue (run.driveId));
     fields.emplace_back ("diskId",     JsonValue (run.diskId));
+    fields.emplace_back ("diskPicked", JsonValue (run.isDiskPicked));
     fields.emplace_back ("status",     JsonValue (static_cast<double> (run.status)));
     fields.emplace_back ("reports",    JsonValue (std::move (reports)));
 
@@ -813,7 +862,8 @@ HRESULT DiagnosticStore::FromRunText (const std::string & text, DiagnosticRun & 
     CBREx (hasStatus,     kBadFile);
     CBREx (hasReports,    kBadFile);
 
-    root.HasString ("diskId", parsed.diskId);
+    root.HasString ("diskId",     parsed.diskId);
+    root.HasBool   ("diskPicked", parsed.isDiskPicked);
 
     statusKnown = statusValue >= 0 && statusValue <= static_cast<int> (DiagnosticStatus::Failed);
     timestampOk = DiagnosticReport::IsValidTimestamp (parsed.timestamp);
@@ -842,6 +892,37 @@ HRESULT DiagnosticStore::FromRunText (const std::string & text, DiagnosticRun & 
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiagnosticStore::RepairSides
+//
+//  A side whose other side isn't in the catalog, or isn't paired with it, is a
+//  disk with one side.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiagnosticStore::RepairSides (DiagnosticCatalogData & catalog)
+{
+    for (TestDisk & disk : catalog.disks)
+    {
+        auto  other = std::find_if (catalog.disks.begin(), catalog.disks.end(), [&disk] (const TestDisk & each)
+        {
+            return each.id == disk.otherSideId && each.otherSideId == disk.id && each.side != disk.side;
+        });
+
+
+
+        if (other == catalog.disks.end())
+        {
+            disk.otherSideId.clear();
+        }
+    }
 }
 
 
@@ -1106,7 +1187,10 @@ Drive * DiagnosticStore::FindDrive (const std::string & id)
 
 TestDisk * DiagnosticStore::FindDisk (const std::string & id)
 {
-    auto  it = std::find_if (m_catalog.disks.begin(), m_catalog.disks.end(), [&id] (const TestDisk & each) { return each.id == id; });
+    auto  it = std::find_if (m_catalog.disks.begin(), m_catalog.disks.end(), [&id] (const TestDisk & each)
+    {
+        return each.id == id || std::find (each.writtenIds.begin(), each.writtenIds.end(), id) != each.writtenIds.end();
+    });
 
 
 
@@ -1384,6 +1468,155 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiagnosticStore::AddDiskByName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiagnosticStore::AddDiskByName (const std::string & id, const std::string & label, DiskSide side)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    hr = AddDisk (id, label, false);
+    CHR (hr);
+
+    m_catalog.disks.back().isByName = true;
+    m_catalog.disks.back().side     = side;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiagnosticStore::AddOtherSide
+//
+//  ERROR_ALREADY_EXISTS for a disk that has both sides.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiagnosticStore::AddOtherSide (const std::string & diskId, const std::string & id)
+{
+    HRESULT     hr      = S_OK;
+    TestDisk  * disk    = FindDisk (diskId);
+    bool        isFound = disk != nullptr;
+    bool        isOne   = isFound && disk->otherSideId.empty();
+    TestDisk    first;
+
+
+
+    CBREx (isFound, kNotFound);
+    CBREx (isOne,   HRESULT_FROM_WIN32 (ERROR_ALREADY_EXISTS));
+
+    first = *disk;
+
+    hr = AddDiskByName (id, first.label, (first.side == DiskSide::A) ? DiskSide::B : DiskSide::A);
+    CHR (hr);
+
+    m_catalog.disks.back().otherSideId = first.id;
+
+    FindDisk (first.id)->otherSideId = id;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiagnosticStore::SetDiskWritten
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiagnosticStore::SetDiskWritten (const std::string & id)
+{
+    HRESULT     hr      = S_OK;
+    TestDisk  * disk    = FindDisk (id);
+    bool        isFound = disk != nullptr;
+
+
+
+    CBREx (isFound, kNotFound);
+
+    disk->isByName = false;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiagnosticStore::MergeDisk
+//
+//  When `intoId` has only one side, the other side of the removed entry becomes
+//  its other side if the sides fit. Otherwise that side is a separate disk.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiagnosticStore::MergeDisk (const std::string & fromId, const std::string & intoId)
+{
+    HRESULT     hr      = S_OK;
+    TestDisk  * from    = FindDisk (fromId);
+    TestDisk  * into    = FindDisk (intoId);
+    TestDisk  * other   = nullptr;
+    TestDisk    removed;
+    bool        isFound = from != nullptr && into != nullptr;
+    bool        isTwo   = isFound && from != into;
+
+
+
+    CBREx (isFound, kNotFound);
+    CBREx (isTwo,   kNotValid);
+
+    removed = *from;
+    other   = removed.otherSideId.empty() ? nullptr : FindDisk (removed.otherSideId);
+
+    into->writtenIds.push_back (removed.id);
+    into->writtenIds.insert    (into->writtenIds.end(), removed.writtenIds.begin(), removed.writtenIds.end());
+
+    into->isByName    = into->isByName    && removed.isByName;
+    into->isReference = into->isReference || removed.isReference;
+
+    if (other == into)
+    {
+        into->otherSideId.clear();
+    }
+    else if (other != nullptr)
+    {
+        other->otherSideId.clear();
+
+        if (into->otherSideId.empty() && other->side != into->side)
+        {
+            other->otherSideId = into->id;
+            other->label       = into->label;
+            into->otherSideId  = other->id;
+        }
+    }
+
+    std::erase_if (m_catalog.disks, [&removed] (const TestDisk & each) { return each.id == removed.id; });
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiagnosticStore::RenameDisk
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1398,7 +1631,13 @@ HRESULT DiagnosticStore::RenameDisk (const std::string & id, const std::string &
 
     CBREx (isFound, kNotFound);
 
-    disk->label = label;
+    for (TestDisk & each : m_catalog.disks)
+    {
+        if (each.id == disk->id || each.id == disk->otherSideId)
+        {
+            each.label = label;
+        }
+    }
 
 Error:
     return hr;
@@ -1443,7 +1682,7 @@ Error:
 //
 //  DiagnosticStore::DeleteDisk
 //
-//  The disk is removed from the catalog. Saved runs are not changed.
+//  Both sides are removed from the catalog. Saved runs are not changed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1451,13 +1690,16 @@ HRESULT DiagnosticStore::DeleteDisk (const std::string & id)
 {
     HRESULT     hr      = S_OK;
     TestDisk  * disk    = FindDisk (id);
+    TestDisk    removed;
     bool        isFound = disk != nullptr;
 
 
 
     CBREx (isFound, kNotFound);
 
-    std::erase_if (m_catalog.disks, [&id] (const TestDisk & each) { return each.id == id; });
+    removed = *disk;
+
+    std::erase_if (m_catalog.disks, [&removed] (const TestDisk & each) { return each.id == removed.id || each.id == removed.otherSideId; });
 
 Error:
     return hr;
@@ -1558,6 +1800,9 @@ HRESULT DiagnosticStore::ListRuns (const std::string & driveId, std::vector<Diag
 
             if (SUCCEEDED (loadHr))
             {
+                const TestDisk  * disk = FindDisk (run.diskId);
+
+                run.diskId = (disk != nullptr) ? disk->id : run.diskId;
                 runs.push_back (std::move (run));
             }
             else

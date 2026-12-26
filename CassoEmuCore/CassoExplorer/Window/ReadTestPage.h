@@ -6,6 +6,7 @@
 #include "CassoExplorer/Model/ReadTestDrives.h"
 #include "CassoExplorer/Model/ReadTestRun.h"
 #include "CassoExplorer/Window/DriveTestFormPane.h"
+#include "CassoExplorer/Window/DiskChoiceView.h"
 #include "CassoExplorer/Window/ReadTestView.h"
 
 
@@ -32,6 +33,8 @@ struct ExplorerContext;
 //  Every button and picture is a stop of the page. A change of state creates the
 //  controls again, at the next ApplyPending.
 //
+//  A disk with no ID is picked with the Disk line of a saved test.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class ReadTestPage : public DriveTestFormPane
@@ -50,6 +53,9 @@ public:
 
     ReadTestPage (ExplorerContext & context, IDriveTestHost & host);
 
+    //  With services, a saved test's page has the Disk line.
+    void  SetServices       (DriveTestServices & services) { m_services = &services; }
+
     void  SetOnRunEnded     (RunEndedFn fn) { m_onRunEnded     = std::move (fn); }
 
     //  The other drives that can read the disk now, and the window's page
@@ -59,8 +65,8 @@ public:
     void  SetOnVerify       (DriveFn fn)    { m_onVerify       = std::move (fn); }
 
     //  The page for a drive. A test that has ended is cleared, and one that
-    //  runs is not.
-    void  Open (const DriveRef & drive);
+    //  runs is not. With `diskId`, the test is for that disk.
+    void  Open (const DriveRef & drive, const std::string & diskId = std::string());
 
     bool  Start        ();
     void  Refresh      ();
@@ -70,6 +76,12 @@ public:
     const std::string  & GetDriveId  () const { return m_drive.id; }
     const std::string  & GetLink     () const { return m_drive.link; }
     ReadTestView       & GetView     ()       { return m_view; }
+    DiskChoiceView     & GetDiskView ()       { return m_diskView; }
+
+    //  The disk of a run that has no ID on it: the one the page was opened
+    //  for, or the one that was moved here from another drive.
+    const std::string  & GetDiskId   () const { return m_diskId; }
+
     bool                 IsRunning   () const { return m_run.GetState() == ReadTestRun::State::Running; }
     bool                 IsComparing () const { return m_first.has_value(); }
 
@@ -85,6 +97,7 @@ private:
     {
         ReadTestView::Side  side;
         std::string         runId;
+        std::string         diskId;
     };
 
     struct Button
@@ -92,6 +105,11 @@ private:
         DxuiButton    * control = nullptr;
         int             width   = 0;
     };
+
+    std::string   FindSavedDisk () const;
+    std::wstring  GetSetupText  () const;
+
+    static std::wstring  GetSectorsText (int count, const wchar_t * kind);
 
     void  AddButton     (const std::wstring & label, bool isPrimary, std::function<void()> onClick);
     void  AddGridButton ();
@@ -104,6 +122,9 @@ private:
     ExplorerContext            & m_context;
     ReadTestRun                  m_run;
     ReadTestView                 m_view;
+    DiskChoiceView               m_diskView;
+    DriveTestServices          * m_services    = nullptr;   // non-owning
+    std::string                  m_diskId;
     LinkCompletionGuard          m_guard;
     RunEndedFn                   m_onRunEnded;
     DrivesFn                     m_getOtherDrives;

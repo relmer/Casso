@@ -1,6 +1,8 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Window/DriveTestTreeEditor.h"
+#include "CassoExplorer/Model/DiskAssignment.h"
+#include "CassoExplorer/Model/DiskTreeNodes.h"
 #include "CassoExplorer/Model/DriveTestConnections.h"
 #include "CassoExplorer/Window/ComputerPage.h"
 #include "CassoExplorer/Window/ExplorerContext.h"
@@ -541,6 +543,10 @@ void DriveTestTreeEditor::AddEntryRow (
             });
             break;
 
+        case DriveTestTreeAction::ChooseDisk:
+            AddMenuCommand (items, entry.label, entry.accelerator, entry.isEnabled, [this, nodeId, selection]() { ChooseDisk (nodeId, selection); });
+            break;
+
         case DriveTestTreeAction::Delete:
             if (!items.empty())
             {
@@ -626,6 +632,41 @@ void DriveTestTreeEditor::MoveDriveTo (const std::string & driveId, const DriveM
     hr = DriveTestTreeActions::MoveDrive (*m_services.store, driveId, target, selectId);
 
     Apply (hr, selectId);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeEditor::ChooseDisk
+//
+//  The run's row under its drive stays selected. Its row under a disk is under the
+//  disk that was picked afterward.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestTreeEditor::ChooseDisk (const std::wstring & nodeId, const DriveTestSelection & selection)
+{
+    const DiagnosticRun  * run      = nullptr;
+    std::wstring           selectId = nodeId;
+
+
+
+    if (!m_services.chooseDisk || !m_services.chooseDisk (selection.runId))
+    {
+        return;
+    }
+
+    run = DiskAssignment::FindRun (m_services.getRuns(), selection.runId);
+
+    if (run != nullptr && !selection.diskId.empty())
+    {
+        selectId = DiskTreeNodes::MakeRunId (run->diskId, selection.driveId, selection.runId);
+    }
+
+    m_onChanged (selectId);
 }
 
 

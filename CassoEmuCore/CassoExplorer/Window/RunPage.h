@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Model/RunDiskModel.h"
+#include "CassoExplorer/Window/DiskChoiceView.h"
 #include "CassoExplorer/Model/RunPageModel.h"
 #include "CassoExplorer/Window/DriveTestFormPane.h"
 #include "CassoExplorer/Window/DriveTestServices.h"
@@ -69,6 +70,8 @@ public:
 
     bool  HandleKey    (const DxuiKeyEvent & ev) override;
     bool  BeginRename  () override { return false; }
+
+    DiskChoiceView  & GetDiskView () { return m_choice; }
 
 protected:
     void  CreateControls () override;
@@ -142,5 +145,6 @@ private:
     std::string                      m_runId;
     std::vector<SectionView>         m_sections;
     std::unique_ptr<ReadTestView>    m_readTest;
+    DiskChoiceView                   m_choice;
     DxuiLabel                      * m_missing  = nullptr;
 };

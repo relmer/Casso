@@ -111,6 +111,27 @@ public:
     }
 
 
+    TEST_METHOD (LastDiskWithOnlyAName_IsAskedAboutForAnyDiskWithNoId)
+    {
+        Rig              rig;
+        KnownDisk        last   = MakeLast();
+        DiskCheckResult  result = MakeData (DiskCheckFormat::Dos33, true);
+
+
+
+        rig.prompt.sameDisk = SameDiskAnswer::Same;
+
+        Assert::IsTrue (TestDiskId (last).Choose (result, kVerify, rig.request, rig.prompt, nullptr));
+        Assert::IsTrue (rig.log.empty(), L"a disk with an ID has it there");
+
+        last.isByName = true;
+
+        Assert::IsTrue (TestDiskId (last).Choose (result, kVerify, rig.request, rig.prompt, nullptr));
+        Assert::AreEqual<size_t> (1, rig.log.size());
+        Assert::AreEqual (std::string (kLastId), rig.GetRequestId(), L"the name's ID is written on the disk");
+    }
+
+
     TEST_METHOD (UnreadableId_DifferentDisk_HasANewId)
     {
         Rig              rig;

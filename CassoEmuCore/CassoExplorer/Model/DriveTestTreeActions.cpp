@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Model/DriveTestTreeActions.h"
+#include "CassoExplorer/Model/DiskTreeNodes.h"
 #include "CassoLink/Diagnostics/DiagnosticStore.h"
 #include "CassoLink/Diagnostics/DriveAssignment.h"
 #include "Core/TextEncoding.h"
@@ -58,6 +59,25 @@ const Drive * DriveTestTreeActions::FindDrive (const DiagnosticCatalogData & cat
     }
 
     return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeActions::FindDisk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const TestDisk * DriveTestTreeActions::FindDisk (const DiagnosticCatalogData & catalog, const std::string & id)
+{
+    auto  found = std::find_if (catalog.disks.begin(), catalog.disks.end(), [&id] (const TestDisk & disk) { return disk.id == id; });
+
+
+
+    return (found != catalog.disks.end()) ? &*found : nullptr;
 }
 
 
@@ -131,8 +151,9 @@ void DriveTestTreeActions::AddEntry (
 //  DriveTestTreeActions::GetMenu
 //
 //  A computer has Rename and Delete. A drive has Rename, Move to... unless it
-//  is built in, Export report..., and Delete. A run has Delete; it moves only
-//  with its drive.
+//  is built in, Export report..., and Delete. A run has Choose disk..., Export
+//  report..., and Delete; it moves only with its drive. A disk has Rename and
+//  Delete.
 //  Delete is disabled for a computer that is connected and a drive that is
 //  detected, and Move to... when the drive has nowhere to go. The Not
 //  attached group and a node that is not in the catalog have no menu.
@@ -180,7 +201,17 @@ std::vector<DriveTestMenuEntry> DriveTestTreeActions::GetMenu (
         case DriveTestNodeKind::Run:
             if (drive != nullptr)
             {
+                AddEntry (entries, DriveTestTreeAction::ChooseDisk, L"&Choose disk...", L"", true);
                 AddEntry (entries, DriveTestTreeAction::ExportReport, L"E&xport report...", L"Ctrl+Shift+E", true);
+                AddEntry (entries, DriveTestTreeAction::Delete, L"&Delete", L"Del", canDelete);
+            }
+
+            break;
+
+        case DriveTestNodeKind::Disk:
+            if (FindDisk (catalog, selection.diskId) != nullptr)
+            {
+                AddEntry (entries, DriveTestTreeAction::Rename, L"&Rename", L"F2", true);
                 AddEntry (entries, DriveTestTreeAction::Delete, L"&Delete", L"Del", canDelete);
             }
 
@@ -201,7 +232,7 @@ std::vector<DriveTestMenuEntry> DriveTestTreeActions::GetMenu (
 //
 //  DriveTestTreeActions::CanRename
 //
-//  A computer or a drive in the catalog, built in or not.
+//  A computer, a disk, or a drive in the catalog, built in or not.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -219,6 +250,10 @@ bool DriveTestTreeActions::CanRename (const DiagnosticCatalogData & catalog, con
     {
         canRename = FindDrive (catalog, selection.driveId) != nullptr;
     }
+    else if (selection.kind == DriveTestNodeKind::Disk)
+    {
+        canRename = FindDisk (catalog, selection.diskId) != nullptr;
+    }
 
     return canRename;
 }
@@ -231,7 +266,7 @@ bool DriveTestTreeActions::CanRename (const DiagnosticCatalogData & catalog, con
 //
 //  DriveTestTreeActions::CanDelete
 //
-//  A run, and a drive that is not detected, and a computer that is not
+//  A run, a disk, a drive that is not detected, and a computer that is not
 //  connected.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -256,6 +291,10 @@ bool DriveTestTreeActions::CanDelete (const DiagnosticCatalogData & catalog, con
 
         case DriveTestNodeKind::Run:
             canDelete = FindDrive (catalog, selection.driveId) != nullptr;
+            break;
+
+        case DriveTestNodeKind::Disk:
+            canDelete = FindDisk (catalog, selection.diskId) != nullptr;
             break;
 
         default:
@@ -313,6 +352,7 @@ std::wstring DriveTestTreeActions::GetLabel (const DiagnosticCatalogData & catal
 {
     const Computer  * computer = nullptr;
     const Drive     * drive    = nullptr;
+    const TestDisk  * disk     = nullptr;
     std::wstring      label;
 
 
@@ -326,6 +366,11 @@ std::wstring DriveTestTreeActions::GetLabel (const DiagnosticCatalogData & catal
     {
         drive = FindDrive (catalog, selection.driveId);
         label = (drive != nullptr) ? TextEncoding::Utf8ToWide (drive->label) : std::wstring();
+    }
+    else if (selection.kind == DriveTestNodeKind::Disk)
+    {
+        disk  = FindDisk (catalog, selection.diskId);
+        label = (disk != nullptr) ? TextEncoding::Utf8ToWide (disk->label) : std::wstring();
     }
 
     return label;
@@ -505,7 +550,7 @@ std::vector<DriveMoveTarget> DriveTestTreeActions::GetDriveMoveTargets (const Di
 //  A computer other than the drive's, at the position TryChoosePosition
 //  returns, or Not attached for a drive that is attached. A drive or run
 //  node is taken as the computer its drive is attached to, or Not attached.
-//  A built-in drive has no target.
+//  A built-in drive has no target, and a row under the Disks group isn't one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -522,7 +567,7 @@ bool DriveTestTreeActions::TryGetDropTarget (
     DriveTestSelection    place    = node;
     DriveMoveTarget       target;
     bool                  isFound  = false;
-    bool                  canMove  = drive != nullptr && !drive->isBuiltIn;
+    bool                  canMove  = drive != nullptr && !drive->isBuiltIn && node.diskId.empty();
 
 
 
@@ -593,6 +638,13 @@ HRESULT DriveTestTreeActions::Rename (
         CHR (hr);
 
         outSelectId = DriveTestTreeModel::MakeComputerNodeId (selection.computerId);
+    }
+    else if (selection.kind == DriveTestNodeKind::Disk)
+    {
+        hr = store.RenameDisk (selection.diskId, normalized);
+        CHR (hr);
+
+        outSelectId = DiskTreeNodes::MakeDiskId (selection.diskId);
     }
     else
     {
@@ -712,7 +764,8 @@ std::wstring DriveTestTreeActions::GetNodeIdAfterLeaving (const DiagnosticCatalo
 //
 //  DriveTestTreeActions::Delete
 //
-//  A run's file is deleted. A drive is deleted with its runs. A computer is
+//  A run's file is deleted. A drive is deleted with its runs, and a disk
+//  without them. A computer is
 //  deleted with its built-in drives and their runs, and its other drives are
 //  not attached afterward. ERROR_BUSY for a computer that is connected, a
 //  drive that is detected, and a node that is not in the catalog.
@@ -739,7 +792,17 @@ HRESULT DriveTestTreeActions::Delete (
         hr = store.DeleteRun (selection.driveId, selection.runId);
         CHR (hr);
 
-        outSelectId = DriveTestTreeModel::MakeDriveNodeId (selection.driveId);
+        outSelectId = selection.diskId.empty() ? DriveTestTreeModel::MakeDriveNodeId (selection.driveId) : DiskTreeNodes::MakeSideId (selection.diskId);
+    }
+    else if (selection.kind == DriveTestNodeKind::Disk)
+    {
+        hr = store.DeleteDisk (selection.diskId);
+        CHR (hr);
+
+        hr = store.Save();
+        CHR (hr);
+
+        outSelectId = store.GetCatalog().disks.empty() ? std::wstring() : DiskTreeNodes::kGroupId;
     }
     else if (selection.kind == DriveTestNodeKind::Drive)
     {
@@ -818,6 +881,35 @@ size_t DriveTestTreeActions::CountDrives (const DiagnosticCatalogData & catalog,
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestTreeActions::CountRuns
+//
+//  The runs of both of a disk's sides.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t DriveTestTreeActions::CountRuns (const DiagnosticCatalogData & catalog, const DriveRunsByDrive & runs, const std::string & diskId)
+{
+    size_t  count = 0;
+
+
+
+    for (const TestDisk * side : DiskTreeNodes::ListSides (catalog, diskId))
+    {
+        for (const auto & [driveId, driveRuns] : runs)
+        {
+            count += (size_t) std::count_if (driveRuns.begin(), driveRuns.end(), [side] (const DiagnosticRun & run) { return run.diskId == side->id; });
+        }
+    }
+
+    return count;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestTreeActions::QuoteOnOneLine
 //
 //  A quoted label that a message box doesn't wrap in the middle. A line can
@@ -852,7 +944,7 @@ std::wstring DriveTestTreeActions::QuoteOnOneLine (const std::string & label)
 //
 //  DriveTestTreeActions::GetDeleteText
 //
-//  The question for a run, a drive, or a computer, and what is deleted with
+//  The question for a run, a drive, a disk, or a computer, and what is deleted with
 //  it. Empty for any other node.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -861,6 +953,7 @@ std::wstring DriveTestTreeActions::GetDeleteText (const DiagnosticCatalogData & 
 {
     const Drive     * drive    = FindDrive (catalog, selection.driveId);
     const Computer  * computer = FindComputer (catalog, selection.computerId);
+    const TestDisk  * disk     = FindDisk (catalog, selection.diskId);
     auto              found    = runs.find (selection.driveId);
     size_t            runCount = (found != runs.end()) ? found->second.size() : 0;
     size_t            builtIn  = 0;
@@ -899,6 +992,16 @@ std::wstring DriveTestTreeActions::GetDeleteText (const DiagnosticCatalogData & 
         }
 
         text += L"?";
+    }
+    else if (selection.kind == DriveTestNodeKind::Disk && disk != nullptr)
+    {
+        runCount = CountRuns (catalog, runs, disk->id);
+        text     = L"Delete the disk " + QuoteOnOneLine (disk->label) + L"?";
+
+        if (runCount > 0)
+        {
+            text += (runCount == 1) ? L" Its saved run stays under its drive." : L" Its " + std::to_wstring (runCount) + L" saved runs stay under their drives.";
+        }
     }
     else if (selection.kind == DriveTestNodeKind::Computer && computer != nullptr)
     {

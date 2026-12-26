@@ -47,7 +47,12 @@ enum class DriveTestNodeKind : Byte
     Computer,
     Drive,
     Run,
-    NotAttached
+    NotAttached,
+    Disks,
+    Disk,
+    DiskSide,
+    DiskComputer,
+    DiskDrive
 };
 
 
@@ -59,7 +64,8 @@ enum class DriveTestNodeKind : Byte
 //  DriveTestSelection
 //
 //  What a tree node id refers to. computerId is set for a computer, driveId
-//  for a drive and a run, and runId for a run.
+//  for a drive and a run, and runId for a run. diskId is set for every row
+//  under the Disks group, a run's included.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -69,6 +75,7 @@ struct DriveTestSelection
     std::string        computerId;
     std::string        driveId;
     std::string        runId;
+    std::string        diskId;
 };
 
 
@@ -109,7 +116,8 @@ using ComputerLinks = std::map<std::string, std::string>;
 //
 //  The drive test window's tree as data: each computer with its drives and
 //  each drive with its saved runs, newest first, then a Not attached group
-//  of the drives on no computer, which is left out when there are none. A
+//  of the drives on no computer, which is left out when there are none, then
+//  the Disks group, which DiskTreeNodes has. A
 //  computer that is not connected and a drive that is not detected are
 //  dimmed, and every node can be selected. A computer row has the worst
 //  health of its drives, a drive and a run have a dot for theirs, and the dot is
@@ -131,6 +139,12 @@ public:
     static std::wstring  MakeDriveNodeId    (const std::string & driveId);
     static std::wstring  MakeRunNodeId      (const std::string & driveId, const std::string & runId);
     static bool          TryParseNodeId     (const std::wstring & nodeId, DriveTestSelection & outSelection);
+
+    //  The rows above a node, from the top.
+    static std::vector<std::wstring>  ListAncestors (const DiagnosticCatalogData & catalog, const DriveTestSelection & selection);
+
+    //  The drives on a computer by position, or on no computer for an empty id.
+    static std::vector<const Drive *>  GetDrivesOf (const DiagnosticCatalogData & catalog, const std::string & computerId);
 
     //  The label, and the connection after it in parentheses when the
     //  computer is connected; `link` is empty when it is not.
@@ -236,6 +250,4 @@ private:
     static DxuiTreeNode  BuildComputerNode (const DiagnosticCatalogData & catalog, const Computer & computer, const std::string & link, const DriveRunsByDrive & runs, const DiskDiagnosis & diagnosis);
 
     static std::wstring  GetTestName (Byte testId);
-
-    static std::vector<const Drive *>  GetDrivesOf (const DiagnosticCatalogData & catalog, const std::string & computerId);
 };

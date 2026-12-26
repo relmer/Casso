@@ -228,7 +228,10 @@ public:
 
 
         counts.notRead = 464;
-        Assert::AreEqual<std::wstring> (L"The image is saved. The test was stopped before 464 sectors were read, and they were written as zeros.", ReadTestPage::GetMissingText (counts));
+        Assert::AreEqual<std::wstring> (L"A partial image is saved. The 464 unread sectors were written as zeros.", ReadTestPage::GetMissingText (counts));
+
+        counts.unreadable = 13;
+        Assert::AreEqual<std::wstring> (L"A partial image is saved. The 13 unreadable sectors and the 464 unread sectors were written as zeros.", ReadTestPage::GetMissingText (counts));
     }
 
 

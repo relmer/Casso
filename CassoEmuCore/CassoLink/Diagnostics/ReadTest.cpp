@@ -243,6 +243,11 @@ void ReadTest::Finish()
     for (size_t at = 0; at < sectors.size(); at++)
     {
         sectors[at] = m_hasData[at] != 0 ? m_sectors[at].data() : nullptr;
+
+        if (m_hasData[at] != 0 && m_data.classes[at] == ReadClass::Good)
+        {
+            m_data.checksums[at] = ReadTestData::ComputeChecksum (m_sectors[at]);
+        }
     }
 
     m_data.owners    = AffectedFiles::FindOwners (sectors);

@@ -3,8 +3,11 @@
 #include "CassoExplorer/Window/ReadTestPage.h"
 
 #include "CassoExplorer/CassoExplorerBrowser.h"
+#include "CassoExplorer/Window/DriveTestServices.h"
 #include "CassoExplorer/Window/ExplorerContext.h"
 #include "CassoLink/CassoLinkSession.h"
+#include "CassoLink/Diagnostics/DiagnosticStore.h"
+#include "CassoLink/Diagnostics/DiskDiagnosisText.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/IDiskFileIo.h"
 #include "Devices/Disk/IDiskImage.h"
@@ -24,7 +27,10 @@
 ReadTestPage::ReadTestPage (ExplorerContext & context, IDriveTestHost & host)
     : DriveTestFormPane (host),
       m_context         (context),
-      m_view            (host, [this] (const DxuiLabel & label, int widthPx) { return GetTextHeightPx (label, widthPx); })
+      m_view            (host, [this] (const DxuiLabel & label, int widthPx) { return GetTextHeightPx (label, widthPx); }),
+      m_diskView        (host, [this] (const DxuiLabel & label, int widthPx) { return GetTextHeightPx (label, widthPx); },
+                         [this] (const std::wstring & label) { return GetButtonWidthPx (label); },
+                         [this]() { RequestRebuild(); })
 {
 }
 
@@ -38,7 +44,7 @@ ReadTestPage::ReadTestPage (ExplorerContext & context, IDriveTestHost & host)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ReadTestPage::Open (const DriveRef & drive)
+void ReadTestPage::Open (const DriveRef & drive, const std::string & diskId)
 {
     m_failure.clear();
 
@@ -50,6 +56,7 @@ void ReadTestPage::Open (const DriveRef & drive)
         m_drive      = drive;
         m_first      = std::move (m_nextFirst);
         m_nextFirst  = std::nullopt;
+        m_diskId     = m_first.has_value() ? m_first->diskId : diskId;
         m_savedRunId.clear();
 
         if (m_first.has_value())
@@ -295,6 +302,7 @@ void ReadTestPage::CreateControls()
 
 
     m_view.Clear();
+    m_diskView.Clear();
     m_buttons.clear();
 
     m_builtState  = state;
@@ -305,9 +313,7 @@ void ReadTestPage::CreateControls()
 
     if (state == ReadTestRun::State::Setup)
     {
-        m_description = CreateLabel (!m_failure.empty() ? m_failure
-                                     : L"Reads every sector of the disk twice, and lists the tracks and files that have errors.",
-                                     m_failure.empty() ? DxuiTextRole::Body : DxuiTextRole::Error);
+        m_description = CreateLabel (!m_failure.empty() ? m_failure : GetSetupText(), m_failure.empty() ? DxuiTextRole::Body : DxuiTextRole::Error);
 
         AddButton (L"Start", true, [this]() { Start(); });
     }
@@ -362,6 +368,16 @@ void ReadTestPage::CreateEnded()
         AddStop (*stop);
     }
 
+    if (m_services != nullptr)
+    {
+        m_diskView.Create (*m_panel, *m_services, m_savedRunId);
+    }
+
+    for (IDxuiControl * stop : m_diskView.GetStops())
+    {
+        AddStop (*stop);
+    }
+
     if (m_run.CanSave())
     {
         AddButton (L"Save image", counts.unreadable > 0, [this]() { SaveImage(); });
@@ -369,7 +385,7 @@ void ReadTestPage::CreateEnded()
 
     for (const DriveRef & other : others)
     {
-        if (counts.HasError() && !m_first.has_value())
+        if (data.status == DiagnosticStatus::Complete && !m_first.has_value())
         {
             AddButton (others.size() == 1 ? std::wstring (L"Read in another drive") : L"Read in " + other.drive.label, false, [this, other]() { ReadOther (other); });
         }
@@ -382,6 +398,52 @@ void ReadTestPage::CreateEnded()
 
     AddButton (L"Run again", !counts.HasError(), [this]() { Reset(); });
     AddGridButton();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadTestPage::FindSavedDisk
+//
+//  The disk of the saved test, which can be picked after it ends.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string ReadTestPage::FindSavedDisk() const
+{
+    const DiagnosticRun  * run = (m_services != nullptr) ? DiskAssignment::FindRun (m_services->getRuns(), m_savedRunId) : nullptr;
+
+
+
+    return (run != nullptr && !run->diskId.empty()) ? run->diskId : m_diskId;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadTestPage::GetSetupText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ReadTestPage::GetSetupText() const
+{
+    const TestDisk  * disk = (m_services != nullptr) ? m_services->store->FindDisk (m_diskId) : nullptr;
+    std::wstring      text = L"Reads every sector of the disk twice, and lists the tracks and files that have errors.";
+
+
+
+    if (disk != nullptr)
+    {
+        text = std::format (L"Put the disk \"{}\" in the drive, then choose Start. ", TextEncoding::Utf8ToWide (DiskDiagnosisText::GetDiskLabel (*disk))) + text;
+    }
+
+    return text;
 }
 
 
@@ -406,7 +468,7 @@ void ReadTestPage::ReadOther (const DriveRef & other)
         return;
     }
 
-    m_nextFirst = First { ReadTestView::Side { m_run.GetData(), m_drive.drive.label }, m_savedRunId };
+    m_nextFirst = First { ReadTestView::Side { m_run.GetData(), m_drive.drive.label }, m_savedRunId, FindSavedDisk() };
     m_pendingId = other.id;
 
     m_host.Invalidate();
@@ -480,36 +542,51 @@ Error:
 //
 //  ReadTestPage::GetMissingText
 //
-//  A stopped test has sectors that were never read, and they have a sentence
-//  apart from the unreadable ones.
+//  A stopped test has sectors that were never read, so its image is partial.
+//  They are counted apart from the unreadable ones.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring ReadTestPage::GetMissingText (const ReadCounts & counts)
 {
-    std::wstring  text = L"The image is saved.";
+    bool          isPartial = counts.notRead > 0;
+    int           missing   = counts.unreadable + counts.notRead;
+    std::wstring  sectors;
 
 
 
-    if (counts.unreadable == 1)
+    if (missing == 0)
     {
-        text += L" The unreadable sector was written as zeros.";
-    }
-    else if (counts.unreadable > 1)
-    {
-        text += std::format (L" The {} unreadable sectors were written as zeros.", counts.unreadable);
+        return L"The image is saved.";
     }
 
-    if (counts.notRead == 1)
+    if (counts.unreadable > 0)
     {
-        text += L" The test was stopped before the last sector was read, and it was written as zeros.";
-    }
-    else if (counts.notRead > 1)
-    {
-        text += std::format (L" The test was stopped before {} sectors were read, and they were written as zeros.", counts.notRead);
+        sectors = GetSectorsText (counts.unreadable, L"unreadable");
     }
 
-    return text;
+    if (isPartial)
+    {
+        sectors += sectors.empty() ? L"" : L" and the ";
+        sectors += GetSectorsText (counts.notRead, L"unread");
+    }
+
+    return std::format (L"{} The {} {} written as zeros.", isPartial ? L"A partial image is saved." : L"The image is saved.", sectors, missing == 1 ? L"was" : L"were");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadTestPage::GetSectorsText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ReadTestPage::GetSectorsText (int count, const wchar_t * kind)
+{
+    return (count == 1) ? std::format (L"{} sector", kind) : std::format (L"{} {} sectors", count, kind);
 }
 
 
@@ -558,6 +635,11 @@ void ReadTestPage::PlaceControls (int left, int right, int top)
         start  = placed.columnLeft;
         top    = placed.columnBottom + gap;
         x      = start;
+
+        if (m_diskView.IsShown())
+        {
+            top = m_diskView.Place (*m_panel, start, right, top) + ToPx (kSectionGapDip);
+        }
     }
 
     for (const Button & button : m_buttons)

@@ -35,6 +35,9 @@ public:
 
     static bool  TryFind (const DiagnosticCatalogData & catalog, const DriveTestConnections & connections, const std::string & driveId, DriveRef & outDrive);
 
+    //  Every drive a read test can run on now, in the catalog's order.
+    static std::vector<DriveRef>  ListAll (const DiagnosticCatalogData & catalog, const DriveTestConnections & connections);
+
     //  The other drives that can read the disk again, those of the same
     //  computer first.
     static std::vector<DriveRef>  ListOthers (const DiagnosticCatalogData & catalog, const DriveTestConnections & connections, const std::string & driveId);

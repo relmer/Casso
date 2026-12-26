@@ -83,17 +83,17 @@ bool TestDiskId::Choose (
 //
 //  A disk with no address fields, or with fields of an unknown format, whose
 //  ID sector didn't read. It may be the last disk with a bad spot there, or a
-//  new one.
+//  new one. A last disk that has no ID on it yet can be any disk with no ID.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool TestDiskId::IsPromptNeeded (const DiskCheckResult & result)
+bool TestDiskId::IsPromptNeeded (const DiskCheckResult & result) const
 {
     bool  isUnknown = result.IsBlank() || result.format == DiskCheckFormat::Unknown;
 
 
 
-    return isUnknown && !result.isIdSectorRead;
+    return m_lastDisk.isByName || (isUnknown && !result.isIdSectorRead);
 }
 
 

@@ -52,6 +52,34 @@ bool ReadTestDrives::TryFind (const DiagnosticCatalogData & catalog, const Drive
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ReadTestDrives::ListAll
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<ReadTestDrives::DriveRef> ReadTestDrives::ListAll (const DiagnosticCatalogData & catalog, const DriveTestConnections & connections)
+{
+    std::vector<DriveRef>  drives;
+    DriveRef               found;
+
+
+
+    for (const Drive & drive : catalog.drives)
+    {
+        if (TryFind (catalog, connections, drive.id, found))
+        {
+            drives.push_back (found);
+        }
+    }
+
+    return drives;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ReadTestDrives::ListOthers
 //
 ////////////////////////////////////////////////////////////////////////////////

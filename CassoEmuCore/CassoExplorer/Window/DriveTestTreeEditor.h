@@ -78,6 +78,7 @@ private:
     void  Apply              (HRESULT hr, const std::wstring & selectNodeId);
     void  MoveDriveTo        (const std::string & driveId, const DriveMoveTarget & target);
     void  AddMenuCommand     (std::vector<DxuiPopupMenuItem> & items, const std::wstring & label, const std::wstring & accelerator, bool isEnabled, std::function<void()> dispatch);
+    void  ChooseDisk         (const std::wstring & nodeId, const DriveTestSelection & selection);
     void  AddMoveToRows      (std::vector<DxuiPopupMenuItem> & rows, const std::string & driveId);
     void  AddEntryRow        (std::vector<DxuiPopupMenuItem> & items, const DriveTestMenuEntry & entry, const std::wstring & nodeId, const DriveTestSelection & selection);
 

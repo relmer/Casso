@@ -14,7 +14,7 @@
 //  KnownDisk
 //
 //  A disk of the catalog: its ID as 32 hex digits, empty for no disk, and
-//  its label.
+//  its label. isByName is true for a disk whose ID isn't on it yet.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -22,6 +22,7 @@ struct KnownDisk
 {
     std::string  id;
     std::string  label;
+    bool         isByName = false;
 };
 
 
@@ -43,13 +44,13 @@ using LastDiskFn = std::function<KnownDisk (const std::string & link, int driveN
 //
 //    - the ID on the disk, when the check read it, so formatting a disk that
 //      has an ID writes it again;
-//    - the last disk's ID, when the sector the ID is in can't be read and the
-//      user picks "Same disk";
+//    - the last disk's ID, when the user picks "Same disk";
 //    - a new ID for any other disk.
 //
-//  The prompt is only for a disk whose ID sector can't be read and whose
-//  format isn't recognized, on a drive that has a last disk. A disk with
-//  another program's format doesn't have an ID.
+//  The prompt is only for a drive that has a last disk, and for a disk whose
+//  ID sector can't be read and whose format isn't recognized. A disk with
+//  another program's format doesn't have an ID. When the last disk is one the
+//  user picked by its label, the prompt is for any disk with no ID.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -77,7 +78,7 @@ public:
     static std::string  GetPromptText (const std::string & label);
 
 private:
-    static bool  IsPromptNeeded (const DiskCheckResult & result);
+    bool  IsPromptNeeded (const DiskCheckResult & result) const;
 
     KnownDisk  m_lastDisk;
     DiskId     m_id       = {};

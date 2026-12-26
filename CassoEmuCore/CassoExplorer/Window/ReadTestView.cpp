@@ -126,7 +126,7 @@ DiskPicture::CellList ReadTestView::MakeCells (const ReadTestData & data, const 
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DiskPicture * ReadTestView::CreatePicture (DxuiScrollPanel & panel, const ReadTestData & data, const std::vector<Byte> & common)
+DiskPicture * ReadTestView::CreatePicture (IDriveTestHost & host, DxuiScrollPanel & panel, const ReadTestData & data, const std::vector<Byte> & common)
 {
     DiskPicture                   * picture = panel.CreateChild<DiskPicture>();
     ErrorPattern                    pattern = ErrorPattern::Find (data);
@@ -157,9 +157,32 @@ DiskPicture * ReadTestView::CreatePicture (DxuiScrollPanel & panel, const ReadTe
     picture->SetAreas   (areas);
     picture->SetCells   (MakeCells (data, nullptr, common, -1));
     picture->SetText    ([data] (int track, int sector) { return ReadTestVerdict::GetSectorText (data, track, sector); });
-    picture->GetTips().SetHost (m_host.GetPopupHost(), &panel);
+    picture->GetTips().SetHost (host.GetPopupHost(), &panel);
 
     return picture;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadTestView::CreateLegend
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiskPictureLegend * ReadTestView::CreateLegend (DxuiScrollPanel & panel)
+{
+    DiskPictureLegend  * legend = panel.CreateChild<DiskPictureLegend>();
+
+
+
+    legend->SetPalette (&ReadTestView::GetPalette);
+    legend->SetItems   ({ { DiskPictureMark::Good, L"Good" }, { DiskPictureMark::Weak, L"Weak, read after a retry" },
+                            { DiskPictureMark::Bad, L"Unreadable" }, { DiskPictureMark::Empty, L"Not read" } });
+
+    return legend;
 }
 
 
@@ -176,10 +199,7 @@ DiskPicture * ReadTestView::CreatePicture (DxuiScrollPanel & panel, const ReadTe
 
 void ReadTestView::CreateBelow (DxuiScrollPanel & panel)
 {
-    m_legend = panel.CreateChild<DiskPictureLegend>();
-    m_legend->SetPalette (&ReadTestView::GetPalette);
-    m_legend->SetItems   ({ { DiskPictureMark::Good, L"Good" }, { DiskPictureMark::Weak, L"Weak, read after a retry" },
-                            { DiskPictureMark::Bad, L"Unreadable" }, { DiskPictureMark::Empty, L"Not read" } });
+    m_legend = CreateLegend (panel);
 
     m_grid = panel.CreateChild<DxuiButton> (L"Show as grid");
     m_grid->SetOnClick ([this]() { ToggleGrid(); });
@@ -224,7 +244,7 @@ void ReadTestView::CreateRunning (DxuiScrollPanel & panel)
 {
     Clear();
 
-    m_pictures[0] = CreatePicture (panel, ReadTestData(), {});
+    m_pictures[0] = CreatePicture (m_host, panel, ReadTestData(), {});
 
     CreateBelow (panel);
     CreateText  (panel, L"", L"", L"");
@@ -251,7 +271,7 @@ void ReadTestView::CreateResult (DxuiScrollPanel & panel, const ReadTestData & d
     Clear();
 
     m_data        = data;
-    m_pictures[0] = CreatePicture (panel, data, {});
+    m_pictures[0] = CreatePicture (m_host, panel, data, {});
 
     CreateBelow (panel);
     CreateText  (panel, ReadTestVerdict::GetHeading (data), ReadTestVerdict::GetDetail (data), ReadTestVerdict::GetNextStep (data));
@@ -299,7 +319,7 @@ void ReadTestView::CreateComparison (DxuiScrollPanel & panel, const Side & first
         m_captions[index] = panel.CreateChild<DxuiLabel>();
         m_captions[index]->SetText (std::format (L"{}: {} unreadable", side->label, counts.unreadable) + (counts.weak > 0 ? std::format (L", {} weak", counts.weak) : L""));
 
-        m_pictures[index] = CreatePicture (panel, side->data, common);
+        m_pictures[index] = CreatePicture (m_host, panel, side->data, common);
         index++;
     }
 

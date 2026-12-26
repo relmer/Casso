@@ -40,6 +40,8 @@ DriveTestWindow::DriveTestWindow (ExplorerContext & context, IFileSystem & fs, c
       m_computerPage (m_host, m_services),
       m_drivePage    (m_host, m_services),
       m_runPage      (m_host, m_services),
+      m_diskPage     (m_host, m_services),
+      m_chooser      (context, m_host, m_services, [this]() { RefreshTree (true); Animate(); }),
       m_editor       (context, *this, m_services,
                       [this] (const std::wstring & nodeId) { SelectNode (nodeId); },
                       [this] (const std::wstring & nodeId) { OnTreeChanged (nodeId); })
@@ -51,6 +53,9 @@ DriveTestWindow::DriveTestWindow (ExplorerContext & context, IFileSystem & fs, c
     m_services.exportReport = [this] (const std::string & driveId, const std::string & runId) { ExportReport (driveId, runId); };
     m_services.getRunState = [this] (const std::string & driveId) { return GetRunState (driveId); };
     m_services.openVerify  = [this] (const std::string & driveId) { OpenTest (driveId, DriveAction::FormatAndVerify); };
+    m_services.chooseDisk  = [this] (const std::string & runId) { return m_chooser.Choose (runId); };
+    m_services.setDisk     = [this] (const std::string & runId, const DiskChoice & choice) { return m_chooser.Apply (runId, choice); };
+    m_services.openReadTest = [this] (const std::string & driveId, const std::string & diskId) { OpenReadTest (driveId, diskId); };
     m_services.getNow      = []()
     {
         SYSTEMTIME  utc = {};
@@ -182,6 +187,9 @@ void DriveTestWindow::OnCreate()
     m_computerPage.Create();
     m_drivePage.Create();
     m_runPage.Create();
+    m_diskPage.Create();
+
+    m_readPage.SetServices (m_services);
 
     m_drivePage.SetOnAction ([this] (DriveAction action) { OpenTest (m_drivePage.GetDriveId(), action); });
 
@@ -269,6 +277,8 @@ void DriveTestWindow::Sync (const std::vector<DriveTestLinkInfo> & links)
         {
             m_runPage.UpdateState();
         }
+
+        m_diskPage.Refresh();
 
         Animate();
     }
@@ -573,8 +583,7 @@ void DriveTestWindow::RecordRun (const std::string & link, DriveTestKind kind, c
         RefreshTree (true);
     }
 
-    m_drivePage.Refresh();
-    m_runPage.UpdateState();
+    RefreshPages();
 
     ShowDiagnosis (link, driveId);
 
@@ -672,6 +681,7 @@ IDriveTestPane * DriveTestWindow::GetCurrentPane()
         case View::Suite:     pane = &m_suitePage;    break;
         case View::CrossCheck: pane = &m_crossPage;   break;
         case View::ReadTest:  pane = &m_readPage;     break;
+        case View::Disk:      pane = &m_diskPage;     break;
         case View::None:      break;
     }
 
@@ -697,6 +707,7 @@ void DriveTestWindow::HideAllPages()
     m_computerPage.Hide();
     m_drivePage.Hide();
     m_runPage.Hide();
+    m_diskPage.Hide();
 
     m_back->SetVisible  (false);
     m_title->SetVisible (false);
@@ -745,37 +756,36 @@ void DriveTestWindow::SelectNode (const std::wstring & nodeId)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DriveTestWindow::ExpandAncestors
+//  DriveTestWindow::RefreshPages
 //
-//  A drive is under its computer or the Not attached group, and a run under
-//  its drive.
+//  Updates the open page after a test starts or ends, or its run is saved.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::RefreshPages()
+{
+    m_drivePage.Refresh();
+    m_runPage.UpdateState();
+    m_diskPage.Refresh();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::ExpandAncestors
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DriveTestWindow::ExpandAncestors (const DriveTestSelection & selection)
 {
-    std::vector<std::wstring>  ancestors;
-    const Drive              * drive = nullptr;
-    int                        row   = -1;
+    int  row = -1;
 
 
 
-    if (selection.kind == DriveTestNodeKind::Drive || selection.kind == DriveTestNodeKind::Run)
-    {
-        drive = m_store.FindDrive (selection.driveId);
-
-        if (drive != nullptr)
-        {
-            ancestors.push_back ((drive->computerId.empty()) ? std::wstring (DriveTestTreeModel::kNotAttachedId) : DriveTestTreeModel::MakeComputerNodeId (drive->computerId));
-        }
-
-        if (selection.kind == DriveTestNodeKind::Run)
-        {
-            ancestors.push_back (DriveTestTreeModel::MakeDriveNodeId (selection.driveId));
-        }
-    }
-
-    for (const std::wstring & id : ancestors)
+    for (const std::wstring & id : DriveTestTreeModel::ListAncestors (m_store.GetCatalog(), selection))
     {
         row = m_tree->FindRowById (id);
 
@@ -794,7 +804,7 @@ void DriveTestWindow::ExpandAncestors (const DriveTestSelection & selection)
 //
 //  DriveTestWindow::ShowNode
 //
-//  The page of the node, and no page for the Not attached group. A drive whose
+//  The page of the node, and no page for the Not attached or Disks group. A drive whose
 //  test is running has the test's page, with Back to the drive's page. When
 //  the keyboard is in a page, it moves to the new page.
 //
@@ -836,6 +846,14 @@ void DriveTestWindow::ShowNode (const std::wstring & nodeId)
             case DriveTestNodeKind::Run:
                 m_runPage.Open (selection.driveId, selection.runId);
                 m_view = View::Run;
+                break;
+
+            case DriveTestNodeKind::Disk:
+            case DriveTestNodeKind::DiskSide:
+            case DriveTestNodeKind::DiskComputer:
+            case DriveTestNodeKind::DiskDrive:
+                m_diskPage.Open (selection);
+                m_view = View::Disk;
                 break;
 
             default:
@@ -1233,11 +1251,11 @@ void DriveTestWindow::StartCrossCheck (const std::string & computerId)
 //  DriveTestWindow::OpenReadTest
 //
 //  The read test's page for a drive, or the page of the read test that runs on
-//  it.
+//  it. Back returns to the page that opened it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DriveTestWindow::OpenReadTest (const std::string & driveId)
+void DriveTestWindow::OpenReadTest (const std::string & driveId, const std::string & diskId)
 {
     ReadTestDrives::DriveRef  drive;
     CassoLinkSession        * session = nullptr;
@@ -1264,7 +1282,7 @@ void DriveTestWindow::OpenReadTest (const std::string & driveId)
     m_back->SetVisible  (true);
     m_title->SetVisible (true);
 
-    m_readPage.Open (drive);
+    m_readPage.Open (drive, diskId);
 
     m_zone = Zone::Page;
 
@@ -1281,7 +1299,8 @@ void DriveTestWindow::OpenReadTest (const std::string & driveId)
 //
 //  DriveTestWindow::RecordReadTest
 //
-//  A read test that ended is saved under its drive, and the tree lists it.
+//  A read test that ended is saved under its drive, and the tree lists it. A
+//  disk with no ID on it is the one the test was opened for, if any.
 //  Returns the saved run's id. A run that can't be saved is reported in a
 //  message box.
 //
@@ -1298,12 +1317,17 @@ std::string DriveTestWindow::RecordReadTest (const std::string & link, ReadTestR
     hr = run.BuildRun (m_services.getNow(), saved);
     CHR (hr);
 
+    if (saved.diskId.empty() && !m_readPage.GetDiskId().empty())
+    {
+        saved.diskId       = m_readPage.GetDiskId();
+        saved.isDiskPicked = true;
+    }
+
     hr = m_recorder.RecordRun (link, run.GetDrive().number, saved, driveId);
     CHR (hr);
 
     RefreshTree (true);
-    m_drivePage.Refresh();
-    m_runPage.UpdateState();
+    RefreshPages();
     Animate();
 
 Error:
@@ -1357,8 +1381,7 @@ void DriveTestWindow::RecordSuite (const std::string & link, DriveSuiteRun & run
 
     RefreshTree (true);
 
-    m_drivePage.Refresh();
-    m_runPage.UpdateState();
+    RefreshPages();
 
     if (m_queue.IsActive())
     {
@@ -1416,8 +1439,7 @@ void DriveTestWindow::RecordCrossCheck (const std::string & link, CrossCheckRun 
 
     RefreshTree (true);
 
-    m_drivePage.Refresh();
-    m_runPage.UpdateState();
+    RefreshPages();
 
     Animate();
 
@@ -1595,6 +1617,7 @@ void DriveTestWindow::Layout (const RECT & boundsPx, const DxuiDpiScaler & scale
     m_computerPage.Layout (below);
     m_drivePage.Layout (below);
     m_runPage.Layout (below);
+    m_diskPage.Layout (below);
     m_testPage.Layout (below);
     m_suitePage.Layout (below);
     m_crossPage.Layout (below);

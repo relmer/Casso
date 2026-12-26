@@ -4,6 +4,7 @@
 #include "CassoExplorer/Model/DriveRunBuilder.h"
 #include "CassoExplorer/Model/DriveTestConnections.h"
 #include "CassoLink/Diagnostics/DiagnosticStore.h"
+#include "CassoLink/Diagnostics/DiskDiagnosisText.h"
 
 
 
@@ -129,19 +130,27 @@ Error:
 //  DriveRunRecorder::AddDisk
 //
 //  The label is "Scratch disk" and the first number no disk has. The user
-//  can rename the disk.
+//  can rename the disk. A disk the user picked by its label has its ID on it
+//  when a run has read it or written it there.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT DriveRunRecorder::AddDisk (const DiagnosticRun & run)
 {
     HRESULT      hr      = S_OK;
+    TestDisk   * disk    = m_store.FindDisk (run.diskId);
     std::string  label;
     int          number  = 0;
-    bool         isNew   = !run.diskId.empty() && m_store.FindDisk (run.diskId) == nullptr;
+    bool         isNew   = !run.diskId.empty() && disk == nullptr;
     bool         isTaken = true;
 
 
+
+    if (disk != nullptr && disk->isByName && !run.isDiskPicked)
+    {
+        hr = m_store.SetDiskWritten (run.diskId);
+        CHR (hr);
+    }
 
     BAIL_OUT_IF (!isNew, S_OK);
 
@@ -201,7 +210,7 @@ KnownDisk DriveRunRecorder::FindLastDisk (const std::string & link, int driveNum
     known = m_store.FindDisk (requested);
     disk  = (known != nullptr) ? known : disk;
 
-    return (disk != nullptr) ? KnownDisk { disk->id, disk->label } : KnownDisk();
+    return (disk != nullptr) ? KnownDisk { disk->id, DiskDiagnosisText::GetDiskLabel (*disk), disk->isByName } : KnownDisk();
 }
 
 

@@ -17,7 +17,8 @@
 //  The computers, drives, and disks in <root>/Diagnostics/Catalog.json, and
 //  one .cassodiag file for each run under <root>/Diagnostics/Runs/<drive id>/.
 //  Changes to the catalog are made in memory and written by Save. A run is
-//  written when it is saved.
+//  written when it is saved. A run that is read has the id of its disk's entry
+//  in the catalog, for a disk with more than one ID.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -49,6 +50,20 @@ public:
     HRESULT      DeleteDrive    (const std::string & id);
 
     HRESULT      AddDisk        (const std::string & id, const std::string & label, bool isReference);
+
+    //  A disk with no ID on it yet, and the entry for a disk's other side. id
+    //  is a new one.
+    HRESULT      AddDiskByName  (const std::string & id, const std::string & label, DiskSide side);
+    HRESULT      AddOtherSide   (const std::string & diskId, const std::string & id);
+
+    //  The entry's ID has been written on the disk.
+    HRESULT      SetDiskWritten (const std::string & id);
+
+    //  Two entries that are one side of one disk: `fromId` is removed, and the
+    //  runs that have it are runs of `intoId`.
+    HRESULT      MergeDisk      (const std::string & fromId, const std::string & intoId);
+
+    //  Renaming and deleting a disk are for both of its sides.
     HRESULT      RenameDisk     (const std::string & id, const std::string & label);
     HRESULT      DeleteDisk     (const std::string & id);
 
@@ -72,6 +87,9 @@ public:
 private:
     static constexpr HRESULT  kBadFile  = HRESULT_FROM_WIN32 (ERROR_INVALID_DATA);
     static constexpr HRESULT  kNotFound = HRESULT_FROM_WIN32 (ERROR_NOT_FOUND);
+    static constexpr HRESULT  kNotValid = HRESULT_FROM_WIN32 (ERROR_INVALID_OPERATION);
+
+    static constexpr const char  * kSideB = "B";
 
     static bool  TryParseDriveKind    (const std::string & name, DriveKind & outKind);
     static bool  TryParsePositionKind (const std::string & name, DrivePositionKind & outKind);
@@ -87,6 +105,8 @@ private:
     static HRESULT  ParseDrive    (const JsonValue & json, Drive & outDrive);
     static HRESULT  ParseDisk     (const JsonValue & json, TestDisk & outDisk);
     static HRESULT  ParsePosition (const JsonValue & json, DrivePosition & outPosition);
+
+    static void  RepairSides (DiagnosticCatalogData & catalog);
 
     static std::string  TakeId (DiagnosticCatalogData & catalog, const char * prefix);
 

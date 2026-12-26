@@ -1,0 +1,92 @@
+#pragma once
+
+#include "Pch.h"
+
+#include "CassoExplorer/Model/DiskPageModel.h"
+#include "CassoExplorer/Model/ReadTestDrives.h"
+#include "CassoExplorer/Window/DriveTestFormPane.h"
+#include "CassoExplorer/Window/DriveTestServices.h"
+
+class DiskFileList;
+class DiskPicture;
+class DiskPictureLegend;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TestDiskPage
+//
+//  The page of a disk, for one side of it: a header with its name, which is renamed
+//  in place, the picture of the latest read in each drive, the verdict over all of
+//  them, the affected files, the other side's health, and the tests that wrote on
+//  the disk. Read test opens the read test for this disk, in the drive that is
+//  picked when more than one is connected.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class TestDiskPage : public DriveTestFormPane
+{
+public:
+    static constexpr int                kPictureGapDip = 24;
+    static constexpr int                kColumns       = 2;
+    static constexpr int                kDriveWidthDip = 220;
+    static constexpr int                kButtonGapDip  = 8;
+    static constexpr int                kDotDip        = 20;
+    static constexpr const wchar_t    * kReadText      = L"Read test";
+
+    TestDiskPage (IDriveTestHost & host, DriveTestServices & services);
+
+    void  Open         (const DriveTestSelection & selection);
+    void  Refresh      ();
+    void  ApplyPending () override;
+
+    const DiskPageModel  & GetModel      () const { return m_model; }
+    DxuiButton           * GetReadButton () const { return m_read; }
+
+protected:
+    void  CreateControls () override;
+    void  PlaceControls  (int left, int right, int top) override;
+
+private:
+    struct WriteRow
+    {
+        DxuiStatusDot  * dot  = nullptr;
+        DxuiLabel      * text = nullptr;
+    };
+
+    void  CreatePictures ();
+    void  CreateActions  ();
+    void  CreateWrites   ();
+    int   PlacePictures  (int left, int right, int top);
+    int   PlaceActions   (int left, int right, int top);
+    int   PlaceText      (DxuiLabel * label, int left, int right, int top);
+    void  ToggleGrid     ();
+    void  Rename         (const std::wstring & label);
+    bool  CanRead        (const std::string & driveId) const;
+
+    DriveTestServices                      & m_services;
+    DiskPageModel                            m_model;
+    DriveTestSelection                       m_selection;
+    std::vector<ReadTestDrives::DriveRef>    m_drives;
+    size_t                                   m_drive      = 0;
+    std::string                              m_pendingId;
+    std::vector<DiskPicture *>               m_pictures;
+    std::vector<DxuiLabel *>                 m_captions;
+    std::vector<WriteRow>                    m_writes;
+    DiskPictureLegend                      * m_legend     = nullptr;
+    DiskFileList                           * m_files      = nullptr;
+    DxuiButton                             * m_grid       = nullptr;
+    DxuiButton                             * m_read       = nullptr;
+    DxuiComboBox                           * m_driveBox   = nullptr;
+    DxuiLabel                              * m_driveLabel = nullptr;
+    DxuiLabel                              * m_noDrive    = nullptr;
+    DxuiLabel                              * m_heading    = nullptr;
+    DxuiLabel                              * m_detail     = nullptr;
+    DxuiLabel                              * m_next       = nullptr;
+    DxuiLabel                              * m_older      = nullptr;
+    DxuiLabel                              * m_otherSide  = nullptr;
+    DxuiLabel                              * m_writesHead = nullptr;
+};

@@ -50,6 +50,9 @@ public:
     static std::string  GetDiskLabel  (const DiagnosticCatalogData & catalog, const std::string & diskId);
     static std::string  GetDriveLabel (const DiagnosticCatalogData & catalog, const std::string & driveId);
 
+    //  The label, with the side for a disk that has two sides and for side B.
+    static std::string  GetDiskLabel  (const TestDisk & disk);
+
 private:
     static constexpr size_t  kMaxTracks = 6;
 

@@ -7,6 +7,8 @@
 #include "CassoExplorer/Model/DriveTestConnections.h"
 #include "CassoExplorer/Model/DriveTestTreeModel.h"
 #include "CassoExplorer/Window/ComputerPage.h"
+#include "CassoExplorer/Window/DiskChooser.h"
+#include "CassoExplorer/Window/TestDiskPage.h"
 #include "CassoExplorer/Window/DrivePage.h"
 #include "CassoExplorer/Window/CrossCheckPage.h"
 #include "CassoExplorer/Window/DriveSuitePage.h"
@@ -32,7 +34,8 @@ struct ExplorerContext;
 //  The window for the drive test: a tree of computers, their drives, and the
 //  runs saved for each drive, and the page of what the tree has selected. A
 //  computer has its page of drives, a drive has its page of checks and tests,
-//  and a run has its results. A test the drive's page starts opens the
+//  a run has its results, and a disk has the results of every drive that tested
+//  it. A test the drive's page starts opens the
 //  drive's DriveTestPage in the page area, under a Back button.
 //
 //  A strip above the page has the Back button of a test at its left and the
@@ -67,10 +70,10 @@ struct ExplorerContext;
 class DriveTestWindow : public DxuiWindow
 {
 public:
-    static constexpr int   kWidthDip        = 1040;
+    static constexpr int   kWidthDip        = 1090;
     static constexpr int   kHeightDip       = 760;
-    static constexpr int   kMinWidthDip     = 800;
-    static constexpr int   kTreeWidthDip    = 280;
+    static constexpr int   kMinWidthDip     = 850;
+    static constexpr int   kTreeWidthDip    = 330;
     static constexpr int   kHeaderHeightDip = 44;
     static constexpr int   kHeaderGapDip    = 8;
     static constexpr float kTreeLeftPadDip  = 12.0f;
@@ -123,7 +126,7 @@ private:
     static constexpr WPARAM    kExportKey    = 'E';
 
     using       Zone = DriveTestZone;
-    enum class  View { None, Computer, Drive, Run, Test, Suite, CrossCheck, ReadTest };
+    enum class  View { None, Computer, Drive, Run, Test, Suite, CrossCheck, ReadTest, Disk };
 
     void                   Animate        ();
     static void  CALLBACK  OnTickTimer    (HWND hwnd, UINT message, UINT_PTR timerId, DWORD nowMs);
@@ -134,6 +137,7 @@ private:
     void  ShowNode         (const std::wstring & nodeId);
     void  SelectNode       (const std::wstring & nodeId);
     void  ExpandAncestors  (const DriveTestSelection & selection);
+    void  RefreshPages     ();
     void  HideAllPages     ();
     void  OpenTest         (const std::string & driveId, DriveAction action);
     void  OpenTestPage     (const Drive & drive, const std::string & link);
@@ -143,7 +147,7 @@ private:
     void  RunQueuedDrive   ();
     void  StartCrossCheck  (const std::string & computerId);
     void  RecordCrossCheck (const std::string & link, CrossCheckRun & run);
-    void  OpenReadTest     (const std::string & driveId);
+    void  OpenReadTest     (const std::string & driveId, const std::string & diskId = std::string());
     void  RecordSuite      (const std::string & link, DriveSuiteRun & run);
     void  GoBack           ();
     bool  HasBack          () const { return m_view == View::Test || m_view == View::Suite || m_view == View::CrossCheck || m_view == View::ReadTest; }
@@ -184,23 +188,25 @@ private:
         DriveTestWindow  & m_window;
     };
 
-    ExplorerContext      & m_context;
-    IFileSystem          & m_fs;
-    DiagnosticStore        m_store;
-    DriveTestConnections   m_connections;
-    DriveRunsByDrive       m_runs;
-    DriveTestServices      m_services;
-    DriveRunRecorder       m_recorder;
-    Host                   m_host           { *this };
-    DriveTestPage          m_testPage;
-    DriveSuitePage         m_suitePage;
-    CrossCheckPage         m_crossPage;
-    ReadTestPage           m_readPage;
-    DriveSuiteQueue        m_queue;
-    ComputerPage           m_computerPage;
-    DrivePage              m_drivePage;
-    RunPage                m_runPage;
-    DriveTestTreeEditor    m_editor;
+    ExplorerContext       & m_context;
+    IFileSystem           & m_fs;
+    DiagnosticStore         m_store;
+    DriveTestConnections    m_connections;
+    DriveRunsByDrive        m_runs;
+    DriveTestServices       m_services;
+    DriveRunRecorder        m_recorder;
+    Host                    m_host         { *this };
+    DriveTestPage           m_testPage;
+    DriveSuitePage          m_suitePage;
+    CrossCheckPage          m_crossPage;
+    ReadTestPage            m_readPage;
+    DriveSuiteQueue         m_queue;
+    ComputerPage            m_computerPage;
+    DrivePage               m_drivePage;
+    RunPage                 m_runPage;
+    TestDiskPage            m_diskPage;
+    DiskChooser             m_chooser;
+    DriveTestTreeEditor     m_editor;
 
     DxuiTreeView         * m_tree           = nullptr;
     DxuiButton           * m_back           = nullptr;

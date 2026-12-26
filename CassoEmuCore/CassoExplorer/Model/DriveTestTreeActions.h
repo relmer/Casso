@@ -21,6 +21,7 @@ enum class DriveTestTreeAction : Byte
 {
     Rename,
     MoveTo,
+    ChooseDisk,
     ExportReport,
     Delete
 };
@@ -88,6 +89,9 @@ struct DriveMoveTarget
 //  that computer that fits it, when no drive is there or a drive of the same
 //  kind is. A drive that was at the position is not attached afterward.
 //
+//  A disk can be renamed and deleted, both sides at a time, and its runs stay
+//  under their drives. The disk of a run can be chosen.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class DriveTestTreeActions
@@ -146,11 +150,13 @@ private:
     static void  AddEntry (std::vector<DriveTestMenuEntry> & entries, DriveTestTreeAction action, const wchar_t * label, const wchar_t * accelerator, bool isEnabled);
 
     static const Computer  * FindComputer          (const DiagnosticCatalogData & catalog, const std::string & id);
+    static const TestDisk  * FindDisk              (const DiagnosticCatalogData & catalog, const std::string & id);
     static const Drive     * FindDrive             (const DiagnosticCatalogData & catalog, const std::string & id);
     static const Drive     * FindDriveAt           (const DiagnosticCatalogData & catalog, const std::string & computerId, const DrivePosition & position);
     static bool              DoesFit               (const DiagnosticCatalogData & catalog, const Drive & drive, const Computer & computer, const DrivePosition & position);
     static std::wstring      GetNodeIdAfterLeaving (const DiagnosticCatalogData & catalog, const std::string & computerId);
     static size_t            CountDrives           (const DiagnosticCatalogData & catalog, const std::string & computerId, bool isBuiltIn);
+    static size_t            CountRuns             (const DiagnosticCatalogData & catalog, const DriveRunsByDrive & runs, const std::string & diskId);
     static std::wstring      Quote                 (const std::string & label);
     static std::wstring      QuoteOnOneLine        (const std::string & label);
 };

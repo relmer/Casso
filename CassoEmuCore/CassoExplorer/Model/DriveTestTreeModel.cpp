@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Model/DriveTestTreeModel.h"
+#include "CassoExplorer/Model/DiskTreeNodes.h"
 #include "CassoExplorer/Model/DriveTestConnections.h"
 #include "CassoExplorer/Model/DriveVerification.h"
 #include "CassoLink/Diagnostics/AlignmentTest.h"
@@ -34,8 +35,8 @@ static constexpr const wchar_t  * s_kMonthNames[] =
 //  DriveTestTreeModel::Build
 //
 //  Each computer in the catalog's order, with its drives by position, then
-//  the Not attached group, which is always the last row, when there are
-//  drives on no computer.
+//  the Not attached group, when there are drives on no computer, then the Disks
+//  group.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -73,6 +74,8 @@ std::vector<DxuiTreeNode> DriveTestTreeModel::Build (
 
         roots.push_back (std::move (notAttached));
     }
+
+    DiskTreeNodes::Append (catalog, runs, roots);
 
     return roots;
 }
@@ -343,6 +346,10 @@ bool DriveTestTreeModel::TryParseNodeId (const std::wstring & nodeId, DriveTestS
             isParsed          = true;
         }
     }
+    else
+    {
+        isParsed = DiskTreeNodes::TryParse (nodeId, selection);
+    }
 
     if (isParsed)
     {
@@ -350,6 +357,44 @@ bool DriveTestTreeModel::TryParseNodeId (const std::wstring & nodeId, DriveTestS
     }
 
     return isParsed;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeModel::ListAncestors
+//
+//  A drive is under its computer or the Not attached group, and a run under its
+//  drive.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> DriveTestTreeModel::ListAncestors (const DiagnosticCatalogData & catalog, const DriveTestSelection & selection)
+{
+    std::vector<std::wstring>  ancestors;
+    auto                       drive = std::find_if (catalog.drives.begin(), catalog.drives.end(), [&selection] (const Drive & each) { return each.id == selection.driveId; });
+
+
+
+    if (!selection.diskId.empty())
+    {
+        return DiskTreeNodes::ListAncestors (catalog, selection);
+    }
+
+    if (drive != catalog.drives.end())
+    {
+        ancestors.push_back (drive->computerId.empty() ? std::wstring (kNotAttachedId) : MakeComputerNodeId (drive->computerId));
+    }
+
+    if (selection.kind == DriveTestNodeKind::Run)
+    {
+        ancestors.push_back (MakeDriveNodeId (selection.driveId));
+    }
+
+    return ancestors;
 }
 
 

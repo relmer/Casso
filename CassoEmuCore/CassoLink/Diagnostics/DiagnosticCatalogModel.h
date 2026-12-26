@@ -122,9 +122,32 @@ struct Drive
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskSide
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class DiskSide : Byte
+{
+    A,
+    B
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TestDisk
 //
-//  id is the disk's 16 bytes as 32 hex digits.
+//  One side of a disk. id is 16 bytes as 32 hex digits, which format and
+//  verify writes on that side. A disk that has two sides in the catalog has
+//  an entry for each, with the same label, and otherSideId is the other one's.
+//
+//  isByName is true for a disk the user picked by its label, whose ID isn't on
+//  it yet. Formatting it as the same disk writes the ID. A disk that was
+//  formatted with another ID before it was picked has that ID in writtenIds,
+//  and a run with it is a run of this disk.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -135,6 +158,14 @@ struct TestDisk
     std::string  id;
     std::string  label;
     bool         isReference = false;
+    DiskSide     side        = DiskSide::A;
+    std::string  otherSideId;
+    bool         isByName    = false;
+
+    std::vector<std::string>  writtenIds;
+
+    //  True for the one entry of a disk that is in a list of disks.
+    bool  IsFirstSide () const { return side == DiskSide::A || otherSideId.empty(); }
 };
 
 
@@ -162,20 +193,23 @@ enum class DiagnosticRunKind : Byte
 //  DiagnosticRun
 //
 //  One saved run: a single test or the suite. reports has the results of each
-//  test in it. diskId is empty when the disk has no ID.
+//  test in it. diskId is empty when the disk has no ID and the user hasn't
+//  picked one. isDiskPicked is true when the user picked the disk, and false
+//  when its ID was read from it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 struct DiagnosticRun
 {
-    std::string                   id;
-    DiagnosticRunKind             kind       = DiagnosticRunKind::Test;
-    std::string                   timestamp;
-    std::string                   computerId;
-    std::string                   driveId;
-    std::string                   diskId;
-    DiagnosticStatus              status     = DiagnosticStatus::Running;
-    std::vector<DiagnosticReport> reports;
+    std::string                    id;
+    DiagnosticRunKind              kind         = DiagnosticRunKind::Test;
+    std::string                    timestamp;
+    std::string                    computerId;
+    std::string                    driveId;
+    std::string                    diskId;
+    DiagnosticStatus               status       = DiagnosticStatus::Running;
+    std::vector<DiagnosticReport>  reports;
+    bool                           isDiskPicked = false;
 };
 
 
