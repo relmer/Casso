@@ -229,6 +229,7 @@
     <ClCompile Include="CassoLinkWin32SeamTests.cpp" />
     <ClCompile Include="HostFirewallTests.cpp" />
     <ClCompile Include="GuestVisibleKermitTests.cpp" />
+    <ClCompile Include="GuestVisibleNibWriteTests.cpp" />
     <ClCompile Include="GuestVisiblePascalTests.cpp" />
     <ClCompile Include="..\UnitTest\ModuleSetup.cpp" />
     <ClCompile Include="..\UnitTest\EhmTestHelper.cpp" />

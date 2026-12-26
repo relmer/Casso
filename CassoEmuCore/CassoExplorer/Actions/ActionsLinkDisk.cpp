@@ -54,7 +54,7 @@ ActionsTypes::Outcome ActionsLinkDisk::SaveLinkToDisk (const std::string & link,
     ActionsTypes::Outcome               outcome;
     std::vector<Byte>                   disk;
     std::shared_ptr<ILinkImageSource>   image;
-    LinkShimOptions                     options = CassoLinkShimBuilder::MakeShimOptions (CassoLinkShimBuilder::GetPcName(), FindLinkSettings (link));
+    LinkShimOptions                     options = CassoLinkShimBuilder::MakeShimOptions (CassoLinkShimBuilder::GetPcName(), m_browser.GetLinks()->GetDiskSettings (link));
     std::vector<CassoLinkBlockDevice>   devices = m_browser.GetLinks()->GetBlockDevices (link);
     size_t                              index   = (size_t) (drive - CassoLinkBlockDevices::kFirstDrive);
     HRESULT                             hr      = S_OK;
@@ -475,7 +475,7 @@ ActionsTypes::Outcome ActionsLinkDisk::SaveLinkProDosToDisk (const std::string &
         blocks = devices[index].blocks;
     }
 
-    outcome = MakeLinkProDosDisk (usersDisk, FindLinkSettings (link), blocks, disk);
+    outcome = MakeLinkProDosDisk (usersDisk, m_browser.GetLinks()->GetDiskSettings (link), blocks, disk);
 
     if (!outcome.Succeeded())
     {
@@ -498,35 +498,6 @@ ActionsTypes::Outcome ActionsLinkDisk::SaveLinkProDosToDisk (const std::string &
     ActionsAppleDrive::SubmitWrite (*m_browser.GetLinks(), link, drive, [drive, image] (CassoLinkSession & session) { return session.WriteDisk (drive, image); }, outcome, std::move (onNoDisk));
 
     return outcome;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ActionsLinkDisk::FindLinkSettings
-//
-//  The connection's settings by its name; the defaults when there's none.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-CassoLinkSettings ActionsLinkDisk::FindLinkSettings (const std::string & link) const
-{
-    CassoLinkSettings  found;
-
-
-
-    for (const CassoLinkSettings & settings : m_browser.GetLinks()->GetLinks())
-    {
-        if (settings.name == link)
-        {
-            found = settings;
-        }
-    }
-
-    return found;
 }
 
 
@@ -675,7 +646,7 @@ ActionsTypes::Outcome ActionsLinkDisk::SaveLinkSosDisk (const std::wstring & use
 ActionsTypes::Outcome ActionsLinkDisk::SaveLinkSosToDisk (const std::string & link, int drive, const std::wstring & usersDisk, std::function<void()> onNoDisk)
 {
     std::vector<Byte>                   disk;
-    ActionsTypes::Outcome               outcome = MakeLinkSosDisk (usersDisk, FindLinkSettings (link), disk);
+    ActionsTypes::Outcome               outcome = MakeLinkSosDisk (usersDisk, m_browser.GetLinks()->GetDiskSettings (link), disk);
     std::shared_ptr<ILinkImageSource>   image;
 
 

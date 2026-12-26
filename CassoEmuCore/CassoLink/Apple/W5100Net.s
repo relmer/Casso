@@ -16,7 +16,7 @@
 ; and good. The first stage has these in the zero page. The installer runs
 ; under BASIC.SYSTEM, so there they are in the installer itself.
 ;
-; To set up a card: w5chip, then dhcp for an address from DHCP, then w5addr,
+; To set up a card: w5chip, then dhcp when isaddr sets Z, then w5addr,
 ; w5listen and w5open. Each call of announce is one broadcast.
 ;
 ; NMOS 6502 code throughout.
@@ -378,6 +378,13 @@ anmac:  lda W5NET+NTMAC,x
         inx
         cpx #6
         bne anmac
+        rts
+
+; isaddr: Z set for an address of 0.0.0.0 in W5NET.
+isaddr: lda W5NET+NTADDR
+        ora W5NET+NTADDR+1
+        ora W5NET+NTADDR+2
+        ora W5NET+NTADDR+3
         rts
 
 ; dhcp: DISCOVER, then for an OFFER, REQUEST, and for an ACK, the address,
