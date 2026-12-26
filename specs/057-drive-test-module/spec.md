@@ -620,21 +620,23 @@ gave the disk, whichever drive each test ran on.
 
 The tree has a Disks group below the computers. It lists every disk in the
 catalog, including the scratch disks that format and verify has given an ID.
-A disk lists its runs from every drive, and each run is also listed under its
-drive. A disk that Casso Explorer has formatted is recognized by the ID on it.
+A disk has its sides under it, a side the computers it was tested on, a
+computer the drives, and a drive the runs. The computer level separates
+the built-in drives of two //c computers. The group is open down to the drives. Each run is also listed under its drive in the computers above.
+A disk that Casso Explorer has formatted is recognized by the ID on it.
 A disk with data has no ID, and a read test can't write one, so the user
 chooses the disk by name on the results page: a new name, or a disk already in
 the list. When the sectors of a new read match an earlier read, the page
 suggests that disk, and the user accepts it or chooses another.
 
-A floppy has two sides, and each side is tested separately. A disk in the tree
-has Side A and Side B under it once both have been tested.
+A floppy has two sides, and each side is tested separately. A side is always in
+the tree, including when only one has been tested.
 
 The user can also start from the disk. Its page has the picture from the latest
 read in each drive, one verdict over all of them, and a Read test button. When
 the user later runs format and verify on a disk they chose by name, the ID it
-writes is added to the same disk in the list, so the tests before and after
-the format stay together.
+writes is the disk's in the list, so the tests before and after the format stay
+together.
 
 **Why this priority**: The read test's verdict on a disk needs reads from more
 than one drive, and the health report's line about a later format is true only
@@ -650,8 +652,9 @@ under the same disk.
 **Acceptance Scenarios**:
 
 1. **Given** saved runs, **Then** the tree has a Disks group with every disk in
-   the catalog, and each disk lists its runs from every drive, newest first.
-   Each run is also listed under its drive.
+   the catalog, in the order disk, side, computer, drive, and run, newest run
+   first. The drives under a disk are closed until the user opens them. Each run
+   is also listed under its drive.
 2. **Given** a disk with an ID, **When** a read test of it ends, **Then** the run
    is under that disk with no question.
 3. **Given** a disk with no ID, **When** a read test of it ends, **Then** the
@@ -669,19 +672,22 @@ under the same disk.
    the latest picture from each drive side by side and one verdict over all of
    them: the disk, one of the drives, or undetermined.
 8. **Given** a disk chosen by name, **When** format and verify runs on it,
-   **Then** the ID the format writes is added to that disk, and later tests of
-   it are added to the disk with no question.
+   **Then** the format writes that disk's ID, and later tests of it are added to
+   the disk with no question.
 9. **Given** a format and verify in a drive whose last run was of a disk with a
    name and no ID, **Then** the "Same disk" or "Different disk" prompt of
    FR-050d is about that disk.
 10. **Given** a disk with one side tested, **When** the user chooses its other
-    side for a run, **Then** the disk has Side A and Side B in the tree, each
-    with its runs.
+    side for a run, **Then** the disk has both sides in the tree, each with its
+    computers, drives, and runs.
 11. **Given** a disk, **Then** the user can rename it, and can delete it. Its
     runs stay under their drives.
 12. **Given** a disk chosen by name that had unreadable sectors, **When** it
     later passes format and verify, **Then** the health report has the line of
     User Story 13's scenario 11.
+13. **Given** a disk that read with no errors, **When** the user chooses Read in
+    another drive, **Then** the second read runs and both pictures are compared.
+    The page doesn't suggest it.
 
 ---
 
@@ -966,8 +972,8 @@ under the same disk.
   undetermined.
 - **FR-061**: The results page MUST have Save image, with zeros in unreadable
   sectors and a count of them, from the data already read. After a stopped
-  test, the sectors that weren't read are counted apart from the unreadable
-  ones.
+  test, the message MUST call it a partial image, and MUST count the unread
+  sectors apart from the unreadable ones, with both written as zeros.
 
 **Read test graphics**
 
@@ -990,11 +996,13 @@ under the same disk.
 **Disks in the tree**
 
 - **FR-067**: The tree MUST have a Disks group below the computers, with every
-  disk in the catalog. A disk MUST list its runs from every drive, and each run
-  MUST also be listed under its drive. A run is saved once.
-- **FR-068**: A disk in the catalog MUST have a name and up to two sides. A side
-  MAY have the ID that format writes. A disk with no ID is known by its name
-  alone.
+  disk in the catalog. The levels under it MUST be disk, side, computer, drive,
+  and run. A disk's side MUST be in the tree when only one side was tested. The
+  group MUST be open down to the drives, with the runs closed. Each run MUST
+  also be listed under its drive. A run is saved once.
+- **FR-068**: A disk in the catalog MUST have a name and up to two sides. Each side
+  MUST have an ID. A disk chosen by name has nothing on it to recognize, so its
+  ID is made when it is added to the list, and a format writes it on the disk.
 - **FR-069**: When a read test ends on a disk with no ID, the results page MUST
   have a Disk line and a way to choose the disk: a new name, a disk in the
   list, or the other side of a disk in the list. The same choice MUST be on a
@@ -1007,16 +1015,18 @@ under the same disk.
   picture from each drive, one verdict over all its read tests, its writing
   tests' results, and a Read test button, with a choice of drive when more
   than one is connected.
-- **FR-072**: When format and verify writes an ID on a disk chosen by name, the
-  ID MUST be added to that disk's side. The prompt of FR-050d MUST include a
+- **FR-072**: Format and verify on a disk chosen by name MUST write the ID of that
+  disk's side. An ID already on the disk MUST be added to the side when the user
+  chooses the disk for one of its runs. The prompt of FR-050d MUST include a
   disk with a name and no ID.
 - **FR-073**: The user MUST be able to rename a disk and to delete one. Deleting
   a disk MUST NOT delete its runs.
 - **FR-074**: The health report's comparisons by disk ID (FR-050, FR-050c) and
   its line about a later format MUST treat the runs of one side of a disk as
   the same disk, with or without an ID.
-- **FR-075**: After a clean read, the read test page MUST NOT offer a read in
-  another drive.
+- **FR-075**: After a clean read, the read test page MUST have Read in another
+  drive as an ordinary button, and MUST NOT suggest it. A disk that every drive
+  reads with no errors has the verdict that all of them read it cleanly.
 
 **Raw capture**
 
@@ -1111,8 +1121,6 @@ under the same disk.
 - The pass thresholds of the stepper and alignment tests are set from runs on
   the owner's //c. The emulator's drive doesn't model a head that reads two
   neighboring positions at once, so it tests the logic and not the thresholds.
-- The speed bands of FR-029 are provisional until compared with Apple's
-  service figures.
 - The Apple reads through the controller's data latch, which delivers whole
   bytes. Recovery combines many reads of marginal bits. It can't restore a
   place with no signal, and it is not a flux-level tool.

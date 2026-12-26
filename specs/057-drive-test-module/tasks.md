@@ -233,7 +233,7 @@ are the new spec's. T053 and T054 run after Phase 20.
 ## Phase 20: Calibration and polish
 
 - [X] T119 Run the stepper and alignment tests on the owner's //c, set their thresholds from the results, and record them in research.md R14 and R18 (SC-008)
-- [ ] T120 Compare the speed bands with Apple's service figures and update FR-029 if they differ (R23)
+- [X] T120 Compare the speed bands with Apple's service figures and update FR-029 if they differ (R23)
 - [ ] T121 Tab through the tree and every page in each state, in the emulator (FR-015, SC-012)
 - [ ] T122 Run `scripts/CheckStyle.ps1 -Mode Tree`, and check the new modules cite only Apple's documentation and Sather for hardware facts (FR-013)
 - [ ] T123 Update quickstart.md, then run T053 and T054 against the new design
@@ -259,15 +259,15 @@ This phase is next, before Phase 18.
 
 This phase is after T139 and before Phase 19.
 
-- [ ] T140 [US14] Draw mockups of the Disks group in the tree, a disk's page with reads from two drives, and the disk choice on the read test's results page, and get the owner's approval of them and of their text before T143 (FR-067, FR-069, FR-071)
-- [ ] T141 [US14] Add sides and disks with no ID to `TestDisk` and `DiagnosticStore`, and read catalogs saved before this change, in `CassoEmuCore/CassoLink/Diagnostics/DiagnosticCatalogModel.h` and `DiagnosticStore.cpp` (FR-068, FR-073)
-- [ ] T142 [P] [US14] Add the checksum of each cleanly read sector to `ReadTestData`, and `DiskMatch`, which finds the catalog disk a run matches, in `CassoEmuCore/CassoLink/Diagnostics/DiskMatch.h` and `.cpp` (FR-070)
-- [ ] T143 [US14] Add the Disks group and its disk, side, and run nodes to `DriveTestTreeModel`, with rename and delete on the context menu (FR-067, FR-073)
-- [ ] T144 [US14] Add the Disk line and the disk choice to `ReadTestPage`, and the same choice to a run's context menu (FR-069, FR-070)
-- [ ] T145 [US14] Add the disk page: the name, the sides, the latest picture from each drive, the verdict over every read test, the writing tests, and Read test with the drive choice (FR-071)
-- [ ] T146 [US14] Add the ID that format writes to a disk chosen by name, and include such a disk in the "Same disk" prompt, in `DriveRunRecorder` (FR-072)
-- [ ] T147 [US14] Group runs by disk side in `HealthReport` and `DiskDiagnosis`, and remove the read in another drive after a clean read (FR-074, FR-075)
-- [ ] T148 [P] [US14] Unit tests for the catalog, the match, the tree, the disk choice, the disk page's verdict, and the format of a disk chosen by name
+- [X] T140 [US14] Draw mockups of the Disks group in the tree, a disk's page with reads from two drives, and the disk choice on the read test's results page, and get the owner's approval of them and of their text before T143 (FR-067, FR-069, FR-071)
+- [X] T141 [US14] Add sides and disks with no ID to `TestDisk` and `DiagnosticStore`, and read catalogs saved before this change, in `CassoEmuCore/CassoLink/Diagnostics/DiagnosticCatalogModel.h` and `DiagnosticStore.cpp` (FR-068, FR-073)
+- [X] T142 [P] [US14] Add the checksum of each cleanly read sector to `ReadTestData`, and `DiskMatch`, which finds the catalog disk a run matches, in `CassoEmuCore/CassoLink/Diagnostics/DiskMatch.h` and `.cpp` (FR-070)
+- [X] T143 [US14] Add the Disks group and its disk, side, computer, drive, and run nodes to `DriveTestTreeModel`, with rename and delete on the context menu (FR-067, FR-073)
+- [X] T144 [US14] Add the Disk line and the disk choice to `ReadTestPage`, and the same choice to a run's context menu (FR-069, FR-070)
+- [X] T145 [US14] Add the disk page: the name, the sides, the latest picture from each drive, the verdict over every read test, the writing tests, and Read test with the drive choice (FR-071)
+- [X] T146 [US14] Add the ID that format writes to a disk chosen by name, and include such a disk in the "Same disk" prompt, in `DriveRunRecorder` (FR-072)
+- [X] T147 [US14] Group runs by disk side in `HealthReport` and `DiskDiagnosis`, and make the read in another drive an ordinary button with no suggestion after a clean read (FR-074, FR-075)
+- [X] T148 [P] [US14] Unit tests for the catalog, the match, the tree, the disk choice, the disk page's verdict, and the format of a disk chosen by name
 - [ ] T149 [US14] In the emulator, run the Independent Test by keyboard alone, and Tab through the disk page and the disk choice
 - [ ] T150 [US14] On the owner's //c, check SC-016
 

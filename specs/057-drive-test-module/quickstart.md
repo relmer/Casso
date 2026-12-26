@@ -4,8 +4,9 @@
 
 ```powershell
 scripts/Build.ps1
-scripts/RunTests.ps1 -Filter "DriveTest"
-scripts/RunTests.ps1 -Scenario -Filter "DriveTest"
+scripts/RunTests.ps1 -Filter "FullyQualifiedName~DriveTest|FullyQualifiedName~ReadTest|FullyQualifiedName~DiskTree|FullyQualifiedName~DiskCatalog"
+scripts/RunTests.ps1 -Filter "FullyQualifiedName~MachineTests&FullyQualifiedName~Diagnostics"
+scripts/RunTests.ps1 -Scenario -Filter "FullyQualifiedName~DriveSuite"
 ```
 
 The unit tests decode results bytes for each test, and cover the catalog, the
@@ -25,11 +26,19 @@ speed math, and the quarter-track findings. The scenario tests run
 ## By hand, in the emulator
 
 1. Start Casso with a //c and connect Casso Explorer over the serial link.
-2. Select the Apple in the CassoLink folder, then Drive test.
-3. Run each test on drive 1 with a scratch WOZ. Tab through every control.
+2. Right-click CassoLink in the folder tree, then choose Drive test.
+3. Run each test on drive 2 with a scratch image. Tab through every control.
+4. Run a read test on a disk that is nearly full, and choose a new name for the
+   disk on the results page. The disk is in the tree under Disks.
+5. Run the read test on it again. The page suggests that disk. Accept it, and
+   the disk has both runs.
+6. Select the disk, choose the other drive on its page, and run a read test. The
+   page has both pictures and one verdict.
 
 ## On real hardware
 
 On the owner's //c, run the speed test, format and verify a scratch disk, and
-scan a commercial disk. Compare the speed with an Applesauce reading if one is
+scan a commercial disk. Run a read test on a disk with data in both drives, and
+check that no write occurs and that both runs are under one disk. Compare the
+speed with an Applesauce reading if one is
 available (SC-001).

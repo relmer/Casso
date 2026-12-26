@@ -419,8 +419,11 @@ positions, disks) and one `.cassodiag` file a run under
 
 ## R23. Speed bands
 
-**Open**: Compare the 1% and 2% bands with Apple's service figures before
-T054 (T120).
+**Decision**: Yellow is the acceptable range in Apple's Disk ][ Technical
+Procedures: 26 either side of center on the D-Speed scale. One unit measured
+0.106 RPM in the emulator, so the range is 297.3 to 302.8 RPM. Green is 298.5
+to 301.5 RPM, inside that range. The first bands, 1% and 2%, were wider than
+Apple's limits.
 
 ## R24. The angle between two tracks
 
