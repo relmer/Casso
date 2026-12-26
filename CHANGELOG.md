@@ -70,14 +70,6 @@ Entries before versioning was introduced use dates only.
 
 - Draw video mode changes made partway down the screen. Split-screen
   programs had the whole screen in one mode.
-- Fix sectors going missing from a `.nib` file after DOS writes to the disk.
-- Fix the I/O ERROR when DOS 3.2 saves to a `.nib` disk.
-- Fix a `.nib` file being damaged by a Disk Inspector edit made after the
-  guest wrote to the same track.
-- Fix sectors going missing from a Trackstar `.app` disk after DOS writes to it.
-- Fix a copy-protected track in an `.app` file getting shorter each time it is
-  written and saved.
-- Fix the track length stored in a Trackstar `.app` file for an erased track.
 - Save writes between a disk's tracks, or past track 35, in a `.recovered.woz`
   file beside a `.dsk`, `.do`, `.po`, `.d13`, or `.nib`, or a 40-track `.app`.
   They used to be lost.
@@ -125,6 +117,32 @@ Entries before versioning was introduced use dates only.
 
 - Symbol files from `-g` no longer list the predefined `ERRORS`, `__65SC02__`
   and `__6502X__` symbols.
+
+## [1.35.1] - 2026-12-26
+
+### Fixed
+
+#### Casso
+
+- Fix the I/O ERROR when DOS 3.3 or DOS 3.2 saves to a `.nib` or `.nb2` disk.
+  Each write made the next sector on the track unreadable.
+- Fix sectors going missing from a `.nib` or `.nb2` file when it is saved.
+- Fix a `.nib` file being damaged by a Disk Inspector edit made after the
+  guest wrote to the same track.
+- Fix the I/O ERROR when DOS saves to a Trackstar `.app` disk, and sectors going
+  missing from the file when it is saved.
+- Fix a copy-protected track in an `.app` file getting shorter each time it is
+  written and saved.
+- Fix the track length stored in a Trackstar `.app` file for an erased track.
+
+#### Casso Explorer
+
+- Fix the CassoLink boot disk ignoring its static IP address on an Uthernet II.
+  It used DHCP instead. Now it uses DHCP only when no address is set.
+- Use DHCP on a CassoLink disk made for an Apple found on the network. Its
+  address at the time was put on the disk as a static one.
+- Label blocks "Boot block", "Data", or "Empty" in the Block Inspector when a
+  disk has no file system, instead of showing every block as free.
 
 ## [1.35.0] - 2026-12-25
 

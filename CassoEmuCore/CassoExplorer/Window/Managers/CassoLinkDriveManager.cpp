@@ -994,7 +994,7 @@ void CassoLinkDriveManager::SaveLinkDisk (const std::string & name)
 
     if (TryFindLink (name, settings))
     {
-        SaveLinkDisk (settings);
+        SaveLinkDisk (m_context.app.links->GetDiskSettings (name));
     }
 }
 

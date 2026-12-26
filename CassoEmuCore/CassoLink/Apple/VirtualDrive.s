@@ -1152,13 +1152,6 @@ wsport: lda #$BA                ; a colon
         clc
         rts
 
-; isaddr: Z set for an address of 0.0.0.0 in W5NET.
-isaddr: lda W5NET+NTADDR
-        ora W5NET+NTADDR+1
-        ora W5NET+NTADDR+2
-        ora W5NET+NTADDR+3
-        rts
-
 ; w5wait: socket 0 listening and socket 1 filled with announcements, one sent
 ; about every two seconds, for about ten seconds or until the PC connects.
 w5wait: jsr w5listen

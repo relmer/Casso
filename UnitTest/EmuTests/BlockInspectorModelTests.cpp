@@ -6,6 +6,8 @@
 #include "Devices/Disk/FilePath.h"
 #include "Devices/Disk/Inspector/Blocks/BlockInspectorModel.h"
 #include "Devices/Disk/Inspector/InspectorFormat.h"
+#include "Ui/DiskInspector/Blocks/BlockHeaderText.h"
+#include "Ui/DiskInspector/Blocks/BlockStripCells.h"
 #include "Machines/Apple2/Common/HfsWriter.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
@@ -104,6 +106,116 @@ public:
         model.GetFields (block, bytes, fields);
 
         return fields;
+    }
+
+
+    //  An 800K disk with a boot block, two blocks of code and no file system.
+    static vector<Byte> MakeBootDisk()
+    {
+        vector<Byte>  bytes (k800KBlocks * kBlockBytes, 0);
+
+
+
+        bytes[0]                   = 0x01;
+        bytes[1]                   = 0x86;
+        bytes[1 * kBlockBytes]     = 0x78;
+        bytes[3 * kBlockBytes - 1] = kFill;
+
+        return bytes;
+    }
+
+
+    TEST_METHOD (NoFileSystem_BlocksAreBootDataOrEmpty)
+    {
+        FakeDiskFileIo       io;
+        BlockInspectorModel  model;
+
+
+
+        Seed      (io, "boot.po", MakeBootDisk());
+        OpenModel (io, "boot.po", model);
+
+        Assert::IsTrue   (model.HasNoFileSystem());
+        Assert::AreEqual (L"Boot block", model.GetMapLabel (0));
+        Assert::AreEqual (L"Data",       model.GetMapLabel (1));
+        Assert::AreEqual (L"Data",       model.GetMapLabel (2), L"only the block's last byte isn't zero");
+        Assert::AreEqual (L"Empty",      model.GetMapLabel (3));
+        Assert::AreEqual (L"Empty",      model.GetMapLabel (k800KBlocks - 1));
+    }
+
+
+    TEST_METHOD (NoFileSystem_ABlockZeroThatDoesNotBootIsData)
+    {
+        FakeDiskFileIo       io;
+        BlockInspectorModel  model;
+        vector<Byte>         bytes = MakeBootDisk();
+
+
+
+        bytes[1] = 0;
+
+        Seed      (io, "data.po", bytes);
+        OpenModel (io, "data.po", model);
+
+        Assert::AreEqual (L"Data", model.GetMapLabel (0));
+    }
+
+
+    TEST_METHOD (NoFileSystem_TheHeaderAndBoxHaveNoFreeOrUsed)
+    {
+        FakeDiskFileIo       io;
+        BlockInspectorModel  model;
+        LPCWSTR              expected[] = { L"Boot block", L"Data", L"Data", L"Empty" };
+
+
+
+        Seed      (io, "boot.po", MakeBootDisk());
+        OpenModel (io, "boot.po", model);
+
+        for (uint32_t block = 0; block < std::size (expected); block++)
+        {
+            vector<BlockCapsule>  capsules = BlockHeaderText::BuildCapsules (model, block);
+            BlockBoxLabel         label    = BlockHeaderText::BuildBoxLabel (model, block, L"");
+
+            Assert::AreEqual ((size_t) 1, capsules.size());
+            Assert::AreEqual (std::wstring (expected[block]), capsules[0].text);
+            Assert::IsTrue   (label.full.ends_with (expected[block]));
+        }
+    }
+
+
+    TEST_METHOD (NoFileSystem_AStripRunHasBlocksOfOneKind)
+    {
+        FakeDiskFileIo       io;
+        BlockInspectorModel  model;
+
+
+
+        Seed      (io, "boot.po", MakeBootDisk());
+        OpenModel (io, "boot.po", model);
+
+        Assert::IsTrue   (BlockStripCells::FindLooseRun (model.GetVolumeMap (0), 0) == vector<uint32_t> ({ 0 }));
+        Assert::IsTrue   (BlockStripCells::FindLooseRun (model.GetVolumeMap (0), 2) == vector<uint32_t> ({ 1, 2 }));
+        Assert::AreEqual (k800KBlocks - 3, BlockStripCells::FindLooseRun (model.GetVolumeMap (0), 3).size());
+    }
+
+
+    TEST_METHOD (WithAFileSystem_AFreeBlockIsFree)
+    {
+        FakeDiskFileIo        io;
+        BlockInspectorModel   model;
+        vector<BlockCapsule>  capsules;
+
+
+
+        Seed      (io, "disk.po", MakeProDos());
+        OpenModel (io, "disk.po", model);
+
+        capsules = BlockHeaderText::BuildCapsules (model, k800KBlocks - 1);
+
+        Assert::IsFalse  (model.HasNoFileSystem());
+        Assert::IsTrue   (model.GetMapLabel (0) == nullptr);
+        Assert::AreEqual (std::wstring (L"Free"), capsules[0].text);
     }
 
 
