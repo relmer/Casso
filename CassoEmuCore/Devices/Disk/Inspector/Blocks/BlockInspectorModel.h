@@ -150,8 +150,13 @@ public:
     const vector<SectorRole>  & GetBlockRoles   () const { return m_blockRoles; }
     const vector<int64_t>     & GetBlockOwners  () const { return m_blockOwners; }
 
+    //  Whether the image is one run of blocks with no file system Casso
+    //  recognizes, so its blocks' roles are from their bytes.
+    bool     HasNoFileSystem () const { return m_volumes.size() == 1 && m_volumes[0]->map.fileSystem == BlockFileSystem::None; }
+
     //  "Driver descriptor" or "Partition map" for a block of an Apple
-    //  Partition Map, or null for any other block.
+    //  Partition Map, "Boot block", "Data" or "Empty" for a block of an
+    //  image with no file system, or null for any other block.
     LPCWSTR  GetMapLabel (uint32_t block) const;
 
     //  The field a link at `offset` of the current block leads to, stepped

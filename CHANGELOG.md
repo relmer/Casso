@@ -29,6 +29,8 @@ Entries before versioning was introduced use dates only.
   It used DHCP instead. Now it uses DHCP only when no address is set.
 - Use DHCP on a CassoLink disk made for an Apple found on the network. Its
   address at the time was put on the disk as a static one.
+- Label blocks "Boot block", "Data", or "Empty" in the Block Inspector when a
+  disk has no file system, instead of showing every block as free.
 
 ## [1.35.0] - 2026-12-25
 
