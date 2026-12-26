@@ -79,13 +79,16 @@ public:
 //  receiver is off or has no clock they stay in the queue, as they do for the
 //  6551.
 //
-//  A change of a modem input that write register 15 enables latches the modem
-//  bits of read register 0 until the reset external/status command.
+//  A change of a modem input that write register 15 enables latches the
+//  enabled modem bits of read register 0 until the reset external/status
+//  command.
 //
 //  Not emulated: the synchronous modes, whose registers are stored and read
 //  back only; the digital phase-locked loop; the zero count interrupt; and
 //  breaks received and parity and framing errors, which no attachment can
 //  cause.
+//
+//  Written from Zilog's SCC User's Manual (1992).
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -243,6 +246,8 @@ private:
     bool     IsReceiverOn            () const;
     bool     CanLoadTransmitter      () const;
     bool     IsReceiverLocked        () const;
+    Byte     GetSpecialErrors        () const;
+    void     ArmFirstRxInterrupt     ();
     void     TryLoadTransmitter      ();
     void     AdvanceTransmitter      (int64_t fixedCycles);
     void     FinishTransmit          (Byte sent);

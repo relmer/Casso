@@ -510,15 +510,89 @@ namespace Scc8530TestNs
             rig.Land ({ 0x04 });
             rig.chip.Read (kDataB);
             rig.chip.Read (kDataB);
-            Assert::IsTrue (rig.chip.IsInterrupting(), L"the overrun byte is at the front");
+            Assert::IsFalse (rig.chip.IsInterrupting(), L"the overrun byte isn't read yet");
 
             Assert::AreEqual<Byte> (0x04, rig.chip.Read (kDataB));
+            Assert::IsTrue (rig.chip.IsInterrupting());
             Assert::AreEqual<Byte> (0x04, rig.chip.Read (kDataB));
             Assert::IsTrue (rig.chip.GetChannelB().HasUnreadByte());
 
             rig.chip.Write (kCommandB, Scc8530Channel::kCommandErrorReset);
             Assert::IsFalse (rig.chip.GetChannelB().HasUnreadByte());
             Assert::IsFalse (rig.chip.IsInterrupting());
+        }
+
+
+        TEST_METHOD (WithSpecialConditionInterrupts_AnErrorResetBeforeTheReadLosesTheByte)
+        {
+            Rig  rig;
+
+
+
+            rig.Open (kCommandB, kMode16);
+            rig.Set  (kCommandB, 1, Scc8530Channel::kWr1RxIntSpecial);
+            rig.Land ({ 0x01, 0x02, 0x03, 0x04 });
+            rig.chip.Read (kDataB);
+            rig.chip.Read (kDataB);
+            Assert::IsTrue (rig.chip.GetChannelB().HasUnreadByte());
+
+            rig.chip.Write (kCommandB, Scc8530Channel::kCommandErrorReset);
+            Assert::IsFalse (rig.chip.GetChannelB().HasUnreadByte());
+        }
+
+
+        TEST_METHOD (WithAnInterruptOnEveryByte_ALatchedOverrunDoesNotInterrupt)
+        {
+            Rig  rig;
+
+
+
+            rig.Open (kCommandB, kMode16);
+            rig.Set  (kCommandB, 1, Scc8530Channel::kWr1RxIntAll);
+            rig.Set  (kCommandB, 9, Scc8530::kWr9MasterEnable);
+            rig.Land ({ 0x01, 0x02, 0x03, 0x04 });
+
+            for (size_t i = 0; i < Scc8530Channel::kFifoDepth; i++)
+            {
+                Assert::IsTrue (rig.chip.IsInterrupting());
+                rig.chip.Read (kDataB);
+            }
+
+            Assert::IsTrue  ((rig.Get (kCommandB, 1) & Scc8530Channel::kRr1Overrun) != 0, L"the overrun is latched");
+            Assert::IsFalse (rig.chip.IsInterrupting(), L"the FIFO is empty");
+        }
+
+
+        TEST_METHOD (AFirstCharacterInterrupt_ComesForAByteAlreadyReceived)
+        {
+            Rig  rig;
+
+
+
+            rig.Open (kCommandB, kMode16);
+            rig.Set  (kCommandB, 9, Scc8530::kWr9MasterEnable);
+            rig.Land ({ 0x01 });
+            Assert::IsFalse (rig.chip.IsInterrupting());
+
+            rig.Set (kCommandB, 1, Scc8530Channel::kWr1RxIntFirst);
+            Assert::IsTrue (rig.chip.IsInterrupting());
+        }
+
+
+        TEST_METHOD (AModemInputThatIsNotEnabled_IsCurrentWhileAnotherIsLatched)
+        {
+            Rig  rig;
+
+
+
+            rig.Set (kCommandB, 15, Scc8530Channel::kRr0Cts);
+            rig.chip.GetChannelB().SetModemInputs (false, true, true);
+            rig.Run (1);
+            rig.chip.GetChannelB().SetModemInputs (true, true, false);
+            rig.Run (1);
+
+            Assert::IsTrue ((rig.Get (kCommandB, 0) & Scc8530Channel::kRr0Cts) == 0, L"CTS is latched");
+            Assert::IsTrue ((rig.Get (kCommandB, 0) & Scc8530Channel::kRr0Dcd) == 0, L"DCD is the input's");
         }
 
 

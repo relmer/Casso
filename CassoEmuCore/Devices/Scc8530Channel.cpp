@@ -138,6 +138,7 @@ void Scc8530Channel::WriteRegister (int index, Byte value)
 {
     constexpr int  kFirstClockRegister = 11;
     constexpr int  kLastClockRegister  = 14;
+    bool           isNewRxMode         = index == 1 && ((m_wr[1] ^ value) & kWr1RxIntMask) != 0;
     bool           isFormat            = (index >= 3 && index <= 5) || (index >= kFirstClockRegister && index <= kLastClockRegister);
 
 
@@ -149,7 +150,12 @@ void Scc8530Channel::WriteRegister (int index, Byte value)
     case 1:
         m_txPending       = m_txPending && (value & kWr1TxInt) != 0;
         m_externalPending = m_externalPending && (value & kWr1ExternalInt) != 0;
-        m_isRxArmed       = m_isRxArmed || (value & kWr1RxIntMask) == kWr1RxIntFirst;
+
+        if (isNewRxMode)
+        {
+            ArmFirstRxInterrupt();
+        }
+
         break;
 
     case 5:
@@ -192,7 +198,7 @@ void Scc8530Channel::RunCommand (Byte command)
         break;
 
     case kCommandNextRxInt:
-        m_isRxArmed = true;
+        ArmFirstRxInterrupt();
         break;
 
     case kCommandResetTxInt:
@@ -279,20 +285,22 @@ Byte Scc8530Channel::ReadData()
 //
 //  Scc8530Channel::GetStatus
 //
-//  Read register 0. DCD and CTS are the latched values while a change is
-//  latched. The transmit underrun bit is set except in the synchronous modes.
+//  Read register 0. While a change is latched, DCD and CTS are the latched
+//  values if write register 15 enables them, and the current ones if not. The
+//  transmit underrun bit is set except in the synchronous modes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 Byte Scc8530Channel::GetStatus() const
 {
-    Byte  status = kRr0TxUnderrun;
+    Byte  status  = kRr0TxUnderrun;
+    Byte  latched = m_isLatched ? m_wr[15] : 0;
 
 
 
     status |= (m_fifoCount != 0) ? kRr0RxAvailable : 0;
     status |= m_txFull           ? 0               : kRr0TxEmpty;
-    status |= m_isLatched        ? m_latchedBits   : GetModemBits();
+    status |= (m_latchedBits & latched) | (GetModemBits() & (Byte) ~latched);
 
     return status;
 }
@@ -337,13 +345,28 @@ Byte Scc8530Channel::GetErrors() const
 
 bool Scc8530Channel::HasSpecialCondition() const
 {
+    return (GetErrors() & GetSpecialErrors()) != 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Scc8530Channel::GetSpecialErrors
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte Scc8530Channel::GetSpecialErrors() const
+{
     Byte  special = kRr1Overrun | kRr1Framing;
 
 
 
     special |= (m_wr[1] & kWr1ParitySpecial) ? kRr1Parity : 0;
 
-    return (GetErrors() & special) != 0;
+    return special;
 }
 
 
@@ -353,6 +376,10 @@ bool Scc8530Channel::HasSpecialCondition() const
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  Scc8530Channel::IsRxPending
+//
+//  With an interrupt on every byte, one is pending while the FIFO has a byte.
+//  In the other two modes a special condition's interrupt comes after its byte
+//  is read.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -365,15 +392,15 @@ bool Scc8530Channel::IsRxPending() const
     switch (m_wr[1] & kWr1RxIntMask)
     {
     case kWr1RxIntFirst:
-        isPending = m_isFirstRx || HasSpecialCondition();
+        isPending = m_isFirstRx || m_isTopRead;
         break;
 
     case kWr1RxIntAll:
-        isPending = m_fifoCount != 0 || HasSpecialCondition();
+        isPending = m_fifoCount != 0;
         break;
 
     case kWr1RxIntSpecial:
-        isPending = HasSpecialCondition();
+        isPending = m_isTopRead;
         break;
 
     default:
@@ -381,6 +408,29 @@ bool Scc8530Channel::IsRxPending() const
     }
 
     return isPending;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Scc8530Channel::ArmFirstRxInterrupt
+//
+//  Called when the first character mode is selected, and for the command that
+//  repeats it. A byte already in the FIFO interrupts at once.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Scc8530Channel::ArmFirstRxInterrupt()
+{
+    bool  isFirstMode = (m_wr[1] & kWr1RxIntMask) == kWr1RxIntFirst;
+
+
+
+    m_isFirstRx = isFirstMode && m_fifoCount != 0;
+    m_isRxArmed = isFirstMode && m_fifoCount == 0;
 }
 
 
@@ -403,7 +453,7 @@ bool Scc8530Channel::IsReceiverLocked() const
 
 
 
-    return (mode == kWr1RxIntFirst || mode == kWr1RxIntSpecial) && HasSpecialCondition();
+    return (mode == kWr1RxIntFirst || mode == kWr1RxIntSpecial) && m_fifoCount != 0 && (m_fifo[0].errors & GetSpecialErrors()) != 0;
 }
 
 
@@ -414,10 +464,17 @@ bool Scc8530Channel::IsReceiverLocked() const
 //
 //  Scc8530Channel::ResetErrors
 //
+//  Removes the byte at the FIFO's exit when IsReceiverLocked is true, whether or
+//  not it was read.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void Scc8530Channel::ResetErrors()
 {
+    bool  isLocked = IsReceiverLocked();
+
+
+
     m_rxErrors = 0;
 
     if (m_fifoCount != 0)
@@ -425,7 +482,7 @@ void Scc8530Channel::ResetErrors()
         m_fifo[0].errors = 0;
     }
 
-    if (m_isTopRead)
+    if (isLocked)
     {
         PopReceivedByte();
     }
@@ -513,15 +570,15 @@ Error:
 //
 //  Scc8530Channel::CanLoadTransmitter
 //
-//  With auto enables on, CTS turns the transmitter on and off. No byte is sent
-//  during a break.
+//  With auto enables on, CTS turns the transmitter on and off, except in local
+//  loopback and auto echo. No byte is sent during a break.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool Scc8530Channel::CanLoadTransmitter() const
 {
     bool  isOn     = (m_wr[5] & kWr5TxEnable) != 0 && (m_wr[5] & kWr5Break) == 0;
-    bool  isGated  = (m_wr[3] & kWr3AutoEnables) != 0 && !IsLoopback();
+    bool  isGated  = (m_wr[3] & kWr3AutoEnables) != 0 && !IsLoopback() && (m_wr[14] & kWr14AutoEcho) == 0;
     bool  hasClock = GetTransmitBaud() > 0.0;
 
 
@@ -833,7 +890,7 @@ void Scc8530Channel::LandReceivedByte (Byte value)
     if (m_isRxArmed)
     {
         m_isRxArmed = false;
-        m_isFirstRx = (m_wr[1] & kWr1RxIntMask) == kWr1RxIntFirst;
+        m_isFirstRx = true;
     }
 
     if ((m_wr[14] & kWr14AutoEcho) != 0 && m_endpoint != nullptr && !m_isOutputMuted)
