@@ -309,11 +309,16 @@ void ReverseController::OnMachineEdited (MachineHost & machine)
 //  already. A machine run or stepped from the past by anything but a replay
 //  replays the recorded future as it goes, until it reaches the end of it.
 //
+//  A capture that fails can be the one with an edit, or the first after a
+//  keyframe that couldn't be packed. The next keyframe is then a boundary, so a
+//  replay loads it and doesn't compare the machine with it.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void ReverseController::OnCaptureDue (uint64_t cycle)
 {
-    HRESULT  hr = S_OK;
+    HRESULT  hr     = S_OK;
+    bool     isLive = m_span.IsLive();
 
 
 
@@ -324,7 +329,7 @@ void ReverseController::OnCaptureDue (uint64_t cycle)
         return;
     }
 
-    if (!m_span.IsLive())
+    if (!isLive)
     {
         hr = m_seeker.ReplayHere (true);
     }
@@ -335,6 +340,11 @@ void ReverseController::OnCaptureDue (uint64_t cycle)
     else
     {
         hr = m_capturer.CaptureNow();
+    }
+
+    if (FAILED (hr) && isLive)
+    {
+        m_span.MarkEdit();
     }
 
     IGNORE_RETURN_VALUE (hr, S_OK);

@@ -133,6 +133,16 @@ public:
     TEST_METHOD (RunningToLiveHasA35InchDisksLostWrite)       { CheckLostKeyframe (Drive::Floppy35);  }
     TEST_METHOD (RunningToLiveHasAWozDisksLostWrite)          { CheckLostKeyframe (Drive::Woz35);     }
 
+    TEST_METHOD (ALostKeyframeOfA525InchDisksWriteCutsNoHistory) { CheckHistoryAfterALostKeyframe (Drive::Floppy525); }
+    TEST_METHOD (ALostKeyframeOfAHardDisksWriteCutsNoHistory)    { CheckHistoryAfterALostKeyframe (Drive::HardDisk);  }
+    TEST_METHOD (ALostKeyframeOfA35InchDisksWriteCutsNoHistory)  { CheckHistoryAfterALostKeyframe (Drive::Floppy35);  }
+    TEST_METHOD (ALostKeyframeOfAWozDisksWriteCutsNoHistory)     { CheckHistoryAfterALostKeyframe (Drive::Woz35);     }
+
+    TEST_METHOD (ABranchHasA525InchDisksWriteAfterAFailedSwitch) { CheckFailedSwitch (Drive::Floppy525); }
+    TEST_METHOD (ABranchHasAHardDisksWriteAfterAFailedSwitch)    { CheckFailedSwitch (Drive::HardDisk);  }
+    TEST_METHOD (ABranchHasA35InchDisksWriteAfterAFailedSwitch)  { CheckFailedSwitch (Drive::Floppy35);  }
+    TEST_METHOD (ABranchHasAWozDisksWriteAfterAFailedSwitch)     { CheckFailedSwitch (Drive::Woz35);     }
+
 
     TEST_METHOD (AStateLoadsAfterAReturnToLiveCutsTheHistory)
     {
@@ -466,6 +476,115 @@ private:
         Assert::AreEqual (kLaterMark, rig.ReadFile (rig.GetPath (0)), L"the file after a flush");
         Assert::AreEqual ((size_t) 0, rig.GetHistory().GetReverseHost()->GetController().GetSeeker().GetCutCount());
         Assert::AreEqual ((size_t) 0, GetNewFiles (rig).size());
+    }
+
+
+    //  The disk changes, and the keyframe of that change can't be packed. The
+    //  machine runs on past more keyframes. A replay from before the change
+    //  loads the first of those instead of comparing the machine with it, so
+    //  the history isn't cut there.
+    static void CheckHistoryAfterALostKeyframe (Drive kind)
+    {
+        LatePackQueue  queue;
+        Rig            rig    (kind);
+        uint64_t       before = 0;
+        uint64_t       live   = 0;
+
+
+
+        rig.Run();
+        before = rig.GetPosition();
+        rig.Run();
+        rig.Write (kWrittenMark);
+        rig.Run();
+
+        rig.GetKeyframes().SetWorkQueue (&queue);
+        queue.isFailing = true;
+        rig.Write (kLaterMark);
+        rig.shell->GetMachine().GetRunner().StepOne();
+        queue.WaitAll();
+        queue.isFailing = false;
+        Assert::IsTrue (queue.failures > 0, L"the write's keyframe wasn't packed");
+
+        rig.Run   (2 * kFrames);
+        live = rig.GetPosition();
+        rig.Seek  (before);
+        Assert::AreEqual (kFirstMark, rig.ReadDisk());
+        rig.Run   (6 * kFrames);
+
+        Assert::IsFalse  (rig.GetHistory().IsBehindLive());
+        Assert::IsTrue   (rig.GetPosition() >= live, L"live is where it was");
+        Assert::AreEqual (kLaterMark, rig.ReadDisk(), L"the disk at live");
+
+        rig.Flush();
+        Assert::AreEqual (kLaterMark, rig.ReadFile (rig.GetPath (0)), L"the file after a flush");
+        Assert::AreEqual ((size_t) 0, rig.GetHistory().GetReverseHost()->GetController().GetSeeker().GetCutCount());
+        Assert::AreEqual ((size_t) 0, GetNewFiles (rig).size());
+    }
+
+
+    //  The history has one branch other than the active path.
+    static void SwitchBranch (Rig & rig)
+    {
+        std::vector<KeyframeBranch>  branches;
+
+
+
+        rig.GetKeyframes().GetArena().GetBranches (branches);
+        Assert::AreEqual ((size_t) 1, branches.size());
+
+        rig.GetHistory().RunCommand (ReverseCommand::SwitchBranch, branches[0].id);
+    }
+
+
+    //  A write that isn't in the file yet, and then a switch to the other
+    //  branch, whose keyframe of the live end can't be packed. The machine stays
+    //  on its branch and runs on. The branch has the write in a replay, and
+    //  after a switch to the other branch and back.
+    static void CheckFailedSwitch (Drive kind)
+    {
+        LatePackQueue  queue;
+        Rig            rig    (kind);
+        uint64_t       fork   = 0;
+        uint64_t       live   = 0;
+
+
+
+        rig.Run();
+        fork = rig.GetPosition();
+        rig.Run();
+
+        rig.Seek        (fork);
+        AssertSucceeded (rig.GetHistory().GetReverseHost()->Fork(), L"Fork");
+        rig.Run();
+
+        rig.GetKeyframes().SetWorkQueue (&queue);
+        rig.Write (kLaterMark, false);
+        live = rig.GetPosition();
+
+        queue.isFailing = true;
+        SwitchBranch (rig);
+        queue.isFailing = false;
+        Assert::IsTrue   (queue.failures > 0, L"a keyframe wasn't packed");
+        Assert::AreEqual (live, rig.GetPosition(), L"the machine stays on its branch");
+        Assert::IsFalse  (rig.GetHistory().IsBehindLive());
+        Assert::AreEqual (kLaterMark, rig.ReadDisk());
+
+        rig.Run          (2 * kFrames);
+        rig.Seek         (fork);
+        Assert::AreEqual (kFirstMark, rig.ReadDisk());
+        rig.Run          (5 * kFrames);
+        Assert::IsFalse  (rig.GetHistory().IsBehindLive());
+        Assert::AreEqual (kLaterMark, rig.ReadDisk(), L"after a replay to live");
+
+        SwitchBranch     (rig);
+        Assert::AreEqual (kFirstMark, rig.ReadDisk(), L"the other branch");
+
+        SwitchBranch     (rig);
+        Assert::AreEqual (kLaterMark, rig.ReadDisk(), L"after a switch back");
+        rig.Flush();
+        Assert::AreEqual (kLaterMark, rig.ReadFile (rig.GetPath (0)), L"the file after a switch back");
+        Assert::AreEqual ((size_t) 0, rig.GetHistory().GetReverseHost()->GetController().GetSeeker().GetCutCount());
     }
 
 
