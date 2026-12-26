@@ -114,6 +114,7 @@ void BlockDeviceMedia::Swap (BlockDeviceMedia & other)
     std::swap (m_source,         other.m_source);
     std::swap (m_path,           other.m_path);
     std::swap (m_pathKey,        other.m_pathKey);
+    std::swap (m_fileSeries,     other.m_fileSeries);
     std::swap (m_blockCount,     other.m_blockCount);
     std::swap (m_protect,        other.m_protect);
     std::swap (m_written,        other.m_written);
@@ -438,7 +439,7 @@ HRESULT BlockDeviceMedia::PutOnFile (IDiskFileIo & fileIo, std::unique_ptr<Block
 
     if (isNewKey)
     {
-        isClaimed = ChangeClaim (key, true);
+        isClaimed = ReservePath (key, false);
         CBREx (isClaimed, HRESULT_FROM_WIN32 (ERROR_SHARING_VIOLATION));
     }
 

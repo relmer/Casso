@@ -73,6 +73,7 @@ public:
 
     const std::vector<Byte> & GetBytes        () const;
     std::vector<Byte>         TakeBytes       ();
+    uint64_t                  ComputeHash     () const;     // of GetBytes, not the shared runs
     std::vector<StateSegment> TakeSegments    ()       { return std::move (m_segments); }
     void                      Reuse           (std::vector<Byte> && buffer);
     void                      Reuse           (std::vector<Byte> && buffer, std::vector<StateSegment> && segments);

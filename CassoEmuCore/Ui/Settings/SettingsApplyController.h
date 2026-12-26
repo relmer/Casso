@@ -74,8 +74,8 @@ public:
     bool  IsResetRequired     () const;
 
     // True when OK rebuilds the running machine, which discards its memory
-    // and its automatic state, so the power cycle warning comes first.
-    bool  ShouldWarnBeforeOk  () const;
+    // and its automatic state.
+    bool  WillPowerCycle      () const;
 
     // The OK button's text and the pending notice for a staged machine
     // switch or a reset-requiring hardware edit; a switch takes precedence

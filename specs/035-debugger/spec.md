@@ -4667,6 +4667,60 @@ either again.
   One removed by its stop MUST have "Breakpoint removed." A disk report's other
   lines MUST follow. A channel client MUST get its stop event and no second
   report. Its JSON MUST have the breakpoint, or the place in the frame.
+- **FR-474**: A machine state saved while the machine is behind live MUST NOT
+  put a disk's older contents over its newer file when the state is loaded, in
+  the same Casso or in another one, for every kind of disk. A disk whose file
+  has other contents MUST be handled as one whose file changed after the state
+  was saved. A disk whose file has the same contents MUST be on its file after
+  the load.
+- **FR-475**: A keyframe MUST be taken where the machine leaves live, unless the
+  newest one is already there. Go live MUST load it, so the machine is exactly
+  as it was. A machine that runs forward from the past up to live MUST be
+  checked against it. When they differ, the history MUST be cut at the last
+  keyframe that matched, under the rules of FR-472, and no disk's newer file
+  MUST be written.
+- **FR-476**: An edit, an undo, a redo or a format stamp that the disk
+  inspector saves while the machine is live MUST be a change to the drives in
+  the history, as an insert is. Going back past it and then forward again, or
+  going live, MUST have the edit in the drive and in the file.
+- **FR-477**: When the machine goes on from a point in the past, the user MUST
+  get a notice for each disk with writes after that point that no file has, as
+  when the file couldn't be written: `"X" doesn't have the disk's latest
+  changes. They were only in the Wayback Machine, and it could not save them
+  before its history was discarded, so they're lost.` The notice of FR-472 is
+  only for a replay that doesn't match its history. A disk whose contents are
+  the same as at live MUST NOT be in a notice, and nothing is reported while
+  the machine is live or when it goes live.
+- **FR-478**: A replay MUST reset the machine with the same Apple keys and
+  Escape down as the reset had live, and MUST count the time they are down in
+  machine cycles, so they come up at the same instruction as they did live. The
+  same applies to Escape in a power cycle. Going on from the past while the
+  keys are down MUST let them come up.
+- **FR-479**: When the history can't be cut for a command in the past, such as
+  when a keyframe can't be read, the command MUST be dropped. The machine, its
+  disks, their files and the recorded input MUST be the same as before the
+  command, and the machine MUST be behind live. The user MUST get the notice
+  `The Wayback Machine couldn't discard its history, so the reset wasn't made.
+  Choose Debug > Go live, then try again.` For an insert or an eject it has `the
+  disk wasn't inserted` or `the disk wasn't ejected`, and for any other command
+  `the change wasn't made`. A debugger edit is dropped the same way, without the
+  notice.
+- **FR-480**: While history is on, a hard disk image that another image replaced
+  MUST attach to the drive again. Each point in history MUST have the blocks
+  from the time the image was in the drive then. When the machine goes on from
+  an earlier one of those times, the file MUST get its content at that point if
+  only Casso has written to it since. If another program changed it, the file
+  isn't written and the image is in memory, with a notice.
+- **FR-481**: When the user answers No to the question about discarding history
+  for a reset, a reboot, a power cycle or the Reset key, a paused machine MUST
+  stay paused. After a Yes it runs.
+- **FR-482**: In the past, a reset, an insert or an eject from the console or a
+  debug channel client discards the history after that point with no question,
+  and its reply MUST have the line `The Wayback Machine discarded its history
+  after this point.` The reply's JSON data MUST have `historyDiscarded` with the
+  value `true`. Neither is in the reply while the machine is live. When the
+  history can't be cut, neither is in the reply, the change isn't made, and the
+  reply MUST be an error with the text of the notice of FR-479.
 
 ### Key Entities
 

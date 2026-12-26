@@ -253,6 +253,35 @@ public:
     }
 
 
+    //  The first write erases cells of the gap on both sides of the end of the
+    //  turn, so the bytes start before the head's revolution does.
+    TEST_METHOD (ASectorWriteAfterAWriteAcrossTheEndOfTheTurnReplacesItsDataField)
+    {
+        constexpr uint64_t  kErasedCells = 20;
+
+        vector<Byte>  sectors = MakeSectors();
+        vector<Byte>  edited  = sectors;
+        DiskImage     disk;
+        vector<int>   changed = { 5 };
+        uint64_t      turn    = 0;
+        HRESULT       hr      = S_OK;
+
+        LoadWoz (MakeFluxWoz (sectors, 1.0, false), disk);
+
+        turn = disk.GetFluxTrack (5).GetRevolutionTicks() * FluxTrack::kCellDenominator;
+        disk.SpliceFluxWrite (5, turn - kErasedCells / 2 * FluxTrack::kCellNumerator, vector<uint8_t> (kErasedCells, 0));
+
+        Assert::IsTrue (disk.GetFluxTrack (5).GetIndexTick() > 0);
+        Assert::IsTrue (Decode (disk) == sectors, L"the erased cells must be in a gap");
+
+        memset (&edited[(5 * 16 + 9) * kSectorBytes], 0xA5, kSectorBytes);
+
+        hr = Nibblizer::RenibblizeTracks (edited, DiskFormat::Dsk, changed, disk);
+        Assert::IsTrue (SUCCEEDED (hr));
+        Assert::IsTrue (Decode (disk) == edited);
+    }
+
+
     TEST_METHOD (WriteToAMissingSectorFailsWithoutTouchingTheTrack)
     {
         vector<Byte>  sectors = MakeSectors();

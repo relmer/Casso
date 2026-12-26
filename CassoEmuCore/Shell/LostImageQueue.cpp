@@ -14,18 +14,20 @@
 
 void LostImageQueue::Add (const Image & image)
 {
-    auto  found = Find (image.isHardDisk, image.slot, image.drive);
+    auto  found = Find (image.isHardDisk, image.slot, image.drive, image.isDiskIi);
 
 
 
     if (found == m_images.end())
     {
-        m_images.push_back (image);
+        found = m_images.insert (found, image);
     }
     else
     {
         *found = image;
     }
+
+    found->id = ++m_lastId;
 }
 
 
@@ -38,9 +40,9 @@ void LostImageQueue::Add (const Image & image)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool LostImageQueue::Remove (bool isHardDisk, int slot, int drive)
+bool LostImageQueue::Remove (bool isHardDisk, int slot, int drive, bool isDiskIi)
 {
-    auto  found   = Find (isHardDisk, slot, drive);
+    auto  found   = Find (isHardDisk, slot, drive, isDiskIi);
     bool  isFound = found != m_images.end();
 
 
@@ -59,14 +61,32 @@ bool LostImageQueue::Remove (bool isHardDisk, int slot, int drive)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  LostImageQueue::RemoveExact
+//
+//  A file picker is open between the click and the answer, and the drive can
+//  have a later entry by the end of it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LostImageQueue::RemoveExact (const Image & image)
+{
+    std::erase_if (m_images, [&image] (const Image & entry) { return entry.id == image.id; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LostImageQueue::Find
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<LostImageQueue::Image>::iterator LostImageQueue::Find (bool isHardDisk, int slot, int drive)
+std::vector<LostImageQueue::Image>::iterator LostImageQueue::Find (bool isHardDisk, int slot, int drive, bool isDiskIi)
 {
-    return std::find_if (m_images.begin(), m_images.end(), [isHardDisk, slot, drive] (const Image & image)
+    return std::find_if (m_images.begin(), m_images.end(), [isHardDisk, slot, drive, isDiskIi] (const Image & image)
     {
-        return image.isHardDisk == isHardDisk && image.slot == slot && image.drive == drive;
+        return image.isHardDisk == isHardDisk && image.isDiskIi == isDiskIi && image.slot == slot && image.drive == drive;
     });
 }

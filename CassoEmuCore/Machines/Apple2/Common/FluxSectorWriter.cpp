@@ -62,6 +62,8 @@ HRESULT FluxSectorWriter::WriteFluxTrackSectors (
     Byte                       data[NibbleFormat::kSectorByteSize] = {};
     bool                       changed                             = false;
     bool                       located                             = false;
+    uint64_t                   turnTicks                           = inOutImage.GetFluxTrack (track).GetRevolutionTicks();
+    uint64_t                   indexTick                           = inOutImage.GetFluxTrack (track).GetIndexTick();
     vector<size_t>   dataStart (NibbleFormat::kSectorsPerTrack, SIZE_MAX);
     vector<Byte>     priorData (static_cast<size_t> (NibbleFormat::kSectorsPerTrack) * NibbleFormat::kSectorByteSize, 0);
     vector<Byte>     field;
@@ -132,7 +134,7 @@ HRESULT FluxSectorWriter::WriteFluxTrackSectors (
             start++;
         }
 
-        inOutImage.SpliceFluxBulk (track, view.GetTickForBit (start), bits);
+        inOutImage.SpliceFluxBulk (track, (view.GetTickForBit (start) + turnTicks - indexTick) * FluxTrack::kCellDenominator, bits);
     }
 
 Error:

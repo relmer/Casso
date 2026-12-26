@@ -81,6 +81,48 @@ bool DivergenceGate::IsCutFirst (WORD id, const std::string & payload)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DivergenceGate::FormatNotCut
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DivergenceGate::FormatNotCut (WORD id)
+{
+    const wchar_t  * result = L"the change wasn't made";
+
+
+
+    switch (id)
+    {
+        case IDM_MACHINE_RESET:
+        case IDM_MACHINE_RESET_KEY:
+            result = L"the reset wasn't made";
+            break;
+
+        case IDM_DISK_INSERT1:
+        case IDM_DISK_INSERT2:
+        case IDM_FLOPPY35_INSERT:
+            result = L"the disk wasn't inserted";
+            break;
+
+        case IDM_DISK_EJECT1:
+        case IDM_DISK_EJECT2:
+        case IDM_FLOPPY35_EJECT:
+            result = L"the disk wasn't ejected";
+            break;
+
+        default:
+            break;
+    }
+
+    return std::format (L"The Wayback Machine couldn't discard its history, so {}. Choose Debug > Go live, then try again.", result);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DivergenceGate::Judge
 //
 ////////////////////////////////////////////////////////////////////////////////

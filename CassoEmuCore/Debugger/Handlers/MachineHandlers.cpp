@@ -6,6 +6,8 @@
 #include "Debugger/Channel/HostAccessPolicy.h"
 #include "Debugger/DebugSession.h"
 #include "Debugger/IMachineControl.h"
+#include "Debugger/Reverse/DivergenceGate.h"
+#include "resource.h"
 
 
 
@@ -69,6 +71,7 @@ void MachineHandlers::Reset (DebugSession & session, const DebugCommand & comman
 {
     std::string        kind    = command.text;
     IMachineControl  * control = nullptr;
+    bool               isPower = false;
 
 
 
@@ -87,8 +90,47 @@ void MachineHandlers::Reset (DebugSession & session, const DebugCommand & comman
         return;
     }
 
-    control->Reset (kind == "POWER");
-    reply.data = MessageData { { (kind == "POWER") ? "Power cycling the machine." : "Resetting the machine." } };
+    isPower = kind == "POWER";
+
+    if (TryMakeChangeReply (*control, isPower ? IDM_MACHINE_POWERCYCLE : IDM_MACHINE_RESET, isPower ? "Power cycling the machine." : "Resetting the machine.", reply))
+    {
+        control->Reset (isPower);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHandlers::TryMakeChangeReply
+//
+//  The change itself is posted to the CPU thread's queue, and the reply goes
+//  out before it runs. The history is cut here, so the reply has the result.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineHandlers::TryMakeChangeReply (IMachineControl & control, WORD id, const std::string & text, Reply & reply)
+{
+    HRESULT      hr      = S_OK;
+    MessageData  message { { text } };
+
+
+
+    if (control.IsBehindLive())
+    {
+        hr = control.DiscardHistory();
+        CHRF (hr, reply.SetError (CommandStatus::Error, "history kept", TextEncoding::WideToNarrow (DivergenceGate::FormatNotCut (id))));
+
+        message.lines.push_back (kpszHistoryDiscarded);
+        message.isHistoryDiscarded = true;
+    }
+
+    reply.data = message;
+
+Error:
+    return SUCCEEDED (hr);
 }
 
 

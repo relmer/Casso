@@ -32,8 +32,6 @@ public:
     static HRESULT  Render (MachineHost & machine, MachineBuilder & builder, bool flashOn, std::vector<uint32_t> & outBgra);
 
 private:
-    static constexpr uint32_t  kBlackArgb     = 0xFF000000u;
-    static constexpr uint32_t  kWhiteArgb     = 0xFFFFFFFFu;
-    static constexpr int       kMixedFirstRow = 20;
-    static constexpr int       kMixedLastRow  = 24;
+    static constexpr uint32_t  kBlackArgb = 0xFF000000u;
+    static constexpr uint32_t  kWhiteArgb = 0xFFFFFFFFu;
 };

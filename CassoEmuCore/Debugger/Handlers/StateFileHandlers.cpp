@@ -50,6 +50,7 @@ void StateFileHandlers::Request (DebugSession & session, const DebugCommand & co
     bool                                      isLoad    = command.verb == DebugVerb::LoadState;
     std::string                               name      = Unquote (command.text);
     std::wstring                              path;
+    std::string                               reason;
     bool                                      isTaken   = false;
 
 
@@ -69,7 +70,13 @@ void StateFileHandlers::Request (DebugSession & session, const DebugCommand & co
 
     if (requester != nullptr)
     {
-        isTaken = requester (isLoad ? StateFileRequest::Load : StateFileRequest::Save, path);
+        isTaken = requester (isLoad ? StateFileRequest::Load : StateFileRequest::Save, path, reason);
+    }
+
+    if (!isTaken && !reason.empty())
+    {
+        reply.SetError (CommandStatus::Error, "state not loaded", reason);
+        return;
     }
 
     if (!isTaken)

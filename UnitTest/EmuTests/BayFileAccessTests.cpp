@@ -3,10 +3,8 @@
 #include "../EhmTestHelper.h"
 #include "Devices/Disk/PreservedCopy.h"
 #include "Devices/Disk/Store/BayFileAccess.h"
-#include "Devices/Disk/Store/DiskBay.h"
+#include "Devices/Disk/Store/DiskFileOps.h"
 #include "Devices/Disk/Store/DiskStoreHooks.h"
-#include "Machines/Apple2/Common/NibbleFormat.h"
-#include "Machines/Apple2/Common/Nibblizer.h"
 #include "FakeDiskFileIo.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -52,19 +50,6 @@ public:
         }
     };
 
-
-    static void MountSectorImage (DiskBay & bay)
-    {
-        vector<Byte>  sectors (NibbleFormat::kImageByteSize, 0x3C);
-
-
-
-        bay.image   = make_unique<DiskImage>();
-        bay.path    = kImagePath;
-        bay.mounted = true;
-
-        AssertSucceeded (Nibblizer::NibblizeDsk (sectors, *bay.image));
-    }
 
 
     TEST_METHOD (ReadImageFile_GoesThroughTheReader)
@@ -139,13 +124,13 @@ public:
     }
 
 
-    TEST_METHOD (WritePreserved_GoesThroughTheFlushSink)
+    TEST_METHOD (Commit_GoesThroughTheFlushSink)
     {
         Rig  rig;
 
 
 
-        AssertSucceeded (rig.files.WritePreserved ("C:\\disks\\Copy.dsk", vector<Byte> (4, 0x11)));
+        AssertSucceeded (rig.files.GetFileOps().Commit ("C:\\disks\\Copy.dsk", vector<Byte> (4, 0x11), CommitMode::CreateNew));
 
         Assert::AreEqual ((size_t) 1, rig.written.size());
         Assert::AreEqual ((size_t) 4, rig.written["C:\\disks\\Copy.dsk"].size());
@@ -163,75 +148,9 @@ public:
 
         rig.fileIo.files[first] = vector<Byte> (1, 0);
 
-        AssertSucceeded (rig.files.FindFreePreservedPath (kImagePath, found));
+        AssertSucceeded (rig.files.GetFileOps().FindFreePreservedPath (kImagePath, stamp, found));
 
         Assert::AreEqual (PreservedCopy::MakePath (kImagePath, stamp, 1), found);
-    }
-
-
-    TEST_METHOD (SaveLoadedImage_UsesAReservedPathAsItIs)
-    {
-        Rig      rig;
-        DiskBay  bay;
-        string   path = "C:\\disks\\Reserved.dsk";
-
-
-
-        MountSectorImage (bay);
-
-        AssertSucceeded (rig.files.SaveLoadedImage (bay, path));
-
-        Assert::AreEqual (string ("C:\\disks\\Reserved.dsk"), path);
-        Assert::AreEqual ((size_t) NibbleFormat::kImageByteSize, rig.written[path].size());
-    }
-
-
-    TEST_METHOD (SaveLoadedImage_PicksAFreePathWhenNoneIsReserved)
-    {
-        Rig      rig;
-        DiskBay  bay;
-        string   path;
-
-
-
-        MountSectorImage (bay);
-
-        AssertSucceeded (rig.files.SaveLoadedImage (bay, path));
-
-        Assert::AreEqual (PreservedCopy::MakePath (kImagePath, PreservedCopy::MakeStamp (kWhen), 0), path);
-        Assert::AreEqual ((size_t) 1, rig.written.count (path));
-    }
-
-
-    TEST_METHOD (TryWriteRecoveryImage_WritesAWozBesideTheImage)
-    {
-        Rig      rig;
-        DiskBay  bay;
-        string   path;
-
-
-
-        MountSectorImage (bay);
-
-        AssertSucceeded (rig.files.TryWriteRecoveryImage (bay, path));
-
-        Assert::AreEqual (BayFileAccess::MakeRecoveryPath (kImagePath, 0), path);
-        Assert::AreEqual ((size_t) 1, rig.written.count (path));
-    }
-
-
-    TEST_METHOD (TryWriteRecoveryImage_EmptyBayWritesNothing)
-    {
-        Rig      rig;
-        DiskBay  bay;
-        string   path;
-
-
-
-        AssertFailed (rig.files.TryWriteRecoveryImage (bay, path));
-
-        Assert::IsTrue (path.empty());
-        Assert::AreEqual ((size_t) 0, rig.written.size());
     }
 
 

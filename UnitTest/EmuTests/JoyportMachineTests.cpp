@@ -175,7 +175,7 @@ public:
         //  What the shell does for Ctrl-Open-Apple-Reset.
         machine.GetRefs().iieKeyboard->HoldAppleKeysThroughReset (true, false);
         machine.SoftReset();
-        RunTickingTheHold (machine, kSettleCycles);
+        machine.GetRunner().RunCycles (kSettleCycles);
 
         Assert::AreEqual<Word> (kEmptyProgramEnd, ProgramEnd (machine), L"a cold start, as with no Joyport");
     }
@@ -294,7 +294,6 @@ protected:
 
     static constexpr uint32_t  kBootCycles      = 5'000'000;
     static constexpr uint32_t  kSettleCycles    = 2'000'000;
-    static constexpr uint32_t  kTickCycles      = 1'000;
     static constexpr int       kRepeats         = 20;
     static constexpr int       kPowerOns        = 10;
     static constexpr Word      kPb0             = 0xC061;
@@ -333,17 +332,6 @@ protected:
         }
 
         return false;
-    }
-
-
-    //  The CPU thread's slice loop, which is what counts a reset hold down.
-    static void RunTickingTheHold (MachineHost & machine, uint32_t cycles)
-    {
-        for (uint32_t ran = 0; ran < cycles; ran += kTickCycles)
-        {
-            machine.GetRunner().RunCycles (kTickCycles);
-            machine.GetRefs().iieKeyboard->TickResetHold (kTickCycles);
-        }
     }
 
 

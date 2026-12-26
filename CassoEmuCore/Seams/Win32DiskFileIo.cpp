@@ -1,6 +1,8 @@
 #include "Pch.h"
+#include "Core/LongPath.h"
 
 #include "Seams/Win32DiskFileIo.h"
+#include "Core/PathResolver.h"
 #include "Core/TextEncoding.h"
 #include "DiskCheck/ThumbnailStore.h"
 
@@ -19,7 +21,7 @@
 HRESULT Win32DiskFileIo::ReadAllBytes (const std::string & path, std::vector<Byte> & outBytes)
 {
     HRESULT        hr       = S_OK;
-    std::wstring   widePath = std::filesystem::path (path).wstring();
+    std::wstring   widePath = LongPath::ToWin32 (path);
     HANDLE         file     = INVALID_HANDLE_VALUE;
     LARGE_INTEGER  size     = {};
     DWORD          read     = 0;
@@ -121,7 +123,7 @@ Error:
 HRESULT Win32DiskFileIo::WriteAllBytes (const std::string & path, const std::vector<Byte> & bytes)
 {
     HRESULT       hr        = S_OK;
-    std::wstring  widePath  = std::filesystem::path (path).wstring();
+    std::wstring  widePath  = LongPath::ToWin32 (path);
     HANDLE        file      = INVALID_HANDLE_VALUE;
     DWORD         written   = 0;
     size_t        byteCount = bytes.size();
@@ -299,7 +301,7 @@ HRESULT Win32DiskFileIo::Stat (const std::string & path, FileStamp & outStamp)
 {
     HRESULT                     hr       = S_OK;
     WIN32_FILE_ATTRIBUTE_DATA   data     = {};
-    std::wstring                widePath = std::filesystem::path (path).wstring();
+    std::wstring                widePath = LongPath::ToWin32 (path);
     BOOL                        ok       = FALSE;
     ULARGE_INTEGER              size     = {};
     ULARGE_INTEGER              written  = {};
@@ -337,7 +339,7 @@ bool Win32DiskFileIo::Exists (const std::string & path)
 
 
 
-    return std::filesystem::exists (std::filesystem::path (path), ec);
+    return std::filesystem::exists (std::filesystem::path (LongPath::ToWin32 (path)), ec);
 }
 
 
@@ -454,17 +456,18 @@ HRESULT Win32DiskFileIo::Remove (const std::string & path)
 //
 //  Win32DiskFileIo::ReplaceAtomically
 //
-//  MoveFileExW with REPLACE_EXISTING and WRITE_THROUGH, so an interrupted write
-//  cannot leave the target half-written: it is either the old file or the new
-//  one, never a mixture.
+//  MoveFileExW with REPLACE_EXISTING and WRITE_THROUGH, so the target is either
+//  the old file or the new one, never a mixture. The new one's bytes survive a
+//  power cut only when the temporary was flushed first, which DurableCommit
+//  does.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT Win32DiskFileIo::ReplaceAtomically (const std::string & tempPath, const std::string & targetPath)
 {
     HRESULT       hr       = S_OK;
-    std::wstring  wideTemp = std::filesystem::path (tempPath).wstring();
-    std::wstring  wideDest = std::filesystem::path (targetPath).wstring();
+    std::wstring  wideTemp = LongPath::ToWin32 (tempPath);
+    std::wstring  wideDest = LongPath::ToWin32 (targetPath);
     BOOL          ok       = FALSE;
 
 
@@ -501,7 +504,7 @@ Error:
 HRESULT Win32DiskFileIo::FlushToStorage (const std::string & path)
 {
     HRESULT       hr     = S_OK;
-    std::wstring  wide   = std::filesystem::path (path).wstring();
+    std::wstring  wide   = LongPath::ToWin32 (path);
     HANDLE        handle = INVALID_HANDLE_VALUE;
     BOOL          ok     = FALSE;
 
@@ -545,8 +548,8 @@ HRESULT Win32DiskFileIo::CopyFileMetadata (const std::string & fromPath, const s
 
 
     HRESULT                        hr       = S_OK;
-    std::wstring                   wideFrom = std::filesystem::path (fromPath).wstring();
-    std::wstring                   wideTo   = std::filesystem::path (toPath).wstring();
+    std::wstring                   wideFrom = LongPath::ToWin32 (fromPath);
+    std::wstring                   wideTo   = LongPath::ToWin32 (toPath);
     WIN32_FILE_ATTRIBUTE_DATA      from     = {};
     DWORD                          toAttrs  = 0;
     HANDLE                         handle   = INVALID_HANDLE_VALUE;
@@ -637,8 +640,8 @@ Error:
 HRESULT Win32DiskFileIo::RenameWithoutReplacing (const std::string & tempPath, const std::string & targetPath)
 {
     HRESULT       hr       = S_OK;
-    std::wstring  wideTemp = std::filesystem::path (tempPath).wstring();
-    std::wstring  wideDest = std::filesystem::path (targetPath).wstring();
+    std::wstring  wideTemp = LongPath::ToWin32 (tempPath);
+    std::wstring  wideDest = LongPath::ToWin32 (targetPath);
     BOOL          ok       = FALSE;
 
 
@@ -667,7 +670,7 @@ Error:
 
 bool Win32DiskFileIo::IsHeldByAnotherProcess (const std::string & path)
 {
-    std::wstring  widePath = std::filesystem::path (path).wstring();
+    std::wstring  widePath = LongPath::ToWin32 (path);
     HANDLE        handle   = INVALID_HANDLE_VALUE;
     bool          held     = false;
 
@@ -795,10 +798,9 @@ Error:
 //  THIS DOES NOT OVERLAP THE SUBSTITUTE FILE INTERFACE, and both are needed.
 //  The substitute covers every DECISION above the seam -- the ordering, each
 //  refusal, the cleanup rule -- deterministically, in the test assembly, over
-//  nothing real. What it structurally cannot cover is this class: the test
-//  project does not link the console executable, and the property at stake is
-//  what a REAL file on a REAL filesystem looks like once the process has
-//  stopped existing. A substitute that recorded the right intentions in memory
+//  nothing real. What it structurally cannot cover is this class: the
+//  property at stake is what a REAL file on a REAL filesystem looks like once
+//  the process has stopped existing. A substitute that recorded the right intentions in memory
 //  would pass either way.
 //
 //  IT CANNOT EXIST UNLESS SOMEBODY ASKED FOR IT. The declarations, these
@@ -943,6 +945,21 @@ void Win32DiskFileIo::AbortProcessNow (const wchar_t * stage)
 }
 
 #endif
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Win32DiskFileIo::GetWorkingDirectory
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string Win32DiskFileIo::GetWorkingDirectory() const
+{
+    return PathResolver::GetWorkingDirectory().string();
+}
 
 
 

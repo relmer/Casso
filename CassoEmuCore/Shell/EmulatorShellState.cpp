@@ -20,16 +20,17 @@
 #include "AssetBootstrap.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "Devices/Disk/ChangePrompt.h"
+#include "Devices/Disk/OnlyInMemoryText.h"
 #include "Devices/Disk/UnsavedDiskReport.h"
 #include "Devices/Printer/PngCodec.h"
 #include "Devices/Printer/RgbaImage.h"
 #include "Shell/AutoStatePolicy.h"
 #include "Shell/Components/ShellSettings.h"
 #include "Ui/Dialogs/DialogDefinition.h"
-#include "Ui/Dialogs/HistoryTimelineView.h"
 #include "Machines/Apple2/Common/AppleSpeaker.h"
 #include "resource.h"
 #include "Devices/Disk/Store/DiskFileCommit.h"
+#include "Devices/Disk/Store/DiskFlusher.h"
 
 
 
@@ -106,9 +107,8 @@ void EmulatorShell::ShowLoadStateDialog()
     CHR (hr);
 
     BAIL_OUT_IF (!picked, S_OK);
-    BAIL_OUT_IF (!ConfirmLoadState(), S_OK);
 
-    PostCommand (IDM_FILE_LOAD_STATE, CpuCommandDispatcher::PathToPayload (chosen));
+    RequestLoadState (chosen);
 
 Error:
     if (FAILED (hr))
@@ -250,6 +250,7 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     bool                     isOtherMachine = false;
     bool                     isOtherCards   = false;
     bool                     isSwitched     = false;
+    bool                     isForking      = false;
     bool                     isForked       = false;
     MachineConfig            config;
     std::optional<uint64_t>  position;
@@ -257,6 +258,7 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     std::string              currentCards;
     std::string              settingsCards;
     std::string              problem;
+    CopyReportDeferral       reports        (m_machine.GetDiskStore().GetFlusher());
 
 
 
@@ -319,14 +321,20 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
         CHR (hr);
     }
 
-    //  After the checks, and with the disks as they are at live, since a
-    //  disk's file can have a later write than this point in history. Ahead of
-    //  the switch to another machine and of the history's stop, so a load
-    //  declined for a disk that could not be saved changes neither.
+    //  The 5.25-inch disks. Behind live this writes nothing: the disks' files
+    //  have the guest's newest writes, or the load is declined. Ahead of the
+    //  switch to another machine and of the history's stop, so a load declined
+    //  for a disk that could not be saved changes neither.
+    hr = MachineStateFile::SaveDisksFirst (m_machine, outError);
+    CHR (hr);
+
+    //  The hard disks and 3.5-inch disks are saved as they are at live, since a
+    //  file can have a later write than this point in history. A machine that
+    //  can't be moved to live declines the load.
     hr = m_history->MoveToLive (position);
     CHRF (hr, outError = MachineStateFile::MakeError ("history not replayed", s_kpszLiveNotReached));
 
-    hr = MachineStateFile::SaveDisksFirst (m_machine, outError);
+    hr = MachineStateFile::SaveImagesFirst (m_machine, outError);
 
     //  The save changed the drives' state, so history takes a boundary
     //  keyframe.
@@ -345,12 +353,21 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     //  The load goes ahead, so the history after this point is a branch. The
     //  disks in the drives here are replaced, so their files, which have newer
     //  contents, aren't written.
-    isForked = !isOtherMachine && m_history->IsBehindLive();
+    isForking = !isOtherMachine && m_history->IsBehindLive();
 
-    if (isForked)
+    if (isForking)
     {
         m_machine.GetStorage().SetReplacingImages (contents.hasImages);
-        m_debugger->DivergeHistory();
+
+        hr       = m_debugger->DivergeHistory();
+        isForked = SUCCEEDED (hr);
+
+        if (!isForked)
+        {
+            m_machine.GetStorage().SetReplacingImages (false);
+        }
+
+        CHRF (hr, outError = MachineStateFile::MakeError ("history not replayed", s_kpszLiveNotReached));
     }
 
     // The switch saves the outgoing machine's automatic state as any switch
@@ -362,7 +379,7 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
         hr = m_machineManager->SwitchMachine (contents.machineName, isOtherCards ? savedCards : std::string());
         m_isLoadingStateSwitch = false;
         CHRF (hr, outError = m_unsavedAtSwitch.empty() ? MachineStateFile::MakeError ("machine not opened", "The machine that saved the state could not be opened with the cards it was saved with.")
-                                                       : MachineStateFile::MakeUnsavedError (m_unsavedAtSwitch));
+                                                       : MachineStateFile::MakeUnsavedError (m_unsavedAtSwitch, m_machine.GetDiskStore().GetFlusher().GetMemoryOnly (m_unsavedAtSwitch)));
 
         isSwitched = true;
     }
@@ -585,6 +602,32 @@ AutoStateSave EmulatorShell::GetAutoStateSaveAction() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  StopCpuThreadAndSaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::StopCpuThreadAndSaveState()
+{
+    m_cpuManager.Stop();
+
+    // The CPU thread released the disk store's token as it stopped. Where it
+    // never started, the token is this thread's already, and claiming again
+    // changes nothing.
+    m_machine.ClaimDiskOwnership();
+
+    m_stateSave->CloseDialog();
+
+    // The machine is quiet once the CPU thread has stopped. The window is
+    // being destroyed, so a failed write is reported in a system box.
+    SaveAtExit();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  IsAutoStateEnabled
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -692,6 +735,7 @@ Error:
 
 void EmulatorShell::SaveAtExit()
 {
+    HRESULT                                    hr      = S_OK;
     std::vector<MachineStorage::UnsavedImage>  unsaved;
     bool                                       isSaved = false;
     std::vector<UnsavedDiskReport>             disks;
@@ -700,9 +744,11 @@ void EmulatorShell::SaveAtExit()
 
 
     //  The disks were saved for the debugger client's reply. This has what
-    //  the guest wrote since.
+    //  the guest wrote since. A save in flight completes on this thread, and
+    //  its failure must not open a dialog.
     if (m_clientClose.has_value())
     {
+        SetNotifyFunction ([] (const wchar_t *) {});
         m_disks->SaveForClientClose (*m_clientClose, disks);
         (void) SaveAutoState (true);
         return;
@@ -719,7 +765,7 @@ void EmulatorShell::SaveAtExit()
     {
         if (copy.IsSaved())
         {
-            ReportAtExit (ChangePrompt::FormatNewerFile (copy.path, copy.copyPath));
+            ReportAtExit (ShellDisks::FormatMoved (copy));
         }
     }
 
@@ -733,8 +779,11 @@ void EmulatorShell::SaveAtExit()
     }
     else
     {
-        m_disks->FlushImagesAtExit       (ImageFlush::Whole, unsaved);
-        m_disks->SaveUnsavedImagesAtExit (unsaved);
+        m_disks->FlushImagesAtExit (ImageFlush::Whole, unsaved);
+
+        //  Each disk that wasn't saved is reported by now, and Casso closes.
+        hr = m_disks->SaveUnsavedImagesAtExit (unsaved);
+        IGNORE_RETURN_VALUE (hr, S_OK);
     }
 }
 
@@ -746,14 +795,10 @@ void EmulatorShell::SaveAtExit()
 //
 //  SaveBeforeSwitch
 //
-//  The history of the machine being replaced ends here, which also lets the
-//  flush write. Behind live, the state and the disks are saved as they are at
-//  live, since a disk's file can have a later write than this point in
-//  history. When the history can't be replayed up to live, the disks that
-//  are older than their files go to new files, ahead of the state, so it has
-//  the new files. With a state saved, no write is lost when a disk can't be
-//  flushed, so the switch goes ahead. A disk with a recovery copy counts as
-//  saved.
+//  Behind live, the state and the disks are saved as they are at live, since a
+//  disk's file can have a later write than this point in history. When the
+//  history can't be replayed up to live, the disks that are older than their
+//  files go to new files, ahead of the state, so it has the new files.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -763,6 +808,7 @@ HRESULT EmulatorShell::SaveBeforeSwitch (bool isRebuild)
     HRESULT                  hrImages     = S_OK;
     HRESULT                  hrLive       = S_OK;
     bool                     isStateSaved = false;
+    bool                     isFinished   = false;
     std::string              unsaved;
     std::optional<uint64_t>  position;
 
@@ -780,20 +826,52 @@ HRESULT EmulatorShell::SaveBeforeSwitch (bool isRebuild)
         IGNORE_RETURN_VALUE (hr, S_OK);
         IGNORE_RETURN_VALUE (hrImages, S_OK);
     }
-    else if (!isRebuild)
+    else
     {
+        isFinished = m_machine.FinishDiskWrites();
+        IGNORE_RETURN_VALUE (isFinished, true);
+
         //  The saved history has the position the machine was at.
-        m_history->ReturnFromLive (position);
+        if (!isRebuild)
+        {
+            m_history->ReturnFromLive (position);
+        }
     }
 
     isStateSaved = !isRebuild && SaveAutoState();
+
+    return SaveDisksBeforeSwitch (isStateSaved);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveDisksBeforeSwitch
+//
+//  The history of the machine being replaced ends here, which also lets the
+//  flush write. With a state saved, no write is lost when a disk can't be
+//  flushed, so the switch goes ahead. A disk with a recovery copy counts as
+//  saved.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT EmulatorShell::SaveDisksBeforeSwitch (bool isStateSaved)
+{
+    HRESULT      hr       = S_OK;
+    HRESULT      hrImages = S_OK;
+    std::string  unsaved;
+
+
 
     m_unsavedAtSwitch.clear();
     m_isAutoStateReplaceApproved = false;
 
     m_history->StopRecordingAtLive();
 
-    hr       = m_machine.GetDiskStore().GetFlusher().FlushAllForReplace (m_unsavedAtSwitch);
+    hr       = m_machine.GetDiskStore().GetFlusher().FlushAllForReplace (m_unsavedAtSwitch, isStateSaved);
     hrImages = m_disks->FlushImages (isStateSaved, unsaved);
 
     if (SUCCEEDED (hr))
@@ -816,10 +894,42 @@ HRESULT EmulatorShell::SaveBeforeSwitch (bool isRebuild)
     // A failed load of a state reports the disk in its error.
     if (FAILED (hr) && !m_isLoadingStateSwitch)
     {
-        m_chrome->PostNotice (std::format (L"\"{}\" has changes that couldn't be saved, so the machine wasn't changed.", TextEncoding::Utf8ToWide (fs::path (m_unsavedAtSwitch).filename().string())));
+        m_chrome->PostNotice (FormatUnsavedAtSwitch());
     }
 
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FormatUnsavedAtSwitch
+//
+//  The notice for a machine switch declined because of the disk at
+//  m_unsavedAtSwitch.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring EmulatorShell::FormatUnsavedAtSwitch()
+{
+    MemoryOnly    memory = m_machine.GetDiskStore().GetFlusher().GetMemoryOnly (m_unsavedAtSwitch);
+    std::wstring  notice;
+
+
+
+    if (memory != MemoryOnly::No)
+    {
+        notice = OnlyInMemoryText::FormatMachineNotChanged (m_unsavedAtSwitch, memory);
+    }
+    else
+    {
+        notice = std::format (L"\"{}\" has changes that couldn't be saved, so the machine wasn't changed.", TextEncoding::Utf8ToWide (fs::path (m_unsavedAtSwitch).filename().string()));
+    }
+
+    return notice;
 }
 
 
@@ -866,6 +976,9 @@ void EmulatorShell::ReportAtExit (const std::wstring & text)
 //  history can't be replayed up to live, no disk's file is written, and
 //  `choice` is for the disks that are older than their files.
 //
+//  The flag is set for a save that was in flight before the command: this
+//  waits for it, and its failure goes to an infobar.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 ExitOutcome EmulatorShell::SaveBeforeClientClose (UnsavedDisksChoice choice)
@@ -873,8 +986,9 @@ ExitOutcome EmulatorShell::SaveBeforeClientClose (UnsavedDisksChoice choice)
     ExitOutcome                     outcome;
     std::vector<UnsavedDiskReport>  disks;
     std::string                     problem;
+    bool                            wasUnattended = m_isUnattended;
     std::optional<uint64_t>         position;
-    HRESULT                         hrLive   = S_OK;
+    HRESULT                         hrLive        = S_OK;
 
 
 
@@ -884,10 +998,13 @@ ExitOutcome EmulatorShell::SaveBeforeClientClose (UnsavedDisksChoice choice)
         return outcome;
     }
 
+    m_isUnattended = true;
+
     hrLive = m_history->MoveToLive (position);
 
     if (FAILED (hrLive) && choice == UnsavedDisksChoice::Fail)
     {
+        m_isUnattended  = wasUnattended;
         outcome.problem = s_kpszDisksNotSaved;
         return outcome;
     }
@@ -905,15 +1022,25 @@ ExitOutcome EmulatorShell::SaveBeforeClientClose (UnsavedDisksChoice choice)
     m_machine.GetStorage().NotifyImageChanged();
     m_history->ReturnFromLive (position);
 
+    m_isUnattended = wasUnattended;
+
     for (const UnsavedDiskReport & disk : disks)
     {
         if (disk.IsSaved())
         {
             outcome.lines.push_back (std::format ("\"{}\" was saved as \"{}\".", disk.path, disk.copyPath));
         }
+        else if (choice == UnsavedDisksChoice::Discard && disk.memory != MemoryOnly::No)
+        {
+            outcome.lines.push_back (OnlyInMemoryText::FormatDiscardedForClient (disk.path, disk.memory));
+        }
         else if (choice == UnsavedDisksChoice::Discard)
         {
             outcome.lines.push_back (std::format ("The changes to \"{}\" weren't saved.", disk.path));
+        }
+        else if (disk.memory != MemoryOnly::No)
+        {
+            problem += OnlyInMemoryText::FormatNotSavedForClient (disk.path, disk.memory) + " ";
         }
         else
         {
@@ -931,7 +1058,7 @@ ExitOutcome EmulatorShell::SaveBeforeClientClose (UnsavedDisksChoice choice)
         problem += line + " ";
     }
 
-    outcome.problem = problem + "Casso is open.";
+    outcome.problem = problem + "Casso is still open.";
 
     if (FAILED (hrLive))
     {
@@ -940,8 +1067,18 @@ ExitOutcome EmulatorShell::SaveBeforeClientClose (UnsavedDisksChoice choice)
 
     for (const UnsavedDiskReport & disk : disks)
     {
-        m_chrome->PostNotice (disk.IsSaved() ? TextEncoding::Utf8ToWide (std::format ("\"{}\" was saved as \"{}\".", disk.path, disk.copyPath))
-                                         : ChangePrompt::FormatUnsaved (disk.path));
+        if (disk.IsSaved())
+        {
+            m_chrome->PostNotice (TextEncoding::Utf8ToWide (std::format ("\"{}\" was saved as \"{}\".", disk.path, disk.copyPath)));
+        }
+        else if (disk.memory != MemoryOnly::No)
+        {
+            m_chrome->PostNotice (OnlyInMemoryText::FormatNotSaved (disk.path, disk.memory));
+        }
+        else
+        {
+            m_chrome->PostNotice (ChangePrompt::FormatUnsaved (disk.path));
+        }
     }
 
     return outcome;
@@ -1044,7 +1181,7 @@ void EmulatorShell::ResumeAutoState (bool isStartup)
         hr = m_machineManager->SwitchMachine (m_machine.GetCurrentMachineName(), savedCards);
         m_isLoadingStateSwitch = false;
         CHRF (hr, error = m_unsavedAtSwitch.empty() ? MachineStateFile::MakeError ("machine not opened", "The machine could not be built with the cards it was saved with.")
-                                                    : MachineStateFile::MakeUnsavedError (m_unsavedAtSwitch));
+                                                    : MachineStateFile::MakeUnsavedError (m_unsavedAtSwitch, m_machine.GetDiskStore().GetFlusher().GetMemoryOnly (m_unsavedAtSwitch)));
 
         m_debugger->GetHistory().StopRecording();
     }
@@ -1135,175 +1272,23 @@ std::vector<MachineCardChange> EmulatorShell::GetRunningCardChanges()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MakeHistoryWarningDialog
+//  DeleteAutoState
+//
+//  Before a power cycle, so the next power-on and the next launch start
+//  fresh. Quitting Casso doesn't come through here and saves the state.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DialogDefinition EmulatorShell::MakeHistoryWarningDialog (
-    HistoryWarning                       reason,
-    const std::wstring                 & line,
-    std::shared_ptr<IDialogBodyExtra>    timeline)
-{
-    DialogDefinition  def;
-    const wchar_t   * proceed = L"Power cycle";
-
-
-
-    if (reason == HistoryWarning::SwitchMachine)
-    {
-        proceed = L"Switch machine";
-    }
-    else if (reason == HistoryWarning::LoadState)
-    {
-        proceed = L"Load state";
-    }
-
-    def.title     = L"Casso Wayback Machine";
-    def.icon      = DialogIcon::Warning;
-    def.bodyExtra = std::move (timeline);
-    def.body.push_back (DialogTextRun { line, false, std::wstring() });
-    def.buttons.push_back (DialogButton { proceed,   kProceed, true,  false, false });
-    def.buttons.push_back (DialogButton { L"Cancel", 0,        false, true,  false });
-
-    return def;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  GetPowerCycleLine
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring EmulatorShell::GetPowerCycleLine (const std::wstring & machine)
-{
-    return std::format (L"Power cycling the {} discards its history.", machine);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  GetSwitchMachineLine
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring EmulatorShell::GetSwitchMachineLine (const std::wstring & newMachine, const std::wstring & machine)
-{
-    return std::format (L"Switching to the {} discards the {}'s history.", newMachine, machine);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  GetLoadStateLine
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring EmulatorShell::GetLoadStateLine (const std::wstring & machine)
-{
-    return std::format (L"Loading a state discards the {}'s history.", machine);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  GetFirmwareRestartLine
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring EmulatorShell::GetFirmwareRestartLine (const std::wstring & machine)
-{
-    return std::format (L"Restarting the {} to load the card's firmware discards its history.", machine);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  GetMachineDisplayName
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring EmulatorShell::GetMachineDisplayName() const
-{
-    return TextEncoding::NarrowToWide (m_machine.GetConfig().name);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ShowHistoryWarning
-//
-//
-//  With history, the history timeline is below the warning's text, view
-//  only.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool EmulatorShell::ShowHistoryWarning (
-    HistoryWarning         reason,
-    const std::wstring   & line)
-{
-    std::shared_ptr<HistoryTimelineView>  timeline;
-    ShellHistory                        * history = (m_debugger != nullptr) ? &m_debugger->GetHistory() : nullptr;
-
-
-
-    if (history != nullptr && history->HasHistory())
-    {
-        timeline = std::make_shared<HistoryTimelineView> (history->GetThumbnails());
-    }
-
-    return ShowModalDialog (MakeHistoryWarningDialog (reason, line, timeline)) == kProceed;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ConfirmPowerCycle
-//
-//  The automatic state is deleted here, so the next power-on and the next
-//  launch start fresh. Quitting Casso doesn't come through here and saves
-//  the state. The warning is about the history, so it is shown only when
-//  there is history.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool EmulatorShell::ConfirmPowerCycle()
+void EmulatorShell::DeleteAutoState()
 {
     std::error_code  ec;
-    ShellHistory   * history   = (m_debugger != nullptr) ? &m_debugger->GetHistory() : nullptr;
-    bool             isProceed = history == nullptr || !history->HasHistory() ||
-                                 ShowHistoryWarning (HistoryWarning::PowerCycle, GetPowerCycleLine (GetMachineDisplayName()));
 
 
 
-    if (isProceed && !m_machine.GetConfig().isTemporary)
+    if (!m_machine.GetConfig().isTemporary)
     {
         std::filesystem::remove (GetAutoStatePath(), ec);
     }
-
-    return isProceed;
 }
 
 
@@ -1312,26 +1297,13 @@ bool EmulatorShell::ConfirmPowerCycle()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ConfirmSwitchMachine
-//
-//  A switch saves the running machine's history with its automatic state, so
-//  the warning appears only when that state isn't saved.
+//  RequestLoadState
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool EmulatorShell::ConfirmSwitchMachine (const std::wstring & newMachine)
+void EmulatorShell::RequestLoadState (const std::filesystem::path & path)
 {
-    ShellHistory  * history    = (m_debugger != nullptr) ? &m_debugger->GetHistory() : nullptr;
-    bool            hasHistory = history != nullptr && history->HasHistory();
-
-
-
-    if (!AutoStatePolicy::ShouldWarnOnSwitch (hasHistory, GetAutoStateSaveAction()))
-    {
-        return true;
-    }
-
-    return ShowHistoryWarning (HistoryWarning::SwitchMachine, GetSwitchMachineLine (newMachine, GetMachineDisplayName()));
+    PostUngatedCommand (IDM_FILE_LOAD_STATE, CpuCommandDispatcher::PathToPayload (path));
 }
 
 
@@ -1340,25 +1312,13 @@ bool EmulatorShell::ConfirmSwitchMachine (const std::wstring & newMachine)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ConfirmLoadState
-//
-//  Every load starts history again at the loaded point, whatever machine
-//  type saved the state.
+//  RequestSwitchMachine
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool EmulatorShell::ConfirmLoadState()
+void EmulatorShell::RequestSwitchMachine (const std::string & machineName)
 {
-    ShellHistory  * history = (m_debugger != nullptr) ? &m_debugger->GetHistory() : nullptr;
-
-
-
-    if (history == nullptr || !history->HasHistory())
-    {
-        return true;
-    }
-
-    return ShowHistoryWarning (HistoryWarning::LoadState, GetLoadStateLine (GetMachineDisplayName()));
+    PostUngatedCommand (IDM_FILE_OPEN, machineName);
 }
 
 
@@ -1367,7 +1327,7 @@ bool EmulatorShell::ConfirmLoadState()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  TryPowerCycle
+//  RequestPowerCycle
 //
 //  A machine running on saved cards that differ from settings is rebuilt
 //  with the cards in settings, which power-cycles it and begins a new
@@ -1376,34 +1336,32 @@ bool EmulatorShell::ConfirmLoadState()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool EmulatorShell::TryPowerCycle()
+void EmulatorShell::RequestPowerCycle()
 {
     DWORD        processId = 0;
     bool         isEscape  = false;
-    bool         isProceed = false;
     std::string  payload   = kDiscardHistoryPayload;
 
 
 
     GetWindowThreadProcessId (GetForegroundWindow(), &processId);
-    isEscape  = processId == GetCurrentProcessId() && DxuiInputState::IsKeyDown (VK_ESCAPE);
-    isProceed = ConfirmPowerCycle();
+    isEscape = processId == GetCurrentProcessId() && DxuiInputState::IsKeyDown (VK_ESCAPE);
+
+    DeleteAutoState();
 
     if (isEscape)
     {
         payload += " escape";
     }
 
-    if (isProceed && GetRunningCardChanges().empty())
+    if (GetRunningCardChanges().empty())
     {
-        PostCommand (IDM_MACHINE_POWERCYCLE, payload);
+        PostUngatedCommand (IDM_MACHINE_POWERCYCLE, payload);
     }
-    else if (isProceed)
+    else
     {
-        PostCommand (IDM_FILE_OPEN, TextEncoding::WideToNarrow (m_machine.GetCurrentMachineName()));
+        RequestSwitchMachine (GetCurrentMachineNameNarrow());
     }
-
-    return isProceed;
 }
 
 

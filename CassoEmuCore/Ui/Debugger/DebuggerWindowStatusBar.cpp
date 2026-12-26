@@ -57,6 +57,13 @@ void DebuggerWindow::CreateStatusBar()
     fields[kStatusZoom].text        = DebuggerStatusText::GetZoomText (m_textZooms.GetWindowZoom());
     fields[kStatusZoom].onClick     = [this] (const RECT &) { OpenZoomPopup(); };
 
+    //  The parts between the replay note and the zoom are narrowed for a
+    //  long note, such as the reason the machine stopped.
+    for (size_t i = kStatusCursor; i < kStatusZoom; i++)
+    {
+        fields[i].canNarrow = true;
+    }
+
     m_statusBar = CreateChild<DxuiStatusBar>();
     m_statusBar->SetFields (std::move (fields));
 }

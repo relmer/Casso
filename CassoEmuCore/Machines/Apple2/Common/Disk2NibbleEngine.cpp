@@ -4,6 +4,20 @@
 #include "Devices/Disk/DiskImage.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  The blank track's length
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static_assert (Disk2NibbleEngine::kUnformattedTrackBits == NibbleFormat::kTrackBitCapacity,
+               "a track the guest creates is the length a sector image's tracks are");
 
 
 
@@ -27,14 +41,14 @@ Disk2NibbleEngine::Disk2NibbleEngine()
 //
 //  ~Disk2NibbleEngine
 //
-//  A write still open when the drive goes away belongs in the image, and the
-//  image must not keep a pointer to a drive that no longer exists.
+//  A write open here is ended in the image, which then has no pointer to the
+//  freed drive.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 Disk2NibbleEngine::~Disk2NibbleEngine()
 {
-    SpliceWrite();
+    EndPendingWrite();
 }
 
 
@@ -78,6 +92,7 @@ Disk2NibbleEngine Disk2NibbleEngine::MakePeekCopy() const
 
 
     copy.m_burstActive = false;
+    copy.m_trimCells   = 0;
     copy.m_burstBits.clear();
 
     return copy;
@@ -100,6 +115,7 @@ void Disk2NibbleEngine::AdvancePeekCopy (uint32_t cpuCycles)
     Tick (cpuCycles);
 
     m_burstActive = false;
+    m_trimCells   = 0;
     m_burstBits.clear();
 }
 
@@ -220,6 +236,7 @@ void Disk2NibbleEngine::PeekNibbles (int count, std::vector<Byte> & outNibbles, 
 
 
     copy.m_burstActive = false;
+    copy.m_trimCells   = 0;
     copy.m_burstBits.clear();
     outNibbles.clear();
 
@@ -247,13 +264,20 @@ void Disk2NibbleEngine::PeekNibbles (int count, std::vector<Byte> & outNibbles, 
 //  Called by Disk2Controller on Mount / Eject / DriveSelect transitions.
 //  Resets the bit cursor so the new image starts streaming from offset 0.
 //
+//  The disk store ends an open write before it frees or replaces an image, so
+//  a write open here means that the old image is alive. Its cells go into the
+//  image, with no trim.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void Disk2NibbleEngine::SetDiskImage (DiskImage * disk)
 {
-    SpliceWrite();
+    if (IsWriteOpen() && m_disk != nullptr)
+    {
+        SpliceWrite();
+        m_disk->SetPendingWriteOwner (nullptr);
+    }
 
-    //  The store frees the old image before this call, so no trim is made to it.
     m_trimCells        = 0;
     m_disk             = disk;
     m_bitPos           = 0;
@@ -282,11 +306,9 @@ void Disk2NibbleEngine::SetDiskImage (DiskImage * disk)
 
 void Disk2NibbleEngine::SetMotorOn (bool on)
 {
-    if (!on && (m_burstActive || m_trimCells > 0))
+    if (!on)
     {
-        SpliceWrite();
-        TrimNeighbors();
-        SettleSlot();
+        EndPendingWrite();
     }
 
     m_motorOn = on;
@@ -309,7 +331,7 @@ void Disk2NibbleEngine::SetWriteMode (bool q7)
     if (!q7)
     {
         SpliceWrite();
-        TrimNeighbors();
+        EndTrim();
 
         m_isWritePrepared = false;
 
@@ -317,6 +339,29 @@ void Disk2NibbleEngine::SetWriteMode (bool q7)
     }
 
     m_writeMode = q7;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsWriting
+//
+//  Whether the disk is partway through a write: from the switch to write mode
+//  until the switch back or until the motor is off. Never for a disk that
+//  can't be written.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Disk2NibbleEngine::IsWriting() const
+{
+    bool  isWritable = m_disk != nullptr && m_disk->IsLoaded() && !m_disk->IsWriteProtected();
+
+
+
+    return IsWriteOpen() || (m_motorOn && m_writeMode && isWritable);
 }
 
 
@@ -379,7 +424,7 @@ void Disk2NibbleEngine::SetCurrentTrack (int track)
         // located -- which on a tight RWTS read loop frequently times
         // out and reports a checksum error.
         SpliceWrite();
-        TrimNeighbors();
+        EndTrim();
 
         angle             = GetAngle();
         m_lastStep        = (clamped > m_currentTrack) ? 1 : -1;
@@ -445,7 +490,8 @@ void Disk2NibbleEngine::FindSlot (bool canReadBeside)
 //
 //  The disk's layout changed under the head -- a reload, a new map, a write
 //  spliced into a flux track. Look up the slot again and put the head back
-//  at the same point of the revolution.
+//  at the same point of the revolution. A write in progress prepares its slot
+//  again, since a step back can remove the slot the write started in.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -454,6 +500,8 @@ void Disk2NibbleEngine::RefreshSlot()
     double  angle = GetAngle();
 
 
+
+    m_isWritePrepared = false;
 
     ResolveSlot();
     PlaceHead (angle);
@@ -563,25 +611,30 @@ void Disk2NibbleEngine::PlaceHead (double angle)
 //  of the first revolution, and the cursor at the first transition at or
 //  after it.
 //
+//  The angle is rounded to a unit, not to a tick, so on a track of the same
+//  length the clock goes back to exactly where it was. A write saved many
+//  times seeks after each save, and a fraction of a tick lost each time would
+//  add up.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void Disk2NibbleEngine::SeekFlux (double angle)
 {
-    const FluxTrack  &  track     = m_disk->GetFluxTrack (m_slot);
-    uint64_t            revTicks  = track.GetRevolutionTicks();
-    uint64_t            tickInRev = static_cast<uint64_t> (angle * static_cast<double> (revTicks));
+    const FluxTrack  &  track    = m_disk->GetFluxTrack (m_slot);
+    uint64_t            revUnits = track.GetRevolutionTicks() * kFluxUnitsPerTick;
+    uint64_t            units    = static_cast<uint64_t> (llround (angle * static_cast<double> (revUnits)));
 
 
 
-    if (tickInRev >= revTicks)
+    if (units >= revUnits)
     {
-        tickInRev = 0;
+        units = 0;
     }
 
-    m_fluxRevUnits  = revTicks * kFluxUnitsPerTick;
-    m_fluxNow       = tickInRev * kFluxUnitsPerTick;
+    m_fluxRevUnits  = revUnits;
+    m_fluxNow       = units;
     m_fluxLastPulse = m_fluxNow;
-    m_fluxCursor    = track.FindTransitionAtOrAfter (tickInRev);
+    m_fluxCursor    = track.FindTransitionAtOrAfter ((units + kFluxUnitsPerTick - 1) / kFluxUnitsPerTick);
     m_fluxDue       = track.HasTransitions() ? m_fluxCursor.tick * kFluxUnitsPerTick : UINT64_MAX;
 }
 
@@ -658,11 +711,10 @@ void Disk2NibbleEngine::RecordFluxWriteBit (uint8_t bit)
 {
     if (!m_burstActive)
     {
-        m_burstActive    = true;
-        m_burstSlot      = m_slot;
-        m_burstStartTick = (m_fluxNow % m_fluxRevUnits) / kFluxUnitsPerTick;
+        m_burstActive = true;
+        m_burstSlot   = m_slot;
+        m_burstStart  = m_fluxNow % m_fluxRevUnits;
         m_burstBits.clear();
-        m_disk->SetPendingWriteOwner (this);
     }
 
     m_burstBits.push_back (bit);
@@ -670,7 +722,8 @@ void Disk2NibbleEngine::RecordFluxWriteBit (uint8_t bit)
 
     if (m_burstBits.size() >= m_fluxRevUnits / kFluxUnitsPerCell)
     {
-        CommitPendingWrite();
+        SpliceWrite();
+        SettleSlot();
     }
 }
 
@@ -726,7 +779,8 @@ void Disk2NibbleEngine::PrepareWrite()
 //
 //  NoteWrittenCell
 //
-//  A write is counted cell by cell from the angle of its first.
+//  A write is counted cell by cell from the angle of its first. From that
+//  cell on, a save or an eject of the image ends the write first.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -735,6 +789,7 @@ void Disk2NibbleEngine::NoteWrittenCell()
     if (m_trimCells == 0)
     {
         m_trimStart = GetAngle();
+        m_disk->SetPendingWriteOwner (this);
     }
 
     m_trimCells++;
@@ -748,25 +803,48 @@ void Disk2NibbleEngine::NoteWrittenCell()
 //
 //  TrimNeighbors
 //
-//  Called as a write ends: DiskImage::TrimNeighborBands erases the written
-//  stretch from the data a half track to either side.
+//  DiskImage::TrimNeighborBands erases the stretch written since the write
+//  began from the data a half track to either side.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Disk2NibbleEngine::TrimNeighbors()
 {
-    size_t  turn = 0;
+    uint64_t  turn = 0;
+    uint64_t  cell = m_isFluxSlot ? kFluxUnitsPerCell : 1;
 
 
 
     if (m_trimCells > 0 && m_disk != nullptr)
     {
-        turn = m_isFluxSlot ? static_cast<size_t> (m_fluxRevUnits / kFluxUnitsPerCell) : GetCurrentTrackBits();
+        turn = m_isFluxSlot ? m_fluxRevUnits : GetCurrentTrackBits();
     }
 
     if (turn > 0)
     {
-        m_disk->TrimNeighborBands (m_currentTrack, m_trimStart, std::min (1.0, static_cast<double> (m_trimCells) / static_cast<double> (turn)));
+        m_disk->TrimNeighborBands (m_currentTrack, m_trimStart, std::min (1.0, static_cast<double> (m_trimCells * cell) / static_cast<double> (turn)));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EndTrim
+//
+//  Called as a write ends.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2NibbleEngine::EndTrim()
+{
+    TrimNeighbors();
+
+    if (m_trimCells > 0 && m_disk != nullptr)
+    {
+        m_disk->SetPendingWriteOwner (nullptr);
     }
 
     m_trimCells = 0;
@@ -780,17 +858,42 @@ void Disk2NibbleEngine::TrimNeighbors()
 //
 //  CommitPendingWrite
 //
-//  The disk calls this too, as its file is saved in the middle of a write.
-//  The splice moves the track's transitions, so the head's place among them
-//  is looked up again.
+//  The disk calls this as its file is saved in the middle of a write. The
+//  count of written cells isn't reset, so a machine that saved has the same
+//  state as its replay, which doesn't save. A splice moves the track's
+//  transitions, so the head's place among them is looked up again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Disk2NibbleEngine::CommitPendingWrite()
 {
-    if (m_burstActive)
+    if (IsWriteOpen())
     {
         SpliceWrite();
+        TrimNeighbors();
+        SettleSlot();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EndPendingWrite
+//
+//  Ends the open write, if there is one. A guest that goes on writing starts
+//  another at the next cell.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2NibbleEngine::EndPendingWrite()
+{
+    if (IsWriteOpen())
+    {
+        SpliceWrite();
+        EndTrim();
         SettleSlot();
     }
 }
@@ -819,8 +922,7 @@ void Disk2NibbleEngine::SpliceWrite()
 
     if (m_disk != nullptr)
     {
-        m_disk->SetPendingWriteOwner (nullptr);
-        m_disk->SpliceFluxWrite (m_burstSlot, m_burstStartTick, m_burstBits);
+        m_disk->SpliceFluxWrite (m_burstSlot, m_burstStart, m_burstBits);
     }
 
     m_burstBits.clear();
@@ -896,7 +998,7 @@ void Disk2NibbleEngine::Reset()
 
 
     SpliceWrite();
-    TrimNeighbors();
+    EndTrim();
 
     m_motorOn         = false;
     m_writeMode       = false;
@@ -1016,7 +1118,7 @@ uint8_t Disk2NibbleEngine::StepCell (bool isWriting, uint8_t bit)
         }
         else if (m_burstActive)
         {
-            CommitPendingWrite();
+            EndPendingWrite();
         }
     }
     else if (hasTrack)
@@ -1067,26 +1169,13 @@ uint8_t Disk2NibbleEngine::StepCell (bool isWriting, uint8_t bit)
 
 void Disk2NibbleEngine::StepLss()
 {
-    constexpr int      kLssMaxClock    = 7;
-    constexpr uint8_t  kIdxNoPulse     = 0x01;
-    constexpr uint8_t  kIdxLatchMsb    = 0x02;
-    constexpr uint8_t  kIdxQ6          = 0x04;
-    constexpr uint8_t  kIdxQ7          = 0x08;
-    constexpr int      kIdxStateShift  = 4;
-    constexpr uint8_t  kLssCommandMask = 0x0F;
-    constexpr int      kLssStateShift  = 4;
-    constexpr uint8_t  kLssStateMask   = 0x0F;
+    constexpr int  kLssMaxClock = 7;
 
 
 
     bool     readClock = (m_lssClock == kLssReadClock);
     bool     hasTrack  = false;
-    bool     writing   = false;
-    bool     prevMsb   = false;
     uint8_t  pulse     = 0;
-    uint8_t  outBit    = 0;
-    uint8_t  command   = 0;
-    size_t   trackBits = 0;
 
     if (m_disk != nullptr && m_disk->GetLayoutGeneration() != m_layoutGeneration)
     {
@@ -1101,9 +1190,47 @@ void Disk2NibbleEngine::StepLss()
     // A mapped track implies a disk; with no disk the slot is -1.
     hasTrack = (m_slot >= 0);
 
-    // Read side. A flux track can deliver a pulse on any clock; a bit track
-    // delivers one bit per cell, on the read clock. With no track under the
-    // head the head window turns silence into noise, as an empty drive does.
+    pulse = SampleReadPulse (readClock, hasTrack);
+
+    RunSequencer (pulse);
+
+    if (readClock)
+    {
+        StepBitCell (hasTrack);
+    }
+
+    // A read lag inserts one extra clock after every Nth cell's last clock.
+    if (m_lssClock == kLssMaxClock && !m_writeMode && m_readLagCells > 0 && ++m_lagCellCount >= m_readLagCells)
+    {
+        m_lagCellCount = 0;
+        m_lssClock     = kLssLagClock;
+    }
+    else if (++m_lssClock > kLssMaxClock)
+    {
+        m_lssClock = 0;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SampleReadPulse
+//
+//  The read side. A flux track can deliver a pulse on any clock; a bit track
+//  delivers one bit per cell, on the read clock. With no track under the
+//  head the head window turns silence into noise, as an empty drive does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint8_t Disk2NibbleEngine::SampleReadPulse (bool readClock, bool hasTrack)
+{
+    uint8_t  pulse = 0;
+
+
+
     if (m_isFluxSlot)
     {
         // Flux time stops for a read lag's extra clock.
@@ -1122,9 +1249,37 @@ void Disk2NibbleEngine::StepLss()
         pulse = ApplyHeadWindow (hasTrack ? m_disk->ReadBit (m_slot, m_bitPos) : 0);
     }
 
-    // The sequencer: index the P6 ROM by {state, Q7, Q6, latch MSB, no pulse}
-    // and run the command it gives.
-    prevMsb = (m_readLatch & kLatchMsbMask) != 0;
+    return pulse;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunSequencer
+//
+//  The sequencer: index the P6 ROM by {state, Q7, Q6, latch MSB, no pulse},
+//  run the command it gives, and advance to the next state.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2NibbleEngine::RunSequencer (uint8_t pulse)
+{
+    constexpr uint8_t  kIdxNoPulse     = 0x01;
+    constexpr uint8_t  kIdxLatchMsb    = 0x02;
+    constexpr uint8_t  kIdxQ6          = 0x04;
+    constexpr uint8_t  kIdxQ7          = 0x08;
+    constexpr int      kIdxStateShift  = 4;
+    constexpr uint8_t  kLssCommandMask = 0x0F;
+    constexpr int      kLssStateShift  = 4;
+    constexpr uint8_t  kLssStateMask   = 0x0F;
+
+
+
+    bool     prevMsb = (m_readLatch & kLatchMsbMask) != 0;
+    uint8_t  command = 0;
     command = kSequencerRom16[(m_lssState << kIdxStateShift)
                               | (m_writeMode     ? kIdxQ7       : 0)
                               | (m_shiftLoadMode ? kIdxQ6       : 0)
@@ -1167,61 +1322,67 @@ void Disk2NibbleEngine::StepLss()
         m_latchIsFresh = true;
         m_readNibbles++;
     }
+}
 
-    // Write side and head motion, once per cell. The bit written is the latch
-    // MSB -- the shift register's serial output -- not the sequencer state's
-    // high bit: the two only agree in the hardware's sub-clock lockstep,
-    // which catching the sequencer up in bursts cannot hold (GH #89).
-    if (readClock)
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StepBitCell
+//
+//  The write side and head motion, once per cell, on the read clock. The bit
+//  written is the latch MSB -- the shift register's serial output -- not the
+//  sequencer state's high bit: the two only agree in the hardware's
+//  sub-clock lockstep, which catching the sequencer up in bursts cannot hold
+//  (GH #89).
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2NibbleEngine::StepBitCell (bool hasTrack)
+{
+    bool     writing   = false;
+    uint8_t  outBit    = (m_readLatch & kLatchMsbMask) ? 1 : 0;
+    size_t   trackBits = 0;
+
+
+
+    writing = m_writeMode && hasTrack && !m_disk->IsWriteProtected();
+
+    if (m_isFluxSlot)
     {
-        writing = m_writeMode && hasTrack && !m_disk->IsWriteProtected();
-        outBit  = (m_readLatch & kLatchMsbMask) ? 1 : 0;
-
-        if (m_isFluxSlot)
+        // Flux keeps its own time, so there is no cursor to move. The
+        // cells are collected and spliced in when the write ends.
+        if (writing)
         {
-            // Flux keeps its own time, so there is no cursor to move. The
-            // cells are collected and spliced in when the write ends.
-            if (writing)
-            {
-                RecordFluxWriteBit (outBit);
-            }
-            else if (m_burstActive)
-            {
-                CommitPendingWrite();
-            }
+            RecordFluxWriteBit (outBit);
         }
-        else if (hasTrack)
+        else if (m_burstActive)
         {
-            if (writing)
-            {
-                NoteWrittenCell();
-                m_disk->WriteBit (m_slot, m_bitPos, outBit);
-            }
-
-            trackBits = m_disk->GetTrackBitCount (m_slot);
-
-            if (trackBits > 0)
-            {
-                m_bitPos = (m_bitPos + 1) % trackBits;
-            }
-        }
-        else if (m_disk != nullptr)
-        {
-            // A disk with nothing recorded at this position still turns
-            // under the head.
-            m_bitPos = (m_bitPos + 1) % kUnformattedTrackBits;
+            EndPendingWrite();
         }
     }
+    else if (hasTrack)
+    {
+        if (writing)
+        {
+            NoteWrittenCell();
+            m_disk->WriteBit (m_slot, m_bitPos, outBit);
+        }
 
-    // A read lag inserts one extra clock after every Nth cell's last clock.
-    if (m_lssClock == kLssMaxClock && !m_writeMode && m_readLagCells > 0 && ++m_lagCellCount >= m_readLagCells)
-    {
-        m_lagCellCount = 0;
-        m_lssClock     = kLssLagClock;
+        trackBits = m_disk->GetTrackBitCount (m_slot);
+
+        if (trackBits > 0)
+        {
+            m_bitPos = (m_bitPos + 1) % trackBits;
+        }
     }
-    else if (++m_lssClock > kLssMaxClock)
+    else if (m_disk != nullptr)
     {
-        m_lssClock = 0;
+        // A disk with nothing recorded at this position still turns
+        // under the head.
+        m_bitPos = (m_bitPos + 1) % kUnformattedTrackBits;
     }
 }
 
@@ -1504,6 +1665,12 @@ HRESULT Disk2NibbleEngine::LoadState (StateReader & reader)
     hr = ReadFluxState (reader, flux);
     CHR (hr);
 
+    // Versions before 7 have the start of a write in ticks.
+    if (version < kUnitStateVersion)
+    {
+        flux.burstStart *= kFluxUnitsPerTick;
+    }
+
     hr = reader.EndSection();
     CHR (hr);
 
@@ -1591,7 +1758,7 @@ void Disk2NibbleEngine::WriteFluxState (StateWriter & writer) const
     writer.WriteUInt64 (m_fluxPulseCount);
     writer.WriteBool   (m_burstActive);
     writer.WriteUInt32 (static_cast<uint32_t> (m_burstSlot));
-    writer.WriteUInt64 (m_burstStartTick);
+    writer.WriteUInt64 (m_burstStart);
     writer.WriteUInt32 (static_cast<uint32_t> (m_burstBits.size()));
     writer.WriteBytes  (m_burstBits.data(), m_burstBits.size());
 }
@@ -1630,7 +1797,7 @@ HRESULT Disk2NibbleEngine::ReadFluxState (StateReader & reader, SavedFlux & outF
     reader.ReadUInt64 (outFlux.pulseCount);
     reader.ReadBool   (outFlux.burstActive);
     reader.ReadUInt32 (burstSlot);
-    reader.ReadUInt64 (outFlux.burstStartTick);
+    reader.ReadUInt64 (outFlux.burstStart);
     reader.ReadUInt32 (bitCount);
 
     //  A state from an earlier version can have a write of many turns.
@@ -1734,7 +1901,7 @@ void Disk2NibbleEngine::ApplyFluxState (SavedFlux & flux, bool isSlotBeside)
     m_fluxPulseCount = flux.pulseCount;
     m_burstActive    = flux.burstActive;
     m_burstSlot      = flux.burstSlot;
-    m_burstStartTick = flux.burstStartTick;
+    m_burstStart     = flux.burstStart;
 
     m_burstBits.swap (flux.burstBits);
 
@@ -1742,7 +1909,7 @@ void Disk2NibbleEngine::ApplyFluxState (SavedFlux & flux, bool isSlotBeside)
 
     if (m_disk != nullptr)
     {
-        m_disk->SetPendingWriteOwner (m_burstActive ? this : nullptr);
+        m_disk->SetPendingWriteOwner (IsWriteOpen() ? this : nullptr);
     }
 }
 

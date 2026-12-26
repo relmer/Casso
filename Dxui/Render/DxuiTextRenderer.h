@@ -292,6 +292,14 @@ public:
                                    float         & outWidthDip,
                                    float         & outHeightDip) override;
 
+    HRESULT  MeasureStringWrappedWeighted (const wchar_t * text,
+                                           float           fontSizeDip,
+                                           const wchar_t * fontFamily,
+                                           DxuiFontWeight  weight,
+                                           float           maxWidthDip,
+                                           float         & outWidthDip,
+                                           float         & outHeightDip) override;
+
     HRESULT  MeasureStringGdi  (const wchar_t * text, float fontSizePx, const wchar_t * fontFamily, float & outWidthPx) override { return m_gdi.MeasureStringGdi (text, fontSizePx, fontFamily, outWidthPx); }
     HRESULT  GetLineHeightGdi  (float fontSizePx, const wchar_t * fontFamily, float & outHeightPx) override { return m_gdi.GetLineHeightGdi (fontSizePx, fontFamily, outHeightPx); }
     bool     SetGdiClassicText (bool on) override  { bool was = m_gdiClassic; m_gdiClassic = on; return was; }

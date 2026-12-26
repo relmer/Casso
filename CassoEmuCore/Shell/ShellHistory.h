@@ -131,7 +131,6 @@ public:
     bool                  HasReverseHost () const { return m_reverseHost != nullptr; }
     bool                  IsRecording    () const;
     bool                  IsBehindLive   () const;
-    bool                  HasHistory     ();
     ReverseHost         * GetReverseHost ()       { return m_reverseHost.get(); }
     const ReverseHost   * GetReverseHost () const { return m_reverseHost.get(); }
     void                  SyncInputGate  ();
@@ -141,11 +140,14 @@ public:
     //  command runs on the CPU thread, and its landing is reported as a
     //  step's stop. The session's request returns false while recording is
     //  off, and a SEEK or LIVE typed at the console has its landing reported
-    //  there.
-    void  PostCommand (ReverseCommand command, uint64_t argument = 0);
-    void  RunCommand  (ReverseCommand command, uint64_t argument);
-    bool  TryRequest  (ReverseCommand command, uint64_t argument);
-    void  SetStopTest (IReverseStopTest * stopTest) { m_reverseStopTest = stopTest; }
+    //  there. The update installer's return to live runs on the CPU thread. An
+    //  unattended command is a debugger client's, whose failed disk save opens
+    //  no dialog.
+    void  PostCommand     (ReverseCommand command, uint64_t argument = 0, bool isUnattended = false);
+    void  RunCommand      (ReverseCommand command, uint64_t argument);
+    bool  TryRequest      (ReverseCommand command, uint64_t argument, bool isUnattended = false);
+    void  GoLiveForDeploy (uint64_t serial);
+    void  SetStopTest     (IReverseStopTest * stopTest) { m_reverseStopTest = stopTest; }
 
     //  The rewind key. StartRewind and StopRewind are the UI thread's, on its
     //  press and release; a paused machine is run, so frames go on. Each CPU-

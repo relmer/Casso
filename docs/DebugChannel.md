@@ -200,7 +200,7 @@ already arrived.
 | `registers` | `a`, `x`, `y`, `p`, `s`, `pc`, and `flags` with `n`, `v`, `b`, `d`, `i`, `z`, `c` as booleans |
 | `memory` | `rows`: `{address, bytes, region}`, where `region` is `mainRam`, `auxRam`, `lcBank1`, `lcBank2`, `rom`, `slotRom` or `io`. An I/O byte that cannot be read without side effects is `null` |
 | `disassembly` | `lines`: `{address, bytes, mnemonic, operand, operandAddress, operandSymbol, target, label, documented}`. `operand` is always numeric; `operandSymbol` is the name of `operandAddress` and `label` the name of `address`, each `null` when none is loaded. |
-| `breakpointSet`, `breakpointList` | `breakpoint` or `breakpoints`: `{id, kind, address, last, opcode, condition, access, mode, disk, resolved, line, variable, enabled, hits}`, with absent fields left out. Kind `disk` has a `disk` object, the breakpoint's definition (see "Disk breakpoints" below), and an RWTS or driver breakpoint has `resolved`, the routine it stops at now, absent while its vector has no target. Kind `basicLine` has `line`, kind `basicVariable` has `variable` as it was typed, and kind `basicError` has neither. A `breakpointList` with a `BPV` break armed has `videoBreak`: `{first, last}`, its scanlines |
+| `breakpointSet`, `breakpointList` | `breakpoint` or `breakpoints`: `{id, kind, address, last, opcode, condition, access, mode, disk, resolved, line, variable, enabled, hits}`, with absent fields left out. Kind `disk` has a `disk` object, the breakpoint's definition (see "Disk breakpoints" below), and an RWTS or driver breakpoint has `resolved`, the routine it stops at now, absent while its vector has no target. Kind `basicLine` has `line`, kind `basicVariable` has `variable` as it was typed, and kind `basicError` has neither. A `breakpointList` with a `BPV` break armed has `videoBreak`: `{first, last}`, its scanlines. One with a `BPBEAM` break armed has `beamBreak`: `{scanline, cycle}` |
 | `watchList`, `zeroPageList`, `bookmarkList` | `entries`: `{id, address, enabled, value}`, and for a BASIC watch `basic`, the variable, and `basicValue`, the text `PRINT` writes, a string in quotes, or null outside a running program |
 | `searchHits` | `addresses`, and `regions`, the region each hit was read from |
 | `stack` | `sp`, and `entries`: `{address, value}` |
@@ -214,7 +214,7 @@ already arrived.
 | `project` | `scope` (`debugFile`, `binary`, `machineBoot` or `machine`), `key`, `label`, `file` and `isAutomatic`, false for a project saved in a file of the user's choosing |
 | `textScreen` | `columns`, 40 or 80, and `rows`, the text screen's rows as displayed, trailing spaces trimmed |
 | `screenshot` | `path`, the PNG file the machine's picture was saved to, and its `width` and `height` |
-| `message` | nothing beyond `text` |
+| `message` | nothing beyond `text`, or `historyDiscarded`, `true` for a reset, an insert or an eject made in the past, which discards the history after that point. Absent otherwise |
 
 More kinds may be added. For a kind you do not recognize, show `text`.
 

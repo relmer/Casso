@@ -8,6 +8,7 @@
 #include "TestHelpers.h"
 #include "MockExpressionContext.h"
 #include "Debugger/BreakpointTable.h"
+#include "Machines/Apple2/Common/VideoTiming.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -428,6 +429,27 @@ namespace DebuggerTests
 
             rig.session.ClearVideoBreak();
             Assert::AreEqual ((size_t) 1, List (rig).size(), L"the line goes with the break");
+        }
+
+
+
+        //  A BPBEAM break is listed as the BPV break is.
+        TEST_METHOD (BPL_ListsTheBeamBreak)
+        {
+            Rig                       rig;
+            std::vector<std::string>  lines;
+
+
+
+            rig.session.SetBeamBreak (0x54 * VideoTiming::kCyclesPerScanline + 0x30);
+            lines = List (rig);
+
+            Assert::AreEqual ((size_t) 1, lines.size());
+            Assert::AreEqual (std::string ("Beam break at scanline $54, cycle $30, removed after its first stop."), lines.at (0));
+
+            rig.session.ClearBeamBreak();
+
+            Assert::AreEqual (std::string ("No breakpoints."), List (rig).at (0), L"the line goes with the break");
         }
 
 

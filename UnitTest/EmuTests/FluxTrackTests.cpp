@@ -125,7 +125,7 @@ public:
         uint64_t          before = track.GetTotalTicks();
         vector<uint8_t>   bits   = { 1, 0, 1, 1, 0, 0, 1, 0 };
 
-        track.SpliceWrite (3200, bits);
+        track.SpliceWrite (3200 * FluxTrack::kCellDenominator, bits);
 
         Assert::AreEqual (before, track.GetTotalTicks());
     }
@@ -143,7 +143,7 @@ public:
         size_t            kept  = 0;
 
         track.GetTransitionTicks (before);
-        track.SpliceWrite (start, bits);
+        track.SpliceWrite (start * FluxTrack::kCellDenominator, bits);
         track.GetTransitionTicks (after);
 
         for (i = 0; i < before.size(); i++)
@@ -171,7 +171,7 @@ public:
         vector<uint64_t>  inside;
         size_t            i     = 0;
 
-        track.SpliceWrite (start, bits);
+        track.SpliceWrite (start * FluxTrack::kCellDenominator, bits);
         track.GetTransitionTicks (ticks);
 
         for (i = 0; i < ticks.size(); i++)
@@ -198,7 +198,7 @@ public:
         uint64_t          end   = start + FluxTrack::GetCellStartTick (bits.size());
         size_t            i     = 0;
 
-        track.SpliceWrite (start, bits);
+        track.SpliceWrite (start * FluxTrack::kCellDenominator, bits);
         track.GetTransitionTicks (ticks);
 
         for (i = 0; i < ticks.size(); i++)
@@ -215,10 +215,35 @@ public:
         FluxTrack         track = MakeTrack (MakeEven (1000));
         vector<uint8_t>   bits (64, 1);
 
-        track.SpliceWrite (32000 - 640, bits);
+        track.SpliceWrite ((32000 - 640) * FluxTrack::kCellDenominator, bits);
 
         Assert::AreEqual (static_cast<uint64_t> (32000), track.GetTotalTicks());
         Assert::IsTrue   (FluxTrack::IsValidStream (track.GetBytes()));
+    }
+
+
+    //  The write ends at tick 640 and its only transition is 15 ticks after
+    //  its start, so the bytes have the time after that in their first gap.
+    TEST_METHOD (SpliceAcrossTheEndOfTheRevolutionDoesNotMoveTheTrackUnderTheHead)
+    {
+        FluxTrack          track    = MakeTrack (MakeEven (1000));
+        vector<uint8_t>    bits (41, 0);
+        FluxTrack::Cursor  cursor;
+        uint64_t           lastTick = 32000 - 640 + 15;
+
+        bits[0] = 1;
+        track.SpliceWrite ((32000 - 640) * FluxTrack::kCellDenominator, bits);
+
+        Assert::AreEqual (32000 - lastTick, track.GetIndexTick());
+
+        cursor = track.FindTransitionAtOrAfter (16000);
+        Assert::AreEqual (static_cast<uint64_t> (16000), cursor.tick, L"a transition far from the write");
+
+        cursor = track.FindTransitionAtOrAfter (32000 - 640);
+        Assert::AreEqual (lastTick, cursor.tick, L"the written transition");
+
+        track.AdvanceCursor (cursor);
+        Assert::AreEqual (static_cast<uint64_t> (32000 + 672), cursor.tick, L"the first transition of the next revolution");
     }
 
 
@@ -229,7 +254,7 @@ public:
         uint64_t           start  = 9600;
         FluxTrack::Cursor  cursor;
 
-        track.SpliceWrite (start, bits);
+        track.SpliceWrite (start * FluxTrack::kCellDenominator, bits);
 
         cursor = track.FindTransitionAtOrAfter (start);
         Assert::AreEqual (start + (FluxTrack::GetCellStartTick (0) + FluxTrack::GetCellStartTick (1)) / 2, cursor.tick);
@@ -250,7 +275,7 @@ public:
         size_t            i     = 0;
 
         bits[39] = 1;
-        track.SpliceWrite (6400, bits);
+        track.SpliceWrite (6400 * FluxTrack::kCellDenominator, bits);
 
         for (i = 0; i < track.GetBytes().size(); i++)
         {

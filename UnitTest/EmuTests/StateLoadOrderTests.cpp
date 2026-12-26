@@ -3,10 +3,14 @@
 #include "Core/MachineCards.h"
 #include "Core/StateHash.h"
 #include "Core/TextEncoding.h"
+#include "Debugger/DebuggerController.h"
+#include "Debugger/DebugSession.h"
 #include "Debugger/ExitRequest.h"
 #include "Debugger/Reverse/DivergenceGate.h"
 #include "Debugger/Reverse/ReverseCommand.h"
 #include "Debugger/Reverse/ReverseHost.h"
+#include "DebuggerTests/ControllerRig.h"
+#include "DebuggerTests/InMemoryPipeTransport.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
 #include "Devices/Disk/ChangePrompt.h"
@@ -24,6 +28,7 @@
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
 #include "Machines/Apple2/Common/Nibblizer.h"
 #include "Shell/Components/ShellDisks.h"
+#include "Shell/Components/ShellSerialCard.h"
 #include "Shell/CpuCommandDispatcher.h"
 #include "Shell/EmulatorShell.h"
 #include "Shell/MachineBuilder.h"
@@ -31,6 +36,7 @@
 #include "Shell/MachineStorage.h"
 #include "Shell/ShellDebugger.h"
 #include "Shell/StateLoadCheck.h"
+#include "UiTests/InMemoryFileSystem.h"
 #include "resource.h"
 #include "HResultAssert.h"
 
@@ -74,7 +80,7 @@ public:
 
 
     //  An MCP close, then the end of the CPU thread. The guest's last writes
-    //  are not in the files yet.
+    //  are in no file, since the save before the step back failed.
     TEST_METHOD (AClientsCloseBehindLiveSavesTheLiveDisks)
     {
         Rig          rig;
@@ -83,7 +89,7 @@ public:
 
 
         rig.StepBehindAWrite (false);
-        Assert::IsTrue (rig.file == rig.written, L"the write is in the file before the machine goes back");
+        Assert::IsFalse (rig.file == rig.written, L"the write is not in the file");
 
         outcome = rig.shell->RequestExitForTest ({ SavedStateChoice::Keep, UnsavedDisksChoice::Copy });
 
@@ -142,38 +148,130 @@ public:
 
 
     //  After a client's load of a state whose disk's file changed, the disk
-    //  can't be saved to a new file. That is reported, and the question about
-    //  it is dismissed with no dialog. For the user, a dialog is posted to the
-    //  window, and there is no window here.
+    //  can't be saved to a new file. That is reported in an infobar, with no
+    //  question about it. For the user, a dialog is posted to the window, and
+    //  there is no window here, so a notice has the text.
     TEST_METHOD (AClientsAnswerThatFailsOpensNoDialog)
     {
         for (bool isUnattended : { false, true })
         {
+            NoticeCapture        notices;
             Rig                  rig;
             EmulatorCommand      command;
             MountedImageState  * state   = rig.GetStore().GetSharedState (kFloppySlot, 0);
 
 
 
-            rig.shell->GetDisks().InstallChangeReporting();
+            NoticeCapture::s_shell = rig.shell.get();
+
+            rig.InstallChangeReporting();
             rig.GetStore().SetFlushSink ([] (const std::string &, const std::vector<Byte> &) { return HRESULT_FROM_WIN32 (ERROR_DISK_FULL); });
 
-            state->SetAskedAction    (ChangeAction::Ask);
-            state->SetAskOutstanding (true);
+            state->GetQuestion() = BayQuestion { kQuestionId, QuestionKind::Version };
 
             command.id           = IDM_DISK_RESOLVE_CHANGE;
-            command.payload      = std::format ("{} 0 {} ", kFloppySlot, (int) ChangeAction::KeepHeld);
+            command.payload      = std::format ("{} 0 {} {} ", kFloppySlot, (int) ChangeAction::KeepHeld, kQuestionId);
             command.isUnattended = isUnattended;
             rig.shell->DispatchCpuCommand (command);
 
-            Assert::AreEqual (isUnattended, rig.shell->HasPendingCommandsForTest(), L"only a client's question is answered here");
-
-            command.payload = std::format ("{} 0 {} ", kFloppySlot, (int) ChangeAction::Ignore);
-            rig.shell->DispatchCpuCommand (command);
-
-            Assert::IsFalse  (state->IsAskOutstanding());
+            Assert::IsTrue   (NoticeCapture::s_isInfobar == std::vector<bool> { isUnattended }, L"one notice, in an infobar for a client");
+            Assert::IsFalse  (rig.shell->HasPendingCommandsForTest());
+            Assert::IsFalse  (state->GetQuestion().IsOpen());
             Assert::AreEqual (std::string (kFloppyPath), rig.GetStore().GetSourcePath (kFloppySlot, 0), L"the disk is in the drive");
+
+            //  The shell saves the disk as it is destroyed.
+            rig.GetStore().SetFlushSink ([] (const std::string &, const std::vector<Byte> &) { return S_OK; });
         }
+    }
+
+
+    //  A client's close with room for no file, for a 5.25-inch disk and a hard
+    //  disk with unsaved writes. The reply lists both. When the close goes
+    //  ahead, the shell is destroyed after the window's close and with no close.
+    TEST_METHOD (AClientsCloseThatCannotSaveADiskOpensNoFileDialog)
+    {
+        for (UnsavedDisksChoice choice : { UnsavedDisksChoice::Copy, UnsavedDisksChoice::Discard, UnsavedDisksChoice::Fail })
+        {
+            for (bool isWindowClosed : { true, false })
+            {
+                NoticeCapture  notices;
+                Rig            rig;
+                ExitOutcome    outcome;
+                bool           isDiscard = choice == UnsavedDisksChoice::Discard;
+
+
+
+                rig.WriteToFullDrives();
+
+                outcome = rig.shell->RequestExitForTest ({ SavedStateChoice::Keep, choice });
+                DrainPostedCloses();
+
+                Assert::AreEqual (isDiscard, outcome.IsClosing());
+
+                if (isDiscard)
+                {
+                    Assert::AreEqual ((size_t) 2, outcome.lines.size());
+                    Assert::AreEqual (std::format ("The changes to \"{}\" weren't saved.", kFloppyPath), outcome.lines[0]);
+                    Assert::AreEqual (std::format ("The changes to \"{}\" weren't saved.", kHardPath),   outcome.lines[1]);
+
+                    rig.Close (isWindowClosed);
+                }
+                else
+                {
+                    Assert::AreEqual (std::format ("\"{}\" has changes that couldn't be saved. \"{}\" has changes that couldn't be saved. Casso is still open.", kFloppyPath, kHardPath), outcome.problem);
+                }
+
+                Assert::IsTrue (rig.fileDialogs.empty(), isWindowClosed ? L"no file dialog after the window's close" : L"no file dialog with no window's close");
+                Assert::IsTrue (rig.reports.empty(), L"no box");
+                Assert::IsTrue (NoticeCapture::s_isInfobar.empty(), L"no notice");
+            }
+        }
+    }
+
+
+    //  The guest writes after the reply, and then no file can be written.
+    TEST_METHOD (AWriteAfterTheReplyToAClientsCloseOpensNoFileDialog)
+    {
+        for (UnsavedDisksChoice choice : { UnsavedDisksChoice::Copy, UnsavedDisksChoice::Discard, UnsavedDisksChoice::Fail })
+        {
+            for (bool isWindowClosed : { true, false })
+            {
+                Rig          rig;
+                ExitOutcome  outcome = rig.shell->RequestExitForTest ({ SavedStateChoice::Keep, choice });
+
+
+
+                DrainPostedCloses();
+                Assert::IsTrue (outcome.IsClosing());
+
+                rig.WriteToFullDrives();
+                rig.Close (isWindowClosed);
+
+                Assert::IsTrue (rig.fileDialogs.empty(), isWindowClosed ? L"no file dialog after the window's close" : L"no file dialog with no window's close");
+                Assert::IsTrue (rig.reports.empty(), L"no box");
+            }
+        }
+    }
+
+
+    //  The user closes Casso after a client's close was declined, so each disk
+    //  has a file dialog.
+    TEST_METHOD (AUsersCloseAfterAClientsDeclinedCloseOpensAFileDialog)
+    {
+        Rig          rig;
+        ExitOutcome  outcome;
+
+
+
+        rig.WriteToFullDrives();
+
+        outcome = rig.shell->RequestExitForTest ({ SavedStateChoice::Keep, UnsavedDisksChoice::Fail });
+        Assert::IsFalse (outcome.IsClosing());
+        Assert::IsTrue  (rig.fileDialogs.empty());
+
+        rig.Close (true);
+
+        Assert::IsTrue (rig.fileDialogs == std::vector<std::string> { kHardPath, kFloppyPath });
     }
 
 
@@ -209,7 +307,6 @@ public:
     }
 
 
-    //  From the menus, a fork is queued ahead of the commands that need one.
     TEST_METHOD (AYesBehindLiveSavesTheLiveDisksInALoadASwitchAndAPowerCycle)
     {
         for (WORD id : { IDM_FILE_LOAD_STATE, IDM_FILE_OPEN, IDM_MACHINE_POWERCYCLE })
@@ -237,6 +334,84 @@ public:
             AssertSucceeded (rig.GetStore().GetFlusher().FlushAll(), L"FlushAll");
             Assert::IsTrue  (rig.file == rig.written, std::format (L"the file has the guest's write after command {}", id).c_str());
         }
+    }
+
+
+    //  The commands the menus, Settings and the infobar post, at live and
+    //  behind live, each with no question. A 5.25-inch disk, a hard disk and a
+    //  3.5-inch disk each have a write from after the machine's point in
+    //  history.
+    TEST_METHOD (TheMenusStateLoadBehindLiveHasNoQuestionAndTheNewestWriteIsInEveryFile)       { CheckMenuCommandBehindLive (MenuAction::LoadState, IDM_FILE_LOAD_STATE); }
+    TEST_METHOD (TheMenusMachineSwitchBehindLiveHasNoQuestionAndTheNewestWriteIsInEveryFile)   { CheckMenuCommandBehindLive (MenuAction::SwitchMachine, IDM_FILE_OPEN); }
+    TEST_METHOD (TheMenusPowerCycleBehindLiveHasNoQuestionAndTheNewestWriteIsInEveryFile)      { CheckMenuCommandBehindLive (MenuAction::PowerCycle, IDM_MACHINE_POWERCYCLE); }
+    TEST_METHOD (TheMenusStateLoadAtLiveHasNoQuestionAndTheNewestWriteIsInEveryFile)           { CheckMenuCommandAtLive (MenuAction::LoadState, IDM_FILE_LOAD_STATE); }
+    TEST_METHOD (TheMenusMachineSwitchAtLiveHasNoQuestionAndTheNewestWriteIsInEveryFile)       { CheckMenuCommandAtLive (MenuAction::SwitchMachine, IDM_FILE_OPEN); }
+    TEST_METHOD (TheMenusPowerCycleAtLiveHasNoQuestionAndTheNewestWriteIsInEveryFile)          { CheckMenuCommandAtLive (MenuAction::PowerCycle, IDM_MACHINE_POWERCYCLE); }
+    TEST_METHOD (APowerCycleWithNewCardsBehindLiveHasNoQuestionAndTheNewestWriteIsInEveryFile) { CheckMenuCommand (MenuAction::NewCards, IDM_FILE_OPEN, false, false); }
+    TEST_METHOD (APowerCycleWithNewCardsAtLiveHasNoQuestionAndTheNewestWriteIsInEveryFile)     { CheckMenuCommand (MenuAction::NewCards, IDM_FILE_OPEN, true, false); }
+    TEST_METHOD (APluggedInDriveBehindLiveHasNoQuestionAndTheNewestWriteIsInEveryFile)         { CheckMenuCommand (MenuAction::PlugInDrive, IDM_FILE_OPEN, false, false); }
+    TEST_METHOD (APluggedInDriveAtLiveHasNoQuestionAndTheNewestWriteIsInEveryFile)             { CheckMenuCommand (MenuAction::PlugInDrive, IDM_FILE_OPEN, true, false); }
+    TEST_METHOD (AnUnpluggedDriveBehindLiveHasNoQuestionAndTheNewestWriteIsInEveryFile)        { CheckMenuCommand (MenuAction::UnplugDrive, IDM_FILE_OPEN, false, false); }
+    TEST_METHOD (AnUnpluggedDriveAtLiveHasNoQuestionAndTheNewestWriteIsInEveryFile)            { CheckMenuCommand (MenuAction::UnplugDrive, IDM_FILE_OPEN, true, false); }
+    TEST_METHOD (ASwappedDriveBehindLiveHasNoQuestionAndTheNewestWriteIsInEveryFile)           { CheckMenuCommand (MenuAction::SwapDrive, IDM_FILE_OPEN, false, false); }
+    TEST_METHOD (ASwappedDriveAtLiveHasNoQuestionAndTheNewestWriteIsInEveryFile)               { CheckMenuCommand (MenuAction::SwapDrive, IDM_FILE_OPEN, true, false); }
+    TEST_METHOD (TheFirmwareRestartBehindLiveHasNoQuestionAndTheNewestWriteIsInEveryFile)      { CheckMenuCommand (MenuAction::FirmwareRestart, IDM_FILE_OPEN, false, false); }
+    TEST_METHOD (TheFirmwareRestartAtLiveHasNoQuestionAndTheNewestWriteIsInEveryFile)          { CheckMenuCommand (MenuAction::FirmwareRestart, IDM_FILE_OPEN, true, false); }
+
+
+    TEST_METHOD (AnotherCommandBehindLiveForksFirst)
+    {
+        int                           forks     = 0;
+        std::unique_ptr<MenuShell>    menuShell = std::make_unique<MenuShell>();
+        MenuShell                   & shell     = *menuShell;
+        Rig                          rig       ({}, {}, std::move (menuShell));
+
+
+
+        rig.StepBehindASavedWrite();
+        CountForks (shell, forks);
+
+        shell.PostCommand (IDM_DISK_EJECT1);
+        Assert::AreEqual (1, forks, L"an eject");
+
+        shell.PostCommand (IDM_MACHINE_RESET);
+        Assert::AreEqual (2, forks, L"a reset");
+    }
+
+
+    //  LOADSTATE from the console or a client.
+    TEST_METHOD (ALoadCommandBehindLiveIsDeclinedWithNoQuestion)
+    {
+        int                           forks     = 0;
+        InMemoryPipeTransport         transport;
+        InMemoryFileSystem            files;
+        std::unique_ptr<MenuShell>    menuShell = std::make_unique<MenuShell>();
+        MenuShell                   & shell     = *menuShell;
+        Rig                                   rig        ({}, {}, std::move (menuShell));
+        std::unique_ptr<DebuggerController>   controller;
+        DebuggerController                  * debugger   = nullptr;
+        Reply                                 reply;
+
+
+
+        rig.StepBehindASavedWrite();
+
+        controller = std::make_unique<DebuggerController> (shell.GetMachine(), ControllerRig::Paused (shell.GetCpuManager()), transport, files, nullptr, 1);
+        debugger   = controller.get();
+        AssertSucceeded (controller->Open(), L"the debugger opens");
+        shell.GetDebugger().AttachDebugger (std::move (controller));
+
+        CountForks (shell, forks);
+        reply = debugger->GetSession().ExecuteLine ("LOADSTATE game.cassostate", CommandMode::AppleWin);
+
+        Assert::IsTrue   (reply.status == CommandStatus::Error);
+        Assert::AreEqual (std::string (DivergenceGate::kpszLoadDeclined), reply.error.detail);
+        Assert::AreEqual (0, shell.dialogs);
+        Assert::AreEqual (0, forks);
+        Assert::IsFalse  (shell.GetCpuManager().HasPendingCommands(), L"no command is queued");
+
+        AssertNothingChanged (rig);
+        shell.GetDebugger().CloseDebugger();
     }
 
 
@@ -296,6 +471,54 @@ public:
         Assert::AreEqual<size_t>   (1, branches.size(), L"the later history is a branch");
         Assert::AreEqual<uint64_t> (at, branches[0].forkPosition, L"forked at the load");
         Assert::IsTrue             (rig.file == rig.written, L"the file has the guest's write");
+    }
+
+
+    //  A hard disk and a 3.5-inch disk with later writes in their files than at
+    //  this point in history. The disks are flushed at this point first, or not.
+    TEST_METHOD (AStateThatLoadsBehindLiveLeavesTheLaterWritesInTheFiles)
+    {
+        for (bool isFlushedBehindLive : { true, false })
+        {
+            Rig                  rig     ({ MakeCard (kExtraSlot, kpszApple35CardDevice, kpszApple35DriveDevice, kExtraPath) }, std::vector<Byte> (Sony35TestDrive::kDiskBytes, Sony35TestDrive::kOldMark));
+            std::vector<Byte>    state   = rig.BuildState();
+            BlockDeviceMedia   * hard    = dynamic_cast<BlockDeviceMedia *> (&rig.GetHardDisk());
+            Sony35Drive        * floppy  = rig.shell->GetMachine().GetStorage().FindFloppy35 (kExtraSlot, 0);
+            uint64_t             before  = 0;
+            MachineStateError    error;
+
+
+
+            Assert::IsNotNull (hard);
+            Assert::IsNotNull (floppy);
+
+            rig.StepBehindASavedWrite();
+            before = rig.shell->GetMachine().GetRunner().GetPosition();
+            rig.GetHistory().RunCommand (ReverseCommand::GoLive, 0);
+
+            AssertSucceeded (hard->WriteBlock (0, std::vector<Byte> (BlockDeviceMedia::kBlockBytes, kLaterMark)), L"WriteBlock");
+            AssertSucceeded (hard->Flush(), L"Flush");
+            Sony35TestDrive::WriteTrack (*floppy, kLaterMark);
+            AssertLaterWritesInFiles (rig);
+
+            rig.RunFrames();
+            rig.GetHistory().RunCommand (ReverseCommand::Seek, before);
+            Assert::IsTrue (rig.IsBehindLive(), L"the machine is behind live");
+
+            if (isFlushedBehindLive)
+            {
+                AssertSucceeded (hard->Flush(),   L"Flush behind live");
+                AssertSucceeded (floppy->Flush(), L"Flush behind live");
+                AssertLaterWritesInFiles (rig);
+            }
+
+            AssertSucceeded (rig.Load (state, error), L"the state loads");
+            AssertLaterWritesInFiles (rig);
+
+            AssertSucceeded (hard->Flush(),   L"Flush after the load");
+            AssertSucceeded (floppy->Flush(), L"Flush after the load");
+            AssertLaterWritesInFiles (rig);
+        }
     }
 
 
@@ -379,17 +602,25 @@ public:
     {
         Rig                   rig;
         MachineStateContents  contents = rig.BuildContents();
+        std::vector<Byte>     before   = rig.file;
+        MachineStateError     error;
+        HRESULT               hr       = S_OK;
 
 
 
-        rig.StepBehindASavedWrite();
-        rig.fullPath = kFloppyPath;
+        rig.StepBehindAWrite (false);
 
-        AssertDeclinedBehindLive (rig, contents, "disk not saved");
+        hr = rig.Load (MakeFile (contents), error);
+        Assert::IsTrue   (FAILED (hr), L"the load is declined");
+        Assert::AreEqual (std::string ("disk not saved"), error.label);
+        Assert::IsTrue   (rig.IsBehindLive(), L"the history after this point is there");
+        Assert::IsTrue   (rig.file == before, L"no file is written");
+
+        AssertLiveHasTheWrite (rig);
     }
 
 
-    //  Drive 1 is saved as it is at live before drive 2 fails.
+    //  Drive 1 is saved before the step back, and drive 2 can't be.
     TEST_METHOD (AFloppySavedBeforeAnotherFailsHasTheLaterWrite)
     {
         Rig                   rig;
@@ -399,8 +630,7 @@ public:
 
 
 
-        rig.StepBehindASavedWrite();
-        rig.fullPath = kFloppy2Path;
+        rig.StepBehindAWrite (false, kFloppy2Path);
 
         hr = rig.Load (MakeFile (contents), error);
         Assert::IsTrue (FAILED (hr), L"the load is declined");
@@ -497,8 +727,10 @@ private:
     static constexpr int           kFrames      = 60;
     static constexpr int           kBudgetMb    = 16;
     static constexpr int           kFloppySlot  = 6;
+    static constexpr uint64_t      kQuestionId  = 57;
     static constexpr int           kCardSlot    = 7;
     static constexpr int           kExtraSlot   = 5;
+    static constexpr Byte          kLaterMark   = 0x5A;
     static constexpr size_t        kDiskBytes   = 4096 * BlockDeviceMedia::kBlockBytes;
     static constexpr const char  * kFloppyPath  = "C:\\Disks\\Floppy.nib";
     static constexpr const char  * kFloppy2Path = "C:\\Disks\\Floppy 2.nib";
@@ -541,6 +773,20 @@ private:
     };
 
 
+    //  Whether each notice is for a debugger client, whose notices go to an
+    //  infobar.
+    struct NoticeCapture
+    {
+        static inline EmulatorShell      * s_shell = nullptr;
+        static inline std::vector<bool>    s_isInfobar;
+
+        static void  Capture (const wchar_t *) { s_isInfobar.push_back (s_shell != nullptr && s_shell->IsUnattended()); }
+
+        NoticeCapture()  { s_isInfobar.clear(); SetNotifyFunction (Capture); }
+        ~NoticeCapture() { SetNotifyFunction (nullptr); s_shell = nullptr; }
+    };
+
+
     struct ExitShell : public EmulatorShell
     {
         using EmulatorShell::HasPendingCommandsForTest;
@@ -548,23 +794,118 @@ private:
     };
 
 
+    //  A shell whose menu commands use no file but the disks'.
+    struct MenuShell : public ExitShell
+    {
+        //  A state for the load command, in place of a state file.
+        std::vector<Byte>  state;
+        HRESULT            hrCommand     = E_PENDING;
+
+        int                dialogs       = 0;
+        int                settingsSaves = 0;
+        bool               hasNewCards   = false;
+
+
+
+        int ShowModalDialog (const DialogDefinition &) override
+        {
+            dialogs++;
+            return -1;
+        }
+
+
+        void SaveMachineSettings (const std::function<void (SettingsPanelState &)> &) override
+        {
+            settingsSaves++;
+        }
+
+
+        //  Cards in settings that differ from the running ones.
+        std::vector<MachineCardChange> GetRunningCardChanges() override
+        {
+            return hasNewCards ? std::vector<MachineCardChange> (1) : std::vector<MachineCardChange>();
+        }
+
+
+        void LoadMachineState (const std::filesystem::path &) override
+        {
+            MachineStateError               error;
+            std::vector<MachineCardChange>  changes;
+
+
+
+            hrCommand = LoadMachineStateBytes (state, error, changes);
+        }
+
+
+        //  The saves a switch makes before it replaces the machine. The rest
+        //  reads the machine's config from a file.
+        HRESULT SwitchMachine (const std::wstring &) override
+        {
+            hrCommand = SaveBeforeSwitch (true);
+            return hrCommand;
+        }
+    };
+
+
+    struct RestartCard : public ShellSerialCard
+    {
+        using ShellSerialCard::ShellSerialCard;
+
+
+
+        void PickRestart()
+        {
+            SerialCardNotice  notice;
+
+
+
+            notice.kind    = SerialCardNoticeKind::FirmwareInstalled;
+            notice.actions = { SerialCardNotice::kpszRestart, SerialCardNotice::kpszDismiss };
+
+            Show     (notice);
+            OnAction (0);
+        }
+    };
+
+
+    enum class MenuAction
+    {
+        LoadState,
+        SwitchMachine,
+        PowerCycle,
+        NewCards,
+        PlugInDrive,
+        UnplugDrive,
+        SwapDrive,
+        FirmwareRestart,
+    };
+
+
     //  A shell with an Enhanced //e, two 5.25-inch disks mounted from bytes in
-    //  slot 6 and a hard disk in slot 7. A save of the disk in drive 1 goes to
-    //  `file`, and a save to fullPath fails.
+    //  slot 6 and a hard disk in slot 7, and any extra cards, whose disk is
+    //  extraFile. A save of the disk in drive 1 goes to `file`, and a save to
+    //  fullPath fails. A file dialog at exit is canceled, and its disk's path is
+    //  in `fileDialogs`. The text of each box is in `reports`.
     struct Rig
     {
+        std::vector<std::string>        fileDialogs;
+        std::vector<std::wstring>       reports;
         FullDiskFileIo                  io;
         std::vector<Byte>               file     = BuildNibbleImage();
         std::vector<Byte>               written;
         std::string                     fullPath;
         std::function<void()>           onWrite;    // with the writes to the 5.25-inch disks
-        std::unique_ptr<ExitShell>      shell    = std::make_unique<ExitShell>();
+        std::unique_ptr<ExitShell>      shell;
         MachineBuildServices            services;
         MachineBuilder                  builder  { shell->GetMachine(), services };
 
 
 
-        explicit Rig (const std::vector<SlotConfig> & extraCards = {}, const std::vector<Byte> & extraFile = {})
+        explicit Rig (const std::vector<SlotConfig>  & extraCards = {},
+                      const std::vector<Byte>        & extraFile  = {},
+                      std::unique_ptr<ExitShell>       rigShell   = std::make_unique<ExitShell>()) :
+            shell (std::move (rigShell))
         {
             MachineHost    & machine = shell->GetMachine();
             MachineConfig    config;
@@ -608,6 +949,11 @@ private:
                 return isFull ? HRESULT_FROM_WIN32 (ERROR_DISK_FULL) : S_OK;
             });
 
+            SetRescueSink();
+            shell->SetExitPicker  ([this] (const std::string & path, std::wstring &) { fileDialogs.push_back (path); return false; });
+            shell->SetExitReport  ([this] (const std::wstring & text) { reports.push_back (text); });
+            shell->SetStateFolder (GetUnreadablePath());
+
             hr = GetStore().MountFromBytes (kFloppySlot, 0, kFloppyPath, DiskFormat::Nib, file);
             AssertSucceeded (hr, L"MountFromBytes");
 
@@ -619,6 +965,49 @@ private:
         DiskImageStore  & GetStore()     { return shell->GetMachine().GetDiskStore(); }
         ShellHistory    & GetHistory()   { return shell->GetDebugger().GetHistory(); }
         bool              IsBehindLive() { return GetHistory().IsBehindLive(); }
+
+
+        void SetRescueSink()
+        {
+            GetStore().SetRescueSink ([this] (const std::string & path, std::string &) { fileDialogs.push_back (path); return false; });
+        }
+
+
+        //  The shell's rescue sink opens a file dialog, so the rig's replaces it.
+        void InstallChangeReporting()
+        {
+            shell->GetDisks().InstallChangeReporting();
+            SetRescueSink();
+        }
+
+
+        //  Unsaved writes to the disk in drive 1 and the hard disk, and room
+        //  for no file.
+        void WriteToFullDrives()
+        {
+            DiskImage  * image = GetStore().GetImage (kFloppySlot, 0);
+
+
+
+            image->WriteBit (0, 0, (uint8_t) (image->ReadBit (0, 0) ^ 1));
+            AssertSucceeded (GetHardDisk().MoveToMemory (io), L"MoveToMemory");
+
+            io.isFull = true;
+            GetStore().SetFlushSink ([] (const std::string &, const std::vector<Byte> &) { return HRESULT_FROM_WIN32 (ERROR_DISK_FULL); });
+        }
+
+
+        //  Destroys the shell, after the window's close or with none.
+        void Close (bool isWindowClosed)
+        {
+            if (isWindowClosed)
+            {
+                static_cast<IDxuiHostClient &> (*shell).OnClose();
+                shell->StopCpuThreadAndSaveState();
+            }
+
+            shell.reset();
+        }
 
 
         ISavedImageDrive & GetHardDisk()
@@ -708,9 +1097,10 @@ private:
 
 
         //  Starts history over a loop with no soft switch in it, writes to both
-        //  5.25-inch disks, saves them if isSaved, and moves back to before the
-        //  writes.
-        void StepBehindAWrite (bool isSaved)
+        //  5.25-inch disks, and moves back to before the writes. The disks are
+        //  saved first if isSaved. Otherwise the step back saves them, and its
+        //  save to unsavedPath fails.
+        void StepBehindAWrite (bool isSaved, const std::string & unsavedPath = kFloppyPath)
         {
             static constexpr Byte  kLoop[] = { 0x4C, 0x00, 0x08 };   // JMP $0800
 
@@ -759,10 +1149,30 @@ private:
 
             RunFrames();
 
+            if (!isSaved)
+            {
+                fullPath = unsavedPath;
+            }
+
             GetHistory().RunCommand (ReverseCommand::Seek, before);
             Assert::IsTrue (IsBehindLive(), L"the machine is behind live");
+
+            fullPath.clear();
         }
     };
+
+
+    //  The WM_CLOSE an exit posts to the absent window.
+    static void DrainPostedCloses()
+    {
+        MSG  msg = {};
+
+
+
+        while (PeekMessageW (&msg, nullptr, WM_CLOSE, WM_CLOSE, PM_REMOVE))
+        {
+        }
+    }
 
 
     static SlotConfig MakeCard (int slotNumber, const char * device, const char * drive, const std::string & image)
@@ -894,6 +1304,182 @@ private:
     }
 
 
+    //  The forks HistoryDivergence::AllowCommand would queue on the UI thread.
+    static void CountForks (EmulatorShell & shell, int & forks)
+    {
+        shell.GetCpuManager().SetCommandGate ([&shell, &forks] (WORD id, const std::string &)
+        {
+            bool  isBehindLive = shell.GetDebugger().GetDivergence().IsBehindLiveForUi();
+
+
+
+            if (DivergenceGate::Judge (isBehindLive, DivergenceGate::IsStateChangingCommand (id)) == DivergenceVerdict::Fork)
+            {
+                forks++;
+            }
+
+            return true;
+        });
+    }
+
+
+    static bool IsPortDriveAction (MenuAction action)
+    {
+        return action == MenuAction::PlugInDrive || action == MenuAction::UnplugDrive || action == MenuAction::SwapDrive;
+    }
+
+
+    static void PostFromMenu (MenuShell & shell, MenuAction action)
+    {
+        //  With no automatic state to delete.
+        shell.GetMachine().GetConfig().isTemporary = true;
+
+        switch (action)
+        {
+            case MenuAction::LoadState:
+                shell.RequestLoadState ("C:\\States\\Saved.cassostate");
+                break;
+
+            case MenuAction::SwitchMachine:
+                shell.RequestSwitchMachine ("Apple2c");
+                break;
+
+            case MenuAction::PowerCycle:
+                shell.RequestPowerCycle();
+                break;
+
+            case MenuAction::NewCards:
+                shell.hasNewCards = true;
+                shell.RequestPowerCycle();
+                break;
+
+            case MenuAction::PlugInDrive:
+                shell.ChangePortDrive (PortDriveChange::PlugIn, kpszApple35DriveDevice, 0);
+                break;
+
+            case MenuAction::UnplugDrive:
+                shell.ChangePortDrive (PortDriveChange::Unplug, kpszApple35DriveDevice, 0);
+                break;
+
+            case MenuAction::SwapDrive:
+                shell.ChangePortDrive (PortDriveChange::Swap, kpszApple35DriveDevice, 0);
+                break;
+
+            case MenuAction::FirmwareRestart:
+                RestartCard (shell).PickRestart();
+                break;
+        }
+    }
+
+
+    //  The queued commands, in order, taken off the queue by the CPU thread.
+    static std::vector<EmulatorCommand> TakeQueue (CpuManager & cpu)
+    {
+        std::vector<EmulatorCommand>  commands;
+        std::atomic<bool>             isTaken  = false;
+        HRESULT                       hr       = S_OK;
+
+
+
+        Assert::IsTrue (cpu.HasPendingCommands(), L"a command is queued");
+
+        hr = cpu.Start (nullptr, [&] (const EmulatorCommand & command) { commands.push_back (command); isTaken = true; }, nullptr, nullptr);
+        AssertSucceeded (hr, L"Start");
+
+        while (!isTaken)
+        {
+            std::this_thread::yield();
+        }
+
+        cpu.Stop();
+        return commands;
+    }
+
+
+    //  The hard disk's and 3.5-inch disk's writes are flushed before the step
+    //  back, or are in no file until the command.
+    static void CheckMenuCommandBehindLive (MenuAction action, WORD id)
+    {
+        CheckMenuCommand (action, id, false, true);
+        CheckMenuCommand (action, id, false, false);
+    }
+
+
+    static void CheckMenuCommandAtLive (MenuAction action, WORD id)
+    {
+        CheckMenuCommand (action, id, true, false);
+    }
+
+
+    static void CheckMenuCommand (MenuAction action, WORD id, bool isLive, bool isFlushed)
+    {
+        int                           forks     = 0;
+        std::unique_ptr<MenuShell>    menuShell = std::make_unique<MenuShell>();
+        MenuShell                   & shell     = *menuShell;
+        Rig                           rig       ({ MakeCard (kExtraSlot, kpszApple35CardDevice, kpszApple35DriveDevice, kExtraPath) },
+                                                 std::vector<Byte> (Sony35TestDrive::kDiskBytes, Sony35TestDrive::kOldMark),
+                                                 std::move (menuShell));
+        BlockDeviceMedia            * hard      = dynamic_cast<BlockDeviceMedia *> (&rig.GetHardDisk());
+        Sony35Drive                 * floppy    = rig.shell->GetMachine().GetStorage().FindFloppy35 (kExtraSlot, 0);
+        std::vector<EmulatorCommand>  commands;
+
+
+
+        Assert::IsNotNull (hard);
+        Assert::IsNotNull (floppy);
+
+        shell.state = rig.BuildState();
+
+        rig.onWrite = [&]
+        {
+            AssertSucceeded (hard->WriteBlock (0, std::vector<Byte> (BlockDeviceMedia::kBlockBytes, kLaterMark)), L"WriteBlock");
+            Sony35TestDrive::WriteTrack (*floppy, kLaterMark, false);
+
+            if (isFlushed)
+            {
+                AssertSucceeded (hard->Flush(),   L"Flush");
+                AssertSucceeded (floppy->Flush(), L"Flush");
+                AssertLaterWritesInFiles (rig);
+            }
+        };
+
+        rig.StepBehindASavedWrite();
+
+        if (isLive)
+        {
+            rig.GetHistory().RunCommand (ReverseCommand::GoLive, 0);
+        }
+
+        Assert::AreEqual (!isLive, rig.IsBehindLive());
+        CountForks (shell, forks);
+
+        PostFromMenu (shell, action);
+        Assert::AreEqual (0, shell.dialogs, L"no dialog");
+        Assert::AreEqual (0, forks, L"no fork");
+        Assert::AreEqual (IsPortDriveAction (action) ? 1 : 0, shell.settingsSaves, L"a port drive change is saved");
+
+        commands = TakeQueue (shell.GetCpuManager());
+        Assert::AreEqual ((size_t) 1, commands.size());
+        Assert::AreEqual (id, commands.front().id);
+        shell.DispatchCpuCommand (commands.front());
+
+        Assert::IsFalse (rig.IsBehindLive());
+        Assert::IsTrue  (rig.file == rig.written, L"the 5.25-inch disk's file has the later write");
+
+        if (id != IDM_MACHINE_POWERCYCLE)
+        {
+            AssertSucceeded (shell.hrCommand, L"the command");
+            AssertLaterWritesInFiles (rig);
+        }
+
+        AssertSucceeded (rig.GetStore().GetFlusher().FlushAll(), L"FlushAll after the command");
+        AssertSucceeded (hard->Flush(),   L"Flush after the command");
+        AssertSucceeded (floppy->Flush(), L"Flush after the command");
+        Assert::IsTrue  (rig.file == rig.written, L"the 5.25-inch disk's file after a flush");
+        AssertLaterWritesInFiles (rig);
+    }
+
+
     static void AssertDeclined (Rig & rig, const MachineStateContents & contents, const char * label)
     {
         rig.StepBehindASavedWrite();
@@ -912,6 +1498,13 @@ private:
         Assert::AreEqual (std::string (label), error.label);
 
         AssertNothingChanged (rig);
+    }
+
+
+    static void AssertLaterWritesInFiles (const Rig & rig)
+    {
+        Assert::AreEqual (kLaterMark, rig.io.files.at (kHardPath)[0],    L"the hard disk's file has the later write");
+        Assert::AreEqual (kLaterMark, rig.io.files.at (kExtraPath)[0], L"the 3.5-inch disk's file has the later write");
     }
 
 

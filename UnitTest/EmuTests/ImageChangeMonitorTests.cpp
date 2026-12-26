@@ -2,6 +2,7 @@
 
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
+#include "Devices/Disk/DiskImageStore.h"
 #include "Devices/Disk/ISavedImageDrive.h"
 #include "Devices/Disk/SavedImage.h"
 #include "Devices/Floppy35/Sony35Drive.h"
@@ -913,6 +914,37 @@ public:
         AssertSucceeded  (rig.machine->GetStorage().EjectFloppy35 (kSlot, 0), L"EjectFloppy35");
         AssertSucceeded  (other.Insert (rig.io, picked, protect, error), L"Insert");
         Assert::AreEqual (kWriteMark, Sony35TestDrive::ReadMark (other));
+    }
+
+
+    //  The disk is as it was earlier in the history. A file picked at exit is
+    //  written unless it's the disk's file, which can have later changes.
+    TEST_METHOD (ARewoundDiskIsNotSavedToAPickedFile)
+    {
+        const std::string  picked = "D:\\picked.po";
+        Rig                rig    (kpszLironCardDevice, kpszUniDisk35Device, kOldPath);
+        MachineStorage   & storage = rig.machine->GetStorage();
+        std::wstring       error;
+        HRESULT            hr      = S_OK;
+
+
+
+        rig.machine->GetDiskStore().GetFlusher().NoteBehindLive();
+
+        hr = storage.SaveImageAs (false, kSlot, 0, picked, error);
+
+        Assert::IsTrue   (FAILED (hr));
+        Assert::IsFalse  (error.empty());
+        Assert::IsFalse  (rig.io.files.contains (picked));
+        Assert::AreEqual (std::string (kOldPath), rig.GetFloppy().GetImagePath());
+
+        hr = storage.SaveImageAtExit (false, kSlot, 0, kOldPath, error);
+        Assert::IsTrue   (FAILED (hr));
+
+        AssertSucceeded  (storage.SaveImageAtExit (false, kSlot, 0, picked, error), L"SaveImageAtExit");
+        Assert::IsTrue   (rig.io.files.contains (picked));
+
+        rig.machine->GetDiskStore().GetFlusher().ReturnToLive();
     }
 
 

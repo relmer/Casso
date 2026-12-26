@@ -125,6 +125,14 @@ public:
     // re-Load before their next SaveDelta.
     HRESULT      Reset             (const std::string & machineName,
                                     IFileSystem       & fs) const;
+
+    // Writes `values` into the machine's $cassoUiPrefs block and saves the
+    // machine's delta, in one read-modify-write, so two callers writing
+    // different keys of the same machine both land.
+    HRESULT      UpdateUiPrefs     (const std::string                                     & machineName,
+                                    const JsonValue                                       & defaultJson,
+                                    const std::vector<std::pair<std::string, JsonValue>>  & values,
+                                    IFileSystem                                           & fs) const;
     std::wstring GetUserFilePath      (const std::string & machineName) const;
 
     // While the running machine's config has isTemporary, every write of
@@ -352,6 +360,25 @@ private:
     HRESULT      LoadCombinedJson    (const JsonValue & root,
                                       GlobalUserPrefs & prefs) const;
 
+    // Load and SaveDelta, for a caller that has m_lock: UpdateUiPrefs runs
+    // both under one lock. MigrateMachinePrefs is Load's migration of an
+    // out-of-date delta, which saves.
+    HRESULT      LoadLocked           (const std::string & machineName,
+                                       const JsonValue   & defaultJson,
+                                       IFileSystem       & fs,
+                                       JsonValue         & outMerged) const;
+    HRESULT      SaveDeltaLocked      (const std::string & machineName,
+                                       const JsonValue   & currentJson,
+                                       const JsonValue   & defaultJson,
+                                       IFileSystem       & fs) const;
+    HRESULT      MigrateMachinePrefs  (const std::string & machineName,
+                                       const JsonValue   & defaultJson,
+                                       IFileSystem       & fs,
+                                       JsonValue         & inOutUserJson) const;
+
+    // SyncTemporaryPrefs, for a caller that has m_lock.
+    void         SyncTemporaryPrefsLocked () const;
+
     // The prefs LoadAll was given, on the thread that called it, and null on
     // any other: a save from another thread writes the global section back as
     // the file has it, and never reads a struct that thread may be changing.
@@ -359,6 +386,11 @@ private:
 
     void             KeepBeforeTemporary  (const std::string & machineName) const;
     GlobalUserPrefs  RemoveTemporaryPrefs (const GlobalUserPrefs & prefs) const;
+
+    // One caller at a time, from any thread: each cache change, the read-back
+    // of the file and its write are one unit. Take it before calling the
+    // private helpers above.
+    mutable std::mutex                          m_lock;
 
     std::wstring                                m_userDir;
     mutable std::map<std::string, JsonValue>    m_machinePrefs;
@@ -382,10 +414,9 @@ private:
     GlobalUserPrefs                           * m_prefs          = nullptr;
     std::thread::id                             m_prefsOwner;
 
-    // The running machine's MachineConfig::isTemporary. A machine switch sets
-    // it on the CPU thread.
-    std::atomic<bool>                           m_isTemporary       = false;
-    std::atomic<bool>                           m_hasTemporaryEnded = false;
+    // The running machine's MachineConfig::isTemporary.
+    bool                                        m_isTemporary       = false;
+    bool                                        m_hasTemporaryEnded = false;
 
     // Each machine's settings from before a change made while the running
     // machine is temporary; nullopt for a machine with none in memory.

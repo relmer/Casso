@@ -68,10 +68,10 @@ std::vector<InternalDevice> Apple2e::GetInternalDevices() const
 //
 //  Apple2e::GetVideoModes
 //
-//  The original three plus the two the auxiliary bank makes possible. 80-column
-//  text and double hi-res are listed here and not on the ][ for a physical
-//  reason rather than a policy one: without a second bank there is nowhere for
-//  the interleaved half of the picture to live.
+//  The original three plus those the auxiliary bank makes possible. 80-column
+//  text, double lo-res, and double hi-res are listed here and not on the ][
+//  for a physical reason rather than a policy one: without a second bank
+//  there is nowhere for the interleaved half of the picture to live.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -80,6 +80,7 @@ std::vector<std::string> Apple2e::GetVideoModes() const
     std::vector<std::string>  modes = { "apple2-text40",
                                         "apple2-text80",
                                         "apple2-lores",
+                                        "apple2-doublelores",
                                         "apple2-hires",
                                         "apple2-doublehires" };
 

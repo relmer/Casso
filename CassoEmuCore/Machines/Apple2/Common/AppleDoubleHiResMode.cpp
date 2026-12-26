@@ -128,8 +128,30 @@ void AppleDoubleHiResMode::Render (
     int          fbWidth,
     int          fbHeight)
 {
+    RenderScanlines (0, kScanlineCount, videoRam, framebuffer, fbWidth, fbHeight);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RenderScanlines
+//
+//  Render's decode, over lines [firstLine, endLine).
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AppleDoubleHiResMode::RenderScanlines (
+    int          firstLine,
+    int          endLine,
+    const Byte * videoRam,
+    uint32_t   * framebuffer,
+    int          fbWidth,
+    int          fbHeight)
+{
     static constexpr int      kDhrPixelsPerScanline = 560;
-    static constexpr int      kDhrScanlines         = 192;
     static constexpr int      kBytesPerScanline     = 40;
     static constexpr int      kBitsPerByte          = 7;
     static constexpr uint32_t kMonoOn               = 0xFFFFFFFF;
@@ -149,7 +171,7 @@ void AppleDoubleHiResMode::Render (
 
 
 
-    for (int scanline = 0; scanline < kDhrScanlines; scanline++)
+    for (int scanline = firstLine; scanline < endLine; scanline++)
     {
         Word lineAddr = AppleHiResMode::GetScanlineAddress (scanline, pageBase);
 

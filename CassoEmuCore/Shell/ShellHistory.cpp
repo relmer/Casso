@@ -7,6 +7,7 @@
 #include "Shell/IShellDebugContext.h"
 #include "Shell/CpuCommandDispatcher.h"
 #include "Shell/CpuManager.h"
+#include "Shell/DeploySave.h"
 #include "Shell/EmulatorShellInternal.h"
 #include "Shell/MachineHost.h"
 #include "Config/HistorySettings.h"
@@ -98,24 +99,6 @@ bool ShellHistory::IsRecording() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ShellHistory::HasHistory
-//
-//  UI thread: whether history is being recorded and has a beginning, which
-//  the CPU thread sets once the first keyframe is taken.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool ShellHistory::HasHistory()
-{
-    return IsRecording() && m_thumbnails.GetPlayhead().HasBegun();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  ShellHistory::IsBehindLive
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -187,7 +170,7 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool ShellHistory::TryRequest (ReverseCommand command, uint64_t argument)
+bool ShellHistory::TryRequest (ReverseCommand command, uint64_t argument, bool isUnattended)
 {
     bool  isRecording = IsRecording();
 
@@ -197,7 +180,7 @@ bool ShellHistory::TryRequest (ReverseCommand command, uint64_t argument)
     {
         m_isLandingReplyDue.store (command == ReverseCommand::Seek || command == ReverseCommand::SeekCycle ||
                                    command == ReverseCommand::SeekBack || command == ReverseCommand::GoLive, std::memory_order_release);
-        PostCommand (command, argument);
+        PostCommand (command, argument, isUnattended);
     }
 
     return isRecording;
@@ -772,6 +755,43 @@ void ShellHistory::RecordFrame()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellHistory::GoLiveForDeploy
+//
+//  CPU thread: the update installer's return to the live end, for the request
+//  with this serial. Nothing runs once the request has stopped waiting, so a
+//  request that timed out never moves the machine. Behind live it runs Go
+//  live and reports where the machine landed; otherwise, including in a
+//  shell that never started recording, it reports NotBehindLive.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellHistory::GoLiveForDeploy (uint64_t serial)
+{
+    DeploySave         & deploy       = m_host.GetDeploySave();
+    bool                 isBehindLive = IsBehindLive();
+    LiveReturnOutcome    outcome      = LiveReturnOutcome::NotBehindLive;
+
+
+
+    if (deploy.IsAwaited (serial))
+    {
+        if (isBehindLive)
+        {
+            m_lastOutcome.reset();
+            RunCommand (ReverseCommand::GoLive, 0);
+            outcome = DeploySave::ToLiveReturnOutcome (m_lastOutcome, IsBehindLive());
+        }
+
+        deploy.CompleteLiveReturn (serial, outcome);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellHistory::PostCommand
 //
 //  UI thread: queues the command for the CPU thread, which owns the machine.
@@ -784,7 +804,8 @@ void ShellHistory::RecordFrame()
 
 void ShellHistory::PostCommand (
     ReverseCommand  command,
-    uint64_t        argument)
+    uint64_t        argument,
+    bool            isUnattended)
 {
     if (m_commandsPosted.fetch_add (1, memory_order_acq_rel) == 0 && !m_isExiting.load (memory_order_acquire))
     {
@@ -801,7 +822,7 @@ void ShellHistory::PostCommand (
         }
 
         m_commandsPosted.fetch_sub (1, memory_order_acq_rel);
-    });
+    }, isUnattended);
 }
 
 

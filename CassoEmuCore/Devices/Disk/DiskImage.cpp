@@ -1,4 +1,5 @@
 #include "Pch.h"
+#include "Core/LongPath.h"
 
 #include "DiskImage.h"
 #include "DamagedMountReport.h"
@@ -8,6 +9,7 @@
 #include "Devices/Disk/Containers/TwoImgContainer.h"
 #include "Devices/Disk/Store/DiskFileCommit.h"
 #include "Machines/Apple2/Common/Denibblizer.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/Nibblizer.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
 #include "Machines/Apple2/Common/ThirteenSectorCodec.h"
@@ -56,16 +58,7 @@ std::string DiskImage::FormatQuarterTrack (int quarterTrack)
 
 DiskImage::DiskImage()
 {
-    m_trackBits.resize            (kDefaultTrackCount);
-    m_trackBitCounts.resize       (kDefaultTrackCount, 0);
-    m_trackDirty.resize           (kDefaultTrackCount, false);
-    m_trackChangedByWriter.resize (kDefaultTrackCount, false);
-    m_trackGuestWritten.resize    (kDefaultTrackCount, false);
-    m_isWrittenByDrive.resize     (kDefaultTrackCount, false);
-    m_guestWriteCounts.resize     (kDefaultTrackCount, 0);
-    m_slotKind.resize             (kDefaultTrackCount, TrackKind::Bits);
-    m_fluxTracks.resize           (kDefaultTrackCount);
-    InitWholeTrackMap();
+    ClearTracks();
     RenewIdentity();
 }
 
@@ -99,6 +92,34 @@ void DiskImage::InitWholeTrackMap()
     {
         m_quarterTrackMap[qt] = qt / kQuarterTracksPerWholeTrack;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ClearTracks
+//
+//  A write between two whole tracks adds a slot after the last one, and the
+//  whole-track map has an entry for the same index. So the slots of one disk
+//  must be removed before the next one is loaded.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImage::ClearTracks()
+{
+    m_trackBits.assign            (kDefaultTrackCount, vector<Byte> ());
+    m_trackBitCounts.assign       (kDefaultTrackCount, 0);
+    m_trackDirty.assign           (kDefaultTrackCount, false);
+    m_trackChangedByWriter.assign (kDefaultTrackCount, false);
+    m_trackGuestWritten.assign    (kDefaultTrackCount, false);
+    m_isWrittenByDrive.assign     (kDefaultTrackCount, false);
+    m_guestWriteCounts.assign     (kDefaultTrackCount, 0);
+    m_slotKind.assign             (kDefaultTrackCount, TrackKind::Bits);
+    m_fluxTracks.assign           (kDefaultTrackCount, FluxTrack());
+    InitWholeTrackMap();
 }
 
 
@@ -398,6 +419,31 @@ int DiskImage::PrepareQuarterTrackWrite (int quarterTrack, size_t blankBitCount)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetNearestPoint
+//
+//  The end of one write and the start of the next are the same point, but the
+//  two are added up differently and can be apart by the last digit of a
+//  double. The nudge puts a point halfway between two cells on the same one
+//  for both.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t DiskImage::GetNearestPoint (double turns, uint64_t length)
+{
+    constexpr double  kHalf  = 0.5;
+    constexpr double  kNudge = 1e-6;
+
+
+
+    return static_cast<uint64_t> (turns * static_cast<double> (length) + kHalf + kNudge);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TrimNeighborBands
 //
 //  In this model, a write erases the stretch it passes of the data centered
@@ -407,22 +453,31 @@ int DiskImage::PrepareQuarterTrackWrite (int quarterTrack, size_t blankBitCount)
 //  that maps to the written slot, or to a slot centered elsewhere, is
 //  skipped, so a write to a whole track of a sector image trims nothing.
 //
+//  The two ends of the stretch are rounded, not its length, so a write that is
+//  ended and started again at the next cell trims one stretch with no cells
+//  between its parts.
+//
+//  A save during a write trims the stretch so far, and the end of the write
+//  trims all of it. A track with nothing left to erase isn't marked dirty.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskImage::TrimNeighborBands (int quarterTrack, double start, double share)
 {
-    constexpr int    kBandReach = 2;
-    int              written    = ResolveQuarterTrack (quarterTrack);
-    int              neighbor   = 0;
-    int              slot       = -1;
-    size_t           bits       = 0;
-    size_t           first      = 0;
-    size_t           count      = 0;
-    size_t           i          = 0;
-    size_t           at         = 0;
-    uint64_t         turn       = 0;
-    bool             hadFlux    = false;
-    vector<uint8_t>  blank;
+    constexpr int  kBandReach = 2;
+    int            written    = ResolveQuarterTrack (quarterTrack);
+    int            neighbor   = 0;
+    int            slot       = -1;
+    size_t         bits       = 0;
+    size_t         first      = 0;
+    size_t         count      = 0;
+    size_t         i          = 0;
+    size_t         at         = 0;
+    uint64_t       turn       = 0;
+    uint64_t       startUnits = 0;
+    bool           hadFlux    = false;
+    bool           isErased   = false;
+    Byte           mask       = 0;
 
 
 
@@ -445,25 +500,36 @@ void DiskImage::TrimNeighborBands (int quarterTrack, double start, double share)
 
         if (GetTrackKind (slot) == TrackKind::Flux)
         {
-            turn = m_fluxTracks[slot].GetRevolutionTicks();
+            turn       = m_fluxTracks[slot].GetRevolutionTicks() * FluxTrack::kCellDenominator;
+            startUnits = GetNearestPoint (start, turn);
 
-            blank.assign (static_cast<size_t> (share * static_cast<double> (turn * FluxTrack::kCellDenominator / FluxTrack::kCellNumerator)), 0);
-            SpliceFluxBulk (slot, static_cast<uint64_t> (start * static_cast<double> (turn)), blank);
+            isErased   = m_fluxTracks[slot].EraseStretch (startUnits, GetNearestPoint (start + share, turn) - startUnits);
+
+            if (isErased)
+            {
+                MarkTrackDirty (slot);
+                m_layoutGeneration++;
+            }
+
             continue;
         }
 
         bits  = m_trackBitCounts[slot];
-        first = static_cast<size_t> (start * static_cast<double> (bits));
-        count = std::min (bits, static_cast<size_t> (std::ceil (share * static_cast<double> (bits))));
+        first = static_cast<size_t> (GetNearestPoint (start, bits));
+        count = std::min (bits, static_cast<size_t> (GetNearestPoint (start + share, bits)) - first);
+
+        isErased = false;
 
         for (i = 0; i < count; i++)
         {
-            at = (first + i) % bits;
+            at       = (first + i) % bits;
+            mask     = static_cast<Byte> (0x80 >> (at & 7));
+            isErased = isErased || (m_trackBits[slot][at >> 3] & mask) != 0;
 
-            m_trackBits[slot][at >> 3] = static_cast<Byte> (m_trackBits[slot][at >> 3] & ~(0x80 >> (at & 7)));
+            m_trackBits[slot][at >> 3] = static_cast<Byte> (m_trackBits[slot][at >> 3] & ~mask);
         }
 
-        if (count > 0)
+        if (isErased)
         {
             m_trackDirty[slot]        = true;
             m_trackGuestWritten[slot] = true;
@@ -480,15 +546,59 @@ void DiskImage::TrimNeighborBands (int quarterTrack, double start, double share)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  HasWriteOutsideTracks
+//
+//  A slot the file has a track for is one that maps to that track's first
+//  quarter track. PrepareQuarterTrackWrite adds the others. An added slot
+//  whose cells were all erased again, as a format of the tracks beside it
+//  does, has no data to lose.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskImage::HasWriteOutsideTracks (int trackCount, int quarterTracksPerTrack) const
+{
+    std::set<int>  stored;
+    int            slot    = -1;
+    int            qt      = 0;
+    bool           isFound = false;
+
+
+
+    for (qt = 0; qt < trackCount * quarterTracksPerTrack; qt += quarterTracksPerTrack)
+    {
+        stored.insert (ResolveQuarterTrack (qt));
+    }
+
+    for (qt = 0; !isFound && qt < static_cast<int> (m_quarterTrackMap.size()); qt++)
+    {
+        slot    = ResolveQuarterTrack (qt);
+        isFound = slot >= 0 && m_trackGuestWritten[slot] && !stored.contains (slot) &&
+                  std::ranges::any_of (m_trackBits[slot], [] (Byte cells) { return cells != 0; });
+    }
+
+    return isFound;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GetSlotCenter
+//
+//  A half track of an 80-track .app maps from two quarter tracks, the half
+//  track and the quarter track after it, and its center is the first of them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 int DiskImage::GetSlotCenter (int slot) const
 {
-    vector<int>  players;
-    int          center = -1;
-    int          qt     = 0;
+    constexpr int  kQuarterTracksPerHalfTrack = kQuarterTracksPerWholeTrack / 2;
+    vector<int>    players;
+    int            center                     = -1;
+    int            half                       = -1;
+    int            qt                         = 0;
 
 
 
@@ -514,7 +624,17 @@ int DiskImage::GetSlotCenter (int slot) const
             center = qt;
         }
 
+        if (half < 0 && qt % kQuarterTracksPerHalfTrack == 0)
+        {
+            half = qt;
+        }
+
         players.push_back (qt);
+    }
+
+    if (center < 0)
+    {
+        center = half;
     }
 
     if (center < 0 && !players.empty())
@@ -691,14 +811,14 @@ bool DiskImage::HasFluxTracks() const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DiskImage::SpliceFluxWrite (int slot, uint64_t startTick, const vector<uint8_t> & bits)
+void DiskImage::SpliceFluxWrite (int slot, uint64_t startUnits, const vector<uint8_t> & bits)
 {
     if (IsWriteProtected())
     {
         return;
     }
 
-    SpliceFluxBulk (slot, startTick, bits);
+    SpliceFluxBulk (slot, startUnits, bits);
 
     if (!bits.empty() && GetTrackKind (slot) == TrackKind::Flux)
     {
@@ -716,7 +836,7 @@ void DiskImage::SpliceFluxWrite (int slot, uint64_t startTick, const vector<uint
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DiskImage::SpliceFluxBulk (int slot, uint64_t startTick, const vector<uint8_t> & bits)
+void DiskImage::SpliceFluxBulk (int slot, uint64_t startUnits, const vector<uint8_t> & bits)
 {
     bool  isFluxSlot = (GetTrackKind (slot) == TrackKind::Flux);
 
@@ -727,7 +847,7 @@ void DiskImage::SpliceFluxBulk (int slot, uint64_t startTick, const vector<uint8
         return;
     }
 
-    m_fluxTracks[slot].SpliceWrite (startTick, bits);
+    m_fluxTracks[slot].SpliceWrite (startUnits, bits);
     MarkTrackDirty (slot);
     m_layoutGeneration++;
 }
@@ -740,9 +860,6 @@ void DiskImage::SpliceFluxBulk (int slot, uint64_t startTick, const vector<uint8
 //
 //  CommitPendingWrite
 //
-//  Asks whoever holds an unfinished write to put it in now. The owner clears
-//  itself as part of committing, so this is safe to call at any time.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskImage::CommitPendingWrite()
@@ -750,6 +867,24 @@ void DiskImage::CommitPendingWrite()
     if (m_pendingWriteOwner != nullptr)
     {
         m_pendingWriteOwner->CommitPendingWrite();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EndPendingWrite
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImage::EndPendingWrite()
+{
+    if (m_pendingWriteOwner != nullptr)
+    {
+        m_pendingWriteOwner->EndPendingWrite();
     }
 }
 
@@ -1234,6 +1369,76 @@ void DiskImage::ClearDirty()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MarkSaved
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImage::MarkSaved (const vector<Byte> & savedBytes)
+{
+    if (!m_insertedBytes.has_value())
+    {
+        m_insertedBytes = move (m_rawSourceBytes);
+    }
+
+    m_rawSourceBytes  = savedBytes;
+    m_isSourceCurrent = true;
+
+    ClearDirty();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ConvertToWoz
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImage::ConvertToWoz()
+{
+    m_format   = DiskFormat::Woz;
+    m_isTwoImg = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ClearDirtyIfSaved
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImage::ClearDirtyIfSaved()
+{
+    HRESULT       hr = S_OK;
+    vector<Byte>  bytes;
+
+
+
+    BAIL_OUT_IF (!m_dirty || !m_isSourceCurrent, S_OK);
+
+    hr = Serialize (bytes);
+    BAIL_OUT_IF (FAILED (hr), S_OK);
+
+    if (bytes == m_rawSourceBytes)
+    {
+        ClearDirty();
+    }
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Serialize
 //
 //  The bytes of the disk's file: a 2IMG file for a disk that came from one.
@@ -1242,11 +1447,7 @@ void DiskImage::ClearDirty()
 
 HRESULT DiskImage::Serialize (vector<Byte> & outBytes) const
 {
-    const vector<Byte>  & source = m_savedBytes.empty() ? m_rawSourceBytes : m_savedBytes;
-
-
-
-    return m_isTwoImg ? SerializeTwoImg (source, outBytes) : SerializeDisk (source, outBytes);
+    return m_isTwoImg ? SerializeTwoImg (m_rawSourceBytes, outBytes) : SerializeDisk (m_rawSourceBytes, outBytes);
 }
 
 
@@ -1305,11 +1506,20 @@ Error:
 //  re-emits a WOZ v2 byte image from the live per-track bit streams via
 //  WozLoader::Serialize, so guest writes round-trip on flush.
 //
+//  Only a WOZ and an 80-track Trackstar file have a place for a write between
+//  two whole tracks, so this fails for any other file with one, as it does for
+//  a .dsk with a track that lost sectors. The disk store then saves the disk as
+//  a recovered WOZ.
+//
+//  The tracks beside the write lose no sectors until the drive ends it, so a
+//  .dsk ejected in the middle of one is found by the same check.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT DiskImage::SerializeDisk (const vector<Byte> & source, vector<Byte> & outBytes) const
 {
-    HRESULT   hr = S_OK;
+    HRESULT   hr           = S_OK;
+    bool      hasLostWrite = false;
 
 
 
@@ -1318,6 +1528,9 @@ HRESULT DiskImage::SerializeDisk (const vector<Byte> & source, vector<Byte> & ou
         case DiskFormat::Dsk:
         case DiskFormat::Do:
         case DiskFormat::Po:
+            hasLostWrite = HasWriteOutsideTracks (NibbleFormat::kTrackCount, kQuarterTracksPerWholeTrack);
+            CBR (!hasLostWrite);
+
             hr = Denibblizer::Denibblize (*this, m_format, outBytes);
             break;
 
@@ -1333,14 +1546,23 @@ HRESULT DiskImage::SerializeDisk (const vector<Byte> & source, vector<Byte> & ou
             //  which matters because such tracks are much of the point of the
             //  format. The source bytes go in so untouched tracks are copied
             //  rather than re-derived.
+            hasLostWrite = HasWriteOutsideTracks (NibbleImageCodec::kTrackCount, kQuarterTracksPerWholeTrack);
+            CBR (!hasLostWrite);
+
             hr = NibbleImageCodec::Serialize (*this, source, outBytes);
             break;
 
         case DiskFormat::App:
+            hasLostWrite = TrackstarImageCodec::HasWriteBetweenTracks (*this, source);
+            CBR (!hasLostWrite);
+
             hr = TrackstarImageCodec::Serialize (*this, source, outBytes);
             break;
 
         case DiskFormat::D13:
+            hasLostWrite = HasWriteOutsideTracks (NibbleFormat::kTrackCount, kQuarterTracksPerWholeTrack);
+            CBR (!hasLostWrite);
+
             hr = ThirteenSectorCodec::Serialize (*this, outBytes);
             break;
 
@@ -1349,6 +1571,7 @@ HRESULT DiskImage::SerializeDisk (const vector<Byte> & source, vector<Byte> & ou
             break;
     }
 
+Error:
     return hr;
 }
 
@@ -1438,9 +1661,10 @@ void DiskImage::SetLoadedForTest (bool loaded, bool dirty)
 //  LoadFromBytes
 //
 //  In-memory load entry point used by DiskImageStore and unit tests. The
-//  raw bytes are routed through the appropriate loader (Nibblizer
-//  for DSK/DO/PO; WozLoader for WOZ). The cached raw bytes preserve the
-//  Phase 9 round-trip path until WOZ writeback lands.
+//  raw bytes are routed through the appropriate loader (Nibblizer for
+//  DSK/DO/PO; WozLoader for WOZ). The cached raw bytes are the file's bytes
+//  as last read or written (MarkSaved), and the .nib serializer copies clean
+//  tracks from them.
 //
 //  A 2IMG file is found by its header, whatever `fmt` is, and its payload
 //  loads in the header's format. Only a file taken for a WOZ isn't checked
@@ -1466,15 +1690,13 @@ void DiskImage::LoadFromBytes (DiskFormat fmt, const vector<Byte> & raw, const s
     m_dirty          = false;
     m_rawSourceBytes = raw;
     m_isTwoImg       = fmt != DiskFormat::Woz && TwoImgContainer::IsTwoImg (raw);
-    m_savedBytes.clear();
+    m_insertedBytes.reset();
     m_wozMetadata.Clear();
     m_damagedTracks.clear();
     m_damagedQuarterTracks.clear();
-    m_slotKind.assign   (m_slotKind.size(), TrackKind::Bits);
-    m_fluxTracks.assign (m_fluxTracks.size(), FluxTrack());
-    m_guestWriteCounts.assign (m_guestWriteCounts.size(), 0);
-    m_saveCount = 0;
-    InitWholeTrackMap();
+    m_saveCount       = 0;
+    m_isSourceCurrent = true;
+    ClearTracks();
     RenewIdentity();
 
     if (m_isTwoImg)
@@ -1553,7 +1775,7 @@ HRESULT DiskImage::Load (const string & filePath)
 
 
     {
-        ifstream file (filePath, ios::binary);
+        ifstream file (fs::path (LongPath::ToWin32 (filePath)), ios::binary);
         fileOk = file.good();
         CBR (fileOk);
 
@@ -1562,6 +1784,8 @@ HRESULT DiskImage::Load (const string & filePath)
         bytesRead = file.gcount();
         CBR (bytesRead == kDos33ImageSize);
     }
+
+    ClearTracks();
 
     hr = LoadDsk (raw);
     CHR (hr);
@@ -1572,9 +1796,8 @@ HRESULT DiskImage::Load (const string & filePath)
     m_format         = DiskFormat::Dsk;
     m_rawSourceBytes = move (raw);
     m_isTwoImg       = false;
-    m_savedBytes.clear();
+    m_insertedBytes.reset();
     m_wozMetadata.Clear();
-    InitWholeTrackMap();
 
 Error:
     return hr;
@@ -1623,20 +1846,12 @@ void DiskImage::Eject()
 
     m_filePath.clear();
     m_rawSourceBytes.clear();
-    m_savedBytes.clear();
+    m_insertedBytes.reset();
     m_wozMetadata.Clear();
-    m_trackBits.assign            (kDefaultTrackCount, vector<Byte> ());
-    m_trackBitCounts.assign       (kDefaultTrackCount, 0);
-    m_trackDirty.assign           (kDefaultTrackCount, false);
-    m_trackChangedByWriter.assign (kDefaultTrackCount, false);
-    m_trackGuestWritten.assign    (kDefaultTrackCount, false);
-    m_isWrittenByDrive.assign     (kDefaultTrackCount, false);
-    m_guestWriteCounts.assign     (kDefaultTrackCount, 0);
-    m_slotKind.assign             (kDefaultTrackCount, TrackKind::Bits);
-    m_fluxTracks.assign           (kDefaultTrackCount, FluxTrack());
-    InitWholeTrackMap();
+    ClearTracks();
     RenewIdentity();
     m_saveCount           = 0;
+    m_isSourceCurrent     = true;
     m_isTwoImg            = false;
     m_loaded              = false;
     m_dirty               = false;
@@ -1697,10 +1912,13 @@ HRESULT DiskImage::Flush()
 
         hr = DiskFileCommit::WriteFileAtomically (m_filePath, bytes);
         CHR (hr);
-    }
 
-    m_dirty = false;
-    ClearDirty();
+        MarkSaved (bytes);
+    }
+    else
+    {
+        ClearDirty();
+    }
 
 Error:
     return hr;
@@ -1868,6 +2086,8 @@ HRESULT DiskImage::SaveState (StateWriter & writer) const
         {
             writer.WriteBytes (flux.data(), flux.size());
         }
+
+        writer.WriteUInt64 (m_fluxTracks[track].GetIndexTick());
     }
 
     writer.WriteBool (m_imageWriteProtected);
@@ -2006,7 +2226,7 @@ HRESULT DiskImage::LoadState (StateReader & reader)
     vector<vector<Byte>>  trackBits;
     vector<size_t>        trackBitCounts;
     vector<TrackKind>     slotKinds;
-    vector<vector<Byte>>  fluxBytes;
+    vector<FluxTrack>     fluxTracks;
     uint32_t              diskTracks          = static_cast<uint32_t> (m_trackBits.size());
     uint32_t              mapCount            = 0;
     uint32_t              diskMapCount        = static_cast<uint32_t> (m_quarterTrackMap.size());
@@ -2039,11 +2259,11 @@ HRESULT DiskImage::LoadState (StateReader & reader)
     trackBits.resize      (trackCount);
     trackBitCounts.resize (trackCount, 0);
     slotKinds.resize      (trackCount, TrackKind::Bits);
-    fluxBytes.resize      (trackCount);
+    fluxTracks.resize     (trackCount);
 
     for (track = 0; track < trackCount; track++)
     {
-        hr = ReadStateTrack (reader, trackBits[track], trackBitCounts[track], slotKinds[track], fluxBytes[track]);
+        hr = ReadStateTrack (reader, version, trackBits[track], trackBitCounts[track], slotKinds[track], fluxTracks[track]);
         CHR (hr);
     }
 
@@ -2093,6 +2313,13 @@ HRESULT DiskImage::LoadState (StateReader & reader)
 
     if (hasMap)
     {
+        // A state from before a write added a slot drops the slot, so the
+        // disk no longer matches a file that has it.
+        if (trackCount != diskTracks || quarterTrackMap != m_quarterTrackMap)
+        {
+            m_dirty = true;
+        }
+
         SetTrackSlotCount (static_cast<int> (trackCount));
 
         m_quarterTrackMap.swap (quarterTrackMap);
@@ -2101,7 +2328,7 @@ HRESULT DiskImage::LoadState (StateReader & reader)
 
     for (track = 0; track < trackCount; track++)
     {
-        CommitStateTrack (static_cast<int> (track), trackBits[track], trackBitCounts[track], slotKinds[track], fluxBytes[track]);
+        CommitStateTrack (static_cast<int> (track), trackBits[track], trackBitCounts[track], slotKinds[track], fluxTracks[track]);
     }
 
     m_trackBits.swap        (trackBits);
@@ -2138,17 +2365,21 @@ Error:
 
 HRESULT DiskImage::ReadStateTrack (
     StateReader   & reader,
+    uint16_t        version,
     vector<Byte>  & outBits,
     size_t        & outBitCount,
     TrackKind     & outKind,
-    vector<Byte>  & outFlux)
+    FluxTrack     & outFlux)
 {
-    HRESULT   hr        = S_OK;
-    uint32_t  byteCount = 0;
-    uint64_t  bitCount  = 0;
-    uint64_t  maxBits   = 0;
-    bool      isFlux    = false;
-    bool      isWhole   = false;
+    HRESULT       hr         = S_OK;
+    uint32_t      byteCount  = 0;
+    uint64_t      bitCount   = 0;
+    uint64_t      maxBits    = 0;
+    uint64_t      indexTick  = 0;
+    bool          isFlux     = false;
+    bool          isWhole    = false;
+    bool          isInTrack  = false;
+    vector<Byte>  fluxBytes;
 
 
 
@@ -2174,11 +2405,22 @@ HRESULT DiskImage::ReadStateTrack (
     reader.ReadUInt32 (byteCount);
     CBREx (byteCount <= kMaxStateTrackSize, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-    outFlux.resize (byteCount);
-    reader.ReadBytes (outFlux.data(), byteCount);
+    fluxBytes.resize (byteCount);
+    reader.ReadBytes (fluxBytes.data(), byteCount);
 
-    isWhole = FluxTrack::IsValidStream (outFlux);
+    isWhole = FluxTrack::IsValidStream (fluxBytes);
     CBREx (isWhole, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    // Versions before 7 load as a track whose bytes start at the index.
+    if (version >= kIndexStateVersion)
+    {
+        reader.ReadUInt64 (indexTick);
+    }
+
+    outFlux.Assign (fluxBytes);
+
+    isInTrack = outFlux.TrySetIndexTick (indexTick);
+    CBREx (isInTrack, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
 Error:
     return hr;
@@ -2203,10 +2445,10 @@ void DiskImage::CommitStateTrack (
     const vector<Byte>  & bits,
     size_t                bitCount,
     TrackKind             kind,
-    const vector<Byte>  & flux)
+    const FluxTrack     & flux)
 {
     bool  isFlux        = (kind == TrackKind::Flux);
-    bool  isFluxChanged = (kind != m_slotKind[track]) || (isFlux && flux != m_fluxTracks[track].GetBytes());
+    bool  isFluxChanged = (kind != m_slotKind[track]) || (isFlux && flux.GetBytes() != m_fluxTracks[track].GetBytes());
     bool  isChanged     = isFluxChanged || bitCount != m_trackBitCounts[track] || bits != m_trackBits[track];
 
 
@@ -2217,20 +2459,9 @@ void DiskImage::CommitStateTrack (
         m_dirty             = true;
     }
 
-    if (!isFluxChanged)
-    {
-        return;
-    }
-
-    m_slotKind[track] = kind;
-
-    if (isFlux)
-    {
-        m_fluxTracks[track].Assign (flux);
-    }
-    else
-    {
-        m_fluxTracks[track] = FluxTrack();
-    }
+    //  The index tick can be the only difference. It is not in the file, so the
+    //  track isn't marked dirty for it.
+    m_slotKind[track]   = kind;
+    m_fluxTracks[track] = flux;
 }
 

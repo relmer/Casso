@@ -121,6 +121,23 @@ bool Disk2IwmPort::IsFloppyDriven() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Disk2IwmPort::IsDriveWriting
+//
+//  Whether the IWM is in write mode with the 5.25-inch drive enabled.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Disk2IwmPort::IsDriveWriting (int drive) const
+{
+    return m_buses[(size_t) drive].IsEnabled() && IsFloppyDriven() && m_iwm->IsWriting();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Disk2IwmPort::Access
 //
 //  An access to the //c's IWM, through the port when there is one. The

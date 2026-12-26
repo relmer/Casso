@@ -45,7 +45,8 @@ public:
     void                       RefreshUpdateStatus() override {}
     HRESULT                    StartSharedCheckTimer      (UINT) override { isTimerRunning = true; return S_OK; }
     void                       StopSharedCheckTimer() override { isTimerRunning = false; }
-    void                       PrepareForDeploy() override {}
+    HRESULT                    PrepareForDeploy() override { return prepareResult; }
+    void                       ResumeAfterDeploy() override { resumes++; }
     void                       RequestClose() override { closes++; }
     std::vector<std::wstring>  GetRelaunchArguments() override { return {}; }
 
@@ -58,6 +59,8 @@ public:
     int                        saves          = 0;
     int                        dialogs        = 0;
     int                        closes         = 0;
+    int                        resumes        = 0;
+    HRESULT                    prepareResult  = S_OK;
     bool                       isTimerRunning = false;
 };
 
@@ -226,6 +229,46 @@ public:
         Assert::AreEqual ((size_t) 1, host.notifications.size());
         Assert::IsTrue   (host.notifications[0].find (L"Casso Explorer") != std::wstring::npos);
         Assert::AreEqual (0, host.closes, L"The other app is the user's to close, and so is this one");
+    }
+
+
+    //  The machine stopped for the save, and Casso goes on running.
+    TEST_METHOD (DeployFailed_MachineRunsAgain)
+    {
+        FakeUpdaterHost  host;
+        ShellUpdater     updater (host);
+        UpdateResult     result;
+
+
+
+        result.kind        = UpdateResultKind::Applied;
+        result.installType = InstallType::Msix;
+        result.failure     = UpdateFailure::InstallFailed;
+
+        updater.HandleUpdateResult (result);
+
+        Assert::AreEqual (1, host.resumes);
+    }
+
+
+    //  The disks couldn't be saved, so nothing is installed.
+    TEST_METHOD (DisksNotSaved_NothingIsDeployed)
+    {
+        FakeUpdaterHost  host;
+        ShellUpdater     updater (host);
+        UpdateResult     result;
+
+
+
+        host.prepareResult = E_FAIL;
+        result.kind        = UpdateResultKind::ReadyToDeploy;
+        result.installType = InstallType::Msix;
+
+        updater.HandleUpdateResult (result);
+
+        Assert::AreEqual (1, host.resumes);
+        Assert::AreEqual ((size_t) 1, host.notifications.size());
+        Assert::AreEqual (0, host.closes);
     }
 
 

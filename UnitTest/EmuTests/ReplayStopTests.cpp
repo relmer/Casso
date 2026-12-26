@@ -105,6 +105,39 @@ public:
     }
 
 
+    //  Stopped before it searched anything, the run lands where the machine
+    //  left live, and no recorded input is applied again.
+    TEST_METHOD (AReverseRunStoppedAtOnceChangesNothing)
+    {
+        TestMachine          machine ("Apple2e");
+        ReverseHost          host    (machine);
+        ReplayControl        control;
+        StopAfterAskingTest  test    (control, 0);
+        ReverseResult        result;
+        HRESULT              hr       = S_OK;
+        uint64_t             from     = 0;
+        uint64_t             checksum = 0;
+
+
+
+        PrepareRecording (machine, host, control);
+
+        machine.GetHostInput().Record (InputKind::Reset, 0, 0, {});
+        machine.SoftReset();
+        machine.GetRunner().RunCycles (KeyframeSettings::kFrameCycles / 2);
+
+        from     = machine.GetRunner().GetPosition();
+        checksum = ReverseSessionRig::Checksum (machine);
+        control.isStopRequested.store (true);
+
+        hr = host.Execute (ReverseCommand::ReverseContinue, 0, &test, result);
+        AssertSucceeded (hr, L"ReverseContinue");
+
+        Assert::AreEqual<uint64_t> (from, machine.GetRunner().GetPosition(), L"the machine is where it was");
+        Assert::AreEqual<uint64_t> (checksum, ReverseSessionRig::Checksum (machine), L"and as it was");
+    }
+
+
     TEST_METHOD (AReverseRunReportsItsProgressThroughHistory)
     {
         TestMachine          machine ("Apple2e");

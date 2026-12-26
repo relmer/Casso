@@ -536,13 +536,13 @@ public:
     //  a disk the guest writes to is saved to a new file on eject and at exit.
     TEST_METHOD (ATemporaryMachineHasAStatesDisksOnlyInMemory)
     {
-        FakeDiskFileIo                                      io;
-        std::unordered_map<std::string, std::vector<Byte>>  before;
-        std::vector<Byte>                                   bytes;
-        std::vector<RestoredImage>                          restored;
-        std::vector<RestoredImage>                          reports;
-        std::vector<MachineStorage::ClosingImage>           closing;
-        std::vector<MachineStorage::UnsavedImage>           unsaved;
+        FakeDiskFileIo                              io;
+        FakeDiskFileIo::PathMap<std::vector<Byte>>  before;
+        std::vector<Byte>                           bytes;
+        std::vector<RestoredImage>                  restored;
+        std::vector<RestoredImage>                  reports;
+        std::vector<MachineStorage::ClosingImage>   closing;
+        std::vector<MachineStorage::UnsavedImage>   unsaved;
 
 
 

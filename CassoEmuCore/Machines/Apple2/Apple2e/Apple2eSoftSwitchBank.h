@@ -69,7 +69,8 @@ public:
     bool IsAltCharSet   () const { return m_altCharSet; }
     bool Is80Store      () const;
 
-    void GetDiagnostics (DiagnosticsSnapshot & snapshot) const override;
+    Byte GetDisplayState () const override;
+    void GetDiagnostics  (DiagnosticsSnapshot & snapshot) const override;
 
     void SetMmu          (Apple2eMmu * mmu)         { m_mmu          = mmu; }
     void SetKeyboard     (Apple2eKeyboard * kbd)    { m_keyboard     = kbd; }

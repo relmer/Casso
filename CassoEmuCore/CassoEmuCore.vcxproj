@@ -146,6 +146,8 @@
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'">Create</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="Ui\Dialogs\TapePositionDialog.cpp" />
+    <ClCompile Include="Core\ThreadOwnership.cpp" />
+    <ClCompile Include="Core\LongPath.cpp" />
     <ClCompile Include="Ui\Dialogs\MachinePickerBody.cpp" />
     <ClCompile Include="Ui\Dialogs\MachinePickerDialog.cpp" />
     <ClCompile Include="Ui\Dialogs\CommandLineHelpDialog.cpp" />
@@ -1654,12 +1656,23 @@
     <ClCompile Include="Devices\Disk\Store\DiskFlusher.cpp" />
     <ClCompile Include="Devices\Disk\Store\DiskSalvager.cpp" />
     <ClCompile Include="Devices\Disk\Store\BayFileAccess.cpp" />
+    <ClCompile Include="Devices\Disk\Store\BayPolicy.cpp" />
+    <ClCompile Include="Devices\Disk\Store\BayQuestionPoster.cpp" />
+    <ClCompile Include="Devices\Disk\Store\ChangeInbox.cpp" />
+    <ClCompile Include="Devices\Disk\Store\WriteEndQueue.cpp" />
     <ClCompile Include="Devices\Disk\Store\DiskBayTable.cpp" />
     <ClCompile Include="Devices\Disk\Store\DiskFileCommit.cpp" />
     <ClCompile Include="Devices\Disk\Store\DiskStoreMessages.cpp" />
     <ClCompile Include="Devices\Disk\Store\DiskSourceFormat.cpp" />
+    <ClCompile Include="Devices\Disk\Store\DiskFileOps.cpp" />
+    <ClCompile Include="Devices\Disk\Store\DiskMounter.cpp" />
+    <ClCompile Include="Devices\Disk\Store\RetainedMedia.cpp" />
+    <ClCompile Include="Devices\Disk\DiskIoQueue.cpp" />
+    <ClCompile Include="Devices\Disk\ClientWorkQueue.cpp" />
+    <ClCompile Include="Devices\Disk\DriveStatus.cpp" />
     <ClCompile Include="Devices\Disk\ImageIdentity.cpp" />
     <ClCompile Include="Devices\Disk\ChangePrompt.cpp" />
+    <ClCompile Include="Devices\Disk\OnlyInMemoryText.cpp" />
     <ClCompile Include="Devices\Disk\PackedImage.cpp" />
     <ClCompile Include="Devices\Disk\PreservedCopy.cpp" />
     <ClCompile Include="Seams\Win32IntentChannel.cpp" />
@@ -1715,6 +1728,8 @@
     <ClCompile Include="Machines\Apple2\Common\AppleHiResMode.cpp" />
     <ClCompile Include="Machines\Apple2\Common\Apple80ColTextMode.cpp" />
     <ClCompile Include="Machines\Apple2\Common\AppleDoubleHiResMode.cpp" />
+    <ClCompile Include="Machines\Apple2\Common\AppleDoubleLoResMode.cpp" />
+    <ClCompile Include="Machines\Apple2\Common\ScanlineSwitchTable.cpp" />
     <ClCompile Include="Machines\Apple2\Common\VideoScanner.cpp" />
     <ClCompile Include="Machines\Apple2\Common\VideoTiming.cpp" />
     <ClCompile Include="Video\BeamOverlay.cpp" />
@@ -1725,6 +1740,7 @@
     <ClCompile Include="Ui\Dialogs\CardChoicesDialog.cpp" />
     <ClCompile Include="Shell\StateThumbnail.cpp" />
     <ClCompile Include="Video\MachineFrameRenderer.cpp" />
+    <ClCompile Include="Video\VideoFrameComposer.cpp" />
     <ClCompile Include="Audio\AudioEndpointNotifier.cpp" />
     <ClCompile Include="Audio\AudioGenerator.cpp" />
     <ClCompile Include="Audio\SpeakerFilter.cpp" />
@@ -1834,7 +1850,6 @@
     <ClCompile Include="Ui\Dialogs\KeyboardMapText.cpp" />
     <ClCompile Include="Ui\Dialogs\DialogBodyContent.cpp" />
     <ClCompile Include="Ui\Debugger\HistoryTimelineControl.cpp" />
-    <ClCompile Include="Ui\Dialogs\HistoryTimelineView.cpp" />
     <ClCompile Include="Ui\Dialogs\MessageDialog.cpp" />
     <ClCompile Include="Ui\Dialogs\SalvageDialogContent.cpp" />
     <ClCompile Include="Ui\Dialogs\ReleaseNotesLayout.cpp" />
@@ -1997,7 +2012,10 @@
     <ClCompile Include="Shell\CpuManager.cpp" />
     <ClCompile Include="Shell\CpuCommandDispatcher.cpp" />
     <ClCompile Include="Shell\DiskManager.cpp" />
+    <ClCompile Include="Shell\DeploySave.cpp" />
+    <ClCompile Include="Shell\DriveStatusPublisher.cpp" />
     <ClCompile Include="Shell\MachineBuilder.cpp" />
+    <ClCompile Include="Shell\MachineChromeFacts.cpp" />
     <ClCompile Include="Shell\MachineHost.cpp" />
     <ClCompile Include="Shell\MachineClockPanel.cpp" />
     <ClCompile Include="Shell\StorageDiagnostics.cpp" />
@@ -2206,6 +2224,8 @@
     <ClInclude Include="Devices\Disk\DiskSectorCommands.h" />
     <ClInclude Include="Devices\Disk\IDiskCommandContext.h" />
     <ClInclude Include="Ui\Dialogs\TapePositionDialog.h" />
+    <ClInclude Include="Core\ThreadOwnership.h" />
+    <ClInclude Include="Core\LongPath.h" />
     <ClInclude Include="Ui\Dialogs\MachinePickerBody.h" />
     <ClInclude Include="Ui\Dialogs\MachinePickerDialog.h" />
     <ClInclude Include="Ui\Dialogs\CommandLineHelpDialog.h" />
@@ -3357,6 +3377,11 @@
     <ClInclude Include="Devices\Disk\Store\DiskStoreInterfaces.h" />
     <ClInclude Include="Devices\Disk\Store\DiskSalvager.h" />
     <ClInclude Include="Devices\Disk\Store\BayFileAccess.h" />
+    <ClInclude Include="Devices\Disk\Store\BayPolicy.h" />
+    <ClInclude Include="Devices\Disk\Store\BayQuestionPoster.h" />
+    <ClInclude Include="Devices\Disk\Store\ChangeInbox.h" />
+    <ClInclude Include="Devices\Disk\Store\WriteEndQueue.h" />
+    <ClInclude Include="Devices\Disk\Store\FlushMoment.h" />
     <ClInclude Include="Devices\Disk\Store\DiskStoreHooks.h" />
     <ClInclude Include="Devices\Disk\Store\DiskBayTable.h" />
     <ClInclude Include="Devices\Disk\Store\DiskBay.h" />
@@ -3364,8 +3389,18 @@
     <ClInclude Include="Devices\Disk\Store\DiskFileCommit.h" />
     <ClInclude Include="Devices\Disk\Store\DiskStoreMessages.h" />
     <ClInclude Include="Devices\Disk\Store\DiskSourceFormat.h" />
+    <ClInclude Include="Devices\Disk\Store\DiskFileOps.h" />
+    <ClInclude Include="Devices\Disk\Store\DiskMounter.h" />
+    <ClInclude Include="Devices\Disk\Store\RetainedMedia.h" />
+    <ClInclude Include="Devices\Disk\BayStatus.h" />
+    <ClInclude Include="Devices\Disk\IDiskIoQueue.h" />
+    <ClInclude Include="Devices\Disk\DiskIoQueue.h" />
+    <ClInclude Include="Devices\Disk\ClientWorkQueue.h" />
+    <ClInclude Include="Devices\Disk\DriveStatus.h" />
     <ClInclude Include="Devices\Disk\ImageIdentity.h" />
+    <ClInclude Include="Devices\Disk\BayQuestion.h" />
     <ClInclude Include="Devices\Disk\ChangePrompt.h" />
+    <ClInclude Include="Devices\Disk\OnlyInMemoryText.h" />
     <ClInclude Include="Devices\Disk\ISavedImageDrive.h" />
     <ClInclude Include="Devices\Disk\PackedImage.h" />
     <ClInclude Include="Devices\Disk\PreservedCopy.h" />
@@ -3597,6 +3632,8 @@
     <ClInclude Include="Machines\Apple2\Common\AppleHiResMode.h" />
     <ClInclude Include="Machines\Apple2\Common\Apple80ColTextMode.h" />
     <ClInclude Include="Machines\Apple2\Common\AppleDoubleHiResMode.h" />
+    <ClInclude Include="Machines\Apple2\Common\AppleDoubleLoResMode.h" />
+    <ClInclude Include="Machines\Apple2\Common\ScanlineSwitchTable.h" />
     <ClInclude Include="Machines\Apple2\Common\NtscColorTable.h" />
     <ClInclude Include="Video\PixelFormat.h" />
     <ClInclude Include="Video\BeamOverlay.h" />
@@ -3607,6 +3644,7 @@
     <ClInclude Include="Ui\Dialogs\CardChoicesDialog.h" />
     <ClInclude Include="Shell\StateThumbnail.h" />
     <ClInclude Include="Video\MachineFrameRenderer.h" />
+    <ClInclude Include="Video\VideoFrameComposer.h" />
     <ClInclude Include="Video\MonochromeTint.h" />
     <ClInclude Include="Machines\Apple2\Common\CharacterRom.h" />
     <ClInclude Include="Audio\AudioEndpointNotifier.h" />
@@ -3681,7 +3719,6 @@
     <ClInclude Include="Ui\Dialogs\DialogBodyContent.h" />
     <ClInclude Include="Ui\Debugger\HistoryTimelineControl.h" />
     <ClInclude Include="Ui\Debugger\ViewOnlyStripSource.h" />
-    <ClInclude Include="Ui\Dialogs\HistoryTimelineView.h" />
     <ClInclude Include="Ui\Dialogs\IDialogBodyExtra.h" />
     <ClInclude Include="Ui\Dialogs\MessageDialog.h" />
     <ClInclude Include="Ui\Dialogs\SalvageDialogContent.h" />
@@ -3922,7 +3959,10 @@
     <ClInclude Include="Shell\CpuCommandDispatcher.h" />
     <ClInclude Include="Shell\CpuCommandTargets.h" />
     <ClInclude Include="Shell\DiskManager.h" />
+    <ClInclude Include="Shell\DeploySave.h" />
+    <ClInclude Include="Shell\DriveStatusPublisher.h" />
     <ClInclude Include="Shell\MachineBuilder.h" />
+    <ClInclude Include="Shell\MachineChromeFacts.h" />
     <ClInclude Include="Shell\MachineHost.h" />
     <ClInclude Include="Shell\MachineClockPanel.h" />
     <ClInclude Include="Shell\StorageDiagnostics.h" />

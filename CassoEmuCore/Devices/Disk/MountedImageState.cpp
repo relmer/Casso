@@ -18,15 +18,38 @@ void MountedImageState::Mount (const ImageIdentity & identity)
     m_pending        = PendingChange();
     m_mounted        = true;
     m_watching       = false;
-    m_askOutstanding    = false;
-    m_askedAction       = ChangeAction::Ignore;
-    m_ejectWhenAnswered = false;
+    m_question          = BayQuestion();
+    m_isOnlyInMemory    = false;
+    m_isFileLost        = false;
     m_isFileNewer       = false;
+    m_isHistoryCut      = false;
     m_changeFound       = ChangeFound::WhileRunning;
 
     ClearPreserved();
+    ClearRecovery();
 
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MountedImageState::ClearQuestion
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MountedImageState::ClearQuestion()
+{
+    m_pending           = PendingChange();
+    m_question          = BayQuestion();
+    m_isOnlyInMemory    = false;
+    m_isFileLost        = false;
+    m_changeFound       = ChangeFound::WhileRunning;
+
+    ClearPreserved();
 }
 
 
@@ -48,13 +71,15 @@ void MountedImageState::Eject()
     m_pending        = PendingChange();
     m_mounted        = false;
     m_watching       = false;
-    m_askOutstanding    = false;
-    m_askedAction       = ChangeAction::Ignore;
-    m_ejectWhenAnswered = false;
+    m_question          = BayQuestion();
+    m_isOnlyInMemory    = false;
+    m_isFileLost        = false;
     m_isFileNewer       = false;
+    m_isHistoryCut      = false;
     m_changeFound       = ChangeFound::WhileRunning;
 
     ClearPreserved();
+    ClearRecovery();
 
     return;
 }
@@ -78,6 +103,8 @@ void MountedImageState::ClearPreserved()
 {
     m_preservedPath.clear();
     m_preservedWritten = false;
+    m_isCopyUnreported = false;
+    m_copyMemory       = MemoryOnly::No;
 
     return;
 }
@@ -98,6 +125,136 @@ void MountedImageState::ReleaseUnwrittenReservation()
     {
         m_preservedPath.clear();
     }
+
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MountedImageState::IsRecoveryCurrent
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MountedImageState::IsRecoveryCurrent (uint64_t imageId, const std::vector<uint64_t> & generations) const
+{
+    return !m_recoveryPath.empty()
+        && m_recoveryImageId     == imageId
+        && m_recoveryGenerations == generations;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MountedImageState::SetRecovery
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MountedImageState::SetRecovery (const std::string &           path,
+                                     uint64_t                      imageId,
+                                     const std::vector<uint64_t> & generations,
+                                     const ImageIdentity &         identity)
+{
+    m_recoveryPath        = path;
+    m_recoveryImageId     = imageId;
+    m_recoveryGenerations = generations;
+    m_recoveryIdentity    = identity;
+
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MountedImageState::ShouldReportSaveFailure
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MountedImageState::ShouldReportSaveFailure (const std::string & recoveryPath) const
+{
+    bool  isNews = false;
+
+
+
+    if (recoveryPath.empty())
+    {
+        isNews = !m_isPlainFailureReported;
+    }
+    else
+    {
+        isNews = m_reportedRecoveryPath.empty() || !IsSamePath (recoveryPath, m_reportedRecoveryPath);
+    }
+
+    return isNews;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MountedImageState::MarkSaveFailureReported
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MountedImageState::MarkSaveFailureReported (const std::string & recoveryPath)
+{
+    if (recoveryPath.empty())
+    {
+        m_isPlainFailureReported = true;
+    }
+    else
+    {
+        m_reportedRecoveryPath = recoveryPath;
+    }
+
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MountedImageState::IsSaveFailureReported
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MountedImageState::IsSaveFailureReported() const
+{
+    return !m_reportedRecoveryPath.empty() || m_isPlainFailureReported;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MountedImageState::ClearRecovery
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MountedImageState::ClearRecovery()
+{
+    m_recoveryPath.clear();
+    m_recoveryIdentity       = ImageIdentity();
+    m_recoveryImageId        = 0;
+    m_recoveryGenerations.clear();
+    m_reportedRecoveryPath.clear();
+    m_discardedFor.clear();
+    m_isPlainFailureReported = false;
 
     return;
 }
@@ -221,9 +378,10 @@ bool MountedImageState::IsSamePath (const std::string & left, const std::string 
 //
 //  The directory holding a path.
 //
-//  A PATH WITH NO SEPARATOR YIELDS AN EMPTY STRING rather than a dot. The
-//  caller watches what comes back, and watching "." would watch the process's
-//  working directory, which is not where the image is.
+//  A PATH WITH NO SEPARATOR YIELDS AN EMPTY STRING rather than a dot, so a
+//  bare name is not watched. A bare name on the command line is made absolute
+//  against the working directory before it is mounted, so the image's folder
+//  is what comes back here.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

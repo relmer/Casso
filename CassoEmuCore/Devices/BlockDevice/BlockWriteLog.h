@@ -46,7 +46,6 @@ public:
     //  The written blocks at `version`. Fails with ERROR_INVALID_DATA,
     //  and `outWritten` isn't changed, when the log doesn't have the version.
     HRESULT   Resolve (uint64_t version, WrittenBlocks & outWritten) const;
-    bool      Has     (uint64_t version) const;
 
     //  Drops the versions before `version` in its stretch, when no earlier
     //  stretch leads to it.
@@ -64,6 +63,7 @@ public:
     void      Begin   (const WrittenBlocks & written, uint64_t baseVersion);
 
     //  The base of the first stretch, and the last version of the last one.
+    bool      HasVersion     (uint64_t version) const;
     uint64_t  GetBaseVersion () const;
     uint64_t  GetLastVersion () const;
     size_t    GetEntryCount  () const;

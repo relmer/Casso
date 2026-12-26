@@ -29,9 +29,10 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DebugBatchRunner::DebugBatchRunner (const IRomSource & roms, IFileSystem & files) :
-    m_roms  (roms),
-    m_files (files)
+DebugBatchRunner::DebugBatchRunner (const IRomSource & roms, IFileSystem & files, IDiskFileIo & diskIo) :
+    m_roms   (roms),
+    m_files  (files),
+    m_diskIo (diskIo)
 {
 }
 
@@ -181,9 +182,10 @@ void DebugBatchRunner::Execute (const CommandLineOptions::DebugOptions & options
 
     RunLines (options, lines, session, result);
 
+    //  The process exits next, so this is the last save.
     if (options.writeDisks)
     {
-        hr = m_host->GetDiskStore().GetFlusher().FlushAll();
+        hr = m_host->GetDiskStore().GetFlusher().FlushAllForShutdown();
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 
@@ -244,9 +246,11 @@ Error:
 //
 //  DebugBatchRunner::RouteDiskIo
 //
-//  Every byte the disk store reads or writes goes through the file system
-//  seam, and its identity check is left unrecorded: a batch run holds the
-//  file for seconds, and the seam has nothing to stat.
+//  The disk store reads images through the file system seam, and its
+//  identity check is left unrecorded: a batch run has the file open for
+//  seconds, and the seam has nothing to stat. Under --write-disks the store
+//  commits through the disk seam, so a written disk is flushed to storage
+//  before it replaces the image; otherwise every write is discarded.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -269,14 +273,11 @@ void DebugBatchRunner::RouteDiskIo (bool writeThrough)
 
     if (writeThrough)
     {
-        store.SetFlushSink ([this] (const std::string & path, const std::vector<Byte> & bytes)
-        {
-            return m_files.WriteAllText (TextEncoding::NarrowToWide (path), std::string (bytes.begin(), bytes.end()));
-        });
+        store.SetFileIo (&m_diskIo);
     }
     else
     {
-        store.SetFlushSink ([] (const std::string &, const std::vector<Byte> &) { return S_OK; });
+        store.SetFileBacked (false);
     }
 }
 
@@ -305,7 +306,7 @@ void DebugBatchRunner::FollowBays()
 
         if (controller != nullptr && change != BayChange::Restored)
         {
-            controller->SetExternalDisk (drive, m_host->GetDiskStore().GetImage (slot, drive));
+            controller->SetExternalDisk (drive, m_host->GetDiskStore().GetImageInDrive (slot, drive));
         }
     });
 }

@@ -7,6 +7,7 @@
 #include "Core/AppTimerIds.h"
 #include "Core/TextEncoding.h"
 #include "Shell/Components/ShellChrome.h"
+#include "Shell/Components/ShellDisks.h"
 #include "Shell/Components/ShellSettings.h"
 #include "Shell/EmulatorShell.h"
 #include "Shell/EmulatorShellInternal.h"
@@ -426,17 +427,51 @@ void EmulatorUpdaterHost::StopSharedCheckTimer()
 //
 //  EmulatorUpdaterHost::PrepareForDeploy
 //
+//  The machine goes live and the CPU thread stops, and then the disks are saved
+//  on this thread. A machine that can't go live has disks that are older than
+//  their files, so the update isn't installed. It isn't installed over a disk
+//  whose writes are in no file, either.
+//
+//  The disk store's token is released after the saves. The CPU thread needs it
+//  when the deploy fails or the window closes. After a failed save,
+//  DeploySave::Resume releases it.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-void EmulatorUpdaterHost::PrepareForDeploy()
+HRESULT EmulatorUpdaterHost::PrepareForDeploy()
 {
-    HRESULT  hr = m_shell.m_machine.GetDiskStore().GetFlusher().FlushAllForShutdown();
+    HRESULT           hr    = S_OK;
+    DiskImageStore  & store = m_shell.m_machine.GetDiskStore();
 
 
 
-    IGNORE_RETURN_VALUE (hr, S_OK);
+    hr = m_shell.m_deploySave.SaveAtLive (m_shell.m_cpuManager, store, kDeployTimeoutMs, m_deploySave);
+    CHR (hr);
+
+    hr = m_shell.m_disks->SaveImagesForDeploy();
+    CHR (hr);
+
+    store.GetThreadOwnership().Release();
 
     m_shell.m_settings->FlushDeferredGlobalPrefs();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorUpdaterHost::ResumeAfterDeploy
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorUpdaterHost::ResumeAfterDeploy()
+{
+    DeploySave::Resume (m_shell.m_cpuManager, m_shell.m_machine.GetDiskStore(), m_deploySave);
 }
 
 

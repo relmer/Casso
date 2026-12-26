@@ -28,6 +28,10 @@ public:
 
     void  ShowNotice (const std::wstring & text);
     void  PostNotice (const std::wstring & text);
+
+    //  ShowNotice, unless a notice with the same text is up, so repeated
+    //  clicks don't stack copies.
+    void  ShowHint   (const std::wstring & text);
     void  SyncNotice ();
 
 private:

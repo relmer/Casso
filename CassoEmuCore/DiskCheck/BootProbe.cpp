@@ -25,6 +25,7 @@
 #include "Shell/MachineBuilder.h"
 #include "Shell/MachineHost.h"
 #include "Ui/Chrome/ChromeMetrics.h"
+#include "Video/VideoFrameComposer.h"
 
 
 
@@ -1100,19 +1101,14 @@ const char * BootProbe::GetVerdictName (BootVerdict verdict)
 //
 //  BootProbe::RenderFrame
 //
-//  As ShellRenderer::RenderFramebuffer draws a color monitor's frame: the
-//  active mode, then the four text rows of a mixed screen. The flash state
-//  is fixed, so two frames of one screen have one hash.
+//  As ShellRenderer::RenderFramebuffer draws a color monitor's frame. The
+//  flash state is fixed, so two frames of one screen have one hash.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BootProbe::RenderFrame (MachineHost & host, MachineBuilder & builder, std::vector<uint32_t> & outFrame, int & outWidth, int & outHeight)
 {
-    static constexpr int      kMixedFirstRow = 20;
-    static constexpr int      kMixedLastRow  = 24;
-    MachineRefs             & refs           = host.GetRefs();
-    const SoftSwitchMirror  & mirror         = host.GetSoftSwitchMirror();
-    bool                      is80           = refs.iieSoftSwitches != nullptr && refs.iieSoftSwitches->Is80ColMode();
+    MachineRefs  & refs = host.GetRefs();
 
 
 
@@ -1147,23 +1143,7 @@ void BootProbe::RenderFrame (MachineHost & host, MachineBuilder & builder, std::
         refs.doubleHiRes->SetMonochrome (false);
     }
 
-    builder.SelectVideoMode();
-
-    if (refs.activeVideoMode != nullptr)
-    {
-        refs.activeVideoMode->Render (nullptr, outFrame.data(), outWidth, outHeight);
-    }
-
-    if (mirror.mixedMode && mirror.graphicsMode && is80 && refs.text80 != nullptr)
-    {
-        refs.text80->SetPage2 (false);
-        refs.text80->RenderRowRange (kMixedFirstRow, kMixedLastRow, nullptr, outFrame.data(), outWidth, outHeight);
-    }
-    else if (mirror.mixedMode && mirror.graphicsMode)
-    {
-        refs.text40->SetPage2 (mirror.page2);
-        refs.text40->RenderRowRange (kMixedFirstRow, kMixedLastRow, nullptr, outFrame.data(), outWidth, outHeight);
-    }
+    VideoFrameComposer::Compose (host, builder, outFrame.data(), outWidth, outHeight);
 }
 
 

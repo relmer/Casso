@@ -116,7 +116,15 @@ public:
     virtual void     SetDiskRealSpeed         (FloppyMedium medium, int slot, int drive,
                                                bool isRealSpeed)                     = 0;
     virtual void     ResolvePendingChange     (int slot, int drive, int action,
+                                               uint64_t questionId,
                                                const std::string & savePath)        = 0;
+
+    //  Salvage of a damaged disk: assess the drive and offer the copy, then
+    //  write the copy the user confirmed, while the drive has the medium that
+    //  was assessed.
+    virtual void     AssessSalvage            (int slot, int drive)                  = 0;
+    virtual void     WriteSalvagedCopy        (int slot, int drive, uint64_t mediaId,
+                                               const std::string & path)            = 0;
 
     //  A 3.5-inch drive's disk, by its card's slot and drive (MachineHost::
     //  FindFloppy35).

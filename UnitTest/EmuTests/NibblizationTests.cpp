@@ -9,6 +9,7 @@
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
 #include "Machines/Apple2/Common/SectorInterleave.h"
 #include "Machines/Apple2/Common/TrackWritability.h"
+#include "Machines/Apple2/Common/WozLoader.h"
 #include "HResultAssert.h"
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
 
@@ -1266,6 +1267,47 @@ public:
                 L"a write that avoids the damage must be allowed");
             Assert::IsFalse (writability.AreTracksWritable (includes),
                 L"a write that needs the damaged track must be refused");
+        }
+    }
+
+
+    //  A track the guest created past the last track of a sector image does
+    //  not stop the host tools from writing the image.
+    TEST_METHOD (TrackWritability_GuestCreatedTracks_KeepTheImageWritable)
+    {
+        constexpr int       kCreated = 36;
+        DiskImage           sectors;
+        DiskImage           img;
+        vector<Byte>        raw      = MakePinnedRandomImage (0x5EED1234u);
+        vector<Byte>        woz;
+        vector<Byte>        recovered;
+        SectorDecodeReport  report;
+        int                 slot     = -1;
+        size_t              i        = 0;
+
+
+
+        AssertSucceeded (Nibblizer::NibblizeDsk (raw, sectors));
+        AssertSucceeded (WozLoader::Serialize (sectors, woz));
+
+        img.LoadFromBytes (DiskFormat::Woz, woz, "created.woz");
+        Assert::IsTrue (img.IsLoaded(), L"the WOZ loads");
+
+        slot = img.PrepareQuarterTrackWrite (4 * kCreated, 51200);
+        Assert::IsTrue (slot >= 0, L"the guest creates track 36");
+
+        for (i = 0; i < 64; i++)
+        {
+            img.WriteBit (slot, i, 1);
+        }
+
+        AssertSucceeded (Denibblizer::Denibblize (img, DiskFormat::Dsk, recovered, report));
+
+        {
+            TrackWritability  writability = TrackWritability::Evaluate (img, report);
+
+            Assert::IsTrue (writability.IsImageWritable(), L"the image is writable");
+            Assert::IsTrue (writability.IsTrackWritable (0), L"and so is track 0");
         }
     }
 

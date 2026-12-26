@@ -5,6 +5,7 @@
 #include "Machines/Apple2/Common/Disk2AudioSource.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
 #include "Machines/Apple2/Common/ThirteenSectorCodec.h"
+#include "EmuTests/FakeDiskFileIo.h"
 #include "EmuTests/FixtureRomSource.h"
 #include "Shell/EmulatorShell.h"
 #include "Shell/HeadlessMachineFactory.h"
@@ -377,6 +378,49 @@ public:
 
         Assert::IsFalse          (store.IsRetainingMedia(),         L"the store keeps no disks once the load is over");
         Assert::AreEqual<size_t> (0, store.GetRetainedMediaCount(), L"so the state's disks are let go");
+    }
+
+
+    //  A state is not loaded over a disk whose writes could not be saved: the
+    //  load is declined before the bays change, and the bay has the same
+    //  dirty image.
+    TEST_METHOD (AStateIsNotLoadedOverADiskWhoseWritesCouldNotBeSaved)
+    {
+        TestMachine             source ("Apple2e");
+        TestMachine             target ("Apple2e");
+        FileLog                 sourceLog;
+        FileLog                 targetLog;
+        std::vector<Byte>       bytes;
+        MachineStateContents    contents;
+        MachineStateError       error;
+        DiskImageStore        & store  = target.GetDiskStore();
+        DiskImage             * image  = nullptr;
+        HRESULT                 hr     = S_OK;
+
+
+
+        Prepare (source, sourceLog, true);
+        source.GetRunner().RunCycles (s_kStateWarmupCycles);
+
+        bytes = Build (source);
+
+        hr = MachineStateFile::Parse (bytes, contents, error);
+        AssertSucceeded (hr, L"Parse");
+
+        Prepare (target, targetLog, true);
+
+        store.SetFlushSink ([] (const std::string &, const std::vector<Byte> &) { return HRESULT_FROM_WIN32 (ERROR_DISK_FULL); });
+
+        image = store.GetImage (ReverseSessionRig::kDiskSlot, ReverseSessionRig::kDiskDrive);
+        image->WriteBit (0, 0, (uint8_t) (image->ReadBit (0, 0) ^ 1));
+
+        hr = MachineStateFile::Apply (target, contents, error);
+
+        AssertFailed (hr, L"the state is not loaded");
+        Assert::AreEqual (std::string ("disk not saved"), error.label);
+        Assert::AreEqual (std::string ("\"state.nib\" has changes that couldn't be saved, so nothing was loaded."), error.detail);
+        Assert::IsTrue   (store.GetImage (ReverseSessionRig::kDiskSlot, ReverseSessionRig::kDiskDrive) == image, L"the bay has the same disk");
+        Assert::IsTrue   (image->IsDirty(), L"with its changes");
     }
 
 
@@ -758,6 +802,96 @@ public:
 
         Assert::AreEqual (1, questions);
         Assert::IsTrue   (message.starts_with (L"This disk's file changed after the state was saved."));
+    }
+
+
+    //  A load saves the disk in the drive first, and another program changed its
+    //  file. The report of the copy depends on what the load put in the drive.
+    TEST_METHOD (ALoadReportsAPreservedCopyByWhatIsInTheDriveAfterIt)
+    {
+        static constexpr const char *  kOtherPath = "C:\\Disks\\other.nib";
+        enum class LoadCase { StateWithNoDisk, StateWithAnotherDisk, FailedLoad };
+
+
+
+        for (LoadCase loadCase : { LoadCase::StateWithNoDisk, LoadCase::StateWithAnotherDisk, LoadCase::FailedLoad })
+        {
+            TestMachine                     machine  ("Apple2e");
+            DiskImageStore                & store    = machine.GetDiskStore();
+            FileLog                         log;
+            FakeDiskFileIo                  fileIo;
+            std::map<std::string, int64_t>  stamps;
+            std::string                     copy;
+            std::vector<ChangePrompt>       reports;
+            std::vector<Byte>               bytes;
+            MachineStateContents            contents;
+            MachineStateError               error;
+            ChangePrompt                    expected;
+            HRESULT                         hr       = S_OK;
+
+
+
+            Prepare (machine, log, false);
+
+            store.SetFileIo           (&fileIo);
+            store.SetFlushSink        ([&copy] (const std::string & path, const std::vector<Byte> &) { copy = path; return S_OK; });
+            store.SetChangeReportSink ([&reports] (int, int, const ChangePrompt & prompt) { reports.push_back (prompt); });
+            store.SetIdentityReader   ([&stamps] (const std::string & path)
+            {
+                ImageIdentity  identity;
+
+                identity.recorded           = true;
+                identity.stamp.modifiedUnix = stamps[path];
+
+                return identity;
+            });
+
+            store.Eject (6, 0);
+
+            if (loadCase != LoadCase::StateWithNoDisk)
+            {
+                AssertSucceeded (store.Mount (6, 0, kOtherPath), L"the state's disk");
+            }
+
+            bytes = Build (machine);
+            hr    = MachineStateFile::Parse (bytes, contents, error);
+            AssertSucceeded (hr, L"Parse");
+
+            if (loadCase == LoadCase::FailedLoad)
+            {
+                CutShort (contents.machineState);
+            }
+
+            AssertSucceeded (store.Mount (6, 0, s_kImagePath), L"the disk in the drive");
+            store.GetImage (6, 0)->WriteBit (0, 1, store.GetImage (6, 0)->ReadBit (0, 1) ^ 1);
+            stamps[s_kImagePath]++;
+
+            hr = MachineStateFile::Apply (machine, contents, error);
+
+            Assert::AreEqual (loadCase == LoadCase::FailedLoad, FAILED (hr), L"the load");
+            Assert::IsFalse  (copy.empty(), L"the guest's version is in a copy");
+            Assert::AreEqual ((size_t) 1, reports.size(), L"one report");
+
+            switch (loadCase)
+            {
+                case LoadCase::StateWithNoDisk:
+                    Assert::IsFalse (store.IsMounted (6, 0), L"the drive is empty");
+                    expected = ChangePrompt::ComposeConflictReport (s_kImagePath, 0, copy, false);
+                    break;
+
+                case LoadCase::StateWithAnotherDisk:
+                    Assert::AreEqual (std::string (kOtherPath), store.GetSourcePath (6, 0), L"the drive has the state's disk");
+                    expected = ChangePrompt::ComposeReplacedReport (s_kImagePath, 0, copy, kOtherPath);
+                    break;
+
+                case LoadCase::FailedLoad:
+                    Assert::AreEqual (copy, store.GetSourcePath (6, 0), L"the drive has the disk from before the load");
+                    expected = ChangePrompt::ComposeConflictReport (s_kImagePath, 0, copy, true);
+                    break;
+            }
+
+            Assert::AreEqual (expected.message, reports[0].message);
+        }
     }
 
 

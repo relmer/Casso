@@ -101,61 +101,18 @@ enum class ChangeAction
 //
 //  ExternalChangePolicy
 //
-//  Given what is known about a change, what should happen.
+//  A helper for ChangeAction. BayPolicy picks what to do about a change.
 //
-//  PURE, AND THAT IS THE WHOLE POINT. No clock, no files, no windows, no
-//  emulator. Every rule this feature has about what to do lives here as a
-//  function of its inputs, so the entire decision surface is a table a test can
-//  sweep in both directions.
-//
-//  THERE IS NO CONFIGURABLE FALLBACK, and its absence is a decision rather than
-//  an omission. There was one -- a stored answer saying what to do when nobody
-//  stated an intent -- and it earned nothing: a writer that can speak states its
-//  intent and never reaches this branch, so the only writers left are text
-//  editors, copies and other emulators. Being asked about those is rare enough
-//  that a setting to suppress it would sit at its default forever, while a
-//  stored answer that disagrees with what the user meant is a real way to lose
-//  a disk. Nobody stated an intent, so we ask.
-//
-//  WHAT IT DOES NOT DECIDE is equally deliberate. It does not decide WHEN --
-//  that is the pending record's quiet period and the machine's idle moment --
-//  and it does not decide how anything looks.
+//  THERE IS NO CONFIGURABLE FALLBACK for a change with no stated intent. The
+//  only writers with none are text editors, copies and other emulators. A
+//  question about those is rare, and a stored answer that disagrees with what
+//  the user meant is a way to lose a disk.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 class ExternalChangePolicy
 {
 public:
-
-    //  Everything the decision depends on.
-    struct Situation
-    {
-        //  A change was noticed and has settled.
-        bool          changeSeen   = false;
-
-        //  The new bytes can be used as this disk.
-        bool          usable       = true;
-
-        //  The guest has written and those writes are not on disk yet.
-        bool          guestDirty   = false;
-
-        //  What the writer said, if anything.
-        ExternalChangeIntent  intent       = ExternalChangeIntent::Unstated;
-    };
-
-
-
-    //  What to do about this situation.
-    //
-    //  THE ORDER OF THE TESTS IS THE DESIGN. A conflict outranks any stated
-    //  intent, because an intent says how the guest continues and never whether
-    //  work may be discarded. Unusable outranks both, because there is nothing
-    //  to reload. And a file somebody else is still writing outranks
-    //  everything, because acting on it would read a half-written disk.
-    static ChangeAction  Decide (const Situation & situation);
-
-    //  Whether this action needs the user before anything happens.
-    static bool          NeedsAnAnswer (ChangeAction action);
 
     //  Whether this action means the file behind the disk is no longer usable,
     //  however it got that way.

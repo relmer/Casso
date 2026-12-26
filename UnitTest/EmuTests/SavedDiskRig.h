@@ -269,6 +269,9 @@ namespace SavedDiskRig
             shell->GetDebugger().PrepareFramebuffers();
             shell->GetDisks().Initialize (s_config, s_fileSystem, true);
 
+            //  An insert and an eject finish before the command returns.
+            GetStore().SetIoQueue (nullptr);
+
             if (kind == Drive::Floppy525)
             {
                 MountDisk2 (image);

@@ -267,6 +267,8 @@ void EmulatorShell::ApplyPersistedChromePrefs()
                 m_disks->SetExternalDriveConnected (extConnected);
             }
         }
+
+        RefreshMachineChromeFacts();
     }
 
     hrOpt = uiPrefs->GetBool ("fastFloppyLoading", fastFloppies);

@@ -39,7 +39,7 @@ public:
         machine.GetMemoryBus().WriteByte (kMarkerAddress, kMarker);
 
         machine.Reboot();
-        RunTickingTheHold (machine, kSettleCycles);
+        machine.GetRunner().RunCycles (kSettleCycles);
 
         Assert::AreEqual<Word> (kEmptyProgramEnd, ProgramEnd (machine), L"a reboot is a cold start, and the program is gone");
         Assert::AreEqual<Byte> (kMarker, machine.GetMemoryBus().ReadByte (kMarkerAddress), L"a reboot is not a power cycle, and memory stays");
@@ -53,7 +53,7 @@ public:
         BootToPrompt (machine);
 
         machine.Reboot();
-        RunTickingTheHold (machine, kIIcSettleCycles);
+        machine.GetRunner().RunCycles (kIIcSettleCycles);
 
         Assert::IsTrue (machine.GetRefs().diskController->GetLines().IsMotorOn(),
             L"a rebooted //c starts its built-in drive, as Ctrl+Open Apple+Reset does");
@@ -128,7 +128,6 @@ private:
     static constexpr uint32_t  kBootCycles      = 5'000'000;
     static constexpr uint32_t  kSettleCycles    = 2'000'000;
     static constexpr uint32_t  kIIcSettleCycles = 3'000'000;
-    static constexpr uint32_t  kTickCycles      = 1'000;
     static constexpr Word      kProgramEndLo    = 0x00AF;
     static constexpr Word      kEmptyProgramEnd = 0x0803;
     static constexpr Word      kFakeProgramEnd  = 0x2000;
@@ -170,18 +169,6 @@ private:
         bus.WriteByte (kSoftEntryLo, (Byte) (kLoopAddress & 0xFF));
         bus.WriteByte (kSoftEntryHi, (Byte) (kLoopAddress >> 8));
         bus.WriteByte (kPowerUpByte, (Byte) ((kLoopAddress >> 8) ^ kPowerUpXor));
-    }
-
-
-    //  Runs the machine a slice at a time, as the CPU thread does, and counts
-    //  down the Open Apple timer by the cycles of each slice.
-    static void RunTickingTheHold (MachineHost & machine, uint32_t cycles)
-    {
-        for (uint32_t ran = 0; ran < cycles; ran += kTickCycles)
-        {
-            machine.GetRunner().RunCycles (kTickCycles);
-            machine.GetRefs().iieKeyboard->TickResetHold (kTickCycles);
-        }
     }
 
 

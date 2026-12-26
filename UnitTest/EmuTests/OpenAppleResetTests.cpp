@@ -112,7 +112,7 @@ public:
         machine.GetRefs().iieKeyboard->HoldAppleKeysThroughReset (true, false);
         machine.GetRefs().iieKeyboard->SetOpenApple (false);
         machine.SoftReset();
-        RunTickingTheHold (machine, kSettleCycles);
+        machine.GetRunner().RunCycles (kSettleCycles);
 
         Assert::AreEqual<Word> (kEmptyProgramEnd, ProgramEnd (machine), L"cold start");
     }
@@ -127,14 +127,14 @@ public:
         BootToPrompt (held);
 
         plain.SoftReset();
-        RunTickingTheHold (plain, kIIcSettleCycles);
+        plain.GetRunner().RunCycles (kIIcSettleCycles);
         Assert::IsFalse (plain.GetRefs().diskController->GetLines().IsMotorOn(),
             L"a plain reset returns a //c to BASIC without touching the drive");
 
         held.GetRefs().iieKeyboard->HoldAppleKeysThroughReset (true, false);
         held.GetRefs().iieKeyboard->SetOpenApple (false);
         held.SoftReset();
-        RunTickingTheHold (held, kIIcSettleCycles);
+        held.GetRunner().RunCycles (kIIcSettleCycles);
         Assert::IsTrue (held.GetRefs().diskController->GetLines().IsMotorOn(),
             L"with Open Apple held through the reset the //c reboots through its drive");
     }
@@ -181,7 +181,6 @@ private:
     static constexpr uint32_t  kBootCycles      = 5'000'000;
     static constexpr uint32_t  kSettleCycles    = 2'000'000;
     static constexpr uint32_t  kIIcSettleCycles = 3'000'000;   // past the spin-down wait and the read
-    static constexpr uint32_t  kTickCycles      = 1'000;
     static constexpr Word      kProgramEndLo    = 0x00AF;      // Applesoft PRGEND
     static constexpr Word      kEmptyProgramEnd = 0x0803;      // right after the empty program at $0801
     static constexpr Word      kFakeProgramEnd  = 0x2000;
@@ -223,18 +222,6 @@ private:
     {
         machine.GetMemoryBus().WriteByte (kProgramEndLo,     (Byte) (kFakeProgramEnd & 0xFF));
         machine.GetMemoryBus().WriteByte (kProgramEndLo + 1, (Byte) (kFakeProgramEnd >> 8));
-    }
-
-
-    //  Runs the machine the way the CPU thread does: a slice at a time, with
-    //  the reset hold counted down by the cycles each slice ran.
-    static void RunTickingTheHold (MachineHost & machine, uint32_t cycles)
-    {
-        for (uint32_t ran = 0; ran < cycles; ran += kTickCycles)
-        {
-            machine.GetRunner().RunCycles (kTickCycles);
-            machine.GetRefs().iieKeyboard->TickResetHold (kTickCycles);
-        }
     }
 
 

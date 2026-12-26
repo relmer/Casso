@@ -97,13 +97,14 @@ public:
 
     bool    IsMotorOn       () const { return m_motorOn; }
     bool    IsWriteMode     () const { return m_writeMode; }
+    bool    IsWriting       () const;
     int     GetCurrentTrack () const { return m_currentTrack; }
     size_t  GetBitPosition  () const { return m_bitPos; }
     int     GetReadLagCells () const { return m_readLagCells; }
 
-    // Lifetime nibble I/O counters surfaced to the UI status-bar
-    // tooltip. The read counter increments once per assembled nibble
-    // (LSS "byte ready" rising edge); the write counter increments on
+    // Lifetime nibble I/O counters, read on the CPU thread by the drive
+    // status publisher. The read counter increments once per assembled
+    // nibble (LSS "byte ready" rising edge); the write counter increments on
     // each CPU latch write while in write mode.
     uint64_t  GetReadNibbles  () const { return m_readNibbles; }
     uint64_t  GetWriteNibbles () const { return m_writeNibbles; }
@@ -178,16 +179,19 @@ public:
     HRESULT    LoadState (StateReader & reader) override;
 
     static constexpr uint32_t  kStateTag           = IMachineState::MakeTag ('D', '2', 'E', 'N');
-    static constexpr uint16_t  kStateVersion       = 6;
+    static constexpr uint16_t  kStateVersion       = 7;
     static constexpr uint16_t  kLagStateVersion    = 4;   // the first with the read lag's cell count
     static constexpr uint16_t  kTrimStateVersion   = 5;   // the first with the stretch a write covered
     static constexpr uint16_t  kStepStateVersion   = 6;   // the first with the direction of the last step
+    static constexpr uint16_t  kUnitStateVersion   = 7;   // the first with a flux write's start in 1/45-tick units
     static constexpr uint16_t  kOldestStateVersion = 2;   // version 1 was never released
-    // Puts any write the drive is in the middle of on a flux track into the
-    // track now. A write to a flux track is held until it ends -- write mode
-    // off, a step, motor off, a disk change -- and a flush has to end it
-    // first or it would save the track without it.
+
+    // Puts the changes of the open write in the image, if there is one: the
+    // cells written to a flux track are spliced into it, and the tracks beside
+    // the write are trimmed. DiskImage calls the first before a save, and the
+    // second, which also ends the write, before an eject or a reload.
     void       CommitPendingWrite() override;
+    void       EndPendingWrite   () override;
 
     // Diagnostic / test peek at the flux timeline, in 1/45-tick units.
     uint64_t  GetFluxTime           () const { return m_fluxNow; }
@@ -272,6 +276,13 @@ private:
     };
 
     void     StepLss            ();
+
+    //  StepLss's steps: the read pulse for this clock, the sequencer's
+    //  command and next state, and the bit cell's write and head motion.
+    uint8_t  SampleReadPulse    (bool readClock, bool hasTrack);
+    void     RunSequencer       (uint8_t pulse);
+    void     StepBitCell        (bool hasTrack);
+
     uint8_t  ApplyHeadWindow    (uint8_t inBit);
     uint8_t  NextFakeBit        ();
     void     ResolveSlot        ();
@@ -284,7 +295,9 @@ private:
     void     PrepareWrite       ();
     void     NoteWrittenCell    ();
     void     TrimNeighbors      ();
+    void     EndTrim            ();
     void     SpliceWrite        ();
+    bool     IsWriteOpen        () const { return m_burstActive || m_trimCells > 0; }
     void     SettleSlot         ();
 
     // The flux playback and held-write fields of a saved state, read and
@@ -300,7 +313,7 @@ private:
         uint64_t           pulseCount     = 0;
         bool               burstActive    = false;
         int                burstSlot      = -1;
-        uint64_t           burstStartTick = 0;
+        uint64_t           burstStart     = 0;
         vector<uint8_t>    burstBits;
     };
 
@@ -378,9 +391,10 @@ protected:
     uint64_t           m_fluxPulseClock = 0;
     uint64_t           m_fluxPulseCount = 0;
 
-    // A write to a flux track, held until it ends.
+    // A write to a flux track. It is spliced into the track when it ends. The
+    // start is in 1/45-tick units.
     bool               m_burstActive    = false;
     int                m_burstSlot      = -1;
-    uint64_t           m_burstStartTick = 0;
+    uint64_t           m_burstStart     = 0;
     vector<uint8_t>    m_burstBits;
 };

@@ -91,6 +91,10 @@ enum class HeldInput
 class DivergenceGate
 {
 public:
+    //  The error for a state load from the debugger's console or a client while
+    //  the machine is behind live.
+    static constexpr const char     * kpszLoadDeclined = "The Casso Wayback Machine has rewound history. Go live before loading saved state.";
+
     //  How far, in paddle units, an axis may move before it counts as moved.
     static constexpr int              kAxisTolerance = 16;
 
@@ -102,6 +106,10 @@ public:
 
     //  Whether history forks at the machine's point before the command runs.
     static bool               IsCutFirst             (WORD id, const std::string & payload);
+
+    //  For a command that isn't run because history couldn't be forked at the
+    //  machine's point.
+    static std::wstring       FormatNotCut           (WORD id);
 
     //  A command, or a debugger edit: a fork first, behind live only.
     static DivergenceVerdict  Judge                  (bool isBehindLive, bool isStateChange);

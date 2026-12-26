@@ -20,7 +20,6 @@ enum class AppMessage : UINT
 {
     ShellUpdateTitle         = WM_APP + 0x21,   // a window-title refresh, from the CPU thread to the UI thread
     ShellNotifyUser          = WM_APP + 0x22,
-    ShellReportDamage        = WM_APP + 0x23,
     ShellMountCompleted      = WM_APP + 0x25,
     ShellChangeReport        = WM_APP + 0x26,
     ShellChangeAsk           = WM_APP + 0x27,
@@ -35,12 +34,15 @@ enum class AppMessage : UINT
     ShellConfirmProjectMerge = WM_APP + 0x30,
     ShellPasteText           = WM_APP + 0x40,
     ShellHardDiskImage       = WM_APP + 0x55,   // a hard disk's new image, from the CPU thread to the UI thread to be saved
-    ShellHardDiskLost        = WM_APP + 0x56,   // a hard disk image whose file didn't reopen, from the CPU thread to the UI thread for its infobar
-    ShellSavedDiskAsk        = WM_APP + 0x57,   // a disk whose file changed after a state was saved, for its prompt on the UI thread
-    ShellStateSaveStarted    = WM_APP + 0x58,   // a save of the machine's state began, for its progress dialog on the UI thread
-    ShellHasInspectorEdits   = WM_APP + 0x59,   // sent from the CPU thread: the result is nonzero when a disk inspector has unsaved edits
-    ShellFloppyImage         = WM_APP + 0x5A,   // a new file for a 3.5-inch disk, from the CPU thread to the UI thread to be saved
+    ShellSalvageOffer        = WM_APP + 0x56,   // a damaged disk's salvage assessment, from the CPU thread to the UI thread
+    ShellSalvageDone         = WM_APP + 0x57,   // a salvaged copy's write ended, from the CPU thread to the UI thread
+    ShellHardDiskLost        = WM_APP + 0x58,   // a hard disk image whose file didn't reopen, from the CPU thread to the UI thread for its infobar
+    ShellRealSpeedChanged    = WM_APP + 0x59,   // the real speed disk list changed on the CPU thread, posted to the UI thread to save the prefs
+    ShellSavedDiskAsk        = WM_APP + 0x5A,   // a disk whose file changed after a state was saved, for its prompt on the UI thread
+    ShellStateSaveStarted    = WM_APP + 0x5B,   // a save of the machine's state began, for its progress dialog on the UI thread
+    ShellHasInspectorEdits   = WM_APP + 0x5C,   // sent from the CPU thread: the result is nonzero when a disk inspector has unsaved edits
     ShellTemporaryPrefs      = WM_APP + 0x5D,   // a machine switch on the CPU thread, for the preferences changed in a temporary machine
+    ShellFloppyImage         = WM_APP + 0x5E,   // a new file for a 3.5-inch disk, from the CPU thread to the UI thread to be saved
 
     ExplorerReply            = WM_APP + 0x31,
     ExplorerFolderChanged    = WM_APP + 0x32,

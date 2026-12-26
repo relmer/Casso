@@ -93,8 +93,9 @@ public:
     //  The file's hidden attribute; a store with no attributes takes it as done.
     virtual HRESULT  SetHidden     (const std::string & path, bool hidden) { (void) path; (void) hidden; return S_OK; }
 
-    //  Replaces the target with the temporary in one step, so an interrupted
-    //  write cannot leave a half-written image behind.
+    //  Replaces the target with the temporary in one step, so the target is
+    //  either the old file or the new one. DurableCommit flushes the temporary
+    //  first, so the new one's bytes survive a power cut.
     virtual HRESULT  ReplaceAtomically (const std::string & tempPath,
                                         const std::string & targetPath) = 0;
 
@@ -115,6 +116,10 @@ public:
     //  already holds it. Best-effort by nature: it catches another TOOL, and
     //  cannot catch this emulator, which holds no handle on a mounted image.
     virtual bool     IsHeldByAnotherProcess (const std::string & path) = 0;
+
+    //  The process's working directory, which a relative path on the command
+    //  line is resolved against.
+    virtual std::string  GetWorkingDirectory () const = 0;
 
     //  Open and close a batch of changes, such as a copy of many files. While
     //  a batch is open, a store that rebuilds a large file for each change

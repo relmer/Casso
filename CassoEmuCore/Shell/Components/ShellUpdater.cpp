@@ -679,7 +679,8 @@ void ShellUpdater::StopSharedCheckWait()
 //  ShellUpdater::HandleUpdateApplyResult
 //
 //  A bundle ready to deploy gets the normal exit flush first, because a
-//  successful deploy ends this process without running the destructor. A
+//  successful deploy ends this process without running the destructor. The
+//  machine is stopped from then on, and runs again when the deploy fails. A
 //  finished zip update closes the window the ordinary way, which flushes or
 //  asks about unsaved disks as any exit does; the new Casso is already
 //  starting and waits for this one to go.
@@ -693,6 +694,11 @@ void ShellUpdater::HandleUpdateApplyResult (UpdateResult & result)
     std::wstring     message;
 
 
+
+    if (result.wasCanceled || result.failure != UpdateFailure::None)
+    {
+        m_host.ResumeAfterDeploy();
+    }
 
     if (result.wasCanceled)
     {
@@ -727,15 +733,25 @@ void ShellUpdater::HandleUpdateApplyResult (UpdateResult & result)
             m_updateDialog->ShowInstalling();
         }
 
-        m_host.PrepareForDeploy();
+        hr = m_host.PrepareForDeploy();
 
-        CBRA (service != nullptr);
+        if (SUCCEEDED (hr))
+        {
+            hr = (service != nullptr) ? service->StartDeploy (result.bundlePath) : E_UNEXPECTED;
+        }
 
-        hr = service->StartDeploy (result.bundlePath);
+        if (FAILED (hr))
+        {
+            m_host.ResumeAfterDeploy();
+        }
 
         if (FAILED (hr) && m_updateDialog != nullptr)
         {
             m_updateDialog->ShowFailure (UpdateFailure::InstallFailed);
+        }
+        else if (FAILED (hr))
+        {
+            m_host.ShowNotification (UpdateDialogModel::MakeUpdateFailedText (UpdateFailure::InstallFailed));
         }
 
         return;
@@ -761,9 +777,6 @@ void ShellUpdater::HandleUpdateApplyResult (UpdateResult & result)
     {
         m_host.RequestClose();
     }
-
-Error:
-    return;
 }
 
 

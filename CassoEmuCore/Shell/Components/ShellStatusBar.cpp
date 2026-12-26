@@ -37,9 +37,8 @@ ShellStatusBar::ShellStatusBar (EmulatorShell & shell) :
 //  ShellStatusBar::Initialize
 //
 //  A machine pick goes through the Settings catalog's switch, which fetches
-//  the machine's ROMs first when they are missing. When the switch would lose
-//  history, the switch machine warning comes before it, as in Settings. A
-//  pick of the running machine does nothing. A zoom pick sizes the window as
+//  the machine's ROMs first when they are missing. A pick of the running
+//  machine does nothing. A zoom pick sizes the window as
 //  Ctrl++ and Ctrl+- do.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -62,7 +61,7 @@ void ShellStatusBar::Initialize (EmulatorCommands & commands, VolumeFlyout & vol
         bool  isSwitch = index < m_machineIds.size() &&
                          !AutoStatePolicy::IsRebuild (m_shell.GetCurrentMachineName(), TextEncoding::NarrowToWide (m_machineIds[index]));
 
-        if (isSwitch && m_shell.ConfirmSwitchMachine (m_machineLabels[index]))
+        if (isSwitch)
         {
             m_catalog.DoMachineSelect (m_machineIds[index]);
         }

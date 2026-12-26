@@ -12,6 +12,7 @@ Entries before versioning was introduced use dates only.
 
 #### Casso
 
+- Add double lo-res graphics on the //e, //c, and //c Plus.
 - Add an "Insert <disk>" command to each floppy drive's menu that swaps in
   the disk last used in that drive.
 - Support a second Disk II card, for four 5.25-inch drives.
@@ -111,6 +112,8 @@ Entries before versioning was introduced use dates only.
 - Hide the menu rows that move drives onto the desk on flat themes.
 - Label the //c Plus's port drive menu rows "Attach" and "Detach".
 - Move a disk from the drive it is in when you insert it into another drive.
+- Decline a `LOADSTATE` from the debugger console or a debugger client while
+  the machine is rewound.
 
 #### Casso Explorer
 
@@ -136,6 +139,8 @@ Entries before versioning was introduced use dates only.
 
 #### Casso
 
+- Draw video mode changes made partway down the screen. Split-screen
+  programs had the whole screen in one mode.
 - Stop refilling an emptied slot, or moving a card back to its old slot, after
   a restart.
 - Boot from a Disk II card in a slot other than 6.
@@ -158,6 +163,40 @@ Entries before versioning was introduced use dates only.
   changes to them.
 - Save every change to a `.nib` or `.app` image when it is saved more than
   once.
+- Fix sectors going missing from a `.nib` file after DOS writes to the disk.
+- Fix the I/O ERROR when DOS 3.2 saves to a `.nib` disk.
+- Fix a `.nib` file being damaged by a Disk Inspector edit made after the
+  guest wrote to the same track.
+- Fix sectors going missing from a Trackstar `.app` disk after DOS writes to it.
+- Fix a copy-protected track in an `.app` file getting shorter each time it is
+  written and saved.
+- Fix the track length stored in a Trackstar `.app` file for an erased track.
+- Save writes between a disk's tracks, or past track 35, in a `.recovered.woz`
+  file beside a `.dsk`, `.do`, `.po`, `.d13`, or `.nib`, or a 40-track `.app`.
+  They used to be lost.
+- Fix the rest of a write to a flux track shifting when the disk is saved during
+  the write.
+- Fix a format of a flux track mixing the end of the write with its start.
+- Fix a crash when a disk whose file was deleted is discarded during a write to
+  the disk.
+- Fix the save question coming up twice for a disk discarded during a write.
+- Save a disk with half-track writes as a `.woz` when its file is changed or
+  deleted.
+- Swap in a changed disk image only after a program finishes writing a sector.
+- Turn on write protection only after a program finishes writing a sector.
+- Notice a changed or deleted disk image when write protecting its disk.
+- Ask again when "Save as..." picks the file of the disk in the other drive.
+- Open the new file at the next launch after a disk is saved to one.
+- Offer "Save as..." and "Discard changes" when a disk that can't be saved
+  blocks an insert.
+- Offer "Save as..." when changes to a 5.25-inch disk can't be saved.
+- Finish the sector a program is writing before an eject, an insert, or exit.
+- Save every disk before installing an update. When a disk can't be saved,
+  the update isn't installed.
+- Report why a disk was saved to a new file when Casso closes.
+- Block edits to the disk inspector's second image while it is in a drive.
+- Set "Load at real speed" when a change to the file moves the disk to a new
+  one.
 - Boot a 3.5-inch WOZ image opened from File Explorer.
 - Accept SmartPort INIT and CONTROL calls to unit 0, the card, in Casso's
   hard disk firmware.

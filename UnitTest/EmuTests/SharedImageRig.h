@@ -49,8 +49,9 @@ public:
 
         explicit FileIo (SharedImageRig & owner) : rig (owner) {}
 
-        bool  Exists                 (const std::string & path) override;
-        bool  IsHeldByAnotherProcess (const std::string &) override { return false; }
+        bool         Exists                 (const std::string & path) override;
+        bool         IsHeldByAnotherProcess (const std::string &) override { return false; }
+        std::string  GetWorkingDirectory    () const override { return kDirectory; }
 
         //  Nothing below is reached: the store reads, writes and stats through
         //  its own seams, and this exists for the two questions above.
@@ -77,6 +78,10 @@ public:
                                                       ExternalChangeIntent intent = ExternalChangeIntent::Unstated,
                                                       bool fromCassoExplorer = false);
 
+    //  The user's answer to the last question, with the question's file, as the
+    //  shell sends it.
+    void                              Answer         (ChangeAction action, const std::string & savePath = std::string());
+
     static Byte                       FirstTrackByte (DiskImageStore & store);
 
     DiskImageStore                                 store;
@@ -97,6 +102,10 @@ public:
 
     //  Makes every write to the mounted file fail, as a full disk does.
     bool                                           refuseOriginal = false;
+
+    //  The file of the disk a test is about. A write to any other path is a
+    //  preserved copy.
+    std::string                                    imagePath = kImagePath;
 
     //  Makes the ask sink report that the question never reached anywhere
     //  it could be answered -- what the shell returns when it has no
@@ -127,8 +136,7 @@ public:
     {
         int          slot  = 0;
         int          drive = 0;
-        std::string  oldPath;
-        std::string  newPath;
+        std::string  path;
     };
 
     std::vector<Move>  moves;

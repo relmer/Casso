@@ -65,7 +65,7 @@ void BlockWriteLog::Append (uint64_t version, uint32_t block, const Content & co
 HRESULT BlockWriteLog::Resolve (uint64_t version, WrittenBlocks & outWritten) const
 {
     HRESULT                                            hr      = S_OK;
-    bool                                               hasIt   = Has (version);
+    bool                                               hasIt   = HasVersion (version);
     uint64_t                                           upTo    = version;
     auto                                               stretch = FindStretch (version);
     std::vector<std::pair<const Stretch *, uint64_t>>  path;
@@ -80,7 +80,7 @@ HRESULT BlockWriteLog::Resolve (uint64_t version, WrittenBlocks & outWritten) co
     while (path.back().first->forkVersion.has_value())
     {
         upTo    = *path.back().first->forkVersion;
-        hasIt   = Has (upTo);
+        hasIt   = HasVersion (upTo);
         stretch = FindStretch (upTo);
 
         CBRAEx (hasIt, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
@@ -115,11 +115,11 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  BlockWriteLog::Has
+//  BlockWriteLog::HasVersion
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BlockWriteLog::Has (uint64_t version) const
+bool BlockWriteLog::HasVersion (uint64_t version) const
 {
     auto  stretch = FindStretch (version);
 
@@ -245,7 +245,7 @@ void BlockWriteLog::FindUses (std::span<const uint64_t> versions, Uses & outUses
 
     for (uint64_t version : versions)
     {
-        if (Has (version))
+        if (HasVersion (version))
         {
             addUse (version, false);
         }
@@ -631,7 +631,7 @@ HRESULT BlockWriteLog::ImportStretch (StateReader & reader, uint32_t blockCount)
     isAscending = m_stretches.empty() || stretch.baseVersion > GetLastVersion();
     CBREx (isAscending, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-    hasSource = isFork ? (Has (forkVersion) && count == 0) : (forkVersion == 0 && count <= blockCount);
+    hasSource = isFork ? (HasVersion (forkVersion) && count == 0) : (forkVersion == 0 && count <= blockCount);
     CBREx (hasSource, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     if (isFork)

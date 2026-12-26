@@ -193,7 +193,7 @@ public:
         AssertSucceeded (hr, L"SeekToCycle live");
 
         Assert::IsTrue (result.outcome == ReverseOutcome::Moved, L"no keyframe may diverge");
-        Assert::AreEqual (keyframes + 1, controller.GetKeyframes().GetArena().GetCount(), L"every keyframe survives the replay, with the live end kept");
+        Assert::AreEqual (keyframes + 1, controller.GetKeyframes().GetArena().GetCount(), L"every keyframe survives the replay, and there is one at live");
         Assert::IsFalse (controller.GetSpan().IsInHistory());
     }
 

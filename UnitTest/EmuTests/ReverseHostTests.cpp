@@ -209,14 +209,15 @@ public:
         AssertSucceeded (hr, L"GoLive");
 
         Assert::AreEqual<uint64_t> (liveEnd, machine.GetRunner().GetPosition(), L"live again from the old live end");
-        Assert::AreEqual (count + 1, store.GetArena().GetCount(), L"no history was dropped, and the live end was kept");
+        Assert::AreEqual (count + 1, store.GetArena().GetCount(), L"no history was dropped, and there is a keyframe at live");
+        count = store.GetArena().GetCount();
 
         machine.GetRunner().RunCycles (s_kHostGapCycles);
 
-        Assert::IsTrue (store.GetArena().GetCount() > count + 1, L"keyframes taken after going live");
+        Assert::IsTrue (store.GetArena().GetCount() > count, L"keyframes taken after going live");
 
-        before  = store.GetArena().GetInfo (count);
-        after   = store.GetArena().GetInfo (count + 1);
+        before  = store.GetArena().GetInfo (count - 1);
+        after   = store.GetArena().GetInfo (count);
         wallGap = after.wallTime - before.wallTime;
 
         Assert::IsTrue (wallGap >= kMinuteTicks, L"the wall time stamped after going live jumps by the minute");

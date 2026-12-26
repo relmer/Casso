@@ -76,6 +76,25 @@ const std::vector<Byte> & StateWriter::GetBytes() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ComputeHash
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t StateWriter::ComputeHash() const
+{
+    const std::vector<Byte>  & bytes = GetBytes();
+
+
+
+    return std::hash<std::string_view>() (std::string_view (reinterpret_cast<const char *> (bytes.data()), bytes.size()));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TakeBytes
 //
 //  Hands the stream's own bytes over and starts an empty stream.

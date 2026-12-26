@@ -308,12 +308,17 @@ namespace DebuggerTests
 
 
             list.videoBreak = std::make_pair (0x40u, 0x50u);
+            list.beamBreak  = std::make_pair (0x54u, 0x30u);
             root            = ParseRecord (ReplyJson::WriteReply (MakeOk (list), std::nullopt));
 
             Assert::AreEqual (S_OK, GetObjectMember (GetObjectMember (root, "data"), "videoBreak").GetInt ("first", value));
             Assert::AreEqual (0x40, value);
             Assert::AreEqual (S_OK, GetObjectMember (GetObjectMember (root, "data"), "videoBreak").GetInt ("last", value));
             Assert::AreEqual (0x50, value);
+            Assert::AreEqual (S_OK, GetObjectMember (GetObjectMember (root, "data"), "beamBreak").GetInt ("scanline", value));
+            Assert::AreEqual (0x54, value);
+            Assert::AreEqual (S_OK, GetObjectMember (GetObjectMember (root, "data"), "beamBreak").GetInt ("cycle", value));
+            Assert::AreEqual (0x30, value);
 
             file.path    = "prog.hex";
             file.address = 0x0803;

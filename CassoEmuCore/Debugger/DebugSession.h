@@ -393,7 +393,9 @@ public:
     // SAVESTATE and LOADSTATE: the host saves the whole machine to a state
     // file, or replaces it with one, as File > Save state and Load state do,
     // and returns whether it took the request. Empty where there is no host.
-    using StateFileRequester = std::function<bool (StateFileRequest, const std::wstring &)>;
+    //  Returns false for a request that isn't started, with the reason in the
+    //  last argument, or nothing in it when there is no machine.
+    using StateFileRequester = std::function<bool (StateFileRequest, const std::wstring &, std::string &)>;
 
     void                       SetStateFileRequester (StateFileRequester requester) { m_parts->stateFileRequester = std::move (requester); }
     const StateFileRequester & GetStateFileRequester () const                       { return m_parts->stateFileRequester; }

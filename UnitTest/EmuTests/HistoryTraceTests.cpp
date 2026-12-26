@@ -136,20 +136,24 @@ public:
     }
 
 
-    //  Behind live the band counts the disks holding writes their files do
-    //  not; live, the automatic flushes save them, so nothing is counted.
+    //  Behind live the band counts the disks whose newest writes are in no
+    //  file, after a save that failed. With the writes saved nothing is counted,
+    //  though the disk is at an earlier point than its file.
     TEST_METHOD (TheStatusCountsUnsavedDisksBehindLive)
     {
         TestMachine      machine ("Apple2e");
         ReverseHost      host    (machine);
         ReverseResult    result;
         HRESULT          hr      = S_OK;
+        HRESULT          hrWrite = HRESULT_FROM_WIN32 (ERROR_DISK_FULL);
         DiskImageStore & store   = machine.GetDiskStore();
 
 
 
         PrepareRecording (machine, host);
 
+        SetNotifyFunction ([] (const wchar_t *) {});
+        store.SetFlushSink ([&hrWrite] (const std::string &, const std::vector<Byte> &) { return hrWrite; });
         store.GetImage (ReverseSessionRig::kDiskSlot, ReverseSessionRig::kDiskDrive)->SetLoadedForTest (true, true);
 
         Assert::AreEqual (1, store.CountUnsavedDisks(), L"the store counts the dirty disk");
@@ -158,11 +162,17 @@ public:
         hr = host.Execute (ReverseCommand::StepBack, 0, nullptr, result);
         AssertSucceeded (hr, L"StepBack");
 
-        store.GetImage (ReverseSessionRig::kDiskSlot, ReverseSessionRig::kDiskDrive)->SetLoadedForTest (true, true);
-
         Assert::AreEqual (1, host.GetStatus().unsavedDisks, L"behind live: reported");
 
-        store.GetImage (ReverseSessionRig::kDiskSlot, ReverseSessionRig::kDiskDrive)->ClearDirty();
+        hr = host.Execute (ReverseCommand::GoLive, 0, nullptr, result);
+        AssertSucceeded (hr, L"GoLive");
+
+        hrWrite = S_OK;
+        store.GetImage (ReverseSessionRig::kDiskSlot, ReverseSessionRig::kDiskDrive)->SetLoadedForTest (true, true);
+
+        hr = host.Execute (ReverseCommand::StepBack, 0, nullptr, result);
+        AssertSucceeded (hr, L"StepBack after a save that works");
+        SetNotifyFunction (nullptr);
 
         Assert::AreEqual (0, host.GetStatus().unsavedDisks, L"saved: nothing reported");
     }

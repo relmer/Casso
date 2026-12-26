@@ -52,8 +52,9 @@ public:
     static constexpr uint64_t  kApplyCap       = 5'000'000ULL;
     static constexpr time_t    kPreservedTime  = 1'000'000'000;
 
-    static constexpr const char    *  kImagePath     = "edit.dsk";
-    static constexpr const wchar_t *  kImagePathWide = L"edit.dsk";
+    //  The disk's full path, as Casso mounts a command-line disk.
+    static constexpr const char    *  kImagePath     = "C:\\work\\edit.dsk";
+    static constexpr const wchar_t *  kImagePathWide = L"C:\\work\\edit.dsk";
     static constexpr const char    *  kHostFile      = "C:\\build\\prog.bin";
     static constexpr const char    *  kPlacedName    = "PROG";
     static constexpr const char    *  kSavedName     = "NEWPROG";
@@ -627,7 +628,7 @@ public:
         }
 
         now = DiskCopy::MakeFromImage (guest.GetDrive(), 1, kImagePath, 0, false);
-        hr  = InspectorImageLoader::LoadBytes (guest.GetDrive().GetSourceBytes(), kImagePath, false, inserted, reason);
+        hr  = InspectorImageLoader::LoadBytes (guest.GetDrive().GetInsertedBytes(), kImagePath, false, inserted, reason);
         Assert::IsTrue (SUCCEEDED (hr), reason.c_str());
 
         DiskAnalyzer::Analyze (now,      DecodeSettings::MakeStandard(), a);

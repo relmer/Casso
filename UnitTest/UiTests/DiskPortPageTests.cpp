@@ -131,9 +131,9 @@ public:
         Assert::IsTrue (st.RequiresReset());
     }
 
-    //  A change that rebuilds the running machine discards its memory, so the
-    //  power cycle warning appears before OK applies it.
-    TEST_METHOD (AChainChangeWarnsBeforeOk)
+    //  A change that rebuilds the running machine discards its memory, so OK
+    //  power-cycles.
+    TEST_METHOD (AChainChangePowerCyclesOnOk)
     {
         SettingsPanelState       st;
         DiskPortPage             page;
@@ -145,11 +145,11 @@ public:
         page.SetState (&st);
         apply.Bind (&st, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
 
-        Assert::IsFalse (apply.ShouldWarnBeforeOk(), L"nothing to apply");
+        Assert::IsFalse (apply.WillPowerCycle(), L"nothing to apply");
 
         page.AddDrive (1);   // UniDisk 3.5
 
-        Assert::IsTrue (apply.ShouldWarnBeforeOk());
+        Assert::IsTrue (apply.WillPowerCycle());
     }
 
     TEST_METHOD (TheStagedDrivesSurviveTheRereadOnOk)

@@ -5,6 +5,7 @@
 #include "FakeDiskFileIo.h"
 #include "FixtureProvider.h"
 #include "KeystrokeInjector.h"
+#include "MachineLoan.h"
 #include "MachineTime.h"
 #include "TestMachine.h"
 #include "TextScreenScraper.h"
@@ -750,6 +751,8 @@ public:
 
 
 
+            MachineLoan::ClaimForThisThread (*machine);
+
             udpPort         = port;
             stream->machine = machine;
             stream->network = network;
@@ -783,12 +786,14 @@ public:
 
         HRESULT  OpenComPort (const std::wstring &, const ComSettings &, std::unique_ptr<IByteStream> & outStream) override
         {
+            MachineLoan::ClaimForThisThread (*machine);
             outStream = Wrap (std::make_shared<SteppedByteStream> (*machine, pcEnd));
             return S_OK;
         }
 
         HRESULT  OpenCassette (const std::wstring &, const std::wstring &, std::unique_ptr<IByteStream> & outStream) override
         {
+            MachineLoan::ClaimForThisThread (*machine);
             outStream = Wrap (std::make_shared<DualCassetteByteStream> (std::make_shared<EmulatedCassetteAudio> (*machine)));
             return S_OK;
         }
@@ -1103,6 +1108,7 @@ public:
         run.offered = MakeOfferedDisk (checklist, fields, fileName);
 
         {
+            MachineLoan           loan (machine);
             CassoLinkConnections  connections (factory, folder, fileIo);
 
             auto  isReceived = [&] ()
@@ -1151,7 +1157,6 @@ public:
         InMemoryCassoLinkFolder               folder;
         FakeDiskFileIo                        fileIo;
         EmulatorLink::Sink                    sink;
-        std::unique_ptr<CassoLinkSession>     session;
         bool                                  isReady   = false;
 
 
@@ -1165,11 +1170,15 @@ public:
         machine->GetRunner().RunCycles (kBootCycles);
 
         factory.machine = machine.get();
-        session         = std::make_unique<CassoLinkSession> (factory, folder, fileIo, sink);
-        AssertSucceeded (session->Start (settings));
 
-        isReady = sink.WaitForState (LinkState::Ready, kReadyMs);
-        session.reset();
+        {
+            MachineLoan                        loan (*machine);
+            std::unique_ptr<CassoLinkSession>  session = std::make_unique<CassoLinkSession> (factory, folder, fileIo, sink);
+
+            AssertSucceeded (session->Start (settings));
+
+            isReady = sink.WaitForState (LinkState::Ready, kReadyMs);
+        }
 
         Assert::IsTrue (isReady, Widen ("the received disk boots and its link is ready:\n" + GetScreen (*machine)).c_str());
     }

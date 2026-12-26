@@ -1129,9 +1129,9 @@ namespace SavedChangeHistoryTests
 
 
         //  Save As for a disk with a track that wasn't flushed. The file gets
-        //  the track, and the machine's state is the same after the save, live
-        //  and behind live, so history doesn't fork and a replay across the
-        //  save matches.
+        //  the track, and the machine's state is the same after the save, so
+        //  history doesn't fork and a replay across the save matches. Behind
+        //  live, nothing is saved.
         TEST_METHOD (SavingADiskWithAnUnflushedTrackAsAFileKeepsHistory)
         {
             for (Drive kind : { Drive::Floppy35, Drive::Woz35 })
@@ -1164,8 +1164,17 @@ namespace SavedChangeHistoryTests
 
                     rig.Dispatch (IDM_HARDDISK_SAVE_AS, std::format ("0 {} 0 {}", kDiskSlot, path));
 
-                    Assert::AreEqual (path,       rig.GetDrive().GetImagePath());
-                    Assert::AreEqual (kWriteMark, rig.ReadFile (path),                         L"the file has the track");
+                    if (isBehind)
+                    {
+                        Assert::AreEqual (rig.GetPath(), rig.GetDrive().GetImagePath());
+                        Assert::IsFalse  (rig.io.files.contains (path), L"nothing is saved behind live");
+                    }
+                    else
+                    {
+                        Assert::AreEqual (path,       rig.GetDrive().GetImagePath());
+                        Assert::AreEqual (kWriteMark, rig.ReadFile (path), L"the file has the track");
+                    }
+
                     Assert::AreEqual (sum,        rig.GetChecksum(),                           L"the machine's state is the same");
                     Assert::AreEqual (isBehind,   rig.shell->GetHistory().IsBehindLive());
                     Assert::AreEqual<size_t> (0,  rig.GetArena().GetBranchCount(),             L"no fork");
@@ -1180,7 +1189,7 @@ namespace SavedChangeHistoryTests
                     Assert::AreEqual (kWriteMark, rig.ReadDisk());
 
                     Command (rig.GetSony(), kCmdMotorOff);
-                    Assert::AreEqual (kWriteMark, rig.ReadFile (path), L"and has it after a flush");
+                    Assert::AreEqual (kWriteMark, rig.ReadFile (isBehind ? rig.GetPath() : path), L"after a flush");
                 }
             }
         }
