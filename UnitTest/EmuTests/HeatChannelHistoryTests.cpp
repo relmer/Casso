@@ -264,7 +264,7 @@ public:
     {
         constexpr double                  kFade     = 0.1;
         constexpr uint64_t                kAt       = 110000;
-        FillRig                           rig;
+        std::unique_ptr<FillRig>          rig       = std::make_unique<FillRig>();
         ScratchHeatReplayer               replayer;
         HeatRebuildJob                    job;
         std::vector<HeatRebuildResult>    results;
@@ -277,12 +277,12 @@ public:
 
 
 
-        RunFillTo (rig.machine, kFillEnd);
-        replayer.SetMachine (rig.machine.GetConfig(), rig.machine.GetCurrentMachineName());
-        rig.target.SetHeatMapFade (kFade);
-        rig.Seek (kAt);
+        RunFillTo (rig->machine, kFillEnd);
+        replayer.SetMachine (rig->machine.GetConfig(), rig->machine.GetCurrentMachineName());
+        rig->target.SetHeatMapFade (kFade);
+        rig->Seek (kAt);
 
-        hr = rig.target.GetHeatHistory().MakeRebuildJob (job, hasWindow);
+        hr = rig->target.GetHeatHistory().MakeRebuildJob (job, hasWindow);
         AssertSucceeded (hr, L"MakeRebuildJob");
         Assert::IsTrue   (hasWindow, L"history holds a window to replay");
         Assert::AreEqual ((size_t) 1, job.parts.size(), L"a short window is one part");
@@ -487,12 +487,12 @@ public:
         }
 
         {
-            FillRig  rig;
+            std::unique_ptr<FillRig>  rig = std::make_unique<FillRig>();
 
 
 
-            RunFillTo (rig.machine, kFillEnd);
-            log += DescribeSideCost ("fill guest, a keyframe a frame", rig.target.GetHeatHistory(), rig.controller.GetKeyframes());
+            RunFillTo (rig->machine, kFillEnd);
+            log += DescribeSideCost ("fill guest, a keyframe a frame", rig->target.GetHeatHistory(), rig->controller.GetKeyframes());
         }
 
         map.Start (nullptr, 0);
