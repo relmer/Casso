@@ -135,7 +135,7 @@ public:
 
     TEST_METHOD (AGameWithNoConfirmedRuleHasNoLimit)
     {
-        constexpr Game  kGames[] = { Game::Ultima1981, Game::Ultima2, Game::Ultima5 };
+        constexpr Game  kGames[] = { Game::Ultima2, Game::Ultima5 };
 
         for (Game game : kGames)
         {
@@ -234,5 +234,22 @@ public:
         Assert::AreEqual (std::wstring (L"Plate mail"), UltimaRules::GetArmorName  (Game::Ultima1, 3));
         Assert::AreEqual (std::wstring (L"Prayer"),     UltimaRules::GetSpellName  (Game::Ultima1, 0));
         Assert::IsTrue   (UltimaRules::GetSpellName (Game::Ultima3, 0).empty());
+    }
+
+
+    TEST_METHOD (Ultima1981sLevelIsTheThousandsOfTheTimePlus1)
+    {
+        Assert::AreEqual (1, *UltimaRules::GetLevel (Game::Ultima1981, 999));
+        Assert::AreEqual (6, *UltimaRules::GetLevel (Game::Ultima1981, 5000));
+    }
+
+
+    TEST_METHOD (Ultima1981CountsTheEquippedItemAndHasNoClassLimits)
+    {
+        Assert::IsTrue   (UltimaRules::IsEquippedCounted (Game::Ultima1981));
+        Assert::IsTrue   (UltimaRules::CanUseWeapon      (Game::Ultima1981, L'W', 14));
+        Assert::AreEqual (std::wstring (L"Phazor"),     UltimaRules::GetWeaponName (Game::Ultima1981, 14));
+        Assert::AreEqual (std::wstring (L"Plate mail"), UltimaRules::GetArmorName  (Game::Ultima1981, 3));
+        Assert::AreEqual (std::wstring (L"Prayer"),     UltimaRules::GetSpellName  (Game::Ultima1981, 0));
     }
 };

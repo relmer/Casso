@@ -2,6 +2,7 @@
 
 #include "CassoExplorer/Model/UltimaEntryEdit.h"
 #include "Core/NumberFormat.h"
+#include "Machines/Apple2/Common/Ultima1981Save.h"
 #include "Machines/Apple2/Common/Ultima4Save.h"
 #include "Machines/Apple2/Common/UltimaRules.h"
 
@@ -55,22 +56,24 @@ UltimaEntryEdit::UltimaEntryEdit (const UltimaSavedGame & save, const UltimaSave
 //  UltimaEntryEdit::ReadFields
 //
 //  A number that isn't valid in its encoding is edited as the number the
-//  preview displays for it.
+//  preview displays for it. A gem that isn't in the save has a count of 0.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void UltimaEntryEdit::ReadFields (const UltimaSavedGame & save, std::span<const UltimaField> table, UltimaField::Scope scope)
 {
-    HRESULT            hr     = S_OK;
-    std::vector<Byte>  record = UltimaSavedGame::ReadBytes (save.GetSectors(), m_places);
+    HRESULT            hr         = S_OK;
+    std::vector<Byte>  record     = UltimaSavedGame::ReadBytes (save.GetSectors(), m_places);
+    bool               canAddGems = m_game == Game::Ultima1981 && Ultima1981Save::CanAddGems (save.GetSectors());
 
 
 
     for (const UltimaField & field : table)
     {
         UltimaFieldEdit  edit;
+        bool             isAddable = canAddGems && field.id == UltimaField::Id::Gem;
 
-        if (field.scope != scope || !field.isConfirmed || !IsOnDisk (field))
+        if (field.scope != scope || !field.isConfirmed || (!IsOnDisk (field) && !isAddable))
         {
             continue;
         }
@@ -119,6 +122,24 @@ bool UltimaEntryEdit::IsOnDisk (const UltimaField & field) const
     }
 
     return std::ranges::none_of (std::span (m_places).subspan (field.offset, bytes), [] (size_t place) { return place == UltimaFields::kNoPlace; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEntryEdit::HasNewGems
+//
+//  Whether a gem that isn't in the save has a count.
+//
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool UltimaEntryEdit::HasNewGems() const
+{
+    return std::ranges::any_of (m_edits, [this] (const UltimaFieldEdit & edit) { return edit.HasNewValue() && !IsOnDisk (edit.field); });
 }
 
 
@@ -254,7 +275,7 @@ bool UltimaEntryEdit::IsReadOnly (const UltimaField & field) const
 
 
 
-    return m_isLocked || isLeft || isMagic || isPlace || field.id == Id::Vehicle;
+    return m_isLocked || isLeft || isMagic || isPlace || field.id == Id::Vehicle || field.id == Id::Time;
 }
 
 
@@ -764,10 +785,19 @@ void UltimaEntryEdit::UndoChanges()
 
 HRESULT UltimaEntryEdit::WriteTo (std::span<Byte> ioSectors) const
 {
-    HRESULT            hr     = S_OK;
-    std::vector<Byte>  record = UltimaSavedGame::ReadBytes (ioSectors, m_places);
+    HRESULT              hr     = S_OK;
+    std::vector<size_t>  places = m_places;
+    std::vector<Byte>    record;
 
 
+
+    if (HasNewGems())
+    {
+        hr = Ultima1981Save::AddGems (ioSectors, places);
+        CHR (hr);
+    }
+
+    record = UltimaSavedGame::ReadBytes (ioSectors, places);
 
     for (const UltimaFieldEdit & edit : m_edits)
     {
@@ -791,7 +821,7 @@ HRESULT UltimaEntryEdit::WriteTo (std::span<Byte> ioSectors) const
 
         for (size_t i = edit.field.offset; i < end; i++)
         {
-            size_t  place     = m_places[i];
+            size_t  place     = places[i];
             bool    isInRange = place < ioSectors.size();
 
             CBRAEx (isInRange, E_INVALIDARG);

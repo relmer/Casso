@@ -5,6 +5,7 @@
 #include "FileTypes/DiskSaveTable.h"
 #include "Machines/Apple2/Common/Ultima1981Save.h"
 #include "Machines/Apple2/Common/UltimaFields.h"
+#include "Machines/Apple2/Common/UltimaSavedGame.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -28,6 +29,9 @@ TEST_CLASS (Ultima1981SaveTests)
 public:
 
     using Builder = Ultima1981DiskBuilder;
+
+    //  The first sector of the save file.
+    static constexpr size_t  kFileAt = (26 * 16 + 11) * 256;
 
 
     TEST_METHOD (AnApplesoftFloatIsRead)
@@ -214,5 +218,105 @@ public:
         std::vector<size_t>  places;
 
         Assert::IsFalse (Ultima1981Save::TryFindRecord (RepairFixtures::MakeDos33(), places));
+    }
+
+
+    TEST_METHOD (TheRecordHasTheReadiedItemsAndTheTime)
+    {
+        std::vector<Byte>               disk       = Builder::MakeFullDisk();
+        std::vector<size_t>             places;
+        const std::pair<size_t, double> kNumbers[] = { { Ultima1981Save::kSpellAt,                                  3.0    },
+                                                       { Ultima1981Save::kWeaponAt,                                 1.0    },
+                                                       { Ultima1981Save::kArmorWornAt,                              1.0    },
+                                                       { Ultima1981Save::kTransportAt,                              4.0    },
+                                                       { Ultima1981Save::kSpellsAt + 3 * Ultima1981Save::kNumberBytes, 3.0 },
+                                                       { Ultima1981Save::kTimeAt,                                   2500.0 } };
+
+
+
+        Assert::IsTrue (Ultima1981Save::TryFindRecord (disk, places));
+
+        for (const auto & [at, value] : kNumbers)
+        {
+            Assert::AreEqual (value, Ultima1981Save::ReadFloat (UltimaSavedGame::ReadBytes (disk, places), at));
+        }
+
+        Assert::AreEqual (UltimaFields::kNoPlace, places[Ultima1981Save::kGemsAt]);
+    }
+
+
+    TEST_METHOD (TheGemsAreAddedAfterTheOtherVariables)
+    {
+        std::vector<Byte>    disk   = Builder::MakeFullDisk();
+        std::vector<Byte>    edited = disk;
+        std::vector<size_t>  before;
+        std::vector<size_t>  after;
+
+
+
+        Assert::IsTrue  (Ultima1981Save::TryFindRecord (disk, before));
+        Assert::IsTrue  (Ultima1981Save::CanAddGems (disk));
+        AssertSucceeded (Ultima1981Save::AddGems (edited, after));
+
+        for (size_t at = 0; at < Ultima1981Save::kRecordBytes; at++)
+        {
+            Byte  value = before[at] == UltimaFields::kNoPlace ? (Byte) 0 : disk[before[at]];
+
+            Assert::AreNotEqual (UltimaFields::kNoPlace, after[at]);
+            Assert::AreEqual    (value, edited[after[at]]);
+        }
+
+        //  The arrays moved up by the four variables, and so did their pointers.
+        Assert::AreEqual (before[Ultima1981Save::kFoodAt], after[Ultima1981Save::kFoodAt]);
+        Assert::AreEqual ((size_t) 28, (size_t) edited[kFileAt + 6] - disk[kFileAt + 6]);
+        Assert::AreEqual ((size_t) 28, (size_t) ((edited[kFileAt + 8] | edited[kFileAt + 9] << 8) - (disk[kFileAt + 8] | disk[kFileAt + 9] << 8)));
+    }
+
+
+    TEST_METHOD (OnlyTheMissingGemsAreAdded)
+    {
+        std::vector<Byte>    disk = Builder::MakeFullDisk();
+        std::vector<Byte>    once;
+        std::vector<size_t>  places;
+
+
+
+        AssertSucceeded (Ultima1981Save::AddGems (disk, places));
+        once = disk;
+        AssertSucceeded (Ultima1981Save::AddGems (disk, places));
+        Assert::IsTrue  (once == disk);
+    }
+
+
+    TEST_METHOD (GemsAreNotAddedToASaveWithDifferentPointers)
+    {
+        std::vector<Byte>  disk = Builder::MakeFullDisk();
+
+
+
+        Assert::IsFalse (Ultima1981Save::CanAddGems (Builder::MakeDisk()));
+        disk[kFileAt + 8]++;
+        Assert::IsFalse (Ultima1981Save::CanAddGems (disk));
+    }
+
+
+    TEST_METHOD (GemsAreNotAddedWithoutTheFilesSectorList)
+    {
+        std::vector<Byte>  disk = Builder::MakeFullDisk();
+
+
+
+        disk[(26 * 16 + 12) * 256 + 13]--;
+        Assert::IsFalse (Ultima1981Save::CanAddGems (disk));
+    }
+
+
+    TEST_METHOD (TheReadiedItemsHaveNamesFromNone)
+    {
+        Assert::AreEqual (std::wstring (L"Hands"),        Ultima1981Save::GetWeaponName    (0));
+        Assert::AreEqual (std::wstring (L"Reflect suit"), Ultima1981Save::GetArmorName     (5));
+        Assert::AreEqual (std::wstring (L"Prayer"),       Ultima1981Save::GetSpellName     (0));
+        Assert::AreEqual (std::wstring (L"Air car"),      Ultima1981Save::GetTransportName (5));
+        Assert::AreEqual (std::wstring (L"11"),           Ultima1981Save::GetTransportName (11));
     }
 };

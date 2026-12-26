@@ -30,6 +30,7 @@ private:
     {
         UltimaField::Encoding  encoding = UltimaField::Encoding::Bcd1;
         int64_t                most     = 99;
+        size_t                 bytes    = 1;
     };
 
     static UltimaField  MakeField    (UltimaField::Id id, int index, const wchar_t * label, size_t offset, UltimaField::Encoding encoding, int64_t least, int64_t most);
@@ -37,11 +38,13 @@ private:
     static void         AddFlags     (UltimaField::Id id, std::span<const wchar_t * const> names, size_t offset, int firstBit, std::vector<UltimaField> & ioFields);
 
     static void  AddCounts       (UltimaField::Id id, std::span<const wchar_t * const> names, size_t offset, std::vector<UltimaField> & ioFields, const Counts & counts = {});
+    void         BuildUltima1981 ();
     void         BuildUltima1    ();
     void         BuildUltima3    ();
     void         BuildUltima4    ();
     void         AddUltima4Quest ();
 
+    std::vector<UltimaField>  m_ultima1981;
     std::vector<UltimaField>  m_ultima1;
     std::vector<UltimaField>  m_ultima3;
     std::vector<UltimaField>  m_ultima4;

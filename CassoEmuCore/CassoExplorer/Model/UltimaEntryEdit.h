@@ -85,8 +85,8 @@ public:
     bool                      IsLocked         () const { return m_isLocked; }
 
     //  The hit points left of a dead character, the magic points of a class
-    //  with no magic, the vehicles, which the game counts again, and the
-    //  place, which only an action changes.
+    //  with no magic, the vehicles, which the game counts again, the time,
+    //  and the place, which only an action changes.
     bool                      IsReadOnly       (const UltimaField & field) const;
 
     //  The game's statuses, and the one on the disk when it isn't one of them.
@@ -103,7 +103,8 @@ public:
     //  Returns every field to the disk's value.
     void                      UndoChanges      ();
 
-    //  Writes the fields that changed, and no other byte.
+    //  Writes the fields that changed, and no other byte. The first gem of
+    //  the 1981 Ultima also adds the gems' variables to the save.
     HRESULT                   WriteTo          (std::span<Byte> ioSectors) const;
 
 private:
@@ -116,6 +117,7 @@ private:
     bool                      IsNameValid          (const UltimaFieldEdit & edit) const;
     bool                      IsCountMissing       (const UltimaFieldEdit & edit) const;
     bool                      IsOnDisk             (const UltimaField & field) const;
+    bool                      HasNewGems           () const;
     bool                      IsDeadStatus         (int64_t letter) const;
     bool                      IsValueValid         (const UltimaFieldEdit & edit) const;
     bool                      IsHitPointsLeftValid (const UltimaFieldEdit & left, const UltimaFieldEdit & most) const;

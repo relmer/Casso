@@ -28,7 +28,7 @@
 - [x] T007 Record the starting hit points of a new character on each Ultima III program disk found in T003, in `specs/064-ultima-character-editor/research.md`. One forum post, seen only as an excerpt, has starting values of 100 or 150 (R-010). Agent
 - [ ] T008 Make Ultima IV saves from a copy of the owner's Disk C: one with a companion who can join, and one aboard a ship. Record them in `specs/064-ultima-character-editor/research.md`. Agent
 - [X] T009 Make an Ultima I (1986) save with experience, gems, a full inventory, and a vehicle in use, and record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T010 Make an Ultima (1981) save with items, armor, spells, and a vehicle in use, as a 13-sector `.d13` and `.woz`, and record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [x] T010 Make an Ultima (1981) save with items, armor, spells, and a vehicle in use, as a 13-sector `.d13` and `.woz`, and record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T011 Make an Ultima II save with torches, keys, tools, spells, items, and a vehicle in use, and record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T012 Make an Ultima V save with a party of several members, and record it in `specs/064-ultima-character-editor/research.md`. The saves before and after each action are made in the C-16 tasks. Agent
 - [ ] T013 Make a save with a stranded party, on an island with no ship, for Ultima III, IV, and V, and record each in `specs/064-ultima-character-editor/research.md`. Agent
@@ -187,16 +187,16 @@
 
 **Independent Test**: User story 2's test on copies of both images from T010.
 
-- [ ] T091 [US2] Run check C-1 on both images from T010 (R-007), and record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T092 [US3] List the Applesoft variables of the save on the disk from T010, and find the equipped weapon and armor, the gems, and the transport by comparing saves (R-007, Open). Record them in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T093 [US2] Run check C-3 on a disk from T010 (R-007), and record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T094 [US2] Run check C-4 on a disk from T010: change the experience and the time separately. S-2 and S-11 disagree on the level (R-007). If the rule isn't found, the experience is editable, and no level is written (FR-019). Record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T095 [US2] Run check C-5 on a disk from T010: the cap of each number, above and below 99,999, and the highest value on a real save of each field whose cap isn't confirmed (R-007, FR-014, From S-2). Record it, and the text of each race (survey.md, item 15), in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T096 [US2] Run check C-7 on a disk from T010, if T092 finds the equipped items (R-007). Record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T097 [US2] Write tests in `UnitTest/FileTypes/Ultima1981SaveTests.cpp` and `UnitTest/FileTypes/UltimaGameTablesTests.cpp`: the decoding of the variables from T092; every field in the table is written and read back with every other byte identical; and a food with a fraction has the same five bytes after an edit of the gold only
-- [ ] T098 [US2] Decode the variables in `CassoEmuCore/Machines/Apple2/Common/Ultima1981Save.cpp`, and add the table to `CassoEmuCore/Machines/Apple2/Common/UltimaGameTables.cpp`, with the level and the name read-only (R-007) and `isConfirmed` set only for the fields whose places are confirmed
-- [ ] T099 [US2] Add this game's rules to `CassoEmuCore/CassoExplorer/Model/UltimaEditSession.cpp`, with tests in `UnitTest/CassoExplorer/UltimaEditSessionTests.cpp` of each range, and of an edited experience when the level's rule isn't known, which doesn't write a level (FR-019)
-- [ ] T100 [US2] Add this game's fields to the page from T090 in `CassoEmuCore/CassoExplorer/UltimaCharacterDialog.cpp`
+- [x] T091 [US2] Run check C-1 on both images from T010 (R-007), and record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [x] T092 [US3] List the Applesoft variables of the save on the disk from T010, and find the equipped weapon and armor, the gems, and the transport by comparing saves (R-007, Open). Record them in `specs/064-ultima-character-editor/research.md`. Agent
+- [x] T093 [US2] Run check C-3 on a disk from T010 (R-007), and record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [x] T094 [US2] Run check C-4 on a disk from T010: change the experience and the time separately. S-2 and S-11 disagree on the level (R-007). If the rule isn't found, the experience is editable, and no level is written (FR-019). Record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [x] T095 [US2] Run check C-5 on a disk from T010: the cap of each number, above and below 99,999, and the highest value on a real save of each field whose cap isn't confirmed (R-007, FR-014, From S-2). Record it, and the text of each race (survey.md, item 15), in `specs/064-ultima-character-editor/research.md`. Agent
+- [x] T096 [US2] Run check C-7 on a disk from T010, if T092 finds the equipped items (R-007). Record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [x] T097 [US2] Write tests in `UnitTest/FileTypes/Ultima1981SaveTests.cpp` and `UnitTest/FileTypes/UltimaGameTablesTests.cpp`: the decoding of the variables from T092; every field in the table is written and read back with every other byte identical; and a food with a fraction has the same five bytes after an edit of the gold only
+- [x] T098 [US2] Decode the variables in `CassoEmuCore/Machines/Apple2/Common/Ultima1981Save.cpp`, and add the table to `CassoEmuCore/Machines/Apple2/Common/UltimaGameTables.cpp`, with the level and the name read-only (R-007) and `isConfirmed` set only for the fields whose places are confirmed
+- [x] T099 [US2] Add this game's rules to `CassoEmuCore/CassoExplorer/Model/UltimaEditSession.cpp`, with tests in `UnitTest/CassoExplorer/UltimaEditSessionTests.cpp` of each range, and of an edited experience when the level's rule isn't known, which doesn't write a level (FR-019)
+- [x] T100 [US2] Add this game's fields to the page from T090 in `CassoEmuCore/CassoExplorer/UltimaCharacterDialog.cpp`
 
 ## Phase 11: Ultima II (US2, US3, US6)
 
@@ -264,7 +264,7 @@ An action isn't in a game's dialog until its check passes. When a check fails, r
 - [ ] T133 [US8] Run check C-6 for Ultima III on the disks from T013 and T005: find the square beside Lord British's castle from the map, and resume there on foot, with and without a ship in use. Confirm $7E for on foot (R-011, From S-4). Record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T134 [US8] Run check C-6 for Ultima IV on the disks from T013 and T008: column 86, rows 107 to 109, and whether the game computes `PRTY` $02 to $07 on load (R-014). Record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T135 [US8] Run check C-6 for Ultima I (1986) on the disk from T009, with the place of a new character (R-008). Record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T136 [US8] Run check C-6 for Ultima (1981) on a disk from T010, with column 40, row 40, after T092 finds the transport (R-007, From S-2). Record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [x] T136 [US8] Run check C-6 for Ultima (1981) on a disk from T010, with column 40, row 40, after T092 finds the transport (R-007, From S-2). Record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T137 [US8] Run check C-6 for Ultima II on the disk from T011, if T101 finds the transport (R-009). Record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T138 [US8] Run check C-6 for Ultima V on the disks from T013 and T012, after finding the location, the level of the map, and the transport in `PRTY.DATA` (R-015). Record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T139 [US8] Write tests in `UnitTest/FileTypes/UltimaPartyTests.cpp` for the bytes that the move to a safe place changes in each game whose C-6 passed, and that no action is available in the others. In Ultima IV, the byte at $0E is set to the value $1F, and $0A to $0C are set for the world

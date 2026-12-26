@@ -28,6 +28,8 @@ public:
     static constexpr int  kIntelligence = 2;
     static constexpr int  kWisdom       = 3;
 
+    //  In the 1981 Ultima, the second parameter is the time in place of the
+    //  experience, which has no effect on the level.
     static std::optional<int>  GetLevel         (Game game, int64_t experience);
     static std::optional<int>  GetMostAttribute (Game game, wchar_t race, int attribute);
 

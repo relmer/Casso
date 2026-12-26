@@ -55,6 +55,7 @@ struct UltimaField
         Column,
         Row,
         Transport,
+        Time,             // in the 1981 Ultima, which computes the level from it
     };
 
     enum class Scope

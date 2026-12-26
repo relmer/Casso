@@ -232,15 +232,17 @@ std::wstring UltimaEditSession::GetName (size_t entry) const
 //
 //  UltimaEditSession::GetLevel
 //
-//  In Ultima IV, the hundreds of the most hit points. In the other games, for
-//  the experience as edited, and empty in one whose rule isn't known.
+//  In the 1981 Ultima, for the time, and in Ultima IV, the hundreds of the
+//  most hit points. In the other games, for the experience as edited, and
+//  empty in one whose rule isn't known.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::optional<int> UltimaEditSession::GetLevel (size_t entry) const
 {
     constexpr int64_t        kHitsPerLevel = 100;
-    const UltimaFieldEdit  * experience    = m_edits[entry].Find (UltimaField::Id::Experience);
+    bool                     isByTime      = m_save.GetGame() == Game::Ultima1981;
+    const UltimaFieldEdit  * experience    = m_edits[entry].Find (isByTime ? UltimaField::Id::Time : UltimaField::Id::Experience);
     const UltimaFieldEdit  * hitPoints     = m_edits[entry].Find (UltimaField::Id::HitPointsMost);
 
 

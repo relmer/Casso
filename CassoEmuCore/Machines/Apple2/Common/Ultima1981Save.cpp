@@ -17,6 +17,11 @@ static constexpr const wchar_t * s_kWeapons[] = { L"Hands", L"Dagger", L"Mace", 
 static constexpr const wchar_t * s_kArmor[]   = { L"Skin", L"Leather armor", L"Chain mail", L"Plate mail", L"Vacuum suit", L"Reflect suit" };
 static constexpr const wchar_t * s_kSpells[]  = { L"Prayer", L"Open", L"Unlock", L"Magic missile", L"Steal", L"Ladder down", L"Ladder up",
                                                   L"Blink", L"Create", L"Destroy", L"Kill" };
+static constexpr const wchar_t * s_kGemNames[] = { L"Red gem", L"Green gem", L"Blue gem", L"White gem" };
+
+//  The numbers of the transport in use, from 0.
+static constexpr const wchar_t * s_kTransport[] = { L"On foot", L"Horse", L"Cart", L"Raft", L"Frigate", L"Air car", L"Shuttle", L"Phantom",
+                                                    L"Star cruiser", L"Battle base", L"Time machine" };
 
 
 
@@ -184,8 +189,8 @@ bool Ultima1981Save::IsVariableName (Byte first, Byte second)
 //  Ultima1981Save::TryFindStats
 //
 //  The offset of array C's values: the array begins the array table, a
-//  header of the name C, its size, one dimension and the bound 10, then
-//  eleven floats.
+//  header of the name C, its size, one dimension and its 10 elements,
+//  then ten floats.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -560,13 +565,19 @@ bool Ultima1981Save::TryFindRecord (const std::vector<Byte> & sectors, std::vect
         { 'T', 'X', kXAt          },
         { 'T', 'Y', kYAt          },
         { 'F', 'A', kContinentAt  },
+        { 'G', '1', kGemsAt                    },
+        { 'G', '2', kGemsAt + 1 * kNumberBytes },
+        { 'G', '3', kGemsAt + 2 * kNumberBytes },
+        { 'G', '4', kGemsAt + 3 * kNumberBytes },
+        { 'T', 'I', kTimeAt                    },
     };
 
     static constexpr Counts  kCounts[] =
     {
         { 'P', 'W', kWeaponsAt, kArmorAt     - kWeaponsAt },
         { 'A', 'R', kArmorAt,   kSpellsAt    - kArmorAt   },
-        { 'S', 'P', kSpellsAt,  kRecordBytes - kSpellsAt  },
+        { 'S', 'P', kSpellsAt,  kSpellAt     - kSpellsAt  },
+        { 'R', 'E', kSpellAt,   kGemsAt      - kSpellAt   },
     };
 
     constexpr size_t   kHeaderBytes = 7;
@@ -616,6 +627,369 @@ bool Ultima1981Save::TryFindRecord (const std::vector<Byte> & sectors, std::vect
     }
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima1981Save::ReadWord
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Word Ultima1981Save::ReadWord (std::span<const Byte> image, size_t at)
+{
+    constexpr int  kByteBits = 8;
+
+
+
+    return (Word) (image[at] | (image[at + 1] << kByteBits));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima1981Save::GetFileSectors
+//
+//  The sectors of the file BEVERY in order, from its track and sector list:
+//  the save's twelve, which are together, and the others, which aren't. Empty
+//  when the list isn't there.
+//
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<size_t> Ultima1981Save::GetFileSectors (std::span<const Byte> sectors)
+{
+    constexpr size_t     kListSector      = (size_t) kSaveTrack * 16 + kSaveSectors;
+    constexpr size_t     kFirstPair       = 12;
+    constexpr size_t     kPairBytes       = 2;
+    constexpr size_t     kSectorsPerTrack = 13;
+    std::vector<size_t>  found;
+
+
+
+    if (sectors.size() < (kListSector + 1) * kSectorBytes)
+    {
+        return found;
+    }
+
+    for (size_t at = kFirstPair; at < kSectorBytes; at += kPairBytes)
+    {
+        size_t  track    = sectors[kListSector * kSectorBytes + at];
+        size_t  sector   = sectors[kListSector * kSectorBytes + at + 1];
+        size_t  number   = track * kSectorsPerTrack + sector;
+        size_t  expected = kListSector - 1 - found.size();
+
+        if (track == 0 && sector == 0)
+        {
+            break;
+        }
+
+        if (sector >= kSectorsPerTrack || (number + 1) * kSectorBytes > sectors.size() || (found.size() < kSaveSectors && number != expected))
+        {
+            return {};
+        }
+
+        found.push_back (number);
+    }
+
+    return found.size() < kSaveSectors ? std::vector<size_t>() : found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima1981Save::TryFindTables
+//
+//  From the pointers the game saves at the start of the file. They must agree
+//  with the arrays.
+//
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Ultima1981Save::TryFindTables (std::span<const Byte> image, Tables & outTables)
+{
+    constexpr size_t    kPointersEnd = kStringsPtrAt + sizeof (Word);
+    constexpr size_t    kHeaderBytes = 4;
+    size_t              statsAt      = 0;
+    size_t              base         = 0;
+    size_t              strings      = 0;
+    std::vector<Array>  arrays;
+
+
+
+    if (image.size() < kPointersEnd || !TryFindStats (image, statsAt) || ReadWord (image, 0) < kHeaderBytes)
+    {
+        return false;
+    }
+
+    //  The address in memory of the file's first byte, which is its header.
+    base = ReadWord (image, 0) - kHeaderBytes;
+
+    if (ReadWord (image, kArraysPtrAt) < base || ReadWord (image, kFreePtrAt) < base)
+    {
+        return false;
+    }
+
+    outTables.arraysAt  = ReadWord (image, kArraysPtrAt) - base;
+    outTables.arraysEnd = ReadWord (image, kFreePtrAt)   - base;
+    strings             = (std::min) ((size_t) ReadWord (image, kStringsPtrAt), base + image.size());
+
+    if (outTables.arraysAt != statsAt || outTables.arraysEnd + base > strings)
+    {
+        return false;
+    }
+
+    outTables.freeBytes = strings - base - outTables.arraysEnd;
+    arrays              = CollectArrays (image, statsAt);
+
+    return std::ranges::any_of (arrays, [&outTables] (const Array & array) { return array.at + array.bytes == outTables.arraysEnd; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima1981Save::CanAddGems
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Ultima1981Save::CanAddGems (std::span<const Byte> sectors)
+{
+    std::vector<Byte>  image;
+    Tables             tables;
+
+
+
+    for (size_t sector : GetFileSectors (sectors))
+    {
+        std::ranges::copy (sectors.subspan (sector * kSectorBytes, kSectorBytes), std::back_inserter (image));
+    }
+
+    return TryFindTables (image, tables) && tables.freeBytes >= kGems * kEntryBytes;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima1981Save::AddGems
+//
+//  The strings are at the end of the file, and nothing in it has the address
+//  of an array, so only the arrays and two pointers change.
+//
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Ultima1981Save::AddGems (std::span<Byte> ioSectors, std::vector<size_t> & outPlaces)
+{
+    constexpr int        kByteBits = 8;
+    HRESULT              hr        = S_OK;
+    bool                 canAdd    = CanAddGems (ioSectors);
+    bool                 isFound   = false;
+    std::vector<size_t>  sectors   = GetFileSectors (ioSectors);
+    std::vector<Byte>    image;
+    std::vector<Byte>    added;
+    Tables               tables;
+    size_t               at        = 0;
+    size_t               tableAt   = 0;
+
+
+
+    CBREx (canAdd, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    for (size_t sector : sectors)
+    {
+        std::ranges::copy (ioSectors.subspan (sector * kSectorBytes, kSectorBytes), std::back_inserter (image));
+    }
+
+    isFound = TryFindTables (image, tables);
+    CBRA (isFound);
+
+    tableAt = FindVariables (image, tables.arraysAt);
+
+    for (int gem = 1; gem <= kGems; gem++)
+    {
+        if (!TryFindVariable (image, tableAt, tables.arraysAt, 'G', (char) ('0' + gem), at))
+        {
+            added.push_back ('G');
+            added.push_back ((Byte) ('0' + gem));
+            added.insert    (added.end(), kNumberBytes, (Byte) 0);
+        }
+    }
+
+    std::copy_backward (image.begin() + (ptrdiff_t) tables.arraysAt, image.begin() + (ptrdiff_t) tables.arraysEnd, image.begin() + (ptrdiff_t) (tables.arraysEnd + added.size()));
+    std::ranges::copy  (added, image.begin() + (ptrdiff_t) tables.arraysAt);
+
+    for (size_t pointer : { kArraysPtrAt, kFreePtrAt })
+    {
+        Word  value = (Word) (ReadWord (image, pointer) + added.size());
+
+        image[pointer]     = (Byte) value;
+        image[pointer + 1] = (Byte) (value >> kByteBits);
+    }
+
+    for (size_t i = 0; i < sectors.size(); i++)
+    {
+        std::ranges::copy (std::span (image).subspan (i * kSectorBytes, kSectorBytes), ioSectors.begin() + (ptrdiff_t) (sectors[i] * kSectorBytes));
+    }
+
+    isFound = TryFindRecord (std::vector<Byte> (ioSectors.begin(), ioSectors.end()), outPlaces);
+    CBRA (isFound);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima1981Save::GetName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring Ultima1981Save::GetName (std::span<const wchar_t * const> names, int index)
+{
+    bool  isKnown = index >= 0 && (size_t) index < names.size();
+
+
+
+    return isKnown ? std::wstring (names[(size_t) index]) : std::format (L"{}", index);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima1981Save::GetWeaponName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring Ultima1981Save::GetWeaponName (int weapon)
+{
+    return GetName (s_kWeapons, weapon);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima1981Save::GetArmorName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring Ultima1981Save::GetArmorName (int armor)
+{
+    return GetName (s_kArmor, armor);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima1981Save::GetSpellName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring Ultima1981Save::GetSpellName (int spell)
+{
+    return GetName (s_kSpells, spell);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima1981Save::GetTransportName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring Ultima1981Save::GetTransportName (int transport)
+{
+    return GetName (s_kTransport, transport);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima1981Save::GetWeaponNames
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::span<const wchar_t * const> Ultima1981Save::GetWeaponNames()
+{
+    return s_kWeapons;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima1981Save::GetArmorNames
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::span<const wchar_t * const> Ultima1981Save::GetArmorNames()
+{
+    return s_kArmor;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima1981Save::GetSpellNames
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::span<const wchar_t * const> Ultima1981Save::GetSpellNames()
+{
+    return s_kSpells;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima1981Save::GetGemNames
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::span<const wchar_t * const> Ultima1981Save::GetGemNames()
+{
+    return s_kGemNames;
 }
 
 

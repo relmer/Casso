@@ -133,6 +133,8 @@ bool UltimaSavedGame::TryOpenUltima1981()
 
     m_game = Game::Ultima1981;
     AddCharacter (character.name, 0, false, std::move (places));
+    m_characters.back().raceName  = Ultima1981Save::GetRaceName  (character.race);
+    m_characters.back().className = Ultima1981Save::GetClassName (character.characterClass);
 
     return true;
 }

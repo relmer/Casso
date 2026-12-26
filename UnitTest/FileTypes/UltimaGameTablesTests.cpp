@@ -1,5 +1,6 @@
 #include "Pch.h"
 #include "../EhmTestHelper.h"
+#include "Machines/Apple2/Common/Ultima1981Save.h"
 #include "Machines/Apple2/Common/Ultima1Save.h"
 #include "Machines/Apple2/Common/Ultima3Save.h"
 #include "Machines/Apple2/Common/Ultima4Save.h"
@@ -174,7 +175,6 @@ public:
     {
         UltimaGameTables  tables;
 
-        Assert::IsTrue (tables.GetFields (Game::Ultima1981).empty());
         Assert::IsTrue (tables.GetFields (Game::Ultima2).empty());
         Assert::IsTrue (tables.GetFields (Game::Ultima5).empty());
     }
@@ -317,5 +317,54 @@ public:
         AssertField (get (Id::Spell, 1),       L"Open",          0x27, 0, 255);
         AssertField (get (Id::Vehicle, 1),     L"Horse",         0x32, 0, 255);
         AssertField (get (Id::Transport),      L"Transport",     0x0F, 0, 255);
+    }
+
+
+    TEST_METHOD (EachUltima1981FieldIsWrittenAlone)
+    {
+        UltimaGameTables  tables;
+        std::set<size_t>  bytes;
+
+
+
+        Assert::IsFalse (tables.GetFields (Game::Ultima1981).empty());
+
+        for (const UltimaField & field : tables.GetFields (Game::Ultima1981))
+        {
+            Assert::IsTrue (field.isConfirmed, field.label);
+            Assert::IsTrue (field.offset + UltimaFields::GetByteCount (field) <= Ultima1981Save::kRecordBytes, field.label);
+
+            for (size_t i = 0; i < UltimaFields::GetByteCount (field); i++)
+            {
+                Assert::IsTrue (bytes.insert (field.offset + i).second, L"no two fields have the same byte");
+            }
+
+            AssertOnlyTheFieldIsWritten (field, field.least);
+            AssertOnlyTheFieldIsWritten (field, field.most);
+        }
+    }
+
+
+    TEST_METHOD (Ultima1981sFieldsHaveTheirPlacesAndLimits)
+    {
+        constexpr size_t  kNumber = Ultima1981Save::kNumberBytes;
+        UltimaGameTables  tables;
+        auto              get     = [&tables] (Id id, int index = 0) -> const UltimaField & { return Get (tables, Game::Ultima1981, id, index); };
+
+
+
+        AssertField (get (Id::HitPointsLeft),  L"Hit points",    0,                                      0, 99999);
+        AssertField (get (Id::Attribute, 0),   L"Strength",      1 * kNumber,                            0, 99);
+        AssertField (get (Id::Attribute, 5),   L"Intelligence",  6 * kNumber,                            0, 99);
+        AssertField (get (Id::Gold),           L"Gold",          7 * kNumber,                            0, 99999);
+        AssertField (get (Id::Food),           L"Food",          Ultima1981Save::kFoodAt,                0, 99999);
+        AssertField (get (Id::Experience),     L"Experience",    Ultima1981Save::kExperienceAt,          0, 99999);
+        AssertField (get (Id::EquippedWeapon), L"Weapon",        Ultima1981Save::kWeaponAt,              0, 15);
+        AssertField (get (Id::EquippedArmor),  L"Armor",         Ultima1981Save::kArmorWornAt,           0, 5);
+        AssertField (get (Id::ReadiedSpell),   L"Readied spell", Ultima1981Save::kSpellAt,               0, 10);
+        AssertField (get (Id::Weapon, 15),     L"Blaster",       Ultima1981Save::kArmorAt  - kNumber,    0, 99999);
+        AssertField (get (Id::Armor, 1),       L"Leather armor", Ultima1981Save::kArmorAt  + kNumber,    0, 99999);
+        AssertField (get (Id::Spell, 10),      L"Kill",          Ultima1981Save::kSpellAt  - kNumber,    0, 99999);
+        AssertField (get (Id::Gem, 3),         L"White gem",     Ultima1981Save::kTimeAt   - kNumber,    0, 99999);
     }
 };

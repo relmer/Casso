@@ -2,6 +2,7 @@
 
 #include "Machines/Apple2/Common/UltimaPlaces.h"
 
+#include "Machines/Apple2/Common/Ultima1981Save.h"
 #include "Machines/Apple2/Common/Ultima1Map.h"
 #include "Machines/Apple2/Common/Ultima1Save.h"
 
@@ -17,7 +18,7 @@
 
 std::wstring UltimaPlaces::GetMapName (Game game, int map)
 {
-    return game == Game::Ultima1 ? Ultima1Map::GetContinentName (map) : std::wstring();
+    return game == Game::Ultima1981 || game == Game::Ultima1 ? Ultima1Map::GetContinentName (map) : std::wstring();
 }
 
 
@@ -32,7 +33,12 @@ std::wstring UltimaPlaces::GetMapName (Game game, int map)
 
 std::wstring UltimaPlaces::GetTransportName (Game game, int transport)
 {
-    return game == Game::Ultima1 ? Ultima1Save::GetTransportName (transport) : std::wstring();
+    switch (game)
+    {
+        case Game::Ultima1981: return Ultima1981Save::GetTransportName (transport);
+        case Game::Ultima1:    return Ultima1Save::GetTransportName (transport);
+        default:               return std::wstring();
+    }
 }
 
 

@@ -111,16 +111,18 @@ No published notes on the Apple II saves of Ultima II or Ultima V were found. S-
 ## R-007: Ultima, 1981
 
 - **Layout**: Tree, checked with a character made in the game. Array `C` has the hit points, six attributes, gold, race, and class. `FO` is the food, `EP` the experience, `TX` and `TY` the position, and `FA` the continent. Arrays `PW`, `AR`, and `SP` have the counts of weapons, armor, and spells. Element 0 of each is hands, skin, or prayer, and isn't an item.
-- **The file**: From S-2, the game writes a block of about 7.5 KB of memory from $7800, with some zero-page bytes copied into it first. That is more than the twelve sectors the decoder reads, so the rest of the block is open.
-- **Level**: Sources disagree. From S-2, a reimplementation, the level on the status screen is `time / 1000 + 1`, from a variable for the *time*, which may not be the experience. From S-11, a level is 1,000 experience points, for "Ultima I" with no release specified. Open until C-4. The preview and the dialog don't display a level for this game before then. If C-4 doesn't find the rule, the experience is editable, and the level is left as the game computes it: the editor doesn't write one (FR-019).
-- **Experience as currency**: From S-2, buying a spell subtracts its price from the gold and from the experience.
-- **Caps**: Not established. From S-2, the status area displays "*****" for a number above 99,999, which is a display limit and not a cap, and attributes start from 10 to 20. The decoder's numbers are exact to 32 bits. Until C-5 confirms a cap, the limit of each number is the highest value seen for it on a real save (R-004).
-- **Equipped weapon and armor**: Open: the variables aren't known. From S-2, selling the last copy of an equipped item returns the slot to hands or skin, so the count includes the equipped item.
-- **Classes and equipment**: No restriction by class was found in S-2.
-- **Transport and vehicles**: From S-2, vehicles are in the map's tiles, with the vehicle in the high four bits, and six kinds can be bought. The variable for the one in use is open. The position can't be changed safely without it.
-- **Name**: The catalog entry `NAME=...` (Tree). The dialog has it read-only: the edit would be a catalog edit, and whether a variable has a copy is open.
-- **Safe location**: From S-2, a new character starts at column 40, row 40. It is the candidate for the action, with `FA` for the first continent. Whether another variable depends on the position is open.
-- **Not yet confirmed in the game**: C-1 to C-8.
+- **The file**: `BEVERY`, 7,681 bytes from $7800. Its sector list is at track 32, sector 12. The first twelve sectors are track 32, 11 down to 0, and the rest are track 17, 9 down to 3, and track 18, 12 down to 1. It starts with a DOS header of four bytes, and then the pointers from $69 to $70 of page zero: the simple variables, the arrays, the free space, and the strings.
+- **Confirmed in the game on 2026-12-26**: The program disk has the game as plain Applesoft, so its rules were read from its listing and then run on copies in `C:\Users\relmer\Downloads\Casso\064-ultima\u81\`: `prog.woz`, `player.woz`, `player.d13`, and `a.woz` to `d.woz`, whose fields were set on the disk.
+  - **T092, the variables**: `RE(0)` is the readied spell, `RE(1)` the weapon, `RE(2)` the armor, and `RE(3)` the transport, each 0 for none: 1 horse, 2 cart, 3 raft, 4 frigate, 5 air car, 6 shuttle. `G1` to `G4` are the red, green, blue, and white gems. `TI` is the time. A character has no sex. `VE`, a count for each vehicle, is displayed in the inventory, and no program changes it from 0.
+  - **The gems**: A gem's variable isn't in the save before the player gets the first one. The editor adds the four after the last simple variable, moves the arrays up by 28 bytes, and changes two of the pointers. The game loaded such a disk, displayed the gems, and saved it with every array the same.
+  - **C-1**: The game loads an edited `BEVERY`, so it has no checksum. "Quit" writes that file and the current map, `BTERRA0` to `BTERRA3`.
+  - **C-3**: With 0 hit points the character is alive. Below 0, the game continues with "Attempting resurrection!": 99 hit points in another place, on foot, with no gold or weapons.
+  - **C-4**: The level is the time divided by 1,000, plus 1. With a time of 5,000 and 99,999 experience, the level is 6. The experience has no effect on it, so the editor displays the level and has no edit for it. S-2 is right, and S-11 is for the 1986 release.
+  - **C-5**: No number has a cap. The status area displays "*****" above 99,999, so that is the most here. The game's own bonuses don't raise an attribute above 99. The races are "Human", "Elf", "Dwarf", and "Hobbit".
+  - **C-6**: From a save aboard a frigate on another continent, `FA` 0, `TX` and `TY` 40, and `RE(3)` 0 gives a character on foot in the Lands of Lord British, who can move. No other variable depends on the position. The game saves outdoors only.
+  - **C-7**: "Ready" needs a count of at least 1, and the game readies hands or skin when the last one is sold, so the count includes the equipped item. No weapon or armor has a limit by class. Only a wizard can buy spells 7 to 10, and any class can cast them.
+- **Experience as currency**: Buying a spell subtracts its price from the gold and from the experience.
+- **Name**: It is in the variable `NA$`, the catalog entry `NAME=...`, and the file `INFO`, which the game compares with the variable. The dialog has it read-only.
 
 ## R-008: Ultima I, 1986
 
@@ -423,7 +425,7 @@ No published notes on the Apple II saves of Ultima II or Ultima V were found. S-
 
 | Game | Stranded party | Membership | Experience and level |
 |------|----------------|------------|----------------------|
-| Ultima, 1981 | Candidate: the start, 40, 40 | None | Open: two sources disagree. The experience is editable, and no level is written |
+| Ultima, 1981 | Confirmed: the start of a new game, 40, 40 | None | Confirmed: 1,000 of the time a level, computed. The experience has no effect |
 | Ultima I, 1986 | Confirmed: the start of a new game | None | Confirmed: 1,000 a level, computed |
 | Ultima II | Open: the game may not save the transport | None | Open: weak sources. The experience is editable, and no level is written |
 | Ultima III | Candidate: beside the castle | Adding and removing, from an Apple II source | 100 a level, and 100 more hit points for each visit to Lord British |
@@ -470,6 +472,8 @@ Found on 2026-12-23. These are the folders in the table:
 | Ultima, 1981 | 033 copies, `ultdl\play\u1orig\Ultima side A - program.woz` | Program, woz-a-day | None |
 | Ultima, 1981 | 033 copies, `ultdl\u1orig\x\Ultima (woz-a-day collection)\Ultima side B - player master.woz` | Player master, woz-a-day | None |
 | Ultima, 1981 | 033 copies, `Ultima saves\Ultima 1981 player.woz` | Player disk made for spec 033, 13 sectors | Catalog has `NAME=CASSO`. Track 26 wasn't decoded |
+| Ultima, 1981 | `C:\Users\relmer\Downloads\Casso\064-ultima\u81\a.woz` | A copy of that disk with every item, armor, spell, and gem, on a horse, saved again in the game | Save found |
+| Ultima, 1981 | `C:\Users\relmer\Downloads\Casso\064-ultima\u81\player.d13` | The same sectors as the player disk, as a `.d13` | Save found |
 | Ultima I, 1986 | TestDisks, `Ultima1 U1.woz` | Program, ProDOS volume `/U1`. The same bytes are in 033 copies, `Ultima saves\Ultima I game.woz` | None |
 | Ultima I, 1986 | 033 copies, `Ultima saves\Ultima I player.dsk` | Player disk made for spec 033, `/U1.PLAYER` | Save found: Casso, in `U1.VARS` |
 | Ultima II | 033 copies, `ultdl\play\u2\`, disks 1 and 3 | Program master and galactic disk, revision 3, 4am's copy | None |
@@ -493,8 +497,6 @@ Found on 2026-12-23. These are the folders in the table:
 What is missing:
 
 - **All games**: A save with every state the checks need. Make each one on a copy.
-- **Ultima, 1981**: A save with items, armor, and a vehicle.
-- **Ultima I, 1986**: A save with experience, gems, and a vehicle.
 - **Ultima II**: A save with torches, keys, tools, spells, items, and a vehicle.
 - **Ultima III**: A player disk confirmed in the game. The repaired one is the candidate, and the ones with the dead party are the alternative. C-12 needs only one living member. A save with a mark, a ship, and a dead member beside living ones. A disk with a roster and no party.
 - **Ultima IV**: `ultima4-c-4am.dsk`, `ultima4-c-owner.dsk`, `ultima4-072.dsk`, and `ultima4-498.dsk`, which `GameDataTests` reads. They aren't in TestDisks, so those tests log a skip and pass. The owner's Disk C above can be copied as `ultima4-c-owner.dsk`, and the other three weren't found. A save with a companion who can join, and one aboard a ship.

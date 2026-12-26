@@ -42,13 +42,15 @@ One field that the editor reads and writes.
 
 | Field | Encoding | Range |
 |-------|----------|-------|
-| Hit points, gold | Float, array `C` | 0 to the highest value seen. Cap open: R-007 |
-| Attributes (6): Strength, Agility, Stamina, Charisma, Wisdom, Intelligence | Float, array `C` | 0 to the highest value seen. Cap open: R-007 |
-| Food, experience | Float, `FO` and `EP` | 0 to the highest value seen. Cap open: R-007 |
-| Weapons (15), armor (5), spells (10) | Float, arrays `PW`, `AR`, `SP` from 1 | 0 to the highest value seen. Cap open: R-007 |
-| Equipped weapon and armor, gems, transport, sex | open: R-007 | |
-| Level | open: R-007 | Not displayed and not written. The game computes it |
-| Name, race, class, position, continent | | Read-only |
+| Hit points, gold | Float, array `C` | 0 to 99,999 |
+| Attributes (6): Strength, Agility, Stamina, Charisma, Wisdom, Intelligence | Float, array `C` | 0 to 99 |
+| Food, experience | Float, `FO` and `EP` | 0 to 99,999 |
+| Weapons (15), armor (5), spells (10) | Float, arrays `PW`, `AR`, `SP` from 1 | 0 to 99,999 |
+| Gems (4) | Float, `G1` to `G4`. The editor adds the ones that aren't in the save | 0 to 99,999 |
+| Equipped weapon and armor | Float, `RE(1)` and `RE(2)`, 0 for none | An item with a count of at least 1 |
+| Readied spell | Float, `RE(0)`, 0 for none | 0 to 10 |
+| Level | From the time, `TI` | Displayed and not written |
+| Name, race, class, position, continent, transport, time | | Read-only |
 
 ### Ultima I, 1986 (R-008)
 

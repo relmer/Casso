@@ -1528,4 +1528,81 @@ public:
         session.SetNumber (0, GetField (session, 0, Id::Column),     L"5");
         Assert::IsFalse  (session.CanCommit());
     }
+
+
+    TEST_METHOD (Ultima1981sLevelFollowsTheTimeAndNotTheExperience)
+    {
+        UltimaGameTables   tables;
+        UltimaEditSession  session (tables);
+
+
+
+        Open (session, Ultima1981DiskBuilder::MakeFullDisk());
+
+        Assert::AreEqual (std::wstring (L"Dwarf"), session.GetEntries()[0].race);
+        Assert::AreEqual (std::wstring (L"Thief"), session.GetEntries()[0].className);
+        Assert::AreEqual (3, *session.GetLevel (0));
+        session.SetNumber (0, GetField (session, 0, Id::Experience), L"99999");
+        session.SetNumber (0, GetField (session, 0, Id::Time),       L"9000");
+        Assert::AreEqual (3, *session.GetLevel (0));
+        Assert::IsTrue   (session.CanCommit());
+        session.SetNumber (0, GetField (session, 0, Id::Experience), L"100000");
+        Assert::AreEqual (std::wstring (L"Enter the experience from 0 to 99,999."), session.Validate (0)[0].message);
+        Assert::AreEqual (std::wstring (L"The Lands of the Feudal Lords, column 40, row 34, frigate"), session.GetLocationText (0));
+        Assert::IsTrue   (session.GetVehiclesText (0).empty());
+    }
+
+
+    TEST_METHOD (AnUltima1981GoldEditHasNoEffectOnTheFoodsFraction)
+    {
+        UltimaGameTables     tables;
+        UltimaEditSession    session (tables);
+        std::vector<Byte>    disk    = Ultima1981DiskBuilder::MakeFullDisk();
+        std::vector<Byte>    sectors;
+        std::vector<size_t>  places;
+        std::vector<size_t>  changed;
+
+
+
+        Open (session, disk);
+        session.SetNumber (0, GetField (session, 0, Id::Gold), L"99999");
+        AssertSucceeded   (session.BuildSectors (sectors));
+        Assert::IsTrue    (Ultima1981Save::TryFindRecord (disk, places));
+
+        for (size_t i = 0; i < disk.size(); i++)
+        {
+            if (disk[i] != sectors[i])
+            {
+                changed.push_back (i);
+            }
+        }
+
+        Assert::IsFalse  (changed.empty());
+        Assert::IsTrue   (std::ranges::all_of (changed, [&places] (size_t at) { return at >= places[35] && at <= places[39]; }));
+        Assert::AreEqual (96.5, Ultima1981Save::ReadFloat (UltimaSavedGame::ReadBytes (sectors, places), Ultima1981Save::kFoodAt));
+    }
+
+
+    TEST_METHOD (AnUltima1981GemIsAddedToASaveWithNone)
+    {
+        UltimaGameTables   tables;
+        UltimaEditSession  session (tables);
+        UltimaEditSession  again   (tables);
+        std::vector<Byte>  sectors;
+
+
+
+        Open (session, Ultima1981DiskBuilder::MakeFullDisk());
+
+        Assert::AreEqual  ((int64_t) 0, GetValue (session, 0, Id::Gem, 2));
+        session.SetNumber (0, GetField (session, 0, Id::Gem, 2), L"4");
+        AssertSucceeded   (session.BuildSectors (sectors));
+
+        Open (again, sectors);
+        Assert::AreEqual ((int64_t) 4,    GetValue (again, 0, Id::Gem, 2));
+        Assert::AreEqual ((int64_t) 0,    GetValue (again, 0, Id::Gem, 3));
+        Assert::AreEqual ((int64_t) 3,    GetValue (again, 0, Id::Spell, 3));
+        Assert::AreEqual ((int64_t) 1,    GetValue (again, 0, Id::EquippedArmor));
+        Assert::AreEqual ((int64_t) 2500, GetValue (again, 0, Id::Time));
+    }
 };
