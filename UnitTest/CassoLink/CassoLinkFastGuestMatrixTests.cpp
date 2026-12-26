@@ -137,6 +137,7 @@ public:
         {
             rig = std::make_unique<VirtualTimeRig> (MakeOptions (machineId));
             AssertThat (*rig, rig->isReady, "the link is ready");
+            AssertThat (*rig, !rig->IsGs() || rig->line.GetPortBaud() == LinkProgram::kIIgsBaud, "a IIgs's port is at 230,400 baud");
 
             rig->line.SetSpeed (kFullSpeed);
             ReadSectors (*rig, "the first read", 0, 0, kScratchTrack, { 3 }, WriteSectors (*rig, "the first write", 0, 0, { 3 }, 0));

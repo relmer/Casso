@@ -5,8 +5,8 @@ column is from the code ahead of any change to the protocol or the Apple program
 
 - **Computed in guest time**: the rows with the speed "Guest time", by the unit
   tests of `UnitTest/CassoLink/CassoLinkGuestThroughputTests.cpp`. The bytes on
-  the line are divided by the Apple's seconds at 1 MHz, or at a //c Plus's fast
-  speed where the program turns it on. They are the same on every run. The
+  the line are divided by the Apple's seconds at 1 MHz, or at the fast speed of a
+  //c Plus or the IIgs parts where the program turns it on. They are the same on every run. The
   script sets `CASSO_LINK_THROUGHPUT_FULL`, which has each test move several
   tracks or runs of blocks. Without it, as in the unit suite, a test moves a
   short sample whose rate isn't for this table.
@@ -34,6 +34,14 @@ line, both the data and the protocol's bytes.
 | Casso //c Plus | Serial, 115,200 baud | Guest time | Read 5.25 disk | not measured | 0.04 to, 6.16 from, 55% busy |
 | Casso //c Plus | Serial, 115,200 baud | Guest time | Write 800K blocks | not measured | 3.06 to, 0.06 from, 28% busy |
 | Casso //c Plus | Serial, 115,200 baud | Guest time | Read 800K blocks | not measured | 0.00 to, 3.79 from, 34% busy |
+| Casso //e with IIgs parts | Serial, 115,200 baud | Guest time | Write 5.25 disk | not measured | 3.67 to, 0.17 from, 34% busy |
+| Casso //e with IIgs parts | Serial, 115,200 baud | Guest time | Read 5.25 disk | not measured | 0.04 to, 6.16 from, 55% busy |
+| Casso //e with IIgs parts | Serial, 115,200 baud | Guest time | Write 800K blocks | not measured | 3.17 to, 0.06 from, 29% busy |
+| Casso //e with IIgs parts | Serial, 115,200 baud | Guest time | Read 800K blocks | not measured | 0.00 to, 3.75 from, 33% busy |
+| Casso //e with IIgs parts | Serial, 230,400 baud | Guest time | Write 5.25 disk | not measured | 4.37 to, 0.20 from, 20% busy |
+| Casso //e with IIgs parts | Serial, 230,400 baud | Guest time | Read 5.25 disk | not measured | 0.04 to, 6.47 from, 29% busy |
+| Casso //e with IIgs parts | Serial, 230,400 baud | Guest time | Write 800K blocks | not measured | 3.17 to, 0.06 from, 14% busy |
+| Casso //e with IIgs parts | Serial, 230,400 baud | Guest time | Read 800K blocks | not measured | 0.00 to, 4.29 from, 19% busy |
 | Casso //e | Serial, 115,200 baud | Normal | Write 5.25 disk | 2.32 to, 0.11 from, 22% busy, 63 s | 2.11 to, 0.21 from, 21% busy, 71.2 s |
 | Casso //e | Serial, 115,200 baud | Normal | Read 5.25 disk | 0.03 to, 5.22 from, 47% busy, 28.2 s | 0.03 to, 5.21 from, 47% busy, 28.3 s |
 | Casso //e | Serial, 115,200 baud | Normal | Write 800K blocks | 2.91 to, 0.07 from, 26% busy, 282.1 s | 2.94 to, 0.07 from, 27% busy, 283.1 s |
@@ -90,6 +98,10 @@ line, both the data and the protocol's bytes.
   for the Normal figures. MAME's speed isn't measured.
 - MAME's IIgs runs with `scripts/EmuTargets/IIgsModem115200.lua`, which works
   around a defect in MAME 0.289's serial port at 115,200 baud.
+- "Casso //e with IIgs parts" is the hidden machine `Apple2eGs` (research R15), a
+  2.8 MHz //e with a IIgs's serial chip. Its 800K drive is a UniDisk 3.5 card,
+  which runs at 1 MHz, so its block figures aren't a IIgs's with a 3.5 drive on
+  its disk port. A real IIgs isn't measured.
 - An Uthernet II in a IIgs, and MAME's //e, //c, and //c Plus, aren't measured.
 - The real //c is measured with the owner at the machine.
 - The 5.25 writes at Normal speed over the serial port include about 12 s in the

@@ -206,11 +206,12 @@ public:
 
     using Machine = SpeedCpu::Machine;
 
-    static constexpr Machine  kBoth[]    = { Machine::IIgs, Machine::IIcPlus };
-    static constexpr Byte     kWasFast   = 0x81;     // machspd as the shim stores it, on a IIgs
-    static constexpr Byte     kZipFast   = 0x82;     // and on a //c Plus
-    static constexpr Byte     kZipWasOff = 0x02;
-    static constexpr Byte     kIigsSlow  = 0x04;     // $C036 at 1 MHz, with slot 6's motor bit set
+    static constexpr Machine  kBoth[]     = { Machine::IIgs, Machine::IIcPlus };
+    static constexpr Byte     kWasFast    = 0x81;   // machspd as the shim stores it, on a IIgs
+    static constexpr Byte     kSpeedSaved = 0x85;   // and with the motor bit the program adds
+    static constexpr Byte     kZipFast    = 0x82;   // machspd on a //c Plus
+    static constexpr Byte     kZipWasOff  = 0x02;
+    static constexpr Byte     kIigsSlow   = 0x04;   // $C036 at 1 MHz, with slot 6's motor bit set
 
     static const std::vector<Byte> &  Off()
     {
@@ -258,8 +259,8 @@ public:
 
 
         cpu.Start (Machine::IIgs, kWasFast, kIigsSlow);
-        Assert::AreEqual<int> (kIigsSlow | SpeedCpu::kFastBit, cpu.Peek (SpeedCpu::kSpeed), L"fast");
-        Assert::AreEqual<int> (kWasFast, cpu.Peek (cpu.GetProgramSymbol ("SHIMGS")), L"the shim's stored speed");
+        Assert::AreEqual<int> (SpeedCpu::kFastBit, cpu.Peek (SpeedCpu::kSpeed), L"fast, with slot 6's motor bit clear");
+        Assert::AreEqual<int> (kSpeedSaved, cpu.Peek (cpu.GetProgramSymbol ("SHIMGS")), L"the stored speed");
     }
 
     //  An Ethernet shim doesn't store the speed.
@@ -270,7 +271,7 @@ public:
 
 
         cpu.Start (Machine::IIgs, 0, kIigsSlow | SpeedCpu::kFastBit);
-        Assert::AreEqual<int> (kWasFast, cpu.Peek (cpu.GetProgramSymbol ("SHIMGS")), L"it was fast");
+        Assert::AreEqual<int> (kSpeedSaved, cpu.Peek (cpu.GetProgramSymbol ("SHIMGS")), L"it was fast");
         Assert::IsFalse (cpu.IsSlow(), L"fast");
     }
 
@@ -593,6 +594,7 @@ public:
         {
             { Machine::IIgs,    kWasFast,   kIigsSlow | SpeedCpu::kFastBit, false },
             { Machine::IIgs,    0x01,       kIigsSlow,                      false },
+            { Machine::IIgs,    kSpeedSaved, kIigsSlow | SpeedCpu::kFastBit, false },
             { Machine::IIcPlus, kZipFast,   0,                              false },
             { Machine::IIcPlus, kZipWasOff, 0,                              true  },
         };
@@ -639,10 +641,10 @@ public:
             cpu.RegPC() = cpu.GetProgramSymbol ("doload");
 
             Assert::IsTrue (cpu.RunTo (LinkProgram::kShimAddress), L"the shim is entered");
-            Assert::AreEqual<int> (kind == Machine::IIgs ? kIigsSlow : 0, cpu.Peek (SpeedCpu::kSpeed), L"$C036");
+            Assert::AreEqual<int> (0, cpu.Peek (SpeedCpu::kSpeed), L"$C036");
             Assert::IsTrue (cpu.lockWrites == (kind == Machine::IIgs ? std::vector<Byte>() : Off()), L"the accelerator off");
             Assert::AreEqual<int> (SpeedCpu::kDefaultWord, cpu.GetZipWord(), L"the control word");
-            Assert::AreEqual<int> (kind == Machine::IIgs ? kWasFast : kZipFast, cpu.Peek (cpu.GetProgramSymbol ("SHIMGS")), L"the stored speed");
+            Assert::AreEqual<int> (kind == Machine::IIgs ? kSpeedSaved : kZipFast, cpu.Peek (cpu.GetProgramSymbol ("SHIMGS")), L"the stored speed");
         }
     }
 };

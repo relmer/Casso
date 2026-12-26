@@ -312,6 +312,21 @@ which is a IIgs's 8530 alone. With the slot 6 motor detector clear (R3), a
 IIgs stays at 2.8 MHz with the motor on, so the link's speed doesn't change
 between operations. R15 has the machine that tests this.
 
+**What the program and the PC do**: the link starts at 115,200 baud. When Ready
+identifies a IIgs, the PC sends Set speed with rate 1. The program sets the 8530
+through the shim, and then sets its register 4 to divide RTxC by 16. The PC
+opens its port again at 230,400. If no Ready arrives in three seconds, or the port
+doesn't open, the PC goes back to 115,200 for the rest of the session. It also
+goes back when the link is lost before the session's first transfer ends. The
+program goes back when the PC is gone, or after three groups of bytes that
+aren't a packet, which is what 115,200 baud looks like at twice the speed. A
+wrong-speed byte is never `$C1`, as its bits are read in pairs.
+
+**Result on the machine of R15** (guest time, `throughput.md`): every transfer
+passes with nothing sent again, motor on or off. 230,400 baud is 19% faster than
+115,200 for a 5.25 write, 5% for a 5.25 read, 14% for an 800K read, and 0% for an
+800K write. The drives take most of the time at either rate.
+
 ## R14: Space for the program
 
 **Finding** (task T011): the new reader, silence measure, keys, and speed control
@@ -375,6 +390,12 @@ A later IIgs can use the parts. The steps are in `iigs-parts-plan.md`.
 **Parts**: `Scc8530`, the serial chip with both channels, and `FpiClock`, the
 CPU's 2.8 MHz clock with the speed register.
 
+**Sources**: Zilog's *SCC User's Manual* (1992) and Apple's *Apple IIgs Hardware
+Reference*. No code is from another emulator.
+
+**Hidden**: an experimental machine isn't in the wizard, the Machine page, or the
+machine list unless `showExperimentalMachines` is true in `UserPrefs.json`. `--machine Apple2eGs` starts it in either case.
+
 **Rationale**: Casso has no IIgs. MAME's null modem stops at 115,200 baud.
 GSSquared doesn't time a byte above 115,200 baud, delivers a byte only once the
 one before it is read, and doesn't model the motor detectors. None of them can
@@ -389,10 +410,20 @@ lose a byte at 230,400 baud the way a IIgs would.
   clock varies by part of a cycle.
 - The ID call and the port firmware in slots 1 and 2 are written for this
   machine.
+- `$C036` is `$84` after a reset: fast, with slot 6's motor detector on. On a
+  IIgs the ROM sets the detectors.
+- Only a Disk II in slot 6 has its motor detected. A Disk II in slot 4, 5, or 7
+  never slows the CPU.
+
+**Found with it**: a UniDisk 3.5 card's ROM called at 2.8 MHz doesn't find its
+drive. Its loops are counted in cycles, and the *Hardware Reference* has the same
+rule for a card made for earlier machines. The block module now calls a
+SmartPort card's ROM at 1 MHz on a IIgs when it is a UniDisk 3.5 card's.
 
 **Overrun**: `Scc8530` loses a byte when a fourth arrives with three unread. Some
 Zilog text has a fifth byte as the first one lost, counting the shift register
 as a place to wait. The stricter reading is used, so a transfer without an
 overrun here is also free of one under the other reading.
 
-**Not confirmed**: a real 8530 at 230,400 baud.
+**Not confirmed**, as it needs a real IIgs: 230,400 baud on its 8530, the change
+of register 4 with the receiver on, and a UniDisk 3.5 card at 1 MHz.

@@ -60,6 +60,7 @@ public:
                                                           "    S=S*16-19320\r",
                                                           "    IF ABS(S+16184)<49 THEN POKE S,165\r" };
     static constexpr DWORD         kPromptProbeWaitMs = 1500;
+    static constexpr int           kFastTries         = 2;      // of 230,400 baud, when the reply to the first is lost
     static constexpr DWORD         kSpeedSliceMs      = 2000;   // each speed's turn while a line waits for a Ready at two
     HRESULT  StartWithBootstrap   (const CassoLinkSettings & settings, std::shared_ptr<LinkOperation> & outOperation);
     HRESULT  Connect              (std::stop_token stop, DWORD openAt = 0, DWORD tapeMs = 0);
@@ -88,6 +89,8 @@ public:
     HRESULT             LogOnApple          (const std::string & text);
     HRESULT             AwaitProgram        (std::stop_token stop, DWORD timeoutMs, bool & outReady);
     HRESULT             OpenAtLinkSpeed     (std::stop_token stop, bool hasRules, bool isLost, DWORD opened, DWORD & ioLinkBaud);
+    HRESULT             TryFastSpeed        (std::stop_token stop, DWORD & ioLinkBaud, bool & outIsSettled);
+    void                NoteOperation       (bool isLineLost, bool isTransfer);
     bool                IsPeerGone          ();
 
     //  The speed the program was set to, or 0 for a link with no baud rate.
@@ -116,6 +119,8 @@ private:
     uint64_t                                    m_peerOffSinceMs     = 0;
     DWORD                                       m_openBaud           = 0;
     DWORD                                       m_linkBaud           = 0;
+    bool                                        m_isFastSpeedOff     = false;   // 230,400 baud failed in this session
+    bool                                        m_isFastSpeedProven  = false;   // and a transfer at it has worked
     bool                                        m_prompted           = false;
     Word                                        m_streamRulesVersion = LinkProgram::kStreamRulesVersion;
 

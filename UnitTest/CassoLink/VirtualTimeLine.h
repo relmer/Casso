@@ -105,6 +105,87 @@ public:
     //  with the polls passed over.
     void  SetSkipsPolls (bool skips) { m_skipsPolls = skips; }
 
+    //  The PC's end opened at `baud`, with what arrived earlier dropped, as a
+    //  port just opened has nothing in it. A byte sent at one speed and
+    //  received at another is then read as a UART reads it. A line that was
+    //  never opened at a speed is always at the chip's.
+    void  OpenAt (DWORD baud)
+    {
+        if (baud != m_pcBaud)
+        {
+            DropReceived();
+        }
+
+        m_pcBaud = baud;
+    }
+
+    //  The fastest speed the PC's cable passes. At a faster one each byte
+    //  arrives damaged, both ways.
+    void  SetCableBaud (DWORD baud) { m_cableBaud = baud; }
+
+    DWORD  GetPcBaud() const { return m_pcBaud; }
+
+    //  The speed of the Apple's port.
+    DWORD  GetPortBaud() const
+    {
+        return (DWORD) std::lround (kCharacterBits * (double) m_machine.GetConfig().clockSpeed / m_port->GetTransmitCharacterCycles());
+    }
+
+    //  The bytes a UART at `to` baud reads of those sent at `from`: at the
+    //  first low level after a high one it starts a byte, and reads each bit
+    //  at its middle.
+    static std::vector<Byte>  Resample (std::span<const Byte> bytes, DWORD from, DWORD to)
+    {
+        std::vector<Byte>  result;
+        std::vector<bool>  levels;
+        double             ratio  = (double) from / (double) to;
+        double             at     = 0.0;
+
+
+
+        for (Byte value : bytes)
+        {
+            levels.push_back (false);
+
+            for (int bit = 0; bit < 8; bit++)
+            {
+                levels.push_back (((value >> bit) & 1) != 0);
+            }
+
+            levels.push_back (true);
+        }
+
+        while ((size_t) at < levels.size())
+        {
+            size_t  start = (size_t) std::ceil (at - 1e-6);
+            Byte    value = 0;
+
+
+
+            while (start < levels.size() && (levels[start] || (start > 0 && !levels[start - 1])))
+            {
+                start++;
+            }
+
+            if (start >= levels.size())
+            {
+                break;
+            }
+
+            for (int bit = 0; bit < 8; bit++)
+            {
+                size_t  middle = (size_t) ((double) start + ratio * (bit + 1.5));
+
+                value |= (middle >= levels.size() || levels[middle]) ? (Byte) (1 << bit) : 0;
+            }
+
+            result.push_back (value);
+            at = (double) start + ratio * 9.5;
+        }
+
+        return result;
+    }
+
     //  The next packet of `command` damaged, by the text of a LinkFault.
     void  Damage (Byte command, const char * text)
     {
@@ -265,10 +346,19 @@ public:
         bool                      isFaulty = false;
         bool                      isLate   = false;
         std::optional<LinkFault>  fault;
+        std::vector<Byte>         received;
 
 
 
         CBREx (!m_isCut, HRESULT_FROM_WIN32 (ERROR_BROKEN_PIPE));
+
+        if (IsMismatched())
+        {
+            received = Receive (std::span<const Byte> (data, count), m_pcBaud, GetPortBaud());
+            data     = received.data();
+            count    = received.size();
+            half     = count / 2;
+        }
 
         if (m_wasRead)
         {
@@ -326,8 +416,9 @@ public:
     //  a caller that polls with no timeout goes on.
     HRESULT  Read (Byte * buffer, size_t capacity, DWORD timeoutMs, size_t & outRead) override
     {
-        HRESULT   hr       = S_OK;
-        uint64_t  deadline = m_nowUs + (std::max) ((uint64_t) timeoutMs * kUsPerMs, kStepUs);
+        HRESULT            hr       = S_OK;
+        uint64_t           deadline = m_nowUs + (std::max) ((uint64_t) timeoutMs * kUsPerMs, kStepUs);
+        std::vector<Byte>  received;
 
 
 
@@ -345,6 +436,13 @@ public:
 
         hr = m_end->Read (buffer, capacity, 0, outRead);
         CHR (hr);
+
+        if (outRead != 0 && IsMismatched())
+        {
+            received = Receive (std::span<const Byte> (buffer, outRead), GetPortBaud(), m_pcBaud);
+            outRead  = (std::min) (capacity, received.size());
+            std::copy_n (received.begin(), outRead, buffer);
+        }
 
         m_wasRead = m_wasRead || outRead != 0;
 
@@ -367,8 +465,35 @@ public:
     }
 
 private:
-    static constexpr size_t  kHeadBytes = 8;
-    static constexpr size_t  kCommandAt = 3;
+    static constexpr double  kCharacterBits = 10.0;
+    static constexpr size_t  kHeadBytes     = 8;
+    static constexpr size_t  kCommandAt     = 3;
+
+    bool  IsMismatched() const
+    {
+        return m_pcBaud != 0 && m_port != nullptr && (m_pcBaud != GetPortBaud() || (m_cableBaud != 0 && m_pcBaud > m_cableBaud));
+    }
+
+    //  What arrives of bytes sent at `from` and read at `to`. A cable too slow
+    //  for the speed damages each one.
+    static std::vector<Byte>  Receive (std::span<const Byte> bytes, DWORD from, DWORD to)
+    {
+        std::vector<Byte>  damaged;
+
+
+
+        if (from != to)
+        {
+            return Resample (bytes, from, to);
+        }
+
+        for (Byte value : bytes)
+        {
+            damaged.push_back ((Byte) ((value << 1) & 0x7E));
+        }
+
+        return damaged;
+    }
 
     //  The 6551 of the card in slot `port`, or of a //c's port. The machine's
     //  chips are in the order of its cards.
@@ -565,6 +690,8 @@ private:
     bool                                    m_followsFloppy = false;
     bool                                    m_skipsPolls    = true;
     bool                                    m_wasRead       = false;
+    DWORD                                   m_pcBaud        = 0;
+    DWORD                                   m_cableBaud     = 0;
     DWORD                                   m_replyMs       = 0;
     DWORD                                   m_splitMs       = 0;
     DWORD                                   m_lateMs        = 0;

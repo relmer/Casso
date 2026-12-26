@@ -180,13 +180,13 @@ The steps, sources, and tests of each task are in `iigs-parts-plan.md`.
 - [x] T088 Factor `ISerialChannel` out of `CassoEmuCore/Devices/Acia6551.h`, and use it in the endpoints, `MachineConnectors`, and `MachineRefs`
 - [x] T089 Add `Scc8530` and `Scc8530Channel` in `CassoEmuCore/Devices/`
 - [x] T090 Add `UnitTest/EmuTests/Scc8530Tests.cpp`
-- [ ] T091 Factor `ICpuClockScaler` out of `Apple2cPlusAccelerator`, and add `FpiClock` in `CassoEmuCore/Machines/Apple2/Apple2gs/` with `UnitTest/EmuTests/FpiClockTests.cpp`
-- [ ] T092 Add the `Apple2eGs` machine and its configuration, and create its parts in `CassoEmuCore/Shell/MachineBuilder.cpp`
-- [ ] T093 Hide experimental machines unless `GlobalUserPrefs::showExperimentalMachines` is true, with tests in `UnitTest/EmuTests/Apple2eGsMachineTests.cpp`
-- [ ] T094 Move `UnitTest/CassoLink/SccLinkRig.h` to the machine, remove `FakeScc8530.h`, and add the machine to `CassoLinkFastGuestMatrixTests.cpp`
-- [ ] T095 Clear the slot 6 motor detector and accept 230,400 baud in `CassoEmuCore/CassoLink/Apple/Program.s`, and update `ProgramSpeedTests.cpp` (FR-021)
-- [ ] T096 Request 230,400 baud on a IIgs in `CassoLinkConnector.cpp`, with the fallback to 115,200 (FR-025)
-- [ ] T097 Measure both rates on the machine with `scripts/LinkThroughput.ps1`, and add the rows to `throughput.md`
+- [x] T091 Factor `ICpuClockScaler` out of `Apple2cPlusAccelerator`, and add `FpiClock` in `CassoEmuCore/Machines/Apple2/Apple2gs/` with `UnitTest/EmuTests/FpiClockTests.cpp`
+- [x] T092 Add the `Apple2eGs` machine and its configuration, and create its parts in `CassoEmuCore/Shell/MachineBuilder.cpp`
+- [x] T093 Hide experimental machines unless `GlobalUserPrefs::showExperimentalMachines` is true, with tests in `UnitTest/EmuTests/Apple2eGsMachineTests.cpp`
+- [x] T094 Move `UnitTest/CassoLink/SccLinkRig.h` to the machine, remove `FakeScc8530.h`, and add the machine to `CassoLinkFastGuestMatrixTests.cpp`
+- [x] T095 Clear the slot 6 motor detector and accept 230,400 baud in `CassoEmuCore/CassoLink/Apple/Program.s`, and update `ProgramSpeedTests.cpp` (FR-021)
+- [x] T096 Request 230,400 baud on a IIgs in `CassoLinkConnector.cpp`, with the fallback to 115,200, and test it in `UnitTest/CassoLink/CassoLinkIIgsBaudTests.cpp` (FR-025)
+- [x] T097 Measure both rates on the machine with `scripts/LinkThroughput.ps1`, and add the rows to `throughput.md`
 
 ## Dependencies
 

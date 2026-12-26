@@ -119,13 +119,18 @@
 ; A IIgs's modem and printer ports are driven the same way, with SHIMPAS at
 ; $C0: the shim's three jumps go to its 8530 routines rather than to the
 ; firmware. Set speed sets the 8530 through the shim, and Load program
-; starts the shim at the speed set.
+; starts the shim at the speed set. The 8530 alone runs at 230,400 baud, which
+; it is set to only at 2.8 MHz, when a byte comes every 122 cycles. With the PC
+; gone, or sending at another speed, the port goes back to 115,200, where the
+; PC looks for it.
 ;
 ; On a IIgs or a //c Plus the program runs at the fast speed. The disk loops,
 ; the delays, and the tone are counted in cycles, so slow sets 1 MHz ahead of
 ; each and fast ends it. A serial build's shim sets 1 MHz in its startup part,
-; and gsinit ends that. The machine's speed as the shim found it is put back
-; when CassoLink ends.
+; and gsinit ends that. A IIgs also sets 1 MHz while a drive's motor is on in a
+; slot with its detector on. Slot 6's is off while the program runs, as the
+; motor is on between one track and the next. The machine's speed and the
+; detector as they were are put back when CassoLink ends.
 ;
 ; The cassette build, for a ][+ or //e with no serial card, is loaded from
 ; tape by the monitor and talks through the cassette ports in Casso's audio
@@ -140,6 +145,17 @@
 
         ifndef PROGVER
 PROGVER = 1
+        endif
+
+; GSFAST: the build that sets a IIgs's port to 230,400 baud.
+        ifndef W5100
+        ifndef NETWORK
+        ifndef CASSETTE
+        ifndef FAULTS
+GSFAST   = 1
+        endif
+        endif
+        endif
         endif
         ifndef SHIMVER
 SHIMVER = 1
@@ -670,6 +686,8 @@ slotok:
         sec
         adc #<SCCBCMD+2
         sta gzstat+1
+        sta spreg+1
+        sta spmode+1
         clc
         adc #2
         sta gzdata+1
@@ -1355,10 +1373,14 @@ dospeed: lda #OPSPEED
         sta op
         jsr showop
         ifndef BUFFERED
-        lda PKTBUF              ; 230,400 baud, rate 1, gets a NAK, and the
-        and #$0F                ; speed doesn't change: a 6551 doesn't run at
-        cmp #$01                ; it, and a IIgs's 8530 at 1 MHz can't be read
-        bne spdack              ; fast enough, a byte every 44 cycles
+        lda PKTBUF              ; 230,400 baud, rate 1, is a IIgs's port's
+        and #$0F                ; alone. On another it gets a NAK, and the speed
+        cmp #$01                ; doesn't change. A build with faults reads the
+        bne spdack              ; port through the shim, which is too slow for it
+        ifndef FAULTS
+        bit SHIMPAS
+        bvs spdack
+        endif
         lda #NAK
         ldx #0
         ldy #0
@@ -1377,7 +1399,20 @@ spdack:
         bpl spdacia             ; IIgs's port does, once the ACK is sent
         bvc spddone
         lda PKTBUF
-        jsr SHIMSCC
+        jsr SHIMSCC             ; rate 1 is 115,200 there, RTxC divided by 32
+        ifndef FAULTS
+        lda PKTBUF
+        and #$0F
+        cmp #$01
+        bne spdshow
+        lda #4                  ; the 8530's register 4: RTxC divided by 16,
+spreg:  sta SCCBCMD             ; one stop bit and no parity
+        lda #$44
+spmode: sta SCCBCMD
+        lda #0
+        sta strays
+spdshow:
+        endif
         jsr showconn
 spddone: jmp main
 spdacia: ldx slotx
@@ -2474,7 +2509,14 @@ getenvt: lda #0
         sta beat
 geskip: jsr getbt
         cmp #$C1
+        ifndef GSFAST
         bne geskip
+        else
+        beq gefound
+        jsr stray
+        jmp geskip
+gefound:
+        endif
         sta inpkt
         endif
 gestart: sta tmp
@@ -2514,6 +2556,10 @@ drain:  jsr getbtq
         rts
         else
         bne getenvt
+        ifdef GSFAST
+        lda #0
+        sta strays
+        endif
         lda envcmd
         cmp #CMDHELLO
         bne gefail
@@ -3312,6 +3358,34 @@ gzdata: lda SCCBDATA
         jmp gbgot
         endif
 
+        ifdef GSFAST
+; stray: a byte that isn't a packet's start. The PC sends at 115,200 baud after
+; it starts again or 230,400 fails, and a byte read at twice its speed is
+; never $C1 or a reserved byte: its bit 0 is the rest of the start bit, and
+; each bit after it is read twice, so bits 1 and 2 are the same, and so are bits
+; 5 and 6. After three groups of such bytes with a pause ahead of each, and no
+; packet, the port goes back to 115,200.
+stray:  lda waited
+        beq sydone
+        inc strays
+        lda strays
+        cmp #3
+        bcc sydone
+
+; spdown: a IIgs's port from 230,400 baud back to 115,200; nothing at another
+; speed. A, X, and Y are changed.
+spdown: lda SHIMSPEED
+        and #$0F
+        cmp #$01
+        bne sydone
+        eor SHIMSPEED
+        jsr SHIMSCC
+        jmp showconn
+sydone: rts
+
+strays: .byte 0                 ; the groups since the last packet
+        endif
+
 ; gbpas: getbt through the card's firmware.
 gbpas:  sty pasavy
 gpwait: lda #1                  ; input ready
@@ -3706,6 +3780,9 @@ grzpend:
 ; the history again. A Full Send's screen has its end instead of a pause's
 ; prompt.
 grlost: jsr motoroff
+        ifdef GSFAST
+        jsr spdown
+        endif
         lda pcflag
         beq gldone
         lda fsmode
@@ -3767,8 +3844,9 @@ fastm:  .byte 0                 ; bit 7 set on a IIgs, bit 6 on a //c Plus
 nslow:  .byte 0                 ; slow's calls not yet ended by fast
 
 ; gsinit: the machine's kind in fastm, from readid's bytes. On a IIgs the
-; speed the shim didn't store is stored in SHIMGS, with bit 0 set, and the
-; machine is at 1 MHz until main. A //c Plus's control word is stored, and the
+; speed the shim didn't store is stored in SHIMGS, with bit 0 set, and slot 6's
+; motor detector in bit 2, which is then turned off, and the machine is at
+; 1 MHz until main. A //c Plus's control word is stored, and the
 ; accelerator turned on with the serial port's bit clear, so its I/O doesn't
 ; set 1 MHz, and the bits of ports 5 and 6 set. Other machines have the speaker
 ; at $C036, so it is accessed only on a IIgs.
@@ -3781,8 +3859,15 @@ gsinit: lda readyrom+4
         lda CYAREG
         and #$80
         ora #1
+giset:  sta SHIMGS
+        lda CYAREG
+        and #$04
+        ora SHIMGS
         sta SHIMGS
-giset:  jmp slow
+        lda CYAREG
+        and #$FB
+        sta CYAREG
+        jmp slow
 gicp:
         ifndef BUFFERED
         lda readyrom            ; a //c Plus: $06 at $FBB3, $00 at $FBC0,
@@ -3855,10 +3940,10 @@ gropen: sta ZIPLOCK
 gsrestore: lda SHIMGS
         bit fastm
         bpl grcp
-        and #$80
+        and #$84
         sta tmp
         lda CYAREG
-        and #$7F
+        and #$7B
         ora tmp
         sta CYAREG
         jmp grclear

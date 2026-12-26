@@ -63,11 +63,24 @@ public:
     static constexpr size_t  kFirstWritten   = 512;     // the blocks a write moves, apart from those read
     static constexpr Byte    kVolumeNumber   = 254;
 
-    //  The least and the most a 1 MHz Apple's rate can be, in KB/s: past the
-    //  most, the line is over 115,200 baud, and under the least, a transfer
-    //  had a wait that isn't the drive's.
+    //  The least and the most an Apple's rate can be at 115,200 baud, in KB/s:
+    //  past the most, the line is faster than its speed, and under the least, a
+    //  transfer had a wait that isn't the drive's.
     static constexpr double  kLeastRate = 1.0;
     static constexpr double  kMostRate  = 11.25;
+
+    struct Machine
+    {
+        const char  * id   = nullptr;
+        const char  * name = nullptr;
+        DWORD         baud = VirtualTimeRig::kBaud;
+    };
+
+    static constexpr Machine  kIIe         = { "Apple2eEnhanced", "//e" };
+    static constexpr Machine  kIIc         = { "Apple2c",         "//c" };
+    static constexpr Machine  kIIcPlus     = { "Apple2cPlus",     "//c Plus" };
+    static constexpr Machine  kGsParts     = { "Apple2eGs",       "//e with IIgs parts" };     // on a PC whose port is no faster
+    static constexpr Machine  kGsPartsFast = { "Apple2eGs",       "//e with IIgs parts", LinkProgram::kIIgsBaud };
 
     using Work = std::function<HRESULT (CassoLinkHost & host, int step)>;
 
@@ -101,12 +114,12 @@ public:
 
     //  Runs `work` for each step from 0, with the line's bytes and the Apple's
     //  time counted from step `first`.
-    static LinkThroughput  Measure (VirtualTimeRig & rig, const char * machineName, const char * operation, int first, int steps, bool isWrite, const Work & work)
+    static LinkThroughput  Measure (VirtualTimeRig & rig, const Machine & machine, const char * operation, int first, int steps, bool isWrite, const Work & work)
     {
         LinkThroughput  figures;
         double          rate    = 0.0;
         bool            isDone  = false;
-        auto            run     = rig.session->RunSiderReport ([&figures, &work, first, steps] (CassoLinkHost & host, LinkOperation &, const std::function<void (int)> &, const std::function<bool()> &)
+        auto            run     = rig.session->RunSiderReport ([&figures, &work, &machine, first, steps] (CassoLinkHost & host, LinkOperation &, const std::function<void (int)> &, const std::function<bool()> &)
         {
             HRESULT  hr = S_OK;
 
@@ -116,7 +129,7 @@ public:
             {
                 if (step == first)
                 {
-                    host.StartThroughput (VirtualTimeRig::kBaud);
+                    host.StartThroughput (machine.baud);
                 }
 
                 hr = work (host, step);
@@ -132,25 +145,14 @@ public:
 
 
         isDone = rig.Await (run);
-        Assert::IsTrue (isDone, TextEncoding::NarrowToWide (std::format ("{} {}: {:08X} {}{}", machineName, operation, (uint32_t) run->result, run->message, rig.Describe (0))).c_str());
+        Assert::IsTrue (isDone, TextEncoding::NarrowToWide (std::format ("{} {}: {:08X} {}{}", machine.name, operation, (uint32_t) run->result, run->message, rig.Describe (0))).c_str());
 
         rate = isWrite ? figures.GetSentRate() : figures.GetReceivedRate();
-        Logger::WriteMessage (std::format ("THROUGHPUT|Casso {}|Serial, 115,200 baud|Guest time|{}|1.0|ok|{}\n", machineName, operation, figures.Describe()).c_str());
-        Assert::IsTrue (rate > kLeastRate && rate < kMostRate, std::format (L"{:.2f} KB/s", rate).c_str());
+        Logger::WriteMessage (std::format ("THROUGHPUT|Casso {}|Serial, {},{:03} baud|Guest time|{}|1.0|ok|{}\n", machine.name, machine.baud / 1000, machine.baud % 1000, operation, figures.Describe()).c_str());
+        Assert::IsTrue (rate > kLeastRate && rate < kMostRate * machine.baud / VirtualTimeRig::kBaud, std::format (L"{:.2f} KB/s", rate).c_str());
 
         return figures;
     }
-
-    struct Machine
-    {
-        const char  * id   = nullptr;
-        const char  * name = nullptr;
-    };
-
-    static constexpr Machine  kIIe     = { "Apple2eEnhanced", "//e" };
-    static constexpr Machine  kIIc     = { "Apple2c",         "//c" };
-    static constexpr Machine  kIIcPlus = { "Apple2cPlus",     "//c Plus" };
-    static constexpr Machine  kGsParts = { "Apple2eGs",       "//e with IIgs parts" };
 
     static const Sample &  GetSample()
     {
@@ -175,7 +177,7 @@ public:
     //  separate rigs. Each has its drive used once, as the first use is slower.
     static VirtualTimeRig &  GetRig (const Machine & machine, bool isBlocks)
     {
-        std::unique_ptr<VirtualTimeRig>  & rig      = GetRigs()[std::string (machine.id) + (isBlocks ? " blocks" : " tracks")];
+        std::unique_ptr<VirtualTimeRig>  & rig      = GetRigs()[std::format ("{} {} {}", machine.id, machine.baud, isBlocks ? "blocks" : "tracks")];
         bool                               isListed = false;
 
 
@@ -186,6 +188,7 @@ public:
 
             options.machineId  = machine.id;
             options.disk       = MakeRandom (kDiskBytes, 4);
+            options.mostBaud   = machine.baud;
 
             if (isBlocks || options.machineId == kIIcPlus.id)               // which must have a volume
             {
@@ -226,7 +229,7 @@ public:
 
 
 
-        Measure (rig, machine.name, "Write 5.25 disk", sample.firstTrack, sample.tracks, true, [&disk] (CassoLinkHost & host, int track)
+        Measure (rig, machine, "Write 5.25 disk", sample.firstTrack, sample.tracks, true, [&disk] (CassoLinkHost & host, int track)
         {
             CassoLinkStatus  status;
             HRESULT          hr = host.WriteTrack (1, (Byte) track, kVolumeNumber, std::span<const Byte> (disk).subspan (track * kTrackBytes, kTrackBytes), status);
@@ -263,7 +266,7 @@ public:
 
         std::iota (sectors.begin(), sectors.end(), (Byte) 0);
 
-        Measure (rig, machine.name, "Read 5.25 disk", sample.firstTrack, sample.tracks, false, [&rig, &sectors, &sample] (CassoLinkHost & host, int step)
+        Measure (rig, machine, "Read 5.25 disk", sample.firstTrack, sample.tracks, false, [&rig, &sectors, &sample] (CassoLinkHost & host, int step)
         {
             CassoLinkStatus    status;
             std::vector<Byte>  data;
@@ -292,7 +295,7 @@ public:
 
 
 
-        Measure (rig, machine.name, "Write 800K blocks", sample.firstWrite, sample.runs, true, [&blocks, &device, &sample, runBytes] (CassoLinkHost & host, int run)
+        Measure (rig, machine, "Write 800K blocks", sample.firstWrite, sample.runs, true, [&blocks, &device, &sample, runBytes] (CassoLinkHost & host, int run)
         {
             CassoLinkStatus  status;
             HRESULT          hr = host.WriteBlocks (device, (uint32_t) (kFirstWritten + run * sample.runBlocks), std::span<const Byte> (blocks).subspan (run * runBytes, runBytes), false, status);
@@ -317,7 +320,7 @@ public:
 
 
 
-        Measure (rig, machine.name, "Read 800K blocks", sample.firstRead, sample.runs, false, [&rig, &device, &sample, runBytes] (CassoLinkHost & host, int run)
+        Measure (rig, machine, "Read 800K blocks", sample.firstRead, sample.runs, false, [&rig, &device, &sample, runBytes] (CassoLinkHost & host, int run)
         {
             CassoLinkStatus    status;
             std::vector<Byte>  data;
@@ -341,7 +344,7 @@ public:
     //  The rigs are started here, so no test's time has a start in it.
     TEST_CLASS_INITIALIZE (StartRigs)
     {
-        for (const Machine & machine : { kIIe, kIIc, kIIcPlus, kGsParts })
+        for (const Machine & machine : { kIIe, kIIc, kIIcPlus, kGsParts, kGsPartsFast })
         {
             GetRig (machine, false);
             GetRig (machine, true);
@@ -355,17 +358,21 @@ public:
     TEST_METHOD (Throughput_WriteTracks_CassoApple2e)     { RunWriteTracks (kIIe); }
     TEST_METHOD (Throughput_WriteTracks_CassoApple2c)     { RunWriteTracks (kIIc); }
     TEST_METHOD (Throughput_WriteTracks_CassoApple2eGs)   { RunWriteTracks (kGsParts); }
+    TEST_METHOD (Throughput_WriteTracks_At230400)         { RunWriteTracks (kGsPartsFast); }
     TEST_METHOD (Throughput_WriteTracks_CassoApple2cPlus) { RunWriteTracks (kIIcPlus); }
     TEST_METHOD (Throughput_ReadTracks_CassoApple2e)      { RunReadTracks (kIIe); }
     TEST_METHOD (Throughput_ReadTracks_CassoApple2c)      { RunReadTracks (kIIc); }
     TEST_METHOD (Throughput_ReadTracks_CassoApple2eGs)    { RunReadTracks (kGsParts); }
+    TEST_METHOD (Throughput_ReadTracks_At230400)          { RunReadTracks (kGsPartsFast); }
     TEST_METHOD (Throughput_ReadTracks_CassoApple2cPlus)  { RunReadTracks (kIIcPlus); }
     TEST_METHOD (Throughput_WriteBlocks_CassoApple2e)     { RunWriteBlocks (kIIe); }
     TEST_METHOD (Throughput_WriteBlocks_CassoApple2c)     { RunWriteBlocks (kIIc); }
     TEST_METHOD (Throughput_WriteBlocks_CassoApple2eGs)   { RunWriteBlocks (kGsParts); }
+    TEST_METHOD (Throughput_WriteBlocks_At230400)         { RunWriteBlocks (kGsPartsFast); }
     TEST_METHOD (Throughput_WriteBlocks_CassoApple2cPlus) { RunWriteBlocks (kIIcPlus); }
     TEST_METHOD (Throughput_ReadBlocks_CassoApple2e)      { RunReadBlocks (kIIe); }
     TEST_METHOD (Throughput_ReadBlocks_CassoApple2c)      { RunReadBlocks (kIIc); }
     TEST_METHOD (Throughput_ReadBlocks_CassoApple2eGs)    { RunReadBlocks (kGsParts); }
+    TEST_METHOD (Throughput_ReadBlocks_At230400)          { RunReadBlocks (kGsPartsFast); }
     TEST_METHOD (Throughput_ReadBlocks_CassoApple2cPlus)  { RunReadBlocks (kIIcPlus); }
 };

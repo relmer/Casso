@@ -271,28 +271,29 @@ Error:
 //  program already loaded runs. A TCP line has no speed of its own; it is
 //  opened once, as the Apple end starts at the link's speed. The
 //  program is then set to the link's speed, and a serial port opened again
-//  at it.
+//  at it. A IIgs's port is then set to 230,400 baud.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT CassoLinkConnector::Connect (std::stop_token stop, DWORD openAt, DWORD tapeMs)
 {
-    HRESULT             hr       = S_OK;
-    std::vector<DWORD>  speeds   = { m_session.m_settings.baud };
+    HRESULT             hr        = S_OK;
+    std::vector<DWORD>  speeds    = { m_session.m_settings.baud };
     ComSettings         search;
-    DWORD               opened   = 0;
-    size_t              next     = 0;
-    uint64_t            deadline = 0;
-    Byte                control  = 0;
-    Byte                driveMap = 0;
-    bool                ready    = false;
-    bool                hasRules = false;
-    bool                isLost   = false;
+    DWORD               opened    = 0;
+    size_t              next      = 0;
+    uint64_t            deadline  = 0;
+    Byte                control   = 0;
+    Byte                driveMap  = 0;
+    bool                ready     = false;
+    bool                hasRules  = false;
+    bool                isLost    = false;
+    bool                isSettled = false;
     std::wstring        model;
-    HRESULT             logged   = S_OK;
-    HRESULT             columns  = S_OK;
-    HRESULT             left     = S_OK;
-    DWORD               linkBaud = m_session.m_settings.baud;
+    HRESULT             logged    = S_OK;
+    HRESULT             columns   = S_OK;
+    HRESULT             left      = S_OK;
+    DWORD               linkBaud  = m_session.m_settings.baud;
 
 
 
@@ -396,8 +397,8 @@ HRESULT CassoLinkConnector::Connect (std::stop_token stop, DWORD openAt, DWORD t
 
         hr = m_session.m_host->SetSpeed (control);
 
-        //  230,400 baud is a IIgs's port's alone; any other interface sends
-        //  a NAK for it, and the link runs at 115,200.
+        //  An interface other than a IIgs's port sends a NAK for 230,400
+        //  baud, and the link runs at 115,200.
         if (hr == S_FALSE)
         {
             linkBaud = LinkProgram::kFallbackBaud;
@@ -415,6 +416,12 @@ HRESULT CassoLinkConnector::Connect (std::stop_token stop, DWORD openAt, DWORD t
     if (m_session.m_settings.transport == LinkTransport::Serial && opened != linkBaud)
     {
         hr = OpenAtLinkSpeed (stop, hasRules, isLost, opened, linkBaud);
+        CHR (hr);
+    }
+
+    for (int attempt = 0; attempt < kFastTries && !isSettled; attempt++)
+    {
+        hr = TryFastSpeed (stop, linkBaud, isSettled);
         CHR (hr);
     }
 
@@ -520,6 +527,111 @@ HRESULT CassoLinkConnector::OpenAtLinkSpeed (std::stop_token stop, bool hasRules
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkConnector::TryFastSpeed
+//
+//  A link at 115,200 baud, the fastest speed in the settings, set to 230,400
+//  on a IIgs's port, whose 8530 is the one chip with the rate. An Apple with
+//  another serial card in that slot sends a NAK, and the link goes on at
+//  115,200.
+//
+//  A PC's port may not open at the rate, or its cable or adapter may be too
+//  slow for it, and then no Ready arrives. The link goes back to 115,200, and
+//  so does the program, once it receives a few bytes that aren't a packet. The
+//  rate is then off for the session. When the Apple's reply to the Set speed
+//  was lost, the rate stays on, and outIsSettled is false.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkConnector::TryFastSpeed (std::stop_token stop, DWORD & ioLinkBaud, bool & outIsSettled)
+{
+    static constexpr DWORD  kFastTryMs = 3000;
+    HRESULT                 hr         = S_OK;
+    HRESULT                 tried      = S_OK;
+    LinkTransport           transport  = m_session.m_settings.transport;
+    bool                    hasSpeed   = transport == LinkTransport::Serial || transport == LinkTransport::Emulated;
+    bool                    isTried    = hasSpeed && ioLinkBaud == LinkProgram::kFallbackBaud && !m_isFastSpeedOff && m_session.m_host->HasStreamRules() && m_session.m_host->GetClient().IsIIgs();
+    bool                    isLost     = false;
+    bool                    ready      = false;
+    Byte                    control    = 0;
+
+
+
+    outIsSettled = true;
+    BAIL_OUT_IF (!isTried, S_OK);
+
+    LinkProgram::GetSpeedControl (LinkProgram::kIIgsBaud, control);
+
+    hr = m_session.m_host->SetSpeed (control);
+    BAIL_OUT_IF (hr == S_FALSE, S_OK);
+
+    //  With the Acknowledge lost, the Apple can be at either speed.
+    isLost = hr == HRESULT_FROM_WIN32 (ERROR_TIMEOUT) || hr == HRESULT_FROM_WIN32 (ERROR_INVALID_DATA);
+    hr     = isLost ? S_OK : hr;
+    CHR (hr);
+
+    tried = OpenStream (LinkProgram::kIIgsBaud, stop);
+
+    if (SUCCEEDED (tried))
+    {
+        m_prompted = false;
+        tried      = AwaitProgram (stop, kFastTryMs, ready);
+    }
+
+    if (SUCCEEDED (tried) && ready)
+    {
+        ioLinkBaud = LinkProgram::kIIgsBaud;
+    }
+    else
+    {
+        m_isFastSpeedOff = !isLost;
+        outIsSettled     = !isLost;
+
+        hr = OpenStream (LinkProgram::kFallbackBaud, stop);
+        CHR (hr);
+
+        m_prompted = false;
+
+        hr = AwaitProgram (stop, m_connectTimeoutMs, ready);
+        CHR (hr);
+
+        CBREx (ready, HRESULT_FROM_WIN32 (ERROR_TIMEOUT));
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkConnector::NoteOperation
+//
+//  At 230,400 baud, a line lost before the session's first transfer ends
+//  turns the rate off for the session, as a cable can pass a short packet and
+//  not a long one. After a transfer that works, a lost line has another cause.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkConnector::NoteOperation (bool isLineLost, bool isTransfer)
+{
+    if (m_linkBaud != LinkProgram::kIIgsBaud)
+    {
+        return;
+    }
+
+    m_isFastSpeedOff    = m_isFastSpeedOff || (isLineLost && !m_isFastSpeedProven);
+    m_isFastSpeedProven = m_isFastSpeedProven || (isTransfer && !isLineLost);
 }
 
 

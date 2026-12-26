@@ -185,6 +185,7 @@
     <ClCompile Include="..\UnitTest\CassoLink\CassoLinkBootDiskTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\CassoLinkFastGuestMatrixTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\CassoLinkGuestThroughputTests.cpp" />
+    <ClCompile Include="..\UnitTest\CassoLink\CassoLinkIIgsBaudTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\CassoLinkFaultTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\CassoLinkSessionBootstrapTests.cpp" />
     <ClCompile Include="..\UnitTest\CassoLink\CassoLinkSessionDriveTests.cpp" />

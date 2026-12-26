@@ -141,6 +141,8 @@ struct VirtualTimeRig
         Medium                            medium       = Medium::Serial;
         int                               port         = VirtualTimeLine::kPort;   // the Super Serial Card's slot, or a //c's port
         int                               uthernetSlot = 3;
+        DWORD                             mostBaud     = 0;       // the fastest speed the PC's port opens at, or 0 for any
+        DWORD                             cableBaud    = 0;       // the fastest speed the cable passes, or 0 for any
         bool                              isDsrOff     = false;   // the port's DSR input reads not ready
         std::optional<CassoLinkSettings>  settings;   // the session's, in place of a serial connection on COM9
         std::vector<Byte>                 program;   // with Start::InMemory or Loaded, in place of the current program
@@ -218,13 +220,15 @@ struct VirtualTimeRig
         HayesModem       * modem      = nullptr;   // with Medium::Modem
         FakeHostNetwork  * network    = nullptr;   // with Medium::Network
         Medium             medium     = Medium::Serial;
+        DWORD              mostBaud   = 0;         // the fastest speed the PC's port opens at, or 0 for any
+        bool               hasSpeeds  = false;     // each end reads at its speed
         std::string        connectedTo;
         uint16_t           listenPort = 0;
 
         HRESULT   ListComPorts (std::vector<std::wstring> & outPorts) override  { outPorts = { L"COM9" }; return S_OK; }
         uint64_t  GetTickMs    () override                                      { return line->GetTickMs(); }
 
-        HRESULT  OpenComPort (const std::wstring &, const ComSettings &, std::unique_ptr<IByteStream> & outStream) override
+        HRESULT  OpenComPort (const std::wstring &, const ComSettings & settings, std::unique_ptr<IByteStream> & outStream) override
         {
             HRESULT  hr      = S_OK;
             auto     shared  = std::make_unique<Shared>();
@@ -233,6 +237,12 @@ struct VirtualTimeRig
 
 
             CBREx (isCable, HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND));
+            CBREx (mostBaud == 0 || settings.baud <= mostBaud, E_INVALIDARG);
+
+            if (hasSpeeds)
+            {
+                line->OpenAt (settings.baud);
+            }
 
             shared->line = line;
             outStream    = std::move (shared);
@@ -999,13 +1009,17 @@ private:
     //  The factory's line, and what is at the other end of it.
     void  ConnectStreams()
     {
-        streams.line    = &line;
-        streams.machine = &machine;
-        streams.medium  = options.medium;
-        streams.modem   = options.medium == Medium::Modem   ? &modem   : nullptr;
-        streams.network = options.medium == Medium::Network ? &network : nullptr;
-        modem.line      = line.GetEnd();
-        sink.line       = &line;
+        streams.line      = &line;
+        streams.machine   = &machine;
+        streams.medium    = options.medium;
+        streams.mostBaud  = options.mostBaud;
+        streams.hasSpeeds = IsGs();
+        streams.modem     = options.medium == Medium::Modem   ? &modem   : nullptr;
+        streams.network   = options.medium == Medium::Network ? &network : nullptr;
+        modem.line        = line.GetEnd();
+        sink.line         = &line;
+
+        line.SetCableBaud (options.cableBaud);
     }
 
     int  GetLinePort() const

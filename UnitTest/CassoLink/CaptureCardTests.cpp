@@ -171,8 +171,8 @@ public:
     //  loads a module again only for another id or version.
     TEST_METHOD (TheBuildWithNoCard_IsUnchanged)
     {
-        static constexpr Word      kHashedVersion = 130;
-        static constexpr uint64_t  kHash          = 0xB02E9B505A066783;
+        static constexpr Word      kHashedVersion = 131;
+        static constexpr uint64_t  kHash          = 0x721D225765243C66;
 
         std::vector<Byte>  module;
         uint64_t           hash   = 14695981039346656037ull;

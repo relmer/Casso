@@ -78,6 +78,9 @@ HRESULT CassoLinkSession::Start (const CassoLinkSettings & settings)
     m_settings           = settings;
     m_connector.m_port   = TextEncoding::NarrowToWide (settings.port);
 
+    m_connector.m_isFastSpeedOff    = false;
+    m_connector.m_isFastSpeedProven = false;
+
     m_virtualDrives.SetImage (1, TextEncoding::WideToNarrow (settings.virtualDrives.drive1));
     m_virtualDrives.SetImage (2, TextEncoding::WideToNarrow (settings.virtualDrives.drive2));
     m_stopping           = false;
@@ -1062,6 +1065,7 @@ void CassoLinkSession::Run (std::stop_token stop)
         //  A failure after which the stream is closed, such as an unplugged
         //  USB adapter, is a lost line whatever its code.
         lost = IsLineLost (hr) || (FAILED (hr) && !m_connector.IsLineOpen());
+        m_connector.NoteOperation (lost, operation->kind != LinkOperationKind::Enumerate && operation->kind != LinkOperationKind::CheckLinkDisk);
 
         if (!lost && operation->kind != LinkOperationKind::Enumerate && operation->kind != LinkOperationKind::CheckLinkDisk)
         {
