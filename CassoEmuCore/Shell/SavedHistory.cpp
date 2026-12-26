@@ -105,7 +105,8 @@ HRESULT SavedHistory::WriteBody (
     {
         for (size_t i = 0; i < segment.infos.size(); i++)
         {
-            WriteInfo (segment.infos[i], body);
+            WriteInfo      (segment.infos[i], body);
+            WriteDiskFiles (segment.infos[i], body);
             body.WriteUInt64 (segment.offsets[i]);
         }
     }
@@ -408,6 +409,10 @@ HRESULT SavedHistory::ReadKeyframes (
         for (size_t i = 0; i < segment.infos.size(); i++)
         {
             ReadInfo (reader, segment.infos[i]);
+
+            hr = ReadDiskFiles (reader, segment.infos[i]);
+            CHR (hr);
+
             reader.ReadUInt64 (offset);
 
             segment.offsets[i] = static_cast<size_t> (offset);
@@ -1040,6 +1045,96 @@ void SavedHistory::ReadInfo (
     reader.ReadBool   (outInfo.isBoundary);
     reader.ReadBool   (outInfo.isLiveEnd);
     reader.ReadBool   (outInfo.hasGapBefore);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SavedHistory::WriteDiskFiles
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SavedHistory::WriteDiskFiles (
+    const KeyframeInfo  & info,
+    StateWriter         & writer)
+{
+    writer.WriteBool (info.diskFiles != nullptr);
+
+    if (info.diskFiles != nullptr)
+    {
+        writer.WriteUInt32 (static_cast<uint32_t> (info.diskFiles->size()));
+
+        for (const DiskFilePath & file : *info.diskFiles)
+        {
+            writer.WriteByte   (static_cast<Byte> (file.kind));
+            writer.WriteByte   (static_cast<Byte> (file.slot));
+            writer.WriteByte   (static_cast<Byte> (file.drive));
+            writer.WriteUInt32 (static_cast<uint32_t> (file.path.size()));
+            writer.WriteBytes  (reinterpret_cast<const Byte *> (file.path.data()), file.path.size());
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SavedHistory::ReadDiskFiles
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT SavedHistory::ReadDiskFiles (
+    StateReader   & reader,
+    KeyframeInfo  & outInfo)
+{
+    constexpr uint32_t  kMostPathBytes = MAX_PATH * 4;
+    HRESULT             hr             = S_OK;
+    bool                hasFiles       = false;
+    bool                isValid        = false;
+    uint32_t            count          = 0;
+    uint32_t            length         = 0;
+    Byte                kind           = 0;
+    Byte                slot           = 0;
+    Byte                drive          = 0;
+    DiskFilePaths       files;
+
+
+
+    reader.ReadBool (hasFiles);
+    BAIL_OUT_IF (!hasFiles, reader.GetResult());
+
+    reader.ReadUInt32 (count);
+
+    for (uint32_t i = 0; i < count; i++)
+    {
+        reader.ReadByte   (kind);
+        reader.ReadByte   (slot);
+        reader.ReadByte   (drive);
+        reader.ReadUInt32 (length);
+
+        hr = reader.GetResult();
+        CHR (hr);
+
+        isValid = kind <= static_cast<Byte> (DiskFileDrive::HardDisk) && length <= kMostPathBytes;
+        CBREx (isValid, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+        DiskFilePath  & file = files.emplace_back (static_cast<DiskFileDrive> (kind), slot, drive, std::string (length, '\0'));
+
+        reader.ReadBytes (reinterpret_cast<Byte *> (file.path.data()), length);
+    }
+
+    hr = reader.GetResult();
+    CHR (hr);
+
+    outInfo.diskFiles = std::make_shared<const DiskFilePaths> (std::move (files));
+
+Error:
+    return hr;
 }
 
 

@@ -433,6 +433,37 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Sony35WozDisk::UseFile
+//
+//  The first path stays first, since every keyframe of the disk has it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Sony35WozDisk::UseFile (const std::string & path)
+{
+    bool  isListed = std::ranges::contains (m_formerPaths, m_path);
+
+
+
+    if (path != m_path)
+    {
+        if (!isListed)
+        {
+            m_formerPaths.push_back (m_path);
+        }
+
+        m_path = path;
+    }
+
+    ForgetFile();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Sony35WozDisk::ReturnSavedToFile
 //
 //  With the file as it was at the save and nothing unflushed, the file isn't

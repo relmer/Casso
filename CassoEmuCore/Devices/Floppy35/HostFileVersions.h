@@ -34,7 +34,14 @@ public:
     //  changed it while the drive had it.
     void      Close     (IDiskFileIo & fileIo, const std::string & path, bool hasChanged);
 
+    //  A drive released the file, which can have the contents of another disk
+    //  from now on, so no earlier version is current.
+    void      Leave     (IDiskFileIo & fileIo, const std::string & path, bool hasChanged);
+
     bool      IsCurrent (IDiskFileIo & fileIo, const std::string & path, uint64_t version);
+
+    //  Whether another program changed the file after `version`.
+    bool      IsChangedSince (IDiskFileIo & fileIo, const std::string & path, uint64_t version);
 
     //  Whether the file changed or went since Casso last opened or released it.
     bool      IsChanged (IDiskFileIo & fileIo, const std::string & path) const;
@@ -43,7 +50,8 @@ private:
     struct File
     {
         FileStamp  stamp;
-        uint64_t   version = 0;
+        uint64_t   version        = 0;
+        uint64_t   outsideVersion = 0;   // the last one that another program made
     };
 
     //  The path of the file on the host, for an image inside another file too,

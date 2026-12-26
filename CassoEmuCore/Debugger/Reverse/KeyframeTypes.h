@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Debugger/Reverse/InputJournal.h"
+#include "Devices/Disk/DiskFilePath.h"
 #include "Devices/Disk/SavedImageHistory.h"
 
 
@@ -91,6 +92,9 @@ struct KeyframeInfo
     bool             isLiveEnd    = false;  // taken where the machine left live for history: a branch switch loads it
     bool             hasGapBefore = false;  // recording paused between gapStart and this keyframe
     StretchActivity  activity;              // in the stretch since the keyframe before
+
+    //  Of a live end: the file each disk was on, which isn't part of the state.
+    std::shared_ptr<const DiskFilePaths>  diskFiles;
 };
 
 

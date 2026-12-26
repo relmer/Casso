@@ -410,6 +410,81 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockDeviceMedia::ReturnToBranchFile
+//
+//  Media in memory since its file changed or didn't open stays there: that was
+//  reported, and the user picks where it goes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BlockDeviceMedia::ReturnToBranchFile (IDiskFileIo & fileIo, const std::string & path, const WriteProtectInfo & hostProtect, bool & outIsMoved)
+{
+    HRESULT  hr       = S_OK;
+    bool     isPicked = m_isUnsaved && !IsOlderThanFile() && path == m_path;
+
+
+
+    outIsMoved = false;
+
+    BAIL_OUT_IF (!IsAttached() || IsKeptInMemory() || isPicked, S_OK);
+
+    hr = MoveToMemory (fileIo);
+    CHR (hr);
+
+    UseFile (path);
+
+    hr         = ReturnSavedToFile (fileIo, hostProtect, true);
+    outIsMoved = FAILED (hr);
+
+    if (hr == STG_E_NOTCURRENT)
+    {
+        m_reason = ImageMoveReason::FileNewer;
+    }
+
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockDeviceMedia::UseFile
+//
+//  The first path stays first, since every keyframe of the media has it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockDeviceMedia::UseFile (const std::string & path)
+{
+    bool  isListed = std::ranges::contains (m_formerPaths, m_path);
+
+
+
+    if (path != m_path)
+    {
+        if (!isListed)
+        {
+            m_formerPaths.push_back (m_path);
+        }
+
+        m_path       = path;
+        m_fileSeries = MakeFirstVersion();
+    }
+
+    ForgetFile();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockDeviceMedia::PutOnFile
 //
 //  Only the blocks that differ are written, each one once. After an

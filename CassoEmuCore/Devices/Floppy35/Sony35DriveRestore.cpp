@@ -386,6 +386,80 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Sony35Drive::ReturnToBranchFile
+//
+//  A disk in memory since its file changed or didn't open stays there: that
+//  was reported, and the user picks where it goes. ReturnToFile saves a disk
+//  from history whose file another program changed since. The tracks that weren't
+//  flushed at the live end go to the disk for the comparison, and are unflushed
+//  again after it, as in SaveToFile, so the drive's state is the live end's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35Drive::ReturnToBranchFile (IDiskFileIo & fileIo, const std::string & path, const WriteProtectInfo & hostProtect, bool & outIsMoved)
+{
+    HRESULT        hr       = S_OK;
+    HRESULT        hrMove   = S_OK;
+    bool           isKept   = HasDisk() && m_keptIds.contains (m_mediaId);
+    bool           isPicked = HasDisk() && m_disk->IsInMemory() && m_mediaId == m_unsavedId && !IsOlderThanFile() && path == GetImagePath();
+    bool           isPast   = HasDisk() && m_disk->IsInMemory() && m_mediaId != m_offFileId && path == GetImagePath();
+    bool           hasDirty = !m_dirty.empty();
+    std::set<int>  dirty    = m_dirty;
+    StateWriter    before;
+
+
+
+    outIsMoved = false;
+
+    BAIL_OUT_IF (!HasDisk() || isKept || isPicked, S_OK);
+    BAIL_OUT_IF (isPast && m_fileVersions->IsChangedSince (fileIo, path, m_fileVersion), S_OK);
+
+    if (hasDirty)
+    {
+        before.SetKeyframe (true);
+
+        hr = m_disk->SaveState (before);
+        CHR (hr);
+    }
+
+    hr = MoveToMemory (fileIo);
+    CHR (hr);
+
+    m_disk->UseFile (path);
+
+    hrMove     = ReturnSavedToFile (fileIo, hostProtect, true);
+    outIsMoved = FAILED (hrMove);
+
+    if (hrMove == STG_E_NOTCURRENT)
+    {
+        m_reason = ImageMoveReason::FileNewer;
+    }
+
+    if (hasDirty)
+    {
+        StateReader  reader (before.GetBytes());
+
+
+
+        hr = m_disk->LoadState (reader);
+        CHRA (hr);
+
+        m_dirty = std::move (dirty);
+    }
+
+    hr = hrMove;
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Sony35Drive::SaveBesideFile
 //
 //  A block image is saved in ProDOS order.
@@ -446,13 +520,14 @@ Error:
 
 HRESULT Sony35Drive::SaveToFile (IDiskFileIo & fileIo, const std::string & path, std::wstring & outError)
 {
-    HRESULT        hr       = S_OK;
-    HRESULT        hrSave   = S_OK;
-    bool           hasDisk  = HasDisk();
-    bool           isOnFile = hasDisk && !m_disk->IsInMemory();
-    bool           hasDirty = !m_dirty.empty();
-    std::string    oldPath  = GetImagePath();
-    std::set<int>  dirty    = m_dirty;
+    HRESULT        hr         = S_OK;
+    HRESULT        hrSave     = S_OK;
+    bool           hasDisk    = HasDisk();
+    bool           isOnFile   = hasDisk && !m_disk->IsInMemory();
+    bool           hasChanged = isOnFile && m_disk->HasChangedOnHost();
+    bool           hasDirty   = !m_dirty.empty();
+    std::string    oldPath    = GetImagePath();
+    std::set<int>  dirty      = m_dirty;
     StateWriter    before;
 
 
@@ -493,7 +568,7 @@ HRESULT Sony35Drive::SaveToFile (IDiskFileIo & fileIo, const std::string & path,
 
     if (isOnFile)
     {
-        m_fileVersions->Close (fileIo, oldPath, true);
+        m_fileVersions->Leave (fileIo, oldPath, hasChanged);
     }
 
     ClearUnsaved();
@@ -563,20 +638,23 @@ Error:
 
 HRESULT Sony35Drive::MoveToMemory (IDiskFileIo & fileIo)
 {
-    HRESULT      hr        = S_OK;
-    bool         hasDisk   = HasDisk();
-    bool         hasWrites = HasPendingWrites();
-    std::string  path      = GetImagePath();
+    HRESULT      hr         = S_OK;
+    bool         hasDisk    = HasDisk();
+    bool         hasWrites  = HasPendingWrites();
+    bool         hasChanged = false;
+    std::string  path       = GetImagePath();
 
 
 
     CBREx (hasDisk, HRESULT_FROM_WIN32 (ERROR_NOT_READY));
     BAIL_OUT_IF (m_disk->IsInMemory(), S_OK);
 
+    hasChanged = m_disk->HasChangedOnHost();
+
     hr = m_disk->MoveToMemory (fileIo);
     CHR (hr);
 
-    m_fileVersions->Close (fileIo, path, true);
+    m_fileVersions->Leave (fileIo, path, hasChanged);
     m_offFileId = m_mediaId;
 
     SetUnsaved (hasWrites, ImageMoveReason::FileChanged);

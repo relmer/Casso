@@ -25,7 +25,8 @@ uint64_t HostFileVersions::Open (IDiskFileIo & fileIo, const std::string & path)
     if (isNew || file.stamp.sizeBytes != now.sizeBytes || file.stamp.modifiedUnix != now.modifiedUnix)
     {
         file.version++;
-        file.stamp = now;
+        file.stamp          = now;
+        file.outsideVersion = isNew ? 0 : file.version;
     }
 
     return file.version;
@@ -52,6 +53,27 @@ void HostFileVersions::Close (IDiskFileIo & fileIo, const std::string & path, bo
     if (hasChanged)
     {
         file.version++;
+        file.outsideVersion = file.version;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HostFileVersions::Leave
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HostFileVersions::Leave (IDiskFileIo & fileIo, const std::string & path, bool hasChanged)
+{
+    Close (fileIo, path, hasChanged);
+
+    if (!hasChanged)
+    {
+        m_files[GetHostPath (path)].version++;
     }
 }
 
@@ -68,6 +90,23 @@ void HostFileVersions::Close (IDiskFileIo & fileIo, const std::string & path, bo
 bool HostFileVersions::IsCurrent (IDiskFileIo & fileIo, const std::string & path, uint64_t version)
 {
     return Open (fileIo, path) == version;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HostFileVersions::IsChangedSince
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool HostFileVersions::IsChangedSince (IDiskFileIo & fileIo, const std::string & path, uint64_t version)
+{
+    (void) Open (fileIo, path);
+
+    return m_files[GetHostPath (path)].outsideVersion > version;
 }
 
 

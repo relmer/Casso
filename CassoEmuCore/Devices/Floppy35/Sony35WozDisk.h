@@ -57,6 +57,7 @@ public:
     void                              SetFormerPaths   (const std::vector<std::string> & paths) override { m_formerPaths = paths; }
     HRESULT                           MoveToMemory     (IDiskFileIo & fileIo) override;
     void                              ForgetFile       () override { m_savedIdentity = {}; }
+    void                              UseFile          (const std::string & path) override;
     bool                              HasPendingWrites () const override { return m_hasUnwrittenTracks; }
     bool                              HasChangedOnHost () override;
 

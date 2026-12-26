@@ -164,6 +164,15 @@ public:
     //  another reason stays there.
     virtual HRESULT  LeaveNewerFile    (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool & outIsMoved) = 0;
 
+    //  For a switch to another branch of history: the disk goes to the file at
+    //  `path`, if that file has the disk's contents. If it doesn't, this is
+    //  LeaveNewerFile. The file the disk was on isn't written.
+    virtual HRESULT  ReturnToBranchFile (IDiskFileIo & fileIo, const std::string & path, const WriteProtectInfo & hostProtect, bool & outIsMoved) = 0;
+
+    //  Whether the disk is in memory because its file has later changes from
+    //  the machine's history.
+    virtual bool     IsOlderThanFile   () const = 0;
+
     //  A disk in memory saved to a new file beside its file, which its writes
     //  go to from then on.
     virtual HRESULT  SaveBesideFile    (IDiskFileIo & fileIo, std::string & outNewPath) = 0;

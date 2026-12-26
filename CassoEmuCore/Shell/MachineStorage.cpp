@@ -1681,6 +1681,9 @@ void MachineStorage::StopImageHistory()
 //  5.25-inch disks. A disk that is only in memory on a temporary machine, and
 //  that the guest hasn't written to, isn't unsaved: the state file has it.
 //
+//  A disk that is in memory since a fork goes to a new file here, so the branch
+//  has a file of its latest version.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineStorage::FlushBeforeHistory()
@@ -1689,11 +1692,28 @@ void MachineStorage::FlushBeforeHistory()
 
     VisitImageDrives ([this] (ISavedImageDrive & drive, bool isHardDisk, int slot, int index)
     {
-        HRESULT  hrDisk = drive.HasImage() ? drive.Flush() : S_OK;
+        HRESULT          hrDisk = S_OK;
+        std::string      path   = drive.GetImagePath();
+        std::string      newPath;
+        ImageMoveReason  reason = ImageMoveReason::FileNewer;
 
 
+
+        if (drive.HasImage() && drive.IsOlderThanFile())
+        {
+            hrDisk = drive.FlushOrSaveBeside (GetBlockMediaFileIo(), ImageFlush::Whole, newPath, reason);
+        }
+        else if (drive.HasImage())
+        {
+            hrDisk = drive.Flush();
+        }
 
         IGNORE_RETURN_VALUE (hrDisk, S_OK);
+
+        if (!newPath.empty())
+        {
+            ReportMovedImage (isHardDisk, slot, index, path, newPath, reason, true);
+        }
 
         if (drive.HasImage() && (drive.IsFlushedToNewFile (ImageFlush::Whole) || drive.HasPendingWrites()))
         {
@@ -1808,28 +1828,150 @@ bool MachineStorage::LeaveNewerFiles (HistoryEnd end)
 
             hr = drive.LeaveNewerFile (GetBlockMediaFileIo(), ProbeBlockMedia (image.path), isMoved);
 
-            image.file       = (hr == STG_E_NOTCURRENT) ? RestoredImageFile::FileNewer : RestoredImageFile::Unavailable;
-            image.isInMemory = drive.IsInMemory();
         }
 
         if (isMoved)
         {
             isAny = true;
 
-            m_discardedPaths.erase (image.path);
-
-            if (!image.isCut)
-            {
-                m_discardedPaths.insert (image.path);
-            }
-
-            ReportImage (image);
+            ReportOlderDisk (drive, image, hr);
         }
     });
 
     SaveOrReportLostWrites (end);
 
     return isAny;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::ReportOlderDisk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::ReportOlderDisk (const ISavedImageDrive & drive, RestoredImage & image, HRESULT hr)
+{
+    image.file       = (hr == STG_E_NOTCURRENT) ? RestoredImageFile::FileNewer : RestoredImageFile::Unavailable;
+    image.isInMemory = drive.IsInMemory();
+
+    m_discardedPaths.erase (image.path);
+
+    if (!image.isCut)
+    {
+        m_discardedPaths.insert (image.path);
+    }
+
+    ReportImage (image);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::GetImagePaths
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::GetImagePaths (DiskFilePaths & outFiles)
+{
+    VisitImageDrives ([&outFiles] (ISavedImageDrive & drive, bool isHardDisk, int slot, int index)
+    {
+        if (drive.HasImage())
+        {
+            outFiles.push_back ({ isHardDisk ? DiskFileDrive::HardDisk : DiskFileDrive::Floppy35, slot, index, drive.GetImagePath() });
+        }
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::PutImagesOnBranchFiles
+//
+//  Two drives can have each other's files, so every disk that goes to another
+//  file is moved to memory first. A disk with no file in the list stays on its
+//  file if the contents match. ReturnImagesToFiles saves and reports a disk
+//  whose file another program changed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::PutImagesOnBranchFiles (const DiskFilePaths & files)
+{
+    auto  getPath = [&files] (const ISavedImageDrive & drive, bool isHardDisk, int slot, int index)
+    {
+        DiskFileDrive  kind  = isHardDisk ? DiskFileDrive::HardDisk : DiskFileDrive::Floppy35;
+        auto           found = std::ranges::find_if (files, [kind, slot, index] (const DiskFilePath & file) { return file.kind == kind && file.slot == slot && file.drive == index; });
+
+        return (found != files.end()) ? found->path : drive.GetImagePath();
+    };
+
+
+
+    VisitHardDisks  ([] (BlockDeviceMedia & media, int, int) { media.ReleaseRetainedFiles(); });
+    VisitFloppies35 ([] (Sony35Drive & drive, int, int)      { drive.ReleaseReplacedFiles(); });
+
+    VisitImageDrives ([this, &getPath] (ISavedImageDrive & drive, bool isHardDisk, int slot, int index)
+    {
+        HRESULT  hr = S_OK;
+
+
+
+        if (drive.HasImage() && getPath (drive, isHardDisk, slot, index) != drive.GetImagePath())
+        {
+            hr = drive.MoveToMemory (GetBlockMediaFileIo());
+            IGNORE_RETURN_VALUE (hr, S_OK);
+        }
+    });
+
+    VisitImageDrives ([this, &getPath] (ISavedImageDrive & drive, bool isHardDisk, int slot, int index)
+    {
+        HRESULT        hr          = S_OK;
+        std::string    oldPath     = drive.GetImagePath();
+        std::string    path        = getPath (drive, isHardDisk, slot, index);
+        bool           isSamePath  = path == oldPath;
+        bool           isReported  = drive.IsInMemory() && (!isSamePath || drive.IsOlderThanFile());
+        bool           isMoved     = false;
+        RestoredImage  image;
+
+
+
+        if (!drive.HasImage() || (isSamePath && drive.IsInMemory() && IsChangedOutside (isHardDisk, path)))
+        {
+            return;
+        }
+
+        hr = drive.ReturnToBranchFile (GetBlockMediaFileIo(), path, ProbeBlockMedia (path), isMoved);
+
+        image.isHardDisk = isHardDisk;
+        image.slot       = slot;
+        image.drive      = index;
+        image.found      = ChangeFound::WhileRunning;
+        image.isCut      = false;
+
+        if (isMoved)
+        {
+            image.path = path;
+            ReportOlderDisk (drive, image, hr);
+        }
+        else if (SUCCEEDED (hr) && isReported && !drive.IsInMemory())
+        {
+            image.path    = oldPath;
+            image.newPath = path;
+            image.file    = RestoredImageFile::BranchFile;
+            ReportImage (image);
+        }
+    });
+
+    MatchHardDiskImages();
 }
 
 

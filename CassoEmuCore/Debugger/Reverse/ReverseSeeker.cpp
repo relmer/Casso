@@ -822,6 +822,8 @@ HRESULT ReverseSeeker::SaveLiveEnd()
     hr = m_keyframes.WaitForPending();
     CHR (hr);
 
+    NoteDiskFiles();
+
 Error:
     if (FAILED (hr) && isEdited)
     {
@@ -926,6 +928,60 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ReverseSeeker::NoteDiskFiles
+//
+//  The files that the disks are on, with the keyframe at the live end, once the
+//  disks are saved.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ReverseSeeker::NoteDiskFiles()
+{
+    size_t         count = m_keyframes.GetArena().GetCount();
+    DiskFilePaths  files;
+
+
+
+    if (count > 0 && m_keyframes.GetArena().GetInfo (count - 1).isLiveEnd)
+    {
+        m_machine.GetStorage().GetImagePaths (files);
+        m_keyframes.SetNewestDiskFiles (std::move (files));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReverseSeeker::UseBranchFiles
+//
+//  Each disk goes back on the file that its branch was left with. A disk that
+//  differs from that file isn't written to it, so no branch's save replaces
+//  another's. The machine isn't live yet, and a media change made here isn't
+//  one that the history has.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ReverseSeeker::UseBranchFiles()
+{
+    std::shared_ptr<const DiskFilePaths>  files = m_keyframes.GetArena().GetInfo (m_keyframes.GetArena().GetCount() - 1).diskFiles;
+
+
+
+    m_machine.GetDiskStore().SetReplaying (true);
+    m_machine.GetDiskStore().SetFlushHold (false);
+
+    m_machine.GetStorage().PutImagesOnBranchFiles ((files != nullptr) ? *files : DiskFilePaths());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ReverseSeeker::SwitchBranch
 //
 //  The branch of history becomes the active path, and the machine loads its
@@ -933,7 +989,8 @@ Error:
 //  live end are saved first, with a pending edit and a pause gap, so a switch
 //  back loads it too. The save writes a disk that the branch switched to
 //  doesn't have. The host connections are brought in step with the loaded live
-//  end, since they are those of the path left. A switch to a branch dropped
+//  end, since they are those of the path left. The disks go back on the files
+//  that the branch was left with. A switch to a branch dropped
 //  since its row was drawn, or dropped to make room for the live end's
 //  keyframe, does nothing.
 //
@@ -973,6 +1030,7 @@ HRESULT ReverseSeeker::SwitchBranch (
 
     (void) m_machine.GetHostInput().ResyncConnections (m_machine.GetHostInput().GetJournal().GetEndIndex());
 
+    UseBranchFiles();
     BecomeLive();
 
     FillResult (m_machine, result);

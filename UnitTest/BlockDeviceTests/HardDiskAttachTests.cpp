@@ -1449,7 +1449,8 @@ public:
 
 
     //  THE SAME IMAGE ATTACHED ON BOTH BRANCHES is two images in history: each
-    //  branch has the blocks written there.
+    //  branch has the blocks written there, in a file that the other branch's
+    //  saves don't go to.
     TEST_METHOD (History_OneImageAttachedOnTwoBranchesIsTwo)
     {
         FakeDiskFileIo     io;
@@ -1461,6 +1462,9 @@ public:
         std::vector<Byte>  first    (512, kLaterMark);
         std::vector<Byte>  second   (512, kAfterMark);
         std::vector<Byte>  block    (512, 0);
+        std::string        firstPath;
+
+        std::vector<MachineStorage::UnsavedImage>  unsaved;
 
 
 
@@ -1503,11 +1507,22 @@ public:
         {
             SwitchToOtherBranch (controller);
 
-            Assert::AreEqual (std::string (kNewPath), Target (machine).GetMedia().GetPath());
             AssertSucceeded  (Target (machine).GetMedia().ReadBlock (kLaterBlock, block));
             Assert::AreEqual (mark, block[0], L"the branch's block");
-            AssertSucceeded  (Target (machine).GetMedia().Flush(), L"Flush");
-            Assert::AreEqual (mark, io.files[kNewPath][kLaterBlock * 512], L"in the file too");
+            AssertSucceeded  (machine.GetStorage().FlushImages (ImageFlush::Whole, unsaved), L"FlushImages");
+            Assert::AreEqual (mark, io.files[Target (machine).GetMedia().GetPath()][kLaterBlock * 512], L"in the file too");
+            Assert::AreEqual (kAfterMark, io.files[kNewPath][kLaterBlock * 512], L"the second branch's file");
+
+            if (mark == kAfterMark)
+            {
+                Assert::AreEqual (std::string (kNewPath), Target (machine).GetMedia().GetPath());
+            }
+            else
+            {
+                Assert::AreNotEqual (std::string (kNewPath), Target (machine).GetMedia().GetPath(), L"the first branch has another file");
+                Assert::IsTrue      (firstPath.empty() || firstPath == Target (machine).GetMedia().GetPath(), L"the same file at each switch");
+                firstPath = Target (machine).GetMedia().GetPath();
+            }
         }
     }
 

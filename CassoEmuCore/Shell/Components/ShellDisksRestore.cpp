@@ -129,6 +129,10 @@ void ShellDisks::ReportImage (const RestoredImage & image)
     {
         m_shell.m_chrome->PostNotice (FormatMoved (image));
     }
+    else if (image.file == RestoredImageFile::FileNewer && !image.newPath.empty())
+    {
+        m_shell.m_chrome->PostNotice (FormatMoved (image));
+    }
     else if (image.file == RestoredImageFile::FileNewer)
     {
         ReportImageInMemory (image.isHardDisk, image.slot, image.drive, image.path, true, image.isCut);

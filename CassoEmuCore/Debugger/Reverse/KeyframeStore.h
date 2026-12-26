@@ -112,6 +112,7 @@ public:
     void      MarkNewestGap     (uint64_t gapStart);
     void      SetNewestActivity (const StretchActivity & activity) { m_arena.GetNewestInfo().activity = activity; }
     void      MarkNewestLiveEnd ()                                 { m_arena.GetNewestInfo().isLiveEnd = true; }
+    void      SetNewestDiskFiles(DiskFilePaths && files)           { m_arena.GetNewestInfo().diskFiles = std::make_shared<const DiskFilePaths> (std::move (files)); }
 
     //  Branches: a fork at position, with the journal's records from
     //  journalIndex on and the history cycle there; a switch to a branch,

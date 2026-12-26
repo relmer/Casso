@@ -4,6 +4,7 @@
 
 #include "Devices/BlockDevice/IReplayMedia.h"
 #include "Devices/Disk/IDiskImage.h"
+#include "Devices/Disk/DiskFilePath.h"
 #include "Devices/Disk/ISavedImageDrive.h"
 #include "Shell/FloppyMedium.h"
 #include "Shell/MachineRomIdentity.h"
@@ -271,6 +272,13 @@ public:
     //  lost. True when a disk differs from its file.
     bool     LeaveNewerFiles           (HistoryEnd end);
 
+    //  The file each hard disk and 3.5-inch disk is on, for the live end of a
+    //  branch of history. After a switch to the branch, PutImagesOnBranchFiles
+    //  puts each disk back on that file. When the file has other contents, the
+    //  disk is moved to memory and reported.
+    void     GetImagePaths             (DiskFilePaths & outFiles);
+    void     PutImagesOnBranchFiles    (const DiskFilePaths & files);
+
     //  The report of lost writes for a 5.25-inch disk, from the disk store.
     void     ReportLostWrite           (int slot, int drive, const std::string & path, const std::vector<Byte> & bytes, bool isWoz);
 
@@ -384,6 +392,10 @@ private:
     void      ReturnFloppies35ToFiles ();
     bool      IsChangedOutside        (bool isHardDisk, const std::string & path);
     void      SaveOrReportLostWrites  (HistoryEnd end);
+
+    //  Reports a disk that LeaveNewerFile or ReturnToBranchFile moved to memory.
+    //  `hr` is the result of that call.
+    void      ReportOlderDisk         (const ISavedImageDrive & drive, RestoredImage & image, HRESULT hr);
     HRESULT   SaveDiskFromLive        (const UnsavedImage & disk, const std::string & chosen, std::string & outNewPath, std::wstring & outError);
     uint64_t  AddLostDisk             (const UnsavedImage & disk);
     void      NoteUnsavedAtLive       (ISavedImageDrive & drive, bool isHardDisk, int slot, int index);

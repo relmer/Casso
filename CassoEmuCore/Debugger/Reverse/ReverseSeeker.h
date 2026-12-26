@@ -107,6 +107,8 @@ private:
     void     MarkReplaying     ();
     HRESULT  SaveLiveEnd       ();
     HRESULT  CaptureLiveEnd    ();
+    void     NoteDiskFiles     ();
+    void     UseBranchFiles    ();
 
     MachineHost          & m_machine;
     KeyframeStore        & m_keyframes;

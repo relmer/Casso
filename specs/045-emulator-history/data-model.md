@@ -20,6 +20,7 @@ One whole-machine snapshot, packed in the arena.
 | `isWhole`, `isBoundary` | `bool` | Whole or a difference against its group's whole snapshot; loaded by a replay rather than compared |
 | `offset` | `size_t` | Where its packed bytes start in the arena |
 | **new** `isLiveEnd` | `bool` | Captured where the machine moved from live into history; a branch switch loads it |
+| **new** `diskFiles` | `shared_ptr<const DiskFilePaths>` | Of a live end only: the file in each drive (R-011); not part of the state |
 
 **Rule**: a difference keyframe and its group's whole snapshot may be in different segments, as long as the whole snapshot is on the path from the root to the difference.
 
@@ -37,7 +38,6 @@ A run of keyframes and the journal records between them; the store's tree.
 | `firstJournalIndex` | `size_t` | The absolute index of its first record |
 | `leftAtWallTime` | `uint64_t` | Host time when the user left it; zero while on the active path |
 | `liveEnd` | position and cycle | The newest moment of the branch that ends in it |
-| `diskVersions` | list of `BranchDiskVersion` | After 041: disks that left a bay on it after the fork (R-011) |
 
 **Rules**:
 
@@ -96,15 +96,15 @@ What a strip source returns from `GetMarks` (R-009).
 
 `InputKind::StateLoad`: a state file without history was loaded at this position (FR-025). The load is a boundary keyframe after it, as a mount is.
 
-## Branch disk version (new, after 041: `BranchDiskVersion`)
+## Disk file path (new: `DiskFilePath`)
 
 | Field | Type | Notes |
 |---|---|---|
-| `mediaId` | `uint64_t` | The disk, as `DiskImageStore::GetMediaId` reports it |
-| `packedImage` | `vector<Byte>` | Its image when it left the bay, packed with `SnapshotCompressor`; counted against the budget |
-| `checksum` | `uint64_t` | Of the unpacked image, for the comparison at a switch |
+| `kind` | `DiskFileDrive` | 5.25-inch, 3.5-inch or hard disk |
+| `slot`, `drive` | `int` | The drive |
+| `path` | `string` | The image file in it when the user left the branch; in a saved history, at most `MAX_PATH * 4` bytes |
 
-**Rule** (FR-018, FR-021, SC-005): after a fork or a switch, every disk touched after the fork on either path is compared by checksum between the old and new active versions, and each that differs is written through the store's commit.
+**Rule** (FR-018, SC-005): at a switch each disk is compared with the file at its branch's path. The disk is put on the file when the contents match. When they don't, the disk is in memory and its next save goes to a new file.
 
 ## History settings (new: `HistorySettings` in `GlobalUserPrefs`)
 

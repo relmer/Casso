@@ -3423,6 +3423,7 @@
     <ClInclude Include="Devices\Disk\PackedImage.h" />
     <ClInclude Include="Devices\Disk\PreservedCopy.h" />
     <ClInclude Include="Devices\Disk\SavedImage.h" />
+    <ClInclude Include="Devices\Disk\DiskFilePath.h" />
     <ClInclude Include="Devices\Disk\SavedImageHistory.h" />
     <ClInclude Include="Devices\Disk\Win32ImageWatcher.h" />
     <ClInclude Include="Seams\IIntentChannel.h" />

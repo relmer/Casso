@@ -245,6 +245,8 @@ public:
     HRESULT              ReturnSavedToFile (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool hasUnflushedWrites) override;
     void                 KeepInMemory      (IDiskFileIo & fileIo) override;
     HRESULT              LeaveNewerFile    (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool & outIsMoved) override;
+    HRESULT              ReturnToBranchFile (IDiskFileIo & fileIo, const std::string & path, const WriteProtectInfo & hostProtect, bool & outIsMoved) override;
+    bool                 IsOlderThanFile   () const override { return m_isUnsaved && m_reason == ImageMoveReason::FileNewer; }
     HRESULT              SaveBesideFile    (IDiskFileIo & fileIo, std::string & outNewPath) override;
     HRESULT              FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush flush, std::string & outNewPath, ImageMoveReason & outReason) override;
     HRESULT              MoveToMemory      (IDiskFileIo & fileIo) override;
@@ -252,6 +254,10 @@ public:
     //  For media in memory: ReturnSavedToFile compares the file with the media
     //  and doesn't write it.
     void  ForgetFile () { m_fileIdentity = {}; }
+
+    //  The same, for the file at `path`, which is the media's from then on. A
+    //  state saved with the earlier path loads too.
+    void  UseFile    (const std::string & path);
 
     static bool  IsPathAttached (const IDiskFileIo & fileIo, const std::string & path);
 

@@ -156,6 +156,7 @@ namespace SavedHistoryTests
             info.gapStart     = 15;
             info.hasGapBefore = true;
             info.isLiveEnd    = true;
+            info.diskFiles    = std::make_shared<const DiskFilePaths> (DiskFilePaths { { DiskFileDrive::Floppy525, 6, 1, "C:\\Disks\\A.dsk" }, { DiskFileDrive::HardDisk, 7, 0, "C:\\Disks\\B.hdv" } });
             active.infos.push_back   (info);
             active.offsets.push_back (8);
 
@@ -260,6 +261,12 @@ namespace SavedHistoryTests
             Assert::AreEqual           (expected.isBoundary,   actual.isBoundary,   L"isBoundary");
             Assert::AreEqual           (expected.isLiveEnd,    actual.isLiveEnd,    L"isLiveEnd");
             Assert::AreEqual           (expected.hasGapBefore, actual.hasGapBefore, L"hasGapBefore");
+            Assert::AreEqual           (expected.diskFiles != nullptr, actual.diskFiles != nullptr, L"has disk files");
+
+            if (expected.diskFiles != nullptr)
+            {
+                Assert::IsTrue (*expected.diskFiles == *actual.diskFiles, L"diskFiles");
+            }
         }
 
 
@@ -361,8 +368,8 @@ namespace SavedHistoryTests
         }
 
 
-        //  A section with the version from before retained disks and earlier
-        //  paths were in it.
+        //  A section with the version from before a branch's disk files were in
+        //  it.
         TEST_METHOD (ParseFailsOnTheEarlierVersion)
         {
             constexpr size_t   kVersionAt = 4;
@@ -394,6 +401,26 @@ namespace SavedHistoryTests
 
             contents = MakeContents();
             contents.keyframes.images.floppies35[0].retained[0].protect.flagKind = static_cast<WriteProtectFlagKind> (3);
+            AssertSucceeded (SavedHistory::Build (contents, section), L"Build with an unknown kind");
+            AssertRefused   (section, L"an unknown kind");
+        }
+
+
+        //  The file of a disk in a drive that isn't of a known kind, or with a
+        //  path longer than any Windows has.
+        TEST_METHOD (ParseFailsOnADamagedDiskFile)
+        {
+            SavedHistoryContents  contents = MakeContents();
+            KeyframeInfo        & info     = contents.keyframes.segments[0].infos.back();
+            std::vector<Byte>     section;
+
+
+
+            info.diskFiles = std::make_shared<const DiskFilePaths> (DiskFilePaths { { DiskFileDrive::HardDisk, 7, 0, std::string (MAX_PATH * 4 + 1, 'x') } });
+            AssertSucceeded (SavedHistory::Build (contents, section), L"Build with a long path");
+            AssertRefused   (section, L"a long path");
+
+            info.diskFiles = std::make_shared<const DiskFilePaths> (DiskFilePaths { { static_cast<DiskFileDrive> (3), 7, 0, "C:\\Disks\\B.hdv" } });
             AssertSucceeded (SavedHistory::Build (contents, section), L"Build with an unknown kind");
             AssertRefused   (section, L"an unknown kind");
         }

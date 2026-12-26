@@ -25,7 +25,7 @@ This feature adds history to the emulator window, makes it non-destructive (a ch
 - Q: Do branches get names? -> A: No. Fork marks and branch rows are labeled by time only.
 - Q: Audio while scrubbing or rewinding? -> A: Silent.
 - Q: Does history persist across launches? -> A: Yes, branches and all.
-- Q: What does a disk image file contain when branches have different versions of a disk? -> A: The active branch's version. When the active branch changes, the new branch's version of each disk is written to its image file.
+- Q: What does a disk image file contain when branches have different versions of a disk? -> A: The active branch's version. When the active branch changes, the new branch's version of each disk is written to its image file. (Replaced 2026-12-26: each branch has a separate file.)
 - Q: Which key rewinds in the emulator window? -> A: F2, while it is down. It is unused in the emulator window and in the debugger, and the guest never receives a function key.
 - Q: How tall is the band that opens the rewind bar? -> A: 8 DIPs at the bottom of the emulated screen, scaled with the monitor's DPI.
 - Q: What is the cap on branches left behind? -> A: 8. Past that, the oldest is dropped whole.
@@ -66,6 +66,7 @@ This feature adds history to the emulator window, makes it non-destructive (a ch
 ### Session 2026-12-26
 
 - Q: What does 045 merge after? -> A: "045 will definitely ship after debugger, so no concerns on ordering." 045 takes the `Debugger` branch's commits by merge, and merges to master after it. This replaces the order of 041 and 035 in the earlier sessions.
+- Q: When you switch branches, should each branch have its own disk file, or should one shared file match the active branch? -> A: Separate files. A switch puts the branch's file back in the drive, and no branch's save is written over another's. This replaces the first session's answer, that the active branch's version of each disk is written to its image file. The cost is more files.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -111,20 +112,21 @@ A player rewinds two minutes, replays to just before the mistake, takes a differ
 
 ---
 
-### User Story 3 - Disk image files follow the active branch (Priority: P1)
+### User Story 3 - Each branch has a disk file (Priority: P1)
 
-A player whose game saves to disk forks and switches branches. The disk image file on the host contains the active branch's version of the disk, so the file always matches the game being played.
+A player whose game saves to disk forks and switches branches. Each branch's saves go to that branch's file, and the drive has the file of the branch being played, so no save is lost to another branch.
 
 **Why this priority**: A disk image file is the user's real data and exists once, while history has many versions; without a rule, forking could silently overwrite a save, or the file could end up matching neither branch.
 
-**Independent Test**: In a branch, make the guest write to disk; switch to a branch whose disk differs; the image file contains the newly active branch's version; switch back and it contains the first again.
+**Independent Test**: Save a file in the guest, go back to before the save, and save another. The second save is in a new image file. Switch to the first branch, and the first image file is in the drive. Save there, and the second branch's file is not written.
 
 **Acceptance Scenarios**:
 
-1. **Given** branches whose versions of a disk differ, **When** the active branch changes by a switch or by a fork, **Then** each disk's image file is written with the new active branch's version.
-2. **Given** the user is behind live without forking (rewinding, scrubbing or replaying), **When** the guest's drive stops, the machine resets or the machine is power cycled in replay, **Then** nothing is written to any image file.
-3. **Given** the user is behind live without forking, **When** a write is forced by a machine switch or exit, **Then** the image file gets the version at the live end of the active branch, never the version of the moment on screen.
-4. **Given** the user is behind live, **When** the user ejects a disk, **Then** history forks at the frame on screen, and the disk's image file gets the disk as it is there, the new active branch's version.
+1. **Given** branches whose versions of a disk differ, **When** the active branch changes by a switch, **Then** the drive has the image file that the branch was left with, and no image file is written with an older version.
+2. **Given** a disk that is older than its image file after a fork or a switch, **When** it is next saved, **Then** it goes to a new file beside the first one, the drive has the new file, and an infobar reports it.
+3. **Given** the user is behind live without forking (rewinding, scrubbing or replaying), **When** the guest's drive stops, the machine resets or the machine is power cycled in replay, **Then** nothing is written to any image file.
+4. **Given** the user is behind live without forking, **When** a write is forced by a machine switch or exit, **Then** the image file gets the version at the live end of the active branch, never the version of the moment on screen.
+5. **Given** the user is behind live, **When** the user ejects a disk, **Then** history forks at the frame on screen, and a disk that differs from its image file goes to a new file.
 4. **Given** branches with different disks in a drive, **When** the user switches branch, **Then** the drive contains the newly active branch's disk, and the rule above applies to each disk's file separately.
 
 ---
@@ -216,9 +218,9 @@ A developer rewinds in the emulator window, opens the debugger and finds the sam
 
 **Disk images**
 
-- **FR-018**: Each disk image file MUST contain the active branch's version of that disk. When the active branch changes, by a switch or by a fork, each disk whose version differs MUST be written to its image file with the new active branch's version.
+- **FR-018**: Each branch MUST have an image file for its version of each disk, and a branch's version MUST NOT be written over an image file that has another version. When the active branch changes by a switch, each drive MUST go back to the image file that the branch was left with. After a fork or a switch, a disk that differs from its image file MUST be saved to a new file beside it. Two branches MAY have one file until one of them writes to the disk. (Changed 2026-12-26.)
 - **FR-019**: While the user is behind live without forking, the writes that the drive motor stopping, a reset and a power cycle would make MUST stay deferred, as today, and nothing MUST be written during a replay.
-- **FR-020**: A forced write while behind live that does not fork (a machine switch or exit) MUST write the version at the live end of the active branch, never the version of the moment on screen. An eject behind live is a change: it forks history (FR-009), and FR-018 then writes the disk as it is at the fork.
+- **FR-020**: A forced write while behind live that does not fork (a machine switch or exit) MUST write the version at the live end of the active branch, never the version of the moment on screen. An eject behind live is a change: it forks history (FR-009), and FR-018 applies to the disk as it is at the fork.
 - **FR-021**: Switching to a branch that had a different disk in a drive MUST put that branch's disk in the drive; FR-018 MUST apply to each disk separately.
 - **FR-021a**: A report or a question about a disk image file changed outside Casso that arrives while the machine is behind live MUST be deferred until the machine is live, then displayed: the reports first, then each question in turn. A later prompt of the same kind for the same drive MUST replace an earlier one.
 
@@ -242,7 +244,7 @@ A developer rewinds in the emulator window, opens the debugger and finds the sam
 - **History**: everything captured for one machine: keyframes, the inputs between them, the disks in them, and the branches; bounded by a memory budget.
 - **Branch**: one line through history from a fork point (or the oldest point) to its live end; exactly one branch is active at a time.
 - **Fork point**: a moment where two or more branches split; drawn as a fork mark on the path through it.
-- **Active branch**: the branch the machine is on; its path is the one displayed, and the image files contain its version of each disk.
+- **Active branch**: the branch the machine is on; its path is the one displayed, and the drives have its image files.
 - **Live end**: the newest moment of a branch.
 - **Saved history**: history written with a machine's automatic state, or in a machine state file saved with File > Save state, while history is on.
 
@@ -255,7 +257,7 @@ A developer rewinds in the emulator window, opens the debugger and finds the sam
 - **SC-002**: Rewinding starts within 100 ms of pressing the rewind key and draws every frame going backward at normal speed on a //e, 60 frames per second.
 - **SC-003**: Releasing the rewind key pauses the machine within one frame; a fork happens with no confirmation.
 - **SC-004**: After a fork, switching back to the branch left behind restores the machine state at that branch's live end exactly (the same state checksum as when the user left it).
-- **SC-005**: After every change of active branch, each disk image file matches the new active branch's version of that disk byte for byte.
+- **SC-005**: After any sequence of forks, switches, and saves, each save that the guest made is in an image file, and each drive's image file has the active branch's version of its disk once the disk is saved.
 - **SC-006**: Exiting while behind live never writes a past moment's disk contents: each image file matches the active branch's live end.
 - **SC-007**: History saved at exit is back at the next launch with the same span and fork marks; loading a full history at the default budget adds no more than one second to the launch.
 - **SC-008**: The rewind bar appears within 150 ms of the pointer entering the bottom band and hides when the pointer moves off it.

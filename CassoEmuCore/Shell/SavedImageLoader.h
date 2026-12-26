@@ -49,6 +49,7 @@ enum class RestoredImageFile
     LostInHistory,          // part of the history couldn't be replayed
     DiscardedWithHistory,   // the user went on from a point in the past
     SavedFromHistory,       // the later writes are in newPath, and the disk in the drive isn't
+    BranchFile,             // after a switch, the disk is on its branch's file, newPath
 };
 
 

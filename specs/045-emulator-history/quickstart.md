@@ -48,13 +48,14 @@ A filtered run is not the suite; the gate before the master merge is the full De
 4. Click the row: the machine is paused at the end of the `AAAA` branch, the bar is redrawn as that branch's path, and the `BBBB` branch is a fork mark at the same point.
 5. Fork from the `AAAA` branch and switch back to `BBBB`: forks within a branch are drawn only while it is active (FR-014).
 
-## Story 3: Disk image files follow the active branch (after 041 is merged)
+## Story 3: Each branch has a disk file
 
 1. Mount the scratch copy of the DOS 3.3 master, run `SAVE T1`, and let the drive stop.
-2. Rewind to before the save, then run `SAVE T2` and let the drive stop. The image file now has T2 and not T1 (the new active branch's version).
-3. Switch to the first branch: the image file has T1 and not T2 (SC-005). Compare the file byte for byte with the branch's version in memory; the scenario test does this.
-4. Rewind without forking and let a replayed save stop the drive: the file is not written (FR-019).
-5. Exit while behind live: the file has the live end's version, never the version on screen (SC-006).
+2. Rewind to before the save, then run `SAVE T2` and let the drive stop. A new image file beside the first one has T2, and the first one has T1 (SC-005).
+3. Switch to the first branch: the first image file is in the drive. Run `SAVE T3`: the first file has T1 and T3, and the second has T2 only.
+4. Switch to the second branch: the second image file is in the drive.
+5. Rewind without forking and let a replayed save stop the drive: the file is not written (FR-019).
+6. Exit while behind live: the file has the live end's version, never the version on screen (SC-006).
 
 ## Story 4: History persists across launches
 

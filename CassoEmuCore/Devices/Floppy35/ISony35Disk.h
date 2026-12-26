@@ -79,6 +79,10 @@ public:
     //  and doesn't write it.
     virtual void     ForgetFile    () = 0;
 
+    //  The same, for the file at `path`, which is the disk's from then on. A
+    //  state saved with the earlier path loads too.
+    virtual void     UseFile       (const std::string & path) = 0;
+
     //  Whether the disk has writes that its file doesn't.
     virtual bool     HasPendingWrites () const = 0;
 

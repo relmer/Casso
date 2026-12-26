@@ -168,9 +168,9 @@
 
 ---
 
-## Phase 7: User Story 3 - Disk image files follow the active branch (Priority: P1)
+## Phase 7: User Story 3 - Each branch has a disk file (Priority: P1)
 
-**Goal**: each image file contains the active branch's version of its disk (R-011).
+**Goal**: each branch's saves are in that branch's image file, and a switch puts the file back in the drive (R-011).
 
 **Independent Test**: quickstart.md Story 3.
 
@@ -178,12 +178,14 @@
 
 - [X] T069 [US3] Replaced: 041's work is on `Debugger`, not master, and `Debugger` is merged into 045 at `50180fbd8`. The task was: confirm 041 is on master (`git log origin/master --oneline --grep 041` and its merge commit), run `scripts/CheckStyle.ps1 -Mode Tree`, merge `origin/master` into `045-emulator-history` (renames merge cleanly and then fail to compile; fix every call site the compiler reports), build both configurations, run the full suites, and push
 - [ ] T070 [US3] Reread `specs/041-disk-integrity/plan.md`, `research.md` and the shipped `DiskImageStore.h` on master; update research.md R-011 with the actual commit, flush and retention functions this phase uses, and the FR-017 reset behavior
-- [ ] T071 [P] [US3] `UnitTest/EmuTests/BranchDiskTests.cpp`, through the store's flush sink (no real file): after a fork, and after a switch, each disk image matches the new active branch's version byte for byte (SC-005); a disk the guest never wrote is not written; a branch with a different disk in a drive puts that disk in the drive (FR-021); behind live without a fork, the motor stopping, a reset and a power cycle in replay write nothing (FR-019); a machine switch and exit behind live write the live end's version (FR-020, SC-006); an eject behind live forks and writes the version on screen
-- [ ] T072 [US3] `BranchDiskVersion` per data-model.md in `KeyframeStore::Segment`: when a branch is left behind, each disk that left a bay after the fork on it, packed with `SnapshotCompressor` and counted against the budget; `HBDV` added to `SavedHistory`
-- [ ] T073 [US3] The writes at a fork and a switch in `ShellHistory`: compare old and new active versions by checksum for every disk touched after the fork on either path, and write each that differs through the store's commit path as 041 left it
-- [ ] T074 [US3] Forced writes behind live without a fork (machine switch, exit) seek to the live end before the flush, in `ShellHistory` and `MachineManager.cpp`
-- [ ] T075 [US3] Prune retained media by the set of media ids any segment's keyframes refer to, replacing `PruneRetainedMedia (oldestPosition)` in `CassoEmuCore/Devices/Disk/DiskImageStore.h/.cpp` and its callers; T071 passes
-- [ ] T076 [US3] `ScenarioTests/BranchDiskScenarioTests.cpp`: on a scratch copy of the DOS 3.3 master, `SAVE T1` on one branch and `SAVE T2` on another; after each switch the file matches the active branch byte for byte, and DOS 3.3 catalogs the expected file; add it to the project
+**Update (2026-12-26)**: the owner chose separate files (R-011), so T071 to T076 replace the earlier tasks of the same numbers, which wrote each new active branch's version to one file.
+
+- [X] T071 [US3] `UnitTest/EmuTests/BranchDiskFileTests.cpp` for a hard disk, a 3.5-inch block image and a 3.5-inch WOZ image: a switch puts the branch's file back in the drive, a save on one branch is not written to another's file, a branch older than its file is saved to a new file, and a state file has every branch's files (SC-005)
+- [X] T072 [US3] `KeyframeInfo::diskFiles` on each live-end keyframe, set in `ReverseSeeker::SaveLiveEnd`, and `SavedHistory` version 7 with it
+- [X] T073 [US3] `ISavedImageDrive::ReturnToBranchFile` for hard disks and 3.5-inch disks, and `MachineStorage::PutImagesOnBranchFiles`, called by `ReverseSeeker::SwitchBranch`
+- [ ] T074 [US3] The same for 5.25-inch disks: `BranchDiskFileTests` cases first, then a disk store call that puts a bay on a given file with the contents check. Needs the disk store freeze lifted, or the call made on `Debugger`
+- [ ] T075 [US3] Rows for branch switches with separate files in `RewindTableTests`
+- [ ] T076 [US3] `ScenarioTests/BranchDiskScenarioTests.cpp`: on a scratch copy of the DOS 3.3 master, `SAVE T1` on one branch and `SAVE T2` on another; after each switch the drive has the branch's file, and DOS 3.3 catalogs its files; add it to the project
 - [ ] T077 [US3] Run quickstart.md Story 3 on screen with a scratch disk, fix what fails, commit and push
 
 ---

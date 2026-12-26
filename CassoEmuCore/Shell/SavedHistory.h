@@ -89,7 +89,7 @@ class SavedHistory
 {
 public:
     static constexpr uint32_t  kTag        = IMachineState::MakeTag ('H', 'I', 'S', 'T');
-    static constexpr uint16_t  kVersion    = 6;
+    static constexpr uint16_t  kVersion    = 7;
     static constexpr size_t    kHeaderSize = 24;
 
     static HRESULT  Build (const SavedHistoryContents & contents, std::vector<Byte> & outSection);
@@ -126,6 +126,8 @@ private:
     static HRESULT   ReadRetained       (StateReader & reader, size_t size, std::vector<SavedImageHistory::RetainedDisk> & outDisks);
     static void      WriteInfo          (const KeyframeInfo & info, StateWriter & writer);
     static void      ReadInfo           (StateReader & reader, KeyframeInfo & outInfo);
+    static void      WriteDiskFiles     (const KeyframeInfo & info, StateWriter & writer);
+    static HRESULT   ReadDiskFiles      (StateReader & reader, KeyframeInfo & outInfo);
     static void      WriteRecord        (const InputRecord & record, StateWriter & writer);
     static HRESULT   ReadRecord         (StateReader & reader, size_t size, InputRecord & outRecord);
     static uint64_t  ReadLittleEndian   (const Byte * data, size_t byteCount);

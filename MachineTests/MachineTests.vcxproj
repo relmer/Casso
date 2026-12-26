@@ -295,6 +295,7 @@
     <ClCompile Include="..\UnitTest\EmuTests\RewoundCutTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\RewoundInspectorTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\RewoundStateTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\BranchDiskFileTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\UnreachableLiveTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\DebugEventLogsTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\DebugEventRebuildTests.cpp" />

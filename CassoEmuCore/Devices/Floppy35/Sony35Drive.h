@@ -201,6 +201,8 @@ public:
     HRESULT  ReturnSavedToFile (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool hasUnflushedWrites) override;
     void     KeepInMemory      (IDiskFileIo & fileIo) override;
     HRESULT  LeaveNewerFile    (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool & outIsMoved) override;
+    HRESULT  ReturnToBranchFile (IDiskFileIo & fileIo, const std::string & path, const WriteProtectInfo & hostProtect, bool & outIsMoved) override;
+    bool     IsOlderThanFile   () const override { return HasDisk() && m_disk->IsInMemory() && m_mediaId == m_unsavedId && m_reason == ImageMoveReason::FileNewer; }
     HRESULT  SaveBesideFile    (IDiskFileIo & fileIo, std::string & outNewPath) override;
     HRESULT  SaveToFile        (IDiskFileIo & fileIo, const std::string & path, std::wstring & outError) override;
     bool     HasChangedOnHost  () override       { return HasDisk() && !m_disk->IsInMemory() && m_disk->HasChangedOnHost(); }
