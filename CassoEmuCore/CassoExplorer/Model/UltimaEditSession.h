@@ -67,7 +67,7 @@ public:
     //  The number and the text of each item in a field's drop-down: the game's,
     //  and the one on the disk when it isn't one of them.
     std::vector<std::pair<int, std::wstring>>  GetChoices (size_t entry, const UltimaField & field) const;
-    void                                   SetChoice        (size_t entry, const UltimaField & field, int value);
+    void                                       SetChoice  (size_t entry, const UltimaField & field, int value);
 
     //  The number as edited, or the text typed when it isn't a number.
     std::wstring                           GetNumberText    (size_t entry, UltimaField::Id id, int index = 0) const;
@@ -90,8 +90,8 @@ public:
 
     //  Called when the edit of a count ends. In the same games, an equipped
     //  item with a count of 0 is no longer equipped.
-    void                                   RemoveEmptyEquipment (size_t entry, const UltimaField & count);
-    void                                   SetFlag          (size_t entry, const UltimaField & field, bool isSet);
+    void  RemoveEmptyEquipment (size_t entry, const UltimaField & count);
+    void  SetFlag              (size_t entry, const UltimaField & field, bool isSet);
 
     std::vector<UltimaEntryEdit::Problem>  Validate         (size_t entry) const { return m_edits[entry].Validate(); }
 

@@ -67,7 +67,7 @@ public:
     explicit UltimaAddItemsDialog (UltimaItemPicker picker) : m_picker (std::move (picker)) {}
 
 protected:
-    void  OnCreate() override;
+    void  OnCreate () override;
     void  Paint    (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
 
 private:
