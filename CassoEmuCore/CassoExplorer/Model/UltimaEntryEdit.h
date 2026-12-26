@@ -59,7 +59,9 @@ public:
         std::wstring     message;
     };
 
-    UltimaEntryEdit (const UltimaSavedGame & save, std::span<const size_t> places, std::span<const UltimaField> table, UltimaField::Scope scope);
+    //  The party, and a character.
+    UltimaEntryEdit (const UltimaSavedGame & save, std::span<const UltimaField> table);
+    UltimaEntryEdit (const UltimaSavedGame & save, const UltimaSavedGame::Character & character, std::span<const UltimaField> table);
 
     std::vector<UltimaField>  GetFields        () const;
     UltimaFieldEdit         * Find             (UltimaField::Id id, int index = 0);
@@ -68,27 +70,42 @@ public:
     bool                      IsChanged        () const;
     bool                      IsDead           () const;
 
+    //  The hit points left of a dead character, and the magic points of a
+    //  class with no magic.
+    bool                      IsReadOnly       (const UltimaField & field) const;
+
     //  The game's statuses, and the one on the disk when it isn't one of them.
     std::vector<wchar_t>      GetStatusChoices () const;
 
+    //  The highest value for the field with the edits so far.
+    int64_t                   GetMost          (const UltimaField & field) const;
+
     std::vector<Problem>      Validate         () const;
+
+    //  Messages that don't prevent a write.
+    std::vector<std::wstring>  GetWarnings     () const;
 
     //  Writes the fields that changed, and no other byte.
     HRESULT                   WriteTo          (std::span<Byte> ioSectors) const;
 
 private:
     static std::wstring_view  GetStatusLetters     (Game game);
-    static int64_t            GetMost              (const UltimaField & field);
     static bool               IsNameCharacter      (wchar_t ch);
-    static bool               IsNameValid          (const UltimaFieldEdit & edit);
 
+    void                      ReadFields           (const UltimaSavedGame & save, std::span<const UltimaField> table, UltimaField::Scope scope);
+    int64_t                   GetEdited            (UltimaField::Id id, int index) const;
+    std::optional<int>        GetMostMagic         () const;
+    bool                      IsNameValid          (const UltimaFieldEdit & edit) const;
+    bool                      IsCountMissing       (const UltimaFieldEdit & edit) const;
     bool                      IsOnDisk             (const UltimaField & field) const;
     bool                      IsDeadStatus         (int64_t letter) const;
     bool                      IsValueValid         (const UltimaFieldEdit & edit) const;
     bool                      IsHitPointsLeftValid (const UltimaFieldEdit & left, const UltimaFieldEdit & most) const;
     std::wstring              MakeMessage          (const UltimaField & field) const;
 
-    Game                          m_game = Game::Ultima1981;
+    Game                          m_game           = Game::Ultima1981;
+    wchar_t                       m_race           = 0;
+    wchar_t                       m_characterClass = 0;
     std::vector<size_t>           m_places;
     std::vector<UltimaFieldEdit>  m_edits;
 };

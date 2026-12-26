@@ -515,6 +515,8 @@
     <ClCompile Include="Machines\Apple2\Common\Ultima1981Save.cpp" />
     <ClCompile Include="Machines\Apple2\Common\Ultima2Save.cpp" />
     <ClCompile Include="Machines\Apple2\Common\UltimaFields.cpp" />
+    <ClCompile Include="Machines\Apple2\Common\UltimaGameTables.cpp" />
+    <ClCompile Include="Machines\Apple2\Common\UltimaRules.cpp" />
     <ClCompile Include="Machines\Apple2\Common\UltimaSavedGame.cpp" />
     <ClCompile Include="Machines\Apple2\Common\Ultima1Map.cpp" />
     <ClCompile Include="Machines\Apple2\Common\ProDosTypeNames.cpp" />
@@ -1997,6 +1999,8 @@
     <ClInclude Include="Machines\Apple2\Common\Ultima2Save.h" />
     <ClInclude Include="Machines\Apple2\Common\IUltimaGameTables.h" />
     <ClInclude Include="Machines\Apple2\Common\UltimaFields.h" />
+    <ClInclude Include="Machines\Apple2\Common\UltimaGameTables.h" />
+    <ClInclude Include="Machines\Apple2\Common\UltimaRules.h" />
     <ClInclude Include="Machines\Apple2\Common\UltimaSavedGame.h" />
     <ClInclude Include="Machines\Apple2\Common\Ultima1Map.h" />
     <ClInclude Include="Machines\Apple2\Common\ProDosTypeNames.h" />

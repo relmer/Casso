@@ -24,9 +24,11 @@ public:
     struct Character
     {
         std::wstring         name;
-        int                  slot      = 0;       // in the game's list, from 0
-        bool                 isInParty = false;
+        int                  slot           = 0;  // in the game's list, from 0
+        bool                 isInParty      = false;
         std::vector<size_t>  places;              // of each byte of the record, in the sectors
+        wchar_t              race           = 0;  // as a letter, in a game with rules for it
+        wchar_t              characterClass = 0;
     };
 
     HRESULT                         Open           (std::span<const Byte> sectors);

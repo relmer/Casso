@@ -72,9 +72,8 @@ public:
 
     std::vector<UltimaEntryEdit::Problem>  Validate         (size_t entry) const { return m_edits[entry].Validate(); }
 
-    //  Messages that don't prevent a write. No rule for one is confirmed in
-    //  any game, so there are none.
-    std::vector<std::wstring>              GetWarnings      (size_t entry) const;
+    //  Messages that don't prevent a write.
+    std::vector<std::wstring>              GetWarnings      (size_t entry) const { return m_edits[entry].GetWarnings(); }
 
     bool                                   CanCommit        () const;
 

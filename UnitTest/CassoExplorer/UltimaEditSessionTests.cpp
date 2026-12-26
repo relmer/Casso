@@ -10,6 +10,7 @@
 #include "Machines/Apple2/Common/IUltimaGameTables.h"
 #include "Machines/Apple2/Common/Ultima1981Save.h"
 #include "Machines/Apple2/Common/Ultima3Save.h"
+#include "Machines/Apple2/Common/UltimaGameTables.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -49,8 +50,10 @@ public:
     static constexpr size_t  kCardsAt      = 0x0E;
     static constexpr size_t  kStatusAt     = 0x11;
     static constexpr size_t  kStrengthAt   = 0x12;
+    static constexpr size_t  kClassAt      = 0x17;
     static constexpr size_t  kHitPointsAt  = 0x1A;
     static constexpr size_t  kGoldAt       = 0x23;
+    static constexpr size_t  kArmorAt      = 0x28;
     static constexpr size_t  kWeaponAt     = 0x30;
 
 
@@ -975,13 +978,178 @@ public:
     }
 
 
-    TEST_METHOD (NoGameHasAWarningYet)
+    TEST_METHOD (Ultima3sDeadPartyIsRevivedInOneWrite)
     {
-        FakeTables         tables  = MakeTables();
+        UltimaGameTables   tables;
+        UltimaEditSession  session (tables);
+        FakeTarget         target;
+        std::vector<Byte>  disk     = Ultima3DiskBuilder::MakeDisk();
+        std::vector<Byte>  expected;
+
+        for (size_t member = 0; member < 2; member++)
+        {
+            disk[kRobAt + member * Ultima3DiskBuilder::kRecord + kStatusAt]        = 'D' | 0x80;
+            disk[kRobAt + member * Ultima3DiskBuilder::kRecord + kHitPointsAt]     = 0x00;
+            disk[kRobAt + member * Ultima3DiskBuilder::kRecord + kHitPointsAt + 1] = 0x00;
+        }
+
+        expected = disk;
+
+        for (size_t member = 0; member < 2; member++)
+        {
+            expected[kRobAt + member * Ultima3DiskBuilder::kRecord + kStatusAt]        = 'G' | 0x80;
+            expected[kRobAt + member * Ultima3DiskBuilder::kRecord + kHitPointsAt]     = 0x01;
+            expected[kRobAt + member * Ultima3DiskBuilder::kRecord + kHitPointsAt + 1] = 0x50;
+        }
+
+        Open (session, disk);
+
+        for (size_t entry : { kRob, kMandi })
+        {
+            session.SetStatus (entry, L'G');
+            SetNumber         (session, entry, Id::HitPointsLeft, L"150");
+            AssertValid       (session, entry);
+        }
+
+        Assert::IsTrue   (session.Commit (target).succeeded);
+        Assert::AreEqual (1, target.writes);
+        Assert::IsTrue   (target.written == expected, L"only the party's records are written, and not the roster's");
+    }
+
+
+    TEST_METHOD (Ultima3sAttributesHaveTheLimitOfTheRace)
+    {
+        UltimaGameTables   tables;
         UltimaEditSession  session (tables);
 
         Open (session, Ultima3DiskBuilder::MakeDisk());
 
+        //  ROB is an elf, and MANDI is a dwarf.
+        SetNumber     (session, kRob, Id::Attribute, L"99", 1);
+        AssertValid   (session, kRob);
+        SetNumber     (session, kRob, Id::Attribute, L"51", 3);
+        AssertProblem (session, kRob, Id::Attribute, L"Enter each attribute from 0 to 50.", 3);
+
+        SetNumber     (session, kMandi, Id::Attribute, L"99", 0);
+        AssertValid   (session, kMandi);
+        SetNumber     (session, kMandi, Id::Attribute, L"76", 1);
+        AssertProblem (session, kMandi, Id::Attribute, L"Enter each attribute from 0 to 75.", 1);
+    }
+
+
+    TEST_METHOD (Ultima3sMagicPointsHaveTheLimitOfTheEditedAttributes)
+    {
+        UltimaGameTables   tables;
+        UltimaEditSession  session (tables);
+
+        Open (session, Ultima3DiskBuilder::MakeDisk());
+
+        //  MANDI is a cleric with a wisdom of 10 and 2 magic points.
+        SetNumber     (session, kMandi, Id::MagicPoints, L"11");
+        AssertProblem (session, kMandi, Id::MagicPoints, L"Enter the magic points from 0 to 10.");
+
+        SetNumber     (session, kMandi, Id::Attribute, L"20", 3);
+        AssertValid   (session, kMandi);
+        Assert::AreEqual ((int64_t) 11, GetValue (session, kMandi, Id::MagicPoints));
+
+        SetNumber     (session, kMandi, Id::MagicPoints, L"2");
+        SetNumber     (session, kMandi, Id::Attribute, L"1", 3);
+        AssertValid   (session, kMandi);
+        Assert::AreEqual ((int64_t) 2, GetValue (session, kMandi, Id::MagicPoints), L"an edit of an attribute doesn't change the magic points");
+    }
+
+
+    TEST_METHOD (AClassWithNoMagicHasReadOnlyMagicPoints)
+    {
+        UltimaGameTables   tables;
+        UltimaEditSession  session (tables);
+        std::vector<Byte>  disk    = Ultima3DiskBuilder::MakeDisk();
+
+        disk[kRobAt + kClassAt] = 'F' | 0x80;
+        Open (session, disk);
+
+        Assert::IsTrue   (session.GetEdit (kRob).IsReadOnly (GetField (session, kRob, Id::MagicPoints)));
+        Assert::IsFalse  (session.GetEdit (kMandi).IsReadOnly (GetField (session, kMandi, Id::MagicPoints)));
+
+        SetNumber       (session, kMandi, Id::Attribute, L"0", 3);
+        Assert::IsFalse (session.GetEdit (kMandi).IsReadOnly (GetField (session, kMandi, Id::MagicPoints)), L"a cleric has magic with any wisdom");
+
+        SetNumber        (session, kRob, Id::MagicPoints, L"0");
+        Assert::AreEqual ((int64_t) 2, GetValue (session, kRob, Id::MagicPoints), L"as on the disk");
+        AssertValid      (session, kRob);
+    }
+
+
+    TEST_METHOD (AnEquippedItemNeedsACountOf1)
+    {
+        constexpr int      kBow      = 5;
+        constexpr int      kLeather  = 2;
+        constexpr int      kSword    = 6;
+        UltimaGameTables   tables;
+        UltimaEditSession  session (tables);
+        std::vector<Byte>  disk      = Ultima3DiskBuilder::MakeDisk();
+
+        disk[kRobAt + kWeaponAt + kBow]    = 0x01;
+        disk[kRobAt + kArmorAt + kLeather] = 0x01;
+        Open (session, disk);
+
+        SetNumber     (session, kRob, Id::Weapon, L"0", kBow);
+        AssertProblem (session, kRob, Id::Weapon, L"Bow is equipped, so its count must be at least 1.", kBow);
+        SetNumber     (session, kRob, Id::Weapon, L"1", kBow);
+        AssertValid   (session, kRob);
+
+        SetNumber     (session, kRob, Id::Armor, L"0", kLeather);
+        AssertProblem (session, kRob, Id::Armor, L"Leather is equipped, so its count must be at least 1.", kLeather);
+        session.SetEquipped (kRob, GetField (session, kRob, Id::EquippedArmor), 0);
+        AssertValid   (session, kRob);
+
+        session.SetEquipped (kRob, GetField (session, kRob, Id::EquippedWeapon), kSword);
+        AssertProblem (session, kRob, Id::Weapon, L"Sword is equipped, so its count must be at least 1.", kSword);
+        SetNumber     (session, kRob, Id::Weapon, L"2", kSword);
+        AssertValid   (session, kRob);
+    }
+
+
+    TEST_METHOD (AnEquippedItemWithNoCountOnTheDiskIsValidAsItIs)
+    {
+        UltimaGameTables   tables;
+        UltimaEditSession  session (tables);
+
+        Open (session, Ultima3DiskBuilder::MakeDisk());
+
+        SetNumber   (session, kRob, Id::Gold, L"100");
+        AssertValid (session, kRob);
+        Assert::IsTrue (session.CanCommit());
+    }
+
+
+    TEST_METHOD (EquipmentTheClassCannotUseHasAWarning)
+    {
+        constexpr int              kMace  = 2;
+        constexpr int              kAxe   = 4;
+        constexpr int              kPlate = 4;
+        UltimaGameTables           tables;
+        UltimaEditSession          session (tables);
+        std::vector<Byte>          disk    = Ultima3DiskBuilder::MakeDisk();
+        std::vector<std::wstring>  warnings;
+
+        disk[kRobAt + Ultima3DiskBuilder::kRecord + kWeaponAt] = (Byte) kMace;
+        Open (session, disk);
+
         Assert::IsTrue (session.GetWarnings (kRob).empty());
+        Assert::IsTrue (session.GetWarnings (kMandi).empty());
+
+        SetNumber           (session, kMandi, Id::Weapon, L"1", kAxe);
+        SetNumber           (session, kMandi, Id::Armor,  L"1", kPlate);
+        session.SetEquipped (kMandi, GetField (session, kMandi, Id::EquippedWeapon), kAxe);
+        session.SetEquipped (kMandi, GetField (session, kMandi, Id::EquippedArmor),  kPlate);
+        warnings = session.GetWarnings (kMandi);
+
+        Assert::AreEqual ((size_t) 2, warnings.size());
+        Assert::AreEqual (std::wstring (L"The character's class can't use Axe in the game."),   warnings[0]);
+        Assert::AreEqual (std::wstring (L"The character's class can't use Plate in the game."), warnings[1]);
+        AssertValid      (session, kMandi);
+        Assert::IsTrue   (session.CanCommit(), L"a warning doesn't prevent a write");
+        Assert::IsTrue   (session.GetWarnings (kParty).empty());
     }
 };

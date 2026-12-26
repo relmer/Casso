@@ -36,7 +36,7 @@ HRESULT UltimaEditSession::Open (std::span<const Byte> sectors, const std::wstri
     if (m_save.HasParty())
     {
         m_entries.push_back  ({ Entry::Kind::Party });
-        m_edits.emplace_back (m_save, m_save.GetPartyPlaces(), m_tables.GetFields (m_save.GetGame()), UltimaField::Scope::Party);
+        m_edits.emplace_back (m_save, m_tables.GetFields (m_save.GetGame()));
     }
 
     for (size_t member : m_save.GetMembers())
@@ -73,7 +73,7 @@ void UltimaEditSession::AddCharacter (const UltimaSavedGame::Character & charact
 
 
     m_entries.push_back  ({ kind, character.name, character.slot });
-    m_edits.emplace_back (m_save, character.places, m_tables.GetFields (m_save.GetGame()), UltimaField::Scope::Character);
+    m_edits.emplace_back (m_save, character, m_tables.GetFields (m_save.GetGame()));
 }
 
 
@@ -136,7 +136,7 @@ void UltimaEditSession::SetNumber (size_t entry, const UltimaField & field, cons
 {
     constexpr uint64_t   kMost      = (uint64_t) std::numeric_limits<int64_t>::max();
     UltimaFieldEdit    * edit       = m_edits[entry].Find (field.id, field.index);
-    bool                 isReadOnly = field.id == UltimaField::Id::HitPointsLeft && m_edits[entry].IsDead();
+    bool                 isReadOnly = m_edits[entry].IsReadOnly (field);
     uint64_t             value      = 0;
 
 
@@ -250,23 +250,6 @@ void UltimaEditSession::SetFlag (size_t entry, const UltimaField & field, bool i
     {
         edit->edited = edit->original != 0 ? edit->original : 1;
     }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  UltimaEditSession::GetWarnings
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::vector<std::wstring> UltimaEditSession::GetWarnings (size_t entry) const
-{
-    UNREFERENCED_PARAMETER (entry);
-
-    return {};
 }
 
 

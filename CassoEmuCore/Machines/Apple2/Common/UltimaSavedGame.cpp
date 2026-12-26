@@ -229,6 +229,8 @@ bool UltimaSavedGame::TryOpenUltima3()
         if (Ultima3Save::TryReadCharacter (ReadBytes (m_sectors, places), character))
         {
             AddCharacter (character.name, party.slots[i], true, std::move (places));
+            m_characters.back().race           = character.race;
+            m_characters.back().characterClass = character.characterClass;
         }
     }
 
@@ -241,6 +243,8 @@ bool UltimaSavedGame::TryOpenUltima3()
         if (!isMember && Ultima3Save::TryReadCharacter (ReadBytes (m_sectors, places), character))
         {
             AddCharacter (character.name, slot, false, std::move (places));
+            m_characters.back().race           = character.race;
+            m_characters.back().characterClass = character.characterClass;
         }
     }
 

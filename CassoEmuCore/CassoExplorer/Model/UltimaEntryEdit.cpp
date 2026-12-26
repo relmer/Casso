@@ -2,6 +2,7 @@
 
 #include "CassoExplorer/Model/UltimaEntryEdit.h"
 #include "Core/NumberFormat.h"
+#include "Machines/Apple2/Common/UltimaRules.h"
 
 
 
@@ -11,17 +12,55 @@
 //
 //  UltimaEntryEdit::UltimaEntryEdit
 //
+//  The party.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+UltimaEntryEdit::UltimaEntryEdit (const UltimaSavedGame & save, std::span<const UltimaField> table) :
+    m_game   (save.GetGame()),
+    m_places (save.GetPartyPlaces().begin(), save.GetPartyPlaces().end())
+{
+    ReadFields (save, table, UltimaField::Scope::Party);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEntryEdit::UltimaEntryEdit
+//
+//  A character.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+UltimaEntryEdit::UltimaEntryEdit (const UltimaSavedGame & save, const UltimaSavedGame::Character & character, std::span<const UltimaField> table) :
+    m_game           (save.GetGame()),
+    m_race           (character.race),
+    m_characterClass (character.characterClass),
+    m_places         (character.places)
+{
+    ReadFields (save, table, UltimaField::Scope::Character);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEntryEdit::ReadFields
+//
 //  A number that isn't valid in its encoding is edited as the number the
 //  preview displays for it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-UltimaEntryEdit::UltimaEntryEdit (const UltimaSavedGame & save, std::span<const size_t> places, std::span<const UltimaField> table, UltimaField::Scope scope) :
-    m_game   (save.GetGame()),
-    m_places (places.begin(), places.end())
+void UltimaEntryEdit::ReadFields (const UltimaSavedGame & save, std::span<const UltimaField> table, UltimaField::Scope scope)
 {
     HRESULT            hr     = S_OK;
-    std::vector<Byte>  record = UltimaSavedGame::ReadBytes (save.GetSectors(), places);
+    std::vector<Byte>  record = UltimaSavedGame::ReadBytes (save.GetSectors(), m_places);
 
 
 
@@ -197,6 +236,26 @@ bool UltimaEntryEdit::IsDead() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  UltimaEntryEdit::IsReadOnly
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool UltimaEntryEdit::IsReadOnly (const UltimaField & field) const
+{
+    bool  isLeft  = field.id == UltimaField::Id::HitPointsLeft && IsDead();
+    bool  isMagic = field.id == UltimaField::Id::MagicPoints && !UltimaRules::HasMagic (m_game, m_characterClass);
+
+
+
+    return isLeft || isMagic;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  UltimaEntryEdit::GetStatusLetters
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -256,15 +315,86 @@ std::vector<wchar_t> UltimaEntryEdit::GetStatusChoices() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  UltimaEntryEdit::GetMost
+//  UltimaEntryEdit::GetEdited
 //
-//  The table's most, or the most the field can store when that is less.
+//  0 for a field that can't be edited.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int64_t UltimaEntryEdit::GetMost (const UltimaField & field)
+int64_t UltimaEntryEdit::GetEdited (UltimaField::Id id, int index) const
 {
-    return UltimaFields::IsText (field.encoding) ? field.most : (std::min) (field.most, UltimaFields::GetMost (field.encoding));
+    const UltimaFieldEdit  * edit = Find (id, index);
+
+
+
+    return edit == nullptr ? 0 : edit->edited;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEntryEdit::GetMostMagic
+//
+//  For the attributes as they are edited. No limit when one isn't in the
+//  game's table.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<int> UltimaEntryEdit::GetMostMagic() const
+{
+    const UltimaFieldEdit  * intelligence = Find (UltimaField::Id::Attribute, UltimaRules::kIntelligence);
+    const UltimaFieldEdit  * wisdom       = Find (UltimaField::Id::Attribute, UltimaRules::kWisdom);
+
+
+
+    if (intelligence == nullptr || wisdom == nullptr)
+    {
+        return std::nullopt;
+    }
+
+    return UltimaRules::GetMostMagic (m_game, m_characterClass, (int) intelligence->edited, (int) wisdom->edited);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEntryEdit::GetMost
+//
+//  The least of the table's most, the most the field can store, and the most
+//  the game's rule allows for the character.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int64_t UltimaEntryEdit::GetMost (const UltimaField & field) const
+{
+    std::optional<int>  rule;
+    int64_t             most = field.most;
+
+
+
+    if (UltimaFields::IsText (field.encoding))
+    {
+        return most;
+    }
+
+    if (field.id == UltimaField::Id::Attribute)
+    {
+        rule = UltimaRules::GetMostAttribute (m_game, m_race, field.index);
+    }
+    else if (field.id == UltimaField::Id::MagicPoints)
+    {
+        rule = GetMostMagic();
+    }
+
+    most = (std::min) (most, UltimaFields::GetMost (field.encoding));
+
+    return rule.has_value() ? (std::min) (most, (int64_t) *rule) : most;
 }
 
 
@@ -292,7 +422,7 @@ bool UltimaEntryEdit::IsNameCharacter (wchar_t ch)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool UltimaEntryEdit::IsNameValid (const UltimaFieldEdit & edit)
+bool UltimaEntryEdit::IsNameValid (const UltimaFieldEdit & edit) const
 {
     const std::wstring  & name = edit.editedText;
 
@@ -371,6 +501,35 @@ bool UltimaEntryEdit::IsHitPointsLeftValid (const UltimaFieldEdit & left, const 
     }
 
     return left.edited >= (isEdited ? 1 : 0) && left.edited <= most.edited && (!left.HasNewValue() || left.edited <= GetMost (left.field));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEntryEdit::IsCountMissing
+//
+//  Whether, after an edit of the count or of the equipped item, that item has
+//  a count of 0, in a game whose count includes the equipped one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool UltimaEntryEdit::IsCountMissing (const UltimaFieldEdit & edit) const
+{
+    bool                     isWeapon = edit.field.id == UltimaField::Id::Weapon;
+    bool                     isArmor  = edit.field.id == UltimaField::Id::Armor;
+    const UltimaFieldEdit  * equipped = Find (isWeapon ? UltimaField::Id::EquippedWeapon : UltimaField::Id::EquippedArmor);
+
+
+
+    if ((!isWeapon && !isArmor) || equipped == nullptr || !UltimaRules::IsEquippedCounted (m_game))
+    {
+        return false;
+    }
+
+    return equipped->edited == edit.field.index && edit.edited == 0 && (edit.HasNewValue() || equipped->HasNewValue());
 }
 
 
@@ -469,9 +628,44 @@ std::vector<UltimaEntryEdit::Problem> UltimaEntryEdit::Validate() const
         {
             problems.push_back ({ edit.field.id, edit.field.index, edit.isUnreadable ? L"Enter a whole number." : MakeMessage (edit.field) });
         }
+        else if (IsCountMissing (edit))
+        {
+            problems.push_back ({ edit.field.id, edit.field.index, std::format (L"{} is equipped, so its count must be at least 1.", edit.field.label) });
+        }
     }
 
     return problems;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEntryEdit::GetWarnings
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> UltimaEntryEdit::GetWarnings() const
+{
+    int                        weapon = (int) GetEdited (UltimaField::Id::EquippedWeapon, 0);
+    int                        armor  = (int) GetEdited (UltimaField::Id::EquippedArmor, 0);
+    std::vector<std::wstring>  warnings;
+
+
+
+    if (!UltimaRules::CanUseWeapon (m_game, m_characterClass, weapon))
+    {
+        warnings.push_back (std::format (L"The character's class can't use {} in the game.", UltimaRules::GetWeaponName (m_game, weapon)));
+    }
+
+    if (!UltimaRules::CanUseArmor (m_game, m_characterClass, armor))
+    {
+        warnings.push_back (std::format (L"The character's class can't use {} in the game.", UltimaRules::GetArmorName (m_game, armor)));
+    }
+
+    return warnings;
 }
 
 

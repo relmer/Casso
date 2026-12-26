@@ -1,0 +1,174 @@
+#include "Pch.h"
+#include "../EhmTestHelper.h"
+#include "Machines/Apple2/Common/Ultima3Save.h"
+#include "Machines/Apple2/Common/UltimaGameTables.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaGameTablesTests
+//
+//  Each field is written in a record whose other bytes are $A5, so a write
+//  outside of the field changes one of them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (UltimaGameTablesTests)
+{
+public:
+
+    using Game     = UltimaSavedGame::Game;
+    using Id       = UltimaField::Id;
+    using Encoding = UltimaField::Encoding;
+
+    static constexpr Byte  kFill = 0xA5;
+
+
+    static const UltimaField & Get (const UltimaGameTables & tables, Game game, Id id, int index = 0)
+    {
+        std::span<const UltimaField>  fields = tables.GetFields (game);
+        auto                          found  = std::ranges::find_if (fields, [id, index] (const UltimaField & field) { return field.id == id && field.index == index; });
+
+        Assert::IsTrue (found != fields.end());
+
+        return *found;
+    }
+
+
+    static void AssertField (const UltimaField & field, const wchar_t * label, size_t offset, int64_t least, int64_t most)
+    {
+        Assert::AreEqual (label,  field.label);
+        Assert::AreEqual (offset, field.offset, label);
+        Assert::AreEqual (least,  field.least,  label);
+        Assert::AreEqual (most,   field.most,   label);
+    }
+
+
+    //  Writes the value and reads it, and confirms that no byte outside of the
+    //  field, and no other bit of its byte, is different.
+    static void AssertOnlyTheFieldIsWritten (const UltimaField & field, int64_t value)
+    {
+        std::vector<Byte>  record (Ultima3Save::kRecordBytes, kFill);
+        int64_t            read   = -1;
+        size_t             end    = field.offset + UltimaFields::GetByteCount (field);
+
+        AssertSucceeded  (UltimaFields::Write (record, field, value));
+        AssertSucceeded  (UltimaFields::Read  (record, field, read));
+        Assert::AreEqual (value, read, field.label);
+
+        for (size_t i = 0; i < record.size(); i++)
+        {
+            Byte  mask = field.encoding == Encoding::Bit && i == field.offset ? (Byte) (1 << field.bit) : (Byte) 0;
+            bool  isIn = i >= field.offset && i < end && field.encoding != Encoding::Bit;
+
+            Assert::IsTrue (isIn || ((record[i] ^ kFill) & ~mask) == 0, field.label);
+        }
+    }
+
+
+    TEST_METHOD (EachUltima3FieldIsWrittenAlone)
+    {
+        UltimaGameTables  tables;
+        std::set<size_t>  bytes;
+
+        Assert::IsFalse (tables.GetFields (Game::Ultima3).empty());
+
+        for (const UltimaField & field : tables.GetFields (Game::Ultima3))
+        {
+            Assert::IsTrue (field.isConfirmed, field.label);
+            Assert::IsTrue (field.scope == UltimaField::Scope::Character, field.label);
+
+            for (size_t i = 0; field.encoding != Encoding::Bit && i < UltimaFields::GetByteCount (field); i++)
+            {
+                Assert::IsTrue (bytes.insert (field.offset + i).second, L"no two fields have the same byte");
+            }
+
+            if (UltimaFields::IsText (field.encoding))
+            {
+                continue;
+            }
+
+            AssertOnlyTheFieldIsWritten (field, field.least);
+            AssertOnlyTheFieldIsWritten (field, field.encoding == Encoding::Letter ? L'P' : field.most);
+        }
+    }
+
+
+    TEST_METHOD (Ultima3sFieldsHaveTheirPlacesAndLimits)
+    {
+        UltimaGameTables  tables;
+
+        AssertField (Get (tables, Game::Ultima3, Id::Name),           L"Name",         0x00, 1, 13);
+        AssertField (Get (tables, Game::Ultima3, Id::Attribute, 0),   L"Strength",     0x12, 0, 99);
+        AssertField (Get (tables, Game::Ultima3, Id::Attribute, 1),   L"Dexterity",    0x13, 0, 99);
+        AssertField (Get (tables, Game::Ultima3, Id::Attribute, 2),   L"Intelligence", 0x14, 0, 99);
+        AssertField (Get (tables, Game::Ultima3, Id::Attribute, 3),   L"Wisdom",       0x15, 0, 99);
+        AssertField (Get (tables, Game::Ultima3, Id::HitPointsLeft),  L"Hit points",   0x1A, 0, 9999);
+        AssertField (Get (tables, Game::Ultima3, Id::HitPointsMost),  L"Hit points",   0x1C, 1, 2550);
+        AssertField (Get (tables, Game::Ultima3, Id::MagicPoints),    L"Magic points", 0x19, 0, 99);
+        AssertField (Get (tables, Game::Ultima3, Id::Experience),     L"Experience",   0x1E, 0, 9999);
+        AssertField (Get (tables, Game::Ultima3, Id::Food),           L"Food",         0x20, 0, 9999);
+        AssertField (Get (tables, Game::Ultima3, Id::Gold),           L"Gold",         0x23, 0, 9999);
+        AssertField (Get (tables, Game::Ultima3, Id::EquippedWeapon), L"Weapon",       0x30, 0, 15);
+        AssertField (Get (tables, Game::Ultima3, Id::EquippedArmor),  L"Armor",        0x28, 0, 7);
+        AssertField (Get (tables, Game::Ultima3, Id::Torch),          L"Torches",      0x0F, 0, 99);
+        AssertField (Get (tables, Game::Ultima3, Id::Gem),            L"Gems",         0x25, 0, 99);
+        AssertField (Get (tables, Game::Ultima3, Id::Key),            L"Keys",         0x26, 0, 99);
+        AssertField (Get (tables, Game::Ultima3, Id::Powder),         L"Powders",      0x27, 0, 99);
+        Assert::AreEqual ((size_t) 0x11, Get (tables, Game::Ultima3, Id::Status).offset);
+        Assert::AreEqual ((size_t) 14,   Get (tables, Game::Ultima3, Id::Name).textBytes);
+    }
+
+
+    TEST_METHOD (Ultima3sItemsAreFieldsByTheirNumbers)
+    {
+        UltimaGameTables  tables;
+
+        AssertField (Get (tables, Game::Ultima3, Id::Weapon, 1),  L"Dagger",   0x31, 0, 99);
+        AssertField (Get (tables, Game::Ultima3, Id::Weapon, 14), L"+4 sword", 0x3E, 0, 99);
+        AssertField (Get (tables, Game::Ultima3, Id::Weapon, 15), L"Exotic",   0x3F, 0, 99);
+        AssertField (Get (tables, Game::Ultima3, Id::Armor,  1),  L"Cloth",    0x29, 0, 99);
+        AssertField (Get (tables, Game::Ultima3, Id::Armor,  7),  L"Exotic",   0x2F, 0, 99);
+
+        for (const UltimaField & field : tables.GetFields (Game::Ultima3))
+        {
+            Assert::IsFalse ((field.id == Id::Weapon || field.id == Id::Armor) && field.index == 0, L"hands and skin have no count");
+        }
+    }
+
+
+    TEST_METHOD (Ultima3sMarksAndCardsAreBits)
+    {
+        UltimaGameTables                                       tables;
+        const std::vector<std::pair<const wchar_t *, int>>     cards = { { L"Love",  0 }, { L"Sol",  1 }, { L"Moons", 2 }, { L"Death", 3 } };
+        const std::vector<std::pair<const wchar_t *, int>>     marks = { { L"Force", 4 }, { L"Fire", 5 }, { L"Snake", 6 }, { L"Kings", 7 } };
+
+        for (int i = 0; i < 4; i++)
+        {
+            const UltimaField &  card = Get (tables, Game::Ultima3, Id::Card, i);
+            const UltimaField &  mark = Get (tables, Game::Ultima3, Id::Mark, i);
+
+            AssertField      (card, cards[(size_t) i].first, 0x0E, 0, 1);
+            AssertField      (mark, marks[(size_t) i].first, 0x0E, 0, 1);
+            Assert::AreEqual (cards[(size_t) i].second, card.bit);
+            Assert::AreEqual (marks[(size_t) i].second, mark.bit);
+        }
+    }
+
+
+    TEST_METHOD (AGameWithNoConfirmedFieldsHasNone)
+    {
+        UltimaGameTables  tables;
+
+        Assert::IsTrue (tables.GetFields (Game::Ultima1981).empty());
+        Assert::IsTrue (tables.GetFields (Game::Ultima1).empty());
+        Assert::IsTrue (tables.GetFields (Game::Ultima2).empty());
+        Assert::IsTrue (tables.GetFields (Game::Ultima4).empty());
+        Assert::IsTrue (tables.GetFields (Game::Ultima5).empty());
+    }
+};

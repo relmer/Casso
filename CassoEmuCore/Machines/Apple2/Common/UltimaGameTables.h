@@ -1,0 +1,35 @@
+#pragma once
+
+#include "Pch.h"
+
+#include "Machines/Apple2/Common/IUltimaGameTables.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaGameTables
+//
+//  The fields of each game whose places are confirmed in the game. A game
+//  that isn't in the tables has no fields, so its characters can't be edited.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class UltimaGameTables : public IUltimaGameTables
+{
+public:
+    UltimaGameTables();
+
+    std::span<const UltimaField>  GetFields (UltimaSavedGame::Game game) const override;
+
+private:
+    static UltimaField  MakeField    (UltimaField::Id id, int index, const wchar_t * label, size_t offset, UltimaField::Encoding encoding, int64_t least, int64_t most);
+    static void         AddItems     (UltimaField::Id id, std::span<const wchar_t * const> names, size_t equippedAt, std::vector<UltimaField> & ioFields);
+    static void         AddFlags     (UltimaField::Id id, std::span<const wchar_t * const> names, size_t offset, int firstBit, std::vector<UltimaField> & ioFields);
+
+    void                BuildUltima3 ();
+
+    std::vector<UltimaField>  m_ultima3;
+};

@@ -507,6 +507,8 @@
     <ClCompile Include="FileTypes\Ultima1MapTests.cpp" />
     <ClCompile Include="FileTypes\Ultima1981SaveTests.cpp" />
     <ClCompile Include="FileTypes\UltimaFieldsTests.cpp" />
+    <ClCompile Include="FileTypes\UltimaGameTablesTests.cpp" />
+    <ClCompile Include="FileTypes\UltimaRulesTests.cpp" />
     <ClCompile Include="FileTypes\UltimaSavedGameTests.cpp" />
     <ClCompile Include="FileTypes\DiskSaveTableTests.cpp" />
     <ClCompile Include="CassoExplorer\PreviewMapsTests.cpp" />

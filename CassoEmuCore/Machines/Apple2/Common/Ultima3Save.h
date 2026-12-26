@@ -130,6 +130,10 @@ public:
     static std::wstring  GetArmorName     (int armor);
     static std::wstring  GetWeaponName    (int weapon);
 
+    //  Every name, by the item's number.
+    static std::span<const wchar_t * const>  GetArmorNames  ();
+    static std::span<const wchar_t * const>  GetWeaponNames ();
+
 private:
     static constexpr int     kSectorsPerTrack = 16;
     static constexpr size_t  kSectorBytes     = 256;
