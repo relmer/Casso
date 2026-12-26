@@ -273,7 +273,7 @@ namespace DebuggerMenuBarTests
 
             row = MenuRows::GetRow (window.GetMenuBarItems(), L"&View", L"Console");
             Assert::IsNotNull (row);
-            Assert::AreEqual  (std::wstring (L"Ctrl+` or Ctrl+Alt+I"), row->command->accelerator);
+            Assert::AreEqual  (std::wstring (L"Ctrl+`"), row->command->accelerator);
         }
 
 
@@ -373,9 +373,9 @@ namespace DebuggerMenuBarTests
             Assert::IsNotNull (reset);
             Assert::IsNotNull (power);
             Assert::IsNotNull (reboot);
-            Assert::AreEqual  (std::wstring (L"Ctrl+F12 or Ctrl+Alt+F12"),     reset->command->accelerator);
-            Assert::AreEqual  (std::wstring(),                                 power->command->accelerator);
-            Assert::AreEqual  (std::wstring (L"Ctrl+Alt+R or Ctrl+Alt+Break"), reboot->command->accelerator);
+            Assert::AreEqual  (std::wstring (L"Ctrl+F12"),   reset->command->accelerator);
+            Assert::AreEqual  (std::wstring(),               power->command->accelerator);
+            Assert::AreEqual  (std::wstring (L"Ctrl+Alt+R"), reboot->command->accelerator);
         }
 
 

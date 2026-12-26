@@ -321,9 +321,9 @@ namespace DebuggerTests
 
 
 
-            Assert::AreEqual (std::wstring (L"Ctrl+Alt+B"),            map.GetChordText ((int) Action::ShowBreakpoints));
-            Assert::AreEqual (std::wstring (L"Ctrl+Alt+M, 1"),         map.GetChordText ((int) Action::ShowMemory1));
-            Assert::AreEqual (std::wstring (L"Ctrl+` or Ctrl+Alt+I"),  map.GetChordText ((int) Action::ShowConsole));
+            Assert::AreEqual (std::wstring (L"Ctrl+Alt+B"),    map.GetChordText ((int) Action::ShowBreakpoints));
+            Assert::AreEqual (std::wstring (L"Ctrl+Alt+M, 1"), map.GetChordText ((int) Action::ShowMemory1));
+            Assert::AreEqual (std::wstring (L"Ctrl+`"),        map.GetChordText ((int) Action::ShowConsole));
         }
 
 

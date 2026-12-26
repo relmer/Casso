@@ -284,8 +284,8 @@ walkthroughs** lets each open again.
 
 The command bar below the menu bar has the run and step buttons as icons, and
 Trace. Each button's tip lists the command and its key in the scheme in force.
-A command with two keys has both in its tip and menu row, for example
-"Alt+F11 or Ctrl+R, F11".
+A command with two keys has the first in its tip and menu row. Both work, and
+[the key tables](#key-schemes) list them.
 
 Drag the bar's grab handle to move it along its edge or, pulled well away, to
 float it in a separate window, icons alone. While it is dragged, the bar lifts

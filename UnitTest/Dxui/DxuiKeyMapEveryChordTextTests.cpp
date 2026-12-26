@@ -10,9 +10,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  DxuiKeyMapEveryChordTextTests
 //
-//  A command bound to more than one chord shows every one of them in its menu
-//  row and tooltip, in table order and joined by "or", so a second binding is
-//  never hidden behind the first.
+//  A command bound to more than one chord shows the first of them in its menu
+//  row and tooltip, in table order. Every chord runs the command.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -28,8 +27,8 @@ namespace DxuiKeyMapEveryChordText
     static const DxuiKeyChord  s_kEveryChordTable[] =
     {
         { VK_F5,     false, false, false, kEveryChordRun                         },
-        { VK_F5,     false, false, true,  kEveryChordPause                       },
         { VK_CANCEL, true,  false, false, kEveryChordPause                       },
+        { VK_F5,     false, false, true,  kEveryChordPause                       },
         { VK_F11,    false, true,  false, kEveryChordStepBack                    },
         { VK_F11,    false, false, false, kEveryChordStepBack, kEveryChordCtrlR  },
     };
@@ -42,13 +41,21 @@ namespace DxuiKeyMapEveryChordText
     {
     public:
 
-        TEST_METHOD (TwoChordsShowBothJoinedByOr)
+        TEST_METHOD (TwoChordsShowTheFirst_AndBothMatch)
         {
             DxuiKeyMap  map (L"Test", s_kEveryChordTable);
+            int         id = 0;
 
 
 
-            Assert::AreEqual (std::wstring (L"Alt+F11 or Ctrl+R, F11"), map.GetChordText (kEveryChordStepBack));
+            Assert::AreEqual (std::wstring (L"Alt+F11"), map.GetChordText (kEveryChordStepBack));
+
+            Assert::IsTrue   (map.Match ({ VK_F11, false, true, false }, std::nullopt, id) == DxuiKeyMatch::Command);
+            Assert::AreEqual (kEveryChordStepBack, id);
+
+            id = 0;
+            Assert::IsTrue   (map.Match ({ VK_F11, false, false, false }, kEveryChordCtrlR, id) == DxuiKeyMatch::Command);
+            Assert::AreEqual (kEveryChordStepBack, id);
         }
 
 
@@ -58,7 +65,7 @@ namespace DxuiKeyMapEveryChordText
 
 
 
-            Assert::AreEqual (std::wstring (L"Shift+F5 or Ctrl+Break"), map.GetChordText (kEveryChordPause));
+            Assert::AreEqual (std::wstring (L"Ctrl+Break"), map.GetChordText (kEveryChordPause));
         }
 
 
