@@ -217,6 +217,21 @@ public:
     }
 
 
+    TEST_METHOD (GetMissingText_WholeTracks_AreOneLine)
+    {
+        std::vector<size_t>  missing { 5 * 16 + 1 };
+
+
+
+        for (size_t at = 6 * 16; at < ReadTestData::kSectorCount; at++)
+        {
+            missing.push_back (at);
+        }
+
+        Assert::IsTrue (ReadTestPage::GetMissingText (missing).ends_with (L"\n\nTrack 5: 1\nTracks 6 to 34: all sectors"));
+    }
+
+
     //  The //c's drives have no slot in the catalog, and a report with slot
     //  zero can't be saved.
     TEST_METHOD (TryFind_AppleIIcDrive_IsInSlot6)

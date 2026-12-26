@@ -421,3 +421,18 @@ positions, disks) and one `.cassodiag` file a run under
 
 **Open**: Compare the 1% and 2% bands with Apple's service figures before
 T054 (T120).
+
+## R24. The angle between two tracks
+
+**Decision**: The Apple times it. With the motor on, `DiskScan.s` reads an
+address field on a track, steps to the next track, and counts the nibbles to
+the next address field. The step always takes 51,200 cycles, a nibble is 32
+cycles, and a turn at 300 RPM is 204,545 cycles, so the time between the two
+fields is the angle between them. A pair of tracks that wasn't timed is given
+the median angle of the other pairs.
+
+In the emulator, the measured angles match the angles in the image to within
+0.05 of a sector.
+
+**Open**: Measure how much two reads of a disk differ on the owner's //c
+(T129, T139).

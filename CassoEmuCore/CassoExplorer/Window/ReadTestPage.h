@@ -73,7 +73,7 @@ public:
     bool                 IsRunning   () const { return m_run.GetState() == ReadTestRun::State::Running; }
     bool                 IsComparing () const { return m_first.has_value(); }
 
-    //  "The image has zeros in these sectors:" and a line for each track.
+    //  The sectors with zeros in a saved image, with a line for each track.
     static std::wstring  GetMissingText (const std::vector<size_t> & missing);
 
 protected:
