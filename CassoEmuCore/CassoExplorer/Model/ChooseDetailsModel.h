@@ -58,6 +58,7 @@ public:
 
     const std::vector<Entry> &  GetEntries () const { return m_entries; }
 
+    //  The only checked entry can't be cleared.
     void  Toggle      (size_t entry);
     bool  CanMoveUp   (size_t entry) const;
     bool  CanMoveDown (size_t entry) const;

@@ -110,7 +110,7 @@ public:
 private:
     static constexpr uint32_t  kLongestCards = 1024 * 1024;
 
-    const std::string &  GetCards () const;
+    const std::string &  GetCards (bool isKeyframe) const;
 
     void            WriteStateHeader  (StateWriter & writer, size_t partCount) const;
     HRESULT         LoadStateSeating  (StateReader & reader, bool isOverMounted);
@@ -138,6 +138,7 @@ private:
     // written from. Comparing them allocates nothing, so a save on the
     // machine thread writes the text again only after the cards change.
     mutable std::string              m_cards;
+    mutable std::string              m_keyframeCards;
     mutable bool                     m_hasCards          = false;
     mutable bool                     m_cardsLanguageCard = false;
     mutable std::vector<SlotConfig>  m_cardsSlots;

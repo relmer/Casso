@@ -359,22 +359,27 @@ InspectorDriveMotion ShellInspectorHost::GetMotion (int drive)
 //
 //  Casso's usual save, with its checks (FR-104). When the file changed
 //  outside Casso, the save goes to a preserved copy and the drive moves to
-//  it, so the drive's path afterward differs from the one before.
+//  it, so the drive's path afterward differs from the one before. An insert
+//  can end during the save, and the path and the dirty flag are then another
+//  disk's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 InspectorSaveResult ShellInspectorHost::SaveDrive (int drive)
 {
-    DiskImageStore &     store  = m_machine.GetDiskStore();
-    int                  slot   = GetBaySlot  (drive);
-    int                  port   = GetBayDrive (drive);
-    std::string          before = store.GetSourcePath (slot, port);
+    DiskImageStore &     store   = m_machine.GetDiskStore();
+    int                  slot    = GetBaySlot  (drive);
+    int                  port    = GetBayDrive (drive);
+    std::string          before  = store.GetSourcePath (slot, port);
+    uint64_t             mediaId = store.GetViewerMediaId (slot, port);
+    bool                 isSame  = false;
     InspectorSaveResult  result;
 
 
 
     result.hr   = store.GetFlusher().Flush (slot, port);
-    result.path = store.GetSourcePath (slot, port);
+    isSame      = store.GetViewerMediaId (slot, port) == mediaId;
+    result.path = isSame ? store.GetSourcePath (slot, port) : before;
 
     if (FAILED (result.hr) && store.GetFlusher().IsBehindLive())
     {
@@ -384,7 +389,7 @@ InspectorSaveResult ShellInspectorHost::SaveDrive (int drive)
     {
         result.reason = TextEncoding::NarrowToWide (std::system_category().message (result.hr));
     }
-    else if (store.GetImage (slot, port) != nullptr && store.GetImage (slot, port)->IsDirty())
+    else if (isSame && store.GetImage (slot, port) != nullptr && store.GetImage (slot, port)->IsDirty())
     {
         //  A save the store withheld, such as one waiting on the answer to a
         //  question about the file, has not been written to the file.

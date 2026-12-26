@@ -4277,18 +4277,13 @@ either again.
   card beside the new stock card, and the user picks one for each. Closing the
   dialog MUST be the same as picking the user's card for each. The merged cards MUST be saved to settings,
   and a merge with no conflicts MUST NOT show a dialog.
-- **FR-424**: Every warning before history is discarded MUST be titled
-  "Casso Wayback Machine", with one line that has the action and the
-  machine display names, a button for the action (the default) and Cancel,
-  and the history timeline when there is history, with hover previews
-  (T1564). The warnings MUST NOT have a choice to stop showing them.
-  Before a power cycle (the Power button or Ctrl+Alt+P), the line MUST be
-  "Power cycling the Apple //e discards its history." with Power cycle. A
-  power cycle MUST delete the automatic state, discard the history, and
-  start fresh with the cards in settings. Before a switch to another machine
-  type with history, the line MUST be "Switching to the Apple //c discards
-  the Apple //e's history." with Switch machine. Quitting Casso MUST NOT
-  power-cycle the machine, and saves its state.
+- **FR-424**: A power cycle (the Power button or Ctrl+Alt+P) MUST discard the
+  history with no question, delete the automatic state, and start fresh with
+  the cards in settings. The toolbar's Power button MUST power-cycle the machine
+  on Ctrl+click only, and its tip is "Power-cycle the Apple //e (Ctrl+click)". A
+  switch to another machine type MUST have no question either. Quitting Casso
+  MUST NOT power-cycle the machine, and saves its state. (Replaced 2026-12-24:
+  until `e52d1f565`, a warning titled "Casso Wayback Machine" came first.)
 - **FR-425**: The toolbar MUST have a Reboot button that cold-starts the
   software on every model without a power cycle: memory, the running cards
   and the inserted disks are kept. Ctrl+Alt+R and Ctrl+Alt+Break MUST do the
@@ -4301,27 +4296,18 @@ either again.
   MUST reset and then start the startup disk controller's ROM at $Cn00. It
   MUST NOT apply the cards in settings, MUST NOT show a warning, and MUST be
   journaled as a reset, so a replay of history reboots the same way.
-- **FR-426**: Before a card or slot edit in settings applies while the
-  machine is on, the FR-424 power cycle warning MUST appear, and OK MUST read
-  "OK (power cycle)". Power cycle applies the edit at once, rebuilding and
-  power-cycling the machine, and Cancel doesn't apply the edit. Before a
-  machine type change, the switch machine warning MUST appear, and OK MUST
-  read "OK (switch machine)". With both, the switch machine wording applies.
-- **FR-428**: An FR-424 warning MUST appear before each of these paths,
-  and Cancel MUST change nothing:
-  - Load State with history, whatever machine type saved the state:
-    "Loading a state discards the Apple //e's history." with Load state.
-  - The Super Serial Card notice's Restart: "Restarting the Apple //e to
-    load the card's firmware discards its history." with Power cycle; after
-    Cancel the notice stays up.
-  - Plugging in, unplugging or swapping a disk-port drive, with or without
-    history: a line such as "Plugging in a 3.5-inch drive power cycles the
-    Apple //c and discards its history." with Power cycle.
+- **FR-426**: While the machine is on, a card or slot edit in settings MUST apply
+  at once when the user picks OK, rebuilding and power-cycling the machine, with
+  no question. OK MUST read "OK (power cycle)", or "OK (switch machine)" when the
+  machine type changes. With both, the switch machine wording applies. (Changed
+  2026-12-24: a warning came first.)
+- **FR-428**: Load State, the Super Serial Card notice's Restart, and plugging in,
+  unplugging or swapping a disk-port drive MUST discard the history with no
+  question. (Replaced 2026-12-24: the FR-424 warning came before each.)
   A hard disk image change is a media change, not a power cycle: it MUST
   reboot the machine as Reboot does (FR-425), after the confirmation "Change
   hard disk image" with the line "Changing the image in <drive> to <file>
-  reboots the Apple //e.", Reboot (the default) and Cancel, and no history
-  warning.
+  reboots the Apple //e.", Reboot (the default) and Cancel.
   The change MUST be part of history, as a floppy insert is: seeking back
   before it MUST put the earlier image back in the drive, from memory even
   if its file is gone, and seeking forward across it MUST put the new image
@@ -4684,8 +4670,8 @@ either again.
   the history, as an insert is. Going back past it and then forward again, or
   going live, MUST have the edit in the drive and in the file.
 - **FR-477**: When the machine goes on from a point in the past, the user MUST
-  get a notice for each disk with writes after that point that no file has, as
-  when the file couldn't be written: `"X" doesn't have the disk's latest
+  get a notice for each disk with writes after that point that no file has and
+  that couldn't go to a new file (FR-487): `"X" doesn't have the disk's latest
   changes. They were only in the Wayback Machine, and it could not save them
   before its history was discarded, so they're lost.` The notice of FR-472 is
   only for a replay that doesn't match its history. A disk whose contents are
@@ -4703,14 +4689,12 @@ either again.
   `The Wayback Machine couldn't discard its history, so the reset wasn't made.
   Choose Debug > Go live, then try again.` For an insert or an eject it has `the
   disk wasn't inserted` or `the disk wasn't ejected`, and for any other command
-  `the change wasn't made`. A debugger edit is dropped the same way, without the
-  notice.
+  `the change wasn't made`. A debugger edit is dropped the same way, as in
+  FR-483.
 - **FR-480**: While history is on, a hard disk image that another image replaced
   MUST attach to the drive again. Each point in history MUST have the blocks
   from the time the image was in the drive then. When the machine goes on from
-  an earlier one of those times, the file MUST get its content at that point if
-  only Casso has written to it since. If another program changed it, the file
-  isn't written and the image is in memory, with a notice.
+  an earlier one of those times, FR-486 applies.
 - **FR-481**: When the user answers No to the question about discarding history
   for a reset, a reboot, a power cycle or the Reset key, a paused machine MUST
   stay paused. After a Yes it runs.
@@ -4721,6 +4705,43 @@ either again.
   value `true`. Neither is in the reply while the machine is live. When the
   history can't be cut, neither is in the reply, the change isn't made, and the
   reply MUST be an error with the text of the notice of FR-479.
+- **FR-483**: When the history can't be cut for a debugger edit made in the past,
+  such as a register or memory change, the edit MUST be dropped, and the user
+  MUST get an infobar with the text of FR-479 for any other command: `The
+  Wayback Machine couldn't discard its history, so the change wasn't made.
+  Choose Debug > Go live, then try again.` The console MUST have the same
+  sentence as an error.
+- **FR-484**: A disk's lost writes MUST be reported in an infobar for every kind of
+  disk, with the text of FR-477, and once for each disk. No message box
+  reports them.
+- **FR-485**: A change that Casso makes to a mounted disk from outside the machine
+  MUST be a change to the drives in the history, as an insert is. That includes
+  a reload of a file that another program changed, the answers to the question
+  about it, a disk saved as another file, a disk that is back in its drive after
+  a failed eject, and write protection. Going back past it and then going live
+  MUST match the history.
+- **FR-486**: When the history after a point in the past is discarded, by a Yes to
+  the question or by a debug channel client's reset, power cycle, insert or
+  eject, a disk that is older than its file MUST NOT be written over the file. A
+  hard disk or 3.5-inch disk MUST stay in memory with an infobar, as in FR-454,
+  and be saved as in FR-450. A 5.25-inch disk MUST go to a new file beside it,
+  with an infobar. The infobars MUST NOT have the clause about a part of the
+  history that couldn't be replayed. A disk that has its file's contents, or
+  every write from live, MUST stay on the file.
+- **FR-487**: When history is discarded, or cut by a replay that doesn't match it, a
+  hard disk's or 3.5-inch disk's later writes that no file has MUST go to a new
+  file beside the disk's, as a 5.25-inch disk's do, with an infobar. They are
+  reported as lost only when that file can't be written.
+- **FR-488**: In the past, the question about discarding history MUST come before
+  every command that changes the machine or a disk, including a BASIC program
+  dropped on the window, a start from a slot, and a serial connector, a printer
+  or a Super Serial Card's switches applied in Settings. After a No, nothing
+  changes, and no notice reports a change that wasn't made. One Yes is for every
+  command posted before the history is discarded. Settings applied with the same
+  Super Serial Card switches MUST NOT change the card.
+- **FR-489**: When the history can't be cut after a Yes for a key, a paste, the
+  game port, the mouse or the 80/40 switch, the input MUST be dropped as after a
+  No, and the user MUST get the infobar of FR-483.
 
 ### Key Entities
 

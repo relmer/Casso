@@ -112,7 +112,7 @@ public:
     void     InsertFloppy35          (int slot, int drive, const std::string & path) override;
     void     EjectFloppy35           (int slot, int drive) override;
     HRESULT  AttachHardDisk          (int slot, int drive, const std::string & path) override;
-    HRESULT  SaveImageAs             (bool isHardDisk, int slot, int drive, const std::string & path) override;
+    HRESULT  SaveImageAs             (bool isHardDisk, int slot, int drive, uint64_t imageId, const std::string & path) override;
 
     // A hard disk's image back on its file after the machine went on from
     // before an image change: saved with the machine, or an infobar that
@@ -155,7 +155,7 @@ public:
     void     ReportUnsavedAtExit     (const std::vector<MachineStorage::UnsavedImage> & unsaved);
     HRESULT  SaveUnsavedImagesAtExit (const std::vector<MachineStorage::UnsavedImage> & unsaved);
     void     AskAboutSavedChange     (const struct RestoredImage & image);
-    HRESULT  ResolveSavedChange      (bool isHardDisk, int slot, int drive, int action, const std::string & path) override;
+    HRESULT  ResolveSavedChange      (bool isHardDisk, int slot, int drive, int action, uint64_t imageId, const std::string & path) override;
 
     // A hard disk's new image, posted from the CPU thread to the UI thread
     // as AppMessage::ShellHardDiskImage, which saves it with the machine.
@@ -167,6 +167,8 @@ public:
         bool         isHardDisk  = true;
         bool         isFileNewer = false;
         bool         isDiskIi    = false;
+        bool         isCut       = true;
+        uint64_t     imageId     = 0;
     };
 
     // IDriveCommandSink
@@ -243,6 +245,9 @@ public:
     // the insert of the copy if the user wants it.
     void  ShowSalvageOffer   (const SalvageOffer   & offer);
     void  ShowSalvageOutcome (const SalvageOutcome & outcome);
+
+    // Why the copy wasn't written.
+    static std::wstring  FormatSalvageError (const SalvageOutcome & outcome);
 
     // Puts the salvaged copy into the drive through the ordinary insert
     // command. Static, so a test can call it with a DiskManager and no shell.
@@ -430,7 +435,7 @@ private:
     void  PostHardDiskChange    (AppMessage message, const HardDiskImageChange & posted);
 
     // Reports a disk that is in memory, whose file is the one at `path`.
-    void  ReportImageInMemory (bool isHardDisk, int slot, int drive, const std::string & path, bool isFileNewer = false);
+    void  ReportImageInMemory (bool isHardDisk, int slot, int drive, const std::string & path, bool isFileNewer = false, bool isCut = true);
 
     // Closes the infobar about a disk that was saved or is out of its drive.
     void  ReportImageSaved    (bool isHardDisk, int slot, int drive);
@@ -493,6 +498,7 @@ private:
     };
 
     bool  TryGetDiskKey       (FloppyMedium medium, int slot, int drive, DiskKey & outKey);
+    bool  TryGetFileKey       (const std::string & path, DiskKey & outKey);
     bool  IsMarkedRealSpeed   (const DiskKey & key);
     void  WriteRealSpeedTag   (const std::string & path, DiskImage & image, bool isRealSpeed);
     void  SetDriveRealSpeed   (FloppyMedium medium, int slot, int drive, bool isRealSpeed);

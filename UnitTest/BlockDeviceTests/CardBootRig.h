@@ -75,6 +75,19 @@ public:
     }
 
 
+    //  A 140K image put in the SCSI card's drive. The machine's builder doesn't
+    //  mount a floppy-size image on a hard disk, but real cards mount one, so
+    //  the image goes in the drive directly.
+    static void  AttachToScsiDrive (TestMachine & machine, FakeDiskFileIo & io, const char * path = kDiskPath)
+    {
+        std::wstring  error;
+
+
+
+        AssertSucceeded (machine.GetRefs().scsiCards[0]->GetTarget (kScsiId).GetMedia().Attach (io, path, BlockDeviceCatalog::kProDosMaxBlocks, {}, error), error.c_str());
+    }
+
+
     static TestMachine::BlockCard  MakeProFileCard (const char * device, bool isRealTiming = false)
     {
         TestMachine::BlockCard  card;

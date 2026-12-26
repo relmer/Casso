@@ -326,15 +326,19 @@ void DebuggerViewCommands::AddActionLines (DebugSession & session, const Debugge
 //
 //  DebuggerViewCommands::ExecuteActionCommand
 //
+//  Find writer searches all of history, so as with a typed HISTORY FIND the
+//  window has its progress and can cancel it.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 Reply DebuggerViewCommands::ExecuteActionCommand (DebugSession & session, const DebuggerAction & action)
 {
-    DebugSession::ScriptLineRunner  previous = session.GetScriptLineRunner();
-    DebugCommand                    command;
-    std::string                     error;
-    Reply                           reply;
-    std::optional<Word>             changed;
+    DebugSession::ScriptLineRunner    previous = session.GetScriptLineRunner();
+    TraceFindProgress               * progress = session.GetFindProgress();
+    DebugCommand                      command;
+    std::string                       error;
+    Reply                             reply;
+    std::optional<Word>               changed;
 
 
 
@@ -380,7 +384,9 @@ Reply DebuggerViewCommands::ExecuteActionCommand (DebugSession & session, const 
         return ExecuteWindowLine (session, scriptLine, scriptMode);
     });
 
+    session.SetFindProgress (m_findProgress.get());
     reply = session.Execute (command);
+    session.SetFindProgress (progress);
     session.SetScriptLineRunner (std::move (previous));
     return reply;
 }

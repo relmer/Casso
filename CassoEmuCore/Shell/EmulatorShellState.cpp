@@ -495,6 +495,7 @@ void EmulatorShell::StopCpuThreadAndSaveState()
     m_machine.ClaimDiskOwnership();
 
     m_stateSave->CloseDialog();
+    ReportCollectedNotices();
 
     // The machine is quiet once the CPU thread has stopped. The window is
     // being destroyed, so a failed write is reported in a system box.
@@ -594,6 +595,7 @@ Error:
 //  file when a changed file sends the disk to one. The machine is quiet: the
 //  CPU thread has stopped. A state has the writes of a disk that couldn't be
 //  flushed, so the user picks a file for that disk only when no state is saved.
+//  File work that was in progress ends first, so an insert is in the state.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -613,10 +615,13 @@ void EmulatorShell::SaveAtExit()
     if (m_clientClose.has_value())
     {
         SetNotifyFunction ([] (const wchar_t *) {});
+        FinishDiskWork (kExitIoTimeoutMs);
         m_disks->SaveForClientClose (*m_clientClose, disks);
         (void) SaveAutoState (true);
         return;
     }
+
+    FinishDiskWork (kExitIoTimeoutMs);
 
     //  The disks that are older than their files go to new files before the
     //  state is saved, so it has the new files.
@@ -664,6 +669,9 @@ void EmulatorShell::SaveAtExit()
 //  history can't be replayed up to live, the disks that are older than their
 //  files go to new files, ahead of the state, so it has the new files.
 //
+//  An insert in progress ends first. The switch mounts the files that are in
+//  the drives after this.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT EmulatorShell::SaveBeforeSwitch (bool isRebuild)
@@ -677,6 +685,8 @@ HRESULT EmulatorShell::SaveBeforeSwitch (bool isRebuild)
     std::optional<uint64_t>  position;
 
 
+
+    m_machine.GetDiskStore().FinishDiskChanges();
 
     hrLive = m_debugger->GetHistory().MoveToLive (position);
 
@@ -825,6 +835,122 @@ void EmulatorShell::ReportAtExit (const std::wstring & text)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SetCollectingNotices
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::SetCollectingNotices (bool isCollecting)
+{
+    std::lock_guard<std::mutex>  lock (m_collectedMutex);
+
+
+
+    m_isCollectingNotices = isCollecting;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryCollectNotice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::TryCollectNotice (const std::wstring & text)
+{
+    std::lock_guard<std::mutex>  lock (m_collectedMutex);
+
+
+
+    if (m_isCollectingNotices)
+    {
+        m_collectedNotices.push_back (text);
+    }
+
+    return m_isCollectingNotices;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CollectNotice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::CollectNotice (const std::wstring & text)
+{
+    std::lock_guard<std::mutex>  lock (m_collectedMutex);
+
+
+
+    m_collectedNotices.push_back (text);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FinishDiskWork
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::FinishDiskWork (DWORD timeoutMs)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    SetCollectingNotices (true);
+    hr = m_machine.GetDiskStore().GetIoQueue().WaitUntilIdle (timeoutMs);
+    SetCollectingNotices (false);
+
+    //  After a time-out, the destructor waits for the rest.
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    ReportCollectedNotices();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReportCollectedNotices
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::ReportCollectedNotices()
+{
+    std::vector<std::wstring>  notices;
+
+
+
+    {
+        std::lock_guard<std::mutex>  lock (m_collectedMutex);
+
+        notices.swap (m_collectedNotices);
+    }
+
+    for (const std::wstring & notice : notices)
+    {
+        ReportAtExit (notice);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  EmulatorShell::SaveBeforeClientClose
 //
 //  CPU thread, before the reply to EXIT, so the reply has the new files or the
@@ -846,6 +972,7 @@ ExitOutcome EmulatorShell::SaveBeforeClientClose (UnsavedDisksChoice choice)
     std::vector<UnsavedDiskReport>  disks;
     std::string                     problem;
     bool                            wasUnattended = m_isUnattended;
+    bool                            isFinished    = false;
     std::optional<uint64_t>         position;
     HRESULT                         hrLive        = S_OK;
 
@@ -872,6 +999,12 @@ ExitOutcome EmulatorShell::SaveBeforeClientClose (UnsavedDisksChoice choice)
     {
         m_debugger->GetHistory().StopRecording();
         position.reset();
+    }
+    else
+    {
+        //  Half a sector can't be saved.
+        isFinished = m_machine.FinishDiskWrites();
+        IGNORE_RETURN_VALUE (isFinished, true);
     }
 
     m_disks->SaveForClientClose (choice, disks);

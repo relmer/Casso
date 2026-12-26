@@ -22,6 +22,10 @@ static constexpr int     s_kStatusSlot     = 6;
 static constexpr int     s_kStatusDrive    = 0;
 static constexpr Word    s_kMotorOn        = 0xC0E9;
 static constexpr size_t  s_kStatusBitIndex = 120;
+static constexpr int     s_kFloppy35Slot   = 5;
+static constexpr int     s_kFloppy35Track  = 12;
+
+static constexpr const char *  s_kFloppy35Path = "C:\\work\\status.po";
 
 //  A reader on another thread cannot change a published status: Take returns
 //  it as const, and the bays and the activity are const even through a
@@ -32,6 +36,8 @@ static_assert (std::is_same_v<decltype (std::declval<DriveStatus &>().GetBay (0,
                "the shared bay table is reachable only as const");
 static_assert (std::is_same_v<decltype (std::declval<DriveStatus &>().GetActivity (0, 0)), const DriveActivity &>,
                "a drive's activity is reachable only as const");
+static_assert (std::is_same_v<decltype (std::declval<DriveStatus &>().GetFloppy35 (0, 0)), const Floppy35Status &>,
+               "the shared table of 3.5-inch drives is reachable only as const");
 
 
 
@@ -97,6 +103,19 @@ public:
     };
 
 
+    //  One drive, the second on its card, with a disk in.
+    static Floppy35Sample  Make35InchSample()
+    {
+        Floppy35Sample  sample;
+
+
+
+        sample.drives.push_back   ({ .slot = s_kFloppy35Slot, .drive = 1, .hasDisk = true, .path = s_kFloppy35Path, .sides = 2 });
+        sample.activity.push_back ({ .isMotorOn = false, .track = 0 });
+        return sample;
+    }
+
+
     TEST_METHOD (TakeBeforeAnyPublishIsAnEmptyMachine)
     {
         DriveStatusPublisher                publisher;
@@ -154,7 +173,7 @@ public:
         apple3->Read (0xC0EB);
         apple3->Read (s_kMotorOn);
 
-        (void) rig.publisher.Publish (rig.store, &apple3->GetDiskII(), true, {}, apple3.get());
+        (void) rig.publisher.Publish (rig.store, &apple3->GetDiskII(), true, {}, {}, apple3.get());
         status = rig.publisher.Take();
 
         Assert::IsFalse (status->GetActivity (s_kStatusSlot, 0).isMotorOn, L"the built-in drive");
@@ -211,6 +230,64 @@ public:
         Assert::IsTrue   (status->GetActivity (kSecondSlot, 0).isMotorOn,                L"the second card's drive 1 is on");
         Assert::IsFalse  (status->GetActivity (s_kStatusSlot, 0).isMotorOn,              L"the main card's is off");
         Assert::AreEqual (-1, status->GetActivity (kSecondSlot - 1, 0).headQuarterTrack, L"and a slot with no card has no head position");
+    }
+
+
+    //  A 3.5-inch drive's disk is published at once, as a bay's is.
+    TEST_METHOD (AChangeOfA35InchDiskReportsBays)
+    {
+        Rig                                 rig;
+        Floppy35Sample                      sample = Make35InchSample();
+        std::shared_ptr<const DriveStatus>  first;
+        std::shared_ptr<const DriveStatus>  second;
+
+
+
+        (void) rig.Publish();
+
+        Assert::IsTrue (rig.publisher.Publish (rig.store, nullptr, false, {}, sample) == DriveStatusChange::Bays, L"the drive and its disk are new");
+        first = rig.publisher.Take();
+
+        Assert::AreEqual (std::string (s_kFloppy35Path), first->GetFloppy35 (s_kFloppy35Slot, 1).path);
+        Assert::IsFalse  (first->GetFloppy35 (s_kFloppy35Slot, 0).hasDisk,    L"a slot and drive with no drive has no disk");
+        Assert::IsTrue   (rig.publisher.Publish (rig.store, nullptr, true, {}, sample) == DriveStatusChange::None, L"nothing changed");
+
+        sample.drives[0] = { .slot = s_kFloppy35Slot, .drive = 1 };
+
+        Assert::IsTrue (rig.publisher.Publish (rig.store, nullptr, false, {}, sample) == DriveStatusChange::Bays, L"the eject");
+        second = rig.publisher.Take();
+
+        Assert::IsFalse (second->GetFloppy35 (s_kFloppy35Slot, 1).hasDisk, L"the newest status has the drive empty");
+        Assert::IsTrue  (first->GetFloppy35 (s_kFloppy35Slot, 1).hasDisk,  L"and the one taken before has the disk");
+    }
+
+
+    //  A 3.5-inch drive's motor and head are activity, and wait until it is
+    //  due.
+    TEST_METHOD (A35InchDrivesMotorAndHeadAreActivity)
+    {
+        Rig                                 rig;
+        Floppy35Sample                      sample = Make35InchSample();
+        std::shared_ptr<const DriveStatus>  before;
+        std::shared_ptr<const DriveStatus>  after;
+
+
+
+        (void) rig.Publish();
+        (void) rig.publisher.Publish (rig.store, nullptr, true, {}, sample);
+        before = rig.publisher.Take();
+
+        sample.activity[0] = { .isMotorOn = true, .track = s_kFloppy35Track };
+
+        Assert::IsTrue (rig.publisher.Publish (rig.store, nullptr, false, {}, sample) == DriveStatusChange::None,    L"not due");
+        Assert::IsTrue (rig.publisher.Take() == before,                                                             L"so nothing is published");
+        Assert::IsTrue (rig.publisher.Publish (rig.store, nullptr, true, {}, sample) == DriveStatusChange::Activity, L"due");
+        after = rig.publisher.Take();
+
+        Assert::IsTrue   (after->GetFloppy35Activity (s_kFloppy35Slot, 1).isMotorOn);
+        Assert::AreEqual (s_kFloppy35Track, after->GetFloppy35Activity (s_kFloppy35Slot, 1).track);
+        Assert::AreEqual (-1, after->GetFloppy35Activity (s_kFloppy35Slot, 0).track, L"a slot and drive with no drive has no track");
+        Assert::IsTrue   (&before->GetFloppy35 (s_kFloppy35Slot, 1) == &after->GetFloppy35 (s_kFloppy35Slot, 1), L"the table of disks is shared");
     }
 
 

@@ -78,6 +78,53 @@ namespace DebuggerTests
 
 
 
+        TEST_METHOD (ChosenColumnsAreInTheSave)
+        {
+            Fields          fields;
+            DebuggerAction  action;
+            std::wstring    error;
+
+
+
+            Assert::IsTrue   (TraceColumns::TryParseShown ("PC,INSTR,A,CYCLES", fields.columns));
+            fields.cycles = Cycles::FromFirstLine;
+            Assert::IsTrue   (MakeSave (fields, action, error));
+            Assert::AreEqual (std::string ("HISTORY SAVE \"run.txt\" CYCLES FROM0 COLUMNS PC,INSTR,A,CYCLES"), action.echo);
+            Assert::IsTrue   (action.command.columns == fields.columns);
+
+            fields.cycles = Cycles::Off;
+            Assert::IsTrue   (MakeSave (fields, action, error));
+            Assert::AreEqual (std::string ("HISTORY SAVE \"run.txt\" COLUMNS PC,INSTR,A"), action.echo, L"the list lacks the cycles");
+            Assert::IsFalse  (action.command.columns.IsShown (TraceColumn::Cycles));
+
+            fields.columns = TraceColumns();
+            (void) fields.columns.SetShown (TraceColumn::Cycles, false);
+            Assert::IsTrue   (MakeSave (fields, action, error));
+            Assert::AreEqual (std::string ("HISTORY SAVE \"run.txt\" CYCLES OFF"), action.echo, L"the default ones without the cycles");
+
+            Assert::IsTrue   (TraceColumns::TryParseShown ("CYCLES", fields.columns));
+            Assert::IsFalse  (MakeSave (fields, action, error), L"no column left");
+            Assert::AreEqual (std::wstring (L"Choose at least one column to save."), error);
+        }
+
+
+
+        TEST_METHOD (TheCyclesChoiceFollowsTheColumns)
+        {
+            TraceColumns  with;
+            TraceColumns  without;
+
+
+
+            (void) without.SetShown (TraceColumn::Cycles, false);
+
+            Assert::AreEqual ((int) Cycles::Off,           (int) TraceSaveDialog::GetCyclesFor (without, Cycles::FromFirstLine));
+            Assert::AreEqual ((int) Cycles::Absolute,      (int) TraceSaveDialog::GetCyclesFor (with,    Cycles::Off));
+            Assert::AreEqual ((int) Cycles::FromFirstLine, (int) TraceSaveDialog::GetCyclesFor (with,    Cycles::FromFirstLine));
+        }
+
+
+
         TEST_METHOD (EachSpanHasItsWords)
         {
             Fields          fields;

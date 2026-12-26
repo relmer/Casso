@@ -163,7 +163,7 @@
     <ResourceCompile Include="..\UnitTest\EmuTests\MachineConfigs.rc" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="..\UnitTest\Pch.cpp">
+    <ClCompile Include="Pch.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'">Create</PrecompiledHeader>
@@ -176,6 +176,7 @@
     <ClCompile Include="..\UnitTest\Dxui\MockDxuiTheme.cpp" />
     <ClCompile Include="..\UnitTest\EhmTestHelper.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\EmbeddedMachineJson.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\FakeDiskFileIo.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\FixtureProvider.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\FixtureRomSource.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\GuestSession.cpp" />
@@ -315,6 +316,9 @@
     <ClCompile Include="..\UnitTest\DebuggerTests\EventLogPaneTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\TrackSectorPredicateTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\TraceFindTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\TraceInterruptMarksTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\TraceWritesTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\TraceWindowTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\TraceHandlersTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\WatchHandlersTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\ConfigHandlersTests.cpp" />
@@ -485,6 +489,7 @@
     <ClCompile Include="..\UnitTest\DebuggerTests\SourceListingSyntaxTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\MemoryFileDialogTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\TraceSaveDialogTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\TraceColumnsTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\SourceSyntaxTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\SourceLineOperandsTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\TracePaneHomeKeyTests.cpp" />
@@ -571,6 +576,7 @@
     <ClInclude Include="..\UnitTest\EmuTests\TextScreenScraper.h" />
     <ClInclude Include="..\UnitTest\HResultAssert.h" />
     <ClInclude Include="..\UnitTest\MockFileReader.h" />
+    <ClInclude Include="Pch.h" />
     <ClInclude Include="..\UnitTest\Pch.h" />
     <ClInclude Include="..\UnitTest\TestCpu65C02.h" />
     <ClInclude Include="..\UnitTest\TestHelpers.h" />

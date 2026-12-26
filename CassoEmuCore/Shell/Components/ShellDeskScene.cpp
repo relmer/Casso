@@ -5903,7 +5903,6 @@ bool ShellDeskScene::IsDriveBusy (const DeskDrive & drive, uint64_t now, uint64_
     const MachineRefs  & refs   = m_shell.m_machine.GetRefs();
     bool                 busy   = false;
     uint64_t             last   = 0;
-    Sony35Drive        * sony   = nullptr;
     XebecS1410         * sider  = nullptr;
 
 
@@ -5936,8 +5935,7 @@ bool ShellDeskScene::IsDriveBusy (const DeskDrive & drive, uint64_t now, uint64_
         case DeskDriveModel::UniDisk35:
         case DeskDriveModel::Apple35Drive:
         case DeskDriveModel::Apple35Plus:
-            sony = m_shell.m_machine.GetStorage().FindFloppy35 (drive.slot, drive.drive);
-            busy = sony != nullptr && sony->IsMotorOn();
+            busy = m_shell.GetShownDriveStatus().GetFloppy35Activity (drive.slot, drive.drive).isMotorOn;
             break;
 
         case DeskDriveModel::DiskII:
@@ -5963,15 +5961,13 @@ bool ShellDeskScene::IsDriveBusy (const DeskDrive & drive, uint64_t now, uint64_
 
 bool ShellDeskScene::HasDiskIn (const DeskDrive & drive) const
 {
-    Sony35Drive  * sony     = nullptr;
-    bool           hasDisk  = false;
+    bool  hasDisk = false;
 
 
 
     if (drive.model == DeskDriveModel::UniDisk35 || drive.model == DeskDriveModel::Apple35Drive || drive.model == DeskDriveModel::Apple35Plus)
     {
-        sony    = m_shell.m_machine.GetStorage().FindFloppy35 (drive.slot, drive.drive);
-        hasDisk = sony != nullptr && sony->HasDisk();
+        hasDisk = m_shell.GetShownDriveStatus().GetFloppy35 (drive.slot, drive.drive).hasDisk;
     }
     else if (IsSecondDiskII (drive))
     {
@@ -5995,7 +5991,6 @@ std::string ShellDeskScene::GetDriveImagePath (const DeskDrive & drive) const
 {
     const MachineRefs  & refs  = m_shell.m_machine.GetRefs();
     std::string          path;
-    Sony35Drive        * sony  = nullptr;
     XebecS1410         * sider = nullptr;
 
 
@@ -6032,13 +6027,7 @@ std::string ShellDeskScene::GetDriveImagePath (const DeskDrive & drive) const
         case DeskDriveModel::UniDisk35:
         case DeskDriveModel::Apple35Drive:
         case DeskDriveModel::Apple35Plus:
-            sony = m_shell.m_machine.GetStorage().FindFloppy35 (drive.slot, drive.drive);
-
-            if (sony != nullptr && sony->HasDisk())
-            {
-                path = sony->GetImagePath();
-            }
-
+            path = m_shell.GetShownDriveStatus().GetFloppy35 (drive.slot, drive.drive).path;
             break;
 
         case DeskDriveModel::DiskII:
@@ -6132,7 +6121,6 @@ uint32_t ShellDeskScene::GetDriveDiskBlocks (const DeskDrive & drive) const
     constexpr uint32_t   kBlocksPerSide = 800;
     const MachineRefs  & refs           = m_shell.m_machine.GetRefs();
     uint32_t             blocks         = 0;
-    Sony35Drive        * sony           = nullptr;
     XebecS1410         * sider          = nullptr;
 
 
@@ -6169,13 +6157,7 @@ uint32_t ShellDeskScene::GetDriveDiskBlocks (const DeskDrive & drive) const
         case DeskDriveModel::UniDisk35:
         case DeskDriveModel::Apple35Drive:
         case DeskDriveModel::Apple35Plus:
-            sony = m_shell.m_machine.GetStorage().FindFloppy35 (drive.slot, drive.drive);
-
-            if (sony != nullptr && sony->HasDisk())
-            {
-                blocks = (uint32_t) sony->GetSides() * kBlocksPerSide;
-            }
-
+            blocks = (uint32_t) m_shell.GetShownDriveStatus().GetFloppy35 (drive.slot, drive.drive).sides * kBlocksPerSide;
             break;
 
         default:
@@ -6229,10 +6211,9 @@ uint32_t ShellDeskScene::GetDriveCapacityBlocks (const DeskDrive & drive) const
 
 bool ShellDeskScene::IsDriveWriteProtected (const DeskDrive & drive) const
 {
-    const MachineRefs  & refs      = m_shell.m_machine.GetRefs();
-    bool                 protect   = false;
-    Sony35Drive        * sony      = nullptr;
-    XebecS1410         * sider     = nullptr;
+    const MachineRefs  & refs    = m_shell.m_machine.GetRefs();
+    bool                 protect = false;
+    XebecS1410         * sider   = nullptr;
 
 
 
@@ -6262,8 +6243,7 @@ bool ShellDeskScene::IsDriveWriteProtected (const DeskDrive & drive) const
         case DeskDriveModel::UniDisk35:
         case DeskDriveModel::Apple35Drive:
         case DeskDriveModel::Apple35Plus:
-            sony    = m_shell.m_machine.GetStorage().FindFloppy35 (drive.slot, drive.drive);
-            protect = sony != nullptr && sony->HasDisk() && sony->IsWriteProtected();
+            protect = m_shell.GetShownDriveStatus().GetFloppy35 (drive.slot, drive.drive).isWriteProtected;
             break;
 
         case DeskDriveModel::DiskII:

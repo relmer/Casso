@@ -35,6 +35,7 @@ struct DiskStoreHooks
     using RescueSink     = std::function<bool (const string & imagePath, string & outPath)>;
     using BayChangeSink  = std::function<void (int slot, int drive, BayChange change)>;
     using BayMovedSink   = std::function<void (int slot, int drive, const string & path)>;
+    using LostWriteSink  = std::function<void (int slot, int drive, const string & path)>;
     using QuestionOver   = std::function<void (int slot, int drive)>;
     using InsertSink     = std::function<void (int slot, int drive, const string & path)>;
     using DriveWriting   = std::function<bool (int slot, int drive)>;
@@ -161,6 +162,10 @@ struct DiskStoreHooks
     //  A bay moved onto another file, such as a copy of its disk. The disk is
     //  the same and it stays in the drive, so this is not a BayChange.
     BayMovedSink               bayMovedSink;
+
+    //  A disk's writes from after the point the machine went on from are in no
+    //  file, and no file could be written for them.
+    LostWriteSink              lostWriteSink;
 
     //  Whether the guest is partway through a write to the drive's disk, on the
     //  thread with the store's token. Null means that it never is.

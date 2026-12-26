@@ -90,20 +90,24 @@ public:
     CpuFetchObservers         & GetFetchObservers ()       { return m_fetchObservers; }
 
 protected:
-    static bool  ReadsTarget                   (const Microcode & microcode);
-    static bool  IsAbsoluteData                (const Microcode & microcode);
+    static Microcode::TargetAccess  GetTargetAccess (const Microcode & microcode);
+    static bool                     IsAbsoluteData  (const Microcode & microcode);
 
     static constexpr Word  kLastZeroPageAddress = 0x00FF;
+
+    void         SetTargetAccess               ();
+    void         IndexAddress                  (const Microcode & microcode, CpuOperandInfo & operandInfo, Word base, Byte index);
     Byte         GetIndirectPointerHigh        (const Microcode & microcode, const CpuOperandInfo & operandInfo) const;
+    void         ResolveExtension              (const Microcode & microcode, const CpuOperandInfo & operandInfo);
     void         FetchOperand                  (const Microcode & microcode, CpuOperandInfo & operandInfo);
-    void         FetchOperandAbsoluteX         (CpuOperandInfo & operandInfo);
-    void         FetchOperandAbsoluteY         (CpuOperandInfo & operandInfo);
+    void         FetchOperandAbsoluteX         (const Microcode & microcode, CpuOperandInfo & operandInfo);
+    void         FetchOperandAbsoluteY         (const Microcode & microcode, CpuOperandInfo & operandInfo);
     void         FetchOperandZeroPageX         (CpuOperandInfo & operandInfo);
     void         FetchOperandZeroPageY         (CpuOperandInfo & operandInfo);
-    void         FetchOperandZeroPageIndirectY (CpuOperandInfo & operandInfo);
+    void         FetchOperandZeroPageIndirectY (const Microcode & microcode, CpuOperandInfo & operandInfo);
     void         FetchOperandAbsolute          (CpuOperandInfo & operandInfo);
     void         FetchOperandImmediate         (CpuOperandInfo & operandInfo);
-    void         FetchOperandJumpAbsolute      (CpuOperandInfo & operandInfo);
+    void         FetchOperandJumpAbsolute      (const Microcode & microcode, CpuOperandInfo & operandInfo);
     void         FetchOperandJumpIndirect      (CpuOperandInfo & operandInfo);
     void         FetchOperandRelative          (CpuOperandInfo & operandInfo);
     void         FetchOperandZeroPage          (CpuOperandInfo & operandInfo);
@@ -135,11 +139,11 @@ protected:
     // indirect one is, with that byte's offset.
     bool  m_extendsZeroPageCode = false;
 
-    // Stack operations
-    void PushByte (Byte value);
-    void PushWord (Word value);
-    Byte PopByte  ();
-    Word PopWord  ();
+    // Stack operations. `cycle` is the cycle of the first byte.
+    void PushByte (Byte value, Byte cycle);
+    void PushWord (Word value, Byte cycle);
+    Byte PopByte  (Byte cycle);
+    Word PopWord  (Byte cycle);
 
     // Memory operations. ReadByte is a non-virtual inline fast path: any page
     // with a non-null page-table entry (RAM $0000-$BFFF and, once the language
@@ -150,15 +154,11 @@ protected:
     // strategy (MemoryBusCpu) overrides to route through the emulator bus.
     // m_readPages is null on the standalone base CPU, so it always takes the
     // slow path into memory[].
-    virtual void WriteByte     (Word address, Byte value);
-    virtual void WriteWord     (Word address, Word value);
-
-    // A push's write while the watched fetches go to a buffer, apart from
-    // WriteByte so that a derived CPU can store it without reporting it to
-    // a watch on the stack page that is for stores.
-    virtual void WritePushed   (Word address, Byte value) { WriteByte (address, value); }
-
-    Byte         ReadByte      (Word address)
+    //
+    // `cycle` is the access's cycle within the instruction, where the opcode
+    // fetch is cycle 0. Only the slow path uses it, so it costs a RAM or ROM
+    // read nothing.
+    Byte         ReadByte      (Word address, Byte cycle)
     {
         if (m_readPages != nullptr)
         {
@@ -170,8 +170,71 @@ protected:
             }
         }
 
+        m_accessCycle = cycle;
+
         return ReadByteSlow (address);
     }
+
+    Word         ReadWord      (Word address, Byte cycle)
+    {
+        Byte  lo = ReadByte (address, cycle);
+        Byte  hi = ReadByte (static_cast<Word> (address + 1), static_cast<Byte> (cycle + 1));
+
+        return static_cast<Word> (lo | (hi << 8));
+    }
+
+    void         WriteByte     (Word address, Byte value, Byte cycle)
+    {
+        m_accessCycle = cycle;
+        WriteByte (address, value);
+    }
+
+    // The 6502 accesses memory on every cycle, and the result of some accesses
+    // is not used. Only a device can detect one, so an access to a page of RAM
+    // or ROM is skipped. A watched page is null in the read table, so the test
+    // uses the table that has the mapped pages, and a watchpoint on RAM doesn't
+    // stop for an unused access.
+    //
+    // The accesses modeled are the ones at an instruction's effective address,
+    // or in the same page when its high byte is not corrected yet. The unused
+    // reads of the instruction bytes, the stack and page zero are not, since
+    // those are RAM or ROM.
+    bool         IsDirectPage  (Word address) const
+    {
+        Byte * const *  pages = (m_tracePeekPages != nullptr) ? m_tracePeekPages : m_readPages;
+
+        return pages != nullptr && pages[address >> 8] != nullptr;
+    }
+
+    void         ReadUnused    (Word address, Byte cycle)
+    {
+        if (!IsDirectPage (address) && !m_isUnusedSkipped)
+        {
+            m_accessCycle = cycle;
+            ReadByteSlow (address);
+        }
+    }
+
+    void         WriteUnused   (Word address, Byte value, Byte cycle)
+    {
+        if (!IsDirectPage (address) && !m_isUnusedSkipped)
+        {
+            WriteByte (address, value, cycle);
+        }
+    }
+
+    Byte         ReadForModify (Word address);
+
+    // The last cycle of the current instruction, once its cost is known.
+    Byte         GetLastCycle  () const { return static_cast<Byte> (m_lastCycles - 1); }
+
+    virtual void WriteByte     (Word address, Byte value);
+    virtual void WriteWord     (Word address, Word value);
+
+    // A push's write while the watched fetches go to a buffer, apart from
+    // WriteByte so that a derived CPU can store it without reporting it to
+    // a watch on the stack page that is for stores.
+    virtual void WritePushed   (Word address, Byte value) { WriteByte (address, value); }
 
     virtual Byte ReadByteSlow  (Word address);
 
@@ -191,6 +254,21 @@ protected:
     static constexpr Word   nmiVector    = 0xFFFA;
     static constexpr Word   resVector    = 0xFFFC;
     static constexpr Word   irqVector    = 0xFFFE;
+
+    // The cycle of an access, for the ones that are the same in every
+    // instruction of an addressing mode or operation.
+    static constexpr Byte   kOpcodeCycle           = 0;
+    static constexpr Byte   kOperandCycle          = 1;
+    static constexpr Byte   kZpPointerCycle        = 2;     // (zp),Y and (zp)
+    static constexpr Byte   kIndexedPointerCycle   = 3;     // (zp,X) and JMP (abs)
+    static constexpr Byte   kCmosPointerCycle      = 4;     // the 65C02's JMP (abs,X)
+    static constexpr Byte   kBitBranchTestCycle    = 3;     // BBRn and BBSn
+    static constexpr Byte   kBitBranchOffsetCycle  = 4;
+    static constexpr Byte   kPushCycle             = 2;     // PHA, PHP and an interrupt
+    static constexpr Byte   kPullCycle             = 3;     // PLA, PLP, RTS and RTI
+    static constexpr Byte   kSubroutinePushCycle   = 3;     // JSR
+    static constexpr Byte   kSubroutineHighCycle   = 5;
+    static constexpr Byte   kVectorCycle           = 5;
 
     // Heap-allocated to keep the 64 KB 6502 address space off the stack
     // (otherwise every function that stack-allocates a Cpu blows past C6262's
@@ -223,12 +301,40 @@ protected:
     Word                  m_lastBranchFrom = 0;
     bool                  m_hasLastBranch  = false;
 
+    // The cycle of the slow-path access in progress; see ReadByte.
+    Byte                  m_accessCycle = 0;
+
+    // The 65C02 makes different unused accesses from the NMOS 6502, and polls
+    // for interrupts normally after a taken branch.
+    bool                  m_isCmos     = false;
+
     // Set by an NMOS JAM opcode, which stops the CPU until a reset.
     bool                  m_isJammed   = false;
 
     static constexpr Byte  kJammedStepCycles = 1;
 
     static bool IsJamOpcode (Byte opcode);
+
+    // The CPU samples IRQ before the last cycle of an instruction, so the poll
+    // after CLI, SEI or PLP uses the I flag from before that instruction.
+    // Each of them calls LatchIrqMask before it changes the flag, and the next
+    // poll consumes the latched value.
+    void LatchIrqMask()
+    {
+        m_latchedIrqMask   = status.flags.interruptDisable != 0;
+        m_isIrqMaskLatched = true;
+    }
+
+    bool                  m_isIrqMaskLatched = false;
+    bool                  m_latchedIrqMask   = false;
+
+    // Set when the last instruction was an NMOS branch taken within its page,
+    // whose only IRQ sample is on its first cycle.
+    bool                  m_isIrqSampledEarly = false;
+
+    // Set on a CPU that predicts an instruction's effect, whose list of reads
+    // and writes is only of those the instruction is for.
+    bool                  m_isUnusedSkipped   = false;
 
     //  Where it sent PC; unknown after loading a state from a build without it.
     Word                  m_lastBranchTo    = 0;

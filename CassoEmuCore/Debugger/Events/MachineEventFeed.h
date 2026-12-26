@@ -49,7 +49,6 @@ public:
     using DiskEntry     = DebugEventEntry<Disk2Event>;
     using InputEntry    = DebugEventEntry<InputEvent>;
     using IoEntry       = DebugEventEntry<IoEvent>;
-    using RecordingTest = std::function<bool()>;
 
     //  Where each kind of event goes; a kind with none is dropped.
     struct Caches
@@ -72,7 +71,9 @@ public:
         std::vector<IoEntry>     * network = nullptr;
     };
 
-    void  AttachToCaches  (MachineHost & machine, const Caches & caches, RecordingTest isRecording);
+    //  Every event reads isRecording, so it has to exist until Detach. With no
+    //  flag, every event goes to its cache.
+    void  AttachToCaches  (MachineHost & machine, const Caches & caches, const bool * isRecording);
     void  AttachToEntries (MachineHost & machine, const Entries & entries);
     void  Detach          (MachineHost & machine);
 
@@ -106,9 +107,12 @@ public:
 private:
     void  Attach          (MachineHost & machine);
     void  AttachDiskCards ();
-    bool  IsRecording     () const;
+    bool  IsRecording     () const { return *m_isRecording; }
     void  EmitInput       (InputEventType type, Word address, Byte value, uint8_t flags);
     void  EmitIo          (const IoEvent & event);
+    void  EmitSpeaker     (Word address);
+
+    static constexpr bool  s_kAlways = true;
 
     MachineHost                  * m_machine      = nullptr;
     const uint64_t               * m_position     = nullptr;
@@ -124,7 +128,7 @@ private:
     DebugEventCache<IoEvent>     * m_networkCache = nullptr;
     std::vector<IoEntry>         * m_serialOut    = nullptr;
     std::vector<IoEntry>         * m_networkOut   = nullptr;
-    RecordingTest                  m_isRecording;
+    const bool                   * m_isRecording  = &s_kAlways;
     IoEventDecoder                 m_decoder;
     IoEventDecoder::Events         m_ioEvents;
     IoAccessFilter                 m_ioFilter;

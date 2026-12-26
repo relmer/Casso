@@ -105,8 +105,8 @@ public:
     static void BitBranchSet          (Cpu & cpu, Instruction instruction, Byte value, Word target);
     static void BranchAlways          (Cpu & cpu, Word target);
     static void BitTestImmediate      (Cpu & cpu, Byte operand);
-    static void AddWithCarryCmos      (Cpu & cpu, Byte operand);
-    static void SubtractWithCarryCmos (Cpu & cpu, Byte operand);
+    static void AddWithCarryCmos      (Cpu & cpu, const Microcode & microcode, Byte operand, Word effectiveAddress);
+    static void SubtractWithCarryCmos (Cpu & cpu, const Microcode & microcode, Byte operand, Word effectiveAddress);
     static void BreakCmos             (Cpu & cpu);
 
 
@@ -121,4 +121,5 @@ private:
 
     // Bills the extra cycles a TAKEN branch costs. Call before moving PC.
     static void ChargeBranchCycles    (Cpu & cpu, Word target);
+    static void ChargeDecimalCycle    (Cpu & cpu, const Microcode & microcode, Word effectiveAddress);
 };

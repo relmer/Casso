@@ -9,6 +9,7 @@
 #include "Ui/Debugger/DebuggerCommandLines.h"
 #include "Ui/Debugger/DebuggerCommands.h"
 #include "Ui/Debugger/DebuggerLayout.h"
+#include "Ui/Debugger/DebuggerMenuCommand.h"
 #include "Ui/Debugger/KeyHintLine.h"
 #include "Ui/Debugger/Panes/DebuggerPaneFrame.h"
 #include "Ui/Debugger/Panes/TraceFindView.h"
@@ -22,6 +23,9 @@
 
 //  How far the trace marks' row color is from the background toward the accent.
 static constexpr float  s_kMarkRowMix = 0.3f;
+
+//  The saved setting with the trace's columns.
+static constexpr const char *  s_kColumnsState = "traceColumns";
 
 
 
@@ -179,6 +183,123 @@ void TracePaneController::Configure()
     m_modeBar.Configure();
     m_hint->SetPairs  (TracePane::GetKeyPairs());
     m_hint->SetOnPick ([this] (int id) { (void) RunTraceAction (id); });
+
+    //  A heading dragged to another place. The Bank column's place is fixed.
+    m_list->SetOnColumnsReordered ([this] (const std::vector<size_t> & order)
+    {
+        TraceColumns         columns = m_model->GetTraceColumns();
+        std::vector<size_t>  chosen  = order;
+
+
+
+        std::erase (chosen, TraceRowText::kCassoBankColumn);
+
+        if (m_model->GetLayout() == TraceLayout::Casso && columns.SetOrder (chosen))
+        {
+            SaveColumns (columns);
+        }
+    });
+
+    LoadColumns();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TracePaneController::LoadColumns
+//
+//  The default columns when none were saved.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TracePaneController::LoadColumns()
+{
+    IDebuggerWindowHost  * host = m_windowHost;
+    TraceColumns           columns;
+
+
+
+    if (host != nullptr)
+    {
+        (void) TraceColumns::TryParseAll (host->GetDebuggerWindowState (s_kColumnsState), columns);
+    }
+
+    m_model->SetTraceColumns (columns);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TracePaneController::SaveColumns
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TracePaneController::SaveColumns (const TraceColumns & columns)
+{
+    IDebuggerWindowHost  * host = m_windowHost;
+
+
+
+    m_model->SetTraceColumns (columns);
+
+    if (host != nullptr)
+    {
+        host->SetDebuggerWindowState (s_kColumnsState, m_model->GetTraceColumns().FormatAll());
+    }
+
+    m_paneLayout.Repaint();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TracePaneController::ChooseColumns
+//
+//  GSSquared's columns are fixed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TracePaneController::ChooseColumns()
+{
+    std::optional<TraceColumns>  chosen;
+
+
+
+    if (m_model->GetLayout() == TraceLayout::GSSquared)
+    {
+        return;
+    }
+
+    chosen = m_paneDialogs.RunTraceColumnsDialog (m_model->GetTraceColumns());
+
+    if (chosen.has_value())
+    {
+        SaveColumns (*chosen);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TracePaneController::OnProjectSwitched
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TracePaneController::OnProjectSwitched()
+{
+    LoadColumns();
 }
 
 
@@ -265,9 +386,10 @@ std::vector<IDxuiControl *> TracePaneController::GetControls() const
 
 void TracePaneController::Apply (const DebuggerViewSnapshot & snapshot)
 {
-    TraceLayout  layout         = (snapshot.mode == CommandMode::GSSquared) ? TraceLayout::GSSquared : TraceLayout::Casso;
-    bool         isTraceChanged = false;
-    bool         isSaveChanged  = false;
+    TraceLayout  layout          = (snapshot.mode == CommandMode::GSSquared) ? TraceLayout::GSSquared : TraceLayout::Casso;
+    bool         isTraceChanged  = false;
+    bool         isSaveChanged   = false;
+    bool         isChooseChanged = false;
 
 
 
@@ -298,7 +420,10 @@ void TracePaneController::Apply (const DebuggerViewSnapshot & snapshot)
     isTraceChanged = m_hint->SetPairEnabled ((int) TracePane::KeyAction::ToggleTrace, !snapshot.history.isRecording);
     isSaveChanged  = m_hint->SetPairEnabled ((int) TracePane::KeyAction::Save,        snapshot.isPaused);
 
-    if (isTraceChanged || isSaveChanged)
+    //  GSSquared's columns are fixed.
+    isChooseChanged = m_hint->SetPairEnabled ((int) TracePane::KeyAction::ChooseColumns, layout == TraceLayout::Casso);
+
+    if (isTraceChanged || isSaveChanged || isChooseChanged)
     {
         m_paneLayout.Repaint();
     }
@@ -431,7 +556,8 @@ bool TracePaneController::RunTraceAction (int action)
     case TracePane::KeyAction::StepOut:     return m_paneCommands.RunKeyAction (Action::StepOut);
     case TracePane::KeyAction::Run:         return m_paneCommands.RunKeyAction (Action::Run);
     case TracePane::KeyAction::ToggleTrace: m_paneCommands.RunCommandBarEntry (DebuggerCommands::kTrace); return true;
-    case TracePane::KeyAction::ToggleBytes: m_model->ToggleBytes(); m_paneLayout.Repaint();             return true;
+    case TracePane::KeyAction::ToggleBytes: m_model->ToggleBytes(); SaveColumns (m_model->GetTraceColumns()); return true;
+    case TracePane::KeyAction::ChooseColumns: ChooseColumns(); return true;
     case TracePane::KeyAction::Save:        Save();                                               return true;
     default:                                                                                      return false;
     }
@@ -567,6 +693,56 @@ void TracePaneController::Save()
 
 Error:
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TracePaneController::AddColumnMenuItems
+//
+//  A check for each column, in the order of the headings, then the row that
+//  opens the dialog. The only visible column can't be hidden, so its check
+//  is dimmed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool TracePaneController::AddColumnMenuItems (DxuiListView * list, std::vector<std::shared_ptr<DxuiCommand>> & commands)
+{
+    if (list != m_list || m_model->GetLayout() == TraceLayout::GSSquared)
+    {
+        return false;
+    }
+
+    for (const TraceColumns::Place & place : m_model->GetTraceColumns().GetPlaces())
+    {
+        TraceColumn  column  = place.column;
+        bool         isShown = place.isShown;
+
+
+
+        commands.push_back (DebuggerMenuCommand::Make (TraceColumns::GetTitle (column), isShown, [this, column, isShown]
+        {
+            TraceColumns  columns = m_model->GetTraceColumns();
+
+
+
+            if (columns.SetShown (column, !isShown))
+            {
+                SaveColumns (columns);
+            }
+        }));
+
+        if (isShown && m_model->GetTraceColumns().GetShown().size() == 1)
+        {
+            commands.back()->isEnabled = [] { return false; };
+        }
+    }
+
+    commands.push_back (DebuggerMenuCommand::Make (L"Choose columns...", [this] { ChooseColumns(); }));
+    return true;
 }
 
 

@@ -136,15 +136,17 @@ public:
     virtual HRESULT  AttachHardDisk           (int slot, int drive, const std::string & path) = 0;
 
     //  A hard disk or 3.5-inch disk whose image is in memory, saved to a new
-    //  file (MachineStorage::SaveImageAs).
-    virtual HRESULT  SaveImageAs              (bool isHardDisk, int slot, int drive, const std::string & path) = 0;
+    //  file (MachineStorage::SaveImageAs). Fails when the drive has a disk
+    //  other than the one with `imageId` (MachineStorage::GetImageId).
+    virtual HRESULT  SaveImageAs              (bool isHardDisk, int slot, int drive, uint64_t imageId,
+                                               const std::string & path)                      = 0;
 
     //  The answer about a hard disk or 3.5-inch disk whose file, at `path`,
     //  changed: a ChangeAction, ReloadInPlace for the file and KeepHeld for the
-    //  disk in the drive. Fails when the answer has no
-    //  effect.
+    //  disk in the drive. Fails when the answer has no effect, as when the drive
+    //  has a disk other than the one with `imageId`.
     virtual HRESULT  ResolveSavedChange       (bool isHardDisk, int slot, int drive, int action,
-                                               const std::string & path)                      = 0;
+                                               uint64_t imageId, const std::string & path)    = 0;
 };
 
 

@@ -45,9 +45,11 @@ void Cpu::Reset()
     SP = 0xFF;
     PC = 0;
 
-    m_hasLastBranch   = false;
-    m_hasLastBranchTo = false;
-    m_isJammed        = false;
+    m_hasLastBranch     = false;
+    m_hasLastBranchTo   = false;
+    m_isJammed          = false;
+    m_isIrqMaskLatched  = false;
+    m_isIrqSampledEarly = false;
 
     std::fill (memory.begin(), memory.end(), Byte (0));
 }
@@ -150,25 +152,14 @@ void Cpu::TracePush (Byte opcode)
 //  which the host loop reads to keep emulated time honest. Timing is why this
 //  is more than fetch-decode-execute: two penalties are not in the table.
 //
-//  Page-crossing (+1) applies to indexed READS only. Stores and read-modify-
-//  write instructions always take the extra cycle -- the hardware cannot know
-//  whether the page crossed until it has read, and it must write regardless --
-//  so their cost is already baked into baseCycles and adding it here would
-//  double-count. That is what the long isReadOp exclusion list is for.
+//  Page-crossing (+1) is added by IndexAddress, before the first access at the
+//  effective address, so the cost is final by the time that access needs its
+//  cycle.
 //
-//  The 65C02's abs,X shifts and rotates are the one exception, and they carry
-//  it per instruction rather than by operation: the CMOS part made that write
-//  conditional, so those four pay the cycle only on a real crossing while their
-//  NMOS twins pay it always. Same opcode, same operation, different timing.
-//
-//  ZeroPageIndirectY needs its base recovered as effectiveAddress - Y, because
-//  unlike AbsoluteX/Y the base was never a literal in the instruction; it came
-//  from the zero-page pointer.
-//
-//  Branch penalties (+1 taken, +1 more crossing a page) are NOT charged here.
-//  They belong to the branch operations, which are the only code that knows
-//  whether the branch was taken: this used to infer it from PC having moved,
-//  and a taken branch with a zero displacement moves PC nowhere.
+//  Branch penalties (+1 taken, +1 more crossing a page) are added by the branch
+//  operations, because no other code has the outcome of the branch:
+//  this used to infer it from PC having moved, and a taken branch with a zero
+//  displacement moves PC nowhere.
 //
 //  An NMOS JAM opcode stops the CPU, as it does on a real 6502: PC stays at
 //  the JAM and every later step uses kJammedStepCycles until a reset clears
@@ -181,7 +172,7 @@ void Cpu::TracePush (Byte opcode)
 void Cpu::StepOne()
 {
     Word               start       = PC;
-    Byte               opcode      = ReadByte (PC);
+    Byte               opcode      = ReadByte (PC, kOpcodeCycle);
     const Microcode  & microcode   = instructionSet[opcode];
     CpuOperandInfo     operandInfo = { 0 };
     Word               next        = 0;
@@ -227,63 +218,13 @@ void Cpu::StepOne()
         return;
     }
 
-    m_lastCycles    = microcode.baseCycles;
-    m_lastPenalties = 0;
+    m_lastCycles        = microcode.baseCycles;
+    m_lastPenalties     = 0;
+    m_isIrqSampledEarly = false;
 
     FetchOperand (microcode, operandInfo);
     ++PC;
     next = PC;
-
-    // Page-crossing penalty for indexed reads (+1 cycle).
-    // Stores and RMW always pay the penalty (baked into baseCycles).
-    bool isReadOp =
-        microcode.operation != Microcode::Store              &&
-        microcode.operation != Microcode::ShiftLeft          &&
-        microcode.operation != Microcode::ShiftRight         &&
-        microcode.operation != Microcode::RotateLeft         &&
-        microcode.operation != Microcode::RotateRight        &&
-        microcode.operation != Microcode::Decrement          &&
-        microcode.operation != Microcode::DecrementAndCompare &&
-        microcode.operation != Microcode::Increment          &&
-        microcode.operation != Microcode::StoreAccumulatorAndX &&
-        microcode.operation != Microcode::ShiftLeftAndOr     &&
-        microcode.operation != Microcode::RotateLeftAndAnd   &&
-        microcode.operation != Microcode::ShiftRightAndXor   &&
-        microcode.operation != Microcode::RotateRightAndAdd  &&
-        microcode.operation != Microcode::IncrementAndSubtract &&
-        microcode.operation != Microcode::StoreAXAndHighByte   &&
-        microcode.operation != Microcode::StoreXAndHighByte    &&
-        microcode.operation != Microcode::StoreYAndHighByte    &&
-        microcode.operation != Microcode::SetSpAndStore        &&
-        microcode.operation != Microcode::StoreZero          &&
-        microcode.operation != Microcode::TestAndSetBits     &&
-        microcode.operation != Microcode::TestAndResetBits   &&
-        microcode.operation != Microcode::ResetMemoryBit     &&
-        microcode.operation != Microcode::SetMemoryBit;
-
-    // The 65C02's abs,X shifts and rotates are read-modify-writes that pay the
-    // crossing cycle only when the page actually crosses, so the operation-based
-    // answer above is wrong for them and they say so per instruction.
-    if (isReadOp || microcode.crossingAPageCostsACycle)
-    {
-        if (microcode.globalAddressingMode == GlobalAddressingMode::AbsoluteX  ||
-            microcode.globalAddressingMode == GlobalAddressingMode::AbsoluteY  ||
-            microcode.globalAddressingMode == GlobalAddressingMode::ZeroPageIndirectY)
-        {
-            Word baseAddr = operandInfo.location;
-
-            if (microcode.globalAddressingMode == GlobalAddressingMode::ZeroPageIndirectY)
-            {
-                baseAddr = (Word) (operandInfo.effectiveAddress - Y);
-            }
-
-            if ((baseAddr & 0xFF00) != (operandInfo.effectiveAddress & 0xFF00))
-            {
-                m_lastCycles++;
-                m_lastPenalties |= kPenaltyPageCross;
-            }
-        }
-    }
 
     ExecuteInstruction (microcode, operandInfo);
 
@@ -359,24 +300,57 @@ bool Cpu::IsJamOpcode (Byte opcode)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ReadsTarget
+//  GetTargetAccess
 //
-//  Whether an instruction reads the byte at its effective address before it
-//  executes: every memory mode except a store's. A store only writes its
-//  target, so a read there would trigger an extra access to an I/O location.
-//  The //c's ROM-bank flip-flop at $C028 toggles on any access, and the
-//  Uthernet II's data register advances its address pointer on a read; a
-//  read before the store's write switches the bank back, or puts the byte at
-//  the next address.
+//  What an instruction does at its effective address. A store only writes it,
+//  so a read there would be an extra access to an I/O location. The //c's
+//  ROM-bank flip-flop at $C028 toggles on any access, and the Uthernet II's
+//  data register advances its address pointer on a read; a read before the
+//  store's write switches the bank back, or puts the byte at the next address.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool Cpu::ReadsTarget (const Microcode & microcode)
+Microcode::TargetAccess Cpu::GetTargetAccess (const Microcode & microcode)
 {
-    bool  isMemoryMode = false;
-    bool  isStore      = false;
+    Microcode::TargetAccess  access = Microcode::TargetAccess::NoAccess;
 
 
+
+    switch (microcode.operation)
+    {
+    case Microcode::Store:
+    case Microcode::StoreZero:
+    case Microcode::StoreAccumulatorAndX:
+    case Microcode::StoreAXAndHighByte:
+    case Microcode::StoreXAndHighByte:
+    case Microcode::StoreYAndHighByte:
+    case Microcode::SetSpAndStore:
+        access = Microcode::TargetAccess::Write;
+        break;
+
+    case Microcode::ShiftLeft:
+    case Microcode::ShiftRight:
+    case Microcode::RotateLeft:
+    case Microcode::RotateRight:
+    case Microcode::Increment:
+    case Microcode::Decrement:
+    case Microcode::DecrementAndCompare:
+    case Microcode::ShiftLeftAndOr:
+    case Microcode::RotateLeftAndAnd:
+    case Microcode::ShiftRightAndXor:
+    case Microcode::RotateRightAndAdd:
+    case Microcode::IncrementAndSubtract:
+    case Microcode::TestAndSetBits:
+    case Microcode::TestAndResetBits:
+    case Microcode::ResetMemoryBit:
+    case Microcode::SetMemoryBit:
+        access = Microcode::TargetAccess::ReadModifyWrite;
+        break;
+
+    default:
+        access = Microcode::TargetAccess::Read;
+        break;
+    }
 
     switch (microcode.globalAddressingMode)
     {
@@ -389,22 +363,35 @@ bool Cpu::ReadsTarget (const Microcode & microcode)
     case GlobalAddressingMode::ZeroPageXIndirect:
     case GlobalAddressingMode::ZeroPageIndirectY:
     case GlobalAddressingMode::ZeroPageIndirect:
-        isMemoryMode = true;
         break;
 
     default:
+        access = Microcode::TargetAccess::NoAccess;
         break;
     }
 
-    isStore = microcode.operation == Microcode::Store
-           || microcode.operation == Microcode::StoreZero
-           || microcode.operation == Microcode::StoreAccumulatorAndX
-           || microcode.operation == Microcode::StoreAXAndHighByte
-           || microcode.operation == Microcode::StoreXAndHighByte
-           || microcode.operation == Microcode::StoreYAndHighByte
-           || microcode.operation == Microcode::SetSpAndStore;
+    return access;
+}
 
-    return isMemoryMode && !isStore;
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetTargetAccess
+//
+//  Computes Microcode::targetAccess for the whole table. Call it after the last
+//  change to the table's operations and addressing modes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Cpu::SetTargetAccess()
+{
+    for (Microcode & microcode : instructionSet)
+    {
+        microcode.targetAccess = GetTargetAccess (microcode);
+    }
 }
 
 
@@ -433,6 +420,32 @@ Byte Cpu::GetIndirectPointerHigh (const Microcode & microcode, const CpuOperandI
     }
 
     return (Byte) (pointer + 1);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ResolveExtension
+//
+//  Calls ResolveExtendedIndirect for an instruction whose data access the
+//  Apple ///'s hardware can extend, once its effective address is computed and
+//  before any access to it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Cpu::ResolveExtension (const Microcode & microcode, const CpuOperandInfo & operandInfo)
+{
+    if (microcode.isExtendedIndirect)
+    {
+        ResolveExtendedIndirect (GetIndirectPointerHigh (microcode, operandInfo), operandInfo.effectiveAddress);
+    }
+    else if (m_extendsZeroPageCode && PC <= kLastZeroPageAddress && IsAbsoluteData (microcode))
+    {
+        ResolveExtendedIndirect ((Byte) PC, operandInfo.effectiveAddress);
+    }
 }
 
 
@@ -481,17 +494,17 @@ void Cpu::FetchOperand (const Microcode & microcode, CpuOperandInfo & operandInf
         switch (microcode.globalAddressingMode)
         {
         case GlobalAddressingMode::Absolute:          FetchOperandAbsolute          (operandInfo);               break;
-        case GlobalAddressingMode::AbsoluteX:         FetchOperandAbsoluteX         (operandInfo);               break;
-        case GlobalAddressingMode::AbsoluteY:         FetchOperandAbsoluteY         (operandInfo);               break;
+        case GlobalAddressingMode::AbsoluteX:         FetchOperandAbsoluteX         (microcode, operandInfo);    break;
+        case GlobalAddressingMode::AbsoluteY:         FetchOperandAbsoluteY         (microcode, operandInfo);    break;
         case GlobalAddressingMode::Immediate:         FetchOperandImmediate         (operandInfo);               break;
-        case GlobalAddressingMode::JumpAbsolute:      FetchOperandJumpAbsolute      (operandInfo);               break;
+        case GlobalAddressingMode::JumpAbsolute:      FetchOperandJumpAbsolute      (microcode, operandInfo);    break;
         case GlobalAddressingMode::JumpIndirect:      FetchOperandJumpIndirect      (operandInfo);               break;
         case GlobalAddressingMode::Relative:          FetchOperandRelative          (operandInfo);               break;
         case GlobalAddressingMode::ZeroPage:          FetchOperandZeroPage          (operandInfo);               break;
         case GlobalAddressingMode::ZeroPageX:         FetchOperandZeroPageX         (operandInfo);               break;
         case GlobalAddressingMode::ZeroPageY:         FetchOperandZeroPageY         (operandInfo);               break;
         case GlobalAddressingMode::ZeroPageXIndirect: FetchOperandZeroPageXIndirect (operandInfo);               break;
-        case GlobalAddressingMode::ZeroPageIndirectY: FetchOperandZeroPageIndirectY (operandInfo);               break;
+        case GlobalAddressingMode::ZeroPageIndirectY: FetchOperandZeroPageIndirectY (microcode, operandInfo);    break;
         case GlobalAddressingMode::ZeroPageIndirect:  FetchOperandZeroPageIndirect  (operandInfo);               break;
         case GlobalAddressingMode::AbsoluteXIndirect: FetchOperandAbsoluteXIndirect (operandInfo);               break;
         case GlobalAddressingMode::ZeroPageRelative:  FetchOperandZeroPageRelative  (operandInfo);               break;
@@ -503,18 +516,16 @@ void Cpu::FetchOperand (const Microcode & microcode, CpuOperandInfo & operandInf
             break;
         }
 
-        if (microcode.isExtendedIndirect)
+        // The indexed modes resolve it in IndexAddress, ahead of an unused read.
+        if (microcode.globalAddressingMode == GlobalAddressingMode::Absolute ||
+            microcode.globalAddressingMode == GlobalAddressingMode::ZeroPageXIndirect)
         {
-            ResolveExtendedIndirect (GetIndirectPointerHigh (microcode, operandInfo), operandInfo.effectiveAddress);
-        }
-        else if (m_extendsZeroPageCode && PC <= kLastZeroPageAddress && IsAbsoluteData (microcode))
-        {
-            ResolveExtendedIndirect ((Byte) PC, operandInfo.effectiveAddress);
+            ResolveExtension (microcode, operandInfo);
         }
 
-        if (ReadsTarget (microcode))
+        if (microcode.targetAccess == Microcode::TargetAccess::Read)
         {
-            operandInfo.operand = ReadByte (operandInfo.effectiveAddress);
+            operandInfo.operand = ReadByte (operandInfo.effectiveAddress, GetLastCycle());
         }
     }
 }
@@ -531,14 +542,14 @@ void Cpu::FetchOperand (const Microcode & microcode, CpuOperandInfo & operandInf
 
 void Cpu::FetchOperandZeroPageXIndirect (CpuOperandInfo & operandInfo)
 {
-    Byte zpBase = ReadByte (PC);
+    Byte zpBase = ReadByte (PC, kOperandCycle);
     Byte zpAddr = (zpBase + X) & 0xFF;
 
 
 
     // Zero page word read wraps within zero page
     operandInfo.location         = zpBase;
-    operandInfo.effectiveAddress = ReadByte (zpAddr) | (ReadByte ((zpAddr + 1) & 0xFF) << 8);
+    operandInfo.effectiveAddress = ReadByte (zpAddr, kIndexedPointerCycle) | (ReadByte ((zpAddr + 1) & 0xFF, kIndexedPointerCycle + 1) << 8);
 }
 
 
@@ -553,7 +564,7 @@ void Cpu::FetchOperandZeroPageXIndirect (CpuOperandInfo & operandInfo)
 
 void Cpu::FetchOperandZeroPage (CpuOperandInfo & operandInfo)
 {
-    operandInfo.location         = ReadByte (PC);
+    operandInfo.location         = ReadByte (PC, kOperandCycle);
     operandInfo.effectiveAddress = operandInfo.location;
 }
 
@@ -569,7 +580,7 @@ void Cpu::FetchOperandZeroPage (CpuOperandInfo & operandInfo)
 
 void Cpu::FetchOperandImmediate (CpuOperandInfo & operandInfo)
 {
-    operandInfo.location = ReadByte (PC);
+    operandInfo.location = ReadByte (PC, kOperandCycle);
     operandInfo.operand  = operandInfo.location;
 }
 
@@ -581,11 +592,22 @@ void Cpu::FetchOperandImmediate (CpuOperandInfo & operandInfo)
 //
 //  FetchOperandJumpAbsolute
 //
+//  JSR reads its high byte after the push, in CpuOperations::JumpSubroutine, so
+//  only the low byte is read here.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-void Cpu::FetchOperandJumpAbsolute (CpuOperandInfo & operandInfo)
+void Cpu::FetchOperandJumpAbsolute (const Microcode & microcode, CpuOperandInfo & operandInfo)
 {
-    operandInfo.location         = ReadWord (PC++);
+    if (microcode.operation == Microcode::JumpSubroutine)
+    {
+        operandInfo.location = ReadByte (PC++, kOperandCycle);
+    }
+    else
+    {
+        operandInfo.location = ReadWord (PC++, kOperandCycle);
+    }
+
     operandInfo.effectiveAddress = operandInfo.location;
     operandInfo.operand          = operandInfo.location;
 }
@@ -607,12 +629,12 @@ void Cpu::FetchOperandJumpIndirect (CpuOperandInfo & operandInfo)
 
 
 
-    operandInfo.location = ReadWord (PC++);
+    operandInfo.location = ReadWord (PC++, kOperandCycle);
 
     // NMOS 6502 bug: JMP indirect wraps within the page.
     // If the pointer is at $xxFF, the high byte is read from $xx00.
-    lo = ReadByte (operandInfo.location);
-    hi = ReadByte ((operandInfo.location & 0xFF00) | ((operandInfo.location + 1) & 0x00FF));
+    lo = ReadByte (operandInfo.location, kIndexedPointerCycle);
+    hi = ReadByte ((operandInfo.location & 0xFF00) | ((operandInfo.location + 1) & 0x00FF), kIndexedPointerCycle + 1);
 
     operandInfo.effectiveAddress = lo | (hi << 8);
     operandInfo.operand          = operandInfo.effectiveAddress;
@@ -627,7 +649,8 @@ void Cpu::FetchOperandJumpIndirect (CpuOperandInfo & operandInfo)
 //  FetchOperandJumpIndirectCmos
 //
 //  65C02 JMP (indirect). Reads the high byte from the next address, fixing the
-//  NMOS $xxFF page-boundary bug.
+//  NMOS $xxFF page-boundary bug. The added cycle reads the address the NMOS part
+//  takes the high byte from.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -638,10 +661,11 @@ void Cpu::FetchOperandJumpIndirectCmos (CpuOperandInfo & operandInfo)
 
 
 
-    operandInfo.location = ReadWord (PC++);
+    operandInfo.location = ReadWord (PC++, kOperandCycle);
 
-    lo = ReadByte (operandInfo.location);
-    hi = ReadByte (static_cast<Word> (operandInfo.location + 1));
+    lo = ReadByte (operandInfo.location, kIndexedPointerCycle);
+    ReadUnused ((operandInfo.location & 0xFF00) | ((operandInfo.location + 1) & 0x00FF), kIndexedPointerCycle + 1);
+    hi = ReadByte (static_cast<Word> (operandInfo.location + 1), kIndexedPointerCycle + 2);
 
     operandInfo.effectiveAddress = lo | (hi << 8);
     operandInfo.operand          = operandInfo.effectiveAddress;
@@ -662,12 +686,12 @@ void Cpu::FetchOperandJumpIndirectCmos (CpuOperandInfo & operandInfo)
 
 void Cpu::FetchOperandZeroPageIndirect (CpuOperandInfo & operandInfo)
 {
-    Byte zpAddr = ReadByte (PC);
+    Byte zpAddr = ReadByte (PC, kOperandCycle);
 
 
 
     operandInfo.location         = zpAddr;
-    operandInfo.effectiveAddress = ReadByte (zpAddr) | (ReadByte ((zpAddr + 1) & 0xFF) << 8);
+    operandInfo.effectiveAddress = ReadByte (zpAddr, kZpPointerCycle) | (ReadByte ((zpAddr + 1) & 0xFF, kZpPointerCycle + 1) << 8);
 }
 
 
@@ -688,11 +712,11 @@ void Cpu::FetchOperandAbsoluteXIndirect (CpuOperandInfo & operandInfo)
 
 
 
-    Word base = ReadWord (PC++);
+    Word base = ReadWord (PC++, kOperandCycle);
     ptr = static_cast<Word> (base + X);
 
     operandInfo.location         = base;
-    operandInfo.effectiveAddress = ReadByte (ptr) | (ReadByte (static_cast<Word> (ptr + 1)) << 8);
+    operandInfo.effectiveAddress = ReadWord (ptr, kCmosPointerCycle);
     operandInfo.operand          = operandInfo.effectiveAddress;
 }
 
@@ -711,15 +735,16 @@ void Cpu::FetchOperandAbsoluteXIndirect (CpuOperandInfo & operandInfo)
 
 void Cpu::FetchOperandZeroPageRelative (CpuOperandInfo & operandInfo)
 {
-    Byte  rel = 0;
+    Byte  zpAddr = ReadByte (PC++, kOperandCycle);
+    Byte  rel    = 0;
 
 
 
-    Byte zpAddr = ReadByte (PC++);
-    rel = ReadByte (PC);
+    operandInfo.location = zpAddr;
+    operandInfo.operand  = ReadByte (zpAddr, kBitBranchTestCycle);
 
-    operandInfo.location         = zpAddr;
-    operandInfo.operand          = ReadByte (zpAddr);
+    rel = ReadByte (PC, kBitBranchOffsetCycle);
+
     operandInfo.effectiveAddress = static_cast<Word> ((PC + 1) + (SByte) rel);
 }
 
@@ -735,7 +760,7 @@ void Cpu::FetchOperandZeroPageRelative (CpuOperandInfo & operandInfo)
 
 void Cpu::FetchOperandRelative (CpuOperandInfo & operandInfo)
 {
-    operandInfo.location         = ReadByte (PC);
+    operandInfo.location         = ReadByte (PC, kOperandCycle);
     operandInfo.effectiveAddress = (PC + 1) + (SByte) operandInfo.location;
     operandInfo.operand          = operandInfo.effectiveAddress;
 }
@@ -752,8 +777,93 @@ void Cpu::FetchOperandRelative (CpuOperandInfo & operandInfo)
 
 void Cpu::FetchOperandAbsolute (CpuOperandInfo & operandInfo)
 {
-    operandInfo.location         = ReadWord (PC++);
+    operandInfo.location         = ReadWord (PC++, kOperandCycle);
     operandInfo.effectiveAddress = operandInfo.location;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IndexAddress
+//
+//  Adds an index to a 16-bit base address, for abs,X, abs,Y and (zp),Y.
+//
+//  The CPU adds the index to the low byte first and corrects the high byte on
+//  the next cycle. A read that doesn't cross a page doesn't need that cycle. A
+//  store or a read-modify-write always spends it, because it can't write until
+//  the address is known to be right, so for those it is part of baseCycles. The
+//  65C02's abs,X shifts and rotates are the exception; see
+//  Microcode::crossingAPageCostsACycle.
+//
+//  On that cycle the NMOS 6502 reads the address with the high byte not yet
+//  corrected. Without a page crossing that is the effective address, so
+//  STA (zp),Y reads a device's register on the cycle before it writes it.
+//
+//  Across a page boundary, the 65C02 reads the last instruction byte again
+//  instead, and its read-modify-write is two reads and one write. Both are in
+//  Table 7-1 of the WDC W65C02S datasheet, which has no entry for an indexed
+//  store that stays in its page. In abs,X and abs,Y, that store reads the
+//  effective address as the NMOS part does. The sources are:
+//    - Jim Sather, Understanding the Apple IIe, page 4-27 and row 22 of Table
+//      4.3: STA abs,X without a page crossing has an ignored read of the target
+//      before the write. The NMOS cycles are in Appendix A of the MOS MCS6500
+//      Hardware Manual.
+//    - Test 1 for the SSI-263 in mb-audit, on a real enhanced //e. It requires
+//      the read for the stores, $99, $9D and $9E.
+//
+//  For INC abs,X and DEC abs,X, $FE and $DE, the 65C02's read of the target on
+//  this cycle is INFERRED. No hardware source was found. It is what the NMOS
+//  part does and what the 65C02's stores do in the same addressing mode, and
+//  Clock Signal has it. The Harte 65C02 vectors, which come from an emulator,
+//  have an instruction byte there, and also for the stores.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Cpu::IndexAddress (const Microcode & microcode, CpuOperandInfo & operandInfo, Word base, Byte index)
+{
+    static constexpr Word  kPageMask         = 0xFF00;
+    static constexpr Word  kOffsetMask       = 0x00FF;
+    static constexpr Byte  kCyclesToWrite    = 1;     // the index cycle is this far ahead of the last one
+    static constexpr Byte  kCyclesToRmwWrite = 3;
+    Word                   address           = static_cast<Word> (base + index);
+    bool                   isCrossed         = ((base ^ address) & kPageMask) != 0;
+    bool                   isRead            = microcode.targetAccess == Microcode::TargetAccess::Read;
+    bool                   isCostFixed       = !isRead && !microcode.crossingAPageCostsACycle;
+    bool                   isUnusedRead      = isCrossed || isCostFixed;
+    Byte                   cyclesToLast      = kCyclesToWrite;
+
+
+
+    operandInfo.effectiveAddress = address;
+
+    ResolveExtension (microcode, operandInfo);
+
+    if (isCrossed && !isCostFixed)
+    {
+        m_lastCycles++;
+        m_lastPenalties |= kPenaltyPageCross;
+    }
+
+    if (m_isCmos)
+    {
+        isUnusedRead = isCostFixed && !isCrossed && microcode.globalAddressingMode != GlobalAddressingMode::ZeroPageIndirectY;
+    }
+
+    // An extended access is to RAM on every cycle, so its unused read has no
+    // effect, and the address alone could be a device's.
+    if (isUnusedRead && !m_isExtendedAccess)
+    {
+        if (microcode.targetAccess == Microcode::TargetAccess::ReadModifyWrite)
+        {
+            cyclesToLast = kCyclesToRmwWrite;
+        }
+
+        ReadUnused (static_cast<Word> ((base & kPageMask) | (address & kOffsetMask)),
+                    static_cast<Byte> (GetLastCycle() - cyclesToLast));
+    }
 }
 
 
@@ -766,16 +876,18 @@ void Cpu::FetchOperandAbsolute (CpuOperandInfo & operandInfo)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Cpu::FetchOperandZeroPageIndirectY (CpuOperandInfo & operandInfo)
+void Cpu::FetchOperandZeroPageIndirectY (const Microcode & microcode, CpuOperandInfo & operandInfo)
 {
-    Byte zpAddr = ReadByte (PC);
+    Byte zpAddr = ReadByte (PC, kOperandCycle);
+    Word base   = 0;
 
 
 
     // Zero page word read wraps within zero page
-    operandInfo.location          = zpAddr;
-    operandInfo.effectiveAddress  = ReadByte (zpAddr) | (ReadByte ((zpAddr + 1) & 0xFF) << 8);
-    operandInfo.effectiveAddress += Y;
+    base                 = ReadByte (zpAddr, kZpPointerCycle) | (ReadByte ((zpAddr + 1) & 0xFF, kZpPointerCycle + 1) << 8);
+    operandInfo.location = zpAddr;
+
+    IndexAddress (microcode, operandInfo, base, Y);
 }
 
 
@@ -790,7 +902,7 @@ void Cpu::FetchOperandZeroPageIndirectY (CpuOperandInfo & operandInfo)
 
 void Cpu::FetchOperandZeroPageX (CpuOperandInfo & operandInfo)
 {
-    operandInfo.location         = ReadByte (PC);
+    operandInfo.location         = ReadByte (PC, kOperandCycle);
     operandInfo.effectiveAddress = (operandInfo.location + X) & 0xFF;
 }
 
@@ -806,7 +918,7 @@ void Cpu::FetchOperandZeroPageX (CpuOperandInfo & operandInfo)
 
 void Cpu::FetchOperandZeroPageY (CpuOperandInfo & operandInfo)
 {
-    operandInfo.location         = ReadByte (PC);
+    operandInfo.location         = ReadByte (PC, kOperandCycle);
     operandInfo.effectiveAddress = (operandInfo.location + Y) & 0xFF;
 }
 
@@ -820,11 +932,11 @@ void Cpu::FetchOperandZeroPageY (CpuOperandInfo & operandInfo)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Cpu::FetchOperandAbsoluteY (CpuOperandInfo & operandInfo)
+void Cpu::FetchOperandAbsoluteY (const Microcode & microcode, CpuOperandInfo & operandInfo)
 {
-    operandInfo.location          = ReadWord (PC++);
-    operandInfo.effectiveAddress  = operandInfo.location;
-    operandInfo.effectiveAddress += Y;
+    operandInfo.location = ReadWord (PC++, kOperandCycle);
+
+    IndexAddress (microcode, operandInfo, operandInfo.location, Y);
 }
 
 
@@ -837,11 +949,11 @@ void Cpu::FetchOperandAbsoluteY (CpuOperandInfo & operandInfo)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Cpu::FetchOperandAbsoluteX (CpuOperandInfo & operandInfo)
+void Cpu::FetchOperandAbsoluteX (const Microcode & microcode, CpuOperandInfo & operandInfo)
 {
-    operandInfo.location          = ReadWord (PC++);
-    operandInfo.effectiveAddress  = operandInfo.location;
-    operandInfo.effectiveAddress += X;
+    operandInfo.location = ReadWord (PC++, kOperandCycle);
+
+    IndexAddress (microcode, operandInfo, operandInfo.location, X);
 }
 
 
@@ -939,8 +1051,8 @@ void Cpu::ExecuteInstruction (const Microcode & microcode, const CpuOperandInfo 
     case Microcode::BitBranchSet:         CpuOperations::BitBranchSet         (*this, microcode.instruction, (Byte) operandInfo.operand, operandInfo.effectiveAddress);  break;
     case Microcode::BranchAlways:         CpuOperations::BranchAlways         (*this, operandInfo.operand);                                          break;
     case Microcode::BitTestImmediate:     CpuOperations::BitTestImmediate     (*this, (Byte) operandInfo.operand);                                   break;
-    case Microcode::AddWithCarryCmos:     CpuOperations::AddWithCarryCmos     (*this, (Byte) operandInfo.operand);                                   break;
-    case Microcode::SubtractWithCarryCmos: CpuOperations::SubtractWithCarryCmos (*this, (Byte) operandInfo.operand);                                break;
+    case Microcode::AddWithCarryCmos:     CpuOperations::AddWithCarryCmos     (*this, microcode, (Byte) operandInfo.operand, operandInfo.effectiveAddress);         break;
+    case Microcode::SubtractWithCarryCmos: CpuOperations::SubtractWithCarryCmos (*this, microcode, (Byte) operandInfo.operand, operandInfo.effectiveAddress);       break;
     case Microcode::BreakCmos:            CpuOperations::BreakCmos            (*this);                                                               break;
 
     default:
@@ -960,11 +1072,13 @@ void Cpu::ExecuteInstruction (const Microcode & microcode, const CpuOperandInfo 
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Cpu::PushByte (Byte value)
+void Cpu::PushByte (Byte value, Byte cycle)
 {
     Word  address = (Word) (stackAddress + SP--);
 
 
+
+    m_accessCycle = cycle;
 
     if (m_fetchObservers.IsPushAt ((Byte) address))
     {
@@ -986,10 +1100,10 @@ void Cpu::PushByte (Byte value)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Cpu::PushWord (Word value)
+void Cpu::PushWord (Word value, Byte cycle)
 {
-    PushByte (value >> 8);
-    PushByte (value & 0xFF);
+    PushByte (value >> 8, cycle);
+    PushByte (value & 0xFF, static_cast<Byte> (cycle + 1));
 }
 
 
@@ -1002,9 +1116,9 @@ void Cpu::PushWord (Word value)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Byte Cpu::PopByte()
+Byte Cpu::PopByte (Byte cycle)
 {
-    return ReadByte(stackAddress + ++SP);
+    return ReadByte (stackAddress + ++SP, cycle);
 }
 
 
@@ -1017,14 +1131,51 @@ Byte Cpu::PopByte()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Word Cpu::PopWord()
+Word Cpu::PopWord (Byte cycle)
 {
-    Byte lo = PopByte();
-    Byte hi = PopByte();
+    Byte lo = PopByte (cycle);
+    Byte hi = PopByte (static_cast<Byte> (cycle + 1));
 
 
 
     return lo | (hi << 8);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadForModify
+//
+//  The read of a read-modify-write instruction, which spends its last three
+//  cycles at the effective address. The second one is while the new value is
+//  computed: the NMOS 6502 writes the old value back, and the 65C02 reads the
+//  address again. The caller writes the new value on the last cycle.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte Cpu::ReadForModify (Word address)
+{
+    Byte  modifyCycle = static_cast<Byte> (GetLastCycle() - 1);
+    Byte  readCycle   = static_cast<Byte> (modifyCycle - 1);
+    Byte  value       = 0;
+
+
+
+    if (m_isCmos)
+    {
+        ReadUnused (address, readCycle);
+        value = ReadByte (address, modifyCycle);
+    }
+    else
+    {
+        value = ReadByte (address, readCycle);
+        WriteUnused (address, value, modifyCycle);
+    }
+
+    return value;
 }
 
 
@@ -1086,12 +1237,14 @@ Byte Cpu::ReadByteSlow (Word address)
 //
 //  ReadWord
 //
+//  Reads a word between instructions, such as the reset vector.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 Word Cpu::ReadWord (Word address)
 {
-    Byte lo = ReadByte (address);
-    Byte hi = ReadByte (static_cast<Word> (address + 1));
+    Byte lo = ReadByte (address, kOpcodeCycle);
+    Byte hi = ReadByte (static_cast<Word> (address + 1), kOpcodeCycle);
 
 
 
@@ -1115,6 +1268,7 @@ void Cpu::InitializeInstructionSet()
 
 
     InstructionSetBuilder (instructionSet, registers).Build();
+    SetTargetAccess();
 }
 
 

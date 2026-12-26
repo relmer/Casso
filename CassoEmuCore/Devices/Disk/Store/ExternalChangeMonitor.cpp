@@ -212,7 +212,8 @@ void ExternalChangeMonitor::ApplyPendingReloadToBay (int slot, int drive)
 //
 //  I/O thread. A file another program has open is left for a later pass;
 //  otherwise the file is stat'd, and read when it differs from the bay's
-//  identity.
+//  identity. The bay gets the identity from that stat, before the read, for
+//  the reason in DiskMounter::ReadMountFile.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -222,13 +223,13 @@ void ExternalChangeMonitor::RunReloadWork (ReloadJob & job, const DiskFileOps & 
 
     if (!job.isHeldElsewhere)
     {
-        job.isChanged = !job.recorded.Matches (ops.ReadIdentity (job.path));
+        job.current   = ops.ReadIdentity (job.path);
+        job.isChanged = !job.recorded.Matches (job.current);
     }
 
     if (job.isChanged)
     {
         job.hrRead   = ops.Read (job.path, job.bytes);
-        job.current  = ops.ReadIdentity (job.path);
         job.isExists = ops.Exists (job.path);
         DiskFileOps::ProbeWritability (job.path, job.isReadOnly, job.isDenied);
 
@@ -252,14 +253,14 @@ void ExternalChangeMonitor::RunReloadWork (ReloadJob & job, const DiskFileOps & 
 //  anything happened. This is also what stops the store's commit from coming
 //  back as another program's change.
 //
-//  A save or the copy for a KeepHeld answer can have started since the job was
-//  posted. It changes the bay's identity or its file, so the change is pending
-//  until a later pass, as in ApplyPendingReloadToBay. The change is pending
-//  for the live run when a replay is running, as in ApplyPendingReload.
+//  A save or the copy for an answer can have started since the job was posted.
+//  It changes the bay's identity or its file, so the change is pending until a
+//  later pass, as in ApplyPendingReloadToBay. The change is pending for the
+//  live run when a replay is running, as in ApplyPendingReload.
 //
-//  The copy for a "Save as..." answer does not defer the change, but it moves
-//  the bay to the copy. The job then read a file that is not the bay's, and
-//  nothing is done with it.
+//  A copy that started and ended since then can have moved the bay to another
+//  file. The job then read a file that is not the bay's, and nothing is done
+//  with it.
 //
 //  A CONFLICT BECOMES AN ORDINARY CHANGE BEFORE ANY OTHER DECISION. The guest's version goes to a separate file straight away, which is
 //  the whole guarantee: once it is on disk nothing that follows can lose it, and
@@ -556,9 +557,7 @@ void ExternalChangeMonitor::PreserveGuestCopyForConflict (DiskBay & entry, const
 
     m_flusher.SaveLoadedImage (entry, entry.sharedState.GetPreservedPath(), [this, job] (HRESULT hr, const string & path, const ImageIdentity & identity)
     {
-        UNREFERENCED_PARAMETER (identity);
-
-        FinishConflictCopy (*job, hr, path);
+        FinishConflictCopy (*job, hr, path, identity);
     });
 }
 
@@ -594,7 +593,7 @@ void ExternalChangeMonitor::PreserveGuestCopyForConflict (DiskBay & entry, const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExternalChangeMonitor::FinishConflictCopy (ReloadJob & job, HRESULT hr, const string & savePath)
+void ExternalChangeMonitor::FinishConflictCopy (ReloadJob & job, HRESULT hr, const string & savePath, const ImageIdentity & identity)
 {
     DiskBay       * entry    = m_bays.FindBay (job.slot, job.drive, job.imageId);
     bool            isCopied = SUCCEEDED (hr);
@@ -610,7 +609,7 @@ void ExternalChangeMonitor::FinishConflictCopy (ReloadJob & job, HRESULT hr, con
 
         if (isCopied)
         {
-            entry->sharedState.SetPreservedWritten (true);
+            entry->sharedState.SetPreservedWritten (identity);
             entry->sharedState.SetCopyUnreported   (true);
             entry->image->CommitPendingWrite();
         }
@@ -686,6 +685,9 @@ void ExternalChangeMonitor::ReportFailedConflictCopy (DiskBay & entry, HRESULT h
 //  by default. A headless host has no way to ask, and picking one of the
 //  answers on the user's behalf is what the fallback exists for.
 //
+//  A DISK WITH A LOST FILE IS ONLY IN MEMORY whether or not the question can be
+//  put, so an eject before the question saves the disk.
+//
 //  ONE QUESTION AT A TIME PER BAY. Asking cannot block -- the answer comes
 //  from another thread -- so the change is still pending on the next idle
 //  tick, and without this the user would be asked again sixty times a second
@@ -706,6 +708,13 @@ void ExternalChangeMonitor::AskAboutChange (DiskBay & entry, ChangeAction action
 
 
 
+    if (isLost && !entry.sharedState.IsFileLost())
+    {
+        entry.sharedState.SetOnlyInMemory (true);
+        entry.sharedState.SetFileLost     (true);
+        m_bays.MarkStatusChanged();
+    }
+
     if (!m_questions.CanAsk (entry))
     {
         return;
@@ -722,11 +731,5 @@ void ExternalChangeMonitor::AskAboutChange (DiskBay & entry, ChangeAction action
     if (isUp)
     {
         entry.sharedState.SetCopyUnreported (false);
-    }
-
-    if (isUp && isLost)
-    {
-        entry.sharedState.SetOnlyInMemory (true);
-        entry.sharedState.SetFileLost     (true);
     }
 }

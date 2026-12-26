@@ -243,6 +243,7 @@ public:
 
         Assert::AreEqual ((Byte) 0x5D, f.mmu.PeekPhysical (1, 0x4123), L"$80:C123 is bank 1 at $4123");
         Assert::AreEqual (0, f.io.m_writeCount);
+        Assert::AreEqual (0, f.io.m_readCount, L"the unused read of a store through (zp),Y");
     }
 
 

@@ -431,10 +431,6 @@ ActionsTypes::Outcome ActionsLinkDisk::MakeLinkProDosDisk (const std::wstring & 
     {
         ActionsCopy::AppendMessage (outcome, hr, L"The CassoLink ProDOS disk could not be made. The disk chosen must be a ProDOS disk with PRODOS and BASIC.SYSTEM.");
     }
-    else if (hr == HRESULT_FROM_WIN32 (ERROR_INVALID_NETNAME))
-    {
-        ActionsCopy::AppendMessage (outcome, hr, L"The CassoLink ProDOS disk could not be made. For virtual drives over an Uthernet II, set the Apple's address in the connection's settings.");
-    }
     else if (FAILED (hr))
     {
         ActionsCopy::AppendMessage (outcome, hr, L"The CassoLink ProDOS disk could not be made.");

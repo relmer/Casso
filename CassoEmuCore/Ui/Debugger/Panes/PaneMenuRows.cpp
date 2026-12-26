@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/Panes/PaneMenuRows.h"
+#include "Ui/Debugger/SessionActions.h"
 #include "Ui/Debugger/WatchActions.h"
 
 
@@ -32,4 +33,49 @@ void PaneMenuRows::AddBookmark (const LatestSnapshot & latest, IPaneCommands & c
             commands.RunAction (DebuggerActions::InSpace (WatchActions::GetAddBookmark (address, latest.GetMode()), space, latest.GetMode()));
         } });
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PaneMenuRows::AddFindWriter
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PaneMenuRows::AddFindWriter (const LatestSnapshot & latest, IPaneCommands & commands, Word address, PaneMenuItems & items)
+{
+    items.push_back ({ std::format (L"Find what wrote ${:04X}", address), [&latest, &commands, address] { commands.RunAction (SessionActions::GetFindWriter (address, latest.GetMode())); } });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PaneMenuRows::GetOperandAddress
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<Word> PaneMenuRows::GetOperandAddress (const std::string & operand)
+{
+    constexpr int           kHexBase = 16;
+    constexpr size_t        kMaxSize = 5;     // $ and four digits
+    const char            * end      = operand.data() + operand.size();
+    Word                    address  = 0;
+    std::from_chars_result  parsed   = {};
+
+
+
+    if (operand.size() < 2 || operand.size() > kMaxSize || operand.front() != '$')
+    {
+        return std::nullopt;
+    }
+
+    parsed = std::from_chars (operand.data() + 1, end, address, kHexBase);
+
+    return (parsed.ec == std::errc() && parsed.ptr == end) ? std::optional<Word> (address) : std::nullopt;
 }

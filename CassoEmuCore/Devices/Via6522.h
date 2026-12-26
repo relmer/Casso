@@ -37,12 +37,18 @@ struct DiagnosticsSnapshot;
 //    $7 T1L-H      $F ORA/IRA (same as $1, no CA handshake)
 //
 //  Timer 1 is a 16-bit down-counter clocked at the CPU phi2 rate. It is
-//  loaded from the latch on a T1C-H write and underflows (setting IFR
-//  bit 6) latch+1 cycles later. In one-shot mode (ACR bit 6 = 0) it fires
-//  once; in continuous mode (ACR bit 6 = 1) it reads $FFFF for one cycle,
-//  reloads from the latch and re-fires every latch+2 cycles -- the periodic
-//  IRQ that Mockingboard music players use for timing. Timer 2 is one-shot
-//  timed only; PB6 pulse counting (ACR bit 5 = 1) is not modeled.
+//  loaded from the latch on a T1C-H write and underflows to $FFFF (setting
+//  IFR bit 6) latch+1 cycles later. It reloads from the latch on the cycle
+//  after the underflow, so underflows are latch+2 cycles apart. In one-shot
+//  mode (ACR bit 6 = 0) only the first one sets the flag; in continuous mode
+//  (ACR bit 6 = 1) every one does -- the periodic IRQ that Mockingboard music
+//  players use for timing. Timer 2 has no reload, so it counts down from
+//  $FFFF after an underflow. It is one-shot timed only; PB6 pulse counting
+//  (ACR bit 5 = 1) is not modeled.
+//
+//  Reset is the RES line, which clears every register except the timer
+//  counters, the timer latches and the shift register. PowerCycle zeroes
+//  those as well.
 //
 //  CA2 and CB2 are interrupt inputs on either edge, or outputs: handshake,
 //  pulse, or a fixed level. The shift register shifts under timer 2, the
@@ -79,6 +85,10 @@ public:
     static constexpr Byte  kRegOraNh      = 0xF;
     static constexpr Byte  kRegisterCount = 16;
     static constexpr Byte  kRegisterMask  = 0x0F;
+
+    // The level of a port's input pins when nothing drives them. The NMOS part
+    // has pull-ups on both ports.
+    static constexpr Byte  kUndrivenPort = 0xFF;
 
     // IFR / IER bit assignments (datasheet Table).
     static constexpr Byte    kIrqCa2    = 0x01;
@@ -130,7 +140,7 @@ public:
     static constexpr Byte    kC2OutLow               = 6;
     static constexpr Byte    kC2OutHigh              = 7;
 
-    Via6522 () { Reset (); }
+    Via6522 () { PowerCycle (); }
 
     // Register-file access (reg is masked to 0..15). Reads of the timer
     // low-counter registers and writes of the flag registers have the
@@ -138,16 +148,29 @@ public:
     Byte    ReadRegister  (Byte reg);
     void    WriteRegister (Byte reg, Byte value);
 
+    // A write in two parts, for an owner that ticks the write's cycle between
+    // them. BeginWrite clears the flags and EndWrite stores the value.
+    void    BeginWrite    (Byte reg, Byte value);
+    void    EndWrite      (Byte reg, Byte value);
+
     // Advance both timers by `cycles` phi2 clocks, firing interrupts on
     // underflow.
     void    Tick          (uint32_t cycles);
 
     void    Reset         ();
+    void    PowerCycle    ();
 
     // Register the VIA's IRQ source with a caller-owned controller that
     // outlives the VIA. The line is level-sensitive: it is re-driven from
     // (IFR & IER) on every state change.
     HRESULT AttachInterruptController (IInterruptController * ic);
+
+    // Attach the count of CPU cycles applied to this VIA, from which it computes
+    // the cycle of each timer interrupt and of each register access that
+    // releases IRQ. The owner advances the count after the Tick that applies
+    // those cycles. Without a count (nullptr), interrupts are asserted and
+    // released with no cycle.
+    void    SetCycleCount (const uint64_t * cycles) { m_cycleCount = cycles; }
 
     // Effective pin state on each port: output bits come from the output
     // register, input bits from the external input latch.
@@ -228,18 +251,24 @@ private:
     Byte      GetCb2Mode     () const { return static_cast<Byte> ((m_pcr >> kPcrCb2Shift) & kPcrModeMask); }
     uint32_t  GetShiftPeriod () const;
     void      SetFlag        (Byte flag);
+    void      SetFlagAt      (Byte flag, uint32_t cyclesAhead);
     void      ClearFlag      (Byte flag);
     void      UpdateIrq      ();
+    void      UpdateIrqAt    (uint32_t cyclesAhead);
 
     static bool  IsActiveEdge (Byte mode, bool before, bool after);
+
+    // The cycle of the register access itself, which is not yet in the attached
+    // count when the access clears a flag.
+    static constexpr uint32_t  kAccessCycles = 1;
 
 protected:
     Byte  m_ora     = 0;
     Byte  m_orb     = 0;
     Byte  m_ddra    = 0;
     Byte  m_ddrb    = 0;
-    Byte  m_portAIn = 0;
-    Byte  m_portBIn = 0;
+    Byte  m_portAIn = kUndrivenPort;
+    Byte  m_portBIn = kUndrivenPort;
 
     // Control-line inputs. Idle high, matching an undriven open-collector
     // peripheral output held up by its pull-up -- so a VIA whose lines are
@@ -264,9 +293,13 @@ protected:
     Byte     m_ifr   = 0;
     Byte     m_ier   = 0;
 
+    // Timer 1's counter on the cycle it underflows. It reads as $FFFF, and is
+    // distinct from a counter loaded with $FFFF, which has not underflowed.
+    static constexpr int32_t  kT1Underflowed = -1;
+
     Byte     m_t1LatchLo = 0;
     Byte     m_t1LatchHi = 0;
-    int32_t  m_t1Counter = 0;     // -1 in the $FFFF cycle before a continuous reload
+    int32_t  m_t1Counter = 0;
     bool     m_t1Armed   = false;
 
     Byte     m_t2LatchLo = 0;
@@ -278,4 +311,6 @@ private:
     IInterruptController *   m_ic        = nullptr;
     IrqSourceId              m_irqSource = 0;
     bool                     m_irqBound  = false;
+
+    const uint64_t *         m_cycleCount = nullptr;
 };

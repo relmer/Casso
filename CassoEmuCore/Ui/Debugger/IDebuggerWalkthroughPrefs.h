@@ -18,6 +18,10 @@ class IDebuggerWalkthroughPrefs
 public:
     virtual ~IDebuggerWalkthroughPrefs() = default;
 
+    //  WalkthroughOptOut is set, so no topic opens by itself, whatever
+    //  the preferences are.
+    virtual bool  AreWalkthroughsOff     () = 0;
+
     virtual bool  IsAutoWalkthroughs     () = 0;
     virtual void  SetAutoWalkthroughs    (bool isAuto) = 0;
     virtual bool  IsWalkthroughSeen      (const std::string & key) = 0;

@@ -14,11 +14,13 @@ class  BayFileAccess;
 class  BayQuestionPoster;
 class  ChangeInbox;
 class  DiskBayTable;
+class  DiskChangesInFlight;
 class  IBayRepoint;
 class  IFileWriteNotes;
 class  WriteEndQueue;
 struct DiskStoreHooks;
 struct UnsavedDiskReport;
+enum class HistoryEnd;
 enum class ImageMoveReason;
 
 
@@ -73,7 +75,8 @@ public:
                  BayQuestionPoster    & questions,
                  IBayRepoint          & repoint,
                  WriteEndQueue        & writeEnds,
-                 IFileWriteNotes      & writeNotes) :
+                 IFileWriteNotes      & writeNotes,
+                 DiskChangesInFlight  & changes) :
         m_bays       (bays),
         m_hooks      (hooks),
         m_files      (files),
@@ -81,7 +84,8 @@ public:
         m_questions  (questions),
         m_repoint    (repoint),
         m_writeEnds  (writeEnds),
-        m_writeNotes (writeNotes)
+        m_writeNotes (writeNotes),
+        m_changes    (changes)
     {
     }
 
@@ -126,10 +130,10 @@ public:
     HRESULT  FlushAllUnlessHeld   ();
     void     SaveAllUnlessHeld    ();
 
-    //  Reverse execution's calls. SaveBeforeHistory saves every unsaved disk
-    //  while the machine is live, and waits for those saves for at most
-    //  s_kLeaveLiveTimeoutMs. With no unsaved disk it does no file work and has
-    //  no wait. NoteBehindLive comes after it, once the machine has left live,
+    //  Reverse execution's calls. SaveBeforeHistory finishes the inserts in
+    //  progress, then saves every unsaved disk while the machine is live, and
+    //  waits for each of the two for at most s_kLeaveLiveTimeoutMs. With no
+    //  insert and no unsaved disk it does no file work and has no wait. NoteBehindLive comes after it, once the machine has left live,
     //  and lists the disks whose newest writes are in no file. ReturnToLive is
     //  for a machine that is live again, or has no history. A disk in that list
     //  that isn't back in its bay goes to a new file.
@@ -158,7 +162,7 @@ public:
     //  that differs from its file goes to a new one at its next save. True
     //  when one does. No file is read, since the image has the file's bytes
     //  from its last save.
-    bool     LeaveNewerFiles      ();
+    bool     LeaveNewerFiles      (HistoryEnd end);
 
     //  Saves the disks CountUnsavedAtLeave counts to new files, and returns the
     //  ones that couldn't be saved. None is counted after this.
@@ -252,10 +256,8 @@ public:
     //  case the eject continues only after its answer.
     bool     AskBeforeEject       (Entry & entry, const FlushOutcome & outcome);
 
-    //  Writes the bay's image as WOZ at `path` with a .woz extension, and
-    //  makes it the bay's recovery copy, marked as reported. The bay stays on
-    //  its file, whose format cannot change.
-    HRESULT  WriteWozCopy         (Entry & entry, const string & path, string & outPath);
+    //  Writes the bay's image as WOZ at `path` with a .woz extension.
+    HRESULT  WriteWozCopy         (Entry & entry, const string & path, vector<Byte> & outBytes, string & outPath);
 
     //  A Save as answer: a native copy at `savePath`, with the bay moved onto
     //  it, or a WOZ copy when the image does not serialize natively. The path
@@ -452,6 +454,9 @@ private:
     //  now older than that copy, so its next copy goes to another file.
     void           ReleaseLiveCopy     (MountedImageState & state, int slot, int drive, const string & original);
 
+    //  Whether the disk is the one from live, with the same tracks.
+    bool           IsLiveVersion       (Entry & entry) const;
+
     //  Whether the machine is at the end of its history with another version of
     //  the disk than it had there, as after a keyframe that wasn't stored.
     bool           IsOlderThanLive     (Entry & entry) const;
@@ -480,6 +485,7 @@ private:
     //  The notice after a failed save of a disk that is only in memory.
     static wstring FormatOnlyInMemory  (const string & path, MemoryOnly memory, FlushMoment moment);
     void           StartSave           (Entry & entry, FlushMoment moment, SaveDone done);
+    void           CheckCopy           (Entry & entry, FlushMoment moment, SaveDone done);
     static void    RunSaveWork         (SaveJob & job, const DiskFileOps & ops);
     void           CompleteSave        (const shared_ptr<SaveJob> & job);
     void           RecordSave          (Entry & entry, const SaveJob & job);
@@ -526,6 +532,7 @@ private:
     IBayRepoint                                   & m_repoint;
     WriteEndQueue                                 & m_writeEnds;
     IFileWriteNotes                               & m_writeNotes;
+    DiskChangesInFlight                           & m_changes;
 
     //  For each disk with a save in flight, the saves requested meanwhile.
     std::map<uint64_t, std::vector<SaveRequest>>    m_waiting;

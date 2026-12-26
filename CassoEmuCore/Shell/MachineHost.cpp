@@ -58,6 +58,11 @@ MachineHost::MachineHost() :
         }
     });
 
+    m_diskStore->SetLostWriteSink ([this] (int slot, int drive, const std::string & path)
+    {
+        m_storage.ReportLostWrite (slot, drive, path);
+    });
+
     m_diskStore->SetDriveWriting ([this] (int slot, int drive)
     {
         const Disk2Controller       * controller = m_storage.FindDiskController (slot);
@@ -966,7 +971,7 @@ bool MachineHost::IsAnyDriveWriting() const
 
     for (const Disk2Controller * controller : m_parts.refs.diskControllers)
     {
-        for (int drive = 0; drive < DiskBayTable::kDriveCount; drive++)
+        for (int drive = 0; drive < Disk2Controller::kDriveCount; drive++)
         {
             isWriting = isWriting || controller->IsWriting (drive);
         }

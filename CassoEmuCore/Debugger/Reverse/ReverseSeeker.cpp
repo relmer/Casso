@@ -11,6 +11,7 @@
 #include "Debugger/Reverse/Replayer.h"
 #include "Debugger/Reverse/ReplayStepTable.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/HistoryEnd.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "Shell/MachineHost.h"
 
@@ -519,7 +520,7 @@ HRESULT ReverseSeeker::CutAfter (
     m_machine.GetHostInput().GetJournal().Truncate (info.journalIndex);
 
     m_machine.GetDiskStore().SetFlushHold (false);
-    isAnyMoved = m_machine.GetStorage().LeaveNewerFiles();
+    isAnyMoved = m_machine.GetStorage().LeaveNewerFiles (HistoryEnd::NotReplayed);
 
     BecomeLive();
 
@@ -557,8 +558,9 @@ Error:
 //  the host are from later, so they are brought back in step with it ahead
 //  of the keyframe and before the journal is cut, since the journal has what
 //  the host sent after the point: one that matches the restored state stays
-//  open, and what it sent after the point goes to the guest again. History
-//  is dropped by position: a power cycle restarts the cycle counter, and
+//  open, and what it sent after the point goes to the guest again. A disk
+//  that is older than its file doesn't go over it. History is dropped by
+//  position: a power cycle restarts the cycle counter, and
 //  every keyframe from before it would look newer than the machine.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -591,13 +593,20 @@ HRESULT ReverseSeeker::OnMachineChanged()
     {
         m_machine.GetHostInput().ResyncConnections (m_replayer.GetJournalCursor());
         m_machine.GetHostInput().GetJournal().Truncate (m_replayer.GetJournalCursor());
+
+        //  A media change found while a disk is saved here isn't a second cut.
+        //  The boundary keyframe below has it.
+        m_machine.GetDiskStore().SetReplaying (true);
+        m_machine.GetDiskStore().SetFlushHold (false);
+        (void) m_machine.GetStorage().LeaveNewerFiles (HistoryEnd::Discarded);
     }
 
     BecomeLive();
 
+    //  As CutAfter does.
     if (isCut)
     {
-        m_machine.GetStorage().ReportWritesCut();
+        m_machine.GetDiskStore().GetFlusher().SaveAllUnlessHeld();
     }
 
     hr = m_capturer.CaptureBoundary();

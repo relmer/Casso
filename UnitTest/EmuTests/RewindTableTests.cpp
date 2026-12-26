@@ -3,7 +3,6 @@
 #include "DiskLossBench.h"
 
 #include "../EhmTestHelper.h"
-#include "Devices/Disk/Store/DiskStoreMessages.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -16,9 +15,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  RewindTableTests
 //
 //  DiskLossBench rows with the machine behind live, and after it went on from
-//  there. A disk's file never gets older contents over a newer write, unless
-//  the user agreed to drop the later history. How to add a row is in
-//  SharedImageTableTests.
+//  there. A disk's file never gets older contents over a newer write. How to
+//  add a row is in SharedImageTableTests.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -30,12 +28,13 @@ public:
 
     static constexpr BenchDisk   kDsk     = BenchDisk::Dsk;
     static constexpr BenchDisk   kNib     = BenchDisk::Nib;
+    static constexpr BenchDisk   kWoz     = BenchDisk::Woz;
     static constexpr BenchDrive  kGuest   = BenchDrive::GuestDisk;
     static constexpr BenchDrive  kOutside = BenchDrive::OutsideDisk;
     static constexpr BenchDrive  kOther   = BenchDrive::OtherDisk;
     static constexpr BenchDrive  kEmpty   = BenchDrive::Empty;
 
-    static inline std::wstring  s_notice;
+    static inline int  s_boxes = 0;
 
 
 
@@ -117,14 +116,15 @@ public:
 
 
 
-    //  After a yes to dropping the later history, the file gets the disk as it
-    //  is.
-    TEST_METHOD (ADiskAfterAYes_AtASaveOrAnEject_IsSavedToItsFile)
+    //  A yes to dropping the later history. The older disk goes to a new file.
+    TEST_METHOD (ADiskAfterAYes_AtASaveOrAnEject_IsNotWrittenOverTheNewerFile)
     {
         DiskLossBench::RunRows (
         {
             { L"yes, save",           kDsk, { Write, SetPoint, Write, MotorStop, GoBack, GoOn, SaveNow },          kGuest, 0 },
             { L"yes, eject",          kDsk, { Write, SetPoint, Write, MotorStop, GoBack, GoOn, Eject },            kEmpty, 0 },
+            { L"yes, save, .woz",     kWoz, { Write, SetPoint, Write, MotorStop, GoBack, GoOn, SaveNow },          kGuest, 0 },
+            { L"yes, eject, .woz",    kWoz, { Write, SetPoint, Write, MotorStop, GoBack, GoOn, Eject },            kEmpty, 0 },
         });
     }
 
@@ -132,12 +132,14 @@ public:
 
 
 
-    TEST_METHOD (ADiskAfterAYes_AtAnInsertOrAWrite_IsSavedToItsFile)
+    TEST_METHOD (ADiskAfterAYes_AtAnInsertOrAWrite_IsNotWrittenOverTheNewerFile)
     {
         DiskLossBench::RunRows (
         {
             { L"yes, insert another", kDsk, { Write, SetPoint, Write, MotorStop, GoBack, GoOn, InsertOther },      kOther, 0 },
             { L"yes, write",          kDsk, { Write, SetPoint, Write, MotorStop, GoBack, GoOn, Write, MotorStop }, kGuest, 0 },
+            { L"yes, insert, .woz",   kWoz, { Write, SetPoint, Write, MotorStop, GoBack, GoOn, InsertOther },      kOther, 0 },
+            { L"yes, write, .woz",    kWoz, { Write, SetPoint, Write, MotorStop, GoBack, GoOn, Write, MotorStop }, kGuest, 0 },
         });
     }
 
@@ -343,7 +345,8 @@ public:
 
     TEST_METHOD (AnUnsavedDiskWithNoCopy_IsReportedAsLost)
     {
-        DiskLossBench  bench (kDsk);
+        DiskLossBench             bench (kDsk);
+        std::vector<std::string>  lost;
 
 
 
@@ -352,11 +355,14 @@ public:
             bench.Do (step);
         }
 
-        s_notice.clear();
-        SetNotifyFunction ([] (const wchar_t * text) { s_notice += text; });
-        bench.Do          (GoOn);
+        bench.rig.store.SetLostWriteSink ([&lost] (int, int, const std::string & path) { lost.push_back (path); });
+        s_boxes = 0;
+        SetNotifyFunction ([] (const wchar_t *) { s_boxes++; });
+        bench.Do          (GoLiveOlder);
         SetNotifyFunction ([] (const wchar_t *) {});
 
-        Assert::AreEqual (DiskStoreMessages::FormatLaterChangesLostMessage (bench.rig.imagePath), s_notice);
+        Assert::AreEqual ((size_t) 1, lost.size());
+        Assert::AreEqual (bench.rig.imagePath, lost[0]);
+        Assert::AreEqual (0, s_boxes, L"no message box");
     }
 };

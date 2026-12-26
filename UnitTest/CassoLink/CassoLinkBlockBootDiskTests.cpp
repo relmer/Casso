@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "../BlockDeviceTests/CardBootRig.h"
 #include "../EhmTestHelper.h"
 #include "../EmuTests/FakeDiskFileIo.h"
 #include "../EmuTests/GuestSession.h"
@@ -8,6 +9,7 @@
 #include "CassoLink/LinkProgram.h"
 #include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Machines/Apple2/Common/BlankDiskBuilder.h"
 #include "Machines/Apple2/Common/BlockBootBuilder.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -23,7 +25,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  The universal boot disk for a 3.5-inch drive, booted: on a //c Plus from
 //  its internal drive, and on an enhanced //e from a UniDisk on its UniDisk
 //  3.5 card. Block 0 loads the universal stage through the slot's block
-//  driver, and the stage's title is on the screen.
+//  driver, and the stage's title is on the screen. The 140K disk, in ProDOS
+//  block order, boots on an enhanced //e from a SCSI card.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -133,6 +136,31 @@ public:
         card.ports[0].image  = kDiskPath;
 
         TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { card }, io);
+
+        title = BootAndReadTopRow (machine);
+        Assert::IsTrue (title.starts_with (GetTitle()), TextEncoding::NarrowToWide (title).c_str());
+    }
+
+
+
+    //  The disk that boots from a Disk II, in a .po file on a block device.
+    TEST_METHOD (The140KDisk_InBlockOrder_BootsTheUniversalStage_FromAScsiCard)
+    {
+        FakeDiskFileIo     io;
+        LinkShimOptions    options;
+        std::vector<Byte>  disk;
+        std::vector<Byte>  blocks;
+        std::string        title;
+
+
+
+        AssertSucceeded (LinkProgram::BuildUniversalBootDisk (options, disk));
+        AssertSucceeded (BlankDiskBuilder::WrapInContainer (DiskFormat::Po, 0, false, 0, disk, blocks));
+        CardBootRig::AddDisk (io, blocks);
+
+        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { CardBootRig::MakeScsiCard ("") }, io);
+
+        CardBootRig::AttachToScsiDrive (machine, io);
 
         title = BootAndReadTopRow (machine);
         Assert::IsTrue (title.starts_with (GetTitle()), TextEncoding::NarrowToWide (title).c_str());

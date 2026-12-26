@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Debugger/Reply.h"
+#include "Debugger/TraceColumns.h"
 
 class IDisassemblyMachine;
 class Microcode;
@@ -48,6 +49,9 @@ struct TraceFindQuery
     bool               isRegex   = false;
     TraceLayout        layout    = TraceLayout::Casso;
     std::vector<bool>  columns;               // searched, by column of the layout; empty for every one
+
+    //  Found in place of the needle: the instructions that wrote this address.
+    std::optional<Word>  writeAddress;
 };
 
 
@@ -70,16 +74,18 @@ struct TraceFindQuery
 class TraceRowText
 {
 public:
-    static constexpr size_t  kMaxColumns = 11;
+    static constexpr size_t  kMaxColumns = TraceColumns::kCount + 1;
 
     using Cells = std::array<std::wstring, kMaxColumns>;
 
-    //  Casso's columns: cycles, PC, bytes, label, instruction, registers,
-    //  access and bank.
+    //  Casso's columns, by TraceColumn: cycles, PC, bytes, label,
+    //  instruction, registers, access, then A, X, Y, SP and the flags. The
+    //  bank is after them, on a machine with banks.
     static constexpr size_t  kCassoPcColumn          = 1;
     static constexpr size_t  kCassoBytesColumn       = 2;
     static constexpr size_t  kCassoInstructionColumn = 4;
-    static constexpr size_t  kCassoBankColumn        = 7;
+    static constexpr size_t  kCassoAccessColumn      = 6;
+    static constexpr size_t  kCassoBankColumn        = TraceColumns::kCount;
 
     //  GSSquared's: cycles, A, X, Y, SP, P, PC, bytes, instruction, access
     //  and label.
@@ -106,7 +112,9 @@ public:
     void  Describe (TraceRecord & record);
 
     //  The columns of a record Describe filled in, in the layout's order.
-    static void  GetCells (const TraceRecord & record, TraceLayout layout, Cells & outCells);
+    //  The interrupt marks follow markColumn's text.
+    static void    GetCells      (const TraceRecord & record, TraceLayout layout, Cells & outCells, size_t markColumn);
+    static size_t  GetMarkColumn (TraceLayout layout, const std::vector<bool> & visible = {});
 
     //  Whether a record's searched columns, after Describe, have a match.
     //  Set the query first; a regular expression that does not compile
@@ -136,6 +144,7 @@ private:
     std::unordered_map<uint64_t, Described>  m_described;      // by the PC and the three bytes
     std::unordered_map<Word, std::string>    m_names;
     TraceFindQuery                           m_query;
+    size_t                                   m_markColumn     = kCassoAccessColumn;
     std::optional<std::wregex>               m_pattern;
     bool                                     m_isBadPattern   = false;
 };

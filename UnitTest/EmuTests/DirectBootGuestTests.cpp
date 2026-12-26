@@ -1,8 +1,11 @@
 #include "Pch.h"
 
+#include "../BlockDeviceTests/CardBootRig.h"
 #include "DirectBootGuest.h"
 #include "GuestProgramRig.h"
+#include "GuestRun.h"
 #include "GuestSession.h"
+#include "Machines/Apple2/Common/BlankDiskBuilder.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -17,7 +20,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  A //e boots a disk with a program and no operating system on it: the disk
 //  controller's ROM jumps to the loader, the loader reads the payload's
 //  sectors in the right order and steps the head, and then jumps to the entry
-//  address. The same program BRUN from a DOS 3.3 disk takes far longer.
+//  address. The same program BRUN from a DOS 3.3 disk takes far longer. The
+//  same disk in ProDOS block order boots from a block device.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -47,6 +51,32 @@ public:
         Assert::IsTrue (outcome.reached,           L"the guest is at the program's last instruction");
         Assert::IsTrue (outcome.signature,         L"the program ran");
         Assert::IsTrue (outcome.loaded == payload, L"every page is in memory in order");
+    }
+
+
+    //  An odd number of pages, so half of the last block is past the payload.
+    TEST_METHOD (TheSameDiskInBlockOrder_BootsFromABlockDevice_AndIsWholeInMemory)
+    {
+        constexpr size_t  kPages = 19;
+
+        FakeDiskFileIo     io;
+        std::vector<Byte>  payload = DirectBootGuest::MakeProgramPaddedToPages (kLoadAddress, kPages);
+        std::vector<Byte>  image   = DirectBootGuest::BuildImage (payload, kLoadAddress, kLoadAddress);
+        std::vector<Byte>  blocks;
+
+
+
+        AssertSucceeded (BlankDiskBuilder::WrapInContainer (DiskFormat::Po, 0, false, 0, image, blocks));
+        CardBootRig::AddDisk (io, blocks);
+
+        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { CardBootRig::MakeScsiCard ("") }, io);
+
+        CardBootRig::AttachToScsiDrive (machine, io);
+        CardBootRig::PowerOn           (machine);
+
+        GuestRun::RunUntilPc (machine, DirectBootGuest::GetHangAddress (kLoadAddress), CardBootRig::kBootCap, L"the program runs");
+
+        Assert::IsTrue (GuestSession::GuestBytesAt (machine, kLoadAddress, payload.size()) == payload, L"every page is in memory in order");
     }
 
 

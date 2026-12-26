@@ -60,10 +60,9 @@ that property, and the risk concentrates in two places:
    so the whole-page mirroring Casso implements today is faithful hardware
    behavior, and the real C does **not** remove it: speech-range writes reach
    both the VIA and the voice chip (verified against real hardware in the
-   emulation community), and the chip drives only one bit on read. The residual
-   risk is that one read bit, which real software samples deliberately — far
-   narrower than the replaced-mirror risk this spec originally named. The
-   sound-only A variant must still keep today's behavior exactly.
+   emulation community). The board decodes the chip for writes only, so a read
+   returns the VIA register, as on the A. The sound-only A variant must still
+   keep today's behavior exactly.
 2. **A new interrupt source.** The speech chip's ready/request signal reaches
    software through a VIA control line, which means it can raise a flag in a
    register that sound-only music players already read. A player that dispatches

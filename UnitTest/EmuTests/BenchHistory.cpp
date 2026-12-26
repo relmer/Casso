@@ -6,6 +6,7 @@
 #include "Core/StateWriter.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/HistoryEnd.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "HResultAssert.h"
 
@@ -122,11 +123,17 @@ void BenchHistory::GoLiveOlder()
 //
 //  BenchHistory::GoOn
 //
+//  As ReverseSeeker::OnMachineChanged does.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void BenchHistory::GoOn()
 {
+    m_store.SetFlushHold (false);
+    (void) m_store.GetFlusher().LeaveNewerFiles (HistoryEnd::Discarded);
+    (void) m_store.GetFlusher().TakeUnsavedAtLeave();
     BecomeLive();
+    m_store.GetFlusher().SaveAllUnlessHeld();
 }
 
 
@@ -144,7 +151,7 @@ void BenchHistory::GoOn()
 void BenchHistory::Cut()
 {
     m_store.SetFlushHold (false);
-    (void) m_store.GetFlusher().LeaveNewerFiles();
+    (void) m_store.GetFlusher().LeaveNewerFiles (HistoryEnd::NotReplayed);
     (void) m_store.GetFlusher().TakeUnsavedAtLeave();
     BecomeLive();
     m_store.GetFlusher().SaveAllUnlessHeld();
@@ -169,7 +176,7 @@ void BenchHistory::Stop()
 
     if (m_isBehind)
     {
-        (void) m_store.GetFlusher().LeaveNewerFiles();
+        (void) m_store.GetFlusher().LeaveNewerFiles (HistoryEnd::NotReplayed);
         (void) m_store.GetFlusher().TakeUnsavedAtLeave();
         m_store.GetFlusher().ReturnToLive();
     }
@@ -192,21 +199,6 @@ void BenchHistory::Stop()
 void BenchHistory::Prune()
 {
     m_store.PruneRetainedMedia (m_live.position + 1);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BenchHistory::IsSameMount
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool BenchHistory::IsSameMount() const
-{
-    return m_store.GetMediaId (m_slot, m_drive) == m_live.mediaId;
 }
 
 

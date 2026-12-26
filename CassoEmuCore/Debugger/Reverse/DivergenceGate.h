@@ -99,7 +99,7 @@ public:
     static constexpr const char     * kpszLoadDeclined = "The Casso Wayback Machine has rewound history. Go live before loading saved state.";
 
     static constexpr const wchar_t  * kpszTitle    = L"Casso Wayback Machine";
-    static constexpr const wchar_t  * kpszQuestion = L"The machine is replaying recorded history. Making this change discards the history recorded after this point.\n\nDiscard it and make the change?";
+    static constexpr const wchar_t  * kpszQuestion = L"The machine is replaying recorded history. Making this change discards the history recorded after this point. Disks with later changes keep them in their files.\n\nDiscard it and make the change?";
 
     //  How far, in paddle units, an axis may move before it counts as moved.
     static constexpr int              kAxisTolerance = 16;
@@ -156,6 +156,7 @@ public:
 
     //  The user's answer to the question an input asked.
     void                      Answer                 (bool isConfirmed);
+    void                      OnNotCut               ();
 
     //  The machine is live again: the keys and other inputs held after a
     //  yes, or held unread, each in order.
@@ -186,6 +187,7 @@ private:
 
     void         Hold          ();
     void         StartAsking   ();
+    void         DropAnswered  ();
     void         DropHeld      ();
     bool         HasAnyHeld    () const;
     void         SettleHolding ();

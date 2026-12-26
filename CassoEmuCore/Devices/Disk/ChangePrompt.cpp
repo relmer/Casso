@@ -612,6 +612,27 @@ std::wstring ChangePrompt::FormatNewerFile (const std::string & path, const std:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ChangePrompt::FormatNewerInMemory
+//
+//  A hard disk or 3.5-inch disk that is older than its file.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ChangePrompt::FormatNewerInMemory (const std::string & path, bool isHistoryCut)
+{
+    std::wstring  cause = isHistoryCut ? L"The Wayback Machine couldn't replay part of its history, and " : L"";
+
+
+
+    return cause + std::format (L"\"{}\" has later changes than the disk in the drive. The disk in the drive is in memory only. Save the disk to a new file to keep it.", GetFileName (path));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ChangePrompt::ComposeSaveFailure
 //
 //  A copy that could not be written.

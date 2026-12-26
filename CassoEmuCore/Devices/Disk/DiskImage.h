@@ -298,8 +298,7 @@ public:
     // two or more away, and the quarter tracks on either side are mapped to
     // it, except one a write was centered on. The new slot starts as a copy
     // of the old one, or blank, `blankBitCount` bits, where the position had
-    // no data. With no room for another slot, returns the slot the quarter
-    // track maps to, or -1 for none.
+    // no data. Returns -1 for a quarter track outside the map.
     int              PrepareQuarterTrackWrite (int quarterTrack, size_t blankBitCount);
 
     // Erases the stretch a write at a quarter track trims from the data
@@ -450,8 +449,13 @@ private:
     // The point of a track of `length` nearest a part of a turn.
     static uint64_t  GetNearestPoint (double turns, uint64_t length);
 
-    // Adds a slot with a copy of `fromSlot`, or a blank one where it is -1.
-    int      CreateWriteSlot  (int fromSlot, size_t blankBitCount);
+    // Returns a slot for a write at `quarterTrack`, with a copy of `fromSlot`,
+    // or a blank one where it is -1.
+    int      CreateWriteSlot  (int quarterTrack, int fromSlot, size_t blankBitCount);
+
+    // Returns a slot that no quarter track except `quarterTrack` maps to, one
+    // with no data if there is one. -1 for none.
+    int      FindFreeSlot     (int quarterTrack) const;
 
     string                         m_filePath;
     vector<vector<Byte>>           m_trackBits;

@@ -145,7 +145,7 @@ void ShellNotices::PostNotice (const std::wstring & text)
 
 
 
-    if (m_shell.m_hwnd == nullptr)
+    if (m_shell.TryCollectNotice (text) || m_shell.m_hwnd == nullptr)
     {
         return;
     }

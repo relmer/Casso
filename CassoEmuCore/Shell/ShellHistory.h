@@ -104,9 +104,13 @@ public:
 
     bool            IsStopRequested    () const { return m_replayControl.isStopRequested.load (std::memory_order_acquire); }
 
-    //  The app is closing: the running command stops, and so does each one
-    //  queued behind it.
+    //  The app is closing, or an update is being installed: the running
+    //  command stops, and so does each one queued behind it.
     void            StopForExit        ()       { m_isExiting.store (true, std::memory_order_release); StopReplay(); }
+
+    //  Ends StopForExit after an update that wasn't installed. A stop request
+    //  from the user alone isn't dropped.
+    void            ResumeAfterStop    ()       { if (m_isExiting.exchange (false, std::memory_order_acq_rel)) { m_replayControl.isStopRequested.store (false, std::memory_order_release); } }
 
     //  The machine's position in history, with the last command's outcome
     //  while the machine has not moved since it landed.

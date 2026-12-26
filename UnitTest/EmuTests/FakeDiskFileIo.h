@@ -32,12 +32,11 @@
 class FakeDiskFileIo : public IDiskFileIo
 {
 public:
+    FakeDiskFileIo();
+    ~FakeDiskFileIo() override;
+
     //  `/` and `\` are one separator in a path, as they are to Windows.
-    static std::string  FoldSlashes (std::string path)
-    {
-        std::replace (path.begin(), path.end(), '/', '\\');
-        return path;
-    }
+    static std::string  FoldSlashes (std::string path);
 
     struct PathHash
     {
@@ -135,44 +134,16 @@ public:
     vector<std::string>  operations;
 
     //  The power goes off: every file is what the storage has.
-    void  SimulatePowerLoss ()
-    {
-        files = durable;
-    }
+    void  SimulatePowerLoss();
 
     //  A file as it is after a flush, so it survives a power loss.
-    void  SeedDurable (const std::string & path, const vector<Byte> & bytes)
-    {
-        files[path]   = bytes;
-        durable[path] = bytes;
-        stamps[path]  = FileStamp { bytes.size(), 1 };
-    }
+    void  SeedDurable (const std::string & path, const vector<Byte> & bytes);
 
     //  Whole reads and ranged reads, so a test can see how much was read.
     int       wholeReads   = 0;
     uint64_t  bytesReadAt  = 0;
 
-    HRESULT  ReadAllBytes (const std::string & path, vector<Byte> & outBytes) override
-    {
-        auto  found = files.find (path);
-
-        wholeReads++;
-
-        if (failNextRead)
-        {
-            failNextRead = false;
-            return HRESULT_FROM_WIN32 (ERROR_SHARING_VIOLATION);
-        }
-
-        if (found == files.end())
-        {
-            return HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND);
-        }
-
-        outBytes = found->second;
-
-        return S_OK;
-    }
+    HRESULT  ReadAllBytes (const std::string & path, vector<Byte> & outBytes) override;
 
     //  A FAILED WRITE LEAVES A PARTIAL FILE BEHIND, deliberately, because that
     //  is what the platform does. A stream that fails partway has already
@@ -180,357 +151,60 @@ public:
     //  fails cleanly would let a commit path that never cleans up after a
     //  failed write pass every test written against it -- the one shape those
     //  tests exist to catch.
-    HRESULT  WriteAllBytes (const std::string & path, const vector<Byte> & bytes) override
-    {
-        writeCount++;
-        writtenPaths.push_back (path);
-        operations.push_back ("Write");
-        metadata[path] = Metadata();
-
-        if (failNextWrite || (!failWritesContaining.empty() && path.find (failWritesContaining) != std::string::npos))
-        {
-            failNextWrite = false;
-
-            files[path]   = vector<Byte> (bytes.begin(), bytes.begin() + (bytes.size() / 2));
-            stamps[path]  = FileStamp { files[path].size(), 1 };
-            durable[path] = vector<Byte> (files[path].size(), 0);
-
-            return nextWriteError;
-        }
-
-        files[path]   = bytes;
-        stamps[path]  = FileStamp { bytes.size(), 1 };
-        durable[path] = vector<Byte> (bytes.size(), 0);
-
-        return S_OK;
-    }
+    HRESULT  WriteAllBytes (const std::string & path, const vector<Byte> & bytes) override;
 
     //  In place, as the platform's does: the file must be there and long
     //  enough, or nothing changes.
-    HRESULT  WriteAt (const std::string & path, uint64_t offset, std::span<const Byte> bytes) override
-    {
-        auto  found = files.find (path);
+    HRESULT  WriteAt (const std::string & path, uint64_t offset, std::span<const Byte> bytes) override;
 
-        writeCount++;
+    HRESULT  ReadAt (const std::string & path, uint64_t offset, std::span<Byte> outBytes) override;
 
-        if (found == files.end())
-        {
-            return HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND);
-        }
+    HRESULT  Stat (const std::string & path, FileStamp & outStamp) override;
 
-        if (offset + bytes.size() > found->second.size())
-        {
-            return HRESULT_FROM_WIN32 (ERROR_HANDLE_EOF);
-        }
+    bool  Exists (const std::string & path) override;
 
-        if (failNextWrite)
-        {
-            failNextWrite = false;
-            return nextWriteError;
-        }
+    HRESULT  ListFiles (const std::string & folder, std::vector<std::string> & outNames) override;
 
-        std::copy (bytes.begin(), bytes.end(), found->second.begin() + (ptrdiff_t) offset);
+    HRESULT  ListFolders (const std::string & folder, std::vector<std::string> & outNames) override;
 
-        if (isTimeChangedByWrites)
-        {
-            stamps[path].modifiedUnix++;
-        }
+    bool  IsFolder (const std::string & path) override;
 
-        return S_OK;
-    }
+    HRESULT  Remove (const std::string & path) override;
 
-    HRESULT  ReadAt (const std::string & path, uint64_t offset, std::span<Byte> outBytes) override
-    {
-        auto  found = files.find (path);
+    HRESULT  ReplaceAtomically (const std::string & tempPath, const std::string & targetPath) override;
 
-        if (found == files.end())
-        {
-            return HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND);
-        }
+    HRESULT  FlushToStorage (const std::string & path) override;
 
-        if (offset + outBytes.size() > found->second.size())
-        {
-            return HRESULT_FROM_WIN32 (ERROR_HANDLE_EOF);
-        }
-
-        if (badOffset.has_value() && *badOffset >= offset && *badOffset < offset + outBytes.size())
-        {
-            return HRESULT_FROM_WIN32 (ERROR_CRC);
-        }
-
-        std::copy_n (found->second.begin() + (ptrdiff_t) offset, outBytes.size(), outBytes.begin());
-        bytesReadAt += outBytes.size();
-        return S_OK;
-    }
-
-    HRESULT  Stat (const std::string & path, FileStamp & outStamp) override
-    {
-        auto  found = stamps.find (path);
-
-        if (found == stamps.end())
-        {
-            return HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND);
-        }
-
-        outStamp = found->second;
-
-        if (mutateStampOnNextStat)
-        {
-            mutateStampOnNextStat = false;
-            outStamp.modifiedUnix++;
-        }
-
-        return S_OK;
-    }
-
-    bool  Exists (const std::string & path) override
-    {
-        return files.find (path) != files.end();
-    }
-
-    HRESULT  ListFiles (const std::string & folder, std::vector<std::string> & outNames) override
-    {
-        std::string  prefix = FoldSlashes (folder) + "\\";
-
-
-
-        outNames.clear();
-
-        for (const auto & [key, bytes] : files)
-        {
-            std::string  path = FoldSlashes (key);
-
-
-
-            if (path.starts_with (prefix) && path.find ('\\', prefix.size()) == std::string::npos)
-            {
-                outNames.push_back (path.substr (prefix.size()));
-            }
-        }
-
-        std::sort (outNames.begin(), outNames.end());
-        return S_OK;
-    }
-
-    HRESULT  ListFolders (const std::string & folder, std::vector<std::string> & outNames) override
-    {
-        std::string  prefix = FoldSlashes (folder) + "\\";
-        size_t       slash  = 0;
-
-
-
-        outNames.clear();
-
-        for (const auto & [key, bytes] : files)
-        {
-            std::string  path = FoldSlashes (key);
-
-
-
-            slash = path.find ('\\', prefix.size());
-
-            if (path.starts_with (prefix) && slash != std::string::npos)
-            {
-                outNames.push_back (path.substr (prefix.size(), slash - prefix.size()));
-            }
-        }
-
-        std::sort (outNames.begin(), outNames.end());
-        outNames.erase (std::unique (outNames.begin(), outNames.end()), outNames.end());
-        return S_OK;
-    }
-
-    bool  IsFolder (const std::string & path) override
-    {
-        std::string  prefix = FoldSlashes (path) + "\\";
-
-
-
-        return std::any_of (files.begin(), files.end(), [&prefix] (const auto & file) { return FoldSlashes (file.first).starts_with (prefix); });
-    }
-
-    HRESULT  Remove (const std::string & path) override
-    {
-        removeCount++;
-        files.erase (path);
-        stamps.erase (path);
-        durable.erase (path);
-        metadata.erase (path);
-
-        return S_OK;
-    }
-
-    HRESULT  ReplaceAtomically (const std::string & tempPath, const std::string & targetPath) override
-    {
-        auto  found = files.find (tempPath);
-
-        replaceCount++;
-        operations.push_back ("Replace");
-
-        if (failNextReplace)
-        {
-            failNextReplace = false;
-            return nextReplaceError;
-        }
-
-        if (found == files.end())
-        {
-            return HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND);
-        }
-
-        Move (tempPath, targetPath);
-
-        return S_OK;
-    }
-
-    HRESULT  FlushToStorage (const std::string & path) override
-    {
-        flushCount++;
-        flushedPaths.push_back (path);
-        operations.push_back ("Flush");
-
-        if (failNextFlush)
-        {
-            failNextFlush = false;
-            return HRESULT_FROM_WIN32 (ERROR_IO_DEVICE);
-        }
-
-        if (!Exists (path))
-        {
-            return HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND);
-        }
-
-        durable[path] = files[path];
-
-        return S_OK;
-    }
-
-    HRESULT  SetReadOnly (const std::string & path, bool readOnly) override
-    {
-        readOnlyFiles[path] = readOnly;
-        return S_OK;
-    }
+    HRESULT  SetReadOnly (const std::string & path, bool readOnly) override;
 
     std::map<std::string, bool>  readOnlyFiles;   // each SetReadOnly, by path
 
-    HRESULT  SetHidden (const std::string & path, bool hidden) override
-    {
-        hiddenFiles[path] = hidden;
-        setHiddenPaths.push_back (path);
-        return S_OK;
-    }
+    HRESULT  SetHidden (const std::string & path, bool hidden) override;
 
     std::map<std::string, bool>  hiddenFiles;     // each file's hidden attribute, by path
     std::vector<std::string>     setHiddenPaths;  // the path of each SetHidden call, in order
 
-    HRESULT  CopyFileMetadata (const std::string & fromPath, const std::string & toPath) override
-    {
-        metadataCount++;
-        operations.push_back ("CopyMetadata");
+    HRESULT  CopyFileMetadata (const std::string & fromPath, const std::string & toPath) override;
 
-        if (failNextMetadata)
-        {
-            failNextMetadata = false;
-            return E_ACCESSDENIED;
-        }
-
-        if (!Exists (fromPath) || !Exists (toPath))
-        {
-            return HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND);
-        }
-
-        metadata[toPath]    = metadata[fromPath];
-        hiddenFiles[toPath] = hiddenFiles[fromPath];
-
-        return S_OK;
-    }
-
-    HRESULT  RenameWithoutReplacing (const std::string & tempPath, const std::string & targetPath) override
-    {
-        auto  found = files.find (tempPath);
-
-        renameCount++;
-        operations.push_back ("Rename");
-
-        if (failNextRename)
-        {
-            failNextRename = false;
-            return HRESULT_FROM_WIN32 (ERROR_ACCESS_DENIED);
-        }
-
-        if (Exists (targetPath))
-        {
-            return HRESULT_FROM_WIN32 (ERROR_ALREADY_EXISTS);
-        }
-
-        if (found == files.end())
-        {
-            return HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND);
-        }
-
-        Move (tempPath, targetPath);
-
-        return S_OK;
-    }
+    HRESULT  RenameWithoutReplacing (const std::string & tempPath, const std::string & targetPath) override;
 
     //  A replace or rename: the file's bytes, its storage copy and its metadata
     //  move to the target name together.
-    void  Move (const std::string & tempPath, const std::string & targetPath)
-    {
-        files[targetPath]    = files[tempPath];
-        stamps[targetPath]   = FileStamp { files[tempPath].size(), 2 };
-        durable[targetPath]  = durable[tempPath];
-        metadata[targetPath] = metadata[tempPath];
-
-        hiddenFiles[targetPath] = hiddenFiles[tempPath];
-
-        files.erase (tempPath);
-        stamps.erase (tempPath);
-        durable.erase (tempPath);
-        metadata.erase (tempPath);
-        hiddenFiles.erase (tempPath);
-    }
+    void  Move (const std::string & tempPath, const std::string & targetPath);
 
     //  The working directory a relative path resolves against: synthetic, so
     //  no test reads the process's.
     std::string  workingDirectory = "C:\\work";
 
-    std::string  GetWorkingDirectory () const override
-    {
-        return workingDirectory;
-    }
+    std::string  GetWorkingDirectory() const override;
 
-    bool  IsHeldByAnotherProcess (const std::string & path) override
-    {
-        UNREFERENCED_PARAMETER (path);
+    bool  IsHeldByAnotherProcess (const std::string & path) override;
 
-        return reportHeldByOther;
-    }
+    uintptr_t  GetFileSystemId() const override;
 
-    uintptr_t  GetFileSystemId () const override
-    {
-        return reinterpret_cast<uintptr_t> (this);
-    }
-
-    HRESULT  WritePayloadToStandardOutput (const vector<Byte> & bytes) override
-    {
-        standardOutput.insert (standardOutput.end(), bytes.begin(), bytes.end());
-
-        return S_OK;
-    }
+    HRESULT  WritePayloadToStandardOutput (const vector<Byte> & bytes) override;
 
     //  Convenience for the assertion that matters most on a failed write: the
     //  target must be byte-for-byte what it was, and nothing may be left over.
-    bool  HasNoTemporaryFiles () const
-    {
-        for (const auto & entry : files)
-        {
-            if (entry.first.find (".tmp") != std::string::npos)
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
+    bool  HasNoTemporaryFiles() const;
 };

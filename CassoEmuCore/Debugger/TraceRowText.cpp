@@ -8,6 +8,8 @@
 #include "Debugger/Handlers/DataDirectiveHandlers.h"
 #include "Debugger/SymbolTable.h"
 #include "Debugger/TraceDisassemblyMachine.h"
+#include "Debugger/TraceInterruptMarks.h"
+#include "Debugger/TraceWrites.h"
 #include "Disassembler.h"
 #include "Ui/Debugger/BankColumnText.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
@@ -195,7 +197,7 @@ const std::string & TraceRowText::GetName (Word address)
 
 size_t TraceRowText::GetColumnCount (TraceLayout layout)
 {
-    return layout == TraceLayout::GSSquared ? 11 : 8;
+    return layout == TraceLayout::GSSquared ? kGsLabelColumn + 1 : kCassoBankColumn + 1;
 }
 
 
@@ -249,11 +251,44 @@ size_t TraceRowText::GetInstructionColumn (TraceLayout layout)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TraceRowText::GetMarkColumn
+//
+//  The access column, or the last visible one when it is hidden. The bank
+//  column is never it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t TraceRowText::GetMarkColumn (TraceLayout layout, const std::vector<bool> & visible)
+{
+    size_t  column = layout == TraceLayout::GSSquared ? kGsAccessColumn : kCassoAccessColumn;
+    size_t  count  = std::min (visible.size(), TraceColumns::kCount);
+
+
+
+    if (column < count && !visible[column] && std::ranges::contains (visible.begin(), visible.begin() + (ptrdiff_t) count, true))
+    {
+        column = count - 1;
+
+        while (!visible[column])
+        {
+            column--;
+        }
+    }
+
+    return column;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TraceRowText::GetCells
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void TraceRowText::GetCells (const TraceRecord & record, TraceLayout layout, Cells & outCells)
+void TraceRowText::GetCells (const TraceRecord & record, TraceLayout layout, Cells & outCells, size_t markColumn)
 {
     for (std::wstring & cell : outCells)
     {
@@ -268,6 +303,8 @@ void TraceRowText::GetCells (const TraceRecord & record, TraceLayout layout, Cel
     {
         GetCassoCells (record, outCells);
     }
+
+    TraceInterruptMarks::Append (outCells[markColumn], record);
 }
 
 
@@ -282,30 +319,24 @@ void TraceRowText::GetCells (const TraceRecord & record, TraceLayout layout, Cel
 
 void TraceRowText::GetCassoCells (const TraceRecord & record, Cells & outCells)
 {
-    std::string  access;
+    std::string  text;
 
 
 
-    if (record.hasAccess)
+    for (TraceColumn column : { TraceColumn::Pc,        TraceColumn::Bytes,  TraceColumn::Label, TraceColumn::Instruction,
+                                TraceColumn::Registers, TraceColumn::Access, TraceColumn::Flags })
     {
-        access = std::format ("{} {}={:02X} {}", record.accessIsWrite ? 'W' : 'R',
-                              DebugAddress::MakeInSpace (record.accessSpace, record.accessAddress).Format (DebugAddress::kColon),
-                              record.accessData, record.accessSymbol);
+        text.clear();
+        AppleWinFormatter::AppendTraceCell (text, record, column, 0);
+        outCells[(size_t) column] = TextEncoding::NarrowToWide (text);
     }
 
-    outCells[0] = DebuggerStatusText::FormatCount (record.cycles);
-    outCells[1] = std::format (L"{:04X}", record.pc);
-    outCells[2] = TextEncoding::NarrowToWide (AppleWinFormatter::FormatTraceBytes (record));
-    outCells[3] = TextEncoding::NarrowToWide (record.symbol);
-    outCells[4] = TextEncoding::NarrowToWide (record.instruction);
-    outCells[5] = std::format (L"A={:02X} X={:02X} Y={:02X} SP={:02X} ", record.a, record.x, record.y, record.sp);
-    outCells[6] = TextEncoding::NarrowToWide (access);
-    outCells[kCassoBankColumn] = TextEncoding::NarrowToWide (BankColumnText::Format (record.pcSpace, record.pc, record.pc));
-
-    for (char ch : AppleWinFormatter::FormatFlags (record.p))
-    {
-        outCells[5] += (wchar_t) ch;
-    }
+    outCells[(size_t) TraceColumn::Cycles] = DebuggerStatusText::FormatCount (record.cycles);
+    outCells[(size_t) TraceColumn::A]      = std::format (L"{:02X}", record.a);
+    outCells[(size_t) TraceColumn::X]      = std::format (L"{:02X}", record.x);
+    outCells[(size_t) TraceColumn::Y]      = std::format (L"{:02X}", record.y);
+    outCells[(size_t) TraceColumn::Sp]     = std::format (L"{:02X}", record.sp);
+    outCells[kCassoBankColumn]             = TextEncoding::NarrowToWide (BankColumnText::Format (record.pcSpace, record.pc, record.pc));
 }
 
 
@@ -375,6 +406,7 @@ void TraceRowText::GetGSSquaredCells (const TraceRecord & record, Cells & outCel
 void TraceRowText::SetQuery (const TraceFindQuery & query)
 {
     m_query        = query;
+    m_markColumn   = GetMarkColumn (query.layout, query.columns);
     m_isBadPattern = false;
     m_pattern.reset();
 
@@ -414,13 +446,18 @@ bool TraceRowText::Matches (const TraceRecord & raw)
 
 
 
+    if (m_query.writeAddress.has_value())
+    {
+        return TraceWrites::IsWriteTo (raw, *m_query.writeAddress);
+    }
+
     if (m_query.needle.empty() || m_isBadPattern || !record.isAvailable)
     {
         return false;
     }
 
     Describe (record);
-    GetCells (record, m_query.layout, cells);
+    GetCells (record, m_query.layout, cells, m_markColumn);
 
     for (c = 0; c < GetColumnCount (m_query.layout) && !isHit; c++)
     {

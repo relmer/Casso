@@ -31,7 +31,7 @@ Byte Via6522::ReadRegister (Byte reg)
     case kRegOra:   ClearFlag (kIrqCa1);    OnPortAAccess();       break;   // $F, the no-handshake alias, does not
     case kRegT1CL:  ClearFlag (kIrqTimer1);                        break;
     case kRegT2CL:  ClearFlag (kIrqTimer2);                        break;
-    case kRegSr:    StartShift();                                  break;
+    case kRegSr:    ClearFlag (kIrqShift);  StartShift();          break;
     default:                                                       break;
     }
 
@@ -89,29 +89,99 @@ Byte Via6522::PeekRegister (Byte reg) const
 //
 //  WriteRegister
 //
-//  Loading T1C-H transfers the latch to the counter, arms the timer, and
-//  clears the T1 flag; writing T1L-H or T2C-H clears the respective flag.
-//  IFR writes clear the flagged bits (write-1-to-clear); IER writes set or
-//  clear the flagged enables depending on bit 7.
+//  Both parts of a write, for a caller that doesn't count bus cycles. One that
+//  does calls BeginWrite, ticks the write's cycle, and calls EndWrite.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Via6522::WriteRegister (Byte reg, Byte value)
+{
+    BeginWrite (reg, value);
+    EndWrite   (reg, value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BeginWrite
+//
+//  Clears the flags that a write clears, before the write's cycle is ticked. A
+//  flag that is set by the end of that cycle is therefore not cleared: a timer
+//  that underflows on the cycle after an IFR write interrupts, and one that
+//  underflows on the cycle of the write doesn't.
+//
+//  Writing T1C-H, T1L-H or T2C-H clears the timer's flag, writing SR clears the
+//  shift flag, and writing a port with handshaking clears its control-line
+//  flags and starts the handshake. IFR writes clear the flagged
+//  bits (write-1-to-clear); bit 7 is not a flag.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Via6522::BeginWrite (Byte reg, Byte value)
 {
     switch (reg & kRegisterMask)
     {
     case kRegOrb:
         ClearFlag (kIrqCb1);
         OnPortBAccess (true);
-        m_orb = value;
         break;
 
     case kRegOra:
         ClearFlag (kIrqCa1);
         OnPortAAccess();
-        m_ora = value;
         break;
 
+    case kRegT1CH:
+    case kRegT1LH:
+        ClearFlag (kIrqTimer1);
+        break;
+
+    case kRegT2CH:
+        ClearFlag (kIrqTimer2);
+        break;
+
+    case kRegSr:
+        ClearFlag (kIrqShift);
+        break;
+
+    case kRegIfr:
+        ClearFlag (static_cast<Byte> (value & ~kIrqAny));
+        break;
+
+    default:
+        break;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EndWrite
+//
+//  Stores the value in the register, after the write's cycle is ticked. The
+//  ticked cycle uses the old mode, latch and counter, and a counter loaded here
+//  starts to count on the next cycle.
+//
+//  Writing T1C-H transfers the latch to the counter and arms the timer. IER
+//  writes set or clear the flagged enables depending on bit 7.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Via6522::EndWrite (Byte reg, Byte value)
+{
+    switch (reg & kRegisterMask)
+    {
+    case kRegOrb:
+        m_orb = value;
+        break;
+
+    case kRegOra:
     case kRegOraNh:
         m_ora = value;
         break;
@@ -132,7 +202,6 @@ void Via6522::WriteRegister (Byte reg, Byte value)
         m_t1LatchHi = value;
         m_t1Counter = (static_cast<int32_t> (m_t1LatchHi) << 8) | m_t1LatchLo;
         m_t1Armed   = true;
-        ClearFlag (kIrqTimer1);
         break;
 
     case kRegT1LL:
@@ -141,7 +210,6 @@ void Via6522::WriteRegister (Byte reg, Byte value)
 
     case kRegT1LH:
         m_t1LatchHi = value;
-        ClearFlag (kIrqTimer1);
         break;
 
     case kRegT2CL:
@@ -152,7 +220,6 @@ void Via6522::WriteRegister (Byte reg, Byte value)
         m_t2Counter = (static_cast<int32_t> (value) << 8) | m_t2LatchLo;
         m_t2Start   = m_t2Counter;
         m_t2Armed   = true;
-        ClearFlag (kIrqTimer2);
         break;
 
     case kRegSr:
@@ -183,12 +250,6 @@ void Via6522::WriteRegister (Byte reg, Byte value)
         m_cb2Out = true;
         break;
 
-    case kRegIfr:
-        // Write-1-to-clear the flag bits; bit 7 is not a real flag.
-        m_ifr &= static_cast<Byte> (~(value & 0x7F));
-        UpdateIrq();
-        break;
-
     case kRegIer:
         if (value & kIerSetClear)
         {
@@ -199,7 +260,9 @@ void Via6522::WriteRegister (Byte reg, Byte value)
             m_ier &= static_cast<Byte> (~(value & 0x7F));
         }
 
-        UpdateIrq();
+        // Enabling a flag that is already set asserts IRQ on the next cycle, and
+        // disabling the last enabled one releases it.
+        UpdateIrqAt (0);
         break;
 
     default:
@@ -235,16 +298,17 @@ void Via6522::Tick (uint32_t cycles)
 //
 //  Reset
 //
-//  Clears every VIA register to its documented power-on state.
+//  The RES line: clears every register except the Timer 1 and Timer 2
+//  counters, their latches and the shift register.
 //
 //  Zeroing the DATA DIRECTION registers is what makes the reset safe: both
 //  ports become inputs, so nothing is driven until software deliberately
 //  configures a direction. A reset that left an output configured would
 //  briefly drive whatever the output register happened to hold.
 //
-//  Both timers are DISARMED as well as zeroed. A counter at zero is a valid
-//  state that would otherwise underflow on the next tick and raise a spurious
-//  interrupt immediately after reset.
+//  Both timers are DISARMED, since the counters continue to count down after
+//  a reset and an armed one would raise a spurious interrupt at its next
+//  underflow.
 //
 //  UpdateIrq is called at the end rather than relying on the cleared flag and
 //  enable registers, because the IRQ line is shared with other sources through
@@ -258,8 +322,8 @@ void Via6522::Reset()
     m_orb   = 0;
     m_ddra  = 0;
     m_ddrb  = 0;
-    m_portAIn = 0;
-    m_portBIn = 0;
+    m_portAIn = kUndrivenPort;
+    m_portBIn = kUndrivenPort;
 
     m_ca1    = true;
     m_cb1    = true;
@@ -268,7 +332,6 @@ void Via6522::Reset()
     m_ca2Out = true;
     m_cb2Out = true;
 
-    m_sr        = 0;
     m_srCount   = kSrBits;
     m_srDivider = 0;
     m_acr       = 0;
@@ -277,17 +340,37 @@ void Via6522::Reset()
     m_ifr   = 0;
     m_ier   = 0;
 
+    m_t1Armed = false;
+    m_t2Armed = false;
+
+    UpdateIrq();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PowerCycle
+//
+//  Zeroes the state that the RES line does not clear, then resets the rest.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Via6522::PowerCycle()
+{
+    m_sr = 0;
+
     m_t1LatchLo = 0;
     m_t1LatchHi = 0;
     m_t1Counter = 0;
-    m_t1Armed   = false;
 
     m_t2LatchLo = 0;
     m_t2Start   = 0;
     m_t2Counter = 0;
-    m_t2Armed   = false;
 
-    UpdateIrq();
+    Reset();
 }
 
 
@@ -353,62 +436,47 @@ Byte Via6522::GetIfr() const
 //
 //  TickTimer1
 //
-//  16-bit down-counter. The counter reaches its first underflow counter+1
-//  cycles after a load, and reads $FFFF for the cycle after it reaches zero.
-//  In continuous mode the latch reloads at the end of that $FFFF cycle, so
-//  the timer keeps firing every latch+2 cycles. That is the free-run timing
-//  in both the Rockwell R6522 data sheet (Figure 16) and the WDC W65C22 data
-//  sheet (Figure 2-4): N+1.5 cycles from the T1C-H write to the first
-//  interrupt, then N+2 cycles between interrupts. The first time-out here,
-//  counter+1 cycles after the load, is that N+1.5 rounded down to a whole
-//  cycle. In one-shot mode it fires once and then free-runs through $FFFF
-//  without setting the flag again. A single batched Tick may cross several
-//  periods, so the counter position is restored with modular arithmetic.
+//  16-bit down-counter. The counter underflows to $FFFF counter+1 cycles after
+//  a load, and the flag is set on that cycle. The next cycle reloads from the
+//  latch in both modes, so underflows are latch+2 cycles apart. In one-shot
+//  mode, underflows after the first don't set the flag.
 //
-//  The $FFFF cycle of continuous mode is held as a count of -1, which reads
-//  as $FFFF. Counting resumes from it as from latch+1, so the next cycle
-//  reads the latch; a one-shot (the ACR changed since the time-out) counts
-//  on down from $FFFF instead. A tick of no cycles leaves the counter where
-//  it is.
+//  A single batched Tick may cross several periods, so the counter position is
+//  computed with modular arithmetic. The first underflow in the batch is the
+//  one that asserts IRQ.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Via6522::TickTimer1 (uint32_t cycles)
 {
-    constexpr int32_t  kReloading  = -1;
-    constexpr int64_t  kTopCount   = 0xFFFF;
-    bool               freeRun     = (m_acr & kAcrT1Continuous) != 0;
-    int64_t            elapsed     = cycles;
-    int64_t            latch       = (static_cast<int64_t> (m_t1LatchHi) << 8) | m_t1LatchLo;
-    int64_t            reloadCount = latch + 1;
-    int64_t            period      = reloadCount + 1;
-    int64_t            counter     = m_t1Counter;
-    int64_t            toUnderflow = 0;
-    int64_t            remaining   = 0;
-    int64_t            into        = 0;
+    bool      freeRun        = (m_acr & kAcrT1Continuous) != 0;
+    int64_t   latch          = (static_cast<int64_t> (m_t1LatchHi) << 8) | m_t1LatchLo;
+    int64_t   period         = latch + 2;
+    int64_t   counter        = m_t1Counter;
+    int64_t   remaining      = cycles;
+    int64_t   sinceUnderflow = 0;
+    int64_t   into           = 0;
 
 
 
-    if (counter == kReloading)
+    // The cycle after an underflow reloads from the latch.
+    if (counter == kT1Underflowed && remaining > 0)
     {
-        counter = freeRun ? reloadCount : kTopCount;
+        counter = latch;
+        remaining--;
     }
 
-    toUnderflow = counter + 1;
-
-    if (elapsed == 0)
+    if (remaining == 0 || remaining <= counter)
     {
-        // Nothing to count, which also keeps a reload cycle reading $FFFF.
-    }
-    else if (elapsed < toUnderflow)
-    {
-        m_t1Counter = static_cast<int32_t> (counter - elapsed);
+        m_t1Counter = static_cast<int32_t> (counter - remaining);
     }
     else
     {
+        sinceUnderflow = remaining - counter - 1;
+
         if (m_t1Armed)
         {
-            SetFlag (kIrqTimer1);
+            SetFlagAt (kIrqTimer1, static_cast<uint32_t> (cycles - sinceUnderflow));
 
             if (!freeRun)
             {
@@ -416,17 +484,8 @@ void Via6522::TickTimer1 (uint32_t cycles)
             }
         }
 
-        remaining = elapsed - toUnderflow;
-
-        if (freeRun)
-        {
-            into        = remaining % period;
-            m_t1Counter = (into == 0) ? kReloading : static_cast<int32_t> (reloadCount - into);
-        }
-        else
-        {
-            m_t1Counter = static_cast<int32_t> (kTopCount - (remaining & kTopCount));
-        }
+        into        = sinceUnderflow % period;
+        m_t1Counter = (into == 0) ? kT1Underflowed : static_cast<int32_t> (latch + 1 - into);
     }
 }
 
@@ -459,7 +518,7 @@ void Via6522::TickTimer2 (uint32_t cycles)
     {
         if (m_t2Armed)
         {
-            SetFlag (kIrqTimer2);
+            SetFlagAt (kIrqTimer2, static_cast<uint32_t> (toUnderflow));
             m_t2Armed = false;
         }
 
@@ -825,14 +884,12 @@ uint32_t Via6522::GetShiftPeriod() const
 //
 //  StartShift
 //
-//  A read or write of SR clears the shift flag and starts eight bits.
+//  A read or write of SR starts eight bits. The caller clears the shift flag.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Via6522::StartShift()
 {
-    ClearFlag (kIrqShift);
-
     m_srCount   = 0;
     m_srDivider = GetShiftPeriod();
 }
@@ -955,6 +1012,9 @@ void Via6522::ShiftOne()
 //
 //  SetFlag
 //
+//  For a control-line edge. Its cycle within a batched Tick is unknown, so the
+//  interrupt is asserted with no cycle.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void Via6522::SetFlag (Byte flag)
@@ -970,7 +1030,34 @@ void Via6522::SetFlag (Byte flag)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SetFlagAt
+//
+//  For a timer's underflow, `cyclesAhead` cycles into the current Tick. A flag
+//  that is not enabled has no effect on the IRQ line, and its cycle must not
+//  replace that of an enabled flag in the same tick.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Via6522::SetFlagAt (Byte flag, uint32_t cyclesAhead)
+{
+    m_ifr |= static_cast<Byte> (flag & 0x7F);
+
+    if ((m_ier & flag) != 0)
+    {
+        UpdateIrqAt (cyclesAhead);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ClearFlag
+//
+//  For a register access. The flag is clear at the end of the access's cycle,
+//  so if it was the last enabled one, IRQ is released on the next cycle.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -978,7 +1065,7 @@ void Via6522::ClearFlag (Byte flag)
 {
     m_ifr &= static_cast<Byte> (~(flag & 0x7F));
 
-    UpdateIrq();
+    UpdateIrqAt (kAccessCycles);
 }
 
 
@@ -1006,6 +1093,37 @@ void Via6522::UpdateIrq()
         {
             m_ic->Clear (m_irqSource);
         }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UpdateIrqAt
+//
+//  UpdateIrq for a flag that changes `cyclesAhead` cycles past the attached
+//  cycle count: the cycles from the start of the current Tick to a timer's
+//  underflow, kAccessCycles for a flag that a register access clears, or 0 for a
+//  write to IER, whose cycle is already in the count.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Via6522::UpdateIrqAt (uint32_t cyclesAhead)
+{
+    if (m_cycleCount == nullptr || !m_irqBound || m_ic == nullptr)
+    {
+        UpdateIrq();
+    }
+    else if (IsIrqAsserted())
+    {
+        m_ic->AssertAt (m_irqSource, *m_cycleCount + cyclesAhead);
+    }
+    else
+    {
+        m_ic->ClearAt (m_irqSource, *m_cycleCount + cyclesAhead);
     }
 }
 
@@ -1067,9 +1185,9 @@ void Via6522::AppendDiagnostics (const std::string & title, DiagnosticsSnapshot 
 //  A timer is a bar only while it is armed, as the fraction left of the count
 //  it started from: timer 1's latch, or what timer 2 was last started with.
 //  The panel samples once a frame, so a timer whose count runs out faster
-//  than that, or one counting with nothing armed (a fired one-shot wraps
-//  through $FFFF about 15.6 times a second), would show a bar at a random
-//  place each frame; it shows a steady "running" instead.
+//  than that, or one counting with nothing armed (a fired one-shot goes on
+//  counting), would show a bar at a random place each frame; it shows a
+//  steady "running" instead.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

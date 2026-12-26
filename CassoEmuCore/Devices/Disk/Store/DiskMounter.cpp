@@ -178,6 +178,11 @@ void DiskMounter::ReplaceBay (const shared_ptr<MountJob> & job, std::function<vo
 
         if (SUCCEEDED (hrSave))
         {
+            hrSave = CheckNotCanceled (*job);
+        }
+
+        if (SUCCEEDED (hrSave))
+        {
             NoteUnreportedCopy (*job);
             SwapInImage (m_bays.GetBay (job->slot, job->drive), std::move (*loaded), job->path, job->format);
         }
@@ -276,12 +281,18 @@ void DiskMounter::NoteKeptDisk (MountJob & job, HRESULT hr)
 //  is waiting for the end of a guest write is applied before the save. A disk
 //  whose changes the user discarded for this file isn't saved.
 //
+//  THE DISK IS IN THE DRIVE DURING THE SAVE, so the guest can write to it. The
+//  disk is then saved again. A write open on a flux track is one of them, and
+//  the image isn't dirty until it is committed.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskMounter::SaveBeforeReplace (const shared_ptr<MountJob> & job, std::function<void (HRESULT)> done)
 {
-    Entry           & entry = m_bays.GetBay (job->slot, job->drive);
-    WriteEndBypass    bypass (m_writeEnds, job->slot, job->drive);
+    Entry             & entry       = m_bays.GetBay (job->slot, job->drive);
+    WriteEndBypass      bypass (m_writeEnds, job->slot, job->drive);
+    uint64_t            imageId     = 0;
+    vector<uint64_t>    generations;
 
 
 
@@ -295,14 +306,88 @@ void DiskMounter::SaveBeforeReplace (const shared_ptr<MountJob> & job, std::func
     }
     else
     {
-        m_flusher.Save (entry, FlushMoment::Replacing, [this, job, done] (HRESULT hrSave, const FlushOutcome & outcome)
-        {
-            UNREFERENCED_PARAMETER (hrSave);
+        imageId     = entry.image->GetImageId();
+        generations = entry.image->GetTrackGenerations();
 
+        m_flusher.Save (entry, FlushMoment::Replacing, [this, job, imageId, generations, done] (HRESULT hrSave, const FlushOutcome & outcome)
+        {
             DiskFlusher::MergeOutcome (outcome, job->outcome);
-            done (DecideReplace (*job));
+
+            if (SUCCEEDED (hrSave) && IsWrittenInSave (*job, imageId, generations))
+            {
+                SaveBeforeReplace (job, done);
+            }
+            else
+            {
+                done (DecideReplace (*job));
+            }
         });
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskMounter::IsWrittenInSave
+//
+//  Whether the disk needs another save before a mount over it. `generations`
+//  are the disk's from before the save that is over.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskMounter::IsWrittenInSave (const MountJob & job, uint64_t imageId, const vector<uint64_t> & generations)
+{
+    Entry         * entry     = m_bays.FindBay (job.slot, job.drive, imageId);
+    BaySituation    situation;
+    BayStep         step      = BayStep::Release;
+
+
+
+    if (entry != nullptr)
+    {
+        entry->image->CommitPendingWrite();
+
+        situation                 = MakeReplace (*entry, job);
+        situation.isWrittenInSave = entry->image->GetTrackGenerations() != generations;
+        step                      = BayPolicy::Decide (situation);
+    }
+
+    return step == BayStep::Save;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskMounter::MakeReplace
+//
+//  BayPolicy's situation for a mount over the disk in the bay, after its save.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+BaySituation DiskMounter::MakeReplace (Entry & entry, const MountJob & job)
+{
+    bool          isSameFile = DiskFileOps::IsSameFile (entry.path, job.path);
+    BaySituation  situation;
+
+
+
+    situation.event          = BayEvent::Insert;
+    situation.isDirty        = entry.image->IsDirty();
+    situation.isOnlyInMemory = entry.sharedState.IsOnlyInMemory();
+    situation.hasCopy        = !isSameFile && m_flusher.IsRecoveryCurrent (entry);
+    situation.save           = FAILED (job.outcome.saveError) ? SaveResult::Failed : SaveResult::NotTried;
+    situation.isQuestionOpen = entry.sharedState.GetQuestion().IsBlocking();
+    situation.isNews         = !entry.sharedState.IsSaveFailureReported();
+    situation.isSameFile     = isSameFile;
+    situation.isDiscarded    = IsDiscardedFor (entry, job.path);
+
+    return situation;
 }
 
 
@@ -355,19 +440,9 @@ HRESULT DiskMounter::DecideReplace (MountJob & job)
 
     if (entry.mounted && entry.image != nullptr)
     {
-        isSameFile = DiskFileOps::IsSameFile (entry.path, job.path);
-
-        situation.event          = BayEvent::Insert;
-        situation.isDirty        = entry.image->IsDirty();
-        situation.isOnlyInMemory = entry.sharedState.IsOnlyInMemory();
-        situation.hasCopy        = !isSameFile && m_flusher.IsRecoveryCurrent (entry);
-        situation.save           = FAILED (job.outcome.saveError) ? SaveResult::Failed : SaveResult::NotTried;
-        situation.isQuestionOpen = entry.sharedState.GetQuestion().IsBlocking();
-        situation.isNews         = !entry.sharedState.IsSaveFailureReported();
-        situation.isSameFile     = isSameFile;
-        situation.isDiscarded    = IsDiscardedFor (entry, job.path);
-
-        step = BayPolicy::Decide (situation);
+        situation  = MakeReplace (entry, job);
+        isSameFile = situation.isSameFile;
+        step       = BayPolicy::Decide (situation);
     }
 
     if (step == BayStep::OfferSave || step == BayStep::OfferSaveOrDiscard)
@@ -435,6 +510,35 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CheckNotCanceled
+//
+//  Declines a mount from a file when the machine went behind live or started a
+//  replay after the command, or when the mount was canceled. Ahead of the save of
+//  the disk in the drive, which would be a disk from the past, and again ahead of
+//  the swap.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskMounter::CheckNotCanceled (MountJob & job)
+{
+    HRESULT       hr     = S_OK;
+    MountFailure  reason = (job.change != nullptr) ? m_changes.FindReason (*job.change) : MountFailure::None;
+
+
+
+    CBRFEx (reason == MountFailure::None, HRESULT_FROM_WIN32 (ERROR_INVALID_STATE),
+            job.diagnosis.failure = reason);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Mount
 //
 //  Production mount path. ONE FILE, ONE DRIVE. Two bays on one file each have a
@@ -478,6 +582,7 @@ void DiskMounter::Mount (int slot, int drive, const string & path, MountDone don
     job->path       = m_files.GetFileOps().GetFullPath (path);
     job->isFromFile = true;
     job->done       = std::move (done);
+    job->change     = m_changes.Start();
 
     m_flusher.DeferCopyReports();
 
@@ -634,10 +739,15 @@ void DiskMounter::CheckSameFile (const shared_ptr<MountJob> & job, HRESULT hr)
 //
 //  ReadMountFile
 //
-//  The file's bytes, read on the I/O queue, and its identity stat'd after the
-//  read, matching the command line's read-then-stamp order. A stamp taken
-//  before the read could be of a file the loaded bytes did not come from. The
+//  The file's bytes, read on the I/O queue, and its identity, stat'd before the
+//  read. Another program can change the file between the two. The bay then has
+//  the older identity, and the next save finds the change. A stat after the
+//  read would be of the new version, and the save would write over it. The
 //  loader is selected by the file's header or its extension.
+//
+//  THE BAY'S FILE IS READ AGAIN AFTER A GUEST WRITE during the read. The write
+//  isn't in the bytes, so the disk is saved first, as for any mount of the
+//  file.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -649,17 +759,33 @@ void DiskMounter::ReadMountFile (const shared_ptr<MountJob> & job)
 
     m_hooks.ioQueue->Post ([job, ops]
     {
-        job->result = ops.Read (job->path, job->bytes);
+        job->identity = ops.ReadIdentity (job->path);
+        job->result   = ops.Read (job->path, job->bytes);
 
         if (SUCCEEDED (job->result))
         {
-            job->identity = ops.ReadIdentity (job->path);
             DiskFileOps::ProbeWritability (job->path, job->isReadOnly, job->isDenied);
         }
     },
     [this, job]
     {
-        if (FAILED (job->result))
+        Entry    & entry     = m_bays.GetBay (job->slot, job->drive);
+        bool       isWritten = false;
+        HRESULT    hrCancel  = CheckNotCanceled (*job);
+
+
+
+        if (SUCCEEDED (hrCancel) && job->isSameFile && entry.image != nullptr)
+        {
+            entry.image->CommitPendingWrite();
+            isWritten = entry.image->IsDirty();
+        }
+
+        if (FAILED (hrCancel))
+        {
+            job->result = hrCancel;
+        }
+        else if (FAILED (job->result))
         {
             job->diagnosis.failure = MountFailure::FileUnreadable;
         }
@@ -671,6 +797,10 @@ void DiskMounter::ReadMountFile (const shared_ptr<MountJob> & job)
         if (FAILED (job->result))
         {
             FinishMount (job, job->result);
+        }
+        else if (isWritten)
+        {
+            StartFileMount (job);
         }
         else
         {
@@ -728,6 +858,8 @@ void DiskMounter::FinishMountFromFile (const shared_ptr<MountJob> & job, HRESULT
 
 void DiskMounter::FinishMount (const shared_ptr<MountJob> & job, HRESULT hr)
 {
+    m_changes.End (job->change);
+
     if (DiskBayTable::IsValidBay (job->slot, job->drive))
     {
         m_bays.GetBay (job->slot, job->drive).sharedState.SetDiscardedFor (string());
@@ -969,8 +1101,10 @@ HRESULT DiskMounter::Mount (int slot, int drive, const string & path)
 //  pass. A flush before that pass finds the identities differ and writes to a
 //  new file, so the changed file is never overwritten.
 //
-//  A state without an identity gets the file's current one, and
-//  hasUnflushedWrites is not used: nothing indicates whether the file changed.
+//  A state without an identity gets the file's current one. When it has
+//  unflushed writes, only the file's bytes indicate whether they are in the
+//  file. With any other bytes the bay gets an identity no file has, and the
+//  disk is treated as one whose file changed.
 //
 //  THE IMAGE IS LOADED FIRST, so the bay is as it was when the bytes do not
 //  load. A disk in the bay is retired without a save, so the caller saves
@@ -996,7 +1130,8 @@ HRESULT DiskMounter::MountRestored (
     bool                   isSafeToSwap = false;
     bool                   isAttached   = false;
     bool                   isCurrent    = true;
-    bool                   isUnwritten  = hasUnflushedWrites && savedIdentity.recorded;
+    bool                   isUnwritten  = hasUnflushedWrites;
+    bool                   isCompared   = false;
     vector<Byte>           fileBytes;
     string                 fullPath     = m_files.GetFileOps().GetFullPath (path);
     unique_ptr<DiskImage>  loaded;
@@ -1035,9 +1170,10 @@ HRESULT DiskMounter::MountRestored (
         SwapInImage (entry, std::move (loaded), fullPath, fmt);
     }
 
-    identity = m_files.ReadIdentity (fullPath);
+    identity   = m_files.ReadIdentity (fullPath);
+    isCompared = savedIdentity.recorded ? !savedIdentity.Matches (identity) : hasUnflushedWrites;
 
-    if (savedIdentity.recorded && !savedIdentity.Matches (identity))
+    if (isCompared)
     {
         hrRead    = m_files.ReadImageFile (fullPath, fileBytes);
         isCurrent = identity.recorded && SUCCEEDED (hrRead) && fileBytes == bytes;
@@ -1048,7 +1184,8 @@ HRESULT DiskMounter::MountRestored (
         }
         else
         {
-            identity = savedIdentity;
+            identity          = savedIdentity;
+            identity.recorded = true;
         }
     }
 

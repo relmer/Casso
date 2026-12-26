@@ -307,7 +307,9 @@ void DiskImageStore::TakeOutOfDrive (int slot, int drive)
 //  PutBackInDrive
 //
 //  The controller's drive is pointed at the bay's disk again, unless an eject
-//  of the disk is in progress.
+//  of the disk is in progress. The guest had no disk to read until now, and a
+//  replay has one, so this is a media change. Behind live it isn't, since a
+//  change there discards the history after it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -322,6 +324,11 @@ void DiskImageStore::PutBackInDrive (int slot, int drive)
         entry.isOutOfDrive = false;
 
         EmitBayChange (entry.slot, entry.drive, BayChange::BackInDrive);
+
+        if (!m_flusher.IsBehindLive())
+        {
+            m_bays.NotifyMediaChanged();
+        }
     }
 }
 
@@ -496,11 +503,12 @@ HRESULT DiskImageStore::CommitHeldWrites()
 
 HRESULT DiskImageStore::DiscardHeldWrites()
 {
-    HRESULT       hr      = S_OK;
-    HRESULT       hrFirst = S_OK;
-    int           slot    = 0;
-    int           drive   = 0;
-    vector<Byte>  bytes;
+    HRESULT        hr       = S_OK;
+    HRESULT        hrFirst  = S_OK;
+    int            slot     = 0;
+    int            drive    = 0;
+    vector<Byte>   bytes;
+    ImageIdentity  identity;
 
 
 
@@ -525,11 +533,12 @@ HRESULT DiskImageStore::DiscardHeldWrites()
                 continue;
             }
 
-            hr = m_files.ReadImageFile (entry.path, bytes);
+            identity = m_files.ReadIdentity  (entry.path);
+            hr       = m_files.ReadImageFile (entry.path, bytes);
 
             if (SUCCEEDED (hr))
             {
-                hr = MountExternallyModifiedDisk (slot, drive, bytes);
+                hr = MountExternallyModifiedDisk (slot, drive, bytes, identity);
             }
 
             if (FAILED (hr) && SUCCEEDED (hrFirst))
@@ -776,7 +785,9 @@ Error:
 //  SetUserWriteProtect, through the I/O queue
 //
 //  The protect's save runs on the I/O queue, after the end of a guest write,
-//  and the flag is set in its completion, when the save succeeded.
+//  and the flag is set in its completion, when the save succeeded. A replay sets
+//  the flag at the command, so the drive is a media change at the command and
+//  again at the completion.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -799,17 +810,16 @@ void DiskImageStore::SetUserWriteProtect (int slot, int drive, bool isProtected,
     {
         m_flusher.SaveBeforeProtect (m_bays.GetBay (slot, drive), [this, slot, drive, done] (HRESULT hrSave)
         {
-            if (FAILED (hrSave))
-            {
-                m_bays.NotifyMediaChanged();
-            }
-            else
+            if (SUCCEEDED (hrSave))
             {
                 SetUserWriteProtectFlag (slot, drive, true);
             }
 
+            m_bays.NotifyMediaChanged();
             done (hrSave);
         });
+
+        m_bays.NotifyMediaChanged();
 
         BAIL_OUT_IF (true, S_OK);
     }
@@ -907,22 +917,8 @@ const MountedImageState * DiskImageStore::GetSharedState (int slot, int drive) c
 //  be acted on a second time, and the disk's next conflict saved over that
 //  copy.
 //
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT DiskImageStore::MountExternallyModifiedDisk (int slot, int drive, const vector<Byte> & bytes)
-{
-    return MountExternallyModifiedDisk (slot, drive, bytes, m_files.ReadIdentity (m_bays.GetBay (slot, drive).path));
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DiskImageStore::MountExternallyModifiedDisk, with the file's identity
-//
-//  For a caller whose job read the file and stat'd it after the read.
+//  `identity` is the file's from before the read of `bytes`, for the reason in
+//  DiskMounter::ReadMountFile.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1061,7 +1057,7 @@ HRESULT DiskImageStore::RepointBayToFile (int slot, int drive, const string & ne
 
         //  A fresh identity for the new file, and nothing pending against the
         //  old one. Mount is what records both.
-        entry.sharedState.Mount (identity);
+        entry.sharedState.Mount (entry.sharedState.MakeIdentity (identity));
 
         m_bays.MarkStatusChanged();
         m_watches.BeginWatching (slot, drive);
@@ -1739,13 +1735,36 @@ void DiskImageStore::SetIoQueue (IDiskIoQueue * queue)
 //
 //  DiskImageStore::DrainIo
 //
+//  The machine calls this between instructions, so in a replay too. A replay
+//  runs what already happened, so nothing new happens during one.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskImageStore::DrainIo()
 {
     ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
 
-    m_hooks.ioQueue->DrainCompletions();
+    if (!m_bays.IsReplaying())
+    {
+        m_hooks.ioQueue->DrainCompletions();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::FinishDiskChanges
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::FinishDiskChanges()
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_changes.FinishAll (s_kSyncIoTimeoutMs, MountFailure::FileUnreadable);
 }
 
 
@@ -1986,6 +2005,23 @@ void DiskImageStore::SetBayMovedSink (DiskStoreHooks::BayMovedSink sink)
     ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
 
     m_hooks.bayMovedSink = std::move (sink);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::SetLostWriteSink
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::SetLostWriteSink (DiskStoreHooks::LostWriteSink sink)
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_hooks.lostWriteSink = std::move (sink);
 }
 
 

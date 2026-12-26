@@ -152,7 +152,7 @@
     <ResourceCompile Include="..\UnitTest\EmuTests\MachineConfigs.rc" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="..\UnitTest\Pch.cpp">
+    <ClCompile Include="Pch.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'">Create</PrecompiledHeader>
@@ -255,6 +255,7 @@
     <ClCompile Include="..\UnitTest\EmuTests\Pr3AuxClearTest.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\EmuValidationSuiteTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\EmbeddedMachineJson.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\FakeDiskFileIo.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\Machines\MachineModelTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\TestMachine.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\FixtureRomSource.cpp" />
@@ -286,8 +287,12 @@
     <ClCompile Include="..\UnitTest\EmuTests\RewoundSwapTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\RewoundReplayTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\RewoundLostWriteTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\OwnerThreadStandIn.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ShownDriveStatusTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\DeployImageSaveTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\RewoundCommandTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\RewoundHostChangeTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\RewoundCutTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\RewoundInspectorTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\RewoundStateTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\UnreachableLiveTests.cpp" />

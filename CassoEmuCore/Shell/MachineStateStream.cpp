@@ -574,7 +574,7 @@ void MachineStateStream::WriteStateHeader (StateWriter & writer, size_t partCoun
     int                  slot  = 0;
     int                  drive = 0;
     const Prng         * prng  = m_parts.GetStatePrng();
-    const std::string  & cards = GetCards();
+    const std::string  & cards = GetCards (writer.IsKeyframe());
 
 
 
@@ -643,9 +643,13 @@ void MachineStateStream::ReadMediaIds (StateReader & reader, uint16_t version, M
 //
 //  MachineStateStream::GetCards
 //
+//  A keyframe's cards have no images, which are in the drives' states. An image
+//  can be saved as another file while the keyframes from before it are checked
+//  against a replay.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-const std::string & MachineStateStream::GetCards() const
+const std::string & MachineStateStream::GetCards (bool isKeyframe) const
 {
     bool  isSame = m_hasCards                                  &&
                    m_cardsLanguageCard == m_config.languageCard &&
@@ -657,13 +661,14 @@ const std::string & MachineStateStream::GetCards() const
     if (!isSame)
     {
         m_cards             = MachineCards::Write (m_config);
+        m_keyframeCards     = MachineCards::RemoveImages (m_cards);
         m_cardsLanguageCard = m_config.languageCard;
         m_cardsSlots        = m_config.slots;
         m_cardsPorts        = m_config.ports;
         m_hasCards          = true;
     }
 
-    return m_cards;
+    return isKeyframe ? m_keyframeCards : m_cards;
 }
 
 

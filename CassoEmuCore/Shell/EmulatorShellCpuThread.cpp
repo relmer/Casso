@@ -87,6 +87,7 @@
 #include "Ui/Settings/SettingsPanelState.h"
 #include "Ui/Settings/SettingsSheet.h"   // TEMP (T162 3a dev trigger)
 #include "Seams/Win32IntentChannel.h"
+#include "Devices/Disk/HistoryEnd.h"
 #include "Devices/Disk/PreservedCopy.h"
 #include "Core/TextEncoding.h"
 #include "Shell/DiskManager.h"
@@ -271,6 +272,30 @@ void EmulatorShell::StopHistoryAtExit()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  RunQueuedCommand
+//
+//  The notices of a debugger client's command aren't collected, because the
+//  exit report is a box.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::RunQueuedCommand (const EmulatorCommand & cmd)
+{
+    bool  isAtStop = !m_cpuManager.IsRunning() && !cmd.isUnattended && CpuCommandDispatcher::IsRunAtStop (cmd.id);
+
+
+
+    SetCollectingNotices (isAtStop);
+    DispatchCpuCommand   (cmd);
+    SetCollectingNotices (false);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DispatchCpuCommand
 //
 //  Invoked by CpuManager once per drained EmulatorCommand, on the CPU
@@ -339,7 +364,7 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
 
     if (FAILED (hrLive))
     {
-        (void) m_machine.GetStorage().LeaveNewerFiles();
+        (void) m_machine.GetStorage().LeaveNewerFiles (HistoryEnd::NotReplayed);
     }
 
     // Journaled before it is applied, so the stamp is the boundary the

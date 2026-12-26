@@ -72,6 +72,10 @@ void CassoLinkConnections::SetLinks (const std::vector<CassoLinkSettings> & link
 
     ApplyListening();
     Merge();
+
+    //  A search's Apple is started again when the search's drive images were
+    //  edited, as Merge stops a changed link.
+    StartAnnounced();
 }
 
 
@@ -107,30 +111,18 @@ void CassoLinkConnections::SetRunning (const std::vector<RunningCasso> & running
 
 void CassoLinkConnections::SetAnnounced (const std::vector<LinkAnnouncement> & announced)
 {
-    std::vector<std::string>  discovered;
+    std::vector<LinkAnnouncement>  before = std::exchange (m_announced, announced);
+    bool                           passed = false;
 
 
 
-    m_announced = announced;
+    NoteNewApples (before);
+
+    passed = TryPassDrives();
+    IGNORE_RETURN_VALUE (passed, false);
+
     Merge();
-
-    for (const CassoLinkSettings & settings : m_links)
-    {
-        bool  apple = (settings.transport == LinkTransport::Uthernet || settings.transport == LinkTransport::Udp) && !settings.IsSearch()
-                   && (IsDiscovered (settings.name) || IsWizardLink (settings.name));
-
-        if (apple && !IsStarted (settings.name) && !IsHeld (settings.name))
-        {
-            discovered.push_back (settings.name);
-        }
-    }
-
-    for (const std::string & name : discovered)
-    {
-        HRESULT  hr = StartIfFree (name);
-
-        IGNORE_RETURN_VALUE (hr, S_OK);
-    }
+    StartAnnounced();
 }
 
 
@@ -396,10 +388,15 @@ HRESULT CassoLinkConnections::ListComPorts (std::vector<std::wstring> & outPorts
 
 void CassoLinkConnections::Merge()
 {
-    std::vector<CassoLinkSettings>  links = m_saved;
-    std::vector<std::string>        stale;
+    std::vector<CassoLinkSettings>    links        = m_saved;
+    std::vector<std::string>          stale;
+    const CassoLinkSettings         * search       = FindDriveSearch();
+    std::string                       driveAddress;
 
 
+
+    ChooseDriveApple();
+    driveAddress = GetDriveAddress();
 
     //  The wizard's connection follows the saved ones, so a running Casso or
     //  an announced Apple at its address is left out as for a saved one.
@@ -446,6 +443,13 @@ void CassoLinkConnections::Merge()
         settings.transport = announced.udp ? LinkTransport::Udp : LinkTransport::Uthernet;
         settings.address   = announced.GetAddressText();
         settings.name      = CassoLinkSettings::MakeName (settings);
+
+        //  Only one Apple at a time has the search's drive images, as two
+        //  Apples writing one image would corrupt it.
+        if (search != nullptr && !announced.udp && settings.address == driveAddress)
+        {
+            settings.virtualDrives = search->virtualDrives;
+        }
 
         covered = std::any_of (links.begin(), links.end(), [&settings] (const CassoLinkSettings & link)
         {
@@ -500,17 +504,10 @@ CassoLinkSettings CassoLinkConnections::MakeWizardSettings() const
 
     for (const LinkAnnouncement & announced : wizard.IsSearch() ? m_announced : std::vector<LinkAnnouncement>())
     {
-        LinkTransport  transport = announced.udp ? LinkTransport::Udp : LinkTransport::Uthernet;
-        std::string    address   = announced.GetAddressText();
-        bool           covered   = std::any_of (m_saved.begin(), m_saved.end(), [&] (const CassoLinkSettings & link)
+        if (!IsSavedAddress (announced))
         {
-            return link.transport == transport && link.address == address;
-        });
-
-        if (!covered)
-        {
-            wizard.transport = transport;
-            wizard.address   = address;
+            wizard.transport = announced.udp ? LinkTransport::Udp : LinkTransport::Uthernet;
+            wizard.address   = announced.GetAddressText();
         }
     }
 

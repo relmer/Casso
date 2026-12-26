@@ -149,6 +149,10 @@ void DiskManager::ApplyExternalWriteProtect (int slot, int drive)
 //  in the drive is the one the toggle started on, and the toggle stops when
 //  another disk has been put there.
 //
+//  A step back in history, a machine switch and a state load wait for the
+//  toggle. One that takes too long stops before its next change to the file or
+//  the disk.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT DiskManager::ToggleImageWriteProtect (int slot, int drive)
@@ -179,6 +183,7 @@ HRESULT DiskManager::ToggleImageWriteProtect (int slot, int drive)
     job->wide      = fs::path (job->path).wstring();
     job->flagKind  = info.flagKind;
     job->imageFlag = info.imageFlag;
+    job->change    = m_diskStore.GetChangesInFlight().Start();
 
     m_diskStore.GetIoQueue().Post ([this, job] { job->hr = m_fileSystem.GetReadOnlyAttribute (job->wide, job->isReadOnly); },
                                    [this, job] { PlanWriteProtectToggle (job); });
@@ -208,7 +213,7 @@ void DiskManager::PlanWriteProtectToggle (const shared_ptr<WriteProtectToggle> &
         EhmNotifyUser (L"The disk file's attributes could not be read.");
         FinishWriteProtectToggle (job);
     }
-    else if (!IsToggledDiskInDrive (*job))
+    else if (!IsToggledDiskInDrive (*job) || IsToggleCanceled (*job))
     {
         FinishWriteProtectToggle (job);
     }
@@ -266,6 +271,10 @@ void DiskManager::SetWriteProtectAttribute (const shared_ptr<WriteProtectToggle>
     {
         SetWriteProtectFlag (job);
     }
+    else if (IsToggleCanceled (*job))
+    {
+        FinishWriteProtectToggle (job);
+    }
     else
     {
         m_diskStore.GetIoQueue().Post ([this, job] { job->hr = m_fileSystem.SetReadOnlyAttribute (job->wide, job->plan.protecting); },
@@ -305,6 +314,10 @@ void DiskManager::SetWriteProtectFlag (const shared_ptr<WriteProtectToggle> & jo
         job->isCompleted = true;
         FinishWriteProtectToggle (job);
     }
+    else if (IsToggleCanceled (*job))
+    {
+        FinishWriteProtectToggle (job);
+    }
     else
     {
         m_diskStore.GetFlusher().SetImageWriteProtect (job->slot, job->drive, job->plan.protecting, [this, job] (HRESULT hrFlag)
@@ -331,7 +344,9 @@ void DiskManager::SetWriteProtectFlag (const shared_ptr<WriteProtectToggle> & jo
 //  callback.
 //
 //  The protection is in the disk's state, so SetFileWriteProtect reports a new
-//  one as a media change, which reverse execution takes a keyframe after.
+//  one as a media change, which reverse execution takes a keyframe after. With
+//  the machine behind live by then, it is applied at live, since the disk in the
+//  drive is one from the past.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -353,17 +368,33 @@ void DiskManager::FinishWriteProtectToggle (const shared_ptr<WriteProtectToggle>
     },
     [this, job]
     {
-        if (m_diskStore.IsMounted (job->slot, job->drive) && m_diskStore.GetSourcePath (job->slot, job->drive) == job->path)
-        {
-            ApplyExternalWriteProtect (job->slot, job->drive);
-            m_diskStore.SetFileWriteProtect (job->slot, job->drive, job->isReadOnly, job->isDenied);
-        }
-
-        if (job->isCompleted && m_onWriteProtectChanged)
-        {
-            m_onWriteProtectChanged (WriteProtectChange::DescribeResult (job->plan));
-        }
+        m_diskStore.GetChangesInFlight().End (job->change);
+        m_diskStore.GetWriteEndQueue().Run   (job->slot, job->drive, [this, job] { ApplyToggledProtection (*job); });
     });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ApplyToggledProtection
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskManager::ApplyToggledProtection (const WriteProtectToggle & job)
+{
+    if (m_diskStore.IsMounted (job.slot, job.drive) && m_diskStore.GetSourcePath (job.slot, job.drive) == job.path)
+    {
+        ApplyExternalWriteProtect (job.slot, job.drive);
+        m_diskStore.SetFileWriteProtect (job.slot, job.drive, job.isReadOnly, job.isDenied);
+    }
+
+    if (job.isCompleted && m_onWriteProtectChanged)
+    {
+        m_onWriteProtectChanged (WriteProtectChange::DescribeResult (job.plan));
+    }
 }
 
 
@@ -383,6 +414,33 @@ bool DiskManager::IsToggledDiskInDrive (const WriteProtectToggle & job)
 
 
     return image != nullptr && image->GetImageId() == job.imageId;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsToggleCanceled
+//
+//  Whether the toggle stops, with a notice when that is because the machine is
+//  behind live.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskManager::IsToggleCanceled (const WriteProtectToggle & job)
+{
+    MountFailure  reason = m_diskStore.GetChangesInFlight().FindReason (*job.change);
+
+
+
+    if (reason == MountFailure::BehindLive)
+    {
+        EhmNotifyUser (DiskStoreMessages::FormatBehindLiveWriteProtectMessage (job.drive).c_str());
+    }
+
+    return reason != MountFailure::None;
 }
 
 
@@ -415,9 +473,10 @@ Disk2Controller * DiskManager::FindSlot6Controller()
 //
 //  PublishDriveStatus
 //
-//  Publishes the drive status from the store and the Disk II controllers, on
-//  the thread that has the store's token, and calls m_statusWake when a bay
-//  changed, so an idle window draws the change at once.
+//  Publishes the drive status from the store, the Disk II controllers and the
+//  3.5-inch drives, on the thread that has the store's token, and calls
+//  m_statusWake when a disk changed, so an idle window draws the change at
+//  once.
 //
 //  Code on this thread that posts a message whose handler reads the drive
 //  status publishes first, as CompleteMount does before its report.
@@ -426,11 +485,16 @@ Disk2Controller * DiskManager::FindSlot6Controller()
 
 DriveStatusChange DiskManager::PublishDriveStatus (bool isActivityDue)
 {
-    DriveStatusChange  change = m_statusPublisher.Publish (m_diskStore, FindSlot6Controller(), isActivityDue, m_machine.GetRefs().diskControllers,
-                                                           m_machine.GetRefs().apple3Disk);
-    bool               isWake = change == DriveStatusChange::Bays && m_statusWake;
+    Floppy35Sample     floppies35;
+    DriveStatusChange  change     = DriveStatusChange::None;
+    bool               isWake     = false;
 
 
+
+    m_machine.GetStorage().SampleFloppies35 (floppies35);
+
+    change = m_statusPublisher.Publish (m_diskStore, FindSlot6Controller(), isActivityDue, m_machine.GetRefs().diskControllers, floppies35, m_machine.GetRefs().apple3Disk);
+    isWake = change == DriveStatusChange::Bays && m_statusWake;
 
     if (isWake)
     {

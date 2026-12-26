@@ -320,9 +320,9 @@ namespace Floppy35HistoryTests
         }
 
 
-        //  A write after the point the machine goes on from is not on the disk
-        //  or in its file.
-        TEST_METHOD (GoingOnFromBeforeAWriteAndAnEjectRestoresTheFile)
+        //  A write after the point the machine goes on from is not on the disk.
+        //  Its file has the write, so the disk is in memory.
+        TEST_METHOD (GoingOnFromBeforeAWriteAndAnEjectLeavesTheFile)
         {
             Session   session;
             uint64_t  before  = 0;
@@ -343,8 +343,9 @@ namespace Floppy35HistoryTests
             session.Seek (before);
             session.GoLive();
 
+            Assert::AreEqual (1, session.lost, L"the disk in memory is reported");
             Assert::AreEqual (kOldMark, ReadMark (session.GetDrive()));
-            Assert::AreEqual (kOldMark, session.io.files[kOldPath][0]);
+            Assert::AreEqual (kWriteMark, session.io.files[kOldPath][0]);
         }
 
 
@@ -430,7 +431,7 @@ namespace Floppy35HistoryTests
 
             Assert::AreEqual (kNewMark, session.io.files[kOldPath][0]);
             Assert::AreEqual (kOldMark, ReadMark (session.GetDrive()));
-            Assert::AreEqual (kOldMark, session.io.files[session.movedTo][0]);
+            Assert::AreEqual (1, session.lost, L"the disk in memory is reported");
         }
 
 

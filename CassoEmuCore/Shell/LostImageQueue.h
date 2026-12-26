@@ -32,6 +32,8 @@ public:
         bool          isDiskIi    = false;       // a 5.25-inch disk, with its question in `prompt`
         ChangePrompt  prompt;
         uint64_t      id          = 0;           // set in Add
+        bool          isCut       = true;        // for isFileNewer: a replay failed
+        uint64_t      imageId     = 0;           // MachineStorage::GetImageId, for a disk that isn't a 5.25-inch one
     };
 
     //  In place of the drive's earlier entry, or else last.

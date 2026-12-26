@@ -57,7 +57,7 @@ namespace Via6522TestNs
     //
     //  Timer 1's free-run versus one-shot modes are covered separately, since
     //  the Mockingboard drives its interrupt cadence from T1 and the two modes
-    //  differ in whether the counter reloads.
+    //  differ in whether a later underflow sets the flag.
     //
     //  The IFR/IER pair gets its own attention because setting a flag does not
     //  raise the line unless the matching enable is set -- and clearing works
@@ -173,7 +173,11 @@ namespace Via6522TestNs
             via.ReadRegister (Via6522::kRegT1CL);   // clears the flag
             Assert::IsFalse ((via.GetIfr() & Via6522::kIrqTimer1) != 0);
 
-            via.Tick (101);
+            via.Tick (100);
+            Assert::IsFalse ((via.GetIfr() & Via6522::kIrqTimer1) != 0,
+                             L"Must not re-fire one cycle early");
+
+            via.Tick (1);
             Assert::IsTrue ((via.GetIfr() & Via6522::kIrqTimer1) != 0,
                             L"Continuous mode re-fires every latch+2 cycles");
         }
@@ -278,20 +282,216 @@ namespace Via6522TestNs
         }
 
 
-        TEST_METHOD (Timer1LeavingContinuousInTheReloadCycleCountsOnFromFfff)
+        TEST_METHOD (Timer1ContinuousCountSequence)
         {
+            static constexpr uint16_t  kExpected[] = { 2, 1, 0, 0xFFFF, 2, 1, 0, 0xFFFF, 2 };
+
+            Via6522    via;
+            bool       isFlagSet = false;
+
+
+
+            via.WriteRegister (Via6522::kRegAcr, Via6522::kAcrT1Continuous);
+            LoadTimer1 (via, 2);
+
+            for (uint16_t expected : kExpected)
+            {
+                isFlagSet = (via.GetIfr() & Via6522::kIrqTimer1) != 0;
+
+                Assert::AreEqual<uint16_t> (expected, via.GetTimer1());
+                Assert::AreEqual (expected == 0xFFFF, isFlagSet,
+                                  L"The flag is set on the underflow cycle only");
+
+                via.ReadRegister (Via6522::kRegT1CL);   // clears the flag
+                via.Tick (1);
+            }
+        }
+
+
+        ////////////////////////////////////////////////////////////////////////
+        //
+        //  Timer1BatchedTickMatchesSingleTicks
+        //
+        //  A batch must end with the same count and flag as the same number of
+        //  single ticks, from every starting count, in both modes. The latch of
+        //  $FFFF is included because its loaded counter reads the same as an
+        //  underflowed one.
+        //
+        ////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (Timer1BatchedTickMatchesSingleTicks)
+        {
+            static constexpr uint16_t  kLatches[]    = { 0, 1, 5, 0xFFFF };
+            static constexpr Byte      kModes[]      = { 0, Via6522::kAcrT1Continuous };
+            static constexpr uint32_t  kMaxLead      = 9;
+            static constexpr uint32_t  kMaxBatch     = 20;
+
+
+
+            for (uint16_t latch : kLatches)
+            {
+                for (Byte mode : kModes)
+                {
+                    for (uint32_t lead = 0; lead <= kMaxLead; lead++)
+                    {
+                        for (uint32_t batch = 0; batch <= kMaxBatch; batch++)
+                        {
+                            CheckBatchMatchesSingles (latch, mode, lead, batch);
+                        }
+                    }
+                }
+            }
+        }
+
+
+        TEST_METHOD (Timer1ContinuousLargeBatchKeepsThePeriod)
+        {
+            static constexpr uint32_t  kPeriod  = 0x1234 + 2;
+            static constexpr uint32_t  kPeriods = 100000;
+
             Via6522    via;
 
 
 
             via.WriteRegister (Via6522::kRegAcr, Via6522::kAcrT1Continuous);
+            LoadTimer1 (via, 0x1234);
+
+            // One cycle before an underflow, after many periods.
+            via.Tick (kPeriod * kPeriods - 2);
+            Assert::AreEqual<uint16_t> (0, via.GetTimer1());
+
+            via.ReadRegister (Via6522::kRegT1CL);   // clears the flag
+
+            via.Tick (1);
+            Assert::AreEqual<uint16_t> (0xFFFF, via.GetTimer1());
+            Assert::IsTrue ((via.GetIfr() & Via6522::kIrqTimer1) != 0);
+
+            // From the underflowed count, whole periods return to it.
+            via.Tick (kPeriod * kPeriods);
+            Assert::AreEqual<uint16_t> (0xFFFF, via.GetTimer1());
+
+            via.Tick (1);
+            Assert::AreEqual<uint16_t> (0x1234, via.GetTimer1());
+        }
+
+
+        TEST_METHOD (Timer1OneShotReloadsWithoutSettingTheFlagAgain)
+        {
+            static constexpr uint16_t  kLatch = 0x0280;
+
+            Via6522    via;
+
+
+
+            LoadTimer1 (via, kLatch);
+
+            via.Tick (kLatch + 1);
+            Assert::AreEqual<uint16_t> (0xFFFF, via.GetTimer1());
+            Assert::IsTrue ((via.GetIfr() & Via6522::kIrqTimer1) != 0);
+
+            via.Tick (1);
+            Assert::AreEqual<uint16_t> (kLatch, via.GetTimer1(),
+                                        L"One-shot mode reloads from the latch");
+
+            via.ReadRegister (Via6522::kRegT1CL);   // clears the flag
+
+            via.Tick (kLatch + 1);
+            Assert::AreEqual<uint16_t> (0xFFFF, via.GetTimer1(), L"Second underflow");
+            Assert::IsFalse ((via.GetIfr() & Via6522::kIrqTimer1) != 0,
+                             L"A second underflow must not set the flag");
+        }
+
+
+        TEST_METHOD (ResetPreservesTimersAndShiftRegister)
+        {
+            Via6522    via;
+
+
+
+            SetEveryRegister (via);
+            via.Reset();
+
+            Assert::AreEqual<uint16_t> (0x1234, via.GetTimer1());
+            Assert::AreEqual<uint16_t> (0x5678, via.GetTimer2());
+            Assert::AreEqual<Byte> (0x34, via.ReadRegister (Via6522::kRegT1LL));
+            Assert::AreEqual<Byte> (0x12, via.ReadRegister (Via6522::kRegT1LH));
+            Assert::AreEqual<Byte> (0x9A, via.ReadRegister (Via6522::kRegSr));
+
+            // Both ports are inputs after a reset, and their pins read as 1.
+            Assert::AreEqual<Byte> (0, via.GetOra());
+            Assert::AreEqual<Byte> (0, via.GetOrb());
+            Assert::AreEqual<Byte> (Via6522::kUndrivenPort, via.ReadRegister (Via6522::kRegOra));
+            Assert::AreEqual<Byte> (Via6522::kUndrivenPort, via.ReadRegister (Via6522::kRegOrb));
+            Assert::AreEqual<Byte> (0, via.ReadRegister (Via6522::kRegDdra));
+            Assert::AreEqual<Byte> (0, via.ReadRegister (Via6522::kRegDdrb));
+            Assert::AreEqual<Byte> (0, via.ReadRegister (Via6522::kRegAcr));
+            Assert::AreEqual<Byte> (0, via.ReadRegister (Via6522::kRegPcr));
+            Assert::AreEqual<Byte> (0, via.GetIfr());
+            Assert::AreEqual<Byte> (Via6522::kIrqAny, via.GetIer());
+
+            // Timer 2's low latch is write-only, so load the counter from it.
+            via.WriteRegister (Via6522::kRegT2CH, 0x00);
+            Assert::AreEqual<uint16_t> (0x0078, via.GetTimer2());
+        }
+
+
+        TEST_METHOD (ResetDisarmsTimers)
+        {
+            Via6522    via;
+
+
+
             LoadTimer1 (via, 100);
+            via.WriteRegister (Via6522::kRegT2CL, 100);
+            via.WriteRegister (Via6522::kRegT2CH, 0);
+
+            via.Reset();
             via.Tick (101);
 
-            via.WriteRegister (Via6522::kRegAcr, 0);
-            via.Tick (1);
-            Assert::AreEqual<uint16_t> (0xFFFE, via.GetTimer1(),
-                                        L"One-shot mode counts on down instead of reloading");
+            Assert::AreEqual<uint16_t> (0xFFFF, via.GetTimer1(), L"Timer 1 counts through a reset");
+            Assert::AreEqual<uint16_t> (0xFFFF, via.GetTimer2(), L"Timer 2 counts through a reset");
+            Assert::AreEqual<Byte> (0, via.GetIfr(),
+                                    L"A timer started before a reset must not set a flag after it");
+        }
+
+
+        TEST_METHOD (PowerCycleZeroesEverything)
+        {
+            Via6522    via;
+
+
+
+            SetEveryRegister (via);
+            via.PowerCycle();
+
+            Assert::AreEqual<Byte> (0, via.GetOra());
+            Assert::AreEqual<Byte> (0, via.GetOrb());
+
+            for (Byte reg = 0; reg < Via6522::kRegisterCount; reg++)
+            {
+                Byte  value = 0;
+
+
+
+                switch (reg)
+                {
+                    case Via6522::kRegIer:
+                        value = Via6522::kIrqAny;
+                        break;
+
+                    case Via6522::kRegOra:
+                    case Via6522::kRegOrb:
+                    case Via6522::kRegOraNh:
+                        value = Via6522::kUndrivenPort;
+                        break;
+                }
+
+                Assert::AreEqual<Byte> (value, via.ReadRegister (reg));
+            }
+
+            // Timer 2's low latch is write-only, so load the counter from it.
+            via.WriteRegister (Via6522::kRegT2CH, 0x00);
+            Assert::AreEqual<uint16_t> (0, via.GetTimer2());
         }
 
 
@@ -871,6 +1071,57 @@ namespace Via6522TestNs
         {
             via.SetCb1 (false);
             via.SetCb1 (true);
+        }
+
+        static void CheckBatchMatchesSingles (uint16_t latch, Byte mode, uint32_t lead, uint32_t batch)
+        {
+            Via6522    batched;
+            Via6522    single;
+
+
+
+            batched.WriteRegister (Via6522::kRegAcr, mode);
+            single.WriteRegister (Via6522::kRegAcr, mode);
+            LoadTimer1 (batched, latch);
+            LoadTimer1 (single, latch);
+
+            for (uint32_t i = 0; i < lead; i++)
+            {
+                batched.Tick (1);
+                single.Tick (1);
+            }
+
+            batched.ReadRegister (Via6522::kRegT1CL);   // clears the flag
+            single.ReadRegister (Via6522::kRegT1CL);
+
+            batched.Tick (batch);
+
+            for (uint32_t i = 0; i < batch; i++)
+            {
+                single.Tick (1);
+            }
+
+            Assert::AreEqual<uint16_t> (single.GetTimer1(), batched.GetTimer1());
+            Assert::AreEqual<Byte> (single.GetIfr(), batched.GetIfr());
+        }
+
+        // Distinct nonzero values in both timers, the shift register, the ports
+        // and the control registers, with every interrupt source enabled and
+        // CA1 pending.
+        static void SetEveryRegister (Via6522 & via)
+        {
+            via.WriteRegister (Via6522::kRegOra,  0x11);
+            via.WriteRegister (Via6522::kRegOrb,  0x22);
+            via.WriteRegister (Via6522::kRegDdra, 0xFF);
+            via.WriteRegister (Via6522::kRegDdrb, 0xFF);
+            LoadTimer1 (via, 0x1234);
+            via.WriteRegister (Via6522::kRegT2CL, 0x78);
+            via.WriteRegister (Via6522::kRegT2CH, 0x56);
+            via.WriteRegister (Via6522::kRegSr,   0x9A);
+            via.WriteRegister (Via6522::kRegAcr,  Via6522::kAcrT1Continuous);
+            via.WriteRegister (Via6522::kRegIer,  static_cast<Byte> (Via6522::kIerSetClear | 0x7F));
+            via.SetCa1 (false);
+            via.WriteRegister (Via6522::kRegPcr,  Via6522::kPcrCb1Rising);
         }
 
         static void EnableTimer1Irq (Via6522 & via)

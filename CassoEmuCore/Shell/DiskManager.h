@@ -18,6 +18,7 @@ class DiskImage;
 class DiskImageStore;
 class DriveWidget;
 class DriveWidgetController;
+struct DiskAction;
 struct DriveWidgetState;
 class MemoryDevice;
 class WasapiAudio;
@@ -257,6 +258,8 @@ private:
         bool                  isCompleted = false;
         HRESULT               hr          = S_OK;
         WriteProtectChange    plan;
+
+        std::shared_ptr<DiskAction>  change;
     };
 
     //  ToggleImageWriteProtect's steps after the attribute's read.
@@ -264,7 +267,9 @@ private:
     void     SetWriteProtectAttribute (const std::shared_ptr<WriteProtectToggle> & job);
     void     SetWriteProtectFlag      (const std::shared_ptr<WriteProtectToggle> & job);
     void     FinishWriteProtectToggle (const std::shared_ptr<WriteProtectToggle> & job);
+    void     ApplyToggledProtection   (const WriteProtectToggle & job);
     bool     IsToggledDiskInDrive     (const WriteProtectToggle & job);
+    bool     IsToggleCanceled         (const WriteProtectToggle & job);
 
     //  What follows an attempted mount, whichever way it went.
     void     CompleteMount (FloppyMountReport report);
