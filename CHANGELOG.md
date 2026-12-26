@@ -6,6 +6,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 Versioned entries use `MAJOR.MINOR.PATCH` from [Version.h](CassoCore/Version.h).
 Entries before versioning was introduced use dates only.
 
+## [Unreleased]
+
+### Fixed
+
+#### Casso Explorer
+
+- Label blocks "Boot block", "Data", or "Empty" in the Block Inspector when a
+  disk has no file system, instead of showing every block as free.
+
 ## [1.35.0] - 2026-12-25
 
 ### Added

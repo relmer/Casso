@@ -61,7 +61,7 @@ vector<BlockStripCells::Row> BlockStripRows::Build (const Inputs & in, std::wstr
     else if (volume >= 0)
     {
         rows    = { BlockStripCells::BuildRun (BlockStripCells::FindLooseRun (active.GetVolumeMap (volume), in.block - active.GetVolumeFirst (volume))) };
-        outName = L"Free space";
+        outName = active.HasNoFileSystem() ? active.GetMapLabel (in.block) : L"Free space";
 
         for (BlockStripSlot & slot : rows[0])
         {
