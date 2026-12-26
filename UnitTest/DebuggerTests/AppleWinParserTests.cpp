@@ -615,6 +615,23 @@ namespace DebuggerTests
 
 
 
+        TEST_METHOD (Engine_HistorySaveSkip)
+        {
+            AppleWinParseResult  dotted  = ParseOk ("HISTORY SAVE my skip run.txt");
+            AppleWinParseResult  name    = ParseOk ("HISTORY SAVE skip calls");
+
+
+
+            Assert::AreEqual (std::string ("my skip run.txt"), dotted.command.text, L"a word with a period that isn't a range is part of the file name");
+            Assert::AreEqual (std::string ("skip calls"),      name.command.text,   L"the only words are the file name");
+
+            ParseFails ("HISTORY SAVE trace.txt SKIP NOSUCHNAME",   ParseStatus::Invalid);
+            ParseFails ("HISTORY SAVE trace.txt SKIP $0400,",       ParseStatus::Invalid);
+            ParseFails ("HISTORY SAVE trace.txt SKIP $0500.$0400",  ParseStatus::Invalid);
+        }
+
+
+
         TEST_METHOD (Engine_HistorySaveColumns)
         {
             AppleWinParseResult  chosen  = ParseOk ("HISTORY SAVE my trace.txt LAST columns pc,Instr,a COLLAPSE IF X == 0");

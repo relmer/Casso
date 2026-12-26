@@ -3,6 +3,7 @@
 #include "Debugger/DebugExpressionEvaluator.h"
 #include "Debugger/DiskBreakSpec.h"
 #include "Debugger/TraceColumns.h"
+#include "Debugger/TraceSkip.h"
 
 
 
@@ -395,6 +396,7 @@ struct DebugCommand
     std::optional<uint64_t>  rangeArgument;                                     // HISTORY SAVE: the breakpoint number, frame count or instruction count
     TraceCycleColumn         cycleColumn        = TraceCycleColumn::Absolute;   // HISTORY SAVE: the cycle column is the count, absent, or from the first line
     TraceColumns             columns;                                           // HISTORY SAVE: the columns written, and their order
+    TraceSkip                traceSkip;                                         // HISTORY SAVE: the routines whose instructions are skipped
     HistoryMark              historyMark        = HistoryMark::Clear;           // HISTORY MARK: the mark to set, or both to clear
     CommandMode              mode               = CommandMode::AppleWin;
     OutputFormat             output             = OutputFormat::AppleWin;

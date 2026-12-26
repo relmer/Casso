@@ -465,6 +465,7 @@
     <ClInclude Include="Debugger\AppleWinViewParser.h" />
     <ClInclude Include="Debugger\AppleWinText.h" />
     <ClInclude Include="Debugger\TraceColumns.h" />
+    <ClInclude Include="Debugger\TraceSkip.h" />
     <ClInclude Include="Debugger\CassoCommandReference.h" />
     <ClInclude Include="Debugger\DebugCommandPayload.h" />
     <ClInclude Include="Debugger\MonitorParser.h" />

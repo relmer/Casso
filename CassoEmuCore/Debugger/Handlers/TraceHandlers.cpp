@@ -9,10 +9,9 @@
 #include "Debugger/DebugSession.h"
 #include "Debugger/Handlers/DataDirectiveHandlers.h"
 #include "Debugger/HeatAccessJump.h"
-#include "Debugger/ConditionContext.h"
 #include "Debugger/TraceFindProgress.h"
 #include "Debugger/TraceSaveProgress.h"
-#include "Debugger/TraceRecordContext.h"
+#include "Debugger/TraceEntryFilter.h"
 #include "Debugger/TraceRowText.h"
 #include "Disassembler.h"
 #include "Core/TextEncoding.h"
@@ -288,6 +287,7 @@ void TraceHandlers::Save (DebugSession & session, const DebugCommand & command, 
     uint64_t                   base      = 0;
     bool                       isFrom0   = command.cycleColumn == TraceCycleColumn::FromFirstLine;
     TraceColumns               columns   = command.columns;
+    TraceEntryFilter           filter (command.traceSkip, command.expression, session);
     std::vector<TraceRecord>   chunk;
     std::vector<TraceRecord>   held;
     std::string                text;
@@ -325,12 +325,8 @@ void TraceHandlers::Save (DebugSession & session, const DebugCommand & command, 
         if (count != 0)
         {
             target.GetTraceWindowNow (at, count, chunk);
+            filter.Filter (chunk);
             Describe (session, chunk);
-
-            if (!command.expression.IsEmpty())
-            {
-                KeepMatching (session, command.expression, chunk);
-            }
 
             for (size_t i = 0; !hasBase && i < chunk.size(); i++)
             {
@@ -386,29 +382,6 @@ Error:
     }
 
     return;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  TraceHandlers::KeepMatching
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void TraceHandlers::KeepMatching (const IDebugExpressionContext & symbols, const Expression & condition, std::vector<TraceRecord> & entries)
-{
-    std::erase_if (entries, [&] (const TraceRecord & record)
-    {
-        TraceRecordContext      context (record, symbols);
-        std::optional<int32_t>  value;
-
-
-
-        return !record.isAvailable || !ConditionContext::IsMet (condition, context, std::nullopt, std::nullopt, value);
-    });
 }
 
 

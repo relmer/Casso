@@ -428,7 +428,7 @@ bool AppleWinRunParser::TryParseHistoryArguments (const AppleWinArguments & args
             return false;
         }
 
-        return TryParseSaveFilter (command, syntax, error) && TryParseSaveSpan (command, syntax, error);
+        return TryParseSaveFilter (command, syntax, error) && TryParseSaveSpan (command, *args.context, error);
     }
 
     if (first == "MARK")
@@ -682,8 +682,9 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool AppleWinRunParser::TryParseSaveSpan (DebugCommand & command, NumberSyntax syntax, std::string & error)
+bool AppleWinRunParser::TryParseSaveSpan (DebugCommand & command, const IDebugExpressionContext & context, std::string & error)
 {
+    NumberSyntax             syntax  = context.GetNumberSyntax();
     size_t                   space   = std::string::npos;
     std::string              word;
     size_t                   colon   = std::string::npos;
@@ -695,7 +696,7 @@ bool AppleWinRunParser::TryParseSaveSpan (DebugCommand & command, NumberSyntax s
 
 
 
-    if (!TryParseSaveOptions (command, syntax, isRange, error))
+    if (!TryParseSaveOptions (command, context, isRange, error))
     {
         return false;
     }
@@ -764,30 +765,35 @@ bool AppleWinRunParser::TryParseSaveSpan (DebugCommand & command, NumberSyntax s
 //  AppleWinRunParser::TryParseSaveOptions
 //
 //  The words HISTORY SAVE takes off the end of the file name: CYCLES OFF or
-//  CYCLES FROM0, COLUMNS and a list of them, COLLAPSE, and one way to choose
-//  the span, HITS [breakpoint], FRAMES n, COUNT n or MARKS. Any of them may
-//  come last. A file name is at least one word, so a word that is the only
-//  one stays part of it, and so does a word after COLUMNS with a period or
-//  a quotation mark. outIsRange indicates that a way to choose the span was
-//  taken.
+//  CYCLES FROM0, COLUMNS and a list of them, SKIP and CALLS or a list of
+//  routines, COLLAPSE, and one way to choose the span, HITS [breakpoint],
+//  FRAMES n, COUNT n or MARKS. Any of them may come last. A file name is at
+//  least one word, so a word that is the only one stays part of it, and so
+//  does a word after COLUMNS with a period or a quotation mark, or one after
+//  SKIP that has either and isn't a range. outIsRange indicates that a way
+//  to choose the span was taken.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool AppleWinRunParser::TryParseSaveOptions (DebugCommand & command, NumberSyntax syntax, bool & outIsRange, std::string & error)
+bool AppleWinRunParser::TryParseSaveOptions (DebugCommand & command, const IDebugExpressionContext & context, bool & outIsRange, std::string & error)
 {
-    HRESULT      hr           = S_OK;
-    std::string  rest         = command.text;
-    std::string  beforeLast;
-    std::string  beforePrev;
-    std::string  last;
-    std::string  prev;
-    uint64_t     value        = 0;
-    bool         isTaken      = true;
-    bool         isNumber     = false;
-    bool         isCounted    = false;
-    bool         isZero       = false;
-    bool         isListed     = false;
-    bool         hasColumn    = false;
+    HRESULT       hr           = S_OK;
+    NumberSyntax  syntax       = context.GetNumberSyntax();
+    std::string   rest         = command.text;
+    std::string   beforeLast;
+    std::string   beforePrev;
+    std::string   last;
+    std::string   prev;
+    uint64_t      value        = 0;
+    bool          isTaken      = true;
+    bool          isNumber     = false;
+    bool          isCounted    = false;
+    bool          isZero       = false;
+    bool          isListed     = false;
+    bool          hasColumn    = false;
+    bool          isSkip       = false;
+    bool          isFileName   = false;
+    std::string   typed;
 
 
 
@@ -796,7 +802,8 @@ bool AppleWinRunParser::TryParseSaveOptions (DebugCommand & command, NumberSynta
     while (isTaken)
     {
         isTaken  = false;
-        last     = AppleWinText::ToUpper (GetLastWord (rest, beforeLast));
+        typed    = GetLastWord (rest, beforeLast);
+        last     = AppleWinText::ToUpper (typed);
         prev     = AppleWinText::ToUpper (GetLastWord (beforeLast, beforePrev));
         isNumber = AppleWinArgumentForms::TryParseDecimal (last, value, syntax);
 
@@ -819,6 +826,14 @@ bool AppleWinRunParser::TryParseSaveOptions (DebugCommand & command, NumberSynta
 
             rest    = beforePrev;
             isTaken = true;
+        }
+        else if (prev == "SKIP" && !beforePrev.empty())
+        {
+            isSkip = TryParseSaveSkip (typed, context, command.traceSkip, isFileName, error);
+            CBR (isSkip);
+
+            rest    = isFileName ? rest : beforePrev;
+            isTaken = !isFileName;
         }
         else if (!outIsRange && (last == "MARKS" || last == "HITS") && !beforeLast.empty())
         {
@@ -851,6 +866,67 @@ bool AppleWinRunParser::TryParseSaveOptions (DebugCommand & command, NumberSynta
 
 Error:
     return SUCCEEDED (hr);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppleWinRunParser::TryParseSaveSkip
+//
+//  HISTORY SAVE SKIP's word: CALLS for every routine, or a list with commas
+//  of the routines to skip, each a name, an address or first.last.
+//  outIsFileName indicates a word that is part of the file name.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AppleWinRunParser::TryParseSaveSkip (const std::string & list, const IDebugExpressionContext & context, TraceSkip & skip, bool & outIsFileName, std::string & error)
+{
+    size_t                         start    = 0;
+    size_t                         comma    = 0;
+    std::string                    item;
+    std::string                    problem;
+    std::vector<TraceSkip::Range>  routines;
+
+
+
+    outIsFileName = false;
+
+    if (AppleWinText::ToUpper (list) == "CALLS")
+    {
+        skip.areCallsSkipped = true;
+        return true;
+    }
+
+    while (start != std::string::npos)
+    {
+        DebugCommand  range;
+
+
+
+        comma = list.find (',', start);
+        item  = list.substr (start, (comma == std::string::npos) ? std::string::npos : comma - start);
+        start = (comma == std::string::npos) ? std::string::npos : comma + 1;
+
+        if (item.empty() || !TryParseSkipRange (item, context, range, problem))
+        {
+            outIsFileName = item.find_first_of (".\"") != std::string::npos && !AppleWinArgumentForms::IsNumberOrRange (item, context.GetNumberSyntax());
+
+            if (!outIsFileName)
+            {
+                error = "HISTORY SAVE SKIP takes CALLS, or a list of routines with commas and no spaces, each a name, an address, or first.last.";
+            }
+
+            return outIsFileName;
+        }
+
+        routines.push_back ({ range.a1, range.a2 });
+    }
+
+    skip.routines.insert (skip.routines.end(), routines.begin(), routines.end());
+    return true;
 }
 
 

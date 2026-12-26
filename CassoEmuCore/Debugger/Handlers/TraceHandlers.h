@@ -57,10 +57,6 @@ public:
     //  The trace's first cycle when it is after cycle, none otherwise.
     static std::optional<uint64_t>  GetStartAfter (IDebugTarget & target, uint64_t cycle);
 
-    //  The entries for which condition is met, evaluated against each
-    //  entry's registers before its instruction (HISTORY SAVE ... IF).
-    static void  KeepMatching (const IDebugExpressionContext & symbols, const Expression & condition, std::vector<TraceRecord> & entries);
-
     //  The saved text, one line per entry. With isCollapsed, a run of
     //  instructions that repeats straight after itself is written once,
     //  then a line with the number of times it ran again.
