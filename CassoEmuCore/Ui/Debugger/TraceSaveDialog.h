@@ -87,8 +87,9 @@ public:
 
     //  The fields the dialog opens with: between the marks when both are
     //  set; else the entries since the last run while the machine is stopped
-    //  and the newest entries while it runs.
-    static Fields  GetInitialFields (bool isStopped, bool hasMarks);
+    //  and the newest entries while it runs. The columns and the calls to skip
+    //  are the Trace pane's.
+    static Fields  GetInitialFields (bool isStopped, bool hasMarks, const TraceColumns & columns, const TraceSkip & paneSkip);
 
     //  A choice's sentence, split where its field or its run time goes;
     //  `after` is empty for a sentence that ends there or has neither.
@@ -116,6 +117,7 @@ public:
     //  The Calls drop-down's items, and the routines a choice skips.
     static std::vector<std::wstring>  GetCallsItems (const TraceSkip & paneSkip);
     static TraceSkip                  GetSkipFor    (Calls calls, const TraceSkip & paneSkip);
+    static Calls                      GetCallsFor   (const TraceSkip & skip);
 
     //  A file picker seeded with a path; the path picked, or none.
     using BrowseFn = std::function<std::optional<std::wstring> (const std::wstring & path)>;

@@ -556,6 +556,31 @@ namespace DebuggerTests
 
 
 
+        TEST_METHOD (Save_StartsWithThePanesColumnsAndCalls)
+        {
+            CassoTheme       theme    = CassoTheme::MakeSkeuomorphic();
+            TraceKeysHost    host;
+            TraceKeysWindow  window   (theme, host);
+            DxuiListView   * trace    = nullptr;
+            TraceSkip        skip;
+
+
+
+            Open (window, trace);
+            skip.routines.push_back ({ 0xFDED, 0xFDED });
+            TakeCall (window, skip);
+
+            Assert::IsTrue (window.Press ('B'), L"hides the bytes");
+            Assert::IsTrue (window.Press ('S'));
+
+            Assert::IsFalse (host.lines.empty());
+            Assert::IsTrue  (host.lines.back().starts_with ("HISTORY SAVE "));
+            Assert::IsTrue  (host.lines.back().find (" COLUMNS ") != std::string::npos);
+            Assert::IsTrue  (host.lines.back().find ("BYTES")     == std::string::npos);
+            Assert::IsTrue  (host.lines.back().find (" SKIP $FDED") != std::string::npos);
+        }
+
+
         TEST_METHOD (RowMenu_SkipsARoutineAndShowsItAgain)
         {
             CassoTheme              theme    = CassoTheme::MakeSkeuomorphic();
