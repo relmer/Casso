@@ -663,7 +663,8 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
 
             // The //c Plus's port drives are plugged in from the plug-in rows.
             // Each row is visible only while the port has room for its kind.
-            case IDM_STORAGE_DRIVE2:          visible = !portChain;                                                                 break;
+            // An Apple ///'s external drives are set on the Machine page.
+            case IDM_STORAGE_DRIVE2:          visible = !portChain && m_machine.GetApple3() == nullptr;                             break;
             case IDM_STORAGE_ATTACH_APPLE35:  visible = portChain && DiskPortChainRule::CanPlugIn (config, kpszApple35DriveDevice); break;
             case IDM_STORAGE_ATTACH_FLOPPY:   visible = portChain && DiskPortChainRule::CanPlugIn (config, kpszDiskIicDevice);      break;
 

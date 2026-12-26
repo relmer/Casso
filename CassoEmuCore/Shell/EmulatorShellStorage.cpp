@@ -1099,7 +1099,7 @@ void EmulatorShell::ShowFloppyContextMenu (const DeskDrive & drive, int x, int y
     items.push_back (DxuiPopupMenuItem::ForHeader (m_scene->GetDriveTitle (drive)));
 
     // A machine's second Disk II is connected and disconnected here.
-    if (isDiskIi && !isFirst && !DiskPortChainRule::IsOffered (m_machine.GetConfig()))
+    if (isDiskIi && !isFirst && m_machine.GetApple3() == nullptr && !DiskPortChainRule::IsOffered (m_machine.GetConfig()))
     {
         // The header gives the drive number, so the row leaves it out.
         items.push_back (DxuiPopupMenuItem::ForCommand (MakeRelabeled (commands.Find (IDM_STORAGE_DRIVE2),
