@@ -40,8 +40,8 @@ public:
     static constexpr const char  * kA           = Fixture::kDiskA;
     static constexpr const char  * kB           = Fixture::kDiskB;
     static constexpr int           kSpotTrack   = 1;
-    static constexpr size_t        kSpotBit     = 24'600;    // in the first half of a sector of a machine's first format
-    static constexpr size_t        kLateSpotBit = 23'200;    // in the second half of one
+    static constexpr size_t        kSpotBit     = 23'200;    // in the first half of a sector of a machine's first format
+    static constexpr size_t        kLateSpotBit = 22'050;    // in the second half of one
     static constexpr size_t        kSpotBits    = 400;
     static constexpr int           kFaultTrack  = 0;
     static constexpr double        kFaultRate   = 8.0e-5;

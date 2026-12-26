@@ -135,7 +135,7 @@ public:
         Assert::IsTrue (text.starts_with ("<!DOCTYPE html>"), L"The file is an HTML document");
         Assert::IsTrue (text.find ("Doug&#39;s Disk ][") != std::string::npos, L"The file has the drive's label, escaped");
         Assert::IsTrue (text.find ("300.0 RPM") != std::string::npos, L"The file has the saved run's result");
-        Assert::IsTrue (text.find ("Casso 9.8.7") != std::string::npos, L"The file has the version it was made by");
+        Assert::IsTrue (text.find ("Casso Explorer 9.8.7") != std::string::npos, L"The file has the version it was made by");
     }
 
 
