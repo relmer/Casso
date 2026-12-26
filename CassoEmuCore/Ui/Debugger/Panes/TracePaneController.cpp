@@ -607,7 +607,7 @@ void TracePaneController::Save()
     const DebuggerViewSnapshot            * snapshot  = m_latest.Get();
     HWND                                    owner     = m_paneRouting.GetOwnerHwnd();
     std::optional<TraceSaveDialog::Fields>  fields;
-    TraceSaveDialog::Fields                 initial   = TraceSaveDialog::GetInitialFields (true, false);
+    TraceSaveDialog::Fields                 initial;
     TraceSaveDialog::Marks                  marks;
     DebuggerAction                          action;
     std::wstring                            error;
@@ -630,9 +630,6 @@ void TracePaneController::Save()
     //  The folder is made here so Browse opens in it and the save finds it.
     std::filesystem::create_directories (m_traceFolder, ec);
 
-    GetLocalTime (&now);
-    initial.path = TraceSaveDialog::GetDefaultPath (m_traceFolder, now);
-
     marks.start         = snapshot->trace.markStart;
     marks.end           = snapshot->trace.markEnd;
     marks.startWallTime = snapshot->trace.markStartWallTime;
@@ -648,10 +645,14 @@ void TracePaneController::Save()
         return BreakpointDefinitionCheck::GetConditionError (text, *kept);
     };
 
-    if (TraceSaveDialog::HasMarkedSpan (marks))
-    {
-        initial.range = TraceSaveDialog::Range::Marks;
-    }
+    //  GSSquared's columns are fixed and aren't among a save's, so with them
+    //  the save starts with the default ones.
+    initial = TraceSaveDialog::GetInitialFields (true, TraceSaveDialog::HasMarkedSpan (marks),
+                                                 m_model->GetLayout() == TraceLayout::GSSquared ? TraceColumns() : m_model->GetTraceColumns(),
+                                                 snapshot->trace.skip);
+
+    GetLocalTime (&now);
+    initial.path = TraceSaveDialog::GetDefaultPath (m_traceFolder, now);
 
     //  The most entries, and the most frames, there are to save.
     marks.entryCount = snapshot->trace.entryCount;

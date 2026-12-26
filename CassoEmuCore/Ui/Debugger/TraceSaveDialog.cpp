@@ -25,13 +25,16 @@ static constexpr const wchar_t *  s_kCyclesLabels[] = { L"Counted from power-on"
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-TraceSaveDialog::Fields TraceSaveDialog::GetInitialFields (bool isStopped, bool hasMarks)
+TraceSaveDialog::Fields TraceSaveDialog::GetInitialFields (bool isStopped, bool hasMarks, const TraceColumns & columns, const TraceSkip & paneSkip)
 {
     Fields  fields;
 
 
 
-    fields.range = hasMarks ? Range::Marks : isStopped ? Range::SinceStop : Range::Newest;
+    fields.range   = hasMarks ? Range::Marks : isStopped ? Range::SinceStop : Range::Newest;
+    fields.columns = columns;
+    fields.cycles  = GetCyclesFor (columns, Cycles::Absolute);
+    fields.skip    = paneSkip;
     return fields;
 }
 
@@ -336,6 +339,26 @@ TraceSkip TraceSaveDialog::GetSkipFor (Calls calls, const TraceSkip & paneSkip)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TraceSaveDialog::GetCallsFor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TraceSaveDialog::Calls TraceSaveDialog::GetCallsFor (const TraceSkip & skip)
+{
+    if (skip.areCallsSkipped)
+    {
+        return Calls::Skip;
+    }
+
+    return skip.IsEmpty() ? Calls::Save : Calls::AsPane;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TraceSaveDialog::TryMakeSave
 //
 //  The options follow the file name: the span, then CYCLES, COLUMNS, SKIP,
@@ -500,7 +523,7 @@ void TraceSaveDialog::OnCreate()
     m_breakpoint.SetPopupHost (GetPopupHost());
 
     m_calls.SetItems     (GetCallsItems (m_marks.paneSkip));
-    m_calls.SetSelected  ((int) Calls::Save);
+    m_calls.SetSelected  ((int) GetCallsFor (m_fields.skip));
     m_calls.SetPopupHost (GetPopupHost());
 
     m_collapse.SetLabel    (L"Write a repeating loop once, then the number of times it ran again");

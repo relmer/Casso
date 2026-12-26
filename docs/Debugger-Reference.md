@@ -2637,8 +2637,8 @@ HISTORY SAVE run.txt COUNT 5000 IF X == 0
 While the machine is paused, File > "Save trace..." and the Trace pane's `S`
 open a dialog with the same choices: the file, which entries to save, the
 cycle column, the columns, skipping calls, collapsing loops, and a filter. The
-columns start as the default ones, and "Choose..." opens the same list the
-Trace pane's columns are chosen from. Use the Browse button to change the
+columns and the calls to skip start as the Trace pane's, and "Choose..." opens
+the same list the pane's columns are chosen from. Use the Browse button to change the
 default trace filename. The dialog opens set to save what ran since the machine
 last stopped. OK runs the matching `HISTORY SAVE` in the console.
 
@@ -2650,8 +2650,9 @@ The Trace pane can skip calls too. `K`, or "Skip all calls" on a row's menu,
 skips every routine called with a `JSR`, and `K` again lists them. On a
 `JSR`, "Skip calls to" skips only that routine, and "Show every call"
 lists them all again. While calls are skipped, the pane lists the entries in
-memory, up to a million, and a find searches only its rows. While the machine
-runs, it lists the newest few thousand.
+memory, up to a million, and a find searches only its rows. A machine at top
+speed can run faster than the pane filters its entries, and then the pane lists
+only the newest few thousand.
 
 `C` in the Trace pane, or "Choose columns..." on its headings' menu, opens a
 list of every column. Check the ones to display, and use Move up and Move down

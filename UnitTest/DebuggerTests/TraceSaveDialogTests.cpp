@@ -38,16 +38,47 @@ namespace DebuggerTests
 
         TEST_METHOD (SinceTheLastStopIsChosenWhileStopped)
         {
-            Assert::AreEqual ((int) Range::SinceStop, (int) TraceSaveDialog::GetInitialFields (true,  false).range);
-            Assert::AreEqual ((int) Range::Newest,    (int) TraceSaveDialog::GetInitialFields (false, false).range);
+            Assert::AreEqual ((int) Range::SinceStop, (int) TraceSaveDialog::GetInitialFields (true,  false, TraceColumns(), TraceSkip()).range);
+            Assert::AreEqual ((int) Range::Newest,    (int) TraceSaveDialog::GetInitialFields (false, false, TraceColumns(), TraceSkip()).range);
+        }
+
+
+
+        TEST_METHOD (TheColumnsAndCallsStartAsThePanes)
+        {
+            using Calls = TraceSaveDialog::Calls;
+
+            TraceColumns  columns;
+            TraceSkip     none;
+            TraceSkip     all;
+            TraceSkip     routine;
+            Fields        fields;
+
+
+
+            Assert::IsTrue (columns.SetShown (TraceColumn::Cycles, false));
+            Assert::IsTrue (columns.SetShown (TraceColumn::A,      true));
+            all.areCallsSkipped = true;
+            routine.routines.push_back ({ 0xFDED, 0xFDED });
+
+            fields = TraceSaveDialog::GetInitialFields (true, false, columns, routine);
+
+            Assert::IsTrue   (fields.columns == columns);
+            Assert::IsTrue   (fields.skip == routine);
+            Assert::AreEqual ((int) Cycles::Off,      (int) fields.cycles, L"the pane hides the cycles");
+            Assert::AreEqual ((int) Cycles::Absolute, (int) TraceSaveDialog::GetInitialFields (true, false, TraceColumns(), none).cycles);
+
+            Assert::AreEqual ((int) Calls::Save,   (int) TraceSaveDialog::GetCallsFor (none));
+            Assert::AreEqual ((int) Calls::Skip,   (int) TraceSaveDialog::GetCallsFor (all));
+            Assert::AreEqual ((int) Calls::AsPane, (int) TraceSaveDialog::GetCallsFor (routine));
         }
 
 
 
         TEST_METHOD (TheMarksAreChosenWhenBothAreSet)
         {
-            Assert::AreEqual ((int) Range::Marks, (int) TraceSaveDialog::GetInitialFields (true,  true).range);
-            Assert::AreEqual ((int) Range::Marks, (int) TraceSaveDialog::GetInitialFields (false, true).range);
+            Assert::AreEqual ((int) Range::Marks, (int) TraceSaveDialog::GetInitialFields (true,  true, TraceColumns(), TraceSkip()).range);
+            Assert::AreEqual ((int) Range::Marks, (int) TraceSaveDialog::GetInitialFields (false, true, TraceColumns(), TraceSkip()).range);
         }
 
 
