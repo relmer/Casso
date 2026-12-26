@@ -1089,7 +1089,8 @@ uint64_t ShellHistory::GetWallTimeAt (uint64_t cycle) const
 //
 //  CPU thread. Attached, the debugger's heat map keeps its counts in the
 //  history and is told what the history does; detached, before the debugger
-//  goes, the two are unlinked.
+//  goes, the two are unlinked. The trace restarts whenever the machine
+//  becomes live again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1104,6 +1105,7 @@ void ShellHistory::SyncHeat (bool isAttached)
     if (controller != nullptr)
     {
         controller->GetCapturer().SetObserver (isLinked ? target->GetHistoryObserver() : nullptr);
+        controller->SetLiveListener           (this, isLinked ? ReverseController::LiveListener ([target] (uint64_t) { target->RestartTrace(); }) : nullptr);
     }
 
     if (target != nullptr)

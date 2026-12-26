@@ -72,6 +72,7 @@ public:
     void                InjectKey              (Byte key) override;
     bool                IsKeyPending           () const override;
     void                SetTraceOn             (bool on) override;
+    void                RestartTrace           () override       { m_trace.Restart(); }
     bool                IsTraceOn              () const override { return m_trace.IsOn(); }
     void                ClearTrace             () override       { m_trace.Clear(); }
     TapeDeck          * GetTapeDeck            () override;

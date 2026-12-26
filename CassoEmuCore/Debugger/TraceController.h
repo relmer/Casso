@@ -51,6 +51,11 @@ public:
     void    On        ();
     void    Off       ();
 
+    //  A new ring from the machine's position, while the trace is on. A replay's
+    //  instructions are added to the ring too, so after a rewind it no longer
+    //  matches the machine.
+    void    Restart   ();
+
     //  Off, and the retained entries discarded, for a machine switch.
     void    Clear     ();
 

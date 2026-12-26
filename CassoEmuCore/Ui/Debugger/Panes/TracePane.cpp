@@ -203,14 +203,25 @@ void TracePane::SetLayout (TraceLayout layout)
 //
 //  TracePane::Apply
 //
+//  While the machine runs, a read of entries history is rebuilding is
+//  skipped if the rows on screen all have text. Drawing it would replace
+//  every row with the rebuilding text for a frame or two and then draw them
+//  again, many times a second.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void TracePane::Apply (const DebuggerViewSnapshot::TraceState & trace)
 {
-    static constexpr uint64_t  kMaxRows = INT_MAX - 64;
-    uint64_t                   total    = std::min (trace.total, kMaxRows);
+    static constexpr uint64_t  kMaxRows     = INT_MAX - 64;
+    uint64_t                   total        = std::min (trace.total, kMaxRows);
+    bool                       isRebuilding = trace.next.empty() && total >= m_total && HasRebuildingEntry (trace.entries);
 
 
+
+    if (isRebuilding && AreVisibleRowsReady())
+    {
+        return;
+    }
 
     m_first     = trace.first;
     m_total     = total;
@@ -223,6 +234,45 @@ void TracePane::Apply (const DebuggerViewSnapshot::TraceState & trace)
     //  has a fixed count while its entries move, and the list redraws its
     //  rows only when the count is set.
     m_list->SetVirtualRowCount ((int) (m_total + m_next.size()));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TracePane::HasRebuildingEntry
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool TracePane::HasRebuildingEntry (const std::vector<TraceRecord> & entries)
+{
+    return std::ranges::any_of (entries, [] (const TraceRecord & record) { return record.isRebuilding; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TracePane::AreVisibleRowsReady
+//
+//  True when the last read has every row on screen and none of its entries is
+//  being rebuilt.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool TracePane::AreVisibleRowsReady() const
+{
+    uint64_t  top     = (uint64_t) std::max (m_list->GetTopRow(), 0);
+    uint64_t  visible = (uint64_t) std::max (m_list->GetVisibleRowCapacity(), 1);
+    uint64_t  end     = std::min (top + visible, m_total);
+
+
+
+    return !m_entries.empty() && m_next.empty() && top >= m_first && end <= m_first + m_entries.size() && !HasRebuildingEntry (m_entries);
 }
 
 

@@ -244,6 +244,7 @@ public:
     // it holds until it is turned on again or cleared. The window is up to
     // count entries from first, oldest first, raw fields only.
     virtual void                SetTraceOn        (bool on) = 0;
+    virtual void                RestartTrace      () {}
     virtual bool                IsTraceOn         () const = 0;
     virtual void                ClearTrace        () = 0;
     virtual size_t              GetTraceSize      () const = 0;
