@@ -114,8 +114,9 @@ not open.
   tone leader, so it can't take heartbeats. It uses its existing timing.
 - Q: How is a IIgs run fast? → A: The program sets bit 7 of `$C036` at startup,
   clears it around each cycle-counted loop and delay, and restores the register
-  at exit. It does not touch the motor-on detectors in bits 0-3, so a IIgs runs
-  at 1 MHz for as long as a 5.25 drive motor is on.
+  at exit. (Revised 2026-12-26) It also clears the slot 6 motor detector, bit 2,
+  so a IIgs stays fast while a 5.25 drive motor is on. Each cycle-counted disk
+  loop sets 1 MHz itself.
 - Q: How is a //c Plus run fast? → A: At startup the program clears the serial
   port's bit in the control word through the accelerator firmware at `$C7C7`
   (a set bit makes a port slow), and it restores
@@ -311,8 +312,11 @@ read a disk. Repeat with the typed and audio bootstraps.
 - **FR-020**: The program MUST set a IIgs or //c Plus to its fast speed at
   startup, since the shim puts it at 1 MHz, and MUST restore the speed settings
   at exit.
-- **FR-021**: The program MUST NOT change bits 0-3 of the IIgs speed register
-  (`$C036`).
+- **FR-021**: On a IIgs the program MUST clear the slot 6 motor detector (bit 2
+  of `$C036`) while it runs, MUST NOT change the detectors of the other slots,
+  and MUST restore the register at exit.
+- **FR-025**: On a IIgs's serial port the link MUST run at 230,400 baud, and
+  MUST fall back to 115,200 when that rate fails.
 - **FR-022**: On a //c Plus the program MUST clear the serial port's bit in
   the accelerator's control word, which makes the port fast, and MUST NOT
   change the bit for port 6.
@@ -363,9 +367,8 @@ read a disk. Repeat with the typed and audio bootstraps.
 - Real Apple serial cards and the //c ports deliver bytes at the line rate;
   the PC's heartbeat adds under 1% of line time at 115,200 baud.
 - A IIgs with its default motor-on detector setting runs at 1.024 MHz from the
-  moment the slot 6 motor goes on (`$C0E9`) until it goes off (`$C0EB`), not
-  only during disk access. The speed gain on a IIgs therefore applies to
-  transfers with the motor off and to work with no 5.25 drive.
+  moment the slot 6 motor goes on (`$C0E9`) until it goes off (`$C0E8`), not
+  only during disk access. The program clears that detector while it runs.
 - A //c Plus runs at 1.023 MHz for about 50 ms after any access to the I/O of
   port 1, 2, 5, or 6 whose bit in the control word is set. The program clears the
   serial port's bit. Without that, each poll of the port starts another 50 ms at

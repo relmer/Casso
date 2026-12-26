@@ -51,13 +51,18 @@ polls status registers and has no cycle timing.
 **IIgs** (Apple IIgs Hardware Reference, Speed register `$C036`): bit 7 set is
 2.8 MHz. Bits 0-3 are the Disk II motor-on detectors for slots 4 to 7. With the
 slot 6 bit set, turning the slot 6 motor on (`$C0E9`) puts the whole machine at
-1.024 MHz until the motor goes off (`$C0EB`), not only during disk access. The
-manual requires that bits 0-3 be changed only through firmware calls, so the
-program does not touch them. It sets bit 7 at startup, clears it around each
-loop and delay, and restores the register at exit. The loops are then correct
-whether or not a detector bit is set.
+1.024 MHz until the motor goes off (`$C0E8`), not only during disk access. The
+manual requires that bits 0-3 be changed only through firmware calls, for
+compatibility with later Apple products. The program sets bit 7 at startup,
+clears it around each loop and delay, and restores the register at exit. The
+loops are then correct whether or not a detector bit is set.
 
-**Consequence**: With the default detector setting, a IIgs runs at 1 MHz for as
+**Revised** (owner, 2026-12-26): the program also clears the slot 6 detector at
+startup. No later product has a register to be compatible with, and the
+detector only repeats what `slow` and `fast` do. R15 has the machine that tests
+this.
+
+**Consequence of the first decision**: With the default detector setting, a IIgs runs at 1 MHz for as
 long as a 5.25 drive motor is on. The speed gain on a IIgs applies to transfers
 with the motor off and to non-floppy work.
 
@@ -295,12 +300,18 @@ between the tracks of a disk read or write. So the first request that arrives
 with the motor on is lost, and so is each of its resends. Block transfers with
 no 5.25 motor on work.
 
-**Decision**: 230,400 baud stays off. It would need the link's speed changed
+**First decision**: 230,400 baud stays off. It would need the link's speed changed
 before each 5.25 operation and after its motor stops, and an operation on
 either kind of drive can follow the other at any time. The trial's change to the
 program is discarded unless the owner approves it. No emulator here has a IIgs
 whose port and speed are both timed, so a real IIgs is needed to measure what
 the rate gains.
+
+**Revised** (owner, 2026-12-26): 230,400 baud is used wherever the chip has it,
+which is a IIgs's 8530 alone. With the slot 6 motor detector clear (R3), a
+IIgs stays at 2.8 MHz with the motor on, so the link's speed doesn't change
+between operations. R15 has the machine that tests this.
+
 ## R14: Space for the program
 
 **Finding** (task T011): the new reader, silence measure, keys, and speed control
@@ -354,3 +365,34 @@ a limit.
   measure, the measure is doubled at each heartbeat until it fits.
 - `sendkey` uses `savex` and, on a 6551, `tmo`, so a key is sent only between
   packets.
+
+## R15: A machine with IIgs parts
+
+**Decision** (owner, 2026-12-26): build the IIgs parts that CassoLink uses as
+real devices, on a hidden machine, `Apple2eGs`, derived from the enhanced //e.
+A later IIgs can use the parts. The steps are in `iigs-parts-plan.md`.
+
+**Parts**: `Scc8530`, the serial chip with both channels, and `FpiClock`, the
+CPU's 2.8 MHz clock with the speed register.
+
+**Rationale**: Casso has no IIgs. MAME's null modem stops at 115,200 baud.
+GSSquared doesn't time a byte above 115,200 baud, delivers a byte only once the
+one before it is read, and doesn't model the motor detectors. None of them can
+lose a byte at 230,400 baud the way a IIgs would.
+
+**Where the machine differs from a IIgs**:
+
+- It has a 65C02 and the //e's memory, video, keyboard, and ROM.
+- Slow accesses are those to `$C000` to `$CFFF`. Writes to shadowed video memory
+  and accesses to banks `$E0` and `$E1` run at the fast speed.
+- A slow access takes one machine cycle. On a IIgs the wait for the Mega II's
+  clock varies by part of a cycle.
+- The ID call and the port firmware in slots 1 and 2 are written for this
+  machine.
+
+**Overrun**: `Scc8530` loses a byte when a fourth arrives with three unread. Some
+Zilog text has a fifth byte as the first one lost, counting the shift register
+as a place to wait. The stricter reading is used, so a transfer without an
+overrun here is also free of one under the other reading.
+
+**Not confirmed**: a real 8530 at 230,400 baud.

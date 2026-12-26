@@ -172,6 +172,22 @@
 - [ ] T081 Add the `CHANGELOG.md` entry, and update `README.md` where the CassoLink text changed. Check both with `C:/Users/relmer/.claude/scripts/Check-Prose.ps1`, then commit
 - [ ] T082 Before the merge to master, run the gates in `.github/copilot-instructions.md` with `scripts/RunMergeGate.ps1`
 
+## Phase 9: IIgs parts and 230,400 baud (FR-021, FR-025)
+
+The steps, sources, and tests of each task are in `iigs-parts-plan.md`.
+
+- [x] T087 Record the decisions in `spec.md`, `research.md`, and this file
+- [ ] T088 Factor `ISerialChannel` out of `CassoEmuCore/Devices/Acia6551.h`, and use it in the endpoints, `MachineConnectors`, and `MachineRefs`
+- [ ] T089 Add `Scc8530` and `Scc8530Channel` in `CassoEmuCore/Devices/`
+- [ ] T090 Add `UnitTest/EmuTests/Scc8530Tests.cpp`
+- [ ] T091 Factor `ICpuClockScaler` out of `Apple2cPlusAccelerator`, and add `FpiClock` in `CassoEmuCore/Machines/Apple2/Apple2gs/` with `UnitTest/EmuTests/FpiClockTests.cpp`
+- [ ] T092 Add the `Apple2eGs` machine and its configuration, and create its parts in `CassoEmuCore/Shell/MachineBuilder.cpp`
+- [ ] T093 Hide experimental machines unless `GlobalUserPrefs::showExperimentalMachines` is true, with tests in `UnitTest/EmuTests/Apple2eGsMachineTests.cpp`
+- [ ] T094 Move `UnitTest/CassoLink/SccLinkRig.h` to the machine, remove `FakeScc8530.h`, and add the machine to `CassoLinkFastGuestMatrixTests.cpp`
+- [ ] T095 Clear the slot 6 motor detector and accept 230,400 baud in `CassoEmuCore/CassoLink/Apple/Program.s`, and update `ProgramSpeedTests.cpp` (FR-021)
+- [ ] T096 Request 230,400 baud on a IIgs in `CassoLinkConnector.cpp`, with the fallback to 115,200 (FR-025)
+- [ ] T097 Measure both rates on the machine with `scripts/LinkThroughput.ps1`, and add the rows to `throughput.md`
+
 ## Dependencies
 
 - Phase 1 comes first. Its numbers can't be measured after the protocol or the program changes.
@@ -216,10 +232,11 @@
 | FR-018 | T026, T033, T034, T040, T045 |
 | FR-019 | T024, T031 |
 | FR-020 | T063, T066, T067 |
-| FR-021 | T063, T066 |
+| FR-021 | T063, T066, T095 |
 | FR-022 | T009, T063, T066 |
 | FR-023 | T016, T032, T036, T041, T054 |
 | FR-024 | T027, T035 |
+| FR-025 | T096, T097 |
 | SC-001, SC-002 | T051, T052 |
 | SC-003 | T004 to T007, T070 |
 | SC-004 | T010, T070 |
