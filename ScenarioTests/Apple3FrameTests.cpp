@@ -177,7 +177,7 @@ public:
 
 
         disks.push_back ({ "text40",      MakeTextProgram      (0) });
-        disks.push_back ({ "text40color", MakeColorTextProgram () });
+        disks.push_back ({ "text40color", MakeColorTextProgram() });
         disks.push_back ({ "text80",      MakeTextProgram      (2) });
         disks.push_back ({ "hires280",    MakeGraphicsProgram  (0, 280, 7) });
         disks.push_back ({ "color280",    MakeGraphicsProgram  (1, 280, 7) });
