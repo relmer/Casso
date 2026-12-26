@@ -1023,7 +1023,7 @@ until it's saved to one.
 | `RESET`, `RESET POWER` | resets the machine as its reset key does, or power cycles it |
 | `PASTE "text"` | types the text as Edit > Paste does; `\n` is a return, and `\t`, `\"` and `\\` are a tab, a quote and a backslash |
 | `PASTE` | reports the characters pasted that the guest hasn't read yet |
-| `DISK INSERT [D1\|D2] file`, `DISK EJECT [D1\|D2]` | inserts or ejects a disk, drive 1 by default |
+| `DISK INSERT [D1\|D2] file`, `DISK EJECT [D1\|D2]` | inserts or ejects a disk, drive 1 by default. An Apple /// also has `D3` and `D4` |
 | `SCREEN` | lists the text screen as displayed, 40 or 80 columns |
 | `SCREENSHOT [file]` | saves the machine's picture as a PNG file, by default `casso-screenshot-` and the date and time in the current directory |
 | `EXIT [KEEP\|REPLACE\|ASK] [COPY\|DISCARD\|FAIL]` | closes Casso, as File > Exit does. `KEEP` or `REPLACE` keeps or replaces the machine state an earlier session saved, with no prompt, and `ASK` prompts first. The second choice is for a disk whose changes can't be saved to its file: `COPY` saves it to a new file, `DISCARD` closes and the changes are lost, and `FAIL` returns an error with Casso open. Without it, the console opens a dialog, and a debug channel client gets `COPY` |

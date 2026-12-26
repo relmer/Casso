@@ -229,6 +229,27 @@ namespace DebuggerTests
 
 
 
+        //  Drives 3 and 4 are on an Apple /// only.
+        TEST_METHOD (DiskEjectChecksTheMachinesDrives)
+        {
+            Rig    rig;
+            Reply  reply;
+
+
+
+            reply = rig.session.ExecuteLine ("DISK EJECT D4", CommandMode::AppleWin);
+            Assert::AreEqual ((int) CommandStatus::Error, (int) reply.status);
+            Assert::AreEqual (std::string ("This machine has no drive 4."), reply.error.detail);
+            Assert::IsTrue   (rig.control.ejects.empty());
+
+            rig.target.diskState = DebugDiskState { .driveCount = 4 };
+            reply = rig.session.ExecuteLine ("DISK EJECT D4", CommandMode::AppleWin);
+            Assert::AreEqual ((int) CommandStatus::Ok, (int) reply.status);
+            Assert::AreEqual (3, rig.control.ejects.at (0));
+        }
+
+
+
         //  Behind live, the reply has one more line, in every dialect, and a
         //  field for a client that reads the data.
         TEST_METHOD (AChangeBehindLiveRepliesThatHistoryIsDiscarded)

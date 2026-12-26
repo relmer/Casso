@@ -12,6 +12,7 @@
 #include "Debugger/Channel/IInstanceDirectory.h"
 #include "Debugger/Channel/InstanceLister.h"
 #include "Debugger/DiskBreakSpecText.h"
+#include "Debugger/IDebugTarget.h"
 
 
 
@@ -95,10 +96,10 @@ const McpTools::Tool McpTools::s_kTools[] =
       R"({"type":"object","properties":{"keys":{"type":"array","items":{"type":"string"}}},"required":["keys"]})", &McpTools::PressKeys },
 
     { "insert_disk", "Insert a disk image in a drive.",
-      R"({"type":"object","properties":{"path":{"type":"string"},"drive":{"type":"integer","enum":[1,2]}},"required":["path"]})", &McpTools::InsertDisk },
+      R"({"type":"object","properties":{"path":{"type":"string"},"drive":{"type":"integer","enum":[1,2,3,4],"description":"1 by default; only an Apple /// has drives 3 and 4"}},"required":["path"]})", &McpTools::InsertDisk },
 
     { "eject_disk", "Eject the disk in a drive.",
-      R"({"type":"object","properties":{"drive":{"type":"integer","enum":[1,2]}}})", &McpTools::EjectDisk },
+      R"({"type":"object","properties":{"drive":{"type":"integer","enum":[1,2,3,4],"description":"1 by default; only an Apple /// has drives 3 and 4"}}})", &McpTools::EjectDisk },
 
     { "read_screen", "Read the text screen as displayed.",
       R"({"type":"object","properties":{}})", &McpTools::ReadScreen },
@@ -1748,9 +1749,9 @@ void McpTools::InsertDisk (const JsonValue & arguments, McpToolResult & result)
 
 
 
-    if (path.empty() || (drive != 1 && drive != 2))
+    if (path.empty() || drive < 1 || drive > DebugDiskState::kDriveCount)
     {
-        result.Fail ("insert_disk requires a path, and drive 1 or 2.");
+        result.Fail ("insert_disk requires a path, and a drive from 1 to 4.");
         return;
     }
 
@@ -1773,9 +1774,9 @@ void McpTools::EjectDisk (const JsonValue & arguments, McpToolResult & result)
 
 
 
-    if (drive != 1 && drive != 2)
+    if (drive < 1 || drive > DebugDiskState::kDriveCount)
     {
-        result.Fail ("eject_disk takes drive 1 or 2.");
+        result.Fail ("eject_disk takes a drive from 1 to 4.");
         return;
     }
 

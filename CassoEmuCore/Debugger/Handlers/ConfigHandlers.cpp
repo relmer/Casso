@@ -530,8 +530,9 @@ void ConfigHandlers::Disk (DebugSession & session, const DebugCommand & command,
 //
 //  ConfigHandlers::InsertOrEject
 //
-//  DISK INSERT [D1|D2] file and DISK EJECT [D1|D2], through the session's
-//  machine control, as the Disk menu's commands do. Drive 1 is the default.
+//  DISK INSERT [D1-D4] file and DISK EJECT [D1-D4], through the session's
+//  machine control, as the Disk menu's commands do. Drive 1 is the default,
+//  and only an Apple /// has drives 3 and 4.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -544,16 +545,18 @@ void ConfigHandlers::InsertOrEject (DebugSession & session, const DebugCommand &
     size_t               digit   = 0;
     IMachineControl    * control = session.GetMachineControl();
     std::wstring         path;
+    DebugDiskState       disk;
+    char                 last    = (char) ('0' + DebugDiskState::kDriveCount);
 
 
 
     stream >> verb >> std::ws;
     std::getline (stream, name);
 
-    //  D1 or D2, or 1 or 2, first; else drive 1.
+    //  D1 to D4, or 1 to 4, first; else drive 1.
     digit = (!name.empty() && (name[0] == 'D' || name[0] == 'd')) ? 1 : 0;
 
-    if (name.size() > digit && (name[digit] == '1' || name[digit] == '2') &&
+    if (name.size() > digit && name[digit] >= '1' && name[digit] <= last &&
         (name.size() == digit + 1 || iswspace ((wint_t) (unsigned char) name[digit + 1])))
     {
         index = name[digit] - '1';
@@ -578,7 +581,17 @@ void ConfigHandlers::InsertOrEject (DebugSession & session, const DebugCommand &
 
     if (!isInsert && !name.empty())
     {
-        reply.SetError (CommandStatus::Error, "invalid arguments", "DISK EJECT takes D1 or D2 only.");
+        reply.SetError (CommandStatus::Error, "invalid arguments", "DISK EJECT takes a drive, such as D1, only.");
+        return;
+    }
+
+    //  A target with no disk state returns false and leaves the two drives of
+    //  an Apple II.
+    (void) session.GetTarget().TryGetDiskState (IDebugTarget::kMainDiskBay, disk);
+
+    if (index >= disk.driveCount)
+    {
+        reply.SetError (CommandStatus::Error, "invalid arguments", std::format ("This machine has no drive {}.", index + 1));
         return;
     }
 

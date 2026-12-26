@@ -50,6 +50,7 @@ public:
 
     std::vector<DebugMachineRegister>  machineRegisters;   // E, B and Z where a test lists them
     Byte                               spaceByte = 0x5A;   // what every byte of a listed space reads
+    std::optional<DebugDiskState>      diskState;          // the Disk II card, where a test sets one
     std::optional<Byte>                mappedBank;         // the bank the switched region resolves to, where a test sets one
 
     IRunObserver           * observer         = nullptr;
@@ -215,6 +216,7 @@ public:
     DebugCpuKind        GetCpuKind             () const override    { return cpuKind; }
     const Microcode   * GetInstructionSet      () const override    { return instructionSet; }
     DebugMachineInfo    GetMachineInfo         () const override    { return machineInfo; }
+    bool                TryGetDiskState        (int, DebugDiskState & state) const override { state = diskState.value_or (state); return diskState.has_value(); }
     void                InjectKey              (Byte key) override  { injectedKeys.push_back (key); keyPending = true; }
     bool                IsKeyPending           () const override    { return keyPending; }
 
