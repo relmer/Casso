@@ -84,21 +84,27 @@ public:
     bool    HasFirmware () const { return !m_firmware.empty(); }
 
     // Takes effect at once: the switch registers read the new positions and
-    // SW2-6 connects or disconnects the IRQ.
+    // SW2-6 connects or disconnects the IRQ. GetSwitches returns the last
+    // ones set, which behind live can differ from the ones the guest reads.
     void                 SetSwitches (const SscSwitches & switches);
-    const SscSwitches &  GetSwitches () const { return m_switches; }
+    const SscSwitches &  GetSwitches () const { return m_setSwitches; }
+
+    // The machine is live again at a point in the past, or a state file was
+    // loaded: the guest reads the last switches set. True when that is a
+    // change.
+    bool                 UseCurrentSwitches ();
 
     Acia6551     &  GetAcia     () { return m_acia; }
     SlotRomPage  &  GetSlotPage () { return m_slotPage; }
 
-    // IMachineState: the expansion-ROM latch, then the 6551's section.
-    // The firmware and the switches come from the slot's config, and the
-    // attachment is wiring.
+    // IMachineState: the expansion-ROM latch, the 6551's section and the
+    // switches the guest reads. The firmware comes from the slot's config, and
+    // the attachment is wiring. Version 1 has no switches.
     HRESULT  SaveState (StateWriter & writer) const override;
     HRESULT  LoadState (StateReader & reader) override;
 
     static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('S', 'S', 'C', 'D');
-    static constexpr uint16_t  kStateVersion = 1;
+    static constexpr uint16_t  kStateVersion = 2;
 
     // IDiagnosticsProvider: the slot, the switches, the expansion-ROM latch
     // and the firmware, then the 6551.
@@ -119,7 +125,8 @@ private:
     MemoryBus    &  m_bus;
     Acia6551        m_acia;
     SlotRomPage     m_slotPage;
-    SscSwitches     m_switches          = SscSwitches::MakeDefault();
+    SscSwitches     m_switches          = SscSwitches::MakeDefault();   // at this point in history
+    SscSwitches     m_setSwitches       = SscSwitches::MakeDefault();
     vector<Byte>    m_firmware;
     bool            m_expansionSelected = false;
     string          m_attachmentProblem;

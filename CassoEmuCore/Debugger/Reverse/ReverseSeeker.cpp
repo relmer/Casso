@@ -503,6 +503,7 @@ HRESULT ReverseSeeker::CutAfter (
 {
     HRESULT       hr         = S_OK;
     bool          isAnyMoved = false;
+    bool          isReplug   = false;
     KeyframeInfo  info       = m_keyframes.GetArena().GetInfo (good);
 
 
@@ -516,7 +517,7 @@ HRESULT ReverseSeeker::CutAfter (
     hr = m_keyframes.DropAfterPosition (info.position);
     CHR (hr);
 
-    m_machine.GetHostInput().ResyncConnections (info.journalIndex);
+    isReplug = m_machine.GetHostInput().ResyncConnections (info.journalIndex);
     m_machine.GetHostInput().GetJournal().Truncate (info.journalIndex);
 
     m_machine.GetDiskStore().SetFlushHold (false);
@@ -528,9 +529,9 @@ HRESULT ReverseSeeker::CutAfter (
     //  and not after the guest's next write.
     m_machine.GetDiskStore().GetFlusher().SaveAllUnlessHeld();
 
-    //  The drives changed outside the inputs, so history takes a boundary
-    //  keyframe.
-    if (isAnyMoved)
+    //  The drives or the connectors changed outside the inputs, so history
+    //  takes a boundary keyframe.
+    if (isAnyMoved || isReplug)
     {
         m_machine.GetDiskStore().NotifyMediaChanged();
     }
@@ -591,7 +592,7 @@ HRESULT ReverseSeeker::OnMachineChanged()
     //  cut and the machine isn't live.
     if (isCut)
     {
-        m_machine.GetHostInput().ResyncConnections (m_replayer.GetJournalCursor());
+        (void) m_machine.GetHostInput().ResyncConnections (m_replayer.GetJournalCursor());
         m_machine.GetHostInput().GetJournal().Truncate (m_replayer.GetJournalCursor());
 
         //  A media change found while a disk is saved here isn't a second cut.

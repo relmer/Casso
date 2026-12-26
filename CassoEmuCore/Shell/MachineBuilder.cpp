@@ -2421,6 +2421,7 @@ void MachineBuilder::WireParallelPrinter (const SlotConfig & slot, PrinterCard &
 
 
     m_host.GetConnectors().SetParallelCard (slot.slot, &card);
+    refs.printerCards.push_back (&card);
 
     if (wanted && refs.printerRing == nullptr)
     {

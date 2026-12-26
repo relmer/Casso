@@ -48,6 +48,7 @@ MachineHost::MachineHost() :
 {
     m_diskStore->SetPositionSource (m_runner.GetPositionPtr());
     m_diskStore->SetMediaChangeListener ([this] () { OnMediaChanged(); });
+    m_connectors.SetChangeListener      ([this] () { OnMediaChanged(); });
 
     m_diskStore->SetBayChangeSink ([this] (int slot, int drive, BayChange change)
     {
@@ -95,6 +96,8 @@ MachineHost::~MachineHost()
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  MachineHost::OnMediaChanged
+//
+//  A disk change, or a change to what is on a connector.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

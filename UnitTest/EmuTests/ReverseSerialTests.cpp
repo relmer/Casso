@@ -5,6 +5,9 @@
 #include "Core/MachineConfig.h"
 #include "Devices/Acia6551.h"
 #include "Devices/IAciaEndpoint.h"
+#include "Devices/Printer/PrinterByteRing.h"
+#include "Machines/Apple2/Common/SuperSerialCard.h"
+#include "Shell/MachineConnectors.h"
 #include "Shell/ScratchReplayMachine.h"
 #include "HResultAssert.h"
 
@@ -288,7 +291,299 @@ public:
     }
 
 
+    //  A line the attachment changes is an input. The loop stores what it
+    //  reads in the status register, which has DSR and DCD.
+    TEST_METHOD (AModemLineChangeIsReplayed)
+    {
+        TestMachine        machine ("Apple2c");
+        CapturingEndpoint  capture;
+
+
+
+        PreparePoller (machine, 0xC099);
+        machine.GetRefs().serialChips[0]->SetEndpoint (&capture);
+
+        CheckReplaysAcross (machine, [&machine] (size_t slice)
+        {
+            machine.GetRefs().serialChips[0]->SetModemInputs (true, slice % 3 != 0, slice % 5 < 3);
+        });
+
+        machine.GetRefs().serialChips[0]->SetEndpoint (nullptr);
+    }
+
+
+    //  Behind live a line the attachment changes waits, as a byte does.
+    TEST_METHOD (AModemLineChangedBehindLiveWaitsUntilLive)
+    {
+        TestMachine          machine    ("Apple2c");
+        ReverseController    controller (machine);
+        CapturingEndpoint    capture;
+        Acia6551           & acia       = *machine.GetRefs().serialChips[0];
+        Sample               last;
+        ReverseResult        result;
+        HRESULT              hr         = S_OK;
+
+
+
+        PreparePoller (machine, 0xC099);
+        acia.SetEndpoint (&capture);
+
+        hr = controller.Start (ReverseSessionRig::MakeSettings (1));
+        AssertSucceeded (hr, L"Start");
+
+        RecordSession (machine, false);
+        last = TakeSample (machine);
+
+        hr = controller.GetSeeker().SeekToPosition (controller.GetSeeker().GetOldestPosition(), result);
+        AssertSucceeded (hr, L"SeekToPosition");
+
+        acia.SetModemInputs (false, true, false);
+
+        hr = controller.GetSeeker().SeekToCycle (UINT64_MAX, result);
+        AssertSucceeded (hr, L"SeekToCycle live");
+
+        CheckState (last.state, ReverseSessionRig::Save (machine), last.position);
+        Assert::IsTrue (acia.IsCtsTrue(), L"the replay didn't take the change");
+
+        machine.GetRunner().RunCycles (s_kSerialSliceCycles);
+
+        Assert::IsFalse (acia.IsCtsTrue(), L"live again, the line has changed");
+        Assert::AreEqual<Byte> (Acia6551::kStatusDcd, (Byte) (acia.GetStatus() & Acia6551::kStatusDcd));
+
+        acia.SetEndpoint (nullptr);
+    }
+
+
+    //  A plug swapped for another device partway through. A byte sent before
+    //  the swap came back to the port and one sent after it did not.
+    TEST_METHOD (AConnectorChangeIsReplayed)
+    {
+        TestMachine  machine ("Apple2c");
+
+
+
+        PrepareLoopback (machine);
+
+        CheckReplaysAcross (machine, [&machine] (size_t slice)
+        {
+            HRESULT  hr = S_OK;
+
+
+
+            if (slice == 100)
+            {
+                hr = machine.GetConnectors().ConnectSerialPort (1, kpszImageWriterDevice, nullptr, nullptr);
+                AssertSucceeded (hr, L"ConnectSerialPort");
+            }
+        });
+    }
+
+
+    //  The printer comes off its card and goes back on. The loop stores the
+    //  card's status byte.
+    TEST_METHOD (APrinterChangeIsReplayed)
+    {
+        TestMachine  machine ("Apple2e", [] (MachineConfig & config) { EnableDevice (config, "parallel-printer"); });
+
+
+
+        PreparePoller (machine, 0xC091);
+
+        CheckReplaysAcross (machine, [&machine] (size_t slice)
+        {
+            HRESULT  hr = S_OK;
+
+
+
+            if (slice == 100 || slice == 170)
+            {
+                hr = machine.GetConnectors().ConnectParallelPrinter (1, slice == 170);
+                AssertSucceeded (hr, L"ConnectParallelPrinter");
+            }
+        });
+    }
+
+
+    //  A printer whose buffer fills and is then drained reads busy and ready.
+    TEST_METHOD (APrinterBusyIsReplayed)
+    {
+        TestMachine  machine ("Apple2e", [] (MachineConfig & config) { EnableDevice (config, "parallel-printer"); });
+
+
+
+        PreparePoller (machine, 0xC091);
+
+        CheckReplaysAcross (machine, [&machine] (size_t slice)
+        {
+            PrinterByteRing  * ring  = machine.GetRefs().printerRing;
+            Byte               value = 0;
+
+
+
+            while (slice == 100 && ring->TryPush (0))
+            {
+            }
+
+            while (slice == 170 && ring->TryPop (value))
+            {
+            }
+        });
+    }
+
+
+    //  The card's switches changed in Settings: the loop stores the byte with
+    //  switch bank 1.
+    TEST_METHOD (ASwitchChangeIsReplayed)
+    {
+        TestMachine  machine ("Apple2e", [] (MachineConfig & config) { EnableDevice (config, kpszSuperSerialCardDevice); });
+        Word         base    = (Word) (SuperSerialCard::kSlotIoBase + machine.GetRefs().superSerialCard->GetSlot() * SuperSerialCard::kSlotIoStride);
+
+
+
+        PreparePoller (machine, (Word) (base + SuperSerialCard::kDipSwitch1Offset));
+
+        CheckReplaysAcross (machine, [&machine] (size_t slice)
+        {
+            SuperSerialCard  * card     = machine.GetRefs().superSerialCard;
+            SscSwitches        switches = card->GetSwitches();
+
+
+
+            if (slice == 100)
+            {
+                switches.SetOn (SscBank::Sw1, 1, !switches.IsOn (SscBank::Sw1, 1));
+                switches.SetOn (SscBank::Sw2, 6, !switches.IsOn (SscBank::Sw2, 6));
+                machine.GetConnectors().SetSerialCardSwitches (switches);
+            }
+        });
+    }
+
+
+    //  The switches are a setting. A machine made live at a point before they
+    //  changed has the current ones, and history has a keyframe with them.
+    TEST_METHOD (AResumeFromThePastUsesTheCurrentSwitches)
+    {
+        TestMachine          machine    ("Apple2e", [] (MachineConfig & config) { EnableDevice (config, kpszSuperSerialCardDevice); });
+        ReverseController    controller (machine);
+        SuperSerialCard    & card       = *machine.GetRefs().superSerialCard;
+        Word                 address    = (Word) (SuperSerialCard::kSlotIoBase + card.GetSlot() * SuperSerialCard::kSlotIoStride + SuperSerialCard::kDipSwitch1Offset);
+        SscSwitches          switches   = card.GetSwitches();
+        ReverseResult        result;
+        HRESULT              hr         = S_OK;
+        Byte                 before     = 0;
+        Byte                 after      = 0;
+        Byte                 value      = 0;
+
+
+
+        PreparePoller (machine, address);
+
+        hr = controller.Start (ReverseSessionRig::MakeSettings (1));
+        AssertSucceeded (hr, L"Start");
+
+        RecordSession (machine, false);
+        before = switches.GetDipSwitch1Byte (0);
+
+        switches.SetOn (SscBank::Sw1, 1, !switches.IsOn (SscBank::Sw1, 1));
+        machine.GetConnectors().SetSerialCardSwitches (switches);
+        after = switches.GetDipSwitch1Byte (0);
+        RecordSession (machine, false);
+
+        hr = controller.GetSeeker().SeekToPosition (controller.GetSeeker().GetOldestPosition(), result);
+        AssertSucceeded (hr, L"SeekToPosition");
+
+        card.TryPeekIo (address, value);
+        Assert::AreEqual ((Byte) (before & 0x80), (Byte) (value & 0x80), L"the old switches at the point");
+        Assert::IsTrue (card.GetSwitches() == switches, L"the setting is the current one");
+
+        hr = controller.GetSeeker().OnMachineChanged();
+        AssertSucceeded (hr, L"OnMachineChanged");
+
+        card.TryPeekIo (address, value);
+        Assert::AreEqual ((Byte) (after & 0x80), (Byte) (value & 0x80), L"the current switches once live");
+    }
+
+
 private:
+
+    using HostChange = std::function<void (size_t slice)>;
+
+
+    static void EnableDevice (MachineConfig & config, const char * device)
+    {
+        for (SlotConfig & slot : config.slots)
+        {
+            slot.enabled = slot.enabled || slot.device == device;
+        }
+    }
+
+
+    //  A loop that reads an address and stores the bytes in a page of memory.
+    static void PreparePoller (TestMachine & machine, Word address)
+    {
+        const Byte  kLoop[] =
+        {
+            0x78,                                               // 0800  SEI
+            0xA2, 0x00,                                         // 0801  LDX #$00
+            0xAD, (Byte) address, (Byte) (address >> 8),        // 0803  LDA address
+            0x9D, 0x00, 0x03,                                   // 0806  STA $0300,X
+            0xE8,                                               // 0809  INX
+            0x4C, 0x03, 0x08,                                   // 080A  JMP $0803
+        };
+        size_t  i = 0;
+
+
+
+        machine.PowerCycle();
+
+        for (i = 0; i < sizeof (kLoop); i++)
+        {
+            machine.GetMemoryBus().WriteByte (static_cast<Word> (s_kSerialProgram + i), kLoop[i]);
+        }
+
+        machine.GetCpu()->SetPC (s_kSerialProgram);
+    }
+
+
+    //  Runs a session with `change` called before each slice, then seeks to
+    //  every sample and to the live end. Each must match the live machine.
+    static void CheckReplaysAcross (TestMachine & machine, const HostChange & change)
+    {
+        ReverseController    controller (machine);
+        std::vector<Sample>  samples;
+        Sample               last;
+        ReverseResult        result;
+        HRESULT              hr         = S_OK;
+        size_t               count      = 0;
+        size_t               i          = 0;
+
+
+
+        hr = controller.Start (ReverseSessionRig::MakeSettings (1));
+        AssertSucceeded (hr, L"Start");
+
+        samples = RecordSession (machine, false, change);
+        last    = TakeSample (machine);
+        count   = samples.size();
+
+        for (i = 0; i < count; i++)
+        {
+            const Sample  & sample = samples[(i * s_kSerialShuffle) % count];
+
+            hr = controller.GetSeeker().SeekToCycle (sample.cycle, result);
+            AssertSucceeded (hr, L"SeekToCycle");
+
+            Assert::AreEqual<uint64_t> (sample.position, result.position, L"the seek arrives at the sample");
+            CheckState (sample.state, ReverseSessionRig::Save (machine), sample.position);
+        }
+
+        hr = controller.GetSeeker().SeekToCycle (UINT64_MAX, result);
+        AssertSucceeded (hr, L"SeekToCycle live");
+
+        CheckState (last.state, ReverseSessionRig::Save (machine), last.position);
+        Assert::IsFalse (controller.GetSpan().IsInHistory(), L"at the live end the machine is live again");
+    }
+
 
     //  Port 1 at 9600 baud, eight bits and DTR on; the loop sends X each
     //  time the transmitter is empty, counting up.
@@ -399,7 +694,7 @@ private:
 
 
     //  Every few slices, three bytes from the host at the start of a slice.
-    static std::vector<Sample> RecordSession (TestMachine & machine, bool isFeeding)
+    static std::vector<Sample> RecordSession (TestMachine & machine, bool isFeeding, const HostChange & change = {})
     {
         std::vector<Sample>  samples;
         Byte                 bytes[3] = {};
@@ -412,6 +707,11 @@ private:
             if (slice % s_kSerialSampleEvery == 0)
             {
                 samples.push_back (TakeSample (machine));
+            }
+
+            if (change)
+            {
+                change (slice);
             }
 
             if (isFeeding && slice % s_kSerialFeedEvery == s_kSerialFeedEvery - 1)

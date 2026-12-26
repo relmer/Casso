@@ -722,7 +722,7 @@ void EmulatorShell::SetSerialCardSwitches (const std::string & sw1, const std::s
         parsed = switches.TryParseBankText (SscBank::Sw2, sw2);
         IGNORE_RETURN_VALUE (parsed, false);
 
-        card->SetSwitches (switches);
+        m_machine.GetConnectors().SetSerialCardSwitches (switches);
     }
 }
 

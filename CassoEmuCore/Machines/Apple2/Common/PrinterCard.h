@@ -5,7 +5,9 @@
 #include "Core/IMachineState.h"
 #include "Core/MemoryDevice.h"
 #include "Debugger/IDiagnosticsProvider.h"
+#include "Debugger/Reverse/InputJournal.h"
 #include "Devices/Printer/PrinterByteRing.h"
+#include "Shell/HostInputGate.h"
 
 struct DeviceConfig;
 
@@ -79,7 +81,7 @@ public:
 
     // The ring the printer drains, or null for an empty connector. Caller
     // owned; it outlives the card.
-    void              SetByteRing (PrinterByteRing * ring) { m_ring = ring; }
+    void              SetByteRing (PrinterByteRing * ring) { m_ring = ring; m_isAttached = ring != nullptr; }
     PrinterByteRing * GetByteRing () const                 { return m_ring; }
 
     // FR-020: true once the guest first writes a data byte. The host reveals
@@ -93,31 +95,49 @@ public:
     void SetMuted (bool isMuted) { m_isMuted = isMuted; }
     bool IsMuted  () const       { return m_isMuted; }
 
+    // Reverse execution: the journal for a status byte that differs from the
+    // last one read, and the gate that indicates whether the machine is behind
+    // live, where a read returns the journaled status. ApplyInput takes a
+    // journaled status in a replay.
+    void SetInputJournal  (InputJournal * journal)     { m_inputJournal = journal; }
+    void SetHostInputGate (const HostInputGate * gate) { m_inputGate = gate; }
+    bool ApplyInput       (const InputRecord & record);
+
+    // The machine is live again at a point in the past, or a state file was
+    // loaded: the card has a printer when one is attached now. True when that
+    // is a change.
+    bool UseCurrentAttachment ();
+
     // The printer panel: the card's status and the bytes waiting for the printer.
     std::string  GetDiagnosticsId    () const override { return "printer"; }
     std::string  GetDiagnosticsTitle () const override { return "Printer"; }
     void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
 
-    // IMachineState: whether the guest has written to the card. Bytes in the
-    // ring were sent to the printer and are output, which a load does not take
-    // back; the text copy is a host file.
+    // IMachineState: whether the guest has written to the card, whether a
+    // printer is attached and the last status byte read. Bytes in the ring were
+    // sent to the printer and are output, which a load does not take back; the
+    // text copy is a host file. Version 1 has the first only.
     HRESULT  SaveState (StateWriter & writer) const override;
     HRESULT  LoadState (StateReader & reader) override;
 
     static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('P', 'R', 'N', 'T');
-    static constexpr uint16_t  kStateVersion = 1;
+    static constexpr uint16_t  kStateVersion = 2;
 
 private:
-    Byte ReadStatus() const;
+    Byte ReadStatus    () const;
+    bool IsBehindLive  () const { return m_inputGate != nullptr && m_inputGate->IsHeld(); }
+    void WriteTextCopy (Byte value);
 
-    int               m_slot        = 0;
-    Word              m_ioStart     = 0;
-    Word              m_ioEnd       = 0;
-    void  WriteTextCopy (Byte value);
-
-    bool              m_everTouched = false;
-    bool              m_isMuted     = false;
-    PrinterByteRing * m_ring        = nullptr;
-    std::string       m_textPath;
-    std::ofstream     m_text;
+    int                    m_slot         = 0;
+    Word                   m_ioStart      = 0;
+    Word                   m_ioEnd        = 0;
+    bool                   m_everTouched  = false;
+    bool                   m_isMuted      = false;
+    bool                   m_isAttached   = false;          // at this point in history
+    Byte                   m_readStatus   = kStatusBusy;    // the last one read
+    PrinterByteRing      * m_ring         = nullptr;
+    InputJournal         * m_inputJournal = nullptr;
+    const HostInputGate  * m_inputGate    = nullptr;
+    std::string            m_textPath;
+    std::ofstream          m_text;
 };

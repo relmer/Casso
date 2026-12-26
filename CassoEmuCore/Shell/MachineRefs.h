@@ -79,6 +79,9 @@ struct MachineRefs
     // follows the CPU clock.
     std::vector<class Acia6551 *> serialChips;
 
+    // Every parallel printer card in a slot.
+    std::vector<class PrinterCard *> printerCards;
+
     // Every Mockingboard in a slot. `mockingboard` is the first of them.
     std::vector<class MockingboardCard *>         mockingboards;
 
