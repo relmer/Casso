@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+#include "JamLog.h"
+
 class CpuFetchObservers;
 class Microcode;
 
@@ -117,8 +119,12 @@ public:
     // taken. A no-op while tracing is off, the common case.
     void      MarkInterrupt (Byte kind) { if (m_isEnabled) m_pendingIntr = kind; }
 
-    // Counts a jammed CPU's step, for GetGaps.
+    // Counts a jammed CPU's step, for GetGaps and in the log of jams.
     void      SkipStep    ();
+
+    // Every jammed step is added to jams, with the trace on or off. Null for
+    // none.
+    void      SetJamLog   (JamLog * jams) { m_jams = jams; }
 
     // Since the ring was last emptied, oldest first.
     const std::vector<Gap> &  GetGaps () const { return m_gaps; }
@@ -183,6 +189,7 @@ private:
     uint64_t                 m_count          = 0;          // total entries pushed
     bool                     m_isEnabled      = false;
     Byte                     m_pendingIntr    = kIntrNone;
+    JamLog                 * m_jams           = nullptr;
     const uint64_t         * m_cycles         = nullptr;
     const uint64_t         * m_cycleBase      = nullptr;    // added to m_cycles, so a trace counts on history's clock
 };

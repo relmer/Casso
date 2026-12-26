@@ -84,7 +84,7 @@ public:
 
     TraceSearchOutcome  Search (uint64_t from, const MatchFn & matches, const ProgressFn & progress, uint64_t & outPosition) override;
 
-    void  StartSearch  (uint64_t from, bool isForward, const MatchFn & matches, std::vector<CpuTrace::Entry> tail, uint64_t tailFrom) override;
+    void  StartSearch  (uint64_t from, bool isForward, const MatchFn & matches, std::vector<TraceTail> tails) override;
     void  PollSearch   (TraceSearchStatus & outStatus) override;
     void  CancelSearch () override;
 
@@ -96,6 +96,7 @@ private:
         DebugEventBounds                 bounds;
         uint64_t                         first      = 0;       // the positions searched, [first, last)
         uint64_t                         last       = 0;
+        uint64_t                         count      = 0;       // the instructions at them
         bool                             isReplay   = true;
         DebugEventJob                    job;
         std::vector<TraceHistoryEntry>   entries;
@@ -126,6 +127,8 @@ private:
     struct Worker;
 
     using Groups = std::vector<std::vector<DebugEventBounds>>;
+
+    const JamLog  & GetJams () const;
 
     void       GetBounds     (uint64_t from, uint64_t to, std::vector<DebugEventBounds> & outBounds) const;
     bool       TryGetLive    (DebugEventBounds & outLive) const;

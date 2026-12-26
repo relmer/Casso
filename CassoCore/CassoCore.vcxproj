@@ -135,6 +135,7 @@
     <ClCompile Include="UsageText.cpp" />
     <ClCompile Include="Cpu.cpp" />
     <ClCompile Include="CpuTrace.cpp" />
+    <ClCompile Include="JamLog.cpp" />
     <ClCompile Include="CpuFetchObservers.cpp" />
     <ClCompile Include="CpuStepPrinter.cpp" />
     <ClCompile Include="InstructionSetBuilder.cpp" />
@@ -308,6 +309,7 @@
     <ClInclude Include="UsageText.h" />
     <ClInclude Include="Cpu.h" />
     <ClInclude Include="CpuTrace.h" />
+    <ClInclude Include="JamLog.h" />
     <ClInclude Include="CpuFetchObservers.h" />
     <ClInclude Include="FetchBuffer.h" />
     <ClInclude Include="CpuStepPrinter.h" />

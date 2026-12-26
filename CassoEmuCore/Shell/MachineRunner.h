@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+#include "JamLog.h"
+
 class DebugHook;
 class EmuCpu;
 class FetchBuffer;
@@ -69,6 +71,10 @@ public:
     void              SetPosition    (uint64_t position) { m_position = position; }
     const uint64_t  * GetPositionPtr () const noexcept   { return &m_position; }
 
+    //  The positions a jammed CPU counted without running an instruction.
+    JamLog        & GetJams ()       { return m_jams; }
+    const JamLog  & GetJams () const { return m_jams; }
+
     //  The opcodes, a 256-entry table read in place, whose fetches the CPU
     //  reports to the watcher; null for none. Applied to each CPU the machine
     //  is rebuilt with (ApplyOpcodeWatch). With a buffer, the fetches go to it
@@ -114,6 +120,7 @@ private:
     FetchBuffer                * m_fetchBuffer     = nullptr;
     const HeldInputWatch       * m_heldInputWatch  = nullptr;
     uint64_t                     m_position        = 0;
+    JamLog                       m_jams;
     int                          m_bootSlot        = 0;
 
     //  Any of the hook, the recorder, the watch and the boot slot is set: the

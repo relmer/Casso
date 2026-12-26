@@ -23,32 +23,47 @@ namespace TraceHistoryTests
     //  ring on, run long enough for history to have many stretches; the
     //  machine counts as stopped, so the trace's history rebuilds at once.
     //  With interrupts, it runs a loop that a Mockingboard timer interrupts
-    //  over and over; without, it boots its ROM.
+    //  over and over. With a jam it is a //e, whose NMOS CPU runs a loop, jams,
+    //  and is reset. Otherwise it boots its ROM.
     //
     ////////////////////////////////////////////////////////////////////////////////
 
     class TraceRig
     {
     public:
-        static constexpr uint64_t  kRunCycles = 3'000'000;
-        static constexpr size_t    kRing      = 100'000;
+        static constexpr uint64_t  kRunCycles  = 3'000'000;
+        static constexpr size_t    kRing       = 100'000;
+        static constexpr uint64_t  kAfterReset = 20'000;
 
-        TestMachine        machine    { "Apple2eEnhanced" };
+        enum class Program
+        {
+            Boot,
+            Interrupts,
+            Jam,
+        };
+
+        TestMachine        machine;
         ReverseController  controller { machine };
         DebugEventLogs     logs       { machine };
         TraceController    trace      { machine };
 
 
 
-        explicit TraceRig (bool hasInterrupts = false)
+        explicit TraceRig (Program program = Program::Boot) :
+            machine ((program == Program::Jam) ? "Apple2e" : "Apple2eEnhanced")
         {
             HRESULT  hr = S_OK;
 
 
 
-            if (hasInterrupts)
+            if (program == Program::Interrupts)
             {
                 LoadInterruptLoop();
+            }
+
+            if (program == Program::Jam)
+            {
+                LoadJam();
             }
 
             hr = controller.Start (ReverseSettings());
@@ -60,6 +75,13 @@ namespace TraceHistoryTests
             trace.SetWindowLength (kRing);
             trace.On();
             machine.GetRunner().RunCycles (kRunCycles);
+
+            if (program == Program::Jam)
+            {
+                jammedAt = GetNewest (0).cycles;
+                Reset();
+                machine.GetRunner().RunCycles (kAfterReset);
+            }
 
             hr = controller.GetKeyframes().WaitForPending();
             AssertSucceeded (hr, L"WaitForPending");
@@ -74,6 +96,84 @@ namespace TraceHistoryTests
             logs.Stop();
             controller.Stop();
         }
+
+
+
+        //  A loop, and then the JAM opcode, long before the run ends.
+        void LoadJam()
+        {
+            static constexpr Word  kMain       = 0x0A00;
+            static constexpr Byte  kMainCode[] =
+            {
+                0xCA,                   // 0A00  DEX
+                0xD0, 0xFD,             // 0A01  BNE $0A00
+                0x88,                   // 0A03  DEY
+                0xD0, 0xFA,             // 0A04  BNE $0A00
+                0x02,                   // 0A06  JAM
+            };
+            size_t                 i           = 0;
+
+
+
+            for (i = 0; i < sizeof (kMainCode); i++)
+            {
+                machine.GetMemoryBus().WriteByte (static_cast<Word> (kMain + i), kMainCode[i]);
+            }
+
+            machine.GetCpu()->SetPC (kMain);
+        }
+
+
+
+        //  A reset as a replay repeats it.
+        void Reset()
+        {
+            machine.SoftReset();
+            machine.GetHostInput().Record (InputKind::Reset, 0, 0, {});
+            resetAt = machine.GetRunner().GetPosition();
+        }
+
+
+
+        //  The ring's entry with back newer ones after it.
+        CpuTrace::Entry GetNewest (size_t back)
+        {
+            CpuTrace::Entry  entry = {};
+
+
+
+            Assert::IsTrue (GetCpu()->GetTrace().TryGetEntry (GetCpu()->GetTrace().GetSize() - 1 - back, entry));
+
+            return entry;
+        }
+
+
+
+        //  Every entry is an instruction the machine ran, in cycle order, with
+        //  the JAM opcode in one of them and the reset's first instruction
+        //  right after it.
+        void CheckTrace (const std::vector<TraceRecord> & window) const
+        {
+            size_t  jams = 0;
+            size_t  i    = 0;
+
+
+
+            for (i = 0; i < window.size(); i++)
+            {
+                Assert::IsTrue (window[i].isAvailable, std::format (L"entry {} of {} available", i, window.size()).c_str());
+                Assert::IsTrue (i == 0 || window[i].cycles > window[i - 1].cycles, std::format (L"entry {} is in order", i).c_str());
+
+                jams += (window[i].cycles == jammedAt) ? 1 : 0;
+            }
+
+            Assert::AreEqual ((size_t) 1, jams, L"the jam is one entry");
+        }
+
+
+
+        uint64_t  jammedAt = 0;     // the JAM's cycle
+        uint64_t  resetAt  = 0;     // the position of the first instruction after the reset
 
 
 
@@ -201,7 +301,7 @@ namespace TraceHistoryTests
 
         TEST_METHOD (InterruptsDoNotMoveTheRebuiltInstructions)
         {
-            TraceRig                         rig        (true);
+            TraceRig                         rig        (TraceRig::Program::Interrupts);
             std::vector<TraceHistoryEntry>   rebuilt;
             CpuTrace::Entry                  live       = {};
             uint64_t                         position   = rig.machine.GetRunner().GetPosition();
@@ -289,6 +389,131 @@ namespace TraceHistoryTests
             Assert::IsTrue   (rig.logs.GetTraceHistory().TryGetEntries (oldest, position, rebuilt), L"all of history is rebuilt");
             Assert::AreEqual (position - oldest, (uint64_t) rebuilt.size());
             Assert::IsTrue   (rebuilt.front().isAvailable && rebuilt.back().isAvailable);
+        }
+
+
+
+
+
+        ////////////////////////////////////////////////////////////////////////////////
+        //
+        //  AJamIsOneEntry
+        //
+        //  A jammed CPU counts cycles without an instruction. The trace goes
+        //  from the JAM to the first instruction after the reset, with the
+        //  entries from the ring and with every one rebuilt from history.
+        //
+        ////////////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (AJamIsOneEntry)
+        {
+            TraceRig                   rig    (TraceRig::Program::Jam);
+            std::vector<TraceRecord>   window;
+            size_t                     size   = 0;
+
+
+
+            rig.trace.SetHistory (&rig.logs.GetTraceHistory());
+
+            size = rig.trace.GetSize();
+            Assert::AreEqual (rig.GetCpu()->GetTrace().GetCount(), (uint64_t) size, L"an entry for each instruction that ran");
+
+            rig.trace.GetWindow (0, size, window);
+            Assert::AreEqual (size, window.size());
+            rig.CheckTrace   (window);
+
+            //  With the ring cleared, history has the whole trace.
+            rig.trace.Clear();
+            Assert::AreEqual (size, rig.trace.GetSize());
+
+            rig.trace.GetWindow (0, size, window);
+            Assert::AreEqual (size, window.size());
+            rig.CheckTrace   (window);
+        }
+
+
+
+
+
+        ////////////////////////////////////////////////////////////////////////////////
+        //
+        //  ASearchGoesPastAJam
+        //
+        //  A cycle in the jam finds the first instruction after the reset. A
+        //  search in either direction finds the instructions on both sides.
+        //
+        ////////////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (ASearchGoesPastAJam)
+        {
+            TraceRig                   rig       (TraceRig::Program::Jam);
+            std::vector<TraceRecord>   window;
+            size_t                     jam       = 0;
+            size_t                     index     = 0;
+            uint64_t                   newest    = rig.GetNewest (0).cycles;
+            uint64_t                   jammedAt  = rig.jammedAt;
+            TraceSearchStatus          status;
+
+
+
+            rig.trace.SetHistory (&rig.logs.GetTraceHistory());
+
+            for (bool isRingUsed : { true, false })
+            {
+                if (!isRingUsed)
+                {
+                    rig.trace.Clear();
+                }
+
+                Assert::IsTrue   (rig.trace.TryFindCycle (jammedAt, jam));
+                rig.trace.GetWindow (jam, 2, window);
+                Assert::AreEqual (jammedAt, window[0].cycles);
+
+                Assert::IsTrue   (rig.trace.TryFindCycle (jammedAt + 1000, index));
+                Assert::AreEqual (jam + 1, index, L"a cycle in the jam finds the next instruction");
+
+                Assert::IsTrue   (rig.trace.Search (0, [newest] (const CpuTrace::Entry & entry) { return entry.cycles == newest; }, nullptr, index) == TraceSearchOutcome::Found);
+                Assert::AreEqual (rig.trace.GetSize() - 1, index);
+
+                rig.trace.StartSearch (0, true, [newest] (const CpuTrace::Entry & entry) { return entry.cycles == newest; });
+                status = WaitForSearch (rig.trace, index);
+                Assert::IsTrue   (status.outcome == TraceSearchOutcome::Found);
+                Assert::AreEqual (rig.trace.GetSize() - 1, index);
+                Assert::AreEqual ((uint64_t) rig.trace.GetSize(), status.total, L"each entry counts once");
+
+                rig.trace.StartSearch (rig.trace.GetSize(), false, [jammedAt] (const CpuTrace::Entry & entry) { return entry.cycles == jammedAt; });
+                status = WaitForSearch (rig.trace, index);
+                Assert::IsTrue   (status.outcome == TraceSearchOutcome::Found);
+                Assert::AreEqual (jam, index);
+            }
+        }
+
+
+
+
+
+        ////////////////////////////////////////////////////////////////////////////////
+        //
+        //  AJamCutFromHistoryIsNotInTheTrace
+        //
+        //  The machine goes back to before the jam, and history after that point
+        //  is discarded, so the positions the jam had are instructions again.
+        //
+        ////////////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (AJamCutFromHistoryIsNotInTheTrace)
+        {
+            TraceRig  rig      (TraceRig::Program::Jam);
+            uint64_t  position = rig.controller.GetKeyframes().GetArena().GetInfo (0).position + 1000;
+
+
+
+            Assert::IsTrue (rig.machine.GetRunner().GetJams().CountIn (0, UINT64_MAX) > 0, L"the run jammed");
+
+            rig.machine.GetRunner().SetPosition (position);
+            rig.logs.GetTraceHistory().OnHistoryChanged();
+
+            Assert::AreEqual ((uint64_t) 0, rig.machine.GetRunner().GetJams().CountIn (0, UINT64_MAX));
         }
 
 
