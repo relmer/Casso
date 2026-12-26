@@ -1,13 +1,17 @@
 #include "Pch.h"
+#include "Core/DxuiSystemSettings.h"
 #include "Theme/DxuiTheme.h"
 
 #include "DxuiTextInput.h"
 #include "Core/DxuiClipboard.h"
+#include "Render/IDxuiPainter.h"
+#include "Render/IDxuiTextRenderer.h"
+#include "Core/DxuiEvents.h"
 #include "Widgets/DxuiContextMenu.h"
 #include "Window/DxuiHwndSource.h"
+#include "Core/DxuiUnicodeSymbols.h"
 
 
-static constexpr float     s_kPadLeftDip          = 6.0f;
 static constexpr float     s_kPadRightDip         = 6.0f;
 static constexpr float     s_kCaretWidthPx        = 1.0f;
 static constexpr uint32_t  s_kFallbackBg          = 0xFF1A1F26;
@@ -142,9 +146,9 @@ int DxuiTextInput::CountClick (int x, int y)
 {
     constexpr int  kHalf    = 2;
     int64_t        now      = m_clock ? m_clock() : (int64_t) GetTickCount64();
-    UINT           timeMs   = (m_doubleClickMs != 0) ? m_doubleClickMs : GetDoubleClickTime();
-    int            rectCx   = (m_doubleClickCx != 0) ? m_doubleClickCx : GetSystemMetrics (SM_CXDOUBLECLK);
-    int            rectCy   = (m_doubleClickCy != 0) ? m_doubleClickCy : GetSystemMetrics (SM_CYDOUBLECLK);
+    UINT           timeMs   = (m_doubleClickMs != 0) ? m_doubleClickMs : (UINT) DxuiSystemSettings::Instance().GetDoubleClickMs();
+    int            rectCx   = (m_doubleClickCx != 0) ? m_doubleClickCx : DxuiSystemSettings::Instance().GetDoubleClickSizePx().cx;
+    int            rectCy   = (m_doubleClickCy != 0) ? m_doubleClickCy : DxuiSystemSettings::Instance().GetDoubleClickSizePx().cy;
     bool           isRepeat = m_clickCount > 0
                            && now - m_lastClickMs <= (int64_t) timeMs
                            && std::abs (x - m_lastClickPt.x) <= rectCx / kHalf
@@ -283,10 +287,25 @@ void DxuiTextInput::OnMouseMove (int x, int y)
 
 bool DxuiTextInput::OnKey (WPARAM vk)
 {
+    return OnKeyWithModifiers (vk, IsShiftKeyDown(), IsControlKeyDown(), IsAltKeyDown());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnKeyWithModifiers
+//
+//  OnKey with the modifier keys given, as a key event carries them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiTextInput::OnKeyWithModifiers (WPARAM vk, bool shift, bool ctrl, bool alt)
+{
     HRESULT              hr       = S_OK;
     bool                 consumed = false;
-    bool                 shift    = IsShiftKeyDown    ();
-    bool                 ctrl     = IsControlKeyDown  ();
     bool                 isActive = m_focused && m_enabled;
     DxuiStandardCommand  standard = DxuiStandardCommand::None;
 
@@ -294,7 +313,15 @@ bool DxuiTextInput::OnKey (WPARAM vk)
 
     BAIL_OUT_IF (!isActive, S_OK);
 
-    standard = DxuiCommandRouter::TranslateKey (vk, ctrl, IsAltKeyDown(), shift);
+    if (m_spin && !shift && !ctrl && (vk == VK_UP || vk == VK_DOWN))
+    {
+        m_spinPressed = (vk == VK_UP) ? 1 : -1;
+        Step (m_spinPressed);
+        consumed = true;
+        BAIL_OUT_IF (consumed, S_OK);
+    }
+
+    standard = DxuiCommandRouter::TranslateKey (vk, ctrl, alt, shift);
 
     if (standard != DxuiStandardCommand::None)
     {
@@ -444,8 +471,10 @@ bool DxuiTextInput::OnChar (wchar_t ch)
 
     if (isTypable)
     {
+        //  Typing over a selection starts a run of typing, so the replacement
+        //  and the characters typed after it are taken back as one step.
         ins.assign (1, ch);
-        RecordEdit ((m_caret == m_anchor) ? EditKind::Typing : EditKind::Other);
+        RecordEdit (EditKind::Typing);
         InsertText (ins);
         ResetBlink();
     }
@@ -501,9 +530,9 @@ void DxuiTextInput::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text) con
     float        y         = (float) m_boundsDip.top;
     float        w         = (float) (m_boundsDip.right  - m_boundsDip.left);
     float        h         = (float) (m_boundsDip.bottom - m_boundsDip.top);
-    float        padL      = m_scaler.ToPxf (s_kPadLeftDip);
-    float        padR      = GetRightPadPx();
     float        fontPx    = m_scaler.ToPxf (m_fontDip);
+    float        padL      = (float) m_scaler.ToPx (kPadLeftDip) + MeasurePrompt (text, fontPx);
+    float        padR      = GetRightPadPx();
     // Floored at zero: a control laid out against a window with no client
     // area yet is zero DIPs wide, and the padding inset would otherwise take
     // that below zero -- a width no clip rect or text box can mean.
@@ -511,6 +540,11 @@ void DxuiTextInput::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text) con
     uint32_t     bgArgb    = s_kFallbackBg;
     uint32_t     fgArgb    = s_kFallbackFg;
     uint32_t     selArgb   = s_kFallbackSel;
+    uint32_t     selFgArgb = s_kFallbackFg;
+    float        bandX     = 0.0f;
+    float        bandY     = 0.0f;
+    float        bandW     = 0.0f;
+    float        bandH     = 0.0f;
     uint32_t     edgeArgb  = s_kFallbackEdge;
     uint32_t     focusArgb = s_kFallbackFocus;
     float        textMeasW = 0.0f;
@@ -519,6 +553,7 @@ void DxuiTextInput::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text) con
     float        fullTextW = 0.0f;
     size_t       selStart  = std::min (m_caret, m_anchor);
     size_t       selEnd    = std::max (m_caret, m_anchor);
+    std::wstring shown     = GetDisplayText();
     std::wstring before;
     std::wstring sel;
     std::wstring caretPrefix;
@@ -529,7 +564,11 @@ void DxuiTextInput::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text) con
     {
         bgArgb    = m_theme->BackgroundElevated();
         fgArgb    = m_theme->Foreground();
-        selArgb   = m_theme->SelectionBackground();
+        //  Selected text as Windows' edit boxes draw it: the accent, with
+        //  the text in the color that reads on it. The row selection color
+        //  is a faint tint in some themes, which hid a text selection.
+        selArgb   = m_theme->Accent();
+        selFgArgb = DxuiTheme::GetContrastingText (selArgb);
         edgeArgb  = (fgArgb & 0x00FFFFFFu) | 0x30000000u;
         focusArgb = m_theme->FocusRing();
 
@@ -543,12 +582,22 @@ void DxuiTextInput::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text) con
         }
     }
 
+    if (m_hasError && m_theme != nullptr)
+    {
+        edgeArgb  = m_theme->ErrorForeground();
+        focusArgb = edgeArgb;
+    }
+
     //  Over another control's text, the fill goes through the text renderer,
     //  which draws after every painter fill and would otherwise show that
-    //  text through the field.
+    //  text through the field. It is two bands that stop short of the
+    //  corners, since a square fill drawn after the edge covers its arcs.
     if (m_overText)
     {
-        text.FillRect (x + 1.0f, y + 1.0f, w - 2.0f, h - 2.0f, bgArgb);
+        float  radius = std::min (m_scaler.ToPxf (DxuiTheme::kCornerRadiusDip), std::min (w, h) / 2.0f);
+
+        text.FillRect (x + 1.0f,   y + radius, w - 2.0f,          h - 2.0f * radius, bgArgb);
+        text.FillRect (x + radius, y + 1.0f,   w - 2.0f * radius, h - 2.0f,          bgArgb);
     }
 
     //  Explorer's address row: the control fill and no edge at rest; focused,
@@ -589,6 +638,35 @@ void DxuiTextInput::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text) con
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 
+    //  The spin arrows, one above the other.
+    if (m_spin)
+    {
+        RECT      spin  = GetSpinRect();
+        float     halfH = h * 0.5f;
+        float     spinW = (float) (spin.right - spin.left);
+        int       held  = IsSpinHeld() ? m_spinPressed : 0;
+        int       lit   = (held != 0) ? held : m_spinHover;
+        uint32_t  wash  = (fgArgb & 0x00FFFFFFu) | ((held != 0) ? 0x30000000u : 0x18000000u);
+
+        //  A wash under the arrow the pointer is on, darker while it is held
+        //  down by the mouse or its key.
+        if (lit != 0 && m_enabled)
+        {
+            painter.FillRoundedRect ((float) spin.left + 1.0f, (lit > 0) ? y + 1.0f : y + halfH, spinW - 2.0f, halfH - 1.0f,
+                                     m_scaler.ToPxf (DxuiTheme::kCornerRadiusDip), wash);
+        }
+
+        hr = text.DrawString (s_kpszMdl2ChevronUp, (float) spin.left, y, (float) (spin.right - spin.left), halfH,
+                              (fgArgb & 0x00FFFFFFu) | 0xC8000000u, m_scaler.ToPxf (s_kSpinGlyphDip), L"Segoe MDL2 Assets",
+                              DxuiTextHAlign::Center, DxuiTextVAlign::Center);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        hr = text.DrawString (s_kpszMdl2ChevronDown, (float) spin.left, y + halfH, (float) (spin.right - spin.left), halfH,
+                              (fgArgb & 0x00FFFFFFu) | 0xC8000000u, m_scaler.ToPxf (s_kSpinGlyphDip), L"Segoe MDL2 Assets",
+                              DxuiTextHAlign::Center, DxuiTextVAlign::Center);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
     if (IsClearShown())
     {
         RECT   clear = GetClearRect();
@@ -607,10 +685,10 @@ void DxuiTextInput::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text) con
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 
-    caretPrefix.assign (m_text, 0, m_caret);
+    caretPrefix.assign (shown, 0, GetDisplayIndex (m_caret));
     hr = text.MeasureString (caretPrefix.c_str(), fontPx, GetFace(), caretX,    textMeasH);
     IGNORE_RETURN_VALUE (hr, S_OK);
-    hr = text.MeasureString (m_text.c_str(),      fontPx, GetFace(), fullTextW, textMeasH);
+    hr = text.MeasureString (shown.c_str(),       fontPx, GetFace(), fullTextW, textMeasH);
     IGNORE_RETURN_VALUE (hr, S_OK);
 
     if (innerW <= 0.0f)
@@ -625,30 +703,43 @@ void DxuiTextInput::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text) con
         if (m_scrollPx < 0.0f)                     { m_scrollPx = 0.0f; }
     }
 
+    if (!m_prompt.empty())
+    {
+        hr = text.DrawString (m_prompt.c_str(), x + (float) m_scaler.ToPx (kPadLeftDip), y, m_promptPx + 1.0f, h, fgArgb, fontPx, GetFace(),
+                              DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
     hr = text.PushClipRect (x + padL, y, innerW, h);
     IGNORE_RETURN_VALUE (hr, S_OK);
 
-    if (selStart != selEnd)
+    //  As in a Windows edit control, the selection is drawn only with the
+    //  focus.
+    if (selStart != selEnd && m_focused)
     {
         float  bx   = 0.0f;
         float  sx   = 0.0f;
         float  selH = 0.0f;
 
-        before.assign (m_text, 0, selStart);
-        sel.assign    (m_text, selStart, selEnd - selStart);
+        before.assign (shown, 0, GetDisplayIndex (selStart));
+        sel.assign    (shown, before.size(), GetDisplayIndex (selEnd) - before.size());
 
         hr = text.MeasureString (before.c_str(), fontPx, GetFace(), bx, textMeasH);
         IGNORE_RETURN_VALUE (hr, S_OK);
         hr = text.MeasureString (sel.c_str(),    fontPx, GetFace(), sx, textMeasH);
         IGNORE_RETURN_VALUE (hr, S_OK);
 
-        //  A line of the text tall, centered as the text is, so a field taller
-        //  than its text keeps the selection clear of its edges.
-        selH = (std::min) ((textMeasH > 1.0f) ? textMeasH : fontPx * 1.3f, h);
-        text.FillRect (x + padL + bx - m_scrollPx, y + (h - selH) * 0.5f, sx, selH, selArgb);
+        //  A line of the text tall, centered as the text is, and inside the
+        //  edge and a pixel of the fill, so a field as short as its text
+        //  draws the band within its box.
+        selH  = (std::min) ((textMeasH > 1.0f) ? textMeasH : fontPx * 1.3f, std::max (h - 4.0f, 1.0f));
+        bandX = x + padL + bx - m_scrollPx;
+        bandY = y + (h - selH) * 0.5f;
+        bandW = sx;
+        bandH = selH;
     }
 
-    hr = text.DrawString (m_text.c_str(),
+    hr = text.DrawString (shown.c_str(),
                           x + padL - m_scrollPx,
                           y,
                           std::max (innerW + m_scrollPx, fullTextW + 1.0f),
@@ -662,7 +753,45 @@ void DxuiTextInput::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text) con
                           false);
     IGNORE_RETURN_VALUE (hr, S_OK);
 
-    if (m_text.empty() && !m_placeholder.empty())
+    //  The selection's band over the text, and the selected text again on it
+    //  in the selection's text color, clipped to the band.
+    if (bandW > 0.0f)
+    {
+        hr = text.PushClipRect (bandX, bandY, bandW, bandH);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        text.FillRect (bandX, bandY, bandW, bandH, selArgb);
+
+        hr = text.DrawString (shown.c_str(), x + padL - m_scrollPx, y, std::max (innerW + m_scrollPx, fullTextW + 1.0f), h,
+                              selFgArgb, fontPx, GetFace(), DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        hr = text.PopClipRect();
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    //  Text the field offers after its own, such as a completion, in the
+    //  muted color, drawn only while the caret is at the end it would extend.
+    if (!m_ghost.empty() && m_caret == m_text.size() && selStart == selEnd)
+    {
+        uint32_t  ghostArgb = (m_theme == nullptr) ? s_kFallbackPlaceholder : m_theme->ForegroundMuted();
+
+        hr = text.DrawString (m_ghost.c_str(),
+                              x + padL + fullTextW - m_scrollPx,
+                              y,
+                              std::max (innerW - fullTextW + m_scrollPx, 1.0f),
+                              h,
+                              ghostArgb,
+                              fontPx,
+                              GetFace(),
+                              DxuiTextHAlign::Left,
+                              DxuiTextVAlign::Center,
+                              DxuiFontWeight::Normal,
+                              false);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    if (m_text.empty() && m_ghost.empty() && !m_placeholder.empty())
     {
         uint32_t  phArgb = (m_theme == nullptr) ? s_kFallbackPlaceholder
                          : m_placeholderItalic  ? m_theme->ForegroundDisabled()
@@ -685,7 +814,7 @@ void DxuiTextInput::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text) con
 
     m_caretLeftPx = padL + caretX - m_scrollPx;
 
-    if (m_focused)
+    if (m_focused && m_windowActive)
     {
         constexpr float    s_kEmptyCaretFactor = 1.3f;
 
@@ -708,8 +837,17 @@ void DxuiTextInput::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text) con
         {
             float  caretH   = (textMeasH > 1.0f) ? textMeasH : fontPx * s_kEmptyCaretFactor;
             float  caretTop = y + (h - caretH) * 0.5f;
+            float  caretW   = s_kCaretWidthPx;
 
-            text.FillRect (x + padL + caretX - m_scrollPx, caretTop, (float) s_kCaretWidthPx, caretH, fgArgb);
+            if (IsOverstrike() && caretPrefix.size() < shown.size())
+            {
+                hr = text.MeasureString (shown.substr (caretPrefix.size(), 1).c_str(), fontPx, GetFace(), caretW, textMeasH);
+                IGNORE_RETURN_VALUE (hr, S_OK);
+
+                fgArgb = (fgArgb & 0x00FFFFFFu) | 0x60000000u;
+            }
+
+            text.FillRect (x + padL + caretX - m_scrollPx, caretTop, caretW, caretH, fgArgb);
         }
     }
 
@@ -864,11 +1002,12 @@ void DxuiTextInput::GetWordSpan (
 size_t DxuiTextInput::GetCharIndexFromX (IDxuiTextRenderer & text, int xPx) const
 {
     HRESULT       hr     = S_OK;
-    float         padL   = m_scaler.ToPxf (s_kPadLeftDip);
+    float         padL   = (float) m_scaler.ToPx (kPadLeftDip) + m_promptPx;
     float         fontPx = m_scaler.ToPxf (m_fontDip);
     float         target = (float) xPx - (float) m_boundsDip.left - padL + m_scrollPx;
     float         w      = 0.0f;
     float         h      = 0.0f;
+    std::wstring  shown  = GetDisplayText();
     std::wstring  prefix;
     size_t        index  = 0;
 
@@ -876,7 +1015,7 @@ size_t DxuiTextInput::GetCharIndexFromX (IDxuiTextRenderer & text, int xPx) cons
 
     for (size_t i = 1; i <= m_text.size(); i++)
     {
-        prefix.assign (m_text, 0, i);
+        prefix.assign (shown, 0, GetDisplayIndex (i));
         hr = text.MeasureString (prefix.c_str(), fontPx, DxuiTheme::GetUiFace(), w, h);
         IGNORE_RETURN_VALUE (hr, S_OK);
 
@@ -889,6 +1028,39 @@ size_t DxuiTextInput::GetCharIndexFromX (IDxuiTextRenderer & text, int xPx) cons
     }
 
     return index;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MeasurePrompt
+//
+//  The prompt's width and a space after it, kept for the click tests, which
+//  run between paints.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float DxuiTextInput::MeasurePrompt (IDxuiTextRenderer & text, float fontPx) const
+{
+    HRESULT  hr = S_OK;
+    float    w  = 0.0f;
+    float    h  = 0.0f;
+
+
+
+    m_promptPx = 0.0f;
+
+    if (!m_prompt.empty())
+    {
+        hr = text.MeasureString ((m_prompt + L" ").c_str(), fontPx, GetFace(), w, h);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+        m_promptPx = w;
+    }
+
+    return m_promptPx;
 }
 
 
@@ -923,11 +1095,12 @@ size_t DxuiTextInput::GetCharIndexFromX (IDxuiTextRenderer & text, int xPx) cons
 size_t DxuiTextInput::CaretFromX (IDxuiTextRenderer & text, int xPx) const
 {
     HRESULT       hr       = S_OK;
-    float         padL     = m_scaler.ToPxf (s_kPadLeftDip);
+    float         padL     = (float) m_scaler.ToPx (kPadLeftDip) + m_promptPx;
     float         fontPx   = m_scaler.ToPxf (m_fontDip);
     float         target   = (float) xPx - (float) m_boundsDip.left - padL + m_scrollPx;
     float         w        = 0.0f;
     float         h        = 0.0f;
+    std::wstring  shown    = GetDisplayText();
     std::wstring  prefix;
     size_t        best     = 0;
     float         bestDist = 1e9f;
@@ -941,7 +1114,7 @@ size_t DxuiTextInput::CaretFromX (IDxuiTextRenderer & text, int xPx) const
         {
             float  dist = 0.0f;
 
-            prefix.assign (m_text, 0, i);
+            prefix.assign (shown, 0, GetDisplayIndex (i));
             hr = text.MeasureString (prefix.c_str(), fontPx, GetFace(), w, h);
             IGNORE_RETURN_VALUE (hr, S_OK);
 
@@ -1031,7 +1204,7 @@ void DxuiTextInput::InsertText (const std::wstring & ins)
 //
 //  DxuiTextInput::QueryCommand  (IDxuiControl override)
 //
-//  Copy and Cut require a selection; Select all requires text.
+//  Copy, Cut and Delete require a selection; Select all requires text.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1048,6 +1221,7 @@ bool DxuiTextInput::QueryCommand (DxuiStandardCommand command, bool & outEnabled
         return true;
 
     case DxuiStandardCommand::Cut:
+    case DxuiStandardCommand::Delete:
         outEnabled = hasSelection;
         return true;
 
@@ -1109,6 +1283,11 @@ bool DxuiTextInput::InvokeCommand (DxuiStandardCommand command)
 
     case DxuiStandardCommand::Paste:
         PasteFromClipboard();
+        break;
+
+    case DxuiStandardCommand::Delete:
+        RecordEdit (EditKind::Other);
+        DeleteSelection();
         break;
 
     case DxuiStandardCommand::SelectAll:
@@ -1205,6 +1384,10 @@ void DxuiTextInput::PasteFromClipboard()
 
 void DxuiTextInput::PasteText (std::wstring ins)
 {
+    size_t  maxLen = m_maxLen;
+
+
+
     for (auto & c : ins)
     {
         if (!m_pasteKeepsBreaks && (c == L'\r' || c == L'\n' || c == L'\t'))
@@ -1214,7 +1397,16 @@ void DxuiTextInput::PasteText (std::wstring ins)
     }
 
     RecordEdit (EditKind::Other);
+
+    //  Pasted lines are the owner's to take one at a time, so the limit on
+    //  one line's length is not a limit on the whole paste.
+    if (m_pasteKeepsBreaks && ins.find_first_of (L"\r\n") != std::wstring::npos)
+    {
+        m_maxLen = std::max (maxLen, m_text.size() + ins.size());
+    }
+
     InsertText (ins);
+    m_maxLen = maxLen;
 }
 
 
@@ -1333,7 +1525,97 @@ float DxuiTextInput::GetRightPadPx() const
         pad = (std::max) (pad, m_scaler.ToPxf (s_kClearCenterDip + s_kTrailBoxDip * 0.5f));
     }
 
-    return pad;
+    if (m_spin)
+    {
+        pad = (std::max) (pad, m_scaler.ToPxf (s_kSpinDip));
+    }
+
+    return pad + m_rightInsetPx;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetSpinRect
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DxuiTextInput::GetSpinRect() const
+{
+    int  width = (int) std::lround (m_scaler.ToPxf (s_kSpinDip));
+
+
+
+    return RECT { m_boundsDip.right - width, m_boundsDip.top, m_boundsDip.right, m_boundsDip.bottom };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetSpinPart
+//
+//  +1 over the up arrow, -1 over the down arrow, 0 elsewhere.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiTextInput::GetSpinPart (POINT pointDip) const
+{
+    int  part = 0;
+
+
+
+    if (IsOverSpin (pointDip))
+    {
+        part = (pointDip.y < (m_boundsDip.top + m_boundsDip.bottom) / 2) ? 1 : -1;
+    }
+
+    return part;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Step
+//
+//  Adds delta to the field's number, kept within the spin range. Text that
+//  isn't a number steps from the range's low end.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTextInput::Step (int delta)
+{
+    long long  value = m_spinMin;
+    wchar_t  * end   = nullptr;
+
+
+
+    if (!m_text.empty())
+    {
+        long long  parsed = wcstoll (m_text.c_str(), &end, 10);
+
+        if (end != nullptr && *end == L'\0')
+        {
+            value = parsed + delta;
+        }
+    }
+
+    value = (std::clamp) (value, (long long) m_spinMin, (long long) m_spinMax);
+
+    RecordEdit (EditKind::Other);
+    m_text   = std::to_wstring (value);
+    m_anchor = 0;
+    m_caret  = m_text.size();
+    ResetBlink();
+    FireChange();
 }
 
 
@@ -1448,8 +1730,9 @@ void DxuiTextInput::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler
 //  DxuiTextInput::IsCaretOn
 //
 //  Whether the blinking caret shows now, so a host that repaints on a timer
-//  can repaint only when it turns on or off. The caret is off while another
-//  window is in front, as an edit control's is.
+//  can repaint only when it turns on or off. The caret is off while its
+//  window is inactive, as an edit control's is; the window sets that as it
+//  is activated and deactivated.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1461,7 +1744,7 @@ bool DxuiTextInput::IsCaretOn() const
 
 
 
-    if (!IsInFront())
+    if (!m_windowActive)
     {
         return false;
     }
@@ -1642,11 +1925,18 @@ bool DxuiTextInput::OnMouse (const DxuiMouseEvent & ev)
         {
             SetMouseHover (ev.positionDip.x, ev.positionDip.y);
             m_clearHover = IsOverClear (ev.positionDip);
+            m_spinHover  = GetSpinPart (ev.positionDip);
         }
 
         break;
     case DxuiMouseEventKind::Down:
-        if (ev.button == DxuiMouseButton::Left && IsOverClear (ev.positionDip))
+        if (ev.button == DxuiMouseButton::Left && m_enabled && IsOverSpin (ev.positionDip))
+        {
+            m_spinPressed = GetSpinPart (ev.positionDip);
+            Step (m_spinPressed);
+            handled = true;
+        }
+        else if (ev.button == DxuiMouseButton::Left && IsOverClear (ev.positionDip))
         {
             //  The X empties the field and tells the host, as typing would.
             m_text.clear();
@@ -1666,7 +1956,12 @@ bool DxuiTextInput::OnMouse (const DxuiMouseEvent & ev)
 
         break;
     case DxuiMouseEventKind::Up:
-        if (ev.button == DxuiMouseButton::Left)
+        if (ev.button == DxuiMouseButton::Left && m_spinPressed != 0)
+        {
+            m_spinPressed = 0;
+            handled       = true;
+        }
+        else if (ev.button == DxuiMouseButton::Left)
         {
             handled = OnLButtonUp (ev.positionDip.x, ev.positionDip.y);
         }
@@ -1698,7 +1993,11 @@ LPCWSTR DxuiTextInput::GetCursorForPoint (POINT clientPx) const
 
 
 
-    if (HitTest (clientPx.x, clientPx.y))
+    if (IsOverSpin (clientPx))
+    {
+        cursor = IDC_ARROW;
+    }
+    else if (HitTest (clientPx.x, clientPx.y))
     {
         cursor = IDC_IBEAM;
     }
@@ -1730,16 +2029,46 @@ bool DxuiTextInput::OnKey (const DxuiKeyEvent & ev)
     {
         handled = OnChar ((wchar_t) ev.vk);
     }
+    else if (ev.kind == DxuiKeyEventKind::Up && m_spinPressed != 0 && (ev.vk == VK_UP || ev.vk == VK_DOWN))
+    {
+        m_spinPressed = 0;
+        handled       = true;
+    }
     else if (ev.kind == DxuiKeyEventKind::Down && menuKey && m_focused && m_enabled)
     {
         handled = ShowContextMenu (m_boundsDip.left + (int) m_caretLeftPx, m_boundsDip.bottom);
     }
     else if (ev.kind == DxuiKeyEventKind::Down)
     {
-        handled = OnKey (ev.vk);
+        handled = OnKeyWithModifiers (ev.vk, ev.shift, ev.ctrl, ev.alt);
     }
 
     return handled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextInput::OnFocusChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTextInput::OnFocusChanged (bool focused)
+{
+    SetFocused (focused);
+
+    if (m_onFocusChanged)
+    {
+        m_onFocusChanged (focused);
+    }
+
+    if (!focused && m_focusLost)
+    {
+        m_focusLost();
+    }
 }
 
 

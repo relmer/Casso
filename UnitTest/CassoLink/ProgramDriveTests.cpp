@@ -216,11 +216,11 @@ public:
 
         for (int step = 0; step < kSteps; step++)
         {
-            rig.machine.RunCycles (kStep);
+            rig.machine.GetRunner().RunCycles (kStep);
             AssertSucceeded (rig.host->AnswerBusy (0));
         }
 
-        Assert::IsTrue (rig.machine.GetRefs().diskController->IsMotorOn(), L"the motor runs while the PC is busy");
+        Assert::IsTrue (rig.machine.GetRefs().diskController->GetLines().IsMotorOn(), L"the motor runs while the PC is busy");
 
         AssertSucceeded (rig.host->ReadSectors (1, 0, sector, data, status));
         Assert::AreEqual<int> (CassoLinkHost::kErrorNone, status.error, L"the next request is served");

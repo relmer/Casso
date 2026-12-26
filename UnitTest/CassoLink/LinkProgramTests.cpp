@@ -129,7 +129,29 @@ public:
 
 
 
-    //  The Uthernet II build fits the same pages.
+    //  A disk for a serial connection and one for an Uthernet II have the same
+    //  two drivers, so each installs on either machine.
+    TEST_METHOD (TheVirtualDrive_HasBothDrivers_ForEitherConnection)
+    {
+        std::vector<Byte>  serial;
+        std::vector<Byte>  network;
+        std::string        errors;
+        LinkShimOptions    options;
+
+        AssertSucceeded (LinkProgram::BuildVirtualDrive (options, serial, errors));
+
+        options.chip = LinkChip::W5100;
+        AssertSucceeded (LinkProgram::BuildVirtualDrive (options, network, errors), L"with no address, for DHCP");
+
+        Assert::AreEqual (serial.size(), network.size());
+        Assert::IsTrue   (std::equal (serial.end() - (ptrdiff_t) LinkProgram::kDriverLimit, serial.end(), network.end() - (ptrdiff_t) LinkProgram::kDriverLimit), L"the same driver at the end");
+    }
+
+
+
+
+    //  The installer for an Uthernet II has the address typed into the
+    //  connection.
     TEST_METHOD (TheVirtualDrive_ForAW5100_Assembles)
     {
         std::vector<Byte>  file;
@@ -138,7 +160,6 @@ public:
         HRESULT            hr      = S_OK;
 
         options.chip            = LinkChip::W5100;
-        options.slot            = 3;
         options.network.address = { 192, 168, 1, 50 };
 
         hr = LinkProgram::BuildVirtualDrive (options, file, errors);
@@ -384,10 +405,10 @@ public:
     //  new version fails here.
     TEST_METHOD (Program_ChangesOnlyWithANewVersion)
     {
-        static constexpr Word      s_kHashedVersion = 129;
-        static constexpr uint64_t  s_kAciaHash      = 0xD5A57D807DA3642A;
-        static constexpr uint64_t  s_kW5100Hash     = 0xA3589F3AC2D0B246;
-        static constexpr uint64_t  s_kSosHash       = 0x131DD71DC7A4626C;
+        static constexpr Word      s_kHashedVersion = 130;
+        static constexpr uint64_t  s_kAciaHash      = 0x2E47B5AD8EA805B6;
+        static constexpr uint64_t  s_kW5100Hash     = 0xF2A192E149AC01D0;
+        static constexpr uint64_t  s_kSosHash       = 0x00FE5AFD2A881A8A;
 
         std::vector<Byte>  acia;
         std::vector<Byte>  w5100;

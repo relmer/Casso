@@ -272,7 +272,7 @@ public:
 
             if (!pressed && now >= kCheckFrom)
             {
-                spun = spun || rig.machine.GetRefs().diskController->IsMotorOn();
+                spun = spun || rig.machine.GetRefs().diskController->GetLines().IsMotorOn();
                 checked++;
             }
 
@@ -367,7 +367,7 @@ public:
         AssertSucceeded (rig.host->SendSessionScreen (true, 0, rows));
         AssertSucceeded (rig.host->ReadSectors (1, 0, sector, data, status));
 
-        rig.machine.RunCycles (kSilence);
+        rig.machine.GetRunner().RunCycles (kSilence);
         AssertSucceeded (rig.host->ReadSectors (1, 0, sector, data, status));
 
         Assert::IsTrue (ReadScreen (rig).find ("D7: Checking") != std::string::npos, L"Drive 7's row is on the Apple's screen after the silence");

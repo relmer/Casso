@@ -59,6 +59,8 @@ static constexpr ReservedNop    s_kReservedNops[] =
 Cpu65C02::Cpu65C02 (MemoryBus & memoryBus)
     : MemoryBusCpu (memoryBus)
 {
+    m_isCmos = true;
+
     InitializeCmos();
 }
 
@@ -126,6 +128,8 @@ void Cpu65C02::InitializeCmos()
     InitializeCmosLeftovers();
     InstallBitOps();
     InitializeNops();
+    SetTargetAccess();
+    ClearAbsoluteNopAccess();
 }
 
 
@@ -236,7 +240,7 @@ void Cpu65C02::InstallBitOps()
 //  ReclaimUndocumented
 //
 //  The 65C02 has none of the NMOS undocumented opcodes. Blank every slot the
-//  base Cpu::InitializeUndocumented() installed -- they are all flagged
+//  base InstructionSetBuilder::InitializeUndocumented() installed -- they are all flagged
 //  assemblerHidden and nothing else in the NMOS table is -- so the CMOS passes
 //  own those opcode-map holes: the ones the 65C02 redefines (e.g. $04 -> TSB)
 //  are re-installed by the leftovers pass, and the rest fall through to the
@@ -309,7 +313,7 @@ void Cpu65C02::InitializeArithmetic()
 //  InitializeCmosLeftovers
 //
 //  The 65C02 additions that fill the NMOS opcode-map holes (see GroupCmos).
-//  Mirrors Cpu::InitializeMisc: a table keyed by the mnemonic enum, with the
+//  Mirrors InstructionSetBuilder::InitializeMisc: a table keyed by the mnemonic enum, with the
 //  opcode byte and name pulled from GroupCmos::instruction[].
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -422,6 +426,31 @@ void Cpu65C02::InitializeNops()
         {
             SetOpcode (static_cast<Byte> (i), "NOP", Microcode::NoOperation, GlobalAddressingMode::SingleByteNoOperand, nullptr, nullptr, s_kOneByteNopCycles);
             instructionSet[i].assemblerHidden = true;
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ClearAbsoluteNopAccess
+//
+//  The reserved NOPs with an absolute operand read their instruction bytes
+//  again and never the address in the operand, so running one doesn't access
+//  the device there. The zero-page forms do read their address.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Cpu65C02::ClearAbsoluteNopAccess()
+{
+    for (const ReservedNop & e : s_kReservedNops)
+    {
+        if (e.mode == GlobalAddressingMode::Absolute)
+        {
+            instructionSet[e.opcode].targetAccess = Microcode::TargetAccess::NoAccess;
         }
     }
 }

@@ -1151,7 +1151,7 @@ void FullSendPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
 
     //  A window made shorter than the drives and the activity cuts them off
     //  at its edge instead of drawing them over the controls below.
-    painter.PushClipRect (left, top, width, (float) (bounds.bottom - bounds.top));
+    painter.PushClip (left, top, width, (float) (bounds.bottom - bounds.top));
 
     UpdateCover (gain);
 
@@ -1248,7 +1248,7 @@ void FullSendPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
         PaintDisks (painter, text, theme, top);
     }
 
-    painter.PopClipRect();
+    painter.PopClip();
 }
 
 

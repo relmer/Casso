@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 #include "Devices/BlockDevice/Ncr5380.h"
 #include "Devices/BlockDevice/ScsiBus.h"
 #include "Devices/BlockDevice/ScsiHardDisk.h"
@@ -287,6 +289,34 @@ public:
     }
 
 
+    //  THE STATUS BYTE AFTER A WRITE is the target's, with ASSERT DATA BUS left
+    //  on and the block's last byte in the output data register.
+    TEST_METHOD (StatusAfterAWriteIsTheTargets)
+    {
+        Rig  rig;
+
+
+
+        Assert::IsTrue (Select (rig.chip, kTargetId));
+        SendCommand (rig.chip, { 0x0A, 0, 0, 9, 1, 0 });
+
+        rig.chip.WriteRegister (kRegTcr,  kPhaseDataOut);
+        rig.chip.WriteRegister (kRegIcr,  Ncr5380::kIcrAssertData);
+        rig.chip.WriteRegister (kRegMode, Ncr5380::kModeDma);
+        rig.chip.WriteRegister (kRegBsr,  0);
+
+        while (rig.chip.IsDrq())
+        {
+            rig.chip.WriteDma (0xFF);
+        }
+
+        rig.chip.WriteRegister (kRegMode, 0);
+
+        Assert::AreEqual ((Byte) 0, ReceiveByte (rig.chip, kPhaseStatus));
+        Assert::AreEqual ((Byte) 0, ReceiveByte (rig.chip, kPhaseMsgIn));
+    }
+
+
     //  RST FREES THE BUS mid-command, and the chip's reset clears its
     //  registers.
     TEST_METHOD (ResetLineAndChipReset)
@@ -307,4 +337,274 @@ public:
 
         Assert::AreEqual ((Byte) 0, rig.chip.ReadRegister (kRegMode));
     }
+
+    //  With ARBITRATE set, each register's peek is the byte its read returns.
+    TEST_METHOD (Peek_EachRegisterIsTheByteItsReadReturns)
+    {
+        Rig  rig;
+
+
+
+        rig.chip.WriteRegister (kRegData, (Byte) (1 << kOwnId));
+        rig.chip.WriteRegister (kRegMode, Ncr5380::kModeArbitrate);
+
+        Assert::AreEqual ((Byte) Ncr5380::kIcrAip, rig.chip.PeekRegister (kRegIcr), L"arbitration in progress");
+        Assert::AreEqual ((Byte) Ncr5380::kBusBsy, rig.chip.PeekRegister (kRegStatus), L"BSY is on the bus");
+        Assert::AreEqual ((Byte) (1 << kOwnId),    rig.chip.PeekRegister (kRegData),   L"the chip's ID is on the data lines");
+
+        for (int reg = kRegData; reg <= kRegIdr; reg++)
+        {
+            Byte  peeked = rig.chip.PeekRegister (reg);
+
+
+
+            Assert::AreEqual (rig.chip.ReadRegister (reg), peeked, std::format (L"register {}", reg).c_str());
+        }
+    }
+
+
+    //  A peek of the bus and status register has the interrupt and busy
+    //  error a read sets, and sets neither. Register 7 peeks as 0 and
+    //  clears nothing.
+    TEST_METHOD (Peek_InterruptIsShownNotSetOrCleared)
+    {
+        Rig   rig;
+        Byte  peeked = 0;
+
+
+
+        rig.chip.WriteRegister (kRegMode, Ncr5380::kModeMonitorBsy);
+
+        peeked = rig.chip.PeekRegister (kRegBsr);
+        Assert::AreEqual ((Byte) (Ncr5380::kBsrIrq | Ncr5380::kBsrBusyError), (Byte) (peeked & (Ncr5380::kBsrIrq | Ncr5380::kBsrBusyError)));
+        Assert::IsFalse  (rig.chip.IsIrq(), L"the peek set no interrupt");
+
+        Assert::AreEqual (peeked, rig.chip.ReadRegister (kRegBsr));
+        Assert::IsTrue   (rig.chip.IsIrq(), L"the read set it");
+
+        Assert::AreEqual ((Byte) 0, rig.chip.PeekRegister (kRegReset));
+        Assert::IsTrue   (rig.chip.IsIrq(), L"the peek of register 7 cleared nothing");
+
+        rig.chip.ReadRegister (kRegReset);
+        Assert::IsFalse  (rig.chip.IsIrq(), L"the read cleared it");
+    }
+
+
+    //  A peek of the DMA port returns the byte on the bus and doesn't take it
+    //  off it: the whole block comes through the port a byte at a time.
+    TEST_METHOD (Peek_DmaByteIsNotTaken)
+    {
+        Rig    rig;
+        size_t count = 0;
+
+
+
+        Assert::IsTrue (Select (rig.chip, kTargetId));
+        SendCommand (rig.chip, { 0x08, 0, 0, 5, 1, 0 });
+
+        rig.chip.WriteRegister (kRegTcr,   kPhaseDataIn);
+        rig.chip.WriteRegister (kRegMode,  Ncr5380::kModeDma);
+        rig.chip.WriteRegister (kRegReset, 0);
+
+        for (int i = 0; i < 4; i++)
+        {
+            Assert::IsTrue   (rig.chip.PeekDrq());
+            Assert::AreEqual ((Byte) 5, rig.chip.PeekDma());
+        }
+
+        while (rig.chip.IsDrq())
+        {
+            Assert::AreEqual ((Byte) 5, rig.chip.ReadDma());
+            count++;
+        }
+
+        Assert::AreEqual (kBlock, count, L"the peeks took no byte of the block");
+    }
+
+    //  One step of a command, with the bytes it read added to the output.
+    using Step = std::function<void (Rig &, std::vector<Byte> &)>;
+
+
+    static void AddCommandSteps (std::vector<Step> & steps, const std::vector<Byte> & cdb)
+    {
+        steps.push_back ([] (Rig & rig, std::vector<Byte> &) { Assert::IsTrue (Select (rig.chip, kTargetId)); });
+
+        for (Byte value : cdb)
+        {
+            steps.push_back ([value] (Rig & rig, std::vector<Byte> &) { SendByte (rig.chip, kPhaseCommand, value); });
+        }
+    }
+
+
+    static void AddReceiveSteps (std::vector<Step> & steps, Byte phase, size_t count)
+    {
+        for (size_t i = 0; i < count; i++)
+        {
+            steps.push_back ([phase] (Rig & rig, std::vector<Byte> & read) { read.push_back (ReceiveByte (rig.chip, phase)); });
+        }
+    }
+
+
+    static std::vector<Byte> SaveRig (const Rig & rig)
+    {
+        StateWriter  writer;
+
+
+
+        Assert::AreEqual (S_OK, rig.chip.SaveState (writer));
+        Assert::AreEqual (S_OK, rig.bus.SaveState  (writer));
+        Assert::AreEqual (S_OK, rig.disk.SaveState (writer));
+
+        return writer.GetBytes();
+    }
+
+
+    //  Saves before each step, loads into a machine at power-on, and runs the
+    //  rest of the steps there. The bytes read and the state at the end must
+    //  match a run with no save.
+    static void CheckASaveAtEachStep (const std::vector<Step> & steps)
+    {
+        constexpr size_t   kEnds   = 12;
+        constexpr size_t   kStride = 173;
+        Rig                whole;
+        std::vector<Byte>  wholeRead;
+        std::vector<Byte>  wholeEnd;
+
+
+
+        for (const Step & step : steps)
+        {
+            step (whole, wholeRead);
+        }
+
+        wholeEnd = SaveRig (whole);
+
+        //  Every step near each end, and one in 173 between.
+        for (size_t at = 0; at <= steps.size(); at++)
+        {
+            Rig                source;
+            Rig                target;
+            std::vector<Byte>  read;
+            std::wstring       label = std::format (L"saved before step {}", at);
+
+
+
+            if (at >= kEnds && at + kEnds <= steps.size() && at % kStride != 0)
+            {
+                continue;
+            }
+
+            for (size_t i = 0; i < at; i++)
+            {
+                steps[i] (source, read);
+            }
+
+            std::vector<Byte>  saved = SaveRig (source);
+            StateReader        reader (saved);
+
+            Assert::AreEqual (S_OK, target.chip.LoadState (reader), label.c_str());
+            Assert::AreEqual (S_OK, target.bus.LoadState  (reader), label.c_str());
+            Assert::AreEqual (S_OK, target.disk.LoadState (reader), label.c_str());
+
+            for (size_t i = at; i < steps.size(); i++)
+            {
+                steps[i] (target, read);
+            }
+
+            Assert::IsTrue (read == wholeRead,            label.c_str());
+            Assert::IsTrue (SaveRig (target) == wholeEnd, label.c_str());
+        }
+    }
+
+
+    //  A state saved at any point of a read, a write, or a command that fails
+    //  loads, and the command ends the same.
+    TEST_METHOD (StateSavedAtEachPhaseLoads)
+    {
+        std::vector<Step>  read;
+        std::vector<Step>  write;
+        std::vector<Step>  failed;
+
+
+
+        AddCommandSteps (read, { 0x08, 0, 0, 5, 1, 0 });
+        AddReceiveSteps (read, kPhaseDataIn, kBlock);
+        AddReceiveSteps (read, kPhaseStatus, 1);
+        AddReceiveSteps (read, kPhaseMsgIn,  1);
+        CheckASaveAtEachStep (read);
+
+        AddCommandSteps (write, { 0x0A, 0, 0, 9, 1, 0 });
+
+        for (size_t i = 0; i < kBlock; i++)
+        {
+            write.push_back ([i] (Rig & rig, std::vector<Byte> &) { SendByte (rig.chip, kPhaseDataOut, (Byte) i); });
+        }
+
+        AddReceiveSteps (write, kPhaseStatus, 1);
+        AddReceiveSteps (write, kPhaseMsgIn,  1);
+        CheckASaveAtEachStep (write);
+
+        AddCommandSteps (failed, { 0x08, 0, 0, kBlocks, 1, 0 });
+        AddReceiveSteps (failed, kPhaseStatus, 1);
+        AddReceiveSteps (failed, kPhaseMsgIn,  1);
+        CheckASaveAtEachStep (failed);
+    }
+
+
+    //  A WRITE (10) has up to 65,535 blocks. A state saved in the largest
+    //  one loads.
+    TEST_METHOD (StateSavedInTheLargestTransferLoads)
+    {
+        constexpr uint32_t  kMostBlocks = 65535;
+        FakeDiskFileIo      io;
+        ScsiBus             bus;
+        ScsiBus             target;
+        Ncr5380             chip        { bus };
+        ScsiHardDisk        disk        { kTargetId, 7 };
+        std::wstring        error;
+        StateWriter         writer;
+
+
+
+        io.files["big.po"]  = std::vector<Byte> ((size_t) kMostBlocks * kBlock);
+        io.stamps["big.po"] = FileStamp { (uint64_t) kMostBlocks * kBlock, 1 };
+
+        Assert::AreEqual (S_OK, disk.GetMedia().Attach (io, "big.po", kMostBlocks, {}, error));
+        bus.AttachTarget    (&disk);
+        target.AttachTarget (&disk);
+
+        Assert::IsTrue (Select (chip, kTargetId));
+        SendCommand (chip, { 0x2A, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF, 0 });
+        SendByte    (chip, kPhaseDataOut, 0x55);
+
+        Assert::AreEqual ((int) ScsiPhase::DataOut, (int) bus.GetPhase());
+        Assert::AreEqual (S_OK, bus.SaveState (writer));
+
+        StateReader  reader (writer.GetBytes());
+
+        Assert::AreEqual (S_OK, target.LoadState (reader));
+        Assert::AreEqual ((int) ScsiPhase::DataOut, (int) target.GetPhase());
+    }
+
+
+    //  A transfer with no target selected is bad data.
+    TEST_METHOD (StateWithATransferAndNoTargetFails)
+    {
+        constexpr size_t   kPhaseAt = 11;
+        ScsiBus            bus;
+        StateWriter        writer;
+        std::vector<Byte>  saved;
+
+
+
+        Assert::AreEqual (S_OK, bus.SaveState (writer));
+        saved = writer.GetBytes();
+        Assert::AreEqual ((Byte) ScsiPhase::BusFree, saved[kPhaseAt]);
+        saved[kPhaseAt] = (Byte) ScsiPhase::DataIn;
+
+        StateReader  reader (saved);
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), bus.LoadState (reader));
+    }
+
 };

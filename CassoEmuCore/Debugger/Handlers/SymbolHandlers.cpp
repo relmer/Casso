@@ -1,0 +1,1081 @@
+#include "Pch.h"
+
+#include "Debugger/Handlers/SymbolHandlers.h"
+
+#include "ApplesoftTokenizer.h"
+#include "Config/IFileSystem.h"
+#include "Debugger/CDebug/Cc65Notice.h"
+#include "Debugger/CDebug/CDebugInfo.h"
+#include "Debugger/CDebug/ElfDebugFileBuilder.h"
+#include "Debugger/CDebug/ElfImage.h"
+#include "Debugger/DebugFileReader.h"
+#include "Debugger/SymbolFileReader.h"
+#include "Debugger/DebugSession.h"
+#include "Debugger/DebugFileData.h"
+#include "Debugger/ProgramCheck.h"
+#include "Core/TextEncoding.h"
+#include "Debugger/Handlers/BreakpointHandlers.h"
+#include "Debugger/ReplyJson.h"
+#include "Sha1.h"
+#include "Utils.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolHandlers::TryExecute
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SymbolHandlers::TryExecute (DebugSession & session, const DebugCommand & command, Reply & reply)
+{
+    switch (command.verb)
+    {
+    case DebugVerb::LookupSymbol:   Lookup (session, command, reply); return true;
+    case DebugVerb::ShowSymbolInfo: Info   (session, reply);          return true;
+    case DebugVerb::ListSymbols:    List   (session, command, reply); return true;
+    case DebugVerb::LoadSymbols:    Load   (session, command, reply); return true;
+    case DebugVerb::SaveSymbols:    Save   (session, command, reply); return true;
+    case DebugVerb::ClearSymbols:   Clear  (session, command, reply); return true;
+    case DebugVerb::EnableSymbols:  Enable (session, command, reply); return true;
+    case DebugVerb::AddSymbol:      Add    (session, command, reply); return true;
+    case DebugVerb::RemoveSymbol:   Remove (session, command, reply); return true;
+    default:                                                          return false;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolHandlers::Lookup
+//
+//  Finds a symbol's address, or the symbol at a hex address. A word
+//  that is both, such as FADD, is the symbol; $FADD is the address.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SymbolHandlers::Lookup (DebugSession & session, const DebugCommand & command, Reply & reply)
+{
+    const SymbolTable  & symbols  = session.GetSymbols();
+    std::string          text     = Trim (command.text);
+    SymbolTableId        table    = SymbolTableId::Main;
+    bool                 hasTable = TryGetTable (command, table);
+    bool                 isFound  = false;
+    SymbolInfo           symbol;
+    SymbolData           data;
+
+
+
+    if (text.find_first_of ("*?") != std::string::npos)
+    {
+        LookupPattern (session, command, text, reply);
+        return;
+    }
+
+    isFound = hasTable ? symbols.TryFindSymbolIn (table, text, symbol) : symbols.TryFindSymbol (text, symbol);
+
+    if (!isFound && TryParseHex (text, symbol.address))
+    {
+        isFound      = hasTable ? symbols.TryFindNameIn (table, symbol.address, symbol.name) : symbols.TryFindName (symbol.address, symbol.name, symbol.table);
+        symbol.table = hasTable ? table : symbol.table;
+    }
+
+    if (!isFound)
+    {
+        reply.SetError (CommandStatus::Error, "symbol not found",
+                        std::format ("{} is not in {}.", text, hasTable ? ReplyJson::GetSymbolTableName (table) : "any enabled symbol table"));
+        return;
+    }
+
+    data.symbols.push_back (symbol);
+    reply.data = data;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolHandlers::LookupPattern
+//
+//  Every symbol whose name the pattern matches, table by table in lookup
+//  order: the enabled tables through SYM, the one table through SYM<table>.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SymbolHandlers::LookupPattern (DebugSession & session, const DebugCommand & command, const std::string & pattern, Reply & reply)
+{
+    const SymbolTable        & symbols  = session.GetSymbols();
+    SymbolTableId              table    = SymbolTableId::Main;
+    bool                       hasTable = TryGetTable (command, table);
+    SymbolData                 data;
+    std::vector<SymbolInfo>    all;
+
+
+
+    for (int i = 0; i < SymbolTable::kTableCount; i++)
+    {
+        SymbolTableId  id = (SymbolTableId) i;
+
+
+
+        if (hasTable ? id != table : !symbols.IsEnabled (id))
+        {
+            continue;
+        }
+
+        all.clear();
+        symbols.GetAll (id, all);
+
+        for (SymbolInfo & symbol : all)
+        {
+            if (IsPatternMatch (pattern, symbol.name))
+            {
+                symbol.table = id;
+                data.symbols.push_back (symbol);
+            }
+        }
+    }
+
+    if (data.symbols.empty())
+    {
+        reply.SetError (CommandStatus::Error, "symbol not found",
+                        std::format ("No symbol matches {}.", pattern));
+        return;
+    }
+
+    reply.data = data;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolHandlers::IsPatternMatch
+//
+//  `*` matches any run of characters and `?` any one, without regard to
+//  case.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SymbolHandlers::IsPatternMatch (const std::string & pattern, const std::string & name)
+{
+    size_t  p         = 0;
+    size_t  n         = 0;
+    size_t  starAt    = std::string::npos;
+    size_t  resumeAt  = 0;
+
+
+
+    while (n < name.size())
+    {
+        if (p < pattern.size() && (pattern[p] == '?' || toupper ((unsigned char) pattern[p]) == toupper ((unsigned char) name[n])))
+        {
+            p++;
+            n++;
+        }
+        else if (p < pattern.size() && pattern[p] == '*')
+        {
+            starAt   = p++;
+            resumeAt = n;
+        }
+        else if (starAt != std::string::npos)
+        {
+            p = starAt + 1;
+            n = ++resumeAt;
+        }
+        else
+        {
+            return false;
+        }
+    }
+
+    while (p < pattern.size() && pattern[p] == '*')
+    {
+        p++;
+    }
+
+    return p == pattern.size();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolHandlers::Info
+//
+//  One line per table: its name, count, and whether it is on.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SymbolHandlers::Info (DebugSession & session, Reply & reply)
+{
+    const SymbolTable  & symbols = session.GetSymbols();
+    MessageData          message;
+
+
+
+    for (int i = 0; i < SymbolTable::kTableCount; ++i)
+    {
+        SymbolTableId  table = (SymbolTableId) i;
+
+
+
+        message.lines.push_back (std::format ("{:<7} {:>5} symbols, {}",
+                                              ReplyJson::GetSymbolTableName (table),
+                                              symbols.GetCount (table),
+                                              symbols.IsEnabled (table) ? "on" : "off"));
+    }
+
+    reply.data = message;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolHandlers::List
+//
+//  SYMLIST table lists one table; SYMLIST alone lists the User table.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SymbolHandlers::List (DebugSession & session, const DebugCommand & command, Reply & reply)
+{
+    SymbolTableId  table = SymbolTableId::User;
+    std::string    text  = Trim (command.text);
+    SymbolData     data;
+
+
+
+    if (!text.empty() && !SymbolTable::TryGetTableId (text, table))
+    {
+        reply.SetError (CommandStatus::Error, "invalid arguments",
+                        "SYMLIST takes a table: MAIN, BASIC, ASM, USER, USER2, SRC, SRC2, DOS33 or PRODOS.");
+        return;
+    }
+
+    session.GetSymbols().GetAll (table, data.symbols);
+    reply.data = data;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolHandlers::Load
+//
+//  SYM<table> LOAD "file"[,offset] replaces the table with the file's
+//  symbols, each address moved by the offset.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SymbolHandlers::Load (DebugSession & session, const DebugCommand & command, Reply & reply)
+{
+    IFileSystem               * files  = session.GetHostFiles().GetFileSystem();
+    SymbolTableId               table  = SymbolTableId::User;
+    std::string                 name;
+    std::string                 content;
+    std::string                 error;
+    int                         offset = 0;
+    size_t                      loaded = 0;
+    HRESULT                     hr     = S_OK;
+    bool                        isElf  = false;
+    std::vector<std::string>    lines;
+
+
+
+    TryGetTable (command, table);
+
+    if (!TryGetFileName (command.text, name, offset, error))
+    {
+        reply.SetError (CommandStatus::Error, "invalid arguments", error);
+        return;
+    }
+
+    if (files == nullptr)
+    {
+        reply.SetError (CommandStatus::Error, "no file access", "This session cannot read or write host files.");
+        return;
+    }
+
+    hr = files->ReadAllText (session.GetHostFiles().ResolvePath (name), content);
+
+    if (FAILED (hr))
+    {
+        reply.SetError (CommandStatus::Error, "file not found", std::format ("{} could not be read.", session.GetHostFiles().GetFullPath (name)));
+        return;
+    }
+
+    isElf = ElfImage::IsElf (std::span<const Byte> ((const Byte *) content.data(), content.size()));
+
+    if (isElf)
+    {
+        LoadElf (session, table, name, content, reply);
+        return;
+    }
+
+    if (IsBasicListing (name, content))
+    {
+        reply.SetError (CommandStatus::Error, "not a symbol file", std::format ("{} is a BASIC program; BASICLOAD loads it into memory.", name));
+        return;
+    }
+
+    if (DebugFileReader::IsDebugFile (content))
+    {
+        LoadDebugFile (session, table, name, content, offset, false, reply);
+        return;
+    }
+
+    //  A Merlin listing with assembled lines is its own source (FR-033b); one
+    //  holding only a symbol table loads its symbols as before.
+    if (SymbolFileReader::Detect (content) == SymbolFileFormat::MerlinListing && IsListingWithLines (content))
+    {
+        LoadDebugFile (session, table, name, content, offset, true, reply);
+        return;
+    }
+
+    hr = session.GetSymbols().LoadFrom (table, content, offset, loaded, error);
+
+    if (FAILED (hr))
+    {
+        reply.SetError (CommandStatus::Error, "not a symbol file", error);
+        return;
+    }
+
+    //  The table's symbols are replaced, and with them the debug file loaded
+    //  into it: its lines and labels are a program no longer loaded.
+    if (session.GetFiles().GetDebugFileTable() == table)
+    {
+        session.GetFiles().ClearDebugFile();
+    }
+
+    //  A table that is off by default, such as src, is turned on by a load, so
+    //  its symbols resolve in commands.
+    session.GetSymbols().SetEnabled (table, true);
+    session.GetSymbols().AddOrigin (table, name.substr (name.find_last_of ("/\\") + 1));
+    session.GetFiles().NoteSymbolLoad (table, session.GetHostFiles().ResolvePath (name), offset);
+    session.SetLabelCheck (table);
+
+    lines.push_back (std::format ("Loaded {} {} into {}{}.", loaded, Utils::GetSingularOrPluralForm ((long long) loaded, "symbol", "symbols"), ReplyJson::GetSymbolTableName (table), session.GetHostFiles().GetPathEcho (name, "from", reply)));
+    AddRegisterNameNote (session, table, lines);
+    BreakpointHandlers::FollowSymbols (session, lines);
+
+    reply.data = MessageData { lines };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolHandlers::LoadElf
+//
+//  An llvm-mos ELF gives the session its C source lines, its C debug info,
+//  and its symbols. Its executable segments are compared with memory at the
+//  first stop in them. An offset does not apply: the ELF's addresses are
+//  where the linker put the code.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SymbolHandlers::LoadElf (DebugSession & session, SymbolTableId table, const std::string & name, const std::string & content, Reply & reply)
+{
+    constexpr uint32_t                           kAddressSpace = 0x10000;
+    ElfImage                                     elf;
+    DebugFile                                    file;
+    std::string                                  error;
+    std::vector<std::string>                     message;
+    std::vector<std::string>                     notes;
+    std::vector<DebugProgramFiles::CodeSegment>  code;
+    size_t                                       functions     = 0;
+    size_t                                       sources       = 0;
+    bool                                         hasCInfo      = false;
+    size_t                                       slash         = name.find_last_of ("/\\");
+    std::string                                  base          = (slash == std::string::npos) ? name : name.substr (slash + 1);
+    HRESULT                                      hr            = ElfImage::Parse (std::span<const Byte> ((const Byte *) content.data(), content.size()), elf, error);
+
+
+
+    if (FAILED (hr))
+    {
+        reply.SetError (CommandStatus::Error, "not a debug file", error);
+        return;
+    }
+
+    ElfDebugFileBuilder::Build (elf, base, file, notes);
+
+    for (const ElfSegment & segment : elf.GetSegments())
+    {
+        size_t  count = 0;
+
+
+
+        if ((segment.flags & ElfImage::kSegmentExecute) == 0 || segment.fileBytes.empty() || segment.physicalAddress >= kAddressSpace)
+        {
+            continue;
+        }
+
+        count = std::min<size_t> (segment.fileBytes.size(), kAddressSpace - segment.physicalAddress);
+        code.push_back ({ (Word) segment.physicalAddress, std::vector<Byte> (segment.fileBytes.begin(), segment.fileBytes.begin() + count) });
+    }
+
+    functions = (file.cDebugInfo != nullptr) ? file.cDebugInfo->functions.size() : 0;
+    sources   = file.files.size();
+    hasCInfo  = file.cDebugInfo != nullptr;
+
+    session.GetSymbols().Clear (table);
+
+    for (const DebugSymbol & symbol : file.symbols)
+    {
+        session.GetSymbols().Add (table, symbol.name, (Word) symbol.value, symbol.type == "equ", (Word) symbol.size);
+    }
+
+    message.push_back (std::format ("Loaded {} {} {}{}.",
+                                    file.symbols.size(), ReplyJson::GetSymbolTableName (table), Utils::GetSingularOrPluralForm ((long long) file.symbols.size(), "symbol", "symbols"),
+                                    session.GetHostFiles().GetPathEcho (name, "from", reply)));
+    message.push_back (std::format ("Loaded debug info for {} C {} in {} source {}.", functions, Utils::GetSingularOrPluralForm ((long long) functions, "function", "functions"), sources, Utils::GetSingularOrPluralForm ((long long) sources, "file", "files")));
+
+    session.GetFiles().SetDebugFile (std::move (file), session.GetHostFiles().ResolvePath (name), Sha1::ComputeTextHex (content));
+    session.GetFiles().SetDebugFileTable (table);
+    session.GetFiles().SetCodeCheck (std::move (code));
+
+    //  A C program's steps are its source statements: its entry point is
+    //  startup code with no line of its own.
+    if (hasCInfo)
+    {
+        session.GetFiles().SetStepBySource (true);
+    }
+
+    session.GetSymbols().SetEnabled (table, true);
+    session.GetSymbols().AddOrigin  (table, base);
+    session.GetFiles().NoteSymbolLoad (table, session.GetHostFiles().ResolvePath (name), 0);
+    session.GetFiles().SetDebugFileLines ({});
+    session.GetFiles().SetDebugFileData ({});
+    session.GetFiles().SetSourceTexts (ReadSources (session, session.GetFiles().GetDebugFile(), session.GetHostFiles().ResolvePath (name)));
+    session.SetDebugFileCheck ({});
+
+    message.insert (message.end(), notes.begin(), notes.end());
+    notes = session.GetFiles().TakeNotices();
+    message.insert (message.end(), notes.begin(), notes.end());
+    AddRegisterNameNote (session, table, message);
+    BreakpointHandlers::FollowSymbols (session, message);
+
+    reply.data = MessageData { message };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolHandlers::LoadDebugFile
+//
+//  A cc65 debug file gives the session its source lines as well as its
+//  symbols. The offset moves every segment, and so every line, with the
+//  symbols, and the file's own labels. A file with lines and no top-level symbols still loads. A Merlin
+//  listing is read the same way, with the listing as its one source file.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SymbolHandlers::LoadDebugFile (DebugSession & session, SymbolTableId table, const std::string & name,
+                                    const std::string & content, int offset, bool isListing, Reply & reply)
+{
+    DebugFile                                file;
+    std::string                              error;
+    size_t                                   loaded      = 0;
+    size_t                                   lines       = 0;
+    bool                                     hasCSymbols = false;
+    std::vector<std::string>                 message;
+    std::map<int, std::vector<std::string>>  sources;
+    size_t       slash  = name.find_last_of ("/\\");
+    std::string  base   = (slash == std::string::npos) ? name : name.substr (slash + 1);
+    HRESULT      hr     = isListing ? DebugFileReader::ReadMerlinListing (content, base, file, error)
+                                    : DebugFileReader::Read (content, file, error);
+
+
+
+    if (FAILED (hr))
+    {
+        reply.SetError (CommandStatus::Error, "not a debug file", error);
+        return;
+    }
+
+    for (DebugSegment & segment : file.segments)
+    {
+        // A segment past 64K keeps its start, so the line table drops its spans.
+        if (segment.start <= 0xFFFF)
+        {
+            segment.start = (uint32_t) (Word) (segment.start + offset);
+        }
+    }
+
+    //  The labels move with the code they mark; the call stack reads them
+    //  from the file as routine entries.
+    for (DebugSymbol & symbol : file.symbols)
+    {
+        if (symbol.type == "lab")
+        {
+            symbol.value = (uint32_t) (Word) (symbol.value + offset);
+        }
+    }
+
+    lines       = file.lines.size();
+    hasCSymbols = file.hasCSymbols;
+    session.GetFiles().SetDebugFile (std::move (file), session.GetHostFiles().ResolvePath (name), Sha1::ComputeTextHex (content));
+    session.GetFiles().SetDebugFileTable (table);
+
+    hr = session.GetSymbols().LoadFrom (table, content, offset, loaded, error);
+
+    if (FAILED (hr))
+    {
+        session.GetSymbols().Clear (table);
+        loaded = 0;
+    }
+    else
+    {
+        session.GetSymbols().SetEnabled (table, true);
+        session.GetSymbols().AddOrigin  (table, base);
+    }
+
+    session.GetFiles().NoteSymbolLoad (table, session.GetHostFiles().ResolvePath (name), offset);
+
+    //  A listing has the bytes of each of its lines; a debug file's source
+    //  has the mnemonic of each instruction line, and its data directives.
+    sources = isListing ? std::map<int, std::vector<std::string>>() : ReadSources (session, session.GetFiles().GetDebugFile(), session.GetHostFiles().ResolvePath (name));
+    session.SetDebugFileCheck (ProgramCheck::GetDebugFileEntries (session.GetFiles().GetDebugFile(), sources));
+    session.GetFiles().SetDebugFileLines (ProgramCheck::GetDebugFileLineEntries (session.GetFiles().GetDebugFile(), sources));
+    session.GetFiles().SetDebugFileData (DebugFileData::GetBlocks (session.GetFiles().GetDebugFile(), sources));
+    session.GetFiles().SetSourceTexts (sources);
+
+    message.push_back (std::format ("Loaded {} {} into {} and {} source {}{}.",
+                                    loaded, Utils::GetSingularOrPluralForm ((long long) loaded, "symbol", "symbols"), ReplyJson::GetSymbolTableName (table), lines, Utils::GetSingularOrPluralForm ((long long) lines, "line", "lines"), session.GetHostFiles().GetPathEcho (name, "from", reply)));
+    AddRegisterNameNote (session, table, message);
+    BreakpointHandlers::FollowSymbols (session, message);
+
+    if (hasCSymbols)
+    {
+        message.push_back (Cc65Notice::GetText (base));
+    }
+
+    reply.data = MessageData { message };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolHandlers::ReadSources
+//
+//  Each source file beside the debug file, by its record's id, as lines. A
+//  file that can't be read is left out, so its lines aren't checked.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::map<int, std::vector<std::string>> SymbolHandlers::ReadSources (DebugSession & session, const DebugFile & file, const std::wstring & debugFilePath)
+{
+    std::map<int, std::vector<std::string>>  sources;
+    IFileSystem                            * files  = session.GetHostFiles().GetFileSystem();
+    fs::path                                 folder = fs::path (debugFilePath).parent_path();
+
+
+
+    if (files == nullptr)
+    {
+        return sources;
+    }
+
+    for (const DebugSourceFile & record : file.files)
+    {
+        std::string               text;
+        std::vector<std::string>  lines;
+        std::istringstream        stream;
+        std::string               line;
+        std::wstring              path   = (folder / TextEncoding::Utf8ToWide (record.name)).wstring();
+        HRESULT                   hr     = S_OK;
+
+        //  A library's sources are listed by the paths of the machine that
+        //  built it. A path outside the allowed folders is skipped before the
+        //  read, so the denied read doesn't fail the load.
+        if (!files->Exists (path))
+        {
+            continue;
+        }
+
+        hr = files->ReadAllText (path, text);
+
+        if (FAILED (hr))
+        {
+            continue;
+        }
+
+        stream.str (text);
+
+        while (std::getline (stream, line))
+        {
+            if (!line.empty() && line.back() == '\r')
+            {
+                line.pop_back();
+            }
+
+            lines.push_back (std::move (line));
+        }
+
+        sources[record.id] = std::move (lines);
+    }
+
+    return sources;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolHandlers::AddRegisterNameNote
+//
+//  A symbol with a register's name comes before the register in an
+//  expression, so the load reports each one and that @ and the name is the
+//  register.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SymbolHandlers::AddRegisterNameNote (DebugSession & session, SymbolTableId table, std::vector<std::string> & lines)
+{
+    static constexpr const char * s_kpszRegisters[] = { "A", "X", "Y", "P", "S", "PC" };
+    std::vector<std::string>  found;
+    std::string               names;
+    std::string               ats;
+    Word                      address = 0;
+
+
+
+    for (const char * pszRegister : s_kpszRegisters)
+    {
+        if (session.GetSymbols().TryResolveIn (table, pszRegister, address))
+        {
+            found.push_back (pszRegister);
+        }
+    }
+
+    if (found.empty())
+    {
+        return;
+    }
+
+    for (size_t i = 0; i < found.size(); ++i)
+    {
+        std::string_view  separator = (i == 0) ? "" : (i + 1 == found.size()) ? " and " : ", ";
+
+
+
+        names += std::format ("{}{}", separator, found[i]);
+        ats   += std::format ("{}@{}", separator, found[i]);
+    }
+
+    lines.push_back (found.size() == 1
+                         ? std::format ("The file defines {0}, a register's name. {0} is now the symbol; {1} is the register.", names, ats)
+                         : std::format ("The file defines {0}, the names of registers. Each is now the symbol; {1} are the registers.", names, ats));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolHandlers::IsBasicListing
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SymbolHandlers::IsBasicListing (const std::string & path, const std::string & content)
+{
+    std::istringstream  in (content);
+    std::string         line;
+    size_t              digits = 0;
+    size_t              start  = 0;
+    long                number = -1;
+    long                last   = -1;
+    int                 count  = 0;
+
+
+
+    if (path.size() >= 4 && SymbolTable::ToUpper (path.substr (path.size() - 4)) == ".BAS")
+    {
+        return true;
+    }
+
+    while (std::getline (in, line))
+    {
+        bool  isKeyword = false;
+
+        if (line.find_first_not_of (" \t\r") == std::string::npos)
+        {
+            continue;
+        }
+
+        digits = line.find_first_not_of ("0123456789");
+        start  = (digits == std::string::npos) ? std::string::npos : line.find_first_not_of (' ', digits);
+
+        //  Applesoft lists a line's number with no leading zero, and each
+        //  number is above the one before.
+        number = (digits > 0 && digits <= 5) ? std::stol (line.substr (0, digits)) : -1;
+
+        if (digits == std::string::npos || number <= last || (line[0] == '0' && digits > 1) || start == std::string::npos)
+        {
+            return false;
+        }
+
+        last = number;
+
+        for (Byte token = ApplesoftTokenizer::kFirstToken; token <= ApplesoftTokenizer::kLastToken && !isKeyword; token++)
+        {
+            const char  * keyword = ApplesoftTokenizer::GetKeyword (token);
+
+            isKeyword = keyword != nullptr && SymbolTable::ToUpper (line.substr (start)).starts_with (keyword);
+        }
+
+        if (!isKeyword)
+        {
+            return false;
+        }
+
+        count++;
+    }
+
+    //  A few lines at least: a symbol file of one or two symbols that start
+    //  with keywords, such as PRINTIT, isn't taken for a program.
+    return count >= 3;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolHandlers::IsListingWithLines
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SymbolHandlers::IsListingWithLines (const std::string & content)
+{
+    DebugFile    file;
+    std::string  error;
+    HRESULT      hr = DebugFileReader::ReadMerlinListing (content, "", file, error);
+
+
+
+    return SUCCEEDED (hr);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolHandlers::Save
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SymbolHandlers::Save (DebugSession & session, const DebugCommand & command, Reply & reply)
+{
+    IFileSystem   * files  = session.GetHostFiles().GetFileSystem();
+    SymbolTableId   table  = SymbolTableId::User;
+    std::string     name;
+    std::string     error;
+    int             offset = 0;
+    HRESULT         hr     = S_OK;
+
+
+
+    TryGetTable (command, table);
+
+    if (!TryGetFileName (command.text, name, offset, error))
+    {
+        reply.SetError (CommandStatus::Error, "invalid arguments", error);
+        return;
+    }
+
+    if (HasOffset (command.text))
+    {
+        reply.SetError (CommandStatus::Error, "invalid arguments", "SAVE doesn't take an offset; only LOAD moves the symbols.");
+        return;
+    }
+
+    if (files == nullptr)
+    {
+        reply.SetError (CommandStatus::Error, "no file access", "This session cannot read or write host files.");
+        return;
+    }
+
+    hr = files->WriteAllText (session.GetHostFiles().ResolvePath (name), session.GetSymbols().Format (table));
+
+    if (FAILED (hr))
+    {
+        reply.SetError (CommandStatus::Error, "file not written", std::format ("{} could not be written.", session.GetHostFiles().GetFullPath (name)));
+        return;
+    }
+
+    reply.data = MessageData { { std::format ("Saved {} {} from {}{}.", session.GetSymbols().GetCount (table), Utils::GetSingularOrPluralForm ((long long) session.GetSymbols().GetCount (table), "symbol", "symbols"), ReplyJson::GetSymbolTableName (table), session.GetHostFiles().GetPathEcho (name, "to", reply)) } };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolHandlers::Clear
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SymbolHandlers::Clear (DebugSession & session, const DebugCommand & command, Reply & reply)
+{
+    SymbolTableId  table = SymbolTableId::User;
+
+
+
+    TryGetTable (command, table);
+    session.GetSymbols().Clear (table);
+    session.GetFiles().ForgetSymbolLoads (table);
+    session.GetFiles().ForgetAddedSymbols (table);
+
+    if (session.GetFiles().GetDebugFileTable() == table)
+    {
+        session.GetFiles().ClearDebugFile();
+    }
+
+    reply.data = MessageData { { std::format ("Cleared {}.", ReplyJson::GetSymbolTableName (table)) } };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolHandlers::Enable
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SymbolHandlers::Enable (DebugSession & session, const DebugCommand & command, Reply & reply)
+{
+    SymbolTableId  table = SymbolTableId::User;
+    bool           isOn  = command.count != 0;
+
+
+
+    TryGetTable (command, table);
+    session.GetSymbols().SetEnabled (table, isOn);
+    reply.data = MessageData { { std::format ("{}: {}", ReplyJson::GetSymbolTableName (table), isOn ? "on" : "off") } };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolHandlers::Add
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SymbolHandlers::Add (DebugSession & session, const DebugCommand & command, Reply & reply)
+{
+    SymbolTableId  table = SymbolTableId::User;
+    SymbolData     data;
+
+
+
+    TryGetTable (command, table);
+    session.GetSymbols().Add (table, command.text, command.a1);
+    session.GetFiles().NoteAddedSymbol (table, command.text, command.a1);
+    data.symbols.push_back ({ command.text, command.a1, table });
+    reply.data = data;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolHandlers::Remove
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SymbolHandlers::Remove (DebugSession & session, const DebugCommand & command, Reply & reply)
+{
+    SymbolTableId  table = SymbolTableId::User;
+
+
+
+    TryGetTable (command, table);
+
+    if (!session.GetSymbols().TryRemove (table, command.text))
+    {
+        reply.SetError (CommandStatus::Error, "symbol not found",
+                        std::format ("{} is not in {}.", command.text, ReplyJson::GetSymbolTableName (table)));
+        return;
+    }
+
+    session.GetFiles().ForgetAddedSymbol (table, command.text);
+    reply.data = MessageData { { std::format ("Removed {} from {}.", command.text, ReplyJson::GetSymbolTableName (table)) } };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolHandlers::TryGetTable
+//
+//  The command's table; SYM alone and GSSquared's x carry none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SymbolHandlers::TryGetTable (const DebugCommand & command, SymbolTableId & table)
+{
+    return SymbolTable::TryGetTableId (command.symbolTable, table);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolHandlers::TryParseHex
+//
+//  Up to four hex digits, with or without $. A name made only of hex digits
+//  is read as an address, as AppleWin reads it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SymbolHandlers::TryParseHex (const std::string & text, Word & value)
+{
+    static constexpr size_t  kDigits = 4;
+    std::string              digits  = text.starts_with ('$') ? text.substr (1) : text;
+
+
+
+    if (digits.empty() || digits.size() > kDigits || digits.find_first_not_of ("0123456789ABCDEFabcdef") != std::string::npos)
+    {
+        return false;
+    }
+
+    value = (Word) std::stoul (digits, nullptr, 16);
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolHandlers::HasOffset
+//
+//  A comma after the file name, outside any quotes around it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SymbolHandlers::HasOffset (const std::string & text)
+{
+    size_t  comma     = text.rfind (',');
+    size_t  lastQuote = text.find_last_of ("\"'");
+
+
+
+    return comma != std::string::npos && (lastQuote == std::string::npos || comma > lastQuote);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolHandlers::TryGetFileName
+//
+//  "file" or file, then an optional ,offset in hex.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SymbolHandlers::TryGetFileName (const std::string & text, std::string & name, int & offset, std::string & error)
+{
+    std::string  trimmed = Trim (text);
+    size_t       comma   = trimmed.rfind (',');
+    Word         value   = 0;
+
+
+
+    offset = 0;
+
+    if (HasOffset (trimmed))
+    {
+        if (!TryParseHex (Trim (trimmed.substr (comma + 1)), value))
+        {
+            error = "The offset after the file name must be hex.";
+            return false;
+        }
+
+        offset  = value;
+        trimmed = Trim (trimmed.substr (0, comma));
+    }
+
+    if (trimmed.size() >= 2 && (trimmed.front() == '"' || trimmed.front() == '\'') && trimmed.back() == trimmed.front())
+    {
+        trimmed = trimmed.substr (1, trimmed.size() - 2);
+    }
+
+    if (trimmed.empty())
+    {
+        error = "Type the symbol file's name.";
+        return false;
+    }
+
+    name = trimmed;
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolHandlers::Trim
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string SymbolHandlers::Trim (const std::string & text)
+{
+    size_t  first = text.find_first_not_of (" \t\r\n");
+    size_t  last  = text.find_last_not_of  (" \t\r\n");
+
+
+
+    return (first == std::string::npos) ? std::string() : text.substr (first, last - first + 1);
+}

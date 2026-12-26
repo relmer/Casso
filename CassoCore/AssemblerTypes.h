@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Ca65Settings.h"
 #include "Dialect.h"
 
 
@@ -232,13 +233,29 @@ enum class DiagnosticKind
 //
 ////////////////////////////////////////////////////////////////////////////////
 
+//  Another place in the source that has to do with an error or a warning, such as
+//  a line of a macro.
+struct AssemblyNote
+{
+    int          lineNumber = 0;
+    int          column     = 0;
+    std::string  file;
+    std::string  message;
+};
+
+
+
+
+
 struct AssemblyError
 {
-    int             lineNumber;
+    int             lineNumber = 0;
     std::string     message;
     std::string     file;
-    int             column = 0;
-    DiagnosticKind  kind   = DiagnosticKind::SourceError;
+    int             column     = 0;
+    DiagnosticKind  kind       = DiagnosticKind::SourceError;
+
+    std::vector<AssemblyNote>  notes;
 };
 
 
@@ -261,11 +278,11 @@ struct AssemblyLine
     //  refers to does not stand alone, which is the whole point of splitting.
     static constexpr size_t  kSharedByEveryOutput = (size_t) -1;
 
-    int                lineNumber;
-    Word               address;
+    int                lineNumber        = 0;
+    Word               address           = 0;
     std::vector<Byte>  bytes;
     std::string        sourceText;
-    bool               hasAddress;
+    bool               hasAddress        = false;
     bool               isMacroExpansion  = false;
     bool               isConditionalSkip = false;
     Byte               cycleCounts       = 0;
@@ -311,6 +328,32 @@ struct SavePoint
 
 
 
+//  One source line: the file it is in and its 1-based number there. An empty
+//  file is the top-level input, as it is for diagnostics.
+struct SourceFrame
+{
+    std::string  file;
+    int          line = 0;
+};
+
+
+
+//  One run of bytes and every source line that produced it, outermost first.
+//  A line in the source proper or an included file has one position; a line a
+//  macro expansion produced has the invocation and then each body line down
+//  to the one that assembled the bytes.
+struct DebugLineRecord
+{
+    Word                      address     = 0;
+    size_t                    size        = 0;
+    size_t                    outputIndex = 0;
+    std::vector<SourceFrame>  positions;
+};
+
+
+
+
+
 // Scalars carry defaults so a plain `AssemblyResult r;` means "failed, nothing
 // assembled" rather than garbage. The containers default themselves; only the
 // PODs need saying. Matches AssemblyLine above and ExprResult.
@@ -328,9 +371,30 @@ struct AssemblyResult
     // a flat table cannot answer: two outputs may both begin at the same
     // address, and an index built by address over all of them collides.
     std::unordered_map<std::string, int>        symbolLines;
+
+    //  The symbols the assembler defined itself, so a caller listing "the
+    //  source's symbols" can leave them out. `IFDEF __65SC02__` needs them
+    //  defined, which puts them in the same table as the source's own and
+    //  makes them indistinguishable by kind: they are Set, and so is every
+    //  symbol a source assigns with `=`.
+    std::set<std::string>                       builtinSymbols;
+
+    //  Labels that are not the source's own top-level names: a local label,
+    //  stored under the scope it belongs to (`MAIN.BIGLOOP`), and a label a
+    //  macro expansion produced, stored under the per-invocation name that
+    //  keeps two invocations apart (`LP0022`).
+    //
+    //  Recorded where the names are MADE. Neither is recognizable afterwards:
+    //  the scope separator is a legal character in some dialects' labels, and a
+    //  source symbol may end in digits, so a listing that sorted them out by
+    //  spelling would drop real symbols on some sources and keep these on
+    //  others.
+    std::set<std::string>                       localSymbols;
+    std::set<std::string>                       macroSymbols;
     std::vector<AssemblyError>                  errors;
     std::vector<AssemblyError>                  warnings;
     std::vector<AssemblyLine>                   listing;
+    std::vector<std::string>                    listingRows;        // a listing that is already laid out; written as it is
     std::string                                 listingTitle;
 
     //  How many source lines pass 2 processed. Counted separately from
@@ -338,6 +402,20 @@ struct AssemblyResult
     //  its size is zero on an ordinary assembly and says nothing about the
     //  work done.
     size_t                                      linesAssembled = 0;
+
+    //  For a ca65 object file: the address of the first byte of each segment
+    //  that starts under .org. The object file format has no field for it.
+    std::map<std::string, uint32_t>             segmentOrigins;
+
+    //  Which source lines produced which bytes, for a debug file. Recorded on
+    //  every assembly, listing or not: a line that emitted no bytes has none.
+    std::vector<DebugLineRecord>                debugLines;
+
+    //  The text of every source file assembled, by the name its positions use:
+    //  empty for the top-level input, the include's name as written otherwise.
+    //  A debug file hashes these, so the key matches what was assembled rather
+    //  than what is on disk by the time it is written.
+    std::map<std::string, std::string>          sourceTexts;
 
     //  What the assembly's object should be called, once the caller's answer
     //  and the source's have been reconciled. Empty when neither named one.
@@ -355,6 +433,13 @@ struct AssemblyResult
     //  these, so there is no separate single-output path for a caller to keep in
     //  step with the several-output one.
     std::vector<SavePoint>                      savePoints;
+
+    //  For ca65 source: the main source and each file it includes, once for
+    //  each time. A macro package inside Casso is not here.
+    std::vector<std::string>                    sourceFiles;
+
+    //  Text from ca65's .out, for the caller to print.
+    std::vector<std::string>                    messages;
 
     //  Whether the SOURCE selected the wider instruction set, through a dialect
     //  that has a directive for it. Reported because nothing outside the source
@@ -404,6 +489,9 @@ struct AssemblerOptions
     FileReader                                * fileReader        = nullptr;
     std::string                                 baseDir;
 
+    // The load address, for a dialect where the source does not have to set one.
+    std::optional<Word>                         startAddress;
+
     // What the CALLER wants the object called, which beats anything the source
     // names. Empty means the caller has no opinion and a dialect whose source
     // can name its own output gets to.
@@ -424,6 +512,8 @@ struct AssemblerOptions
     bool                                        quiet             = false;   // -q flag
     bool                                        disableOpt        = false;   // -n flag
     std::unordered_map<std::string, int32_t>    predefinedSymbols;   // -d flag
+    std::vector<std::string>                    includeFolders;      // -I flag
+    Ca65Settings                                ca65;
 
     // Which prefix the invocation used for its flags, so a diagnostic that
     // tells the user to pass one uses their prefix. The assembler has no
@@ -605,20 +695,30 @@ struct FileReadResult
 {
     //  False until a read says otherwise: a caller that checks this before
     //  the reader has run must see failure, not whatever was on the stack.
-    bool        success = false;
+    bool        success  = false;
     std::string contents;
     std::string error;
+    uint32_t    size     = 0;    // of the file, before any line endings are translated
+    uint32_t    modified = 0;    // seconds since the start of 1970
 };
 
 class FileReader
 {
 public:
-    virtual ~FileReader () = default;
-    virtual FileReadResult ReadFile (const std::string & filename, const std::string & baseDir) = 0;
+    virtual                 ~FileReader () = default;
+    virtual FileReadResult  ReadFile    (const std::string & filename, const std::string & baseDir) = 0;
+
+    //  For a file whose bytes go into the output as they are. A reader that
+    //  does not translate line endings has nothing to override.
+    virtual FileReadResult ReadBinaryFile (const std::string & filename, const std::string & baseDir) { return ReadFile (filename, baseDir); }
 };
 
 class DefaultFileReader : public FileReader
 {
 public:
-    FileReadResult ReadFile (const std::string & filename, const std::string & baseDir) override;
+    FileReadResult ReadFile       (const std::string & filename, const std::string & baseDir) override;
+    FileReadResult ReadBinaryFile (const std::string & filename, const std::string & baseDir) override;
+
+    //  Sets the size and the time. Both are zero for a file that is not there.
+    static void    ReadFileFacts  (const std::string & path, uint32_t & size, uint32_t & modified);
 };

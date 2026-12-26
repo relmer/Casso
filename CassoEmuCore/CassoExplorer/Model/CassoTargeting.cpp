@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Model/CassoTargeting.h"
+#include "Core/MachineConfig.h"
 
 
 

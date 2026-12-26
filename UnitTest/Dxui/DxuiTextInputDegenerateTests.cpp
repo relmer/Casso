@@ -121,4 +121,65 @@ public:
         Assert::IsTrue (sawPlaceholder);
         AssertNoNegativeExtents (text);
     }
+
+    // Controls laid over the field's right end have the inset to themselves.
+    TEST_METHOD (RightInset_PlaceholderAndClipEndShortOfIt)
+    {
+        DxuiTextInput          input;
+        MockDxuiPainter        painter;
+        MockDxuiTextRenderer   text;
+        bool                   sawPlaceholder = false;
+        bool                   sawClip        = false;
+
+        input.SetRect (MakeRect (0, 0, 200, 38));
+        input.SetPlaceholder (L"Search");
+        input.SetRightInsetPx (72.0f);
+
+        input.Paint (painter, text);
+
+        for (const RecordedTextCall & call : text.Calls())
+        {
+            if (call.kind == RecordedTextKind::DrawString && call.text == L"Search")
+            {
+                sawPlaceholder = true;
+                Assert::IsTrue (call.x + call.width <= 128.0f, L"the placeholder runs into the inset");
+            }
+
+            if (call.kind == RecordedTextKind::PushClipRect)
+            {
+                sawClip = true;
+                Assert::IsTrue (call.x + call.width <= 128.0f, L"the text's clip runs into the inset");
+            }
+        }
+
+        Assert::IsTrue (sawPlaceholder);
+        Assert::IsTrue (sawClip);
+    }
+
+
+    TEST_METHOD (Selection_IsDrawnOnlyWithTheFocus)
+    {
+        DxuiTextInput          input;
+        MockDxuiPainter        painter;
+        MockDxuiTextRenderer   focused;
+        MockDxuiTextRenderer   unfocused;
+
+        auto  countFills = [] (const MockDxuiTextRenderer & text)
+        {
+            return std::count_if (text.Calls().begin(), text.Calls().end(),
+                                  [] (const RecordedTextCall & call) { return call.kind == RecordedTextKind::FillRect; });
+        };
+
+        input.SetRect       (MakeRect (0, 0, 200, 38));
+        input.SetText       (L"18");
+        input.SetFocused    (true);
+        input.InvokeCommand (DxuiStandardCommand::SelectAll);
+        input.Paint         (painter, focused);
+
+        input.SetFocused    (false);
+        input.Paint         (painter, unfocused);
+
+        Assert::IsTrue (countFills (focused) > countFills (unfocused));
+        Assert::IsTrue (countFills (unfocused) == 0);
+    }
 };

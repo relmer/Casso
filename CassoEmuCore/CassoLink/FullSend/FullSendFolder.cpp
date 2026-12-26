@@ -13,6 +13,7 @@
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
 #include "Machines/Apple2/Common/WozLoader.h"
+#include "Machines/Apple2/Common/SectorDecodeReport.h"
 
 
 
@@ -90,7 +91,9 @@ Error:
 //  The manifest as it is in the folder now, read again under the folder's lock
 //  before a disk is checked or sent. Two Apples can send to one folder at once,
 //  and numbering a disk and recognizing a repeat both use the rows the other
-//  session added since.
+//  session added since. With no manifest there now, as after Casso Explorer
+//  deletes the last image listed in it, there are no rows, so the next write
+//  doesn't add that image's row again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -101,6 +104,11 @@ HRESULT FullSendFolder::Reload()
     bool         exists = m_fileIo.Exists (path);
 
 
+
+    if (!exists)
+    {
+        m_manifest = FullSendManifest();
+    }
 
     BAIL_OUT_IF (!exists, S_OK);
 

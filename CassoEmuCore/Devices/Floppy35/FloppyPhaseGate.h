@@ -28,6 +28,9 @@ public:
     //  The phases the drive gets for the port's `phases`.
     Phases  Filter  (const Phases & phases);
 
+    //  The phases ignored until they go off, for the port's saved state.
+    const Phases  & GetIgnored () const { return m_ignored; }
+
 private:
     Phases  m_ignored = {};
 };

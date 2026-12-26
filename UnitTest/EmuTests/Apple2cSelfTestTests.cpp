@@ -45,10 +45,8 @@ public:
         keyboard->HoldAppleKeysThroughReset (true, true);
         machine.SoftReset();
 
-        ran = GuestRun::RunUntil (machine, [&machine, keyboard] ()
+        ran = GuestRun::RunUntil (machine, [&machine] ()
         {
-            keyboard->TickResetHold (kTick);
-
             return GuestRun::IsOnScreen (machine, "System OK");
         }, kTestCap, L"the self-test passes", kTick);
 

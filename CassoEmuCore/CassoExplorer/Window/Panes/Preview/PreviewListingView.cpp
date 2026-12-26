@@ -48,6 +48,7 @@ void PreviewListingView::Create()
 
 
     list->SetAccessibleName (L"Preview");
+    list->SetGdiTextMetrics (true);
     m_list = list;
 
     m_context.window.SetMouseHandler (m_list, [this] (const DxuiMouseEvent & ev) { return HandleListMouse (ev); });

@@ -379,21 +379,6 @@ int CassoExplorerLinkChoices::GetSoundIndex (const std::vector<AudioDeviceChoice
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CassoExplorerLinkChoices::GetAddressPlaceholder
-//
-////////////////////////////////////////////////////////////////////////////////
-
-const wchar_t * CassoExplorerLinkChoices::GetAddressPlaceholder (LinkTransport transport)
-{
-    return (transport == LinkTransport::Uthernet || transport == LinkTransport::Udp) ? L"Any, or 192.168.1.50" : L"192.168.1.5";
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  CassoExplorerLinkChoices::SplitAddress
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -437,78 +422,16 @@ std::wstring CassoExplorerLinkChoices::JoinAddress (const std::wstring & host, c
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CassoExplorerLinkChoices::ValidateAddress
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring CassoExplorerLinkChoices::ValidateAddress (const std::wstring & address)
-{
-    std::wstring  error;
-    size_t        colon = address.rfind (L':');
-    int           port  = 0;
-    bool          valid = colon != std::wstring::npos
-                       && colon > 0
-                       && colon + 1 < address.size()
-                       && address.find_first_not_of (L"0123456789", colon + 1) == std::wstring::npos
-                       && (port = _wtoi (address.c_str() + colon + 1)) >= 1 && port <= 65535;
-
-
-
-    if (!address.empty() && !valid)
-    {
-        error = L"Enter a host and a port, such as 192.168.1.5:6502.";
-    }
-
-    return error;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  CassoExplorerLinkChoices::ValidateAddressFor
-//
-//  The card's own address is set into its chip, so it is an IPv4 address,
-//  not a name.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring CassoExplorerLinkChoices::ValidateAddressFor (LinkTransport transport, const std::wstring & text)
-{
-    std::wstring       error = ValidateAddress (text);
-    CassoLinkSettings  settings;
-    LinkNetworkConfig  network;
-    HRESULT            hr    = S_OK;
-
-
-
-    if (error.empty() && !text.empty() && (transport == LinkTransport::Uthernet || transport == LinkTransport::Udp))
-    {
-        settings.transport = transport;
-        settings.address   = TextEncoding::WideToNarrow (text);
-
-        hr    = CassoLinkShimBuilder::MakeNetworkConfig (settings, {}, network);
-        error = FAILED (hr) ? std::wstring (L"Enter the card's IPv4 address and a port, such as 192.168.1.50:6502.") : std::wstring();
-    }
-
-    return error;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  CassoExplorerLinkChoices::ValidateHostAndPort
+//
+//  A network card's address is set into its chip, so it is an IPv4 address,
+//  not a host name.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring CassoExplorerLinkChoices::ValidateHostAndPort (LinkTransport transport, const std::wstring & host, const std::wstring & port)
 {
-    bool               card    = transport == LinkTransport::Uthernet || transport == LinkTransport::Udp;
+    bool               card    = IsNetworkCard (transport);
     bool               digits  = !port.empty() && port.size() <= 5 && port.find_first_not_of (L"0123456789") == std::wstring::npos;
     int                number  = digits ? _wtoi (port.c_str()) : 0;
     std::wstring       error;
@@ -530,7 +453,7 @@ std::wstring CassoExplorerLinkChoices::ValidateHostAndPort (LinkTransport transp
     {
         error = card ? L"Enter the card's address, or clear the port for any card." : L"Enter a host, such as 192.168.1.5.";
     }
-    else if (card && !host.empty() && !port.empty())
+    else if (card && !host.empty())
     {
         settings.transport = transport;
         settings.address   = TextEncoding::WideToNarrow (JoinAddress (host, port));
@@ -657,7 +580,7 @@ void CassoExplorerLinkPanel::Init (const Children & children)
     for (IDxuiControl * control : std::initializer_list<IDxuiControl *> {
              children.transportLabel, children.transport, children.note,
              children.portLabel, children.port, children.portNote,
-             children.addressLabel, children.address, children.netPortLabel, children.netPort, children.addressError,
+             children.addressLabel, children.address, children.cardAddress, children.netPortLabel, children.netPort, children.addressError,
              children.bootstrapNote, children.bootstrapLabel, children.bootstrap,
              children.speedLabel, children.speed,
              children.handshakeLabel, children.handshakeTip, children.handshake, children.columnsLabel, children.columns, children.verifyLabel, children.verify,
@@ -753,6 +676,7 @@ int CassoExplorerLinkPanel::ArrangeRows (const RECT & bounds, const DxuiDpiScale
     y = PlaceRow  (bounds, y, m_kids.portLabel,      m_kids.port,      nullptr,             scaler, place);
     y = PlaceNote (bounds, y, m_kids.portNote,                                              scaler, place);
     y = PlaceRow  (bounds, y, m_kids.addressLabel,   m_kids.address,   m_kids.addressError, scaler, place, nullptr, m_kids.netPort, m_kids.netPortLabel);
+    y = PlaceRow  (bounds, y, m_kids.addressLabel,   m_kids.cardAddress, m_kids.addressError, scaler, place, nullptr, m_kids.netPort, m_kids.netPortLabel);
     y = PlaceNote (bounds, y, m_kids.bootstrapNote,                                         scaler, place);
     y = PlaceRow  (bounds, y, m_kids.bootstrapLabel, m_kids.bootstrap, nullptr,             scaler, place);
     y = PlaceRow  (bounds, y, m_kids.speedLabel,     m_kids.speed,     nullptr,             scaler, place);
@@ -966,7 +890,7 @@ int CassoExplorerLinkPanel::GetNoteHeightPx (const DxuiLabel & note, int widthPx
 
 bool CassoExplorerLinkPanel::OnMouse (const DxuiMouseEvent & ev)
 {
-    IDxuiControl *  fields[] = { m_kids.transport, m_kids.port, m_kids.speed, m_kids.bootstrap, m_kids.address, m_kids.netPort, m_kids.handshake, m_kids.columns, m_kids.verify,
+    IDxuiControl *  fields[] = { m_kids.transport, m_kids.port, m_kids.speed, m_kids.bootstrap, m_kids.address, m_kids.cardAddress, m_kids.netPort, m_kids.handshake, m_kids.columns, m_kids.verify,
                                  m_kids.folder, m_kids.browse, m_kids.output, m_kids.input, m_kids.drive1, m_kids.browse1, m_kids.drive2, m_kids.browse2,
                                  m_kids.handshakeTip };
     bool            press    = ev.kind == DxuiMouseEventKind::Down;
@@ -1061,7 +985,7 @@ void CassoExplorerLinkDialog::OnCreate()
     m_handshakeTip.SetText      (Choices::kHandshakeTip);
     m_handshakeTip.SetPopupHost (GetPopupHost());
 
-    for (DxuiTextInput * input : { &m_address, &m_netPort, &m_folder, &m_drive1, &m_drive2 })
+    for (DxuiTextInput * input : { &m_address, static_cast<DxuiTextInput *> (&m_cardAddress), &m_netPort, &m_folder, &m_drive1, &m_drive2 })
     {
         input->SetTheme        (m_theme);
         input->SetHwnd         (GetHwnd());
@@ -1077,7 +1001,12 @@ void CassoExplorerLinkDialog::OnCreate()
     m_address.SetPlaceholderItalic (true);
     m_netPort.SetPlaceholderItalic (true);
 
-    m_address.SetText        (host);
+    m_address.SetPlaceholder        (L"192.168.1.5");
+    m_address.SetText               (host);
+    m_cardAddress.SetText           (host);
+    m_cardAddress.SetOnFocusChanged ([this] (bool) { ShowErrors(); });
+    m_cardAddress.SetOnPortPasted   ([this] (const std::wstring & pasted) { m_netPort.SetText (pasted); Revalidate(); });
+
     m_netPort.SetText        (port);
     m_netPort.SetMaxLength   (5);
     m_netPort.SetPlaceholder (Choices::kDefaultNetPort);
@@ -1142,6 +1071,7 @@ void CassoExplorerLinkDialog::OnCreate()
     kids.portNote       = &m_portNote;
     kids.addressLabel   = &m_addressLabel;
     kids.address        = &m_address;
+    kids.cardAddress    = &m_cardAddress;
     kids.netPortLabel   = &m_netPortLabel;
     kids.netPort        = &m_netPort;
     kids.addressError   = &m_addressError;
@@ -1192,16 +1122,20 @@ void CassoExplorerLinkDialog::OnCreate()
         EndDialog (IDOK);
     });
 
+    //  An address only partly typed has no error displayed until focus
+    //  moves out of its box.
     m_validator.AddField ([this]()
     {
-        return Choices::ValidateHostAndPort (Choices::GetTransport (m_transport.GetSelectedIndex()), m_address.GetText(), m_netPort.GetText());
+        bool  typing = m_cardAddress.IsVisible() && m_cardAddress.IsFocused() && !m_cardAddress.IsComplete();
+
+        return typing ? std::wstring() : ValidateAddress();
     }, &m_addressError);
 
     //  A required row left empty disables Add with no error displayed,
     //  so a form just opened has none.
     m_validator.AddField ([this]()
     {
-        return Choices::IsComplete (MakeChosen()) ? std::wstring() : std::wstring (L"incomplete");
+        return (Choices::IsComplete (MakeChosen()) && ValidateAddress().empty()) ? std::wstring() : std::wstring (L"incomplete");
     }, nullptr);
 
     m_validator.AddField ([this]()
@@ -1232,9 +1166,10 @@ CassoExplorerLinkDialog::Outcome CassoExplorerLinkDialog::Ask (HWND owner, const
                                                                const std::vector<std::wstring> & otherNames, const std::vector<std::wstring> & comPorts,
                                                                bool adding, BrowseFn browse, BrowseImageFn browseImage)
 {
-    HRESULT                   hr     = S_OK;
-    CassoExplorerLinkDialog   dialog;
-    DxuiWindow::CreateParams  params;
+    HRESULT                                   hr          = S_OK;
+    std::unique_ptr<CassoExplorerLinkDialog>  dialogOwner = std::make_unique<CassoExplorerLinkDialog>();   // heap: the controls overflow the frame (C6262)
+    CassoExplorerLinkDialog                 & dialog      = *dialogOwner;
+    DxuiWindow::CreateParams                  params;
 
 
 
@@ -1281,7 +1216,7 @@ CassoExplorerLinkDialog::Outcome CassoExplorerLinkDialog::Ask (HWND owner, const
 CassoLinkSettings CassoExplorerLinkDialog::MakeChosen() const
 {
     CassoLinkSettings  settings = CassoExplorerLinkChoices::MakeSettings (m_transport.GetSelectedIndex(), m_comPorts, m_port.GetSelectedIndex(),
-                                                   CassoExplorerLinkChoices::JoinAddress (m_address.GetText(), m_netPort.GetText()),
+                                                   CassoExplorerLinkChoices::JoinAddress (GetHost(), m_netPort.GetText()),
                                                    m_speed.GetSelectedIndex(), m_bootstrap.GetSelectedIndex(), m_handshake.IsChecked(),
                                                    m_folder.GetText());
 
@@ -1316,30 +1251,77 @@ CassoLinkSettings CassoExplorerLinkDialog::MakeChosen() const
 
 void CassoExplorerLinkDialog::Revalidate()
 {
-    bool  valid = false;
-
-
-
     ShowTransportRows();
+    ShowErrors();
 
-    valid = m_validator.Revalidate();
+    //  The Tab order is sorted by position, so the rows are placed before
+    //  it is rebuilt to include the rows visible now.
+    if (m_body != nullptr && GetHwnd() != nullptr)
+    {
+        RefreshFocusOrder (&m_transport);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerLinkDialog::ShowErrors
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoExplorerLinkDialog::ShowErrors()
+{
+    bool  valid = m_validator.Revalidate();
+
+
+
     IGNORE_RETURN_VALUE (valid, true);
 
     FitToContent();
 
-    //  The Tab order is sorted by position, so the rows are placed before
-    //  it is rebuilt to include the rows visible now.
     if (m_body != nullptr)
     {
         m_body->Relayout();
-
-        if (GetHwnd() != nullptr)
-        {
-            RefreshFocusOrder (&m_transport);
-        }
     }
 
     Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerLinkDialog::GetHost
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring CassoExplorerLinkDialog::GetHost() const
+{
+    using Choices = CassoExplorerLinkChoices;
+
+    return Choices::IsNetworkCard (Choices::GetTransport (m_transport.GetSelectedIndex())) ? m_cardAddress.GetText() : m_address.GetText();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerLinkDialog::ValidateAddress
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring CassoExplorerLinkDialog::ValidateAddress() const
+{
+    using Choices = CassoExplorerLinkChoices;
+
+    return Choices::ValidateHostAndPort (Choices::GetTransport (m_transport.GetSelectedIndex()), GetHost(), m_netPort.GetText());
 }
 
 
@@ -1352,7 +1334,8 @@ void CassoExplorerLinkDialog::Revalidate()
 //
 //  Only the chosen transport's rows are visible. A change of
 //  transport lists the port drop-down's choices for the new one, keeping
-//  the port chosen.
+//  the port chosen, and copies the address between a network card's box and
+//  the other transports'.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1362,8 +1345,19 @@ void CassoExplorerLinkDialog::ShowTransportRows()
 
     LinkTransport  transport = Choices::GetTransport (m_transport.GetSelectedIndex());
     int            port      = m_port.GetSelectedIndex();
+    bool           card      = Choices::IsNetworkCard (transport);
+    bool           wasCard   = Choices::IsNetworkCard (m_shownTransport);
 
 
+
+    if (card && !wasCard)
+    {
+        m_cardAddress.SetText (m_address.GetText());
+    }
+    else if (wasCard && !card && m_cardAddress.IsComplete())
+    {
+        m_address.SetText (m_cardAddress.GetText());
+    }
 
     if (transport != m_shownTransport)
     {
@@ -1376,13 +1370,13 @@ void CassoExplorerLinkDialog::ShowTransportRows()
 
     m_note.SetText              (Choices::GetNote (transport));
     m_portLabel.SetText         (transport == LinkTransport::AdtProServer ? L"Line:" : L"COM port:");
-    m_address.SetPlaceholder    (Choices::GetAddressPlaceholder (transport));
 
     m_portLabel.SetVisible      (Choices::UsesPort (transport));
     m_port.SetVisible           (Choices::UsesPort (transport));
     m_portNote.SetVisible       (transport == LinkTransport::Serial);
     m_addressLabel.SetVisible   (Choices::UsesAddress (transport, port));
-    m_address.SetVisible        (Choices::UsesAddress (transport, port));
+    m_address.SetVisible        (Choices::UsesAddress (transport, port) && !card);
+    m_cardAddress.SetVisible    (card);
     m_netPortLabel.SetVisible   (Choices::UsesAddress (transport, port));
     m_netPort.SetVisible        (Choices::UsesAddress (transport, port));
     m_addressError.SetVisible   (Choices::UsesAddress (transport, port));

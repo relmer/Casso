@@ -35,11 +35,11 @@ struct ProgramLine
         AssertSucceeded (LinkProgram::GetProgramSymbols (LinkChip::Acia, symbols));
         AssertSucceeded (rig.host->SetSpeed (kFastControl));
 
-        rig.machine.RunCycles (kSettleCycles);
+        rig.machine.GetRunner().RunCycles (kSettleCycles);
         TakePackets();
     }
 
-    void  Run (uint64_t cycles) { rig.machine.RunCycles (cycles); }
+    void  Run (uint64_t cycles) { rig.machine.GetRunner().RunCycles (cycles); }
 
     //  Bytes as they are, for the reserved ones and for damaged packets.
     void  SendRaw (const std::vector<Byte> & bytes)
@@ -158,7 +158,7 @@ struct ProgramLine
 
     Word  PeekWord (const char * symbol) { return (Word) (Peek (symbol) | (Peek (symbol, 1) << 8)); }
 
-    bool  IsMotorOn() { return rig.machine.GetRefs().diskController->IsMotorOn(); }
+    bool  IsMotorOn() { return rig.machine.GetRefs().diskController->GetLines().IsMotorOn(); }
 
     //  A Full Send's screen, with one row.
     void  StartFullSend()

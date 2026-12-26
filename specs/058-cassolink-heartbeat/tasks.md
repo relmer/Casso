@@ -98,7 +98,7 @@
 - [x] T046 [US1] Compare with `$DF` in `pollcancel`, drop other bytes, and end `dowaitkey` on a resync or a packet start, in `CassoEmuCore/CassoLink/Apple/Program.s` (FR-010)
 - [x] T047 [US1] Use the new reader in the modules that read packets: `CassoEmuCore/CassoLink/Apple/Modules/Block.s` (with its wait for a disk), `RawWrite.s`, and `ThirteenSector.s`. Remove their `p_getbtq` and `p_drain` calls, and check `Capture.s` and `Sider.s` for the same (FR-003)
 - [x] T048 [US1] Write the same reader, silence, Ready, Hello, Idle, and Cancel rules in `CassoEmuCore/CassoLink/Apple/SosInterp.s` (R7)
-- [x] T049 [US1] Raise `LinkProgram::kProgramVersion` from 126 to 129 in `CassoEmuCore/CassoLink/LinkProgram.h`, as master has used 127 and 128. `LinkProgram::kShimVersion` is 14 (FR-012)
+- [x] T049 [US1] Raise `LinkProgram::kProgramVersion` from 126 to 130 in `CassoEmuCore/CassoLink/LinkProgram.h`, as master has used 127 and 128, and `Debugger` 129. `LinkProgram::kShimVersion` is 14 (FR-012)
 - [x] T050 [US1] Run `TheProgram_EndsBelowItsPageBuffer`, `ModuleFitTests`, and `LinkProgramTests` again, and update `CassoEmuCore/CassoLink/Apple/MemoryMap.md` for any address that moved
 
 ### Scenarios
@@ -117,7 +117,7 @@
 
 **Independent test**: boot a disk from a released Casso, connect, and read a disk.
 
-- [x] T056 [P] [US4] Add tests for the version check in `UnitTest/CassoLink/CassoLinkHostTests.cpp`: a timed Ready from version 126 or earlier gets the new program and no heartbeat, escape, or resync before version 129's Ready (FR-013)
+- [x] T056 [P] [US4] Add tests for the version check in `UnitTest/CassoLink/CassoLinkHostTests.cpp`: a timed Ready from version 126 or earlier gets the new program and no heartbeat, escape, or resync before version 130's Ready (FR-013)
 - [x] T057 [US4] Load the program on a Ready of another version, from the shim or a timed program, and send Hello after Load program, in `CassoEmuCore/CassoLink/CassoLinkHostProgram.cpp` and `CassoEmuCore/CassoLink/Session/CassoLinkConnector.cpp` (FR-013)
 - [x] T058 [US4] Add a scenario to `ScenarioTests/CassoLinkSuperSerialTests.cpp`: boot a CassoLink disk saved by the released Casso, and `UnitTest/Fixtures/CassoLink/link-shim11-19200.dsk`, connect, and read a disk (SC-005)
 - [x] T059 [US4] Add a scenario to `ScenarioTests/CassoLinkSessionScenarioTests.cpp`: a version 126 program running on the Apple is replaced on connect (FR-013)

@@ -195,3 +195,192 @@ uint64_t DiskBayTable::TakeNextMediaId()
 
 
 
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NotifyMediaChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskBayTable::NotifyMediaChanged() const
+{
+    if (m_mediaChangeListener && !m_isReplaying)
+    {
+        m_mediaChangeListener();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskBayTable::FindBay
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiskBay * DiskBayTable::FindBay (int slot, int drive, uint64_t imageId)
+{
+    DiskBay  & bay = m_bays[slot][drive];
+
+
+
+    if (bay.mounted && bay.image != nullptr && bay.image->GetImageId() == imageId)
+    {
+        return &bay;
+    }
+
+    return nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskBayTable::FindImage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiskBay * DiskBayTable::FindImage (uint64_t imageId)
+{
+    DiskBay  * found = nullptr;
+    int        slot  = 0;
+    int        drive = 0;
+
+
+
+    for (slot = 0; slot < kSlotCount && found == nullptr; slot++)
+    {
+        for (drive = 0; drive < kDriveCount && found == nullptr; drive++)
+        {
+            found = FindBay (slot, drive, imageId);
+        }
+    }
+
+    return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskBayTable::SetUserWriteProtectFlag
+//
+//  The user's write-protect setting on the mounted image. Nothing is saved:
+//  unsaved writes remain in the image when the setting turns on.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskBayTable::SetUserWriteProtectFlag (int slot, int drive, bool isProtected)
+{
+    if (IsValidBay (slot, drive) && m_bays[slot][drive].image != nullptr)
+    {
+        m_bays[slot][drive].image->SetUserWriteProtected (isProtected);
+        MarkStatusChanged();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskBayTable::SetFileWriteProtect
+//
+//  The backing file's read-only and permission state on the mounted image.
+//  Returns whether the state is a new one. The guest's next write goes to the
+//  disk or not by it, so reverse execution needs a new state in its history as
+//  a media change.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskBayTable::SetFileWriteProtect (int slot, int drive, bool isReadOnly, bool hasNoPermission)
+{
+    WriteProtectInfo  before;
+    bool              hasImage = IsValidBay (slot, drive) && m_bays[slot][drive].image != nullptr;
+    bool              isNew    = false;
+
+
+
+    if (hasImage)
+    {
+        before = m_bays[slot][drive].image->GetWriteProtectInfo();
+        isNew  = before.readOnlyFile != isReadOnly || before.noPermission != hasNoPermission;
+
+        m_bays[slot][drive].image->SetFileWriteProtect (isReadOnly, hasNoPermission);
+        MarkStatusChanged();
+    }
+
+    return isNew;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskBayTable::GetMountedImageId
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t DiskBayTable::GetMountedImageId (int slot, int drive) const
+{
+    uint64_t  imageId = 0;
+
+
+
+    if (IsValidBay (slot, drive))
+    {
+        const DiskBay  & bay = m_bays[slot][drive];
+
+        if (bay.mounted && bay.image != nullptr)
+        {
+            imageId = bay.image->GetImageId();
+        }
+    }
+
+    return imageId;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskBayTable::SetDriveAttached
+//
+//  A drive's connector on a card, or the //c's disk port, with or without a
+//  drive on it. Mounts read the flags on the CPU thread and the shell writes
+//  them, so they are atomic.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskBayTable::SetDriveAttached (int slot, int drive, bool attached)
+{
+    if (IsValidBay (slot, drive))
+    {
+        m_detached[(size_t) slot][(size_t) drive] = !attached;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskBayTable::IsDriveAttached
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskBayTable::IsDriveAttached (int slot, int drive) const
+{
+    return !IsValidBay (slot, drive) || !m_detached[(size_t) slot][(size_t) drive];
+}

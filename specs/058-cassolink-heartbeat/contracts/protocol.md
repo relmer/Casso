@@ -1,4 +1,4 @@
-# Contract: CassoLink Stream Rules, Program Version 129
+# Contract: CassoLink Stream Rules, Program Version 130
 
 These rules apply between the PC and the program on a serial, W5100, or network
 link, and to the SOS interpreter. The cassette link is excluded (see "Cassette
@@ -273,7 +273,7 @@ block request or a new connection ends them.
 
 ## Versions
 
-`LinkProgram::kProgramVersion` goes up from 126 to 129, as master has used 127
-and 128 for programs without these rules. `LinkProgram::kStreamRulesVersion` is
-129 as well. The version is the `PROGVER` of every build and of the SOS
+`LinkProgram::kProgramVersion` goes up from 126 to 130, as master has used 127
+and 128, and `Debugger` 129, for programs without these rules.
+`LinkProgram::kStreamRulesVersion` is 130 as well. The version is the `PROGVER` of every build and of the SOS
 interpreter. `LinkProgram::kShimVersion` stays at 14.

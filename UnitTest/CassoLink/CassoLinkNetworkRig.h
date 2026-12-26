@@ -66,7 +66,7 @@ struct NetworkRigBase
 
         while (!done() && spent < kWaitCycles)
         {
-            machine->RunCycles (kStepCycles);
+            machine->GetRunner().RunCycles (kStepCycles);
             spent += kStepCycles;
         }
 
@@ -163,7 +163,7 @@ struct CassoLinkNetworkRig : NetworkRigBase
 {
     enum class Chip { Cs8900a, Lan91c96 };
 
-    FakeNetworkPeer                    peer { LinkNetworkConfig().mac, LinkNetworkConfig().port };
+    FakeNetworkPeer                    peer { LinkNetworkConfig().port };
     std::unique_ptr<FakeNetworkCard>   card;
     std::shared_ptr<SteppedByteStream> stream;
 
@@ -203,19 +203,40 @@ struct CassoLinkNetworkRig : NetworkRigBase
     }
 
 
+    //  A //e booted from the universal boot disk built from `options`, with
+    //  the DOS 3.3 fixture in drive 2. The PC connects at peer.Connect, and
+    //  there is no host.
+    CassoLinkNetworkRig (Chip chip, const LinkShimOptions & options)
+    {
+        std::vector<Byte>  boot;
+
+
+
+        machine = std::make_unique<TestMachine> ("Apple2e", [] (MachineConfig & config)
+        {
+            std::erase_if (config.slots, [] (const SlotConfig & slot) { return slot.slot == kSlot || slot.slot == 7 || slot.device == kpszSuperSerialCardDevice; });
+        });
+
+        AssertSucceeded (LinkProgram::BuildUniversalBootDisk (options, boot));
+
+        BlockLinkRig::AttachVideoTiming (*machine);
+        machine->PowerCycle();
+        AddCard (chip);
+        peer.SetHold (true);
+
+        AssertSucceeded (machine->GetDiskStore().MountFromBytes (6, 0, "", DiskFormat::Dsk, boot));
+        MountDosInDrive2();
+    }
+
+
     ~CassoLinkNetworkRig()
     {
         machine->GetMemoryBus().RemoveDevice (card.get());
     }
 
 
-    void  Start (Chip chip, bool dhcp)
+    void  AddCard (Chip chip)
     {
-        std::vector<Byte>  payload;
-        LinkShimOptions    options;
-
-
-
         if (chip == Chip::Cs8900a)
         {
             card = std::make_unique<FakeCs8900a> (kSlot, peer);
@@ -226,6 +247,17 @@ struct CassoLinkNetworkRig : NetworkRigBase
         }
 
         machine->GetMemoryBus().AddDevice (card.get());
+    }
+
+
+    void  Start (Chip chip, bool dhcp)
+    {
+        std::vector<Byte>  payload;
+        LinkShimOptions    options;
+
+
+
+        AddCard (chip);
 
         network.address = dhcp ? std::array<Byte, 4> {} : FakeNetworkPeer::kAppleIp;
         options.network = network;

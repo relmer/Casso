@@ -1,4 +1,6 @@
 #include "Pch.h"
+#include "AssetBootstrap.h"
+#include "CassoExplorer/Model/KnownFolderStore.h"
 
 #include "Shell/EmulatorShell.h"
 #include "Shell/Components/ShellDrivePickers.h"
@@ -29,7 +31,42 @@
 #include "Seams/IHostDialogs.h"
 #include "Ui/Dialogs/DialogDefinition.h"
 #include "Ui/Settings/SettingsPanelState.h"
+#include "Ui/Debugger/DroppedFiles.h"
+#include "Core/TextEncoding.h"
+#include "Debugger/Basic/ApplesoftProgram.h"
+#include "Debugger/DebugMemoryView.h"
 #include "resource.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::GetDropAction
+//
+//  A file dropped on a drive mounts there and one dropped on the recorder is
+//  inserted into it, when DriveImageRule passes the image for that drive.
+//  A BASIC program loads wherever it is dropped except on the recorder; on
+//  the rest of the window, a disk or a tape is ignored, so a drop that misses
+//  a drive mounts nothing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+EmulatorShell::DropAction EmulatorShell::GetDropAction (int tag, const std::wstring & path)
+{
+    if (tag == ShellTapeDeck::kTapeDropTag)
+    {
+        return TapeImageLoader::IsTapeFileExtension (path) ? DropAction::InsertTape : DropAction::None;
+    }
+
+    if (tag != kScreenDropTag && ImageClassifier::IsImageExtension (fs::path (path).extension().wstring()))
+    {
+        return DropAction::MountDisk;
+    }
+
+    return DroppedFiles::IsBasicProgramFile (path) ? DropAction::LoadBasic : DropAction::None;
+}
 
 
 
@@ -39,27 +76,155 @@
 //
 //  EmulatorShell::OnFileDropped
 //
-//  A file dropped on a drive mounts there and one dropped on the recorder is
-//  inserted into it, when DriveImageRule passes the image for that drive.
-//  Any other drop does nothing: no mount, no eject and no message, since the
-//  cursor over that drive was the no-drop cursor.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 void EmulatorShell::OnFileDropped (int tag, const std::wstring & path)
 {
     ReceivingDrive  drive;
     DriveAddress    address;
-    ImageClass      image    = ImageClassifier::Classify (m_machine.GetBlockMediaFileIo(), TextEncoding::WideToUtf8 (path));
-    bool            hasDrive = TryGetDropDrive (tag, drive, address);
-    bool            accepted = hasDrive && DriveImageRule::Accepts (drive, image);
+    ImageClass      image;
 
 
 
-    if (accepted)
+    switch (GetDropAction (tag, path))
     {
+    case DropAction::InsertTape:
+    case DropAction::MountDisk:
+        //  Any other drop does nothing: no mount, no eject and no message,
+        //  since the cursor over that drive was the no-drop cursor.
+        image = ImageClassifier::Classify (m_machine.GetStorage().GetBlockMediaFileIo(), TextEncoding::WideToUtf8 (path));
+
+        if (!TryGetDropDrive (tag, drive, address) || !DriveImageRule::Accepts (drive, image))
+        {
+            break;
+        }
+
+        //  A drop is a hand-off like an insert from another tool: its folder
+        //  joins the known-folder list once the mount succeeds, with nobody to
+        //  answer.
+        if (DriveDropRule::IsDiskIiTag (tag))
+        {
+            m_disks->GetIntentReplies().NoteInsert (tag, fs::path (path).string(), nullptr);
+        }
+
         InsertInDrive (address, drive.kind, GetDropDriveLabel (tag), path);
+        break;
+
+    case DropAction::LoadBasic:
+        LoadDroppedBasic (path);
+        break;
+
+    default:
+        break;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::RegisterScreenDropTarget
+//
+//  The whole window as a drop target, registered first after the hit
+//  tester is cleared so the drives and the recorder, registered after it,
+//  are picked ahead of it where they lie.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::RegisterScreenDropTarget()
+{
+    RECT  client = {};
+
+
+
+    if (m_hwnd == nullptr || !GetClientRect (m_hwnd, &client) || IsRectEmpty (&client))
+    {
+        return;
+    }
+
+    m_uiShell.GetHitTester().Register (DxuiHitRect { client, DxuiHitSlot::Custom, kScreenDropTag });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::LoadDroppedBasic
+//
+//  UI thread. The file is read and its program tokenized here; the CPU
+//  thread writes it into memory (LoadBasicProgram).
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::LoadDroppedBasic (const std::wstring & path)
+{
+    std::ifstream      file     (fs::path (path), std::ios::binary);
+    std::vector<Byte>  bytes    ((std::istreambuf_iterator<char> (file)), std::istreambuf_iterator<char>());
+    std::vector<Byte>  tokenized;
+    std::string        error;
+    std::wstring       name     = fs::path (path).filename().wstring();
+    bool               isPosted = false;
+
+
+
+    if (!file.good() && !file.eof())
+    {
+        m_chrome->ShowNotice (name + L" could not be read.");
+        return;
+    }
+
+    if (!DroppedFiles::TryGetBasicProgram (path, bytes, tokenized, error))
+    {
+        m_chrome->ShowNotice (name + L" was not loaded as a BASIC program: " + TextEncoding::NarrowToWide (error));
+        return;
+    }
+
+    isPosted = PostCommand (IDM_BASIC_LOAD, std::string (tokenized.begin(), tokenized.end()));
+
+    //  Not posted after a no to the question about the history.
+    if (isPosted)
+    {
+        m_chrome->ShowNotice (L"Loaded " + name + L" as the BASIC program.");
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::LoadBasicProgram
+//
+//  CPU thread. Written as BASICLOAD writes it, and noted as a debugger's
+//  edit is, so history replays it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::LoadBasicProgram (const std::vector<Byte> & tokenized)
+{
+    DebugMemoryView  view (m_machine);
+    Byte             low  = 0;
+    Byte             high = 0;
+
+
+
+    view.TryPeek (ApplesoftProgram::kMemSiz,              low);
+    view.TryPeek ((Word) (ApplesoftProgram::kMemSiz + 1), high);
+
+    for (const auto & [address, write] : ApplesoftProgram::MakeLoadWrites (tokenized, (Word) (low | (high << 8))))
+    {
+        for (size_t i = 0; i < write.size(); i++)
+        {
+            view.TryPoke ((Word) (address + i), write[i]);
+        }
+    }
+
+    m_machine.NoteDebuggerEdit();
 }
 
 
@@ -76,7 +241,7 @@ void EmulatorShell::OnFileDropped (int tag, const std::wstring & path)
 
 std::wstring EmulatorShell::GetDropDriveLabel (int tag)
 {
-    const DriveBarFan  & fan       = m_chrome->m_driveBarFan.GetFan();
+    const DriveBarFan  & fan       = m_chrome->GetDriveBarFan().GetFan();
     int                  index     = 0;
     int                  barClass  = 0;
     int                  entry     = 0;
@@ -85,9 +250,9 @@ std::wstring EmulatorShell::GetDropDriveLabel (int tag)
 
 
 
-    if (isExtra && index < m_scene->m_deskScene.GetExtraCount())
+    if (isExtra && index < m_scene->GetScene().GetExtraCount())
     {
-        return DriveLabel::GetTitle (m_scene->m_deskScene.GetExtraDrive (index), true);
+        return DriveLabel::GetTitle (m_scene->GetScene().GetExtraDrive (index), true);
     }
 
     if (isBar && barClass < fan.GetClassCount() && entry < fan.GetEntryCount (barClass))
@@ -193,7 +358,7 @@ uint32_t EmulatorShell::GetHardDiskBlocks (int slot, int port) const
 
 bool EmulatorShell::TryGetDropDrive (int tag, ReceivingDrive & outDrive, DriveAddress & outAddress)
 {
-    const DriveBarFan  & fan       = m_chrome->m_driveBarFan.GetFan();
+    const DriveBarFan  & fan       = m_chrome->GetDriveBarFan().GetFan();
     int                  index     = 0;
     int                  barClass  = 0;
     int                  entry     = 0;
@@ -221,9 +386,9 @@ bool EmulatorShell::TryGetDropDrive (int tag, ReceivingDrive & outDrive, DriveAd
         return true;
     }
 
-    if (isExtra && index < m_scene->m_deskScene.GetExtraCount())
+    if (isExtra && index < m_scene->GetScene().GetExtraCount())
     {
-        deskDrive = &m_scene->m_deskScene.GetExtraDrive (index);
+        deskDrive = &m_scene->GetScene().GetExtraDrive (index);
     }
     else if (isBar && barClass < fan.GetClassCount() && entry < fan.GetEntryCount (barClass))
     {
@@ -389,16 +554,16 @@ void EmulatorShell::SaveHardDiskImage (int slot, int drive, const std::string & 
 
 DialogDefinition EmulatorShell::MakeHardDiskChangeDialog (const std::wstring & driveTitle, const std::wstring & fileName)
 {
+
     DialogDefinition  def;
 
 
 
     def.title = L"Change hard disk image";
     def.icon  = DialogIcon::Warning;
-    def.body.push_back (DialogTextRun { std::format (L"Changing the image in {} to {} restarts the machine now.", driveTitle, fileName), false, std::wstring() });
-    def.body.push_back (DialogTextRun { L"Anything the running program hasn't saved is lost.", false, std::wstring() });
-    def.buttons.push_back (DialogButton { L"Restart", kHardDiskChangeRestart, true,  false, false });
-    def.buttons.push_back (DialogButton { L"Cancel",  0,                      false, true,  false });
+    def.body.push_back (DialogTextRun { std::format (L"Changing the image in {} to {} requires a reboot.", driveTitle, fileName), false, std::wstring() });
+    def.buttons.push_back (DialogButton { L"Reboot", kHardDiskChangeReboot, true,  false, false });
+    def.buttons.push_back (DialogButton { L"Cancel", 0,                     false, true,  false });
 
     return def;
 }
@@ -411,8 +576,8 @@ DialogDefinition EmulatorShell::MakeHardDiskChangeDialog (const std::wstring & d
 //
 //  EmulatorShell::ChangeHardDiskImage
 //
-//  UI thread. On Restart the image is attached on the CPU thread, which
-//  restarts the machine once it is attached; on Cancel nothing changes.
+//  UI thread. On Reboot the image is attached on the CPU thread, which
+//  reboots the machine once it is attached; on Cancel nothing changes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -444,82 +609,10 @@ void EmulatorShell::ChangeHardDiskImage (int slot, int drive, const std::wstring
 
     choice = ShowModalDialog (MakeHardDiskChangeDialog (driveTitle, fs::path (path).filename().wstring()));
 
-    if (choice == kHardDiskChangeRestart)
+    if (choice == kHardDiskChangeReboot)
     {
         PostCommand (IDM_HARDDISK_ATTACH, std::format ("{} {} {}", slot, drive, TextEncoding::WideToUtf8 (path)));
     }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  EmulatorShell::MakePortDriveDialog
-//
-////////////////////////////////////////////////////////////////////////////////
-
-DialogDefinition EmulatorShell::MakePortDriveDialog (PortDriveChange change, const std::string & device)
-{
-    DialogDefinition  def;
-    std::wstring      action;
-
-
-
-    switch (change)
-    {
-        case PortDriveChange::PlugIn:
-            def.title = L"Attach a drive";
-            action    = std::format (L"Attaching {}", GetPortDriveText (device));
-            break;
-
-        case PortDriveChange::Unplug:
-            def.title = L"Detach a drive";
-            action    = std::format (L"Detaching {}", GetPortDriveText (device));
-            break;
-
-        case PortDriveChange::Swap:
-            def.title = L"Swap a drive";
-            action    = std::format (L"Swapping {} for {}", GetPortDriveText (device), GetPortDriveText (DiskPortChainRule::GetSwapDevice (device)));
-            break;
-    }
-
-    def.icon  = DialogIcon::Warning;
-    def.body.push_back (DialogTextRun { action + L" restarts the machine now.", false, std::wstring() });
-    def.body.push_back (DialogTextRun { L"Anything the running program hasn't saved is lost.", false, std::wstring() });
-    def.buttons.push_back (DialogButton { L"Restart", kHardDiskChangeRestart, true,  false, false });
-    def.buttons.push_back (DialogButton { L"Cancel",  0,                      false, true,  false });
-
-    return def;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  EmulatorShell::GetPortDriveText
-//
-////////////////////////////////////////////////////////////////////////////////
-
-const wchar_t * EmulatorShell::GetPortDriveText (const std::string & device)
-{
-    const wchar_t  * text = L"a UniDisk 3.5";
-
-
-
-    if (device == kpszApple35DriveDevice)
-    {
-        text = L"a 3.5-inch drive";
-    }
-    else if (device == kpszDiskIicDevice)
-    {
-        text = L"a 5.25-inch drive";
-    }
-
-    return text;
 }
 
 
@@ -539,35 +632,26 @@ const wchar_t * EmulatorShell::GetPortDriveText (const std::string & device)
 
 void EmulatorShell::ChangePortDrive (PortDriveChange change, const std::string & device, size_t nth)
 {
-    int  choice = 0;
-
-
-
     m_chrome->HideTooltips();
 
-    choice = ShowModalDialog (MakePortDriveDialog (change, device));
-
-    if (choice == kHardDiskChangeRestart)
+    SaveMachineSettings ([&device, change, nth] (SettingsPanelState & state)
     {
-        SaveMachineSettings ([&device, change, nth] (SettingsPanelState & state)
+        if (change != PortDriveChange::PlugIn)
         {
-            if (change != PortDriveChange::PlugIn)
-            {
-                state.RemoveDiskPortDrive (device, nth);
-            }
+            state.RemoveDiskPortDrive (device, nth);
+        }
 
-            if (change == PortDriveChange::PlugIn)
-            {
-                state.AddDiskPortDrive (device);
-            }
-            else if (change == PortDriveChange::Swap)
-            {
-                state.AddDiskPortDrive (DiskPortChainRule::GetSwapDevice (device));
-            }
-        });
+        if (change == PortDriveChange::PlugIn)
+        {
+            state.AddDiskPortDrive (device);
+        }
+        else if (change == PortDriveChange::Swap)
+        {
+            state.AddDiskPortDrive (DiskPortChainRule::GetSwapDevice (device));
+        }
+    });
 
-        PostCommand (IDM_FILE_OPEN, GetCurrentMachineNameNarrow());
-    }
+    RequestSwitchMachine (GetCurrentMachineNameNarrow());
 }
 
 
@@ -582,7 +666,7 @@ void EmulatorShell::ChangePortDrive (PortDriveChange change, const std::string &
 
 void EmulatorShell::AddPortDriveRows (const std::string & device, int nth, std::vector<DxuiPopupMenuItem> & items)
 {
-    const EmulatorCommands  & commands = m_chrome->m_mainMenu.GetCommands();
+    const EmulatorCommands  & commands = m_chrome->GetMainMenu().GetCommands();
 
 
 
@@ -756,7 +840,7 @@ Error:
 
 void EmulatorShell::ShowStorageContextMenu (int device, int x, int y)
 {
-    const EmulatorCommands          & commands = m_chrome->m_mainMenu.GetCommands();
+    const EmulatorCommands          & commands = m_chrome->GetMainMenu().GetCommands();
     std::vector<DxuiPopupMenuItem>    items;
     std::vector<int>                  ids;
 
@@ -769,7 +853,7 @@ void EmulatorShell::ShowStorageContextMenu (int device, int x, int y)
 
     if (device >= kStorageMenuBar)
     {
-        const DriveBarFan  & fan   = m_chrome->m_driveBarFan.GetFan();
+        const DriveBarFan  & fan   = m_chrome->GetDriveBarFan().GetFan();
         int                  c     = (device - kStorageMenuBar) / ShellDeskScene::kBarDropClassStride;
         int                  entry = (device - kStorageMenuBar) % ShellDeskScene::kBarDropClassStride;
 
@@ -785,9 +869,9 @@ void EmulatorShell::ShowStorageContextMenu (int device, int x, int y)
 
     if (device >= kStorageMenuDeskExtra)
     {
-        if (device - kStorageMenuDeskExtra < m_scene->m_deskScene.GetExtraCount())
+        if (device - kStorageMenuDeskExtra < m_scene->GetScene().GetExtraCount())
         {
-            ShowDriveContextMenu (m_scene->m_deskScene.GetExtraDrive (device - kStorageMenuDeskExtra), x, y);
+            ShowDriveContextMenu (m_scene->GetScene().GetExtraDrive (device - kStorageMenuDeskExtra), x, y);
         }
 
         return;
@@ -839,7 +923,7 @@ void EmulatorShell::ShowStorageContextMenu (int device, int x, int y)
 
 void EmulatorShell::ShowDriveBarContextMenu (int x, int y)
 {
-    const EmulatorCommands          & commands = m_chrome->m_mainMenu.GetCommands();
+    const EmulatorCommands          & commands = m_chrome->GetMainMenu().GetCommands();
     std::vector<DxuiPopupMenuItem>    items;
     const int                         ids[]    = { IDM_STORAGE_ATTACH_APPLE35, IDM_STORAGE_ATTACH_FLOPPY, IDM_STORAGE_DRIVE2,
                                                    IDM_STORAGE_RECORDER, 0, IDM_VIEW_AUTOHIDE_DRIVES, IDM_VIEW_RECORDER_ON_DESK };
@@ -876,7 +960,7 @@ void EmulatorShell::ShowDriveBarContextMenu (int x, int y)
 
 void EmulatorShell::ShowViewContextMenu (int x, int y)
 {
-    const EmulatorCommands          & commands = m_chrome->m_mainMenu.GetCommands();
+    const EmulatorCommands          & commands = m_chrome->GetMainMenu().GetCommands();
     std::vector<DxuiPopupMenuItem>    items;
 
 
@@ -929,7 +1013,7 @@ void EmulatorShell::ShowSwitchBarContextMenu (int x, int y)
         return;
     }
 
-    items.push_back (DxuiPopupMenuItem::ForCommand (m_chrome->m_mainMenu.GetCommands().Find (IDM_VIEW_SWITCH_BAR)));
+    items.push_back (DxuiPopupMenuItem::ForCommand (m_chrome->GetMainMenu().GetCommands().Find (IDM_VIEW_SWITCH_BAR)));
     DxuiContextMenu::Show (*m_host, x, y, std::move (items));
 }
 
@@ -946,7 +1030,7 @@ void EmulatorShell::ShowSwitchBarContextMenu (int x, int y)
 bool EmulatorShell::IsOnSwitchBar (int x, int y) const
 {
     POINT  pt  = { x, y };
-    RECT   bar = m_chrome->m_switchBar.GetBounds();
+    RECT   bar = m_chrome->GetSwitchBar().GetBounds();
 
 
 
@@ -969,7 +1053,7 @@ bool EmulatorShell::IsOnSwitchBar (int x, int y) const
 bool EmulatorShell::IsOnDriveBar (int x, int y) const
 {
     POINT  pt    = { x, y };
-    RECT   band  = m_chrome->m_driveBand.GetBounds();
+    RECT   band  = m_chrome->GetDriveBand().GetBounds();
     RECT   strip = m_scene->GetStripRectPx();
 
 
@@ -996,7 +1080,7 @@ bool EmulatorShell::IsOnDriveBar (int x, int y) const
 
 void EmulatorShell::ShowFloppyContextMenu (const DeskDrive & drive, int x, int y)
 {
-    const EmulatorCommands          & commands = m_chrome->m_mainMenu.GetCommands();
+    const EmulatorCommands          & commands = m_chrome->GetMainMenu().GetCommands();
     std::vector<DxuiPopupMenuItem>    items;
     bool                              isDiskIi = DeskDrivePlan::IsMainDiskII (drive);
     int                               menu     = isDiskIi ? m_disks->GetMenuIndex (drive.drive) : -1;
@@ -1140,7 +1224,7 @@ void EmulatorShell::AddSecondDiskIiRows (const DeskDrive & drive, std::vector<Dx
 {
     auto                      hasDisk   = [this, drive] () { return !m_scene->GetDriveImagePath (drive).empty(); };
     int                       index     = m_inspectorHost.GetDriveIndex (drive.slot, drive.drive);
-    const EmulatorCommands  & commands  = m_chrome->m_mainMenu.GetCommands();
+    const EmulatorCommands  & commands  = m_chrome->GetMainMenu().GetCommands();
     auto                      insert    = std::make_shared<DxuiCommand>();
     auto                      eject     = std::make_shared<DxuiCommand>();
     auto                      protect   = std::make_shared<DxuiCommand>();
@@ -1257,7 +1341,7 @@ void EmulatorShell::AddSwapDiskRow (const DeskDrive & drive, std::vector<DxuiPop
     FloppyDiskHistory  & history   = m_disks->GetFloppyHistory();
     bool                 isDiskIi  = DeskDrivePlan::IsDiskII (drive.model);
     int                  slot      = ShellDisks::GetHistorySlot (isDiskIi ? FloppyMedium::FiveQuarterInch : FloppyMedium::ThreePointFiveInch, drive.slot);
-    std::string          mounted   = isDiskIi ? m_machine.GetDiskStore().GetSourcePath (drive.slot, drive.drive) : m_scene->GetDriveImagePath (drive);
+    std::string          mounted   = isDiskIi ? GetShownDriveStatus().GetBay (drive.slot, drive.drive).path : m_scene->GetDriveImagePath (drive);
     std::string          candidate;
     std::wstring         path;
     std::wstring         label;
@@ -1312,7 +1396,7 @@ void EmulatorShell::AddSwapDiskRow (const DeskDrive & drive, std::vector<DxuiPop
 
 void EmulatorShell::ShowDriveContextMenu (const DeskDrive & drive, int x, int y)
 {
-    const EmulatorCommands          & commands = m_chrome->m_mainMenu.GetCommands();
+    const EmulatorCommands          & commands = m_chrome->GetMainMenu().GetCommands();
     std::vector<DxuiPopupMenuItem>    items;
 
 

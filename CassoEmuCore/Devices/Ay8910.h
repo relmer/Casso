@@ -1,6 +1,31 @@
 #pragma once
 
 #include "Pch.h"
+#include "Core/IMachineState.h"
+
+struct DiagnosticsMeters;
+struct DiagnosticsSnapshot;
+struct DiagnosticsSoundPsg;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AyVariant
+//
+//  The package. Both have the same sound generators and make the same sound.
+//  The AY-3-8910 has two I/O ports. The AY-3-8913 doesn't have them, and what it
+//  returns for the registers that control them is different.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class AyVariant
+{
+    Ay8910,
+    Ay8913,
+};
 
 
 
@@ -32,12 +57,18 @@
 //  Register-timed PCM tricks (rapid amplitude writes within one audio
 //  frame) are out of scope and not resolved sub-frame.
 //
+//  SetVariant selects the AY-3-8913, which differs only in what ReadData
+//  returns.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-class Ay8910
+class Ay8910 : public IMachineState
 {
 public:
     static constexpr Byte    kRegCount = 16;
+
+    // The latched address while no register is selected.
+    static constexpr Byte    kNoRegister = 0xFF;
 
     static constexpr Byte    kRegToneAFine   = 0;
     static constexpr Byte    kRegToneACoarse = 1;
@@ -80,10 +111,14 @@ public:
 
     static constexpr int     kMaxEnvLevel = 15;
 
+    //  Four ramps of 16 steps, the span of the debugger's envelope picture.
+    static constexpr int     kEnvHeldStepCap = 64;
+
     explicit Ay8910 (double clockHz = kDefaultClockHz);
 
     void    SetSampleRate (uint32_t sampleRate);
     void    SetClock      (double clockHz);
+    void    SetVariant    (AyVariant variant) { m_variant = variant; }
 
     // Bus interface as driven by the 6522: latch an address, then write or
     // read the data register at that address.
@@ -102,15 +137,49 @@ public:
     float   GenerateSample ();
 
     // Inspectors for tests.
+    AyVariant GetVariant        () const { return m_variant; }
     Byte      GetLatchedAddress () const { return m_latched; }
     bool      TryGetToneState   (int channel) const { return m_toneState[channel] != 0; }
     uint32_t  GetNoiseLfsr      () const { return m_lfsr; }
     int       GetEnvLevel       () const { return m_envLevel; }
     bool      IsEnvHolding      () const { return m_envHolding; }
 
+    // A debugger panel's rows for this chip, as one group, and each channel's
+    // level from 0 to 1 for the panel's meters.
+    void     AppendDiagnostics     (const std::string & title, DiagnosticsSnapshot & snapshot) const;
+    void     AppendChannelLevels   (const std::string & title, DiagnosticsMeters & meters) const;
+
+    // A sound board's view of this chip. Each call starts the scopes' capture
+    // again for kScopeCaptureSeconds, so it stops after the panel closes.
+    void     AppendSoundBoard      (DiagnosticsSoundPsg & out) const;
+    bool     IsScopeCapturing      () const { return m_scopeSamplesLeft > 0; }
+    uint32_t GetSampleRate         () const { return m_sampleRate; }
+
+    // A mute takes a channel out of the output and nothing else: its generators
+    // run and its scope has its signal. It is not part of the machine's state,
+    // so it is not saved, and a reset of the chip by the guest does not clear it.
+    void     SetChannelMuted       (int channel, bool isMuted);
+    bool     IsChannelMuted        (int channel) const { return (m_muted >> channel) & 1; }
+
+    static constexpr size_t  kScopeSamples        = 1024;
+    static constexpr int     kScopeCaptureSeconds = 2;
+
     static float GetVolumeForLevel (int level);
 
+    // IMachineState: the registers, the address latch, and the count and last
+    // of the bus's writes; not the tone, noise and envelope generators, which
+    // the host's audio thread advances (see SaveState). The clock and host
+    // sample rate are configuration the machine builder sets, so they are not
+    // saved.
+    HRESULT  SaveState (StateWriter & writer) const override;
+    HRESULT  LoadState (StateReader & reader) override;
+
+    static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('P', 'S', 'G', ' ');
+    static constexpr uint16_t  kStateVersion = 3;
+
 private:
+    float   GetChannelOutput (int channel) const;
+    void    CaptureScope     ();
     void    AdvanceBaseTick  ();
     void    StepLfsr         ();
     void    StepEnvelope     ();
@@ -134,8 +203,23 @@ private:
         0.35355339f, 0.50000000f, 0.70710678f, 1.00000000f
     };
 
+    AyVariant  m_variant = AyVariant::Ay8910;
+
+    // The scopes, a ring of kScopeSamples per channel, made on first use since
+    // only an open panel has a use for it.
+    mutable std::vector<float>  m_scope;
+    mutable int64_t             m_scopeSamplesLeft = 0;
+    size_t                      m_scopeAt          = 0;
+    Byte                        m_muted            = 0;
+
+protected:
     Byte  m_regs[kRegCount] = {};
-    Byte  m_latched         = 0;
+    Byte  m_latched         = kNoRegister;
+
+    uint32_t m_writeCount     = 0;
+    bool     m_hasLastWrite   = false;
+    Byte     m_lastWriteReg   = 0;
+    Byte     m_lastWriteValue = 0;
 
     double   m_clockHz        = kDefaultClockHz;
     uint32_t m_sampleRate     = 0;
@@ -159,4 +243,11 @@ private:
     bool     m_envAttack  = false;
     bool     m_envAlt     = false;
     bool     m_envHold    = false;
+
+    //  The ramps finished since R13 was written, and the steps since the
+    //  envelope stopped at its last level, up to kEnvHeldStepCap, for the
+    //  debugger's picture of the envelope only; not saved, since nothing the
+    //  machine does depends on them.
+    int      m_envRamps     = 0;
+    int      m_envHeldSteps = 0;
 };

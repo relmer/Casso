@@ -7,6 +7,8 @@
 #include "resource.h"
 #include "EmbeddedMachineConfigs.h"
 #include "EmbeddedMachineJson.h"
+#include "HResultAssert.h"
+#include "Machines/MachineDefinition.h"
 #include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 

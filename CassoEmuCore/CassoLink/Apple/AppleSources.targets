@@ -45,6 +45,9 @@
     <CassoAppleSource Include="$(MSBuildThisFileDirectory)VirtualDrive.s">
       <Symbol>s_kVirtualDriveSource</Symbol>
     </CassoAppleSource>
+    <CassoAppleSource Include="$(MSBuildThisFileDirectory)W5100Net.s">
+      <Symbol>s_kW5100NetSource</Symbol>
+    </CassoAppleSource>
     <CassoAppleSource Include="$(MSBuildThisFileDirectory)SosInterp.s">
       <Symbol>s_kSosInterpSource</Symbol>
     </CassoAppleSource>

@@ -11,8 +11,7 @@
 #include "Shell/Components/ShellTapeDeck.h"
 #include "Shell/Components/ShellWindow.h"
 #include "Shell/Layout/DriveLabel.h"
-#include "Devices/Floppy35/Sony35Drive.h"
-#include "Machines/Apple2/Common/Disk2Controller.h"
+#include "Devices/Disk/DriveStatus.h"
 #include "Ui/Chrome/DriveWidget.h"
 
 
@@ -853,22 +852,24 @@ bool ShellChrome::SyncDriveBarViews()
 
             if (!view.diskII)
             {
-                Sony35Drive      * sony = DeskDrivePlan::IsDiskII (drive.model) ? nullptr : m_shell.m_machine.FindFloppy35 (drive.slot, drive.drive);
-                Disk2Controller  * card = DeskDrivePlan::IsDiskII (drive.model) ? m_shell.m_machine.FindDiskController (drive.slot) : nullptr;
+                const DriveStatus  & status    = m_shell.GetShownDriveStatus();
+                bool                 isDiskIi  = DeskDrivePlan::IsDiskII (drive.model);
+                int                  sonyTrack = isDiskIi ? -1 : status.GetFloppy35Activity (drive.slot, drive.drive).track;
+                int                  track     = isDiskIi ? status.GetActivity (drive.slot, drive.drive).headQuarterTrack : -1;
 
                 path      = m_shell.m_scene->GetDriveImagePath (drive);
                 view.name = path.empty() ? std::wstring() : fs::path (path).filename().wstring();
                 view.busy = m_shell.m_scene->IsDriveBusy (drive, now, window);
 
                 // A 3.5-inch drive's lamp rides its head across 80 tracks.
-                if (sony != nullptr)
+                if (sonyTrack >= 0)
                 {
-                    view.head = (float) sony->GetTrack() / (float) kSonyMaxTrack;
+                    view.head = (float) sonyTrack / (float) kSonyMaxTrack;
                 }
 
-                if (card != nullptr)
+                if (track >= 0)
                 {
-                    view.head = DriveWidget::GetHeadFraction (card->GetEngine (drive.drive).GetCurrentTrack());
+                    view.head = DriveWidget::GetHeadFraction (track);
                 }
 
                 // The fade after the drive goes quiet runs from the last frame it was busy.

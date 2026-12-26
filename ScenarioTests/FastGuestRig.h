@@ -8,6 +8,7 @@
 #include "FixtureProvider.h"
 #include "GuestSession.h"
 #include "KeystrokeInjector.h"
+#include "MachineLoan.h"
 #include "TestMachine.h"
 #include "CassoLink/CassoLinkSession.h"
 #include "CassoLink/InMemoryCassoLinkFolder.h"
@@ -226,6 +227,7 @@ struct FastGuestRig
     FakeDiskFileIo                       fileIo;
     RigSink                              sink;
     std::unique_ptr<CassoLinkSession>    session;
+    std::optional<MachineLoan>           loan;                // to runner, until it ends
     std::jthread                         runner;
     std::atomic<uint64_t>                cycles    { 0 };
     ULONGLONG                            startedMs = 0;
@@ -235,8 +237,7 @@ struct FastGuestRig
     {
         streams.awaitMachine = [this] (uint64_t microseconds) { AwaitCycles (microseconds); };
 
-        machine.SetVideoTiming (std::make_unique<VideoTiming>());
-        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+        machine.EnsureVideoTiming();
 
         StartSerial();
 
@@ -260,6 +261,8 @@ struct FastGuestRig
         {
             runner.join();
         }
+
+        loan.reset();
 
         if (machineEnd)
         {
@@ -312,6 +315,7 @@ struct FastGuestRig
     {
         cycles    = 0;
         startedMs = GetTickCount64();
+        loan.emplace (machine);
         runner    = std::jthread ([this] (std::stop_token stop) { Run (stop); });
     }
 
@@ -326,7 +330,7 @@ struct FastGuestRig
         GuestSession::BootToPrompt (machine, GuestSession::RequireDos33Master());
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 1, "", DiskFormat::Dsk, ReadFixture()));
         OpenLine();
-        AssertSucceeded (machine.AttachSerialStream (kPort, machineEnd));
+        AssertSucceeded (machine.GetConnectors().AttachSerialStream (kPort, machineEnd));
         Type ("IN#2\r");
 
         if (IsIIc (machineId))
@@ -379,9 +383,11 @@ struct FastGuestRig
     //  The machine as fast as the PC allows, as at Maximum speed.
     void  Run (std::stop_token stop)
     {
+        MachineLoan::ClaimForThisThread (machine);
+
         while (!stop.stop_requested())
         {
-            machine.RunCycles (kSliceCycles);
+            machine.GetRunner().RunCycles (kSliceCycles);
             cycles.fetch_add (kSliceCycles, std::memory_order_relaxed);
         }
     }
@@ -448,7 +454,7 @@ struct FastGuestRig
         for (size_t i = 0; text[i] != '\0'; i++)
         {
             AssertSucceeded (KeystrokeInjector::InjectKey (machine, (Byte) text[i]));
-            machine.RunCycles (kKeyCycles);
+            machine.GetRunner().RunCycles (kKeyCycles);
         }
     }
 

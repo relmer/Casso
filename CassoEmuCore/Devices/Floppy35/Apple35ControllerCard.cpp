@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 #include "Core/MachineConfig.h"
 #include "Core/MemoryBus.h"
 #include "Devices/Floppy35/Apple35ControllerCard.h"
@@ -99,6 +101,28 @@ Byte Apple35ControllerCard::Read (Word address)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TryPeekIo
+//
+//  The window returns the floating bus. The bank latch a read sets is left
+//  alone.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Apple35ControllerCard::TryPeekIo (Word address, Byte & value)
+{
+    (void) address;
+
+    value = m_bus.GetFloatingBusValue();
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Write
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -161,15 +185,33 @@ void Apple35ControllerCard::SoftReset()
 
 Byte Apple35ControllerCard::OnSlotPageAccess (Word address, bool isWrite, Byte value)
 {
-    constexpr Word  kPageMask = 0xFF;
-
-
-
     (void) isWrite;
     (void) value;
 
     CatchUp();
     m_selected = true;
+
+    return PeekSlotPage (address);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PeekSlotPage
+//
+//  The card's RAM page as of the card's last catch-up: the card's CPU
+//  doesn't run, and the expansion ROM's selection is left alone.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte Apple35ControllerCard::PeekSlotPage (Word address) const
+{
+    constexpr Word  kPageMask = 0xFF;
+
+
 
     return m_memory.GetRam()[kPageRam + (address & kPageMask)];
 }
@@ -182,12 +224,32 @@ Byte Apple35ControllerCard::OnSlotPageAccess (Word address, bool isWrite, Byte v
 //
 //  ReadExpansionRom
 //
+//  The card's CPU catches up first.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 Byte Apple35ControllerCard::ReadExpansionRom (Word address)
 {
     CatchUp();
 
+    return PeekExpansionRom (address);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PeekExpansionRom
+//
+//  The card's RAM as of the card's last catch-up, without running the
+//  card's CPU.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte Apple35ControllerCard::PeekExpansionRom (Word address) const
+{
     return m_memory.GetRam()[GetRamAddress (address)];
 }
 
@@ -269,12 +331,13 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Apple35ControllerCard::SetHostClock (const uint64_t * cycles, uint32_t clockHz)
+void Apple35ControllerCard::SetHostClock (const uint64_t * cycles, const uint64_t * stateCycles, uint32_t clockHz)
 {
-    m_hostCycles = cycles;
-    m_hostHz     = clockHz;
-    m_hostSynced = (cycles != nullptr) ? *cycles : 0;
-    m_cardTarget = m_cpu.GetCycles();
+    m_hostCycles  = cycles;
+    m_stateCycles = stateCycles;
+    m_hostHz      = clockHz;
+    m_hostSynced  = (cycles != nullptr) ? *cycles : 0;
+    m_cardTarget  = m_cpu.GetCycles();
 }
 
 
@@ -462,4 +525,118 @@ Word Apple35ControllerCard::GetRamAddress (Word address) const
     }
 
     return (Word) (kFixedRam + (address - kFixedWindow));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple35ControllerCard::GetReplayMedia
+//
+//  Each drive the card has.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple35ControllerCard::GetReplayMedia (std::vector<IReplayMedia *> & outDrives)
+{
+    int  drive = 0;
+
+
+
+    for (drive = 0; drive < Apple35CardMemory::kDrives; drive++)
+    {
+        if (m_memory.HasDrive (drive))
+        {
+            outDrives.push_back (&m_memory.GetDrive (drive));
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple35ControllerCard::SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Apple35ControllerCard::SaveState (StateWriter & writer) const
+{
+    HRESULT   hr       = S_OK;
+    uint64_t  appleNow = (m_stateCycles != nullptr) ? *m_stateCycles : 0;
+
+
+
+    writer.BeginSection (kStateTag, kStateVersion);
+
+    writer.WriteUInt64 (appleNow - m_hostSynced);
+    writer.WriteUInt64 (m_cardTarget);
+
+    hr = m_cpu.SaveState (writer, m_cardTarget);
+    CHR (hr);
+
+    hr = m_memory.SaveState (writer);
+    CHR (hr);
+
+    writer.WriteByte   (m_bank);
+    writer.WriteBool   (m_selected);
+
+    hr = writer.EndSection();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple35ControllerCard::LoadState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Apple35ControllerCard::LoadState (StateReader & reader)
+{
+    HRESULT   hr        = S_OK;
+    uint16_t  version   = 0;
+    uint64_t  appleNow  = (m_stateCycles != nullptr) ? *m_stateCycles : 0;
+    uint64_t  syncedAgo = 0;
+
+
+
+    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    CHR (hr);
+
+    CBREx (version >= kOldestStateVersion, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    reader.ReadUInt64 (syncedAgo);
+    reader.ReadUInt64 (m_cardTarget);
+
+    m_hostSynced = appleNow - syncedAgo;
+
+    hr = m_cpu.LoadState (reader, m_cardTarget);
+    CHR (hr);
+
+    hr = m_memory.LoadState (reader);
+    CHR (hr);
+
+    reader.ReadByte   (m_bank);
+    reader.ReadBool   (m_selected);
+
+    hr = reader.GetResult();
+    CHR (hr);
+
+    //  A bank above $F would put the RAM window past the end of RAM.
+    CBREx ((m_bank & ~s_kBankMask) == 0, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    hr = reader.EndSection();
+
+Error:
+    return hr;
 }

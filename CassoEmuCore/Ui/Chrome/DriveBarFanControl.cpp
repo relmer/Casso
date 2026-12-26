@@ -75,7 +75,7 @@ void DriveBarFanControl::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text
 
     // Nothing is drawn outside the bounds: a sliding bar's lower part is
     // under the //c's switch strip.
-    painter.PushClipRect ((float) bounds.left, (float) bounds.top, (float) (bounds.right - bounds.left), (float) (bounds.bottom - bounds.top));
+    painter.PushClip ((float) bounds.left, (float) bounds.top, (float) (bounds.right - bounds.left), (float) (bounds.bottom - bounds.top));
     hr = text.PushClipRect ((float) bounds.left, (float) bounds.top, (float) (bounds.right - bounds.left), (float) (bounds.bottom - bounds.top));
     IGNORE_RETURN_VALUE (hr, S_OK);
 
@@ -103,7 +103,7 @@ void DriveBarFanControl::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text
 
         if (sliding)
         {
-            painter.PushClipRect ((float) panel.left, (float) panel.top, w, (float) (head.top - panel.top));
+            painter.PushClip ((float) panel.left, (float) panel.top, w, (float) (head.top - panel.top));
             hr = text.PushClipRect ((float) panel.left, (float) panel.top, w, (float) (head.top - panel.top));
             IGNORE_RETURN_VALUE (hr, S_OK);
         }
@@ -119,7 +119,7 @@ void DriveBarFanControl::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text
 
         if (sliding)
         {
-            painter.PopClipRect();
+            painter.PopClip();
             hr = text.PopClipRect();
             IGNORE_RETURN_VALUE (hr, S_OK);
         }
@@ -135,7 +135,7 @@ void DriveBarFanControl::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text
         }
     }
 
-    painter.PopClipRect();
+    painter.PopClip();
     hr = text.PopClipRect();
     IGNORE_RETURN_VALUE (hr, S_OK);
 }

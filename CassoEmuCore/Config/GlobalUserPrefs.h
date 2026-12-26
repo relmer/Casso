@@ -2,14 +2,17 @@
 
 #include "Pch.h"
 
+#include "Config/DebuggerSettings.h"
+
 #include "Core/JsonValue.h"
 #include "Config/CrtTypes.h"
 #include "Config/DiskInspectorPrefs.h"
-#include "Config/IFileSystem.h"
 #include "Config/PrinterWindowPrefs.h"
 #include "Config/RealSpeedDiskList.h"
 #include "Ui/UiCommandTypes.h"
 #include "Ui/ColorUtil.h"
+
+class IFileSystem;
 
 
 
@@ -206,6 +209,17 @@ struct GlobalUserPrefs
         // single-monitor laptop layout and a docked multi-monitor
         // layout each get their own remembered bounds.
         std::map<std::string, WindowBounds>  placements;
+
+        // The debugger window's own bounds, keyed the same way. It is a
+        // window the user places, so it is remembered like the main one.
+        std::map<std::string, WindowBounds>  debuggerPlacements;
+
+        // The keys this session's user placed, which are the only ones a
+        // save writes: another Casso may have recorded a placement since
+        // this one read the file, and a window this one merely opened where
+        // it was told must not write that back over it. Not persisted.
+        std::vector<std::string>             touched;
+        std::vector<std::string>             touchedDebugger;
     } window;
 
     // Most-recently-used disk image absolute paths, most-recent-first,
@@ -266,6 +280,11 @@ struct GlobalUserPrefs
     bool         screenshotSaveFile       = true;
     std::string  screenshotFolder;
 
+    // What the debugger keeps between sessions, under the same keys as before.
+    DebuggerSettings  debugger;
+    DebuggerSettings  debuggerAsRead;     // `debugger` as FromJson read it; while the two are equal a save writes the file's
+    mutable bool      isDebuggerChanged = false;   // a save found `debugger` changed; from then on every save writes this object's
+
     // Master output volume (the chrome toolbar's slider + mute): one gain over
     // the completed audio mix, so speaker, drives, printer, and Mockingboard
     // scale together. Mute keeps the slider value; the mix just gets gain 0.
@@ -279,6 +298,10 @@ struct GlobalUserPrefs
     int          settingsWidthDip         = 0;
     int          settingsHeightDip        = 0;
 
+    bool         reverseRecording         = true;
+    int          reverseBudgetMb          = 64;
+    int          reverseIntervalFrames    = 10;
+
     // THE UPDATE CHECK. Whether the once-a-day check runs at all; when it last
     // ran (Unix seconds, 0 == never); the newest release it found, so the
     // title-bar indicator can show between checks without a request; and the
@@ -288,6 +311,10 @@ struct GlobalUserPrefs
     std::int64_t  lastUpdateCheckUtc       = 0;
     std::string   latestKnownVersion;
     std::string   skippedVersion;
+
+    // Whether each machine's state is saved at exit and on a switch away
+    // from it, and resumed at startup and on a switch to it.
+    bool          autoSaveMachineState     = true;
 
     // AN UPDATE APPLIED WHEN CASSO CLOSES. The version it installs and how
     // ("zip" or "msix"), empty when none is waiting, and the failure of a zip
@@ -313,6 +340,20 @@ struct GlobalUserPrefs
                           IFileSystem        & fs);
     HRESULT     Save     (const std::wstring & baseDir,
                           IFileSystem        & fs) const;
+
+    //  Takes the placements `onDisk` has for keys this object never set, and
+    //  the debugger settings when this object's are as it read them, so a
+    //  writer never drops another instance's arrangement. EVERY
+    //  writer of the prefs document owes the file this call: the document has
+    //  two of them, and the one that skipped it wiped the debugger placements
+    //  of every instance but its own.
+    void        MergeUntouched (const GlobalUserPrefs & onDisk);
+
+    //  Marks the debugger settings as this object's once they differ from
+    //  what was read. Each writer calls it before copying this object, so a
+    //  setting changed and then changed back is written, not replaced by the
+    //  file's in-between value.
+    void        NoteDebuggerChange () const { isDebuggerChanged = isDebuggerChanged || !(debugger == debuggerAsRead); }
 
     JsonValue   ToJson   () const;
     HRESULT     FromJson (const JsonValue & v);
@@ -361,4 +402,6 @@ private:
                                              std::vector<std::string> & recentDisks);
     static void         RecentDiskTimesFromJson (const JsonValue           & loadedArr,
                                                  std::vector<std::int64_t> & loadedAtUnix);
+    static JsonValue    FolderMapToJson   (const std::map<std::string, std::vector<std::string>> & folders);
+    static void         FolderMapFromJson (const JsonValue & object, std::map<std::string, std::vector<std::string>> & folders);
 };

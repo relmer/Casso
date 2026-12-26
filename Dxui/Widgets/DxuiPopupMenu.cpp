@@ -10,6 +10,9 @@
 
 #include "Core/DxuiUnicodeSymbols.h"
 #include "Core/DxuiSystemSettings.h"
+#include "Core/DxuiDisplay.h"
+#include "Core/DxuiTextElide.h"
+#include "Core/WindowTrace.h"
 #include "Render/DxuiStroke.h"
 #include "Render/DxuiTextRenderer.h"
 #include "Render/DxuiVectorIcon.h"
@@ -213,6 +216,26 @@ DxuiPopupMenu::~DxuiPopupMenu()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiPopupMenu::SetShowMnemonicCues
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPopupMenu::SetShowMnemonicCues (bool show)
+{
+    m_showCues = show;
+
+    if (m_child != nullptr)
+    {
+        m_child->SetShowMnemonicCues (show);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiPopupMenu::SetColors
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -285,9 +308,9 @@ void DxuiPopupMenu::ShowUnder (
 //
 //  DxuiPopupMenu::ShowAbove
 //
-//  Places the menu above an anchor rect, left edges aligned, for a bar
-//  along the bottom of a window. It opens below the anchor instead when the
-//  room above runs out.
+//  Raises the menu from an anchor rect's top edge, left edges aligned, as a
+//  command line's history list does. It opens below the anchor instead
+//  when the room above runs out.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -421,7 +444,7 @@ void DxuiPopupMenu::ShowCore (
 
 
 
-    if (m_parent == nullptr && m_reopenGuard && IsReopenSuppressed (anchor))
+    if (m_parent == nullptr && m_reopenGuard && !m_isDisplayOnly && IsReopenSuppressed (anchor))
     {
         return;
     }
@@ -449,7 +472,24 @@ void DxuiPopupMenu::ShowCore (
     PlaceIconRow (OpensUpward (originX, originY, m_layout.GetContentHeightPx(), anchoring));
     DropHiddenRows();
 
-    width        = (std::max) (m_layout.MeasureWidthPx (text), m_minWidthPx);
+    if (m_popupHost != nullptr && m_activePopup == nullptr && m_popupHost->IsPopupTypographyPinned())
+    {
+        m_activePopup = m_popupHost->AcquirePopup();
+    }
+
+    UsePinnedText();
+
+    width        = (std::max) (m_layout.MeasureWidthPx (*m_text), m_minWidthPx);
+
+    //  Too wide: the menu is cut to the cap, and its labels are cut to fit.
+    if (m_maxWidthPx > 0 && width > m_maxWidthPx)
+    {
+        width                  = m_maxWidthPx;
+        m_layout.m_accelLeftPx = width - m_metrics.rightPadPx - m_layout.m_accelWidthPx;
+    }
+
+    FindCutRows (*m_text);
+
     height       = m_layout.GetContentHeightPx();
     limit        = m_layout.GetHeightLimitPx (anchor, anchoring);
     m_layout.m_viewportPx = 0;
@@ -469,22 +509,32 @@ void DxuiPopupMenu::ShowCore (
         m_layout.m_viewportPx = height;
     }
 
+    //  A menu over its anchor rises from it, and starts at its end, the row
+    //  nearest the anchor.
     if (anchoring == Anchoring::Above)
     {
-        top = originY - height;
+        top                  = originY - height;
+        m_layout.m_scrollRow = m_layout.GetMaxScrollRow();
     }
 
-    if (left + width  > hostClient.right)  { left = hostClient.right  - width;  }
-    if (top  + height > hostClient.bottom) { top  = hostClient.bottom - height; }
-    if (left < hostClient.left) { left = hostClient.left; }
-    if (top  < hostClient.top)  { top  = hostClient.top;  }
+    //  An empty client rect is no client rect: a host that has not been told
+    //  its size. Clamping into it would pin the menu's own record of where it
+    //  is to the host's top-left corner while its popup still hangs from the
+    //  anchor, and a submenu, placed beside that record, would open there.
+    if (hostClient.right > hostClient.left && hostClient.bottom > hostClient.top)
+    {
+        if (left + width  > hostClient.right)  { left = hostClient.right  - width;  }
+        if (top  + height > hostClient.bottom) { top  = hostClient.bottom - height; }
+        if (left < hostClient.left) { left = hostClient.left; }
+        if (top  < hostClient.top)  { top  = hostClient.top;  }
+    }
 
     m_boundsDip.left   = left;
     m_boundsDip.top    = top;
     m_boundsDip.right  = left + width;
     m_boundsDip.bottom = top  + height;
 
-    if (m_popupHost != nullptr && m_activePopup == nullptr)
+    if (m_popupHost != nullptr && (m_activePopup == nullptr || !m_activePopup->IsOpen()))
     {
         AcquirePopup (anchor, anchoring);
     }
@@ -525,7 +575,11 @@ void DxuiPopupMenu::AcquirePopup (const RECT & anchor, Anchoring anchoring)
     ClientToScreen (owner, &topLeft);
     ClientToScreen (owner, &botRight);
 
-    m_activePopup = m_popupHost->AcquirePopup();
+    if (m_activePopup == nullptr)
+    {
+        m_activePopup = m_popupHost->AcquirePopup();
+    }
+
     if (m_activePopup == nullptr)
     {
         return;
@@ -538,10 +592,10 @@ void DxuiPopupMenu::AcquirePopup (const RECT & anchor, Anchoring anchoring)
     params.ownerHwnd        = owner;
     params.anchorRectScreen = { topLeft.x, topLeft.y, botRight.x, botRight.y };
     params.flipIfOffscreen  = true;
-    params.dismiss          = DxuiPopupDismiss::OnClickOutside;
-    params.input            = DxuiPopupInput::Interactive;
+    params.dismiss          = m_isDisplayOnly ? DxuiPopupDismiss::Manual    : DxuiPopupDismiss::OnClickOutside;
+    params.input            = m_isDisplayOnly ? DxuiPopupInput::PassThrough : DxuiPopupInput::Interactive;
     params.shadow           = true;
-    params.grabsCapture     = m_grabsCapture;
+    params.grabsCapture     = m_grabsCapture && !m_isDisplayOnly;
     params.sizeDip.cx       = MulDiv (width,  DxuiDpiScaler::kBaseDpi, (int) dpi);
     params.sizeDip.cy       = MulDiv (height, DxuiDpiScaler::kBaseDpi, (int) dpi);
     params.backgroundArgb   = bgArgb;
@@ -564,7 +618,7 @@ void DxuiPopupMenu::AcquirePopup (const RECT & anchor, Anchoring anchoring)
     params.renderContent    = [this] (IDxuiPainter & p, IDxuiTextRenderer & t) { RenderPopupMenu (p, t); };
     params.onMoveInside     = [this] (POINT localPx) { OnPopupMove  (localPx); };
     params.onClickInside    = [this] (POINT localPx) { OnPopupClick (localPx); };
-    params.onWheel          = [this] (int delta)     { m_layout.ScrollByRows (-(delta / WHEEL_DELTA) * s_kWheelRows); };
+    params.onWheel          = [this] (int delta)     { m_layout.ScrollByRows (-m_wheel.Take (delta) * s_kWheelRows); };
     params.onClosed         = [this] () { Hide(); };
     params.onClickOutside   = m_onClickOutside;
 
@@ -660,6 +714,7 @@ void DxuiPopupMenu::Hide()
 
     CloseChild();
     SetIconHover (-1);
+    m_cutTip.Hide();
 
     m_visible     = false;
     m_hover       = -1;
@@ -674,9 +729,10 @@ void DxuiPopupMenu::Hide()
 
     if (wasVisible)
     {
-        m_closedAtMs = m_clock();
-        m_lastAnchor = m_anchor;
-        m_hasClosed  = true;
+        m_isDisplayOnly = false;
+        m_closedAtMs    = m_clock();
+        m_lastAnchor    = m_anchor;
+        m_hasClosed     = true;
 
         if (m_onClosed)
         {
@@ -951,9 +1007,9 @@ bool DxuiPopupMenu::OpensUpward (int originX, int originY, int heightPx, Anchori
     }
 
     ClientToScreen (owner, &origin);
-    monitor = MonitorFromPoint (origin, MONITOR_DEFAULTTONEAREST);
+    monitor = DxuiDisplay::Get().MonitorFromPoint (origin, MONITOR_DEFAULTTONEAREST);
 
-    if (monitor == nullptr || !GetMonitorInfoW (monitor, &info))
+    if (monitor == nullptr || !DxuiDisplay::Get().GetMonitorInfoW (monitor, &info))
     {
         return false;
     }
@@ -1086,9 +1142,10 @@ bool DxuiPopupMenu::IsSelectable (int index) const
 //
 //  DxuiPopupMenu::FindNextSelectable
 //
-//  The next selectable row in a direction, wrapping, skipping separators and
-//  disabled rows. From no highlight, Down starts at the first row and Up at
-//  the last, so each key lands where a user expects on a fresh menu.
+//  The next selectable row in a direction, wrapping unless turned off,
+//  skipping separators and disabled rows. From no highlight, Down starts at
+//  the first row and Up at the last. With no row past an end, the row is
+//  the same.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1104,6 +1161,10 @@ int DxuiPopupMenu::FindNextSelectable (int from, int direction) const
         if (i < 0)
         {
             i = (direction > 0) ? 0 : n - 1;
+        }
+        else if (!m_isWrapping && (i + direction < 0 || i + direction >= n))
+        {
+            return from;
         }
         else
         {
@@ -1192,9 +1253,21 @@ void DxuiPopupMenu::SetHover (int index)
     //  view; the pointer can only rest on a row already in view.
     m_layout.EnsureRowVisible (index);
 
+    if (m_isCutTipShown)
+    {
+        ShowCutTip (index);
+    }
+
     if (index >= 0 && m_onHighlight)
     {
         m_onHighlight (index);
+    }
+
+    //  The row's own preview, which a submenu's rows have too: the owner's
+    //  highlight callback is installed on the root menu only.
+    if (index >= 0 && index < (int) m_rows.size() && m_rows[(size_t) index].command != nullptr && m_rows[(size_t) index].command->preview)
+    {
+        m_rows[(size_t) index].command->preview();
     }
 
     // Re-read: a listener that resized or reskinned the owner can have taken
@@ -1239,7 +1312,11 @@ void DxuiPopupMenu::RefitToTypography()
 
     m_faceGeneration = DxuiTextRenderer::GetTypographyGeneration();
 
+    UsePinnedText();
+
     width = (std::max) (m_layout.MeasureWidthPx (*m_text), m_minWidthPx);
+
+    FindCutRows (*m_text);
 
     m_boundsDip.right = m_boundsDip.left + width;
 
@@ -1264,6 +1341,31 @@ void DxuiPopupMenu::RefitToTypography()
 
 Error:
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiPopupMenu::UsePinnedText
+//
+//  A face pinned for popups is the one the rows are drawn in, so they are
+//  measured in the popup's renderer rather than the owner's. A menu opened
+//  before the pin, such as a submenu open when a theme preview begins, is
+//  measured in the popup's renderer from then on. Otherwise the owner's
+//  renderer, which follows the previewed theme, would size rows that are
+//  drawn in the pinned face.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPopupMenu::UsePinnedText()
+{
+    if (m_activePopup != nullptr && m_popupHost != nullptr && m_popupHost->IsPopupTypographyPinned())
+    {
+        m_text = &m_activePopup->GetTextRenderer();
+    }
 }
 
 
@@ -1477,12 +1579,13 @@ void DxuiPopupMenu::OpenChild (int index, bool highlightFirst)
     m_child->m_parent       = this;
     m_child->m_theme        = m_theme;
     m_child->m_popupHost    = m_popupHost;
-    m_child->m_grabsCapture = m_grabsCapture;
-    m_child->m_showCues     = m_showCues;
-    m_child->m_colorsSet    = m_colorsSet;
-    m_child->m_colors       = m_colors;
-    m_child->m_clock        = m_clock;
-    m_child->m_scaler = m_scaler;
+    m_child->m_grabsCapture  = m_grabsCapture;
+    m_child->m_isDisplayOnly = m_isDisplayOnly;
+    m_child->m_showCues      = m_showCues;
+    m_child->m_colorsSet     = m_colorsSet;
+    m_child->m_colors        = m_colors;
+    m_child->m_clock         = m_clock;
+    m_child->m_scaler        = m_scaler;
 
     if (m_activePopup != nullptr && m_popupHost != nullptr)
     {
@@ -1948,6 +2051,14 @@ bool DxuiPopupMenu::OnKey (WPARAM vk)
         SetHover (FindNextSelectable (m_hover, -1));
         break;
 
+    case VK_HOME:
+        SetHover (FindNextSelectable (-1, 1));
+        break;
+
+    case VK_END:
+        SetHover (FindNextSelectable (-1, -1));
+        break;
+
     case VK_RIGHT:
         if (isSubmenuRow)
         {
@@ -2031,6 +2142,201 @@ void DxuiPopupMenu::RenderPopupMenu (IDxuiPainter & painter, IDxuiTextRenderer &
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiPopupMenu::GetFace
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const wchar_t * DxuiPopupMenu::GetFace() const
+{
+    return (m_face != nullptr) ? m_face : DxuiTheme::GetUiFace();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiPopupMenu::IsRowCut
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiPopupMenu::IsRowCut (int index) const
+{
+    return index >= 0 && index < (int) m_cutRows.size() && m_cutRows[(size_t) index];
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiPopupMenu::FindCutRows
+//
+//  Which command rows have a label wider than the label column. Only a menu
+//  given a width cap measures them, since only its labels can be cut.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPopupMenu::FindCutRows (IDxuiTextRenderer & text)
+{
+    int  column = m_layout.m_accelLeftPx - m_layout.m_labelLeftPx - ((m_layout.m_accelWidthPx > 0) ? m_metrics.accelGapPx : 0);
+
+
+
+    m_cutRows.assign (m_rows.size(), false);
+
+    if (m_maxWidthPx <= 0)
+    {
+        return;
+    }
+
+    for (size_t i = 0; i < m_rows.size(); i++)
+    {
+        const DxuiPopupMenuItem  & row     = m_rows[i];
+        std::wstring               stripped;
+        int                        mnIdx   = -1;
+        wchar_t                    mnCh    = 0;
+
+        if (row.kind != DxuiPopupMenuItem::Kind::Command || row.command == nullptr)
+        {
+            continue;
+        }
+
+        ParseMnemonic (row.command->GetLabelText(), stripped, mnIdx, mnCh);
+
+        m_cutRows[i] = m_layout.MeasureRunPx (stripped, m_metrics.fontPx, text) > column;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiPopupMenu::ShowCutTip
+//
+//  The whole label of a cut row, laid over the row in the highlight's fill
+//  and extending past the menu's right edge to the end of the label.
+//  Highlighting any other row hides the tip.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPopupMenu::ShowCutTip (int index)
+{
+    constexpr float  kTextContrast = 4.5f;
+    HWND             owner         = nullptr;
+    POINT            origin        = {};
+    RECT             rc            = {};
+    std::wstring     label;
+    int              mnIdx         = -1;
+    wchar_t          mnCh          = 0;
+    int              rowH          = 0;
+    int              padTop        = 0;
+    int              labelLeft     = m_layout.m_labelLeftPx;
+    float            fontPx        = m_metrics.fontPx;
+    const wchar_t  * face          = GetFace();
+    Palette          pal;
+    uint32_t         fill          = 0;
+    uint32_t         ink           = 0;
+
+
+
+    if (!IsRowCut (index) || m_popupHost == nullptr || m_activePopup == nullptr || m_text == nullptr)
+    {
+        m_cutTip.Hide();
+        return;
+    }
+
+    owner  = m_popupHost->GetHwnd();
+    origin = { m_activePopup->GetPlacedRectScreenPx().left, m_activePopup->GetPlacedRectScreenPx().top };
+    ScreenToClient (owner, &origin);
+
+    ParseMnemonic (m_rows[(size_t) index].command->GetLabelText(), label, mnIdx, mnCh);
+
+    rowH   = m_layout.GetRowHeightPx (index);
+    padTop = (rowH - m_metrics.lineHeightPx) / 2;
+    pal    = m_painter.ResolvePalette();
+    fill   = DxuiColor::Composite (pal.hover, pal.bg);
+    ink    = DxuiColor::ComputeInkForContrast (pal.text, fill, kTextContrast);
+
+    rc.left   = origin.x;
+    rc.top    = origin.y + m_layout.GetRowTopPx (index) - m_layout.GetScrollPx();
+    rc.right  = rc.left + labelLeft + m_layout.MeasureRunPx (label, fontPx, *m_text) + m_metrics.rightPadPx;
+    rc.bottom = rc.top + rowH;
+
+    m_cutTip.SetPopupHost (m_popupHost);
+    m_cutTip.Show (rc, fill, [label, labelLeft, padTop, rowH, fontPx, face, ink, rc] (IDxuiPainter &, IDxuiTextRenderer & text)
+    {
+        HRESULT  hr = text.DrawString (label.c_str(), (float) labelLeft, (float) padTop, (float) (rc.right - rc.left), (float) rowH, ink, fontPx, face);
+
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiPopupMenu::DescribeHit
+//
+//  The pointer, the row it picked and that row's band, in one line. A menu
+//  that acts on the wrong row is a disagreement between where a row is drawn
+//  and where it is hit, and these are the numbers that name it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DxuiPopupMenu::DescribeHit (POINT localPx, int row) const
+{
+    std::ostringstream  text;
+    std::string         label;
+
+
+
+    text << "at y=" << localPx.y << " x=" << localPx.x << " -> row " << row;
+
+    if (row >= 0 && row < (int) m_rows.size())
+    {
+        int  top = m_layout.GetRowTopPx (row) - m_layout.GetScrollPx();
+
+        text << " [" << top << ".." << (top + m_layout.GetRowHeightPx (row)) << "]";
+
+        if (m_rows[(size_t) row].command != nullptr)
+        {
+            std::wstring  wide = m_rows[(size_t) row].command->GetLabelText();
+
+            //  The trace is narrow and Dxui has no code page converter, so a
+            //  character past ASCII is written as its escape, never cut down
+            //  to a byte.
+            for (wchar_t ch : wide)
+            {
+                label += (ch < 0x80) ? std::string (1, (char) ch) : std::format ("\\u{:04X}", (unsigned) ch);
+            }
+
+            text << " " << label;
+        }
+    }
+
+    text << "  rows=" << m_rows.size() << " rowH=" << m_metrics.rowHeightPx
+         << " content=" << m_layout.GetContentHeightPx() << " viewport=" << m_layout.m_viewportPx
+         << " scroll=" << m_layout.GetScrollPx()
+         << " bounds=" << m_boundsDip.left << "," << m_boundsDip.top
+         << " " << (m_boundsDip.right - m_boundsDip.left) << "x"
+         << (m_boundsDip.bottom - m_boundsDip.top);
+
+    return text.str();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiPopupMenu::OnPopupMove
 //
 //  Pointer-move inside the hosted popup (popup-local physical pixels). Maps
@@ -2053,6 +2359,11 @@ void DxuiPopupMenu::OnPopupMove (POINT localPx)
 
 
     m_popupPointerSeen = true;
+
+    if (WindowTrace::IsOn())
+    {
+        WindowTrace::Log ("menu.move", "menu", DescribeHit (localPx, row));
+    }
 
     if (m_parent != nullptr)
     {
@@ -2125,6 +2436,11 @@ void DxuiPopupMenu::OnPopupClick (POINT localPx)
     int  row = m_layout.GetRowAtOffset (localPx.y);
 
 
+
+    if (WindowTrace::IsOn())
+    {
+        WindowTrace::Log ("menu.click", "menu", DescribeHit (localPx, row));
+    }
 
     if (row < 0)
     {

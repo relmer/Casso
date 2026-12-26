@@ -127,10 +127,10 @@ void PrinterPaperView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, 
         m_flatDirty    = false;
     }
 
-    painter.PushClipRect (x, y, w, h);
-    painter.FillRect     (place.x - shadowW, place.y, shadowW, place.h, kArgbShadow);
-    painter.FillRect     (place.x + place.w, place.y, shadowW, place.h, kArgbShadow);
-    painter.PopClipRect();
+    painter.PushClip (x, y, w, h);
+    painter.FillRect (place.x - shadowW, place.y, shadowW, place.h, kArgbShadow);
+    painter.FillRect (place.x + place.w, place.y, shadowW, place.h, kArgbShadow);
+    painter.PopClip();
 
     hr = text.PushClipRect (x, y, w, h);
     CHRA (hr);

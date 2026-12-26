@@ -7,10 +7,26 @@
 #define IDM_FILE_RECENT             40002
 #define IDM_FILE_EXIT               40003
 
+//  Save the whole machine to a file, and load one back. As WM_COMMAND each
+//  opens its file dialog; posted to the CPU thread with the chosen path as
+//  the payload, each does the work there. Outside the File span above, so
+//  routed one by one.
+#define IDM_FILE_SAVE_STATE         40190
+#define IDM_FILE_LOAD_STATE         40191
+
+//  Posted to the CPU thread only, with a tokenized Applesoft program as the
+//  payload's bytes: a BASIC listing dropped on the emulator window.
+#define IDM_BASIC_LOAD              40192
+
 #define IDM_EDIT_COPY_TEXT          40005
 #define IDM_EDIT_COPY_SCREENSHOT    40006
 #define IDM_EDIT_PASTE              40007
 
+#define IDM_MACHINE_RESET_KEY       40008  // the Reset key without Control
+
+//  Cold-starts the software without a power cycle: memory, the cards and the
+//  inserted disks stay. MachineHost::Reboot contains the steps for each model.
+#define IDM_MACHINE_REBOOT          40009
 #define IDM_MACHINE_RESET           40010
 #define IDM_MACHINE_POWERCYCLE      40011
 #define IDM_MACHINE_PAUSE           40012
@@ -43,6 +59,10 @@
 #define IDM_DISK_SALVAGE1           40070
 #define IDM_DISK_SALVAGE2           40071
 
+//  Writing the salvaged copy the user confirmed: "<drive> <mediaId> <path>".
+//  Posted to the CPU queue by the salvage dialog and never sent as WM_COMMAND.
+#define IDM_DISK_SALVAGE_WRITE      40403
+
 // Start the disk browser beside this executable.
 #define IDM_DISK_OPEN_CASSO_EXPLORER       40089
 
@@ -64,6 +84,47 @@
 #define IDM_DISK_RESOLVE_CHANGE     40074
 #define IDM_VIEW_CONTROLLER_SETTINGS 40075  // Settings, opened on the Controllers tab
 
+//  Debugger work for the CPU thread. Neither is sent as WM_COMMAND: they are
+//  posted to the CPU queue so a debugger command and a user pause run on the
+//  thread that owns the machine, and never race it.
+//
+//  IDM_DEBUG_COMMAND carries one command line and the id of the client its
+//  reply goes back to (see DebugCommandPayload). IDM_DEBUG_PAUSE_CHANGED is
+//  queued with the call that passes the debugger whether the user paused
+//  the machine or resumed it.
+#define IDM_DEBUG_COMMAND           40155
+#define IDM_DEBUG_PAUSE_CHANGED     40156
+
+//  The debugger window, opened from the Debug menu. Opening it opens the
+//  debug channel; closing it closes the channel. IDM_DEBUG_OPEN, _CLOSE, _PAUSE
+//  and _VIEW are the window's requests to the CPU thread. _CLOSE and _VIEW are
+//  queued with the call the CPU thread makes on the debugger (DebugCall), so
+//  they have no payload.
+#define IDM_VIEW_DEBUGGER           40150
+#define IDM_DEBUG_OPEN              40151
+#define IDM_DEBUG_CLOSE             40152
+#define IDM_DEBUG_PAUSE             40153
+#define IDM_DEBUG_VIEW              40154
+
+//  A control's action in the debugger window, run directly on the CPU thread.
+//  The actions wait in a queue on the shell, so the command carries no payload.
+#define IDM_DEBUG_ACTION            40158
+
+//  Power-cycles the machine with the debugger window open, so the call stack
+//  is recorded from the first instruction the machine runs.
+#define IDM_DEBUG_RESTART           40157
+
+//  A reverse execution command for the CPU thread, queued with its call.
+#define IDM_DEBUG_REVERSE           40180
+
+//  Tools > Options' reverse execution settings for the CPU thread, queued
+//  with their call.
+#define IDM_DEBUG_REVERSE_OPTIONS   40181
+
+//  Behind live, the yes to discarding the recorded history after where the
+//  machine stands, sent ahead of the change that asked for it.
+#define IDM_DEBUG_DIVERGE           40182
+
 #define IDM_VIEW_COLOR              40030
 #define IDM_VIEW_GREEN              40031
 #define IDM_VIEW_AMBER              40032
@@ -71,6 +132,8 @@
 #define IDM_VIEW_FULLSCREEN         40034
 #define IDM_VIEW_CRT_SHADER         40035
 #define IDM_VIEW_RESET_SIZE         40036
+#define IDM_VIEW_INPUT_LOG          40037
+#define IDM_VIEW_DISK2_LOG          40038
 #define IDM_VIEW_SETTINGS           40039  // Consolidated settings panel
 
 #define IDM_AUDIO_DRIVE_ENABLE      40050
@@ -119,6 +182,10 @@
 #define IDM_DISK_THUMBNAIL2         40511
 #define IDM_DISK_INSPECTOR_SERVICE  40196  // internal: the CPU thread answers the disk inspector's requests
 #define IDM_SSC_SWITCHES            40400  // Settings: the Super Serial Card's DIP switches
+
+// The update installer's return to the live end before it saves the disks.
+// The payload is the request's serial (DeploySave::FormatSerial).
+#define IDM_DEPLOY_GO_LIVE          40402
 
 // Apply the Uthernet II's LAN access and port forwards to the running card.
 // The payload is the card's settings as JSON.
@@ -193,6 +260,17 @@
 // Set a floppy drive's real speed mark on the CPU thread. Not a menu row.
 // The payload is "medium slot drive 0|1".
 #define IDM_FLOPPY_REALSPEED        40606
+
+// Save a hard disk or 3.5-inch disk whose image is in memory to a new file, on
+// the CPU thread. Not a menu row. The payload is "0|1 slot drive path", with 1
+// for a hard disk.
+#define IDM_HARDDISK_SAVE_AS        40630
+
+// The answer to the prompt about a hard disk or 3.5-inch disk whose file
+// changed outside Casso, on the CPU thread. Not a menu row. The
+// payload is "0|1 slot drive action path", with 1 for a hard disk, action a
+// ChangeAction, and the changed file's path.
+#define IDM_DISK_RESOLVE_SAVED      40631
 
 // Start once from a slot, given as the payload, when the machine next stops
 // in slot 6's ROM or at the monitor's prompt, as C600G does.

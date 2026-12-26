@@ -1,6 +1,5 @@
 #include "Pch.h"
 
-#include "EmulatorLink.h"
 #include "FakeDiskFileIo.h"
 #include "GuestSession.h"
 #include "KeystrokeInjector.h"
@@ -30,12 +29,12 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  Casso's default image compared with an installed drive, and Apple Pascal
 //  started from the drive's menu. Each case has a cycle budget. The drive
 //  images and SiderWare disks are in ScenarioTests\Fixtures\Sider, which git
-//  doesn't track; a case whose files are absent is skipped with a message.
+//  doesn't track; a case whose files are absent fails.
 //  SiderWareTests in MachineTests has DOS 3.3 and ProDOS on a drive that Casso
 //  builds.
 //
-//  The three cases that run the installer take minutes, so they run only
-//  when CASSO_SIDER_INSTALL is set.
+//  The three cases that run the installer take minutes, so their OnDemand_
+//  prefix excludes them from every run whose filter doesn't contain OnDemand.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -110,8 +109,7 @@ public:
     }
 
 
-    //  The fixture's bytes, or empty with a SKIPPED message when it isn't on
-    //  this machine.
+    //  The fixture's bytes. Fails when the file isn't on this machine.
     static std::vector<Byte> ReadFixture (const char * name)
     {
         std::ifstream      file (GetFixture (name), std::ios::binary);
@@ -124,29 +122,9 @@ public:
             bytes.assign (std::istreambuf_iterator<char> (file), std::istreambuf_iterator<char>());
         }
 
-        if (bytes.empty())
-        {
-            Logger::WriteMessage (std::format ("SKIPPED: ScenarioTests\\Fixtures\\Sider\\{} is not on this machine\n", name).c_str());
-        }
+        Assert::IsFalse (bytes.empty(), std::format (L"ScenarioTests\\Fixtures\\Sider\\{} isn't on this machine", TextEncoding::NarrowToWide (name)).c_str());
 
         return bytes;
-    }
-
-
-    //  Whether CASSO_SIDER_INSTALL is set, with a NOT RUN message when it
-    //  isn't.
-    static bool IsInstallRequested()
-    {
-        bool  isRequested = !EmulatorLink::GetSetting ("CASSO_SIDER_INSTALL").empty();
-
-
-
-        if (!isRequested)
-        {
-            Logger::WriteMessage ("NOT RUN: set CASSO_SIDER_INSTALL to run the Sider installer\n");
-        }
-
-        return isRequested;
     }
 
 
@@ -180,7 +158,7 @@ public:
 
         while (!onScreen && spent < cycleCap)
         {
-            spent   += host.RunCycles (kSlice);
+            spent   += host.GetRunner().RunCycles (kSlice);
             onScreen = GuestSession::AnyRowContains (GetRows (host), needle);
         }
 
@@ -208,7 +186,7 @@ public:
         BootToMenu (machine);
         AssertSucceeded (KeystrokeInjector::InjectKey (machine, '3'));
         Assert::IsTrue (RunUntilScreenShows (machine, "YOU ARE NOW IN DOS", kBootCycles), L"DOS 3.3 from the drive");
-        machine.RunCycles (kSlice);
+        machine.GetRunner().RunCycles (kSlice);
     }
 
 
@@ -294,7 +272,7 @@ public:
             AssertSucceeded (hr);
         }
 
-        host.RunCycles (cycles);
+        host.GetRunner().RunCycles (cycles);
     }
 
 
@@ -313,22 +291,12 @@ public:
 
 
 
-        if (!IsInstallRequested())
-        {
-            return;
-        }
-
-        if (reference.empty() || installer.empty() || support.empty())
-        {
-            return;
-        }
-
         Rig  rig (drive, device);
 
         //  Slot 7 boots first, and a blank drive's sector 0 stops in the
         //  monitor, where the installer is started from slot 6.
         GuestSession::Mount (*rig.machine, installer);
-        rig.machine->RunCycles (kMenuCycles);
+        rig.machine->GetRunner().RunCycles (kMenuCycles);
         Send (*rig.machine, "C600G\n", kMenuCycles);
         Assert::IsTrue (RunUntilScreenShows (*rig.machine, "Press RETURN to continue", kMenuCycles), L"the installer's introduction");
 
@@ -365,7 +333,7 @@ public:
     //  drive complete, the support disk's host adapter and controller tests
     //  included, and the drive's partition table equals the reference
     //  drive's. The installer's defaults are the reference drive's choices.
-    TEST_METHOD (Install_Blank20MbDrive_MatchesTheReference)
+    TEST_METHOD (OnDemand_Install_Blank20MbDrive_MatchesTheReference)
     {
         InstallOnBlankDrive ("default.raw", kpszSider20Device, BlockDeviceMedia::kSider20MbBlocks, "2");
     }
@@ -383,11 +351,6 @@ public:
         size_t             first     = 0;
 
 
-
-        if (drive.empty() || installer.empty() || support.empty())
-        {
-            return;
-        }
 
         monitor.assign (drive.begin() + kMonitorFirst, drive.begin() + kMonitorFirst + SiderDefaultImage::kMonitorBytes);
 
@@ -407,7 +370,7 @@ public:
 
     //  (e) THE SAME on a blank 10 MB drive, against a 10 MB drive installed
     //  with the default partitions.
-    TEST_METHOD (Install_Blank10MbDrive_MatchesTheReference)
+    TEST_METHOD (OnDemand_Install_Blank10MbDrive_MatchesTheReference)
     {
         InstallOnBlankDrive ("default-10mb.raw", kpszSider10Device, BlockDeviceMedia::kSider10MbBlocks, "1");
     }
@@ -448,7 +411,7 @@ public:
     //  equals the reference drive's. DOS 3.3 from the first drive saves a
     //  file with D2; the file is in the second image, and the first image
     //  has no change.
-    TEST_METHOD (Install_SecondDrive_WritesOnlyTheSecondImage)
+    TEST_METHOD (OnDemand_Install_SecondDrive_WritesOnlyTheSecondImage)
     {
         std::vector<Byte>  reference = ReadFixture ("default.raw");
         std::vector<Byte>  installer = ReadFixture ("SIDERWARE_INSTALLATION_UTILS.dsk");
@@ -456,16 +419,6 @@ public:
         std::vector<Byte>  blank ((size_t) BlockDeviceMedia::kSider20MbBlocks * kBlockBytes, 0);
 
 
-
-        if (!IsInstallRequested())
-        {
-            return;
-        }
-
-        if (reference.empty() || installer.empty() || support.empty())
-        {
-            return;
-        }
 
         Rig              rig (reference, blank);
         SiderCommandLog  log (*rig.machine->GetRefs().siderCards[0], kSlot);
@@ -522,11 +475,6 @@ public:
         std::vector<Byte>  pascalDisk = GuestSession::RequireFetchedDisk ("apple-pascal-1.3.dsk");
 
 
-
-        if (drive.empty())
-        {
-            return;
-        }
 
         Rig  rig (drive);
 

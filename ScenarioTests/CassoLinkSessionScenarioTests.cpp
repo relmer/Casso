@@ -7,6 +7,7 @@
 #include "FixtureProvider.h"
 #include "GuestSession.h"
 #include "KeystrokeInjector.h"
+#include "MachineLoan.h"
 #include "TestMachine.h"
 #include "TextScreenScraper.h"
 #include "CassoLink/CassoLinkCodec.h"
@@ -146,7 +147,7 @@ public:
             std::shared_ptr<IByteStream>  inner;
             TestMachine                 * machine = nullptr;
 
-            void      Pause (uint64_t microseconds) override                                            { machine->RunCycles (microseconds * machine->GetConfig().clockSpeed / 1'000'000); }
+            void      Pause (uint64_t microseconds) override                                            { machine->GetRunner().RunCycles (microseconds * machine->GetConfig().clockSpeed / 1'000'000); }
 
             HRESULT   Write (const Byte * data, size_t count) override                                  { return inner->Write (data, count); }
             HRESULT   Read (Byte * buffer, size_t capacity, DWORD timeoutMs, size_t & outRead) override { return inner->Read (buffer, capacity, timeoutMs, outRead); }
@@ -163,6 +164,8 @@ public:
         HRESULT  OpenComPort (const std::wstring &, const ComSettings &, std::unique_ptr<IByteStream> & outStream) override
         {
             auto  shared = std::make_unique<Shared>();
+
+            MachineLoan::ClaimForThisThread (*machine);
 
             shared->inner   = stream;
             shared->machine = machine;
@@ -358,6 +361,11 @@ public:
         FakeDiskFileIo                        fileIo;
         EmulatorLink::Sink                    sink;
         CassoLinkSettings                     settings;
+        std::optional<MachineLoan>            loan;
+
+        //  In FindFloppy35's order, found before the loan, since FindFloppy35
+        //  runs only on the thread with the disk store's token.
+        std::vector<Sony35Drive *>            floppies35;
         std::unique_ptr<CassoLinkSession>     session;
         int                                   drive2  = 2;
 
@@ -374,8 +382,7 @@ public:
 
 
 
-            machine.SetVideoTiming (std::make_unique<VideoTiming>());
-            machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+            machine.EnsureVideoTiming();
 
             if (!BootsDos (machineId, drives))
             {
@@ -388,7 +395,7 @@ public:
                 //  ROM 05 is busy for a moment after the reset, and a key
                 //  pressed then isn't read.
                 machine.SoftReset();
-                machine.RunCycles (3 * machine.GetConfig().clockSpeed);
+                machine.GetRunner().RunCycles (3 * machine.GetConfig().clockSpeed);
                 Assert::IsTrue (RunUntilScreenShows ("]"), Widen ("Applesoft's prompt after Control-Reset").c_str());
             }
             else
@@ -402,7 +409,7 @@ public:
             }
 
             InProcessByteStream::CreatePair (machineEnd, pcEnd);
-            AssertSucceeded (machine.AttachSerialStream (kPort, machineEnd));
+            AssertSucceeded (machine.GetConnectors().AttachSerialStream (kPort, machineEnd));
 
             Type ("IN#2\r");
 
@@ -418,6 +425,12 @@ public:
             settings.transport = LinkTransport::Serial;
             settings.port      = kComPort;
 
+            for (int i = 0; i < (int) volumes.size(); i++)
+            {
+                floppies35.push_back (machine.GetStorage().FindFloppy35 (GetFloppy35Slot (drives), i));
+            }
+
+            loan.emplace (machine);
             session = std::make_unique<CassoLinkSession> (streams, folder, fileIo, sink);
             AssertSucceeded (session->StartWithBootstrap (settings, bootstrap));
 
@@ -515,7 +528,7 @@ public:
             for (size_t i = 0; text[i] != '\0'; i++)
             {
                 AssertSucceeded (KeystrokeInjector::InjectKey (machine, (Byte) text[i]));
-                machine.RunCycles (kKeyCycles);
+                machine.GetRunner().RunCycles (kKeyCycles);
             }
         }
 
@@ -552,7 +565,7 @@ public:
                     }
                 }
 
-                machine.RunCycles (machine.GetConfig().clockSpeed / 10);
+                machine.GetRunner().RunCycles (machine.GetConfig().clockSpeed / 10);
             }
 
             return false;
@@ -663,9 +676,8 @@ public:
         std::vector<Byte>               later    = MakeVolume ("LATER", true, drives == Drives::Apple35Card400K ? k400KBlocks : k800KBlocks);
         std::atomic<bool>               inserted = false;
         Rig                             rig (machineId, drives);
-        int                             slot     = GetFloppy35Slot (drives);
-        Sony35Drive                   * refill   = rig.machine.FindFloppy35 (slot, 0);
-        Sony35Drive                   * second   = (rig.volumes.size() > 1) ? rig.machine.FindFloppy35 (slot, 1) : nullptr;
+        Sony35Drive                   * refill   = rig.floppies35.at (0);
+        Sony35Drive                   * second   = (rig.floppies35.size() > 1) ? rig.floppies35[1] : nullptr;
         std::shared_ptr<LinkOperation>  send;
         FullSendSnapshot                snapshot;
         ULONGLONG                       deadline = GetTickCount64() + kBlockSendMs;
@@ -764,7 +776,7 @@ public:
 
         for (outLog.cycles = 0; outLog.cycles < kTotal; outLog.cycles += kSlice)
         {
-            machine.RunCycles (kSlice);
+            machine.GetRunner().RunCycles (kSlice);
         }
 
         machine.GetRefs().diskController->SetEventSink (nullptr);

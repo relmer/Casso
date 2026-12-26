@@ -157,16 +157,17 @@ std::vector<std::string> FullSendBootResults::GetLines() const
 //
 //  Whether another capture could make an image boot: a sector image, which
 //  is captured raw or read with verification the second time, or a raw
-//  capture with weak bits or reads that differ, which more reads can
-//  settle. A clean raw capture that doesn't boot fails the same way each
-//  time, so it isn't offered.
+//  capture with weak bits, reads that differ or a track left out, which more
+//  reads can settle. A clean raw capture that doesn't boot fails the same way
+//  each time, so it isn't offered.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool FullSendBootResults::IsWorthRetrying (const FullSendRow & row)
 {
     bool  isRaw     = row.status == FullSendManifest::kStatusRawCapture;
-    bool  isMarked  = row.marks.find ("weak") != std::string::npos || row.marks.find ("differs") != std::string::npos;
+    bool  isMarked  = row.marks.find ("weak") != std::string::npos || row.marks.find ("differs") != std::string::npos
+                                                                      || row.marks.find ("left out") != std::string::npos;
 
 
 

@@ -1,5 +1,6 @@
 #include "Pch.h"
 #include "Machines/Apple2/Common/Disk2NibbleEngine.h"
+#include "Core/StateWriter.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 
@@ -230,7 +231,7 @@ public:
 
     TEST_METHOD (ResetClearsLifetimeNibbleCounters)
     {
-        // Regression for the Ctrl+Shift+R PowerCycle path: the status-bar
+        // Regression for the PowerCycle path: the status-bar
         // tooltip reads GetReadNibbles / GetWriteNibbles, so a power cycle
         // that did not zero them left the tooltip showing stale pre-cycle
         // counts. Reset() is invoked from Disk2Controller::PowerCycle
@@ -257,6 +258,8 @@ public:
     //  Writes 32 cells at track 2.5, between two tracks of 64 one bits.
     static void WriteBetweenTracks (DiskImage & img, Disk2NibbleEngine & eng)
     {
+        img.LoadFromBytes (DiskFormat::Dsk, std::vector<Byte> (DiskImage::kDos33ImageSize, 0), "blank.dsk");
+
         for (int track = 2; track <= 3; track++)
         {
             img.ResizeTrack (track, 64);
@@ -366,6 +369,8 @@ public:
 
     static void MakeBand (DiskImage & img, Disk2NibbleEngine & eng)
     {
+        img.LoadFromBytes (DiskFormat::Dsk, std::vector<Byte> (DiskImage::kDos33ImageSize, 0), "blank.dsk");
+
         for (int track = 0; track < DiskImage::kDefaultTrackCount; track++)
         {
             img.ResizeTrack (track, kBandTurn);
@@ -506,6 +511,163 @@ public:
         Assert::IsFalse  (ReadsAllOnes (eng, 28, 22), L"5.5 is erased");
     }
 
+
+
+    //  The old image can be saved after the drive has another disk. That must
+    //  not end a write to the new one.
+    TEST_METHOD (ASaveOfTheOldImage_AfterADiskChangeDuringAWrite_LeavesTheNewWriteOpen)
+    {
+        DiskImage          img;
+        DiskImage          next;
+        Disk2NibbleEngine  eng;
+
+        WriteBetweenTracks (img,  eng);
+        WriteBetweenTracks (next, eng);
+
+        img.CommitPendingWrite();
+        Assert::AreEqual (64, CountOnes (next, 2), L"track 2 of the new image before the write ends");
+
+        eng.SetWriteMode (false);
+        Assert::AreEqual (32, CountOnes (next, 2), L"track 2 of the new image after it");
+        Assert::AreEqual (64, CountOnes (img, 2), L"track 2 of the old image");
+    }
+
+
+    //  Write mode is on when the motor stops, as when a program turns the
+    //  motor off in the middle of a write.
+    TEST_METHOD (AHalfTrackWrite_TrimsTheTracksBeside_WhenTheMotorStops)
+    {
+        DiskImage          img;
+        Disk2NibbleEngine  eng;
+
+        WriteBetweenTracks (img, eng);
+
+        eng.SetMotorOn (false);
+
+        Assert::AreEqual (32, CountOnes (img, 2), L"track 2 when the motor stops");
+        Assert::AreEqual (32, CountOnes (img, 3), L"track 3 when the motor stops");
+
+        eng.SetWriteMode (false);
+
+        Assert::AreEqual (32, CountOnes (img, 2), L"track 2 when write mode goes off later");
+        Assert::AreEqual (32, CountOnes (img, 3), L"track 3 when write mode goes off later");
+    }
+
+
+    //  The //c's IWM steps cells and never sets write mode, so a write ends at
+    //  the first cell that is read. Two writes of 8 cells, 16 cells apart.
+    static void WriteTwiceBetweenTracks (DiskImage & img, Disk2NibbleEngine & eng)
+    {
+        for (int track = 2; track <= 3; track++)
+        {
+            img.ResizeTrack (track, 64);
+
+            for (size_t at = 0; at < 64; at++)
+            {
+                img.WriteBit (track, at, 1);
+            }
+        }
+
+        img.SetLoadedForTest (true, false);
+
+        eng.SetDiskImage    (&img);
+        eng.SetMotorOn      (true);
+        eng.SetCurrentTrack (10);
+
+        for (int cell = 0; cell <= 32; cell++)
+        {
+            eng.StepCell (cell < 8 || (cell >= 24 && cell < 32), 1);
+        }
+    }
+
+
+    static std::string ReadCells (const DiskImage & img, int track)
+    {
+        std::string  cells;
+
+        for (size_t at = 0; at < 64; at++)
+        {
+            cells.push_back (img.ReadBit (track, at) != 0 ? '1' : '0');
+        }
+
+        return cells;
+    }
+
+
+    TEST_METHOD (TwoWritesAtAHalfTrack_EachTrimWhatTheyOverlap)
+    {
+        const std::string  kTrimmed = std::string (8, '0') + std::string (16, '1') + std::string (8, '0') + std::string (32, '1');
+        DiskImage          img;
+        Disk2NibbleEngine  eng;
+
+        WriteTwiceBetweenTracks (img, eng);
+        eng.SetMotorOn (false);
+
+        Assert::AreEqual (kTrimmed, ReadCells (img, 2), L"track 2");
+        Assert::AreEqual (kTrimmed, ReadCells (img, 3), L"track 3");
+    }
+
+
+    //  The half track has flux, and the tracks beside it have cells. A flux
+    //  turn isn't a whole number of cells, so only cells well inside each
+    //  stretch are checked.
+    TEST_METHOD (TwoWritesAtAHalfTrackWithFlux_EachTrimWhatTheyOverlap)
+    {
+        static constexpr int   kFluxSlot = DiskImage::kDefaultTrackCount;
+        static constexpr Byte  kTicks    = 63;
+        DiskImage              img;
+        Disk2NibbleEngine      eng;
+
+        img.EnsureTrackSlots    (kFluxSlot + 1);
+        img.SetFluxTrack        (kFluxSlot, vector<Byte> (32, kTicks));
+        img.SetQuarterTrackSlot (10, kFluxSlot);
+
+        WriteTwiceBetweenTracks (img, eng);
+        eng.SetMotorOn (false);
+
+        Assert::IsTrue (eng.IsOnFluxTrack(), L"the half track must have flux");
+
+        for (int track = 2; track <= 3; track++)
+        {
+            Assert::AreEqual ((uint8_t) 0, img.ReadBit (track, 4),  L"a cell beside the first write");
+            Assert::AreEqual ((uint8_t) 1, img.ReadBit (track, 12), L"a cell just after the first write");
+            Assert::AreEqual ((uint8_t) 1, img.ReadBit (track, 20), L"a cell just before the second write");
+            Assert::AreEqual ((uint8_t) 0, img.ReadBit (track, 28), L"a cell beside the second write");
+            Assert::AreEqual ((uint8_t) 1, img.ReadBit (track, 40), L"a cell after the second write");
+        }
+    }
+
+
+    TEST_METHOD (ADiskChange_AfterTheMotorStops_LeavesTheNextImageAlone)
+    {
+        DiskImage          img;
+        DiskImage          next;
+        Disk2NibbleEngine  eng;
+
+        WriteBetweenTracks (img, eng);
+        eng.SetMotorOn (false);
+
+        //  Every cell of the next disk's tracks is a 1.
+        for (int track = 2; track <= 3; track++)
+        {
+            next.ResizeTrack (track, 64);
+
+            for (size_t at = 0; at < 64; at++)
+            {
+                next.WriteBit (track, at, 1);
+            }
+        }
+
+        eng.SetDiskImage    (&next);
+        eng.SetWriteMode    (false);
+        eng.SetMotorOn      (true);
+        eng.SetCurrentTrack (0);
+
+        Assert::AreEqual (32, CountOnes (img,  2), L"track 2 of the disk that was written");
+        Assert::AreEqual (32, CountOnes (img,  3), L"track 3 of the disk that was written");
+        Assert::AreEqual (64, CountOnes (next, 2), L"track 2 of the next disk");
+        Assert::AreEqual (64, CountOnes (next, 3), L"track 3 of the next disk");
+    }
 
     ////////////////////////////////////////////////////////////////////////////
     //
@@ -953,6 +1115,97 @@ public:
         // once rather than being lost to permanent bit-slip.
         Assert::IsTrue (prologues >= 2,
             L"LSS must re-lock self-sync framing after a long zero/weak gap");
+    }
+
+
+    //  A track of distinct valid nibbles, the engine on it and at speed.
+    static void PrepareVariedStream (DiskImage & img, Disk2NibbleEngine & eng)
+    {
+        static constexpr uint8_t  kNibbles[] = { 0x96, 0x97, 0x9A, 0x9B, 0x9D, 0x9E, 0x9F, 0xA6, 0xA7, 0xAB, 0xAC, 0xAD, 0xAE, 0xAF, 0xB2, 0xB3 };
+        size_t                    i          = 0;
+
+
+
+        img.ResizeTrack (0, 32 * 8);
+
+        for (i = 0; i < 32; i++)
+        {
+            WriteByteAt (img, i * 8, kNibbles[i % std::size (kNibbles)]);
+        }
+
+        eng.SetDiskImage (&img);
+        eng.SetMotorOn   (true);
+        TickBits (eng, 37);
+    }
+
+
+    TEST_METHOD (PeekNibbles_returnsWhatTheFollowingReadsReturn)
+    {
+        DiskImage             img;
+        Disk2NibbleEngine     eng;
+        std::vector<Byte>     peeked;
+        std::vector<Byte>     read;
+        bool                  isRandom = true;
+        uint8_t               nibble   = 0;
+
+
+
+        PrepareVariedStream (img, eng);
+        eng.PeekNibbles (8, peeked, isRandom);
+
+        while (read.size() < peeked.size())
+        {
+            TickBits (eng, 1);
+
+            if (eng.ConsumeFreshNibble (nibble))
+            {
+                read.push_back (nibble);
+            }
+        }
+
+        Assert::AreEqual ((size_t) 8, peeked.size());
+        Assert::IsTrue   (peeked == read, L"the peek returns the nibbles the next reads take");
+        Assert::IsFalse  (isRandom, L"no long run without a transition");
+    }
+
+
+    TEST_METHOD (PeekNibbles_leavesTheEngineAsItWas)
+    {
+        DiskImage           img;
+        Disk2NibbleEngine   eng;
+        StateWriter         before;
+        StateWriter         after;
+        std::vector<Byte>   peeked;
+        bool                isRandom = false;
+
+
+
+        PrepareVariedStream (img, eng);
+
+        Assert::AreEqual (S_OK, eng.SaveState (before));
+        eng.PeekNibbles (16, peeked, isRandom);
+        Assert::AreEqual (S_OK, eng.SaveState (after));
+
+        Assert::IsTrue (before.GetBytes() == after.GetBytes(), L"the engine's state, its latch and bit cursor among it, is the same");
+    }
+
+
+    TEST_METHOD (PeekNibbles_reportsALongRunWithoutTransitionsAsRandom)
+    {
+        DiskImage           img;
+        Disk2NibbleEngine   eng;
+        std::vector<Byte>   peeked;
+        bool                isRandom = false;
+
+
+
+        img.ResizeTrack (0, 32 * 8);
+        eng.SetDiskImage (&img);
+        eng.SetMotorOn   (true);
+
+        eng.PeekNibbles (3, peeked, isRandom);
+
+        Assert::IsTrue (isRandom, L"a track of zeros reads through the weak-bit rule");
     }
 };
 

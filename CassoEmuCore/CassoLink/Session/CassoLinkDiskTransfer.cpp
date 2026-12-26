@@ -7,6 +7,7 @@
 #include "CassoLink/Session/FatTrackWrite.h"
 #include "CassoLink/Session/LinkImageSource.h"
 #include "CassoLink/Session/RawWritePass.h"
+#include "CassoLink/Session/RawWriteSpacing.h"
 #include "CassoLink/Session/RawWriteStream.h"
 #include "CassoLink/Session/TrackMeasures.h"
 #include "CassoLink/Session/TrackVerifier.h"
@@ -1341,35 +1342,36 @@ Error:
 
 HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const std::vector<Byte> & fileBytes)
 {
-    HRESULT                             hr       = S_OK;
-    size_t                              index    = (size_t) operation.drive - 1;
-    std::vector<Byte>                   module;
-    std::vector<RawWriteTrack>          tracks;
-    std::vector<RawWriteSkip>           skipped;
-    RawWriteFit                         fit;
-    CassoLinkStatus                     status;
-    int                                 tooLong  = -1;
-    int                                 turn     = 0;
-    Byte                                gap      = 0;
-    bool                                canceled = false;
-    std::vector<int>                    wrapped;
-    std::vector<int>                    cut;
-    std::string                         arcsMessage;
-    std::string                         variedMessage;
-    std::string                         overrunMessage;
-    std::string                         ringMessage;
-    std::string                         fatMessage;
-    RawWritePass                        pass;
-    bool                                arcsFit  = true;
-    RawWriteStream                      before;
-    RawWriteFit                         fitBefore;
-    int                                 beforeAt = -1;
-    bool                                aligned  = false;
-    std::string                         line;
-    RawWriteStream                      whole;
-    RawWriteFit                         fitWhole;
-    int                                 wholeAt  = -1;
-    const RawWriteArcPlan             * piece    = nullptr;
+    HRESULT                                hr             = S_OK;
+    size_t                                 index          = (size_t) operation.drive - 1;
+    std::vector<Byte>                      module;
+    std::vector<RawWriteTrack>             tracks;
+    std::vector<RawWriteSkip>              skipped;
+    RawWriteFit                            fit;
+    CassoLinkStatus                        status;
+    int                                    tooLong        = -1;
+    int                                    turn           = 0;
+    Byte                                   gap            = 0;
+    bool                                   canceled       = false;
+    std::vector<int>                       wrapped;
+    std::vector<int>                       cut;
+    std::vector<RawWriteSpacing::Range>    close;
+    std::string                            closeMessage;
+    std::string                            variedMessage;
+    std::string                            overrunMessage;
+    std::string                            ringMessage;
+    std::string                            fatMessage;
+    RawWritePass                           pass;
+    bool                                   arcsFit        = true;
+    RawWriteStream                         before;
+    RawWriteFit                            fitBefore;
+    int                                    beforeAt       = -1;
+    bool                                   aligned        = false;
+    std::string                            line;
+    RawWriteStream                         whole;
+    RawWriteFit                            fitWhole;
+    int                                    wholeAt        = -1;
+    const RawWriteArcPlan                * piece          = nullptr;
 
 
 
@@ -1424,6 +1426,14 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
         m_session.m_sink.OnActivity (ringMessage);
     }
 
+    RawWriteSpacing::Find (tracks, close);
+    closeMessage = RawWriteSpacing::Describe (close);
+
+    if (!closeMessage.empty())
+    {
+        m_session.m_sink.OnActivity (closeMessage);
+    }
+
     fatMessage = FatTrackWrite::DescribeLeftOut (tracks);
 
     if (!fatMessage.empty())
@@ -1452,7 +1462,7 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
 
             if (!arcsFit || !track.plan->lost.empty())
             {
-                arcsMessage = std::format ("Tracks {} to {} have data closer together than this drive can write. This copy may not work.", track.plan->positions.front() / 4.0, track.plan->positions.back() / 4.0);
+                RawWriteSpacing::AddPlan (*track.plan, close);
             }
 
             if (!arcsFit)
@@ -1596,14 +1606,9 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
         }
     }
 
-    if (!arcsMessage.empty())
+    if (!close.empty() || !wrapped.empty() || !cut.empty())
     {
-        operation.message = arcsMessage;
-    }
-
-    if (!wrapped.empty() || !cut.empty())
-    {
-        operation.message = RawWriteStream::DescribeUnfitTracks (wrapped, cut);
+        operation.message = RawWriteSpacing::Describe (close, RawWriteStream::DescribeUnfitTracks (wrapped, cut));
     }
 
     if (!fatMessage.empty())

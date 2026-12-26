@@ -129,7 +129,7 @@ struct CassoLinkWizardRig
 
         options.chip = LinkChip::W5100;
         options.baud = settings.baud;
-        options.slot = CassoLinkShimBuilder::kUthernetSlot;
+        options.slot = LinkWizardChecklist::kDefaultUthernetSlot;
 
         if (!settings.IsSearch())
         {

@@ -46,12 +46,14 @@ for either reads as noise on the other. Here it is in three of the built-in them
 
 `CassoCli` accelerates the retro development loop, with no need for third-party tools:
 
-- **Assembler** — from-scratch, AS65-compatible, and assembles Merlin; ca65 next
+- **Assembler** — from-scratch, AS65-compatible, and assembles Merlin and ca65
+- **Linker** — links cc65 object files and libraries, or builds from ca65 source
+  in one step
 - **Disk management** — create, initialize, catalog, read and write files,
   logical or physical sectors, and ProDOS blocks, across `.woz`, `.dsk`, `.do`,
   `.po`, `.nib` and `.nb2`
-- **Disassembler**: turns a 6502 or 65C02 binary into as65 or Merlin source
-  that assembles to the same bytes
+- **Disassembler**: turns a 6502 or 65C02 binary into as65, Merlin or ca65
+  source that assembles to the same bytes
 - **Headless execution** — assemble and run 6502 code with no GUI
 - **Launches the emulator** — with a machine and disks already selected
 
@@ -64,6 +66,8 @@ for either reads as noise on the other. Here it is in three of the built-in them
 - [Quick Start](#quick-start)
 - [Project Structure](#project-structure)
 - [Assembler](docs/Assembler.md)
+- [Debugger tutorial](docs/Debugger-Tutorial.md)
+- [Debugger reference](docs/Debugger-Reference.md)
 - [Architecture](ARCHITECTURE.md)
 - [Why "Casso"?](#why-casso)
 - [Acknowledgments and Attributions](#acknowledgments-and-attributions)
@@ -79,6 +83,79 @@ for either reads as noise on the other. Here it is in three of the built-in them
 
 The last few releases, in brief. [CHANGELOG.md](CHANGELOG.md) has the granular
 history, and [ARCHITECTURE.md](ARCHITECTURE.md) covers the emulator's internals.
+
+<a id="v1-35"></a>
+### [2026-12-25 · 1.35] Slots of fun
+
+An Apple II with empty slots is a sad thing. This release fills more of them,
+rebuilds the printer from the ground up, and gets your Wizardry party out of
+the maze.
+
+#### More cards, more memory
+
+**A memory expansion card** adds 256 KB to 8 MB to a ][, ][+, or //e, and
+ProDOS uses it as a RAM disk. The //c and //c Plus take up to 1 MB more.
+With **a ThunderClock card**, ProDOS on the ][ and ][+ dates your files from your
+PC's clock. Add **a second Disk II card** for four 5.25-inch drives, or **a second
+Mockingboard** for more sound. In Settings, the cards are on the Slots tab, and
+the //c's memory is on the Machine tab.
+
+#### The printer: now in near letter quality
+
+The first ImageWriter II was strictly draft mode. This one is a full 3D model,
+lit like the rest of the desk scene, with a clear cover, a color ribbon
+cartridge, and lamps that match the print quality your program picks. Turn it
+with a drag, zoom in, and pan around while your pages print. If you like your
+themes flat, you get the fanfold paper by itself.
+
+<p align="center"><img src="Assets/printer-window.png" alt="The printer window in the Skeuomorphic theme: a lit 3D ImageWriter II with a clear cover, printing a Print Shop page in color that reads Casso, now with a better printer. A toolbar is above it, and a status bar and camera control are below." width="70%" /></p>
+
+#### Wizardry: you are in a maze of twisty little passages, all alike
+
+Wrong game, same problem. And your mage never learned DUMAPIC.
+
+Select a Wizardry disk in Casso Explorer, and everyone on it is listed in the
+preview, above a map of every maze level with a green dot on your party. No graph
+paper required.
+
+<p align="center"><img src="Assets/wizardry-1-35-party.png" alt="The Casso Explorer preview of a Wizardry I disk in the Dark theme. Five characters are listed with their stats and equipment, and Bart is dead. Below them, a map of maze level 1 has a green dot on Bart's party at 6 east, 6 north." width="633" /><br /><sub>Bart, dead on level 1, and the map to go find him</sub></p>
+
+Click Edit characters for the rest. Teach your mage that spell, raise a level,
+or rescue a party that has been lost since 1984. KADORTO brings back the dead.
+So does the Status menu, and it never fails. It works with all five Wizardry
+games. In Wizardry IV, you edit Werdna and the summoned monsters in each saved
+game.
+
+<table align="center" width="100%">
+<tr>
+  <td valign="top" width="50%" align="center"><img src="Assets/wizardry-1-35-editor.png" alt="The character editor on a Wizardry II disk. Bart, John Paul, Pious, Merla, and Dirty Dan are listed at the left. Merla, a level 3 elf mage, is selected, with boxes for attributes, status, hit points, age, and gold above the spells Merla knows: HALITO, MOGREF, KATINO, DILTO, and SOPIC." width="100%" /><br /><sub>Merla, a level 3 mage with 3 hit points</sub></td>
+  <td valign="top" width="50%" align="center"><img src="Assets/wizardry-1-35-spellbook.png" alt="Merla's spell book, headed Study up, test on Thursday. Mage and priest spells are listed by level with check boxes, and DUMAPIC, which reveals the party's location, is selected but not checked." width="100%" /><br /><sub>The spell book, and why Merla gets lost</sub></td>
+</tr>
+</table>
+
+Swapping disks is quicker too. Right-click a floppy drive in Casso, and the menu
+has an Insert command for the last disk you had in it, so going back and forth
+between the game disk and the scenario disk takes two clicks.
+
+#### Better copies of protected disks
+
+CassoLink captures and writes tricky disks more reliably: half tracks, extra-wide
+tracks, weak bits, and 13-sector disks. Casso also opens DOS 3.2 `.d13` images,
+and mounts 5.25-inch 2IMG images in its Disk II drives.
+
+#### Fixed: the Uthernet II on real hardware
+
+The CassoLink disk could fail to find a real Uthernet II and report that there was
+no serial card. If that happened to you, update Casso and make a new CassoLink
+disk. The wizard can now use DHCP, so you don't have to pick an IP address, and
+the 140K disk now boots from storage cards too.
+
+#### New defaults and shortcuts
+
+- Reset is now Ctrl+F12, and power cycle is Ctrl+Alt+P.
+- New setups start on the Apple //e Enhanced with a color monitor.
+- The drives hide until you point to them.
+- The ][+ has a Language Card, so ProDOS boots on it.
 
 <a id="v1-34"></a>
 ### [2026-12-11 · 1.34] We're off to see the wizard...
@@ -556,6 +633,23 @@ ProDOS Users Disk, downloaded from the Asimov archive when picked, so a fresh
 `Machines/` and `Devices/` are fully runtime-managed — delete either and the
 next launch rebuilds it.
 
+### Machine states
+
+**File → Save state** writes the whole machine to a `.cassostate` file: memory,
+the CPU, every device, and the disks in its drives, including writes not yet
+saved to their image files. **File → Load state** returns the machine to that
+moment, in the same session or a later one. The disks come from the state file
+itself, so one file is a complete session you can send to someone else. A state
+loads on the same kind of machine with the same ROM images.
+
+Casso also saves each machine's state when you exit or switch to another
+machine, and resumes it the next time you start that machine, so you pick up
+where you left off. A launch with disks or a tape on the command line starts
+fresh instead, and at exit Casso prompts before replacing the saved state,
+with its date, time and screen. Turn this off with **Automatically save
+the machine state at exit and resume at startup** on **Settings → General**.
+States are saved in `%LOCALAPPDATA%\Casso\SavedState\`.
+
 ### CPU
 
 All 56 standard 6502 mnemonics plus the 65C02 set, and every undocumented NMOS
@@ -807,7 +901,13 @@ It also assembles **Merlin** (Glen Bredon's Merlin Pro), in the absolute subset
 that needs no linker, verified byte-for-byte against six objects from the Merlin
 Pro 2.23 distribution disk. A dialect is a directive table and a line model behind
 one profile seam, sharing the two-pass engine, expression evaluator and opcode
-tables — so the next dialect is a profile, not a second assembler.
+tables.
+
+**ca65** source assembles to object files in cc65's format, and `CassoCli ld65`
+links them with cc65 libraries and linker configurations. `CassoCli cl65` does
+both in one step, `CassoCli ar65` creates libraries, and `CassoCli od65` prints
+the contents of object files. The commands and options match cc65's, and the two
+sets of tools can be mixed in one build. C source needs the compiler in cc65.
 
 Beyond assembling, a `run` subcommand loads and executes a binary or source, and a
 `disk` subcommand closes the build loop: `create`, `init`, `list`, `get`, `put`,
@@ -891,6 +991,13 @@ Casso checks for new releases and updates itself in place.
 .\scripts\Build.ps1 -Configuration Release -RunCodeAnalysis
 ```
 
+Each checkout has separate settings, so the walkthroughs in Casso Explorer and
+the debugger open again in a new one. To turn them off for every build:
+
+```powershell
+reg add HKCU\Software\Casso /v NoWalkthroughs /t REG_DWORD /d 1 /f
+```
+
 ### Test
 
 ```powershell
@@ -950,6 +1057,20 @@ CassoCli as65 input.a65c -x -ooutput.bin
 # Merlin source
 CassoCli merlin SOURCE.S
 
+# ca65 source, to a program in one step
+CassoCli cl65 prog.s -o prog.bin
+
+# ca65 source, to object files and then a program
+CassoCli ca65 main.s
+CassoCli ca65 print.s
+CassoCli ld65 main.o print.o -C apple2-asm.cfg -o prog.bin
+
+# Object files, to a cc65 library
+CassoCli ar65 a game.lib print.o sound.o
+
+# The exported symbols of an object file
+CassoCli od65 --dump-exports print.o
+
 # Assemble and run in one step
 CassoCli run input.a65 --as65
 
@@ -974,9 +1095,10 @@ Casso.sln
 ├── CassoEmuCore/  Static library — Apple II devices, video modes, audio generator + drive-audio mixer
 ├── Dxui/          Static library — reusable Direct2D/DirectWrite UI framework (host window, panels, layouts, widgets, menu bar, popup host, dialogs)
 ├── Casso/         Win32 application — Apple II platform emulator (D3D11, WASAPI, Disk II audio)
-├── CassoCli/      Console application — assembler CLI (`as65`, `merlin`) with `run`, `disasm` and `disk` subcommands
+├── CassoCli/      Console application — assembler CLI (`as65`, `merlin`, `ca65`) and linker (`ld65`, `cl65`, `ar65`, `od65`) with `run`, `disasm` and `disk` subcommands
+├── UnitTest/      Test DLL — Microsoft Native CppUnitTest
+├── DebuggerUnitTest/ Test DLL — the debugger tests from `UnitTest/DebuggerTests/`
 ├── MachineTests/  Test DLL — the tests under `UnitTest/` that run an emulated machine
-├── UnitTest/      Test DLL — Microsoft Native CppUnitTest (6600+ tests)
 └── ScenarioTests/ Test DLL — system tests needing the DOS 3.3 System Master and a booted guest (`RunTests.ps1 -Scenario`)
 ```
 
@@ -1007,6 +1129,10 @@ Casso also builds on several third-party components and assets:
 - **[stb_vorbis](https://github.com/nothings/stb)**: Sean Barrett's public-domain Ogg Vorbis decoder ([nothings.org/stb_vorbis](http://nothings.org/stb_vorbis/)), used to decode the Disk II and printer audio samples.
 - **ImageWriter II printer sounds**: recorded from a real ImageWriter II by [Scott Lawrence](https://github.com/BleuLlama/ImageWriterIISimulator), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - **Disk II mechanical sounds**: recordings from the [OpenEmulator](https://github.com/openemulator/libemulation) project.
+
+Casso's ca65 assembler and linker follow the file formats of another project:
+
+- **[cc65](https://github.com/cc65/cc65)**: the reference for the object file, library, linker configuration and debug file formats, and for the options of `ca65`, `ld65`, `cl65`, `ar65` and `od65`. It is available under the zlib license. Casso does not include cc65's code, configurations or libraries.
 
 Casso's design also owes a debt to other emulators:
 

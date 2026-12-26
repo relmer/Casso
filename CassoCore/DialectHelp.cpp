@@ -2,7 +2,6 @@
 
 #include "DialectHelp.h"
 
-#include "CommandLineParser.h"
 #include "DialectProfile.h"
 #include "DialectRegistry.h"
 
@@ -41,7 +40,7 @@ static constexpr CommandLineParser::FlagCategory  s_kCategoryOrder[] =
 
 std::string DialectHelp::GetAllDialects (char flagPrefix)
 {
-    std::string  text = "\nDialects (the assembler the source is written for, named rather than guessed):\n";
+    std::string  text = "\nDialects (the assembler the source is written for, which must be given explicitly):\n";
 
 
 
@@ -187,8 +186,9 @@ std::string DialectHelp::ComposeFlagLines (DialectId dialect, char flagPrefix)
         //  shape the bytes take inside it.
         //
         //  Both dialects get them, because sending the object onto a disk is
-        //  the assembler's capability rather than one dialect's.
-        if (category == CommandLineParser::FlagCategory::AssembledCode)
+        //  the assembler's capability rather than one dialect's. The ca65
+        //  command is the exception: an object file has to be linked first.
+        if (category == CommandLineParser::FlagCategory::AssembledCode && dialect != DialectId::Ca65)
         {
             for (const CommandLineParser::ImageTargetFlag & target : CommandLineParser::GetImageTargetFlags())
             {
@@ -216,6 +216,201 @@ std::string DialectHelp::ComposeFlagLines (DialectId dialect, char flagPrefix)
     }
 
     return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DialectHelp::ComposeCa65LongOptionLines
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DialectHelp::ComposeCa65LongOptionLines (char flagPrefix)
+{
+    constexpr size_t  kDescriptionColumn = 33;
+    std::string       text               = "\n  Long options:\n";
+    std::string       rendered;
+
+
+
+    for (const CommandLineParser::Ca65LongOption & option : CommandLineParser::GetCa65LongOptions())
+    {
+        rendered = "    " + CommandLineParser::FormatLongOption (std::string ("--") + option.name, flagPrefix);
+
+        if (option.valueName[0] != '\0')
+        {
+            rendered += std::string (" ") + option.valueName;
+        }
+
+        text += PadTo (rendered, kDescriptionColumn)
+              + (option.flag != nullptr ? std::string ("Same as ") + flagPrefix + option.flag : std::string (option.description))
+              + "\n";
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DialectHelp::ComposeLd65OptionLines
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DialectHelp::ComposeLd65OptionLines (char flagPrefix)
+{
+    constexpr size_t  kDescriptionColumn = 34;
+    constexpr size_t  kLongColumn        = 33;
+
+
+
+    return ComposeLinkOptionLines (CommandLineParser::GetLd65Options(), flagPrefix, kDescriptionColumn, kLongColumn);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DialectHelp::ComposeCl65OptionLines
+//
+//  Without the options that are errors.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DialectHelp::ComposeCl65OptionLines (char flagPrefix)
+{
+    constexpr size_t                            kDescriptionColumn = 34;
+    constexpr size_t                            kLongColumn        = 37;
+    std::vector<CommandLineParser::Ld65Option>  options;
+
+
+
+    for (const CommandLineParser::Cl65Option & each : CommandLineParser::GetCl65Options())
+    {
+        if (each.use != CommandLineParser::Cl65Use::Compiler && each.use != CommandLineParser::Cl65Use::Missing)
+        {
+            options.push_back (each.option);
+        }
+    }
+
+    return ComposeLinkOptionLines (options, flagPrefix, kDescriptionColumn, kLongColumn);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DialectHelp::ComposeAr65OperationLines
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DialectHelp::ComposeAr65OperationLines()
+{
+    constexpr size_t  kDescriptionColumn = 28;
+    std::string       text;
+
+
+
+    for (const CommandLineParser::Ar65Operation & each : CommandLineParser::GetAr65Operations())
+    {
+        text += PadTo (std::format ("    {} {}", each.letter, each.operands), kDescriptionColumn) + each.description + "\n";
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DialectHelp::ComposeOd65OptionLines
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DialectHelp::ComposeOd65OptionLines (char flagPrefix)
+{
+    constexpr size_t  kNameColumn        = 8;
+    constexpr size_t  kDescriptionColumn = 28;
+    std::string       text;
+    std::string       name;
+
+
+
+    for (const CommandLineParser::Od65Option & each : CommandLineParser::GetOd65Options())
+    {
+        name  = PadTo (each.flag[0] != '\0' ? std::format ("    {}{}", flagPrefix, each.flag) : "", kNameColumn);
+        text += PadTo (name + CommandLineParser::FormatLongOption (each.name, flagPrefix), kDescriptionColumn) + each.description + "\n";
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DialectHelp::ComposeLinkOptionLines
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DialectHelp::ComposeLinkOptionLines (
+    std::span<const CommandLineParser::Ld65Option> options,
+    char                                           flagPrefix,
+    size_t                                         descriptionColumn,
+    size_t                                         longColumn)
+{
+    std::string  text;
+    std::string  longLines = "\n  Long options:\n";
+    std::string  written;
+    std::string  value;
+
+
+
+    for (CommandLineParser::FlagCategory category : s_kCategoryOrder)
+    {
+        std::string  group;
+
+        for (const CommandLineParser::Ld65Option & option : options)
+        {
+            if (option.category != category)
+            {
+                continue;
+            }
+
+            value   = option.valueName[0] != '\0' ? std::string (" ") + option.valueName : std::string();
+            written = option.flag[0] != '\0' ? std::string (1, flagPrefix) + option.flag
+                                             : CommandLineParser::FormatLongOption (std::string ("--") + option.name, flagPrefix);
+            group  += PadTo ("    " + written + value, descriptionColumn) + option.description + "\n";
+
+            if (option.flag[0] != '\0' && option.name[0] != '\0')
+            {
+                longLines += PadTo ("    " + CommandLineParser::FormatLongOption (std::string ("--") + option.name, flagPrefix) + value, longColumn)
+                           + "Same as " + flagPrefix + option.flag + "\n";
+            }
+        }
+
+        if (!group.empty())
+        {
+            text += std::string ("\n  ") + (category == CommandLineParser::FlagCategory::AssembledCode ? "Linked program:" : CommandLineParser::DescribeCategory (category))
+                  + "\n" + group;
+        }
+    }
+
+    return text + longLines;
 }
 
 

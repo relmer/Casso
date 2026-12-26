@@ -762,6 +762,10 @@ bool CassoExplorerNewDiskPanel::OnMouse (const DxuiMouseEvent & ev)
     {
         UpdateTooltip (ev.positionDip.x, ev.positionDip.y);
     }
+    else if (ev.kind == DxuiMouseEventKind::Down && m_tips != nullptr)
+    {
+        m_tips->OnPress();
+    }
 
     for (IDxuiControl * field : fields)
     {
@@ -794,7 +798,7 @@ bool CassoExplorerNewDiskPanel::OnMouse (const DxuiMouseEvent & ev)
 //
 //  CassoExplorerNewDiskPanel::UpdateTooltip
 //
-//  The field under the pointer shows what it takes; anywhere else, no tip.
+//  Over a field, the tip of what it takes; anywhere else, no tip.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -803,32 +807,27 @@ void CassoExplorerNewDiskPanel::UpdateTooltip (int x, int y)
     IDxuiControl *  fields[] = { m_kids.name, m_kids.container, m_kids.format, m_kids.size, m_kids.custom, m_kids.volume, m_kids.bootable, m_kids.system, m_kids.image };
     int64_t         now      = (int64_t) GetTickCount64();
     POINT           pt       = { x, y };
-    std::wstring    tip;
+    DxuiTip         tip;
 
 
 
-    if (m_tooltip == nullptr || !m_tipFor)
+    if (m_tips == nullptr || !m_tipFor)
     {
         return;
     }
 
     for (IDxuiControl * field : fields)
     {
-        RECT  bounds = field->GetBounds();
+        field->SetTip (m_tipFor (field));
 
-        if (field->IsVisible() && PtInRect (&bounds, pt))
+        if (field->TryGetTip (pt, tip))
         {
-            tip = m_tipFor (field);
-
-            if (!tip.empty())
-            {
-                m_tooltip->RequestShow (bounds, tip, now);
-                return;
-            }
+            m_tips->Show (tip, pt, now);
+            return;
         }
     }
 
-    m_tooltip->RequestHide (now);
+    m_tips->Hide (now);
 }
 
 
@@ -862,6 +861,10 @@ void CassoExplorerNewDiskDialog::OnCreate()
     m_fileLabel.SetText      (m_appleDrive ? L"Drive:" : L"File:");
     m_systemLabel.SetText    (L"CP/M system:");
     m_imageLabel.SetText     (L"Boot disk image:");
+
+    //  The volume and the boot disk image may be left empty; the name may not.
+    m_nameLabel.SetRequired (true);
+
     m_fileName.SetText       (m_target);
 
     for (DxuiTextInput * input : { &m_name, &m_custom, &m_volume, &m_image })
@@ -961,7 +964,7 @@ void CassoExplorerNewDiskDialog::OnCreate()
         m_tooltip.SetTheme (*m_theme);
     }
 
-    m_body->SetTooltip (&m_tooltip, [this] (IDxuiControl * field) -> std::wstring
+    m_body->SetTips (&m_tips, [this] (IDxuiControl * field) -> std::wstring
     {
         std::wstring  tip;
 

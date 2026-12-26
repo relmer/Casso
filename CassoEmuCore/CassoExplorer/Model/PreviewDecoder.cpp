@@ -174,15 +174,15 @@ bool PreviewDecoder::IsCodeAddress (Word origin)
 
 bool PreviewDecoder::LooksLikeCode (std::span<const Byte> bytes, Word origin)
 {
-    std::vector<DisassembledLine>  lines;
-    size_t                         sampled      = 0;
-    size_t                         undocumented = 0;
+    std::vector<DisassembledInstruction>  lines;
+    size_t                                sampled      = 0;
+    size_t                                undocumented = 0;
 
 
 
     Disassembler::Disassemble (bytes.first ((std::min) (bytes.size(), s_kCodeSampleBytes)), origin, GetNmosTable(), lines);
 
-    for (const DisassembledLine & line : lines)
+    for (const DisassembledInstruction & line : lines)
     {
         if (sampled == s_kCodeSampleInstructions)
         {
@@ -659,12 +659,12 @@ void PreviewDecoder::RenderDisassembly (
     bool                         longRegisters,
     bool                         followFlags)
 {
-    std::vector<DisassembledLine>  lines;
-    DisassemblyOptions             options;
-    std::map<Word, std::string>    labels;
-    std::span<const Byte>          code     = bytes;
-    std::span<const Byte>          trailer;
-    size_t                         codeSize = 0;
+    std::vector<DisassembledInstruction>  lines;
+    DisassemblyContext                    options;
+    std::map<Word, std::string>           labels;
+    std::span<const Byte>                 code     = bytes;
+    std::span<const Byte>                 trailer;
+    size_t                                codeSize = 0;
 
 
 
@@ -706,7 +706,7 @@ void PreviewDecoder::RenderDisassembly (
         AddRelocationLines (trailer, origin, (Word) (origin + codeSize), lines);
     }
 
-    for (const DisassembledLine & line : lines)
+    for (const DisassembledInstruction & line : lines)
     {
         auto         label = labels.find (line.address);
         std::string  text  = Disassembler::FormatLine (line, (cpu == DisassemblyCpu::Wdc65816) ? Disassembler::kLongBytesWidth : Disassembler::kShortBytesWidth);
@@ -737,7 +737,7 @@ void PreviewDecoder::RenderDisassembly (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void PreviewDecoder::AddRelocationLines (std::span<const Byte> trailer, Word origin, Word end, std::vector<DisassembledLine> & ioLines)
+void PreviewDecoder::AddRelocationLines (std::span<const Byte> trailer, Word origin, Word end, std::vector<DisassembledInstruction> & ioLines)
 {
     size_t  at        = 0;
     size_t  codeLines = ioLines.size();
@@ -746,14 +746,14 @@ void PreviewDecoder::AddRelocationLines (std::span<const Byte> trailer, Word ori
 
     while (at + s_kRelocationRecordSize <= trailer.size() && trailer[at] != 0)
     {
-        Byte              flags    = trailer[at];
-        Word              field    = (Word) (origin + (trailer[at + 1] | (trailer[at + 2] << 8)));
-        bool              external = (flags & s_kRelocationExternal) != 0;
-        DisassembledLine  record;
+        Byte                     flags    = trailer[at];
+        Word                     field    = (Word) (origin + (trailer[at + 1] | (trailer[at + 2] << 8)));
+        bool                     external = (flags & s_kRelocationExternal) != 0;
+        DisassembledInstruction  record;
 
         for (size_t i = 0; i < codeLines; i++)
         {
-            DisassembledLine &  line = ioLines[i];
+            DisassembledInstruction &  line = ioLines[i];
 
             if (field >= line.address && field < line.address + line.bytes.size())
             {
@@ -774,7 +774,7 @@ void PreviewDecoder::AddRelocationLines (std::span<const Byte> trailer, Word ori
 
     if (at < trailer.size() && trailer[at] == 0)
     {
-        DisassembledLine  last;
+        DisassembledInstruction  last;
 
         last.address   = (Word) (end + at);
         last.mnemonic  = Disassembler::kByteDirective;
@@ -789,8 +789,8 @@ void PreviewDecoder::AddRelocationLines (std::span<const Byte> trailer, Word ori
     //  The external symbol dictionary, a row of bytes at a time.
     while (at < trailer.size())
     {
-        size_t            count = (std::min) (s_kDataBytesPerLine, trailer.size() - at);
-        DisassembledLine  data;
+        size_t                   count = (std::min) (s_kDataBytesPerLine, trailer.size() - at);
+        DisassembledInstruction  data;
 
         data.address   = (Word) (end + at);
         data.mnemonic  = Disassembler::kByteDirective;
@@ -977,6 +977,8 @@ void PreviewDecoder::FromDecoded (const DecodedFile & decoded, PreviewContent & 
     outContent.charset      = decoded.charset;
     outContent.recordLength = decoded.recordLength;
     outContent.sheetForm    = decoded.sheetForm;
+    outContent.rosterCharacters = decoded.rosterCharacters;
+    outContent.rosterIsSlots    = decoded.rosterIsSlots;
 
     switch (decoded.kind)
     {

@@ -1,4 +1,5 @@
 #include "Pch.h"
+#include "Ui/Dialogs/DialogDefinition.h"
 
 #include "Shell/EmulatorShell.h"
 #include "Shell/MachineManager.h"
@@ -178,6 +179,11 @@ void EmulatorShell::ShowNotification (const std::wstring & message)
 
 
 
+    if (TryCollectNotice (message))
+    {
+        return;
+    }
+
     if (m_hwnd == nullptr)
     {
         EmulatorShell::QueueNotification (message);
@@ -185,6 +191,12 @@ void EmulatorShell::ShowNotification (const std::wstring & message)
     }
 
     isOffThread = (GetWindowThreadProcessId (m_hwnd, nullptr) != GetCurrentThreadId());
+
+    if (isOffThread && IsUnattended())
+    {
+        m_chrome->PostNotice (message);
+        return;
+    }
 
     if (isOffThread)
     {
@@ -329,11 +341,85 @@ void EmulatorShell::ShowPendingNotificationsWithoutWindow()
 //  Every modal in Casso goes through the Dxui host path. Kept as its own
 //  entry point so callers name the intent rather than the renderer.
 //
+//  The dialog's message loop runs in place of RunMessageLoop, so the window's
+//  frames come from the keep-alive tick. Without it, a prompt at startup can
+//  open before the first frame, over a black screen.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 int EmulatorShell::ShowModalDialog (const DialogDefinition & def)
 {
-    return ShowSimpleDialogViaDxui (def);
+    int  result = 0;
+
+
+
+    if (m_host != nullptr)
+    {
+        m_host->BeginModalKeepAlive();
+    }
+
+    result = ShowSimpleDialogViaDxui (def);
+
+    if (m_host != nullptr)
+    {
+        m_host->EndModalKeepAlive();
+    }
+
+    return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::ChooseDialogOwner
+//
+//  A modal owned by the emulator window comes up behind a debugger window
+//  that fills the screen, and the debugger window stays enabled under it.
+//  Owned by the window the user is in, it comes up over that one and
+//  disables it. A floating pane's window is owned by the debugger window,
+//  so the root owner is the one taken. A window of another thread or
+//  process, or one a modal has already disabled, means the fallback.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HWND EmulatorShell::ChooseDialogOwner (const DialogOwnerCandidate & foreground, HWND fallback)
+{
+    bool  isOwner = foreground.isThisThread && foreground.rootOwner != nullptr && foreground.isEnabled;
+
+
+
+    return isOwner ? foreground.rootOwner : fallback;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::DescribeDialogOwner
+//
+////////////////////////////////////////////////////////////////////////////////
+
+EmulatorShell::DialogOwnerCandidate EmulatorShell::DescribeDialogOwner (HWND foreground)
+{
+    DialogOwnerCandidate  candidate;
+
+
+
+    if (foreground == nullptr)
+    {
+        return candidate;
+    }
+
+    candidate.isThisThread = GetWindowThreadProcessId (foreground, nullptr) == GetCurrentThreadId();
+    candidate.rootOwner    = GetAncestor (foreground, GA_ROOTOWNER);
+    candidate.isEnabled    = candidate.rootOwner != nullptr && IsWindowEnabled (candidate.rootOwner) != FALSE;
+
+    return candidate;
 }
 
 
@@ -357,5 +443,5 @@ int EmulatorShell::ShowSimpleDialogViaDxui (const DialogDefinition & def)
 
 
 
-    return MessageDialog::ShowDefinition (def, m_hInstance, m_hwnd, &m_chrome->m_chromeTheme, loadIcon);
+    return MessageDialog::ShowDefinition (def, m_hInstance, m_hwnd, &m_chrome->GetTheme(), loadIcon);
 }

@@ -5,6 +5,7 @@
 #include "FakeDiskFileIo.h"
 #include "GuestSession.h"
 #include "KeystrokeInjector.h"
+#include "MachineLoan.h"
 #include "MachineTime.h"
 #include "TestMachine.h"
 #include "TextScreenScraper.h"
@@ -168,7 +169,7 @@ public:
         bool      IsClosed() const override               { return inner->IsClosed(); }
         void      Close() override                        { }
         uint64_t  GetTickMs() override                    { return MachineTime::GetMs (*machine); }
-        void      Pause (uint64_t microseconds) override  { machine->RunCycles (microseconds * kClockHz / 1'000'000); }
+        void      Pause (uint64_t microseconds) override  { machine->GetRunner().RunCycles (microseconds * kClockHz / 1'000'000); }
     };
 
 
@@ -206,12 +207,14 @@ public:
                 return HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND);
             }
 
+            MachineLoan::ClaimForThisThread (*machine);
             outStream = Wrap (serial);
             return S_OK;
         }
 
         HRESULT  OpenCassette (const std::wstring &, const std::wstring &, std::unique_ptr<IByteStream> & outStream) override
         {
+            MachineLoan::ClaimForThisThread (*machine);
             outStream = std::make_unique<DualCassetteByteStream> (std::make_shared<EmulatedCassetteAudio> (*machine));
             return S_OK;
         }
@@ -275,8 +278,7 @@ public:
 
 
 
-        machine->SetVideoTiming (std::make_unique<VideoTiming>());
-        machine->GetCpu()->SetVideoTiming (machine->GetVideoTiming());
+        machine->EnsureVideoTiming();
         return machine;
     }
 
@@ -288,8 +290,7 @@ public:
 
 
 
-        machine->SetVideoTiming (std::make_unique<VideoTiming>());
-        machine->GetCpu()->SetVideoTiming (machine->GetVideoTiming());
+        machine->EnsureVideoTiming();
         return machine;
     }
 
@@ -309,9 +310,9 @@ public:
     {
         machine.PowerCycle();
         GuestSession::StartFromPowerOn (machine);
-        machine.RunCycles (kResetCycles);
+        machine.GetRunner().RunCycles (kResetCycles);
         machine.SoftReset();
-        machine.RunCycles (kResetCycles);
+        machine.GetRunner().RunCycles (kResetCycles);
     }
 
 
@@ -431,7 +432,7 @@ public:
                 return std::format ("the key {:02X} was not read: {}", (Byte) ch, GetScreen (machine));
             }
 
-            machine.RunCycles (kKeyCycles);
+            machine.GetRunner().RunCycles (kKeyCycles);
         }
 
         return std::string();
@@ -505,6 +506,7 @@ public:
         InMemoryCassoLinkFolder            folder;
         FakeDiskFileIo                     fileIo;
         EmulatorLink::Sink                 sink;
+        MachineLoan                        loan (machine);
         std::unique_ptr<CassoLinkSession>  session;
         std::shared_ptr<LinkOperation>     bootstrap;
         bool                               isDone  = false;
@@ -547,7 +549,7 @@ public:
         Assert::IsTrue (settings.transport == LinkTransport::Serial, L"MakeSettings returns a serial connection");
 
         InProcessByteStream::CreatePair (machineEnd, pcEnd);
-        AssertSucceeded (machine->AttachSerialStream (LinkWizardChecklist::kDefaultSscSlot, machineEnd));
+        AssertSucceeded (machine->GetConnectors().AttachSerialStream (LinkWizardChecklist::kDefaultSscSlot, machineEnd));
 
         GuestSession::BootToPrompt (*machine, GuestSession::RequireDos33Master());
         AssertPromptShown (*machine);

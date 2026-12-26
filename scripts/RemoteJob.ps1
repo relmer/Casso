@@ -11,6 +11,8 @@
     Layout under -Root:
 
       repo.git    the snapshots, one ref per job
+      repo.cleaned
+                  its write time is the last cleanup of repo.git
       work\<name> one checkout per client worktree. Build output and
                   downloaded fixtures stay between jobs. The least recently
                   used ones are deleted when the drive is short of space
@@ -140,6 +142,9 @@ if ($Run) {
     }
 
     $times.WaitSeconds = $timer.Elapsed.TotalSeconds
+
+    #  ShowJobQueue.ps1 gets the start of the work from this file's time.
+    New-Item -ItemType File (Join-Path $Run 'started') | Out-Null
 
     foreach ($phase in $job.Phases) {
         if ($slot) {
@@ -411,7 +416,9 @@ try {
     }
 
     Start-CancelWatch
+    $timer  = [System.Diagnostics.Stopwatch]::StartNew()
     $ticket = Wait-JobLane "tree-$($job.WorkName)" 'an earlier job from this worktree'
+    $inLane = $timer.Elapsed.TotalSeconds
 
     $result.Reason = 'The job was stopped before it finished.'
     Clear-OldWork
@@ -433,7 +440,7 @@ try {
     $result.ExitCode  = $exitCode
     $times = Get-Content (Join-Path $jobDir 'times.json') -Raw -ErrorAction Ignore | ConvertFrom-Json
 
-    $result.WaitSeconds = [Math]::Round([double]$times.WaitSeconds, 1)
+    $result.WaitSeconds = [Math]::Round($inLane + $times.WaitSeconds, 1)
     $result.Seconds     = [Math]::Round($timer.Elapsed.TotalSeconds - $times.WaitSeconds, 1)
 
     #  A test job with no passed tests, or with a lost failure, is not a pass.
@@ -451,8 +458,8 @@ finally {
     $result | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $jobDir 'result.json')
 }
 
-#  Old test files, jobs' folders and refs. Git deletes the objects when it next
-#  collects garbage.
+#  Old test files, jobs' folders and refs. Git deletes the objects in the daily
+#  cleanup below.
 $oldest = (Get-Date).AddDays(-$kKeepDays)
 
 Get-ChildItem $files -Directory -ErrorAction SilentlyContinue | Where-Object LastWriteTime -lt $oldest |
@@ -465,6 +472,17 @@ Get-ChildItem (Join-Path $Root 'jobs') -Directory | Where-Object LastWriteTime -
 
 if ($ticket) {
     Exit-JobLane $ticket
+}
+
+#
+#  Packs the repository once a day. RunRemote.ps1 turns off the cleanup that git
+#  starts after a push. Git skips this if another job is doing it.
+#
+$cleaned = Join-Path $Root 'repo.cleaned'
+
+if (-not (Test-Path -LiteralPath $cleaned) -or (Get-Item -LiteralPath $cleaned).LastWriteTime -lt (Get-Date).AddDays(-1)) {
+    Set-Content $cleaned $job.Id
+    & git -C $repo gc --quiet
 }
 
 exit ($result.Completed ? $result.ExitCode : $kNoResult)

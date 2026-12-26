@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "../EhmTestHelper.h"
 #include "MockDxuiTextRenderer.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -239,6 +240,25 @@ public:
 
         Assert::AreEqual (std::wstring (L"dot.ted.na"), fill[0], L"no space: the line fills");
         Assert::AreEqual (std::wstring (L"me.x"),       fill[1]);
+    }
+
+
+    //  Ten characters fit a line of the box, and a line is 16 high.
+    TEST_METHOD (ToHeight_CutsAtTheLastLineThatFits)
+    {
+        MockDxuiTextRenderer  r;
+        std::wstring          value = L"SWORD, HELM, SHIELD, GLOVES";
+        std::wstring          two   = DxuiTextElide::ToHeight (r, value, kFont, L"Segoe UI", 90.0f, 32.0f);
+        float                 width  = 0.0f;
+        float                 height = 0.0f;
+
+        AssertSucceeded (r.MeasureStringWrapped (two.c_str(), kFont, L"Segoe UI", 90.0f, width, height));
+
+        Assert::AreEqual (value, DxuiTextElide::ToHeight (r, value, kFont, L"Segoe UI", 90.0f, 48.0f));
+        Assert::IsTrue   (height <= 32.0f);
+        Assert::IsTrue   (two.starts_with (L"SWORD, HELM"));
+        Assert::IsTrue   (two.ends_with (L"\x2026") && !two.ends_with (L",\x2026") && !two.ends_with (L" \x2026"));
+        Assert::AreEqual (std::wstring (L"\x2026"), DxuiTextElide::ToHeight (r, value, kFont, L"Segoe UI", 90.0f, 8.0f));
     }
 
 

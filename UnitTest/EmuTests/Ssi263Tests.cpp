@@ -2,6 +2,9 @@
 
 #include "Devices/Ssi263.h"
 #include "Machines/Apple2/Common/Ssi263AudioSource.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
+#include "Debugger/DiagnosticsSnapshot.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -458,6 +461,81 @@ namespace Ssi263TestNs
         }
 
 
+        ////////////////////////////////////////////////////////////////////////
+        //
+        //  PhonemeRepeatsUntilItIsReplaced
+        //
+        //  A phoneme that software doesn't replace sounds again, with a new
+        //  request at the end of each repetition.
+        //
+        ////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (PhonemeRepeatsUntilItIsReplaced)
+        {
+            static constexpr int   kRepetitions = 4;
+            Ssi263                 chip;
+            uint32_t               cycles       = 0;
+            int                    i            = 0;
+
+
+
+            StartSpeaking (chip, 0x08);
+            cycles = static_cast<uint32_t> (chip.GetPhonemeDurationSec() * kBareTickClockHz) + 1;
+
+            for (i = 0; i < kRepetitions; i++)
+            {
+                chip.Tick (cycles);
+                Assert::IsTrue  (chip.IsRequesting(), L"Each repetition must end in a request");
+                Assert::IsFalse (chip.IsSilent());
+
+                chip.WriteRegister (Ssi263::kRegInflection, 0x00);
+                Assert::IsFalse (chip.IsRequesting());
+
+                chip.Tick (cycles / 2);
+                Assert::IsFalse (chip.IsRequesting(), L"and the next one must take a whole duration");
+                chip.Tick (cycles - cycles / 2 - 1);
+                chip.WriteRegister (Ssi263::kRegInflection, 0x00);
+            }
+        }
+
+
+        TEST_METHOD (OnlyTheFirstThreeRegistersWithdrawTheRequest)
+        {
+            Byte  reg = 0;
+
+
+
+            for (reg = 0; reg < Ssi263::kRegCount; reg++)
+            {
+                Ssi263  chip;
+
+
+
+                StartSpeaking (chip, 0x08);
+                chip.Tick (static_cast<uint32_t> (chip.GetPhonemeDurationSec() * kBareTickClockHz) + 1);
+                Assert::IsTrue (chip.IsRequesting());
+
+                chip.WriteRegister (reg, 0x0C);
+
+                Assert::AreEqual (reg > Ssi263::kRegRateInflection, chip.IsRequesting());
+            }
+        }
+
+
+        TEST_METHOD (ArDisabledModeStillSounds)
+        {
+            Ssi263   chip;
+
+
+
+            chip.WriteRegister (Ssi263::kRegDurationPhoneme, 0x08);
+            chip.WriteRegister (Ssi263::kRegCtlArtAmp, 0x0C);
+
+            Assert::AreEqual<Byte> (Ssi263::kModeArDisabled, chip.GetActiveMode());
+            Assert::IsFalse (chip.IsSilent(), L"The mode disables the A/R output only");
+        }
+
+
         TEST_METHOD (TimingIsIndependentOfHostSampleRate)
         {
             Ssi263     a;
@@ -766,17 +844,15 @@ namespace Ssi263TestNs
 
         ////////////////////////////////////////////////////////////////////////
         //
-        //  PhonemeEndReleasesWithoutAStep
+        //  PhonemeRepeatHasNoStep
         //
-        //  When a phoneme's duration expires, output must ramp down over the
-        //  resonators' tail rather than gate to zero -- gating put an audible
-        //  click at EVERY phoneme boundary, a steady crackle through all
-        //  connected speech. The datasheet's own model is a linear amplitude
-        //  transition, so the ramp is fidelity, not smoothing.
+        //  When a phoneme's duration expires and it repeats, the output must
+        //  continue without a step, which would be an audible click at each
+        //  repetition.
         //
         ////////////////////////////////////////////////////////////////////////
 
-        TEST_METHOD (PhonemeEndReleasesWithoutAStep)
+        TEST_METHOD (PhonemeRepeatHasNoStep)
         {
             uint32_t   i                      = 0;
             float      last                   = 0.0f;
@@ -814,11 +890,8 @@ namespace Ssi263TestNs
             // bright speech steps a few hundredths per sample on its own,
             // while a gate discontinuity jumps at the signal's full scale.
             Assert::IsTrue (maxStep < 0.20f,
-                            L"The end of a phoneme must ramp, not gate -- a step is an audible click");
-            Assert::IsTrue (std::abs (buffer[2047]) < 0.002f,
-                            L"and the release must actually decay to silence");
-            Assert::IsTrue (chip.IsSilent(),
-                            L"after the tail the chip reports silent so the idle fast-path resumes");
+                            L"A repetition must not step -- a step is an audible click");
+            Assert::IsFalse (chip.IsSilent(), L"The phoneme must continue to sound");
         }
 
 
@@ -1410,6 +1483,50 @@ namespace Ssi263TestNs
         }
 
         // Bring the chip up in the common mode and start one phoneme sounding.
+        //  The recent phonemes, as many as the panel scrolls back through,
+        //  are saved with the machine, oldest first, and come back in order.
+        TEST_METHOD (TheRecentPhonemesComeBackFromASavedState)
+        {
+            Ssi263                 chip;
+            Ssi263                 loaded;
+            StateWriter            writer;
+            DiagnosticsSoundVoice  before;
+            DiagnosticsSoundVoice  after;
+            HRESULT                hr     = S_OK;
+
+
+
+            StartSpeaking (chip, 0x0A);
+
+            for (int i = 0; i < 40; i++)
+            {
+                chip.WriteRegister (Ssi263::kRegDurationPhoneme, (Byte) (0x01 + i % 0x30));
+                chip.Tick (2000);
+            }
+
+            hr = chip.SaveState (writer);
+            Assert::IsTrue (SUCCEEDED (hr), L"SaveState");
+
+            {
+                StateReader  reader (writer.GetBytes());
+
+                hr = loaded.LoadState (reader);
+                Assert::IsTrue (SUCCEEDED (hr), L"LoadState");
+            }
+
+            chip.AppendSoundBoard   (before);
+            loaded.AppendSoundBoard (after);
+
+            Assert::IsTrue   (before.recent.size() > 32, L"more than a version 2 state had room for");
+            Assert::AreEqual (before.recent.size(), after.recent.size());
+
+            for (size_t i = 0; i < before.recent.size(); i++)
+            {
+                Assert::AreEqual (before.recent[i].name, after.recent[i].name, L"in the same order");
+            }
+        }
+
+
         static void StartSpeaking (Ssi263 & chip, Byte phoneme)
         {
             LeavePowerDown (chip, Ssi263::kModePhonemeTransitioned);

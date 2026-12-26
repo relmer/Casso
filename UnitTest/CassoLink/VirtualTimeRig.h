@@ -429,8 +429,7 @@ struct VirtualTimeRig
     {
         Assert::IsTrue (options.medium != Medium::Cassette || options.loadSpeed == 1.0, L"cassette audio has the Apple's speed");
 
-        machine.SetVideoTiming (std::make_unique<VideoTiming>());
-        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+        machine.EnsureVideoTiming();
         ConnectStreams();
         PowerOn();
 
@@ -536,7 +535,7 @@ struct VirtualTimeRig
     //  others Control-Reset while the drive is on.
     void  ReachPrompt()
     {
-        machine.RunCycles (machine.GetConfig().clockSpeed);
+        machine.GetRunner().RunCycles (machine.GetConfig().clockSpeed);
 
         if (options.machineId == "Apple2")
         {
@@ -548,7 +547,7 @@ struct VirtualTimeRig
         }
 
         RunMachineUntil ([this] () { return IsAtPrompt(); }, kPromptLimit, "BASIC's prompt");
-        machine.RunCycles (kKeyCycles);
+        machine.GetRunner().RunCycles (kKeyCycles);
     }
 
     //  Whether the last row with text on it is BASIC's prompt.
@@ -575,7 +574,7 @@ struct VirtualTimeRig
         {
             Press ((Byte) key);
             RunMachineUntil ([this] () { return machine.GetRefs().keyboard->IsStrobeClear(); }, kKeyLimit, "the key is read");
-            machine.RunCycles (kKeyCycles);
+            machine.GetRunner().RunCycles (kKeyCycles);
 
             if (options.medium == Medium::Modem)
             {
@@ -587,7 +586,7 @@ struct VirtualTimeRig
     //  Runs the machine until the modem the Apple dialed on connects.
     void  AwaitDial()
     {
-        modem.RunUntilConnected ([this] () { machine.RunCycles (kKeyPoll); }, kPromptLimit / kKeyPoll);
+        modem.RunUntilConnected ([this] () { machine.GetRunner().RunCycles (kKeyPoll); }, kPromptLimit / kKeyPoll);
         Assert::IsTrue (modem.isConnected, TextEncoding::NarrowToWide (options.machineId + ": the modem connects" + GetScreen()).c_str());
     }
 
@@ -720,7 +719,7 @@ struct VirtualTimeRig
     Sony35Drive &  GetDrive35 (size_t index)
     {
         bool           hasCard = !IsDiskPortOnly();
-        Sony35Drive  * drive   = machine.FindFloppy35 (hasCard ? kUniDiskSlot : 0, (int) index);
+        Sony35Drive  * drive   = machine.GetStorage().FindFloppy35 (hasCard ? kUniDiskSlot : 0, (int) index);
 
 
 
@@ -1034,7 +1033,7 @@ private:
 
         for (uint64_t spent = 0; !isDone && spent < limit; spent += kKeyPoll)
         {
-            machine.RunCycles (kKeyPoll);
+            machine.GetRunner().RunCycles (kKeyPoll);
             isDone = isMet();
         }
 
@@ -1058,7 +1057,7 @@ private:
         for (uint64_t spent = 0; spent < kLimit && (sent == 0 || line.GetReadableCount() != sent); spent += kSlice)
         {
             sent = line.GetReadableCount();
-            machine.RunCycles (kSlice);
+            machine.GetRunner().RunCycles (kSlice);
         }
 
         Assert::IsTrue (sent != 0, L"the shim sends its Ready");
@@ -1089,7 +1088,7 @@ private:
 
         while (machine.GetCpu()->GetTotalCycles() < end && machine.GetCpu()->GetPC() != kBootAddress)
         {
-            machine.RunCycles (kResetSlice);
+            machine.GetRunner().RunCycles (kResetSlice);
         }
 
         Assert::AreEqual ((int) kBootAddress, (int) machine.GetCpu()->GetPC(), L"the disk in drive 1 boots");

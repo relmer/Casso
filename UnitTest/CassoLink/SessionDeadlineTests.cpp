@@ -52,7 +52,7 @@ public:
 
         while (pcEnd.GetReadableCount() == 0 && spent < limit)
         {
-            machine.RunCycles (kStepCycles);
+            machine.GetRunner().RunCycles (kStepCycles);
             spent += kStepCycles;
         }
 
@@ -80,7 +80,7 @@ public:
 
         AssertSucceeded (rig.host->SetSpeed (kFastControl));
 
-        rig.machine.RunCycles (limit);
+        rig.machine.GetRunner().RunCycles (limit);
         CyclesToNextByte (rig.machine, *rig.pcEnd, limit);
 
         AssertSucceeded (rig.pcEnd->Write (&resync, 1));
@@ -100,7 +100,7 @@ public:
 
 
 
-        rig.machine.RunCycles (limit);
+        rig.machine.GetRunner().RunCycles (limit);
         CyclesToNextByte (rig.machine, *rig.pcEnd, limit);
 
         AssertSucceeded (rig.host->PromptReady());
@@ -127,7 +127,7 @@ public:
         AssertSucceeded (LinkProgram::BuildBootDisk (CassoLinkSettings::kDefaultBaud, boot));
 
         InProcessByteStream::CreateVirtualPair (machineEnd, pcEnd);
-        AssertSucceeded (machine.AttachSerialStream (2, machineEnd));
+        AssertSucceeded (machine.GetConnectors().AttachSerialStream (2, machineEnd));
         GuestSession::Mount (machine, boot);
 
         taken = CyclesToNextByte (machine, *pcEnd, limit);

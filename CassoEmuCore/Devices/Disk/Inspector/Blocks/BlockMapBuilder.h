@@ -6,6 +6,7 @@
 #include "Devices/Disk/Inspector/Blocks/BlockMap.h"
 
 class BlockImage;
+class IBlockStore;
 class VolumeIntegrityReport;
 
 
@@ -32,6 +33,7 @@ class BlockMapBuilder
 public:
     static constexpr uint32_t  kBlockBytes  = 512;
     static constexpr size_t    kFloppyBytes = 143360;
+    static constexpr uint32_t  kRunBlocks   = 2048;
 
     static BlockFileSystem  Detect (const BlockImage & image);
 
@@ -44,6 +46,9 @@ public:
 
     //  The roles of a volume with no free map: only cross-links.
     static void  SettleWithoutReport (BlockMap & ioMap);
+
+    //  The roles of an image with no file system, from its blocks' bytes.
+    static void  MarkContents (IBlockStore & store, BlockMap & ioMap);
 
 private:
     static HRESULT   BuildProDosReport (const BlockImage & image, VolumeIntegrityReport & outReport);

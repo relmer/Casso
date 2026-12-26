@@ -1,6 +1,10 @@
 #include "Pch.h"
+#include "Shell/Components/ShellInput.h"
 
 #include "Shell/EmulatorShell.h"
+#include "Shell/ShellDebugger.h"
+#include "Shell/EmulatorShellDebuggerHost.h"
+#include "Shell/EmulatorShellInputHost.h"
 #include "Shell/MachineManager.h"
 #include "Shell/MachineBuilder.h"
 #include "Shell/Components/ShellChrome.h"
@@ -13,10 +17,12 @@
 #include "Ui/ThemeManager.h"
 #include "Shell/Components/ShellSettings.h"
 #include "Shell/WindowManager.h"
+#include "Devices/Disk/UnsavedDiskReport.h"
 #include "Shell/DiskManager.h"
 #include "Shell/EmulatorShellInternal.h"
 #include "Shell/Components/ShellAudio.h"
 #include "Shell/Components/ShellDisks.h"
+#include "Shell/Components/ShellStateSave.h"
 #include "Shell/Components/ShellDrivePickers.h"
 #include "Shell/Components/ShellPrinter.h"
 #include "Shell/Components/ShellSerialCard.h"
@@ -26,6 +32,7 @@
 #include "Shell/Components/ShellUpdater.h"
 #include "AssetBootstrap.h"
 #include "Config/MonitorCatalog.h"
+#include "Config/LaunchPlacement.h"
 #include "Config/MachineInputPrefs.h"
 #include "Controllers/ControllerProfileStore.h"
 #include "Config/CrtPresets.h"
@@ -81,6 +88,12 @@
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "Seams/Win32IntentChannel.h"
 #include "Devices/Disk/PreservedCopy.h"
+#include "Shell/DiskManager.h"
+#include "Shell/ControllerInputThread.h"
+#include "Ui/ThemeManager.h"
+#include "Machines/MachineDefinition.h"
+#include "Shell/MachineGamePortSink.h"
+#include "Seams/Win32ControllerBackend.h"
 #include "Devices/BlockDevice/BlockDeviceAttachments.h"
 #include "Seams/Win32DiskFileIo.h"
 #include "Seams/Win32ByteStreamFactory.h"
@@ -118,8 +131,8 @@
 //  byte-identical DRAM at every PowerCycle, which is the first thing needed
 //  to chase a flaky illegal-opcode fault.
 //
-//  The machine host creates its VideoTiming, and the shell keeps one host
-//  across machine switches, so all three machine kinds share one
+//  The machine host creates its VideoTiming, and the shell has one host
+//  for every machine switch, so all three machine kinds share one
 //  17,030-cycle frame counter behind $C019 (RDVBLBAR) and a switch doesn't
 //  restart the beam (FR-033 / T055).
 //
@@ -143,6 +156,8 @@ EmulatorShell::EmulatorShell() :
 
     SetPrngSeed (seed);
 
+    m_machine.GetDiskStore().GetClientWork().SetCommandTest ([this] { return m_isUnattended.load(); });
+
     m_settings      = std::make_unique<ShellSettings> (*this);
     m_window        = std::make_unique<ShellWindow> (*this);
     m_updaterHost   = std::make_unique<EmulatorUpdaterHost> (*this);
@@ -151,19 +166,30 @@ EmulatorShell::EmulatorShell() :
     m_tapeDeck      = std::make_unique<ShellTapeDeck> (*this);
     m_printer       = std::make_unique<ShellPrinter> (*this);
     m_disks         = std::make_unique<ShellDisks> (*this);
+    m_stateSave     = std::make_unique<ShellStateSave> (*this);
     m_drivePickers  = std::make_unique<ShellDrivePickers> (*this);
     m_serialCard    = std::make_unique<ShellSerialCard> (*this);
     m_networkCard   = std::make_unique<ShellNetworkCard> (*this);
     m_scene         = std::make_unique<ShellDeskScene> (*this);
     m_chrome        = std::make_unique<ShellChrome> (*this);
+    m_chrome->SetDriveTipFn ([this] (POINT clientPx, DxuiTip & tip) { return TryGetDriveTip (clientPx, tip); });
     m_renderer      = std::make_unique<ShellRenderer> (*this);
+
+    m_debuggerHost = std::make_unique<DebuggerHost> (*this);
+    m_debugger     = std::make_unique<ShellDebugger> (*m_debuggerHost, m_machine, m_cpuManager, m_settings->GetPrefs().debugger);
+    m_inputHost    = std::make_unique<InputHost> (*this);
+    m_input        = std::make_unique<ShellInput> (*m_inputHost, m_machine, *m_debugger);
+
+    // A pause stops the machine on the instruction boundary after it is asked
+    // for, rather than at the end of the frame the CPU thread is running.
+    m_machine.GetRunner().SetStopFlag (&m_cpuManager.GetPauseFlag());
 
     m_clipboardManager = std::make_unique<ClipboardManager> (m_hostClipboard,
                                                               m_machine.GetMemoryBus(),
                                                               m_cpuManager.GetCommandMutex(),
                                                               m_cpuManager.GetPasteBuffer(),
-                                                              m_renderer->m_framebufferMutex,
-                                                              m_renderer->m_uiFramebuffer,
+                                                              m_renderer->GetFramebufferMutex(),
+                                                              m_renderer->GetUiFramebuffer(),
                                                               kFramebufferWidth,
                                                               kFramebufferHeight,
                                                               &m_machine.GetRefs().keyboard);
@@ -179,7 +205,7 @@ EmulatorShell::EmulatorShell() :
     m_linkFileSystem  = std::make_unique<Win32FileSystem>();
     m_processProbe    = std::make_unique<Win32ProcessProbe>();
     m_runningRegistry = std::make_unique<RunningCassoRegistry> (*m_linkFileSystem, *m_processProbe, RunningCassoRegistry::GetDefaultFolder());
-    m_machine.SetRunningRegistry (m_runningRegistry.get());
+    m_machine.GetConnectors().SetRunningRegistry (m_runningRegistry.get());
 
     m_audio->BindBuildServices (services);
 
@@ -198,6 +224,26 @@ EmulatorShell::EmulatorShell() :
     m_machineManager = std::make_unique<MachineManager> (*this);
 
     m_windowCommandManager = std::make_unique<WindowCommandManager> (*this);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::GetShownDriveStatus
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const DriveStatus & EmulatorShell::GetShownDriveStatus() const
+{
+    static const DriveStatus  s_noDrives;
+    DiskManager             * manager = (m_disks != nullptr) ? m_disks->GetManager() : nullptr;
+
+
+
+    return (manager != nullptr) ? manager->GetShownDriveStatus() : s_noDrives;
 }
 
 
@@ -231,7 +277,8 @@ EmulatorShell::EmulatorShell() :
 
 EmulatorShell::~EmulatorShell()
 {
-    HRESULT  hrFlush = S_OK;
+    HRESULT                         hrFlush = S_OK;
+    std::vector<UnsavedDiskReport>  unsaved;
 
 
 
@@ -244,6 +291,10 @@ EmulatorShell::~EmulatorShell()
     // worker is joined before anything it posts to or reads from goes.
     m_updater->StopUpdateService();
 
+    // The window posts to the CPU thread through this shell, so it is cut off
+    // before either goes.
+    m_debugger->DestroyWindow();
+
     //  THE CONTROLLER STACK GOES BY HAND, HERE, for the same reason. Its
     //  members are declared after the window, so member-order destruction
     //  leaves the HWND alive and dispatching messages after the service is
@@ -252,22 +303,18 @@ EmulatorShell::~EmulatorShell()
     //  unique_ptr does not null itself as it destroys, so the guard reads a
     //  stale non-null pointer and calls into freed memory. The crash lands
     //  on the service's mutex, which is the first thing it touches.
-    //
-    //  In order: the thread stops and joins first, so nothing is inside the
-    //  service when it goes; then the service, then the backend it reads.
-    m_controllerThread.reset();
-
-    // What automatic calibration learned this session, while the service that
-    // holds it still exists and nothing is reading into it.
-    SaveControllerPrefs();
-
-    m_controllerService.reset();
-    m_controllerBackend.reset();
+    m_input->Stop();
 
     m_cpuManager.Stop();
 
+    // The CPU thread released the disk store's token as it stopped. Where it
+    // never started, the token is this thread's already, and claiming again
+    // changes nothing.
+    m_machine.ClaimDiskOwnership();
+
     m_diskInspectors.clear();
     m_drivePickers.reset();
+
     // The printer panel holds no machine sinks -- just close its window.
     m_printer->ClosePrinterPanel();
 
@@ -278,10 +325,34 @@ EmulatorShell::~EmulatorShell()
     // THE SHUTDOWN VARIANT, because this runs after the message loop has
     // exited and the CPU thread has stopped, so a posted question would never
     // be delivered and its answer would never be acted on. It runs on this
-    // thread with OLE still initialized -- OleUninitialize is below -- so the
-    // store asks through a blocking file dialog instead.
-    hrFlush = m_machine.GetDiskStore().GetFlusher().FlushAllForShutdown();
-    IGNORE_RETURN_VALUE (hrFlush, S_OK);
+    // thread, which claimed the disks after the stop, with OLE still
+    // initialized -- OleUninitialize is below -- so the store asks through a
+    // blocking file dialog instead.
+    //
+    // After a debugger client's EXIT, no dialog opens, also when OnClose
+    // didn't run.
+    if (!m_clientClose.has_value())
+    {
+        m_clientClose = m_exitChoice.Take().unsavedDisks;
+    }
+
+    if (m_clientClose.has_value())
+    {
+        SetNotifyFunction ([] (const wchar_t *) {});
+        FinishDiskWork (kExitIoTimeoutMs);
+        m_machine.GetDiskStore().GetFlusher().FlushAllForClose (*m_clientClose == UnsavedDisksChoice::Copy, unsaved);
+    }
+    else
+    {
+        FinishDiskWork (kExitIoTimeoutMs);
+        hrFlush = m_machine.GetDiskStore().GetFlusher().FlushAllForShutdown();
+        IGNORE_RETURN_VALUE (hrFlush, S_OK);
+    }
+
+    // The store's completions are about to go with it. One is a save that
+    // timed out above, and its failure opens the file dialog or a notice. The
+    // queue's destructor waits for the file work with no limit too.
+    FinishDiskWork (INFINITE);
 
     // Same idea for a preference change still inside its debounce window:
     // quitting right after a volume nudge would otherwise lose it.
@@ -293,10 +364,10 @@ EmulatorShell::~EmulatorShell()
 
     // Native-only ownership teardown.
     m_uiShell.Shutdown();
-    m_window->m_dragDropTarget.Shutdown();
+    m_window->ShutdownDragDrop();
     m_disks->GetDriveWidgets().UnloadDocument();
-    m_chrome->m_mainMenu.Hide();
-    m_chrome->m_mainMenu.SetPopupHost (nullptr);
+    m_chrome->GetMainMenu().Hide();
+    m_chrome->GetMainMenu().SetPopupHost (nullptr);
 
     // Drop the host's adopted-chrome references before the chrome
     // members or m_host itself go out of scope. The chrome controls
@@ -307,22 +378,18 @@ EmulatorShell::~EmulatorShell()
     // is host-owned, not adopted, so it is not in this set.)
     if (m_host)
     {
-        m_chrome->m_driveWidgetPanel.ClearAdopted();
+        m_chrome->GetDriveWidgetPanel().ClearAdopted();
         m_host->GetRoot().ClearAdopted();
     }
 
-    m_renderer->m_d3dRenderer.Shutdown();
+    m_renderer->GetD3D().Shutdown();
 
     //  This Casso's ports are no longer for Casso Explorer to find, and the
     //  registry goes before the machine does.
-    m_machine.WithdrawSerialPorts();
-    m_machine.SetRunningRegistry (nullptr);
+    m_machine.GetConnectors().WithdrawSerialPorts();
+    m_machine.GetConnectors().SetRunningRegistry (nullptr);
 
-    if (m_window->m_fOleInitialized)
-    {
-        OleUninitialize();
-        m_window->m_fOleInitialized = false;
-    }
+    m_window->UninitializeOle();
 }
 
 
@@ -568,7 +635,7 @@ std::filesystem::path EmulatorShell::GetDefaultSerialLogPath (const std::filesys
 
 bool EmulatorShell::DeskSceneActive() const
 {
-    return !m_chrome->m_chromeTheme.compactDrives && m_scene->m_deskSceneReady;
+    return !m_chrome->GetTheme().compactDrives && m_scene->IsReady();
 }
 
 
@@ -694,7 +761,7 @@ bool EmulatorShell::TryGetHoverPoint (POINT & outPt) const
     isActive   = foreground != nullptr && GetAncestor (foreground, GA_ROOTOWNER) == m_hwnd;
     CBR (isActive);
 
-    hasCursor = GetCursorPos (&screenPt) != FALSE;
+    hasCursor = DxuiInputState::GetCursorPos (&screenPt) != FALSE;
     CBR (hasCursor);
 
     underPointer = WindowFromPoint (screenPt);
@@ -827,7 +894,9 @@ HRESULT EmulatorShell::Initialize (
     const string        & disk2Path,
     const string        & tapePath)
 {
-    HRESULT  hr = S_OK;
+    HRESULT          hr             = S_OK;
+    bool             isLaunchFloppy = false;
+    Win32DiskFileIo  imageFiles;
 
 
 
@@ -835,12 +904,15 @@ HRESULT EmulatorShell::Initialize (
     m_machine.GetConfig()             = config;
     m_cyclesPerFrame     = config.cyclesPerFrame;
 
+    // The window's first layout reads the config's facts.
+    RefreshMachineChromeFacts();
+
     // wCassoMain installed the sink already; this just gives it a shell to
     // forward to. Anything reported before now is sitting in the queue and
     // is replayed once the window exists.
     s_pNotifyShell = this;
 
-    RegisterChromeDock();
+    m_chrome->RegisterDock();
     InitAssetPathsAndStores();
 
     // Bring up OLE on the UI thread before any RegisterDragDrop / IFileDialog
@@ -849,10 +921,8 @@ HRESULT EmulatorShell::Initialize (
     // reference we pair with OleUninitialize at shutdown. A hard failure here
     // means the UI thread's apartment was already claimed with a conflicting
     // model -- a startup-ordering bug on our side, so assert.
-    hr = OleInitialize (nullptr);
-    CHRA (hr);
-
-    m_window->m_fOleInitialized = true;
+    hr = m_window->InitializeOle();
+    CHR (hr);
 
     //  The firewall's verdicts, before the guest can listen on a port.
     m_networkCard->ReadFirewall (true);
@@ -867,86 +937,12 @@ HRESULT EmulatorShell::Initialize (
     hr = BuildMachineDevices (config);
     CHR (hr);
 
-    // Every paddle and pushbutton write goes through the mixer from here on.
-    // Writes happen on this (the UI) thread; a submission from any other
-    // thread posts a flush back to the window.
-    m_gamePortSink = std::make_unique<MachineGamePortSink> (m_machine.GetLifetimeLock(), [this]
-    {
-        GamePortTargets            targets;
-        const MachineDefinition  * definition = MachineDefinitions::Find (m_machine.GetConfig().machineId);
+    // And every later one the built machine's.
+    RefreshMachineChromeFacts();
 
-        targets.gamePort    = m_machine.GetRefs().gamePort;
-        targets.iieSwitches = m_machine.GetRefs().iieSoftSwitches;
-        targets.iieKeyboard = m_machine.GetRefs().iieKeyboard;
-        targets.joyport     = m_machine.GetJoyport();
-
-        if (definition != nullptr)
-        {
-            targets.axisCount = static_cast<size_t> (definition->gamePortAxisCount);
-        }
-
-        return targets;
-    });
-
-    m_gamePortMixer.SetApplyThread (std::this_thread::get_id(), [hwnd = m_hwnd]
-    {
-        PostMessageW (hwnd, (UINT) AppMessage::ShellGameportFlush, 0, 0);
-    });
-
-    m_gamePortMixer.SetSink (m_gamePortSink.get());
-
-    // Physical controllers. The backend is initialized on the controller
-    // thread, which owns the window its device notifications arrive at, so
-    // nothing here touches a device.
-    m_controllerBackend = std::make_unique<Win32ControllerBackend>();
-    m_controllerService = std::make_unique<ControllerInputService> (*m_controllerBackend, m_gamePortMixer);
-
-    // Saved controller settings, calibrations and players, before the thread
-    // starts reading, so its first evaluation already knows who was picked
-    // and who last held each slot.
-    LoadControllerPrefs();
-
-    m_controllerThread  = std::make_unique<ControllerInputThread>();
-
-    // A controller that held a slot and left is said over the picture, and so
-    // is one Automatic gave a slot that another controller held last time;
-    // the command bar's picker already shows what is playing after either.
-    m_controllerService->SetSlotsChangedFn (
-        [this] (const ControllerInputService::SlotsChange & change)
-        {
-            {
-                std::lock_guard<std::mutex>  lock (m_controllerPickMutex);
-
-                for (const std::wstring & description : change.departedDescriptions)
-                {
-                    m_controllerPickNotices.push_back (description + L" disconnected.");
-                }
-
-                m_controllerPickNotices.insert (m_controllerPickNotices.end(), change.notices.begin(), change.notices.end());
-                m_controllerPickHasEntries = m_controllerPickHasEntries || change.haveEntriesChanged;
-                m_controllerPickHasHolders = m_controllerPickHasHolders || change.haveLastHoldersChanged;
-            }
-
-            PostMessageW (m_hwnd, (UINT) AppMessage::ShellControllerPick, 0, 0);
-        });
-
-    // A connect or disconnect changes who owns the axes but tells the user
-    // nothing, so it takes the same trip to the UI thread without a notice.
-    m_controllerService->SetStateChangedFn ([this]
-    {
-        PostMessageW (m_hwnd, (UINT) AppMessage::ShellControllerPick, 0, 0);
-    });
-
-    // The Controllers page asking for a controller to be read wakes the
-    // thread, which may be waiting on an event-driven controller that is not
-    // moving.
-    m_controllerService->SetWakeFn ([this]
-    {
-        m_controllerThread->Wake();
-    });
-
-    hr = m_controllerThread->Start (m_controllerBackend.get(), m_controllerService.get(),
-                                    [this] { return m_controllerService->Tick(); });
+    // The game port's sink and the controller stack, once the window and the
+    // machine exist.
+    hr = m_input->Start();
     IGNORE_RETURN_VALUE (hr, S_OK);
 
     hr = m_renderer->InitializeRenderer();
@@ -960,42 +956,10 @@ HRESULT EmulatorShell::Initialize (
 
     // WASAPI audio is initialized on the CPU thread (COM apartment requirement)
 
-    // Show window. A placement saved while maximized restores the state,
-    // not just the normal rect it was created with: showing maximized
-    // directly (instead of SW_SHOW then SW_MAXIMIZE) avoids a one-frame
-    // flash of the restored-size window.
-
-    // HONOR WHAT THE LAUNCHER ASKED FOR. Windows carries a requested show
-    // state through CreateProcess into wCassoMain, which is how
-    // Start-Process -WindowStyle Minimized and every scripted launch says
-    // "come up, but do not take the screen". Casso discarded it and always
-    // activated, so a build-and-run in the background stole focus from
-    // whatever the user was doing.
-    //
-    // Only a PARTICULAR request wins. SW_SHOWDEFAULT / SW_SHOW / normal is
-    // what an ordinary double-click carries and means nothing in
-    // particular, and the remembered placement -- which knows whether the
-    // window was maximized -- is the better answer for it.
-    {
-        int   show = m_window->m_startMaximized ? SW_SHOWMAXIMIZED : SW_SHOW;
-
-        switch (m_window->m_startShowCmd)
-        {
-            case SW_HIDE:
-            case SW_MINIMIZE:
-            case SW_SHOWMINIMIZED:
-            case SW_SHOWMINNOACTIVE:
-            case SW_SHOWNOACTIVATE:
-            case SW_SHOWNA:
-                show = m_window->m_startShowCmd;
-                break;
-
-            default:
-                break;
-        }
-
-        ShowWindow (m_hwnd, show);
-    }
+    // The window opens in the state the launcher requested, or else in the saved
+    // placement's. A window saved maximized opens maximized directly, not with
+    // SW_SHOW then SW_MAXIMIZE, which would flash the restored size for a frame.
+    ShowWindow (m_hwnd, m_window->GetStartupShowState());
 
     UpdateWindow (m_hwnd);
 
@@ -1028,15 +992,25 @@ HRESULT EmulatorShell::Initialize (
     // On the //c Plus, drive 1 is the internal 3.5 drive and drive 2 is the
     // first drive on the disk port. The 5.25 drive is last on the port, so
     // it is drive 2 only when no 3.5 drive is ahead of it. It is slot 6
-    // drive 1.
-    if (m_machine.GetRefs().apple2cPlusDiskPort != nullptr)
+    // drive 1. A temporary machine opened with a 5.25-inch image has that
+    // drive for it, so the image goes there.
+    if (m_machine.GetRefs().apple2cPlusDiskPort != nullptr && m_machine.GetConfig().isTemporary && !disk1Path.empty())
+    {
+        isLaunchFloppy = DiskImageFacts::Read (imageFiles, disk1Path).IsFloppy525();
+    }
+
+    if (isLaunchFloppy)
+    {
+        m_disks->GetManager()->MountCommandLineDisks (disk1Path, std::string());
+    }
+    else if (m_machine.GetRefs().apple2cPlusDiskPort != nullptr)
     {
         if (!disk1Path.empty())
         {
             m_disks->InsertFloppy35 (0, 0, disk1Path);
         }
 
-        if (m_machine.FindFloppy35 (0, 1) != nullptr)
+        if (m_machine.GetStorage().FindFloppy35 (0, 1) != nullptr)
         {
             if (!disk2Path.empty())
             {
@@ -1055,48 +1029,26 @@ HRESULT EmulatorShell::Initialize (
         m_disks->GetManager()->MountCommandLineDisks (disk1Path, disk2Path);
     }
 
+    m_debugger->NotifyDebugDisksMounted();
+
     m_tapeDeck->InsertStartupTape (tapePath);
 
     ApplyPersistedMachinePrefs();
     ReopenDiskInspector();
 
+    // A launch whose command line mounts media starts cold with them; any
+    // other resumes the machine's automatic state, before the CPU thread
+    // starts, so the first frame is the resumed machine.
+    m_isCommandLineMediaSession = !disk1Path.empty() || !disk2Path.empty() || !tapePath.empty();
+    ResumeAutoState (true);
+    QueueImageNotices();
+
+    // The window's first frame has the disks the launch mounted. The CPU
+    // thread has not started, so the store's token is the window thread's.
+    (void) m_disks->GetManager()->PublishDriveStatus (true);
+
 Error:
     return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  RegisterChromeDock
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void EmulatorShell::RegisterChromeDock()
-{
-    // Register the chrome bands + center with the dock layout once --
-    // their thicknesses are refreshed from DPI + live drive-bar state
-    // on every ComputeViewportRect / GetClientSizeForCenterPx call.
-    m_chrome->m_chromeDock.SetDock (m_chrome->m_titleBand,   DxuiDock::Top);
-    m_chrome->m_chromeDock.SetDock (m_chrome->m_navBand,     DxuiDock::Top);
-    m_chrome->m_chromeDock.SetDock (m_chrome->m_toolbarBand, DxuiDock::Top);
-
-    // Under the toolbar and above the picture, because a notice about the disk
-    // in the drive belongs with the controls rather than over the screen.
-    m_chrome->m_chromeDock.SetDock (m_chrome->m_changeBand,  DxuiDock::Top);
-
-    // Under the change notice, so a capture that starts while a disk question
-    // stands does not push the question off the top of the chrome.
-    m_chrome->m_chromeDock.SetDock (m_chrome->m_standInBand, DxuiDock::Top);
-
-    // The bottom bands stack in the order of ChromeBandLayout::GetBottomBands,
-    // which CollectDockedBands calls.
-    m_chrome->m_chromeDock.SetDock (m_chrome->m_status.GetBand(), DxuiDock::Bottom);
-    m_chrome->m_chromeDock.SetDock (m_chrome->m_switchBand,  DxuiDock::Bottom);
-    m_chrome->m_chromeDock.SetDock (m_chrome->m_driveBand,   DxuiDock::Bottom);
-    m_chrome->m_chromeDock.SetDock (m_chrome->m_centerBand,  DxuiDock::Fill);
 }
 
 
@@ -1127,12 +1079,19 @@ void EmulatorShell::InitAssetPathsAndStores()
 
     if (!ec)
     {
-        m_machine.SetStockImageFolder (stockDir.string());
+        m_machine.GetStorage().SetStockImageFolder (stockDir.string());
     }
 
     m_disks->Initialize (*m_settings->GetConfigStore(), m_settings->GetFileSystem(), m_imageWatchDisabled);
 
-    m_audio->AttachTape (&m_machine.GetTapeDeck(),
+    m_machine.GetStorage().SetHardDiskReturnListener ([this] (int slot, int drive, const std::string & path, HRESULT hr)
+    {
+        m_disks->OnHardDiskReturned (slot, drive, path, hr);
+    });
+
+    m_machine.GetStorage().SetImageListener ([this] (const RestoredImage & image) { m_disks->ReportImage (image); });
+
+    m_audio->AttachTape (&m_machine.GetTape().GetDeck(),
                          [this] () { return m_machine.GetCpu() != nullptr ? *m_machine.GetCpu()->GetBusCyclePtr() : 0; });
 
     m_tapeDeck->Initialize (*m_settings->GetConfigStore(), m_settings->GetFileSystem());
@@ -1252,7 +1211,16 @@ HRESULT EmulatorShell::BuildMachineDevices (const MachineConfig & config)
     if (m_settings != nullptr && m_settings->GetConfigStore() != nullptr)
     {
         m_settings->GetConfigStore()->SetRunningMachine (config);
+
+        // On the CPU thread, the preferences can't be read. A posted message
+        // is handled ahead of the user's later input.
+        if (m_hwnd != nullptr && GetWindowThreadProcessId (m_hwnd, nullptr) != GetCurrentThreadId())
+        {
+            PostMessageW (m_hwnd, (UINT) AppMessage::ShellTemporaryPrefs, 0, 0);
+        }
     }
+
+    m_attachedConfig.reset();
 
     // --hd and --smartport apply to the first machine only, and are never
     // saved: the copy built from has them, the config does not.
@@ -1269,6 +1237,8 @@ HRESULT EmulatorShell::BuildMachineDevices (const MachineConfig & config)
 
         m_runHdAttachments.clear();
         m_runSmartPortAttachments.clear();
+
+        m_attachedConfig = std::make_unique<MachineConfig> (built);
     }
 
     hr = m_machineBuilder->Build (built);
@@ -1352,14 +1322,14 @@ void EmulatorShell::QueueNotice (std::wstring text)
 //
 //  QueueBlockMediaNotices
 //
-//  An image the machine file lists that did not attach, and a card that
-//  could not be installed, each as a notice.
+//  A storage card's problem, and a card that could not be installed, each as
+//  a notice.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void EmulatorShell::QueueBlockMediaNotices()
 {
-    for (const std::wstring & problem : m_machine.GetBlockMediaProblems())
+    for (const std::wstring & problem : m_machine.GetStorage().GetCardProblems())
     {
         QueueNotice (problem);
     }
@@ -1370,6 +1340,27 @@ void EmulatorShell::QueueBlockMediaNotices()
         {
             QueueNotice (std::format (L"Slot {}: {}", slot.slot, TextEncoding::NarrowToWide (slot.deviceProblem)));
         }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  QueueImageNotices
+//
+//  An image the machine file lists that did not attach, as a notice. After the
+//  machine's state is loaded, since the state can have the disk.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::QueueImageNotices()
+{
+    for (const std::wstring & problem : m_machine.GetStorage().GetImageProblems())
+    {
+        QueueNotice (problem);
     }
 }
 
@@ -1414,8 +1405,11 @@ HRESULT EmulatorShell::InitializeUiShell()
 
 
 
-    hr = m_uiShell.Initialize (&m_renderer->m_d3dRenderer);
+    hr = m_uiShell.Initialize (&m_renderer->GetD3D());
     CHR (hr);
+
+    //  Chrome text is measured in the face the window draws it in.
+    m_uiShell.GetTextRenderer().SetTypographyWindow (m_hwnd);
 
     hr = WireUiShellChromeAndThemes();
     CHR (hr);
@@ -1442,6 +1436,7 @@ HRESULT EmulatorShell::InitializeUiShell()
     }
 
     m_pendingNotices.clear();
+    m_canDrawFrames = true;
 
 Error:
     return hr;
@@ -1487,8 +1482,8 @@ HRESULT EmulatorShell::WireUiShellChromeAndThemes()
     // The caption is host-owned now, and chrome paints through the
     // host panel tree; UiShell only routes input, hit-tests, and
     // supplies the theme / viewport metrics the settings panel reads.
-    m_uiShell.SetMainMenu (&m_chrome->m_mainMenu);
-    m_uiShell.SetTheme    (&m_chrome->m_chromeTheme);
+    m_uiShell.SetMainMenu (&m_chrome->GetMainMenu());
+    m_uiShell.SetTheme    (&m_chrome->GetTheme());
 
     // Inject the shared text renderer into chrome controls that
     // need to measure label strings during Layout. Mirrors the
@@ -1496,10 +1491,7 @@ HRESULT EmulatorShell::WireUiShellChromeAndThemes()
     // controls participate in the standard IDxuiControl::Layout
     // contract without needing the renderer passed as a Layout
     // parameter on every call.
-    m_chrome->m_mainMenu.SetTextRendererForMeasure (&m_uiShell.GetTextRenderer());
-    m_chrome->m_switchBar.SetTextRenderer          (&m_uiShell.GetTextRenderer());
-    m_chrome->m_toolbar.SetTextRenderer            (&m_uiShell.GetTextRenderer());
-    m_chrome->m_status.GetBar().SetTextRenderer    (&m_uiShell.GetTextRenderer());
+    m_chrome->SetTextRendererForMeasure (&m_uiShell.GetTextRenderer());
 
     // Global prefs are already loaded by PrimeChromeThemeEarly, so there is
     // no second LoadAll here. Discover scans the themes directory (an empty
@@ -1512,107 +1504,6 @@ HRESULT EmulatorShell::WireUiShellChromeAndThemes()
 
 Error:
     return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  WireToolbarPickers
-//
-//  The command bar's theme and monitor-color pickers, wired to the same
-//  live-apply channels the Settings panel drives so the two behave alike.
-//
-//  A HIGHLIGHT PREVIEWS: it activates the theme (or the color treatment)
-//  without writing anything down, because moving the pointer down a list is
-//  not a choice. The toolbar replays that same sink with the row the list
-//  opened on when the list is dismissed, which is what snaps the chrome and
-//  the picture back.
-//
-//  A PICK COMMITS, which is where the choice reaches the prefs file: the
-//  theme into GlobalUserPrefs, the color mode into the machine's UI prefs.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void EmulatorShell::WireToolbarPickers()
-{
-    std::function<void (POINT)>  clickOutside;
-
-
-
-    m_chrome->m_toolbar.SetPopupHost (m_host.get());
-    m_chrome->m_status.GetBar().SetPopupHost (m_host.get());
-
-    //  A CLICK ON A MENU TITLE SWITCHES TO THAT MENU, rather than being spent
-    //  closing the drop-down that was open. The drop-down holds capture, so
-    //  the title never sees the click on its own -- and every other
-    //  application on the desktop rolls from one menu to the next on it.
-    //
-    //  Only the titles. Anywhere else the click closes the picker and stops
-    //  there, which is what a menu does everywhere: dismissing is not a
-    //  reason to fire the button that happened to be underneath.
-    clickOutside = [this] (POINT screenPx)
-        {
-            POINT  client = screenPx;
-
-            if (m_hwnd == nullptr || !ScreenToClient (m_hwnd, &client))
-            {
-                return;
-            }
-
-            for (int i = 0; i < m_chrome->m_mainMenu.GetMenuCount(); i++)
-            {
-                RECT  title = m_chrome->m_mainMenu.GetMenuRect (i);
-
-                if (PtInRect (&title, client))
-                {
-                    m_chrome->m_mainMenu.Open (i, false);
-                    return;
-                }
-            }
-        };
-
-    m_chrome->m_toolbar.SetDropDownClickOutsideFn          (clickOutside);
-    m_chrome->m_status.GetBar().SetDropDownClickOutsideFn (clickOutside);
-
-    m_chrome->m_status.GetBar().SetDropDownSinks (EmulatorCommands::kIdTheme,
-        [this] (int index)
-        {
-            HRESULT  hrTheme = S_OK;
-            bool     inRange = index >= 0 && index < (int) m_chrome->m_toolbarThemeIds.size();
-
-            if (inRange)
-            {
-                hrTheme = m_settings->ApplyThemeLive (m_chrome->m_toolbarThemeIds[index]);
-                IGNORE_RETURN_VALUE (hrTheme, S_OK);
-            }
-        },
-        [this] (int index)
-        {
-            HRESULT  hrTheme = S_OK;
-            bool     inRange = index >= 0 && index < (int) m_chrome->m_toolbarThemeIds.size();
-
-            if (inRange)
-            {
-                m_chrome->m_mainMenu.GetCommands().SetThemeIndex (index);
-                hrTheme = m_settings->ApplyAndPersistTheme (m_chrome->m_toolbarThemeIds[index]);
-                IGNORE_RETURN_VALUE (hrTheme, S_OK);
-            }
-        });
-
-    m_chrome->m_status.GetBar().SetDropDownSinks (EmulatorCommands::kIdColor,
-        [this] (int index)
-        {
-            m_renderer->SetColorModeLive (index);
-        },
-        [this] (int index)
-        {
-            m_chrome->m_mainMenu.GetCommands().SetMonitorColorIndex (index);
-            m_renderer->SetColorModeLive              (index);
-            m_settings->PersistColorModeForMachine    (index);
-        });
 }
 
 
@@ -1652,8 +1543,8 @@ void EmulatorShell::WireToolbarPickers()
 HRESULT EmulatorShell::FinishUiShellLayout()
 {
     HRESULT  hr         = S_OK;
-    UINT     initialDpi = GetDpiForWindow (m_hwnd);
-    bool     fHasDisk   = (m_disks->GetManager() != nullptr) && m_disks->GetManager()->HasSlot6Controller();
+    UINT     initialDpi = DxuiDisplay::Get().GetDpiForWindow (m_hwnd);
+    bool     fHasDisk   = m_chromeFacts.hasDiskController;
 
 
 
@@ -1662,8 +1553,8 @@ HRESULT EmulatorShell::FinishUiShellLayout()
     // this the initial paint binds at the m_dpi default (0->96)
     // and chrome text renders tiny on high-DPI displays until
     // the user resizes the window.
-    hr = m_uiShell.OnResize (m_renderer->m_d3dRenderer.GetBackBufferWidth(),
-                             m_renderer->m_d3dRenderer.GetBackBufferHeight(),
+    hr = m_uiShell.OnResize (m_renderer->GetD3D().GetBackBufferWidth(),
+                             m_renderer->GetD3D().GetBackBufferHeight(),
                              initialDpi);
     CHR (hr);
 
@@ -1699,6 +1590,8 @@ HRESULT EmulatorShell::FinishUiShellLayout()
     if (!DeskSceneActive() && !m_scene->AreDrivesOnBar())
     {
         m_uiShell.GetHitTester().Clear();
+        RegisterScreenDropTarget();
+
         if (fHasDisk)
         {
             m_uiShell.GetHitTester().Register (DxuiHitRect { m_disks->GetDriveChrome()[0].GetBodyRect(), DxuiHitSlot::Custom, 0 });
@@ -1711,7 +1604,7 @@ HRESULT EmulatorShell::FinishUiShellLayout()
         m_tapeDeck->RegisterTapeDropTarget();
     }
 
-    if (m_window->m_fOleInitialized)
+    if (m_window->IsOleInitialized())
     {
         m_window->InstallDragDropTarget();
     }
@@ -1769,11 +1662,34 @@ std::string EmulatorShell::GetCurrentMachineNameNarrow() const
 
 bool EmulatorShell::MachineHasCaseSwitches() const
 {
-    const MachineDefinition *  definition = MachineDefinitions::Find (m_machine.GetConfig().machineId);
+    return m_chromeFacts.hasCaseSwitches;
+}
 
 
 
-    return (definition != nullptr && definition->hasCaseSwitches);
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::RefreshMachineChromeFacts
+//
+//  Takes the layout's copy of the machine again. When a switch has the
+//  machine's lifetime lock, the copy is left as it was: that switch posts
+//  AppMessage::ShellUpdateTitle when it finishes, and ReflectMachineChange
+//  refreshes the copy then.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::RefreshMachineChromeFacts()
+{
+    bool  isTaken = false;
+
+
+
+    DXUI_ASSERT_UI_THREAD();
+
+    isTaken = MachineChromeFacts::TryCapture (m_machine, m_disks->GetExternalDriveConnectedFlag(), m_chromeFacts);
+    (void) isTaken;
 }
 
 
@@ -1845,17 +1761,13 @@ HRESULT EmulatorShell::SwitchMachine(const wstring & machineName)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PostCommand
-//
-//  Thin wrapper that hands the command id and payload to the CpuManager
-//  queue. Retained on EmulatorShell so call sites that already speak
-//  the "post a menu id" idiom do not need to know the manager exists.
+//  IsUnattended
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void EmulatorShell::PostCommand (WORD id, const string & payload)
+bool EmulatorShell::IsUnattended() const
 {
-    m_cpuManager.PostCommand (id, payload);
+    return m_machine.GetDiskStore().GetClientWork().IsUnattended();
 }
 
 
@@ -1864,36 +1776,32 @@ void EmulatorShell::PostCommand (WORD id, const string & payload)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  StepInstructionWhilePaused
+//  PostCommand
 //
-//  Runs one CPU instruction directly from the UI thread. Caller MUST
-//  have verified the CPU thread is paused -- this is a quiet contract;
-//  we don't re-check here. A paused CPU thread still drains its command
-//  queue, so a machine switch can be under way: the step takes the
-//  machine's lifetime lock shared and is skipped while the switch holds
-//  it exclusively.
-//
-//  Steps the CPU, ticks the disk controller in step, then runs one
-//  full video frame and publishes the framebuffer so the main UI
-//  loop sees the framebuffer-dirty flag next iteration and presents.
+//  Thin wrapper that hands the command id and payload to the CpuManager
+//  queue. Retained on EmulatorShell so call sites that already speak
+//  the "post a menu id" idiom do not need to know the manager exists.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void EmulatorShell::StepInstructionWhilePaused()
+bool EmulatorShell::PostCommand (WORD id, const string & payload)
 {
-    std::shared_lock<std::shared_mutex>  lifetime (m_machine.GetLifetimeLock(), std::try_to_lock);
+    return m_cpuManager.PostCommand (id, payload);
+}
 
 
 
-    if (!lifetime.owns_lock())
-    {
-        return;
-    }
 
-    m_machine.StepOne();
 
-    RunOneFrame();
-    m_renderer->PublishFramebuffer();
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PostUngatedCommand
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::PostUngatedCommand (WORD id, const string & payload)
+{
+    m_cpuManager.PostUngatedCommand (id, payload);
 }
 
 
@@ -1946,4 +1854,19 @@ void EmulatorShell::SetPrngSeed (uint64_t seed)
 void EmulatorShell::PowerCycle()
 {
     m_machineManager->PowerCycle();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Reboot
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::Reboot()
+{
+    m_machineManager->Reboot();
 }

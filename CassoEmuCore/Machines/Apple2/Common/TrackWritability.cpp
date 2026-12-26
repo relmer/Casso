@@ -1,6 +1,8 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/TrackWritability.h"
+#include "Devices/Disk/DiskImage.h"
+#include "Machines/Apple2/Common/SectorDecodeReport.h"
 
 
 

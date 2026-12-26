@@ -1,9 +1,11 @@
 #pragma once
 
 #include "Pch.h"
-#include "Core/DxuiPanel.h"
 #include "Render/DxuiPainter.h"
+#include "Render/DxuiShadow.h"
 #include "Render/DxuiTextRenderer.h"
+
+class DxuiPanel;
 
 
 
@@ -124,6 +126,13 @@ public:
         // to the card rather than the window, so a consumer never sees it.
         bool                            shadow             = true;
 
+        // The shadow's reach and darkness, and the card's corner radius in
+        // the popup's pixels. The defaults are a menu's: a negative radius
+        // takes the overlay radius at the popup's DPI. A tooltip draws a
+        // smaller shadow and tighter corners.
+        DxuiShadow::Style               shadowStyle;
+        float                           cornerRadiusPx     = -1.0f;
+
         // Square corners, for a popup laid over something square (a row)
         // rather than floating as a card.
         bool                            squareCorners      = false;
@@ -142,6 +151,11 @@ public:
         // directly over it, and the owner drives dismiss/switch.
         bool                            grabsCapture       = true;
         SIZE                            sizeDip            = { 160, 120 };
+
+        // The card's size in the popup's pixels, used as given in place of
+        // sizeDip when its width and height are both set: a size whole DIPs
+        // cannot give, such as 32 pixels at 120 DPI.
+        SIZE                            sizePx             = {};
 
         // The open animation, in ms; 0 shows the popup outright. Set HERE
         // rather than started after Show, because a reveal begun afterwards
@@ -262,6 +276,22 @@ public:
     //
     void     MarkDirty ();
 
+    //
+    //  Place an open popup against a new anchor at a new size and re-render
+    //  it, without hiding the window. For a popup that follows the pointer.
+    //
+    HRESULT  MoveTo    (RECT anchorRectScreen, SIZE sizeDip);
+
+    //  The same, at a size in the popup's pixels, as ShowParams::sizePx.
+    HRESULT  MoveToPx  (RECT anchorRectScreen, SIZE sizePx);
+
+    //
+    //  Place an open popup against a new anchor at the size it has, moving
+    //  the window without rendering it again. For a popup that glides with
+    //  the pointer while its content stays the same.
+    //
+    HRESULT  Reposition (RECT anchorRectScreen);
+
     //  The open reveal: the menu is rendered once at full size and the WINDOW
     //  then uncovers it, top to bottom, which is the unfold a Windows menu
     //  plays. The swap chain is not resized with the window, so the content
@@ -298,9 +328,14 @@ public:
     static bool  IsAcrylicAvailable ();
     bool         IsRevealing        () const { return m_revealing; }
 
+    //  A reveal in progress for a test, whose popup has no window to reveal;
+    //  the next AdvanceReveal ends it.
+    void     SetRevealingForTest (bool isRevealing) { m_revealing = isRevealing; m_revealDurationMs = 1; }
+
     //  True from BeginFadeOut until the popup opens again: it is fading out, or
     //  open at zero opacity.
     bool     IsFadingOut   () const { return m_revealOut; }
+    bool     IsShowPending () const { return m_isShowPending; }   // shown from the message loop once its first frame is committed
 
     //
     //  Measure the natural extent of `text` (in DIPs) through the
@@ -331,6 +366,17 @@ public:
                                  float            maxWidthDip,
                                  float          & outWidthDip,
                                  float          & outHeightDip);
+
+    //  The window whose typography the text is measured and drawn in, from
+    //  the acquire on, so a size measured before Show is in the face drawn.
+    void     SetTypographyWindow (HWND hwnd) { m_textRenderer.SetTypographyWindow (hwnd); }
+
+    //  A typography the text is measured and drawn in, in place of the
+    //  window's, or null to go back to the window's.
+    void     SetPinnedTypography (const DxuiTextRenderer::Typography * typography) { m_textRenderer.SetFixedTypography (typography); }
+
+    //  The renderer the popup's text is drawn with, to measure text in its face.
+    IDxuiTextRenderer &  GetTextRenderer() { return m_textRenderer; }
 
     //
     //  std::future that resolves when Close() is invoked (or the
@@ -394,15 +440,53 @@ public:
                                           DxuiPopupDismissReason  reason);
 
     //
+    //  Whether a point the pointer is over passes to the window beneath:
+    //  anywhere on a pass-through popup, and on any popup's shadow margin.
+    //
+    static bool  IsHitTransparent        (DxuiPopupInput  input,
+                                          bool            isInCard);
+
+    //
+    //  The work area a popup hung from `edge`, a rect with no height, is
+    //  kept in, given each monitor's work area: the one the edge starts in,
+    //  joined by each next one it runs on into. Empty where it starts in
+    //  none. A popup placed in it is not moved to keep it on the screen.
+    //
+    static RECT               GetEdgeWorkArea     (const RECT               & edge,
+                                                   const std::vector<RECT>  & workAreas);
+    static std::vector<RECT>  GetMonitorWorkAreas ();
+
+    //
+    //  A right press outside the popup that closed it is posted on to the
+    //  window under it, when that window is this thread's, so a right-click
+    //  on another heading opens that heading's menu at once. True when it
+    //  was posted.
+    //
+    static bool  RepostPress (HWND target, POINT screenPx, UINT msg, WPARAM wp);
+
+    //
+    //  The message RepostPress posts, from what it reads about the target:
+    //  the press at the client point. False for no window, or a window of
+    //  another thread or process.
+    //
+    static bool  TryMakeRepost (HWND target, bool isThisThread, POINT clientPx, UINT msg, WPARAM wp, MSG & outPost);
     //  Returns true when a press's release has yet to come and the
     //  popup takes the mouse to drop it.
     //
     static bool  IsReleaseToSwallow      (UINT msg, bool isOpen, bool isButtonDown);
 
 private:
+    //  The open animation's frames, on a timer of the popup's window, so the
+    //  reveal finishes whether or not the owner's frame loop runs.
+    static constexpr UINT_PTR  kRevealTimerId     = 1;
+    static constexpr UINT      kRevealTickMs      = 16;
+    static constexpr float     kSlideUncloakLimit = 0.25f;
+
     static RECT  GetWorkAreaForRect (const RECT & rectScreenPx);
     static RECT  PlaceOnEdge        (const RECT & anchor, DxuiPopupPlacement edge, SIZE popupSizePx);
     static RECT  ClampVertically    (RECT placed, RECT monitorWorkAreaPx);
+
+    static BOOL CALLBACK  CollectWorkArea (HMONITOR monitor, HDC dc, LPRECT rect, LPARAM param);
 
     static LRESULT CALLBACK  s_WndProcThunk  (HWND, UINT, WPARAM, LPARAM);
     LRESULT                  WndProc         (UINT msg, WPARAM wp, LPARAM lp);
@@ -416,6 +500,7 @@ private:
 
     HRESULT      EnsureWindowClass         ();
     HRESULT      CreateHwndAndComposition  (const RECT & placedRectScreenPx);
+    void         ShowDrawn                 ();
     HRESULT      CreateComposition         (int widthPx, int heightPx);
     void         SetCompositionSize        (int widthPx, int heightPx);
     void         ApplyAcrylic              ();
@@ -453,6 +538,8 @@ private:
     //  the .cpp so no consumer needs the WinRT headers.
     struct                        Composition;
     std::unique_ptr<Composition>  m_comp;
+    uint32_t                      m_showSerial    = 0;
+    bool                          m_isShowPending = false;
 
     // Per-popup render facades bound to the popup's own back buffer. The
     // surface composites with premultiplied alpha; RenderNow clears
@@ -472,22 +559,32 @@ private:
     void  RepostPressBelow       (POINT screen, UINT msg, WPARAM keys);
     void  SwallowReleaseIfClosed (UINT msg);
 
-    ShowParams  m_params;
-    bool        m_open               = false;
-    bool        m_swallowRelease     = false;   // a press that closed the menu; its release ends here
-    int         m_resultCode         = 0;
-    RECT        m_placedRectScreenPx = {};
-    bool        m_revealing          = false;
-    bool        m_revealFade         = false;
-    bool        m_revealOut          = false;
-    bool        m_revealUpward       = false;
-    bool        m_slideCloaked       = false;   // hidden from DWM until the slide's first frame has landed
-    int         m_revealDurationMs   = 0;
-    int64_t     m_revealStartMs      = 0;
-    float       m_revealAlpha        = 1.0f;
-    RECT        m_windowRectScreenPx = {};
-    int         m_shadowMarginPx     = 0;
-    UINT        m_dpi                = 0;
+    //  The card's size in pixels at `dpi`: ShowParams::sizePx when set,
+    //  else sizeDip scaled.
+    SIZE  GetCardSizePx        (UINT dpi) const;
+
+    //  Places an open popup at the size its params give against a new
+    //  anchor, renders it, and moves its window there.
+    HRESULT  PlaceAndRender    (RECT anchorRectScreen);
+
+    ShowParams                          m_params;
+    bool                                m_open               = false;
+    bool                                m_swallowRelease     = false;   // a press that closed the menu; its release ends here
+    int                                 m_resultCode         = 0;
+    RECT                                m_placedRectScreenPx = {};
+    bool                                m_revealing          = false;
+    bool                                m_revealFade         = false;
+    bool                                m_revealOut          = false;
+    bool                                m_revealUpward       = false;
+    bool                                m_slideCloaked       = false;   // hidden from DWM until the slide's first frame has landed
+    std::shared_ptr<std::atomic<bool>>  m_slideLanded;   // set when the commit that starts the slide completes
+    int                                 m_revealDurationMs   = 0;
+    int64_t                             m_revealStartMs      = 0;
+    float                               m_revealAlpha        = 1.0f;
+    RECT                                m_windowRectScreenPx = {};
+    int                                 m_shadowMarginPx     = 0;
+    bool                                m_tracedPaint        = false;   // one paint line per show
+    UINT                                m_dpi                = 0;
 
     DxuiPopupHost                         * m_parent            = nullptr;
     DxuiPopupHost                         * m_activeChild       = nullptr;

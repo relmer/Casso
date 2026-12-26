@@ -2,8 +2,11 @@
 
 #include "Pch.h"
 #include "Core/DxuiDpiScaler.h"
-#include "Core/DxuiEvents.h"
 #include "Core/DxuiStandardCommand.h"
+
+struct DxuiMouseEvent;
+struct DxuiKeyEvent;
+struct DxuiTip;
 
 
 
@@ -125,6 +128,14 @@ public:
                                    IDxuiTextRenderer   & text,
                                    const IDxuiTheme    & theme)                 = 0;
 
+    // The panel holding the control calls this after every child has painted,
+    // outside the control's child clip, for chrome that must lie over its
+    // neighbors, such as a dock site's pane frames and drop targets. A
+    // container that paints its own children does not run it.
+    virtual void  PaintAfterSiblings (IDxuiPainter        & painter,
+                                      IDxuiTextRenderer   & text,
+                                      const IDxuiTheme    & theme)              { (void) painter; (void) text; (void) theme; }
+
     virtual bool  OnMouse         (const DxuiMouseEvent & ev)                   { (void) ev; return false; }
     virtual bool  OnKey           (const DxuiKeyEvent   & ev)                   { (void) ev; return false; }
     virtual bool  OnChar          (wchar_t ch)                                 { (void) ch; return false; }
@@ -148,6 +159,10 @@ public:
     // window in reverse runs its insides in reverse too. Controls with no
     // internal stops ignore it; OnFocusChanged still fires either way.
     virtual void  OnFocusEntered  (bool forward)                                { (void) forward; }
+
+    // The window holding the control gained or lost the focus. A text field
+    // shows its caret only while its window has it.
+    virtual void  OnWindowActiveChanged (bool active)                           { (void) active; }
 
     // The standard commands (Copy, Select all and the rest), whose behavior
     // depends on the focused control. A control that handles one implements
@@ -205,9 +220,55 @@ public:
     // viewport rather than its bounds.
     virtual RECT  GetTabGroupPlace () const                                     { return GetBounds(); }
 
+    // A control that sorts in the tab order where another does, just ahead of
+    // it: a pane's bar control, which lies above the pane's list and would
+    // otherwise sort by its bounds among the controls of the panes beside.
+    virtual const IDxuiControl *  GetTabAnchor () const                         { return nullptr; }
+
     // Scrolls a scrolling container just far enough to show a descendant the
     // keyboard just focused. Nothing for a container that does not scroll.
     virtual void  RevealDescendant (const IDxuiControl & descendant)            { (void) descendant; }
+
+    //  Whether the control is under a point, in the pixels of its mouse
+    //  events. Only the front control under the pointer has its tip
+    //  displayed, so a control it covers doesn't, as in Windows, where the
+    //  window under the pointer is found first and only its tools count. By
+    //  default a visible control is under every point of its bounds. A
+    //  container is under the points of its children, and under the rest of
+    //  its bounds only while it has tip text or a tip function.
+    virtual bool  IsHitAt         (POINT pointPx) const;
+
+    //  The tip under a point, in the pixels of the control's mouse events,
+    //  with its anchor in the same pixels, for the control the hit test
+    //  found. By default it is the tip function's (SetTipFn), or else the
+    //  control's tip text (SetTip) over its bounds. A control whose parts have
+    //  tips, such as a toolbar's buttons or a list's cells, overrides it. A
+    //  container's tip is the tip of its front child under the point, or else
+    //  the container's tip text or function.
+    virtual bool  TryGetTip       (POINT pointPx, DxuiTip & tip) const;
+
+    //  The part of the control the keyboard is on, in the pixels of its
+    //  mouse events, whose tip is the one hovering there opens; empty for
+    //  none. By default it is the bounds of a control with tip text, and
+    //  empty for a tip function, whose tip depends on the point. A control
+    //  with parts, such as a toolbar's buttons, returns the focused part.
+    virtual RECT  GetKeyboardPartRect () const                                  { return m_tip.empty() ? RECT {} : GetBounds(); }
+
+    //  True for a control whose mouse events, cursor and tip points are
+    //  relative to the control's top-left rather than to the client area,
+    //  as a list view's are. A container translates the point for it.
+    virtual bool  UsesLocalPoints () const                                      { return false; }
+
+    const std::wstring &  GetTip () const                                       { return m_tip; }
+    void                  SetTip (const std::wstring & tip)                     { m_tip = tip; }
+
+    //  A tip that depends on what the control draws at the point, as a map's
+    //  cell or a list row's symbol does, the way a Win32 tool's text comes
+    //  from TTN_GETDISPINFO. The point and the anchor are in client pixels,
+    //  whatever pixels the control's events are in. Called only once the hit
+    //  test has found this control, never to look for a tip.
+    using TipFn = std::function<bool (POINT clientPx, DxuiTip & tip)>;
+    void                  SetTipFn (TipFn fn)                                   { m_tipFn = std::move (fn); }
 
     virtual std::wstring        GetAccessibleName () const                        { return L""; }
     virtual DxuiAccessibleRole  GetAccessibleRole () const                        { return DxuiAccessibleRole::Generic; }
@@ -248,6 +309,12 @@ public:
 protected:
     virtual void  OnVisibilityChanged()                                        {}
 
+    //  Whether the control has tip text or a tip function.
+    bool          HasTip           () const                                    { return !m_tip.empty() || m_tipFn != nullptr; }
+
+    //  The tip function's tip, in the pixels of the control's events.
+    bool          TryGetTipFromFn  (POINT pointPx, DxuiTip & tip) const;
+
     IDxuiControl        * m_parent          = nullptr;
     RECT                  m_boundsDip       = {};
     bool                  m_visible         = true;
@@ -256,4 +323,6 @@ protected:
     int                   m_tabIndex        = kTabIndexGeometry;
     const IDxuiControl  * m_tabStopAnchor   = nullptr;
     bool                  m_focusCueVisible = true;
+    std::wstring          m_tip;
+    TipFn                 m_tipFn;
 };

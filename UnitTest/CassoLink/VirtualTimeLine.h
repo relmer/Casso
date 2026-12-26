@@ -8,6 +8,7 @@
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/LinkProgram.h"
 #include "Core/MachineConfig.h"
+#include "Core/ThreadOwnership.h"
 #include "Devices/Acia6551.h"
 #include "Seams/FaultInjectingByteStream.h"
 #include "Seams/IByteStreamFactory.h"
@@ -32,7 +33,8 @@
 //  A test drives the line from its thread, and the session runs on another,
 //  one at a time: RunUntil lets the session's thread go on until a condition
 //  is true or a virtual time has passed, and at any other time that thread is
-//  parked at its next read. So a run is the same each time.
+//  parked at its next read. So a run is the same each time. The disk store's
+//  token moves with the turn, since each thread uses the machine in its turn.
 //
 //  With the program in its wait for a byte and none on the line, the polls
 //  left in a round of 256 are added to its counter in one step rather than
@@ -78,7 +80,7 @@ public:
 
         if (port != kNoPort)
         {
-            AssertSucceeded (m_machine.AttachSerialStream (port, m_machineEnd));
+            AssertSucceeded (m_machine.GetConnectors().AttachSerialStream (port, m_machineEnd));
             m_port = FindChip (m_machine, port);
         }
 
@@ -178,8 +180,10 @@ public:
         m_isRunning = true;
         m_isMet     = false;
 
+        GetOwnership().Release();
         m_changed.notify_all();
         m_changed.wait (guard, [this] () { return !m_isRunning; });
+        GetOwnership().Claim();
 
         return m_isMet;
     }
@@ -354,7 +358,13 @@ public:
     uint64_t  GetTickMs        () override            { return m_nowUs / kUsPerMs; }
     uint64_t  GetTickUs        () override            { return m_nowUs; }
     bool      IsClockedByReads () const override      { return true; }
-    void      Pause            (uint64_t us) override { Advance (m_isCut ? 0 : us); }
+
+    //  A pause can be the session's first call, before any read.
+    void  Pause (uint64_t us) override
+    {
+        ParkWhenDone();
+        Advance (m_isCut ? 0 : us);
+    }
 
 private:
     static constexpr size_t  kHeadBytes = 8;
@@ -402,10 +412,22 @@ private:
 
         if (!m_isRunning)
         {
+            if (GetOwnership().IsHeldByCurrentThread())
+            {
+                GetOwnership().Release();
+            }
+
             m_changed.notify_all();
             m_changed.wait (guard, [this] () { return m_isRunning; });
         }
+
+        if (!m_isReleased && !m_isCut)
+        {
+            GetOwnership().Claim();
+        }
     }
+
+    ThreadOwnership &  GetOwnership() { return m_machine.GetDiskStore().GetThreadOwnership(); }
 
     uint64_t  GetStepUs() const { return m_multiple > 1.0 || m_port == nullptr ? kFastStepUs : kStepUs; }
 
@@ -454,11 +476,11 @@ private:
         while (m_owed > 0.0 && m_port != nullptr)
         {
             m_owed -= (double) PassPolls();
-            m_owed -= (double) m_machine.StepOne();
+            m_owed -= (double) m_machine.GetRunner().StepOne();
         }
 
         //  Cards with a processor run up to the Apple's time.
-        m_owed -= (double) m_machine.RunCycles ((uint64_t) (std::max) (m_owed, 1.0));
+        m_owed -= (double) m_machine.GetRunner().RunCycles ((uint64_t) (std::max) (m_owed, 1.0));
     }
 
     //  The polls left in the wait's round added to its counter, up to the

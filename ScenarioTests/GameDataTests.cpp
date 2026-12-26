@@ -134,6 +134,15 @@ public:
     }
 
 
+    //  Whether a line with this label has the item in its list.
+    static bool HasItem (const DecodedFile & file, const std::wstring & label, const std::wstring & item)
+    {
+        std::vector<std::wstring>  texts = GetTexts (file);
+
+        return std::any_of (texts.begin(), texts.end(), [&] (const std::wstring & line) { return line.starts_with (label + L"\t") && line.find (item) != std::wstring::npos; });
+    }
+
+
     static bool HasPicture (const DecodedFile & file)
     {
         return std::any_of (file.paragraphs.begin(), file.paragraphs.end(), [] (const Paragraph & paragraph) { return !paragraph.picture.empty(); });
@@ -151,7 +160,7 @@ public:
         Assert::AreEqual (std::wstring (L"Saved game: 0 characters"), GetTexts (file)[1]);
         Assert::IsTrue   (HasLineStarting (file, L"No characters."));
         Assert::IsFalse  (HasLineStarting (file, L"BUBBLY SLIME"), L"the scenario's monsters aren't listed");
-        Assert::IsFalse  (HasPicture (file));
+        Assert::IsTrue   (HasPicture (file), L"the scenario's maps");
     }
 
 
@@ -164,10 +173,11 @@ public:
 
         Assert::AreEqual (std::wstring (L"Wizardry II: The Knight of Diamonds"), GetTexts (file)[0]);
         Assert::AreEqual (std::wstring (L"Saved game: 4 characters"), GetTexts (file)[1]);
-        Assert::IsTrue   (HasLineStarting (file, L"THUG   Level 38 Human Fighter, Neutral"));
-        Assert::IsTrue   (HasLineStarting (file, L"Status OK   HP 338/338   Gold 121,657   Exp 7,811,260"));
-        Assert::IsTrue   (HasLineStarting (file, std::wstring (L"      KOD'S GAUNTLETS\t") + s_kpszCheckMark + L" equipped"));
-        Assert::IsTrue   (HasLine (file, L"      DAMIEN STONE\t"), L"in the inventory, not equipped");
+        Assert::IsTrue   (HasLineStarting (file, L"THUG   Neutral Human Fighter, level 38"));
+        Assert::IsTrue   (HasLineStarting (file, L"Status OK   HP 338/338   Age 19"));
+        Assert::IsTrue   (HasLineStarting (file, std::format (L"Gold{0}121,657   Exp{0}7,811,260", s_kchNoBreakSpace)));
+        Assert::IsTrue   (HasItem (file, L"Equipped", L"Kod's Gauntlets"));
+        Assert::IsTrue   (HasItem (file, L"Carried", L"Damien Stone"));
     }
 
 
@@ -192,12 +202,12 @@ public:
 
 
         Assert::AreEqual (std::wstring (L"Saved game: 5 characters"), GetTexts (file)[1]);
-        Assert::IsTrue   (HasLineStarting (file, L"BART   Level 2 Human Samurai, Good"));
-        Assert::IsTrue   (HasLineStarting (file, std::wstring (L"      MURASAMA BLADE\t") + s_kpszCheckMark + L" equipped"));
-        Assert::IsTrue   (HasLine (file, L"      BLADE CUSINART'\t"), L"in the inventory, not equipped");
-        Assert::IsTrue   (HasLineStarting (file, L"DIRTY DAN   Level 2 Gnome Samurai, Neutral"));
+        Assert::IsTrue   (HasLineStarting (file, L"BART   Good Human Samurai, level 2"));
+        Assert::IsTrue   (HasItem (file, L"Equipped", L"Murasama Blade"));
+        Assert::IsTrue   (HasItem (file, L"Carried", L"Blade Cusinart'"));
+        Assert::IsTrue   (HasLineStarting (file, L"DIRTY DAN   Neutral Gnome Samurai, level 2"));
         Assert::IsFalse  (HasLineStarting (file, L"CHUNKY"), L"a deleted character");
-        Assert::IsFalse  (HasPicture (file));
+        Assert::IsTrue   (HasPicture (file), L"the scenario's maps");
     }
 
 
@@ -210,7 +220,7 @@ public:
         for (char c : text)
         {
             SharedBoot::Press (machine, (Byte) c);
-            machine.RunCycles (kPerKey);
+            machine.GetRunner().RunCycles (kPerKey);
         }
     }
 
@@ -353,7 +363,7 @@ public:
         GuestWait::RunUntilText (machine, "SCENARIO MASTER IN DRV 1", kCap, L"the next screen");
 
         machine.GetDiskStore().Eject (6, 0);
-        machine.RunCycles (2'000'000ULL);
+        machine.GetRunner().RunCycles (2'000'000ULL);
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "wizardry1-scenario.dsk", DiskFormat::Dsk, scenario));
         TypeToWizardry (machine, "\r");
         GuestWait::RunUntilText (machine, "MASTER/DUPLICATE IN DRV 1", kCap, L"the next screen");
@@ -429,9 +439,10 @@ public:
         file  = DecodeScenario (saved, "wizardry1-scenario.dsk");
 
         Assert::IsTrue (HasLineStarting (file, L"Saved game: 1 character"));
-        Assert::IsTrue (HasLineStarting (file, std::format (L"CASSO   Level {} Human Fighter, Good", level)));
-        Assert::IsTrue (HasLineStarting (file, std::format (L"Status OK   HP {}/{}   Gold {}   Exp {}",
-                                                            FindScreenNumber (sheet, "HITS"), FindScreenNumber (sheet, "HITS", true),
+        Assert::IsTrue (HasLineStarting (file, std::format (L"CASSO   Good Human Fighter, level {}", level)));
+        Assert::IsTrue (HasLineStarting (file, std::format (L"Status OK   HP {}/{}   Age {}",
+                                                            FindScreenNumber (sheet, "HITS"), FindScreenNumber (sheet, "HITS", true), FindScreenNumber (sheet, "AGE"))));
+        Assert::IsTrue (HasLineStarting (file, std::format (L"Gold{0}{1}   Exp{0}{2}", s_kchNoBreakSpace,
                                                             NumberFormat::FormatInteger (FindScreenNumber (sheet, "GOLD")),
                                                             NumberFormat::FormatInteger (FindScreenNumber (sheet, "EXP")))));
     }
@@ -532,11 +543,11 @@ public:
         AssertSucceeded (FileFormatTable::Decode (format, payload.bytes, FileFacts::From (entry, VolumeKind::Pascal), options, decoded, error));
 
         Assert::IsTrue (HasLineStarting (decoded, L"Wizardry V: Heart of the Maelstrom"));
-        Assert::IsTrue (HasLineStarting (decoded, L"      LONG SWORD"), L"ALDRIC's items, by the game's names");
-        Assert::IsTrue (HasLineStarting (decoded, L"      LEATHER ARMOR"));
+        Assert::IsTrue (HasItem (decoded, L"Equipped", L"Long Sword") || HasItem (decoded, L"Carried", L"Long Sword"), L"ALDRIC's items, by the game's names");
+        Assert::IsTrue (HasItem (decoded, L"Equipped", L"Leather Armor") || HasItem (decoded, L"Carried", L"Leather Armor"));
         Assert::IsTrue (HasLineStarting (decoded, L"Saved game: 2 characters"));
-        Assert::IsTrue (HasLineStarting (decoded, L"ALDRIC   Level 1 Dwarf Fighter, Good"));
-        Assert::IsTrue (HasLineStarting (decoded, L"MIRIEL   Level 1 Elf Mage, Neutral"));
+        Assert::IsTrue (HasLineStarting (decoded, L"ALDRIC   Good Dwarf Fighter, level 1"));
+        Assert::IsTrue (HasLineStarting (decoded, L"MIRIEL   Neutral Elf Mage, level 1"));
         Assert::IsTrue (HasLineStarting (decoded, L"Status OK   HP 7/7   Age 20"));
     }
 

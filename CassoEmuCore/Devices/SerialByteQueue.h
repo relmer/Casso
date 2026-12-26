@@ -25,6 +25,9 @@ public:
     void    Push     (const Byte * bytes, size_t count);
     bool    TryPop   (Byte & outValue);
     void    Clear    ();
+
+    //  The bytes waiting, oldest first, for a machine state.
+    void    CopyTo   (std::vector<Byte> & outBytes) const;
     size_t  GetCount () const { return m_count.load (memory_order_acquire); }
 
 private:

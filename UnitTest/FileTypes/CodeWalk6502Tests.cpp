@@ -36,7 +36,7 @@ public:
     static Walked Walk (const std::vector<Byte> & bytes, const CodeWalkHints & hints = {})
     {
         TestCpu             cpu;
-        DisassemblyOptions  options;
+        DisassemblyContext  options;
         CodeWalk6502        walk    { bytes, kOrigin, cpu.GetInstructionSet(), options, hints };
         Walked              walked;
 

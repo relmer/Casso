@@ -55,6 +55,15 @@ public:
     // Get the current working directory
     static fs::path GetWorkingDirectory ();
 
+    // `path` resolved against `baseDirectory` and normalized, with no file
+    // system access: a relative path against the directory, a rooted path
+    // (`\a.dsk`) against the base's drive, and a drive-relative path on the
+    // base's drive (`C:a.dsk`) against the directory. An absolute path is
+    // normalized; an empty one is returned empty. A drive-relative path on
+    // another drive is returned as it is: resolving it requires that drive's
+    // working directory, which is process state.
+    static std::string MakeAbsolutePath (const std::string & path, const std::string & baseDirectory);
+
     // The one folder this process reads and writes everything under, created
     // when it doesn't exist. Chosen on the first call, the same afterward.
     // CASSO_PROFILE_DIR, when set, is the folder. Otherwise an official build

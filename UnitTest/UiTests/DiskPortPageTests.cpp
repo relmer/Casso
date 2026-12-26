@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/Settings/DiskPortPage.h"
+#include "Ui/Settings/SettingsApplyController.h"
 
 #include "Core/JsonParser.h"
 
@@ -128,6 +129,27 @@ public:
 
         Assert::IsTrue (st.GetDiskPortChain() == std::vector<std::string> { "unidisk35" });
         Assert::IsTrue (st.RequiresReset());
+    }
+
+    //  A change that rebuilds the running machine discards its memory, so OK
+    //  power-cycles.
+    TEST_METHOD (AChainChangePowerCyclesOnOk)
+    {
+        SettingsPanelState       st;
+        DiskPortPage             page;
+        SettingsApplyController  apply;
+
+
+
+        Load (st, "Apple2c");
+        page.SetState (&st);
+        apply.Bind (&st, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+
+        Assert::IsFalse (apply.WillPowerCycle(), L"nothing to apply");
+
+        page.AddDrive (1);   // UniDisk 3.5
+
+        Assert::IsTrue (apply.WillPowerCycle());
     }
 
     TEST_METHOD (TheStagedDrivesSurviveTheRereadOnOk)

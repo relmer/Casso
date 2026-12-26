@@ -45,28 +45,28 @@ struct SymbolOperand
 class Disassembler65816
 {
 public:
-    static void  Disassemble (std::span<const Byte>           bytes,
-                              Word                            origin,
-                              bool                            longRegisters,
-                              bool                            followFlags,
-                              std::vector<DisassembledLine> & outLines);
+    static void  Disassemble (std::span<const Byte>                  bytes,
+                              Word                                   origin,
+                              bool                                   longRegisters,
+                              bool                                   followFlags,
+                              std::vector<DisassembledInstruction> & outLines);
 
     //  The instruction at `at`, and the flags after it; false when its operand
     //  runs past the end of the bytes.
-    static bool  TryDecodeOne (std::span<const Byte>  bytes,
-                               size_t                 at,
-                               Word                   origin,
-                               bool                   followFlags,
-                               bool                 & ioWideM,
-                               bool                 & ioWideX,
-                               DisassembledLine     & outLine);
+    static bool  TryDecodeOne (std::span<const Byte>     bytes,
+                               size_t                    at,
+                               Word                      origin,
+                               bool                      followFlags,
+                               bool                    & ioWideM,
+                               bool                    & ioWideX,
+                               DisassembledInstruction & outLine);
 
     //  The target of a branch or BRL, or nothing for any other instruction.
-    static std::optional<Word>  GetBranchTarget (const DisassembledLine & line);
+    static std::optional<Word>  GetBranchTarget (const DisassembledInstruction & line);
 
     //  The address an absolute or long operand refers to, or nothing for any
     //  other operand. PEA's operand is a constant.
-    static std::optional<SymbolOperand>  GetSymbolOperand (const DisassembledLine & line);
+    static std::optional<SymbolOperand>  GetSymbolOperand (const DisassembledInstruction & line);
 
 private:
     //  Each addressing mode is a letter in s_kModes.

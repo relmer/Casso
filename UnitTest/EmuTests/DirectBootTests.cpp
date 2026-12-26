@@ -1,6 +1,7 @@
 #include "Pch.h"
 #include "../EhmTestHelper.h"
 #include "Devices/Disk/DiskImage.h"
+#include "Machines/Apple2/Common/BlankDiskBuilder.h"
 #include "Machines/Apple2/Common/Denibblizer.h"
 #include "Machines/Apple2/Common/DirectBootBuilder.h"
 #include "Machines/Apple2/Common/Dos33Skeleton.h"
@@ -9,6 +10,8 @@
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
 #include "Machines/Apple2/Common/SectorInterleave.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
+#include "HResultAssert.h"
+#include "Machines/Apple2/Common/SectorDecodeReport.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -92,6 +95,8 @@ public:
     static constexpr size_t  kJumpOpcodeAt  = 0x53;
     static constexpr size_t  kEntryLowAt    = 0x54;
     static constexpr size_t  kEntryHighAt   = 0x55;
+    static constexpr size_t  kBlocksLeftAt  = 0xF5;
+    static constexpr size_t  kBlockAt       = 0xF6;
 
     //  The order the loader asks a track's sectors for: every other one, then
     //  the ones it skipped. Written out rather than computed, so that a builder
@@ -508,6 +513,62 @@ public:
         Assert::AreEqual (0, (int) built[kIndexAt],
             L"the loader starts at the beginning of that order, and says so rather than "
             L"inheriting a zero from the buffer");
+    }
+
+    //  A block device reads whole blocks to consecutive pages, so in ProDOS
+    //  order the payload must be one run of blocks.
+    TEST_METHOD (Build_InBlockOrder_ThePayloadIsConsecutiveBlocksFromTrack1)
+    {
+        constexpr size_t  kBlockBytes = 512;
+        constexpr size_t  kFirstBlock = 8;
+        constexpr size_t  kPages      = 35;
+        constexpr int     kBlocks     = 18;
+
+        std::vector<Byte>  payload = PayloadOfPages (kPages);
+        std::vector<Byte>  built;
+        std::vector<Byte>  blocks;
+        std::string        refusal;
+        DirectBootSpec     spec;
+
+
+
+        spec.loadAddress  = kSomewhereSafe;
+        spec.entryAddress = kSomewhereSafe;
+
+        AssertSucceeded (DirectBootBuilder::Build (payload, spec, built, refusal));
+        AssertSucceeded (BlankDiskBuilder::WrapInContainer (DiskFormat::Po, 0, false, 0, built, blocks));
+
+        Assert::IsTrue   (std::equal (payload.begin(), payload.end(), blocks.begin() + kFirstBlock * kBlockBytes), L"the payload's pages are in order");
+        Assert::AreEqual (kBlocks, (int) built[kBlocksLeftAt], L"the last block is half used");
+        Assert::AreEqual ((int) kFirstBlock, (int) built[kBlockAt]);
+        Assert::AreEqual ((int) kJumpAbsolute, (int) built[1], L"the check for a block device runs first");
+    }
+
+    //  With an odd number of pages ending at $BFFF, a whole last block would
+    //  be written over the soft switches at $C000.
+    TEST_METHOD (Build_ABlockPastTheTopOfMemory_BootsFromADiskIIOnly)
+    {
+        constexpr Byte  kLoadAbsolute = 0xAD;
+        constexpr Word  kLastPage     = 0xBF00;
+        constexpr Word  kLastBlock    = 0xBE00;
+
+        std::vector<Byte>  built;
+        std::string        refusal;
+        DirectBootSpec     spec;
+
+
+
+        spec.loadAddress  = kLastPage;
+        spec.entryAddress = kLastPage;
+
+        AssertSucceeded  (DirectBootBuilder::Build (PayloadOfPages (1), spec, built, refusal));
+        Assert::AreEqual ((int) kLoadAbsolute, (int) built[1], L"one page at $BF00: the Disk II loader starts right away");
+
+        spec.loadAddress  = kLastBlock;
+        spec.entryAddress = kLastBlock;
+
+        AssertSucceeded  (DirectBootBuilder::Build (PayloadOfPages (2), spec, built, refusal));
+        Assert::AreEqual ((int) kJumpAbsolute, (int) built[1], L"two pages at $BE00: a whole block fits");
     }
 
     TEST_METHOD (Build_AnUnalignedLoadAddress_CarriesItsOwnLeadIn)

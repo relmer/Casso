@@ -100,14 +100,14 @@ private:
 
         if (m_profile == nullptr)
         {
-            m_machine.RunCycles (kStepCycles);
+            m_machine.GetRunner().RunCycles (kStepCycles);
             return;
         }
 
         while (stepped < kStepCycles)
         {
             Word  pc     = m_machine.GetCpu()->GetPC();
-            Byte  cycles = m_machine.StepOne();
+            Byte  cycles = m_machine.GetRunner().StepOne();
 
             (*m_profile)[pc] += cycles;
             stepped          += cycles;

@@ -946,12 +946,14 @@ public:
 
     TEST_METHOD (Paint_HoveredRowUsesHoverTextColors)
     {
+        //  Light on dark, past the menu's minimum text contrast, so each color
+        //  is drawn as given.
         constexpr uint32_t  kBg         = 0xFF000000;
-        constexpr uint32_t  kHover      = 0xFF505050;
-        constexpr uint32_t  kText       = 0xFF101010;
-        constexpr uint32_t  kHoverText  = 0xFF202020;
-        constexpr uint32_t  kAccel      = 0xFF303030;
-        constexpr uint32_t  kHoverAccel = 0xFF404040;
+        constexpr uint32_t  kHover      = 0xFF202020;
+        constexpr uint32_t  kText       = 0xFFF0F0F0;
+        constexpr uint32_t  kHoverText  = 0xFFE0E0E0;
+        constexpr uint32_t  kAccel      = 0xFFD0D0D0;
+        constexpr uint32_t  kHoverAccel = 0xFFC0C0C0;
         constexpr uint32_t  kBorder     = 0xFF606060;
         constexpr uint32_t  kDivider    = 0xFF707070;
         constexpr int       kGammaRow   = 3;
@@ -1096,5 +1098,36 @@ public:
         Assert::AreEqual ((size_t) 2, seen.size());
         Assert::AreEqual (0, seen[0]);
         Assert::AreEqual (3, seen[1]);
+    }
+
+
+    //  A menu shown for display only opens again at once where it closed,
+    //  which the reopen guard blocks for an ordinary menu, and the setting ends
+    //  when it closes, so the next show takes the pointer again.
+    TEST_METHOD (DisplayOnly_SkipsTheReopenGuardAndEndsAtTheClose)
+    {
+        Fixture               f;
+        DxuiPopupMenu         menu;
+        MockDxuiTextRenderer  text;
+        uint64_t              now = 0;
+
+
+
+        menu.SetClock ([&] () { return now; });
+        menu.ShowAt (0, 0, f.FlatList(), text, MakeHost (800, 600));
+        menu.Hide();
+        menu.ShowAt (0, 0, f.FlatList(), text, MakeHost (800, 600));
+
+        Assert::IsFalse (menu.IsVisible(), L"the guard refuses an ordinary reopen");
+
+        menu.SetDisplayOnly (true);
+        menu.ShowAt (0, 0, f.FlatList(), text, MakeHost (800, 600));
+
+        Assert::IsTrue (menu.IsVisible());
+        Assert::IsTrue (menu.IsDisplayOnly());
+
+        menu.Hide();
+
+        Assert::IsFalse (menu.IsDisplayOnly());
     }
 };

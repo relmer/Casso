@@ -46,7 +46,7 @@ struct ListingDataStyle
 class ListingData
 {
 public:
-    static DisassembledLine  MakeLine (std::span<const Byte>     bytes,
+    static DisassembledInstruction  MakeLine (std::span<const Byte>     bytes,
                                        uint32_t                  origin,
                                        uint32_t                & ioAt,
                                        uint32_t                  limit,

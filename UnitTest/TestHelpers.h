@@ -104,7 +104,7 @@ public:
         // never changes.
         Byte                opcode      = memory[PC];
         const Microcode  &  microcode   = instructionSet[opcode];
-        OperandInfo         operandInfo = { 0 };
+        CpuOperandInfo      operandInfo = { 0 };
 
         FetchOperand (microcode, operandInfo);
         ++PC;
@@ -136,8 +136,8 @@ public:
     }
 
     // Stack operation wrappers for testing (PushWord/PopWord are protected)
-    void DoPushWord (Word value) { PushWord (value); }
-    Word DoPopWord  ()           { return PopWord (); }
+    void DoPushWord (Word value) { PushWord (value, kPushCycle); }
+    Word DoPopWord  ()           { return PopWord (kPullCycle); }
 
     // Access instruction set for verification
     const Microcode & GetMicrocode (Byte opcode) const { return instructionSet[opcode]; }

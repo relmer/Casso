@@ -52,7 +52,6 @@ public:
 
 private:
     ActionsTypes::Outcome  WriteLinkDiskFile  (const std::vector<Byte> & disk, const std::wstring & imagePath, const wchar_t * failure);
-    CassoLinkSettings      FindLinkSettings   (const std::string & link) const;
     static std::wstring    CheckDiskSize      (const std::vector<Byte> & users, const std::string & source, LinkDiskChoices::Size size);
     ActionsTypes::Outcome  MakeLinkProDosDisk (const std::wstring & usersDisk, const CassoLinkSettings & settings, size_t blocks, std::vector<Byte> & outDisk);
     ActionsTypes::Outcome  MakeLinkSosDisk    (const std::wstring & usersDisk, const CassoLinkSettings & settings, std::vector<Byte> & outDisk);

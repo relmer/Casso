@@ -335,7 +335,7 @@ void UpdateDialog::OnPrimaryClick()
 //  UpdateDialog::OnDialogTick
 //
 //  Lets the owner push progress, and resizes the notes area once painting
-//  has measured them.
+//  has measured them. The status of a long install changes once.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -344,6 +344,20 @@ void UpdateDialog::OnDialogTick()
     if (m_callbacks.onTick)
     {
         m_callbacks.onTick();
+    }
+
+    if (m_installStart.has_value())
+    {
+        LPCWSTR  text = UpdateDialogModel::GetInstallingText (std::chrono::duration_cast<std::chrono::milliseconds> (Clock::now() - *m_installStart));
+
+
+
+        if (text == UpdateDialogModel::kpszInstallingLong)
+        {
+            m_installStart.reset();
+            m_content->SetStatus (text, false);
+            Invalidate();
+        }
     }
 
     if (m_content != nullptr && m_content->SyncNotesHeight())
@@ -437,7 +451,8 @@ void UpdateDialog::ShowProgress (std::uint64_t bytesDone, std::uint64_t bytesTot
 
 void UpdateDialog::ShowInstalling()
 {
-    m_content->SetStatus (UpdateDialogModel::kpszInstalling, false);
+    m_installStart = Clock::now();
+    m_content->SetStatus (UpdateDialogModel::GetInstallingText ({}), false);
     SetBusy (true, false);
 }
 
@@ -447,13 +462,17 @@ void UpdateDialog::ShowInstalling()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  UpdateDialog::ShowRestarting
+//  UpdateDialog::ShowClosing
+//
+//  Casso closes after either kind of install, and starts again after a zip
+//  install.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void UpdateDialog::ShowRestarting()
+void UpdateDialog::ShowClosing (InstallType installType)
 {
-    m_content->SetStatus (UpdateDialogModel::kpszRestarting, false);
+    m_installStart.reset();
+    m_content->SetStatus (installType == InstallType::Msix ? UpdateDialogModel::kpszClosing : UpdateDialogModel::kpszRestarting, false);
     SetBusy (true, false);
 }
 
@@ -472,6 +491,7 @@ void UpdateDialog::ShowRestarting()
 
 void UpdateDialog::ShowFailure (UpdateFailure failure)
 {
+    m_installStart.reset();
     m_buttons = UpdateDialogModel::SelectAfterFailure (m_buttons, failure);
 
     m_content->SetStatus (UpdateDialogModel::MakeUpdateFailedText (failure), true);

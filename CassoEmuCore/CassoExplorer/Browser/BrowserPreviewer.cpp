@@ -6,6 +6,7 @@
 #include "CassoExplorer/Browser/BrowserSearchMatches.h"
 #include "CassoExplorer/Browser/BrowserSelection.h"
 #include "CassoExplorer/Model/SearchQuery.h"
+#include "Core/MemoryBus.h"
 
 
 
@@ -27,9 +28,22 @@ BrowserPreviewer::BrowserPreviewer (
       m_selection     (selection),
       m_host          (host),
       m_searchMatches (searchMatches),
-      m_archives      (archives)
+      m_archives      (archives),
+      m_bus           (std::make_unique<MemoryBus>())
 {
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BrowserPreviewer::~BrowserPreviewer
+//
+////////////////////////////////////////////////////////////////////////////////
+
+BrowserPreviewer::~BrowserPreviewer() = default;
 
 
 
@@ -51,7 +65,9 @@ void BrowserPreviewer::UpdatePreview()
 
 
 
+    m_diskImages.GetMaps().BeginPreview();
     FillPreview();
+    m_diskImages.GetMaps().EndPreview();
 
     //  While a small image's catalog is listed, the previous contents are
     //  restored, and replaced when the listing arrives.

@@ -467,7 +467,7 @@ public:
 
         machine.PowerCycle();
         GuestSession::StartFromPowerOn (machine);
-        machine.RunCycles (kSettle);
+        machine.GetRunner().RunCycles (kSettle);
         Assert::AreEqual<Byte> (kMainRomId, bus.ReadByte (kRomIdAddress), L"the main half of the ROM is switched in, as the firmware's calls require");
 
         for (size_t at = 0; at < memory.size(); at++)
@@ -487,7 +487,7 @@ public:
 
         while (mark != kDoneMark && spent < kCap)
         {
-            spent += machine.StepOne();
+            spent += machine.GetRunner().StepOne();
             now    = bus.ReadByte (kMark);
 
             if (now != mark && mark != 0)

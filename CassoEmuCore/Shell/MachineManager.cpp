@@ -1,9 +1,15 @@
 #include "Pch.h"
+#include "Shell/Components/ShellInput.h"
 
 #include "MachineManager.h"
 
+#include "Shell/AutoStatePolicy.h"
+#include "Shell/CardReconciler.h"
+#include "Shell/Components/ShellChrome.h"
 #include "Shell/EmulatorShell.h"
+#include "Shell/ShellDebugger.h"
 #include "Shell/Components/ShellWindow.h"
+#include "Config/TemporaryMachine.h"
 #include "Config/UserConfigStore.h"
 #include "Shell/Components/ShellSettings.h"
 #include "Shell/Components/ShellTapeDeck.h"
@@ -22,6 +28,7 @@
 #include "Core/CpuFactory.h"
 #include "Core/JsonParser.h"
 #include "Core/JsonWriter.h"
+#include "Core/MachineCards.h"
 #include "Core/Prng.h"
 #include "Devices/RamDevice.h"
 #include "Devices/RomDevice.h"
@@ -195,7 +202,7 @@ void MachineManager::ShowMachinePicker()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
+HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const std::string & cards)
 {
     HRESULT                hr                = S_OK;
     std::vector<fs::path>  searchPaths;
@@ -208,6 +215,7 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
     std::string            machineNameNarrow = fs::path (machineName).string();
     JsonValue              defaultJson;
     JsonValue              mergedJson;
+    JsonValue              splicedJson;
     JsonParseError         parseErr;
     WORD                   speedCmd          = 0;
     bool                   foundConfig       = false;
@@ -215,15 +223,19 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
     HRESULT                hrMerge           = S_OK;
     std::string            carryDisk1;
     std::string            carryDisk2;
-    const JsonValue *      inputUiPrefs      = nullptr;
+    CopyReportDeferral     reports           (m_shell.m_machine.GetDiskStore().GetFlusher());
+    PeripheralSettings     incoming;
+    bool                   isRebuild         = AutoStatePolicy::IsRebuild (m_shell.m_machine.GetCurrentMachineName(), machineName);
+    bool                   wasTemporary      = m_shell.m_machine.GetConfig().isTemporary;
+    bool                   isStateLoad       = m_shell.m_isLoadingStateSwitch;
+    bool                   isTemporary       = wasTemporary && (isRebuild || isStateLoad);
+    MachineConfig          settingsConfig;
+    std::string            settingsCards;
+    std::string            builtCards        = cards;
 
 
 
-    // A rebuild of the running machine can add or remove drives.
-    if (machineName == m_shell.GetCurrentMachineName())
-    {
-        m_shell.m_scene->ResetViewOnReplan();
-    }
+    m_shell.m_unsavedAtSwitch.clear();
 
     // Find and load the new machine config. ROM/disk-audio asset
     // bootstrap happens on the UI thread in ShowMachinePicker before
@@ -255,128 +267,37 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
         {
             speedCmd = ResolveMachineSpeedCommand (mergedJson);
 
-            // Push the persisted colorMode into the running shell so
-            // the screen actually reflects what the user saved last
-            // session. Without this the live colorMode stays at its
-            // default until the user opens Settings -- which then
-            // makes Cancel snap the screen to the persisted value
-            // because the panel reads the baseline from prefs, not
-            // from the live shell state.
+            // incoming.uiPrefs points into mergedJson, which outlives its use
+            // below.
             if (mergedJson.GetType() == JsonType::Object)
             {
-                // ALWAYS POSTED, even for a machine with no saved color mode,
-                // which gets its monitor's own phosphor. Applying nothing left
-                // the screen in the mode of the machine being switched AWAY
-                // from -- which is how the //c came up green after an //e and
-                // white after an Enhanced //e, with nothing about the //c
-                // deciding either.
-                WORD  colorCmd = MonitorCatalog::GetViewCommand (
-                                     MonitorCatalog::GetColorModeForMachineJson (mergedJson));
-
-                // SwitchMachine runs on the CPU thread: route through the
-                // message loop, not HandleCommand directly -- the command
-                // dispatcher is a UI-thread surface (today the color handler
-                // is an atomic store, but anything added to it would inherit
-                // this thread; see the ApplyDefaultPointerForMachine assert).
-                PostMessageW (m_shell.m_hwnd, WM_COMMAND, MAKEWPARAM (colorCmd, 0), 0);
-
-                // //c external drive: adopt the switched-to machine's persisted
-                // connected state so the second drive-mount widget matches the
-                // saved setting once ReflowChromeForMachineChange relays the
-                // chrome. Defaults to not-connected; harmless on non-//c
-                // machines (ShouldShowExternalDrive ignores it when the system
-                // ROM is not banked).
-                {
-                    const JsonValue  * extPrefs   = nullptr;
-                    const JsonValue  * portsArray = nullptr;
-                    bool               connected  = false;
-                    bool               mouseConn  = false;
-                    bool               fFromPort  = false;
-
-                    if (mergedJson.HasObject ("$cassoUiPrefs", extPrefs))
-                    {
-                        HRESULT  hrExt = extPrefs->GetBool ("externalDriveConnected", connected);
-                        IGNORE_RETURN_VALUE (hrExt, S_OK);
-                    }
-
-                    // The back-panel disk port is the answer when the machine
-                    // declares one; the legacy boolean above stays as the
-                    // fallback for a config that has not been folded yet.
-                    if (mergedJson.HasArray ("ports", portsArray))
-                    {
-                        for (size_t p = 0; !fFromPort && p < portsArray->GetArraySize(); p++)
-                        {
-                            const JsonValue  & port       = portsArray->GetArrayElement (p);
-                            string             portName;
-                            string             portDevice;
-                            HRESULT            hrName     = S_OK;
-                            HRESULT            hrDev      = S_OK;
-
-                            if (port.GetType() != JsonType::Object)
-                            {
-                                continue;
-                            }
-
-                            hrName = port.GetString ("name",   portName);
-                            hrDev  = port.GetString ("device", portDevice);
-
-                            IGNORE_RETURN_VALUE (hrName, S_OK);
-                            IGNORE_RETURN_VALUE (hrDev,  S_OK);
-
-                            if (portName == "disk")
-                            {
-                                connected = !portDevice.empty();
-                                fFromPort = true;
-                            }
-                        }
-                    }
-
-                    m_shell.m_disks->SetExternalDriveConnected (connected);
-
-                    // //c mouse peripheral: adopt the switched-to machine's
-                    // persisted connected state (default CONNECTED).
-                    mouseConn = true;
-                    if (extPrefs != nullptr)
-                    {
-                        HRESULT  hrM = extPrefs->GetBool ("mouseConnected", mouseConn);
-                        IGNORE_RETURN_VALUE (hrM, S_OK);
-                    }
-
-                    m_shell.m_mouseConnected = mouseConn;
-
-                    // The cassette recorder: the switched-to machine's
-                    // setting, disconnected unless it was connected.
-                    {
-                        bool  recorder = false;
-
-                        if (extPrefs != nullptr)
-                        {
-                            HRESULT  hrR = extPrefs->GetBool ("tapeRecorderConnected", recorder);
-                            IGNORE_RETURN_VALUE (hrR, S_OK);
-                        }
-
-                        m_shell.m_tapeDeck->SetRecorderConnected (recorder);
-                    }
-
-                    // The block the switched-to machine's input mapping is
-                    // restored from. HELD, not applied: the config loader
-                    // below can still refuse the switch, and the mapping
-                    // belongs to whichever machine ends up running. It points
-                    // into mergedJson, which outlives the adopt.
-                    inputUiPrefs = extPrefs;
-                }
+                incoming = ReadPeripheralSettings (mergedJson);
             }
         }
     }
 
-    romSearchPaths.push_back (configPath.parent_path().parent_path().parent_path());
+    romSearchPaths = GetRomSearchPaths (configPath, searchPaths);
 
-    for (const auto & p : searchPaths)
+    // A temporary machine is made again from the running copy, with the cards
+    // the user changed in settings. The saved machine isn't opened in its
+    // place. A state of another machine opens a temporary copy of that one.
+    if (isTemporary)
     {
-        if (p != romSearchPaths[0])
-        {
-            romSearchPaths.push_back (p);
-        }
+        hr = MachineConfigLoader::Load (mergedJson.GetType() == JsonType::Object ? JsonWriter::Write (mergedJson) : jsonText,
+                                        machineNameNarrow,
+                                        romSearchPaths,
+                                        settingsConfig,
+                                        error);
+        CHRN (hr, std::format (L"Failed to load machine config:\n{}",
+                               TextEncoding::NarrowToWide (error)).c_str());
+
+        settingsCards = MachineCards::Write (settingsConfig);
+    }
+
+    if (isTemporary && isRebuild && cards.empty())
+    {
+        hr = TemporaryMachine::ChooseCards (m_shell.m_machine.GetConfig(), settingsCards, builtCards);
+        CHR (hr);
     }
 
     // Build the machine from the user-delta-merged config, not the base config
@@ -385,7 +306,20 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
     // switch/reboot instead of only the live-applied speed/color. Falls back to
     // the base text when there is no merged result (no user delta). The extra
     // $cassoUiPrefs / version keys the merge carries are ignored by the loader.
-    if (mergedJson.GetType() == JsonType::Object)
+    //
+    // Saved cards go into a copy: the input block above points into
+    // mergedJson. A card that can't be built fails the load below, before
+    // anything changes.
+    if (!builtCards.empty())
+    {
+        splicedJson = (mergedJson.GetType() == JsonType::Object) ? mergedJson : defaultJson;
+
+        hr = MachineCards::Splice (builtCards, splicedJson);
+        CHR (hr);
+
+        jsonText = JsonWriter::Write (splicedJson);
+    }
+    else if (mergedJson.GetType() == JsonType::Object)
     {
         jsonText = JsonWriter::Write (mergedJson);
     }
@@ -397,6 +331,37 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
                                     error);
     CHRN (hr, std::format (L"Failed to load machine config:\n{}",
                            TextEncoding::NarrowToWide (error)).c_str());
+
+    if (isTemporary && isRebuild)
+    {
+        TemporaryMachine::CompleteRebuild (m_shell.m_machine.GetConfig(), settingsCards, isStateLoad, newConfig);
+    }
+    else if (isTemporary)
+    {
+        newConfig            = TemporaryMachine::MakeCopy (newConfig);
+        newConfig.savedCards = settingsCards;
+    }
+
+    // The machine being left saves its automatic state here, where only a disk
+    // that can't be saved stops the switch and the machine is intact, unless
+    // the switch rebuilds it.
+    hr = m_shell.SaveBeforeSwitch (isRebuild);
+    CHR (hr);
+
+    // A command-line session ends with its machine, so the machine switched to
+    // is an ordinary one.
+    m_shell.m_isCommandLineMediaSession = false;
+
+    // Settings change only past the last point where the switch can stop with
+    // the machine intact.
+    //
+    // A rebuild of the running machine can add or remove drives.
+    if (isRebuild)
+    {
+        m_shell.m_scene->ResetViewOnReplan();
+    }
+
+    ApplyPeripheralSettings (incoming);
 
     // The mapping and the //c pointer nudge are applied HERE, past the last
     // refusal. The loader above can still reject the config, and until it has
@@ -414,15 +379,8 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
     // the UI thread. The post-switch reflow (AppMessage::ShellUpdateTitle) puts it
     // on the chrome. The nudge follows the adopt, so the //c mouse default
     // sees the restored mapping rather than being overwritten by it.
-    m_shell.AdoptInputModeForMachine (inputUiPrefs, newConfig.machineId);
-    m_shell.ApplyDefaultPointerForMachine();
-
-    // Auto-flush every dirty disk before tearing down the previous
-    // machine so user writes survive the machine switch.
-    {
-        HRESULT  hrFlush = m_shell.m_machine.GetDiskStore().GetFlusher().FlushAll();
-        IGNORE_RETURN_VALUE (hrFlush, S_OK);
-    }
+    m_shell.m_input->AdoptInputModeForMachine (incoming.uiPrefs, newConfig.machineId);
+    m_shell.m_input->ApplyDefaultPointerForMachine();
 
     // Snapshot the currently-mounted slot-6 disks so they follow the
     // user across the machine switch. The mental model is physical:
@@ -469,7 +427,7 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
 
         // The recorder outlives the machine; stop it while the old CPU's
         // cycle count is still valid. The tape stays inserted.
-        m_shell.m_machine.StopTape();
+        m_shell.m_machine.GetTape().Stop();
 
         m_shell.m_machine.SetCpu (nullptr);
         // The //c ROM-bank coordinator holds references into the language card
@@ -486,6 +444,15 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
         // Initialize with new config
         m_shell.m_machine.SetCurrentMachineName (machineName);
         m_shell.m_machine.GetConfig()             = newConfig;
+
+        //  Under the lock with the config, so the layout's copy of the machine
+        //  has the flags and the config of one machine.
+        if (incoming.isRead)
+        {
+            m_shell.m_disks->SetExternalDriveConnected (incoming.hasExternalDrive);
+            m_shell.m_input->SetMouseConnected         (incoming.hasMouse);
+        }
+
         m_shell.m_cyclesPerFrame     = newConfig.cyclesPerFrame;
 
         //  The same build the initial launch runs. It used to be repeated here,
@@ -498,13 +465,16 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
         // The new machine's Joyport comes up detached; the global setting
         // attaches it where it is in effect, before the power cycle below opens
         // the reset window. The //c reads it as off and leaves it as it was.
-        m_shell.ApplyJoyportToMachine();
+        m_shell.m_input->GetControllers().ApplyJoyportToMachine();
     }
 
     // The new devices hold none of the game-port state the mixer wrote to the
     // old ones, and a write refused while the rebuild held the lock is still
     // pending. Both are delivered by this, on the UI thread.
-    m_shell.m_gamePortMixer.NotifyMachineRebuilt();
+    m_shell.m_input->OnMachineRebuilt();
+
+    // The infobars about the old machine's disks close.
+    m_shell.m_disks->ForgetLostImages();
 
     // The build unregistered the old disk-audio sources and created new
     // ones. They are registered with the mixer but hold no sample data yet
@@ -517,27 +487,25 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
         IGNORE_RETURN_VALUE (hrMech, S_OK);
     }
 
-    m_shell.m_window->UpdateWindowTitle();
+    // A debugger attached to the old machine is told it is gone. Its
+    // breakpoints named addresses on a machine that no longer exists.
+    m_shell.m_debugger->NotifyDebugMachineChanged (machineNameNarrow);
 
-    // Record the new active machine in GlobalUserPrefs so the next
-    // launch boots it by default. SaveGlobalPrefs flushes the change
-    // to UserPrefs.json on disk.
-    if (m_shell.m_settings->GetPrefs().lastSelectedMachine != machineNameNarrow)
-    {
-        m_shell.m_settings->GetPrefs().lastSelectedMachine = machineNameNarrow;
-        m_shell.m_settings->SaveGlobalPrefs();
-    }
+    // UpdateWindowTitle posts AppMessage::ShellUpdateTitle, and its handler
+    // (ReflectMachineChange) saves the new machine in GlobalUserPrefs. Only
+    // the UI thread writes the prefs.
+    m_shell.m_window->UpdateWindowTitle();
 
     // Same cold-power-on sequence as Initialize() -- seed DRAM and
     // run the 6502 /RESET sequence. Without this the newly-built
     // machine starts with a random PC into uninitialized RAM. Mounts
-    // persist across the switch (they were flushed above and re-
-    // mounted by the new config); aux RAM, LC RAM, and CPU registers
-    // are all reseeded.
+    // persist across the switch (they were saved above, and the remount
+    // below mounts them again); aux RAM, LC RAM, and CPU registers are
+    // all reseeded.
     //
-    // Must run BEFORE the per-machine remount: PowerCycle ejects every
-    // drive and rebinds the controller's engine to its empty internal
-    // disk, which would silently throw away whatever we just mounted.
+    // Must run BEFORE the per-machine remount: PowerCycle points the
+    // controller's engines at their empty internal disks, and after the
+    // remount the drives would read nothing.
     PowerCycle();
 
     // Remount per-machine disks if any were saved last time this
@@ -550,7 +518,8 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
     // If the new machine has no Disk II controller at slot 6 (future
     // non-Apple-II family), drop the carry rather than silently relying
     // on MountFloppy's nullptr CBR. The disk in DiskImageStore
-    // was already flushed above, so no user data is lost.
+    // was saved above, or, when its save failed, is in its bay with its
+    // writes.
     if (!m_shell.m_disks->GetManager()->HasSlot6Controller())
     {
         carryDisk1.clear();
@@ -566,9 +535,28 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
     }
 
     m_shell.m_disks->GetManager()->MountCommandLineDisks (carryDisk1, carryDisk2);
+    m_shell.m_debugger->NotifyDebugDisksMounted();
 
     // Each machine keeps its own tape, as it keeps its own disks.
     m_shell.m_tapeDeck->GetManager()->OnMachineSwitched();
+
+    // The machine switched to resumes its automatic state, except when the
+    // switch is loading a state file, whose state replaces it, or rebuilds
+    // the machine, which is a cold boot.
+    if (!isRebuild)
+    {
+        m_shell.ResumeAutoState (false);
+    }
+
+    // A switch for a state displays these once the state is loaded.
+    if (!m_shell.m_isLoadingStateSwitch)
+    {
+        m_shell.QueueImageNotices();
+    }
+
+    // The new machine's history starts here, built, power cycled and with
+    // its disks in.
+    m_shell.m_debugger->GetHistory().StartRecording();
 
     // Same rule as the color mode: a machine with no saved speed gets the
     // default, never the outgoing machine's.
@@ -594,6 +582,323 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ReadPeripheralSettings
+//
+//  The color mode always has a value: a machine with no saved one gets its
+//  monitor's phosphor color, not the mode of the machine switched away from. The
+//  //c's disk port has priority over externalDriveConnected, the setting of a
+//  config from before ports. The mouse is connected unless it was
+//  disconnected, and the recorder is disconnected unless it was connected.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+MachineManager::PeripheralSettings MachineManager::ReadPeripheralSettings (const JsonValue & mergedJson)
+{
+    HRESULT             hr         = S_OK;
+    PeripheralSettings  settings;
+    const JsonValue   * portsArray = nullptr;
+
+
+
+    settings.isRead       = true;
+    settings.colorCommand = MonitorCatalog::GetViewCommand (MonitorCatalog::GetColorModeForMachineJson (mergedJson));
+
+    if (mergedJson.HasObject ("$cassoUiPrefs", settings.uiPrefs))
+    {
+        hr = settings.uiPrefs->GetBool ("externalDriveConnected", settings.hasExternalDrive);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        hr = settings.uiPrefs->GetBool ("mouseConnected", settings.hasMouse);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        hr = settings.uiPrefs->GetBool ("tapeRecorderConnected", settings.hasRecorder);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    if (!mergedJson.HasArray ("ports", portsArray))
+    {
+        return settings;
+    }
+
+    for (size_t p = 0; p < portsArray->GetArraySize(); p++)
+    {
+        const JsonValue  & port = portsArray->GetArrayElement (p);
+        std::string        portName;
+        std::string        portDevice;
+
+
+
+        if (port.GetType() != JsonType::Object)
+        {
+            continue;
+        }
+
+        hr = port.GetString ("name", portName);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        hr = port.GetString ("device", portDevice);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        if (portName == "disk")
+        {
+            settings.hasExternalDrive = !portDevice.empty();
+            break;
+        }
+    }
+
+    return settings;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ApplyPeripheralSettings
+//
+//  CPU thread, so the color command goes through the message loop: the command
+//  handlers run on the UI thread. SwitchMachine sets the external drive and the
+//  mouse later, under the machine's lifetime lock with the new config.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineManager::ApplyPeripheralSettings (const PeripheralSettings & settings)
+{
+    if (!settings.isRead)
+    {
+        return;
+    }
+
+    PostMessageW (m_shell.m_hwnd, WM_COMMAND, MAKEWPARAM (settings.colorCommand, 0), 0);
+
+    m_shell.m_tapeDeck->SetRecorderConnected (settings.hasRecorder);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CheckCards
+//
+//  The config SwitchMachine would load, without cards and then with them,
+//  loaded the same way.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineManager::CheckCards (
+    const std::wstring  & machineName,
+    const std::string   & cards,
+    std::string         & outCurrentCards,
+    std::string         & outError,
+    MachineConfig       * outConfig)
+{
+    HRESULT                hr                = S_OK;
+    std::vector<fs::path>  searchPaths       = PathResolver::BuildSearchPaths (PathResolver::GetExecutableDirectory(), PathResolver::GetWorkingDirectory());
+    std::string            machineNameNarrow = fs::path (machineName).string();
+    fs::path               configPath;
+    std::string            jsonText;
+    JsonValue              defaultJson;
+    JsonValue              mergedJson;
+    JsonParseError         parseErr;
+    MachineConfig          current;
+    MachineConfig          config;
+    bool                   foundConfig       = false;
+    HRESULT                hrMerge           = S_OK;
+
+
+
+    outCurrentCards.clear();
+    outError.clear();
+
+    configPath  = PathResolver::FindFile (searchPaths, fs::path ("Machines") / machineNameNarrow / (machineNameNarrow + ".json"));
+    foundConfig = !configPath.empty();
+    CBRFEx (foundConfig, HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND), outError = "The machine's config was not found.");
+
+    hr = MachineConfigSource::ReadConfigText (GetModuleHandleW (nullptr), machineName, configPath, jsonText);
+    CHRF (hr, outError = "The machine's config could not be read.");
+
+    hr = JsonParser::Parse (jsonText, defaultJson, parseErr);
+    CHRF (hr, outError = "The machine's config could not be read.");
+
+    mergedJson = defaultJson;
+
+    if (m_shell.m_settings->GetConfigStore() != nullptr)
+    {
+        hrMerge = m_shell.m_settings->GetConfigStore()->Load (machineNameNarrow, defaultJson, m_shell.m_settings->GetFileSystem(), mergedJson);
+
+        if (FAILED (hrMerge) || mergedJson.GetType() != JsonType::Object)
+        {
+            mergedJson = defaultJson;
+        }
+    }
+
+    hr = MachineConfigLoader::Load (JsonWriter::Write (mergedJson),
+                                    machineNameNarrow,
+                                    GetRomSearchPaths (configPath, searchPaths),
+                                    current,
+                                    outError);
+    CHR (hr);
+
+    outCurrentCards = MachineCards::Write (current);
+
+    hr = MachineCards::Splice (cards, mergedJson);
+    CHRF (hr, outError = "The state's list of cards could not be read.");
+
+    hr = MachineConfigLoader::Load (JsonWriter::Write (mergedJson),
+                                    machineNameNarrow,
+                                    GetRomSearchPaths (configPath, searchPaths),
+                                    config,
+                                    outError);
+    CHR (hr);
+
+    if (outConfig != nullptr)
+    {
+        *outConfig = config;
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReconcileCards
+//
+//  A switch to load a state file isn't made through here.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineManager::ReconcileCards (const std::wstring & machineName)
+{
+    HRESULT                hr                = S_OK;
+    std::vector<fs::path>  searchPaths       = PathResolver::BuildSearchPaths (PathResolver::GetExecutableDirectory(), PathResolver::GetWorkingDirectory());
+    std::string            machineNameNarrow = fs::path (machineName).string();
+    fs::path               configPath;
+    std::string            jsonText;
+    JsonValue              defaultJson;
+    JsonParseError         parseErr;
+    UserConfigStore      * store             = m_shell.m_settings->GetConfigStore();
+    bool                   foundConfig       = false;
+
+
+
+    BAIL_OUT_IF (store == nullptr, S_OK);
+
+    configPath  = PathResolver::FindFile (searchPaths, fs::path ("Machines") / machineNameNarrow / (machineNameNarrow + ".json"));
+    foundConfig = !configPath.empty();
+    BAIL_OUT_IF (!foundConfig, S_OK);
+
+    hr = MachineConfigSource::ReadConfigText (GetModuleHandleW (nullptr), machineName, configPath, jsonText);
+    CHR (hr);
+
+    hr = JsonParser::Parse (jsonText, defaultJson, parseErr);
+    CHR (hr);
+
+    hr = CardReconciler::RunForMachine (m_shell.m_hwnd,
+                                        &m_shell.m_chrome->GetTheme(),
+                                        machineNameNarrow,
+                                        defaultJson,
+                                        *store,
+                                        m_shell.m_settings->GetFileSystem());
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetRunningCardChanges
+//
+//  UI thread. The running cards are read under the machine's lifetime lock,
+//  since a rebuild on the CPU thread replaces them. A temporary machine's
+//  cards differ from settings by design, so it has no changes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineManager::GetRunningCardChanges (std::vector<MachineCardChange> & outChanges)
+{
+    HRESULT       hr          = S_OK;
+    std::wstring  machineName;
+    std::string   running;
+    std::string   settings;
+    std::string   error;
+    bool          isTemporary = false;
+
+
+
+    outChanges.clear();
+
+    {
+        std::shared_lock<std::shared_mutex>  lifetime (m_shell.m_machine.GetLifetimeLock());
+
+        machineName = m_shell.m_machine.GetCurrentMachineName();
+        running     = MachineCards::Write (m_shell.m_machine.GetConfig());
+        isTemporary = m_shell.m_machine.GetConfig().isTemporary;
+    }
+
+    BAIL_OUT_IF (isTemporary, S_OK);
+
+    hr = CheckCards (machineName, running, settings, error);
+    CHR (hr);
+
+    hr = MachineCards::Compare (running, settings, outChanges);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetRomSearchPaths
+//
+//  The data folder the config was found under, then the other search paths.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<fs::path> MachineManager::GetRomSearchPaths (
+    const fs::path               & configPath,
+    const std::vector<fs::path>  & searchPaths)
+{
+    std::vector<fs::path>  romSearchPaths;
+
+
+
+    romSearchPaths.push_back (configPath.parent_path().parent_path().parent_path());
+
+    for (const fs::path & p : searchPaths)
+    {
+        if (p != romSearchPaths[0])
+        {
+            romSearchPaths.push_back (p);
+        }
+    }
+
+    return romSearchPaths;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SoftReset
 //
 //  Drives the //e /RESET path: every device clears its reset-sensitive
@@ -606,6 +911,7 @@ Error:
 void MachineManager::SoftReset()
 {
     m_shell.m_machine.SoftReset();
+    m_shell.m_debugger->NotifyDebugReset (false);
 }
 
 
@@ -621,6 +927,25 @@ void MachineManager::SoftReset()
 void MachineManager::PowerCycle()
 {
     m_shell.m_machine.PowerCycle();
+    m_shell.m_debugger->NotifyDebugReset (true);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Reboot
+//
+//  A reset to the debugger, since memory survives it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineManager::Reboot()
+{
+    m_shell.m_machine.Reboot();
+    m_shell.m_debugger->NotifyDebugReset (false);
 }
 
 

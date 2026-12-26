@@ -2,7 +2,7 @@
 
 #include "Pch.h"
 
-#include "JsonValue.h"
+class JsonValue;
 
 
 
@@ -53,6 +53,9 @@ struct JsonParseError
 class JsonParser
 {
 public:
+    //  The deepest objects and arrays may nest.
+    static constexpr int  kMaxDepth = 64;
+
     static HRESULT Parse (const string & input, JsonValue & outValue, JsonParseError & outError);
 
 private:
@@ -60,6 +63,12 @@ private:
 
     HRESULT ParseValue   (JsonValue & outValue);
     HRESULT ParseString  (string & outStr);
+
+    static void  AppendUtf8 (string & text, unsigned long code);
+
+    static constexpr unsigned long  kHighSurrogate = 0xD800;
+    static constexpr unsigned long  kLowSurrogate  = 0xDC00;
+    static constexpr unsigned long  kSurrogateEnd  = 0xE000;
     HRESULT ParseNumber  (JsonValue & outValue);
     HRESULT ParseObject  (JsonValue & outValue);
     HRESULT ParseArray   (JsonValue & outValue);
@@ -75,5 +84,6 @@ private:
     size_t            m_pos;
     int               m_line;
     int               m_column;
+    int               m_depth = 0;
     JsonParseError    m_error;
 };

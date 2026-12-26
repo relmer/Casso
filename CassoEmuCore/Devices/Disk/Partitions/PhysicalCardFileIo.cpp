@@ -386,6 +386,27 @@ HRESULT PhysicalCardFileIo::CopyFileMetadata (const std::string & fromPath, cons
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PhysicalCardFileIo::SetHidden
+//
+//  A partition has no attributes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT PhysicalCardFileIo::SetHidden (const std::string & path, bool hidden)
+{
+    bool  isOnDrive = Resolve (path).kind != PhysicalCards::PathKind::None;
+
+
+
+    return isOnDrive ? S_OK : m_inner.SetHidden (path, hidden);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PhysicalCardFileIo::RenameWithoutReplacing
 //
 //  Nothing on a drive can be created, and a partition is there already.

@@ -114,6 +114,14 @@ public:
         return 0;
     }
 
+    // WM_DROPFILES, for a window that accepts files dragged from the shell.
+    // The client reads the paths and releases the handle.
+    virtual DxuiMessageResult  OnDropFiles      (HDROP drop)
+    {
+        UNREFERENCED_PARAMETER (drop);
+        return DxuiMessageResult::NotHandled;
+    }
+
     // WM_COPYDATA. wParam = the sending HWND; lParam = COPYDATASTRUCT *.
     //
     // The payload belongs to the SENDER and is valid only for the duration of
@@ -318,7 +326,6 @@ public:
     // WM_RBUTTONDOWN / WM_RBUTTONUP. wParam = mouse-button / modifier
     // flags; lParam packs the (x, y) client-coordinate point. Used by
     // paddle-input mode for the secondary fire button. Default returns
-    // NotHandled (DxuiHwndSource calls DefWindowProc).
     virtual DxuiMessageResult  OnRButtonDown    (WPARAM wParam, LPARAM lParam)
     {
         UNREFERENCED_PARAMETER (wParam);
@@ -372,12 +379,19 @@ public:
         return DxuiMessageResult::NotHandled;
     }
 
-    // WM_CAPTURECHANGED. `newCapture` is the window that took the mouse, as a
-    // popup menu or a drag loop takes it, or null when it was released.
+    // WM_ENABLE: the window disabled, as a modal dialog it owns does while it
+    // runs, or enabled again. Default returns NotHandled.
+    virtual DxuiMessageResult  OnEnable         (bool enabled)
+    {
+        UNREFERENCED_PARAMETER (enabled);
+        return DxuiMessageResult::NotHandled;
+    }
+
+    // WM_CAPTURECHANGED: the window lost the mouse capture to `newCapture`,
+    // which is null when it was released. Default returns NotHandled.
     virtual DxuiMessageResult  OnCaptureChanged (HWND newCapture)
     {
         UNREFERENCED_PARAMETER (newCapture);
-
         return DxuiMessageResult::NotHandled;
     }
 
@@ -394,8 +408,11 @@ public:
     // with default min/max track sizes. Override to clamp the minimum
     // window size -- e.g. so a borderless window's custom chrome and
     // bottom strip can never be shrunk up into the title / menu area.
-    // Set info->ptMinTrackSize and return ``Handled``. Default returns
-    // NotHandled (DxuiHwndSource calls DefWindowProc).
+    // Set info->ptMinTrackSize and return ``Handled``. DxuiHwndSource has
+    // ALREADY run DefWindowProc on the message, so the maximized position
+    // and size in `info` are the ones corrected for this window's monitor
+    // and frame: clamp the minimum, and leave the rest alone unless the
+    // window really does want a different maximized size.
     virtual DxuiMessageResult  OnGetMinMax      (MINMAXINFO * info)
     {
         UNREFERENCED_PARAMETER (info);
@@ -595,5 +612,16 @@ public:
     virtual void  OnDpiChanged     (UINT newDpi)
     {
         UNREFERENCED_PARAMETER (newDpi);
+    }
+
+    // WM_DPICHANGED pre-resize hook. Fires after the host has updated its
+    // DPI scaler and BEFORE it applies the rect, with the OS-suggested
+    // rect in `inOutRectPx`. A client that knows the size its content
+    // takes at the new DPI, or where it must sit, replaces the rect here,
+    // so the window is sized once rather than twice.
+    virtual void  OnDpiChanging    (UINT newDpi, RECT & inOutRectPx)
+    {
+        UNREFERENCED_PARAMETER (newDpi);
+        UNREFERENCED_PARAMETER (inOutRectPx);
     }
 };

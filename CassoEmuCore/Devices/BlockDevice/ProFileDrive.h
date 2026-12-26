@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+class StateReader;
+class StateWriter;
 #include "Devices/BlockDevice/DriveTiming.h"
 
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
@@ -66,6 +68,8 @@ public:
     void  EndHandshake   ();
     void  WriteData      (Byte value);
     Byte  ReadData       ();
+    Byte  PeekData       () const;
+    void  TakeData       ();
 
     bool  IsBusy         () const { return m_busy && GetNow() >= m_readyCycle; }
     bool  IsPresent      () const { return true; }
@@ -73,6 +77,10 @@ public:
 
     BlockDeviceMedia        & GetMedia ()       override { return m_media; }
     const BlockDeviceMedia  & GetMedia () const { return m_media; }
+
+    //  The cylinder the head is over, which the next seek's time is counted from.
+    uint32_t  GetCylinder () const             { return m_timing.GetCylinder(); }
+    void      SetCylinder (uint32_t cylinder)  { m_timing.SetCylinder (cylinder); }
 
     void      SetClock             (const uint64_t * clock) { m_clock = clock; }
     uint64_t  GetLastActivityCycle () const { return m_lastActivity.load (std::memory_order_relaxed); }
@@ -86,6 +94,12 @@ public:
     void      RecordFastAccess     (BlockDeviceOp op, uint32_t block, Byte result, uint64_t now) override;
     bool      IsRealTiming         () const { return m_realTiming; }
 
+    //  The handshake, the transfer under way, the cycle the drive is ready
+    //  at and the disk's written blocks, written into and read from the
+    //  card's state section.
+    HRESULT  SaveState (StateWriter & writer) const;
+    HRESULT  LoadState (StateReader & reader);
+
 private:
     enum class Phase : Byte
     {
@@ -95,6 +109,7 @@ private:
         WriteData,
     };
 
+    bool      IsSendingByte  () const;
     void      RunCommand     ();
     void      FinishWrite    ();
     uint64_t  GetSeekDelay   (uint32_t block);

@@ -2,7 +2,8 @@
 
 #include "Pch.h"
 #include "Video/VideoOutput.h"
-#include "Core/MemoryBus.h"
+
+class MemoryBus;
 
 
 
@@ -36,6 +37,14 @@ public:
         uint32_t * framebuffer,
         int fbWidth,
         int fbHeight) override;
+
+    void RenderScanlines (
+        int          firstLine,
+        int          endLine,
+        const Byte * videoRam,
+        uint32_t   * framebuffer,
+        int          fbWidth,
+        int          fbHeight) override;
 
     Word GetActivePageAddress (bool page2) const override;
 

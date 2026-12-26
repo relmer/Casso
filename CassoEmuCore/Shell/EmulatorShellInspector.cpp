@@ -12,6 +12,7 @@
 #include "Ui/Chrome/ChromeMetrics.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/DiskThumbnailCommand.h"
+#include "Devices/Disk/DriveStatus.h"
 #include "DiskCheck/ThumbnailStore.h"
 
 
@@ -308,34 +309,6 @@ void EmulatorShell::ServiceInspectorRequests()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  EmulatorShell::OnClose
-//
-//  With unsaved changes in a disk inspector window, a confirmation comes
-//  first, and Casso stays open when the user cancels (FR-108).
-//
-////////////////////////////////////////////////////////////////////////////////
-
-DxuiMessageResult EmulatorShell::OnClose()
-{
-    bool  isGoingOn = ConfirmInspectorDiscard ([hwnd = m_hwnd] () { PostMessageW (hwnd, WM_CLOSE, 0, 0); });
-
-
-
-    if (isGoingOn)
-    {
-        SaveInspectorPrefs (nullptr);
-        m_printer->SavePanelPlacement();
-    }
-
-    return isGoingOn ? DxuiMessageResult::NotHandled : DxuiMessageResult::Handled;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  EmulatorShell::SaveInspectorPrefs
 //
 //  The layout comes from the window given, or else from the first open
@@ -424,6 +397,11 @@ bool EmulatorShell::ConfirmInspectorDiscard (std::function<void()> afterSave)
 
 
 
+    if (m_inspectorDiscardFn)
+    {
+        return m_inspectorDiscardFn (afterSave);
+    }
+
     for (std::unique_ptr<DiskInspectorEntry> & entry : m_diskInspectors)
     {
         if (isUi && isGoingOn && !entry->isClosed && entry->window->GetHwnd() != nullptr)
@@ -433,6 +411,57 @@ bool EmulatorShell::ConfirmInspectorDiscard (std::function<void()> afterSave)
     }
 
     return isGoingOn;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::HasInspectorEdits
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::HasInspectorEdits() const
+{
+    if (m_inspectorEditsFn)
+    {
+        return m_inspectorEditsFn();
+    }
+
+    return std::ranges::any_of (m_diskInspectors, [] (const std::unique_ptr<DiskInspectorEntry> & entry)
+    {
+        return !entry->isClosed && entry->window->GetHwnd() != nullptr && entry->window->HasUnsavedEdits();
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::QueryInspectorEdits
+//
+//  The wait is limited because the UI thread can be waiting for the CPU thread.
+//  OnClose tests again, so no edit is lost when the reply is late.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::QueryInspectorEdits() const
+{
+    constexpr UINT  kTimeoutMs = 2000;
+    DWORD_PTR       hasEdits   = 0;
+
+
+
+    if (m_hwnd == nullptr || GetWindowThreadProcessId (m_hwnd, nullptr) == GetCurrentThreadId())
+    {
+        return HasInspectorEdits();
+    }
+
+    return SendMessageTimeoutW (m_hwnd, (UINT) AppMessage::ShellHasInspectorEdits, 0, 0, SMTO_ABORTIFHUNG, kTimeoutMs, &hasEdits) != 0 && hasEdits != 0;
 }
 
 
@@ -459,7 +488,7 @@ std::wstring EmulatorShell::GetInspectorDrivePath (int drive) const
         return m_disks->GetMountedImagePath (drive);
     }
 
-    return std::filesystem::path (m_machine.GetDiskStore().GetSourcePath (slot, ShellInspectorHost::GetBayDrive (drive))).wstring();
+    return std::filesystem::path (GetShownDriveStatus().GetBay (slot, ShellInspectorHost::GetBayDrive (drive)).path).wstring();
 }
 
 

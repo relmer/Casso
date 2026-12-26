@@ -14,7 +14,9 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  DxuiWalkthroughTests
 //
 //  Opening, stepping and closing, and the closed handler; keys and mouse
-//  events taken while open; the window dimmed around the step's area with
+//  events taken while open, and none acted on but Escape while busy; Tab
+//  between the buttons, which Enter and Space press, with the focused one
+//  drawn with its ring; the change handler; the window dimmed around the step's area with
 //  an outline, or dimmed whole with no area; the step count, the Done label
 //  and Back disabled on the first step; and the card placed beside the area.
 //
@@ -210,6 +212,43 @@ public:
 
 
 
+    //  Beside Show later, Close marks the walkthrough seen for good, so it
+    //  reads Don't show again and is wide enough for that. A step's
+    //  closeLabel comes first.
+    TEST_METHOD (CloseReadsDontShowAgainBesideShowLater)
+    {
+        DxuiWalkthrough       walkthrough;
+        MockDxuiPainter       painter;
+        MockDxuiTextRenderer  text;
+        DxuiTheme             theme  = DxuiTheme::Dark();
+        DxuiDpiScaler         scaler;
+        DxuiWalkthroughStep   step;
+        RECT                  close  = {};
+        RECT                  later  = {};
+
+
+
+        walkthrough.Open (MakeSteps (kStepCount));
+
+        Assert::AreEqual (std::wstring (L"Close"), walkthrough.GetCloseLabel (step), L"no Show later, plain Close");
+
+        walkthrough.SetOnLater ([] () {});
+        walkthrough.Paint (painter, text, theme, scaler, kWindow);
+
+        close = walkthrough.GetButtonRect (DxuiWalkthroughButton::Close);
+        later = walkthrough.GetButtonRect (DxuiWalkthroughButton::Later);
+
+        Assert::AreEqual (std::wstring (L"Don't show again"), walkthrough.GetCloseLabel (step));
+        Assert::AreEqual (later.right - later.left, close.right - close.left, L"as wide as Show later");
+        Assert::IsTrue   (close.right <= later.left, L"beside it, not over it");
+
+        step.closeLabel = L"No thanks";
+
+        Assert::AreEqual (std::wstring (L"No thanks"), walkthrough.GetCloseLabel (step), L"a step's closeLabel comes first");
+    }
+
+
+
     TEST_METHOD (AClosedWalkthroughDrawsNothing)
     {
         DxuiWalkthrough       walkthrough;
@@ -384,6 +423,193 @@ public:
 
 
 
+    TEST_METHOD (TabMovesTheFocusAlongTheButtonsAndEnterOrSpacePressesIt)
+    {
+        DxuiWalkthrough  walkthrough;
+
+
+
+        walkthrough.Open (MakeSteps (kStepCount));
+        walkthrough.Next();
+
+        Assert::IsTrue (walkthrough.GetFocusedButton() == DxuiWalkthroughButton::None, L"no button has the focus before Tab");
+
+        walkthrough.OnKey (KeyDown (VK_TAB));
+        Assert::IsTrue (walkthrough.GetFocusedButton() == DxuiWalkthroughButton::Close, L"Tab starts at the left");
+
+        walkthrough.OnKey (KeyDown (VK_TAB));
+        Assert::IsTrue (walkthrough.GetFocusedButton() == DxuiWalkthroughButton::Back, L"the later button is skipped without a later handler");
+
+        walkthrough.OnKey (KeyDown (VK_TAB));
+        Assert::IsTrue (walkthrough.GetFocusedButton() == DxuiWalkthroughButton::Next, L"then Next");
+
+        walkthrough.OnKey (KeyDown (VK_TAB));
+        Assert::IsTrue (walkthrough.GetFocusedButton() == DxuiWalkthroughButton::Close, L"Tab wraps");
+
+        walkthrough.OnKey (KeyDown (VK_TAB, true));
+        Assert::IsTrue (walkthrough.GetFocusedButton() == DxuiWalkthroughButton::Next, L"Shift+Tab wraps back");
+
+        walkthrough.OnKey (KeyDown (VK_TAB, true));
+        Assert::IsTrue (walkthrough.GetFocusedButton() == DxuiWalkthroughButton::Back, L"Shift+Tab from Next");
+
+        walkthrough.OnKey (KeyDown (VK_RETURN));
+        Assert::AreEqual (0, walkthrough.GetStep(), L"Enter presses the focused Back");
+
+        Assert::IsTrue   (walkthrough.GetFocusedButton() == DxuiWalkthroughButton::None, L"the first step has no Back to focus");
+
+        walkthrough.OnKey (KeyDown (VK_RETURN));
+        walkthrough.OnKey (KeyDown (VK_RETURN));
+        Assert::AreEqual (2, walkthrough.GetStep(), L"so Enter steps on, and doesn't step back again");
+
+        walkthrough.OnKey (KeyDown (VK_TAB, true));
+        Assert::IsTrue (walkthrough.GetFocusedButton() == DxuiWalkthroughButton::Next, L"Shift+Tab with nothing focused starts at the right");
+
+        walkthrough.OnKey (KeyDown (VK_TAB));
+        Assert::IsTrue (walkthrough.GetFocusedButton() == DxuiWalkthroughButton::Close, L"Tab from Next wraps to Close");
+
+        walkthrough.OnKey (KeyDown (VK_SPACE));
+        Assert::IsFalse (walkthrough.IsOpen(), L"Space presses the focused Close");
+    }
+
+
+
+    TEST_METHOD (TheFocusedButtonIsDrawnWithItsFocusRing)
+    {
+        DxuiWalkthrough       walkthrough;
+        MockDxuiPainter       painter;
+        MockDxuiTextRenderer  text;
+        DxuiTheme             theme = DxuiTheme::Dark();
+        DxuiDpiScaler         scaler;
+
+
+
+        walkthrough.Open (MakeSteps (kStepCount));
+        walkthrough.Paint (painter, text, theme, scaler, kWindow);
+
+        Assert::IsFalse (IsOutlinedIn (painter, theme.FocusRing()), L"no ring before Tab");
+
+        walkthrough.OnKey (KeyDown (VK_TAB));
+        painter.Reset();
+        walkthrough.Paint (painter, text, theme, scaler, kWindow);
+
+        Assert::IsTrue (IsOutlinedIn (painter, theme.FocusRing()), L"Tab draws the ring");
+    }
+
+
+
+    TEST_METHOD (ShowLaterIsReachedByTabWithALaterHandler)
+    {
+        DxuiWalkthrough  walkthrough;
+        int              laterCount = 0;
+
+
+
+        walkthrough.SetOnLater ([&] () { laterCount++; });
+        walkthrough.Open (MakeSteps (kStepCount));
+
+        walkthrough.OnKey (KeyDown (VK_TAB));
+        walkthrough.OnKey (KeyDown (VK_TAB));
+        Assert::IsTrue (walkthrough.GetFocusedButton() == DxuiWalkthroughButton::Later);
+
+        walkthrough.OnKey (KeyDown (VK_RETURN));
+        Assert::AreEqual (1, laterCount);
+        Assert::IsFalse  (walkthrough.IsOpen());
+    }
+
+
+
+    TEST_METHOD (ABusyWalkthroughTakesEverythingAndActsOnlyOnEscape)
+    {
+        DxuiWalkthrough       walkthrough;
+        MockDxuiPainter       painter;
+        MockDxuiTextRenderer  text;
+        DxuiTheme             theme  = DxuiTheme::Dark();
+        DxuiDpiScaler         scaler;
+        RECT                  next   = {};
+        POINT                 center = {};
+
+
+
+        walkthrough.Open (MakeSteps (kStepCount));
+        walkthrough.Paint (painter, text, theme, scaler, kWindow);
+        walkthrough.SetBusy (true);
+
+        next   = walkthrough.GetButtonRect (DxuiWalkthroughButton::Next);
+        center = { (next.left + next.right) / 2, (next.top + next.bottom) / 2 };
+
+        Assert::IsTrue (walkthrough.OnMouse (Mouse (DxuiMouseEventKind::Move, center)));
+        Assert::IsTrue (walkthrough.OnMouse (Mouse (DxuiMouseEventKind::Down, center)));
+        Assert::IsTrue (walkthrough.OnMouse (Mouse (DxuiMouseEventKind::Up,   center)));
+        Assert::AreEqual (0, walkthrough.GetStep(), L"a click on Next does nothing while busy");
+
+        Assert::IsTrue (walkthrough.OnKey (KeyDown (VK_RIGHT)));
+        Assert::IsTrue (walkthrough.OnKey (KeyDown (VK_TAB)));
+        Assert::AreEqual (0, walkthrough.GetStep(), L"keys do nothing while busy");
+        Assert::IsTrue (walkthrough.GetFocusedButton() == DxuiWalkthroughButton::None);
+
+        Assert::IsTrue  (walkthrough.OnKey (KeyDown (VK_ESCAPE)));
+        Assert::IsFalse (walkthrough.IsOpen(), L"Escape closes it");
+    }
+
+
+
+    TEST_METHOD (TheChangeHandlerIsCalledWhenTheCardChanges)
+    {
+        DxuiWalkthrough  walkthrough;
+        int              changes = 0;
+
+
+
+        walkthrough.SetOnChange ([&] () { changes++; });
+
+        walkthrough.Open (MakeSteps (kStepCount));
+        Assert::AreEqual (1, changes, L"opening");
+
+        walkthrough.Next();
+        Assert::AreEqual (2, changes, L"a step");
+
+        walkthrough.OnKey (KeyDown (VK_TAB));
+        Assert::AreEqual (3, changes, L"a focus move");
+
+        walkthrough.Close();
+        Assert::AreEqual (4, changes, L"closing");
+    }
+
+
+
+    TEST_METHOD (ThePointerLeavingTheWindowEndsAButtonsHover)
+    {
+        DxuiWalkthrough       walkthrough;
+        MockDxuiPainter       painter;
+        MockDxuiTextRenderer  text;
+        DxuiTheme             theme  = DxuiTheme::Dark();
+        DxuiDpiScaler         scaler;
+        RECT                  next   = {};
+        uint32_t              idle   = 0;
+
+
+
+        walkthrough.Open (MakeSteps (kStepCount));
+        walkthrough.Paint (painter, text, theme, scaler, kWindow);
+
+        next = walkthrough.GetButtonRect (DxuiWalkthroughButton::Next);
+        idle = GetFillAt (painter, next);
+
+        walkthrough.OnMouse (Mouse (DxuiMouseEventKind::Move, { (next.left + next.right) / 2, (next.top + next.bottom) / 2 }));
+        painter.Reset();
+        walkthrough.Paint (painter, text, theme, scaler, kWindow);
+
+        Assert::AreNotEqual (idle, GetFillAt (painter, next), L"the pointer over Next lights it");
+
+        walkthrough.OnMouse (Mouse (DxuiMouseEventKind::Leave, { 0, 0 }));
+        painter.Reset();
+        walkthrough.Paint (painter, text, theme, scaler, kWindow);
+
+        Assert::AreEqual (idle, GetFillAt (painter, next), L"leaving the window ends it");
+    }
+
+
+
 private:
 
     static constexpr int       kStepCount = 5;
@@ -411,14 +637,15 @@ private:
 
 
 
-    static DxuiKeyEvent KeyDown (WPARAM vk)
+    static DxuiKeyEvent KeyDown (WPARAM vk, bool shift = false)
     {
         DxuiKeyEvent  ev;
 
 
 
-        ev.kind = DxuiKeyEventKind::Down;
-        ev.vk   = vk;
+        ev.kind  = DxuiKeyEventKind::Down;
+        ev.vk    = vk;
+        ev.shift = shift;
 
         return ev;
     }
@@ -436,6 +663,35 @@ private:
         ev.positionDip = point;
 
         return ev;
+    }
+
+
+
+    static bool IsOutlinedIn (const MockDxuiPainter & painter, uint32_t argb)
+    {
+        return std::ranges::any_of (painter.Calls(), [argb] (const RecordedPaintCall & call)
+        {
+            return call.argb == argb && (call.kind == RecordedPaintKind::OutlineRect || call.kind == RecordedPaintKind::OutlineRoundedRect);
+        });
+    }
+
+
+
+    static uint32_t GetFillAt (const MockDxuiPainter & painter, const RECT & rect)
+    {
+        uint32_t  argb = 0;
+
+
+
+        for (const RecordedPaintCall & call : painter.Calls())
+        {
+            if (call.kind == RecordedPaintKind::FillRoundedRect && call.x == (float) rect.left && call.y == (float) rect.top)
+            {
+                argb = call.argb;
+            }
+        }
+
+        return argb;
     }
 
 

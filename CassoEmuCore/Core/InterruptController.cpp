@@ -1,6 +1,9 @@
 #include "Pch.h"
 
 #include "InterruptController.h"
+#include "StateReader.h"
+#include "StateWriter.h"
+#include "ICpu.h"
 
 
 
@@ -87,6 +90,40 @@ void InterruptController::Assert (IrqSourceId source)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  AssertAt
+//
+//  Assert, with the CPU cycle on which the source pulls the line low. The CPU
+//  uses the earliest cycle if another source has the line asserted.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InterruptController::AssertAt (IrqSourceId source, uint64_t cycle)
+{
+    uint32_t    mask = 0;
+
+
+
+    if (source >= m_nextSource)
+    {
+        return;
+    }
+
+    mask = static_cast<uint32_t> (1u) << source;
+
+    m_aggregate |= mask;
+
+    if (m_cpu != nullptr)
+    {
+        m_cpu->AssertInterruptLineAt (CpuInterruptKind::kMaskable, cycle);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Clear
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -107,6 +144,41 @@ void InterruptController::Clear (IrqSourceId source)
     m_aggregate &= ~mask;
 
     UpdateLine();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ClearAt
+//
+//  Clear, with the first CPU cycle on which the source no longer pulls the line
+//  low. The line is released only when no source asserts it, so the cycle that
+//  applies is that of the last source to clear.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InterruptController::ClearAt (IrqSourceId source, uint64_t cycle)
+{
+    uint32_t    mask = 0;
+
+
+
+    if (source >= m_nextSource)
+    {
+        return;
+    }
+
+    mask = static_cast<uint32_t> (1u) << source;
+
+    m_aggregate &= ~mask;
+
+    if (m_cpu != nullptr && m_aggregate == 0)
+    {
+        m_cpu->ReleaseInterruptLineAt (CpuInterruptKind::kMaskable, cycle);
+    }
 }
 
 
@@ -193,4 +265,68 @@ void InterruptController::ResetSources()
     m_nextSource = 0;
 
     UpdateLine();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT InterruptController::SaveState (StateWriter & writer) const
+{
+    writer.BeginSection (kStateTag, kStateVersion);
+
+    writer.WriteUInt32 (m_nextSource);
+    writer.WriteUInt32 (m_aggregate);
+
+    return writer.EndSection();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadState
+//
+//  Fails with ERROR_INVALID_DATA when the saved machine allocated a different
+//  number of sources, or a saved bit holds a source this machine never
+//  allocated: the bits would then belong to other devices.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT InterruptController::LoadState (StateReader & reader)
+{
+    HRESULT   hr          = S_OK;
+    uint16_t  version     = 0;
+    uint32_t  sourceCount = 0;
+    uint32_t  aggregate   = 0;
+    uint64_t  validMask   = 0;
+
+
+
+    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    CHR (hr);
+
+    reader.ReadUInt32 (sourceCount);
+    reader.ReadUInt32 (aggregate);
+
+    hr = reader.EndSection();
+    CHR (hr);
+
+    validMask = (static_cast<uint64_t> (1) << m_nextSource) - 1;
+
+    CBREx (sourceCount == m_nextSource,   HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx ((aggregate & ~validMask) == 0, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    m_aggregate = aggregate;
+
+Error:
+    return hr;
 }

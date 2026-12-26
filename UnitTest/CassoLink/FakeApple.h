@@ -109,6 +109,7 @@ public:
     //  Written tracks to fail as not reading back, and the writes received.
     std::atomic<int>                  writeFailures  { 0 };
     std::atomic<int>                  trackWrites    { 0 };
+    std::vector<int>                  rawWrites;            // the quarter-track positions of the raw writes requested
     std::vector<Byte>                 loadedProgram;
 
     //  As the serial loader typed in by a bootstrap: once the command that
@@ -747,6 +748,16 @@ private:
                     measuredTracks++;
                     SendPacket (line, CassoLinkCodec::kTrackMeasure, { (Byte) measure.fromStep, (Byte) (measure.fromStep >> 8), (Byte) measure.turn, (Byte) (measure.turn >> 8), measure.volume });
                     SendPacket (line, CassoLinkCodec::kStatus, { 1, packet.payload.at (0), packet.payload.at (1), 100, 0 });
+                    break;
+                }
+
+                //  The bits aren't requested: the write ends at once.
+                case CassoLinkCodec::kWriteRawTrack:
+                {
+                    std::lock_guard<std::mutex>  guard (lock);
+
+                    rawWrites.push_back (packet.payload.at (1));
+                    SendPacket (line, CassoLinkCodec::kStatus, { 1, packet.payload.at (0), (Byte) (packet.payload.at (1) / 4), 100, 0 });
                     break;
                 }
 

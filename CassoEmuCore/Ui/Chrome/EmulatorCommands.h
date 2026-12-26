@@ -141,6 +141,10 @@ public:
     // has to answer for the commands it customizes.
     void  SetLabelQuery   (LabelFn fn)      { m_labelQuery = std::move (fn); }
 
+    // Receives the hint text when a toolbar button that needs Ctrl is used
+    // without it.
+    void  SetHintFn       (std::function<void (const std::wstring & text)> fn) { m_onHint = std::move (fn); }
+
     void  Dispatch        (WORD commandId) const;
 
     // State the toolbar's words follow.
@@ -271,6 +275,8 @@ private:
     CheckFn     m_isEnabled;
     CheckFn     m_isVisible;
     LabelFn     m_labelQuery;
+
+    std::function<void (const std::wstring & text)>  m_onHint;
 
     // Shared with every surface's item list, so a rebuilt list's previous
     // rows live on for as long as a menu on screen still holds them.

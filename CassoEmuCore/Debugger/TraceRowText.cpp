@@ -1,0 +1,426 @@
+#include "Pch.h"
+
+#include "Debugger/TraceRowText.h"
+
+#include "Core/TextEncoding.h"
+#include "Debugger/AppleWinFormatter.h"
+#include "Debugger/Handlers/DataDirectiveHandlers.h"
+#include "Debugger/SymbolTable.h"
+#include "Debugger/TraceInterruptMarks.h"
+#include "Debugger/TraceWrites.h"
+#include "Disassembler.h"
+#include "Ui/Debugger/DebuggerStatusText.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceRowText::TraceRowText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TraceRowText::TraceRowText (const Microcode * instructionSet, std::shared_ptr<const SymbolTable> symbols) :
+    m_instructionSet (instructionSet),
+    m_symbols        (std::move (symbols))
+{
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceRowText::Describe
+//
+//  The operand has the symbol for the address it accesses, as the
+//  disassembly's does. Without an instruction set the instruction is left
+//  as it is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TraceRowText::Describe (TraceRecord & record)
+{
+    HRESULT          hr   = S_OK;
+    uint64_t         key  = ((uint64_t) record.pc << 24) | ((uint64_t) record.opcode << 16) | ((uint64_t) record.op1 << 8) | record.op2;
+    auto             at   = m_described.find (key);
+
+
+
+    if (!record.isAvailable)
+    {
+        return;
+    }
+
+    if (at == m_described.end())
+    {
+        Described  described;
+
+
+
+        if (m_instructionSet != nullptr)
+        {
+            Byte              bytes[Disassembler::kMaxInstructionBytes] = { record.opcode, record.op1, record.op2 };
+            Disassembler      disassembler (m_instructionSet);
+            DisassemblyLine   line;
+
+
+
+            hr = disassembler.DisassembleOne (record.pc, bytes, line.instruction);
+            IGNORE_RETURN_VALUE (hr, S_OK);
+
+            if (line.instruction.hasOperandAddress)
+            {
+                DataDirectiveHandlers::ChooseOperandSymbol (*m_symbols, m_instructionSet, line);
+            }
+
+            described.instruction      = line.instruction.operand.empty() ? line.instruction.mnemonic
+                                                                          : line.instruction.mnemonic + " " + line.GetShownOperand();
+            described.plainInstruction = line.instruction.operand.empty() ? line.instruction.mnemonic
+                                                                          : line.instruction.mnemonic + " " + line.instruction.operand;
+            described.operandSymbol    = line.operandSymbol;
+            described.length           = (Byte) line.instruction.bytes.size();
+        }
+
+        described.symbol = GetName (record.pc);
+
+        at = m_described.emplace (key, std::move (described)).first;
+    }
+
+    if (m_instructionSet != nullptr)
+    {
+        record.instruction      = at->second.instruction;
+        record.plainInstruction = at->second.plainInstruction;
+        record.operandSymbol    = at->second.operandSymbol;
+        record.length           = at->second.length;
+    }
+
+    record.symbol = at->second.symbol;
+    record.accessSymbol.clear();
+
+    if (record.hasAccess)
+    {
+        record.accessSymbol = GetName (record.accessAddress);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceRowText::GetName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const std::string & TraceRowText::GetName (Word address)
+{
+    auto  at = m_names.find (address);
+
+
+
+    if (at == m_names.end())
+    {
+        std::string    name;
+        SymbolTableId  table = SymbolTableId::Main;
+
+
+
+        m_symbols->TryFindName (address, name, table);
+        at = m_names.emplace (address, std::move (name)).first;
+    }
+
+    return at->second;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceRowText::GetColumnCount
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t TraceRowText::GetColumnCount (TraceLayout layout)
+{
+    return layout == TraceLayout::GSSquared ? kGsLabelColumn + 1 : TraceColumns::kCount;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceRowText::GetPcColumn
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t TraceRowText::GetPcColumn (TraceLayout layout)
+{
+    return layout == TraceLayout::GSSquared ? kGsPcColumn : kCassoPcColumn;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceRowText::GetBytesColumn
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t TraceRowText::GetBytesColumn (TraceLayout layout)
+{
+    return layout == TraceLayout::GSSquared ? kGsBytesColumn : kCassoBytesColumn;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceRowText::GetInstructionColumn
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t TraceRowText::GetInstructionColumn (TraceLayout layout)
+{
+    return layout == TraceLayout::GSSquared ? kGsInstructionColumn : kCassoInstructionColumn;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceRowText::GetMarkColumn
+//
+//  The access column, or the last visible one when it is hidden.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t TraceRowText::GetMarkColumn (TraceLayout layout, const std::vector<bool> & visible)
+{
+    size_t  column = layout == TraceLayout::GSSquared ? kGsAccessColumn : kCassoAccessColumn;
+
+
+
+    if (column < visible.size() && !visible[column] && std::ranges::contains (visible, true))
+    {
+        column = visible.size() - 1;
+
+        while (!visible[column])
+        {
+            column--;
+        }
+    }
+
+    return column;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceRowText::GetCells
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TraceRowText::GetCells (const TraceRecord & record, TraceLayout layout, Cells & outCells, size_t markColumn)
+{
+    for (std::wstring & cell : outCells)
+    {
+        cell.clear();
+    }
+
+    if (layout == TraceLayout::GSSquared)
+    {
+        GetGSSquaredCells (record, outCells);
+    }
+    else
+    {
+        GetCassoCells (record, outCells);
+    }
+
+    TraceInterruptMarks::Append (outCells[markColumn], record);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceRowText::GetCassoCells
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TraceRowText::GetCassoCells (const TraceRecord & record, Cells & outCells)
+{
+    std::string  text;
+
+
+
+    for (TraceColumn column : { TraceColumn::Pc,        TraceColumn::Bytes,  TraceColumn::Label, TraceColumn::Instruction,
+                                TraceColumn::Registers, TraceColumn::Access, TraceColumn::Flags })
+    {
+        text.clear();
+        AppleWinFormatter::AppendTraceCell (text, record, column, 0);
+        outCells[(size_t) column] = TextEncoding::NarrowToWide (text);
+    }
+
+    outCells[(size_t) TraceColumn::Cycles] = DebuggerStatusText::FormatCount (record.cycles);
+    outCells[(size_t) TraceColumn::A]      = std::format (L"{:02X}", record.a);
+    outCells[(size_t) TraceColumn::X]      = std::format (L"{:02X}", record.x);
+    outCells[(size_t) TraceColumn::Y]      = std::format (L"{:02X}", record.y);
+    outCells[(size_t) TraceColumn::Sp]     = std::format (L"{:02X}", record.sp);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceRowText::GetGSSquaredCells
+//
+//  GSSquared's trace window's columns, with its number forms: the cycle count
+//  in decimal, P as a byte, and the access as the address, > for a read or <
+//  for a write, and the value. The access cell is empty for an instruction
+//  that made no access; GSSquared prints a stale address and value there.
+//  The operand is in hex, as in GSSquared, and the label is the access's
+//  name, else the PC's, else the name of the operand's address, the order
+//  GSSquared looks them up in. Casso's symbols fill it with no label file
+//  loaded.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TraceRowText::GetGSSquaredCells (const TraceRecord & record, Cells & outCells)
+{
+    const std::string  * label = &record.accessSymbol;
+
+
+
+    if (label->empty())
+    {
+        label = &record.symbol;
+    }
+
+    if (label->empty())
+    {
+        label = &record.operandSymbol;
+    }
+
+    outCells[0]                    = std::to_wstring (record.cycles);
+    outCells[1]                    = std::format (L"{:02X}", record.a);
+    outCells[2]                    = std::format (L"{:02X}", record.x);
+    outCells[3]                    = std::format (L"{:02X}", record.y);
+    outCells[4]                    = std::format (L"{:02X}", record.sp);
+    outCells[5]                    = std::format (L"{:02X}", record.p);
+    outCells[kGsPcColumn]          = std::format (L"{:04X}", record.pc);
+    outCells[kGsBytesColumn]       = TextEncoding::NarrowToWide (AppleWinFormatter::FormatTraceBytes (record));
+    outCells[kGsInstructionColumn] = TextEncoding::NarrowToWide (record.plainInstruction.empty() ? record.instruction : record.plainInstruction);
+    outCells[kGsLabelColumn]       = TextEncoding::NarrowToWide (*label);
+
+    if (record.hasAccess)
+    {
+        outCells[kGsAccessColumn] = std::format (L"{:04X}{} {:02X}", record.accessAddress, record.accessIsWrite ? L'<' : L'>', record.accessData);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceRowText::SetQuery
+//
+//  A regular expression is compiled once here, not for every row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TraceRowText::SetQuery (const TraceFindQuery & query)
+{
+    m_query        = query;
+    m_markColumn   = GetMarkColumn (query.layout, query.columns);
+    m_isBadPattern = false;
+    m_pattern.reset();
+
+    if (!query.isRegex || query.needle.empty())
+    {
+        return;
+    }
+
+    try
+    {
+        m_pattern.emplace (query.needle, query.matchCase ? std::regex::ECMAScript : (std::regex::ECMAScript | std::regex::icase));
+    }
+    catch (const std::regex_error &)
+    {
+        m_isBadPattern = true;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceRowText::Matches
+//
+//  The same test the list's find makes of each searched cell.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool TraceRowText::Matches (const TraceRecord & raw)
+{
+    TraceRecord  record = raw;
+    Cells        cells;
+    size_t       c      = 0;
+    bool         isHit  = false;
+
+
+
+    if (m_query.writeAddress.has_value())
+    {
+        return TraceWrites::IsWriteTo (raw, *m_query.writeAddress);
+    }
+
+    if (m_query.needle.empty() || m_isBadPattern || !record.isAvailable)
+    {
+        return false;
+    }
+
+    Describe (record);
+    GetCells (record, m_query.layout, cells, m_markColumn);
+
+    for (c = 0; c < GetColumnCount (m_query.layout) && !isHit; c++)
+    {
+        if (!m_query.columns.empty() && (c >= m_query.columns.size() || !m_query.columns[c]))
+        {
+            continue;
+        }
+
+        isHit = m_pattern.has_value() ? !DxuiTextFind::FindAll (cells[c], *m_pattern, m_query.wholeWord).empty()
+                                      : !DxuiTextFind::FindAll (cells[c], m_query.needle, m_query.matchCase, m_query.wholeWord, false).empty();
+    }
+
+    return isHit;
+}
+
+
+
+

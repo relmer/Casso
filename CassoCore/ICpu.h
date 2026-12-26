@@ -66,6 +66,15 @@ public:
     // edge-triggered NMI.
     virtual void          SetInterruptLine (CpuInterruptKind kind, bool asserted) = 0;
 
+    // Assert an interrupt line on a known cycle, counted as GetCycleCount
+    // counts them. A CPU that doesn't model the cycle it samples the line on
+    // can use this default.
+    virtual void          AssertInterruptLineAt (CpuInterruptKind kind, uint64_t /*cycle*/) { SetInterruptLine (kind, true); }
+
+    // Release an interrupt line on a known cycle, the first one on which the
+    // line is high. The same default applies.
+    virtual void          ReleaseInterruptLineAt (CpuInterruptKind kind, uint64_t /*cycle*/) { SetInterruptLine (kind, false); }
+
     // Total cycle count since last Reset(). Generic across all CPUs.
     virtual uint64_t      GetCycleCount () const = 0;
 };

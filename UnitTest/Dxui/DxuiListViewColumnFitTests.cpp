@@ -1,4 +1,4 @@
-#include "Pch.h"
+﻿#include "Pch.h"
 #include "MockDxuiPainter.h"
 #include "MockDxuiTextRenderer.h"
 #include "MockDxuiTheme.h"
@@ -324,5 +324,361 @@ public:
         }
 
         Assert::IsTrue (whole, L"the size is drawn whole");
+    }
+
+
+
+    //  Keeps every text measured, so a test can tell which cells were.
+    class CountingTextRenderer : public MockDxuiTextRenderer
+    {
+    public:
+        HRESULT  MeasureString (const wchar_t * text, float fontSizeDip, const wchar_t * fontFamily, float & outWidthDip, float & outHeightDip) override
+        {
+            measured.push_back (text);
+            return MockDxuiTextRenderer::MeasureString (text, fontSizeDip, fontFamily, outWidthDip, outHeightDip);
+        }
+
+        int  CountMeasured (const wchar_t * text) const
+        {
+            return (int) std::count (measured.begin(), measured.end(), std::wstring (text));
+        }
+
+        std::vector<std::wstring>  measured;
+    };
+
+
+
+    static std::vector<std::vector<DxuiListView::Cell>>  MakeRows (const wchar_t * value)
+    {
+        constexpr int                                 kRows = 4;
+        std::vector<std::vector<DxuiListView::Cell>>  rows;
+
+
+
+        for (int i = 0; i < kRows; i++)
+        {
+            rows.push_back ({ DxuiListView::Cell { value, false } });
+        }
+
+        return rows;
+    }
+
+
+
+    //  A debugger pane refills every frame. In the monospaced face a cell no
+    //  longer than one already measured cannot widen its column, so only a
+    //  longer one, or one with characters outside printable ASCII, is
+    //  measured again.
+    TEST_METHOD (AMonospacedCellNoLongerThanOneMeasuredIsNotMeasuredAgain)
+    {
+        MockDxuiPainter       painter;
+        MockDxuiTheme         theme;
+        CountingTextRenderer  text;
+        DxuiListView          list;
+        DxuiDpiScaler         scaler;
+        int                   before = 0;
+
+
+
+        scaler.SetDpi (96);
+
+        list.SetColumns        ({ DxuiListView::Column { L"Value", 0 } });
+        list.SetShowHeader     (true);
+        list.SetMonospace      (true);
+        list.SetPreciseAutoFit (true);
+        list.SetRefitOnSetRows (true);
+        list.SetRows           (MakeRows (L"$12"));
+        list.Layout            (RECT { 0, 0, 600, 400 }, scaler);
+        list.Paint             (painter, text, theme);
+
+        Assert::AreEqual (1, text.CountMeasured (L"$12"), L"the first of four equal cells is measured, the rest are not");
+
+        before = list.GetContentWidthPx();
+
+        list.SetRows (MakeRows (L"$34"));
+        list.Paint   (painter, text, theme);
+
+        Assert::AreEqual (0, text.CountMeasured (L"$34"), L"text as long is not measured");
+
+        list.SetRows (MakeRows (L"$123456789ABC"));
+        list.Paint   (painter, text, theme);
+
+        Assert::AreEqual (1, text.CountMeasured (L"$123456789ABC"), L"longer text is");
+        Assert::IsTrue (list.GetContentWidthPx() > before, L"and widens the column");
+
+        list.SetRows (MakeRows (L"\x2192"));
+        list.Paint   (painter, text, theme);
+
+        Assert::AreEqual (4, text.CountMeasured (L"\x2192"), L"an arrow is measured however short");
+    }
+
+
+    //  A list whose rows come from a provider never measures them; the text
+    //  noted for a fitted column is measured at the next paint, once, and
+    //  the column is as wide as the widest of it. A reset, as a text zoom
+    //  makes, measures the noted text again.
+    TEST_METHOD (NotedTextFitsAProvidersColumn)
+    {
+        MockDxuiPainter       painter;
+        MockDxuiTextRenderer  text;
+        MockDxuiTheme         theme;
+        DxuiListView          list;
+        DxuiDpiScaler         scaler;
+        int                   narrow = 0;
+        int                   wide   = 0;
+
+
+
+        scaler.SetDpi (96);
+        text.SetCannedMetrics (L"Read",                    SIZE { 40,  14 });
+        text.SetCannedMetrics (L"Motor command off label", SIZE { 160, 14 });
+
+        list.SetColumns        ({ DxuiListView::Column { L"", 0 }, DxuiListView::Column { L"Detail", 0, true } });
+        list.SetShowHeader     (true);
+        list.SetPreciseAutoFit (true);
+        list.SetRowProvider    (100, [] (int, std::vector<DxuiListView::Cell> & out) { out.assign (2, DxuiListView::Cell { L"x", false }); });
+        list.Layout            (RECT { 0, 0, 600, 400 }, scaler);
+
+        list.NoteFitText (0, L"Read");
+        list.Paint (painter, text, theme);
+        narrow = list.GetColumnEffectiveWidthPx (0);
+
+        list.NoteFitText (0, L"Motor command off label");
+        list.Paint (painter, text, theme);
+        wide = list.GetColumnEffectiveWidthPx (0);
+
+        Assert::IsTrue   (narrow >= 40,         L"as wide as the first label");
+        Assert::IsTrue   (wide   >= 160,        L"as wide as the widest");
+        Assert::IsTrue   (wide - narrow >= 120, L"widened by the difference");
+
+        list.NoteFitText (0, L"Read");
+        list.Paint (painter, text, theme);
+        Assert::AreEqual (wide, list.GetColumnEffectiveWidthPx (0), L"a label noted again changes nothing");
+
+        list.ResetAutoFit();
+        list.Paint (painter, text, theme);
+        Assert::AreEqual (wide, list.GetColumnEffectiveWidthPx (0), L"measured again after a reset");
+    }
+
+
+    //  A filter set on a column measures the columns again, the noted text
+    //  with them, so a provider's fitted column is as wide as the noted text.
+    TEST_METHOD (AFilterMeasuresTheNotedTextAgain)
+    {
+        MockDxuiPainter       painter;
+        MockDxuiTextRenderer  text;
+        MockDxuiTheme         theme;
+        DxuiListView          list;
+        DxuiDpiScaler         scaler;
+        int                   wide   = 0;
+
+
+
+        scaler.SetDpi (96);
+        text.SetCannedMetrics (L"Motor command off label", SIZE { 160, 14 });
+
+        list.SetColumns        ({ DxuiListView::Column { L"", 0 }, DxuiListView::Column { L"Detail", 0, true } });
+        list.SetShowHeader     (true);
+        list.SetPreciseAutoFit (true);
+        list.SetRowProvider    (100, [] (int, std::vector<DxuiListView::Cell> & out) { out.assign (2, DxuiListView::Cell { L"x", false }); });
+        list.Layout            (RECT { 0, 0, 600, 400 }, scaler);
+
+        list.NoteFitText (0, L"Motor command off label");
+        list.Paint (painter, text, theme);
+        wide = list.GetColumnEffectiveWidthPx (0);
+
+        list.SetColumnFiltered (1, true);
+        list.Paint (painter, text, theme);
+
+        Assert::IsTrue   (wide >= 160);
+        Assert::AreEqual (wide, list.GetColumnEffectiveWidthPx (0), L"the noted text measured again");
+    }
+
+
+    //  A short header has the sort arrow at a heading's right end, which is
+    //  where a filter button is too: the arrow is drawn left of the button.
+    TEST_METHOD (ASortArrowAtTheRightEndIsLeftOfTheFilterButton)
+    {
+        MockDxuiPainter                 painter;
+        MockDxuiTextRenderer            text;
+        MockDxuiTheme                   theme;
+        DxuiListView                    list;
+        DxuiDpiScaler                   scaler;
+        std::vector<RecordedPaintCall>  lines;
+
+
+
+        scaler.SetDpi (96);
+
+        list.SetColumns         ({ DxuiListView::Column { L"Name", 200 }, DxuiListView::Column { L"Kind", 100 } });
+        list.SetShowHeader      (true);
+        list.SetHeaderHeightDip (20);
+        list.SetRows            ({ { DxuiListView::Cell { L"a", false }, DxuiListView::Cell { L"Memory", false } } });
+        list.SetColumnFilter    (1, true, true);
+        list.SetSortIndicator   (1, false);
+        list.Layout             (RECT { 0, 0, 600, 400 }, scaler);
+        list.Paint              (painter, text, theme);
+
+        for (const RecordedPaintCall & call : painter.Calls())
+        {
+            if (call.kind == RecordedPaintKind::DrawLine)
+            {
+                lines.push_back (call);
+            }
+        }
+
+        //  The filter button's two strokes, then the arrow's two.
+        Assert::AreEqual ((size_t) 4, lines.size());
+        Assert::AreEqual (lines[0].y, lines[2].y, L"the arrow is beside the button, not above the title");
+        Assert::IsTrue   (lines[2].x + lines[2].width <= lines[0].x, L"the arrow's first stroke ends left of the button");
+        Assert::IsTrue   (lines[3].x + lines[3].width <= lines[0].x, L"and its second");
+    }
+
+
+    //  A column fitted by counting characters makes room for an icon ahead
+    //  of a cell's text, as the trace's "next" row has the PC's marker, when
+    //  that row comes after the column was first fitted.
+    TEST_METHOD (AnIconWidensACountedColumn)
+    {
+        MockDxuiPainter                        painter;
+        MockDxuiTextRenderer                   text;
+        MockDxuiTheme                          theme;
+        DxuiListView                           list;
+        DxuiDpiScaler                          scaler;
+        auto                                   marker = std::make_shared<DxuiIconImage>();
+        int                                    before = 0;
+        int                                    after  = 0;
+
+
+
+        scaler.SetDpi (96);
+
+        list.SetColumns        ({ DxuiListView::Column { L"", 0 }, DxuiListView::Column { L"Rest", 0, true } });
+        list.SetPreciseAutoFit (false);
+        list.SetRowProvider    (1, [&marker] (int row, std::vector<DxuiListView::Cell> & out)
+        {
+            out.assign (2, DxuiListView::Cell { L"next", false });
+            out[0].icon = (row == 1) ? marker : nullptr;
+        });
+        list.Layout            (RECT { 0, 0, 600, 400 }, scaler);
+
+        list.Paint (painter, text, theme);
+        before = list.GetColumnEffectiveWidthPx (0);
+
+        list.SetVirtualRowCount (2);
+        list.Paint (painter, text, theme);
+        after = list.GetColumnEffectiveWidthPx (0);
+
+        Assert::IsTrue (after > before, L"wider by the icon and its gap");
+    }
+
+
+    //  With grow-to-visible-rows on, a row set after the first paint whose
+    //  text measures wider than the column grows it at the next paint: the
+    //  width is the text as measured, not a count of its characters.
+    TEST_METHOD (GrowToVisibleRows_WidensAFittedColumnForRowsSetLater)
+    {
+        DxuiListView                                  list;
+        std::vector<std::vector<DxuiListView::Cell>>  rows;
+        DxuiDpiScaler                                 scaler;
+        MockDxuiPainter                               painter;
+        MockDxuiTextRenderer                          text;
+        MockDxuiTheme                                 theme;
+        int                                           before = 0;
+
+
+
+        scaler.SetDpi (96);
+        list.SetColumns                  ({ DxuiListView::Column { L"Origin", 0, false } });
+        list.SetGrowColumnsToVisibleRows (true);
+        list.SetRows                     ({ { DxuiListView::Cell { L"ab", false } } });
+        list.Layout                      (RECT { 0, 0, 600, 300 }, scaler);
+        list.Paint                       (painter, text, theme);
+
+        before = list.GetColumnEffectiveWidthPx (0);
+
+        text.SetCannedMetrics (L"WWWW", SIZE { 400, 16 });
+        rows.push_back ({ DxuiListView::Cell { L"WWWW", false } });
+        list.SetRows (std::move (rows));
+        list.Paint   (painter, text, theme);
+        list.Paint   (painter, text, theme);
+
+        Assert::IsTrue (before < 400,                              L"the column started narrower than the new text");
+        Assert::IsTrue (list.GetColumnEffectiveWidthPx (0) >= 400, L"and grew to the text as measured");
+    }
+
+
+    //  A column the user dragged isn't grown, however wide the rows set
+    //  after it.
+    TEST_METHOD (GrowToVisibleRows_LeavesAColumnTheUserSized)
+    {
+        DxuiListView                                  list;
+        std::vector<std::vector<DxuiListView::Cell>>  rows;
+        DxuiDpiScaler                                 scaler;
+        MockDxuiPainter                               painter;
+        MockDxuiTextRenderer                          text;
+        MockDxuiTheme                                 theme;
+
+
+
+        scaler.SetDpi (96);
+        list.SetColumns                  ({ DxuiListView::Column { L"Origin", 0, false } });
+        list.SetGrowColumnsToVisibleRows (true);
+        list.SetRows                     ({ { DxuiListView::Cell { L"ab", false } } });
+        list.Layout                      (RECT { 0, 0, 600, 300 }, scaler);
+        list.Paint                       (painter, text, theme);
+        list.SetColumnOverrideWidthPx    (0, 90);
+
+        text.SetCannedMetrics (L"WWWW", SIZE { 400, 16 });
+        rows.push_back ({ DxuiListView::Cell { L"WWWW", false } });
+        list.SetRows (std::move (rows));
+        list.Paint   (painter, text, theme);
+        list.Paint   (painter, text, theme);
+
+        Assert::AreEqual (90, list.GetColumnEffectiveWidthPx (0), L"the width the user set");
+    }
+
+
+    //  A cell cut short by its column has its whole text as its tip in a
+    //  list set to SetCutTextTips, and no tip otherwise; a cell that fits
+    //  never has one.
+    TEST_METHOD (ACutCellsTipIsItsWholeTextWhenAsked)
+    {
+        static constexpr const wchar_t * kpszLong = L"$0300: A9 41 8D 00 04 60 EA EA EA EA EA EA";
+
+        MockDxuiPainter                               painter;
+        MockDxuiTextRenderer                          text;
+        MockDxuiTheme                                 theme;
+        DxuiListView                                  list;
+        DxuiDpiScaler                                 scaler;
+        std::vector<DxuiListView::Column>             cols;
+        std::vector<std::vector<DxuiListView::Cell>>  data;
+        DxuiTip                                       tip;
+        POINT                                         over    = {};
+        RECT                                          cell    = {};
+
+
+
+        scaler.SetDpi (96);
+        cols.push_back (DxuiListView::Column { L"Value", 60 });
+        cols.push_back (DxuiListView::Column { L"Type",  300 });
+        data.push_back ({ DxuiListView::Cell { kpszLong, false }, DxuiListView::Cell { L"Pointer", false } });
+
+        list.SetColumns (std::move (cols));
+        list.SetRows    (std::move (data));
+        list.Layout     (RECT { 0, 0, 600, 400 }, scaler);
+        list.Paint      (painter, text, theme);
+
+        Assert::IsTrue (list.GetCellTextRectPx (0, 0, cell));
+        over = POINT { (cell.left + cell.right) / 2, (cell.top + cell.bottom) / 2 };
+
+        Assert::IsFalse (list.TryGetTip (over, tip), L"no tip with SetCutTextTips off");
+
+        list.SetCutTextTips (true);
+        Assert::IsTrue   (list.TryGetTip (over, tip), L"the cut cell's tip");
+        Assert::AreEqual (std::wstring (kpszLong), tip.text);
+
+        Assert::IsTrue  (list.GetCellTextRectPx (0, 1, cell));
+        Assert::IsFalse (list.TryGetTip (POINT { (cell.left + cell.right) / 2, (cell.top + cell.bottom) / 2 }, tip), L"no tip for a cell that fits");
     }
 };

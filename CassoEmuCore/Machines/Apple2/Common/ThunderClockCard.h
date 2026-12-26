@@ -2,8 +2,9 @@
 
 #include "Pch.h"
 
+#include "Core/IMachineState.h"
 #include "Core/MemoryDevice.h"
-#include "Machines/Apple2/Common/HostClock.h"
+#include "Machines/Apple2/Common/HostTimeInput.h"
 
 struct DeviceConfig;
 
@@ -25,15 +26,18 @@ class MemoryBus;
 //  location, high bit set. The text doesn't change until the next write, so
 //  the firmware never reads half of one minute and half of the next.
 //
+//  The host time is read through HostTimeInput, so a replay reads exactly what
+//  the live run read.
+//
 //  The real card's clock chip, interrupts, and other text formats are not
 //  emulated.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class ThunderClockCard : public MemoryDevice
+class ThunderClockCard : public MemoryDevice, public IMachineState
 {
 public:
-    using TimeSource = std::function<HostTime ()>;
+    using TimeSource = HostTimeInput::TimeSource;
 
     static constexpr Word    kSlotIoBase   = 0xC080;
     static constexpr Word    kSlotIoStride = 0x10;
@@ -46,13 +50,25 @@ public:
     static std::vector<Byte>              GetFirmware       ();
     static std::string                    GetFirmwareSource ();
 
-    Byte  Read     (Word address) override;
-    void  Write    (Word address, Byte value) override;
-    Word  GetStart () const override { return m_ioStart; }
-    Word  GetEnd   () const override { return static_cast<Word> (m_ioStart + kSlotIoSize - 1); }
-    void  Reset    () override;
+    Byte  Read      (Word address) override;
+    void  Write     (Word address, Byte value) override;
+    bool  TryPeekIo (Word address, Byte & value) override { value = Read (address); return true; }
+    Word  GetStart  () const override { return m_ioStart; }
+    Word  GetEnd    () const override { return static_cast<Word> (m_ioStart + kSlotIoSize - 1); }
+    void  Reset     () override;
 
-    void  SetTimeSource (TimeSource timeSource) { m_timeSource = std::move (timeSource); }
+    // IMachineState: the time text the guest reads. A load drops any journaled
+    // time not yet read.
+    HRESULT  SaveState (StateWriter & writer) const override;
+    HRESULT  LoadState (StateReader & reader) override;
+
+    static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('T', 'C', 'L', 'K');
+    static constexpr uint16_t  kStateVersion = 1;
+
+    void  SetTimeSource    (TimeSource timeSource)      { m_hostTime.SetTimeSource    (std::move (timeSource)); }
+    void  SetInputJournal  (InputJournal * journal)     { m_hostTime.SetInputJournal  (journal); }
+    void  SetHostInputGate (const HostInputGate * gate) { m_hostTime.SetHostInputGate (gate); }
+    bool  ApplyInput       (const InputRecord & record) { return m_hostTime.ApplyInput (record); }
 
     static std::string  FormatTime (const HostTime & time);
 
@@ -60,7 +76,7 @@ private:
     static constexpr int   kDefaultSlot = 4;
     static constexpr Byte  kHighBit     = 0x80;
 
-    TimeSource                     m_timeSource;
+    HostTimeInput                  m_hostTime;
     std::array<Byte, kSlotIoSize>  m_text    = {};
     Word                           m_ioStart = 0;
 };

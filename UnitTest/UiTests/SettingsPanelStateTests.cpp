@@ -1,12 +1,14 @@
 #include "Pch.h"
 
 #include "Ui/Settings/SettingsPanelState.h"
+#include "Ui/Settings/SettingsApplyController.h"
 #include "Ui/Settings/SettingsJson.h"
 #include "Ui/Settings/HardwarePage.h"
 #include "SettingsRecordingSink.h"
 
 #include "Core/JsonParser.h"
 #include "Core/JsonWriter.h"
+#include "HResultAssert.h"
 #include "Core/TextEncoding.h"
 #include "Config/UserConfigStore.h"
 
@@ -1563,12 +1565,13 @@ public:
 
     TEST_METHOD (MachineTab_List_Selection_Rebuilds_Downstream_State)
     {
-        SettingsPanelState  st;
-        HardwarePage        page;
-        JsonValue           machineA = ParseOrFail (kFixtureJson);
-        JsonValue           machineB = ParseOrFail (kFixtureJsonWithFlags);
-        RECT                rect     = { 0, 0, 640, 480 };
-        DxuiDpiScaler       scaler;
+        SettingsPanelState               st;
+        std::unique_ptr<HardwarePage>    pageOwner = std::make_unique<HardwarePage>();   // heap: the page overflows the frame (C6262)
+        HardwarePage                   & page      = *pageOwner;
+        JsonValue                        machineA  = ParseOrFail (kFixtureJson);
+        JsonValue                        machineB  = ParseOrFail (kFixtureJsonWithFlags);
+        RECT                             rect      = { 0, 0, 640, 480 };
+        DxuiDpiScaler                    scaler;
         std::vector<std::string> machines = { "machineA", "machineB" };
 
 
@@ -2004,6 +2007,23 @@ public:
     }
 
 
+    //  An Apply for another setting makes no change to the card.
+    TEST_METHOD (SerialCard_SwitchesThatDidNotChangeAreNotApplied)
+    {
+        SettingsPanelState  st;
+        RecordingSink       sink;
+        JsonValue           v       = ParseOrFail (kSerialCardJson);
+        JsonValue           outJson;
+
+
+
+        AssertSucceeded  (st.LoadFromMachine ("X", v, v));
+        AssertSucceeded  (st.Apply (sink, outJson));
+        Assert::AreEqual (std::string(), sink.lastSerialSw1);
+        Assert::AreEqual (std::string(), sink.lastSerialSw2);
+    }
+
+
     //  The card as it ships, off and with no switches or connector in its slot
     //  entry: turned on, set up and applied, its settings are saved as a
     //  difference from the shipped entry and read back from it.
@@ -2177,3 +2197,37 @@ public:
 };
 
 
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SettingsOkLabelTests
+//
+//  A card or slot change applied with OK power-cycles the machine, and a
+//  machine type change switches machines; with both, the switch
+//  takes precedence.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (SettingsOkLabelTests)
+{
+public:
+
+    TEST_METHOD (OkSaysWhatHappens)
+    {
+        Assert::AreEqual (std::wstring (L"OK"),                  SettingsApplyController::GetOkLabel (false, false));
+        Assert::AreEqual (std::wstring (L"OK (power cycle)"),    SettingsApplyController::GetOkLabel (false, true));
+        Assert::AreEqual (std::wstring (L"OK (switch machine)"), SettingsApplyController::GetOkLabel (true,  false));
+        Assert::AreEqual (std::wstring (L"OK (switch machine)"), SettingsApplyController::GetOkLabel (true,  true));
+    }
+
+
+    TEST_METHOD (ThePendingNoticeSaysWhatHappens)
+    {
+        Assert::AreEqual (std::wstring(),                                                 SettingsApplyController::GetPendingNotice (false, false, L"Apple //c"));
+        Assert::AreEqual (std::wstring (L"Pending. Press OK to power cycle the machine."), SettingsApplyController::GetPendingNotice (false, true,  L"Apple //c"));
+        Assert::AreEqual (std::wstring (L"Pending. Press OK to switch to the Apple //c."), SettingsApplyController::GetPendingNotice (true,  true,  L"Apple //c"));
+        Assert::AreEqual (std::wstring (L"Pending. Press OK to switch machines."),         SettingsApplyController::GetPendingNotice (true,  false, std::wstring()));
+    }
+};

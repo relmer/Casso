@@ -199,7 +199,7 @@ public:
         if (isIIc)
         {
             InProcessByteStream::CreatePair (port1End, port1Line);
-            AssertSucceeded (rig.machine.AttachSerialStream (kOtherPort, port1End));
+            AssertSucceeded (rig.machine.GetConnectors().AttachSerialStream (kOtherPort, port1End));
         }
 
         Assert::IsTrue (settings.transport == LinkTransport::WifiModem, L"MakeSettings returns a Wi-Fi modem connection");

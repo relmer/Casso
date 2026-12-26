@@ -38,10 +38,18 @@ public:
     bool  consumeMouse       = false;
     bool  consumeKey         = false;
 
+    // Mouse, cursor and tip points relative to the control's top-left, as a
+    // list view's are.
+    bool  usesLocalPoints    = false;
+
     // The painter's clip when last painted, and whether one was set.
     RECT  paintClip          = {};
     bool  wasPaintClipped    = false;
 
+    // PaintAfterSiblings calls, and a log shared by several controls of each
+    // Paint (false) and PaintAfterSiblings (true) in the order they ran.
+    int                                                     afterCount = 0;
+    std::vector<std::pair<const MockDxuiControl *, bool>> * paintLog   = nullptr;
     // The scaler of the last layout.
     DxuiDpiScaler  layoutScaler;
 
@@ -59,6 +67,23 @@ public:
     {
         wasPaintClipped = painter.GetClipRect (paintClip);
         paintCount++;
+
+        if (paintLog != nullptr)
+        {
+            paintLog->push_back ({ this, false });
+        }
+    }
+
+    void  PaintAfterSiblings (IDxuiPainter      & /*painter*/,
+                              IDxuiTextRenderer & /*text*/,
+                              const IDxuiTheme  & /*theme*/) override
+    {
+        afterCount++;
+
+        if (paintLog != nullptr)
+        {
+            paintLog->push_back ({ this, true });
+        }
     }
 
     bool  OnMouse        (const DxuiMouseEvent & /*ev*/) override
@@ -87,4 +112,5 @@ public:
 
     void  OnThemeChanged () override                              { themeChangedCount++; }
     void  Tick           (int64_t /*nowMs*/) override             { tickCount++; }
+    bool  UsesLocalPoints() const override                       { return usesLocalPoints; }
 };

@@ -1,0 +1,1233 @@
+#include "Pch.h"
+
+#include "Ui/Chrome/CassoTheme.h"
+#include "Ui/Debugger/DebuggerLayout.h"
+#include "Ui/Debugger/DebuggerWindow.h"
+#include "Ui/Debugger/Panes/HeatMapGrid.h"
+#include "Ui/Debugger/Panes/HeatMapPane.h"
+#include "Ui/Debugger/Panes/HeatMapView.h"
+#include "Ui/Debugger/Panes/HeatRangesPane.h"
+#include "Ui/Debugger/Panes/ProfilerPane.h"
+#include "Ui/Debugger/DebuggerWalkthroughs.h"
+#include "Ui/Debugger/IDebuggerWalkthroughPrefs.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWalkthroughsTests
+//
+//  When the debugger's walkthroughs open by themselves, what each button
+//  does to the prefs, and the steps and panes of each topic, against a mock
+//  host and prefs (FR-429 to FR-438).
+//
+////////////////////////////////////////////////////////////////////////////////
+
+namespace DebuggerTests
+{
+    class MockWalkthroughPrefs : public IDebuggerWalkthroughPrefs
+    {
+    public:
+        bool  AreWalkthroughsOff    () override                          { return isOff; }
+        bool  IsAutoWalkthroughs    () override                          { return isAuto; }
+        void  SetAutoWalkthroughs   (bool auto_) override                { isAuto = auto_; }
+        bool  IsWalkthroughSeen     (const std::string & key) override   { return seen.contains (key); }
+        void  MarkWalkthroughSeen   (const std::string & key) override   { seen.insert (key); }
+        void  ClearWalkthroughsSeen() override                           { seen.clear(); }
+
+        bool                   isOff  = false;
+        bool                   isAuto = true;
+        std::set<std::string>  seen;
+    };
+
+
+    class MockWalkthroughHost : public IDebuggerWalkthroughHost
+    {
+    public:
+        RECT  GetWalkthroughAreaRect (DebuggerArea area) override  { return shown.contains (area) ? RECT { 10, 10, 100, 100 } : RECT {}; }
+        void  BringWalkthroughArea   (DebuggerArea area) override  { brought.push_back (area); }
+        void  RestoreWalkthroughTabs() override                    { restores++; }
+        void  RunWalkthroughDemo     (DebuggerDemo demo) override  { demos.push_back (demo); }
+        void  EndWalkthroughDemo     () override                   { ends++; }
+        bool  CanOpenWalkthrough     () override                   { return canOpen; }
+        void  RepaintWalkthrough     () override                   {}
+
+        std::shared_ptr<const DxuiIconImage>  GetWalkthroughIcon() override { return nullptr; }
+
+        std::set<DebuggerArea>     shown;
+        std::vector<DebuggerArea>  brought;
+        std::vector<DebuggerDemo>  demos;
+        int                        restores = 0;
+        int                        ends     = 0;
+        bool                       canOpen  = true;
+    };
+
+
+    static const std::string  s_kGeneral = DebuggerWalkthroughTopics::GetTopic (DebuggerTopic::General).key;
+    static const std::string  s_kHeatMap = DebuggerWalkthroughTopics::GetTopic (DebuggerTopic::HeatMap).key;
+
+
+
+
+
+    TEST_CLASS (DebuggerWalkthroughsTests)
+    {
+    public:
+        TEST_METHOD (TheFirstWindowOpensTheGeneralWalkthroughAfterTheWelcomeCard)
+        {
+            MockWalkthroughHost   host;
+            MockWalkthroughPrefs  prefs;
+            DebuggerWalkthroughs  walkthroughs (host, &prefs);
+
+
+
+            walkthroughs.OnWindowShown();
+
+            Assert::IsTrue  (walkthroughs.IsOpen());
+            Assert::IsTrue  (walkthroughs.GetTopic() == DebuggerTopic::General);
+            Assert::AreEqual (0, walkthroughs.GetWalkthrough().GetStep());
+            Assert::IsTrue  (walkthroughs.GetWalkthrough().HasLater());
+            Assert::AreEqual ((int) DebuggerWalkthroughTopics::GetTopic (DebuggerTopic::General).steps.size() + 1, walkthroughs.GetWalkthrough().GetCount());
+        }
+
+
+        TEST_METHOD (ASeenGeneralWalkthroughDoesNotOpenAgain)
+        {
+            MockWalkthroughHost   host;
+            MockWalkthroughPrefs  prefs;
+            DebuggerWalkthroughs  walkthroughs (host, &prefs);
+
+
+
+            prefs.seen.insert (s_kGeneral);
+            walkthroughs.OnWindowShown();
+
+            Assert::IsFalse (walkthroughs.IsOpen());
+        }
+
+
+        TEST_METHOD (NoThanksMarksTheGeneralSeenAndTurnsTopicsOff)
+        {
+            MockWalkthroughHost   host;
+            MockWalkthroughPrefs  prefs;
+            DebuggerWalkthroughs  walkthroughs (host, &prefs);
+
+
+
+            walkthroughs.OnWindowShown();
+            walkthroughs.GetWalkthrough().Close();
+
+            Assert::IsFalse (walkthroughs.IsOpen());
+            Assert::IsTrue  (prefs.seen.contains (s_kGeneral));
+            Assert::IsFalse (prefs.isAuto);
+        }
+
+
+        TEST_METHOD (ClosingTheTourAfterTheWelcomeCardLeavesTopicsOn)
+        {
+            MockWalkthroughHost   host;
+            MockWalkthroughPrefs  prefs;
+            DebuggerWalkthroughs  walkthroughs (host, &prefs);
+
+
+
+            walkthroughs.OnWindowShown();
+            walkthroughs.GetWalkthrough().Next();
+            walkthroughs.GetWalkthrough().Close();
+
+            Assert::IsTrue (prefs.seen.contains (s_kGeneral));
+            Assert::IsTrue (prefs.isAuto);
+            Assert::AreEqual (1, host.restores);
+        }
+
+
+        TEST_METHOD (ShowLaterLeavesTheTopicUnseenAndClosedInThisWindow)
+        {
+            MockWalkthroughHost   host;
+            MockWalkthroughPrefs  prefs;
+            DebuggerWalkthroughs  walkthroughs (host, &prefs);
+
+
+
+            walkthroughs.OnWindowShown();
+            walkthroughs.GetWalkthrough().Later();
+            walkthroughs.OnWindowShown();
+
+            Assert::IsFalse (walkthroughs.IsOpen());
+            Assert::IsFalse (prefs.seen.contains (s_kGeneral));
+            Assert::IsTrue  (prefs.isAuto);
+        }
+
+
+        TEST_METHOD (ShowLaterOnTheGeneralLetsATopicOpen)
+        {
+            MockWalkthroughHost   host;
+            MockWalkthroughPrefs  prefs;
+            DebuggerWalkthroughs  walkthroughs (host, &prefs);
+
+
+
+            walkthroughs.OnWindowShown();
+            walkthroughs.GetWalkthrough().Later();
+            walkthroughs.NoteReached (DebuggerTopic::HeatMap);
+
+            Assert::IsTrue (walkthroughs.IsOpen());
+            Assert::IsTrue (walkthroughs.GetTopic() == DebuggerTopic::HeatMap);
+        }
+
+
+        //  A pane a walkthrough brings up is no reason to open its topic
+        //  once the walkthrough closes.
+        TEST_METHOD (ATopicReachedDuringAWalkthroughDoesNotOpenAfterIt)
+        {
+            MockWalkthroughHost   host;
+            MockWalkthroughPrefs  prefs;
+            DebuggerWalkthroughs  walkthroughs (host, &prefs);
+
+
+
+            walkthroughs.OnWindowShown();
+            walkthroughs.NoteReached (DebuggerTopic::HeatMap);
+
+            Assert::IsTrue  (walkthroughs.GetTopic() == DebuggerTopic::General);
+            Assert::IsFalse (walkthroughs.IsQueued (DebuggerTopic::HeatMap));
+
+            walkthroughs.GetWalkthrough().Next();
+            walkthroughs.GetWalkthrough().Close();
+
+            Assert::IsFalse (walkthroughs.IsOpen());
+        }
+
+
+        TEST_METHOD (ATopicReachedWhileTheMachineRunsDoesNotOpenAtThePause)
+        {
+            MockWalkthroughHost   host;
+            MockWalkthroughPrefs  prefs;
+            DebuggerWalkthroughs  walkthroughs (host, &prefs);
+
+
+
+            prefs.seen.insert (s_kGeneral);
+            host.canOpen = false;
+            walkthroughs.NoteReached (DebuggerTopic::HeatMap);
+
+            Assert::IsFalse (walkthroughs.IsQueued (DebuggerTopic::HeatMap));
+
+            host.canOpen = true;
+            walkthroughs.OpenQueued();
+
+            Assert::IsFalse (walkthroughs.IsOpen());
+        }
+
+
+        TEST_METHOD (AWalkthroughChosenWhileTheMachineRunsOpensAtThePause)
+        {
+            MockWalkthroughHost   host;
+            MockWalkthroughPrefs  prefs;
+            DebuggerWalkthroughs  walkthroughs (host, &prefs);
+
+
+
+            prefs.seen.insert (s_kGeneral);
+            host.canOpen = false;
+            walkthroughs.Request (DebuggerTopic::Profiler);
+
+            Assert::IsFalse (walkthroughs.IsOpen());
+
+            host.canOpen = true;
+            walkthroughs.OpenQueued();
+
+            Assert::IsTrue (walkthroughs.IsOpen());
+            Assert::IsTrue (walkthroughs.GetTopic() == DebuggerTopic::Profiler);
+        }
+
+
+        TEST_METHOD (ASeenTopicDoesNotOpenAgain)
+        {
+            MockWalkthroughHost   host;
+            MockWalkthroughPrefs  prefs;
+            DebuggerWalkthroughs  walkthroughs (host, &prefs);
+
+
+
+            prefs.seen.insert (s_kGeneral);
+            walkthroughs.NoteReached (DebuggerTopic::HeatMap);
+            walkthroughs.GetWalkthrough().Close();
+            walkthroughs.NoteReached (DebuggerTopic::HeatMap);
+
+            Assert::IsTrue  (prefs.seen.contains (s_kHeatMap));
+            Assert::IsFalse (walkthroughs.IsOpen());
+        }
+
+
+        TEST_METHOD (TopicsDoNotOpenWithWalkthroughsTurnedOff)
+        {
+            MockWalkthroughHost   host;
+            MockWalkthroughPrefs  prefs;
+            DebuggerWalkthroughs  walkthroughs (host, &prefs);
+
+
+
+            prefs.seen.insert (s_kGeneral);
+            prefs.isAuto = false;
+            walkthroughs.NoteReached (DebuggerTopic::HeatMap);
+
+            Assert::IsFalse (walkthroughs.IsOpen());
+        }
+
+
+        TEST_METHOD (OptedOutOpensNothingByItselfAndTheHelpMenuOpensATopic)
+        {
+            MockWalkthroughHost   host;
+            MockWalkthroughPrefs  prefs;
+            DebuggerWalkthroughs  walkthroughs (host, &prefs);
+
+
+
+            prefs.isOff = true;
+            walkthroughs.OnWindowShown();
+            walkthroughs.NoteReached (DebuggerTopic::HeatMap);
+
+            Assert::IsFalse (walkthroughs.IsOpen());
+            Assert::IsFalse (walkthroughs.IsQueued (DebuggerTopic::HeatMap));
+            Assert::IsTrue  (prefs.seen.empty());
+
+            walkthroughs.Request (DebuggerTopic::HeatMap);
+
+            Assert::IsTrue (walkthroughs.IsOpen());
+        }
+
+
+        TEST_METHOD (NothingOpensByItselfWithoutPrefs)
+        {
+            MockWalkthroughHost   host;
+            DebuggerWalkthroughs  walkthroughs (host, nullptr);
+
+
+
+            walkthroughs.OnWindowShown();
+
+            Assert::IsFalse (walkthroughs.IsOpen());
+        }
+
+
+        TEST_METHOD (TheHelpMenuOpensATopicAtItsFirstStepWithNoWelcomeCard)
+        {
+            MockWalkthroughHost   host;
+            MockWalkthroughPrefs  prefs;
+            DebuggerWalkthroughs  walkthroughs (host, &prefs);
+
+
+
+            prefs.seen.insert (s_kGeneral);
+            prefs.isAuto = false;
+            walkthroughs.Start (DebuggerTopic::General);
+
+            Assert::IsTrue   (walkthroughs.IsOpen());
+            Assert::AreEqual ((int) DebuggerWalkthroughTopics::GetTopic (DebuggerTopic::General).steps.size(), walkthroughs.GetWalkthrough().GetCount());
+            Assert::IsTrue   (host.brought.size() == 1 && host.brought[0] == DebuggerArea::CommandBar);
+        }
+
+
+        TEST_METHOD (EachStepBringsItsPaneToTheFront)
+        {
+            MockWalkthroughHost   host;
+            MockWalkthroughPrefs  prefs;
+            DebuggerWalkthroughs  walkthroughs (host, &prefs);
+
+
+
+            walkthroughs.Start (DebuggerTopic::General);
+
+            while (!walkthroughs.GetWalkthrough().IsLastStep())
+            {
+                walkthroughs.GetWalkthrough().Next();
+            }
+
+            Assert::IsTrue (std::ranges::find (host.brought, DebuggerArea::Memory) != host.brought.end());
+            Assert::IsTrue (std::ranges::find (host.brought, DebuggerArea::CallStack) != host.brought.end());
+        }
+
+
+        TEST_METHOD (TheHeatMapTopicShowsSectionsBanksAndRangesBeforeItZooms)
+        {
+            std::span<const DebuggerWalkthroughTopics::Step>  steps    = DebuggerWalkthroughTopics::GetTopic (DebuggerTopic::HeatMap).steps;
+            DebuggerArea                                      areas[]  =
+            {
+                DebuggerArea::HeatMap, DebuggerArea::HeatMapSection, DebuggerArea::HeatMapBank, DebuggerArea::HeatMapRangeSet,
+                DebuggerArea::HeatMap, DebuggerArea::HeatMap, DebuggerArea::HeatMapByte,
+            };
+            DebuggerDemo                                      demos[]  =
+            {
+                DebuggerDemo::None, DebuggerDemo::None, DebuggerDemo::None, DebuggerDemo::RangeSet,
+                DebuggerDemo::ZoomHalf, DebuggerDemo::ZoomFull, DebuggerDemo::ByteMenu,
+            };
+
+
+
+            Assert::AreEqual (std::size (areas), steps.size());
+            Assert::IsTrue   (std::wstring (steps[0].body).find (L"64 KB address space") != std::wstring::npos);
+
+            for (size_t i = 0; i < steps.size(); i++)
+            {
+                Assert::IsTrue (steps[i].area == areas[i]);
+                Assert::IsTrue (steps[i].demo == demos[i]);
+            }
+        }
+
+
+        TEST_METHOD (TheHeatMapTopicZoomsHalfwayThenAllTheWayAndPutsTheMapBack)
+        {
+            MockWalkthroughHost   host;
+            MockWalkthroughPrefs  prefs;
+            DebuggerWalkthroughs  walkthroughs (host, &prefs);
+
+
+
+            walkthroughs.Start (DebuggerTopic::HeatMap);
+
+            Assert::IsTrue (host.demos.empty(), L"the first card has no demonstration");
+
+            for (int i = 0; i < 5; i++)
+            {
+                walkthroughs.GetWalkthrough().Next();
+            }
+
+            Assert::AreEqual ((size_t) 3, host.demos.size());
+            Assert::IsTrue   (host.demos[0] == DebuggerDemo::RangeSet);
+            Assert::IsTrue   (host.demos[1] == DebuggerDemo::ZoomHalf);
+            Assert::IsTrue   (host.demos[2] == DebuggerDemo::ZoomFull);
+
+            walkthroughs.GetWalkthrough().Back();
+
+            Assert::IsTrue (host.demos.back() == DebuggerDemo::ZoomHalf, L"Back zooms out to the first stop");
+
+            host.ends = 0;
+            walkthroughs.GetWalkthrough().Close();
+
+            Assert::IsTrue (host.ends > 0, L"closing puts the map back");
+        }
+
+
+        TEST_METHOD (TheGeneralTourDemonstratesTheZoomAfterTheHeatMap)
+        {
+            std::span<const DebuggerWalkthroughTopics::Step>  steps = DebuggerWalkthroughTopics::GetTopic (DebuggerTopic::General).steps;
+            auto                                              half  = std::ranges::find (steps, DebuggerDemo::ZoomHalf, &DebuggerWalkthroughTopics::Step::demo);
+
+
+
+            Assert::IsTrue (half != steps.end());
+            Assert::IsTrue (half > steps.begin() && (half - 1)->area == DebuggerArea::HeatMapRangeSet);
+            Assert::IsTrue ((half + 1)->demo == DebuggerDemo::ZoomFull);
+        }
+
+
+        TEST_METHOD (TheGeneralTourShowsEveryHeatMapCard)
+        {
+            std::span<const DebuggerWalkthroughTopics::Step>  general = DebuggerWalkthroughTopics::GetTopic (DebuggerTopic::General).steps;
+            std::span<const DebuggerWalkthroughTopics::Step>  heatMap = DebuggerWalkthroughTopics::GetTopic (DebuggerTopic::HeatMap).steps;
+
+
+
+            for (const DebuggerWalkthroughTopics::Step & step : heatMap)
+            {
+                auto  found = std::ranges::find_if (general, [&] (const DebuggerWalkthroughTopics::Step & each) { return std::wstring_view (each.title) == step.title && std::wstring_view (each.body) == step.body; });
+
+                Assert::IsTrue (found != general.end(), step.title);
+                Assert::IsTrue (found->topic == DebuggerTopic::HeatMap);
+            }
+        }
+
+
+        TEST_METHOD (FinishingTheGeneralTourMarksTheHeatMapTopicSeen)
+        {
+            MockWalkthroughHost   host;
+            MockWalkthroughPrefs  prefs;
+            DebuggerWalkthroughs  walkthroughs (host, &prefs);
+
+
+
+            walkthroughs.Start (DebuggerTopic::General);
+
+            while (!walkthroughs.GetWalkthrough().IsLastStep())
+            {
+                walkthroughs.GetWalkthrough().Next();
+            }
+
+            walkthroughs.GetWalkthrough().Close();
+
+            Assert::IsTrue (prefs.seen.contains (s_kGeneral));
+            Assert::IsTrue (prefs.seen.contains (s_kHeatMap), L"every heat map card is in the general tour");
+        }
+
+
+        TEST_METHOD (ShowLaterOnTheGeneralTourLeavesTheHeatMapTopicUnseen)
+        {
+            MockWalkthroughHost   host;
+            MockWalkthroughPrefs  prefs;
+            DebuggerWalkthroughs  walkthroughs (host, &prefs);
+
+
+
+            walkthroughs.Start (DebuggerTopic::General);
+
+            while (!walkthroughs.GetWalkthrough().IsLastStep())
+            {
+                walkthroughs.GetWalkthrough().Next();
+            }
+
+            walkthroughs.GetWalkthrough().Later();
+
+            Assert::IsFalse (prefs.seen.contains (s_kHeatMap));
+        }
+
+
+        TEST_METHOD (ResetTopicsKeepsTheGeneralSeen)
+        {
+            MockWalkthroughHost   host;
+            MockWalkthroughPrefs  prefs;
+            DebuggerWalkthroughs  walkthroughs (host, &prefs);
+
+
+
+            prefs.seen = { s_kGeneral, s_kHeatMap };
+            walkthroughs.ResetTopics();
+
+            Assert::IsTrue  (prefs.seen.contains (s_kGeneral));
+            Assert::IsFalse (prefs.seen.contains (s_kHeatMap));
+        }
+
+
+        TEST_METHOD (ClosingTheWindowMarksAnOpenTopicSeen)
+        {
+            MockWalkthroughHost   host;
+            MockWalkthroughPrefs  prefs;
+            DebuggerWalkthroughs  walkthroughs (host, &prefs);
+
+
+
+            walkthroughs.OnWindowShown();
+            walkthroughs.OnWindowClosing();
+
+            Assert::IsTrue (prefs.seen.contains (s_kGeneral));
+        }
+
+
+        TEST_METHOD (TheGeneralStepsFollowTheWindowInOrder)
+        {
+            std::span<const DebuggerWalkthroughTopics::Step>  steps    = DebuggerWalkthroughTopics::GetTopic (DebuggerTopic::General).steps;
+            DebuggerArea                                      expected[] =
+            {
+                DebuggerArea::CommandBar, DebuggerArea::Timeline,  DebuggerArea::Disassembly, DebuggerArea::DisassemblyTips,
+                DebuggerArea::DisassemblyArrows,
+                DebuggerArea::FileMenu,   DebuggerArea::Console,   DebuggerArea::Trace,       DebuggerArea::Registers,
+                DebuggerArea::Breakpoints, DebuggerArea::Watches,  DebuggerArea::Memory,      DebuggerArea::CallStack,
+                DebuggerArea::None,       DebuggerArea::FileMenu,
+                DebuggerArea::HeatMap,    DebuggerArea::HeatMapSection, DebuggerArea::HeatMapBank, DebuggerArea::HeatMapRangeSet,
+                DebuggerArea::HeatMap,    DebuggerArea::HeatMap,   DebuggerArea::HeatMapByte,
+                DebuggerArea::Profiler,   DebuggerArea::DevicePanelsMenu, DebuggerArea::LogsMenu, DebuggerArea::HelpMenu,
+            };
+
+
+
+            Assert::AreEqual (std::size (expected), steps.size());
+
+            for (size_t i = 0; i < std::size (expected); i++)
+            {
+                Assert::IsTrue (steps[i].area == expected[i]);
+            }
+        }
+
+
+        //  Only the branch arrows card has a picture, since the PC is seldom
+        //  on a branch to outline.
+        TEST_METHOD (OnlyTheBranchArrowsCardHasAPicture)
+        {
+            std::span<const DebuggerWalkthroughTopics::Step>  topic = DebuggerWalkthroughTopics::GetTopic (DebuggerTopic::General).steps;
+            std::vector<DxuiWalkthroughStep>                  steps = DebuggerWalkthroughTopics::BuildSteps (DebuggerTopic::General);
+
+
+
+            Assert::AreEqual (topic.size(), steps.size());
+
+            for (size_t i = 0; i < steps.size(); i++)
+            {
+                bool  isArrows = topic[i].area == DebuggerArea::DisassemblyArrows;
+
+                Assert::AreEqual (isArrows, static_cast<bool> (steps[i].paintPicture), topic[i].title);
+                Assert::AreEqual (isArrows, steps[i].pictureHeightDip > 0.0f,          topic[i].title);
+            }
+        }
+
+
+        TEST_METHOD (TheMenuCardsOpenTheirMenusAndTheProfilerCardOpensTheProfiler)
+        {
+            for (const DebuggerWalkthroughTopics::Step & step : DebuggerWalkthroughTopics::GetTopic (DebuggerTopic::General).steps)
+            {
+                bool  isMenu = step.area == DebuggerArea::FileMenu || step.area == DebuggerArea::LogsMenu || step.area == DebuggerArea::DevicePanelsMenu ||
+                               step.area == DebuggerArea::HelpMenu;
+
+                Assert::AreEqual (isMenu, step.demo == DebuggerDemo::OpenMenu, step.title);
+
+                if (step.area == DebuggerArea::Profiler)
+                {
+                    Assert::IsTrue (step.demo == DebuggerDemo::OpenProfiler);
+                }
+            }
+        }
+
+
+        TEST_METHOD (TheProfilerTopicWalksThroughThePane)
+        {
+            std::span<const DebuggerWalkthroughTopics::Step>  steps   = DebuggerWalkthroughTopics::GetTopic (DebuggerTopic::Profiler).steps;
+            DebuggerArea                                      areas[] =
+            {
+                DebuggerArea::Profiler, DebuggerArea::ProfilerPeriod, DebuggerArea::ProfilerTimeline, DebuggerArea::ProfilerView, DebuggerArea::Profiler,
+            };
+
+
+
+            Assert::AreEqual (std::size (areas), steps.size());
+
+            for (size_t i = 0; i < steps.size(); i++)
+            {
+                Assert::IsTrue (steps[i].area == areas[i]);
+                Assert::IsTrue (steps[i].demo == ((i + 1 == steps.size()) ? DebuggerDemo::FlameGraph : DebuggerDemo::OpenProfiler), L"the profiler stays open");
+            }
+        }
+
+
+        TEST_METHOD (FinishingTheGeneralTourMarksTheTopicsItCoveredSeen)
+        {
+            MockWalkthroughHost   host;
+            MockWalkthroughPrefs  prefs;
+            DebuggerWalkthroughs  walkthroughs (host, &prefs);
+
+
+
+            walkthroughs.Start (DebuggerTopic::General);
+
+            while (!walkthroughs.GetWalkthrough().IsLastStep())
+            {
+                walkthroughs.GetWalkthrough().Next();
+            }
+
+            walkthroughs.GetWalkthrough().Close();
+
+            for (DebuggerTopic topic : { DebuggerTopic::GoingBack, DebuggerTopic::HeatMap, DebuggerTopic::Logs })
+            {
+                Assert::IsTrue (prefs.seen.contains (DebuggerWalkthroughTopics::GetTopic (topic).key));
+            }
+
+            //  Each of these topics is a full tour, which one card of the
+            //  general tour only introduces.
+            for (DebuggerTopic topic : { DebuggerTopic::Profiler, DebuggerTopic::SourceDebugging, DebuggerTopic::CDebugging, DebuggerTopic::BasicProgram })
+            {
+                Assert::IsFalse (prefs.seen.contains (DebuggerWalkthroughTopics::GetTopic (topic).key));
+            }
+        }
+
+
+        TEST_METHOD (TheAssemblyCAndBasicToursWalkThroughTheirPanes)
+        {
+            std::span<const DebuggerWalkthroughTopics::Step>  assembly = DebuggerWalkthroughTopics::GetTopic (DebuggerTopic::SourceDebugging).steps;
+            std::span<const DebuggerWalkthroughTopics::Step>  c        = DebuggerWalkthroughTopics::GetTopic (DebuggerTopic::CDebugging).steps;
+            std::span<const DebuggerWalkthroughTopics::Step>  basic    = DebuggerWalkthroughTopics::GetTopic (DebuggerTopic::BasicProgram).steps;
+            auto                                              hasArea  = [] (std::span<const DebuggerWalkthroughTopics::Step> steps, DebuggerArea area)
+            {
+                return std::ranges::any_of (steps, [area] (const DebuggerWalkthroughTopics::Step & step) { return step.area == area; });
+            };
+
+
+
+            Assert::IsTrue (assembly.front().area == DebuggerArea::FileMenu && assembly.front().demo == DebuggerDemo::OpenMenu, L"loading the symbols first");
+            Assert::IsTrue (hasArea (assembly, DebuggerArea::Source));
+            Assert::IsTrue (hasArea (assembly, DebuggerArea::Disassembly));
+
+            for (DebuggerArea area : { DebuggerArea::Source, DebuggerArea::Locals, DebuggerArea::Autos, DebuggerArea::Watches, DebuggerArea::SoftStack, DebuggerArea::SoftRegisters })
+            {
+                Assert::IsTrue (hasArea (c, area));
+            }
+
+            for (DebuggerArea area : { DebuggerArea::BasicProgram, DebuggerArea::Breakpoints, DebuggerArea::Watches, DebuggerArea::CallStack })
+            {
+                Assert::IsTrue (hasArea (basic, area));
+            }
+
+            Assert::AreEqual (std::wstring (DebuggerLayout::kLocals),        DebuggerWalkthroughTopics::GetPaneId (DebuggerArea::Locals));
+            Assert::AreEqual (std::wstring (DebuggerLayout::kAutos),         DebuggerWalkthroughTopics::GetPaneId (DebuggerArea::Autos));
+            Assert::AreEqual (std::wstring (DebuggerLayout::kSoftRegisters), DebuggerWalkthroughTopics::GetPaneId (DebuggerArea::SoftRegisters));
+            Assert::AreEqual (std::wstring (DebuggerLayout::kSoftStack),     DebuggerWalkthroughTopics::GetPaneId (DebuggerArea::SoftStack));
+        }
+
+
+        TEST_METHOD (EveryTopicHasAKeyALabelAndSteps)
+        {
+            std::set<std::string>  keys;
+
+
+
+            for (const DebuggerWalkthroughTopics::Topic & topic : DebuggerWalkthroughTopics::GetTopics())
+            {
+                Assert::IsTrue (keys.insert (topic.key).second);
+                Assert::IsTrue (wcslen (topic.menuLabel) > 0);
+                Assert::IsFalse (topic.steps.empty());
+            }
+
+            Assert::AreEqual ((size_t) DebuggerTopic::Count, keys.size());
+        }
+
+
+        TEST_METHOD (TheWelcomeCardOffersTheTourAndNoThanks)
+        {
+            DxuiWalkthroughStep  intro = DebuggerWalkthroughTopics::BuildIntro();
+
+
+
+            Assert::IsTrue   (intro.isIntro);
+            Assert::AreEqual (std::wstring (L"Take the tour"), intro.nextLabel);
+            Assert::AreEqual (std::wstring (L"No thanks"),     intro.closeLabel);
+            Assert::IsTrue   (intro.body.find (L"Help > Walkthroughs") != std::wstring::npos);
+        }
+
+
+        TEST_METHOD (EachPaneAreaIsALayoutPane)
+        {
+            Assert::AreEqual (std::wstring (DebuggerLayout::kCode),         DebuggerWalkthroughTopics::GetPaneId (DebuggerArea::Disassembly));
+            Assert::AreEqual (DebuggerLayout::GetMemoryPaneId (1),          DebuggerWalkthroughTopics::GetPaneId (DebuggerArea::Memory));
+            Assert::AreEqual (std::wstring (DebuggerLayout::kHeatMap),      DebuggerWalkthroughTopics::GetPaneId (DebuggerArea::HeatMap));
+            Assert::IsTrue   (DebuggerWalkthroughTopics::GetPaneId (DebuggerArea::CommandBar).empty());
+            Assert::IsTrue   (DebuggerWalkthroughTopics::GetPaneId (DebuggerArea::None).empty());
+        }
+    };
+
+
+
+
+
+    ////////////////////////////////////////////////////////////////////////////////
+    //
+    //  TourHost / TourWindow
+    //
+    //  The debugger window with its controls built, no HWND, and walkthrough
+    //  prefs in memory.
+    //
+    ////////////////////////////////////////////////////////////////////////////////
+
+    class TourHost : public NullDebuggerWindowHost
+    {
+    public:
+        IDebuggerWalkthroughPrefs * GetWalkthroughPrefs() override { return &prefs; }
+        void                        PauseDebugger      () override { pauses++; }
+
+        MockWalkthroughPrefs  prefs;
+        int                   pauses = 0;
+    };
+
+
+    class TourWindow : public DebuggerWindow
+    {
+    public:
+        TourWindow (const CassoTheme & theme, IDebuggerWindowHost & host)
+        {
+            m_look.SetTheme (&theme);
+            m_host = &host;
+
+            OnCreate();
+        }
+
+        void  Relayout()
+        {
+            DxuiDpiScaler  scaler;
+
+
+
+            scaler.SetDpi (96);
+            Layout (RECT { 0, 0, 1400, 900 }, scaler);
+        }
+
+        using DebuggerWindow::TakeSnapshot;
+        using DebuggerWindow::OnMouse;
+        using DebuggerWindow::OnKey;
+        using DebuggerWindow::ShowPane;
+        using DebuggerWindow::GetMenuBarItems;
+        using DebuggerWindow::GetWalkthroughsForTest;
+        using DebuggerWindow::GetWalkthroughAreaForTest;
+        using DebuggerWindow::GetHeatMapPane;
+        using DebuggerWindow::GetHeatRangesPane;
+        using DebuggerWindow::GetMenuBar;
+
+        bool            IsPaneShownForTest      (const std::wstring & pane) { return IsPaneShown (pane); }
+        ProfilerPane  & GetProfilerPaneForTest  ()                          { return GetProfilerPane(); }
+
+        bool  TickDemo (int64_t now) { return TickWalkthroughDemoForTest (now); }
+    };
+
+
+    static std::shared_ptr<DebuggerViewSnapshot> MakeSnapshot (bool isPaused)
+    {
+        std::shared_ptr<DebuggerViewSnapshot>  snapshot = std::make_shared<DebuggerViewSnapshot>();
+
+
+
+        snapshot->isPaused = isPaused;
+
+        return snapshot;
+    }
+
+
+
+
+
+    TEST_CLASS (DebuggerWindowWalkthroughsTests)
+    {
+    public:
+        TEST_METHOD (TheHelpMenuListsEveryWalkthrough)
+        {
+            CassoTheme                                   theme;
+            TourHost                                     host;
+            TourWindow                                   window (theme, host);
+            const std::vector<DxuiMenuBarItem>         & items = window.GetMenuBarItems();
+
+
+
+            Assert::AreEqual (std::wstring (L"&Help"), items.back().label);
+            Assert::AreEqual ((size_t) 1, items.back().submenu.size());
+            Assert::AreEqual (std::wstring (L"Walkthroughs"), items.back().submenu[0].command->GetLabelText());
+            Assert::AreEqual ((size_t) DebuggerTopic::Count + 1, items.back().submenu[0].children.size(), L"the topics and a separator");
+            Assert::AreEqual (std::wstring (L"Intro to the debugger"), items.back().submenu[0].children[0].command->GetLabelText());
+            Assert::IsTrue   (items.back().submenu[0].children[1].kind == DxuiPopupMenuItem::Kind::Separator, L"the intro is set off from the topics");
+
+            window.Relayout();
+            window.TakeSnapshot (MakeSnapshot (true));
+            window.GetWalkthroughsForTest().GetWalkthrough().Close();
+            items.back().submenu[0].children[(size_t) DebuggerTopic::HeatMap + 1].command->dispatch();
+
+            Assert::IsTrue (window.GetWalkthroughsForTest().IsOpen());
+            Assert::IsTrue (window.GetWalkthroughsForTest().GetTopic() == DebuggerTopic::HeatMap);
+        }
+
+
+        TEST_METHOD (AWalkthroughChosenWhileRunningPausesTheMachineAndOpensAtThePause)
+        {
+            CassoTheme                                   theme;
+            TourHost                                     host;
+            TourWindow                                   window (theme, host);
+            const std::vector<DxuiMenuBarItem>         & items = window.GetMenuBarItems();
+
+
+
+            host.prefs.seen.insert (s_kGeneral);
+            window.Relayout();
+            window.TakeSnapshot (MakeSnapshot (false));
+            items.back().submenu[0].children[(size_t) DebuggerTopic::Profiler + 1].command->dispatch();
+
+            Assert::AreEqual (1,  host.pauses);
+            Assert::IsFalse  (window.GetWalkthroughsForTest().IsOpen(), L"no card over a running machine");
+
+            window.TakeSnapshot (MakeSnapshot (true));
+
+            Assert::IsTrue (window.GetWalkthroughsForTest().IsOpen());
+            Assert::IsTrue (window.GetWalkthroughsForTest().GetTopic() == DebuggerTopic::Profiler);
+        }
+
+
+        TEST_METHOD (TheFirstPauseOpensTheTourOverTheWindow)
+        {
+            CassoTheme  theme;
+            TourHost    host;
+            TourWindow  window (theme, host);
+
+
+
+            window.Relayout();
+            window.TakeSnapshot (MakeSnapshot (true));
+
+            Assert::IsTrue (window.GetWalkthroughsForTest().IsOpen());
+            Assert::IsTrue (window.IsWalkthroughOpen(), L"the window paints the walkthrough and routes the input to it");
+
+            window.GetWalkthroughsForTest().GetWalkthrough().Close();
+
+            Assert::IsFalse (window.GetWalkthroughsForTest().IsOpen());
+            Assert::IsTrue  (host.prefs.seen.contains (s_kGeneral));
+
+            window.TakeSnapshot (MakeSnapshot (true));
+
+            Assert::IsFalse (window.GetWalkthroughsForTest().IsOpen(), L"the tour doesn't open twice");
+        }
+
+
+        TEST_METHOD (TheTourWaitsUntilTheMachineIsPaused)
+        {
+            CassoTheme  theme;
+            TourHost    host;
+            TourWindow  window (theme, host);
+
+
+
+            window.Relayout();
+            window.TakeSnapshot (MakeSnapshot (false));
+            window.TakeSnapshot (MakeSnapshot (false));
+
+            Assert::IsFalse (window.GetWalkthroughsForTest().IsOpen(), L"no card over a running machine");
+
+            window.TakeSnapshot (MakeSnapshot (true));
+
+            Assert::IsTrue (window.GetWalkthroughsForTest().IsOpen());
+            Assert::IsTrue (window.GetWalkthroughsForTest().GetTopic() == DebuggerTopic::General);
+        }
+
+
+        TEST_METHOD (ATopicReachedWhileRunningDoesNotOpenAtThePause)
+        {
+            CassoTheme  theme;
+            TourHost    host;
+            TourWindow  window (theme, host);
+
+
+
+            host.prefs.seen.insert (s_kGeneral);
+            window.Relayout();
+            window.TakeSnapshot (MakeSnapshot (false));
+            window.ShowPane (DebuggerLayout::kHeatMap);
+
+            Assert::IsFalse (window.GetWalkthroughsForTest().IsOpen());
+
+            window.TakeSnapshot (MakeSnapshot (true));
+
+            Assert::IsFalse (window.GetWalkthroughsForTest().IsOpen(), L"a pause doesn't open a walkthrough by itself");
+        }
+
+
+        TEST_METHOD (OpeningTheHeatMapOpensItsTopic)
+        {
+            CassoTheme  theme;
+            TourHost    host;
+            TourWindow  window (theme, host);
+
+
+
+            host.prefs.seen.insert (s_kGeneral);
+            window.Relayout();
+            window.TakeSnapshot (MakeSnapshot (true));
+            window.ShowPane (DebuggerLayout::kHeatMap);
+
+            Assert::IsTrue (window.GetWalkthroughsForTest().IsOpen());
+            Assert::IsTrue (window.GetWalkthroughsForTest().GetTopic() == DebuggerTopic::HeatMap);
+        }
+
+
+        //  The heat map is open in the default layout, so opening it never
+        //  happens; a click in it opens its topic instead.
+        TEST_METHOD (ClickingInAPaneOpenFromTheStartOpensItsTopic)
+        {
+            CassoTheme      theme;
+            TourHost        host;
+            TourWindow      window (theme, host);
+            RECT            map    = {};
+            DxuiMouseEvent  ev;
+
+
+
+            host.prefs.seen.insert (s_kGeneral);
+            window.Relayout();
+            window.TakeSnapshot (MakeSnapshot (true));
+
+            Assert::IsFalse (window.GetWalkthroughsForTest().IsOpen(), L"a pane open from the start opens nothing");
+
+            map            = window.GetHeatMapPane().GetView()->GetMapRect();
+            ev.kind        = DxuiMouseEventKind::Down;
+            ev.button      = DxuiMouseButton::Left;
+            ev.positionDip = POINT { (map.left + map.right) / 2, (map.top + map.bottom) / 2 };
+
+            window.OnMouse (ev);
+
+            ev.kind = DxuiMouseEventKind::Up;
+            window.OnMouse (ev);
+
+            Assert::IsTrue (window.GetWalkthroughsForTest().IsOpen(), L"a click in it does");
+            Assert::IsTrue (window.GetWalkthroughsForTest().GetTopic() == DebuggerTopic::HeatMap);
+        }
+
+
+        TEST_METHOD (TheZoomDemoEndsAtTheCodeZoomAndClosingFitsTheMapAgain)
+        {
+            CassoTheme   theme;
+            TourHost     host;
+            TourWindow   window (theme, host);
+            int          fitted = 0;
+
+
+
+            host.prefs.seen.insert (s_kGeneral);
+            window.Relayout();
+            window.TakeSnapshot (MakeSnapshot (true));
+            fitted = window.GetHeatMapPane().GetView()->GetCellPx();
+
+            window.GetWalkthroughsForTest().Start (DebuggerTopic::HeatMap);
+
+            for (int i = 0; i < 5; i++)
+            {
+                window.GetWalkthroughsForTest().GetWalkthrough().Next();
+            }
+
+            Assert::IsTrue  (window.TickDemo (1000));
+            Assert::IsTrue  (window.TickDemo (1000 + 5000));
+            Assert::IsFalse (window.TickDemo (1000 + 5100), L"the zoom has finished");
+            Assert::AreEqual (window.GetHeatMapPane().GetView()->GetCodeZoomPx (0), window.GetHeatMapPane().GetView()->GetCellPx(),
+                              L"the largest zoom with no room for a data byte's bits, about the PC of a cold map");
+
+            window.GetWalkthroughsForTest().GetWalkthrough().Close();
+
+            Assert::AreEqual (fitted, window.GetHeatMapPane().GetView()->GetCellPx());
+        }
+
+
+        TEST_METHOD (TheByteCardZoomsToTheCodeThenStopsTicking)
+        {
+            CassoTheme   theme;
+            TourHost     host;
+            TourWindow   window (theme, host);
+
+
+
+            host.prefs.seen.insert (s_kGeneral);
+            window.Relayout();
+            window.TakeSnapshot (MakeSnapshot (true));
+            window.GetWalkthroughsForTest().Start (DebuggerTopic::HeatMap);
+
+            for (int i = 0; i < 6; i++)
+            {
+                window.GetWalkthroughsForTest().GetWalkthrough().Next();
+            }
+
+            Assert::IsTrue   (window.TickDemo (1000));
+            Assert::IsTrue   (window.TickDemo (1000 + 5000), L"the tip waits for the byte's last reader and writer");
+            Assert::IsTrue   (window.TickDemo (1000 + 5000 + 1000), L"and is shown once the wait is over");
+            Assert::IsFalse  (window.TickDemo (1000 + 5000 + 1100));
+            Assert::AreEqual (window.GetHeatMapPane().GetView()->GetCodeZoomPx (0), window.GetHeatMapPane().GetView()->GetCellPx());
+        }
+
+
+        TEST_METHOD (TheRangesCardShowsASetAndTheNextCardPutsAllMemoryBack)
+        {
+            CassoTheme   theme;
+            TourHost     host;
+            TourWindow   window (theme, host);
+
+
+
+            host.prefs.seen.insert (s_kGeneral);
+            window.Relayout();
+            window.TakeSnapshot (MakeSnapshot (true));
+
+            Assert::IsTrue (window.GetHeatRangesPane().GetSets().shown.empty());
+
+            window.GetWalkthroughsForTest().Start (DebuggerTopic::HeatMap);
+
+            for (int i = 0; i < 3; i++)
+            {
+                window.GetWalkthroughsForTest().GetWalkthrough().Next();
+            }
+
+            Assert::IsFalse (window.GetHeatRangesPane().GetSets().shown.empty(), L"the ranges card shows a set");
+
+            window.GetWalkthroughsForTest().GetWalkthrough().Next();
+
+            Assert::IsTrue (window.GetHeatRangesPane().GetSets().shown.empty(), L"all memory again on the zoom card");
+        }
+
+
+        TEST_METHOD (TheMenuCardOpensItsMenuAndTheNextCardClosesIt)
+        {
+            CassoTheme   theme;
+            TourHost     host;
+            TourWindow   window (theme, host);
+            size_t       logs   = 0;
+            RECT         area   = {};
+
+
+
+            window.Relayout();
+            window.TakeSnapshot (MakeSnapshot (true));
+            window.GetWalkthroughsForTest().Start (DebuggerTopic::General);
+
+            for (const DebuggerWalkthroughTopics::Step & step : DebuggerWalkthroughTopics::GetTopic (DebuggerTopic::General).steps)
+            {
+                if (step.area == DebuggerArea::DevicePanelsMenu)
+                {
+                    break;
+                }
+
+                logs++;
+            }
+
+            for (size_t i = 0; i < logs; i++)
+            {
+                window.GetWalkthroughsForTest().GetWalkthrough().Next();
+            }
+
+            Assert::IsTrue (window.GetMenuBar()->IsOpen(), L"View is open");
+
+            area = window.GetWalkthroughAreaForTest (DebuggerArea::DevicePanelsMenu);
+            Assert::IsTrue (area.bottom > window.GetMenuBar()->GetMenuRect (3).bottom, L"the outline takes in the open menu");
+
+            window.GetWalkthroughsForTest().GetWalkthrough().Back();
+
+            Assert::IsFalse (window.GetMenuBar()->IsOpen());
+        }
+
+
+        TEST_METHOD (TheLastCardOpensHelpAndItsWalkthroughsSubmenu)
+        {
+            CassoTheme   theme;
+            TourHost     host;
+            TourWindow   window (theme, host);
+            RECT         area    = {};
+            RECT         rows    = {};
+            RECT         submenu = {};
+
+
+
+            window.Relayout();
+            window.TakeSnapshot (MakeSnapshot (true));
+            window.GetWalkthroughsForTest().Start (DebuggerTopic::General);
+
+            while (!window.GetWalkthroughsForTest().GetWalkthrough().IsLastStep())
+            {
+                window.GetWalkthroughsForTest().GetWalkthrough().Next();
+            }
+
+            submenu = window.GetMenuBar()->GetSubmenuRect();
+
+            Assert::IsTrue  (window.GetMenuBar()->IsOpen(), L"Help is open");
+            Assert::IsFalse (IsRectEmpty (&submenu), L"Walkthroughs is open beside it");
+
+            area = window.GetWalkthroughAreaForTest (DebuggerArea::HelpMenu);
+            rows = window.GetMenuBar()->GetDropdownRect();
+            Assert::IsTrue (area.right > rows.right, L"the outline takes in the submenu");
+        }
+
+
+        TEST_METHOD (TheProfilerCardOpensTheProfilerAndClosesItAfter)
+        {
+            CassoTheme   theme;
+            TourHost     host;
+            TourWindow   window (theme, host);
+            size_t       profiler = 0;
+
+
+
+            window.Relayout();
+            window.TakeSnapshot (MakeSnapshot (true));
+
+            Assert::IsFalse (window.IsPaneShownForTest (DebuggerLayout::kProfiler));
+
+            window.GetWalkthroughsForTest().Start (DebuggerTopic::General);
+
+            for (const DebuggerWalkthroughTopics::Step & step : DebuggerWalkthroughTopics::GetTopic (DebuggerTopic::General).steps)
+            {
+                if (step.area == DebuggerArea::Profiler)
+                {
+                    break;
+                }
+
+                profiler++;
+            }
+
+            for (size_t i = 0; i < profiler; i++)
+            {
+                window.GetWalkthroughsForTest().GetWalkthrough().Next();
+            }
+
+            Assert::IsTrue (window.IsPaneShownForTest (DebuggerLayout::kProfiler));
+
+            window.GetWalkthroughsForTest().GetWalkthrough().Next();
+
+            Assert::IsFalse (window.IsPaneShownForTest (DebuggerLayout::kProfiler), L"closed again, as it was");
+        }
+
+
+        TEST_METHOD (TheFlameGraphCardShowsTheFlameGraphAndPutsTheViewBack)
+        {
+            CassoTheme   theme;
+            TourHost     host;
+            TourWindow   window (theme, host);
+
+
+
+            window.Relayout();
+            window.TakeSnapshot (MakeSnapshot (true));
+            window.GetWalkthroughsForTest().Start (DebuggerTopic::Profiler);
+
+            Assert::IsTrue (window.IsPaneShownForTest (DebuggerLayout::kProfiler));
+
+            while (!window.GetWalkthroughsForTest().GetWalkthrough().IsLastStep())
+            {
+                window.GetWalkthroughsForTest().GetWalkthrough().Next();
+                Assert::IsTrue (window.IsPaneShownForTest (DebuggerLayout::kProfiler), L"open on every card");
+            }
+
+            Assert::IsTrue (window.GetProfilerPaneForTest().GetView() == ProfileRows::View::Flame);
+
+            window.GetWalkthroughsForTest().GetWalkthrough().Close();
+
+            Assert::IsTrue  (window.GetProfilerPaneForTest().GetView() == ProfileRows::View::Routines);
+            Assert::IsFalse (window.IsPaneShownForTest (DebuggerLayout::kProfiler));
+        }
+
+
+        TEST_METHOD (TheHeatMapCardsPointAtPartsOfTheHeatMap)
+        {
+            CassoTheme  theme;
+            TourHost    host;
+            TourWindow  window (theme, host);
+            RECT        group = {};
+
+
+
+            window.Relayout();
+            window.TakeSnapshot (MakeSnapshot (true));
+            group = window.GetWalkthroughAreaForTest (DebuggerArea::HeatMap);
+
+            for (DebuggerArea area : { DebuggerArea::HeatMapSection, DebuggerArea::HeatMapBank, DebuggerArea::HeatMapRangeSet, DebuggerArea::HeatMapByte })
+            {
+                RECT  part = window.GetWalkthroughAreaForTest (area);
+                RECT  both = {};
+
+                Assert::IsFalse (IsRectEmpty (&part));
+                Assert::IsTrue  (IntersectRect (&both, &part, &group) != FALSE);
+            }
+        }
+
+
+        TEST_METHOD (ADockedPaneHasAnAreaAndTheNoneAreaHasNone)
+        {
+            CassoTheme  theme;
+            TourHost    host;
+            TourWindow  window (theme, host);
+            RECT        code  = {};
+            RECT        tips  = {};
+            RECT        arrow = {};
+            RECT        none  = {};
+
+
+
+            window.Relayout();
+
+            code  = window.GetWalkthroughAreaForTest (DebuggerArea::Disassembly);
+            tips  = window.GetWalkthroughAreaForTest (DebuggerArea::DisassemblyTips);
+            arrow = window.GetWalkthroughAreaForTest (DebuggerArea::DisassemblyArrows);
+            none  = window.GetWalkthroughAreaForTest (DebuggerArea::None);
+
+            Assert::IsFalse (IsRectEmpty (&code));
+            Assert::IsFalse (IsRectEmpty (&tips));
+            Assert::IsTrue  (IsRectEmpty (&arrow), L"no branch at the PC, so only the picture");
+            Assert::IsTrue  (IsRectEmpty (&none));
+        }
+    };
+}

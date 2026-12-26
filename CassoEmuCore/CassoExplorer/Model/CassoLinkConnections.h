@@ -178,11 +178,23 @@ public:
     //  II, and no wizard's, is without an address. Each one listed is
     //  connected to unless the user disconnected it. A wizard's search becomes
     //  a connection to the Apple announced last, under the wizard's name.
+    //  One Apple at a time has the drive images of a saved Uthernet II with
+    //  no address: the first one found.
     void                                    SetAnnounced (const std::vector<LinkAnnouncement> & announced);
+
+    //  Moves those images to an Apple found lately, once the connection to
+    //  the Apple that has them is closed. Called on a timer, as a
+    //  connection to an Apple that rebooted closes some time later.
+    void                                    MoveDrives ();
 
     //  Every link: the saved ones, then the running Cassos, then the Apples
     //  of the announcements.
     const std::vector<CassoLinkSettings> &  GetLinks () const { return m_links; }
+
+    //  A link's settings for a disk made for its Apple: an address found by an
+    //  announcement can be from DHCP, so it isn't in them. The defaults for a
+    //  name no link has.
+    CassoLinkSettings                       GetDiskSettings (const std::string & name) const;
 
     //  Whether a link is a running Casso's or an announcement's rather than
     //  a saved one.
@@ -436,6 +448,15 @@ private:
     bool                      IsAnnounceAdmitted () const;
     void                      ApplyListening     ();
     void                      AddFirewall        (const CassoLinkSettings & settings, LinkTreeEntry & entry) const;
+    void                      StartAnnounced     ();
+    bool                      IsSavedAddress     (const LinkAnnouncement & apple) const;
+    bool                      CanUseDrives       (const LinkAnnouncement & apple) const;
+    bool                      HasOpenLine        (const LinkAnnouncement & apple) const;
+    const CassoLinkSettings * FindDriveSearch    () const;
+    void                      ChooseDriveApple   ();
+    std::string               GetDriveAddress    () const;
+    void                      NoteNewApples      (const std::vector<LinkAnnouncement> & before);
+    bool                      TryPassDrives      ();
 
     IByteStreamFactory                 & m_factory;
     ICassoLinkFolder                   & m_folder;
@@ -454,6 +475,13 @@ private:
     std::map<const void *, std::string>  m_viewing;
     std::vector<std::unique_ptr<Link>>   m_started;
     std::optional<CassoLinkSettings>     m_wizard;
+
+    //  The MAC addresses of the Apple that has the search's drive images, and
+    //  of the last other Apple found since, with the time. An Apple with an
+    //  address from DHCP has a new MAC address each time it boots.
+    std::optional<std::array<Byte, 6>>   m_driveApple;
+    std::optional<std::array<Byte, 6>>   m_nextApple;
+    uint64_t                             m_nextAppleMs = 0;
 
     struct Job
     {

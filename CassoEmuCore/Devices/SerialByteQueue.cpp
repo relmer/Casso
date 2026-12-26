@@ -72,3 +72,22 @@ void SerialByteQueue::Clear()
     m_bytes.clear();
     m_count.store (0, memory_order_release);
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerialByteQueue::CopyTo
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SerialByteQueue::CopyTo (std::vector<Byte> & outBytes) const
+{
+    lock_guard<mutex>  guard (m_lock);
+
+
+
+    outBytes.assign (m_bytes.begin(), m_bytes.end());
+}

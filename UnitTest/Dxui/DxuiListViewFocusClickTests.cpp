@@ -102,6 +102,31 @@ public:
     }
 
 
+    TEST_METHOD (Tab_InAListWithItsHeaderHidden_LeavesAfterTheBody)
+    {
+        DxuiListView      list;
+        std::vector<int>  activated;
+        DxuiKeyEvent      tab;
+
+
+
+        tab.kind = DxuiKeyEventKind::Down;
+        tab.vk   = VK_TAB;
+
+        ConfigureList       (list, activated);
+        list.OnFocusChanged (true);
+
+        Assert::IsFalse (list.AsControl().OnKey (tab), L"the focus starts on the rows, and a hidden header is not a stop");
+
+        list.OnFocusChanged (false);
+        list.SetShowHeader  (true);
+        list.OnFocusChanged (true);
+
+        Assert::IsTrue  (list.AsControl().OnKey (tab), L"a shown header is the second stop");
+        Assert::IsFalse (list.AsControl().OnKey (tab));
+    }
+
+
     TEST_METHOD (WheelScrolled_firstClick_activatesRowUnderPointer)
     {
         DxuiListView      list;
@@ -219,5 +244,24 @@ public:
 
         Assert::AreEqual (15, list.GetTopRow());
         Assert::AreEqual (2,  list.GetSelectedRow());
+    }
+
+
+    // A popup menu over the list closes on its press, so the release is
+    // delivered to the list with no press before it, and no row is selected.
+    TEST_METHOD (AReleaseWithNoPressSelectsNothing)
+    {
+        DxuiListView      list;
+        std::vector<int>  activated;
+
+
+
+        ConfigureList (list, activated);
+        list.SetSelectedRow (2);
+
+        SendMouse (list, DxuiMouseEventKind::Up, 3);
+
+        Assert::AreEqual (2,          list.GetSelectedRow());
+        Assert::AreEqual (size_t (0), activated.size());
     }
 };

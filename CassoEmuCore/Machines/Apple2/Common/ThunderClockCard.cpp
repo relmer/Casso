@@ -2,6 +2,8 @@
 
 #include "Machines/Apple2/Common/ThunderClockCard.h"
 #include "Core/MachineConfig.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 #include "Machines/Apple2/Common/ThunderClockFirmware.h"
 
 #include "ThunderClockFirmware.s.h"
@@ -17,8 +19,8 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 ThunderClockCard::ThunderClockCard (int slot, TimeSource timeSource)
-    : m_timeSource (std::move (timeSource)),
-      m_ioStart    (static_cast<Word> (kSlotIoBase + slot * kSlotIoStride))
+    : m_hostTime (std::move (timeSource), static_cast<uint16_t> (slot)),
+      m_ioStart  (static_cast<Word> (kSlotIoBase + slot * kSlotIoStride))
 {
 }
 
@@ -126,7 +128,7 @@ Byte ThunderClockCard::Read (Word address)
 
 void ThunderClockCard::Write (Word address, Byte value)
 {
-    std::string  text = FormatTime (m_timeSource());
+    std::string  text = FormatTime (m_hostTime.Read());
 
 
 
@@ -152,4 +154,53 @@ void ThunderClockCard::Write (Word address, Byte value)
 void ThunderClockCard::Reset()
 {
     m_text = {};
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ThunderClockCard::SaveState (StateWriter & writer) const
+{
+    writer.BeginSection (kStateTag, kStateVersion);
+    writer.WriteBytes   (m_text.data(), m_text.size());
+
+    return writer.EndSection();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ThunderClockCard::LoadState (StateReader & reader)
+{
+    HRESULT   hr      = S_OK;
+    uint16_t  version = 0;
+
+
+
+    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    CHR (hr);
+
+    reader.ReadBytes (m_text.data(), m_text.size());
+
+    hr = reader.EndSection();
+    CHR (hr);
+
+    m_hostTime.ClearReplay();
+
+Error:
+    return hr;
 }

@@ -2,7 +2,8 @@
 
 #include "Pch.h"
 #include "Video/VideoOutput.h"
-#include "Core/MemoryBus.h"
+
+class MemoryBus;
 
 
 
@@ -27,6 +28,14 @@ public:
         int fbWidth,
         int fbHeight) override;
 
+    void RenderScanlines (
+        int          firstLine,
+        int          endLine,
+        const Byte * videoRam,
+        uint32_t   * framebuffer,
+        int          fbWidth,
+        int          fbHeight) override;
+
     Word GetActivePageAddress (bool page2) const override;
 
     const char * GetModeName () const override { return "apple2-lores"; }
@@ -35,7 +44,18 @@ public:
     void SetMainMemory (const Byte * mainMem) { m_mainMem = mainMem; }
 
 private:
+    static constexpr int  kBlockRows = 48;
+
     static Word GetRowBaseAddress (int row, Word pageBase);
+
+    void RenderBlockRow (
+        int          blockRow,
+        int          firstFbY,
+        int          endFbY,
+        const Byte * videoRam,
+        uint32_t   * framebuffer,
+        int          fbWidth,
+        int          fbHeight);
 
     Byte ReadScreenByte (const Byte * videoRam, Word addr) const;
 

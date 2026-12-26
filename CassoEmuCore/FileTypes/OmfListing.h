@@ -82,16 +82,16 @@ public:
     static void  List (const OmfSegmentImage     & image,
                        uint32_t                    origin,
                        bool                        code,
-                       const DisassemblyOptions  & options,
+                       const DisassemblyContext  & options,
                        std::vector<std::wstring> & outLines);
 
-    static void  ListFixed (std::span<const Byte>           bytes,
-                            Word                            origin,
-                            bool                            longRegisters,
-                            bool                            followFlags,
-                            const DisassemblyOptions      & options,
-                            std::vector<DisassembledLine> & outLines,
-                            std::map<Word, std::string>   & outLabels);
+    static void  ListFixed (std::span<const Byte>                  bytes,
+                            Word                                   origin,
+                            bool                                   longRegisters,
+                            bool                                   followFlags,
+                            const DisassemblyContext             & options,
+                            std::vector<DisassembledInstruction> & outLines,
+                            std::map<Word, std::string>          & outLabels);
 
     //  The column a label line's text starts in: under the bytes.
     static constexpr const char *  kLabelIndent = "      ";
@@ -99,14 +99,14 @@ public:
 private:
     struct Item
     {
-        uint32_t          offset = 0;
-        DisassembledLine  line;
+        uint32_t                 offset = 0;
+        DisassembledInstruction  line;
     };
 
     struct State
     {
         const OmfSegmentImage                    * image       = nullptr;
-        const DisassemblyOptions                 * options     = nullptr;
+        const DisassemblyContext                 * options     = nullptr;
         uint32_t                                   origin      = 0;
         std::map<uint32_t, std::string>            labels;
         std::set<uint32_t>                         pointers;
@@ -136,8 +136,8 @@ private:
 
     static void         CollectTargets     (State & state);
     static void         FindCode           (State & state);
-    static bool         IsPlausible        (const State & state, uint32_t at, const DisassembledLine & line);
-    static void         AddFixedStep       (const State & state, const DisassembledLine & line, CodeStep & ioStep);
+    static bool         IsPlausible        (const State & state, uint32_t at, const DisassembledInstruction & line);
+    static void         AddFixedStep       (const State & state, const DisassembledInstruction & line, CodeStep & ioStep);
     static void         AddFixedLabels     (State & state);
     static void         WalkCode           (State & state);
     static void         WalkData           (State & state);
@@ -145,16 +145,16 @@ private:
     static uint32_t     GetDataLimit       (const State & state, uint32_t at);
     static bool         TryAddDataItem     (State & state, uint32_t & ioAt);
     static void         AddOsCall          (State & state, uint32_t & ioAt);
-    static void         ApplyRelocations   (const State & state, uint32_t fieldOffset, DisassembledLine & ioLine);
-    static void         ApplySymbol        (const State & state, uint32_t fieldOffset, DisassembledLine & ioLine);
+    static void         ApplyRelocations   (const State & state, uint32_t fieldOffset, DisassembledInstruction & ioLine);
+    static void         ApplySymbol        (const State & state, uint32_t fieldOffset, DisassembledInstruction & ioLine);
     static void         AddBranchLabels    (State & state);
     static void         Emit               (const State & state, std::vector<std::wstring> & outLines);
     static uint32_t     GetNextBoundary    (const State & state, uint32_t at);
     static bool         IsJumpOperand      (std::span<const Byte> bytes, uint32_t fieldOffset);
     static uint32_t     ReadField          (std::span<const Byte> bytes, uint32_t at, size_t size);
 
-    static std::optional<uint32_t>  GetFixedTarget     (const State & state, const DisassembledLine & line);
-    static std::optional<Word>      GetAbsoluteOperand (const DisassembledLine & line);
+    static std::optional<uint32_t>  GetFixedTarget     (const State & state, const DisassembledInstruction & line);
+    static std::optional<Word>      GetAbsoluteOperand (const DisassembledInstruction & line);
 
     static constexpr size_t    kPointerSize    = 4;
     static constexpr size_t    kOsCallSize     = 2;

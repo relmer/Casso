@@ -41,6 +41,55 @@ public:
     }
 
 
+    //  The power button is first. Without Ctrl the hint is its tip.
+    TEST_METHOD (Toolbar_PowerCyclesOnlyWithCtrl)
+    {
+        bool                       isCtrlDown = false;
+        std::vector<WORD>          dispatched;
+        std::vector<std::wstring>  hints;
+        EmulatorCommands           commands;
+        PrinterStatusLed           led;
+        DxuiToolbar                toolbar;
+        DxuiDpiScaler              scaler;
+        RECT                       rect       = {};
+
+
+
+        DxuiInputState::SetKeyReader ([&isCtrlDown] (int vk) { return (SHORT) (vk == VK_CONTROL && isCtrlDown ? 0x8000 : 0); });
+
+        commands.SetDispatch           ([&dispatched] (WORD id) { dispatched.push_back (id); });
+        commands.SetHintFn             ([&hints] (const std::wstring & text) { hints.push_back (text); });
+        commands.BuildToolbar          (toolbar, led);
+        commands.SetMachineDisplayName (L"Apple //e");
+
+        scaler.SetDpi  (DxuiDpiScaler::kBaseDpi);
+        toolbar.Layout (RECT { 0, 0, kWideWindowPx, EmulatorCommands::kToolbarBandDp }, scaler);
+        Assert::IsTrue (toolbar.TryGetEntryRect (IDM_MACHINE_POWERCYCLE, rect));
+        Assert::AreEqual ((int) IDM_MACHINE_POWERCYCLE, toolbar.GetEntryCommandId (0));
+
+        Click (toolbar, rect);
+        toolbar.SetFocusIndex (0);
+        toolbar.ActivateFocused();
+
+        Assert::IsTrue   (dispatched.empty(), L"a click and Enter do nothing to the machine");
+        Assert::AreEqual ((size_t) 2, hints.size());
+        Assert::AreEqual (std::wstring (L"Power-cycle the Apple //e (Ctrl+click)"), hints[0]);
+
+        isCtrlDown = true;
+        Click (toolbar, rect);
+        toolbar.ActivateFocused();
+
+        Assert::IsTrue   (dispatched == std::vector<WORD> { IDM_MACHINE_POWERCYCLE, IDM_MACHINE_POWERCYCLE });
+        Assert::AreEqual ((size_t) 2, hints.size());
+
+        isCtrlDown = false;
+        commands.Find (IDM_MACHINE_POWERCYCLE)->dispatch();
+        Assert::AreEqual ((size_t) 3, dispatched.size(), L"the menu row needs no Ctrl");
+
+        DxuiInputState::SetKeyReader (nullptr);
+    }
+
+
     TEST_METHOD (Toolbar_OnePixelShort_PauseLabelDroppedFirst)
     {
         EmulatorCommands  commands;
@@ -56,6 +105,26 @@ public:
         Assert::IsTrue  (widthPx < fullPx,                            L"a label was dropped");
         Assert::IsFalse (toolbar.IsLabeled (IDM_MACHINE_PAUSE),       L"pause has the lowest priority");
         Assert::IsTrue  (toolbar.IsLabeled (IDM_MACHINE_POWERCYCLE),  L"power has the highest");
+    }
+
+
+    TEST_METHOD (Toolbar_HasARebootButton_ThatPowerCyclesWithoutAWarning)
+    {
+        EmulatorCommands                    commands;
+        PrinterStatusLed                    led;
+        DxuiToolbar                         toolbar;
+        std::shared_ptr<const DxuiCommand>  reboot;
+
+
+
+        commands.BuildToolbar (toolbar, led);
+        PlanAt (toolbar, kWideWindowPx);
+
+        reboot = commands.Find (IDM_MACHINE_REBOOT);
+
+        Assert::IsNotNull (reboot.get(),                    L"the toolbar has a reboot command");
+        Assert::IsTrue    (toolbar.IsLabeled (IDM_MACHINE_REBOOT));
+        Assert::IsTrue    (reboot->tip.find (L"Reboot") == 0, L"the tip is sentence case and starts with the action");
     }
 
 
@@ -308,6 +377,19 @@ private:
 
     static constexpr int  kSmallWindowPx = 560;
     static constexpr int  kWideWindowPx  = 1600;
+
+    static void Click (DxuiToolbar & bar, const RECT & rect)
+    {
+        int  x = (rect.left + rect.right) / 2;
+        int  y = (rect.top + rect.bottom) / 2;
+
+
+
+        bar.OnToolbarMouseMove   (x, y);
+        bar.OnToolbarLButtonDown (x, y);
+        bar.OnToolbarLButtonUp   (x, y);
+    }
+
 
     static int PlanAt (DxuiToolbar & bar, int widthPx)
     {

@@ -1,0 +1,29 @@
+#pragma once
+
+#include "Ui/Debugger/Panes/IDebuggerPane.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PaneMenuRows
+//
+//  Context menu rows that several panes add for a code address.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class PaneMenuRows
+{
+public:
+    //  Add bookmark for an address, or Remove bookmark when it has one.
+    static void  AddBookmark   (const LatestSnapshot & latest, IPaneCommands & commands, Word address, PaneMenuItems & items);
+
+    //  Find writer: the newest instruction in the trace that wrote the address.
+    static void  AddFindWriter (const LatestSnapshot & latest, IPaneCommands & commands, Word address, PaneMenuItems & items);
+
+    //  The address an operand such as $0400 is; none for one with an index
+    //  or a pointer, whose address depends on the registers or on memory.
+    static std::optional<Word>  GetOperandAddress (const std::string & operand);
+};

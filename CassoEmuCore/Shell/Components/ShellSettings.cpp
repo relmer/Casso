@@ -190,16 +190,19 @@ Error:
 //
 //  Records the currently-active machine so the next launch boots it by
 //  default (Main resolves the value via this same GlobalUserPrefs field).
+//  A temporary machine's name was never written to the file, so the machine
+//  after it is always saved.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ShellSettings::RecordActiveMachineSelection()
 {
-    std::string  narrow = m_shell.GetCurrentMachineNameNarrow();
+    std::string  narrow           = m_shell.GetCurrentMachineNameNarrow();
+    bool         isAfterTemporary = m_userConfigStore != nullptr && m_userConfigStore->TakeTemporaryEnd();
 
 
 
-    if (m_globalPrefs.lastSelectedMachine != narrow)
+    if (isAfterTemporary || m_globalPrefs.lastSelectedMachine != narrow)
     {
         m_globalPrefs.lastSelectedMachine = narrow;
         SaveGlobalPrefs();
@@ -475,6 +478,22 @@ void ShellSettings::FlushDeferredGlobalPrefs()
 void ShellSettings::SetAudioDownloadConsent (const std::string & consent)
 {
     m_globalPrefs.audioDownloadConsent = consent;
+    SaveGlobalPrefs();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellSettings::SetAutoSaveMachineState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellSettings::SetAutoSaveMachineState (bool isEnabled)
+{
+    m_globalPrefs.autoSaveMachineState = isEnabled;
     SaveGlobalPrefs();
 }
 

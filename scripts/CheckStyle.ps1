@@ -380,7 +380,7 @@ $checks = @(
         Globs   = @('*.cpp', '*.h')
         Pattern = '^\s*#include\s*"(?:[^"]*/)?(?!Dxui\.h")I?Dxui\w*\.h"'
         Message = 'direct Dxui header include -- consumers include only Dxui/Dxui.h, through their Pch'
-        Include = @('Casso/', 'CassoCli/', 'CassoCore/', 'CassoEmuCore/', 'Ehm/', 'MeshCreator/', 'ScenarioTests/', 'UnitTest/')
+        Include = @('Casso/', 'CassoCli/', 'CassoCore/', 'CassoEmuCore/', 'Cassque/', 'Ehm/', 'MeshCreator/', 'ScenarioTests/', 'UnitTest/')
         Exclude = @()
     },
     @{
@@ -741,7 +741,8 @@ function Test-PchFirst
 #  Test-TestProjects  (CS0027)
 #
 #  Every .cpp under UnitTest/ with a TEST_CLASS or TEST_METHOD is
-#  compiled by exactly one of the test projects below. A source in no
+#  compiled by exactly one of the test projects below, and one under
+#  UnitTest/DebuggerTests/ by DebuggerUnitTest.vcxproj. A source in no
 #  project never runs, and nothing fails; one in two runs its tests
 #  twice. A helper source with no tests can be in several.
 #
@@ -755,7 +756,8 @@ function Test-TestProjects
     param([string[]]$Files)
 
     $bad      = @()
-    $projects = @('UnitTest/UnitTest.vcxproj', 'MachineTests/MachineTests.vcxproj')
+    $debugger = 'DebuggerUnitTest/DebuggerUnitTest.vcxproj'
+    $projects = @('UnitTest/UnitTest.vcxproj', $debugger, 'MachineTests/MachineTests.vcxproj')
     $macro    = [regex]::new('^[ \t]*TEST_(CLASS|METHOD)\s*\(', 'Multiline')
     $sources  = @{}
 
@@ -797,6 +799,10 @@ function Test-TestProjects
         elseif ($in.Count -eq 0)
         {
             $bad += "${rel}:1 -- a source with tests is in no test project, so its tests never run; add it to one of $($projects -join ', ')"
+        }
+        elseif ($rel -like 'UnitTest/DebuggerTests/*' -and $in[0] -ne $debugger)
+        {
+            $bad += "${rel}:1 -- a source under UnitTest/DebuggerTests/ is in $($in[0]); move it to $debugger"
         }
     }
 

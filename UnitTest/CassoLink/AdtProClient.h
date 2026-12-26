@@ -151,7 +151,7 @@ struct AdtProClient
     static void  PressKey (TestMachine & machine, Byte key)
     {
         AssertSucceeded (KeystrokeInjector::InjectKey (machine, key, kStrobeCycles));
-        machine.RunCycles (kKeyCycles);
+        machine.GetRunner().RunCycles (kKeyCycles);
     }
 
     static void  Type (TestMachine & machine, const std::string & text)
@@ -179,7 +179,7 @@ struct AdtProClient
     {
         for (uint64_t spent = 0; !IsShown (machine, needle) && spent < cycles; spent += kSliceCycles)
         {
-            machine.RunCycles (kSliceCycles);
+            machine.GetRunner().RunCycles (kSliceCycles);
         }
 
         Assert::IsTrue (IsShown (machine, needle), Widen (std::format ("{}:\n{}", what, GetScreen (machine))).c_str());
@@ -279,7 +279,7 @@ struct AdtProClient
                 return std::format ("the key {:02X} was not read:\n{}", (Byte) ch, GetScreen (machine));
             }
 
-            machine.RunCycles (kKeyCycles);
+            machine.GetRunner().RunCycles (kKeyCycles);
         }
 
         return std::string();

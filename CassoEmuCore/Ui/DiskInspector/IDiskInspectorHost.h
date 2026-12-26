@@ -65,6 +65,9 @@ public:
     virtual bool          IsDriveAttached (int drive) const { (void) drive; return true; }
     virtual std::wstring  GetDriveName    (int drive) const { return std::format (L"drive {}", drive + 1); }
 
+    //  UI thread: the drive an image file is mounted in, or -1.
+    virtual int           FindDriveOf     (const std::wstring & path) const { (void) path; return -1; }
+
     //  UI thread: a WM_COPYDATA sent to the window, which a host can answer,
     //  and a note for the window's status band once it arrives, such as a
     //  running Casso's reply to a saved edit (FR-105).

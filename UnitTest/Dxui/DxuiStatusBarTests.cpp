@@ -115,6 +115,44 @@ public:
     }
 
 
+    //  Spare width is taken from the fields that can narrow, from the left,
+    //  and only as much as the stretch field's text needs.
+    TEST_METHOD (Paint_ALongStretchText_TakesSpareWidthFromTheLeft)
+    {
+        DxuiStatusBar                      bar;
+        MockDxuiPainter                    painter;
+        MockDxuiTextRenderer               text;
+        MockDxuiTheme                      theme;
+        std::vector<DxuiStatusBar::Field>  fields = { { L"", 0, true }, { L"", 100, false }, { L"beam", 200, false }, { L"step", 200, false }, { L"zoom", 60, false } };
+
+
+
+        text.SetCannedMetrics (L"a long note", SIZE { 284, 16 });
+        text.SetCannedMetrics (L"beam",        SIZE { 40,  16 });
+
+        fields[1].canNarrow = true;
+        fields[2].canNarrow = true;
+        fields[3].canNarrow = true;
+        bar.SetFields (fields);
+        LayOut (bar);
+
+        bar.Paint (painter, text, theme);
+
+        Assert::AreEqual (40L,  bar.GetFieldRect (1).left, L"a short text narrows nothing");
+
+        bar.SetText (0, L"a long note");
+        bar.Paint (painter, text, theme);
+
+        Assert::IsFalse  (bar.IsElided (0));
+        Assert::AreEqual (300L, bar.GetFieldRect (1).left,  L"as wide as the text and its padding");
+        Assert::AreEqual (300L, bar.GetFieldRect (1).right, L"the empty field goes to no width");
+        Assert::AreEqual (356L, bar.GetFieldRect (2).right, L"the next gets as narrow as its text");
+        Assert::AreEqual (540L, bar.GetFieldRect (3).right, L"the last by the rest");
+        Assert::AreEqual (600L, bar.GetFieldRect (4).right);
+    }
+
+
+
     //  The flowing item count has a rectangle of no width, so the field after
     //  it starts where the count's text and its rule end, not on top of them.
     TEST_METHOD (Paint_AFieldAfterAFlowingOne_StartsPastItsText)
@@ -182,6 +220,38 @@ public:
 
         Assert::IsTrue (countEnd > 480.0f, L"the count runs past the free space field's left edge");
         Assert::IsTrue (freeX < 0.0f || freeX >= countEnd, L"the free space starts past the count, or has no room");
+    }
+
+
+    //  The zoom slider is drawn over the last field, so a long free space
+    //  text is cut short with an ellipsis before it.
+    TEST_METHOD (Paint_LongFlowingText_EndsBeforeAReservedField)
+    {
+        DxuiStatusBar         bar;
+        MockDxuiPainter       painter;
+        MockDxuiTextRenderer  text;
+        MockDxuiTheme         theme;
+        std::wstring          space   = L"117 KB free of 140 KB. 20 directory entries aren't valid file entries. A long note follows them";
+        std::wstring          shown;
+        float                 textEnd = 0.0f;
+
+        bar.SetFields ({ { L"4 items", 0, false, -1, true }, { space, 0, false, -1, true }, { L"", 0, true }, { L"", 120, false, -1, false, true } });
+        LayOut (bar);
+
+        bar.Paint (painter, text, theme);
+
+        for (const RecordedTextCall & call : text.Calls())
+        {
+            if (call.kind == RecordedTextKind::DrawString)
+            {
+                shown   = call.text;
+                textEnd = call.x + call.width;
+            }
+        }
+
+        Assert::IsTrue (shown != space && shown.starts_with (L"117 KB free"));
+        Assert::AreEqual (L'\x2026', shown.back());
+        Assert::IsTrue (textEnd <= (float) (600 - 120));
     }
 
 

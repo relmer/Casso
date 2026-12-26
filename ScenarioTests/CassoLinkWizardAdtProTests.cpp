@@ -2,6 +2,7 @@
 
 #include "EhmTestHelper.h"
 #include "FakeDiskFileIo.h"
+#include "MachineLoan.h"
 #include "MachineTime.h"
 #include "TestMachine.h"
 #include "CassoExplorer/LinkWizard/LinkWizardAdtProPage.h"
@@ -195,7 +196,7 @@ public:
         bool      IsClosed() const override                       { return inner->IsClosed(); }
         void      Close() override                                { }
         uint64_t  GetTickMs() override                            { return inner->GetTickMs(); }
-        void      Pause (uint64_t microseconds) override          { machine->RunCycles (microseconds * Client::kClockHz / 1'000'000); }
+        void      Pause (uint64_t microseconds) override          { machine->GetRunner().RunCycles (microseconds * Client::kClockHz / 1'000'000); }
 
         HRESULT  Read (Byte * buffer, size_t capacity, DWORD timeoutMs, size_t & outRead) override
         {
@@ -241,6 +242,7 @@ public:
 
         HRESULT  OpenCassette (const std::wstring &, const std::wstring &, std::unique_ptr<IByteStream> & outStream) override
         {
+            MachineLoan::ClaimForThisThread (*machine);
             outStream = Wrap (std::make_shared<DualCassetteByteStream> (std::make_shared<EmulatedCassetteAudio> (*machine)));
             return S_OK;
         }
@@ -263,7 +265,7 @@ public:
 
         script.steps.push_back ({ Client::kMainMenu, [receive] (TestMachine & m) { return Client::TypeFromRead (m, receive); } });
         script.steps.push_back ({ Client::kFileName, [fileName] (TestMachine & m) { return Client::TypeFromRead (m, fileName + "\r"); } });
-        script.steps.push_back ({ Client::kVolumes,  [] (TestMachine & m) { m.RunCycles (kScanCycles); return Client::PickDrive2 (m); } });
+        script.steps.push_back ({ Client::kVolumes,  [] (TestMachine & m) { m.GetRunner().RunCycles (kScanCycles); return Client::PickDrive2 (m); } });
     }
 
 
@@ -320,6 +322,7 @@ public:
         run.offered = Client::MakeOfferedDisk (checklist, CassoLinkShimBuilder::MakeShimOptions (CassoLinkShimBuilder::GetPcName(), LinkWizardRoutes::MakeSettings (checklist, fields)));
 
         {
+            MachineLoan           loan (machine);
             CassoLinkConnections  connections (factory, folder, fileIo);
 
             auto  isReceived = [&] ()
@@ -376,8 +379,7 @@ public:
         steps = Client::GetPageSteps (checklist, settings.baud, {});
         Assert::IsFalse (std::any_of (steps.begin(), steps.end(), [] (const std::string & step) { return step.find ("Configure") != std::string::npos; }), L"nothing to configure for an audio cable");
 
-        machine.SetVideoTiming (std::make_unique<VideoTiming>());
-        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+        machine.EnsureVideoTiming();
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (kDiskSlot, 0, "", DiskFormat::Dsk, Client::ReadAdtProDisk()));
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (kDiskSlot, 1, "", DiskFormat::Dsk, std::vector<Byte> (NibbleFormat::kImageByteSize, 0)));
         machine.PowerCycle();

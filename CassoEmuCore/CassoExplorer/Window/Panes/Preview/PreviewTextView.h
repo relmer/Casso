@@ -31,6 +31,11 @@ public:
     bool            UpdateScrollbarHover  (POINT at) override;
     bool            TickScrollbars        (int64_t nowMs) override;
     void            Fill                  (const PreviewContent & preview);
+
+    //  A document filled before that has more in it now, at the same place in
+    //  the text. UpdatePictures is for one that has only new pictures.
+    void            Refill                (const PreviewContent & preview) { FillRows (preview, true); }
+    void            UpdatePictures        (const PreviewContent & preview);
     void            SetVisible            (bool visible);
     void            SetZoom               (float zoom, std::optional<POINT> anchor = std::nullopt);
     bool            IsShowing             () const;
@@ -44,17 +49,17 @@ public:
     IDxuiControl  * GetControl            () const { return m_text; }
     bool            IsOverMap             (POINT point) const { return m_text->IsVisible() && m_text->GetPictures().IsOverMap (point); }
     int             GetContentHeightPx    () const override { return m_text->IsVisible() ? m_text->GetContentHeightPx() : 0; }
-    bool            IsAtTop               () const override { return !m_text->IsVisible() || m_text->GetScroll().GetTopLine() == 0; }
-    int             GetScrollPx           () const override { return m_text->GetScroll().GetTopLine() * m_text->GetLayout().GetCellHeightPx(); }
-    void            SetScrollPx           (int scrollPx) override { m_text->GetScroll().SetTopLine ((scrollPx + m_text->GetLayout().GetCellHeightPx() / 2) / (std::max) (1, m_text->GetLayout().GetCellHeightPx())); }
-    void            SetScrollbarHidden    (bool isHidden) override { m_text->GetScroll().SetVerticalScrollbarHidden (isHidden); }
+    bool            IsAtTop               () const override { return !m_text->IsVisible() || m_text->GetTopLine() == 0; }
+    int             GetScrollPx           () const override { return m_text->GetTopLine() * m_text->GetCellHeightPx(); }
+    void            SetScrollPx           (int scrollPx) override { m_text->SetTopLine ((scrollPx + m_text->GetCellHeightPx() / 2) / (std::max) (1, m_text->GetCellHeightPx())); }
+    void            SetScrollbarHidden    (bool isHidden) override { m_text->SetVerticalScrollbarHidden (isHidden); }
 
     bool            HandleKey             (const DxuiKeyEvent & ev) { return m_text->OnKey (ev); }
 
     //  Every mouse event in the window: a move over a document's picture with
     //  tips, such as a Wizardry map, puts up the tip of the cell under the
     //  pointer, and any other event hides it.
-    void            UpdatePictureTipAt    (const DxuiMouseEvent & ev);
+    void            UpdateTipAt           (const DxuiMouseEvent & ev);
 
     //  The width a document's record tables are drawn as tables from;
     //  narrower, they are fields or cards.
@@ -68,6 +73,7 @@ private:
     void  GetPlace         (int & outParagraph, float & outWithin) const;
     void  SetPlace         (int paragraph, float within);
     int   GetLineParagraph (int line) const;
+    void  ArmPing          ();
 
     static int  GetLegendEntryCount (const PreviewContent & preview);
 

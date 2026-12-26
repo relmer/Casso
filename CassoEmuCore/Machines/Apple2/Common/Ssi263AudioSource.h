@@ -31,13 +31,14 @@ class Ssi263;
 class Ssi263AudioSource : public IDriveAudioSource
 {
 public:
-    // Headroom: speech sums into the stereo bus alongside two PSG sources
-    // (0.28 each, hard-panned), the equal-power-centered speaker, and Disk
-    // II audio. Speech is center-panned, so each channel receives this gain
-    // times the center-pan coefficient; the card-level budget is pinned by
-    // FullVolumeCardOutputLeavesHeadroom, and a 25-second full-mix capture
-    // of connected speech peaked at 0.18.
-    static constexpr float    kMasterGain = 0.45f;
+    // Speech is the main sound when a program speaks, so its peaks match a
+    // PSG at full volume. It sums into the stereo bus alongside two PSG
+    // sources (0.28 each, hard-panned), the equal-power-centered speaker, and
+    // Disk II audio. Speech is center-panned, so each channel receives this
+    // gain times the center-pan coefficient; the card-level budget is pinned
+    // by FullVolumeCardOutputLeavesHeadroom. At 0.45, the speech demo's
+    // output peaked at 0.09 to 0.14, below the drive's 0.37.
+    static constexpr float    kMasterGain = 1.1f;
 
     // One-pole DC-blocker pole. y[n] = x[n] - x[n-1] + R*y[n-1].
     static constexpr float    kDcBlockPole = 0.995f;
@@ -45,6 +46,11 @@ public:
     Ssi263AudioSource () = default;
 
     void   SetSpeech (Ssi263 * speech) { m_speech = speech; }
+
+    // A mute takes the speech out of the output and nothing else: the chip
+    // renders on, so its state and scope are the same either way.
+    void   SetMuted  (bool isMuted) { m_isMuted = isMuted; }
+    bool   IsMuted   () const       { return m_isMuted; }
 
     // IDriveAudioSource
     void   GeneratePCM (float * outMono, uint32_t numSamples) override;
@@ -68,4 +74,5 @@ private:
 
     float      m_dcPrevIn  = 0.0f;
     float      m_dcPrevOut = 0.0f;
+    bool       m_isMuted   = false;
 };
