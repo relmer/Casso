@@ -30,7 +30,7 @@
 - [X] T009 Make an Ultima I (1986) save with experience, gems, a full inventory, and a vehicle in use, and record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [x] T010 Make an Ultima (1981) save with items, armor, spells, and a vehicle in use, as a 13-sector `.d13` and `.woz`, and record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [x] T011 Make an Ultima II save with torches, keys, tools, spells, items, and a vehicle in use, and record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T012 Make an Ultima V save with a party of several members, and record it in `specs/064-ultima-character-editor/research.md`. The saves before and after each action are made in the C-16 tasks. Agent
+- [X] T012 Make an Ultima V save with a party of several members, and record it in `specs/064-ultima-character-editor/research.md`. The saves before and after each action are made in the C-16 tasks. Agent
 - [ ] T013 Make a save with a stranded party, on an island with no ship, for Ultima III, IV, and V, and record each in `specs/064-ultima-character-editor/research.md`. Agent
 
 ## Phase 2: The food in the Ultima III preview
@@ -224,21 +224,21 @@
 
 No Apple II source was found for the stores and equipment (R-015). The PC file in S-10 indicates only which fields to look for. A field that these tasks don't find isn't in the dialog.
 
-- [ ] T112 [US2] Run check C-1 on the disk from T012 (R-015), and record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T113 [US3] Run check C-16 for the stores: compare saves before and after buying and using food, keys, gems, and torches, and finding each special item. Record the offsets and encodings in `specs/064-ultima-character-editor/research.md`, R-015. Agent
-- [ ] T114 [US2] Run check C-16 for the equipment: compare saves before and after buying, equipping, and removing a helmet, armor, a weapon in each hand, a ring, and an amulet. Record the offsets, the item numbers, and whether a count includes the equipped item in `specs/064-ultima-character-editor/research.md`, R-015. Agent
-- [ ] T115 [US6] Run check C-16 for the magic: compare saves before and after buying reagents, mixing and casting a spell, and using a scroll and a potion. Record the offsets in `specs/064-ultima-character-editor/research.md`, R-015. Agent
-- [ ] T116 [US2] Run check C-16 for a character outside the party: edit one, and have that character join. Record whether the edit remains in `specs/064-ultima-character-editor/research.md`, R-015. Agent
-- [ ] T117 [US1] Run check C-3 on the disk from T012, and look for a status letter other than G, P, S, and D (R-015). Record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T118 [US2] Run check C-4 on the disk from T012: the thresholds, the hit points, the attribute, and its cap when the party camps (R-015, From S-10 and S-11). Record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T119 [US2] Run check C-5 on the disk from T012: the caps, the most magic points for each class, which no source has, and the highest value on a real save of each field whose cap isn't confirmed (R-015, FR-014). Record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T120 [US2] Run check C-7 on the disk from T012, after T114 (R-015). Record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T121 [US2] Run check C-8 on the disk from T012 (R-016), and record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T122 [US3] Write tests in `UnitTest/FileTypes/Ultima5SaveTests.cpp`, `UnitTest/FileTypes/UltimaGameTablesTests.cpp`, and `UnitTest/FileTypes/UltimaRulesTests.cpp`: the decoding of the fields found; every field in the tables is written and read back with every other byte identical, including the last letter of a name with its high bit clear; the ranges in data-model.md, as "Level: 1 to 8, read-only; follows the experience"; and the magic points and equipment for each class
-- [ ] T123 [US3] Decode the fields in `CassoEmuCore/Machines/Apple2/Common/Ultima5Save.cpp`, and add the tables to `CassoEmuCore/Machines/Apple2/Common/UltimaGameTables.cpp` and the rules to `CassoEmuCore/Machines/Apple2/Common/UltimaRules.cpp`, with `isConfirmed` set only for the fields whose places are confirmed
-- [ ] T124 [US2] Add this game's rules to `CassoEmuCore/CassoExplorer/Model/UltimaEditSession.cpp`, with tests in `UnitTest/CassoExplorer/UltimaEditSessionTests.cpp` of the equipment, its warnings, and an edit of a character outside the party
-- [ ] T125 [US2] Add the Ultima V character page to `CassoEmuCore/CassoExplorer/UltimaCharacterDialog.cpp`, with a drop-down for each piece of equipment found
-- [ ] T126 Report the Ultima V fields that weren't found to the owner, for a decision on release without them, and record the decision in `specs/064-ultima-character-editor/research.md`, R-015. Owner
+- [X] T112 [US2] Run check C-1 on the disk from T012 (R-015), and record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [X] T113 [US3] Run check C-16 for the stores: compare saves before and after buying and using food, keys, gems, and torches, and finding each special item. Record the offsets and encodings in `specs/064-ultima-character-editor/research.md`, R-015. Agent
+- [X] T114 [US2] Run check C-16 for the equipment: compare saves before and after buying, equipping, and removing a helmet, armor, a weapon in each hand, a ring, and an amulet. Record the offsets, the item numbers, and whether a count includes the equipped item in `specs/064-ultima-character-editor/research.md`, R-015. Agent
+- [X] T115 [US6] Run check C-16 for the magic: compare saves before and after buying reagents, mixing and casting a spell, and using a scroll and a potion. Record the offsets in `specs/064-ultima-character-editor/research.md`, R-015. Agent
+- [X] T116 [US2] Run check C-16 for a character outside the party: edit one, and have that character join. Record whether the edit remains in `specs/064-ultima-character-editor/research.md`, R-015. Agent
+- [X] T117 [US1] Run check C-3 on the disk from T012, and look for a status letter other than G, P, S, and D (R-015). Record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [X] T118 [US2] Run check C-4 on the disk from T012: the thresholds, the hit points, the attribute, and its cap when the party camps (R-015, From S-10 and S-11). Record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [X] T119 [US2] Run check C-5 on the disk from T012: the caps, the most magic points for each class, which no source has, and the highest value on a real save of each field whose cap isn't confirmed (R-015, FR-014). Record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [X] T120 [US2] Run check C-7 on the disk from T012, after T114 (R-015). Record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [X] T121 [US2] Run check C-8 on the disk from T012 (R-016), and record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [X] T122 [US3] Write tests in `UnitTest/FileTypes/Ultima5SaveTests.cpp`, `UnitTest/FileTypes/UltimaGameTablesTests.cpp`, and `UnitTest/FileTypes/UltimaRulesTests.cpp`: the decoding of the fields found; every field in the tables is written and read back with every other byte identical, including the last letter of a name with its high bit clear; the ranges in data-model.md, as "Level: 1 to 8, read-only; follows the experience"; and the magic points and equipment for each class
+- [X] T123 [US3] Decode the fields in `CassoEmuCore/Machines/Apple2/Common/Ultima5Save.cpp`, and add the tables to `CassoEmuCore/Machines/Apple2/Common/UltimaGameTables.cpp` and the rules to `CassoEmuCore/Machines/Apple2/Common/UltimaRules.cpp`, with `isConfirmed` set only for the fields whose places are confirmed
+- [X] T124 [US2] Add this game's rules to `CassoEmuCore/CassoExplorer/Model/UltimaEditSession.cpp`, with tests in `UnitTest/CassoExplorer/UltimaEditSessionTests.cpp` of the equipment, its warnings, and an edit of a character outside the party
+- [X] T125 [US2] Add the Ultima V character page to `CassoEmuCore/CassoExplorer/UltimaCharacterDialog.cpp`, with a drop-down for each piece of equipment found
+- [X] T126 Report the Ultima V fields that weren't found to the owner, for a decision on release without them, and record the decision in `specs/064-ultima-character-editor/research.md`, R-015. Owner
 
 ## Phase 13: The Party page and the Level dialog (US2, US3, US5, US6)
 
@@ -273,7 +273,7 @@ An action isn't in a game's dialog until its check passes. When a check fails, r
 - [ ] T142 [US8] Implement adding and removing members in `CassoEmuCore/Machines/Apple2/Common/UltimaParty.cpp`, and `CanAddMember`, `AddMember`, `CanRemoveMember`, and `RemoveMember` in `CassoEmuCore/CassoExplorer/Model/UltimaEditSession.cpp`, applied in `BuildSectors`. The actions stay disabled for a game until its check below passes
 - [ ] T143 [US8] Run the rest of check C-13 on the disk from T005: form a party and compare the disk before and after, then repeat with a member added and one removed by the editor's code, through an on-demand test in `ScenarioTests/UltimaWriteTests.cpp` (R-011, From S-4). Record it in `specs/064-ultima-character-editor/research.md`, and enable the actions that pass. Agent
 - [ ] T144 [US8] Run check C-15 on a save from T008: add a companion and visit the companion's town, then remove one and visit again, through an on-demand test in `ScenarioTests/UltimaWriteTests.cpp` (R-014). If it fails for removal, Ultima IV only adds members, and "Remove from party" isn't displayed (FR-029). Record it in `specs/064-ultima-character-editor/research.md`, and enable the actions that pass. Agent
-- [ ] T145 [US8] Run check C-16 for the members of Ultima V: compare saves before and after a character joins, leaves at an inn, and dies (R-015). Record the count, the order, and the values of byte 0 in `specs/064-ultima-character-editor/research.md`. Agent
+- [X] T145 [US8] Run check C-16 for the members of Ultima V: compare saves before and after a character joins, leaves at an inn, and dies (R-015). Record the count, the order, and the values of byte 0 in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T146 [US8] If T145 finds every change, add Ultima V's members to `CassoEmuCore/Machines/Apple2/Common/UltimaParty.cpp`, with tests in `UnitTest/FileTypes/UltimaPartyTests.cpp`. If not, the members are read-only, and the reason is in `specs/064-ultima-character-editor/research.md`
 - [ ] T147 [US8] Add "Move to a safe place", "Add to party", and "Remove from party", with their notes and tooltips from the contract, and only the actions that each game has (FR-029), to `CassoEmuCore/CassoExplorer/UltimaCharacterDialog.cpp`
 

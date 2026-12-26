@@ -90,6 +90,7 @@ int64_t UltimaFields::GetMost (UltimaField::Encoding encoding)
             return kMostLetter;
 
         case UltimaField::Encoding::Bit:
+        case UltimaField::Encoding::Flag:
             return 1;
 
         default:
@@ -188,7 +189,7 @@ Error:
 //  UltimaFields::Read
 //
 //  The field's value as a whole number: a letter's ASCII code without the high
-//  bit, 0 or 1 for a bit, and the entry's number for an index. Fails with
+//  bit, 0 or 1 for a bit or a flag, and the entry's number for an index. Fails with
 //  ERROR_HANDLE_EOF for a field past the end of the buffer, and with
 //  ERROR_INVALID_DATA for bytes that aren't a number in the field's encoding.
 //
@@ -240,6 +241,10 @@ HRESULT UltimaFields::Read (std::span<const Byte> buffer, const UltimaField & fi
             outValue = bytes[0] & field.mask;
             break;
 
+        case UltimaField::Encoding::Flag:
+            outValue = bytes[0] != 0 ? 1 : 0;
+            break;
+
         default:
             outValue = bytes[0];
             break;
@@ -267,6 +272,7 @@ Error:
 
 HRESULT UltimaFields::Write (std::span<Byte> buffer, const UltimaField & field, int64_t value)
 {
+    constexpr Byte   kFlagSet   = 0xFF;
     HRESULT          hr         = S_OK;
     bool             isText     = IsText     (field.encoding);
     bool             isInBuffer = IsInBuffer (buffer.size(), field);
@@ -313,6 +319,10 @@ HRESULT UltimaFields::Write (std::span<Byte> buffer, const UltimaField & field, 
         case UltimaField::Encoding::Mask:
             CBREx ((value & ~(int64_t) field.mask) == 0, HRESULT_FROM_WIN32 (ERROR_ARITHMETIC_OVERFLOW));
             bytes[0] = (Byte) ((bytes[0] & ~field.mask) | value);
+            break;
+
+        case UltimaField::Encoding::Flag:
+            bytes[0] = value != 0 ? kFlagSet : 0;
             break;
 
         default:

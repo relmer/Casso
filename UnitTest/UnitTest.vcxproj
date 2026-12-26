@@ -501,6 +501,7 @@
     <ClCompile Include="FileTypes\WizardryVolumeTests.cpp" />
     <ClCompile Include="FileTypes\Ultima3SaveTests.cpp" />
     <ClCompile Include="FileTypes\Ultima4SaveTests.cpp" />
+    <ClCompile Include="FileTypes\Ultima5ItemsTests.cpp" />
     <ClCompile Include="FileTypes\Ultima5SaveTests.cpp" />
     <ClCompile Include="FileTypes\Ultima1SaveTests.cpp" />
     <ClCompile Include="FileTypes\Ultima2SaveTests.cpp" />

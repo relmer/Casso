@@ -54,7 +54,7 @@ static constexpr Byte  s_kUltima4ArmorClasses[]  = { 0xFF, 0xFF, 0x7F, 0x2C, 0x2
 //
 //  A level is 1,000 of the time in the 1981 Ultima, 1,000 experience in
 //  Ultima I, and 100 in Ultima II, from level 0, and in Ultima III. In
-//  Ultima IV, 100 experience is level 2, and each level after it takes
+//  Ultima IV and V, 100 experience is level 2, and each level after it takes
 //  twice the experience, up to level 8.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -63,7 +63,7 @@ std::optional<int> UltimaRules::GetLevel (Game game, int64_t experience)
 {
     constexpr int64_t   kExperiencePerLevel = 100;
     constexpr int64_t   kUltima1PerLevel    = 1000;
-    constexpr int       kMostUltima4        = 8;
+    constexpr int       kMostLevel          = 8;
     uint64_t            hundreds            = (uint64_t) (experience / kExperiencePerLevel);
     std::optional<int>  level;
 
@@ -81,9 +81,9 @@ std::optional<int> UltimaRules::GetLevel (Game game, int64_t experience)
     {
         level = (int) hundreds + 1;
     }
-    else if (game == Game::Ultima4)
+    else if (game == Game::Ultima4 || game == Game::Ultima5)
     {
-        level = (std::min) ((int) std::bit_width (hundreds) + 1, kMostUltima4);
+        level = (std::min) ((int) std::bit_width (hundreds) + 1, kMostLevel);
     }
 
     return level;
@@ -102,6 +102,7 @@ std::optional<int> UltimaRules::GetLevel (Game game, int64_t experience)
 std::optional<int> UltimaRules::GetMostAttribute (Game game, wchar_t race, int attribute)
 {
     constexpr int         kMostUltima4 = 50;
+    constexpr int         kMostUltima5 = 30;
     const Race          * found        = std::ranges::find (s_kUltima3Races, race, &Race::letter);
     bool                  isIn         = attribute >= 0 && attribute < (int) std::size (s_kUltima3Races[0].attributes);
     std::optional<int>    most;
@@ -111,6 +112,10 @@ std::optional<int> UltimaRules::GetMostAttribute (Game game, wchar_t race, int a
     if (game == Game::Ultima4)
     {
         most = kMostUltima4;
+    }
+    else if (game == Game::Ultima5)
+    {
+        most = kMostUltima5;
     }
     else if (game == Game::Ultima3 && isIn && found != std::end (s_kUltima3Races))
     {
@@ -157,6 +162,7 @@ std::optional<int> UltimaRules::GetMostMagic (Game game, wchar_t characterClass,
     {
         case Game::Ultima3: return GetUltima3Magic (characterClass, intelligence, wisdom);
         case Game::Ultima4: return GetUltima4Magic (characterClass, intelligence);
+        case Game::Ultima5: return GetUltima5Magic (characterClass, intelligence);
         default:            return std::nullopt;
     }
 }
@@ -226,6 +232,33 @@ std::optional<int> UltimaRules::GetUltima4Magic (wchar_t characterClass, int int
         case L'F':
         case L'S': return 0;
         default:   return std::nullopt;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaRules::GetUltima5Magic
+//
+//  Only the Avatar, a mage, and a bard have magic.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<int> UltimaRules::GetUltima5Magic (wchar_t characterClass, int intelligence)
+{
+    constexpr std::wstring_view  kNoMagic = L"FDTPRS";
+
+
+
+    switch (characterClass)
+    {
+        case L'A':
+        case L'M': return intelligence;
+        case L'B': return intelligence / s_kHalf;
+        default:   return kNoMagic.contains (characterClass) ? std::optional (0) : std::nullopt;
     }
 }
 

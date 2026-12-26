@@ -409,34 +409,56 @@ The program is `ULTIMA II.OBJ`, loaded at $5000. The character is the file `PLAY
 
 ## R-015: Ultima V
 
-- **Layout**: Tree, checked with one disk: the names, the records, the food and gold at $180 and $182 of `ROSTER`, and the position and the date in `PRTY.DATA`.
-- **No Apple II source was found** for the rest. The PC file (S-10) indicates which fields to look for, and its offsets don't apply:
+- **Layout**: Tree, checked with one disk: the names, the records, the food and gold at $180 and $182 of `ROSTER`, and the position and the date in `PRTY.DATA`. The rest is from the game's code on the Apple II disks, and each place was confirmed on the game's screens. The PC file (S-10) was only a list of fields to look for.
+- **Characters outside the party**: Editable, in a second group (spec, Clarifications).
+- **Decision on the Level dialog**: Ultima V has one, since a level changes the hit points and an attribute.
 
-| Field in the PC file | Values on the PC | In the Apple II files |
-|----------------------|------------------|-----------------------|
-| Where the character is | 0 in the party, $FF not met, $7F killed for good, or the number of the town whose inn it is | Byte 0 of a record is 0 for a member (Tree). The other values are open |
-| Helmet, armor, two hands, ring, amulet | An item number from 0 to 47, or $FF | Open. They don't fit in the one unread byte of a record, so they are in `ROSTER` from $184 or in `PRTY.DATA` |
-| Months at an inn | 0 to 25 | Open |
-| Keys, gems, torches, grapple, carpets, skull keys | Byte each | Open |
-| Amulet, crown, scepter, shards, spyglass, plans, sextants, watch, badge, box | Byte each | Open |
-| Counts of the 48 pieces of equipment | Byte each | Open |
-| Counts of mixed spells (48), scrolls (8), and potions (8) | Byte each | Open |
-| Reagents (8) | Byte each | Open |
-| Members in the party | 1 to 6 | Open |
-| Karma | Byte | Open |
-| Transport, location, and level of the map | Byte each | Open |
+### Confirmed in the game
 
-  The second reading of S-10 didn't include the scrolls, potions, reagents, members in the party, karma, and transport. The other fields in the table are in S-10.
+`ROSTER` and `PRTY.DATA` are on the Britannia disk. Three edited copies were used, in `C:\Users\relmer\Downloads\Casso\064-ultima\u5\`: `u5-a.woz`, with every field edited, `u5-b.woz`, with an experience at a threshold, and `u5-c.woz`, with Geoffrey joined and Shamino at an inn. The game saved all three. `u5-c.woz` is the disk for T012.
 
-- **Experience and level**: The level is stored (Tree). From S-11, the thresholds are Ultima IV's, 100 to 6,400, up to level 8. The spirit of Lord British grants a level while the party camps. It adds 30 to the most hit points and raises an attribute. From S-10 (PC), the level is 1 to 8, and the experience up to 9,999.
-- **Decision on the Level dialog**: Ultima V has one, since a level changes the hit points and an attribute. The amount, the attribute, and its cap need C-4. A cap of 30 for an attribute was searched for and not found in any source, so it is open.
-- **Magic points**: The rule for each class is open.
-- **Equipment**: The numbers of the 48 pieces are from S-10 (PC). Whether the Apple II version has the same order is open. Any restriction by class, or by Strength, is open.
-- **Status**: G, P, S, and D (Tree). Another letter is open.
-- **Characters outside the party**: Editable, in a second group (spec, Clarifications). A character not met yet has a complete record on the disk. C-16 checks that an edit of one remains when the character joins.
-- **Members**: Open. Byte 0 of the record is one part. Whether the disk also has a count or an order, and what a character's place is after leaving, need C-16. The membership is read-only until then.
-- **Safe location**: The square outside Lord British's castle, whose coordinates are in the tree's map table. The location, the level of the map, and the transport aren't known in `PRTY.DATA`, so the action isn't available until C-6 and C-16.
-- **Not yet confirmed in the game**: C-1 to C-7, C-16.
+- **C-1**: No checksum. The game loads the edited files, and only the expected bytes differ after it saves. It saves only outdoors.
+- **C-16, `ROSTER`**: Every count is BCD. The statistics screens have each field at its place:
+
+| Offset | Field |
+|--------|-------|
+| 8 x slot | Name, 8 characters |
+| $80 + 16 x slot | Record: +0 where the character is, +1 sex, +2 class, +3 status, +4 strength, +5 dexterity, +6 intelligence, +7 magic points, +8 hit points, +$A most hit points, +$C experience, +$E level, +$F months at an inn |
+| $180, $182 | Food and gold |
+| $184 to $188 | Keys, gems, torches, grapple, magic carpets |
+| $190 + 6 x slot | Equipment: an item number plus 1 in each of six bytes, in any order, and 0 for none |
+| $1F0 to $1F6 | Shards of Falsehood, Hatred, and Cowardice, spyglass, HMS Cape plans, sextant, pocket watch |
+| $1F7 | Skull keys, a count |
+| $1F8 to $1FC | Amulet, crown, scepter, black badge, wooden box |
+| $200 to $22F | Counts of the 48 armaments, in the order of S-10 |
+| $240 to $26F | Counts of the mixtures for the 48 spells |
+| $270, $278 | Counts of the 8 scrolls and of the 8 potions |
+| $280, $288, $290 | Moonstones: column, row, and $FF for one the party has |
+| $2A0 to $2A7 | Reagents |
+| $2C0, $340 | A bit for each person who is dead, and for each who left a town to join |
+
+  The grapple and the special items are 0 or $FF.
+
+- **C-3**: G, P, S, D, and C, Charmed. A character with 0 hit points and the status G is alive and acts. Damage that takes the hit points to 0 sets D.
+- **C-4**: The thresholds are Ultima IV's: 100, 200, 400, 800, 1,600, 3,200, and 6,400 for levels 2 to 8. The level changes only when Lord British appears while the party camps, which has a chance of one in four after a full rest. A character then gets the level of the experience, 30 most hit points for each level, all hit points, the status G, all magic points, and 1 more of an attribute picked at random, up to 30. Several levels at one time raise one attribute by 1. With 1,600 experience, the Avatar went to level 6, 180 hit points, and an intelligence of 26 from 25. With 6,400, the level was 8, the hit points were 240, and attributes of 30 didn't change.
+- **C-5**: A count goes up to 99, and food, gold, and experience to 9,999. An attribute goes up to 30, in the camp and at the shrines. The most magic points are the intelligence for the Avatar and a mage, half of it for a bard, and 0 for the other classes.
+- **C-7**: There is no restriction by class. The Ready command adds the strength needs of everything equipped and the new item, and the sum can't be more than the strength. It allows one helmet, one armor, one ring, one amulet, and two hands, and some weapons need both hands. A bow needs arrows, and a crossbow needs quarrels. The checks are only in that command. A count doesn't include the equipped item. A fight with equipment above the strength wasn't tried, and the code of a fight has no check.
+- **C-8**: 8 characters.
+- **C-16, members**: The first byte of a record is 0 for a member, $FF for a character not met, the number of a place for one who stays at its inn, and $7F for one killed for good. The members are the first records, six at most, with no count on the disk. A character left at an inn is moved with the name and the equipment to the last slot, the later characters move up one, and the months become 1. A character picked up at an inn is moved to the slot after the last member. An edit of a character outside the party remains when that character joins: Geoffrey joined with his edited hit points and attributes.
+- **`PRTY.DATA`**: The first 48 bytes of page 0.
+
+| Offset | Field |
+|--------|-------|
+| $00, $01 | Column and row |
+| $02 to $05 | The part of the map loaded, computed on load |
+| $09 | Level of the map: 0 for Britannia, and the high bit for the Underworld |
+| $0A | Location: 0 outdoors, and 1 and up for a place |
+| $0C | Transport: $10 to $13 a horse, $14 and $15 a carpet, $1C on foot, $20 to $27 a ship, $28 to $2B a skiff |
+| $17 | Skiffs on the ship |
+| $1A to $1F | Year, month, day, hour, and minute |
+| $2A | Karma |
+
+- **Fields not in the editor**: Karma and the date, which no requirement has. No field in the requirements is missing, so T126 has no decision to make.
 
 ## R-016: Names
 
@@ -453,7 +475,7 @@ The program is `ULTIMA II.OBJ`, loaded at $5000. The character is the file `PLAY
 | Ultima II | Period 2, area 0, column 18, row 20. A save has no vehicle | None | Experience / 100, from 0. The game computes it |
 | Ultima III | Candidate: beside the castle | Adding and removing, from an Apple II source | 100 a level, and 100 more hit points for each visit to Lord British |
 | Ultima IV | Candidate, with two saves at the place | Adding, from the game's code. Removing isn't in the game | From the game's code, in full |
-| Ultima V | Open: fields not found | Open: fields not found | Thresholds from a wiki. Gains open |
+| Ultima V | Candidate: beside the castle | Adding and removing, from the game's code and the game | Confirmed: 100 to 6,400, given while the party camps |
 
 Every entry needs its check before the editor uses it.
 

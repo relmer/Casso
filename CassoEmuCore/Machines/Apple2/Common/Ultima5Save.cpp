@@ -240,6 +240,11 @@ std::vector<size_t> Ultima5Save::GetCharacterOffsets (int index)
         offsets.push_back (kRecordsAt + (size_t) index * kRecordBytes + i);
     }
 
+    for (size_t i = 0; i < kSlots; i++)
+    {
+        offsets.push_back (kEquipmentAt + (size_t) index * kSlots + i);
+    }
+
     return offsets;
 }
 
@@ -549,6 +554,11 @@ std::wstring Ultima5Save::GetClassName (wchar_t letter)
         case L'F': return L"Fighter";
         case L'B': return L"Bard";
         case L'M': return L"Mage";
+        case L'D': return L"Druid";
+        case L'T': return L"Tinker";
+        case L'P': return L"Paladin";
+        case L'R': return L"Ranger";
+        case L'S': return L"Shepherd";
         default:   return std::wstring (1, letter);
     }
 }
@@ -570,6 +580,7 @@ std::wstring Ultima5Save::GetStatusName (wchar_t letter)
         case L'G': return L"Good";
         case L'P': return L"Poisoned";
         case L'S': return L"Asleep";
+        case L'C': return L"Charmed";
         case L'D': return L"Dead";
         default:   return std::wstring (1, letter);
     }

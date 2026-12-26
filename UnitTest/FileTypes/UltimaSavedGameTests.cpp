@@ -269,12 +269,17 @@ public:
         AssertCharacter  (save.GetCharacters()[1], L"IOLO",    1, false);
         AssertCharacter  (save.GetCharacters()[2], L"SHAMINO", 5, true);
 
-        //  The name's 8 bytes, then the record's 16.
+        Assert::AreEqual (std::wstring (L"Bard"), save.GetCharacters()[1].className);
+        Assert::AreEqual (std::wstring (L"male"), save.GetCharacters()[1].sexName);
+        Assert::IsTrue   (save.GetCharacters()[1].characterClass == L'B');
+
+        //  The name's 8 bytes, the record's 16, then the equipment's 6.
         record = UltimaSavedGame::ReadBytes (disk, save.GetCharacters()[1].places);
 
-        Assert::AreEqual ((size_t) 24, record.size());
-        Assert::IsTrue   (std::equal (record.begin(),     record.begin() + 8, roster.begin() + 8));
-        Assert::IsTrue   (std::equal (record.begin() + 8, record.end(),       roster.begin() + 0x90));
+        Assert::AreEqual ((size_t) 30, record.size());
+        Assert::IsTrue   (std::equal (record.begin(),      record.begin() + 8,  roster.begin() + 8));
+        Assert::IsTrue   (std::equal (record.begin() + 8,  record.begin() + 24, roster.begin() + 0x90));
+        Assert::IsTrue   (std::equal (record.begin() + 24, record.end(),        roster.begin() + 0x196));
 
         party = UltimaSavedGame::ReadBytes (disk, save.GetPartyPlaces());
 

@@ -77,7 +77,7 @@ The lists of the character and of the party work the same way.
 
 A name with no lowercase letter on the disk is displayed in mixed case, as "Rob", and an edit of it is written in capitals.
 
-The equipment of Ultima V, once it is found: drop-downs "Helmet", "Armor", "Left hand", "Right hand", "Ring", and "Amulet", each with "None" first.
+Ultima V has six pieces of equipment, below the magic points: drop-downs "Helmet", "Armor", "Left hand", "Right hand", "Ring", and "Amulet", each with "None" first. A drop-down for a hand has the items for one hand and for both.
 
 An Ultima IV companion who hasn't joined has every field disabled, and the note is "This companion hasn't joined the party. Add the companion to the party to make changes."
 
@@ -99,7 +99,7 @@ Displayed at the right when "Party" is selected.
 
 - Ultima III has only the header, Location, and Transport, and the muted text "Each character has separate food, gold, and items."
 - The virtues, stones, runes, and quest items are on a second page of the Party details, so the size doesn't change. The pages are "Supplies" and "Quest".
-- Special items of Ultima V, once they are found, are in the inventory's list in the group "Special items".
+- Ultima V's inventory has the groups "Weapons", "Armor", "Rings and amulets", "Reagents", "Mixtures", "Scrolls", "Potions", "Items", and "Special items". "Items" has the torches, gems, keys, skull keys, magic carpets, and the grapple. "Special items" has the shards, the quest's items, and the moonstones. An item the party has or hasn't, as the sextant, has a count of 1 or 0.
 
 ### Buttons
 
@@ -142,6 +142,7 @@ A warning doesn't disable OK.
 
 - For equipment the class can't use: "The character's class can't use ITEM in the game."
 - In Ultima II: "The character needs a higher agility to use ITEM in the game.", with "strength" for armor
+- In Ultima V: "The character needs a strength of N to use all of this equipment in the game.", and "The character needs both hands to use ITEM in the game."
 - In Ultima IV, for each combination the game can't produce:
   - "The party is an Avatar in VIRTUE without its rune. The game can't produce this."
   - "The bell, book, and candle are used in that order in the game."
@@ -191,7 +192,7 @@ Cancel, Esc, and the close box with unsaved changes open a message box, "Edit ch
 
 | Dialog    | Access keys |
 |-----------|-------------|
-| Character | N list, L Level up, A Name, T the first attribute, S Status, H Hit points, M Magic points, E Experience, F Food, G Gold or Coin, W Weapon, R Armor, Y Readied spell, I inventory, D Add items, K the first mark, V Move to a safe place, P Add to party or Remove from party, U Undo changes |
+| Character | N list, L Level up, A Name, T the first attribute, S Status, H Hit points, M Magic points, E Experience, F Food, G Gold or Coin, W Weapon or Left hand, R Armor, Y Readied spell, I inventory, D Add items, K the first mark, V Move to a safe place, P Add to party or Remove from party, U Undo changes |
 | Party     | N list, V Move to a safe place, F Food, I inventory, D Add items, T the first virtue, B the first stone, R the first rune, Q the first quest item, U Undo changes |
 | Add items | S Search, I list |
 | Level     | E slider, X experience, H Max hit points, R Reroll |

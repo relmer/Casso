@@ -363,11 +363,14 @@ bool UltimaSavedGame::TryOpenUltima5()
         }
 
         bytes     = ReadBytes (m_sectors, places);
-        hasRecord = std::any_of (bytes.begin() + Ultima5Save::kNameBytes, bytes.end(), [] (Byte b) { return b != 0; });
+        hasRecord = std::ranges::any_of (std::span (bytes).subspan (Ultima5Save::kNameBytes, Ultima5Save::kRecordBytes), [] (Byte b) { return b != 0; });
 
         if (hasRecord && Ultima5Save::TryReadCharacter (rosterBytes, slot, character))
         {
             AddCharacter (character.name, slot, character.inParty, std::move (places));
+            m_characters.back().characterClass = character.characterClass;
+            m_characters.back().className      = Ultima5Save::GetClassName (character.characterClass);
+            m_characters.back().sexName        = character.isFemale ? L"female" : L"male";
         }
     }
 

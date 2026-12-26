@@ -37,17 +37,21 @@ private:
     static void         AddItems     (UltimaField::Id id, std::span<const wchar_t * const> names, size_t equippedAt, std::vector<UltimaField> & ioFields, const Counts & counts = {});
     static void         AddFlags     (UltimaField::Id id, std::span<const wchar_t * const> names, size_t offset, int firstBit, std::vector<UltimaField> & ioFields);
 
-    static void  AddCounts       (UltimaField::Id id, std::span<const wchar_t * const> names, size_t offset, std::vector<UltimaField> & ioFields, const Counts & counts = {});
-    void         BuildUltima1981 ();
-    void         BuildUltima1    ();
-    void         BuildUltima2    ();
-    void         BuildUltima3    ();
-    void         BuildUltima4    ();
-    void         AddUltima4Quest ();
+    static void  AddCounts              (UltimaField::Id id, std::span<const wchar_t * const> names, size_t offset, std::vector<UltimaField> & ioFields, const Counts & counts = {});
+    void         BuildUltima1981        ();
+    void         BuildUltima1           ();
+    void         BuildUltima2           ();
+    void         BuildUltima3           ();
+    void         BuildUltima4           ();
+    void         AddUltima4Quest        ();
+    void         BuildUltima5           ();
+    void         AddUltima5Armaments    ();
+    void         AddUltima5SpecialItems ();
 
     std::vector<UltimaField>  m_ultima1981;
     std::vector<UltimaField>  m_ultima1;
     std::vector<UltimaField>  m_ultima2;
     std::vector<UltimaField>  m_ultima3;
     std::vector<UltimaField>  m_ultima4;
+    std::vector<UltimaField>  m_ultima5;
 };

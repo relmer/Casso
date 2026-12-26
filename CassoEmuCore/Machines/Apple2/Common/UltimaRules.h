@@ -89,6 +89,7 @@ private:
 
     static std::optional<int>  GetUltima3Magic (wchar_t characterClass, int intelligence, int wisdom);
     static std::optional<int>  GetUltima4Magic (wchar_t characterClass, int intelligence);
+    static std::optional<int>  GetUltima5Magic (wchar_t characterClass, int intelligence);
     static bool                CanUseByBits    (std::span<const Byte> classes, wchar_t characterClass, int item);
 
     static const Race   s_kUltima3Races[];

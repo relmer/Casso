@@ -11,7 +11,10 @@
 #include "Machines/Apple2/Common/Ultima1981Save.h"
 #include "Machines/Apple2/Common/Ultima3Save.h"
 #include "Machines/Apple2/Common/Ultima4Save.h"
+#include "Machines/Apple2/Common/Ultima5Items.h"
+#include "Machines/Apple2/Common/Ultima5Save.h"
 #include "Machines/Apple2/Common/UltimaGameTables.h"
+#include "Machines/Apple2/Common/UltimaRules.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -449,7 +452,7 @@ public:
 
         Assert::IsTrue (three.GetEdit (kRob).GetStatusChoices() == std::vector<wchar_t> { L'G', L'P', L'D', L'A' });
         Assert::IsTrue (four.GetEdit  (1).GetStatusChoices()    == std::vector<wchar_t> { L'G', L'P', L'S', L'D' });
-        Assert::IsTrue (five.GetEdit  (1).GetStatusChoices()    == std::vector<wchar_t> { L'G', L'P', L'S', L'D' });
+        Assert::IsTrue (five.GetEdit  (1).GetStatusChoices()    == std::vector<wchar_t> { L'G', L'P', L'S', L'D', L'C' });
         Assert::IsTrue (two.GetEdit   (0).GetStatusChoices().empty());
 
         Assert::AreEqual (std::wstring (L"Good"),     three.GetStatusName (L'G'));
@@ -1652,5 +1655,92 @@ public:
         session.SetNumber (0, GetField (session, 0, Id::Attribute, 0), L"30");
         session.SetNumber (0, GetField (session, 0, Id::Attribute, 1), L"30");
         Assert::IsTrue   (session.GetWarnings (0).empty());
+    }
+
+
+    //  IOLO isn't in the party, and is edited as a member is.
+
+
+    TEST_METHOD (AnUltima5CharacterIsEdited)
+    {
+        constexpr size_t   kIolo   = 2;
+        UltimaGameTables   tables;
+        UltimaEditSession  session (tables);
+        UltimaEditSession  again   (tables);
+
+
+
+        Open (session, Ultima5DiskBuilder::MakeDisk());
+
+        Assert::AreEqual ((size_t) 3, session.GetEntries().size());
+        Assert::AreEqual (std::wstring (L"Avatar"), session.GetEntries()[1].className);
+        Assert::AreEqual (std::wstring (L"Bard"),   session.GetEntries()[kIolo].className);
+        Assert::IsFalse  (session.GetEdit (kIolo).IsLocked());
+        Assert::AreEqual (3, *session.GetLevel (kIolo));
+
+        session.SetName   (kIolo, L"Bob");
+        session.SetStatus (kIolo, L'C');
+        SetNumber (session, kIolo, Id::Attribute,   L"30", UltimaRules::kIntelligence);
+        SetNumber (session, kIolo, Id::MagicPoints, L"15");
+        SetNumber (session, 0, Id::Food,        L"9999");
+        SetNumber (session, 0, Id::SpecialItem, L"1", 3);
+        SetNumber (session, 0, Id::Jewelry,     L"2", 47);
+        Assert::IsTrue (session.CanCommit());
+
+        Open (again, Build (session));
+        Assert::AreEqual (std::wstring (L"Bob"),     again.GetName (kIolo));
+        Assert::AreEqual (std::wstring (L"Charmed"), again.GetStatusName ((wchar_t) GetValue (again, kIolo, Id::Status)));
+        Assert::AreEqual ((int64_t) 15,   GetValue (again, kIolo, Id::MagicPoints));
+        Assert::AreEqual ((int64_t) 9999, GetValue (again, 0, Id::Food));
+        Assert::AreEqual ((int64_t) 1,    GetValue (again, 0, Id::SpecialItem, 3));
+        Assert::AreEqual ((int64_t) 2,    GetValue (again, 0, Id::Jewelry, 47));
+
+        SetNumber (again, kIolo, Id::MagicPoints, L"16");
+        AssertProblem (again, kIolo, Id::MagicPoints, L"Enter the magic points from 0 to 15.");
+    }
+
+    //  The chain coif is in the last slot, and an item for an empty place goes
+    //  in an empty slot.
+
+
+    TEST_METHOD (Ultima5sEquipmentIsInAnySlot)
+    {
+        constexpr int      kHalberd   = 35;
+        constexpr int      kMagicAxe  = 39;
+        constexpr int      kChainCoif = 2;
+        constexpr int      kIronHelm  = 3;
+        std::vector<Byte>  roster     = Ultima5DiskBuilder::MakeRoster();
+        UltimaGameTables   tables;
+        UltimaEditSession  session (tables);
+        std::vector<Byte>  after;
+        std::vector<Byte>  bytes;
+        UltimaSavedGame    save;
+
+
+
+        roster[Ultima5Save::kEquipmentAt]     = kMagicAxe;
+        roster[Ultima5Save::kEquipmentAt + 5] = kChainCoif;
+        Open (session, Ultima5DiskBuilder::MakeDisk (roster));
+
+        Assert::AreEqual ((int64_t) kChainCoif, GetValue (session, 1, Id::Equipment, Ultima5Items::kHelmet));
+        Assert::AreEqual ((int64_t) kMagicAxe,  GetValue (session, 1, Id::Equipment, Ultima5Items::kLeftHand));
+        Assert::AreEqual (std::wstring (L"None"), session.GetChoices (1, GetField (session, 1, Id::Equipment, Ultima5Items::kRing))[0].second);
+        Assert::IsTrue   (session.GetWarnings (1).empty());
+
+        session.SetChoice (1, GetField (session, 1, Id::Equipment, Ultima5Items::kHelmet),    kIronHelm);
+        session.SetChoice (1, GetField (session, 1, Id::Equipment, Ultima5Items::kRightHand), kHalberd);
+        Assert::AreEqual ((size_t) 1, session.GetWarnings (1).size());
+        Assert::AreEqual (std::wstring (L"The character needs both hands to use Halberd in the game."), session.GetWarnings (1)[0]);
+        SetNumber (session, 1, Id::Attribute, L"19");
+        Assert::AreEqual (std::wstring (L"The character needs a strength of 20 to use all of this equipment in the game."), session.GetWarnings (1)[1]);
+        Assert::IsTrue   (session.CanCommit());
+
+        after = Build (session);
+        AssertSucceeded (save.Open (after));
+        bytes = UltimaSavedGame::ReadBytes (after, save.GetPartyPlaces());
+
+        Assert::AreEqual ((Byte) kMagicAxe, bytes[Ultima5Save::kEquipmentAt]);
+        Assert::AreEqual ((Byte) kIronHelm, bytes[Ultima5Save::kEquipmentAt + 5]);
+        Assert::AreEqual ((ptrdiff_t) 1, std::ranges::count (std::span (bytes).subspan (Ultima5Save::kEquipmentAt, Ultima5Save::kSlots), (Byte) kHalberd));
     }
 };

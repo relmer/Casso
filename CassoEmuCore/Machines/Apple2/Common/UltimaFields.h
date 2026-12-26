@@ -24,6 +24,7 @@ struct UltimaField
         HitPointsMost,
         Attribute,
         Experience,
+        Level,
         Food,
         Gold,
         MagicPoints,
@@ -40,8 +41,13 @@ struct UltimaField
         Item,
         Reagent,
         Mixture,
+        Scroll,
+        Potion,
+        Jewelry,
+        SpecialItem,
         EquippedWeapon,
         EquippedArmor,
+        Equipment,        // of Ultima V, where the index is an Ultima5Items::Place
         ReadiedSpell,
         Mark,
         Card,
@@ -74,6 +80,7 @@ struct UltimaField
         Letter,    // ASCII with the high bit set
         Bit,       // one bit of a byte
         Mask,      // some of the bits of a byte
+        Flag,      // one byte, 0 or FF
         Index,     // one byte, the number of an entry in a list
 
         Text,          // ASCII, with zeros after the last character

@@ -5,6 +5,7 @@
 #include "Machines/Apple2/Common/Ultima2Save.h"
 #include "Machines/Apple2/Common/Ultima3Save.h"
 #include "Machines/Apple2/Common/Ultima4Save.h"
+#include "Machines/Apple2/Common/Ultima5Save.h"
 #include "Machines/Apple2/Common/UltimaGameTables.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -63,7 +64,7 @@ public:
     //  field, and no other bit of its byte, is different.
     static void AssertOnlyTheFieldIsWritten (const UltimaField & field, int64_t value)
     {
-        std::vector<Byte>  record (Ultima4Save::kRosterBytes, kFill);
+        std::vector<Byte>  record (Ultima5Save::kRosterBytes, kFill);
         int64_t            read   = -1;
         size_t             end    = field.offset + UltimaFields::GetByteCount (field);
 
@@ -169,14 +170,6 @@ public:
             Assert::AreEqual (cards[(size_t) i].second, card.bit);
             Assert::AreEqual (marks[(size_t) i].second, mark.bit);
         }
-    }
-
-
-    TEST_METHOD (AGameWithNoConfirmedFieldsHasNone)
-    {
-        UltimaGameTables  tables;
-
-        Assert::IsTrue (tables.GetFields (Game::Ultima5).empty());
     }
 
 
@@ -425,5 +418,82 @@ public:
         AssertField (get (Id::Spell, 9),       L"Kill",          0x8D, 0, 99);
         AssertField (get (Id::Item, 0),        L"Ring",          0xA4, 0, 99);
         AssertField (get (Id::Item, 15),       L"Tri-lithium",   0xB3, 0, 99);
+    }
+
+
+    TEST_METHOD (EachUltima5FieldIsWrittenAlone)
+    {
+        constexpr size_t                                 kCharacter = Ultima5Save::kNameBytes + Ultima5Save::kRecordBytes + Ultima5Save::kSlots;
+        UltimaGameTables                                 tables;
+        std::set<std::pair<UltimaField::Scope, size_t>>  bytes;
+
+
+
+        Assert::IsFalse (tables.GetFields (Game::Ultima5).empty());
+
+        for (const UltimaField & field : tables.GetFields (Game::Ultima5))
+        {
+            size_t  end = field.offset + UltimaFields::GetByteCount (field);
+
+
+
+            Assert::IsTrue (field.isConfirmed, field.label);
+            Assert::IsTrue (end <= (field.scope == UltimaField::Scope::Party ? Ultima5Save::kRosterBytes : kCharacter), field.label);
+
+            for (size_t i = field.offset; i < end; i++)
+            {
+                Assert::IsTrue (bytes.insert ({ field.scope, i }).second, L"no two fields have the same byte");
+            }
+
+            if (!UltimaFields::IsText (field.encoding))
+            {
+                AssertOnlyTheFieldIsWritten (field, field.least);
+                AssertOnlyTheFieldIsWritten (field, field.encoding == Encoding::Letter ? L'P' : field.most);
+            }
+        }
+    }
+
+
+    TEST_METHOD (Ultima5sFieldsHaveTheirPlacesAndLimits)
+    {
+        UltimaGameTables  tables;
+        auto              get = [&tables] (Id id, int index = 0) -> const UltimaField & { return Get (tables, Game::Ultima5, id, index); };
+
+
+
+        AssertField (get (Id::Name),            L"Name",                     0x00,  1,  8);
+        AssertField (get (Id::Status),          L"Status",                   0x0B,  0,  0);
+        AssertField (get (Id::Attribute, 0),    L"Strength",                 0x0C,  0,  99);
+        AssertField (get (Id::Attribute, 2),    L"Intelligence",             0x0E,  0,  99);
+        AssertField (get (Id::MagicPoints),     L"Magic points",             0x0F,  0,  99);
+        AssertField (get (Id::HitPointsLeft),   L"Hit points",               0x10,  0,  9999);
+        AssertField (get (Id::HitPointsMost),   L"Hit points",               0x12,  30, 240);
+        AssertField (get (Id::Experience),      L"Experience",               0x14,  0,  9999);
+        AssertField (get (Id::Level),           L"Level",                    0x16,  1,  8);
+        AssertField (get (Id::Equipment, 0),    L"Helmet",                   0x18,  0,  48);
+        AssertField (get (Id::Equipment, 5),    L"Amulet",                   0x1D,  0,  48);
+        AssertField (get (Id::Food),            L"Food",                     0x180, 0,  9999);
+        AssertField (get (Id::Gold),            L"Gold",                     0x182, 0,  9999);
+        AssertField (get (Id::Key, 0),          L"Keys",                     0x184, 0,  99);
+        AssertField (get (Id::Gem),             L"Gems",                     0x185, 0,  99);
+        AssertField (get (Id::Torch),           L"Torches",                  0x186, 0,  99);
+        AssertField (get (Id::Item, 1),         L"Grapple",                  0x187, 0,  1);
+        AssertField (get (Id::Item, 0),         L"Magic carpets",            0x188, 0,  99);
+        AssertField (get (Id::Key, 1),          L"Skull keys",               0x1F7, 0,  99);
+        AssertField (get (Id::Armor, 0),        L"Leather helm",             0x200, 0,  99);
+        AssertField (get (Id::Weapon, 16),      L"Dagger",                   0x210, 0,  99);
+        AssertField (get (Id::Weapon, 41),      L"Mystic sword",             0x229, 0,  99);
+        AssertField (get (Id::Jewelry, 47),     L"Ankh",                     0x22F, 0,  99);
+        AssertField (get (Id::Mixture, 0),      L"In Lor",                   0x240, 0,  99);
+        AssertField (get (Id::Mixture, 47),     L"An Tym",                   0x26F, 0,  99);
+        AssertField (get (Id::Scroll, 7),       L"An Tym",                   0x277, 0,  99);
+        AssertField (get (Id::Potion, 0),       L"Blue potion",              0x278, 0,  99);
+        AssertField (get (Id::Reagent, 7),      L"Mandrake",                 0x2A7, 0,  99);
+        AssertField (get (Id::SpecialItem, 0),  L"Shard of Falsehood",       0x1F0, 0,  1);
+        AssertField (get (Id::SpecialItem, 3),  L"Spyglass",                 0x1F3, 0,  1);
+        AssertField (get (Id::SpecialItem, 7),  L"Amulet",                   0x1F8, 0,  1);
+        AssertField (get (Id::SpecialItem, 11), L"Wooden box",               0x1FC, 0,  1);
+        AssertField (get (Id::SpecialItem, 12), L"New moonstone",            0x290, 0,  1);
+        AssertField (get (Id::SpecialItem, 19), L"Waning crescent moonstone", 0x297, 0, 1);
     }
 };

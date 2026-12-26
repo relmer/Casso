@@ -19,12 +19,16 @@ const std::vector<UltimaInventory::Kind> & UltimaInventory::GetKinds()
 
     static const std::vector<Kind>  s_kKinds =
     {
-        { L"Weapons",  { Id::Weapon } },
-        { L"Armor",    { Id::Armor } },
-        { L"Spells",   { Id::Spell } },
-        { L"Reagents", { Id::Reagent } },
-        { L"Mixtures", { Id::Mixture } },
-        { L"Items",    { Id::Torch, Id::Gem, Id::Key, Id::Powder, Id::Tool, Id::Item } },
+        { L"Weapons",           { Id::Weapon } },
+        { L"Armor",             { Id::Armor } },
+        { L"Rings and amulets", { Id::Jewelry } },
+        { L"Spells",            { Id::Spell } },
+        { L"Reagents",          { Id::Reagent } },
+        { L"Mixtures",          { Id::Mixture } },
+        { L"Scrolls",           { Id::Scroll } },
+        { L"Potions",           { Id::Potion } },
+        { L"Items",             { Id::Torch, Id::Gem, Id::Key, Id::Powder, Id::Tool, Id::Item } },
+        { L"Special items",     { Id::SpecialItem } },
     };
 
 

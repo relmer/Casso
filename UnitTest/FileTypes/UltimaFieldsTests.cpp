@@ -406,4 +406,27 @@ public:
         Assert::IsTrue   (FAILED (hr), L"a bit outside of the mask");
         Assert::AreEqual (0xA1, (int) bytes[1]);
     }
+
+
+    TEST_METHOD (AFlagIsAWholeByte)
+    {
+        std::vector<Byte>  bytes = { 0xA5, 0x01, 0xA5 };
+        int64_t            value = 0;
+        UltimaField        field;
+
+
+
+        field.encoding    = UltimaField::Encoding::Flag;
+        field.offset      = 1;
+        field.isConfirmed = true;
+
+        AssertSucceeded  (UltimaFields::Read (bytes, field, value));
+        Assert::AreEqual ((int64_t) 1, value);
+
+        AssertSucceeded  (UltimaFields::Write (bytes, field, 1));
+        Assert::IsTrue   (bytes == std::vector<Byte> { 0xA5, 0xFF, 0xA5 });
+
+        AssertSucceeded  (UltimaFields::Write (bytes, field, 0));
+        Assert::IsTrue   (bytes == std::vector<Byte> { 0xA5, 0x00, 0xA5 });
+    }
 };

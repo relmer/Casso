@@ -5,6 +5,8 @@
 #include "Machines/Apple2/Common/Ultima2Save.h"
 #include "Machines/Apple2/Common/Ultima3Save.h"
 #include "Machines/Apple2/Common/Ultima4Save.h"
+#include "Machines/Apple2/Common/Ultima5Items.h"
+#include "Machines/Apple2/Common/Ultima5Save.h"
 #include "Machines/Apple2/Common/UltimaGameTables.h"
 
 
@@ -24,6 +26,7 @@ UltimaGameTables::UltimaGameTables()
     BuildUltima2();
     BuildUltima3();
     BuildUltima4();
+    BuildUltima5();
 }
 
 
@@ -45,6 +48,7 @@ std::span<const UltimaField> UltimaGameTables::GetFields (UltimaSavedGame::Game 
         case UltimaSavedGame::Game::Ultima2:    return m_ultima2;
         case UltimaSavedGame::Game::Ultima3:    return m_ultima3;
         case UltimaSavedGame::Game::Ultima4:    return m_ultima4;
+        case UltimaSavedGame::Game::Ultima5:    return m_ultima5;
         default:                                return {};
     }
 }
@@ -535,5 +539,151 @@ void UltimaGameTables::AddUltima4Quest()
 
         field.bit = part;
         m_ultima4.push_back (field);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaGameTables::BuildUltima5
+//
+//  A character's fields, whose offsets are in its name, its record, and its
+//  equipment, then the party's, whose offsets are from the start of ROSTER.
+//  The place an equipment field is for depends on the character.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaGameTables::BuildUltima5()
+{
+    using Id       = UltimaField::Id;
+    using Encoding = UltimaField::Encoding;
+    using Save     = Ultima5Save;
+
+
+
+    constexpr size_t   kNameBytes   = Save::kNameBytes;
+    constexpr size_t   kRecord      = Save::kNameBytes;
+    constexpr size_t   kEquipment   = Save::kNameBytes + Save::kRecordBytes;
+    constexpr int64_t  kMostByte    = 99;
+    constexpr int64_t  kMostWord    = 9999;
+    constexpr int64_t  kHitsPer     = 30;       // the most hit points for each level
+    constexpr int64_t  kMostLevel   = 8;
+    size_t             partyFields  = 0;
+
+
+
+    m_ultima5 =
+    {
+        MakeField (Id::Name,          0, L"Name",         0x00,           Encoding::HighTextEnd, 1,        (int64_t) kNameBytes),
+        MakeField (Id::Attribute,     0, L"Strength",     kRecord + 0x04, Encoding::Bcd1,        0,        kMostByte),
+        MakeField (Id::Attribute,     1, L"Dexterity",    kRecord + 0x05, Encoding::Bcd1,        0,        kMostByte),
+        MakeField (Id::Attribute,     2, L"Intelligence", kRecord + 0x06, Encoding::Bcd1,        0,        kMostByte),
+        MakeField (Id::Status,        0, L"Status",       kRecord + 0x03, Encoding::Letter,      0,        0),
+        MakeField (Id::HitPointsLeft, 0, L"Hit points",   kRecord + 0x08, Encoding::Bcd2,        0,        kMostWord),
+        MakeField (Id::HitPointsMost, 0, L"Hit points",   kRecord + 0x0A, Encoding::Bcd2,        kHitsPer, kHitsPer * kMostLevel),
+        MakeField (Id::MagicPoints,   0, L"Magic points", kRecord + 0x07, Encoding::Bcd1,        0,        kMostByte),
+        MakeField (Id::Experience,    0, L"Experience",   kRecord + 0x0C, Encoding::Bcd2,        0,        kMostWord),
+        MakeField (Id::Level,         0, L"Level",        kRecord + 0x0E, Encoding::Bcd1,        1,        kMostLevel),
+    };
+
+    m_ultima5.front().textBytes = kNameBytes;
+
+    for (int place = 0; place < Ultima5Items::kPlaces; place++)
+    {
+        m_ultima5.push_back (MakeField (Id::Equipment, place, Ultima5Items::GetPlaceName (place), kEquipment + (size_t) place, Encoding::Index, 0, Ultima5Items::kArmaments));
+    }
+
+    partyFields = m_ultima5.size();
+
+    m_ultima5.push_back (MakeField (Id::Food,  0, L"Food",          Save::kFoodAt,      Encoding::Bcd2, 0, kMostWord));
+    m_ultima5.push_back (MakeField (Id::Gold,  0, L"Gold",          Save::kGoldAt,      Encoding::Bcd2, 0, kMostWord));
+    m_ultima5.push_back (MakeField (Id::Torch, 0, L"Torches",       Save::kTorchesAt,   Encoding::Bcd1, 0, kMostByte));
+    m_ultima5.push_back (MakeField (Id::Gem,   0, L"Gems",          Save::kGemsAt,      Encoding::Bcd1, 0, kMostByte));
+    m_ultima5.push_back (MakeField (Id::Key,   0, L"Keys",          Save::kKeysAt,      Encoding::Bcd1, 0, kMostByte));
+    m_ultima5.push_back (MakeField (Id::Key,   1, L"Skull keys",    Save::kSkullKeysAt, Encoding::Bcd1, 0, kMostByte));
+    m_ultima5.push_back (MakeField (Id::Item,  0, L"Magic carpets", Save::kCarpetsAt,   Encoding::Bcd1, 0, kMostByte));
+    m_ultima5.push_back (MakeField (Id::Item,  1, L"Grapple",       Save::kGrappleAt,   Encoding::Flag, 0, 1));
+
+    AddUltima5Armaments();
+    AddCounts (Id::Mixture, Ultima5Items::GetSpellNames(),   Save::kMixturesAt, m_ultima5);
+    AddCounts (Id::Scroll,  Ultima5Items::GetScrollNames(),  Save::kScrollsAt,  m_ultima5);
+    AddCounts (Id::Potion,  Ultima5Items::GetPotionNames(),  Save::kPotionsAt,  m_ultima5);
+    AddCounts (Id::Reagent, Ultima5Items::GetReagentNames(), Save::kReagentsAt, m_ultima5);
+    AddUltima5SpecialItems();
+
+    for (UltimaField & field : std::span (m_ultima5).subspan (partyFields))
+    {
+        field.scope = UltimaField::Scope::Party;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaGameTables::AddUltima5Armaments
+//
+//  One list of counts in the game, by kind here.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaGameTables::AddUltima5Armaments()
+{
+    using Id = UltimaField::Id;
+
+
+
+    constexpr int64_t  kMostByte = 99;
+
+
+
+    for (int item = 0; item < Ultima5Items::kArmaments; item++)
+    {
+        Id  id = item < Ultima5Items::kFirstWeapon ? Id::Armor : (item < Ultima5Items::kFirstRing ? Id::Weapon : Id::Jewelry);
+
+
+
+        m_ultima5.push_back (MakeField (id, item, Ultima5Items::GetArmamentName (item), Ultima5Save::kArmamentsAt + (size_t) item, UltimaField::Encoding::Bcd1, 0, kMostByte));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaGameTables::AddUltima5SpecialItems
+//
+//  A byte for each item, which is FF when the party has it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaGameTables::AddUltima5SpecialItems()
+{
+    using Names = std::span<const wchar_t * const>;
+
+
+
+    const std::pair<Names, size_t>  kLists[] = { { Ultima5Items::GetShardNames(),     Ultima5Save::kShardsAt     },
+                                                 { Ultima5Items::GetToolNames(),      Ultima5Save::kToolsAt      },
+                                                 { Ultima5Items::GetRegaliaNames(),   Ultima5Save::kRegaliaAt    },
+                                                 { Ultima5Items::GetMoonstoneNames(), Ultima5Save::kMoonstonesAt } };
+    int                             index    = 0;
+
+
+
+    for (const auto & [names, offset] : kLists)
+    {
+        for (size_t i = 0; i < names.size(); i++)
+        {
+            m_ultima5.push_back (MakeField (UltimaField::Id::SpecialItem, index, names[i], offset + i, UltimaField::Encoding::Flag, 0, 1));
+            index++;
+        }
     }
 }

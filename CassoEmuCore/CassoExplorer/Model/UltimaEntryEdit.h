@@ -122,7 +122,9 @@ private:
     bool                      IsValueValid         (const UltimaFieldEdit & edit) const;
     bool                      IsHitPointsLeftValid (const UltimaFieldEdit & left, const UltimaFieldEdit & most) const;
     std::wstring              MakeMessage          (const UltimaField & field) const;
+    void                      PlaceEquipment       (const UltimaSavedGame & save, std::vector<UltimaField> & ioFields) const;
     void                      AddQuestWarnings     (std::vector<std::wstring> & ioWarnings) const;
+    void                      AddEquipmentWarnings (std::vector<std::wstring> & ioWarnings) const;
 
     Game                          m_game           = Game::Ultima1981;
     wchar_t                       m_race           = 0;

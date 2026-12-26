@@ -95,7 +95,6 @@ public:
         Assert::IsTrue  (UltimaRules::HasMagic (Game::Ultima3, L'W'));
         Assert::IsTrue  (UltimaRules::HasMagic (Game::Ultima3, L'X'));
         Assert::IsFalse (UltimaRules::HasMagic (Game::Ultima3, L'F'));
-        Assert::IsTrue  (UltimaRules::HasMagic (Game::Ultima5, L'F'));
     }
 
 
@@ -130,22 +129,6 @@ public:
         Assert::IsFalse (UltimaRules::GetMostMagic     (Game::Ultima3, L'X', 35, 21).has_value());
         Assert::IsTrue  (UltimaRules::CanUseWeapon     (Game::Ultima3, L'X', 14));
         Assert::IsTrue  (UltimaRules::CanUseArmor      (Game::Ultima3, L'X', 6));
-    }
-
-
-    TEST_METHOD (AGameWithNoConfirmedRuleHasNoLimit)
-    {
-        constexpr Game  kGames[] = { Game::Ultima5 };
-
-        for (Game game : kGames)
-        {
-            Assert::IsFalse (UltimaRules::GetLevel          (game, 1000).has_value());
-            Assert::IsFalse (UltimaRules::GetMostAttribute  (game, L'H', UltimaRules::kStrength).has_value());
-            Assert::IsFalse (UltimaRules::GetMostMagic      (game, L'F', 35, 21).has_value());
-            Assert::IsTrue  (UltimaRules::CanUseWeapon      (game, L'W', 14));
-            Assert::IsTrue  (UltimaRules::CanUseArmor       (game, L'W', 6));
-            Assert::IsFalse (UltimaRules::IsEquippedCounted (game));
-        }
     }
 
 
@@ -280,5 +263,27 @@ public:
         Assert::AreEqual (std::wstring (L"Quick sword"), UltimaRules::GetWeaponName (Game::Ultima2, 9));
         Assert::AreEqual (std::wstring (L"Power"),       UltimaRules::GetArmorName  (Game::Ultima2, 6));
         Assert::AreEqual (std::wstring (L"Passwall"),    UltimaRules::GetSpellName  (Game::Ultima2, 4));
+    }
+
+
+    TEST_METHOD (Ultima5sRulesHaveNoClassLimitForEquipment)
+    {
+        const std::vector<std::pair<wchar_t, int>>  most = { { L'A', 25 }, { L'M', 25 }, { L'B', 12 }, { L'F', 0 }, { L'D', 0 }, { L'T', 0 }, { L'P', 0 }, { L'R', 0 }, { L'S', 0 } };
+
+
+
+        for (auto [characterClass, points] : most)
+        {
+            Assert::AreEqual (points,      *UltimaRules::GetMostMagic (Game::Ultima5, characterClass, 25, 0));
+            Assert::AreEqual (points != 0, UltimaRules::HasMagic (Game::Ultima5, characterClass));
+        }
+
+        Assert::IsFalse  (UltimaRules::GetMostMagic (Game::Ultima5, L'X', 25, 0).has_value());
+        Assert::AreEqual (6,  *UltimaRules::GetLevel (Game::Ultima5, 1600));
+        Assert::AreEqual (8,  *UltimaRules::GetLevel (Game::Ultima5, 9999));
+        Assert::AreEqual (30, *UltimaRules::GetMostAttribute (Game::Ultima5, 0, UltimaRules::kStrength));
+        Assert::IsTrue   (UltimaRules::CanUseWeapon      (Game::Ultima5, L'M', 14));
+        Assert::IsTrue   (UltimaRules::CanUseArmor       (Game::Ultima5, L'M', 6));
+        Assert::IsFalse  (UltimaRules::IsEquippedCounted (Game::Ultima5));
     }
 };

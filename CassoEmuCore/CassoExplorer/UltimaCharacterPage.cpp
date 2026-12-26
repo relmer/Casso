@@ -5,6 +5,7 @@
 #include "CassoExplorer/UltimaAddItemsDialog.h"
 #include "CassoExplorer/Window/ExplorerTextStyles.h"
 #include "Core/NumberFormat.h"
+#include "Machines/Apple2/Common/Ultima5Items.h"
 
 
 
@@ -136,6 +137,7 @@ void UltimaCharacterPage::CreateFields()
             case Id::Status:
             case Id::EquippedWeapon:
             case Id::EquippedArmor:
+            case Id::Equipment:
             case Id::ReadiedSpell:
                 m_fields.AddChoice (field);
                 break;
@@ -312,6 +314,14 @@ void UltimaCharacterPage::AddCondition()
         }
 
         rows.push_back (std::move (row));
+    }
+
+    for (const std::unique_ptr<UltimaFieldControls::Choice> & choice : m_fields.GetChoices())
+    {
+        if (choice->field.id == Id::Equipment)
+        {
+            rows.push_back ({ &choice->label, { { &choice->combo, s_kComboDip } }, false, s_kRowDip });
+        }
     }
 
     m_condition.Init (std::move (rows));
@@ -575,6 +585,14 @@ std::vector<IDxuiControl *> UltimaCharacterPage::GetTabOrder()
         }
     }
 
+    for (const std::unique_ptr<UltimaFieldControls::Choice> & choice : m_fields.GetChoices())
+    {
+        if (choice->field.id == Id::Equipment)
+        {
+            order.push_back (&choice->combo);
+        }
+    }
+
     if (m_hasItems)
     {
         order.insert (order.end(), { &m_addItems, &m_items.GetList(), &m_items.GetCount() });
@@ -623,6 +641,9 @@ std::vector<std::pair<WPARAM, IDxuiControl *>> UltimaCharacterPage::GetAccessKey
     {
         keys.push_back ({ key, m_fields.FindControl (id) });
     }
+
+    keys.push_back ({ 'W', m_fields.FindControl (Id::Equipment, Ultima5Items::kLeftHand) });
+    keys.push_back ({ 'R', m_fields.FindControl (Id::Equipment, Ultima5Items::kArmor) });
 
     return keys;
 }

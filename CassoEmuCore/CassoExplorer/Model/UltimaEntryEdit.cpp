@@ -4,6 +4,8 @@
 #include "Core/NumberFormat.h"
 #include "Machines/Apple2/Common/Ultima1981Save.h"
 #include "Machines/Apple2/Common/Ultima4Save.h"
+#include "Machines/Apple2/Common/Ultima5Items.h"
+#include "Machines/Apple2/Common/Ultima5Save.h"
 #include "Machines/Apple2/Common/UltimaRules.h"
 
 
@@ -44,7 +46,16 @@ UltimaEntryEdit::UltimaEntryEdit (const UltimaSavedGame & save, const UltimaSave
     m_isLocked       (save.GetGame() == Game::Ultima4 && !character.isInParty),
     m_places         (character.places)
 {
-    ReadFields (save, table, UltimaField::Scope::Character);
+    std::vector<UltimaField>  fields (table.begin(), table.end());
+
+
+
+    if (m_game == Game::Ultima5)
+    {
+        PlaceEquipment (save, fields);
+    }
+
+    ReadFields (save, fields, UltimaField::Scope::Character);
 }
 
 
@@ -95,6 +106,43 @@ void UltimaEntryEdit::ReadFields (const UltimaSavedGame & save, std::span<const 
         edit.editedText = edit.originalText;
 
         m_edits.push_back (std::move (edit));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEntryEdit::PlaceEquipment
+//
+//  The game stores a character's equipment in any order, so each equipment
+//  field gets the offset of the slot with an item for its place.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaEntryEdit::PlaceEquipment (const UltimaSavedGame & save, std::vector<UltimaField> & ioFields) const
+{
+    constexpr size_t                             kFirst = Ultima5Save::kNameBytes + Ultima5Save::kRecordBytes;
+    std::vector<Byte>                            record = UltimaSavedGame::ReadBytes (save.GetSectors(), m_places);
+    std::array<size_t, Ultima5Items::kPlaces>    slots;
+
+
+
+    if (record.size() < kFirst + Ultima5Save::kSlots)
+    {
+        return;
+    }
+
+    slots = Ultima5Items::GetSlots (std::span (record).subspan (kFirst, Ultima5Save::kSlots));
+
+    for (UltimaField & field : ioFields)
+    {
+        if (field.id == UltimaField::Id::Equipment)
+        {
+            field.offset = kFirst + slots[(size_t) field.index];
+        }
     }
 }
 
@@ -296,8 +344,10 @@ std::wstring_view UltimaEntryEdit::GetStatusLetters (Game game)
             return L"GPDA";
 
         case Game::Ultima4:
-        case Game::Ultima5:
             return L"GPSD";
+
+        case Game::Ultima5:
+            return L"GPSDC";
 
         default:
             return {};
@@ -626,6 +676,7 @@ std::wstring UltimaEntryEdit::MakeMessage (const UltimaField & field) const
         case UltimaField::Id::Status:
         case UltimaField::Id::EquippedWeapon:
         case UltimaField::Id::EquippedArmor:
+        case UltimaField::Id::Equipment:
         case UltimaField::Id::ReadiedSpell:
             return {};
 
@@ -721,6 +772,52 @@ void UltimaEntryEdit::AddQuestWarnings (std::vector<std::wstring> & ioWarnings) 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  UltimaEntryEdit::AddEquipmentWarnings
+//
+//  For equipment that Ultima V doesn't let the character put on. The strength
+//  needs of every item are added.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaEntryEdit::AddEquipmentWarnings (std::vector<std::wstring> & ioWarnings) const
+{
+    using Id = UltimaField::Id;
+
+
+
+    int  left     = (int) GetEdited (Id::Equipment, Ultima5Items::kLeftHand);
+    int  right    = (int) GetEdited (Id::Equipment, Ultima5Items::kRightHand);
+    int  strength = (int) GetEdited (Id::Attribute, UltimaRules::kStrength);
+    int  need     = 0;
+
+
+
+    for (int place = 0; place < Ultima5Items::kPlaces; place++)
+    {
+        need += Ultima5Items::GetStrengthNeed ((int) GetEdited (Id::Equipment, place));
+    }
+
+    if (left != 0 && right != 0 && (Ultima5Items::NeedsBothHands (left) || Ultima5Items::NeedsBothHands (right)))
+    {
+        int  item = Ultima5Items::NeedsBothHands (left) ? left : right;
+
+
+
+        ioWarnings.push_back (std::format (L"The character needs both hands to use {} in the game.", Ultima5Items::GetEquipmentName (item)));
+    }
+
+    if (need > strength)
+    {
+        ioWarnings.push_back (std::format (L"The character needs a strength of {} to use all of this equipment in the game.", need));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  UltimaEntryEdit::GetWarnings
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -755,7 +852,8 @@ std::vector<std::wstring> UltimaEntryEdit::GetWarnings() const
         warnings.push_back (std::format (L"The character's class can't use {} in the game.", UltimaRules::GetArmorName (m_game, armor)));
     }
 
-    AddQuestWarnings (warnings);
+    AddQuestWarnings     (warnings);
+    AddEquipmentWarnings (warnings);
 
     return warnings;
 }

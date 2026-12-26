@@ -13,7 +13,7 @@ One field that the editor reads and writes.
 | label | text | From the UI contract |
 | scope | enum | Character or Party |
 | offset | int | From the start of the character's record, or of the party's data |
-| encoding | enum | Byte, Word, Bcd1, Bcd2, Float, Letter, Bit, Index, Text, HighText, HighTextEnd |
+| encoding | enum | Byte, Word, Bcd1, Bcd2, Float, Letter, Bit, Mask, Flag, Index, Text, HighText, HighTextEnd |
 | textBytes | int | The size of a text field. `most` is then the most characters |
 | least, most | int | The game's range. Until the cap is confirmed, `most` is the highest value seen on a real save (FR-014) |
 | isConfirmed | bool | False for a field whose place isn't confirmed in the game. It isn't written (FR-047). A cap that isn't confirmed doesn't make it false |
@@ -141,15 +141,18 @@ A count includes the equipped item, confirmed by C-7: R-010. The exotic weapon a
 
 | Field | Encoding | Range |
 |-------|----------|-------|
-| Status | Letter | Good, Poisoned, Asleep, Dead. Others open: R-015 |
-| Strength, Dexterity, Intelligence | Bcd1 | 0 to the highest value seen. Cap open: R-015 |
+| Status | Letter | Good, Poisoned, Asleep, Dead, Charmed |
+| Strength, Dexterity, Intelligence | Bcd1 | 0 to 30 |
 | Hit points left | Bcd2 | 1 to the most, 0 for Dead |
-| Hit points most, experience | Bcd2 | 0 to 9,999. Set in the Level dialog |
-| Level | Bcd1 | 1 to 8, read-only; follows the experience |
-| Magic points | Bcd1 | 0 to the highest value seen. Rule open: R-015 |
+| Hit points most | Bcd2 | 30 to 240. Set in the Level dialog |
+| Experience | Bcd2 | 0 to 9,999. Set in the Level dialog |
+| Level | Bcd1 | 1 to 8. Set in the Level dialog |
+| Magic points | Bcd1 | 0 to the intelligence for the Avatar and a mage, to half of it for a bard, and 0 for the other classes |
 | Food, gold (party) | Bcd2 | 0 to 9,999 |
-| Equipment, stores, reagents, mixtures, scrolls, potions, special items | open: R-015 | |
-| In the party | Byte | 0 for a member. Others open: R-015 |
+| Equipment | Index | An item number plus 1, or 0 for none, in six bytes in any order. An item in each of six places: helmet, armor, left hand, right hand, ring, and amulet |
+| Keys, gems, torches, skull keys, magic carpets, armaments, reagents, mixtures, scrolls, potions (party) | Bcd1 | 0 to 99 |
+| Grapple, special items, moonstones (party) | Flag | 0, or $FF for one the party has |
+| In the party | Byte | 0 for a member. Changed by adding and removing members |
 | Name | High-bit ASCII, 8 | R-016 |
 | Class, sex | | Read-only |
 

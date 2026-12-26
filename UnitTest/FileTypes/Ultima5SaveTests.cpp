@@ -175,14 +175,16 @@ public:
     }
 
 
-    TEST_METHOD (ACharacterIsItsNameAndThenItsRecord)
+    TEST_METHOD (ACharacterIsItsNameItsRecordAndItsEquipment)
     {
         std::vector<size_t>  offsets = Ultima5Save::GetCharacterOffsets (3);
 
-        Assert::AreEqual (Ultima5Save::kNameBytes + Ultima5Save::kRecordBytes, offsets.size());
+        Assert::AreEqual (Ultima5Save::kNameBytes + Ultima5Save::kRecordBytes + Ultima5Save::kSlots, offsets.size());
         Assert::AreEqual ((size_t) 0x18, offsets[0]);
         Assert::AreEqual ((size_t) 0x1F, offsets[7]);
         Assert::AreEqual ((size_t) 0xB0, offsets[8]);
         Assert::AreEqual ((size_t) 0xBF, offsets[23]);
+        Assert::AreEqual ((size_t) 0x1A2, offsets[24]);
+        Assert::AreEqual ((size_t) 0x1A7, offsets[29]);
     }
 };

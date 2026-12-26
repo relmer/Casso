@@ -5,6 +5,7 @@
 #include "Machines/Apple2/Common/IUltimaGameTables.h"
 #include "Machines/Apple2/Common/Ultima3Save.h"
 #include "Machines/Apple2/Common/Ultima4Save.h"
+#include "Machines/Apple2/Common/Ultima5Items.h"
 #include "Machines/Apple2/Common/Ultima5Save.h"
 #include "Machines/Apple2/Common/UltimaPlaces.h"
 #include "Machines/Apple2/Common/UltimaRules.h"
@@ -119,6 +120,7 @@ std::wstring UltimaEditSession::GetChoiceName (const UltimaField & field, int va
         case UltimaField::Id::Status:         return GetStatusName ((wchar_t) value);
         case UltimaField::Id::EquippedWeapon: return UltimaRules::GetWeaponName (m_save.GetGame(), value);
         case UltimaField::Id::EquippedArmor:  return UltimaRules::GetArmorName (m_save.GetGame(), value);
+        case UltimaField::Id::Equipment:      return Ultima5Items::GetEquipmentName (value);
         case UltimaField::Id::ReadiedSpell:   return UltimaRules::GetSpellName (m_save.GetGame(), value);
         case UltimaField::Id::QuestItem:      return Ultima4Save::GetStateName (Ultima4Save::GetQuestItemState (field.index, value));
         default:                              return {};
@@ -162,6 +164,10 @@ std::vector<std::pair<int, std::wstring>> UltimaEditSession::GetChoices (size_t 
         {
             values.push_back (Ultima4Save::GetQuestItemValue (field.index, state));
         }
+    }
+    else if (field.id == UltimaField::Id::Equipment)
+    {
+        values = Ultima5Items::GetEquipmentChoices (field.index);
     }
     else
     {
@@ -232,9 +238,9 @@ std::wstring UltimaEditSession::GetName (size_t entry) const
 //
 //  UltimaEditSession::GetLevel
 //
-//  In the 1981 Ultima, for the time, and in Ultima IV, the hundreds of the
-//  most hit points. In the other games, for the experience as edited, and
-//  empty in one whose rule isn't known.
+//  In the 1981 Ultima, for the time, in Ultima IV, the hundreds of the most
+//  hit points, and in Ultima V, the level on the disk. In the other games,
+//  for the experience as edited, and empty in one whose rule isn't known.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -244,12 +250,18 @@ std::optional<int> UltimaEditSession::GetLevel (size_t entry) const
     bool                     isByTime      = m_save.GetGame() == Game::Ultima1981;
     const UltimaFieldEdit  * experience    = m_edits[entry].Find (isByTime ? UltimaField::Id::Time : UltimaField::Id::Experience);
     const UltimaFieldEdit  * hitPoints     = m_edits[entry].Find (UltimaField::Id::HitPointsMost);
+    const UltimaFieldEdit  * level         = m_edits[entry].Find (UltimaField::Id::Level);
 
 
 
     if (m_save.GetGame() == Game::Ultima4 && hitPoints != nullptr)
     {
         return (int) (hitPoints->edited / kHitsPerLevel);
+    }
+
+    if (level != nullptr)
+    {
+        return (int) level->edited;
     }
 
     return experience == nullptr ? std::nullopt : UltimaRules::GetLevel (m_save.GetGame(), experience->edited);
@@ -519,7 +531,7 @@ void UltimaEditSession::SetChoice (size_t entry, const UltimaField & field, int 
     {
         SetStatus (entry, (wchar_t) value);
     }
-    else if ((field.id == UltimaField::Id::QuestItem || field.id == UltimaField::Id::ReadiedSpell) && edit != nullptr)
+    else if ((field.id == UltimaField::Id::QuestItem || field.id == UltimaField::Id::Equipment || field.id == UltimaField::Id::ReadiedSpell) && edit != nullptr)
     {
         edit->edited = value;
     }
