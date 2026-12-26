@@ -129,13 +129,25 @@ void DriveTestFormPane::RequestRebuild()
 //
 //  DriveTestFormPane::ApplyPending
 //
+//  The control with the focus is deleted in the rebuild, so the focus moves
+//  to a new one.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DriveTestFormPane::ApplyPending()
 {
+    bool  hasFocus = m_focused >= 0;
+
+
+
     if (m_isRebuildPending && m_isVisible)
     {
         Rebuild();
+
+        if (hasFocus)
+        {
+            FocusFirstButton();
+        }
     }
 
     m_isRebuildPending = false;
@@ -321,6 +333,34 @@ void DriveTestFormPane::ClearFocus()
     if (m_focused >= 0)
     {
         FocusAt (-1);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestFormPane::FocusFirstButton
+//
+//  Focus goes to the first stop on a page with no enabled button.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestFormPane::FocusFirstButton()
+{
+    auto  found = std::find_if (m_stops.begin(), m_stops.end(), [] (IDxuiControl * stop) { return dynamic_cast<DxuiButton *> (stop) != nullptr && stop->IsEnabled(); });
+
+
+
+    if (found != m_stops.end())
+    {
+        FocusAt ((int) (found - m_stops.begin()));
+    }
+    else
+    {
+        HandleFocusEntered (true);
     }
 }
 

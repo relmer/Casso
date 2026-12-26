@@ -217,6 +217,65 @@ public:
     }
 
 
+    //  The //c's drives have no slot in the catalog, and a report with slot
+    //  zero can't be saved.
+    TEST_METHOD (TryFind_AppleIIcDrive_IsInSlot6)
+    {
+        DriveTestPagesFixture     fixture;
+        DiagnosticCatalogData     catalog = fixture.store.GetCatalog();
+        ReadTestDrives::DriveRef  drive;
+        std::string               id      = fixture.FindDriveAt (DrivePositionKind::Slot, 1);
+        ReadTestRun               run;
+        FakeRecoveryLink          link;
+        DiagnosticRun             saved;
+
+
+
+        for (Drive & each : catalog.drives)
+        {
+            if (each.id == id)
+            {
+                each.position            = {};
+                each.position.kind       = DrivePositionKind::BuiltIn;
+                each.position.controller = DriveController::Iwm;
+            }
+        }
+
+        Assert::IsTrue (ReadTestDrives::TryFind (catalog, fixture.connections, id, drive));
+        Assert::AreEqual<int> (6, drive.drive.slot);
+        Assert::IsTrue (drive.drive.controller == DriveController::Iwm);
+
+        run.SetDrive (drive.drive);
+        run.Start();
+        AssertSucceeded (run.RunTest (link));
+        Assert::IsTrue (run.Refresh());
+        AssertSucceeded (run.BuildRun (fixture.kNow, saved));
+        Assert::IsTrue (saved.reports[0].drive.controller == DriveController::Iwm);
+    }
+
+
+    TEST_METHOD (Start_WithTheKeyboard_FocusesStop)
+    {
+        ExplorerWindowPartsRig  rig;
+        FakeDriveTestHost       host;
+        ReadTestPage            page (rig.parts->context, host);
+
+
+
+        page.Create();
+        page.Open   (MakeDrive ("d1", 1, L"Built-in"));
+        page.Layout (kContent);
+        page.HandleFocusEntered (true);
+
+        page.GetRun().Start();
+        page.Refresh();
+        page.ApplyPending();
+
+        Assert::IsNotNull (page.GetFocusedControl());
+        Assert::AreEqual (std::wstring (L"Stop"), page.GetFocusedControl()->GetAccessibleName());
+    }
+
+
     TEST_METHOD (SavedRun_OpensWithThePicture)
     {
         DriveTestPagesFixture   fixture;

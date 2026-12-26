@@ -112,10 +112,11 @@ protected:
     bool                                m_isVisible = false;
 
 private:
-    void         CreatePanel ();
-    void         EndRename   (bool isCommitted);
-    int          FindStop    (const IDxuiControl * control) const;
-    static bool  IsUsable    (const IDxuiControl & control);
+    void         CreatePanel      ();
+    void         EndRename        (bool isCommitted);
+    int          FindStop         (const IDxuiControl * control) const;
+    void         FocusFirstButton ();
+    static bool  IsUsable         (const IDxuiControl & control);
 
     std::vector<IDxuiControl *>  m_stops;
     int                          m_focused          = -1;

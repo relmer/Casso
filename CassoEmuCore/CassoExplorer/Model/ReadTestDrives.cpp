@@ -15,6 +15,9 @@
 //
 //  ReadTestDrives::TryFind
 //
+//  A //c's drives have no slot in the catalog. Its firmware has them in
+//  slot 6.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool ReadTestDrives::TryFind (const DiagnosticCatalogData & catalog, const DriveTestConnections & connections, const std::string & driveId, DriveRef & outDrive)
@@ -29,11 +32,12 @@ bool ReadTestDrives::TryFind (const DiagnosticCatalogData & catalog, const Drive
 
         if (!link.empty() && drive.isDetected && DrivePageModel::IsTestable (drive.kind))
         {
-            outDrive.id           = drive.id;
-            outDrive.link         = link;
-            outDrive.drive.number = DriveTestConnections::GetDriveNumber (drive.position);
-            outDrive.drive.slot   = (Byte) drive.position.slot;
-            outDrive.drive.label  = TextEncoding::Utf8ToWide (drive.label);
+            outDrive.id               = drive.id;
+            outDrive.link             = link;
+            outDrive.drive.number     = DriveTestConnections::GetDriveNumber (drive.position);
+            outDrive.drive.slot       = drive.position.kind == DrivePositionKind::Slot ? drive.position.slot : DriveTestConnections::kDiskSlot;
+            outDrive.drive.controller = drive.position.controller;
+            outDrive.drive.label      = TextEncoding::Utf8ToWide (drive.label);
 
             isFound = true;
         }
