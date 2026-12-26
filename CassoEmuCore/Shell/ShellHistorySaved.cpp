@@ -173,6 +173,10 @@ HRESULT ShellHistory::StartFromSaved()
 
         hr = m_reverseHost->Execute (ReverseCommand::Seek, contents.resumePosition, nullptr, result);
         IGNORE_RETURN_VALUE (hr, S_OK);
+
+        //  At a launch, the machine is paused ahead of its first frame, so
+        //  nothing else draws the picture.
+        m_host.DrawFrame();
     }
 
 Error:

@@ -3,6 +3,7 @@
 #include "Core/TextEncoding.h"
 #include "EmuTests/RewoundShellRig.h"
 #include "Shell/AutoStatePolicy.h"
+#include "Shell/Components/ShellRenderer.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 using namespace RewoundShellRig;
@@ -38,6 +39,35 @@ public:
     TEST_METHOD (LeavesTheHardDiskFileWhenAStateFromThePastIsLoadedByAnotherCasso)      { CheckFileIsLeft (LoadedFrom::InAnotherCasso, Drive::HardDisk ); }
     TEST_METHOD (LeavesThe35InchFileWhenAStateFromThePastIsLoadedByAnotherCasso)        { CheckFileIsLeft (LoadedFrom::InAnotherCasso, Drive::Floppy35 ); }
     TEST_METHOD (LeavesTheWozDiskFileWhenAStateFromThePastIsLoadedByAnotherCasso)       { CheckFileIsLeft (LoadedFrom::InAnotherCasso, Drive::Woz35    ); }
+
+
+    //  At a launch, a machine saved while it was rewound pauses ahead of its
+    //  first frame, so only the start of its history draws the picture.
+    TEST_METHOD (ARewoundMachinesPictureIsDrawnWhenItsHistoryStarts)
+    {
+        Rig                      rig      (Drive::Floppy525);
+        std::vector<uint32_t>  & picture  = rig.shell->GetRenderer().GetUiFramebuffer();
+        uint64_t                 past     = 0;
+        uint64_t                 resumeAt = 0;
+        std::vector<Byte>        history;
+
+
+
+        rig.Run();
+        past = rig.GetPosition();
+        rig.Run();
+        rig.Seek (past);
+
+        AssertSucceeded (rig.GetHistory().BuildSavedHistory (history, resumeAt), L"BuildSavedHistory");
+        std::ranges::fill (picture, 0u);
+
+        rig.GetHistory().StopRecording();
+        rig.GetHistory().SetPendingHistory (std::move (history));
+        rig.GetHistory().StartRecording();
+
+        Assert::AreEqual (past, rig.GetPosition());
+        Assert::IsTrue   (std::ranges::any_of (picture, [] (uint32_t pixel) { return (pixel & 0x00FFFFFF) != 0; }), L"the picture is drawn");
+    }
 
 
     TEST_METHOD (AStateWithItsFilesContentsStaysOnTheFile)
