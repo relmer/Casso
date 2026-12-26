@@ -58,6 +58,7 @@ public:
             StockBootDisks::Which::CpamBootDisk,
             StockBootDisks::Which::SoftCardBootDisk,
             StockBootDisks::Which::SosSystemDisk,
+            StockBootDisks::Which::SosDriverDisk,
         };
 
         for (StockBootDisks::Which disk : kDisks)

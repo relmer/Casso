@@ -281,6 +281,15 @@
             ]
         },
         {
+            "id": "SosDriverDisk", "kind": "disk", "file": "Apple III SOS Drivers.dsk",
+            "size": 143360, "label": "SOS drivers", "description": "Apple /// SOS drivers, from the Washington Apple Pi library (III.SYS.02)",
+            "sha256": "db843909fbbbc73747bde5afd47cfbae80766c2e36d8881247a70a124fae677f",
+            "sources": [
+                { "label": "apple3.org", "url": "https://apple3.org/Software/wap/images/APPLE-3-WAP-sys-02b.dsk" },
+                { "label": "Internet Archive", "url": "https://web.archive.org/web/20140701224938id_/http://apple3.org/Software/wap/images/APPLE-3-WAP-sys-02b.dsk" }
+            ]
+        },
+        {
             "id": "IIgsSystemTools1", "kind": "disk", "file": "IIgs System 6.0.3 SystemTools1.po",
             "size": 819200, "label": "IIgs SystemTools1", "description": "Apple IIgs System 6.0.3 SystemTools1, with the IIgs fonts to 24 points",
             "sha256": "43e1b0fdcdde3519035df887260dffa87ea35a10815b875333827e4dffe36f83",

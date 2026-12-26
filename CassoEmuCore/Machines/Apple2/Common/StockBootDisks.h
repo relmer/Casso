@@ -45,6 +45,10 @@ public:
         SoftCardBootDisk,
         SosSystemDisk,
 
+        //  SOS driver files for the Apple ///, from Washington Apple Pi's
+        //  library. A download beside the masters, not a system to copy.
+        SosDriverDisk,
+
         //  The Sider's SiderWare disks. Not systems to copy: they are offered as
         //  downloads beside the masters.
         SiderWareInstaller,
@@ -73,6 +77,7 @@ public:
     static constexpr const wchar_t *  kpszCpamBootDiskFile    = L"CPAM 5.1 Boot Disk.dsk";
     static constexpr const wchar_t *  kpszSoftCardBootDiskFile = L"CPM 2.23 SoftCard Boot Disk.dsk";
     static constexpr const wchar_t *  kpszSosSystemDiskFile    = L"Apple III System Utilities.dsk";
+    static constexpr const wchar_t *  kpszSosDriverDiskFile    = L"Apple III SOS Drivers.dsk";
     static constexpr const wchar_t *  kpszSiderWareInstallerFile = L"SIDERWARE_INSTALLATION_UTILS.dsk";
     static constexpr const wchar_t *  kpszSiderWareDos33File     = L"SIDERWARE_SUPPORT_UTILS_FOR_DOS3.3.dsk";
     static constexpr const wchar_t *  kpszSiderWareProDosFile    = L"SIDERWARE_SUPPORT_UTILS_FOR_PRODOS.dsk";

@@ -161,10 +161,10 @@ $assets = @(
     #  A Washington Apple Pi library disk of SOS driver files. Its PROFILE10MEG
     #  is Apple's universal .PROFILE driver, version 2.00, which a 10 MB
     #  ProFile requires. The disk also has other companies' drivers, so it goes
-    #  into ThirdParty, and the emulator never downloads it.
+    #  into ThirdParty.
     @{ RepoName  = 'apple3-wap-drivers.dsk'
        RepoDir   = 'Disks/ThirdParty'
-       CacheName = $null
+       CacheName = 'Apple III SOS Drivers.dsk'
        BaseUrl   = 'https://apple3.org'
        UrlPath   = '/Software/wap/images/APPLE-3-WAP-sys-02b.dsk'
        Size      = 143360

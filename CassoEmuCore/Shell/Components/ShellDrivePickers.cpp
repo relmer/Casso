@@ -584,6 +584,14 @@ std::unique_ptr<ExplorerPickerHost> ShellDrivePickers::MakeHost (PickerRequest r
         request.createFolder = m_shell.m_windowCommandManager->GetDiskCreateFolder();
     }
 
+    //  An Apple ///'s drives list its SOS disks, and no Apple II demo disks.
+    if (request.stockDisks.empty() && m_shell.m_machine.GetApple3() != nullptr &&
+        request.receivingDrive.has_value() && request.receivingDrive->kind == ReceivingDriveKind::Floppy525)
+    {
+        request.stockDisks   = StartupDiskPicker::GetSosDisks();
+        request.onFetchStock = &StartupDiskPicker::FetchStockDisk;
+    }
+
     //  A 5.25-inch drive on a machine with a Sider also lists the SiderWare
     //  disks, which install and support the Sider.
     if (request.stockDisks.empty() && !m_shell.m_machine.GetRefs().siderCards.empty() &&

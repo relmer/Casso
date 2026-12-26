@@ -19,6 +19,7 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Machine page, serial port options | None, Loopback plug, Write output to file, Read input from file (the Super Serial Card page's strings) | approved 2026-12-23 |
 | Machine page, serial port file | File:, (none chosen), Browse... (the Super Serial Card page's strings) | approved 2026-12-23 |
 | Machine page, joystick port options | None, Player 1, Player 2 | approved 2026-12-23 |
+| Controllers page, button line label | PB3: (player 2's second button on the Apple ///, beside the existing PB0: to PB2:) | awaiting approval |
 | Machine page, Apple /// Plus checkbox | Text interlace | awaiting approval |
 | Theme page, switch bar checkbox | Show the //c and /// Plus switch bar (was "Show the //c switch bar") | awaiting approval |
 | Monitor list | Apple Monitor /// | approved 2026-11-18 |
@@ -39,6 +40,9 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Switch bar label, Apple /// Plus | interlace | awaiting approval |
 | Switch bar tip, Apple /// Plus | Text interlace switch. Pressed in selects the interlaced, 384-line picture. (new line) Out is the standard 192-line picture. | awaiting approval |
 | View menu and switch bar menu, Apple /// Plus | Hide s&witch bar, Show s&witch bar | awaiting approval |
+| Startup disk list, SOS driver disk | Apple /// SOS drivers | awaiting approval |
+| Startup disk list, SOS driver disk tip | Drivers for SOS on an Apple ///, including the ProFile driver a 10 MB drive requires. From the Washington Apple Pi library, disk III.SYS.02. | awaiting approval |
+| Keyboard map | The F12 row (Reset) is absent on the //e, //c, and //c Plus | no new text |
 | Status bar speed, 1 MHz mode | 2 MHz (1 MHz software requested); at twice the speed, 4 MHz (2 MHz software requested) | approved 2026-12-21 |
 
 ## Messages

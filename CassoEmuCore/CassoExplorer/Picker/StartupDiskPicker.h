@@ -44,6 +44,10 @@ public:
     //  machine that boots SOS, and the DOS 3.3 and ProDOS masters elsewhere.
     static std::vector<AssetBootstrap::StockBootDisk>  GetMasters (bool bootsSos);
 
+    //  The Apple /// System Utilities and SOS driver disks, for a running
+    //  Apple ///'s drive and a window for every drive.
+    static std::vector<StockDiskRow>  GetSosDisks          ();
+
     //  The SiderWare disks, which only a window for every drive lists.
     static std::vector<StockDiskRow>  GetSiderWareDisks    ();
 
@@ -67,4 +71,7 @@ public:
                          const std::string    & activeTheme,
                          bool                   bootsSos,
                          std::wstring         & outDiskPath);
+
+private:
+    static std::vector<StockDiskRow>  MakeFloppyRows (const std::vector<AssetBootstrap::StockBootDisk> & disks);
 };
