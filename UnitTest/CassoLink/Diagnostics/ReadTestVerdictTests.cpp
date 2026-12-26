@@ -1,0 +1,163 @@
+#include "Pch.h"
+
+#include "CassoLink/Diagnostics/ReadTestVerdict.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadTestVerdictTests
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (ReadTestVerdictTests)
+{
+public:
+
+    static ReadTestData  MakeData (const std::vector<std::pair<int, int>> & unreadable = {}, const std::vector<std::pair<int, int>> & weak = {})
+    {
+        ReadTestData  data;
+
+
+
+        data.status = DiagnosticStatus::Complete;
+        data.classes.fill (ReadClass::Good);
+
+        for (const auto & [track, sector] : unreadable)
+        {
+            data.classes[ReadTestData::GetIndex (track, sector)] = ReadClass::Unreadable;
+        }
+
+        for (const auto & [track, sector] : weak)
+        {
+            data.classes[ReadTestData::GetIndex (track, sector)] = ReadClass::Weak;
+        }
+
+        return data;
+    }
+
+
+    static void  AssertCompare (ReadComparison expected, const ReadTestData & first, const ReadTestData & second)
+    {
+        Assert::AreEqual<int> ((int) expected, (int) ReadTestVerdict::Compare (first, second));
+    }
+
+
+    TEST_METHOD (CleanDisk_ReadsCleanly)
+    {
+        ReadTestData  data = MakeData();
+
+
+
+        Assert::AreEqual<std::wstring> (L"This disk reads cleanly", ReadTestVerdict::GetHeading (data));
+        Assert::AreEqual<std::wstring> (L"All 560 sectors were read twice with no retries.", ReadTestVerdict::GetDetail (data));
+        Assert::IsTrue (ReadTestVerdict::GetNextStep (data).empty());
+    }
+
+
+    TEST_METHOD (UnreadableSectors_ListTheTracks)
+    {
+        ReadTestData  data = MakeData ({ { 28, 1 }, { 29, 4 }, { 30, 9 } }, { { 12, 3 } });
+
+
+
+        Assert::AreEqual<std::wstring> (L"Tracks 28 to 30 don't read fully", ReadTestVerdict::GetHeading (data));
+        Assert::IsTrue (ReadTestVerdict::GetDetail (data).starts_with (L"3 sectors are unreadable and 1 weak."));
+        Assert::IsFalse (ReadTestVerdict::GetNextStep (data).empty());
+        Assert::AreEqual<std::wstring> (L"Track 7 doesn't read fully", ReadTestVerdict::GetHeading (MakeData ({ { 7, 0 } })));
+    }
+
+
+    TEST_METHOD (WeakSectorsAlone_AreCountedApart)
+    {
+        ReadTestData  data = MakeData ({}, { { 12, 3 } });
+
+
+
+        Assert::AreEqual<std::wstring> (L"This disk reads, with weak sectors", ReadTestVerdict::GetHeading (data));
+        Assert::IsTrue (ReadTestVerdict::GetDetail (data).starts_with (L"1 sector was read only after a retry."));
+    }
+
+
+    //  The errors have no cause in any text.
+    TEST_METHOD (Text_HasNoClaimOfDamage)
+    {
+        for (const ReadTestData & data : { MakeData ({ { 28, 1 }, { 29, 4 } }), MakeData ({}, { { 3, 3 } }), MakeData() })
+        {
+            std::wstring  text = ReadTestVerdict::GetHeading (data) + ReadTestVerdict::GetDetail (data) + ReadTestVerdict::GetNextStep (data);
+
+            Assert::IsTrue (text.find (L"damage") == std::wstring::npos && text.find (L"scratch") == std::wstring::npos);
+        }
+    }
+
+
+    TEST_METHOD (GetTracksText_ListsRanges)
+    {
+        Assert::AreEqual<std::wstring> (L"Track 3",                    ReadTestVerdict::GetTracksText ({ 3 }));
+        Assert::AreEqual<std::wstring> (L"Tracks 3 and 9",             ReadTestVerdict::GetTracksText ({ 3, 9 }));
+        Assert::AreEqual<std::wstring> (L"Tracks 3, 17, and 28 to 30", ReadTestVerdict::GetTracksText ({ 3, 17, 28, 29, 30 }));
+        Assert::AreEqual<std::wstring> (L"5 tracks",                   ReadTestVerdict::GetTracksText ({ 1, 3, 5, 7, 9 }));
+    }
+
+
+    TEST_METHOD (Compare_EachVerdict)
+    {
+        ReadTestData  clean    = MakeData();
+        ReadTestData  errors   = MakeData ({ { 28, 1 }, { 29, 4 }, { 30, 9 }, { 31, 2 } });
+        ReadTestData  beside   = MakeData ({ { 28, 2 }, { 29, 4 }, { 30, 8 } }, { { 31, 2 } });
+        ReadTestData  others   = MakeData ({ { 2, 1 }, { 5, 4 }, { 9, 9 } });
+        ReadTestData  canceled = MakeData();
+
+
+
+        canceled.status = DiagnosticStatus::Canceled;
+
+        AssertCompare (ReadComparison::BothClean,    clean,  clean);
+        AssertCompare (ReadComparison::Disk,         errors, beside);
+        AssertCompare (ReadComparison::Disk,         beside, errors);
+        AssertCompare (ReadComparison::FirstDrive,   errors, clean);
+        AssertCompare (ReadComparison::SecondDrive,  clean,  errors);
+        AssertCompare (ReadComparison::Undetermined, errors, others);
+        AssertCompare (ReadComparison::Undetermined, errors, canceled);
+    }
+
+
+    TEST_METHOD (GetCommonErrors_HasBothSectorsOfAPair)
+    {
+        ReadTestData       first  = MakeData ({ { 28, 0 }, { 5, 5 } });
+        ReadTestData       second = MakeData ({ { 28, 15 } });
+        std::vector<Byte>  common = ReadTestVerdict::GetCommonErrors (first, second);
+
+
+
+        Assert::AreEqual<int> (1, common[ReadTestData::GetIndex (28, 0)]);
+        Assert::AreEqual<int> (1, common[ReadTestData::GetIndex (28, 15)]);
+        Assert::AreEqual<int> (0, common[ReadTestData::GetIndex (5, 5)]);
+        Assert::AreEqual<ptrdiff_t> (2, std::count (common.begin(), common.end(), (Byte) 1));
+    }
+
+
+    TEST_METHOD (GetSectorText_HasTheClassReadsAndFile)
+    {
+        ReadTestData  data = MakeData ({}, { { 2, 3 } });
+        size_t        at   = ReadTestData::GetIndex (2, 3);
+
+
+
+        data.failures[at]      = 2;
+        data.owners.isKnown    = true;
+        data.owners.files      = { "HELLO" };
+        data.owners.owners[at] = 0;
+
+        Assert::AreEqual<std::wstring> (L"Track 2, sector 3\nWeak, read after a retry\n2 failed reads\nHELLO", ReadTestVerdict::GetSectorText (data, 2, 3));
+    }
+};
+
+
+
+
+

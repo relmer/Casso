@@ -1,0 +1,216 @@
+#include "Pch.h"
+
+#include "../../EhmTestHelper.h"
+#include "../PlacedProgramRig.h"
+#include "CassoLink/Diagnostics/ReadTest.h"
+#include "CassoLink/LinkProgram.h"
+#include "Devices/Disk/IDiskImage.h"
+#include "Machines/Apple2/Common/Disk2Controller.h"
+#include "Machines/Apple2/Common/DriveFaultModel.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadTestMachineTests
+//
+//  The read test on the link program on an emulated //c: a clean disk, one with
+//  a bad spot, the angles between its tracks, and no writes in any of them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (ReadTestMachineTests)
+{
+public:
+
+    static constexpr int     kFirst      = 1;
+    static constexpr int     kLast       = 3;
+    static constexpr size_t  kTrackBytes = NibbleFormat::kSectorsPerTrack * NibbleFormat::kSectorByteSize;
+
+    //  The assembler's cache has the program and the modules, so no test's
+    //  time has their assembly in it.
+    TEST_CLASS_INITIALIZE (AssembleTheProgramAndModules)
+    {
+        std::vector<Byte>  bytes;
+        std::string        errors;
+
+
+
+        AssertSucceeded (LinkProgram::AssembleProgram (bytes, errors));
+        AssertSucceeded (LinkProgram::BuildDiskScanModule (bytes, LinkChip::Acia, false));
+    }
+
+
+    static std::vector<Byte>  MakeImage()
+    {
+        std::vector<Byte>  image (NibbleFormat::kImageByteSize, 0);
+
+
+
+        for (size_t at = 0; at < image.size(); at++)
+        {
+            image[at] = (Byte) (at * 7 + at / 256);
+        }
+
+        return image;
+    }
+
+
+    //  A sector's address field as bits, one to a byte.
+    static std::vector<uint8_t>  MakeAddressBits (int track, int sector)
+    {
+        static constexpr Byte  kVolume = 254;
+
+        std::vector<Byte>     bytes    = { 0xD5, 0xAA, 0x96 };
+        const Byte            fields[] = { kVolume, (Byte) track, (Byte) sector, (Byte) (kVolume ^ track ^ sector) };
+        std::vector<uint8_t>  bits;
+
+
+
+        for (Byte each : fields)
+        {
+            bytes.push_back ((Byte) ((each >> 1) | 0xAA));
+            bytes.push_back ((Byte) (each | 0xAA));
+        }
+
+        for (Byte each : bytes)
+        {
+            for (int bit = 7; bit >= 0; bit--)
+            {
+                bits.push_back ((uint8_t) ((each >> bit) & 1));
+            }
+        }
+
+        return bits;
+    }
+
+
+    //  Where a track's sector 0 is on the disk, as a fraction of a turn.
+    static double  GetTurnOfSector0 (ProgramRig & rig, int track)
+    {
+        std::vector<uint8_t>  bits  = PlacedProgramRig::GetTrackBits (rig, track * 4);
+        ptrdiff_t             place = PlacedProgramRig::FindBits (MakeAddressBits (track, 0), bits);
+
+
+
+        Assert::IsTrue (place >= 0, L"the track has sector 0");
+
+        return (double) place / (double) bits.size();
+    }
+
+
+    static void  RunTest (PlacedProgramRig & rig, ReadTest & test, const DriveFaultModel & faults)
+    {
+        ReadTest::Options  options;
+        std::vector<Byte>  before  = rig.Sectors();
+        std::vector<Byte>  after;
+        Byte               id      = 0;
+        Byte               version = 0;
+
+
+
+        options.firstTrack = kFirst;
+        options.lastTrack  = kLast;
+
+        AssertSucceeded (rig.host->QueryModule (id, version));
+        rig.SetDriveRunning();
+        rig.machine.GetRefs().diskController->SetDriveFaults (0, faults);
+
+        AssertSucceeded (test.Run (*rig.host, options));
+        Assert::AreEqual<int> ((int) DiagnosticStatus::Complete, (int) test.GetData().status);
+
+        after = rig.Sectors();
+        Assert::IsTrue (before == after, L"the disk's sectors are the same");
+        Assert::IsFalse (rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0)->IsDirty(), L"the disk has no writes");
+    }
+
+
+    TEST_METHOD (CleanDisk_ReadsCleanly_AndTheImageIsTheDisk)
+    {
+        std::vector<Byte>    original = MakeImage();
+        PlacedProgramRig     rig (original);
+        ReadTest             test;
+        std::vector<Byte>    image;
+        std::vector<size_t>  missing;
+
+
+
+        RunTest (rig, test, DriveFaultModel());
+
+        Assert::AreEqual ((kLast - kFirst + 1) * 16, test.GetData().GetCounts().good);
+        Assert::IsFalse  (test.GetData().GetCounts().HasError());
+
+        AssertSucceeded (test.BuildImage (DiskFormat::Dsk, image, missing));
+        Assert::IsTrue (std::equal (original.begin() + kFirst * kTrackBytes, original.begin() + (kLast + 1) * kTrackBytes, image.begin() + kFirst * kTrackBytes));
+    }
+
+
+    //  The angle of each track from the one before is the one its bits have in
+    //  the image, within a twentieth of a sector.
+    TEST_METHOD (TrackAngles_AreTheOnesInTheImage)
+    {
+        static constexpr double  kTolerance = 0.05 / 16.0;
+
+        PlacedProgramRig  rig (MakeImage());
+        ReadTest          test;
+        ReadTestData      data;
+
+
+
+        RunTest (rig, test, DriveFaultModel());
+        data = test.GetData();
+
+        Assert::IsFalse (data.angles[kFirst].IsTimed(), L"no track is read before the first");
+
+        for (int track = kFirst + 1; track <= kLast; track++)
+        {
+            const TrackAngle  & angle = data.angles[(size_t) track];
+            double              real  = GetTurnOfSector0 (rig, track) - GetTurnOfSector0 (rig, track - 1);
+
+            Assert::IsTrue (angle.IsTimed());
+            Assert::AreEqual (0.0, TrackAngles::GetDifference (real, TrackAngles::GetTurnBetween (angle)), kTolerance,
+                              std::format (L"track {}: sector {} to {}, {} nibbles, real {}", track, angle.fromSector, angle.toSector, angle.nibbles, real).c_str());
+        }
+    }
+
+
+    //  A stretch of one track that reads as noise. It is the only place with
+    //  unreadable sectors.
+    TEST_METHOD (BadSpot_IsFound_AndNoOtherSector)
+    {
+        static constexpr int     kTrack    = 2;
+        static constexpr size_t  kStartBit = 12000;
+        static constexpr size_t  kBitCount = 300;
+
+        PlacedProgramRig  rig (MakeImage());
+        ReadTest          test;
+        DriveFaultModel   faults;
+        ReadTestData      data;
+        int               onTrack = 0;
+
+
+
+        faults.AddBadSpot ({ kTrack * 4, kStartBit, kBitCount });
+
+        RunTest (rig, test, faults);
+        data = test.GetData();
+
+        for (int sector = 0; sector < 16; sector++)
+        {
+            onTrack += data.GetClass (kTrack, sector) == ReadClass::Unreadable ? 1 : 0;
+        }
+
+        Assert::IsTrue   (onTrack >= 1 && onTrack <= 2, std::format (L"{} sectors", onTrack).c_str());
+        Assert::AreEqual (onTrack, data.GetCounts().unreadable, L"every error is on the track with the spot");
+        Assert::AreEqual (0,       data.GetCounts().weak);
+    }
+};
+
+
+
+
+

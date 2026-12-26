@@ -1,7 +1,6 @@
 #include "Pch.h"
 
 #include "CassoLink/Diagnostics/DiskRecoveryScan.h"
-#include "CassoLink/CassoLinkCodec.h"
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/Diagnostics/IDiskRecoveryLink.h"
 #include "Config/IFileSystem.h"
@@ -156,168 +155,29 @@ Error:
 //
 //  DiskRecoveryScan::ReadSectors
 //
-//  One CMDDSREAD. A stop is sent to the Apple from a reply, on this thread,
-//  while the module is running, so no other thread sends Cancel to an Apple
-//  that has gone on to its next request.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT DiskRecoveryScan::ReadSectors (Context & context, int firstTrack, int lastTrack, int retries)
 {
-    HRESULT          hr        = S_OK;
-    const Byte       request[] = { context.options.drive, (Byte) firstTrack, (Byte) lastTrack, (Byte) retries };
-    CassoLinkStatus  status;
-    bool             isStopped = false;
+    HRESULT                    hr      = S_OK;
+    DiskSectorReader::Request  request { context.options.drive, firstTrack, lastTrack, retries };
+    DiskSectorReader::Outcome  outcome;
 
 
 
-    context.pages.clear();
-    context.hrReply = S_OK;
+    hr = DiskSectorReader::Read (context.link, request, [this]() { return m_isStopRequested.load(); }, nullptr,
+                                 [this, &context] (const DiskSectorReader::TrackRead & read) { AddTrack (context, read); }, outcome);
 
-    hr = context.link.ReadDiskSectors (request, [this, &context] (const CassoLinkPacket & packet)
-    {
-        if (SUCCEEDED (context.hrReply))
-        {
-            context.hrReply = AddReply (context, packet);
-        }
-
-        if (packet.command == CassoLinkCodec::kDiskScanTrack && !context.isCanceled && (m_isStopRequested || FAILED (context.hrReply)))
-        {
-            HRESULT  hrCancel = context.link.CancelDiskRead();
-
-            context.isCanceled = true;
-            context.hrReply    = SUCCEEDED (context.hrReply) ? hrCancel : context.hrReply;
-        }
-    }, status);
-
-    //  A stop between the request and the Apple's start is canceled by the
-    //  host, before anything was read.
-    isStopped          = m_isStopRequested;
-    context.isCanceled = context.isCanceled || isStopped;
-    BAIL_OUT_IF (isStopped && hr == HRESULT_FROM_WIN32 (ERROR_CANCELLED), S_OK);
+    context.isCanceled = context.isCanceled || outcome.isCanceled;
     CHR (hr);
 
-    hr = context.hrReply;
-    CHR (hr);
-
-    hr = SetStatusOnError (status);
-    CHR (hr);
-
-Error:
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DiskRecoveryScan::SetStatusOnError
-//
-//  No nibble from the drive is no disk. ERROR_READ_FAULT for an error that
-//  is neither that nor a missing drive.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT DiskRecoveryScan::SetStatusOnError (const CassoLinkStatus & status)
-{
-    HRESULT  hr       = S_OK;
-    bool     isNoDisk = status.error == CassoLinkHost::kErrorNotFound;
-    bool     isNoUnit = status.error == CassoLinkHost::kErrorDrive;
-    bool     isClean  = status.error == CassoLinkHost::kErrorNone;
-
-
-
-    if (isNoDisk)
+    if (outcome.status != DiagnosticStatus::Running)
     {
-        SetStatus (DiagnosticStatus::NoDisk);
-    }
-    else if (isNoUnit)
-    {
-        SetStatus (DiagnosticStatus::NoDrive);
-    }
-
-    CBREx (isClean || isNoDisk || isNoUnit, HRESULT_FROM_WIN32 (ERROR_READ_FAULT));
-
-Error:
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DiskRecoveryScan::AddReply
-//
-//  A page that fails its CRC is dropped, so its sector is one that was not
-//  read, and is captured.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT DiskRecoveryScan::AddReply (Context & context, const CassoLinkPacket & packet)
-{
-    HRESULT  hr      = S_OK;
-    bool     isPage  = packet.command == CassoLinkCodec::kDriveTestPage;
-    bool     isTrack = packet.command == CassoLinkCodec::kDiskScanTrack;
-    Page     page;
-
-
-
-    CBREx (isPage || isTrack, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
-
-    if (isTrack)
-    {
-        hr = AddTrack (context, packet.payload);
-        CHR (hr);
-    }
-    else if (TryDecodePage (packet.payload, page))
-    {
-        context.pages.push_back (page);
+        SetStatus (outcome.status);
     }
 
 Error:
     return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DiskRecoveryScan::TryDecodePage
-//
-//  The sequence number, 256 bytes, and their CRC, low byte first. The
-//  sequence number's high four bits are the track's low four.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool DiskRecoveryScan::TryDecodePage (std::span<const Byte> payload, Page & outPage)
-{
-    std::span<const Byte>  bytes;
-    Word                   crc    = 0;
-    bool                   isGood = payload.size() == 1 + kPageSize + kCrcBytes;
-
-
-
-    if (isGood)
-    {
-        bytes  = payload.subspan (1, kPageSize);
-        crc    = (Word) (payload[1 + kPageSize] | (payload[2 + kPageSize] << 8));
-        isGood = CassoLinkCodec::ComputeCrc (bytes) == crc;
-    }
-
-    if (isGood)
-    {
-        outPage.trackBits = payload[0] >> kTrackBits;
-        outPage.sector    = payload[0] & kNibbleMask;
-        std::copy (bytes.begin(), bytes.end(), outPage.data.begin());
-    }
-
-    return isGood;
 }
 
 
@@ -328,70 +188,48 @@ bool DiskRecoveryScan::TryDecodePage (std::span<const Byte> payload, Page & outP
 //
 //  DiskRecoveryScan::AddTrack
 //
-//  One read of a track, with the pages that arrived ahead of it. The first
-//  pass is done with the last track of the first CMDDSREAD's first pass.
+//  One read of a track, with its pages. A sector whose page was dropped is one
+//  that was not read, and is captured. The first pass is done with the last
+//  track of the first CMDDSREAD's first pass.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT DiskRecoveryScan::AddTrack (Context & context, std::span<const Byte> payload)
+void DiskRecoveryScan::AddTrack (Context & context, const DiskSectorReader::TrackRead & read)
 {
-    HRESULT  hr      = S_OK;
-    bool     isWhole = payload.size() == kTrackPayloadSize;
-    bool     isKnown = false;
-    int      track   = 0;
-    Byte     retry   = 0;
-
-
-
-    CBREx (isWhole, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
-
-    track   = payload[0];
-    retry   = payload[1 + kSectorsPerTrack];
-    isKnown = track >= context.options.firstTrack && track <= context.options.lastTrack;
-    CBREx (isKnown, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
-
     if (context.phase != RecoveryPhase::Confirming)
     {
-        context.phase = retry == 0 ? RecoveryPhase::ReadingOnce : RecoveryPhase::Rereading;
+        context.phase = read.retry == 0 ? RecoveryPhase::ReadingOnce : RecoveryPhase::Rereading;
     }
 
-    for (const Page & page : context.pages)
+    for (const DiskSectorReader::Page & page : read.pages)
     {
-        if (page.trackBits == (track & kNibbleMask))
-        {
-            m_evidence[GetIndex (track, page.sector)].AddRead (page.data);
-        }
+        m_evidence[GetIndex (read.track, page.sector)].AddRead (page.data);
     }
-
-    context.pages.clear();
 
     if (context.phase != RecoveryPhase::Confirming)
     {
         std::lock_guard<std::mutex>  lock (m_lock);
-        size_t                       row = (size_t) track * kRowSize;
+        size_t                       row = (size_t) read.track * kRowSize;
 
         for (size_t sector = 0; sector < (size_t) kSectorsPerTrack; sector++)
         {
-            bool  isRetried = retry > 0 && m_rows[row + sector] != kResultRead;
+            bool  isRetried = read.retry > 0 && m_rows[row + sector] != kResultRead;
 
-            m_rows[row + kSectorsPerTrack + sector] = isRetried ? retry : m_rows[row + kSectorsPerTrack + sector];
-            m_rows[row + sector]                    = payload[1 + sector];
+            m_rows[row + kSectorsPerTrack + sector] = isRetried ? (Byte) read.retry : m_rows[row + kSectorsPerTrack + sector];
+            m_rows[row + sector]                    = read.results[sector];
         }
     }
 
-    ClassifyTrack (context, track);
+    ClassifyTrack (context, read.track);
 
-    if (track == context.options.lastTrack && retry == 0)
+    if (read.track == context.options.lastTrack && read.retry == 0)
     {
         std::lock_guard<std::mutex>  lock (m_lock);
 
         m_isFirstPassDone = true;
     }
 
-    ReportProgress (context, track, retry, 0);
-
-Error:
-    return hr;
+    ReportProgress (context, read.track, read.retry, 0);
 }
 
 
@@ -504,6 +342,7 @@ HRESULT DiskRecoveryScan::CaptureTrack (Context & context, int track)
     size_t             turn       = 0;
     bool               isSettled  = false;
     bool               isNoDisk   = false;
+    DiagnosticStatus   found      = DiagnosticStatus::Running;
     std::vector<Byte>  bytes;
     CassoLinkStatus    status;
 
@@ -522,10 +361,12 @@ HRESULT DiskRecoveryScan::CaptureTrack (Context & context, int track)
             hr = context.link.CaptureDiskTrack (context.options.drive, (Byte) position, captures == 0, bytes, status);
             CHR (hr);
 
-            hr = SetStatusOnError (status);
+            hr = DiskSectorReader::GetStatus (status, found);
             CHR (hr);
 
-            isNoDisk = GetStatus() != DiagnosticStatus::Running;
+            SetStatus (found);
+
+            isNoDisk = found != DiagnosticStatus::Running;
             BAIL_OUT_IF (isNoDisk, S_OK);
 
             AddCapture (track, captures, bytes);

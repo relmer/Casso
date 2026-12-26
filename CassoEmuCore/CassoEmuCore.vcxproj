@@ -316,6 +316,13 @@
     <ClCompile Include="CassoLink\Diagnostics\DiskCheck.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DiskCheckGate.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DiskRecoveryScan.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\AffectedFiles.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\DiskSectorReader.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\ErrorPattern.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\ReadTest.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\ReadTestData.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\ReadTestVerdict.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\TrackAngles.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\SectorRecovery.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DriveSpeedTest.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DiskDiagnosis.cpp" />
@@ -2613,6 +2620,13 @@
     <ClInclude Include="CassoLink\Diagnostics\DiskCheck.h" />
     <ClInclude Include="CassoLink\Diagnostics\DiskCheckGate.h" />
     <ClInclude Include="CassoLink\Diagnostics\DiskRecoveryScan.h" />
+    <ClInclude Include="CassoLink\Diagnostics\AffectedFiles.h" />
+    <ClInclude Include="CassoLink\Diagnostics\DiskSectorReader.h" />
+    <ClInclude Include="CassoLink\Diagnostics\ErrorPattern.h" />
+    <ClInclude Include="CassoLink\Diagnostics\ReadTest.h" />
+    <ClInclude Include="CassoLink\Diagnostics\ReadTestData.h" />
+    <ClInclude Include="CassoLink\Diagnostics\ReadTestVerdict.h" />
+    <ClInclude Include="CassoLink\Diagnostics\TrackAngles.h" />
     <ClInclude Include="CassoLink\Diagnostics\IDiskCheckLink.h" />
     <ClInclude Include="CassoLink\Diagnostics\IDiskRecoveryLink.h" />
     <ClInclude Include="CassoLink\Diagnostics\SectorRecovery.h" />

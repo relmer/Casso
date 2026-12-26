@@ -3,13 +3,13 @@
 #include "Pch.h"
 
 #include "CassoLink/Diagnostics/DiagnosticReport.h"
+#include "CassoLink/Diagnostics/DiskSectorReader.h"
 #include "CassoLink/Diagnostics/IAppleDiagnostic.h"
 #include "CassoLink/Diagnostics/SectorRecovery.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 
 class IDiskRecoveryLink;
 class IFileSystem;
-struct CassoLinkPacket;
 struct CassoLinkStatus;
 enum class DiskFormat;
 
@@ -160,12 +160,9 @@ public:
     //  revolutions of a track.
     static constexpr int     kRevolutionsPerCapture = 2;
 
-    //  CMDDSTRACK's payload: the track, its 16 results, and the retry.
-    static constexpr size_t  kTrackPayloadSize     = 1 + kSectorsPerTrack + 1;
-
     //  A sector's results in CMDDSTRACK and the results area.
-    static constexpr Byte    kResultRead           = 0;
-    static constexpr Byte    kResultNotRead        = 0xFF;
+    static constexpr Byte    kResultRead           = DiskSectorReader::kResultRead;
+    static constexpr Byte    kResultNotRead        = DiskSectorReader::kResultNotRead;
 
     static constexpr size_t  kResultsHeaderSize    = 8;
     static constexpr size_t  kRowSize              = 2 * kSectorsPerTrack;
@@ -218,22 +215,9 @@ private:
     static constexpr size_t  kOffsetDone        = 6;
     static constexpr int     kPositionsPerTrack = 4;
     static constexpr int     kLastPosition      = kTrackCount * kPositionsPerTrack - 1;
-    static constexpr int     kTrackBits         = 4;
-    static constexpr Byte    kNibbleMask        = 0x0F;
-    static constexpr size_t  kPageSize          = 256;
-    static constexpr size_t  kCrcBytes          = 2;
 
     //  The positions a track is captured at, in turn, from its center.
     static constexpr std::array<int, 3>  kCaptureOffsets = { 0, -1, 1 };
-
-    //  A sector's data that arrived ahead of its track's CMDDSTRACK. trackBits
-    //  is the low four bits of its track.
-    struct Page
-    {
-        int                         trackBits = 0;
-        int                         sector    = 0;
-        SectorRecovery::SectorData  data      = {};
-    };
 
     //  One Run's link, options and callbacks, and the state of its reads.
     struct Context
@@ -243,21 +227,17 @@ private:
         const SectorFn             & onSector;
         const ProgressFn           & onProgress;
         RecoveryPhase                phase          = RecoveryPhase::ReadingOnce;
-        std::vector<Page>            pages;
         bool                         isCanceled     = false;
-        HRESULT                      hrReply        = S_OK;
     };
 
     static size_t   GetIndex      (int track, int sector) { return (size_t) track * kSectorsPerTrack + (size_t) sector; }
-    static bool     TryDecodePage (std::span<const Byte> payload, Page & outPage);
     static bool     IsSettled     (SectorClass sectorClass, bool isConfirming);
     static void     AddCount      (SectorClass sectorClass, RecoveryCounts & ioCounts);
     static HRESULT  CheckOptions  (const RecoveryScanOptions & options);
 
     HRESULT  RunPhases        (Context & context);
     HRESULT  ReadSectors      (Context & context, int firstTrack, int lastTrack, int retries);
-    HRESULT  AddReply         (Context & context, const CassoLinkPacket & packet);
-    HRESULT  AddTrack         (Context & context, std::span<const Byte> payload);
+    void     AddTrack         (Context & context, const DiskSectorReader::TrackRead & read);
     HRESULT  ConfirmSectors   (Context & context);
     HRESULT  CaptureTracks    (Context & context);
     HRESULT  CaptureTrack     (Context & context, int track);
@@ -266,7 +246,6 @@ private:
     void     SetSector        (Context & context, const RecoveredSector & sector);
     bool     IsTrackSettled   (const Context & context, int track) const;
     bool     HasClass         (int track, SectorClass sectorClass) const;
-    HRESULT  SetStatusOnError (const CassoLinkStatus & status);
     void     SetStatus        (DiagnosticStatus status);
     void     ReportProgress   (const Context & context, int track, int retry, int revolutions) const;
 

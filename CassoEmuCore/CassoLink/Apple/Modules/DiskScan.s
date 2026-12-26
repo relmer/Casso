@@ -26,13 +26,15 @@ DSNOADDR   = 1                  ; no address field,
 DSBADADDR  = 2                  ; only address fields with a bad checksum,
 DSBADDATA  = 3                  ; no data field, or one that doesn't decode
 DSUNREAD   = $FF                ; and not read yet
-DSREPLY    = 18                 ; CMDDSTRACK's payload: the track, 16 results and the retry
+DSREPLY    = 22                 ; CMDDSTRACK's payload: the track, 16 results, the retry and the angle
+DSANGLIM   = 25                 ; dsfield's nibbles, in 256s: 6,400, about a revolution
+DSNOANG    = $FF                ; an angle's first sector when the angle wasn't timed
 
 ; Zero page the program doesn't use, besides DiagCommon.s's.
 dsrow    = $52                  ; and $53: a track's row
 
         .org $5000
-        .byte 'C', 'M', 8, 4    ; disk scan, version 4
+        .byte 'C', 'M', 8, 5    ; disk scan, version 5
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
@@ -61,8 +63,9 @@ dsrow    = $52                  ; and $53: a track's row
 ;
 ; After each read of a track: a CMDDTPAGE for each sector sent, its sequence
 ; number the track's low four bits times 16 plus the address field's sector,
-; then CMDDSTRACK, DSREPLY bytes: the track, its 16 results so far, and the
-; retry, 0 for the first pass. The pages are first, as a sector's result is known only
+; then CMDDSTRACK, DSREPLY bytes: the track, its 16 results so far, the
+; retry, 0 for the first pass, and the angle from the track before it, 4 bytes
+; (dsangle). The pages are first, as a sector's result is known only
 ; once it is decoded, which takes about as long as sending it.
 ;
 ; The results area has a row of DSROWLEN bytes for each track, from track 0:
@@ -72,8 +75,8 @@ dsrow    = $52                  ; and $53: a track's row
 ;
 ; The arm goes to the first track, and to each track of the second pass,
 ; with the program's seek, which checks the track against an address field.
-; The first pass steps to the rest with seekto alone, which doesn't spend
-; revolutions on a track with no address fields. Cancel is taken after each
+; The first pass steps to the rest with dsangle, which uses seekto alone, so
+; a track with no address fields takes one revolution at most. Cancel is taken after each
 ; read of a track.
 ;
 ; The scan ends with status 4 when the drive doesn't return a nibble at the
@@ -93,6 +96,8 @@ dslastok: sta dslast
         sta dstries
         lda #0
         sta dsseen
+        lda #DSNOANG
+        sta dsang
         lda #DSREADID
         jsr dtbegin
         jsr dsclear
@@ -123,10 +128,7 @@ dsread1: lda #0
         lda vtrack
         cmp dslast
         bcs dspass2
-        inc vtrack
-        lda vtrack
-        sta p_track
-        jsr p_seekto
+        jsr dsangle
         jmp dsread1
 dscancel: lda #DTCANCELED
         jmp dtend
@@ -223,9 +225,119 @@ dscopy: lda (dsrow),y
         sta dtpkt
         lda dstry
         sta dtpkt+17
+        ldx #3
+dsangcp: lda dsang,x
+        sta dtpkt+18,x
+        dex
+        bpl dsangcp
+        lda #DSNOANG
+        sta dsang               ; the angle is sent once
         lda #CMDDSTRACK
         ldx #DSREPLY
         jmp dtsend
+
+; dsangle: the arm from track vtrack to the next, vtrack with it, and the
+; angle between the two tracks timed on the way. With interrupts off, the
+; next address field with a good checksum is read, the arm is stepped, which
+; takes the same time for every track, and the nibbles counted up to the end
+; of the first address field with a good checksum on the new track. The time
+; between the two fields is the step's plus 32 cycles a nibble, from which
+; the PC computes the angle between the two sectors.
+;
+; dsang has the sector on the old track, or DSNOANG when either field wasn't
+; found in about a revolution, then the sector on the new track, and the
+; count, low byte first.
+dsangle: php
+        sei
+        jsr dsfield
+        ldy vaddr+2
+        bcc dsaold
+        ldy #DSNOANG
+dsaold: sty dsang
+        inc vtrack
+        lda vtrack
+        sta p_track
+        jsr p_seekto
+        lda dsang
+        cmp #DSNOANG
+        beq dsadone
+        jsr dsfield
+        bcs dsalost
+        lda vaddr+2
+        sta dsang+1
+        lda vtmp2
+        sta dsang+2
+        lda vrh
+        sta dsang+3
+dsadone: plp
+        rts
+dsalost: lda #DSNOANG
+        sta dsang
+        plp
+        rts
+
+; dsfield: the next address field of track vtrack with a good checksum and
+; a sector below 16, in vaddr, with the nibbles read up to its last one in
+; vtmp2 and vrh, low byte first. C is set when no field is in DSANGLIM * 256
+; nibbles, or no nibble from the drive.
+dsfield: lda #0
+        sta vtmp2
+        sta vrh
+        ldx p_diskx
+        jsr dsany
+        bcc dsfc
+        rts
+dsfscan: lda p_Q6L,x
+        bpl dsfscan
+dsfc:   inc vtmp2
+        bne dsfcmp
+        inc vrh
+        ldy vrh
+        cpy #DSANGLIM
+        bcs dsfnone
+dsfcmp: cmp #$D5
+        bne dsfscan
+dsf2:   lda p_Q6L,x
+        bpl dsf2
+        cmp #$AA
+        bne dsfc
+dsf3:   lda p_Q6L,x
+        bpl dsf3
+        cmp #$96
+        bne dsfc
+        ldy #0
+dsf4:   lda p_Q6L,x             ; volume, track, sector and checksum, 4 and 4
+        bpl dsf4
+        sec
+        rol a
+        sta vtmp
+dsf5:   lda p_Q6L,x
+        bpl dsf5
+        and vtmp
+        sta vaddr,y
+        iny
+        cpy #4
+        bne dsf4
+        clc
+        lda vtmp2
+        adc #10                 ; the field's nibbles after the D5
+        sta vtmp2
+        bcc dsfsum
+        inc vrh
+dsfsum: lda vaddr
+        eor vaddr+1
+        eor vaddr+2
+        eor vaddr+3
+        bne dsfscan
+        lda vaddr+1
+        cmp vtrack
+        bne dsfscan
+        lda vaddr+2
+        cmp #16
+        bcs dsfscan
+        rts
+dsfnone: sec
+        rts
 
 ; vread's states as results: 0 no address field, 1 only address fields with
 ; a bad checksum, 2 a data field read, which dstrack decodes, and 3 no data
@@ -292,6 +404,7 @@ dsfrom:  .byte 0                ; dsread: the first track
 dslast:  .byte 0                ; and the last
 dstries: .byte 0                ; and the most retries of a track
 dstry:   .byte 0                ; dstrack: the retry, 0 in the first pass
+dsang:   .ds 4                  ; dsangle: the angle, for the next CMDDSTRACK
 dsseen:  .byte 0                ; and not 0 once a track has had an address field
 
 ; The results area, at a page's start, so each page packet is one page.

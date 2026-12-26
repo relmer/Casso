@@ -265,7 +265,8 @@ public:
     //  disk scan module's (DiskScan.s): kDiskScanRead has the drive, the
     //  first and last track, and the retries. A read of a track is a
     //  kDriveTestPage for each sector sent, then kDiskScanTrack: the track,
-    //  its 16 results, and the retry.
+    //  its 16 results, the retry, and the angle from the track before
+    //  (TrackAngle).
     static constexpr Byte    kStepTestStep           = 0x89;
     static constexpr Byte    kStepTestStepReading    = 0x8A;
     static constexpr Byte    kStepTestAlign          = 0x8B;

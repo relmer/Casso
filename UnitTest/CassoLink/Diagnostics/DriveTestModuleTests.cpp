@@ -258,9 +258,10 @@ public:
             }
 
             Assert::AreEqual<int> (CassoLinkCodec::kDiskScanTrack, replies[at].command);
-            Assert::AreEqual<size_t> (18, replies[at].payload.size());
+            Assert::AreEqual<size_t> (22, replies[at].payload.size());
             Assert::AreEqual<int> (track, replies[at].payload[0]);
-            Assert::IsTrue (std::all_of (replies[at].payload.begin() + 1, replies[at].payload.end(), [] (Byte each) { return each == 0; }), L"16 results of 0, in the first pass");
+            Assert::IsTrue (std::all_of (replies[at].payload.begin() + 1, replies[at].payload.begin() + 18, [] (Byte each) { return each == 0; }), L"16 results of 0, in the first pass");
+            Assert::AreEqual<bool> (track == kFirst, replies[at].payload[18] == kNotRead, L"the angle is timed from the first track to the second");
             at++;
 
             Assert::IsTrue (std::all_of (results.begin() + kHeaderSize + track * kRowSize, results.begin() + kHeaderSize + (track + 1) * kRowSize, [] (Byte each) { return each == 0; }), L"the track's row");

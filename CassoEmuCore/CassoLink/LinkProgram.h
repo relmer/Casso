@@ -176,7 +176,7 @@ public:
     static constexpr Byte    kStepTestModuleId       = 7;
     static constexpr Byte    kStepTestModuleVersion  = 3;
     static constexpr Byte    kDiskScanModuleId       = 8;
-    static constexpr Byte    kDiskScanModuleVersion  = 4;
+    static constexpr Byte    kDiskScanModuleVersion  = 5;
 
     //  The capture module's id and version in its header (Capture.s), which
     //  selects how the PC decodes its marks. The build for a language card
