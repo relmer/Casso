@@ -42,6 +42,31 @@ private:
 };
 
 
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ThreadOwnershipLink
+//
+//  The token an object checks: one made with the object, until Set points it
+//  at another object's, so both move between threads together. Set runs on
+//  the thread that has both tokens.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class ThreadOwnershipLink
+{
+public:
+    void                     Set (const ThreadOwnership & ownership);
+    const ThreadOwnership &  Get () const { return *m_ownership; }
+
+private:
+    ThreadOwnership          m_default;
+    const ThreadOwnership *  m_ownership = &m_default;
+};
+
+
 #if defined(DBG) || defined(DEBUG) || defined(_DEBUG)
     #define ASSERT_THREAD_OWNERSHIP(__ownership)                                \
         {                                                                       \

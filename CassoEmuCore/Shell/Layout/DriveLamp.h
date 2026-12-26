@@ -19,6 +19,9 @@
 class DriveLamp
 {
 public:
+    //  The lamp is lit for a tenth of a second.
+    static constexpr uint32_t  kWindowsPerSecond = 10;
+
     static bool  IsLit (uint64_t lastActivityCycle, uint64_t nowCycle, uint64_t windowCycles)
     {
         return lastActivityCycle != 0 && nowCycle >= lastActivityCycle && nowCycle - lastActivityCycle < windowCycles;

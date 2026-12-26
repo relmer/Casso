@@ -6,6 +6,11 @@
 #include "EmuTests/FakeDiskFileIo.h"
 #include "EmuTests/OwnerThreadStandIn.h"
 #include "EmuTests/TestMachine.h"
+#include "Devices/BlockDevice/AppleScsiCard.h"
+#include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Devices/BlockDevice/HardDiskStatus.h"
+#include "Devices/BlockDevice/ProFileCard.h"
+#include "Devices/BlockDevice/SiderCard.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "Devices/Disk/MountDiagnosis.h"
 #include "Devices/Floppy35/Floppy35Status.h"
@@ -227,6 +232,60 @@ public:
             ExpectedEhmAssert  expect;
 
             machine.GetStorage().SampleFloppies35 (sample);
+        }
+
+        hr = standIn.GiveBack();
+        AssertSucceeded (hr, L"GiveBack");
+    }
+
+
+    //  The same for a hard disk, whose card checks the store's token.
+    TEST_METHOD (AHardDiskIsFoundOnlyOnTheStoresOwner)
+    {
+        FakeDiskFileIo          io;
+        TestMachine::BlockCard  scsi    { .slot = 7, .device = kpszAppleScsiCardDevice, .ports = std::vector<PortConfig> (1) };
+        TestMachine::BlockCard  proFile { .slot = 5, .device = kpszProFileCardDevice,   .ports = std::vector<PortConfig> (1) };
+        TestMachine::BlockCard  sider   { .slot = 2, .device = kpszSiderCardDevice,     .ports = std::vector<PortConfig> (1) };
+        OwnerThreadStandIn      standIn;
+        HardDiskSample          sample;
+        HRESULT                 hr      = S_OK;
+
+
+
+        scsi.ports[0].device    = kpszHd20scDevice;
+        proFile.ports[0].device = kpszProFile5Device;
+        sider.ports[0].device   = kpszSider20Device;
+
+        TestMachine                machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { scsi, proFile, sider }, io);
+        MachineRefs              & refs    = machine.GetRefs();
+        const std::vector<EntryPoint>  rows =
+        {
+            { L"AppleScsiCard::GetTarget",     [&refs] { (void) refs.scsiCards.at (0)->GetTarget (0); } },
+            { L"AppleScsiCard::GetModelLabel", [&refs] { (void) refs.scsiCards.at (0)->GetModelLabel(); } },
+            { L"ProFileCard::GetDrive",        [&refs] { (void) refs.proFileCards.at (0)->GetDrive(); } },
+            { L"SiderCard::GetDrive",          [&refs] { (void) refs.siderCards.at (0)->GetDrive(); } },
+        };
+
+        for (const EntryPoint & row : rows)
+        {
+            row.call();
+        }
+
+        hr = standIn.Take (machine.GetDiskStore().GetThreadOwnership());
+        AssertSucceeded (hr, L"Take");
+
+        for (const EntryPoint & row : rows)
+        {
+            ExpectedEhmAssert  expect;
+
+            row.call();
+            expect.RequireCount (1);
+        }
+
+        {
+            ExpectedEhmAssert  expect;
+
+            machine.GetStorage().SampleHardDisks (sample);
         }
 
         hr = standIn.GiveBack();

@@ -8,6 +8,7 @@
 #include "Devices/BlockDevice/AppleScsiCard.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
+#include "Devices/BlockDevice/HardDiskStatus.h"
 #include "Devices/BlockDevice/ProFileCard.h"
 #include "Devices/BlockDevice/SiderCard.h"
 #include "Devices/BlockDevice/ScsiHardDisk.h"
@@ -37,6 +38,7 @@
 #include "Machines/Apple2/Common/ThirteenSectorCodec.h"
 #include "Seams/Win32DiskFileIo.h"
 #include "Shell/DiskManager.h"
+#include "Shell/Layout/DriveLamp.h"
 #include "Shell/MachineParts.h"
 #include "Shell/SavedImageLoader.h"
 #include "Shell/StorageCardWiring.h"
@@ -271,6 +273,76 @@ void MachineStorage::SampleFloppies35 (Floppy35Sample & outSample) const
 
                 outSample.activity.push_back ({ .isMotorOn = drive->IsMotorOn(), .track = drive->GetTrack() });
             }
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::SampleHardDisks
+//
+//  A copy of every hard disk for the drive status, which has no reference to
+//  the drive. The Sider's capacity is read each time, because the guest sets
+//  the geometry. The image's blocks aren't read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::SampleHardDisks (HardDiskSample & outSample) const
+{
+    uint64_t  now    = (m_parts.cpu != nullptr) ? *m_parts.cpu->GetBusCyclePtr() : 0;
+    uint64_t  window = m_config.clockSpeed / DriveLamp::kWindowsPerSecond;
+
+
+
+    auto  add = [&outSample, now, window] (int slot, int drive, const BlockDeviceMedia & media, uint32_t capacityBlocks, uint64_t lastActivityCycle)
+    {
+        outSample.drives.push_back (
+        {
+            .slot             = slot,
+            .drive            = drive,
+            .hasImage         = media.IsAttached(),
+            .path             = media.GetPath(),
+            .isWriteProtected = media.IsWriteProtected(),
+            .imageBlocks      = media.IsAttached() ? media.GetBlockCount() : 0,
+            .capacityBlocks   = capacityBlocks,
+        });
+
+        outSample.activity.push_back ({ .isBusy = DriveLamp::IsLit (lastActivityCycle, now, window) });
+    };
+
+    ASSERT_THREAD_OWNERSHIP (m_diskStore.GetThreadOwnership());
+
+    outSample.drives.clear();
+    outSample.activity.clear();
+
+    for (AppleScsiCard * card : m_parts.refs.scsiCards)
+    {
+        for (int id = 0; id < AppleScsiCard::kTargets; id++)
+        {
+            const ScsiHardDisk  & target = card->GetTarget (id);
+
+            add (card->GetSlot(), id, target.GetMedia(), 0, target.GetLastActivityCycle());
+        }
+    }
+
+    for (ProFileCard * card : m_parts.refs.proFileCards)
+    {
+        const ProFileDrive  & drive = card->GetDrive();
+
+        add (drive.GetSlot(), 0, drive.GetMedia(), drive.GetCapacity(), drive.GetLastActivityCycle());
+    }
+
+    for (SiderCard * card : m_parts.refs.siderCards)
+    {
+        for (size_t port = 0; port < SiderCard::kPortCount && card->HasDrive (port); port++)
+        {
+            const XebecS1410  & drive = card->GetDrive (port);
+
+            add (card->GetSlot(), (int) port, drive.GetMedia(), drive.GetSectorCount() / 2, drive.GetLastActivityCycle());
         }
     }
 }

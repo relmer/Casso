@@ -20,6 +20,7 @@ class MountDiagnosis;
 struct MachineConfig;
 struct MachineParts;
 struct Floppy35Sample;
+struct HardDiskSample;
 struct RestoredImage;
 enum class HistoryEnd;
 enum class RestoredImageFile;
@@ -115,6 +116,11 @@ public:
     //  Inserting or ejecting runs on the CPU thread.
     Sony35Drive  * FindFloppy35           (int slot, int drive) const;
     void           SampleFloppies35       (Floppy35Sample & outSample) const;
+
+    //  The same for every hard disk, by its address in AttachHardDisk, with
+    //  the drive's lamp.
+    void           SampleHardDisks        (HardDiskSample & outSample) const;
+
     HRESULT        EjectFloppy35          (int slot, int drive);
     HRESULT        EjectFloppy35Elsewhere (int slot, int drive, const std::string & path);
 

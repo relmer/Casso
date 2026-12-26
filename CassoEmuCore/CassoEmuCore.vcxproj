@@ -4110,6 +4110,7 @@
     <ClInclude Include="Devices\Floppy35\IFloppy35EventSink.h" />
     <ClInclude Include="Devices\Floppy35\Floppy35EventRing.h" />
     <ClInclude Include="Devices\BlockDevice\BlockDeviceMedia.h" />
+    <ClInclude Include="Devices\BlockDevice\HardDiskStatus.h" />
     <ClInclude Include="Devices\BlockDevice\BlockWriteLog.h" />
     <ClInclude Include="Devices\BlockDevice\FileBlockSource.h" />
     <ClInclude Include="Devices\BlockDevice\IBlockSource.h" />

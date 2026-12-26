@@ -4,6 +4,7 @@
 
 #include "Core/IMachineState.h"
 #include "Core/MemoryDevice.h"
+#include "Core/ThreadOwnership.h"
 #include "Devices/BlockDevice/IReplayMedia.h"
 #include "Devices/BlockDevice/CassoBlockFirmware.h"
 #include "Devices/BlockDevice/IBlockDeviceEventSink.h"
@@ -90,6 +91,11 @@ public:
     bool                  IsCassoFirmware  () const { return m_casso.IsEnabled(); }
     CassoBlockFirmware  & GetCassoFirmware ()       { return m_casso; }
 
+    //  The disk store's token, which guards the card's drives.
+    void            SetThreadOwnership (const ThreadOwnership & ownership) { m_ownership.Set (ownership); }
+
+    //  The thread with the token only. The window reads the published
+    //  DriveStatus.
     ScsiHardDisk  & GetTarget   (int id);
 
     //  The targets on the bus, in the order they were added.
@@ -133,6 +139,7 @@ private:
 
     void  ResetCard ();
 
+    ThreadOwnershipLink                          m_ownership;
     int                                          m_slot      = 0;
     Word                                         m_ioStart   = 0;
     Word                                         m_ioEnd     = 0;
