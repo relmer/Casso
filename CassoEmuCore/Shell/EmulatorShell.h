@@ -367,6 +367,11 @@ private:
     bool               HasInspectorEdits       () const;
     bool               QueryInspectorEdits     () const;
 
+    // Disables the disk inspectors' windows for an update install, with any
+    // dialog of theirs that is open, and enables the same ones after it.
+    void               DisableInspectors       ();
+    void               EnableInspectors        ();
+
     //  Open the disk inspector on a drive's disk, in the foreground only
     //  when `activate`; save the windows' state for the next launch; at
     //  launch, reopen a window for each drive that had one open at exit
@@ -1121,6 +1126,9 @@ protected:
     // Replaces the test for unsaved edits in a disk inspector.
     std::function<bool ()>                                 m_inspectorEditsFn;
 
+    // Called when the disk inspectors are disabled, and enabled again.
+    std::function<void (bool isEnabled)>                   m_inspectorEnableFn;
+
 private:
 
     // The 3D desk, its fullscreen strip, labels, compass and framing.
@@ -1226,6 +1234,7 @@ private:
     // The disk inspector windows, one per disk, and the host through which
     // the CPU thread services their requests.
     vector<std::unique_ptr<DiskInspectorEntry>>  m_diskInspectors;
+    vector<HWND>                                 m_disabledInspectors;   // for an update install
     ShellInspectorHost                           m_inspectorHost { m_cpuManager, m_machine };
 
     // The hard disks' and 3.5-inch disks' files. CPU thread only.

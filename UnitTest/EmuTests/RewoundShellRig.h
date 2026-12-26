@@ -105,6 +105,7 @@ namespace RewoundShellRig
     {
         using EmulatorShell::HasPendingCommandsForTest;
         using EmulatorShell::m_inspectorEditsFn;
+        using EmulatorShell::m_inspectorEnableFn;
         using EmulatorShell::RequestExitForTest;
         using EmulatorShell::SetMainWindowForTest;
 

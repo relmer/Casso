@@ -140,6 +140,27 @@ public:
     }
 
 
+    //  No edit can be made while the CPU thread is stopped, since it couldn't be
+    //  saved.
+    TEST_METHOD (AnUpdateDisablesTheInspectorsUntilItEnds)
+    {
+        DeployRig  deploy     (Drive::HardDisk);
+        bool       isEnabled  = true;
+        bool       wasEnabled = true;
+
+
+
+        deploy.rig.shell->m_inspectorEnableFn = [&isEnabled] (bool isOn) { isEnabled = isOn; };
+        deploy.host.onPrepared                = [&]              { wasEnabled = isEnabled; };
+
+        (void) deploy.RunUpdate();
+
+        AssertSucceeded (deploy.host.hrPrepare, L"PrepareForDeploy");
+        Assert::IsFalse (wasEnabled,            L"disabled during the install");
+        Assert::IsTrue  (isEnabled,             L"and enabled when it doesn't start");
+    }
+
+
 private:
 
     static constexpr std::chrono::seconds       kDeadline     { 60 };
