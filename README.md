@@ -10,6 +10,10 @@ Casso is your Apple II Swiss Army knife: emulator, 6502/65C02 assembler, and
 disk manager, all in one Windows app, written in C++ with hardware-accelerated
 DirectX rendering and a multithreaded core.
 
+<h2 align="center">Take the tour at <a href="https://cassoemu.com">cassoemu.com</a></h2>
+
+<p align="center">Pick an Apple II and watch the whole desk change to match, from the 1977 ][ to the //c Plus.<br />Then download Casso and fire it up for real.</p>
+
 Today it emulates the Apple II family:
 
 - Apple ][
