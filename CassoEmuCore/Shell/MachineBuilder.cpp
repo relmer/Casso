@@ -1980,6 +1980,11 @@ HRESULT MachineBuilder::CreateCpu (const MachineConfig & config)
         scsiCard->SetCpuCycleSource (m_host.GetCpu()->GetBusCyclePtr());
     }
 
+    for (MockingboardCard * mockingboard : m_host.GetRefs().mockingboards)
+    {
+        mockingboard->SetCpuCycleSource (m_host.GetCpu()->GetBusCyclePtr(), m_host.GetCpu()->GetCycleCounterPtr());
+    }
+
     for (ProFileCard * proFileCard : m_host.GetRefs().proFileCards)
     {
         proFileCard->GetDrive().SetClock (m_host.GetCpu()->GetBusCyclePtr());
@@ -2416,6 +2421,7 @@ void MachineBuilder::WireParallelPrinter (const SlotConfig & slot, PrinterCard &
 
 
     m_host.GetConnectors().SetParallelCard (slot.slot, &card);
+    refs.printerCards.push_back (&card);
 
     if (wanted && refs.printerRing == nullptr)
     {

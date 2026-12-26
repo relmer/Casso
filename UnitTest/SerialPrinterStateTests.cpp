@@ -175,6 +175,59 @@ namespace SerialPrinterState
         }
 
 
+        //  A version 2 section has the attachment's lines and a changed flag
+        //  where version 3 has the loopback plug. They are read and ignored.
+        TEST_METHOD (AVersion2AciaSectionLoads)
+        {
+            static constexpr Byte  kCommand = 0x0B;
+            StateWriter            writer;
+            StateProbeAcia         acia;
+            HRESULT                hr       = S_OK;
+            int                    i        = 0;
+
+
+
+            writer.BeginSection (Acia6551::kStateTag, 2);
+
+            writer.WriteByte   (Acia6551::kStatusTxEmpty);
+            writer.WriteByte   (kCommand);
+            writer.WriteByte   (0x1E);
+            writer.WriteByte   (0x41);
+            writer.WriteByte   (0);          // the transmitter, idle
+            writer.WriteBool   (false);
+            writer.WriteByte   (0);
+            writer.WriteBool   (false);
+            writer.WriteUInt64 (0);
+            writer.WriteBool   (false);      // the receiver, idle, with nothing waiting
+            writer.WriteUInt64 (0);
+            writer.WriteUInt32 (0);
+
+            for (i = 0; i < 3; i++)
+            {
+                writer.WriteBool (true);     // the lines
+            }
+
+            for (i = 0; i < 4; i++)
+            {
+                writer.WriteBool (i == 3);   // the attachment's lines, false, and the flag
+            }
+
+            writer.WriteBool (true);         // DTR, RTS and break reported
+            writer.WriteBool (true);
+            writer.WriteBool (false);
+
+            hr = writer.EndSection();
+            Assert::AreEqual (S_OK, hr);
+
+            hr = LoadFrom (acia, writer.GetBytes());
+            Assert::AreEqual (S_OK, hr);
+            Assert::AreEqual (kCommand, acia.GetCommand());
+
+            acia.Tick (100);
+            Assert::IsTrue (acia.IsCtsTrue(), L"nothing is attached, so CTS is true");
+        }
+
+
         TEST_METHOD (PrinterRoundTripsTouched)
         {
             auto     touched = std::make_unique<PrinterCard> (kSlot);

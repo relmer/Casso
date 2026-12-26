@@ -18,6 +18,7 @@
 #include "Shell/EmulatorShell.h"
 #include "Shell/MachineStateFile.h"
 #include "Shell/SavedHistory.h"
+#include "Shell/SavedImageLoader.h"
 #include "Ui/Dialogs/DialogDefinition.h"
 #include "Ui/Settings/SettingsPanelState.h"
 #include "../EmuTests/FakeDiskFileIo.h"
@@ -639,20 +640,18 @@ public:
     }
 
 
-    //  GOING ON FROM BEFORE A CHANGE WRITES THE OLD IMAGE'S FILE: the history
-    //  after the point is cut, so the old image's file is put back to its
-    //  content at the point, and the guest's writes from there are written
-    //  to it.
-    TEST_METHOD (History_GoingOnFromBeforeAChangeWritesTheOldFile)
+    //  Going on from before a change has the old image. Its file has a write from
+    //  after the point, so the file isn't written, and the image is in memory.
+    TEST_METHOD (History_GoingOnFromBeforeAChangeLeavesTheOldFile)
     {
         FakeDiskFileIo     io;
         std::wstring       error;
         ReverseSettings    settings;
         ReverseResult      result;
         HRESULT            hr       = S_OK;
-        HRESULT            reported = E_PENDING;
         uint64_t           before   = 0;
-        std::string        reportedPath;
+        std::string        reported;
+        std::vector<Byte>  block    (512, 0);
         std::vector<Byte>  later    (512, kLaterMark);
         std::vector<Byte>  after    (512, kAfterMark);
 
@@ -664,10 +663,9 @@ public:
         TestMachine        machine    ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, io);
         ReverseController  controller (machine);
 
-        machine.GetStorage().SetHardDiskReturnListener ([&] (int, int, const std::string & path, HRESULT returned)
+        machine.GetStorage().SetImageListener ([&reported] (const RestoredImage & image)
         {
-            reportedPath = path;
-            reported     = returned;
+            reported = (image.file == RestoredImageFile::FileNewer) ? image.path : std::string();
         });
 
         settings.keyframes.budgetBytes = kHistoryBudgetBytes;
@@ -698,15 +696,16 @@ public:
         hr = controller.GetSeeker().OnMachineChanged();
         AssertSucceeded (hr, L"OnMachineChanged");
 
-        AssertSucceeded (reported, L"the old image went back to its file");
-        Assert::AreEqual (std::string (kOldPath), reportedPath);
-        Assert::AreEqual<Byte> (0, io.files[kOldPath][kLaterBlock * 512], L"the file has its content at the point");
+        Assert::AreEqual (std::string (kOldPath), reported);
+        Assert::IsTrue   (Target (machine).GetMedia().IsInMemoryCopy());
+        AssertSucceeded  (Target (machine).GetMedia().ReadBlock (kLaterBlock, block));
+        Assert::AreEqual<Byte> (0, block[0], L"the image has its content at the point");
 
         AssertSucceeded (Target (machine).GetMedia().WriteBlock (kAfterBlock, after), L"WriteBlock after going on");
         AssertSucceeded (Target (machine).GetMedia().Flush(), L"Flush");
 
-        Assert::AreEqual (kAfterMark, io.files[kOldPath][kAfterBlock * 512], L"a write after going on is in the old file");
-        Assert::AreEqual (std::string (kOldPath), FindPort (machine, kScsiSlot, 0).image, L"and the configuration has the old image");
+        Assert::AreEqual (kLaterMark, io.files[kOldPath][kLaterBlock * 512], L"the file has the later write");
+        Assert::AreEqual<Byte> (0, io.files[kOldPath][kAfterBlock * 512]);
         Assert::AreEqual<size_t> (1, Target (machine).GetMedia().GetRetainedCount(), L"the branch left behind has the new image");
         Assert::IsFalse (BlockDeviceMedia::IsPathAttached (io, kNewPath), L"in memory, with its file released");
 
@@ -751,15 +750,14 @@ public:
     }
 
 
-    //  GOING ON FROM THE FIRST TIME puts the file back to its content then. Only
-    //  Casso wrote to the file since.
+    //  After going on from the first time, the file has its later content, and
+    //  the image is in memory. Only Casso wrote to the file since.
     TEST_METHOD (History_GoingOnFromBeforeAnImageWasAttachedAgain)
     {
         FakeDiskFileIo     io;
         TwoTurns           at;
         ReverseResult      result;
-        HRESULT            reported = E_PENDING;
-        std::vector<Byte>  after      (512, kNewMark);
+        std::vector<Byte>  block (512, 0);
 
 
 
@@ -770,26 +768,20 @@ public:
         TestMachine        machine    ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, io);
         ReverseController  controller (machine);
 
-        machine.GetStorage().SetHardDiskReturnListener ([&] (int, int, const std::string &, HRESULT returned) { reported = returned; });
-
         AttachTwice (machine, controller, io, false, at);
 
         AssertSucceeded  (controller.GetSeeker().SeekToPosition (at.firstTurn, result), L"SeekToPosition");
         AssertSucceeded  (controller.GetSeeker().OnMachineChanged(), L"OnMachineChanged");
-        AssertSucceeded  (reported, L"the image is on its file");
-        Assert::AreEqual (kLaterMark, io.files[kOldPath][kLaterBlock * 512], L"the file has its content at the point");
+        AssertSucceeded  (Target (machine).GetMedia().ReadBlock (kLaterBlock, block));
+        Assert::AreEqual (kLaterMark, block[0], L"the image has its content at the point");
+        Assert::IsTrue   (Target (machine).GetMedia().IsInMemoryCopy());
+        Assert::AreEqual (kAfterMark, io.files[kOldPath][kLaterBlock * 512], L"the file has its later content");
         Assert::AreEqual<size_t> (2, Target (machine).GetMedia().GetRetainedCount(), L"the branch has the new image and the old one's second time");
-
-        AssertSucceeded  (Target (machine).GetMedia().WriteBlock (kAfterBlock, after), L"WriteBlock after going on");
-        AssertSucceeded  (Target (machine).GetMedia().Flush(), L"Flush");
-        Assert::AreEqual (kNewMark, io.files[kOldPath][kAfterBlock * 512], L"a write after going on is in the file");
-        Assert::IsTrue   (BlockDeviceMedia::IsPathAttached (io, kOldPath), L"another drive can't have the file");
 
         controller.GetKeyframes().DropBranchesForkedAfter (0);
         controller.GetCapturer().PruneRetainedMedia();
         Assert::AreEqual<size_t> (0, Target (machine).GetMedia().GetRetainedCount(), L"and they go with the branch");
-        Assert::AreEqual (kNewMark,   io.files[kOldPath][kAfterBlock * 512], L"the release doesn't write the file");
-        Assert::AreEqual (kLaterMark, io.files[kOldPath][kLaterBlock * 512]);
+        Assert::AreEqual (kAfterMark, io.files[kOldPath][kLaterBlock * 512], L"the release doesn't write the file");
     }
 
 
@@ -800,7 +792,7 @@ public:
         FakeDiskFileIo  io;
         TwoTurns        at;
         ReverseResult   result;
-        HRESULT         reported = E_PENDING;
+        int             reports = 0;
 
 
 
@@ -811,13 +803,13 @@ public:
         TestMachine        machine    ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, io);
         ReverseController  controller (machine);
 
-        machine.GetStorage().SetHardDiskReturnListener ([&] (int, int, const std::string &, HRESULT returned) { reported = returned; });
+        machine.GetStorage().SetImageListener ([&reports] (const RestoredImage & image) { reports += image.isInMemory ? 1 : 0; });
 
         AttachTwice (machine, controller, io, true, at);
 
         AssertSucceeded  (controller.GetSeeker().SeekToPosition (at.firstTurn, result), L"SeekToPosition");
         AssertSucceeded  (controller.GetSeeker().OnMachineChanged(), L"OnMachineChanged");
-        Assert::IsTrue   (FAILED (reported), L"the changed file is reported");
+        Assert::AreEqual (1, reports, L"the changed file is reported");
         Assert::AreEqual (kOldMark,   io.files[kOldPath][0], L"the file has the other program's change");
         Assert::AreEqual (kAfterMark, io.files[kOldPath][kLaterBlock * 512]);
         Assert::IsTrue   (Target (machine).GetMedia().IsInMemoryCopy(), L"and the image is in memory");
@@ -1251,13 +1243,14 @@ public:
 
 
     //  A RUN THAT GOES ANOTHER WAY FROM THE PAST WRITES OTHER BLOCKS: the
-    //  image and its file have them, keyframes from before the change load the
+    //  image and its new file have them, keyframes from before the change load the
     //  blocks they had, and those after it load the new run's.
     TEST_METHOD (History_AGuestsOtherWritesReplaceTheFuture)
     {
         FakeDiskFileIo     io;
         BlocksByPosition   blocksAt;
         ReverseResult      result;
+        std::wstring       error;
         HRESULT            hr      = S_OK;
         uint64_t           middle  = 0;
         uint64_t           liveEnd = 0;
@@ -1291,13 +1284,16 @@ public:
         hr = controller.GetSeeker().OnMachineChanged();
         AssertSucceeded (hr, L"OnMachineChanged");
 
+        hr = machine.GetStorage().SaveImageAs (true, kScsiSlot, 0, kSavedPath, error);
+        AssertSucceeded (hr, L"SaveImageAs");
+
         RunGuest (machine, kRunCycles);
 
         liveEnd    = machine.GetRunner().GetPosition();
         liveBlocks = ReadGuestBlocks (machine);
 
         CheckGuestBlocks (machine);
-        CheckFileMatches (machine, io);
+        CheckFileMatches (machine, io, kSavedPath);
 
         Assert::IsTrue (liveBlocks != firstRun);
         Assert::IsTrue (before > kManyKeyframes);
@@ -1308,19 +1304,20 @@ public:
         hr = controller.GetSeeker().SeekToPosition (liveEnd, result);
         AssertSucceeded (hr, L"SeekToPosition to live");
         Assert::IsTrue   (ReadGuestBlocks (machine) == liveBlocks);
-        CheckFileMatches (machine, io);
+        CheckFileMatches (machine, io, kSavedPath);
     }
 
 
     //  A SWITCH TO THE BRANCH LEFT BEHIND puts back the blocks its run wrote,
-    //  in the drive and in the file, and each of its keyframes loads. So does
-    //  a switch back to the other branch.
+    //  in the drive and in its file, and each of its keyframes loads. So does
+    //  a switch back to the other branch, whose disk is on a new file.
     TEST_METHOD (History_ASwitchPutsBackTheBranchsWrites)
     {
         FakeDiskFileIo     io;
         BlocksByPosition   blocksAt;
         BlocksByPosition   firstAt;
         ReverseResult      result;
+        std::wstring       error;
         HRESULT            hr      = S_OK;
         uint64_t           middle  = 0;
         std::vector<Byte>  firstRun;
@@ -1352,6 +1349,9 @@ public:
         hr = controller.GetSeeker().OnMachineChanged();
         AssertSucceeded (hr, L"OnMachineChanged");
 
+        hr = machine.GetStorage().SaveImageAs (true, kScsiSlot, 0, kSavedPath, error);
+        AssertSucceeded (hr, L"SaveImageAs");
+
         RunGuest (machine, kRunCycles);
         secondRun = ReadGuestBlocks (machine);
 
@@ -1366,7 +1366,7 @@ public:
             SwitchToOtherBranch (controller);
             Assert::IsTrue    (ReadGuestBlocks (machine) == secondRun, L"the second run's blocks");
             CheckGuestBlocks  (machine);
-            CheckFileMatches  (machine, io);
+            CheckFileMatches  (machine, io, kSavedPath);
             CheckEachKeyframe (machine, controller, blocksAt);
         }
 
@@ -2752,7 +2752,7 @@ private:
     }
 
 
-    static void CheckFileMatches (TestMachine & machine, FakeDiskFileIo & io)
+    static void CheckFileMatches (TestMachine & machine, FakeDiskFileIo & io, const char * path = kOldPath)
     {
         std::vector<Byte>  blocks = ReadGuestBlocks (machine);
         HRESULT            hr     = Target (machine).GetMedia().Flush();
@@ -2760,7 +2760,7 @@ private:
 
 
         AssertSucceeded (hr, L"Flush");
-        Assert::IsTrue (std::equal (blocks.begin(), blocks.end(), io.files[kOldPath].begin() + kGuestFirstBlock * 512), L"the file has the drive's blocks");
+        Assert::IsTrue (std::equal (blocks.begin(), blocks.end(), io.files[path].begin() + kGuestFirstBlock * 512), L"the file has the drive's blocks");
     }
 
 

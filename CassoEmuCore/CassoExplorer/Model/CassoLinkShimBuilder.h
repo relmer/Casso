@@ -26,8 +26,8 @@ public:
     //  modem; empty for any transport but the Wi-Fi modem.
     static std::string      MakeDialCommand   (const std::wstring & pcName, const CassoLinkSettings & settings);
 
-    //  What is written into the shim on a link's boot disk: the link's speed,
-    //  slot and dial command, or for an Uthernet II, the W5100 build, with the
+    //  What is written into the shim on a link's boot disk: the link's speed
+    //  and dial command, or for an Uthernet II, the W5100 build, with the
     //  network for the link's address and the PC's adapters.
     static LinkShimOptions  MakeShimOptions   (const std::wstring & pcName, const CassoLinkSettings & settings);
 
@@ -45,7 +45,4 @@ public:
 
     //  This PC's DNS host name.
     static std::wstring     GetPcName         ();
-
-    //  The slot the Uthernet II ships in, which a W5100 shim is built for.
-    static constexpr int    kUthernetSlot = 3;
 };

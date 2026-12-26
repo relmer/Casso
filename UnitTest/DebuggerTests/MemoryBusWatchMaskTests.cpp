@@ -490,5 +490,38 @@ namespace DebuggerTests
             Assert::AreEqual (2, device.reads);
             Assert::AreEqual (2, device.writes);
         }
+
+
+        //  STA abs,X reads its target on the cycle before the write. In RAM
+        //  nothing can detect that read, so a watchpoint must not stop for it.
+        TEST_METHOD (IndexedStore_ToWatchedRam_ReportsNoRead)
+        {
+            constexpr Word    kTarget = 0x0510;
+            constexpr Byte    kIndex  = 0x04;
+            const Byte        kCode[] = { 0xA2, kIndex,              // LDX #$04
+                                          0x9D, 0x0C, 0x05 };        // STA $050C,X
+            MemoryBus         bus;
+            MemoryBusCpu      cpu     (bus);
+            RecordingSink     sink;
+            Word              address = 0x0300;
+
+
+
+            for (Byte value : kCode)
+            {
+                cpu.PokeByte (address++, value);
+            }
+
+            bus.SetWatchSink   (&sink);
+            bus.SetWatchedPage (kTarget >> 8, true);
+
+            cpu.SetPC (0x0300);
+            cpu.StepOne();
+            cpu.StepOne();
+
+            Assert::AreEqual ((size_t) 1, sink.accesses.size());
+            Assert::AreEqual (kTarget,    sink.accesses[0].address);
+            Assert::IsTrue   (sink.accesses[0].access == BusAccess::Write);
+        }
     };
 }

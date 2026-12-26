@@ -109,6 +109,7 @@ HRESULT ReverseController::StartFromSaved (
     m_stepper.Reserve   (stepRoom);
 
     m_machine.GetRunner().SetPosition (saved.segments[0].info.liveEndPosition);
+    m_machine.GetRunner().GetJams().DropFrom (0);
 
     for (const SavedKeyframeSegment & segment : saved.segments)
     {

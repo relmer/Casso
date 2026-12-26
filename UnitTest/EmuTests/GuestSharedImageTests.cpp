@@ -5,6 +5,7 @@
 #include "GuestRun.h"
 #include "GuestSectorRig.h"
 #include "OpenQuestionAnswer.h"
+#include "RewoundShellRig.h"
 #include "SharedImageRig.h"
 #include "TestMachine.h"
 #include "Devices/Disk/MountedImageState.h"
@@ -124,6 +125,49 @@ public:
             AssertSucceeded      (manager.MountDiskForCommand (GuestSectorRig::kSlot, GuestSectorRig::kDrive, kOtherPath));
             Assert::AreEqual     (std::string (kOtherPath), store.GetSourcePath (GuestSectorRig::kSlot, GuestSectorRig::kDrive));
         });
+    }
+
+
+
+    //  A state load saves the disks in the drives before it replaces them.
+    TEST_METHOD (AStateLoadDuringAGuestWriteSavesTheWholeSector)
+    {
+        CheckWholeSectorIsSaved ([] (MachineHost & machine)
+        {
+            MachineStateError  error;
+
+
+
+            AssertSucceeded (MachineStateFile::SaveDisksFirst (machine, error), L"SaveDisksFirst");
+        });
+    }
+
+
+
+    //  A debugger client closes Casso. The close fails when a disk isn't saved.
+    TEST_METHOD (AClientsCloseDuringAGuestWriteSavesTheWholeSector)
+    {
+        constexpr Byte  kGuestSeed = 0x93;
+
+        RewoundShellRig::Rig        rig        (RewoundShellRig::Drive::Floppy525);
+        MachineHost               & machine    = rig.shell->GetMachine();
+        Disk2Controller           * controller = machine.GetRefs().diskController;
+        GuestSectorRig              guest      (machine);
+        GuestSectorRig::Address     sector     = { 1, 5 };
+        std::vector<Byte>           written    = GuestSectorRig::MakePattern (kGuestSeed);
+        ExitOutcome                 outcome;
+
+
+
+        written.resize (GuestSectorRig::kSectorBytes, kGuestSeed);
+
+        guest.StartWriteLoop (sector, written);
+        GuestRun::RunUntil   (machine, [&] () { return controller->IsWriting (GuestSectorRig::kDrive); }, kWriteCap, L"the guest starts a write", kStepCycles);
+
+        outcome = rig.shell->RequestExitForTest ({ SavedStateChoice::Keep, UnsavedDisksChoice::Fail });
+
+        Assert::IsTrue (outcome.IsClosing(), TextEncoding::Utf8ToWide (outcome.problem).c_str());
+        Assert::IsTrue (GuestSectorRig::GetSector (rig.io.files.at (rig.GetPath (0)), sector) == written, L"the file has the whole sector");
     }
 
 

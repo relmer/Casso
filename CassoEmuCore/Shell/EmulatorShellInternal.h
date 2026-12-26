@@ -221,6 +221,9 @@ static constexpr uint32_t s_kMonoSourceTextBgra       = 0xFF00FF00;   // green
 // the mark takes a red no Apple II color or phosphor comes near.
 static constexpr uint32_t s_kBeamOverlayArgb          = 0xFFFF2050;
 
+// The title of a salvage's error, and its first line in the exit report.
+static constexpr const wchar_t  * s_kpszSalvageFailed = L"Could not write the salvaged copy";
+
 // Why a debugger client's EXIT left Casso open.
 static constexpr const char  * s_kpszInspectorEdits = "A disk inspector has edits that aren't saved. Casso is still open.";
 static constexpr const char  * s_kpszDisksNotSaved  = "The Wayback Machine couldn't replay part of its history, so the machine couldn't return to live and its disks weren't saved. Casso is still open.";

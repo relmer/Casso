@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Debugger/DebugCommand.h"
 #include "EmuTests/RewoundShellRig.h"
 #include "Machines/Apple2/Apple2e/Apple2eKeyboard.h"
 
@@ -101,6 +102,44 @@ public:
     }
 
 
+    TEST_METHOD (NoDebuggerEditIsMadeWhenHistoryCannotBeForked)
+    {
+        Rig  rig (Drive::Floppy525);
+
+
+
+        GoBack (rig);
+        rig.DamageEveryKeyframe();
+
+        Assert::IsFalse (rig.shell->GetDebugger().GetDivergence().GuardEdit ({}));
+        Assert::IsTrue  (rig.GetHistory().IsBehindLive());
+    }
+
+
+    //  With no input deferred, the notice is for the command that needed the
+    //  fork.
+    TEST_METHOD (AFailedForkWithNoInputHasNoNotice)
+    {
+        Rig                        rig     (Drive::Floppy525);
+        std::vector<std::wstring>  notices;
+
+
+
+        GoBack (rig);
+        rig.DamageEveryKeyframe();
+
+        {
+            NoticeWindow  window (*rig.shell);
+
+            rig.Dispatch (IDM_DEBUG_DIVERGE);
+            notices = window.TakeNotices();
+        }
+
+        Assert::IsTrue (notices.empty());
+        Assert::IsTrue (rig.GetHistory().IsBehindLive());
+    }
+
+
     //  Behind live, a fork is queued ahead of a command that changes the
     //  machine, with no question.
     TEST_METHOD (AChangeBehindLiveQueuesAFork)
@@ -170,7 +209,188 @@ public:
     }
 
 
+    //  Changes the user makes with no entry in the input journal: a BASIC
+    //  program dropped on the window, a connector or a card's switches applied
+    //  in Settings, and a start from a slot.
+    TEST_METHOD (EveryOtherChangeToTheMachineQueuesAFork)
+    {
+        for (WORD id : { IDM_BASIC_LOAD, IDM_SERIAL_CONNECT, IDM_SSC_SWITCHES, IDM_PRINTER_PARALLEL, IDM_START_FROM_SLOT_ONCE })
+        {
+            Rig  rig (Drive::Floppy525);
+
+
+
+            GoBack (rig);
+            CheckAllowed   (rig, id);
+            Assert::IsTrue (rig.shell->HasPendingCommandsForTest(), L"the fork is queued");
+        }
+    }
+
+
+    //  Commands posted together each have a fork queued, and only the first one
+    //  finds the machine behind live.
+    TEST_METHOD (ASecondQueuedForkDoesNothing)
+    {
+        Rig     rig   (Drive::Floppy525);
+        size_t  count = 0;
+
+
+
+        GoBack (rig);
+        rig.Dispatch     (IDM_DEBUG_DIVERGE);
+        Assert::IsFalse  (rig.GetHistory().IsBehindLive());
+
+        count = rig.GetKeyframes().GetArena().GetCount();
+        rig.Dispatch     (IDM_DEBUG_DIVERGE);
+        Assert::AreEqual (count, rig.GetKeyframes().GetArena().GetCount());
+    }
+
+
+    TEST_METHOD (ABasicProgramIsLoadedOnceHistoryIsForked)
+    {
+        Rig  rig (Drive::Floppy525);
+
+
+
+        GoBack (rig);
+        rig.Dispatch     (IDM_BASIC_LOAD, s_kProgram);
+        Assert::IsFalse  (rig.GetHistory().IsBehindLive());
+        Assert::AreEqual (s_kProgram, ReadProgram (rig));
+
+        rig.Flush();
+        Assert::AreEqual (kFirstMark, rig.ReadDisk());
+        Assert::AreEqual (kLaterMark, rig.ReadFile (rig.GetPath (0)), L"the file has the later write");
+    }
+
+
+    TEST_METHOD (NoBasicProgramIsLoadedWhenHistoryCannotBeForked)
+    {
+        Rig          rig    (Drive::Floppy525);
+        std::string  before = ReadProgram (rig);
+
+
+
+        CheckDropped     (rig, IDM_BASIC_LOAD, L"the change wasn't made", s_kProgram);
+        Assert::AreEqual (before, ReadProgram (rig), L"memory is the same");
+    }
+
+
+    //  The //c's 80/40 switch forks history when it is changed.
+    TEST_METHOD (ASwitchIsDroppedWithANoticeWhenHistoryCannotBeForked)
+    {
+        Rig                        rig        (Drive::Floppy525);
+        HistoryDivergence        & divergence = rig.shell->GetDebugger().GetDivergence();
+        std::vector<std::wstring>  notices;
+
+
+
+        GoBack (rig);
+        rig.DamageEveryKeyframe();
+
+        {
+            NoticeWindow  window (*rig.shell);
+
+            divergence.HoldInput (HeldInput::EightyColumnToggle);
+            divergence.ForkForHeldInput();
+            notices = DispatchInputFork (rig, window);
+        }
+
+        CheckInputDropped (rig, notices);
+    }
+
+
+    //  A key forks history when the replayed guest reads the keyboard.
+    TEST_METHOD (AKeyIsDroppedWithANoticeWhenHistoryCannotBeForked)
+    {
+        constexpr Byte             kLatch     = 0xC1;
+        Rig                        rig        (Drive::Floppy525);
+        HistoryDivergence        & divergence = rig.shell->GetDebugger().GetDivergence();
+        DxuiKeyEvent               ev;
+        std::vector<std::wstring>  notices;
+
+
+
+        ev.kind = DxuiKeyEventKind::Down;
+        ev.vk   = 'A';
+
+        GoBack (rig);
+        rig.DamageEveryKeyframe();
+
+        {
+            NoticeWindow  window (*rig.shell);
+
+            Assert::IsTrue (divergence.GetGate().JudgeKey (true, ev) == DivergenceVerdict::Hold);
+            divergence.GetGate().HoldKey (ev, kLatch, true);
+            divergence.OnHeldInputRead();
+            notices = DispatchInputFork (rig, window);
+        }
+
+        CheckInputDropped (rig, notices);
+
+        Assert::IsTrue (divergence.GetGate().JudgeKey (true, ev) == DivergenceVerdict::Hold, L"the next key is deferred again");
+    }
+
+
 private:
+
+    //  Any bytes do for a tokenized program.
+    static inline const std::string  s_kProgram = "\x07\x08\x0A\x01\xBA\x01\x01\x01";
+
+
+
+    static std::string ReadProgram (Rig & rig)
+    {
+        constexpr Word  kBase   = 0x0801;
+        std::string     program;
+
+
+
+        for (size_t i = 0; i < s_kProgram.size(); i++)
+        {
+            program.push_back ((char) rig.shell->GetMachine().GetMemoryBus().ReadByte ((Word) (kBase + i)));
+        }
+
+        return program;
+    }
+
+
+    //  Runs the fork queued for the input, and the message it posts.
+    static std::vector<std::wstring> DispatchInputFork (Rig & rig, NoticeWindow & window)
+    {
+        static constexpr UINT  kNotCut = (UINT) AppMessage::ShellInputNotCut;
+        MSG                    message = {};
+
+
+
+        rig.Dispatch (IDM_DEBUG_DIVERGE);
+
+        while (PeekMessageW (&message, window.window, kNotCut, kNotCut, PM_REMOVE))
+        {
+            rig.shell->GetDebugger().GetDivergence().OnInputNotCut();
+        }
+
+        return window.TakeNotices();
+    }
+
+
+    static void CheckInputDropped (Rig & rig, const std::vector<std::wstring> & notices)
+    {
+        DivergenceGate             & gate   = rig.shell->GetDebugger().GetDivergence().GetGate();
+        std::vector<DxuiKeyEvent>    keys;
+        std::vector<HeldInput>       inputs;
+
+
+
+        Assert::AreEqual ((size_t) 1, notices.size());
+        Assert::AreEqual (std::wstring (L"The Wayback Machine couldn't discard its history, so the change wasn't made. Choose Debug > Go live, then try again."), notices[0]);
+        Assert::IsTrue   (rig.GetHistory().IsBehindLive());
+        Assert::IsFalse  (gate.IsAwaitingLive());
+
+        //  What goes in when the machine is live.
+        gate.TakeHeld    (keys, inputs);
+        Assert::IsTrue   (keys.empty() && inputs.empty(), L"the input is dropped");
+    }
+
 
     //  Calls AllowCommand on the thread of the shell's window.
     static void CheckAllowed (Rig & rig, WORD id)

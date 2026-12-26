@@ -201,6 +201,9 @@ public:
         const auto  gone      = [] (BaySituation & s) { s.isDirty = true; s.file = kGone; };
         const auto  noPlace   = [] (BaySituation & s) { s.isDirty = true; s.canStore = false; };
         const auto  memory    = [] (BaySituation & s) { s.isOnlyInMemory = true; };
+        const auto  copied    = [] (BaySituation & s) { s.hasCopy = true; };
+        const auto  recopied  = [] (BaySituation & s) { s.hasCopy = true; s.isDirty = true; s.file = kChanged; };
+        const auto  lateCopy  = [] (BaySituation & s) { s.hasCopy = true; s.isBehindLive = true; };
         const auto  isLocked  = [] (BaySituation & s) { s.isDirty = true; s.isProtected = true; };
         const auto  replay    = [] (BaySituation & s) { s.isDirty = true; s.isReplaying = true; };
         const auto  scratch   = [] (BaySituation & s) { s.isDirty = true; s.isScratch = true; };
@@ -244,6 +247,13 @@ public:
             { L"only in memory, eject",               kEject,   memory,                 BayStep::Save },
             { L"only in memory, machine switch",      kAll,     memory,                 BayStep::Save },
             { L"only in memory, in a saved state",    kInState, memory,                 Done         },
+            { L"in a copy",                           kIdle,    copied,                 Done         },
+            { L"in a copy, eject",                    kEject,   copied,                 CheckCopy    },
+            { L"in a copy, exit",                     kExit,    copied,                 CheckCopy    },
+            { L"in a copy, client close in place",    kInPlace, copied,                 CheckCopy    },
+            { L"in a copy and a saved state",         kInState, copied,                 Done         },
+            { L"in a copy, behind live, eject",       kEject,   lateCopy,               Done         },
+            { L"in a copy, written since, eject",     kEject,   recopied,               SaveCopy     },
             { L"discarded for an insert",             kIdle,    discarded,              Done         },
             { L"discarded for an insert, exit",       kExit,    discarded,              BayStep::Save },
             { L"discarded for an insert, explicit",   kRunning, discarded,              BayStep::Save },
@@ -469,6 +479,33 @@ public:
 
 
 
+    TEST_METHOD (AWriteDuringTheSaveBeforeAnInsert)
+    {
+        BaySituation  situation;
+
+
+
+        situation.event           = BayEvent::Insert;
+        situation.isWrittenInSave = true;
+        Check (L"nothing left to save", situation, Release);
+
+        situation.isDirty = true;
+        Check (L"written", situation, BayStep::Save);
+
+        situation.isSameFile = true;
+        Check (L"written, the same file", situation, BayStep::Save);
+
+        situation.isDiscarded = true;
+        Check (L"written, changes discarded", situation, Release);
+
+        situation.isDiscarded = false;
+        situation.save        = kFailed;
+        situation.canAsk      = false;
+        Check (L"written, save failed", situation, Fail);
+    }
+
+
+
     //  Only an insert of another disk can discard the changes, and only when a
     //  save was tried.
     TEST_METHOD (AnInsertOverADiskThatCannotBeSaved)
@@ -689,41 +726,139 @@ public:
 
 
 
+    //  A fact that MakeAllSituations never sets, and the value it isn't set to.
+    static void SetFact (BaySituation & situation, int fact)
+    {
+        switch (fact)
+        {
+            case 0:   situation.isProtected      = true;   break;
+            case 1:   situation.isFileReadOnly   = true;   break;
+            case 2:   situation.isFileNewer      = true;   break;
+            case 3:   situation.canStore         = false;  break;
+            case 4:   situation.isScratch        = true;   break;
+            case 5:   situation.isDiscarded      = true;   break;
+            case 6:   situation.isEjectStarted   = true;   break;
+            case 7:   situation.isBusy           = true;   break;
+            case 8:   situation.isFlushHeld      = true;   break;
+            case 9:   situation.isReplaying      = true;   break;
+            case 10:  situation.isAutomatic      = true;   break;
+            case 11:  situation.isReportDeferred = true;   break;
+            case 12:  situation.isNews           = false;  break;
+            case 13:  situation.isInserting      = true;   break;
+            case 14:  situation.isSameFile       = true;   break;
+            case 15:  situation.isWriting        = true;   break;
+            case 16:  situation.isWrittenInSave  = true;   break;
+            default:                                       break;
+        }
+    }
+
+
+
+
+
+    //  How many rules the step breaks.
+    static int CountBroken (const BaySituation & situation)
+    {
+        BayStep  step        = BayPolicy::Decide (situation);
+        bool     isAnswer    = situation.event == BayEvent::Answer;
+        bool     isSave      = situation.event == BayEvent::Save && situation.save == kNotTried;
+        bool     isDiscard   = isAnswer && situation.answer == kDiscard;
+        bool     isInMemory  = situation.isDirty || situation.isOnlyInMemory;
+        bool     isStorable  = !situation.isFileReadOnly && !situation.isFileNewer && !situation.isBehindLive;
+        bool     isOlder     = situation.isBehindLive && (situation.moment == FlushMoment::ReplacingInState || situation.moment == FlushMoment::ReplacingAll);
+        bool     isPutOff    = situation.isAutomatic && (situation.isFlushHeld || situation.isBehindLive);
+        bool     isSkippable = situation.isReplaying || isOlder || isPutOff || situation.isDiscarded || (situation.isOnlyInMemory && situation.moment == FlushMoment::ReplacingInState);
+        int      broken      = 0;
+
+
+
+        //  A disk with changes in no file isn't replaced, unless the user
+        //  discarded them.
+        broken += (step == Release && situation.isDirty && !situation.hasCopy && !situation.isDiscarded) ? 1 : 0;
+        broken += ((step == BayStep::Reload || step == BayStep::Restart) && situation.isDirty) ? 1 : 0;
+
+        //  Only the user discards.
+        broken += (step == DiscardAndEject && !isDiscard) ? 1 : 0;
+        broken += (step == BayStep::DiscardAndInsert && !(isDiscard && situation.isInserting)) ? 1 : 0;
+
+        //  Writes are dropped only when they were never for a file.
+        broken += (step == BayStep::DropWrites && !situation.isScratch && !(situation.isProtected && isStorable)) ? 1 : 0;
+
+        //  A save that isn't run has a reason, and one that fails has a disk
+        //  that isn't saved.
+        broken += (isSave && step == BayStep::Done && situation.isDirty && !isSkippable) ? 1 : 0;
+        broken += (isSave && step == BayStep::Fail && !isInMemory) ? 1 : 0;
+
+        //  Another program's version isn't written over, and neither is a file
+        //  that can't have this version.
+        broken += (step == BayStep::Save && isSave && situation.file != kSame) ? 1 : 0;
+        broken += (step == BayStep::Save && isSave && (!isStorable || !situation.canStore)) ? 1 : 0;
+
+        //  The bay moves only onto a file that was written.
+        broken += ((step == MoveToCopy || step == MoveToCopyAndEject) && situation.save != kSaved && !situation.hasCopy) ? 1 : 0;
+
+        //  A question doesn't go up on top of one that is open.
+        broken += ((step == AskVersion || step == AskLostFile || (step == AskWhereToSave && situation.canAsk)) && situation.isQuestionOpen && !isAnswer) ? 1 : 0;
+
+        //  Neither a changed file nor an answer cuts off a guest write.
+        broken += (situation.isWriting && (isAnswer || situation.event == BayEvent::ChangeFound) && step != BayStep::Wait) ? 1 : 0;
+
+        return broken;
+    }
+
+
+
+
+
     TEST_METHOD (NoSituationLosesADisk)
     {
-        int  bad = 0;
+        int  broken = 0;
 
 
 
         for (const BaySituation & situation : MakeAllSituations())
         {
-            BayStep  step     = BayPolicy::Decide (situation);
-            bool     isAnswer = situation.event == BayEvent::Answer;
-
-
-
-            //  A disk with changes in no file isn't replaced.
-            bad += (step == Release && situation.isDirty && !situation.hasCopy) ? 1 : 0;
-            bad += ((step == BayStep::Reload || step == BayStep::Restart) && situation.isDirty) ? 1 : 0;
-
-            //  Only the user discards.
-            bad += (step == DiscardAndEject && (!isAnswer || situation.answer != kDiscard)) ? 1 : 0;
-
-            //  Another program's version isn't written over.
-            bad += (step == BayStep::Save && situation.file != kSame) ? 1 : 0;
-
-            //  An explicit save doesn't write over the newest version.
-            bad += (step == BayStep::Save && situation.isBehindLive && situation.moment == FlushMoment::Running) ? 1 : 0;
-
-            //  The bay moves only onto a file that was written.
-            bad += ((step == MoveToCopy || step == MoveToCopyAndEject) && situation.save != kSaved && !situation.hasCopy) ? 1 : 0;
-
-            //  A question doesn't go up on top of one that is open.
-            bad += ((step == AskVersion || step == AskLostFile || (step == AskWhereToSave && situation.canAsk)) && situation.isQuestionOpen && !isAnswer) ? 1 : 0;
+            broken += CountBroken (situation);
         }
 
-        Assert::AreEqual (0, bad);
+        Assert::AreEqual (0, broken);
     }
+
+
+
+
+
+    //  Each fact that MakeAllSituations never sets, and each pair of them. When
+    //  the two are the same, one fact is set.
+    TEST_METHOD (NoOtherFactLosesADisk)
+    {
+        constexpr int         kFacts  = 17;
+        vector<BaySituation>  all     = MakeAllSituations();
+        int                   first   = 0;
+        int                   second  = 0;
+
+
+
+        for (first = 0; first < kFacts; first++)
+        {
+            for (second = first; second < kFacts; second++)
+            {
+                int  broken = 0;
+
+
+
+                for (BaySituation situation : all)
+                {
+                    SetFact (situation, first);
+                    SetFact (situation, second);
+                    broken += CountBroken (situation);
+                }
+
+                Assert::AreEqual (0, broken, std::format (L"facts {} and {}", first, second).c_str());
+            }
+        }
+    }
+
 
 
 

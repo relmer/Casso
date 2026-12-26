@@ -60,6 +60,9 @@ public:
     //  Queues a command for the CPU thread, as a menu item would.
     virtual void                    PostCommand         (WORD id, const std::string & payload) = 0;
 
+    //  An infobar in the emulator's window. Any thread.
+    virtual void                    PostNotice          (const std::wstring & text) = 0;
+
     //  The picture: drawn and handed to the window now, drawn again when the
     //  beam mark changed on a stopped machine, and its buffers made for a
     //  test that never opened the window. CPU thread.

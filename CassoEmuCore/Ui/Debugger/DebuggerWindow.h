@@ -312,8 +312,9 @@ protected:
     std::optional<std::wstring>  RunTextDialog (const std::wstring & title, const std::wstring & label, const std::wstring & placeholder,
                                                 TextDialog::CheckFn check) override;
 
-    virtual std::optional<MemoryFileDialog::Fields>  RunMemoryFileDialog (const std::wstring & path, bool isSave, const MemoryFileDialog::Fields & initial);
-    std::optional<TraceSaveDialog::Fields>           RunTraceSaveDialog  (const TraceSaveDialog::Fields & initial, const TraceSaveDialog::Marks & marks, TraceSaveDialog::BrowseFn browse) override;
+    virtual std::optional<MemoryFileDialog::Fields>  RunMemoryFileDialog   (const std::wstring & path, bool isSave, const MemoryFileDialog::Fields & initial);
+    std::optional<TraceSaveDialog::Fields>           RunTraceSaveDialog    (const TraceSaveDialog::Fields & initial, const TraceSaveDialog::Marks & marks, TraceSaveDialog::BrowseFn browse) override;
+    std::optional<TraceColumns>                      RunTraceColumnsDialog (const TraceColumns & initial) override;
 
     //  Whether a frame repaints the window: when it took an update, or while
     //  something moves, a caret's blink among them.
@@ -345,6 +346,8 @@ protected:
     DebuggerWalkthroughs  & GetWalkthroughsForTest     ()                  { return *m_walkthroughs; }
     RECT                    GetWalkthroughAreaForTest  (DebuggerArea area) { return GetWalkthroughAreaRect (area); }
     bool                    TickWalkthroughDemoForTest (int64_t now)      { return TickWalkthroughDemo (now); }
+
+    std::wstring  GetWalkthroughMachineForTest () { return GetWalkthroughMachine(); }
 
     //  Protected so a test can open the pointer watch dialog as Add pointer
     //  watch... does.
@@ -1062,6 +1065,7 @@ private:
     bool                                   CanOpenWalkthrough      () override;
     void                                   RepaintWalkthrough      () override { Invalidate(); }
     std::shared_ptr<const DxuiIconImage>   GetWalkthroughIcon      () override;
+    std::wstring                           GetWalkthroughMachine   () override;
     void                                   NoteWalkthroughSnapshot ();
     void                                   NoteWalkthroughPane     (const std::wstring & pane);
     void                                   RequestWalkthrough      (DebuggerTopic topic);

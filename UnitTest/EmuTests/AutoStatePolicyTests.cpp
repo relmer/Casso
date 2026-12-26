@@ -65,11 +65,11 @@ public:
     }
 
 
-    TEST_METHOD (AStateWithoutItsCardsIsDeletedInsteadOfResumed)
+    TEST_METHOD (AStateInAnOldFormatIsDeletedInsteadOfResumed)
     {
-        Assert::IsTrue  (AutoStatePolicy::ShouldDeleteUnresumed (MachineStateFile::kOldFormat),   L"saved before the cards were stored");
-        Assert::IsFalse (AutoStatePolicy::ShouldDeleteUnresumed (E_FAIL),                       L"a damaged state stays");
-        Assert::IsFalse (AutoStatePolicy::ShouldDeleteUnresumed (S_OK),                         L"a resumed state stays");
+        Assert::IsTrue  (AutoStatePolicy::ShouldDeleteUnresumed (MachineStateFile::kOldFormat),   L"a state in an old format");
+        Assert::IsFalse (AutoStatePolicy::ShouldDeleteUnresumed (E_FAIL),                         L"a damaged state stays");
+        Assert::IsFalse (AutoStatePolicy::ShouldDeleteUnresumed (S_OK),                           L"a resumed state stays");
     }
 
 

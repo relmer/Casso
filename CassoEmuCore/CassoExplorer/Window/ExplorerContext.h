@@ -100,6 +100,7 @@ public:
     IExplorerHelp              * help             = nullptr;   // without it, a Learn more link opens nothing
     const PickerRequest        * picker           = nullptr;   // with it, the window is a picker for this request
     PickerOutcome              * outcome          = nullptr;   // where a picker's confirm puts the path
+    bool                         walkthroughsOff  = false;     // with it, no walkthrough opens by itself
 };
 
 

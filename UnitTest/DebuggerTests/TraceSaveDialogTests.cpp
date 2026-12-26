@@ -38,16 +38,47 @@ namespace DebuggerTests
 
         TEST_METHOD (SinceTheLastStopIsChosenWhileStopped)
         {
-            Assert::AreEqual ((int) Range::SinceStop, (int) TraceSaveDialog::GetInitialFields (true,  false).range);
-            Assert::AreEqual ((int) Range::Newest,    (int) TraceSaveDialog::GetInitialFields (false, false).range);
+            Assert::AreEqual ((int) Range::SinceStop, (int) TraceSaveDialog::GetInitialFields (true,  false, TraceColumns(), TraceSkip()).range);
+            Assert::AreEqual ((int) Range::Newest,    (int) TraceSaveDialog::GetInitialFields (false, false, TraceColumns(), TraceSkip()).range);
+        }
+
+
+
+        TEST_METHOD (TheColumnsAndCallsStartAsThePanes)
+        {
+            using Calls = TraceSaveDialog::Calls;
+
+            TraceColumns  columns;
+            TraceSkip     none;
+            TraceSkip     all;
+            TraceSkip     routine;
+            Fields        fields;
+
+
+
+            Assert::IsTrue (columns.SetShown (TraceColumn::Cycles, false));
+            Assert::IsTrue (columns.SetShown (TraceColumn::A,      true));
+            all.areCallsSkipped = true;
+            routine.routines.push_back ({ 0xFDED, 0xFDED });
+
+            fields = TraceSaveDialog::GetInitialFields (true, false, columns, routine);
+
+            Assert::IsTrue   (fields.columns == columns);
+            Assert::IsTrue   (fields.skip == routine);
+            Assert::AreEqual ((int) Cycles::Off,      (int) fields.cycles, L"the pane hides the cycles");
+            Assert::AreEqual ((int) Cycles::Absolute, (int) TraceSaveDialog::GetInitialFields (true, false, TraceColumns(), none).cycles);
+
+            Assert::AreEqual ((int) Calls::Save,   (int) TraceSaveDialog::GetCallsFor (none));
+            Assert::AreEqual ((int) Calls::Skip,   (int) TraceSaveDialog::GetCallsFor (all));
+            Assert::AreEqual ((int) Calls::AsPane, (int) TraceSaveDialog::GetCallsFor (routine));
         }
 
 
 
         TEST_METHOD (TheMarksAreChosenWhenBothAreSet)
         {
-            Assert::AreEqual ((int) Range::Marks, (int) TraceSaveDialog::GetInitialFields (true,  true).range);
-            Assert::AreEqual ((int) Range::Marks, (int) TraceSaveDialog::GetInitialFields (false, true).range);
+            Assert::AreEqual ((int) Range::Marks, (int) TraceSaveDialog::GetInitialFields (true,  true, TraceColumns(), TraceSkip()).range);
+            Assert::AreEqual ((int) Range::Marks, (int) TraceSaveDialog::GetInitialFields (false, true, TraceColumns(), TraceSkip()).range);
         }
 
 
@@ -74,6 +105,87 @@ namespace DebuggerTests
             Assert::AreEqual ((int) TraceCycleColumn::FromFirstLine,    (int) action.command.cycleColumn);
             Assert::IsTrue   (action.command.isCollapsed);
             Assert::IsFalse  (action.command.expression.IsEmpty());
+        }
+
+
+
+        TEST_METHOD (SkippedCallsAreInTheSave)
+        {
+            using Calls = TraceSaveDialog::Calls;
+
+            Fields          fields;
+            DebuggerAction  action;
+            std::wstring    error;
+            TraceSkip       pane;
+            TraceSkip       all;
+
+
+
+            pane.routines       = { { 0xFDED, 0xFDED }, { 0xF800, 0xFFFF } };
+            all.areCallsSkipped = true;
+
+            Assert::AreEqual ((size_t) 2, TraceSaveDialog::GetCallsItems (TraceSkip()).size());
+            Assert::AreEqual ((size_t) 2, TraceSaveDialog::GetCallsItems (all).size(), L"the second choice already is the pane's");
+            Assert::AreEqual ((size_t) 3, TraceSaveDialog::GetCallsItems (pane).size());
+
+            Assert::IsTrue   (TraceSaveDialog::GetSkipFor (Calls::Save, pane).IsEmpty());
+
+            fields.skip = TraceSaveDialog::GetSkipFor (Calls::Skip, pane);
+            Assert::IsTrue   (MakeSave (fields, action, error));
+            Assert::AreEqual (std::string ("HISTORY SAVE \"run.txt\" SKIP CALLS"), action.echo);
+            Assert::IsTrue   (action.command.traceSkip == all);
+
+            fields.skip = TraceSaveDialog::GetSkipFor (Calls::AsPane, pane);
+            Assert::IsTrue   (MakeSave (fields, action, error));
+            Assert::AreEqual (std::string ("HISTORY SAVE \"run.txt\" SKIP $FDED,$F800.$FFFF"), action.echo);
+            Assert::IsTrue   (action.command.traceSkip == pane);
+        }
+
+
+
+        TEST_METHOD (ChosenColumnsAreInTheSave)
+        {
+            Fields          fields;
+            DebuggerAction  action;
+            std::wstring    error;
+
+
+
+            Assert::IsTrue   (TraceColumns::TryParseShown ("PC,INSTR,A,CYCLES", fields.columns));
+            fields.cycles = Cycles::FromFirstLine;
+            Assert::IsTrue   (MakeSave (fields, action, error));
+            Assert::AreEqual (std::string ("HISTORY SAVE \"run.txt\" CYCLES FROM0 COLUMNS PC,INSTR,A,CYCLES"), action.echo);
+            Assert::IsTrue   (action.command.columns == fields.columns);
+
+            fields.cycles = Cycles::Off;
+            Assert::IsTrue   (MakeSave (fields, action, error));
+            Assert::AreEqual (std::string ("HISTORY SAVE \"run.txt\" COLUMNS PC,INSTR,A"), action.echo, L"the list lacks the cycles");
+            Assert::IsFalse  (action.command.columns.IsShown (TraceColumn::Cycles));
+
+            fields.columns = TraceColumns();
+            (void) fields.columns.SetShown (TraceColumn::Cycles, false);
+            Assert::IsTrue   (MakeSave (fields, action, error));
+            Assert::AreEqual (std::string ("HISTORY SAVE \"run.txt\" CYCLES OFF"), action.echo, L"the default ones without the cycles");
+
+            Assert::IsTrue   (TraceColumns::TryParseShown ("CYCLES", fields.columns));
+            Assert::IsFalse  (MakeSave (fields, action, error), L"no column left");
+            Assert::AreEqual (std::wstring (L"Choose at least one column to save."), error);
+        }
+
+
+
+        TEST_METHOD (TheCyclesChoiceFollowsTheColumns)
+        {
+            TraceColumns  with;
+            TraceColumns  without;
+
+
+
+            (void) without.SetShown (TraceColumn::Cycles, false);
+
+            Assert::AreEqual ((int) Cycles::Off,           (int) TraceSaveDialog::GetCyclesFor (without, Cycles::FromFirstLine));
+            Assert::AreEqual ((int) Cycles::Absolute,      (int) TraceSaveDialog::GetCyclesFor (with,    Cycles::Off));
+            Assert::AreEqual ((int) Cycles::FromFirstLine, (int) TraceSaveDialog::GetCyclesFor (with,    Cycles::FromFirstLine));
         }
 
 

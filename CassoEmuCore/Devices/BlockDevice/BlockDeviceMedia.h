@@ -158,6 +158,8 @@ public:
     //  Whether KeepInMemory was called for the media in the drive.
     bool     IsKeptInMemory  () const { return m_isUnsaved && m_reason == ImageMoveReason::TemporaryMachine; }
 
+    bool     IsFlushedToNewFile (ImageFlush flush) const override;
+
     //  The same for media that MountReplayCopy made, whose path isn't
     //  reserved. When it fails, the path isn't either.
     HRESULT  ReturnCopyToFile (IDiskFileIo & fileIo);
@@ -357,7 +359,6 @@ private:
 
     //  Whether the media is in memory with contents that `flush` saves to a
     //  new file.
-    bool     IsFlushedToNewFile (ImageFlush flush) const;
 
     //  Trades media with another drive's.
     void     Swap      (BlockDeviceMedia & other);

@@ -62,6 +62,8 @@ public:
     static constexpr int       kMaxWaitSeconds        = 120;
     static constexpr uint64_t  kDefaultBudget         = 100000000;
     static constexpr int       kMaxReadLength         = 0x1000;
+    static constexpr int       kDefaultTraceEntries   = 50;
+    static constexpr int       kMaxTraceEntries       = 500;
 
     //  The client name in the hello, which is in the console lines for host
     //  file access.
@@ -127,6 +129,14 @@ private:
     static int          GetInt        (const JsonValue & arguments, const char * key, int fallback);
     static std::string  GetBankPrefix (const JsonValue & arguments);
 
+    //  An argument that counts from 0, such as a cycle count too large for an
+    //  int. False when it is absent, negative or not whole.
+    static bool         TryGetCount   (const JsonValue & arguments, const char * key, uint64_t & count);
+
+    //  A line for a trace window's data: which entries it has, and the index
+    //  to go on from. Empty when the data is not a trace window.
+    static std::string  GetTraceSummary (const std::optional<JsonValue> & data);
+
     //  `reason`, with how to allow another folder when it is that the path is
     //  outside the allowed ones.
     static std::string  AddAllowPathHint (const std::string & reason);
@@ -152,6 +162,7 @@ private:
     void  LogCall            ();
     void  WriteMemory        (const JsonValue & arguments, McpToolResult & result);
     void  Disassemble        (const JsonValue & arguments, McpToolResult & result);
+    void  Trace              (const JsonValue & arguments, McpToolResult & result);
     void  SetBreakpoint      (const JsonValue & arguments, McpToolResult & result);
     void  ClearBreakpoint    (const JsonValue & arguments, McpToolResult & result);
     void  ListBreakpoints    (const JsonValue & arguments, McpToolResult & result);

@@ -193,7 +193,7 @@ HRESULT Replayer::RunTo (
     m_machine.GetRunner().SetDebugHook (nullptr);
     m_machine.GetHostInput().SetJournalOn (false);
     m_machine.GetDiskStore().SetReplaying (true);
-    m_isReplaying = true;
+    SetReplaying (true);
 
     // Close the host input gate, so no host input lands in the replay, unless
     // a reverse command closed it already on the live machine. A scratch
@@ -240,7 +240,7 @@ Error:
         m_machine.GetHostInput().GetGate().Release();
     }
 
-    m_isReplaying = false;
+    SetReplaying (false);
     m_machine.GetDiskStore().SetReplaying (false);
 
     if (m_outputGate)
@@ -259,6 +259,26 @@ Error:
     m_diskSinks.clear();
 
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetReplaying
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Replayer::SetReplaying (bool isReplaying)
+{
+    m_isReplaying = isReplaying;
+
+    if (m_onReplaying)
+    {
+        m_onReplaying (isReplaying);
+    }
 }
 
 

@@ -6,7 +6,6 @@
 #include "Core/Prng.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
-#include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/IReplayMedia.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "Machines/Apple2/Common/CassettePort.h"
@@ -579,7 +578,7 @@ void MachineStateStream::WriteStateHeader (StateWriter & writer, size_t partCoun
     int                  slot  = 0;
     int                  drive = 0;
     const Prng         * prng  = m_parts.GetStatePrng();
-    const std::string  & cards = writer.IsKeyframe() ? GetKeyframeCards() : GetCards();
+    const std::string  & cards = GetCards (writer.IsKeyframe());
 
 
 
@@ -615,9 +614,13 @@ void MachineStateStream::WriteStateHeader (StateWriter & writer, size_t partCoun
 //
 //  MachineStateStream::GetCards
 //
+//  A keyframe's cards have no images, which are in the drives' states. An image
+//  can be saved as another file while the keyframes from before it are checked
+//  against a replay.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-const std::string & MachineStateStream::GetCards() const
+const std::string & MachineStateStream::GetCards (bool isKeyframe) const
 {
     bool  isSame = m_hasCards                                  &&
                    m_cardsLanguageCard == m_config.languageCard &&
@@ -629,88 +632,14 @@ const std::string & MachineStateStream::GetCards() const
     if (!isSame)
     {
         m_cards             = MachineCards::Write (m_config);
+        m_keyframeCards     = MachineCards::RemoveImages (m_cards);
         m_cardsLanguageCard = m_config.languageCard;
         m_cardsSlots        = m_config.slots;
         m_cardsPorts        = m_config.ports;
         m_hasCards          = true;
     }
 
-    return m_cards;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MachineStateStream::GetKeyframeCards
-//
-//  A 3.5-inch disk's path is in its drive's state.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-const std::string & MachineStateStream::GetKeyframeCards() const
-{
-    const std::string          & cards  = GetCards();
-    std::vector<HardDiskPath>    paths  = m_parts.GetHardDiskPaths();
-    MachineConfig                config;
-
-
-
-    if (paths != m_keyframeCardsPaths || cards != m_keyframeCardsFrom)
-    {
-        config.languageCard = m_config.languageCard;
-        config.slots        = m_config.slots;
-        config.ports        = m_config.ports;
-
-        for (const HardDiskPath & disk : paths)
-        {
-            for (SlotConfig & entry : config.slots)
-            {
-                if (entry.slot == disk.slot && disk.port < entry.ports.size())
-                {
-                    entry.ports[disk.port].image = disk.firstPath;
-                }
-            }
-        }
-
-        for (SlotConfig & entry : config.slots)
-        {
-            RemoveFloppyImages (entry.ports);
-        }
-
-        RemoveFloppyImages (config.ports);
-
-        m_keyframeCards      = MachineCards::Write (config);
-        m_keyframeCardsFrom  = cards;
-        m_keyframeCardsPaths = std::move (paths);
-    }
-
-    return m_keyframeCards;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MachineStateStream::RemoveFloppyImages
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MachineStateStream::RemoveFloppyImages (std::vector<PortConfig> & ioPorts)
-{
-    for (PortConfig & port : ioPorts)
-    {
-        if (port.device == kpszUniDisk35Device || port.device == kpszApple35DriveDevice)
-        {
-            port.image.clear();
-        }
-
-        RemoveFloppyImages (port.chain);
-    }
+    return isKeyframe ? m_keyframeCards : m_cards;
 }
 
 

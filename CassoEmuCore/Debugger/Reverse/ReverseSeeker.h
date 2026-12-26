@@ -105,6 +105,7 @@ private:
     HRESULT  CutAfter          (size_t good, const std::string & divergence, ReverseResult & result);
     bool     TryFindStretch    (uint64_t position, Stretch & outStretch) const;
     void     MarkReplaying     ();
+    HRESULT  SaveLiveEnd       ();
     HRESULT  CaptureLiveEnd    ();
 
     MachineHost          & m_machine;

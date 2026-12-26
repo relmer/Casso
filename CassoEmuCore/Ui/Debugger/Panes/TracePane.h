@@ -55,18 +55,26 @@ public:
         Run,
         ToggleTrace,
         ToggleBytes,
+        ChooseColumns,
+        ToggleSkip,
         Save,
     };
 
     static KeyAction                       GetKeyAction (WPARAM vk, bool ctrl, bool alt, bool shift);
-    static std::vector<KeyHintLine::Pair>  GetKeyPairs  ();
+    static std::vector<KeyHintLine::Pair>  GetKeyPairs  (bool isSkipping = false);
     static std::wstring                    GetKeyHint   ();
 
     void  ToggleBytes    ();
+
+    //  Casso's columns: which are visible, and their order. GSSquared's are
+    //  fixed.
+    void                  SetTraceColumns (const TraceColumns & columns);
+    const TraceColumns &  GetTraceColumns () const { return m_columns; }
+
     void  SetColors      (const DebuggerTextColors::Set & colors) { m_colors = colors; }
     void  SetPcStyle     (std::shared_ptr<const DxuiIconImage> marker, uint32_t rowArgb);
 
-    //  The row color of the trace marks' rows, whose Cycles cell also reads
+    //  The row color of the trace marks' rows, whose first cell also reads
     //  "Start" or "End".
     void  SetMarkRowArgb  (uint32_t argb, uint32_t wordArgb) { m_markRowArgb = argb; m_markWord = wordArgb; }
     void  SetStopIcon     (const std::shared_ptr<const DxuiIconImage> & icon);
@@ -83,10 +91,17 @@ public:
     //  of the instructions after the trace's newest.
     std::optional<uint64_t>  GetRowCycle (int row) const;
 
+    //  The entry of a row, null for a row not read yet or one of the
+    //  instructions after the trace's newest.
+    const TraceRecord     *  GetRowRecord (int row) const;
+
+    //  The newest rows, with none selected.
+    void  GoToNewest ();
+
     //  A row's address, bytes, label and instruction in the disassembly's
     //  colors; the cycles in the muted one.
     static void  AddColors      (std::vector<DxuiListView::Cell> & row, TraceLayout layout, const DebuggerTextColors::Set & colors);
-    bool         IsShowingBytes () const { return m_layout == TraceLayout::GSSquared ? m_showGsBytes : m_showBytes; }
+    bool         IsShowingBytes () const { return m_layout == TraceLayout::GSSquared ? m_showGsBytes : m_columns.IsShown (TraceColumn::Bytes); }
 
     //  Casso's columns, or GSSquared's for its command mode. A change
     //  redraws every row in the new columns. Each layout has a separate Bytes
@@ -111,7 +126,13 @@ private:
     //  short scroll back does not ask again.
     static constexpr uint64_t  kLeadRows = 16;
 
-    void  SetColumns ();
+    void    SetColumns     ();
+    void    ApplyColumns   ();
+    size_t  GetFirstColumn () const;
+
+    //  The interrupt marks at the end of a row's cell in the mark column, in
+    //  the annotation color.
+    void  AddMarkColor (const TraceRecord & record, DxuiListView::Cell & cell) const;
 
     DxuiListView                          * m_list           = nullptr;
     MoveFn                                  m_move;
@@ -119,7 +140,8 @@ private:
     uint64_t                                m_total          = 0;
     std::vector<TraceRecord>                m_entries;
     std::vector<TraceRecord>                m_next;
-    bool                                    m_showBytes      = true;
+    TraceColumns                            m_columns;
+    size_t                                  m_markColumn     = TraceRowText::kCassoAccessColumn;
     bool                                    m_showGsBytes    = false;
     TraceLayout                             m_layout         = TraceLayout::Casso;
     std::optional<uint64_t>                 m_requested      = kFollowEnd;

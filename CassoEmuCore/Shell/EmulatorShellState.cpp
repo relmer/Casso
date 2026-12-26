@@ -5,6 +5,7 @@
 #include "Shell/Components/ShellRenderer.h"
 #include "Shell/Components/ShellInput.h"
 #include "Shell/Components/ShellControllers.h"
+#include "Shell/Components/ShellPrinter.h"
 
 #include "Shell/EmulatorShell.h"
 #include "Shell/ShellDebugger.h"
@@ -20,6 +21,7 @@
 #include "AssetBootstrap.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "Devices/Disk/ChangePrompt.h"
+#include "Devices/Disk/HistoryEnd.h"
 #include "Devices/Disk/OnlyInMemoryText.h"
 #include "Devices/Disk/UnsavedDiskReport.h"
 #include "Devices/Printer/PngCodec.h"
@@ -252,6 +254,7 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     bool                     isSwitched     = false;
     bool                     isForking      = false;
     bool                     isForked       = false;
+    bool                     isFinished     = false;
     MachineConfig            config;
     std::optional<uint64_t>  position;
     std::string              savedCards;
@@ -284,7 +287,7 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     if (!isOtherMachine)
     {
         currentCards = MachineCards::Write (m_machine.GetConfig());
-        isOtherCards = !MachineCards::AreSame (savedCards, currentCards, !contents.hasImages);
+        isOtherCards = savedCards != currentCards;
     }
 
     // These are the loads that build a machine.
@@ -305,7 +308,7 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     if (isOtherMachine)
     {
         currentCards = settingsCards;
-        isOtherCards = !MachineCards::AreSame (savedCards, currentCards, !contents.hasImages);
+        isOtherCards = savedCards != currentCards;
     }
 
     if (isOtherCards)
@@ -330,9 +333,13 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
 
     //  The hard disks and 3.5-inch disks are saved as they are at live, since a
     //  file can have a later write than this point in history. A machine that
-    //  can't be moved to live declines the load.
+    //  can't be moved to live declines the load. A sector being written at live
+    //  is finished first.
     hr = m_history->MoveToLive (position);
     CHRF (hr, outError = MachineStateFile::MakeError ("history not replayed", s_kpszLiveNotReached));
+
+    isFinished = m_machine.FinishDiskWrites();
+    IGNORE_RETURN_VALUE (isFinished, true);
 
     hr = MachineStateFile::SaveImagesFirst (m_machine, outError);
 
@@ -357,7 +364,7 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
 
     if (isForking)
     {
-        m_machine.GetStorage().SetReplacingImages (contents.hasImages);
+        m_machine.GetStorage().SetReplacingImages (true);
 
         hr       = m_debugger->DivergeHistory();
         isForked = SUCCEEDED (hr);
@@ -388,10 +395,18 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     CHR (hr);
 
 Error:
-    //  After a load that failed, the disks from before it are in the drives.
+    //  After a load that failed, the disks from before it are in the drives,
+    //  and one that is older than its file doesn't go over it.
     if (isForked)
     {
         m_machine.GetStorage().SetReplacingImages (false);
+
+        if (FAILED (hr))
+        {
+            (void) m_machine.GetStorage().LeaveNewerFiles (HistoryEnd::Discarded);
+            m_machine.GetDiskStore().GetFlusher().SaveAllUnlessHeld();
+        }
+
         m_machine.GetStorage().ReturnImagesToFiles();
     }
 
@@ -616,10 +631,36 @@ void EmulatorShell::StopCpuThreadAndSaveState()
     m_machine.ClaimDiskOwnership();
 
     m_stateSave->CloseDialog();
+    ReportCollectedNotices();
 
     // The machine is quiet once the CPU thread has stopped. The window is
     // being destroyed, so a failed write is reported in a system box.
     SaveAtExit();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveAtSessionEnd
+//
+//  No dialog opens, since Windows ends the process soon after. A disk that
+//  can't be saved to its file goes to a new one beside it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::SaveAtSessionEnd()
+{
+    if (!m_isSavedAtSessionEnd)
+    {
+        m_isSavedAtSessionEnd = true;
+        m_clientClose         = UnsavedDisksChoice::Copy;
+
+        m_printer->StopAndSavePendingStrip();
+        StopCpuThreadAndSaveState();
+    }
 }
 
 
@@ -730,6 +771,7 @@ Error:
 //  file when a changed file sends the disk to one. The machine is quiet: the
 //  CPU thread has stopped. A state has the writes of a disk that couldn't be
 //  flushed, so the user picks a file for that disk only when no state is saved.
+//  File work that was in progress ends first, so an insert is in the state.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -749,10 +791,14 @@ void EmulatorShell::SaveAtExit()
     if (m_clientClose.has_value())
     {
         SetNotifyFunction ([] (const wchar_t *) {});
+        FinishDiskWork (kExitIoTimeoutMs);
         m_disks->SaveForClientClose (*m_clientClose, disks);
         (void) SaveAutoState (true);
+        m_disks->SaveLostDisksAtExit (false);
         return;
     }
+
+    FinishDiskWork (kExitIoTimeoutMs);
 
     //  The disks that are older than their files go to new files before the
     //  state is saved, so it has the new files.
@@ -785,6 +831,8 @@ void EmulatorShell::SaveAtExit()
         hr = m_disks->SaveUnsavedImagesAtExit (unsaved);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
+
+    m_disks->SaveLostDisksAtExit (true);
 }
 
 
@@ -800,6 +848,9 @@ void EmulatorShell::SaveAtExit()
 //  history can't be replayed up to live, the disks that are older than their
 //  files go to new files, ahead of the state, so it has the new files.
 //
+//  An insert in progress ends first. The switch mounts the files that are in
+//  the drives after this.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT EmulatorShell::SaveBeforeSwitch (bool isRebuild)
@@ -813,6 +864,8 @@ HRESULT EmulatorShell::SaveBeforeSwitch (bool isRebuild)
     std::optional<uint64_t>  position;
 
 
+
+    m_machine.GetDiskStore().FinishDiskChanges();
 
     hrLive = m_history->MoveToLive (position);
 
@@ -967,6 +1020,122 @@ void EmulatorShell::ReportAtExit (const std::wstring & text)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SetCollectingNotices
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::SetCollectingNotices (bool isCollecting)
+{
+    std::lock_guard<std::mutex>  lock (m_collectedMutex);
+
+
+
+    m_isCollectingNotices = isCollecting;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryCollectNotice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::TryCollectNotice (const std::wstring & text)
+{
+    std::lock_guard<std::mutex>  lock (m_collectedMutex);
+
+
+
+    if (m_isCollectingNotices)
+    {
+        m_collectedNotices.push_back (text);
+    }
+
+    return m_isCollectingNotices;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CollectNotice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::CollectNotice (const std::wstring & text)
+{
+    std::lock_guard<std::mutex>  lock (m_collectedMutex);
+
+
+
+    m_collectedNotices.push_back (text);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FinishDiskWork
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::FinishDiskWork (DWORD timeoutMs)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    SetCollectingNotices (true);
+    hr = m_machine.GetDiskStore().GetIoQueue().WaitUntilIdle (timeoutMs);
+    SetCollectingNotices (false);
+
+    //  After a time-out, the destructor waits for the rest.
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    ReportCollectedNotices();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReportCollectedNotices
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::ReportCollectedNotices()
+{
+    std::vector<std::wstring>  notices;
+
+
+
+    {
+        std::lock_guard<std::mutex>  lock (m_collectedMutex);
+
+        notices.swap (m_collectedNotices);
+    }
+
+    for (const std::wstring & notice : notices)
+    {
+        ReportAtExit (notice);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  EmulatorShell::SaveBeforeClientClose
 //
 //  CPU thread, before the reply to EXIT, so the reply has the new files or the
@@ -987,6 +1156,7 @@ ExitOutcome EmulatorShell::SaveBeforeClientClose (UnsavedDisksChoice choice)
     std::vector<UnsavedDiskReport>  disks;
     std::string                     problem;
     bool                            wasUnattended = m_isUnattended;
+    bool                            isFinished    = false;
     std::optional<uint64_t>         position;
     HRESULT                         hrLive        = S_OK;
 
@@ -1013,6 +1183,12 @@ ExitOutcome EmulatorShell::SaveBeforeClientClose (UnsavedDisksChoice choice)
     {
         m_history->StopRecording();
         position.reset();
+    }
+    else
+    {
+        //  Half a sector can't be saved.
+        isFinished = m_machine.FinishDiskWrites();
+        IGNORE_RETURN_VALUE (isFinished, true);
     }
 
     m_disks->SaveForClientClose (choice, disks);
@@ -1125,8 +1301,8 @@ Error:
 //  before the CPU thread starts, and late in a machine switch, after the
 //  machine is built and power cycled and before history starts. When the
 //  state does not resume, the cold-booted machine runs on, the file is not
-//  modified, and a notice with the reason appears. A state saved before
-//  states stored the machine's cards is deleted instead, with no notice.
+//  modified, and a notice with the reason appears. A state in a format older
+//  than the oldest that loads is deleted instead, with no notice.
 //
 //  A state saved with other cards rebuilds the machine with them first, and
 //  settings don't change. When they can't be built, the machine runs on

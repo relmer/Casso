@@ -191,7 +191,7 @@ public:
     TEST_METHOD (DOS33_CATALOG_DoesNotErrorOnMasterDisk)
     {
         TestMachine               & machine = TakeGuest();
-        std::vector<std::string>    rows    = SharedBoot::Type (machine, "CATALOG");
+        std::vector<std::string>    rows    = SharedBoot::Type (machine, "CATALOG,D1");
 
 
 
@@ -203,7 +203,8 @@ public:
 
 
     //  The .dsk write path (GH #89): a program saved to the master, loaded
-    //  back and listed.
+    //  back and listed. The drive is in each command, since DOS otherwise uses
+    //  the last one a command had, which can be the empty drive 2.
     TEST_METHOD (DOS33_SAVE_RoundTripsToDsk)
     {
         TestMachine               & machine = TakeGuest();
@@ -212,10 +213,10 @@ public:
 
 
         SharedBoot::Type (machine, "10 REM TEST PROGRAM");
-        AssertNoIoError  (SharedBoot::Type (machine, "SAVE TEST"), L"SAVE to a .dsk must not return I/O ERROR (GH #89).");
+        AssertNoIoError  (SharedBoot::Type (machine, "SAVE TEST,D1"), L"SAVE to a .dsk must not return I/O ERROR (GH #89).");
 
         //  LIST adds spaces to the line: "10  REM  TEST PROGRAM".
-        rows = LoadAndList (machine, "");
+        rows = LoadAndList (machine, ",D1");
         Assert::IsTrue (GuestSession::AnyRowContains (rows, "TEST PROGRAM"), L"LOAD+LIST must recover the saved program text (write round-trip).");
 
         GetBoot().Return();

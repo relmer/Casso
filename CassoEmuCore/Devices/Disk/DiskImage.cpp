@@ -366,7 +366,7 @@ int DiskImage::PrepareQuarterTrackWrite (int quarterTrack, size_t blankBitCount)
 
     if (!ownsSlot)
     {
-        slot = CreateWriteSlot (slot, blankBitCount);
+        slot = CreateWriteSlot (quarterTrack, slot, blankBitCount);
 
         if (slot < 0)
         {
@@ -682,9 +682,14 @@ bool DiskImage::IsSlotWithinBand (int slot, int quarterTrack) const
 //  whole tracks with no slot, past the last one. Entries for the new slot's
 //  index are cleared first, or those quarter tracks would read it.
 //
+//  A WOZ has room for one slot per quarter track. When the image has them all,
+//  the write goes into a slot that no other quarter track maps to. There is
+//  always one, because a write needs a new slot only where its quarter track
+//  has no data or shares a slot.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-int DiskImage::CreateWriteSlot (int fromSlot, size_t blankBitCount)
+int DiskImage::CreateWriteSlot (int quarterTrack, int fromSlot, size_t blankBitCount)
 {
     int  slot = GetTrackCount();
     int  qt   = 0;
@@ -692,6 +697,11 @@ int DiskImage::CreateWriteSlot (int fromSlot, size_t blankBitCount)
 
 
     if (slot >= kQuarterTrackCount)
+    {
+        slot = FindFreeSlot (quarterTrack);
+    }
+
+    if (slot < 0)
     {
         return -1;
     }
@@ -719,9 +729,61 @@ int DiskImage::CreateWriteSlot (int fromSlot, size_t blankBitCount)
         ResizeTrack (slot, blankBitCount);
     }
 
+    m_guestWriteCounts[slot] = 0;
     MarkTrackDirty (slot);
 
     return slot;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FindFreeSlot
+//
+//  A slot with data that no quarter track maps to can be a bit record that a
+//  FLUX map entry overrides, so a slot with no data is used first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DiskImage::FindFreeSlot (int quarterTrack) const
+{
+    vector<bool>  isMapped (kQuarterTrackCount, false);
+    int           count    = std::min (GetTrackCount(), kQuarterTrackCount);
+    int           usable   = -1;
+    int           slot     = 0;
+    int           qt       = 0;
+
+
+
+    for (qt = 0; qt < static_cast<int> (m_quarterTrackMap.size()); qt++)
+    {
+        slot = m_quarterTrackMap[qt];
+
+        if (qt != quarterTrack && slot >= 0 && slot < kQuarterTrackCount)
+        {
+            isMapped[slot] = true;
+        }
+    }
+
+    for (slot = 0; slot < count; slot++)
+    {
+        if (isMapped[slot])
+        {
+            continue;
+        }
+
+        if (m_trackBitCounts[slot] == 0 && m_slotKind[slot] != TrackKind::Flux)
+        {
+            return slot;
+        }
+
+        usable = (usable < 0) ? slot : usable;
+    }
+
+    return usable;
 }
 
 

@@ -271,6 +271,9 @@ private:
     static void            AnswerSaveCopy (const InspectorRequest & request, IInspectorDiskSource & source, InspectorReply & inOutReply);
     static void            AnswerStamp    (const InspectorRequest & request, IInspectorDiskSource & source, InspectorReply & inOutReply);
 
+    //  The disk with `mediaId`, or null when it is out of the drive.
+    static DiskImage     * FindImageForEdit (IInspectorDiskSource & source, int drive, uint64_t mediaId);
+
     //  Makes an apply at a safe point; false while it waits for one.
     bool  TryApply    (uint64_t id, const InspectorRequest & request, IInspectorDiskSource & source, bool & inOutIsRunForced, InspectorReply & outReply);
     bool  IsSafePoint (const InspectorRequest & request, const InspectorDriveMotion & motion);

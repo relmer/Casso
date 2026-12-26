@@ -270,8 +270,10 @@ struct DebuggerViewSnapshot
     struct TraceState
     {
         bool                      isOn              = false;
-        uint64_t                  total             = 0;
-        uint64_t                  first             = 0;
+        uint64_t                  total             = 0;    // the pane's rows: every entry, or those outside the skipped routines
+        uint64_t                  first             = 0;    // the row of entries' first
+        uint64_t                  entryCount        = 0;    // the trace's entries, skipped ones included
+        TraceSkip                 skip;
         std::vector<TraceRecord>  entries;
         std::vector<TraceRecord>  next;
         std::optional<uint64_t>   markStart;   // the HISTORY MARK cycles
@@ -335,6 +337,7 @@ struct DebuggerViewSnapshot
     //  model's directory name, which labels the parts of its system ROM.
     std::array<std::string, 8>          slotCards;
     std::string                         machineId;
+    std::string                         machineDisplayName;      // as "Apple //e"
 
     //  The CPU's instruction set, which the code pane assembles an edited
     //  instruction with, and the copy that owns it when the snapshot was

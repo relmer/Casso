@@ -162,11 +162,12 @@ void EmulatorShell::RegisterScreenDropTarget()
 
 void EmulatorShell::LoadDroppedBasic (const std::wstring & path)
 {
-    std::ifstream      file  (fs::path (path), std::ios::binary);
-    std::vector<Byte>  bytes ((std::istreambuf_iterator<char> (file)), std::istreambuf_iterator<char>());
+    std::ifstream      file     (fs::path (path), std::ios::binary);
+    std::vector<Byte>  bytes    ((std::istreambuf_iterator<char> (file)), std::istreambuf_iterator<char>());
     std::vector<Byte>  tokenized;
     std::string        error;
-    std::wstring       name  = fs::path (path).filename().wstring();
+    std::wstring       name     = fs::path (path).filename().wstring();
+    bool               isPosted = false;
 
 
 
@@ -182,8 +183,13 @@ void EmulatorShell::LoadDroppedBasic (const std::wstring & path)
         return;
     }
 
-    PostCommand (IDM_BASIC_LOAD, std::string (tokenized.begin(), tokenized.end()));
-    m_chrome->ShowNotice (L"Loaded " + name + L" as the BASIC program.");
+    isPosted = PostCommand (IDM_BASIC_LOAD, std::string (tokenized.begin(), tokenized.end()));
+
+    //  Not posted after a no to the question about the history.
+    if (isPosted)
+    {
+        m_chrome->ShowNotice (L"Loaded " + name + L" as the BASIC program.");
+    }
 }
 
 

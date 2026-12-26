@@ -49,9 +49,6 @@ public:
 
     bool      IsBehind        () const { return m_isBehind; }
 
-    //  Whether the disk in the bay is the one from live.
-    bool      IsSameMount     () const;
-
 private:
     struct Point
     {

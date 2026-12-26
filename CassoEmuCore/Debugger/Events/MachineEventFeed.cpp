@@ -17,7 +17,7 @@
 void MachineEventFeed::AttachToCaches (
     MachineHost    & machine,
     const Caches   & caches,
-    RecordingTest    isRecording)
+    const bool     * isRecording)
 {
     m_diskCache   = caches.disk;
     m_inputCache  = caches.input;
@@ -31,7 +31,7 @@ void MachineEventFeed::AttachToCaches (
     m_soundOut     = nullptr;
     m_serialOut    = nullptr;
     m_networkOut   = nullptr;
-    m_isRecording  = std::move (isRecording);
+    m_isRecording  = (isRecording != nullptr) ? isRecording : &s_kAlways;
 
     Attach (machine);
 }
@@ -62,7 +62,7 @@ void MachineEventFeed::AttachToEntries (
     m_soundOut     = entries.sound;
     m_serialOut    = entries.serial;
     m_networkOut   = entries.network;
-    m_isRecording  = nullptr;
+    m_isRecording  = &s_kAlways;
 
     Attach (machine);
 }
@@ -148,7 +148,7 @@ void MachineEventFeed::Detach (MachineHost & machine)
     m_soundOut     = nullptr;
     m_serialOut    = nullptr;
     m_networkOut   = nullptr;
-    m_isRecording  = nullptr;
+    m_isRecording  = &s_kAlways;
 }
 
 
@@ -175,21 +175,6 @@ void MachineEventFeed::Reseed()
     AttachDiskCards();
 
     m_decoder.Seed (*m_machine);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  IsRecording
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool MachineEventFeed::IsRecording() const
-{
-    return !m_isRecording || m_isRecording();
 }
 
 
@@ -328,6 +313,36 @@ void MachineEventFeed::EmitIo (const IoEvent & event)
     else if (cache != nullptr && IsRecording())
     {
         cache->Append (position, event.cycle, event);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmitSpeaker
+//
+//  A program can toggle the speaker every few cycles, so the entry is filled
+//  in where the sound log stores it, with no copy.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineEventFeed::EmitSpeaker (Word address)
+{
+    IoEvent  event;
+
+
+
+    if (m_soundOut != nullptr)
+    {
+        m_decoder.FillSpeaker (address, event);
+        EmitIo (event);
+    }
+    else if (m_soundCache != nullptr && IsRecording())
+    {
+        m_decoder.FillSpeaker (address, m_soundCache->AppendInPlace (*m_position, m_decoder.GetCycle()));
     }
 }
 
@@ -487,8 +502,13 @@ void MachineEventFeed::OnIoAccess (Word address, Byte value, bool isWrite)
         return;
     }
 
-    count = m_decoder.Decode (*m_machine, address, value, isWrite, m_ioEvents);
+    if (IoEventLog::IsSpeaker (address))
+    {
+        EmitSpeaker (address);
+        return;
+    }
 
+    count = m_decoder.Decode (*m_machine, address, value, isWrite, m_ioEvents);
 
     for (i = 0; i < count; i++)
     {

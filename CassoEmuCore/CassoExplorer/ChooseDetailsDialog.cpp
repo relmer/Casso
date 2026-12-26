@@ -143,7 +143,7 @@ LPCWSTR ChooseDetailsPanel::GetCursorForPoint (POINT clientPx) const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool ChooseDetailsDialog::Run (HWND owner, const IDxuiTheme * theme, ChooseDetailsModel & model)
+bool ChooseDetailsDialog::Run (HWND owner, const IDxuiTheme * theme, ChooseDetailsModel & model, const Text & text)
 {
     HRESULT                   hr     = S_OK;
     ChooseDetailsDialog       dialog;
@@ -151,10 +151,9 @@ bool ChooseDetailsDialog::Run (HWND owner, const IDxuiTheme * theme, ChooseDetai
 
 
 
-    dialog.m_model = &model;
-    dialog.m_theme = theme;
+    dialog.Init (theme, model, text);
 
-    params.title                    = L"Choose details";
+    params.title                    = text.title;
     params.hInstance                = GetModuleHandleW (nullptr);
     params.ownerHwnd                = owner;
     params.initialSizeDip           = { 480, 560 };
@@ -182,6 +181,23 @@ bool ChooseDetailsDialog::Run (HWND owner, const IDxuiTheme * theme, ChooseDetai
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ChooseDetailsDialog::Init
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ChooseDetailsDialog::Init (const IDxuiTheme * theme, ChooseDetailsModel & model, const Text & text)
+{
+    m_theme = theme;
+    m_model = &model;
+    m_text  = text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ChooseDetailsDialog::OnCreate
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -190,7 +206,7 @@ void ChooseDetailsDialog::OnCreate()
 {
     ExplorerTextStyles::Apply (m_prompt, ExplorerTextStyles::kFormLabel);
     m_prompt.SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Center);
-    m_prompt.SetText      (L"Select the details you want to display for the items in this folder.");
+    m_prompt.SetText      (m_text.prompt);
 
     m_list.SetTheme              (m_theme);
     m_list.SetOwnerWindow        (GetHwnd());

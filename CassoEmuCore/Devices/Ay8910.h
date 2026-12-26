@@ -13,6 +13,26 @@ struct DiagnosticsSoundPsg;
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  AyVariant
+//
+//  The package. Both have the same sound generators and make the same sound.
+//  The AY-3-8910 has two I/O ports. The AY-3-8913 doesn't have them, and what it
+//  returns for the registers that control them is different.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class AyVariant
+{
+    Ay8910,
+    Ay8913,
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Ay8910
 //
 //  Clean-room General Instrument AY-3-8910 Programmable Sound Generator,
@@ -37,12 +57,18 @@ struct DiagnosticsSoundPsg;
 //  Register-timed PCM tricks (rapid amplitude writes within one audio
 //  frame) are out of scope and not resolved sub-frame.
 //
+//  SetVariant selects the AY-3-8913, which differs only in what ReadData
+//  returns.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class Ay8910 : public IMachineState
 {
 public:
     static constexpr Byte    kRegCount = 16;
+
+    // The latched address while no register is selected.
+    static constexpr Byte    kNoRegister = 0xFF;
 
     static constexpr Byte    kRegToneAFine   = 0;
     static constexpr Byte    kRegToneACoarse = 1;
@@ -92,6 +118,7 @@ public:
 
     void    SetSampleRate (uint32_t sampleRate);
     void    SetClock      (double clockHz);
+    void    SetVariant    (AyVariant variant) { m_variant = variant; }
 
     // Bus interface as driven by the 6522: latch an address, then write or
     // read the data register at that address.
@@ -110,6 +137,7 @@ public:
     float   GenerateSample ();
 
     // Inspectors for tests.
+    AyVariant GetVariant        () const { return m_variant; }
     Byte      GetLatchedAddress () const { return m_latched; }
     bool      TryGetToneState   (int channel) const { return m_toneState[channel] != 0; }
     uint32_t  GetNoiseLfsr      () const { return m_lfsr; }
@@ -175,6 +203,8 @@ private:
         0.35355339f, 0.50000000f, 0.70710678f, 1.00000000f
     };
 
+    AyVariant  m_variant = AyVariant::Ay8910;
+
     // The scopes, a ring of kScopeSamples per channel, made on first use since
     // only an open panel has a use for it.
     mutable std::vector<float>  m_scope;
@@ -184,7 +214,7 @@ private:
 
 protected:
     Byte  m_regs[kRegCount] = {};
-    Byte  m_latched         = 0;
+    Byte  m_latched         = kNoRegister;
 
     uint32_t m_writeCount     = 0;
     bool     m_hasLastWrite   = false;

@@ -9,6 +9,7 @@
 #include "Ui/Debugger/DebuggerCommandLines.h"
 #include "Ui/Debugger/DebuggerCommands.h"
 #include "Ui/Debugger/DebuggerLayout.h"
+#include "Ui/Debugger/DebuggerMenuCommand.h"
 #include "Ui/Debugger/KeyHintLine.h"
 #include "Ui/Debugger/Panes/DebuggerPaneFrame.h"
 #include "Ui/Debugger/Panes/TraceFindView.h"
@@ -22,6 +23,9 @@
 
 //  How far the trace marks' row color is from the background toward the accent.
 static constexpr float  s_kMarkRowMix = 0.3f;
+
+//  The saved setting with the trace's columns.
+static constexpr const char *  s_kColumnsState = "traceColumns";
 
 
 
@@ -179,6 +183,120 @@ void TracePaneController::Configure()
     m_modeBar.Configure();
     m_hint->SetPairs  (TracePane::GetKeyPairs());
     m_hint->SetOnPick ([this] (int id) { (void) RunTraceAction (id); });
+
+    //  A heading dragged to another place.
+    m_list->SetOnColumnsReordered ([this] (const std::vector<size_t> & order)
+    {
+        TraceColumns  columns = m_model->GetTraceColumns();
+
+
+
+        if (m_model->GetLayout() == TraceLayout::Casso && columns.SetOrder (order))
+        {
+            SaveColumns (columns);
+        }
+    });
+
+    LoadColumns();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TracePaneController::LoadColumns
+//
+//  The default columns when none were saved.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TracePaneController::LoadColumns()
+{
+    IDebuggerWindowHost  * host = m_windowHost;
+    TraceColumns           columns;
+
+
+
+    if (host != nullptr)
+    {
+        (void) TraceColumns::TryParseAll (host->GetDebuggerWindowState (s_kColumnsState), columns);
+    }
+
+    m_model->SetTraceColumns (columns);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TracePaneController::SaveColumns
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TracePaneController::SaveColumns (const TraceColumns & columns)
+{
+    IDebuggerWindowHost  * host = m_windowHost;
+
+
+
+    m_model->SetTraceColumns (columns);
+
+    if (host != nullptr)
+    {
+        host->SetDebuggerWindowState (s_kColumnsState, m_model->GetTraceColumns().FormatAll());
+    }
+
+    m_paneLayout.Repaint();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TracePaneController::ChooseColumns
+//
+//  GSSquared's columns are fixed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TracePaneController::ChooseColumns()
+{
+    std::optional<TraceColumns>  chosen;
+
+
+
+    if (m_model->GetLayout() == TraceLayout::GSSquared)
+    {
+        return;
+    }
+
+    chosen = m_paneDialogs.RunTraceColumnsDialog (m_model->GetTraceColumns());
+
+    if (chosen.has_value())
+    {
+        SaveColumns (*chosen);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TracePaneController::OnProjectSwitched
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TracePaneController::OnProjectSwitched()
+{
+    LoadColumns();
 }
 
 
@@ -265,9 +383,10 @@ std::vector<IDxuiControl *> TracePaneController::GetControls() const
 
 void TracePaneController::Apply (const DebuggerViewSnapshot & snapshot)
 {
-    TraceLayout  layout         = (snapshot.mode == CommandMode::GSSquared) ? TraceLayout::GSSquared : TraceLayout::Casso;
-    bool         isTraceChanged = false;
-    bool         isSaveChanged  = false;
+    TraceLayout  layout          = (snapshot.mode == CommandMode::GSSquared) ? TraceLayout::GSSquared : TraceLayout::Casso;
+    bool         isTraceChanged  = false;
+    bool         isSaveChanged   = false;
+    bool         isChooseChanged = false;
 
 
 
@@ -292,12 +411,22 @@ void TracePaneController::Apply (const DebuggerViewSnapshot & snapshot)
                                   return bp.enabled && DebuggerCommandLines::IsCodeBreakpointAt (bp, snapshot.trace.next.front().pc);
                               }));
 
+    if (m_isSkipping != !snapshot.trace.skip.IsEmpty())
+    {
+        m_isSkipping = !m_isSkipping;
+        m_hint->SetPairs (TracePane::GetKeyPairs (m_isSkipping));
+        m_paneLayout.Repaint();
+    }
+
     //  The trace is rebuilt from history while history recording is on,
     //  and saved only at a stop.
     isTraceChanged = m_hint->SetPairEnabled ((int) TracePane::KeyAction::ToggleTrace, !snapshot.history.isRecording);
     isSaveChanged  = m_hint->SetPairEnabled ((int) TracePane::KeyAction::Save,        snapshot.isPaused);
 
-    if (isTraceChanged || isSaveChanged)
+    //  GSSquared's columns are fixed.
+    isChooseChanged = m_hint->SetPairEnabled ((int) TracePane::KeyAction::ChooseColumns, layout == TraceLayout::Casso);
+
+    if (isTraceChanged || isSaveChanged || isChooseChanged)
     {
         m_paneLayout.Repaint();
     }
@@ -430,7 +559,9 @@ bool TracePaneController::RunTraceAction (int action)
     case TracePane::KeyAction::StepOut:     return m_paneCommands.RunKeyAction (Action::StepOut);
     case TracePane::KeyAction::Run:         return m_paneCommands.RunKeyAction (Action::Run);
     case TracePane::KeyAction::ToggleTrace: m_paneCommands.RunCommandBarEntry (DebuggerCommands::kTrace); return true;
-    case TracePane::KeyAction::ToggleBytes: m_model->ToggleBytes(); m_paneLayout.Repaint();             return true;
+    case TracePane::KeyAction::ToggleBytes: m_model->ToggleBytes(); SaveColumns (m_model->GetTraceColumns()); return true;
+    case TracePane::KeyAction::ChooseColumns: ChooseColumns(); return true;
+    case TracePane::KeyAction::ToggleSkip:    ToggleSkip();    return true;
     case TracePane::KeyAction::Save:        Save();                                               return true;
     default:                                                                                      return false;
     }
@@ -476,7 +607,7 @@ void TracePaneController::Save()
     const DebuggerViewSnapshot            * snapshot  = m_latest.Get();
     HWND                                    owner     = m_paneRouting.GetOwnerHwnd();
     std::optional<TraceSaveDialog::Fields>  fields;
-    TraceSaveDialog::Fields                 initial   = TraceSaveDialog::GetInitialFields (true, false);
+    TraceSaveDialog::Fields                 initial;
     TraceSaveDialog::Marks                  marks;
     DebuggerAction                          action;
     std::wstring                            error;
@@ -499,9 +630,6 @@ void TracePaneController::Save()
     //  The folder is made here so Browse opens in it and the save finds it.
     std::filesystem::create_directories (m_traceFolder, ec);
 
-    GetLocalTime (&now);
-    initial.path = TraceSaveDialog::GetDefaultPath (m_traceFolder, now);
-
     marks.start         = snapshot->trace.markStart;
     marks.end           = snapshot->trace.markEnd;
     marks.startWallTime = snapshot->trace.markStartWallTime;
@@ -517,13 +645,18 @@ void TracePaneController::Save()
         return BreakpointDefinitionCheck::GetConditionError (text, *kept);
     };
 
-    if (TraceSaveDialog::HasMarkedSpan (marks))
-    {
-        initial.range = TraceSaveDialog::Range::Marks;
-    }
+    //  GSSquared's columns are fixed and aren't among a save's, so with them
+    //  the save starts with the default ones.
+    initial = TraceSaveDialog::GetInitialFields (true, TraceSaveDialog::HasMarkedSpan (marks),
+                                                 m_model->GetLayout() == TraceLayout::GSSquared ? TraceColumns() : m_model->GetTraceColumns(),
+                                                 snapshot->trace.skip);
+
+    GetLocalTime (&now);
+    initial.path = TraceSaveDialog::GetDefaultPath (m_traceFolder, now);
 
     //  The most entries, and the most frames, there are to save.
-    marks.entryCount = snapshot->trace.total;
+    marks.entryCount = snapshot->trace.entryCount;
+    marks.paneSkip   = snapshot->trace.skip;
     marks.frameCount = snapshot->history.hasHistory ? (snapshot->history.cycle - snapshot->history.beginCycle) / AccessHeatMap::kCyclesPerFrame + 1
                                                    : TraceSaveDialog::kMaxNumber;
 
@@ -574,6 +707,154 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TracePaneController::AddColumnMenuItems
+//
+//  A check for each column, in the order of the headings, then the row that
+//  opens the dialog. The only visible column can't be hidden, so its check
+//  is dimmed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool TracePaneController::AddColumnMenuItems (DxuiListView * list, std::vector<std::shared_ptr<DxuiCommand>> & commands)
+{
+    if (list != m_list || m_model->GetLayout() == TraceLayout::GSSquared)
+    {
+        return false;
+    }
+
+    for (const TraceColumns::Place & place : m_model->GetTraceColumns().GetPlaces())
+    {
+        TraceColumn  column  = place.column;
+        bool         isShown = place.isShown;
+
+
+
+        commands.push_back (DebuggerMenuCommand::Make (TraceColumns::GetTitle (column), isShown, [this, column, isShown]
+        {
+            TraceColumns  columns = m_model->GetTraceColumns();
+
+
+
+            if (columns.SetShown (column, !isShown))
+            {
+                SaveColumns (columns);
+            }
+        }));
+
+        if (isShown && m_model->GetTraceColumns().GetShown().size() == 1)
+        {
+            commands.back()->isEnabled = [] { return false; };
+        }
+    }
+
+    commands.push_back (DebuggerMenuCommand::Make (L"Choose columns...", [this] { ChooseColumns(); }));
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TracePaneController::SetSkip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TracePaneController::SetSkip (const TraceSkip & skip)
+{
+    IDebuggerWindowHost  * host = m_windowHost;
+
+
+
+    if (host == nullptr)
+    {
+        return;
+    }
+
+    host->SetDebuggerTraceSkip (skip);
+    m_model->GoToNewest();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TracePaneController::ToggleSkip
+//
+//  Every call when none is skipped, otherwise none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TracePaneController::ToggleSkip()
+{
+    const DebuggerViewSnapshot  * snapshot = m_latest.Get();
+    TraceSkip                     skip;
+
+
+
+    skip.areCallsSkipped = snapshot == nullptr || snapshot->trace.skip.IsEmpty();
+    SetSkip (skip);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TracePaneController::AddSkipItems
+//
+//  On a JSR, the routine it calls is skipped or listed again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TracePaneController::AddSkipItems (int row, PaneMenuItems & items)
+{
+    static constexpr Byte         kOpcodeJsr = 0x20;
+    const DebuggerViewSnapshot  * snapshot   = m_latest.Get();
+    const TraceRecord           * record     = m_model->GetRowRecord (row);
+    TraceSkip                     skip       = (snapshot != nullptr) ? snapshot->trace.skip : TraceSkip();
+    TraceSkip                     all        = skip;
+    TraceSkip                     one        = skip;
+    TraceSkip::Range              routine;
+    std::wstring                  label;
+    bool                          isListed   = false;
+
+
+
+    if (record != nullptr && record->isAvailable && record->dispatch == TraceInterrupt::None && record->opcode == kOpcodeJsr && !skip.areCallsSkipped)
+    {
+        routine.first = (Word) (record->op1 | (record->op2 << 8));
+        routine.last  = routine.first;
+        label         = L"Skip calls to " + (record->operandSymbol.empty() ? std::format (L"${:04X}", routine.first) : TextEncoding::NarrowToWide (record->operandSymbol));
+        isListed      = std::erase (one.routines, routine) != 0;
+
+        if (!isListed)
+        {
+            one.routines.push_back (routine);
+        }
+
+        items.push_back ({ isListed ? PaneMenu::MakeChecked (label) : label, [this, one] { SetSkip (one); } });
+    }
+
+    all.areCallsSkipped = !skip.areCallsSkipped;
+    items.push_back ({ skip.areCallsSkipped ? PaneMenu::MakeChecked (L"Skip all calls") : L"Skip all calls", [this, all] { SetSkip (all); } });
+
+    if (!skip.routines.empty())
+    {
+        items.push_back ({ L"Show every call", [this] { SetSkip (TraceSkip()); } });
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TracePaneController::AddMenuItems
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -607,6 +888,8 @@ bool TracePaneController::AddMenuItems (DxuiListView * list, int row, PaneMenuIt
         items.push_back ({ L"Trace start here", [this, at = *cycle] { m_paneCommands.RunAction (SessionActions::GetHistoryMark (HistoryMark::Start, at, m_latest.GetMode())); } });
         items.push_back ({ L"Trace end here",   [this, at = *cycle] { m_paneCommands.RunAction (SessionActions::GetHistoryMark (HistoryMark::End,   at, m_latest.GetMode())); } });
     }
+
+    AddSkipItems (row, items);
 
     items.push_back ({ L"Copy", [this] { DxuiClipboard::SetText (m_paneRouting.GetOwnerHwnd(), m_list->GetSelectionText()); } });
     return true;

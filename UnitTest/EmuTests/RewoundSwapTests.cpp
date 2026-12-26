@@ -34,10 +34,10 @@ public:
     TEST_METHOD (GoingOnBeforeAnInsertLeavesA35InchDisksFileAlone)  { CheckGoingOnBeforeAnInsert (Drive::Floppy35);  }
     TEST_METHOD (GoingOnBeforeAnInsertLeavesAWozDisksFileAlone)     { CheckGoingOnBeforeAnInsert (Drive::Woz35);     }
 
-    TEST_METHOD (GoingOnAfterAnInsertWritesThe525InchDisk)          { CheckGoingOnAfterAnInsert (Drive::Floppy525); }
-    TEST_METHOD (GoingOnAfterAnInsertWritesTheHardDisk)             { CheckGoingOnAfterAnInsert (Drive::HardDisk);  }
-    TEST_METHOD (GoingOnAfterAnInsertWritesThe35InchDisk)           { CheckGoingOnAfterAnInsert (Drive::Floppy35);  }
-    TEST_METHOD (GoingOnAfterAnInsertWritesTheWozDisk)              { CheckGoingOnAfterAnInsert (Drive::Woz35);     }
+    TEST_METHOD (GoingOnAfterAnInsertLeavesA525InchDisksFileAlone)  { CheckGoingOnAfterAnInsert (Drive::Floppy525); }
+    TEST_METHOD (GoingOnAfterAnInsertLeavesAHardDisksFileAlone)     { CheckGoingOnAfterAnInsert (Drive::HardDisk);  }
+    TEST_METHOD (GoingOnAfterAnInsertLeavesA35InchDisksFileAlone)   { CheckGoingOnAfterAnInsert (Drive::Floppy35);  }
+    TEST_METHOD (GoingOnAfterAnInsertLeavesAWozDisksFileAlone)      { CheckGoingOnAfterAnInsert (Drive::Woz35);     }
 
     TEST_METHOD (GoingOnBeforeAnInsertLeavesA525InchDisksLaterWrite) { CheckGoingOnBeforeTwoWrites (Drive::Floppy525); }
     TEST_METHOD (GoingOnBeforeAnInsertLeavesAHardDisksLaterWrite)    { CheckGoingOnBeforeTwoWrites (Drive::HardDisk);  }
@@ -75,6 +75,27 @@ public:
 
 private:
 
+    //  The first disk's file has `inFile`, and the only new file has `inNewFile`.
+    static void AssertSavedBeside (Rig & rig, Byte inFile, Byte inNewFile)
+    {
+        int  count = 0;
+
+
+
+        for (const auto & [path, bytes] : rig.io.files)
+        {
+            if (path != rig.GetPath (0) && path != rig.GetPath (1))
+            {
+                Assert::AreEqual (inNewFile, rig.ReadFile (path));
+                count++;
+            }
+        }
+
+        Assert::AreEqual (1, count, L"one new file");
+        Assert::AreEqual (inFile, rig.ReadFile (rig.GetPath (0)));
+    }
+
+
     //  The machine goes on from before a write that the file has.
     static void CheckEject (Drive kind)
     {
@@ -95,7 +116,7 @@ private:
         rig.GoOn();
         rig.Eject();
 
-        Assert::AreEqual (kFirstMark, rig.ReadFile (rig.GetPath (0)));
+        AssertSavedBeside (rig, kWrittenMark, kFirstMark);
     }
 
 
@@ -123,7 +144,7 @@ private:
         rig.GoOn();
         rig.Eject();
 
-        Assert::AreEqual (kWrittenMark, rig.ReadFile (rig.GetPath (0)));
+        AssertSavedBeside (rig, kSecondMark, kWrittenMark);
     }
 
 
@@ -330,7 +351,7 @@ private:
 
 
     //  The disk is in the drive at this point, so it is the live disk from here
-    //  on.
+    //  on. Its file has the write from after the point.
     static void CheckGoingOnAfterAnInsert (Drive kind)
     {
         Rig       rig    (kind);
@@ -343,8 +364,8 @@ private:
         rig.Run   (1);
         rig.Write (kLaterMark);
 
-        Assert::AreEqual (rig.GetPath (1), rig.GetDrivePath());
-        Assert::AreEqual (kLaterMark, rig.ReadFile (rig.GetPath (1)), L"a later write is saved");
-        Assert::AreEqual (kFirstMark, rig.ReadFile (rig.GetPath (0)));
+        Assert::AreEqual (kLaterMark,   rig.ReadDisk());
+        Assert::AreEqual (kWrittenMark, rig.ReadFile (rig.GetPath (1)));
+        Assert::AreEqual (kFirstMark,   rig.ReadFile (rig.GetPath (0)));
     }
 };

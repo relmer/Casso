@@ -203,11 +203,10 @@ private:
         Byte          fill         = 0;
         vector<Byte>  cells;
 
-        //  After GoBack: made later than the machine's point in history, in the
-        //  original file at that time, and in the file the bay was on.
+        //  After GoBack: made later than the machine's point in history, and in
+        //  the original file at that time.
         bool          isLater      = false;
         bool          isInFile     = false;
-        bool          isInBayFile  = false;
     };
 
     struct DecodedFile
@@ -234,7 +233,6 @@ private:
     void                 DoMachineStep   (BenchStep step);
     void                 DoHistoryStep   (BenchStep step);
     void                 NoteWentBack    ();
-    void                 NoteWentOn      ();
     std::wstring         FindOlderFile   ();
     void                 DoAnswer        (BenchStep step);
     void                 Remount         ();

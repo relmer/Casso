@@ -4,6 +4,7 @@
 #include "../EhmTestHelper.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/PreservedCopy.h"
 #include "Devices/Disk/Store/ExternalChangeMonitor.h"
 #include "Devices/Disk/Store/ExternalChangeActions.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
@@ -93,7 +94,7 @@ public:
 
         rig->WriteImage (kImagePath, 0x33);
         rig->FireAndSettle (kImagePath, ExternalChangeIntent::ReloadInPlace);
-        Assert::AreEqual ((size_t) 2, queue.GetPostedCount(), L"the copy and the read of the old file are posted");
+        Assert::AreEqual ((size_t) 1, queue.GetPostedCount(), L"only the copy is posted, and the change waits for it");
 
         queue.RunAll();
 
@@ -1499,6 +1500,15 @@ public:
 
 
 
+    //  The first copy of the WOZ. Its stamp is in local time, so the name
+    //  differs by time zone.
+    static std::string GetWozCopyPath()
+    {
+        return PreservedCopy::MakePath (kWozPath, PreservedCopy::MakeStamp (SharedImageRig::kWallClock), 0);
+    }
+
+
+
     //  A mount requested during the copy, with a newer change noted. The mount
     //  replaces the disk before a pass can reload it, and reports the copy.
     static void CheckMountWithNewerChange (const std::string & mountPath, const ChangePrompt & expected)
@@ -1522,7 +1532,7 @@ public:
         AssertSucceeded  (mounted, L"the mount succeeds");
         Assert::AreEqual (mountPath, rig->store.GetSourcePath (kSlot, kDrive), L"the bay is on the mounted file");
         Assert::AreEqual ((size_t) 1, rig->PreservedPaths().size(), L"one copy is written");
-        Assert::AreEqual (std::string ("C:\\work\\Loader.20250829-134000-01.woz"), rig->PreservedPaths()[0]);
+        Assert::AreEqual (GetWozCopyPath(), rig->PreservedPaths()[0]);
         Assert::AreEqual ((size_t) 1, rig->reports.size(), L"one report");
         Assert::AreEqual (expected.message, rig->reports[0].message);
 
@@ -1535,7 +1545,7 @@ public:
     {
         static constexpr const char *  kOther = "C:\\work\\Other.woz";
 
-        CheckMountWithNewerChange (kOther, ChangePrompt::ComposeReplacedReport (kWozPath, kDrive, "C:\\work\\Loader.20250829-134000-01.woz", kOther));
+        CheckMountWithNewerChange (kOther, ChangePrompt::ComposeReplacedReport (kWozPath, kDrive, GetWozCopyPath(), kOther));
     }
 
 
@@ -1543,7 +1553,7 @@ public:
     TEST_METHOD (ARemountDuringAConflictsCopyWithANewerChangeReportsTheCopy)
     {
         CheckMountWithNewerChange (kWozPath, ChangePrompt::ComposeReloadReport (kWozPath, kDrive, false, std::string(), ChangeAuthor::AnotherProgram,
-                                                                                "C:\\work\\Loader.20250829-134000-01.woz", true));
+                                                                                GetWozCopyPath(), true));
     }
 
 

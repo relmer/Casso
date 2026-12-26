@@ -179,6 +179,11 @@ void EmulatorShell::ShowNotification (const std::wstring & message)
 
 
 
+    if (TryCollectNotice (message))
+    {
+        return;
+    }
+
     if (m_hwnd == nullptr)
     {
         EmulatorShell::QueueNotification (message);

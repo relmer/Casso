@@ -3,6 +3,8 @@
 #include "ExplorerWindowPartsRig.h"
 #include "CassoExplorer/Model/ExplorerWalkthroughTopics.h"
 #include "CassoExplorer/Window/Managers/ExplorerWalkthroughs.h"
+#include "Core/WalkthroughOptOut.h"
+#include "Seams/IRegistryReader.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -91,6 +93,75 @@ public:
         {
             Assert::IsTrue (areas.contains (area));
         }
+    }
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FakeOptOutRegistry
+//
+//  A registry with at most one DWORD, the walkthrough opt-out.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class FakeOptOutRegistry : public IRegistryReader
+{
+public:
+    HRESULT ReadString (HKEY, const std::wstring &, const wchar_t *, std::wstring & outText) const override
+    {
+        outText.clear();
+        return HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND);
+    }
+
+    HRESULT ReadDword (HKEY root, const std::wstring & key, const wchar_t * value, DWORD & outNumber) const override
+    {
+        bool  has = HasValue (root, key, value);
+
+        outNumber = has ? *number : 0;
+        return has ? S_OK : HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND);
+    }
+
+    bool HasValue (HKEY root, const std::wstring & key, const wchar_t * value) const override
+    {
+        return number.has_value() && root == HKEY_CURRENT_USER && key == L"Software\\Casso" && value != nullptr && wcscmp (value, L"NoWalkthroughs") == 0;
+    }
+
+    std::optional<DWORD>  number;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WalkthroughOptOutTests
+//
+//  The registry value that turns off the walkthroughs in every build.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (WalkthroughOptOutTests)
+{
+public:
+
+    TEST_METHOD (IsSet_OnlyWithANonzeroValue)
+    {
+        FakeOptOutRegistry  registry;
+
+
+
+        Assert::IsFalse (WalkthroughOptOut::IsSet (registry), L"absent");
+
+        registry.number = 0;
+        Assert::IsFalse (WalkthroughOptOut::IsSet (registry), L"0");
+
+        registry.number = 1;
+        Assert::IsTrue (WalkthroughOptOut::IsSet (registry), L"1");
     }
 };
 
@@ -213,6 +284,27 @@ public:
 
         Assert::IsTrue   (rig.parts->walkthroughs.IsOpen());
         Assert::AreEqual (StepCount (ExplorerTopic::Search), rig.parts->walkthroughs.GetWalkthrough().GetCount());
+    }
+
+
+    TEST_METHOD (OptedOut_OpensNothingByItself_AndStartOpensAny)
+    {
+        ExplorerWindowPartsRig  rig;
+
+
+
+        rig.app.walkthroughsOff = true;
+        rig.Open();
+        rig.parts->walkthroughs.OnWindowShown();
+        rig.parts->walkthroughs.NoteReached (ExplorerTopic::Search);
+
+        Assert::IsFalse (rig.parts->walkthroughs.IsOpen());
+        Assert::IsFalse (rig.parts->walkthroughs.IsQueued (ExplorerTopic::Search));
+        Assert::IsTrue  (rig.prefs.walkthroughsSeen.empty());
+
+        rig.parts->walkthroughs.Start (ExplorerTopic::Search);
+
+        Assert::IsTrue (rig.parts->walkthroughs.IsOpen());
     }
 
 

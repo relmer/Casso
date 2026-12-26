@@ -94,7 +94,7 @@ public:
 
 
 
-//  Applies a ChangeAction to a bay. `identity` is the file's, read after
+//  Applies a ChangeAction to a bay. `identity` is the file's, read before
 //  `bytes`.
 class IChangeActions
 {

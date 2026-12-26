@@ -277,13 +277,19 @@ namespace TemporaryMachineHistoryTests
 
         static void AssertSavedHistoryIsOnlyInMemory (Drive kind, Leave leave)
         {
+            AssertSavedHistoryIsOnlyInMemory (kind, leave, { Save::Command, Save::Swap, Save::Eject, Save::Close, Save::Switch, Save::PowerCycle, Save::ClientsExit });
+        }
+
+
+        static void AssertSavedHistoryIsOnlyInMemory (Drive kind, Leave leave, std::initializer_list<Save> saves)
+        {
             Saved  saved;
 
 
 
             SaveAfterTheDiskLeft (kind, leave, true, saved);
 
-            for (Save save : { Save::Command, Save::Swap, Save::Eject, Save::Close, Save::Switch, Save::PowerCycle, Save::ClientsExit })
+            for (Save save : saves)
             {
                 for (bool isWritten : { false, true })
                 {
@@ -378,9 +384,16 @@ namespace TemporaryMachineHistoryTests
         }
 
 
+        //  In two parts, since a WOZ disk is slow to build.
         TEST_METHOD (ASwappedOutWozDiskFromSavedHistoryIsOnlyInMemory)
         {
-            AssertSavedHistoryIsOnlyInMemory (Drive::Woz35, Leave::Swap);
+            AssertSavedHistoryIsOnlyInMemory (Drive::Woz35, Leave::Swap, { Save::Command, Save::Swap, Save::Eject });
+        }
+
+
+        TEST_METHOD (ASwappedOutWozDiskFromSavedHistoryIsOnlyInMemoryAtAClose)
+        {
+            AssertSavedHistoryIsOnlyInMemory (Drive::Woz35, Leave::Swap, { Save::Close, Save::Switch, Save::PowerCycle, Save::ClientsExit });
         }
 
 

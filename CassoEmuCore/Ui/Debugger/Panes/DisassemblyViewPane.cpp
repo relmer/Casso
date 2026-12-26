@@ -14,6 +14,7 @@
 #include "Ui/Debugger/Panes/DebuggerPaneFrame.h"
 #include "Ui/Debugger/Panes/DisassemblyGutter.h"
 #include "Ui/Debugger/Panes/DisassemblyViews.h"
+#include "Ui/Debugger/Panes/PaneMenuRows.h"
 
 #include "Core/TextEncoding.h"
 
@@ -603,6 +604,7 @@ bool DisassemblyViewPane::AddMenuItems (DxuiListView * list, int row, PaneMenuIt
 
     const DebuggerViewSnapshot::CodeLine  & line       = m_group.GetCodeLines (m_view)[(size_t) index];
     Word                                    at         = line.address;
+    Word                                    written    = at;
     auto                                    breakpoint = std::ranges::find_if (snapshot->breakpoints, [at] (const DebuggerViewSnapshot::BreakpointLine & each) { return each.address == at; });
 
 
@@ -636,12 +638,15 @@ bool DisassemblyViewPane::AddMenuItems (DxuiListView * list, int row, PaneMenuIt
 
     if (column >= (int) DisassemblyCells::kInstructionColumn && !line.memoryOperand.empty())
     {
+        written = PaneMenuRows::GetOperandAddress (line.memoryOperand).value_or (at);
         m_memory.AddShowInItems (TextEncoding::NarrowToWide (line.shownOperand), line.memoryOperand, items);
     }
     else
     {
         m_memory.AddShowInItems (std::format (L"${:04X}", at), std::format ("{:04X}", at), items);
     }
+
+    PaneMenuRows::AddFindWriter (m_latest, m_paneCommands, written, items);
 
     items.push_back (PaneMenu::MakeSeparator());
     m_group.GetEdits().AddItems (m_view, line, row, items);

@@ -3,6 +3,7 @@
 #include "Ui/Debugger/DebuggerActions.h"
 #include "Ui/Debugger/FieldDialogPanel.h"
 #include "Ui/Debugger/TraceRangePanel.h"
+#include "Debugger/TraceColumns.h"
 
 
 
@@ -13,7 +14,7 @@
 //  TraceSaveDialog
 //
 //  File > "Save trace..." and the Trace pane's save: for a file already
-//  picked, which entries to save, the cycle column, whether a repeating loop
+//  picked, which entries to save, the columns, whether a repeating loop
 //  is written once, and a condition true for each instruction saved. OK
 //  runs the matching HISTORY SAVE (FR-440), and takes the choices only once
 //  they make one that can run; until then the reason is under the fields.
@@ -27,12 +28,18 @@ public:
     enum class Range  { Newest, SinceStop, Hits, Frames, Marks };
     enum class Cycles { Absolute, FromFirstLine, Off };
 
+    //  Which calls the save skips, in the drop-down's order; the last is
+    //  there only while the Trace pane skips some.
+    enum class Calls  { Save, Skip, AsPane };
+
     struct Fields
     {
         std::wstring  path;
         Range         range       = Range::Newest;
         std::wstring  number;
         Cycles        cycles      = Cycles::Absolute;
+        TraceColumns  columns;
+        TraceSkip     skip;
         bool          isCollapsed = false;
         std::wstring  condition;
     };
@@ -48,6 +55,7 @@ public:
         uint64_t                                   endWallTime   = 0;
         std::vector<std::pair<int, std::wstring>>  breakpoints;
         uint64_t                                   entryCount    = 0;
+        TraceSkip                                  paneSkip;            // the routines the Trace pane skips
         uint64_t                                   frameCount    = 0;
         std::optional<uint64_t>                    runStart;
         SYSTEMTIME                                 runStartTime  = {};   // the local time the run began at
@@ -79,8 +87,9 @@ public:
 
     //  The fields the dialog opens with: between the marks when both are
     //  set; else the entries since the last run while the machine is stopped
-    //  and the newest entries while it runs.
-    static Fields  GetInitialFields (bool isStopped, bool hasMarks);
+    //  and the newest entries while it runs. The columns and the calls to skip
+    //  are the Trace pane's.
+    static Fields  GetInitialFields (bool isStopped, bool hasMarks, const TraceColumns & columns, const TraceSkip & paneSkip);
 
     //  A choice's sentence, split where its field or its run time goes;
     //  `after` is empty for a sentence that ends there or has neither.
@@ -101,6 +110,15 @@ public:
     //  for one that began before the oldest entry.
     static std::wstring  GetRunText (const Marks & marks, LPCWSTR locale);
 
+    //  The Cycles choice that goes with the columns: left out when they lack
+    //  the cycle column, and counted from power-on when it is added again.
+    static Cycles  GetCyclesFor (const TraceColumns & columns, Cycles cycles);
+
+    //  The Calls drop-down's items, and the routines a choice skips.
+    static std::vector<std::wstring>  GetCallsItems (const TraceSkip & paneSkip);
+    static TraceSkip                  GetSkipFor    (Calls calls, const TraceSkip & paneSkip);
+    static Calls                      GetCallsFor   (const TraceSkip & skip);
+
     //  A file picker seeded with a path; the path picked, or none.
     using BrowseFn = std::function<std::optional<std::wstring> (const std::wstring & path)>;
 
@@ -115,6 +133,9 @@ private:
     //  Puts the number's or the filter's error under the fields, and marks
     //  the field it is about.
     void  Validate();
+
+    //  Runs the column chooser and takes its choice.
+    void  ChooseColumns();
 
     static constexpr int  kRangeDip  = 196;
     static constexpr int  kNoteDip   = 60;
@@ -143,6 +164,11 @@ private:
     std::array<std::array<DxuiLabel, 3>, 2>    m_markCells;
     DxuiLabel                                  m_cyclesLabel;
     DxuiComboBox                               m_cycles;
+    DxuiLabel                                  m_columnsLabel;
+    DxuiLabel                                  m_columns;
+    DxuiButton                                 m_columnsButton;
+    DxuiLabel                                  m_callsLabel;
+    DxuiComboBox                               m_calls;
     DxuiLabel                                  m_loopsLabel;
     DxuiCheckbox                               m_collapse;
     DxuiLabel                                  m_conditionLabel;

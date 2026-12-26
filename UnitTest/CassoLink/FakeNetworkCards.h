@@ -22,7 +22,8 @@
 //  and each datagram from there to the PC's port is the host's to read.
 //
 //  The first datagram, empty, is sent once an announcement arrives, as
-//  Casso Explorer connects then. The DHCP server offers kAppleIp.
+//  Casso Explorer connects then. The DHCP server offers kAppleIp. Frames to
+//  the Apple go to the source MAC address of the last frame it sent.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -35,8 +36,8 @@ public:
     static constexpr uint16_t             kPcPort   = 50000;
     static constexpr size_t               kChunk    = 1024;
 
-    FakeNetworkPeer (std::array<Byte, 6> appleMac, uint16_t applePort)
-        : m_appleMac (appleMac), m_applePort (applePort)
+    explicit FakeNetworkPeer (uint16_t applePort)
+        : m_applePort (applePort)
     {
         InProcessByteStream::CreateVirtualPair (m_machineEnd, m_pcEnd);
     }
@@ -47,6 +48,11 @@ public:
     const std::vector<std::vector<Byte>> &  GetAnnouncements () const { return m_announcements; }
     const std::vector<std::vector<Byte>> &  GetArpReplies    () const { return m_arpReplies; }
     int                                     GetDhcpAcks      () const { return m_dhcpAcks; }
+
+    //  Each frame's source MAC address, and each DHCP message's client
+    //  hardware address.
+    const std::vector<std::array<Byte, 6>> &  GetSourceMacs     () const { return m_sourceMacs; }
+    const std::vector<std::array<Byte, 6>> &  GetDhcpClientMacs () const { return m_dhcpClientMacs; }
 
     //  The next frame for the card, after the host's bytes waiting are made
     //  into datagrams; false with none.
@@ -83,6 +89,12 @@ public:
         size_t    plen  = udp ? (size_t) (((frame[38] << 8) | frame[39]) - 8) : 0;
 
 
+
+        if (frame.size() >= 14)
+        {
+            std::copy_n (frame.begin() + 6, m_appleMac.size(), m_appleMac.begin());
+            m_sourceMacs.push_back (m_appleMac);
+        }
 
         if (type == 0x0806 && frame.size() >= 42 && frame[21] == 2)
         {
@@ -187,8 +199,9 @@ private:
         static constexpr std::array<Byte, 6>  kBroadcastMac = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
         static constexpr std::array<Byte, 4>  kBroadcastIp  = { 0xFF, 0xFF, 0xFF, 0xFF };
         std::vector<Byte>                     reply (300, 0);
-        Byte  type    = (message.size() > 242 && message[240] == 53) ? message[242] : 0;
-        Byte  reply53 = (type == 1) ? 2 : (type == 3) ? 5 : 0;
+        std::array<Byte, 6>                   client        = {};
+        Byte                                  type          = (message.size() > 242 && message[240] == 53) ? message[242] : 0;
+        Byte                                  reply53       = (type == 1) ? 2 : (type == 3) ? 5 : 0;
 
 
 
@@ -196,6 +209,9 @@ private:
         {
             return;
         }
+
+        std::copy_n (message.begin() + 28, client.size(), client.begin());
+        m_dhcpClientMacs.push_back (client);
 
         reply[0] = 2;
         reply[1] = 1;
@@ -212,7 +228,7 @@ private:
         m_toApple.push_back (MakeUdp (kBroadcastMac, kBroadcastIp, kPcIp, 67, 68, reply));
     }
 
-    std::array<Byte, 6>                   m_appleMac;
+    std::array<Byte, 6>                   m_appleMac   = {};
     uint16_t                              m_applePort;
     std::array<Byte, 4>                   m_appleIp    = kAppleIp;
     std::shared_ptr<InProcessByteStream>  m_machineEnd;
@@ -220,6 +236,8 @@ private:
     std::deque<std::vector<Byte>>         m_toApple;
     std::vector<std::vector<Byte>>        m_announcements;
     std::vector<std::vector<Byte>>        m_arpReplies;
+    std::vector<std::array<Byte, 6>>      m_sourceMacs;
+    std::vector<std::array<Byte, 6>>      m_dhcpClientMacs;
     int                                   m_dhcpAcks   = 0;
     bool                                  m_connected  = false;
     bool                                  m_holding    = false;

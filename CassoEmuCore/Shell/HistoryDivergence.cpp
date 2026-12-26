@@ -11,6 +11,7 @@
 #include "Shell/MachineHost.h"
 #include "Shell/ShellHistory.h"
 #include "Core/AppTimerIds.h"
+#include "Core/TextEncoding.h"
 #include "Debugger/DebuggerController.h"
 #include "Debugger/DebugSession.h"
 #include "Machines/Apple2/Apple2e/Apple2eKeyboard.h"
@@ -74,6 +75,10 @@ bool HistoryDivergence::IsBehindLiveForUi()
 //  switch, a power cycle and a state load from the menus skip this gate
 //  (CpuManager::PostUngatedCommand).
 //
+//  Each of several commands posted together has a fork queued ahead of it, since
+//  a reverse command posted in between can move the machine back again. A fork
+//  with the machine live does nothing.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool HistoryDivergence::AllowCommand (
@@ -81,6 +86,7 @@ bool HistoryDivergence::AllowCommand (
     const std::string  & payload)
 {
     bool               isUiThread = m_host.GetMainWindow() != nullptr && GetWindowThreadProcessId (m_host.GetMainWindow(), nullptr) == GetCurrentThreadId();
+    bool               isBehind   = false;
     DivergenceVerdict  verdict    = DivergenceVerdict::Proceed;
 
 
@@ -90,7 +96,8 @@ bool HistoryDivergence::AllowCommand (
         return true;
     }
 
-    verdict = DivergenceGate::Judge (IsBehindLiveForUi(), DivergenceGate::IsCutFirst (id, payload));
+    isBehind = IsBehindLiveForUi();
+    verdict  = DivergenceGate::Judge (isBehind, DivergenceGate::IsCutFirst (id, payload));
 
     // Queued ahead of the command, so history forks before it runs.
     if (verdict == DivergenceVerdict::Fork)
@@ -128,7 +135,42 @@ HRESULT HistoryDivergence::Diverge()
     m_viewModel.MarkDirty();
 
 Error:
+    if (FAILED (hr))
+    {
+        DropDeferredInput();
+    }
+    else
+    {
+        m_isInputCutQueued = false;
+    }
+
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistoryDivergence::DropDeferredInput
+//
+//  CPU thread, after a fork that failed. The UI thread drops the input the
+//  fork was for.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HistoryDivergence::DropDeferredInput()
+{
+    bool  hasInput = m_isInputCutQueued.exchange (false);
+
+
+
+    if (hasInput)
+    {
+        PostMessageW (m_host.GetMainWindow(), (UINT) AppMessage::ShellInputNotCut, 0, 0);
+        m_host.PostNotice (DivergenceGate::FormatNotCut (IDM_DEBUG_DIVERGE));
+    }
 }
 
 
@@ -377,6 +419,7 @@ void HistoryDivergence::ForkForHeldInput()
 
     PublishHeldInput();
 
+    m_isInputCutQueued = true;
     m_cpuManager.PostCommand (IDM_DEBUG_DIVERGE);
 
     // Live already, the replay having caught up while the fork was on its
@@ -384,6 +427,52 @@ void HistoryDivergence::ForkForHeldInput()
     if (!IsBehindLiveForUi())
     {
         PostMessageW (m_host.GetMainWindow(), (UINT) AppMessage::ShellGameportFlush, 0, 0);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistoryDivergence::OnInputNotCut
+//
+//  UI thread, after the fork for the input failed. The input is dropped and a
+//  stopped replay runs on.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HistoryDivergence::OnInputNotCut()
+{
+    if (!m_divergenceGate.IsAwaitingLive())
+    {
+        return;
+    }
+
+    DropHeldPaste();
+    m_divergenceGate.OnNotCut();
+    PublishHeldInput();
+    ResumeAfterHeldInput();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistoryDivergence::DropHeldPaste
+//
+//  Called ahead of the gate's drop, which clears whether it has a paste.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HistoryDivergence::DropHeldPaste()
+{
+    if (m_divergenceGate.HasHeldPaste())
+    {
+        m_host.TruncatePaste (m_pasteLengthBeforeHold);
     }
 }
 

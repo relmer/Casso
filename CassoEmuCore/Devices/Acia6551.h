@@ -146,7 +146,8 @@ public:
     void    SetEndpoint (IAciaEndpoint * endpoint);
 
     // While muted, as in a replay of what was sent live, transmitted bytes
-    // go to a loopback plug only. Emulation thread.
+    // go to the receiver only, and only where the port had a loopback plug.
+    // Emulation thread.
     void    SetOutputMuted (bool isMuted) { m_isOutputMuted = isMuted; }
 
     // Called by an attachment, from any thread.
@@ -166,10 +167,16 @@ public:
     // Reverse execution: the journal for the bytes taken from an attachment,
     // or null, with this chip's index among the machine's serial chips; the
     // gate checked before they are taken; and, in a replay, a journaled byte
-    // put back into the receive queue. Emulation thread.
+    // put back into the receive queue. The modem lines go through the same
+    // journal and gate. Emulation thread.
     void    SetInputJournal  (InputJournal * journal, uint16_t chipIndex);
     void    SetHostInputGate (const HostInputGate * gate) { m_inputGate = gate; }
     bool    ApplyInput       (const InputRecord & record);
+
+    // The machine is live again at a point in the past, or a state file was
+    // loaded: the port has the attachment connected now, not the one it had
+    // then. True when the two differ. Emulation thread.
+    bool    UseCurrentAttachment ();
 
     // The debugger's serial log: settings, line changes, each byte sent and
     // received and each overrun go to `sink`, or nowhere when it is null,
@@ -196,16 +203,18 @@ public:
     static unique_ptr<MemoryDevice> Create (const DeviceConfig & config, MemoryBus & bus);
 
     // IMachineState: the registers, the transmitter and receiver in flight,
-    // the bytes waiting to be received, the modem lines and the modem control
-    // already reported. The endpoint, the IRQ source and the clock are
-    // wiring, bytes already handed to the endpoint are output and are not
-    // taken back, and the interrupt controller saves whether the line is held.
-    // Version 1 has the four registers only.
+    // the bytes waiting to be received, the modem lines, whether the port has
+    // a loopback plug and the modem control already reported. The endpoint,
+    // the IRQ source and the clock are wiring, bytes already sent to the
+    // endpoint are output and are not taken back, and the state of the IRQ line
+    // is in the interrupt controller's section. Version 1 has the four
+    // registers only. Version 2 has the attachment's lines in place of the
+    // loopback plug.
     HRESULT  SaveState (StateWriter & writer) const override;
     HRESULT  LoadState (StateReader & reader) override;
 
     static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('A', 'C', 'I', 'A');
-    static constexpr uint16_t  kStateVersion = 2;
+    static constexpr uint16_t  kStateVersion = 3;
 
     // IDiagnosticsProvider, for a port that is a device by itself, as each
     // of the //c's is: the id and title come from the builder. A card with
@@ -226,6 +235,12 @@ private:
     // accumulates rounding.
     static constexpr int     kFixedShift = 16;
 
+    // The modem lines in one byte, for the journal: a bit is 1 while the line
+    // is true.
+    static constexpr Byte    kLineCts    = 0x01;
+    static constexpr Byte    kLineDsr    = 0x02;
+    static constexpr Byte    kLineDcd    = 0x04;
+
     void     ResetState              (bool hardware);
     Byte     ReadData                ();
     Byte     ReadStatus              ();
@@ -241,7 +256,10 @@ private:
     void     TakeHostBytes           (uint32_t cycles);
     void     AdvanceReceiver         (int64_t fixedCycles);
     void     LandReceivedByte        (Byte value);
-    void     ApplyPendingModemInputs ();
+    void     ApplyPendingModemInputs (uint32_t cycles);
+    void     ApplyModemInputs        (Byte lines);
+    Byte     GetModemInputs          () const;
+    Byte     GetPendingModemInputs   () const;
     void     NotifyModemControl      ();
     int64_t  GetCharacterFixedCycles (double baud) const;
     double   GetReceiveBaud          () const;
@@ -270,13 +288,14 @@ private:
     bool                     m_rxActive    = false;
     int64_t                  m_rxRemaining = 0;
 
-    bool          m_cts             = true;
-    bool          m_dsr             = true;
-    bool          m_dcd             = true;
-    atomic<bool>  m_pendingCts      = true;
-    atomic<bool>  m_pendingDsr      = true;
-    atomic<bool>  m_pendingDcd      = true;
-    atomic<bool>  m_modemInputDirty = false;
+    bool            m_cts             = true;
+    bool            m_dsr             = true;
+    bool            m_dcd             = true;
+    atomic<bool>    m_pendingCts      = true;
+    atomic<bool>    m_pendingDsr      = true;
+    atomic<bool>    m_pendingDcd      = true;
+    atomic<bool>    m_modemInputDirty = false;
+    optional<Byte>  m_replayedLines;                    // journaled lines, for the next tick
 
     bool                     m_notifiedDtr   = false;
     bool                     m_notifiedRts   = false;
@@ -291,6 +310,7 @@ private:
 
     IAciaEndpoint *           m_endpoint      = nullptr;
     bool                      m_isOutputMuted = false;
+    bool                      m_hasLoopback   = false;  // at this point in history
 
     InputJournal         *    m_inputJournal = nullptr;
     uint16_t                  m_chipIndex    = 0;

@@ -34,6 +34,8 @@ public:
     static constexpr const char *  kDirectory = "C:\\work";
     static constexpr const char *  kImagePath = "C:\\work\\Loader.dsk";
 
+    static constexpr time_t  kWallClock = 1756500000;
+
     //
     //  Only the two questions the store asks the platform outside its read,
     //  write and identity seams: whether a path is taken, and whether somebody
@@ -93,7 +95,7 @@ public:
 
     //  Fixed, so every preserved copy in one test is stamped alike unless
     //  the test says otherwise.
-    time_t                                         wallClock = 1756500000;
+    time_t                                         wallClock = kWallClock;
 
     //  Makes every attempt to write a preserved copy fail, which is the
     //  only way to reach the rule that a version is never destroyed for

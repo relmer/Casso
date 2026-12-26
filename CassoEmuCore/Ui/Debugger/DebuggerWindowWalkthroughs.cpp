@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Core/TextEncoding.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DebuggerWindow.h"
 #include "Ui/Debugger/DisassemblyCells.h"
@@ -1220,4 +1221,19 @@ void DebuggerWindow::NoteWalkthroughPane (const std::wstring & pane)
     {
         m_walkthroughs->NoteReached (DebuggerTopic::Logs);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::GetWalkthroughMachine
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DebuggerWindow::GetWalkthroughMachine()
+{
+    return (m_latest.Get() != nullptr) ? TextEncoding::NarrowToWide (m_latest.Get()->machineDisplayName) : std::wstring();
 }

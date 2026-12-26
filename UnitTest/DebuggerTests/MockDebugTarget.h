@@ -69,6 +69,7 @@ public:
     std::vector<TraceRecord> trace;
     int                      traceClears      = 0;
     size_t                   traceWindow      = SIZE_MAX;
+    uint64_t                 traceOrigin      = 0;      // the entries gone from the front of trace
     size_t                   syntheticTrace   = 0;      // when set, the trace has this many entries, entry i at cycle i, in place of trace
     mutable int              traceNowReads    = 0;      // GetTraceWindowNow's calls
 
@@ -170,6 +171,7 @@ public:
     size_t            GetTraceSize      () const override    { return (syntheticTrace != 0) ? syntheticTrace : trace.size(); }
 
     size_t            GetTraceWindowLength () const override { return std::min (traceWindow, trace.size()); }
+    uint64_t          GetTraceOrigin       () const override { return traceOrigin; }
 
     void GetTraceWindowNow (size_t first, size_t count, std::vector<TraceRecord> & entries) const override
     {

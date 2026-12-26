@@ -23,6 +23,14 @@ static constexpr int     s_kByteShift       = 8;
 static constexpr int     s_kLfsrFeedbackTap = 3;      // AY noise taps bits 0 and 3
 static constexpr int     s_kLfsrHighBit     = 16;     // 17-bit shift register
 static constexpr int     s_kChannelCount    = 3;
+static constexpr Byte    s_kMixerSoundMask  = 0x3F;   // R7 without the port directions
+
+// The implemented bits of each register, R0 to R15.
+static constexpr Byte    s_kReadMasks[Ay8910::kRegCount] =
+{
+    0xFF, 0x0F, 0xFF, 0x0F, 0xFF, 0x0F, 0x1F, 0xFF,
+    0x1F, 0x1F, 0x1F, 0xFF, 0xFF, 0x0F, 0xFF, 0xFF,
+};
 
 
 
@@ -117,8 +125,14 @@ void Ay8910::WriteData (Byte value)
 //
 //  ReadData
 //
-//  Reads the register selected by the last latched address; an out-of-range
-//  address reads as the floating data bus (0xFF).
+//  Reads the register selected by the last latched address. The bits an
+//  AY-3-891x doesn't implement read as 0. An out-of-range address reads as the
+//  floating data bus (0xFF).
+//
+//  An AY-3-8913 has no I/O ports, so the two port direction bits in R7 read as
+//  0, and the port registers read as their numbers, $0E and $0F, whatever was
+//  written to them. The data manual doesn't list these values. They are from the
+//  comments in mb-audit's source about the real part.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -128,9 +142,17 @@ Byte Ay8910::ReadData() const
 
 
 
-    if (m_latched < kRegCount)
+    if (m_variant == AyVariant::Ay8913 && (m_latched == kRegIoPortA || m_latched == kRegIoPortB))
     {
-        result = m_regs[m_latched];
+        result = m_latched;
+    }
+    else if (m_variant == AyVariant::Ay8913 && m_latched == kRegMixer)
+    {
+        result = static_cast<Byte> (m_regs[kRegMixer] & s_kMixerSoundMask);
+    }
+    else if (m_latched < kRegCount)
+    {
+        result = static_cast<Byte> (m_regs[m_latched] & s_kReadMasks[m_latched]);
     }
 
     return result;
@@ -206,8 +228,9 @@ Error:
 //
 //  Reset
 //
-//  Returns the PSG to its power-on state: registers cleared and every
-//  generator re-armed.
+//  Returns the PSG to its power-on state: registers cleared, no register
+//  selected, and every generator re-armed. A data write that follows a reset
+//  has no effect until an address is latched.
 //
 //  The LFSR seeds to 1, not 0. A linear-feedback shift register at zero is a
 //  fixed point -- it stays zero forever -- so the noise channel would be
@@ -237,7 +260,7 @@ void Ay8910::Reset()
         m_regs[c] = 0;
     }
 
-    m_latched        = 0;
+    m_latched        = kNoRegister;
     m_tickAccum      = 0.0;
     m_writeCount     = 0;
     m_hasLastWrite   = false;

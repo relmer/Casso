@@ -50,6 +50,8 @@ enum class InputKind : uint8_t
     TapeLevel,
     Floppy35Mount,
     Floppy35Eject,
+    SerialLines,
+    PrinterStatus,
 };
 
 // Saved history stores a kind by its value, so a new kind goes last, and

@@ -567,10 +567,25 @@ namespace SavedDiskRig
         }
 
 
+        uint64_t GetImageId()
+        {
+            return shell->GetMachine().GetStorage().GetImageId (kind == Drive::HardDisk, GetSlot(), 0);
+        }
+
+
+
         //  The user's answer to the prompt about the changed file.
         void Answer (ChangeAction action)
         {
-            Dispatch (IDM_DISK_RESOLVE_SAVED, std::format ("{} {} 0 {} {}", kind == Drive::HardDisk ? 1 : 0, GetSlot(), (int) action, GetPath()));
+            Dispatch (IDM_DISK_RESOLVE_SAVED, std::format ("{} {} 0 {} {} {}", kind == Drive::HardDisk ? 1 : 0, GetSlot(), (int) action, GetImageId(), GetPath()));
+        }
+
+
+
+        //  The file the user picked for a 3.5-inch disk.
+        void SaveAs (const std::string & path)
+        {
+            Dispatch (IDM_HARDDISK_SAVE_AS, std::format ("0 {} 0 {} {}", GetSlot(), GetImageId(), path));
         }
 
 

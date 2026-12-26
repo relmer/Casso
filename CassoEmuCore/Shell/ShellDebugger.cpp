@@ -582,6 +582,21 @@ void ShellDebugger::SetDebuggerTraceTop (std::optional<uint64_t> first)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SetDebuggerTraceSkip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebugger::SetDebuggerTraceSkip (const TraceSkip & skip)
+{
+    m_cpuManager.PostCommand (IDM_DEBUG_VIEW, [skip] (IDebugCommandTarget & target) { target.SetDebugTraceSkip (skip); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  StartDebuggerTraceFind
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -625,7 +640,38 @@ void ShellDebugger::StartDebugTraceFind (const TraceFindRequest & request)
         return;
     }
 
-    m_debugController->GetTraceFinder().Start (m_debugController->GetSession(), request);
+    if (m_debugController->GetTraceRows().IsOn())
+    {
+        m_debugController->GetTraceFinder().Start (m_debugController->GetSession(), request, m_debugController->GetTraceRows(), m_cpuManager.IsPaused());
+    }
+    else
+    {
+        m_debugController->GetTraceFinder().Start (m_debugController->GetSession(), request);
+    }
+
+    m_viewModel.MarkDirty();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetDebugTraceSkip
+//
+//  CPU thread.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebugger::SetDebugTraceSkip (const TraceSkip & skip)
+{
+    if (m_debugController == nullptr)
+    {
+        return;
+    }
+
+    m_debugController->GetTraceRows().SetSkip (skip);
     m_viewModel.MarkDirty();
 }
 
@@ -1711,16 +1757,8 @@ void ShellDebugger::AttachDebugger (std::unique_ptr<DebuggerController> controll
         return m_divergence.GuardEdit (command);
     });
 
-    m_debugController->GetSession().SetStateFileRequester ([this] (StateFileRequest request, const std::wstring & path, std::string & outReason)
+    m_debugController->GetSession().SetStateFileRequester ([this] (StateFileRequest request, const std::wstring & path, std::string &)
     {
-        //  After a return to live that is on the CPU thread's queue, the
-        //  machine is live when the load runs, and DispatchCpuCommand checks.
-        if (request == StateFileRequest::Load && m_history.IsBehindLive() && !m_debugController->GetSession().IsReversePending())
-        {
-            outReason = DivergenceGate::kpszLoadDeclined;
-            return false;
-        }
-
         m_host.PostCommand ((request == StateFileRequest::Load) ? IDM_FILE_LOAD_STATE : IDM_FILE_SAVE_STATE, CpuCommandDispatcher::PathToPayload (path));
 
         //  A script's lines after a load wait for it: the call below runs
@@ -1899,7 +1937,14 @@ void ShellDebugger::ServiceEventLogs()
 
     //  A find in the trace pane over history; each change of where it is
     //  goes out in the next snapshot.
-    if (m_debugController != nullptr && m_debugController->GetTraceFinder().Pump (m_debugController->GetTarget()))
+    if (m_debugController != nullptr && m_debugController->GetTraceFinder().Pump (m_debugController->GetTarget(), m_cpuManager.IsPaused()))
+    {
+        m_viewModel.MarkDirty();
+    }
+
+    //  The trace pane's rows without the skipped routines, once they are all
+    //  found.
+    if (m_debugController != nullptr && m_viewModel.GetState().IsTraceShown() && m_debugController->GetTraceRows().Update (m_debugController->GetTarget(), m_cpuManager.IsPaused()))
     {
         m_viewModel.MarkDirty();
     }

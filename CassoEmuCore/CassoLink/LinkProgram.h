@@ -103,7 +103,7 @@ struct LinkShimOptions
 class LinkProgram
 {
 public:
-    static constexpr Word    kProgramVersion    = 128;
+    static constexpr Word    kProgramVersion    = 129;
     static constexpr Byte    kShimVersion       { 14 };
     static constexpr Word    kShimAddress       = 0x3A00;
 
@@ -246,12 +246,15 @@ public:
     static HRESULT      BuildSiderModule          (std::vector<Byte> & outModule, LinkChip chip = LinkChip::Acia, bool faults = false);
 
     //  The CassoLink ProDOS disk's CASSOLINK file, loaded and run at
-    //  kInstallerAddress: the installer, then the driver as assembled at
-    //  kDriverAddress, then the offset of each of its bytes with a high byte
-    //  in it, two bytes each, low first. A 6551 build runs at the options'
-    //  speed and, with a dial command, dials a Wi-Fi modem first; a W5100
-    //  build uses the options' slot and network. Any other chip is
-    //  ERROR_NOT_SUPPORTED. outErrors has the assembler's errors.
+    //  kInstallerAddress: the installer, then a driver for a 6551 and one for
+    //  a W5100, each as assembled at kDriverAddress, with the offset of each
+    //  of its bytes with a high byte in it after it, two bytes each, low
+    //  first. The installer installs the one for the connection it finds,
+    //  and looks first for the options' chip. The 6551 runs at the options'
+    //  speed and, with a dial command, dials a Wi-Fi modem first. The W5100
+    //  uses the options' network, or DHCP when its address is 0.0.0.0. The
+    //  options' slot is not used. Any other chip is ERROR_NOT_SUPPORTED.
+    //  outErrors has the assembler's errors.
     static HRESULT      BuildVirtualDrive  (const LinkShimOptions & options, std::vector<Byte> & outFile, std::string & outErrors);
 
     //  The CassoLink SOS disk's SOS.INTERP, as SOS loads it: the header
@@ -325,6 +328,7 @@ public:
     static std::string  GetRawWriteModuleSource       ();
     static std::string  GetSiderModuleSource          ();
     static std::string  GetVirtualDriveSource         ();
+    static std::string  GetW5100NetSource             ();
     static std::string  GetSosInterpSource            ();
 
     //  The 6551 control byte for a speed: 8 data bits, 1 stop bit and the
@@ -332,8 +336,19 @@ public:
     static bool         GetSpeedControl  (DWORD baud, Byte & outControl);
 
 private:
-    static std::string  GetCommandLines    ();
-    static std::string  GetChipLines       (LinkChip chip);
-    static void         MakeSosBlockModule (std::vector<Byte> & outModule);
-    static HRESULT      Assemble           (const std::string & source, Word origin, LinkChip chip, std::vector<Byte> & outBytes, std::string & outErrors, bool faults = false, std::unordered_map<std::string, Word> * outSymbols = nullptr);
+    //  The virtual drives' driver for one chip, as assembled at
+    //  kDriverAddress, the offsets of the bytes the installer relocates, two
+    //  bytes each, low first, and the offset of its slot byte.
+    struct VirtualDriver
+    {
+        std::vector<Byte>  bytes;
+        std::vector<Byte>  relocations;
+        Word               slotOffset = 0;
+    };
+
+    static std::string  GetCommandLines       ();
+    static std::string  GetChipLines          (LinkChip chip);
+    static void         MakeSosBlockModule    (std::vector<Byte> & outModule);
+    static HRESULT      AssembleVirtualDriver (const LinkShimOptions & options, LinkChip chip, VirtualDriver & outDriver, std::string & outErrors);
+    static HRESULT      Assemble              (const std::string & source, Word origin, LinkChip chip, std::vector<Byte> & outBytes, std::string & outErrors, bool faults = false, std::unordered_map<std::string, Word> * outSymbols = nullptr);
 };

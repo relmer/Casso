@@ -55,15 +55,15 @@ public:
 
     static constexpr Golden  kShipped[] =
     {
-        { "Apple2",          { 0x12426731EACA3383, 0x45E9D88A5D3BC395, 0x7AC51E4BF3244DC0 } },
-        { "Apple2Plus",      { 0x09DA828D76AB1CB5, 0x02387B3E159CD3F1, 0xF95849E90F722722 } },
-        { "Apple2e",         { 0x34CED01EE47E21C7, 0xA6632373517E7F5E, 0x18DA292856FC623B } },
-        { "Apple2eEnhanced", { 0x3ABABDBC67CEA3D4, 0xEFEA8F52A7C198F4, 0x19F16EF45D5C3DC3 } },
-        { "Apple2c",         { 0x86BE63BA02E94411, 0xB2780F7EB279059A, 0xF8339686385BDFA9 } },
-        { "Apple2cPlus",     { 0xA4A7BF5C3DC830E0, 0x9CB91C1DE7A1D82B, 0x5C1B54E00038AC56 } },
+        { "Apple2",          { 0x0CA9992C1D67F6AA, 0xC48282DA31534F45, 0x8A6D2E7E5C1DE150 } },
+        { "Apple2Plus",      { 0x523FAD25C10BCD2B, 0x22D5A7964997AFE8, 0xB9C2BF6199515170 } },
+        { "Apple2e",         { 0x22435B2960306CE2, 0x1107C57D708962CA, 0x4CF87EF5370D0CFC } },
+        { "Apple2eEnhanced", { 0x94FF012476191169, 0x22035D343EF1CD5F, 0xBE6B63A6ACE42A30 } },
+        { "Apple2c",         { 0x9163113443CA9109, 0xEBA41C53EE05E457, 0xE966EBC50D164144 } },
+        { "Apple2cPlus",     { 0xC3B66BABFDD36723, 0xDB4A1D5C93392938, 0xC90B47EBCD0C18D5 } },
     };
 
-    static constexpr uint64_t  kEveryCard[kPoints] = { 0x3EC6155CDE0EE10D, 0xA5402A364F6FA62E, 0x2C5B6E641649B357 };
+    static constexpr uint64_t  kEveryCard[kPoints] = { 0x6ED70121D739E488, 0x304438E046D857FC, 0x3148029ACCF974F2 };
 
 
     TEST_METHOD (EachShippedMachineSavesTheSameBytes)
@@ -90,7 +90,7 @@ public:
     //  was in its default setup, with the same bytes.
     TEST_METHOD (APlusWithAnEmptySlotZeroSavesTheSameBytes)
     {
-        constexpr uint64_t  kSums[kPoints] = { 0xBB331B0FCFFCE6CC, 0x42FA0C348893F362, 0x1974CEB29435E73F };
+        constexpr uint64_t  kSums[kPoints] = { 0xF096B87B11BF2B14, 0xBC32EA6F6EE8A626, 0x3304517CF37CA80D };
         TestMachine         machine ("Apple2Plus", TestMachine::Slots::AsShipped, [] (MachineConfig & config, MachineBuildServices &)
         {
             config.languageCard = false;

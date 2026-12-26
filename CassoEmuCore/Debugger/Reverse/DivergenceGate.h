@@ -91,10 +91,6 @@ enum class HeldInput
 class DivergenceGate
 {
 public:
-    //  The error for a state load from the debugger's console or a client while
-    //  the machine is behind live.
-    static constexpr const char     * kpszLoadDeclined = "The Casso Wayback Machine has rewound history. Go live before loading saved state.";
-
     //  How far, in paddle units, an axis may move before it counts as moved.
     static constexpr int              kAxisTolerance = 16;
 
@@ -150,6 +146,7 @@ public:
     //  The fork made for the deferred input, which goes in once the machine
     //  is live; false drops what was deferred.
     void                      Answer                 (bool isConfirmed);
+    void                      OnNotCut               ();
 
     //  The machine is live again: the keys and other inputs held after a
     //  yes, or held unread, each in order.
@@ -180,6 +177,7 @@ private:
 
     void  Hold          ();
     void  StartForking  ();
+    void  DropAnswered  ();
     void  DropHeld      ();
     bool  HasAnyHeld    () const;
     void  SettleHolding ();

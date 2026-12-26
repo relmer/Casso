@@ -10,13 +10,17 @@
 ; after it, which the PC makes by assembling it at two pages; the installer
 ; adds GETBUFR's page less DRVPAGE to each.
 ;
-; The serial port is the first slot from 7 down with the Super Serial
-; Card's identification bytes, set to SPEED's 6551 control byte, as the
-; connection's speed. A //c has a cable on port 1 or port 2, so both are
-; set up, and the driver switches to the other port after each request
-; with no reply, so it stays on the port with the cable. The drives are drive 1 and 2 of the first
-; slot from 7 down, other than the serial port's, whose two entries in
-; ProDOS's device table are both the no-device entry, slot 0's.
+; The installer has two drivers after it, one for a 6551 and one for an
+; Uthernet II's W5100, and installs the one for the connection it finds. A
+; //c has a cable on port 1 or port 2, so both are set up, and the driver
+; switches to the other port after each request with no reply, until one
+; gets a reply. Any other machine's slots are searched for a Super Serial
+; Card, by its identification bytes from slot 7 down, and for an Uthernet II.
+; The disk was made for one of them, and that one is searched for first.
+; The 6551 is set to SPEED's control byte, as the connection's speed. The
+; drives are drive 1 and 2 of the first slot from 7 down, other than the
+; port's or card's, whose two entries in ProDOS's device table are both the
+; no-device entry, slot 0's.
 ;
 ; Each call sends Virtual block (CMDVBLOCK) with the drive, the operation,
 ; the block and for a write the block's bytes and their CRC, and waits about
@@ -28,27 +32,30 @@
 ; bottom line, since ProDOS banks its memory over the ROM's COUT while a
 ; driver runs. Each status request has the ROM's identification bytes after
 ; the block, for the PC's page. The installer calls the driver once for
-; drive 1's status,
-; sent once on each port and the screen message off, and prints the
-; same message when no reply arrives. Interrupts are off for the call. The
+; drive 1's status, sent once on each port and the screen message off, and
+; prints the same message when no reply arrives. Interrupts are off for the call. The
 ; driver doesn't use the zero page except ProDOS's request, at $42 to $47.
 ;
-; A build for a Wi-Fi modem on the 6551 has DIALLEN, the length of the dial
-; command at dvdial with its 0. Before a request with no modem connection,
-; the command and a return are sent and the modem's lines are read. A blank
-; line and the modem's echo of the command are skipped. CONNECT marks the
-; connection open. Any other line, NO CARRIER for one, ends that attempt as
-; a failure. After an attempt with no byte from the line, the next attempt
-; dials again.
+; On a disk for a Wi-Fi modem, the 6551's driver has DIALLEN, the length of
+; the dial command at dvdial with its 0. Before a request with no modem
+; connection, the command and a return are sent and the modem's lines are
+; read. A blank line and the modem's echo of the command are skipped. CONNECT
+; marks the connection open. Any other line, NO CARRIER for one, ends that
+; attempt as a failure. After an attempt with no byte from the line, the next
+; attempt dials again.
 ;
-; A build for an Uthernet II has W5100, SLOT, the card's slot, and NETPORT,
-; the TCP port. The installer resets the card's W5100, writes the address,
-; mask, gateway and MAC address at netcfg to it, opens socket 0 for TCP on
-; NETPORT in listen mode, and polls for about ten seconds for the PC's
-; connection. Before each request, the socket's state is read. On a new
-; connection the chip's pointers are read, and a socket neither connected
-; nor listening is set to listen again. A request's bytes are written to
-; the transmit memory and sent every 128 bytes and at the request's end.
+; For an Uthernet II, the installer resets the card's W5100 and writes the
+; network at W5NET to it. An address of 0.0.0.0 there is replaced by one from
+; DHCP, and with no DHCP reply nothing is installed. Socket 0 is opened for
+; TCP on the port in listen mode, and socket 1 for the announcements that
+; Casso Explorer finds the Apple by. The installer polls about ten seconds
+; for the PC's connection, with an announcement about every two.
+;
+; The W5100's driver has NETPORT, the TCP port. Before each request, the
+; socket's state is read. On a new connection the chip's pointers are read.
+; With no connection an announcement is broadcast, and a socket that isn't
+; listening is set to listen again. A request's bytes are written to the
+; transmit memory and sent every 128 bytes and at the request's end.
 ; ---------------------------------------------------------------------------
 
 ACIADATA = $C088
@@ -83,7 +90,6 @@ STLISTEN = $14
 STSYNRCV = $16
 STESTAB  = $17
 IRSENDOK = $10
-NETCFGLEN = 18                  ; the gateway, mask, MAC address and address
         endif
 
 PDCMD    = $42                 ; ProDOS's request: the command
@@ -98,6 +104,7 @@ WRLEN    = 4 + 512 + 2          ; a write's payload
 IDLEN    = 5                    ; the ROM's identification bytes
 
 DRVPAGE  = $92
+ANNLEN   = 32                   ; an announcement in socket 1's transmit memory
 
 RD80VID  = $C01F                ; bit 7 set in 80 columns
 RD80STOR = $C018
@@ -137,6 +144,11 @@ dvtries: lda dvmax
         lda #0
         sta dvhear
 dvagain:
+        ifndef W5100
+        lda sltx                ; each byte sent is an absolute store to the
+        ora #<ACIADATA          ; port in use, as an indexed store reads the
+        sta pbsta+1             ; 6551 first, which would drop a byte received
+        endif
         ifdef DIALLEN
         lda dvlink
         bne dvreq
@@ -154,9 +166,11 @@ dvfail: jsr drain
         sta dvlink
 dvport:
         endif
+        ifndef W5100
         lda sltx                ; a //c's other port next
         eor altx
         sta sltx
+        endif
         dec dvtry
         bne dvagain
         lda dvhear              ; nothing from the PC at all
@@ -330,16 +344,16 @@ gbset:  sta tmo+1
         lda #0
         sta tmo
         sty wzy
-        lda wzrn
-        ora wzrn+1
+        lda wzrnl
+        ora wzrnh
         bne gbread
 gbpoll: ldy #SKRXRSR
         jsr wzsock
         lda WZDATA,x
-        sta wzrn+1
+        sta wzrnh
         lda WZDATA,x
-        sta wzrn
-        ora wzrn+1
+        sta wzrnl
+        ora wzrnh
         bne gbread
         inc tmo
         bne gbpoll
@@ -349,22 +363,22 @@ gbpoll: ldy #SKRXRSR
         txs
         sec
         rts
-gbread: lda wzrd+1              ; at $6000 + (Sn_RX_RD & $1FFF)
+gbread: lda wzrdh               ; at $6000 + (Sn_RX_RD & $1FFF)
         and #$1F
         ora #RXMEM
-        ldy wzrd
+        ldy wzrdl
         jsr wzptr
         lda WZDATA,x
         pha
-        inc wzrd
+        inc wzrdl
         bne gbcount
-        inc wzrd+1
-gbcount: lda wzrn
+        inc wzrdh
+gbcount: lda wzrnl
         bne gbdec
-        dec wzrn+1
-gbdec:  dec wzrn
-        lda wzrn
-        ora wzrn+1
+        dec wzrnh
+gbdec:  dec wzrnl
+        lda wzrnl
+        ora wzrnh
         bne gbgot
         jsr rxdone
 gbgot:  pla
@@ -379,16 +393,16 @@ putp:   pha
         pla
 putb:   sty wzy
         pha
-        lda wzwr+1              ; at $4000 + (Sn_TX_WR & $0FFF)
+        lda wzwrh               ; at $4000 + (Sn_TX_WR & $0FFF)
         and #$0F
         ora #TXMEM
-        ldy wzwr
+        ldy wzwrl
         jsr wzptr
         pla
         jsr wzput
-        inc wzwr
+        inc wzwrl
         bne pbcount
-        inc wzwr+1
+        inc wzwrh
 pbcount: inc wztn
         bpl pbdone
         jsr flush
@@ -403,13 +417,8 @@ flush:  lda wztn
         cmp #STESTAB
         bne fldrop
         ldy #SKTXWR
-        jsr wzsock
-        lda wzwr+1
-        jsr wzput
-        lda wzwr
-        jsr wzput
         lda #CMSEND
-        jsr wzcmd
+        jsr wzmove
 flwait: ldy #SKIR
         jsr wzsock
         lda WZDATA,x
@@ -431,41 +440,48 @@ fldrop: lda #0
         sta wzconn
         rts
 
-; rxdone: the bytes read given back to the chip, Sn_RX_RD and RECV.
-rxdone: ldy #SKRXRD
-        jsr wzsock
-        lda wzrd+1
-        jsr wzput
-        lda wzrd
-        jsr wzput
-        lda #CMRECV
-        jmp wzcmd
-
-; wzready: on a new connection, the chip's pointers read; with none, socket
-; 0 listening.
+; wzready: on a new connection, the chip's pointers read; with none, an
+; announcement broadcast and socket 0 listening.
 wzready: jsr wzstat
         cmp #STESTAB
         bne wrnone
         lda wzconn
         bne wrdone
 
-; wzsync: where the chip's pointers are, with nothing put. Sn_TX_WR,
-; Sn_RX_RSR and Sn_RX_RD follow one another, high bytes first, and go to
-; wzwr, wzrn and wzrd from the last byte down.
+; wzsync: the socket's pointers read, with nothing put. Sn_TX_WR, Sn_RX_RSR
+; and Sn_RX_RD follow one another, and wzregs has them in the same order. Y
+; counts up to 0 from 6 below it.
 wzsync: ldy #SKTXWR
         jsr wzsock
-        ldy #5
+        ldy #$FA
 wsread: lda WZDATA,x
-        sta wzrd,y
-        dey
-        bpl wsread
-        lda #0
-        sta wztn
-        lda #1
-        sta wzconn
+        sta wzregs-$FA,y
+        iny
+        bne wsread
+        sty wztn
+        inc wzconn
 wrdone: rts
-wrnone: ldy #0
+
+; The installer filled socket 1's transmit memory with announcements of
+; ANNLEN bytes, so Sn_TX_WR moved on by that and a SEND broadcast the next
+; one. wzsock's operand is socket 1's page until the SEND, and wzwr is read
+; again on a connection.
+wrnone: pha
+        inc wzsock+1
+        jsr wzsync
+        clc
+        lda wzwrl
+        adc #ANNLEN
+        sta wzwrl
+        bcc wrsend
+        inc wzwrh
+wrsend: ldy #SKTXWR
+        lda #CMSEND
+        jsr wzmove
+        dec wzsock+1
+        ldy #0
         sty wzconn
+        pla
         cmp #STLISTEN
         beq wrdone
         cmp #STSYNRCV
@@ -487,8 +503,24 @@ wzlisten: lda #CMCLOSE
         lda #CMOPEN
         jsr wzcmd
         lda #CMLISTEN
+        bne wzcmd               ; always
 
-; wzcmd: the command in A to socket 0, and the wait until the chip takes it.
+; rxdone: Sn_RX_RD moved past the bytes read, and RECV.
+rxdone: ldy #SKRXRD
+        lda #CMRECV
+
+; wzmove: the socket's register Y, Sn_TX_WR or Sn_RX_RD, set to its value in
+; wzregs, then the command in A. wzsock and wzput don't change Y.
+wzmove: pha
+        jsr wzsock
+        lda wzregs-SKTXWR,y
+        jsr wzput
+        lda wzregs-SKTXWR+1,y
+        jsr wzput
+        pla
+
+; wzcmd: the command in A to the socket, and the wait until the chip takes
+; it.
 wzcmd:  pha
         ldy #SKCR
         jsr wzsock
@@ -500,13 +532,14 @@ wcwait: ldy #SKCR
         bne wcwait
         rts
 
-; wzstat: socket 0's state in A.
+; wzstat: the socket's state in A.
 wzstat: ldy #SKSR
         jsr wzsock
         lda WZDATA,x
         rts
 
-; wzsock: the pointer at socket 0's register Y. X is sltx after.
+; wzsock: the pointer at socket 0's register Y, or socket 1's while wrnone
+; broadcasts. X is sltx after.
 wzsock: lda #SKREG
 
 ; wzptr: the pointer at A (high) and Y (low). X is sltx after.
@@ -561,7 +594,7 @@ pbwait: lda ACIASTAT,x
         and #TDRE
         beq pbwait
         pla
-        sta ACIADATA,x
+pbsta:  sta ACIADATA            ; set for the port at dvagain
         rts
         endif
 
@@ -692,7 +725,10 @@ rqcrc:  .byte 0, 0
 peor:   .byte 0
 crclo:  .byte 0
 crchi:  .byte 0
-tmo:    .byte 0, 0, 0
+tmo:    .byte 0, 0
+        ifndef W5100
+        .byte 0
+        endif
 pages:  .byte 0
 rpsp:   .byte 0
         ifdef DIALLEN
@@ -701,10 +737,13 @@ dvlink: .byte 0                 ; not 0: CONNECT arrived from the modem
 lnfirst: .byte 0                ; dial: the first byte of the modem's line
         endif
         ifdef W5100
-                                ; wzsync reads the next three in this order
-wzrd:   .byte 0, 0              ; the next byte to read, as Sn_RX_RD counts
-wzrn:   .byte 0, 0              ; bytes received and not yet read
-wzwr:   .byte 0, 0              ; where the next byte goes, as Sn_TX_WR counts
+wzregs:                         ; in the order of the chip's registers from SKTXWR
+wzwrh:  .byte 0                 ; where the next byte goes, as Sn_TX_WR counts
+wzwrl:  .byte 0
+wzrnh:  .byte 0                 ; bytes received and not yet read
+wzrnl:  .byte 0
+wzrdh:  .byte 0                 ; the next byte to read, as Sn_RX_RD counts
+wzrdl:  .byte 0
 wztn:   .byte 0                 ; bytes put since the last SEND
 wzconn: .byte 0                 ; not 0: the pointers are this connection's
 wzy:    .byte 0                 ; getbt and putb: Y as it came
@@ -714,10 +753,12 @@ drvend:
         else
 
 ; ---------------------------------------------------------------------------
-; The installer. DRVLEN, RELOCN, SLTXOFF and SPEED are assigned ahead of this
-; source by LinkProgram: the driver's length, its relocation list's count,
-; the offset of sltx in it and the 6551's control byte. A W5100 build has
-; SLOT and NETPORT in place of SPEED.
+; The installer, with W5100Net.s assembled after it and then the label drvimg,
+; where the drivers are. LinkProgram assigns these ahead of this source:
+; SPEED, the 6551's control byte; W5FIRST, 1 for a disk made for an Uthernet
+; II and 0 for any other; and for the 6551's driver ACLEN, its length, ACRELN,
+; its relocation list's count, and ACSLTX, the offset of sltx in it. WZLEN,
+; WZRELN and WZSLTX are the same for the W5100's.
 ; ---------------------------------------------------------------------------
 
 DEVADR   = $BF10                ; ProDOS's driver addresses: slot * 2, drive 2's $10 on
@@ -728,51 +769,63 @@ MACHID2C = $FBC0                ; 0 on a //c
 COUT     = $FDED
 SRC      = $06                  ; and $07: zero page Applesoft doesn't use
 DST      = $08                  ; and $09
+ptr      = SRC                  ; W5100Net.s's pointer
+PARLEN   = 10                   ; a driver's row in params
+NETLEN   = 20                   ; W5NET's bytes
+ANNCOUNT = 4096 / ANNLEN        ; the announcements in socket 1's transmit memory
+ANNTIMES = 5                    ; the announcements sent while the PC can connect,
+ANNPOLLS = $78                  ; and the polls after each, in 256s: about two seconds
 
         .org $2000
 
-        ifdef W5100
-inst:   ldx #SLOT               ; the Uthernet II's slot
-        bne isfound             ; always
-        else
 inst:   ldx #2                  ; a //c's port 2
         lda MACHID2C
-        beq isfound
-        ldx #7
-isscan: txa
-        ora #$C0
-        sta SRC+1
-        lda #0
-        sta SRC
-        ldy #5
-        lda (SRC),y
-        cmp #$38
-        bne isnext
-        ldy #7
-        lda (SRC),y
-        cmp #$18
-        bne isnext
-        ldy #$0B
-        lda (SRC),y
-        cmp #$01
-        bne isnext
-        ldy #$0C
-        lda (SRC),y
-        cmp #$31
-        beq isfound
-isnext: dex
-        bne isscan
-        ldx #msgport-msgs
+        beq isserial
+        lda #W5FIRST            ; the connection the disk was made for first
+        bne isw5first
+        jsr findssc
+        bcs isserial
+        jsr findw5
+        bcs isw5
+        bcc isnone              ; always
+isw5first: jsr findw5
+        bcs isw5
+        jsr findssc
+        bcs isserial
+isnone: ldx #msgport-msgs
         jmp fail
-        endif
-isfound: stx srslot
+
+isserial: lda #0
+        beq isset               ; always
+isw5:   lda #PARLEN
+isset:  sta drvrow
+        stx srslot
         txa
         asl a
         asl a
         asl a
         asl a
         sta slotx
-        ldy #7                  ; a slot with neither drive in the table
+        ldy drvrow              ; the driver's row of params
+        ldx #0
+ispar:  lda params,y
+        sta drvsrc,x
+        iny
+        inx
+        cpx #PARLEN
+        bne ispar
+        lda drvrow
+        beq isfree
+        lda srslot
+        sta w5slot
+        ldx #msgw5-msgs
+        jsr print
+        lda srslot
+        ora #$B0
+        jsr COUT
+        lda #$8D
+        jsr COUT
+isfree: ldy #7                  ; a slot with neither drive in the table
 fsloop: cpy srslot
         beq fsnext
         tya
@@ -795,7 +848,13 @@ fsnext: dey
         ldx #msgslot-msgs
         jmp fail
 fsfound: sty dslot
-        lda #6
+        lda drvrow
+        beq isbuf
+        jsr w5setup
+        bcc isbuf
+        ldx #msgnone-msgs
+        jmp fail
+isbuf:  lda #6
         jsr GETBUFR
         bcc gotbuf
         ldx #msgmem-msgs
@@ -808,10 +867,11 @@ gotbuf: sta bufpg
         ldy #0
         lda slotx
         sta (DST),y
-        ifdef W5100
-        jsr wzinit
-        else
-        ldx slotx
+        lda drvrow
+        beq isacia
+        jsr w5wait
+        jmp nalt
+isacia: ldx slotx
         jsr acinit
         lda MACHID2C            ; a //c's port 1 too, the driver's other port
         bne nalt
@@ -820,9 +880,7 @@ gotbuf: sta bufpg
         sta (DST),y
         ldx #$10
         jsr acinit
-        endif
-nalt:
-        lda dslot               ; the driver for both drives
+nalt:   lda dslot               ; the driver for both drives
         asl a
         tax
         lda #0
@@ -934,11 +992,11 @@ isno:   lda #0
         rts
 
 ; setdst: DST at the driver's sltx in the buffer.
-setdst: lda #<SLTXOFF
+setdst: lda drvslt
         sta DST
         lda bufpg
         clc
-        adc #>SLTXOFF
+        adc drvslt+1
         sta DST+1
         rts
 
@@ -950,6 +1008,8 @@ fail:   jsr print
 ; line sets it apart from BASIC.SYSTEM's prompt above it.
 print:  lda #$8D
         jsr COUT
+
+; prchar: the message at msgs + X, up to its 0.
 prchar: lda msgs,x
         beq prdone
         ora #$80
@@ -958,94 +1018,182 @@ prchar: lda msgs,x
         bne prchar
 prdone: rts
 
-        ifdef W5100
-; wzinit: the W5100 reset and given netcfg, socket 0 listening on NETPORT,
-; then a wait of about ten seconds, 196,608 polls, for the PC to connect.
-wzinit: lda slotx
-        ora #<WZDATA
-        sta iwput+1
-        ldx slotx
-        lda #$80
-        sta WZMR,x
-wireset: lda WZMR,x
-        bmi wireset
-        lda #$03                ; indirect, with the pointer advancing
-        sta WZMR,x
-        lda #$00
-        ldy #$01
-        jsr iwptr
-        ldx #0
-wicfg:  lda netcfg,x
-        jsr iwput
-        inx
-        cpx #NETCFGLEN
-        bne wicfg
-        lda #$00                ; RMSR: all 8 KB of receive memory to socket 0;
-        ldy #$1A                ; TMSR: 4 KB of transmit memory to socket 0
-        jsr iwptr
-        lda #$03
-        jsr iwput
-        lda #$0A
-        jsr iwput
-        lda #CMCLOSE
-        jsr iwcmd
-        ldy #SKMR
-        jsr iwsock
-        lda #$01                ; TCP
-        jsr iwput
-        ldy #SKPORT
-        jsr iwsock
-        lda #>NETPORT
-        jsr iwput
-        lda #<NETPORT
-        jsr iwput
-        lda #CMOPEN
-        jsr iwcmd
-        lda #CMLISTEN
-        jsr iwcmd
+; prline: the message at msgs + X and a return.
+prline: jsr prchar
+        lda #$8D
+        jmp COUT
+
+; prnum: the number in A, low, and Y, high, in decimal without leading zeros.
+prnum:  sta num
+        sty num+1
         lda #0
-        sta iwtmo
-        sta iwtmo+1
-        lda #3
-        sta iwtmo+2
-iwwait: ldy #SKSR
-        jsr iwsock
-        lda WZDATA,x
+        sta lead
+        ldx #4
+pnplace: lda #0
+        sta digit
+pnsub:  lda num
+        sec
+        sbc pnlo,x
+        tay
+        lda num+1
+        sbc pnhi,x
+        bcc pnout
+        sta num+1
+        sty num
+        inc digit
+        bne pnsub               ; always
+pnout:  lda digit
+        ora lead
+        bne pnput
+        cpx #0
+        bne pnnext
+pnput:  lda digit
+        ora #$B0
+        sta lead
+        jsr COUT
+pnnext: dex
+        bpl pnplace
+        rts
+
+pnlo:   .byte <1, <10, <100, <1000, <10000
+pnhi:   .byte >1, >10, >100, >1000, >10000
+
+; findssc: the first slot from 7 down with the Super Serial Card's
+; identification bytes, in X, and C set; C clear with none.
+findssc: ldx #7
+isscan: txa
+        ora #$C0
+        sta SRC+1
+        lda #0
+        sta SRC
+        ldy #5
+        lda (SRC),y
+        cmp #$38
+        bne isnext
+        ldy #7
+        lda (SRC),y
+        cmp #$18
+        bne isnext
+        ldy #$0B
+        lda (SRC),y
+        cmp #$01
+        bne isnext
+        ldy #$0C
+        lda (SRC),y
+        cmp #$31
+        beq isssc
+isnext: dex
+        bne isscan
+        clc
+isssc:  rts                     ; C set by the last compare
+
+; findw5: the first slot from 1 up with a W5100, in X, and C set; C clear with
+; none. A slot with a serial card, a drive or another network card is not
+; written to.
+findw5: lda #1
+        sta scslot
+fwloop: jsr ispas
+        bcs fwnext
+        jsr isdisk
+        bcs fwnext
+        jsr isnet
+        bcs fwnext
+        jsr isw5100
+        bcs fwdone
+fwnext: inc scslot
+        lda scslot
+        cmp #8
+        bne fwloop
+        clc
+fwdone: lda $CFFF               ; no card's expansion ROM left selected
+        ldx scslot
+        rts
+
+; w5setup: the W5100 reset, its network from W5NET written to it, and its
+; address and port printed. An address of 0.0.0.0 in W5NET is replaced by one
+; from DHCP, with the MAC address salted first. C is set when no DHCP reply
+; arrives.
+w5setup: jsr isaddr
+        sta w5fixed
+        bne wschip
+        jsr macsalt
+wschip: jsr w5chip
+        lda w5fixed
+        bne wsaddr
+        ldx #msgdhcp-msgs
+        jsr prline
+        jsr dhcp
+        jsr isaddr
+        bne wsaddr
+        sec
+        rts
+wsaddr: jsr w5addr
+        ldx #msgaddr-msgs
+        jsr prchar
+        ldx #0
+wsbyte: stx octet
+        lda W5NET+NTADDR,x
+        ldy #0
+        jsr prnum
+        ldx octet
+        inx
+        cpx #4
+        beq wsport
+        lda #$AE                ; a period
+        jsr COUT
+        jmp wsbyte
+wsport: lda #$BA                ; a colon
+        jsr COUT
+        lda W5NET+NTPORT+1
+        ldy W5NET+NTPORT
+        jsr prnum
+        lda #$8D
+        jsr COUT
+        clc
+        rts
+
+; w5wait: socket 0 listening and socket 1 filled with announcements, one sent
+; about every two seconds, for about ten seconds or until the PC connects.
+w5wait: jsr w5listen
+        jsr w5open
+        jsr anbegin             ; socket 1's transmit memory filled
+        lda #ANNCOUNT
+        sta tries
+wwfill: jsr anbody
+        lda #ANNLEN-ANNSIZE
+        jsr zeros
+        dec tries
+        bne wwfill
+        lda #ANNTIMES
+        sta tries
+wwnext: jsr anbegin             ; the next one in it sent
+        clc
+        lda offlo
+        adc #ANNLEN
+        sta offlo
+        bcc wwsend
+        inc offhi
+wwsend: jsr txsend
+        lda #$04
+        sta skpage
+        lda #0
+        sta tmolo
+        sta tmohi
+wwpoll: ldy #SKSR
+        jsr wzsock
+        jsr wzget
         cmp #STESTAB
-        beq iwdone
-        inc iwtmo
-        bne iwwait
-        inc iwtmo+1
-        bne iwwait
-        dec iwtmo+2
-        bne iwwait
-iwdone: rts
+        beq wwdone
+        inc tmolo
+        bne wwpoll
+        inc tmohi
+        lda tmohi
+        cmp #ANNPOLLS
+        bne wwpoll
+        dec tries
+        bne wwnext
+wwdone: rts
 
-; iwcmd: the command in A to socket 0, and the wait until the chip takes it.
-iwcmd:  pha
-        ldy #SKCR
-        jsr iwsock
-        pla
-        jsr iwput
-icwait: ldy #SKCR
-        jsr iwsock
-        lda WZDATA,x
-        bne icwait
-        rts
-
-; iwsock: the pointer at socket 0's register Y. iwptr: the pointer at A
-; (high) and Y (low). X is slotx after.
-iwsock: lda #SKREG
-iwptr:  ldx slotx
-        sta WZHI,x
-        tya
-        sta WZLO,x
-        rts
-
-; iwput: A at the pointer, which then advances; wzinit sets the slot.
-iwput:  sta WZDATA
-        rts
-        else
 ; acinit: the 6551 at slot * 16 in X reset, with no interrupts, DTR on and
 ; SPEED's control byte.
 acinit: sta ACIASTAT,x
@@ -1054,18 +1202,17 @@ acinit: sta ACIASTAT,x
         lda #SPEED
         sta ACIACTL,x
         rts
-        endif
 
-; copy: the driver, after the installer, to the buffer.
-copy:   lda #<drvimg
+; copy: the driver at drvsrc to the buffer.
+copy:   lda drvsrc
         sta SRC
-        lda #>drvimg
+        lda drvsrc+1
         sta SRC+1
         lda #0
         sta DST
         lda bufpg
         sta DST+1
-        ldx #>DRVLEN
+        ldx drvlen+1
         ldy #0
 cpage:  cpx #0
         beq cpart
@@ -1077,7 +1224,7 @@ cpall:  lda (SRC),y
         inc DST+1
         dex
         jmp cpage
-cpart:  cpy #<DRVLEN
+cpart:  cpy drvlen
         beq cpdone
         lda (SRC),y
         sta (DST),y
@@ -1087,14 +1234,10 @@ cpdone: rts
 
 ; reloc: each byte in the list, an offset in the driver, raised by the
 ; buffer's page less DRVPAGE.
-reloc:  lda #<rltab
+reloc:  lda drvrel
         sta SRC
-        lda #>rltab
+        lda drvrel+1
         sta SRC+1
-        lda #<RELOCN
-        sta rlleft
-        lda #>RELOCN
-        sta rlleft+1
 rlnext: lda rlleft
         ora rlleft+1
         beq rldone
@@ -1167,20 +1310,52 @@ srslot: .byte 0
 slotx:  .byte 0
 dslot:  .byte 0
 bufpg:  .byte 0
-rlleft: .byte 0, 0
 ctlo:   .byte 0
 cthi:   .byte 0
 pdsave: .byte 0, 0, 0, 0, 0, 0
 pgheard: .byte 0
-        ifdef W5100
-iwtmo:  .byte 0, 0, 0
-netcfg: .ds NETCFGLEN            ; the gateway, mask, MAC address and address, from LinkProgram
-        endif
+
+; A row for each driver: where it is, its length, its relocation list and that
+; list's count, and sltx's offset. The chosen one is copied to drvsrc on.
+params: .word drvimg, ACLEN, drvimg+ACLEN, ACRELN, ACSLTX
+        .word drvimg+ACLEN+ACRELN*2, WZLEN, drvimg+ACLEN+ACRELN*2+WZLEN, WZRELN, WZSLTX
+drvrow: .byte 0                 ; the chosen row's offset, 0 for the 6551's
+drvsrc: .byte 0, 0
+drvlen: .byte 0, 0
+drvrel: .byte 0, 0
+rlleft: .byte 0, 0              ; the list's count, counted down by reloc
+drvslt: .byte 0, 0
+
+W5NET:  .ds NETLEN              ; W5100Net.s's network block, from LinkProgram
+w5fixed: .byte 0                ; not 0: the disk has the address to use
+octet:  .byte 0                 ; w5setup: the address's byte being printed
+num:    .byte 0, 0              ; prnum's
+digit:  .byte 0
+lead:   .byte 0
+w5slot: .byte 0                 ; W5100Net.s's, through good
+scslot: .byte 0
+count:  .byte 0
+tmolo:  .byte 0
+tmohi:  .byte 0
+offlo:  .byte 0
+offhi:  .byte 0
+remlo:  .byte 0
+remhi:  .byte 0
+optcode: .byte 0
+optlen: .byte 0
+msgtype: .byte 0
+tries:  .byte 0
+skpage: .byte 0
+txbase: .byte 0
+savx:   .byte 0
+savy:   .byte 0
+dhtype: .byte 0
+good:   .byte 0
 
 msgs:
 msgok:   .text "CASSOLINK DRIVES IN SLOT "
         .byte 0
-msgport: .text "CASSOLINK: NO SERIAL PORT"
+msgport: .text "CASSOLINK: NO SERIAL PORT OR CARD FOUND"
         .byte 0
 msgslot: .text "CASSOLINK: NO FREE SLOT"
         .byte 0
@@ -1188,8 +1363,13 @@ msgmem:  .text "CASSOLINK: NO MEMORY"
         .byte 0
 msgnc:   .text "CASSOLINK ISN'T CONNECTED"
         .byte 0
-
-drvimg:
-rltab    = drvimg + DRVLEN
+msgw5:   .text "CASSOLINK: UTHERNET II, SLOT "
+        .byte 0
+msgdhcp: .text "CASSOLINK: GETTING AN ADDRESS"
+        .byte 0
+msgnone: .text "CASSOLINK: NO ADDRESS FROM DHCP"
+        .byte 0
+msgaddr: .text "CASSOLINK: "
+        .byte 0
 
         endif

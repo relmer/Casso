@@ -6,6 +6,7 @@
 class MachineHost;
 struct TraceRecord;
 struct Reply;
+enum class TraceInterrupt;
 
 
 
@@ -56,6 +57,9 @@ public:
     bool    IsOn      () const { return m_isOn; }
     size_t  GetSize   () const;
 
+    //  The instructions that ran ahead of the first entry.
+    uint64_t  GetOrigin () const;
+
     //  The ring's size the next time the trace goes on.
     void    SetWindowLength (size_t length) { m_windowLength = std::max<size_t> (length, 1); }
     size_t  GetWindowLength () const        { return m_windowLength; }
@@ -97,9 +101,13 @@ public:
                              std::optional<Byte>   previous) override;
 
 private:
-    //  The positions the ring has, [first, the machine's position), while it
-    //  has an entry for every instruction since it started; false otherwise.
-    bool    TryGetRingSpan (TraceSpan & outSpan) const;
+    //  The positions the ring has entries for, oldest first and ending at the
+    //  machine's position or at a jam, while it has an entry for every
+    //  instruction since it started; false otherwise.
+    bool    TryGetRingSpans (std::vector<TraceSpan> & outSpans) const;
+
+    //  The ring's entries newer than history's.
+    void    GetTails       (std::vector<TraceTail> & outTails) const;
 
     //  History's spans and the ring's, joined, oldest first.
     void    GetSpans       (std::vector<TraceSpan> & outSpans) const;
@@ -108,9 +116,14 @@ private:
     size_t    GetIndex    (uint64_t position) const;
     uint64_t  GetPosition (size_t index) const;
 
+    static uint64_t  GetPositionIn (const std::vector<TraceSpan> & spans, size_t index);
+
     //  The entries of [from, to): the ring's where it has them, history's
     //  before.
     void    AddEntries     (uint64_t from, uint64_t to, std::vector<TraceRecord> & entries, bool isRebuiltNow) const;
+
+    //  The interrupt a kIntr* tag is for.
+    static TraceInterrupt  GetInterrupt (Byte kind);
 
     //  The ring's alone, with no history, at once.
     void    SearchRing     (size_t first, bool isForward, const ITraceHistory::MatchFn & matches);

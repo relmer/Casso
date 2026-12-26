@@ -50,6 +50,68 @@ namespace DebuggerTests
             }
         }
 
+        //  An instruction with a two-byte operand, and the stack pointer
+        //  before it.
+        void Add (Rig & rig, Word pc, Byte opcode, Word operand, Byte sp)
+        {
+            TraceRecord  record;
+
+
+
+            cpu.InitForTest();
+            rig.target.instructionSet = cpu.GetInstructionSet();
+
+            record.cycles = rig.target.trace.size() * 6;
+            record.pc     = pc;
+            record.opcode = opcode;
+            record.op1    = (Byte) (operand & 0xFF);
+            record.op2    = (Byte) (operand >> 8);
+            record.sp     = sp;
+            rig.target.trace.push_back (record);
+        }
+
+
+        //  An IRQ ahead of the instruction at pc.
+        void AddInterrupt (Rig & rig, Word pc, Byte sp)
+        {
+            Add (rig, pc, 0, 0, sp);
+            rig.target.trace.back().dispatch = TraceInterrupt::Irq;
+        }
+
+
+        //  A routine at $0400 that calls one at $0500, called from $0300.
+        void FillCalls (Rig & rig)
+        {
+            Add (rig, 0x0300, 0x20, 0x0400, 0xF0);    // JSR $0400
+            Add (rig, 0x0400, 0x20, 0x0500, 0xEE);    // JSR $0500
+            Add (rig, 0x0500, 0xEA, 0,      0xEC);
+            Add (rig, 0x0501, 0x60, 0,      0xEC);    // RTS
+            Add (rig, 0x0403, 0x60, 0,      0xEE);    // RTS
+            Add (rig, 0x0303, 0x4C, 0x0306, 0xF0);    // JMP $0306
+            Add (rig, 0x0306, 0xEA, 0,      0xF0);
+        }
+
+
+        //  The address of each line saved, after the cycle column's width.
+        static std::string GetSavedPcs (Rig & rig, std::optional<size_t> column = std::nullopt)
+        {
+            std::istringstream  lines (rig.files.PeekContent (L"C:\\Work\\trace.txt"));
+            std::string         line;
+            std::string         pcs;
+            size_t              at    = 0;
+
+
+
+            while (std::getline (lines, line))
+            {
+                at   = column.has_value() ? *column : line.find_first_not_of (' ', line.find (' ', line.find_first_not_of (' ')));
+                pcs += (pcs.empty() ? "" : " ") + line.substr (at, 4);
+            }
+
+            return pcs;
+        }
+
+
         static const TraceData & GetData (const Reply & reply)
         {
             const TraceData  * data = std::get_if<TraceData> (&reply.data);
@@ -537,6 +599,24 @@ namespace DebuggerTests
 
 
 
+        TEST_METHOD (Save_ColumnsWritesTheChosenOnes)
+        {
+            Rig          rig;
+            std::string  saved;
+
+
+
+            Fill (rig, 5);
+            rig.RunOk ("HISTORY SAVE trace.txt COLUMNS PC,A CYCLES OFF");
+
+            saved = rig.files.PeekContent (L"C:\\Work\\trace.txt");
+            Assert::IsTrue   (saved.starts_with ("0300  A="));
+            Assert::AreEqual ((size_t) 9, saved.find_first_of ("\r\n") - 1, L"0300, two blanks and A=nn");
+            Assert::AreEqual ((size_t) 5, CountLines (saved));
+        }
+
+
+
         TEST_METHOD (Save_CyclesFrom0CountsFromTheFirstLineSaved)
         {
             Rig          rig;
@@ -626,46 +706,161 @@ namespace DebuggerTests
 
 
 
-        //  The fast line matches the formatted one, access and interrupt
-        //  included.
-        TEST_METHOD (Save_AppendedLineMatchesTheFormattedOne)
+        //  The caller's lines are saved, the JSR's included, and the routine's
+        //  aren't.
+        TEST_METHOD (Save_SkipCallsLeavesOutEveryRoutine)
         {
+            Rig  rig;
+
+
+
+            FillCalls (rig);
+            rig.RunOk ("HISTORY SAVE trace.txt SKIP CALLS");
+
+            Assert::AreEqual (std::string ("0300 0303 0306"), GetSavedPcs (rig));
+        }
+
+
+
+        //  A routine that isn't in the list is saved, and a routine it calls
+        //  that is in the list isn't.
+        TEST_METHOD (Save_SkipLeavesOutTheRoutinesInTheList)
+        {
+            Rig  rig;
+
+
+
+            FillCalls (rig);
+            rig.RunOk ("HISTORY SAVE trace.txt SKIP $0500");
+            Assert::AreEqual (std::string ("0300 0400 0403 0303 0306"), GetSavedPcs (rig));
+
+            rig.RunOk ("HISTORY SAVE trace.txt SKIP $0600,$04F0.$050F");
+            Assert::AreEqual (std::string ("0300 0400 0403 0303 0306"), GetSavedPcs (rig), L"a range");
+
+            rig.RunOk ("HISTORY SAVE trace.txt SKIP $0600");
+            Assert::AreEqual (std::string ("0300 0400 0500 0501 0403 0303 0306"), GetSavedPcs (rig), L"a routine that isn't called");
+        }
+
+
+
+        //  The routine takes its return address off the stack, so its RTS is to
+        //  its caller's caller.
+        TEST_METHOD (Save_SkipEndsWhereARoutineDropsItsReturnAddress)
+        {
+            Rig  rig;
+
+
+
+            Add (rig, 0x0300, 0x20, 0x0400, 0xF0);    // JSR $0400
+            Add (rig, 0x0400, 0x20, 0x0500, 0xEE);    // JSR $0500
+            Add (rig, 0x0500, 0x68, 0,      0xEC);    // PLA
+            Add (rig, 0x0501, 0x68, 0,      0xED);    // PLA
+            Add (rig, 0x0502, 0x60, 0,      0xEE);    // RTS
+            Add (rig, 0x0303, 0xEA, 0,      0xF0);
+
+            rig.RunOk ("HISTORY SAVE trace.txt SKIP $0500");
+            Assert::AreEqual (std::string ("0300 0400 0303"), GetSavedPcs (rig));
+        }
+
+
+
+        //  The routine jumps out after it takes its return address off the
+        //  stack, or sets the stack pointer.
+        TEST_METHOD (Save_SkipEndsWhereARoutineJumpsOut)
+        {
+            Rig  rig;
+
+
+
+            Add (rig, 0x0300, 0x20, 0x0400, 0xF0);    // JSR $0400
+            Add (rig, 0x0400, 0x68, 0,      0xEE);    // PLA
+            Add (rig, 0x0401, 0x68, 0,      0xEF);    // PLA
+            Add (rig, 0x0402, 0x4C, 0x0310, 0xF0);    // JMP $0310
+            Add (rig, 0x0310, 0x20, 0x0500, 0xF0);    // JSR $0500
+            Add (rig, 0x0500, 0x9A, 0,      0xEE);    // TXS
+            Add (rig, 0x0501, 0xEA, 0,      0xFF);
+
+            rig.RunOk ("HISTORY SAVE trace.txt SKIP CALLS");
+            Assert::AreEqual (std::string ("0300 0310 0501"), GetSavedPcs (rig));
+        }
+
+
+
+        //  A routine with data after its JSR returns past the data.
+        TEST_METHOD (Save_SkipEndsAtAReturnPastInlineData)
+        {
+            Rig  rig;
+
+
+
+            Add (rig, 0x0300, 0x20, 0xBF00, 0xF0);    // JSR $BF00
+            Add (rig, 0xBF00, 0x60, 0,      0xEE);    // RTS
+            Add (rig, 0x0306, 0xEA, 0,      0xF0);
+
+            rig.RunOk ("HISTORY SAVE trace.txt SKIP CALLS");
+            Assert::AreEqual (std::string ("0300 0306"), GetSavedPcs (rig));
+        }
+
+
+
+        //  An interrupt's handler is left out with the routine it came in, and
+        //  the routine is left out after it. One that comes outside a skipped
+        //  routine is saved.
+        TEST_METHOD (Save_SkipGoesOnAfterAnInterrupt)
+        {
+            Rig  rig;
+
+
+
+            Add (rig, 0x0300, 0x20, 0x0400, 0xF0);    // JSR $0400
+            Add (rig, 0x0400, 0xEA, 0,      0xEE);
+            AddInterrupt (rig, 0x0401, 0xEE);
+            Add (rig, 0x0800, 0x40, 0,      0xEB);    // RTI
+            Add (rig, 0x0401, 0x60, 0,      0xEE);    // RTS
+            AddInterrupt (rig, 0x0303, 0xF0);
+            Add (rig, 0x0800, 0x40, 0,      0xED);    // RTI
+            Add (rig, 0x0303, 0xEA, 0,      0xF0);
+
+            rig.RunOk ("HISTORY SAVE trace.txt SKIP CALLS");
+            Assert::AreEqual (std::string ("0300 0303 0800 0303"), GetSavedPcs (rig));
+        }
+
+
+
+        //  A routine that runs on past a chunk's end is skipped up to its
+        //  return.
+        TEST_METHOD (Save_SkipGoesOnAcrossChunks)
+        {
+            Rig          rig;
             TraceRecord  record;
-            std::string  appended;
 
 
 
-            record.cycles        = 1234567;
-            record.pc            = 0x0300;
-            record.opcode        = 0xAD;
-            record.op1           = 0x00;
-            record.op2           = 0xC0;
-            record.length        = 3;
-            record.symbol        = "START";
-            record.instruction   = "LDA $C000";
-            record.a             = 0x12;
-            record.x             = 0x34;
-            record.y             = 0x56;
-            record.sp            = 0xFD;
-            record.p             = 0xA5;
-            record.hasAccess     = true;
-            record.accessAddress = 0xC000;
-            record.accessData    = 0x8D;
-            record.accessSymbol  = "KBD";
-            record.isInterrupt   = true;
-            record.isAvailable   = true;
+            Add (rig, 0x0300, 0x20, 0x0400, 0xF0);    // JSR $0400
+            Add (rig, 0x0400, 0xEA, 0,      0xEE);
+            record = rig.target.trace.back();
+            rig.target.trace.insert (rig.target.trace.end(), TraceHandlers::kSaveChunk + 5, record);
+            Add (rig, 0x0401, 0x60, 0,      0xEE);    // RTS
+            Add (rig, 0x0303, 0xEA, 0,      0xF0);
 
-            for (TraceCycleColumn column : { TraceCycleColumn::Absolute, TraceCycleColumn::FromFirstLine, TraceCycleColumn::Off })
-            {
-                std::string  expected = std::format ("{}{:04X}  {:<8}  {:<8} {:<14} A={:02X} X={:02X} Y={:02X} SP={:02X} {}  R C000=8D KBD  [interrupt]",
-                                                     (column == TraceCycleColumn::Off) ? std::string() : std::format ("{:>12}  ", (column == TraceCycleColumn::Absolute) ? 1234567 : 1234567 - 7),
-                                                     record.pc, AppleWinFormatter::FormatTraceBytes (record), record.symbol, record.instruction,
-                                                     record.a, record.x, record.y, record.sp, AppleWinFormatter::FormatFlags (record.p));
+            rig.RunOk ("HISTORY SAVE trace.txt SKIP CALLS");
 
-                appended.clear();
-                AppleWinFormatter::AppendTraceLine (appended, record, column, 7);
-                Assert::AreEqual (expected, appended);
-            }
+            Assert::AreEqual (std::string ("0300 0303"), GetSavedPcs (rig));
+        }
+
+
+
+        TEST_METHOD (Save_SkipGoesWithTheOtherOptions)
+        {
+            Rig  rig;
+
+
+
+            FillCalls (rig);
+            rig.RunOk ("HISTORY SAVE trace.txt SKIP CALLS COLUMNS PC IF PC > $0300");
+            Assert::AreEqual (std::string ("0303 0306"), GetSavedPcs (rig, 0));
+
+            rig.RunFails ("HISTORY SAVE trace.txt SKIP $0500,", "invalid arguments");
         }
 
 

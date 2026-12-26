@@ -144,9 +144,9 @@ namespace RewoundDiskFileTests
         }
 
 
-        //  What a flush in a replay skipped is written once the machine goes
-        //  on from there.
-        static void AssertGoingOnWritesTheDisk (Drive kind)
+        //  The file has a later write than the disk, so the disk goes to memory
+        //  or to a new file once the machine goes on from there.
+        static void AssertGoingOnLeavesTheFileAlone (Drive kind)
         {
             Rig      rig     (kind, kOldMark);
             Session  session;
@@ -159,7 +159,10 @@ namespace RewoundDiskFileTests
 
             AssertSucceeded (rig.GetController().GetSeeker().OnMachineChanged(), L"OnMachineChanged");
             FlushAsTheGuest (rig);
-            Assert::AreEqual (kFirstWrite, rig.ReadFile (rig.GetPath()), L"live");
+            FlushEveryDisk  (rig);
+            Assert::AreEqual (kSecondWrite, rig.ReadFile (rig.GetPath()), L"live");
+            Assert::AreEqual (kFirstWrite,  rig.ReadDisk());
+            Assert::IsTrue   (rig.GetDrive().IsInMemory() || rig.GetDrive().GetImagePath() != rig.GetPath(), L"the disk is off its file");
         }
 
 
@@ -710,25 +713,28 @@ namespace RewoundDiskFileTests
         }
 
 
-        //  An eject behind live is a change, so history forks there, and the
-        //  file gets the disk as it is at that point. A hard disk has no eject,
-        //  so another image goes in the drive.
-        static void AssertAnEjectWritesTheDiskAtTheFork (Drive kind)
+        //  An eject behind live is a change, so history forks there. The file
+        //  has the later write, and the disk as it is at that point goes to a
+        //  new file. A hard disk has no eject, so another image goes in the
+        //  drive.
+        static void AssertAnEjectSavesTheDiskBeside (Drive kind)
         {
             for (bool isSaved : { true, false })
             {
                 Rig      rig     (kind, kOldMark);
                 Session  session;
+                auto     before  = rig.io.files;
 
 
 
-                WriteTwice (rig, isSaved, session);
-                Rewind     (rig, session);
+                rig.SetFile (GetOtherPath (kind), kNewMark);
+                WriteTwice  (rig, isSaved, session);
+                Rewind      (rig, session);
+                before = rig.io.files;
 
                 if (kind == Drive::HardDisk)
                 {
-                    rig.SetFile (GetOtherPath (kind), kNewMark);
-                    rig.Insert  (GetOtherPath (kind));
+                    rig.Insert (GetOtherPath (kind));
                 }
                 else
                 {
@@ -736,7 +742,16 @@ namespace RewoundDiskFileTests
                 }
 
                 Assert::IsFalse  (rig.shell->GetHistory().IsBehindLive());
-                Assert::AreEqual (kFirstWrite, rig.ReadFile (rig.GetPath()), isSaved ? L"the later write was saved" : L"the later write wasn't saved");
+                Assert::AreEqual (kSecondWrite, rig.ReadFile (rig.GetPath()), isSaved ? L"the later write was saved" : L"the later write wasn't saved");
+                Assert::AreEqual (before.size() + 1, rig.io.files.size(), L"one new file");
+
+                for (const auto & [path, bytes] : rig.io.files)
+                {
+                    if (!before.contains (path))
+                    {
+                        Assert::AreEqual (kFirstWrite, rig.ReadFile (path), L"the disk at the fork");
+                    }
+                }
             }
         }
 
@@ -975,21 +990,21 @@ namespace RewoundDiskFileTests
         }
 
 
-        TEST_METHOD (GoingOnFromThePastWritesAHardDisk)
+        TEST_METHOD (GoingOnFromThePastLeavesAHardDisksFile)
         {
-            AssertGoingOnWritesTheDisk (Drive::HardDisk);
+            AssertGoingOnLeavesTheFileAlone (Drive::HardDisk);
         }
 
 
-        TEST_METHOD (GoingOnFromThePastWritesA35InchDisk)
+        TEST_METHOD (GoingOnFromThePastLeavesA35InchDisksFile)
         {
-            AssertGoingOnWritesTheDisk (Drive::Floppy35);
+            AssertGoingOnLeavesTheFileAlone (Drive::Floppy35);
         }
 
 
-        TEST_METHOD (GoingOnFromThePastWritesAWozDisk)
+        TEST_METHOD (GoingOnFromThePastLeavesAWozDisksFile)
         {
-            AssertGoingOnWritesTheDisk (Drive::Woz35);
+            AssertGoingOnLeavesTheFileAlone (Drive::Woz35);
         }
 
 
@@ -1281,27 +1296,27 @@ namespace RewoundDiskFileTests
         }
 
 
-        TEST_METHOD (ASwapBehindLiveWritesTheHardDiskAsItIsThere)
+        TEST_METHOD (ASwapBehindLiveSavesTheHardDiskBeside)
         {
-            AssertAnEjectWritesTheDiskAtTheFork (Drive::HardDisk);
+            AssertAnEjectSavesTheDiskBeside (Drive::HardDisk);
         }
 
 
-        TEST_METHOD (AnEjectBehindLiveWritesThe35InchDiskAsItIsThere)
+        TEST_METHOD (AnEjectBehindLiveSavesThe35InchDiskBeside)
         {
-            AssertAnEjectWritesTheDiskAtTheFork (Drive::Floppy35);
+            AssertAnEjectSavesTheDiskBeside (Drive::Floppy35);
         }
 
 
-        TEST_METHOD (AnEjectBehindLiveWritesTheWozDiskAsItIsThere)
+        TEST_METHOD (AnEjectBehindLiveSavesTheWozDiskBeside)
         {
-            AssertAnEjectWritesTheDiskAtTheFork (Drive::Woz35);
+            AssertAnEjectSavesTheDiskBeside (Drive::Woz35);
         }
 
 
-        TEST_METHOD (AnEjectBehindLiveWritesThe525InchDiskAsItIsThere)
+        TEST_METHOD (AnEjectBehindLiveSavesThe525InchDiskBeside)
         {
-            AssertAnEjectWritesTheDiskAtTheFork (Drive::Floppy525);
+            AssertAnEjectSavesTheDiskBeside (Drive::Floppy525);
         }
 
 

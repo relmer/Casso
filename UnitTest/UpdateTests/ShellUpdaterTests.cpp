@@ -3,6 +3,7 @@
 #include "Config/GlobalUserPrefs.h"
 #include "Shell/Components/ShellUpdater.h"
 #include "Update/IUpdaterHost.h"
+#include "Update/UpdateDialogModel.h"
 #include "Update/UpdateResult.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -45,7 +46,7 @@ public:
     void                       RefreshUpdateStatus() override {}
     HRESULT                    StartSharedCheckTimer      (UINT) override { isTimerRunning = true; return S_OK; }
     void                       StopSharedCheckTimer() override { isTimerRunning = false; }
-    HRESULT                    PrepareForDeploy() override { return prepareResult; }
+    HRESULT                    PrepareForDeploy           (UpdateFailure & outFailure) override { outFailure = prepareFailure; return prepareResult; }
     void                       ResumeAfterDeploy() override { resumes++; }
     void                       RequestClose() override { closes++; }
     std::vector<std::wstring>  GetRelaunchArguments() override { return {}; }
@@ -61,6 +62,7 @@ public:
     int                        closes         = 0;
     int                        resumes        = 0;
     HRESULT                    prepareResult  = S_OK;
+    UpdateFailure              prepareFailure = UpdateFailure::None;
     bool                       isTimerRunning = false;
 };
 
@@ -272,6 +274,48 @@ public:
     }
 
 
+    //  The reason from the host is the one the message is about. A failure
+    //  with no reason is InstallFailed.
+    TEST_METHOD (InstallDeclined_MessageIsForTheHostsReason)
+    {
+        struct Row
+        {
+            UpdateFailure  prepare  = UpdateFailure::None;
+            UpdateFailure  expected = UpdateFailure::None;
+        };
+
+        const Row  rows[] =
+        {
+            { UpdateFailure::DiskNotSaved,      UpdateFailure::DiskNotSaved      },
+            { UpdateFailure::MachineNotLive,    UpdateFailure::MachineNotLive    },
+            { UpdateFailure::MachineNotStopped, UpdateFailure::MachineNotStopped },
+            { UpdateFailure::None,              UpdateFailure::InstallFailed     },
+        };
+
+
+
+        for (const Row & row : rows)
+        {
+            FakeUpdaterHost  host;
+            ShellUpdater     updater (host);
+            UpdateResult     result;
+
+
+
+            host.prepareResult  = E_FAIL;
+            host.prepareFailure = row.prepare;
+            result.kind         = UpdateResultKind::ReadyToDeploy;
+            result.installType  = InstallType::Msix;
+
+            updater.HandleUpdateResult (result);
+
+            Assert::IsTrue   (row.expected == updater.GetDeployFailure());
+            Assert::AreEqual ((size_t) 1, host.notifications.size());
+            Assert::AreEqual (UpdateDialogModel::MakeUpdateFailedText (row.expected), host.notifications[0]);
+        }
+    }
+
+
     TEST_METHOD (Applied_ZipClosesThroughHost)
     {
         FakeUpdaterHost  host;
@@ -286,6 +330,45 @@ public:
         updater.HandleUpdateResult (result);
 
         Assert::AreEqual (1, host.closes);
+    }
+
+
+    //  The machine is stopped for the install, and only the exit is left.
+    TEST_METHOD (Applied_MsixClosesThroughHost)
+    {
+        FakeUpdaterHost  host;
+        ShellUpdater     updater (host);
+        UpdateResult     result;
+
+
+
+        result.kind        = UpdateResultKind::Applied;
+        result.installType = InstallType::Msix;
+
+        updater.HandleUpdateResult (result);
+
+        Assert::AreEqual (1, host.closes);
+        Assert::AreEqual (0, host.resumes, L"the machine doesn't run again");
+        Assert::AreEqual ((size_t) 0, host.notifications.size());
+    }
+
+
+    //  Windows installs this one after Casso closes, so the machine runs on.
+    TEST_METHOD (Pending_MsixDoesNotClose)
+    {
+        FakeUpdaterHost  host;
+        ShellUpdater     updater (host);
+        UpdateResult     result;
+
+
+
+        result.kind        = UpdateResultKind::Applied;
+        result.installType = InstallType::Msix;
+        result.isPending   = true;
+
+        updater.HandleUpdateResult (result);
+
+        Assert::AreEqual (0, host.closes);
     }
 
 

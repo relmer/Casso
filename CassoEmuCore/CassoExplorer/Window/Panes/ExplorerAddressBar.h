@@ -108,8 +108,9 @@ public:
     //  The search box's earlier queries, newest first, that contain `typed`.
     static std::vector<std::wstring>  GetSearchSuggestions (const std::vector<std::wstring> & history, const std::wstring & typed);
 
-private:
     void  NavigateFromAddress (const Location & location);
+
+private:
     bool  TrySelectPickedFile (const std::wstring & path);
     bool  HandleAddressMouse  (const DxuiMouseEvent & ev);
     bool  HandleFindBoxMouse  (const DxuiMouseEvent & ev);

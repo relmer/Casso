@@ -318,7 +318,7 @@ void InstructionSetBuilder::InitializeUndocumented()
     };
 
     // Read-modify-write combos (SLO/RLA/SRE/RRA/DCP/ISC): standard 6502 RMW
-    // timing. The +1 page-cross penalty is never applied (see isReadOp).
+    // timing. The +1 page-cross penalty is never applied (see Cpu::IndexAddress).
     static constexpr Byte s_kRmwZeroPage        = 5;
     static constexpr Byte s_kRmwZeroPageX       = 6;
     static constexpr Byte s_kRmwAbsolute        = 6;

@@ -836,7 +836,7 @@ public:
         AssertRoute (checklist, LinkWizardRoute::SaveToDevice);
 
         fields.address = Widen (std::format ("{}:{}", (run == "lancegs") ? kLanceGsApple : kSlirpApple, kNetPort));
-        error          = CassoExplorerLinkChoices::ValidateAddressFor (LinkTransport::Udp, fields.address);
+        error          = CassoExplorerLinkChoices::ValidateHostAndPort (LinkTransport::Udp, Widen ((run == "lancegs") ? kLanceGsApple : kSlirpApple), Widen (std::to_string (kNetPort)));
         Assert::IsTrue (error.empty(), error.c_str());
 
         settings = LinkWizardRoutes::MakeSettings (checklist, fields);

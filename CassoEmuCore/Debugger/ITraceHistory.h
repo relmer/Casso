@@ -17,13 +17,7 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-struct TraceSpan
-{
-    uint64_t  from = 0;
-    uint64_t  to   = 0;
-
-    bool  operator== (const TraceSpan &) const = default;
-};
+using TraceSpan = JamLog::Span;
 
 
 
@@ -42,6 +36,25 @@ struct TraceHistoryEntry
 {
     CpuTrace::Entry  entry       = {};
     bool             isAvailable = true;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceTail
+//
+//  The trace ring's entries at the positions from from on, newer than
+//  history's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct TraceTail
+{
+    uint64_t                      from = 0;
+    std::vector<CpuTrace::Entry>  entries;
 };
 
 
@@ -114,7 +127,8 @@ public:
     virtual ~ITraceHistory() = default;
 
     //  The spans history covers, oldest first, ending at the machine's
-    //  position, or while it runs live, at its newest keyframe.
+    //  position, or while it runs live, at its newest keyframe. The positions
+    //  a jammed CPU counted are in none of them.
     virtual void      GetSpans      (std::vector<TraceSpan> & outSpans) = 0;
 
     //  The instructions of [from, to), inside one span, oldest first. False,
@@ -135,12 +149,12 @@ public:
     virtual TraceSearchOutcome  Search (uint64_t from, const MatchFn & matches, const ProgressFn & progress, uint64_t & outPosition) = 0;
 
     //  A search in the background of the instructions from from on, or with
-    //  isForward false of those before it, nearest first. tail's entries, at
-    //  positions from tailFrom on and newer than history's, are searched last
-    //  going forward and first going back. matches is called on other
+    //  isForward false of those before it, nearest first. The tails, oldest
+    //  first, are searched last going forward and first going back. matches
+    //  is called on other
     //  threads, a copy of it on each. PollSearch starts each next part and
     //  returns where the search is; CancelSearch stops it.
-    virtual void  StartSearch  (uint64_t from, bool isForward, const MatchFn & matches, std::vector<CpuTrace::Entry> tail, uint64_t tailFrom) = 0;
+    virtual void  StartSearch  (uint64_t from, bool isForward, const MatchFn & matches, std::vector<TraceTail> tails) = 0;
     virtual void  PollSearch   (TraceSearchStatus & outStatus) = 0;
     virtual void  CancelSearch () = 0;
 };

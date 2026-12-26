@@ -149,6 +149,9 @@ struct BaySituation
 
     //  The user discarded the disk's changes for the image being inserted.
     bool                  isDiscarded      = false;
+    //  For Insert, whether the guest wrote to the disk while the save before
+    //  the insert was in flight.
+    bool                  isWrittenInSave  = false;
 
     //  An eject of the disk is in progress.
     bool                  isEjectStarted   = false;
@@ -208,6 +211,10 @@ enum class BayStep
 
     //  Save the disk to a .woz beside its file.
     SaveRecovery,
+
+    //  Check that the copy with the disk's writes is as it was written. When it
+    //  isn't, the disk is in no file again.
+    CheckCopy,
 
     //  Move the bay onto the file SaveCopy wrote.
     MoveToCopy,

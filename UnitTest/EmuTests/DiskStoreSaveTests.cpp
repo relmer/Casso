@@ -646,7 +646,7 @@ public:
         Assert::IsFalse (copyPath.empty(), L"the guest's writes go to a copy");
         Assert::IsTrue (io.files[kSeamImagePath] == original, L"the changed image is left alone");
         Assert::IsTrue (io.files[copyPath] == copy, L"and the copy survives the power cut whole");
-        Assert::IsTrue (io.operations == vector<string> { "Write", "Flush", "Replace" },
+        Assert::IsTrue (io.operations == vector<string> { "Write", "Flush", "Rename" },
             L"the copy is flushed before the rename");
     }
 

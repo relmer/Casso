@@ -185,6 +185,63 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskFileOps::IsCopyIntact
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskFileOps::IsCopyIntact (const std::string & path, const ImageIdentity & written) const
+{
+    return !written.recorded || ReadIdentity (path).Matches (written);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFileOps::WriteNewPreservedCopy
+//
+//  Never over a file that is there. The path in outPath can be one reserved
+//  for a question, with a file at it by now, and another program can write a
+//  file between the check and the write.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskFileOps::WriteNewPreservedCopy (const std::string & imagePath, const std::string & stamp, const std::vector<Byte> & bytes, std::string & outPath) const
+{
+    HRESULT  hr      = S_OK;
+    int      attempt = 0;
+    bool     isDone  = false;
+    bool     isTaken = outPath.empty() || Exists (outPath);
+
+
+
+    for (attempt = 0; !isDone && attempt < PreservedCopy::kMaxAttempts; attempt++)
+    {
+        if (isTaken)
+        {
+            hr = FindFreePreservedPath (imagePath, stamp, outPath);
+            CHR (hr);
+        }
+
+        hr      = Commit (outPath, bytes, CommitMode::CreateNew);
+        isTaken = hr == HRESULT_FROM_WIN32 (ERROR_ALREADY_EXISTS) || hr == HRESULT_FROM_WIN32 (ERROR_FILE_EXISTS);
+        isDone  = !isTaken;
+    }
+
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskFileOps::CommitWozCopy
 //
 ////////////////////////////////////////////////////////////////////////////////

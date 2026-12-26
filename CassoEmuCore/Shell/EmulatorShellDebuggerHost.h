@@ -37,6 +37,7 @@ public:
     void                      BeginModalKeepAlive     () override;
     void                      EndModalKeepAlive       () override;
     void                      PostCommand             (WORD id, const std::string & payload) override;
+    void                      PostNotice              (const std::wstring & text) override;
     void                      DrawFrame               () override;
     void                      RedrawStoppedFrame      () override;
     void                      PrepareFramebuffers     () override;

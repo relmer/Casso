@@ -134,22 +134,32 @@ foreach ($rom in $romFiles) {
     $reasons = @()
     $served  = $null
 
-    foreach ($source in $rom.sources) {
-        try {
-            $bytes  = Get-AssetSourceBytes $source
-            $reason = Test-AssetBytes $rom $source $bytes
-        }
-        catch {
-            $reason = "$_"
-        }
-
-        if (-not $reason) {
-            [System.IO.File]::WriteAllBytes($destPath, $bytes)
-            $served = $source.label
+    #  A server that refuses or drops a connection is usually back a few
+    #  seconds later, so every source is tried again after a pause.
+    foreach ($delay in 0, 5, 20) {
+        if ($served) {
             break
         }
 
-        $reasons += "$($source.label): $reason"
+        Start-Sleep -Seconds $delay
+
+        foreach ($source in $rom.sources) {
+            try {
+                $bytes  = Get-AssetSourceBytes $source
+                $reason = Test-AssetBytes $rom $source $bytes
+            }
+            catch {
+                $reason = "$_"
+            }
+
+            if (-not $reason) {
+                [System.IO.File]::WriteAllBytes($destPath, $bytes)
+                $served = $source.label
+                break
+            }
+
+            $reasons += "$($source.label): $reason"
+        }
     }
 
     if ($served) {

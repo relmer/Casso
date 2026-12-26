@@ -98,6 +98,10 @@ public:
     //  file that hadn't changed.
     virtual bool     HasFlushFailed   () const = 0;
 
+    //  Whether the disk is one in memory that FlushOrSaveBeside saves to a new
+    //  file for `flush`.
+    virtual bool     IsFlushedToNewFile (ImageFlush flush) const = 0;
+
     //  A number that differs after a write to the disk, and is the same when
     //  the machine's history has gone back to these contents. The disk's file
     //  isn't written.

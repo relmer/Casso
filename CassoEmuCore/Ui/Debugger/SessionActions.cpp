@@ -253,3 +253,28 @@ DebuggerAction SessionActions::GetHistoryMark (HistoryMark mark, uint64_t cycle,
     action.command.fromCycle   = cycle;
     return action;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SessionActions::GetFindWriter
+//
+//  The newest instruction in the trace that wrote the address, listed over
+//  the pane.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebuggerAction SessionActions::GetFindWriter (Word address, CommandMode mode)
+{
+    DebuggerAction  action = DebuggerActions::Make (DebugVerb::FindHistory, std::format ("HISTORY FIND BACK WRITE ${:04X}", address), mode);
+
+
+
+    action.command.isBackward   = true;
+    action.command.writeAddress = address;
+    action.isResult             = true;
+    return action;
+}

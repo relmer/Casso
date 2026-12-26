@@ -79,13 +79,16 @@ public:
     void    LoadRegisters (StateReader & reader, uint16_t version);
 
     static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('C', 'P', 'U', ' ');
-    static constexpr uint16_t  kStateVersion = 4;
+    static constexpr uint16_t  kStateVersion = 5;
     static constexpr size_t    kStateRamSize = 0xC000;
 
 private:
     //  The accesses while an access sink is set.
     Byte          ReadReported  (Word address);
     void          WriteReported (Word address, Byte value);
+
+    void          SaveIrqTiming (StateWriter & writer) const;
+    void          LoadIrqTiming (StateReader & reader, uint16_t version);
 
     MemoryBus   & m_memoryBus;
     RamPages      m_pages;                  // marks memory[]'s written pages; see RamPages

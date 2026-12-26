@@ -7,6 +7,7 @@
 #include "Core/ThreadName.h"
 
 #include "Shell/EmulatorShell.h"
+#include "Shell/CpuCommandDispatcher.h"
 #include "Devices/Disk/DriveStatus.h"
 #include "Shell/ShellDebugger.h"
 #include "Shell/ShellHistory.h"
@@ -1035,6 +1036,7 @@ int EmulatorShell::RunMessageLoop()
     // when no frame runs, so it is pumped from the CPU manager's service tick.
     m_cpuManager.SetServiceFunction ([this] { ServiceCpuThread(); });
     m_cpuManager.SetCommandGate     ([this] (WORD id, const std::string & payload) { return m_debugger->GetDivergence().AllowCommand (id, payload); });
+    m_cpuManager.SetStopFilter      (CpuCommandDispatcher::IsRunAtStop);
 
     // The disk store's token moves off the CPU thread while an update
     // installer's hold lasts, so the window thread can save the disks, and
@@ -1052,7 +1054,7 @@ int EmulatorShell::RunMessageLoop()
 
     hr = m_cpuManager.Start (
         [this] { OnCpuThreadStart(); },
-        [this] (const EmulatorCommand & cmd) { DispatchCpuCommand (cmd); },
+        [this] (const EmulatorCommand & cmd) { RunQueuedCommand (cmd); },
         [this] { RunCpuThreadFrame(); },
         [this] { OnCpuThreadStop(); });
     CHRA (hr);
@@ -1424,14 +1426,46 @@ void EmulatorShell::OnDestroy()
     // Join the printer drain thread before teardown frees the card, and
     // persist the pending strip on clean exit (FR-026); empty clears any stale
     // sidecar. Loss on abnormal termination is acceptable per the spec.
-    m_printer->StopAndSavePendingStrip();
+    if (!m_isSavedAtSessionEnd)
+    {
+        m_printer->StopAndSavePendingStrip();
 
-    StopCpuThreadAndSaveState();
+        StopCpuThreadAndSaveState();
+    }
 
     // IDxuiHostClient::OnDestroy is notification-only — the host
     // does NOT call PostQuitMessage. EmulatorShell is the
     // application's main window, so it owns that call.
     PostQuitMessage (0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnEndSession
+//
+//  Windows is signing out or shutting down. It can end the process any time
+//  after this returns, before the window closes, so everything an exit saves
+//  is saved here.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiMessageResult EmulatorShell::OnEndSession (bool ending)
+{
+    if (ending)
+    {
+        m_canDrawFrames = false;
+
+        SaveInspectorPrefs (nullptr);
+        m_printer->SavePanelPlacement();
+        SaveAtSessionEnd();
+        m_settings->FlushDeferredGlobalPrefs();
+    }
+
+    return DxuiMessageResult::NotHandled;
 }
 
 
@@ -2144,6 +2178,14 @@ DxuiMessageResult EmulatorShell::OnInputAppMessage (UINT msg)
     if (msg == (UINT) AppMessage::ShellHeldInputRead)
     {
         m_debugger->GetDivergence().OnHeldInputRead();
+
+        return DxuiMessageResult::Handled;
+    }
+
+    // The fork for that input failed.
+    if (msg == (UINT) AppMessage::ShellInputNotCut)
+    {
+        m_debugger->GetDivergence().OnInputNotCut();
 
         return DxuiMessageResult::Handled;
     }

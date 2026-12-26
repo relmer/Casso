@@ -48,6 +48,7 @@ MachineHost::MachineHost() :
 {
     m_diskStore->SetPositionSource (m_runner.GetPositionPtr());
     m_diskStore->SetMediaChangeListener ([this] () { OnMediaChanged(); });
+    m_connectors.SetChangeListener      ([this] () { OnMediaChanged(); });
 
     m_diskStore->SetBayChangeSink ([this] (int slot, int drive, BayChange change)
     {
@@ -55,6 +56,11 @@ MachineHost::MachineHost() :
         {
             m_storage.ConnectDiskToController (slot, drive);
         }
+    });
+
+    m_diskStore->SetLostWriteSink ([this] (int slot, int drive, const std::string & path, const std::vector<Byte> & bytes, bool isWoz)
+    {
+        m_storage.ReportLostWrite (slot, drive, path, bytes, isWoz);
     });
 
     m_diskStore->SetDriveWriting ([this] (int slot, int drive)
@@ -90,6 +96,8 @@ MachineHost::~MachineHost()
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  MachineHost::OnMediaChanged
+//
+//  A disk change, or a change to what is on a connector.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

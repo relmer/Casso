@@ -376,7 +376,7 @@ namespace DebuggerTests
             entry.op1           = 0x9A;
             entry.length        = 1;
             entry.instruction   = "INX";
-            entry.isInterrupt   = true;
+            entry.interrupt     = TraceInterrupt::Irq;
             data.isOn           = false;
             data.total          = 100000;
             data.entries        = { write, entry };
@@ -386,7 +386,7 @@ namespace DebuggerTests
             Assert::AreEqual ((size_t) 3, lines.size());
             Assert::AreEqual (std::string ("Trace off, 100000 entries retained."), lines[0]);
             Assert::AreEqual (std::string ("        5678  0302  8D 00 04  START    STA $0400      A=00 X=00 Y=00 SP=FF ..RB....  W 0400=05 SCREEN"), lines[1]);
-            Assert::AreEqual (std::string ("        5682  0305  E8                 INX            A=00 X=00 Y=00 SP=00 ........  [interrupt]"),
+            Assert::AreEqual (std::string ("        5682  0305  E8                 INX            A=00 X=00 Y=00 SP=00 ........  [IRQ]"),
                               lines[2], L"only the instruction's own byte, not the one after it");
         }
 
@@ -406,10 +406,94 @@ namespace DebuggerTests
             Assert::AreEqual (std::string ("        5682  0305  E8                 INX            A=00 X=00 Y=00 SP=00 ........"),
                               AppleWinFormatter::FormatTraceLine (entry));
             Assert::AreEqual (std::string ("0305  E8                 INX            A=00 X=00 Y=00 SP=00 ........"),
-                              AppleWinFormatter::FormatTraceLine (entry, TraceCycleColumn::Off, 5000));
+                              FormatColumns (entry, "PC,BYTES,LABEL,INSTR,REGS,ACCESS"));
             Assert::AreEqual (std::string ("         682  0305  E8                 INX            A=00 X=00 Y=00 SP=00 ........"),
-                              AppleWinFormatter::FormatTraceLine (entry, TraceCycleColumn::FromFirstLine, 5000));
+                              FormatColumns (entry, "CYCLES,PC,BYTES,LABEL,INSTR,REGS,ACCESS", 5000));
         }
+
+
+        //  Every cell filled, in the text a saved trace has by default.
+        static TraceRecord  MakeFullEntry()
+        {
+            TraceRecord  entry;
+
+
+
+            entry.cycles        = 5682;
+            entry.pc            = 0x0305;
+            entry.opcode        = 0xBD;
+            entry.op1           = 0x00;
+            entry.op2           = 0x04;
+            entry.length        = 3;
+            entry.symbol        = "LOOP";
+            entry.instruction   = "LDA TEXT,X";
+            entry.a             = 0x41;
+            entry.x             = 0x02;
+            entry.y             = 0x03;
+            entry.sp            = 0xFD;
+            entry.p             = 0x81;
+            entry.hasAccess     = true;
+            entry.accessAddress = 0x0402;
+            entry.accessData    = 0xA0;
+            entry.accessSymbol  = "TEXT";
+            entry.interrupt     = TraceInterrupt::Irq;
+            return entry;
+        }
+
+
+
+        static std::string  FormatColumns (const TraceRecord & entry, const char * list, uint64_t firstCycle = 0)
+        {
+            TraceColumns  columns;
+            std::string   line;
+
+
+
+            Assert::IsTrue (TraceColumns::TryParseShown (list, columns));
+            AppleWinFormatter::AppendTraceLine (line, entry, columns, firstCycle);
+            return line;
+        }
+
+
+
+        TEST_METHOD (TraceLine_TheDefaultColumnsAreTheSameText)
+        {
+            std::string  expected = "        5682  0305  BD 00 04  LOOP     LDA TEXT,X     A=41 X=02 Y=03 SP=FD N......C  R 0402=A0 TEXT  [IRQ]";
+            TraceRecord  entry    = MakeFullEntry();
+            std::string  line;
+
+
+
+            AppleWinFormatter::AppendTraceLine (line, entry, TraceColumns(), 0);
+            Assert::AreEqual (expected, line);
+            Assert::AreEqual (expected, AppleWinFormatter::FormatTraceLine (entry));
+
+            entry.symbol      = "ALONGERLABEL";
+            entry.instruction = "LDA ALONGNAME+300,X";
+            entry.hasAccess   = false;
+            entry.interrupt   = TraceInterrupt::None;
+            Assert::AreEqual (std::string ("        5682  0305  BD 00 04  ALONGERLABEL LDA ALONGNAME+300,X A=41 X=02 Y=03 SP=FD N......C"),
+                              AppleWinFormatter::FormatTraceLine (entry), L"a longer cell moves the ones after it");
+        }
+
+
+
+        TEST_METHOD (TraceLine_ChosenColumnsAreInTheirOrder)
+        {
+            TraceRecord  entry = MakeFullEntry();
+
+
+
+            Assert::AreEqual (std::string ("LDA TEXT,X     0305  A=41 SP=FD N......C  [IRQ]"), FormatColumns (entry, "INSTR,PC,A,SP,FLAGS"));
+
+            entry.interrupt = TraceInterrupt::None;
+            Assert::AreEqual (std::string ("R 0402=A0 TEXT        X=02 Y=03"), FormatColumns (entry, "ACCESS,X,Y"));
+
+            entry.symbol.clear();
+            Assert::AreEqual (std::string ("0305"),           FormatColumns (entry, "PC,LABEL"),   L"no blanks at the end of a line");
+            Assert::AreEqual (std::string ("         0305"), FormatColumns (entry, "LABEL,PC"),   L"an empty cell has its width");
+        }
+
 
 
         TEST_METHOD (TraceBytes_AnEntryNotYetDisassembledShowsAllThree)

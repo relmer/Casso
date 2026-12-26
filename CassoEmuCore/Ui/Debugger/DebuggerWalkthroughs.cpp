@@ -172,13 +172,14 @@ void DebuggerWalkthroughs::Request (DebuggerTopic topic)
 
 void DebuggerWalkthroughs::Start (DebuggerTopic topic, bool withIntro)
 {
-    std::vector<DxuiWalkthroughStep>  steps = DebuggerWalkthroughTopics::BuildSteps (topic);
+    const std::wstring                machine = m_host.GetWalkthroughMachine();
+    std::vector<DxuiWalkthroughStep>  steps   = DebuggerWalkthroughTopics::BuildSteps (topic, machine);
 
 
 
     if (withIntro)
     {
-        steps.insert (steps.begin(), DebuggerWalkthroughTopics::BuildIntro());
+        steps.insert (steps.begin(), DebuggerWalkthroughTopics::BuildIntro (machine));
         steps.front().icon = m_host.GetWalkthroughIcon();
     }
 
@@ -286,14 +287,14 @@ bool DebuggerWalkthroughs::IsQueued (DebuggerTopic topic) const
 //
 //  DebuggerWalkthroughs::IsAllowed
 //
-//  Whether a topic opens by itself: the general one always, the others with
-//  walkthroughs turned on.
+//  Whether a topic opens by itself: none with WalkthroughOptOut set.
+//  Otherwise the general one always, the others with walkthroughs turned on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DebuggerWalkthroughs::IsAllowed (DebuggerTopic topic) const
 {
-    return topic == DebuggerTopic::General || (m_prefs != nullptr && m_prefs->IsAutoWalkthroughs());
+    return m_prefs != nullptr && !m_prefs->AreWalkthroughsOff() && (topic == DebuggerTopic::General || m_prefs->IsAutoWalkthroughs());
 }
 
 

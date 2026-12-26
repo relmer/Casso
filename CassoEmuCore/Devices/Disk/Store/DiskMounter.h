@@ -5,6 +5,7 @@
 #include "Devices/Disk/ImageIdentity.h"
 #include "Devices/Disk/MountDiagnosis.h"
 #include "Devices/Disk/Store/DiskBay.h"
+#include "Devices/Disk/Store/DiskChangesInFlight.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "Devices/Disk/Store/DiskStoreInterfaces.h"
 
@@ -49,7 +50,8 @@ public:
                  IBayLifecycle        & lifecycle,
                  IBayChangeEvents     & events,
                  WriteEndQueue        & writeEnds,
-                 BayQuestionPoster    & questions) :
+                 BayQuestionPoster    & questions,
+                 DiskChangesInFlight  & changes) :
         m_bays      (bays),
         m_hooks     (hooks),
         m_files     (files),
@@ -61,7 +63,8 @@ public:
         m_lifecycle (lifecycle),
         m_events    (events),
         m_writeEnds (writeEnds),
-        m_questions (questions)
+        m_questions (questions),
+        m_changes   (changes)
     {
     }
 
@@ -110,6 +113,9 @@ private:
         bool            isReadOnly = false;
         bool            isDenied   = false;
         MountDone       done;
+
+        //  For a mount from a file. One from bytes has no step that waits.
+        shared_ptr<DiskAction>  change;
     };
 
     //  A mount over a bay, in its order: load the new image, save the disk in
@@ -122,8 +128,11 @@ private:
                                           unique_ptr<DiskImage> & outImage, MountDiagnosis & outDiagnosis);
     void            SaveBeforeReplace    (const shared_ptr<MountJob> & job, std::function<void (HRESULT)> done);
     HRESULT         DecideReplace        (MountJob & job);
+    BaySituation    MakeReplace          (Entry & entry, const MountJob & job);
+    bool            IsWrittenInSave      (const MountJob & job, uint64_t imageId, const vector<uint64_t> & generations);
     static bool     IsDiscardedFor       (const Entry & entry, const string & path);
     HRESULT         CheckInNoOtherBay    (MountJob & job);
+    HRESULT         CheckNotCanceled     (MountJob & job);
     void            ReplaceBay           (const shared_ptr<MountJob> & job, std::function<void (HRESULT)> done);
     void            NoteKeptDisk         (MountJob & job, HRESULT hr);
     void            NoteUnreportedCopy   (MountJob & job);
@@ -156,4 +165,5 @@ private:
     WriteEndQueue         & m_writeEnds;
     BayQuestionPoster     & m_questions;
     IBayChangeEvents      & m_events;
+    DiskChangesInFlight   & m_changes;
 };

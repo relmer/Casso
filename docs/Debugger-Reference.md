@@ -1013,7 +1013,10 @@ batch run replies that they are not available.
 In the past, a reset, an insert or an eject discards the history after that
 point with no question, and the reply has the line
 `The Wayback Machine discarded its history after this point.` If the history
-can't be discarded, the reply is an error and the change isn't made.
+can't be discarded, the reply is an error and the change isn't made. A disk
+that is older than its file afterward doesn't go over the file: a 5.25-inch
+disk is saved to a new file, and a hard disk or 3.5-inch disk is in memory
+until it's saved to one.
 
 | Command | Effect |
 |---|---|
@@ -2119,7 +2122,8 @@ locals with their C types, expands structs, arrays and pointers, evaluates C
 expressions in watches and breakpoint conditions, steps by C statement, and
 lists inlined functions on the call stack. [Tutorial 9](Debugger-Tutorial.md#9-debugging-a-c-program-built-with-llvm-mos)
 is a walk-through. A cc65 program has source lines and breakpoints only; see
-[cc65 programs](#cc65-programs).
+[cc65 programs](#cc65-programs). Calypsi's 6502 compiler and SDCC's 6502 port
+aren't supported. Support will be added if there is interest.
 
 ### Building and loading a C program
 
@@ -2519,7 +2523,9 @@ history starts at.
 
 ```text
 HISTORY                  the newest 20 entries
+HISTORY LAST 40          the newest 40 entries
 HISTORY 1175751201 40    40 entries from the first at or after that cycle (decimal)
+HISTORY AT 5000 40       40 entries from index 5000 (decimal), 0 for the oldest
 HISTORY SAVE run.txt     the newest 1,000,000 entries
 HISTORY SAVE run.txt 1175751201:1176000000
                          the entries from the first cycle up to the second
@@ -2529,6 +2535,15 @@ HISTORY SAVE run.txt LAST
 
 Each entry is identified by its cycle count, which no later instruction
 changes.
+
+The first instruction of an interrupt's handler ends with `[IRQ]` or `[NMI]`,
+a `BRK` with `[BRK]`, and an `RTI` with `[RTI]`, in `HISTORY`, in a saved
+trace, and in the trace pane's access column. `HISTORY FIND [IRQ]` finds the
+handler's entry, and `HISTORY FIND IRQ` also finds a symbol with IRQ in it.
+
+The interrupt has a separate entry ahead of its handler's, for the seven
+cycles it takes. Its instruction is `IRQ` or `NMI`, it has no bytes, and its
+address is the one the handler returns to.
 
 `HISTORY SAVE` can choose its entries by an event or a count instead of a
 cycle span.
@@ -2565,9 +2580,50 @@ HISTORY SAVE run.txt COUNT 5000 CYCLES FROM0
 HISTORY SAVE run.txt LAST CYCLES OFF
 ```
 
+The options follow the file name in any order, except that `IF` comes last. Put
+quotation marks around a file name with spaces:
+
+```text
+HISTORY SAVE "my run.txt" SKIP CALLS LAST
+```
+
+`COLUMNS list` chooses the columns and their order. The list has commas, and
+each column goes in it at most once:
+
+| Column | Text |
+|---|---|
+| `CYCLES` | The cycle count |
+| `PC` | The instruction's address |
+| `BYTES` | Its bytes |
+| `LABEL` | The symbol at its address |
+| `INSTR` | The instruction |
+| `REGS` | Every register and the flags |
+| `ACCESS` | The memory access, `R` or `W`, with its address, byte, and symbol |
+| `A`, `X`, `Y`, `SP` | One register |
+| `FLAGS` | The flags |
+
+The first seven, in that order, are the columns without `COLUMNS`.
+
+```text
+HISTORY SAVE run.txt LAST COLUMNS PC,INSTR,A
+HISTORY SAVE run.txt COLUMNS INSTR,FLAGS COLLAPSE
+```
+
 `COLLAPSE` writes a loop once: when a run of up to 64 instructions repeats
 straight after itself, the run is written once, followed by a line such as
 `; the 3 instructions above ran 120 more times`.
+
+`SKIP CALLS` skips the instructions of every routine called with a
+`JSR`. The `JSR` is saved, and the next line is where the routine returned.
+`SKIP list` skips only the routines in the list, which has commas. Each is a
+name, an address, or a range: `$F800.$FFFF` or `$F800:$FFFF` is every routine
+that starts at an address from `$F800` to `$FFFF`. What a listed routine calls
+is skipped too, and so is an interrupt taken inside a skipped routine:
+
+```text
+HISTORY SAVE run.txt LAST SKIP CALLS
+HISTORY SAVE run.txt SKIP COUT, $FDED, $F800.$FFFF
+```
 
 `IF condition` saves only the instructions for which the condition is true,
 evaluated as a breakpoint's condition is, against the registers before the
@@ -2582,18 +2638,34 @@ HISTORY SAVE run.txt COUNT 5000 IF X == 0
 
 While the machine is paused, File > "Save trace..." and the Trace pane's `S`
 open a dialog with the same choices: the file, which entries to save, the
-cycle column, collapsing loops, and a filter. The file starts as a new name
-with the date and time, in the folder of the last trace saved or in
-Documents; Browse picks another. The entries of the last run or step are
-chosen at first. Before replacing a file that exists, OK prompts first. It then runs the
-matching `HISTORY SAVE` in the console. A filter that can't be read is
-reported when its box loses focus. On a row of the Trace pane, "Trace start
-here" and "Trace end here" set the marks `MARKS` saves between, and the
-marked rows are tinted and labeled Start and End.
+cycle column, the columns, skipping calls, collapsing loops, and a filter. The
+columns and the calls to skip start as the Trace pane's, and "Choose..." opens
+the same list the pane's columns are chosen from. Use the Browse button to change the
+default trace filename. The dialog opens set to save what ran since the machine
+last stopped. OK runs the matching `HISTORY SAVE` in the console.
+
+You can mark a section of the trace log to save by right-clicking and choosing
+"Trace start here" and "Trace end here". The dialog then opens set to save that
+section.
+
+The Trace pane can skip calls too. `K`, or "Skip all calls" on a row's menu,
+skips every routine called with a `JSR`, and `K` again lists them. On a
+`JSR`, "Skip calls to" skips only that routine, and "Show every call"
+lists them all again. While calls are skipped, the pane lists the entries in
+memory, up to a million, and a find searches only its rows. A machine at top
+speed can run faster than the pane filters its entries, and then the pane lists
+only the newest few thousand.
+
+`C` in the Trace pane, or "Choose columns..." on its headings' menu, opens a
+list of every column. Check the ones to display, and use Move up and Move down
+to change their order. The headings' menu also has a check for each column, a
+heading can be dragged to another place, and `B` hides or displays the bytes.
+The choice is saved. In the GSSquared command mode the pane has GSSquared's
+columns, which are fixed.
 
 `HISTORY FIND [BACK] [CASE] [FROM cycle] [MAX n] [LIMIT seconds] text`
-searches all of history for text in the trace pane's visible columns, as the
-pane's find does, ignoring case unless `CASE` is given. It searches from the
+searches all of history for text in the trace's default columns, as the
+pane's find does in its visible columns, ignoring case unless `CASE` is given. It searches from the
 oldest entry toward the newest, or with `BACK` from the newest toward the
 oldest; `FROM` starts at a cycle instead, and `BACK FROM` searches the entries
 before it. Each match is listed as `HISTORY` lists it, up to `MAX` matches (1
@@ -2617,6 +2689,63 @@ HISTORY FIND JSR $FDED           the oldest call to COUT
 HISTORY FIND BACK MAX 5 STA $C0  the five newest matches
 HISTORY FIND FROM 1175751201 LIMIT 60 ROMIN
 ```
+
+`HISTORY FIND [BACK] WRITE address` finds the instructions that wrote an
+address, with any addressing mode. `BACK` finds the newest one, and the reply ends with the command for the write before it. The address can be
+a symbol, and the options can also follow it. "Find what wrote" in a memory
+window's menu and in the disassembly's runs the search with `BACK`, for the byte
+or for the address of the operand clicked; on an operand with an index it is for
+the line's address. The reply appears over the pane, or in the console with
+**Show UI actions as commands** on.
+
+A stack write is found too: the two bytes `JSR` pushes, the three `BRK` pushes,
+and the three an interrupt pushes, which match its handler's first instruction.
+The address is the one the CPU used, so a write to main memory and one to
+auxiliary memory or a bank at the same address both match. A write by a card is
+not an instruction and is not found.
+
+```
+HISTORY FIND BACK WRITE $0400              the newest write to $0400
+HISTORY FIND BACK FROM 1175751201 WRITE $0400
+                                           the newest one before that cycle
+HISTORY FIND WRITE $01FF MAX 10            the ten oldest writes to $01FF
+```
+
+#### Trace entries as fields
+
+A program reads the trace with the MCP server's `trace` tool, or by sending
+`HISTORY` on the debug channel. The tool takes `count`, 50 by default and 500 at
+most, and either `first`, an index with 0 for the oldest entry, or `from_cycle`,
+for the first entry at or after a cycle count. With neither, the entries are the
+newest.
+
+The reply's `data` has:
+
+| Field | Value |
+|---|---|
+| `on` | whether the trace is on |
+| `total` | how many entries the trace has |
+| `first` | the index of the first entry in the reply |
+| `next` | the index to pass as `first` for the entries after these, or null at the newest |
+| `historyStart` | the oldest entry's cycle count when the requested cycle is before it, or null |
+| `entries` | the entries, oldest first |
+
+Each entry has:
+
+| Field | Value |
+|---|---|
+| `cycles` | the cycle count when the instruction began |
+| `pc`, `bytes` | the address, and the opcode and the two bytes after it |
+| `instruction`, `symbol` | the instruction's text, and the symbol at `pc` or null |
+| `a`, `x`, `y`, `sp`, `p` | the registers before the instruction |
+| `interrupt` | `"irq"` or `"nmi"` on the first instruction of an interrupt's handler, or null |
+| `access` | the last data access: `address`, `direction` (`"read"` or `"write"`), `data` and `symbol`, or null |
+
+An entry history can't replay has only `available`, false, and `rebuilding`.
+
+The trace discards its oldest entries as the machine runs, which shifts every
+index. Pause the machine to read by index, or go on with `from_cycle`, one more
+than the last entry's `cycles`.
 
 The trace costs nothing while it is off.
 

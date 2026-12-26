@@ -125,6 +125,10 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
             DispatchImageSaveAs (cmd.payload, targets.disks);
             break;
 
+        case IDM_DISK_SAVE_LOST:
+            DispatchSaveLostDisk (cmd.payload, targets.disks);
+            break;
+
         case IDM_START_FROM_SLOT_ONCE:
             DispatchStartFromSlotOnce (cmd.payload, targets.machine);
             break;
@@ -314,6 +318,39 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
 
         default:
             break;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsRunAtStop
+//
+//  An answer has the id of its question or disk, so it is safe after the
+//  commands ahead of it are dropped. Those are for a machine that is going
+//  away: an insert, an eject, a reset, another machine or state, a debugger
+//  request or a setting. The disks in the drives are saved after this, so no
+//  write is lost with them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CpuCommandDispatcher::IsRunAtStop (WORD id)
+{
+    switch (id)
+    {
+        case IDM_DISK_RESOLVE_CHANGE:
+        case IDM_DISK_RESOLVE_SAVED:
+        case IDM_DISK_SALVAGE_WRITE:
+        case IDM_DISK_SAVE_LOST:
+        case IDM_HARDDISK_SAVE_AS:
+        case IDM_FILE_SAVE_STATE:
+            return true;
+
+        default:
+            return false;
     }
 }
 
@@ -578,7 +615,7 @@ void CpuCommandDispatcher::DispatchSalvageWrite (const std::string & payload, IC
 //
 //  DispatchResolveSaved
 //
-//  "<0|1> <slot> <drive> <action> <path>", 1 for a hard disk. The machine
+//  "<0|1> <slot> <drive> <action> <image id> <path>", 1 for a hard disk. The machine
 //  reboots once a hard disk's changed file is attached, as for any other new
 //  image.
 //
@@ -586,20 +623,21 @@ void CpuCommandDispatcher::DispatchSalvageWrite (const std::string & payload, IC
 
 void CpuCommandDispatcher::DispatchResolveSaved (const std::string & payload, const CpuCommandTargets & targets)
 {
-    constexpr int  kFields    = 4;
+    constexpr int  kFields    = 5;
     HRESULT        hr         = S_OK;
     int            isHardDisk = 0;
     int            slot       = 0;
     int            drive      = 0;
     int            action     = 0;
+    uint64_t       imageId    = 0;
     int            consumed   = 0;
-    int            fields     = sscanf_s (payload.c_str(), "%d %d %d %d %n", &isHardDisk, &slot, &drive, &action, &consumed);
+    int            fields     = sscanf_s (payload.c_str(), "%d %d %d %d %llu %n", &isHardDisk, &slot, &drive, &action, &imageId, &consumed);
 
 
 
     BAIL_OUT_IF (fields != kFields, S_OK);
 
-    hr = targets.disks.ResolveSavedChange (isHardDisk != 0, slot, drive, action, payload.substr ((size_t) consumed));
+    hr = targets.disks.ResolveSavedChange (isHardDisk != 0, slot, drive, action, imageId, payload.substr ((size_t) consumed));
 
     if (SUCCEEDED (hr) && isHardDisk != 0 && action == (int) ChangeAction::ReloadInPlace)
     {
@@ -1002,27 +1040,60 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DispatchSaveLostDisk
+//
+//  The payload is "id path", and "id" for changes the user let go.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuCommandDispatcher::DispatchSaveLostDisk (const std::string & payload, ICpuDiskCommands & disks)
+{
+    HRESULT      hr     = S_OK;
+    size_t       space  = payload.find (' ');
+    std::string  path   = (space == std::string::npos) ? std::string() : payload.substr (space + 1);
+    uint64_t     id     = 0;
+    int          fields = sscanf_s (payload.c_str(), "%llu", &id);
+
+
+
+    BAIL_OUT_IF (fields != 1, S_OK);
+
+    hr = disks.SaveLostDisk (id, path);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DispatchImageSaveAs
 //
-//  The payload is "0|1 slot drive path", with 1 for a hard disk. The machine
-//  runs on: the guest reads the same blocks.
+//  The payload is "0|1 slot drive image-id path", with 1 for a hard disk. The
+//  machine runs on: the guest reads the same blocks.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void CpuCommandDispatcher::DispatchImageSaveAs (const std::string & payload, ICpuDiskCommands & disks)
 {
-    HRESULT  hr         = S_OK;
-    int      isHardDisk = 0;
-    int      slot       = 0;
-    int      drive      = 0;
-    int      consumed   = 0;
-    int      fields     = sscanf_s (payload.c_str(), "%d %d %d %n", &isHardDisk, &slot, &drive, &consumed);
+    constexpr int  kFields    = 4;
+    HRESULT        hr         = S_OK;
+    int            isHardDisk = 0;
+    int            slot       = 0;
+    int            drive      = 0;
+    uint64_t       imageId    = 0;
+    int            consumed   = 0;
+    int            fields     = sscanf_s (payload.c_str(), "%d %d %d %llu %n", &isHardDisk, &slot, &drive, &imageId, &consumed);
 
 
 
-    BAIL_OUT_IF (fields != 3, S_OK);
+    BAIL_OUT_IF (fields != kFields, S_OK);
 
-    hr = disks.SaveImageAs (isHardDisk != 0, slot, drive, payload.substr ((size_t) consumed));
+    hr = disks.SaveImageAs (isHardDisk != 0, slot, drive, imageId, payload.substr ((size_t) consumed));
     IGNORE_RETURN_VALUE (hr, S_OK);
 
 Error:

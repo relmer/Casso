@@ -72,6 +72,7 @@ public:
     //  A find in the trace pane started, or the one under way stopped.
     virtual void     StartDebugTraceFind      (const TraceFindRequest & request)                { (void) request; }
     virtual void     CancelDebugTraceFind     ()                                                {}
+    virtual void     SetDebugTraceSkip        (const TraceSkip & skip)                          { (void) skip; }
 
     //  An event log pane's request.
     virtual void     SetDebugEventLog         (DebugLogKind kind, const DebugLogRequest & request) { (void) kind; (void) request; }
@@ -169,6 +170,10 @@ public:
     //  II card or a 3.5-inch drive there.
     static bool  TryGetJournalInput (const EmulatorCommand & cmd, InputRecord & input, const MachineStorage * storage = nullptr);
 
+    //  Whether the command runs when Casso closes with it in the queue: the
+    //  user's answer about a disk, or a save to a file the user picked.
+    static bool  IsRunAtStop (WORD id);
+
     //  The reverse commands with an argument.
     static bool  IsSeek (ReverseCommand command);
 
@@ -188,6 +193,7 @@ private:
     static void  DispatchSalvageWrite       (const std::string & payload, ICpuDiskCommands & disks);
     static void  DispatchResolveSaved       (const std::string & payload, const CpuCommandTargets & targets);
     static void  DispatchFloppy35           (const EmulatorCommand & cmd, ICpuDiskCommands & disks);
+    static void  DispatchSaveLostDisk       (const std::string & payload, ICpuDiskCommands & disks);
     static void  DispatchRealSpeed          (const std::string & payload, ICpuDiskCommands & disks);
     static void  DispatchHardDiskAttach     (const EmulatorCommand & cmd, const CpuCommandTargets & targets);
     static void  DispatchImageSaveAs        (const std::string & payload, ICpuDiskCommands & disks);

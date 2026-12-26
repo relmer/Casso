@@ -33,7 +33,6 @@ struct EmulatorCommand
     std::chrono::steady_clock::time_point  postedAt       = {};    // when the UI asked, for a pause's landing point
     DebugCall                              call;
     bool                                   isUnattended   = false;    // for a debug channel client, so no dialog opens
-    bool                                   isFromDebugger = false;    // from a line in the debugger's console or a client's line
 };
 
 
@@ -83,10 +82,10 @@ public:
     //  Called first in Stop, on its caller's thread, to end work the CPU
     //  thread is in the middle of and would otherwise finish before it
     //  exits: a search through history.
-    void    SetStoppingHook (std::function<void()> hook) { m_onStopping = std::move (hook); }
+    void    SetStoppingHook (std::function<void()> hook) { m_stoppingHook = std::move (hook); }
 
     //  False when the gate dropped the command.
-    bool    PostCommand    (WORD id, const std::string & payload = {}, bool isUnattended = false, bool isFromDebugger = false);
+    bool    PostCommand    (WORD id, const std::string & payload = {}, bool isUnattended = false);
     bool    PostCommand    (WORD id, DebugCall call, bool isUnattended = false);
 
     //  For a command that discards the history with no question: a machine
@@ -96,6 +95,13 @@ public:
     //  Called for every command posted with PostCommand before it is queued, on
     //  the posting thread; false drops it. Set before Start.
     void    SetCommandGate (GateFn gate) { m_gate = std::move (gate); }
+
+    //  Whether a command that is in the queue as the thread stops runs before
+    //  the thread ends. With no function, every one of them is dropped. Set
+    //  before Start.
+    using StopFilterFn = std::function<bool (WORD)>;
+
+    void    SetStopFilter  (StopFilterFn filter) { m_stopFilter = std::move (filter); }
 
     //  Whether a posted command is still waiting for the CPU thread.
     bool    HasPendingCommands ();
@@ -185,9 +191,14 @@ public:
     //  returns ERROR_TIMEOUT, and withdraws the request, when the hold does
     //  not take effect within timeoutMs. The window thread calls Claim on the
     //  store's token after HoldForDeploy returns and Release before
-    //  ReleaseDeployHold or Stop, and the CPU thread calls Claim again through
-    //  the release hook. Stop ends a hold.
-    HRESULT  HoldForDeploy         (DWORD timeoutMs);
+    //  ReleaseDeployHold, and the CPU thread gets the token back in the release
+    //  hook.
+    //
+    //  The window can be closed while a dialog of the save is open, so Stop can
+    //  run inside the save, with the token on the window thread. onStop runs
+    //  first in Stop, on its caller's thread, and calls Release. The caller gets
+    //  the token back after Stop, as at any exit, and the save goes on with it.
+    HRESULT  HoldForDeploy         (DWORD timeoutMs, DeployHoldFn onStop = nullptr);
     void     ReleaseDeployHold     ();
     bool     IsHeldForDeploy       () const noexcept;
     bool     IsDeployHoldRequested () const noexcept;
@@ -206,14 +217,17 @@ private:
     static HRESULT  ArmFrameTimer     (HANDLE hTimer, const LARGE_INTEGER & qpcFreq, LONGLONG & inOutDeadline);
     void            WaitWhilePaused   ();
     bool            ServeDeployHold   ();
+    void            RunStoppingHooks  ();
     void            DrainCommandQueue ();
+    void            DropAtStop        ();
     bool            TryPark           ();
     void            ParkForExit       ();
 
 
     std::thread                   m_thread;
 
-    std::function<void()>        m_onStopping;
+    std::function<void()>        m_onStopping       = [this] { RunStoppingHooks(); };
+    std::function<void()>        m_stoppingHook;
     std::atomic<bool>            m_running          { true };
     std::atomic<bool>            m_paused           { false };
     std::atomic<bool>            m_isParked         { true };   // written under m_pauseMutex
@@ -238,6 +252,7 @@ private:
     //  CPU thread only, except m_now, which PostCommand also reads.
     Now                           m_now          = [] { return std::chrono::steady_clock::now(); };
     GateFn                        m_gate;
+    StopFilterFn                  m_stopFilter;
     TimePoint                     m_tickStart    = {};
     std::optional<TimePoint>      m_dispatchedAt;
 
@@ -249,4 +264,5 @@ private:
     ThreadExitFn    m_onThreadExit;
     DeployHoldFn    m_onDeployHold;
     DeployHoldFn    m_onDeployRelease;
+    DeployHoldFn    m_onDeployStop;           // window thread: set while the CPU thread is stopped for an install
 };

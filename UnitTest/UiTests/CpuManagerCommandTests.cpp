@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Core/ThreadOwnership.h"
+#include "Shell/CpuCommandDispatcher.h"
 #include "Shell/CpuManager.h"
 #include "resource.h"
 
@@ -123,6 +124,50 @@ public:
         cpu.Stop();
 
         Assert::AreEqual (1, calls);
+    }
+
+
+    //  A command runs for a while, and Stop is called with others in the queue.
+    //  The ones that the filter allows run, in order.
+    TEST_METHOD (Stop_WithCommandsInTheQueue_RunsTheOnesTheFilterAllows)
+    {
+        CpuManager         cpu;
+        std::atomic<bool>  isStarted  { false };
+        std::atomic<bool>  isStopping { false };
+        std::vector<WORD>  ids;
+        HRESULT            hr         = S_OK;
+
+
+
+        cpu.SetStoppingHook ([&isStopping] { isStopping = true; });
+        cpu.SetStopFilter   (CpuCommandDispatcher::IsRunAtStop);
+
+        hr = cpu.Start (nullptr,
+                        [&] (const EmulatorCommand & cmd)
+                        {
+                            ids.push_back (cmd.id);
+
+                            if (ids.size() == 1)
+                            {
+                                isStarted = true;
+                                WaitFor ([&] { return isStopping.load() && !cpu.IsRunning(); });
+                            }
+                        },
+                        nullptr,
+                        nullptr);
+
+        AssertSucceeded (hr);
+
+        cpu.PostCommand (IDM_DEBUG_VIEW);
+        WaitFor ([&] { return isStarted.load(); });
+
+        cpu.PostCommand (IDM_DISK_EJECT1);
+        cpu.PostCommand (IDM_DISK_RESOLVE_CHANGE, "6 0 1 57 ");
+        cpu.PostCommand (IDM_MACHINE_POWERCYCLE);
+        cpu.PostCommand (IDM_HARDDISK_SAVE_AS, "1 7 0 1 C:\\Disks\\Saved.po");
+        cpu.Stop();
+
+        Assert::IsTrue (ids == std::vector<WORD> { IDM_DEBUG_VIEW, IDM_DISK_RESOLVE_CHANGE, IDM_HARDDISK_SAVE_AS });
     }
 
 

@@ -81,6 +81,9 @@ struct DebugMachineInfo
     //  The model's directory name, by which the memory panes label the parts
     //  of its system ROM.
     std::string                         machineId;
+
+    //  The model's name for a person, as "Apple //e".
+    std::string                         displayName;
 };
 
 //  The Disk II controller's state, read from its getters, never through the
@@ -252,6 +255,11 @@ public:
     //  As GetTraceWindow, with every entry rebuilt from history before it
     //  returns, so none is a placeholder for one being rebuilt.
     virtual void                GetTraceWindowNow (size_t first, size_t count, std::vector<TraceRecord> & entries) const { GetTraceWindow (first, count, entries); }
+
+    //  The entries that were ahead of the trace's first one and are gone from
+    //  it, so this plus an entry's index is the same number for as long as the
+    //  entry is in the trace.
+    virtual uint64_t            GetTraceOrigin    () const { return 0; }
 
     //  The most entries in memory for the trace, live and rebuilt; HISTORY SAVE
     //  with no span writes the newest this many.

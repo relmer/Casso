@@ -495,6 +495,11 @@ namespace SavedChangeHistoryTests
             {
                 Assert::IsTrue (target.io.files[target.GetPath()] == changed, L"the changed file isn't written");
             }
+            else if (kind == Drive::HardDisk)
+            {
+                Assert::AreEqual (kSecondWrite, target.ReadFile (target.GetPath()), L"the file has a later write than the disk");
+                Assert::IsTrue   (target.GetDrive().IsInMemory(), L"the disk is off its file");
+            }
             else
             {
                 Assert::AreEqual (target.GetPath(), target.GetDrive().GetImagePath());
@@ -644,7 +649,7 @@ namespace SavedChangeHistoryTests
 
             rig.SetFile  (GetOtherPath (rig.kind), kNewMark);
             rig.Insert   (GetOtherPath (rig.kind));
-            rig.Dispatch (IDM_HARDDISK_SAVE_AS, std::format ("0 {} 0 {}", kDiskSlot, copy));
+            rig.SaveAs   (copy);
 
             Assert::AreEqual (copy,          rig.GetDrive().GetImagePath());
             Assert::AreEqual (rig.GetPath(), rig.shell->GetSavedImage (kDiskSlot));
@@ -658,7 +663,7 @@ namespace SavedChangeHistoryTests
 
 
 
-            rig.Dispatch (IDM_HARDDISK_SAVE_AS, std::format ("0 {} 0 {}", kDiskSlot, copy));
+            rig.SaveAs   (copy);
             Assert::AreEqual (copy, rig.shell->GetSavedImage (kDiskSlot));
         }
 
@@ -886,7 +891,8 @@ namespace SavedChangeHistoryTests
                 Assert::AreEqual (kWriteMark, target.ReadDisk());
 
                 target.GoOnFrom (early);
-                Assert::AreEqual (kLaterWrite, target.ReadFile (target.GetPath()));
+                Assert::AreEqual (kLaterWrite, target.ReadDisk());
+                Assert::AreEqual (kWriteMark,  target.ReadFile (target.GetPath()), L"the file has the disk with the write");
             }
         }
 
@@ -1162,7 +1168,7 @@ namespace SavedChangeHistoryTests
                         rig.Seek (saved);
                     }
 
-                    rig.Dispatch (IDM_HARDDISK_SAVE_AS, std::format ("0 {} 0 {}", kDiskSlot, path));
+                    rig.SaveAs   (path);
 
                     if (isBehind)
                     {
@@ -1297,25 +1303,29 @@ namespace SavedChangeHistoryTests
         //  from before it is reported when the machine goes on with that disk.
         TEST_METHOD (AChangedHardDiskFileIsReportedOnce)
         {
-            Rig                   rig      (Drive::HardDisk, kNewMark);
-            Session               session;
-            std::vector<HRESULT>  returned;
+            Rig                         rig      (Drive::HardDisk, kNewMark);
+            MachineStorage            & storage  = rig.shell->GetMachine().GetStorage();
+            Session                     session;
+            std::vector<HRESULT>        returned;
+            std::vector<RestoredImage>  images;
 
 
 
-            rig.shell->GetMachine().GetStorage().SetHardDiskReturnListener ([&returned] (int, int, const std::string &, HRESULT hr) { returned.push_back (hr); });
+            storage.SetHardDiskReturnListener ([&returned] (int, int, const std::string &, HRESULT hr) { returned.push_back (hr); });
 
             LoadState (rig, true, session);
-            Assert::AreEqual<size_t> (0, returned.size(), L"after the load");
+            storage.SetImageListener ([&images] (const RestoredImage & image) { images.push_back (image); });
 
             rig.Answer (ChangeAction::ReloadInPlace);
             rig.Run    (1);
-            Assert::AreEqual<size_t> (0, returned.size(), L"after the answer");
+            Assert::AreEqual<size_t> (0, returned.size() + images.size(), L"after the answer");
 
             rig.Seek (session.early);
             AssertSucceeded (rig.GetController().GetSeeker().OnMachineChanged(), L"OnMachineChanged");
-            Assert::AreEqual<size_t> (1, returned.size(), L"after going on from before the answer");
-            Assert::AreEqual (STG_E_NOTCURRENT, returned[0]);
+            Assert::AreEqual<size_t> (1, images.size(),   L"after going on from before the answer");
+            Assert::AreEqual<size_t> (0, returned.size(), L"not a second time");
+            Assert::IsTrue           (images[0].isInMemory);
+            Assert::AreEqual         (rig.GetPath(), images[0].path);
         }
 
 

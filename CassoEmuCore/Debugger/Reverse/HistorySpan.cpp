@@ -18,6 +18,8 @@ void HistorySpan::Start()
 {
     m_isRecording = true;
     m_isLive      = true;
+
+    UpdateLogging();
 }
 
 
@@ -35,6 +37,40 @@ void HistorySpan::Stop()
     m_isRecording   = false;
     m_isLive        = true;
     m_isEditPending = false;
+
+    UpdateLogging();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistorySpan::SetReplaying
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HistorySpan::SetReplaying (bool isReplaying)
+{
+    m_isReplaying = isReplaying;
+
+    UpdateLogging();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistorySpan::UpdateLogging
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HistorySpan::UpdateLogging()
+{
+    m_isLogging = !m_isRecording || (m_isLive && !m_isReplaying);
 }
 
 
@@ -58,6 +94,8 @@ bool HistorySpan::Leave (uint64_t position, uint64_t cycle)
     m_liveEndCycle    = cycle;
     m_isLive          = false;
 
+    UpdateLogging();
+
     return true;
 }
 
@@ -76,6 +114,8 @@ void HistorySpan::BecomeLive()
     m_isLive    = true;
     m_hereStart = 0;
     m_hereEnd   = 0;
+
+    UpdateLogging();
 }
 
 

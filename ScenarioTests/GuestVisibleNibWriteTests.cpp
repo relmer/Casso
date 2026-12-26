@@ -19,8 +19,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  GuestVisibleNibWriteTests
 //
-//  DOS 3.3 saving to a nibble image, from the guest's side. A nibble file
-//  has each byte the drive read and none of the timing between them, so its
+//  DOS 3.3 saving to a nibble image, from the guest's side. A .nib or .app
+//  file has each byte the drive read and none of the timing between them, so its
 //  gaps are plain $FF bytes. A guest write ends on a bit the file's bytes do
 //  not start on, and the drive has to find the next field after it anyway.
 //
@@ -33,13 +33,14 @@ public:
     static constexpr int           kSlot6   = 6;
     static constexpr int           kDrive2  = 1;
     static constexpr const char *  kNibPath = "gate.nib";
+    static constexpr const char *  kAppPath = "gate.app";
 
 
 
-    //  Two programs saved to a new DOS 3.3 disk made as a .nib, in drive 2,
-    //  the motor stopping between them: DOS reports no error and catalogs
-    //  both, and the file saved from the drive has both.
-    TEST_METHOD (DosSavesTwiceToANibAndTheSavedFileHasBoth)
+    //  Two programs saved to a new DOS 3.3 disk in drive 2, the motor stopping
+    //  between them: DOS does not report an error, and catalogs both, and the
+    //  file saved from the drive has both.
+    static void  CheckDosSavesTwice (DiskFormat format, const char * path)
     {
         TestMachine               machine ("Apple2e");
         DiskImageStore          & store   = machine.GetDiskStore();
@@ -47,7 +48,7 @@ public:
         BlankDiskSpec             spec;
         BootPayload               boot;
         DiskImage                 reloaded;
-        std::vector<Byte>         nib;
+        std::vector<Byte>         disk;
         std::vector<Byte>         saved;
         std::vector<Byte>         sectors;
         std::vector<std::string>  rows;
@@ -57,18 +58,18 @@ public:
 
 
 
-        spec.format           = DiskFormat::Nib;
+        spec.format           = format;
         spec.contents         = BlankDiskContents::Dos33;
         spec.bootable         = true;
         spec.nibbleTrackSize  = NibbleImageCodec::kNibTrackSize;
         boot.dosMasterSectors = master;
 
-        AssertSucceeded (BlankDiskBuilder::Build (spec, boot, nib), L"a new DOS 3.3 .nib builds");
+        AssertSucceeded (BlankDiskBuilder::Build (spec, boot, disk), L"a new DOS 3.3 disk builds");
 
-        //  Every save goes to memory, and only the .nib's bytes are stored.
-        store.SetFlushSink ([&saved] (const std::string & path, const std::vector<Byte> & bytes)
+        //  Every save goes to memory, and only the new disk's bytes are stored.
+        store.SetFlushSink ([&saved, path] (const std::string & flushedPath, const std::vector<Byte> & bytes)
         {
-            if (path == kNibPath)
+            if (flushedPath == path)
             {
                 saved = bytes;
             }
@@ -78,11 +79,11 @@ public:
 
         GuestSession::BootToPrompt (machine, master);
 
-        AssertSucceeded (store.MountFromBytes (kSlot6, kDrive2, kNibPath, DiskFormat::Nib, nib), L"the .nib mounts");
+        AssertSucceeded (store.MountFromBytes (kSlot6, kDrive2, path, format, disk), L"the new disk mounts");
 
         rows = GuestSession::TypeAndCollect (machine, "10 PRINT 1");
         rows = GuestSession::TypeAndCollect (machine, "SAVE FIRST,D2");
-        Assert::IsFalse (GuestSession::AnyRowContains (rows, "ERROR"), L"the first save reports no error");
+        Assert::IsFalse (GuestSession::AnyRowContains (rows, "ERROR"), L"the first save does not report an error");
 
         rows = GuestSession::TypeAndCollect (machine, "SAVE SECOND,D2");
         Assert::IsFalse (GuestSession::AnyRowContains (rows, "ERROR"), L"nor does the second, on tracks the first wrote");
@@ -100,7 +101,7 @@ public:
         AssertSucceeded (store.GetFlusher().Flush (kSlot6, kDrive2), L"the disk saves");
         Assert::IsFalse (saved.empty(), L"to the file");
 
-        reloaded.LoadFromBytes (DiskFormat::Nib, saved, kNibPath);
+        reloaded.LoadFromBytes (format, saved, path);
         Assert::IsTrue (reloaded.IsLoaded(), L"which loads");
 
         sectors = GuestSession::DecodeThroughTheDrive (reloaded, report);
@@ -111,5 +112,19 @@ public:
             AssertSucceeded (volume.Read (FilePath::Parse ("FIRST"),  payload), L"the saved file has the first program");
             AssertSucceeded (volume.Read (FilePath::Parse ("SECOND"), payload), L"and the second");
         }
+    }
+
+
+
+    TEST_METHOD (DosSavesTwiceToANibAndTheSavedFileHasBoth)
+    {
+        CheckDosSavesTwice (DiskFormat::Nib, kNibPath);
+    }
+
+
+
+    TEST_METHOD (DosSavesTwiceToATrackstarAppAndTheSavedFileHasBoth)
+    {
+        CheckDosSavesTwice (DiskFormat::App, kAppPath);
     }
 };

@@ -1590,6 +1590,8 @@ void MemoryWindowGroup::AddWindowMenuItems (MemoryWindowPane & window, POINT cli
                 items.push_back ({ PaneMenu::MakeInSubmenu (L"Last access", label), action });
             }
         }
+
+        PaneMenuRows::AddFindWriter (m_latest, m_paneCommands, *byte, items);
     }
 
     items.push_back ({ L"Find...", [this, each] { m_paneFocus.FocusControl (each->GetView()); (void) m_paneCommands.RunKeyAction (DebuggerKeySchemes::Action::Find); } });

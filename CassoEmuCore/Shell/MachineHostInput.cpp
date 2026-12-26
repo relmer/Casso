@@ -12,7 +12,9 @@
 #include "Machines/Apple2/Common/AppleMouse.h"
 #include "Machines/Apple2/Common/CassettePort.h"
 #include "Machines/Apple2/Common/NoSlotClock.h"
+#include "Machines/Apple2/Common/PrinterCard.h"
 #include "Machines/Apple2/Common/SiriusJoyport.h"
+#include "Machines/Apple2/Common/SuperSerialCard.h"
 #include "Machines/Apple2/Common/ThunderClockCard.h"
 #include "Machines/Apple2/Common/UthernetCard.h"
 #include "Shell/MachineParts.h"
@@ -150,6 +152,12 @@ void MachineHostInput::AttachJournal()
         refs.serialChips[i]->SetHostInputGate (&m_gate);
     }
 
+    for (PrinterCard * card : refs.printerCards)
+    {
+        card->SetInputJournal  (journal);
+        card->SetHostInputGate (&m_gate);
+    }
+
     if (refs.uthernet != nullptr)
     {
         refs.uthernet->SetInputJournal  (journal);
@@ -224,9 +232,14 @@ bool MachineHostInput::ApplyDeviceInput (const InputRecord & record)
         isApplied = m_parts.joyport->ApplyInput (record);
     }
 
-    if (!isApplied && record.kind == InputKind::AciaByte && record.detail < refs.serialChips.size())
+    for (i = 0; !isApplied && i < refs.serialChips.size(); i++)
     {
-        isApplied = refs.serialChips[record.detail]->ApplyInput (record);
+        isApplied = refs.serialChips[i]->ApplyInput (record);
+    }
+
+    for (i = 0; !isApplied && i < refs.printerCards.size(); i++)
+    {
+        isApplied = refs.printerCards[i]->ApplyInput (record);
     }
 
     if (!isApplied && refs.uthernet != nullptr)
@@ -264,6 +277,8 @@ bool MachineHostInput::ApplyDeviceInput (const InputRecord & record)
 
 void MachineHostInput::DropConnections()
 {
+    (void) UseCurrentPlugs();
+
     if (m_parts.refs.uthernet != nullptr)
     {
         m_parts.refs.uthernet->DropHostConnections();
@@ -279,14 +294,16 @@ void MachineHostInput::DropConnections()
 //  MachineHostInput::ResyncConnections
 //
 //  Each serial chip takes back the bytes the journal has for it after the
-//  point, and the network card brings its sockets back in step.
+//  point, and the network card brings its sockets back in step. The
+//  connectors and the switches are as they are now.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineHostInput::ResyncConnections (size_t cursor)
+bool MachineHostInput::ResyncConnections (size_t cursor)
 {
-    MachineRefs                     & refs  = m_parts.refs;
-    size_t                            index = 0;
+    MachineRefs                     & refs      = m_parts.refs;
+    size_t                            index     = 0;
+    bool                              isChanged = UseCurrentPlugs();
     std::vector<std::vector<Byte>>    bytes (refs.serialChips.size());
 
 
@@ -310,6 +327,47 @@ void MachineHostInput::ResyncConnections (size_t cursor)
     {
         refs.uthernet->ResyncHostConnections (&m_journal, cursor);
     }
+
+    return isChanged;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHostInput::UseCurrentPlugs
+//
+//  What is attached to each connector and the Super Serial Card's switches come
+//  from Settings, so a machine loaded from an earlier point takes them as they
+//  are now. True when any of them differs from that point.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineHostInput::UseCurrentPlugs()
+{
+    MachineRefs  & refs      = m_parts.refs;
+    bool           isChanged = false;
+
+
+
+    for (Acia6551 * acia : refs.serialChips)
+    {
+        isChanged = acia->UseCurrentAttachment() || isChanged;
+    }
+
+    for (PrinterCard * card : refs.printerCards)
+    {
+        isChanged = card->UseCurrentAttachment() || isChanged;
+    }
+
+    if (refs.superSerialCard != nullptr)
+    {
+        isChanged = refs.superSerialCard->UseCurrentSwitches() || isChanged;
+    }
+
+    return isChanged;
 }
 
 

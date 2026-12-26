@@ -413,16 +413,19 @@ Byte Ssi263::SelectRegister (Byte address)
 //
 //  WriteRegister
 //
-//  Loads one attribute register. Two writes have side effects beyond storing
+//  Loads one attribute register. These writes have side effects beyond storing
 //  the value:
 //
 //    * A CTL one-to-zero transition leaves Power Down and latches the
 //      operating mode from the duration bits as they stand at that instant.
 //      Later changes to those bits select a duration, not a mode.
 //
+//    * Writing the duration/phoneme, inflection or rate register withdraws the
+//      outstanding request. The datasheet isn't clear about the last two, but
+//      mb-audit requires them, and it was run on real cards.
+//
 //    * Writing the duration/phoneme register while the chip is running starts
-//      that phoneme and withdraws the outstanding request. This is what the
-//      software's pacing loop does on every A/R.
+//      that phoneme. This is what the software's pacing loop does on every A/R.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -434,6 +437,11 @@ void Ssi263::WriteRegister (Byte reg, Byte value)
 
 
     m_reg[sel] = value;
+
+    if (sel <= kRegRateInflection)
+    {
+        m_request = false;
+    }
 
     if (sel == kRegCtlArtAmp)
     {
@@ -530,10 +538,10 @@ void Ssi263::Reset()
 //
 //  Tick
 //
-//  Advances the current phoneme by `cycles` of emulated machine time. When the
-//  phoneme's duration is exhausted the chip stops sounding and -- in the modes
-//  where A/R is enabled -- raises the request that asks software for the next
-//  one.
+//  Advances the current phoneme by `cycles` of emulated machine time. At the end
+//  of the phoneme's duration A/R requests the next one, in the modes where it is
+//  enabled, and the phoneme repeats. It repeats until software writes another
+//  one or sets Power Down, with a request at the end of each repetition.
 //
 //  A chip that is powered down, or not sounding, has nothing to advance. That
 //  early exit is also what makes an idle chip free.
@@ -542,6 +550,10 @@ void Ssi263::Reset()
 
 void Ssi263::Tick (uint32_t cycles)
 {
+    double   duration = 0.0;
+
+
+
     if (!m_sounding || IsPoweredDown())
     {
         return;
@@ -551,8 +563,11 @@ void Ssi263::Tick (uint32_t cycles)
 
     if (m_phonemeCycles <= 0.0)
     {
-        m_phonemeCycles = 0.0;
-        m_sounding      = false;
+        duration = GetPhonemeDurationSec() * GetTickClockHz();
+
+        // Any overshoot is part of the next repetition, so the requests are
+        // one duration apart whatever the size of the ticks.
+        m_phonemeCycles = duration - std::fmod (-m_phonemeCycles, duration);
 
         if (m_mode != kModeArDisabled)
         {
@@ -1305,10 +1320,10 @@ float Ssi263::ResonateFricative (float input, double centerHz)
 //  Captures the operating mode on the CTL one-to-zero transition, from the
 //  duration bits as they stand at that instant.
 //
-//  In the three modes the chart marks "A/R active" the transition also STARTS
-//  the phoneme already sitting in P5-P0: excitation and analog come back on,
-//  the chip generates that phoneme, and A/R falls when it is done. Only the
-//  DR1=DR0=LO row leaves the request line alone.
+//  The transition also STARTS the phoneme already sitting in P5-P0: excitation
+//  and analog come back on, the chip generates that phoneme, and A/R falls when
+//  it is done. The DR1=DR0=LO row disables the A/R output only, so the phoneme
+//  sounds in that mode too.
 //
 //  That is the only event the datasheet offers that can produce a FIRST A/R --
 //  it has software load the attribute registers after power up and then take
@@ -1320,15 +1335,6 @@ float Ssi263::ResonateFricative (float input, double centerHz)
 void Ssi263::LatchMode()
 {
     m_mode = GetDurationSel();
-
-    if (m_mode == kModeArDisabled)
-    {
-        m_request       = false;
-        m_sounding      = false;
-        m_phonemeCycles = 0.0;
-
-        return;
-    }
 
     BeginPhoneme();
 }

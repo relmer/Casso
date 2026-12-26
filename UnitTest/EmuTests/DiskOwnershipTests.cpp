@@ -8,6 +8,7 @@
 #include "EmuTests/TestMachine.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "Devices/Disk/MountDiagnosis.h"
+#include "Devices/Floppy35/Floppy35Status.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Core/Prng.h"
 #include "Core/StateReader.h"
@@ -191,6 +192,41 @@ public:
 
             machine.GetRefs().diskController->GetDiagnostics (snapshot);
             expect.RequireCount (1);
+        }
+
+        hr = standIn.GiveBack();
+        AssertSucceeded (hr, L"GiveBack");
+    }
+
+
+    //  The CPU thread writes a 3.5-inch drive's state, so finding the drive
+    //  from another thread asserts, and so does the sample for the drive
+    //  status.
+    TEST_METHOD (A35InchDriveIsFoundOnlyOnTheStoresOwner)
+    {
+        TestMachine         machine ("Apple2e");
+        OwnerThreadStandIn  standIn;
+        Floppy35Sample      sample;
+        HRESULT             hr      = S_OK;
+
+
+
+        (void) machine.GetStorage().FindFloppy35 (s_kOwnedSlot, 0);
+
+        hr = standIn.Take (machine.GetDiskStore().GetThreadOwnership());
+        AssertSucceeded (hr, L"Take");
+
+        {
+            ExpectedEhmAssert  expect;
+
+            (void) machine.GetStorage().FindFloppy35 (s_kOwnedSlot, 0);
+            expect.RequireCount (1);
+        }
+
+        {
+            ExpectedEhmAssert  expect;
+
+            machine.GetStorage().SampleFloppies35 (sample);
         }
 
         hr = standIn.GiveBack();

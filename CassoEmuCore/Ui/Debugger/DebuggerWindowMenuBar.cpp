@@ -26,6 +26,7 @@
 #include "Ui/Debugger/Panes/SourceDocumentPanes.h"
 #include "Ui/Debugger/Panes/ToolPanes.h"
 #include "Ui/Debugger/Panes/TracePaneController.h"
+#include "Ui/Debugger/TraceColumnsDialog.h"
 #include "Ui/Debugger/ViewMenuRows.h"
 
 
@@ -1236,6 +1237,21 @@ std::optional<MemoryFileDialog::Fields> DebuggerWindow::RunMemoryFileDialog (con
 std::optional<TraceSaveDialog::Fields> DebuggerWindow::RunTraceSaveDialog (const TraceSaveDialog::Fields & initial, const TraceSaveDialog::Marks & marks, TraceSaveDialog::BrowseFn browse)
 {
     return TraceSaveDialog::RunModal (GetRoutingHwnd(), m_look.GetTheme(), initial, marks, std::move (browse));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::RunTraceColumnsDialog
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<TraceColumns> DebuggerWindow::RunTraceColumnsDialog (const TraceColumns & initial)
+{
+    return TraceColumnsDialog::Run (GetRoutingHwnd(), m_look.GetTheme(), L"Select the columns to display in the Trace pane.", initial);
 }
 
 

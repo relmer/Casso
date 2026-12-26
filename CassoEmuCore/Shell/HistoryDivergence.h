@@ -68,6 +68,7 @@ public:
     void  OnHeldInputRead        ();
     void  ResumeAfterHeldInput   ();
     void  ForkForHeldInput       ();
+    void  OnInputNotCut          ();
 
     //  The deferred input made live, in order, once the machine is live.
     void  ApplyHeldInputs              (const std::vector<HeldInput> & inputs);
@@ -88,6 +89,10 @@ public:
     void              SetPasteLengthBeforeHold (size_t length)  { m_pasteLengthBeforeHold = length; }
 
 private:
+    //  For input that isn't made because history couldn't be forked.
+    void  DropDeferredInput      ();
+    void  DropHeldPaste          ();
+
     IDebuggerHost         & m_host;
     MachineHost           & m_machine;
     CpuManager            & m_cpuManager;
@@ -99,4 +104,5 @@ private:
     std::atomic<bool>       m_isResumeOwedAfterHeldRead = false;     // a replay stopped at a read of deferred input was running
     size_t                  m_pasteLengthBeforeHold     = 0;         // the paste buffer's length before a paste deferred behind live
     bool                    m_isJoyportSyncOwed         = false;     // a players' change made behind live, for the Joyport once live
+    std::atomic<bool>       m_isInputCutQueued          = false;     // the fork for deferred input was posted, and it hasn't run
 };

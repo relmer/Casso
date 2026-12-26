@@ -44,7 +44,8 @@ namespace DebuggerTests
         void  SetDebuggerFollowView   (int)                                      override {}
         void  CloseDebuggerCodeView   (int)                                      override {}
         void  SetDebuggerMemoryWindow (int, std::optional<Word>)                 override {}
-        void  SetDebuggerTraceTop     (std::optional<uint64_t>)                  override {}
+        void  SetDebuggerTraceTop     (std::optional<uint64_t> first)            override { traceTops.push_back (first); }
+        void  SetDebuggerTraceSkip    (const TraceSkip & skip)                   override { skips.push_back (skip); }
         void  GoToDebuggerMemory      (int, const std::string &)                 override {}
         void  ScrollDebuggerCode      (int, int)                                 override {}
         void  OnDebuggerWindowClosed  ()                                         override {}
@@ -72,11 +73,21 @@ namespace DebuggerTests
             {
                 savedColumns = text;
             }
+
+            if (name == "traceColumns")
+            {
+                traceColumns = text;
+            }
         }
 
-        FakeHostDialogs           dialogs;
-        std::vector<std::string>  lines;
-        std::string               savedColumns;
+        std::string  GetDebuggerWindowState (const std::string & name) override { return (name == "traceColumns") ? traceColumns : std::string(); }
+
+        FakeHostDialogs                       dialogs;
+        std::vector<std::string>              lines;
+        std::string                           savedColumns;
+        std::string                           traceColumns;
+        std::vector<TraceSkip>                skips;
+        std::vector<std::optional<uint64_t>>  traceTops;
     };
 
 
@@ -130,6 +141,18 @@ namespace DebuggerTests
             return isCanceled ? std::nullopt : std::optional<TraceSaveDialog::Fields> (fields);
         }
 
+        //  The columns chosen, none for Cancel.
+        std::optional<TraceColumns>  RunTraceColumnsDialog (const TraceColumns & initial) override
+        {
+            columnDialogs++;
+            initialColumns = initial;
+            return chosenColumns;
+        }
+
+        int                          columnDialogs = 0;
+        TraceColumns                 initialColumns;
+        std::optional<TraceColumns>  chosenColumns;
+
         int           saveDialogs = 0;
         bool          isBrowsed   = false;
         bool          isCanceled  = false;
@@ -157,6 +180,21 @@ namespace DebuggerTests
             }
 
             return labels;
+        }
+
+        //  The keys' line.
+        std::wstring  GetTraceLabelText()
+        {
+            std::wstring  text;
+
+
+
+            for (DxuiLabel * label : GetTraceLabels())
+            {
+                text = (label != nullptr) ? label->GetText() : text;
+            }
+
+            return text;
         }
 
         DxuiListView *  GetTrace()
@@ -230,6 +268,8 @@ namespace DebuggerTests
             Assert::IsTrue (TracePane::GetKeyAction (VK_RETURN, false, false, false) == Key::Run);
             Assert::IsTrue (TracePane::GetKeyAction ('T',       false, false, false) == Key::ToggleTrace);
             Assert::IsTrue (TracePane::GetKeyAction ('B',       false, false, false) == Key::ToggleBytes);
+            Assert::IsTrue (TracePane::GetKeyAction ('C',       false, false, false) == Key::ChooseColumns);
+            Assert::IsTrue (TracePane::GetKeyAction ('K',       false, false, false) == Key::ToggleSkip);
             Assert::IsTrue (TracePane::GetKeyAction ('S',       false, false, false) == Key::Save);
             Assert::IsTrue (TracePane::GetKeyAction ('O',       true,  false, false) == Key::None, L"a chord is left to the window");
             Assert::IsTrue (TracePane::GetKeyAction ('X',       false, false, false) == Key::None);
@@ -332,9 +372,255 @@ namespace DebuggerTests
 
             window.Press ('B');
             Assert::IsFalse (trace->IsColumnVisible (kBytes), L"B hides the bytes");
+            Assert::IsTrue  (host.traceColumns.starts_with ("CYCLES,PC,-BYTES,LABEL"), L"and the choice is saved");
 
             window.Press ('B');
             Assert::IsTrue  (trace->IsColumnVisible (kBytes), L"and shows them again");
+        }
+
+
+
+        TEST_METHOD (TheDefaultColumnsAreVisible)
+        {
+            CassoTheme       theme    = CassoTheme::MakeSkeuomorphic();
+            TraceKeysHost    host;
+            TraceKeysWindow  window   (theme, host);
+            DxuiListView   * trace    = nullptr;
+
+
+
+            Open (window, trace);
+
+            for (size_t c = 0; c < TraceColumns::kCount; c++)
+            {
+                Assert::AreEqual (c <= (size_t) TraceColumn::Access, trace->IsColumnVisible (c));
+            }
+        }
+
+
+
+        TEST_METHOD (CKey_ChoosesTheColumns)
+        {
+            CassoTheme       theme    = CassoTheme::MakeSkeuomorphic();
+            TraceKeysHost    host;
+            TraceKeysWindow  window   (theme, host);
+            DxuiListView   * trace    = nullptr;
+            TraceColumns     chosen;
+
+
+
+            Open (window, trace);
+
+            Assert::IsTrue   (window.Press ('C'));
+            Assert::AreEqual (1, window.columnDialogs);
+            Assert::IsTrue   (window.initialColumns == TraceColumns());
+            Assert::IsTrue   (host.traceColumns.empty(), L"Cancel saves nothing");
+
+            Assert::IsTrue   (TraceColumns::TryParseShown ("INSTR,PC,A", chosen));
+            window.chosenColumns = chosen;
+            window.Press ('C');
+
+            Assert::IsTrue   (trace->IsColumnVisible  ((size_t) TraceColumn::A));
+            Assert::IsFalse  (trace->IsColumnVisible  ((size_t) TraceColumn::Cycles));
+            Assert::AreEqual ((size_t) TraceColumn::Instruction, trace->GetColumnOrder()[0]);
+            Assert::AreEqual (chosen.FormatAll(), host.traceColumns);
+
+            SetMode (window, CommandMode::GSSquared);
+            window.Press ('C');
+            Assert::AreEqual (2, window.columnDialogs, L"GSSquared's columns are fixed");
+
+            SetMode (window, CommandMode::AppleWin);
+            Assert::AreEqual ((size_t) TraceColumn::Instruction, trace->GetColumnOrder()[0], L"the chosen ones are back");
+            Assert::IsFalse  (trace->IsColumnVisible ((size_t) TraceColumn::Cycles));
+        }
+
+
+
+        TEST_METHOD (SavedColumns_AreRestored)
+        {
+            CassoTheme       theme    = CassoTheme::MakeSkeuomorphic();
+            TraceKeysHost    host;
+            TraceKeysWindow  window   (theme, host);
+            DxuiListView   * trace    = nullptr;
+
+
+
+            host.traceColumns = "PC,A,-CYCLES,INSTR";
+            Open (window, trace);
+
+            Assert::AreEqual ((size_t) TraceColumn::Pc, trace->GetColumnOrder()[0]);
+            Assert::AreEqual ((size_t) TraceColumn::A,  trace->GetColumnOrder()[1]);
+            Assert::IsFalse  (trace->IsColumnVisible ((size_t) TraceColumn::Cycles));
+            Assert::IsFalse  (trace->IsColumnVisible ((size_t) TraceColumn::Bytes), L"one the text lacks is hidden");
+        }
+
+
+
+        TEST_METHOD (HeadingsMenu_HasACheckForEachColumn)
+        {
+            CassoTheme                                 theme    = CassoTheme::MakeSkeuomorphic();
+            TraceKeysHost                              host;
+            TraceKeysWindow                            window   (theme, host);
+            DxuiListView                             * trace    = nullptr;
+            std::vector<std::shared_ptr<DxuiCommand>>  commands;
+
+
+
+            Open (window, trace);
+            Assert::IsTrue   (window.GetTracePane().AddColumnMenuItems (trace, commands));
+            Assert::AreEqual (TraceColumns::kCount + 1, commands.size());
+            Assert::AreEqual (std::wstring (L"Choose columns..."), commands.back()->label);
+
+            commands[(size_t) TraceColumn::Flags]->dispatch();
+            Assert::IsTrue (trace->IsColumnVisible ((size_t) TraceColumn::Flags));
+
+            commands.back()->dispatch();
+            Assert::AreEqual (1, window.columnDialogs);
+        }
+
+
+
+        //  A snapshot with a JSR to $FDED in its first row, whose rows skip
+        //  what skip has.
+        static void  TakeCall (TraceKeysWindow & window, const TraceSkip & skip)
+        {
+            auto  snapshot = std::make_shared<DebuggerViewSnapshot>();
+
+
+
+            snapshot->isPaused         = true;
+            snapshot->trace.isOn       = true;
+            snapshot->trace.total      = 2;
+            snapshot->trace.entryCount = 10;
+            snapshot->trace.skip       = skip;
+            snapshot->trace.entries.resize (2);
+
+            snapshot->trace.entries[0].opcode = 0x20;
+            snapshot->trace.entries[0].op1    = 0xED;
+            snapshot->trace.entries[0].op2    = 0xFD;
+            window.TakeSnapshot (snapshot);
+        }
+
+
+        static std::function<void()>  FindItem (TraceKeysWindow & window, DxuiListView * trace, int row, const std::wstring & label)
+        {
+            PaneMenuItems  items;
+
+
+
+            Assert::IsTrue (window.GetTracePane().AddMenuItems (trace, row, items));
+
+            for (const auto & [text, run] : items)
+            {
+                if (text == label)
+                {
+                    return run;
+                }
+            }
+
+            return nullptr;
+        }
+
+
+
+        //  K skips every call, and lists them again once any is skipped. The
+        //  keys' line reads which it does.
+        TEST_METHOD (KKey_SkipsTheCallsAndShowsThem)
+        {
+            CassoTheme       theme    = CassoTheme::MakeSkeuomorphic();
+            TraceKeysHost    host;
+            TraceKeysWindow  window   (theme, host);
+            DxuiListView   * trace    = nullptr;
+            TraceSkip        skip;
+
+
+
+            Open (window, trace);
+            host.traceTops.clear();
+
+            Assert::IsTrue   (window.Press ('K'));
+            Assert::AreEqual ((size_t) 1, host.skips.size());
+            Assert::IsTrue   (host.skips[0].areCallsSkipped);
+            Assert::IsTrue   (host.traceTops == std::vector<std::optional<uint64_t>> { std::nullopt }, L"the newest rows");
+
+            skip.routines.push_back ({ 0xFDED, 0xFDED });
+            TakeCall (window, skip);
+            Assert::AreEqual (KeyHintLine::JoinPairs (TracePane::GetKeyPairs (true)), window.GetTraceLabelText());
+
+            Assert::IsTrue (window.Press ('K'));
+            Assert::IsTrue (host.skips[1].IsEmpty());
+
+            TakeCall (window, TraceSkip());
+            Assert::AreEqual (TracePane::GetKeyHint(), window.GetTraceLabelText());
+        }
+
+
+
+        TEST_METHOD (Save_StartsWithThePanesColumnsAndCalls)
+        {
+            CassoTheme       theme    = CassoTheme::MakeSkeuomorphic();
+            TraceKeysHost    host;
+            TraceKeysWindow  window   (theme, host);
+            DxuiListView   * trace    = nullptr;
+            TraceSkip        skip;
+
+
+
+            Open (window, trace);
+            skip.routines.push_back ({ 0xFDED, 0xFDED });
+            TakeCall (window, skip);
+
+            Assert::IsTrue (window.Press ('B'), L"hides the bytes");
+            Assert::IsTrue (window.Press ('S'));
+
+            Assert::IsFalse (host.lines.empty());
+            Assert::IsTrue  (host.lines.back().starts_with ("HISTORY SAVE "));
+            Assert::IsTrue  (host.lines.back().find (" COLUMNS ") != std::string::npos);
+            Assert::IsTrue  (host.lines.back().find ("BYTES")     == std::string::npos);
+            Assert::IsTrue  (host.lines.back().find (" SKIP $FDED") != std::string::npos);
+        }
+
+
+        TEST_METHOD (RowMenu_SkipsARoutineAndShowsItAgain)
+        {
+            CassoTheme              theme    = CassoTheme::MakeSkeuomorphic();
+            TraceKeysHost           host;
+            TraceKeysWindow         window   (theme, host);
+            DxuiListView          * trace    = nullptr;
+            TraceSkip               skip;
+            std::function<void()>   run;
+
+
+
+            Open     (window, trace);
+            TakeCall (window, TraceSkip());
+
+            Assert::IsTrue (FindItem (window, trace, 1, L"Skip calls to $FDED") == nullptr, L"not a JSR");
+            Assert::IsTrue (FindItem (window, trace, 0, L"Show every call")     == nullptr, L"none is skipped");
+
+            run = FindItem (window, trace, 0, L"Skip calls to $FDED");
+            Assert::IsTrue (run != nullptr);
+            run();
+
+            skip.routines.push_back ({ 0xFDED, 0xFDED });
+            Assert::IsTrue (host.skips.back() == skip);
+
+            TakeCall (window, skip);
+            run = FindItem (window, trace, 0, PaneMenu::MakeChecked (L"Skip calls to $FDED"));
+            Assert::IsTrue (run != nullptr, L"checked");
+            run();
+            Assert::IsTrue (host.skips.back().IsEmpty());
+
+            run = FindItem (window, trace, 1, L"Skip all calls");
+            Assert::IsTrue (run != nullptr);
+            run();
+            Assert::IsTrue (host.skips.back().areCallsSkipped);
+            Assert::AreEqual ((size_t) 1, host.skips.back().routines.size(), L"the list is there when all calls are listed again");
+
+            run = FindItem (window, trace, 1, L"Show every call");
+            Assert::IsTrue (run != nullptr);
+            run();
+            Assert::IsTrue (host.skips.back().IsEmpty());
         }
 
 
@@ -583,6 +869,42 @@ namespace DebuggerTests
 
             pane.ProvideRow (2, cells);
             Assert::IsTrue   (cells[0].text.starts_with (L"110") && cells[0].text.ends_with (L"  End"), L"the count first, lined up with every other row");
+        }
+
+
+
+        TEST_METHOD (TheMarkerAndTheMarksAreInTheFirstVisibleColumn)
+        {
+            DxuiListView                          list;
+            TracePane                             pane    (&list, [] (std::optional<uint64_t>) {});
+            DebuggerViewSnapshot::TraceState      trace;
+            std::vector<DxuiListView::Cell>       cells;
+            std::shared_ptr<const DxuiIconImage>  marker  = std::make_shared<DxuiIconImage>();
+            TraceColumns                          columns;
+
+
+
+            Assert::IsTrue (TraceColumns::TryParseShown ("PC,ACCESS", columns));
+            pane.Configure();
+            pane.SetPcStyle      (marker, 0);
+            pane.SetTraceColumns (columns);
+
+            trace.total = 2;
+            trace.entries.resize (2);
+            trace.entries[0].pc          = 0x0300;
+            trace.entries[1].isAvailable = false;
+            trace.next.resize (1);
+            trace.markStart = 0;
+            pane.Apply (trace);
+
+            pane.ProvideRow (0, cells);
+            Assert::AreEqual (std::wstring (L"0300  Start"), cells[1].text);
+
+            pane.ProvideRow (1, cells);
+            Assert::IsFalse  (cells[1].text.empty(), L"a row with no entry has its text in a visible column");
+
+            pane.ProvideRow (2, cells);
+            Assert::IsTrue   (cells[1].icon == marker);
         }
 
 

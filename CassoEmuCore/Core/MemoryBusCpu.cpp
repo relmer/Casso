@@ -216,8 +216,8 @@ __declspec (noinline) void MemoryBusCpu::WriteReported (Word address, Byte value
 
 Word MemoryBusCpu::ReadWord (Word address)
 {
-    Byte lo = ReadByte (address);
-    Byte hi = ReadByte (static_cast<Word> (address + 1));
+    Byte lo = ReadByte (address, kOpcodeCycle);
+    Byte hi = ReadByte (static_cast<Word> (address + 1), kOpcodeCycle);
 
 
 
@@ -268,7 +268,9 @@ void MemoryBusCpu::InitForEmulation (Prng & prng)
     X = 0;
     Y = 0;
 
-    m_totalCycles = 0;
+    m_totalCycles     = 0;
+    m_irqPollCycle    = 0;
+    m_irqReleaseCycle = kNoIrqRelease;
 
     PC = ReadWord (resVector);
 }
@@ -295,10 +297,14 @@ void MemoryBusCpu::SoftReset()
     status.flags.interruptDisable = 1;
     status.flags.alwaysOne        = 1;
 
-    m_irqLine    = false;
-    m_nmiLine    = false;
-    m_nmiPending = false;
-    m_isJammed   = false;
+    m_irqLine           = false;
+    m_nmiLine           = false;
+    m_nmiPending        = false;
+    m_isJammed          = false;
+    m_isIrqMaskLatched  = false;
+    m_isIrqSampledEarly = false;
+    m_irqPollCycle      = 0;
+    m_irqReleaseCycle   = kNoIrqRelease;
 
     m_hasLastBranch   = false;
     m_hasLastBranchTo = false;
@@ -373,6 +379,8 @@ HRESULT MemoryBusCpu::SaveState (StateWriter & writer) const
 
     m_pages.Save (writer, memory.data(), kStateRamSize);
 
+    SaveIrqTiming (writer);
+
     return writer.EndSection();
 }
 
@@ -438,6 +446,8 @@ HRESULT MemoryBusCpu::LoadState (StateReader & reader)
 
     m_pages.MarkAllWritten();
 
+    LoadIrqTiming (reader, version);
+
     hr = reader.EndSection();
     CHR (hr);
 
@@ -499,5 +509,67 @@ void MemoryBusCpu::LoadRegisters (StateReader & reader, uint16_t version)
     if (version >= 4)
     {
         reader.ReadBool (m_isJammed);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveIrqTiming
+//
+//  What the next interrupt poll uses besides the line: the I flag latched
+//  before CLI, SEI or PLP, a branch's early sample, and the cycles on which IRQ
+//  was asserted and released. A device's CPU doesn't save it, since
+//  SaveRegisters is part of the device's section.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryBusCpu::SaveIrqTiming (StateWriter & writer) const
+{
+    writer.WriteBool   (m_isIrqMaskLatched);
+    writer.WriteBool   (m_isIrqMaskLatched && m_latchedIrqMask);
+    writer.WriteBool   (m_isIrqSampledEarly);
+    writer.WriteUInt64 (m_irqPollCycle);
+    writer.WriteUInt64 (m_irqReleaseCycle);
+    writer.WriteUInt64 (m_releasedPollCycle);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadIrqTiming
+//
+//  Before version 5 a state had none of this. Its IRQ line has no cycle, so the
+//  next poll can take the interrupt.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryBusCpu::LoadIrqTiming (StateReader & reader, uint16_t version)
+{
+    constexpr uint16_t  kFirstWithIrqTiming = 5;
+
+
+
+    m_isIrqMaskLatched  = false;
+    m_latchedIrqMask    = false;
+    m_isIrqSampledEarly = false;
+    m_irqPollCycle      = 0;
+    m_irqReleaseCycle   = kNoIrqRelease;
+    m_releasedPollCycle = 0;
+
+    if (version >= kFirstWithIrqTiming)
+    {
+        reader.ReadBool   (m_isIrqMaskLatched);
+        reader.ReadBool   (m_latchedIrqMask);
+        reader.ReadBool   (m_isIrqSampledEarly);
+        reader.ReadUInt64 (m_irqPollCycle);
+        reader.ReadUInt64 (m_irqReleaseCycle);
+        reader.ReadUInt64 (m_releasedPollCycle);
     }
 }

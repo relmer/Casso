@@ -9,14 +9,14 @@ Version 5, 2026-12-22 (User Story 25, FR-420). Little-endian throughout.
 | 0 | 8 | magic `CASSOSTA` |
 | 8 | 2 | format version: 5 |
 | 10 | 2 | reserved, 0 |
-| 12 | 8 | payload size, as stored; from version 5, without the disk images |
+| 12 | 8 | payload size, as stored, without the disk images |
 | 20 | 8 | hash of the payload, as stored |
 
 Loading fails on a format version above the reader's, a payload size that does
 not match the file, or a hash that does not match, before any field is read.
-Version 4 has no hard disk or 3.5-inch disk images, and those disks come from
-their files. Versions 1 to 3 came from test builds and fail as an old format: their
-machine state has no list of its cards.
+Versions 1 to 4 came from test builds and fail as an old format. Version 4 has
+no hard disk or 3.5-inch disk images, so a load would put older contents over a
+newer file.
 
 ## Compression
 
@@ -27,25 +27,22 @@ that size, is a damaged file.
 
 ## Payload: one `SFIL` section
 
-Section header: tag `SFIL` (u32), version (u16), size (u32). Version 2 adds
-the saved time and the thumbnail; a version 1 section ends after the machine
-state. Version 3 adds four fields to the end of each disk. Version 4 adds the
-list of hard disk and 3.5-inch disk images.
+Section header: tag `SFIL` (u32), version 4 (u16), size (u32).
 
 | Field | Encoding |
 |---|---|
 | machine name | u32 length, then that many UTF-16 code units |
 | ROM identity | u64 |
-| disk count | u32, then per disk: slot u8, drive u8, format u8, path (u32 length + bytes), image (u32 length + bytes), then from v3: has file identity u8, file size u64, file modified time u64, unflushed writes u8 |
+| disk count | u32, then per disk: slot u8, drive u8, format u8, path (u32 length + bytes), image (u32 length + bytes), has file identity u8, file size u64, file modified time u64, unflushed writes u8 |
 | machine state | u32 length + bytes (`MachineStateStream::SaveState`) |
-| saved at (v2) | u64 `FILETIME`, UTC |
-| thumbnail (v2) | u32 length + PNG bytes, 280 by 192; length 0 for none |
-| image count (v4) | u32, then per image: kind u8, slot u8, drive u8, path (u32 length + bytes), has file identity u8, file size u64, file modified time u64, write protected u8, unflushed writes u8, image size u64, position u64, packed size u64, hash of the packed bytes u64 |
+| saved at | u64 `FILETIME`, UTC |
+| thumbnail | u32 length + PNG bytes, 280 by 192; length 0 for none |
+| image count | u32, then per image: kind u8, slot u8, drive u8, path (u32 length + bytes), has file identity u8, file size u64, file modified time u64, write protected u8, unflushed writes u8, image size u64, position u64, packed size u64, hash of the packed bytes u64 |
 
-Section versions 1 through the reader's own load; the section must be read
-exactly, with nothing after it.
+An older section version is a damaged file, and a newer one is a newer format.
+The section must be read exactly, with nothing after it.
 
-## Disk images (format version 5)
+## Disk images
 
 The payload is followed by the image of each hard disk and 3.5-inch disk, in the
 order of the list, each packed with MSZIP separately. A position is counted from

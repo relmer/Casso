@@ -36,6 +36,9 @@ public:
 
     bool      IsCurrent (IDiskFileIo & fileIo, const std::string & path, uint64_t version);
 
+    //  Whether the file changed or went since Casso last opened or released it.
+    bool      IsChanged (IDiskFileIo & fileIo, const std::string & path) const;
+
 private:
     struct File
     {

@@ -4,6 +4,8 @@
 #include "Ui/Chrome/CassoTheme.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DebuggerWindow.h"
+#include "Ui/Debugger/Panes/MemoryPane.h"
+#include "Ui/Debugger/Panes/MemoryWindows.h"
 
 #include "CppUnitTest.h"
 
@@ -47,7 +49,7 @@ namespace DebuggerMemoryMenuTests
             inModeModes.push_back (mode);
         }
 
-        void  RunDebuggerAction (const DebuggerAction &) override { actions++; }
+        void  RunDebuggerAction (const DebuggerAction & action) override { actions++; lastEcho = action.echo; }
 
         void  RunEmulatorCommand (int commandId) override { emulatorCommands.push_back (commandId); }
 
@@ -66,6 +68,7 @@ namespace DebuggerMemoryMenuTests
         std::vector<CommandMode>  inModeModes;
         std::vector<int>          emulatorCommands;
         int                       actions = 0;
+        std::string               lastEcho;
         FakeHostDialogs           dialogs;
     };
 
@@ -94,6 +97,7 @@ namespace DebuggerMemoryMenuTests
         using DebuggerWindow::Layout;
         using DebuggerWindow::GetMenuBarItems;
         using DebuggerWindow::TakeSnapshot;
+        using DebuggerWindow::GetMemoryGroup;
 
         DxuiDockSite * FindDockSite()
         {
@@ -214,6 +218,59 @@ namespace DebuggerMemoryMenuTests
             }
 
             Assert::IsTrue (found > 0, L"a memory tab group was checked");
+        }
+
+
+
+        //  The menu on a byte finds the instruction that wrote it.
+        TEST_METHOD (AByteHasFindWriter)
+        {
+            constexpr int                         kCellWidthDip  = 8;
+            constexpr int                         kCellHeightDip = 16;
+            CassoTheme                            theme          = CassoTheme::MakeSkeuomorphic();
+            MemoryMenuHost                        host;
+            MemoryMenuWindow                      window (theme, host);
+            DxuiDpiScaler                         scaler;
+            DxuiHexView                         * view           = nullptr;
+            MemoryWindowPane                    * pane           = nullptr;
+            auto                                  snapshot       = std::make_shared<DebuggerViewSnapshot>();
+            DebuggerViewSnapshot::MemoryWindow    memory;
+            std::optional<Word>                   address;
+            POINT                                 at             = {};
+            RECT                                  byte           = {};
+            PaneMenuItems                         items;
+
+
+
+            scaler.SetDpi (96);
+            window.OnCreate();
+            snapshot->machine     = "Apple2e";
+            snapshot->memoryImage = std::make_shared<DebugMemoryImage>();
+            memory.id             = 1;
+            snapshot->memoryWindows.push_back (memory);
+            window.TakeSnapshot (snapshot);
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+
+            pane = window.GetMemoryGroup().GetWindow (1);
+            Assert::IsNotNull (pane);
+            view = pane->GetView();
+
+            //  No device measures the face here, so the cell is given.
+            view->SetCellSizeDip (kCellWidthDip, kCellHeightDip);
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+
+            byte    = view->GetByteRect (view->GetTopRow() * (uint64_t) view->GetBytesPerRow() + 3, DxuiHexView::Column::Hex);
+            at      = { byte.left + 1, byte.top + 1 };
+            address = pane->GetModel().GetAddressAt (at);
+            Assert::IsTrue (address.has_value(), L"a byte in the view");
+
+            window.GetMemoryGroup().AddWindowMenuItems (*pane, at, items);
+
+            auto  row = std::ranges::find (items, std::format (L"Find what wrote ${:04X}", *address), [] (const auto & item) { return item.first; });
+
+            Assert::IsTrue (row != items.end());
+            row->second();
+            Assert::AreEqual (std::format ("HISTORY FIND BACK WRITE ${:04X}", *address), host.lastEcho);
         }
     };
 }

@@ -39,11 +39,11 @@ public:
     TEST_METHOD (ARewoundUniDiskDoesNotWriteItsFile)     { CheckBehindLive (Disk::UniDisk); }
     TEST_METHOD (ARewoundWozDiskDoesNotWriteItsFile)     { CheckBehindLive (Disk::Woz);     }
 
-    TEST_METHOD (RunningOnFromThePastWritesTheScsiDisk)  { CheckRunOn (Disk::Scsi);    }
-    TEST_METHOD (RunningOnFromThePastWritesTheProFile)   { CheckRunOn (Disk::ProFile); }
-    TEST_METHOD (RunningOnFromThePastWritesTheSiderDisk) { CheckRunOn (Disk::Sider);   }
-    TEST_METHOD (RunningOnFromThePastWritesTheUniDisk)   { CheckRunOn (Disk::UniDisk); }
-    TEST_METHOD (RunningOnFromThePastWritesTheWozDisk)   { CheckRunOn (Disk::Woz);     }
+    TEST_METHOD (RunningOnFromThePastLeavesTheScsiDisk)  { CheckRunOn (Disk::Scsi);    }
+    TEST_METHOD (RunningOnFromThePastLeavesTheProFile)   { CheckRunOn (Disk::ProFile); }
+    TEST_METHOD (RunningOnFromThePastLeavesTheSiderDisk) { CheckRunOn (Disk::Sider);   }
+    TEST_METHOD (RunningOnFromThePastLeavesTheUniDisk)   { CheckRunOn (Disk::UniDisk); }
+    TEST_METHOD (RunningOnFromThePastLeavesTheWozDisk)   { CheckRunOn (Disk::Woz);     }
 
 
 private:
@@ -270,13 +270,14 @@ private:
     }
 
 
-    //  The disk from before the write is the live one, so the next flush
-    //  writes it.
+    //  The disk from before the write is the live one. The file has the write, so
+    //  no flush writes the disk over it.
     static void CheckRunOn (Disk disk)
     {
         FakeDiskFileIo     io;
         Session            session (disk, io);
         std::vector<Byte>  file;
+        std::string        newPath;
 
 
 
@@ -284,12 +285,14 @@ private:
         AssertSucceeded (session.controller->GetSeeker().OnMachineChanged(), L"OnMachineChanged");
         Assert::IsFalse (session.controller->GetSpan().IsInHistory());
 
-        session.Flush();
-        Assert::AreEqual (kOldMark, session.ReadFile(), L"the file has the disk the machine runs on with");
-
         file = io.files.at (kPath);
+        Assert::AreEqual (kOldMark, session.Read());
+        Assert::IsTrue   (session.GetDrive().IsInMemory());
+
         session.Write (kWriteMark);
-        session.Flush();
-        Assert::IsFalse (io.files.at (kPath) == file, L"a later write is saved");
+        AssertSucceeded  (session.GetDrive().Flush(), L"Flush");
+        AssertSucceeded  (session.GetDrive().SaveBesideFile (io, newPath), L"SaveBesideFile");
+        Assert::IsTrue   (io.files.at (kPath) == file, L"the file has the write");
+        Assert::IsTrue   (io.files.contains (newPath), L"the disk is in a new file");
     }
 };

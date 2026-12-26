@@ -1110,6 +1110,52 @@ public:
 
 
 
+    //  The disk is in the file the user picked, so the drive has that file, and
+    //  the sink that saves the machine's paths is called with it. A disk that
+    //  its format can't store is a WOZ.
+    TEST_METHOD (TheDriveHasTheFilePickedAtShutdown)
+    {
+        for (bool isWoz : { false, true })
+        {
+            SharedImageRig  rig;
+            std::string     expected = isWoz ? "C:\\elsewhere\\OnTheWayOut.woz" : "C:\\elsewhere\\OnTheWayOut.dsk";
+            std::string     moved;
+            HRESULT         hr       = S_OK;
+
+
+
+            if (isWoz)
+            {
+                MountWithUnstorableWrites (rig);
+            }
+            else
+            {
+                rig.WriteImage (kImagePath, 0x11);
+                AssertSucceeded (rig.store.Mount (kSlot, kDrive, kImagePath));
+                rig.store.GetImage (kSlot, kDrive)->GetTrackBitsForWrite (0)[0] = 0x7F;
+                rig.store.GetImage (kSlot, kDrive)->SetLoadedForTest (true, true);
+                rig.WriteImage (kImagePath, 0x33);
+            }
+
+            rig.store.SetBayMovedSink ([&moved] (int, int, const std::string & path) { moved = path; });
+            rig.refusePreserve = true;
+            rig.rescueChoice   = "C:\\elsewhere\\OnTheWayOut.dsk";
+
+            hr = rig.store.GetFlusher().FlushAllForShutdown();
+            IGNORE_RETURN_VALUE (hr, S_OK);
+
+            Assert::AreEqual ((size_t) 1, rig.files.count (expected), L"the disk is in the picked file");
+            Assert::AreEqual (expected, rig.store.GetSourcePath (kSlot, kDrive));
+            Assert::AreEqual (expected, moved, L"the next launch opens it");
+
+            //  The disk has nothing to save, so another flush writes nothing.
+            AssertSucceeded  (rig.store.GetFlusher().FlushAllForShutdown());
+            Assert::AreEqual (1, rig.rescuesAsked);
+        }
+    }
+
+
+
     //  AND DECLINING IS ALLOWED. What must not happen is being told the writes
     //  are safe in memory that is about to be released.
     TEST_METHOD (ADeclinedShutdownRescueLeavesNothingBehindToWrite)

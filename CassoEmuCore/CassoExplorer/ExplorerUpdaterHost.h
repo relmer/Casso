@@ -60,7 +60,7 @@ public:
     void                       RefreshUpdateStatus        () override {}
     HRESULT                    StartSharedCheckTimer      (UINT periodMs) override;
     void                       StopSharedCheckTimer       () override;
-    HRESULT                    PrepareForDeploy           () override;
+    HRESULT                    PrepareForDeploy           (UpdateFailure & outFailure) override;
     void                       ResumeAfterDeploy          () override {}
     void                       RequestClose               () override;
     std::vector<std::wstring>  GetRelaunchArguments       () override;

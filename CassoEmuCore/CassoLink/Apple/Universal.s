@@ -7,8 +7,8 @@
 ; 1 and 2; a Super Serial Card in any slot, by its firmware's Pascal 1.1
 ; signature and a 6551; an original Uthernet or a LANceGS in any other slot
 ; but a Disk II's, by its CS8900A's product ID or its LAN91C96's bank select
-; register; and an Uthernet II in any other, by its W5100 taking and
-; returning its address pointer.
+; register; and an Uthernet II in any other, by its W5100's mode register and
+; the reset value of its retry time register.
 ;
 ; The network shim is copied to $B000 for the first CS8900A or LAN91C96
 ; found, which it sets up, with an address from DHCP for an address of
@@ -16,8 +16,8 @@
 ; card through the shim, and broadcasts its announcement with the W5100's.
 ; A datagram from the PC starts the shim, which goes on with that PC.
 ;
-; Each 6551 is set to the shim's speed. The W5100 is given an address by
-; DHCP, or the header's when no DHCP reply comes, listens on the header's
+; Each 6551 is set to the shim's speed. The W5100 is given the header's
+; address, or one from DHCP for an address of 0.0.0.0, listens on the header's
 ; port, and broadcasts an announcement to UDP port 6510 about every two
 ; seconds: CASSOLINK, a version byte, its address, its port and its MAC
 ; address. Casso Explorer lists the Apple of each announcement.
@@ -41,6 +41,9 @@
 ; entries. Its start byte starts the 6551 shim with its slot, and the shim
 ; runs it through its firmware.
 ;
+; W5100Net.s is assembled after this source. It has the slot checks and the
+; W5100's code, which the virtual drives' installer has too.
+;
 ; NMOS 6502 code throughout.
 
 ACIMG    = $2E00                ; the 6551 shim, as built for SHIM
@@ -58,10 +61,7 @@ ZPCOPY   = $3800                ; the stage's, until a shim is chosen
 HCTL     = $02                  ; a shim's header: the 6551 control byte,
 HSPEED   = $06                  ; the speed's text, six characters,
 HDIAL    = $0C                  ; the dial command, or the W5100's network:
-NADDR    = HDIAL                ; address,
-NMASK    = HDIAL + 4            ; subnet mask,
-NGW      = HDIAL + 8            ; gateway,
-NMAC     = HDIAL + 12           ; MAC address,
+NADDR    = HDIAL                ; address, then subnet mask, gateway, MAC address
 NPORT    = HDIAL + 18           ; and port, high byte first;
 HZPSAVED = $34                  ; nonzero once the machine's state is saved,
 HRESET   = $35                  ; the reset vector and its check byte,
@@ -75,33 +75,9 @@ RDRF     = $08
 SCCBCMD  = $C038                ; a IIgs's 8530: channel B's command register,
 SCCBDATA = $C03A                ; and data register; channel A's are one higher
 
-WZMR     = $C084                ; the W5100, + slot * 16
-WZHI     = $C085
-WZLO     = $C086
-WZDATA   = $C087
-SKMR     = $00                  ; a socket's registers
-SKCR     = $01
-SKIR     = $02
-SKSR     = $03
-SKPORT   = $04
-SKDIPR   = $0C
-SKTXWR   = $24
-SKRXRSR  = $26
-SKRXRD   = $28
-CMOPEN   = $01
-CMLISTEN = $02
-CMCLOSE  = $10
-CMSEND   = $20
-CMRECV   = $40
-STLISTEN = $14
-STSYNRCV = $16
-STESTAB  = $17
-IRSENT   = $18                  ; SEND_OK or TIMEOUT
-ANNPORT  = 6510                 ; where the announcements go,
-ANNFROM  = 6511                 ; and the port they come from: in Casso, a
-                                ; port the guest opens is opened on the PC
-ANNWAIT  = $50                  ; wait loops between them, in 256s
-DHWAIT   = $A0                  ; polls for a DHCP reply, in 256s
+ANNWAIT  = $50                  ; wait loops between announcements, in 256s
+
+W5NET    = W5IMG+HDIAL          ; W5100Net.s's network block
 
 ptr      = $E0                  ; and $E1
 slotx    = $E2                  ; the W5100's slot * 16
@@ -351,11 +327,20 @@ padone: rts
 ; netshow: the network shim copied to $B000 for the card found, which it
 ; sets up, and the card's row, below the W5100's: UTHERNET or LANCEGS, its
 ; slot, and its address and port. A card with no address is not waited on.
+; The MAC address is salted first, in the W5100 shim's header, and copied to
+; the network shim's. With an Uthernet II too, w5up salts it again, so the two
+; cards have different ones.
 netshow: lda netslot
         bne nsshow
         rts
 nsshow: sta NETIMG+HSLOT
-        ldx #0
+        jsr macsalt
+        ldx #5
+nsmac:  lda W5NET+NTMAC,x
+        sta NETIMG+HDIAL+NTMAC,x
+        dex
+        bpl nsmac
+        inx                     ; X at 0
 nscopy:
 nssrc:  lda NETIMG,x
 nsdst:  sta NSHIM,x
@@ -406,49 +391,6 @@ ngzp:   lda ZPCOPY,x
         inx
         bne ngzp
         jmp NSHIM
-
-; isnet: the carry set for a LAN91C96 in scslot, by its bank select
-; register's high byte, $33, with A 2; or for a CS8900A, by its product ID
-; at PacketPage 0, $630E, with A 1. After a reset the PacketPage pointer is
-; at 0, read as $3000 on a CS8900A and as $0000 in AppleWin, so the ID is
-; read first with nothing written. Otherwise the pointer is written only once
-; its bits 14 to 12 read as 011, so a 6551 there, whose command and control
-; registers are at the same offsets, is left as it was.
-isnet:  lda scslot
-        asl a
-        asl a
-        asl a
-        asl a
-        tay
-        lda $C08F,y
-        cmp #$33
-        bne incs
-        lda #2
-        rts
-incs:   lda $C08C,y
-        cmp #$0E
-        bne inptr
-        lda $C08D,y
-        cmp #$63
-        beq incsok
-inptr:  lda $C08B,y
-        and #$70
-        cmp #$30
-        bne innone
-        lda #0
-        sta $C08A,y
-        sta $C08B,y
-        lda $C08C,y
-        cmp #$0E
-        bne innone
-        lda $C08D,y
-        cmp #$63
-        bne innone
-incsok: lda #1
-        sec
-        rts
-innone: clc
-        rts
 
 ; wait: until a byte arrives on a 6551, or the PC connects to the W5100. Any
 ; byte on a 6551 is the PC there: a pass of this loop is longer than a byte
@@ -710,87 +652,6 @@ isgs:   lda $FBB3
 isno:   sec
         rts
 
-yes:    sec
-        rts
-no:     clc
-        rts
-
-; ispas, isdisk and isw5100: the carry set when scslot has a card with the
-; Pascal 1.1 signature of a serial card's or a modem's class, a Disk II, or
-; a W5100.
-ispas:  jsr romptr
-        ldy #$05
-        lda (ptr),y
-        cmp #$38
-        bne no
-        ldy #$07
-        lda (ptr),y
-        cmp #$18
-        bne no
-        ldy #$0B
-        lda (ptr),y
-        cmp #$01
-        bne no
-        ldy #$0C                ; a serial card's or a modem's class
-        lda (ptr),y
-        and #$F0
-        cmp #$30
-        beq yes
-        cmp #$40
-        beq yes
-        bne no
-
-isdisk: jsr romptr
-        ldy #$01
-        lda (ptr),y
-        cmp #$20
-        bne no
-        ldy #$03
-        lda (ptr),y
-        cmp #$00
-        bne no
-        ldy #$05
-        lda (ptr),y
-        cmp #$03
-        bne no
-        beq yes
-
-isw5100: lda scslot
-        asl a
-        asl a
-        asl a
-        asl a
-        tax
-        lda WZMR,x              ; read first: a W5100's mode register has
-        and #$64                ; bits 6, 5 and 2 clear, and a card that is
-        bne no                  ; not one is not written to
-        lda #$03                ; indirect, with the pointer advancing
-        sta WZMR,x
-        lda #$55
-        sta WZHI,x
-        lda #$AA
-        sta WZLO,x
-        lda WZHI,x
-        cmp #$55
-        bne no
-        lda WZLO,x
-        cmp #$AA
-        bne no
-        lda #$2A
-        sta WZHI,x
-        lda #$55
-        sta WZLO,x
-        lda WZHI,x
-        cmp #$2A
-        bne w5no
-        lda WZLO,x
-        cmp #$55
-        bne w5no
-        sec
-        rts
-w5no:   clc                     ; no and yes are out of a branch's range
-        rts
-
 ; is6551: the carry set when the 6551 control register at Y, slot * 16,
 ; reads back two values written to it, as a 6551's does; it is then put back.
 ; A card with another serial chip, or none there, reads back something else.
@@ -884,580 +745,17 @@ prnext: cpx pasn
         bne prnext
 prdone: rts
 
-romptr: lda #0
-        sta ptr
-        lda scslot
-        ora #$C0
-        sta ptr+1
-        rts
-
-
-; macsalt: the header's MAC address made this Apple's: RNDL and RNDH, which
-; the monitor counts up while it waits for a key, and a 16-bit sum of
-; $4000-$BFFF, which differs between machines and power-ons, added into its
-; last three bytes. Copies of one disk on two Apples then have two
-; addresses. The first three bytes, with the locally administered bit, are
-; left as they are.
-macsalt: lda #0
-        sta tmolo
-        sta tmohi
-        sta ptr
-        lda #$40
-        sta ptr+1
-        ldy #0
-mssum:  lda (ptr),y
-        clc
-        adc tmolo
-        sta tmolo
-        bcc msnext
-        inc tmohi
-msnext: iny
-        bne mssum
-        inc ptr+1
-        lda ptr+1
-        cmp #$C0
-        bne mssum
-        clc
-        lda W5IMG+NMAC+3
-        adc $4E                 ; RNDL
-        sta W5IMG+NMAC+3
-        lda W5IMG+NMAC+4
-        adc $4F                 ; RNDH
-        sta W5IMG+NMAC+4
-        lda W5IMG+NMAC+5
-        adc tmolo
-        sta W5IMG+NMAC+5
-        lda W5IMG+NMAC+4
-        eor tmohi
-        sta W5IMG+NMAC+4
-        rts
-
-
-; w5up: the W5100 reset and set up: the header's MAC address, salted, 8 KB
-; of receive memory and 4 KB of transmit memory to socket 0 and 4 KB of
-; transmit memory to socket 1, an address from DHCP, socket 0 listening on
-; the header's port and socket 1 open for the announcements.
+; w5up: the W5100 set up, with the header's MAC address salted, the header's
+; address or one from DHCP when that is 0.0.0.0, socket 0 listening on the
+; header's port and socket 1 open for the announcements.
 w5up:   jsr macsalt
-        lda w5slot
-        asl a
-        asl a
-        asl a
-        asl a
-        sta slotx
-        ora #<WZDATA            ; each write of the data is absolute, as an
-        sta wzput+1             ; indexed store reads it first, which would
-        ldx slotx               ; advance the pointer
-        lda #$80
-        sta WZMR,x
-w5reset: lda WZMR,x
-        bmi w5reset
-        lda #$03
-        sta WZMR,x
-        lda #$00
-        ldy #$09                ; SHAR
-        jsr wzptr
-        ldx #0
-w5mac:  lda W5IMG+NMAC,x
-        jsr wzput
-        inx
-        cpx #6
-        bne w5mac
-        lda #$00
-        ldy #$1A                ; RMSR and TMSR
-        jsr wzptr
-        lda #$03
-        jsr wzput
-        lda #$0A
-        jsr wzput
+        jsr w5chip
+        jsr isaddr
+        bne w5upad
         jsr dhcp
-        lda #$00
-        ldy #$01                ; GAR, SUBR, SHAR and SIPR
-        jsr wzptr
-        ldx #0
-w5cfg:  ldy cfgtab,x
-        lda W5IMG+HDIAL,y
-        jsr wzput
-        inx
-        cpx #cfgend-cfgtab
-        bne w5cfg
+w5upad: jsr w5addr
         jsr w5listen
-
-        lda #$05                ; socket 1: UDP, to port 6510 everywhere
-        sta skpage
-        lda #CMCLOSE
-        jsr wzcmd
-        ldy #SKMR
-        jsr wzsock
-        lda #$02
-        jsr wzput
-        ldy #SKPORT
-        jsr wzsock
-        lda #>ANNFROM
-        jsr wzput
-        lda #<ANNFROM
-        jsr wzput
-        ldy #SKDIPR
-        jsr wzsock
-        jsr broadcast
-        lda #>ANNPORT
-        jsr wzput
-        lda #<ANNPORT
-        jsr wzput
-        lda #CMOPEN
-        jmp wzcmd
-
-; w5listen: socket 0 closed, opened for TCP on the header's port, and
-; listening.
-w5listen: lda #$04
-        sta skpage
-        lda #CMCLOSE
-        jsr wzcmd
-        ldy #SKMR
-        jsr wzsock
-        lda #$01
-        jsr wzput
-        ldy #SKPORT
-        jsr wzsock
-        lda W5IMG+NPORT
-        jsr wzput
-        lda W5IMG+NPORT+1
-        jsr wzput
-        lda #CMOPEN
-        jsr wzcmd
-        lda #CMLISTEN
-        jmp wzcmd
-
-; broadcast: 255.255.255.255 at the pointer.
-broadcast: lda #$FF
-        jsr wzput
-        jsr wzput
-        jsr wzput
-        jmp wzput
-
-; announce: CASSOLINK, the version, the address, the port and the MAC
-; address, from socket 1.
-announce: lda #$05
-        sta skpage
-        lda #$50
-        sta txbase
-        jsr txbegin
-        ldx #0
-antag:  lda anntag,x
-        jsr txbyte
-        inx
-        cpx #annend-anntag
-        bne antag
-        ldx #0
-anaddr: lda W5IMG+NADDR,x
-        jsr txbyte
-        inx
-        cpx #4
-        bne anaddr
-        lda W5IMG+NPORT
-        jsr txbyte
-        lda W5IMG+NPORT+1
-        jsr txbyte
-        ldx #0
-anmac:  lda W5IMG+NMAC,x
-        jsr txbyte
-        inx
-        cpx #6
-        bne anmac
-        jmp txsend
-
-
-; dhcp: DISCOVER, then for an OFFER, REQUEST, and for an ACK, the address,
-; mask and gateway into the W5100 shim's header; three times at most. With
-; no ACK the header's own address is used. Socket 0 sends from port 68 to
-; port 67 everywhere, and is closed after.
-dhcp:   ldx #3
-dhdef:  lda W5IMG+NMASK,x       ; the mask and gateway, for a reply with none
-        sta smask,x
-        lda W5IMG+NGW,x
-        sta sgw,x
-        dex
-        bpl dhdef
-        lda #$04
-        sta skpage
-        lda #$40
-        sta txbase
-        lda #CMCLOSE
-        jsr wzcmd
-        ldy #SKMR
-        jsr wzsock
-        lda #$02                ; UDP
-        jsr wzput
-        ldy #SKPORT
-        jsr wzsock
-        lda #0
-        jsr wzput
-        lda #68
-        jsr wzput
-        ldy #SKDIPR
-        jsr wzsock
-        jsr broadcast
-        lda #0
-        jsr wzput
-        lda #67
-        jsr wzput
-        lda #CMOPEN
-        jsr wzcmd
-        lda #3
-        sta tries
-dhtry:  lda #1                  ; DISCOVER
-        sta dhtype
-        jsr dhsend
-        jsr dhrecv
-        bcs dhagain
-        lda msgtype
-        cmp #2                  ; OFFER
-        bne dhagain
-        lda #3                  ; REQUEST
-        sta dhtype
-        jsr dhsend
-        jsr dhrecv
-        bcs dhagain
-        lda msgtype
-        cmp #5                  ; ACK
-        bne dhagain
-        ldx #3
-dhkeep: lda yip,x
-        sta W5IMG+NADDR,x
-        lda smask,x
-        sta W5IMG+NMASK,x
-        lda sgw,x
-        sta W5IMG+NGW,x
-        dex
-        bpl dhkeep
-        bmi dhclose
-dhagain: dec tries
-        bne dhtry
-dhclose: lda #CMCLOSE
-        jmp wzcmd
-
-; dhsend: a DHCP message of type dhtype, broadcast. The transaction ID is
-; the MAC address's last four bytes, and a REQUEST has options 50 and 54,
-; the offered address and the server that offered it. Padded to 300 bytes or
-; more.
-dhsend: jsr txbegin
-        ldx #0
-dsfix:  lda dhhead,x            ; op, htype, hlen, hops
-        jsr txbyte
-        inx
-        cpx #4
-        bne dsfix
-        ldx #0
-dsxid:  lda W5IMG+NMAC+2,x
-        jsr txbyte
-        inx
-        cpx #4
-        bne dsxid
-        lda #0                  ; secs
-        jsr txbyte
-        jsr txbyte
-        lda #$80                ; flags: reply by broadcast
-        jsr txbyte
-        lda #1+16               ; the flags' low byte and the four addresses
-        jsr zeros
-        ldx #0
-dsmac:  lda W5IMG+NMAC,x
-        jsr txbyte
-        inx
-        cpx #6
-        bne dsmac
-        lda #10+64+128          ; the rest of chaddr, sname and file
-        jsr zeros
-        ldx #0
-dsopt:  lda dhopts,x            ; the magic cookie, then option 53
-        jsr txbyte
-        inx
-        cpx #dhoptend-dhopts
-        bne dsopt
-        lda dhtype
-        jsr txbyte
-        cmp #3
-        bne dsparm
-        lda #50                 ; option 50, Requested IP Address
-        jsr txbyte
-        lda #4
-        jsr txbyte
-        ldx #0
-dsreq:  lda yip,x
-        jsr txbyte
-        inx
-        cpx #4
-        bne dsreq
-        lda #54                 ; option 54, Server Identifier
-        jsr txbyte
-        lda #4
-        jsr txbyte
-        ldx #0
-dssrv:  lda ssrv,x
-        jsr txbyte
-        inx
-        cpx #4
-        bne dssrv
-dsparm: ldx #0
-dspl:   lda dhparm,x            ; option 55, mask and router, then the end
-        jsr txbyte
-        inx
-        cpx #dhparmend-dhparm
-        bne dspl
-        lda #52
-        jsr zeros
-        jmp txsend
-
-; zeros: A zero bytes into the transmit memory.
-zeros:  sta count
-zrloop: lda #0
-        jsr txbyte
-        dec count
-        bne zrloop
-        rts
-
-; dhrecv: the next DHCP reply to this Apple, within about three seconds: a
-; reply whose transaction ID is this Apple's. Its type in msgtype, its
-; address in yip and its mask, router and server, when it has them. The
-; carry is set when none comes; other datagrams are dropped.
-dhrecv: lda #0
-        sta tmolo
-        sta tmohi
-drwait: ldy #SKRXRSR
-        jsr wzsock
-        jsr wzget
-        sta remhi
-        jsr wzget
-        ora remhi
-        bne drgot
-        inc tmolo
-        bne drwait
-        inc tmohi
-        lda tmohi
-        cmp #DHWAIT
-        bne drwait
-        sec
-        rts
-drgot:  ldy #SKRXRD
-        jsr wzsock
-        jsr wzget
-        sta offhi
-        jsr wzget
-        sta offlo
-        lda #0
-        sta good
-        sta msgtype
-        ldx #6                  ; the sender's address and port
-        jsr rxskip
-        jsr rxbyte              ; the datagram's size
-        sta remhi
-        jsr rxbyte
-        sta remlo
-        jsr rxdata              ; op: a reply
-        cmp #2
-        bne drdone
-        ldx #3
-        jsr rxdskip
-        ldx #0
-drxid:  jsr rxdata
-        cmp W5IMG+NMAC+2,x
-        bne drdone
-        inx
-        cpx #4
-        bne drxid
-        ldx #8                  ; secs, flags and ciaddr
-        jsr rxdskip
-        ldx #0
-dryip:  jsr rxdata
-        sta yip,x
-        inx
-        cpx #4
-        bne dryip
-        ldx #4+4+16+64          ; siaddr, giaddr, chaddr and sname
-        jsr rxdskip
-        ldx #128+4              ; file and the magic cookie
-        jsr rxdskip
-        inc good
-dropt:  lda remlo
-        ora remhi
-        beq drdone
-        jsr rxdata
-        sta optcode
-        cmp #255
-        beq drdone
-        cmp #0
-        beq dropt
-        jsr rxdata
-        sta optlen
-        ldx #0
-drodata: cpx optlen
-        beq dropt
-        jsr rxdata
-        ldy optcode
-        cpy #53
-        bne drmask
-        sta msgtype
-drmask: cpy #1
-        bne drgw
-        cpx #4
-        bcs drnext
-        sta smask,x
-drgw:   cpy #3
-        bne drsrv
-        cpx #4
-        bcs drnext
-        sta sgw,x
-drsrv:  cpy #54
-        bne drnext
-        cpx #4
-        bcs drnext
-        sta ssrv,x
-drnext: inx
-        bne drodata
-
-; drdone: the datagram given back to the chip, whatever of it was not read
-; skipped.
-drdone: clc
-        lda offlo
-        adc remlo
-        sta offlo
-        lda offhi
-        adc remhi
-        sta offhi
-        ldy #SKRXRD
-        jsr wzsock
-        lda offhi
-        jsr wzput
-        lda offlo
-        jsr wzput
-        lda #CMRECV
-        jsr wzcmd
-        lda good
-        bne drgood
-        jmp drwait
-drgood: clc
-        rts
-
-; rxskip and rxdskip: X bytes read and dropped, the second counting them
-; against the datagram's size. X is 0 after.
-rxskip: jsr rxbyte
-        dex
-        bne rxskip
-        rts
-
-rxdskip: jsr rxdata
-        dex
-        bne rxdskip
-        rts
-
-; rxdata: rxbyte, counted against the datagram's size.
-rxdata: jsr rxbyte
-        pha
-        lda remlo
-        bne rxdcount
-        dec remhi
-rxdcount: dec remlo
-        pla
-        rts
-
-; rxbyte: the byte at offlo and offhi in socket 0's receive memory, at
-; $6000 + (offset & $1FFF), and the offset advanced. X and Y are restored.
-rxbyte: stx savx
-        sty savy
-        lda offhi
-        and #$1F
-        ora #$60
-        ldy offlo
-        jsr wzptr
-        jsr wzget
-        inc offlo
-        bne rxbdone
-        inc offhi
-rxbdone: ldx savx
-        ldy savy
-        rts
-
-; txbegin: offlo and offhi set to the socket's Sn_TX_WR.
-txbegin: ldy #SKTXWR
-        jsr wzsock
-        jsr wzget
-        sta offhi
-        jsr wzget
-        sta offlo
-        rts
-
-; txbyte: A into the socket's transmit memory at txbase * 256 +
-; (offset & $0FFF), and the offset advanced. X and Y are restored.
-txbyte: stx savx
-        sty savy
-        pha
-        lda offhi
-        and #$0F
-        ora txbase
-        ldy offlo
-        jsr wzptr
-        pla
-        pha
-        jsr wzput
-        inc offlo
-        bne txbdone
-        inc offhi
-txbdone: pla
-        ldx savx
-        ldy savy
-        rts
-
-; txsend: Sn_TX_WR at the offset, SEND, and the wait until the chip has sent
-; it or given up.
-txsend: ldy #SKTXWR
-        jsr wzsock
-        lda offhi
-        jsr wzput
-        lda offlo
-        jsr wzput
-        lda #CMSEND
-        jsr wzcmd
-tswait: ldy #SKIR
-        jsr wzsock
-        jsr wzget
-        and #IRSENT
-        beq tswait
-        ldy #SKIR
-        jsr wzsock
-        lda #IRSENT
-        jmp wzput
-
-; wzcmd: the command in A to the socket, and the wait until the chip takes
-; it.
-wzcmd:  pha
-        ldy #SKCR
-        jsr wzsock
-        pla
-        jsr wzput
-wcwait: ldy #SKCR
-        jsr wzsock
-        jsr wzget
-        bne wcwait
-        rts
-
-; wzsock: the pointer at the socket's register Y.
-wzsock: lda skpage
-
-; wzptr: the pointer at A (high) and Y (low). X is slotx.
-wzptr:  ldx slotx
-        sta WZHI,x
-        tya
-        sta WZLO,x
-        rts
-
-; wzget: the byte at the pointer, which then advances. X is slotx.
-wzget:  ldx slotx
-        lda WZDATA,x
-        rts
-
-; wzput: A at the pointer, which then advances; w5up sets the address.
-wzput:  sta WZDATA
-        rts
-
+        jmp w5open
 
 ; home: the text page's rows cleared and the title drawn. The 8 bytes after
 ; each 120 are the screen holes, where the firmware stores a serial port's
@@ -1581,21 +879,6 @@ pptabhi: .byte >1, >10, >100, >1000, >10000
 rowtablo: .byte <$0600, <$0680, <$0700, <$0780, <$0428, <$04A8, <$0528, <$05A8
 rowtabhi: .byte >$0600, >$0680, >$0700, >$0780, >$0428, >$04A8, >$0528, >$05A8
 
-; The W5100 shim's network, in the order of the chip's registers from
-; $0001: GAR, SUBR, SHAR and SIPR.
-cfgtab: .byte 8, 9, 10, 11, 4, 5, 6, 7, 12, 13, 14, 15, 16, 17, 0, 1, 2, 3
-cfgend:
-
-dhhead: .byte 1, 1, 6, 0
-dhopts: .byte $63, $82, $53, $63, 53, 1
-dhoptend:
-dhparm: .byte 55, 2, 1, 3, 255
-dhparmend:
-
-anntag: .text "CASSOLINK"
-        .byte 1
-annend:
-
 msgs:
 title:  .text "CASSOLINK LOADER V1."  ; the loader's version, 1 and the shim's
         .byte $30 + SHIMVER / 10, $30 + SHIMVER - SHIMVER / 10 * 10
@@ -1644,7 +927,3 @@ passlots: .ds 2                 ; their slots
 pentries: .ds 8                 ; their init, read, write and status offsets
 pidx:   .byte 0                 ; the one a firmware call is for
 pfn:    .byte 0                 ; pcall: the entry, 0 to 3
-yip:    .ds 4                   ; the address offered
-smask:  .ds 4                   ; its mask
-sgw:    .ds 4                   ; its router
-ssrv:   .ds 4                   ; the server that offered it

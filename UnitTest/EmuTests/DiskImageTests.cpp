@@ -371,4 +371,36 @@ public:
         Assert::AreEqual (slot, img.ResolveQuarterTrack (142));
         Assert::AreEqual (-1,   img.ResolveQuarterTrack (144), L"track 36 has no data");
     }
+
+
+    //  An image with every slot in use, where quarter tracks 8 and 12 share one
+    //  and slot 12 is free. The data at 8 is the same after a write at 12.
+    TEST_METHOD (AWriteToASharedSlotOfAFullImage_GetsTheFreeSlot)
+    {
+        DiskImage  img;
+        int        slot = 0;
+        int        qt   = 0;
+
+
+
+        img.ClearQuarterTrackMap();
+        img.EnsureTrackSlots (DiskImage::kQuarterTrackCount);
+
+        for (qt = 0; qt < DiskImage::kQuarterTrackCount; qt++)
+        {
+            img.ResizeTrack         (qt, 64);
+            img.SetQuarterTrackSlot (qt, qt == 12 ? 8 : qt);
+        }
+
+        img.WriteBit (8, 0, 1);
+
+        slot = img.PrepareQuarterTrackWrite (12, 64);
+        img.WriteBit (slot, 0, 0);
+
+        Assert::AreEqual (12, slot);
+        Assert::AreEqual (12, img.ResolveQuarterTrack (12));
+        Assert::AreEqual (8,  img.ResolveQuarterTrack (8));
+        Assert::AreEqual ((uint8_t) 1, img.ReadBit (8, 0), L"the data at 8");
+        Assert::AreEqual (DiskImage::kQuarterTrackCount, img.GetTrackCount());
+    }
 };

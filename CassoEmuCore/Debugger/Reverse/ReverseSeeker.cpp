@@ -11,6 +11,7 @@
 #include "Debugger/Reverse/Replayer.h"
 #include "Debugger/Reverse/ReplayStepTable.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/HistoryEnd.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "Shell/MachineHost.h"
 
@@ -523,6 +524,7 @@ HRESULT ReverseSeeker::CutAfter (
 {
     HRESULT       hr         = S_OK;
     bool          isAnyMoved = false;
+    bool          isReplug   = false;
     KeyframeInfo  info       = m_keyframes.GetArena().GetInfo (good);
 
 
@@ -538,11 +540,11 @@ HRESULT ReverseSeeker::CutAfter (
     hr = m_keyframes.DropAfterPosition (info.position);
     CHR (hr);
 
-    m_machine.GetHostInput().ResyncConnections (info.journalIndex);
+    isReplug = m_machine.GetHostInput().ResyncConnections (info.journalIndex);
     m_machine.GetHostInput().GetJournal().Truncate (info.journalIndex);
 
     m_machine.GetDiskStore().SetFlushHold (false);
-    isAnyMoved = m_machine.GetStorage().LeaveNewerFiles();
+    isAnyMoved = m_machine.GetStorage().LeaveNewerFiles (HistoryEnd::NotReplayed);
 
     BecomeLive();
 
@@ -550,9 +552,9 @@ HRESULT ReverseSeeker::CutAfter (
     //  and not after the guest's next write.
     m_machine.GetDiskStore().GetFlusher().SaveAllUnlessHeld();
 
-    //  The drives changed outside the inputs, so history takes a boundary
-    //  keyframe.
-    if (isAnyMoved)
+    //  The drives or the connectors changed outside the inputs, so history
+    //  takes a boundary keyframe.
+    if (isAnyMoved || isReplug)
     {
         m_machine.GetDiskStore().NotifyMediaChanged();
     }
@@ -582,18 +584,20 @@ Error:
 //  back in step with it ahead of the keyframe and before the journal's later
 //  entries move into the branch, since the journal has what the host sent
 //  after the point: one that matches the restored state stays open, and what
-//  it sent after the point goes to the guest again. Live, history is dropped
-//  by position: a power cycle restarts the cycle counter, and every keyframe
-//  from before it would look newer than the machine.
+//  it sent after the point goes to the guest again. A disk that is older than
+//  its file doesn't go over it. Live, history is dropped by position: a power
+//  cycle restarts the cycle counter, and every keyframe from before it would
+//  look newer than the machine.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT ReverseSeeker::OnMachineChanged()
 {
-    HRESULT   hr       = S_OK;
-    EmuCpu  * cpu      = m_machine.GetCpu();
-    uint64_t  position = m_machine.GetRunner().GetPosition();
-    bool      isCut    = m_span.IsRecording() && !m_span.IsLive();
+    HRESULT   hr          = S_OK;
+    EmuCpu  * cpu         = m_machine.GetCpu();
+    uint64_t  position    = m_machine.GetRunner().GetPosition();
+    bool      isCut       = m_span.IsRecording() && !m_span.IsLive();
+    bool      isReplacing = m_machine.GetStorage().IsReplacingImages();
 
 
 
@@ -607,10 +611,22 @@ HRESULT ReverseSeeker::OnMachineChanged()
         hr = m_keyframes.CheckFork (position);
         CHR (hr);
 
-        m_machine.GetHostInput().ResyncConnections (m_replayer.GetJournalCursor());
+        (void) m_machine.GetHostInput().ResyncConnections (m_replayer.GetJournalCursor());
 
         hr = m_keyframes.Fork (position, cpu->GetHistoryCycles(), m_machine.GetHostInput().GetJournal(), m_replayer.GetJournalCursor());
         CHR (hr);
+
+        //  A media change found while a disk is saved here isn't a second fork.
+        //  The boundary keyframe below has it. The disks are compared with
+        //  those at live before the fork changes the hard disks' contents ids.
+        //  A state load replaces these disks, so no file is written for them.
+        m_machine.GetDiskStore().SetReplaying (true);
+        m_machine.GetDiskStore().SetFlushHold (false);
+
+        if (!isReplacing)
+        {
+            (void) m_machine.GetStorage().LeaveNewerFiles (HistoryEnd::Discarded);
+        }
 
         m_machine.GetStorage().ForkImageHistory();
     }
@@ -626,9 +642,10 @@ HRESULT ReverseSeeker::OnMachineChanged()
 
     BecomeLive();
 
-    if (isCut)
+    //  As CutAfter does.
+    if (isCut && !isReplacing)
     {
-        m_machine.GetStorage().ReportWritesCut();
+        m_machine.GetDiskStore().GetFlusher().SaveAllUnlessHeld();
     }
 
     hr = m_capturer.CaptureBoundary();
@@ -749,31 +766,89 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ReverseSeeker::LeaveLive
+//  ReverseSeeker::SaveLiveEnd
 //
-//  Notes where history ends before the machine moves into it. The disks are
-//  saved first, once, so their files have the guest's newest writes while the
-//  machine is behind live. A media change in those saves is an edit, which is
-//  why they come ahead of it, and a copy they write of a disk is reported once
-//  the machine is live. A debugger edit made live is stored first, so going
-//  back and then forward again comes back to the edited machine. A keyframe is
-//  taken at the end, unless the newest one is there: Go live and a switch back
-//  to this branch load it, and a replay up to live is checked against it. From
-//  here the history recorder is called at every instruction start, which is
-//  how a machine run from the past without a seek is noticed.
+//  The machine is live, and is about to move into history or to a branch. The
+//  disks are saved first, once, so their files have the guest's newest writes
+//  while the machine is behind live. A media change in those saves is an edit,
+//  which is why they come ahead of it. A debugger edit made live is stored
+//  first, so going back and then forward again comes back to the edited
+//  machine. A keyframe is taken at the end, unless the newest one is there: Go
+//  live and a switch back to this branch load it, and a replay up to live is
+//  checked against it. The hard disks and 3.5-inch disks are saved after it,
+//  since the save takes a 3.5-inch disk's written tracks out of the drive's
+//  state, and a replay doesn't.
 //
-//  The keyframe is packed before the machine goes back. If the packing fails,
-//  the machine stays live, and the next command captures the keyframe again,
-//  as a boundary if it was one. Without it, a return to live could load a
-//  disk older than its file.
+//  The keyframe is packed before the machine moves. If the packing fails, the
+//  machine stays live, and the next command captures the keyframe again, as a
+//  boundary if it was one. Without it, a return to live could load a disk
+//  older than its file.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
+HRESULT ReverseSeeker::SaveLiveEnd()
+{
+    HRESULT  hr       = S_OK;
+    bool     isEdited = false;
+
+
+
+    m_machine.GetDiskStore().GetFlusher().SaveBeforeHistory();
+    isEdited = m_span.TakeEdit();
+
+    if (isEdited)
+    {
+        hr = OnMachineChanged();
+        CHR (hr);
+    }
+
+    hr = CaptureLiveEnd();
+    CHR (hr);
+
+    m_machine.GetStorage().FlushBeforeHistory();
+
+    //  A disk saved to a new file is a media change.
+    if (m_span.TakeEdit())
+    {
+        isEdited = true;
+
+        hr = OnMachineChanged();
+        CHR (hr);
+
+        hr = CaptureLiveEnd();
+        CHR (hr);
+    }
+
+    hr = m_keyframes.WaitForPending();
+    CHR (hr);
+
+Error:
+    if (FAILED (hr) && isEdited)
+    {
+        m_span.MarkEdit();
+    }
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReverseSeeker::LeaveLive
+//
+//  Notes where history ends before the machine moves into it, once the live end
+//  is saved. A copy that the save writes of a disk is reported once the machine
+//  is live. From here the history recorder is called at every instruction
+//  start, which is how a machine run from the past without a seek is noticed.
+//
+////////////////////////////////////////////////////////////////////////////////
 HRESULT ReverseSeeker::LeaveLive()
 {
     HRESULT             hr       = S_OK;
     uint64_t            position = m_machine.GetRunner().GetPosition();
-    bool                isEdited = false;
     bool                isLeft   = false;
     DiskFlusher       & flusher  = m_machine.GetDiskStore().GetFlusher();
     CopyReportDeferral  reports  (flusher);
@@ -782,30 +857,7 @@ HRESULT ReverseSeeker::LeaveLive()
 
     if (m_span.IsLive())
     {
-        flusher.SaveBeforeHistory();
-        isEdited = m_span.TakeEdit();
-    }
-
-    if (isEdited)
-    {
-        hr = OnMachineChanged();
-        CHR (hr);
-    }
-
-    if (m_span.IsLive())
-    {
-        m_machine.GetStorage().FlushBeforeHistory();
-
-        hr = CaptureLiveEnd();
-        CHR (hr);
-
-        hr = m_keyframes.WaitForPending();
-
-        if (FAILED (hr) && isEdited)
-        {
-            m_span.MarkEdit();
-        }
-
+        hr = SaveLiveEnd();
         CHR (hr);
     }
 
@@ -877,13 +929,13 @@ Error:
 //  ReverseSeeker::SwitchBranch
 //
 //  The branch of history becomes the active path, and the machine loads its
-//  live end, exactly as it was there, and is live. Live, the disks are
-//  saved and the live end is captured first as in LeaveLive, with a pending
-//  edit and a pause gap, so a switch back loads it too. The save writes a
-//  disk that the branch switched to doesn't have. The host connections are
-//  brought in step with the loaded live end, since they are those of the path
-//  left. A switch to a branch dropped since its row was drawn, or dropped to
-//  make room for the live end's keyframe, does nothing.
+//  live end, exactly as it was there, and is live. Live, the disks and the
+//  live end are saved first, with a pending edit and a pause gap, so a switch
+//  back loads it too. The save writes a disk that the branch switched to
+//  doesn't have. The host connections are brought in step with the loaded live
+//  end, since they are those of the path left. A switch to a branch dropped
+//  since its row was drawn, or dropped to make room for the live end's
+//  keyframe, does nothing.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -907,20 +959,7 @@ HRESULT ReverseSeeker::SwitchBranch (
 
     if (m_span.IsLive())
     {
-        flusher.SaveBeforeHistory();
-    }
-
-    if (m_span.IsLive() && m_span.TakeEdit())
-    {
-        hr = OnMachineChanged();
-        CHR (hr);
-    }
-
-    if (m_span.IsLive())
-    {
-        m_machine.GetStorage().FlushBeforeHistory();
-
-        hr = CaptureLiveEnd();
+        hr = SaveLiveEnd();
         CHR (hr);
     }
 
@@ -932,7 +971,7 @@ HRESULT ReverseSeeker::SwitchBranch (
     hr = m_replayer.RestoreKeyframe (m_keyframes.GetArena().GetCount() - 1);
     CHR (hr);
 
-    m_machine.GetHostInput().ResyncConnections (m_machine.GetHostInput().GetJournal().GetEndIndex());
+    (void) m_machine.GetHostInput().ResyncConnections (m_machine.GetHostInput().GetJournal().GetEndIndex());
 
     BecomeLive();
 

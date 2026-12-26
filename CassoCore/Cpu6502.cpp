@@ -40,11 +40,13 @@ HRESULT Cpu6502::Reset()
 
     Cpu::Reset();
 
-    m_irqLine     = false;
-    m_nmiLine     = false;
-    m_nmiPending  = false;
-    m_totalCycles = 0;
-    m_busCycle    = 0;
+    m_irqLine         = false;
+    m_nmiLine         = false;
+    m_nmiPending      = false;
+    m_totalCycles     = 0;
+    m_busCycle        = 0;
+    m_irqPollCycle    = 0;
+    m_irqReleaseCycle = kNoIrqRelease;
 
     return hr;
 }
@@ -93,26 +95,20 @@ HRESULT Cpu6502::Step (uint32_t & outCycles)
 //
 //  UpdateBusCycle
 //
-//  Refreshes the sub-instruction bus-cycle estimate to the current memory
-//  access. A 6502 read/write to the operand address lands on the final
-//  cycle of the instruction, so the access cycle is the start-of-instruction
-//  cumulative count plus (m_lastCycles - 1). During StepOne m_totalCycles
-//  still holds the start-of-instruction value -- it is only rolled forward
-//  after the instruction retires -- so it serves as that base regardless of
-//  whether the host drives the CPU via Step or StepOne + AddCycles.
-//  Disk2Controller samples this (via GetBusCyclePtr) at each $C0Ex access,
-//  giving rotational position current to the access rather than quantized to
-//  the instruction boundary.
+//  Sets m_busCycle to the cycle of the memory access in progress. During an
+//  instruction m_totalCycles is the count at its start, whether the host drives
+//  the CPU by Step or by StepOne + AddCycles, because it is only rolled forward
+//  after the instruction retires. Cpu::m_accessCycle is the access's cycle
+//  within the instruction.
+//
+//  Devices sample this through GetBusCyclePtr, so a disk controller's rotational
+//  position or a VIA timer's count is current to the access.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Cpu6502::UpdateBusCycle()
 {
-    uint64_t  offset = (m_lastCycles > 0) ? static_cast<uint64_t> (m_lastCycles - 1) : 0;
-
-
-
-    m_busCycle = m_totalCycles + offset;
+    m_busCycle = m_totalCycles + m_accessCycle;
 }
 
 
@@ -128,13 +124,25 @@ void Cpu6502::UpdateBusCycle()
 //  false->true transition latches m_nmiPending; the dispatch is consumed
 //  by the next Step.
 //
+//  An IRQ asserted here has no known cycle, so the next poll can take it. An
+//  IRQ released here is not taken, whatever the poll would have sampled.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void Cpu6502::SetInterruptLine (CpuInterruptKind kind, bool asserted)
 {
     if (kind == CpuInterruptKind::kMaskable)
     {
-        m_irqLine = asserted;
+        if (asserted != m_irqLine)
+        {
+            m_irqLine      = asserted;
+            m_irqPollCycle = 0;
+
+            if (!asserted)
+            {
+                m_irqReleaseCycle = kNoIrqRelease;
+            }
+        }
     }
     else
     {
@@ -144,6 +152,71 @@ void Cpu6502::SetInterruptLine (CpuInterruptKind kind, bool asserted)
         }
 
         m_nmiLine = asserted;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AssertInterruptLineAt
+//
+//  Asserts IRQ on `cycle`, the total cycle count at which the line goes low.
+//  If the line is already asserted, the earlier of the two cycles applies:
+//  devices are ticked one after another at the end of an instruction, so their
+//  assertions within it can arrive out of order.
+//
+//  The cycle of an NMI is not modeled.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Cpu6502::AssertInterruptLineAt (CpuInterruptKind kind, uint64_t cycle)
+{
+    uint64_t  pollCycle = cycle + kIrqPollCycles;
+
+
+
+    if (kind != CpuInterruptKind::kMaskable)
+    {
+        SetInterruptLine (kind, true);
+    }
+    else if (!m_irqLine || pollCycle < m_irqPollCycle)
+    {
+        m_irqLine      = true;
+        m_irqPollCycle = pollCycle;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReleaseInterruptLineAt
+//
+//  Releases IRQ on `cycle`, the total cycle count at which the line goes high.
+//  The poll after the current instruction takes the interrupt if the line was
+//  low when the CPU sampled it; see IsIrqPollDue. A later assertion is polled
+//  separately. Only the last release has a cycle.
+//
+//  The cycle of an NMI is not modeled.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Cpu6502::ReleaseInterruptLineAt (CpuInterruptKind kind, uint64_t cycle)
+{
+    if (kind != CpuInterruptKind::kMaskable)
+    {
+        SetInterruptLine (kind, false);
+    }
+    else if (m_irqLine)
+    {
+        m_irqLine           = false;
+        m_releasedPollCycle = m_irqPollCycle;
+        m_irqReleaseCycle   = cycle;
     }
 }
 
@@ -191,6 +264,9 @@ void Cpu6502::SetRegisters (const Cpu6502Registers & regs)
     Y             = regs.y;
     SP            = regs.sp;
     status.status = regs.p;
+
+    m_isIrqMaskLatched  = false;
+    m_isIrqSampledEarly = false;
 }
 
 
@@ -203,7 +279,10 @@ void Cpu6502::SetRegisters (const Cpu6502Registers & regs)
 //
 //  Checked at the instruction-loop boundary in Step. NMI edge takes
 //  priority and is dispatched regardless of the I flag; IRQ is dispatched
-//  only when (P & I) == 0. On dispatch, both consume 7 cycles.
+//  only when (P & I) == 0, where I is the flag from before the last
+//  instruction if that was CLI, SEI or PLP, and only when the line was low on
+//  the second-to-last cycle of that instruction. On dispatch, both consume 7
+//  cycles.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -251,8 +330,7 @@ void Cpu6502::DispatchVector (Word vector, bool fromBrk)
 
 
 
-    PushByte (static_cast<Byte> ((PC >> 8) & 0xFF));
-    PushByte (static_cast<Byte> (PC & 0xFF));
+    PushWord (PC, kPushCycle);
 
     pStatus  = status.status;
     pStatus |= kStatusAlwaysOneBit;
@@ -266,9 +344,9 @@ void Cpu6502::DispatchVector (Word vector, bool fromBrk)
         pStatus &= static_cast<Byte> (~kStatusBreakBit);
     }
 
-    PushByte (pStatus);
+    PushByte (pStatus, kPushCycle + 2);
 
     status.flags.interruptDisable = 1;
 
-    PC = ReadWord (vector);
+    PC = ReadWord (vector, kVectorCycle);
 }
