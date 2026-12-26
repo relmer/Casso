@@ -65,19 +65,41 @@ void CommGraph::BuildSerial (
 
         if (event.kind == IoEventKind::SerialSent)
         {
-            AddBits (outLanes[kTxd], event.value, event.control, event.command, event.cycle, first, last);
+            AddBits (outLanes[kTxd], event, event.cycle, first, last);
         }
         else if (event.kind == IoEventKind::SerialReceived)
         {
             bits   = SerialWaveform::GetCharacterBits (event.control, event.command);
-            perBit = (double) kCpuClockHz / Acia6551::GetBaudRate (event.control & Acia6551::kControlBaudMask);
+            perBit = GetBitCycles (event);
             length = (uint64_t) std::llround (bits * perBit);
 
-            AddBits (outLanes[kRxd], event.value, event.control, event.command, (event.cycle > length) ? event.cycle - length : 0, first, last);
+            AddBits (outLanes[kRxd], event, (event.cycle > length) ? event.cycle - length : 0, first, last);
         }
     }
 
     AddLineLevels (outLanes, changes, initial.value_or (0), first, last);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommGraph::GetBitCycles
+//
+//  One bit's length, from the event's rate, or from the 6551 control register
+//  in an event that has no rate.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+double CommGraph::GetBitCycles (const IoEvent & event)
+{
+    double  baud = (event.baud != 0) ? (double) event.baud : Acia6551::GetBaudRate (event.control & Acia6551::kControlBaudMask);
+
+
+
+    return (double) kCpuClockHz / baud;
 }
 
 
@@ -93,19 +115,17 @@ void CommGraph::BuildSerial (
 ////////////////////////////////////////////////////////////////////////////////
 
 void CommGraph::AddBits (
-    CommLane  & lane,
-    Byte        value,
-    Byte        control,
-    Byte        command,
-    uint64_t    start,
-    uint64_t    first,
-    uint64_t    last)
+    CommLane       & lane,
+    const IoEvent  & event,
+    uint64_t         start,
+    uint64_t         first,
+    uint64_t         last)
 {
     std::vector<SerialBit>  bits;
-    double                  perBit = (double) kCpuClockHz / Acia6551::GetBaudRate (control & Acia6551::kControlBaudMask);
+    double                  perBit = GetBitCycles (event);
     uint64_t                from   = 0;
     uint64_t                to     = 0;
-    uint64_t                length = (uint64_t) std::llround (SerialWaveform::GetCharacterBits (control, command) * perBit);
+    uint64_t                length = (uint64_t) std::llround (SerialWaveform::GetCharacterBits (event.control, event.command) * perBit);
     std::wstring            what;
 
 
@@ -117,7 +137,7 @@ void CommGraph::AddBits (
         return;
     }
 
-    SerialWaveform::LayOut (value, control, command, bits);
+    SerialWaveform::LayOut (event.value, event.control, event.command, bits);
 
     for (const SerialBit & bit : bits)
     {
@@ -137,7 +157,7 @@ void CommGraph::AddBits (
         case SerialBit::Kind::Stop:   what = L"stop bit";                             break;
         }
 
-        lane.segments.push_back ({ from, to, bit.isMark ? 1 : 0, std::format (L"{}, {} of ${:02X}", bit.isMark ? L"mark" : L"space", what, value) });
+        lane.segments.push_back ({ from, to, bit.isMark ? 1 : 0, std::format (L"{}, {} of ${:02X}", bit.isMark ? L"mark" : L"space", what, event.value) });
     }
 }
 

@@ -958,6 +958,7 @@
     <ClCompile Include="EmuTests\CpuCommandDispatcherTests.cpp" />
     <ClCompile Include="EmuTests\GuestSession.cpp" />
     <ClCompile Include="EmuTests\Acia6551Tests.cpp" />
+    <ClCompile Include="EmuTests\Scc8530Tests.cpp" />
     <ClCompile Include="EmuTests\SerialByteQueueTests.cpp" />
     <ClCompile Include="EmuTests\ExpansionRomBusTests.cpp" />
     <ClCompile Include="EmuTests\SscSwitchesTests.cpp" />

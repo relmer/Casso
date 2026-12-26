@@ -178,8 +178,8 @@ The steps, sources, and tests of each task are in `iigs-parts-plan.md`.
 
 - [x] T087 Record the decisions in `spec.md`, `research.md`, and this file
 - [x] T088 Factor `ISerialChannel` out of `CassoEmuCore/Devices/Acia6551.h`, and use it in the endpoints, `MachineConnectors`, and `MachineRefs`
-- [ ] T089 Add `Scc8530` and `Scc8530Channel` in `CassoEmuCore/Devices/`
-- [ ] T090 Add `UnitTest/EmuTests/Scc8530Tests.cpp`
+- [x] T089 Add `Scc8530` and `Scc8530Channel` in `CassoEmuCore/Devices/`
+- [x] T090 Add `UnitTest/EmuTests/Scc8530Tests.cpp`
 - [ ] T091 Factor `ICpuClockScaler` out of `Apple2cPlusAccelerator`, and add `FpiClock` in `CassoEmuCore/Machines/Apple2/Apple2gs/` with `UnitTest/EmuTests/FpiClockTests.cpp`
 - [ ] T092 Add the `Apple2eGs` machine and its configuration, and create its parts in `CassoEmuCore/Shell/MachineBuilder.cpp`
 - [ ] T093 Hide experimental machines unless `GlobalUserPrefs::showExperimentalMachines` is true, with tests in `UnitTest/EmuTests/Apple2eGsMachineTests.cpp`

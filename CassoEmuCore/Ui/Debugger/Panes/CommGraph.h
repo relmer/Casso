@@ -102,7 +102,8 @@ public:
     static const CommSegment *  FindSegment (const CommLane & lane, uint64_t cycle);
 
 private:
-    static void  AddBits       (CommLane & lane, Byte value, Byte control, Byte command, uint64_t start, uint64_t first, uint64_t last);
-    static void  AddLineLevels (std::vector<CommLane> & lanes, const std::vector<std::pair<uint64_t, Byte>> & changes, Byte initial, uint64_t first, uint64_t last);
-    static bool  IsSerial      (IoEventKind kind) { return kind < IoEventKind::SocketState; }
+    static double  GetBitCycles  (const IoEvent & event);
+    static void    AddBits       (CommLane & lane, const IoEvent & event, uint64_t start, uint64_t first, uint64_t last);
+    static void    AddLineLevels (std::vector<CommLane> & lanes, const std::vector<std::pair<uint64_t, Byte>> & changes, Byte initial, uint64_t first, uint64_t last);
+    static bool    IsSerial      (IoEventKind kind) { return kind < IoEventKind::SocketState; }
 };

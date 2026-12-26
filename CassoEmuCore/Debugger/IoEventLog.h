@@ -65,6 +65,7 @@ struct IoEvent
     Byte         command      = 0;
     Byte         lines        = 0;
     uint16_t     length       = 0;
+    uint32_t     baud         = 0;     // a serial port's rate; 0 for a 6551, whose control register has it
 
     bool  operator== (const IoEvent & other) const = default;
 };
