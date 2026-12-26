@@ -147,6 +147,21 @@ public:
 
 
 
+    //  A flux track's data is its transitions, which GetTrackBits doesn't return.
+    TEST_METHOD (AnOlderFluxTrack_IsNotWrittenOverTheNewerFile)
+    {
+        DiskLossBench::RunRows (
+        {
+            { L"flux, yes",          kWoz, { SetPoint, FluxWrite, MotorStop, GoBack, GoOn },                       kGuest, 0 },
+            { L"flux, yes, save",    kWoz, { SetPoint, FluxWrite, MotorStop, GoBack, GoOn, SaveNow },              kGuest, 0 },
+            { L"flux, yes, eject",   kWoz, { SetPoint, FluxWrite, MotorStop, GoBack, GoOn, Eject },                kEmpty, 0 },
+            { L"flux, yes, write",   kWoz, { SetPoint, FluxWrite, MotorStop, GoBack, GoOn, FluxWrite, MotorStop }, kGuest, 0 },
+            { L"flux, back, live",   kWoz, { SetPoint, FluxWrite, MotorStop, GoBack, GoLive, MotorStop },          kGuest, 0 },
+            { L"flux, back, insert", kWoz, { SetPoint, FluxWrite, MotorStop, GoBack, InsertOther },                kOther, 0 },
+        });
+    }
+
+
     //  A replay to live that failed.
     TEST_METHOD (ACutHistory_IsNotWrittenOverTheNewerFile)
     {
