@@ -268,6 +268,74 @@ public:
 
 
 
+    //  Both branches wrote to one disk. Each branch's writes are in a file after
+    //  every step.
+    TEST_METHOD (ABranchSwitch_WithOneDisk_LeavesTheOtherBranchsWritesInAFile)
+    {
+        DiskLossBench::RunRows (
+        {
+            { L"one disk, switch, write",       kDsk, { SetPoint, Write, MotorStop, GoBack, GoOn, Write, MotorStop, SwitchBranch, Write, MotorStop },                                    kGuest, 0 },
+            { L"one disk, switch twice, write", kDsk, { SetPoint, Write, MotorStop, GoBack, GoOn, Write, MotorStop, SwitchBranch, Write, MotorStop, SwitchBranch, Write, MotorStop },     kGuest, 0 },
+        });
+    }
+
+
+
+
+
+    TEST_METHOD (ABranchSwitch_WithOneDisk_LeavesUnsavedAndOlderWrites)
+    {
+        DiskLossBench::RunRows (
+        {
+            { L"one disk, no save, switch",     kDsk, { SetPoint, Write, GoBack, GoOn, Write, SwitchBranch, Write, SwitchBranch, Write, MotorStop },                                     kGuest, 0 },
+            { L"one disk, older, switch",       kDsk, { SetPoint, Settle, GoBack, GoOn, Write, MotorStop, SwitchBranch, Write, MotorStop },                                              kGuest, 0 },
+        });
+    }
+
+
+
+
+
+    TEST_METHOD (ABranchSwitch_WithOneNib_LeavesTheOtherBranchsWritesInAFile)
+    {
+        DiskLossBench::RunRows (
+        {
+            { L"one disk, switch, .nib",       kNib, { SetPoint, Write, MotorStop, GoBack, GoOn, Write, MotorStop, SwitchBranch, Write, MotorStop, SwitchBranch, Write, MotorStop },  kGuest, 0 },
+        });
+    }
+
+
+
+
+
+    TEST_METHOD (ABranchSwitch_WithADiskSavedAsAWoz_LeavesTheOtherBranchsWritesInAFile)
+    {
+        DiskLossBench::RunRows (
+        {
+            { L"one disk, saved as a .woz",    kDsk, { SetPoint, Write, MotorStop, GoBack, GoOn, HalfTrackWrite, MotorStop, SwitchBranch, Write, MotorStop, SwitchBranch, MotorStop }, kGuest, 0 },
+        });
+    }
+
+
+
+
+
+    //  The first branch's file is changed or deleted, or can't be written, while
+    //  the machine is on the second one.
+    TEST_METHOD (ABranchSwitch_ToAFileThatChanged_LosesNoVersion)
+    {
+        DiskLossBench::RunRows (
+        {
+            { L"changed, switch",       kDsk, { SetPoint, Write, MotorStop, GoBack, GoOn, Write, MotorStop, ChangeFile, SwitchBranch, Write, MotorStop },   kGuest, 0 },
+            { L"deleted, switch",       kDsk, { SetPoint, Write, MotorStop, GoBack, GoOn, Write, MotorStop, DeleteFile, SwitchBranch, Write, MotorStop },   kGuest, 0 },
+            { L"saves fail, switch",    kDsk, { SetPoint, Write, MotorStop, GoBack, GoOn, Write, MotorStop, SavesFail, SwitchBranch, Write, MotorStop },    kGuest, 1 },
+        });
+    }
+
+
+
+
+
     //  The guest's later writes are in no file when the machine goes back, and
     //  the history that has them ends.
     TEST_METHOD (AnUnsavedDisk_AfterGoingOnOrGoingLive_IsInAFileWhenItsHistoryEnds)

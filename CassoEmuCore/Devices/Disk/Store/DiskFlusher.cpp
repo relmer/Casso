@@ -14,6 +14,7 @@
 #include "Devices/Disk/Store/ChangeInbox.h"
 #include "Devices/Disk/Store/DiskBayTable.h"
 #include "Devices/Disk/Store/DiskChangesInFlight.h"
+#include "Devices/Disk/Store/DiskSourceFormat.h"
 #include "Devices/Disk/Store/DiskStoreHooks.h"
 #include "Devices/Disk/Store/DiskStoreInterfaces.h"
 #include "Devices/Disk/Store/DiskStoreMessages.h"
@@ -3783,6 +3784,203 @@ bool DiskFlusher::IsSameAsFile (const Entry & entry)
     for (int track = 0; isSame && track < onFile.GetTrackCount(); track++)
     {
         isSame = onFile.GetTrackBitCount (track) == entry.image->GetTrackBitCount (track) && onFile.GetTrackBits (track) == entry.image->GetTrackBits (track);
+    }
+
+Error:
+    return isSame;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::ReturnToBranchFile
+//
+//  No event comes for a file while another branch is in use, so its contents
+//  are compared at each switch. A bay already on the file has the change events
+//  for it, and is compared with the bytes from its last read or save.
+//
+//  A save in flight was started for the branch before, and its completion can
+//  move the bay to a new file. With one that takes too long, the disk goes to a
+//  new file.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskFlusher::ReturnToBranchFile (int slot, int drive, const string & path)
+{
+    HRESULT        hr        = S_OK;
+    Entry        & entry     = m_bays.GetBay (slot, drive);
+    bool           hasDisk   = entry.mounted && entry.image != nullptr && !entry.path.empty() && m_hooks.isFileBacked;
+    uint64_t       imageId   = hasDisk ? entry.image->GetImageId() : 0;
+    bool           isSaving  = false;
+    bool           isOnFile  = false;
+    bool           isSame    = false;
+    bool           canMove   = false;
+    DiskFormat     format    = entry.format;
+    ImageIdentity  identity;
+    vector<Byte>   bytes;
+
+
+
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    BAIL_OUT_IF (!hasDisk || path.empty(), S_OK);
+
+    if (IsSaving (imageId))
+    {
+        hr = m_hooks.ioQueue->WaitUntil ([this, imageId] { return !IsSaving (imageId); }, s_kLeaveLiveTimeoutMs);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    isSaving = IsSaving (imageId);
+    isOnFile = MountedImageState::IsSamePath (entry.path, path);
+
+    if (!isSaving && isOnFile && !entry.sharedState.IsFileNewer())
+    {
+        isSame = IsSameAsFile (entry);
+
+        if (isSame)
+        {
+            bytes = entry.image->GetSourceBytes();
+            entry.image->MarkSaved (bytes);
+        }
+    }
+    else if (!isSaving)
+    {
+        hr     = ReadBranchFile (path, identity, bytes);
+        isSame = SUCCEEDED (hr) && TryMatchFile (entry, path, bytes);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        //  A new file is of the format of the bay's path.
+        hr      = DiskSourceFormat::GetSourceFormatByExtension (path, format);
+        canMove = isSame || (!isOnFile && SUCCEEDED (hr) && format == entry.format);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    if (canMove)
+    {
+        ReleaseLiveCopy (entry.sharedState, slot, drive, entry.path);
+
+        entry.format = entry.image->GetSourceFormat();
+
+        hr = m_repoint.RepointBayToFile (slot, drive, path, identity);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    if (!isSame)
+    {
+        entry.sharedState.SetFileNewer  (true);
+        entry.sharedState.SetHistoryCut (false);
+        entry.image->SetSourceOutdated();
+        entry.image->MarkDirty();
+    }
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::ReadBranchFile
+//
+//  The identity is from before the read, so a change during the read is found
+//  as one made after it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskFlusher::ReadBranchFile (const string & path, ImageIdentity & outIdentity, vector<Byte> & outBytes)
+{
+    struct FileRead
+    {
+        IoWait         wait;
+        ImageIdentity  identity;
+        vector<Byte>   bytes;
+    };
+
+    HRESULT               hr   = S_OK;
+    shared_ptr<FileRead>  read = std::make_shared<FileRead>();
+    DiskFileOps           ops  = m_files.GetFileOps();
+
+
+
+    m_hooks.ioQueue->Post ([read, ops, path]
+    {
+        read->identity = ops.ReadIdentity (path);
+        read->wait.hr  = ops.Read         (path, read->bytes);
+    },
+    [read] { read->wait.isDone = true; });
+
+    hr = WaitForIo (read->wait);
+    CHR (hr);
+
+    outIdentity = read->identity;
+    outBytes    = std::move (read->bytes);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::TryMatchFile
+//
+//  A disk that a branch saved as a WOZ is a WOZ in memory. Another branch can
+//  have it in a sector file, which the tracks of that branch serialize to.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskFlusher::TryMatchFile (Entry & entry, const string & path, const vector<Byte> & bytes)
+{
+    HRESULT            hr         = S_OK;
+    DiskFormat         before     = entry.image->GetSourceFormat();
+    DiskFormat         format     = before;
+    bool               isSectors  = false;
+    bool               isSame     = false;
+    MountDiagnosis     diagnosis;
+    vector<Byte>       disk;
+    DiskImage          onFile;
+    DiskTrackSnapshot  tracks;
+    DiskTrackSnapshot  tracksOnFile;
+
+
+
+    hr = DiskSourceFormat::ResolveFormat (path, bytes, format, diagnosis);
+    BAIL_OUT_IF (FAILED (hr), S_OK);
+
+    isSectors = format == DiskFormat::Dsk || format == DiskFormat::Do || format == DiskFormat::Po;
+    BAIL_OUT_IF (format != before && format != DiskFormat::Woz && !isSectors, S_OK);
+
+    entry.image->SetSourceFormat (format);
+
+    hr     = entry.image->Serialize (disk);
+    isSame = SUCCEEDED (hr) && disk == bytes;
+
+    if (!isSame && format == DiskFormat::Woz)
+    {
+        onFile.LoadFromBytes (format, bytes, path);
+        tracks.Capture       (*entry.image, nullptr);
+        tracksOnFile.Capture (onFile, nullptr);
+
+        isSame = onFile.IsLoaded() && tracks.HasSameTracks (tracksOnFile);
+    }
+
+    if (isSame)
+    {
+        entry.image->MarkSaved (bytes);
+    }
+    else
+    {
+        entry.image->SetSourceFormat (before);
     }
 
 Error:

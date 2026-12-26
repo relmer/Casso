@@ -375,7 +375,8 @@ void DiskLossBench::DoOutsideStep (BenchStep step)
 
             for (GuestWrite & write : m_writes)
             {
-                write.isInFile = false;
+                write.isInFile   = false;
+                write.isReplaced = true;
             }
 
             break;
@@ -383,6 +384,12 @@ void DiskLossBench::DoOutsideStep (BenchStep step)
         case BenchStep::DeleteFile:
             rig.files.erase (rig.imagePath);
             rig.Stamp       (rig.imagePath);
+
+            for (GuestWrite & write : m_writes)
+            {
+                write.isReplaced = true;
+            }
+
             break;
 
         case BenchStep::StateReload:
@@ -576,6 +583,7 @@ void DiskLossBench::DoHistoryStep (BenchStep step)
             else
             {
                 m_history.SwitchBranch();
+                NoteSwitch();
             }
 
             for (GuestWrite & write : m_writes)
@@ -585,7 +593,11 @@ void DiskLossBench::DoHistoryStep (BenchStep step)
 
             break;
 
-        case BenchStep::GoOn:          m_history.GoOn();         break;
+        case BenchStep::GoOn:
+            NoteFork();
+            m_history.GoOn();
+            break;
+
         case BenchStep::GoLiveOlder:   m_history.GoLiveOlder();  break;
         case BenchStep::CutHistory:    m_history.Cut();          break;
         case BenchStep::StopHistory:   m_history.Stop();         break;
@@ -618,6 +630,44 @@ void DiskLossBench::NoteWentBack()
     {
         m_writes[i].isLater  = i >= m_pointWrites;
         m_writes[i].isInFile = found != rig.files.end() && HasWrite (GetDecoded (found->first, found->second), m_writes[i]);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLossBench::NoteFork
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskLossBench::NoteFork()
+{
+    for (GuestWrite & write : m_writes)
+    {
+        write.isShared  = !write.isLater;
+        write.isOnOther = write.isLater;
+        write.isLater   = false;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskLossBench::NoteSwitch
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskLossBench::NoteSwitch()
+{
+    for (GuestWrite & write : m_writes)
+    {
+        write.isOnOther = !write.isShared && !write.isOnOther;
     }
 }
 
@@ -786,7 +836,7 @@ std::wstring DiskLossBench::FindLoss()
 
     for (const GuestWrite & write : m_writes)
     {
-        bool  isSafe = (image != nullptr && (m_isWriteOpen || HasWrite (*image, write))) || (write.isLater && m_history.IsBehind());
+        bool  isSafe = (image != nullptr && (m_isWriteOpen || HasWrite (*image, write))) || (write.isLater && m_history.IsBehind()) || (write.isOnOther && write.isReplaced);
 
 
 
@@ -870,7 +920,7 @@ std::wstring DiskLossBench::FindDriveMismatch (BenchDrive expected)
 
             for (const GuestWrite & write : m_writes)
             {
-                isOk = isOk && (write.isLater || HasWrite (*image, write));
+                isOk = isOk && (write.isLater || write.isOnOther || HasWrite (*image, write));
             }
 
             break;

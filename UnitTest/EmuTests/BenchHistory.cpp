@@ -240,6 +240,11 @@ void BenchHistory::SwitchBranch()
     std::swap (m_live, m_other);
 
     Load (m_live);
+
+    m_store.SetReplaying (true);
+    m_store.SetFlushHold (false);
+    flusher.ReturnToBranchFile (m_slot, m_drive, m_live.path);
+
     BecomeLive();
 }
 
@@ -278,6 +283,7 @@ BenchHistory::Point BenchHistory::Capture() const
 
     point.position = m_position;
     point.mediaId  = m_store.GetMediaId (m_slot, m_drive);
+    point.path     = m_store.GetSourcePath (m_slot, m_drive);
 
     if (image != nullptr)
     {

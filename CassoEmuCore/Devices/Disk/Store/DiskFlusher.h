@@ -164,6 +164,12 @@ public:
     //  from its last save.
     bool     LeaveNewerFiles      (HistoryEnd end);
 
+    //  For a switch to another branch of history, with the branch's disk in the
+    //  bay: the bay goes on the file at `path`, when that file has the disk's
+    //  contents. When it doesn't, the file isn't written, and the disk goes to
+    //  a new one at its next save.
+    void     ReturnToBranchFile   (int slot, int drive, const string & path);
+
     //  Saves the disks CountUnsavedAtLeave counts to new files, and returns the
     //  ones that couldn't be saved. None is counted after this.
     std::vector<UnsavedDisk>  TakeUnsavedAtLeave ();
@@ -464,6 +470,11 @@ private:
     //  Whether the machine is at the end of its history with another version of
     //  the disk than it had there, as after a keyframe that wasn't stored.
     bool           IsOlderThanLive     (Entry & entry) const;
+
+    //  ReturnToBranchFile's steps: the file, read on the I/O queue, and the
+    //  disk clean and in the file's format when the file has its contents.
+    HRESULT        ReadBranchFile      (const string & path, ImageIdentity & outIdentity, vector<Byte> & outBytes);
+    static bool    TryMatchFile        (Entry & entry, const string & path, const vector<Byte> & bytes);
 
     //  Whether the disk is as it was when Casso last read or saved its file.
     static bool    IsSameAsFile        (const Entry & entry);

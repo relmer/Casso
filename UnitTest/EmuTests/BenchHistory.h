@@ -61,6 +61,7 @@ private:
     {
         uint64_t      position = 0;
         uint64_t      mediaId  = 0;
+        std::string   path;
         vector<Byte>  state;
     };
 

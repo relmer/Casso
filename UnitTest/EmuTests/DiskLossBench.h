@@ -212,6 +212,15 @@ private:
         //  the original file at that time.
         bool          isLater      = false;
         bool          isInFile     = false;
+
+        //  After GoOn: made ahead of the fork, so both branches have it, or
+        //  made on the branch that the machine isn't on.
+        bool          isShared     = false;
+        bool          isOnOther    = false;
+
+        //  Another program replaced or deleted the file with it, so for a write
+        //  on the other branch, history is the only place it is in.
+        bool          isReplaced   = false;
     };
 
     struct DecodedFile
@@ -238,6 +247,8 @@ private:
     void                 DoMachineStep   (BenchStep step);
     void                 DoHistoryStep   (BenchStep step);
     void                 NoteWentBack    ();
+    void                 NoteFork        ();
+    void                 NoteSwitch      ();
     std::wstring         FindOlderFile   ();
     void                 DoAnswer        (BenchStep step);
     void                 Remount         ();
