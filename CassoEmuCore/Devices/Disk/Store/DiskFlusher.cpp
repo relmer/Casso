@@ -3639,7 +3639,7 @@ void DiskFlusher::ReturnToLive()
         {
             if (m_hooks.lostWriteSink)
             {
-                m_hooks.lostWriteSink (disk.slot, disk.drive, disk.path);
+                m_hooks.lostWriteSink (disk.slot, disk.drive, disk.path, disk.bytes, disk.isWoz);
             }
         }
 
@@ -3917,13 +3917,9 @@ Error:
 
 HRESULT DiskFlusher::SaveUnsavedDisk (const UnsavedDisk & disk)
 {
-    HRESULT             hr          = S_OK;
-    shared_ptr<IoWait>  wait        = std::make_shared<IoWait>();
-    shared_ptr<string>  target      = std::make_shared<string>();
-    DiskFileOps         ops         = m_files.GetFileOps();
-    string              stamp       = PreservedCopy::MakeStamp (m_hooks.timestamp ? m_hooks.timestamp() : time (nullptr));
-    bool                isNameFixed = m_hooks.flushSink && m_hooks.fileIo == nullptr;
-    bool                isDue       = !disk.bytes.empty();
+    HRESULT  hr    = S_OK;
+    string   saved;
+    bool     isDue = !disk.bytes.empty();
 
 
 
@@ -3938,15 +3934,70 @@ HRESULT DiskFlusher::SaveUnsavedDisk (const UnsavedDisk & disk)
         BAIL_OUT_IF (!isDue, S_OK);
     }
 
-    m_hooks.ioQueue->Post ([wait, target, ops, stamp, disk, isNameFixed]
+    hr = SaveLostDisk (disk, string(), saved);
+    CHR (hr);
+
+    AddMovedCopy (MovedCopy { disk.slot, disk.drive, disk.path, saved, 0, false, MemoryOnly::No, true });
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::SaveLostDisk
+//
+//  The bytes are in the format of the disk's file, or WOZ, so the saved file has
+//  that format's extension whatever the user typed. A file at that other name is
+//  not replaced.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskFlusher::SaveLostDisk (const UnsavedDisk & disk, const string & chosen, string & outPath)
+{
+    HRESULT             hr          = S_OK;
+    shared_ptr<IoWait>  wait        = std::make_shared<IoWait>();
+    shared_ptr<string>  target      = std::make_shared<string>();
+    DiskFileOps         ops         = m_files.GetFileOps();
+    string              stamp       = PreservedCopy::MakeStamp (m_hooks.timestamp ? m_hooks.timestamp() : time (nullptr));
+    bool                isNameFixed = m_hooks.flushSink && m_hooks.fileIo == nullptr;
+    fs::path            named       = chosen;
+    int                 otherSlot   = -1;
+    int                 otherDrive  = -1;
+    bool                isInUse     = false;
+
+
+
+    if (!chosen.empty())
     {
-        if (disk.isWoz)
+        named.replace_extension (disk.isWoz ? fs::path (".woz") : fs::path (disk.path).extension());
+        isInUse = m_bays.IsFileInAnotherBay (named.string(), -1, -1, otherSlot, otherDrive);
+    }
+
+    CBREx (!isInUse, HRESULT_FROM_WIN32 (ERROR_BUSY));
+
+    m_hooks.ioQueue->Post ([wait, target, ops, stamp, disk, chosen, named, isNameFixed]
+    {
+        if (chosen.empty() && disk.isWoz)
         {
             wait->hr = ops.WriteNewRecoveryImage (disk.path, disk.bytes, isNameFixed, *target);
         }
-        else
+        else if (chosen.empty())
         {
             wait->hr = ops.WriteNewPreservedCopy (disk.path, stamp, disk.bytes, *target);
+        }
+        else if (disk.isWoz)
+        {
+            wait->hr = ops.CommitWozCopy (chosen, disk.bytes, *target);
+        }
+        else
+        {
+            *target  = named.string();
+            wait->hr = ops.Commit (*target, disk.bytes, DiskFileOps::IsSameFile (*target, chosen) ? CommitMode::Replace : CommitMode::CreateNew);
         }
     },
     [wait] { wait->isDone = true; });
@@ -3954,7 +4005,7 @@ HRESULT DiskFlusher::SaveUnsavedDisk (const UnsavedDisk & disk)
     hr = WaitForIo (*wait);
     CHR (hr);
 
-    AddMovedCopy (MovedCopy { disk.slot, disk.drive, disk.path, *target, 0, false, MemoryOnly::No, true });
+    outPath = *target;
 
 Error:
     return hr;

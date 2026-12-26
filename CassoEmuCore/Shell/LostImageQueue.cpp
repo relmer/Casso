@@ -14,7 +14,7 @@
 
 void LostImageQueue::Add (const Image & image)
 {
-    auto  found = Find (image.isHardDisk, image.slot, image.drive, image.isDiskIi);
+    auto  found = Find (image.isHardDisk, image.slot, image.drive, image.isDiskIi, image.lostId);
 
 
 
@@ -79,14 +79,29 @@ void LostImageQueue::RemoveExact (const Image & image)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  LostImageQueue::Clear
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LostImageQueue::Clear()
+{
+    std::erase_if (m_images, [] (const Image & entry) { return entry.lostId == 0; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LostImageQueue::Find
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<LostImageQueue::Image>::iterator LostImageQueue::Find (bool isHardDisk, int slot, int drive, bool isDiskIi)
+std::vector<LostImageQueue::Image>::iterator LostImageQueue::Find (bool isHardDisk, int slot, int drive, bool isDiskIi, uint64_t lostId)
 {
-    return std::find_if (m_images.begin(), m_images.end(), [isHardDisk, slot, drive, isDiskIi] (const Image & image)
+    return std::find_if (m_images.begin(), m_images.end(), [isHardDisk, slot, drive, isDiskIi, lostId] (const Image & image)
     {
-        return image.isHardDisk == isHardDisk && image.isDiskIi == isDiskIi && image.slot == slot && image.drive == drive;
+        return image.isHardDisk == isHardDisk && image.isDiskIi == isDiskIi && image.lostId == lostId && image.slot == slot && image.drive == drive;
     });
 }

@@ -193,6 +193,7 @@ private:
     static void  DispatchSalvageWrite       (const std::string & payload, ICpuDiskCommands & disks);
     static void  DispatchResolveSaved       (const std::string & payload, const CpuCommandTargets & targets);
     static void  DispatchFloppy35           (const EmulatorCommand & cmd, ICpuDiskCommands & disks);
+    static void  DispatchSaveLostDisk       (const std::string & payload, ICpuDiskCommands & disks);
     static void  DispatchRealSpeed          (const std::string & payload, ICpuDiskCommands & disks);
     static void  DispatchHardDiskAttach     (const EmulatorCommand & cmd, const CpuCommandTargets & targets);
     static void  DispatchImageSaveAs        (const std::string & payload, ICpuDiskCommands & disks);

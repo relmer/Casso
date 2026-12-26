@@ -383,6 +383,20 @@ public:
     }
 
 
+    TEST_METHOD (ASaveOfLostChangesHasItsPathAndADropHasNone)
+    {
+        Notebook  target;
+
+        Dispatch (IDM_DISK_SAVE_LOST, "3 C:\\My Disks\\saved disk.po", target);
+        Dispatch (IDM_DISK_SAVE_LOST, "4", target);
+        Dispatch (IDM_DISK_SAVE_LOST, "junk", target);
+
+        Assert::AreEqual ((size_t) 2, target.calls.size(), L"garbage is dropped");
+        Assert::AreEqual (std::string ("SaveLostDisk 3 C:\\My Disks\\saved disk.po"), target.calls[0]);
+        Assert::AreEqual (std::string ("SaveLostDisk 4 "), target.calls[1]);
+    }
+
+
     //  Only a hard disk's changed file reboots the machine, and only once it
     //  is attached. The other disks aren't read again, since one can have a
     //  question on screen.
@@ -797,6 +811,12 @@ private:
         HRESULT  SaveImageAs (bool isHardDisk, int slot, int drive, uint64_t imageId, const std::string & path) override
         {
             calls.push_back (std::format ("SaveImageAs {} {} {} {} {}", isHardDisk ? 1 : 0, slot, drive, imageId, path));
+            return S_OK;
+        }
+
+        HRESULT  SaveLostDisk (uint64_t id, const std::string & path) override
+        {
+            calls.push_back (std::format ("SaveLostDisk {} {}", id, path));
             return S_OK;
         }
 

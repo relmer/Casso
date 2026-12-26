@@ -623,6 +623,7 @@ void EmulatorShell::SaveAtExit()
         FinishDiskWork (kExitIoTimeoutMs);
         m_disks->SaveForClientClose (*m_clientClose, disks);
         (void) SaveAutoState (true);
+        m_disks->SaveLostDisksAtExit (false);
         return;
     }
 
@@ -659,6 +660,8 @@ void EmulatorShell::SaveAtExit()
         hr = m_disks->SaveUnsavedImagesAtExit (unsaved);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
+
+    m_disks->SaveLostDisksAtExit (true);
 }
 
 

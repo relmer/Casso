@@ -1610,9 +1610,10 @@ bool MachineStorage::LeaveNewerFiles (HistoryEnd end)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineStorage::ReportLostWrite (int slot, int drive, const std::string & path)
+void MachineStorage::ReportLostWrite (int slot, int drive, const std::string & path, const std::vector<Byte> & bytes, bool isWoz)
 {
     RestoredImage  image;
+    UnsavedImage   disk  = { false, slot, drive, path, true };
 
 
 
@@ -1622,7 +1623,84 @@ void MachineStorage::ReportLostWrite (int slot, int drive, const std::string & p
     image.path       = path;
     image.file       = RestoredImageFile::DiscardedWithHistory;
 
+    disk.fileBytes   = bytes;
+    disk.isDiskIi    = true;
+    disk.isWoz       = isWoz;
+    image.lostId     = AddLostDisk (disk);
+
     ReportImage (image);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::AddLostDisk
+//
+//  0 for a disk whose contents couldn't be read, which can't be saved.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t MachineStorage::AddLostDisk (const UnsavedImage & disk)
+{
+    bool      hasContents = !disk.fileBytes.empty() || (disk.image != nullptr && disk.image->image != nullptr);
+    uint64_t  id          = 0;
+
+
+
+    if (hasContents)
+    {
+        id = ++m_lastLostId;
+        m_lostDisks.emplace (id, disk);
+    }
+
+    return id;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::SaveLostDisk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineStorage::SaveLostDisk (uint64_t id, const std::string & chosen, std::string & outNewPath, std::wstring & outError)
+{
+    HRESULT                   hr      = S_OK;
+    auto                      found   = m_lostDisks.find (id);
+    bool                      isFound = found != m_lostDisks.end();
+    DiskFlusher::UnsavedDisk  floppy;
+
+
+
+    CBREx (isFound, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
+
+    if (found->second.isDiskIi)
+    {
+        floppy.path  = found->second.path;
+        floppy.slot  = found->second.slot;
+        floppy.drive = found->second.drive;
+        floppy.bytes = found->second.fileBytes;
+        floppy.isWoz = found->second.isWoz;
+
+        hr = m_diskStore.GetFlusher().SaveLostDisk (floppy, chosen, outNewPath);
+    }
+    else
+    {
+        hr = SaveDiskFromLive (found->second, chosen, outNewPath, outError);
+    }
+
+    CHR (hr);
+
+    m_lostDisks.erase (found);
+
+Error:
+    return hr;
 }
 
 
@@ -1685,11 +1763,12 @@ bool MachineStorage::IsChangedOutside (bool isHardDisk, const std::string & path
 //  MachineStorage::SaveDiskFromLive
 //
 //  The disk is put in a drive of its kind that no machine has, as a load of a
-//  state file does, and is saved from there.
+//  state file does, and is saved from there: to `chosen`, or to a new file
+//  beside its file when that is empty.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT MachineStorage::SaveDiskFromLive (const UnsavedImage & disk, std::string & outNewPath)
+HRESULT MachineStorage::SaveDiskFromLive (const UnsavedImage & disk, const std::string & chosen, std::string & outNewPath, std::wstring & outError)
 {
     HRESULT             hr       = S_OK;
     bool                hasImage = disk.image != nullptr && disk.image->image != nullptr;
@@ -1712,8 +1791,18 @@ HRESULT MachineStorage::SaveDiskFromLive (const UnsavedImage & disk, std::string
     hr = disk.isHardDisk ? media.LoadState (reader) : floppy.LoadState (reader);
     CHR (hr);
 
-    hr = drive.SaveBesideFile (GetBlockMediaFileIo(), outNewPath);
-    CHR (hr);
+    if (chosen.empty())
+    {
+        hr = drive.SaveBesideFile (GetBlockMediaFileIo(), outNewPath);
+        CHR (hr);
+    }
+    else
+    {
+        hr = drive.SaveToFile (GetBlockMediaFileIo(), chosen, outError);
+        CHR (hr);
+
+        outNewPath = chosen;
+    }
 
 Error:
     return hr;
@@ -1742,13 +1831,20 @@ void MachineStorage::SaveOrReportLostWrites (HistoryEnd end)
 
     for (const DiskFlusher::UnsavedDisk & disk : m_diskStore.GetFlusher().TakeUnsavedAtLeave())
     {
-        unsaved.push_back ({ false, disk.slot, disk.drive, disk.path, true });
+        UnsavedImage  floppy = { false, disk.slot, disk.drive, disk.path, true };
+
+        floppy.fileBytes = disk.bytes;
+        floppy.isDiskIi  = true;
+        floppy.isWoz     = disk.isWoz;
+
+        unsaved.push_back (std::move (floppy));
     }
 
     for (const UnsavedImage & disk : unsaved)
     {
         RestoredImage  image;
-        HRESULT        hr    = SaveDiskFromLive (disk, image.newPath);
+        std::wstring   error;
+        HRESULT        hr    = SaveDiskFromLive (disk, std::string(), image.newPath, error);
 
 
 
@@ -1759,6 +1855,7 @@ void MachineStorage::SaveOrReportLostWrites (HistoryEnd end)
         image.file       = SUCCEEDED (hr)                 ? RestoredImageFile::SavedFromHistory
                          : (end == HistoryEnd::Discarded) ? RestoredImageFile::DiscardedWithHistory
                                                           : RestoredImageFile::LostInHistory;
+        image.lostId     = SUCCEEDED (hr) ? 0 : AddLostDisk (disk);
 
         ReportImage (image);
     }

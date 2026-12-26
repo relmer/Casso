@@ -141,6 +141,10 @@ public:
     virtual HRESULT  SaveImageAs              (bool isHardDisk, int slot, int drive, uint64_t imageId,
                                                const std::string & path)                      = 0;
 
+    //  A disk whose later changes are in no file, saved to `path`, or dropped
+    //  with none (MachineStorage::SaveLostDisk).
+    virtual HRESULT  SaveLostDisk             (uint64_t id, const std::string & path)          = 0;
+
     //  The answer about a hard disk or 3.5-inch disk whose file, at `path`,
     //  changed: a ChangeAction, ReloadInPlace for the file and KeepHeld for the
     //  disk in the drive. Fails when the answer has no effect, as when the drive

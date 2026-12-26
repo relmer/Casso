@@ -355,7 +355,7 @@ public:
             bench.Do (step);
         }
 
-        bench.rig.store.SetLostWriteSink ([&lost] (int, int, const std::string & path) { lost.push_back (path); });
+        bench.rig.store.SetLostWriteSink ([&lost] (int, int, const std::string & path, const std::vector<Byte> &, bool) { lost.push_back (path); });
         s_boxes = 0;
         SetNotifyFunction ([] (const wchar_t *) { s_boxes++; });
         bench.Do          (GoLiveOlder);

@@ -168,6 +168,10 @@ public:
     //  ones that couldn't be saved. None is counted after this.
     std::vector<UnsavedDisk>  TakeUnsavedAtLeave ();
 
+    //  Saves a disk from TakeUnsavedAtLeave to the file the user picked, or to
+    //  a new file beside the disk's with none. outPath is the file written.
+    HRESULT                   SaveLostDisk       (const UnsavedDisk & disk, const string & chosen, string & outPath);
+
     //  Patches the flag byte and header CRC rather than re-serializing the
     //  image. Flushes pending guest writes first.
     HRESULT  SetImageWriteProtect (int slot, int drive, bool writeProtected);
