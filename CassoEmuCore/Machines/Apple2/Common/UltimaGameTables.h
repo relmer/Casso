@@ -29,7 +29,11 @@ private:
     static void         AddItems     (UltimaField::Id id, std::span<const wchar_t * const> names, size_t equippedAt, std::vector<UltimaField> & ioFields);
     static void         AddFlags     (UltimaField::Id id, std::span<const wchar_t * const> names, size_t offset, int firstBit, std::vector<UltimaField> & ioFields);
 
-    void                BuildUltima3 ();
+    static void  AddCounts       (UltimaField::Id id, std::span<const wchar_t * const> names, size_t offset, std::vector<UltimaField> & ioFields);
+    void         BuildUltima3    ();
+    void         BuildUltima4    ();
+    void         AddUltima4Quest ();
 
     std::vector<UltimaField>  m_ultima3;
+    std::vector<UltimaField>  m_ultima4;
 };

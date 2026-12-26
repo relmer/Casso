@@ -61,6 +61,26 @@ static constexpr const wchar_t * s_kpszVirtues[] =
     L"Honesty", L"Compassion", L"Valor", L"Justice", L"Sacrifice", L"Honor", L"Spirituality", L"Humility",
 };
 
+static constexpr const wchar_t * s_kpszReagents[] =
+{
+    L"Sulfurous ash", L"Ginseng", L"Garlic", L"Spider silk", L"Blood moss", L"Black pearl", L"Nightshade", L"Mandrake root",
+};
+
+static constexpr const wchar_t * s_kpszMixtures[] =
+{
+    L"Awaken", L"Blink", L"Cure", L"Dispel", L"Energy", L"Fireball", L"Gate", L"Heal", L"Iceball",
+    L"Jinx", L"Kill", L"Light", L"Magic missile", L"Negate", L"Open", L"Protection", L"Quickness", L"Resurrect",
+    L"Sleep", L"Tremor", L"Undead", L"View", L"Winds", L"X-it", L"Y-up", L"Z-down",
+};
+
+static constexpr const wchar_t * s_kpszStones[] =
+{
+    L"Blue", L"Yellow", L"Red", L"Green", L"Orange", L"Purple", L"White", L"Black",
+};
+
+static constexpr const wchar_t * s_kpszQuestItems[] = { L"Bell", L"Book", L"Candle", L"Skull" };
+static constexpr const wchar_t * s_kpszQuestFlags[] = { L"Horn", L"Wheel", L"Key of Courage", L"Key of Love", L"Key of Truth" };
+
 
 
 
@@ -226,20 +246,387 @@ Error:
 //
 //  Ultima4Save::GetPartySize
 //
-//  The place of the size is from a published disassembly of a remaster, and
-//  hasn't been checked in the game. A byte past the last character isn't a
-//  size, and is no members.
+//  A byte past the last character isn't a size, and is no members.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 int Ultima4Save::GetPartySize (std::span<const Byte> party)
 {
-    constexpr size_t  kSizeAt = 0x0F;
-    int               size    = party.size() > kSizeAt ? party[kSizeAt] : 0;
+    int  size = party.size() > kSizeAt ? party[kSizeAt] : 0;
 
 
 
     return size <= kCharacters ? size : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::ReadCounts
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<int> Ultima4Save::ReadCounts (std::span<const Byte> bytes, size_t at, size_t count)
+{
+    std::vector<int>  counts;
+
+
+
+    for (size_t i = 0; i < count; i++)
+    {
+        counts.push_back (ReadBcd (bytes, at + i, 1));
+    }
+
+    return counts;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::ReadBits
+//
+//  From the high bit to the low one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<bool> Ultima4Save::ReadBits (Byte bits)
+{
+    std::vector<bool>  flags;
+
+
+
+    for (int bit = kByteBits - 1; bit >= 0; bit--)
+    {
+        flags.push_back (((bits >> bit) & 1) != 0);
+    }
+
+    return flags;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::GetQuestItemState
+//
+//  Of a quest item's value.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Ultima4Save::State Ultima4Save::GetQuestItemState (int item, int64_t value)
+{
+    State  state = value != 0 ? State::InParty : State::None;
+
+
+
+    return IsQuestItemUsed (item, value) ? State::Used : state;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::GetQuestItemValue
+//
+//  A used item is also in the party.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int Ultima4Save::GetQuestItemValue (int item, State state)
+{
+    int  isIn   = item == kSkull ? 1          : 1 << (kCandle - item);
+    int  isUsed = item == kSkull ? kSkullUsed : isIn | (isIn << kUsedShift);
+
+
+
+    switch (state)
+    {
+        case State::InParty: return isIn;
+        case State::Used:    return isUsed;
+        default:             return 0;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::IsQuestItemUsed
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Ultima4Save::IsQuestItemUsed (int item, int64_t value)
+{
+    int  used = item == kSkull ? kSkullUsed : 1 << (kCandle - item + kUsedShift);
+
+
+
+    return (value & used) == used;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::TryReadParty
+//
+//  False when a file is shorter than the game's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Ultima4Save::TryReadParty (std::span<const Byte> roster, std::span<const Byte> party, Party & outParty)
+{
+    constexpr int     kKeyParts  = 3;
+    constexpr size_t  kWordBytes = 2;
+
+
+
+    if (roster.size() < kRosterBytes || party.size() < kPartyBytes)
+    {
+        return false;
+    }
+
+    outParty            = Party();
+    outParty.x          = party[kXAt];
+    outParty.y          = party[kYAt];
+    outParty.transport  = party[kTransportAt];
+    outParty.food       = ReadBcd (roster, kFoodAt, kWordBytes);
+    outParty.gold       = ReadBcd (roster, kGoldAt, kWordBytes);
+    outParty.torches    = ReadBcd (roster, kTorchesAt,  1);
+    outParty.gems       = ReadBcd (roster, kGemsAt,     1);
+    outParty.keys       = ReadBcd (roster, kKeysAt,     1);
+    outParty.sextants   = ReadBcd (roster, kSextantsAt, 1);
+    outParty.virtues    = ReadCounts (roster, kVirtuesAt,  kVirtues);
+    outParty.weapons    = ReadCounts (roster, kWeaponsAt,  std::size (s_kpszWeapons));
+    outParty.armor      = ReadCounts (roster, kArmorAt,    std::size (s_kpszArmor));
+    outParty.reagents   = ReadCounts (roster, kReagentsAt, std::size (s_kpszReagents));
+    outParty.mixtures   = ReadCounts (roster, kMixturesAt, std::size (s_kpszMixtures));
+    outParty.stones     = ReadBits (roster[kStonesAt]);
+    outParty.runes      = ReadBits (roster[kRunesAt]);
+    outParty.questFlags = { roster[kHornAt] != 0, roster[kWheelAt] != 0 };
+
+    for (int part = 0; part < kKeyParts; part++)
+    {
+        outParty.questFlags.push_back (((roster[kKeyPartsAt] >> part) & 1) != 0);
+    }
+
+    for (int item = 0; item < (int) std::size (s_kpszQuestItems); item++)
+    {
+        int  value = item == kSkull ? roster[kSkullAt] : roster[kAbyssAt] & GetQuestItemValue (item, State::Used);
+
+
+
+        outParty.questItems.push_back (GetQuestItemState (item, value));
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::IsShip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Ultima4Save::IsShip (int transport)
+{
+    constexpr int  kFirstShip = 0x10;
+    constexpr int  kLastShip  = 0x13;
+
+
+
+    return transport >= kFirstShip && transport <= kLastShip;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::GetTransportName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring Ultima4Save::GetTransportName (int transport)
+{
+    constexpr int  kHorseWest = 0x14;
+    constexpr int  kHorseEast = 0x15;
+    constexpr int  kBalloon   = 0x18;
+
+
+
+    if (IsShip (transport))
+    {
+        return L"Ship";
+    }
+
+    switch (transport)
+    {
+        case kOnFoot:    return L"On foot";
+        case kHorseWest:
+        case kHorseEast: return L"Horse";
+        case kBalloon:   return L"Balloon";
+        default:         return std::format (L"Transport {}", transport);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::GetStateName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring Ultima4Save::GetStateName (State state)
+{
+    switch (state)
+    {
+        case State::InParty: return L"In the party";
+        case State::Used:    return L"Used";
+        default:             return L"None";
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::GetWeaponNames
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::span<const wchar_t * const> Ultima4Save::GetWeaponNames()
+{
+    return s_kpszWeapons;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::GetArmorNames
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::span<const wchar_t * const> Ultima4Save::GetArmorNames()
+{
+    return s_kpszArmor;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::GetVirtueNames
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::span<const wchar_t * const> Ultima4Save::GetVirtueNames()
+{
+    return s_kpszVirtues;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::GetReagentNames
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::span<const wchar_t * const> Ultima4Save::GetReagentNames()
+{
+    return s_kpszReagents;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::GetMixtureNames
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::span<const wchar_t * const> Ultima4Save::GetMixtureNames()
+{
+    return s_kpszMixtures;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::GetStoneNames
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::span<const wchar_t * const> Ultima4Save::GetStoneNames()
+{
+    return s_kpszStones;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::GetQuestItemNames
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::span<const wchar_t * const> Ultima4Save::GetQuestItemNames()
+{
+    return s_kpszQuestItems;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima4Save::GetQuestFlagNames
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::span<const wchar_t * const> Ultima4Save::GetQuestFlagNames()
+{
+    return s_kpszQuestFlags;
 }
 
 
@@ -793,8 +1180,6 @@ void Ultima4Save::AddVirtues (std::span<const Byte> roster, std::vector<Paragrap
 
 HRESULT Ultima4Save::Decode (const std::vector<Byte> & sectors, std::span<const bool> unreadable, DecodedFile & outFile, std::wstring & outError)
 {
-    constexpr size_t   kXAt      = 0;
-    constexpr size_t   kYAt      = 1;
     HRESULT            hr        = S_OK;
     std::vector<Byte>  roster;
     std::vector<Byte>  party;

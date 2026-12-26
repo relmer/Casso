@@ -80,6 +80,10 @@ public:
     bool                      IsChanged        () const;
     bool                      IsDead           () const;
 
+    //  An Ultima IV companion who hasn't joined the party. No field can be
+    //  edited.
+    bool                      IsLocked         () const { return m_isLocked; }
+
     //  The hit points left of a dead character, and the magic points of a
     //  class with no magic.
     bool                      IsReadOnly       (const UltimaField & field) const;
@@ -115,10 +119,12 @@ private:
     bool                      IsValueValid         (const UltimaFieldEdit & edit) const;
     bool                      IsHitPointsLeftValid (const UltimaFieldEdit & left, const UltimaFieldEdit & most) const;
     std::wstring              MakeMessage          (const UltimaField & field) const;
+    void                      AddQuestWarnings     (std::vector<std::wstring> & ioWarnings) const;
 
     Game                          m_game           = Game::Ultima1981;
     wchar_t                       m_race           = 0;
     wchar_t                       m_characterClass = 0;
+    bool                          m_isLocked       = false;
     std::vector<size_t>           m_places;
     std::vector<UltimaFieldEdit>  m_edits;
 };

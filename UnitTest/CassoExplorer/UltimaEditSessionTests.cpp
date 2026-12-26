@@ -10,6 +10,7 @@
 #include "Machines/Apple2/Common/IUltimaGameTables.h"
 #include "Machines/Apple2/Common/Ultima1981Save.h"
 #include "Machines/Apple2/Common/Ultima3Save.h"
+#include "Machines/Apple2/Common/Ultima4Save.h"
 #include "Machines/Apple2/Common/UltimaGameTables.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -181,6 +182,7 @@ public:
                                             MakeField (Id::Status, 11, Encoding::Letter, 0, 0) };
 
         tables.Get (Game::Ultima3, Id::MagicPoints).isConfirmed = false;
+        tables.Get (Game::Ultima3, Id::Weapon).label            = L"Dagger";
 
         return tables;
     }
@@ -529,7 +531,7 @@ public:
             { Id::MagicPoints,   0, L"100",   L"Enter the magic points from 0 to 99."          },
             { Id::Food,          0, L"10000", L"Enter food from 0 to 9,999."                   },
             { Id::Gold,          0, L"10000", L"Enter gold from 0 to 9,999."                   },
-            { Id::Weapon,        1, L"100",   L"Enter a count from 0 to 99."                   },
+            { Id::Weapon,        1, L"100",   L"Dagger: enter a count from 0 to 99."           },
         };
 
         FakeTables         tables  = MakeTables();
@@ -1068,7 +1070,7 @@ public:
         FakeTables         tables  = MakeTables();
         UltimaEditSession  session (tables);
 
-        Open (session, Ultima4DiskBuilder::MakeDisk());
+        Open (session, Ultima4DiskBuilder::MakeDisk (Ultima4DiskBuilder::MakeRoster(), 1));
 
         SetNumber (session, kParty, Id::Food, L"77");
         SetNumber (session, kRob,   Id::HitPointsLeft, L"88");
@@ -1088,7 +1090,7 @@ public:
 
         Assert::IsTrue   (session.GetDiscardQuestion().empty(), L"before a disk is open");
 
-        Open (session, Ultima4DiskBuilder::MakeDisk());
+        Open (session, Ultima4DiskBuilder::MakeDisk (Ultima4DiskBuilder::MakeRoster(), 2));
         Assert::AreEqual (0, session.CountChanged());
         Assert::IsTrue   (session.GetDiscardQuestion().empty());
 
@@ -1282,5 +1284,171 @@ public:
         AssertValid      (session, kMandi);
         Assert::IsTrue   (session.CanCommit(), L"a warning doesn't prevent a write");
         Assert::IsTrue   (session.GetWarnings (kParty).empty());
+    }
+
+
+    //  JAMES in the party, and MARIAH not in it.
+    static void OpenUltima4 (UltimaEditSession & session, Byte partySize = 1)
+    {
+        Open (session, Ultima4DiskBuilder::MakeDisk (Ultima4DiskBuilder::MakeRoster(), partySize));
+    }
+
+
+    TEST_METHOD (AnUltima4CompanionWhoHasntJoinedIsReadOnly)
+    {
+        UltimaGameTables   tables;
+        UltimaEditSession  session (tables);
+
+
+
+        OpenUltima4 (session);
+
+        AssertEntry     (session, 1, Kind::Member, L"JAMES");
+        AssertEntry     (session, 2, Kind::Other,  L"MARIAH");
+        Assert::IsFalse (session.GetEdit (1).IsLocked());
+        Assert::IsTrue  (session.GetEdit (2).IsLocked());
+
+        for (const UltimaField & field : session.GetEdit (2).GetFields())
+        {
+            Assert::IsTrue (session.GetEdit (2).IsReadOnly (field), field.label);
+        }
+
+        session.SetName   (2, L"KATRINA");
+        session.SetStatus (2, L'D');
+        session.SetChoice (2, GetField (session, 2, Id::EquippedWeapon), 5);
+        SetNumber (session, 2, Id::Attribute, L"40");
+
+        Assert::IsFalse (session.GetEdit (2).IsChanged());
+    }
+
+
+    TEST_METHOD (AnUltima4MembersLevelIsTheHundredsOfTheMostHitPoints)
+    {
+        UltimaGameTables   tables;
+        UltimaEditSession  session (tables);
+
+
+
+        OpenUltima4 (session);
+
+        Assert::AreEqual (3, *session.GetLevel (1));
+        Assert::AreEqual (std::wstring (L"Bard"),   session.GetEntries()[1].className);
+        Assert::AreEqual (std::wstring (L"male"),   session.GetEntries()[1].sex);
+        Assert::AreEqual (std::wstring (L"female"), session.GetEntries()[2].sex);
+        Assert::AreEqual ((int64_t) 16, session.GetEdit (1).GetMost (GetField (session, 1, Id::MagicPoints)), L"a bard's intelligence");
+    }
+
+
+    TEST_METHOD (AnUltima4VirtueIsANumberOrAvatar)
+    {
+        UltimaGameTables    tables;
+        UltimaEditSession   session (tables);
+        UltimaField         honesty;
+        const wchar_t     * message = L"Enter each virtue from 1 to 99, or check Avatar.";
+
+
+
+        OpenUltima4 (session);
+        honesty = GetField (session, kParty, Id::Virtue);
+
+        session.SetAvatar (kParty, honesty, true);
+        Assert::AreEqual  ((int64_t) 0, GetValue (session, kParty, Id::Virtue));
+        AssertValid       (session, kParty);
+
+        session.SetAvatar (kParty, honesty, false);
+        Assert::AreEqual  ((int64_t) 50, GetValue (session, kParty, Id::Virtue), L"the number on the disk");
+
+        SetNumber     (session, kParty, Id::Virtue, L"0");
+        AssertProblem (session, kParty, Id::Virtue, message);
+        SetNumber     (session, kParty, Id::Virtue, L"");
+        AssertProblem (session, kParty, Id::Virtue, message);
+        SetNumber     (session, kParty, Id::Virtue, L"100");
+        AssertProblem (session, kParty, Id::Virtue, message);
+        SetNumber     (session, kParty, Id::Virtue, L"99");
+        AssertValid   (session, kParty);
+        Assert::IsTrue (session.CanCommit());
+    }
+
+
+    TEST_METHOD (AnUltima4VirtueCompleteOnTheDiskIs99WhenItsAvatarIsCleared)
+    {
+        UltimaGameTables   tables;
+        UltimaEditSession  session (tables);
+        std::vector<Byte>  roster = Ultima4DiskBuilder::MakeRoster();
+
+
+
+        roster[0x100] = 0;
+        Open (session, Ultima4DiskBuilder::MakeDisk (roster, 1));
+
+        AssertValid       (session, kParty);
+        session.SetAvatar (kParty, GetField (session, kParty, Id::Virtue), false);
+        Assert::AreEqual  ((int64_t) 99, GetValue (session, kParty, Id::Virtue));
+    }
+
+
+    TEST_METHOD (Ultima4HasAWarningForEachCombinationTheGameCantProduce)
+    {
+        UltimaGameTables     tables;
+        UltimaEditSession    session (tables);
+        const std::wstring   order   = L"The bell, book, and candle are used in that order in the game.";
+        const std::wstring   rune    = L"The party is an Avatar in Honesty without its rune. The game can't produce this.";
+        const std::wstring   members = L"In the game, a party can't have more members than the first character's level.";
+
+
+
+        OpenUltima4 (session);
+        Assert::IsTrue (session.GetWarnings (kParty).empty());
+
+        session.SetAvatar (kParty, GetField (session, kParty, Id::Virtue), true);
+        Assert::IsTrue    (session.GetWarnings (kParty) == std::vector<std::wstring> { rune });
+        session.SetFlag   (kParty, GetField (session, kParty, Id::Rune), true);
+        Assert::IsTrue    (session.GetWarnings (kParty).empty());
+
+        session.SetChoice (kParty, GetField (session, kParty, Id::QuestItem, Ultima4Save::kCandle), 0x11);
+        Assert::IsTrue    (session.GetWarnings (kParty) == std::vector<std::wstring> { order });
+        session.SetChoice (kParty, GetField (session, kParty, Id::QuestItem, Ultima4Save::kBook), 0x22);
+        Assert::IsTrue    (session.GetWarnings (kParty) == std::vector<std::wstring> { order });
+        session.SetChoice (kParty, GetField (session, kParty, Id::QuestItem, Ultima4Save::kBell), 0x44);
+        Assert::IsTrue    (session.GetWarnings (kParty).empty());
+        Assert::IsTrue    (session.CanCommit());
+
+        std::vector<Byte>  roster = Ultima4DiskBuilder::MakeRoster();
+        roster[0x1A] = 0x01;
+        Open (session, Ultima4DiskBuilder::MakeDisk (roster, 2));
+        Assert::IsTrue (session.GetWarnings (kParty) == std::vector<std::wstring> { members });
+    }
+
+
+    TEST_METHOD (AnUltima4QuestItemHasThreeStates)
+    {
+        UltimaGameTables                           tables;
+        UltimaEditSession                          session (tables);
+        std::vector<std::pair<int, std::wstring>>  bell  = { { 0, L"None" }, { 0x04, L"In the party" }, { 0x44, L"Used" } };
+        std::vector<std::pair<int, std::wstring>>  skull = { { 0, L"None" }, { 0x01, L"In the party" }, { 0xFF, L"Used" } };
+
+
+
+        OpenUltima4 (session);
+
+        Assert::IsTrue (session.GetChoices (kParty, GetField (session, kParty, Id::QuestItem, Ultima4Save::kBell))  == bell);
+        Assert::IsTrue (session.GetChoices (kParty, GetField (session, kParty, Id::QuestItem, Ultima4Save::kSkull)) == skull);
+    }
+
+
+    TEST_METHOD (AnUltima4EquippedItemCanHaveACountOf0)
+    {
+        UltimaGameTables   tables;
+        UltimaEditSession  session (tables);
+
+
+
+        OpenUltima4 (session);
+
+        session.SetChoice (1, GetField (session, 1, Id::EquippedWeapon), 15);
+        Assert::AreEqual  ((int64_t) 0, GetValue (session, kParty, Id::Weapon, 15));
+        AssertValid       (session, 1);
+        AssertValid       (session, kParty);
+        Assert::IsTrue    (session.CanCommit());
     }
 };

@@ -44,6 +44,10 @@ public:
     static std::wstring        GetWeaponName    (Game game, int weapon);
     static std::wstring        GetArmorName     (Game game, int armor);
 
+    //  An Ultima IV class by its number, as a letter: M, B, F, D, T, P, R, or
+    //  S. 0 for a number that isn't a class.
+    static wchar_t             GetUltima4Class  (int classIndex);
+
 private:
     enum class Magic
     {
@@ -73,6 +77,13 @@ private:
     static const Class * FindClass (wchar_t characterClass);
     static bool          CanUse    (int item, int best, int exotic);
 
+    static std::optional<int>  GetUltima3Magic (wchar_t characterClass, int intelligence, int wisdom);
+    static std::optional<int>  GetUltima4Magic (wchar_t characterClass, int intelligence);
+    static bool                CanUseByBits    (std::span<const Byte> classes, wchar_t characterClass, int item);
+
     static const Race   s_kUltima3Races[];
     static const Class  s_kUltima3Classes[];
+
+    static constexpr std::wstring_view  s_kUltima4Classes = L"MBFDTPRS";
+    static constexpr int                s_kHalf           = 2;
 };

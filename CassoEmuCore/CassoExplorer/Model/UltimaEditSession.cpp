@@ -107,15 +107,40 @@ std::wstring UltimaEditSession::GetStatusName (wchar_t status) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  UltimaEditSession::GetChoiceName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring UltimaEditSession::GetChoiceName (const UltimaField & field, int value) const
+{
+    switch (field.id)
+    {
+        case UltimaField::Id::Status:         return GetStatusName ((wchar_t) value);
+        case UltimaField::Id::EquippedWeapon: return UltimaRules::GetWeaponName (m_save.GetGame(), value);
+        case UltimaField::Id::EquippedArmor:  return UltimaRules::GetArmorName (m_save.GetGame(), value);
+        case UltimaField::Id::QuestItem:      return Ultima4Save::GetStateName (Ultima4Save::GetQuestItemState (field.index, value));
+        default:                              return {};
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  UltimaEditSession::GetChoices
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::vector<std::pair<int, std::wstring>> UltimaEditSession::GetChoices (size_t entry, const UltimaField & field) const
 {
-    const UltimaFieldEdit                      * edit     = m_edits[entry].Find (field.id, field.index);
-    bool                                         isWeapon = field.id == UltimaField::Id::EquippedWeapon;
-    std::vector<int>                             items;
+    using State = Ultima4Save::State;
+
+
+
+    const UltimaFieldEdit                      * edit = m_edits[entry].Find (field.id, field.index);
+    std::vector<int>                             values;
     std::vector<std::pair<int, std::wstring>>    choices;
 
 
@@ -127,27 +152,29 @@ std::vector<std::pair<int, std::wstring>> UltimaEditSession::GetChoices (size_t 
 
     if (field.id == UltimaField::Id::Status)
     {
-        for (wchar_t status : m_edits[entry].GetStatusChoices())
+        std::ranges::copy (m_edits[entry].GetStatusChoices(), std::back_inserter (values));
+    }
+    else if (field.id == UltimaField::Id::QuestItem)
+    {
+        for (State state : { State::None, State::InParty, State::Used })
         {
-            choices.emplace_back (status, GetStatusName (status));
+            values.push_back (Ultima4Save::GetQuestItemValue (field.index, state));
         }
-
-        return choices;
+    }
+    else
+    {
+        values.resize ((size_t) (field.most - field.least + 1));
+        std::iota (values.begin(), values.end(), (int) field.least);
     }
 
-    for (int item = (int) field.least; item <= (int) field.most; item++)
+    if (!std::ranges::contains (values, (int) edit->original))
     {
-        items.push_back (item);
+        values.push_back ((int) edit->original);
     }
 
-    if (!std::ranges::contains (items, (int) edit->original))
+    for (int value : values)
     {
-        items.push_back ((int) edit->original);
-    }
-
-    for (int item : items)
-    {
-        choices.emplace_back (item, isWeapon ? UltimaRules::GetWeaponName (m_save.GetGame(), item) : UltimaRules::GetArmorName (m_save.GetGame(), item));
+        choices.emplace_back (value, GetChoiceName (field, value));
     }
 
     return choices;
@@ -203,17 +230,55 @@ std::wstring UltimaEditSession::GetName (size_t entry) const
 //
 //  UltimaEditSession::GetLevel
 //
-//  For the experience as edited. Empty in a game whose rule isn't known.
+//  In Ultima IV, the hundreds of the most hit points. In the other games, for
+//  the experience as edited, and empty in one whose rule isn't known.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::optional<int> UltimaEditSession::GetLevel (size_t entry) const
 {
-    const UltimaFieldEdit  * edit = m_edits[entry].Find (UltimaField::Id::Experience);
+    constexpr int64_t        kHitsPerLevel = 100;
+    const UltimaFieldEdit  * experience    = m_edits[entry].Find (UltimaField::Id::Experience);
+    const UltimaFieldEdit  * hitPoints     = m_edits[entry].Find (UltimaField::Id::HitPointsMost);
 
 
 
-    return edit == nullptr ? std::nullopt : UltimaRules::GetLevel (m_save.GetGame(), edit->edited);
+    if (m_save.GetGame() == Game::Ultima4 && hitPoints != nullptr)
+    {
+        return (int) (hitPoints->edited / kHitsPerLevel);
+    }
+
+    return experience == nullptr ? std::nullopt : UltimaRules::GetLevel (m_save.GetGame(), experience->edited);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::GetWarnings
+//
+//  The party's size is in Ultima IV's only. The first character's level is
+//  the most members the game lets join.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> UltimaEditSession::GetWarnings (size_t entry) const
+{
+    std::vector<std::wstring>  warnings = m_edits[entry].GetWarnings();
+    bool                       isParty  = m_entries[entry].kind == Entry::Kind::Party;
+    auto                       first    = std::ranges::find (m_entries, Entry::Kind::Member, &Entry::kind);
+    int                        members  = (int) std::ranges::count (m_entries, Entry::Kind::Member, &Entry::kind);
+
+
+
+    if (isParty && m_save.GetGame() == Game::Ultima4 && first != m_entries.end() && members > GetLevel ((size_t) (first - m_entries.begin())).value_or (members))
+    {
+        warnings.push_back (L"In the game, a party can't have more members than the first character's level.");
+    }
+
+    return warnings;
 }
 
 
@@ -232,7 +297,7 @@ void UltimaEditSession::SetName (size_t entry, const std::wstring & name)
 
 
 
-    if (edit == nullptr)
+    if (edit == nullptr || m_edits[entry].IsLocked())
     {
         return;
     }
@@ -269,7 +334,7 @@ void UltimaEditSession::SetNumber (size_t entry, const UltimaField & field, cons
         return;
     }
 
-    edit->isUnreadable = !EditSessionTools::TryParseNumber (text, value);
+    edit->isUnreadable = !EditSessionTools::TryParseNumber (text, value) || (value == 0 && field.id == UltimaField::Id::Virtue);
 
     edit->editedText   = edit->isUnreadable ? text : std::wstring();
 
@@ -301,7 +366,7 @@ void UltimaEditSession::SetStatus (size_t entry, wchar_t status)
 
 
 
-    if (letter == nullptr || letter->edited == status)
+    if (letter == nullptr || letter->edited == status || edit.IsLocked())
     {
         return;
     }
@@ -344,7 +409,7 @@ void UltimaEditSession::SetEquipped (size_t entry, const UltimaField & field, in
 
 
 
-    if (edit == nullptr || edit->edited == item)
+    if (edit == nullptr || edit->edited == item || m_edits[entry].IsLocked())
     {
         return;
     }
@@ -383,9 +448,17 @@ void UltimaEditSession::SetEquipped (size_t entry, const UltimaField & field, in
 
 void UltimaEditSession::SetChoice (size_t entry, const UltimaField & field, int value)
 {
+    UltimaFieldEdit  * edit = m_edits[entry].Find (field.id, field.index);
+
+
+
     if (field.id == UltimaField::Id::Status)
     {
         SetStatus (entry, (wchar_t) value);
+    }
+    else if (field.id == UltimaField::Id::QuestItem && edit != nullptr)
+    {
+        edit->edited = value;
     }
     else
     {
@@ -454,6 +527,41 @@ void UltimaEditSession::SetFlag (size_t entry, const UltimaField & field, bool i
     else
     {
         edit->edited = edit->original != 0 ? edit->original : 1;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::SetAvatar
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaEditSession::SetAvatar (size_t entry, const UltimaField & virtue, bool isAvatar)
+{
+    UltimaFieldEdit  * edit = m_edits[entry].Find (virtue.id, virtue.index);
+    int64_t            most = virtue.most;
+
+
+
+    if (edit == nullptr)
+    {
+        return;
+    }
+
+    edit->isUnreadable = false;
+    edit->editedText.clear();
+
+    if (isAvatar)
+    {
+        edit->edited = 0;
+    }
+    else
+    {
+        edit->edited = edit->original != 0 ? edit->original : most;
     }
 }
 

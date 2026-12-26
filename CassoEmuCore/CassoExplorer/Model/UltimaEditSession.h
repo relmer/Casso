@@ -93,10 +93,14 @@ public:
     void  RemoveEmptyEquipment (size_t entry, const UltimaField & count);
     void  SetFlag              (size_t entry, const UltimaField & field, bool isSet);
 
+    //  A complete virtue in Ultima IV, which is 0 on the disk. One that is
+    //  no longer complete is the number on the disk, or 99.
+    void  SetAvatar            (size_t entry, const UltimaField & virtue, bool isAvatar);
+
     std::vector<UltimaEntryEdit::Problem>  Validate         (size_t entry) const { return m_edits[entry].Validate(); }
 
     //  Messages that don't prevent a write.
-    std::vector<std::wstring>              GetWarnings      (size_t entry) const { return m_edits[entry].GetWarnings(); }
+    std::vector<std::wstring>              GetWarnings      (size_t entry) const;
 
     //  Returns the entry to the disk's values. The other entries aren't
     //  changed.
@@ -118,6 +122,7 @@ public:
 
 private:
     void                                   AddCharacter     (const UltimaSavedGame::Character & character);
+    std::wstring                           GetChoiceName    (const UltimaField & field, int value) const;
 
     const IUltimaGameTables       & m_tables;
     UltimaSavedGame                 m_save;

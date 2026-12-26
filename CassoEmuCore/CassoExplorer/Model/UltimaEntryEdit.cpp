@@ -2,6 +2,7 @@
 
 #include "CassoExplorer/Model/UltimaEntryEdit.h"
 #include "Core/NumberFormat.h"
+#include "Machines/Apple2/Common/Ultima4Save.h"
 #include "Machines/Apple2/Common/UltimaRules.h"
 
 
@@ -39,6 +40,7 @@ UltimaEntryEdit::UltimaEntryEdit (const UltimaSavedGame & save, const UltimaSave
     m_game           (save.GetGame()),
     m_race           (character.race),
     m_characterClass (character.characterClass),
+    m_isLocked       (save.GetGame() == Game::Ultima4 && !character.isInParty),
     m_places         (character.places)
 {
     ReadFields (save, table, UltimaField::Scope::Character);
@@ -247,7 +249,7 @@ bool UltimaEntryEdit::IsReadOnly (const UltimaField & field) const
 
 
 
-    return isLeft || isMagic;
+    return m_isLocked || isLeft || isMagic;
 }
 
 
@@ -338,24 +340,24 @@ int64_t UltimaEntryEdit::GetEdited (UltimaField::Id id, int index) const
 //
 //  UltimaEntryEdit::GetMostMagic
 //
-//  For the attributes as they are edited. No limit when one isn't in the
-//  game's table.
+//  For the attributes as they are edited. No limit when there is no
+//  intelligence in the game's table.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::optional<int> UltimaEntryEdit::GetMostMagic() const
 {
     const UltimaFieldEdit  * intelligence = Find (UltimaField::Id::Attribute, UltimaRules::kIntelligence);
-    const UltimaFieldEdit  * wisdom       = Find (UltimaField::Id::Attribute, UltimaRules::kWisdom);
+    int64_t                  wisdom       = GetEdited (UltimaField::Id::Attribute, UltimaRules::kWisdom);
 
 
 
-    if (intelligence == nullptr || wisdom == nullptr)
+    if (intelligence == nullptr)
     {
         return std::nullopt;
     }
 
-    return UltimaRules::GetMostMagic (m_game, m_characterClass, (int) intelligence->edited, (int) wisdom->edited);
+    return UltimaRules::GetMostMagic (m_game, m_characterClass, (int) intelligence->edited, (int) wisdom);
 }
 
 
@@ -439,7 +441,8 @@ bool UltimaEntryEdit::IsNameValid (const UltimaFieldEdit & edit) const
 //
 //  UltimaEntryEdit::IsValueValid
 //
-//  A value equal to the one on the disk is always valid.
+//  A value equal to the one on the disk is always valid, and so is a virtue
+//  of 0, which is an Avatar in it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -463,6 +466,11 @@ bool UltimaEntryEdit::IsValueValid (const UltimaFieldEdit & edit) const
     if (edit.field.id == UltimaField::Id::Status)
     {
         return GetStatusLetters (m_game).contains ((wchar_t) edit.edited);
+    }
+
+    if (edit.field.id == UltimaField::Id::Virtue && edit.edited == 0)
+    {
+        return true;
     }
 
     return edit.edited >= edit.field.least && edit.edited <= GetMost (edit.field);
@@ -596,7 +604,7 @@ std::wstring UltimaEntryEdit::MakeMessage (const UltimaField & field) const
             return {};
 
         default:
-            return std::format (L"Enter a count from {} to {}.", least, most);
+            return std::format (L"{}: enter a count from {} to {}.", field.label, least, most);
     }
 }
 
@@ -623,10 +631,11 @@ std::vector<UltimaEntryEdit::Problem> UltimaEntryEdit::Validate() const
     {
         bool  isCompared = edit.field.id == UltimaField::Id::HitPointsLeft && most != nullptr && IsValueValid (*most);
         bool  isValid    = isCompared ? IsHitPointsLeftValid (edit, *most) : IsValueValid (edit);
+        bool  isNumber   = !edit.isUnreadable || edit.field.id == UltimaField::Id::Virtue;
 
         if (!isValid)
         {
-            problems.push_back ({ edit.field.id, edit.field.index, edit.isUnreadable ? L"Enter a whole number." : MakeMessage (edit.field) });
+            problems.push_back ({ edit.field.id, edit.field.index, isNumber ? MakeMessage (edit.field) : L"Enter a whole number." });
         }
         else if (IsCountMissing (edit))
         {
@@ -635,6 +644,49 @@ std::vector<UltimaEntryEdit::Problem> UltimaEntryEdit::Validate() const
     }
 
     return problems;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEntryEdit::AddQuestWarnings
+//
+//  For quest progress that the game can't produce.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaEntryEdit::AddQuestWarnings (std::vector<std::wstring> & ioWarnings) const
+{
+    using Id   = UltimaField::Id;
+    using Save = Ultima4Save;
+
+
+
+    bool  isBellUsed   = Save::IsQuestItemUsed (Save::kBell,   GetEdited (Id::QuestItem, Save::kBell));
+    bool  isBookUsed   = Save::IsQuestItemUsed (Save::kBook,   GetEdited (Id::QuestItem, Save::kBook));
+    bool  isCandleUsed = Save::IsQuestItemUsed (Save::kCandle, GetEdited (Id::QuestItem, Save::kCandle));
+
+
+
+    for (const UltimaFieldEdit & edit : m_edits)
+    {
+        bool  isAvatar = edit.field.id == Id::Virtue && edit.edited == 0 && !edit.isUnreadable;
+
+
+
+        if (isAvatar && Find (Id::Rune, edit.field.index) != nullptr && GetEdited (Id::Rune, edit.field.index) == 0)
+        {
+            ioWarnings.push_back (std::format (L"The party is an Avatar in {} without its rune. The game can't produce this.", edit.field.label));
+        }
+    }
+
+    if ((isBookUsed && !isBellUsed) || (isCandleUsed && !isBookUsed))
+    {
+        ioWarnings.push_back (L"The bell, book, and candle are used in that order in the game.");
+    }
 }
 
 
@@ -664,6 +716,8 @@ std::vector<std::wstring> UltimaEntryEdit::GetWarnings() const
     {
         warnings.push_back (std::format (L"The character's class can't use {} in the game.", UltimaRules::GetArmorName (m_game, armor)));
     }
+
+    AddQuestWarnings (warnings);
 
     return warnings;
 }

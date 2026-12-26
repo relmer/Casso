@@ -236,6 +236,10 @@ HRESULT UltimaFields::Read (std::span<const Byte> buffer, const UltimaField & fi
             outValue = (bytes[0] >> field.bit) & 1;
             break;
 
+        case UltimaField::Encoding::Mask:
+            outValue = bytes[0] & field.mask;
+            break;
+
         default:
             outValue = bytes[0];
             break;
@@ -304,6 +308,11 @@ HRESULT UltimaFields::Write (std::span<Byte> buffer, const UltimaField & field, 
             CBRAEx (field.bit >= 0 && field.bit < kByteBits, E_INVALIDARG);
             mask     = (Byte) (1 << field.bit);
             bytes[0] = (Byte) (value != 0 ? bytes[0] | mask : bytes[0] & ~mask);
+            break;
+
+        case UltimaField::Encoding::Mask:
+            CBREx ((value & ~(int64_t) field.mask) == 0, HRESULT_FROM_WIN32 (ERROR_ARITHMETIC_OVERFLOW));
+            bytes[0] = (Byte) ((bytes[0] & ~field.mask) | value);
             break;
 
         default:

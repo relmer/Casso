@@ -483,15 +483,21 @@ void UltimaCharacterPage::Refresh()
         most->input.SetEnabled (false);
     }
 
+    m_nameEdit.SetEnabled (!edit.IsLocked());
+
     for (const UltimaEntryEdit::Problem & problem : problems)
     {
         FindLabel (problem)->SetTextRole (DxuiTextRole::Error);
         lines.push_back (problem.message);
     }
 
-    for (const std::wstring & warning : m_session->GetWarnings (m_entry))
+    if (edit.IsLocked())
     {
-        lines.push_back (warning);
+        lines.push_back (L"This companion hasn't joined the party. Add the companion to the party to make changes.");
+    }
+    else
+    {
+        std::ranges::copy (m_session->GetWarnings (m_entry), std::back_inserter (lines));
     }
 
     if (magic != nullptr)
@@ -521,7 +527,7 @@ void UltimaCharacterPage::Refresh()
 
 std::vector<IDxuiControl *> UltimaCharacterPage::GetTabOrder()
 {
-    std::vector<IDxuiControl *>  order = { &m_nameEdit };
+    std::vector<IDxuiControl *>  order = { m_hasName ? &m_nameEdit : nullptr };
 
 
 
@@ -543,7 +549,10 @@ std::vector<IDxuiControl *> UltimaCharacterPage::GetTabOrder()
         }
     }
 
-    order.insert (order.end(), { &m_addItems, &m_items.GetList(), &m_items.GetCount() });
+    if (m_hasItems)
+    {
+        order.insert (order.end(), { &m_addItems, &m_items.GetList(), &m_items.GetCount() });
+    }
 
     for (const std::unique_ptr<UltimaFieldControls::Flag> & flag : m_fields.GetFlags())
     {
@@ -567,11 +576,22 @@ std::vector<IDxuiControl *> UltimaCharacterPage::GetTabOrder()
 
 std::vector<std::pair<WPARAM, IDxuiControl *>> UltimaCharacterPage::GetAccessKeys()
 {
-    std::vector<std::pair<WPARAM, IDxuiControl *>>  keys   = { { 'A', &m_nameEdit }, { 'I', &m_items.GetList() }, { 'D', &m_addItems } };
+    std::vector<std::pair<WPARAM, IDxuiControl *>>  keys;
     const std::pair<WPARAM, Id>                     byId[] = { { 'T', Id::Attribute }, { 'S', Id::Status }, { 'H', Id::HitPointsLeft }, { 'M', Id::MagicPoints }, { 'E', Id::Experience },
                                                                { 'F', Id::Food }, { 'G', Id::Gold }, { 'W', Id::EquippedWeapon }, { 'R', Id::EquippedArmor }, { 'Y', Id::ReadiedSpell } };
 
 
+
+    if (m_hasName)
+    {
+        keys.push_back ({ 'A', &m_nameEdit });
+    }
+
+    if (m_hasItems)
+    {
+        keys.push_back ({ 'I', &m_items.GetList() });
+        keys.push_back ({ 'D', &m_addItems });
+    }
 
     for (const auto & [key, id] : byId)
     {

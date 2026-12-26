@@ -186,4 +186,92 @@ public:
         Assert::AreEqual (0, Ultima4Save::GetPartySize (party), L"9 isn't a size");
         Assert::AreEqual (0, Ultima4Save::GetPartySize ({}));
     }
+
+
+    TEST_METHOD (ThePartysStoresAndQuestProgressAreRead)
+    {
+        std::vector<Byte>   roster = Ultima4DiskBuilder::MakeRoster();
+        std::vector<Byte>   files (Ultima4Save::kPartyBytes, 0);
+        Ultima4Save::Party  party;
+
+
+
+        std::iota (roster.begin() + 0x118, roster.begin() + 0x120, (Byte) 0x01);
+        std::iota (roster.begin() + 0x120, roster.begin() + 0x12A, (Byte) 0x10);
+        std::iota (roster.begin() + 0x138, roster.begin() + 0x140, (Byte) 0x20);
+
+        roster[0x101] = 0x00;
+        roster[0x108] = 0x11;
+        roster[0x109] = 0x12;
+        roster[0x10A] = 0x13;
+        roster[0x10B] = 0x14;
+        roster[0x10C] = 0x81;
+        roster[0x10D] = 0x40;
+        roster[0x10E] = 0x45;
+        roster[0x10F] = 0x02;
+        roster[0x110] = 0x12;
+        roster[0x111] = 0x34;
+        roster[0x113] = 0x56;
+        roster[0x114] = 0x78;
+        roster[0x115] = 0x01;
+        roster[0x117] = 0xFF;
+        roster[0x159] = 0x99;
+        files[0x00]   = 86;
+        files[0x01]   = 107;
+        files[0x0E]   = 0x14;
+
+        Assert::IsTrue   (Ultima4Save::TryReadParty (roster, files, party));
+        Assert::AreEqual (86,   party.x);
+        Assert::AreEqual (107,  party.y);
+        Assert::AreEqual (1234, party.food);
+        Assert::AreEqual (5678, party.gold);
+        Assert::AreEqual (11,   party.torches);
+        Assert::AreEqual (12,   party.gems);
+        Assert::AreEqual (13,   party.keys);
+        Assert::AreEqual (14,   party.sextants);
+        Assert::AreEqual (0,    party.virtues[1]);
+        Assert::AreEqual (57,   party.virtues[7]);
+        Assert::AreEqual (8,    party.armor[7]);
+        Assert::AreEqual (19,   party.weapons[9]);
+        Assert::AreEqual (27,   party.reagents[7]);
+        Assert::AreEqual (99,   party.mixtures[25]);
+        Assert::IsTrue   (party.stones     == std::vector<bool> { true, false, false, false, false, false, false, true });
+        Assert::IsTrue   (party.runes      == std::vector<bool> { false, true, false, false, false, false, false, false });
+        Assert::IsTrue   (party.questFlags == std::vector<bool> { true, false, false, true, false });
+        Assert::IsTrue   (party.questItems == std::vector<Ultima4Save::State> { Ultima4Save::State::Used, Ultima4Save::State::None, Ultima4Save::State::InParty, Ultima4Save::State::Used });
+        Assert::IsFalse  (Ultima4Save::TryReadParty (std::span (roster).first (0x100), files, party), L"a short file");
+    }
+
+
+    TEST_METHOD (TheTransportHasAName)
+    {
+        Assert::AreEqual (std::wstring (L"Ship"),        Ultima4Save::GetTransportName (0x10));
+        Assert::AreEqual (std::wstring (L"Ship"),        Ultima4Save::GetTransportName (0x13));
+        Assert::AreEqual (std::wstring (L"Horse"),       Ultima4Save::GetTransportName (0x15));
+        Assert::AreEqual (std::wstring (L"Balloon"),     Ultima4Save::GetTransportName (0x18));
+        Assert::AreEqual (std::wstring (L"On foot"),     Ultima4Save::GetTransportName (0x1F));
+        Assert::AreEqual (std::wstring (L"Transport 0"), Ultima4Save::GetTransportName (0));
+    }
+
+
+    TEST_METHOD (AQuestItemsValueIsItsBitsForTheState)
+    {
+        using State = Ultima4Save::State;
+
+
+
+        Assert::AreEqual (0x04, Ultima4Save::GetQuestItemValue (Ultima4Save::kBell,   State::InParty));
+        Assert::AreEqual (0x22, Ultima4Save::GetQuestItemValue (Ultima4Save::kBook,   State::Used));
+        Assert::AreEqual (0x11, Ultima4Save::GetQuestItemValue (Ultima4Save::kCandle, State::Used));
+        Assert::AreEqual (0xFF, Ultima4Save::GetQuestItemValue (Ultima4Save::kSkull,  State::Used));
+        Assert::AreEqual (0,    Ultima4Save::GetQuestItemValue (Ultima4Save::kSkull,  State::None));
+
+        for (int item = Ultima4Save::kBell; item <= Ultima4Save::kSkull; item++)
+        {
+            for (State state : { State::None, State::InParty, State::Used })
+            {
+                Assert::IsTrue (Ultima4Save::GetQuestItemState (item, Ultima4Save::GetQuestItemValue (item, state)) == state);
+            }
+        }
+    }
 };

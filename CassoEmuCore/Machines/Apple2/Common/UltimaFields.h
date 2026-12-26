@@ -48,6 +48,8 @@ struct UltimaField
         Virtue,
         Stone,
         Rune,
+        QuestItem,
+        QuestFlag,
     };
 
     enum class Scope
@@ -65,6 +67,7 @@ struct UltimaField
         Float,     // an Applesoft number, as a whole number
         Letter,    // ASCII with the high bit set
         Bit,       // one bit of a byte
+        Mask,      // some of the bits of a byte
         Index,     // one byte, the number of an entry in a list
 
         Text,          // ASCII, with zeros after the last character
@@ -79,6 +82,7 @@ struct UltimaField
     size_t           offset      = 0;                   // from the start of the character's record or the party's data
     Encoding         encoding    = Encoding::Byte;
     int              bit         = 0;                   // for Encoding::Bit, 0 for the low bit
+    Byte             mask        = 0;                   // for Encoding::Mask, the field's bits
     int64_t          least       = 0;
     int64_t          most        = 0;                   // for text, the most characters
     size_t           textBytes   = 0;                   // for text, the size of the field

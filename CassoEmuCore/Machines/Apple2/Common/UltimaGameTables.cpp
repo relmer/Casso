@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/Ultima3Save.h"
+#include "Machines/Apple2/Common/Ultima4Save.h"
 #include "Machines/Apple2/Common/UltimaGameTables.h"
 
 
@@ -16,6 +17,7 @@
 UltimaGameTables::UltimaGameTables()
 {
     BuildUltima3();
+    BuildUltima4();
 }
 
 
@@ -30,16 +32,12 @@ UltimaGameTables::UltimaGameTables()
 
 std::span<const UltimaField> UltimaGameTables::GetFields (UltimaSavedGame::Game game) const
 {
-    std::span<const UltimaField>  fields;
-
-
-
-    if (game == UltimaSavedGame::Game::Ultima3)
+    switch (game)
     {
-        fields = m_ultima3;
+        case UltimaSavedGame::Game::Ultima3: return m_ultima3;
+        case UltimaSavedGame::Game::Ultima4: return m_ultima4;
+        default:                             return {};
     }
-
-    return fields;
 }
 
 
@@ -92,6 +90,30 @@ void UltimaGameTables::AddItems (UltimaField::Id id, std::span<const wchar_t * c
     for (size_t i = 1; i < names.size(); i++)
     {
         ioFields.push_back (MakeField (id, (int) i, names[i], equippedAt + i, UltimaField::Encoding::Bcd1, 0, kMostCount));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaGameTables::AddCounts
+//
+//  A count for each name.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaGameTables::AddCounts (UltimaField::Id id, std::span<const wchar_t * const> names, size_t offset, std::vector<UltimaField> & ioFields)
+{
+    constexpr int64_t  kMostCount = 99;
+
+
+
+    for (size_t i = 0; i < names.size(); i++)
+    {
+        ioFields.push_back (MakeField (id, (int) i, names[i], offset + i, UltimaField::Encoding::Bcd1, 0, kMostCount));
     }
 }
 
@@ -180,4 +202,145 @@ void UltimaGameTables::BuildUltima3()
     AddItems (Id::Armor,  Ultima3Save::GetArmorNames(),  kArmorAt,  m_ultima3);
     AddFlags (Id::Mark,   s_kpszMarks, kQuestsAt, kFirstMark, m_ultima3);
     AddFlags (Id::Card,   s_kpszCards, kQuestsAt, 0,          m_ultima3);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaGameTables::BuildUltima4
+//
+//  A member's fields, then the party's, whose offsets are from the start of
+//  ROST. A virtue's range is of one that isn't complete.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaGameTables::BuildUltima4()
+{
+    using Id       = UltimaField::Id;
+    using Encoding = UltimaField::Encoding;
+
+
+
+    constexpr size_t   kNameBytes   = 16;
+    constexpr int64_t  kMostByte    = 99;
+    constexpr int64_t  kMostWord    = 9999;
+    constexpr int64_t  kMostHits    = 899;
+    constexpr int64_t  kLeastHits   = 100;
+    int64_t            mostWeapon   = (int64_t) Ultima4Save::GetWeaponNames().size() - 1;
+    int64_t            mostArmor    = (int64_t) Ultima4Save::GetArmorNames().size() - 1;
+    size_t             partyFields  = 0;
+
+
+
+    m_ultima4 =
+    {
+        MakeField (Id::Name,           0, L"Name",         0x00, Encoding::HighText, 1,          kNameBytes - 1),
+        MakeField (Id::Attribute,      0, L"Strength",     0x13, Encoding::Bcd1,     0,          kMostByte),
+        MakeField (Id::Attribute,      1, L"Dexterity",    0x14, Encoding::Bcd1,     0,          kMostByte),
+        MakeField (Id::Attribute,      2, L"Intelligence", 0x15, Encoding::Bcd1,     0,          kMostByte),
+        MakeField (Id::Status,         0, L"Status",       0x12, Encoding::Letter,   0,          0),
+        MakeField (Id::HitPointsLeft,  0, L"Hit points",   0x18, Encoding::Bcd2,     0,          kMostWord),
+        MakeField (Id::HitPointsMost,  0, L"Hit points",   0x1A, Encoding::Bcd2,     kLeastHits, kMostHits),
+        MakeField (Id::MagicPoints,    0, L"Magic points", 0x16, Encoding::Bcd1,     0,          kMostByte),
+        MakeField (Id::Experience,     0, L"Experience",   0x1C, Encoding::Bcd2,     0,          kMostWord),
+        MakeField (Id::EquippedWeapon, 0, L"Weapon",       0x1E, Encoding::Index,    0,          mostWeapon),
+        MakeField (Id::EquippedArmor,  0, L"Armor",        0x1F, Encoding::Index,    0,          mostArmor),
+    };
+
+    m_ultima4.front().textBytes = kNameBytes;
+    partyFields                 = m_ultima4.size();
+
+    m_ultima4.push_back (MakeField (Id::Food,    0, L"Food",     Ultima4Save::kFoodAt,     Encoding::Bcd2, 0, kMostWord));
+    m_ultima4.push_back (MakeField (Id::Gold,    0, L"Gold",     Ultima4Save::kGoldAt,     Encoding::Bcd2, 0, kMostWord));
+    m_ultima4.push_back (MakeField (Id::Torch,   0, L"Torches",  Ultima4Save::kTorchesAt,  Encoding::Bcd1, 0, kMostByte));
+    m_ultima4.push_back (MakeField (Id::Gem,     0, L"Gems",     Ultima4Save::kGemsAt,     Encoding::Bcd1, 0, kMostByte));
+    m_ultima4.push_back (MakeField (Id::Key,     0, L"Keys",     Ultima4Save::kKeysAt,     Encoding::Bcd1, 0, kMostByte));
+    m_ultima4.push_back (MakeField (Id::Sextant, 0, L"Sextants", Ultima4Save::kSextantsAt, Encoding::Bcd1, 0, kMostByte));
+
+    AddItems  (Id::Weapon,  Ultima4Save::GetWeaponNames(),  Ultima4Save::kWeaponsAt,  m_ultima4);
+    AddItems  (Id::Armor,   Ultima4Save::GetArmorNames(),   Ultima4Save::kArmorAt,    m_ultima4);
+    AddCounts (Id::Reagent, Ultima4Save::GetReagentNames(), Ultima4Save::kReagentsAt, m_ultima4);
+    AddCounts (Id::Mixture, Ultima4Save::GetMixtureNames(), Ultima4Save::kMixturesAt, m_ultima4);
+    AddCounts (Id::Virtue,  Ultima4Save::GetVirtueNames(),  Ultima4Save::kVirtuesAt,  m_ultima4);
+
+    AddUltima4Quest();
+
+    for (UltimaField & field : std::span (m_ultima4).subspan (partyFields))
+    {
+        field.scope = UltimaField::Scope::Party;
+        field.least = field.id == Id::Virtue ? 1 : 0;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaGameTables::AddUltima4Quest
+//
+//  The first stone and the first rune are in the high bit.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaGameTables::AddUltima4Quest()
+{
+    using Id       = UltimaField::Id;
+    using Encoding = UltimaField::Encoding;
+    using Save     = Ultima4Save;
+
+
+
+    constexpr int     kHighBit  = 7;
+    constexpr int     kKeyParts = 3;
+    constexpr size_t  kFirstKey = 2;
+    auto              stones    = Save::GetStoneNames();
+    auto              runes     = Save::GetVirtueNames();
+    auto              items     = Save::GetQuestItemNames();
+    auto              flags     = Save::GetQuestFlagNames();
+
+
+
+    for (int i = 0; i <= kHighBit; i++)
+    {
+        UltimaField  stone = MakeField (Id::Stone, i, stones[(size_t) i], Save::kStonesAt, Encoding::Bit, 0, 1);
+        UltimaField  rune  = MakeField (Id::Rune,  i, runes[(size_t) i],  Save::kRunesAt,  Encoding::Bit, 0, 1);
+
+
+
+        stone.bit = kHighBit - i;
+        rune.bit  = kHighBit - i;
+        m_ultima4.push_back (stone);
+        m_ultima4.push_back (rune);
+    }
+
+    for (int item = Save::kBell; item <= Save::kCandle; item++)
+    {
+        UltimaField  field = MakeField (Id::QuestItem, item, items[(size_t) item], Save::kAbyssAt, Encoding::Mask, 0, 0);
+
+
+
+        field.mask = (Byte) Save::GetQuestItemValue (item, Save::State::Used);
+        field.most = field.mask;
+        m_ultima4.push_back (field);
+    }
+
+    m_ultima4.push_back (MakeField (Id::QuestItem, Save::kSkull, items[Save::kSkull], Save::kSkullAt, Encoding::Byte, 0, Save::kSkullUsed));
+    m_ultima4.push_back (MakeField (Id::QuestFlag, 0,            flags[0],            Save::kHornAt,  Encoding::Byte, 0, 1));
+    m_ultima4.push_back (MakeField (Id::QuestFlag, 1,            flags[1],            Save::kWheelAt, Encoding::Byte, 0, 1));
+
+    for (int part = 0; part < kKeyParts; part++)
+    {
+        size_t       index = kFirstKey + (size_t) part;
+        UltimaField  field = MakeField (Id::QuestFlag, (int) index, flags[index], Save::kKeyPartsAt, Encoding::Bit, 0, 1);
+
+
+
+        field.bit = part;
+        m_ultima4.push_back (field);
+    }
 }

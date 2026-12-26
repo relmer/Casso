@@ -306,7 +306,15 @@ No published notes on the Apple II saves of Ultima II or Ultima V were found. S-
 | Magic plate | All but Paladin |
 
 - **An equipped item and the count**: From S-7, equipping an item returns the one before it to the party's count. The count is therefore of the items that aren't equipped, and lowering it to 0 is valid with the item equipped. A change of the equipped item in the dialog doesn't change the counts, since the user can edit both.
-- **Not yet confirmed in the game**: C-1, C-3 to C-5, C-7, C-14.
+- **Confirmed in the game, 2026-12-26**, with copies of the owner's Disk C:
+  - **C-1**: The game accepts an edited disk. After Quit & save, only `ROST`, `PRTY`, `LIST`, and the list of the towne visited changed. There is no checksum and no second copy of a character.
+  - **C-3**: A member with 0 hit points and the status Good is accepted on resume and displayed as 000G. A dead member can have hit points, and is displayed as 200D.
+  - **C-4**: Lord British gave level 1 at 99 experience, 2 at 100 and 199, 3 at 200, 4 at 400, 5 at 800, 6 at 1,600, and 8 at 6,400. A level also goes down. When it changes, the most hit points and the hit points left are the level times 100, the status is Good, and each attribute increases by 1 to 8, up to 50, even when the level goes down. Nothing changes at the same level.
+  - **C-5**: From the game's code, and in agreement with the screens: a count stops at 99, food and gold at 9,999, the experience at 9,999, and an attribute at 50. The most magic points by class are as above. A mixture and a reagent also stop at 99.
+  - **C-7**: The lists of bits are at $5A6F for weapons and $5D65 for armor, and match the table above. An item the class can't use stays equipped after a load and is displayed. Readying it in the game has the message "MAY NOT USE". It can be removed, and the item before it then returns to the count, so a count is without the equipped item.
+  - **C-8**: A name of 15 characters with lowercase letters, digits, a space, a period, a hyphen, and an apostrophe is accepted. The party's panel displays the first 8.
+  - **C-14**: The bit at $17 matches the class of all eight characters.
+- **Not tried**: A fight with equipment the class can't use.
 
 ## R-013: Ultima IV, the party's stores and quest progress
 
@@ -336,7 +344,9 @@ No published notes on the Apple II saves of Ultima II or Ultima V were found. S-
   - Avatar in a virtue without its rune: the shrine requires the rune (S-7).
   - An item used at the Abyss that the party doesn't have, or used out of order: the bell, then the book, then the candle (S-7).
   - More members than the level of the first character: a companion doesn't join then (R-014).
-- **Not yet confirmed in the game**: C-3, C-5, C-14.
+- **Confirmed in the game, 2026-12-26 (C-14)**: Each field above, with a different value in each, on the game's screens. That includes the order of the reagents, the stones, and the runes. The screen has the mixtures A to X. Y and Z are confirmed by casting each one, which lowered its count by 1.
+- **The Abyss**: From the game's code for using an item, the bell sets bit 6, the book bit 5 only after the bell, and the candle bit 4 only after the book. The bit for having the item stays set. Mondain's skull is used only at 1, and is then $FF. The horn and the wheel are used at any value but 0.
+- **A loss from Avatar**: The game has the message that an eighth is lost, and subtracts from 99, as above.
 
 ## R-014: Ultima IV, the members and the safe location
 
@@ -359,7 +369,10 @@ No published notes on the Apple II saves of Ultima II or Ultima V were found. S-
 - **Decision for adding a member**: The same swap, and the size plus 1. The dialog doesn't require the conditions, and has a warning for the size (R-013).
 - **Decision for removing a member**: The reverse: move the member's record after the last member, with the later members moved up, and the size less 1. The game has no way to dismiss a companion, so what happens in the companion's town is open (C-15). The first character can't be removed. If C-15 fails for removal, the dialog adds members, and "Remove from party" isn't displayed (FR-029).
 - **Safe location**: Column 86, row 108, at the entrance to Lord British's castle. Two of the disks in `GameDataTests` have their parties at column 86, rows 107 and 109, in games saved there (Tree). C-6 picks the row. The action sets the position at $00 and $01, the byte at $0E to the value $1F, on foot, and the bytes at $0A to $0C to their values for the world. Whether the game computes $02 to $07 on load is open.
-- **Not yet confirmed in the game**: C-6, C-15.
+- **Confirmed in the game, 2026-12-26**:
+  - **C-14**: The size of the party at $0F. Eight members are displayed at 8.
+  - **C-6**: A party put at column 86, row 108, on foot, with $02 to $07 left as they were, resumes there. The game computes the loaded part of the map. Lord British's castle can be entered from it. The game puts a party whose members have all died at the same place, with the transport $1F. A party in a ship or on a horse wasn't tried.
+  - **C-15**: Geoffrey joined a party of one in Jhelom. The game swapped his record with the one after the last member and added 1 to the size, as the editor does. In the town after that, he isn't there. With the size lowered to 1 and his record left after the last member, he is there again. From the code, a companion is in the town while no member has the town's class. Removing a member is therefore safe.
 
 ## R-015: Ultima V
 

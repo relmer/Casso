@@ -95,7 +95,7 @@ public:
         Assert::IsTrue  (UltimaRules::HasMagic (Game::Ultima3, L'W'));
         Assert::IsTrue  (UltimaRules::HasMagic (Game::Ultima3, L'X'));
         Assert::IsFalse (UltimaRules::HasMagic (Game::Ultima3, L'F'));
-        Assert::IsTrue  (UltimaRules::HasMagic (Game::Ultima4, L'F'));
+        Assert::IsTrue  (UltimaRules::HasMagic (Game::Ultima5, L'F'));
     }
 
 
@@ -135,7 +135,7 @@ public:
 
     TEST_METHOD (AGameWithNoConfirmedRuleHasNoLimit)
     {
-        constexpr Game  kGames[] = { Game::Ultima1981, Game::Ultima1, Game::Ultima2, Game::Ultima4, Game::Ultima5 };
+        constexpr Game  kGames[] = { Game::Ultima1981, Game::Ultima1, Game::Ultima2, Game::Ultima5 };
 
         for (Game game : kGames)
         {
@@ -146,5 +146,73 @@ public:
             Assert::IsTrue  (UltimaRules::CanUseArmor       (game, L'W', 6));
             Assert::IsFalse (UltimaRules::IsEquippedCounted (game));
         }
+    }
+
+
+    TEST_METHOD (Ultima4sLevelsDoubleTheExperience)
+    {
+        const std::vector<std::pair<int64_t, int>>  levels = { { 0,    1 }, { 99,   1 }, { 100,  2 }, { 199,  2 }, { 200,  3 }, { 399,  3 }, { 400,  4 }, { 800,  5 },
+                                                               { 1599, 5 }, { 1600, 6 }, { 3199, 6 }, { 3200, 7 }, { 6399, 7 }, { 6400, 8 }, { 9999, 8 } };
+
+
+
+        for (auto [experience, level] : levels)
+        {
+            Assert::AreEqual (level, *UltimaRules::GetLevel (Game::Ultima4, experience));
+        }
+    }
+
+
+    TEST_METHOD (Ultima4sMagicPointsHaveALimitForEachClass)
+    {
+        const std::vector<std::pair<wchar_t, int>>  most = { { L'M', 62 }, { L'B', 31 }, { L'F', 0 }, { L'D', 46 }, { L'T', 15 }, { L'P', 31 }, { L'R', 31 }, { L'S', 0 } };
+
+
+
+        for (auto [characterClass, points] : most)
+        {
+            Assert::AreEqual (points,      *UltimaRules::GetMostMagic (Game::Ultima4, characterClass, 31, 0));
+            Assert::AreEqual (points != 0, UltimaRules::HasMagic (Game::Ultima4, characterClass));
+        }
+
+        Assert::AreEqual (99, *UltimaRules::GetMostMagic     (Game::Ultima4, L'M', 50, 0));
+        Assert::AreEqual (50, *UltimaRules::GetMostAttribute (Game::Ultima4, 0, UltimaRules::kStrength));
+    }
+
+    //  The classes that can use each item, by their letters.
+
+
+    TEST_METHOD (Ultima4sEquipmentHasAListOfClasses)
+    {
+        const std::vector<std::wstring>  weapons = { L"MBFDTPRS", L"MBFDTPRS", L"MBFDTPRS", L"MBFDTPRS", L"BFDTPRS", L"BFTPRS", L"BFTPRS", L"BFDTPR",
+                                                     L"BFDTPR",   L"MBFDTPRS", L"FTP",      L"TP",       L"FTPR",    L"BDTPR",  L"MBD",    L"MBFDTPRS" };
+        const std::vector<std::wstring>  armor   = { L"MBFDTPRS", L"MBFDTPRS", L"BFDTPRS",  L"FTP",      L"FTP",     L"FP",     L"P",      L"MBFDTPRS" };
+
+
+
+        for (wchar_t characterClass : std::wstring (L"MBFDTPRS"))
+        {
+            for (int item = 0; item < (int) weapons.size(); item++)
+            {
+                Assert::AreEqual (weapons[(size_t) item].contains (characterClass), UltimaRules::CanUseWeapon (Game::Ultima4, characterClass, item));
+            }
+
+            for (int item = 0; item < (int) armor.size(); item++)
+            {
+                Assert::AreEqual (armor[(size_t) item].contains (characterClass), UltimaRules::CanUseArmor (Game::Ultima4, characterClass, item));
+            }
+        }
+
+        Assert::IsTrue  (UltimaRules::CanUseWeapon      (Game::Ultima4, L'M', 16), L"a weapon the game doesn't have");
+        Assert::IsFalse (UltimaRules::IsEquippedCounted (Game::Ultima4));
+    }
+
+
+    TEST_METHOD (Ultima4sClassesHaveALetterEach)
+    {
+        Assert::AreEqual (L'M', UltimaRules::GetUltima4Class (0));
+        Assert::AreEqual (L'S', UltimaRules::GetUltima4Class (7));
+        Assert::IsTrue   (UltimaRules::GetUltima4Class (8)  == 0);
+        Assert::IsTrue   (UltimaRules::GetUltima4Class (-1) == 0);
     }
 };

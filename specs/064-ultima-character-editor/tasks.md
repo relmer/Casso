@@ -144,20 +144,20 @@
 
 **Independent Test**: User story 2's test on a copy of a save from T008.
 
-- [ ] T062 [US2] Run check C-1 on a save from T008 (R-012), and record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T063 [US3] Run check C-14 on a save from T008: each field of R-013 on the status screens, the class's bit at $17, Avatar at 0, and the size of the party at `PRTY` $0F (R-014). The offsets are from S-7, a remaster, and the orders of the reagents and mixtures from S-9, about the PC version, so none is confirmed (R-013). Record it in `specs/064-ultima-character-editor/research.md`. Agent, with the mantras from T004 for a shrine
-- [ ] T064 [US1] Run check C-3 on a save from T008 (R-012), and record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T065 [US2] Run check C-4 on a save from T008: each threshold, and what Lord British changes at a higher and a lower experience (R-012, From S-7). Record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T066 [US2] Run check C-5 on a save from T008: the cap of each field, the most magic points for each class, and the highest value on a real save of each field whose cap isn't confirmed (R-012, R-013, FR-014, From S-7). Record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T067 [US2] Run check C-7 on a save from T008: the classes that can use each item. The table in R-012 depends on an inference about the class's bit. Confirm that a count is without the equipped item. Record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T068 [US2] Run check C-8 on a save from T008 (R-016), and record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T069 [US3] Write tests in `UnitTest/FileTypes/Ultima4SaveTests.cpp` for decoding the transport from `PRTY`, and the stores, reagents, mixtures, counts, stones, runes, and quest items from `ROST`
-- [ ] T070 [US3] Decode those fields in `CassoEmuCore/Machines/Apple2/Common/Ultima4Save.cpp`
-- [ ] T071 [US3] Write tests in `UnitTest/FileTypes/UltimaGameTablesTests.cpp` and `UnitTest/FileTypes/UltimaRulesTests.cpp`: every field in the Ultima IV tables is written and read back with every other byte identical; the ranges in data-model.md, as "Virtues: 1 to 99, or Avatar, stored as 0" and "Skull: 0 none, 1 in the party, $FF used"; the level at "0, 100, 200, 400, 800, 1,600, 3,200, and 6,400"; and the magic points and equipment for each class
-- [ ] T072 [US3] Add the Ultima IV tables to `CassoEmuCore/Machines/Apple2/Common/UltimaGameTables.cpp` and the rules to `CassoEmuCore/Machines/Apple2/Common/UltimaRules.cpp`, with `isConfirmed` set only for the fields whose places are confirmed
-- [ ] T073 [US5] Write tests in `UnitTest/CassoExplorer/UltimaEditSessionTests.cpp` for Ultima IV: the first records of `ROST` are the members, a companion who hasn't joined is read-only (FR-028), `SetVirtue` and Avatar, `SetFlag`, each warning for a combination the game can't produce (FR-025), and an equipped item with a count of 0, which is valid
-- [ ] T074 [US5] Add those rules and warnings to `CassoEmuCore/CassoExplorer/Model/UltimaEditSession.cpp`
-- [ ] T075 [US2] Add the Ultima IV character page to `CassoEmuCore/CassoExplorer/UltimaCharacterDialog.cpp`, with the note for a companion who hasn't joined
+- [x] T062 [US2] Run check C-1 on a save from T008 (R-012), and record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [x] T063 [US3] Run check C-14 on a save from T008: each field of R-013 on the status screens, the class's bit at $17, Avatar at 0, and the size of the party at `PRTY` $0F (R-014). The offsets are from S-7, a remaster, and the orders of the reagents and mixtures from S-9, about the PC version, so none is confirmed (R-013). Record it in `specs/064-ultima-character-editor/research.md`. Agent, with the mantras from T004 for a shrine
+- [x] T064 [US1] Run check C-3 on a save from T008 (R-012), and record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [x] T065 [US2] Run check C-4 on a save from T008: each threshold, and what Lord British changes at a higher and a lower experience (R-012, From S-7). Record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [x] T066 [US2] Run check C-5 on a save from T008: the cap of each field, the most magic points for each class, and the highest value on a real save of each field whose cap isn't confirmed (R-012, R-013, FR-014, From S-7). Record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [x] T067 [US2] Run check C-7 on a save from T008: the classes that can use each item. The table in R-012 depends on an inference about the class's bit. Confirm that a count is without the equipped item. Record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [x] T068 [US2] Run check C-8 on a save from T008 (R-016), and record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [x] T069 [US3] Write tests in `UnitTest/FileTypes/Ultima4SaveTests.cpp` for decoding the transport from `PRTY`, and the stores, reagents, mixtures, counts, stones, runes, and quest items from `ROST`
+- [x] T070 [US3] Decode those fields in `CassoEmuCore/Machines/Apple2/Common/Ultima4Save.cpp`
+- [x] T071 [US3] Write tests in `UnitTest/FileTypes/UltimaGameTablesTests.cpp` and `UnitTest/FileTypes/UltimaRulesTests.cpp`: every field in the Ultima IV tables is written and read back with every other byte identical; the ranges in data-model.md, as "Virtues: 1 to 99, or Avatar, stored as 0" and "Skull: 0 none, 1 in the party, $FF used"; the level at "0, 100, 200, 400, 800, 1,600, 3,200, and 6,400"; and the magic points and equipment for each class
+- [x] T072 [US3] Add the Ultima IV tables to `CassoEmuCore/Machines/Apple2/Common/UltimaGameTables.cpp` and the rules to `CassoEmuCore/Machines/Apple2/Common/UltimaRules.cpp`, with `isConfirmed` set only for the fields whose places are confirmed
+- [x] T073 [US5] Write tests in `UnitTest/CassoExplorer/UltimaEditSessionTests.cpp` for Ultima IV: the first records of `ROST` are the members, a companion who hasn't joined is read-only (FR-028), `SetVirtue` and Avatar, `SetFlag`, each warning for a combination the game can't produce (FR-025), and an equipped item with a count of 0, which is valid
+- [x] T074 [US5] Add those rules and warnings to `CassoEmuCore/CassoExplorer/Model/UltimaEditSession.cpp`
+- [x] T075 [US2] Add the Ultima IV character page to `CassoEmuCore/CassoExplorer/UltimaCharacterDialog.cpp`, with the note for a companion who hasn't joined
 
 ## Phase 9: Ultima I, 1986 (US2, US3, US6)
 

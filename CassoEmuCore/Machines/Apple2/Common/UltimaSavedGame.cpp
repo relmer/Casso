@@ -8,6 +8,7 @@
 #include "Machines/Apple2/Common/Ultima4Save.h"
 #include "Machines/Apple2/Common/Ultima5Save.h"
 #include "Machines/Apple2/Common/UltimaFields.h"
+#include "Machines/Apple2/Common/UltimaRules.h"
 
 
 
@@ -298,6 +299,9 @@ bool UltimaSavedGame::TryOpenUltima4()
         if (Ultima4Save::TryReadCharacter (ReadBytes (m_sectors, places), character))
         {
             AddCharacter (character.name, slot, slot < size, std::move (places));
+            m_characters.back().characterClass = UltimaRules::GetUltima4Class (character.classIndex);
+            m_characters.back().className      = Ultima4Save::GetClassName (character.classIndex);
+            m_characters.back().sexName        = character.isFemale ? L"female" : L"male";
         }
     }
 

@@ -376,4 +376,34 @@ public:
         Assert::AreEqual (E_INVALIDARG, UltimaFields::Read  (buffer, MakeText (Encoding::HighText), value));
         Assert::AreEqual (E_INVALIDARG, UltimaFields::Write (buffer, MakeText (Encoding::HighText), 1));
     }
+
+
+    TEST_METHOD (AMaskIsTheFieldsBitsOfAByte)
+    {
+        HRESULT            hr    = S_OK;
+        std::vector<Byte>  bytes = { 0xFF, 0xA5 };
+        int64_t            value = 0;
+        UltimaField        field;
+
+
+
+        field.encoding    = UltimaField::Encoding::Mask;
+        field.offset      = 1;
+        field.mask        = 0x44;
+        field.isConfirmed = true;
+
+        AssertSucceeded  (UltimaFields::Read (bytes, field, value));
+        Assert::AreEqual ((int64_t) 0x04, value);
+
+        AssertSucceeded  (UltimaFields::Write (bytes, field, 0x44));
+        Assert::AreEqual (0xE5, (int) bytes[1]);
+
+        AssertSucceeded  (UltimaFields::Write (bytes, field, 0));
+        Assert::AreEqual (0xA1, (int) bytes[1]);
+        Assert::AreEqual (0xFF, (int) bytes[0]);
+
+        hr = UltimaFields::Write (bytes, field, 0x01);
+        Assert::IsTrue   (FAILED (hr), L"a bit outside of the mask");
+        Assert::AreEqual (0xA1, (int) bytes[1]);
+    }
 };

@@ -1,6 +1,7 @@
 #include "Pch.h"
 #include "../EhmTestHelper.h"
 #include "Machines/Apple2/Common/Ultima3Save.h"
+#include "Machines/Apple2/Common/Ultima4Save.h"
 #include "Machines/Apple2/Common/UltimaGameTables.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -49,11 +50,17 @@ public:
     }
 
 
+    static bool IsPart (const UltimaField & field)
+    {
+        return field.encoding == Encoding::Bit || field.encoding == Encoding::Mask;
+    }
+
+
     //  Writes the value and reads it, and confirms that no byte outside of the
     //  field, and no other bit of its byte, is different.
     static void AssertOnlyTheFieldIsWritten (const UltimaField & field, int64_t value)
     {
-        std::vector<Byte>  record (Ultima3Save::kRecordBytes, kFill);
+        std::vector<Byte>  record (Ultima4Save::kRosterBytes, kFill);
         int64_t            read   = -1;
         size_t             end    = field.offset + UltimaFields::GetByteCount (field);
 
@@ -63,10 +70,11 @@ public:
 
         for (size_t i = 0; i < record.size(); i++)
         {
-            Byte  mask = field.encoding == Encoding::Bit && i == field.offset ? (Byte) (1 << field.bit) : (Byte) 0;
-            bool  isIn = i >= field.offset && i < end && field.encoding != Encoding::Bit;
+            Byte  bits = field.encoding == Encoding::Mask ? field.mask : (Byte) (1 << field.bit);
+            bool  isIn = i >= field.offset && i < end;
+            Byte  mask = IsPart (field) && isIn ? bits : (Byte) 0;
 
-            Assert::IsTrue (isIn || ((record[i] ^ kFill) & ~mask) == 0, field.label);
+            Assert::IsTrue ((isIn && !IsPart (field)) || ((record[i] ^ kFill) & ~mask) == 0, field.label);
         }
     }
 
@@ -168,7 +176,92 @@ public:
         Assert::IsTrue (tables.GetFields (Game::Ultima1981).empty());
         Assert::IsTrue (tables.GetFields (Game::Ultima1).empty());
         Assert::IsTrue (tables.GetFields (Game::Ultima2).empty());
-        Assert::IsTrue (tables.GetFields (Game::Ultima4).empty());
         Assert::IsTrue (tables.GetFields (Game::Ultima5).empty());
+    }
+
+
+    TEST_METHOD (EachUltima4FieldIsWrittenAlone)
+    {
+        UltimaGameTables                                 tables;
+        std::set<std::pair<UltimaField::Scope, size_t>>  bytes;
+
+
+
+        for (const UltimaField & field : tables.GetFields (Game::Ultima4))
+        {
+            size_t  end = field.offset + UltimaFields::GetByteCount (field);
+
+
+
+            Assert::IsTrue (field.isConfirmed, field.label);
+            Assert::IsTrue (end <= (field.scope == UltimaField::Scope::Party ? Ultima4Save::kRosterBytes : Ultima4Save::kRecordBytes), field.label);
+
+            for (size_t i = field.offset; !IsPart (field) && i < end; i++)
+            {
+                Assert::IsTrue (bytes.insert ({ field.scope, i }).second, L"no two fields have the same byte");
+            }
+
+            if (!UltimaFields::IsText (field.encoding))
+            {
+                AssertOnlyTheFieldIsWritten (field, field.least);
+                AssertOnlyTheFieldIsWritten (field, field.encoding == Encoding::Letter ? L'P' : field.most);
+            }
+        }
+    }
+
+
+    TEST_METHOD (Ultima4sFieldsHaveTheirPlacesAndLimits)
+    {
+        UltimaGameTables  tables;
+
+
+
+        AssertField (Get (tables, Game::Ultima4, Id::Name),           L"Name",           0x00,  1,   15);
+        AssertField (Get (tables, Game::Ultima4, Id::Attribute, 0),   L"Strength",       0x13,  0,   99);
+        AssertField (Get (tables, Game::Ultima4, Id::Attribute, 2),   L"Intelligence",   0x15,  0,   99);
+        AssertField (Get (tables, Game::Ultima4, Id::HitPointsLeft),  L"Hit points",     0x18,  0,   9999);
+        AssertField (Get (tables, Game::Ultima4, Id::HitPointsMost),  L"Hit points",     0x1A,  100, 899);
+        AssertField (Get (tables, Game::Ultima4, Id::Experience),     L"Experience",     0x1C,  0,   9999);
+        AssertField (Get (tables, Game::Ultima4, Id::EquippedWeapon), L"Weapon",         0x1E,  0,   15);
+        AssertField (Get (tables, Game::Ultima4, Id::EquippedArmor),  L"Armor",          0x1F,  0,   7);
+        AssertField (Get (tables, Game::Ultima4, Id::Food),           L"Food",           0x110, 0,   9999);
+        AssertField (Get (tables, Game::Ultima4, Id::Gold),           L"Gold",           0x113, 0,   9999);
+        AssertField (Get (tables, Game::Ultima4, Id::Sextant),        L"Sextants",       0x10B, 0,   99);
+        AssertField (Get (tables, Game::Ultima4, Id::Armor, 7),       L"Mystic robe",    0x11F, 0,   99);
+        AssertField (Get (tables, Game::Ultima4, Id::Weapon, 1),      L"Staff",          0x121, 0,   99);
+        AssertField (Get (tables, Game::Ultima4, Id::Reagent, 0),     L"Sulfurous ash",  0x138, 0,   99);
+        AssertField (Get (tables, Game::Ultima4, Id::Reagent, 7),     L"Mandrake root",  0x13F, 0,   99);
+        AssertField (Get (tables, Game::Ultima4, Id::Mixture, 0),     L"Awaken",         0x140, 0,   99);
+        AssertField (Get (tables, Game::Ultima4, Id::Mixture, 25),    L"Z-down",         0x159, 0,   99);
+        AssertField (Get (tables, Game::Ultima4, Id::Virtue, 0),      L"Honesty",        0x100, 1,   99);
+        AssertField (Get (tables, Game::Ultima4, Id::Virtue, 7),      L"Humility",       0x107, 1,   99);
+        AssertField (Get (tables, Game::Ultima4, Id::QuestItem, 3),   L"Skull",          0x117, 0,   0xFF);
+        AssertField (Get (tables, Game::Ultima4, Id::QuestFlag, 0),   L"Horn",           0x115, 0,   1);
+        AssertField (Get (tables, Game::Ultima4, Id::QuestFlag, 1),   L"Wheel",          0x116, 0,   1);
+    }
+
+
+    TEST_METHOD (Ultima4sStonesRunesAndQuestItemsAreBits)
+    {
+        UltimaGameTables  tables;
+
+
+
+        AssertField (Get (tables, Game::Ultima4, Id::Stone, 0),     L"Blue",           0x10C, 0, 1);
+        AssertField (Get (tables, Game::Ultima4, Id::Stone, 7),     L"Black",          0x10C, 0, 1);
+        AssertField (Get (tables, Game::Ultima4, Id::Rune, 0),      L"Honesty",        0x10D, 0, 1);
+        AssertField (Get (tables, Game::Ultima4, Id::QuestFlag, 2), L"Key of Courage", 0x10F, 0, 1);
+        AssertField (Get (tables, Game::Ultima4, Id::QuestFlag, 4), L"Key of Truth",   0x10F, 0, 1);
+
+        Assert::AreEqual (7, Get (tables, Game::Ultima4, Id::Stone, 0).bit);
+        Assert::AreEqual (0, Get (tables, Game::Ultima4, Id::Stone, 7).bit);
+        Assert::AreEqual (7, Get (tables, Game::Ultima4, Id::Rune, 0).bit);
+        Assert::AreEqual (0, Get (tables, Game::Ultima4, Id::QuestFlag, 2).bit);
+        Assert::AreEqual (2, Get (tables, Game::Ultima4, Id::QuestFlag, 4).bit);
+
+        //  The bell, the book, and the candle.
+        Assert::AreEqual (0x44, (int) Get (tables, Game::Ultima4, Id::QuestItem, 0).mask);
+        Assert::AreEqual (0x22, (int) Get (tables, Game::Ultima4, Id::QuestItem, 1).mask);
+        Assert::AreEqual (0x11, (int) Get (tables, Game::Ultima4, Id::QuestItem, 2).mask);
     }
 };
