@@ -52,12 +52,21 @@ public:
             return DecodeOther (machine, address, value, isWrite, outEvents);
         }
 
-        outEvents[0]         = IoEvent();
-        outEvents[0].cycle   = *m_cycles;
-        outEvents[0].kind    = IoEventKind::Speaker;
-        outEvents[0].address = address;
+        FillSpeaker (address, outEvents[0]);
         return 1;
     }
+
+    //  A speaker toggle's entry, in outEvent, which can be the log's entry
+    //  itself. Every field is set.
+    void    FillSpeaker (Word address, IoEvent & outEvent) const
+    {
+        outEvent         = IoEvent();
+        outEvent.cycle   = *m_cycles;
+        outEvent.kind    = IoEventKind::Speaker;
+        outEvent.address = address;
+    }
+
+    uint64_t  GetCycle () const { return *m_cycles; }
 
     //  The accesses Decode makes entries of, for the bus's filter: video
     //  switches, the speaker, and writes to the cards' pages as seeded.

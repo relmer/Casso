@@ -41,7 +41,8 @@ public:
     {
         for (WORD id : { IDM_MACHINE_RESET, IDM_MACHINE_RESET_KEY, IDM_MACHINE_POWERCYCLE, IDM_DISK_INSERT1, IDM_DISK_INSERT2, IDM_DISK_EJECT1, IDM_DISK_EJECT2,
                          IDM_DISK_WRITEPROTECT1, IDM_DISK_WRITEPROTECT2, IDM_DISK_WP1, IDM_DISK_WP2, IDM_DISK_RESOLVE_CHANGE, IDM_DISK_RESOLVE_SAVED,
-                         IDM_FLOPPY35_INSERT, IDM_FLOPPY35_EJECT,
+                         IDM_FLOPPY35_INSERT, IDM_FLOPPY35_EJECT, IDM_HARDDISK_ATTACH, IDM_MACHINE_REBOOT, IDM_START_FROM_SLOT_ONCE,
+                         IDM_BASIC_LOAD, IDM_SERIAL_CONNECT, IDM_SSC_SWITCHES, IDM_PRINTER_PARALLEL,
                          IDM_FILE_OPEN, IDM_FILE_LOAD_STATE, IDM_DEBUG_RESTART })
         {
             Assert::IsTrue (DivergenceGate::IsStateChangingCommand (id), std::format (L"command {}", id).c_str());
@@ -61,6 +62,36 @@ public:
         Assert::IsTrue  (DivergenceGate::IsCutFirst (IDM_DISK_EJECT1,        ""));
         Assert::IsTrue  (DivergenceGate::IsCutFirst (IDM_FLOPPY35_EJECT,     ""));
         Assert::IsFalse (DivergenceGate::IsCutFirst (IDM_DEBUG_VIEW,         ""));
+    }
+
+
+    //  The history couldn't be cut after a yes. The input is dropped, and a
+    //  button that stays down is not a change, as after a no.
+    TEST_METHOD (InputIsDroppedAsAfterANoWhenTheHistoryIsNotCut)
+    {
+        DivergenceGate             gate;
+        GamePortState              rest;
+        GamePortState              pressed;
+        std::vector<DxuiKeyEvent>  keys;
+        std::vector<HeldInput>     inputs;
+
+
+
+        pressed.buttons.set (0);
+
+        gate.OnNotCut();
+        Assert::IsTrue  (gate.JudgeGamePort (true, rest, pressed) == DivergenceVerdict::Hold);
+        gate.OnNotCut();
+        Assert::IsTrue  (gate.IsHolding(), L"with no answer yet it does nothing");
+
+        Assert::IsTrue  (gate.OnHeldInputRead());
+        gate.Answer     (true);
+        gate.OnNotCut();
+        Assert::IsFalse (gate.IsAwaitingLive());
+
+        gate.TakeHeld   (keys, inputs);
+        Assert::IsTrue  (keys.empty() && inputs.empty());
+        Assert::IsTrue  (gate.JudgeGamePort (true, rest, pressed) == DivergenceVerdict::Drop);
     }
 
 
@@ -85,9 +116,28 @@ public:
 
     TEST_METHOD (DebuggerAudioAndHistoryCommandsLeaveTheMachineAlone)
     {
-        for (WORD id : { IDM_DEBUG_COMMAND, IDM_DEBUG_REVERSE, IDM_DEBUG_VIEW, IDM_DEBUG_PAUSE, IDM_AUDIO_DRIVE_ENABLE, IDM_DEBUG_DIVERGE })
+        for (WORD id : { IDM_DEBUG_COMMAND, IDM_DEBUG_REVERSE, IDM_DEBUG_VIEW, IDM_DEBUG_PAUSE, IDM_AUDIO_DRIVE_ENABLE, IDM_DEBUG_DIVERGE, IDM_FILE_SAVE_STATE,
+                         IDM_MACHINE_STEP, IDM_MACHINE_PAUSE, IDM_HARDDISK_SAVE_AS, IDM_DISK_INSPECTOR_SERVICE, IDM_NETWORK_CONFIGURE, IDM_FLOPPY_REALSPEED,
+                         IDM_TAPE_INSERT, IDM_TAPE_EJECT, IDM_TAPE_PLAY, IDM_TAPE_RECORD })
         {
             Assert::IsFalse (DivergenceGate::IsStateChangingCommand (id), std::format (L"command {}", id).c_str());
+        }
+    }
+
+
+    //  Salvage reads the damaged disk and writes a new file beside it, so it
+    //  passes behind live; inserting the copy it wrote is what changes the
+    //  machine.
+    TEST_METHOD (SalvageLeavesTheMachineAloneAndInsertingTheCopyChangesIt)
+    {
+        for (WORD id : { IDM_DISK_SALVAGE1, IDM_DISK_SALVAGE2, IDM_DISK_SALVAGE_WRITE })
+        {
+            Assert::IsFalse (DivergenceGate::IsStateChangingCommand (id), std::format (L"command {}", id).c_str());
+        }
+
+        for (WORD id : { IDM_DISK_INSERT1, IDM_DISK_INSERT2 })
+        {
+            Assert::IsTrue (DivergenceGate::IsStateChangingCommand (id), std::format (L"command {}", id).c_str());
         }
     }
 

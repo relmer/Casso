@@ -43,6 +43,30 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path $PSScriptRoot -Parent
 $demoDir  = Join-Path $repoRoot 'Apple2\Demos'
 
+#  A file's bytes as text, for a comparison. Two things in a .dbg file differ
+#  with no edit to its source, and are made the same here:
+#
+#  - The mtime field of a file line is the time the source was last modified, and
+#    every checkout sets a new one.
+#  - The assembler writes LF line endings, and Git on Windows checks the
+#    committed file out with CRLF.
+#
+#  Latin-1 has one character for each byte, so any other difference is found.
+function Get-ComparableContent
+{
+    param([string]$Path, [byte[]]$Bytes)
+
+    if ([IO.Path]::GetExtension($Path) -eq '.dbg')
+    {
+        $latin1 = [Text.Encoding]::GetEncoding(28591)
+        $text   = $latin1.GetString($Bytes) -replace "`r`n", "`n"
+        $text   = $text -creplace '(?m)^(file\t[^\n]*,mtime=)0x[0-9A-Fa-f]{8}(?=[,\n])', '${1}0x00000000'
+        $Bytes  = $latin1.GetBytes($text)
+    }
+
+    return [Convert]::ToBase64String($Bytes)
+}
+
 Push-Location $repoRoot
 
 try
@@ -114,8 +138,7 @@ try
 
         $now = [IO.File]::ReadAllBytes($full)
 
-        if ($now.Length -ne $snapshot[$rel].Length -or
-            [Convert]::ToBase64String($now) -ne [Convert]::ToBase64String($snapshot[$rel]))
+        if ((Get-ComparableContent $rel $now) -cne (Get-ComparableContent $rel $snapshot[$rel]))
         {
             $stale += $rel
         }

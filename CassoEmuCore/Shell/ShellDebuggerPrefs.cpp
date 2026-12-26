@@ -3,6 +3,7 @@
 #include "Shell/ShellDebuggerPrefs.h"
 
 #include "Config/WindowPlacementProfile.h"
+#include "Core/WalkthroughOptOut.h"
 #include "Debugger/Source/SourcePathList.h"
 #include "Debugger/Source/SourceService.h"
 #include "resource.h"
@@ -539,6 +540,21 @@ void ShellDebuggerPrefs::ClearCc65NoticeShownPaths()
 
     m_settings.cc65NoticeShownPaths.clear();
     m_host.SaveSettings();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDebuggerPrefs::AreWalkthroughsOff
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellDebuggerPrefs::AreWalkthroughsOff()
+{
+    return WalkthroughOptOut::IsSet();
 }
 
 

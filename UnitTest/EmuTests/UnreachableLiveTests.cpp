@@ -2,6 +2,7 @@
 
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/ChangePrompt.h"
+#include "EmuTests/DeferredDiskIoQueue.h"
 #include "EmuTests/RewoundShellRig.h"
 #include "Shell/SavedImageLoader.h"
 
@@ -109,8 +110,7 @@ public:
     }
 
 
-    //  The commands the menus post, after a yes to the question about the
-    //  history, where it can all be replayed.
+    //  The commands the menus post, where the history can all be replayed.
     TEST_METHOD (TheMenusStateLoadBehindLiveKeepsTheNewestWrite)     { CheckMenuCommand (IDM_FILE_LOAD_STATE,    "C:\\States\\Saved.cassostate"); }
     TEST_METHOD (TheMenusMachineSwitchBehindLiveKeepsTheNewestWrite) { CheckMenuCommand (IDM_FILE_OPEN,          "Apple2c");                        }
     TEST_METHOD (TheMenusPowerCycleBehindLiveKeepsTheNewestWrite)    { CheckMenuCommand (IDM_MACHINE_POWERCYCLE, RigShell::kDiscardHistoryPayload); }
@@ -140,6 +140,14 @@ public:
             Assert::AreEqual (kLaterMark, rig.ReadFile (rig.GetPath (0)));
         }
     }
+
+
+    //  Casso can end at any point behind live or after the return to live, and
+    //  the file has the newest write at each of them.
+    TEST_METHOD (A525InchDisksFileHasTheNewestWriteBehindLiveAndAfterGoLive) { CheckFileBehindLive (Drive::Floppy525); }
+    TEST_METHOD (AHardDisksFileHasTheNewestWriteBehindLiveAndAfterGoLive)    { CheckFileBehindLive (Drive::HardDisk);  }
+    TEST_METHOD (A35InchDisksFileHasTheNewestWriteBehindLiveAndAfterGoLive)  { CheckFileBehindLive (Drive::Floppy35);  }
+    TEST_METHOD (AWozDisksFileHasTheNewestWriteBehindLiveAndAfterGoLive)     { CheckFileBehindLive (Drive::Woz35);     }
 
 
     //  No file could be written, so the write is only in the history.
@@ -174,13 +182,60 @@ public:
     }
 
 
+    //  The save before the machine goes back is in flight for longer than the
+    //  wait for it, and lands in the file after the machine switch's saves
+    //  begin. The later write goes to a copy as well, since nothing indicates by
+    //  then that the save landed.
+    TEST_METHOD (A525InchDisksSaveInFlightIsNotReplacedByAnOlderVersion)
+    {
+        StuckQueue  queue;
+        Rig         rig    (Drive::Floppy525);
+        uint64_t    before = 0;
+        uint64_t    after  = 0;
+
+
+
+        rig.GetStore().SetIoQueue (&queue);
+
+        rig.Run();
+        before = rig.GetPosition();
+        rig.Run();
+
+        rig.Write (kLaterMark, false);
+        rig.Run();
+        after = rig.GetPosition();
+        rig.Run();
+
+        queue.isStuck = true;
+        rig.Seek (before);
+        rig.DamageKeyframeAfter (after, true);
+        Assert::AreEqual (kFirstMark, rig.ReadFile (rig.GetPath (0)), L"the save is in flight");
+
+        rig.GetHistory().StopRecording();
+        queue.isStuck = false;
+
+        AssertSucceeded (rig.shell->SaveBeforeSwitch (true), L"the switch goes ahead");
+
+        for (const std::string & path : GetNewFiles (rig))
+        {
+            Assert::AreEqual ((path == rig.GetDrivePath()) ? kFirstMark : kLaterMark, rig.ReadFile (path), L"each version has a file");
+        }
+
+        Assert::AreEqual    (kLaterMark, rig.ReadFile (rig.GetPath (0)), L"the file has the later write");
+        Assert::AreNotEqual (rig.GetPath (0), rig.GetDrivePath(), L"the disk in the drive is in a new file");
+        Assert::AreEqual    (kFirstMark, rig.ReadFile (rig.GetDrivePath()));
+
+        rig.GetStore().SetIoQueue (nullptr);
+    }
+
+
     TEST_METHOD (TheNoticeHasBothFilesAndTheCause)
     {
         ChangePrompt  prompt = ChangePrompt::ComposeNewerFileReport ("C:\\Disks\\Game.dsk", 0, "C:\\Disks\\Game copy.dsk");
 
 
 
-        Assert::AreEqual (std::wstring (L"Part of the history couldn't be replayed, and \"Game.dsk\" has later changes than the disk in the drive. The disk in the drive was saved as \"Game copy.dsk\" in the same folder, and no changes were made to \"Game.dsk\"."),
+        Assert::AreEqual (std::wstring (L"The Wayback Machine couldn't replay part of its history, and \"Game.dsk\" has later changes than the disk in the drive. The disk in the drive was saved as \"Game copy.dsk\" in the same folder, and no changes were made to \"Game.dsk\"."),
                           ChangePrompt::FormatNewerFile ("C:\\Disks\\Game.dsk", "C:\\Disks\\Game copy.dsk"));
 
         Assert::IsTrue   (prompt.message.starts_with (ChangePrompt::FormatNewerFile ("C:\\Disks\\Game.dsk", "C:\\Disks\\Game copy.dsk")));
@@ -189,6 +244,18 @@ public:
 
 
 private:
+
+    //  A queue whose work does not run in a wait while it is stuck.
+    struct StuckQueue : public DeferredDiskIoQueue
+    {
+        bool     isStuck = false;
+
+        HRESULT  WaitUntil (const std::function<bool()> & isDone, DWORD timeoutMs) override
+        {
+            return isStuck ? HRESULT_FROM_WIN32 (ERROR_TIMEOUT) : DeferredDiskIoQueue::WaitUntil (isDone, timeoutMs);
+        }
+    };
+
 
     //  The disk is written twice, and its file has both writes. The machine
     //  goes back to before the first one. A keyframe between the writes, or
@@ -355,6 +422,35 @@ private:
         Assert::AreEqual (kFirstMark,  rig.ReadDisk());
         Assert::AreEqual (kLaterMark,  rig.ReadFile (rig.GetPath (0)));
         Assert::AreEqual ((size_t) 0,  GetNewFiles (rig).size());
+    }
+
+
+    static void CheckFileBehindLive (Drive kind)
+    {
+        Rig       rig    (kind);
+        uint64_t  before = 0;
+
+
+
+        rig.Run();
+        before = rig.GetPosition();
+        rig.Run();
+
+        rig.Write (kLaterMark, false);
+        rig.Run   (1);
+        Assert::AreEqual (kFirstMark, rig.ReadFile (rig.GetPath (0)), L"not flushed yet");
+
+        rig.Seek (before);
+        Assert::AreEqual (kFirstMark, rig.ReadDisk());
+        Assert::AreEqual (kLaterMark, rig.ReadFile (rig.GetPath (0)), L"the file after the step back");
+
+        rig.Flush();
+        Assert::AreEqual (kLaterMark, rig.ReadFile (rig.GetPath (0)), L"the file after a flush behind live");
+
+        rig.GetHistory().RunCommand (ReverseCommand::GoLive, 0);
+        Assert::IsFalse  (rig.GetHistory().IsBehindLive());
+        Assert::AreEqual (kLaterMark, rig.ReadDisk());
+        Assert::AreEqual (kLaterMark, rig.ReadFile (rig.GetPath (0)), L"the file after Go live, ahead of a flush");
     }
 
 

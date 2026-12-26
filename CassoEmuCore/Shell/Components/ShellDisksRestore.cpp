@@ -3,6 +3,7 @@
 #include "Shell/Components/ShellDisks.h"
 
 #include "Devices/Disk/ISavedImageDrive.h"
+#include "Devices/Disk/Store/DiskStoreMessages.h"
 #include "Devices/Disk/UnsavedDiskReport.h"
 #include "Shell/Components/ShellChrome.h"
 #include "Shell/Components/ShellDeskScene.h"
@@ -68,9 +69,19 @@ void ShellDisks::ReportRestoredImages (const std::vector<RestoredImage> & images
 
 void ShellDisks::ReportImage (const RestoredImage & image)
 {
+    RestoredImage                   question = image;
     std::unique_ptr<RestoredImage>  asked;
 
 
+
+    //  The new file isn't the one the drive is on.
+    if (image.file == RestoredImageFile::SavedFromHistory)
+    {
+        m_shell.m_chrome->PostNotice (DiskStoreMessages::FormatLaterChangesSaved (image.newPath));
+        return;
+    }
+
+    question.imageId = m_shell.m_machine.GetStorage().GetImageId (image.isHardDisk, image.slot, image.drive);
 
     if (!image.isInDrive || !image.newPath.empty())
     {
@@ -92,11 +103,11 @@ void ShellDisks::ReportImage (const RestoredImage & image)
     //  file, with no question.
     if (image.file == RestoredImageFile::Changed && m_shell.m_isUnattended)
     {
-        PostSavedChangeAnswer (image, ChangeAction::KeepHeld, true);
+        PostSavedChangeAnswer (question, ChangeAction::KeepHeld, true);
     }
     else if (image.file == RestoredImageFile::Changed && m_shell.m_hwnd != nullptr)
     {
-        asked = std::make_unique<RestoredImage> (image);
+        asked = std::make_unique<RestoredImage> (question);
 
         if (PostMessageW (m_shell.m_hwnd, (UINT) AppMessage::ShellSavedDiskAsk, 0, reinterpret_cast<LPARAM> (asked.get())))
         {
@@ -113,11 +124,15 @@ void ShellDisks::ReportImage (const RestoredImage & image)
     }
     else if (image.file == RestoredImageFile::FileNewer)
     {
-        ReportImageInMemory (image.isHardDisk, image.slot, image.drive, image.path, true);
+        ReportImageInMemory (image.isHardDisk, image.slot, image.drive, image.path, true, image.isCut);
     }
     else if (image.file == RestoredImageFile::LostInHistory)
     {
-        m_shell.m_chrome->PostNotice (std::format (L"Part of the history couldn't be replayed. Later changes to \"{}\" weren't in a file, so any made after this point are lost.", GetUtf8FileName (image.path)));
+        m_shell.m_chrome->PostNotice (std::format (L"The Wayback Machine couldn't replay part of its history. \"{}\" doesn't have the disk's latest changes, so any made after this point are lost.", GetUtf8FileName (image.path)));
+    }
+    else if (image.file == RestoredImageFile::DiscardedWithHistory)
+    {
+        m_shell.m_chrome->PostNotice (std::format (L"\"{}\" doesn't have the disk's latest changes. They were only in the Wayback Machine, and it could not save them before its history was discarded, so they're lost.", GetUtf8FileName (image.path)));
     }
     else if (image.file == RestoredImageFile::NotWritten)
     {
@@ -169,10 +184,39 @@ std::wstring ShellDisks::FormatMoved (const RestoredImage & image)
 
     if (image.file == RestoredImageFile::FileNewer)
     {
-        return ChangePrompt::FormatNewerFile (image.path, image.newPath);
+        return ChangePrompt::FormatNewerFile (image.path, image.newPath, image.isCut);
     }
 
     return std::format (L"Another program modified \"{}\". The disk in the drive was saved as \"{}\", and no changes were made to \"{}\".", file, copy, file);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::FormatMoved
+//
+//  A 5.25-inch disk saved to a new file at exit.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ShellDisks::FormatMoved (const UnsavedDiskReport & disk)
+{
+    RestoredImage  image;
+
+
+
+    image.path    = disk.path;
+    image.newPath = disk.copyPath;
+    image.isCut   = disk.isCut;
+    image.file    = disk.reason == ImageMoveReason::FileNewer     ? RestoredImageFile::FileNewer
+                  : disk.reason == ImageMoveReason::NotWritten    ? RestoredImageFile::SavedBeside
+                  : disk.reason == ImageMoveReason::FileNotOpened ? RestoredImageFile::Unavailable
+                                                                  : RestoredImageFile::Changed;
+
+    return FormatMoved (image);
 }
 
 
@@ -251,6 +295,39 @@ void ShellDisks::FlushImagesAtExit (ImageFlush flush, std::vector<MachineStorage
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellDisks::SaveImagesForDeploy
+//
+//  The hard disks and 3.5-inch disks, as at exit. Casso goes on running when the
+//  deploy fails, so its listener is set again. Fails when a disk's writes are in
+//  no file.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ShellDisks::SaveImagesForDeploy()
+{
+    HRESULT                                    hr = S_OK;
+    std::vector<MachineStorage::UnsavedImage>  unsaved;
+
+
+
+    FlushImagesAtExit (ImageFlush::Whole, unsaved);
+
+    hr = SaveUnsavedImagesAtExit (unsaved);
+
+    m_shell.m_machine.GetStorage().SetImageListener ([this] (const RestoredImage & image) { ReportImage (image); });
+
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellDisks::ReportUnsavedAtExit
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -272,12 +349,17 @@ void ShellDisks::ReportUnsavedAtExit (const std::vector<MachineStorage::UnsavedI
 //  ShellDisks::SaveUnsavedImagesAtExit
 //
 //  The file dialog that a 5.25-inch disk has at exit. It opens again when the
-//  picked file can't be written. A disk whose dialog is canceled is reported.
+//  picked file can't be written. A disk whose dialog is canceled is reported,
+//  and the result is then ERROR_CANCELLED, once every disk has had its dialog.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDisks::SaveUnsavedImagesAtExit (const std::vector<MachineStorage::UnsavedImage> & unsaved)
+HRESULT ShellDisks::SaveUnsavedImagesAtExit (const std::vector<MachineStorage::UnsavedImage> & unsaved)
 {
+    HRESULT  hrUnsaved = S_OK;
+
+
+
     for (const MachineStorage::UnsavedImage & image : unsaved)
     {
         bool  isSaved  = false;
@@ -295,7 +377,7 @@ void ShellDisks::SaveUnsavedImagesAtExit (const std::vector<MachineStorage::Unsa
 
 
             isPicked = m_shell.GetExitPicker() ? m_shell.GetExitPicker() (image.path, chosen)
-                                               : AskWhereToSaveLostDisk (image.path, chosen, image.isHardDisk ? LostDiskKind::HardDisk : LostDiskKind::Floppy35);
+                                               : AskWhereToSaveLostDisk (image.path, std::string(), chosen, image.isHardDisk ? LostDiskKind::HardDisk : LostDiskKind::Floppy35);
 
             if (!isPicked)
             {
@@ -303,12 +385,12 @@ void ShellDisks::SaveUnsavedImagesAtExit (const std::vector<MachineStorage::Unsa
             }
 
             path    = TextEncoding::WideToUtf8 (chosen);
-            hr      = m_shell.m_machine.GetStorage().SaveImageAs (image.isHardDisk, image.slot, image.drive, path, error);
+            hr      = m_shell.m_machine.GetStorage().SaveImageAtExit (image.isHardDisk, image.slot, image.drive, path, error);
             isSaved = SUCCEEDED (hr);
 
             if (!isSaved)
             {
-                m_shell.ReportAtExit (error.empty() ? std::format (L"\"{}\" couldn't be saved.", GetUtf8FileName (path)) : error);
+                m_shell.ReportAtExit (error.empty() ? ChangePrompt::FormatNotSaved (chosen) : error);
             }
             else if (image.isHardDisk)
             {
@@ -318,9 +400,12 @@ void ShellDisks::SaveUnsavedImagesAtExit (const std::vector<MachineStorage::Unsa
 
         if (!isSaved)
         {
+            hrUnsaved = HRESULT_FROM_WIN32 (ERROR_CANCELLED);
             ReportUnsavedAtExit ({ image });
         }
     }
+
+    return hrUnsaved;
 }
 
 
@@ -413,9 +498,13 @@ void ShellDisks::ForgetLostImages()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDisks::ReportImageInMemory (bool isHardDisk, int slot, int drive, const std::string & path, bool isFileNewer)
+void ShellDisks::ReportImageInMemory (bool isHardDisk, int slot, int drive, const std::string & path, bool isFileNewer, bool isCut)
 {
-    PostHardDiskChange (AppMessage::ShellHardDiskLost, HardDiskImageChange { slot, drive, path, isHardDisk, isFileNewer });
+    uint64_t  imageId = m_shell.m_machine.GetStorage().GetImageId (isHardDisk, slot, drive);
+
+
+
+    PostHardDiskChange (AppMessage::ShellHardDiskLost, HardDiskImageChange { slot, drive, path, isHardDisk, isFileNewer, false, isCut, imageId });
 }
 
 
@@ -509,7 +598,7 @@ void ShellDisks::AskAboutSavedChange (const RestoredImage & image)
 void ShellDisks::PostSavedChangeAnswer (const RestoredImage & image, ChangeAction action, bool isUnattended)
 {
     m_shell.m_cpuManager.PostCommand (IDM_DISK_RESOLVE_SAVED,
-                                      std::format ("{} {} {} {} {}", image.isHardDisk ? 1 : 0, image.slot, image.drive, (int) action, image.path),
+                                      std::format ("{} {} {} {} {} {}", image.isHardDisk ? 1 : 0, image.slot, image.drive, (int) action, image.imageId, image.path),
                                       isUnattended);
 }
 
@@ -525,21 +614,31 @@ void ShellDisks::PostSavedChangeAnswer (const RestoredImage & image, ChangeActio
 //  disk from before. That disk was saved to a new file before the prompt if it had
 //  writes the first file didn't, and otherwise is saved to one here.
 //
+//  An answer about a disk that another one replaced is dropped. That disk was
+//  saved when it left the drive, so only an insert that doesn't happen is
+//  reported.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT ShellDisks::ResolveSavedChange (bool isHardDisk, int slot, int drive, int action, const std::string & path)
+HRESULT ShellDisks::ResolveSavedChange (bool isHardDisk, int slot, int drive, int action, uint64_t imageId, const std::string & path)
 {
-    HRESULT             hr       = S_OK;
-    MachineStorage    & storage  = m_shell.m_machine.GetStorage();
-    ISavedImageDrive  * target   = storage.FindImageDrive (isHardDisk, slot, drive);
-    bool                hasDisk  = target != nullptr && target->HasImage();
-    bool                isReload = action == (int) ChangeAction::ReloadInPlace;
+    HRESULT             hr         = S_OK;
+    MachineStorage    & storage    = m_shell.m_machine.GetStorage();
+    ISavedImageDrive  * target     = storage.FindImageDrive (isHardDisk, slot, drive);
+    bool                hasDisk    = target != nullptr && target->HasImage();
+    bool                isSameDisk = hasDisk && storage.GetImageId (isHardDisk, slot, drive) == imageId;
+    bool                isReload   = action == (int) ChangeAction::ReloadInPlace;
     std::string         saved;
     std::wstring        error;
 
 
 
-    CBREx (hasDisk, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
+    if (!isSameDisk && isReload)
+    {
+        m_shell.m_chrome->PostNotice (L"The disk could not be inserted.");
+    }
+
+    CBREx (isSameDisk, HRESULT_FROM_WIN32 (hasDisk ? ERROR_MEDIA_CHANGED : ERROR_NOT_FOUND));
 
     if (isReload)
     {

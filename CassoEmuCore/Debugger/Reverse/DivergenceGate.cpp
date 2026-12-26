@@ -23,6 +23,10 @@
 //  change to the machine's configuration in Settings arrives as a switch.
 //  A paste types into the machine as keys do.
 //
+//  Also the changes that have no journal entry: a BASIC program written into
+//  memory, a start from a slot, and in Settings a serial connector, a printer
+//  and a Super Serial Card's switches, which the guest reads from the card.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DivergenceGate::IsStateChangingCommand (WORD id)
@@ -43,6 +47,11 @@ bool DivergenceGate::IsStateChangingCommand (WORD id)
         case IDM_FILE_OPEN:
         case IDM_FILE_LOAD_STATE:
         case IDM_DEBUG_RESTART:
+        case IDM_BASIC_LOAD:
+        case IDM_START_FROM_SLOT_ONCE:
+        case IDM_SERIAL_CONNECT:
+        case IDM_PRINTER_PARALLEL:
+        case IDM_SSC_SWITCHES:
             return true;
 
         default:
@@ -72,6 +81,48 @@ bool DivergenceGate::IsCutFirst (WORD id, const std::string & payload)
 
 
     return IsStateChangingCommand (id) && !isDiscard && !isReplace;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DivergenceGate::FormatNotCut
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DivergenceGate::FormatNotCut (WORD id)
+{
+    const wchar_t  * result = L"the change wasn't made";
+
+
+
+    switch (id)
+    {
+        case IDM_MACHINE_RESET:
+        case IDM_MACHINE_RESET_KEY:
+            result = L"the reset wasn't made";
+            break;
+
+        case IDM_DISK_INSERT1:
+        case IDM_DISK_INSERT2:
+        case IDM_FLOPPY35_INSERT:
+            result = L"the disk wasn't inserted";
+            break;
+
+        case IDM_DISK_EJECT1:
+        case IDM_DISK_EJECT2:
+        case IDM_FLOPPY35_EJECT:
+            result = L"the disk wasn't ejected";
+            break;
+
+        default:
+            break;
+    }
+
+    return std::format (L"The Wayback Machine couldn't discard its history, so {}. Choose Debug > Go live, then try again.", result);
 }
 
 
@@ -485,6 +536,42 @@ void DivergenceGate::Answer (bool isConfirmed)
         return;
     }
 
+    DropAnswered();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DivergenceGate::OnNotCut
+//
+//  The history couldn't be cut after a yes, so the input is dropped as after a
+//  no.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DivergenceGate::OnNotCut()
+{
+    if (m_state == State::AwaitingLive)
+    {
+        DropAnswered();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DivergenceGate::DropAnswered
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DivergenceGate::DropAnswered()
+{
     m_isMouseTargetRefused = m_mouseTarget.has_value();
 
     DropHeld();

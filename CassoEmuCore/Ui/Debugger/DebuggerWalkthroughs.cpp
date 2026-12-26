@@ -286,14 +286,14 @@ bool DebuggerWalkthroughs::IsQueued (DebuggerTopic topic) const
 //
 //  DebuggerWalkthroughs::IsAllowed
 //
-//  Whether a topic opens by itself: the general one always, the others with
-//  walkthroughs turned on.
+//  Whether a topic opens by itself: none with WalkthroughOptOut set.
+//  Otherwise the general one always, the others with walkthroughs turned on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DebuggerWalkthroughs::IsAllowed (DebuggerTopic topic) const
 {
-    return topic == DebuggerTopic::General || (m_prefs != nullptr && m_prefs->IsAutoWalkthroughs());
+    return m_prefs != nullptr && !m_prefs->AreWalkthroughsOff() && (topic == DebuggerTopic::General || m_prefs->IsAutoWalkthroughs());
 }
 
 

@@ -3,6 +3,9 @@
 #include "Debugger/Reverse/ReverseController.h"
 #include "Debugger/Reverse/IHistoryObserver.h"
 #include "Debugger/Reverse/InputJournal.h"
+#include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/HistoryEnd.h"
+#include "Devices/Disk/Store/DiskFlusher.h"
 #include "Shell/MachineHost.h"
 
 
@@ -27,6 +30,8 @@ ReverseController::ReverseController (MachineHost & machine) :
     m_replayer (machine, m_keyframes)
 {
     m_replayer.SetOutputGate ([&machine] (bool isMuted) { machine.GetOutputMute().SetMuted (isMuted); });
+
+    m_replayer.SetReplayingCallback ([this] (bool isReplaying) { m_span.SetReplaying (isReplaying); });
 
     m_replayer.SetStateLoadedCallback ([this] ()
     {
@@ -101,6 +106,7 @@ HRESULT ReverseController::Start (const ReverseSettings & settings)
 
     m_machine.GetDiskStore().SetFlushHold      (false);
     m_machine.GetDiskStore().SetMediaRetention (true);
+    m_machine.GetDiskStore().GetFlusher().ReturnToLive();
 
     m_span.Start();
 
@@ -185,13 +191,15 @@ void ReverseController::Stop()
 
         m_machine.GetDiskStore().SetFlushHold      (false);
         m_machine.GetDiskStore().SetReplaying      (false);
-        m_machine.GetDiskStore().SetMediaRetention (false);
 
         //  The caller couldn't move the machine to live first.
         if (m_span.IsInHistory())
         {
-            (void) m_machine.GetStorage().LeaveNewerFiles();
+            (void) m_machine.GetStorage().LeaveNewerFiles (HistoryEnd::NotReplayed);
+            m_machine.GetDiskStore().GetFlusher().ReturnToLive();
         }
+
+        m_machine.GetDiskStore().SetMediaRetention (false);
 
         m_machine.GetStorage().StopImageHistory();
 

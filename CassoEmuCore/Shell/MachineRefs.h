@@ -79,6 +79,11 @@ struct MachineRefs
     // follows the CPU clock.
     std::vector<class Acia6551 *> serialChips;
 
+    // Every parallel printer card and every Super Serial Card in a slot.
+    // `superSerialCard` is the first of the second.
+    std::vector<class PrinterCard *>     printerCards;
+    std::vector<class SuperSerialCard *> superSerialCards;
+
     // Every Mockingboard in a slot. `mockingboard` is the first of them.
     std::vector<class MockingboardCard *>         mockingboards;
 
@@ -130,7 +135,7 @@ struct MachineRefs
     class Apple2eSoftSwitchBank * iieSoftSwitches  = nullptr;
     class Apple2eKeyboard *       iieKeyboard      = nullptr;
 
-    // Video modes, addressed by name. All five exist on every machine --
+    // Video modes, addressed by name. Every mode exists on every machine --
     // SelectVideoMode switches between them per frame from soft-switch
     // state and cannot afford to construct one mid-render -- so these are
     // non-null together, from CreateVideoModes until teardown.
@@ -145,5 +150,6 @@ struct MachineRefs
     class AppleLoResMode *        loRes            = nullptr;
     class AppleHiResMode *        hiRes            = nullptr;
     class AppleDoubleHiResMode *  doubleHiRes      = nullptr;
+    class AppleDoubleLoResMode *  doubleLoRes      = nullptr;
     class Apple80ColTextMode *    text80           = nullptr;
 };

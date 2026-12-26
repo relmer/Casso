@@ -62,10 +62,14 @@ public:
     void           LayoutBanner       (const RECT & bounds);
     bool           OfferMouseToBanner (DxuiMouseEventKind kind, int x, int y);
 
+protected:
+
+    //  For a test subclass.
+    void  Show     (const SerialCardNotice & notice);
+    void  OnAction (size_t index);
+
 private:
-    void  Show            (const SerialCardNotice & notice);
     void  ShowLinkReports ();
-    void  OnAction        (size_t index);
 
     EmulatorShell     & m_shell;
     DxuiInfoBar         m_banner;

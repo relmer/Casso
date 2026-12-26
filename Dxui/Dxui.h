@@ -177,6 +177,7 @@ using ComPtr = Microsoft::WRL::ComPtr<T>;
 #include "Widgets/DxuiSegmentedControl.h"
 #include "Widgets/DxuiTabStrip.h"
 #include "Widgets/DxuiTextInput.h"
+#include "Widgets/DxuiIpv4Input.h"
 #include "Widgets/DxuiToggle.h"
 #include "Widgets/DxuiToolbarLabelPlan.h"
 #include "Widgets/DxuiToolbar.h"

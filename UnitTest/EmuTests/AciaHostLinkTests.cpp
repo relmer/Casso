@@ -184,7 +184,7 @@ namespace AciaHostLinkTestNs
 
             Assert::IsTrue ((acia.GetStatus() & Acia6551::kStatusDcd) != 0, L"DCD off reads as a 1");
             Assert::AreEqual<size_t> (1, journal.GetEndIndex() - journal.GetBeginIndex());
-            Assert::IsTrue (journal.GetRecord (0).kind == InputKind::AciaLines);
+            Assert::IsTrue (journal.GetRecord (0).kind == InputKind::SerialLines);
             Assert::AreEqual<Byte> (IoEventLog::kLineCts | IoEventLog::kLineDsr, journal.GetRecord (0).value);
 
             link.hasLines = true;
@@ -199,6 +199,7 @@ namespace AciaHostLinkTestNs
             Acia6551          live     (kBase);
             Acia6551          replayed (kBase);
             ScriptedHostLink  link     (live);
+            HostInputGate     gate;
             InputJournal      journal;
             uint64_t          cycle    = 500;
 
@@ -208,6 +209,8 @@ namespace AciaHostLinkTestNs
             journal.SetCycleSource (&cycle);
             live.SetInputJournal (&journal, 0);
             live.SetEndpoint (&link);
+            replayed.SetHostInputGate (&gate);
+            gate.Hold();
 
             link.hasLines = true;
             link.dsr      = false;

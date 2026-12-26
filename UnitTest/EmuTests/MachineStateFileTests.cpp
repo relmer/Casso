@@ -5,7 +5,9 @@
 #include "Machines/Apple2/Common/Disk2AudioSource.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
 #include "Machines/Apple2/Common/ThirteenSectorCodec.h"
+#include "EmuTests/FakeDiskFileIo.h"
 #include "EmuTests/FixtureRomSource.h"
+#include "Shell/AutoStatePolicy.h"
 #include "Shell/EmulatorShell.h"
 #include "Shell/HeadlessMachineFactory.h"
 #include "Shell/MachineBuilder.h"
@@ -210,7 +212,7 @@ public:
 
         Load (target, bytes);
 
-        Assert::AreEqual<size_t> (readsBefore, targetLog.reads,   L"the load read no image file");
+        Assert::AreEqual<size_t> (readsBefore + 1, targetLog.reads, L"the load read the image file once, to compare it");
         Assert::AreEqual<size_t> (0,           targetLog.flushes, L"the load wrote no image file");
         Assert::IsTrue (Take (target).disk == savedDisk, L"the disk is the one the state holds");
 
@@ -380,6 +382,49 @@ public:
     }
 
 
+    //  A state is not loaded over a disk whose writes could not be saved: the
+    //  load is declined before the bays change, and the bay has the same
+    //  dirty image.
+    TEST_METHOD (AStateIsNotLoadedOverADiskWhoseWritesCouldNotBeSaved)
+    {
+        TestMachine             source ("Apple2e");
+        TestMachine             target ("Apple2e");
+        FileLog                 sourceLog;
+        FileLog                 targetLog;
+        std::vector<Byte>       bytes;
+        MachineStateContents    contents;
+        MachineStateError       error;
+        DiskImageStore        & store  = target.GetDiskStore();
+        DiskImage             * image  = nullptr;
+        HRESULT                 hr     = S_OK;
+
+
+
+        Prepare (source, sourceLog, true);
+        source.GetRunner().RunCycles (s_kStateWarmupCycles);
+
+        bytes = Build (source);
+
+        hr = MachineStateFile::Parse (bytes, contents, error);
+        AssertSucceeded (hr, L"Parse");
+
+        Prepare (target, targetLog, true);
+
+        store.SetFlushSink ([] (const std::string &, const std::vector<Byte> &) { return HRESULT_FROM_WIN32 (ERROR_DISK_FULL); });
+
+        image = store.GetImage (ReverseSessionRig::kDiskSlot, ReverseSessionRig::kDiskDrive);
+        image->WriteBit (0, 0, (uint8_t) (image->ReadBit (0, 0) ^ 1));
+
+        hr = MachineStateFile::Apply (target, contents, error);
+
+        AssertFailed (hr, L"the state is not loaded");
+        Assert::AreEqual (std::string ("disk not saved"), error.label);
+        Assert::AreEqual (std::string ("\"state.nib\" has changes that couldn't be saved, so nothing was loaded."), error.detail);
+        Assert::IsTrue   (store.GetImage (ReverseSessionRig::kDiskSlot, ReverseSessionRig::kDiskDrive) == image, L"the bay has the same disk");
+        Assert::IsTrue   (image->IsDirty(), L"with its changes");
+    }
+
+
     //  The drive sounds follow the bays through a failed load, fed from the
     //  bay-change sink as the shell feeds them. Drive 1 starts empty and drive
     //  2 holds a disk. The load puts the state's disk in drive 1 and empties
@@ -481,49 +526,6 @@ public:
                         L"the save time is the time of the save");
 
         Load (machine, bytes);
-    }
-
-
-    //  A payload section as Casso wrote it before states had a time and a
-    //  thumbnail: section version 1, nothing after the machine state.
-    TEST_METHOD (AVersionOnePayloadLoadsWithNoTimeOrThumbnail)
-    {
-        constexpr uint16_t     kVersionOne = 1;
-        TestMachine            machine ("Apple2e");
-        FileLog                log;
-        std::vector<Byte>      bytes;
-        std::vector<Byte>      versionOne;
-        MachineStateContents   contents;
-        MachineStateError      error;
-        Snapshot               expected;
-        Snapshot               actual;
-        HRESULT                hr          = S_OK;
-
-
-
-        Prepare (machine, log, true);
-        machine.GetRunner().RunCycles (s_kStateWarmupCycles);
-
-        bytes = Build (machine);
-
-        hr = MachineStateFile::Parse (bytes, contents, error);
-        AssertSucceeded (hr, L"Parse");
-
-        versionOne = Assemble (MachineStateFile::kFormatVersion, kVersionOne, contents);
-
-        machine.GetRunner().RunCycles (s_kStateRunCycles);
-        expected = Take (machine);
-
-        hr = MachineStateFile::Parse (versionOne, contents, error);
-        AssertSucceeded (hr, L"a version 1 payload parses");
-        Assert::AreEqual<uint64_t> (0, contents.savedAtUtc, L"with no save time");
-        Assert::IsTrue (contents.thumbnailPng.empty(), L"and no thumbnail");
-
-        Load (machine, versionOne);
-        machine.GetRunner().RunCycles (s_kStateRunCycles);
-        actual = Take (machine);
-
-        AssertSame (expected, actual);
     }
 
 
@@ -641,45 +643,6 @@ public:
     }
 
 
-    //  A payload section from before the identity fields loads, with no
-    //  identity for its disk.
-    TEST_METHOD (AVersionTwoPayloadLoadsWithNoFileIdentity)
-    {
-        constexpr uint16_t     kVersionTwo = 2;
-        TestMachine            machine ("Apple2e");
-        FileLog                log;
-        ImageIdentity          identity;
-        std::vector<Byte>      bytes;
-        std::vector<Byte>      versionTwo;
-        MachineStateContents   contents;
-        MachineStateError      error;
-        HRESULT                hr          = S_OK;
-
-
-
-        Prepare (machine, log, true);
-
-        identity.recorded = true;
-        machine.GetDiskStore().GetSharedState (6, 0)->Mount (identity);
-
-        bytes = Build (machine);
-
-        hr = MachineStateFile::Parse (bytes, contents, error);
-        AssertSucceeded (hr, L"Parse");
-        Assert::IsTrue (contents.disks[0].identity.recorded);
-
-        versionTwo = Assemble (MachineStateFile::kFormatVersion, kVersionTwo, contents);
-
-        hr = MachineStateFile::Parse (versionTwo, contents, error);
-        AssertSucceeded (hr, L"a version 2 payload parses");
-        Assert::AreEqual<size_t> (1, contents.disks.size());
-        Assert::IsFalse (contents.disks[0].identity.recorded,  L"with no file identity");
-        Assert::IsFalse (contents.disks[0].hasUnflushedWrites, L"and no unflushed flag");
-
-        Load (machine, versionTwo);
-    }
-
-
     //  The guest's writes were flushed before the save, so the loaded disk has
     //  nothing to flush, although its bits differ from the ones a mount of the
     //  same bytes makes.
@@ -761,6 +724,96 @@ public:
     }
 
 
+    //  A load saves the disk in the drive first, and another program changed its
+    //  file. The report of the copy depends on what the load put in the drive.
+    TEST_METHOD (ALoadReportsAPreservedCopyByWhatIsInTheDriveAfterIt)
+    {
+        static constexpr const char *  kOtherPath = "C:\\Disks\\other.nib";
+        enum class LoadCase { StateWithNoDisk, StateWithAnotherDisk, FailedLoad };
+
+
+
+        for (LoadCase loadCase : { LoadCase::StateWithNoDisk, LoadCase::StateWithAnotherDisk, LoadCase::FailedLoad })
+        {
+            TestMachine                     machine  ("Apple2e");
+            DiskImageStore                & store    = machine.GetDiskStore();
+            FileLog                         log;
+            FakeDiskFileIo                  fileIo;
+            std::map<std::string, int64_t>  stamps;
+            std::string                     copy;
+            std::vector<ChangePrompt>       reports;
+            std::vector<Byte>               bytes;
+            MachineStateContents            contents;
+            MachineStateError               error;
+            ChangePrompt                    expected;
+            HRESULT                         hr       = S_OK;
+
+
+
+            Prepare (machine, log, false);
+
+            store.SetFileIo           (&fileIo);
+            store.SetFlushSink        ([&copy] (const std::string & path, const std::vector<Byte> &) { copy = path; return S_OK; });
+            store.SetChangeReportSink ([&reports] (int, int, const ChangePrompt & prompt) { reports.push_back (prompt); });
+            store.SetIdentityReader   ([&stamps] (const std::string & path)
+            {
+                ImageIdentity  identity;
+
+                identity.recorded           = true;
+                identity.stamp.modifiedUnix = stamps[path];
+
+                return identity;
+            });
+
+            store.Eject (6, 0);
+
+            if (loadCase != LoadCase::StateWithNoDisk)
+            {
+                AssertSucceeded (store.Mount (6, 0, kOtherPath), L"the state's disk");
+            }
+
+            bytes = Build (machine);
+            hr    = MachineStateFile::Parse (bytes, contents, error);
+            AssertSucceeded (hr, L"Parse");
+
+            if (loadCase == LoadCase::FailedLoad)
+            {
+                CutShort (contents.machineState);
+            }
+
+            AssertSucceeded (store.Mount (6, 0, s_kImagePath), L"the disk in the drive");
+            store.GetImage (6, 0)->WriteBit (0, 1, store.GetImage (6, 0)->ReadBit (0, 1) ^ 1);
+            stamps[s_kImagePath]++;
+
+            hr = MachineStateFile::Apply (machine, contents, error);
+
+            Assert::AreEqual (loadCase == LoadCase::FailedLoad, FAILED (hr), L"the load");
+            Assert::IsFalse  (copy.empty(), L"the guest's version is in a copy");
+            Assert::AreEqual ((size_t) 1, reports.size(), L"one report");
+
+            switch (loadCase)
+            {
+                case LoadCase::StateWithNoDisk:
+                    Assert::IsFalse (store.IsMounted (6, 0), L"the drive is empty");
+                    expected = ChangePrompt::ComposeConflictReport (s_kImagePath, 0, copy, false);
+                    break;
+
+                case LoadCase::StateWithAnotherDisk:
+                    Assert::AreEqual (std::string (kOtherPath), store.GetSourcePath (6, 0), L"the drive has the state's disk");
+                    expected = ChangePrompt::ComposeReplacedReport (s_kImagePath, 0, copy, kOtherPath);
+                    break;
+
+                case LoadCase::FailedLoad:
+                    Assert::AreEqual (copy, store.GetSourcePath (6, 0), L"the drive has the disk from before the load");
+                    expected = ChangePrompt::ComposeConflictReport (s_kImagePath, 0, copy, true);
+                    break;
+            }
+
+            Assert::AreEqual (expected.message, reports[0].message);
+        }
+    }
+
+
     //  A payload section newer than this build reads is a newer format, not a
     //  damaged file.
     TEST_METHOD (ANewerPayloadSectionIsANewerFormat)
@@ -837,9 +890,9 @@ public:
     }
 
 
-    //  A file from a test build before states listed their cards fails as an
-    //  old format, whatever else it has.
-    TEST_METHOD (AStateFromBeforeTheCardListIsAnOldFormat)
+    //  A file from a test build before states had their disk images fails as an
+    //  old format, whatever else it has. An automatic state is then deleted.
+    TEST_METHOD (AStateFromBeforeTheDiskImagesIsAnOldFormat)
     {
         TestMachine            machine ("Apple2e");
         FileLog                log;
@@ -865,19 +918,41 @@ public:
             hr = MachineStateFile::Parse (Assemble (version, MachineStateFile::kPayloadVersion, contents), parsed, error);
             Assert::AreEqual (MachineStateFile::kOldFormat, hr, std::format (L"format version {} must not load", version).c_str());
             Assert::AreEqual (std::string ("old state format"), error.label);
+            Assert::IsTrue   (AutoStatePolicy::ShouldDeleteUnresumed (hr), L"an automatic state is deleted");
         }
     }
 
 
-    TEST_METHOD (AStateFileIsStoredCompressed)
+    //  An older section in a file with this header is one no Casso saved.
+    TEST_METHOD (AnOlderPayloadSectionIsADamagedFile)
     {
-        constexpr uint16_t     kVersionTwo = 2;
         TestMachine            machine ("Apple2e");
         FileLog                log;
-        std::vector<Byte>      bytes;
         MachineStateContents   contents;
+        MachineStateContents   parsed;
         MachineStateError      error;
-        HRESULT                hr          = S_OK;
+        HRESULT                hr      = S_OK;
+
+
+
+        Prepare (machine, log, true);
+
+        hr = MachineStateFile::Parse (Build (machine), contents, error);
+        AssertSucceeded (hr, L"Parse");
+
+        hr = MachineStateFile::Parse (Assemble (MachineStateFile::kFormatVersion, MachineStateFile::kPayloadVersion - 1, contents), parsed, error);
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), hr);
+        Assert::AreEqual (std::string ("damaged state file"), error.label);
+    }
+
+
+    //  The stored payload begins with its size before compression.
+    TEST_METHOD (AStateFileIsStoredCompressed)
+    {
+        TestMachine            machine  ("Apple2e");
+        FileLog                log;
+        std::vector<Byte>      bytes;
+        uint64_t               unpacked = 0;
 
 
 
@@ -885,11 +960,11 @@ public:
         machine.GetRunner().RunCycles (s_kStateWarmupCycles);
 
         bytes = Build (machine);
+        Assert::IsTrue (bytes.size() > MachineStateFile::kHeaderSize + sizeof (unpacked));
 
-        hr = MachineStateFile::Parse (bytes, contents, error);
-        AssertSucceeded (hr, L"Parse");
+        memcpy (&unpacked, bytes.data() + MachineStateFile::kHeaderSize, sizeof (unpacked));
 
-        Assert::IsTrue (bytes.size() < Assemble (kVersionTwo, kVersionTwo, contents).size(),
+        Assert::IsTrue (bytes.size() < MachineStateFile::kHeaderSize + unpacked,
                         L"the file is smaller than the same state stored uncompressed");
     }
 
@@ -1043,7 +1118,6 @@ public:
         hr = MachineStateFile::Parse (bytes, parsed, error);
         AssertSucceeded (hr, L"Parse");
 
-        Assert::IsTrue (parsed.hasImages);
         Assert::AreEqual (saved.images.size(), parsed.images.size());
 
         for (size_t i = 0; i < saved.images.size(); i++)
@@ -1066,50 +1140,6 @@ public:
             AssertSucceeded (hr, L"Unpack");
             Assert::IsTrue (image == MakeImage (i), L"the image");
         }
-    }
-
-
-    //  A state of format version 4, which has no disk images, loads.
-    TEST_METHOD (AVersionFourStateLoadsWithNoDiskImages)
-    {
-        constexpr uint16_t    kFormatFour   = 4;
-        constexpr uint16_t    kSectionThree = 3;
-        TestMachine           machine ("Apple2e");
-        FileLog               log;
-        std::vector<Byte>     bytes;
-        MachineStateContents  contents;
-        MachineStateContents  parsed;
-        MachineStateError     error;
-        Snapshot              expected;
-        Snapshot              actual;
-        HRESULT               hr            = S_OK;
-
-
-
-        Prepare (machine, log, true);
-        machine.GetRunner().RunCycles (s_kStateWarmupCycles);
-
-        bytes = Build (machine);
-
-        hr = MachineStateFile::Parse (bytes, contents, error);
-        AssertSucceeded (hr, L"Parse");
-        Assert::IsTrue (contents.hasImages, L"a state saved now has a list of disk images");
-
-        machine.GetRunner().RunCycles (s_kStateRunCycles);
-        expected = Take (machine);
-
-        bytes = Assemble (kFormatFour, kSectionThree, contents);
-
-        hr = MachineStateFile::Parse (bytes, parsed, error);
-        AssertSucceeded (hr, L"Parse version 4");
-        Assert::IsFalse (parsed.hasImages, L"a version 4 state doesn't");
-
-        Load (machine, bytes);
-
-        machine.GetRunner().RunCycles (s_kStateRunCycles);
-        actual = Take (machine);
-
-        AssertSame (expected, actual);
     }
 
 
@@ -1198,7 +1228,6 @@ private:
 
         contents.machineName  = L"Apple2e";
         contents.machineState = { 1, 2, 3 };
-        contents.hasImages    = true;
 
         for (SavedImageKind kind : kKinds)
         {
@@ -1353,23 +1382,15 @@ private:
     }
 
 
-    //  A state file built field by field from contents, at the given format
-    //  and section versions: from section version 2 on, with the save time
-    //  and thumbnail, from section version 3 on, with each disk's file identity
-    //  and unflushed flag, from section version 4 on, with a list of no disk
-    //  images, and from format version 3 on, compressed, as
-    //  contracts/machine-state-file.md lays them out.
+    //  A state file built field by field from contents, with a list of no disk
+    //  images, and with the given format and section versions in it.
     static std::vector<Byte> Assemble (uint16_t formatVersion, uint16_t payloadVersion, const MachineStateContents & contents)
     {
-        constexpr uint16_t  kFirstWithThumbnail = 2;
-        constexpr uint16_t  kFirstWithIdentity  = 3;
-        constexpr uint16_t  kFirstWithImages    = 4;
-        constexpr uint16_t  kFirstCompressed    = 3;
         StateWriter         payload;
         SnapshotCompressor  compressor (COMPRESS_ALGORITHM_MSZIP);
         std::vector<Byte>   packed;
         std::vector<Byte>   stored;
-        HRESULT             hr                  = S_OK;
+        HRESULT             hr         = S_OK;
 
 
 
@@ -1393,38 +1414,21 @@ private:
             payload.WriteBytes  (reinterpret_cast<const Byte *> (disk.path.data()), disk.path.size());
             payload.WriteUInt32 (static_cast<uint32_t> (disk.image.size()));
             payload.WriteBytes  (disk.image.data(), disk.image.size());
-
-            if (payloadVersion >= kFirstWithIdentity)
-            {
-                payload.WriteBool   (disk.identity.recorded);
-                payload.WriteUInt64 (disk.identity.stamp.sizeBytes);
-                payload.WriteUInt64 (static_cast<uint64_t> (disk.identity.stamp.modifiedUnix));
-                payload.WriteBool   (disk.hasUnflushedWrites);
-            }
+            payload.WriteBool   (disk.identity.recorded);
+            payload.WriteUInt64 (disk.identity.stamp.sizeBytes);
+            payload.WriteUInt64 (static_cast<uint64_t> (disk.identity.stamp.modifiedUnix));
+            payload.WriteBool   (disk.hasUnflushedWrites);
         }
 
         payload.WriteUInt32 (static_cast<uint32_t> (contents.machineState.size()));
         payload.WriteBytes  (contents.machineState.data(), contents.machineState.size());
-
-        if (payloadVersion >= kFirstWithThumbnail)
-        {
-            payload.WriteUInt64 (contents.savedAtUtc);
-            payload.WriteUInt32 (static_cast<uint32_t> (contents.thumbnailPng.size()));
-            payload.WriteBytes  (contents.thumbnailPng.data(), contents.thumbnailPng.size());
-        }
-
-        if (payloadVersion >= kFirstWithImages)
-        {
-            payload.WriteUInt32 (0);
-        }
+        payload.WriteUInt64 (contents.savedAtUtc);
+        payload.WriteUInt32 (static_cast<uint32_t> (contents.thumbnailPng.size()));
+        payload.WriteBytes  (contents.thumbnailPng.data(), contents.thumbnailPng.size());
+        payload.WriteUInt32 (0);
 
         hr = payload.EndSection();
         AssertSucceeded (hr, L"EndSection");
-
-        if (formatVersion < kFirstCompressed)
-        {
-            return WrapInHeader (formatVersion, payload.GetBytes());
-        }
 
         hr = compressor.Compress (payload.GetBytes().data(), payload.GetBytes().size(), packed);
         AssertSucceeded (hr, L"Compress");

@@ -112,6 +112,24 @@ void ShellNotices::ShowNotice (const std::wstring & text)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShowHint
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellNotices::ShowHint (const std::wstring & text)
+{
+    if (!m_notices.HasText (text))
+    {
+        ShowNotice (text);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PostNotice
 //
 //  Hand a notice to the window from any thread. The notice is Dxui and Dxui
@@ -127,7 +145,7 @@ void ShellNotices::PostNotice (const std::wstring & text)
 
 
 
-    if (m_shell.m_hwnd == nullptr)
+    if (m_shell.TryCollectNotice (text) || m_shell.m_hwnd == nullptr)
     {
         return;
     }

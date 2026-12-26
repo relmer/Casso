@@ -601,6 +601,7 @@ namespace DebuggerTests
         //  The same phoneme written again while it sounds is one entry, as
         //  long as its sound so far plus the new duration; another phoneme
         //  between makes a new one.
+        //  The pause that the end of power down starts is the first entry.
         TEST_METHOD (APhonemeRewrittenWhileItSoundsIsOneEntry)
         {
             Ssi263                 chip;
@@ -617,13 +618,13 @@ namespace DebuggerTests
             chip.WriteRegister (Ssi263::kRegDurationPhoneme, 0x05);
             chip.AppendSoundBoard (voice);
 
-            Assert::AreEqual ((size_t) 1, voice.recent.size(), L"a rewrite is the same entry");
+            Assert::AreEqual ((size_t) 2, voice.recent.size(), L"a rewrite is the same entry");
             Assert::AreEqual (one, voice.recent.back().seconds, one * 0.01f, L"no sound so far, plus the new duration");
 
             chip.WriteRegister (Ssi263::kRegDurationPhoneme, 0x06);
             chip.WriteRegister (Ssi263::kRegDurationPhoneme, 0x05);
             chip.AppendSoundBoard (voice);
-            Assert::AreEqual ((size_t) 3, voice.recent.size(), L"another phoneme between is a new entry");
+            Assert::AreEqual ((size_t) 4, voice.recent.size(), L"another phoneme between is a new entry");
         }
 
 
@@ -712,6 +713,7 @@ namespace DebuggerTests
 
             card.Write (0xC402, 0x07);      // DDRB
             card.Write (0xC400, 0x06);      // reset high, write
+            card.Write (0xC482, 0x07);      // DDRB, with the port's outputs low
             snapshot = Snapshot (card);
             board    = std::get<DiagnosticsSoundBoard> (snapshot.visual);
 

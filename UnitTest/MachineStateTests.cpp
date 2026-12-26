@@ -78,6 +78,13 @@ namespace MachineState
             m_hasLastBranch  = (seed & 0x08) != 0;
             m_isJammed       = (seed & 0x10) != 0;
 
+            m_isIrqMaskLatched  = (seed & 0x01) != 0;
+            m_latchedIrqMask    = m_isIrqMaskLatched && (seed & 0x04) != 0;
+            m_isIrqSampledEarly = (seed & 0x02) != 0;
+            m_irqPollCycle      = kCycleBase + seed + 10;
+            m_irqReleaseCycle   = kCycleBase + seed + 11;
+            m_releasedPollCycle = kCycleBase + seed + 12;
+
             for (i = 0; i < kStateRamSize; i++)
             {
                 memory[i] = static_cast<Byte> (seed + i * 7);
@@ -106,6 +113,14 @@ namespace MachineState
             Assert::AreEqual (m_lastBranchFrom, other.m_lastBranchFrom, L"last branch from");
             Assert::AreEqual (m_hasLastBranch,  other.m_hasLastBranch,  L"has last branch");
             Assert::AreEqual (m_isJammed,       other.m_isJammed,       L"jammed");
+
+            Assert::AreEqual (m_isIrqMaskLatched,  other.m_isIrqMaskLatched,  L"I flag latched");
+            Assert::AreEqual (m_latchedIrqMask,    other.m_latchedIrqMask,    L"latched I flag");
+            Assert::AreEqual (m_isIrqSampledEarly, other.m_isIrqSampledEarly, L"IRQ sampled early");
+            Assert::AreEqual (m_irqPollCycle,      other.m_irqPollCycle,      L"IRQ poll cycle");
+            Assert::AreEqual (m_irqReleaseCycle,   other.m_irqReleaseCycle,   L"IRQ release cycle");
+            Assert::AreEqual (m_releasedPollCycle, other.m_releasedPollCycle, L"released IRQ's poll cycle");
+
             Assert::AreEqual (0,                ramDiff,                L"RAM $0000-$BFFF");
         }
     };

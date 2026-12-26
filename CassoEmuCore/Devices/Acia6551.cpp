@@ -319,7 +319,7 @@ void Acia6551::Tick (uint32_t cycles)
         }
     }
 
-    modemDirty = m_modemInputDirty.load (memory_order_relaxed);
+    modemDirty = m_modemInputDirty.load (memory_order_relaxed) || m_replayedLines.has_value();
     queued     = m_rxQueue.GetCount();
     arrived    = m_rxInbox.GetCount();
     idle       = !m_tsrBusy && !m_tdrFull && queued == 0 && arrived == 0 && !m_rxActive && !modemDirty;
@@ -328,7 +328,7 @@ void Acia6551::Tick (uint32_t cycles)
 
     if (modemDirty)
     {
-        ApplyPendingModemInputs();
+        ApplyPendingModemInputs (cycles);
     }
 
     if (arrived != 0)
@@ -371,11 +371,14 @@ void Acia6551::SetEndpoint (IAciaEndpoint * endpoint)
     m_pendingDsr.store (true);
     m_pendingDcd.store (true);
     m_modemInputDirty.store (false);
-    m_cts = true;
-    m_dsr = true;
-    m_dcd = true;
+    m_replayedLines.reset();
+    m_cts    = true;
+    m_dsr    = true;
+    m_dcd    = true;
+    m_status = static_cast<Byte> (m_status & ~(kStatusDsr | kStatusDcd));
 
     m_endpoint      = endpoint;
+    m_hasLoopback   = (endpoint != nullptr) && endpoint->IsLoopback();
     m_isHostLink    = (endpoint != nullptr) && endpoint->IsHostLink();
     m_pollRemaining = 0;
     m_isFormatSent  = false;
@@ -539,8 +542,9 @@ void Acia6551::ApplyHostLinesNow (bool cts, bool dsr, bool dcd)
     m_pendingCts.store (cts);
     m_pendingDsr.store (dsr);
     m_pendingDcd.store (dcd);
+    m_modemInputDirty.store (false);
 
-    ApplyPendingModemInputs();
+    ApplyModemInputs (GetPendingModemInputs());
     NoteLines();
 }
 
@@ -575,37 +579,21 @@ void Acia6551::ReceiveFromHost (Byte value, Byte errors)
 //
 //  SetHostLines
 //
-//  Stored as the pending modem inputs, which Tick applies after the poll. A
-//  replay stores the journaled levels the same way, so they reach the status
-//  register at the same tick.
+//  Stored as the pending modem inputs, which Tick applies and journals after
+//  the poll.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Acia6551::SetHostLines (bool cts, bool dsr, bool dcd)
 {
-    HRESULT  hr       = S_OK;
-    bool     isDirty  = m_modemInputDirty.load();
-    bool     isSame   = isDirty ? (cts == m_pendingCts.load() && dsr == m_pendingDsr.load() && dcd == m_pendingDcd.load())
-                                : (cts == m_cts && dsr == m_dsr && dcd == m_dcd);
-    Byte     bits     = 0;
+    Byte  lines = MakeLineBits (cts, dsr, dcd);
 
 
 
-    BAIL_OUT_IF (isSame, S_OK);
-
-    bits |= cts ? IoEventLog::kLineCts : 0;
-    bits |= dsr ? IoEventLog::kLineDsr : 0;
-    bits |= dcd ? IoEventLog::kLineDcd : 0;
-
-    SetModemInputs (cts, dsr, dcd);
-
-    if (m_inputJournal != nullptr)
+    if (lines != GetPendingModemInputs() || lines != GetModemInputs())
     {
-        m_inputJournal->RecordObserved (m_inputJournal->GetCycle() - m_tickCycles, InputKind::AciaLines, bits, m_chipIndex, 0);
+        SetModemInputs (cts, dsr, dcd);
     }
-
-Error:
-    return;
 }
 
 
@@ -658,8 +646,8 @@ void Acia6551::SetInputJournal (InputJournal * journal, uint16_t chipIndex)
 //
 //  A journaled byte goes back into the receive queue where the emulation
 //  thread took it live, ahead of the receiver's tick, with the receive
-//  errors in the record's data. Journaled line levels become the pending
-//  modem inputs, which the instruction's tick applies, as live. A
+//  errors in the record's data. Journaled lines are applied by that tick, as
+//  they were live, so the instruction just before it reads the old ones. A
 //  connection is logged again.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -684,11 +672,9 @@ bool Acia6551::ApplyInput (const InputRecord & record)
         isApplied = true;
         break;
 
-    case InputKind::AciaLines:
-        SetModemInputs ((record.value & IoEventLog::kLineCts) != 0,
-                        (record.value & IoEventLog::kLineDsr) != 0,
-                        (record.value & IoEventLog::kLineDcd) != 0);
-        isApplied = true;
+    case InputKind::SerialLines:
+        m_replayedLines = record.value;
+        isApplied       = true;
         break;
 
     case InputKind::AciaConnection:
@@ -701,6 +687,30 @@ bool Acia6551::ApplyInput (const InputRecord & record)
     }
 
     return isApplied;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UseCurrentAttachment
+//
+//  The lines the attachment has now are applied at the next live tick.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Acia6551::UseCurrentAttachment()
+{
+    bool  hasLoopback = m_endpoint != nullptr && m_endpoint->IsLoopback();
+    bool  isChanged   = hasLoopback != m_hasLoopback;
+
+
+
+    m_hasLoopback = hasLoopback;
+
+    return isChanged;
 }
 
 
@@ -1297,7 +1307,9 @@ Error:
 //  AdvanceTransmitter
 //
 //  Finishes the character in the shift register once its time has run out,
-//  passes it to the attachment, and loads the next one if it is waiting.
+//  passes it to the attachment, and loads the next one if it is waiting. A
+//  replay sends nothing: a byte goes back to the receiver where the port had a
+//  loopback plug at the time, whatever is attached now.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1322,7 +1334,12 @@ void Acia6551::AdvanceTransmitter (int64_t fixedCycles)
         sent      = m_tsr;
         m_tsrBusy = false;
 
-        if (m_endpoint != nullptr && (!m_isOutputMuted || m_endpoint->IsLoopback()))
+        if (m_isOutputMuted && m_hasLoopback)
+        {
+            EnqueueLoopedBackByte (sent);
+        }
+
+        if (!m_isOutputMuted && m_endpoint != nullptr)
         {
             m_endpoint->OnByteTransmitted (sent);
         }
@@ -1464,23 +1481,120 @@ void Acia6551::LandReceivedByte (Byte value, Byte errors)
 //
 //  ApplyPendingModemInputs
 //
-//  Applies CTS, DSR and DCD stored by SetModemInputs. DSR and DCD read 0 in
-//  the status register while true; a change in either raises the interrupt
-//  under the same enables as the receiver's. CTS turning true lets a waiting
-//  byte start.
+//  Applies the lines stored by SetModemInputs and, while the input journal is
+//  attached, journals a change as made during the instruction just run. Behind
+//  live, when HostInputGate::IsHeld returns true, the journal supplies the
+//  lines, so these wait. Replayed lines that differ from the attachment's are
+//  marked as changed, so the first live tick applies the attachment's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Acia6551::ApplyPendingModemInputs()
+void Acia6551::ApplyPendingModemInputs (uint32_t cycles)
 {
-    bool  cts     = m_pendingCts.load();
-    bool  dsr     = m_pendingDsr.load();
-    bool  dcd     = m_pendingDcd.load();
+    HRESULT  hr    = S_OK;
+    Byte     lines = 0;
+
+
+
+    if (m_replayedLines.has_value())
+    {
+        ApplyModemInputs (*m_replayedLines);
+        m_replayedLines.reset();
+
+        if (GetPendingModemInputs() != GetModemInputs())
+        {
+            m_modemInputDirty.store (true);
+        }
+    }
+
+    BAIL_OUT_IF (m_inputGate != nullptr && m_inputGate->IsHeld(), S_OK);
+
+    m_modemInputDirty.store (false);
+    lines = GetPendingModemInputs();
+
+    BAIL_OUT_IF (lines == GetModemInputs(), S_OK);
+
+    ApplyModemInputs (lines);
+
+    if (m_inputJournal != nullptr)
+    {
+        m_inputJournal->RecordObserved (m_inputJournal->GetCycle() - cycles, InputKind::SerialLines, lines, m_chipIndex, 0);
+    }
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MakeLineBits
+//
+//  The modem lines in one byte, in the positions the serial log has them: a
+//  bit is 1 while the line is true.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte Acia6551::MakeLineBits (bool cts, bool dsr, bool dcd)
+{
+    return static_cast<Byte> ((cts ? IoEventLog::kLineCts : 0) | (dsr ? IoEventLog::kLineDsr : 0) | (dcd ? IoEventLog::kLineDcd : 0));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetModemInputs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte Acia6551::GetModemInputs() const
+{
+    return MakeLineBits (m_cts, m_dsr, m_dcd);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetPendingModemInputs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte Acia6551::GetPendingModemInputs() const
+{
+    return MakeLineBits (m_pendingCts.load(), m_pendingDsr.load(), m_pendingDcd.load());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ApplyModemInputs
+//
+//  DSR and DCD read 0 in the status register while true; a change in either
+//  raises the interrupt under the same enables as the receiver's. CTS turning
+//  true lets a waiting byte start.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Acia6551::ApplyModemInputs (Byte lines)
+{
+    bool  cts     = (lines & IoEventLog::kLineCts) != 0;
+    bool  dsr     = (lines & IoEventLog::kLineDsr) != 0;
+    bool  dcd     = (lines & IoEventLog::kLineDcd) != 0;
     bool  changed = (dsr != m_dsr) || (dcd != m_dcd);
 
 
-
-    m_modemInputDirty.store (false);
 
     m_cts = cts;
     m_dsr = dsr;
@@ -1657,10 +1771,7 @@ HRESULT Acia6551::SaveState (StateWriter & writer) const
     writer.WriteBool (m_cts);
     writer.WriteBool (m_dsr);
     writer.WriteBool (m_dcd);
-    writer.WriteBool (m_pendingCts.load());
-    writer.WriteBool (m_pendingDsr.load());
-    writer.WriteBool (m_pendingDcd.load());
-    writer.WriteBool (m_modemInputDirty.load());
+    writer.WriteBool (m_hasLoopback);
     writer.WriteBool (m_notifiedDtr);
     writer.WriteBool (m_notifiedRts);
     writer.WriteBool (m_notifiedBreak);
@@ -1676,16 +1787,23 @@ HRESULT Acia6551::SaveState (StateWriter & writer) const
 //
 //  LoadState
 //
+//  The attachment is wiring, so the lines it has now are applied at the next
+//  live tick when they differ from the ones loaded. A loopback plug's lines
+//  follow the loaded DTR and RTS.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT Acia6551::LoadState (StateReader & reader)
 {
     constexpr uint16_t  kFirstWithTiming = 2;
+    constexpr uint16_t  kFirstWithPlug   = 3;
+    constexpr int       kPendingFlags    = 4;
     constexpr uint32_t  kMaxWaiting      = 1u << 20;
     HRESULT             hr               = S_OK;
     uint16_t            version          = 0;
     uint64_t            remaining        = 0;
     uint32_t            count            = 0;
+    int                 i                = 0;
     bool                flag             = false;
 
 
@@ -1707,6 +1825,8 @@ HRESULT Acia6551::LoadState (StateReader & reader)
     m_rxActive    = false;
     m_rxRemaining = 0;
     m_rxQueue.Clear();
+    m_replayedLines.reset();
+    m_hasLoopback = m_endpoint != nullptr && m_endpoint->IsLoopback();
 
     if (version >= kFirstWithTiming)
     {
@@ -1727,17 +1847,30 @@ HRESULT Acia6551::LoadState (StateReader & reader)
         reader.ReadBool (m_cts);
         reader.ReadBool (m_dsr);
         reader.ReadBool (m_dcd);
-        reader.ReadBool (flag);
-        m_pendingCts = flag;
-        reader.ReadBool (flag);
-        m_pendingDsr = flag;
-        reader.ReadBool (flag);
-        m_pendingDcd = flag;
-        reader.ReadBool (flag);
-        m_modemInputDirty = flag;
+
+        for (i = 0; version < kFirstWithPlug && i < kPendingFlags; i++)
+        {
+            reader.ReadBool (flag);
+        }
+
+        if (version >= kFirstWithPlug)
+        {
+            reader.ReadBool (m_hasLoopback);
+        }
+
         reader.ReadBool (m_notifiedDtr);
         reader.ReadBool (m_notifiedRts);
         reader.ReadBool (m_notifiedBreak);
+    }
+
+    if (m_endpoint != nullptr && m_endpoint->IsLoopback())
+    {
+        m_endpoint->OnModemControlChanged (m_notifiedDtr, m_notifiedRts);
+    }
+
+    if (GetPendingModemInputs() != GetModemInputs())
+    {
+        m_modemInputDirty.store (true);
     }
 
     hr = reader.EndSection();
@@ -1755,8 +1888,8 @@ Error:
 //
 //  LoadWaitingBytes
 //
-//  The bytes waiting to be received: a byte each before version 3, a byte
-//  and its receive errors from version 3 on.
+//  The bytes waiting to be received: a byte each before version 4, a byte
+//  and its receive errors from version 4 on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1765,7 +1898,7 @@ void Acia6551::LoadWaitingBytes (
     uint16_t       version,
     uint32_t       count)
 {
-    constexpr uint16_t  kFirstWithErrors = 3;
+    constexpr uint16_t  kFirstWithErrors = 4;
     uint32_t            i                = 0;
     Byte                value            = 0;
     Byte                errors           = 0;

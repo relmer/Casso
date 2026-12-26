@@ -90,6 +90,40 @@ void InterruptController::Assert (IrqSourceId source)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  AssertAt
+//
+//  Assert, with the CPU cycle on which the source pulls the line low. The CPU
+//  uses the earliest cycle if another source has the line asserted.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InterruptController::AssertAt (IrqSourceId source, uint64_t cycle)
+{
+    uint32_t    mask = 0;
+
+
+
+    if (source >= m_nextSource)
+    {
+        return;
+    }
+
+    mask = static_cast<uint32_t> (1u) << source;
+
+    m_aggregate |= mask;
+
+    if (m_cpu != nullptr)
+    {
+        m_cpu->AssertInterruptLineAt (CpuInterruptKind::kMaskable, cycle);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Clear
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -110,6 +144,41 @@ void InterruptController::Clear (IrqSourceId source)
     m_aggregate &= ~mask;
 
     UpdateLine();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ClearAt
+//
+//  Clear, with the first CPU cycle on which the source no longer pulls the line
+//  low. The line is released only when no source asserts it, so the cycle that
+//  applies is that of the last source to clear.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InterruptController::ClearAt (IrqSourceId source, uint64_t cycle)
+{
+    uint32_t    mask = 0;
+
+
+
+    if (source >= m_nextSource)
+    {
+        return;
+    }
+
+    mask = static_cast<uint32_t> (1u) << source;
+
+    m_aggregate &= ~mask;
+
+    if (m_cpu != nullptr && m_aggregate == 0)
+    {
+        m_cpu->ReleaseInterruptLineAt (CpuInterruptKind::kMaskable, cycle);
+    }
 }
 
 

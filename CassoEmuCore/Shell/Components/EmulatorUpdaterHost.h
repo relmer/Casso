@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Shell/DeploySave.h"
 #include "Update/IUpdaterHost.h"
 
 class EmulatorShell;
@@ -45,10 +46,15 @@ public:
     void                       RefreshUpdateStatus        () override;
     HRESULT                    StartSharedCheckTimer      (UINT periodMs) override;
     void                       StopSharedCheckTimer       () override;
-    void                       PrepareForDeploy           () override;
+    HRESULT                    PrepareForDeploy           (UpdateFailure & outFailure) override;
+    void                       ResumeAfterDeploy          () override;
     void                       RequestClose               () override;
     std::vector<std::wstring>  GetRelaunchArguments       () override;
 
 private:
-    EmulatorShell  & m_shell;
+    //  For the return to live and the stop of the CPU thread, together.
+    static constexpr DWORD  kDeployTimeoutMs = 5000;
+
+    EmulatorShell      & m_shell;
+    DeployFlushResult    m_deploySave;
 };

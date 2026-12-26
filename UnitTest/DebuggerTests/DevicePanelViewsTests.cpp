@@ -501,7 +501,7 @@ namespace DebuggerViewStateTests
 
 
 
-            session.SetStateFileRequester ([&session] (StateFileRequest request, const std::wstring &)
+            session.SetStateFileRequester ([&session] (StateFileRequest request, const std::wstring &, std::string &)
             {
                 session.SetStateLoadPending (request == StateFileRequest::Load);
                 return true;

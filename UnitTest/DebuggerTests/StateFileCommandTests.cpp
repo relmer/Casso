@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Debugger/CassoCommandReference.h"
+#include "Debugger/CommandModeHelp.h"
 #include "Debugger/DebugHandlerSet.h"
 #include "HandlerTestRig.h"
 
@@ -39,7 +40,7 @@ namespace DebuggerTests
 
         static void Hook (DebugSession & session, Taken & taken)
         {
-            session.SetStateFileRequester ([&taken] (StateFileRequest request, const std::wstring & path)
+            session.SetStateFileRequester ([&taken] (StateFileRequest request, const std::wstring & path, std::string &)
             {
                 taken.request = request;
                 taken.path    = path;
@@ -96,6 +97,29 @@ namespace DebuggerTests
                 Assert::IsTrue   (taken.request == each.request, label.c_str());
                 Assert::IsTrue   (taken.path.ends_with (L"game.cassostate"), taken.path.c_str());
             }
+        }
+
+
+
+        //  A load the host declines with a reason, such as behind live.
+        TEST_METHOD (ADeclinedLoadHasTheReasonInItsReply)
+        {
+            MockDebugTarget            target;
+            RecordingNotificationSink  sink;
+            DebugSession               session (target, sink, RunState::Paused);
+            DebugHandlerSet            handlers;
+            Reply                      reply;
+
+
+
+            handlers.Attach (session);
+            session.SetStateFileRequester ([] (StateFileRequest, const std::wstring &, std::string & reason) { reason = "Not now."; return false; });
+
+            reply = session.ExecuteLine ("LOADSTATE game.cassostate");
+
+            Assert::AreEqual ((int) CommandStatus::Error, (int) reply.status);
+            Assert::AreEqual (std::string ("state not loaded"), reply.error.label);
+            Assert::AreEqual (std::string ("Not now."), reply.error.detail);
         }
 
 
@@ -181,6 +205,18 @@ namespace DebuggerTests
                 Assert::IsNotNull (entry);
                 Assert::IsTrue    (std::string (entry->syntax).ends_with (" file"));
             }
+        }
+
+
+
+        TEST_METHOD (LoadStatesHelpHasTheRewoundMachine)
+        {
+            std::string  line;
+
+
+
+            Assert::IsTrue   (CommandModeHelp::TryDescribe (CommandMode::AppleWin, "LOADSTATE", line));
+            Assert::AreEqual (std::string ("LOADSTATE file: Replace the whole machine, disks included, with one a state file holds. LOADSTATE is declined while the machine is rewound. Go live first"), line);
         }
     };
 }

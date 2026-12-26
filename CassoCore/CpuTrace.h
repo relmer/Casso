@@ -62,14 +62,17 @@ public:
         Byte      sp;
         Byte      p;
         Byte      intr;           // kIntr*: this instruction is a handler entry
+        Byte      dispatch;       // kIntr*: the interrupt taken here in place of an instruction
         bool      hasAccess;
         bool      accessIsWrite;
         Byte      accessData;
         Word      accessAddress;
     };
 
-    // Interrupt-dispatch tags. The dispatch path marks the pending kind
-    // before the vector is taken; the next push moves it onto that entry
+    // Interrupt-dispatch tags. An interrupt is a step of the machine like an
+    // instruction, so it has an entry, with the kind in dispatch and no
+    // opcode. The dispatch path then marks the pending kind before the
+    // vector is taken; the next push moves it onto that entry
     // (the handler's first instruction). The dump flags interrupt entries and
     // summarizes the rate: an interrupt storm (a stuck IRQ line, an
     // unacknowledged source, an ISR that never returns) is otherwise
@@ -77,6 +80,15 @@ public:
     static constexpr Byte    kIntrNone = 0;
     static constexpr Byte    kIntrIrq  = 1;
     static constexpr Byte    kIntrNmi  = 2;
+
+    // Steps with no entry. A jammed CPU counts cycles, and a row for each step
+    // would push the code that led to the jam out of the ring. count is the
+    // number of entries pushed before them.
+    struct Gap
+    {
+        uint64_t  count = 0;
+        uint64_t  steps = 0;
+    };
 
     CpuTrace (CpuFetchObservers & observers, const Microcode * instructionSet);
 
@@ -105,6 +117,12 @@ public:
     // taken. A no-op while tracing is off, the common case.
     void      MarkInterrupt (Byte kind) { if (m_isEnabled) m_pendingIntr = kind; }
 
+    // Counts a jammed CPU's step, for GetGaps.
+    void      SkipStep    ();
+
+    // Since the ring was last emptied, oldest first.
+    const std::vector<Gap> &  GetGaps () const { return m_gaps; }
+
     // The next entry, stamped with the cycle count and any pending
     // interrupt, for the caller to fill with the instruction about to run.
     // Inline: it runs for every instruction while tracing.
@@ -117,6 +135,7 @@ public:
         e.cycles    = ((m_cycles != nullptr) ? *m_cycles : 0) + ((m_cycleBase != nullptr) ? *m_cycleBase : 0);
         e.hasAccess = false;
         e.intr      = m_pendingIntr;
+        e.dispatch  = kIntrNone;
 
         m_pendingIntr = kIntrNone;
 
@@ -137,7 +156,8 @@ public:
     // next instruction.
     void      RecordAccess (Word address, Byte data, bool isWrite, Word pc);
 
-    // The entries the ring has, oldest first.
+    // The entries the ring has, oldest first. The interrupts' entries are not
+    // in GetPcs or GetSteps.
     size_t    GetSize     () const;
     bool      TryGetEntry (size_t index, Entry & entry) const;
     void      GetPcs      (std::vector<Word> & outPcs) const;
@@ -157,6 +177,7 @@ private:
     CpuFetchObservers      & m_observers;
     const Microcode        * m_instructionSet = nullptr;
     std::vector<Entry>       m_entries;                     // sized by Enable
+    std::vector<Gap>         m_gaps;
     size_t                   m_capacity       = 0;
     size_t                   m_head           = 0;          // next slot to write
     uint64_t                 m_count          = 0;          // total entries pushed

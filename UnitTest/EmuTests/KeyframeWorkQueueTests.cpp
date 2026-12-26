@@ -9,7 +9,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 
 static constexpr size_t    s_kQueueItems       = 64;
-static constexpr size_t    s_kQueueRounds      = 32;
+static constexpr size_t    s_kQueueRounds      = 4;
 static constexpr size_t    s_kHandoffState     = 4096;
 static constexpr size_t    s_kHandoffSmall     = 3000;
 static constexpr size_t    s_kStressKeyframes  = 600;

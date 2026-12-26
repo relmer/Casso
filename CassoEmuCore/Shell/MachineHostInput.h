@@ -60,8 +60,9 @@ public:
     //  The machine is live again at a point in the past, the journal's entry
     //  `cursor` the first after it: each device brings its connections on the
     //  host back in step, and what the host sent after the point goes to the
-    //  guest again.
-    void  ResyncConnections (size_t cursor);
+    //  guest again. True when a connector or a card's switches differ now from
+    //  that point, so a boundary keyframe is due.
+    bool  ResyncConnections (size_t cursor);
 
     //  At the start of an execution slice, with the journal on: each
     //  host-written input that changed since it was last seen goes in the
@@ -81,9 +82,8 @@ public:
     HRESULT  LoadState (std::string_view blob);
 
 private:
-    static bool  IsSerialInput (InputKind kind);
-
-    void  GetParts (std::vector<IMachineState *> & outParts) const;
+    void  GetParts        (std::vector<IMachineState *> & outParts) const;
+    bool  UseCurrentPlugs ();
 
     MachineParts                          & m_parts;
     const uint64_t                        * m_position       = nullptr;

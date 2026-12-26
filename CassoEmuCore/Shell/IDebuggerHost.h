@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+class DeploySave;
 class HeldHostInputs;
 class IFileSystem;
 class IHostDialogs;
@@ -59,6 +60,9 @@ public:
     //  Queues a command for the CPU thread, as a menu item would.
     virtual void                    PostCommand         (WORD id, const std::string & payload) = 0;
 
+    //  An infobar in the emulator's window. Any thread.
+    virtual void                    PostNotice          (const std::wstring & text) = 0;
+
     //  The picture: drawn and handed to the window now, drawn again when the
     //  beam mark changed on a stopped machine, and its buffers made for a
     //  test that never opened the window. CPU thread.
@@ -95,6 +99,10 @@ public:
 
     //  The cassette deck's keys, for TAPE. CPU thread.
     virtual ITapeControl          & GetTapeControl      ()                       = 0;
+
+    //  The update installer's save, through which the CPU thread reports a
+    //  return to live.
+    virtual DeploySave            & GetDeploySave       ()                       = 0;
 
     //  Reset, the disks, typed text, the screen and Exit, for the machine
     //  commands. CPU thread.

@@ -80,18 +80,20 @@ public:
     bool                  HasReverseHost   () const { return m_reverseHost != nullptr; }
     bool                  IsRecording      () const;
     bool                  IsBehindLive     () const;
-    bool                  HasHistory       ();
     const ReverseHost   * GetReverseHost   () const { return m_reverseHost.get(); }
     void                  SyncInputGate    ();
     HRESULT               Diverge          ();
 
     //  A reverse command: posted from the UI thread, run on the CPU thread,
     //  or requested by the session, which returns false while recording is
-    //  off. A SEEK or LIVE typed at the console has its landing
-    //  reported there.
-    void            PostCommand        (ReverseCommand command, uint64_t argument = 0);
+    //  off. A SEEK or LIVE typed at the console has its landing reported
+    //  there. The update installer's return to live runs on the CPU thread.
+    //  An unattended command is a debugger client's, whose failed disk save opens
+    //  no dialog.
+    void            PostCommand        (ReverseCommand command, uint64_t argument = 0, bool isUnattended = false);
     void            RunCommand         (ReverseCommand command, uint64_t argument);
-    bool            TryRequest         (ReverseCommand command, uint64_t argument);
+    bool            TryRequest         (ReverseCommand command, uint64_t argument, bool isUnattended = false);
+    void            GoLiveForDeploy    (uint64_t serial);
     void            SetStopTest        (IReverseStopTest * stopTest) { m_reverseStopTest = stopTest; }
 
     //  The running command's progress, and the UI thread's request to stop
@@ -102,9 +104,13 @@ public:
 
     bool            IsStopRequested    () const { return m_replayControl.isStopRequested.load (std::memory_order_acquire); }
 
-    //  The app is closing: the running command stops, and so does each one
-    //  queued behind it.
+    //  The app is closing, or an update is being installed: the running
+    //  command stops, and so does each one queued behind it.
     void            StopForExit        ()       { m_isExiting.store (true, std::memory_order_release); StopReplay(); }
+
+    //  Ends StopForExit after an update that wasn't installed. A stop request
+    //  from the user alone isn't dropped.
+    void            ResumeAfterStop    ()       { if (m_isExiting.exchange (false, std::memory_order_acq_rel)) { m_replayControl.isStopRequested.store (false, std::memory_order_release); } }
 
     //  The machine's position in history, with the last command's outcome
     //  while the machine has not moved since it landed.

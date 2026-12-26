@@ -748,9 +748,69 @@ public:
     }
 
 
-    //  THE SAME IMAGE ATTACHED AGAIN has a new log, so a keyframe from before
-    //  fails to load, though its path and size match and the writes counted
-    //  since are as many.
+    //  AN IMAGE ATTACHED AGAIN AFTER ANOTHER ONE has a log for each time it was
+    //  in the drive, and a keyframe loads the one it was taken with.
+    TEST_METHOD (Retained_KeyframesOfAnImageAttachedAgainLoad)
+    {
+        FakeDiskFileIo     io;
+        BlockDeviceMedia   media;
+        BlockDeviceMedia   replay;
+        ReplayBlockMedia   copy;
+        std::vector<Byte>  first;
+        std::vector<Byte>  other;
+        std::vector<Byte>  second;
+
+
+
+        AddFile (io, "a.po");
+        AddFile (io, "b.po");
+        Assert::AreEqual (S_OK, Attach (media, io, "a.po"));
+
+        TakeKeyframe (media, 1);
+        Write (media, 3, 0x11);
+        first = TakeKeyframe (media, 2);
+
+        Assert::AreEqual (S_OK, media.Retain (3));
+        Assert::AreEqual (S_OK, Attach (media, io, "b.po"));
+        Assert::AreEqual (S_OK, media.CommitRetain());
+
+        TakeKeyframe (media, 3);
+        Write (media, 3, 0x22);
+        other = TakeKeyframe (media, 4);
+
+        Assert::AreEqual (S_OK, media.Retain (5));
+        Assert::AreEqual (S_OK, Attach (media, io, "a.po"));
+        Assert::AreEqual (S_OK, media.CommitRetain());
+
+        TakeKeyframe (media, 5);
+        Write (media, 3, 0x33);
+        second = TakeKeyframe (media, 6);
+
+        Assert::AreEqual (S_OK, media.CopyForReplay (copy));
+        Assert::AreEqual (S_OK, replay.MountReplayCopy (copy));
+
+        for (BlockDeviceMedia * each : { &media, &replay })
+        {
+            Assert::AreEqual (S_OK, Load (*each, first));
+            Assert::AreEqual (std::string ("a.po"), each->GetPath());
+            Assert::AreEqual (0x11, Read (*each, 3));
+
+            Assert::AreEqual (S_OK, Load (*each, second));
+            Assert::AreEqual (0x33, Read (*each, 3));
+
+            Assert::AreEqual (S_OK, Load (*each, other));
+            Assert::AreEqual (std::string ("b.po"), each->GetPath());
+            Assert::AreEqual (0x22, Read (*each, 3));
+
+            Assert::AreEqual (S_OK, Load (*each, first));
+            Assert::AreEqual (0x11, Read (*each, 3));
+        }
+    }
+
+
+    //  THE SAME IMAGE ATTACHED AGAIN has a new log. The one before was
+    //  detached and isn't retained, so a keyframe from before fails to load,
+    //  though its path and size match and the writes counted since are as many.
     TEST_METHOD (Load_FailsAfterTheImageIsAttachedAgain)
     {
         FakeDiskFileIo     io;

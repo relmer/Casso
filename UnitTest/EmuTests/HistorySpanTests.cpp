@@ -79,6 +79,34 @@ public:
     }
 
 
+    TEST_METHOD (EventsAreLoggedWithHistoryOffOrLiveAndNotReplaying)
+    {
+        HistorySpan   span;
+        const bool  * isLogging = span.GetLoggingPtr();
+
+
+
+        Assert::IsTrue  (*isLogging, L"history off");
+
+        span.Start();
+        Assert::IsTrue  (*isLogging, L"recording and live");
+
+        span.SetReplaying (true);
+        Assert::IsFalse (*isLogging, L"a replay from live");
+
+        (void) span.Leave (10, 100);
+        span.SetReplaying (false);
+        Assert::IsFalse (*isLogging, L"behind live after the replay");
+
+        span.BecomeLive();
+        Assert::IsTrue  (*isLogging, L"live again");
+
+        (void) span.Leave (20, 200);
+        span.Stop();
+        Assert::IsTrue  (*isLogging, L"history stopped from behind live");
+    }
+
+
     TEST_METHOD (TheStepTableHasOneStepPerInstructionOfItsStretch)
     {
         ReplayStepTable            table;

@@ -286,14 +286,14 @@ bool SettingsApplyController::IsResetRequired() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ShouldWarnBeforeOk
+//  WillPowerCycle
 //
 //  A switch to another machine saves the running machine's automatic state,
-//  so it has no warning.
+//  so it is not a power cycle.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool SettingsApplyController::ShouldWarnBeforeOk() const
+bool SettingsApplyController::WillPowerCycle() const
 {
     return !WillMachineChange() && IsResetRequired();
 }

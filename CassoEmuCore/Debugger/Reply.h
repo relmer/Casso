@@ -100,9 +100,12 @@ enum class SymbolTableId
 };
 
 // Lines with no other structure: ECHO, PRINT, a script's collected output.
+// isHistoryDiscarded is for a command that ended the history after a point in
+// the past, and one of the lines is about it too.
 struct MessageData
 {
     std::vector<std::string>  lines;
+    bool                      isHistoryDiscarded = false;
 };
 
 // BPLOGS: the messages logging breakpoints wrote, oldest first; none is an
@@ -221,6 +224,9 @@ struct BreakpointListData
     //  A BPV scanline break, first and last line. The session has it, not a
     //  table, so it has no id.
     std::optional<std::pair<uint32_t, uint32_t>>  videoBreak;
+
+    //  A BPBEAM break, its scanline and cycle in the line, with no id either.
+    std::optional<std::pair<uint32_t, uint32_t>>  beamBreak;
 };
 
 //  A BASIC watch has its variable's name, and its value as PRINT writes it,
@@ -635,35 +641,47 @@ struct CallStackModeData
     CallStackMechanism  mechanism = CallStackMechanism::Hybrid;
 };
 
+// A hardware interrupt, on its entry in the trace or on the first instruction
+// of its handler.
+enum class TraceInterrupt
+{
+    None,
+    Irq,
+    Nmi,
+};
+
 // One executed instruction in the trace: the cycle count and registers
 // before it, and the last memory access it made when it made one. index is
 // its place among the retained entries, oldest first. The instruction text
-// and the symbols are filled by the command that reports it.
+// and the symbols are filled by the command that reports it. An interrupt has
+// an entry too, with dispatch set and no opcode: pc is the instruction it came
+// ahead of.
 struct TraceRecord
 {
-    uint64_t     cycles        = 0;
-    Word         pc            = 0;
-    Byte         opcode        = 0;
-    Byte         op1           = 0;
-    Byte         op2           = 0;
-    Byte         length        = 0;       // the instruction's bytes; 0 until it is disassembled, which shows all three
-    Byte         a             = 0;
-    Byte         x             = 0;
-    Byte         y             = 0;
-    Byte         sp            = 0;
-    Byte         p             = 0;
-    bool         isInterrupt   = false;   // the first instruction of an interrupt handler
-    bool         isAvailable   = true;    // false when history could not be replayed there, or not yet
-    bool         isRebuilding  = false;   // history's rebuild of it is running
-    bool         hasAccess     = false;
-    bool         accessIsWrite = false;
-    Byte         accessData    = 0;
-    Word         accessAddress = 0;
-    std::string  instruction;
-    std::string  plainInstruction;        // the operand's address in hex, not a symbol
-    std::string  symbol;
-    std::string  accessSymbol;
-    std::string  operandSymbol;           // the name of the operand's address, such as a branch's target
+    uint64_t        cycles        = 0;
+    Word            pc            = 0;
+    Byte            opcode        = 0;
+    Byte            op1           = 0;
+    Byte            op2           = 0;
+    Byte            length        = 0;       // the instruction's bytes; 0 until it is disassembled, which shows all three
+    Byte            a             = 0;
+    Byte            x             = 0;
+    Byte            y             = 0;
+    Byte            sp            = 0;
+    Byte            p             = 0;
+    TraceInterrupt  interrupt     = TraceInterrupt::None;    // the interrupt whose handler begins here
+    TraceInterrupt  dispatch      = TraceInterrupt::None;    // the interrupt taken here in place of an instruction
+    bool            isAvailable   = true;    // false when history could not be replayed there, or not yet
+    bool            isRebuilding  = false;   // history's rebuild of it is running
+    bool            hasAccess     = false;
+    bool            accessIsWrite = false;
+    Byte            accessData    = 0;
+    Word            accessAddress = 0;
+    std::string     instruction;
+    std::string     plainInstruction;        // the operand's address in hex, not a symbol
+    std::string     symbol;
+    std::string     accessSymbol;
+    std::string     operandSymbol;           // the name of the operand's address, such as a branch's target
 };
 
 // HISTORY: whether the trace is on, how many entries it retains, and the
@@ -673,6 +691,7 @@ struct TraceData
 {
     bool                      isOn  = false;
     uint64_t                  total = 0;
+    uint64_t                  first = 0;      // the index of entries' first, 0 for the oldest in the trace
     std::vector<TraceRecord>  entries;
     std::optional<uint64_t>   historyStart;
 };

@@ -78,6 +78,9 @@ Error:
 //
 //  ShellStateSave::WriteAtExit
 //
+//  The save reads every drive, so the save's thread needs the disk store's
+//  token. This thread releases it first and takes it back after the join.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT ShellStateSave::WriteAtExit (const std::filesystem::path & path, const std::vector<Byte> & thumbnail, MachineStateError & outError)
@@ -88,6 +91,7 @@ HRESULT ShellStateSave::WriteAtExit (const std::filesystem::path & path, const s
 
 
     m_progress.Begin (GetTickCount64());
+    m_shell.m_machine.ReleaseDiskOwnership();
 
     thread = std::thread ([this, &path, &thumbnail, &outError, &hr]
     {
@@ -96,12 +100,17 @@ HRESULT ShellStateSave::WriteAtExit (const std::filesystem::path & path, const s
 
 
         IGNORE_RETURN_VALUE (hrName, S_OK);
+
+        m_shell.m_machine.ClaimDiskOwnership();
         hr = WriteFile (path, thumbnail, outError);
+        m_shell.m_machine.ReleaseDiskOwnership();
+
         m_progress.End();
     });
 
     WaitWithDialog ((HANDLE) thread.native_handle());
     thread.join();
+    m_shell.m_machine.ClaimDiskOwnership();
     CloseDialog();
 
     CHR (hr);

@@ -6,6 +6,7 @@
 class MachineHost;
 struct TraceRecord;
 struct Reply;
+enum class TraceInterrupt;
 
 
 
@@ -111,6 +112,9 @@ private:
     //  The entries of [from, to): the ring's where it has them, history's
     //  before.
     void    AddEntries     (uint64_t from, uint64_t to, std::vector<TraceRecord> & entries, bool isRebuiltNow) const;
+
+    //  The interrupt a kIntr* tag is for.
+    static TraceInterrupt  GetInterrupt (Byte kind);
 
     //  The ring's alone, with no history, at once.
     void    SearchRing     (size_t first, bool isForward, const ITraceHistory::MatchFn & matches);

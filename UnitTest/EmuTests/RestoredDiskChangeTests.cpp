@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "OpenQuestionAnswer.h"
 #include "../EhmTestHelper.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/DiskImageStore.h"
@@ -80,6 +81,48 @@ public:
     }
 
 
+
+    //  With no identity in the state, only the bytes indicate whether the file
+    //  has the state's disk.
+    TEST_METHOD (UnflushedWritesWithNoIdentityAreSaved)
+    {
+        SharedImageRig  rig;
+        Saved           saved    = Save (rig, kImagePath);
+        vector<Byte>    original = saved.bytes;
+
+
+
+        saved.identity = ImageIdentity();
+        saved.bytes.assign (saved.bytes.size(), kNewFill);
+
+        Restore (rig, kSlot, kImagePath, saved, true);
+        rig.store.Eject (kSlot, kDrive);
+
+        Assert::IsTrue   (original == rig.files[kImagePath], L"a file that can be newer isn't written over");
+        Assert::AreEqual<size_t> (1, rig.PreservedPaths().size(), L"the disk is in a copy");
+        Assert::IsTrue   (saved.bytes == rig.files[rig.PreservedPaths()[0]], L"with the writes the save had");
+    }
+
+
+
+    TEST_METHOD (ADiskWithNoIdentityThatIsInItsFileIsClean)
+    {
+        SharedImageRig  rig;
+        Saved           saved = Save (rig, kImagePath);
+
+
+
+        saved.identity = ImageIdentity();
+
+        Restore (rig, kSlot, kImagePath, saved, true);
+        Settle  (rig);
+
+        Assert::AreEqual<size_t> (0, rig.questions.size(), L"no question is put");
+        Assert::IsFalse  (rig.store.GetImage (kSlot, kDrive)->IsDirty());
+    }
+
+
+
     //  The state's disk is in the drive until the user picks the file.
     //  The file became read-only after the save, so it can't take the writes
     //  the save had.
@@ -125,7 +168,7 @@ public:
         Assert::IsTrue (saved.bytes == Read (rig, kSlot), L"the state's disk is in the drive until then");
         Assert::AreEqual<size_t> (0, rig.PreservedPaths().size(), L"and no copy was needed");
 
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::ReloadInPlace, "");
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::ReloadInPlace, "");
 
         Assert::IsTrue (rig.files[kImagePath] == Read (rig, kSlot), L"the file's bytes are mounted once picked");
     }
@@ -147,7 +190,7 @@ public:
         WriteAsGuest (rig, kSlot);
         guest = Read (rig, kSlot);
 
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::ReloadInPlace, "");
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::ReloadInPlace, "");
 
         Assert::IsTrue (rig.files[kImagePath] == Read (rig, kSlot), L"the file's bytes are mounted");
         Assert::AreEqual<size_t> (1, rig.PreservedPaths().size(), L"the guest's disk is in a new file");
@@ -166,7 +209,7 @@ public:
         rig.WriteImage (kImagePath, kNewFill);
         Restore (rig, kSlot, kImagePath, saved, false);
         Settle (rig);
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::ReloadInPlace, "");
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::ReloadInPlace, "");
 
         rig.WriteImage (kImagePath, kSavedFill);
         rig.FireAndSettle (kImagePath);
@@ -240,7 +283,7 @@ public:
         Assert::AreEqual<size_t> (1, rig.PreservedPaths().size(), L"the guest's disk went to a new file");
         Assert::AreEqual<size_t> (1, rig.questions.size(), L"and the user picks a version");
 
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::KeepHeld, "");
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::KeepHeld, "");
 
         Assert::AreEqual (rig.PreservedPaths()[0], rig.store.GetSourcePath (kSlot, kDrive), L"the disk is on the new file");
         Assert::IsTrue   (changed == rig.files[kImagePath]);
@@ -308,7 +351,7 @@ public:
         Settle (rig);
 
         Assert::AreEqual<size_t> (1, rig.questions.size());
-        Assert::IsTrue (ChangeAction::Deleted == rig.store.GetSharedState (kSlot, kDrive)->GetAskedAction());
+        Assert::IsTrue (ChangeAction::Deleted == rig.store.GetSharedState (kSlot, kDrive)->GetQuestion().loss);
         Assert::IsTrue (saved.bytes == Read (rig, kSlot), L"the state's disk is in the drive");
     }
 

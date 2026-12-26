@@ -16,10 +16,10 @@
 #include "Shell/HeadlessMachineFactory.h"
 #include "Shell/MachineBuilder.h"
 #include "Shell/Components/ShellDisks.h"
+#include "Shell/Components/ShellSettings.h"
 #include "Shell/ShellDebugger.h"
 #include "Config/UserConfigStore.h"
 #include "UiTests/InMemoryFileSystem.h"
-#include "Ui/Dialogs/DialogDefinition.h"
 #include "resource.h"
 #include "HResultAssert.h"
 
@@ -79,79 +79,67 @@ public:
     }
 
 
-    //  Every warning before history is discarded is a Casso Wayback Machine
-    //  dialog: its one line has the action, its button goes ahead, Cancel is
-    //  the window's close, and there is no choice to hide it next time.
-    TEST_METHOD (ThePowerCycleWarningSaysHistoryIsDiscarded)
+    //  The CPU thread releases the disk store's token as it stops, and the
+    //  save at exit reads every drive, so the token is claimed on the window
+    //  thread between the two.
+    TEST_METHOD (TheSaveAtExitClaimsTheDisksAfterTheCpuThreadStops)
     {
-        DialogDefinition  def = EmulatorShell::MakeHistoryWarningDialog (EmulatorShell::HistoryWarning::PowerCycle, EmulatorShell::GetPowerCycleLine (L"Apple //e"));
+        std::unique_ptr<EmulatorShell>   shell            = std::make_unique<EmulatorShell>();
+        MachineBuildServices             services;
+        MachineBuilder                   builder          (shell->GetMachine(), services);
+        FixtureRomSource                 source;
+        std::string                      error;
+        std::vector<std::wstring>        reports;
+        wchar_t                          module[MAX_PATH] = {};
+        DWORD                            length           = 0;
+        HRESULT                          hr               = S_OK;
 
 
 
-        AssertWarning (def, L"Power cycling the Apple //e discards its history.", L"Power cycle");
+        hr = HeadlessMachineFactory::Build (shell->GetMachine(), builder, source, "Apple2e", TestMachine::Slots::Empty, TestMachine::kSeed, error);
+        AssertSucceeded (hr, L"the shell's machine builds");
+
+        //  A folder under the test host's executable cannot be written, so
+        //  nothing is saved anywhere.
+        length = GetModuleFileNameW (nullptr, module, MAX_PATH);
+        Assert::IsTrue (length > 0, L"the test host's path");
+
+        shell->SetStateFolder (std::filesystem::path (module) / L"States");
+        shell->SetExitReport  ([&reports] (const std::wstring & text) { reports.push_back (text); });
+
+        //  The token's state after OnCpuThreadStop.
+        shell->GetMachine().ReleaseDiskOwnership();
+
+        shell->StopCpuThreadAndSaveState();
+
+        Assert::IsTrue (shell->GetMachine().GetDiskStore().GetThreadOwnership().IsHeldByCurrentThread(),
+            L"the window thread has the token after the save");
+        Assert::AreEqual ((size_t) 1, reports.size(), L"and the save ran");
     }
 
 
-    TEST_METHOD (TheSwitchMachineWarningSaysHistoryIsDiscarded)
+    //  A failed insert with no path, as for a drive that isn't attached, adds
+    //  nothing to the recent disks. A success with no path adds nothing.
+    TEST_METHOD (AnInsertWithNoPathIsNotARecentDisk)
     {
-        DialogDefinition  def = EmulatorShell::MakeHistoryWarningDialog (EmulatorShell::HistoryWarning::SwitchMachine, EmulatorShell::GetSwitchMachineLine (L"Apple //c", L"Apple //e"));
+        std::unique_ptr<EmulatorShell>  shell      = std::make_unique<EmulatorShell>();
+        const std::vector<std::string>  recent     = { "C:\\Disks\\Recent.dsk" };
+        ShellDisks::MountCompletion     completion;
 
 
 
-        AssertWarning (def, L"Switching to the Apple //c discards the Apple //e's history.", L"Switch machine");
-    }
+        shell->GetSettings().GetPrefs().recentDisks        = recent;
+        shell->GetSettings().GetPrefs().recentDiskLoadedAt = { 7 };
 
+        SetNotifyFunction ([] (const wchar_t *) {});
+        completion.slot   = 6;
+        completion.result = E_FAIL;
+        shell->GetDisks().HandleMountCompletion (completion);
+        shell->GetDisks().RecordRecentDisk (std::wstring(), S_OK);
+        SetNotifyFunction (nullptr);
 
-    TEST_METHOD (TheLoadStateWarningSaysHistoryIsDiscarded)
-    {
-        DialogDefinition  def = EmulatorShell::MakeHistoryWarningDialog (EmulatorShell::HistoryWarning::LoadState, EmulatorShell::GetLoadStateLine (L"Apple //e"));
-
-
-
-        AssertWarning (def, L"Loading a state discards the Apple //e's history.", L"Load state");
-    }
-
-
-    TEST_METHOD (TheFirmwareRestartWarningSaysHistoryIsDiscarded)
-    {
-        DialogDefinition  def = EmulatorShell::MakeHistoryWarningDialog (EmulatorShell::HistoryWarning::PowerCycle, EmulatorShell::GetFirmwareRestartLine (L"Apple //e"));
-
-
-
-        AssertWarning (def, L"Restarting the Apple //e to load the card's firmware discards its history.", L"Power cycle");
-    }
-
-
-    TEST_METHOD (ThePortDriveWarningSaysHistoryIsDiscarded)
-    {
-        DialogDefinition  def = EmulatorShell::MakeHistoryWarningDialog (EmulatorShell::HistoryWarning::PowerCycle, EmulatorShell::GetPortDriveLine (PortDriveChange::PlugIn, kpszApple35DriveDevice, L"Apple //c"));
-
-
-
-        AssertWarning (def, L"Attaching a 3.5-inch drive power cycles the Apple //c and discards its history.", L"Power cycle");
-
-        Assert::AreEqual (std::wstring (L"Detaching a 5.25-inch drive power cycles the Apple //c and discards its history."),
-                          EmulatorShell::GetPortDriveLine (PortDriveChange::Unplug, kpszDiskIicDevice, L"Apple //c"));
-        Assert::AreEqual (std::wstring (L"Swapping a 3.5-inch drive for a 5.25-inch drive power cycles the Apple //c and discards its history."),
-                          EmulatorShell::GetPortDriveLine (PortDriveChange::Swap, kpszApple35DriveDevice, L"Apple //c"));
-    }
-
-
-private:
-
-    static void AssertWarning (const DialogDefinition & def, const wchar_t * line, const wchar_t * proceed)
-    {
-        Assert::AreEqual (std::wstring (L"Casso Wayback Machine"), def.title);
-        Assert::AreEqual ((size_t) 1, def.body.size(), L"one line");
-        Assert::AreEqual (std::wstring (line), def.body[0].text);
-
-        Assert::AreEqual ((size_t) 2, def.buttons.size());
-        Assert::AreEqual (std::wstring (proceed), def.buttons[0].label);
-        Assert::AreEqual (EmulatorShell::kProceed, def.buttons[0].resultCode);
-        Assert::IsTrue   (def.buttons[0].isDefault);
-        Assert::AreEqual (std::wstring (L"Cancel"), def.buttons[1].label);
-        Assert::IsTrue   (def.buttons[1].isCancel);
-        Assert::IsFalse  (def.closeBoxResult.has_value(), L"closing is the same as Cancel");
+        Assert::IsTrue (shell->GetSettings().GetPrefs().recentDisks == recent, L"the list has the one disk it had");
+        Assert::IsTrue (shell->GetSettings().GetPrefs().recentDiskLoadedAt == std::vector<std::int64_t> { 7 });
     }
 };
 
@@ -163,9 +151,9 @@ private:
 //
 //  PowerCycleHistoryTests
 //
-//  A //e shell running a loop with history on. Power cycle in the power
-//  cycle warning power-cycles the machine with kDiscardHistoryPayload, which
-//  discards the saved history; a plain power cycle is part of history.
+//  A //e shell running a loop with history on. The power cycle
+//  command has kDiscardHistoryPayload, which discards the saved history; a
+//  power cycle without it is part of history.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -192,6 +180,7 @@ public:
         MachineStateError               error;
         MachineStateContents            contents;
         std::vector<RestoredImage>      images;
+        uint64_t                        imageId  = 0;
         size_t                          files    = 0;
         HRESULT                         hr       = S_OK;
 
@@ -220,7 +209,8 @@ public:
         Assert::IsTrue   (GetHardDisk (*shell).IsInMemory());
         Assert::AreEqual (files, io.files.size(), L"no file is written before the answer");
 
-        Dispatch (*shell, IDM_DISK_RESOLVE_SAVED, std::format ("1 {} 0 {} {}", kCardSlot, (int) ChangeAction::KeepHeld, kDiskPath));
+        imageId = shell->GetMachine().GetStorage().GetImageId (true, kCardSlot, 0);
+        Dispatch (*shell, IDM_DISK_RESOLVE_SAVED, std::format ("1 {} 0 {} {} {}", kCardSlot, (int) ChangeAction::KeepHeld, imageId, kDiskPath));
 
         Assert::IsFalse     (GetHardDisk (*shell).IsInMemory());
         Assert::AreNotEqual (std::string (kDiskPath), GetHardDisk (*shell).GetImagePath());
@@ -228,10 +218,113 @@ public:
         Assert::AreEqual<int> (0x11, io.files[GetHardDisk (*shell).GetImagePath()][0]);
         Assert::AreEqual<int> (0xCC, io.files[kDiskPath][0], L"the changed file is not written");
 
-        Dispatch (*shell, IDM_DISK_RESOLVE_SAVED, std::format ("1 {} 0 {} {}", kCardSlot, (int) ChangeAction::ReloadInPlace, kDiskPath));
+        Dispatch (*shell, IDM_DISK_RESOLVE_SAVED, std::format ("1 {} 0 {} {} {}", kCardSlot, (int) ChangeAction::ReloadInPlace, imageId, kDiskPath));
 
         Assert::IsFalse  (GetHardDisk (*shell).IsInMemory());
         Assert::AreEqual (std::string (kDiskPath), GetHardDisk (*shell).GetImagePath());
+    }
+
+
+    //  A question about one hard disk is on screen when another one goes in the
+    //  drive. The answer is about a disk that isn't there.
+    TEST_METHOD (AnAnswerAboutAReplacedHardDiskDoesNotChangeTheNewOne)
+    {
+        for (ChangeAction action : { ChangeAction::ReloadInPlace, ChangeAction::KeepHeld })
+        {
+            FakeDiskFileIo                  io;
+            MachineBuildServices            services;
+            std::unique_ptr<EmulatorShell>  shell    = std::make_unique<EmulatorShell>();
+            MachineBuilder                  builder    (shell->GetMachine(), services);
+            uint64_t                        asked    = 0;
+            size_t                          files    = 0;
+
+
+
+            AddDiskFile (io);
+            io.files[kNextDiskPath]  = std::vector<Byte> (kDiskBytes, 0x22);
+            io.stamps[kNextDiskPath] = FileStamp { kDiskBytes, 1 };
+
+            BuildWithHardDisk (*shell, builder, io);
+            asked = shell->GetMachine().GetStorage().GetImageId (true, kCardSlot, 0);
+
+            AssertSucceeded (shell->GetDisks().AttachHardDisk (kCardSlot, 0, kNextDiskPath), L"AttachHardDisk");
+
+            io.files[kNextDiskPath][0]            = 0xCC;
+            io.stamps[kNextDiskPath].modifiedUnix = 50;
+            files                                 = io.files.size();
+
+            Dispatch (*shell, IDM_DISK_RESOLVE_SAVED, std::format ("1 {} 0 {} {} {}", kCardSlot, (int) action, asked, kDiskPath));
+
+            Assert::AreEqual (std::string (kNextDiskPath), GetHardDisk (*shell).GetImagePath());
+            Assert::AreEqual (files, io.files.size(), L"no new file");
+        }
+    }
+
+
+    //  The file picked for one hard disk isn't written with another one that is
+    //  in the drive by then.
+    TEST_METHOD (AFilePickedForAReplacedHardDiskIsNotWrittenWithTheNewOne)
+    {
+        const std::string               picked   = "C:\\Disks\\Picked.hdv";
+        FakeDiskFileIo                  io;
+        MachineBuildServices            services;
+        std::unique_ptr<EmulatorShell>  shell    = std::make_unique<EmulatorShell>();
+        MachineBuilder                  builder    (shell->GetMachine(), services);
+        uint64_t                        asked    = 0;
+
+
+
+        AddDiskFile (io);
+        io.files[kNextDiskPath]  = std::vector<Byte> (kDiskBytes, 0x22);
+        io.stamps[kNextDiskPath] = FileStamp { kDiskBytes, 1 };
+
+        BuildWithHardDisk (*shell, builder, io);
+        asked = shell->GetMachine().GetStorage().GetImageId (true, kCardSlot, 0);
+
+        AssertSucceeded (shell->GetDisks().AttachHardDisk (kCardSlot, 0, kNextDiskPath), L"AttachHardDisk");
+
+        Dispatch (*shell, IDM_HARDDISK_SAVE_AS, std::format ("1 {} 0 {} {}", kCardSlot, asked, picked));
+
+        Assert::IsFalse  (io.files.contains (picked));
+        Assert::AreEqual (std::string (kNextDiskPath), GetHardDisk (*shell).GetImagePath());
+    }
+
+
+    //  A save that fails as Casso closes is reported in the exit report, since
+    //  no message is handled by then.
+    TEST_METHOD (ASaveThatFailsAsCassoClosesIsInTheExitReport)
+    {
+        const std::string               picked           = "C:\\Disks\\Picked.hdv";
+        FakeDiskFileIo                  io;
+        MachineBuildServices            services;
+        std::unique_ptr<EmulatorShell>  shell            = std::make_unique<EmulatorShell>();
+        MachineBuilder                  builder            (shell->GetMachine(), services);
+        std::vector<std::wstring>       reports;
+        EmulatorCommand                 command;
+        wchar_t                         module[MAX_PATH] = {};
+        DWORD                           length           = 0;
+
+
+
+        AddDiskFile (io);
+        BuildWithHardDisk (*shell, builder, io);
+
+        length = GetModuleFileNameW (nullptr, module, MAX_PATH);
+        Assert::IsTrue (length > 0, L"the test host's path");
+
+        shell->SetStateFolder (std::filesystem::path (module) / L"States");
+        shell->SetExitReport  ([&reports] (const std::wstring & text) { reports.push_back (text); });
+
+        //  The disk isn't the one with this id, so the save fails.
+        command.id      = IDM_HARDDISK_SAVE_AS;
+        command.payload = std::format ("1 {} 0 0 {}", kCardSlot, picked);
+
+        shell->GetCpuManager().Stop();
+        shell->RunQueuedCommand (command);
+        shell->StopCpuThreadAndSaveState();
+
+        Assert::IsFalse  (reports.empty());
+        Assert::AreEqual (std::wstring (L"\"Picked.hdv\" couldn't be saved."), reports[0]);
     }
 
 
@@ -263,6 +356,7 @@ public:
 
         shell->SetStateFolder (std::filesystem::path (module) / L"States");
         shell->SetExitReport  ([&reports] (const std::wstring & text) { reports.push_back (text); });
+        shell->SetExitPicker  ([] (const std::string &, std::wstring &) { return false; });
 
         io.files[kDiskPath][0]            = 0xCC;
         io.stamps[kDiskPath].modifiedUnix = 50;
@@ -458,7 +552,7 @@ public:
             }
             else
             {
-                Assert::AreEqual (std::format ("\"{}\" has changes that couldn't be saved. Casso is open.", kDiskPath), outcome.problem);
+                Assert::AreEqual (std::format ("\"{}\" has changes that couldn't be saved. Casso is still open.", kDiskPath), outcome.problem);
             }
 
             Assert::AreEqual (0, asked);
@@ -531,7 +625,7 @@ public:
     }
 
 
-    TEST_METHOD (TheWarnedPowerCycleDiscardsTheSavedHistory)
+    TEST_METHOD (ThePowerCycleCommandDiscardsTheSavedHistory)
     {
         std::unique_ptr<EmulatorShell>  shell  = MakeShell();
         size_t                          before = 0;
@@ -578,6 +672,8 @@ private:
     static constexpr int           kCardSlot  = 7;
     static constexpr size_t        kDiskBytes = 4096 * BlockDeviceMedia::kBlockBytes;
     static constexpr const char  * kDiskPath  = "C:\\Disks\\Hard Disk.hdv";
+
+    static constexpr const char  * kNextDiskPath = "C:\\Disks\\Next Disk.hdv";
 
 
     //  Every whole-file write fails but one to `writable`, as with a full drive

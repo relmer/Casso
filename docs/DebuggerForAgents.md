@@ -177,6 +177,7 @@ the only one running.
 | `command` | any debugger line, in a command mode, and its reply |
 | `run`, `resume`, `pause`, `step` | `run` runs to a stop, the address given, its cycle budget or its timeout, and pauses a run past the timeout; `resume` lets a paused machine run on and returns at once |
 | `registers`, `set_registers`, `read_memory`, `write_memory`, `disassemble` | the CPU and memory; `set_registers` sets any of `a`, `x`, `y`, `s`, `p` and `pc` |
+| `trace` | entries of the instruction trace as fields, up to 500 a call: the newest, or from an index (`first`) or a cycle count (`from_cycle`). `data.next` in the structured result is the index to go on from. [Trace entries as fields](Debugger-Reference.md#trace-entries-as-fields) lists the fields |
 | `set_breakpoint`, `clear_breakpoint`, `list_breakpoints` | breakpoints, by address, symbol or `file:line` |
 | `breakpoint_messages` | the last messages logging breakpoints (`BPLOG`) wrote, as `BPLOGS` lists them; the structured result has them as `data.messages`, oldest first |
 | `reset`, `type_text`, `press_keys` | Ctrl+Reset or a power cycle, text typed as a paste, and keys by name, `Ctrl+Reset` among them |

@@ -141,6 +141,12 @@
       character that code page cannot hold, such as Greek or CJK, arrives with
       `?` in its place and is never found.
 
+    longPathAware true
+      The same manifest declares the process long-path aware, which lifts
+      MAX_PATH from the file APIs on a system with LongPathsEnabled set. The
+      disk file I/O does not depend on it: it calls Windows with paths in the
+      \\?\ form, from LongPath.
+
       Set here so every executable gets it, including one added later. A DLL
       ignores activeCodePage, so the setting is inert in UnitTest.dll and
       ScenarioTests.dll. ExeManifestTests checks the shipped executables.
@@ -223,4 +229,30 @@
     <EnableCppCoreCheck>true</EnableCppCoreCheck>
     <CodeAnalysisTreatWarningsAsErrors>true</CodeAnalysisTreatWarningsAsErrors>
   </PropertyGroup>
+  <!--
+    /Gw lets the linker drop a constant or variable that a program doesn't
+    use. Without it, the linker drops only unused functions.
+  -->
+  <ItemDefinitionGroup Condition="'$(Configuration)' == 'Release'">
+    <ClCompile>
+      <AdditionalOptions>/Gw %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+
+  <!--
+    CassoGroupFiles
+      Compile the .cpp files of one folder together, several to a compile, so
+      a header they all include is read once for the group.
+  -->
+  <PropertyGroup Condition="'$(CassoGroupFiles)' == 'true' and ('$(MSBuildProjectName)' == 'CassoEmuCore' or '$(MSBuildProjectName)' == 'UnitTest')">
+    <EnableUnitySupport>true</EnableUnitySupport>
+    <CassoGroupSize Condition="'$(CassoGroupSize)' == ''">10</CassoGroupSize>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(EnableUnitySupport)' == 'true'">
+    <ClCompile>
+      <CombineFilesOnlyFromTheSameFolder>true</CombineFilesOnlyFromTheSameFolder>
+      <MaxFilesInUnityFile>$(CassoGroupSize)</MaxFilesInUnityFile>
+    </ClCompile>
+  </ItemDefinitionGroup>
+
 </Project>

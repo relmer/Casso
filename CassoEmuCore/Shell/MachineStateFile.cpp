@@ -5,9 +5,11 @@
 #include "Core/StateHash.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Core/TextEncoding.h"
 #include "Debugger/Reverse/SnapshotCompressor.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/Store/DiskFlusher.h"
 #include "Devices/Disk/PackedImage.h"
 #include "Shell/MachineHost.h"
 #include "Shell/MachineStorage.h"
@@ -71,6 +73,10 @@ Error:
 //  which may be empty, are written after the machine's state, and the payload
 //  is stored compressed.
 //
+//  Behind live a disk's file may be newer than the disk, with nothing in the
+//  state to indicate it. A disk with a newer file gets an identity that no
+//  file matches, so a load compares the two rather than writing over the file.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT MachineStateFile::Build (
@@ -82,6 +88,8 @@ HRESULT MachineStateFile::Build (
 {
     HRESULT                hr       = S_OK;
     DiskImageStore       & store    = machine.GetDiskStore();
+    const bool             isBehind = store.IsFlushHeld();
+    const ImageIdentity    noFile   = { FileStamp(), true };
     StateWriter            state;
     MachineStateContents   contents;
     SavedDisk              disk;
@@ -126,11 +134,9 @@ HRESULT MachineStateFile::Build (
             disk.identity           = store.GetSharedState (slot, drive)->GetIdentity();
             disk.hasUnflushedWrites = image->IsDirty();
 
-            //  No file matches this identity, so a load doesn't write the disk
-            //  to its newer file.
-            if (store.GetSharedState (slot, drive)->IsFileNewer())
+            if (isBehind || store.GetSharedState (slot, drive)->IsFileNewer())
             {
-                disk.identity = ImageIdentity { FileStamp(), true };
+                disk.identity = noFile;
             }
 
             contents.disks.push_back (std::move (disk));
@@ -142,10 +148,17 @@ HRESULT MachineStateFile::Build (
     contents.machineState = state.GetBytes();
     contents.savedAtUtc   = savedAt.QuadPart;
     contents.thumbnailPng = thumbnailPng;
-    contents.hasImages    = true;
 
     hr = SavedImageLoader::Collect (machine.GetStorage(), contents.images, unread, progress);
     CHRF (hr, outError = MakeError ("disk not saved", std::format ("\"{}\" couldn't be read, so the state was not saved.", unread.substr (unread.find_last_of ("\\/") + 1)).c_str()));
+
+    for (SavedImage & saved : contents.images)
+    {
+        if (isBehind)
+        {
+            saved.identity = noFile;
+        }
+    }
 
     hr = Write (contents, outBytes, outError);
     CHR (hr);
@@ -257,7 +270,7 @@ Error:
 //  payload hash are checked first, so a damaged or cut-short file fails here
 //  with ERROR_INVALID_DATA, and a file a newer Casso wrote with
 //  ERROR_REVISION_MISMATCH, whether the header or the payload section has
-//  the newer version, and a file from a test build before version 4 with
+//  the newer version, and a file from a test build before version 5 with
 //  kOldFormat. The payload is unpacked after those checks. Each disk image's
 //  packed bytes are checked against the hash in the list, and unpacked only
 //  when the state is applied, since a startup reads the file twice.
@@ -350,16 +363,17 @@ Error:
 //
 //  Puts a parsed state into the machine, which must already be the machine
 //  kind that saved it. Check runs first, so a refused state changes
-//  nothing. Then the disks in the bays are flushed, as a machine switch
-//  flushes them, each bay is given the state's disk or emptied, and the
-//  machine's state is loaded over them. The state's disks are built from
-//  the bytes in the state. An image file is read only when its size or time
-//  differs from the save, to compare it with those bytes.
+//  nothing. Then the disks in the bays are saved, as a machine switch saves
+//  them, and a disk whose writes are in no file declines the load. Each bay
+//  is given the state's disk or emptied, and the machine's state is loaded
+//  over them. The state's disks are built from the bytes in the state. An
+//  image file is read only when its size or time differs from the save, to
+//  compare it with those bytes.
 //
 //  The load marks a track as written when its bits differ from the ones built
 //  from the state's bytes, which is also true of a track the guest wrote and
-//  Casso flushed before the save. The mark is cleared on the disks whose
-//  files had every write, so a changed file is not taken for a conflict.
+//  Casso saved to the file before the state. The mark is cleared on the disks
+//  whose files had every write, so a changed file is not taken for a conflict.
 //
 //  A device's section newer than this build reads is a newer format, as a
 //  newer payload section is in Parse: a build that raised one device's state
@@ -393,10 +407,9 @@ HRESULT MachineStateFile::Apply (
 //
 //  MachineStateFile::Apply
 //
-//  The hard disks and 3.5-inch disks are the state's too, from a state that
-//  has their images: each drive's disk is set aside, and the state's goes in
-//  its place in memory. An earlier state loads over the disks in the drives.
-//  The state's disks go back on their files last, when nothing else can fail.
+//  The hard disks and 3.5-inch disks are the state's too: each drive's disk is
+//  set aside, and the state's goes in its place in memory. The state's disks go
+//  back on their files last, when nothing else can fail.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -406,17 +419,18 @@ HRESULT MachineStateFile::Apply (
     std::vector<RestoredImage>  & outImages,
     MachineStateError           & outError)
 {
-    HRESULT              hr           = S_OK;
-    HRESULT              hrRollBack   = S_OK;
-    DiskImageStore     & store        = machine.GetDiskStore();
-    bool                 wasRetaining = store.IsRetainingMedia();
-    bool                 isStaged     = false;
-    bool                 isNewer      = false;
-    StateReader          reader (contents.machineState);
+    HRESULT                   hr           = S_OK;
+    HRESULT                   hrRollBack   = S_OK;
+    DiskImageStore          & store        = machine.GetDiskStore();
+    bool                      wasRetaining = store.IsRetainingMedia();
+    bool                      isStaged     = false;
+    bool                      isNewer      = false;
+    StateReader               reader       (contents.machineState);
     StateWriter               before;
     std::vector<DiskImage *>  flushed;
+    CopyReportDeferral        reports      (store.GetFlusher());
     std::string               unsaved;
-    SavedImageLoader          images (machine.GetStorage(), contents.images);
+    SavedImageLoader          images       (machine.GetStorage(), contents.images);
 
 
 
@@ -428,16 +442,11 @@ HRESULT MachineStateFile::Apply (
     hr = images.Prepare();
     CHRF (hr, outError = MakeDiskError (hr));
 
-    // The writes made to the disks in the bays go to their files, as on a
-    // machine switch.
-    hr = store.GetFlusher().FlushAllForReplace (unsaved);
-    CHRF (hr, outError = MakeUnsavedError (unsaved));
+    hr = SaveDisksFirst (machine, outError);
+    CHR (hr);
 
-    if (contents.hasImages)
-    {
-        hr = images.Flush (unsaved);
-        CHRF (hr, outError = MakeUnsavedError (unsaved));
-    }
+    hr = images.Flush (unsaved);
+    CHRF (hr, outError = MakeUnsavedError (unsaved));
 
     hr = machine.GetStateStream().SaveState (before);
     CHRF (hr, outError = MakeError ("state not loaded", s_kpszNotLoaded));
@@ -450,11 +459,8 @@ HRESULT MachineStateFile::Apply (
     hr = RestoreDisks (machine, contents, flushed);
     CHRAF (hr, outError = MakeError ("damaged state file", s_kpszDamagedFile));
 
-    if (contents.hasImages)
-    {
-        hr = images.Mount();
-        CHRF (hr, outError = MakeDiskError (hr));
-    }
+    hr = images.Mount();
+    CHRF (hr, outError = MakeDiskError (hr));
 
     hr      = machine.GetStateStream().LoadStateOverMountedMedia (reader);
     isNewer = hr == HRESULT_FROM_WIN32 (ERROR_REVISION_MISMATCH);
@@ -486,7 +492,7 @@ Error:
         store.SetMediaRetention (false);
     }
 
-    if (SUCCEEDED (hr) && contents.hasImages)
+    if (SUCCEEDED (hr))
     {
         images.Finish (outImages);
     }
@@ -502,10 +508,14 @@ Error:
 //
 //  MachineStateFile::SaveDisksFirst
 //
-//  Every disk in the drives is saved ahead of anything that changes the
-//  machine, since a load replaces them all. A machine run on from a point
-//  behind live is marked as replaying, which skips saves, so the mark is off
-//  while the disks are saved.
+//  The 5.25-inch disks leaving the bays keep the writes made to them, as on a
+//  machine switch. A load replaces the disks in the bays, so a disk whose
+//  writes could not be saved, to its file or to a current recovery copy,
+//  declines it, ahead of anything that changes the machine. The machine runs
+//  to the end of a sector that is being written, since half a sector can't be
+//  saved.
+//
+//  An insert in progress ends first, so it doesn't replace a disk of the state.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -513,25 +523,48 @@ HRESULT MachineStateFile::SaveDisksFirst (
     MachineHost        & machine,
     MachineStateError  & outError)
 {
-    HRESULT                                    hr           = S_OK;
-    DiskImageStore                           & store        = machine.GetDiskStore();
-    bool                                       wasReplaying = store.IsReplaying();
-    std::vector<MachineStorage::UnsavedImage>  unsavedImages;
-    std::string                                unsaved;
+    HRESULT           hr         = S_OK;
+    DiskImageStore  & store      = machine.GetDiskStore();
+    bool              isFinished = machine.FinishDiskWrites();
+    std::string       unsaved;
 
 
 
-    store.SetReplaying (false);
-
-    hr = machine.GetStorage().FlushImages (ImageFlush::Whole, unsavedImages);
-    CHRF (hr, outError = MakeUnsavedError (unsavedImages.empty() ? std::string() : unsavedImages.front().path));
+    IGNORE_RETURN_VALUE (isFinished, true);
+    store.FinishDiskChanges();
 
     hr = store.GetFlusher().FlushAllForReplace (unsaved);
-    CHRF (hr, outError = MakeUnsavedError (unsaved));
+    CHRF (hr, outError = MakeUnsavedError (unsaved, store.GetFlusher().GetMemoryOnly (unsaved)));
 
 Error:
-    store.SetReplaying (wasReplaying);
+    return hr;
+}
 
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStateFile::SaveImagesFirst
+//
+//  The hard disks and 3.5-inch disks, as SaveDisksFirst.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineStateFile::SaveImagesFirst (
+    MachineHost        & machine,
+    MachineStateError  & outError)
+{
+    HRESULT                                    hr = S_OK;
+    std::vector<MachineStorage::UnsavedImage>  unsaved;
+
+
+
+    hr = machine.GetStorage().FlushImages (ImageFlush::Whole, unsaved);
+    CHRF (hr, outError = MakeUnsavedError (unsaved.empty() ? std::string() : unsaved.front().path));
+
+Error:
     return hr;
 }
 
@@ -592,15 +625,20 @@ MachineStateError MachineStateFile::MakeDiskError (HRESULT hr)
 //  MachineStateFile::MakeUnsavedError
 //
 //  The error for the disk at `path`, whose changes couldn't be saved before a
-//  state replaced it.
+//  state replaced it, or which is only in memory and couldn't be saved.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-MachineStateError MachineStateFile::MakeUnsavedError (const std::string & path)
+MachineStateError MachineStateFile::MakeUnsavedError (const std::string & path, MemoryOnly memory)
 {
     std::string  fileName = path.substr (path.find_last_of ("\\/") + 1);
 
 
+
+    if (memory != MemoryOnly::No)
+    {
+        return MakeError ("disk not saved", TextEncoding::WideToUtf8 (OnlyInMemoryText::FormatNotLoaded (path, memory)).c_str());
+    }
 
     return MakeError ("disk not saved", std::format ("\"{}\" has changes that couldn't be saved, so nothing was loaded.", fileName).c_str());
 }
@@ -668,7 +706,7 @@ void MachineStateFile::WriteHeader (
 //
 //  MachineStateFile::CheckHeader
 //
-//  Before the format with disk images, the payload is the rest of the file.
+//  The disk images follow the payload.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -708,7 +746,7 @@ HRESULT MachineStateFile::CheckHeader (
     payloadSize = ReadLittleEndian (bytes.data() + kSizeOffset, sizeof (uint64_t));
     hash        = ReadLittleEndian (bytes.data() + kHashOffset, sizeof (uint64_t));
 
-    isWholeFile = payloadSize == bytes.size() - kHeaderSize || (version >= kFirstFormatWithImages && payloadSize < bytes.size() - kHeaderSize);
+    isWholeFile = payloadSize <= bytes.size() - kHeaderSize;
     CBRFEx (isWholeFile, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), outError = MakeError ("damaged state file", s_kpszDamagedFile));
 
     outPayloadSize = static_cast<size_t> (payloadSize);
@@ -728,8 +766,7 @@ Error:
 //
 //  MachineStateFile::PackPayload
 //
-//  The stored payload for format version 3: the section's size, then the
-//  section compressed.
+//  The stored payload: the section's size, then the section compressed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -764,7 +801,7 @@ Error:
 //
 //  MachineStateFile::UnpackPayload
 //
-//  The section from a version 3 payload. A size past
+//  The section from a stored payload. A size past
 //  kMaxUnpackedPayloadBytes fails before anything is allocated, so a damaged
 //  size field cannot request gigabytes; a stream that does not unpack to
 //  exactly that size fails with ERROR_INVALID_DATA.
@@ -808,7 +845,8 @@ Error:
 //  MachineStateFile::ReadPayload
 //
 //  Every length is checked against what is left before anything is sized
-//  from it, and the payload must be read to its last byte.
+//  from it, and the payload must be read to its last byte. No state with this
+//  header has an older section.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -828,6 +866,7 @@ HRESULT MachineStateFile::ReadPayload (
     Word         ch         = 0;
     Byte         value      = 0;
     bool         fits       = false;
+    bool         isCurrent  = false;
     bool         isAtEnd    = false;
     SavedDisk    disk;
 
@@ -835,6 +874,9 @@ HRESULT MachineStateFile::ReadPayload (
 
     hr = reader.BeginSection (kPayloadTag, kPayloadVersion, version);
     CHR (hr);
+
+    isCurrent = version == kPayloadVersion;
+    CBREx (isCurrent, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     reader.ReadUInt32 (count);
     fits = count <= size;
@@ -880,16 +922,12 @@ HRESULT MachineStateFile::ReadPayload (
         disk.image.resize (length);
         reader.ReadBytes (disk.image.data(), length);
 
-        // Version 3 adds the image file's identity and the unflushed flag.
-        if (version >= kFirstVersionWithIdentity)
-        {
-            reader.ReadBool   (disk.identity.recorded);
-            reader.ReadUInt64 (disk.identity.stamp.sizeBytes);
-            reader.ReadUInt64 (modified);
-            reader.ReadBool   (disk.hasUnflushedWrites);
+        reader.ReadBool   (disk.identity.recorded);
+        reader.ReadUInt64 (disk.identity.stamp.sizeBytes);
+        reader.ReadUInt64 (modified);
+        reader.ReadBool   (disk.hasUnflushedWrites);
 
-            disk.identity.stamp.modifiedUnix = static_cast<int64_t> (modified);
-        }
+        disk.identity.stamp.modifiedUnix = static_cast<int64_t> (modified);
 
         outContents.disks.push_back (std::move (disk));
     }
@@ -901,25 +939,17 @@ HRESULT MachineStateFile::ReadPayload (
     outContents.machineState.resize (length);
     reader.ReadBytes (outContents.machineState.data(), length);
 
-    // Version 2 adds the time the state was saved and its thumbnail.
-    if (version >= kFirstVersionWithThumbnail)
-    {
-        reader.ReadUInt64 (outContents.savedAtUtc);
-        reader.ReadUInt32 (length);
+    reader.ReadUInt64 (outContents.savedAtUtc);
+    reader.ReadUInt32 (length);
 
-        fits = length <= size;
-        CBREx (fits, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    fits = length <= size;
+    CBREx (fits, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-        outContents.thumbnailPng.resize (length);
-        reader.ReadBytes (outContents.thumbnailPng.data(), length);
-    }
+    outContents.thumbnailPng.resize (length);
+    reader.ReadBytes (outContents.thumbnailPng.data(), length);
 
-    // Version 4 adds the hard disks' and 3.5-inch disks' images.
-    if (version >= kFirstVersionWithImages)
-    {
-        hr = ReadImageList (reader, size, outContents, outStreams);
-        CHR (hr);
-    }
+    hr = ReadImageList (reader, size, outContents, outStreams);
+    CHR (hr);
 
     hr = reader.EndSection();
     CHR (hr);
@@ -1014,8 +1044,6 @@ HRESULT MachineStateFile::ReadImageList (
     reader.ReadUInt32 (count);
     isValid = count <= kMostImages;
     CBREx (isValid, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
-
-    outContents.hasImages = true;
 
     for (uint32_t i = 0; i < count; i++)
     {

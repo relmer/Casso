@@ -12,6 +12,7 @@
 #include "Shell/Layout/DriveLabel.h"
 #include "Shell/Components/ShellDrivePickers.h"
 #include "Shell/EmulatorShell.h"
+#include "Devices/Disk/DriveStatus.h"
 #include "Shell/Components/ShellRenderer.h"
 #include "Shell/Components/ShellWindow.h"
 #include "Capture/ScreenshotMetadata.h"
@@ -46,7 +47,6 @@
 #include "Machines/Apple2/Common/AppleGamePort.h"
 #include "Machines/Apple2/Apple2e/Apple2eSoftSwitchBank.h"
 #include "Machines/Apple2/Common/AppleSpeaker.h"
-#include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/MockingboardCard.h"
 #include "Machines/Apple2/Common/LanguageCard.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
@@ -1092,43 +1092,15 @@ void ShellDeskScene::ResetSceneView()
 //
 //  ShellDeskScene::DeskSceneDriveCount
 //
-//  The same gates the 2D widgets use: no Disk II controller means no drives
-//  at all; a //c with the external drive disconnected shows only the
-//  internal one.
-//
-//  The controller check stays first and stays separate from the config. A
-//  machine can declare drive ports it cannot use -- the //c builds its IWM in
-//  code from a banked-ROM test rather than from a slot -- so "is there a
-//  controller" and "what is attached to it" are two questions, and answering
-//  the second alone would put drives on a machine that has nowhere to run
-//  them.
+//  How many drives the scene draws, from the layout's copy of the machine.
+//  The rule is MachineChromeFacts::GetDeskSceneDriveCount, which the 2D widgets
+//  share.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 int ShellDeskScene::CountDiskIiDrives() const
 {
-    bool  hasDisk = (m_shell.m_disks->GetManager() != nullptr) && m_shell.m_disks->GetManager()->HasSlot6Controller();
-
-
-
-    if (!hasDisk)
-    {
-        return 0;
-    }
-
-    // The //c's drives are not carded -- one is soldered in and the second
-    // hangs off the back-panel disk port -- so its slot list says nothing
-    // about them and the internal drive is always there. The //c Plus's
-    // are the ones its disk port's chain lists.
-    if (m_shell.m_machine.GetConfig().slots.empty())
-    {
-        return m_shell.m_disks->MachineHasBuiltInDrive() ? (m_shell.m_disks->ShouldShowExternalDrive() ? 2 : 1)
-                                                         : m_shell.m_machine.GetConfig().CountDiskPortFloppies();
-    }
-
-    // A card with every port empty reports zero, which is the point of being
-    // able to detach a drive at all.
-    return m_shell.m_machine.GetConfig().AttachedDiskIiDriveCount();
+    return m_shell.GetChromeFacts().GetDeskSceneDriveCount();
 }
 
 
@@ -1606,9 +1578,8 @@ void ShellDeskScene::SyncSceneDriveChrome()
 //  reserves its height above (both scene branches shrink the rect they
 //  compose into by exactly that much) and the drives never sit on it.
 //
-//  Ellipsized through the shared pure truncation helper against the real text
-//  measurement, so a long name ends in a single ellipsis instead of wrapping
-//  out of the strip. The tooltip still carries the full name.
+//  A long name ends in an ellipsis, fitted against the text renderer's
+//  measurement, and scrolls whole while the pointer is on it.
 //
 //  Fullscreen shows no labels: the picture owns the client and the drives are
 //  only briefly on screen in the overlay strip, which has its own tooltip.
@@ -1672,7 +1643,7 @@ void ShellDeskScene::SyncSceneDriveLabels()
 
         if (visible && i < comp.driveCount && comp.driveRectPx[i].right > comp.driveRectPx[i].left)
         {
-            name = std::filesystem::path (m_shell.m_machine.GetDiskStore().GetSourcePath (6, i)).filename().wstring();
+            name = std::filesystem::path (m_shell.GetShownDriveStatus().GetBay (6, i).path).filename().wstring();
 
             // THE PADLOCK RIDES THE NAME, not the drive. It had been a brass
             // badge stamped on the faceplate -- on a case whose whole job is
@@ -1700,10 +1671,6 @@ void ShellDeskScene::SyncSceneDriveLabels()
         // hung off the drive's projected anchor -- one model point rather
         // than the drive's swelling bounds, so it rides the orbit rigidly.
         //
-        // The desk bakes the whole name and scrolls it under the pointer; only
-        // the chrome label is cut short to fit.
-        fullNames[i] = name;
-
         if (!name.empty())
         {
             rc.left   = comp.driveLabelPx[i].x - halfW;
@@ -1735,6 +1702,18 @@ void ShellDeskScene::SyncSceneDriveLabels()
             m_sceneLabelSpan[kSceneInfoIconCell + i] = { (iconRc.left + iconRc.right) / 2 - comp.driveLabelPx[i].x, iconRc.right - iconRc.left };
             fullNames[kSceneInfoIconCell + i]        = s_kpszMdl2Info;
         }
+
+        // A name too long for its strip ends in an ellipsis, except while the
+        // pointer is on it, when the whole name scrolls. The fit test is the
+        // marquee's: the strip's width less the glow on each side.
+        if (i != m_sceneLabelHover && text != nullptr)
+        {
+            name = DxuiTextElide::ToWidth (*text, name, fontPx, DxuiTheme::kBodyFace,
+                                           (float) (nameRc.right - nameRc.left) - 2.0f * DxuiShadowedText::kGlowReachPx,
+                                           DxuiElide::Tail);
+        }
+
+        fullNames[i] = name;
 
         // On the strip a long name scrolls under the pointer, as on the desk,
         // whose baked names keep their own periods.
@@ -2898,7 +2877,7 @@ void ShellDeskScene::SetSceneCaptionNames (const DeskSceneComposition           
     {
         if (comp.driveRectPx[i].right > comp.driveRectPx[i].left)
         {
-            names[(size_t) (s_kSceneCaptionCell + i)] = m_shell.m_machine.GetDiskStore().GetSourcePath (6, i).empty() ? kpszEmpty : L"";
+            names[(size_t) (s_kSceneCaptionCell + i)] = m_shell.GetShownDriveStatus().GetBay (6, i).path.empty() ? kpszEmpty : L"";
         }
     }
 
@@ -4591,7 +4570,7 @@ void ShellDeskScene::GetDriveTooltip (int x, int y, std::wstring & outTip, RECT 
             outAnchor = m_sceneDriveLabelRect[i];
             outTip    = ComposeWriteProtectTooltip (
                             i + 1,
-                            std::filesystem::path (m_shell.m_machine.GetDiskStore().GetSourcePath (6, i)).filename().wstring(),
+                            std::filesystem::path (m_shell.GetShownDriveStatus().GetBay (6, i).path).filename().wstring(),
                             states[i].writeProtect);
         }
     }
@@ -5072,7 +5051,7 @@ void ShellDeskScene::SyncDeviceVisuals (bool badgeMoved)
 
             for (int i = 0; i < (int) m_sceneLabelPath.size(); i++)
             {
-                std::string  source = m_shell.m_machine.GetDiskStore().GetSourcePath (6, i);
+                std::string  source = m_shell.GetShownDriveStatus().GetBay (6, i).path;
 
                 if (source != m_sceneLabelPath[i])
                 {
@@ -5152,7 +5131,7 @@ void ShellDeskScene::TickStrip()
     // those has drives to reveal too.
     bool  stripHasDrives = m_shell.DeskSceneActive()
                          ? DeskSceneDriveCount() > 0 || AreDrivesOnBar() || (m_shell.IsDeskSlideActive() && HasDockedExtra())
-                         : ((m_shell.m_disks->GetManager() != nullptr) && m_shell.m_disks->GetManager()->HasSlot6Controller()) || AreDrivesOnBar();
+                         : m_shell.GetChromeFacts().hasDiskController || AreDrivesOnBar();
 
 
 
@@ -5887,9 +5866,7 @@ bool ShellDeskScene::IsDriveBusy (const DeskDrive & drive, uint64_t now, uint64_
     const MachineRefs  & refs   = m_shell.m_machine.GetRefs();
     bool                 busy   = false;
     uint64_t             last   = 0;
-    Sony35Drive        * sony   = nullptr;
     XebecS1410         * sider  = nullptr;
-    Disk2Controller    * diskIi = nullptr;
 
 
 
@@ -5921,13 +5898,11 @@ bool ShellDeskScene::IsDriveBusy (const DeskDrive & drive, uint64_t now, uint64_
         case DeskDriveModel::UniDisk35:
         case DeskDriveModel::Apple35Drive:
         case DeskDriveModel::Apple35Plus:
-            sony = m_shell.m_machine.GetStorage().FindFloppy35 (drive.slot, drive.drive);
-            busy = sony != nullptr && sony->IsMotorOn();
+            busy = m_shell.GetShownDriveStatus().GetFloppy35Activity (drive.slot, drive.drive).isMotorOn;
             break;
 
         case DeskDriveModel::DiskII:
-            diskIi = m_shell.m_machine.GetStorage().FindDiskController (drive.slot);
-            busy   = diskIi != nullptr && diskIi->GetLines().IsMotorOn() && diskIi->GetLines().GetActiveDrive() == drive.drive;
+            busy = m_shell.GetShownDriveStatus().GetActivity (drive.slot, drive.drive).isMotorOn;
             break;
 
         default:
@@ -5949,19 +5924,17 @@ bool ShellDeskScene::IsDriveBusy (const DeskDrive & drive, uint64_t now, uint64_
 
 bool ShellDeskScene::HasDiskIn (const DeskDrive & drive) const
 {
-    Sony35Drive  * sony     = nullptr;
-    bool           hasDisk  = false;
+    bool  hasDisk = false;
 
 
 
     if (drive.model == DeskDriveModel::UniDisk35 || drive.model == DeskDriveModel::Apple35Drive || drive.model == DeskDriveModel::Apple35Plus)
     {
-        sony    = m_shell.m_machine.GetStorage().FindFloppy35 (drive.slot, drive.drive);
-        hasDisk = sony != nullptr && sony->HasDisk();
+        hasDisk = m_shell.GetShownDriveStatus().GetFloppy35 (drive.slot, drive.drive).hasDisk;
     }
     else if (IsSecondDiskII (drive))
     {
-        hasDisk = m_shell.m_machine.GetDiskStore().IsMounted (drive.slot, drive.drive);
+        hasDisk = m_shell.GetShownDriveStatus().GetBay (drive.slot, drive.drive).isMounted;
     }
 
     return hasDisk;
@@ -5981,7 +5954,6 @@ std::string ShellDeskScene::GetDriveImagePath (const DeskDrive & drive) const
 {
     const MachineRefs  & refs  = m_shell.m_machine.GetRefs();
     std::string          path;
-    Sony35Drive        * sony  = nullptr;
     XebecS1410         * sider = nullptr;
 
 
@@ -6018,17 +5990,11 @@ std::string ShellDeskScene::GetDriveImagePath (const DeskDrive & drive) const
         case DeskDriveModel::UniDisk35:
         case DeskDriveModel::Apple35Drive:
         case DeskDriveModel::Apple35Plus:
-            sony = m_shell.m_machine.GetStorage().FindFloppy35 (drive.slot, drive.drive);
-
-            if (sony != nullptr && sony->HasDisk())
-            {
-                path = sony->GetImagePath();
-            }
-
+            path = m_shell.GetShownDriveStatus().GetFloppy35 (drive.slot, drive.drive).path;
             break;
 
         case DeskDriveModel::DiskII:
-            path = m_shell.m_machine.GetDiskStore().GetSourcePath (drive.slot, drive.drive);
+            path = m_shell.GetShownDriveStatus().GetBay (drive.slot, drive.drive).path;
             break;
 
         default:
@@ -6116,7 +6082,6 @@ uint32_t ShellDeskScene::GetDriveDiskBlocks (const DeskDrive & drive) const
     constexpr uint32_t   kBlocksPerSide = 800;
     const MachineRefs  & refs           = m_shell.m_machine.GetRefs();
     uint32_t             blocks         = 0;
-    Sony35Drive        * sony           = nullptr;
     XebecS1410         * sider          = nullptr;
 
 
@@ -6153,13 +6118,7 @@ uint32_t ShellDeskScene::GetDriveDiskBlocks (const DeskDrive & drive) const
         case DeskDriveModel::UniDisk35:
         case DeskDriveModel::Apple35Drive:
         case DeskDriveModel::Apple35Plus:
-            sony = m_shell.m_machine.GetStorage().FindFloppy35 (drive.slot, drive.drive);
-
-            if (sony != nullptr && sony->HasDisk())
-            {
-                blocks = (uint32_t) sony->GetSides() * kBlocksPerSide;
-            }
-
+            blocks = (uint32_t) m_shell.GetShownDriveStatus().GetFloppy35 (drive.slot, drive.drive).sides * kBlocksPerSide;
             break;
 
         default:
@@ -6213,11 +6172,9 @@ uint32_t ShellDeskScene::GetDriveCapacityBlocks (const DeskDrive & drive) const
 
 bool ShellDeskScene::IsDriveWriteProtected (const DeskDrive & drive) const
 {
-    const MachineRefs  & refs      = m_shell.m_machine.GetRefs();
-    bool                 protect   = false;
-    Sony35Drive        * sony      = nullptr;
-    XebecS1410         * sider     = nullptr;
-    const DiskImage    * diskIi    = nullptr;
+    const MachineRefs  & refs    = m_shell.m_machine.GetRefs();
+    bool                 protect = false;
+    XebecS1410         * sider   = nullptr;
 
 
 
@@ -6247,13 +6204,11 @@ bool ShellDeskScene::IsDriveWriteProtected (const DeskDrive & drive) const
         case DeskDriveModel::UniDisk35:
         case DeskDriveModel::Apple35Drive:
         case DeskDriveModel::Apple35Plus:
-            sony    = m_shell.m_machine.GetStorage().FindFloppy35 (drive.slot, drive.drive);
-            protect = sony != nullptr && sony->HasDisk() && sony->IsWriteProtected();
+            protect = m_shell.GetShownDriveStatus().GetFloppy35 (drive.slot, drive.drive).isWriteProtected;
             break;
 
         case DeskDriveModel::DiskII:
-            diskIi  = m_shell.m_machine.GetDiskStore().GetImage (drive.slot, drive.drive);
-            protect = diskIi != nullptr && diskIi->GetWriteProtectInfo().Any();
+            protect = m_shell.GetShownDriveStatus().GetBay (drive.slot, drive.drive).writeProtect.Any();
             break;
 
         default:

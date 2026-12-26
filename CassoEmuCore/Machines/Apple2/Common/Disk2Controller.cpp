@@ -40,6 +40,8 @@ Disk2Controller::Disk2Controller (int slot) :
 
 void Disk2Controller::SetDriveLag (bool isOn)
 {
+    ASSERT_THREAD_OWNERSHIP (*m_ownership);
+
     m_isDriveLagOn = isOn;
 
     for (Disk2Drive & drive : m_drives)
@@ -225,6 +227,31 @@ void Disk2Controller::Tick (uint32_t cpuCycles)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Disk2Controller::IsWriting
+//
+//  An IWM is in write mode before its first cell gets to the engine.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Disk2Controller::IsWriting (int drive) const
+{
+    const Disk2Drive  & asked      = GetDrive (drive);
+    bool                isWritable = asked.HasDisk() && !asked.IsWriteProtected();
+    bool                isIwm      = m_iwmMode && m_iwmPort.IsDriveWriting (drive);
+
+
+
+    ASSERT_THREAD_OWNERSHIP (*m_ownership);
+
+    return (isIwm && isWritable) || asked.GetEngine().IsWriting();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Disk2Controller::MountDisk
 //
 //  Loads a file into the drive's empty disk. The insert goes to the sinks
@@ -237,6 +264,8 @@ HRESULT Disk2Controller::MountDisk (int drive, const string & path)
     HRESULT  hr = S_OK;
 
 
+
+    ASSERT_THREAD_OWNERSHIP (*m_ownership);
 
     CBRAEx (drive >= 0 && drive < kDriveCount, E_INVALIDARG);
 
@@ -262,6 +291,8 @@ Error:
 
 void Disk2Controller::EjectDisk (int drive)
 {
+    ASSERT_THREAD_OWNERSHIP (*m_ownership);
+
     if (drive < 0 || drive >= kDriveCount)
     {
         return;
@@ -288,6 +319,8 @@ void Disk2Controller::EjectDisk (int drive)
 
 void Disk2Controller::SetExternalDisk (int drive, DiskImage * external)
 {
+    ASSERT_THREAD_OWNERSHIP (*m_ownership);
+
     if (drive < 0 || drive >= kDriveCount)
     {
         return;
@@ -305,14 +338,47 @@ void Disk2Controller::SetExternalDisk (int drive, DiskImage * external)
 //
 //  Disk2Controller::SetEventSink
 //
-//  Safe to call from the UI thread between CPU slices.
+//  Call only on the disk store's thread.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Disk2Controller::SetEventSink (ObserverSlot slot, IDisk2EventSink * sink) noexcept
+void Disk2Controller::SetEventSink (ObserverSlot slot, IDisk2EventSink * sink)
 {
+    ASSERT_THREAD_OWNERSHIP (*m_ownership);
+
     m_signals.SetEventSink (slot, sink);
     m_recorder.GetWatcher().SetEventSink (slot, sink);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disk2Controller::SetThreadOwnership
+//
+//  Points the controller at the token it checks from now on. Both the token it
+//  checks today and the new one must be held by the calling thread: wiring a
+//  drive to a store another thread holds would let two threads use it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2Controller::SetThreadOwnership (const ThreadOwnership & ownership)
+{
+    HRESULT  hr            = S_OK;
+    bool     isCurrentMine = m_ownership->IsHeldByCurrentThread();
+    bool     isNewMine     = ownership.IsHeldByCurrentThread();
+    bool     isBothMine    = isCurrentMine && isNewMine;
+
+
+
+    CBRA (isBothMine);
+
+    m_ownership = &ownership;
+
+Error:
+    return;
 }
 
 
@@ -327,6 +393,8 @@ void Disk2Controller::SetEventSink (ObserverSlot slot, IDisk2EventSink * sink) n
 
 void Disk2Controller::Reset()
 {
+    ASSERT_THREAD_OWNERSHIP (*m_ownership);
+
     m_lines.Reset();
     m_card.Reset();
     m_iwmPort.Reset();
@@ -356,6 +424,8 @@ void Disk2Controller::Reset()
 
 void Disk2Controller::SoftReset()
 {
+    ASSERT_THREAD_OWNERSHIP (*m_ownership);
+
     Reset();
 }
 
@@ -376,6 +446,8 @@ void Disk2Controller::SoftReset()
 
 void Disk2Controller::PowerCycle (Prng & prng)
 {
+    ASSERT_THREAD_OWNERSHIP (*m_ownership);
+
     UNREFERENCED_PARAMETER (prng);
 
     Reset();
@@ -442,6 +514,8 @@ void Disk2Controller::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
 
 
 
+    ASSERT_THREAD_OWNERSHIP (*m_ownership);
+
     drive.rows.push_back (MakeTextRow ("Active drive",   std::format ("{}", m_lines.GetActiveDrive() + 1)));
     drive.rows.push_back (MakeTextRow ("Activity",       activity));
 
@@ -493,6 +567,8 @@ HRESULT Disk2Controller::SaveState (StateWriter & writer) const
     HRESULT  hr = S_OK;
 
 
+
+    ASSERT_THREAD_OWNERSHIP (*m_ownership);
 
     writer.BeginSection (kStateTag, kStateVersion);
 
@@ -556,6 +632,8 @@ HRESULT Disk2Controller::LoadState (StateReader & reader)
     constexpr Byte  kPhaseMaskLimit = 1 << Disk2Drive::kPhaseCount;
 
 
+
+    ASSERT_THREAD_OWNERSHIP (*m_ownership);
 
     HRESULT   hr                      = S_OK;
     uint16_t  version                 = 0;

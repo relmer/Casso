@@ -28,11 +28,12 @@ using DebugCall = std::function<void (IDebugCommandTarget &)>;
 
 struct EmulatorCommand
 {
-    WORD                                   id           = 0;
+    WORD                                   id             = 0;
     std::string                            payload;
-    std::chrono::steady_clock::time_point  postedAt     = {};    // when the UI asked, for a pause's landing point
+    std::chrono::steady_clock::time_point  postedAt       = {};    // when the UI asked, for a pause's landing point
     DebugCall                              call;
-    bool                                   isUnattended = false;    // for a debug channel client, so no dialog opens
+    bool                                   isUnattended   = false;    // for a debug channel client, so no dialog opens
+    bool                                   isFromDebugger = false;    // from a line in the debugger's console or a client's line
 };
 
 
@@ -58,14 +59,15 @@ struct EmulatorCommand
 class CpuManager
 {
 public:
-    using ThreadEnterFn = std::function<void()>;
-    using ThreadExitFn  = std::function<void()>;
-    using CommandFn     = std::function<void(const EmulatorCommand &)>;
-    using FrameFn       = std::function<void()>;
-    using ServiceFn     = std::function<void()>;
-    using TimePoint     = std::chrono::steady_clock::time_point;
-    using Now           = std::function<TimePoint ()>;
-    using GateFn        = std::function<bool (WORD, const std::string &)>;
+    using ThreadEnterFn  = std::function<void()>;
+    using ThreadExitFn   = std::function<void()>;
+    using CommandFn      = std::function<void(const EmulatorCommand &)>;
+    using FrameFn        = std::function<void()>;
+    using ServiceFn      = std::function<void()>;
+    using TimePoint      = std::chrono::steady_clock::time_point;
+    using Now            = std::function<TimePoint ()>;
+    using GateFn         = std::function<bool (WORD, const std::string &)>;
+    using DeployHoldFn   = std::function<void()>;
 
 
     CpuManager  ();
@@ -81,14 +83,26 @@ public:
     //  Called first in Stop, on its caller's thread, to end work the CPU
     //  thread is in the middle of and would otherwise finish before it
     //  exits: a search through history.
-    void    SetStoppingHook (std::function<void()> hook) { m_onStopping = std::move (hook); }
+    void    SetStoppingHook (std::function<void()> hook) { m_stoppingHook = std::move (hook); }
 
-    void    PostCommand    (WORD id, const std::string & payload = {}, bool isUnattended = false);
-    void    PostCommand    (WORD id, DebugCall call);
+    //  False when the gate dropped the command.
+    bool    PostCommand    (WORD id, const std::string & payload = {}, bool isUnattended = false, bool isFromDebugger = false);
+    bool    PostCommand    (WORD id, DebugCall call, bool isUnattended = false);
 
-    //  Asked about every command before it is queued, on the posting thread;
-    //  false drops it. Set before Start.
+    //  For a command that discards the history with no question: a machine
+    //  switch, a power cycle or a state load. The gate isn't called.
+    void    PostUngatedCommand (WORD id, const std::string & payload = {});
+
+    //  Called for every command posted with PostCommand before it is queued, on
+    //  the posting thread; false drops it. Set before Start.
     void    SetCommandGate (GateFn gate) { m_gate = std::move (gate); }
+
+    //  Whether a command that is in the queue as the thread stops runs before
+    //  the thread ends. With no function, every one of them is dropped. Set
+    //  before Start.
+    using StopFilterFn = std::function<bool (WORD)>;
+
+    void    SetStopFilter  (StopFilterFn filter) { m_stopFilter = std::move (filter); }
 
     //  Whether a posted command is still waiting for the CPU thread.
     bool    HasPendingCommands ();
@@ -165,19 +179,51 @@ public:
 
     static double  ComputeTickFraction (TimePoint tickStart, TimePoint requestedAt);
 
-private:
-    void    Enqueue        (EmulatorCommand command);
+    //  The update installer's hold, which is stronger than a park: a held
+    //  CPU thread runs no frame, no command and no service pass, and has
+    //  released the disk store through the hold hook. The hold takes
+    //  effect between passes, after WaitWhilePaused and before the command
+    //  drain, so a command posted before it stays queued. HoldForDeploy
+    //  returns ERROR_TIMEOUT, and withdraws the request, when the hold does
+    //  not take effect within timeoutMs. The window thread calls Claim on the
+    //  store's token after HoldForDeploy returns and Release before
+    //  ReleaseDeployHold, and the CPU thread gets the token back in the release
+    //  hook.
+    //
+    //  The window can be closed while a dialog of the save is open, so Stop can
+    //  run inside the save, with the token on the window thread. onStop runs
+    //  first in Stop, on its caller's thread, and calls Release. The caller gets
+    //  the token back after Stop, as at any exit, and the save goes on with it.
+    HRESULT  HoldForDeploy         (DWORD timeoutMs, DeployHoldFn onStop = nullptr);
+    void     ReleaseDeployHold     ();
+    bool     IsHeldForDeploy       () const noexcept;
+    bool     IsDeployHoldRequested () const noexcept;
 
-    void  ThreadProc        ();
-    void  WaitWhilePaused   ();
-    void  DrainCommandQueue ();
-    bool  TryPark           ();
-    void  ParkForExit       ();
+    //  Run on the CPU thread: onHold before it is marked held, onRelease once
+    //  the hold ends. Set before Start.
+    void     SetDeployHoldHooks    (DeployHoldFn onHold, DeployHoldFn onRelease) { m_onDeployHold = std::move (onHold); m_onDeployRelease = std::move (onRelease); }
+
+private:
+    bool            Enqueue           (EmulatorCommand command);
+    void            AddToQueue        (EmulatorCommand command);
+
+    void            ThreadProc        ();
+    HRESULT         SetUpThread       (bool & outComInitialized, HANDLE & outTimer, LARGE_INTEGER & outQpcFreq);
+    void            TearDownThread    (HANDLE hTimer, bool isComInitialized);
+    static HRESULT  ArmFrameTimer     (HANDLE hTimer, const LARGE_INTEGER & qpcFreq, LONGLONG & inOutDeadline);
+    void            WaitWhilePaused   ();
+    bool            ServeDeployHold   ();
+    void            RunStoppingHooks  ();
+    void            DrainCommandQueue ();
+    void            DropAtStop        ();
+    bool            TryPark           ();
+    void            ParkForExit       ();
 
 
     std::thread                   m_thread;
 
-    std::function<void()>        m_onStopping;
+    std::function<void()>        m_onStopping       = [this] { RunStoppingHooks(); };
+    std::function<void()>        m_stoppingHook;
     std::atomic<bool>            m_running          { true };
     std::atomic<bool>            m_paused           { false };
     std::atomic<bool>            m_isParked         { true };   // written under m_pauseMutex
@@ -187,9 +233,12 @@ private:
     std::atomic<TurboReason>     m_shownTurboReason { TurboReason::None };
     std::atomic<SlowdownReason>  m_slowdownReason   { SlowdownReason::None };
 
-    std::mutex                    m_pauseMutex;
-    std::condition_variable       m_pauseCV;
-    std::condition_variable       m_parkedCV;
+    std::mutex               m_pauseMutex;
+    std::condition_variable  m_pauseCV;
+    std::condition_variable  m_parkedCV;
+    std::condition_variable  m_deployHeldCV;
+    std::atomic<bool>        m_isDeployHoldRequested { false };   // written under m_pauseMutex
+    std::atomic<bool>        m_isHeldForDeploy       { false };   // written under m_pauseMutex
 
     std::mutex                    m_cmdMutex;
     std::vector<EmulatorCommand>  m_commandQueue;
@@ -198,13 +247,17 @@ private:
     //  CPU thread only, except m_now, which PostCommand also reads.
     Now                           m_now          = [] { return std::chrono::steady_clock::now(); };
     GateFn                        m_gate;
+    StopFilterFn                  m_stopFilter;
     TimePoint                     m_tickStart    = {};
     std::optional<TimePoint>      m_dispatchedAt;
 
-    ThreadEnterFn  m_onThreadEnter;
-    CommandFn      m_onCommand;
-    FrameFn        m_onFrame;
-    ServiceFn      m_onService;
-    bool           m_isServiceDue = false;   // CPU thread: a frame stopped, so the next wait is skipped
-    ThreadExitFn   m_onThreadExit;
+    ThreadEnterFn   m_onThreadEnter;
+    CommandFn       m_onCommand;
+    FrameFn         m_onFrame;
+    ServiceFn       m_onService;
+    bool            m_isServiceDue = false;   // CPU thread: a frame stopped, so the next wait is skipped
+    ThreadExitFn    m_onThreadExit;
+    DeployHoldFn    m_onDeployHold;
+    DeployHoldFn    m_onDeployRelease;
+    DeployHoldFn    m_onDeployStop;           // window thread: set while the CPU thread is stopped for an install
 };

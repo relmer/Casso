@@ -12,6 +12,7 @@
 #include "Machines/Apple2/Common/HostClock.h"
 #include "Machines/Apple2/Common/LanguageCard.h"
 #include "Machines/Apple2/Common/NoSlotClock.h"
+#include "Machines/Apple2/Common/ScanlineSwitchTable.h"
 #include "Shell/HostInputGate.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -40,6 +41,9 @@ namespace MemoryState
 
     // Size of a section header: tag, version, payload size.
     static constexpr size_t   kHeaderSize  = sizeof (uint32_t) + sizeof (uint16_t) + sizeof (uint32_t);
+
+    // The soft switch section's bools before its annunciator byte.
+    static constexpr size_t   kDisplaySwitches = 4;
 
     static constexpr Word     kMainRamEnd  = 0xBFFF;
     static constexpr uint64_t kSourceSeed  = 0x0123456789ABCDEFull;
@@ -326,6 +330,63 @@ namespace MemoryState
     }
 
 
+    // Alternate characters on every line, then graphics from line 100 down.
+    static void MakeSplit (ScanlineSwitchTable & table)
+    {
+        constexpr uint32_t  kSplit      = 100 * VideoTiming::kCyclesPerScanline;
+        constexpr uint32_t  kDisplayEnd = VideoTiming::kVblankStartCycle;
+
+
+
+        table.Reset    (ScanlineSwitchTable::kAltCharSet);
+        table.Advance  (0, 0);
+        table.SetState (ScanlineSwitchTable::kGraphics, kSplit, kSplit);
+        table.Advance  (kDisplayEnd, kDisplayEnd);
+    }
+
+
+    static void CheckUniform (const ScanlineSwitchTable & table, int expected)
+    {
+        Assert::IsTrue   (table.IsUniform());
+        Assert::AreEqual (expected, static_cast<int> (table.GetLineState (0)));
+        Assert::AreEqual (expected, static_cast<int> (table.GetCurrentState()));
+    }
+
+
+    // The //e bank's first layout, with graphics, hires and 80 columns on.
+    static void WriteVersionOne (StateWriter & writer)
+    {
+        constexpr int  kAxes = 4;
+        HRESULT        hr    = S_OK;
+
+
+
+        writer.BeginSection (Apple2eSoftSwitchBank::kStateTag, 1);
+        writer.BeginSection (AppleSoftSwitchBank::kStateTag, 1);
+        writer.WriteBool    (true);         // graphics
+        writer.WriteBool    (false);        // mixed
+        writer.WriteBool    (false);        // page 2
+        writer.WriteBool    (true);         // hires
+        writer.WriteByte    (0);            // annunciators
+
+        hr = writer.EndSection();
+        Assert::AreEqual (S_OK, hr);
+
+        writer.WriteBool   (true);          // 80 columns
+        writer.WriteBool   (false);         // double hires
+        writer.WriteBool   (false);         // alternate character set
+        writer.WriteUInt64 (0);             // paddle trigger cycle
+
+        for (int axis = 0; axis < kAxes; axis++)
+        {
+            writer.WriteByte (Apple2eSoftSwitchBank::s_knPaddleCenter);
+        }
+
+        hr = writer.EndSection();
+        Assert::AreEqual (S_OK, hr);
+    }
+
+
     static HRESULT LoadOne (IMachineState & part, const std::vector<Byte> & bytes)
     {
         StateReader  reader (bytes);
@@ -502,10 +563,94 @@ namespace MemoryState
 
 
 
-            bytes.back() = 1 << AppleSoftSwitchBank::kAnnunciatorCount;
+            bytes[kHeaderSize + kDisplaySwitches] = 1 << AppleSoftSwitchBank::kAnnunciatorCount;
 
             hr = LoadOne (ssw, bytes);
             Assert::AreEqual (kInvalidData, hr);
+        }
+
+
+        TEST_METHOD (SoftSwitchScanlineTableRoundTrips)
+        {
+            Apple2eSoftSwitchBank  source;
+            Apple2eSoftSwitchBank  target;
+            ScanlineSwitchTable    sourceTable;
+            ScanlineSwitchTable    targetTable;
+            HRESULT                hr = S_OK;
+
+
+
+            source.AttachScanlineTable (&sourceTable, nullptr);
+            target.AttachScanlineTable (&targetTable, nullptr);
+            MakeSplit (sourceTable);
+
+            hr = LoadOne (target, SaveOne (source));
+
+            Assert::AreEqual (S_OK, hr);
+            Assert::IsFalse  (targetTable.IsUniform());
+            Assert::AreEqual (sourceTable.GetSignature(), targetTable.GetSignature());
+        }
+
+
+        TEST_METHOD (SoftSwitchScanlineTableIsDroppedWithNoneAttached)
+        {
+            AppleSoftSwitchBank  source;
+            AppleSoftSwitchBank  target;
+            ScanlineSwitchTable  table;
+            HRESULT              hr = S_OK;
+
+
+
+            source.AttachScanlineTable (&table, nullptr);
+            source.Read (0xC050);
+
+            hr = LoadOne (target, SaveOne (source));
+
+            Assert::AreEqual (S_OK, hr);
+            Assert::IsTrue   (target.IsGraphicsMode());
+        }
+
+
+        TEST_METHOD (SoftSwitchStateWithNoTableGivesEveryLineTheLoadedSwitches)
+        {
+            Apple2eSoftSwitchBank  source;
+            Apple2eSoftSwitchBank  target;
+            ScanlineSwitchTable    table;
+            HRESULT                hr = S_OK;
+
+
+
+            source.Read  (0xC050);
+            source.Write (0xC00D, 0);
+
+            target.AttachScanlineTable (&table, nullptr);
+            MakeSplit (table);
+
+            hr = LoadOne (target, SaveOne (source));
+
+            Assert::AreEqual (S_OK, hr);
+            CheckUniform (table, ScanlineSwitchTable::kGraphics | ScanlineSwitchTable::k80Col);
+        }
+
+
+        TEST_METHOD (SoftSwitchVersionOneGivesEveryLineTheLoadedSwitches)
+        {
+            Apple2eSoftSwitchBank  target;
+            ScanlineSwitchTable    table;
+            StateWriter            writer;
+            HRESULT                hr = S_OK;
+
+
+
+            target.AttachScanlineTable (&table, nullptr);
+            MakeSplit (table);
+
+            WriteVersionOne (writer);
+
+            hr = LoadOne (target, writer.GetBytes());
+
+            Assert::AreEqual (S_OK, hr);
+            CheckUniform (table, ScanlineSwitchTable::kGraphics | ScanlineSwitchTable::kHires | ScanlineSwitchTable::k80Col);
         }
 
 

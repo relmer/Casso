@@ -7,6 +7,29 @@
 #include "Debugger/DiskBreakSpecText.h"
 #include "Debugger/ReplyJson.h"
 #include "Debugger/SoftRegisterText.h"
+#include "Debugger/TraceInterruptMarks.h"
+
+
+
+
+
+//  Each trace column's width in a line of text, and the blanks after it, by
+//  TraceColumn.
+static constexpr std::pair<size_t, size_t>  s_kTraceCells[TraceColumns::kCount] =
+{
+    { 12, 2 },   // cycles
+    { 4,  2 },   // PC
+    { 8,  2 },   // bytes
+    { 8,  1 },   // label
+    { 14, 1 },   // instruction
+    { 29, 2 },   // registers
+    { 20, 2 },   // access
+    { 4,  1 },   // A
+    { 4,  1 },   // X
+    { 4,  1 },   // Y
+    { 5,  1 },   // SP
+    { 8,  2 },   // flags
+};
 
 
 
@@ -592,18 +615,23 @@ void AppleWinFormatter::FormatBreakpointSet (const BreakpointSetData & data, Lin
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  AppleWinFormatter::AppendVideoBreak
+//  AppleWinFormatter::AppendVideoBreaks
 //
-//  The BPV scanline break, after the list, in every mode's list layout: it
-//  has no id, so no layout has a column for it.
+//  The BPV scanline break and the BPBEAM break, after the list, in every
+//  mode's list layout: they have no id, so no layout has a column for them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void AppleWinFormatter::AppendVideoBreak (const BreakpointListData & data, std::vector<std::string> & lines)
+void AppleWinFormatter::AppendVideoBreaks (const BreakpointListData & data, std::vector<std::string> & lines)
 {
     if (data.videoBreak.has_value())
     {
         lines.push_back (std::format ("Video break on scanlines ${:X}-${:X}, removed after its first stop.", data.videoBreak->first, data.videoBreak->second));
+    }
+
+    if (data.beamBreak.has_value())
+    {
+        lines.push_back (std::format ("Beam break at scanline ${:X}, cycle ${:X}, removed after its first stop.", data.beamBreak->first, data.beamBreak->second));
     }
 }
 
@@ -619,7 +647,7 @@ void AppleWinFormatter::AppendVideoBreak (const BreakpointListData & data, std::
 
 void AppleWinFormatter::FormatBreakpointList (const BreakpointListData & data, Lines & lines)
 {
-    if (data.breakpoints.empty() && !data.videoBreak.has_value())
+    if (data.breakpoints.empty() && !data.videoBreak.has_value() && !data.beamBreak.has_value())
     {
         lines.push_back ("No breakpoints.");
         return;
@@ -635,7 +663,7 @@ void AppleWinFormatter::FormatBreakpointList (const BreakpointListData & data, L
                                       breakpoint.hits));
     }
 
-    AppendVideoBreak (data, lines);
+    AppendVideoBreaks (data, lines);
 }
 
 
@@ -991,20 +1019,19 @@ void AppleWinFormatter::FormatTrace (const TraceData & data, Lines & lines)
 //  Cycle count, address, the opcode bytes, the address's symbol, the
 //  instruction, the registers before it, and the access: R or W, the
 //  address, the byte, and the address's symbol. An interrupt handler's first
-//  instruction is marked. The cycle count is left out with
-//  TraceCycleColumn::Off, and is the count less firstCycle with FromFirstLine.
+//  instruction is marked.
 //
 //         5678901  0300  AD 00 C0  START    LDA $C000      A=00 X=00 Y=00 SP=FF nv-BdIzc  R C000=8D KBD
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string AppleWinFormatter::FormatTraceLine (const TraceRecord & record, TraceCycleColumn column, uint64_t firstCycle)
+std::string AppleWinFormatter::FormatTraceLine (const TraceRecord & record)
 {
     std::string  line;
 
 
 
-    AppendTraceLine (line, record, column, firstCycle);
+    AppendTraceLine (line, record, TraceColumns(), 0);
     return line;
 }
 
@@ -1016,30 +1043,17 @@ std::string AppleWinFormatter::FormatTraceLine (const TraceRecord & record, Trac
 //
 //  AppleWinFormatter::AppendTraceLine
 //
-//  The digits are written one at a time, since std::format for each field
-//  is most of the time a long save takes.
+//  Each cell starts where the one before it ends or at the end of its width,
+//  whichever is further, so the columns line up. The blanks are written only
+//  ahead of a cell with text, so a line never ends in blanks. The mark of an
+//  interrupt handler's first instruction is one more cell, after the ones
+//  chosen.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void AppleWinFormatter::AppendTraceLine (std::string & out, const TraceRecord & record, TraceCycleColumn column, uint64_t firstCycle)
+void AppleWinFormatter::AppendTraceLine (std::string & out, const TraceRecord & record, const TraceColumns & columns, uint64_t firstCycle)
 {
-    static constexpr char     kHex[]      = "0123456789ABCDEF";
-    static constexpr char     kLetters[]  = "NVRBDIZC";
-    static constexpr size_t   kCycleWidth = 12;
-    static constexpr Byte     kKept       = 3;
-    const Byte                held[]      = { record.opcode, record.op1, record.op2 };
-    Byte                      count       = (record.length == 0 || record.length > kKept) ? kKept : record.length;
-    size_t                    start       = 0;
-    char                      digits[24]  = {};
-    char                    * end         = nullptr;
-    uint64_t                  cycles      = 0;
-
-
-
-    auto  pad    = [&out] (size_t from, size_t width) { if (out.size() - from < width) { out.append (width - (out.size() - from), ' '); } };
-    auto  byte   = [&out] (Byte value)                { out += kHex[value >> 4]; out += kHex[value & 0xF]; };
-    auto  word   = [&byte] (Word value)               { byte ((Byte) (value >> 8)); byte ((Byte) value); };
-    auto  reg    = [&out, &byte] (const char * name, Byte value) { out += name; byte (value); };
+    size_t  next = out.size();
 
 
 
@@ -1049,73 +1063,128 @@ void AppleWinFormatter::AppendTraceLine (std::string & out, const TraceRecord & 
         return;
     }
 
-    if (column != TraceCycleColumn::Off)
+    for (const TraceColumns::Place & place : columns.GetPlaces())
     {
-        cycles = (column == TraceCycleColumn::FromFirstLine) ? record.cycles - firstCycle : record.cycles;
-        end    = std::to_chars (std::begin (digits), std::end (digits), cycles).ptr;
+        const auto & [width, gap] = s_kTraceCells[(size_t) place.column];
+        size_t         end          = out.size();
+        size_t         start        = next;
+
+        if (!place.isShown)
+        {
+            continue;
+        }
+
+        out.append (start - end, ' ');
+        AppendTraceCell (out, record, place.column, firstCycle);
+
+        next = std::max (out.size(), start + width) + gap;
+
+        if (out.size() == start)
+        {
+            out.resize (end);
+        }
+    }
+
+    TraceInterruptMarks::Append (out, record);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppleWinFormatter::AppendTraceCell
+//
+//  The digits are written one at a time, since std::format for each field
+//  is most of the time a long save takes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AppleWinFormatter::AppendTraceCell (std::string & out, const TraceRecord & record, TraceColumn column, uint64_t firstCycle)
+{
+    static constexpr char     kHex[]      = "0123456789ABCDEF";
+    static constexpr size_t   kCycleWidth = 12;
+    static constexpr Byte     kKept       = 3;
+    const Byte                bytes[]     = { record.opcode, record.op1, record.op2 };
+    Byte                      count       = (record.length == 0 || record.length > kKept) ? kKept : record.length;
+    char                      digits[24]  = {};
+    char                    * end         = nullptr;
+
+
+
+    auto  byte  = [&out] (Byte value)                             { out += kHex[value >> 4]; out += kHex[value & 0xF]; };
+    auto  word  = [&byte] (Word value)                            { byte ((Byte) (value >> 8)); byte ((Byte) value); };
+    auto  reg   = [&out, &byte] (const char * name, Byte value)   { out += name; byte (value); };
+
+
+
+    switch (column)
+    {
+    case TraceColumn::Cycles:
+        end = std::to_chars (std::begin (digits), std::end (digits), record.cycles - firstCycle).ptr;
 
         out.append (((size_t) (end - digits) < kCycleWidth) ? kCycleWidth - (size_t) (end - digits) : 0, ' ');
         out.append (digits, end);
-        out += "  ";
-    }
+        break;
 
-    word (record.pc);
-    out += "  ";
+    case TraceColumn::Pc:
+        word (record.pc);
+        break;
 
-    start = out.size();
-
-    for (Byte i = 0; i < count; i++)
-    {
-        if (i != 0)
+    case TraceColumn::Bytes:
+        for (Byte i = 0; i < count && record.dispatch == TraceInterrupt::None; i++)
         {
-            out += ' ';
+            if (i != 0)
+            {
+                out += ' ';
+            }
+
+            byte (bytes[i]);
         }
 
-        byte (held[i]);
-    }
+        break;
 
-    pad (start, 8);
-    out += "  ";
+    case TraceColumn::Label:
+        out += record.symbol;
+        break;
 
-    start = out.size();
-    out  += record.symbol;
-    pad (start, 8);
-    out += ' ';
+    case TraceColumn::Instruction:
+        out += record.instruction;
+        break;
 
-    start = out.size();
-    out  += record.instruction;
-    pad (start, 14);
-
-    reg (" A=",  record.a);
-    reg (" X=",  record.x);
-    reg (" Y=",  record.y);
-    reg (" SP=", record.sp);
-    out += ' ';
-
-    for (int i = 0; i < 8; i++)
-    {
-        out += (record.p & (0x80 >> i)) ? kLetters[i] : '.';
-    }
-
-    if (record.hasAccess)
-    {
-        out += "  ";
-        out += record.accessIsWrite ? 'W' : 'R';
+    case TraceColumn::Registers:
+        reg ("A=",   record.a);
+        reg (" X=",  record.x);
+        reg (" Y=",  record.y);
+        reg (" SP=", record.sp);
         out += ' ';
-        word (record.accessAddress);
-        out += '=';
-        byte (record.accessData);
+        out += FormatFlags (record.p);
+        break;
 
-        if (!record.accessSymbol.empty())
+    case TraceColumn::Access:
+        if (record.hasAccess)
         {
+            out += record.accessIsWrite ? 'W' : 'R';
             out += ' ';
-            out += record.accessSymbol;
-        }
-    }
+            word (record.accessAddress);
+            out += '=';
+            byte (record.accessData);
 
-    if (record.isInterrupt)
-    {
-        out += "  [interrupt]";
+            if (!record.accessSymbol.empty())
+            {
+                out += ' ';
+                out += record.accessSymbol;
+            }
+        }
+
+        break;
+
+    case TraceColumn::A:     reg ("A=",  record.a);  break;
+    case TraceColumn::X:     reg ("X=",  record.x);  break;
+    case TraceColumn::Y:     reg ("Y=",  record.y);  break;
+    case TraceColumn::Sp:    reg ("SP=", record.sp); break;
+    case TraceColumn::Flags: out += FormatFlags (record.p);       break;
     }
 }
 
@@ -1134,18 +1203,11 @@ void AppleWinFormatter::AppendTraceLine (std::string & out, const TraceRecord & 
 
 std::string AppleWinFormatter::FormatTraceBytes (const TraceRecord & record)
 {
-    static constexpr Byte  kKept  = 3;
-    const Byte             held[] = { record.opcode, record.op1, record.op2 };
-    Byte                   count  = (record.length == 0 || record.length > kKept) ? kKept : record.length;
-    std::string            text;
+    std::string  text;
 
 
 
-    for (Byte i = 0; i < count; i++)
-    {
-        text += std::format ("{}{:02X}", i == 0 ? "" : " ", held[i]);
-    }
-
+    AppendTraceCell (text, record, TraceColumn::Bytes, 0);
     return text;
 }
 

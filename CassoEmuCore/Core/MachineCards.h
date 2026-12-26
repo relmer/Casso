@@ -86,11 +86,6 @@ public:
     //  different image in a drive compare the same.
     static std::string  RemoveImages (const std::string & cards);
 
-    //  Whether two sets of cards, both from Write, are the same. The ports'
-    //  images count only when compareImages is set, for a state from before
-    //  disk images were in it, which uses the files its cards list.
-    static bool  AreSame (const std::string & saved, const std::string & current, bool compareImages);
-
     //  A machine config's JSON with its cards replaced by the ones in cards,
     //  which Write produced. Each slot in the result has the capabilityFlag and
     //  lockReason of the same slot in ioRoot.

@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Core/AppMessages.h"
 #include "Core/MachineCards.h"
 #include "Debugger/Reverse/KeyframeStore.h"
 #include "Debugger/Reverse/ReverseCommand.h"
@@ -61,8 +62,9 @@ namespace RewoundShellRig
     //  A file's time is later after each write, as on a real drive.
     struct TimedDiskFileIo : public FakeDiskFileIo
     {
-        int64_t  now    = 1000;
-        bool     isFull = false;    // every write fails, as with a full drive
+        int64_t      now    = 1000;
+        bool         isFull = false;    // every write fails, as with a full drive
+        std::string  lockedPath;        // writes to this file fail and don't change it, as when another program has it open
 
 
 
@@ -80,19 +82,20 @@ namespace RewoundShellRig
         HRESULT WriteAllBytes (const std::string & path, const std::vector<Byte> & bytes) override
         {
             failNextWrite = isFull;
-            return Touch (path, FakeDiskFileIo::WriteAllBytes (path, bytes));
+            return (path == lockedPath) ? HRESULT_FROM_WIN32 (ERROR_SHARING_VIOLATION) : Touch (path, FakeDiskFileIo::WriteAllBytes (path, bytes));
         }
 
 
         HRESULT WriteAt (const std::string & path, uint64_t offset, std::span<const Byte> bytes) override
         {
-            failNextWrite = isFull;
+            failNextWrite = isFull || path == lockedPath;
             return Touch (path, FakeDiskFileIo::WriteAt (path, offset, bytes));
         }
 
 
         HRESULT ReplaceAtomically (const std::string & tempPath, const std::string & targetPath) override
         {
+            failNextReplace = targetPath == lockedPath;
             return Touch (targetPath, FakeDiskFileIo::ReplaceAtomically (tempPath, targetPath));
         }
     };
@@ -101,12 +104,23 @@ namespace RewoundShellRig
     struct RigShell : public EmulatorShell
     {
         using EmulatorShell::HasPendingCommandsForTest;
+        using EmulatorShell::m_inspectorEditsFn;
         using EmulatorShell::RequestExitForTest;
+        using EmulatorShell::SetMainWindowForTest;
 
         //  For the menu's load command, in place of a state file.
         std::vector<Byte>  state;
-        HRESULT            hrCommand = E_PENDING;
+        HRESULT            hrCommand     = E_PENDING;
 
+        int                settingsSaves = 0;
+
+
+
+        //  In place of the machine's settings file.
+        void SaveMachineSettings (const std::function<void (SettingsPanelState &)> &) override
+        {
+            settingsSaves++;
+        }
 
 
         void LoadMachineState (const std::filesystem::path &) override
@@ -161,7 +175,8 @@ namespace RewoundShellRig
 
 
 
-        explicit Rig (Drive theKind) : kind (theKind)
+        //  With `files`, those are the files, as for a Casso started later.
+        explicit Rig (Drive theKind, const TimedDiskFileIo * files = nullptr) : kind (theKind)
         {
             MachineHost    & machine = shell->GetMachine();
             MachineConfig    config;
@@ -170,6 +185,13 @@ namespace RewoundShellRig
 
             SetFile (GetPath (0), kFirstMark);
             SetFile (GetPath (1), kSecondMark);
+
+            if (files != nullptr)
+            {
+                io.files  = files->files;
+                io.stamps = files->stamps;
+                io.now    = files->now;
+            }
 
             LoadConfig (config);
 
@@ -209,6 +231,7 @@ namespace RewoundShellRig
         void PutStoreOnFiles()
         {
             GetStore().SetImageReader ([this] (const std::string & path, std::vector<Byte> & bytes) { return io.ReadAllBytes (path, bytes); });
+            GetStore().SetFileIo      (&io);
             GetStore().SetFlushSink   ([this] (const std::string & path, const std::vector<Byte> & bytes) { return io.WriteAllBytes (path, bytes); });
 
             GetStore().SetIdentityReader ([this] (const std::string & path)
@@ -297,6 +320,24 @@ namespace RewoundShellRig
 
             AssertSucceeded (store.DropAfterPosition (info.position - 1), L"DropAfterPosition");
             AssertSucceeded (store.Add (info.position, info.cycle, info.journalIndex, state), L"Add");
+        }
+
+
+        //  Damages every stored keyframe, so a cut fails when it reads one again.
+        void DamageEveryKeyframe()
+        {
+            KeyframeStore  & store = GetKeyframes();
+
+
+
+            AssertSucceeded (store.WaitForPending(), L"WaitForPending");
+
+            for (size_t i = 0; i < store.GetArena().GetCount(); i++)
+            {
+                KeyframeCodec::Packed  packed = store.GetArena().GetPacked (i);
+
+                memset (const_cast<Byte *> (packed.data), 0xFF, packed.packedBytes);
+            }
         }
 
 
@@ -401,6 +442,15 @@ namespace RewoundShellRig
         //  which history has in a boundary keyframe.
         void Write (Byte mark, bool isSaved = true)
         {
+            WriteUnrecorded (mark, isSaved);
+            GetStore().NotifyMediaChanged();
+        }
+
+
+        //  A write with nothing in the history for it, so a replay doesn't have
+        //  it.
+        void WriteUnrecorded (Byte mark, bool isSaved = true)
+        {
             std::vector<Byte>  block (BlockDeviceMedia::kBlockBytes, mark);
 
 
@@ -422,8 +472,6 @@ namespace RewoundShellRig
             {
                 Flush();
             }
-
-            GetStore().NotifyMediaChanged();
         }
 
 
@@ -508,7 +556,7 @@ namespace RewoundShellRig
         void Seek (uint64_t position)
         {
             GetHistory().RunCommand (ReverseCommand::Seek, position);
-            Assert::AreEqual (position, GetPosition(), L"the seek went there");
+            Assert::AreEqual (position, GetPosition(), (L"the seek went there. Cut: " + TextEncoding::Utf8ToWide (GetHistory().GetReverseHost()->GetController().GetSeeker().GetLastDivergence())).c_str());
         }
 
 
@@ -517,7 +565,7 @@ namespace RewoundShellRig
         void GoOn()
         {
             Assert::IsTrue  (GetHistory().IsBehindLive());
-            shell->GetDebugger().DivergeHistory();
+            AssertSucceeded (shell->GetDebugger().DivergeHistory(), L"DivergeHistory");
             Assert::IsFalse (GetHistory().IsBehindLive());
         }
 
@@ -577,6 +625,63 @@ namespace RewoundShellRig
 
             TestMachine::ResolveCard ("Apple2eEnhanced", slot);
             return slot;
+        }
+    };
+
+
+
+
+
+    ////////////////////////////////////////////////////////////////////////////////
+    //
+    //  NoticeWindow
+    //
+    //  A message-only window that the shell posts its notices to.
+    //
+    ////////////////////////////////////////////////////////////////////////////////
+
+    struct NoticeWindow
+    {
+        RigShell  & shell;
+        HWND        window = CreateWindowExW (0, L"STATIC", nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr);
+
+
+
+        explicit NoticeWindow (RigShell & theShell) : shell (theShell)
+        {
+            Assert::IsNotNull (window);
+            shell.SetMainWindowForTest (window);
+        }
+
+
+        ~NoticeWindow()
+        {
+            (void) TakeNotices();
+            shell.SetMainWindowForTest (nullptr);
+            DestroyWindow (window);
+        }
+
+
+        NoticeWindow             (const NoticeWindow &) = delete;
+        NoticeWindow & operator= (const NoticeWindow &) = delete;
+
+
+        std::vector<std::wstring> TakeNotices()
+        {
+            static constexpr UINT      kNotice = (UINT) AppMessage::ShellShowNotice;
+            MSG                        message = {};
+            std::vector<std::wstring>  notices;
+
+
+
+            while (PeekMessageW (&message, window, kNotice, kNotice, PM_REMOVE))
+            {
+                std::unique_ptr<std::wstring>  text (reinterpret_cast<std::wstring *> (message.lParam));
+
+                notices.push_back (*text);
+            }
+
+            return notices;
         }
     };
 }

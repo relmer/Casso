@@ -790,21 +790,6 @@ std::string MachineCards::RemoveImages (const std::string & cards)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MachineCards::AreSame
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool MachineCards::AreSame (const std::string & saved, const std::string & current, bool compareImages)
-{
-    return compareImages ? saved == current : RemoveImages (saved) == RemoveImages (current);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  MachineCards::WritePort
 //
 //  The object form MachineConfigLoader::ParsePort reads, which also covers a

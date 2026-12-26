@@ -101,7 +101,7 @@ void DebugEventLogs::Start (ReverseController * controller)
 
     m_feed.AttachToCaches (m_machine,
                            { &m_disk.cache, &m_input.cache, &m_video.cache, &m_sound.cache, &m_serial.cache, &m_network.cache },
-                           [this] () { return IsRecording(); });
+                           (controller != nullptr) ? controller->GetSpan().GetLoggingPtr() : nullptr);
     m_isStarted = true;
 
     if (controller != nullptr)
@@ -844,25 +844,6 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  IsRecording
-//
-//  Whether the caches take what the machine does now: always while history
-//  is off, and while history is on, only when the machine is live and not
-//  paused or replaying.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool DebugEventLogs::IsRecording() const
-{
-    return m_controller == nullptr || !m_controller->GetSpan().IsRecording() || m_controller->IsRecordingLive();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  GetWallTime
 //
 //  The host's clock at a position, from history's keyframes, with the cycle
@@ -1416,7 +1397,7 @@ bool DebugEventLogs::TryMakeRow (
             event.payload.io.flags   = static_cast<uint8_t> (record.data);
             break;
 
-        case InputKind::AciaLines:
+        case InputKind::SerialLines:
             isRow                    = record.detail < m_machine.GetRefs().serialChips.size();
             event.type               = InputEventType::HostSerialLines;
             event.payload.io.address = isRow ? m_machine.GetRefs().serialChips[record.detail]->GetCommPort() : 0;

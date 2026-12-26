@@ -37,6 +37,7 @@ void CpuTrace::Enable (size_t capacity)
     m_head        = 0;
     m_count       = 0;
     m_pendingIntr = kIntrNone;
+    m_gaps.clear();
 
     if (capacity == 0)
     {
@@ -89,8 +90,34 @@ void CpuTrace::Restart()
     m_count       = 0;
     m_pendingIntr = kIntrNone;
     m_isEnabled   = m_capacity != 0;
+    m_gaps.clear();
 
     m_observers.SetTraceOn (m_isEnabled);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CpuTrace::SkipStep
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuTrace::SkipStep()
+{
+    if (!m_isEnabled)
+    {
+        return;
+    }
+
+    if (m_gaps.empty() || m_gaps.back().count != m_count)
+    {
+        m_gaps.push_back ({ m_count, 0 });
+    }
+
+    m_gaps.back().steps++;
 }
 
 
@@ -162,7 +189,10 @@ void CpuTrace::GetPcs (std::vector<Word> & outPcs) const
 
     for (size_t i = 0; i < size && TryGetEntry (i, entry); i++)
     {
-        outPcs.push_back (entry.pc);
+        if (entry.dispatch == kIntrNone)
+        {
+            outPcs.push_back (entry.pc);
+        }
     }
 }
 
@@ -190,7 +220,10 @@ void CpuTrace::GetSteps (std::vector<CpuTraceStep> & outSteps) const
 
     for (size_t i = 0; i < size && TryGetEntry (i, entry); i++)
     {
-        outSteps.push_back ({ entry.pc, entry.opcode, entry.sp });
+        if (entry.dispatch == kIntrNone)
+        {
+            outSteps.push_back ({ entry.pc, entry.opcode, entry.sp });
+        }
     }
 }
 
@@ -273,6 +306,8 @@ const char * CpuTrace::GetName (Byte opcode) const
 //
 //    00000001  PC=$XXXX  op=$XX OPS=$XX $XX (NAME)  A=$XX X=$XX Y=$XX SP=$XX P=$XX
 //
+//  An interrupt has no line; its handler's first instruction has the mark.
+//
 //  `preamble` follows the title line verbatim; the emulator puts the power-on
 //  seed there. `onProgress` (if set) is called every kProgressStride entries and once
 //  at completion with (entriesWritten, totalEntries). CassoCore owns no UI;
@@ -309,15 +344,14 @@ HRESULT CpuTrace::DumpToFile (
     CBREx (m_capacity != 0, E_UNEXPECTED);
 
     {
-        uint64_t  irqCount = 0;
-        uint64_t  nmiCount = 0;
+        uint64_t  irqCount   = 0;
+        uint64_t  nmiCount   = 0;
+        uint64_t  dispatches = 0;
+        uint64_t  number     = 0;
 
         // When the ring has wrapped, the oldest surviving entry sits at the
         // current head; otherwise it starts at index 0.
         start = (m_count > (uint64_t) m_capacity) ? m_head : 0;
-
-        out << "Casso CPU execution trace -- " << total << " instructions (oldest first)\n";
-        out << preamble;
 
         // Pre-scan for the interrupt-rate summary. An interrupt storm (stuck
         // IRQ line, unacknowledged source, an ISR that never returns) is
@@ -327,11 +361,17 @@ HRESULT CpuTrace::DumpToFile (
 
         for (uint64_t i = 0; i < total; i++)
         {
-            Byte  kind = m_entries[(start + (size_t) i) % m_capacity].intr;
+            const Entry  & each = m_entries[(start + (size_t) i) % m_capacity];
+            Byte           kind = each.intr;
+
+            dispatches += (each.dispatch != kIntrNone) ? 1 : 0;
 
             if      (kind == kIntrIrq) { ++irqCount; }
             else if (kind == kIntrNmi) { ++nmiCount; }
         }
+
+        out << "Casso CPU execution trace -- " << (total - dispatches) << " instructions (oldest first)\n";
+        out << preamble;
 
         {
             char  hdr[128];
@@ -339,8 +379,8 @@ HRESULT CpuTrace::DumpToFile (
                      ? std::snprintf (hdr, sizeof (hdr),
                            "interrupts: %llu IRQ, %llu NMI  (1 IRQ per %llu instrs, ~%.1f/frame)\n",
                            (unsigned long long) irqCount, (unsigned long long) nmiCount,
-                           (unsigned long long) (total / irqCount),
-                           (double) irqCount * 17030.0 / ((double) total * 3.0))
+                           (unsigned long long) ((total - dispatches) / irqCount),
+                           (double) irqCount * 17030.0 / ((double) (total - dispatches) * 3.0))
                      : std::snprintf (hdr, sizeof (hdr),
                            "interrupts: %llu IRQ, %llu NMI\n",
                            (unsigned long long) irqCount, (unsigned long long) nmiCount);
@@ -360,10 +400,17 @@ HRESULT CpuTrace::DumpToFile (
                                       : (e.intr == kIntrNmi) ? "  [NMI]"
                                       :                             "";
 
-            int  n = std::snprintf (line, sizeof (line),
+            int                 n     = 0;
+
+            if (e.dispatch != kIntrNone)
+            {
+                continue;
+            }
+
+            n = std::snprintf (line, sizeof (line),
                                     "%08llu  PC=$%04X  op=$%02X OPS=$%02X $%02X (%s)  "
                                     "A=$%02X X=$%02X Y=$%02X SP=$%02X P=$%02X%s\n",
-                                    (unsigned long long) i,
+                                    (unsigned long long) number,
                                     (unsigned) e.pc, (unsigned) e.opcode,
                                     (unsigned) e.op1, (unsigned) e.op2, name,
                                     (unsigned) e.a, (unsigned) e.x, (unsigned) e.y,
@@ -372,6 +419,8 @@ HRESULT CpuTrace::DumpToFile (
             {
                 out.write (line, n);
             }
+
+            number++;
 
             if (onProgress && (i % kProgressStride) == 0)
             {

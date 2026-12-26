@@ -374,7 +374,7 @@ namespace ReverseSerialLinkTestNs
 
             Assert::IsTrue (sent > 0,                                            L"live, the client received the guest's echo");
             Assert::IsTrue (CountRecords (machine, InputKind::AciaByte)       > 0, L"the bytes are journaled");
-            Assert::IsTrue (CountRecords (machine, InputKind::AciaLines)      > 0, L"the line changes are journaled");
+            Assert::IsTrue (CountRecords (machine, InputKind::SerialLines)      > 0, L"the line changes are journaled");
             Assert::AreEqual<size_t> (2, CountRecords (machine, InputKind::AciaConnection), L"the connection opening and closing");
 
             SeekEverywhere (machine, controller, samples, last);
@@ -494,7 +494,7 @@ namespace ReverseSerialLinkTestNs
             configured = com3->formats.size();
 
             Assert::IsTrue (written > 0);
-            Assert::IsTrue (CountRecords (machine, InputKind::AciaLines) > 0);
+            Assert::IsTrue (CountRecords (machine, InputKind::SerialLines) > 0);
 
             SeekEverywhere (machine, controller, samples, last);
 
@@ -879,7 +879,8 @@ namespace ReverseSerialLinkTestNs
 
 
         //  FR-020: the serial log has each attachment's traffic, and a replay
-        //  lists it again as live did.
+        //  lists it again as live did. The seek ends one cycle before live,
+        //  since a seek to live loads the keyframe there and replays nothing.
         TEST_METHOD (ASerialLogReplayListsWhatLiveListed)
         {
             FakeHostNetwork                   network;
@@ -893,6 +894,7 @@ namespace ReverseSerialLinkTestNs
             std::shared_ptr<FakeSocketState>  client;
             std::vector<LoggedEvent>          live;
             ReverseResult                     result;
+            uint64_t                          liveCycle  = 0;
             HRESULT                           hr         = S_OK;
 
 
@@ -904,7 +906,8 @@ namespace ReverseSerialLinkTestNs
             AssertSucceeded (hr, L"Start");
 
             (void) Record (machine, MakeTcpClient (network, client, kSlices - 40));
-            live = recorder.events;
+            live      = recorder.events;
+            liveCycle = machine.GetCpu()->GetHistoryCycles();
 
             Assert::IsTrue (std::ranges::count_if (live, [] (const LoggedEvent & each) { return each.kind == IoEventKind::SerialConnection; }) == 2);
             Assert::IsTrue (std::ranges::count_if (live, [] (const LoggedEvent & each) { return each.kind == IoEventKind::SerialReceived; }) > 0);
@@ -913,8 +916,8 @@ namespace ReverseSerialLinkTestNs
             AssertSucceeded (hr, L"SeekToPosition oldest");
 
             recorder.events.clear();
-            hr = controller.GetSeeker().SeekToCycle (UINT64_MAX, result);
-            AssertSucceeded (hr, L"SeekToCycle live");
+            hr = controller.GetSeeker().SeekToCycle (liveCycle - 1, result);
+            AssertSucceeded (hr, L"SeekToCycle just before live");
 
             Assert::IsTrue (live == recorder.events, L"the replay lists the same connections and bytes in the same order");
 

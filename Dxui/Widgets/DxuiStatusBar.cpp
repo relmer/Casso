@@ -295,6 +295,106 @@ void DxuiStatusBar::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiStatusBar::FindStretchField
+//
+//  The first field that stretches, or -1.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiStatusBar::FindStretchField() const
+{
+    auto  found = std::ranges::find_if (m_fields, [] (const Field & field) { return field.stretch; });
+
+
+
+    return (found != m_fields.end()) ? (int) (found - m_fields.begin()) : -1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiStatusBar::FitStretchField
+//
+//  When the stretch field's text is wider than its room, spare width is
+//  taken from the fields that can narrow, from the left, until it fits. The
+//  layout runs first, so each field has its full width again once the text
+//  is short.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiStatusBar::FitStretchField (IDxuiTextRenderer & text)
+{
+    int               stretchAt = FindStretchField();
+    float             fontPx    = m_scaler.ToPxf (kFontDip);
+    float             padPx     = m_scaler.ToPxf ((float) kFieldPadDip) * 2.0f;
+    int               needed    = 0;
+    int               room      = 0;
+    int               spare     = 0;
+    int               x         = m_boundsDip.left;
+    std::vector<int>  widths;
+    auto              getNeeded = [&] (const Field & field)
+    {
+        HRESULT  hr    = S_OK;
+        float    textW = 0.0f;
+        float    textH = 0.0f;
+
+
+
+        if (field.text.empty())
+        {
+            return 0;
+        }
+
+        hr = text.MeasureString (field.text.c_str(), fontPx, DxuiTheme::GetUiFace(), textW, textH);
+        return SUCCEEDED (hr) ? (int) std::ceil (textW + padPx) : INT_MAX;
+    };
+
+
+
+    if (stretchAt < 0 || std::ranges::none_of (m_fields, [] (const Field & field) { return field.canNarrow; }))
+    {
+        return;
+    }
+
+    Layout (m_boundsDip, m_scaler);
+
+    for (size_t i = 0; i < m_fieldRects.size(); i++)
+    {
+        widths.push_back (m_fieldRects[i].right - m_fieldRects[i].left);
+    }
+
+    room   = widths[(size_t) stretchAt];
+    needed = getNeeded (m_fields[(size_t) stretchAt]);
+
+    for (size_t i = 0; i < m_fields.size() && needed != INT_MAX && room < needed; i++)
+    {
+        if (m_fields[i].canNarrow)
+        {
+            spare      = std::clamp (widths[i] - getNeeded (m_fields[i]), 0, needed - room);
+            widths[i] -= spare;
+            room      += spare;
+        }
+    }
+
+    widths[(size_t) stretchAt] = room;
+
+    for (size_t i = 0; i < m_fieldRects.size(); i++)
+    {
+        m_fieldRects[i].left  = x;
+        m_fieldRects[i].right = x + widths[i];
+        x                    += widths[i];
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiStatusBar::Paint
 //
 //  The band, a divider along its top, a divider between fields, and each
@@ -319,6 +419,8 @@ void DxuiStatusBar::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
     HRESULT  hr      = S_OK;
 
 
+
+    FitStretchField (text);
 
     painter.FillRect ((float) m_boundsDip.left, (float) m_boundsDip.top,
                       (float) (m_boundsDip.right - m_boundsDip.left),

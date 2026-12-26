@@ -2140,6 +2140,23 @@ public:
     }
 
 
+    //  An Apply for another setting makes no change to the card.
+    TEST_METHOD (SerialCard_SwitchesThatDidNotChangeAreNotApplied)
+    {
+        SettingsPanelState  st;
+        RecordingSink       sink;
+        JsonValue           v       = ParseOrFail (kSerialCardJson);
+        JsonValue           outJson;
+
+
+
+        AssertSucceeded  (st.LoadFromMachine ("X", v, v));
+        AssertSucceeded  (st.Apply (sink, outJson));
+        Assert::AreEqual (std::string(), sink.lastSerialSw1);
+        Assert::AreEqual (std::string(), sink.lastSerialSw2);
+    }
+
+
     //  The card as it ships, off and with no switches or connector in its slot
     //  entry: turned on, set up and applied, its settings are saved as a
     //  difference from the shipped entry and read back from it.

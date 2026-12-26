@@ -37,5 +37,6 @@ private:
 
     static HRESULT       CreateUri     (const std::wstring & uriText, ABI::Windows::Foundation::IUriRuntimeClass ** ppUri);
     static HRESULT       WaitForDeploy (DeployOperation * operation, const std::atomic<bool> & isStopping);
+    static HRESULT       ReadResult    (DeployOperation * operation);
     static HRESULT       AddWhenClosed (IInspectable * packageManager, ABI::Windows::Foundation::IUriRuntimeClass * uri, DeployOperation ** ppOperation);
 };

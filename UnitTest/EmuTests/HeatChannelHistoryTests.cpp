@@ -264,7 +264,8 @@ public:
     {
         constexpr double                  kFade     = 0.1;
         constexpr uint64_t                kAt       = 110000;
-        FillRig                           rig;
+        std::unique_ptr<FillRig>          rigOwner  = std::make_unique<FillRig>();   // heap: more than a function's stack allows (C6262)
+        FillRig                         & rig       = *rigOwner;
         ScratchHeatReplayer               replayer;
         HeatRebuildJob                    job;
         std::vector<HeatRebuildResult>    results;
@@ -487,7 +488,8 @@ public:
         }
 
         {
-            FillRig  rig;
+            std::unique_ptr<FillRig>    rigOwner = std::make_unique<FillRig>();   // heap: more than a function's stack allows (C6262)
+            FillRig                   & rig      = *rigOwner;
 
 
 

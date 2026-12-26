@@ -147,6 +147,9 @@ public:
 
     bool  IsMotorOn  () const { return m_motorOn && HasDisk(); }
 
+    //  Whether the last cell under the head was written.
+    bool  IsWriting  () const { return m_isWriting && IsTurning(); }
+
     //  Whether the drive was accessed since the last call, with the disk
     //  turning and the drive not set to load at real speed: a cell read or
     //  written, a command, a change of the phase lines or a status read.
@@ -190,6 +193,7 @@ public:
     bool     IsWhole           () const override { return true; }
     bool     HasPendingWrites  () const override { return HasDisk() && !m_disk->IsInMemory() && (!m_dirty.empty() || m_disk->HasPendingWrites()); }
     bool     HasFlushFailed    () const override { return m_hasFailed && HasPendingWrites(); }
+    uint64_t ComputeContentsId () override;
     HRESULT  FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush flush, std::string & outNewPath, ImageMoveReason & outReason) override;
     HRESULT  MoveToMemory      (IDiskFileIo & fileIo) override;
 
@@ -221,7 +225,7 @@ private:
 
     //  Puts the tracks written since the last flush on the disk, and writes
     //  the disk to its file.
-    HRESULT              PutTracks    ();
+    HRESULT              PutTracks    (bool isHeld);
     bool                 IsFlushHeld  () const { return m_isFlushHeld != nullptr && *m_isFlushHeld; }
 
     //  Takes the disk out of the drive after FlushOrSaveBeside.
@@ -273,6 +277,7 @@ private:
     uint64_t                                    m_offLeftNs   = 0;
     size_t                                      m_position   = 0;
     uint64_t                                    m_unreadNs   = 0;     // time the disk turned with no cell read or written
+    bool                                        m_isWriting  = false;   // not in the state: the next cell sets it
     uint32_t                                    m_markShift  = 0;
     Byte                                        m_markByte   = 0;
     int                                         m_markLeft   = 0;     // bytes after a mark, to its sector byte

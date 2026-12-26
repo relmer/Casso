@@ -118,7 +118,15 @@ public:
     virtual void     SetDiskRealSpeed         (FloppyMedium medium, int slot, int drive,
                                                bool isRealSpeed)                     = 0;
     virtual void     ResolvePendingChange     (int slot, int drive, int action,
+                                               uint64_t questionId,
                                                const std::string & savePath)        = 0;
+
+    //  Salvage of a damaged disk: assess the drive and offer the copy, then
+    //  write the copy the user confirmed, while the drive has the medium that
+    //  was assessed.
+    virtual void     AssessSalvage            (int slot, int drive)                  = 0;
+    virtual void     WriteSalvagedCopy        (int slot, int drive, uint64_t mediaId,
+                                               const std::string & path)            = 0;
 
     //  A 3.5-inch drive's disk, by its card's slot and drive (MachineHost::
     //  FindFloppy35).
@@ -130,15 +138,17 @@ public:
     virtual HRESULT  AttachHardDisk           (int slot, int drive, const std::string & path) = 0;
 
     //  A hard disk or 3.5-inch disk whose image is in memory, saved to a new
-    //  file (MachineStorage::SaveImageAs).
-    virtual HRESULT  SaveImageAs              (bool isHardDisk, int slot, int drive, const std::string & path) = 0;
+    //  file (MachineStorage::SaveImageAs). Fails when the drive has a disk
+    //  other than the one with `imageId` (MachineStorage::GetImageId).
+    virtual HRESULT  SaveImageAs              (bool isHardDisk, int slot, int drive, uint64_t imageId,
+                                               const std::string & path)                      = 0;
 
     //  The answer about a hard disk or 3.5-inch disk whose file, at `path`,
     //  changed: a ChangeAction, ReloadInPlace for the file and KeepHeld for the
-    //  disk in the drive. Fails when the answer has no
-    //  effect.
+    //  disk in the drive. Fails when the answer has no effect, as when the drive
+    //  has a disk other than the one with `imageId`.
     virtual HRESULT  ResolveSavedChange       (bool isHardDisk, int slot, int drive, int action,
-                                               const std::string & path)                      = 0;
+                                               uint64_t imageId, const std::string & path)    = 0;
 };
 
 

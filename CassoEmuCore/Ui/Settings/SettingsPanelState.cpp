@@ -1684,12 +1684,16 @@ HRESULT SettingsPanelState::Apply (
     }
 
     // A Super Serial Card's switches take effect without a reset: they are
-    // register reads. Pushed for each card the machine lists turned on.
-    for (const HardwareEntry & card : m_current.hardware)
+    // register reads. In the past a change to them discards history, so each
+    // card's are applied only when one changed.
+    for (size_t index = 0; index < m_current.hardware.size() && index < m_original.hardware.size(); index++)
     {
-        bool  isSerialCard = card.kind == HardwareEntryKind::Slot && card.enabled && card.type == kpszSuperSerialCardDevice;
+        const HardwareEntry &  card         = m_current.hardware[index];
+        const HardwareEntry &  before       = m_original.hardware[index];
+        bool                   isSerialCard = card.kind == HardwareEntryKind::Slot && card.enabled && card.type == kpszSuperSerialCardDevice;
+        bool                   isChanged    = card.switchesSw1 != before.switchesSw1 || card.switchesSw2 != before.switchesSw2;
 
-        if (isSerialCard && !card.switchesSw1.empty())
+        if (isSerialCard && isChanged && !card.switchesSw1.empty())
         {
             sink.ApplySerialCardSwitches (card.slot, card.switchesSw1, card.switchesSw2);
         }

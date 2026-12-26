@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "OpenQuestionAnswer.h"
 #include "../EhmTestHelper.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/DiskImageStore.h"
@@ -8,6 +9,7 @@
 #include "Devices/Disk/Store/ExternalChangeActions.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
+#include "DiskStoreTestSupport.h"
 #include "SharedImageRig.h"
 #include "Devices/Disk/UnsavedDiskReport.h"
 
@@ -49,6 +51,17 @@ public:
 
 
 
+    //  With a bad address field on track 3, which a sector image can't store.
+    static void MountWithUnstorableWrites (SharedImageRig & rig)
+    {
+        MountWithWrites (rig);
+
+        DiskStoreTestSupport::CorruptOneAddressField (*rig.store.GetImage (kSlot, kDrive), 3);
+        rig.store.GetImage (kSlot, kDrive)->SetLoadedForTest (true, true);
+    }
+
+
+
     static void CheckNothingAsked (const SharedImageRig & rig)
     {
         Assert::AreEqual (0, rig.rescuesAsked);
@@ -56,6 +69,311 @@ public:
         Assert::IsTrue   (rig.questions.empty());
     }
 
+
+
+    //  A mounted disk with no guest writes, whose file was deleted, with the
+    //  question about it on screen. The disk is only in memory.
+    static void LoseTheFile (SharedImageRig & rig)
+    {
+        rig.WriteImage (kImagePath, 0x11);
+        AssertSucceeded (rig.store.Mount (kSlot, kDrive, kImagePath));
+
+        rig.files.erase (kImagePath);
+        rig.Stamp (kImagePath);
+        rig.FireAndSettle (kImagePath);
+
+        Assert::AreEqual ((size_t) 1, rig.questions.size(), L"the question is on screen");
+        Assert::IsFalse  (rig.store.GetImage (kSlot, kDrive)->IsDirty(), L"and the guest wrote nothing");
+    }
+
+
+    static void AssertOneWholeCopy (SharedImageRig & rig)
+    {
+        Assert::AreEqual ((size_t) 1, rig.PreservedPaths().size(), L"the disk is saved to a new file");
+        Assert::AreEqual ((size_t) NibbleFormat::kImageByteSize, rig.files[rig.PreservedPaths()[0]].size());
+        Assert::AreEqual ((int) 0x11, (int) rig.files[rig.PreservedPaths()[0]][0], L"with the disk's contents");
+        Assert::AreEqual ((size_t) 0, rig.files.count (kImagePath), L"and not to the deleted file");
+    }
+
+
+    TEST_METHOD (EjectingADiskThatIsOnlyInMemorySavesIt)
+    {
+        ScopedNoticeCapture  notices;
+        SharedImageRig       rig;
+
+
+
+        LoseTheFile (rig);
+        rig.store.Eject (kSlot, kDrive);
+
+        Assert::IsFalse  (rig.store.IsMounted (kSlot, kDrive), L"the disk is out");
+        AssertOneWholeCopy (rig);
+        Assert::AreEqual (1, ScopedNoticeCapture::s_count, L"and the copy is reported once");
+    }
+
+
+    TEST_METHOD (EjectingADiskThatIsOnlyInMemoryIsDeclinedWhenItCannotBeSaved)
+    {
+        ScopedNoticeCapture  notices;
+        SharedImageRig       rig;
+
+
+
+        LoseTheFile (rig);
+        rig.refusePreserve = true;
+        rig.store.Eject (kSlot, kDrive);
+
+        Assert::IsTrue   (rig.store.IsMounted (kSlot, kDrive), L"the disk is in the drive");
+        Assert::AreEqual (1, ScopedNoticeCapture::s_count, L"with one notice");
+
+        //  The answer on screen applies to it.
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::Discard);
+        Assert::IsFalse  (rig.store.IsMounted (kSlot, kDrive), L"and a discard empties the drive");
+    }
+
+
+    TEST_METHOD (AMountOverADiskThatIsOnlyInMemorySavesItOrIsDeclined)
+    {
+        static constexpr const char  * kOtherPath = "C:\\work\\Other.dsk";
+
+        ScopedNoticeCapture            notices;
+        SharedImageRig                 rig;
+        MountDiagnosis                 diagnosis;
+        HRESULT                        hr         = S_OK;
+
+
+
+        LoseTheFile (rig);
+        rig.WriteImage (kOtherPath, 0x22);
+        rig.refusePreserve = true;
+
+        hr = rig.store.Mount (kSlot, kDrive, kOtherPath, diagnosis);
+        AssertFailed     (hr, L"the mount is declined while the disk can't be saved");
+        Assert::IsTrue   (diagnosis.failure == MountFailure::UnsavedWrites);
+        Assert::AreEqual (std::string (kImagePath), rig.store.GetSourcePath (kSlot, kDrive), L"the disk is in the drive");
+
+        rig.refusePreserve = false;
+
+        hr = rig.store.Mount (kSlot, kDrive, kOtherPath, diagnosis);
+        AssertSucceeded  (hr, L"the mount goes ahead once it is saved");
+        AssertOneWholeCopy (rig);
+        Assert::AreEqual (std::string (kOtherPath), rig.store.GetSourcePath (kSlot, kDrive));
+    }
+
+
+    //  The save a machine switch and a state load make first.
+    TEST_METHOD (ASwitchOverADiskThatIsOnlyInMemorySavesItOrIsDeclined)
+    {
+        ScopedNoticeCapture  notices;
+        SharedImageRig       rig;
+        std::string          unsaved;
+        HRESULT              hr      = S_OK;
+
+
+
+        LoseTheFile (rig);
+        rig.refusePreserve = true;
+
+        hr = rig.store.GetFlusher().FlushAllForReplace (unsaved);
+        AssertFailed     (hr, L"the disk can't be saved");
+        Assert::AreEqual (std::string (kImagePath), unsaved);
+        Assert::IsFalse  (rig.store.GetFlusher().AreAllWritesSaved());
+
+        rig.refusePreserve = false;
+
+        hr = rig.store.GetFlusher().FlushAllForReplace (unsaved);
+        AssertSucceeded  (hr, L"the disk is saved");
+        Assert::IsTrue   (rig.store.GetFlusher().AreAllWritesSaved());
+        AssertOneWholeCopy (rig);
+
+        hr = rig.store.GetFlusher().FlushAllForReplace (unsaved);
+        AssertSucceeded  (hr, L"a second save writes nothing");
+        AssertOneWholeCopy (rig);
+    }
+
+
+    TEST_METHOD (AQuitWithADiskThatIsOnlyInMemorySavesIt)
+    {
+        ScopedNoticeCapture  notices;
+        SharedImageRig       rig;
+
+
+
+        LoseTheFile (rig);
+        AssertSucceeded (rig.store.GetFlusher().FlushAllForShutdown());
+
+        AssertOneWholeCopy (rig);
+        Assert::AreEqual (0, rig.rescuesAsked, L"so there is no dialog");
+    }
+
+
+    TEST_METHOD (AQuitOffersTheDialogForADiskThatIsOnlyInMemoryAndCannotBeSaved)
+    {
+        ScopedNoticeCapture  notices;
+        SharedImageRig       rig;
+        HRESULT              hr = S_OK;
+
+
+
+        LoseTheFile (rig);
+        rig.refusePreserve = true;
+        rig.rescueChoice   = "C:\\elsewhere\\OnTheWayOut.dsk";
+
+        hr = rig.store.GetFlusher().FlushAllForShutdown();
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        Assert::AreEqual (1, rig.rescuesAsked, L"the dialog is offered");
+        Assert::AreEqual ((size_t) 1, rig.files.count (rig.rescueChoice), L"and the disk is in the picked file");
+        Assert::AreEqual (0, ScopedNoticeCapture::s_count, L"with no notice of a loss");
+    }
+
+
+    //  Every spindown, reset and power cycle saves the disks, and a disk with
+    //  no guest writes is not written then.
+    TEST_METHOD (ASpindownWritesNoCopyOfADiskThatIsOnlyInMemory)
+    {
+        SharedImageRig  rig;
+
+
+
+        LoseTheFile (rig);
+        AssertSucceeded (rig.store.GetFlusher().FlushAll());
+        rig.store.GetFlusher().SaveAllUnlessHeld();
+
+        Assert::AreEqual ((size_t) 0, rig.PreservedPaths().size(), L"the question on screen is about where to save it");
+    }
+
+
+    //  A "Keep" answer whose copy can't be written. The disk in the drive has
+    //  no guest writes, and its file has the other program's version.
+    TEST_METHOD (EjectingAKeptDiskWhoseCopyFailedSavesItOrIsDeclined)
+    {
+        ScopedNoticeCapture  notices;
+        SharedImageRig       rig;
+
+
+
+        rig.WriteImage (kImagePath, 0x11);
+        AssertSucceeded (rig.store.Mount (kSlot, kDrive, kImagePath));
+        rig.WriteImage (kImagePath, 0x22);
+        rig.FireAndSettle (kImagePath);
+
+        rig.refusePreserve = true;
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::KeepHeld);
+        Assert::AreEqual ((size_t) 2, rig.questions.size(), L"the failed copy is a question");
+
+        rig.store.Eject (kSlot, kDrive);
+        Assert::IsTrue   (rig.store.IsMounted (kSlot, kDrive), L"the disk is in the drive");
+
+        rig.refusePreserve = false;
+        rig.store.Eject (kSlot, kDrive);
+        Assert::IsFalse  (rig.store.IsMounted (kSlot, kDrive), L"and comes out once it is saved");
+        Assert::AreEqual ((size_t) 1, rig.PreservedPaths().size());
+        Assert::AreEqual ((int) 0x11, (int) rig.files[rig.PreservedPaths()[0]][0], L"with the version the user kept");
+        Assert::AreEqual ((int) 0x22, (int) rig.files[kImagePath][0], L"and the file has the other one");
+    }
+
+
+    //  As above, with the file changed again and that question on screen.
+    TEST_METHOD (EjectingAKeptDiskWhoseCopyFailedSavesItAfterAnotherChange)
+    {
+        ScopedNoticeCapture  notices;
+        SharedImageRig       rig;
+
+
+
+        rig.WriteImage (kImagePath, 0x11);
+        AssertSucceeded (rig.store.Mount (kSlot, kDrive, kImagePath));
+        rig.WriteImage (kImagePath, 0x22);
+        rig.FireAndSettle (kImagePath);
+
+        rig.refusePreserve = true;
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::KeepHeld);
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::Ignore);
+
+        rig.refusePreserve = false;
+        rig.WriteImage (kImagePath, 0x33);
+        rig.FireAndSettle (kImagePath);
+        Assert::AreEqual ((size_t) 3, rig.questions.size(), L"a question about the second change");
+
+        rig.store.Eject (kSlot, kDrive);
+        Assert::AreEqual ((size_t) 1, rig.PreservedPaths().size(), L"the disk is saved");
+        Assert::AreEqual ((int) 0x11, (int) rig.files[rig.PreservedPaths()[0]][0], L"with the version the user chose");
+    }
+
+
+    //  A file that is back with the disk's contents has the disk, so an eject
+    //  writes nothing.
+    TEST_METHOD (EjectingADiskWhoseFileIsBackWritesNothing)
+    {
+        SharedImageRig  rig;
+        ImageIdentity   identity;
+
+
+
+        rig.WriteImage (kImagePath, 0x11);
+        AssertSucceeded (rig.store.Mount (kSlot, kDrive, kImagePath));
+        identity = rig.identities[kImagePath];
+
+        rig.files.erase (kImagePath);
+        rig.Stamp (kImagePath);
+        rig.FireAndSettle (kImagePath);
+
+        rig.files[kImagePath]      = vector<Byte> (NibbleFormat::kImageByteSize, 0x11);
+        rig.identities[kImagePath] = identity;
+        rig.store.Eject (kSlot, kDrive);
+
+        Assert::IsFalse  (rig.store.IsMounted (kSlot, kDrive), L"the disk is out");
+        Assert::AreEqual ((size_t) 0, rig.PreservedPaths().size());
+        Assert::IsTrue   (rig.identities[kImagePath].Matches (identity), L"and its file is not written");
+    }
+
+
+    //  "Save as..." on a lost file fails, and the second question is
+    //  dismissed. The disk is in its drive, and an eject, an insert, a switch
+    //  and a quit each save it to a new file.
+    TEST_METHOD (DismissingAFailedSaveOfALostFileLeavesTheDiskInTheDrive)
+    {
+        static constexpr const char  * kOtherPath = "C:\\work\\Other.dsk";
+        static constexpr int           kPaths     = 4;
+
+        for (int path = 0; path < kPaths; path++)
+        {
+            ScopedNoticeCapture  notices;
+            SharedImageRig       rig;
+            std::string          unsaved;
+            HRESULT              hr      = S_OK;
+
+
+
+            LoseTheFile (rig);
+            rig.WriteImage (kOtherPath, 0x22);
+
+            rig.refusePreserve = true;
+            OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::PreserveCopy, "C:\\full\\Saved.dsk");
+            rig.refusePreserve = false;
+
+            Assert::AreEqual ((size_t) 2, rig.questions.size(), L"the failed save is a question");
+            Assert::IsTrue   (rig.questions[1].answers[rig.questions[1].safeAnswer].action == ChangeAction::Ignore, L"with Dismiss as its safe answer");
+
+            OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::Ignore);
+
+            Assert::IsTrue   (rig.store.IsMounted (kSlot, kDrive), L"the disk is in the drive");
+            Assert::AreEqual ((size_t) 0, rig.PreservedPaths().size(), L"in memory only");
+            Assert::AreEqual ((size_t) 2, rig.questions.size(), L"with no other question");
+
+            switch (path)
+            {
+                case 0:   rig.store.Eject (kSlot, kDrive);                          break;
+                case 1:   hr = rig.store.Mount (kSlot, kDrive, kOtherPath);         break;
+                case 2:   hr = rig.store.GetFlusher().FlushAllForReplace (unsaved); break;
+                default:  hr = rig.store.GetFlusher().FlushAllForShutdown();        break;
+            }
+
+            AssertSucceeded (hr);
+            AssertOneWholeCopy (rig);
+        }
+    }
 
 
     //  AND A RESERVATION DOES NOT OUTLIVE THE DISK IT WAS MADE FOR. Neither
@@ -195,7 +513,7 @@ public:
         Assert::AreEqual ((size_t) 1, rig.questions.size());
         Assert::AreEqual (std::string (kImagePath), rig.store.GetSourcePath (kSlot, kDrive), L"the bay waits for the answer");
 
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::KeepHeld);
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::KeepHeld);
 
         Assert::AreEqual (rig.PreservedPaths()[0], rig.store.GetSourcePath (kSlot, kDrive),
                           L"and then reads and writes the new file");
@@ -233,10 +551,6 @@ public:
 
 
 
-    //  AND THE REFUSAL IS PUT AS A QUESTION, the same one the watcher side
-    //  puts. Which end notices the collision first is timing the user cannot
-    //  see, and it used to decide whether they were offered somewhere else to
-    //  put the disk or merely told the write had not happened.
     TEST_METHOD (AFlushThatCannotKeepTheDisplacedVersionAsksWhereToPutIt)
     {
         SharedImageRig  rig;
@@ -272,12 +586,15 @@ public:
         //  still running on it.
         rig.refusePreserve = false;
 
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::PreserveCopy, chosen);
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::PreserveCopy, chosen);
 
         Assert::AreEqual (chosen, rig.store.GetSourcePath (kSlot, kDrive),
                           L"the drive reads and writes the rescued file now");
         Assert::AreEqual ((int) 0x33, (int) rig.files[kImagePath][0],
                           L"and the original still holds the external version");
+
+        Assert::IsFalse (rig.questions.empty(), L"the flush asked");
+        Assert::AreEqual (std::string (kImagePath), rig.questions[0].imagePath, L"about the file it was composed from");
     }
 
 
@@ -318,7 +635,7 @@ public:
 
         rig.refusePreserve = false;
 
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::PreserveCopy, chosen);
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::PreserveCopy, chosen);
 
         Assert::IsFalse (rig.store.IsMounted (kSlot, kDrive),
                          L"the eject finishes once it has an answer");
@@ -350,7 +667,7 @@ public:
 
         Assert::AreEqual ((size_t) 1, rig.questions.size());
 
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::Discard, "");
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::Discard, "");
 
         Assert::IsFalse (rig.store.IsMounted (kSlot, kDrive),
                          L"the drive empties");
@@ -362,12 +679,28 @@ public:
 
 
 
-    //  AND A DISK NOBODY CAN BE ASKED ABOUT STILL COMES OUT. Without a sink
-    //  there is no question to wait for, and a bay that waited anyway would be
-    //  one the user could never empty.
-    TEST_METHOD (AnEjectWithNothingToAskStillEmptiesTheDrive)
+    //  The store's notices for the span of a test, and the last one's text.
+    struct ScopedNoticeCapture
     {
-        SharedImageRig  rig;
+        static inline int           s_count = 0;
+        static inline std::wstring  s_last;
+
+        static void  Capture (const wchar_t * message) { s_count++; s_last = (message != nullptr) ? message : L""; }
+
+        ScopedNoticeCapture()  { s_count = 0; s_last.clear(); SetNotifyFunction (Capture); }
+        ~ScopedNoticeCapture() { SetNotifyFunction (nullptr); }
+    };
+
+
+
+    //  AND WITH NO QUESTION POSSIBLE THE DISK STAYS IN THE DRIVE. Its writes
+    //  are in no file, so emptying the bay would destroy them. The notice
+    //  states that the disk is in the drive and that another eject raises the
+    //  question again.
+    TEST_METHOD (AnEjectOverAChangedFileWithNoQuestionPossibleKeepsTheDisk)
+    {
+        ScopedNoticeCapture  notices;
+        SharedImageRig       rig;
 
 
 
@@ -383,8 +716,18 @@ public:
 
         rig.store.Eject (kSlot, kDrive);
 
-        Assert::IsFalse (rig.store.IsMounted (kSlot, kDrive),
-                         L"a question that could not be put does not hold the disk in");
+        Assert::IsTrue   (rig.store.IsMounted (kSlot, kDrive), L"the disk is in the drive");
+        Assert::IsTrue   (rig.store.GetImage (kSlot, kDrive)->IsDirty(), L"with the guest's writes");
+        Assert::AreEqual (1, ScopedNoticeCapture::s_count, L"one notice");
+        Assert::IsTrue   (ScopedNoticeCapture::s_last.rfind (L"Casso could not save your changes to the disk image:\n\nC:\\work\\Loader.dsk\n\n"
+                                                             L"Another program changed this file after it was inserted, so Casso did not "
+                                                             L"overwrite it.", 0) == 0,
+                          L"in the approved text");
+        Assert::IsTrue   (ScopedNoticeCapture::s_last.ends_with (L"\n\nThe disk is still in drive 1 with your changes. Eject it again to "
+                                                                 L"choose another place to save them. The file on disk has the other "
+                                                                 L"program's version."),
+                          L"which ends with the eject's paragraph");
+        Assert::AreEqual ((int) 0x33, (int) rig.files[kImagePath][0], L"and the file has the other program's version");
     }
 
 
@@ -412,6 +755,50 @@ public:
         rig.store.GetFlusher().FlushAllForClose (true, disks);
         Assert::AreEqual ((size_t) 1, disks.size());
     }
+
+
+
+    //  Casso's report at exit has the reason in it.
+    static void CheckCloseReason (ImageMoveReason reason)
+    {
+        SharedImageRig                  rig;
+        std::vector<UnsavedDiskReport>  disks;
+
+
+
+        MountWithWrites (rig);
+        rig.refuseOriginal = reason == ImageMoveReason::NotWritten;
+
+        if (reason == ImageMoveReason::FileChanged)
+        {
+            rig.WriteImage (kImagePath, 0x22);
+        }
+
+        if (reason == ImageMoveReason::FileNotOpened)
+        {
+            rig.files.erase      (kImagePath);
+            rig.identities.erase (kImagePath);
+        }
+
+        if (reason == ImageMoveReason::FileNewer)
+        {
+            rig.store.GetImage (kSlot, kDrive)->SetSourceOutdated();
+            rig.store.GetFlusher().NoteBehindLive();
+        }
+
+        rig.store.GetFlusher().FlushAllForClose (true, disks);
+
+        Assert::AreEqual ((size_t) 1, disks.size());
+        Assert::IsTrue   (disks[0].IsSaved());
+        Assert::AreEqual ((int) reason, (int) disks[0].reason);
+    }
+
+
+
+    TEST_METHOD (ACloseReportsADiskWhoseFileCannotBeWritten) { CheckCloseReason (ImageMoveReason::NotWritten);    }
+    TEST_METHOD (ACloseReportsADiskWhoseFileChanged)         { CheckCloseReason (ImageMoveReason::FileChanged);   }
+    TEST_METHOD (ACloseReportsADiskWhoseFileIsGone)          { CheckCloseReason (ImageMoveReason::FileNotOpened); }
+    TEST_METHOD (ACloseReportsADiskWithANewerFile)           { CheckCloseReason (ImageMoveReason::FileNewer);     }
 
 
 
@@ -485,6 +872,173 @@ public:
 
 
 
+    //  The new file is used in place of a file that is read-only.
+    TEST_METHOD (AClientsCloseSavesADiskOnAReadOnlyFileOnlyWhenCopiesAreAllowed)
+    {
+        for (bool isCopyAllowed : { false, true })
+        {
+            SharedImageRig                  rig;
+            std::vector<UnsavedDiskReport>  disks;
+            vector<Byte>                    before;
+
+
+
+            MountWithWrites (rig);
+            before = rig.files[kImagePath];
+            rig.store.GetImage (kSlot, kDrive)->SetFileWriteProtect (true, false);
+
+            rig.store.GetFlusher().FlushAllForClose (isCopyAllowed, disks);
+
+            Assert::AreEqual ((size_t) 1, disks.size());
+            Assert::AreEqual (isCopyAllowed, disks[0].IsSaved());
+            Assert::AreEqual (isCopyAllowed ? (size_t) 1 : (size_t) 0, rig.PreservedPaths().size());
+            Assert::AreEqual (!isCopyAllowed, rig.store.GetImage (kSlot, kDrive)->IsDirty());
+            Assert::IsTrue   (rig.files[kImagePath] == before, L"the read-only file isn't written");
+            CheckNothingAsked (rig);
+        }
+    }
+
+
+
+    //  A track its format can't store goes to a lossless copy, and the disk
+    //  stays on its file. An eject reports that copy, once.
+    TEST_METHOD (AClientsCloseOfADiskItsFormatCanNotStoreWritesARecoveryCopy)
+    {
+        for (bool isCopyAllowed : { false, true })
+        {
+            ScopedNoticeCapture             notices;
+            SharedImageRig                  rig;
+            std::vector<UnsavedDiskReport>  disks;
+            size_t                          files = 0;
+
+
+
+            MountWithUnstorableWrites (rig);
+            files = rig.files.size();
+
+            rig.store.GetFlusher().FlushAllForClose (isCopyAllowed, disks);
+
+            Assert::AreEqual ((size_t) 1, disks.size());
+            Assert::AreEqual (isCopyAllowed, disks[0].IsSaved());
+            Assert::AreEqual (files + (isCopyAllowed ? 1 : 0), rig.files.size());
+            Assert::AreEqual (std::string (kImagePath), rig.store.GetSourcePath (kSlot, kDrive));
+            Assert::AreEqual (0, ScopedNoticeCapture::s_count);
+            CheckNothingAsked (rig);
+
+            if (isCopyAllowed)
+            {
+                Assert::AreEqual ((size_t) 1, rig.files.count (disks[0].copyPath));
+                Assert::IsTrue   (disks[0].copyPath.ends_with (".woz"));
+            }
+        }
+    }
+
+
+
+    TEST_METHOD (AClientsEjectOfADiskItsFormatCanNotStoreReportsItsRecoveryCopyOnce)
+    {
+        ScopedNoticeCapture  notices;
+        SharedImageRig       rig;
+        size_t               files = 0;
+
+
+
+        MountWithUnstorableWrites (rig);
+        files = rig.files.size();
+
+        AssertSucceeded  (rig.store.GetFlusher().FlushForClientEject (kSlot, kDrive));
+        Assert::AreEqual (0, ScopedNoticeCapture::s_count);
+
+        rig.store.Eject  (kSlot, kDrive);
+        Assert::IsFalse  (rig.store.IsMounted (kSlot, kDrive));
+        Assert::AreEqual (1, ScopedNoticeCapture::s_count);
+        Assert::AreEqual (files + 1, rig.files.size());
+        CheckNothingAsked (rig);
+    }
+
+
+
+    //  Its writes would be in no file, so the disk stays in the drive.
+    TEST_METHOD (AClientsEjectFailsWhenTheRecoveryCopyCanNotBeWritten)
+    {
+        ScopedNoticeCapture  notices;
+        SharedImageRig       rig;
+
+
+
+        MountWithUnstorableWrites (rig);
+        rig.refusePreserve = true;
+
+        AssertFailed     (rig.store.GetFlusher().FlushForClientEject (kSlot, kDrive));
+        Assert::IsTrue   (rig.store.GetImage (kSlot, kDrive)->IsDirty());
+        Assert::AreEqual (0, ScopedNoticeCapture::s_count);
+        CheckNothingAsked (rig);
+    }
+
+
+
+    //  The question about the file is on screen before the close.
+    TEST_METHOD (AClientsCloseListsADiskThatIsOnlyInMemory)
+    {
+        for (bool isCopyAllowed : { false, true })
+        {
+            ScopedNoticeCapture             notices;
+            SharedImageRig                  rig;
+            std::vector<UnsavedDiskReport>  disks;
+
+
+
+            LoseTheFile (rig);
+            rig.store.GetFlusher().FlushAllForClose (isCopyAllowed, disks);
+
+            Assert::AreEqual ((size_t) 1, disks.size());
+            Assert::AreEqual (std::string (kImagePath), disks[0].path);
+            Assert::AreEqual (isCopyAllowed, disks[0].IsSaved());
+            Assert::AreEqual (0, ScopedNoticeCapture::s_count);
+            Assert::AreEqual (0, rig.rescuesAsked);
+            Assert::AreEqual ((size_t) 1, rig.questions.size(), L"no second question");
+
+            if (isCopyAllowed)
+            {
+                AssertOneWholeCopy (rig);
+                Assert::AreEqual (rig.PreservedPaths()[0], disks[0].copyPath);
+            }
+            else
+            {
+                Assert::AreEqual ((size_t) 0, rig.PreservedPaths().size());
+            }
+        }
+    }
+
+
+
+    //  A save before the close wrote the copy and put up a question, whose
+    //  answer would have reported it.
+    TEST_METHOD (AClientsCloseListsACopyWhoseQuestionHasNoAnswer)
+    {
+        SharedImageRig                  rig;
+        std::vector<UnsavedDiskReport>  disks;
+
+
+
+        MountWithWrites (rig);
+        rig.WriteImage (kImagePath, 0x22);
+        AssertSucceeded  (rig.store.GetFlusher().FlushAll());
+        Assert::AreEqual ((size_t) 1, rig.questions.size());
+        Assert::AreEqual ((size_t) 1, rig.PreservedPaths().size());
+
+        rig.store.GetFlusher().FlushAllForClose (false, disks);
+
+        Assert::AreEqual ((size_t) 1, disks.size());
+        Assert::AreEqual (std::string (kImagePath), disks[0].path);
+        Assert::AreEqual (rig.PreservedPaths()[0], disks[0].copyPath);
+        Assert::AreEqual ((size_t) 1, rig.PreservedPaths().size(), L"no second copy");
+        Assert::AreEqual ((int) 0x22, (int) rig.files[kImagePath][0]);
+        Assert::IsTrue   (rig.reports.empty());
+    }
+
+
+
     //  With no question, the writes would be lost if the eject went ahead.
     TEST_METHOD (AClientsEjectFailsWhenTheDiskCanNotBeSaved)
     {
@@ -552,6 +1106,52 @@ public:
                         L"the disk is on disk where the user said");
         Assert::IsFalse (rig.store.GetImage (kSlot, kDrive)->IsDirty(),
                          L"and nothing is left waiting to be written");
+    }
+
+
+
+    //  The disk is in the file the user picked, so the drive has that file, and
+    //  the sink that saves the machine's paths is called with it. A disk that
+    //  its format can't store is a WOZ.
+    TEST_METHOD (TheDriveHasTheFilePickedAtShutdown)
+    {
+        for (bool isWoz : { false, true })
+        {
+            SharedImageRig  rig;
+            std::string     expected = isWoz ? "C:\\elsewhere\\OnTheWayOut.woz" : "C:\\elsewhere\\OnTheWayOut.dsk";
+            std::string     moved;
+            HRESULT         hr       = S_OK;
+
+
+
+            if (isWoz)
+            {
+                MountWithUnstorableWrites (rig);
+            }
+            else
+            {
+                rig.WriteImage (kImagePath, 0x11);
+                AssertSucceeded (rig.store.Mount (kSlot, kDrive, kImagePath));
+                rig.store.GetImage (kSlot, kDrive)->GetTrackBitsForWrite (0)[0] = 0x7F;
+                rig.store.GetImage (kSlot, kDrive)->SetLoadedForTest (true, true);
+                rig.WriteImage (kImagePath, 0x33);
+            }
+
+            rig.store.SetBayMovedSink ([&moved] (int, int, const std::string & path) { moved = path; });
+            rig.refusePreserve = true;
+            rig.rescueChoice   = "C:\\elsewhere\\OnTheWayOut.dsk";
+
+            hr = rig.store.GetFlusher().FlushAllForShutdown();
+            IGNORE_RETURN_VALUE (hr, S_OK);
+
+            Assert::AreEqual ((size_t) 1, rig.files.count (expected), L"the disk is in the picked file");
+            Assert::AreEqual (expected, rig.store.GetSourcePath (kSlot, kDrive));
+            Assert::AreEqual (expected, moved, L"the next launch opens it");
+
+            //  The disk has nothing to save, so another flush writes nothing.
+            AssertSucceeded  (rig.store.GetFlusher().FlushAllForShutdown());
+            Assert::AreEqual (1, rig.rescuesAsked);
+        }
     }
 
 
@@ -648,7 +1248,7 @@ public:
 
         //  Answering it now does what it said, and does not make a second copy
         //  of the same disk.
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::KeepHeld);
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::KeepHeld);
 
         Assert::AreEqual ((size_t) 1, rig.PreservedPaths().size(),
                           L"still one copy, not two");

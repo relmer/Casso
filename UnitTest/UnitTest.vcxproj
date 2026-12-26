@@ -150,6 +150,9 @@
   <ItemGroup>
     <ResourceCompile Include="EmuTests\DemoAssets.rc" />
     <ResourceCompile Include="EmuTests\MachineConfigs.rc" />
+    <ResourceCompile Include="UiTests\DeskModels.rc">
+      <AdditionalIncludeDirectories>$(IntDir)Models;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="UiTests\PortsPageTests.cpp" />
@@ -194,10 +197,18 @@
     </ClCompile>
     <ClCompile Include="UiTests\HistoryTimelineControlTests.cpp" />
     <ClCompile Include="UiTests\DialogBodyContentTests.cpp" />
-    <ClCompile Include="UiTests\HistoryTimelineViewTests.cpp" />
+    <ClCompile Include="EmuTests\ThreadOwnershipTests.cpp" />
+    <ClCompile Include="EmuTests\OwnerThreadStandIn.cpp" />
+    <ClCompile Include="EmuTests\DiskOwnershipTests.cpp" />
+    <ClCompile Include="EmuTests\DriveStatusPublisherTests.cpp" />
+    <ClCompile Include="EmuTests\DeploySaveTests.cpp" />
+    <ClCompile Include="EmuTests\SanitizerCanaryTests.cpp" />
+    <ClCompile Include="EmuTests\DiskManagerDriveStatusTests.cpp" />
+    <ClCompile Include="UiTests\DialogBodyExtraTests.cpp" />
     <ClCompile Include="UiTests\BackgroundFileWriterTests.cpp" />
     <ClCompile Include="UiTests\StoragePageTests.cpp" />
     <ClCompile Include="UiTests\DialogOwnerTests.cpp" />
+    <ClCompile Include="UiTests\SalvageDialogContentTests.cpp" />
     <ClCompile Include="EmuTests\TapeRecorderTests.cpp" />
     <ClCompile Include="EmuTests\TapeTurboGovernorTests.cpp" />
     <ClCompile Include="EmuTests\FloppyTurboGovernorTests.cpp" />
@@ -227,6 +238,7 @@
     <ClCompile Include="CpuOperationTests.cpp" />
     <ClCompile Include="UndocumentedOpcodeTests.cpp" />
     <ClCompile Include="Cpu6502InterfaceTests.cpp" />
+    <ClCompile Include="CpuBusCycleTests.cpp" />
     <ClCompile Include="CpuIrqTests.cpp" />
     <ClCompile Include="InputVideoStateTests.cpp" />
     <ClCompile Include="MachineStateTests.cpp" />
@@ -254,7 +266,6 @@
     <ClCompile Include="CliOutputTests.cpp" />
     <ClCompile Include="MessageColorTests.cpp" />
     <ClCompile Include="CliSwitchCoverageTests.cpp" />
-    <ClCompile Include="Win32DiskFileIoTests.cpp" />
     <ClCompile Include="UsageTextTests.cpp" />
     <ClCompile Include="DirectiveTests.cpp" />
     <ClCompile Include="DirectiveTokenTests.cpp" />
@@ -300,7 +311,6 @@
     <ClCompile Include="OutputFormatTests.cpp" />
     <ClCompile Include="ConformanceTests.cpp" />
     <ClCompile Include="DialectEquivalenceTests.cpp" />
-    <ClCompile Include="DormannIntegrationTests.cpp" />
     <ClCompile Include="EhmTestHelper.cpp" />
     <ClCompile Include="ThreadCpuTime.cpp" />
     <ClCompile Include="HarteTestRunner.cpp" />
@@ -384,6 +394,8 @@
     <ClCompile Include="EmuTests\MachineConfigUpgradeTests.cpp" />
     <ClCompile Include="EmuTests\MachineScannerTests.cpp" />
     <ClCompile Include="EmuTests\VideoModeTests.cpp" />
+    <ClCompile Include="EmuTests\ScanlineSwitchTableTests.cpp" />
+    <ClCompile Include="EmuTests\VideoFrameComposerTests.cpp" />
     <ClCompile Include="EmuTests\Disk2Tests.cpp" />
     <ClCompile Include="EmuTests\Disk2NibbleEngineTests.cpp" />
     <ClCompile Include="EmuTests\DiskImageTests.cpp" />
@@ -466,6 +478,7 @@
     <ClCompile Include="EmuTests\DiskSectorCommandTests.cpp" />
     <ClCompile Include="EmuTests\InfocomSaveTests.cpp" />
     <ClCompile Include="EmuTests\DiskHelpTextTests.cpp" />
+    <ClCompile Include="EmuTests\LongPathTests.cpp" />
     <ClCompile Include="EmuTests\DiskInspectCommandTests.cpp" />
     <ClCompile Include="EmuTests\NumberFormatTests.cpp" />
     <ClCompile Include="EmuTests\TextEncodingTests.cpp" />
@@ -578,6 +591,8 @@
     <ClCompile Include="EmuTests\ArchiveWrapperTests.cpp" />
     <ClCompile Include="EmuTests\ArchiveVolumeTests.cpp" />
     <ClCompile Include="EmuTests\WozLoaderTests.cpp" />
+    <ClCompile Include="EmuTests\WozLoaderMetadataTests.cpp" />
+    <ClCompile Include="EmuTests\WozLoaderEmptyRecordTests.cpp" />
     <ClCompile Include="EmuTests\FluxTrackTests.cpp" />
     <ClCompile Include="EmuTests\FluxTestImages.cpp" />
     <ClCompile Include="EmuTests\AnalysisSchedulerTests.cpp" />
@@ -667,10 +682,27 @@
     <ClCompile Include="EmuTests\SharedImageTests.cpp" />
     <ClCompile Include="EmuTests\RestoredDiskChangeTests.cpp" />
     <ClCompile Include="EmuTests\SharedImageFlushTests.cpp" />
+    <ClCompile Include="EmuTests\OnlyInMemoryTextTests.cpp" />
     <ClCompile Include="EmuTests\SharedImageQuestionTests.cpp" />
     <ClCompile Include="EmuTests\SharedImageReloadTests.cpp" />
     <ClCompile Include="EmuTests\SharedImageRig.cpp" />
-    <ClCompile Include="EmuTests\Win32ImageWatcherTests.cpp" />
+    <ClCompile Include="EmuTests\BayPolicyTests.cpp" />
+    <ClCompile Include="EmuTests\BenchHistory.cpp" />
+    <ClCompile Include="EmuTests\DiskLossBench.cpp" />
+    <ClCompile Include="EmuTests\GuestWriteFixtures.cpp" />
+    <ClCompile Include="EmuTests\HalfTrackSaveTests.cpp" />
+    <ClCompile Include="EmuTests\SavedDiskPathsTests.cpp" />
+    <ClCompile Include="EmuTests\RewindTableTests.cpp" />
+    <ClCompile Include="EmuTests\SharedImageTableTests.cpp" />
+    <ClCompile Include="EmuTests\SharedImageThreadTests.cpp" />
+    <ClCompile Include="EmuTests\SharedImageAnswerGridTests.cpp" />
+    <ClCompile Include="EmuTests\DiskIoQueueStoreTests.cpp" />
+    <ClCompile Include="EmuTests\DiskIoQueueTests.cpp" />
+    <ClCompile Include="EmuTests\DiskChangesInFlightTests.cpp" />
+    <ClCompile Include="EmuTests\DiskStoreOverlapTests.cpp" />
+    <ClCompile Include="EmuTests\DiskStoreMountTests.cpp" />
+    <ClCompile Include="EmuTests\DiskStoreSalvageTests.cpp" />
+    <ClCompile Include="EmuTests\DiskStoreSaveTests.cpp" />
     <ClCompile Include="EmuTests\IntentChannelTests.cpp" />
     <ClCompile Include="EmuTests\PreservedCopyTests.cpp" />
     <ClCompile Include="EmuTests\EmuCpuTests.cpp" />
@@ -847,6 +879,7 @@
     <ClCompile Include="CassoExplorer\NewFileMarksTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoExplorerLinkDialogTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoLinkConnectionsTests.cpp" />
+    <ClCompile Include="CassoExplorer\AnnouncedDrivesTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoLinkLogFileTests.cpp" />
     <ClCompile Include="CassoExplorer\AppleDriveActionsTests.cpp" />
     <ClCompile Include="CassoExplorer\LinkBootstrapChoicesTests.cpp" />
@@ -866,6 +899,7 @@
     <ClCompile Include="CassoExplorer\WizardrySheetLayoutTests.cpp" />
     <ClCompile Include="CassoExplorer\WizardrySpellBookTests.cpp" />
     <ClCompile Include="CassoExplorer\WizardrySlotSessionTests.cpp" />
+    <ClCompile Include="CassoExplorer\WizardrySpellGridTests.cpp" />
     <ClCompile Include="CassoExplorer\WizardryLevelPlannerTests.cpp" />
     <ClCompile Include="CassoExplorer\BasicConversionTests.cpp" />
     <ClCompile Include="CassoExplorer\BasicListingOutputTests.cpp" />
@@ -880,6 +914,7 @@
     <ClCompile Include="CassoExplorer\HostAppleFileTests.cpp" />
     <ClCompile Include="CassoExplorer\SearchExpressionTests.cpp" />
     <ClCompile Include="CassoExplorer\BrowserLoaderLinkDriveTests.cpp" />
+    <ClCompile Include="CassoExplorer\CassoLinkJobManagerTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoLinkJobPanelTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoLinkJobViewTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoLinkListActionsTests.cpp" />
@@ -920,6 +955,16 @@
     <ClInclude Include="SerialTests\FakeHostSerialPortOpening.h" />
     <ClInclude Include="SerialTests\FakeHostSerialPort.h" />
     <ClInclude Include="NetworkTests\FakeHostNameLookup.h" />
+    <ClInclude Include="EmuTests\OwnerThreadStandIn.h" />
+    <ClInclude Include="EmuTests\DeferredDiskIoQueue.h" />
+    <ClInclude Include="EmuTests\BenchHistory.h" />
+    <ClInclude Include="EmuTests\DiskLossBench.h" />
+    <ClInclude Include="EmuTests\NoFileWriteNotes.h" />
+    <ClInclude Include="EmuTests\OpenQuestionAnswer.h" />
+    <ClInclude Include="EmuTests\GuestWriteFixtures.h" />
+    <ClInclude Include="EmuTests\DiskStoreTestSupport.h" />
+    <ClInclude Include="EmuTests\WozLoaderTestSupport.h" />
+    <ClInclude Include="EmuTests\DiskManagerRig.h" />
     <ClCompile Include="UiTests\IntentReplyTests.cpp" />
     <ClCompile Include="UiTests\ShellIconsTests.cpp" />
     <ClCompile Include="UiTests\KnownFolderPickerTests.cpp" />
@@ -1043,6 +1088,7 @@
     <ClCompile Include="UpdateTests\LocalFeedHttpClientTests.cpp" />
     <ClCompile Include="UpdateTests\RelaunchAndPendingTests.cpp" />
     <ClCompile Include="UpdateTests\UpdateScheduleTests.cpp" />
+    <ClCompile Include="UpdateTests\DeployWaitTests.cpp" />
     <ClCompile Include="UpdateTests\ShellUpdaterTests.cpp" />
     <ClCompile Include="UpdateTests\UpdateServiceTests.cpp" />
     <ClCompile Include="UpdateTests\UpdateDialogModelTests.cpp" />
@@ -1061,6 +1107,7 @@
     <ClCompile Include="Dxui\DxuiTextInputCaretTests.cpp" />
     <ClCompile Include="Dxui\DxuiShimmerTests.cpp" />
     <ClCompile Include="Dxui\DxuiTextInputGroupedTests.cpp" />
+    <ClCompile Include="Dxui\DxuiIpv4InputTests.cpp" />
     <ClCompile Include="Dxui\DxuiTextInputDegenerateTests.cpp" />
     <ClCompile Include="Dxui\DxuiTextInputEditMenuTests.cpp" />
     <ClCompile Include="Dxui\DxuiTextInputWordSelectionTests.cpp" />
@@ -1337,6 +1384,7 @@
     <ClCompile Include="UiTests\SettingsDefinedDevicesTests.cpp" />
     <ClCompile Include="EmuTests\FramePacingTests.cpp" />
     <ClCompile Include="EmuTests\EmbeddedMachineJson.cpp" />
+    <ClCompile Include="EmuTests\FakeDiskFileIo.cpp" />
     <ClCompile Include="EmuTests\Machines\Apple2eCharacterRomTests.cpp" />
     <ClCompile Include="EmuTests\MachineBuildTests.cpp" />
     <ClCompile Include="EmuTests\TestMachine.cpp" />
@@ -1378,6 +1426,7 @@
     <ClCompile Include="EmuTests\InlineWorkQueue.cpp" />
     <ClCompile Include="EmuTests\ThreadAllocationCounter.cpp" />
     <ClCompile Include="EmuTests\MachineHostObserverTests.cpp" />
+    <ClCompile Include="EmuTests\MachineHostTeardownTests.cpp" />
     <ClCompile Include="EmuTests\AppleKeyMappingTests.cpp" />
     <ClCompile Include="EmuTests\ShellKeyRoutingTests.cpp" />
     <ClCompile Include="EmuTests\ShellKeyWiringTests.cpp" />
@@ -1511,6 +1560,7 @@
     <ClInclude Include="CassoLink\CassetteLinkRig.h" />
     <ClInclude Include="CassoLink\EmulatedCassetteAudio.h" />
     <ClInclude Include="CassoLink\MachineSocketStream.h" />
+    <ClInclude Include="CassoLink\WriteOnlyPointerCard.h" />
     <ClInclude Include="CassoLink\BlockLinkRig.h" />
     <ClInclude Include="CassoLink\CassoLinkNetworkRig.h" />
     <ClInclude Include="CassoLink\SteppedByteStream.h" />
@@ -1588,7 +1638,19 @@
       <Project>{C981717F-FA2A-4AEA-9AE6-FA36152C38E5}</Project>
     </ProjectReference>
   </ItemGroup>
+  <ItemGroup>
+    <BakedMesh Include="HardDisk20SC" />
+    <BakedMesh Include="ProFile" />
+    <BakedMesh Include="Sider" />
+    <BakedMesh Include="UniDisk35" />
+    <BakedMesh Include="Apple35Drive" />
+    <BakedMesh Include="ImageWriterII" />
+  </ItemGroup>
+  <PropertyGroup>
+    <BakedMeshResFile>DeskModels.res</BakedMeshResFile>
+  </PropertyGroup>
   <Import Project="..\CassoEmuCore\Shaders\Shaders.targets" />
+  <Import Project="..\MeshCreator\BakeMeshes.targets" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>

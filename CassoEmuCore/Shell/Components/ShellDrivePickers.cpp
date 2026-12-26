@@ -6,6 +6,7 @@
 #include "CassoExplorer/Picker/StartupDiskPicker.h"
 #include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Devices/Disk/DriveStatus.h"
 #include "Devices/Disk/Partitions/SiderDefaultImage.h"
 #include "Shell/ClipboardManager.h"
 #include "Seams/Win32DiskFileIo.h"
@@ -164,7 +165,7 @@ DrivePickers::Hooks ShellDrivePickers::MakeHooks()
             mounted[std::filesystem::path (u8).wstring()] = where;
         };
 
-        for (const DiskImageStore::MountedSource & source : m_shell.m_machine.GetDiskStore().GetMountedSourcePaths())
+        for (const DiskImageStore::MountedSource & source : m_shell.GetShownDriveStatus().GetMountedSources())
         {
             int  cardSlot = m_shell.m_machine.GetConfig().GetDiskIiSlot();
             int  slot     = (source.slot == DriveDropRule::kDiskIiSlot && cardSlot != 0) ? cardSlot : source.slot;
@@ -364,6 +365,7 @@ bool ShellDrivePickers::StartSiderInstaller (const PickerDrive & drive, const st
 {
     HRESULT           hr        = S_OK;
     bool              isStarted = false;
+    bool              isPosted  = false;
     std::wstring      installer;
     std::wstring      installEnd;
     std::string       error;
@@ -384,7 +386,11 @@ bool ShellDrivePickers::StartSiderInstaller (const PickerDrive & drive, const st
 
     BAIL_OUT_IF (m_shell.ShowModalDialog (def) != EmulatorShell::kHardDiskChangeReboot, S_OK);
 
-    m_shell.PostCommand (IDM_DISK_INSERT1,         TextEncoding::WideToUtf8 (installer));
+    //  Not posted after a no to the question about the history, and then the
+    //  machine isn't restarted.
+    isPosted = m_shell.PostCommand (IDM_DISK_INSERT1, TextEncoding::WideToUtf8 (installer));
+    BAIL_OUT_IF (!isPosted, S_OK);
+
     m_shell.PostCommand (IDM_HARDDISK_ATTACH,      std::format ("{} {} {}", drive.address.slot, drive.address.drive, TextEncoding::WideToUtf8 (imagePath)));
     m_shell.PostCommand (IDM_START_FROM_SLOT_ONCE, "6");
 

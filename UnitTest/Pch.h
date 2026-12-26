@@ -22,6 +22,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <exception>
+#include <future>
 #include <regex>
 
 #include <CppUnitTest.h>
@@ -64,3 +65,6 @@
 #include "Devices/Printer/RgbaImage.h"
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
 #include "Machines/MachineDefinition.h"
+
+//  Slow to compile, and rarely changes.
+#include "UiTests/InMemoryFileSystem.h"

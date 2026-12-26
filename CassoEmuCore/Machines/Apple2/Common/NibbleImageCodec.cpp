@@ -118,11 +118,19 @@ bool NibbleImageCodec::HasAnyNibble (const vector<Byte> & raw)
 //
 //  The file's per-track blocks become the image's per-track bit streams.
 //
-//  Each block is packed straight in at eight bits per byte, MSB first, so a
-//  track of N bytes becomes a track of N*8 bits. That is what makes the load
-//  and the derivation exact inverses for an untouched track: eight shifts
-//  assemble byte zero and set the high bit on the eighth, so reading the
-//  stream back gives the same bytes in the same order.
+//  Each byte is packed in at eight bits, MSB first, and each $FF of a gap
+//  is followed by two zero cells, the self-sync a drive writes there. A read
+//  of the stream returns the same bytes in the same order, because the shift
+//  register skips the zeros: the load and the derivation are exact inverses
+//  for an untouched track.
+//
+//  THE ZEROS ARE WHAT LETS A GUEST WRITE INTO THE TRACK. A nibble file has
+//  the bytes a drive read and none of the timing between them, so a gap of
+//  eight-cell $FF bytes has no zero for the shift register to drop. A guest
+//  write ends on a bit the file's bytes do not start on, and without the
+//  zeros every field after it on the track was read out of step: DOS 3.3
+//  could not find the next sector, reported an I/O error, and could not read
+//  that sector again.
 //
 //  Bytes with the high bit clear are packed like any other. They are illegal
 //  on real media, they appear in real images anyway, and refusing them would
@@ -132,11 +140,11 @@ bool NibbleImageCodec::HasAnyNibble (const vector<Byte> & raw)
 
 HRESULT NibbleImageCodec::Load (const vector<Byte> & raw, DiskImage & out)
 {
-    HRESULT   hr        = S_OK;
-    size_t    trackSize = 0;
-    size_t    rawSize   = 0;
-    int       track     = 0;
-    bool      readable  = false;
+    HRESULT  hr        = S_OK;
+    size_t   trackSize = 0;
+    size_t   rawSize   = 0;
+    int      track     = 0;
+    bool     readable  = false;
 
 
 
@@ -155,14 +163,7 @@ HRESULT NibbleImageCodec::Load (const vector<Byte> & raw, DiskImage & out)
 
     for (track = 0; track < kTrackCount; track++)
     {
-        vector<Byte>  &  buf    = out.GetTrackBitsForWrite (track);
-        size_t           offset = static_cast<size_t> (track) * trackSize;
-
-        out.ResizeTrack (track, trackSize * 8);
-
-        memcpy (buf.data(), &raw[offset], trackSize);
-
-        out.SetTrackBitCount (track, trackSize * 8);
+        LoadTrack (&raw[static_cast<size_t> (track) * trackSize], trackSize, out, track);
     }
 
     out.SetSourceFormat (DiskFormat::Nib);
@@ -170,6 +171,117 @@ HRESULT NibbleImageCodec::Load (const vector<Byte> & raw, DiskImage & out)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NibbleImageCodec::LoadTrack
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void NibbleImageCodec::LoadTrack (const Byte * block, size_t count, DiskImage & out, int slot)
+{
+    size_t        gapCount = 0;
+    Byte        * bits     = nullptr;
+    vector<Byte>  isGapSync;
+
+
+
+    gapCount = FindGapSync (block, count, isGapSync);
+
+    out.ResizeTrack (slot, count * kBitsPerNibble + gapCount * kSelfSyncZeros);
+
+    bits = out.GetTrackBitsForWrite (slot).data();
+
+    if (gapCount == 0)
+    {
+        memcpy (bits, block, count);
+    }
+    else
+    {
+        PackTrack (block, isGapSync.data(), count, bits);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NibbleImageCodec::PackBlock
+//
+//  The cells LoadTrack makes from a block, and how many there are.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t NibbleImageCodec::PackBlock (const Byte * block, size_t count, vector<Byte> & outBits)
+{
+    size_t        bitCount = 0;
+    vector<Byte>  isGapSync;
+
+
+
+    bitCount = count * kBitsPerNibble + FindGapSync (block, count, isGapSync) * kSelfSyncZeros;
+
+    outBits.assign ((bitCount + kBitsPerNibble - 1) / kBitsPerNibble, 0);
+    PackTrack      (block, isGapSync.data(), count, outBits.data());
+
+    return bitCount;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NibbleImageCodec::PackTrack
+//
+//  One track's block packed into a zero-filled bit buffer, each gap sync byte
+//  followed by its zero cells. Each byte is one or two writes through raw
+//  pointers, because a mount packs a whole disk and checked indexing for each
+//  bit is very slow in a Debug build.
+//
+//  A byte that does not start on a byte boundary of the buffer has its low
+//  bits in the next byte. The buffer is sized for the cells of every byte, so
+//  that next byte is in it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void NibbleImageCodec::PackTrack (const Byte * block, const Byte * isGapSync, size_t count, Byte * outBits)
+{
+    size_t  bitPos = 0;
+    size_t  at     = 0;
+    size_t  shift  = 0;
+    size_t  i      = 0;
+
+
+
+    for (i = 0; i < count; i++)
+    {
+        at    = bitPos / kBitsPerNibble;
+        shift = bitPos % kBitsPerNibble;
+
+        outBits[at] = static_cast<Byte> (outBits[at] | (block[i] >> shift));
+
+        if (shift != 0)
+        {
+            outBits[at + 1] = static_cast<Byte> (block[i] << (kBitsPerNibble - shift));
+        }
+
+        bitPos += kBitsPerNibble;
+
+        //  The buffer is already zero, so the zero cells are only skipped.
+        if (isGapSync[i] != 0)
+        {
+            bitPos += kSelfSyncZeros;
+        }
+    }
 }
 
 
@@ -186,10 +298,11 @@ Error:
 //  the sequencer's own rule and it is shared with the sector decoder rather
 //  than restated, so the two can never disagree about where a nibble ends.
 //
-//  THE COUNT CAN ONLY FALL, NEVER RISE. A self-sync byte occupies ten bit
-//  cells and still yields one byte, so a track carrying any sync derives fewer
-//  bytes than its block holds. The ceiling is trackBits/8, which IS the block
-//  size, so overflow is arithmetic rather than something to guard against.
+//  A self-sync byte occupies ten bit cells and yields one byte, so a track
+//  derives at most trackBits/8 bytes. A loaded nibble track is longer than its
+//  block by its gaps' zero cells, so after a guest write of eight-cell nibbles
+//  over them a track can derive a byte or two more than its block has room
+//  for, and the surplus comes off the gap in Render.
 //
 //  AN EMPTY RESULT IS AN ANSWER HERE, NOT A SWALLOWED FAILURE, which is worth
 //  stating because the reverse is a standing hazard in this codebase. A track
@@ -222,6 +335,19 @@ HRESULT NibbleImageCodec::DeriveTrack (const DiskImage & img, int track, vector<
 
     while (bitPos < trackBits)
     {
+        //  Zero cells left at the end of the revolution are the self-sync of
+        //  the gap that wraps to the start. A read begun in them finds the
+        //  track's first nibble again, so the walk ends there.
+        while (bitPos < trackBits && img.ReadBit (track, bitPos) == 0)
+        {
+            bitPos++;
+        }
+
+        if (bitPos >= trackBits)
+        {
+            break;
+        }
+
         nibble = TrackBitReader::ReadNibbleAt (img, track, bitPos);
 
         if (nibble == 0)
@@ -234,6 +360,92 @@ HRESULT NibbleImageCodec::DeriveTrack (const DiskImage & img, int track, vector<
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NibbleImageCodec::IsFieldPrologue
+//
+//  Whether three bytes begin an address field, of 16 or 13 sectors, or a data
+//  field.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool NibbleImageCodec::IsFieldPrologue (Byte first, Byte second, Byte third)
+{
+    return first  == NibbleFormat::kProlog0 &&
+           second == NibbleFormat::kProlog1 &&
+           (third == NibbleFormat::kAddressProlog2   ||
+            third == NibbleFormat::kAddress13Prolog2 ||
+            third == NibbleFormat::kDataProlog2);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NibbleImageCodec::FindGapSync
+//
+//  Which bytes of a track's block are the sync of a gap: each $FF in the
+//  run that ends right before a field's prologue, the track taken as a
+//  circle, since a gap can wrap from the end of the block to its start.
+//
+//  $FF is a legal data nibble too, so a run counts only by what follows it,
+//  as in RotateGapToEnd.
+//
+//  Sets a flag for each such byte and returns how many there are. memchr finds
+//  each prologue's first byte, which is rare in a track. The walk back from a
+//  prologue ends at the first byte that is not $FF, at the latest the prologue
+//  itself, and no byte is before two prologues, so none is counted twice.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t NibbleImageCodec::FindGapSync (const Byte * block, size_t count, vector<Byte> & outIsGapSync)
+{
+    const Byte  * end     = block + count;
+    const Byte  * prolog  = nullptr;
+    Byte        * flags   = nullptr;
+    size_t        found   = 0;
+    size_t        field   = 0;
+    size_t        at      = 0;
+    bool          isField = false;
+
+
+
+    outIsGapSync.assign (count, 0);
+
+    flags  = outIsGapSync.data();
+    prolog = static_cast<const Byte *> (memchr (block, NibbleFormat::kProlog0, count));
+
+    while (prolog != nullptr)
+    {
+        field   = static_cast<size_t> (prolog - block);
+        isField = IsFieldPrologue (block[field], block[(field + 1) % count], block[(field + 2) % count]);
+
+        if (isField)
+        {
+            at = (field + count - 1) % count;
+
+            while (block[at] == kSyncNibble)
+            {
+                flags[at] = 1;
+                found++;
+
+                at = (at + count - 1) % count;
+            }
+        }
+
+        prolog++;
+        prolog = static_cast<const Byte *> (memchr (prolog, NibbleFormat::kProlog0, static_cast<size_t> (end - prolog)));
+    }
+
+    return found;
 }
 
 
@@ -268,6 +480,10 @@ Error:
 //  track, so there is no structural answer to find -- but the padding still has
 //  to go somewhere, and the widest quiet stretch remains the best guess.
 //
+//  The sequence is a circle, so a run at its end goes on into the run at its
+//  start, and the two are one gap when a field follows. A track derived from
+//  bit zero of a loaded nibble track ends in exactly that gap.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void NibbleImageCodec::RotateGapToEnd (vector<Byte> & nibbles)
@@ -280,6 +496,8 @@ void NibbleImageCodec::RotateGapToEnd (vector<Byte> & nibbles)
     size_t  fallbackEnd = 0;
     size_t  fallbackLen = 0;
     size_t  end         = 0;
+    size_t  leading     = 0;
+    size_t  trailing    = 0;
     size_t  i           = 0;
     bool    beforeField = false;
 
@@ -303,11 +521,7 @@ void NibbleImageCodec::RotateGapToEnd (vector<Byte> & nibbles)
         //  The run just ended at i. Whether it was a gap depends on what
         //  starts here.
         end         = runStart + runLength;
-        beforeField = (runLength != 0) && (i + 2 < count) &&
-                      (nibbles[i]     == NibbleFormat::kProlog0) &&
-                      (nibbles[i + 1] == NibbleFormat::kProlog1) &&
-                      (nibbles[i + 2] == NibbleFormat::kAddressProlog2 ||
-                       nibbles[i + 2] == NibbleFormat::kDataProlog2);
+        beforeField = (runLength != 0) && (i + 2 < count) && IsFieldPrologue (nibbles[i], nibbles[i + 1], nibbles[i + 2]);
 
         if (beforeField && runLength > bestLen)
         {
@@ -324,6 +538,24 @@ void NibbleImageCodec::RotateGapToEnd (vector<Byte> & nibbles)
         runLength = 0;
     }
 
+    while (leading < count && nibbles[leading] == kSyncNibble)
+    {
+        leading++;
+    }
+
+    while (leading < count && trailing < count - leading && nibbles[count - 1 - trailing] == kSyncNibble)
+    {
+        trailing++;
+    }
+
+    beforeField = (trailing != 0) && (leading + 2 < count) && IsFieldPrologue (nibbles[leading], nibbles[leading + 1], nibbles[leading + 2]);
+
+    if (beforeField && leading + trailing > bestLen)
+    {
+        bestLen = leading + trailing;
+        bestEnd = leading;
+    }
+
     if (bestLen == 0)
     {
         bestLen = fallbackLen;
@@ -333,6 +565,44 @@ void NibbleImageCodec::RotateGapToEnd (vector<Byte> & nibbles)
     if (bestLen != 0 && bestEnd < count)
     {
         std::rotate (nibbles.begin(), nibbles.begin() + bestEnd, nibbles.end());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NibbleImageCodec::FitToLength
+//
+//  A derived track with sync bytes added to its widest gap, or taken from it,
+//  until it is `count` bytes. A track of that length is not rotated, so it
+//  derives back byte for byte. A track with no nibbles is left empty.
+//
+//  After a guest write of eight-cell nibbles over a gap's ten-cell sync, a
+//  track can derive a byte or two more than its block has room for. The
+//  result is too long only when the track has no sync for the surplus.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void NibbleImageCodec::FitToLength (vector<Byte> & nibbles, size_t count)
+{
+    if (nibbles.empty() || nibbles.size() == count)
+    {
+        return;
+    }
+
+    RotateGapToEnd (nibbles);
+
+    while (nibbles.size() > count && nibbles.back() == kSyncNibble)
+    {
+        nibbles.pop_back();
+    }
+
+    if (nibbles.size() < count)
+    {
+        nibbles.resize (count, kSyncNibble);
     }
 }
 
@@ -513,22 +783,15 @@ HRESULT NibbleImageCodec::Render (
         hr = DeriveTrack (img, track, nibbles);
         CHR (hr);
 
-        //  More derived bytes than the block holds is arithmetically
-        //  impossible, so this asserts rather than truncating: reaching it
-        //  means the derivation or the track length is wrong.
+        FitToLength (nibbles, trackSize);
+
+        //  A track too long after that has no sync at its end: a guest wrote
+        //  more nibbles than a block can store. The save fails rather than
+        //  cutting a field short.
         nibbleCount = nibbles.size();
         fitsInBlock = nibbleCount <= trackSize;
 
-        CBRA (fitsInBlock);
-
-        //  Only when there is padding to place. A track that fills its block
-        //  exactly needs none, and rotating it anyway would move every byte for
-        //  no reason -- which would also cost the guarantee that a full track
-        //  derives back byte-identical.
-        if (nibbleCount < trackSize)
-        {
-            RotateGapToEnd (nibbles);
-        }
+        CBREx (fitsInBlock, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
         memcpy (&out[offset], nibbles.data(), nibbleCount);
     }

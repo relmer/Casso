@@ -19,7 +19,10 @@ class ISavedImageDrive;
 class MountDiagnosis;
 struct MachineConfig;
 struct MachineParts;
+struct Floppy35Sample;
 struct RestoredImage;
+enum class HistoryEnd;
+enum class RestoredImageFile;
 class Sony35Drive;
 struct TrackCopy;
 
@@ -106,9 +109,12 @@ public:
     //  The 3.5-inch drive at `drive` of the UniDisk 3.5 or 3.5 controller
     //  card in `slot`, or for slot 0 the //c disk port's: the //c Plus's
     //  internal drive as drive 0, then the drives on the chain. Null for a
-    //  slot or drive without one. Inserting or ejecting runs on the CPU
-    //  thread.
+    //  slot or drive without one. The CPU thread writes the drive's state, so
+    //  these run on the thread with the disk store's token, and any other
+    //  thread reads the published DriveStatus, which SampleFloppies35 is for.
+    //  Inserting or ejecting runs on the CPU thread.
     Sony35Drive  * FindFloppy35           (int slot, int drive) const;
+    void           SampleFloppies35       (Floppy35Sample & outSample) const;
     HRESULT        EjectFloppy35          (int slot, int drive);
     HRESULT        EjectFloppy35Elsewhere (int slot, int drive, const std::string & path);
 
@@ -137,6 +143,15 @@ public:
 
     void                VisitImageDrives (const ImageDriveVisitor & visit);
     ISavedImageDrive  * FindImageDrive   (bool isHardDisk, int slot, int drive);
+
+    //  A number for the disk in one of those drives. It differs once another
+    //  disk is in the drive, or the same file again, so an answer to a question
+    //  about one disk isn't applied to the next one. A disk that goes to memory
+    //  or to a new file has the same number. Never 0.
+    uint64_t            GetImageId       (bool isHardDisk, int slot, int drive) const;
+
+    //  Another machine's or state's disks are in the drives.
+    void                NoteAllImagesChanged ();
 
     //  The machine's MachineConfig::isTemporary.
     bool                IsTemporary      () const;
@@ -169,6 +184,12 @@ public:
         int          drive      = 0;
         std::string  path;
         bool         isInMemory = false;
+
+        //  For a disk that FlushBeforeHistory couldn't save: the disk, as in a
+        //  state file.
+        uint64_t                           contentsId = 0;
+        std::shared_ptr<const SavedImage>  image;
+        std::vector<Byte>                  state;
     };
 
     //  Writes pending changes to the disks' files, before other disks or
@@ -201,16 +222,20 @@ public:
     //  that left its drive, when recording stops.
     void     StopImageHistory          ();
 
-    //  Before the machine goes back in history: writes each disk's pending
-    //  changes to its file, since a replay that fails can't make them again.
+    //  Before the machine goes back in history: writes each hard disk's and
+    //  3.5-inch disk's pending changes to its file, since a replay that fails can't make them again.
     void     FlushBeforeHistory        ();
 
-    //  For a machine that isn't at live and can't be moved there: no disk's
+    //  For a machine that isn't at live and won't be moved there: no disk's
     //  file is written with contents from before the file's. A hard disk or
     //  3.5-inch disk that differs from its file goes to memory, and a 5.25-inch
-    //  disk's next flush goes to a new file. True when a disk differs from its
-    //  file.
-    bool     LeaveNewerFiles           ();
+    //  disk's next flush goes to a new file. The writes that FlushBeforeHistory
+    //  couldn't save go to new files, and the ones that can't are reported as
+    //  lost. True when a disk differs from its file.
+    bool     LeaveNewerFiles           (HistoryEnd end);
+
+    //  The report of lost writes for a 5.25-inch disk, from the disk store.
+    void     ReportLostWrite           (int slot, int drive, const std::string & path);
 
     //  The bytes the hard disks' write logs and the 3.5-inch disks that left
     //  their drives add to the history's budget.
@@ -218,8 +243,13 @@ public:
 
     //  A hard disk whose image is in memory, because its file didn't reopen,
     //  saved to a new file at `path`, which the configuration then has.
-    //  Runs on the CPU thread.
-    HRESULT  SaveImageAs (bool isHardDisk, int slot, int drive, const std::string & path, std::wstring & outError);
+    //  Fails behind live, where the disk is older than its file. Runs on the
+    //  CPU thread.
+    HRESULT  SaveImageAs     (bool isHardDisk, int slot, int drive, const std::string & path, std::wstring & outError);
+
+    //  SaveImageAs for a machine that is closing, which can't go live. Behind
+    //  live it fails only for the disk's file.
+    HRESULT  SaveImageAtExit (bool isHardDisk, int slot, int drive, const std::string & path, std::wstring & outError);
 
     //  The Disk II controller for bays (`slot`, 0) and (`slot`, 1): the main
     //  one for slot 6, whichever slot its card is in, and a second card's for
@@ -300,11 +330,17 @@ private:
     //  since it was on a file.
     HRESULT  ChangeHardDisk (int slot, int drive, const std::string & path, bool isReload, std::wstring & outError);
 
-    void  ReturnFloppies35ToFiles ();
+    void      NoteImageChanged        (bool isHardDisk, int slot, int drive);
+    void      ReturnFloppies35ToFiles ();
+    bool      IsChangedOutside        (bool isHardDisk, const std::string & path);
+    void      SaveOrReportLostWrites  (HistoryEnd end);
+    HRESULT   SaveDiskFromLive        (const UnsavedImage & disk, std::string & outNewPath);
+    void      NoteUnsavedAtLive       (ISavedImageDrive & drive, bool isHardDisk, int slot, int index);
+    uint64_t  ComputeContentsId       (const UnsavedImage & disk);
+
     //  Reports a disk that was saved to a new file.
-    void  ReportFailedEject       (int slot, int drive, const std::string & path, bool isInMemory);
-    void  ReportLostWrites        ();
-    void  ReportMovedImage        (bool isHardDisk, int slot, int drive, const std::string & path, const std::string & newPath, ImageMoveReason reason, bool isInDrive);
+    void  ReportFailedEject (int slot, int drive, const std::string & path, bool isInMemory);
+    void  ReportMovedImage  (bool isHardDisk, int slot, int drive, const std::string & path, const std::string & newPath, ImageMoveReason reason, bool isInDrive);
 
     static void  MatchImage (const BlockDeviceMedia & media, PortConfig & ioPort);
 
@@ -319,8 +355,16 @@ private:
     HardDiskReturnListener              m_hardDiskReturnListener;
     ImageListener                       m_imageListener;
 
-    //  The disks with changes in no file when the machine last left live.
+    //  GetImageId's numbers, each from the last change of the drive's disk. The
+    //  drive isn't in the map until its first change after every disk changed.
+    std::map<std::tuple<bool, int, int>, uint64_t>  m_imageIds;
+    uint64_t                                        m_allImagesId = 1;
+    uint64_t                                        m_lastImageId = 1;
+
+    //  The hard disks and 3.5-inch disks with changes in no file when the
+    //  machine last left live.
     std::vector<UnsavedImage>           m_unsavedAtLive;
+    std::set<std::string>               m_discardedPaths;   // the files of older disks in memory, with no failed replay
     std::shared_ptr<HostFileVersions>   m_floppy35Versions;
     std::vector<Disk2Roms>              m_disk2Roms;
     std::vector<DiskBootRoms>           m_bootRoms;

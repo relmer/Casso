@@ -691,11 +691,18 @@ JsonValue ReplyJson::MakeData (const ReplyData & data)
 
         members = { { "kind", MakeString ("breakpointList") }, { "breakpoints", JsonValue (std::move (list)) } };
 
-        //  The BPV break has no id, so it is beside the list, not in it.
+        //  The BPV and BPBEAM breaks have no id, so they are beside the list,
+        //  not in it.
         if (v->videoBreak.has_value())
         {
             members.emplace_back ("videoBreak", JsonValue (Members { { "first", MakeNumber ((int64_t) v->videoBreak->first) },
                                                                      { "last",  MakeNumber ((int64_t) v->videoBreak->second) } }));
+        }
+
+        if (v->beamBreak.has_value())
+        {
+            members.emplace_back ("beamBreak", JsonValue (Members { { "scanline", MakeNumber ((int64_t) v->beamBreak->first) },
+                                                                    { "cycle",    MakeNumber ((int64_t) v->beamBreak->second) } }));
         }
 
         return JsonValue (std::move (members));
@@ -847,7 +854,14 @@ JsonValue ReplyJson::MakeData (const ReplyData & data)
         return JsonValue (Members { { "kind", MakeString ("breakpointMessages") }, { "messages", JsonValue (std::move (messages)) } });
     }
 
-    return JsonValue (Members { { "kind", MakeString ("message") } });
+    members.emplace_back ("kind", MakeString ("message"));
+
+    if (auto * v = std::get_if<MessageData> (&data); v != nullptr && v->isHistoryDiscarded)
+    {
+        members.emplace_back ("historyDiscarded", JsonValue (true));
+    }
+
+    return JsonValue (std::move (members));
 }
 
 
@@ -1138,11 +1152,15 @@ JsonValue ReplyJson::MakeProfile (const ProfileData & data)
 //
 //  ReplyJson::MakeTrace
 //
+//  next is the index of the entry after the last one here, null when that is
+//  the newest.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 JsonValue ReplyJson::MakeTrace (const TraceData & data)
 {
     std::vector<JsonValue>  entries;
+    uint64_t                next    = data.first + data.entries.size();
 
 
 
@@ -1154,6 +1172,8 @@ JsonValue ReplyJson::MakeTrace (const TraceData & data)
     return JsonValue (Members { { "kind",         MakeString ("trace") },
                                 { "on",           JsonValue (data.isOn) },
                                 { "total",        MakeNumber ((int64_t) data.total) },
+                                { "first",        MakeNumber ((int64_t) data.first) },
+                                { "next",         (next < data.total) ? MakeNumber ((int64_t) next) : JsonValue (nullptr) },
                                 { "historyStart", data.historyStart.has_value() ? MakeNumber ((int64_t) *data.historyStart) : JsonValue (nullptr) },
                                 { "entries",      JsonValue (std::move (entries)) } });
 }
@@ -1166,15 +1186,29 @@ JsonValue ReplyJson::MakeTrace (const TraceData & data)
 //
 //  ReplyJson::MakeTraceRecord
 //
-//  An entry with no memory access has a null access.
+//  An entry with no memory access has a null access. interrupt is "irq" or
+//  "nmi" on the first instruction of an interrupt handler, else null. An
+//  interrupt's entry has no bytes, and "IRQ" or "NMI" as its instruction.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 JsonValue ReplyJson::MakeTraceRecord (const TraceRecord & record)
 {
-    JsonValue  access (nullptr);
+    JsonValue               access    (nullptr);
+    JsonValue               interrupt (nullptr);
+    std::vector<JsonValue>  bytes;
 
 
+
+    if (record.dispatch == TraceInterrupt::None)
+    {
+        bytes = { MakeNumber (record.opcode), MakeNumber (record.op1), MakeNumber (record.op2) };
+    }
+
+    if (record.interrupt != TraceInterrupt::None)
+    {
+        interrupt = MakeString (record.interrupt == TraceInterrupt::Irq ? "irq" : "nmi");
+    }
 
     if (record.hasAccess)
     {
@@ -1192,9 +1226,7 @@ JsonValue ReplyJson::MakeTraceRecord (const TraceRecord & record)
 
     return JsonValue (Members { { "cycles",      MakeNumber ((int64_t) record.cycles) },
                                 { "pc",          MakeNumber ((int64_t) record.pc) },
-                                { "bytes",       JsonValue (std::vector<JsonValue> { MakeNumber (record.opcode),
-                                                                                     MakeNumber (record.op1),
-                                                                                     MakeNumber (record.op2) }) },
+                                { "bytes",       JsonValue (std::move (bytes)) },
                                 { "instruction", MakeString (record.instruction) },
                                 { "symbol",      record.symbol.empty() ? JsonValue (nullptr) : MakeString (record.symbol) },
                                 { "a",           MakeNumber (record.a) },
@@ -1202,7 +1234,7 @@ JsonValue ReplyJson::MakeTraceRecord (const TraceRecord & record)
                                 { "y",           MakeNumber (record.y) },
                                 { "sp",          MakeNumber (record.sp) },
                                 { "p",           MakeNumber (record.p) },
-                                { "interrupt",   JsonValue (record.isInterrupt) },
+                                { "interrupt",   std::move (interrupt) },
                                 { "access",      std::move (access) } });
 }
 

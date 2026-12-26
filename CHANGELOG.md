@@ -12,6 +12,144 @@ Entries before versioning was introduced use dates only.
 
 #### Casso
 
+- Add double lo-res graphics on the //e, //c, and //c Plus.
+- Machine states: File > Save state and Load state, and an automatic save at
+  exit that resumes at the next start, on by default (Settings > General).
+
+#### Casso Explorer
+
+- Add a registry setting that stops the walkthroughs in Casso Explorer and the
+  debugger from opening by themselves in any build. The command is in the
+  README, under Build.
+
+#### Debugger
+
+- Debug C programs built with llvm-mos. Set breakpoints on C lines, step
+  into, over, and out by C statement, and see each variable's value with its
+  type, including structs, arrays, and pointers.
+- See parameters, locals, and globals in Autos, Locals, and Watches, and
+  type C expressions such as `p->x == 11` in watches and breakpoint
+  conditions.
+- Inlined functions appear on the call stack at the line each one is on.
+- Add the Imaginary registers pane for llvm-mos's RC0-RC31 and the Soft stack
+  pane for its stack frames.
+- Load cc65 debug files for C source lines, breakpoints, and stepping. When
+  one loads, an infobar lists the C features cc65 debug files don't have.
+
+#### CassoCli
+
+- Add `--ca65` to the `disasm` command, for source that `cl65` assembles to
+  the same bytes.
+- Add ca65 support: `CassoCli ca65` writes cc65 object files, `ld65` links them
+  with cc65 libraries and linker configurations, `cl65` does both in one step,
+  `ar65` creates libraries, `od65` prints the contents of object files, and
+  `run --ca65` builds and runs the source. See
+  [docs/Assembler.md](docs/Assembler.md#ca65).
+- Accept `EOM` as the end of a Merlin macro.
+- Find included files beside the source under `run`.
+- `CassoCli merlin -g` writes a symbol file with the `.dbg` extension for each
+  object it assembles.
+- `CassoCli merlin -l` appends a symbol table to its listing, as Merlin does:
+  the source's symbols in alphabetical order, then again in address order. It
+  goes in the `.lst` file beside the object. Local labels and the assembler's
+  own predefined symbols are left out, so the table holds the source's own
+  top-level symbols.
+
+### Changed
+
+#### Casso
+
+- Decline a `LOADSTATE` from the debugger console or a debugger client while
+  the machine is rewound.
+- Press a dialog button's letter to choose it, without Alt, in a dialog with
+  no text box.
+
+### Fixed
+
+#### Casso
+
+- Draw video mode changes made partway down the screen. Split-screen
+  programs had the whole screen in one mode.
+- Save writes between a disk's tracks, or past track 35, in a `.recovered.woz`
+  file beside a `.dsk`, `.do`, `.po`, `.d13`, or `.nib`, or a 40-track `.app`.
+  They used to be lost.
+- Fix the rest of a write to a flux track shifting when the disk is saved during
+  the write.
+- Fix a format of a flux track mixing the end of the write with its start.
+- Fix a crash when a disk whose file was deleted is discarded during a write to
+  the disk.
+- Fix the save question coming up twice for a disk discarded during a write.
+- Save a disk with half-track writes as a `.woz` when its file is changed or
+  deleted.
+- Swap in a changed disk image only after a program finishes writing a sector.
+- Turn on write protection only after a program finishes writing a sector.
+- Notice a changed or deleted disk image when write protecting its disk.
+- Ask again when "Save as..." picks the file of the disk in the other drive.
+- Open the new file at the next launch after a disk is saved to one.
+- Offer "Save as..." and "Discard changes" when a disk that can't be saved
+  blocks an insert.
+- Offer "Save as..." when changes to a 5.25-inch disk can't be saved.
+- Finish the sector a program is writing before an eject, an insert, or exit.
+- Save every disk before installing an update. When a disk can't be saved,
+  the update isn't installed.
+- Report why a disk was saved to a new file when Casso closes.
+- Block edits to the disk inspector's second image while it is in a drive.
+- Set "Load at real speed" when a change to the file moves the disk to a new
+  one.
+- Fix the Mockingboard's timer, interrupt, and sound register errors that the
+  mb-audit test program found.
+- Repeat a Mockingboard speech sound until the program sends the next one. It
+  used to stop early.
+- Fix interrupts that were taken an instruction too early or too late.
+- Fix the extra I/O reads and writes that a real 6502 and 65C02 make during
+  indexed and read-modify-write instructions.
+- No window is larger than its screen's work area, including a window restored
+  from a larger screen or moved to a more scaled one.
+
+#### Casso Explorer
+
+- Remove "Capture raw" and "Read again" from the CassoLink jobs window when
+  another job starts after a failed read.
+- Accept a full or relative path, and more than 64 characters, in the "File
+  name" box when saving an image.
+
+#### CassoCli
+
+- Symbol files from `-g` no longer list the predefined `ERRORS`, `__65SC02__`
+  and `__6502X__` symbols.
+
+## [1.35.1] - 2026-12-26
+
+### Fixed
+
+#### Casso
+
+- Fix the I/O ERROR when DOS 3.3 or DOS 3.2 saves to a `.nib` or `.nb2` disk.
+  Each write made the next sector on the track unreadable.
+- Fix sectors going missing from a `.nib` or `.nb2` file when it is saved.
+- Fix a `.nib` file being damaged by a Disk Inspector edit made after the
+  guest wrote to the same track.
+- Fix the I/O ERROR when DOS saves to a Trackstar `.app` disk, and sectors going
+  missing from the file when it is saved.
+- Fix a copy-protected track in an `.app` file getting shorter each time it is
+  written and saved.
+- Fix the track length stored in a Trackstar `.app` file for an erased track.
+
+#### Casso Explorer
+
+- Fix the CassoLink boot disk ignoring its static IP address on an Uthernet II.
+  It used DHCP instead. Now it uses DHCP only when no address is set.
+- Use DHCP on a CassoLink disk made for an Apple found on the network. Its
+  address at the time was put on the disk as a static one.
+- Label blocks "Boot block", "Data", or "Empty" in the Block Inspector when a
+  disk has no file system, instead of showing every block as free.
+
+## [1.35.0] - 2026-12-25
+
+### Added
+
+#### Casso
+
 - Add an "Insert <disk>" command to each floppy drive's menu that swaps in
   the disk last used in that drive.
 - Support a second Disk II card, for four 5.25-inch drives.
@@ -59,7 +197,8 @@ Entries before versioning was introduced use dates only.
 - Show the name of the disk being booted for its thumbnail in the status bar.
 - Add a character editor for Wizardry I, II, III, and V. Edit stats, passwords,
   levels, and spells, bring back lost characters, and return characters from
-  the maze or add them to a party there.
+  the maze or add them to a party there. Undo changes discards one character's
+  edits, and a backup copy of the image is saved before the first change.
 - Add a saved game editor for Wizardry IV. Edit Werdna and the summoned
   groups, and copy or free save slots.
 - Add a map of every maze level to the preview of a Wizardry disk, not only the
@@ -77,25 +216,30 @@ Entries before versioning was introduced use dates only.
   `PLAYER.DATA` inside the disk image.
 - Add the summoned groups, position, items, and free slots to the preview of a
   Wizardry IV disk.
+- Add a choice of DHCP or a static IP address to the CassoLink wizard.
+- Add a masked box for a network card's IP address in the CassoLink wizard and
+  the connection dialog. The wizard's port is in a separate box.
+- Every CassoLink ProDOS virtual drives disk now includes the Uthernet II
+  driver as well as the serial driver, and uses the card it finds in any
+  slot.
+- The CassoLink ProDOS virtual drives disk now supports DHCP for an
+  Uthernet II, and Casso Explorer serves the drives to the Apple it finds on
+  the network.
+- Add MAC address randomization to CassoLink boot disks for the original
+  Uthernet and LANceGS.
 
 #### CassoCli
 
 - Add a `disasm` command that turns a 6502 or 65C02 binary into source that
-  assembles to the same bytes, for `as65` or, with `--merlin` or `--ca65`, for
-  `merlin` or `cl65`. It lists the jumps it can't follow, and `--trace` adds the
-  code that ran in Casso.
-- Add ca65 support: `CassoCli ca65` writes cc65 object files, `ld65` links them
-  with cc65 libraries and linker configurations, `cl65` does both in one step,
-  `ar65` creates libraries, `od65` prints the contents of object files, and
-  `run --ca65` builds and runs the source. See
-  [docs/Assembler.md](docs/Assembler.md#ca65).
-- Accept `EOM` as the end of a Merlin macro.
-- Find included files beside the source under `run`.
+  assembles to the same bytes, for `as65` or, with `--merlin`, for `merlin`. It
+  lists the jumps it can't follow, and `--trace` adds the code that ran in Casso.
 
 ### Changed
 
 #### Casso
 
+- Change the Reset shortcut to Ctrl+F12 and the power cycle shortcut to
+  Ctrl+Alt+P. On a ][ or ][+, F12 alone also resets.
 - Start new setups on the Apple //e Enhanced.
 - GH #187: Install a Language Card in the ][+ by default, so ProDOS boots on it.
   To remove it, set slot 0 to Empty in Settings, on the Slots tab.
@@ -165,6 +309,8 @@ Entries before versioning was introduced use dates only.
   cassette port.
 - Match Apple's timing for the //c disk port after its motor is turned off,
   and stop a SmartPort write when the program runs out of bytes.
+- Fix 3.5-inch drive reads that could return 0 when a program read the same
+  byte twice in quick succession.
 - Erase the written stretch from the data a half track to either side of a
   disk write, as a real drive's head does.
 - Boot a copy of a disk with an extra-wide track, such as Archon, that was
@@ -302,6 +448,11 @@ Entries before versioning was introduced use dates only.
   in the Full Send window's activity.
 - Fix boot results that were set on a renamed image when a new image was saved
   with its old name.
+- Check for an Uthernet II by its W5100's reset values instead of reading
+  back its address registers, because the W5100's datasheet doesn't
+  document those registers as readable and the read can fail on some cards.
+- Read the 140K CassoLink disk through a storage card's ProDOS driver, so
+  that it can now boot from storage cards as well as 5.25-inch drives.
 
 #### CassoCli
 
@@ -326,27 +477,6 @@ Entries before versioning was introduced use dates only.
 - Record the Casso version, its build commit and the CassoLink versions in a
   raw capture's WOZ metadata.
 - List a WOZ disk's Load at real speed setting in its preview.
-
-#### Debugger
-
-- Debug C programs built with llvm-mos. Set breakpoints on C lines, step
-  into, over, and out by C statement, and see each variable's value with its
-  type, including structs, arrays, and pointers.
-- See parameters, locals, and globals in Autos, Locals, and Watches, and
-  type C expressions such as `p->x == 11` in watches and breakpoint
-  conditions.
-- Inlined functions appear on the call stack at the line each one is on.
-- Add the Imaginary registers pane for llvm-mos's RC0-RC31 and the Soft stack
-  pane for its stack frames.
-- Load cc65 debug files for C source lines, breakpoints, and stepping. When
-  one loads, an infobar lists the C features cc65 debug files don't have.
-
-### Changed
-
-#### Casso
-
-- Press a dialog button's letter to choose it, without Alt, in a dialog with
-  no text box.
 
 ### Fixed
 
@@ -427,8 +557,6 @@ Entries before versioning was introduced use dates only.
 
 #### Casso
 
-- Machine states: File > Save state and Load state, and an automatic save at
-  exit that resumes at the next start, on by default (Settings > General).
 - Fast floppies: floppy reads and writes run at Maximum speed, on by
   default. The status bar reads Max with a floppy or cassette icon during a
   fast load.
@@ -501,8 +629,6 @@ Entries before versioning was introduced use dates only.
 #### Casso
 
 - Fix buzzing Disk II seek sounds at Maximum speed.
-- No window is larger than its screen's work area, including a window restored
-  from a larger screen or moved to a more scaled one.
 - Fix the Settings OK button wrapping its longer label onto two lines.
 
 #### Casso Explorer
@@ -962,13 +1088,6 @@ Entries before versioning was introduced use dates only.
   focus ring walks the menu titles, the ten toolbar entries and the drives;
   Enter on an entry activates it, and Enter on Volume opens the flyout with
   the arrow, Home, End and page keys moving the slider until Escape.
-- `CassoCli merlin -g` writes a symbol file with the `.dbg` extension for each
-  object it assembles.
-- `CassoCli merlin -l` appends a symbol table to its listing, as Merlin does:
-  the source's symbols in alphabetical order, then again in address order. It
-  goes in the `.lst` file beside the object. Local labels and the assembler's
-  own predefined symbols are left out, so the table holds the source's own
-  top-level symbols.
 
 - A banner appears across the window while the arrow keys or the mouse drive
   the game port.
@@ -1001,8 +1120,6 @@ Entries before versioning was introduced use dates only.
 
 ### Fixed
 
-- Symbol files from `-g` no longer list the predefined `ERRORS`, `__65SC02__`
-  and `__6502X__` symbols.
 - The disk picker opens with its list scrolled to the top rather than the
   bottom.
 - Fixed bug preventing write-enabling images that rely on +R attribute for

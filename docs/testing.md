@@ -98,6 +98,7 @@ times are fixed from run to run, and they take about 21 seconds of a Debug run.
 | `HistorySeekCostTests.EverySeekByCycleIsMeasured` | A history seek by cycle | Both |
 | `HistoryThumbnailCostTests.EveryThumbnailStageIsMeasured` | Each stage of a history thumbnail | Both |
 | `HistoryScratchPictureTests.OnePictureCostIsMeasured` | One history picture | Both |
+| `VideoFrameComposerTests.ComposeCostIsMeasured` | One video frame, in one mode and in eight, and one display switch access | Both |
 | `ReverseReplayTests.RecordingCostIsLogged` | History recording | Both |
 | `SliceInputSampleTests.SampleCostIsLogged` | An input sample | Both |
 | `CallRecorderCostTests.TheRecorderCostIsMeasuredOnEachWorkload` | The call recorder, per workload | Both |
@@ -275,6 +276,17 @@ the folder from the test assembly in the checkout's output folder, the same
 `CassoData\` the build under test uses. The Harte vectors stay in
 `%LOCALAPPDATA%\Casso\HarteTests`, since no build reads them at run time and
 every checkout shares them.
+
+A new worktree has no preferences yet, so Casso Explorer and the debugger open
+their walkthroughs again. To turn those off for every build, set a registry
+value:
+
+```powershell
+reg add HKCU\Software\Casso /v NoWalkthroughs /t REG_DWORD /d 1 /f
+```
+
+The Walkthroughs menus open them as usual. Delete the value, or set it to `0`,
+to turn them back on.
 
 ## Testing an MSIX update
 

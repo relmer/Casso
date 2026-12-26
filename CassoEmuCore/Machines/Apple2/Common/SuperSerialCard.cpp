@@ -322,8 +322,33 @@ Error:
 
 void SuperSerialCard::SetSwitches (const SscSwitches & switches)
 {
-    m_switches = switches;
+    m_setSwitches = switches;
+    m_switches    = switches;
     m_acia.SetIrqConnected (m_switches.IsIrqConnected());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UseCurrentSwitches
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SuperSerialCard::UseCurrentSwitches()
+{
+    bool  isChanged = !(m_switches == m_setSwitches);
+
+
+
+    if (isChanged)
+    {
+        SetSwitches (m_setSwitches);
+    }
+
+    return isChanged;
 }
 
 
@@ -349,6 +374,12 @@ HRESULT SuperSerialCard::SaveState (StateWriter & writer) const
     hr = m_acia.SaveState (writer);
     CHR (hr);
 
+    for (int number = 1; number <= SscSwitches::kSwitchesPerBank; number++)
+    {
+        writer.WriteBool (m_switches.IsOn (SscBank::Sw1, number));
+        writer.WriteBool (m_switches.IsOn (SscBank::Sw2, number));
+    }
+
     hr = writer.EndSection();
     CHR (hr);
 
@@ -368,8 +399,11 @@ Error:
 
 HRESULT SuperSerialCard::LoadState (StateReader & reader)
 {
-    HRESULT   hr      = S_OK;
-    uint16_t  version = 0;
+    constexpr uint16_t  kFirstWithSwitches = 2;
+    HRESULT             hr                 = S_OK;
+    uint16_t            version            = 0;
+    bool                isOn               = false;
+    int                 number             = 0;
 
 
 
@@ -380,6 +414,16 @@ HRESULT SuperSerialCard::LoadState (StateReader & reader)
 
     hr = m_acia.LoadState (reader);
     CHR (hr);
+
+    for (number = 1; version >= kFirstWithSwitches && number <= SscSwitches::kSwitchesPerBank; number++)
+    {
+        reader.ReadBool (isOn);
+        m_switches.SetOn (SscBank::Sw1, number, isOn);
+        reader.ReadBool (isOn);
+        m_switches.SetOn (SscBank::Sw2, number, isOn);
+    }
+
+    m_acia.SetIrqConnected (m_switches.IsIrqConnected());
 
     hr = reader.EndSection();
     CHR (hr);

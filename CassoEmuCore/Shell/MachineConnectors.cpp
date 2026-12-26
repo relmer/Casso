@@ -14,6 +14,7 @@
 #include "Devices/SerialPortDevice.h"
 #include "Devices/SerialTrafficLog.h"
 #include "Machines/Apple2/Common/PrinterCard.h"
+#include "Machines/Apple2/Common/SuperSerialCard.h"
 #include "Seams/IByteStream.h"
 #include "Shell/MachineBuilder.h"
 #include "Shell/MachineConnectors.h"
@@ -370,8 +371,51 @@ HRESULT MachineConnectors::ConnectParallelPrinter (int slot, bool attached)
 
     UpdatePrinterRing();
 
+    NotifyChange();
+
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineConnectors::SetSerialCardSwitches
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineConnectors::SetSerialCardSwitches (int slot, const SscSwitches & switches)
+{
+    SuperSerialCard  * card = GetSerialCard (slot);
+
+
+
+    if (card != nullptr)
+    {
+        card->SetSwitches (switches);
+        NotifyChange();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineConnectors::NotifyChange
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineConnectors::NotifyChange() const
+{
+    if (m_onChange)
+    {
+        m_onChange();
+    }
 }
 
 
@@ -541,8 +585,12 @@ std::string MachineConnectors::GetPortTitle (int port) const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineConnectors::DropPublishedConnections()
+bool MachineConnectors::DropPublishedConnections()
 {
+    bool  isAnyPublished = false;
+
+
+
     for (int port = 1; port <= kPortCount; port++)
     {
         Acia6551  * acia = m_serialPorts[(size_t) port];
@@ -550,8 +598,11 @@ void MachineConnectors::DropPublishedConnections()
         if (acia != nullptr && m_serialTcpPorts[(size_t) port] != 0)
         {
             acia->DropConnection();
+            isAnyPublished = true;
         }
     }
+
+    return isAnyPublished;
 }
 
 
@@ -627,6 +678,8 @@ void MachineConnectors::InstallSerialEndpoint (int port, std::unique_ptr<IAciaEn
     m_serialBridges[(size_t) port]   = bridge;
     m_serialEndpoints[(size_t) port] = std::move (endpoint);
     m_serialTcpPorts[(size_t) port]  = 0;
+
+    NotifyChange();
 }
 
 

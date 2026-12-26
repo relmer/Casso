@@ -1,9 +1,14 @@
 #include "Pch.h"
 
 #include "../EhmTestHelper.h"
+#include "DeferredDiskIoQueue.h"
 #include "Devices/Disk/DiskImage.h"
+#include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/Stamp/FormatStamp.h"
+#include "Devices/Disk/Stamp/FormatStampChunk.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/Nibblizer.h"
+#include "Machines/Apple2/Common/WozMetadata.h"
 #include "Shell/InspectorRequestQueue.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -117,6 +122,43 @@ public:
 
 
 
+    //  FR-117: the comparison is with the disk as it went in, after any number
+    //  of saves, and a reload starts it over with the file's new bytes.
+    TEST_METHOD (AsInsertedGivesTheBytesTheDiskWentInWithAfterSaves)
+    {
+        FakeSource              source;
+        InspectorRequestQueue   queue;
+        vector<InspectorReply>  replies;
+        vector<Byte>            inserted (NibbleFormat::kImageByteSize, 0x22);
+        vector<Byte>            saved    (NibbleFormat::kImageByteSize, 0x33);
+        vector<Byte>            again    (NibbleFormat::kImageByteSize, 0x44);
+        vector<Byte>            reloaded (NibbleFormat::kImageByteSize, 0x55);
+
+
+
+        source.image.LoadFromBytes (DiskFormat::Dsk, inserted, "fake.dsk");
+        source.image.MarkSaved (saved);
+        queue.Post ({ InspectorRequestKind::CopyAsInserted, 0, 0, {}, -1 });
+        queue.Drain (source);
+
+        source.image.MarkSaved (again);
+        queue.Post ({ InspectorRequestKind::CopyAsInserted, 0, 0, {}, -1 });
+        queue.Drain (source);
+
+        source.image.LoadFromBytes (DiskFormat::Dsk, reloaded, "fake.dsk");
+        queue.Post ({ InspectorRequestKind::CopyAsInserted, 0, 0, {}, -1 });
+        queue.Drain (source);
+
+        queue.TakeReplies (replies);
+
+        Assert::AreEqual (static_cast<size_t> (3), replies.size());
+        Assert::IsTrue (*replies[0].sourceBytes == inserted, L"the bytes as inserted after one save");
+        Assert::IsTrue (*replies[1].sourceBytes == inserted, L"the bytes as inserted after two saves");
+        Assert::IsTrue (*replies[2].sourceBytes == reloaded, L"the file's bytes after a reload");
+    }
+
+
+
     TEST_METHOD (AnotherDiskOrNoDiskDoesNothing)    {
         FakeSource              source;
         InspectorRequestQueue   queue;
@@ -165,6 +207,7 @@ public:
         InspectorDriveMotion              motion;
         InspectorSaveResult               saveResult   { S_OK, "fake.dsk", false, L"" };
         int                               saves        = 0;
+        int                               edits        = 0;
         vector<bool>                      pauses;
         size_t                            pausesAtSave = 0;
         std::shared_ptr<const TrackCopy>  atSave;
@@ -172,6 +215,7 @@ public:
         DiskImage *           GetImageForEdit  (int drive) override         { return (hasDisk && drive == 0) ? &image : nullptr; }
         InspectorDriveMotion  GetMotion        (int drive) override         { (void) drive; return motion; }
         void                  SetMachinePaused (bool isPaused) override     { pauses.push_back (isPaused); }
+        void                  OnDiskEdited     () override                  { edits++; }
 
         //  The record as the save finds it, and how many times the machine was
         //  run or paused before it.
@@ -264,6 +308,36 @@ public:
         Assert::IsTrue (reply.applyOutcome == ApplyOutcome::Applied, reply.reason.c_str());
         Assert::IsTrue (TrackCopy::MakeFromImage (source.image, slot)->bits == reply.after[0]->bits);
         Assert::AreEqual (2, source.saves);
+        Assert::AreEqual (2, source.edits, L"the edit and the undo are both in the history");
+    }
+
+
+
+    TEST_METHOD (AStampIsAnEditOfTheDisk)
+    {
+        EditSource             source;
+        InspectorRequestQueue  queue;
+        InspectorRequest       request;
+        InspectorReply         reply;
+
+
+
+        MakeSource (source);
+
+        request.kind    = InspectorRequestKind::Stamp;
+        request.mediaId = 42;
+        request.stamp   = std::make_shared<FormatStamp>();
+
+        queue.Post (request);
+        reply = DrainOne (queue, source);
+        Assert::IsTrue   (reply.reason.empty(), reply.reason.c_str());
+        Assert::AreEqual (1, source.edits);
+
+        source.saveResult = { E_ACCESSDENIED, "fake.dsk", false, L"Access is denied." };
+        queue.Post (request);
+        reply = DrainOne (queue, source);
+        Assert::IsFalse  (reply.reason.empty());
+        Assert::AreEqual (1, source.edits, L"the stamp that wasn't saved is not one");
     }
 
 
@@ -287,6 +361,7 @@ public:
         Assert::IsTrue (reply.applyOutcome == ApplyOutcome::NotApplied);
         Assert::IsTrue (reply.reason.starts_with (L"Not saved: the file could not be written"), reply.reason.c_str());
         Assert::IsTrue (TrackCopy::MakeFromImage (source.image, before->slot)->bits == before->bits, L"the drive has the record as it was");
+        Assert::AreEqual (0, source.edits);
     }
 
 
@@ -749,5 +824,153 @@ public:
         Assert::IsTrue   (reply.after.empty());
         Assert::AreEqual (0, source.saves);
         Assert::IsTrue   (TrackCopy::MakeFromImage (source.image, slot)->bits == atGuestWrite->bits);
+    }
+
+
+    //  A drive of a real store. Its image is freed when another disk goes in.
+    class StoreSource : public IInspectorDiskSource
+    {
+    public:
+        static constexpr int  kSlot = 6;
+
+        DiskImageStore  store;
+
+        const DiskImage * GetImage (int drive, InspectorDiskIdentity & outIdentity) override
+        {
+            outIdentity.mediaId = store.GetViewerMediaId (kSlot, drive);
+
+            return store.GetImage (kSlot, drive);
+        }
+
+        DiskImage * GetImageForEdit (int drive) override
+        {
+            return store.GetImage (kSlot, drive);
+        }
+
+        InspectorSaveResult SaveDrive (int drive) override
+        {
+            return { store.GetFlusher().Flush (kSlot, drive), "a.dsk", false, L"" };
+        }
+    };
+
+
+
+    //  An insert is reading its file when an edit of the drive's disk is
+    //  applied. The insert ends while the edit's save is waited for, and the
+    //  edited disk is freed.
+    TEST_METHOD (AnApplyDuringAnInsertHasTheEditedDisksRecords)
+    {
+        StoreSource             source;
+        DeferredDiskIoQueue     io;
+        InspectorRequestQueue   queue;
+        InspectorRequest        request;
+        vector<InspectorReply>  replies;
+        vector<Byte>            first  (NibbleFormat::kImageByteSize, 0x11);
+        vector<Byte>            second (NibbleFormat::kImageByteSize, 0x22);
+        vector<Byte>            saved;
+        vector<Byte>            run    (DiskFieldFormat::kSectorBytes, 0xA5);
+
+
+
+        source.store.SetImageReader    ([&second] (const std::string &, vector<Byte> & bytes) { bytes = second; return S_OK; });
+        source.store.SetIdentityReader ([] (const std::string &) { return ImageIdentity(); });
+        source.store.SetFlushSink      ([&saved] (const std::string &, const vector<Byte> & bytes) { saved = bytes; return S_OK; });
+
+        AssertSucceeded (source.store.MountFromBytes (StoreSource::kSlot, 0, "a.dsk", DiskFormat::Dsk, first));
+        source.store.SetIoQueue (&io);
+
+        source.store.Mount (StoreSource::kSlot, 0, "C:\\work\\b.dsk", [] (HRESULT, const MountDiagnosis &) {});
+
+        request         = MakeApply (*source.store.GetImage (StoreSource::kSlot, 0), ApplyMode::WaitForStop);
+        request.mediaId = source.store.GetViewerMediaId (StoreSource::kSlot, 0);
+        queue.Post (request);
+        queue.Drain (source);
+        queue.TakeReplies (replies);
+
+        Assert::AreEqual (static_cast<size_t> (1), replies.size());
+        Assert::IsTrue   (replies[0].applyOutcome == ApplyOutcome::Applied, replies[0].reason.c_str());
+        Assert::IsTrue   (std::search (saved.begin(), saved.end(), run.begin(), run.end()) != saved.end(), L"the file has the edit");
+        Assert::IsTrue   (source.store.GetSourcePath (StoreSource::kSlot, 0).ends_with ("b.dsk"), L"the insert ended during the save");
+        Assert::AreEqual (static_cast<size_t> (1), replies[0].after.size());
+        Assert::IsTrue   (replies[0].after[0]->bits != replies[0].before[0]->bits, L"the record after the edit is the edited disk's");
+        Assert::IsTrue   (replies[0].after[0]->bits != TrackCopy::MakeFromImage (*source.store.GetImage (StoreSource::kSlot, 0), replies[0].after[0]->slot)->bits, L"and not the new disk's");
+
+        source.store.SetIoQueue (nullptr);
+    }
+
+
+
+    //  A source whose disk is reloaded with other contents during a save.
+    class ReloadSource : public EditSource
+    {
+    public:
+        DiskImage  reloaded;
+
+        InspectorSaveResult  SaveDrive (int drive) override
+        {
+            InspectorSaveResult  result = EditSource::SaveDrive (drive);
+
+
+
+            image = reloaded;
+            mediaId++;
+
+            return result;
+        }
+    };
+
+
+
+    TEST_METHOD (AFailedSaveChangesNothingOnADiskReloadedMeanwhile)
+    {
+        ReloadSource                      source;
+        InspectorRequestQueue             queue;
+        InspectorReply                    reply;
+        std::shared_ptr<const TrackCopy>  reloaded;
+        vector<Byte>                      other (NibbleFormat::kImageByteSize, 0x22);
+        int                               slot  = 0;
+
+
+
+        MakeSource (source);
+        AssertSucceeded (Nibblizer::NibblizeDsk (other, source.reloaded));
+
+        slot              = source.image.ResolveWholeTrack (3);
+        reloaded          = TrackCopy::MakeFromImage (source.reloaded, slot);
+        source.saveResult = { E_ACCESSDENIED, "fake.dsk", false, L"Access is denied." };
+
+        queue.Post (MakeApply (source.image, ApplyMode::WaitForStop));
+        reply = DrainOne (queue, source);
+
+        Assert::IsTrue (reply.applyOutcome == ApplyOutcome::NotApplied);
+        Assert::IsTrue (TrackCopy::MakeFromImage (source.image, slot)->bits == reloaded->bits, L"the reloaded disk has its record");
+    }
+
+
+
+    TEST_METHOD (AFailedStampChangesNothingOnADiskReloadedMeanwhile)
+    {
+        ReloadSource           source;
+        InspectorRequestQueue  queue;
+        InspectorRequest       request;
+        InspectorReply         reply;
+        WozMetadata            meta;
+
+
+
+        MakeSource (source);
+        AssertSucceeded (FormatStampChunk::SetStamp (meta, FormatStamp()));
+        source.reloaded.SetWozMetadata (meta);
+        source.saveResult = { E_ACCESSDENIED, "fake.dsk", false, L"Access is denied." };
+
+        request.kind    = InspectorRequestKind::Stamp;
+        request.mediaId = 42;
+        request.stamp   = std::make_shared<FormatStamp>();
+
+        queue.Post (request);
+        reply = DrainOne (queue, source);
+
+        Assert::IsFalse (reply.reason.empty());
+        Assert::IsTrue  (FormatStampChunk::HasStampChunk (source.image.GetWozMetadata()), L"the reloaded disk has its metadata");
     }
 };

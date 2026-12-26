@@ -84,6 +84,79 @@ for either reads as noise on the other. Here it is in three of the built-in them
 The last few releases, in brief. [CHANGELOG.md](CHANGELOG.md) has the granular
 history, and [ARCHITECTURE.md](ARCHITECTURE.md) covers the emulator's internals.
 
+<a id="v1-35"></a>
+### [2026-12-25 · 1.35] Slots of fun
+
+An Apple II with empty slots is a sad thing. This release fills more of them,
+rebuilds the printer from the ground up, and gets your Wizardry party out of
+the maze.
+
+#### More cards, more memory
+
+**A memory expansion card** adds 256 KB to 8 MB to a ][, ][+, or //e, and
+ProDOS uses it as a RAM disk. The //c and //c Plus take up to 1 MB more.
+With **a ThunderClock card**, ProDOS on the ][ and ][+ dates your files from your
+PC's clock. Add **a second Disk II card** for four 5.25-inch drives, or **a second
+Mockingboard** for more sound. In Settings, the cards are on the Slots tab, and
+the //c's memory is on the Machine tab.
+
+#### The printer: now in near letter quality
+
+The first ImageWriter II was strictly draft mode. This one is a full 3D model,
+lit like the rest of the desk scene, with a clear cover, a color ribbon
+cartridge, and lamps that match the print quality your program picks. Turn it
+with a drag, zoom in, and pan around while your pages print. If you like your
+themes flat, you get the fanfold paper by itself.
+
+<p align="center"><img src="Assets/printer-window.png" alt="The printer window in the Skeuomorphic theme: a lit 3D ImageWriter II with a clear cover, printing a Print Shop page in color that reads Casso, now with a better printer. A toolbar is above it, and a status bar and camera control are below." width="70%" /></p>
+
+#### Wizardry: you are in a maze of twisty little passages, all alike
+
+Wrong game, same problem. And your mage never learned DUMAPIC.
+
+Select a Wizardry disk in Casso Explorer, and everyone on it is listed in the
+preview, above a map of every maze level with a green dot on your party. No graph
+paper required.
+
+<p align="center"><img src="Assets/wizardry-1-35-party.png" alt="The Casso Explorer preview of a Wizardry I disk in the Dark theme. Five characters are listed with their stats and equipment, and Bart is dead. Below them, a map of maze level 1 has a green dot on Bart's party at 6 east, 6 north." width="633" /><br /><sub>Bart, dead on level 1, and the map to go find him</sub></p>
+
+Click Edit characters for the rest. Teach your mage that spell, raise a level,
+or rescue a party that has been lost since 1984. KADORTO brings back the dead.
+So does the Status menu, and it never fails. It works with all five Wizardry
+games. In Wizardry IV, you edit Werdna and the summoned monsters in each saved
+game.
+
+<table align="center" width="100%">
+<tr>
+  <td valign="top" width="50%" align="center"><img src="Assets/wizardry-1-35-editor.png" alt="The character editor on a Wizardry II disk. Bart, John Paul, Pious, Merla, and Dirty Dan are listed at the left. Merla, a level 3 elf mage, is selected, with boxes for attributes, status, hit points, age, and gold above the spells Merla knows: HALITO, MOGREF, KATINO, DILTO, and SOPIC." width="100%" /><br /><sub>Merla, a level 3 mage with 3 hit points</sub></td>
+  <td valign="top" width="50%" align="center"><img src="Assets/wizardry-1-35-spellbook.png" alt="Merla's spell book, headed Study up, test on Thursday. Mage and priest spells are listed by level with check boxes, and DUMAPIC, which reveals the party's location, is selected but not checked." width="100%" /><br /><sub>The spell book, and why Merla gets lost</sub></td>
+</tr>
+</table>
+
+Swapping disks is quicker too. Right-click a floppy drive in Casso, and the menu
+has an Insert command for the last disk you had in it, so going back and forth
+between the game disk and the scenario disk takes two clicks.
+
+#### Better copies of protected disks
+
+CassoLink captures and writes tricky disks more reliably: half tracks, extra-wide
+tracks, weak bits, and 13-sector disks. Casso also opens DOS 3.2 `.d13` images,
+and mounts 5.25-inch 2IMG images in its Disk II drives.
+
+#### Fixed: the Uthernet II on real hardware
+
+The CassoLink disk could fail to find a real Uthernet II and report that there was
+no serial card. If that happened to you, update Casso and make a new CassoLink
+disk. The wizard can now use DHCP, so you don't have to pick an IP address, and
+the 140K disk now boots from storage cards too.
+
+#### New defaults and shortcuts
+
+- Reset is now Ctrl+F12, and power cycle is Ctrl+Alt+P.
+- New setups start on the Apple //e Enhanced with a color monitor.
+- The drives hide until you point to them.
+- The ][+ has a Language Card, so ProDOS boots on it.
+
 <a id="v1-34"></a>
 ### [2026-12-11 · 1.34] We're off to see the wizard...
 
@@ -919,6 +992,13 @@ Casso checks for new releases and updates itself in place.
 
 # Rebuild with code analysis (warnings as errors)
 .\scripts\Build.ps1 -Configuration Release -RunCodeAnalysis
+```
+
+Each checkout has separate settings, so the walkthroughs in Casso Explorer and
+the debugger open again in a new one. To turn them off for every build:
+
+```powershell
+reg add HKCU\Software\Casso /v NoWalkthroughs /t REG_DWORD /d 1 /f
 ```
 
 ### Test

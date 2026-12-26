@@ -240,6 +240,13 @@ public:
         //  The order entries move into See more as the strip narrows: lowest
         //  first, the rightmost first among equals.
         int   overflowPriority = 0;
+
+        //  The button runs its command only with Ctrl down: Ctrl+click, or
+        //  Ctrl with a key that activates the focused entry. Without Ctrl,
+        //  `onWithoutCtrl` is called in place of the command. In the See more
+        //  menu the command is a plain row.
+        bool                   needsCtrl = false;
+        std::function<void()>  onWithoutCtrl;
     };
 
     DxuiToolbar  ();
@@ -616,6 +623,10 @@ private:
     int    GetButtonPadPx  () const { return m_compact ? m_scaler.ToPx (GetSpacingDp (Spacing::BtnPadX)) : (int) std::lround (m_scaler.ToPxf (m_buttonPadDip)); }
     int    GetLeadPadPx    (bool labeled) const { return (labeled && m_labeledLeadDip >= 0.0f) ? (int) std::lround (m_scaler.ToPxf (m_labeledLeadDip)) : GetButtonPadPx(); }
     void   RefreshMetrics  ();
+
+    //  Runs an entry's command, or calls onWithoutCtrl when Ctrl is needed
+    //  and up.
+    void   RunCommand      (Entry entry);
 
     //  Runtime state the strip keeps per entry.
     struct Slot

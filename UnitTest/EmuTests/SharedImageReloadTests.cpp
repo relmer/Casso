@@ -1,8 +1,14 @@
 #include "Pch.h"
 
 #include "../EhmTestHelper.h"
+#include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/Store/ExternalChangeActions.h"
 #include "Devices/Disk/Store/ExternalChangeMonitor.h"
+#include "GuestWriteFixtures.h"
+#include "Machines/Apple2/Common/Disk2NibbleEngine.h"
+#include "Machines/Apple2/Common/WozLoader.h"
+#include "OpenQuestionAnswer.h"
 #include "SharedImageRig.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -31,6 +37,67 @@ public:
     static constexpr int           kDrive     = SharedImageRig::kDrive;
     static constexpr const char *  kDirectory = SharedImageRig::kDirectory;
     static constexpr const char *  kImagePath = SharedImageRig::kImagePath;
+
+    static constexpr const char *  kWozPath   = "C:\\work\\Loader.woz";
+
+
+
+    //  A changed file is reloaded while the guest is writing at `quarterTrack`.
+    //  The reloaded disk must match the file.
+    static void ReloadDuringAWrite (int quarterTrack, bool isFlux)
+    {
+        SharedImageRig     rig;
+        DiskImage          fromFile;
+        Disk2NibbleEngine  engine;
+        DiskImage *        image  = nullptr;
+
+
+
+        rig.files[kWozPath] = GuestWriteFixtures::MakeFluxAndHalfTrackWoz (0xFF);
+        rig.Stamp (kWozPath);
+        AssertSucceeded (rig.store.Mount (kSlot, kDrive, kWozPath));
+
+        rig.store.SetBayChangeSink ([&] (int baySlot, int bayDrive, BayChange)
+        {
+            engine.SetDiskImage (rig.store.GetImage (baySlot, bayDrive));
+        });
+
+        rig.files[kWozPath] = GuestWriteFixtures::MakeFluxAndHalfTrackWoz (0xAA);
+        rig.Stamp (kWozPath);
+        rig.FireAndSettle (kWozPath);
+        Assert::AreEqual ((size_t) 1, rig.questions.size(), L"the change is a question");
+
+        GuestWriteFixtures::StartWrite (engine, *rig.store.GetImage (kSlot, kDrive), quarterTrack);
+        Assert::AreEqual (isFlux, engine.IsOnFluxTrack());
+
+        OpenQuestionAnswer::Give (rig.store, kSlot, kDrive, ChangeAction::ReloadInPlace);
+        engine.SetWriteMode (false);
+
+        image = rig.store.GetImage (kSlot, kDrive);
+        AssertSucceeded (WozLoader::Load (rig.files[kWozPath], fromFile));
+
+        Assert::IsTrue   (image->GetSourceBytes() == rig.files[kWozPath], L"the new contents are in the drive");
+        Assert::IsFalse  (image->IsDirty(), L"the reloaded disk has nothing to save");
+        Assert::IsTrue   (fromFile.HasFluxTracks());
+
+        GuestWriteFixtures::AssertSameTracks (fromFile, *image);
+    }
+
+
+
+    TEST_METHOD (AReloadDuringAFluxWrite_LeavesTheNewDiskAlone)
+    {
+        ReloadDuringAWrite (GuestWriteFixtures::kWozFluxQt, true);
+    }
+
+
+
+    TEST_METHOD (AReloadDuringAHalfTrackWrite_LeavesTheNewDiskAlone)
+    {
+        ReloadDuringAWrite (GuestWriteFixtures::kWozHalfQt, false);
+    }
+
+
 
     //  The other half. A write that DID say what it was for keeps the sentence
     //  that makes the feature worth having.
@@ -315,6 +382,7 @@ public:
 
         rig.WriteImage (kImagePath, 0x22);
         rig.FireAndSettle (kImagePath, ExternalChangeIntent::ReloadInPlace);
+        rig.store.GetChangeMonitor().ApplyPendingReload();
 
         Assert::IsTrue (rig.store.GetSharedState (kSlot, kDrive)->GetPending().seen,
                         L"the change that arrived mid-apply is still there");

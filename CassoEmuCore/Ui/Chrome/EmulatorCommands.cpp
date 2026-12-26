@@ -1043,7 +1043,7 @@ void EmulatorCommands::RebuildActionTips()
 
     if (power != nullptr)
     {
-        power->tip = L"Power-cycle the " + machine;
+        power->tip = L"Power-cycle the " + machine + L" (Ctrl+click)";
     }
 }
 
@@ -1832,7 +1832,8 @@ std::vector<DxuiToolbar::Entry> EmulatorCommands::MakeEntries (std::span<const T
 //  EmulatorCommands::BuildToolbar
 //
 //  The actions. The printer entry follows card presence: no card, no
-//  printer button.
+//  printer button. The power button needs Ctrl, since one click would discard
+//  the machine's memory and history, and its tip is the hint without Ctrl.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1853,6 +1854,11 @@ void EmulatorCommands::BuildToolbar (DxuiToolbar & toolbar, PrinterStatusLed & l
         if (e.command != nullptr && e.command->id == IDM_PRINTER_PREVIEW)
         {
             e.decoration = led.MakeDecoration();
+        }
+        else if (e.command != nullptr && e.command->id == IDM_MACHINE_POWERCYCLE)
+        {
+            e.needsCtrl     = true;
+            e.onWithoutCtrl = [this, command = e.command] () { if (m_onHint) { m_onHint (command->tip); } };
         }
     }
 

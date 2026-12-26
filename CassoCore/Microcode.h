@@ -111,6 +111,17 @@ public:
         BreakCmos,              // BRK (clears decimal flag on entry)
     };
 
+    // What an instruction does at its effective address. NoAccess is every
+    // instruction that has no memory operand there: the implied, immediate,
+    // branch and jump forms.
+    enum class TargetAccess : Byte
+    {
+        NoAccess,
+        Read,
+        Write,
+        ReadModifyWrite,
+    };
+
     enum Group
     {
         Group00 = 0b00,
@@ -149,6 +160,10 @@ public:
     GlobalAddressingMode::AddressingMode   globalAddressingMode;
     Byte                                   baseCycles;
 
+    // Computed from the operation and the addressing mode by
+    // Cpu::SetTargetAccess once the table is complete.
+    TargetAccess                           targetAccess = TargetAccess::NoAccess;
+
     // Legal to execute and disassemble, but hidden from the assembler's opcode
     // table. Used for the 65C02 reserved/undefined-opcode NOP fill: those slots
     // really do execute as NOPs on the CMOS part (and must, for conformance), but
@@ -156,10 +171,11 @@ public:
     // filler entries must not shadow it. Defaults false; set only by the fill.
     bool                                   assemblerHidden = false;
 
-    // Overrides StepOne's operation-based rule about the indexed page-crossing
-    // cycle, for the one family where the two cores disagree at the same opcode.
+    // Overrides the rule about the indexed page-crossing cycle in
+    // Cpu::IndexAddress, for the one family where the two cores disagree at the
+    // same opcode.
     //
-    // StepOne decides by OPERATION: a read pays the extra cycle only when the
+    // The rule goes by TargetAccess: a read pays the extra cycle only when the
     // page actually crosses, while a store or a read-modify-write pays it every
     // time, so its cost is baked into baseCycles instead. That is right for the
     // NMOS part, where ASL/LSR/ROL/ROR in abs,X always spend seven cycles. The

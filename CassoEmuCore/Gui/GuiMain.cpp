@@ -230,9 +230,9 @@ static void ShowCommandLineDialog (HINSTANCE hInstance, const CommandLineOptions
 //
 //  Whether the shell resumes the machine's automatic state at startup, by the
 //  rule EmulatorShell::ResumeAutoState applies. That machine starts with the
-//  disks in its state, so it skips the boot-disk picker. A state saved
-//  before states stored the machine's cards is deleted here, so the machine
-//  starts cold and the picker appears.
+//  disks in its state, so it skips the boot-disk picker. A state in a format
+//  older than the oldest that loads is deleted here, so the machine starts cold
+//  and the picker appears.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

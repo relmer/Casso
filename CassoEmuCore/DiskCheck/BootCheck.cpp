@@ -504,8 +504,12 @@ HRESULT BootCheck::Run (const std::vector<Byte> & image, DiskFormat format, cons
         attempts.back().built = built;
     }
 
+    //  Each machine's disks move to the thread that boots it, and back here
+    //  once it is done, for the teardown.
     for (size_t at = 0; at < attempts.size(); at++)
     {
+        attempts[at].built.host->ReleaseDiskOwnership();
+
         threads.emplace_back ([&attempts, &image, &limits, format, at] ()
         {
             Attempt  & attempt = attempts[at];
@@ -516,6 +520,8 @@ HRESULT BootCheck::Run (const std::vector<Byte> & image, DiskFormat format, cons
                 SetThreadPriority (GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
             }
 
+            attempt.built.host->ClaimDiskOwnership();
+
             attempt.hrProbe = BootProbe::Probe (*attempt.built.host, *attempt.built.builder, image, format, limits, attempt.report, &attempt.stop);
             isLast          = SUCCEEDED (attempt.hrProbe) && IsFinal (attempt.report.verdict);
 
@@ -523,12 +529,19 @@ HRESULT BootCheck::Run (const std::vector<Byte> & image, DiskFormat format, cons
             {
                 attempts[after].stop = true;
             }
+
+            attempt.built.host->ReleaseDiskOwnership();
         });
     }
 
     for (std::thread & thread : threads)
     {
         thread.join();
+    }
+
+    for (Attempt & attempt : attempts)
+    {
+        attempt.built.host->ClaimDiskOwnership();
     }
 
     for (Attempt & attempt : attempts)

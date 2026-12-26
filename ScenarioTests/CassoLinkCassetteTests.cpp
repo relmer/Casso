@@ -7,6 +7,7 @@
 #include "Machines/Apple2/Common/Denibblizer.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
+#include "MachineLoan.h"
 #include "MachineTime.h"
 #include "TestMachine.h"
 #include "CassoLink/CassetteLinkRig.h"
@@ -67,6 +68,8 @@ public:
 
         HRESULT  OpenCassette (const std::wstring &, const std::wstring &, std::unique_ptr<IByteStream> & outStream) override
         {
+            MachineLoan::ClaimForThisThread (m_machine);
+
             m_audio   = std::make_shared<EmulatedCassetteAudio> (m_machine);
             outStream = std::make_unique<DualCassetteByteStream> (m_audio);
             return S_OK;
@@ -238,6 +241,7 @@ public:
         InMemoryCassoLinkFolder            folder;
         FakeDiskFileIo                     fileIo;
         SessionSink                        sink;
+        std::optional<MachineLoan>         loan;
         std::unique_ptr<CassoLinkSession>  session;
         std::shared_ptr<LinkOperation>     read;
 
@@ -247,6 +251,7 @@ public:
         Assert::IsTrue (std::any_of (rig.disk.begin(), rig.disk.end(), [] (Byte b) { return b != 0; }), L"the disk has data");
         AssertSucceeded (rig.machine.GetDiskStore().MountFromBytes (CassetteLinkRig::kDiskSlot, 0, "", DiskFormat::Dsk, rig.disk));
 
+        loan.emplace (rig.machine);
         session = std::make_unique<CassoLinkSession> (factory, folder, fileIo, sink);
         AssertSucceeded (session->Start (MakeCassetteSettings()));
 
@@ -271,6 +276,7 @@ public:
         InMemoryCassoLinkFolder            folder;
         FakeDiskFileIo                     fileIo;
         SessionSink                        sink;
+        std::optional<MachineLoan>         loan;
         std::unique_ptr<CassoLinkSession>  session;
         std::shared_ptr<LinkOperation>     bootstrap;
         std::vector<double>                halves;
@@ -282,6 +288,7 @@ public:
         rig.Type ("CALL -151\r");
         rig.Type (command);
 
+        loan.emplace (rig.machine);
         session = std::make_unique<CassoLinkSession> (factory, folder, fileIo, sink);
         AssertSucceeded (session->StartWithBootstrap (MakeCassetteSettings(), bootstrap));
 

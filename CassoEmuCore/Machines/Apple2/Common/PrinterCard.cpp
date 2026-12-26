@@ -67,16 +67,27 @@ unique_ptr<MemoryDevice> PrinterCard::Create (const DeviceConfig & config, Memor
 //
 //  Every offset in the window reads as status (tolerant decode -- some
 //  drivers read the latch address for status, others read +$1 or beyond).
-//  No guest-observable state machine exists; the value is purely a function
-//  of ring headroom.
+//  The value depends on the ring's free space, which the host changes, so a
+//  status that differs from the last one read is journaled.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 Byte PrinterCard::Read (Word address)
 {
+    Byte  status = ReadStatus();
+
+
+
     (void) address;
 
-    return ReadStatus();
+    if (status != m_readStatus && m_inputJournal != nullptr && !IsBehindLive())
+    {
+        m_inputJournal->RecordObserved (m_inputJournal->GetCycle(), InputKind::PrinterStatus, status, (uint16_t) m_slot, 0);
+    }
+
+    m_readStatus = status;
+
+    return status;
 }
 
 
@@ -99,24 +110,25 @@ Byte PrinterCard::Read (Word address)
 
 void PrinterCard::Write (Word address, Byte value)
 {
-    Word   offset = (Word) (address - m_ioStart);
-    bool   pushed = false;
+    Word   offset     = (Word) (address - m_ioStart);
+    bool   isAttached = IsBehindLive() ? m_isAttached : m_ring != nullptr;
+    bool   pushed     = false;
 
 
 
-    if (offset != kDataOffset || m_ring == nullptr)
+    if (offset != kDataOffset || !isAttached)
     {
         return;
     }
 
     m_everTouched = true;
 
-    if (m_isMuted)
+    if (m_isMuted || m_ring == nullptr)
     {
         return;
     }
 
-    pushed        = m_ring->TryPush (value);
+    pushed = m_ring->TryPush (value);
     IGNORE_RETURN_VALUE (pushed, false);
     WriteTextCopy (value);
 }
@@ -212,7 +224,8 @@ void PrinterCard::Reset()
 //
 //  Ready while the ring has comfortable headroom; busy within the high-water
 //  margin so a handshake-honoring guest waits instead of overflowing, and
-//  busy with no printer attached.
+//  busy with no printer attached. Behind live, the status read there, which
+//  ApplyInput or LoadState stored.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -222,7 +235,58 @@ Byte PrinterCard::ReadStatus() const
 
 
 
+    if (IsBehindLive())
+    {
+        return m_readStatus;
+    }
+
     return ready ? kStatusReady : kStatusBusy;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ApplyInput
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PrinterCard::ApplyInput (const InputRecord & record)
+{
+    bool  isApplied = record.kind == InputKind::PrinterStatus && record.detail == m_slot;
+
+
+
+    if (isApplied)
+    {
+        m_readStatus = record.value;
+    }
+
+    return isApplied;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UseCurrentAttachment
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PrinterCard::UseCurrentAttachment()
+{
+    bool  isAttached = m_ring != nullptr;
+    bool  isChanged  = isAttached != m_isAttached;
+
+
+
+    m_isAttached = isAttached;
+
+    return isChanged;
 }
 
 
@@ -272,6 +336,8 @@ HRESULT PrinterCard::SaveState (StateWriter & writer) const
     writer.BeginSection (kStateTag, kStateVersion);
 
     writer.WriteBool (m_everTouched);
+    writer.WriteBool (m_isAttached);
+    writer.WriteByte (m_readStatus);
 
     return writer.EndSection();
 }
@@ -288,8 +354,9 @@ HRESULT PrinterCard::SaveState (StateWriter & writer) const
 
 HRESULT PrinterCard::LoadState (StateReader & reader)
 {
-    HRESULT   hr      = S_OK;
-    uint16_t  version = 0;
+    constexpr uint16_t  kFirstWithStatus = 2;
+    HRESULT             hr               = S_OK;
+    uint16_t            version          = 0;
 
 
 
@@ -297,6 +364,12 @@ HRESULT PrinterCard::LoadState (StateReader & reader)
     CHR (hr);
 
     reader.ReadBool (m_everTouched);
+
+    if (version >= kFirstWithStatus)
+    {
+        reader.ReadBool (m_isAttached);
+        reader.ReadByte (m_readStatus);
+    }
 
     hr = reader.EndSection();
     CHR (hr);

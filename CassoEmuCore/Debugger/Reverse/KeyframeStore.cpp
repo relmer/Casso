@@ -1017,6 +1017,12 @@ HRESULT KeyframeStore::ReloadLatestWhole()
     m_arena.RecountNewestGroup();
 
 Error:
+    //  A keyframe can't be a difference from a snapshot that wasn't unpacked.
+    if (FAILED (hr))
+    {
+        EndGroup();
+    }
+
     return hr;
 }
 

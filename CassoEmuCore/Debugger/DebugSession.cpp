@@ -1820,6 +1820,10 @@ void DebugSession::TakeView (DebugSessionView & out)
     out.fileSystem       = m_parts->hostFiles.GetFileSystem();
     out.currentDirectory = m_parts->hostFiles.GetCurrentDirectory();
     out.nextId           = m_parts->nextId;
+    out.videoBreak       = m_parts->stops.GetBeamBreaks().GetVideoBreak();
+    out.beamBreak        = m_parts->stops.GetBeamBreaks().GetBeamBreak();
+    out.isUnwrittenBreak = m_parts->stops.HasUnwrittenBreak();
+    out.isUnstableBreak  = m_parts->stops.HasUnstableBreak();
 
     m_parts->callRecords.TakeView (out);
 
@@ -1865,6 +1869,20 @@ void DebugSession::InstallView (const DebugSessionView & view)
     {
         isAdopted = m_parts->watchpoints.TryAdopt (entry);
         IGNORE_RETURN_VALUE (isAdopted, false);
+    }
+
+    m_parts->stops.ClearBreaks();
+    m_parts->stops.SetUnwrittenBreak (view.isUnwrittenBreak);
+    m_parts->stops.SetUnstableBreak  (view.isUnstableBreak);
+
+    if (view.videoBreak.has_value())
+    {
+        m_parts->stops.GetBeamBreaks().SetVideoBreak (view.videoBreak->first, view.videoBreak->second);
+    }
+
+    if (view.beamBreak.has_value())
+    {
+        m_parts->stops.GetBeamBreaks().SetBeamBreak (*view.beamBreak, 1, false);
     }
 
     m_parts->watches          = view.watches;

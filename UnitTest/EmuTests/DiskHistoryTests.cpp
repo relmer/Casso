@@ -4,6 +4,10 @@
 #include "Debugger/Reverse/InputJournal.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
 #include "HResultAssert.h"
+#include "Shell/CpuManager.h"
+#include "Shell/DeploySave.h"
+#include "Shell/DriveStatusPublisher.h"
+#include "resource.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -13,6 +17,9 @@ static constexpr uint64_t  s_kDiskAfterCycles   = 30000;
 static constexpr uint64_t  s_kPastSpindown      = Disk2CardSequencer::kMotorSpindownCycles + 100000;
 static constexpr size_t    s_kNibPattern        = 29;
 static constexpr Byte      s_kHighBit           = 0x80;
+static constexpr DWORD     s_kDeployWaitMs      = 5000;
+static constexpr DWORD     s_kShortDeployWaitMs = 50;
+static constexpr int       s_kDeployPollMs      = 5;
 
 
 
@@ -64,6 +71,51 @@ public:
         Assert::IsFalse (controller.GetSpan().IsInHistory(), L"the machine is live");
         Assert::AreEqual<size_t> (1, log.count, L"the motor stopped and the file was written");
         Assert::IsFalse (machine.GetDiskStore().GetImage (6, 0)->IsDirty(), L"nothing is left unwritten");
+    }
+
+
+    //  A step back out and a reverse continue search history for where they
+    //  stop. The guest's writes are saved before the machine goes behind live.
+    TEST_METHOD (ASearchBackThroughHistorySavesTheDiskFirst)
+    {
+        struct NeverStops : public IReverseStopTest
+        {
+            bool  ShouldStopBefore (MachineHost &, Word) override { return false; }
+            bool  TakePendingStop  () override                    { return false; }
+        };
+
+        for (bool isStepOut : { true, false })
+        {
+            TestMachine        machine    ("Apple2e");
+            ReverseController  controller (machine);
+            FlushLog           log;
+            NeverStops         stopTest;
+            ReverseResult      result;
+            HRESULT            hr         = S_OK;
+            std::vector<Byte>  newest;
+
+
+
+            PrepareRigLoop (machine, log);
+
+            hr = controller.Start (MakeSettings());
+            AssertSucceeded (hr, L"Start");
+
+            machine.GetRunner().RunCycles (s_kDiskAfterCycles);
+
+            hr = machine.GetDiskStore().GetImage (6, 0)->Serialize (newest);
+            AssertSucceeded (hr, L"Serialize at the live position");
+
+            Assert::IsTrue (machine.GetDiskStore().GetImage (6, 0)->IsDirty(), L"the guest wrote to the disk");
+            Assert::AreEqual<size_t> (0, log.count, L"and nothing was saved");
+
+            hr = isStepOut ? controller.GetStepper().StepBackOut (result) : controller.GetSeeker().ReverseContinue (stopTest, result);
+            AssertSucceeded (hr, L"the search");
+
+            Assert::IsTrue (controller.GetSpan().IsInHistory(), L"the machine is behind live");
+            Assert::AreEqual<size_t> (1, log.count, L"one save");
+            Assert::IsTrue (newest == log.last, L"of the disk as it was at live");
+        }
     }
 
 
@@ -142,7 +194,7 @@ public:
         hr = machine.GetDiskStore().GetFlusher().FlushAllUnlessHeld();
         AssertSucceeded (hr, L"FlushAllUnlessHeld at live");
 
-        Assert::AreEqual<size_t> (2, log.count, L"one write before the machine went back, and one at live");
+        Assert::AreEqual<size_t> (1, log.count, L"one write, before the machine went back");
         Assert::IsTrue (atLive == log.last, L"with the disk as it stood at the live position");
     }
 
@@ -241,6 +293,7 @@ public:
         size_t             liveCount  = 0;
         size_t             keyframe   = 0;
         bool               isSaved    = false;
+        bool               isUnsaved  = false;
         bool               isFound    = false;
 
 
@@ -266,21 +319,30 @@ public:
         liveCount = log.count;
         isSaved   = !machine.GetDiskStore().GetImage (6, 0)->IsDirty();
 
+        //  Live is an instruction later, so the seek below replays rather than
+        //  loading the keyframe at live.
+        machine.GetRunner().StepOne();
+
         hr = controller.GetSeeker().SeekToPosition (controller.GetSeeker().GetOldestPosition(), result);
         AssertSucceeded (hr, L"SeekToPosition back to the start");
 
-        hr = controller.GetSeeker().SeekToPosition (liveEnd, result);
+        hr = controller.GetSeeker().SeekToPosition (liveEnd - 1, result);
         AssertSucceeded (hr, L"SeekToPosition forward past the reset");
+
+        isUnsaved = machine.GetDiskStore().GetImage (6, 0)->IsDirty();
+
+        hr = controller.GetSeeker().SeekToPosition (liveEnd, result);
+        AssertSucceeded (hr, L"SeekToPosition to the live end");
 
         isFound = controller.GetKeyframes().GetArena().TryFindByPosition (liveEnd, keyframe);
 
-        Assert::IsTrue             (isFound && controller.GetKeyframes().GetArena().GetInfo (keyframe).position < resetAt, L"the replay to the live end starts before the reset");
+        Assert::IsTrue             (isFound && controller.GetKeyframes().GetArena().GetInfo (keyframe).position < resetAt, L"the replay starts before the reset");
         Assert::AreEqual<size_t>   (1, liveCount, L"the live reset wrote once, through the store");
         Assert::IsTrue             (isSaved, L"and the live disk has nothing left unsaved");
         Assert::AreEqual<size_t>   (liveCount, log.count, L"the replayed reset wrote nothing through the store");
-        Assert::IsTrue             (machine.GetDiskStore().GetImage (6, 0)->IsDirty(), L"nor around it: the replayed writes are still unsaved");
+        Assert::IsTrue             (isUnsaved, L"nor around it: the replayed writes are unsaved behind live");
         Assert::IsTrue             (result.outcome == ReverseOutcome::Moved, L"the replay matched every keyframe");
-        Assert::AreEqual<uint64_t> (liveEnd, machine.GetRunner().GetPosition(), L"back at the live end");
+        Assert::AreEqual<uint64_t> (liveEnd, machine.GetRunner().GetPosition(), L"past the reset");
         Assert::AreEqual<uint64_t> (checksum, ReverseSessionRig::Checksum (machine), L"with the whole machine as it was there");
     }
 
@@ -323,9 +385,10 @@ public:
     }
 
 
-    //  The file is written with the disk as it stands at the current position,
-    //  even when that is behind a later flush.
-    TEST_METHOD (CommitWritesTheDiskAtTheCurrentPosition)
+    //  Behind live the file has later writes than the disk, so a commit fails
+    //  and writes nothing. Once the history after that point is dropped, the
+    //  disk goes to a new file.
+    TEST_METHOD (ACommitBehindLive_WritesNothing)
     {
         TestMachine        machine    ("Apple2e");
         ReverseController  controller (machine);
@@ -365,9 +428,16 @@ public:
         AssertSucceeded (hr, L"SeekToPosition to the start");
 
         hr = machine.GetDiskStore().GetFlusher().FlushAll();
-        AssertSucceeded (hr, L"FlushAll at the start");
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_BUSY), hr, L"FlushAll at the start");
+        Assert::AreEqual<size_t> (1, log.count, L"behind live the commit wrote nothing");
 
-        Assert::AreEqual<size_t> (2, log.count, L"the file was ahead of the machine, so the commit wrote again");
+        hr = controller.GetSeeker().OnMachineChanged();
+        AssertSucceeded (hr, L"OnMachineChanged");
+
+        hr = machine.GetDiskStore().GetFlusher().FlushAll();
+        AssertSucceeded (hr, L"FlushAll with the later history dropped");
+
+        Assert::AreEqual<size_t> (2, log.count, L"the commit wrote again");
         Assert::IsTrue (atStart == log.last, L"the disk as it stood at the start, in one write");
     }
 
@@ -429,6 +499,201 @@ public:
     }
 
 
+    //  A protect saves the disk live, and its replay sets the flag alone.
+    TEST_METHOD (ReplayingADriveWriteProtectSavesNothing)
+    {
+        TestMachine        machine    ("Apple2e");
+        ReverseController  controller (machine);
+        FlushLog           log;
+        ReverseResult      result;
+        HRESULT            hr         = S_OK;
+        uint64_t           before     = 0;
+        uint64_t           liveEnd    = 0;
+        size_t             liveCount  = 0;
+
+
+
+        PrepareRigLoop (machine, log);
+
+        hr = controller.Start (MakeSettings());
+        AssertSucceeded (hr, L"Start");
+
+        machine.GetRunner().RunCycles (s_kDiskWarmupCycles);
+
+        before = machine.GetRunner().GetPosition();
+        machine.GetRunner().StepOne();
+
+        hr = ProtectDrive (machine);
+        AssertSucceeded (hr, L"ProtectDrive");
+
+        machine.GetRunner().RunCycles (s_kDiskAfterCycles);
+
+        liveEnd   = machine.GetRunner().GetPosition();
+        liveCount = log.count;
+
+        hr = controller.GetSeeker().SeekToPosition (before, result);
+        AssertSucceeded (hr, L"SeekToPosition before the protect");
+
+        hr = controller.GetSeeker().SeekToPosition (liveEnd, result);
+        AssertSucceeded (hr, L"SeekToPosition past the protect");
+
+        Assert::IsTrue             (result.outcome == ReverseOutcome::Moved, L"the replay matched every keyframe");
+        Assert::AreEqual<size_t>   (liveCount, log.count, L"the replay saved nothing");
+        Assert::IsTrue             (machine.GetDiskStore().GetImage (6, 0)->IsUserWriteProtected(), L"and the drive is protected at the live end");
+    }
+
+
+    //  After a protect whose save fails, the drive is unprotected, and the
+    //  boundary keyframe at its position has the drive that way, so the
+    //  replay matches it.
+    TEST_METHOD (ADeclinedProtectReplaysAsAnUnprotectedDrive)
+    {
+        TestMachine        machine    ("Apple2e");
+        ReverseController  controller (machine);
+        FlushLog           log;
+        ReverseResult      result;
+        HRESULT            hr         = S_OK;
+        uint64_t           before     = 0;
+        uint64_t           liveEnd    = 0;
+
+
+
+        PrepareRigLoop (machine, log);
+
+        machine.GetDiskStore().SetFlushSink ([] (const std::string &, const std::vector<Byte> &) { return HRESULT_FROM_WIN32 (ERROR_DISK_FULL); });
+
+        hr = controller.Start (MakeSettings());
+        AssertSucceeded (hr, L"Start");
+
+        machine.GetRunner().RunCycles (s_kDiskWarmupCycles);
+
+        before = machine.GetRunner().GetPosition();
+        machine.GetRunner().StepOne();
+
+        machine.GetDiskStore().GetImage (6, 0)->WriteBit (0, 0, (uint8_t) (machine.GetDiskStore().GetImage (6, 0)->ReadBit (0, 0) ^ 1));
+
+        hr = ProtectDrive (machine);
+        AssertFailed (hr, L"the protect's save fails");
+
+        machine.GetRunner().RunCycles (s_kDiskAfterCycles);
+
+        liveEnd = machine.GetRunner().GetPosition();
+
+        hr = controller.GetSeeker().SeekToPosition (before, result);
+        AssertSucceeded (hr, L"SeekToPosition before the protect");
+
+        hr = controller.GetSeeker().SeekToPosition (liveEnd, result);
+        AssertSucceeded (hr, L"SeekToPosition past the protect");
+
+        Assert::IsTrue  (result.outcome == ReverseOutcome::Moved, L"the replay matched every keyframe");
+        Assert::IsFalse (machine.GetDiskStore().GetImage (6, 0)->IsUserWriteProtected(), L"and the drive is unprotected at the live end");
+    }
+
+
+    //  A reset over a dirty disk saves it and reads its file back, with the
+    //  reads and saves on one file. A seek to the oldest position and back
+    //  across the reset ends at the live machine.
+    TEST_METHOD (SeekingAcrossAResetOfADirtyDiskGivesTheLiveMachine)
+    {
+        TestMachine        machine      ("Apple2e");
+        ReverseController  controller   (machine);
+        FlushLog           log;
+        ReverseResult      result;
+        std::vector<Byte>  file;
+        HRESULT            hr           = S_OK;
+        uint64_t           liveEnd      = 0;
+        uint64_t           liveChecksum = 0;
+        DiskImage        * image        = nullptr;
+
+
+
+        PrepareRigLoop (machine, log);
+
+        AssertSucceeded (ReadPatternImage (std::string(), file), L"ReadPatternImage");
+
+        machine.GetDiskStore().SetImageReader ([&file] (const std::string &, std::vector<Byte> & bytes) { bytes = file; return S_OK; });
+        machine.GetDiskStore().SetFlushSink   ([&file, &log] (const std::string &, const std::vector<Byte> & bytes)
+        {
+            file = bytes;
+            log.count++;
+            return S_OK;
+        });
+
+        hr = controller.Start (MakeSettings());
+        AssertSucceeded (hr, L"Start");
+
+        machine.GetRunner().RunCycles (s_kDiskWarmupCycles);
+
+        image = machine.GetDiskStore().GetImage (6, 0);
+        image->WriteBit (0, 0, (uint8_t) (image->ReadBit (0, 0) ^ 1));
+
+        machine.GetRunner().StepOne();
+        Reset (machine);
+
+        Assert::IsFalse (machine.GetDiskStore().GetImage (6, 0)->IsDirty(), L"the reset saved the disk");
+
+        machine.GetRunner().RunCycles (s_kDiskAfterCycles);
+
+        liveEnd      = machine.GetRunner().GetPosition();
+        liveChecksum = ReverseSessionRig::Checksum (machine);
+
+        hr = controller.GetSeeker().SeekToPosition (controller.GetSeeker().GetOldestPosition(), result);
+        AssertSucceeded (hr, L"SeekToPosition back to the start");
+
+        hr = controller.GetSeeker().SeekToPosition (liveEnd, result);
+        AssertSucceeded (hr, L"SeekToPosition forward across the reset");
+
+        Assert::IsTrue             (result.outcome == ReverseOutcome::Moved, L"the replay matched every keyframe");
+        Assert::AreEqual<uint64_t> (liveChecksum, ReverseSessionRig::Checksum (machine), L"the whole machine as it was at the live end");
+    }
+
+
+    //  A seek moves the disk without a bay change notice, and the next publish
+    //  has the bay as the seek left it.
+    TEST_METHOD (SeekingAcrossAnEjectRepublishesTheEmptyBay)
+    {
+        TestMachine           machine    ("Apple2e");
+        ReverseController     controller (machine);
+        DriveStatusPublisher  publisher;
+        FlushLog              log;
+        ReverseResult         result;
+        HRESULT               hr         = S_OK;
+        uint64_t              before     = 0;
+        uint64_t              liveEnd    = 0;
+
+
+
+        PrepareRigLoop (machine, log);
+
+        hr = controller.Start (MakeSettings());
+        AssertSucceeded (hr, L"Start");
+
+        machine.GetRunner().RunCycles (s_kDiskWarmupCycles);
+        before = machine.GetRunner().GetPosition();
+
+        machine.GetRunner().StepOne();
+        Eject (machine);
+        machine.GetRunner().RunCycles (s_kDiskAfterCycles);
+        liveEnd = machine.GetRunner().GetPosition();
+
+        (void) publisher.Publish (machine.GetDiskStore(), machine.GetRefs().diskController, true);
+        Assert::IsFalse (publisher.Take()->GetBay (6, 0).isMounted, L"at the live end the bay is empty");
+
+        hr = controller.GetSeeker().SeekToPosition (before, result);
+        AssertSucceeded (hr, L"SeekToPosition before the eject");
+
+        Assert::IsTrue (publisher.Publish (machine.GetDiskStore(), machine.GetRefs().diskController, true) == DriveStatusChange::Bays,
+                        L"seeking back is a bay change");
+        Assert::IsTrue (publisher.Take()->GetBay (6, 0).isMounted, L"and the disk is back in the published bay");
+
+        hr = controller.GetSeeker().SeekToPosition (liveEnd, result);
+        AssertSucceeded (hr, L"SeekToPosition past the eject");
+
+        Assert::IsTrue (publisher.Publish (machine.GetDiskStore(), machine.GetRefs().diskController, true) == DriveStatusChange::Bays,
+                        L"seeking forward is a bay change");
+        Assert::IsFalse (publisher.Take()->GetBay (6, 0).isMounted, L"and the published bay is empty again");
+    }
+
     //  A mount replays from memory, never from the file: going forward across
     //  it gives the disk the machine had, with the writes made after it.
     TEST_METHOD (SeekingForwardAcrossAMountPutsTheSameDiskIn)
@@ -460,7 +725,7 @@ public:
 
         machine.GetRunner().StepOne();
 
-        Mount (machine, "second.nib");
+        Mount (machine, "C:\\work\\second.nib");
 
         machine.GetRunner().RunCycles (s_kDiskWarmupCycles);
 
@@ -468,6 +733,7 @@ public:
 
         liveEnd   = machine.GetRunner().GetPosition();
         checksum  = ReverseSessionRig::Checksum (machine);
+
         hr = controller.GetSeeker().SeekToPosition (empty, result);
         AssertSucceeded (hr, L"SeekToPosition to the empty drive");
 
@@ -481,7 +747,7 @@ public:
         Assert::IsTrue             (result.outcome == ReverseOutcome::Moved, L"the replay matched every keyframe");
         Assert::AreEqual<uint64_t> (liveEnd, machine.GetRunner().GetPosition(), L"back at the live end");
         Assert::IsTrue             (machine.GetDiskStore().IsMounted (6, 0), L"the replay mounted the disk again");
-        Assert::AreEqual<std::string> ("second.nib", machine.GetDiskStore().GetSourcePath (6, 0));
+        Assert::AreEqual<std::string> ("C:\\work\\second.nib", machine.GetDiskStore().GetSourcePath (6, 0));
         Assert::AreEqual<uint64_t> (checksum, ReverseSessionRig::Checksum (machine), L"with what it held at the live end");
         Assert::AreEqual<size_t>   (liveCount, log.count, L"and nothing was written to a file");
     }
@@ -489,7 +755,8 @@ public:
 
     //  A step from the past marks the disk store as replaying until the
     //  machine is live again. Quitting there stops recording first, and the
-    //  last flush on the way out must still write the disk.
+    //  last flush on the way out writes the disk as it is there, after the
+    //  save on the way into history.
     TEST_METHOD (QuittingAfterAStepFromThePastWritesTheDisk)
     {
         TestMachine        machine    ("Apple2e");
@@ -573,7 +840,7 @@ public:
         Assert::AreEqual<size_t> (count + 1, log.count, L"the switch wrote the disk");
         Assert::IsTrue (held == log.last, L"as it stood where recording stopped");
 
-        hr = machine.GetDiskStore().Mount (ReverseSessionRig::kDiskSlot, ReverseSessionRig::kDiskDrive, "history.nib");
+        hr = machine.GetDiskStore().Mount (ReverseSessionRig::kDiskSlot, ReverseSessionRig::kDiskDrive, "C:\\work\\history.nib");
         AssertSucceeded (hr, L"Mount, as the switch mounts the disk again");
 
         hr = machine.GetDiskStore().GetImage (6, 0)->Serialize (remounted);
@@ -703,7 +970,7 @@ public:
 
         isRewritten = true;
 
-        store.GetChangeMonitor().NoteExternalChange ("history.nib", ExternalChangeIntent::ReloadInPlace);
+        store.GetChangeMonitor().NoteExternalChange ("C:\\work\\history.nib", ExternalChangeIntent::ReloadInPlace);
 
         now += MountedImageState::kQuietPeriodMs;
 
@@ -790,7 +1057,7 @@ public:
 
         isRewritten = true;
 
-        store.GetChangeMonitor().NoteExternalChange ("history.nib", ExternalChangeIntent::ReloadInPlace);
+        store.GetChangeMonitor().NoteExternalChange ("C:\\work\\history.nib", ExternalChangeIntent::ReloadInPlace);
 
         now += MountedImageState::kQuietPeriodMs;
 
@@ -827,7 +1094,336 @@ public:
     }
 
 
+    //  An update installed behind live returns to the live end first, so the
+    //  deploy flush saves the disk the live run left.
+    TEST_METHOD (ADeployBehindLiveSavesTheLiveEndsDisk)
+    {
+        TestMachine        machine    ("Apple2e");
+        ReverseController  controller (machine);
+        FlushLog           log;
+        CpuManager         cpu;
+        DeploySave         deploy;
+        DeployFlushResult  result;
+        std::atomic<int>   goLives    = 0;
+        std::vector<Byte>  atLive;
+        LiveReturnOutcome  outcome    = LiveReturnOutcome::TimedOut;
+        bool               isSaved    = false;
+        HRESULT            hr         = S_OK;
+
+
+
+        PrepareRigLoop (machine, log);
+
+        hr = controller.Start (MakeSettings());
+        AssertSucceeded (hr, L"Start");
+
+        StepFromThePastAfterTheLiveEnd (machine, controller, atLive);
+
+        hr = StartDeployCpu (cpu, machine, controller, deploy, goLives, nullptr);
+        AssertSucceeded (hr, L"the CPU thread starts");
+
+        outcome = deploy.RequestLiveReturn (cpu, s_kDeployWaitMs);
+
+        hr = DeploySave::Flush (cpu, machine.GetDiskStore(), s_kDeployWaitMs, result);
+
+        isSaved = DeploySave::IsSavedBehindLive (deploy.GetLastOutcome(), result);
+
+        DeploySave::Resume (cpu, machine.GetDiskStore(), result);
+        cpu.Stop();
+        machine.ClaimDiskOwnership();
+
+        Assert::IsTrue (outcome == LiveReturnOutcome::ReachedLiveEnd, L"the request returns ReachedLiveEnd");
+        AssertSucceeded (hr, L"DeploySave::Flush");
+        Assert::AreEqual<size_t> (1, log.count, L"the flush wrote the disk once");
+        Assert::IsTrue  (atLive == log.last,     L"as the live run left it");
+        Assert::IsFalse (result.wasBehindLive,   L"the machine was live when held");
+        Assert::IsFalse (isSaved,                L"so the user is not told it was saved behind live");
+    }
+
+
+    //  When the return to live misses its deadline, the machine is behind
+    //  live, and the deploy flush saves the disk at its position. The Go live
+    //  queued behind a slow command runs after the hold ends, when its
+    //  request no longer waits, so it does not move the machine.
+    TEST_METHOD (ADeployWhoseReturnToLiveTimesOutSavesTheDiskWhereItStands)
+    {
+        TestMachine        machine    ("Apple2e");
+        ReverseController  controller (machine);
+        FlushLog           log;
+        CpuManager         cpu;
+        DeploySave         deploy;
+        DeployFlushResult  result;
+        std::atomic<int>   goLives    = 0;
+        std::atomic<bool>  isBlocking = false;
+        std::vector<Byte>  atLive;
+        std::vector<Byte>  afterStep;
+        LiveReturnOutcome  outcome    = LiveReturnOutcome::NotBehindLive;
+        bool               isSaved    = false;
+        bool               isReplay   = false;
+        bool               isBehind   = false;
+        HRESULT            hr         = S_OK;
+
+
+
+        PrepareRigLoop (machine, log);
+
+        hr = controller.Start (MakeSettings());
+        AssertSucceeded (hr, L"Start");
+
+        StepFromThePastAfterTheLiveEnd (machine, controller, atLive);
+
+        hr = machine.GetDiskStore().GetImage (6, 0)->Serialize (afterStep);
+        AssertSucceeded (hr, L"Serialize at the machine's position");
+
+        hr = StartDeployCpu (cpu, machine, controller, deploy, goLives, [&]
+        {
+            auto  deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds (s_kDeployWaitMs);
+
+            isBlocking = true;
+
+            while (!cpu.IsDeployHoldRequested() && std::chrono::steady_clock::now() < deadline)
+            {
+                std::this_thread::sleep_for (std::chrono::milliseconds (s_kDeployPollMs));
+            }
+        });
+        AssertSucceeded (hr, L"the CPU thread starts");
+
+        cpu.PostCommand (IDM_DISK_EJECT2);
+        WaitFor ([&] { return isBlocking.load(); });
+
+        outcome = deploy.RequestLiveReturn (cpu, s_kShortDeployWaitMs);
+
+        hr = DeploySave::Flush (cpu, machine.GetDiskStore(), s_kDeployWaitMs, result);
+
+        isSaved = DeploySave::IsSavedBehindLive (deploy.GetLastOutcome(), result);
+
+        DeploySave::Resume (cpu, machine.GetDiskStore(), result);
+        WaitFor ([&] { return goLives.load() > 0; });
+
+        cpu.Stop();
+        machine.ClaimDiskOwnership();
+
+        isReplay = machine.GetDiskStore().IsReplaying();
+        isBehind = controller.GetSpan().IsInHistory();
+
+        Assert::IsTrue  (isBlocking.load(),                     L"the slow command ran");
+        Assert::IsTrue  (outcome == LiveReturnOutcome::TimedOut, L"the return to live missed its deadline");
+        AssertSucceeded (hr, L"DeploySave::Flush");
+        Assert::AreEqual<size_t> (2, log.count,                  L"the seek and then the flush wrote the disk");
+        Assert::IsTrue  (afterStep == log.last,                  L"as it was after the step from the past");
+        Assert::IsTrue  (result.wasBehindLive,                   L"behind live when held");
+        Assert::IsTrue  (result.wasReplaying,                    L"with the replay flag set");
+        Assert::IsTrue  (isSaved,                                L"so the user is told");
+        Assert::AreEqual (1, goLives.load(),                     L"the queued Go live ran after the hold");
+        Assert::IsTrue  (isReplay,                               L"the replay flag is set again");
+        Assert::IsTrue  (isBehind,                               L"and the Go live did not move the machine");
+    }
+
+
+    //  The disk in the drive is older than its file, so no save is made and
+    //  the update isn't installed.
+    TEST_METHOD (AnUpdateThatCannotGoLiveSavesNothing)
+    {
+        TestMachine        machine    ("Apple2e");
+        ReverseController  controller (machine);
+        FlushLog           log;
+        CpuManager         cpu;
+        DeploySave         deploy;
+        DeployFlushResult  result;
+        std::atomic<int>   goLives    = 0;
+        std::vector<Byte>  atLive;
+        size_t             saves      = 0;
+        HRESULT            hr         = S_OK;
+        HRESULT            hrSave     = S_OK;
+
+
+
+        PrepareRigLoop (machine, log);
+
+        hr = controller.Start (MakeSettings());
+        AssertSucceeded (hr, L"Start");
+
+        StepFromThePastAfterTheLiveEnd (machine, controller, atLive);
+
+        cpu.SetCommandGate ([] (WORD id, const std::string &) { return id != IDM_DEPLOY_GO_LIVE; });
+
+        hr = StartDeployCpu (cpu, machine, controller, deploy, goLives, nullptr);
+        AssertSucceeded (hr, L"the CPU thread starts");
+
+        saves  = log.count;
+        hrSave = deploy.SaveAtLive (cpu, machine.GetDiskStore(), s_kShortDeployWaitMs, result);
+        DeploySave::Resume (cpu, machine.GetDiskStore(), result);
+
+        cpu.Stop();
+        machine.ClaimDiskOwnership();
+
+        Assert::IsTrue (FAILED (hrSave));
+        Assert::IsTrue (saves == log.count);
+        Assert::IsTrue (controller.GetSpan().IsInHistory(), L"the machine is where it was");
+    }
+
+
+    //  The zip update installed now, and an update left until Casso closes,
+    //  return to the live end and then save through quit: the CPU thread
+    //  stops, recording stops, and the exit flush writes the live end's disk.
+    TEST_METHOD (AReturnToLiveBeforeQuitSavesTheLiveEndsDisk)
+    {
+        TestMachine        machine    ("Apple2e");
+        ReverseController  controller (machine);
+        FlushLog           log;
+        CpuManager         cpu;
+        DeploySave         deploy;
+        std::atomic<int>   goLives    = 0;
+        std::vector<Byte>  atLive;
+        LiveReturnOutcome  outcome    = LiveReturnOutcome::TimedOut;
+        HRESULT            hr         = S_OK;
+
+
+
+        PrepareRigLoop (machine, log);
+
+        hr = controller.Start (MakeSettings());
+        AssertSucceeded (hr, L"Start");
+
+        StepFromThePastAfterTheLiveEnd (machine, controller, atLive);
+
+        hr = StartDeployCpu (cpu, machine, controller, deploy, goLives, nullptr);
+        AssertSucceeded (hr, L"the CPU thread starts");
+
+        outcome = deploy.RequestLiveReturn (cpu, s_kDeployWaitMs);
+
+        cpu.Stop();
+        machine.ClaimDiskOwnership();
+        controller.Stop();
+
+        hr = machine.GetDiskStore().GetFlusher().FlushAllForShutdown();
+
+        Assert::IsTrue (outcome == LiveReturnOutcome::ReachedLiveEnd, L"the request returns ReachedLiveEnd");
+        AssertSucceeded (hr, L"FlushAllForShutdown");
+        Assert::AreEqual<size_t> (1, log.count, L"the exit flush wrote the disk once");
+        Assert::IsTrue (atLive == log.last,     L"as the live run left it");
+    }
+
+
 private:
+
+    //  Runs the guest until it has written to the disk and on past that,
+    //  serializes the disk at the live end into atLive, then seeks back to
+    //  where the writes were made and runs one instruction there, so the
+    //  store's replay flag is set behind live.
+    static void StepFromThePastAfterTheLiveEnd (
+        TestMachine        & machine,
+        ReverseController  & controller,
+        std::vector<Byte>  & atLive)
+    {
+        HRESULT        hr     = S_OK;
+        uint64_t       middle = 0;
+        ReverseResult  result;
+
+
+
+        machine.GetRunner().RunCycles (s_kDiskWarmupCycles);
+
+        middle = machine.GetRunner().GetPosition();
+
+        machine.GetRunner().RunCycles (s_kDiskAfterCycles);
+
+        hr = machine.GetDiskStore().GetImage (6, 0)->Serialize (atLive);
+        AssertSucceeded (hr, L"Serialize at the live end");
+
+        hr = controller.GetSeeker().SeekToPosition (middle, result);
+        AssertSucceeded (hr, L"SeekToPosition back into history");
+
+        machine.GetRunner().StepOne();
+
+        Assert::IsTrue (controller.GetSpan().IsInHistory(),             L"the step left the machine behind live");
+        Assert::IsTrue (machine.GetDiskStore().IsReplaying(), L"with the store's replay flag set");
+    }
+
+
+    //  Starts a CPU thread paused, with no frame work and no service function,
+    //  and moves the disk store's token to it, so only its commands run the
+    //  machine.
+    //  IDM_DEPLOY_GO_LIVE runs as GoLiveForDeploy does, seeking to the live
+    //  end in place of the reverse command; IDM_DISK_EJECT2 runs `slow`.
+    //  Nothing here asserts, because an Assert off the test thread ends the
+    //  test host.
+    static HRESULT StartDeployCpu (
+        CpuManager                   & cpu,
+        TestMachine                  & machine,
+        ReverseController            & controller,
+        DeploySave                   & deploy,
+        std::atomic<int>             & goLives,
+        const std::function<void()>  & slow)
+    {
+        cpu.SetPaused (true);
+        cpu.SetDeployHoldHooks ([&machine] { machine.ReleaseDiskOwnership(); },
+                                [&machine] { machine.ClaimDiskOwnership(); });
+
+        machine.ReleaseDiskOwnership();
+
+        return cpu.Start ([&machine] { machine.ClaimDiskOwnership(); },
+                          [&, slow] (const EmulatorCommand & cmd)
+                          {
+                              if (cmd.id == IDM_DEPLOY_GO_LIVE)
+                              {
+                                  GoLiveForTest (controller, deploy, cmd.payload);
+                                  goLives++;
+                              }
+                              else if (cmd.id == IDM_DISK_EJECT2 && slow)
+                              {
+                                  slow();
+                              }
+                          },
+                          nullptr,
+                          [&machine] { machine.ReleaseDiskOwnership(); });
+    }
+
+
+    static void GoLiveForTest (
+        ReverseController  & controller,
+        DeploySave         & deploy,
+        const std::string  & payload)
+    {
+        uint64_t                       serial  = 0;
+        std::optional<ReverseOutcome>  reverse;
+        LiveReturnOutcome              outcome = LiveReturnOutcome::NotBehindLive;
+        ReverseResult                  result;
+        HRESULT                        hr      = S_OK;
+
+
+
+        if (DeploySave::TryParseSerial (payload, serial) && deploy.IsAwaited (serial))
+        {
+            if (controller.GetSpan().IsInHistory())
+            {
+                hr = controller.GetSeeker().SeekToPosition (controller.GetSeeker().GetLiveEndPosition(), result);
+
+                if (SUCCEEDED (hr))
+                {
+                    reverse = result.outcome;
+                }
+
+                outcome = DeploySave::ToLiveReturnOutcome (reverse, controller.GetSpan().IsInHistory());
+            }
+
+            deploy.CompleteLiveReturn (serial, outcome);
+        }
+    }
+
+
+    template <typename Predicate>
+    static void WaitFor (Predicate isDone)
+    {
+        auto  deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds (s_kDeployWaitMs);
+
+
+
+        while (!isDone() && std::chrono::steady_clock::now() < deadline)
+        {
+            std::this_thread::sleep_for (std::chrono::milliseconds (s_kDeployPollMs));
+        }
+    }
 
     //  The rig's budget rather than the default's 64 MB, which a Debug build
     //  fills at each start of recording: one test starts recording again at
@@ -867,7 +1463,7 @@ private:
             }
         });
 
-        Mount (machine, "history.nib");
+        Mount (machine, "C:\\work\\history.nib");
 
         store.SetFlushSink ([&log] (const std::string &, const std::vector<Byte> & bytes)
         {
@@ -985,6 +1581,16 @@ private:
     }
 
 
+    //  Protects slot 6 drive 1 as the CPU thread does: journaled first, then
+    //  the store's protect, which saves the disk.
+    static HRESULT ProtectDrive (TestMachine & machine)
+    {
+        machine.GetHostInput().Record (InputKind::DriveWriteProtect, ReverseSessionRig::kDiskDrive, 1, {});
+
+        return machine.GetDiskStore().SetUserWriteProtect (ReverseSessionRig::kDiskSlot, ReverseSessionRig::kDiskDrive, true);
+    }
+
+
     //  Resets the machine as the CPU thread does: journaled first, then the
     //  slot 6 disk read back from its file, then the reset itself.
     static void Reset (TestMachine & machine)
@@ -995,7 +1601,7 @@ private:
 
         machine.GetHostInput().Record (InputKind::Reset, 0, 0, {});
 
-        hr = machine.GetDiskStore().Mount (ReverseSessionRig::kDiskSlot, ReverseSessionRig::kDiskDrive, "history.nib");
+        hr = machine.GetDiskStore().Mount (ReverseSessionRig::kDiskSlot, ReverseSessionRig::kDiskDrive, "C:\\work\\history.nib");
         AssertSucceeded (hr, L"Mount, reading the disk back");
 
         machine.SoftReset();

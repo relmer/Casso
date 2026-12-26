@@ -470,9 +470,9 @@ namespace MockingboardState
 
             if (GetSpeech() != nullptr)
             {
-                Write (static_cast<Word> (kBase + kSpeechChip1 + Ssi263::kRegDurationPhoneme), 0xC0 | 0x12);
-                Write (static_cast<Word> (kBase + kSpeechChip1 + Ssi263::kRegRateInflection),  0xA0);
-                Write (static_cast<Word> (kBase + kSpeechChip1 + Ssi263::kRegCtlArtAmp),       0x7C);
+                Write (static_cast<Word> (kBase + kSpeechSelect + Ssi263::kRegDurationPhoneme), 0xC0 | 0x12);
+                Write (static_cast<Word> (kBase + kSpeechSelect + Ssi263::kRegRateInflection),  0xA0);
+                Write (static_cast<Word> (kBase + kSpeechSelect + Ssi263::kRegCtlArtAmp),       0x7C);
             }
         }
 
@@ -692,8 +692,10 @@ namespace MockingboardState
             Assert::AreEqual (S_OK, LoadFrom (target, Save (source)));
             target.AppendSoundBoard (voice);
 
-            Assert::AreEqual ((size_t) 1, voice.recent.size());
-            Assert::AreEqual (std::string ("IU (you)"), voice.recent[0].name);
+            //  The end of power down starts the phoneme in the register, the pause.
+            Assert::AreEqual ((size_t) 2, voice.recent.size());
+            Assert::IsTrue   (voice.recent[0].isPause);
+            Assert::AreEqual (std::string ("IU (you)"), voice.recent[1].name);
         }
 
 
@@ -833,6 +835,41 @@ namespace MockingboardState
 
             hr = LoadFrom (speech, Save (sound));
             Assert::AreEqual (kInvalidData, hr);
+        }
+
+
+        //  The card's chips are advanced to the CPU's total cycle count, which a
+        //  load moves by any amount. The cycles between the two counts must not
+        //  be applied to the timers.
+        TEST_METHOD (CardTimerSurvivesALoadAtAnotherCycleCount)
+        {
+            constexpr uint64_t  kSavedAt   = 5000000;
+            constexpr uint64_t  kElapsed   = 100;
+            constexpr Byte      kTimerHigh = 0x10;
+            uint64_t            total      = kSavedAt;
+            uint64_t            otherTotal = 0;
+            MockingboardCard    source (kSlot);
+            MockingboardCard    target (kSlot);
+            HRESULT             hr         = S_OK;
+
+
+
+            source.SetCpuCycleSource (&total,      &total);
+            target.SetCpuCycleSource (&otherTotal, &otherTotal);
+            source.GetVia (0).WriteRegister (Via6522::kRegT1CH, kTimerHigh);
+
+            otherTotal = kSavedAt;
+
+            hr = LoadFrom (target, Save (source));
+            Assert::AreEqual (S_OK, hr);
+
+            total      += kElapsed;
+            otherTotal += kElapsed;
+            source.Tick (1);
+            target.Tick (1);
+
+            Assert::AreEqual<uint16_t> (source.GetVia (0).GetTimer1(), target.GetVia (0).GetTimer1());
+            Assert::IsTrue (Save (source) == Save (target));
         }
     };
 }

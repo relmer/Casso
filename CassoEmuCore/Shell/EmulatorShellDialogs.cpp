@@ -179,6 +179,11 @@ void EmulatorShell::ShowNotification (const std::wstring & message)
 
 
 
+    if (TryCollectNotice (message))
+    {
+        return;
+    }
+
     if (m_hwnd == nullptr)
     {
         EmulatorShell::QueueNotification (message);
@@ -187,7 +192,7 @@ void EmulatorShell::ShowNotification (const std::wstring & message)
 
     isOffThread = (GetWindowThreadProcessId (m_hwnd, nullptr) != GetCurrentThreadId());
 
-    if (isOffThread && m_isUnattended)
+    if (isOffThread && IsUnattended())
     {
         m_chrome->PostNotice (message);
         return;
