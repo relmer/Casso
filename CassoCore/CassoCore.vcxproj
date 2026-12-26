@@ -272,6 +272,7 @@
     <ClCompile Include="Debugger\AppleWinBreakpointParserDisk.cpp" />
     <ClCompile Include="Debugger\AppleWinText.cpp" />
     <ClCompile Include="Debugger\TraceColumns.cpp" />
+    <ClCompile Include="Debugger\TraceSaveParser.cpp" />
     <ClCompile Include="Debugger\CassoCommandReference.cpp" />
     <ClCompile Include="Debugger\DebugCommandPayload.cpp" />
     <ClCompile Include="Debugger\DiskBreakSpecText.cpp" />
@@ -465,6 +466,7 @@
     <ClInclude Include="Debugger\AppleWinViewParser.h" />
     <ClInclude Include="Debugger\AppleWinText.h" />
     <ClInclude Include="Debugger\TraceColumns.h" />
+    <ClInclude Include="Debugger\TraceSaveParser.h" />
     <ClInclude Include="Debugger\TraceSkip.h" />
     <ClInclude Include="Debugger\CassoCommandReference.h" />
     <ClInclude Include="Debugger\DebugCommandPayload.h" />

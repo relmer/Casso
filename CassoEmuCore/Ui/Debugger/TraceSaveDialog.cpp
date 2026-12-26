@@ -338,8 +338,8 @@ TraceSkip TraceSaveDialog::GetSkipFor (Calls calls, const TraceSkip & paneSkip)
 //
 //  TraceSaveDialog::TryMakeSave
 //
-//  The words follow the file name in the order HISTORY SAVE takes them off
-//  its end: the span, then CYCLES, COLUMNS, SKIP, COLLAPSE and IF. The
+//  The options follow the file name: the span, then CYCLES, COLUMNS, SKIP,
+//  COLLAPSE and IF, which has to be last. The
 //  newest entries with a number are COUNT. The default columns have no
 //  COLUMNS, with the cycle column or without it.
 //

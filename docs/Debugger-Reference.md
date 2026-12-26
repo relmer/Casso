@@ -2578,8 +2578,15 @@ HISTORY SAVE run.txt COUNT 5000 CYCLES FROM0
 HISTORY SAVE run.txt LAST CYCLES OFF
 ```
 
-`COLUMNS list` chooses the columns and their order. The list has commas and
-no spaces, and each column goes in it at most once:
+The options follow the file name in any order, except that `IF` comes last. Put
+quotation marks around a file name with spaces:
+
+```text
+HISTORY SAVE "my run.txt" SKIP CALLS LAST
+```
+
+`COLUMNS list` chooses the columns and their order. The list has commas, and
+each column goes in it at most once:
 
 | Column | Text |
 |---|---|
@@ -2606,14 +2613,14 @@ straight after itself, the run is written once, followed by a line such as
 
 `SKIP CALLS` skips the instructions of every routine called with a
 `JSR`. The `JSR` is saved, and the next line is where the routine returned.
-`SKIP list` skips only the routines in the list, which has commas and no
-spaces. Each is a name, an address, or a range as `first.last`, and what a
-listed routine calls is skipped too, and so is an interrupt taken inside a
-skipped routine:
+`SKIP list` skips only the routines in the list, which has commas. Each is a
+name, an address, or a range: `$F800.$FFFF` or `$F800:$FFFF` is every routine
+that starts at an address from `$F800` to `$FFFF`. What a listed routine calls
+is skipped too, and so is an interrupt taken inside a skipped routine:
 
 ```text
 HISTORY SAVE run.txt LAST SKIP CALLS
-HISTORY SAVE run.txt SKIP COUT,$FDED,$F800.$FFFF
+HISTORY SAVE run.txt SKIP COUT, $FDED, $F800.$FFFF
 ```
 
 `IF condition` saves only the instructions for which the condition is true,
@@ -2629,16 +2636,15 @@ HISTORY SAVE run.txt COUNT 5000 IF X == 0
 
 While the machine is paused, File > "Save trace..." and the Trace pane's `S`
 open a dialog with the same choices: the file, which entries to save, the
-cycle column, the columns, skipping calls, collapsing loops, and a filter. The columns start
-as the default ones, and "Choose..." opens the same list the Trace pane's
-columns are chosen from. The file starts as a new name
-with the date and time, in the folder of the last trace saved or in
-Documents; Browse picks another. The entries of the last run or step are
-chosen at first. Before replacing a file that exists, OK prompts first. It then runs the
-matching `HISTORY SAVE` in the console. A filter that can't be read is
-reported when its box loses focus. On a row of the Trace pane, "Trace start
-here" and "Trace end here" set the marks `MARKS` saves between, and the
-marked rows are tinted and labeled Start and End.
+cycle column, the columns, skipping calls, collapsing loops, and a filter. The
+columns start as the default ones, and "Choose..." opens the same list the
+Trace pane's columns are chosen from. Use the Browse button to change the
+default trace filename. The dialog opens set to save what ran since the machine
+last stopped. OK runs the matching `HISTORY SAVE` in the console.
+
+You can mark a section of the trace log to save by right-clicking and choosing
+"Trace start here" and "Trace end here". The dialog then opens set to save that
+section.
 
 The Trace pane can skip calls too. `K`, or "Skip all calls" on a row's menu,
 skips every routine called with a `JSR`, and `K` again lists them. On a

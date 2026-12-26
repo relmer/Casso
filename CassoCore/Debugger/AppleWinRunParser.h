@@ -35,13 +35,8 @@ private:
     static bool  TryParseCallsArguments    (const AppleWinArguments & args, DebugCommand & command, std::string & error);
     static bool  TryParseHistoryArguments  (const AppleWinArguments & args, DebugCommand & command, std::string & error);
     static bool  TryParseWindowArguments   (const AppleWinArguments & args, DebugCommand & command, NumberSyntax syntax, std::string & error);
-    static bool  TryParseSaveFilter        (DebugCommand & command, NumberSyntax syntax, std::string & error);
-    static bool  TryParseSaveSpan          (DebugCommand & command, const IDebugExpressionContext & context, std::string & error);
-    static bool  TryParseSaveOptions       (DebugCommand & command, const IDebugExpressionContext & context, bool & outIsRange, std::string & error);
-    static bool  TryParseSaveSkip          (const std::string & list, const IDebugExpressionContext & context, TraceSkip & skip, bool & outIsFileName, std::string & error);
     static bool  TryParseMarkArguments     (const AppleWinArguments & args, DebugCommand & command, NumberSyntax syntax, std::string & error);
     static bool  TryParseFindOptions       (DebugCommand & command, const IDebugExpressionContext & context, std::string & error);
 
-    static std::string  TakeWord     (std::string & text);
-    static std::string  GetLastWord  (const std::string & text, std::string & outBefore);
+    static std::string  TakeWord (std::string & text);
 };
