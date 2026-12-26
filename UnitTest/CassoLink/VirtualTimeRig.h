@@ -40,9 +40,9 @@
 //  VirtualTimeRig
 //
 //  A CassoLink session, as Casso Explorer runs it, on a VirtualTimeLine to an
-//  emulated Apple: a //c or a //c Plus on its port 2, or a ][, a ][ plus, a
-//  //e, or an enhanced //e with a Super Serial Card in slot 2. The Apple runs
-//  the shim, and the program is put in its memory and started, as the shim
+//  emulated Apple: a //c, a //c Plus, or the hidden //e with a IIgs's serial
+//  chip on its port 2, or a ][, a ][ plus, a //e, or an enhanced //e with a
+//  Super Serial Card in slot 2. The Apple runs the shim, and the program is put in its memory and started, as the shim
 //  starts it once it is loaded. With Start::Load, the session loads it. With
 //  Start::Typed, IN#2 is typed at the ROM's BASIC prompt, and the session's
 //  bootstrap types the loader. An Apple with slots then has a second Super
@@ -460,7 +460,7 @@ struct VirtualTimeRig
         }
 
         line.SetSpeed (options.loadSpeed);
-        line.SetSkipsPolls (options.skipsPolls && !IsIIcPlus());   // a poll takes less time at the //c Plus's fast speed
+        line.SetSkipsPolls (options.skipsPolls && !IsIIcPlus() && !IsGs());   // a poll takes less time at their fast speeds
 
         if (options.start != Start::Powered && options.start != Start::Loaded)
         {
@@ -672,6 +672,9 @@ struct VirtualTimeRig
             return next < sink.lines.size();
         }, limitMs);
     }
+
+    //  Whether the machine has a IIgs's CPU clock and serial chip.
+    bool  IsGs() const { return options.machineId == "Apple2eGs"; }
 
     void  Press (Byte key) { machine.GetRefs().keyboard->PressKey (key); }
 

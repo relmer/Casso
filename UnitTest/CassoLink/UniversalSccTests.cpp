@@ -17,7 +17,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  The universal disk's first stage on a IIgs's ports, on a bare CPU: the
 //  disk's payload at $2000 in flat memory, as the boot sector loads it, the
-//  fake 8530, and the bytes the stage checks for a IIgs. The stage lists
+//  8530, and the bytes the stage checks for a IIgs. The stage lists
 //  ports 1 and 2, sets each to the shim's speed and waits on both; the start
 //  byte on one starts the shim for it, which sends Ready on that port's
 //  channel. Port 1 is channel A and port 2 channel B.
@@ -79,7 +79,7 @@ public:
 
         Start (cpu, At9600());
 
-        Assert::IsTrue (cpu.StepUntil ([&] () { return cpu.scc.GetBaud (FakeScc8530::kA) == kBaud && cpu.scc.GetBaud (FakeScc8530::kB) == kBaud; }, kWaitSteps), L"both ports set up");
+        Assert::IsTrue (cpu.StepUntil ([&] () { return cpu.scc.GetBaud (TimedScc8530::kA) == kBaud && cpu.scc.GetBaud (TimedScc8530::kB) == kBaud; }, kWaitSteps), L"both ports set up");
 
         cpu.scc.Receive (channel, { CassoLinkCodec::kStart });
 
@@ -97,13 +97,13 @@ public:
 
     TEST_METHOD (AStartByteOnPort1_StartsTheShimOnChannelA)
     {
-        StartsTheShimOn (1, FakeScc8530::kA, FakeScc8530::kB);
+        StartsTheShimOn (1, TimedScc8530::kA, TimedScc8530::kB);
     }
 
 
     TEST_METHOD (AStartByteOnPort2_StartsTheShimOnChannelB)
     {
-        StartsTheShimOn (2, FakeScc8530::kB, FakeScc8530::kA);
+        StartsTheShimOn (2, TimedScc8530::kB, TimedScc8530::kA);
     }
 
 
@@ -117,9 +117,9 @@ public:
 
         Start (cpu, At9600());
 
-        Assert::IsTrue (cpu.StepUntil ([&] () { return cpu.scc.GetBaud (FakeScc8530::kA) == kBaud && cpu.scc.GetBaud (FakeScc8530::kB) == kBaud; }, kWaitSteps));
+        Assert::IsTrue (cpu.StepUntil ([&] () { return cpu.scc.GetBaud (TimedScc8530::kA) == kBaud && cpu.scc.GetBaud (TimedScc8530::kB) == kBaud; }, kWaitSteps));
 
-        for (int channel : { FakeScc8530::kA, FakeScc8530::kB })
+        for (int channel : { TimedScc8530::kA, TimedScc8530::kB })
         {
             Assert::AreEqual ((Byte) 0x80, (Byte) (cpu.scc.GetRegister (channel, 11) & 0x80), L"register 11's crystal bit");
         }
@@ -138,8 +138,8 @@ public:
         options.dial = "ATDT10.0.0.1:6502";
         Start (cpu, options);
 
-        Assert::IsTrue (cpu.StepUntil ([&] () { return cpu.scc.GetSent (FakeScc8530::kB).size() >= 4; }, kWaitSteps), L"Ready on port 2");
+        Assert::IsTrue (cpu.StepUntil ([&] () { return cpu.scc.GetSent (TimedScc8530::kB).size() >= 4; }, kWaitSteps), L"Ready on port 2");
         Assert::AreEqual ((Byte) 2, cpu.Peek (kSlot));
-        Assert::IsTrue (cpu.scc.GetSent (FakeScc8530::kA).empty());
+        Assert::IsTrue (cpu.scc.GetSent (TimedScc8530::kA).empty());
     }
 };

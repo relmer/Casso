@@ -55,6 +55,7 @@ public:
     static constexpr Byte          kFileSeed     = 5;
     static constexpr const char *  kIIe          = "Apple2eEnhanced";
     static constexpr const char *  kIIc          = "Apple2c";
+    static constexpr const char *  kGsParts      = "Apple2eGs";
     static constexpr const char *  kCopied       = "COPIED";
     static constexpr const char *  kFiles        = " files";      // the rig the file operations have
 
@@ -399,7 +400,7 @@ public:
     }
 
     //  File operations of the session with a late reply and split writes at 100
-    //  times 1 MHz.
+    //  times 1 MHz, or at 2.8 MHz on the machine with a IIgs's clock.
     static void  SetFastAndLate (VirtualTimeRig & rig)
     {
         static constexpr DWORD  kLateMs  = 100;
@@ -408,7 +409,7 @@ public:
 
 
         rig.line.SetDelays (kLateMs, kSplitMs);
-        rig.line.SetSpeed (kFullSpeed);
+        rig.line.SetSpeed (rig.IsGs() ? 1.0 : kFullSpeed);
     }
 
     //  The first and the last track whole, with a late reply and split writes.
@@ -602,7 +603,7 @@ public:
     //  The rigs are started here, so no test's time has a start in it.
     TEST_CLASS_INITIALIZE (StartRigs)
     {
-        for (const char * machineId : { kIIc, kIIe })
+        for (const char * machineId : { kIIc, kIIe, kGsParts })
         {
             GetRig (machineId);
             GetRig (machineId, kFiles);
@@ -637,6 +638,12 @@ public:
     LINK_CELLS_AT_REPLY (Apple2eEnhanced, kIIe, 200)
     LINK_CELLS_AT_REPLY (Apple2eEnhanced, kIIe, 1000)
 
+    //  At its normal speed alone, 2.8 MHz.
+    LINK_CELL (Apple2eGs, kGsParts, 0,    0,  150, 1x)
+    LINK_CELL (Apple2eGs, kGsParts, 0,    20, 150, 1x)
+    LINK_CELL (Apple2eGs, kGsParts, 100,  0,  150, 1x)
+    LINK_CELL (Apple2eGs, kGsParts, 1000, 20, 150, 1x)
+
 #undef LINK_CELLS_AT_REPLY
 #undef LINK_CELLS_AT_SPEEDS
 #undef LINK_CELL
@@ -645,10 +652,13 @@ public:
 
     TEST_METHOD (WholeTracks_AreRead_OnAnApple2c)                   { RunTracks (kIIc); }
     TEST_METHOD (WholeTracks_AreRead_OnAnApple2eEnhanced)           { RunTracks (kIIe); }
+    TEST_METHOD (WholeTracks_AreRead_OnAnApple2eGs)                 { RunTracks (kGsParts); }
     TEST_METHOD (ACatalog_IsRead_OnAnApple2c)                       { RunCatalog (kIIc); }
     TEST_METHOD (ACatalog_IsRead_OnAnApple2eEnhanced)               { RunCatalog (kIIe); }
+    TEST_METHOD (ACatalog_IsRead_OnAnApple2eGs)                     { RunCatalog (kGsParts); }
     TEST_METHOD (AFile_IsWrittenReadAndDeleted_OnAnApple2c)         { RunFile (kIIc); }
     TEST_METHOD (AFile_IsWrittenReadAndDeleted_OnAnApple2eEnhanced) { RunFile (kIIe); }
+    TEST_METHOD (AFile_IsWrittenReadAndDeleted_OnAnApple2eGs)       { RunFile (kGsParts); }
 
     TEST_METHOD (Load_SendsEachPageOnce_OnAnApple2c)          { RunLoad (kIIc); }
     TEST_METHOD (Load_SendsEachPageOnce_OnAnApple2eEnhanced)  { RunLoad (kIIe); }
@@ -656,6 +666,7 @@ public:
 
 
 #define LINK_FAULT(fault)                                                                               \
+    TEST_METHOD (Fault_##fault##_At1x_OnAnApple2eGs)         { RunFault (kGsParts, 1.0,    k##fault); } \
     TEST_METHOD (Fault_##fault##_At1x_OnAnApple2c)           { RunFault (kIIc, 1.0,        k##fault); } \
     TEST_METHOD (Fault_##fault##_At100x_OnAnApple2c)         { RunFault (kIIc, kFullSpeed, k##fault); } \
     TEST_METHOD (Fault_##fault##_At1x_OnAnApple2eEnhanced)   { RunFault (kIIe, 1.0,        k##fault); } \
@@ -673,10 +684,12 @@ public:
 
 #undef LINK_FAULT
 
+    TEST_METHOD (ALateReply_IsUsed_At1x_OnAnApple2eGs)                    { RunLateReply (kGsParts, 1.0); }
     TEST_METHOD (ALateReply_IsUsed_At1x_OnAnApple2c)                      { RunLateReply (kIIc, 1.0); }
     TEST_METHOD (ALateReply_IsUsed_At100x_OnAnApple2c)                    { RunLateReply (kIIc, kFullSpeed); }
     TEST_METHOD (ALateReply_IsUsed_At1x_OnAnApple2eEnhanced)              { RunLateReply (kIIe, 1.0); }
     TEST_METHOD (ALateReply_IsUsed_At100x_OnAnApple2eEnhanced)            { RunLateReply (kIIe, kFullSpeed); }
+    TEST_METHOD (KeysOnAnIdleLink_AreSentAtOnce_At1x_OnAnApple2eGs)       { RunIdleKeys (kGsParts, 1.0); }
     TEST_METHOD (KeysOnAnIdleLink_AreSentAtOnce_At1x_OnAnApple2c)         { RunIdleKeys (kIIc, 1.0); }
     TEST_METHOD (KeysOnAnIdleLink_AreSentAtOnce_At100x_OnAnApple2c)       { RunIdleKeys (kIIc, kFullSpeed); }
     TEST_METHOD (KeysOnAnIdleLink_AreSentAtOnce_At1x_OnAnApple2eEnhanced)   { RunIdleKeys (kIIe, 1.0); }

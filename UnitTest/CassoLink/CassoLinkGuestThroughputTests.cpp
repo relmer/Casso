@@ -150,6 +150,7 @@ public:
     static constexpr Machine  kIIe     = { "Apple2eEnhanced", "//e" };
     static constexpr Machine  kIIc     = { "Apple2c",         "//c" };
     static constexpr Machine  kIIcPlus = { "Apple2cPlus",     "//c Plus" };
+    static constexpr Machine  kGsParts = { "Apple2eGs",       "//e with IIgs parts" };
 
     static const Sample &  GetSample()
     {
@@ -185,7 +186,6 @@ public:
 
             options.machineId  = machine.id;
             options.disk       = MakeRandom (kDiskBytes, 4);
-            options.skipsPolls = std::string (machine.id) != kIIcPlus.id;   // a poll takes less time at the //c Plus's fast speed
 
             if (isBlocks || options.machineId == kIIcPlus.id)               // which must have a volume
             {
@@ -341,7 +341,7 @@ public:
     //  The rigs are started here, so no test's time has a start in it.
     TEST_CLASS_INITIALIZE (StartRigs)
     {
-        for (const Machine & machine : { kIIe, kIIc, kIIcPlus })
+        for (const Machine & machine : { kIIe, kIIc, kIIcPlus, kGsParts })
         {
             GetRig (machine, false);
             GetRig (machine, true);
@@ -354,14 +354,18 @@ public:
 
     TEST_METHOD (Throughput_WriteTracks_CassoApple2e)     { RunWriteTracks (kIIe); }
     TEST_METHOD (Throughput_WriteTracks_CassoApple2c)     { RunWriteTracks (kIIc); }
+    TEST_METHOD (Throughput_WriteTracks_CassoApple2eGs)   { RunWriteTracks (kGsParts); }
     TEST_METHOD (Throughput_WriteTracks_CassoApple2cPlus) { RunWriteTracks (kIIcPlus); }
     TEST_METHOD (Throughput_ReadTracks_CassoApple2e)      { RunReadTracks (kIIe); }
     TEST_METHOD (Throughput_ReadTracks_CassoApple2c)      { RunReadTracks (kIIc); }
+    TEST_METHOD (Throughput_ReadTracks_CassoApple2eGs)    { RunReadTracks (kGsParts); }
     TEST_METHOD (Throughput_ReadTracks_CassoApple2cPlus)  { RunReadTracks (kIIcPlus); }
     TEST_METHOD (Throughput_WriteBlocks_CassoApple2e)     { RunWriteBlocks (kIIe); }
     TEST_METHOD (Throughput_WriteBlocks_CassoApple2c)     { RunWriteBlocks (kIIc); }
+    TEST_METHOD (Throughput_WriteBlocks_CassoApple2eGs)   { RunWriteBlocks (kGsParts); }
     TEST_METHOD (Throughput_WriteBlocks_CassoApple2cPlus) { RunWriteBlocks (kIIcPlus); }
     TEST_METHOD (Throughput_ReadBlocks_CassoApple2e)      { RunReadBlocks (kIIe); }
     TEST_METHOD (Throughput_ReadBlocks_CassoApple2c)      { RunReadBlocks (kIIc); }
+    TEST_METHOD (Throughput_ReadBlocks_CassoApple2eGs)    { RunReadBlocks (kGsParts); }
     TEST_METHOD (Throughput_ReadBlocks_CassoApple2cPlus)  { RunReadBlocks (kIIcPlus); }
 };
