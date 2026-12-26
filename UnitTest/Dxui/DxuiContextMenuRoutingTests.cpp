@@ -146,8 +146,11 @@ namespace DxuiContextMenuRoutingTestTypes
         explicit ModifierState (int vk)
         {
             BYTE  state[256] = {};
+            BOOL  isRead     = GetKeyboardState (m_saved);
 
-            GetKeyboardState (m_saved);
+
+
+            Assert::IsTrue (isRead != FALSE, L"the key state couldn't be read");
             memcpy (state, m_saved, sizeof (state));
             state[VK_SHIFT]   = 0;
             state[VK_CONTROL] = 0;

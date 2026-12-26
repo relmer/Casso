@@ -147,14 +147,21 @@ public:
     }
 
 
+    static void  AssertNoClaimOfDamage (const ReadTestData & data)
+    {
+        std::wstring  text = ReadTestVerdict::GetHeading (data) + ReadTestVerdict::GetDetail (data) + ReadTestVerdict::GetNextStep (data);
+
+
+
+        Assert::IsTrue (text.find (L"damage") == std::wstring::npos && text.find (L"scratch") == std::wstring::npos);
+    }
+
+
     TEST_METHOD (Text_HasNoClaimOfDamage)
     {
-        for (const ReadTestData & data : { MakeData ({ { 28, 1 }, { 29, 4 } }), MakeData ({}, { { 3, 3 } }), MakeData() })
-        {
-            std::wstring  text = ReadTestVerdict::GetHeading (data) + ReadTestVerdict::GetDetail (data) + ReadTestVerdict::GetNextStep (data);
-
-            Assert::IsTrue (text.find (L"damage") == std::wstring::npos && text.find (L"scratch") == std::wstring::npos);
-        }
+        AssertNoClaimOfDamage (MakeData ({ { 28, 1 }, { 29, 4 } }));
+        AssertNoClaimOfDamage (MakeData ({}, { { 3, 3 } }));
+        AssertNoClaimOfDamage (MakeData());
     }
 
 
