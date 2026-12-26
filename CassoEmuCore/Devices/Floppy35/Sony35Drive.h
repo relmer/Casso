@@ -206,7 +206,7 @@ private:
     //  A state saved before the section began with the four control lines,
     //  each 0 or 1, so its first four bytes never match the tag.
     static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('S', 'O', 'N', 'Y');
-    static constexpr uint16_t  kStateVersion = 2;
+    static constexpr uint16_t  kStateVersion = 3;
 
     //  The number of an empty drive. A state that isn't a keyframe has
     //  kNoMediaId in place of a number.
@@ -277,7 +277,7 @@ private:
     uint64_t                                    m_offLeftNs   = 0;
     size_t                                      m_position   = 0;
     uint64_t                                    m_unreadNs   = 0;     // time the disk turned with no cell read or written
-    bool                                        m_isWriting  = false;   // not in the state: the next cell sets it
+    bool                                        m_isWriting  = false;
     uint32_t                                    m_markShift  = 0;
     Byte                                        m_markByte   = 0;
     int                                         m_markLeft   = 0;     // bytes after a mark, to its sector byte

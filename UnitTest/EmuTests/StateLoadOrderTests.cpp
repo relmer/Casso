@@ -8,6 +8,7 @@
 #include "Debugger/ExitRequest.h"
 #include "Debugger/Reverse/DivergenceGate.h"
 #include "Debugger/Reverse/ReverseCommand.h"
+#include "Debugger/Reverse/ReverseController.h"
 #include "Debugger/Reverse/ReverseHost.h"
 #include "DebuggerTests/ControllerRig.h"
 #include "DebuggerTests/InMemoryPipeTransport.h"
@@ -21,8 +22,11 @@
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "Devices/Floppy35/Sony35Drive.h"
 #include "EmuTests/FakeDiskFileIo.h"
+#include "EmuTests/GuestSession.h"
 #include "EmuTests/TestMachine.h"
 #include "EmuTests/Woz35Builder.h"
+#include "Floppy35Tests/BootPayloadRig.h"
+#include "Floppy35Tests/BootProgram.h"
 #include "Floppy35Tests/Sony35TestDrive.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
@@ -489,6 +493,58 @@ public:
     TEST_METHOD (AStateThatLoadsBehindLiveLeavesTheLaterWriteInAWozFile)
     {
         CheckLoadBehindLive ({ MakeCard (kExtraSlot, kpszApple35CardDevice, kpszApple35DriveDevice, kExtraPath) }, Woz35Builder::Build (std::vector<Byte> (Sony35TestDrive::kDiskBytes / 2, 0x11)));
+    }
+
+
+    //  The guest is in the middle of a write to a 3.5-inch disk when the machine
+    //  moves behind live. The load saves the disk as it is at live, once the
+    //  whole block is on it. The program is on the hard disk.
+    TEST_METHOD (AStateThatLoadsBehindLiveSavesTheWholeBlockBeingWritten)
+    {
+        constexpr Word        kSpareBlock = 8;
+        constexpr uint64_t    kSlice      = 1'000;
+        constexpr uint64_t    kWriteCap   = 40'000'000;
+
+        Rig                   rig         ({ MakeCard (kExtraSlot, kpszApple35CardDevice, kpszApple35DriveDevice, kExtraPath) }, std::vector<Byte> (Sony35TestDrive::kDiskBytes, Sony35TestDrive::kOldMark));
+        MachineHost         & machine     = rig.shell->GetMachine();
+        Sony35Drive         * floppy      = machine.GetStorage().FindFloppy35 (kExtraSlot, 0);
+        std::vector<Byte>     state       = rig.BuildState();
+        std::vector<Byte>     block;
+        std::vector<Byte>     saved;
+        MachineStateError     error;
+        uint64_t              before      = 0;
+        uint64_t              spent       = 0;
+        uint64_t              frame       = 0;
+
+
+
+        Assert::IsNotNull (floppy);
+
+        PutWritingProgramOnHardDisk (rig, kSpareBlock);
+        rig.StartHistory();
+
+        while (spent < kWriteCap && !floppy->IsWriting())
+        {
+            if (spent >= frame)
+            {
+                before  = machine.GetRunner().GetPosition();
+                frame  += kFrameCycles;
+                rig.GetHistory().RecordFrame();
+            }
+
+            spent += machine.GetRunner().RunCycles (kSlice);
+        }
+
+        Assert::IsTrue (floppy->IsWriting(), L"the guest starts to write the block");
+        block = GuestSession::GuestBytesAt (machine, kStart, BlockDeviceMedia::kBlockBytes);
+
+        rig.GetHistory().RunCommand (ReverseCommand::Seek, before);
+        Assert::IsTrue  (rig.IsBehindLive(), (L"the machine is behind live. Cut: " + TextEncoding::Utf8ToWide (rig.GetHistory().GetReverseHost()->GetController().GetSeeker().GetLastDivergence())).c_str());
+        AssertSucceeded (rig.Load (state, error), L"the state loads");
+
+        saved = rig.io.files.at (kExtraPath);
+        saved = std::vector<Byte> (saved.begin() + kSpareBlock * BlockDeviceMedia::kBlockBytes, saved.begin() + (kSpareBlock + 1) * BlockDeviceMedia::kBlockBytes);
+        Assert::IsTrue (saved == block, L"the file has the whole block");
     }
 
 
@@ -1072,6 +1128,18 @@ private:
         }
 
 
+        void StartHistory()
+        {
+            EmulatorCommand  options;
+
+
+
+            options.id   = IDM_DEBUG_REVERSE_OPTIONS;
+            options.call = [] (IDebugCommandTarget & debug) { debug.ApplyReverseOptions (true, kBudgetMb); };
+            shell->DispatchCpuCommand (options);
+        }
+
+
         //  Starts history over a loop with no soft switch in it, writes to both
         //  5.25-inch disks, and moves back to before the writes. The disks are
         //  saved first if isSaved. Otherwise the step back saves them, and its
@@ -1081,7 +1149,6 @@ private:
             static constexpr Byte  kLoop[] = { 0x4C, 0x00, 0x08 };   // JMP $0800
 
             MachineHost          & machine = shell->GetMachine();
-            EmulatorCommand        options;
             uint64_t               before  = 0;
             size_t                 i       = 0;
             int                    drive   = 0;
@@ -1095,9 +1162,7 @@ private:
 
             machine.GetCpu()->SetPC (kStart);
 
-            options.id   = IDM_DEBUG_REVERSE_OPTIONS;
-            options.call = [] (IDebugCommandTarget & debug) { debug.ApplyReverseOptions (true, kBudgetMb); };
-            shell->DispatchCpuCommand (options);
+            StartHistory();
 
             RunFrames();
             before = machine.GetRunner().GetPosition();
@@ -1136,6 +1201,32 @@ private:
             fullPath.clear();
         }
     };
+
+
+    //  A boot program on the hard disk, which writes a copy of its boot block
+    //  to a block of the disk in the 3.5-inch card's first drive.
+    static void PutWritingProgramOnHardDisk (Rig & rig, Word block)
+    {
+        constexpr Byte       kUnit   = kExtraSlot * 16;
+        BlockDeviceMedia   * hard    = dynamic_cast<BlockDeviceMedia *> (&rig.GetHardDisk());
+        BootProgram          program;
+        std::vector<Byte>    image;
+        size_t               i       = 0;
+
+
+
+        Assert::IsNotNull (hard);
+
+        program.TransferBlocks (BootProgram::kWriteBlock, kExtraSlot, kUnit, block, 1, kStart);
+        image = BootProgram::MakeBootDisk (program.Finish(), BootPayloadRig::kBytes800K);
+
+        for (i = 0; i < image.size() / BlockDeviceMedia::kBlockBytes; i++)
+        {
+            auto  start = image.begin() + static_cast<ptrdiff_t> (i * BlockDeviceMedia::kBlockBytes);
+
+            AssertSucceeded (hard->WriteBlock (static_cast<uint32_t> (i), std::vector<Byte> (start, start + BlockDeviceMedia::kBlockBytes)), L"WriteBlock");
+        }
+    }
 
 
     //  The WM_CLOSE an exit posts to the absent window.

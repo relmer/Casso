@@ -1092,6 +1092,7 @@ HRESULT Sony35Drive::SaveState (StateWriter & writer) const
     writer.WriteByte   (m_markByte);
     writer.WriteUInt32 (static_cast<uint32_t> (m_markLeft));
     writer.WriteByte   (static_cast<Byte> (m_markOp));
+    writer.WriteBool   (m_isWriting);
 
     writer.WriteUInt32 (static_cast<uint32_t> (m_dirty.size()));
 
@@ -1167,8 +1168,9 @@ void Sony35Drive::TurnUnread()
 //
 //  The tracks not written since the disk last flushed are encoded again
 //  from the disk when the head is over them. A state saved before the
-//  section has no time unread and no partial mark, and one before version 2
-//  has no number for the disk.
+//  section has no time unread and no partial mark, one before version 2 has
+//  no number for the disk, and one before version 3 doesn't indicate a write
+//  in progress.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1197,6 +1199,7 @@ HRESULT Sony35Drive::LoadState (StateReader & reader)
     BlockDeviceMedia    empty;
     uint64_t            mediaId        = kNoMediaId;
     bool                isSameSides    = false;
+    bool                isWriting      = false;
 
 
 
@@ -1245,6 +1248,11 @@ HRESULT Sony35Drive::LoadState (StateReader & reader)
         reader.ReadByte   (markOp);
     }
 
+    if (version >= 3)
+    {
+        reader.ReadBool (isWriting);
+    }
+
     reader.ReadUInt32 (dirtyCount);
 
     hr = reader.GetResult();
@@ -1258,6 +1266,7 @@ HRESULT Sony35Drive::LoadState (StateReader & reader)
     m_markByte  = markByte;
     m_markLeft  = static_cast<int> (markLeft);
     m_markOp    = static_cast<Floppy35Op> (markOp);
+    m_isWriting = isWriting;
 
     //  An empty drive has the sides of the disk that was last in it.
     isSameSides = HasDisk() ? sides == (uint32_t) m_sides : (sides >= 1 && sides <= (uint32_t) kSides);

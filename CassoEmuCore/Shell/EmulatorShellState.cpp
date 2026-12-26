@@ -237,6 +237,7 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     bool                          isOtherMachine = false;
     bool                          isOtherCards   = false;
     bool                          isSwitched     = false;
+    bool                          isFinished     = false;
     MachineConfig                 config;
     std::optional<uint64_t>       position;
     std::string                   savedCards;
@@ -316,9 +317,13 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
 
     //  The hard disks and 3.5-inch disks are saved as they are at live, since a
     //  file can have a later write than this point in history. A machine that
-    //  can't be moved to live declines the load.
+    //  can't be moved to live declines the load. A sector being written at live
+    //  is finished first.
     hr = m_debugger->GetHistory().MoveToLive (position);
     CHRF (hr, outError = MachineStateFile::MakeError ("history not replayed", s_kpszLiveNotReached));
+
+    isFinished = m_machine.FinishDiskWrites();
+    IGNORE_RETURN_VALUE (isFinished, true);
 
     hr = MachineStateFile::SaveImagesFirst (m_machine, outError);
 

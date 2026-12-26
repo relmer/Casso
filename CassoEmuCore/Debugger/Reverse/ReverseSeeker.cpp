@@ -714,7 +714,9 @@ Error:
 //  edit made live is stored first, so going back and then forward again
 //  comes back to the edited machine. A keyframe is taken at the end, unless
 //  the newest one is there: Go live loads it, and a replay up to live is
-//  checked against it. From here the history recorder is
+//  checked against it. The hard disks and 3.5-inch disks are saved after it,
+//  since the save takes a 3.5-inch disk's written tracks out of the drive's
+//  state, and a replay doesn't. From here the history recorder is
 //  called at every instruction start, which is how a machine run from the
 //  past without a seek is noticed.
 //
@@ -744,13 +746,24 @@ HRESULT ReverseSeeker::LeaveLive()
 
     if (m_span.IsLive())
     {
-        m_machine.GetStorage().FlushBeforeHistory();
         count = m_keyframes.GetArena().GetCount();
     }
 
     if (count > 0 && m_keyframes.GetArena().GetInfo (count - 1).cycle < m_machine.GetCpu()->GetHistoryCycles())
     {
         hr = m_capturer.CaptureNow();
+        CHR (hr);
+    }
+
+    if (m_span.IsLive())
+    {
+        m_machine.GetStorage().FlushBeforeHistory();
+    }
+
+    //  A disk saved to a new file is a media change.
+    if (m_span.IsLive() && m_span.TakeEdit())
+    {
+        hr = OnMachineChanged();
         CHR (hr);
     }
 
