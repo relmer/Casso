@@ -112,7 +112,12 @@ After the first walk through the drive test on the emulator and the owner's
   a scratch disk, and the read test is for disks with data. It is a separate
   test beside the others.
 - Q: How are the progress and the findings displayed? → A: As a picture of the
-  disk that fills in as it is read, with the damage marked on it.
+  disk that fills in as it is read, with the unreadable areas marked on it.
+- Q: Can a read-only test separate a damaged surface from a weak recording? → A: No.
+  Side A of the owner's old CassoLink disk had unreadable sectors on tracks 28
+  to 34 in both drives, and then passed format and verify with no errors. The
+  read test reports where the disk doesn't read, and format and verify finds out
+  whether the disk can be used again.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -562,9 +567,11 @@ The user has a disk with data on it, and the disk may be damaged. They
 choose Read test on the drive's page. Nothing is written, so there is no erase
 prompt and no scratch disk. A picture of the disk fills in as each sector is
 read, with the head at its track. When the test ends, a verdict states whether
-the disk reads cleanly, where any damage is, what it looks like, and which files
-it affects. If there are errors, the result requests a read of the same disk in
-another drive, and then states whether the disk or the drive is at fault.
+the disk reads cleanly, which areas don't read, and which files are in them.
+If there are errors, the result requests a read of the same disk in
+another drive, and then states whether the disk or the drive is at fault. When
+it is the disk, the result suggests an image first, and then format and verify,
+which erases the disk, to find out whether it can be used again.
 
 **Why this priority**: "Is this old disk good?" is the most common question,
 and every other test of a disk erases it. It comes before User Story 10.
@@ -582,12 +589,14 @@ the image has no writes.
 3. **Given** a sector that is read only after retries, **Then** it is weak, and
    the verdict counts it apart from the unreadable sectors.
 4. **Given** errors at the same angle on neighboring tracks, **Then** the verdict
-   is damage in a line toward the hub, such as a crease or a scratch.
+   states that the errors are in a line toward the hub, without a cause.
 5. **Given** errors only in blocks or sectors the disk marks as free, **Then** the
    verdict states that no files are affected. **Given** errors in a file,
    **Then** the verdict lists that file.
 6. **Given** a disk with errors in one drive, **When** it has errors at the same
-   places in another drive, **Then** the verdict is that the disk is bad.
+   places in another drive, **Then** the verdict is that the disk doesn't read
+   there, from a damaged surface or a weak recording. The result suggests Save
+   image, and then format and verify.
 7. **Given** a disk with errors in one drive, **When** another drive reads it
    cleanly, **Then** the first drive is the suspect, and the result requests a
    test of that drive.
@@ -597,6 +606,9 @@ the image has no writes.
    the results page without a second read of the disk.
 10. **Given** a saved run, **When** the user opens it, **Then** the picture and the
     verdict are the ones from the end of the test.
+11. **Given** a disk with unreadable sectors, **When** it later passes format and
+    verify, **Then** the health report states that the recording was weak and
+    the surface passed.
 
 ---
 
@@ -862,9 +874,12 @@ the image has no writes.
   unreadable. It MUST NOT capture raw tracks, which is the job of the recovery
   scan of User Story 11, and MUST offer that scan when sectors are unreadable.
 - **FR-058**: The result MUST have a verdict in plain words: the disk reads
-  cleanly, the disk has weak sectors, or the disk is damaged on listed tracks.
-  With damage, it MUST state the likely kind: a line toward the hub, a single
-  spot, a ring of whole tracks, or scattered.
+  cleanly, the disk has weak sectors, or the disk doesn't read on listed tracks.
+  With errors, it MUST state the pattern they are in: a line toward the hub, a
+  single spot, a ring of whole tracks, or scattered. It MUST NOT state that the
+  surface is damaged, since a weak recording has the same errors.
+- **FR-058a**: With unreadable sectors, the result MUST suggest Save image first,
+  and then format and verify, with text that it erases the disk.
 - **FR-059**: For a ProDOS or DOS 3.3 disk, the result MUST list the files with an
   unreadable or weak sector, or state that the errors are in free space. An
   unreadable sector of the catalog or the free-space map MUST be reported as such.
@@ -882,8 +897,8 @@ the image has no writes.
   ring for each track and a cell for each sector, which fills in as sectors are
   read. The head's place MUST be marked, and the sector being retried MUST be
   distinct from the ones that are done.
-- **FR-063**: When the test ends, the picture MUST mark the damaged area, with an
-  outline around it and a label for its kind and its tracks. With files on the
+- **FR-063**: When the test ends, the picture MUST mark the unreadable areas, with
+  an outline around each and a label for its pattern and its tracks. With files on the
   disk, the user MUST be able to highlight the sectors of a file.
 - **FR-064**: A comparison of two drives MUST have both pictures side by side,
   with the places that failed in both marked.
@@ -918,8 +933,8 @@ the image has no writes.
   each direction, and the three findings.
 - **Disk check result**: write protection, whether any track has readable
   data, the format, the volume name, and whether the disk is blocked.
-- **Read test result**: each sector's class and retries, the verdict, the kind of
-  damage and its tracks, the affected files, and the run it was compared with.
+- **Read test result**: each sector's class and retries, the verdict, the
+  pattern of the errors and their tracks, the affected files, and the run it was compared with.
 - **Recovered sector**: a track, a sector, its class, and its data.
 - **Track capture**: a quarter-track position, the raw nibble stream, and the time
   of one revolution.
@@ -961,8 +976,9 @@ the image has no writes.
   finds every injected unreadable sector and no others.
 - **SC-014**: On the owner's //c, a clean disk is checked in under 2 minutes, and a
   user can state from the results page alone whether the disk is good.
-- **SC-015**: The owner's creased disk of 2026-12-24 gets the verdict of damage in a
-  line toward the hub on tracks 28 to 34, with no files affected.
+- **SC-015**: Side B of the owner's old CassoLink disk, which had 13 unreadable
+  sectors on tracks 28 to 34 on 2026-12-24, gets the verdict that those tracks
+  don't read. Side B MUST NOT be erased before this is checked.
 
 ## Assumptions
 
