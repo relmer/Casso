@@ -118,6 +118,8 @@ public:
         Assert::AreEqual (std::wstring (L"The disk is write-protected."),                    EditSessionTools::GetEditBlockReason (true,  true,  false, 3));
         Assert::AreEqual (std::wstring (L"The disk has no characters."),                     EditSessionTools::GetEditBlockReason (true,  false, false, 0));
         Assert::AreEqual (std::wstring (L"The disk has no saved games."),                    EditSessionTools::GetEditBlockReason (true,  false, false, 0, true));
+        Assert::AreEqual (std::wstring (L"The disk image can't be written."),                EditSessionTools::GetEditBlockReason (true,  false, false, 3, false, false));
+        Assert::AreEqual (std::wstring (L"The disk is write-protected."),                    EditSessionTools::GetEditBlockReason (true,  true,  false, 3, false, false));
         Assert::IsTrue   (EditSessionTools::GetEditBlockReason (true, false, false, 3).empty());
     }
 

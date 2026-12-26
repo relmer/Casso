@@ -89,9 +89,8 @@ HRESULT DiskSaveTable::DecodeImage (const std::vector<Byte> & bytes, const std::
     CBR (entry != nullptr);
 
     hasCompanion = entry->isCompanion != nullptr && findCompanion && findCompanion (entry->isCompanion, companion);
-    BAIL_OUT_IF (hasCompanion, entry->decodeWithCompanion (sectors, companion, outFile));
 
-    if (report.HasDataLoss())
+    if (!hasCompanion && report.HasDataLoss())
     {
         count = (size_t) report.GetTrackCount() * NibbleFormat::kSectorsPerTrack;
         lost  = std::make_unique<bool[]> (count);
@@ -104,11 +103,40 @@ HRESULT DiskSaveTable::DecodeImage (const std::vector<Byte> & bytes, const std::
         }
     }
 
-    hr = entry->decode (sectors, std::span<const bool> (lost.get(), count), outFile);
+    hr = hasCompanion ? entry->decodeWithCompanion (sectors, companion, outFile) : entry->decode (sectors, std::span<const bool> (lost.get(), count), outFile);
     CHR (hr);
+
+    SetUltimaGame (sectors, outFile);
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskSaveTable::SetUltimaGame
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskSaveTable::SetUltimaGame (const std::vector<Byte> & sectors, DecodedFile & outFile)
+{
+    HRESULT          hr   = S_OK;
+    UltimaSavedGame  save;
+
+
+
+    hr = save.Open (sectors);
+    BAIL_OUT_IF (FAILED (hr), hr);
+
+    outFile.ultimaGame       = save.GetGame();
+    outFile.ultimaCharacters = (int) save.GetCharacters().size();
+
+Error:
+    return;
 }
 
 

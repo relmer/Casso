@@ -978,6 +978,75 @@ public:
     }
 
 
+    TEST_METHOD (UndoReturnsOneCharacterToTheDisksValues)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  session (tables);
+
+        Open (session, Ultima3DiskBuilder::MakeDisk());
+
+        session.SetName   (kRob, L"ROBIN");
+        session.SetStatus (kRob, L'D');
+        SetNumber         (session, kRob,   Id::Gold, L"x");
+        SetNumber         (session, kMandi, Id::Gold, L"100");
+        Assert::AreEqual  (2, session.CountChanged());
+
+        session.UndoChanges (kRob);
+
+        Assert::IsFalse  (session.GetEdit (kRob).IsChanged());
+        Assert::AreEqual (std::wstring (L"ROB"), session.GetEdit (kRob).Find (Id::Name)->editedText);
+        Assert::AreEqual ((int64_t) 123, GetValue (session, kRob, Id::HitPointsLeft));
+        AssertValid      (session, kRob);
+        Assert::AreEqual ((int64_t) 100, GetValue (session, kMandi, Id::Gold));
+        Assert::AreEqual (1, session.CountChanged());
+        Assert::IsTrue   (session.CanCommit());
+    }
+
+
+    TEST_METHOD (UndoReturnsThePartyToTheDisksValues)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  session (tables);
+
+        Open (session, Ultima4DiskBuilder::MakeDisk());
+
+        SetNumber (session, kParty, Id::Food, L"77");
+        SetNumber (session, kRob,   Id::HitPointsLeft, L"88");
+
+        session.UndoChanges (kParty);
+
+        Assert::IsFalse  (session.GetEdit (kParty).IsChanged());
+        Assert::AreEqual ((int64_t) 88, GetValue (session, kRob, Id::HitPointsLeft));
+        Assert::AreEqual (std::wstring (L"Discard changes to 1 character?"), session.GetDiscardQuestion());
+    }
+
+
+    TEST_METHOD (TheDiscardQuestionIsForThePartyAndTheCharacters)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  session (tables);
+
+        Assert::IsTrue   (session.GetDiscardQuestion().empty(), L"before a disk is open");
+
+        Open (session, Ultima4DiskBuilder::MakeDisk());
+        Assert::AreEqual (0, session.CountChanged());
+        Assert::IsTrue   (session.GetDiscardQuestion().empty());
+
+        SetNumber        (session, kParty, Id::Food, L"77");
+        Assert::AreEqual (0, session.CountChanged(), L"the party isn't a character");
+        Assert::AreEqual (std::wstring (L"Discard changes to the party?"), session.GetDiscardQuestion());
+
+        SetNumber        (session, 1, Id::HitPointsLeft, L"88");
+        Assert::AreEqual (std::wstring (L"Discard changes to the party and 1 character?"), session.GetDiscardQuestion());
+
+        SetNumber        (session, 2, Id::HitPointsLeft, L"88");
+        Assert::AreEqual (std::wstring (L"Discard changes to the party and 2 characters?"), session.GetDiscardQuestion());
+
+        session.UndoChanges (kParty);
+        Assert::AreEqual (std::wstring (L"Discard changes to 2 characters?"), session.GetDiscardQuestion());
+    }
+
+
     TEST_METHOD (Ultima3sDeadPartyIsRevivedInOneWrite)
     {
         UltimaGameTables   tables;

@@ -85,6 +85,9 @@ public:
     //  Messages that don't prevent a write.
     std::vector<std::wstring>  GetWarnings     () const;
 
+    //  Returns every field to the disk's value.
+    void                      UndoChanges      ();
+
     //  Writes the fields that changed, and no other byte.
     HRESULT                   WriteTo          (std::span<Byte> ioSectors) const;
 

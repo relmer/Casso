@@ -674,6 +674,26 @@ std::vector<std::wstring> UltimaEntryEdit::GetWarnings() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  UltimaEntryEdit::UndoChanges
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaEntryEdit::UndoChanges()
+{
+    for (UltimaFieldEdit & edit : m_edits)
+    {
+        edit.edited       = edit.original;
+        edit.editedText   = edit.originalText;
+        edit.isUnreadable = false;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  UltimaEntryEdit::WriteTo
 //
 //  Fields can share a byte, so each is written over the ones before it. After

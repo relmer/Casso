@@ -49,6 +49,10 @@ public:
     //  A disk image file's sectors decoded by the entry that accepts them.
     static HRESULT  DecodeImage (const std::vector<Byte> & bytes, const std::string & path, const FindCompanionFn & findCompanion, DecodedFile & outFile);
 
+    //  Sets the Ultima game and the count of its characters. Neither is set
+    //  for a disk with no Ultima saved game.
+    static void     SetUltimaGame (const std::vector<Byte> & sectors, DecodedFile & outFile);
+
     //  The first disk image in the same folder as path that isCompanion accepts.
     static bool     FindBeside  (IDiskFileIo & io, const std::string & path, IsFoundFn isCompanion, std::vector<Byte> & outSectors);
 

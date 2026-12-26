@@ -75,6 +75,17 @@ public:
     //  Messages that don't prevent a write.
     std::vector<std::wstring>              GetWarnings      (size_t entry) const { return m_edits[entry].GetWarnings(); }
 
+    //  Returns the entry to the disk's values. The other entries aren't
+    //  changed.
+    void                                   UndoChanges      (size_t entry);
+
+    //  The characters with unsaved changes. The party isn't in the count.
+    int                                    CountChanged     () const;
+
+    //  The message box text before the changes are discarded, empty when
+    //  nothing changed.
+    std::wstring                           GetDiscardQuestion() const;
+
     bool                                   CanCommit        () const;
 
     //  The disk's sectors with every edit. Fails for a value its field can't

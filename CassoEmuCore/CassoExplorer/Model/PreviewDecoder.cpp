@@ -979,6 +979,8 @@ void PreviewDecoder::FromDecoded (const DecodedFile & decoded, PreviewContent & 
     outContent.sheetForm    = decoded.sheetForm;
     outContent.rosterCharacters = decoded.rosterCharacters;
     outContent.rosterIsSlots    = decoded.rosterIsSlots;
+    outContent.ultimaCharacters = decoded.ultimaCharacters;
+    outContent.ultimaGame       = decoded.ultimaGame;
 
     switch (decoded.kind)
     {

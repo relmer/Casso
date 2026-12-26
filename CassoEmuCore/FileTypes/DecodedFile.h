@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Pch.h"
+#include "Machines/Apple2/Common/UltimaSavedGame.h"
 
 
 
@@ -430,4 +431,7 @@ struct DecodedFile
     std::wstring               viewName;    // the preview switch's label for a disk decoded as a whole; empty for "Saved game"
     int                        rosterCharacters = -1;   // a Wizardry roster's listed characters, or Wizardry IV's saved games; -1 for any other file
     bool                       rosterIsSlots    = false;   // the roster is Wizardry IV's save slots
+    int                        ultimaCharacters = -1;   // the characters in an Ultima saved game; -1 for any other file
+
+    std::optional<UltimaSavedGame::Game>  ultimaGame;   // empty for any other file
 };

@@ -97,7 +97,7 @@ IRosterWriteTarget::Outcome EditSessionTools::WriteFile (IRosterWriteTarget & ta
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring EditSessionTools::GetEditBlockReason (bool isImage, bool isWriteProtected, bool isLink, int characterCount, bool isSlots)
+std::wstring EditSessionTools::GetEditBlockReason (bool isImage, bool isWriteProtected, bool isLink, int characterCount, bool isSlots, bool canWrite)
 {
     if (!isImage || isLink)
     {
@@ -107,6 +107,11 @@ std::wstring EditSessionTools::GetEditBlockReason (bool isImage, bool isWritePro
     if (isWriteProtected)
     {
         return L"The disk is write-protected.";
+    }
+
+    if (!canWrite)
+    {
+        return L"The disk image can't be written.";
     }
 
     if (characterCount <= 0)

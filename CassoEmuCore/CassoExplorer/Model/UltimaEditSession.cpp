@@ -258,6 +258,80 @@ void UltimaEditSession::SetFlag (size_t entry, const UltimaField & field, bool i
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  UltimaEditSession::UndoChanges
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaEditSession::UndoChanges (size_t entry)
+{
+    m_edits[entry].UndoChanges();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::CountChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int UltimaEditSession::CountChanged() const
+{
+    int  count = 0;
+
+
+
+    for (size_t i = 0; i < m_entries.size(); i++)
+    {
+        bool  isCharacter = m_entries[i].kind != Entry::Kind::Party;
+
+        if (isCharacter && m_edits[i].IsChanged())
+        {
+            count++;
+        }
+    }
+
+    return count;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::GetDiscardQuestion
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring UltimaEditSession::GetDiscardQuestion() const
+{
+    int   count          = CountChanged();
+    bool  isPartyChanged = m_save.HasParty() && !m_edits.empty() && m_edits.front().IsChanged();
+
+
+
+    if (!isPartyChanged)
+    {
+        return EditSessionTools::GetDiscardQuestion (count, L"character");
+    }
+
+    if (count == 0)
+    {
+        return L"Discard changes to the party?";
+    }
+
+    return std::format (L"Discard changes to the party and {} character{}?", count, count == 1 ? L"" : L"s");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  UltimaEditSession::CanCommit
 //
 //  Something changed, and every value is valid.

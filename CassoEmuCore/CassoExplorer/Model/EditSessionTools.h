@@ -29,8 +29,9 @@ public:
     static IRosterWriteTarget::Outcome  WriteFile          (IRosterWriteTarget & target, std::span<const Byte> before, std::span<const Byte> after, const std::wstring & fileName);
 
     //  Why the editor can't open on the file, or empty when it can. The count
-    //  is of saved games when `isSlots` is set.
-    static std::wstring                 GetEditBlockReason (bool isImage, bool isWriteProtected, bool isLink, int characterCount, bool isSlots = false);
+    //  is of saved games when `isSlots` is set, and `canWrite` is false for an
+    //  image in a format that can't be written.
+    static std::wstring                 GetEditBlockReason (bool isImage, bool isWriteProtected, bool isLink, int characterCount, bool isSlots = false, bool canWrite = true);
 
     //  The message box text before changes are discarded, empty when nothing
     //  changed. `noun` is the singular of what was changed.
