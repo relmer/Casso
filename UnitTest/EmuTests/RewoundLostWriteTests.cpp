@@ -95,6 +95,52 @@ public:
     TEST_METHOD (AClientsCloseSavesAHardDisksLostWrite)          { CheckClientClose (Drive::HardDisk); }
 
 
+    //  No dialog opens as Windows signs out.
+    TEST_METHOD (LostWritesAreSavedAsWindowsSignsOut)
+    {
+        for (Drive kind : { Drive::Floppy525, Drive::HardDisk, Drive::Floppy35 })
+        {
+            Rig                       rig (kind);
+            std::vector<std::string>  files;
+
+
+
+            LoseAWrite (rig);
+            rig.io.isFull = false;
+            rig.shell->GetMachine().GetConfig().isTemporary = true;
+            rig.shell->SetExitPicker ([] (const std::string &, std::wstring &) { Assert::Fail (L"a file dialog"); return false; });
+            rig.shell->SetExitReport ([] (const std::wstring &) { Assert::Fail (L"a message box"); });
+
+            rig.shell->SaveAtSessionEnd();
+            rig.shell->SaveAtSessionEnd();
+
+            files = GetNewFiles (rig);
+            Assert::AreEqual ((size_t) 1, files.size(), L"saved once");
+            Assert::AreEqual (kLaterMark, rig.ReadFile (files.front()));
+        }
+    }
+
+
+    //  The changes in the drive's disk go to its file, as at any exit.
+    TEST_METHOD (ADisksChangesAreSavedAsWindowsSignsOut)
+    {
+        for (Drive kind : { Drive::Floppy525, Drive::HardDisk, Drive::Floppy35, Drive::Woz35 })
+        {
+            Rig  rig (kind);
+
+
+
+            rig.shell->GetMachine().GetConfig().isTemporary = true;
+            rig.Run();
+            rig.Write (kLaterMark, false);
+            rig.shell->SaveAtSessionEnd();
+
+            Assert::AreEqual (kLaterMark, rig.ReadFile (rig.GetPath (0)));
+            Assert::AreEqual ((size_t) 0, GetNewFiles (rig).size());
+        }
+    }
+
+
     //  The bytes are in the order of a .dsk file.
     TEST_METHOD (APickedNameWithAnotherExtensionHasTheDisksOwn)
     {

@@ -5,6 +5,7 @@
 #include "Shell/Components/ShellRenderer.h"
 #include "Shell/Components/ShellInput.h"
 #include "Shell/Components/ShellControllers.h"
+#include "Shell/Components/ShellPrinter.h"
 
 #include "Shell/EmulatorShell.h"
 #include "Shell/ShellDebugger.h"
@@ -505,6 +506,31 @@ void EmulatorShell::StopCpuThreadAndSaveState()
     // The machine is quiet once the CPU thread has stopped. The window is
     // being destroyed, so a failed write is reported in a system box.
     SaveAtExit();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveAtSessionEnd
+//
+//  No dialog opens, since Windows ends the process soon after. A disk that
+//  can't be saved to its file goes to a new one beside it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::SaveAtSessionEnd()
+{
+    if (!m_isSavedAtSessionEnd)
+    {
+        m_isSavedAtSessionEnd = true;
+        m_clientClose         = UnsavedDisksChoice::Copy;
+
+        m_printer->StopAndSavePendingStrip();
+        StopCpuThreadAndSaveState();
+    }
 }
 
 

@@ -437,6 +437,7 @@ private:
     DxuiMessageResult  OnCopyData      (WPARAM sender, LPARAM data) override;
     DxuiMessageResult  OnClose         () override;
     void               OnDestroy       () override;
+    DxuiMessageResult  OnEndSession    (bool ending) override;
     void               OnDpiChanged    (UINT newDpi) override;
 
     // CPU thread entry point and helpers
@@ -528,6 +529,10 @@ public:
     // CPU thread, as it stops: history ends with the machine at live, so
     // SaveAtExit has the newest disks to save.
     void                   StopHistoryAtExit        ();
+
+    // The machine's state and disks, once, as Windows signs out or shuts down.
+    void                   SaveAtSessionEnd         ();
+
 
     // Saves the automatic state, unless the switch is a rebuild, and writes
     // the disks to their files before the machine is replaced. After a
@@ -1200,9 +1205,11 @@ private:
     std::atomic<SavedStateChoice>  m_savedStateChoice           { SavedStateChoice::Ask };
     PendingExitChoice              m_exitChoice;
 
-    // The choice of the debugger client that is closing Casso. While it is
-    // set, no dialog or box about a disk opens.
+    // The choice of the debugger client that is closing Casso, or Copy when
+    // Windows is signing out or shutting down. While it is set, no dialog or
+    // box about a disk opens.
     std::optional<UnsavedDisksChoice>  m_clientClose;
+    bool                               m_isSavedAtSessionEnd    = false;
 
     // CPU thread: the command running came from a debugger client, so what it
     // reports goes to an infobar.
