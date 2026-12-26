@@ -995,7 +995,14 @@ void AppleWinFormatter::FormatStepFilter (const StepFilterData & data, Lines & l
 
 void AppleWinFormatter::FormatTrace (const TraceData & data, Lines & lines)
 {
-    lines.push_back (std::format ("Trace {}, {} {} retained.", data.isOn ? "on" : "off", data.total, data.total == 1 ? "entry" : "entries"));
+    if (data.isFromHistory)
+    {
+        lines.push_back (std::format ("The Wayback Machine has {} {}.", data.total, data.total == 1 ? "instruction" : "instructions"));
+    }
+    else
+    {
+        lines.push_back (std::format ("Trace {}, {} {} retained.", data.isOn ? "on" : "off", data.total, data.total == 1 ? "entry" : "entries"));
+    }
 
     if (data.historyStart.has_value())
     {

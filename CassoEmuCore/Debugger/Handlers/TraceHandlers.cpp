@@ -207,9 +207,10 @@ TraceData TraceHandlers::MakeWindow (DebugSession & session, size_t first, size_
 
 
 
-    data.isOn  = target.IsTraceOn();
-    data.total = target.GetTraceSize();
-    data.first = (std::min) ((uint64_t) first, data.total);
+    data.isOn          = target.IsTraceOn();
+    data.isFromHistory = target.HasTraceHistory();
+    data.total         = target.GetTraceSize();
+    data.first         = (std::min) ((uint64_t) first, data.total);
 
     if (isRebuilt)
     {
@@ -233,6 +234,9 @@ TraceData TraceHandlers::MakeWindow (DebugSession & session, size_t first, size_
 //
 //  TraceHandlers::Switch
 //
+//  HISTORY OFF does not turn the Wayback Machine off, so while it is on, the
+//  reply has that in place of a count.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void TraceHandlers::Switch (DebugSession & session, const DebugCommand & command, Reply & reply)
@@ -244,8 +248,18 @@ void TraceHandlers::Switch (DebugSession & session, const DebugCommand & command
 
     target.SetTraceOn (isOn);
 
-    reply.data = isOn ? MessageData { { "Trace on." } }
-                      : MessageData { { std::format ("Trace off, {} {} retained.", target.GetTraceSize(), target.GetTraceSize() == 1 ? "entry" : "entries") } };
+    if (isOn)
+    {
+        reply.data = MessageData { { "Trace on." } };
+    }
+    else if (target.HasTraceHistory())
+    {
+        reply.data = MessageData { { "Trace off. The Wayback Machine is still recording." } };
+    }
+    else
+    {
+        reply.data = MessageData { { std::format ("Trace off, {} {} retained.", target.GetTraceSize(), target.GetTraceSize() == 1 ? "entry" : "entries") } };
+    }
 }
 
 
@@ -543,6 +557,7 @@ void TraceHandlers::Find (DebugSession & session, const DebugCommand & command, 
     size_t                                  found    = 0;
     size_t                                  start    = 0;
     uint64_t                                offset   = 0;
+    std::optional<uint64_t>                 goOnFrom;
 
 
 
@@ -605,7 +620,14 @@ void TraceHandlers::Find (DebugSession & session, const DebugCommand & command, 
             break;
         }
 
-        from = command.isBackward ? index : index + 1;
+        from     = command.isBackward ? index : index + 1;
+        goOnFrom = command.isBackward ? status.cycle : status.cycle + 1;
+    }
+
+    //  With nothing searched since the last match, a search goes on from it.
+    if (status.reached != 0)
+    {
+        goOnFrom = status.reached;
     }
 
     switch (status.outcome)
@@ -625,19 +647,32 @@ void TraceHandlers::Find (DebugSession & session, const DebugCommand & command, 
 
     case TraceSearchOutcome::Running:
         target.CancelTraceSearch();
+
+        if (!goOnFrom.has_value())
+        {
+            message.lines.push_back (std::format ("Nothing was searched in {} seconds. To allow more time, use {}.", seconds, GetLongerText (command, seconds)));
+            break;
+        }
+
         message.lines.push_back (std::format ("Stopped after {} seconds, {}% searched, at cycle {}. To go on, use {}.",
                                               seconds,
                                               (status.total == 0) ? 0 : status.searched * 100 / status.total,
-                                              status.reached,
-                                              GetGoOnText (command, status.reached)));
+                                              *goOnFrom,
+                                              GetGoOnText (command, *goOnFrom)));
         break;
 
     case TraceSearchOutcome::Canceled:
+        if (!goOnFrom.has_value())
+        {
+            message.lines.push_back ("Search canceled before anything was searched.");
+            break;
+        }
+
         message.lines.push_back (std::format ("Search canceled at cycle {}, {} {} found. To go on, use {}.",
-                                              status.reached,
+                                              *goOnFrom,
                                               found,
                                               (found == 1) ? "match" : "matches",
-                                              GetGoOnText (command, status.reached)));
+                                              GetGoOnText (command, *goOnFrom)));
         break;
 
     default:
@@ -717,12 +752,12 @@ TraceSearchStatus TraceHandlers::WaitForSearch (
 //
 //  TraceHandlers::GetGoOnText
 //
-//  The HISTORY FIND command that searches on from cycle with the same
-//  options.
+//  The HISTORY FIND command that searches on from cycle, or with none from
+//  where a new search starts, with the same options.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string TraceHandlers::GetGoOnText (const DebugCommand & command, uint64_t cycle)
+std::string TraceHandlers::GetGoOnText (const DebugCommand & command, std::optional<uint64_t> cycle)
 {
     std::string  text = "HISTORY FIND";
 
@@ -730,12 +765,35 @@ std::string TraceHandlers::GetGoOnText (const DebugCommand & command, uint64_t c
 
     text += command.isBackward    ? " BACK" : "";
     text += command.isCaseMatched ? " CASE" : "";
-    text += std::format (" FROM {}", cycle);
+    text += cycle.has_value()     ? std::format (" FROM {}", *cycle) : std::string();
     text += (command.count > 1)           ? std::format (" MAX {}", command.count)       : std::string();
     text += command.timeLimit.has_value() ? std::format (" LIMIT {}", *command.timeLimit) : std::string();
     text += command.writeAddress.has_value() ? std::format (" WRITE ${:04X}", *command.writeAddress) : " " + command.text;
 
     return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceHandlers::GetLongerText
+//
+//  The same HISTORY FIND command with a longer LIMIT.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string TraceHandlers::GetLongerText (const DebugCommand & command, uint32_t seconds)
+{
+    DebugCommand  longer = command;
+
+
+
+    longer.timeLimit = (std::max) (seconds, kFindSeconds) * kLongerFactor;
+
+    return GetGoOnText (longer, command.fromCycle);
 }
 
 

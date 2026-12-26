@@ -685,6 +685,6 @@ public:
         WriteAsGuest (rig);
         AssertSucceeded (rig.store.GetFlusher().FlushAll());
 
-        AssertOneNotice (L"Drive 1's disk was also saved to " + GetCopyName (rig) + L" in the same folder.");
+        AssertOneNotice (L"Drive 1's disk was also saved to \"" + GetCopyName (rig) + L"\" in the same folder.");
     }
 };

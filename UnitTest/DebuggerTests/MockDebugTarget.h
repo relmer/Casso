@@ -167,6 +167,7 @@ public:
 
     void              SetTraceOn        (bool on) override   { traceOn = on; }
     bool              IsTraceOn         () const override    { return traceOn; }
+    bool              HasTraceHistory   () const override    { return traceHistory; }
     void              ClearTrace        () override          { traceOn = false; trace.clear(); ++traceClears; }
     size_t            GetTraceSize      () const override    { return (syntheticTrace != 0) ? syntheticTrace : trace.size(); }
 
@@ -200,6 +201,8 @@ public:
     TraceSearchStatus  traceSearch;
     size_t             traceSearchIndex   = 0;
     bool               traceSearchHeld    = false;
+    bool               traceSearchIdle    = false;    // with traceSearchHeld, nothing is searched
+    bool               traceHistory       = false;
     int                traceSearchCancels = 0;
 
     //  Called on each poll, as a window's Escape would arrive mid-search.
@@ -235,6 +238,12 @@ public:
             traceSearch.outcome  = TraceSearchOutcome::Running;
             traceSearch.searched = traceSearch.total / 2;
             traceSearch.reached  = trace.empty() ? 0 : trace[size / 2].cycles;
+        }
+
+        if (traceSearchHeld && traceSearchIdle)
+        {
+            traceSearch.searched = 0;
+            traceSearch.reached  = 0;
         }
     }
 
