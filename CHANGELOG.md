@@ -23,6 +23,13 @@ Entries before versioning was introduced use dates only.
   written and saved.
 - Fix the track length stored in a Trackstar `.app` file for an erased track.
 
+#### Casso Explorer
+
+- Fix the CassoLink boot disk ignoring its static IP address on an Uthernet II.
+  It used DHCP instead. Now it uses DHCP only when no address is set.
+- Use DHCP on a CassoLink disk made for an Apple found on the network. Its
+  address at the time was put on the disk as a static one.
+
 ## [1.35.0] - 2026-12-25
 
 ### Added

@@ -9,6 +9,7 @@
 #include "Core/TextEncoding.h"
 #include "Machines/Apple2/Common/Dos33Volume.h"
 #include "Seams/IByteStreamFactory.h"
+#include "Seams/Win32NetworkAdapters.h"
 #include "BlockLinkRig.h"
 #include "CassoLinkNetworkRig.h"
 #include "FakeNetworkCards.h"
@@ -351,6 +352,62 @@ public:
     TEST_METHOD (TheWizardsLanceGs_WithNoAddress_ConnectsAtItsAddressFromDhcp)
     {
         ConnectsTheWizardWithNoAddress (Chip::Lan91c96, "LANCEGS");
+    }
+
+
+
+    //  The boot disk for the wizard's static IP address: that address is in
+    //  the announcement, no DHCP message is sent, and a track is read at the
+    //  address. The DHCP server offers a different one.
+    static void  UsesTheWizardsStaticAddress (Chip chip, const char * name)
+    {
+        static constexpr const char *  kStaticAddress = "10.0.0.9:6502";
+
+        LinkWizardChecklist         checklist;
+        LinkWizardConnectionFields  fields;
+        LinkShimOptions             options;
+        LinkAnnouncement            announced;
+        std::string                 screen;
+
+
+
+        checklist.hasUthernet = true;
+        fields.isDhcp         = false;
+        fields.address        = TextEncoding::NarrowToWide (kStaticAddress);
+        options.chip          = LinkChip::Network;
+
+        AssertSucceeded (CassoLinkShimBuilder::MakeNetworkConfig (LinkWizardRoutes::MakeSettings (checklist, fields), {}, options.network));
+
+        Rig  rig (chip, options);
+
+        rig.RunUntil ([&rig] () { return !rig.peer.GetAnnouncements().empty(); }, L"an announcement");
+        screen = rig.ScreenText();
+
+        Assert::IsTrue   (screen.find (std::format ("{}, SLOT 3, {}", name, kStaticAddress)) != std::string::npos, TextEncoding::NarrowToWide (screen).c_str());
+        Assert::IsTrue   (rig.peer.GetDhcpClientMacs().empty(), L"no DHCP message");
+        Assert::IsTrue   (LinkAnnouncement::Parse (rig.peer.GetAnnouncements().front(), announced), L"the announcement parses");
+        Assert::AreEqual (std::string (kStaticAddress), announced.GetAddressText());
+
+        rig.stream = std::make_shared<SteppedByteStream> (*rig.machine, rig.peer.GetPcEnd());
+        rig.host   = std::make_unique<CassoLinkHost> (rig.stream, rig.folder, [] () { return std::array<Byte, 4> {}; });
+
+        rig.peer.Connect();
+        AssertSucceeded (rig.host->PromptReady());
+        Assert::IsTrue (rig.ReadTrack (kTrack) == rig.ImageTrack (kTrack), L"drive 2's catalog at the static address");
+    }
+
+
+
+    TEST_METHOD (TheWizardsUthernet_UsesItsStaticAddress)
+    {
+        UsesTheWizardsStaticAddress (Chip::Cs8900a, "UTHERNET");
+    }
+
+
+
+    TEST_METHOD (TheWizardsLanceGs_UsesItsStaticAddress)
+    {
+        UsesTheWizardsStaticAddress (Chip::Lan91c96, "LANCEGS");
     }
 
 
