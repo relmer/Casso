@@ -1892,10 +1892,12 @@ bool DriveTestWindow::OnMouse (const DxuiMouseEvent & ev)
 
     if (isPress && PtInRect (&page, point) && pane != nullptr)
     {
-        if (m_zone == Zone::Tree)
+        if (m_zone != Zone::Page)
         {
             m_zone = Zone::Page;
-            m_tree->SetFocused (false);
+            m_tree->SetFocused   (false);
+            m_back->SetFocused   (false);
+            m_export->SetFocused (false);
         }
 
         pane->FocusAtPoint (point);
