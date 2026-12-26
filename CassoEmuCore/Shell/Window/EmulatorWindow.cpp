@@ -2058,6 +2058,18 @@ DxuiMessageResult EmulatorShell::OnDiskAppMessage (UINT msg, LPARAM lParam)
         return DxuiMessageResult::Handled;
     }
 
+    if (msg == (UINT) AppMessage::ShellDamagedStateAsk)
+    {
+        std::unique_ptr<std::filesystem::path>  path (reinterpret_cast<std::filesystem::path *> (lParam));
+
+        if (path != nullptr)
+        {
+            AskAboutDamagedState (*path);
+        }
+
+        return DxuiMessageResult::Handled;
+    }
+
     // A hard disk or 3.5-inch disk whose file another program changed.
     if (msg == (UINT) AppMessage::ShellSavedDiskAsk)
     {

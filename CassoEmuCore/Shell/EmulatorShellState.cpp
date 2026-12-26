@@ -574,16 +574,25 @@ bool EmulatorShell::SaveAutoState (bool isExiting)
     std::error_code        ec;
     bool                   hasState   = std::filesystem::exists (path, ec);
     bool                   isApproved = m_isAutoStateReplaceApproved.load();
-    AutoStateSave          action     = AutoStatePolicy::GetSaveAction (IsAutoStateEnabled(),
-                                                                        m_isCommandLineMediaSession,
-                                                                        hasState,
-                                                                        m_savedStateChoice.load());
+    AutoStateSave          action     = AutoStateSave::Skip;
     std::vector<Byte>      thumbnail;
     MachineStateError      error;
     bool                   isSaved    = false;
 
 
 
+    BAIL_OUT_IF (!IsAutoStateEnabled(), S_OK);
+
+    //  A state that didn't load isn't replaced. While its file can't be moved,
+    //  no state is saved, and the caller saves the disks to files instead.
+    if (hasState && m_isAutoStateUnresumed)
+    {
+        hasState = SetAutoStateAside() == path;
+        CBRFEx (!hasState, HRESULT_FROM_WIN32 (ERROR_SHARING_VIOLATION),
+                error = MachineStateFile::MakeError ("the earlier state is in use", "The earlier state couldn't be loaded, and its file couldn't be moved, so it wasn't replaced."));
+    }
+
+    action = AutoStatePolicy::GetSaveAction (IsAutoStateEnabled(), m_isCommandLineMediaSession, hasState, m_savedStateChoice.load());
     BAIL_OUT_IF (action == AutoStateSave::Skip, S_OK);
     BAIL_OUT_IF (action == AutoStateSave::PromptFirst && !isApproved, S_OK);
 
@@ -1152,9 +1161,10 @@ Error:
 //  The thread that owns the machine, with history not recording: at startup
 //  before the CPU thread starts, and late in a machine switch, after the
 //  machine is built and power cycled and before history starts. When the
-//  state does not resume, the cold-booted machine runs on, the file is not
-//  modified, and a notice with the reason appears. A state in a format older
-//  than the oldest that loads is deleted instead, with no notice.
+//  state does not resume, the cold-booted machine runs on, the file is moved
+//  aside so no exit replaces it, and a notice with the reason appears. For a
+//  damaged file, a prompt offers to delete it. A state in a format older than
+//  the oldest that loads is deleted, with no notice.
 //
 //  A state saved with other cards rebuilds the machine with them first, and
 //  settings don't change. When they can't be built, the machine runs on
@@ -1179,8 +1189,11 @@ void EmulatorShell::ResumeAutoState (bool isStartup)
     std::string                   settingsCards;
     std::string                   problem;
     ResumeCards                   cards         = ResumeCards::Settings;
+    std::wstring                  machine;
 
 
+
+    m_isAutoStateUnresumed = false;
 
     shouldLoad = isStartup
                  ? AutoStatePolicy::ShouldResumeAtStartup (isEnabled, m_isCommandLineMediaSession, hasState)
@@ -1230,17 +1243,132 @@ Error:
     {
         std::filesystem::remove (path, ec);
     }
-    else if (FAILED (hr))
+    else if (FAILED (hr) || cards == ResumeCards::Fresh)
     {
-        m_chrome->PostNotice (AutoStatePolicy::FormatResumeFailure (std::wstring (m_machine.GetConfig().name.begin(), m_machine.GetConfig().name.end()),
-                                                                    error.label));
-    }
-    else if (cards == ResumeCards::Fresh)
-    {
-        m_chrome->PostNotice (AutoStatePolicy::FormatFreshStart (TextEncoding::NarrowToWide (m_machine.GetConfig().name), problem));
+        path    = SetAutoStateAside();
+        machine = TextEncoding::NarrowToWide (m_machine.GetConfig().name);
+
+        if (SUCCEEDED (hr))
+        {
+            m_chrome->PostNotice (AutoStatePolicy::FormatFreshStart (machine, problem, path.filename().wstring()));
+        }
+        else if (AutoStatePolicy::IsDamaged (error.label))
+        {
+            ReportDamagedState (path);
+        }
+        else
+        {
+            m_chrome->PostNotice (AutoStatePolicy::FormatResumeFailure (machine, error.label, path.filename().wstring()));
+        }
     }
 
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetAutoStateAside
+//
+//  The thread that owns the machine, or the UI thread in the prompt before an
+//  exit. A file that another program has open can't be moved, and SaveAutoState
+//  calls this again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::filesystem::path EmulatorShell::SetAutoStateAside()
+{
+    std::filesystem::path  path = GetAutoStatePath();
+    std::filesystem::path  kept = AutoStatePolicy::GetKeptStatePath (path.parent_path(),
+                                                                     m_machine.GetCurrentMachineName(),
+                                                                     GetLocalFileTime (path),
+                                                                     [] (const std::filesystem::path & each)
+                                                                     {
+                                                                         std::error_code  ec;
+
+                                                                         return std::filesystem::exists (each, ec);
+                                                                     });
+    std::error_code        ec;
+
+
+
+    std::filesystem::rename (path, kept, ec);
+
+    m_isAutoStateUnresumed = static_cast<bool> (ec);
+
+    return ec ? path : kept;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReportDamagedState
+//
+//  --saved-state means that a script started Casso, and a dialog would block
+//  it. No prompt opens for a file that couldn't be moved, since a later save
+//  can put a good state there before the answer.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::ReportDamagedState (const std::filesystem::path & path)
+{
+    bool                                    isMoved = path != GetAutoStatePath();
+    bool                                    canAsk  = isMoved && m_hwnd != nullptr && !m_isUnattended && m_savedStateChoice == SavedStateChoice::Ask;
+    std::unique_ptr<std::filesystem::path>  asked   = std::make_unique<std::filesystem::path> (path);
+
+
+
+    if (canAsk && PostMessageW (m_hwnd, (UINT) AppMessage::ShellDamagedStateAsk, 0, reinterpret_cast<LPARAM> (asked.get())))
+    {
+        (void) asked.release();
+    }
+    else
+    {
+        m_chrome->PostNotice (AutoStatePolicy::FormatResumeFailure (TextEncoding::NarrowToWide (m_machine.GetConfig().name), "damaged state file", path.filename().wstring()));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AskAboutDamagedState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::AskAboutDamagedState (const std::filesystem::path & path)
+{
+    constexpr int     kDelete = 1;
+    constexpr int     kKeep   = 0;
+    DialogDefinition  def;
+    std::error_code   ec;
+
+
+
+    def.title          = L"Delete the damaged saved state?";
+    def.icon           = DialogIcon::Warning;
+    def.closeBoxResult = kKeep;
+    def.body.push_back    (DialogTextRun { AutoStatePolicy::FormatDamagedQuestion (TextEncoding::NarrowToWide (m_machine.GetConfig().name), path.filename().wstring()), false, std::wstring() });
+    def.buttons.push_back (DialogButton { L"Delete", kDelete, false, false, false });
+    def.buttons.push_back (DialogButton { L"Keep",   kKeep,   true,  true,  false });
+
+    if (ShowModalDialog (def) == kDelete)
+    {
+        std::filesystem::remove (path, ec);
+
+        if (ec)
+        {
+            m_chrome->PostNotice (std::format (L"\"{}\" couldn't be deleted.", path.filename().wstring()));
+        }
+    }
 }
 
 
@@ -1300,7 +1428,8 @@ std::vector<MachineCardChange> EmulatorShell::GetRunningCardChanges()
 //  DeleteAutoState
 //
 //  Before a power cycle, so the next power-on and the next launch start
-//  fresh. Quitting Casso doesn't come through here and saves the state.
+//  fresh. Quitting Casso doesn't come through here and saves the state. A state
+//  that didn't load isn't deleted.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1310,7 +1439,7 @@ void EmulatorShell::DeleteAutoState()
 
 
 
-    if (!m_machine.GetConfig().isTemporary)
+    if (!m_machine.GetConfig().isTemporary && !m_isAutoStateUnresumed)
     {
         std::filesystem::remove (GetAutoStatePath(), ec);
     }
@@ -1435,7 +1564,19 @@ void EmulatorShell::PromptToReplaceAutoState()
     hr = ReadStateFile (path, bytes);
     CHR (hr);
 
+    //  This state wasn't read at startup. One that can't load isn't replaced.
     hr = MachineStateFile::Parse (bytes, contents, error);
+
+    if (FAILED (hr))
+    {
+        path = SetAutoStateAside();
+    }
+
+    if (AutoStatePolicy::IsDamaged (error.label) && path != GetAutoStatePath())
+    {
+        AskAboutDamagedState (path);
+    }
+
     CHR (hr);
 
     def.title = L"Replace the saved machine state?";
@@ -1494,10 +1635,8 @@ std::wstring EmulatorShell::FormatAutoStateTime (
     FILETIME                    utc               = {};
     FILETIME                    local             = {};
     SYSTEMTIME                  time              = {};
-    WIN32_FILE_ATTRIBUTE_DATA   attributes        = {};
     wchar_t                     date[kTextChars]  = {};
     wchar_t                     clock[kTextChars] = {};
-    bool                        hasFileTime       = false;
 
 
 
@@ -1505,23 +1644,47 @@ std::wstring EmulatorShell::FormatAutoStateTime (
     utc.dwLowDateTime  = ticks.LowPart;
     utc.dwHighDateTime = ticks.HighPart;
 
-    if (savedAtUtc == 0)
-    {
-        hasFileTime = GetFileAttributesExW (path.c_str(), GetFileExInfoStandard, &attributes) != FALSE;
-    }
-
-    if (hasFileTime)
-    {
-        utc = attributes.ftLastWriteTime;
-    }
-
     FileTimeToLocalFileTime (&utc, &local);
     FileTimeToSystemTime    (&local, &time);
+
+    if (savedAtUtc == 0)
+    {
+        time = GetLocalFileTime (path);
+    }
 
     GetDateFormatEx (LOCALE_NAME_USER_DEFAULT, DATE_LONGDATE,  &time, nullptr, date,  kTextChars, nullptr);
     GetTimeFormatEx (LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, &time, nullptr, clock, kTextChars);
 
     return std::format (L"{} at {}", date, clock);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetLocalFileTime
+//
+//  When the file was last written.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SYSTEMTIME EmulatorShell::GetLocalFileTime (const std::filesystem::path & path)
+{
+    WIN32_FILE_ATTRIBUTE_DATA  attributes = {};
+    FILETIME                   local      = {};
+    SYSTEMTIME                 time       = {};
+
+
+
+    if (GetFileAttributesExW (path.c_str(), GetFileExInfoStandard, &attributes))
+    {
+        FileTimeToLocalFileTime (&attributes.ftLastWriteTime, &local);
+        FileTimeToSystemTime    (&local, &time);
+    }
+
+    return time;
 }
 
 

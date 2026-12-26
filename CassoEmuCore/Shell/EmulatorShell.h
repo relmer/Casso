@@ -565,6 +565,18 @@ public:
     void                   FinishDiskWork           (DWORD timeoutMs);
     void                   ResumeAutoState          (bool isStartup);
     void                   PromptToReplaceAutoState ();
+
+    // Moves the running machine's automatic state, which didn't load, to a
+    // file the next exit doesn't replace. The result is that file, or
+    // GetAutoStatePath when it couldn't be moved.
+    std::filesystem::path  SetAutoStateAside        ();
+
+    // Any thread. Queues the question about a damaged state for the UI
+    // thread. A launch or a command with no one to answer gets a notice.
+    void                   ReportDamagedState       (const std::filesystem::path & path);
+
+    // UI thread. Deletes the file only when the user picks Delete.
+    void                   AskAboutDamagedState     (const std::filesystem::path & path);
     void                   ReconcileCards           (const std::wstring & machineName);
 
     // UI thread. Each slot or port whose running card differs from the one
@@ -594,6 +606,7 @@ public:
 private:
 
     static std::wstring  FormatAutoStateTime (uint64_t savedAtUtc, const std::filesystem::path & path);
+    static SYSTEMTIME    GetLocalFileTime    (const std::filesystem::path & path);
 
 
     // Engages or releases the fast-load override from the floppy and tape
@@ -1202,6 +1215,9 @@ private:
     // and exit report a test sets.
     bool                           m_isCommandLineMediaSession  = false;
     std::atomic<bool>              m_isAutoStateReplaceApproved { false };
+
+    // The automatic state didn't load and couldn't be moved aside.
+    std::atomic<bool>              m_isAutoStateUnresumed       { false };
     std::atomic<SavedStateChoice>  m_savedStateChoice           { SavedStateChoice::Ask };
     PendingExitChoice              m_exitChoice;
 

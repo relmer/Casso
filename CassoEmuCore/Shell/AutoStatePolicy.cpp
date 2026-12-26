@@ -187,18 +187,9 @@ std::filesystem::path AutoStatePolicy::GetAutoStatePath (
     const std::filesystem::path  & stateDirectory,
     const std::wstring           & machineName)
 {
-    constexpr const wchar_t *  kNotInFileNames = L"\\/:*?\"<>|";
-    std::wstring               fileName        = machineName;
+    std::wstring  fileName = MakeFileNameSafe (machineName);
 
 
-
-    for (wchar_t & ch : fileName)
-    {
-        if (ch < L' ' || wcschr (kNotInFileNames, ch) != nullptr)
-        {
-            ch = L'_';
-        }
-    }
 
     fileName += kAutoStateSuffix;
     fileName += L'.';
@@ -213,24 +204,106 @@ std::filesystem::path AutoStatePolicy::GetAutoStatePath (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  AutoStatePolicy::GetKeptStatePath
+//
+//  The file an automatic state that didn't load is moved to, which the next
+//  exit doesn't replace: the name Save state offers, with the time the state
+//  was saved, and a number when that file exists.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::filesystem::path AutoStatePolicy::GetKeptStatePath (
+    const std::filesystem::path                                      & stateDirectory,
+    const std::wstring                                               & machineName,
+    const SYSTEMTIME                                                 & savedAt,
+    const std::function<bool (const std::filesystem::path & path)>   & exists)
+{
+    const std::filesystem::path  name = MachineStateFile::MakeDefaultFileName (MakeFileNameSafe (machineName), savedAt);
+    std::filesystem::path        path = stateDirectory / name;
+
+
+
+    for (int copy = 2; exists (path); copy++)
+    {
+        path = stateDirectory / std::format (L"{} ({}){}", name.stem().wstring(), copy, name.extension().wstring());
+    }
+
+    return path;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AutoStatePolicy::MakeFileNameSafe
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring AutoStatePolicy::MakeFileNameSafe (std::wstring machineName)
+{
+    constexpr const wchar_t *  kNotInFileNames = L"\\/:*?\"<>|";
+
+
+
+    for (wchar_t & ch : machineName)
+    {
+        if (ch < L' ' || wcschr (kNotInFileNames, ch) != nullptr)
+        {
+            ch = L'_';
+        }
+    }
+
+    return machineName;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AutoStatePolicy::IsDamaged
+//
+//  Whether a state failed to load because of its file's contents, such as a
+//  hash that doesn't match, so no version of Casso can load it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AutoStatePolicy::IsDamaged (const std::string & errorLabel)
+{
+    return errorLabel == "damaged state file" || errorLabel == "not a machine state" || errorLabel == "damaged disk in state";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  AutoStatePolicy::FormatResumeFailure
 //
 //  The notice for an automatic state that did not resume, from the machine's
-//  display name and the MachineStateError label. The reason is the other
-//  version, machine or ROM set a state is from, or else that the state is
-//  damaged.
+//  display name, the MachineStateError label, and the file the state was moved
+//  to, empty when it wasn't.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring AutoStatePolicy::FormatResumeFailure (
     const std::wstring  & machineDisplayName,
-    const std::string   & errorLabel)
+    const std::string   & errorLabel,
+    const std::wstring  & keptName)
 {
-    const wchar_t  * reason = L"damaged";
+    const wchar_t  * reason = nullptr;
 
 
 
-    if (errorLabel == "newer state format")
+    if (IsDamaged (errorLabel))
+    {
+        reason = L"damaged";
+    }
+    else if (errorLabel == "newer state format")
     {
         reason = L"from a newer version of Casso";
     }
@@ -247,7 +320,44 @@ std::wstring AutoStatePolicy::FormatResumeFailure (
         reason = L"unreadable";
     }
 
-    return std::format (L"Could not resume the {} because its saved state is {}.", machineDisplayName, reason);
+    if (reason == nullptr)
+    {
+        return std::format (L"Could not resume the {} from its saved state.{}", machineDisplayName, FormatKept (keptName));
+    }
+
+    return std::format (L"Could not resume the {} because its saved state is {}.{}", machineDisplayName, reason, FormatKept (keptName));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AutoStatePolicy::FormatKept
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring AutoStatePolicy::FormatKept (const std::wstring & keptName)
+{
+    return keptName.empty() ? std::wstring() : std::format (L" The state was kept as \"{}\".", keptName);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AutoStatePolicy::FormatDamagedQuestion
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring AutoStatePolicy::FormatDamagedQuestion (
+    const std::wstring  & machineDisplayName,
+    const std::wstring  & keptName)
+{
+    return std::format (L"The saved state for the {} is damaged and can't be loaded. Do you want to delete it? If you keep it, its file is \"{}\".", machineDisplayName, keptName);
 }
 
 
@@ -296,11 +406,13 @@ ResumeCards AutoStatePolicy::ChooseResumeCards (
 
 std::wstring AutoStatePolicy::FormatFreshStart (
     const std::wstring  & machineDisplayName,
-    const std::string   & problem)
+    const std::string   & problem,
+    const std::wstring  & keptName)
 {
-    return std::format (L"The history for the {} couldn't be loaded because the cards it was saved with can't be built. {}",
+    return std::format (L"The history for the {} couldn't be loaded because the cards it was saved with can't be built. {}{}",
                         machineDisplayName,
-                        TextEncoding::NarrowToWide (problem));
+                        TextEncoding::NarrowToWide (problem),
+                        FormatKept (keptName));
 }
 
 
