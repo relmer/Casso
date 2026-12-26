@@ -135,7 +135,7 @@ public:
 
     TEST_METHOD (AGameWithNoConfirmedRuleHasNoLimit)
     {
-        constexpr Game  kGames[] = { Game::Ultima2, Game::Ultima5 };
+        constexpr Game  kGames[] = { Game::Ultima5 };
 
         for (Game game : kGames)
         {
@@ -251,5 +251,34 @@ public:
         Assert::AreEqual (std::wstring (L"Phazor"),     UltimaRules::GetWeaponName (Game::Ultima1981, 14));
         Assert::AreEqual (std::wstring (L"Plate mail"), UltimaRules::GetArmorName  (Game::Ultima1981, 3));
         Assert::AreEqual (std::wstring (L"Prayer"),     UltimaRules::GetSpellName  (Game::Ultima1981, 0));
+    }
+
+
+    TEST_METHOD (Ultima2sLevelIsTheHundredsOfTheExperience)
+    {
+        Assert::AreEqual (0,  *UltimaRules::GetLevel (Game::Ultima2, 99));
+        Assert::AreEqual (45, *UltimaRules::GetLevel (Game::Ultima2, 4567));
+        Assert::AreEqual (99, *UltimaRules::GetLevel (Game::Ultima2, 9999));
+    }
+
+
+    TEST_METHOD (Ultima2ComparesAnItemWithTheByteOfTheAttribute)
+    {
+        Assert::IsTrue  (UltimaRules::HasAttributeFor (Game::Ultima2, 0, 0));
+        Assert::IsTrue  (UltimaRules::HasAttributeFor (Game::Ultima2, 3, 19));
+        Assert::IsFalse (UltimaRules::HasAttributeFor (Game::Ultima2, 3, 18));
+        Assert::IsFalse (UltimaRules::HasAttributeFor (Game::Ultima2, 9, 48));
+        Assert::IsTrue  (UltimaRules::HasAttributeFor (Game::Ultima2, 9, 49));
+        Assert::IsTrue  (UltimaRules::HasAttributeFor (Game::Ultima1, 9, 1));
+    }
+
+
+    TEST_METHOD (Ultima2CountsTheEquippedItemAndHasNoClassLimits)
+    {
+        Assert::IsTrue   (UltimaRules::IsEquippedCounted (Game::Ultima2));
+        Assert::IsTrue   (UltimaRules::CanUseWeapon      (Game::Ultima2, L'W', 9));
+        Assert::AreEqual (std::wstring (L"Quick sword"), UltimaRules::GetWeaponName (Game::Ultima2, 9));
+        Assert::AreEqual (std::wstring (L"Power"),       UltimaRules::GetArmorName  (Game::Ultima2, 6));
+        Assert::AreEqual (std::wstring (L"Passwall"),    UltimaRules::GetSpellName  (Game::Ultima2, 4));
     }
 };

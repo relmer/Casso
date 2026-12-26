@@ -74,10 +74,11 @@ One field that the editor reads and writes.
 | Attributes (6) | Bcd1 | 0 to 99 |
 | Torches, keys, tools | Bcd1 | 0 to 99 |
 | Weapons (9), armor (6), items (16) | Bcd1 | 0 to 99 |
-| Spells (9) | Bcd1 | 0 to 99. Place open: R-009 |
-| Equipped weapon and armor, readied spell | Index | Place open: R-009. A warning when the attribute's raw BCD byte isn't more than 8 times the item's number |
-| Level | open: R-009 | Not displayed and not written. The game computes it |
-| Name | High-bit ASCII, 15 | R-016 |
+| Spells (9) | Bcd1 | 0 to 99 |
+| Equipped weapon and armor | Index from 1, 0 for none | An item with a count of at least 1. A warning when the attribute's raw BCD byte isn't more than 8 times the item's number |
+| Readied spell | Index from 1, 0 for none | 0 to 9 |
+| Level | Computed | Experience / 100, read-only |
+| Name | High-bit ASCII, 16 | 1 to 15 |
 | Race, class, sex, position, period | | Read-only |
 
 ### Ultima III (R-010, R-011)

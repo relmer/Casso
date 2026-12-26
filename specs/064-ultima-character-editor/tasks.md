@@ -29,7 +29,7 @@
 - [ ] T008 Make Ultima IV saves from a copy of the owner's Disk C: one with a companion who can join, and one aboard a ship. Record them in `specs/064-ultima-character-editor/research.md`. Agent
 - [X] T009 Make an Ultima I (1986) save with experience, gems, a full inventory, and a vehicle in use, and record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [x] T010 Make an Ultima (1981) save with items, armor, spells, and a vehicle in use, as a 13-sector `.d13` and `.woz`, and record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T011 Make an Ultima II save with torches, keys, tools, spells, items, and a vehicle in use, and record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [x] T011 Make an Ultima II save with torches, keys, tools, spells, items, and a vehicle in use, and record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T012 Make an Ultima V save with a party of several members, and record it in `specs/064-ultima-character-editor/research.md`. The saves before and after each action are made in the C-16 tasks. Agent
 - [ ] T013 Make a save with a stranded party, on an island with no ship, for Ultima III, IV, and V, and record each in `specs/064-ultima-character-editor/research.md`. Agent
 
@@ -204,17 +204,17 @@
 
 **Independent Test**: User story 2's test on a copy of the disk from T011.
 
-- [ ] T101 [US3] Run check C-11 on the disk from T011: every count at the tree's offsets, and the candidates for the food's hundredths, the equipped weapon and armor, the readied spell, and the spell counts. Look for the transport by comparing saves. The offsets are the PC version's plus 4, and none is confirmed (R-009, From S-3). Record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T102 [US2] Run check C-1 on the disk from T011 (R-009), and record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T103 [US2] Run check C-3 on the disk from T011 (R-009), and record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T104 [US2] Run check C-4 on the disk from T011: look for a level on the status screen (R-009, From S-11, a weak source). If the rule isn't found, the experience is editable, and no level is written (FR-019). Record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T105 [US2] Run check C-5 on the disk from T011: the caps, and the highest value on a real save of each field whose cap isn't confirmed (R-009, FR-014, From S-3). Record it, and the text of each race (survey.md, item 15), in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T106 [US2] Run check C-7 on the disk from T011: the agility for a weapon and the strength for armor, more than 8 times its number, compared with the raw BCD byte of the attribute (R-009, From S-3). Record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T107 [US2] Run check C-8 on the disk from T011 (R-016), and record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T108 [US2] Write tests in `UnitTest/FileTypes/Ultima2SaveTests.cpp`, `UnitTest/FileTypes/UltimaGameTablesTests.cpp`, and `UnitTest/FileTypes/UltimaRulesTests.cpp`: the decoding of the fields from T101; every field in the table is written and read back with every other byte identical; the ranges in data-model.md, as "Hit points, food, experience, gold: 0 to 9,999"; and the attribute each item needs
-- [ ] T109 [US2] Decode the fields in `CassoEmuCore/Machines/Apple2/Common/Ultima2Save.cpp`, and add the table to `CassoEmuCore/Machines/Apple2/Common/UltimaGameTables.cpp` and the rules to `CassoEmuCore/Machines/Apple2/Common/UltimaRules.cpp`, with `isConfirmed` set only for the fields whose places are confirmed
-- [ ] T110 [US2] Add this game's rules, and the warning for an attribute if T106 confirms it, to `CassoEmuCore/CassoExplorer/Model/UltimaEditSession.cpp`, with tests in `UnitTest/CassoExplorer/UltimaEditSessionTests.cpp`, including an edited experience that doesn't write a level if T104 doesn't find the rule (FR-019)
-- [ ] T111 [US2] Add this game's fields to the page from T090 in `CassoEmuCore/CassoExplorer/UltimaCharacterDialog.cpp`
+- [x] T101 [US3] Run check C-11 on the disk from T011: every count at the tree's offsets, and the candidates for the food's hundredths, the equipped weapon and armor, the readied spell, and the spell counts. Look for the transport by comparing saves. The offsets are the PC version's plus 4, and none is confirmed (R-009, From S-3). Record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [x] T102 [US2] Run check C-1 on the disk from T011 (R-009), and record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [x] T103 [US2] Run check C-3 on the disk from T011 (R-009), and record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [x] T104 [US2] Run check C-4 on the disk from T011: look for a level on the status screen (R-009, From S-11, a weak source). If the rule isn't found, the experience is editable, and no level is written (FR-019). Record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [x] T105 [US2] Run check C-5 on the disk from T011: the caps, and the highest value on a real save of each field whose cap isn't confirmed (R-009, FR-014, From S-3). Record it, and the text of each race (survey.md, item 15), in `specs/064-ultima-character-editor/research.md`. Agent
+- [x] T106 [US2] Run check C-7 on the disk from T011: the agility for a weapon and the strength for armor, more than 8 times its number, compared with the raw BCD byte of the attribute (R-009, From S-3). Record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [x] T107 [US2] Run check C-8 on the disk from T011 (R-016), and record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [x] T108 [US2] Write tests in `UnitTest/FileTypes/Ultima2SaveTests.cpp`, `UnitTest/FileTypes/UltimaGameTablesTests.cpp`, and `UnitTest/FileTypes/UltimaRulesTests.cpp`: the decoding of the fields from T101; every field in the table is written and read back with every other byte identical; the ranges in data-model.md, as "Hit points, food, experience, gold: 0 to 9,999"; and the attribute each item needs
+- [x] T109 [US2] Decode the fields in `CassoEmuCore/Machines/Apple2/Common/Ultima2Save.cpp`, and add the table to `CassoEmuCore/Machines/Apple2/Common/UltimaGameTables.cpp` and the rules to `CassoEmuCore/Machines/Apple2/Common/UltimaRules.cpp`, with `isConfirmed` set only for the fields whose places are confirmed
+- [x] T110 [US2] Add this game's rules, and the warning for an attribute if T106 confirms it, to `CassoEmuCore/CassoExplorer/Model/UltimaEditSession.cpp`, with tests in `UnitTest/CassoExplorer/UltimaEditSessionTests.cpp`, including an edited experience that doesn't write a level if T104 doesn't find the rule (FR-019)
+- [x] T111 [US2] Add this game's fields to the page from T090 in `CassoEmuCore/CassoExplorer/UltimaCharacterDialog.cpp`
 
 ## Phase 12: Ultima V, the characters and the stores (US1, US2, US3, US6)
 

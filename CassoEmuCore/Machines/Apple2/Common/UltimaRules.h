@@ -22,6 +22,9 @@ class UltimaRules
 public:
     using Game = UltimaSavedGame::Game;
 
+    //  The place of the agility in the games with six attributes.
+    static constexpr int  kAgility      = 1;
+
     //  The order of the attributes in Ultima III.
     static constexpr int  kStrength     = 0;
     static constexpr int  kDexterity    = 1;
@@ -39,6 +42,10 @@ public:
 
     static bool                CanUseWeapon     (Game game, wchar_t characterClass, int weapon);
     static bool                CanUseArmor      (Game game, wchar_t characterClass, int armor);
+
+    //  In Ultima II, whether the agility is enough for a weapon, or the
+    //  strength for armor. True in the other games.
+    static bool                HasAttributeFor  (Game game, int item, int attribute);
 
     //  Whether a count of weapons or armor includes the equipped one.
     static bool                IsEquippedCounted (Game game);

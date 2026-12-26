@@ -95,4 +95,29 @@ public:
         Assert::IsTrue (text.find (L"Dwarf Thief, female") != std::wstring::npos);
         Assert::IsTrue (text.find (L"Food 399") != std::wstring::npos);
     }
+
+
+    TEST_METHOD (ANameCanStartWithAnyCharacterTheEditorAccepts)
+    {
+        std::vector<Byte>  disk = Builder::MakeDisk();
+
+
+
+        for (char first : { 'c', '1', ' ' })
+        {
+            disk[Ultima2Save::kRecordAt + Ultima2Save::kNameAt] = (Byte) (first | 0x80);
+            Assert::IsTrue (Ultima2Save::IsFound (disk));
+        }
+
+        disk[Ultima2Save::kRecordAt + Ultima2Save::kNameAt] = 0;
+        Assert::IsFalse (Ultima2Save::IsFound (disk));
+    }
+
+
+    TEST_METHOD (OnlyThePeriodsOfTheEarthHaveANameOfAYear)
+    {
+        Assert::AreEqual (std::wstring (L"Time of legends"), Ultima2Save::GetPeriodName (0));
+        Assert::AreEqual (std::wstring (L"2112 A.D."),       Ultima2Save::GetPeriodName (4));
+        Assert::IsTrue   (Ultima2Save::GetPeriodName (5).empty());
+    }
 };

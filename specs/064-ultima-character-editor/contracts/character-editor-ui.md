@@ -141,7 +141,7 @@ A value that is the same as on the disk is valid, and has no message.
 A warning doesn't disable OK.
 
 - For equipment the class can't use: "The character's class can't use ITEM in the game."
-- In Ultima II, if the check in the game confirms it: "The character needs a higher agility to use ITEM in the game.", with "strength" for armor
+- In Ultima II: "The character needs a higher agility to use ITEM in the game.", with "strength" for armor
 - In Ultima IV, for each combination the game can't produce:
   - "The party is an Avatar in VIRTUE without its rune. The game can't produce this."
   - "The bell, book, and candle are used in that order in the game."

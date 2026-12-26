@@ -2,6 +2,7 @@
 
 #include "Machines/Apple2/Common/Ultima1981Save.h"
 #include "Machines/Apple2/Common/Ultima1Save.h"
+#include "Machines/Apple2/Common/Ultima2Save.h"
 #include "Machines/Apple2/Common/Ultima3Save.h"
 #include "Machines/Apple2/Common/Ultima4Save.h"
 #include "Machines/Apple2/Common/UltimaGameTables.h"
@@ -20,6 +21,7 @@ UltimaGameTables::UltimaGameTables()
 {
     BuildUltima1981();
     BuildUltima1();
+    BuildUltima2();
     BuildUltima3();
     BuildUltima4();
 }
@@ -40,6 +42,7 @@ std::span<const UltimaField> UltimaGameTables::GetFields (UltimaSavedGame::Game 
     {
         case UltimaSavedGame::Game::Ultima1981: return m_ultima1981;
         case UltimaSavedGame::Game::Ultima1:    return m_ultima1;
+        case UltimaSavedGame::Game::Ultima2:    return m_ultima2;
         case UltimaSavedGame::Game::Ultima3:    return m_ultima3;
         case UltimaSavedGame::Game::Ultima4:    return m_ultima4;
         default:                                return {};
@@ -267,6 +270,67 @@ void UltimaGameTables::BuildUltima1()
     AddItems  (Id::Spell,   Save::GetSpellNames(),     Save::kSpellsAt,   m_ultima1, bytes);
     AddItems  (Id::Vehicle, Save::GetTransportNames(), Save::kVehiclesAt, m_ultima1, bytes);
     AddCounts (Id::Gem,     Save::GetGemNames(),       Save::kGemsAt,     m_ultima1, bytes);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaGameTables::BuildUltima2
+//
+//  The most of a number is what its digits can store. The game goes from it
+//  to 0. The map is the period.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaGameTables::BuildUltima2()
+{
+    using Id       = UltimaField::Id;
+    using Encoding = UltimaField::Encoding;
+    using Save     = Ultima2Save;
+
+    static constexpr const wchar_t * s_kpszAttributes[] = { L"Strength", L"Agility", L"Stamina", L"Charisma", L"Wisdom", L"Intelligence" };
+
+    constexpr int64_t  kMostByte  = 99;
+    constexpr int64_t  kMostWord  = 9999;
+    constexpr int64_t  kMostPlace = 255;
+    int64_t            mostWeapon = (int64_t) Save::GetWeaponNames().size() - 1;
+    int64_t            mostArmor  = (int64_t) Save::GetArmorNames().size() - 1;
+    int64_t            mostSpell  = (int64_t) Save::GetSpellNames().size() - 1;
+
+
+
+    m_ultima2 =
+    {
+        MakeField (Id::Name,           0, L"Name",          Save::kNameAt,    Encoding::HighText, 1, Save::kNameBytes - 1),
+        MakeField (Id::HitPointsLeft,  0, L"Hit points",    Save::kHitsAt,    Encoding::Bcd2,     0, kMostWord),
+        MakeField (Id::Experience,     0, L"Experience",    Save::kExpAt,     Encoding::Bcd2,     0, kMostWord),
+        MakeField (Id::Food,           0, L"Food",          Save::kFoodAt,    Encoding::Bcd2,     0, kMostWord),
+        MakeField (Id::Gold,           0, L"Gold",          Save::kGoldAt,    Encoding::Bcd2,     0, kMostWord),
+        MakeField (Id::EquippedWeapon, 0, L"Weapon",        Save::kWeaponAt,  Encoding::Index,    0, mostWeapon),
+        MakeField (Id::EquippedArmor,  0, L"Armor",         Save::kArmorAt,   Encoding::Index,    0, mostArmor),
+        MakeField (Id::ReadiedSpell,   0, L"Readied spell", Save::kSpellAt,   Encoding::Index,    0, mostSpell),
+        MakeField (Id::Map,            0, L"Period",        Save::kPeriodAt,  Encoding::Byte,     0, kMostPlace),
+        MakeField (Id::Column,         0, L"Column",        Save::kXAt,       Encoding::Byte,     0, kMostPlace),
+        MakeField (Id::Row,            0, L"Row",           Save::kYAt,       Encoding::Byte,     0, kMostPlace),
+        MakeField (Id::Torch,          0, L"Torches",       Save::kTorchesAt, Encoding::Bcd1,     0, kMostByte),
+        MakeField (Id::Key,            0, L"Keys",          Save::kKeysAt,    Encoding::Bcd1,     0, kMostByte),
+        MakeField (Id::Tool,           0, L"Tools",         Save::kToolsAt,   Encoding::Bcd1,     0, kMostByte),
+    };
+
+    m_ultima2.front().textBytes = Save::kNameBytes;
+
+    for (size_t i = 0; i < std::size (s_kpszAttributes); i++)
+    {
+        m_ultima2.push_back (MakeField (Id::Attribute, (int) i, s_kpszAttributes[i], Save::kAttributesAt + i, Encoding::Bcd1, 0, kMostByte));
+    }
+
+    AddItems  (Id::Weapon, Save::GetWeaponNames(), Save::kWeaponsAt, m_ultima2);
+    AddItems  (Id::Armor,  Save::GetArmorNames(),  Save::kArmorsAt,  m_ultima2);
+    AddItems  (Id::Spell,  Save::GetSpellNames(),  Save::kSpellsAt,  m_ultima2);
+    AddCounts (Id::Item,   Save::GetItemNames(),   Save::kItemsAt,   m_ultima2);
 }
 
 

@@ -727,11 +727,23 @@ void UltimaEntryEdit::AddQuestWarnings (std::vector<std::wstring> & ioWarnings) 
 
 std::vector<std::wstring> UltimaEntryEdit::GetWarnings() const
 {
-    int                        weapon = (int) GetEdited (UltimaField::Id::EquippedWeapon, 0);
-    int                        armor  = (int) GetEdited (UltimaField::Id::EquippedArmor, 0);
+    int                        weapon   = (int) GetEdited (UltimaField::Id::EquippedWeapon, 0);
+    int                        armor    = (int) GetEdited (UltimaField::Id::EquippedArmor, 0);
+    int                        strength = (int) GetEdited (UltimaField::Id::Attribute, UltimaRules::kStrength);
+    int                        agility  = (int) GetEdited (UltimaField::Id::Attribute, UltimaRules::kAgility);
     std::vector<std::wstring>  warnings;
 
 
+
+    if (!UltimaRules::HasAttributeFor (m_game, weapon, agility))
+    {
+        warnings.push_back (std::format (L"The character needs a higher agility to use {} in the game.", UltimaRules::GetWeaponName (m_game, weapon)));
+    }
+
+    if (!UltimaRules::HasAttributeFor (m_game, armor, strength))
+    {
+        warnings.push_back (std::format (L"The character needs a higher strength to use {} in the game.", UltimaRules::GetArmorName (m_game, armor)));
+    }
 
     if (!UltimaRules::CanUseWeapon (m_game, m_characterClass, weapon))
     {

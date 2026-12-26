@@ -40,12 +40,14 @@ private:
     static void  AddCounts       (UltimaField::Id id, std::span<const wchar_t * const> names, size_t offset, std::vector<UltimaField> & ioFields, const Counts & counts = {});
     void         BuildUltima1981 ();
     void         BuildUltima1    ();
+    void         BuildUltima2    ();
     void         BuildUltima3    ();
     void         BuildUltima4    ();
     void         AddUltima4Quest ();
 
     std::vector<UltimaField>  m_ultima1981;
     std::vector<UltimaField>  m_ultima1;
+    std::vector<UltimaField>  m_ultima2;
     std::vector<UltimaField>  m_ultima3;
     std::vector<UltimaField>  m_ultima4;
 };

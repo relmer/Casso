@@ -183,7 +183,30 @@ No published notes on the Apple II saves of Ultima II or Ultima V were found. S-
 - **Equipment**: From S-3 (PC), a weapon needs an agility of more than 8 times its number, and armor a strength of more than 8 times its number. The product is compared with the raw BCD byte of the attribute, and not with its decimal value: for item 3, the product is 24, or $18, so the attribute has to be at least 19 and not 25. There is no restriction by class. The warning is for the attribute, if C-7 confirms it.
 - **Spells**: From S-3 (PC), clerics can buy spells 1 to 6, and wizards 1 to 3 and 7 to 9.
 - **Safe location**: Open. The place depends on the period and the area, and the game may not save the transport.
-- **Not yet confirmed in the game**: C-1, C-3 to C-8, C-11.
+### Confirmed in the game
+
+The program is `ULTIMA II.OBJ`, loaded at $5000. The character is the file `PLAYER`, loaded at $4E00, so the byte at $4E00 + n is at n + 4 in the sector. Two edited copies of the player disk were used: `u2-a.dsk`, with a different number in every count, and `u2-b.dsk`, with 0 hit points and the most of the other numbers. They are the disks for T011. A vehicle can't be in a save, as below.
+
+- **C-1**: No checksum. The game loads `PLAYER` and displays every edited number.
+- **C-3**: A character with 0 hit points is alive and can act. The game ends when damage takes the hit points below 0. The game has no status byte.
+- **C-4**: The status screen displays the high byte of the experience as the level: 4,567 experience is level 45. The level is the hundreds of the experience, from 0, with nothing else stored. The damage of a magic missile is computed from it.
+- **C-5**: The game has no caps. It adds in BCD and goes from 99 or 9,999 to 0, so the most is 99 for a byte and 9,999 for two bytes. The races are Human, Elf, Dwarf, and Hobbit, and the classes Fighter, Cleric, Wizard, and Thief.
+- **C-7**: 8 times the number of the item has to be less than the raw BCD byte of the agility for a weapon, or of the strength for armor. An axe (3) was readied with an agility of 19, and chain (3) couldn't be worn with a strength of 18. The check is only in the Ready and Wear commands. An item that is equipped on the disk is used with any attribute and with a count of 0. There is no restriction by class. Readying an item doesn't change its count, so the count includes the equipped item.
+- **C-8**: The name is displayed up to its first zero, so 15 characters is the most. "CASSO THE 1!" and "CassoAbcdefg" are displayed as they are.
+- **C-11**: One status screen has every count, each at its place:
+
+| Offset | Field |
+|--------|-------|
+| $17, $18 | Period (0 to 4: the time of legends, 9,000,000 B.C., 1423 B.C., 1990 A.D., 2112 A.D.) and area |
+| $23 | Hundredths of the food |
+| $2F, $30, $31 | Equipped weapon, equipped armor, and readied spell |
+| $32, $33, $34 | Torches, keys, and tools |
+| $45 to $4D | Dagger, mace, axe, bow, sword, great sword, light sword, phaser, quick sword |
+| $65 to $6A | Cloth, leather, chain, plate, reflect, power |
+| $85 to $8D | Light, down ladder, up ladder, passwall, surface, prayer, magic missile, blink, kill |
+| $A4 to $B3 | Ring, wand, staff, boots, cloak, helm, gem, ankh, red gem, skull key, green gem, brass button, blue tassle, strange coin, green idol, tri-lithium |
+
+- **Transport and position**: Quit saves only outdoors, on Earth, and on foot. The program has the vehicle in a byte of page 0 and sets it to "on foot" when it loads a character, so no vehicle is in a save. A party can't be stranded by a lost vehicle at sea in a save made by the game. Column 18, row 20 of 1423 B.C. is where the game puts a new character, on grass, so it is the safe place for T137.
 
 ## R-010: Ultima III, the character
 
@@ -427,7 +450,7 @@ No published notes on the Apple II saves of Ultima II or Ultima V were found. S-
 |------|----------------|------------|----------------------|
 | Ultima, 1981 | Confirmed: the start of a new game, 40, 40 | None | Confirmed: 1,000 of the time a level, computed. The experience has no effect |
 | Ultima I, 1986 | Confirmed: the start of a new game | None | Confirmed: 1,000 a level, computed |
-| Ultima II | Open: the game may not save the transport | None | Open: weak sources. The experience is editable, and no level is written |
+| Ultima II | Period 2, area 0, column 18, row 20. A save has no vehicle | None | Experience / 100, from 0. The game computes it |
 | Ultima III | Candidate: beside the castle | Adding and removing, from an Apple II source | 100 a level, and 100 more hit points for each visit to Lord British |
 | Ultima IV | Candidate, with two saves at the place | Adding, from the game's code. Removing isn't in the game | From the game's code, in full |
 | Ultima V | Open: fields not found | Open: fields not found | Thresholds from a wiki. Gains open |

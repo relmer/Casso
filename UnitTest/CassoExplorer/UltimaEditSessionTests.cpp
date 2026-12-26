@@ -1605,4 +1605,52 @@ public:
         Assert::AreEqual ((int64_t) 1,    GetValue (again, 0, Id::EquippedArmor));
         Assert::AreEqual ((int64_t) 2500, GetValue (again, 0, Id::Time));
     }
+
+
+    TEST_METHOD (AnUltima2CharacterIsEdited)
+    {
+        UltimaGameTables   tables;
+        UltimaEditSession  session (tables);
+
+
+
+        Open (session, Ultima2DiskBuilder::MakeDisk());
+
+        Assert::IsFalse  (session.HasParty());
+        Assert::AreEqual ((size_t) 1, session.GetEntries().size());
+        Assert::AreEqual (std::wstring (L"Dwarf"),  session.GetEntries()[0].race);
+        Assert::AreEqual (std::wstring (L"Thief"),  session.GetEntries()[0].className);
+        Assert::AreEqual (0, *session.GetLevel (0));
+        Assert::AreEqual (std::wstring (L"1423 B.C., column 18, row 20"), session.GetLocationText (0));
+        session.SetNumber (0, GetField (session, 0, Id::Experience), L"4567");
+        Assert::AreEqual (45, *session.GetLevel (0));
+        session.SetNumber (0, GetField (session, 0, Id::Item, 7), L"1");
+        Assert::IsTrue   (session.CanCommit());
+        session.SetNumber (0, GetField (session, 0, Id::Item, 7), L"100");
+        Assert::AreEqual (std::wstring (L"Ankh: enter a count from 0 to 99."), session.Validate (0)[0].message);
+    }
+
+
+    TEST_METHOD (AnUltima2ItemHasAWarningForALowAttribute)
+    {
+        UltimaGameTables   tables;
+        UltimaEditSession  session (tables);
+
+
+
+        Open (session, Ultima2DiskBuilder::MakeDisk());
+        session.SetChoice (0, GetField (session, 0, Id::EquippedWeapon), 4);
+        session.SetChoice (0, GetField (session, 0, Id::EquippedArmor),  4);
+        Assert::IsTrue   (session.GetWarnings (0).empty());
+        session.SetChoice (0, GetField (session, 0, Id::EquippedWeapon), 5);
+        session.SetChoice (0, GetField (session, 0, Id::EquippedArmor),  5);
+
+        Assert::AreEqual ((size_t) 2, session.GetWarnings (0).size());
+        Assert::AreEqual (std::wstring (L"The character needs a higher agility to use Sword in the game."),     session.GetWarnings (0)[0]);
+        Assert::AreEqual (std::wstring (L"The character needs a higher strength to use Reflect in the game."), session.GetWarnings (0)[1]);
+        Assert::IsTrue   (session.CanCommit());
+        session.SetNumber (0, GetField (session, 0, Id::Attribute, 0), L"30");
+        session.SetNumber (0, GetField (session, 0, Id::Attribute, 1), L"30");
+        Assert::IsTrue   (session.GetWarnings (0).empty());
+    }
 };
