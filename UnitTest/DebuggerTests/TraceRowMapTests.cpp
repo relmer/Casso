@@ -40,7 +40,7 @@ namespace DebuggerTests
 
 
 
-            record.cycles = target.trace.size() * 6;
+            record.cycles = (target.traceOrigin + target.trace.size()) * 6;
             record.pc     = pc;
             record.opcode = opcode;
             record.op1    = (Byte) (operand & 0xFF);
@@ -60,6 +60,15 @@ namespace DebuggerTests
                 Add (0x0401, 0x60, 0,      0xEE);    // RTS
                 Add (0x0303, 0x4C, 0x0300, 0xF0);    // JMP $0300
             }
+        }
+
+
+        //  The oldest calls gone from the trace, as when the machine runs on
+        //  with a full ring.
+        void  DropCalls (size_t count)
+        {
+            target.trace.erase (target.trace.begin(), target.trace.begin() + (ptrdiff_t) (count * kCallEntries));
+            target.traceOrigin += count * kCallEntries;
         }
 
 
@@ -186,17 +195,187 @@ namespace DebuggerTests
 
 
 
-        TEST_METHOD (WhileTheMachineRunsTheRowsAreTheNewest)
+        //  The rows while the machine runs are the ones it has once paused, and
+        //  can be scrolled through.
+        TEST_METHOD (TheRowsWhileRunningAreTheOnesWhenPaused)
         {
             static constexpr size_t  kCalls = TraceRowMap::kTailEntries;
+            TraceRowMap::Window      window;
 
 
 
             AddCalls  (kCalls);
             SkipCalls();
 
-            Assert::AreEqual (TraceRowMap::kTailEntries / 2, map.Read (target, false, 0, 10).total);
-            Assert::IsFalse  (map.IsComplete());
+            window = map.Read (target, false, 1, 10);
+            Assert::AreEqual (kCalls * 2, window.total);
+            Assert::AreEqual ((size_t) 1, window.first);
+            Assert::AreEqual ((uint64_t) 18, window.entries[0].cycles);
+
+            window = map.Read (target, true, 1, 10);
+            Assert::AreEqual (kCalls * 2, window.total);
+            Assert::AreEqual ((uint64_t) 18, window.entries[0].cycles);
+        }
+
+
+
+        //  Each read adds what ran since the last, and the rows of the entries
+        //  gone from the trace go, with the others left where they were.
+        TEST_METHOD (RunningOnAddsRowsAndDropsTheOldest)
+        {
+            uint64_t             revision = 0;
+            TraceRowMap::Window  window;
+
+
+
+            AddCalls  (10);
+            SkipCalls();
+            Assert::AreEqual ((size_t) 20, map.Read (target, false, std::nullopt, 4).total);
+            revision = map.GetRevision();
+
+            AddCalls  (3);
+            DropCalls (4);
+            window = map.Read (target, false, 0, 4);
+
+            Assert::AreEqual ((size_t) 18, window.total);
+            Assert::AreEqual ((uint64_t) 8, map.GetDropped());
+            Assert::AreEqual (target.trace.front().cycles, window.entries.front().cycles);
+            Assert::AreEqual (revision, map.GetRevision());
+
+            window = map.Read (target, false, std::nullopt, 4);
+            Assert::AreEqual (target.trace.back().cycles, window.entries.back().cycles);
+        }
+
+
+
+        //  Running, the map has no more rows than the entries in memory.
+        TEST_METHOD (RunningOnKeepsTheMapToTheEntriesInMemory)
+        {
+            target.traceWindow = 8 * kCallEntries;
+            AddCalls  (8);
+            SkipCalls();
+            Assert::AreEqual ((size_t) 16, map.Read (target, false, std::nullopt, 4).total);
+
+            AddCalls  (3);
+            Assert::AreEqual ((size_t) 16, map.Read (target, false, std::nullopt, 4).total);
+
+            Add (0x0300, 0x20, 0x0400, 0xF0);
+            Assert::AreEqual ((size_t) 17, map.Read (target, true, std::nullopt, 4).total, L"a step while paused drops nothing");
+        }
+
+
+
+        //  A machine that runs further than the entries in memory between two
+        //  reads has the newest rows.
+        TEST_METHOD (RunningTooFastListsTheNewest)
+        {
+            static constexpr size_t  kCalls = TraceRowMap::kBuildChunk / kCallEntries * 2;
+
+
+
+            target.traceWindow = kCalls * kCallEntries;
+            AddCalls  (kCalls);
+            SkipCalls();
+            Assert::AreEqual (TraceRowMap::kTailEntries / 2, map.Read (target, false, std::nullopt, 4).total);
+
+            AddCalls  (kCalls);
+            DropCalls (kCalls);
+            Assert::AreEqual (TraceRowMap::kTailEntries / 2, map.Read (target, false, std::nullopt, 4).total);
+            Assert::IsFalse  (map.IsListed());
+        }
+
+
+
+        //  With a full ring, a step adds an entry and drops one, and the map
+        //  goes on.
+        TEST_METHOD (AStepWithAFullTraceAddsToTheMap)
+        {
+            uint64_t  revision = 0;
+
+
+
+            AddCalls  (3);
+            SkipCalls();
+            Finish    ();
+            revision = map.GetRevision();
+
+            Add (0x0300, 0x20, 0x0400, 0xF0);
+            target.trace.erase (target.trace.begin());
+            target.traceOrigin++;
+
+            Assert::AreEqual ((size_t) 6, map.Read (target, true, std::nullopt, 10).total);
+            Assert::AreEqual (revision, map.GetRevision());
+        }
+
+
+
+        //  While the machine runs, the map waits to read until the ones
+        //  the pane reads are rebuilt, since a second request cancels the first.
+        TEST_METHOD (AReadBeingRebuiltIsWaitedFor)
+        {
+            static constexpr size_t  kCalls = TraceRowMap::kTailEntries;
+            size_t                   oldest = kCalls * kCallEntries - TraceRowMap::kTailEntries;
+
+
+
+            AddCalls (kCalls);
+            target.trace[oldest].isRebuilding = true;
+            SkipCalls();
+
+            (void) map.Read (target, false, std::nullopt, 4);
+            target.trace[0].isRebuilding = true;
+            Assert::IsFalse (map.Update (target, false));
+
+            target.trace[0].isRebuilding = false;
+            Assert::IsFalse (map.Update (target, false), L"the entry the read waits for isn't there yet");
+
+            target.trace[oldest].isRebuilding = false;
+            Assert::IsTrue  (map.Update (target, false));
+        }
+
+
+
+        //  A find goes on while the machine runs, past the rows gone from the
+        //  trace, and the place it returns is a row the pane has now.
+        TEST_METHOD (AFindGoesOnWhileTheMachineRuns)
+        {
+            static constexpr size_t  kCalls = TraceFinder::kRowChunk / 2 + 100;
+            DebugSession             session (target, sink, RunState::FreeRunning);
+            TraceFinder              finder;
+            TraceFindRequest         request;
+
+
+
+            cpu.InitForTest();
+            target.instructionSet = cpu.GetInstructionSet();
+            AddCalls  (kCalls);
+            target.trace[(kCalls - 1) * kCallEntries].a = 0x5B;
+            SkipCalls();
+
+            for (int i = 0; i < 100 && !map.IsListed(); i++)
+            {
+                (void) map.Update (target, false);
+            }
+
+            request.id           = 1;
+            request.query.needle = L"5B";
+            finder.Start (session, request, map, false);
+            Assert::IsTrue (finder.GetState().outcome == TraceSearchOutcome::Running);
+
+            AddCalls  (10);
+            DropCalls (50);
+            Assert::IsTrue   (finder.Pump (target, false));
+            Assert::IsTrue   (finder.GetState().outcome == TraceSearchOutcome::Found);
+            Assert::AreEqual ((kCalls - 1 - 50) * 2, finder.GetState().index);
+
+            request.isForward    = false;
+            request.first        = map.GetCount();
+            request.query.needle = L"nothing";
+            finder.Start (session, request, map, false);
+            AddCalls  (10);
+            DropCalls (kCalls - 50);
+            Assert::IsTrue   (finder.Pump (target, false));
+            Assert::IsTrue   (finder.GetState().outcome == TraceSearchOutcome::NotFound, L"back to the first row there is");
         }
 
 

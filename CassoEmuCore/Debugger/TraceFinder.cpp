@@ -171,6 +171,8 @@ void TraceFinder::PumpRows (IDebugTarget & target, bool isPaused)
     size_t                    count   = 0;
     size_t                    first   = 0;
     size_t                    at      = 0;
+    uint64_t                  from    = 0;
+    uint64_t                  dropped = 0;
     bool                      isStale = false;
     bool                      isReady = false;
 
@@ -178,7 +180,7 @@ void TraceFinder::PumpRows (IDebugTarget & target, bool isPaused)
 
     (void) m_rows->Update (target, isPaused);
 
-    isStale = !isPaused || !m_rows->IsOn() || (m_rowRevision.has_value() && *m_rowRevision != m_rows->GetRevision());
+    isStale = !m_rows->IsOn() || (m_rowRevision.has_value() && *m_rowRevision != m_rows->GetRevision());
 
     if (isStale)
     {
@@ -186,20 +188,44 @@ void TraceFinder::PumpRows (IDebugTarget & target, bool isPaused)
         return;
     }
 
-    if (!m_rows->IsComplete())
+    if (!m_rows->IsListed())
     {
         return;
     }
 
+    dropped = m_rows->GetDropped();
+
     if (!m_rowRevision.has_value())
     {
         m_rowRevision = m_rows->GetRevision();
-        m_firstRow    = std::min (m_firstRow, m_rows->GetCount());
+        m_firstRow    = std::min<uint64_t> (m_firstRow, m_rows->GetCount());
         m_state.total = m_state.isForward ? m_rows->GetCount() - m_firstRow : m_firstRow;
+        m_firstRow   += dropped;
     }
 
+    //  The rows gone from the trace count as searched.
+    if (m_state.isForward && m_firstRow + m_state.searched < dropped)
+    {
+        m_state.searched = std::min (m_state.total, dropped - m_firstRow);
+    }
+
+    from  = m_state.isForward ? m_firstRow + m_state.searched : m_firstRow - m_state.searched;
     count = (size_t) std::min<uint64_t> (kRowChunk, m_state.total - m_state.searched);
-    first = m_state.isForward ? m_firstRow + (size_t) m_state.searched : m_firstRow - (size_t) m_state.searched - count;
+
+    if (!m_state.isForward)
+    {
+        count = (size_t) std::min<uint64_t> (count, from - std::min (from, dropped));
+        from -= count;
+    }
+
+    if (count == 0)
+    {
+        m_state.searched = m_state.total;
+        m_state.outcome  = TraceSearchOutcome::NotFound;
+        return;
+    }
+
+    first = (size_t) (from - dropped);
 
     m_rows->GetRows (target, first, count, entries);
 

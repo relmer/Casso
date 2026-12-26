@@ -73,8 +73,9 @@ struct TraceFindState
 //  Cancel stops it. A new find replaces one under way.
 //
 //  While the pane skips routines, only its rows are searched, kRowChunk of
-//  them on each Pump. A find ends when the rows change under it or the
-//  machine runs.
+//  them on each Pump. While the machine runs, the find goes through the rows
+//  there were when it began, less the ones gone from the trace since. It ends
+//  when other rows change under it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -102,5 +103,5 @@ private:
     TraceRowMap                               * m_rows          = nullptr;   // the rows searched, null for all of history
     std::function<bool (const TraceRecord &)>   m_matches;
     std::optional<uint64_t>                     m_rowRevision;               // the rows' revision once their search began
-    size_t                                      m_firstRow      = 0;
+    uint64_t                                    m_firstRow      = 0;         // counted from the rows' first, the dropped ones included
 };

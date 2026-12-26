@@ -16,14 +16,15 @@ class IDebugTarget;
 //
 //  TraceRowMap
 //
-//  The trace pane's rows while it skips routines: the place in
-//  the trace of each entry it lists, on the thread that runs the machine.
+//  The trace pane's rows while it skips routines: the number of each entry it
+//  lists (IDebugTarget::GetTraceOrigin), on the thread that runs the machine.
 //
-//  While the machine is paused, the newest entries, as many as the trace has
-//  in memory, are filtered kBuildChunk at a time, one chunk for each Update,
-//  so a full trace doesn't stall the machine's thread. A step adds only its
-//  new entries. Until the map is complete, and while the machine runs, the
-//  rows are the filtered newest kTailEntries.
+//  The newest entries, as many as the trace has in memory, are filtered
+//  kBuildChunk at a time, one chunk for each Update, so a full trace doesn't
+//  stall the machine's thread. A step, or the machine as it runs, adds only
+//  the new entries. Until every entry has been filtered once, the rows are
+//  the filtered newest kTailEntries, and so are they all the time while the
+//  machine runs faster than its entries can be filtered.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -48,19 +49,30 @@ public:
     //  Whether the pane's rows are the map's, not every entry.
     bool    IsOn       () const { return !m_skip.IsEmpty(); }
     bool    IsComplete () const { return m_isComplete; }
+
+    //  Whether the map was complete since it started, so its rows are all but
+    //  the newest.
+    bool    IsListed   () const { return m_isListed; }
+
     size_t  GetCount   () const { return m_rows.size(); }
 
-    //  Goes up each time rows other than the newest change, so a search
-    //  through them is out of date.
+    //  The rows ahead of the first one that are gone, their entries with them.
+    uint64_t  GetDropped  () const { return m_dropped; }
+
+    //  Goes up each time rows other than the oldest and the newest change, so
+    //  a search through them is out of date.
     uint64_t  GetRevision () const { return m_revision; }
 
-    //  Filters the next entries. True when the map became complete.
+    //  Filters the next entries. True when the pane has other rows to list
+    //  than before: paused, the map became complete, or running, for the
+    //  first time.
     bool    Update     (const IDebugTarget & target, bool isPaused);
 
     //  Up to count rows from top, or the newest rows with no top.
     Window  Read       (const IDebugTarget & target, bool isPaused, std::optional<uint64_t> top, size_t count);
 
-    //  The entries of count rows from first on. The map must be complete.
+    //  The entries of count rows from first on. IsListed must be true. After
+    //  the first one history is rebuilding, the rest are placeholders too.
     void    GetRows    (const IDebugTarget & target, size_t first, size_t count, std::vector<TraceRecord> & entries) const;
 
 private:
@@ -68,14 +80,22 @@ private:
     //  one longer read costs less than two.
     static constexpr size_t  s_kMostGap = 64;
 
-    void  Restart (size_t first);
+    void  Restart    (uint64_t first);
+    void  DropBefore (uint64_t number);
+
+    //  Whether history is rebuilding the entry a Read waits for. A second
+    //  request for other entries would cancel that rebuild.
+    bool  IsReadWaiting (const IDebugTarget & target);
 
     TraceSkip                          m_skip;
     std::unique_ptr<TraceEntryFilter>  m_filter;
-    std::vector<size_t>                m_rows;
-    size_t                             m_next        = 0;       // the next entry to filter
-    size_t                             m_total       = 0;       // the trace's size and newest cycle the map is for
+    std::deque<uint64_t>               m_rows;
+    uint64_t                           m_next        = 0;       // the next entry to filter
+    uint64_t                           m_end         = 0;       // the number after the trace's newest entry, and that entry's cycle
     uint64_t                           m_newestCycle = 0;
+    std::optional<uint64_t>            m_awaited;               // the entry a Read waits for
+    uint64_t                           m_dropped     = 0;
     bool                               m_isComplete  = false;
+    bool                               m_isListed    = false;
     uint64_t                           m_revision    = 0;
 };
