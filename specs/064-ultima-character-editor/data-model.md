@@ -89,17 +89,17 @@ All of these are in the character's record. The party has no stores.
 | Hit points most | Bcd2 | 1 to 2,550, or to 2,500 for a character that starts with 100: R-010. Set in the Level dialog |
 | Experience | Bcd2 | 0 to 9,999. Set in the Level dialog |
 | Magic points | Bcd1 | 0 to the most for the class: R-010 |
-| Food | Bcd2 | 0 to 9,999. Place open: R-010 |
+| Food | Bcd2 | 0 to 9,999 |
 | Gold | Bcd2 | 0 to 9,999 |
 | Gems, keys, powders, torches | Bcd1 | 0 to 99 |
-| Weapons (15), armor (7) | Bcd1 | 0 to 99, with the equipped one included. Not written until C-12 confirms the encoding: R-010 |
+| Weapons (15), armor (7) | Bcd1 | 0 to 99, with the equipped one included |
 | Equipped weapon and armor | Index from 0 | Weapon 0 to 15, armor 0 to 7. An item with a count of at least 1, or hands and skin |
 | Marks (4), cards (4) | Bit | Yes or no |
 | Level | Computed | Experience / 100 + 1, read-only |
 | Name | High-bit ASCII, 13 | R-016 |
 | Race, class, sex | | Read-only |
 
-C-7 confirms that a count includes the equipped item: R-010. The exotic weapon and armor have no restriction by class.
+A count includes the equipped item, confirmed by C-7: R-010. The exotic weapon and armor have no restriction by class.
 
 ### Ultima IV, a member (R-012)
 
