@@ -88,5 +88,6 @@ private:
     static bool          IsError      (ReadClass readClass) { return readClass == ReadClass::Weak || readClass == ReadClass::Unreadable; }
     static bool          HasErrorNear (const ReadTestData & data, int track, int sector);
     static std::wstring  GetCount     (int count, const wchar_t * one, const wchar_t * many);
+    static std::wstring  GetReadText  (const ReadTestData & data, size_t file);
 };
 

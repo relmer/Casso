@@ -89,6 +89,10 @@ std::wstring ReadTestVerdict::GetDetail (const ReadTestData & data)
     {
         text = std::format (L"All {} sectors were read twice with no retries.", counts.good);
     }
+    else if (counts.notRead == 0)
+    {
+        text = std::format (L"All {} sectors were read with no retries, but not all of them twice.", counts.good);
+    }
 
     text += pattern.empty() ? L"" : L" " + pattern;
 
@@ -149,6 +153,51 @@ std::wstring ReadTestVerdict::GetPatternText (const ErrorPattern & pattern)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ReadTestVerdict::GetReadText
+//
+//  A file's sectors are found from its index, so a file whose index wasn't
+//  read has none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ReadTestVerdict::GetReadText (const ReadTestData & data, size_t file)
+{
+    int           sectors = 0;
+    int           read    = 0;
+    std::wstring  text;
+
+
+
+    for (size_t at = 0; at < data.owners.owners.size(); at++)
+    {
+        bool  isOwned = data.owners.owners[at] == (Word) file;
+
+        sectors += isOwned ? 1 : 0;
+        read    += isOwned && data.classes[at] != ReadClass::NotRead ? 1 : 0;
+    }
+
+    if (read == 0)
+    {
+        text = L"Not read";
+    }
+    else if (read < sectors)
+    {
+        text = std::format (L"{} of {} sectors read", read, sectors);
+    }
+    else
+    {
+        text = GetCount (sectors, L"sector", L"sectors");
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ReadTestVerdict::GetRows
 //
 //  The affected files, or that there are none, then the parts of the disk that
@@ -179,9 +228,7 @@ std::vector<ReadTestVerdict::Row> ReadTestVerdict::GetRows (const ReadTestData &
     {
         for (size_t file = 0; file < data.owners.files.size(); file++)
         {
-            int  sectors = (int) std::count (data.owners.owners.begin(), data.owners.owners.end(), (Word) file);
-
-            rows.push_back ({ TextEncoding::Utf8ToWide (data.owners.files[file]), GetCount (sectors, L"sector", L"sectors"), (int) file });
+            rows.push_back ({ TextEncoding::Utf8ToWide (data.owners.files[file]), GetReadText (data, file), (int) file });
         }
 
         return rows;

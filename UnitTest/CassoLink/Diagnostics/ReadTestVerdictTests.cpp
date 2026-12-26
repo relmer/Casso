@@ -107,6 +107,46 @@ public:
     }
 
 
+    TEST_METHOD (GetDetail_StoppedInTheSecondRead_HasNoRetries)
+    {
+        ReadTestData  data = MakeData();
+
+
+
+        data.status = DiagnosticStatus::Canceled;
+
+        Assert::AreEqual<std::wstring> (L"The test didn't finish", ReadTestVerdict::GetHeading (data));
+        Assert::AreEqual<std::wstring> (L"All 560 sectors were read with no retries, but not all of them twice.", ReadTestVerdict::GetDetail (data));
+    }
+
+
+    TEST_METHOD (GetRows_StoppedTest_HasWhatWasReadOfEachFile)
+    {
+        ReadTestData                       data = MakeData();
+        std::vector<ReadTestVerdict::Row>  rows;
+
+
+
+        data.status         = DiagnosticStatus::Canceled;
+        data.owners.isKnown = true;
+        data.owners.files   = { "WHOLE", "PART", "INDEX" };
+        data.owners.owners.fill (SectorOwners::kFree);
+
+        data.owners.owners[ReadTestData::GetIndex (3, 0)] = 0;
+        data.owners.owners[ReadTestData::GetIndex (3, 1)] = 0;
+        data.owners.owners[ReadTestData::GetIndex (3, 2)] = 1;
+        data.owners.owners[ReadTestData::GetIndex (9, 2)] = 1;
+        data.classes[ReadTestData::GetIndex (9, 2)]       = ReadClass::NotRead;
+
+        rows = ReadTestVerdict::GetRows (data);
+
+        Assert::AreEqual<size_t> (3, rows.size());
+        Assert::AreEqual<std::wstring> (L"2 sectors",           rows[0].value);
+        Assert::AreEqual<std::wstring> (L"1 of 2 sectors read", rows[1].value);
+        Assert::AreEqual<std::wstring> (L"Not read",            rows[2].value);
+    }
+
+
     TEST_METHOD (Text_HasNoClaimOfDamage)
     {
         for (const ReadTestData & data : { MakeData ({ { 28, 1 }, { 29, 4 } }), MakeData ({}, { { 3, 3 } }), MakeData() })
