@@ -16,13 +16,13 @@
 
 
 //  The Apple /// inputs of ports A and B: the X and Y axes, and switches 0
-//  and 1 as offsets from $C060. Each player's joystick is two paddles and the
-//  buttons wired to them, -1 for a switch with no button.
+//  and 1 as offsets from $C060. Each player's joystick is two paddles and two
+//  buttons.
 static constexpr size_t  s_kApple3PortCount          = 2;
 static constexpr int     s_kApple3AxisX[]            = { 0, 1 };
 static constexpr int     s_kApple3AxisY[]            = { 2, 3 };
 static constexpr int     s_kApple3Switches[][2]      = { { 1, 3 }, { 2, 0 } };
-static constexpr int     s_kPlayerButtons[][2]       = { { 0, 1 }, { 2, -1 } };
+static constexpr int     s_kPlayerButtons[][2]       = { { 0, 1 }, { 2, 3 } };
 
 
 
@@ -178,6 +178,7 @@ void MachineGamePortSink::MaskUnread (
     GamePortState          & state)
 {
     constexpr size_t  kShiftButton  = 2;
+    constexpr size_t  kApple3Button = 3;
     GamePortState     rest;
     bool              hasPaddles    = targets.gamePort != nullptr || targets.iieSwitches != nullptr || targets.apple3 != nullptr;
     bool              hasButtons    = targets.gamePort != nullptr || targets.iieKeyboard != nullptr || targets.apple3 != nullptr;
@@ -193,6 +194,11 @@ void MachineGamePortSink::MaskUnread (
         {
             state.paddle[axis] = rest.paddle[axis];
         }
+    }
+
+    if (targets.apple3 == nullptr)
+    {
+        state.buttons.reset (kApple3Button);
     }
 
     if (!hasButtons || isJoyportOn)
@@ -300,7 +306,8 @@ void MachineGamePortSink::WriteButtons (
             continue;
         }
 
-        if (targets.gamePort != nullptr)
+        // PB3 is an Apple /// line only.
+        if (targets.gamePort != nullptr && index <= kShiftButton)
         {
             targets.gamePort->SetButton (index, isPressed);
         }

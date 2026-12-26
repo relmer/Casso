@@ -329,7 +329,8 @@ struct JoyportJacks
 //  What one input source asks of the game port. Each paddle axis is held on
 //  its own: an absent axis means the source does not drive that axis, so two
 //  sources, or two controllers merged into one source, can hold PDL0 and PDL1
-//  separately. Buttons are PB0, PB1 and PB2.
+//  separately. Buttons are PB0, PB1 and PB2, and PB3, which is the second
+//  button of the joystick in an Apple ///'s port B and has no binding.
 //
 //  `switches` is the Atari joystick one controller's mapping produces, set by
 //  the evaluator whatever the machine. `jacks` is set only on the merged
@@ -343,7 +344,7 @@ struct JoyportJacks
 
 struct GamePortContribution
 {
-    static constexpr int     kButtonCount = 3;
+    static constexpr int     kButtonCount = 4;
 
     // PDL0-PDL3. A machine with fewer (the //c has two) never reads the rest.
     static constexpr size_t  kAxisCount   = 4;

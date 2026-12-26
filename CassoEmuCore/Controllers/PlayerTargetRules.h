@@ -26,8 +26,11 @@ public:
 
     static constexpr size_t  kButtonCount = static_cast<size_t> (GamePortContribution::kButtonCount);
 
-    // For each of the controller's own button targets, pb0-pb2, the machine
-    // line it reaches, or none.
+    // The controller's own button targets, pb0-pb2.
+    static constexpr size_t  kBindingCount = 3;
+
+    // For each of the controller's own button targets the machine line it
+    // reaches, or none.
     using ButtonRoute = std::array<std::optional<size_t>, kButtonCount>;
 
     // For each of the controller's own axis targets, pdl0-pdl3, the machine
@@ -49,9 +52,9 @@ public:
                                                  bool        isPlayerOnePaddle);
     static bool              IsPaddleTarget     (PlayerAxisTarget target);
     static bool              IsPaddlePairTarget (PlayerAxisTarget target);
-    static ButtonRoute       GetButtonRoute     (PlayerAxisTarget target);
+    static ButtonRoute       GetButtonRoute     (PlayerAxisTarget target, bool hasPlayerPorts = false);
     static Route             GetSingleRoute     (size_t axisCount);
     static Route             GetLoneRoute       (PlayerAxisTarget target, size_t axisCount);
-    static Route             GetTargetRoute     (PlayerAxisTarget target, size_t axisCount);
+    static Route             GetTargetRoute     (PlayerAxisTarget target, size_t axisCount, bool hasPlayerPorts = false);
     static size_t            CountPaddles       (const Route & route);
 };

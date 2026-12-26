@@ -81,6 +81,7 @@ public:
         std::map<std::string, std::string>     activeProfiles;
         bool                                   isJoyportAttached    = false;
         bool                                   hasJoyport           = false;
+        bool                                   hasPlayerPorts       = false;
         size_t                                 axisCount            = GamePortContribution::kAxisCount;
 
         // Whether any controller that drives the game port reads.
@@ -215,7 +216,7 @@ public:
     // Whether the running machine has a Joyport. It is on while a player's
     // mode puts it in one of the jacks, and that player plays its Joyport
     // profile.
-    void                                SetJoyportAvailable (bool hasJoyport);
+    void                                SetJoyportAvailable (bool hasJoyport, bool hasPlayerPorts = false);
 
     // Every DirectInput unit's calibration, by unit token. Set once from the
     // saved prefs; read back to save them, including what automatic
@@ -350,6 +351,7 @@ private:
     std::map<std::string, ControllerCalibration>         m_calibrations;
     ControllerProfileStore                               m_profiles;
     bool                                                 m_hasJoyport        = false;
+    bool                                                 m_hasPlayerPorts    = false;
 
     ClockFn                                              m_clock;
     double                                               m_lastTickSeconds  = -1.0;

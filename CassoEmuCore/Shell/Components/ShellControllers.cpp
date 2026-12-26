@@ -814,7 +814,7 @@ void ShellControllers::ApplyJoyportToMachine()
     if (m_controllerService)
     {
         entries = m_controllerService->GetPlayerEntries();
-        m_controllerService->SetJoyportAvailable (hasJoyport);
+        m_controllerService->SetJoyportAvailable (hasJoyport, m_input.m_machine.GetApple3() != nullptr);
     }
 
     if (joyport != nullptr)

@@ -93,17 +93,20 @@ bool PlayerTargetRules::IsPaddlePairTarget (PlayerAxisTarget target)
 //  PB1, joystick 1 to PB2 alone, and a single paddle to its own line: PB0 for
 //  paddle 0, PB1 for paddle 1, PB2 for paddle 2, and none for paddle 3. A
 //  pair of paddles has the lines of its two paddles: PB0 and PB1 for paddles
-//  0 and 1, PB2 alone for paddles 2 and 3. A target with one line takes it
+//  0 and 1, PB2 alone for paddles 2 and 3. On a machine with a joystick port
+//  for each player, joystick 1 and paddles 2 and 3 are the second port, whose
+//  second button is PB3. A target with one line takes it
 //  from the controller's pb0 bindings; the bindings that have no line are
 //  kept in the profile and reach nothing.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-PlayerTargetRules::ButtonRoute PlayerTargetRules::GetButtonRoute (PlayerAxisTarget target)
+PlayerTargetRules::ButtonRoute PlayerTargetRules::GetButtonRoute (PlayerAxisTarget target, bool hasPlayerPorts)
 {
     static constexpr size_t  kPb0  = 0;
     static constexpr size_t  kPb1  = 1;
     static constexpr size_t  kPb2  = 2;
+    static constexpr size_t  kPb3  = 3;
     ButtonRoute              route;
 
 
@@ -119,6 +122,12 @@ PlayerTargetRules::ButtonRoute PlayerTargetRules::GetButtonRoute (PlayerAxisTarg
         case PlayerAxisTarget::Joystick1:
         case PlayerAxisTarget::Paddles23:
             route[kPb0] = kPb2;
+
+            if (hasPlayerPorts)
+            {
+                route[kPb1] = kPb3;
+            }
+
             break;
 
         case PlayerAxisTarget::Paddle0:
@@ -162,7 +171,7 @@ PlayerTargetRules::Route PlayerTargetRules::GetSingleRoute (size_t axisCount)
 
 
 
-    for (line = 0; line < kButtonCount; line++)
+    for (line = 0; line < kBindingCount; line++)
     {
         route.buttons[line] = line;
     }
@@ -215,7 +224,7 @@ PlayerTargetRules::Route PlayerTargetRules::GetLoneRoute (PlayerAxisTarget targe
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-PlayerTargetRules::Route PlayerTargetRules::GetTargetRoute (PlayerAxisTarget target, size_t axisCount)
+PlayerTargetRules::Route PlayerTargetRules::GetTargetRoute (PlayerAxisTarget target, size_t axisCount, bool hasPlayerPorts)
 {
     Route                      route;
     MultiplayerSetup::AxisSet  axes    = ControllerSelectionPolicy::GetTargetAxes (target, axisCount);
@@ -232,7 +241,7 @@ PlayerTargetRules::Route PlayerTargetRules::GetTargetRoute (PlayerAxisTarget tar
         }
     }
 
-    route.buttons = GetButtonRoute (target);
+    route.buttons = GetButtonRoute (target, hasPlayerPorts);
 
     return route;
 }

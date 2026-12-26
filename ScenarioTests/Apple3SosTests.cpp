@@ -14,6 +14,7 @@
 #include "Debugger/BreakpointTable.h"
 #include "Core/MachineConfig.h"
 #include "Shell/MachineConnectors.h"
+#include "Shell/MachineGamePortSink.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -337,14 +338,107 @@ public:
     }
 
 
+    //  The game port state `state`, written to the joystick ports as the
+    //  controller mixer writes it.
+    static void WriteGamePort (TestMachine & machine, const GamePortState & state)
+    {
+        std::shared_mutex    lifetime;
+        GamePortTargets      targets;
+        MachineGamePortSink  sink (lifetime, [&targets] { return targets; });
+
+
+
+        targets.apple3 = &machine.GetApple3()->GetAnalogInputs();
+        Assert::IsTrue (sink.TryApply (state, nullptr));
+    }
+
+
+    //  The first whole number in `text` at or after `offset`, which moves
+    //  past it, or -1 when there is none.
+    static int ReadNumber (const std::string & text, size_t & offset)
+    {
+        int  value = -1;
+
+
+
+        offset = text.find_first_of ("0123456789", offset);
+
+        if (offset != std::string::npos)
+        {
+            value  = std::atoi (text.c_str() + offset);
+            offset = text.find_first_not_of ("0123456789", offset);
+        }
+
+        return value;
+    }
+
+
+    //  PDL(0) to PDL(3) as BASIC prints them, against the player paddles the
+    //  owner's guides list for them. The timing loops differ by a few steps
+    //  between modes.
+    static void CheckPaddles (TestMachine & machine, const std::string & clear, const Byte (& expected)[4])
+    {
+        constexpr int  kTolerance = 8;
+        std::string    screen;
+        size_t         offset     = 0;
+
+
+
+        Guest::RunCommand (machine, clear);
+        Guest::RunCommand (machine, "PRINT \"P=\";PDL(0);\" \";PDL(1);\" \";PDL(2);\" \";PDL(3)");
+
+        screen = Guest::GetScreenText (machine);
+        offset = screen.rfind ("P=");
+        Assert::AreNotEqual (std::string::npos, offset);
+
+        // The typed line has no number right after its P=.
+        for (Byte paddle : expected)
+        {
+            int  read = ReadNumber (screen, offset);
+
+            Assert::IsTrue (std::abs (read - paddle) <= kTolerance,
+                            TextEncoding::NarrowToWide (std::format ("read {}, expected {}: {}", read, paddle, screen)).c_str());
+        }
+    }
+
+
+    //  Business BASIC reads port B as PDL(0), PDL(1), BUTTON(0) and
+    //  BUTTON(1), and port A as 2 and 3 of each. Player 1 is in port A.
+    TEST_METHOD (BusinessBasic_ReadsBothPlayersPaddlesAndButtons)
+    {
+        constexpr Byte  kPorts[]   = { 150, 220, 10, 80 };
+        const char    * kPressed[] = { "0 0 255 0", "0 0 0 255", "255 0 0 0", "0 255 0 0" };
+        Basic256K       basic;
+        GamePortState   state;
+
+
+
+        state.paddle = { 10, 80, 150, 220 };
+        WriteGamePort (basic.machine, state);
+        CheckPaddles  (basic.machine, "HOME", kPorts);
+
+        for (size_t button = 0; button < std::size (kPressed); button++)
+        {
+            state.buttons.reset();
+            state.buttons.set (button);
+            WriteGamePort     (basic.machine, state);
+            Guest::RunCommand (basic.machine, "PRINT BUTTON(0);\" \";BUTTON(1);\" \";BUTTON(2);\" \";BUTTON(3)");
+            CheckScreenHas    (basic.machine, kPressed[button]);
+        }
+    }
+
+
     //  The Apple II Emulation disk's menu, then Return: the machine is locked
     //  into emulation, with INSERT APPLE II DISK on the screen. The DOS 3.3
     //  System Master boots to Applesoft, and lo-res and hi-res drawings match
     //  a ][+ given the same commands.
     TEST_METHOD (Emulation_BootsDos33_AndDrawsAsAnApple2Plus)
     {
+        constexpr Byte     kEmulatedPaddles[] = { 10, 150, 80, 220 };
+        const char       * kEmulatedButtons[] = { "100", "001", "010" };
         TestMachine        apple3 ("Apple3");
         TestMachine        apple2 ("Apple2Plus");
+        GamePortState      gamePort;
         std::vector<Byte>  emulation = GuestSession::RequireRepoImage ("Disks/Apple/apple3-apple2-emulation.dsk");
         std::vector<Byte>  master    = GuestSession::RequireDos33Master();
 
@@ -365,6 +459,22 @@ public:
 
         Guest::RunCommand (apple3, "PRINT 6*7");
         CheckScreenHas    (apple3, "\n42 ");
+
+        // The emulation disk's PREAD: PDL(0) and PDL(1) are the two ports'
+        // X axes, and PDL(2) and PDL(3) their Y axes.
+        gamePort.paddle = { 10, 80, 150, 220 };
+        WriteGamePort (apple3, gamePort);
+        CheckPaddles  (apple3, "HOME", kEmulatedPaddles);
+
+        // $C061 is the first button of port A, and $C062 that of port B.
+        for (size_t button = 0; button < std::size (kEmulatedButtons); button++)
+        {
+            gamePort.buttons.reset();
+            gamePort.buttons.set (button);
+            WriteGamePort     (apple3, gamePort);
+            Guest::RunCommand (apple3, "PRINT PEEK(49249)>127;PEEK(49250)>127;PEEK(49251)>127");
+            CheckScreenHas    (apple3, kEmulatedButtons[button]);
+        }
 
         GuestSession::BootToPrompt (apple2, master);
 

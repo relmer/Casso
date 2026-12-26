@@ -30,6 +30,7 @@ struct PlayerSlotPolicy::Context
     const PlayerOrderLogs                                             & logs;
     const PlayerSlots                                                 & previous;
     bool                                                                hasJoyport        = false;
+    bool                                                                hasPlayerPorts    = false;
     std::array<std::optional<ControllerUnitKey>, kPlayerCount>          picks;
     std::array<std::optional<ControllerUnitKey>, kPlayerCount>          rawPicks;
 };
@@ -66,9 +67,10 @@ PlayerSlots PlayerSlotPolicy::Evaluate (
     const std::vector<ControllerDeviceInfo>  & devices,
     PlayerOrderLogs                          & logs,
     const PlayerSlots                        & previous,
-    bool                                       hasJoyport)
+    bool                                       hasJoyport,
+    bool                                       hasPlayerPorts)
 {
-    Context                          context   = { entries, devices, logs, previous, hasJoyport, {}, {} };
+    Context                          context   = { entries, devices, logs, previous, hasJoyport, hasPlayerPorts, {}, {} };
     PlayerSlots                      slots;
     std::array<bool, kPlayerCount>   isLeaving = {};
     size_t                           player    = 0;
@@ -545,7 +547,7 @@ void PlayerSlotPolicy::FillAutomatic (const Context & context, PlayerSlots & slo
 void PlayerSlotPolicy::SetTargets (const Context & context, PlayerSlots & slots)
 {
     MultiplayerSetup                            setup;
-    std::array<PlayerAxisTarget, kPlayerCount>  targets   = GetModeTargets (context.entries, context.hasJoyport);
+    std::array<PlayerAxisTarget, kPlayerCount>  targets   = GetModeTargets (context.entries, context.hasJoyport, context.hasPlayerPorts);
     bool                                        isJoyport = PlayerModeRules::IsJoyportOn (context.entries, context.hasJoyport);
     size_t                                      player    = 0;
 
@@ -601,14 +603,19 @@ void PlayerSlotPolicy::SetTargets (const Context & context, PlayerSlots & slots)
 //  paddles 0 and 1. A player in a jack keeps the joystick its number gives,
 //  which the rules for the jacks never read.
 //
+//  With a joystick port for each player, Player 2's one paddle is in the
+//  second port, so it takes paddle 2 beside any Player 1. In Apple II
+//  emulation the two ports' first paddles are PDL(0) and PDL(1).
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 std::array<PlayerAxisTarget, PlayerSlotPolicy::kPlayerCount> PlayerSlotPolicy::GetModeTargets (
     const PlayerEntries  & entries,
-    bool                   hasJoyport)
+    bool                   hasJoyport,
+    bool                   hasPlayerPorts)
 {
     std::array<PlayerAxisTarget, kPlayerCount>  targets;
-    bool                                        isOnePaddle = PlayerModeRules::ResolveMode (entries, 0, hasJoyport) == PlayerMode::Paddle;
+    bool                                        isOnePaddle = !hasPlayerPorts && PlayerModeRules::ResolveMode (entries, 0, hasJoyport) == PlayerMode::Paddle;
     size_t                                      player      = 0;
 
 
@@ -912,7 +919,8 @@ std::optional<PlayerTargetRules::Route> PlayerSlotPolicy::GetDriverRoute (
     const PlayerEntries  & entries,
     size_t                 player,
     size_t                 axisCount,
-    bool                   hasJoyport)
+    bool                   hasJoyport,
+    bool                   hasPlayerPorts)
 {
     PlayerTargetRules::Route  route;
 
@@ -923,7 +931,7 @@ std::optional<PlayerTargetRules::Route> PlayerSlotPolicy::GetDriverRoute (
         return std::nullopt;
     }
 
-    route = GetPlayerRoute (slots, entries, player, axisCount, hasJoyport);
+    route = GetPlayerRoute (slots, entries, player, axisCount, hasJoyport, hasPlayerPorts);
 
     if (PlayerTargetRules::CountPaddles (route) == 0)
     {
@@ -959,7 +967,8 @@ PlayerTargetRules::Route PlayerSlotPolicy::GetPlayerRoute (
     const PlayerEntries  & entries,
     size_t                 player,
     size_t                 axisCount,
-    bool                   hasJoyport)
+    bool                   hasJoyport,
+    bool                   hasPlayerPorts)
 {
     bool    isDriving = false;
     size_t  other     = (player == 0) ? 1 : 0;
@@ -983,7 +992,7 @@ PlayerTargetRules::Route PlayerSlotPolicy::GetPlayerRoute (
         return PlayerTargetRules::GetLoneRoute (slots[player].target, axisCount);
     }
 
-    return PlayerTargetRules::GetTargetRoute (slots[player].target, axisCount);
+    return PlayerTargetRules::GetTargetRoute (slots[player].target, axisCount, hasPlayerPorts);
 }
 
 

@@ -484,6 +484,24 @@ namespace ControllerTests
         }
 
 
+        //  With a joystick port for each player, Player 2's one paddle is in
+        //  the second port beside any Player 1. Without them, two players on
+        //  one paddle each share the first two paddles.
+        TEST_METHOD (Modes_ThePlayerPortsPutPlayerTwosPaddleInTheSecond)
+        {
+            for (PlayerMode first : { PlayerMode::Joystick, PlayerMode::Paddle, PlayerMode::TwoPaddles })
+            {
+                PlayerEntries  entries;
+
+                entries[0].mode = first;
+                entries[1].mode = PlayerMode::Paddle;
+
+                Assert::IsTrue (PlayerSlotPolicy::GetModeTargets (entries, false, true)[1] == PlayerAxisTarget::Paddle2);
+                Assert::IsTrue (PlayerSlotPolicy::GetModeTargets (entries, false)[1] ==
+                                (first == PlayerMode::Paddle ? PlayerAxisTarget::Paddle1 : PlayerAxisTarget::Paddle2));
+            }
+        }
+
         //  FR-039's table, through the routes the service plays: which
         //  paddles and lines each player's own bindings reach, for every pair
         //  of modes.

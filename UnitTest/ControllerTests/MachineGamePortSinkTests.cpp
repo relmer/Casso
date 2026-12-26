@@ -110,6 +110,7 @@ namespace ControllerTests
 
             state.paddle[2] = 30;
             state.paddle[3] = 40;
+            state.buttons.set (3);
             targets.apple3  = &analog;
 
             MachineGamePortSink  sink (lifetime, [&targets] { return targets; });
@@ -122,7 +123,7 @@ namespace ControllerTests
             Assert::IsTrue  (analog.IsButtonPressed (0xC061), L"PB0 is port A switch 0");
             Assert::IsFalse (analog.IsButtonPressed (0xC063), L"PB1 is port A switch 1");
             Assert::IsTrue  (analog.IsButtonPressed (0xC062), L"PB2 is port B switch 0");
-            Assert::IsFalse (analog.IsButtonPressed (0xC060), L"port B switch 1 has no game port button");
+            Assert::IsTrue  (analog.IsButtonPressed (0xC060), L"PB3 is port B switch 1");
         }
 
         //  The players swapped between the ports: player 2's paddles 2 and 3

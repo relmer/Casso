@@ -578,7 +578,7 @@ HRESULT SettingsSheet::OpenModeless (
 
             // The page opens on the machine's selected controller, with every
             // controller's own active profile.
-            m_controllersState.SetJoyportAvailable (snapshot.hasJoyport);
+            m_controllersState.SetJoyportAvailable (snapshot.hasJoyport, snapshot.hasPlayerPorts);
             m_controllersState.Load (snapshot.devices,
                                      service->GetModelSettings(),
                                      service->GetCalibrations(),
