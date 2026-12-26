@@ -25,12 +25,12 @@ class IMachineControl
 public:
     virtual ~IMachineControl() = default;
 
-    //  Behind live, a reset, an insert or an eject discards the history
-    //  after the machine's position, with no question.
+    //  Behind live, a reset, an insert or an eject forks history at the
+    //  machine's position.
     virtual bool     IsBehindLive   () const = 0;
 
-    //  Discards that history now, and the machine is live. When it fails the
-    //  machine is behind live, and the change must not be made.
+    //  Forks now, and the machine is live. When it fails the machine is behind
+    //  live, and the change must not be made.
     virtual HRESULT  DiscardHistory () = 0;
 
     //  Ctrl+Reset, or a power cycle.

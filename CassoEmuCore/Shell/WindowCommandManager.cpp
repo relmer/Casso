@@ -641,9 +641,7 @@ bool WindowCommandManager::OnMachineCommand (int id)
             }
 
             //  A restart runs the machine: a paused CPU thread drains its
-            //  queue, so the restart is done before the machine resumes. After
-            //  a No to the question about discarding history there is no
-            //  restart, and a paused machine stays paused.
+            //  queue, so the restart is done before the machine resumes.
             if (isPosted && m_shell.m_cpuManager.IsPaused())
             {
                 OnMachineCommand (IDM_MACHINE_PAUSE);

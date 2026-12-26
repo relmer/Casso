@@ -267,8 +267,8 @@ Reply DebugSession::Execute (const DebugCommand & command)
         return reply;
     }
 
-    //  Behind live the change would discard recorded history: the host asks
-    //  the user first, and runs the command again on a yes.
+    //  Behind live, history forks ahead of the change. The change isn't made
+    //  when that fails.
     if (IsMachineWrite (command.verb) && m_parts->historyGuard && !m_parts->historyGuard (command))
     {
         SetError (reply, CommandStatus::Error, "history kept",

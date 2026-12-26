@@ -129,9 +129,8 @@ public:
     //  Tools > Options' recording switch and memory budget, applied at once.
     virtual void     ApplyReverseOptions      (bool isRecording, int budgetMb)                  { (void) isRecording; (void) budgetMb; }
 
-    //  Behind live, the user agreed to discard the history recorded after where
-    //  the machine stands, ahead of the change that asked. The change isn't made
-    //  when this fails.
+    //  Behind live, history forks at the machine's position, ahead of a change.
+    //  The change isn't made when this fails.
     virtual HRESULT  DivergeHistory           ()                                                { return S_OK; }
 
     //  The update installer's return to the live end, for the request with

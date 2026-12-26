@@ -1272,11 +1272,10 @@ void ShellInput::ToggleInputMappingMode (InputMappingMode target)
 //  The notice appears only when the paste actually differs from the
 //  clipboard, which is the moment the user can see the result and wonder why.
 //
-//  Behind live a paste is held as typed keys are: its text waits in the
-//  buffer, which drains only once the machine is live, and the question
-//  whether to discard the history after this point waits until the guest
-//  reads the keyboard where the first character would change what it reads.
-//  A yes types the text in live from there, a no drops it.
+//  Behind live a paste is deferred as typed keys are: its text is in the
+//  buffer, which drains only once the machine is live. History forks when the
+//  guest reads the keyboard where the first character would change what it
+//  reads, and the text is typed in live from there.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

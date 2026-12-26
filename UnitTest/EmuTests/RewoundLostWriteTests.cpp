@@ -179,6 +179,30 @@ public:
     }
 
 
+    //  The branch that the machine went on from has the write that no file
+    //  could take, so a switch to that branch puts it back on the disk.
+    TEST_METHOD (TheBranchLeftHasTheLostChanges)
+    {
+        for (Drive kind : { Drive::Floppy525, Drive::HardDisk, Drive::Floppy35 })
+        {
+            Rig                          rig      (kind);
+            std::vector<KeyframeBranch>  branches;
+
+
+
+            LoseAWrite (rig);
+            Assert::AreEqual (kFirstMark, rig.ReadDisk());
+
+            rig.GetKeyframes().GetArena().GetBranches (branches);
+            Assert::AreEqual ((size_t) 1, branches.size());
+
+            rig.io.isFull = false;
+            rig.GetHistory().RunCommand (ReverseCommand::SwitchBranch, branches[0].id);
+            Assert::AreEqual (kLaterMark, rig.ReadDisk());
+        }
+    }
+
+
     TEST_METHOD (AClosedInfobarDropsTheChanges)
     {
         Rig  rig (Drive::HardDisk);
