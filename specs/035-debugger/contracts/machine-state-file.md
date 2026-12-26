@@ -116,7 +116,8 @@ state from loading.
 
 - Default folder: `%LOCALAPPDATA%\Casso\SavedState\`.
 - Automatic state: `<machine name>.autosave.cassostate` in that folder, one
-  per machine kind.
+  per machine kind. One that doesn't load is renamed
+  `<machine name> <date> <time>.cassostate`, so the next exit doesn't replace it.
 - Every write goes to a temporary file in the same folder, renamed over the
   target only once complete.
 

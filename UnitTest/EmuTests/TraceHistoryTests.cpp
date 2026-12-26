@@ -683,6 +683,55 @@ namespace TraceHistoryTests
 
         ////////////////////////////////////////////////////////////////////////////////
         //
+        //  AfterARewindTheRestartedRingHasTheNewest
+        //
+        //  A replay runs the machine again, so the ring has instructions the
+        //  position doesn't count. Restarted when the machine is live, it has
+        //  the newest instructions without a rebuild.
+        //
+        ////////////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (AfterARewindTheRestartedRingHasTheNewest)
+        {
+            TraceRig                   rig;
+            std::vector<TraceRecord>   window;
+            ReverseResult              result;
+            HRESULT                    hr = S_OK;
+
+
+
+            rig.trace.SetHistory (&rig.logs.GetTraceHistory());
+            rig.logs.GetTraceHistory().SetIsStopped ([] { return false; });
+            rig.controller.SetLiveListener (&rig, [&rig] (uint64_t) { rig.trace.Restart(); });
+
+            hr = rig.controller.GetSeeker().SeekToPosition (rig.machine.GetRunner().GetPosition() - 5000, result);
+            AssertSucceeded (hr, L"SeekToPosition");
+
+            hr = rig.controller.GetSeeker().GoLive (result);
+            AssertSucceeded (hr, L"GoLive");
+
+            rig.machine.GetRunner().RunCycles (20'000);
+            rig.trace.GetWindow (rig.trace.GetSize() - 100, 100, window);
+
+            Assert::IsTrue   (rig.trace.IsOn());
+            Assert::AreEqual ((size_t) 100, window.size());
+            Assert::AreEqual (rig.GetNewest (0).cycles, window.back().cycles);
+
+            for (const TraceRecord & record : window)
+            {
+                Assert::IsTrue  (record.isAvailable, L"in the ring");
+                Assert::IsFalse (record.isRebuilding);
+            }
+
+            rig.controller.SetLiveListener (&rig, nullptr);
+        }
+
+
+
+
+
+        ////////////////////////////////////////////////////////////////////////////////
+        //
         //  AParallelRebuildMatchesOneWorker
         //
         //  All of history split among four workers, each on a separate scratch

@@ -210,7 +210,7 @@ void TraceFinder::PumpRows (IDebugTarget & target, bool isPaused)
     }
 
     from  = m_state.isForward ? m_firstRow + m_state.searched : m_firstRow - m_state.searched;
-    count = (size_t) std::min<uint64_t> (kRowChunk, m_state.total - m_state.searched);
+    count = (size_t) std::min<uint64_t> (m_rowChunk, m_state.total - m_state.searched);
 
     if (!m_state.isForward)
     {

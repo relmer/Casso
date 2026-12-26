@@ -784,6 +784,83 @@ namespace DebuggerTests
         }
 
 
+        //  Every row changing to the rebuilding text and back is a flash of the
+        //  whole pane, many times a second.
+        TEST_METHOD (RowsStayWhileNewerOnesAreRebuilt)
+        {
+            DxuiListView                          list;
+            TracePane                             pane (&list, [] (std::optional<uint64_t>) {});
+            DebuggerViewSnapshot::TraceState      ready;
+            DebuggerViewSnapshot::TraceState      rebuilding;
+            std::vector<DxuiListView::Cell>       cells;
+
+
+
+            pane.Configure();
+
+            ready.total = 2;
+            ready.entries.resize (2);
+            ready.entries[1].cycles      = 105;
+            ready.entries[1].instruction = "LDA #$05";
+            pane.Apply (ready);
+
+            rebuilding.total = 4;
+            rebuilding.first = 2;
+            rebuilding.entries.resize (2);
+            rebuilding.entries[0].isAvailable  = false;
+            rebuilding.entries[0].isRebuilding = true;
+            rebuilding.entries[1].isAvailable  = false;
+            rebuilding.entries[1].isRebuilding = true;
+            pane.Apply (rebuilding);
+
+            Assert::AreEqual (2, list.GetRowCount());
+            pane.ProvideRow (1, cells);
+            Assert::AreEqual (std::wstring (L"LDA #$05"), cells[4].text);
+
+            rebuilding.entries[0].isAvailable  = true;
+            rebuilding.entries[0].isRebuilding = false;
+            rebuilding.entries[1].isAvailable  = true;
+            rebuilding.entries[1].isRebuilding = false;
+            rebuilding.entries[1].instruction  = "INX";
+            pane.Apply (rebuilding);
+
+            Assert::AreEqual (4, list.GetRowCount(), L"the newer rows, once they are ready");
+            pane.ProvideRow (3, cells);
+            Assert::AreEqual (std::wstring (L"INX"), cells[4].text);
+        }
+
+
+
+        //  In a trace shorter than the last one, as after a machine switch,
+        //  the rows are the new ones.
+        TEST_METHOD (RebuildingRowsAreDrawnWhenThereIsNothingToKeep)
+        {
+            DxuiListView                          list;
+            TracePane                             pane (&list, [] (std::optional<uint64_t>) {});
+            DebuggerViewSnapshot::TraceState      trace;
+            std::vector<DxuiListView::Cell>       cells;
+
+
+
+            pane.Configure();
+
+            trace.total = 3;
+            trace.entries.resize (3);
+            pane.Apply (trace);
+
+            trace.total = 1;
+            trace.entries.resize (1);
+            trace.entries[0].isAvailable  = false;
+            trace.entries[0].isRebuilding = true;
+            pane.Apply (trace);
+
+            Assert::AreEqual (1, list.GetRowCount());
+            pane.ProvideRow (0, cells);
+            Assert::AreEqual (std::wstring (L"Rebuilding from history"), cells[4].text);
+        }
+
+
+
         //  The row about to run, the PC's, has the PC's marker and row color,
         //  as the disassembly's does; every other row has a clear image of the
         //  marker's size in its place.

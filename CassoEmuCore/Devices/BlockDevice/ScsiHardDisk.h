@@ -85,6 +85,10 @@ public:
     //  then "SC".
     std::wstring  GetModelLabel () const;
 
+    //  The label for a drive with an image of `imageBlocks`, or for an empty
+    //  one with 0.
+    static std::wstring  FormatModelLabel (uint32_t imageBlocks);
+
     Byte  GetSenseKey () const { return m_senseKey; }
 
     //  The CPU cycle of the last command, for the drive's lamp; read on the

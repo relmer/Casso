@@ -5,12 +5,17 @@
 #include "EmuTests/RewoundShellRig.h"
 #include "../EhmTestHelper.h"
 #include "Config/UserConfigStore.h"
+#include "Devices/BlockDevice/AppleScsiCard.h"
+#include "Devices/BlockDevice/ProFileCard.h"
+#include "Devices/BlockDevice/ScsiHardDisk.h"
+#include "Devices/BlockDevice/SiderCard.h"
 #include "Devices/Disk/DriveStatus.h"
 #include "Shell/Components/ShellChrome.h"
 #include "Shell/Components/ShellDeskScene.h"
 #include "Shell/Components/ShellDisks.h"
 #include "Shell/Components/ShellSettings.h"
 #include "Shell/DiskManager.h"
+#include "Shell/Layout/DriveLabel.h"
 #include "UiTests/InMemoryFileSystem.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -42,6 +47,9 @@ public:
     static constexpr int  kClientW    = 1600;
     static constexpr int  kClientH    = 1000;
     static constexpr UINT kDpi        = 96;
+    static constexpr int  kHardSlot   = Rig::kHardDiskSlot;
+    static constexpr int  kProFile    = 4;
+    static constexpr int  kSider      = 2;
 
     static inline UserConfigStore     s_config { L"C:\\Casso\\User" };
     static inline InMemoryFileSystem  s_fileSystem;
@@ -79,7 +87,7 @@ public:
 
         path      = desk.GetDriveImagePath     (drive);
         blocks    = desk.GetDriveDiskBlocks    (drive);
-        isBusy    = desk.IsDriveBusy           (drive, 0, 0);
+        isBusy    = desk.IsDriveBusy           (drive);
         hasDisk   = desk.HasDiskIn             (drive);
         isProtect = desk.IsDriveWriteProtected (drive);
         isReal    = rig.shell->GetDisks().IsRealSpeed (FloppyMedium::ThreePointFiveInch, kSlot, 0);
@@ -136,6 +144,161 @@ public:
         Assert::AreEqual (std::wstring(), capture.TakeFailures(), L"no read of the drive");
         Assert::IsFalse  (isEarly, L"nothing moves before the status is shown");
         Assert::IsTrue   (isMoved, L"and the head moves after it");
+    }
+
+
+    TEST_METHOD (TheDeskReadsAHardDiskFromTheShownStatus)
+    {
+        constexpr uint32_t                       kBlocks   = Rig::kHardDisk / BlockDeviceMedia::kBlockBytes;
+        Rig                                      rig      (Drive::HardDisk);
+        DeskDrive                                drive     = { DeskDriveModel::HardDisk20SC, kHardSlot, 0 };
+        ShellDeskScene                         & desk      = rig.shell->GetDeskScene();
+        std::string                              shown     = rig.GetPath (1);
+        OwnerThreadStandIn                       standIn;
+        UnitTestHelpers::WorkerThreadEhmCapture  capture;
+        std::string                              path;
+        std::wstring                             label;
+        std::wstring                             title;
+        uint32_t                                 blocks    = 0;
+        bool                                     isBusy    = false;
+        bool                                     isProtect = false;
+
+
+
+        rig.GetStorage().SetBlockMediaFileIo (&rig.io, [shown] (const std::string & file) { return WriteProtectInfo { .readOnlyFile = file == shown }; });
+        rig.Insert (shown);
+        rig.Run    (1);
+        GetTarget (rig).RecordFastAccess (BlockDeviceOp::Read, 0, 0, GetNow (rig));
+
+        InitializeDisks (rig);
+        Show (rig);
+
+        //  The other image has twice the blocks, and the last read is past
+        //  the lamp's time.
+        rig.io.files[rig.GetPath (0)].resize (2 * Rig::kHardDisk);
+        rig.io.stamps[rig.GetPath (0)].sizeBytes = 2 * Rig::kHardDisk;
+        rig.Insert (rig.GetPath (0));
+        rig.Run();
+
+        AssertSucceeded (standIn.Take (rig.GetStore().GetThreadOwnership()), L"Take");
+
+        path      = desk.GetDriveImagePath     (drive);
+        label     = desk.GetDriveModelLabel    (drive);
+        title     = desk.GetDriveTitle         (drive);
+        blocks    = desk.GetDriveDiskBlocks    (drive);
+        isBusy    = desk.IsDriveBusy           (drive);
+        isProtect = desk.IsDriveWriteProtected (drive);
+
+        AssertSucceeded  (standIn.GiveBack(), L"GiveBack");
+        Assert::AreEqual (std::wstring(), capture.TakeFailures(), L"no read of the drive");
+        Assert::AreEqual (shown, path);
+        Assert::AreEqual (kBlocks, blocks);
+        Assert::AreEqual (ScsiHardDisk::FormatModelLabel (kBlocks), label);
+        Assert::IsTrue   (title.find (DriveLabel::FormatDriveSize (drive.model, kBlocks)) != std::wstring::npos, title.c_str());
+        Assert::IsTrue   (isBusy,    L"the lamp");
+        Assert::IsTrue   (isProtect, L"the write protection");
+    }
+
+
+    //  Each drive is read by its slot. The capacity is the drive's, and the
+    //  Sider's is from the geometry, which the guest sets.
+    TEST_METHOD (TheDeskReadsAProFileAndASiderFromTheShownStatus)
+    {
+        constexpr const char                   * kProFilePath   = "C:\\Disks\\ProFile.po";
+        constexpr const char                   * kSiderPath     = "C:\\Disks\\Sider.hdv";
+        constexpr uint32_t                       kProFileImage  = 2048;
+        constexpr uint32_t                       kProFileBlocks = 9728;
+        Rig                                      rig           (Drive::HardDisk, nullptr, { Rig::MakeCard (kProFile, kpszProFileCardDevice, kpszProFile5Device, ""),
+                                                                                    Rig::MakeCard (kSider,   kpszSiderCardDevice,   kpszSider10Device,  "") });
+        DeskDrive                                drives[]       = { { DeskDriveModel::ProFile, kProFile, 0 }, { DeskDriveModel::Sider, kSider, 0 } };
+        ShellDeskScene                         & desk           = rig.shell->GetDeskScene();
+        MachineRefs                            & refs           = rig.shell->GetMachine().GetRefs();
+        OwnerThreadStandIn                       standIn;
+        UnitTestHelpers::WorkerThreadEhmCapture  capture;
+        std::string                              paths[2];
+        uint32_t                                 blocks[2]      = {};
+        uint32_t                                 capacity[2]    = {};
+        bool                                     isBusy[2]      = {};
+
+
+
+        Attach (rig, kProFile, kProFilePath, kProFileImage);
+        Attach (rig, kSider,   kSiderPath,   BlockDeviceMedia::kSider10MbBlocks);
+        rig.Run (1);
+
+        refs.proFileCards.at (0)->GetDrive().RecordFastAccess (BlockDeviceOp::Read, 0, 0, GetNow (rig));
+        ReadSector (refs.siderCards.at (0)->GetDrive());
+
+        InitializeDisks (rig);
+        Show (rig);
+
+        refs.proFileCards.at (0)->GetDrive().GetMedia().Release();
+        refs.siderCards.at (0)->GetDrive().GetMedia().Release();
+        refs.siderCards.at (0)->GetDrive().SetGeometry (SiderCard::k20MbCylinders, SiderCard::k20MbHeads);
+        rig.Run();
+
+        AssertSucceeded (standIn.Take (rig.GetStore().GetThreadOwnership()), L"Take");
+
+        for (size_t i = 0; i < std::size (drives); i++)
+        {
+            paths[i]    = desk.GetDriveImagePath      (drives[i]);
+            blocks[i]   = desk.GetDriveDiskBlocks     (drives[i]);
+            capacity[i] = desk.GetDriveCapacityBlocks (drives[i]);
+            isBusy[i]   = desk.IsDriveBusy            (drives[i]);
+        }
+
+        AssertSucceeded  (standIn.GiveBack(), L"GiveBack");
+        Assert::AreEqual (std::wstring(), capture.TakeFailures(), L"no read of the drives");
+        Assert::AreEqual (std::string (kProFilePath), paths[0]);
+        Assert::AreEqual (kProFileImage,  blocks[0]);
+        Assert::AreEqual (kProFileBlocks, capacity[0]);
+        Assert::IsTrue   (isBusy[0], L"the ProFile's lamp");
+        Assert::AreEqual (std::string (kSiderPath), paths[1]);
+        Assert::AreEqual (BlockDeviceMedia::kSider10MbBlocks, blocks[1]);
+        Assert::AreEqual (BlockDeviceMedia::kSider10MbBlocks, capacity[1]);
+        Assert::IsTrue   (isBusy[1], L"the Sider's lamp");
+    }
+
+
+    //  A lamp on the drive bar is lit once the window frame has the status
+    //  with it, and not when the drive runs the command.
+    TEST_METHOD (TheDriveBarReadsAHardDisksLampFromTheShownStatus)
+    {
+        Rig                                      rig      (Drive::HardDisk);
+        ShellChrome                            & chrome   = rig.shell->GetChrome();
+        OwnerThreadStandIn                       standIn;
+        UnitTestHelpers::WorkerThreadEhmCapture  capture;
+        bool                                     isEarly  = false;
+        bool                                     isMoved  = false;
+
+
+
+        rig.Run (1);
+        InitializeDisks (rig);
+        Show (rig);
+
+        rig.shell->GetSettings().GetPrefs().deskFloppies  = "bar";
+        rig.shell->GetSettings().GetPrefs().deskHardDisks = "bar";
+        rig.shell->GetDeskScene().PlanDrives();
+        chrome.LayoutDriveBar (0, kClientW, kClientH, kDpi);
+
+        Assert::IsTrue (chrome.GetDriveBarFan().GetFan().GetClassCount() > 0, L"the drives are on the bar");
+
+        GetTarget (rig).RecordFastAccess (BlockDeviceOp::Read, 0, 0, GetNow (rig));
+
+        AssertSucceeded (standIn.Take (rig.GetStore().GetThreadOwnership()), L"Take");
+        isEarly = chrome.SyncDriveBarViews();
+        AssertSucceeded (standIn.GiveBack(), L"GiveBack");
+
+        Show (rig);
+
+        AssertSucceeded (standIn.Take (rig.GetStore().GetThreadOwnership()), L"Take");
+        isMoved = chrome.SyncDriveBarViews();
+        AssertSucceeded (standIn.GiveBack(), L"GiveBack");
+
+        Assert::AreEqual (std::wstring(), capture.TakeFailures(), L"no read of the drive");
+        Assert::IsFalse  (isEarly, L"nothing is lit before the frame has the status");
+        Assert::IsTrue   (isMoved, L"and the lamp is lit after it");
     }
 
 
@@ -251,6 +414,47 @@ public:
 
 
 private:
+
+    static ScsiHardDisk & GetTarget (Rig & rig)
+    {
+        return rig.shell->GetMachine().GetRefs().scsiCards.at (0)->GetTarget (0);
+    }
+
+
+    static uint64_t GetNow (Rig & rig)
+    {
+        return *rig.shell->GetMachine().GetCpu()->GetBusCyclePtr();
+    }
+
+
+    static void Attach (Rig & rig, int slot, const std::string & path, uint32_t blocks)
+    {
+        std::wstring  error;
+        HRESULT       hr    = S_OK;
+
+
+
+        rig.io.files[path]  = std::vector<Byte> ((size_t) blocks * BlockDeviceMedia::kBlockBytes, 0);
+        rig.io.stamps[path] = FileStamp { rig.io.files[path].size(), 1 };
+
+        hr = rig.GetStorage().AttachHardDisk (slot, 0, path, error);
+        AssertSucceeded (hr, error.c_str());
+    }
+
+
+    //  The guest's command to read sector 0.
+    static void ReadSector (XebecS1410 & drive)
+    {
+        drive.Select (XebecS1410::kIdBit);
+
+        for (Byte value : { XebecS1410::kCmdRead, Byte (0), Byte (0), Byte (0), Byte (1), Byte (0) })
+        {
+            drive.WriteByte (value);
+        }
+
+        Assert::AreNotEqual ((uint64_t) 0, drive.GetLastActivityCycle(), L"the command ran");
+    }
+
 
     //  The damaged disk goes in drive 1 and the good one in drive 2, with
     //  nothing published.

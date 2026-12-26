@@ -101,6 +101,27 @@ void TraceController::Off()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TraceController::Restart
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TraceController::Restart()
+{
+    if (!m_isOn)
+    {
+        return;
+    }
+
+    Off();
+    On();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TraceController::Clear
 //
 //  After a machine switch the entries belonged to the old CPU, which went
@@ -166,6 +187,30 @@ size_t TraceController::GetSize() const
     }
 
     return (size_t) total;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceController::HasHistory
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool TraceController::HasHistory() const
+{
+    std::vector<TraceSpan>  spans;
+
+
+
+    if (m_history != nullptr)
+    {
+        m_history->GetSpans (spans);
+    }
+
+    return !spans.empty();
 }
 
 

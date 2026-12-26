@@ -339,9 +339,10 @@ namespace DebuggerTests
         //  trace, and the place it returns is a row the pane has now.
         TEST_METHOD (AFindGoesOnWhileTheMachineRuns)
         {
-            static constexpr size_t  kCalls = TraceFinder::kRowChunk / 2 + 100;
+            static constexpr size_t  kRowChunk = 2'000;
+            static constexpr size_t  kCalls    = kRowChunk / 2 + 100;
             DebugSession             session (target, sink, RunState::FreeRunning);
-            TraceFinder              finder;
+            TraceFinder              finder  (kRowChunk);
             TraceFindRequest         request;
 
 
@@ -438,9 +439,10 @@ namespace DebuggerTests
         //  is somewhere else.
         TEST_METHOD (AFindEndsWhenTheRowsChange)
         {
-            static constexpr size_t  kCalls = TraceFinder::kRowChunk + 1;
+            static constexpr size_t  kRowChunk = 2'000;
+            static constexpr size_t  kCalls    = kRowChunk + 1;
             DebugSession             session (target, sink, RunState::Paused);
-            TraceFinder              finder;
+            TraceFinder              finder  (kRowChunk);
             TraceFindRequest         request;
 
 

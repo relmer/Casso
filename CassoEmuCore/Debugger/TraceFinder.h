@@ -72,7 +72,7 @@ struct TraceFindState
 //  thread changes; Pump, each pass, returns whether the state changed; and
 //  Cancel stops it. A new find replaces one under way.
 //
-//  While the pane skips routines, only its rows are searched, kRowChunk of
+//  While the pane skips routines, only its rows are searched, rowChunk of
 //  them on each Pump. While the machine runs, the find goes through the rows
 //  there were when it began, less the ones gone from the trace since. It ends
 //  when other rows change under it.
@@ -83,6 +83,8 @@ class TraceFinder
 {
 public:
     static constexpr size_t  kRowChunk = 20'000;
+
+    explicit TraceFinder (size_t rowChunk = kRowChunk) : m_rowChunk (rowChunk) {}
 
     void  Start  (DebugSession & session, const TraceFindRequest & request);
     void  Start  (DebugSession & session, const TraceFindRequest & request, TraceRowMap & rows, bool isPaused = true);
@@ -99,6 +101,7 @@ private:
     TraceRowText  Begin    (DebugSession & session, const TraceFindRequest & request);
     void          PumpRows (IDebugTarget & target, bool isPaused);
 
+    size_t                                      m_rowChunk      = kRowChunk;
     TraceFindState                              m_state;
     TraceRowMap                               * m_rows          = nullptr;   // the rows searched, null for all of history
     std::function<bool (const TraceRecord &)>   m_matches;

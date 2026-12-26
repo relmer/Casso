@@ -648,7 +648,9 @@ where you left off. A launch with disks or a tape on the command line starts
 fresh instead, and at exit Casso prompts before replacing the saved state,
 with its date, time and screen. Turn this off with **Automatically save
 the machine state at exit and resume at startup** on **Settings → General**.
-States are saved in `%LOCALAPPDATA%\Casso\SavedState\`.
+States are saved in `%LOCALAPPDATA%\Casso\SavedState\`. When a saved state can't
+be loaded, Casso adds its date and time to the file's name so the next exit
+doesn't replace it, and offers to delete it if it's damaged.
 
 ### CPU
 

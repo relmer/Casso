@@ -5,7 +5,11 @@
 #include "EmuTests/DeferredDiskIoQueue.h"
 #include "EmuTests/DiskStoreTestSupport.h"
 #include "HResultAssert.h"
+#include "Devices/BlockDevice/AppleScsiCard.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Devices/BlockDevice/BlockDeviceMedia.h"
+#include "Devices/BlockDevice/ScsiHardDisk.h"
+#include "Devices/BlockDevice/SiderCard.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "Devices/Disk/IImageWatcher.h"
 #include "Devices/Disk/MountDiagnosis.h"
@@ -14,6 +18,7 @@
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
 #include "Shell/DiskManager.h"
+#include "Shell/Layout/DriveLamp.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -187,6 +192,96 @@ public:
         Assert::IsTrue   (isMarked == DriveStatusChange::Bays && marked->GetFloppy35 (kSlot, kDrive).isRealSpeed, L"the real speed setting is published at once");
         Assert::IsTrue   (ejected == DriveStatusChange::Bays && !empty->GetFloppy35 (kSlot, kDrive).hasDisk, L"and so is the eject");
         Assert::AreEqual (3, wakes, L"each woke the window");
+    }
+
+
+    //  A hard disk's image, a Sider's geometry and a drive's lamp are
+    //  published with the bays, from the drives.
+    TEST_METHOD (AHardDiskIsPublishedWithTheBays)
+    {
+        static constexpr int           kScsiSlot  = 7;
+        static constexpr int           kSiderSlot = 2;
+        static constexpr int           kScsiId    = 1;
+        static constexpr uint32_t      kBlocks    = 4096;
+        static constexpr uint64_t      kCycles    = 1000;
+        static constexpr const char *  kPath      = "shown.hdv";
+
+        FakeDiskFileIo                      io;
+        TestMachine::BlockCard              scsi      { .slot = kScsiSlot,  .device = kpszAppleScsiCardDevice, .ports = std::vector<PortConfig> (2) };
+        TestMachine::BlockCard              sider     { .slot = kSiderSlot, .device = kpszSiderCardDevice,     .ports = std::vector<PortConfig> (1) };
+        auto                                rig       = std::make_unique<DiskManagerRig>();
+        DriveStatusChange                   attached  = DriveStatusChange::None;
+        DriveStatusChange                   idle      = DriveStatusChange::None;
+        DriveStatusChange                   resized   = DriveStatusChange::None;
+        DriveStatusChange                   lit       = DriveStatusChange::None;
+        DriveStatusChange                   dark      = DriveStatusChange::None;
+        std::shared_ptr<const DriveStatus>  shown;
+        std::shared_ptr<const DriveStatus>  larger;
+        std::shared_ptr<const DriveStatus>  busy;
+        std::shared_ptr<const DriveStatus>  quiet;
+        std::wstring                        error;
+        int                                 wakes     = 0;
+        HRESULT                             hr        = S_OK;
+
+
+
+        for (PortConfig & port : scsi.ports)
+        {
+            port.device = kpszHd20scDevice;
+        }
+
+        sider.ports[0].device = kpszSider10Device;
+
+        io.files[kPath]  = std::vector<Byte> (kBlocks * BlockDeviceMedia::kBlockBytes, 0);
+        io.stamps[kPath] = FileStamp { io.files[kPath].size(), 1 };
+
+        TestMachine       machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { scsi, sider }, io);
+        DiskImageStore  & store   = machine.GetDiskStore();
+        uint64_t        & now     = *machine.GetCpu()->GetBusCyclePtr();
+
+        {
+            DiskManager  manager (machine, store, rig->audioSources, rig->audio, rig->widgets,
+                                  rig->widgetState, rig->chrome, rig->cpuManager, rig->machineName,
+                                  rig->config, rig->fs, rig->writeProtect, rig->workingDirectory);
+
+            machine.GetRunner().RunCycles (kCycles);
+            (void) manager.PublishDriveStatus (true);
+            manager.SetStatusWake ([&wakes] { wakes++; });
+
+            hr = machine.GetStorage().AttachHardDisk (kScsiSlot, kScsiId, kPath, error);
+            AssertSucceeded (hr, error.c_str());
+
+            attached = manager.PublishDriveStatus (false);
+            shown    = manager.TakeLatestDriveStatus();
+            idle     = manager.PublishDriveStatus (true);
+
+            machine.GetRefs().siderCards.at (0)->GetDrive().SetGeometry (SiderCard::k20MbCylinders, SiderCard::k20MbHeads);
+            resized = manager.PublishDriveStatus (false);
+            larger  = manager.TakeLatestDriveStatus();
+
+            machine.GetRefs().scsiCards.at (0)->GetTarget (kScsiId).RecordFastAccess (BlockDeviceOp::Read, 0, 0, now);
+            lit  = manager.PublishDriveStatus (true);
+            busy = manager.TakeLatestDriveStatus();
+
+            now  += machine.GetConfig().clockSpeed / DriveLamp::kWindowsPerSecond;
+            dark  = manager.PublishDriveStatus (true);
+            quiet = manager.TakeLatestDriveStatus();
+        }
+
+        Assert::IsTrue   (attached == DriveStatusChange::Bays, L"the image is published at once");
+        Assert::IsTrue   (shown->GetHardDisk (kScsiSlot, kScsiId).hasImage);
+        Assert::AreEqual (std::string (kPath), shown->GetHardDisk (kScsiSlot, kScsiId).path);
+        Assert::AreEqual (kBlocks, shown->GetHardDisk (kScsiSlot, kScsiId).imageBlocks);
+        Assert::AreEqual (0u, shown->GetHardDisk (kScsiSlot, kScsiId).capacityBlocks, L"an HD20SC's size is its image's");
+        Assert::IsFalse  (shown->GetHardDisk (kScsiSlot, 0).hasImage, L"the card's other drive is empty");
+        Assert::AreEqual (BlockDeviceMedia::kSider10MbBlocks, shown->GetHardDisk (kSiderSlot, 0).capacityBlocks);
+        Assert::IsTrue   (idle == DriveStatusChange::None, L"a publish with nothing changed changes nothing");
+        Assert::IsTrue   (resized == DriveStatusChange::Bays, L"the Sider's geometry is published at once");
+        Assert::AreEqual (BlockDeviceMedia::kSider20MbBlocks, larger->GetHardDisk (kSiderSlot, 0).capacityBlocks);
+        Assert::IsTrue   (lit == DriveStatusChange::Activity && busy->GetHardDiskActivity (kScsiSlot, kScsiId).isBusy, L"the lamp is lit after a read");
+        Assert::IsFalse  (busy->GetHardDiskActivity (kScsiSlot, 0).isBusy, L"on that drive only");
+        Assert::IsTrue   (dark == DriveStatusChange::Activity && !quiet->GetHardDiskActivity (kScsiSlot, kScsiId).isBusy, L"and dark a tenth of a second later");
+        Assert::AreEqual (2, wakes, L"one callback for the image and one for the geometry");
     }
 
 

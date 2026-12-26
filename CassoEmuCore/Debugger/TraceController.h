@@ -51,11 +51,19 @@ public:
     void    On        ();
     void    Off       ();
 
+    //  A new ring from the machine's position, while the trace is on. A replay's
+    //  instructions are added to the ring too, so after a rewind it no longer
+    //  matches the machine.
+    void    Restart   ();
+
     //  Off, and the retained entries discarded, for a machine switch.
     void    Clear     ();
 
     bool    IsOn      () const { return m_isOn; }
     size_t  GetSize   () const;
+
+    //  Whether history has instructions, with the trace on or off.
+    bool    HasHistory () const;
 
     //  The instructions that ran ahead of the first entry.
     uint64_t  GetOrigin () const;

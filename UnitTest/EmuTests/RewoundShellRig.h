@@ -177,7 +177,7 @@ namespace RewoundShellRig
 
 
         //  With `files`, those are the files, as for a Casso started later.
-        explicit Rig (Drive theKind, const TimedDiskFileIo * files = nullptr) : kind (theKind)
+        explicit Rig (Drive theKind, const TimedDiskFileIo * files = nullptr, const std::vector<SlotConfig> & extraCards = {}) : kind (theKind)
         {
             MachineHost    & machine = shell->GetMachine();
             MachineConfig    config;
@@ -195,6 +195,7 @@ namespace RewoundShellRig
             }
 
             LoadConfig (config);
+            config.slots.insert (config.slots.end(), extraCards.begin(), extraCards.end());
 
             machine.GetStorage().SetBlockMediaFileIo (&io);
             machine.SetPrng               (std::make_unique<Prng> (TestMachine::kSeed));
@@ -604,8 +605,6 @@ namespace RewoundShellRig
             return shell->LoadMachineStateBytes (state, outError, changes);
         }
 
-
-    private:
 
         static SlotConfig MakeCard (int slotNumber, const char * device, const char * drive, const std::string & image)
         {

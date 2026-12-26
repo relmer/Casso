@@ -15,6 +15,7 @@
 #include "Devices/Disk/DiskImageStore.h"
 #include "Devices/RomDevice.h"
 #include "Shell/AutoStatePolicy.h"
+#include "Ui/Dialogs/DialogDefinition.h"
 #include "Shell/MachineStateFile.h"
 #include "HResultAssert.h"
 #include "Devices/Disk/Store/DiskFileCommit.h"
@@ -172,7 +173,106 @@ public:
     }
 
 
+    //  A state that doesn't load has the only copy of any disk change that was
+    //  saved nowhere else, so the next exit saves to another file.
+    TEST_METHOD (AStateThatDidNotLoadIsNotReplacedAtExit)
+    {
+        std::filesystem::path           diskPath = m_folder / L"Hard Disk.hdv";
+        Win32DiskFileIo                 io;
+        MachineBuildServices            services;
+        std::unique_ptr<EmulatorShell>  shell    = std::make_unique<EmulatorShell>();
+        MachineBuilder                  builder    (shell->GetMachine(), services);
+        std::vector<Byte>               damaged;
+        std::filesystem::path           path;
+
+
+
+        WriteDisk (diskPath, 0x11);
+        BuildWithHardDisk (*shell, builder, io, diskPath.string());
+        shell->SetStateFolder (m_folder);
+        path = shell->GetAutoStatePath();
+
+        damaged = DamageState (*shell);
+
+        shell->ResumeAutoState (true);
+        Assert::IsTrue (shell->SaveAutoState (true));
+
+        Assert::AreEqual ((size_t) 2, GetStates().size(), L"the damaged state and the new one");
+        Assert::IsTrue   (ReadFile (path) != damaged);
+
+        for (const std::filesystem::path & each : GetStates())
+        {
+            Assert::IsTrue (each == path || ReadFile (each) == damaged, each.c_str());
+        }
+    }
+
+
+    //  Another program has the state open, so it can't be moved. No state is
+    //  saved, which sends the disks to files, until the file can be moved.
+    TEST_METHOD (AStateThatCantBeMovedIsNotReplacedOrDeleted)
+    {
+        std::filesystem::path           diskPath = m_folder / L"Hard Disk.hdv";
+        Win32DiskFileIo                 io;
+        MachineBuildServices            services;
+        std::unique_ptr<EmulatorShell>  shell    = std::make_unique<EmulatorShell>();
+        MachineBuilder                  builder    (shell->GetMachine(), services);
+        std::vector<Byte>               damaged;
+        std::vector<std::wstring>       reports;
+        HANDLE                          open     = INVALID_HANDLE_VALUE;
+
+
+
+        WriteDisk (diskPath, 0x11);
+        BuildWithHardDisk (*shell, builder, io, diskPath.string());
+        shell->SetStateFolder (m_folder);
+        shell->SetExitReport  ([&reports] (const std::wstring & text) { reports.push_back (text); });
+        damaged = DamageState (*shell);
+
+        open = CreateFileW (shell->GetAutoStatePath().c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        Assert::IsTrue (open != INVALID_HANDLE_VALUE);
+
+        shell->ResumeAutoState (true);
+        Assert::IsFalse  (shell->SaveAutoState (true));
+        Assert::AreEqual ((size_t) 1, reports.size());
+
+        CloseHandle (open);
+
+        shell->DeleteAutoState();
+        Assert::IsTrue   (ReadFile (shell->GetAutoStatePath()) == damaged);
+
+        Assert::IsTrue   (shell->SaveAutoState (true));
+        Assert::AreEqual ((size_t) 2, GetStates().size());
+    }
+
+
+    TEST_METHOD (ADamagedStateIsDeletedOnlyWhenTheUserPicksDelete)
+    {
+        for (int choice : { 0, 1 })
+        {
+            std::unique_ptr<AnswerShell>  shell = std::make_unique<AnswerShell>();
+            std::filesystem::path         path  = m_folder / L"Apple2e 2026-12-26 090507.cassostate";
+
+
+
+            WriteDisk (path, 0x11);
+            shell->answer = choice;
+            shell->AskAboutDamagedState (path);
+
+            Assert::AreEqual (std::wstring (L"Delete the damaged saved state?"), shell->title);
+            Assert::AreEqual (choice == 0, std::filesystem::exists (path));
+        }
+    }
+
+
 private:
+
+    struct AnswerShell : public EmulatorShell
+    {
+        int           answer = 0;
+        std::wstring  title;
+
+        int  ShowModalDialog (const DialogDefinition & def) override { title = def.title; return answer; }
+    };
 
     static constexpr int     kCardSlot   = 7;
     static constexpr size_t  kDiskBlocks = 4096;
@@ -258,6 +358,46 @@ private:
         Assert::IsNotNull (media);
         return *media;
     }
+
+
+    //  Saves the shell's automatic state and changes its last byte, which its
+    //  hash then doesn't match.
+    static std::vector<Byte> DamageState (EmulatorShell & shell)
+    {
+        std::vector<Byte>  bytes;
+        HRESULT            hr    = S_OK;
+
+
+
+        Assert::IsTrue (shell.SaveAutoState (true), L"the state is saved");
+
+        bytes         = ReadFile (shell.GetAutoStatePath());
+        bytes.back() ^= 0xFF;
+
+        hr = DiskFileCommit::WriteFileAtomically (shell.GetAutoStatePath().string(), bytes);
+        AssertSucceeded (hr, L"the damaged state is written");
+
+        return bytes;
+    }
+
+
+    std::vector<std::filesystem::path> GetStates() const
+    {
+        std::vector<std::filesystem::path>  states;
+
+
+
+        for (const std::filesystem::directory_entry & entry : std::filesystem::directory_iterator (m_folder))
+        {
+            if (entry.path().extension() == L".cassostate")
+            {
+                states.push_back (entry.path());
+            }
+        }
+
+        return states;
+    }
+
 
     static std::vector<Byte> SaveState (const std::filesystem::path & path)
     {

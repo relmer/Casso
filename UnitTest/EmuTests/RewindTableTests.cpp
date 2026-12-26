@@ -147,6 +147,24 @@ public:
 
 
 
+    //  A flux track's data is its transitions, which GetTrackBits doesn't return.
+    TEST_METHOD (AnOlderFluxTrack_IsNotWrittenOverTheNewerFile)
+    {
+        DiskLossBench::RunRows (
+        {
+            { L"flux, yes",          kWoz, { SetPoint, FluxWrite, MotorStop, GoBack, GoOn },                       kGuest, 0 },
+            { L"flux, yes, save",    kWoz, { SetPoint, FluxWrite, MotorStop, GoBack, GoOn, SaveNow },              kGuest, 0 },
+            { L"flux, yes, eject",   kWoz, { SetPoint, FluxWrite, MotorStop, GoBack, GoOn, Eject },                kEmpty, 0 },
+            { L"flux, yes, write",   kWoz, { SetPoint, FluxWrite, MotorStop, GoBack, GoOn, FluxWrite, MotorStop }, kGuest, 0 },
+            { L"flux, back, live",   kWoz, { SetPoint, FluxWrite, MotorStop, GoBack, GoLive, MotorStop },          kGuest, 0 },
+            { L"flux, back, insert", kWoz, { SetPoint, FluxWrite, MotorStop, GoBack, InsertOther },                kOther, 0 },
+        });
+    }
+
+
+
+
+
     //  A replay to live that failed.
     TEST_METHOD (ACutHistory_IsNotWrittenOverTheNewerFile)
     {
@@ -308,6 +326,19 @@ public:
 
 
 
+    //  The later write is on a flux track.
+    TEST_METHOD (ABranchSwitch_WithAFluxTrack_LeavesTheOtherBranchsWritesInAFile)
+    {
+        DiskLossBench::RunRows (
+        {
+            { L"one disk, switch, .woz",       kWoz, { SetPoint, FluxWrite, MotorStop, GoBack, GoOn, HalfTrackWrite, MotorStop, SwitchBranch, MotorStop },                            kGuest, 0 },
+        });
+    }
+
+
+
+
+
     TEST_METHOD (ABranchSwitch_WithADiskSavedAsAWoz_LeavesTheOtherBranchsWritesInAFile)
     {
         DiskLossBench::RunRows (
@@ -329,6 +360,18 @@ public:
             { L"changed, switch",       kDsk, { SetPoint, Write, MotorStop, GoBack, GoOn, Write, MotorStop, ChangeFile, SwitchBranch, Write, MotorStop },   kGuest, 0 },
             { L"deleted, switch",       kDsk, { SetPoint, Write, MotorStop, GoBack, GoOn, Write, MotorStop, DeleteFile, SwitchBranch, Write, MotorStop },   kGuest, 0 },
             { L"saves fail, switch",    kDsk, { SetPoint, Write, MotorStop, GoBack, GoOn, Write, MotorStop, SavesFail, SwitchBranch, Write, MotorStop },    kGuest, 1 },
+        });
+    }
+
+
+
+
+
+    TEST_METHOD (ABranchSwitch_ToAWozThatChanged_LosesNoVersion)
+    {
+        DiskLossBench::RunRows (
+        {
+            { L"changed, .woz, switch", kWoz, { SetPoint, FluxWrite, MotorStop, GoBack, GoOn, HalfTrackWrite, MotorStop, ChangeFile, SwitchBranch, Eject }, kEmpty, 0 },
         });
     }
 

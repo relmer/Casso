@@ -3762,11 +3762,13 @@ bool DiskFlusher::IsOlderThanLive (Entry & entry) const
 
 bool DiskFlusher::IsSameAsFile (const Entry & entry)
 {
-    HRESULT       hr        = S_OK;
-    bool          isCurrent = entry.image->IsSourceCurrent();
-    bool          isSame    = false;
-    vector<Byte>  disk;
-    DiskImage     onFile;
+    HRESULT            hr         = S_OK;
+    bool               isCurrent  = entry.image->IsSourceCurrent();
+    bool               isSame     = false;
+    vector<Byte>       disk;
+    DiskImage          onFile;
+    DiskTrackSnapshot  diskTracks;
+    DiskTrackSnapshot  fileTracks;
 
 
 
@@ -3779,12 +3781,12 @@ bool DiskFlusher::IsSameAsFile (const Entry & entry)
 
     onFile.LoadFromBytes (entry.format, entry.image->GetSourceBytes(), entry.path);
 
-    isSame = onFile.IsLoaded() && onFile.GetTrackCount() == entry.image->GetTrackCount();
+    BAIL_OUT_IF (!onFile.IsLoaded(), S_OK);
 
-    for (int track = 0; isSame && track < onFile.GetTrackCount(); track++)
-    {
-        isSame = onFile.GetTrackBitCount (track) == entry.image->GetTrackBitCount (track) && onFile.GetTrackBits (track) == entry.image->GetTrackBits (track);
-    }
+    diskTracks.Capture (*entry.image, nullptr);
+    fileTracks.Capture (onFile, nullptr);
+
+    isSame = diskTracks.HasSameTracks (fileTracks);
 
 Error:
     return isSame;

@@ -130,6 +130,9 @@ private:
     void    ApplyColumns   ();
     size_t  GetFirstColumn () const;
 
+    static bool  HasRebuildingEntry  (const std::vector<TraceRecord> & entries);
+    bool         AreVisibleRowsReady () const;
+
     //  The interrupt marks at the end of a row's cell in the mark column, in
     //  the annotation color.
     void  AddMarkColor (const TraceRecord & record, DxuiListView::Cell & cell) const;
