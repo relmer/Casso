@@ -198,7 +198,7 @@ static const DebuggerWalkthroughTopics::Step  s_kSourceSteps[] =
 {
     { DebuggerArea::FileMenu, L"Symbols and debug files",
       L"File > \"Open symbol or debug file\" loads your program's symbols, and addresses everywhere are resolved against "
-      L"them. A debug file (.dbg) from Casso's assemblers or cc65, an ELF file with DWARF debug info, or a Merlin listing "
+      L"them. A debug file (.dbg) from Casso's assemblers or the ca65 tools, an ELF file with DWARF debug info, or a Merlin listing "
       L"also links each address to its line of source.\n\n"
       L"Dropping the file on the debugger loads it too.",
       DebuggerDemo::OpenMenu },

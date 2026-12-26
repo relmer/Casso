@@ -148,15 +148,49 @@ public:
     TEST_METHOD (AStateThatDoesNotResumeIsDescribedByWhyItFailed)
     {
         Assert::AreEqual (std::wstring (L"Could not resume the Apple //e because its saved state is damaged."),
-                          AutoStatePolicy::FormatResumeFailure (L"Apple //e", "damaged state file"));
+                          AutoStatePolicy::FormatResumeFailure (L"Apple //e", "damaged state file", L""));
         Assert::AreEqual (std::wstring (L"Could not resume the Apple //e because its saved state is damaged."),
-                          AutoStatePolicy::FormatResumeFailure (L"Apple //e", "not a machine state"));
+                          AutoStatePolicy::FormatResumeFailure (L"Apple //e", "not a machine state", L""));
         Assert::AreEqual (std::wstring (L"Could not resume the Apple //e because its saved state is from a newer version of Casso."),
-                          AutoStatePolicy::FormatResumeFailure (L"Apple //e", "newer state format"));
+                          AutoStatePolicy::FormatResumeFailure (L"Apple //e", "newer state format", L""));
         Assert::AreEqual (std::wstring (L"Could not resume the Apple //c because its saved state is from a machine with different ROM images."),
-                          AutoStatePolicy::FormatResumeFailure (L"Apple //c", "different ROM images"));
+                          AutoStatePolicy::FormatResumeFailure (L"Apple //c", "different ROM images", L""));
         Assert::AreEqual (std::wstring (L"Could not resume the Apple //c because its saved state is unreadable."),
-                          AutoStatePolicy::FormatResumeFailure (L"Apple //c", "file not read"));
+                          AutoStatePolicy::FormatResumeFailure (L"Apple //c", "file not read", L""));
+        Assert::AreEqual (std::wstring (L"Could not resume the Apple //c from its saved state. The state was kept as \"Apple2c.cassostate\"."),
+                          AutoStatePolicy::FormatResumeFailure (L"Apple //c", "state not loaded", L"Apple2c.cassostate"));
+    }
+
+
+    TEST_METHOD (OnlyAStateThatNoVersionCanLoadIsDamaged)
+    {
+        for (const char * label : { "damaged state file", "not a machine state", "damaged disk in state" })
+        {
+            Assert::IsTrue (AutoStatePolicy::IsDamaged (label));
+        }
+
+        for (const char * label : { "", "newer state format", "old state format", "different ROM images", "file not read", "state not loaded" })
+        {
+            Assert::IsFalse (AutoStatePolicy::IsDamaged (label));
+        }
+    }
+
+
+    TEST_METHOD (AKeptStateHasTheTimeItWasSavedAndReplacesNoFile)
+    {
+        const SYSTEMTIME                    savedAt = { .wYear = 2026, .wMonth = 12, .wDay = 26, .wHour = 9, .wMinute = 5, .wSecond = 7 };
+        std::vector<std::filesystem::path>  files;
+        auto                                exists  = [&files] (const std::filesystem::path & path) { return std::ranges::find (files, path) != files.end(); };
+
+
+
+        files.push_back (AutoStatePolicy::GetKeptStatePath (L"C:\\States", L"Apple//e", savedAt, exists));
+        files.push_back (AutoStatePolicy::GetKeptStatePath (L"C:\\States", L"Apple//e", savedAt, exists));
+        files.push_back (AutoStatePolicy::GetKeptStatePath (L"C:\\States", L"Apple//e", savedAt, exists));
+
+        Assert::AreEqual (std::wstring (L"C:\\States\\Apple__e 2026-12-26 090507.cassostate"),     files[0].wstring());
+        Assert::AreEqual (std::wstring (L"C:\\States\\Apple__e 2026-12-26 090507 (2).cassostate"), files[1].wstring());
+        Assert::AreEqual (std::wstring (L"C:\\States\\Apple__e 2026-12-26 090507 (3).cassostate"), files[2].wstring());
     }
 
 
@@ -184,7 +218,7 @@ public:
     {
         Assert::AreEqual (std::wstring (L"The history for the Apple //e couldn't be loaded because the cards it was saved with can't be built. "
                                         L"ROM file not found: Mockingboard.rom"),
-                          AutoStatePolicy::FormatFreshStart (L"Apple //e", "ROM file not found: Mockingboard.rom"));
+                          AutoStatePolicy::FormatFreshStart (L"Apple //e", "ROM file not found: Mockingboard.rom", L""));
     }
 };
 

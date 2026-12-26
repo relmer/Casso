@@ -91,6 +91,8 @@ Entries before versioning was introduced use dates only.
 - Save every disk before installing an update. When a disk can't be saved,
   the update isn't installed.
 - Save the machine and its disks when Windows signs out or shuts down.
+- Don't replace a saved state that can't be loaded.
+- Offer to delete a saved state that is damaged.
 - Report why a disk was saved to a new file when Casso closes.
 - Block edits to the disk inspector's second image while it is in a drive.
 - Set "Load at real speed" when a change to the file moves the disk to a new
