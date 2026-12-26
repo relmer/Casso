@@ -227,18 +227,20 @@ Error:
 //
 //  Copies the host's modifier state to the Apple ///'s KB port: Shift to
 //  Shift, Ctrl to Control, left Alt to Apple 1, right Alt to Apple 2 and
-//  Caps Lock to Alpha Lock. A no-op on any other machine.
+//  Caps Lock to Alpha Lock. A no-op on any other machine, and behind live,
+//  where the KB port has the keys of that moment.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ShellInput::ApplyApple3ModifierKeys()
 {
-    Apple3System  * apple3       = m_machine.GetApple3();
-    bool            hostCapsLock = (DxuiInputState::GetKeyState (VK_CAPITAL) & 1) != 0;
+    Apple3System          * apple3       = m_machine.GetApple3();
+    bool                    hostCapsLock = (DxuiInputState::GetKeyState (VK_CAPITAL) & 1) != 0;
+    HostInputGate::Entry    gate;
 
 
 
-    if (apple3 == nullptr)
+    if (apple3 == nullptr || !m_machine.GetHostInput().GetGate().TryEnter (gate))
     {
         return;
     }
@@ -815,12 +817,14 @@ void ShellInput::UpdateJoystickButtonsFromKeys()
     // print on the way out. Foreground reads normally (no added latency); not
     // foreground leaves the buttons released. Matches the input gate used
     // elsewhere (GetForegroundWindow() != m_host.GetMainWindow()).
+    // The Apple ///'s Apple keys are on the keyboard's KB port, not on the
+    // joystick's switches, so Alt is not a fire button there.
     if (GetForegroundWindow() == m_host.GetMainWindow())
     {
         xDown        = (DxuiInputState::GetAsyncKeyState (static_cast<int> (s_kJoystickButton0Vk)) & 0x8000) != 0;
         zDown        = (DxuiInputState::GetAsyncKeyState (static_cast<int> (s_kJoystickButton1Vk)) & 0x8000) != 0;
-        leftAltDown  = DxuiInputState::IsKeyDown (VK_LMENU);
-        rightAltDown = DxuiInputState::IsKeyDown (VK_RMENU);
+        leftAltDown  = m_machine.GetApple3() == nullptr && DxuiInputState::IsKeyDown (VK_LMENU);
+        rightAltDown = m_machine.GetApple3() == nullptr && DxuiInputState::IsKeyDown (VK_RMENU);
     }
 
     buttons = InputModeRules::GetFireKeyButtons (xDown, zDown, leftAltDown, rightAltDown,

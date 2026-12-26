@@ -104,6 +104,10 @@ public:
     InputMappingMode  GetPointerMode                () const { return m_pointerMode; }
     bool              IsArrowsJoystick              () const { return m_arrowsJoystick; }
 
+    // Whether the arrow keys and X and Z drive the joystick: the mapping is
+    // on, and the machine has a joystick.
+    bool              IsDrivingJoystickFromKeys     () const;
+
     // The single mode the legacy toggle button displays: the pointer
     // mapping when active, else Joystick when the keys mapping is on.
     InputMappingMode  GetDisplayInputMode () const
@@ -159,7 +163,6 @@ private:
     // a typed key latches, and behind live, the latch a held event leaves.
     void                 UpdateJoystickAxesFromKeys    ();
     void                 UpdateJoystickButtonsFromKeys ();
-    bool                 IsDrivingJoystickFromKeys     () const;
     void                 RouteKeyToGamePort            (const DxuiKeyEvent & ev);
     Byte                 MapHostCharToApple            (WPARAM ch);
     std::optional<Byte>  GetHeldKeyLatch               (const DxuiKeyEvent & ev, bool & outIsMachineKey);

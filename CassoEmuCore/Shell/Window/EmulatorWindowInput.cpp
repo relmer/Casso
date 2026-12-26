@@ -1726,9 +1726,7 @@ DxuiMessageResult EmulatorShell::OnChar (WPARAM ch, LPARAM lParam)
     // / OnKeyUp), so swallow their WM_CHAR to keep the letters from also
     // typing into the //e keyboard latch -- mirroring how arrow keys are
     // withheld from the latch.
-    bool  isFireKey = m_input->IsArrowsJoystick() &&
-                      (m_machine.GetRefs().iieSoftSwitches != nullptr ||
-                       m_machine.GetRefs().gamePort != nullptr) &&
+    bool  isFireKey = m_input->IsDrivingJoystickFromKeys() &&
                       (ch == L'x' || ch == L'X' || ch == L'z' || ch == L'Z');
 
     // What survives all of the above is the guest's. `isRepeat` drops Windows
