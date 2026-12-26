@@ -244,7 +244,7 @@ are the new spec's. T053 and T054 run after Phase 20.
 This phase is next, before Phase 18.
 
 - [ ] T129 [US13] Research R24 in research.md: whether the Apple can time the angle from one track's sector 0 to the next track's, with the motor on, and how closely. Measure it on the owner's //c. If it can't, record how the line toward the hub is estimated from the errors
-- [ ] T130 [US13] Draw mockups of the page during a read, with a clean disk, with unreadable sectors, and with two drives compared, and get the owner's approval of them and of the verdict text before T135 (FR-058, FR-062 to FR-064)
+- [X] T130 [US13] Draw mockups of the page during a read, with a clean disk, with unreadable sectors, and with two drives compared, and get the owner's approval of them and of the verdict text before T135 (FR-058, FR-062 to FR-064). Approved on 2026-12-25: `mockups/read-test-page.html`
 - [ ] T131 [US13] Add `ReadTest` in `CassoEmuCore/CassoLink/Diagnostics/ReadTest.h` and `.cpp`, on `CMDDSREAD` and the parts of `DiskRecoveryScan` that don't capture, with the classes good, weak, and unreadable (FR-056, FR-057)
 - [ ] T132 [P] [US13] Add `ErrorPattern`, the pattern the unreadable sectors are in: a line toward the hub, a spot, a ring, or scattered, in `CassoEmuCore/CassoLink/Diagnostics/ErrorPattern.h` and `.cpp` (FR-058)
 - [ ] T133 [P] [US13] Add `AffectedFiles`: the files, catalog, and free space that the failed sectors are in, for ProDOS and DOS 3.3, in `CassoEmuCore/CassoLink/Diagnostics/AffectedFiles.h` and `.cpp` (FR-059)
