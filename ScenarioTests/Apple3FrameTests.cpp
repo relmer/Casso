@@ -239,16 +239,16 @@ public:
 
         RunEach<Frame> (frames, [seconds] (Frame & frame)
         {
-            Apple3Screen  screen;
+            std::unique_ptr<Apple3Screen>  screen = std::make_unique<Apple3Screen>();
 
             frame.machine->GetRunner().RunCycles (Guest::kTicksPerSecond * seconds);
-            frame.machine->GetApple3()->GetVideo().Render (screen);
+            frame.machine->GetApple3()->GetVideo().Render (*screen);
 
             for (int y = 0; y < Apple3Screen::kHeight; y++)
             {
                 for (int x = 0; x < Apple3Screen::kWidth; x++)
                 {
-                    frame.colors.push_back (screen.Get (x, y));
+                    frame.colors.push_back (screen->Get (x, y));
                 }
             }
         });
