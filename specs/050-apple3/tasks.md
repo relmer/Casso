@@ -143,8 +143,8 @@ it back with Casso's disk tools.
 - [x] T049 [US3] Implement smooth scroll and mode selection for all seven modes in `CassoEmuCore/Machines/Apple3/Apple3Video.cpp`
 - [x] T050 [US3] Add the 16-color palette and the 16 gray levels, applied by the color, green, amber and white styles (FR-021), in `CassoEmuCore/Machines/Apple3/Apple3Palette.h`
 - [x] T051 [US3] Add `AppleMonitorIII` with green as its phosphor to `CassoEmuCore/Config/MonitorCatalog.h` (its mesh arrives in Phase 12; until then it uses the Monitor II mesh)
-- [ ] T052 [US3] Write `scripts/CompareMameFrame.ps1` (headless MAME snapshot, headless Casso frame at the same emulated time, color index mapping, differing pixel report)
-- [ ] T053 [US3] Run T052 for each mode with a disk that draws in it; check each difference against the documents before changing code; store the results in `specs/050-apple3/validation/mame-frames.md`
+- [x] T052 [US3] Write `scripts/CompareMameFrame.ps1` (headless MAME snapshot, headless Casso frame at the same emulated time, color index mapping, differing pixel report)
+- [x] T053 [US3] Run T052 for each mode with a disk that draws in it; check each difference against the documents before changing code; store the results in `specs/050-apple3/validation/mame-frames.md`
 - [ ] T054 [US3] Confirm screenshot capture and the CRT effects work with each mode (FR-023)
 
 **Checkpoint**: every mode matches.
@@ -160,7 +160,7 @@ it back with Casso's disk tools.
 - [x] T055 [US6] Get the owner's approval of the machine list, settings (the ProFile placement options included), menu and message strings in `specs/050-apple3/contracts/ui-strings.md` and mark each approved
 - [x] T056 [P] [US6] Write settings model tests (options offered per machine; Apple II-only options absent; values saved and applied on restart) in `UnitTest/UiTests/Apple3SettingsTests.cpp`
 - [x] T057 [US6] Add the Apple /// options (memory, external drives, slots, serial port, joystick ports) to the machine settings page in `CassoEmuCore/Ui/Settings/`. The choices in each joystick port row are Player 1, Player 2, or no joystick. The row is saved as the `joystickA` and `joystickB` port devices. An empty device is Player 1 on port A and Player 2 on port B
-- [ ] T058 [US6] Audit every feature that depends on the machine type (menus, command line, debug channel, MCP adapter, screenshot capture, disk tools, game controllers, drive audio, cassette, printer, update check) and make each work or be disabled with "Not available on the Apple ///" (FR-035); list the audit in `specs/050-apple3/validation/feature-audit.md`
+- [x] T058 [US6] Audit every feature that depends on the machine type (menus, command line, debug channel, MCP adapter, screenshot capture, disk tools, game controllers, drive audio, cassette, printer, update check) and make each work or be disabled with "Not available on the Apple ///" (FR-035); list the audit in `specs/050-apple3/validation/feature-audit.md`
 - [x] T059 [P] [US6] Add `--machine Apple3` and `--machine Apple3Plus` handling (both in `--help`) and drag-and-drop mounting to the built-in drive in `CassoEmuCore/Cli/` and `CassoEmuCore/Shell/`
 - [x] T060 [P] [US6] Extend the flat themes' drive and status widgets to four drives (FR-067) in `CassoEmuCore/Ui/Chrome/`
 - [ ] T149 [US6] Show the Apple ///'s real clock rates in the CPU speed list and the status bar: 2 MHz, and `2 MHz (1 MHz software requested)` while software has the 1 MHz mode selected for longer than a short drop, without flicker. Done: `SlowdownReason::SlowClock`, fed to `AcceleratorSlowdownGovernor` once a frame from `Apple3TimeBase::IsOneMhz` in `EmulatorShell::UpdateAcceleratorSlowdown`, and shown by `EmulatorCommands::GetSpeedLabel` with no icon; unit tests in `ChromeStatusBarTests.cpp`, `AcceleratorSlowdownGovernorTests.cpp` and `HardwarePageTests.cpp`. Open: a check on screen
@@ -288,7 +288,7 @@ Phases 3 to 11; can start after T001.
 - [x] T118 [P] [US13] Write Plus tests (256K only; every Plus key's code; interlace decoding) in `UnitTest/Apple3Tests/Apple3PlusTests.cpp`. The Plus keyboard has the Apple ///'s keys and codes (Plus Owner's Guide, chapter 2 and appendix D), so the `Apple3KeyboardTests` cover it, and `Apple3PlusTests` checks the layout and a keypad key on the Plus. The interlace tests check the switch off at power-on, the 384-line picture, and a second field with the first's dots
 - [x] T119 [US13] Implement `Apple3Plus` in `CassoEmuCore/Machines/Apple3/Apple3Plus.h`, register it, and add `Resources/Machines/Apple3Plus/Apple3Plus.json`
 - [x] T120 [P] [US13] Add the `Apple3Plus` keyboard layout and its PC key mappings in `CassoEmuCore/Machines/Apple3/Apple3Keyboard.cpp`. The Plus keyboard has the Apple ///'s keys and codes (Plus Owner's Guide, chapter 2 and appendix D), so the Plus uses the `apple3-layout` id and the Apple ///'s table and PC key mappings (T033, T085); `Apple3PlusTests` checks the layout and a keypad key on the Plus
-- [ ] T121 [US13] Implement text interlace (560 by 384) in `CassoEmuCore/Machines/Apple3/Apple3Video.cpp`, turned on by a case switch on the Plus through the existing case switch mechanism (`IMachine::HasCaseSwitches`) and its setting. Done, from the Plus Owner's Guide's description of the effect (a second field of the same dots, a 560 by 384 display): `Apple3Video::SetInterlace` and a 384-line picture whose second field repeats the first, the CRT pass drawing 384 scanlines for it, an Interlace row in the video panel, and the switch position restored from the machine's `textInterlace` pref. The Plus has the switch on the switch bar and a Text interlace checkbox on the Machine tab, both on that pref. Open: approval of the new strings, and the garbled graphics the guide reports in programs that use both grids, since no document here covers the circuit
+- [x] T121 [US13] Implement text interlace (560 by 384) in `CassoEmuCore/Machines/Apple3/Apple3Video.cpp`, turned on by a case switch on the Plus through the existing case switch mechanism (`IMachine::HasCaseSwitches`) and its setting. Done, from the Plus Owner's Guide's description of the effect (a second field of the same dots, a 560 by 384 display): `Apple3Video::SetInterlace` and a 384-line picture whose second field repeats the first, the CRT pass drawing 384 scanlines for it, an Interlace row in the video panel, and the switch position restored from the machine's `textInterlace` pref. The Plus has the switch on the switch bar and a Text interlace checkbox on the Machine tab, both on that pref. Open: approval of the new strings, and the garbled graphics the guide reports in programs that use both grids, since no document here covers the circuit
 - [ ] T122 [US13] Use the Plus badge variant of the body model for the Plus (FR-073) and add a Plus boot to `ScenarioTests/Apple3SosTests.cpp`. The boot is done (`Plus_BootsBusinessBasic`). Open: the badge, which waits for T107. `scripts/modelgen/cad_apple3.py` builds one body, with "///" on the model plate, and has no variant switch. To add the Plus badge: give the script a machine argument, build a model plate with the Plus's mark from a photograph of a Plus, generate a second mesh such as `Resources/Models/Apple3Plus/Apple3Plus.mesh`, and point the Plus's desk entry at it
 
 ---
@@ -398,19 +398,16 @@ says otherwise.
 050 on 2026-12-24 and restarted it on 2026-12-26 for this merge.
 
 - The branch tip merges `Debugger` at `6f53adca7`.
-- Text interlace for the /// Plus (T121) is finished on local branch
-  `worktree-agent-ae4436c7228e560b3`, commit `54c6ba7a9`, cut from
-  `f2e0b5b75`. Cherry-pick it onto the tip. Its strings await approval.
-- Decided, not started: hide the Joyport modes on the Controllers page for
-  the /// and /// Plus; test what a Paddle or Two paddles player does on a
-  /// port; offer the WAP driver disk as a stock disk download with a backup
-  site; show one chord per command in both menus (`Ctrl+F12` for Reset,
-  `Ctrl+Alt+R` for Reboot), a change for master.
-- Awaiting the owner: Keyboard map rows `Left Alt+Ctrl+F12` / "Open
-  Apple-Control-Reset" and `Right Alt+Ctrl+F12` / "Closed
-  Apple-Control-Reset"; hiding the `F12` row on the //e, //c, and //c Plus;
-  the VIA E bit text "Apple II lockout"; a CHANGELOG entry for the key
-  changes; a look at the new screens in a running window.
+- Finished on 2026-12-26: the text interlace switch and setting (T121), the
+  Controllers page and the paddles on the ///, the SOS driver disk as a stock
+  disk, one key per command in the debugger's menus, the feature audit (T058),
+  and the MAME comparison (T052, T053). `Debugger` needs the one-key change,
+  `ba22dd6b6`.
+- The strings marked "awaiting approval" in `contracts/ui-strings.md` and a
+  CHANGELOG entry for the key changes await the owner.
+- A look on screen: T054, T149, the interlace switch, and the keyboard map.
+- `validation/feature-audit.md` lists what the audit left open. The largest is
+  the disk check, which doesn't boot SOS disks.
 - Code that comes from `Debugger` can assume two drives per slot. 050 has
   four (`DiskBayTable::kDriveCount`), and a Disk II controller has two
   (`Disk2Controller::kDriveCount`). Check new loops over drives in each merge.

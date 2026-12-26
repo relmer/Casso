@@ -379,6 +379,13 @@ registers.
 **Decision**: An `Apple3AnalogInputs` device reads the PC controllers that
 034's controller support assigns to port A and port B.
 
+**Findings** (*Apple III Plus Owner's Guide*, the port pin tables and Table
+C-1): port A has analog inputs 0 (X) and 2 (Y) and switches `$C061` and
+`$C063`. Port B has analog inputs 1 (X) and 3 (Y) and switches `$C062` and
+`$C060`. Each port has two axes and two switches, so it takes a joystick or two
+paddles. In Business BASIC, `PDL(0)`, `PDL(1)`, `BUTTON(0)`, and `BUTTON(1)`
+are port B, and 2 and 3 of each are port A.
+
 ## R14. Apple II emulation mode
 
 **Decision**: The lockout is a state of `Apple3Mmu`. Once set it changes the
@@ -387,8 +394,11 @@ and selects the Apple II video modes and keyboard codes.
 Power-off clears it; reset does not. The debug target reports an Apple II
 machine while it is set.
 
-**To verify**: the bit that sets the lockout, what clears it, and how the
-Apple II paddle and speaker addresses are produced.
+**Findings** (*Apple III Plus Owner's Guide*, Table C-1): under emulation
+`PDL(0)` is port A's X, `PDL(1)` port B's X, `PDL(2)` port A's Y, and `PDL(3)`
+port B's Y. `$C061` is port A's button, `$C062` port B's, and `$C063` port A's
+switch. Port B's switch isn't used. An Apple II program with a paddle routine
+instead of the ROM's doesn't work under emulation.
 
 ## R15. Bank-qualified addresses in the debugger
 

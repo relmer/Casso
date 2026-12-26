@@ -42,6 +42,7 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | View menu and switch bar menu, Apple /// Plus | Hide s&witch bar, Show s&witch bar | awaiting approval |
 | Startup disk list, SOS driver disk | Apple /// SOS drivers | awaiting approval |
 | Startup disk list, SOS driver disk tip | Drivers for SOS on an Apple ///, including the ProFile driver a 10 MB drive requires. From the Washington Apple Pi library, disk III.SYS.02. | awaiting approval |
+| Keyboard map | Left Alt+Ctrl+F12: Open Apple-Control-Reset; Right Alt+Ctrl+F12: Closed Apple-Control-Reset | awaiting approval |
 | Keyboard map | The F12 row (Reset) is absent on the //e, //c, and //c Plus | no new text |
 | Status bar speed, 1 MHz mode | 2 MHz (1 MHz software requested); at twice the speed, 4 MHz (2 MHz software requested) | approved 2026-12-21 |
 
@@ -52,6 +53,13 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Missing ROM | the existing missing-ROM message, with "Apple3.rom" | approved 2026-11-18 |
 | Feature not available | Not available on the Apple /// | approved 2026-11-18 |
 | --disk3 or --disk4 past the machine's drives | This machine has no drive %1. | approved 2026-11-18 |
+| An image that isn't a 16-sector 5.25-inch disk opened on a /// | The Apple /// can't open %1: it boots only 16-sector 5.25-inch disks. | awaiting approval |
+| The same, on the machine picker's row for the ///, and with "Your Apple ///" for the saved machine | Your Apple /// boots only 16-sector 5.25-inch disks | awaiting approval |
+| `DISK INSERT` and `DISK EJECT` past the machine's drives | This machine has no drive %1. | approved 2026-11-18 |
+| `DISK EJECT` with other text | DISK EJECT takes a drive, such as D1, only. (was "DISK EJECT takes D1 or D2 only.") | awaiting approval |
+| MCP `insert_disk`, `eject_disk` | insert_disk requires a path, and a drive from 1 to 4. eject_disk takes a drive from 1 to 4. | awaiting approval |
+| MCP `insert_disk`, `eject_disk` drive description | 1 by default; only an Apple /// has drives 3 and 4 | awaiting approval |
+| Command line help, machine list | Apple2, Apple2Plus, Apple2e, Apple2eEnhanced, Apple2c, Apple2cPlus, Apple3 or Apple3Plus | awaiting approval |
 | Error label | Illegal address | approved 2026-11-18 |
 | Error text | A bank applies only to addresses $2000-$9FFF, and this machine has banks 0 through %1. | approved 2026-11-18 |
 | BASIC view | This Business BASIC release is not supported. | approved 2026-11-18 |
