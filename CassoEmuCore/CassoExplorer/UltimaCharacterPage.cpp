@@ -1,0 +1,606 @@
+#include "Pch.h"
+
+#include "CassoExplorer/UltimaCharacterPage.h"
+#include "CassoExplorer/Model/UltimaCharacterText.h"
+#include "CassoExplorer/UltimaAddItemsDialog.h"
+#include "CassoExplorer/Window/ExplorerTextStyles.h"
+#include "Core/NumberFormat.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaCharacterPage::Create
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaCharacterPage::Create (const UltimaPageHost & host, UltimaEditSession & session, size_t entry)
+{
+    m_host    = host;
+    m_session = &session;
+    m_entry   = entry;
+
+    m_fields.Init (host, session);
+    CreateFields();
+    StyleLabels();
+
+    for (AppleFilePropertiesPanel * part : { &m_header, &m_attributes, &m_condition, &m_inventoryPart, &m_flagsPart })
+    {
+        part->SetRowGapDip      (s_kRowGapDip);
+        part->SetLabelWidthDip  (s_kFormLabelDip);
+        part->SetOnChildPressed (host.focus);
+    }
+
+    AddHeader();
+    AddAttributes();
+    AddCondition();
+    AddInventory();
+    AddFlags();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaCharacterPage::GetParts
+//
+////////////////////////////////////////////////////////////////////////////////
+
+CharacterPanel::Parts UltimaCharacterPage::GetParts()
+{
+    CharacterPanel::Parts  parts;
+
+
+
+    parts.header        = &m_header;
+    parts.leftColumn    = &m_attributes;
+    parts.rightColumn   = &m_condition;
+    parts.leftColumnDip = s_kAttrColumnDip;
+
+    if (m_hasItems)
+    {
+        parts.sections.push_back (&m_inventoryPart);
+    }
+
+    parts.sections.push_back (&m_flagsPart);
+
+    return parts;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaCharacterPage::HasLevelDialog
+//
+//  The games whose experience and most hit points are edited by level. On the
+//  page itself they are read-only.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool UltimaCharacterPage::HasLevelDialog() const
+{
+    using Game = UltimaSavedGame::Game;
+
+    Game  game = m_session->GetGame();
+
+
+
+    return game == Game::Ultima3 || game == Game::Ultima4 || game == Game::Ultima5;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaCharacterPage::CreateFields
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaCharacterPage::CreateFields()
+{
+    for (const UltimaField & field : m_session->GetFields (m_entry))
+    {
+        switch (field.id)
+        {
+            case Id::Name:
+                m_hasName = true;
+                m_nameEdit.SetMaxLength ((size_t) field.most);
+                break;
+
+            case Id::Experience:
+                if (!HasLevelDialog())
+                {
+                    m_fields.AddNumber (field);
+                }
+
+                break;
+
+            case Id::Attribute:
+            case Id::HitPointsLeft:
+            case Id::HitPointsMost:
+            case Id::MagicPoints:
+            case Id::Food:
+            case Id::Gold:
+                m_fields.AddNumber (field);
+                break;
+
+            case Id::Status:
+            case Id::EquippedWeapon:
+            case Id::EquippedArmor:
+            case Id::ReadiedSpell:
+                m_fields.AddChoice (field);
+                break;
+
+            case Id::Mark:
+            case Id::Card:
+                m_fields.AddFlag (field);
+                break;
+
+            default:
+                m_hasItems = m_hasItems || UltimaInventory::IsItem (field.id);
+                break;
+        }
+    }
+
+    UltimaFieldControls::StyleInput (m_nameEdit, m_host);
+    m_nameEdit.SetOnChange ([this] (const std::wstring & text) { m_session->SetName (m_entry, text); m_host.onChanged(); });
+
+    m_items.Init        ({ m_host.theme, m_host.hwnd, m_host.text, m_host.focus });
+    m_items.SetOnCount  ([this] (const UltimaField & field, const std::wstring & text) { m_session->SetNumber (m_entry, field, text); FillItems(); m_host.onChanged(); });
+    m_items.SetOnFinish ([this] (const UltimaField & field) { m_session->RemoveEmptyEquipment (m_entry, field); m_fields.Load (m_entry); m_host.onChanged(); });
+    m_addItems.SetOnClick ([this]() { ShowAddItems(); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaCharacterPage::StyleLabels
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaCharacterPage::StyleLabels()
+{
+    for (DxuiLabel * label : { &m_level, &m_exp, &m_identity })
+    {
+        ExplorerTextStyles::Apply (*label, ExplorerTextStyles::kFormLabel);
+    }
+
+    for (DxuiLabel * label : { &m_nameLabel, &m_hpOf, &m_magicMost, &m_marksLabel, &m_cardsLabel, &m_attrLabel, &m_conditionLabel, &m_inventoryLabel })
+    {
+        UltimaFieldControls::StyleLabel (*label);
+    }
+
+    for (DxuiLabel * heading : { &m_attrLabel, &m_conditionLabel, &m_inventoryLabel })
+    {
+        heading->SetFontSizeDip (s_kHeadingFontDip);
+    }
+
+    ExplorerTextStyles::Apply (m_name, ExplorerTextStyles::kPropertiesName);
+    m_name.SetFontSizeDip   (s_kNameFontDip);
+    m_name.SetFontWeight    (DxuiFontWeight::Bold);
+    m_name.SetTextAlign     (DxuiTextHAlign::Left, DxuiTextVAlign::Center);
+    m_identity.SetTextRole  (DxuiTextRole::Muted);
+    m_identity.SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Top);
+    m_level.SetTextAlign    (DxuiTextHAlign::Right, DxuiTextVAlign::Center);
+    m_exp.SetTextRole       (DxuiTextRole::Muted);
+    m_exp.SetTextAlign      (DxuiTextHAlign::Right, DxuiTextVAlign::Top);
+
+    ExplorerTextStyles::Apply (m_note, ExplorerTextStyles::kFormNote);
+    m_note.SetTextAlign   (DxuiTextHAlign::Left, DxuiTextVAlign::Top);
+    m_note.SetElideHeight (true);
+
+    m_nameLabel.SetText      (L"Name");
+    m_attrLabel.SetText      (L"Attributes");
+    m_conditionLabel.SetText (L"Condition");
+    m_hpOf.SetText           (L"of");
+    m_inventoryLabel.SetText (L"Inventory");
+    m_marksLabel.SetText     (L"Marks");
+    m_cardsLabel.SetText     (L"Cards");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaCharacterPage::AddHeader
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaCharacterPage::AddHeader()
+{
+    std::vector<Row>  rows = { Row { nullptr, { { &m_name, 0 }, { &m_level, s_kLevelDip, true } }, false, s_kRowDip, true },
+                               Row { nullptr, { { &m_identity, 0 }, { &m_exp, s_kExperienceDip, true } }, false, s_kLineDip, true } };
+
+
+
+    if (m_hasName)
+    {
+        rows.push_back ({ &m_nameLabel, { { &m_nameEdit, s_kNameDip } }, false, s_kRowDip });
+    }
+
+    m_header.Init (std::move (rows));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaCharacterPage::AddAttributes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaCharacterPage::AddAttributes()
+{
+    std::vector<Row>  rows = { Row { &m_attrLabel, {}, false, s_kHeadingDip, true } };
+
+
+
+    for (const std::unique_ptr<UltimaFieldControls::Number> & number : m_fields.GetNumbers())
+    {
+        if (number->field.id == Id::Attribute)
+        {
+            rows.push_back ({ &number->label, { { &number->input, s_kShortDip } }, false, s_kRowDip });
+        }
+    }
+
+    m_attributes.SetLabelWidthDip (s_kAttrLabelDip);
+    m_attributes.Init (std::move (rows));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaCharacterPage::AddCondition
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaCharacterPage::AddCondition()
+{
+    std::vector<Row>               rows = { Row { &m_conditionLabel, {}, false, s_kHeadingDip, true } };
+    UltimaFieldControls::Number  * most = m_fields.FindNumber (Id::HitPointsMost);
+
+
+
+    for (Id id : s_kCondition)
+    {
+        IDxuiControl  * control = m_fields.FindControl (id);
+        bool            isLong  = id == Id::HitPointsLeft || id == Id::Experience || id == Id::Food || id == Id::Gold;
+        Row             row     = { m_fields.FindLabel (id, 0), { { control, isLong ? s_kLongDip : s_kComboDip } }, false, s_kRowDip };
+
+        if (control == nullptr)
+        {
+            continue;
+        }
+
+        if (id == Id::HitPointsLeft && most != nullptr)
+        {
+            row.fields = { { control, s_kShortDip }, { &m_hpOf, s_kOfDip }, { &most->input, s_kShortDip } };
+        }
+        else if (id == Id::MagicPoints)
+        {
+            row.fields = { { control, s_kShortDip }, { &m_magicMost, s_kMostDip } };
+        }
+
+        rows.push_back (std::move (row));
+    }
+
+    m_condition.Init (std::move (rows));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaCharacterPage::AddInventory
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaCharacterPage::AddInventory()
+{
+    int  buttonDip = CharacterPanel::GetButtonWidthDip ({ &m_addItems });
+
+
+
+    m_inventoryPart.Init ({ Row { nullptr, { { &m_inventoryLabel, 0 }, { &m_addItems, buttonDip, true, s_kButtonTallDip } }, false, s_kButtonRowDip, true },
+                            Row { nullptr, { { &m_items, 0 } }, false, s_kItemListDip, true } });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaCharacterPage::AddFlags
+//
+//  The check boxes, then the note.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaCharacterPage::AddFlags()
+{
+    std::vector<Row>  rows;
+
+
+
+    for (auto [id, label] : { std::pair { Id::Mark, &m_marksLabel }, std::pair { Id::Card, &m_cardsLabel } })
+    {
+        Row  row = { label, {}, false, s_kRowDip };
+
+        for (const std::unique_ptr<UltimaFieldControls::Flag> & flag : m_fields.GetFlags())
+        {
+            if (flag->field.id == id)
+            {
+                row.fields.push_back ({ &flag->box, s_kFlagDip });
+            }
+        }
+
+        if (!row.fields.empty())
+        {
+            rows.push_back (std::move (row));
+        }
+    }
+
+    rows.push_back ({ &m_note, {}, false, s_kNoteDip, true });
+    m_flagsPart.Init (std::move (rows));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaCharacterPage::Load
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaCharacterPage::Load (size_t entry)
+{
+    const UltimaEditSession::Entry  & who = m_session->GetEntries()[entry];
+
+
+
+    m_entry = entry;
+
+    m_identity.SetText (UltimaCharacterText::GetIdentityLine (who.race, who.className, who.sex));
+    m_nameEdit.SetText (m_session->GetName (entry));
+    m_fields.Load      (entry);
+    FillItems();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaCharacterPage::FillItems
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaCharacterPage::FillItems()
+{
+    m_items.SetRows (UltimaInventory::GetCarriedRows (m_session->GetEdit (m_entry)));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaCharacterPage::ShowAddItems
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaCharacterPage::ShowAddItems()
+{
+    if (UltimaAddItemsDialog::Show (m_host.hwnd, m_host.theme, *m_session, m_entry, m_session->GetName (m_entry)))
+    {
+        Load (m_entry);
+        m_host.onChanged();
+        m_host.focus (&m_items.GetList());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaCharacterPage::FindLabel
+//
+//  The label of an invalid field. An item's is the heading of the inventory.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiLabel * UltimaCharacterPage::FindLabel (const UltimaEntryEdit::Problem & problem)
+{
+    Id           id    = problem.id == Id::HitPointsMost ? Id::HitPointsLeft : problem.id;
+    DxuiLabel  * label = m_fields.FindLabel (id, problem.index);
+
+
+
+    if (label == nullptr)
+    {
+        label = id == Id::Name ? &m_nameLabel : &m_inventoryLabel;
+    }
+
+    return label;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaCharacterPage::Refresh
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaCharacterPage::Refresh()
+{
+    const UltimaEntryEdit                 & edit     = m_session->GetEdit (m_entry);
+    std::vector<UltimaEntryEdit::Problem>   problems = edit.Validate();
+    const UltimaFieldEdit                 * exp      = edit.Find (Id::Experience);
+    std::optional<int>                      level    = m_session->GetLevel (m_entry);
+    UltimaFieldControls::Number           * magic    = m_fields.FindNumber (Id::MagicPoints);
+    UltimaFieldControls::Number           * most     = m_fields.FindNumber (Id::HitPointsMost);
+    std::vector<std::wstring>               lines;
+
+
+
+    m_fields.Refresh();
+    m_nameLabel.SetTextRole      (DxuiTextRole::Muted);
+    m_inventoryLabel.SetTextRole (DxuiTextRole::Muted);
+
+    if (most != nullptr && HasLevelDialog())
+    {
+        most->input.SetEnabled (false);
+    }
+
+    for (const UltimaEntryEdit::Problem & problem : problems)
+    {
+        FindLabel (problem)->SetTextRole (DxuiTextRole::Error);
+        lines.push_back (problem.message);
+    }
+
+    for (const std::wstring & warning : m_session->GetWarnings (m_entry))
+    {
+        lines.push_back (warning);
+    }
+
+    if (magic != nullptr)
+    {
+        m_magicMost.SetText (std::format (L"of {}", edit.GetMost (magic->field)));
+    }
+
+    m_name.SetText     (m_session->GetName (m_entry));
+    m_level.SetText    (level.has_value() ? std::format (L"Level {}", *level) : std::wstring());
+    m_exp.SetText      (exp != nullptr && HasLevelDialog() ? L"Experience " + NumberFormat::FormatInteger (exp->edited) : std::wstring());
+    m_note.SetText     (UltimaCharacterText::JoinLines (lines));
+    m_note.SetTextRole (problems.empty() ? DxuiTextRole::Muted : DxuiTextRole::Error);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaCharacterPage::GetTabOrder
+//
+//  The name, down the attributes, down the condition column, then the
+//  inventory and the check boxes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<IDxuiControl *> UltimaCharacterPage::GetTabOrder()
+{
+    std::vector<IDxuiControl *>  order = { &m_nameEdit };
+
+
+
+    for (const std::unique_ptr<UltimaFieldControls::Number> & number : m_fields.GetNumbers())
+    {
+        if (number->field.id == Id::Attribute)
+        {
+            order.push_back (&number->input);
+        }
+    }
+
+    for (Id id : s_kCondition)
+    {
+        order.push_back (m_fields.FindControl (id));
+
+        if (id == Id::HitPointsLeft)
+        {
+            order.push_back (m_fields.FindControl (Id::HitPointsMost));
+        }
+    }
+
+    order.insert (order.end(), { &m_addItems, &m_items.GetList(), &m_items.GetCount() });
+
+    for (const std::unique_ptr<UltimaFieldControls::Flag> & flag : m_fields.GetFlags())
+    {
+        order.push_back (&flag->box);
+    }
+
+    std::erase (order, nullptr);
+
+    return order;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaCharacterPage::GetAccessKeys
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::pair<WPARAM, IDxuiControl *>> UltimaCharacterPage::GetAccessKeys()
+{
+    std::vector<std::pair<WPARAM, IDxuiControl *>>  keys   = { { 'A', &m_nameEdit }, { 'I', &m_items.GetList() }, { 'D', &m_addItems } };
+    const std::pair<WPARAM, Id>                     byId[] = { { 'T', Id::Attribute }, { 'S', Id::Status }, { 'H', Id::HitPointsLeft }, { 'M', Id::MagicPoints }, { 'E', Id::Experience },
+                                                               { 'F', Id::Food }, { 'G', Id::Gold }, { 'W', Id::EquippedWeapon }, { 'R', Id::EquippedArmor }, { 'Y', Id::ReadiedSpell } };
+
+
+
+    for (const auto & [key, id] : byId)
+    {
+        keys.push_back ({ key, m_fields.FindControl (id) });
+    }
+
+    return keys;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaCharacterPage::GetGroupKeys
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::pair<WPARAM, IDxuiControl *>> UltimaCharacterPage::GetGroupKeys()
+{
+    std::vector<std::pair<WPARAM, IDxuiControl *>>  keys;
+
+
+
+    if (!m_fields.GetFlags().empty())
+    {
+        keys.push_back ({ 'K', &m_fields.GetFlags().front()->box });
+    }
+
+    return keys;
+}

@@ -685,6 +685,8 @@ void UltimaEntryEdit::UndoChanges()
         edit.edited       = edit.original;
         edit.editedText   = edit.originalText;
         edit.isUnreadable = false;
+        edit.wasRaised    = false;
+        edit.isEquipCount = false;
     }
 }
 

@@ -27,9 +27,18 @@ struct UltimaFieldEdit
     std::wstring  originalText;           // for a text field
     std::wstring  editedText;
     bool          isUnreadable = false;
+    bool          wasRaised    = false;   // for a count, set by an edit to any number but 0
+    bool          isEquipCount = false;   // for a count, set to 1 when the item was equipped
 
-    bool  HasNewValue() const { return edited != original || (!isUnreadable && editedText != originalText); }
-    bool  IsChanged  () const { return isUnreadable || HasNewValue(); }
+    bool          HasNewValue  () const { return edited != original || (!isUnreadable && editedText != originalText); }
+    bool          IsChanged    () const { return isUnreadable || HasNewValue(); }
+
+    //  Whether a count is in the list of what is carried. One lowered to 0
+    //  is in it until the editor closes.
+    bool          IsListed     () const { return original != 0 || edited != 0 || isUnreadable || wasRaised; }
+
+    //  The number as edited, or the text typed when it isn't a number.
+    std::wstring  GetNumberText() const { return isUnreadable ? editedText : std::format (L"{}", edited); }
 };
 
 

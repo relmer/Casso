@@ -503,6 +503,26 @@ public:
 
 
 
+    TEST_METHOD (AltAndAGroupKey_FocusesACheckBox_AndDoesntToggleIt)
+    {
+        DialogFixture    fixture;
+        DxuiCheckbox   & box     = fixture.root.Add<DxuiCheckbox>();
+
+
+
+        fixture.controller.SetGroupKeys ({ { 'K', &box } });
+        fixture.controller.Begin (nullptr, IDOK, true, nullptr);
+
+        Assert::IsTrue  (fixture.controller.HandleKey ('K', false, false, true));
+        Assert::IsTrue  (fixture.focus.GetFocusedControl() == &box);
+        Assert::IsFalse (box.IsChecked());
+        Assert::IsFalse (fixture.controller.HandleKey ('K', false, false, false));
+    }
+
+
+
+
+
     TEST_METHOD (AnAccessKey_WithoutAlt_WithAltGr_OrOfADisabledControl_DoesNothing)
     {
         DialogFixture    fixture;

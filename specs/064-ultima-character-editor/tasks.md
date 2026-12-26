@@ -130,6 +130,14 @@
 - [x] T060 [US1] Add those rules and the warning to `CassoEmuCore/CassoExplorer/Model/UltimaEditSession.cpp`
 - [x] T061 [US1] Add the Ultima III character page to `CassoEmuCore/CassoExplorer/UltimaCharacterDialog.cpp`: status, attributes, hit points, magic points, food, gold, weapon, armor, inventory, marks, and cards
 
+### The inventory, after the owner's review
+
+- [x] T177 [US1] Write tests in `UnitTest/CassoExplorer/UltimaInventoryTests.cpp` for the list of what is carried, an item lowered to 0, equipping an item that isn't carried, the picker of the "Add items" dialog, and names in mixed case
+- [x] T178 [US1] Factor the fields and the character's page out of `UltimaCharacterDialog` into `CassoEmuCore/CassoExplorer/UltimaFieldControls.cpp` and `CassoEmuCore/CassoExplorer/UltimaCharacterPage.cpp`
+- [x] T179 [US1] Edit the counts in the inventory's list with `CassoEmuCore/CassoExplorer/UltimaItemList.cpp`, and list only what is carried with `CassoEmuCore/CassoExplorer/Model/UltimaInventory.cpp`
+- [x] T180 [US1] Add the "Add items" dialog in `CassoEmuCore/CassoExplorer/UltimaAddItemsDialog.cpp` on `CassoEmuCore/CassoExplorer/Model/UltimaItemPicker.cpp`
+- [x] T181 [US1] Display the names in mixed case with `UltimaSavedGame::GetDisplayName`
+
 ## Phase 8: Ultima IV, the members and the stores (US1, US2, US3, US5, US6)
 
 **Goal**: Edit every field of a member, and write the stores and the quest progress. The Party page is in Phase 13.
@@ -304,6 +312,7 @@ Each task runs check C-2 with the dialog: note the values, edit every field, com
 
 ## Phase 17: Polish
 
+- [ ] T182 Confirm that every game has its complete pages in the editor, with no empty page left, before the merge
 - [ ] T167 Get the owner's approval of every text in `specs/064-ultima-character-editor/contracts/character-editor-ui.md` that is in the dialogs, messages, tooltips, and previews, after the checks have settled the texts about equipment, and apply the changes (FR-012). Owner
 - [ ] T168 Walk every page of `UltimaCharacterDialog` and `UltimaLevelDialog` in each game with Tab, Shift+Tab, the access keys, the arrow keys, Space, Enter, and Esc, and with no mouse, by `specs/064-ultima-character-editor/quickstart.md` step 11 (FR-011, SC-005). Repeat for each combination of controls that are disabled or not displayed. Agent
 - [ ] T169 Run the rest of `specs/064-ultima-character-editor/quickstart.md` for every game, with the time to revive a party of four (SC-001), the time for the dialog to open and to write, and an image that is in a drive of a running Casso, which reloads it. Agent

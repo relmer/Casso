@@ -107,11 +107,11 @@ std::wstring UltimaEditSession::GetStatusName (wchar_t status) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  UltimaEditSession::GetEquippedChoices
+//  UltimaEditSession::GetChoices
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<std::pair<int, std::wstring>> UltimaEditSession::GetEquippedChoices (size_t entry, const UltimaField & field) const
+std::vector<std::pair<int, std::wstring>> UltimaEditSession::GetChoices (size_t entry, const UltimaField & field) const
 {
     const UltimaFieldEdit                      * edit     = m_edits[entry].Find (field.id, field.index);
     bool                                         isWeapon = field.id == UltimaField::Id::EquippedWeapon;
@@ -122,6 +122,16 @@ std::vector<std::pair<int, std::wstring>> UltimaEditSession::GetEquippedChoices 
 
     if (edit == nullptr)
     {
+        return choices;
+    }
+
+    if (field.id == UltimaField::Id::Status)
+    {
+        for (wchar_t status : m_edits[entry].GetStatusChoices())
+        {
+            choices.emplace_back (status, GetStatusName (status));
+        }
+
         return choices;
     }
 
@@ -161,12 +171,7 @@ std::wstring UltimaEditSession::GetNumberText (size_t entry, UltimaField::Id id,
 
 
 
-    if (edit == nullptr)
-    {
-        return std::wstring();
-    }
-
-    return edit->isUnreadable ? edit->editedText : std::format (L"{}", edit->edited);
+    return edit == nullptr ? std::wstring() : edit->GetNumberText();
 }
 
 
@@ -187,7 +192,7 @@ std::wstring UltimaEditSession::GetName (size_t entry) const
 
 
 
-    return edit == nullptr ? m_entries[entry].name : edit->editedText;
+    return UltimaSavedGame::GetDisplayName (edit == nullptr ? m_entries[entry].name : edit->editedText);
 }
 
 
@@ -227,9 +232,16 @@ void UltimaEditSession::SetName (size_t entry, const std::wstring & name)
 
 
 
-    if (edit != nullptr)
+    if (edit == nullptr)
     {
-        edit->editedText = name;
+        return;
+    }
+
+    edit->editedText = name;
+
+    if (std::ranges::none_of (edit->originalText, iswlower))
+    {
+        std::ranges::transform (edit->editedText, edit->editedText.begin(), [] (wchar_t c) { return (wchar_t) towupper (c); });
     }
 }
 
@@ -263,8 +275,11 @@ void UltimaEditSession::SetNumber (size_t entry, const UltimaField & field, cons
 
     if (!edit->isUnreadable)
     {
-        edit->edited = (int64_t) (std::min) (value, kMost);
+        edit->edited    = (int64_t) (std::min) (value, kMost);
+        edit->wasRaised = edit->wasRaised || edit->edited != 0;
     }
+
+    edit->isEquipCount = false;
 }
 
 
@@ -322,13 +337,89 @@ void UltimaEditSession::SetStatus (size_t entry, wchar_t status)
 
 void UltimaEditSession::SetEquipped (size_t entry, const UltimaField & field, int item)
 {
-    UltimaFieldEdit  * edit = m_edits[entry].Find (field.id, field.index);
+    UltimaFieldEdit  * edit    = m_edits[entry].Find (field.id, field.index);
+    UltimaField::Id    countId = field.id == UltimaField::Id::EquippedWeapon ? UltimaField::Id::Weapon : UltimaField::Id::Armor;
+    UltimaFieldEdit  * before  = nullptr;
+    UltimaFieldEdit  * after   = nullptr;
 
 
 
-    if (edit != nullptr)
+    if (edit == nullptr || edit->edited == item)
     {
-        edit->edited = item;
+        return;
+    }
+
+    before       = m_edits[entry].Find (countId, (int) edit->edited);
+    after        = m_edits[entry].Find (countId, item);
+    edit->edited = item;
+
+    if (!UltimaRules::IsEquippedCounted (m_save.GetGame()))
+    {
+        return;
+    }
+
+    if (before != nullptr && before->isEquipCount)
+    {
+        before->edited       = 0;
+        before->isEquipCount = false;
+    }
+
+    if (after != nullptr && after->edited == 0 && !after->isUnreadable && item != edit->original)
+    {
+        after->edited       = 1;
+        after->isEquipCount = true;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::SetChoice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaEditSession::SetChoice (size_t entry, const UltimaField & field, int value)
+{
+    if (field.id == UltimaField::Id::Status)
+    {
+        SetStatus (entry, (wchar_t) value);
+    }
+    else
+    {
+        SetEquipped (entry, field, value);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::RemoveEmptyEquipment
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaEditSession::RemoveEmptyEquipment (size_t entry, const UltimaField & count)
+{
+    bool                     isWeapon = count.id == UltimaField::Id::Weapon;
+    bool                     isArmor  = count.id == UltimaField::Id::Armor;
+    const UltimaFieldEdit  * edit     = m_edits[entry].Find (count.id, count.index);
+    UltimaFieldEdit        * equipped = m_edits[entry].Find (isWeapon ? UltimaField::Id::EquippedWeapon : UltimaField::Id::EquippedArmor);
+
+
+
+    if ((!isWeapon && !isArmor) || edit == nullptr || equipped == nullptr || !UltimaRules::IsEquippedCounted (m_save.GetGame()))
+    {
+        return;
+    }
+
+    if (equipped->edited == count.index && edit->edited == 0 && !edit->isUnreadable && edit->HasNewValue())
+    {
+        equipped->edited = 0;
     }
 }
 

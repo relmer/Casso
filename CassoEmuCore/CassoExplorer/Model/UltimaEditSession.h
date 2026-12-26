@@ -64,12 +64,16 @@ public:
 
     std::wstring                           GetStatusName    (wchar_t status) const;
 
-    //  The number and the text of each item in the drop-down of weapons or
-    //  armor: the game's, and the one on the disk when it isn't one of them.
-    std::vector<std::pair<int, std::wstring>>  GetEquippedChoices (size_t entry, const UltimaField & field) const;
+    //  The number and the text of each item in a field's drop-down: the game's,
+    //  and the one on the disk when it isn't one of them.
+    std::vector<std::pair<int, std::wstring>>  GetChoices (size_t entry, const UltimaField & field) const;
+    void                                   SetChoice        (size_t entry, const UltimaField & field, int value);
 
     //  The number as edited, or the text typed when it isn't a number.
     std::wstring                           GetNumberText    (size_t entry, UltimaField::Id id, int index = 0) const;
+
+    //  A name in capitals on the disk has only its first letters in capitals
+    //  here, and an edit of it is written in capitals.
     std::wstring                           GetName          (size_t entry) const;
     std::optional<int>                     GetLevel         (size_t entry) const;
 
@@ -79,7 +83,14 @@ public:
     //  Dead, or Ashes in Ultima III, sets the hit points left to 0, and
     //  SetNumber doesn't change them until the character has another status.
     void                                   SetStatus        (size_t entry, wchar_t status);
+
+    //  In a game whose counts include the equipped item, an item with a count
+    //  of 0 gets a count of 1, until another item is equipped.
     void                                   SetEquipped      (size_t entry, const UltimaField & field, int item);
+
+    //  Called when the edit of a count ends. In the same games, an equipped
+    //  item with a count of 0 is no longer equipped.
+    void                                   RemoveEmptyEquipment (size_t entry, const UltimaField & count);
     void                                   SetFlag          (size_t entry, const UltimaField & field, bool isSet);
 
     std::vector<UltimaEntryEdit::Problem>  Validate         (size_t entry) const { return m_edits[entry].Validate(); }

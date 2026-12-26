@@ -77,55 +77,6 @@ std::wstring UltimaCharacterText::GetListRow (const std::wstring & name, const s
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  UltimaCharacterText::GetItemGroups
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::vector<UltimaCharacterText::ItemGroup> UltimaCharacterText::GetItemGroups (std::span<const UltimaField> fields)
-{
-    using Id = UltimaField::Id;
-
-    struct Kind
-    {
-        const wchar_t    * heading;
-        std::vector<Id>    ids;
-    };
-
-    const Kind              kinds[] = { { L"Weapons", { Id::Weapon } },
-                                        { L"Armor",   { Id::Armor } },
-                                        { L"Spells",  { Id::Spell } },
-                                        { L"Items",   { Id::Torch, Id::Gem, Id::Key, Id::Powder, Id::Tool, Id::Item } } };
-    std::vector<ItemGroup>  groups;
-
-
-
-    for (const Kind & kind : kinds)
-    {
-        ItemGroup  group { kind.heading, {} };
-
-        for (const UltimaField & field : fields)
-        {
-            if (std::ranges::contains (kind.ids, field.id))
-            {
-                group.fields.push_back (field);
-            }
-        }
-
-        if (!group.fields.empty())
-        {
-            groups.push_back (std::move (group));
-        }
-    }
-
-    return groups;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  UltimaCharacterText::JoinLines
 //
 ////////////////////////////////////////////////////////////////////////////////

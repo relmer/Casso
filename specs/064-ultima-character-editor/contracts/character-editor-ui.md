@@ -59,11 +59,23 @@ The layout, the inset areas, and the sizes are the Wizardry character dialog's. 
 | Weapon        | Drop-down of the game's weapons, with "Hands" first          |
 | Armor         | Drop-down of the game's armor, with "Skin" first             |
 | Readied spell | Drop-down, in Ultima I, 1986, and Ultima II                  |
-| Inventory     | A list with the columns Item and Count, and below it a number edit with up and down buttons for the selected item, labeled "Count". The items are in the groups "Weapons", "Armor", "Spells", and "Items", since an exotic weapon and exotic armor have the same text. An item with a count of 0 is muted |
+| Inventory     | The button "Add items..." at the right of the heading, and a list with the columns Item and Count. It has only the items the character carries, in the groups "Weapons", "Armor", "Spells", and "Items" |
 | Marks, Cards  | A check box for each, in Ultima III                          |
 | Location      | Read-only, in Ultima I and II, as "Column 40, row 40, on foot", and the button "Move to a safe place" |
 | (membership)  | Button "Add to party" or "Remove from party", in Ultima III, IV, and V |
 | (note)        | Warnings and validation messages                             |
+
+#### Counts in an inventory
+
+The lists of the character and of the party work the same way.
+
+- The Count cell of the selected row has a number edit with up and down buttons. F2, a double-click on the row, or a click on the number or its buttons starts an edit. Enter ends it and returns to the list, Esc returns to the count from before it, and Enter in the list is OK.
+- Delete sets the selected item's count to 0. An item whose count is 0 is muted, and is in the list until the dialog closes. OK writes the 0 to the disk, so the item isn't in the list the next time.
+- Setting the weapon or the armor to one the character doesn't carry adds it with a count of 1, in a game whose count includes the equipped item. Setting the count of the equipped item to 0 sets the weapon to "Hands", and the armor to the game's word for none.
+
+#### Names
+
+A name with no lowercase letter on the disk is displayed in mixed case, as "Rob", and an edit of it is written in capitals.
 
 The equipment of Ultima V, once it is found: drop-downs "Helmet", "Armor", "Left hand", "Right hand", "Ring", and "Amulet", each with "None" first.
 
@@ -79,7 +91,7 @@ Displayed at the right when "Party" is selected.
 | Location    | Read-only, as "Column 86, row 108", or "Britannia, column 86, row 108" where the map is known, and the button "Move to a safe place" |
 | Transport   | Read-only: "On foot", "Horse", "Ship", "Balloon", or "Transport N" for another value |
 | Supplies    | Number edits: Food, Gold, Torches, Gems, Keys, Sextants. Ultima IV and V |
-| Inventory   | A list with a group for each kind, "Weapons", "Armor", "Reagents", and "Mixtures", the columns Item and Count, and a number edit labeled "Count" for the selected item. Ultima IV and V |
+| Inventory   | As in a character, with the groups "Weapons", "Armor", "Reagents", and "Mixtures". Ultima IV and V |
 | Virtues     | For each of the eight, a number edit and a check box "Avatar". The number is disabled while it is checked. Ultima IV |
 | Stones      | Eight check boxes: Blue, Yellow, Red, Green, Orange, Purple, White, Black. Ultima IV |
 | Runes       | Eight check boxes, by virtue. Ultima IV                        |
@@ -119,7 +131,7 @@ A value that is the same as on the disk is valid, and has no message.
 - "Enter food from 0 to N."
 - "Enter gold from 0 to N.", or "Enter coin from 0 to N." in Ultima I, 1986
 - "Enter each attribute from 0 to N."
-- "Enter a count from 0 to N."
+- "ITEM: enter a count from 0 to N."
 - "Enter each virtue from 1 to 99, or check Avatar."
 - "Use 1 to N letters, digits, or spaces."
 - "ITEM is equipped, so its count must be at least 1." in a game whose count includes the equipped item
@@ -153,6 +165,15 @@ For Ultima III, IV, and V. Title: "NAME: Level up"
 - Button "Reroll" in Ultima IV and V, and beside it, muted: "The game rolls dice at each level for attribute changes. Reroll rolls them again."
 - Buttons: OK (Enter) and Cancel (Esc).
 
+## Add items dialog
+
+Title: "Add items to NAME", or "Add items to the party".
+
+- "Search:": an edit with the hint "Search items". The list has the items with that text in their name, in any case.
+- A list with every item of the game in the groups of the inventory, and the columns Item and Count. A count is edited as in the inventory. An item with a count of 0 is muted.
+- Below the list: "ITEM: enter a count from 0 to N." for an invalid count, or "No items match." when the list is empty.
+- Buttons: "Add" (Enter) and "Cancel" (Esc). Add is disabled while nothing changed or a count is invalid. It changes the inventory in the editor. The disk is written by the editor's OK.
+
 ## Unsaved changes
 
 Cancel, Esc, and the close box with unsaved changes open a message box, "Edit characters":
@@ -162,16 +183,17 @@ Cancel, Esc, and the close box with unsaved changes open a message box, "Edit ch
 
 ## Keyboard
 
-- Tab and Shift+Tab move through the list and every field: the list, "Level up...", the name, the attributes from top to bottom, the fields from Status to Readied spell, the inventory's list and its count, the marks and cards, the location's button, the membership's button, and the dialog's buttons. In the Party details: the list, the pages, the location's button, the supplies, the inventory, then the dialog's buttons; on the Quest page, the virtues, the stones, the runes, and the quest items.
+- Tab and Shift+Tab move through the list and every field: the list, "Level up...", the name, the attributes from top to bottom, the fields from Status to Readied spell, "Add items...", the inventory's list and its count, the marks and cards, the location's button, the membership's button, and the dialog's buttons. In the Party details: the list, the pages, the location's button, the supplies, the inventory, then the dialog's buttons; on the Quest page, the virtues, the stones, the runes, and the quest items.
 - A disabled control is skipped.
 - Up and Down move in the list, and the right side follows the selection. Left and Right change the page while the pages have the focus. Space changes a check box.
-- Alt with an access key focuses a field or presses a button. Tab moves to the fields with no key.
+- Alt with an access key focuses a field or presses a button. The key of the first mark focuses it and doesn't change it. Tab moves to the fields with no key.
 - Enter is OK, and Esc is Cancel.
 
 | Dialog    | Access keys |
 |-----------|-------------|
-| Character | N list, L Level up, A Name, T the first attribute, S Status, H Hit points, M Magic points, E Experience, F Food, G Gold or Coin, W Weapon, R Armor, D Readied spell, I inventory, C Count, K the first mark, V Move to a safe place, P Add to party or Remove from party, U Undo changes |
-| Party     | N list, V Move to a safe place, F Food, I inventory, C Count, T the first virtue, B the first stone, R the first rune, Q the first quest item, U Undo changes |
+| Character | N list, L Level up, A Name, T the first attribute, S Status, H Hit points, M Magic points, E Experience, F Food, G Gold or Coin, W Weapon, R Armor, Y Readied spell, I inventory, D Add items, K the first mark, V Move to a safe place, P Add to party or Remove from party, U Undo changes |
+| Party     | N list, V Move to a safe place, F Food, I inventory, D Add items, T the first virtue, B the first stone, R the first rune, Q the first quest item, U Undo changes |
+| Add items | S Search, I list |
 | Level     | E slider, X experience, H Max hit points, R Reroll |
 
 ## Messages

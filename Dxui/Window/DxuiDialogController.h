@@ -58,6 +58,10 @@ public:
     //  button or a check box.
     void                 SetAccessKeys  (std::vector<std::pair<WPARAM, IDxuiControl *>> keys) { m_accessKeys = std::move (keys); }
 
+    //  Alt and one of these keys focuses the first control of a group, and
+    //  doesn't click it.
+    void                 SetGroupKeys   (std::vector<std::pair<WPARAM, IDxuiControl *>> keys) { m_groupKeys = std::move (keys); }
+
     bool  IsActive       () const { return m_isActive; }
     bool  IsModalDone    () const { return m_isModalDone; }
     int   GetModalResult () const { return m_modalResult; }
@@ -81,4 +85,5 @@ private:
     int                 m_defaultButtonId = 0;
 
     std::vector<std::pair<WPARAM, IDxuiControl *>>    m_accessKeys;
+    std::vector<std::pair<WPARAM, IDxuiControl *>>    m_groupKeys;
 };

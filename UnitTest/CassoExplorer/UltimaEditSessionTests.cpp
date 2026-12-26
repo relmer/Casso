@@ -995,7 +995,7 @@ public:
         Assert::AreEqual (3, *session.GetLevel (kRob));
 
         session.SetName  (kRob, L"ROBIN");
-        Assert::AreEqual (std::wstring (L"ROBIN"), session.GetName (kRob));
+        Assert::AreEqual (std::wstring (L"Robin"), session.GetName (kRob));
     }
 
 
@@ -1009,8 +1009,8 @@ public:
         disk[Ultima3DiskBuilder::kMembersAt + 0x30] = kStrange;
         Open (session, disk);
 
-        auto  weapons = session.GetEquippedChoices (kRob, session.GetEdit (kRob).Find (Id::EquippedWeapon)->field);
-        auto  armor   = session.GetEquippedChoices (kRob, session.GetEdit (kRob).Find (Id::EquippedArmor)->field);
+        auto  weapons = session.GetChoices (kRob, session.GetEdit (kRob).Find (Id::EquippedWeapon)->field);
+        auto  armor   = session.GetChoices (kRob, session.GetEdit (kRob).Find (Id::EquippedArmor)->field);
 
         Assert::AreEqual (std::wstring (L"Hands"), weapons.front().second);
         Assert::AreEqual ((int) kStrange,          weapons.back().first);
@@ -1233,6 +1233,8 @@ public:
         AssertValid   (session, kRob);
 
         session.SetEquipped (kRob, GetField (session, kRob, Id::EquippedWeapon), kSword);
+        AssertValid   (session, kRob);
+        SetNumber     (session, kRob, Id::Weapon, L"0", kSword);
         AssertProblem (session, kRob, Id::Weapon, L"Sword is equipped, so its count must be at least 1.", kSword);
         SetNumber     (session, kRob, Id::Weapon, L"2", kSword);
         AssertValid   (session, kRob);

@@ -50,6 +50,10 @@ public:
 
     bool                            HasParty       () const { return m_game == Game::Ultima3 || m_game == Game::Ultima4 || m_game == Game::Ultima5; }
 
+    //  A name in capitals with the first letter of each word in a capital and
+    //  the rest lowercase. A name with a lowercase letter is returned as is.
+    static std::wstring             GetDisplayName (const std::wstring & name);
+
     //  The bytes at each place, with 0 for UltimaFields::kNoPlace.
     static std::vector<Byte>        ReadBytes      (std::span<const Byte> sectors, std::span<const size_t> places);
 

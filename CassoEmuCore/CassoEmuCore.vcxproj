@@ -687,6 +687,8 @@
     <ClCompile Include="CassoExplorer\Model\UltimaCharacterText.cpp" />
     <ClCompile Include="CassoExplorer\Model\UltimaEditSession.cpp" />
     <ClCompile Include="CassoExplorer\Model\UltimaEntryEdit.cpp" />
+    <ClCompile Include="CassoExplorer\Model\UltimaInventory.cpp" />
+    <ClCompile Include="CassoExplorer\Model\UltimaItemPicker.cpp" />
     <ClCompile Include="CassoExplorer\Model\WizardryCharacterText.cpp" />
     <ClCompile Include="CassoExplorer\Model\WizardryListKeys.cpp" />
     <ClCompile Include="CassoExplorer\Model\WizardrySheetLayout.cpp" />
@@ -702,6 +704,10 @@
     <ClCompile Include="CassoExplorer\AppleFilePropertiesDialog.cpp" />
     <ClCompile Include="CassoExplorer\CharacterPanel.cpp" />
     <ClCompile Include="CassoExplorer\UltimaCharacterDialog.cpp" />
+    <ClCompile Include="CassoExplorer\UltimaCharacterPage.cpp" />
+    <ClCompile Include="CassoExplorer\UltimaFieldControls.cpp" />
+    <ClCompile Include="CassoExplorer\UltimaItemList.cpp" />
+    <ClCompile Include="CassoExplorer\UltimaAddItemsDialog.cpp" />
     <ClCompile Include="CassoExplorer\WizardryCharacterDialog.cpp" />
     <ClCompile Include="CassoExplorer\WizardryJoinDialog.cpp" />
     <ClCompile Include="CassoExplorer\WizardryLevelDialog.cpp" />
@@ -2193,6 +2199,8 @@
     <ClInclude Include="CassoExplorer\Model\UltimaCharacterText.h" />
     <ClInclude Include="CassoExplorer\Model\UltimaEditSession.h" />
     <ClInclude Include="CassoExplorer\Model\UltimaEntryEdit.h" />
+    <ClInclude Include="CassoExplorer\Model\UltimaInventory.h" />
+    <ClInclude Include="CassoExplorer\Model\UltimaItemPicker.h" />
     <ClInclude Include="CassoExplorer\Model\WizardryCharacterText.h" />
     <ClInclude Include="CassoExplorer\Model\WizardryListKeys.h" />
     <ClInclude Include="CassoExplorer\Model\WizardrySheetLayout.h" />
@@ -2210,6 +2218,10 @@
     <ClInclude Include="CassoExplorer\AppleFilePropertiesDialog.h" />
     <ClInclude Include="CassoExplorer\CharacterPanel.h" />
     <ClInclude Include="CassoExplorer\UltimaCharacterDialog.h" />
+    <ClInclude Include="CassoExplorer\UltimaCharacterPage.h" />
+    <ClInclude Include="CassoExplorer\UltimaFieldControls.h" />
+    <ClInclude Include="CassoExplorer\UltimaItemList.h" />
+    <ClInclude Include="CassoExplorer\UltimaAddItemsDialog.h" />
     <ClInclude Include="CassoExplorer\WizardryCharacterDialog.h" />
     <ClInclude Include="CassoExplorer\WizardryJoinDialog.h" />
     <ClInclude Include="CassoExplorer\WizardryLevelDialog.h" />
