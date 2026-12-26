@@ -117,6 +117,7 @@ struct MachineRefs
     // it is -- everything downstream reads this rather than casting its way
     // back down the device vector looking for it.
     class LanguageCard *          languageCard     = nullptr;
+    class GsIoPage *              gsIoPage         = nullptr;    // Apple2eGs only
 
     // The //e-and-later halves of the two devices above: the same
     // objects as `softSwitches` / `keyboard` when the machine has the

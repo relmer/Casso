@@ -1,0 +1,37 @@
+// DO NOT EDIT. This file is a Casso embedded default and will be
+// overwritten on launch when an out-of-date stamp is detected.
+// To customize, copy it to Machines/<Name>/<Name>.json (any name
+// other than the embedded defaults) and edit that copy.
+//
+// A test machine: an Enhanced //e with a IIgs's serial chip and CPU clock.
+{
+    "$cassoMachineVersion": 1,
+    "name": "Apple //e with IIgs parts",
+    "releaseYear": 1986,
+    "timing": {
+        "videoStandard": "ntsc",
+        "clockSpeed": 1020484,
+        // The CPU runs at 2.8 MHz against the 1 MHz machine.
+        "cpuClockSpeed": 2800000,
+        "cyclesPerScanline": 65
+    },
+    "systemRom": {
+        "address": "0xC000",
+        "file": "Apple2eEnhanced.rom"
+    },
+    "characterRom": {
+        "file": "Apple2eEnhanced_Video.rom"
+    },
+    // Slots 1 and 2 are the serial ports'. A card in either one takes its
+    // port's place, as with Your Card in a IIgs's Control Panel.
+    "slots": [
+        { "slot": 3, "device": "uthernet2", "capabilityFlag": "optional", "enabled": false },
+        { "slot": 4, "device": "mockingboard-c" },
+        { "slot": 6, "device": "disk-ii", "rom": "Disk2.rom",
+          "ports": ["disk-ii-drive", "disk-ii-drive"] }
+    ],
+    "ports": [
+        { "name": "serial1", "device": "" },
+        { "name": "serial2", "device": "" }
+    ]
+}

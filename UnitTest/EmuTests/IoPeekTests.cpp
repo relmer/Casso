@@ -77,7 +77,7 @@ namespace IoPeekTests
         //  every kind of machine.
         TEST_METHOD (EachPeekReturnsTheByteAReadReturns)
         {
-            for (const char * id : { "Apple2Plus", "Apple2e", "Apple2eEnhanced", "Apple2c", "Apple2cPlus" })
+            for (const char * id : { "Apple2Plus", "Apple2e", "Apple2eEnhanced", "Apple2c", "Apple2cPlus", "Apple2eGs" })
             {
                 TestMachine  machine (id, TestMachine::Slots::AsShipped);
                 MemoryBus  & bus     = machine.GetMemoryBus();

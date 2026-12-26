@@ -51,7 +51,7 @@ class AssetBootstrap
 {
 public:
 
-    static HRESULT  EnsureMachineConfigs  (HINSTANCE hInstance);
+    static HRESULT  EnsureMachineConfigs  (HINSTANCE hInstance, const std::string & requestedMachine = {});
 
     // Overhaul : extract the three built-in
     // themes into `<assetBase>/Themes/<Name>/` on first launch
@@ -155,6 +155,10 @@ public:
 
     // Whether this build has an embedded config for the machine.
     static bool                   HasEmbeddedConfig  (const wstring & machineName);
+
+    //  Whether a list of machines has this one: it has an embedded config,
+    //  and is experimental only when `showExperimental` is true.
+    static bool                   IsMachineListed    (const wstring & machineName, bool showExperimental);
 
     // The machine's name from its embedded config, such as "Apple //e";
     // the id when the config can't be read.

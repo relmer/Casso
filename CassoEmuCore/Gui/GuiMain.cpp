@@ -819,7 +819,7 @@ static vector<MachinePickerModel::Row> CheckSavedMachines (
 
 
 
-    for (const StockMachine & machine : StockMachines::GetAll())
+    for (const StockMachine & machine : StockMachines::GetAll (prefs.showExperimentalMachines))
     {
         MachinePickerModel::Row  row;
         MachineConfig            saved;
@@ -1518,7 +1518,7 @@ extern "C" int WINAPI wCassoMain (
     // JSON configs (extracts embedded resources on first run if the
     // user is running a loose casso.exe with no Machines/ folder).
     {
-        HRESULT  hrBoot   = AssetBootstrap::EnsureMachineConfigs (hInstance);
+        HRESULT  hrBoot   = AssetBootstrap::EnsureMachineConfigs (hInstance, parsed.machine);
         HRESULT  hrThemes = S_OK;
         HRESULT  hrSounds = S_OK;
         HRESULT  hrFont   = S_OK;

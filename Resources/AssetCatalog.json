@@ -81,6 +81,26 @@
             ]
         },
         {
+            "id": "Apple2eGs/Apple2eEnhanced.rom", "kind": "rom", "machine": "Apple2eGs", "file": "Apple2eEnhanced.rom", "dir": "Machines/Apple2eGs",
+            "size": 16384, "description": "Apple //e Enhanced ROM", "fixture": false,
+            "sha256": "aab38a03ca8deabbb2f868733148c2efd6f655a59cd9c5d058ef3e0b7aa86a1a",
+            "sources": [
+                { "label": "AppleWin (GitHub)", "url": "https://raw.githubusercontent.com/AppleWin/AppleWin/3e8054b4627624398e4589f7f27b3d40a6b9718e/resource/Apple2e_Enhanced.rom" },
+                { "label": "LinApple (GitHub)", "url": "https://raw.githubusercontent.com/linappleii/linapple/master/res/roms/Apple2e_Enhanced.rom" },
+                { "label": "izapple2 (GitHub)", "url": "https://raw.githubusercontent.com/ivanizag/izapple2/master/resources/Apple2e_Enhanced.rom" }
+            ]
+        },
+        {
+            "id": "Apple2eGs/Apple2eEnhanced_Video.rom", "kind": "rom", "machine": "Apple2eGs", "file": "Apple2eEnhanced_Video.rom", "dir": "Machines/Apple2eGs",
+            "size": 4096, "description": "Apple //e Enhanced character generator + MouseText (342-0265-A)", "fixture": false,
+            "sha256": "52c3b87900ac939f6525402cab1ccfd8f8259290fc6df54da48fb4c98ae3ed0f",
+            "sources": [
+                { "label": "AppleWin (GitHub)", "url": "https://raw.githubusercontent.com/AppleWin/AppleWin/3e8054b4627624398e4589f7f27b3d40a6b9718e/resource/Apple2e_Enhanced_Video.rom" },
+                { "label": "LinApple (GitHub)", "url": "https://raw.githubusercontent.com/linappleii/linapple/master/res/roms/Apple2e_Enhanced_Video.rom" },
+                { "label": "izapple2 (GitHub)", "url": "https://raw.githubusercontent.com/ivanizag/izapple2/master/resources/Apple%20IIe%20Video%20Enhanced.bin" }
+            ]
+        },
+        {
             "id": "Apple2c/Apple2c.rom", "kind": "rom", "machine": "Apple2c", "file": "Apple2c.rom", "dir": "Machines/Apple2c",
             "size": 32768, "description": "Apple //c ROM 4 (341-0445-B, memory expansion)", "fixture": true,
             "sha256": "8ad5e6c4ed15d09b62183965b6c04762610d4b26510afc1896bdb4ecc55da883",

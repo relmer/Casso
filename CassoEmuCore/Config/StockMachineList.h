@@ -19,6 +19,8 @@
 //  romBoot   What the model's ROM boots at power on.
 //  has525    Whether the stock model has a 5.25-inch drive. The //c Plus's
 //            built-in drive is a 3.5-inch one.
+//  isExperimental  Whether the model is for testing, and is listed only with
+//            GlobalUserPrefs::showExperimentalMachines on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -32,12 +34,13 @@ enum class RomBoot
 
 struct StockMachine
 {
-    const char     * id       = nullptr;
-    const wchar_t  * label    = nullptr;
-    bool             hasSlots = false;
-    bool             is6502   = false;
-    RomBoot          romBoot  = RomBoot::AnyCard;
-    bool             has525   = true;
+    const char     * id             = nullptr;
+    const wchar_t  * label          = nullptr;
+    bool             hasSlots       = false;
+    bool             is6502         = false;
+    RomBoot          romBoot        = RomBoot::AnyCard;
+    bool             has525         = true;
+    bool             isExperimental = false;
 };
 
 
@@ -48,9 +51,9 @@ struct StockMachine
 //
 //  kStockMachines
 //
-//  In the order the Open on menus list them. The table is in a header so the
-//  shell extension DLL gets it without linking the machine configuration
-//  code.
+//  In the order the Open on menus list them, with the experimental models
+//  last. The table is in a header so the shell extension DLL gets it without
+//  linking the machine configuration code.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -62,4 +65,5 @@ inline constexpr StockMachine  kStockMachines[] =
     { "Apple2eEnhanced", L"Apple //e Enhanced", true,  false, RomBoot::AnyCard,    true  },
     { "Apple2c",         L"Apple //c",          false, false, RomBoot::AnyCard,    true  },
     { "Apple2cPlus",     L"Apple //c Plus",     false, false, RomBoot::AnyCard,    false },
+    { "Apple2eGs",       L"Apple //e with IIgs parts", true, false, RomBoot::AnyCard, true, true },
 };

@@ -638,7 +638,7 @@ public:
     //  for the check, so no good state is declined.
     TEST_METHOD (EachStockMachinesStateLoadsInTheCheck)
     {
-        for (const char * machineId : { "Apple2", "Apple2Plus", "Apple2e", "Apple2eEnhanced", "Apple2c", "Apple2cPlus" })
+        for (const char * machineId : { "Apple2", "Apple2Plus", "Apple2e", "Apple2eEnhanced", "Apple2c", "Apple2cPlus", "Apple2eGs" })
         {
             TestMachine  machine (machineId, TestMachine::Video::Timed);
 

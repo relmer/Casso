@@ -193,7 +193,10 @@ public:
 
         Assert::IsTrue (defaults.autoSaveMachineState, L"on by default");
 
-        orig.autoSaveMachineState = false;
+        Assert::IsFalse (defaults.showExperimentalMachines, L"off by default");
+
+        orig.autoSaveMachineState     = false;
+        orig.showExperimentalMachines = true;
 
         hr = orig.Save (L"C:\\Casso", fs);
         AssertSucceeded (hr);
@@ -202,6 +205,7 @@ public:
         AssertSucceeded (hr);
 
         Assert::IsFalse (loaded.autoSaveMachineState, L"turned off and saved, it loads off");
+        Assert::IsTrue  (loaded.showExperimentalMachines, L"turned on and saved, it loads on");
         Assert::IsTrue  (loaded.unknownPassthrough.empty(), L"the key is a known key");
 
         hr = fs.WriteAllText (L"C:\\Casso\\UserPrefs.json", "{ \"autoUpdateCheck\": true }");

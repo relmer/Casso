@@ -42,6 +42,7 @@ static constexpr const char * s_kMachineIds[] =
     "Apple2eEnhanced",
     "Apple2c",
     "Apple2cPlus",
+    "Apple2eGs",
 };
 
 

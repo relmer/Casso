@@ -23,13 +23,16 @@ class JsonValue;
 class StockMachines
 {
 public:
-    static std::span<const StockMachine>  GetAll        ();
+    //  The models to list, in order, with the experimental ones only when
+    //  `showExperimental` is true.
+    static std::span<const StockMachine>  GetAll        (bool showExperimental = false);
     static const StockMachine          &  GetDefault    ();
 
     // The model with this id, matched without regard to case, or null.
+    // Experimental models are found too.
     static const StockMachine          *  Find          (std::string_view id);
 
-    // The error for an id Find doesn't match.
+    // The error for an id Find doesn't match, with the models GetAll lists.
     static std::wstring                   FormatUnknown (std::string_view id);
 
     static HRESULT                        LoadConfig    (HINSTANCE                      hInstance,

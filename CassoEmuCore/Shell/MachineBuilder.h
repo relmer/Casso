@@ -166,6 +166,8 @@ public:
     void         WireJoyport         ();
     void         WireCassettePort    ();
     void         AttachSerialDevices (const MachineConfig & config);
+    void         WireGsSerialPorts   (const MachineConfig & config);
+    void         WireGsClock         ();
     HRESULT      WireMockingboards   ();
     HRESULT      WireUthernet        (const MachineConfig & config);
 

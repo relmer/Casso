@@ -62,6 +62,10 @@
 #include "Devices/Floppy35/Apple2cPlusDiskPort.h"
 #include "Devices/Floppy35/Apple2cSmartPort.h"
 #include "Machines/Apple2/Apple2cPlus/Apple2cPlusAccelerator.h"
+#include "Machines/Apple2/Apple2eGs/Apple2eGs.h"
+#include "Machines/Apple2/Apple2eGs/GsIoPage.h"
+#include "Machines/Apple2/Apple2gs/FpiClock.h"
+#include "Devices/Scc8530.h"
 #include "Machines/Apple2/Apple2cPlus/MigChip.h"
 #include "Devices/Floppy35/LironCard.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
@@ -326,6 +330,13 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
         if (devCfg.type == MachineDeviceTypes::kMmu)
         {
             m_host.SetMmu (std::make_unique<Apple2eMmu>());
+            continue;
+        }
+
+        //  Built once the parts they connect to are, in WireGsSerialPorts and
+        //  WireGsClock.
+        if (devCfg.type == MachineDeviceTypes::kScc8530 || devCfg.type == MachineDeviceTypes::kFpiClock)
+        {
             continue;
         }
 
@@ -732,6 +743,8 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
             m_host.GetOwnedDevices().push_back (std::move (memory));
         }
     }
+
+    WireGsSerialPorts (config);
 
     WireDiskControllers (config);
 
@@ -1170,6 +1183,7 @@ void MachineBuilder::WireLanguageCard()
     {
         Word                                 romStart = romDevice->GetStart();
         std::unique_ptr<LanguageCardBank>    lcBank;
+        const IMachine                     * machine  = nullptr;
         Apple2eKeyboard                    * iieKbd   = nullptr;
         Apple2eSoftSwitchBank              * iieSw    = nullptr;
 
@@ -1179,6 +1193,13 @@ void MachineBuilder::WireLanguageCard()
         for (size_t i = 0; i < 0x3000; i++)
         {
             lcRomData[i] = romDevice->Read (static_cast<Word> (0xD000 + i));
+        }
+
+        machine = MachineDefinitions::FindMachine (m_host.GetConfig().machineId);
+
+        if (machine != nullptr)
+        {
+            machine->PatchSystemRom (lcRomData);
         }
 
         lc->SetRomData (lcRomData);
@@ -2023,6 +2044,8 @@ HRESULT MachineBuilder::CreateCpu (const MachineConfig & config)
         m_host.SetAccelerator (std::make_unique<Apple2cPlusAccelerator> (m_host.GetCpu()->GetBusCyclePtr(), m_host.GetConfig().clockSpeed));
     }
 
+    WireGsClock();
+
     for (Disk2Controller * controller : m_host.GetRefs().diskControllers)
     {
         controller->SetCpuCycleSource (m_host.GetCpu()->GetBusCyclePtr(), m_host.GetConfig().clockSpeed);
@@ -2199,6 +2222,123 @@ void MachineBuilder::AttachSerialDevices (const MachineConfig & config)
         hr = m_host.GetConnectors().ConnectSerialPort (number, device, m_services.streamFactory, log);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineBuilder::WireGsSerialPorts
+//
+//  The 8530 at $C038 and the I/O page that sends it its addresses. Its
+//  crystal and clock are the IIgs's. Channel A is port 1 and channel B is
+//  port 2, each with firmware in its slot. A card in slot 1 or 2 takes the
+//  port's place, and then the channel has no connector.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineBuilder::WireGsSerialPorts (const MachineConfig & config)
+{
+    constexpr Word              kSccBase     = 0xC038;
+    constexpr Scc8530Clocks     kClocks      = { .rtxcHz = 3'686'400, .isRtxcCrystal = true, .pclkHz = 3'579'545 };
+    constexpr int               kPortCount   = 2;
+    HRESULT                     hr           = S_OK;
+    std::unique_ptr<Scc8530>    scc;
+    std::unique_ptr<GsIoPage>   page;
+    bool                        hasScc       = false;
+
+
+
+    for (const InternalDevice & device : config.internalDevices)
+    {
+        hasScc = hasScc || device.type == MachineDeviceTypes::kScc8530;
+    }
+
+    BAIL_OUT_IF (!hasScc, S_OK);
+
+    scc = std::make_unique<Scc8530> (kSccBase, kClocks);
+
+    hr = scc->AttachInterruptController (&m_host.GetInterruptController());
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    scc->SetCpuClockHz (m_host.GetConfig().clockSpeed);
+
+    for (int port = 1; port <= kPortCount; port++)
+    {
+        Scc8530Channel  & channel = (port == 1) ? scc->GetChannelA() : scc->GetChannelB();
+        bool              hasCard = std::any_of (config.slots.begin(), config.slots.end(),
+                                                 [port] (const SlotConfig & slot) { return slot.slot == port && slot.enabled; });
+
+        m_host.GetRefs().serialChips.push_back (&channel);
+
+        if (!hasCard)
+        {
+            channel.SetDiagnosticsName (std::format ("serial-port-{}", port), std::format ("Serial port {}", port));
+            channel.SetCommPort        ((Byte) (Acia6551::kCommPortBuiltIn | port));
+
+            m_host.GetConnectors().SetSerialPort (port, &channel);
+            m_host.GetMmu()->AttachSlotRom (port, Apple2eGs::MakePortFirmware());
+        }
+    }
+
+    page = std::make_unique<GsIoPage> (*m_host.GetRefs().keyboard, *scc);
+
+    m_host.GetRefs().gsIoPage = page.get();
+    m_host.GetMemoryBus().AddDevice (page.get());
+    m_host.GetOwnedDevices().push_back (std::move (scc));
+    m_host.GetOwnedDevices().push_back (std::move (page));
+
+    AttachSerialDevices (config);
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineBuilder::WireGsClock
+//
+//  The machine has no IIgs ROM to set the speed after a reset, so the clock
+//  resets to what that ROM sets for a disk in slot 6: 2.8 MHz, with slot 6's
+//  motor detector on.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineBuilder::WireGsClock()
+{
+    constexpr Byte             kResetSpeed = FpiClock::kFastBit | FpiClock::kSlot6Detector;
+    constexpr Word             kRomStart   = 0xD000;
+    LanguageCard             * card        = m_host.GetRefs().languageCard;
+    std::unique_ptr<FpiClock>  clock;
+    bool                       hasClock    = false;
+
+
+
+    for (const InternalDevice & device : m_host.GetConfig().internalDevices)
+    {
+        hasClock = hasClock || device.type == MachineDeviceTypes::kFpiClock;
+    }
+
+    if (!hasClock)
+    {
+        return;
+    }
+
+    clock = std::make_unique<FpiClock> (m_host.GetCpu()->GetInstructionStartPtr(), m_host.GetConfig().clockSpeed, kResetSpeed,
+                                        [card] (Word address) { return address >= kRomStart && card != nullptr && !card->IsReadRam(); });
+
+    if (m_host.GetRefs().gsIoPage != nullptr)
+    {
+        m_host.GetRefs().gsIoPage->SetClock (clock.get());
+    }
+
+    m_host.SetAccelerator (std::move (clock));
 }
 
 

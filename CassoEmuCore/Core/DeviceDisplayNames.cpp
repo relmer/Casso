@@ -57,6 +57,8 @@ std::string DeviceDisplayNames::Get (const std::string & type)
         { "apple2e-family-keyboard",        "Keyboard" },
         { "apple2e-family-softswitches",    "Soft switches" },
         { "apple2e-family-mmu",             "Memory management unit" },
+        { "scc8530",                        "8530 serial controller" },
+        { "fpi-clock",                      "IIgs CPU clock" },
     };
 
 

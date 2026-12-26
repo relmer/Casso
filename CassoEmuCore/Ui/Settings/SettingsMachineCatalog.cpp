@@ -256,7 +256,12 @@ void SettingsMachineCatalog::GetMachineList (
     machinesInfo = MachineScanner::Scan (searchPaths,
                                          MachineScanner::ListDirectory,
                                          MachineScanner::ReadFile,
-                                         AssetBootstrap::HasEmbeddedConfig);
+                                         [this, &activeMachine] (const std::wstring & name)
+    {
+        bool  isActive = NarrowMachineName (name) == activeMachine;
+
+        return AssetBootstrap::IsMachineListed (name, isActive || (m_prefs != nullptr && m_prefs->showExperimentalMachines));
+    });
 
     for (const MachineInfo & info : machinesInfo)
     {

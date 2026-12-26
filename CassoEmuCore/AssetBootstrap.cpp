@@ -17,6 +17,8 @@
 #include "Core/TextEncoding.h"
 #include "Machines/Apple2/Common/CassoNscInstaller.h"
 #include "Machines/Apple2/Common/StockBootDisks.h"
+#include "Machines/MachineDefinition.h"
+#include "Machines/MachineDefinitions.h"
 #include "FileTypes/QuickDrawFontLibrary.h"
 #include "EmbeddedMachineConfigs.h"
 #include "External/StbVorbisWrapper.h"
@@ -76,6 +78,7 @@ static std::wstring MachineDisplayName (std::string_view machineId)
     else if (machineId == "Apple2eEnhanced") { name = L"Apple //e Enhanced"; }
     else if (machineId == "Apple2c")         { name = L"Apple //c"; }
     else if (machineId == "Apple2cPlus")     { name = L"Apple //c Plus"; }
+    else if (machineId == "Apple2eGs")       { name = L"Apple //e with IIgs parts"; }
 
     return name;
 }
@@ -570,6 +573,27 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  IsUnrequestedExperiment
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static bool IsUnrequestedExperiment (std::string_view machineName, const std::string & requestedMachine)
+{
+    const MachineDefinition  * definition = MachineDefinitions::Find (std::string (machineName));
+
+
+
+    return definition != nullptr
+           && definition->isExperimental
+           && _stricmp (requestedMachine.c_str(), definition->id.c_str()) != 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  EnsureMachineConfigs
 //
 //  Make sure at least one Machines/ directory exists with the stock
@@ -578,10 +602,14 @@ Error:
 //  bits (read on-disk content, compute SHA-256 via BCrypt, perform
 //  the backup rename, write the resource bytes).
 //
+//  An experimental machine's config is written only when it is
+//  `requestedMachine` or an earlier launch wrote it.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT AssetBootstrap::EnsureMachineConfigs (
-    HINSTANCE hInstance)
+    HINSTANCE             hInstance,
+    const std::string   & requestedMachine)
 {
     HRESULT     hr           = S_OK;
     fs::path    machinesDir;
@@ -644,9 +672,14 @@ HRESULT AssetBootstrap::EnsureMachineConfigs (
 
 
 
-        fs::create_directories (machineSubdir, ec);
-
         diskExists = fs::exists (target, ec);
+
+        if (!diskExists && IsUnrequestedExperiment (cfg.machineName, requestedMachine))
+        {
+            continue;
+        }
+
+        fs::create_directories (machineSubdir, ec);
 
         if (diskExists)
         {
@@ -1752,6 +1785,26 @@ const EmbeddedConfig * AssetBootstrap::FindEmbeddedConfig (const wstring & machi
 bool AssetBootstrap::HasEmbeddedConfig (const wstring & machineName)
 {
     return FindEmbeddedConfig (machineName) != nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AssetBootstrap::IsMachineListed
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AssetBootstrap::IsMachineListed (const wstring & machineName, bool showExperimental)
+{
+    const MachineDefinition  * definition = MachineDefinitions::Find (TextEncoding::WideToUtf8 (machineName));
+    bool                       isHidden   = definition != nullptr && definition->isExperimental && !showExperimental;
+
+
+
+    return HasEmbeddedConfig (machineName) && !isHidden;
 }
 
 
