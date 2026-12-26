@@ -172,12 +172,12 @@ void UltimaCharacterPage::CreateFields()
 
 void UltimaCharacterPage::StyleLabels()
 {
-    for (DxuiLabel * label : { &m_level, &m_exp, &m_identity })
+    for (DxuiLabel * label : { &m_level, &m_exp, &m_identity, &m_rowLevel, &m_location, &m_vehicles })
     {
         ExplorerTextStyles::Apply (*label, ExplorerTextStyles::kFormLabel);
     }
 
-    for (DxuiLabel * label : { &m_nameLabel, &m_hpOf, &m_magicMost, &m_marksLabel, &m_cardsLabel, &m_attrLabel, &m_conditionLabel, &m_inventoryLabel })
+    for (DxuiLabel * label : { &m_nameLabel, &m_hpOf, &m_magicMost, &m_marksLabel, &m_cardsLabel, &m_attrLabel, &m_conditionLabel, &m_inventoryLabel, &m_locationLabel, &m_vehiclesLabel })
     {
         UltimaFieldControls::StyleLabel (*label);
     }
@@ -208,6 +208,13 @@ void UltimaCharacterPage::StyleLabels()
     m_inventoryLabel.SetText (L"Inventory");
     m_marksLabel.SetText     (L"Marks");
     m_cardsLabel.SetText     (L"Cards");
+    m_locationLabel.SetText  (L"Location");
+    m_vehiclesLabel.SetText  (L"Vehicles");
+
+    for (DxuiLabel * value : { &m_rowLevel, &m_location, &m_vehicles })
+    {
+        value->SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Center);
+    }
 }
 
 
@@ -299,6 +306,10 @@ void UltimaCharacterPage::AddCondition()
         {
             row.fields = { { control, s_kShortDip }, { &m_magicMost, s_kMostDip } };
         }
+        else if (id == Id::Experience)
+        {
+            row.fields.push_back ({ &m_rowLevel, s_kLevelDip });
+        }
 
         rows.push_back (std::move (row));
     }
@@ -334,7 +345,8 @@ void UltimaCharacterPage::AddInventory()
 //
 //  UltimaCharacterPage::AddFlags
 //
-//  The check boxes, then the note.
+//  The check boxes, or the place and the vehicles of the only character, then
+//  the note.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -360,6 +372,16 @@ void UltimaCharacterPage::AddFlags()
         {
             rows.push_back (std::move (row));
         }
+    }
+
+    if (!m_session->HasParty() && !m_session->GetLocationText (m_entry).empty())
+    {
+        rows.push_back ({ &m_locationLabel, { { &m_location, 0 } }, false, s_kLineDip });
+    }
+
+    if (!m_session->GetVehiclesText (m_entry).empty())
+    {
+        rows.push_back ({ &m_vehiclesLabel, { { &m_vehicles, 0 } }, false, s_kLineDip });
     }
 
     rows.push_back ({ &m_note, {}, false, s_kNoteDip, true });
@@ -470,6 +492,7 @@ void UltimaCharacterPage::Refresh()
     std::optional<int>                      level    = m_session->GetLevel (m_entry);
     UltimaFieldControls::Number           * magic    = m_fields.FindNumber (Id::MagicPoints);
     UltimaFieldControls::Number           * most     = m_fields.FindNumber (Id::HitPointsMost);
+    std::wstring                            levelText = level.has_value() ? std::format (L"Level {}", *level) : std::wstring();
     std::vector<std::wstring>               lines;
 
 
@@ -506,7 +529,10 @@ void UltimaCharacterPage::Refresh()
     }
 
     m_name.SetText     (m_session->GetName (m_entry));
-    m_level.SetText    (level.has_value() ? std::format (L"Level {}", *level) : std::wstring());
+    m_level.SetText    (HasLevelDialog() ? levelText : std::wstring());
+    m_rowLevel.SetText (levelText);
+    m_location.SetText (m_session->GetLocationText (m_entry));
+    m_vehicles.SetText (m_session->GetVehiclesText (m_entry));
     m_exp.SetText      (exp != nullptr && HasLevelDialog() ? L"Experience " + NumberFormat::FormatInteger (exp->edited) : std::wstring());
     m_note.SetText     (UltimaCharacterText::JoinLines (lines));
     m_note.SetTextRole (problems.empty() ? DxuiTextRole::Muted : DxuiTextRole::Error);

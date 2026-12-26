@@ -54,6 +54,9 @@ public:
 
     Game                                   GetGame          () const { return m_save.GetGame(); }
 
+    //  False for Ultima I and II, which have one character and no party.
+    bool                                   HasParty         () const { return m_save.HasParty(); }
+
     //  The party, the members in party order, and the other characters. Ultima
     //  I and II have one entry.
     const std::vector<Entry>             & GetEntries       () const { return m_entries; }
@@ -76,6 +79,12 @@ public:
     //  here, and an edit of it is written in capitals.
     std::wstring                           GetName          (size_t entry) const;
     std::optional<int>                     GetLevel         (size_t entry) const;
+    //  Where the character or the party is, and how it travels. Empty when
+    //  the entry doesn't have a place.
+    std::wstring                           GetLocationText  (size_t entry) const;
+    //  The vehicles of the only character of Ultima I, as "Horse (1), Raft
+    //  (2)", or None. Empty in the other games.
+    std::wstring                           GetVehiclesText  (size_t entry) const;
 
     void                                   SetName          (size_t entry, const std::wstring & name);
     void                                   SetNumber        (size_t entry, const UltimaField & field, const std::wstring & text);

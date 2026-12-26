@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Machines/Apple2/Common/Ultima1Save.h"
 #include "Machines/Apple2/Common/Ultima3Save.h"
 #include "Machines/Apple2/Common/Ultima4Save.h"
 #include "Machines/Apple2/Common/UltimaGameTables.h"
@@ -16,6 +17,7 @@
 
 UltimaGameTables::UltimaGameTables()
 {
+    BuildUltima1();
     BuildUltima3();
     BuildUltima4();
 }
@@ -34,6 +36,7 @@ std::span<const UltimaField> UltimaGameTables::GetFields (UltimaSavedGame::Game 
 {
     switch (game)
     {
+        case UltimaSavedGame::Game::Ultima1: return m_ultima1;
         case UltimaSavedGame::Game::Ultima3: return m_ultima3;
         case UltimaSavedGame::Game::Ultima4: return m_ultima4;
         default:                             return {};
@@ -76,20 +79,16 @@ UltimaField UltimaGameTables::MakeField (UltimaField::Id id, int index, const wc
 //
 //  UltimaGameTables::AddItems
 //
-//  The counts of weapons or armor, which follow the number of the equipped
-//  one. Hands and skin, number 0, have no count.
+//  The counts of weapons, armor, or spells, which start with one for the
+//  first item, the one for none. That one can't be edited.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void UltimaGameTables::AddItems (UltimaField::Id id, std::span<const wchar_t * const> names, size_t equippedAt, std::vector<UltimaField> & ioFields)
+void UltimaGameTables::AddItems (UltimaField::Id id, std::span<const wchar_t * const> names, size_t equippedAt, std::vector<UltimaField> & ioFields, const Counts & counts)
 {
-    constexpr int64_t  kMostCount = 99;
-
-
-
     for (size_t i = 1; i < names.size(); i++)
     {
-        ioFields.push_back (MakeField (id, (int) i, names[i], equippedAt + i, UltimaField::Encoding::Bcd1, 0, kMostCount));
+        ioFields.push_back (MakeField (id, (int) i, names[i], equippedAt + i, counts.encoding, 0, counts.most));
     }
 }
 
@@ -105,15 +104,11 @@ void UltimaGameTables::AddItems (UltimaField::Id id, std::span<const wchar_t * c
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void UltimaGameTables::AddCounts (UltimaField::Id id, std::span<const wchar_t * const> names, size_t offset, std::vector<UltimaField> & ioFields)
+void UltimaGameTables::AddCounts (UltimaField::Id id, std::span<const wchar_t * const> names, size_t offset, std::vector<UltimaField> & ioFields, const Counts & counts)
 {
-    constexpr int64_t  kMostCount = 99;
-
-
-
     for (size_t i = 0; i < names.size(); i++)
     {
-        ioFields.push_back (MakeField (id, (int) i, names[i], offset + i, UltimaField::Encoding::Bcd1, 0, kMostCount));
+        ioFields.push_back (MakeField (id, (int) i, names[i], offset + i, counts.encoding, 0, counts.most));
     }
 }
 
@@ -138,6 +133,74 @@ void UltimaGameTables::AddFlags (UltimaField::Id id, std::span<const wchar_t * c
         field.bit = firstBit + (int) i;
         ioFields.push_back (field);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaGameTables::BuildUltima1
+//
+//  The game has no limit for a count, so the most is what its byte can store.
+//  The low byte of the map's number is first, and the second has it in the
+//  two high bits.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaGameTables::BuildUltima1()
+{
+    using Id       = UltimaField::Id;
+    using Encoding = UltimaField::Encoding;
+    using Save     = Ultima1Save;
+
+
+
+    static constexpr const wchar_t * s_kpszAttributes[] = { L"Strength", L"Agility", L"Stamina", L"Charisma", L"Wisdom", L"Intelligence" };
+    constexpr size_t   kWordBytes = 2;
+    constexpr int64_t  kMostByte  = 255;
+    constexpr int64_t  kMostWord  = 9999;
+    constexpr int64_t  kMostStat  = 99;
+    constexpr int64_t  kMostMap   = 3;
+    const Counts       bytes      = { Encoding::Byte, kMostByte };
+    int64_t            mostWeapon = (int64_t) Save::GetWeaponNames().size() - 1;
+    int64_t            mostArmor  = (int64_t) Save::GetArmorNames().size() - 1;
+    int64_t            mostSpell  = (int64_t) Save::GetSpellNames().size() - 1;
+
+
+
+    m_ultima1 =
+    {
+        MakeField (Id::Name,           0, L"Name",          Save::kNameAt,       Encoding::Text,  1, Save::kNameBytes - 1),
+        MakeField (Id::HitPointsLeft,  0, L"Hit points",    Save::kHitsAt,       Encoding::Word,  0, kMostWord),
+        MakeField (Id::Experience,     0, L"Experience",    Save::kExperienceAt, Encoding::Word,  0, kMostWord),
+        MakeField (Id::Food,           0, L"Food",          Save::kFoodAt,       Encoding::Word,  0, kMostWord),
+        MakeField (Id::Gold,           0, L"Coin",          Save::kGoldAt,       Encoding::Word,  0, kMostWord),
+        MakeField (Id::EquippedWeapon, 0, L"Weapon",        Save::kWeaponAt,     Encoding::Index, 0, mostWeapon),
+        MakeField (Id::EquippedArmor,  0, L"Armor",         Save::kArmorAt,      Encoding::Index, 0, mostArmor),
+        MakeField (Id::ReadiedSpell,   0, L"Readied spell", Save::kSpellAt,      Encoding::Index, 0, mostSpell),
+        MakeField (Id::Map,            0, L"Map",           Save::kLandAt,       Encoding::Byte,  0, kMostMap),
+        MakeField (Id::Map,            1, L"Map",           Save::kLandBitsAt,   Encoding::Byte,  0, kMostByte),
+        MakeField (Id::Column,         0, L"Column",        Save::kXAt,          Encoding::Byte,  0, kMostByte),
+        MakeField (Id::Row,            0, L"Row",           Save::kYAt,          Encoding::Byte,  0, kMostByte),
+        MakeField (Id::Transport,      0, L"Transport",     Save::kTransportAt,  Encoding::Byte,  0, kMostByte),
+    };
+
+
+
+    m_ultima1.front().textBytes = Save::kNameBytes;
+
+    for (size_t i = 0; i < std::size (s_kpszAttributes); i++)
+    {
+        m_ultima1.push_back (MakeField (Id::Attribute, (int) i, s_kpszAttributes[i], Save::kAttributesAt + i * kWordBytes, Encoding::Word, 0, kMostStat));
+    }
+
+    AddItems  (Id::Weapon,  Save::GetWeaponNames(),    Save::kWeaponsAt,  m_ultima1, bytes);
+    AddItems  (Id::Armor,   Save::GetArmorNames(),     Save::kArmorsAt,   m_ultima1, bytes);
+    AddItems  (Id::Spell,   Save::GetSpellNames(),     Save::kSpellsAt,   m_ultima1, bytes);
+    AddItems  (Id::Vehicle, Save::GetTransportNames(), Save::kVehiclesAt, m_ultima1, bytes);
+    AddCounts (Id::Gem,     Save::GetGemNames(),       Save::kGemsAt,     m_ultima1, bytes);
 }
 
 

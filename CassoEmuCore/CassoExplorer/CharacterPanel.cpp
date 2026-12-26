@@ -20,7 +20,10 @@ void CharacterPanel::Init (const Parts & parts)
     m_panels = { parts.header, parts.leftColumn, parts.rightColumn };
     m_panels.insert (m_panels.end(), parts.sections.begin(), parts.sections.end());
 
-    Adopt (*parts.list);
+    if (parts.list != nullptr)
+    {
+        Adopt (*parts.list);
+    }
 
     for (AppleFilePropertiesPanel * panel : m_panels)
     {
@@ -68,7 +71,7 @@ int CharacterPanel::GetRightHeightDip() const
 //
 //  Wide enough for the roster's longest row and a scrollbar, within a
 //  minimum and a maximum. The list is laid out first: its measurement uses
-//  the scale of its last layout.
+//  the scale of its last layout. 0 with no list.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -79,6 +82,11 @@ int CharacterPanel::GetListWidthPx (const RECT & boundsPx, const DxuiDpiScaler &
     int  fitPx = minPx;
 
 
+
+    if (m_parts.list == nullptr)
+    {
+        return 0;
+    }
 
     if (m_text != nullptr)
     {
@@ -146,7 +154,11 @@ void CharacterPanel::LayoutParts (const RECT & boundsPx, const DxuiDpiScaler & s
     m_rules.clear();
     m_divider = RECT { divider, boundsPx.top, divider + hairline, boundsPx.bottom };
 
-    m_parts.list->Layout   (RECT { boundsPx.left + hairline, boundsPx.top + rosterPad, divider - hairline, boundsPx.bottom - rosterPad }, scaler);
+    if (m_parts.list != nullptr)
+    {
+        m_parts.list->Layout (RECT { boundsPx.left + hairline, boundsPx.top + rosterPad, divider - hairline, boundsPx.bottom - rosterPad }, scaler);
+    }
+
     m_parts.header->Layout (RECT { left, top, right, y }, scaler);
 
     rule();
@@ -187,7 +199,10 @@ void CharacterPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
 
     painter.FillRoundedRect    (x, y, width, height, radius, GetInsetColor (theme));
     painter.OutlineRoundedRect (x, y, width, height, radius, (std::max) (1.0f, m_scaler.ToPxf (1.0f)), theme.Border());
-    painter.FillRect ((float) m_divider.left, (float) m_divider.top, (float) (m_divider.right - m_divider.left), (float) (m_divider.bottom - m_divider.top), theme.Border());
+    if (m_parts.list != nullptr)
+    {
+        painter.FillRect ((float) m_divider.left, (float) m_divider.top, (float) (m_divider.right - m_divider.left), (float) (m_divider.bottom - m_divider.top), theme.Border());
+    }
 
     DxuiPanel::Paint (painter, text, theme);
 
@@ -228,7 +243,7 @@ bool CharacterPanel::TryMeasureHeightPx (IDxuiTextRenderer & /*text*/, const IDx
 
 bool CharacterPanel::OnMouse (const DxuiMouseEvent & ev)
 {
-    RECT  bounds = m_parts.list->GetBounds();
+    RECT  bounds = m_parts.list != nullptr ? m_parts.list->GetBounds() : RECT();
     POINT point  = { ev.positionDip.x, ev.positionDip.y };
     bool  taken  = false;
 
@@ -236,7 +251,7 @@ bool CharacterPanel::OnMouse (const DxuiMouseEvent & ev)
 
     OnEveryMouse (ev);
 
-    if (m_parts.list->IsInteracting() || PtInRect (&bounds, point))
+    if (m_parts.list != nullptr && (m_parts.list->IsInteracting() || PtInRect (&bounds, point)))
     {
         //  A heading is never pressed, hovered or selected; a press on one
         //  only focuses the list.
@@ -303,7 +318,7 @@ bool CharacterPanel::OnDescendantKey (const DxuiKeyEvent & ev)
 
 
 
-    if (!isMove || !m_parts.list->IsListFocused() || !m_onListKey)
+    if (!isMove || m_parts.list == nullptr || !m_parts.list->IsListFocused() || !m_onListKey)
     {
         return false;
     }
@@ -411,11 +426,11 @@ bool CharacterPanel::IsHeadingPress (const DxuiListView & list, const DxuiMouseE
 
 LPCWSTR CharacterPanel::GetCursorForPoint (POINT clientPx) const
 {
-    RECT  bounds = m_parts.list->GetBounds();
+    RECT  bounds = m_parts.list != nullptr ? m_parts.list->GetBounds() : RECT();
 
 
 
-    if (PtInRect (&bounds, clientPx))
+    if (m_parts.list != nullptr && PtInRect (&bounds, clientPx))
     {
         return m_parts.list->AsControl().GetCursorForPoint (clientPx);
     }

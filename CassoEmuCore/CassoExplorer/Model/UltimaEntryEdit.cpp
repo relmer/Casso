@@ -244,12 +244,17 @@ bool UltimaEntryEdit::IsDead() const
 
 bool UltimaEntryEdit::IsReadOnly (const UltimaField & field) const
 {
-    bool  isLeft  = field.id == UltimaField::Id::HitPointsLeft && IsDead();
-    bool  isMagic = field.id == UltimaField::Id::MagicPoints && !UltimaRules::HasMagic (m_game, m_characterClass);
+    using Id = UltimaField::Id;
 
 
 
-    return m_isLocked || isLeft || isMagic;
+    bool  isLeft  = field.id == Id::HitPointsLeft && IsDead();
+    bool  isMagic = field.id == Id::MagicPoints && !UltimaRules::HasMagic (m_game, m_characterClass);
+    bool  isPlace = field.id == Id::Map || field.id == Id::Column || field.id == Id::Row || field.id == Id::Transport;
+
+
+
+    return m_isLocked || isLeft || isMagic || isPlace || field.id == Id::Vehicle;
 }
 
 

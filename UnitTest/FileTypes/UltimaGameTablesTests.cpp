@@ -1,5 +1,6 @@
 #include "Pch.h"
 #include "../EhmTestHelper.h"
+#include "Machines/Apple2/Common/Ultima1Save.h"
 #include "Machines/Apple2/Common/Ultima3Save.h"
 #include "Machines/Apple2/Common/Ultima4Save.h"
 #include "Machines/Apple2/Common/UltimaGameTables.h"
@@ -174,7 +175,6 @@ public:
         UltimaGameTables  tables;
 
         Assert::IsTrue (tables.GetFields (Game::Ultima1981).empty());
-        Assert::IsTrue (tables.GetFields (Game::Ultima1).empty());
         Assert::IsTrue (tables.GetFields (Game::Ultima2).empty());
         Assert::IsTrue (tables.GetFields (Game::Ultima5).empty());
     }
@@ -263,5 +263,59 @@ public:
         Assert::AreEqual (0x44, (int) Get (tables, Game::Ultima4, Id::QuestItem, 0).mask);
         Assert::AreEqual (0x22, (int) Get (tables, Game::Ultima4, Id::QuestItem, 1).mask);
         Assert::AreEqual (0x11, (int) Get (tables, Game::Ultima4, Id::QuestItem, 2).mask);
+    }
+
+
+    TEST_METHOD (EachUltima1FieldIsWrittenAlone)
+    {
+        UltimaGameTables  tables;
+        std::set<size_t>  bytes;
+
+
+
+        Assert::IsFalse (tables.GetFields (Game::Ultima1).empty());
+
+        for (const UltimaField & field : tables.GetFields (Game::Ultima1))
+        {
+            Assert::IsTrue (field.isConfirmed, field.label);
+            Assert::IsTrue (field.offset + UltimaFields::GetByteCount (field) <= Ultima1Save::kVarsBytes, field.label);
+
+            for (size_t i = 0; i < UltimaFields::GetByteCount (field); i++)
+            {
+                Assert::IsTrue (bytes.insert (field.offset + i).second, L"no two fields have the same byte");
+            }
+
+            if (!UltimaFields::IsText (field.encoding))
+            {
+                AssertOnlyTheFieldIsWritten (field, field.least);
+                AssertOnlyTheFieldIsWritten (field, field.most);
+            }
+        }
+    }
+
+
+    TEST_METHOD (Ultima1sFieldsHaveTheirPlacesAndLimits)
+    {
+        UltimaGameTables  tables;
+        auto              get = [&tables] (Id id, int index = 0) -> const UltimaField & { return Get (tables, Game::Ultima1, id, index); };
+
+
+
+        AssertField (get (Id::Name),           L"Name",          0x4B, 1, 13);
+        AssertField (get (Id::HitPointsLeft),  L"Hit points",    0x59, 0, 9999);
+        AssertField (get (Id::Attribute, 0),   L"Strength",      0x5B, 0, 99);
+        AssertField (get (Id::Attribute, 5),   L"Intelligence",  0x65, 0, 99);
+        AssertField (get (Id::Gold),           L"Coin",          0x67, 0, 9999);
+        AssertField (get (Id::Food),           L"Food",          0x78, 0, 9999);
+        AssertField (get (Id::Experience),     L"Experience",    0x7A, 0, 9999);
+        AssertField (get (Id::ReadiedSpell),   L"Readied spell", 0x0C, 0, 10);
+        AssertField (get (Id::EquippedWeapon), L"Weapon",        0x0D, 0, 15);
+        AssertField (get (Id::EquippedArmor),  L"Armor",         0x0E, 0, 5);
+        AssertField (get (Id::Gem, 3),         L"White gem",     0x0B, 0, 255);
+        AssertField (get (Id::Armor, 1),       L"Leather armor", 0x11, 0, 255);
+        AssertField (get (Id::Weapon, 1),      L"Dagger",        0x17, 0, 255);
+        AssertField (get (Id::Spell, 1),       L"Open",          0x27, 0, 255);
+        AssertField (get (Id::Vehicle, 1),     L"Horse",         0x32, 0, 255);
+        AssertField (get (Id::Transport),      L"Transport",     0x0F, 0, 255);
     }
 };

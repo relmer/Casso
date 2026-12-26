@@ -20,6 +20,7 @@ public:
     TEST_METHOD (TheIdentityLineLeavesOutAnEmptyPart)
     {
         Assert::AreEqual (std::wstring (L"Elf paladin, male"), UltimaCharacterText::GetIdentityLine (L"Elf", L"paladin", L"male"));
+        Assert::AreEqual (std::wstring (L"Dwarf thief"),       UltimaCharacterText::GetIdentityLine (L"Dwarf", L"Thief", L""));
         Assert::AreEqual (std::wstring (L"Mage, female"),      UltimaCharacterText::GetIdentityLine (L"",    L"mage",    L"female"));
         Assert::AreEqual (std::wstring (L"Elf, male"),         UltimaCharacterText::GetIdentityLine (L"Elf", L"",        L"male"));
         Assert::AreEqual (std::wstring (L"Elf paladin"),       UltimaCharacterText::GetIdentityLine (L"Elf", L"paladin", L""));

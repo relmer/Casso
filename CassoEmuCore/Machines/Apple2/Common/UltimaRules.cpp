@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/UltimaRules.h"
+#include "Machines/Apple2/Common/Ultima1Save.h"
 #include "Machines/Apple2/Common/Ultima3Save.h"
 #include "Machines/Apple2/Common/Ultima4Save.h"
 
@@ -49,21 +50,27 @@ static constexpr Byte  s_kUltima4ArmorClasses[]  = { 0xFF, 0xFF, 0x7F, 0x2C, 0x2
 //
 //  UltimaRules::GetLevel
 //
-//  In Ultima IV, 100 experience is level 2, and each level after it takes
-//  twice the experience, up to level 8.
+//  A level is 1,000 experience in Ultima I, and 100 in Ultima III. In Ultima
+//  IV, 100 experience is level 2, and each level after it takes twice the
+//  experience, up to level 8.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::optional<int> UltimaRules::GetLevel (Game game, int64_t experience)
 {
     constexpr int64_t   kExperiencePerLevel = 100;
+    constexpr int64_t   kUltima1PerLevel    = 1000;
     constexpr int       kMostUltima4        = 8;
     uint64_t            hundreds            = (uint64_t) (experience / kExperiencePerLevel);
     std::optional<int>  level;
 
 
 
-    if (game == Game::Ultima3)
+    if (game == Game::Ultima1)
+    {
+        level = (int) (experience / kUltima1PerLevel) + 1;
+    }
+    else if (game == Game::Ultima3)
     {
         level = (int) hundreds + 1;
     }
@@ -340,7 +347,7 @@ bool UltimaRules::CanUseArmor (Game game, wchar_t characterClass, int armor)
 
 bool UltimaRules::IsEquippedCounted (Game game)
 {
-    return game == Game::Ultima3;
+    return game == Game::Ultima1 || game == Game::Ultima3;
 }
 
 
@@ -359,6 +366,7 @@ std::wstring UltimaRules::GetWeaponName (Game game, int weapon)
 {
     switch (game)
     {
+        case Game::Ultima1: return Ultima1Save::GetWeaponName (weapon);
         case Game::Ultima3: return Ultima3Save::GetWeaponName (weapon);
         case Game::Ultima4: return Ultima4Save::GetWeaponName (weapon);
         default:            return std::wstring();
@@ -381,10 +389,28 @@ std::wstring UltimaRules::GetArmorName (Game game, int armor)
 {
     switch (game)
     {
+        case Game::Ultima1: return Ultima1Save::GetArmorName (armor);
         case Game::Ultima3: return Ultima3Save::GetArmorName (armor);
         case Game::Ultima4: return Ultima4Save::GetArmorName (armor);
         default:            return std::wstring();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaRules::GetSpellName
+//
+//  Empty for a game with no names here.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring UltimaRules::GetSpellName (Game game, int spell)
+{
+    return game == Game::Ultima1 ? Ultima1Save::GetSpellName (spell) : std::wstring();
 }
 
 

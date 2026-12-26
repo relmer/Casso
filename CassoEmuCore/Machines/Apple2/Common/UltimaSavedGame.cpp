@@ -161,6 +161,9 @@ bool UltimaSavedGame::TryOpenUltima1()
 
     m_game = Game::Ultima1;
     AddCharacter (character.name, 0, false, std::move (places));
+    m_characters.back().raceName  = Ultima1Save::GetRaceName  (character.race);
+    m_characters.back().className = Ultima1Save::GetClassName (character.characterClass);
+    m_characters.back().sexName   = character.isFemale ? L"female" : L"male";
 
     return true;
 }

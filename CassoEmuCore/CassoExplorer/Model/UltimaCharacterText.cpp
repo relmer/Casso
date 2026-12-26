@@ -35,10 +35,12 @@ std::wstring UltimaCharacterText::Capitalize (std::wstring text)
 std::wstring UltimaCharacterText::GetIdentityLine (const std::wstring & race, const std::wstring & className, const std::wstring & sex)
 {
     std::wstring  line = race;
+    std::wstring  kind = className;
 
 
 
-    line += (line.empty() || className.empty()) ? className : L" " + className;
+    std::ranges::transform (kind, kind.begin(), [] (wchar_t c) { return (wchar_t) towlower (c); });
+    line += (line.empty() || kind.empty()) ? kind : L" " + kind;
     line += (line.empty() || sex.empty()) ? sex : L", " + sex;
 
     return Capitalize (line);

@@ -40,7 +40,8 @@ private:
 //  UltimaCharacterDialog
 //
 //  The characters of an Ultima saved game, grouped as in the party and not in
-//  it, and the selected one's page. OK writes every change through the target
+//  it, and the selected one's page. The one character of Ultima I and II has
+//  a page with no list. OK writes every change through the target
 //  in one write, and is disabled while nothing changed or a field is invalid.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -57,6 +58,7 @@ protected:
     void  Paint        (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
 
 private:
+    IDxuiControl            * GetFirstControl ();
     void                      CreateList      ();
     void                      SetKeys         ();
     void                      FillList        ();
@@ -75,7 +77,11 @@ private:
 
     static constexpr int   s_kWidthDip  = 800;
     static constexpr int   s_kHeightDip = 872;
-    static constexpr UINT  s_kTipTickMs = 50;
+
+    //  For a game with one character, whose dialog has no list.
+    static constexpr int   s_kSingleWidthDip  = 620;
+    static constexpr int   s_kSingleHeightDip = 800;
+    static constexpr UINT  s_kTipTickMs       = 50;
 
     const IDxuiTheme                      * m_theme   = nullptr;
     UltimaEditSession                     * m_session = nullptr;

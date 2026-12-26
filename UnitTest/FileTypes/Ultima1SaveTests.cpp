@@ -100,4 +100,39 @@ public:
 
         Assert::IsFalse (Ultima1Save::TryFindRecord (std::vector<Byte> (disk.size(), 0), places));
     }
+
+
+    TEST_METHOD (TheExperienceLevelGemsSpellAndTransportAreParsed)
+    {
+        std::vector<Byte>       vars = Builder::MakeVars();
+        Ultima1Save::Character  c;
+
+
+
+        Builder::PutWord (vars, Ultima1Save::kExperienceAt, 3999);
+        vars[Ultima1Save::kGemsAt + 1] = 2;
+        vars[Ultima1Save::kSpellAt]     = 5;
+        vars[Ultima1Save::kTransportAt] = 4;
+
+        Assert::IsTrue   (Ultima1Save::TryParse (vars, c));
+        Assert::AreEqual (3999, c.experience);
+        Assert::AreEqual (4,    c.level);
+        Assert::AreEqual (4,    c.transport);
+        Assert::AreEqual (std::wstring (L"Ladder down"), c.spell);
+        Assert::AreEqual (std::wstring (L"Green gem"),   c.inventory.back().first);
+        Assert::AreEqual (2,                             c.inventory.back().second);
+    }
+
+
+    TEST_METHOD (TheReadiedItemsHaveNamesFromNone)
+    {
+        Assert::AreEqual (std::wstring (L"Hands"),        Ultima1Save::GetWeaponName    (0));
+        Assert::AreEqual (std::wstring (L"Blaster"),      Ultima1Save::GetWeaponName    (15));
+        Assert::AreEqual (std::wstring (L"Skin"),         Ultima1Save::GetArmorName     (0));
+        Assert::AreEqual (std::wstring (L"Reflect suit"), Ultima1Save::GetArmorName     (5));
+        Assert::AreEqual (std::wstring (L"Prayer"),       Ultima1Save::GetSpellName     (0));
+        Assert::AreEqual (std::wstring (L"Kill"),         Ultima1Save::GetSpellName     (10));
+        Assert::AreEqual (std::wstring (L"On foot"),      Ultima1Save::GetTransportName (0));
+        Assert::AreEqual (std::wstring (L"Transport 11"), Ultima1Save::GetTransportName (11));
+    }
 };

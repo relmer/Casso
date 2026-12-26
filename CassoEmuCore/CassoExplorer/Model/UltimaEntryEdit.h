@@ -84,8 +84,9 @@ public:
     //  edited.
     bool                      IsLocked         () const { return m_isLocked; }
 
-    //  The hit points left of a dead character, and the magic points of a
-    //  class with no magic.
+    //  The hit points left of a dead character, the magic points of a class
+    //  with no magic, the vehicles, which the game counts again, and the
+    //  place, which only an action changes.
     bool                      IsReadOnly       (const UltimaField & field) const;
 
     //  The game's statuses, and the one on the disk when it isn't one of them.

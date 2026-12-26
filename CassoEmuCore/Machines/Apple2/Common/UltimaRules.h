@@ -43,6 +43,7 @@ public:
 
     static std::wstring        GetWeaponName    (Game game, int weapon);
     static std::wstring        GetArmorName     (Game game, int armor);
+    static std::wstring        GetSpellName     (Game game, int spell);
 
     //  An Ultima IV class by its number, as a letter: M, B, F, D, T, P, R, or
     //  S. 0 for a number that isn't a class.

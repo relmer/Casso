@@ -6,6 +6,7 @@
 #include "Machines/Apple2/Common/Ultima3Save.h"
 #include "Machines/Apple2/Common/Ultima4Save.h"
 #include "Machines/Apple2/Common/Ultima5Save.h"
+#include "Machines/Apple2/Common/UltimaPlaces.h"
 #include "Machines/Apple2/Common/UltimaRules.h"
 
 
@@ -118,6 +119,7 @@ std::wstring UltimaEditSession::GetChoiceName (const UltimaField & field, int va
         case UltimaField::Id::Status:         return GetStatusName ((wchar_t) value);
         case UltimaField::Id::EquippedWeapon: return UltimaRules::GetWeaponName (m_save.GetGame(), value);
         case UltimaField::Id::EquippedArmor:  return UltimaRules::GetArmorName (m_save.GetGame(), value);
+        case UltimaField::Id::ReadiedSpell:   return UltimaRules::GetSpellName (m_save.GetGame(), value);
         case UltimaField::Id::QuestItem:      return Ultima4Save::GetStateName (Ultima4Save::GetQuestItemState (field.index, value));
         default:                              return {};
     }
@@ -249,6 +251,65 @@ std::optional<int> UltimaEditSession::GetLevel (size_t entry) const
     }
 
     return experience == nullptr ? std::nullopt : UltimaRules::GetLevel (m_save.GetGame(), experience->edited);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::GetLocationText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring UltimaEditSession::GetLocationText (size_t entry) const
+{
+    const UltimaEntryEdit  & edit   = m_edits[entry];
+    auto                     getInt = [&edit] (UltimaField::Id id) { const UltimaFieldEdit * found = edit.Find (id); return found == nullptr ? 0 : (int) found->edited; };
+
+
+
+    if (edit.Find (UltimaField::Id::Column) == nullptr || edit.Find (UltimaField::Id::Row) == nullptr)
+    {
+        return {};
+    }
+
+    return UltimaPlaces::GetLocationText (m_save.GetGame(), getInt (UltimaField::Id::Map), getInt (UltimaField::Id::Column), getInt (UltimaField::Id::Row), getInt (UltimaField::Id::Transport));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::GetVehiclesText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring UltimaEditSession::GetVehiclesText (size_t entry) const
+{
+    std::wstring  text;
+    bool          hasVehicles = false;
+
+
+
+    for (const UltimaField & field : m_edits[entry].GetFields())
+    {
+        int64_t  count = field.id == UltimaField::Id::Vehicle ? m_edits[entry].Find (field.id, field.index)->edited : 0;
+
+
+
+        hasVehicles = hasVehicles || field.id == UltimaField::Id::Vehicle;
+
+        if (count != 0)
+        {
+            text += std::format (L"{}{} ({})", text.empty() ? L"" : L", ", field.label, count);
+        }
+    }
+
+    return text.empty() && hasVehicles ? L"None" : text;
 }
 
 
@@ -456,7 +517,7 @@ void UltimaEditSession::SetChoice (size_t entry, const UltimaField & field, int 
     {
         SetStatus (entry, (wchar_t) value);
     }
-    else if (field.id == UltimaField::Id::QuestItem && edit != nullptr)
+    else if ((field.id == UltimaField::Id::QuestItem || field.id == UltimaField::Id::ReadiedSpell) && edit != nullptr)
     {
         edit->edited = value;
     }

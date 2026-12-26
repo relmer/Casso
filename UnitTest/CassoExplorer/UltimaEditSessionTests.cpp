@@ -1451,4 +1451,81 @@ public:
         AssertValid       (session, kParty);
         Assert::IsTrue    (session.CanCommit());
     }
+
+
+    TEST_METHOD (Ultima1sLevelFollowsTheEditedExperience)
+    {
+        UltimaGameTables   tables;
+        UltimaEditSession  session (tables);
+
+
+
+        Open (session, Ultima1DiskBuilder::MakeDisk (Ultima1DiskBuilder::MakeVars()));
+
+        Assert::IsFalse  (session.HasParty());
+        Assert::AreEqual ((size_t) 1, session.GetEntries().size());
+        Assert::AreEqual (std::wstring (L"Dwarf"), session.GetEntries()[0].race);
+        Assert::AreEqual (std::wstring (L"Thief"), session.GetEntries()[0].className);
+        Assert::AreEqual (1, *session.GetLevel (0));
+        session.SetNumber (0, GetField (session, 0, Id::Experience), L"4000");
+        Assert::AreEqual (5, *session.GetLevel (0));
+        session.SetNumber (0, GetField (session, 0, Id::Experience), L"10000");
+        Assert::AreEqual ((size_t) 1, session.Validate (0).size());
+        Assert::AreEqual (std::wstring (L"Enter the experience from 0 to 9,999."), session.Validate (0)[0].message);
+    }
+
+
+    TEST_METHOD (AnUltima1EquippedItemNeedsACountOf1)
+    {
+        UltimaGameTables   tables;
+        UltimaEditSession  session (tables);
+
+
+
+        Open (session, Ultima1DiskBuilder::MakeDisk (Ultima1DiskBuilder::MakeVars()));
+        session.SetNumber (0, GetField (session, 0, Id::Weapon, 1), L"0");
+
+        Assert::AreEqual ((size_t) 1, session.Validate (0).size());
+        Assert::AreEqual (std::wstring (L"Dagger is equipped, so its count must be at least 1."), session.Validate (0)[0].message);
+        session.RemoveEmptyEquipment (0, GetField (session, 0, Id::Weapon, 1));
+        Assert::AreEqual ((int64_t) 0, GetValue (session, 0, Id::EquippedWeapon));
+        Assert::IsTrue   (session.CanCommit());
+    }
+
+
+    TEST_METHOD (AnUltima1ReadiedSpellDoesNotChangeItsCount)
+    {
+        UltimaGameTables   tables;
+        UltimaEditSession  session (tables);
+        UltimaField        spell;
+
+
+
+        Open (session, Ultima1DiskBuilder::MakeDisk (Ultima1DiskBuilder::MakeVars()));
+        spell = GetField (session, 0, Id::ReadiedSpell);
+
+        Assert::AreEqual ((size_t) 11, session.GetChoices (0, spell).size());
+        Assert::AreEqual (std::wstring (L"Prayer"), session.GetChoices (0, spell)[0].second);
+        session.SetChoice (0, spell, 1);
+        Assert::AreEqual ((int64_t) 1, GetValue (session, 0, Id::ReadiedSpell));
+        Assert::AreEqual ((int64_t) 0, GetValue (session, 0, Id::Spell, 1));
+        Assert::IsTrue   (session.CanCommit());
+    }
+
+
+    TEST_METHOD (Ultima1sPlaceAndVehiclesAreReadOnly)
+    {
+        UltimaGameTables   tables;
+        UltimaEditSession  session (tables);
+
+
+
+        Open (session, Ultima1DiskBuilder::MakeDisk (Ultima1DiskBuilder::MakeVars()));
+
+        Assert::IsTrue   (session.GetLocationText (0).ends_with (L", column 39, row 33, on foot"));
+        Assert::AreEqual (std::wstring (L"Horse (1)"), session.GetVehiclesText (0));
+        session.SetNumber (0, GetField (session, 0, Id::Vehicle, 1), L"5");
+        session.SetNumber (0, GetField (session, 0, Id::Column),     L"5");
+        Assert::IsFalse  (session.CanCommit());
+    }
 };

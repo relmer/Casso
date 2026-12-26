@@ -56,11 +56,12 @@ One field that the editor reads and writes.
 |-------|----------|-------|
 | Hit points, food, coin, experience | Word | 0 to 9,999 |
 | Attributes (6) | Word | 0 to 99 |
-| Weapons (15), armor (5), spells (10) | Byte | 0 to the highest value seen. Cap open: R-008 |
-| Gems (4) | Byte | 0 to the highest value seen. Cap open: R-008 |
-| Equipped weapon and armor, readied spell | Index from 1, 0 for none | An item with a count of at least 1 |
+| Weapons (15), armor (5), spells (10) | Byte | 0 to 255 |
+| Gems (4) | Byte | 0 to 255 |
+| Equipped weapon and armor | Index from 1, 0 for none | An item with a count of at least 1 |
+| Readied spell | Index from 1, 0 for none | 0 to 10 |
 | Level | Computed | Experience / 1,000 + 1, read-only |
-| Name | ASCII, 14 | R-016 |
+| Name | ASCII, 14 | 1 to 13 |
 | Vehicles, race, class, sex, position, transport | | Read-only |
 
 ### Ultima II (R-009)

@@ -24,7 +24,8 @@
 class UltimaCharacterPage
 {
 public:
-    //  `entry` is any character, since each has the same fields.
+    //  `entry` is any character, since each has the same fields. In a game
+    //  with one character, the page also has the character's place.
     void                                                 Create        (const UltimaPageHost & host, UltimaEditSession & session, size_t entry);
 
     //  The page's parts, without the list of characters.
@@ -109,6 +110,11 @@ private:
     DxuiButton                  m_addItems { L"Add items..." };
     DxuiLabel                   m_marksLabel;
     DxuiLabel                   m_cardsLabel;
+    DxuiLabel                   m_rowLevel;
+    DxuiLabel                   m_locationLabel;
+    DxuiLabel                   m_location;
+    DxuiLabel                   m_vehiclesLabel;
+    DxuiLabel                   m_vehicles;
     DxuiLabel                   m_note;
     AppleFilePropertiesPanel    m_header;
     AppleFilePropertiesPanel    m_attributes;

@@ -54,6 +54,7 @@ bool UltimaCharacterDialog::Show (HWND owner, const IDxuiTheme * theme, const st
     HRESULT                                  hr           = S_OK;
     std::unique_ptr<UltimaCharacterDialog>   dialog       = std::make_unique<UltimaCharacterDialog>();
     DxuiWindow::CreateParams                 params;
+    SIZE                                     size         = { s_kWidthDip, s_kHeightDip };
     bool                                     hasCharacter = std::ranges::any_of (session.GetEntries(), [] (const UltimaEditSession::Entry & entry) { return entry.kind != UltimaEditSession::Entry::Kind::Party; });
 
 
@@ -63,6 +64,11 @@ bool UltimaCharacterDialog::Show (HWND owner, const IDxuiTheme * theme, const st
         return false;
     }
 
+    if (!session.HasParty())
+    {
+        size = { s_kSingleWidthDip, s_kSingleHeightDip };
+    }
+
     dialog->m_theme   = theme;
     dialog->m_session = &session;
     dialog->m_target  = &target;
@@ -70,8 +76,8 @@ bool UltimaCharacterDialog::Show (HWND owner, const IDxuiTheme * theme, const st
     params.title                    = title;
     params.hInstance                = GetModuleHandleW (nullptr);
     params.ownerHwnd                = owner;
-    params.initialSizeDip           = { s_kWidthDip, s_kHeightDip };
-    params.minSizeDip               = { s_kWidthDip, s_kHeightDip };
+    params.initialSizeDip           = size;
+    params.minSizeDip               = size;
     params.resizable                = true;
     params.insetContentBelowCaption = true;
     params.captionStyle             = DxuiCaptionStyle::CloseOnly;
@@ -113,7 +119,7 @@ void UltimaCharacterDialog::OnCreate()
 
     m_page.Create (host, *m_session, m_current);
     parts      = m_page.GetParts();
-    parts.list = &m_list;
+    parts.list = m_session->HasParty() ? &m_list : nullptr;
 
     m_body = CreateDialogContent<UltimaCharacterPanel>();
     m_body->Init (parts);
@@ -137,7 +143,34 @@ void UltimaCharacterDialog::OnCreate()
 
     SetKeys();
     SelectEntry (m_current);
-    SetInitialFocus (&m_list);
+    SetInitialFocus (GetFirstControl());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaCharacterDialog::GetFirstControl
+//
+//  The list, or the page's first control in a game with no list.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IDxuiControl * UltimaCharacterDialog::GetFirstControl()
+{
+    std::vector<IDxuiControl *>  order = m_page.GetTabOrder();
+    IDxuiControl               * first = &m_list;
+
+
+
+    if (!m_session->HasParty() && !order.empty())
+    {
+        first = order.front();
+    }
+
+    return first;
 }
 
 
@@ -189,7 +222,11 @@ void UltimaCharacterDialog::SetKeys()
         control->SetTabIndex (index++);
     }
 
-    keys.push_back ({ 'N', &m_list });
+    if (m_session->HasParty())
+    {
+        keys.push_back ({ 'N', &m_list });
+    }
+
     keys.push_back ({ 'U', m_undo });
 
     SetAccessKeys (std::move (keys));
@@ -562,7 +599,7 @@ bool UltimaCharacterDialog::Commit()
 //
 //  UltimaCharacterDialog::Undo
 //
-//  The button is disabled after it, so the list has the focus.
+//  The button is disabled after it, so the first control has the focus.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -570,7 +607,7 @@ void UltimaCharacterDialog::Undo()
 {
     m_session->UndoChanges (m_current);
     SelectEntry (m_current);
-    FocusControl (&m_list);
+    FocusControl (GetFirstControl());
 }
 
 

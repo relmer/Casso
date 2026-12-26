@@ -13,7 +13,7 @@ class AppleFilePropertiesPanel;
 //  CharacterPanel
 //
 //  The content of a character editor's dialog: the character list at the
-//  left, and beside it the selected character's header, two columns of
+//  left, if the game has more than one character, and beside it the selected character's header, two columns of
 //  labels and values, and the sections below them. A dialog's lists and
 //  body buttons get their color and width here too.
 //
@@ -24,7 +24,8 @@ class CharacterPanel : public DxuiPanel, public IDxuiMeasuredContent
 public:
     static constexpr int  kLeftColumnDip = 128;
 
-    //  The sections are from top to bottom, each under a rule.
+    //  The sections are from top to bottom, each under a rule. The list is null
+    //  for a game with one character.
     struct Parts
     {
         DxuiListView                            * list        = nullptr;

@@ -50,6 +50,11 @@ struct UltimaField
         Rune,
         QuestItem,
         QuestFlag,
+        Vehicle,
+        Map,              // the part of the world, and a second copy with index 1
+        Column,
+        Row,
+        Transport,
     };
 
     enum class Scope

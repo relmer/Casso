@@ -27,7 +27,7 @@
 - [ ] T006 Make an Ultima III player disk with a roster and no party, and record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [x] T007 Record the starting hit points of a new character on each Ultima III program disk found in T003, in `specs/064-ultima-character-editor/research.md`. One forum post, seen only as an excerpt, has starting values of 100 or 150 (R-010). Agent
 - [ ] T008 Make Ultima IV saves from a copy of the owner's Disk C: one with a companion who can join, and one aboard a ship. Record them in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T009 Make an Ultima I (1986) save with experience, gems, a full inventory, and a vehicle in use, and record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [X] T009 Make an Ultima I (1986) save with experience, gems, a full inventory, and a vehicle in use, and record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T010 Make an Ultima (1981) save with items, armor, spells, and a vehicle in use, as a 13-sector `.d13` and `.woz`, and record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T011 Make an Ultima II save with torches, keys, tools, spells, items, and a vehicle in use, and record it in `specs/064-ultima-character-editor/research.md`. Agent
 - [ ] T012 Make an Ultima V save with a party of several members, and record it in `specs/064-ultima-character-editor/research.md`. The saves before and after each action are made in the C-16 tasks. Agent
@@ -165,21 +165,21 @@
 
 **Independent Test**: User story 2's test on a copy of the disk from T009.
 
-- [ ] T076 [US2] Run check C-9 on the disk from T009: the files the game writes on the volume `U1.PLAYER`, with the character in `U1.VARS` (R-008). Record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T077 [US3] Run check C-10 on the disk from T009: the experience at $7A, the gems at $08, the readied spell at $0C, and the transport at $0F (R-008, From S-1, a cracked copy). Record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T078 [US2] Run check C-1 on the disk from T009 (R-008), and record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T079 [US2] Run check C-3 on the disk from T009, which has no status field (R-008). Record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T080 [US2] Run check C-4 on the disk from T009: 1,000 experience for a level, with no other change (R-008, From S-1 and S-11). Record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T081 [US2] Run check C-5 on the disk from T009: the caps, with the open cap of a count, and the highest value on a real save of each field whose cap isn't confirmed (R-008, FR-014). Record it, and the text of each race, "Bobbit" or "Hobbit" (survey.md, item 15), in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T082 [US2] Run check C-7 on the disk from T009, with an equipped item whose count is lowered to 0 (R-008). Record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T083 [US2] Run check C-8 on the disk from T009 (R-008, R-016), and record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T084 [US3] Write tests in `UnitTest/FileTypes/Ultima1SaveTests.cpp` for decoding the experience, level, gems, readied spell, and transport
-- [ ] T085 [US3] Decode those fields in `CassoEmuCore/Machines/Apple2/Common/Ultima1Save.cpp`
-- [ ] T086 [US2] Write tests in `UnitTest/FileTypes/UltimaGameTablesTests.cpp` and `UnitTest/FileTypes/UltimaRulesTests.cpp`: every field in the table is written and read back with every other byte identical, the ranges in data-model.md, as "Hit points, food, coin, experience: 0 to 9,999", the vehicles are read-only (FR-026), and the level is "Experience / 1,000 + 1"
-- [ ] T087 [US2] Add the Ultima I (1986) table to `CassoEmuCore/Machines/Apple2/Common/UltimaGameTables.cpp` and its rules to `CassoEmuCore/Machines/Apple2/Common/UltimaRules.cpp`, with `isConfirmed` set only for the fields whose places are confirmed
-- [ ] T088 [US2] Write tests in `UnitTest/CassoExplorer/UltimaEditSessionTests.cpp`: one entry and no list, the level that follows an edited experience, and the message for an equipped item whose count is 0
-- [ ] T089 [US2] Add those rules to `CassoEmuCore/CassoExplorer/Model/UltimaEditSession.cpp`
-- [ ] T090 [US2] Add the page for a game with one character to `CassoEmuCore/CassoExplorer/UltimaCharacterDialog.cpp`, with no list, the experience and the level beside it, "Coin", the readied spell, the inventory, and the read-only location
+- [X] T076 [US2] Run check C-9 on the disk from T009: the files the game writes on the volume `U1.PLAYER`, with the character in `U1.VARS` (R-008). Record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [X] T077 [US3] Run check C-10 on the disk from T009: the experience at $7A, the gems at $08, the readied spell at $0C, and the transport at $0F (R-008, From S-1, a cracked copy). Record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [X] T078 [US2] Run check C-1 on the disk from T009 (R-008), and record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [X] T079 [US2] Run check C-3 on the disk from T009, which has no status field (R-008). Record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [X] T080 [US2] Run check C-4 on the disk from T009: 1,000 experience for a level, with no other change (R-008, From S-1 and S-11). Record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [X] T081 [US2] Run check C-5 on the disk from T009: the caps, with the open cap of a count, and the highest value on a real save of each field whose cap isn't confirmed (R-008, FR-014). Record it, and the text of each race, "Bobbit" or "Hobbit" (survey.md, item 15), in `specs/064-ultima-character-editor/research.md`. Agent
+- [X] T082 [US2] Run check C-7 on the disk from T009, with an equipped item whose count is lowered to 0 (R-008). Record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [X] T083 [US2] Run check C-8 on the disk from T009 (R-008, R-016), and record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [X] T084 [US3] Write tests in `UnitTest/FileTypes/Ultima1SaveTests.cpp` for decoding the experience, level, gems, readied spell, and transport
+- [X] T085 [US3] Decode those fields in `CassoEmuCore/Machines/Apple2/Common/Ultima1Save.cpp`
+- [X] T086 [US2] Write tests in `UnitTest/FileTypes/UltimaGameTablesTests.cpp` and `UnitTest/FileTypes/UltimaRulesTests.cpp`: every field in the table is written and read back with every other byte identical, the ranges in data-model.md, as "Hit points, food, coin, experience: 0 to 9,999", the vehicles are read-only (FR-026), and the level is "Experience / 1,000 + 1"
+- [X] T087 [US2] Add the Ultima I (1986) table to `CassoEmuCore/Machines/Apple2/Common/UltimaGameTables.cpp` and its rules to `CassoEmuCore/Machines/Apple2/Common/UltimaRules.cpp`, with `isConfirmed` set only for the fields whose places are confirmed
+- [X] T088 [US2] Write tests in `UnitTest/CassoExplorer/UltimaEditSessionTests.cpp`: one entry and no list, the level that follows an edited experience, and the message for an equipped item whose count is 0
+- [X] T089 [US2] Add those rules to `CassoEmuCore/CassoExplorer/Model/UltimaEditSession.cpp`
+- [X] T090 [US2] Add the page for a game with one character to `CassoEmuCore/CassoExplorer/UltimaCharacterDialog.cpp`, with no list, the experience and the level beside it, "Coin", the readied spell, the inventory, and the read-only location
 
 ## Phase 10: Ultima, 1981 (US2, US3, US6)
 

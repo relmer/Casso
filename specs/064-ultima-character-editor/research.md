@@ -150,7 +150,15 @@ No published notes on the Apple II saves of Ultima II or Ultima V were found. S-
 - **Saving**: From S-1, the game saves only outdoors. An outdoor position doesn't require a change to the place at $80.
 - **Safe location**: The start of a new character, read from a disk made in the game (C-6). The position is $06 and $07, the continent is $02 and $03, and the transport is $0F. A vehicle in use has to become an object on the map or be lost, which is open.
 - **Name**: From S-1, 14 bytes padded with zeros. Whether another file has it is open.
-- **Not yet confirmed in the game**: C-1, C-3 to C-10.
+- **Confirmed in the game on 2026-12-26**: Run on copies of the owner's program and player disks, in `C:\Users\relmer\Downloads\Casso\064-ultima\u1\`: `u1-prog.woz`, and `u1-rich.dsk`, `u1-a.dsk`, `u1-b.dsk`, `u1-c.dsk`, and `u1-d.dsk`, whose fields were set on the disk.
+  - **C-1 and C-9**: The game loads an edited `U1.VARS`, so it has no checksum. That is the only file on `U1.PLAYER`, and "Quit" changes only its sectors. No second copy of the character exists.
+  - **C-10**: The experience is $7A, the gems are $08 to $0B in the order red, green, blue, and white, the readied spell is $0C, and the transport is $0F. The inventory has every weapon, armor, spell, and gem at the offset in the table above, and the transport 1 is a horse and 4 a frigate on the map. The coin is displayed as copper pence for the ones, silver pieces for the tens, and gold crowns for the hundreds.
+  - **C-3**: With 0 hit points, the game continues with "Attempting resurrection!": the character has 99 hit points in another place, on foot, and the weapons and spells are gone. So 0 is valid, and the character is not lost.
+  - **C-4**: 999 experience is level 1, 3,999 is level 4, and 9,999 is level 10. No other value changes.
+  - **C-5**: The game's code has a limit of 9,999 for hit points, food, coin, and experience, and 99 for an attribute. It has no limit for a count: buying an item adds 1 to the byte, and 255 is displayed as 255. The most for a count is 255. The race is displayed as "bobbit".
+  - **C-7**: An equipped weapon or armor whose count is 0 isn't displayed as equipped, and the game removes it when the last one is sold, so an equipped item needs a count of at least 1. No weapon or armor has a limit by class. A readied spell with a count of 0 is normal: the game displays that the spell is used up.
+  - **C-8**: Letters in both cases, digits, spaces, and punctuation are displayed. A name of 14 characters has no zero after it, and the game then displays the bytes of the hit points too, so the most is 13.
+  - **C-6**: From a save aboard a frigate on another continent, the map set to 0 in $02 and $03, column 39, row 33, and transport 0 gives a character on foot at the start of a new game, who can move and enter Lord British's castle. The ship isn't on the map there. "Quit" had counted 1 frigate at $35 for the ship in use.
 
 ## R-009: Ultima II
 
@@ -416,7 +424,7 @@ No published notes on the Apple II saves of Ultima II or Ultima V were found. S-
 | Game | Stranded party | Membership | Experience and level |
 |------|----------------|------------|----------------------|
 | Ultima, 1981 | Candidate: the start, 40, 40 | None | Open: two sources disagree. The experience is editable, and no level is written |
-| Ultima I, 1986 | Candidate: the start of a new game | None | From an Apple II source: 1,000 a level, computed |
+| Ultima I, 1986 | Confirmed: the start of a new game | None | Confirmed: 1,000 a level, computed |
 | Ultima II | Open: the game may not save the transport | None | Open: weak sources. The experience is editable, and no level is written |
 | Ultima III | Candidate: beside the castle | Adding and removing, from an Apple II source | 100 a level, and 100 more hit points for each visit to Lord British |
 | Ultima IV | Candidate, with two saves at the place | Adding, from the game's code. Removing isn't in the game | From the game's code, in full |
