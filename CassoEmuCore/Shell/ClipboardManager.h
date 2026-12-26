@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+class Apple3Video;
 class AppleKeyboard;
 class MemoryBus;
 struct CapturedImage;
@@ -46,7 +47,8 @@ public:
     // 80-column display on (RD80VID), the text screen is read as 80
     // interleaved columns (aux = even, main = odd); otherwise the plain
     // 40-column main page is read.
-    void  CopyScreenText     (HWND hwnd, const Byte * mainRam, const Byte * auxRam) const;
+    // On an Apple ///, apple3 is its display, and both banks are nullptr.
+    void  CopyScreenText     (HWND hwnd, const Byte * mainRam, const Byte * auxRam, const Apple3Video * apple3 = nullptr) const;
 
     // Puts an already-captured image on the clipboard as a CF_DIB. The pixels
     // come IN rather than being read from the framebuffer here, because what a
@@ -103,16 +105,20 @@ public:
     //  step's keys once its text has been on the screen for two checks in a
     //  row, so the program has finished drawing it. Returns that step's
     //  action, or None when no step was taken.
-    TypingStepAction  AdvanceTypingSteps (const Byte * mainRam, const Byte * auxRam, uint32_t cyclesElapsed);
+    TypingStepAction  AdvanceTypingSteps (const Byte * mainRam, const Byte * auxRam, uint32_t cyclesElapsed, const Apple3Video * apple3 = nullptr);
 
     // Screen-text scrape, factored out of CopyScreenText so it can be unit
     // tested without the Win32 clipboard. Returns CRLF-terminated rows with
     // trailing spaces trimmed.
-    std::wstring  BuildScreenText (const Byte * mainRam, const Byte * auxRam) const;
+    std::wstring  BuildScreenText (const Byte * mainRam, const Byte * auxRam, const Apple3Video * apple3 = nullptr) const;
+
+    // The Apple ///'s text screen, in the format BuildScreenText returns.
+    static std::wstring  BuildApple3ScreenText (const Apple3Video & video);
 
     // Whether the text screen is 80 columns: the machine has an aux bank and
-    // the 80-column display is on (RD80VID, $C01F bit 7).
-    bool          IsEightyColumns (const Byte * auxRam) const;
+    // the 80-column display is on (RD80VID, $C01F bit 7), or it is an Apple
+    // /// in native mode with the 80-column switch set.
+    bool          IsEightyColumns (const Byte * auxRam, const Apple3Video * apple3 = nullptr) const;
     Byte          PeekSwitch      (Word address) const;
 
     // The CF_DIB payload for a captured image: a BITMAPINFOHEADER and the

@@ -599,21 +599,22 @@ size_t EmulatorShell::DebuggerHost::GetPasteRemaining()
 
 bool EmulatorShell::DebuggerHost::GetScreenText (int & columns, std::vector<std::string> & rows)
 {
-    const Byte    * aux  = m_shell.GetAuxRamBuffer();
-    std::wstring    text;
-    size_t          at   = 0;
+    const Byte         * aux    = m_shell.GetAuxRamBuffer();
+    const Apple3Video  * apple3 = m_shell.GetApple3Video();
+    std::wstring         text;
+    size_t               at     = 0;
 
 
 
     rows.clear();
 
-    if (m_shell.m_clipboardManager == nullptr || m_shell.GetMainRamBuffer() == nullptr)
+    if (m_shell.m_clipboardManager == nullptr || (m_shell.GetMainRamBuffer() == nullptr && apple3 == nullptr))
     {
         return false;
     }
 
-    columns = m_shell.m_clipboardManager->IsEightyColumns (aux) ? 80 : 40;
-    text    = m_shell.m_clipboardManager->BuildScreenText (m_shell.GetMainRamBuffer(), aux);
+    columns = m_shell.m_clipboardManager->IsEightyColumns (aux, apple3) ? 80 : 40;
+    text    = m_shell.m_clipboardManager->BuildScreenText (m_shell.GetMainRamBuffer(), aux, apple3);
 
     while (at < text.size())
     {

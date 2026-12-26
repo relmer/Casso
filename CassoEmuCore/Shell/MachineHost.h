@@ -107,6 +107,7 @@ public:
     SiriusJoyport           * GetJoyport        () noexcept { return m_parts.joyport.get(); }
     VideoTiming             * GetVideoTiming    () noexcept { return m_parts.videoTiming.get(); }
     Apple3System            * GetApple3         () noexcept { return m_parts.apple3.get(); }
+    const Apple3System      * GetApple3         () const noexcept { return m_parts.apple3.get(); }
 
     const EmuCpu          *  GetCpu            () const noexcept { return m_parts.cpu.get(); }
     const Prng            *  GetPrng           () const noexcept { return m_parts.prng.get(); }

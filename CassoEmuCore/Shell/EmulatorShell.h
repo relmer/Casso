@@ -30,6 +30,7 @@
 
 
 
+class Apple3Video;
 class ClipboardManager;
 struct DeskDrive;
 struct DriveAddress;
@@ -784,6 +785,9 @@ private:
     // (nullptr on ][/][+, where the bus serves it). Used by the clipboard text
     // scrape to read the main half.
     const Byte *  GetMainRamBuffer() const;
+
+    // The Apple ///'s display, or nullptr on an Apple II.
+    const Apple3Video *  GetApple3Video() const;
 
     // Base directory for user preferences. SettingsPanel.CommitApply
     // uses this as the fallback save path when the unified store is not

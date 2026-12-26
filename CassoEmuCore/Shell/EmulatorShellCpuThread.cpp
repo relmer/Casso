@@ -1166,7 +1166,7 @@ void EmulatorShell::ExecuteCpuSlices()
 
         // Feed the next paste character if available; the slice budget is
         // the guest-time currency the settle pacing is measured in.
-        if (!isBehindLive && m_clipboardManager->AdvanceTypingSteps (GetMainRamBuffer(), GetAuxRamBuffer(), sliceTarget) == ClipboardManager::TypingStepAction::ClearInstallTurbo)
+        if (!isBehindLive && m_clipboardManager->AdvanceTypingSteps (GetMainRamBuffer(), GetAuxRamBuffer(), sliceTarget, GetApple3Video()) == ClipboardManager::TypingStepAction::ClearInstallTurbo)
         {
             m_isInstallTurbo.store (false, std::memory_order_release);
         }

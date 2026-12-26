@@ -69,6 +69,7 @@
 #include "Core/MachineConfig.h"
 #include "Core/TextEncoding.h"
 #include "Machines/Apple2/Common/UthernetCard.h"
+#include "Machines/Apple3/Apple3System.h"
 #include "Core/JsonParser.h"
 #include "Machines/Apple2/Common/AppleTextMode.h"
 #include "Machines/Apple2/Common/Apple80ColTextMode.h"
@@ -1756,6 +1757,25 @@ const Byte * EmulatorShell::GetAuxRamBuffer() const
 const Byte * EmulatorShell::GetMainRamBuffer() const
 {
     return m_machineBuilder != nullptr ? m_machineBuilder->GetMainRamBuffer() : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::GetApple3Video
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const Apple3Video * EmulatorShell::GetApple3Video() const
+{
+    const Apple3System  * apple3 = m_machine.GetApple3();
+
+
+
+    return apple3 != nullptr ? &apple3->GetVideo() : nullptr;
 }
 
 

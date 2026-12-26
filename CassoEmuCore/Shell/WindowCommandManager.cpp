@@ -540,7 +540,7 @@ bool WindowCommandManager::OnEditCommand (int id)
         {
             // Main RAM comes in only where an MMU banks it: there the bus may
             // be serving aux at the text page.
-            m_shell.m_clipboardManager->CopyScreenText (m_shell.m_hwnd, m_shell.GetMainRamBuffer(), m_shell.GetAuxRamBuffer());
+            m_shell.m_clipboardManager->CopyScreenText (m_shell.m_hwnd, m_shell.GetMainRamBuffer(), m_shell.GetAuxRamBuffer(), m_shell.GetApple3Video());
             break;
         }
 

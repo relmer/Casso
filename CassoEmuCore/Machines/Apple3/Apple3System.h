@@ -100,6 +100,7 @@ public:
     Apple3TimeBase        & GetTimeBase       () { return m_timeBase; }
     Apple3CharacterSet    & GetCharacterSet   () { return m_characterSet; }
     Apple3Video           & GetVideo          () { return m_video; }
+    const Apple3Video     & GetVideo          () const { return m_video; }
     Apple3Keyboard        & GetKeyboard       () { return m_keyboard; }
     Apple3DiskController  & GetDiskController () { return m_disk; }
     Apple3AnalogInputs    & GetAnalogInputs   () { return m_analog; }
