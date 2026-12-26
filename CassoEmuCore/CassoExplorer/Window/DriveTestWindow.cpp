@@ -4,6 +4,7 @@
 #include "CassoExplorer/Model/DriveReportExport.h"
 #include "CassoExplorer/Model/TreeModel.h"
 #include "CassoExplorer/Window/ExplorerContext.h"
+#include "CassoLink/CassoLinkSession.h"
 #include "Core/TextEncoding.h"
 #include "Seams/IHostDialogs.h"
 #include "Seams/IMessageBoxes.h"
@@ -35,6 +36,7 @@ DriveTestWindow::DriveTestWindow (ExplorerContext & context, IFileSystem & fs, c
       m_testPage     (context, m_host),
       m_suitePage    (context, m_host),
       m_crossPage    (context, m_host),
+      m_readPage     (context, m_host),
       m_computerPage (m_host, m_services),
       m_drivePage    (m_host, m_services),
       m_runPage      (m_host, m_services),
@@ -176,6 +178,7 @@ void DriveTestWindow::OnCreate()
     m_testPage.Create();
     m_suitePage.Create();
     m_crossPage.Create();
+    m_readPage.Create();
     m_computerPage.Create();
     m_drivePage.Create();
     m_runPage.Create();
@@ -189,6 +192,16 @@ void DriveTestWindow::OnCreate()
     m_crossPage.SetOnRunEnded ([this] (const std::string & link, CrossCheckRun & run)
     {
         RecordCrossCheck (link, run);
+    });
+
+    m_readPage.SetOnRunEnded     ([this] (const std::string & link, ReadTestRun & run) { return RecordReadTest (link, run); });
+    m_readPage.SetGetOtherDrives ([this] (const std::string & driveId) { return ReadTestDrives::ListOthers (m_store.GetCatalog(), m_connections, driveId); });
+    m_readPage.SetOnVerify       ([this] (const std::string & driveId) { OpenTest (driveId, DriveAction::FormatAndVerify); });
+    m_readPage.SetOnReadOther    ([this] (const std::string & driveId)
+    {
+        SelectNode   (DriveTestTreeModel::MakeDriveNodeId (driveId));
+        OpenReadTest (driveId);
+        m_readPage.Start();
     });
 
     m_suitePage.SetOnRunEnded ([this] (const std::string & link, DriveSuiteRun & run)
@@ -382,6 +395,7 @@ void DriveTestWindow::Refresh()
     m_testPage.Refresh();
     m_suitePage.Refresh();
     m_crossPage.Refresh();
+    m_readPage.Refresh();
 
     if (!m_isClockOn && (m_suitePage.IsRunning() || m_crossPage.IsRunning() || m_testPage.IsTiming()) && GetHwnd() != nullptr)
     {
@@ -657,6 +671,7 @@ IDriveTestPane * DriveTestWindow::GetCurrentPane()
         case View::Test:      pane = &m_testPage;     break;
         case View::Suite:     pane = &m_suitePage;    break;
         case View::CrossCheck: pane = &m_crossPage;   break;
+        case View::ReadTest:  pane = &m_readPage;     break;
         case View::None:      break;
     }
 
@@ -678,6 +693,7 @@ void DriveTestWindow::HideAllPages()
     m_testPage.Hide();
     m_suitePage.Hide();
     m_crossPage.Hide();
+    m_readPage.Hide();
     m_computerPage.Hide();
     m_drivePage.Hide();
     m_runPage.Hide();
@@ -877,6 +893,19 @@ void DriveTestWindow::OpenTest (const std::string & driveId, DriveAction action)
         return;
     }
 
+    //  One test at a time runs on a link, and its page is the one on screen.
+    if ((action == DriveAction::ReadTest) ? m_testPage.IsRunning (link) : m_readPage.IsRunning())
+    {
+        ShowRunningTest (driveId);
+        return;
+    }
+
+    if (action == DriveAction::ReadTest)
+    {
+        OpenReadTest (driveId);
+        return;
+    }
+
     switch (action)
     {
         case DriveAction::Speed:            section = DriveTestPage::Section::Speed;   break;
@@ -958,6 +987,10 @@ DriveRunState DriveTestWindow::GetRunState (const std::string & driveId)
     {
         state = (driveId == m_suiteDriveId) ? DriveRunState::SuiteHere : DriveRunState::Busy;
     }
+    else if (m_readPage.IsRunning())
+    {
+        state = (driveId == m_readPage.GetDriveId()) ? DriveRunState::TestHere : DriveRunState::Busy;
+    }
     else if (found != m_testDrives.end() && m_testPage.IsRunning (link))
     {
         state = (found->second == driveId) ? DriveRunState::TestHere : DriveRunState::Busy;
@@ -995,6 +1028,11 @@ bool DriveTestWindow::ShowRunningTest (const std::string & driveId)
     if (state == DriveRunState::SuiteHere)
     {
         isShown = OpenSuite (driveId);
+    }
+    else if (state == DriveRunState::TestHere && m_readPage.IsRunning())
+    {
+        OpenReadTest (driveId);
+        isShown = true;
     }
     else if (state == DriveRunState::TestHere)
     {
@@ -1192,6 +1230,97 @@ void DriveTestWindow::StartCrossCheck (const std::string & computerId)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestWindow::OpenReadTest
+//
+//  The read test's page for a drive, or the page of the read test that runs on
+//  it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::OpenReadTest (const std::string & driveId)
+{
+    ReadTestDrives::DriveRef  drive;
+    CassoLinkSession        * session = nullptr;
+
+
+
+    if (!ReadTestDrives::TryFind (m_store.GetCatalog(), m_connections, driveId, drive))
+    {
+        return;
+    }
+
+    session = (m_context.app.links != nullptr) ? m_context.app.links->GetSession (drive.link) : nullptr;
+
+    if (session != nullptr)
+    {
+        drive.drive.controller = DriveTestPageModel::GetControllerType (session->GetClient(), drive.drive.slot);
+    }
+
+    HideAllPages();
+
+    m_view = View::ReadTest;
+
+    m_title->SetText    (drive.drive.label);
+    m_back->SetVisible  (true);
+    m_title->SetVisible (true);
+
+    m_readPage.Open (drive);
+
+    m_zone = Zone::Page;
+
+    SetZone (Zone::Page);
+    Layout (m_boundsPx, *GetScaler());
+    Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::RecordReadTest
+//
+//  A read test that ended is saved under its drive, and the tree lists it.
+//  Returns the saved run's id. A run that can't be saved is reported in a
+//  message box.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DriveTestWindow::RecordReadTest (const std::string & link, ReadTestRun & run)
+{
+    HRESULT        hr      = S_OK;
+    std::string    driveId;
+    DiagnosticRun  saved;
+
+
+
+    hr = run.BuildRun (m_services.getNow(), saved);
+    CHR (hr);
+
+    hr = m_recorder.RecordRun (link, run.GetDrive().number, saved, driveId);
+    CHR (hr);
+
+    RefreshTree (true);
+    m_drivePage.Refresh();
+    m_runPage.UpdateState();
+    Animate();
+
+Error:
+    if (FAILED (hr))
+    {
+        m_context.messageBoxes.Show (GetHwnd(), m_context.theme, L"The read test's results couldn't be saved.", L"Drive test", MB_OK | MB_ICONERROR, {}, -1);
+    }
+
+    return saved.id;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestWindow::RecordSuite
 //
 //  A suite that ended is saved as one run under its drive, the tree lists it,
@@ -1319,7 +1448,7 @@ void DriveTestWindow::GoBack()
 
 
 
-    if (m_view != View::Test && m_view != View::Suite && m_view != View::CrossCheck)
+    if (!HasBack())
     {
         return;
     }
@@ -1368,7 +1497,7 @@ void DriveTestWindow::SetZone (Zone zone)
     m_tree->SetFocused (zone == Zone::Tree);
     m_tree->SetFocusCueVisible (true);
 
-    m_back->SetFocused (zone == Zone::Back && (m_view == View::Test || m_view == View::Suite || m_view == View::CrossCheck));
+    m_back->SetFocused (zone == Zone::Back && HasBack());
     m_back->SetFocusCueVisible (true);
 
     m_export->SetFocused (zone == Zone::Export && m_export->IsEnabled());
@@ -1469,6 +1598,7 @@ void DriveTestWindow::Layout (const RECT & boundsPx, const DxuiDpiScaler & scale
     m_testPage.Layout (below);
     m_suitePage.Layout (below);
     m_crossPage.Layout (below);
+    m_readPage.Layout (below);
 }
 
 
@@ -1525,7 +1655,7 @@ bool DriveTestWindow::HandleTab (const DxuiKeyEvent & ev)
 
 
 
-    parts.hasBack   = m_view == View::Test || m_view == View::Suite || m_view == View::CrossCheck;
+    parts.hasBack   = HasBack();
     parts.hasExport = m_export->IsEnabled();
     parts.page      = GetCurrentPane();
 
@@ -1617,7 +1747,7 @@ bool DriveTestWindow::OnKey (const DxuiKeyEvent & ev)
         return true;
     }
 
-    if (isDown && ev.vk == VK_LEFT && ev.alt && (m_view == View::Test || m_view == View::Suite || m_view == View::CrossCheck))
+    if (isDown && ev.vk == VK_LEFT && ev.alt && HasBack())
     {
         GoBack();
         return true;

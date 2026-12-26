@@ -75,7 +75,7 @@ std::wstring ReadTestVerdict::GetDetail (const ReadTestData & data)
 
     if (counts.unreadable > 0 && counts.weak > 0)
     {
-        text = std::format (L"{} unreadable and {} weak.", GetCount (counts.unreadable, L"sector is", L"sectors are"), counts.weak);
+        text = std::format (L"{} unreadable and {} {} weak.", GetCount (counts.unreadable, L"sector is", L"sectors are"), counts.weak, counts.weak == 1 ? L"is" : L"are");
     }
     else if (counts.unreadable > 0)
     {
@@ -190,6 +190,7 @@ std::vector<ReadTestVerdict::Row> ReadTestVerdict::GetRows (const ReadTestData &
     if (found.IsOnlyFreeSpace())
     {
         rows.push_back ({ L"Files affected", L"None, all in free space" });
+        return rows;
     }
 
     for (const AffectedFile & file : found.files)
@@ -202,7 +203,8 @@ std::vector<ReadTestVerdict::Row> ReadTestVerdict::GetRows (const ReadTestData &
         rows.push_back ({ TextEncoding::Utf8ToWide (file.name), value, (int) (place - data.owners.files.begin()) });
     }
 
-    for (const auto & [name, errors] : { std::pair (L"Catalog", found.catalogErrors), std::pair (L"Free-space map", found.freeMapErrors), std::pair (L"Boot area", found.bootErrors) })
+    for (const auto & [name, errors] : { std::pair (L"Catalog", found.catalogErrors), std::pair (L"Free-space map", found.freeMapErrors), std::pair (L"Boot area", found.bootErrors),
+                                          std::pair (L"Free space", found.freeErrors) })
     {
         if (errors > 0)
         {

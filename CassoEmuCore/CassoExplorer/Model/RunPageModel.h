@@ -6,6 +6,7 @@
 #include "CassoExplorer/Model/DriveTestPageModel.h"
 #include "CassoExplorer/Model/DriveTestTreeModel.h"
 #include "CassoLink/Diagnostics/DriveSpeedTest.h"
+#include "CassoLink/Diagnostics/ReadTestData.h"
 #include "CassoLink/Diagnostics/StepperTest.h"
 #include "CassoLink/Diagnostics/TrackVerifyTest.h"
 
@@ -27,6 +28,7 @@ enum class RunSectionKind : Byte
     Stepper,
     Alignment,
     CrossCheck,
+    ReadTest,
     Other
 };
 
@@ -47,7 +49,7 @@ enum class RunSectionKind : Byte
 //  findings. The alignment section has the reads, and a line for each
 //  finding with its level. The cross-check section has the outcome in its
 //  summary, the speeds in rpmText, and the findings of each read in
-//  failuresText. A section has a health when the test judges one. outcomeText is empty for a
+//  failuresText. The read test section has the test's data. A section has a health when the test judges one. outcomeText is empty for a
 //  test that completed, and otherwise is the way it ended.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -77,6 +79,7 @@ struct RunSection
 
     AlignmentRun                        alignment;
     DriveTestPageModel::AlignmentLines  alignmentLines;
+    ReadTestData                        readTest;
 };
 
 
@@ -125,6 +128,7 @@ private:
     static void  FillStepper   (const DiagnosticReport & report, RunSection & section);
     static void  FillAlignment (const DiagnosticReport & report, RunSection & section);
     static void  FillCrossCheck(const DiagnosticReport & report, RunSection & section);
+    static void  FillReadTest  (const DiagnosticReport & report, RunSection & section);
     static void  FillOutcome   (const DiagnosticReport & report, RunSection & section);
     static void  FillSuiteText (const wchar_t * heading, const DiagnosticReport & report, RunSection & section);
 

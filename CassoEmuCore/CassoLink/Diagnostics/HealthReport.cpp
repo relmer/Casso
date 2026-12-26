@@ -6,6 +6,7 @@
 #include "CassoLink/Diagnostics/CrossCheck.h"
 #include "CassoLink/Diagnostics/DiskDiagnosisText.h"
 #include "CassoLink/Diagnostics/DriveAssignment.h"
+#include "CassoLink/Diagnostics/ReadTestVerdict.h"
 #include "CassoLink/Diagnostics/StepperTest.h"
 #include "CassoLink/Diagnostics/TrackCaptureTest.h"
 #include "Core/TextEncoding.h"
@@ -90,12 +91,13 @@ std::string HealthReport::Build (
     Latest                 stepper = FindLatest (StepperTest::kTestId,      runs, diagnosis);
     Latest                 align   = FindLatest (AlignmentTest::kTestId,    runs, diagnosis);
     Latest                 cross   = FindLatest (CrossCheck::kTestId,       runs, diagnosis);
+    Latest                 read    = FindLatest (ReadTestData::kTestId,     runs, diagnosis);
     DriveHealth            health  = DriveTestTreeModel::GetDriveHealth (drive, runs, diagnosis);
     std::set<std::string>  listed;
 
 
 
-    for (const Latest & latest : { speed, verify, capture, stepper, align, cross })
+    for (const Latest & latest : { speed, verify, capture, stepper, align, cross, read })
     {
         if (latest.run != nullptr)
         {
@@ -119,6 +121,7 @@ std::string HealthReport::Build (
         AppendStepper (out, stepper);
         AppendAlignment (out, align);
         AppendCrossCheck (out, cross);
+        AppendReadTest (out, read, runs);
         AppendCapture (out, capture);
     }
 
@@ -1233,6 +1236,87 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  HealthReport::AppendReadTest
+//
+//  No section for a drive that has no read test. A disk that had errors and
+//  later passed a format and verify on this drive has a line for it, since the
+//  errors were then the recording's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HealthReport::AppendReadTest (std::string & out, const Latest & latest, const std::vector<DiagnosticRun> & runs)
+{
+    HRESULT       hr     = S_OK;
+    ReadTestData  data;
+    bool          hasRun = latest.run != nullptr;
+
+
+
+    BAIL_OUT_IF (!hasRun, S_OK);
+
+    AppendSectionHead (out, "Read test", latest, DriveTestTreeModel::GetReportHealth (*latest.report));
+
+    hr = ReadTestData::Decode (latest.report->results, data);
+    CHRF (hr, out += "<p class=\"note\">The results of this run could not be read.</p>\n");
+
+    out += "<p>" + EscapeHtml (Utf8Of (ReadTestVerdict::GetHeading (data) + L". " + ReadTestVerdict::GetDetail (data))) + "</p>\n<ul>\n";
+
+    for (const ReadTestVerdict::Row & row : ReadTestVerdict::GetRows (data))
+    {
+        if (data.GetCounts().HasError())
+        {
+            out += "<li>" + EscapeHtml (Utf8Of (row.name + L": " + row.value)) + "</li>\n";
+        }
+    }
+
+    out += "</ul>\n";
+
+    if (data.GetCounts().HasError() && HasLaterVerifyPass (*latest.run, runs))
+    {
+        out += "<p>The disk later passed format and verify, so the recording was weak and the surface is good.</p>\n";
+    }
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HealthReport::HasLaterVerifyPass
+//
+//  Whether the disk of a run, by its ID, passed a format and verify after it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool HealthReport::HasLaterVerifyPass (const DiagnosticRun & run, const std::vector<DiagnosticRun> & runs)
+{
+    bool  hasPass = false;
+
+
+
+    for (const DiagnosticRun & each : runs)
+    {
+        bool  isLater = !run.diskId.empty() && each.diskId == run.diskId && each.timestamp > run.timestamp;
+
+        for (const DiagnosticReport & report : each.reports)
+        {
+            hasPass = hasPass || (isLater && report.testId == TrackVerifyTest::kTestId && DriveTestTreeModel::GetReportHealth (report) == DriveHealth::Good);
+        }
+    }
+
+    return hasPass;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  HealthReport::AppendRecent
 //
 //  The runs that are not a test's latest, newest first, up to kMaxRecentRuns.
@@ -1378,6 +1462,7 @@ std::string HealthReport::MakeRunKindText (const DiagnosticRun & run)
             case StepperTest::kTestId:      text = "Stepper test";       break;
             case AlignmentTest::kTestId:    text = "Alignment test";     break;
             case CrossCheck::kTestId:       text = "Cross-check";        break;
+            case ReadTestData::kTestId:     text = "Read test";          break;
             default:                        break;
         }
     }

@@ -66,7 +66,7 @@ public:
 
 
         Assert::AreEqual<std::wstring> (L"Tracks 28 to 30 don't read fully", ReadTestVerdict::GetHeading (data));
-        Assert::IsTrue (ReadTestVerdict::GetDetail (data).starts_with (L"3 sectors are unreadable and 1 weak."));
+        Assert::IsTrue (ReadTestVerdict::GetDetail (data).starts_with (L"3 sectors are unreadable and 1 is weak."));
         Assert::IsFalse (ReadTestVerdict::GetNextStep (data).empty());
         Assert::AreEqual<std::wstring> (L"Track 7 doesn't read fully", ReadTestVerdict::GetHeading (MakeData ({ { 7, 0 } })));
     }
@@ -84,6 +84,29 @@ public:
 
 
     //  The errors have no cause in any text.
+    TEST_METHOD (GetRows_ErrorsInAFileAndInFreeSpace_ListsBoth)
+    {
+        ReadTestData  data = MakeData ({ { 28, 1 }, { 29, 4 }, { 30, 9 } });
+
+
+
+        data.owners.isKnown = true;
+        data.owners.files   = { "HELLO" };
+        data.owners.owners.fill (SectorOwners::kFree);
+        Assert::AreEqual<std::wstring> (L"None, all in free space", ReadTestVerdict::GetRows (data)[0].value);
+
+        data.owners.owners[ReadTestData::GetIndex (28, 1)] = 0;
+
+        auto  rows = ReadTestVerdict::GetRows (data);
+
+        Assert::AreEqual<size_t> (2, rows.size());
+        Assert::AreEqual<std::wstring> (L"HELLO",                 rows[0].name);
+        Assert::AreEqual<std::wstring> (L"1 unreadable",          rows[0].value);
+        Assert::AreEqual<std::wstring> (L"Free space",            rows[1].name);
+        Assert::AreEqual<std::wstring> (L"2 sectors with errors", rows[1].value);
+    }
+
+
     TEST_METHOD (Text_HasNoClaimOfDamage)
     {
         for (const ReadTestData & data : { MakeData ({ { 28, 1 }, { 29, 4 } }), MakeData ({}, { { 3, 3 } }), MakeData() })

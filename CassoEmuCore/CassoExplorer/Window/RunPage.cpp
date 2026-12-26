@@ -71,6 +71,7 @@ void RunPage::CreateControls()
 
     m_sections.clear();
 
+    m_readTest = nullptr;
     m_missing  = nullptr;
     m_diskView = DiskView();
     m_disk     = RunDiskModel();
@@ -401,6 +402,10 @@ void RunPage::CreateSection (const RunSection & section)
             CreateCrossCheck (section, view);
             break;
 
+        case RunSectionKind::ReadTest:
+            CreateReadTest (section, view);
+            break;
+
         default:
             view.summary = section.summaryText.empty() ? nullptr : CreateLabel (section.summaryText);
             break;
@@ -600,6 +605,61 @@ void RunPage::CreateCrossCheck (const RunSection & section, SectionView & view)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  RunPage::CreateReadTest
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RunPage::CreateReadTest (const RunSection & section, SectionView & view)
+{
+    const Drive                        * drive = m_services.store->FindDrive (m_driveId);
+    std::optional<ReadTestView::Side>    first;
+    HRESULT                              hr    = S_OK;
+
+
+
+    for (const auto & [driveId, runs] : m_services.getRuns())
+    {
+        for (const DiagnosticRun & run : runs)
+        {
+            bool          isIt = !run.id.empty() && run.id == section.readTest.comparedRunId && !run.reports.empty();
+            ReadTestData  data;
+
+            hr = isIt ? ReadTestData::Decode (run.reports.front().results, data) : E_FAIL;
+
+            if (SUCCEEDED (hr))
+            {
+                first = ReadTestView::Side { data, TextEncoding::Utf8ToWide (section.readTest.comparedLabel) };
+            }
+        }
+    }
+
+    m_readTest = std::make_unique<ReadTestView> (m_host, [this] (const DxuiLabel & label, int widthPx) { return GetTextHeightPx (label, widthPx); });
+
+    if (first.has_value())
+    {
+        m_readTest->CreateComparison (*m_panel, *first, ReadTestView::Side { section.readTest, drive != nullptr ? TextEncoding::Utf8ToWide (drive->label) : std::wstring (L"Unknown drive") });
+    }
+    else
+    {
+        m_readTest->CreateResult (*m_panel, section.readTest);
+    }
+
+    for (IDxuiControl * stop : m_readTest->GetStops())
+    {
+        AddStop (*stop);
+    }
+
+    AddStop (*m_readTest->GetGridButton());
+
+    view.readTest = m_readTest.get();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RunPage::PlaceControls
 //
 //  The header, then each section under the last. Nothing is placed until the
@@ -763,6 +823,16 @@ int RunPage::PlaceSection (const SectionView & view, int left, int right, int to
 
         m_panel->PlaceChild (*view.outcome, RECT { left, top, right, top + textH });
         top += textH + gap;
+    }
+
+    if (view.readTest != nullptr)
+    {
+        ReadTestView::Placed  placed = view.readTest->Place (*m_panel, left, right, top);
+
+        rowH = ToPx (kRowHeightDip);
+        m_panel->PlaceChild (*view.readTest->GetGridButton(), RECT { placed.columnLeft, placed.columnBottom + gap,
+                                                                     placed.columnLeft + ToPx (ReadTestView::kButtonWidDip), placed.columnBottom + gap + rowH });
+        top = (std::max) (placed.bottom, placed.columnBottom + gap + rowH);
     }
 
     if (view.rpm != nullptr)

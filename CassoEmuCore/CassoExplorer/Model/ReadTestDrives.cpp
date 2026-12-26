@@ -1,0 +1,84 @@
+#include "Pch.h"
+
+#include "CassoExplorer/Model/ReadTestDrives.h"
+
+#include "CassoExplorer/Model/DrivePageModel.h"
+#include "CassoExplorer/Model/DriveTestConnections.h"
+#include "CassoLink/Diagnostics/DiagnosticCatalogModel.h"
+#include "Core/TextEncoding.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadTestDrives::TryFind
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ReadTestDrives::TryFind (const DiagnosticCatalogData & catalog, const DriveTestConnections & connections, const std::string & driveId, DriveRef & outDrive)
+{
+    bool  isFound = false;
+
+
+
+    for (const Drive & drive : catalog.drives)
+    {
+        std::string  link = drive.id == driveId ? connections.FindLinkOfComputer (drive.computerId) : std::string();
+
+        if (!link.empty() && drive.isDetected && DrivePageModel::IsTestable (drive.kind))
+        {
+            outDrive.id           = drive.id;
+            outDrive.link         = link;
+            outDrive.drive.number = DriveTestConnections::GetDriveNumber (drive.position);
+            outDrive.drive.slot   = (Byte) drive.position.slot;
+            outDrive.drive.label  = TextEncoding::Utf8ToWide (drive.label);
+
+            isFound = true;
+        }
+    }
+
+    return isFound;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadTestDrives::ListOthers
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<ReadTestDrives::DriveRef> ReadTestDrives::ListOthers (const DiagnosticCatalogData & catalog, const DriveTestConnections & connections, const std::string & driveId)
+{
+    std::vector<DriveRef>  others;
+    DriveRef               self;
+    DriveRef               other;
+
+
+
+    if (!TryFind (catalog, connections, driveId, self))
+    {
+        return others;
+    }
+
+    for (const Drive & drive : catalog.drives)
+    {
+        if (drive.id != driveId && TryFind (catalog, connections, drive.id, other))
+        {
+            others.push_back (other);
+        }
+    }
+
+    std::stable_partition (others.begin(), others.end(), [&self] (const DriveRef & each) { return each.link == self.link; });
+
+    return others;
+}
+
+
+
+
+

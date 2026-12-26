@@ -8,6 +8,7 @@
 #include "CassoLink/Diagnostics/DriveSpeedTest.h"
 #include "CassoLink/Diagnostics/DriveSuite.h"
 #include "CassoLink/Diagnostics/QuarterTrackScan.h"
+#include "CassoLink/Diagnostics/ReadTestData.h"
 #include "CassoLink/Diagnostics/StepperTest.h"
 #include "CassoLink/Diagnostics/TrackCaptureTest.h"
 #include "CassoLink/Diagnostics/TrackVerifyTest.h"
@@ -448,6 +449,7 @@ std::wstring DriveTestTreeModel::GetTestName (Byte testId)
         case StepperTest::kTestId:      name = L"stepper test";        break;
         case AlignmentTest::kTestId:    name = L"alignment test";      break;
         case CrossCheck::kTestId:       name = L"cross-check";         break;
+        case ReadTestData::kTestId:     name = L"read test";           break;
         default:                        break;
     }
 
@@ -682,7 +684,7 @@ DriveRunSummary DriveTestTreeModel::GetRunSummary (const DiagnosticRun & run)
 //  DriveTestTreeModel::GetReportHealth
 //
 //  A speed report with no readings, and a verify with no sector tested, have
-//  no result to judge.
+//  no result to judge. A read test's health is the disk's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -698,6 +700,8 @@ DriveHealth DriveTestTreeModel::GetReportHealth (const DiagnosticReport & report
     CrossCheckData             crossData;
     CrossCheckResult           crossResult;
     CrossCheckSide             crossSide   = CrossCheckSide::A;
+    ReadTestData               readData;
+    ReadCounts                 readCounts;
     double                     sum         = 0.0;
     DriveSuiteStepState        speed       = DriveSuiteStepState::Failed;
     int                        failing     = 0;
@@ -760,6 +764,14 @@ DriveHealth DriveTestTreeModel::GetReportHealth (const DiagnosticReport & report
         CrossCheck::Evaluate (crossData, crossResult);
 
         health = (crossResult.outcome == CrossCheckOutcome::Incomplete) ? DriveHealth::Untested : GetLevelHealth (crossResult.level);
+    }
+    else if (report.testId == ReadTestData::kTestId)
+    {
+        hr = ReadTestData::Decode (report.results, readData);
+        CHR (hr);
+
+        readCounts = readData.GetCounts();
+        health     = readCounts.unreadable > 0 ? DriveHealth::Bad : readCounts.weak > 0 ? DriveHealth::Warning : DriveHealth::Good;
     }
 
 Error:

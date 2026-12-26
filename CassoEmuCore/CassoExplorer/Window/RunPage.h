@@ -6,6 +6,7 @@
 #include "CassoExplorer/Model/RunPageModel.h"
 #include "CassoExplorer/Window/DriveTestFormPane.h"
 #include "CassoExplorer/Window/DriveTestServices.h"
+#include "CassoExplorer/Window/ReadTestView.h"
 
 class DriveAlignmentChart;
 class DriveSpeedGauge;
@@ -31,8 +32,9 @@ class DriveSpeedChart;
 //  speed's average, gauge, and chart of readings with the lowest, highest,
 //  and mean; the verify's grid of sectors with the sectors passed and the
 //  failures; the capture's summary; the alignment test's charts of the reads,
-//  with a line for each finding; and the cross-check's outcome, speeds, and
-//  findings. A section has a dot in the health's
+//  with a line for each finding; the cross-check's outcome, speeds, and
+//  findings; and the read test's picture of the disk, verdict, and files, with
+//  the test it was compared with while that run is saved. A section has a dot in the health's
 //  color. A run that is no longer saved has a note in place of the sections.
 //
 //  The link, the disk's controls, and each map and chart are Tab stops. Enter
@@ -94,6 +96,7 @@ private:
         DxuiLabel        * failures    = nullptr;
 
         DriveAlignmentChart   * alignment = nullptr;
+        ReadTestView          * readTest  = nullptr;
         AlignDots               lineDots  = {};
         AlignLabels             lineWords = {};
         AlignLabels             lineTexts = {};
@@ -126,16 +129,18 @@ private:
     void  CreateStepper    (const RunSection & section, SectionView & view);
     void  CreateAlignment  (const RunSection & section, SectionView & view);
     void  CreateCrossCheck (const RunSection & section, SectionView & view);
+    void  CreateReadTest   (const RunSection & section, SectionView & view);
     int   PlaceSection     (const SectionView & view, int left, int right, int top);
     void  ScrollBy         (int deltaPx);
     void  GoToDrive        ();
 
-    DriveTestServices        & m_services;
-    RunPageModel               m_model;
-    RunDiskModel               m_disk;
-    DiskView                   m_diskView;
-    std::string                m_driveId;
-    std::string                m_runId;
-    std::vector<SectionView>   m_sections;
-    DxuiLabel                * m_missing = nullptr;
+    DriveTestServices              & m_services;
+    RunPageModel                     m_model;
+    RunDiskModel                     m_disk;
+    DiskView                         m_diskView;
+    std::string                      m_driveId;
+    std::string                      m_runId;
+    std::vector<SectionView>         m_sections;
+    std::unique_ptr<ReadTestView>    m_readTest;
+    DxuiLabel                      * m_missing  = nullptr;
 };

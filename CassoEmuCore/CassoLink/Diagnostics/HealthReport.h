@@ -115,6 +115,8 @@ private:
     static void  AppendStepper      (std::string & out, const Latest & latest);
     static void  AppendAlignment    (std::string & out, const Latest & latest);
     static void  AppendCrossCheck   (std::string & out, const Latest & latest);
+    static void  AppendReadTest     (std::string & out, const Latest & latest, const std::vector<DiagnosticRun> & runs);
+    static bool  HasLaterVerifyPass (const DiagnosticRun & run, const std::vector<DiagnosticRun> & runs);
     static void  AppendVerification (std::string & out, const std::vector<DiagnosticRun> & runs, const DiskDiagnosis & diagnosis);
 
     static void  AppendDisks    (std::string & out, const DiagnosticCatalogData & catalog, const Drive & drive, const std::vector<DiagnosticRun> & runs, const DiskDiagnosis & diagnosis);

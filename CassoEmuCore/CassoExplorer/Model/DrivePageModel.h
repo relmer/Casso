@@ -44,7 +44,8 @@ enum class DriveAction : Byte
     FormatAndVerify,
     CaptureTrack,
     Stepper,
-    Alignment
+    Alignment,
+    ReadTest
 };
 
 

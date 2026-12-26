@@ -15,6 +15,7 @@
 #include "CassoExplorer/Window/DriveTestTreeEditor.h"
 #include "CassoExplorer/Window/DriveTestWalk.h"
 #include "CassoExplorer/Window/IDriveTestHost.h"
+#include "CassoExplorer/Window/ReadTestPage.h"
 #include "CassoExplorer/Window/RunPage.h"
 #include "CassoLink/Diagnostics/DiagnosticStore.h"
 
@@ -122,7 +123,7 @@ private:
     static constexpr WPARAM    kExportKey    = 'E';
 
     using       Zone = DriveTestZone;
-    enum class  View { None, Computer, Drive, Run, Test, Suite, CrossCheck };
+    enum class  View { None, Computer, Drive, Run, Test, Suite, CrossCheck, ReadTest };
 
     void                   Animate        ();
     static void  CALLBACK  OnTickTimer    (HWND hwnd, UINT message, UINT_PTR timerId, DWORD nowMs);
@@ -142,8 +143,10 @@ private:
     void  RunQueuedDrive   ();
     void  StartCrossCheck  (const std::string & computerId);
     void  RecordCrossCheck (const std::string & link, CrossCheckRun & run);
+    void  OpenReadTest     (const std::string & driveId);
     void  RecordSuite      (const std::string & link, DriveSuiteRun & run);
     void  GoBack           ();
+    bool  HasBack          () const { return m_view == View::Test || m_view == View::Suite || m_view == View::CrossCheck || m_view == View::ReadTest; }
     void  SetZone          (Zone zone);
     void  EnterPage        (bool forward);
     void  ApplyPending     ();
@@ -157,7 +160,8 @@ private:
     bool  HandleTab        (const DxuiKeyEvent & ev);
     bool  HandleTreeKey    (const DxuiKeyEvent & ev);
 
-    DriveRunState  GetRunState (const std::string & driveId);
+    std::string    RecordReadTest (const std::string & link, ReadTestRun & run);
+    DriveRunState  GetRunState    (const std::string & driveId);
 
     static void CALLBACK  OnClockTimer (HWND hwnd, UINT, UINT_PTR timerId, DWORD);
 
@@ -191,6 +195,7 @@ private:
     DriveTestPage          m_testPage;
     DriveSuitePage         m_suitePage;
     CrossCheckPage         m_crossPage;
+    ReadTestPage           m_readPage;
     DriveSuiteQueue        m_queue;
     ComputerPage           m_computerPage;
     DrivePage              m_drivePage;

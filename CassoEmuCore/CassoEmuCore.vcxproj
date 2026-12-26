@@ -658,6 +658,8 @@
     <ClCompile Include="CassoExplorer\Model\DriveRunRecorder.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveSuiteRun.cpp" />
     <ClCompile Include="CassoExplorer\Model\CrossCheckRun.cpp" />
+    <ClCompile Include="CassoExplorer\Model\ReadTestRun.cpp" />
+    <ClCompile Include="CassoExplorer\Model\ReadTestDrives.cpp" />
     <ClCompile Include="CassoExplorer\Model\CrossCheckSteps.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveVerification.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveSuiteSteps.cpp" />
@@ -675,6 +677,11 @@
     <ClCompile Include="CassoExplorer\Window\DriveCellTips.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveTipCharts.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveStepperMap.cpp" />
+    <ClCompile Include="CassoExplorer\Window\DiskPicture.cpp" />
+    <ClCompile Include="CassoExplorer\Window\DiskPictureLegend.cpp" />
+    <ClCompile Include="CassoExplorer\Window\ReadTestView.cpp" />
+    <ClCompile Include="CassoExplorer\Window\ReadTestPage.cpp" />
+    <ClCompile Include="CassoExplorer\Window\DiskFileList.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveAlignmentChart.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveVerifyGrid.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveTestPageModel.cpp" />
@@ -2164,6 +2171,8 @@
     <ClInclude Include="CassoExplorer\Model\DriveRunRecorder.h" />
     <ClInclude Include="CassoExplorer\Model\DriveSuiteRun.h" />
     <ClInclude Include="CassoExplorer\Model\CrossCheckRun.h" />
+    <ClInclude Include="CassoExplorer\Model\ReadTestRun.h" />
+    <ClInclude Include="CassoExplorer\Model\ReadTestDrives.h" />
     <ClInclude Include="CassoExplorer\Model\CrossCheckSteps.h" />
     <ClInclude Include="CassoExplorer\Model\DriveVerification.h" />
     <ClInclude Include="CassoExplorer\Model\DriveSuiteSteps.h" />
@@ -2184,6 +2193,11 @@
     <ClInclude Include="CassoExplorer\Window\DriveCellTips.h" />
     <ClInclude Include="CassoExplorer\Window\DriveTipCharts.h" />
     <ClInclude Include="CassoExplorer\Window\DriveStepperMap.h" />
+    <ClInclude Include="CassoExplorer\Window\DiskPicture.h" />
+    <ClInclude Include="CassoExplorer\Window\DiskPictureLegend.h" />
+    <ClInclude Include="CassoExplorer\Window\ReadTestView.h" />
+    <ClInclude Include="CassoExplorer\Window\ReadTestPage.h" />
+    <ClInclude Include="CassoExplorer\Window\DiskFileList.h" />
     <ClInclude Include="CassoExplorer\Window\DriveAlignmentChart.h" />
     <ClInclude Include="CassoExplorer\Window\DriveVerifyGrid.h" />
     <ClInclude Include="CassoExplorer\Model\DriveTestPageModel.h" />

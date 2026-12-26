@@ -1,0 +1,239 @@
+#pragma once
+
+#include "Pch.h"
+
+#include "CassoExplorer/Window/DriveCellTips.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskPictureMark
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class DiskPictureMark : Byte
+{
+    Empty,
+    Good,
+    Weak,
+    Bad
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskPictureCell
+//
+//  One sector: its mark, whether it was read just now, whether it is being read
+//  again, whether it is one of the highlighted sectors, and whether it is
+//  outlined because another picture has the same mark there.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct DiskPictureCell
+{
+    DiskPictureMark  mark          = DiskPictureMark::Empty;
+    bool             isFresh       = false;
+    bool             isRetried     = false;
+    bool             isHighlighted = false;
+    bool             isCommon      = false;
+
+    bool  operator== (const DiskPictureCell &) const = default;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskPictureArea
+//
+//  A part of the disk with a dashed outline and a label: its tracks, and the
+//  part of a turn from startTurn, clockwise.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct DiskPictureArea
+{
+    int           firstTrack = 0;
+    int           lastTrack  = 0;
+    double        startTurn  = 0.0;
+    double        sweep      = 0.0;
+    std::wstring  label;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskPicturePalette
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct DiskPicturePalette
+{
+    uint32_t  good      = 0;
+    uint32_t  fresh     = 0;
+    uint32_t  weak      = 0;
+    uint32_t  bad       = 0;
+    uint32_t  highlight = 0;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskPicture
+//
+//  A disk seen from above: a ring for each track, track 0 at the edge, and a
+//  cell for each sector, at its angle on the disk. Turns are clockwise from the
+//  top. A weak sector has a dot and a bad one an X, so color isn't the only
+//  sign of either. The head is at the bottom, on an arm from the edge.
+//
+//  With SetGridShown the same cells are a flat map, with a column for each
+//  track and a row for each sector.
+//
+//  Each cell has a tooltip, and the arrow keys, Home, and End select a cell
+//  when the control has the keyboard: Left and Right change the track, and Up
+//  and Down the sector.
+//
+//  A sector that is no longer fresh fades to the color of its mark, and the
+//  head slides to its track. With Windows animations off both change at once.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class DiskPicture : public IDxuiControl, public IDriveTipCells
+{
+public:
+    static constexpr int      kTrackCount       = 35;
+    static constexpr int      kSectorsPerTrack  = 16;
+    static constexpr size_t   kCellCount        = (size_t) kTrackCount * kSectorsPerTrack;
+    static constexpr int      kNoTrack          = -1;
+    static constexpr int      kFadeMs           = 400;
+    static constexpr int      kHeadMs           = 120;
+
+    using CellList  = std::array<DiskPictureCell, kCellCount>;
+    using TurnList  = std::array<double, kTrackCount>;
+    using TextFn    = std::function<std::wstring (int track, int sector)>;
+    using PaletteFn = std::function<DiskPicturePalette (const IDxuiTheme & theme)>;
+    using NowFn     = std::function<int64_t()>;
+
+    DiskPicture();
+
+    void  SetCells      (const CellList & cells);
+    void  SetTurns      (const TurnList & turns) { m_turns = turns; }
+    void  SetAreas      (const std::vector<DiskPictureArea> & areas) { m_areas = areas; }
+
+    //  The track the head is on, or kNoTrack for no head.
+    void  SetHead       (int track);
+    void  SetGridShown  (bool isShown);
+    void  SetText       (TextFn fn)    { m_getText    = std::move (fn); }
+    void  SetPalette    (PaletteFn fn) { m_getPalette = std::move (fn); }
+
+    //  The clock and the animation setting, for the tests.
+    void  SetNow        (NowFn fn)     { m_now = std::move (fn); }
+    void  SetAnimated   (bool isAnimated) { m_isAnimated = isAnimated; }
+
+    bool                                  IsGridShown () const { return m_isGrid; }
+    const CellList                      & GetCells    () const { return m_cells; }
+    const std::vector<DiskPictureArea>  & GetAreas    () const { return m_areas; }
+    DriveCellTips                       & GetTips     ()       { return m_tips; }
+
+    //  The center of a cell, in pixels.
+    POINT  GetCellCenter (int track, int sector) const;
+
+    //  The sign of a weak or a bad cell, drawn up to `size` from the point.
+    static void  PaintMark (IDxuiPainter & painter, DiskPictureMark mark, float x, float y, float size, float linePx);
+
+    void  Layout         (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
+    void  Paint          (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
+    bool  OnMouse        (const DxuiMouseEvent & ev) override { m_tips.HandleMouse (ev); return false; }
+    bool  OnKey          (const DxuiKeyEvent & ev) override   { return m_tips.HandleKey (ev); }
+    void  OnFocusChanged (bool isFocused) override            { m_tips.HandleFocus (isFocused); }
+
+    std::wstring  GetAccessibleName () const override { return m_tips.GetSelectedText(); }
+
+    int           GetTipCols     () const override { return kTrackCount; }
+    int           GetTipRows     () const override { return kSectorsPerTrack; }
+    RECT          GetTipRect     (int col, int row) const override;
+    std::wstring  GetTipText     (int col, int row) const override;
+    bool          TryFindTipCell (POINT point, int & outCol, int & outRow) const override;
+
+private:
+    //  Shares of the disk's radius.
+    static constexpr float    kEdgeShare        = 0.987f;
+    static constexpr float    kOuterShare       = 0.953f;
+    static constexpr float    kPitchShare       = 0.0187f;
+    static constexpr float    kThickShare       = 0.0153f;
+    static constexpr float    kHubShare         = 0.193f;
+    static constexpr float    kMarkShare        = 0.0085f;
+
+    static constexpr double   kTwoPi            = 6.283185307179586;
+    static constexpr double   kCellGapTurn      = 0.0028;
+    static constexpr double   kMaxArcTurn       = 0.24;
+    static constexpr double   kHeadTurn         = 0.5;
+    static constexpr double   kAreaMarginTurn   = 0.01;
+    static constexpr float    kEyePx            = 1.0e6f;
+    static constexpr float    kDashDip          = 5.0f;
+    static constexpr float    kAreaLineDip      = 1.5f;
+    static constexpr float    kCommonLineDip    = 1.0f;
+    static constexpr float    kMarkLineDip      = 1.0f;
+    static constexpr float    kLabelFontDip     = 12.0f;
+    static constexpr float    kLabelPadDip      = 6.0f;
+    static constexpr float    kLabelHeightDip   = 20.0f;
+    static constexpr float    kLabelRadiusDip   = 4.0f;
+    static constexpr float    kArmWidthDip      = 4.0f;
+    static constexpr float    kHeadWidthDip     = 16.0f;
+    static constexpr float    kHeadHeightDip    = 10.0f;
+    static constexpr float    kGridLabelDip     = 20.0f;
+    static constexpr float    kGridTopDip       = 16.0f;
+    static constexpr float    kGridFontDip      = 11.0f;
+    static constexpr float    kGridGapDip       = 1.0f;
+    static constexpr float    kGridRadiusDip    = 2.0f;
+    static constexpr int      kGridLabelEvery   = 5;
+    static constexpr uint32_t kDarkArgb         = 0xFF10151B;
+    static constexpr uint32_t kLightArgb        = 0xFFFFFFFF;
+
+    int64_t   GetNow        () const { return m_now ? m_now() : (int64_t) GetTickCount64(); }
+    float     GetRadius     () const;
+    float     GetTrackOuter (float track) const;
+    double    GetCellTurn   (int track, int sector) const;
+    uint32_t  GetCellColor  (size_t at, const DiskPicturePalette & palette, const IDxuiTheme & theme, int64_t now) const;
+    float     GetHeadTrack  (int64_t now) const;
+    void      GetPoint      (float radius, double turn, float & outX, float & outY) const;
+
+    void  PaintDisk       (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const DiskPicturePalette & palette);
+    void  PaintGrid       (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const DiskPicturePalette & palette);
+    void  PaintCellFrame  (IDxuiPainter & painter, int track, int sector, float linePx, uint32_t color) const;
+    void  PaintArea       (IDxuiPainter & painter, IDxuiTextRenderer & text, const DiskPictureArea & area) const;
+    void  PaintDashedArc  (IDxuiPainter & painter, float radius, double startTurn, double sweep, float linePx, uint32_t color) const;
+    void  PaintDashedEnd  (IDxuiPainter & painter, float inner, float outer, double turn, float linePx, uint32_t color) const;
+    void  PaintHead       (IDxuiPainter & painter, const IDxuiTheme & theme, const DiskPicturePalette & palette, int64_t now) const;
+
+    DxuiDpiScaler                    m_scaler;
+    CellList                         m_cells      = {};
+    TurnList                         m_turns      = {};
+    std::array<int64_t, kCellCount>  m_settledMs  = {};
+    std::vector<DiskPictureArea>     m_areas;
+    TextFn                           m_getText;
+    PaletteFn                        m_getPalette;
+    NowFn                            m_now;
+    DriveCellTips                    m_tips       { *this };
+    int                              m_head       = kNoTrack;
+    float                            m_headFrom   = 0.0f;
+    int64_t                          m_headMs     = 0;
+    bool                             m_isGrid     = false;
+    bool                             m_isAnimated = true;
+};
+

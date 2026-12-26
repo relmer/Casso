@@ -2,6 +2,7 @@
 
 #include "../../CassoExplorer/DriveRunFixtures.h"
 #include "CassoExplorer/Model/DriveRunBuilder.h"
+#include "CassoLink/Diagnostics/ReadTestData.h"
 #include "CassoLink/Diagnostics/CrossCheck.h"
 #include "CassoLink/Diagnostics/HealthReport.h"
 #include "CassoLink/Diagnostics/TrackCaptureTest.h"
@@ -596,6 +597,36 @@ public:
         Assert::IsTrue (html.find (newest) < html.find (oldest), L"Newest first");
         AssertHas (html, oldest);
         AssertHasNot (html, "2026-11-05 10:00 UTC");
+    }
+
+
+
+    TEST_METHOD (Build_AReadTestWithErrors_HasThem_AndALinePassedLater)
+    {
+        ReadTestData       data;
+        std::vector<Byte>  results;
+        DiagnosticRun      read   = MakeRun ("r1", "2026-12-10T10:00:00Z", DiagnosticStatus::Complete);
+        DiagnosticRun      verify = MakeVerifyRun ("r2", "2026-12-11T10:00:00Z", MakeSectors ({}, VerifyResult::Pass));
+        const char       * passed = "The disk later passed format and verify, so the recording was weak and the surface is good.";
+
+
+
+        data.status = DiagnosticStatus::Complete;
+        data.classes.fill (ReadClass::Good);
+        data.classes[ReadTestData::GetIndex (30, 2)] = ReadClass::Unreadable;
+        data.Encode (results);
+
+        read.reports = { MakeReport (ReadTestData::kTestId, read.timestamp, DiagnosticStatus::Complete, results) };
+
+        AssertHas    (Build ({ read, verify }), "1 sector is unreadable.");
+        AssertHasNot (Build ({ read, verify }), passed);
+
+        read.diskId   = "00112233445566778899aabbccddeeff";
+        verify.diskId = read.diskId;
+        AssertHas (Build ({ read, verify }), passed);
+
+        verify.timestamp = "2026-12-09T10:00:00Z";
+        AssertHasNot (Build ({ read, verify }), passed);
     }
 
 

@@ -1,0 +1,261 @@
+#include "Pch.h"
+
+#include "../HResultAssert.h"
+#include "../CassoLink/Diagnostics/FakeRecoveryLink.h"
+#include "DriveTestPagesFixture.h"
+#include "DriveTestWalkAsserts.h"
+#include "ExplorerWindowPartsRig.h"
+#include "FakeDriveTestHost.h"
+#include "CassoExplorer/Model/ReadTestDrives.h"
+#include "CassoExplorer/Window/DiskFileList.h"
+#include "CassoExplorer/Window/ReadTestPage.h"
+#include "CassoExplorer/Window/RunPage.h"
+
+
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadTestPageTests
+//
+//  The read test's page with no window: its text and its walk before, during,
+//  and after a test, the read of the same disk in another drive, the saved image,
+//  and the saved run's page.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (ReadTestPageTests)
+{
+public:
+
+    static constexpr RECT  kContent = { 0, 0, 900, 700 };
+
+
+    static ReadTestPage::DriveRef  MakeDrive (const char * id, int number, const wchar_t * label)
+    {
+        ReadTestPage::DriveRef  drive;
+
+
+
+        drive.id           = id;
+        drive.link         = "Home";
+        drive.drive.number = number;
+        drive.drive.slot   = 6;
+        drive.drive.label  = label;
+
+        return drive;
+    }
+
+
+    static void  RunTest (ReadTestPage & page, bool hasErrors)
+    {
+        FakeRecoveryLink  link;
+
+
+
+        if (hasErrors)
+        {
+            link.failures[{ 28, 3 }] = FakeRecoveryLink::kNeverReads;
+            link.failures[{ 29, 4 }] = 1;
+        }
+
+        page.GetRun().Start();
+        AssertSucceeded (page.GetRun().RunTest (link));
+        page.Refresh();
+        page.ApplyPending();
+        page.Layout (kContent);
+    }
+
+
+    static void  Press (ReadTestPage & page, const std::wstring & label)
+    {
+        DxuiButton  * button = nullptr;
+
+
+
+        page.ClearFocus();
+        page.HandleFocusEntered (true);
+
+        for (int step = 0; step < 20 && button == nullptr; step++)
+        {
+            DxuiKeyEvent  tab;
+
+            button = dynamic_cast<DxuiButton *> (page.GetFocusedControl());
+            button = button != nullptr && button->GetAccessibleName() == label ? button : nullptr;
+
+            tab.kind = DxuiKeyEventKind::Down;
+            tab.vk   = VK_TAB;
+
+            if (button == nullptr && !page.HandleTabKey (tab))
+            {
+                break;
+            }
+        }
+
+        Assert::IsNotNull (button, (L"no button " + label).c_str());
+        button->Click();
+    }
+
+
+    TEST_METHOD (Walk_EachState_VisitsEveryControl)
+    {
+        ExplorerWindowPartsRig  rig;
+        FakeDriveTestHost       host;
+        ReadTestPage            page (rig.parts->context, host);
+
+
+
+        page.Create();
+        page.Open   (MakeDrive ("d1", 1, L"Built-in"));
+        page.Layout (kContent);
+        DriveTestWalkAsserts::AssertPageWalk   (page, L"Read test setup");
+        DriveTestWalkAsserts::AssertWindowWalk (page, true, false, L"Read test setup");
+
+        page.GetRun().Start();
+        page.Refresh();
+        page.ApplyPending();
+        page.Layout (kContent);
+        Assert::IsTrue (page.IsRunning());
+        DriveTestWalkAsserts::AssertPageWalk   (page, L"Read test running");
+        DriveTestWalkAsserts::AssertWindowWalk (page, true, false, L"Read test running");
+    }
+
+
+    TEST_METHOD (Ended_IsPassedToTheWindowOnce_AndEveryControlIsVisited)
+    {
+        ExplorerWindowPartsRig  rig;
+        FakeDriveTestHost       host;
+        ReadTestPage            page (rig.parts->context, host);
+        int                     ended = 0;
+
+
+
+        page.SetOnRunEnded ([&ended] (const std::string &, ReadTestRun &) { ended++; return std::string ("r1"); });
+        page.SetGetOtherDrives ([] (const std::string &) { return std::vector { MakeDrive ("d2", 2, L"External") }; });
+        page.SetOnVerify ([] (const std::string &) {});
+        page.Create();
+        page.Open (MakeDrive ("d1", 1, L"Built-in"));
+        RunTest (page, true);
+        page.Refresh();
+
+        Assert::AreEqual (1, ended);
+        Assert::IsNotNull (page.GetView().GetPicture (0));
+        Assert::IsNull (page.GetView().GetPicture (1));
+        DriveTestWalkAsserts::AssertPageWalk   (page, L"Read test ended");
+        DriveTestWalkAsserts::AssertWindowWalk (page, true, false, L"Read test ended");
+    }
+
+
+    TEST_METHOD (ReadInAnotherDrive_AfterOk_ComparesTheTwoTests)
+    {
+        ExplorerWindowPartsRig  rig;
+        FakeDriveTestHost       host;
+        ReadTestPage            page (rig.parts->context, host);
+        std::string             opened;
+
+
+
+        page.SetOnRunEnded     ([] (const std::string &, ReadTestRun &) { return std::string ("r1"); });
+        page.SetGetOtherDrives ([] (const std::string &) { return std::vector { MakeDrive ("d2", 2, L"External") }; });
+        page.SetOnReadOther    ([&] (const std::string & id) { opened = id; page.Open (MakeDrive ("d2", 2, L"External")); });
+        page.Create();
+        page.Open (MakeDrive ("d1", 1, L"Built-in"));
+        RunTest (page, true);
+
+        rig.boxes->answer = IDCANCEL;
+        Press (page, L"Read in another drive");
+        page.ApplyPending();
+        Assert::IsTrue (opened.empty(), L"Cancel stays on the page");
+
+        rig.boxes->answer = IDOK;
+        Press (page, L"Read in another drive");
+        page.ApplyPending();
+        Assert::AreEqual (std::string ("d2"), opened);
+        Assert::IsTrue (page.IsComparing());
+
+        RunTest (page, true);
+        Assert::IsNotNull (page.GetView().GetPicture (0));
+        Assert::IsNotNull (page.GetView().GetPicture (1));
+        Assert::IsTrue (page.GetView().GetPicture (1)->GetCells()[28 * 16 + 3].isCommon);
+        Assert::AreEqual (std::string ("r1"), page.GetRun().GetData().comparedRunId);
+        DriveTestWalkAsserts::AssertPageWalk (page, L"Read test compared");
+    }
+
+
+    TEST_METHOD (ShowAsGrid_ChangesThePicture_AndBack)
+    {
+        ExplorerWindowPartsRig  rig;
+        FakeDriveTestHost       host;
+        ReadTestPage            page (rig.parts->context, host);
+
+
+
+        page.Create();
+        page.Open (MakeDrive ("d1", 1, L"Built-in"));
+        RunTest (page, false);
+
+        Press (page, L"Show as grid");
+        Assert::IsTrue (page.GetView().GetPicture (0)->IsGridShown());
+
+        Press (page, L"Show as disk");
+        Assert::IsFalse (page.GetView().GetPicture (0)->IsGridShown());
+    }
+
+
+    TEST_METHOD (GetMissingText_HasALineForEachTrack)
+    {
+        std::wstring  text = ReadTestPage::GetMissingText ({ 28 * 16 + 3, 28 * 16 + 4, 30 * 16 });
+
+
+
+        Assert::IsTrue (text.ends_with (L"\n\nTrack 28: 3, 4\nTrack 30: 0"));
+    }
+
+
+    TEST_METHOD (SavedRun_OpensWithThePicture)
+    {
+        DriveTestPagesFixture   fixture;
+        FakeDriveTestHost       host;
+        RunPage                 page (host, fixture.services);
+        ReadTestRun               run;
+        FakeRecoveryLink          link;
+        DiagnosticRun             saved;
+        ReadTestDrives::DriveRef  drive;
+        std::string               driveId;
+
+
+
+        Assert::IsTrue (ReadTestDrives::TryFind (fixture.store.GetCatalog(), fixture.connections, fixture.FindDriveAt (DrivePositionKind::Slot, 1), drive));
+        Assert::AreEqual<size_t> (1, ReadTestDrives::ListOthers (fixture.store.GetCatalog(), fixture.connections, drive.id).size());
+
+        run.SetDrive (drive.drive);
+        run.Start();
+        link.failures[{ 28, 3 }] = FakeRecoveryLink::kNeverReads;
+        AssertSucceeded (run.RunTest (link));
+        Assert::IsTrue (run.Refresh());
+        AssertSucceeded (run.BuildRun (fixture.kNow, saved));
+        AssertSucceeded (fixture.recorder.RecordRun (fixture.kLink, 1, saved, driveId));
+        Assert::AreEqual (drive.id, driveId);
+        fixture.runs[driveId] = { saved };
+
+        page.Create();
+        page.Open   (driveId, saved.id);
+        page.Layout (kContent);
+        DriveTestWalkAsserts::AssertPageWalk (page, L"Saved read test");
+        Assert::IsTrue (DriveTestTreeModel::GetRunHealth (saved) == DriveHealth::Bad);
+        Assert::IsTrue (RunPageModel::GetTitleText (saved).starts_with (L"Read test, "));
+
+        fixture.Disconnect();
+        Assert::IsFalse (ReadTestDrives::TryFind (fixture.store.GetCatalog(), fixture.connections, driveId, drive), L"a drive that isn't connected can't read");
+    }
+};
+
+
+
+
+

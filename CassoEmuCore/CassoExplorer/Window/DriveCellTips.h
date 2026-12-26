@@ -24,6 +24,10 @@ public:
     virtual int           GetTipRows () const = 0;
     virtual RECT          GetTipRect (int col, int row) const = 0;
     virtual std::wstring  GetTipText (int col, int row) const = 0;
+
+    //  The cell at a point, for cells that aren't rectangles. The default is
+    //  the first cell whose rectangle has the point.
+    virtual bool  TryFindTipCell (POINT point, int & outCol, int & outRow) const;
 };
 
 
@@ -59,6 +63,7 @@ public:
     void  SetHost (DxuiHwndSource * popupHost, const DxuiScrollPanel * panel);
 
     void  Layout         (const DxuiDpiScaler & scaler);
+    void  SetTheme       (const IDxuiTheme & theme) { m_tooltip.SetTheme (theme); }
     void  PaintSelection (IDxuiPainter & painter, const IDxuiTheme & theme);
     void  HandleMouse    (const DxuiMouseEvent & ev);
     bool  HandleKey      (const DxuiKeyEvent & ev);
@@ -72,6 +77,7 @@ public:
     //  The selected cell's text, for assistive technology.
     std::wstring  GetSelectedText () const;
 
+    bool  IsFocused      () const { return m_isFocused; }
     int   GetSelectedCol () const { return m_selectedCol; }
     int   GetSelectedRow () const { return m_selectedRow; }
     bool  IsShown        () const { return m_shownCol >= 0; }

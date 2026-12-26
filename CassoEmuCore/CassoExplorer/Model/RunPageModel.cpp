@@ -99,6 +99,7 @@ std::wstring RunPageModel::GetTitleText (const DiagnosticRun & run)
             case StepperTest::kTestId:      what = L"Stepper test";       break;
             case AlignmentTest::kTestId:    what = L"Alignment test";     break;
             case CrossCheck::kTestId:       what = L"Cross-check";        break;
+            case ReadTestData::kTestId:     what = L"Read test";          break;
             default:                        break;
         }
     }
@@ -136,6 +137,7 @@ RunSection RunPageModel::MakeSection (const DiagnosticReport & report)
         case StepperTest::kTestId:      FillStepper   (report, section);  break;
         case AlignmentTest::kTestId:    FillAlignment (report, section);  break;
         case CrossCheck::kTestId:       FillCrossCheck (report, section); break;
+        case ReadTestData::kTestId:     FillReadTest  (report, section);  break;
         case DriveSuite::kCheckTestId:  FillSuiteText (L"Disk check", report, section);        break;
         case DriveSuite::kResultTestId: FillSuiteText (L"Full suite result", report, section);  break;
         default:                        section.summaryText = TextEncoding::Utf8ToWide (report.summary);  break;
@@ -445,6 +447,38 @@ void RunPageModel::FillCrossCheck (const DiagnosticReport & report, RunSection &
         section.failuresText += section.failuresText.empty() ? L"" : L"\n";
         section.failuresText += std::format (L"{} read the disk {} wrote: {}", labelA, labelB, CrossCheck::GetReadText (result.onA));
     }
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPageModel::FillReadTest
+//
+//  A test whose results can't be read has its summary.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RunPageModel::FillReadTest (const DiagnosticReport & report, RunSection & section)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    section.heading     = L"Read test";
+    section.hasHealth   = true;
+    section.summaryText = TextEncoding::Utf8ToWide (report.summary);
+
+    hr = ReadTestData::Decode (report.results, section.readTest);
+    CHR (hr);
+
+    section.kind = RunSectionKind::ReadTest;
+    section.summaryText.clear();
 
 Error:
     return;

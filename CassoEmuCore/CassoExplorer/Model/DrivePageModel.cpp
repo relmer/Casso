@@ -249,6 +249,7 @@ void DrivePageModel::AddSingleTestButtons()
 
 
     m_buttons.push_back (DriveActionButton { DriveAction::Speed,           L"Speed",             isEnabled });
+    m_buttons.push_back (DriveActionButton { DriveAction::ReadTest,        L"Read test",         isEnabled });
     m_buttons.push_back (DriveActionButton { DriveAction::FormatAndVerify, L"Format and verify", isEnabled });
     m_buttons.push_back (DriveActionButton { DriveAction::Stepper,         L"Stepper test",      isEnabled });
     m_buttons.push_back (DriveActionButton { DriveAction::Alignment,       L"Alignment test",    isEnabled });

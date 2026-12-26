@@ -122,6 +122,40 @@ void DriveCellTips::PaintFramedCell (IDxuiPainter & painter, const RECT & cell, 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  IDriveTipCells::TryFindTipCell
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool IDriveTipCells::TryFindTipCell (POINT point, int & outCol, int & outRow) const
+{
+    bool  isFound = false;
+
+
+
+    for (int row = 0; !isFound && row < GetTipRows(); row++)
+    {
+        for (int col = 0; !isFound && col < GetTipCols(); col++)
+        {
+            RECT  cell = GetTipRect (col, row);
+
+            if (PtInRect (&cell, point))
+            {
+                outCol  = col;
+                outRow  = row;
+                isFound = true;
+            }
+        }
+    }
+
+    return isFound;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveCellTips::HandleMouse
 //
 //  A press also selects its cell, so the arrow keys go on from it. A point
@@ -132,7 +166,6 @@ void DriveCellTips::PaintFramedCell (IDxuiPainter & painter, const RECT & cell, 
 void DriveCellTips::HandleMouse (const DxuiMouseEvent & ev)
 {
     POINT  point    = ev.positionDip;
-    RECT   cell     = {};
     RECT   view     = (m_panel != nullptr) ? m_panel->GetViewportPx() : RECT {};
     bool   isInView = ev.kind != DxuiMouseEventKind::Leave && (m_panel == nullptr || PtInRect (&view, point));
     int    foundCol = -1;
@@ -140,21 +173,7 @@ void DriveCellTips::HandleMouse (const DxuiMouseEvent & ev)
 
 
 
-    for (int row = 0; isInView && foundCol < 0 && row < m_cells.GetTipRows(); row++)
-    {
-        for (int col = 0; foundCol < 0 && col < m_cells.GetTipCols(); col++)
-        {
-            cell = m_cells.GetTipRect (col, row);
-
-            if (PtInRect (&cell, point))
-            {
-                foundCol = col;
-                foundRow = row;
-            }
-        }
-    }
-
-    if (foundCol < 0)
+    if (!isInView || !m_cells.TryFindTipCell (point, foundCol, foundRow))
     {
         Hide();
         return;
