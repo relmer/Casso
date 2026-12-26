@@ -881,6 +881,7 @@
     <ClCompile Include="CassoExplorer\WizardrySheetLayoutTests.cpp" />
     <ClCompile Include="CassoExplorer\WizardrySpellBookTests.cpp" />
     <ClCompile Include="CassoExplorer\WizardrySlotSessionTests.cpp" />
+    <ClCompile Include="CassoExplorer\WizardrySpellGridTests.cpp" />
     <ClCompile Include="CassoExplorer\WizardryLevelPlannerTests.cpp" />
     <ClCompile Include="CassoExplorer\BasicConversionTests.cpp" />
     <ClCompile Include="CassoExplorer\BasicListingOutputTests.cpp" />

@@ -125,6 +125,9 @@ WizardrySpellGrid::Cell WizardrySpellGrid::HitTest (POINT pt) const
 //
 //  WizardrySpellGrid::Paint
 //
+//  A cell has the fill and edge of the dialog's text boxes, and the list hover
+//  color while it is active.
+//
 //  The focus outline is inside the cell's edge. An outline around the cell
 //  would overlap the next cells, which are painted over it.
 //
@@ -132,11 +135,12 @@ WizardrySpellGrid::Cell WizardrySpellGrid::HitTest (POINT pt) const
 
 void WizardrySpellGrid::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
 {
-    HRESULT  hr     = S_OK;
-    float    font   = m_scaler.ToPxf (theme.BodyFont().sizeDip);
-    int      inset  = m_scaler.ToPx (kCellInsetDip);
-    float    radius = m_scaler.ToPxf (kCellRadiusDip);
-    auto     draw   = [&] (const std::wstring & s, const RECT & r, uint32_t argb, DxuiTextHAlign align)
+    HRESULT   hr     = S_OK;
+    float     font   = m_scaler.ToPxf (theme.BodyFont().sizeDip);
+    int       inset  = m_scaler.ToPx (kCellInsetDip);
+    float     radius = m_scaler.ToPxf (kCellRadiusDip);
+    uint32_t  edge   = (theme.Foreground() & 0x00FFFFFFu) | 0x30000000u;
+    auto      draw   = [&] (const std::wstring & s, const RECT & r, uint32_t argb, DxuiTextHAlign align)
     {
         hr = text.DrawString (s.c_str(), (float) r.left, (float) r.top, (float) (r.right - r.left), (float) (r.bottom - r.top), argb, font,
                               theme.BodyFont().face, align, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
@@ -165,7 +169,8 @@ void WizardrySpellGrid::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text,
 
             InflateRect (&rect, -inset, -inset);
             painter.FillRoundedRect ((float) rect.left, (float) rect.top, (float) (rect.right - rect.left), (float) (rect.bottom - rect.top), radius,
-                                     active ? theme.SelectionBackground() : theme.HoverBackground());
+                                     active ? theme.ContentHover() : theme.BackgroundElevated());
+            painter.OutlineRoundedRect ((float) rect.left, (float) rect.top, (float) (rect.right - rect.left), (float) (rect.bottom - rect.top), radius, 1.0f, edge);
 
             if (m_focused && m_focusCueVisible && cell == m_focus)
             {

@@ -13,85 +13,33 @@ Entries before versioning was introduced use dates only.
 #### Casso
 
 - Add double lo-res graphics on the //e, //c, and //c Plus.
-- Add an "Insert <disk>" command to each floppy drive's menu that swaps in
-  the disk last used in that drive.
-- Support a second Disk II card, for four 5.25-inch drives.
-- Support a second Mockingboard, and add the Mockingboard A to the slot choices.
-- Add a memory expansion card for the ][, ][+, and //e, from 256 KB to 8 MB.
-  ProDOS uses it as a RAM disk.
-- Add memory expansion to the //c and //c Plus, from 256 KB to 1 MB. Turn it
-  on in Settings, on the Machine tab.
-- GH #106: Add a ThunderClock card to the Slots tab, so ProDOS on the ][ and
-  ][+ dates files with the PC's date and time.
-- Add a camera control to the printer window. Turn the printer with a drag,
-  Shift+scroll, or the control at the bottom right, and reset the view with
-  its center button.
-- Light the ImageWriter II's print quality lamps to match the quality a
-  program selects.
-- GH #52: Run the remaining undocumented 6502 opcodes: `ANC`, `ALR`, `ARR`,
-  `SBX`, `SBC` (`$EB`), `LAS`, and the unstable `ANE`, `LXA`, `SHA`, `SHX`,
-  `SHY` and `TAS`. `ANE` and `LXA` use the constant `$EE`. On real hardware the
-  constant varies from chip to chip.
+- Machine states: File > Save state and Load state, and an automatic save at
+  exit that resumes at the next start, on by default (Settings > General).
 
 #### Casso Explorer
 
-- Decode each address field's volume, track, sector, and checksum in the disk
-  inspector's platter and track strip, and mark a wrong value in red there,
-  in the Nibbles view, the sector header, and the fields table.
-- Decode Broderbund RW18 tracks in the disk inspector, as on Prince of
-  Persia: six sectors of three pages each, checked by checksum.
-- Check a captured RW18 track by its sector checksums, so a good track is
-  not read again or reported as unstable.
-- List a damaged track that is missing from a raw capture in the image's notes,
-  the capture's results, and the Full Send window and manifest.
-- Block the characters Windows doesn't allow in a file name when renaming a
-  file in a folder, and list them in a tip, like File Explorer.
-- Add an icon for Full Send reads files.
 - Add a registry setting that stops the walkthroughs in Casso Explorer and the
   debugger from opening by themselves in any build. The command is in the
   README, under Build.
-- GH #199: Color C (`.C`, `.H`) and BASIC (`.BAS`) source in the preview, on
-  CP/M disks and on the PC, and 8080 and Z80 assembly (`.ASM`, `.MAC`, `.Z80`)
-  on CP/M disks.
-- Show the name of the disk being booted for its thumbnail in the status bar.
-- Add a character editor for Wizardry I, II, III, and V. Edit stats, passwords,
-  levels, and spells, bring back lost characters, and return characters from
-  the maze or add them to a party there.
-- Add a saved game editor for Wizardry IV. Edit Werdna and the summoned
-  groups, and copy or free save slots.
-- Add a map of every maze level to the preview of a Wizardry disk, not only the
-  party's level. Every party in the maze is marked, with its members in the
-  tooltip. Wizardry IV's maps have the number of each saved game's slot.
-  Wizardry V's maps include stairs, darkness, and special squares.
-- Add each character's age and awards to the preview of a Wizardry I, II, or III
-  disk.
-- Add each character's Strength, I.Q., and other attributes to the preview of
-  a Wizardry disk.
-- Add each character's marks and deaths to the preview of a Wizardry V disk.
-  The tooltips are "Monsters killed" and "Deaths".
-- Show who is out in the maze in the preview of a Wizardry V disk. The maps
-  and each character's equipped and carried items are also in the preview of
-  `PLAYER.DATA` inside the disk image.
-- Add the summoned groups, position, items, and free slots to the preview of a
-  Wizardry IV disk.
-- Add a choice of DHCP or a static IP address to the CassoLink wizard.
-- Add a masked box for a network card's IP address in the CassoLink wizard and
-  the connection dialog. The wizard's port is in a separate box.
-- Every CassoLink ProDOS virtual drives disk now includes the Uthernet II
-  driver as well as the serial driver, and uses the card it finds in any
-  slot.
-- The CassoLink ProDOS virtual drives disk now supports DHCP for an
-  Uthernet II, and Casso Explorer serves the drives to the Apple it finds on
-  the network.
-- Add MAC address randomization to CassoLink boot disks for the original
-  Uthernet and LANceGS.
+
+#### Debugger
+
+- Debug C programs built with llvm-mos. Set breakpoints on C lines, step
+  into, over, and out by C statement, and see each variable's value with its
+  type, including structs, arrays, and pointers.
+- See parameters, locals, and globals in Autos, Locals, and Watches, and
+  type C expressions such as `p->x == 11` in watches and breakpoint
+  conditions.
+- Inlined functions appear on the call stack at the line each one is on.
+- Add the Imaginary registers pane for llvm-mos's RC0-RC31 and the Soft stack
+  pane for its stack frames.
+- Load cc65 debug files for C source lines, breakpoints, and stepping. When
+  one loads, an infobar lists the C features cc65 debug files don't have.
 
 #### CassoCli
 
-- Add a `disasm` command that turns a 6502 or 65C02 binary into source that
-  assembles to the same bytes, for `as65` or, with `--merlin` or `--ca65`, for
-  `merlin` or `cl65`. It lists the jumps it can't follow, and `--trace` adds the
-  code that ran in Casso.
+- Add `--ca65` to the `disasm` command, for source that `cl65` assembles to
+  the same bytes.
 - Add ca65 support: `CassoCli ca65` writes cc65 object files, `ld65` links them
   with cc65 libraries and linker configurations, `cl65` does both in one step,
   `ar65` creates libraries, `od65` prints the contents of object files, and
@@ -99,55 +47,22 @@ Entries before versioning was introduced use dates only.
   [docs/Assembler.md](docs/Assembler.md#ca65).
 - Accept `EOM` as the end of a Merlin macro.
 - Find included files beside the source under `run`.
+- `CassoCli merlin -g` writes a symbol file with the `.dbg` extension for each
+  object it assembles.
+- `CassoCli merlin -l` appends a symbol table to its listing, as Merlin does:
+  the source's symbols in alphabetical order, then again in address order. It
+  goes in the `.lst` file beside the object. Local labels and the assembler's
+  own predefined symbols are left out, so the table holds the source's own
+  top-level symbols.
 
 ### Changed
 
 #### Casso
 
-- Start new setups on the Apple //e Enhanced.
-- GH #187: Install a Language Card in the ][+ by default, so ProDOS boots on it.
-  To remove it, set slot 0 to Empty in Settings, on the Slots tab.
-- Replace the printer window's text buttons with an icon toolbar, and add a
-  status bar with the printer state, page number, and zoom.
-- Draw the printer as a lit ImageWriter II with a clear cover, a color ribbon
-  cartridge, and key labels.
-- Draw flat fanfold paper in the printer window on flat themes.
-- Reopen the printer window where it was closed.
-- Pan the printer view at any zoom with Ctrl+drag. A plain drag turns the camera.
-- Make color the default monitor color on every machine.
-- Auto-hide the drives by default, and hide them half a second after the
-  pointer moves off them.
-- Label the status bar's monitor entry with a monitor icon and the selected
-  color.
-- Place two floppy drives side by side in the drive dock. With more than two
-  and no other drives docked, drive 1 sits alone and the rest share a stack.
-- Space the drive dock's widgets evenly, at most three quarters of an inch
-  apart, and center the row on wider windows.
-- Hide the menu rows that move drives onto the desk on flat themes.
-- Label the //c Plus's port drive menu rows "Attach" and "Detach".
-- Move a disk from the drive it is in when you insert it into another drive.
 - Decline a `LOADSTATE` from the debugger console or a debugger client while
   the machine is rewound.
-
-#### Casso Explorer
-
-- Capture a disk raw when any sector can't be read, not only when it looks
-  copy-protected.
-- Save a blank disk as a sector image instead of a raw capture.
-- GH #204: Capture plain 13-sector disks, and disks Casso formatted, over CassoLink with far fewer reads.
-- Rename a disk image's reads file with it, and update the Full Send list and
-  manifest to match.
-- Move or copy a disk image's Full Send manifest rows and reads file with it to
-  another folder.
-- Hide the Full Send folder's manifest file when it is created.
-- Offer another capture in Full Send when a raw capture that didn't boot is
-  missing a damaged track.
-- Move the manifest to the Recycle Bin when the last image it lists is moved or
-  deleted.
-- Name a raw capture's reads file `foo.reads` instead of `foo.woz.reads`.
-- List items in mixed case in the preview of a Wizardry disk, as "Long Sword".
-- Start each character in a narrow Wizardry preview with a line such as "ALPHA
-  Good Human Fighter, level 1".
+- Press a dialog button's letter to choose it, without Alt, in a dialog with
+  no text box.
 
 ### Fixed
 
@@ -155,28 +70,6 @@ Entries before versioning was introduced use dates only.
 
 - Draw video mode changes made partway down the screen. Split-screen
   programs had the whole screen in one mode.
-- Stop refilling an emptied slot, or moving a card back to its old slot, after
-  a restart.
-- Boot from a Disk II card in a slot other than 6.
-- Disable a second Super Serial Card in the slot choices.
-- Let auto-hidden drives slide away while the pointer is on the status bar.
-- Show the cassette recorder in the drive dock on flat themes when hard
-  disks are docked.
-- Show the cassette tape settings on the Storage tab even when the machine has
-  no Disk II controller.
-- Hide the cassette tape settings on the //c and //c Plus, which have no
-  cassette port.
-- Match Apple's timing for the //c disk port after its motor is turned off,
-  and stop a SmartPort write when the program runs out of bytes.
-- Erase the written stretch from the data a half track to either side of a
-  disk write, as a real drive's head does.
-- Boot a copy of a disk with an extra-wide track, such as Archon, that was
-  written over a link to an emulated drive.
-- Mount 5.25-inch 2IMG images (`.2mg` and `.2img`) in the Disk II drives.
-- Mount DOS 3.2 13-sector images (`.d13`) in the Disk II drives, and save
-  changes to them.
-- Save every change to a `.nib` or `.app` image when it is saved more than
-  once.
 - Fix sectors going missing from a `.nib` file after DOS writes to the disk.
 - Fix the I/O ERROR when DOS 3.2 saves to a `.nib` disk.
 - Fix a `.nib` file being damaged by a Disk Inspector edit made after the
@@ -211,6 +104,188 @@ Entries before versioning was introduced use dates only.
 - Block edits to the disk inspector's second image while it is in a drive.
 - Set "Load at real speed" when a change to the file moves the disk to a new
   one.
+- Fix the Mockingboard's timer, interrupt, and sound register errors that the
+  mb-audit test program found.
+- Repeat a Mockingboard speech sound until the program sends the next one. It
+  used to stop early.
+- Fix interrupts that were taken an instruction too early or too late.
+- Fix the extra I/O reads and writes that a real 6502 and 65C02 make during
+  indexed and read-modify-write instructions.
+- No window is larger than its screen's work area, including a window restored
+  from a larger screen or moved to a more scaled one.
+
+#### Casso Explorer
+
+- Remove "Capture raw" and "Read again" from the CassoLink jobs window when
+  another job starts after a failed read.
+- Accept a full or relative path, and more than 64 characters, in the "File
+  name" box when saving an image.
+
+#### CassoCli
+
+- Symbol files from `-g` no longer list the predefined `ERRORS`, `__65SC02__`
+  and `__6502X__` symbols.
+
+## [1.35.0] - 2026-12-25
+
+### Added
+
+#### Casso
+
+- Add an "Insert <disk>" command to each floppy drive's menu that swaps in
+  the disk last used in that drive.
+- Support a second Disk II card, for four 5.25-inch drives.
+- Support a second Mockingboard, and add the Mockingboard A to the slot choices.
+- Add a memory expansion card for the ][, ][+, and //e, from 256 KB to 8 MB.
+  ProDOS uses it as a RAM disk.
+- Add memory expansion to the //c and //c Plus, from 256 KB to 1 MB. Turn it
+  on in Settings, on the Machine tab.
+- GH #106: Add a ThunderClock card to the Slots tab, so ProDOS on the ][ and
+  ][+ dates files with the PC's date and time.
+- Add a camera control to the printer window. Turn the printer with a drag,
+  Shift+scroll, or the control at the bottom right, and reset the view with
+  its center button.
+- Light the ImageWriter II's print quality lamps to match the quality a
+  program selects.
+- GH #52: Run the remaining undocumented 6502 opcodes: `ANC`, `ALR`, `ARR`,
+  `SBX`, `SBC` (`$EB`), `LAS`, and the unstable `ANE`, `LXA`, `SHA`, `SHX`,
+  `SHY` and `TAS`. `ANE` and `LXA` use the constant `$EE`. On real hardware the
+  constant varies from chip to chip.
+
+#### Casso Explorer
+
+- Decode each address field's volume, track, sector, and checksum in the disk
+  inspector's platter and track strip, and mark a wrong value in red there,
+  in the Nibbles view, the sector header, and the fields table.
+- Decode Broderbund RW18 tracks in the disk inspector, as on Prince of
+  Persia: six sectors of three pages each, checked by checksum.
+- Check a captured RW18 track by its sector checksums, so a good track is
+  not read again or reported as unstable.
+- List a damaged track that is missing from a raw capture in the image's notes,
+  the capture's results, and the Full Send window and manifest.
+- Block the characters Windows doesn't allow in a file name when renaming a
+  file in a folder, and list them in a tip, like File Explorer.
+- Add an icon for Full Send reads files.
+- GH #199: Color C (`.C`, `.H`) and BASIC (`.BAS`) source in the preview, on
+  CP/M disks and on the PC, and 8080 and Z80 assembly (`.ASM`, `.MAC`, `.Z80`)
+  on CP/M disks.
+- Show the name of the disk being booted for its thumbnail in the status bar.
+- Add a character editor for Wizardry I, II, III, and V. Edit stats, passwords,
+  levels, and spells, bring back lost characters, and return characters from
+  the maze or add them to a party there. Undo changes discards one character's
+  edits, and a backup copy of the image is saved before the first change.
+- Add a saved game editor for Wizardry IV. Edit Werdna and the summoned
+  groups, and copy or free save slots.
+- Add a map of every maze level to the preview of a Wizardry disk, not only the
+  party's level. Every party in the maze is marked, with its members in the
+  tooltip. Wizardry IV's maps have the number of each saved game's slot.
+  Wizardry V's maps include stairs, darkness, and special squares.
+- Add each character's age and awards to the preview of a Wizardry I, II, or III
+  disk.
+- Add each character's Strength, I.Q., and other attributes to the preview of
+  a Wizardry disk.
+- Add each character's marks and deaths to the preview of a Wizardry V disk.
+  The tooltips are "Monsters killed" and "Deaths".
+- Show who is out in the maze in the preview of a Wizardry V disk. The maps
+  and each character's equipped and carried items are also in the preview of
+  `PLAYER.DATA` inside the disk image.
+- Add the summoned groups, position, items, and free slots to the preview of a
+  Wizardry IV disk.
+- Add a choice of DHCP or a static IP address to the CassoLink wizard.
+- Add a masked box for a network card's IP address in the CassoLink wizard and
+  the connection dialog. The wizard's port is in a separate box.
+- Every CassoLink ProDOS virtual drives disk now includes the Uthernet II
+  driver as well as the serial driver, and uses the card it finds in any
+  slot.
+- The CassoLink ProDOS virtual drives disk now supports DHCP for an
+  Uthernet II, and Casso Explorer serves the drives to the Apple it finds on
+  the network.
+- Add MAC address randomization to CassoLink boot disks for the original
+  Uthernet and LANceGS.
+
+#### CassoCli
+
+- Add a `disasm` command that turns a 6502 or 65C02 binary into source that
+  assembles to the same bytes, for `as65` or, with `--merlin`, for `merlin`. It
+  lists the jumps it can't follow, and `--trace` adds the code that ran in Casso.
+
+### Changed
+
+#### Casso
+
+- Change the Reset shortcut to Ctrl+F12 and the power cycle shortcut to
+  Ctrl+Alt+P. On a ][ or ][+, F12 alone also resets.
+- Start new setups on the Apple //e Enhanced.
+- GH #187: Install a Language Card in the ][+ by default, so ProDOS boots on it.
+  To remove it, set slot 0 to Empty in Settings, on the Slots tab.
+- Replace the printer window's text buttons with an icon toolbar, and add a
+  status bar with the printer state, page number, and zoom.
+- Draw the printer as a lit ImageWriter II with a clear cover, a color ribbon
+  cartridge, and key labels.
+- Draw flat fanfold paper in the printer window on flat themes.
+- Reopen the printer window where it was closed.
+- Pan the printer view at any zoom with Ctrl+drag. A plain drag turns the camera.
+- Make color the default monitor color on every machine.
+- Auto-hide the drives by default, and hide them half a second after the
+  pointer moves off them.
+- Label the status bar's monitor entry with a monitor icon and the selected
+  color.
+- Place two floppy drives side by side in the drive dock. With more than two
+  and no other drives docked, drive 1 sits alone and the rest share a stack.
+- Space the drive dock's widgets evenly, at most three quarters of an inch
+  apart, and center the row on wider windows.
+- Hide the menu rows that move drives onto the desk on flat themes.
+- Label the //c Plus's port drive menu rows "Attach" and "Detach".
+- Move a disk from the drive it is in when you insert it into another drive.
+
+#### Casso Explorer
+
+- Capture a disk raw when any sector can't be read, not only when it looks
+  copy-protected.
+- Save a blank disk as a sector image instead of a raw capture.
+- GH #204: Capture plain 13-sector disks, and disks Casso formatted, over CassoLink with far fewer reads.
+- Rename a disk image's reads file with it, and update the Full Send list and
+  manifest to match.
+- Move or copy a disk image's Full Send manifest rows and reads file with it to
+  another folder.
+- Hide the Full Send folder's manifest file when it is created.
+- Offer another capture in Full Send when a raw capture that didn't boot is
+  missing a damaged track.
+- Move the manifest to the Recycle Bin when the last image it lists is moved or
+  deleted.
+- Name a raw capture's reads file `foo.reads` instead of `foo.woz.reads`.
+- List items in mixed case in the preview of a Wizardry disk, as "Long Sword".
+- Start each character in a narrow Wizardry preview with a line such as "ALPHA
+  Good Human Fighter, level 1".
+
+### Fixed
+
+#### Casso
+
+- Stop refilling an emptied slot, or moving a card back to its old slot, after
+  a restart.
+- Boot from a Disk II card in a slot other than 6.
+- Disable a second Super Serial Card in the slot choices.
+- Let auto-hidden drives slide away while the pointer is on the status bar.
+- Show the cassette recorder in the drive dock on flat themes when hard
+  disks are docked.
+- Show the cassette tape settings on the Storage tab even when the machine has
+  no Disk II controller.
+- Hide the cassette tape settings on the //c and //c Plus, which have no
+  cassette port.
+- Match Apple's timing for the //c disk port after its motor is turned off,
+  and stop a SmartPort write when the program runs out of bytes.
+- Fix 3.5-inch drive reads that could return 0 when a program read the same
+  byte twice in quick succession.
+- Erase the written stretch from the data a half track to either side of a
+  disk write, as a real drive's head does.
+- Boot a copy of a disk with an extra-wide track, such as Archon, that was
+  written over a link to an emulated drive.
+- Mount 5.25-inch 2IMG images (`.2mg` and `.2img`) in the Disk II drives.
+- Mount DOS 3.2 13-sector images (`.d13`) in the Disk II drives, and save
+  changes to them.
+- Save every change to a `.nib` or `.app` image when it is saved more than
+  once.
 - Boot a 3.5-inch WOZ image opened from File Explorer.
 - Accept SmartPort INIT and CONTROL calls to unit 0, the card, in Casso's
   hard disk firmware.
@@ -224,13 +299,6 @@ Entries before versioning was introduced use dates only.
 - Fix a heap corruption crash when two machines start at the same time.
 - Fix I/O errors when saving to a SCSI hard disk.
 - Draw the screen behind a prompt that opens while Casso starts.
-- Fix the Mockingboard's timer, interrupt, and sound register errors that the
-  mb-audit test program found.
-- Repeat a Mockingboard speech sound until the program sends the next one. It
-  used to stop early.
-- Fix interrupts that were taken an instruction too early or too late.
-- Fix the extra I/O reads and writes that a real 6502 and 65C02 make during
-  indexed and read-modify-write instructions.
 
 #### Casso Explorer
 
@@ -351,10 +419,6 @@ Entries before versioning was introduced use dates only.
   document those registers as readable and the read can fail on some cards.
 - Read the 140K CassoLink disk through a storage card's ProDOS driver, so
   that it can now boot from storage cards as well as 5.25-inch drives.
-- Remove "Capture raw" and "Read again" from the CassoLink jobs window when
-  another job starts after a failed read.
-- Accept a full or relative path, and more than 64 characters, in the "File
-  name" box when saving an image.
 
 #### CassoCli
 
@@ -379,27 +443,6 @@ Entries before versioning was introduced use dates only.
 - Record the Casso version, its build commit and the CassoLink versions in a
   raw capture's WOZ metadata.
 - List a WOZ disk's Load at real speed setting in its preview.
-
-#### Debugger
-
-- Debug C programs built with llvm-mos. Set breakpoints on C lines, step
-  into, over, and out by C statement, and see each variable's value with its
-  type, including structs, arrays, and pointers.
-- See parameters, locals, and globals in Autos, Locals, and Watches, and
-  type C expressions such as `p->x == 11` in watches and breakpoint
-  conditions.
-- Inlined functions appear on the call stack at the line each one is on.
-- Add the Imaginary registers pane for llvm-mos's RC0-RC31 and the Soft stack
-  pane for its stack frames.
-- Load cc65 debug files for C source lines, breakpoints, and stepping. When
-  one loads, an infobar lists the C features cc65 debug files don't have.
-
-### Changed
-
-#### Casso
-
-- Press a dialog button's letter to choose it, without Alt, in a dialog with
-  no text box.
 
 ### Fixed
 
@@ -480,8 +523,6 @@ Entries before versioning was introduced use dates only.
 
 #### Casso
 
-- Machine states: File > Save state and Load state, and an automatic save at
-  exit that resumes at the next start, on by default (Settings > General).
 - Fast floppies: floppy reads and writes run at Maximum speed, on by
   default. The status bar reads Max with a floppy or cassette icon during a
   fast load.
@@ -554,8 +595,6 @@ Entries before versioning was introduced use dates only.
 #### Casso
 
 - Fix buzzing Disk II seek sounds at Maximum speed.
-- No window is larger than its screen's work area, including a window restored
-  from a larger screen or moved to a more scaled one.
 - Fix the Settings OK button wrapping its longer label onto two lines.
 
 #### Casso Explorer
@@ -1015,13 +1054,6 @@ Entries before versioning was introduced use dates only.
   focus ring walks the menu titles, the ten toolbar entries and the drives;
   Enter on an entry activates it, and Enter on Volume opens the flyout with
   the arrow, Home, End and page keys moving the slider until Escape.
-- `CassoCli merlin -g` writes a symbol file with the `.dbg` extension for each
-  object it assembles.
-- `CassoCli merlin -l` appends a symbol table to its listing, as Merlin does:
-  the source's symbols in alphabetical order, then again in address order. It
-  goes in the `.lst` file beside the object. Local labels and the assembler's
-  own predefined symbols are left out, so the table holds the source's own
-  top-level symbols.
 
 - A banner appears across the window while the arrow keys or the mouse drive
   the game port.
@@ -1054,8 +1086,6 @@ Entries before versioning was introduced use dates only.
 
 ### Fixed
 
-- Symbol files from `-g` no longer list the predefined `ERRORS`, `__65SC02__`
-  and `__6502X__` symbols.
 - The disk picker opens with its list scrolled to the top rather than the
   bottom.
 - Fixed bug preventing write-enabling images that rely on +R attribute for
