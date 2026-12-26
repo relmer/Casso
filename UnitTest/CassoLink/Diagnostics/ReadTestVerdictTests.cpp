@@ -78,7 +78,7 @@ public:
 
 
 
-        Assert::AreEqual<std::wstring> (L"This disk reads, with weak sectors", ReadTestVerdict::GetHeading (data));
+        Assert::AreEqual<std::wstring> (L"This disk reads but has a weak sector", ReadTestVerdict::GetHeading (data));
         Assert::IsTrue (ReadTestVerdict::GetDetail (data).starts_with (L"1 sector was read only after a retry."));
     }
 

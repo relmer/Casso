@@ -207,28 +207,28 @@ public:
     }
 
 
-    TEST_METHOD (GetMissingText_HasALineForEachTrack)
+    TEST_METHOD (GetMissingText_HasTheCountOfUnreadableSectors)
     {
-        std::wstring  text = ReadTestPage::GetMissingText ({ 28 * 16 + 3, 28 * 16 + 4, 30 * 16 });
+        ReadCounts  counts;
 
 
 
-        Assert::IsTrue (text.ends_with (L"\n\nTrack 28: 3, 4\nTrack 30: 0"));
+        counts.unreadable = 1;
+        Assert::AreEqual<std::wstring> (L"The image is saved. The unreadable sector was written as zeros.", ReadTestPage::GetMissingText (counts));
+
+        counts.unreadable = 13;
+        Assert::AreEqual<std::wstring> (L"The image is saved. The 13 unreadable sectors were written as zeros.", ReadTestPage::GetMissingText (counts));
     }
 
 
-    TEST_METHOD (GetMissingText_WholeTracks_AreOneLine)
+    TEST_METHOD (GetMissingText_AStoppedTest_HasTheCountNotRead)
     {
-        std::vector<size_t>  missing { 5 * 16 + 1 };
+        ReadCounts  counts;
 
 
 
-        for (size_t at = 6 * 16; at < ReadTestData::kSectorCount; at++)
-        {
-            missing.push_back (at);
-        }
-
-        Assert::IsTrue (ReadTestPage::GetMissingText (missing).ends_with (L"\n\nTrack 5: 1\nTracks 6 to 34: all sectors"));
+        counts.notRead = 464;
+        Assert::AreEqual<std::wstring> (L"The image is saved. The test was stopped before 464 sectors were read, and they were written as zeros.", ReadTestPage::GetMissingText (counts));
     }
 
 

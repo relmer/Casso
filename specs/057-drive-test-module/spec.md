@@ -607,8 +607,81 @@ the image has no writes.
 10. **Given** a saved run, **When** the user opens it, **Then** the picture and the
     verdict are the ones from the end of the test.
 11. **Given** a disk with unreadable sectors, **When** it later passes format and
-    verify, **Then** the health report states that the recording was weak and
-    the surface passed.
+    verify, **Then** the health report states that the errors were most likely
+    in the old recording and not damage to the disk.
+
+---
+
+### User Story 14 - Keep a disk's tests together (Priority: P2)
+
+A read test is about a disk, and its result is listed only under the drive it
+ran on. The user wants every test of one disk in one place, under a name they
+gave the disk, whichever drive each test ran on.
+
+The tree has a Disks group below the computers. It lists every disk in the
+catalog, including the scratch disks that format and verify has given an ID.
+A disk lists its runs from every drive, and each run is also listed under its
+drive. A disk that Casso Explorer has formatted is recognized by the ID on it.
+A disk with data has no ID, and a read test can't write one, so the user
+chooses the disk by name on the results page: a new name, or a disk already in
+the list. When the sectors of a new read match an earlier read, the page
+suggests that disk, and the user accepts it or chooses another.
+
+A floppy has two sides, and each side is tested separately. A disk in the tree
+has Side A and Side B under it once both have been tested.
+
+The user can also start from the disk. Its page has the picture from the latest
+read in each drive, one verdict over all of them, and a Read test button. When
+the user later runs format and verify on a disk they chose by name, the ID it
+writes is added to the same disk in the list, so the tests before and after
+the format stay together.
+
+**Why this priority**: The read test's verdict on a disk needs reads from more
+than one drive, and the health report's line about a later format is true only
+for the same disk. Without a disk in the list, both depend on what the
+user remembers. It comes after User Story 13 and before User Story 11, since a
+recovery scan's results are about a disk too.
+
+**Independent Test**: In the emulator, read one disk image in both drives and
+choose the same name for both runs. The disk is in the tree with both runs, and
+each run is also under its drive. Format the image, and the format's run is
+under the same disk.
+
+**Acceptance Scenarios**:
+
+1. **Given** saved runs, **Then** the tree has a Disks group with every disk in
+   the catalog, and each disk lists its runs from every drive, newest first.
+   Each run is also listed under its drive.
+2. **Given** a disk with an ID, **When** a read test of it ends, **Then** the run
+   is under that disk with no question.
+3. **Given** a disk with no ID, **When** a read test of it ends, **Then** the
+   results page has a Disk line with "No name" and a way to choose the disk:
+   type a new name, or pick a disk in the list.
+4. **Given** a saved run with no disk, or with the wrong one, **Then** the user
+   can choose its disk from the run's context menu.
+5. **Given** an earlier read of a disk, **When** a new read's good sectors match
+   it, **Then** the page suggests that disk by name. The run isn't added to it
+   until the user accepts.
+6. **Given** a disk in the tree, **When** the user chooses Read test on its page
+   with two drives connected, **Then** the page has a choice of drive, and the run
+   is under that disk.
+7. **Given** a disk with read tests from two or more drives, **Then** its page has
+   the latest picture from each drive side by side and one verdict over all of
+   them: the disk, one of the drives, or undetermined.
+8. **Given** a disk chosen by name, **When** format and verify runs on it,
+   **Then** the ID the format writes is added to that disk, and later tests of
+   it are added to the disk with no question.
+9. **Given** a format and verify in a drive whose last run was of a disk with a
+   name and no ID, **Then** the "Same disk" or "Different disk" prompt of
+   FR-050d is about that disk.
+10. **Given** a disk with one side tested, **When** the user chooses its other
+    side for a run, **Then** the disk has Side A and Side B in the tree, each
+    with its runs.
+11. **Given** a disk, **Then** the user can rename it, and can delete it. Its
+    runs stay under their drives.
+12. **Given** a disk chosen by name that had unreadable sectors, **When** it
+    later passes format and verify, **Then** the health report has the line of
+    User Story 13's scenario 11.
 
 ---
 
@@ -630,6 +703,9 @@ the image has no writes.
 - A drive is moved to another computer while a run on it is in progress.
 - A scratch disk's hidden ID is erased by another program.
 - The suite's disk fails during the stepper test, before format and verify.
+- The user chooses the wrong disk for a run, or the same name for two disks.
+- A disk's files change between two reads, so the suggestion has no match.
+- A disk with a name is formatted by another program, which erases its ID.
 
 ## Requirements *(mandatory)*
 
@@ -889,7 +965,9 @@ the image has no writes.
   write an ID on it. The verdict MUST be the disk, the first drive, or
   undetermined.
 - **FR-061**: The results page MUST have Save image, with zeros in unreadable
-  sectors and a list of them, from the data already read.
+  sectors and a count of them, from the data already read. After a stopped
+  test, the sectors that weren't read are counted apart from the unreadable
+  ones.
 
 **Read test graphics**
 
@@ -908,6 +986,37 @@ the image has no writes.
   keyboard, with its track, sector, class, retries, and file in text.
 - **FR-066**: Animation MUST follow the reads the Apple reports, and MUST be off
   when Windows has animation effects turned off.
+
+**Disks in the tree**
+
+- **FR-067**: The tree MUST have a Disks group below the computers, with every
+  disk in the catalog. A disk MUST list its runs from every drive, and each run
+  MUST also be listed under its drive. A run is saved once.
+- **FR-068**: A disk in the catalog MUST have a name and up to two sides. A side
+  MAY have the ID that format writes. A disk with no ID is known by its name
+  alone.
+- **FR-069**: When a read test ends on a disk with no ID, the results page MUST
+  have a Disk line and a way to choose the disk: a new name, a disk in the
+  list, or the other side of a disk in the list. The same choice MUST be on a
+  saved run's context menu.
+- **FR-070**: A read test's run MUST be saved with a short checksum of each
+  sector that read without a retry. When most of them match an earlier run of
+  a disk, the page MUST suggest that disk. A run MUST NOT be added to a disk
+  from a match alone.
+- **FR-071**: A disk's page MUST have its name, its sides, the latest read test
+  picture from each drive, one verdict over all its read tests, its writing
+  tests' results, and a Read test button, with a choice of drive when more
+  than one is connected.
+- **FR-072**: When format and verify writes an ID on a disk chosen by name, the
+  ID MUST be added to that disk's side. The prompt of FR-050d MUST include a
+  disk with a name and no ID.
+- **FR-073**: The user MUST be able to rename a disk and to delete one. Deleting
+  a disk MUST NOT delete its runs.
+- **FR-074**: The health report's comparisons by disk ID (FR-050, FR-050c) and
+  its line about a later format MUST treat the runs of one side of a disk as
+  the same disk, with or without an ID.
+- **FR-075**: After a clean read, the read test page MUST NOT offer a read in
+  another drive.
 
 **Raw capture**
 
@@ -979,6 +1088,8 @@ the image has no writes.
 - **SC-015**: Side B of the owner's old CassoLink disk, which had 13 unreadable
   sectors on tracks 28 to 34 on 2026-12-24, gets the verdict that those tracks
   don't read. Side B MUST NOT be erased before this is checked.
+- **SC-016**: The owner's old CassoLink disk is one disk in the tree, with side
+  A's format and verify and side B's read tests from both drives under it.
 
 ## Assumptions
 

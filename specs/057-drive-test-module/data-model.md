@@ -85,7 +85,8 @@ the results header: 4 disk check, 5 stepper test, 6 alignment, 7 sector scan.
   `verified` is computed from its runs (R19).
 - **DrivePosition**: built in, external, or slot and drive number, with the
   controller.
-- **TestDisk**: id (16 bytes), label, reference flag.
+- **TestDisk**: id (16 bytes), label, reference flag. With User Story 14: a
+  name and up to two sides, each with an optional ID from a format.
 - **DiagnosticRun**: id, kind (one test or the suite), date and time, computer
   id, drive id, disk id, status, and the results of each test in it. Replaces
   `DiagnosticReport` as the saved form; the file extension is `.cassodiag`.

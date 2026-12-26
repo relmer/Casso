@@ -1273,7 +1273,7 @@ void HealthReport::AppendReadTest (std::string & out, const Latest & latest, con
 
     if (data.GetCounts().HasError() && HasLaterVerifyPass (*latest.run, runs))
     {
-        out += "<p>The disk later passed format and verify, so the recording was weak and the surface is good.</p>\n";
+        out += "<p>This disk later passed format and verify, so the errors were most likely in the old recording and not damage to the disk.</p>\n";
     }
 
 Error:

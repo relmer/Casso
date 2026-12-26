@@ -607,7 +607,7 @@ public:
         std::vector<Byte>  results;
         DiagnosticRun      read   = MakeRun ("r1", "2026-12-10T10:00:00Z", DiagnosticStatus::Complete);
         DiagnosticRun      verify = MakeVerifyRun ("r2", "2026-12-11T10:00:00Z", MakeSectors ({}, VerifyResult::Pass));
-        const char       * passed = "The disk later passed format and verify, so the recording was weak and the surface is good.";
+        const char       * passed = "This disk later passed format and verify, so the errors were most likely in the old recording and not damage to the disk.";
 
 
 

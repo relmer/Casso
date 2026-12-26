@@ -396,7 +396,7 @@ void ReadTestPage::CreateEnded()
 
 void ReadTestPage::ReadOther (const DriveRef & other)
 {
-    std::wstring  text   = std::format (L"Move the disk to \"{}\", with the same side up. The read test starts when you choose OK.", other.drive.label);
+    std::wstring  text   = std::format (L"Move the disk to the \"{}\" drive, with the same side up, then choose OK to continue the test.", other.drive.label);
     int           answer = m_context.messageBoxes.Show (m_host.GetHwnd(), m_context.theme, text, kTitle, MB_OKCANCEL | MB_ICONINFORMATION, {}, -1);
 
 
@@ -460,7 +460,7 @@ void ReadTestPage::SaveImage()
 
     if (!missing.empty())
     {
-        m_context.messageBoxes.Show (m_host.GetHwnd(), m_context.theme, GetMissingText (missing), L"Save image", MB_OK | MB_ICONINFORMATION, {}, -1);
+        m_context.messageBoxes.Show (m_host.GetHwnd(), m_context.theme, GetMissingText (m_run.GetData().GetCounts()), L"Save image", MB_OK | MB_ICONINFORMATION, {}, -1);
     }
 
 Error:
@@ -480,57 +480,33 @@ Error:
 //
 //  ReadTestPage::GetMissingText
 //
-//  Tracks with no sectors read are listed as a range, since a stopped test
-//  has many.
+//  A stopped test has sectors that were never read, and they have a sentence
+//  apart from the unreadable ones.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring ReadTestPage::GetMissingText (const std::vector<size_t> & missing)
+std::wstring ReadTestPage::GetMissingText (const ReadCounts & counts)
 {
-    std::map<size_t, std::vector<size_t>>  tracks;
-    std::vector<std::wstring>              lines;
-    std::wstring                           text  = L"The image is saved. These sectors weren't read and have zeros in it:\n";
+    std::wstring  text = L"The image is saved.";
 
 
 
-    for (size_t at : missing)
+    if (counts.unreadable == 1)
     {
-        tracks[at / ReadTestData::kSectorsPerTrack].push_back (at % ReadTestData::kSectorsPerTrack);
+        text += L" The unreadable sector was written as zeros.";
+    }
+    else if (counts.unreadable > 1)
+    {
+        text += std::format (L" The {} unreadable sectors were written as zeros.", counts.unreadable);
     }
 
-    for (auto each = tracks.begin(); each != tracks.end(); each++)
+    if (counts.notRead == 1)
     {
-        size_t        first = each->first;
-        std::wstring  sectors;
-
-        if (each->second.size() < (size_t) ReadTestData::kSectorsPerTrack)
-        {
-            for (size_t sector : each->second)
-            {
-                sectors += (sectors.empty() ? L"" : L", ") + std::to_wstring (sector);
-            }
-
-            lines.push_back (std::format (L"Track {}: {}", first, sectors));
-            continue;
-        }
-
-        for (auto next = std::next (each); next != tracks.end() && next->first == each->first + 1 && next->second.size() == (size_t) ReadTestData::kSectorsPerTrack; next++)
-        {
-            each = next;
-        }
-
-        lines.push_back (each->first == first ? std::format (L"Track {}: all sectors", first) : std::format (L"Tracks {} to {}: all sectors", first, each->first));
+        text += L" The test was stopped before the last sector was read, and it was written as zeros.";
     }
-
-    for (size_t at = 0; at < lines.size(); at++)
+    else if (counts.notRead > 1)
     {
-        if (at == kMaxMissingLines && lines.size() > kMaxMissingLines + 1)
-        {
-            text += std::format (L"\nAnd {} more lines", lines.size() - at);
-            break;
-        }
-
-        text += L"\n" + lines[at];
+        text += std::format (L" The test was stopped before {} sectors were read, and they were written as zeros.", counts.notRead);
     }
 
     return text;

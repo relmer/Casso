@@ -40,7 +40,7 @@ std::wstring ReadTestVerdict::GetHeading (const ReadTestData & data)
     }
     else if (counts.weak > 0)
     {
-        text = L"This disk reads, with weak sectors";
+        text = (counts.weak == 1) ? L"This disk reads but has a weak sector" : L"This disk reads but has some weak sectors";
     }
     else
     {
@@ -423,7 +423,7 @@ std::wstring ReadTestVerdict::GetCompareNextStep (ReadComparison comparison)
             break;
 
         case ReadComparison::Undetermined:
-            text = L"Clean the heads of both drives, and read the disk in each one again.";
+            text = L"Clean the heads of both drives, then read the disk in each one again.";
             break;
 
         case ReadComparison::BothClean:

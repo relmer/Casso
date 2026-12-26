@@ -255,9 +255,26 @@ This phase is next, before Phase 18.
 - [X] T138 [US13] Machine tests: a clean image, an image with injected read errors, no writes in either, and the saved image (SC-013)
 - [ ] T139 [US13] Run it on the owner's //c with a clean disk and side B of the old CassoLink disk, in both drives (SC-014, SC-015). Side A was erased on 2026-12-25. Side B is the only disk with real read errors, so don't erase it before this
 
+## Phase 22: US14, disks in the tree (P2)
+
+This phase is after T139 and before Phase 19.
+
+- [ ] T140 [US14] Draw mockups of the Disks group in the tree, a disk's page with reads from two drives, and the disk choice on the read test's results page, and get the owner's approval of them and of their text before T143 (FR-067, FR-069, FR-071)
+- [ ] T141 [US14] Add sides and disks with no ID to `TestDisk` and `DiagnosticStore`, and read catalogs saved before this change, in `CassoEmuCore/CassoLink/Diagnostics/DiagnosticCatalogModel.h` and `DiagnosticStore.cpp` (FR-068, FR-073)
+- [ ] T142 [P] [US14] Add the checksum of each cleanly read sector to `ReadTestData`, and `DiskMatch`, which finds the catalog disk a run matches, in `CassoEmuCore/CassoLink/Diagnostics/DiskMatch.h` and `.cpp` (FR-070)
+- [ ] T143 [US14] Add the Disks group and its disk, side, and run nodes to `DriveTestTreeModel`, with rename and delete on the context menu (FR-067, FR-073)
+- [ ] T144 [US14] Add the Disk line and the disk choice to `ReadTestPage`, and the same choice to a run's context menu (FR-069, FR-070)
+- [ ] T145 [US14] Add the disk page: the name, the sides, the latest picture from each drive, the verdict over every read test, the writing tests, and Read test with the drive choice (FR-071)
+- [ ] T146 [US14] Add the ID that format writes to a disk chosen by name, and include such a disk in the "Same disk" prompt, in `DriveRunRecorder` (FR-072)
+- [ ] T147 [US14] Group runs by disk side in `HealthReport` and `DiskDiagnosis`, and remove the read in another drive after a clean read (FR-074, FR-075)
+- [ ] T148 [P] [US14] Unit tests for the catalog, the match, the tree, the disk choice, the disk page's verdict, and the format of a disk chosen by name
+- [ ] T149 [US14] In the emulator, run the Independent Test by keyboard alone, and Tab through the disk page and the disk choice
+- [ ] T150 [US14] On the owner's //c, check SC-016
+
 ## Dependencies after the redesign
 
 - Phase 9 first. Phase 10 blocks Phases 11 to 19.
 - Phase 12 blocks Phases 13, 14, 15, and 18. Phase 15 needs 13 and 14.
 - Phase 16 needs Phase 14's module. Phase 17 needs Phase 13. Phase 18 needs 16 and 17. Phase 19 needs Phase 10 only.
+- Phase 22 needs Phases 17 and 21, and comes before Phase 19.
 - Phase 21 needs Phase 10 and T113, and comes before Phase 18. T129 and T130 come before the rest of it. T136 needs T131 to T135.

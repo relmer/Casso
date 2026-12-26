@@ -73,16 +73,14 @@ public:
     bool                 IsRunning   () const { return m_run.GetState() == ReadTestRun::State::Running; }
     bool                 IsComparing () const { return m_first.has_value(); }
 
-    //  The sectors with zeros in a saved image, with a line for each track.
-    static std::wstring  GetMissingText (const std::vector<size_t> & missing);
+    //  The count of sectors with zeros in a saved image.
+    static std::wstring  GetMissingText (const ReadCounts & counts);
 
 protected:
     void  CreateControls () override;
     void  PlaceControls  (int left, int right, int top) override;
 
 private:
-    static constexpr size_t  kMaxMissingLines = 16;
-
     struct First
     {
         ReadTestView::Side  side;
