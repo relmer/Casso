@@ -693,6 +693,7 @@
     <ClCompile Include="CassoLink\Diagnostics\ErrorPatternTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\ReadTestTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\ReadTestVerdictTests.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\RecoveryScanVerdictTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\TrackAnglesTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\SectorRecoveryTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveTestPromptTests.cpp" />
@@ -710,6 +711,7 @@
     <ClCompile Include="CassoExplorer\DiskFileListTests.cpp" />
     <ClCompile Include="CassoExplorer\DiskPictureTests.cpp" />
     <ClCompile Include="CassoExplorer\ReadTestPageTests.cpp" />
+    <ClCompile Include="CassoExplorer\RecoveryScanPageTests.cpp" />
     <ClCompile Include="CassoExplorer\DiskTreeTests.cpp" />
     <ClCompile Include="CassoExplorer\TestDiskPageTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveSuiteQueueTests.cpp" />

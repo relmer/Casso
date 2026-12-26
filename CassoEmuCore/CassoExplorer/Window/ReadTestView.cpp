@@ -10,6 +10,7 @@
 #include "CassoExplorer/Window/IDriveTestHost.h"
 #include "CassoLink/Diagnostics/ErrorPattern.h"
 #include "CassoLink/Diagnostics/ReadTestVerdict.h"
+#include "CassoLink/Diagnostics/RecoveryScanVerdict.h"
 
 
 
@@ -193,16 +194,19 @@ DiskPictureLegend * ReadTestView::CreateLegend (DxuiScrollPanel & panel)
 //
 //  ReadTestView::CreateBelow
 //
-//  The legend, and the button that changes the pictures to grids.
+//  The legend, and the button that changes the pictures to grids. Grids
+//  chosen for a run in progress are also used for its results.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ReadTestView::CreateBelow (DxuiScrollPanel & panel)
+void ReadTestView::CreateBelow (DxuiScrollPanel & panel, DiskPictureLegend * legend)
 {
-    m_legend = CreateLegend (panel);
+    m_legend = legend;
 
     m_grid = panel.CreateChild<DxuiButton> (L"Show as grid");
     m_grid->SetOnClick ([this]() { ToggleGrid(); });
+
+    ApplyGrid();
 }
 
 
@@ -246,7 +250,7 @@ void ReadTestView::CreateRunning (DxuiScrollPanel & panel)
 
     m_pictures[0] = CreatePicture (m_host, panel, ReadTestData(), {});
 
-    CreateBelow (panel);
+    CreateBelow (panel, CreateLegend (panel));
     CreateText  (panel, L"", L"", L"");
 
     m_next->SetTextRole (DxuiTextRole::Muted);
@@ -273,7 +277,7 @@ void ReadTestView::CreateResult (DxuiScrollPanel & panel, const ReadTestData & d
     m_data        = data;
     m_pictures[0] = CreatePicture (m_host, panel, data, {});
 
-    CreateBelow (panel);
+    CreateBelow (panel, CreateLegend (panel));
     CreateText  (panel, ReadTestVerdict::GetHeading (data), ReadTestVerdict::GetDetail (data), ReadTestVerdict::GetNextStep (data));
 
     for (const ReadTestVerdict::Row & each : ReadTestVerdict::GetRows (data))
@@ -323,9 +327,162 @@ void ReadTestView::CreateComparison (DxuiScrollPanel & panel, const Side & first
         index++;
     }
 
-    CreateBelow (panel);
+    CreateBelow (panel, CreateLegend (panel));
     CreateText  (panel, ReadTestVerdict::GetCompareHeading (comparison, first.label, second.label), ReadTestVerdict::GetCompareDetail (comparison),
                  ReadTestVerdict::GetCompareNextStep (comparison));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadTestView::MakeScanCells
+//
+//  A sector that was read once is good in the picture, and its tooltip has its
+//  class. While the scan runs, the sectors just read on the head's track are
+//  fresh, and the unreadable ones of a track being read again are marked.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiskPicture::CellList ReadTestView::MakeScanCells (const RecoveryScanData & data, const RecoveryProgress * progress)
+{
+    DiskPicture::CellList  cells   = {};
+    bool                   isAgain = progress != nullptr && (progress->phase == RecoveryPhase::Rereading || progress->phase == RecoveryPhase::Capturing);
+
+
+
+    for (size_t at = 0; at < cells.size(); at++)
+    {
+        DiskPictureCell  & cell   = cells[at];
+        bool               isHere = progress != nullptr && (int) at / DiskPicture::kSectorsPerTrack == progress->track;
+
+        switch (data.classes[at])
+        {
+            case SectorClass::ReadOnce:
+            case SectorClass::Good:          cell.mark = DiskPictureMark::Good;      break;
+            case SectorClass::Recovered:     cell.mark = DiskPictureMark::Recovered; break;
+            case SectorClass::Reconstructed: cell.mark = DiskPictureMark::Weak;      break;
+            case SectorClass::Unreadable:    cell.mark = DiskPictureMark::Bad;       break;
+            case SectorClass::NotRead:       break;
+        }
+
+        cell.isFresh   = isHere && cell.mark == DiskPictureMark::Good;
+        cell.isRetried = isHere && isAgain && cell.mark == DiskPictureMark::Bad;
+    }
+
+    return cells;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadTestView::CreateScanPicture
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ReadTestView::CreateScanPicture (DxuiScrollPanel & panel, const RecoveryScanData & data)
+{
+    DiskPicture        * picture = panel.CreateChild<DiskPicture>();
+    DiskPictureLegend  * legend  = panel.CreateChild<DiskPictureLegend>();
+
+
+
+    picture->SetPalette (&ReadTestView::GetPalette);
+    picture->SetCells   (MakeScanCells (data, nullptr));
+    picture->SetText    ([data] (int track, int sector) { return RecoveryScanVerdict::GetSectorText (data, track, sector); });
+    picture->GetTips().SetHost (m_host.GetPopupHost(), &panel);
+
+    legend->SetPalette (&ReadTestView::GetPalette);
+    legend->SetItems   ({ { DiskPictureMark::Good, L"Good" }, { DiskPictureMark::Recovered, L"Recovered" }, { DiskPictureMark::Weak, L"Reconstructed" },
+                          { DiskPictureMark::Bad, L"Unreadable" }, { DiskPictureMark::Empty, L"Not read" } });
+
+    m_pictures[0] = picture;
+
+    CreateBelow (panel, legend);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadTestView::CreateScanRunning
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ReadTestView::CreateScanRunning (DxuiScrollPanel & panel)
+{
+    Clear();
+
+    CreateScanPicture (panel, RecoveryScanData());
+    CreateText        (panel, L"", L"", L"");
+
+    m_next->SetTextRole (DxuiTextRole::Muted);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadTestView::CreateScan
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ReadTestView::CreateScan (DxuiScrollPanel & panel, const RecoveryScanData & data, const std::wstring & note)
+{
+    std::vector<DiskFileList::Row>  rows;
+
+
+
+    Clear();
+
+    CreateScanPicture (panel, data);
+    CreateText        (panel, RecoveryScanVerdict::GetHeading (data), RecoveryScanVerdict::GetDetail (data), note);
+
+    for (const RecoveryScanVerdict::Row & each : RecoveryScanVerdict::GetRows (data))
+    {
+        rows.push_back (DiskFileList::Row { each.name, each.value });
+    }
+
+    if (!rows.empty())
+    {
+        m_files = panel.CreateChild<DiskFileList>();
+        m_files->SetRows (rows);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadTestView::UpdateScan
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ReadTestView::UpdateScan (const RecoveryScanData & data, const RecoveryProgress & progress)
+{
+    if (m_heading == nullptr || m_pictures[0] == nullptr)
+    {
+        return;
+    }
+
+    m_heading->SetText (RecoveryScanVerdict::GetPhaseText  (progress));
+    m_detail->SetText  (RecoveryScanVerdict::GetCountText  (data));
+    m_next->SetText    (RecoveryScanVerdict::GetErrorsText (data));
+
+    m_pictures[0]->SetCells (MakeScanCells (data, &progress));
+    m_pictures[0]->SetHead  (progress.phase == RecoveryPhase::Finished ? DiskPicture::kNoTrack : progress.track);
+    m_pictures[0]->SetText  ([data] (int track, int sector) { return RecoveryScanVerdict::GetSectorText (data, track, sector); });
 }
 
 
@@ -383,20 +540,34 @@ void ReadTestView::Highlight (int file)
 
 void ReadTestView::ToggleGrid()
 {
-    bool  isGrid = !m_pictures[0]->IsGridShown();
+    m_isGrid = !m_isGrid;
+
+    ApplyGrid();
+
+    m_host.Invalidate();
+}
 
 
 
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadTestView::ApplyGrid
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ReadTestView::ApplyGrid()
+{
     for (DiskPicture * picture : m_pictures)
     {
         if (picture != nullptr)
         {
-            picture->SetGridShown (isGrid);
+            picture->SetGridShown (m_isGrid);
         }
     }
 
-    m_grid->SetLabel (isGrid ? L"Show as disk" : L"Show as grid");
-    m_host.Invalidate();
+    m_grid->SetLabel (m_isGrid ? L"Show as disk" : L"Show as grid");
 }
 
 

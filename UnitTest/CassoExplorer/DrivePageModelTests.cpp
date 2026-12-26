@@ -174,13 +174,18 @@ public:
 
         model.Set (MakeDrive (DriveKind::Apple525, true), &computer, true, {});
 
-        Assert::AreEqual<size_t> (7, model.GetButtons().size());
+        Assert::AreEqual<size_t> (8, model.GetButtons().size());
         Assert::AreEqual (std::wstring (L"Speed"),             model.GetButtons()[1].label);
-        Assert::AreEqual (std::wstring (L"Read test"),         model.GetButtons()[2].label);
-        Assert::AreEqual (std::wstring (L"Format and verify"), model.GetButtons()[3].label);
-        Assert::AreEqual (std::wstring (L"Stepper test"),      model.GetButtons()[4].label);
-        Assert::AreEqual (std::wstring (L"Alignment test"),    model.GetButtons()[5].label);
-        Assert::AreEqual (std::wstring (L"Capture a track"),   model.GetButtons()[6].label);
+        Assert::AreEqual (std::wstring (L"Format and verify"), model.GetButtons()[2].label);
+        Assert::AreEqual (std::wstring (L"Stepper test"),      model.GetButtons()[3].label);
+        Assert::AreEqual (std::wstring (L"Alignment test"),    model.GetButtons()[4].label);
+        Assert::AreEqual (std::wstring (L"Capture a track"),   model.GetButtons()[5].label);
+        Assert::AreEqual (std::wstring (L"Read test"),         model.GetButtons()[6].label);
+        Assert::AreEqual (std::wstring (L"Recovery scan"),     model.GetButtons()[7].label);
+        Assert::IsFalse (model.GetButtons()[5].isDiskTest);
+        Assert::IsTrue (model.GetButtons()[6].isDiskTest);
+        Assert::IsTrue (model.GetButtons()[7].isDiskTest);
+        Assert::AreEqual (std::wstring (L"Test a disk"),       DrivePageModel::GetDiskTestsHeadingText());
         Assert::IsTrue (IsEnabled (model, DriveAction::Stepper));
         Assert::IsTrue (IsEnabled (model, DriveAction::Alignment));
         Assert::AreEqual (std::wstring (L"Single tests"),      DrivePageModel::GetSingleTestsHeadingText());

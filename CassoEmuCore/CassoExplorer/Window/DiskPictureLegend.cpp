@@ -51,7 +51,7 @@ void DiskPictureLegend::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text,
     for (const Item & item : m_items)
     {
         float     top   = y + (height - swatch) / 2.0f;
-        uint32_t  color = item.mark == DiskPictureMark::Good ? palette.good : item.mark == DiskPictureMark::Weak ? palette.weak : palette.bad;
+        uint32_t  color = DiskPicture::GetMarkColor (item.mark, palette);
 
         if (item.mark == DiskPictureMark::Empty)
         {

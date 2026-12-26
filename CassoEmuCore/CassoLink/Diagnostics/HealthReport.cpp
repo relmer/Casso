@@ -7,6 +7,7 @@
 #include "CassoLink/Diagnostics/DiskDiagnosisText.h"
 #include "CassoLink/Diagnostics/DriveAssignment.h"
 #include "CassoLink/Diagnostics/ReadTestVerdict.h"
+#include "CassoLink/Diagnostics/RecoveryScanVerdict.h"
 #include "CassoLink/Diagnostics/StepperTest.h"
 #include "CassoLink/Diagnostics/TrackCaptureTest.h"
 #include "Core/TextEncoding.h"
@@ -92,12 +93,13 @@ std::string HealthReport::Build (
     Latest                 align   = FindLatest (AlignmentTest::kTestId,    runs, diagnosis);
     Latest                 cross   = FindLatest (CrossCheck::kTestId,       runs, diagnosis);
     Latest                 read    = FindLatest (ReadTestData::kTestId,     runs, diagnosis);
+    Latest                 recover = FindLatest (DiskRecoveryScan::kTestId, runs, diagnosis);
     DriveHealth            health  = DriveTestTreeModel::GetDriveHealth (drive, runs, diagnosis);
     std::set<std::string>  listed;
 
 
 
-    for (const Latest & latest : { speed, verify, capture, stepper, align, cross, read })
+    for (const Latest & latest : { speed, verify, capture, stepper, align, cross, read, recover })
     {
         if (latest.run != nullptr)
         {
@@ -122,6 +124,7 @@ std::string HealthReport::Build (
         AppendAlignment (out, align);
         AppendCrossCheck (out, cross);
         AppendReadTest (out, read, runs);
+        AppendRecovery (out, recover);
         AppendCapture (out, capture);
     }
 
@@ -1286,6 +1289,46 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  HealthReport::AppendRecovery
+//
+//  No section for a drive that has no recovery scan.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HealthReport::AppendRecovery (std::string & out, const Latest & latest)
+{
+    HRESULT           hr     = S_OK;
+    RecoveryScanData  data;
+    bool              hasRun = latest.run != nullptr;
+
+
+
+    BAIL_OUT_IF (!hasRun, S_OK);
+
+    AppendSectionHead (out, "Recovery scan", latest, DriveTestTreeModel::GetReportHealth (*latest.report));
+
+    hr = RecoveryScanData::Decode (*latest.report, data);
+    CHRF (hr, out += "<p class=\"note\">The results of this run could not be read.</p>\n");
+
+    out += "<p>" + EscapeHtml (Utf8Of (RecoveryScanVerdict::GetHeading (data) + L". " + RecoveryScanVerdict::GetDetail (data))) + "</p>\n<ul>\n";
+
+    for (const RecoveryScanVerdict::Row & row : RecoveryScanVerdict::GetRows (data))
+    {
+        out += "<li>" + EscapeHtml (Utf8Of (row.name + L": " + row.value)) + "</li>\n";
+    }
+
+    out += "</ul>\n";
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  HealthReport::HasLaterVerifyPass
 //
 //  Whether the disk of a run, by its ID, passed a format and verify after it.
@@ -1463,6 +1506,7 @@ std::string HealthReport::MakeRunKindText (const DiagnosticRun & run)
             case AlignmentTest::kTestId:    text = "Alignment test";     break;
             case CrossCheck::kTestId:       text = "Cross-check";        break;
             case ReadTestData::kTestId:     text = "Read test";          break;
+            case DiskRecoveryScan::kTestId: text = "Recovery scan";      break;
             default:                        break;
         }
     }

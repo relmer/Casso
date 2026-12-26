@@ -18,6 +18,7 @@
 #include "CassoExplorer/Window/DriveTestWalk.h"
 #include "CassoExplorer/Window/IDriveTestHost.h"
 #include "CassoExplorer/Window/ReadTestPage.h"
+#include "CassoExplorer/Window/RecoveryScanPage.h"
 #include "CassoExplorer/Window/RunPage.h"
 #include "CassoLink/Diagnostics/DiagnosticStore.h"
 
@@ -126,7 +127,7 @@ private:
     static constexpr WPARAM    kExportKey    = 'E';
 
     using       Zone = DriveTestZone;
-    enum class  View { None, Computer, Drive, Run, Test, Suite, CrossCheck, ReadTest, Disk };
+    enum class  View { None, Computer, Drive, Run, Test, Suite, CrossCheck, ReadTest, Recovery, Disk };
 
     void                   Animate        ();
     static void  CALLBACK  OnTickTimer    (HWND hwnd, UINT message, UINT_PTR timerId, DWORD nowMs);
@@ -148,9 +149,11 @@ private:
     void  StartCrossCheck  (const std::string & computerId);
     void  RecordCrossCheck (const std::string & link, CrossCheckRun & run);
     void  OpenReadTest     (const std::string & driveId, const std::string & diskId = std::string());
+    void  OpenRecoveryScan (const std::string & driveId, const std::string & diskId = std::string());
+    void  OpenReadPage     (DiskReadPage & page, View view, const std::string & driveId, const std::string & diskId);
     void  RecordSuite      (const std::string & link, DriveSuiteRun & run);
     void  GoBack           ();
-    bool  HasBack          () const { return m_view == View::Test || m_view == View::Suite || m_view == View::CrossCheck || m_view == View::ReadTest; }
+    bool  HasBack          () const { return m_view == View::Test || m_view == View::Suite || m_view == View::CrossCheck || m_view == View::ReadTest || m_view == View::Recovery; }
     void  SetZone          (Zone zone);
     void  EnterPage        (bool forward);
     void  ApplyPending     ();
@@ -165,6 +168,12 @@ private:
     bool  HandleTreeKey    (const DxuiKeyEvent & ev);
 
     std::string    RecordReadTest (const std::string & link, ReadTestRun & run);
+    std::string    RecordRecovery (const std::string & link, RecoveryScanRun & run);
+    std::string    RecordDiskRun  (const std::string & link, const DiskReadPage & page, int drive, HRESULT hrBuild, DiagnosticRun & run, const wchar_t * failure);
+
+    //  The page of the read test or the recovery scan that runs, or null.
+    DiskReadPage * GetRunningRead ();
+
     DriveRunState  GetRunState    (const std::string & driveId);
 
     static void CALLBACK  OnClockTimer (HWND hwnd, UINT, UINT_PTR timerId, DWORD);
@@ -200,6 +209,7 @@ private:
     DriveSuitePage          m_suitePage;
     CrossCheckPage          m_crossPage;
     ReadTestPage            m_readPage;
+    RecoveryScanPage        m_recoveryPage;
     DriveSuiteQueue         m_queue;
     ComputerPage            m_computerPage;
     DrivePage               m_drivePage;

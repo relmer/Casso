@@ -100,6 +100,7 @@ std::wstring RunPageModel::GetTitleText (const DiagnosticRun & run)
             case AlignmentTest::kTestId:    what = L"Alignment test";     break;
             case CrossCheck::kTestId:       what = L"Cross-check";        break;
             case ReadTestData::kTestId:     what = L"Read test";          break;
+            case DiskRecoveryScan::kTestId: what = L"Recovery scan";      break;
             default:                        break;
         }
     }
@@ -138,6 +139,7 @@ RunSection RunPageModel::MakeSection (const DiagnosticReport & report)
         case AlignmentTest::kTestId:    FillAlignment (report, section);  break;
         case CrossCheck::kTestId:       FillCrossCheck (report, section); break;
         case ReadTestData::kTestId:     FillReadTest  (report, section);  break;
+        case DiskRecoveryScan::kTestId: FillRecovery  (report, section);  break;
         case DriveSuite::kCheckTestId:  FillSuiteText (L"Disk check", report, section);        break;
         case DriveSuite::kResultTestId: FillSuiteText (L"Full suite result", report, section);  break;
         default:                        section.summaryText = TextEncoding::Utf8ToWide (report.summary);  break;
@@ -478,6 +480,38 @@ void RunPageModel::FillReadTest (const DiagnosticReport & report, RunSection & s
     CHR (hr);
 
     section.kind = RunSectionKind::ReadTest;
+    section.summaryText.clear();
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPageModel::FillRecovery
+//
+//  A scan whose results can't be read has its summary.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RunPageModel::FillRecovery (const DiagnosticReport & report, RunSection & section)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    section.heading     = L"Recovery scan";
+    section.hasHealth   = true;
+    section.summaryText = TextEncoding::Utf8ToWide (report.summary);
+
+    hr = RecoveryScanData::Decode (report, section.recovery);
+    CHR (hr);
+
+    section.kind = RunSectionKind::RecoveryScan;
     section.summaryText.clear();
 
 Error:

@@ -77,6 +77,10 @@ public:
     //  count of the tracks for more than kMaxRanges of them.
     static std::wstring      GetTracksText      (const std::vector<int> & tracks);
 
+    //  "0 to 3", "5", and "9", and the list of them in one line.
+    static std::vector<std::wstring>  GetRanges  (const std::vector<int> & numbers);
+    static std::wstring               JoinRanges (const std::vector<std::wstring> & ranges);
+
     //  A sector's line: its track, sector, class, failed reads, and file.
     static std::wstring      GetSectorText      (const ReadTestData & data, int track, int sector);
     static std::wstring      GetClassText       (ReadClass readClass);

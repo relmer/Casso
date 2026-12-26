@@ -18,6 +18,7 @@ enum class DiskPictureMark : Byte
 {
     Empty,
     Good,
+    Recovered,
     Weak,
     Bad
 };
@@ -153,8 +154,9 @@ public:
     //  The center of a cell, in pixels.
     POINT  GetCellCenter (int track, int sector) const;
 
-    //  The sign of a weak or a bad cell, drawn up to `size` from the point.
-    static void  PaintMark (IDxuiPainter & painter, DiskPictureMark mark, float x, float y, float size, float linePx);
+    //  The sign of a recovered, a weak, or a bad cell, drawn up to `size` from the point.
+    static void      PaintMark    (IDxuiPainter & painter, DiskPictureMark mark, float x, float y, float size, float linePx);
+    static uint32_t  GetMarkColor (DiskPictureMark mark, const DiskPicturePalette & palette);
 
     void  Layout         (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
     void  Paint          (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;

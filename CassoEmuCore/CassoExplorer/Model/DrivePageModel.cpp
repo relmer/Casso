@@ -190,9 +190,8 @@ void DrivePageModel::BuildTiles()
 //
 //  DrivePageModel::BuildButtons
 //
-//  The primary button for the full suite, then the single tests. The
-//  Alignment test and a group of disk tests are added here by separate
-//  methods, each called from this one.
+//  The primary button for the full suite, then the single tests, and then the
+//  tests of a disk.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -207,6 +206,7 @@ void DrivePageModel::BuildButtons()
 
     AddSuiteButton();
     AddSingleTestButtons();
+    AddDiskTestButtons();
 }
 
 
@@ -249,11 +249,45 @@ void DrivePageModel::AddSingleTestButtons()
 
 
     m_buttons.push_back (DriveActionButton { DriveAction::Speed,           L"Speed",             isEnabled });
-    m_buttons.push_back (DriveActionButton { DriveAction::ReadTest,        L"Read test",         isEnabled });
     m_buttons.push_back (DriveActionButton { DriveAction::FormatAndVerify, L"Format and verify", isEnabled });
     m_buttons.push_back (DriveActionButton { DriveAction::Stepper,         L"Stepper test",      isEnabled });
     m_buttons.push_back (DriveActionButton { DriveAction::Alignment,       L"Alignment test",    isEnabled });
     m_buttons.push_back (DriveActionButton { DriveAction::CaptureTrack,    L"Capture a track",   isEnabled });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrivePageModel::AddDiskTestButtons
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DrivePageModel::AddDiskTestButtons()
+{
+    bool  isEnabled = m_canRun && (m_runState == DriveRunState::Idle || m_runState == DriveRunState::TestHere);
+
+
+
+    m_buttons.push_back (DriveActionButton { DriveAction::ReadTest,     L"Read test",     isEnabled, true });
+    m_buttons.push_back (DriveActionButton { DriveAction::RecoveryScan, L"Recovery scan", isEnabled, true });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrivePageModel::GetDiskTestsHeadingText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DrivePageModel::GetDiskTestsHeadingText()
+{
+    return L"Test a disk";
 }
 
 

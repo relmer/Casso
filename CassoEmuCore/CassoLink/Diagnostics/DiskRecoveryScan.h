@@ -189,6 +189,7 @@ public:
     RecoveredSector               GetSector  (int track, int sector) const;
     std::vector<RecoveredSector>  GetSectors () const;
     RecoveryCounts                GetCounts  () const;
+    ClassList                     GetClasses () const;
     bool                          CanSave    () const;
 
     //  E_INVALIDARG for a format other than Dsk, Do and Po, and
@@ -198,6 +199,8 @@ public:
     HRESULT  SaveImage    (IFileSystem & fileSystem, const std::wstring & path, DiskFormat format, std::vector<RecoveredSector> & outMissing) const;
 
     void     BuildResults (Byte slot, Byte drive, std::vector<Byte> & outResults) const;
+
+    static void  AddCount (SectorClass sectorClass, RecoveryCounts & ioCounts);
 
     //  The classes of a saved run, all NotRead for the Apple's results area.
     static HRESULT      DecodeClasses  (std::span<const Byte> results, ClassList & outClasses);
@@ -232,7 +235,6 @@ private:
 
     static size_t   GetIndex      (int track, int sector) { return (size_t) track * kSectorsPerTrack + (size_t) sector; }
     static bool     IsSettled     (SectorClass sectorClass, bool isConfirming);
-    static void     AddCount      (SectorClass sectorClass, RecoveryCounts & ioCounts);
     static HRESULT  CheckOptions  (const RecoveryScanOptions & options);
 
     HRESULT  RunPhases        (Context & context);

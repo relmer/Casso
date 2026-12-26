@@ -82,12 +82,10 @@ void DrivePage::CreateControls()
 
 
     m_tiles.clear();
-    m_buttons.clear();
-    m_labels.clear();
+    m_groups.clear();
 
     m_suiteButton     = nullptr;
     m_noTests         = nullptr;
-    m_singleHeading   = nullptr;
     m_missing         = nullptr;
     m_diagnosis       = nullptr;
 
@@ -143,16 +141,38 @@ void DrivePage::CreateControls()
         }
     }
 
-    m_singleHeading = CreateSectionHeading (DrivePageModel::GetSingleTestsHeadingText());
+    m_groups.push_back (CreateGroup (DrivePageModel::GetSingleTestsHeadingText(), false));
+    m_groups.push_back (CreateGroup (DrivePageModel::GetDiskTestsHeadingText(),   true));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrivePage::CreateGroup
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DrivePage::Group DrivePage::CreateGroup (const std::wstring & heading, bool isDiskTests)
+{
+    Group  group;
+
+
+
+    group.heading = CreateSectionHeading (heading);
 
     for (const DriveActionButton & each : m_model.GetButtons())
     {
-        if (each.action != DriveAction::FullSuite)
+        if (each.action != DriveAction::FullSuite && each.isDiskTest == isDiskTests)
         {
-            m_buttons.push_back (CreateActionButton (each));
-            m_labels.push_back (each.label);
+            group.buttons.push_back (CreateActionButton (each));
+            group.labels.push_back  (each.label);
         }
     }
+
+    return group;
 }
 
 
@@ -196,26 +216,23 @@ DxuiButton * DrivePage::CreateActionButton (const DriveActionButton & each)
 //
 //  DrivePage::PlaceControls
 //
-//  The header, the tiles in two columns, the "Single tests" heading, and the
-//  buttons in a row that wraps at the right edge. A drive with no tests has
-//  the note under the header.
+//  The header, the tiles in two columns, and the groups of buttons. A drive
+//  with no tests has the note under the header.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DrivePage::PlaceControls (int left, int right, int top)
 {
-    int  gap       = ToPx (kRowGapDip);
     int  tileGap   = ToPx (kTileGapDip);
     int  rowH      = ToPx (kRowHeightDip);
     int  tileH     = ToPx (DriveTestTile::kHeightDip);
     int  tileW     = (std::max) (0, (right - left - tileGap) / kTileColumns);
-    int  x         = left;
     int  buttonW   = 0;
     int  textH     = 0;
 
 
 
-    if (m_noTests == nullptr && m_singleHeading == nullptr)
+    if (m_noTests == nullptr && m_groups.empty())
     {
         return;
     }
@@ -261,12 +278,40 @@ void DrivePage::PlaceControls (int left, int right, int top)
         top += rowH + ToPx (kSectionGapDip);
     }
 
-    m_panel->PlaceChild (*m_singleHeading, RECT { left, top, right, top + ToPx (kHeadingHeightDip) });
+    for (const Group & group : m_groups)
+    {
+        top = PlaceGroup (group, left, right, top) + ToPx (kSectionGapDip);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DrivePage::PlaceGroup
+//
+//  The buttons are in a row that wraps at the right edge. Returns the bottom of
+//  the last row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DrivePage::PlaceGroup (const Group & group, int left, int right, int top)
+{
+    int  gap     = ToPx (kRowGapDip);
+    int  rowH    = ToPx (kRowHeightDip);
+    int  x       = left;
+    int  buttonW = 0;
+
+
+
+    m_panel->PlaceChild (*group.heading, RECT { left, top, right, top + ToPx (kHeadingHeightDip) });
     top += ToPx (kHeadingHeightDip) + gap;
 
-    for (size_t index = 0; index < m_buttons.size(); index++)
+    for (size_t index = 0; index < group.buttons.size(); index++)
     {
-        buttonW = GetButtonWidthPx (m_labels[index]);
+        buttonW = GetButtonWidthPx (group.labels[index]);
 
         if (x > left && x + buttonW > right)
         {
@@ -274,9 +319,11 @@ void DrivePage::PlaceControls (int left, int right, int top)
             top += rowH + gap;
         }
 
-        m_panel->PlaceChild (*m_buttons[index], RECT { x, top, x + buttonW, top + rowH });
+        m_panel->PlaceChild (*group.buttons[index], RECT { x, top, x + buttonW, top + rowH });
         x += buttonW + ToPx (kButtonGapDip);
     }
+
+    return top + rowH;
 }
 
 

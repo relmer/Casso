@@ -155,8 +155,8 @@ std::wstring ReadTestVerdict::GetPatternText (const ErrorPattern & pattern)
 //
 //  ReadTestVerdict::GetReadText
 //
-//  A file's sectors are found from its index, so a file whose index wasn't
-//  read has none.
+//  A file's sectors are found from its index, so they are unknown for a file
+//  whose index wasn't read.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -492,28 +492,65 @@ std::wstring ReadTestVerdict::GetCompareNextStep (ReadComparison comparison)
 
 std::wstring ReadTestVerdict::GetTracksText (const std::vector<int> & tracks)
 {
-    std::vector<std::wstring>  ranges;
-    std::wstring               text;
+    std::vector<std::wstring>  ranges = GetRanges (tracks);
 
 
-
-    for (size_t at = 0; at < tracks.size();)
-    {
-        size_t  end = at;
-
-        while (end + 1 < tracks.size() && tracks[end + 1] == tracks[end] + 1)
-        {
-            end++;
-        }
-
-        ranges.push_back (end == at ? std::format (L"{}", tracks[at]) : std::format (L"{} to {}", tracks[at], tracks[end]));
-        at = end + 1;
-    }
 
     if (ranges.size() > kMaxRanges)
     {
         return std::format (L"{} tracks", tracks.size());
     }
+
+    return (tracks.size() == 1 ? L"Track " : L"Tracks ") + JoinRanges (ranges);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadTestVerdict::GetRanges
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> ReadTestVerdict::GetRanges (const std::vector<int> & numbers)
+{
+    std::vector<std::wstring>  ranges;
+
+
+
+    for (size_t at = 0; at < numbers.size();)
+    {
+        size_t  end = at;
+
+        while (end + 1 < numbers.size() && numbers[end + 1] == numbers[end] + 1)
+        {
+            end++;
+        }
+
+        ranges.push_back (end == at ? std::format (L"{}", numbers[at]) : std::format (L"{} to {}", numbers[at], numbers[end]));
+        at = end + 1;
+    }
+
+    return ranges;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadTestVerdict::JoinRanges
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ReadTestVerdict::JoinRanges (const std::vector<std::wstring> & ranges)
+{
+    std::wstring  text;
+
+
 
     for (size_t at = 0; at < ranges.size(); at++)
     {
@@ -523,7 +560,7 @@ std::wstring ReadTestVerdict::GetTracksText (const std::vector<int> & tracks)
         text += ranges[at];
     }
 
-    return (tracks.size() == 1 ? L"Track " : L"Tracks ") + text;
+    return text;
 }
 
 

@@ -104,9 +104,10 @@ public:
 
     TEST_METHOD (Walk_EachState_VisitsEveryControl)
     {
-        ExplorerWindowPartsRig  rig;
-        FakeDriveTestHost       host;
-        ReadTestPage            page (rig.parts->context, host);
+        ExplorerWindowPartsRig           rig;
+        FakeDriveTestHost                host;
+        std::unique_ptr<ReadTestPage>    owner = std::make_unique<ReadTestPage> (rig.parts->context, host);
+        ReadTestPage                   & page  = *owner;
 
 
 
@@ -128,10 +129,11 @@ public:
 
     TEST_METHOD (Ended_IsPassedToTheWindowOnce_AndEveryControlIsVisited)
     {
-        ExplorerWindowPartsRig  rig;
-        FakeDriveTestHost       host;
-        ReadTestPage            page (rig.parts->context, host);
-        int                     ended = 0;
+        ExplorerWindowPartsRig           rig;
+        FakeDriveTestHost                host;
+        std::unique_ptr<ReadTestPage>    owner = std::make_unique<ReadTestPage> (rig.parts->context, host);
+        ReadTestPage                   & page  = *owner;
+        int                              ended = 0;
 
 
 
@@ -153,10 +155,11 @@ public:
 
     TEST_METHOD (ReadInAnotherDrive_AfterOk_ComparesTheTwoTests)
     {
-        ExplorerWindowPartsRig  rig;
-        FakeDriveTestHost       host;
-        ReadTestPage            page (rig.parts->context, host);
-        std::string             opened;
+        ExplorerWindowPartsRig           rig;
+        FakeDriveTestHost                host;
+        std::unique_ptr<ReadTestPage>    owner  = std::make_unique<ReadTestPage> (rig.parts->context, host);
+        ReadTestPage                   & page   = *owner;
+        std::string                      opened;
 
 
 
@@ -189,9 +192,10 @@ public:
 
     TEST_METHOD (ShowAsGrid_ChangesThePicture_AndBack)
     {
-        ExplorerWindowPartsRig  rig;
-        FakeDriveTestHost       host;
-        ReadTestPage            page (rig.parts->context, host);
+        ExplorerWindowPartsRig           rig;
+        FakeDriveTestHost                host;
+        std::unique_ptr<ReadTestPage>    owner = std::make_unique<ReadTestPage> (rig.parts->context, host);
+        ReadTestPage                   & page  = *owner;
 
 
 
@@ -201,6 +205,9 @@ public:
 
         Press (page, L"Show as grid");
         Assert::IsTrue (page.GetView().GetPicture (0)->IsGridShown());
+
+        RunTest (page, false);
+        Assert::IsTrue (page.GetView().GetPicture (0)->IsGridShown(), L"the next run's results are a grid too");
 
         Press (page, L"Show as disk");
         Assert::IsFalse (page.GetView().GetPicture (0)->IsGridShown());
@@ -274,9 +281,10 @@ public:
 
     TEST_METHOD (Start_WithTheKeyboard_FocusesStop)
     {
-        ExplorerWindowPartsRig  rig;
-        FakeDriveTestHost       host;
-        ReadTestPage            page (rig.parts->context, host);
+        ExplorerWindowPartsRig           rig;
+        FakeDriveTestHost                host;
+        std::unique_ptr<ReadTestPage>    owner = std::make_unique<ReadTestPage> (rig.parts->context, host);
+        ReadTestPage                   & page  = *owner;
 
 
 

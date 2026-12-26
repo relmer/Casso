@@ -11,6 +11,8 @@ class DiskFileList;
 class DiskPictureLegend;
 class IDriveTestHost;
 struct ReadTestProgress;
+struct RecoveryProgress;
+struct RecoveryScanData;
 
 
 
@@ -23,7 +25,8 @@ struct ReadTestProgress;
 //  The controls of a read test, for the page of a test and the page of a saved
 //  run: the picture of the disk with its legend at the left, and the text and
 //  the list of files at the right. With two tests to compare, the two pictures
-//  are side by side and the text is under them.
+//  are side by side and the text is under them. A recovery scan's page has the
+//  same controls, with the classes of the scan.
 //
 //  A page calls Create in its CreateControls, adds the controls of GetStops to
 //  its walk, and calls Place in its PlaceControls. The page's panel has the
@@ -65,6 +68,12 @@ public:
     void  CreateResult     (DxuiScrollPanel & panel, const ReadTestData & data);
     void  CreateComparison (DxuiScrollPanel & panel, const Side & first, const Side & second);
 
+    //  The controls of a recovery scan that runs, which UpdateScan fills in, and
+    //  of one that ended. `note` is the last text.
+    void  CreateScanRunning (DxuiScrollPanel & panel);
+    void  CreateScan        (DxuiScrollPanel & panel, const RecoveryScanData & data, const std::wstring & note);
+    void  UpdateScan        (const RecoveryScanData & data, const RecoveryProgress & progress);
+
     //  Clears the pointers to the controls, which the panel has deleted.
     void  Clear ();
 
@@ -85,17 +94,21 @@ public:
     //  empty for one that isn't compared, and `file` -1 for no file.
     static DiskPicture::CellList  MakeCells (const ReadTestData & data, const ReadTestProgress * progress, const std::vector<Byte> & common, int file);
 
+    static DiskPicture::CellList  MakeScanCells (const RecoveryScanData & data, const RecoveryProgress * progress);
+
     //  One picture, and the legend of every picture, for a page that
     //  places them itself.
     static DiskPicture        * CreatePicture (IDriveTestHost & host, DxuiScrollPanel & panel, const ReadTestData & data, const std::vector<Byte> & common);
     static DiskPictureLegend  * CreateLegend  (DxuiScrollPanel & panel);
 
 private:
-    void           CreateBelow   (DxuiScrollPanel & panel);
-    void           CreateText    (DxuiScrollPanel & panel, const std::wstring & heading, const std::wstring & detail, const std::wstring & next);
-    void           Highlight     (int file);
-    void           ToggleGrid    ();
-    int            PlaceLabel    (DxuiScrollPanel & panel, DxuiLabel * label, int left, int right, int top) const;
+    void  CreateBelow       (DxuiScrollPanel & panel, DiskPictureLegend * legend);
+    void  CreateScanPicture (DxuiScrollPanel & panel, const RecoveryScanData & data);
+    void  CreateText        (DxuiScrollPanel & panel, const std::wstring & heading, const std::wstring & detail, const std::wstring & next);
+    void  Highlight         (int file);
+    void  ToggleGrid        ();
+    void  ApplyGrid         ();
+    int   PlaceLabel        (DxuiScrollPanel & panel, DxuiLabel * label, int left, int right, int top) const;
 
     IDriveTestHost                             & m_host;
     MeasureFn                                    m_measure;
@@ -108,5 +121,6 @@ private:
     DxuiLabel                                  * m_detail   = nullptr;
     DxuiLabel                                  * m_next     = nullptr;
     DiskFileList                               * m_files    = nullptr;
+    bool                                         m_isGrid   = false;
 };
 

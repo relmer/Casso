@@ -226,7 +226,7 @@ are the new spec's. T053 and T054 run after Phase 20.
 - [X] T113 [US11] In `DiskScan.s`, add `CMDDSREAD`: read every sector once, then retry the failed ones, with no write (FR-053)
 - [X] T114 [P] [US11] Add `SectorRecovery` per R20 in `CassoEmuCore/CassoLink/Diagnostics/SectorRecovery.h` and `.cpp` (FR-054)
 - [X] T115 [US11] Add `DiskRecoveryScan`, which runs the sector reads, then captures failed tracks at three offsets through the capture module, and saves a `.dsk` or `.po` (FR-055)
-- [ ] T116 [US11] Add the scan page: the sector map with four classes, Stop, and Save image
+- [X] T116 [US11] Add the scan page: the sector map with four classes, Stop, and Save image
 - [X] T117 [P] [US11] Unit tests for `SectorRecovery` with captures that have dropped bits, added bits, and a damaged address field
 - [X] T118 [US11] Scenario test with an intermittent bad spot: the saved image matches the original, and the image under test has no writes. It is a machine test in `UnitTest/`, with read errors on one whole track, since the fault model has no intermittent bad spot
 
@@ -268,7 +268,7 @@ This phase is after T139 and before Phase 19.
 - [X] T146 [US14] Add the ID that format writes to a disk chosen by name, and include such a disk in the "Same disk" prompt, in `DriveRunRecorder` (FR-072)
 - [X] T147 [US14] Group runs by disk side in `HealthReport` and `DiskDiagnosis`, and make the read in another drive an ordinary button with no suggestion after a clean read (FR-074, FR-075)
 - [X] T148 [P] [US14] Unit tests for the catalog, the match, the tree, the disk choice, the disk page's verdict, and the format of a disk chosen by name
-- [ ] T149 [US14] In the emulator, run the Independent Test by keyboard alone, and Tab through the disk page and the disk choice
+- [X] T149 [US14] In the emulator, run the Independent Test by keyboard alone, and Tab through the disk page and the disk choice
 - [ ] T150 [US14] On the owner's //c, check SC-016
 
 ## Dependencies after the redesign

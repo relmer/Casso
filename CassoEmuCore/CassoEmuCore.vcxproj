@@ -323,6 +323,7 @@
     <ClCompile Include="CassoLink\Diagnostics\ReadTest.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\ReadTestData.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\ReadTestVerdict.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\RecoveryScanVerdict.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\TrackAngles.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\SectorRecovery.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DriveSpeedTest.cpp" />
@@ -664,6 +665,7 @@
     <ClCompile Include="CassoExplorer\Model\DriveSuiteRun.cpp" />
     <ClCompile Include="CassoExplorer\Model\CrossCheckRun.cpp" />
     <ClCompile Include="CassoExplorer\Model\ReadTestRun.cpp" />
+    <ClCompile Include="CassoExplorer\Model\RecoveryScanRun.cpp" />
     <ClCompile Include="CassoExplorer\Model\ReadTestDrives.cpp" />
     <ClCompile Include="CassoExplorer\Model\CrossCheckSteps.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveVerification.cpp" />
@@ -689,7 +691,9 @@
     <ClCompile Include="CassoExplorer\Window\DiskPicture.cpp" />
     <ClCompile Include="CassoExplorer\Window\DiskPictureLegend.cpp" />
     <ClCompile Include="CassoExplorer\Window\ReadTestView.cpp" />
+    <ClCompile Include="CassoExplorer\Window\DiskReadPage.cpp" />
     <ClCompile Include="CassoExplorer\Window\ReadTestPage.cpp" />
+    <ClCompile Include="CassoExplorer\Window\RecoveryScanPage.cpp" />
     <ClCompile Include="CassoExplorer\Window\DiskFileList.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveAlignmentChart.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveVerifyGrid.cpp" />
@@ -2185,6 +2189,7 @@
     <ClInclude Include="CassoExplorer\Model\DriveSuiteRun.h" />
     <ClInclude Include="CassoExplorer\Model\CrossCheckRun.h" />
     <ClInclude Include="CassoExplorer\Model\ReadTestRun.h" />
+    <ClInclude Include="CassoExplorer\Model\RecoveryScanRun.h" />
     <ClInclude Include="CassoExplorer\Model\ReadTestDrives.h" />
     <ClInclude Include="CassoExplorer\Model\CrossCheckSteps.h" />
     <ClInclude Include="CassoExplorer\Model\DriveVerification.h" />
@@ -2213,7 +2218,9 @@
     <ClInclude Include="CassoExplorer\Window\DiskPicture.h" />
     <ClInclude Include="CassoExplorer\Window\DiskPictureLegend.h" />
     <ClInclude Include="CassoExplorer\Window\ReadTestView.h" />
+    <ClInclude Include="CassoExplorer\Window\DiskReadPage.h" />
     <ClInclude Include="CassoExplorer\Window\ReadTestPage.h" />
+    <ClInclude Include="CassoExplorer\Window\RecoveryScanPage.h" />
     <ClInclude Include="CassoExplorer\Window\DiskFileList.h" />
     <ClInclude Include="CassoExplorer\Window\DriveAlignmentChart.h" />
     <ClInclude Include="CassoExplorer\Window\DriveVerifyGrid.h" />
@@ -2658,6 +2665,7 @@
     <ClInclude Include="CassoLink\Diagnostics\ReadTest.h" />
     <ClInclude Include="CassoLink\Diagnostics\ReadTestData.h" />
     <ClInclude Include="CassoLink\Diagnostics\ReadTestVerdict.h" />
+    <ClInclude Include="CassoLink\Diagnostics\RecoveryScanVerdict.h" />
     <ClInclude Include="CassoLink\Diagnostics\TrackAngles.h" />
     <ClInclude Include="CassoLink\Diagnostics\IDiskCheckLink.h" />
     <ClInclude Include="CassoLink\Diagnostics\IDiskRecoveryLink.h" />

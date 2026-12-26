@@ -10,6 +10,7 @@
 #include "CassoLink/Diagnostics/DriveSuite.h"
 #include "CassoLink/Diagnostics/QuarterTrackScan.h"
 #include "CassoLink/Diagnostics/ReadTestData.h"
+#include "CassoLink/Diagnostics/RecoveryScanVerdict.h"
 #include "CassoLink/Diagnostics/StepperTest.h"
 #include "CassoLink/Diagnostics/TrackCaptureTest.h"
 #include "CassoLink/Diagnostics/TrackVerifyTest.h"
@@ -495,6 +496,7 @@ std::wstring DriveTestTreeModel::GetTestName (Byte testId)
         case AlignmentTest::kTestId:    name = L"alignment test";      break;
         case CrossCheck::kTestId:       name = L"cross-check";         break;
         case ReadTestData::kTestId:     name = L"read test";           break;
+        case DiskRecoveryScan::kTestId: name = L"recovery scan";       break;
         default:                        break;
     }
 
@@ -747,6 +749,8 @@ DriveHealth DriveTestTreeModel::GetReportHealth (const DiagnosticReport & report
     CrossCheckSide             crossSide   = CrossCheckSide::A;
     ReadTestData               readData;
     ReadCounts                 readCounts;
+    RecoveryScanData           scanData;
+    RecoveryCounts             scanCounts;
     double                     sum         = 0.0;
     DriveSuiteStepState        speed       = DriveSuiteStepState::Failed;
     int                        failing     = 0;
@@ -817,6 +821,14 @@ DriveHealth DriveTestTreeModel::GetReportHealth (const DiagnosticReport & report
 
         readCounts = readData.GetCounts();
         health     = readCounts.unreadable > 0 ? DriveHealth::Bad : readCounts.weak > 0 ? DriveHealth::Warning : DriveHealth::Good;
+    }
+    else if (report.testId == DiskRecoveryScan::kTestId)
+    {
+        hr = RecoveryScanData::Decode (report, scanData);
+        CHR (hr);
+
+        scanCounts = scanData.GetCounts();
+        health     = scanCounts.unreadable > 0 ? DriveHealth::Bad : scanCounts.recovered + scanCounts.reconstructed > 0 ? DriveHealth::Warning : DriveHealth::Good;
     }
 
 Error:

@@ -113,7 +113,7 @@ void RunPage::CreateControls()
         CreateDisk();
     }
 
-    if (!m_disk.HasDisk() && std::any_of (run->reports.begin(), run->reports.end(), [] (const DiagnosticReport & report) { return report.testId == ReadTestData::kTestId; }))
+    if (!m_disk.HasDisk() && std::any_of (run->reports.begin(), run->reports.end(), [] (const DiagnosticReport & report) { return report.testId == ReadTestData::kTestId || report.testId == DiskRecoveryScan::kTestId; }))
     {
         m_choice.Create (*m_panel, m_services, m_runId);
 
@@ -421,6 +421,10 @@ void RunPage::CreateSection (const RunSection & section)
             CreateReadTest (section, view);
             break;
 
+        case RunSectionKind::RecoveryScan:
+            CreateRecovery (section, view);
+            break;
+
         default:
             view.summary = section.summaryText.empty() ? nullptr : CreateLabel (section.summaryText);
             break;
@@ -648,7 +652,7 @@ void RunPage::CreateReadTest (const RunSection & section, SectionView & view)
         }
     }
 
-    m_readTest = std::make_unique<ReadTestView> (m_host, [this] (const DxuiLabel & label, int widthPx) { return GetTextHeightPx (label, widthPx); });
+    CreateView (view);
 
     if (first.has_value())
     {
@@ -659,14 +663,62 @@ void RunPage::CreateReadTest (const RunSection & section, SectionView & view)
         m_readTest->CreateResult (*m_panel, section.readTest);
     }
 
+    AddViewStops();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPage::CreateRecovery
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RunPage::CreateRecovery (const RunSection & section, SectionView & view)
+{
+    CreateView (view);
+
+    m_readTest->CreateScan (*m_panel, section.recovery, L"");
+
+    AddViewStops();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPage::CreateView
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RunPage::CreateView (SectionView & view)
+{
+    m_readTest    = std::make_unique<ReadTestView> (m_host, [this] (const DxuiLabel & label, int widthPx) { return GetTextHeightPx (label, widthPx); });
+    view.readTest = m_readTest.get();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPage::AddViewStops
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RunPage::AddViewStops()
+{
     for (IDxuiControl * stop : m_readTest->GetStops())
     {
         AddStop (*stop);
     }
 
     AddStop (*m_readTest->GetGridButton());
-
-    view.readTest = m_readTest.get();
 }
 
 

@@ -45,7 +45,8 @@ enum class DriveAction : Byte
     CaptureTrack,
     Stepper,
     Alignment,
-    ReadTest
+    ReadTest,
+    RecoveryScan
 };
 
 
@@ -78,9 +79,10 @@ struct DriveCheckTile
 
 struct DriveActionButton
 {
-    DriveAction   action    = DriveAction::Speed;
+    DriveAction   action     = DriveAction::Speed;
     std::wstring  label;
-    bool          isEnabled = false;
+    bool          isEnabled  = false;
+    bool          isDiskTest = false;
 };
 
 
@@ -164,6 +166,7 @@ public:
     const std::wstring  & GetDiagnosisText () const { return m_diagnosisText; }
 
     static std::wstring  GetSingleTestsHeadingText ();
+    static std::wstring  GetDiskTestsHeadingText   ();
     static std::wstring  GetTileDetailText         (DriveHealth health);
 
     static bool          IsTestable   (DriveKind kind);
@@ -177,6 +180,7 @@ private:
     void  BuildButtons         ();
     void  AddSuiteButton       ();
     void  AddSingleTestButtons ();
+    void  AddDiskTestButtons   ();
 
     std::string                    m_driveId;
     std::string                    m_label;

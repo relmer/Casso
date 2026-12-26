@@ -347,9 +347,10 @@ uint32_t DiskPicture::GetCellColor (size_t at, const DiskPicturePalette & palett
 
     switch (cell.mark)
     {
-        case DiskPictureMark::Weak:   color = palette.weak;   break;
-        case DiskPictureMark::Bad:    color = palette.bad;    break;
-        case DiskPictureMark::Empty:                          break;
+        case DiskPictureMark::Recovered:
+        case DiskPictureMark::Weak:
+        case DiskPictureMark::Bad:   color = GetMarkColor (cell.mark, palette); break;
+        case DiskPictureMark::Empty: break;
 
         case DiskPictureMark::Good:
             if (m_isAnimated && m_settledMs[at] != 0)
@@ -482,6 +483,36 @@ void DiskPicture::PaintDisk (IDxuiPainter & painter, IDxuiTextRenderer & text, c
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskPicture::GetMarkColor
+//
+//  A recovered sector is good, so it is a green too, and a dot is on it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t DiskPicture::GetMarkColor (DiskPictureMark mark, const DiskPicturePalette & palette)
+{
+    uint32_t  color = palette.good;
+
+
+
+    switch (mark)
+    {
+        case DiskPictureMark::Recovered: color = palette.fresh; break;
+        case DiskPictureMark::Weak:      color = palette.weak;  break;
+        case DiskPictureMark::Bad:       color = palette.bad;   break;
+        case DiskPictureMark::Good:
+        case DiskPictureMark::Empty:     break;
+    }
+
+    return color;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskPicture::PaintMark
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -493,7 +524,7 @@ void DiskPicture::PaintMark (IDxuiPainter & painter, DiskPictureMark mark, float
         painter.DrawLine (x - size, y - size, x + size, y + size, linePx, kDarkArgb);
         painter.DrawLine (x - size, y + size, x + size, y - size, linePx, kDarkArgb);
     }
-    else if (mark == DiskPictureMark::Weak)
+    else if (mark == DiskPictureMark::Weak || mark == DiskPictureMark::Recovered)
     {
         painter.FillCircle (x, y, size * 0.7f, kDarkArgb);
     }

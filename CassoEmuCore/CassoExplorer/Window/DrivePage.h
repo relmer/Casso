@@ -57,19 +57,27 @@ protected:
     void  PlaceControls  (int left, int right, int top) override;
 
 private:
+    //  A heading and the row of buttons under it.
+    struct Group
+    {
+        DxuiLabel                  * heading = nullptr;
+        std::vector<DxuiButton *>    buttons;
+        std::vector<std::wstring>    labels;
+    };
+
     DxuiButton  * CreateActionButton (const DriveActionButton & each);
+    Group         CreateGroup        (const std::wstring & heading, bool isDiskTests);
+    int           PlaceGroup         (const Group & group, int left, int right, int top);
 
     DriveTestServices             & m_services;
     DrivePageModel                  m_model;
     std::string                     m_driveId;
     ActionFn                        m_onAction;
     std::vector<DriveTestTile *>    m_tiles;
-    std::vector<DxuiButton *>       m_buttons;
-    std::vector<std::wstring>       m_labels;
+    std::vector<Group>              m_groups;
     DxuiButton                    * m_suiteButton   = nullptr;
     std::wstring                    m_suiteLabel;
     DxuiLabel                     * m_noTests       = nullptr;
-    DxuiLabel                     * m_singleHeading = nullptr;
     DxuiLabel                     * m_missing       = nullptr;
     DxuiLabel                     * m_diagnosis     = nullptr;
 };

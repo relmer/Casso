@@ -2,6 +2,7 @@
 
 #include "CassoExplorer/Window/DriveTestWindow.h"
 #include "CassoExplorer/Model/DriveReportExport.h"
+#include "CassoExplorer/Model/DriveVerification.h"
 #include "CassoExplorer/Model/TreeModel.h"
 #include "CassoExplorer/Window/ExplorerContext.h"
 #include "CassoLink/CassoLinkSession.h"
@@ -37,6 +38,7 @@ DriveTestWindow::DriveTestWindow (ExplorerContext & context, IFileSystem & fs, c
       m_suitePage    (context, m_host),
       m_crossPage    (context, m_host),
       m_readPage     (context, m_host),
+      m_recoveryPage (context, m_host),
       m_computerPage (m_host, m_services),
       m_drivePage    (m_host, m_services),
       m_runPage      (m_host, m_services),
@@ -184,12 +186,14 @@ void DriveTestWindow::OnCreate()
     m_suitePage.Create();
     m_crossPage.Create();
     m_readPage.Create();
+    m_recoveryPage.Create();
     m_computerPage.Create();
     m_drivePage.Create();
     m_runPage.Create();
     m_diskPage.Create();
 
-    m_readPage.SetServices (m_services);
+    m_readPage.SetServices     (m_services);
+    m_recoveryPage.SetServices (m_services);
 
     m_drivePage.SetOnAction ([this] (DriveAction action) { OpenTest (m_drivePage.GetDriveId(), action); });
 
@@ -205,11 +209,20 @@ void DriveTestWindow::OnCreate()
     m_readPage.SetOnRunEnded     ([this] (const std::string & link, ReadTestRun & run) { return RecordReadTest (link, run); });
     m_readPage.SetGetOtherDrives ([this] (const std::string & driveId) { return ReadTestDrives::ListOthers (m_store.GetCatalog(), m_connections, driveId); });
     m_readPage.SetOnVerify       ([this] (const std::string & driveId) { OpenTest (driveId, DriveAction::FormatAndVerify); });
+    m_readPage.SetOnRecover      ([this] (const std::string & driveId) { OpenRecoveryScan (driveId, m_readPage.FindSavedDisk()); });
     m_readPage.SetOnReadOther    ([this] (const std::string & driveId)
     {
         SelectNode   (DriveTestTreeModel::MakeDriveNodeId (driveId));
         OpenReadTest (driveId);
         m_readPage.Start();
+    });
+
+    m_recoveryPage.SetOnRunEnded ([this] (const std::string & link, RecoveryScanRun & run) { return RecordRecovery (link, run); });
+    m_recoveryPage.SetIsVerified ([this] (const std::string & driveId)
+    {
+        auto  found = m_runs.find (driveId);
+
+        return found != m_runs.end() && DriveVerification::IsVerified (found->second, DiskDiagnosis::Build (m_runs));
     });
 
     m_suitePage.SetOnRunEnded ([this] (const std::string & link, DriveSuiteRun & run)
@@ -406,6 +419,7 @@ void DriveTestWindow::Refresh()
     m_suitePage.Refresh();
     m_crossPage.Refresh();
     m_readPage.Refresh();
+    m_recoveryPage.Refresh();
 
     if (!m_isClockOn && (m_suitePage.IsRunning() || m_crossPage.IsRunning() || m_testPage.IsTiming()) && GetHwnd() != nullptr)
     {
@@ -681,6 +695,7 @@ IDriveTestPane * DriveTestWindow::GetCurrentPane()
         case View::Suite:     pane = &m_suitePage;    break;
         case View::CrossCheck: pane = &m_crossPage;   break;
         case View::ReadTest:  pane = &m_readPage;     break;
+        case View::Recovery:  pane = &m_recoveryPage; break;
         case View::Disk:      pane = &m_diskPage;     break;
         case View::None:      break;
     }
@@ -704,6 +719,7 @@ void DriveTestWindow::HideAllPages()
     m_suitePage.Hide();
     m_crossPage.Hide();
     m_readPage.Hide();
+    m_recoveryPage.Hide();
     m_computerPage.Hide();
     m_drivePage.Hide();
     m_runPage.Hide();
@@ -890,6 +906,10 @@ void DriveTestWindow::OpenTest (const std::string & driveId, DriveAction action)
     std::string              link;
     DriveTestPage::Section   section = DriveTestPage::Section::Speed;
     bool                     isTest  = action != DriveAction::FullSuite;
+    bool                     isRead  = action == DriveAction::ReadTest || action == DriveAction::RecoveryScan;
+    const DiskReadPage     * chosen  = (action == DriveAction::ReadTest) ? (const DiskReadPage *) &m_readPage : &m_recoveryPage;
+    const DiskReadPage     * running = nullptr;
+    bool                     isBusy  = false;
 
 
 
@@ -912,7 +932,10 @@ void DriveTestWindow::OpenTest (const std::string & driveId, DriveAction action)
     }
 
     //  One test at a time runs on a link, and its page is the one on screen.
-    if ((action == DriveAction::ReadTest) ? m_testPage.IsRunning (link) : m_readPage.IsRunning())
+    running = GetRunningRead();
+    isBusy  = isRead ? (m_testPage.IsRunning (link) || (running != nullptr && running != chosen)) : running != nullptr;
+
+    if (isBusy)
     {
         ShowRunningTest (driveId);
         return;
@@ -921,6 +944,12 @@ void DriveTestWindow::OpenTest (const std::string & driveId, DriveAction action)
     if (action == DriveAction::ReadTest)
     {
         OpenReadTest (driveId);
+        return;
+    }
+
+    if (action == DriveAction::RecoveryScan)
+    {
+        OpenRecoveryScan (driveId);
         return;
     }
 
@@ -998,6 +1027,7 @@ DriveRunState DriveTestWindow::GetRunState (const std::string & driveId)
     std::string      link  = (drive != nullptr) ? m_connections.FindLinkOfComputer (drive->computerId) : std::string();
     auto             found = m_testDrives.find (link);
     DriveRunState    state = DriveRunState::Idle;
+    DiskReadPage   * read  = GetRunningRead();
 
 
 
@@ -1005,9 +1035,9 @@ DriveRunState DriveTestWindow::GetRunState (const std::string & driveId)
     {
         state = (driveId == m_suiteDriveId) ? DriveRunState::SuiteHere : DriveRunState::Busy;
     }
-    else if (m_readPage.IsRunning())
+    else if (read != nullptr)
     {
-        state = (driveId == m_readPage.GetDriveId()) ? DriveRunState::TestHere : DriveRunState::Busy;
+        state = (driveId == read->GetDriveId()) ? DriveRunState::TestHere : DriveRunState::Busy;
     }
     else if (found != m_testDrives.end() && m_testPage.IsRunning (link))
     {
@@ -1015,6 +1045,21 @@ DriveRunState DriveTestWindow::GetRunState (const std::string & driveId)
     }
 
     return state;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::GetRunningRead
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiskReadPage * DriveTestWindow::GetRunningRead()
+{
+    return m_readPage.IsRunning() ? (DiskReadPage *) &m_readPage : m_recoveryPage.IsRunning() ? &m_recoveryPage : nullptr;
 }
 
 
@@ -1050,6 +1095,11 @@ bool DriveTestWindow::ShowRunningTest (const std::string & driveId)
     else if (state == DriveRunState::TestHere && m_readPage.IsRunning())
     {
         OpenReadTest (driveId);
+        isShown = true;
+    }
+    else if (state == DriveRunState::TestHere && m_recoveryPage.IsRunning())
+    {
+        OpenRecoveryScan (driveId);
         isShown = true;
     }
     else if (state == DriveRunState::TestHere)
@@ -1257,6 +1307,36 @@ void DriveTestWindow::StartCrossCheck (const std::string & computerId)
 
 void DriveTestWindow::OpenReadTest (const std::string & driveId, const std::string & diskId)
 {
+    OpenReadPage (m_readPage, View::ReadTest, driveId, diskId);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::OpenRecoveryScan
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::OpenRecoveryScan (const std::string & driveId, const std::string & diskId)
+{
+    OpenReadPage (m_recoveryPage, View::Recovery, driveId, diskId);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::OpenReadPage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestWindow::OpenReadPage (DiskReadPage & page, View view, const std::string & driveId, const std::string & diskId)
+{
     ReadTestDrives::DriveRef  drive;
     CassoLinkSession        * session = nullptr;
 
@@ -1276,13 +1356,13 @@ void DriveTestWindow::OpenReadTest (const std::string & driveId, const std::stri
 
     HideAllPages();
 
-    m_view = View::ReadTest;
+    m_view = view;
 
     m_title->SetText    (drive.drive.label);
     m_back->SetVisible  (true);
     m_title->SetVisible (true);
 
-    m_readPage.Open (drive, diskId);
+    page.Open (drive, diskId);
 
     m_zone = Zone::Page;
 
@@ -1299,31 +1379,69 @@ void DriveTestWindow::OpenReadTest (const std::string & driveId, const std::stri
 //
 //  DriveTestWindow::RecordReadTest
 //
-//  A read test that ended is saved under its drive, and the tree lists it. A
-//  disk with no ID on it is the one the test was opened for, if any.
-//  Returns the saved run's id. A run that can't be saved is reported in a
-//  message box.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string DriveTestWindow::RecordReadTest (const std::string & link, ReadTestRun & run)
 {
-    HRESULT        hr      = S_OK;
-    std::string    driveId;
     DiagnosticRun  saved;
+    HRESULT        hr    = run.BuildRun (m_services.getNow(), saved);
 
 
 
-    hr = run.BuildRun (m_services.getNow(), saved);
+    return RecordDiskRun (link, m_readPage, run.GetDrive().number, hr, saved, L"The read test's results couldn't be saved.");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::RecordRecovery
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DriveTestWindow::RecordRecovery (const std::string & link, RecoveryScanRun & run)
+{
+    DiagnosticRun  saved;
+    HRESULT        hr    = run.BuildRun (m_services.getNow(), saved);
+
+
+
+    return RecordDiskRun (link, m_recoveryPage, run.GetDrive().number, hr, saved, L"The recovery scan's results couldn't be saved.");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestWindow::RecordDiskRun
+//
+//  A read test or a recovery scan that ended is saved under its drive, and the
+//  tree lists it. A disk with no ID on it is the one the test was opened for, if
+//  any. Returns the saved run's id. A run that can't be built or saved is reported
+//  in a message box.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DriveTestWindow::RecordDiskRun (const std::string & link, const DiskReadPage & page, int drive, HRESULT hrBuild, DiagnosticRun & run, const wchar_t * failure)
+{
+    HRESULT      hr      = hrBuild;
+    std::string  driveId;
+
+
+
     CHR (hr);
 
-    if (saved.diskId.empty() && !m_readPage.GetDiskId().empty())
+    if (run.diskId.empty() && !page.GetDiskId().empty())
     {
-        saved.diskId       = m_readPage.GetDiskId();
-        saved.isDiskPicked = true;
+        run.diskId       = page.GetDiskId();
+        run.isDiskPicked = true;
     }
 
-    hr = m_recorder.RecordRun (link, run.GetDrive().number, saved, driveId);
+    hr = m_recorder.RecordRun (link, drive, run, driveId);
     CHR (hr);
 
     RefreshTree (true);
@@ -1333,10 +1451,10 @@ std::string DriveTestWindow::RecordReadTest (const std::string & link, ReadTestR
 Error:
     if (FAILED (hr))
     {
-        m_context.messageBoxes.Show (GetHwnd(), m_context.theme, L"The read test's results couldn't be saved.", L"Drive test", MB_OK | MB_ICONERROR, {}, -1);
+        m_context.messageBoxes.Show (GetHwnd(), m_context.theme, failure, L"Drive test", MB_OK | MB_ICONERROR, {}, -1);
     }
 
-    return saved.id;
+    return run.id;
 }
 
 
@@ -1622,6 +1740,7 @@ void DriveTestWindow::Layout (const RECT & boundsPx, const DxuiDpiScaler & scale
     m_suitePage.Layout (below);
     m_crossPage.Layout (below);
     m_readPage.Layout (below);
+    m_recoveryPage.Layout (below);
 }
 
 

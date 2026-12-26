@@ -133,6 +133,9 @@ private:
     void  CreateAlignment  (const RunSection & section, SectionView & view);
     void  CreateCrossCheck (const RunSection & section, SectionView & view);
     void  CreateReadTest   (const RunSection & section, SectionView & view);
+    void  CreateRecovery   (const RunSection & section, SectionView & view);
+    void  CreateView       (SectionView & view);
+    void  AddViewStops     ();
     int   PlaceSection     (const SectionView & view, int left, int right, int top);
     void  ScrollBy         (int deltaPx);
     void  GoToDrive        ();
