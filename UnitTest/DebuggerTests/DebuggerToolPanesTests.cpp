@@ -1224,6 +1224,10 @@ namespace DebuggerToolPanesTests
 
             timeline.ResetView();
             Assert::AreEqual (1002 * kFrame, timeline.GetView().second);
+
+            profile.historyRange = CycleRange { 0, 1 };
+            timeline.SetData (profile);
+            Assert::IsTrue   (timeline.GetView() == timeline.GetDataSpan(), L"a period of history fills it");
         }
 
 
