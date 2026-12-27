@@ -234,22 +234,22 @@ public:
     HRESULT  MountReplayCopy (const ReplayBlockMedia & copy) override;
 
     //  ISavedImageDrive
-    bool                 HasImage          () const override { return IsAttached(); }
-    const std::string  & GetImagePath      () const override { return m_path; }
-    bool                 IsInMemory        () const override { return m_isInMemoryCopy; }
-    HRESULT              SaveImage         (SavedImage & outImage) override;
-    void                 BeginRestore      () override;
-    void                 UndoRestore       () override;
-    void                 CommitRestore     () override;
-    HRESULT              MountSaved        (const SavedImage & saved, std::shared_ptr<const std::vector<Byte>> content) override;
-    HRESULT              ReturnSavedToFile (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool hasUnflushedWrites) override;
-    void                 KeepInMemory      (IDiskFileIo & fileIo) override;
-    HRESULT              LeaveNewerFile    (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool & outIsMoved) override;
+    bool                 HasImage           () const override { return IsAttached(); }
+    const std::string  & GetImagePath       () const override { return m_path; }
+    bool                 IsInMemory         () const override { return m_isInMemoryCopy; }
+    HRESULT              SaveImage          (SavedImage & outImage) override;
+    void                 BeginRestore       () override;
+    void                 UndoRestore        () override;
+    void                 CommitRestore      () override;
+    HRESULT              MountSaved         (const SavedImage & saved, std::shared_ptr<const std::vector<Byte>> content) override;
+    HRESULT              ReturnSavedToFile  (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool hasUnflushedWrites) override;
+    void                 KeepInMemory       (IDiskFileIo & fileIo) override;
+    HRESULT              LeaveNewerFile     (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool & outIsMoved) override;
     HRESULT              ReturnToBranchFile (IDiskFileIo & fileIo, const std::string & path, const WriteProtectInfo & hostProtect, bool & outIsMoved) override;
-    bool                 IsOlderThanFile   () const override { return m_isUnsaved && m_reason == ImageMoveReason::FileNewer; }
-    HRESULT              SaveBesideFile    (IDiskFileIo & fileIo, std::string & outNewPath) override;
-    HRESULT              FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush flush, std::string & outNewPath, ImageMoveReason & outReason) override;
-    HRESULT              MoveToMemory      (IDiskFileIo & fileIo) override;
+    bool                 IsOlderThanFile    () const override { return m_isUnsaved && m_reason == ImageMoveReason::FileNewer; }
+    HRESULT              SaveBesideFile     (IDiskFileIo & fileIo, std::string & outNewPath) override;
+    HRESULT              FlushOrSaveBeside  (IDiskFileIo & fileIo, ImageFlush flush, std::string & outNewPath, ImageMoveReason & outReason) override;
+    HRESULT              MoveToMemory       (IDiskFileIo & fileIo) override;
 
     //  For media in memory: ReturnSavedToFile compares the file with the media
     //  and doesn't write it.
