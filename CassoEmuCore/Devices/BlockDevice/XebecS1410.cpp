@@ -391,6 +391,11 @@ void XebecS1410::RunCommand()
 
     if (needsDrive && !isReady)
     {
+        if (isLunZero)
+        {
+            EmitNotReady (code, sector, count);
+        }
+
         Complete (kSenseNotReady, sector, false);
         return;
     }
@@ -875,6 +880,57 @@ Byte XebecS1410::FillSectors (uint32_t sector, uint32_t count)
     m_buffer.assign ((size_t) count * kSectorBytes, kFormatFill);
 
     return WriteSectors (sector, count, kSectorBytes);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmitNotReady
+//
+//  The event for a command that failed because the drive has no image. As on
+//  a ready drive, only a read, a write, a seek and a format have one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void XebecS1410::EmitNotReady (Byte code, uint32_t sector, uint32_t count)
+{
+    switch (code)
+    {
+        case kCmdRead:
+            Emit (BlockDeviceOp::Read, sector, count, kSenseNotReady);
+            break;
+
+        case kCmdReadLong:
+            Emit (BlockDeviceOp::Read, sector, 1, kSenseNotReady);
+            break;
+
+        case kCmdWrite:
+            Emit (BlockDeviceOp::Write, sector, count, kSenseNotReady);
+            break;
+
+        case kCmdWriteLong:
+            Emit (BlockDeviceOp::Write, sector, 1, kSenseNotReady);
+            break;
+
+        case kCmdFormatDrive:
+        case kCmdFormatTrack:
+            Emit (BlockDeviceOp::Format, sector, 1, kSenseNotReady);
+            break;
+
+        case kCmdRecalibrate:
+            Emit (BlockDeviceOp::Seek, 0, 0, kSenseNotReady);
+            break;
+
+        case kCmdSeek:
+            Emit (BlockDeviceOp::Seek, sector, 0, kSenseNotReady);
+            break;
+
+        default:
+            break;
+    }
 }
 
 
