@@ -393,6 +393,30 @@ public:
     }
 
 
+    //  An Apple /// that runs Apple II software has the mode after its name,
+    //  and the bar's key changes so the wider cell is laid out.
+    TEST_METHOD (MachineFace_HasApple2Mode)
+    {
+        EmulatorCommands  commands;
+        bool              isApple2 = false;
+        std::wstring      key;
+
+
+
+        commands.SetMachineDisplayName (L"Apple ///");
+        commands.SetApple2ModeQuery    ([&isApple2] () { return isApple2; });
+
+        std::shared_ptr<const DxuiCommand>  cell = commands.Find (EmulatorCommands::kIdMachine);
+
+        key = commands.GetStatusFaceKey();
+        Assert::AreEqual (std::wstring (L"Apple ///"), cell->GetShortText());
+
+        isApple2 = true;
+        Assert::AreEqual    (std::wstring (L"Apple /// (Apple II mode)"), cell->GetShortText());
+        Assert::AreNotEqual (key, commands.GetStatusFaceKey());
+    }
+
+
     TEST_METHOD (Pause_FacesTheActionAClickTakes)
     {
         EmulatorCommands  commands;

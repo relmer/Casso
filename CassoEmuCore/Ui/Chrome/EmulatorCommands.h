@@ -181,6 +181,10 @@ public:
     // "1 MHz (4 MHz)" while software has the accelerator on.
     void  SetAcceleratorOffQuery (std::function<bool()> fn)            { m_isAcceleratorOff = std::move (fn); }
 
+    // Whether an Apple /// is in its Apple II emulation mode. The machine
+    // cell then reads "Apple /// (Apple II mode)".
+    void  SetApple2ModeQuery    (std::function<bool()> fn)             { m_isApple2Mode = std::move (fn); }
+
     // Every status cell's label in one string; it changes when a cell's
     // width can have changed.
     std::wstring  GetStatusFaceKey() const;
@@ -255,6 +259,7 @@ private:
     std::wstring                  GetSpeedTip          () const;
     uint32_t                      GetCpuClockHz        () const;
     uint32_t                      GetSettingClockHz    () const;
+    std::wstring                  GetMachineLabel      () const;
     bool                          IsAcceleratorOff     () const { return m_isAcceleratorOff && m_isAcceleratorOff(); }
     std::wstring                  GetThemeLabel        () const;
     std::wstring                  GetMonitorColorLabel () const;
@@ -296,6 +301,7 @@ private:
     std::function<uint32_t()>                  m_machineClockHz;
     std::function<SlowdownReason()>            m_slowdownReason;
     std::function<bool()>                      m_isAcceleratorOff;
+    std::function<bool()>                      m_isApple2Mode;
 
     // The picker as last set, and the player rows built from it, each a
     // submenu of its player's entries and profiles.

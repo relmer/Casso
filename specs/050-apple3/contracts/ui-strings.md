@@ -43,6 +43,7 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Keyboard map, Apple key rows, every machine with them | The symbol alone, with no words after it | asked for by the owner, 2026-12-26 |
 | Keyboard map, Joystick mode on a /// | X / Z: Buttons 0 and 1 (no "either Alt fires too") | approved 2026-12-26 |
 | Keyboard map | The F12 row (Reset) is absent on the //e, //c, and //c Plus | no new text |
+| Status bar machine name, in Apple II emulation | Apple /// (Apple II mode); the same after Apple /// Plus | awaiting approval |
 | Status bar speed, 1 MHz mode | 2 MHz (1 MHz software requested); at twice the speed, 4 MHz (2 MHz software requested) | approved 2026-12-21 |
 
 ## Messages

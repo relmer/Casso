@@ -443,7 +443,7 @@ void EmulatorCommands::BindStatusFaces()
     if (machine != nullptr)
     {
         machine->tip       = machine->label;
-        machine->labelText = [this] () { return m_machineName.empty() ? std::wstring (L"Machine") : m_machineName; };
+        machine->labelText = [this] () { return GetMachineLabel(); };
     }
 
     if (speed != nullptr)
@@ -691,6 +691,30 @@ std::wstring EmulatorCommands::GetMonitorColorLabel() const
 
 
     return inRange ? std::wstring (s_kMonitorColorRows[m_colorIndex]) : std::wstring (L"Color");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorCommands::GetMachineLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring EmulatorCommands::GetMachineLabel() const
+{
+    std::wstring  label = m_machineName.empty() ? std::wstring (L"Machine") : m_machineName;
+
+
+
+    if (m_isApple2Mode && m_isApple2Mode())
+    {
+        label += L" (Apple II mode)";
+    }
+
+    return label;
 }
 
 
