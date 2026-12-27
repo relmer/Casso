@@ -231,9 +231,9 @@ namespace DebuggerTests
 
         //  Behind live, the reply has one more line, in every dialect, and a
         //  field for a client that reads the data.
-        TEST_METHOD (AChangeBehindLiveRepliesThatHistoryIsDiscarded)
+        TEST_METHOD (AChangeBehindLiveRepliesThatHistoryIsForked)
         {
-            static constexpr const char * kLine      = "The Wayback Machine discarded its history after this point.";
+            static constexpr const char * kLine      = "The machine was rewound, so this started a new branch of history.";
             static constexpr const char * kCases[][2] =
             {
                 { "APPLEWIN",  "RESET"         },
@@ -266,15 +266,15 @@ namespace DebuggerTests
 
                     Assert::AreEqual ((int) CommandStatus::Ok, (int) reply.status, about.c_str());
                     Assert::AreEqual<ptrdiff_t> (isBehindLive ? 1 : 0, std::ranges::count (reply.text, std::string (kLine)), about.c_str());
-                    Assert::AreEqual (isBehindLive, json.find ("\"historyDiscarded\":true") != std::string::npos, about.c_str());
+                    Assert::AreEqual (isBehindLive, json.find ("\"historyForked\":true") != std::string::npos, about.c_str());
                 }
             }
         }
 
 
 
-        //  The change isn't made, and the reply has no history discarded.
-        TEST_METHOD (AChangeWhoseHistoryCannotBeDiscardedIsAnError)
+        //  The change isn't made, and the reply has no history forked.
+        TEST_METHOD (AChangeWhoseHistoryCannotBeForkedIsAnError)
         {
             static constexpr const char * kCases[][2] =
             {
@@ -304,15 +304,15 @@ namespace DebuggerTests
 
                 Assert::AreEqual ((int) CommandStatus::Error, (int) reply.status, about.c_str());
                 Assert::AreEqual (sentence, reply.error.detail, about.c_str());
-                Assert::AreEqual<ptrdiff_t> (0, std::ranges::count (reply.text, std::string (MachineHandlers::kpszHistoryDiscarded)), about.c_str());
-                Assert::IsTrue   (json.find ("historyDiscarded") == std::string::npos, about.c_str());
+                Assert::AreEqual<ptrdiff_t> (0, std::ranges::count (reply.text, std::string (MachineHandlers::kpszHistoryForked)), about.c_str());
+                Assert::IsTrue   (json.find ("historyForked") == std::string::npos, about.c_str());
                 Assert::IsTrue   (rig.control.resets.empty() && rig.control.ejects.empty(), about.c_str());
             }
         }
 
 
 
-        TEST_METHOD (AnInsertBehindLiveRepliesThatHistoryIsDiscarded)
+        TEST_METHOD (AnInsertBehindLiveRepliesThatHistoryIsForked)
         {
             Rig            rig;
             Reply          reply;
@@ -329,13 +329,13 @@ namespace DebuggerTests
 
             reply = rig.session.ExecuteLine ("DISK INSERT " + TextEncoding::WideToNarrow (file), CommandMode::AppleWin);
             rig.session.FormatReply (reply);
-            Assert::AreEqual<ptrdiff_t> (1, std::ranges::count (reply.text, std::string (MachineHandlers::kpszHistoryDiscarded)));
+            Assert::AreEqual<ptrdiff_t> (1, std::ranges::count (reply.text, std::string (MachineHandlers::kpszHistoryForked)));
 
-            //  Nothing is inserted, so nothing is discarded.
+            //  Nothing is inserted, so nothing is forked.
             reply = rig.session.ExecuteLine ("DISK INSERT nowhere\\missing.dsk", CommandMode::AppleWin);
             rig.session.FormatReply (reply);
             Assert::AreEqual ((int) CommandStatus::Error, (int) reply.status);
-            Assert::AreEqual<ptrdiff_t> (0, std::ranges::count (reply.text, std::string (MachineHandlers::kpszHistoryDiscarded)));
+            Assert::AreEqual<ptrdiff_t> (0, std::ranges::count (reply.text, std::string (MachineHandlers::kpszHistoryForked)));
 
             DeleteFileW (file.c_str());
         }

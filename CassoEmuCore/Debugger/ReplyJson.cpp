@@ -856,9 +856,9 @@ JsonValue ReplyJson::MakeData (const ReplyData & data)
 
     members.emplace_back ("kind", MakeString ("message"));
 
-    if (auto * v = std::get_if<MessageData> (&data); v != nullptr && v->isHistoryDiscarded)
+    if (auto * v = std::get_if<MessageData> (&data); v != nullptr && v->isHistoryForked)
     {
-        members.emplace_back ("historyDiscarded", JsonValue (true));
+        members.emplace_back ("historyForked", JsonValue (true));
     }
 
     return JsonValue (std::move (members));

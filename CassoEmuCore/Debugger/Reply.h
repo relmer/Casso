@@ -100,12 +100,12 @@ enum class SymbolTableId
 };
 
 // Lines with no other structure: ECHO, PRINT, a script's collected output.
-// isHistoryDiscarded is for a command that ended the history after a point in
-// the past, and one of the lines is about it too.
+// isHistoryForked is for a command that started a branch of history at a point
+// in the past, and one of the lines is about it too.
 struct MessageData
 {
     std::vector<std::string>  lines;
-    bool                      isHistoryDiscarded = false;
+    bool                      isHistoryForked = false;
 };
 
 // BPLOGS: the messages logging breakpoints wrote, oldest first; none is an

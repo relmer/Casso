@@ -107,7 +107,7 @@ void MachineHandlers::Reset (DebugSession & session, const DebugCommand & comman
 //  MachineHandlers::TryMakeChangeReply
 //
 //  The change itself is posted to the CPU thread's queue, and the reply goes
-//  out before it runs. The history is cut here, so the reply has the result.
+//  out before it runs. History forks here, so the reply has the result.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -123,8 +123,8 @@ bool MachineHandlers::TryMakeChangeReply (IMachineControl & control, WORD id, co
         hr = control.DiscardHistory();
         CHRF (hr, reply.SetError (CommandStatus::Error, "history kept", TextEncoding::WideToNarrow (DivergenceGate::FormatNotCut (id))));
 
-        message.lines.push_back (kpszHistoryDiscarded);
-        message.isHistoryDiscarded = true;
+        message.lines.push_back (kpszHistoryForked);
+        message.isHistoryForked = true;
     }
 
     reply.data = message;

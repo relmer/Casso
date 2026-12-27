@@ -34,12 +34,12 @@ public:
     static std::string  GetDefaultScreenshotName (const SYSTEMTIME & when);
 
     //  Added to the reply of a reset, an insert or an eject behind live.
-    static constexpr const char *  kpszHistoryDiscarded = "The Wayback Machine discarded its history after this point.";
+    static constexpr const char *  kpszHistoryForked = "The machine was rewound, so this started a new branch of history.";
 
-    //  Discards the history behind live, and makes the reply for a reset, an
-    //  insert or an eject: `text`, and kpszHistoryDiscarded once the history is
-    //  discarded. False, with an error in the reply, when that fails, and then
-    //  the caller doesn't make the change. `id` is the change's command id.
+    //  Forks history behind live, and makes the reply for a reset, an insert or
+    //  an eject: `text`, and kpszHistoryForked once history is forked. False,
+    //  with an error in the reply, when that fails, and then the caller doesn't
+    //  make the change. `id` is the change's command id.
     static bool         TryMakeChangeReply (IMachineControl & control, WORD id, const std::string & text, Reply & reply);
 
 private:
