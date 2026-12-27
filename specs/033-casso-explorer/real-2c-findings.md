@@ -577,6 +577,25 @@ it, and a DOS disk in drive 1.
   once and the status is redrawn before a frame is captured; and no
   scenario test ran Write track.
 
+### 35. A half track's write destroyed the track beside it (2026-12-27)
+
+- **Symptom:** Hard Hat Mack was written raw to drive 2 and captured back,
+  and the capture stopped at the monitor prompt.
+- **Evidence:** the capture's track 34 had 213 of the original's 245 pieces,
+  and every other track matched. With track 33's data in place of track 34,
+  which is the same in the original, the capture booted.
+- **Cause:** the image has tracks 33 to 34.25 as one wide track, and at 34.5 a
+  read of its edge, with a few misread bytes. One misread sector start was
+  enough for the edge to be written as data, over track 34.
+- **Fix:** `e8462fed0`. A half track with at most a quarter of its sector
+  starts misread, each by at most 4 of 16 bytes, isn't written. Tracks 33 and
+  34 are then written as one wide track at 33.5.
+- **Open:** drive 2 reads that wide track with no errors at 33.25 to 34, but at
+  33 between 4% and 26% of each read is wrong, and the capture has three errors
+  on track 33 that stop its boot. The disk hasn't been booted in drive 1.
+- **Why the emulator missed it:** its head changes a quarter track to each
+  side, so a write at 34.5 doesn't change track 34.
+
 ## Link errors
 
 The cable's noise so far has been on the control lines (item 8). No data
@@ -611,6 +630,21 @@ proof there were none. The link's handling of data errors, from the code:
 - **Fix:** pending. Send the request again when no reply arrives. Every
   operation can be repeated safely: a sector written twice with the same
   data, or a track formatted twice, ends the same.
+
+### 36. A damaged request passed its check (2026-12-27)
+
+- **Symptom:** a capture of Karateka ended at track 22 with a read error.
+- **Evidence:** the request was for position 88, `$58`. The Apple replied at
+  once with no such drive or track, for track 54, which is `$D8` to `$DB`: the
+  same position with its top bit set.
+- **Cause:** a request's check is the exclusive-or of its bytes, so the same
+  bit damaged in two bytes passes. What damaged them isn't known. It is one
+  request in about 1,400.
+- **Fix:** `5f500c347`. The Status has the track of the request received. When
+  it isn't the track requested, the capture sends the request again.
+- **Limit:** a raw write's request has the same check, and its position isn't
+  compared. A CRC on every request would find both.
+- **Why the emulator missed it:** no byte is damaged on the emulated line.
 
 ### 16. The typed bootstrap has no checksum
 
