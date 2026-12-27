@@ -63,7 +63,7 @@ struct DiskWrite
     std::string   runId;
     std::string   timestamp;
     std::wstring  text;
-    DriveHealth   health = DriveHealth::Untested;
+    DriveHealth   health = DriveHealth::Untested;    // the disk's: a drive fault doesn't count
 };
 
 
@@ -111,6 +111,8 @@ private:
     void  AddRun  (const DiagnosticRun & run, const std::string & driveId, bool isShown);
     void  AddRead (const DiskRead & read);
     void  Judge   ();
+
+    static DriveHealth  GetWriteHealth (const DiagnosticRun & run);
 
     std::vector<DiskRead>   m_reads;
     std::vector<DiskWrite>  m_writes;

@@ -10,6 +10,26 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveSuiteKind
+//
+//  Full is the full suite, which tests a drive. Surface is the surface test,
+//  which tests a disk: every pattern with several reads of each write, and the
+//  speed before and after them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class DriveSuiteKind : Byte
+{
+    Full,
+    Surface
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveSuiteStepKind
 //
 //  The kinds of step in the full suite. CheckAndFormat is the disk check and
@@ -127,8 +147,8 @@ struct DriveSuiteStep
 //  DriveSuiteSettings
 //
 //  What the user sets before the suite starts: the passes of each pattern,
-//  the neighbor-track check, and "Leave the disk formatted as". firstTrack and
-//  lastTrack are the tracks the stepper test and format and verify cover,
+//  the neighbor-track check, and "Leave the disk formatted as". reads is the
+//  reads of each write. firstTrack and lastTrack are the tracks the stepper test and format and verify cover,
 //  all 35 for a suite that is run by a user; a test sets fewer to run the
 //  suite in less time.
 //
@@ -140,7 +160,9 @@ struct DriveSuiteSettings
     static constexpr int  kMaxPasses     = 10;
     static constexpr int  kDefaultPasses = 2;
 
+    DriveSuiteKind  kind            = DriveSuiteKind::Full;
     int             passes          = kDefaultPasses;
+    int             reads           = 1;
     bool            isNeighborCheck = true;
     VerifyFindings  leave;
     int             firstTrack      = 0;
@@ -203,7 +225,8 @@ public:
 //  format of track 0, the speed measurement, the stepper test, format and
 //  verify with each pattern, and the pass that leaves the disk formatted when
 //  the settings have one. The disk check and its confirmation happen once,
-//  in the first step.
+//  in the first step. The surface test has no stepper test, and measures the
+//  speed again last.
 //
 //  The suite stops, and every step after it is Skipped, at a Cancel, at a
 //  disk check that stops a step, at an Apple that returns no drive or no
@@ -232,6 +255,11 @@ public:
     static constexpr double  kYellowHighRpm = 302.8;
     static constexpr double  kTargetLowRpm  = 299.5;
     static constexpr double  kTargetHighRpm = 300.5;
+
+    //  The usual lengths of the steps, for the time left.
+    static constexpr int64_t  kUsualCheckMs   = 5'000;
+    static constexpr int64_t  kUsualStepperMs = 546'000;
+    static constexpr int64_t  kUsualPassMs    = 110'000;
 
     //  The test ids of the sections that are not a test's results.
     static constexpr Byte    kCheckTestId   = 4;
@@ -289,7 +317,13 @@ public:
     //  True for any end but Complete and Running.
     static bool  HasStoppedEarly (DriveSuiteEnd end);
 
+    //  The time the current step and the steps after it need. A step has its
+    //  kind's usual length until one of its kind ends, and then that length.
+    static int64_t  EstimateMsLeft (const std::vector<DriveSuiteStep> & plan, int passes, const Snapshot & snapshot);
+
 private:
+    static int64_t  GetUsualMs (DriveSuiteStepKind kind, int passes);
+
     DriveSuiteEnd  Judge    (const DriveSuiteStep & step, HRESULT hr, const DriveSuiteStepResult & result, DriveSuiteStepState & outState) const;
     void           SetState (size_t index, DriveSuiteStepState state);
     void           SetEnd   (DriveSuiteEnd end, HRESULT hr);

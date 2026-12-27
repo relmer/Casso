@@ -129,6 +129,26 @@ public:
 
 
 
+    TEST_METHOD (BuildPlan_Surface_HasNoStepperTest_AndMeasuresTheSpeedLast)
+    {
+        DriveSuiteSettings               settings;
+        std::vector<DriveSuiteStepKind>  expected =
+        {
+            DriveSuiteStepKind::CheckAndFormat, DriveSuiteStepKind::Speed,
+            DriveSuiteStepKind::Verify, DriveSuiteStepKind::Verify, DriveSuiteStepKind::Verify, DriveSuiteStepKind::Verify, DriveSuiteStepKind::Verify,
+            DriveSuiteStepKind::Leave, DriveSuiteStepKind::Speed,
+        };
+
+
+
+        settings.kind              = DriveSuiteKind::Surface;
+        settings.leave.leaveFormat = VerifyLeaveFormat::ProDos;
+
+        Assert::IsTrue (GetKinds (DriveSuite::BuildPlan (settings)) == expected);
+    }
+
+
+
     TEST_METHOD (BuildPlan_Verify_HasEveryPatternOnce)
     {
         DriveSuiteSettings           settings;
@@ -471,6 +491,41 @@ public:
 
         Assert::IsTrue (changes > (int) suite.GetPlan().size(), L"Each step reports when it starts and when it ends");
         Assert::IsTrue (isRead);
+    }
+
+
+
+    TEST_METHOD (EstimateMsLeft_UsesTheUsualLengths_ThenTheMeasuredOnes)
+    {
+        const std::vector<DriveSuiteStep>  plan     = { { DriveSuiteStepKind::CheckAndFormat }, { DriveSuiteStepKind::Speed }, { DriveSuiteStepKind::Verify }, { DriveSuiteStepKind::Verify }, { DriveSuiteStepKind::Speed } };
+        constexpr int                      kPasses  = 2;
+        constexpr int64_t                  kUsualMs = DriveSuite::kUsualPassMs * kPasses;
+        DriveSuite::Snapshot               snapshot;
+
+
+
+        //  Halfway into the disk check
+        snapshot.spans.resize (plan.size());
+        snapshot.spans[0].startMs = 0;
+        snapshot.nowMs            = DriveSuite::kUsualCheckMs / 2;
+        Assert::AreEqual<int64_t> (DriveSuite::kUsualCheckMs / 2 + DriveSuite::kSpeedMs * 2 + kUsualMs * 2, DriveSuite::EstimateMsLeft (plan, kPasses, snapshot));
+
+        //  The first pattern has run for 20 seconds, and the speed took 12
+        snapshot.spans[0].endMs   = 6'000;
+        snapshot.spans[1]         = { 6'000, 18'000 };
+        snapshot.spans[2].startMs = 18'000;
+        snapshot.nowMs            = 38'000;
+        Assert::AreEqual<int64_t> (kUsualMs - 20'000 + kUsualMs + 12'000, DriveSuite::EstimateMsLeft (plan, kPasses, snapshot));
+
+        //  It took 100 seconds, so the next one has that length
+        snapshot.spans[2].endMs   = 118'000;
+        snapshot.spans[3].startMs = 118'000;
+        snapshot.nowMs            = 128'000;
+        Assert::AreEqual<int64_t> (90'000 + 12'000, DriveSuite::EstimateMsLeft (plan, kPasses, snapshot));
+
+        //  A step over its usual length adds nothing
+        snapshot.nowMs = 500'000;
+        Assert::AreEqual<int64_t> (12'000, DriveSuite::EstimateMsLeft (plan, kPasses, snapshot));
     }
 
 

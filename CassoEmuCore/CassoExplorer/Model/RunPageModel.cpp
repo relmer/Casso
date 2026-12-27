@@ -5,6 +5,7 @@
 #include "CassoLink/Diagnostics/AlignmentTest.h"
 #include "CassoLink/Diagnostics/CrossCheck.h"
 #include "CassoLink/Diagnostics/DriveSuite.h"
+#include "CassoLink/Diagnostics/SurfaceTest.h"
 #include "CassoLink/Diagnostics/TrackCaptureTest.h"
 #include "Core/TextEncoding.h"
 
@@ -21,9 +22,10 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void RunPageModel::Set (const DiagnosticRun & run, const Drive * drive, const Computer * computer)
+void RunPageModel::Set (const DiagnosticRun & run, const Drive * drive, const Computer * computer, const std::wstring & referenceDisk)
 {
     std::vector<DriveHealth>  healths;
+    bool                      isSurface = SurfaceTest::FindReport (run) != nullptr;
 
 
 
@@ -40,7 +42,12 @@ void RunPageModel::Set (const DiagnosticRun & run, const Drive * drive, const Co
 
     for (const DiagnosticReport & report : run.reports)
     {
-        m_sections.push_back (MakeSection (report));
+        m_sections.push_back (MakeSection (report, referenceDisk));
+
+        if (isSurface && report.testId == DriveSuite::kResultTestId)
+        {
+            m_sections.back().heading = L"Steps";
+        }
 
         healths.push_back (m_sections.back().health);
     }
@@ -101,6 +108,7 @@ std::wstring RunPageModel::GetTitleText (const DiagnosticRun & run)
             case CrossCheck::kTestId:       what = L"Cross-check";        break;
             case ReadTestData::kTestId:     what = L"Read test";          break;
             case DiskRecoveryScan::kTestId: what = L"Recovery scan";      break;
+            case SurfaceTest::kTestId:      what = L"Surface test";       break;
             default:                        break;
         }
     }
@@ -121,7 +129,7 @@ std::wstring RunPageModel::GetTitleText (const DiagnosticRun & run)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-RunSection RunPageModel::MakeSection (const DiagnosticReport & report)
+RunSection RunPageModel::MakeSection (const DiagnosticReport & report, const std::wstring & referenceDisk)
 {
     RunSection  section;
 
@@ -140,6 +148,7 @@ RunSection RunPageModel::MakeSection (const DiagnosticReport & report)
         case CrossCheck::kTestId:       FillCrossCheck (report, section); break;
         case ReadTestData::kTestId:     FillReadTest  (report, section);  break;
         case DiskRecoveryScan::kTestId: FillRecovery  (report, section);  break;
+        case SurfaceTest::kTestId:      FillSurface   (report, referenceDisk, section);        break;
         case DriveSuite::kCheckTestId:  FillSuiteText (L"Disk check", report, section);        break;
         case DriveSuite::kResultTestId: FillSuiteText (L"Full suite result", report, section);  break;
         default:                        section.summaryText = TextEncoding::Utf8ToWide (report.summary);  break;
@@ -182,7 +191,8 @@ void RunPageModel::FillSuiteText (const wchar_t * heading, const DiagnosticRepor
 //  A completed test has no outcome text. A canceled one has "Stopped." A test
 //  that ended another way has the reason the run saved, or the status. A
 //  summary with the same text as the outcome is left out, and an outcome the
-//  summary starts with is, too.
+//  summary starts with is, too. A failure's outcome is left in, and removed
+//  from the start of the summary.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -216,6 +226,10 @@ void RunPageModel::FillOutcome (const DiagnosticReport & report, RunSection & se
     else if (!section.isFailure && !section.outcomeText.empty() && section.summaryText.starts_with (section.outcomeText))
     {
         section.outcomeText.clear();
+    }
+    else if (section.isFailure && !section.outcomeText.empty() && section.summaryText.starts_with (section.outcomeText + L" "))
+    {
+        section.summaryText.erase (0, section.outcomeText.size() + 1);
     }
 }
 
@@ -513,6 +527,49 @@ void RunPageModel::FillRecovery (const DiagnosticReport & report, RunSection & s
 
     section.kind = RunSectionKind::RecoveryScan;
     section.summaryText.clear();
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunPageModel::FillSurface
+//
+//  The verdict, its detail, and what to do next, then a line for each track with
+//  bad sectors.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RunPageModel::FillSurface (const DiagnosticReport & report, const std::wstring & referenceDisk, RunSection & section)
+{
+    HRESULT       hr = S_OK;
+    SurfaceData   data;
+    std::wstring  detail;
+
+
+
+    section.kind        = RunSectionKind::Surface;
+    section.heading     = L"Surface test";
+    section.hasHealth   = true;
+    section.summaryText = TextEncoding::Utf8ToWide (report.summary);
+
+    hr = SurfaceTest::Decode (report.results, data);
+    CHR (hr);
+
+    detail              = SurfaceTest::GetDetail (data);
+    section.summaryText = SurfaceTest::GetHeading (data) + L"." + (detail.empty() ? L"" : L" " + detail);
+    section.summaryText = DriveTestPageModel::JoinLines (section.summaryText, SurfaceTest::GetNextText (data, referenceDisk));
+
+    for (const SurfaceTest::Row & row : SurfaceTest::GetRows (data))
+    {
+        section.failuresText += section.failuresText.empty() ? L"" : L"\n";
+        section.failuresText += row.name + L": " + row.value;
+    }
 
 Error:
     return;

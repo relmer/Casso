@@ -31,6 +31,7 @@ enum class RunSectionKind : Byte
     CrossCheck,
     ReadTest,
     RecoveryScan,
+    Surface,
     Other
 };
 
@@ -52,7 +53,8 @@ enum class RunSectionKind : Byte
 //  finding with its level. The cross-check section has the outcome in its
 //  summary, the speeds in rpmText, and the findings of each read in
 //  failuresText. The read test section and the recovery scan section have the
-//  test's data. A section has a health when the test judges one. outcomeText is
+//  test's data. The surface test section has the verdict in its summary, and the
+//  tracks with bad sectors in failuresText. A section has a health when the test judges one. outcomeText is
 //  empty for a test that completed, and otherwise is the way it ended.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -108,8 +110,9 @@ public:
     static constexpr const wchar_t  * kMissingText   = L"This run is no longer saved.";
 
     //  The run's page. `drive` and `computer` are the catalog's entries for
-    //  the run, or null for one it no longer has.
-    void  Set (const DiagnosticRun & run, const Drive * drive, const Computer * computer);
+    //  the run, or null for one it no longer has, and `referenceDisk` the
+    //  label of the reference disk, or empty for none.
+    void  Set (const DiagnosticRun & run, const Drive * drive, const Computer * computer, const std::wstring & referenceDisk = {});
 
     //  A page for a run that is not saved.
     void  SetMissing ();
@@ -123,7 +126,7 @@ public:
     //  "Speed test, 2026-12-13 10:20": what ran and when.
     static std::wstring  GetTitleText (const DiagnosticRun & run);
 
-    static RunSection  MakeSection (const DiagnosticReport & report);
+    static RunSection  MakeSection (const DiagnosticReport & report, const std::wstring & referenceDisk = {});
 
 private:
     static void  FillSpeed     (const DiagnosticReport & report, RunSection & section);
@@ -134,6 +137,7 @@ private:
     static void  FillCrossCheck(const DiagnosticReport & report, RunSection & section);
     static void  FillReadTest  (const DiagnosticReport & report, RunSection & section);
     static void  FillRecovery  (const DiagnosticReport & report, RunSection & section);
+    static void  FillSurface   (const DiagnosticReport & report, const std::wstring & referenceDisk, RunSection & section);
     static void  FillOutcome   (const DiagnosticReport & report, RunSection & section);
     static void  FillSuiteText (const wchar_t * heading, const DiagnosticReport & report, RunSection & section);
 

@@ -143,7 +143,7 @@ private:
     void  OpenTest         (const std::string & driveId, DriveAction action);
     void  OpenTestPage     (const Drive & drive, const std::string & link);
     bool  ShowRunningTest  (const std::string & driveId);
-    bool  OpenSuite        (const std::string & driveId);
+    bool  OpenSuite        (const std::string & driveId, DriveSuiteKind kind = DriveSuiteKind::Full);
     void  StartTestAll     (const std::string & computerId);
     void  RunQueuedDrive   ();
     void  StartCrossCheck  (const std::string & computerId);

@@ -8,6 +8,7 @@
 #include "CassoLink/Diagnostics/CrossCheck.h"
 #include "CassoLink/Diagnostics/DriveSpeedTest.h"
 #include "CassoLink/Diagnostics/DriveSuite.h"
+#include "CassoLink/Diagnostics/SurfaceTest.h"
 #include "Core/TextEncoding.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -604,5 +605,67 @@ public:
 
         Assert::AreEqual<size_t> (2, page.GetSections().size());
         Assert::IsTrue (page.GetHealth() == DriveTestTreeModel::GetWorstHealth ({ page.GetSections()[0].health, page.GetSections()[1].health }));
+    }
+
+
+
+    //  The verdict's section is first, and the suite's result is its steps.
+    TEST_METHOD (Set_ASurfaceTest_HasTheVerdictAndTheBadTracks)
+    {
+        DiagnosticRun     run;
+        DiagnosticReport  report;
+        SurfaceData       data;
+        RunPageModel      model;
+
+
+
+        data.verdict         = SurfaceVerdict::BadSpots;
+        data.isDriveVerified = true;
+        data.spots[17]       = 1 << 4;
+
+        SurfaceTest::Encode (data, report.results);
+
+        report.testId = SurfaceTest::kTestId;
+        report.status = DiagnosticStatus::Complete;
+        run.status    = DiagnosticStatus::Complete;
+        run.reports.push_back (report);
+
+        report.testId  = DriveSuite::kResultTestId;
+        report.summary = "The surface test finished.";
+        report.results.clear();
+        run.reports.push_back (report);
+
+        model.Set (run, nullptr, nullptr);
+
+        Assert::IsTrue (RunPageModel::GetTitleText (run).starts_with (L"Surface test, "));
+        Assert::IsTrue (model.GetHealth() == DriveHealth::Bad);
+        Assert::IsTrue (model.GetSections()[0].summaryText.starts_with (L"This disk has a bad sector."));
+        Assert::AreEqual<std::wstring> (L"Track 17: Sector 4", model.GetSections()[0].failuresText);
+        Assert::AreEqual<std::wstring> (L"Steps", model.GetSections()[1].heading);
+    }
+
+
+    TEST_METHOD (Set_ASurfaceTestThatADriveFaultStopped_IsBad)
+    {
+        DiagnosticRun     run;
+        DiagnosticReport  report;
+        SurfaceData       data;
+        RunPageModel      model;
+
+
+
+        data.verdict        = SurfaceVerdict::DriveFault;
+        data.isSpeedOutside = true;
+
+        SurfaceTest::Encode (data, report.results);
+
+        report.testId = SurfaceTest::kTestId;
+        report.status = DiagnosticStatus::Failed;
+        run.status    = DiagnosticStatus::Failed;
+        run.reports.push_back (report);
+
+        model.Set (run, nullptr, nullptr);
+
+        Assert::IsTrue (model.GetSections()[0].health == DriveHealth::Bad);
     }
 };

@@ -75,8 +75,14 @@ struct DriveTestRunRig
     //  request, with the module already loaded.
     static void  RunSpeed (ProgramRig & rig, const char * fixture, SpeedResult & outResult)
     {
-        FixtureProvider    fixtures;
-        std::vector<Byte>  woz;
+        MountFixture (rig, fixture);
+        RunSpeedOnDisk (rig, fixture, outResult);
+    }
+
+
+    //  RunSpeed on the disk that is in drive 1.
+    static void  RunSpeedOnDisk (ProgramRig & rig, const char * label, SpeedResult & outResult)
+    {
         std::vector<Byte>  module;
         const Byte         request[] = { 1 };
         uint64_t           start     = 0;
@@ -85,13 +91,9 @@ struct DriveTestRunRig
 
 
 
-        AssertSucceeded (fixtures.OpenFixture (fixture, woz));
-
         //  The drive lag reads every disk about 0.2% slow, 0.6 RPM, which
         //  the fixtures' speeds don't include.
         rig.machine.GetRefs().diskController->SetDriveLag (false);
-
-        AssertSucceeded (rig.machine.GetDiskStore().MountFromBytes (ProgramRig::kSlot, 0, "", DiskFormat::Woz, woz));
 
         AssertSucceeded (rig.host->BuildDriveTestModule (module));
         AssertSucceeded (rig.host->EnsureModule (module));
@@ -121,7 +123,7 @@ struct DriveTestRunRig
             }
         }, outResult.status);
 
-        Logger::WriteMessage (std::format ("{}: hr {:08X}, {} readings, first after {:.0f} ms, status error {}\n", fixture, (uint32_t) hr, outResult.rpms.size(), outResult.firstReadingMs, outResult.status.error).c_str());
+        Logger::WriteMessage (std::format ("{}: hr {:08X}, {} readings, first after {:.0f} ms, status error {}\n", label, (uint32_t) hr, outResult.rpms.size(), outResult.firstReadingMs, outResult.status.error).c_str());
 
         for (double each : outResult.rpms)
         {
@@ -154,23 +156,25 @@ struct DriveTestRunRig
 
 
     static constexpr const char *  kFaultFixture     = "CassoLink/DriveTest/dos33-faults.woz";
-    static constexpr Byte          kPatternIdentity  = 0;
-    static constexpr Byte          kPatternDense     = 1;
-    static constexpr Byte          kPatternSparse    = 2;
-    static constexpr Byte          kPatternRandom    = 3;
-    static constexpr Byte          kNeighborCheck    = 0x80;
-    static constexpr Byte          kReadOnly         = 0x40;
-    static constexpr size_t        kPatternOffset    = 4;
-    static constexpr int           kLastTrack        = 34;
-    static constexpr uint64_t      kVerifyCycles     = 400'000'000;   // about 6.5 minutes of the //c's time
-    static constexpr double        kPassLimitMs      = 180'000.0;
-    static constexpr int           kPatternTrack     = 17;
+    static constexpr Byte      kPatternIdentity    = 0;
+    static constexpr Byte      kPatternDense       = 1;
+    static constexpr Byte      kPatternSparse      = 2;
+    static constexpr Byte      kPatternRandom      = 3;
+    static constexpr Byte      kPatternAlternating = 4;
+    static constexpr Byte      kNeighborCheck      = 0x80;
+    static constexpr Byte      kReadOnly           = 0x40;
+    static constexpr size_t    kPatternOffset      = 4;
+    static constexpr int       kLastTrack          = 34;
+    static constexpr uint64_t  kVerifyCycles       = 400'000'000;   // about 6.5 minutes of the //c's time
+    static constexpr double    kPassLimitMs        = 180'000.0;
+    static constexpr int       kPatternTrack       = 17;
 
 
     struct VerifyRun
     {
         std::map<int, std::array<VerifyResult, TrackVerifyTest::kSectorsPerTrack>>  tracks;
-        double                                                                     elapsedMs = 0.0;
+        double                                                                     elapsedMs   = 0.0;
+        int                                                                        otherFields = 0;
         CassoLinkStatus                                                            status;
     };
 
@@ -260,7 +264,8 @@ struct DriveTestRunRig
             Assert::AreEqual<int> (CassoLinkCodec::kDriveTestTrack, packet.command, L"each reply is a track's results or a phase");
             AssertSucceeded (TrackVerifyTest::DecodeTrack (packet.payload, track, results));
 
-            outRun.tracks[track] = results;
+            outRun.tracks[track]  = results;
+            outRun.otherFields   += TrackVerifyTest::GetOtherTrackFields (packet.payload);
 
             for (int sector = 0; sector < TrackVerifyTest::kSectorsPerTrack; sector++)
             {

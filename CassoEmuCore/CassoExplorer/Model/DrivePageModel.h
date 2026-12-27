@@ -46,7 +46,8 @@ enum class DriveAction : Byte
     Stepper,
     Alignment,
     ReadTest,
-    RecoveryScan
+    RecoveryScan,
+    SurfaceTest
 };
 
 
@@ -96,7 +97,7 @@ struct DriveActionButton
 //  What a running test leaves a drive's page to start: every command when
 //  Idle, none when Busy, which is a test on another drive of the computer or
 //  a suite on any other, and the way back to the test when it is on this
-//  drive.
+//  drive. SurfaceHere is the surface test on this drive.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -105,6 +106,7 @@ enum class DriveRunState : Byte
     Idle,
     Busy,
     SuiteHere,
+    SurfaceHere,
     TestHere
 };
 

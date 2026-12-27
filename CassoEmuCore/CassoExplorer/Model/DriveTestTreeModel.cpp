@@ -12,6 +12,7 @@
 #include "CassoLink/Diagnostics/ReadTestData.h"
 #include "CassoLink/Diagnostics/RecoveryScanVerdict.h"
 #include "CassoLink/Diagnostics/StepperTest.h"
+#include "CassoLink/Diagnostics/SurfaceTest.h"
 #include "CassoLink/Diagnostics/TrackCaptureTest.h"
 #include "CassoLink/Diagnostics/TrackVerifyTest.h"
 #include "Core/TextEncoding.h"
@@ -49,7 +50,7 @@ std::vector<DxuiTreeNode> DriveTestTreeModel::Build (
     std::vector<DxuiTreeNode>   roots;
     DxuiTreeNode                notAttached;
     std::vector<const Drive *>  unattached = GetDrivesOf (catalog, std::string());
-    const DiskDiagnosis         diagnosis  = DiskDiagnosis::Build (runs);
+    const DiskDiagnosis         diagnosis  = DiskDiagnosis::Build (runs, catalog);
 
 
 
@@ -497,6 +498,7 @@ std::wstring DriveTestTreeModel::GetTestName (Byte testId)
         case CrossCheck::kTestId:       name = L"cross-check";         break;
         case ReadTestData::kTestId:     name = L"read test";           break;
         case DiskRecoveryScan::kTestId: name = L"recovery scan";       break;
+        case SurfaceTest::kTestId:      name = L"surface test";        break;
         default:                        break;
     }
 
@@ -750,6 +752,7 @@ DriveHealth DriveTestTreeModel::GetReportHealth (const DiagnosticReport & report
     ReadTestData               readData;
     ReadCounts                 readCounts;
     RecoveryScanData           scanData;
+    SurfaceData                surface;
     RecoveryCounts             scanCounts;
     double                     sum         = 0.0;
     DriveSuiteStepState        speed       = DriveSuiteStepState::Failed;
@@ -760,7 +763,8 @@ DriveHealth DriveTestTreeModel::GetReportHealth (const DiagnosticReport & report
 
 
 
-    BAIL_OUT_IF (!isComplete, S_OK);
+    //  A surface test that a drive fault stopped has a verdict.
+    BAIL_OUT_IF (!isComplete && report.testId != SurfaceTest::kTestId, S_OK);
 
     if (report.testId == DriveSpeedTest::kTestId)
     {
@@ -830,8 +834,42 @@ DriveHealth DriveTestTreeModel::GetReportHealth (const DiagnosticReport & report
         scanCounts = scanData.GetCounts();
         health     = scanCounts.unreadable > 0 ? DriveHealth::Bad : scanCounts.recovered + scanCounts.reconstructed > 0 ? DriveHealth::Warning : DriveHealth::Good;
     }
+    else if (report.testId == SurfaceTest::kTestId)
+    {
+        hr = SurfaceTest::Decode (report.results, surface);
+        CHR (hr);
+
+        health = GetSurfaceHealth (surface.verdict);
+    }
 
 Error:
+    return health;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeModel::GetSurfaceHealth
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DriveHealth DriveTestTreeModel::GetSurfaceHealth (SurfaceVerdict verdict)
+{
+    DriveHealth  health = DriveHealth::Bad;
+
+
+
+    switch (verdict)
+    {
+        case SurfaceVerdict::NotFinished: health = DriveHealth::Untested; break;
+        case SurfaceVerdict::Good:        health = DriveHealth::Good;     break;
+        case SurfaceVerdict::Unclear:     health = DriveHealth::Warning;  break;
+        default:                                                          break;
+    }
+
     return health;
 }
 
@@ -954,7 +992,7 @@ bool DriveTestTreeModel::IsDiskFailure (const DiagnosticRun & run, const Diagnos
     StepperRun                stepper;
     std::vector<StepFinding>  findings;
     DriveHealth               health    = DriveHealth::Untested;
-    bool                      isBlamed  = diagnosis.IsDiskBlamed (run.diskId);
+    bool                      isBlamed  = diagnosis.IsDiskBlamed (run.diskId) || SurfaceTest::IsDiskFault (run);
     bool                      isFailure = false;
 
 

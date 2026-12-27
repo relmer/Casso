@@ -268,11 +268,13 @@ void DrivePageModel::AddSingleTestButtons()
 void DrivePageModel::AddDiskTestButtons()
 {
     bool  isEnabled = m_canRun && (m_runState == DriveRunState::Idle || m_runState == DriveRunState::TestHere);
+    bool  isSurface = m_runState == DriveRunState::SurfaceHere || (m_canRun && m_runState == DriveRunState::Idle);
 
 
 
     m_buttons.push_back (DriveActionButton { DriveAction::ReadTest,     L"Read test",     isEnabled, true });
     m_buttons.push_back (DriveActionButton { DriveAction::RecoveryScan, L"Recovery scan", isEnabled, true });
+    m_buttons.push_back (DriveActionButton { DriveAction::SurfaceTest,  L"Surface test",  isSurface, true });
 }
 
 

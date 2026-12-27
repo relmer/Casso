@@ -149,5 +149,5 @@ DiskDiagnosis DriveReportExport::MakeDiagnosis (DiagnosticStore & store)
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 
-    return DiskDiagnosis::Build (runs);
+    return DiskDiagnosis::Build (runs, store.GetCatalog());
 }

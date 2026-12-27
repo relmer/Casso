@@ -196,10 +196,11 @@ public:
 
     TEST_METHOD (ReadTestPage_AfterACleanRead_OffersAnotherDrive_AndMovesTheDiskWithIt)
     {
-        Rig                               rig;
-        ExplorerWindowPartsRig            parts;
-        std::unique_ptr<ReadTestPage>     owner  = std::make_unique<ReadTestPage> (parts.parts->context, rig.host);
-        ReadTestPage                    & page   = *owner;
+        std::unique_ptr<Rig>             rigOwner = std::make_unique<Rig>();
+        Rig                            & rig      = *rigOwner;
+        ExplorerWindowPartsRig           parts;
+        std::unique_ptr<ReadTestPage>    owner    = std::make_unique<ReadTestPage> (parts.parts->context, rig.host);
+        ReadTestPage                   & page     = *owner;
         DiagnosticRun                     saved  = rig.Read (1, "", false);
         FakeRecoveryLink            link;
         DxuiButton                * other  = nullptr;

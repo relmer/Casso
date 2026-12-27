@@ -119,6 +119,7 @@ void DriveTestPageModel::ClearResults()
     m_phaseTrack    = -1;
     m_leaveTally    = LeavePassTally {};
     m_writtenTracks = 0;
+    m_otherTracks   = 0;
     m_hasSecondHalf = false;
     m_isLeaving     = false;
 
@@ -1309,6 +1310,7 @@ void DriveTestPageModel::StartVerify()
     m_track         = -1;
     m_phaseTrack    = -1;
     m_writtenTracks = 0;
+    m_otherTracks   = 0;
     m_isStopping    = false;
 
     ResetLeave (DriveTestKind::Verify);
@@ -1383,6 +1385,51 @@ void DriveTestPageModel::AddTrackResults (int pass, int track, const std::array<
     m_pass  = pass;
     m_track = track;
     SetState (DriveTestState::Running);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::AddTrackReread
+//
+//  The failure counts have one failure for a pass, however many of its reads
+//  fail.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestPageModel::AddTrackReread (int pass, int track, const std::array<VerifyResult, TrackVerifyTest::kSectorsPerTrack> & results)
+{
+    int     midpoint = TrackVerifyTest::GetMidpointPass (GetPasses());
+    size_t  half     = (midpoint > 0 && pass >= midpoint) ? 1 : 0;
+    bool    isKnown  = IsActive() && m_kind == DriveTestKind::Verify && track >= 0 && track < TrackVerifyTest::kTrackCount && pass >= 1 && pass <= (int) m_passResults.size();
+
+
+
+    if (!isKnown)
+    {
+        return;
+    }
+
+    for (size_t index = 0; index < results.size(); index++)
+    {
+        size_t          at     = (size_t) (track * TrackVerifyTest::kSectorsPerTrack) + index;
+        VerifyResult  & result = m_passResults[(size_t) pass - 1][at];
+
+
+
+        if (TrackVerifyTest::IsFailure (result) || !TrackVerifyTest::IsFailure (results[index]))
+        {
+            continue;
+        }
+
+        result                 = results[index];
+        m_halves[half][at]     = results[index];
+        m_sectors[at].result   = results[index];
+        m_sectors[at].failures = (std::min) (m_sectors[at].failures + 1, TrackVerifyTest::kMaxFailureCount);
+    }
 }
 
 

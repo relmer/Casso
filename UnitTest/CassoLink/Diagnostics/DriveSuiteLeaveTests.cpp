@@ -158,7 +158,7 @@ public:
 
 
 
-        tracks[kFailedTrack].back() = (Byte) VerifyResult::NoDataField;
+        tracks[kFailedTrack][TrackVerifyTest::kSectorsPerTrack] = (Byte) VerifyResult::NoDataField;
 
         RunLeave (tracks, outcome);
 

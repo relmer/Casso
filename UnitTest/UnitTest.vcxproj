@@ -694,6 +694,7 @@
     <ClCompile Include="CassoLink\Diagnostics\ReadTestTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\ReadTestVerdictTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\RecoveryScanVerdictTests.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\SurfaceTestTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\TrackAnglesTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\SectorRecoveryTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveTestPromptTests.cpp" />

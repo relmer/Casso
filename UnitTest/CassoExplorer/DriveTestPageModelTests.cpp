@@ -589,6 +589,30 @@ public:
     }
 
 
+    TEST_METHOD (TrackReread_CountsOneFailureAPass_AndKeepsAnEarlierFailure)
+    {
+        static constexpr size_t  kAt = 5 * TrackVerifyTest::kSectorsPerTrack;
+
+        DriveTestPageModel  model = MakeVerifying();
+
+
+
+        model.AddTrackResults (1, 5, MakeTrack (VerifyResult::Pass));
+        model.AddTrackReread  (1, 5, MakeTrack (VerifyResult::BadDataChecksum));
+        model.AddTrackReread  (1, 5, MakeTrack (VerifyResult::Missing));
+        model.AddTrackReread  (1, 5, MakeTrack (VerifyResult::Pass));
+
+        Assert::IsTrue   (model.GetSectors()[kAt].result == VerifyResult::BadDataChecksum, L"the first failure stays");
+        Assert::AreEqual (1, model.GetSectors()[kAt].failures);
+        Assert::IsTrue   (model.GetPassResults()[0][kAt] == VerifyResult::BadDataChecksum);
+
+        model.AddTrackReread (99, 5, MakeTrack (VerifyResult::Missing));
+        model.AddTrackReread (1, 35, MakeTrack (VerifyResult::Missing));
+
+        Assert::AreEqual (1, model.GetSectors()[kAt].failures, L"a pass or a track out of range adds nothing");
+    }
+
+
     TEST_METHOD (FailureList_HasALineForEachFailingSector_UpToItsLimit)
     {
         DriveTestPageModel  model = MakeVerifying();

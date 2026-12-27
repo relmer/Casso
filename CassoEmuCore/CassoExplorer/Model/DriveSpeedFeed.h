@@ -18,16 +18,21 @@
 //
 //  One CMDDTTRACK of a verify run: the pass, the track, and its results. A
 //  CMDDTPHASE has isPhase set, the track, and the phase, with no results.
+//  isReread is set for a read of a track that the pass has read before, and
+//  hasOtherTrack for a track whose reads passed an address field of another
+//  track.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 struct VerifyTrack
 {
-    int                                                          pass    = 0;
-    int                                                          track   = 0;
-    std::array<VerifyResult, TrackVerifyTest::kSectorsPerTrack>  results = {};
-    bool                                                         isPhase = false;
-    int                                                          phase   = 0;
+    int                                                          pass          = 0;
+    int                                                          track         = 0;
+    std::array<VerifyResult, TrackVerifyTest::kSectorsPerTrack>  results       = {};
+    bool                                                         isPhase       = false;
+    int                                                          phase         = 0;
+    bool                                                         isReread      = false;
+    bool                                                         hasOtherTrack = false;
 };
 
 

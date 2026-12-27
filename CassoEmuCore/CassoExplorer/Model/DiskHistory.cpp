@@ -4,6 +4,7 @@
 
 #include "CassoLink/Diagnostics/ReadTestVerdict.h"
 #include "CassoLink/Diagnostics/StepperTest.h"
+#include "CassoLink/Diagnostics/SurfaceTest.h"
 #include "CassoLink/Diagnostics/TrackVerifyTest.h"
 
 
@@ -91,7 +92,7 @@ void DiskHistory::AddRun (const DiagnosticRun & run, const std::string & driveId
 
     if (hasWritten && isShown)
     {
-        m_writes.push_back (DiskWrite { driveId, run.id, run.timestamp, DriveTestTreeModel::GetRunText (run), DriveTestTreeModel::GetRunHealth (run) });
+        m_writes.push_back (DiskWrite { driveId, run.id, run.timestamp, DriveTestTreeModel::GetRunText (run), GetWriteHealth (run) });
     }
 
     if (isShown)
@@ -99,6 +100,45 @@ void DiskHistory::AddRun (const DiagnosticRun & run, const std::string & driveId
         m_newestText = (run.timestamp >= m_newest) ? DriveTestTreeModel::GetRunText (run) : m_newestText;
         m_newest     = (std::max) (m_newest, run.timestamp);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskHistory::GetWriteHealth
+//
+//  The disk's part of a run that wrote on it: a surface test's verdict, or the
+//  worst format and verify. The drive's speed and stepper don't count, and a
+//  surface test that found a drive fault has no result for the disk.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DriveHealth DiskHistory::GetWriteHealth (const DiagnosticRun & run)
+{
+    const DiagnosticReport    * surface = SurfaceTest::FindReport (run);
+    SurfaceData                 data;
+    HRESULT                     hr      = (surface != nullptr) ? SurfaceTest::Decode (surface->results, data) : E_FAIL;
+    std::vector<DriveHealth>    healths;
+
+
+
+    for (const DiagnosticReport & report : run.reports)
+    {
+        if (report.testId == TrackVerifyTest::kTestId)
+        {
+            healths.push_back (DriveTestTreeModel::GetReportHealth (report));
+        }
+    }
+
+    if (SUCCEEDED (hr))
+    {
+        healths = { (data.verdict == SurfaceVerdict::DriveFault) ? DriveHealth::Untested : DriveTestTreeModel::GetSurfaceHealth (data.verdict) };
+    }
+
+    return DriveTestTreeModel::GetWorstHealth (healths);
 }
 
 

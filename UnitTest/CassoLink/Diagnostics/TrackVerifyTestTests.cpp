@@ -60,7 +60,7 @@ public:
 
     static std::vector<Byte>  MakeTrackPayload (Byte track, Byte fill)
     {
-        std::vector<Byte>  payload (17, fill);
+        std::vector<Byte>  payload (TrackVerifyTest::kTrackPayloadSize, fill);
 
 
 
@@ -97,6 +97,7 @@ public:
         }
 
         payload[16] = kNotTested;
+        payload[17] = 3;
 
         Assert::AreEqual (S_OK, TrackVerifyTest::DecodeTrack (payload, track, results));
         Assert::AreEqual (12, track);
@@ -109,6 +110,7 @@ public:
         Assert::IsTrue (results[6]  == VerifyResult::NoDataField);
         Assert::IsTrue (results[7]  == VerifyResult::Pass);
         Assert::IsTrue (results[15] == VerifyResult::NotTested);
+        Assert::AreEqual (3, TrackVerifyTest::GetOtherTrackFields (payload));
     }
 
 
@@ -132,8 +134,8 @@ public:
     TEST_METHOD (DecodeTrack_ReturnsInvalidDataForTheWrongSizeAnUnknownResultOrATrackPastTheLast)
     {
         std::vector<Byte>             empty;
-        std::vector<Byte>             tooShort   = std::vector<Byte> (16, 0);
-        std::vector<Byte>             tooLong    = std::vector<Byte> (18, 0);
+        std::vector<Byte>             tooShort   = std::vector<Byte> (TrackVerifyTest::kTrackPayloadSize - 1, 0);
+        std::vector<Byte>             tooLong    = std::vector<Byte> (TrackVerifyTest::kTrackPayloadSize + 1, 0);
         std::vector<Byte>             badResult  = MakeTrackPayload (3, 0);
         std::vector<Byte>             pastLast   = MakeTrackPayload (35, 0);
         int                           track      = 99;

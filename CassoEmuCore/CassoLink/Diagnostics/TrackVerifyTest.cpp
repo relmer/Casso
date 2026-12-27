@@ -50,8 +50,8 @@ bool TrackVerifyTest::IsFailure (VerifyResult result)
 //
 //  TrackVerifyTest::DecodeTrack
 //
-//  The CMDDTTRACK payload: the track, then 16 result bytes. ERROR_INVALID_DATA
-//  for a payload of another size, a track past the last, or a result byte
+//  The CMDDTTRACK payload: the track, 16 result bytes, and a count
+//  (GetOtherTrackFields). ERROR_INVALID_DATA for a payload of another size, a track past the last, or a result byte
 //  that isn't defined. The outputs are cleared first.
 //
 ////////////////////////////////////////////////////////////////////////////////

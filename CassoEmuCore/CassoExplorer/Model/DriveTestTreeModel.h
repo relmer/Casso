@@ -8,7 +8,8 @@
 struct StepResult;
 struct AlignmentRun;
 struct StepperRun;
-enum class AlignLevel : Byte;
+enum class AlignLevel     : Byte;
+enum class SurfaceVerdict : Byte;
 
 
 
@@ -188,6 +189,7 @@ public:
     //  test can't use. GetLevelHealth is a finding's level as a health.
     static DriveHealth  GetAlignmentHealth (const AlignmentRun & run);
     static DriveHealth  GetLevelHealth     (AlignLevel level);
+    static DriveHealth  GetSurfaceHealth   (SurfaceVerdict verdict);
     static DriveHealth  GetStepHealth      (const StepResult & result);
 
     //  A run is as healthy as its worst report. The latest health of a test

@@ -324,6 +324,7 @@
     <ClCompile Include="CassoLink\Diagnostics\ReadTestData.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\ReadTestVerdict.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\RecoveryScanVerdict.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\SurfaceTest.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\TrackAngles.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\SectorRecovery.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\DriveSpeedTest.cpp" />
@@ -2666,6 +2667,7 @@
     <ClInclude Include="CassoLink\Diagnostics\ReadTestData.h" />
     <ClInclude Include="CassoLink\Diagnostics\ReadTestVerdict.h" />
     <ClInclude Include="CassoLink\Diagnostics\RecoveryScanVerdict.h" />
+    <ClInclude Include="CassoLink\Diagnostics\SurfaceTest.h" />
     <ClInclude Include="CassoLink\Diagnostics\TrackAngles.h" />
     <ClInclude Include="CassoLink\Diagnostics\IDiskCheckLink.h" />
     <ClInclude Include="CassoLink\Diagnostics\IDiskRecoveryLink.h" />

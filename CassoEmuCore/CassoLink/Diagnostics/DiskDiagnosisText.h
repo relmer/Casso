@@ -30,6 +30,9 @@ public:
     static std::string  FormatDrive (DiskVerdict verdict);
 
     //  The run to do next, or empty.
+    //  The label of the reference disk, or empty for none.
+    static std::string  GetReferenceLabel (const DiagnosticCatalogData & catalog);
+
     static std::string  FormatRequest (const DiagnosticCatalogData & catalog, const DiagnosisVerdict & verdict);
 
     //  "Likely bad", and for a verdict of None "No failures", "Not the cause"

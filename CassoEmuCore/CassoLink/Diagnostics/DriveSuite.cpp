@@ -32,19 +32,25 @@ DriveSuite::DriveSuite (const DriveSuiteSettings & settings)
 //
 //  The disk check with the format of track 0, the speed, the stepper test, a
 //  format and verify for each pattern, and the pass that leaves the disk
-//  formatted when the settings have one.
+//  formatted when the settings have one. The surface test has a second speed
+//  measurement in place of the stepper test, after the disk's last write.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::vector<DriveSuiteStep> DriveSuite::BuildPlan (const DriveSuiteSettings & settings)
 {
     std::vector<DriveSuiteStep>  plan;
+    bool                         isSurface = settings.kind == DriveSuiteKind::Surface;
 
 
 
     plan.push_back (DriveSuiteStep { DriveSuiteStepKind::CheckAndFormat, 0 });
     plan.push_back (DriveSuiteStep { DriveSuiteStepKind::Speed,          0 });
-    plan.push_back (DriveSuiteStep { DriveSuiteStepKind::Stepper,        0 });
+
+    if (!isSurface)
+    {
+        plan.push_back (DriveSuiteStep { DriveSuiteStepKind::Stepper, 0 });
+    }
 
     for (int pattern = 0; pattern < kPatternCount; pattern++)
     {
@@ -54,6 +60,11 @@ std::vector<DriveSuiteStep> DriveSuite::BuildPlan (const DriveSuiteSettings & se
     if (settings.leave.leaveFormat != VerifyLeaveFormat::None)
     {
         plan.push_back (DriveSuiteStep { DriveSuiteStepKind::Leave, 0 });
+    }
+
+    if (isSurface)
+    {
+        plan.push_back (DriveSuiteStep { DriveSuiteStepKind::Speed, 0 });
     }
 
     return plan;
@@ -97,6 +108,86 @@ DriveSuiteStepState DriveSuite::ClassifySpeed (double meanRpm)
 bool DriveSuite::HasStoppedEarly (DriveSuiteEnd end)
 {
     return end != DriveSuiteEnd::Complete && end != DriveSuiteEnd::Running;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuite::GetUsualMs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int64_t DriveSuite::GetUsualMs (DriveSuiteStepKind kind, int passes)
+{
+    int64_t  usualMs = 0;
+
+
+
+    switch (kind)
+    {
+        case DriveSuiteStepKind::CheckAndFormat:
+            usualMs = kUsualCheckMs;
+            break;
+
+        case DriveSuiteStepKind::Speed:
+            usualMs = kSpeedMs;
+            break;
+
+        case DriveSuiteStepKind::Stepper:
+            usualMs = kUsualStepperMs;
+            break;
+
+        case DriveSuiteStepKind::Verify:
+            usualMs = kUsualPassMs * passes;
+            break;
+
+        case DriveSuiteStepKind::Leave:
+            usualMs = kUsualPassMs;
+            break;
+    }
+
+    return usualMs;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuite::EstimateMsLeft
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int64_t DriveSuite::EstimateMsLeft (const std::vector<DriveSuiteStep> & plan, int passes, const Snapshot & snapshot)
+{
+    std::map<DriveSuiteStepKind, int64_t>  lengths;
+    int64_t                                leftMs = 0;
+
+
+
+    for (size_t index = 0; index < plan.size(); index++)
+    {
+        const Span                & span   = snapshot.spans[index];
+        const DriveSuiteStepKind    kind   = plan[index].kind;
+        const auto                  length = lengths.try_emplace (kind, GetUsualMs (kind, passes)).first;
+
+
+
+        if (span.endMs >= 0)
+        {
+            length->second = span.endMs - span.startMs;
+        }
+        else
+        {
+            leftMs += (std::max) ((int64_t) 0, length->second - span.GetElapsedMs (snapshot.nowMs));
+        }
+    }
+
+    return leftMs;
 }
 
 

@@ -3,6 +3,7 @@
 #include "../../EhmTestHelper.h"
 #include "../ProgramRig.h"
 #include "DiskRunFixtures.h"
+#include "DriveTestRunRig.h"
 #include "CassoExplorer/Model/DriveRunBuilder.h"
 #include "CassoExplorer/Model/DriveSpeedFeed.h"
 #include "CassoExplorer/Model/DriveTestPageModel.h"
@@ -35,19 +36,20 @@ public:
 
     using Fixture = DiskRunFixtures;
 
-    static constexpr const char  * kV           = Fixture::kDriveV;
-    static constexpr const char  * kW           = Fixture::kDriveW;
-    static constexpr const char  * kA           = Fixture::kDiskA;
-    static constexpr const char  * kB           = Fixture::kDiskB;
-    static constexpr int           kSpotTrack   = 1;
-    static constexpr size_t        kSpotBit     = 23'200;    // in the first half of a sector of a machine's first format
-    static constexpr size_t        kLateSpotBit = 22'050;    // in the second half of one
-    static constexpr size_t        kSpotBits    = 400;
-    static constexpr int           kFaultTrack  = 0;
-    static constexpr double        kFaultRate   = 8.0e-5;
-    static constexpr int           kOnePass     = 0;    // an index into kPassChoices
-    static constexpr int           kTwoPasses   = 1;
-    static constexpr int           kThreePasses = 2;
+    static constexpr const char  * kV             = Fixture::kDriveV;
+    static constexpr const char  * kW             = Fixture::kDriveW;
+    static constexpr const char  * kA             = Fixture::kDiskA;
+    static constexpr const char  * kB             = Fixture::kDiskB;
+    static constexpr int           kSpotTrack     = 1;
+    static constexpr size_t        kEarlyInSector = 700;   // cells after an address field, in the sector's first half
+    static constexpr size_t        kLateInSector  = 1'950;   // in the second half
+    static constexpr size_t        kSpotBits      = 400;
+    static constexpr int64_t       kSectorCells   = 3'200;
+    static constexpr int           kFaultTrack    = 0;
+    static constexpr double        kFaultRate     = 8.0e-5;
+    static constexpr int           kOnePass       = 0;   // an index into kPassChoices
+    static constexpr int           kTwoPasses     = 1;
+    static constexpr int           kThreePasses   = 2;
 
 
     //  A //c with faults in its disk or its drive. Each run is added to the
@@ -138,6 +140,33 @@ public:
     }
 
 
+    //  A cell `after` cells past the start of a sector that a machine's first
+    //  format writes. Each new machine formats the track from the same angle,
+    //  so the cell is in the same sector on the next one's first pass.
+    static size_t  FindSpotBit (size_t after)
+    {
+        Rig                          rig;
+        DriveTestRunRig::FieldCells  address;
+        DriveTestRunRig::FieldCells  data;
+        int64_t                      start = -1;
+
+
+
+        rig.Run (kV, kA, DriveFaultModel(), kSpotTrack, kSpotTrack, kOnePass);
+
+        DriveTestRunRig::ReadFieldCells (rig.rig, kSpotTrack, address, data);
+
+        for (int64_t cell : address)
+        {
+            start = (start < 0 && cell > kSectorCells && cell < (TrackVerifyTest::kSectorsPerTrack - 2) * kSectorCells) ? cell : start;
+        }
+
+        Assert::IsTrue (start >= 0, L"a sector that isn't across the start of the track");
+
+        return (size_t) start + after;
+    }
+
+
     //  The second pass formats the track half a sector later, so the spot is
     //  under the sector before it.
     TEST_METHOD (BadSpot_FailsAtItsPlace_AndIsTheDisk)
@@ -146,7 +175,7 @@ public:
 
 
 
-        Assert::IsTrue (rig.Run (kV, kA, MakeSpot (kSpotBit), kSpotTrack, kSpotTrack, kTwoPasses) == FailureCause::BadSpot, L"the run's cause");
+        Assert::IsTrue (rig.Run (kV, kA, MakeSpot (FindSpotBit (kEarlyInSector)), kSpotTrack, kSpotTrack, kTwoPasses) == FailureCause::BadSpot, L"the run's cause");
         Assert::IsTrue (rig.GetDisk (kA) == DiskVerdict::Undetermined, L"after one disk");
 
         rig.saved.Add (kV, kB);
@@ -165,7 +194,7 @@ public:
 
 
 
-        Assert::IsTrue (rig.Run (kV, kA, MakeSpot (kLateSpotBit), kSpotTrack, kSpotTrack, kTwoPasses) == FailureCause::Undetermined, L"the run's cause");
+        Assert::IsTrue (rig.Run (kV, kA, MakeSpot (FindSpotBit (kLateInSector)), kSpotTrack, kSpotTrack, kTwoPasses) == FailureCause::Undetermined, L"the run's cause");
 
         rig.saved.Add (kV, kB);
 
@@ -177,13 +206,14 @@ public:
     //  numbers can differ.
     TEST_METHOD (BadSpot_AfterAnotherFormat_IsInTheSamePlaces)
     {
-        Rig  rig;
+        Rig     rig;
+        size_t  spot = FindSpotBit (kEarlyInSector);
 
 
 
-        rig.Run (kV, kA, MakeSpot (kSpotBit), kSpotTrack, kSpotTrack, kOnePass);
+        rig.Run (kV, kA, MakeSpot (spot), kSpotTrack, kSpotTrack, kOnePass);
         rig.saved.Add (kV, kB);
-        rig.Run (kV, kA, MakeSpot (kSpotBit), kSpotTrack, kSpotTrack, kOnePass);
+        rig.Run (kV, kA, MakeSpot (spot), kSpotTrack, kSpotTrack, kOnePass);
 
         Assert::AreEqual<size_t> (2, rig.saved.Compare().GetFailures (kV, kA).size(), L"both runs fail");
         Assert::IsTrue (rig.GetDisk (kA) == DiskVerdict::Bad, L"the confirming run");

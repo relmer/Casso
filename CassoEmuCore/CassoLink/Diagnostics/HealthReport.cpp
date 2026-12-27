@@ -9,6 +9,7 @@
 #include "CassoLink/Diagnostics/ReadTestVerdict.h"
 #include "CassoLink/Diagnostics/RecoveryScanVerdict.h"
 #include "CassoLink/Diagnostics/StepperTest.h"
+#include "CassoLink/Diagnostics/SurfaceTest.h"
 #include "CassoLink/Diagnostics/TrackCaptureTest.h"
 #include "Core/TextEncoding.h"
 
@@ -94,12 +95,13 @@ std::string HealthReport::Build (
     Latest                 cross   = FindLatest (CrossCheck::kTestId,       runs, diagnosis);
     Latest                 read    = FindLatest (ReadTestData::kTestId,     runs, diagnosis);
     Latest                 recover = FindLatest (DiskRecoveryScan::kTestId, runs, diagnosis);
+    Latest                 surface = FindLatest (SurfaceTest::kTestId,      runs, diagnosis);
     DriveHealth            health  = DriveTestTreeModel::GetDriveHealth (drive, runs, diagnosis);
     std::set<std::string>  listed;
 
 
 
-    for (const Latest & latest : { speed, verify, capture, stepper, align, cross, read, recover })
+    for (const Latest & latest : { speed, verify, capture, stepper, align, cross, read, recover, surface })
     {
         if (latest.run != nullptr)
         {
@@ -125,6 +127,7 @@ std::string HealthReport::Build (
         AppendCrossCheck (out, cross);
         AppendReadTest (out, read, runs);
         AppendRecovery (out, recover);
+        AppendSurface (out, surface, catalog);
         AppendCapture (out, capture);
     }
 
@@ -1329,6 +1332,54 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  HealthReport::AppendSurface
+//
+//  No section for a drive that has no surface test.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HealthReport::AppendSurface (std::string & out, const Latest & latest, const DiagnosticCatalogData & catalog)
+{
+    HRESULT       hr     = S_OK;
+    SurfaceData   data;
+    std::wstring  next;
+    bool          hasRun = latest.run != nullptr;
+
+
+
+    BAIL_OUT_IF (!hasRun, S_OK);
+
+    AppendSectionHead (out, "Surface test", latest, DriveTestTreeModel::GetReportHealth (*latest.report));
+
+    hr = SurfaceTest::Decode (latest.report->results, data);
+    CHRF (hr, out += "<p class=\"note\">The results of this run could not be read.</p>\n");
+
+    out += "<p>" + EscapeHtml (Utf8Of (SurfaceTest::GetHeading (data) + L". " + SurfaceTest::GetDetail (data))) + "</p>\n<ul>\n";
+
+    for (const SurfaceTest::Row & row : SurfaceTest::GetRows (data))
+    {
+        out += "<li>" + EscapeHtml (Utf8Of (row.name + L": " + row.value)) + "</li>\n";
+    }
+
+    out += "</ul>\n";
+
+    next = SurfaceTest::GetNextText (data, TextEncoding::Utf8ToWide (DiskDiagnosisText::GetReferenceLabel (catalog)));
+
+    if (!next.empty())
+    {
+        out += "<p>" + EscapeHtml (Utf8Of (next)) + "</p>\n";
+    }
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  HealthReport::HasLaterVerifyPass
 //
 //  Whether the disk of a run, by its ID, passed a format and verify after it.
@@ -1507,6 +1558,7 @@ std::string HealthReport::MakeRunKindText (const DiagnosticRun & run)
             case CrossCheck::kTestId:       text = "Cross-check";        break;
             case ReadTestData::kTestId:     text = "Read test";          break;
             case DiskRecoveryScan::kTestId: text = "Recovery scan";      break;
+            case SurfaceTest::kTestId:      text = "Surface test";       break;
             default:                        break;
         }
     }

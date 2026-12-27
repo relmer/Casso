@@ -134,6 +134,12 @@ public:
 
     static DiskDiagnosis  Build (const RunsByDrive & runs);
 
+    //  The same, with the user's reference disk from the catalog.
+    static DiskDiagnosis  Build (const RunsByDrive & runs, const DiagnosticCatalogData & catalog);
+
+    //  True for each side of the disk the user marked as the reference disk.
+    bool  IsReferenceDisk (const std::string & diskId) const { return m_referenceIds.contains (diskId); }
+
     DiagnosisVerdict  GetDiskVerdict  (const std::string & diskId) const;
     DiagnosisVerdict  GetDriveVerdict (const std::string & driveId) const;
 
@@ -204,9 +210,10 @@ private:
 
     static void  Merge (VerdictMap & io, const std::string & id, const DiagnosisVerdict & verdict);
 
-    std::vector<Result>  m_results;
-    VerdictMap           m_disks;
-    VerdictMap           m_drives;
-    VerdictMap           m_badDisks;
-    VerdictMap           m_badDrives;
+    std::vector<Result>    m_results;
+    VerdictMap             m_disks;
+    VerdictMap             m_drives;
+    VerdictMap             m_badDisks;
+    VerdictMap             m_badDrives;
+    std::set<std::string>  m_referenceIds;
 };

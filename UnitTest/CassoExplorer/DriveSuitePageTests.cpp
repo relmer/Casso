@@ -97,7 +97,7 @@ public:
 
 
         page->Create();
-        page->Open (MakeLinkId(), L"Doug");
+        page->Open (MakeLinkId(), L"Doug", DriveSuiteKind::Full, {});
         page->Layout (kContent);
 
         Assert::IsTrue (page->IsShowing());
@@ -121,11 +121,43 @@ public:
 
             page->Create();
             page->GetRun().GetOptions().SelectLeaveFormat (DriveTestKind::Verify, (int) format);
-            page->Open (MakeLinkId(), L"Doug");
+            page->Open (MakeLinkId(), L"Doug", DriveSuiteKind::Full, {});
             page->Layout (kContent);
 
             DriveTestWalkAsserts::AssertPageWalk (*page, state.c_str());
             DriveTestWalkAsserts::AssertWindowWalk (*page, true, false, state.c_str());
+        }
+    }
+
+
+
+    TEST_METHOD (Walk_SurfaceTest_OptionsAndRunning)
+    {
+        for (bool isVerified : { false, true })
+        {
+            ExplorerWindowPartsRig           rig;
+            FakeDriveTestHost                host;
+            std::unique_ptr<DriveSuitePage>  page = std::make_unique<DriveSuitePage> (rig.parts->context, host);
+
+
+
+            page->Create();
+            page->Open (MakeLinkId(), L"Doug", DriveSuiteKind::Surface, { 300.0, isVerified });
+            page->Layout (kContent);
+
+            DriveTestWalkAsserts::AssertPageWalk (*page, L"Surface test options");
+            DriveTestWalkAsserts::AssertWindowWalk (*page, true, false, L"Surface test options");
+
+            page->GetRun().Start();
+            page->Refresh();
+            page->ApplyPending();
+            page->Layout (kContent);
+
+            Assert::IsTrue (page->IsRunning());
+            Assert::AreEqual (2, page->GetRun().GetSettings().passes);
+            Assert::AreEqual (SurfaceTest::kReads, page->GetRun().GetSettings().reads);
+
+            DriveTestWalkAsserts::AssertPageWalk (*page, L"Surface test running");
         }
     }
 
@@ -140,7 +172,7 @@ public:
 
 
         page->Create();
-        page->Open (MakeLinkId(), L"Doug");
+        page->Open (MakeLinkId(), L"Doug", DriveSuiteKind::Full, {});
         page->GetRun().Start();
         page->Refresh();
         page->ApplyPending();
@@ -170,7 +202,7 @@ public:
 
         page->SetOnRunEnded ([&ended] (const std::string &, DriveSuiteRun &) { ended++; });
         page->Create();
-        page->Open (MakeLinkId(), L"Doug");
+        page->Open (MakeLinkId(), L"Doug", DriveSuiteKind::Full, {});
         page->GetRun().Start();
 
         AssertSucceeded (page->GetRun().RunSteps (steps, nullptr));
@@ -207,9 +239,9 @@ public:
 
 
         page->Create();
-        page->Open (MakeLinkId(), L"Doug");
+        page->Open (MakeLinkId(), L"Doug", DriveSuiteKind::Full, {});
         page->GetRun().Start();
-        page->Open (MakeLinkId(), L"Doug");
+        page->Open (MakeLinkId(), L"Doug", DriveSuiteKind::Full, {});
 
         Assert::IsTrue (page->IsRunning());
     }

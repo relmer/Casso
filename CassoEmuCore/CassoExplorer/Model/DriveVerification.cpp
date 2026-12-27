@@ -4,6 +4,9 @@
 #include "CassoExplorer/Model/DriveTestTreeModel.h"
 #include "CassoLink/Diagnostics/AlignmentTest.h"
 #include "CassoLink/Diagnostics/CrossCheck.h"
+#include "CassoLink/Diagnostics/DriveSpeedTest.h"
+#include "CassoLink/Diagnostics/SurfaceTest.h"
+#include "CassoLink/Diagnostics/TrackVerifyTest.h"
 
 
 
@@ -16,7 +19,8 @@
 //  A suite is judged by its run's worst health: Good is a pass, Warning or
 //  Bad a failure, and no health is no result. An alignment test or a
 //  cross-check is judged by its report's health the same way, and the
-//  newest of the two kinds is the result.
+//  newest of the two kinds is the result. A drive fault counts as a failed
+//  suite, so a drive needs another suite pass after one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -42,6 +46,12 @@ DriveVerificationStatus DriveVerification::Evaluate (const std::vector<Diagnosti
             }
 
             continue;
+        }
+
+        if (run.timestamp >= newestSuite && IsDriveFault (run, diagnosis))
+        {
+            newestSuite         = run.timestamp;
+            status.hasSuitePass = false;
         }
 
         for (const DiagnosticReport & report : run.reports)
@@ -101,6 +111,86 @@ DriveHealth DriveVerification::GetSuiteHealth (const DiagnosticRun & run, const 
     worst = DriveTestTreeModel::GetWorstHealth (healths);
 
     return (isDiskFault && worst == DriveHealth::Good) ? DriveHealth::Untested : worst;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveVerification::IsDriveFault
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveVerification::IsDriveFault (const DiagnosticRun & run, const DiskDiagnosis & diagnosis)
+{
+    bool  isReference = diagnosis.IsReferenceDisk (run.diskId) && !diagnosis.IsDiskBlamed (run.diskId);
+    bool  isFault     = SurfaceTest::IsDriveFault (run);
+
+
+
+    for (const DiagnosticReport & report : run.reports)
+    {
+        DriveHealth  health = (isReference && report.testId == TrackVerifyTest::kTestId) ? DriveTestTreeModel::GetReportHealth (report) : DriveHealth::Untested;
+
+
+
+        isFault = isFault || health == DriveHealth::Warning || health == DriveHealth::Bad;
+    }
+
+    return isFault;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveVerification::GetLastGoodRpm
+//
+////////////////////////////////////////////////////////////////////////////////
+
+double DriveVerification::GetLastGoodRpm (const std::vector<DiagnosticRun> & runs)
+{
+    std::string                newest;
+    std::vector<SpeedReading>  readings;
+    double                     rpm = 0.0;
+
+
+
+    for (const DiagnosticRun & run : runs)
+    {
+        if (run.timestamp < newest || SurfaceTest::IsDriveFault (run))
+        {
+            continue;
+        }
+
+        for (const DiagnosticReport & report : run.reports)
+        {
+            bool     isGood = report.testId == DriveSpeedTest::kTestId && DriveTestTreeModel::GetReportHealth (report) == DriveHealth::Good;
+            HRESULT  hr     = isGood ? DriveSpeedTest::DecodeReadings (report.results, readings) : E_FAIL;
+            double   sum    = 0.0;
+
+
+
+            if (FAILED (hr) || readings.empty())
+            {
+                continue;
+            }
+
+            for (const SpeedReading & reading : readings)
+            {
+                sum += reading.rpm;
+            }
+
+            rpm    = sum / (double) readings.size();
+            newest = run.timestamp;
+        }
+    }
+
+    return rpm;
 }
 
 

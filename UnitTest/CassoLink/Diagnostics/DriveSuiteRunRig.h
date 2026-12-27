@@ -51,6 +51,7 @@ struct DriveSuiteRunRig
         int               lastTrack  = DriveTestPageModel::kLastTrack;
         int               passIndex  = -1;                     // -1 leaves the default passes
         std::set<size_t>  realSteps;                           // empty for every step
+        DriveSuiteKind    kind       = DriveSuiteKind::Full;
     };
 
 
@@ -123,6 +124,7 @@ struct DriveSuiteRunRig
 
         outcome.run.SetDrive (1, ProgramRig::kSlot, DriveController::Iwm);
         outcome.run.SetRange (scope.firstTrack, scope.lastTrack);
+        outcome.run.SetKind (scope.kind);
 
         if (scope.passIndex >= 0)
         {

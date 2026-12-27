@@ -174,25 +174,32 @@ public:
     }
 
 
+    //  On the heap, since a test with several of them is over the stack limit.
+    static std::unique_ptr<ReadTestData>  NewData (const std::vector<std::pair<int, int>> & unreadable = {}, const std::vector<std::pair<int, int>> & weak = {})
+    {
+        return std::make_unique<ReadTestData> (MakeData (unreadable, weak));
+    }
+
+
     TEST_METHOD (Compare_EachVerdict)
     {
-        ReadTestData  clean    = MakeData();
-        ReadTestData  errors   = MakeData ({ { 28, 1 }, { 29, 4 }, { 30, 9 }, { 31, 2 } });
-        ReadTestData  beside   = MakeData ({ { 28, 2 }, { 29, 4 }, { 30, 8 } }, { { 31, 2 } });
-        ReadTestData  others   = MakeData ({ { 2, 1 }, { 5, 4 }, { 9, 9 } });
-        ReadTestData  canceled = MakeData();
+        std::unique_ptr<ReadTestData>  clean    = NewData();
+        std::unique_ptr<ReadTestData>  errors   = NewData ({ { 28, 1 }, { 29, 4 }, { 30, 9 }, { 31, 2 } });
+        std::unique_ptr<ReadTestData>  beside   = NewData ({ { 28, 2 }, { 29, 4 }, { 30, 8 } }, { { 31, 2 } });
+        std::unique_ptr<ReadTestData>  others   = NewData ({ { 2, 1 }, { 5, 4 }, { 9, 9 } });
+        std::unique_ptr<ReadTestData>  canceled = NewData();
 
 
 
-        canceled.status = DiagnosticStatus::Canceled;
+        canceled->status = DiagnosticStatus::Canceled;
 
-        AssertCompare (ReadComparison::BothClean,    clean,  clean);
-        AssertCompare (ReadComparison::Disk,         errors, beside);
-        AssertCompare (ReadComparison::Disk,         beside, errors);
-        AssertCompare (ReadComparison::FirstDrive,   errors, clean);
-        AssertCompare (ReadComparison::SecondDrive,  clean,  errors);
-        AssertCompare (ReadComparison::Undetermined, errors, others);
-        AssertCompare (ReadComparison::Undetermined, errors, canceled);
+        AssertCompare (ReadComparison::BothClean,    *clean,  *clean);
+        AssertCompare (ReadComparison::Disk,         *errors, *beside);
+        AssertCompare (ReadComparison::Disk,         *beside, *errors);
+        AssertCompare (ReadComparison::FirstDrive,   *errors, *clean);
+        AssertCompare (ReadComparison::SecondDrive,  *clean,  *errors);
+        AssertCompare (ReadComparison::Undetermined, *errors, *others);
+        AssertCompare (ReadComparison::Undetermined, *errors, *canceled);
     }
 
 

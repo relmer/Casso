@@ -4,7 +4,7 @@
 
 ```powershell
 scripts/Build.ps1
-scripts/RunTests.ps1 -Filter "FullyQualifiedName~DriveTest|FullyQualifiedName~ReadTest|FullyQualifiedName~DiskTree|FullyQualifiedName~DiskCatalog"
+scripts/RunTests.ps1 -Filter "FullyQualifiedName~DriveTest|FullyQualifiedName~ReadTest|FullyQualifiedName~DiskTree|FullyQualifiedName~DiskCatalog|FullyQualifiedName~SurfaceTest|FullyQualifiedName~RecoveryScan"
 scripts/RunTests.ps1 -Filter "FullyQualifiedName~MachineTests&FullyQualifiedName~Diagnostics"
 scripts/RunTests.ps1 -Scenario -Filter "FullyQualifiedName~DriveSuite"
 ```
@@ -34,6 +34,11 @@ speed math, and the quarter-track findings. The scenario tests run
    the disk has both runs.
 6. Select the disk, choose the other drive on its page, and run a read test. The
    page has both pictures and one verdict.
+7. Run a recovery scan on an image with a damaged track. The results list the
+   sectors recovered and the ones that weren't, and save an image.
+8. Run a surface test on a scratch image. On a drive that isn't verified, the
+   setup page has a warning. The result is one verdict, and the run is in the
+   tree under the drive.
 
 ## On real hardware
 

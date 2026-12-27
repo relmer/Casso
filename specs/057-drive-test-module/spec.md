@@ -488,9 +488,8 @@ drive that has gone bad.
 
 **Acceptance Scenarios**:
 
-1. **Given** a drive that has not passed the full suite, **Then** the surface
-   test is offered with a warning that the verdict can't separate the disk
-   from the drive.
+1. **Given** a drive that isn't verified, **Then** the surface test is offered
+   with a warning that the verdict can't separate the disk from the drive.
 2. **Given** a disk with an injected bad spot, **Then** the verdict lists that
    track and sector, and no others.
 3. **Given** the drive's speed during the run differs from its last good
@@ -820,7 +819,9 @@ under the same disk.
   default and this text: "Casso Explorer can't read this disk. It may be
   unformatted or copy-protected. Erase the disk and continue?" A run, including a full suite,
   MUST have at most one confirmation of its disk, except when a later pass finds
-  a disk with a recognized format.
+  a disk with a recognized format. A disk with a disk ID (FR-037) and no files
+  doesn't need confirmation, since a format and verify wrote it and nothing was
+  saved on it afterward.
 - **FR-033**: The disk check and the first write MUST share one motor-on
   session.
 
@@ -932,10 +933,14 @@ under the same disk.
 - **FR-051**: The surface test MUST run every pattern over several passes with
   several reads of each write and the half-sector move, and MUST end with a
   verdict of good, bad spots at listed tracks and sectors, or failing across
-  the surface.
-- **FR-052**: A disk test MUST compare the drive's speed with its last good
+  the surface. A track with errors in at least two layouts of the sectors has a
+  bad spot, and 12 or more of those tracks is failing across the surface. Errors
+  that never repeat MUST end with no clear verdict and a request for a format
+  and verify on the reference disk.
+- **FR-052**: A disk test that writes MUST compare the drive's speed with its last good
   result and check the track number of every address field, and MUST report a
-  difference as a drive fault.
+  difference as a drive fault. A test that only reads can't judge the address
+  fields, since another drive may have written them.
 - **FR-053**: The read-only scan MUST NOT write. It MUST read every sector once
   before any retry, then retry failed sectors, then capture raw revolutions
   only for sectors that fail again, at the track and a quarter step to each

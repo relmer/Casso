@@ -5,6 +5,7 @@
 #include "CassoLink/Diagnostics/ReadTestData.h"
 #include "CassoLink/Diagnostics/CrossCheck.h"
 #include "CassoLink/Diagnostics/HealthReport.h"
+#include "CassoLink/Diagnostics/SurfaceTest.h"
 #include "CassoLink/Diagnostics/TrackCaptureTest.h"
 #include "Core/TextEncoding.h"
 
@@ -640,6 +641,27 @@ public:
         suite.kind = DiagnosticRunKind::Suite;
 
         AssertHas (Build ({ suite }), "<td>Full suite</td><td>Canceled</td>");
+    }
+
+
+
+    TEST_METHOD (Build_ASurfaceTest_HasTheVerdictAndTheBadTracks)
+    {
+        DiagnosticRun  run = MakeSpeedRun ("r1", "2026-12-10T10:00:00Z", { 300.0 }, DiagnosticStatus::Complete);
+        SurfaceData    data;
+
+
+
+        data.verdict         = SurfaceVerdict::BadSpots;
+        data.isDriveVerified = true;
+        data.spots[17]       = 1 << 4;
+
+        run.reports[0].testId = SurfaceTest::kTestId;
+        SurfaceTest::Encode (data, run.reports[0].results);
+
+        AssertHas (Build ({ run }), "This disk has a bad sector.");
+        AssertHas (Build ({ run }), "<li>Track 17: Sector 4</li>");
+        AssertHasNot (Build ({}), "Surface test");
     }
 
 

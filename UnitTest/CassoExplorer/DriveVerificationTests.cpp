@@ -5,6 +5,7 @@
 #include "CassoExplorer/Model/DriveRunBuilder.h"
 #include "CassoExplorer/Model/DriveVerification.h"
 #include "CassoLink/Diagnostics/CrossCheck.h"
+#include "CassoLink/Diagnostics/SurfaceTest.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -246,6 +247,83 @@ public:
 
         Assert::IsFalse (IsVerified (runs));
         Assert::IsTrue (DriveVerification::Evaluate (runs).hasReferencePass);
+    }
+
+
+    static DiagnosticRun  MakeSurface (SurfaceVerdict verdict, const char * timestamp)
+    {
+        DiagnosticRun     run;
+        DiagnosticReport  report;
+        SurfaceData       data;
+
+
+
+        data.verdict         = verdict;
+        data.isDriveVerified = true;
+
+        SurfaceTest::Encode (data, report.results);
+
+        report.testId = SurfaceTest::kTestId;
+        report.status = DiagnosticStatus::Complete;
+
+        run.id        = std::string ("surface") + timestamp;
+        run.timestamp = timestamp;
+        run.status    = DiagnosticStatus::Complete;
+        run.reports.push_back (report);
+
+        return run;
+    }
+
+
+    TEST_METHOD (Evaluate_ALaterSurfaceTestWithADriveFault_ClearsIt)
+    {
+        std::vector<DiagnosticRun>  runs = { MakeSuite (true, kT1), MakeAlignment (true, kT1), MakeSurface (SurfaceVerdict::BadSpots, kT2) };
+
+
+
+        Assert::IsTrue (IsVerified (runs), L"a drive is verified after a fault of the disk");
+
+        runs.push_back (MakeSurface (SurfaceVerdict::DriveFault, kT3));
+
+        Assert::IsFalse (DriveVerification::Evaluate (runs).hasSuitePass);
+    }
+
+
+    TEST_METHOD (Evaluate_AFailureOnTheReferenceDisk_ClearsIt)
+    {
+        DiagnosticCatalogData       catalog;
+        DiskDiagnosis::RunsByDrive  runs;
+        TestDisk                    disk;
+
+
+
+        disk.id   = "disk";
+        runs["d"] = { MakeSuite (true, kT1), MakeAlignment (true, kT1), MakeRun (DriveRunFixtures::MakeVerify (End::Complete), DriveTestKind::Verify, kT2) };
+
+        runs["d"].back().diskId = disk.id;
+        catalog.disks           = { disk };
+
+        Assert::IsTrue (DriveVerification::IsVerified (runs["d"], DiskDiagnosis::Build (runs, catalog)), L"a failure on another disk");
+
+        catalog.disks[0].isReference = true;
+
+        Assert::IsFalse (DriveVerification::IsVerified (runs["d"], DiskDiagnosis::Build (runs, catalog)));
+    }
+
+
+    TEST_METHOD (GetLastGoodRpm_IsTheNewestSpeedInRange_FromARunWithNoDriveFault)
+    {
+        std::vector<DiagnosticRun>  runs  = { MakeRun (DriveRunFixtures::MakeSpeed (End::Complete), DriveTestKind::Speed, kT1) };
+        DiagnosticRun               fault = MakeSurface (SurfaceVerdict::DriveFault, kT2);
+
+
+
+        Assert::AreEqual (0.0, DriveVerification::GetLastGoodRpm ({}));
+        Assert::AreEqual (300.0, DriveVerification::GetLastGoodRpm (runs), 0.1);
+
+        fault.reports.push_back (runs[0].reports[0]);
+
+        Assert::AreEqual (0.0, DriveVerification::GetLastGoodRpm ({ fault }));
     }
 
 

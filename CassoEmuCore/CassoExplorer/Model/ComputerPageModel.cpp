@@ -82,7 +82,7 @@ void ComputerPageModel::AddRows (
     const std::vector<DetectedPosition> & detected,
     const DriveRunsByDrive              & runs)
 {
-    const DiskDiagnosis         diagnosis = DiskDiagnosis::Build (runs);
+    const DiskDiagnosis         diagnosis = DiskDiagnosis::Build (runs, catalog);
     std::vector<DrivePosition>  places;
 
 

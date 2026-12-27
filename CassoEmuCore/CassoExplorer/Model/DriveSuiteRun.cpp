@@ -111,7 +111,9 @@ void DriveSuiteRun::Start()
         return;
     }
 
-    settings.passes          = m_options.GetPasses();
+    settings.kind            = m_settings.kind;
+    settings.reads           = (settings.kind == DriveSuiteKind::Surface) ? SurfaceTest::kReads : 1;
+    settings.passes          = DriveTestPageModel::kPassChoices[(size_t) GetPassIndex()];
     settings.isNeighborCheck = m_options.IsNeighborCheck();
     settings.leave           = m_options.GetLeave (DriveTestKind::Verify);
     settings.firstTrack      = m_firstTrack;
@@ -147,7 +149,7 @@ void DriveSuiteRun::Start()
 
         if (m_plan[index].kind == DriveSuiteStepKind::Verify)
         {
-            model.SelectPassIndex (m_options.GetPassIndex());
+            model.SelectPassIndex (GetPassIndex());
             model.SelectPattern (m_plan[index].pattern);
             model.SetNeighborCheck (settings.isNeighborCheck);
         }
@@ -322,6 +324,23 @@ size_t DriveSuiteRun::GetModelIndex (size_t step) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveSuiteRun::HasLeaveAfter
+//
+//  Whether the step after `step` is the pass that writes an empty volume.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveSuiteRun::HasLeaveAfter (size_t step) const
+{
+    return step + 1 < m_plan.size() && m_plan[step + 1].kind == DriveSuiteStepKind::Leave;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveSuiteRun::StartModel
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -410,8 +429,7 @@ void DriveSuiteRun::DrainStep (size_t step)
     size_t                            index     = GetModelIndex (step);
     DriveTestPageModel              & model     = m_models[index];
     bool                              isModeled = m_plan[step].kind != DriveSuiteStepKind::CheckAndFormat;
-    bool                              hasLeave  = m_plan.back().kind == DriveSuiteStepKind::Leave;
-    bool                              isLast    = hasLeave && step + 2 == m_plan.size();
+    bool                              isLast    = HasLeaveAfter (step);
     std::vector<VerifyTrack>          tracks    = feed.TakeTracks();
     std::vector<SpeedReading>         readings  = feed.TakeReadings();
     std::vector<std::vector<Byte>>    steps     = feed.TakeSteps();
@@ -435,9 +453,18 @@ void DriveSuiteRun::DrainStep (size_t step)
         {
             model.SetTrackPhase (track.track, track.phase);
         }
+        else if (track.isReread)
+        {
+            model.AddTrackReread (track.pass, track.track, track.results);
+        }
         else
         {
             model.AddTrackResults (track.pass, track.track, track.results);
+        }
+
+        if (track.hasOtherTrack)
+        {
+            model.AddOtherTrack (track.track);
         }
     }
 
@@ -728,44 +755,9 @@ size_t DriveSuiteRun::GetCurrentStep() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DriveSuiteRun::GetProgress
-//
-//  The steps that ended, as a fraction of the plan.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-float DriveSuiteRun::GetProgress() const
-{
-    DriveSuite::Snapshot  snapshot;
-    size_t                done = 0;
-
-
-
-    if (m_shared == nullptr || m_plan.empty())
-    {
-        return 0.0f;
-    }
-
-    snapshot = m_shared->suite.GetSnapshot();
-
-    for (DriveSuiteStepState state : snapshot.states)
-    {
-        done += (state != DriveSuiteStepState::Waiting && state != DriveSuiteStepState::Running) ? 1 : 0;
-    }
-
-    return (float) done / (float) m_plan.size();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  DriveSuiteRun::GetClockText
 //
-//  The time so far, and while the suite runs, the time left at the pace of
-//  the steps that ended.
+//  The time so far, and while the suite runs, an estimate of the time left.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -773,7 +765,6 @@ std::wstring DriveSuiteRun::GetClockText() const
 {
     DriveSuite::Snapshot  snapshot;
     int64_t               elapsedMs = 0;
-    float                 progress  = GetProgress();
 
 
 
@@ -785,12 +776,12 @@ std::wstring DriveSuiteRun::GetClockText() const
     snapshot  = m_shared->suite.GetSnapshot();
     elapsedMs = snapshot.total.GetElapsedMs (snapshot.nowMs);
 
-    if (m_state != State::Running || progress <= 0.0f)
+    if (m_state != State::Running)
     {
         return std::format (L"{} elapsed", FormatElapsed (elapsedMs));
     }
 
-    return std::format (L"{} elapsed, about {} left", FormatElapsed (elapsedMs), FormatElapsed ((int64_t) ((float) elapsedMs * (1.0f - progress) / progress)));
+    return std::format (L"{} elapsed, about {} left", FormatElapsed (elapsedMs), FormatElapsed (DriveSuite::EstimateMsLeft (m_plan, m_shared->suite.GetSettings().passes, snapshot)));
 }
 
 
@@ -816,7 +807,7 @@ std::wstring DriveSuiteRun::GetStateText() const
     }
     else if (m_state == State::Ended)
     {
-        text = GetEndText (m_end);
+        text = GetEndText (m_end, m_settings.kind);
     }
 
     return text;
@@ -967,18 +958,19 @@ std::wstring DriveSuiteRun::GetStepStateText (DriveSuiteStepState state)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring DriveSuiteRun::GetEndText (DriveSuiteEnd end)
+std::wstring DriveSuiteRun::GetEndText (DriveSuiteEnd end, DriveSuiteKind kind)
 {
     std::wstring  text;
+    bool          isSurface = kind == DriveSuiteKind::Surface;
 
 
 
     switch (end)
     {
         case DriveSuiteEnd::Running:     text = L"Running.";                                                                                                                                  break;
-        case DriveSuiteEnd::Complete:    text = L"The suite finished.";                                                                                                                       break;
+        case DriveSuiteEnd::Complete:    text = isSurface ? L"The surface test finished." : L"The suite finished.";                                                                                                                       break;
         case DriveSuiteEnd::Canceled:    text = L"Stopped.";                                                                                                                                  break;
-        case DriveSuiteEnd::SpeedRed:    text = L"Stopped after the speed measurement: the drive's speed is outside the range the tests allow. Adjust the drive's speed, then run the suite again."; break;
+        case DriveSuiteEnd::SpeedRed:    text = L"Stopped after the speed measurement: the drive's speed is outside the range the tests allow. Adjust the drive's speed, then run the test again."; break;
         case DriveSuiteEnd::DiskStopped: text = L"Stopped at the disk check, so the disk wasn't tested. Use a scratch disk that isn't write-protected.";                                       break;
         case DriveSuiteEnd::DriveError:  text = L"Stopped: no disk or no drive was found.";                                                                                                   break;
         case DriveSuiteEnd::LinkFailed:  text = L"Stopped because the link to the Apple failed.";                                                                                             break;
@@ -997,9 +989,9 @@ std::wstring DriveSuiteRun::GetEndText (DriveSuiteEnd end)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string DriveSuiteRun::GetResultSummary (DriveSuiteEnd end)
+std::string DriveSuiteRun::GetResultSummary (DriveSuiteEnd end, DriveSuiteKind kind)
 {
-    return TextEncoding::WideToUtf8 (GetEndText (end));
+    return TextEncoding::WideToUtf8 (GetEndText (end, kind));
 }
 
 
@@ -1056,7 +1048,89 @@ DiagnosticReport DriveSuiteRun::BuildCheckReport (const std::string & timestamp)
     report.drive.drive      = (Byte) m_drive;
     report.drive.controller = m_controller;
     report.status           = isPassed ? DiagnosticStatus::Complete : GetRunStatus();
-    report.summary          = isPassed ? "The disk was checked and track 0 was formatted." : GetResultSummary (m_end);
+    report.summary          = isPassed ? "The disk was checked and track 0 was formatted." : GetResultSummary (m_end, m_settings.kind);
+
+    return report;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuiteRun::GetSurfaceData
+//
+//  The first speed step is before the patterns, and the last one after them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SurfaceData DriveSuiteRun::GetSurfaceData() const
+{
+    SurfaceInput            input;
+    DriveSpeedRun::Summary  speed;
+
+
+
+    input.passes          = m_settings.passes;
+    input.lastGoodRpm     = m_lastGoodRpm;
+    input.isFinished      = m_end == DriveSuiteEnd::Complete;
+    input.isSpeedOutside  = m_end == DriveSuiteEnd::SpeedRed;
+    input.isDriveVerified = m_isVerified;
+
+    for (size_t index = 0; index < m_plan.size(); index++)
+    {
+        const DriveTestPageModel  & model = m_models[index];
+
+
+
+        if (!m_isStarted[index])
+        {
+            continue;
+        }
+
+        if (m_plan[index].kind == DriveSuiteStepKind::Speed && model.GetRun().TryGetSummary (speed))
+        {
+            input.startRpm = (input.startRpm == 0.0) ? speed.mean : input.startRpm;
+            input.endRpm   = speed.mean;
+        }
+
+        if (m_plan[index].kind == DriveSuiteStepKind::Verify)
+        {
+            input.patterns.push_back (model.GetPassResults());
+            input.otherTracks |= model.GetOtherTracks();
+        }
+    }
+
+    return SurfaceTest::Evaluate (input);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuiteRun::BuildSurfaceReport
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiagnosticReport DriveSuiteRun::BuildSurfaceReport (const std::string & timestamp) const
+{
+    DiagnosticReport  report;
+    SurfaceData       data = GetSurfaceData();
+
+
+
+    report.testId           = SurfaceTest::kTestId;
+    report.timestamp        = timestamp;
+    report.drive.slot       = m_slot;
+    report.drive.drive      = (Byte) m_drive;
+    report.drive.controller = m_controller;
+    report.status           = GetRunStatus();
+    report.summary          = TextEncoding::WideToUtf8 (SurfaceTest::GetHeading (data) + L".");
+
+    SurfaceTest::Encode (data, report.results);
 
     return report;
 }
@@ -1086,7 +1160,7 @@ DiagnosticReport DriveSuiteRun::BuildResultReport (const std::string & timestamp
     report.drive.drive      = (Byte) m_drive;
     report.drive.controller = m_controller;
     report.status           = status;
-    report.summary          = GetResultSummary (m_end) + " " + TextEncoding::WideToUtf8 (GetSummaryText() + L"\n" + GetTimesText());
+    report.summary          = GetResultSummary (m_end, m_settings.kind) + " " + TextEncoding::WideToUtf8 (GetSummaryText() + L"\n" + GetTimesText());
 
     return report;
 }
@@ -1099,7 +1173,8 @@ DiagnosticReport DriveSuiteRun::BuildResultReport (const std::string & timestamp
 //
 //  DriveSuiteRun::BuildRun
 //
-//  One run of the kind full suite. Its reports are the disk check, each
+//  One run of the kind full suite, or a test for a surface test, whose result
+//  is the first report. Its reports are the disk check, each
 //  test that ran as the single test saves it, and the suite's result. A
 //  step that never ran has no report.
 //
@@ -1107,10 +1182,11 @@ DiagnosticReport DriveSuiteRun::BuildResultReport (const std::string & timestamp
 
 HRESULT DriveSuiteRun::BuildRun (const std::string & timestamp, DiagnosticRun & outRun) const
 {
-    HRESULT        hr       = S_OK;
+    HRESULT        hr        = S_OK;
     DiagnosticRun  built;
     DiagnosticRun  one;
-    bool           hasEnded = m_state == State::Ended && m_shared != nullptr;
+    bool           hasEnded  = m_state == State::Ended && m_shared != nullptr;
+    bool           isSurface = m_settings.kind == DriveSuiteKind::Surface;
 
 
 
@@ -1118,10 +1194,15 @@ HRESULT DriveSuiteRun::BuildRun (const std::string & timestamp, DiagnosticRun & 
 
     CBREx (hasEnded, HRESULT_FROM_WIN32 (ERROR_BUSY));
 
-    built.kind      = DiagnosticRunKind::Suite;
+    built.kind      = isSurface ? DiagnosticRunKind::Test : DiagnosticRunKind::Suite;
     built.timestamp = timestamp;
     built.status    = GetRunStatus();
     built.diskId    = m_shared->disk.GetDiskId();
+
+    if (isSurface)
+    {
+        built.reports.push_back (BuildSurfaceReport (timestamp));
+    }
 
     built.reports.push_back (BuildCheckReport (timestamp));
 

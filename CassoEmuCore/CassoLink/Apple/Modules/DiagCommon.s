@@ -796,7 +796,7 @@ vrgood: ldy vaddr+2
         bcs vrscan
         lda vaddr+1
         cmp vrtrk
-        bne vrscan
+        bne vrothr
         lda vstate,y
         cmp #2
         beq vrscan
@@ -843,7 +843,11 @@ vdr2:   lda p_Q6L,x
         lda vdone
         cmp #16
         beq vrfull
-        jmp vrscan
+vrmore: jmp vrscan
+vrothr: inc vother              ; another track's address field: counted, up to 255
+        bne vrmore
+        dec vother
+        bne vrmore              ; always
 vrfull: jmp vrend
 vdmiss: ldy vsec
         lda #3
@@ -1309,6 +1313,7 @@ vsec:    .byte 0                ; vbuild, vread and vclass: the sector; vgen's
 vx:      .byte 0                ; the running XOR of a data field's values
 vtmp:    .byte 0                ; a byte for the moment
 vtmp2:   .byte 0                ; vrcount: the count taken
+vother:  .byte 0                ; vread: the address fields read with another track, 255 for more
 vdone:   .byte 0                ; vread: the sectors whose data field is read
 vrl:     .byte 0                ; and the nibbles left, low byte
 vrh:     .byte 0                ; and high byte

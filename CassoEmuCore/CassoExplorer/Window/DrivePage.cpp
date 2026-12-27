@@ -94,7 +94,7 @@ void DrivePage::CreateControls()
         return;
     }
 
-    diagnosis   = DiskDiagnosis::Build (runs);
+    diagnosis   = DiskDiagnosis::Build (runs, store.GetCatalog());
     computer    = drive->computerId.empty() ? nullptr : store.FindComputer (drive->computerId);
     isConnected = m_services.connections->GetConnectedComputerIds().contains (drive->computerId);
 

@@ -8,6 +8,8 @@
 #include "CassoExplorer/Model/DiskTreeNodes.h"
 #include "CassoExplorer/Model/DriveTestTreeActions.h"
 #include "CassoLink/Diagnostics/DiagnosticStore.h"
+#include "CassoLink/Diagnostics/DriveSpeedTest.h"
+#include "CassoLink/Diagnostics/SurfaceTest.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -296,6 +298,60 @@ public:
         Assert::IsTrue (history.GetFinding() == DiskFinding::None);
         Assert::IsTrue (history.GetHealth()  == DriveHealth::Good, L"the format and verify passed");
         Assert::AreEqual<size_t> (1, history.GetWrites().size());
+    }
+
+
+    //  A format and verify that passed, in a run whose other result is a fault
+    //  of the drive.
+    static DriveHealth  GetHealthWithReport (const DiagnosticReport & other)
+    {
+        World             world;
+        DiagnosticRun     run;
+        DiagnosticReport  verify;
+
+
+
+        verify.testId  = TrackVerifyTest::kTestId;
+        verify.status  = DiagnosticStatus::Complete;
+        verify.results = DiskRunFixtures::MakeArea ({}, FailureCause::None);
+
+        run.driveId   = world.d1;
+        run.diskId    = kA;
+        run.timestamp = "2026-12-12T10:00:00Z";
+        run.reports   = { other, verify };
+
+        world.runs[world.d1] = { run };
+
+        return DiskHistory::Build (world.runs, kA).GetHealth();
+    }
+
+
+    TEST_METHOD (History_AFaultOfTheDrive_IsNotTheDisks)
+    {
+        DiagnosticReport            speed;
+        DiagnosticReport            surface;
+        SurfaceData                 data;
+        std::deque<SpeedReading>    readings = { SpeedReading { 0, 285.0 }, SpeedReading { 1000, 285.0 } };
+
+
+
+        speed.testId = DriveSpeedTest::kTestId;
+        speed.status = DiagnosticStatus::Complete;
+        DriveSpeedTest::BuildResults (readings, (Byte) speed.status, 6, 1, speed.results);
+
+        Assert::IsTrue (DriveTestTreeModel::GetReportHealth (speed) == DriveHealth::Bad);
+        Assert::IsTrue (GetHealthWithReport (speed)                 == DriveHealth::Good, L"every sector passed");
+
+        surface.testId = SurfaceTest::kTestId;
+        surface.status = DiagnosticStatus::Failed;
+        data.verdict   = SurfaceVerdict::DriveFault;
+        SurfaceTest::Encode (data, surface.results);
+        Assert::IsTrue (GetHealthWithReport (surface) == DriveHealth::Untested, L"no result for the disk");
+
+        surface.status = DiagnosticStatus::Complete;
+        data.verdict   = SurfaceVerdict::BadSpots;
+        SurfaceTest::Encode (data, surface.results);
+        Assert::IsTrue (GetHealthWithReport (surface) == DriveHealth::Bad, L"the disk has a bad spot");
     }
 
 

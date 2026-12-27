@@ -66,7 +66,7 @@ HRESULT DriveSuiteSteps::RunStep (size_t index, const DriveSuiteStep & step, Dri
 
     m_prompt.SetOnRequest ([this] () { m_report (0); });
 
-    DriveTestRuns::ShowOnApple (m_host, m_drive, std::format ("Full drive test: step {} of {}", index + 1, m_feeds.size()),
+    DriveTestRuns::ShowOnApple (m_host, m_drive, std::format ("{}: step {} of {}", m_settings.kind == DriveSuiteKind::Surface ? "Surface test" : "Full drive test", index + 1, m_feeds.size()),
                                 TextEncoding::WideToUtf8 (DriveSuiteRun::GetStepName (step, m_settings)));
 
     switch (step.kind)
@@ -273,6 +273,7 @@ HRESULT DriveSuiteSteps::RunVerify (const DriveSuiteStep & step, DriveSpeedFeed 
     spec.firstTrack        = m_settings.firstTrack;
     spec.lastTrack         = m_settings.lastTrack;
     spec.isFirstPassDirect = true;
+    spec.reads             = m_settings.reads;
 
     hr = DriveTestRuns::RunVerifyPasses (m_host, spec, m_disk, m_prompt, feed, m_report, m_isCanceled, ending);
 

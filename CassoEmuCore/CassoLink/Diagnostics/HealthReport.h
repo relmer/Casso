@@ -117,6 +117,7 @@ private:
     static void  AppendCrossCheck   (std::string & out, const Latest & latest);
     static void  AppendReadTest     (std::string & out, const Latest & latest, const std::vector<DiagnosticRun> & runs);
     static void  AppendRecovery     (std::string & out, const Latest & latest);
+    static void  AppendSurface      (std::string & out, const Latest & latest, const DiagnosticCatalogData & catalog);
     static bool  HasLaterVerifyPass (const DiagnosticRun & run, const std::vector<DiagnosticRun> & runs);
     static void  AppendVerification (std::string & out, const std::vector<DiagnosticRun> & runs, const DiskDiagnosis & diagnosis);
 

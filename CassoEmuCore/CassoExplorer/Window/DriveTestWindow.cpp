@@ -222,7 +222,7 @@ void DriveTestWindow::OnCreate()
     {
         auto  found = m_runs.find (driveId);
 
-        return found != m_runs.end() && DriveVerification::IsVerified (found->second, DiskDiagnosis::Build (m_runs));
+        return found != m_runs.end() && DriveVerification::IsVerified (found->second, DiskDiagnosis::Build (m_runs, m_store.GetCatalog()));
     });
 
     m_suitePage.SetOnRunEnded ([this] (const std::string & link, DriveSuiteRun & run)
@@ -913,9 +913,9 @@ void DriveTestWindow::OpenTest (const std::string & driveId, DriveAction action)
 
 
 
-    if (action == DriveAction::FullSuite)
+    if (action == DriveAction::FullSuite || action == DriveAction::SurfaceTest)
     {
-        OpenSuite (driveId);
+        OpenSuite (driveId, (action == DriveAction::SurfaceTest) ? DriveSuiteKind::Surface : DriveSuiteKind::Full);
         return;
     }
 
@@ -1033,7 +1033,11 @@ DriveRunState DriveTestWindow::GetRunState (const std::string & driveId)
 
     if (m_suitePage.IsRunning())
     {
-        state = (driveId == m_suiteDriveId) ? DriveRunState::SuiteHere : DriveRunState::Busy;
+        bool  isSurface = m_suitePage.GetRun().GetKind() == DriveSuiteKind::Surface;
+
+
+
+        state = (driveId != m_suiteDriveId) ? DriveRunState::Busy : isSurface ? DriveRunState::SurfaceHere : DriveRunState::SuiteHere;
     }
     else if (read != nullptr)
     {
@@ -1088,7 +1092,7 @@ bool DriveTestWindow::ShowRunningTest (const std::string & driveId)
         return false;
     }
 
-    if (state == DriveRunState::SuiteHere)
+    if (state == DriveRunState::SuiteHere || state == DriveRunState::SurfaceHere)
     {
         isShown = OpenSuite (driveId);
     }
@@ -1128,13 +1132,14 @@ bool DriveTestWindow::ShowRunningTest (const std::string & driveId)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DriveTestWindow::OpenSuite (const std::string & driveId)
+bool DriveTestWindow::OpenSuite (const std::string & driveId, DriveSuiteKind kind)
 {
-    const Drive  * drive  = m_store.FindDrive (driveId);
-    std::string    link;
-    int            number = 0;
-    std::wstring   linkId;
-    bool           isOpen = false;
+    const Drive                   * drive   = m_store.FindDrive (driveId);
+    std::string                     link;
+    int                             number  = 0;
+    std::wstring                    linkId;
+    DriveSuitePage::DriveHistory    history;
+    bool                            isOpen  = false;
 
 
 
@@ -1162,7 +1167,10 @@ bool DriveTestWindow::OpenSuite (const std::string & driveId)
 
     linkId = TreeModel::MakeLinkDriveId (TextEncoding::NarrowToWide (link), DriveTestConnections::kDiskSlot, number);
 
-    m_suitePage.Open (linkId, TextEncoding::Utf8ToWide (drive->label));
+    history.lastGoodRpm = DriveVerification::GetLastGoodRpm (m_runs[driveId]);
+    history.isVerified  = DriveVerification::IsVerified     (m_runs[driveId], DiskDiagnosis::Build (m_runs, m_store.GetCatalog()));
+
+    m_suitePage.Open (linkId, TextEncoding::Utf8ToWide (drive->label), kind, history);
 
     m_zone = Zone::Page;
 
@@ -1493,7 +1501,7 @@ void DriveTestWindow::RecordSuite (const std::string & link, DriveSuiteRun & run
     {
         m_queue.Clear();
 
-        m_context.messageBoxes.Show (GetHwnd(), m_context.theme, L"The suite's results couldn't be saved.", L"Drive test", MB_OK | MB_ICONERROR, {}, -1);
+        m_context.messageBoxes.Show (GetHwnd(), m_context.theme, (run.GetKind() == DriveSuiteKind::Surface) ? L"The surface test's results couldn't be saved." : L"The suite's results couldn't be saved.", L"Drive test", MB_OK | MB_ICONERROR, {}, -1);
         return;
     }
 

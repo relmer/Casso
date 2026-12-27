@@ -105,7 +105,7 @@ Commit at least once per phase. Every module change updates
 - [X] T051 Tab through every control on `DriveTestPage` in each state, in the emulator (FR-015)
 - [X] T052 Run `scripts/CheckStyle.ps1 -Mode Tree` and fix every finding. Check that `DriveTest.s` cites only Apple's documentation and Sather's *Understanding the Apple IIe* for its hardware facts (FR-013, C7)
 - [ ] T053 Run the quickstart on the owner's //c: speed, format and verify on a scratch disk, and a scan of a commercial disk. Time a speed adjustment from 295 to inside 299.5 to 300.5 RPM with the page alone, which must take under 5 minutes (SC-002, C9)
-- [ ] T054 Add the drive test to `CHANGELOG.md` and `README.md`
+- [X] T054 Add the drive test to `CHANGELOG.md` and `README.md`
 
 ## Dependencies
 
@@ -215,11 +215,11 @@ are the new spec's. T053 and T054 run after Phase 20.
 
 ## Phase 18: US10, surface test (P3)
 
-- [ ] T108 [US10] Add `SurfaceTest`: every pattern, several passes, several reads of each write, the midpoint format, and the verdict, in `CassoEmuCore/CassoLink/Diagnostics/SurfaceTest.h` and `.cpp` (FR-051)
-- [ ] T109 [US10] Add the drive watch to disk tests: speed against the last good result and the track byte of every address field (FR-052)
-- [ ] T110 [US10] Add "Test a disk" to `DrivePage`, with the warning for a drive that has not passed the suite, and the reference disk check
-- [ ] T111 [P] [US10] Unit tests for the verdict and the drive watch
-- [ ] T112 [US10] Scenario test: one bad spot is the only sector listed
+- [X] T108 [US10] Add `SurfaceTest`: every pattern, several passes, several reads of each write, the midpoint format, and the verdict, in `CassoEmuCore/CassoLink/Diagnostics/SurfaceTest.h` and `.cpp` (FR-051)
+- [X] T109 [US10] Add the drive watch to disk tests: speed against the last good result and the track byte of every address field (FR-052)
+- [X] T110 [US10] Add "Test a disk" to `DrivePage`, with the warning for a drive that has not passed the suite, and the reference disk check
+- [X] T111 [P] [US10] Unit tests for the verdict and the drive watch
+- [X] T112 [US10] Scenario test: one bad spot is the only sector listed
 
 ## Phase 19: US11, read-only scan and recovery (P4)
 
@@ -234,8 +234,8 @@ are the new spec's. T053 and T054 run after Phase 20.
 
 - [X] T119 Run the stepper and alignment tests on the owner's //c, set their thresholds from the results, and record them in research.md R14 and R18 (SC-008)
 - [X] T120 Compare the speed bands with Apple's service figures and update FR-029 if they differ (R23)
-- [ ] T121 Tab through the tree and every page in each state, in the emulator (FR-015, SC-012)
-- [ ] T122 Run `scripts/CheckStyle.ps1 -Mode Tree`, and check the new modules cite only Apple's documentation and Sather for hardware facts (FR-013)
+- [X] T121 Tab through the tree and every page in each state, in the emulator (FR-015, SC-012)
+- [X] T122 Run `scripts/CheckStyle.ps1 -Mode Tree`, and check the new modules cite only Apple's documentation and Sather for hardware facts (FR-013)
 - [ ] T123 Update quickstart.md, then run T053 and T054 against the new design
 - [X] T128 Before the merge to master, move this branch's tests in `ScenarioTests/` that don't need a fetched disk to `UnitTest/`, and shorten any over the limits in `docs/testing.md`. A test that runs a machine goes in `MachineTests/MachineTests.vcxproj`. `MoreProtectedDisks_AreCaptured_AndBoot` needs a fetched disk and takes 344 seconds in Release, so capture only the protected tracks of each game, as the tests beside it do. `MoreProtectedDisks_AreCaptured_AndBoot` takes 195 seconds in Release; The Print Shop and Carmen Sandiego are captured whole, since their protected tracks are not known. `StepperMachineTests::ShortStep_IsFound` and `Backlash_IsFound` fail, as they did before the move
 

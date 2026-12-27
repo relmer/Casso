@@ -20,7 +20,8 @@ struct ExplorerContext;
 //
 //  DriveSuitePage
 //
-//  The page of the full suite for one drive. Before the suite starts, it has
+//  The page of the full suite for one drive, and of the surface test for the
+//  disk in it, which has no passes to set. Before the suite starts, it has
 //  the passes of each pattern, the neighbor-track check, "Leave the disk
 //  formatted as", the steps the suite will run, and Run full suite. While
 //  it runs, a header has the step, the time so far and the time left, and
@@ -51,7 +52,6 @@ public:
     static constexpr int    kFieldWidthDip     = 160;
     static constexpr int    kCheckboxWidthDip  = 320;
     static constexpr int    kPassesWidthDip    = 200;
-    static constexpr int    kDescriptionLines  = 3;
     static constexpr int    kProgressHeightDip = 8;
     static constexpr int    kGridHeightDip     = 280;
     static constexpr int    kMapHeightDip      = 160;
@@ -73,9 +73,17 @@ public:
     void  SetOnRunEnded  (RunEndedFn fn) { m_onRunEnded  = std::move (fn); }
     void  SetGetLastDisk (LastDiskFn fn) { m_getLastDisk = std::move (fn); }
 
+    //  What the surface test compares the drive with: its last good speed, 0
+    //  for none, and whether it is verified.
+    struct DriveHistory
+    {
+        double  lastGoodRpm = 0.0;
+        bool    isVerified  = false;
+    };
+
     //  The page for the drive on the link whose root id is `linkId`. A suite
     //  that has ended is cleared, and one that runs is shown as it is.
-    void  Open (const std::wstring & linkId, const std::wstring & driveLabel);
+    void  Open (const std::wstring & linkId, const std::wstring & driveLabel, DriveSuiteKind kind, const DriveHistory & history);
 
     //  Starts the suite with the options, as Run full suite does. Returns
     //  false when it can't start.
@@ -110,6 +118,7 @@ private:
         DxuiLabel  * state  = nullptr;
     };
 
+    bool  IsSurface       () const { return m_suite.GetKind() == DriveSuiteKind::Surface; }
     void  CreateOptions   ();
     void  CreateLive      ();
     void  ApplyModel      ();
@@ -137,6 +146,7 @@ private:
     std::vector<StepRow>         m_rows;
     DxuiLabel                  * m_title         = nullptr;
     DxuiLabel                  * m_description   = nullptr;
+    DxuiLabel                  * m_warning       = nullptr;
     DxuiLabel                  * m_stateText     = nullptr;
     DxuiLabel                  * m_summary       = nullptr;
     DxuiLabel                  * m_stepsHeading  = nullptr;

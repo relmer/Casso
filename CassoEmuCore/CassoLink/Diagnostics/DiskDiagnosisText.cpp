@@ -290,3 +290,22 @@ std::string DiskDiagnosisText::Join (const std::vector<std::string> & items, con
 
     return text;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskDiagnosisText::GetReferenceLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DiskDiagnosisText::GetReferenceLabel (const DiagnosticCatalogData & catalog)
+{
+    auto  found = std::find_if (catalog.disks.begin(), catalog.disks.end(), [] (const TestDisk & disk) { return disk.isReference; });
+
+
+
+    return (found != catalog.disks.end()) ? GetDiskLabel (catalog, found->id) : std::string();
+}

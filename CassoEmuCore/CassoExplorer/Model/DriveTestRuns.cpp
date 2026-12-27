@@ -256,6 +256,57 @@ HRESULT DriveTestRuns::RunVerifyPasses (
         hr       = RunVerifyPass (host, spec.drive, request, isDirect, isDirect, disk, prompt, onReply, outEnding.status, outEnding.outcome);
 
         outEnding.isDone = IsRunDone (hr, outEnding.status, outEnding.outcome, isCanceled);
+
+        if (!outEnding.isDone)
+        {
+            hr = RunRereads (host, spec, pass, disk.Get(), feed, report, isCanceled, outEnding);
+        }
+    }
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestRuns::RunRereads
+//
+//  The reads of a pass after its first, as read-only requests, which write
+//  nothing and don't need a disk check. The pass sent is at least 2, so the
+//  Apple doesn't clear the results of the pass.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DriveTestRuns::RunRereads (
+    CassoLinkHost     & host,
+    const VerifySpec  & spec,
+    int                 pass,
+    const DiskId      & diskId,
+    DriveSpeedFeed    & feed,
+    const ReportFn    & report,
+    const CanceledFn  & isCanceled,
+    Ending            & ioEnding)
+{
+    HRESULT            hr      = S_OK;
+    Byte               pattern = (Byte) ((spec.pattern & TrackVerifyTest::kPatternMask) | TrackVerifyTest::kReadOnlyBit);
+    std::vector<Byte>  request;
+
+
+
+    for (int read = 1; read < spec.reads && !ioEnding.isDone; read++)
+    {
+        TrackVerifyTest::BuildRequest ((Byte) spec.drive, spec.firstTrack, spec.lastTrack, (std::max) (pass, kFirstLaterPass), pattern, 0, diskId, request);
+
+        hr = host.RunDriveTest (CassoLinkCodec::kDriveTestVerify, request, [&feed, &report, pass] (const CassoLinkPacket & packet)
+        {
+            AddVerifyReply (packet, pass, feed, nullptr, true);
+            report (0);
+        }, ioEnding.status);
+
+        ioEnding.isDone = IsRunDone (hr, ioEnding.status, ioEnding.outcome, isCanceled);
     }
 
     return hr;
@@ -320,7 +371,7 @@ HRESULT DriveTestRuns::RunFormatTrack0 (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DriveTestRuns::AddVerifyReply (const CassoLinkPacket & packet, int pass, DriveSpeedFeed & feed, LeavePassTally * tally)
+void DriveTestRuns::AddVerifyReply (const CassoLinkPacket & packet, int pass, DriveSpeedFeed & feed, LeavePassTally * tally, bool isReread)
 {
     HRESULT      hr = S_OK;
     VerifyTrack  track;
@@ -345,7 +396,10 @@ void DriveTestRuns::AddVerifyReply (const CassoLinkPacket & packet, int pass, Dr
 
     if (SUCCEEDED (hr))
     {
-        track.pass = pass;
+        track.pass          = pass;
+        track.isReread      = isReread;
+        track.hasOtherTrack = TrackVerifyTest::GetOtherTrackFields (packet.payload) > 0;
+
         feed.AddTrack (track);
 
         if (tally != nullptr)

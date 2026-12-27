@@ -9,6 +9,7 @@
 #include "CassoExplorer/Window/DriveTipCharts.h"
 #include "CassoExplorer/Window/DriveVerifyGrid.h"
 #include "CassoLink/Diagnostics/DiagnosticStore.h"
+#include "CassoLink/Diagnostics/DiskDiagnosisText.h"
 #include "Core/TextEncoding.h"
 
 
@@ -99,7 +100,7 @@ void RunPage::CreateControls()
 
     computer = m_services.store->FindComputer (run->computerId);
 
-    m_model.Set (*run, drive, computer);
+    m_model.Set (*run, drive, computer, TextEncoding::Utf8ToWide (DiskDiagnosisText::GetReferenceLabel (m_services.store->GetCatalog())));
 
     CreateHeader (m_model.GetHeader(), nullptr, [this]() { GoToDrive(); });
 
@@ -426,7 +427,8 @@ void RunPage::CreateSection (const RunSection & section)
             break;
 
         default:
-            view.summary = section.summaryText.empty() ? nullptr : CreateLabel (section.summaryText);
+            view.summary  = section.summaryText.empty()  ? nullptr : CreateLabel (section.summaryText);
+            view.failures = section.failuresText.empty() ? nullptr : CreateLabel (section.failuresText);
             break;
     }
 

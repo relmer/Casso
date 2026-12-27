@@ -62,7 +62,7 @@ DriveSuitePage::~DriveSuitePage()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DriveSuitePage::Open (const std::wstring & linkId, const std::wstring & driveLabel)
+void DriveSuitePage::Open (const std::wstring & linkId, const std::wstring & driveLabel, DriveSuiteKind kind, const DriveHistory & history)
 {
     std::wstring        link;
     int                 slot       = 0;
@@ -89,7 +89,9 @@ void DriveSuitePage::Open (const std::wstring & linkId, const std::wstring & dri
         if (!IsRunning())
         {
             m_suite.Reset();
-            m_suite.SetDrive (drive, (Byte) slot, controller);
+            m_suite.SetDrive        (drive, (Byte) slot, controller);
+            m_suite.SetKind         (kind);
+            m_suite.SetDriveHistory (history.lastGoodRpm, history.isVerified);
         }
     }
 
@@ -140,7 +142,7 @@ bool DriveSuitePage::Start()
 
     if (FAILED (hr))
     {
-        m_failure = L"The suite couldn't be started.";
+        m_failure = IsSurface() ? L"The surface test couldn't be started." : L"The suite couldn't be started.";
 
         m_suite.Reset();
     }
@@ -229,7 +231,7 @@ void DriveSuitePage::Refresh()
 
     if (m_suite.GetPrompt() != nullptr && IsRunning())
     {
-        m_presenter.Show (m_context, m_host.GetHwnd(), *m_suite.GetPrompt(), L"Full suite");
+        m_presenter.Show (m_context, m_host.GetHwnd(), *m_suite.GetPrompt(), IsSurface() ? L"Surface test" : L"Full suite");
     }
 
     isEnded = m_suite.Refresh();
@@ -293,7 +295,7 @@ void DriveSuitePage::CreateControls()
 
     m_rows.clear();
 
-    m_title = m_description = m_stateText = m_summary = m_stepsHeading = nullptr;
+    m_title = m_description = m_warning = m_stateText = m_summary = m_stepsHeading = nullptr;
     m_passesLabel = m_leaveLabel = m_fieldLabel = m_error = nullptr;
     m_passes      = nullptr;
     m_neighbor    = nullptr;
@@ -311,12 +313,20 @@ void DriveSuitePage::CreateControls()
     m_builtState = state;
     m_builtSteps = steps.size();
 
-    m_title = CreateHeading (L"Full suite: " + m_driveLabel);
+    m_title = CreateHeading ((IsSurface() ? L"Surface test: " : L"Full suite: ") + m_driveLabel);
 
     if (state == DriveSuiteRun::State::Setup)
     {
-        m_description = CreateLabel (L"Checks the disk, formats track 0, measures the speed for 10 seconds, runs the stepper test, "
+        m_description = CreateLabel (IsSurface() ? L"Finds bad spots on a disk. Formats the disk with every pattern, reads each write several times, "
+                                                   L"and measures the speed before and after. The surface test erases the disk."
+                                                 : L"Checks the disk, formats track 0, measures the speed for 10 seconds, runs the stepper test, "
                                      L"then formats and verifies the disk with every pattern. The suite erases the disk, so use a scratch disk.", DxuiTextRole::Muted);
+
+        if (IsSurface() && !m_suite.IsDriveVerified())
+        {
+            m_warning = CreateLabel (SurfaceTest::kNotVerifiedText);
+        }
+
         CreateOptions();
     }
     else
@@ -364,7 +374,7 @@ void DriveSuitePage::CreateControls()
 
     if (state == DriveSuiteRun::State::Setup)
     {
-        m_start = m_panel->CreateChild<DxuiButton> (L"Run full suite");
+        m_start = m_panel->CreateChild<DxuiButton> (IsSurface() ? L"Run surface test" : L"Run full suite");
         m_start->SetVariant (DxuiButton::Variant::Primary);
         m_start->SetOnClick ([this]() { Start(); });
 
@@ -424,7 +434,13 @@ void DriveSuitePage::CreateOptions()
         ApplyModel();
     });
 
-    AddStop (*m_passes);
+    m_passesLabel->SetVisible (!IsSurface());
+    m_passes->SetVisible      (!IsSurface());
+
+    if (!IsSurface())
+    {
+        AddStop (*m_passes);
+    }
 
     m_neighbor = m_panel->CreateChild<DxuiCheckbox> (L"Check neighboring tracks for damage");
     m_neighbor->SetOnChange ([this] (bool isChecked)
@@ -750,6 +766,7 @@ void DriveSuitePage::PlaceControls (int left, int right, int top)
     int  stateL  = right - ToPx (kStateWidthDip);
     int  timeL   = stateL - gap - ToPx (kTimeWidthDip);
     int  detailL = timeL - gap - ToPx (kDetailWidthDip);
+    int  textH   = 0;
 
 
 
@@ -763,8 +780,18 @@ void DriveSuitePage::PlaceControls (int left, int right, int top)
 
     if (m_description != nullptr)
     {
-        m_panel->PlaceChild (*m_description, RECT { left, top, right, top + rowH * kDescriptionLines });
-        top += rowH * kDescriptionLines + ToPx (kSectionGapDip);
+        textH = GetTextHeightPx (*m_description, right - left);
+
+        m_panel->PlaceChild (*m_description, RECT { left, top, right, top + textH });
+        top += textH + ToPx (kSectionGapDip);
+
+        if (m_warning != nullptr)
+        {
+            textH = GetTextHeightPx (*m_warning, right - left);
+
+            m_panel->PlaceChild (*m_warning, RECT { left, top, right, top + textH });
+            top += textH + ToPx (kSectionGapDip);
+        }
 
         top = PlaceOptions (left, right, top);
     }
@@ -794,7 +821,7 @@ void DriveSuitePage::PlaceControls (int left, int right, int top)
 
     if (m_start != nullptr)
     {
-        m_panel->PlaceChild (*m_start, RECT { left, top, left + GetButtonWidthPx (L"Run full suite"), top + rowH });
+        m_panel->PlaceChild (*m_start, RECT { left, top, left + GetButtonWidthPx (IsSurface() ? L"Run surface test" : L"Run full suite"), top + rowH });
     }
 
 }
@@ -822,11 +849,14 @@ int DriveSuitePage::PlaceOptions (int left, int right, int top)
 
 
 
-    m_panel->PlaceChild (*m_passesLabel, RECT { left, top, right, top + rowH });
-    top += rowH;
+    if (!IsSurface())
+    {
+        m_panel->PlaceChild (*m_passesLabel, RECT { left, top, right, top + rowH });
+        top += rowH;
 
-    m_panel->PlaceChild (*m_passes, RECT { left, top, (std::min) (right, left + ToPx (kPassesWidthDip)), top + rowH });
-    top += rowH + gap;
+        m_panel->PlaceChild (*m_passes, RECT { left, top, (std::min) (right, left + ToPx (kPassesWidthDip)), top + rowH });
+        top += rowH + gap;
+    }
 
     m_panel->PlaceChild (*m_neighbor, RECT { left, top, (std::min) (right, left + ToPx (kCheckboxWidthDip)), top + rowH });
     top += rowH + gap;

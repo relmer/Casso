@@ -55,6 +55,7 @@ public:
         int       firstTrack        = DriveTestPageModel::kFirstTrack;
         int       lastTrack         = DriveTestPageModel::kLastTrack;
         bool      isFirstPassDirect = false;
+        int       reads             = 1;
     };
 
     //  The whole tracks, then the quarter tracks, of tracks firstTrack to
@@ -168,7 +169,9 @@ public:
 private:
     static HRESULT  RunChecked     (CassoLinkHost & host, int drive, Byte command, std::span<const Byte> request, bool isConfirmedRun, TestDiskId & disk, DriveTestPrompt & prompt,
                                     const std::function<void (const CassoLinkPacket &)> & onReply, CassoLinkStatus & outStatus, DiskCheckOutcome & outOutcome);
-    static void     AddVerifyReply (const CassoLinkPacket & packet, int pass, DriveSpeedFeed & feed, LeavePassTally * tally = nullptr);
+    static void     AddVerifyReply (const CassoLinkPacket & packet, int pass, DriveSpeedFeed & feed, LeavePassTally * tally = nullptr, bool isReread = false);
+    static HRESULT  RunRereads     (CassoLinkHost & host, const VerifySpec & spec, int pass, const DiskId & diskId, DriveSpeedFeed & feed, const ReportFn & report,
+                                    const CanceledFn & isCanceled, Ending & ioEnding);
     static HRESULT  RunVerifyPass  (CassoLinkHost & host, int drive, std::span<const Byte> request, bool isDirect, bool isConfirmedRun, TestDiskId & disk, DriveTestPrompt & prompt,
                                     const std::function<void (const CassoLinkPacket &)> & onReply, CassoLinkStatus & outStatus, DiskCheckOutcome & outOutcome);
 };

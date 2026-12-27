@@ -136,6 +136,25 @@ public:
 
 
 
+    TEST_METHOD (Set_WhileTheSurfaceTestRunsHere_EnablesOnlyIt)
+    {
+        DrivePageModel  model;
+        Computer        computer = MakeComputer();
+
+
+
+        model.Set (MakeDrive (DriveKind::Apple525, true), &computer, true, {}, DriveRunState::SurfaceHere);
+
+        for (const DriveActionButton & button : model.GetButtons())
+        {
+            Assert::AreEqual (button.action == DriveAction::SurfaceTest, button.isEnabled, button.label.c_str());
+        }
+
+        Assert::AreEqual (std::wstring (L"Run full suite"), model.GetButtons()[0].label);
+    }
+
+
+
     TEST_METHOD (Set_WhileAnotherDriveIsTested_DisablesTheFullSuite)
     {
         DrivePageModel  model;
@@ -174,7 +193,7 @@ public:
 
         model.Set (MakeDrive (DriveKind::Apple525, true), &computer, true, {});
 
-        Assert::AreEqual<size_t> (8, model.GetButtons().size());
+        Assert::AreEqual<size_t> (9, model.GetButtons().size());
         Assert::AreEqual (std::wstring (L"Speed"),             model.GetButtons()[1].label);
         Assert::AreEqual (std::wstring (L"Format and verify"), model.GetButtons()[2].label);
         Assert::AreEqual (std::wstring (L"Stepper test"),      model.GetButtons()[3].label);
@@ -182,6 +201,8 @@ public:
         Assert::AreEqual (std::wstring (L"Capture a track"),   model.GetButtons()[5].label);
         Assert::AreEqual (std::wstring (L"Read test"),         model.GetButtons()[6].label);
         Assert::AreEqual (std::wstring (L"Recovery scan"),     model.GetButtons()[7].label);
+        Assert::AreEqual (std::wstring (L"Surface test"),      model.GetButtons()[8].label);
+        Assert::IsTrue (model.GetButtons()[8].isDiskTest);
         Assert::IsFalse (model.GetButtons()[5].isDiskTest);
         Assert::IsTrue (model.GetButtons()[6].isDiskTest);
         Assert::IsTrue (model.GetButtons()[7].isDiskTest);

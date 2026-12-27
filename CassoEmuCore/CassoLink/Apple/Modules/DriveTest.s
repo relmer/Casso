@@ -38,7 +38,7 @@ DSIDLEMAX  = 2                  ; readings sent with no keepalive before the tes
 DSDUMMY    = 4                  ; dssum's offset of the sums a sync pass adds to
 
         .org $5000
-        .byte 'C', 'M', 6, 4    ; drive test, version 4
+        .byte 'C', 'M', 6, 5    ; drive test, version 5
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
@@ -54,7 +54,7 @@ DSDUMMY    = 4                  ; dssum's offset of the sums a sync pass adds to
 
 ; Zero page the program doesn't use, after DiagCommon.s's dtptr.
 dsn      = $52                  ; and $53: dsfind's nibbles read
-dsff     = $54                  ; and $55: of them, those that are $FF
+dsff     = $54                  ; and $55: the sync bytes before the field
 dsdl     = $56                  ; dsdelay's count, low byte
 dsdh     = $57                  ; and high byte
 dsleft   = $58                  ; dswindow: the revolutions left to time
@@ -426,7 +426,8 @@ dsndone: rts
 ; address field. Each failure adds 1 to the sector's count, up to 255. For a request whose pass
 ; is 2 or more, after a verify, the results area's data is copied across
 ; dtbegin, so the counts are added to and the other half's results remain.
-; CMDDTTRACK goes out after each track: the track, then its 16 results.
+; CMDDTTRACK goes out after each track: the track, its 16 results, then the
+; count of address fields of another track that its reads passed (vother).
 ; CMDDTPHASE goes out when a track's write, its read, and its neighbor
 ; reread start (vphase). Cancel is taken between tracks.
 ;
@@ -563,7 +564,9 @@ dvloop: lda vlast
         cmp vtrack
         bcs dvtrack
         jmp dvdone
-dvtrack: lda vro
+dvtrack: lda #0
+        sta vother
+        lda vro
         beq dvwrite
         lda vtrack
         jsr vseek
@@ -1209,8 +1212,8 @@ vcpc:   jsr ckdec
 
 vcmap:  .byte 1, 2, 0, 6        ; vstate to result, for the states with no data read
 
-; vstore: vres sent as CMDDTTRACK, the track and its 16 results, and except
-; for a VFDATA pass, stored for vtrack in the half's results, each failure
+; vstore: vres sent as CMDDTTRACK, the track, its 16 results, and the count
+; of address fields of another track, and except for a VFDATA pass, stored for vtrack in the half's results, each failure
 ; counted.
 vstore: lda vtrack
         sta dtpkt
@@ -1257,8 +1260,10 @@ vstsec: lda vres,y
 vstnext: iny
         cpy #16
         bne vstsec
+        lda vother
+        sta dtpkt+17
         lda #CMDDTTRACK
-        ldx #17
+        ldx #18
         jsr dtsend
         inc dtarea+DTDONE
         bne vstdone

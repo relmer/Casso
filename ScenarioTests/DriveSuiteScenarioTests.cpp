@@ -86,6 +86,48 @@ public:
     }
 
 
+    //  The damaged spot is on one track. Every format reports it, and no other
+    //  track is listed.
+    TEST_METHOD (SurfaceTest_OneBadSpot_IsTheOnlyPlaceListed)
+    {
+        ProgramRig       rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
+        DriveFaultModel  faults;
+        SuiteScope       scope;
+        SuiteOutcome     outcome;
+        SurfaceData      data;
+
+
+
+        rig.machine.GetRefs().diskController->SetDriveLag (false);
+
+        faults.AddBadSpot (DriveBadSpot { kBadSpotTrack * StepperTest::kPositionsPerTrack, kBadSpotBit, kBadSpotCount });
+        SetFaults (rig, faults);
+
+        scope.kind       = DriveSuiteKind::Surface;
+        scope.firstTrack = kBadSpotTrack - 1;
+        scope.lastTrack  = kBadSpotTrack;
+
+        RunSuite (rig, scope, outcome);
+
+        Assert::IsTrue (outcome.run.GetEnd() == DriveSuiteEnd::Complete, L"the surface test finishes");
+        Assert::IsTrue (outcome.saved.kind == DiagnosticRunKind::Test);
+
+        data = outcome.run.GetSurfaceData();
+
+        for (const SurfaceTest::Row & row : SurfaceTest::GetRows (data))
+        {
+            Logger::WriteMessage ((row.name + L": " + row.value + L"\n").c_str());
+        }
+
+        Assert::IsTrue (data.verdict == SurfaceVerdict::BadSpots, SurfaceTest::GetHeading (data).c_str());
+        Assert::AreEqual (1, data.GetSpotTracks());
+        Assert::AreEqual (0, data.onceTracks);
+        Assert::AreEqual (0, data.otherTracks);
+        Assert::IsTrue (data.spots[kBadSpotTrack] != 0, L"the track with the spot");
+        Assert::IsTrue (data.GetSpotSectors() <= 2, L"the spot is shorter than a sector, so it is in one or two");
+    }
+
+
     //  The Apple's screen at the end of a suite: the last step's label and
     //  test, and a history line for an earlier step.
     static void  AssertAppleScreen (ProgramRig & rig)

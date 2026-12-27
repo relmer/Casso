@@ -8,6 +8,7 @@
 #include "CassoExplorer/Model/DriveTestRuns.h"
 #include "CassoLink/Diagnostics/DiagnosticCatalogModel.h"
 #include "CassoLink/Diagnostics/DriveSuite.h"
+#include "CassoLink/Diagnostics/SurfaceTest.h"
 
 
 
@@ -32,7 +33,8 @@
 //
 //  A suite that has ended is one saved run (BuildRun): the disk check, the
 //  speed, the stepper test, a format and verify for each pattern, and the
-//  result of the suite.
+//  result of the suite. A surface test is a suite of the kind Surface, and its
+//  saved run is a test whose first report is the surface test's result.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -64,6 +66,22 @@ public:
     void   SetRange  (int firstTrack, int lastTrack);
     int    GetDrive  () const { return m_drive; }
 
+    //  The full suite or the surface test, set before the start.
+    void            SetKind (DriveSuiteKind kind) { m_settings.kind = kind; }
+    DriveSuiteKind  GetKind () const { return m_settings.kind; }
+
+    //  The surface test always has two passes of each pattern, one on each side
+    //  of the half-sector move.
+    int  GetPassIndex () const { return (m_settings.kind == DriveSuiteKind::Surface) ? kSurfacePassIndex : m_options.GetPassIndex(); }
+
+    //  The drive's last good speed, 0 for none, and whether it is verified,
+    //  which the surface test's result depends on.
+    void  SetDriveHistory (double lastGoodRpm, bool isVerified) { m_lastGoodRpm = lastGoodRpm; m_isVerified = isVerified; }
+    bool  IsDriveVerified () const { return m_isVerified; }
+
+    //  The result of a surface test that ended.
+    SurfaceData  GetSurfaceData () const;
+
     //  The drive's last disk, for the prompt of a disk whose ID can't be read.
     void   SetLastDisk (const KnownDisk & disk) { m_lastDisk = disk; }
 
@@ -94,7 +112,6 @@ public:
     std::vector<StepView>                GetSteps         () const;
     size_t                               GetCurrentStep   () const;
     DriveSuiteEnd                        GetEnd           () const { return m_end; }
-    float                                GetProgress      () const;
     std::wstring                         GetStateText     () const;
     std::wstring                         GetSummaryText   () const;
     std::wstring                         GetClockText     () const;
@@ -111,7 +128,7 @@ public:
 
     static std::wstring  GetStepName       (const DriveSuiteStep & step, const DriveSuiteSettings & settings);
     static std::wstring  GetStepStateText  (DriveSuiteStepState state);
-    static std::wstring  GetEndText        (DriveSuiteEnd end);
+    static std::wstring  GetEndText        (DriveSuiteEnd end, DriveSuiteKind kind = DriveSuiteKind::Full);
 
     //  Minutes and seconds, with hours for an hour or more.
     static std::wstring  FormatElapsed     (int64_t elapsedMs);
@@ -120,9 +137,11 @@ public:
     void  SetNow (DriveSuite::NowFn fn) { m_now = std::move (fn); }
 
     //  The suite's stop text for a suite that ended before its last step.
-    static std::string   GetResultSummary  (DriveSuiteEnd end);
+    static std::string   GetResultSummary  (DriveSuiteEnd end, DriveSuiteKind kind = DriveSuiteKind::Full);
 
 private:
+    static constexpr int  kSurfacePassIndex = 1;
+
     struct Shared
     {
         explicit Shared (const DriveSuiteSettings & settings) : suite (settings) {}
@@ -143,15 +162,17 @@ private:
     };
 
     size_t        GetModelIndex (size_t step) const;
+    bool          HasLeaveAfter (size_t step) const;
     std::wstring  GetDetailText (size_t step) const;
     void          StartModel    (size_t model);
     void          DrainStep     (size_t step);
     void          FinishModel   (size_t model);
     void          FinishPending ();
 
-    DiagnosticReport  BuildCheckReport  (const std::string & timestamp) const;
-    DiagnosticReport  BuildResultReport (const std::string & timestamp, DiagnosticStatus status) const;
-    DiagnosticStatus  GetRunStatus      () const;
+    DiagnosticReport  BuildCheckReport   (const std::string & timestamp) const;
+    DiagnosticReport  BuildResultReport  (const std::string & timestamp, DiagnosticStatus status) const;
+    DiagnosticReport  BuildSurfaceReport (const std::string & timestamp) const;
+    DiagnosticStatus  GetRunStatus       () const;
 
     DriveTestPageModel                m_options;
     std::vector<DriveSuiteStep>       m_plan;
@@ -164,6 +185,8 @@ private:
     DriveSuite::NowFn                 m_now;
     State                             m_state       = State::Setup;
     DriveSuiteEnd                     m_end         = DriveSuiteEnd::Running;
+    double                            m_lastGoodRpm = 0.0;
+    bool                              m_isVerified  = false;
     DriveController                   m_controller  = DriveController::DiskII;
     HRESULT                           m_hr          = S_OK;
     int                               m_drive       = 1;

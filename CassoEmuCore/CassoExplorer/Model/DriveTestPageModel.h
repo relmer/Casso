@@ -226,6 +226,16 @@ public:
     void  StartVerify     ();
     void  AddTrackResults (int pass, int track, const std::array<VerifyResult, TrackVerifyTest::kSectorsPerTrack> & results);
 
+    //  Another read of a track in the last pass that wrote it. A sector that
+    //  passed before and fails now is a failure of the pass.
+    void  AddTrackReread (int pass, int track, const std::array<VerifyResult, TrackVerifyTest::kSectorsPerTrack> & results);
+
+    //  A bit for each track whose reads passed an address field of another
+    //  track, and each pass's results, kSectorCount a pass.
+    void                                             AddOtherTrack  (int track) { m_otherTracks |= 1ull << track; }
+    uint64_t                                         GetOtherTracks () const { return m_otherTracks; }
+    const std::vector<std::vector<VerifyResult>>  &  GetPassResults () const { return m_passResults; }
+
     //  The track a running verify is writing or reading, from its
     //  CMDDTPHASE packets, or -1 when none is; IsActiveTrackWriting is set
     //  while the track is written.
@@ -489,6 +499,7 @@ private:
     bool                             m_isStopping       = false;
     bool                             m_isPhaseWriting   = false;
     uint64_t                         m_writtenTracks    = 0;
+    uint64_t                         m_otherTracks      = 0;
     bool                             m_isLeaving        = false;
     bool                             m_isEndUnsaved     = false;
     bool                             m_isScanShown      = true;

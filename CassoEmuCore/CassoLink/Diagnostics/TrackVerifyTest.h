@@ -184,7 +184,8 @@ struct VerifyFindings
 //
 //  The format and verify test, test id 2. The Apple formats each track,
 //  writes a pattern to its 16 sectors, reads them back, and sends
-//  CMDDTTRACK: the track, then 16 result bytes in physical sector order.
+//  CMDDTTRACK: the track, 16 result bytes in physical sector order, and the
+//  count of address fields of another track that its reads passed.
 //  The results area has the 8-byte header, 35 tracks of 16 result bytes, and
 //  35 tracks of 16 failure counts. Offset 5 of the header is the pattern,
 //  with bit 7 set when the neighbor-track check is on. After the counts are
@@ -212,7 +213,7 @@ public:
     static constexpr int     kTrackCount        = 35;
     static constexpr int     kSectorsPerTrack   = 16;
     static constexpr int     kSectorCount       = kTrackCount * kSectorsPerTrack;
-    static constexpr size_t  kTrackPayloadSize  = 1 + kSectorsPerTrack;
+    static constexpr size_t  kTrackPayloadSize  = 1 + kSectorsPerTrack + 1;
     static constexpr size_t  kResultsHeaderSize = 8;
     static constexpr size_t  kResultsAreaSize   = kResultsHeaderSize + 2 * kSectorCount;
     static constexpr Byte    kMaxStatus         = 6;
@@ -286,6 +287,10 @@ public:
     HRESULT      Decode         (std::span<const Byte> results, DiagnosticReport & outReport) const override;
 
     static HRESULT  DecodeTrack   (std::span<const Byte> payload, int & outTrack, std::array<VerifyResult, kSectorsPerTrack> & outResults);
+    //  The count of address fields of another track, up to 255, of a payload
+    //  that DecodeTrack accepts.
+    static int      GetOtherTrackFields (std::span<const Byte> payload) { return payload[kTrackPayloadSize - 1]; }
+
     static HRESULT  DecodeSectors (std::span<const Byte> results, std::vector<VerifySector> & outSectors);
     static void     ComputeTotals (const std::vector<VerifySector> & sectors, VerifyTotals & outTotals);
 

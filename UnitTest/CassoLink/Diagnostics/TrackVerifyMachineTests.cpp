@@ -96,6 +96,34 @@ public:
     }
 
 
+    //  A head one track past the stepper's position reads the next track's
+    //  address fields, which are counted.
+    TEST_METHOD (Verify_ReadOnly_WithTheHeadATrackOff_CountsTheOtherTracksFields)
+    {
+        static constexpr int  kTrack       = 16;
+        static constexpr int  kOneTrackOff = 4;
+
+        ProgramRig       rig (std::vector<Byte> {});
+        DriveFaultModel  faults;
+        VerifyRun        clean;
+        VerifyRun        shifted;
+
+
+
+        MountFixture (rig, kNormalFixture);
+        RunVerify (rig, kTrack, kTrack, kReadOnly, clean);
+
+        Assert::AreEqual (0, clean.otherFields, L"a head on its track doesn't read another track");
+
+        faults.SetHeadOffset (kOneTrackOff);
+        rig.machine.GetRefs().diskController->SetDriveFaults (0, faults);
+
+        RunVerify (rig, kTrack, kTrack, kReadOnly, shifted);
+
+        Assert::IsTrue (shifted.otherFields > 0, L"the next track's fields are counted");
+    }
+
+
     //  A bit of one data field's prologue is changed, so its address field
     //  has no data field after it. Read only, so the format doesn't write
     //  over it.

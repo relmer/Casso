@@ -52,6 +52,33 @@ DiskDiagnosis DiskDiagnosis::Build (const RunsByDrive & runs)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskDiagnosis::Build
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiskDiagnosis DiskDiagnosis::Build (const RunsByDrive & runs, const DiagnosticCatalogData & catalog)
+{
+    DiskDiagnosis  diagnosis = Build (runs);
+
+
+
+    for (const TestDisk & disk : catalog.disks)
+    {
+        if (disk.isReference)
+        {
+            diagnosis.m_referenceIds.insert (disk.id);
+        }
+    }
+
+    return diagnosis;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskDiagnosis::TryMakeResult
 //
 //  False for a run that has no disk or no completed format and verify that
