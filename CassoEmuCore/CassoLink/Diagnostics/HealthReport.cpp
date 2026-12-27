@@ -314,8 +314,9 @@ void HealthReport::AppendSectionHead (std::string & out, const char * title, con
 //
 //  HealthReport::AppendSpeed
 //
-//  The speed the health is judged by, the lowest and highest of every reading
-//  the run saved, the readings as a chart, and the bands of the health.
+//  The speed the health is judged by, the lowest and highest of the whole run,
+//  the readings as a chart, and the bands of the health. A run saved without
+//  its range has the lowest and highest of its saved readings.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -323,6 +324,7 @@ void HealthReport::AppendSpeed (std::string & out, const Latest & latest)
 {
     HRESULT                    hr       = S_OK;
     std::vector<SpeedReading>  readings;
+    SpeedRange                 range;
     double                     rpm      = 0.0;
     double                     lowest   = 0.0;
     double                     highest  = 0.0;
@@ -350,6 +352,14 @@ void HealthReport::AppendSpeed (std::string & out, const Latest & latest)
     {
         lowest  = (std::min) (lowest,  reading.rpm);
         highest = (std::max) (highest, reading.rpm);
+    }
+
+    range = DriveSpeedTest::DecodeRange (latest.report->results);
+
+    if (range.IsRecorded())
+    {
+        lowest  = range.lowest;
+        highest = range.highest;
     }
 
     DriveSpeedTest::TryGetResultRpm (*latest.report, rpm);

@@ -282,10 +282,11 @@ public:
     std::wstring  GetSpeedNotice () const;
     std::wstring  GetStopLabel   () const;
 
-    //  The speed's text for readings: the speed and the lowest, highest, and
-    //  mean of them.
+    //  The speed's text: the speed, and the lowest and highest of the whole run
+    //  with the mean of the last minute. With an empty range, all three are
+    //  the last minute's.
     static std::wstring  FormatRpm            (double rpm);
-    static std::wstring  FormatSpeedSummary   (const DriveSpeedRun::Summary & summary);
+    static std::wstring  FormatSpeedSummary   (const DriveSpeedRun::Summary & summary, const SpeedRange & range);
 
     //  The verify's text: its state, the confirmation before a run, the
     //  sectors passed, and a line for each failing sector, up to

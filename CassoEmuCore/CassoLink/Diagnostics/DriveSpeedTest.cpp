@@ -145,28 +145,63 @@ Error:
 //
 //  The header with the test's id, the status, slot, and drive, then a record
 //  for each reading. A reading's time is stored as the milliseconds after the
-//  first, and its speed as thousandths of an RPM.
+//  first, and its speed as thousandths of an RPM. An empty range is stored as
+//  zeros.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DriveSpeedTest::BuildResults (const std::deque<SpeedReading> & readings, Byte status, Byte slot, Byte drive, std::vector<Byte> & outResults)
+void DriveSpeedTest::BuildResults (const std::deque<SpeedReading> & readings, Byte status, Byte slot, Byte drive, std::vector<Byte> & outResults, const SpeedRange & range)
 {
-    int64_t  first = readings.empty() ? 0 : readings.front().timeMs;
+    int64_t  first   = readings.empty() ? 0 : readings.front().timeMs;
+    Word     lowest  = (Word) std::clamp<long> (std::lround (range.lowest  * kRangeScale), 0, (std::numeric_limits<Word>::max) ());
+    Word     highest = (Word) std::clamp<long> (std::lround (range.highest * kRangeScale), 0, (std::numeric_limits<Word>::max) ());
 
 
 
     outResults.assign (kResultsHeaderSize, 0);
 
-    outResults[kOffsetTestId] = kTestId;
-    outResults[kOffsetStatus] = status;
-    outResults[kOffsetSlot]   = slot;
-    outResults[kOffsetDrive]  = drive;
+    outResults[kOffsetTestId]      = kTestId;
+    outResults[kOffsetStatus]      = status;
+    outResults[kOffsetSlot]        = slot;
+    outResults[kOffsetDrive]       = drive;
+    outResults[kOffsetLowest]      = (Byte) lowest;
+    outResults[kOffsetLowest  + 1] = (Byte) (lowest  >> kBitsPerByte);
+    outResults[kOffsetHighest]     = (Byte) highest;
+    outResults[kOffsetHighest + 1] = (Byte) (highest >> kBitsPerByte);
 
     for (const SpeedReading & reading : readings)
     {
         ResultsBytes::AppendWord (outResults, (uint32_t) std::clamp<int64_t> (reading.timeMs - first, 0, (std::numeric_limits<uint32_t>::max) ()));
         ResultsBytes::AppendWord (outResults, (uint32_t) std::llround (reading.rpm * kRpmScale));
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSpeedTest::DecodeRange
+//
+//  Zeros for an area that has no header or is another test's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SpeedRange DriveSpeedTest::DecodeRange (std::span<const Byte> results)
+{
+    SpeedRange  range;
+    bool        isSpeed = results.size() >= kResultsHeaderSize && results[kOffsetTestId] == kTestId;
+
+
+
+    if (isSpeed)
+    {
+        range.lowest  = (double) (results[kOffsetLowest]  | (results[kOffsetLowest  + 1] << kBitsPerByte)) / kRangeScale;
+        range.highest = (double) (results[kOffsetHighest] | (results[kOffsetHighest + 1] << kBitsPerByte)) / kRangeScale;
+    }
+
+    return range;
 }
 
 
@@ -281,6 +316,9 @@ void DriveSpeedRun::Add (int64_t timeMs, double rpm)
 
     m_readings.push_back (SpeedReading { timeMs, rpm });
 
+    m_range.lowest  = m_range.IsRecorded() ? std::min (m_range.lowest, rpm) : rpm;
+    m_range.highest = std::max (m_range.highest, rpm);
+
     while (m_readings.front().timeMs < timeMs - kWindowMs)
     {
         m_readings.pop_front();
@@ -300,6 +338,7 @@ void DriveSpeedRun::Add (int64_t timeMs, double rpm)
 void DriveSpeedRun::Clear()
 {
     m_readings.clear();
+    m_range = {};
 }
 
 

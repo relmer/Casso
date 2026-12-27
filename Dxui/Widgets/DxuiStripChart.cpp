@@ -4,6 +4,8 @@
 #include "Widgets/DxuiGlow.h"
 
 #include "Render/IDxuiPainter.h"
+#include "Render/IDxuiTextRenderer.h"
+#include "Theme/DxuiTheme.h"
 #include "Theme/IDxuiTheme.h"
 
 
@@ -110,6 +112,28 @@ void DxuiStripChart::SetBands (std::vector<Band> bands)
     m_bands = std::move (bands);
 
     Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiStripChart::SetMarks
+//
+//  The marks the chart already has don't repaint it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiStripChart::SetMarks (std::vector<Mark> marks)
+{
+    if (marks != m_marks)
+    {
+        m_marks = std::move (marks);
+
+        Invalidate();
+    }
 }
 
 
@@ -246,12 +270,12 @@ void DxuiStripChart::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler
 //  DxuiStripChart::Paint
 //
 //  The background and border, the bands, the target band in the accent color
-//  at low alpha, or as an outline over the bands, then a line through the
-//  samples in the accent color. Clears the invalidated flag.
+//  at low alpha, or as an outline over the bands, the marks, then a line
+//  through the samples in the accent color. Clears the invalidated flag.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DxuiStripChart::Paint (IDxuiPainter & painter, IDxuiTextRenderer & /*text*/, const IDxuiTheme & theme)
+void DxuiStripChart::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
 {
     RECT      bounds    = GetBounds();
     float     inset     = m_scaler.ToPxf (kInsetDip);
@@ -297,6 +321,8 @@ void DxuiStripChart::Paint (IDxuiPainter & painter, IDxuiTextRenderer & /*text*/
             painter.OutlineRect (plotLeft, bandTop, plotW, bandBase - bandTop, 1.0f, theme.ForegroundMuted());
         }
     }
+
+    PaintMarks (painter, text, theme, plotLeft, plotTop, plotW, plotH);
 
     if (m_samples.empty())
     {
@@ -378,4 +404,55 @@ void DxuiStripChart::PaintBands (IDxuiPainter & painter, const IDxuiTheme & them
 
     m_isInvalidated = m_bandFade.IsActive();
     m_isInvalidated = m_glowFade.IsActive() || m_isInvalidated;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiStripChart::PaintMarks
+//
+//  A label that doesn't fit between its line and the plot's edge is moved
+//  inside the plot. A dim backing separates it from the bands and the target's
+//  outline.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiStripChart::PaintMarks (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, float left, float top, float width, float height) const
+{
+    float  dash   = m_scaler.ToPxf (kDashDip);
+    float  labelH = m_scaler.ToPxf (kMarkHeightDip);
+    float  pad    = m_scaler.ToPxf (kMarkPadDip);
+    float  font   = m_scaler.ToPxf (kMarkFontDip);
+    float  lineY  = 0.0f;
+    float  labelY = 0.0f;
+    float  labelW = 0.0f;
+    float  textH  = 0.0f;
+
+
+
+    for (const Mark & mark : m_marks)
+    {
+        HRESULT  hrMeasure = text.MeasureString (mark.label.c_str(), font, DxuiTheme::GetUiFace(), labelW, textH);
+
+
+
+        lineY  = GetValueY (mark.value, top, height);
+        labelY = std::clamp (mark.isAbove ? lineY - labelH : lineY, top, std::max (top, top + height - labelH));
+
+        for (float x = 0.0f; x < width; x += 2.0f * dash)
+        {
+            painter.DrawLine (left + x, lineY, left + std::min (x + dash, width), lineY, 1.0f, theme.ForegroundMuted());
+        }
+
+        if (SUCCEEDED (hrMeasure))
+        {
+            painter.FillRect (left + pad / 2.0f, labelY + 1.0f, labelW + pad, labelH - 2.0f, (kMarkBackAlpha << kAlphaShift) | (theme.ControlBackground() & kRgbMask));
+        }
+
+        text.DrawString (mark.label.c_str(), left + pad, labelY, width - 2.0f * pad, labelH, theme.Foreground(), font, DxuiTheme::GetUiFace(),
+                         DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
+    }
 }

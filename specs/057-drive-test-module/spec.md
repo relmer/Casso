@@ -809,6 +809,9 @@ under the same disk.
   complete. A test stopped earlier, or that lost its connection, MUST NOT count.
   The page MUST count down to the result, and the button that ends the test MUST
   be Cancel until then and Stop after it.
+- **FR-003b**: The lowest and highest speeds of the whole speed test MUST be
+  displayed, marked on the readings chart, and saved with the run, however long
+  it was, and MUST be in the health report.
 - **FR-029**: The gauge MUST be green from 298.5 to 301.5 RPM, yellow from 297.3 to
   302.8 RPM outside that, and red beyond. Yellow is the acceptable range of
   Apple's Disk ][ Technical Procedures, 26 either side of center on the D-Speed

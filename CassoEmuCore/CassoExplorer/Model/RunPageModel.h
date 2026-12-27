@@ -70,6 +70,7 @@ struct RunSection
     bool                        isFailure  = false;
 
     std::vector<SpeedReading>   readings;
+    SpeedRange                  range;
     double                      meanRpm    = 0.0;
     std::wstring                rpmText;
     std::wstring                summaryText;

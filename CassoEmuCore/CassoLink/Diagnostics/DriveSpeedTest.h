@@ -34,6 +34,27 @@ struct SpeedReading
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SpeedRange
+//
+//  The lowest and highest speeds of a whole run, which can be longer than the
+//  readings that are saved. A run saved by an earlier version has zeros.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct SpeedRange
+{
+    double  lowest  = 0.0;
+    double  highest = 0.0;
+
+    bool  IsRecorded () const { return highest > 0.0; }
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveSpeedTest
 //
 //  The drive speed test. The Apple times revolutions in CPU cycles and sends
@@ -70,11 +91,15 @@ public:
     //  The results area of a saved run. The Apple stores nothing after the
     //  header, so the PC adds a record for each reading: its time in
     //  milliseconds after the first reading, and its speed in thousandths of
-    //  an RPM, each as a 32-bit word.
+    //  an RPM, each as a 32-bit word. The range is in the last four bytes of the
+    //  header, in hundredths of an RPM, each as 16 bits.
     static constexpr size_t  kReadingRecordSize = 2 * ResultsBytes::kWordSize;
     static constexpr double  kRpmScale          = 1000.0;
+    static constexpr double  kRangeScale        = 100.0;
 
-    static void     BuildResults   (const std::deque<SpeedReading> & readings, Byte status, Byte slot, Byte drive, std::vector<Byte> & outResults);
+    static void        BuildResults (const std::deque<SpeedReading> & readings, Byte status, Byte slot, Byte drive, std::vector<Byte> & outResults, const SpeedRange & range = {});
+    static SpeedRange  DecodeRange  (std::span<const Byte> results);
+
     static HRESULT  DecodeReadings (std::span<const Byte> results, std::vector<SpeedReading> & outReadings);
 
     //  The speed a saved report is judged by. A suite's completed measurement
@@ -87,6 +112,8 @@ private:
     static constexpr size_t  kOffsetStatus   = 1;
     static constexpr size_t  kOffsetSlot     = 2;
     static constexpr size_t  kOffsetDrive    = 3;
+    static constexpr size_t  kOffsetLowest   = 4;
+    static constexpr size_t  kOffsetHighest  = 6;
     static constexpr size_t  kOffsetCycles   = 1;
     static constexpr int     kBitsPerByte    = 8;
     static constexpr int     kCycleByteCount = 3;
@@ -103,7 +130,7 @@ private:
 //  The readings of one run over the last kWindowMs, with the latest, lowest,
 //  highest, and mean RPM among them. The caller passes each reading's time,
 //  so no clock is read here. A reading is dropped once a newer one is more
-//  than kWindowMs after it.
+//  than kWindowMs after it. GetRange has the dropped readings too.
 //
 //  A run has a result once its readings cover kResultMs: the mean of the
 //  readings in the last kResultMs. The speed is often adjusted during a run, so
@@ -136,7 +163,9 @@ public:
     bool     TryGetResult   (double & outRpm) const;
 
     const std::deque<SpeedReading> &  GetReadings() const { return m_readings; }
+    const SpeedRange               &  GetRange   () const { return m_range; }
 
 private:
     std::deque<SpeedReading>  m_readings;
+    SpeedRange                m_range;
 };

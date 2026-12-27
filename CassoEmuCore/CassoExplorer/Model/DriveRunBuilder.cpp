@@ -121,7 +121,7 @@ std::string DriveRunBuilder::GetSummary (const DriveTestPageModel & model, Drive
     }
     else if (kind == DriveTestKind::Speed && model.GetRun().TryGetSummary (speed))
     {
-        text = DriveTestPageModel::FormatSpeedSummary (speed);
+        text = DriveTestPageModel::FormatSpeedSummary (speed, model.GetRun().GetRange());
     }
     else if (kind == DriveTestKind::Verify)
     {
@@ -169,7 +169,7 @@ void DriveRunBuilder::BuildArea (const DriveTestPageModel & model, DriveTestKind
     switch (kind)
     {
         case DriveTestKind::Speed:
-            DriveSpeedTest::BuildResults (model.GetRun().GetReadings(), status, slot, drive, outReport.results);
+            DriveSpeedTest::BuildResults (model.GetRun().GetReadings(), status, slot, drive, outReport.results, model.GetRun().GetRange());
             break;
 
         case DriveTestKind::Verify:

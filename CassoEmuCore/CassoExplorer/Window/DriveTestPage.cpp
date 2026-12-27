@@ -1437,6 +1437,7 @@ void DriveTestPage::ApplyModel()
     m_rpm->SetText       (model.GetRpmText());
     m_rpm->SetColorFn    (DriveSpeedGauge::GetSpeedColorFn (model.HasReading(), model.GetLatest()));
     m_chart->SetReading  (model.HasReading(), model.GetLatest());
+    m_chart->SetRange    (model.GetRun().GetRange());
     m_summary->SetText   (model.GetSummaryText());
     m_state->SetText     (AddTime (model.GetStateText(), DriveTestKind::Speed));
     m_state->SetTextRole (model.GetKind() == DriveTestKind::Speed && model.GetState() == DriveTestState::Failed ? DxuiTextRole::Error : DxuiTextRole::Body);

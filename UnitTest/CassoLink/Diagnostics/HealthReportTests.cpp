@@ -568,6 +568,24 @@ public:
 
 
 
+    TEST_METHOD (Build_ASpeedRunWithARange_HasTheLowestAndHighestOfTheWholeRun)
+    {
+        DiagnosticRun             run      = MakeSpeedRun ("r1", "2026-12-13T10:20:30Z", { 300.0 });
+        std::deque<SpeedReading>  readings = { SpeedReading { 0, 300.0 } };
+        std::string               html;
+
+
+
+        DriveSpeedTest::BuildResults (readings, (Byte) DiagnosticStatus::Complete, kSlot, kDrive, run.reports[0].results, SpeedRange { 292.0, 304.0 });
+
+        html = Build ({ run });
+
+        AssertHas (html, "<tr><th>Lowest speed</th><td>292.0 RPM</td></tr>");
+        AssertHas (html, "<tr><th>Highest speed</th><td>304.0 RPM</td></tr>");
+    }
+
+
+
     TEST_METHOD (Build_ASpeedTestStoppedAfterAResult_IsTheLatestAndHasItsLast10Seconds)
     {
         std::vector<double>  speeds (20, 285.0);

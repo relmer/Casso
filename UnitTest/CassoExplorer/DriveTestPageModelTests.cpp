@@ -1378,7 +1378,7 @@ public:
 
         hr = model.BuildReport (DriveTestKind::Speed, kTimestamp, report);
         Assert::IsTrue (SUCCEEDED (hr));
-        Assert::IsTrue (report.summary.find ("mean 300.5") != std::string::npos, L"the readings' mean");
+        Assert::IsTrue (report.summary.find ("Mean 300.5") != std::string::npos, L"the readings' mean");
         Assert::IsTrue (report.drive.controller == DriveController::DiskII, L"a Disk II unless set");
     }
 

@@ -18,7 +18,8 @@
 //  order behind the line, so a later one covers an earlier one. One that is
 //  lit has light over it, in its glow color, that fades out past its edges. A
 //  band that changes fades to its new color. The target band is then an
-//  outline over them. The caller passes each value's time, and the clock is
+//  outline over them. Marks set with SetMarks are dashed lines across the plot,
+//  each with a label. The caller passes each value's time, and the clock is
 //  read only for the fades. A new value or a changed band invalidates the
 //  chart and nothing else does: Paint clears the flag unless a band is partway
 //  through a fade, and the owner repaints while IsInvalidated is true or
@@ -47,11 +48,27 @@ public:
         bool     isLit   = false;
     };
 
+    //  A dashed line at a value, with its label at the left end, above the line
+    //  or below it.
+    struct Mark
+    {
+        double        value   = 0.0;
+        std::wstring  label;
+        bool          isAbove = false;
+
+        bool  operator== (const Mark &) const = default;
+    };
+
     static constexpr int64_t   kDefaultWindowMs  = 60000;
     static constexpr float     kLineThicknessDip = 1.5f;
     static constexpr float     kInsetDip         = 2.0f;
     static constexpr float     kGlowSpreadDip    = 14.0f;
     static constexpr float     kGlowStrength     = 0.45f;
+    static constexpr float     kDashDip          = 5.0f;
+    static constexpr float     kMarkFontDip      = 11.0f;
+    static constexpr float     kMarkHeightDip    = 16.0f;
+    static constexpr float     kMarkPadDip       = 6.0f;
+    static constexpr uint32_t  kMarkBackAlpha    = 0xC0u;
     static constexpr uint32_t  kBandAlpha        = 0x40u;
     static constexpr int       kAlphaShift       = 24;
     static constexpr uint32_t  kRgbMask          = 0x00FFFFFFu;
@@ -63,6 +80,7 @@ public:
     void  SetTargetBand   (double low, double high);
     void  ClearTargetBand ();
     void  SetBands        (std::vector<Band> bands);
+    void  SetMarks        (std::vector<Mark> marks);
     void  Add             (int64_t timeMs, double value);
     void  Clear           ();
     void  SetOnInvalidate (InvalidateFn fn) { m_onInvalidate = std::move (fn); }
@@ -71,6 +89,7 @@ public:
     bool                        IsInvalidated () const { return m_isInvalidated; }
     bool                        HasTargetBand () const { return m_hasBand; }
     const std::deque<Sample> &  GetSamples    () const { return m_samples; }
+    const std::vector<Mark>  &  GetMarks      () const { return m_marks; }
 
     //  Where a value falls in a plot top and height pixels tall: the top for
     //  the highest value in the range and the bottom for the lowest, and
@@ -89,9 +108,11 @@ public:
 private:
     void  Invalidate ();
     void  PaintBands (IDxuiPainter & painter, const IDxuiTheme & theme, float left, float top, float width, float height);
+    void  PaintMarks (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, float left, float top, float width, float height) const;
 
     std::deque<Sample>  m_samples;
     std::vector<Band>   m_bands;
+    std::vector<Mark>   m_marks;
     DxuiColorFade       m_bandFade;
     DxuiColorFade       m_glowFade;
     int64_t             m_windowMs      = kDefaultWindowMs;

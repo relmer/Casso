@@ -611,7 +611,7 @@ std::wstring DriveTestPageModel::GetSummaryText() const
         return std::wstring();
     }
 
-    return FormatSpeedSummary (summary);
+    return FormatSpeedSummary (summary, m_run.GetRange());
 }
 
 
@@ -624,9 +624,10 @@ std::wstring DriveTestPageModel::GetSummaryText() const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring DriveTestPageModel::FormatSpeedSummary (const DriveSpeedRun::Summary & summary)
+std::wstring DriveTestPageModel::FormatSpeedSummary (const DriveSpeedRun::Summary & summary, const SpeedRange & range)
 {
-    return std::format (L"Lowest {:.1f}, highest {:.1f}, mean {:.1f} RPM over the last minute", summary.min, summary.max, summary.mean);
+    return range.IsRecorded() ? std::format (L"Lowest {:.1f} and highest {:.1f} RPM over the whole test. Mean {:.1f} RPM over the last minute.", range.lowest, range.highest, summary.mean)
+                              : std::format (L"Lowest {:.1f}, highest {:.1f}, mean {:.1f} RPM over the last minute", summary.min, summary.max, summary.mean);
 }
 
 

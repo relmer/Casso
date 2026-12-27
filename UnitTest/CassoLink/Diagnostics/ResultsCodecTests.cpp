@@ -74,6 +74,32 @@ public:
 
 
 
+    TEST_METHOD (Speed_Range_RoundTrips_AndIsNotRecordedWithout)
+    {
+        std::deque<SpeedReading>   readings = { { 0, 300.0 }, { 1000, 300.0 } };
+        std::vector<SpeedReading>  decoded;
+        std::vector<Byte>          results;
+        SpeedRange                 range;
+
+
+
+        DriveSpeedTest::BuildResults (readings, (Byte) DiagnosticStatus::Canceled, kSlot, kDrive, results, SpeedRange { 291.84, 304.37 });
+        range = DriveSpeedTest::DecodeRange (results);
+
+        Assert::IsTrue (range.IsRecorded());
+        Assert::AreEqual (291.84, range.lowest,  0.001);
+        Assert::AreEqual (304.37, range.highest, 0.001);
+        Assert::AreEqual (S_OK, DriveSpeedTest::DecodeReadings (results, decoded));
+        Assert::AreEqual<size_t> (2, decoded.size());
+
+        DriveSpeedTest::BuildResults (readings, (Byte) DiagnosticStatus::Canceled, kSlot, kDrive, results);
+
+        Assert::IsFalse (DriveSpeedTest::DecodeRange (results).IsRecorded(), L"a run saved before the range was");
+        Assert::IsFalse (DriveSpeedTest::DecodeRange ({}).IsRecorded());
+    }
+
+
+
     TEST_METHOD (Speed_NoReadings_DecodesToNone)
     {
         std::vector<SpeedReading>  decoded;

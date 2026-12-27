@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Window/DriveCellTips.h"
+#include "CassoLink/Diagnostics/DriveSpeedTest.h"
 
 
 
@@ -29,6 +30,10 @@ public:
     //  Lights the band the speed is in, the latest reading or a saved run's
     //  average, or no band with no reading.
     void  SetReading (bool hasReading, double rpm);
+
+    //  Marks the lowest and highest speeds of the run, or nothing for an
+    //  empty range.
+    void  SetRange   (const SpeedRange & range);
 
     void  Layout         (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
     void  Paint          (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;

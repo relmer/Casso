@@ -251,8 +251,8 @@ void RunPageModel::FillOutcome (const DiagnosticReport & report, RunSection & se
 //  RunPageModel::FillSpeed
 //
 //  The large reading is the speed the run is judged by, or the average of a run
-//  with no result. The lowest, highest, and mean are the live page's summary,
-//  over the readings the run saved.
+//  with no result. The lowest, highest, and mean are the live page's summary. A
+//  run saved without its range has the lowest and highest of its readings.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -287,7 +287,9 @@ void RunPageModel::FillSpeed (const DiagnosticReport & report, RunSection & sect
 
     section.meanRpm     = isTail ? rpm : summary.mean;
     section.rpmText     = L"Average " + DriveTestPageModel::FormatRpm (section.meanRpm) + (isTail ? L" over the last 10 seconds" : L"");
-    section.summaryText = DriveTestPageModel::FormatSpeedSummary (summary);
+    section.range       = DriveSpeedTest::DecodeRange (report.results);
+    section.summaryText = DriveTestPageModel::FormatSpeedSummary (summary, section.range);
+    section.range       = section.range.IsRecorded() ? section.range : SpeedRange { summary.min, summary.max };
 
 Error:
     return;

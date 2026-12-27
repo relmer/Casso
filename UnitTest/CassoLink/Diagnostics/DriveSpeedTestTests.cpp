@@ -276,6 +276,30 @@ public:
     }
 
 
+    TEST_METHOD (Run_Range_HasTheReadingsThatWereDropped)
+    {
+        DriveSpeedRun            run;
+        DriveSpeedRun::Summary   summary;
+
+
+
+        Assert::IsFalse (run.GetRange().IsRecorded());
+
+        run.Add (0,      292.0);
+        run.Add (1000,   304.0);
+        run.Add (100000, 300.0);
+
+        Assert::IsTrue (run.TryGetSummary (summary));
+        Assert::AreEqual (300.0, summary.min, kRpmTolerance);
+        Assert::AreEqual (292.0, run.GetRange().lowest,  kRpmTolerance);
+        Assert::AreEqual (304.0, run.GetRange().highest, kRpmTolerance);
+
+        run.Clear();
+
+        Assert::IsFalse (run.GetRange().IsRecorded());
+    }
+
+
     TEST_METHOD (Run_HasAResult_OnceItsReadingsCover10Seconds)
     {
         DriveSpeedRun  run;

@@ -301,6 +301,46 @@ public:
     }
 
 
+    TEST_METHOD (Paint_Marks_AreDashedLines_WithTheirLabelsOnEitherSide)
+    {
+        DxuiStripChart        chart;
+        MockDxuiPainter       painter;
+        MockDxuiTextRenderer  text;
+        MockDxuiTheme         theme;
+        float                 plotH  = (float) kHeightPx - 2.0f * kInsetPx;
+        float                 highY  = kInsetPx + plotH * 0.40f;
+        float                 lowY   = kInsetPx + plotH * 0.50f;
+        size_t                dashes = 0;
+
+
+
+        Configure (chart);
+        LayOut (chart);
+        chart.SetMarks ({ { 302.0, L"High", true }, { 300.0, L"Low", false } });
+        chart.Paint (painter, text, theme);
+
+        for (const RecordedPaintCall & call : painter.Calls())
+        {
+            dashes += (call.kind == RecordedPaintKind::DrawLine) ? 1 : 0;
+        }
+
+        Assert::IsTrue (dashes > 4);
+        Assert::AreEqual<size_t> (2, text.Calls().size());
+        Assert::AreEqual (highY, text.Calls()[0].y + text.Calls()[0].height, kTolerance, L"above its line");
+        Assert::AreEqual (lowY,  text.Calls()[1].y, kTolerance, L"below its line");
+
+        chart.SetMarks ({ { 302.0, L"High", true }, { 300.0, L"Low", false } });
+        Assert::IsFalse (chart.IsInvalidated(), L"the same marks don't repaint the chart");
+
+        text.Reset();
+        chart.SetMarks ({ { 250.0, L"Low", false } });
+        Assert::IsTrue (chart.IsInvalidated());
+        chart.Paint (painter, text, theme);
+
+        Assert::AreEqual (kInsetPx + plotH, text.Calls()[0].y + text.Calls()[0].height, kTolerance, L"a label past the edge is moved inside");
+    }
+
+
     TEST_METHOD (Paint_ClearedChartDrawsNoLine)
     {
         DxuiStripChart        chart;

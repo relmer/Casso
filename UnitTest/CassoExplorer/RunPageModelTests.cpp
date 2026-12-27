@@ -208,8 +208,19 @@ public:
         Assert::AreEqual (300.0, section.meanRpm, 0.01);
         Assert::AreEqual (std::wstring (L"Average 300.0 RPM over the last 10 seconds"), section.rpmText);
         Assert::AreEqual<size_t> (31, section.readings.size(), L"the chart has every reading");
+        Assert::IsTrue (section.summaryText.ends_with (L"over the last minute"), L"the run has no range");
+        Assert::AreEqual (285.0, section.range.lowest,  0.01, L"the lowest of the readings");
+        Assert::AreEqual (300.0, section.range.highest, 0.01);
         Assert::IsTrue (section.outcomeText.empty());
         Assert::IsTrue (section.health == DriveHealth::Good);
+
+        DriveSpeedTest::BuildResults (readings, (Byte) DiagnosticStatus::Canceled, DriveRunFixtures::kSlot, DriveRunFixtures::kSecondDrive, run.reports[0].results, SpeedRange { 280.0, 305.0 });
+
+        section = MakePage (run).GetSections()[0];
+
+        Assert::AreEqual (std::wstring (L"Lowest 280.0 and highest 305.0 RPM over the whole test. Mean 290.3 RPM over the last minute."), section.summaryText);
+        Assert::AreEqual (280.0, section.range.lowest,  0.01);
+        Assert::AreEqual (305.0, section.range.highest, 0.01);
     }
 
 

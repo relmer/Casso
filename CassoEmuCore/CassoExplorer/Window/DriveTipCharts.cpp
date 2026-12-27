@@ -50,6 +50,31 @@ void DriveSpeedChart::SetReading (bool hasReading, double rpm)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveSpeedChart::SetRange
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveSpeedChart::SetRange (const SpeedRange & range)
+{
+    std::vector<Mark>  marks;
+
+
+
+    if (range.IsRecorded())
+    {
+        marks.push_back (Mark { range.highest, std::format (L"High {:.1f}", range.highest), true  });
+        marks.push_back (Mark { range.lowest,  std::format (L"Low {:.1f}",  range.lowest),  false });
+    }
+
+    SetMarks (std::move (marks));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveSpeedChart::ApplyBands
 //
 ////////////////////////////////////////////////////////////////////////////////

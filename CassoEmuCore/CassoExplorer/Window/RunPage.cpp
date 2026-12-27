@@ -464,6 +464,7 @@ void RunPage::CreateSpeed (const RunSection & section, SectionView & view)
     view.chart->SetValueRange (DriveTestPageModel::kGaugeLowRpm, DriveTestPageModel::kGaugeHighRpm);
     view.chart->SetTargetBand (DriveTestPageModel::kTargetLowRpm, DriveTestPageModel::kTargetHighRpm);
     view.chart->SetReading    (!section.readings.empty(), section.meanRpm);
+    view.chart->SetRange      (section.range);
 
     if (!section.readings.empty())
     {
