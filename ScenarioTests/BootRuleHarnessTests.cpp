@@ -153,11 +153,12 @@ namespace BootRuleHarness
         bool                      isThirteen = BootCheck::IsThirteenSector (disk, format);
         bool                      is35       = BootProbe::IsThreeAndAHalf (disk, format);
         bool                      isHard     = BootImage::IsHardDisk (disk, format);
-        std::vector<std::string>  machines   = BootCheck::GetMachines ("", isThirteen, is35, isHard);
+        bool                      isAppleIII = BootImage::IsAppleIII (disk, format);
+        std::vector<std::string>  machines   = BootCheck::GetMachines ("", isThirteen, is35, isHard, isAppleIII);
 
 
 
-        if (!isThirteen && !is35 && !isHard)
+        if (!isThirteen && !is35 && !isHard && !isAppleIII)
         {
             machines.push_back ("Apple2c");
         }

@@ -17,7 +17,7 @@ repo	Apple2/Demos/MousePaint.do	8897ea8ea016e374		booted	Reports no mouse card
 repo	Apple2/Demos/DOS Data Disk.dsk	f5c8b5913aed105f		not-bootable	Data disk; blank boot sector ends at the monitor at $0803
 repo	Disks/Apple/dos33-master.dsk	caca91990b148e20		booted	DOS 3.3 banner and prompt
 repo	Disks/Apple/prodos-users.dsk	b9ca36ca1e08ad88		booted	Users Disk menu
-repo	Disks/Apple/sos-demo.dsk	291bca02ae6eefee		not-tested	Apple /// disk; needs an Apple ///
+repo	Disks/Apple/sos-demo.dsk	291bca02ae6eefee		did-not-boot	SYSTEM FAILURE = $06 on an Apple ///, in MAME too
 downloads	Casso/Games/00_Bandits.woz	0a2472f65c73eee0		booted	Title screen; bit-rate protection passes
 downloads	Casso/Games/AppleStellarInvaders.woz	dd5f0ba978feed0b		booted	Asks for instructions
 downloads	Casso/Games/Archon.woz	01004b69e601900f		booted	Title board
@@ -50,7 +50,7 @@ downloads	Casso/TestDisks/zork1.dsk	df922c2d1d167ee1		booted	Asks for 80 columns
 downloads	Casso/TestDisks/witness.woz	43ab22a27b24c4be		booted	Game text
 downloads	Casso/TestDisks/ultima3-wozaday.woz	48abb8ce68d38f7d		booted	Title screen
 downloads	Casso/TestDisks/Ultima5 Program.woz	f6f0cf6f3fd83800		booted	Title screen
-downloads	Casso/apple3/Apple III Confidence Test.dsk	9237844d083015e8		not-tested	Apple /// disk; needs an Apple ///
+downloads	Casso/apple3/Apple III Confidence Test.dsk	9237844d083015e8		booted	Confidence Program screen on an Apple ///
 downloads	Casso/Disks/ProDOS 2.4.3 800K.po	eadc6f9ae5058ab6		booted	Bitsy Bye on the //c Plus
 downloads	Casso/visicalc/VisiCalc_1984_Software_Arts.do	3805dbc99c4ebaf2		booted	Asks for 80 columns
 downloads	Casso/SmartCom/SMARTCOM.DSK	cd2478d884ab7e8c		booted	Program runs; reports a bad format on drive 2
@@ -94,8 +94,8 @@ downloads	Casso/TestDisks/wizardry1-boot-capture.woz	4af57d2af328ec22		booted	Ti
 downloads	Casso/ProTERM/PROTERM 3.1 (BOOT).po	17f2c38ca1f2e13a		booted	Modem menu
 downloads	Casso/SmartCom/SmartCom I (Hayes-1984).dsk	4f8db2ca425d7729		booted	Main menu
 downloads	Casso/T1430/QuickDraw.po	72ad642ed3825449		not-bootable	UNABLE TO LOAD PRODOS
-downloads	Casso/apple3/Apple III System Demo.dsk	291bca02ae6eefee		not-tested	Apple /// disk; needs an Apple ///
+downloads	Casso/apple3/Apple III System Demo.dsk	291bca02ae6eefee		did-not-boot	SYSTEM FAILURE = $06 on an Apple ///, in MAME too
 downloads	Casso/Disks/ADTPro 2.1.0.po	bfbc8d7d92ceccf3		booted	ADTPro menu, 800K disk
 downloads	Casso/Disks/ProDOS 2.4.3 800K.po	eadc6f9ae5058ab6		booted	ProDOS 2.4.3 Bitsy Bye, 800K disk
 downloads	Casso/gsos/SYSTEM6.2MG	eeba2cc292b5dbcc		not-tested	GS/OS 6 system disk; needs an Apple IIgs
-downloads	Casso/apple3/Apple III System Utilities.dsk	6e031910ad5a5374		not-tested	Apple /// disk; needs an Apple ///
+downloads	Casso/apple3/Apple III System Utilities.dsk	6e031910ad5a5374		booted	System Utilities menu on an Apple ///

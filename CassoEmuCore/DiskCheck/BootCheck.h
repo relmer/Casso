@@ -45,6 +45,10 @@ private:
     static constexpr uint64_t  s_kSeed = 0xCA550002ULL;
 
     MachineBuildServices  m_nothingListening;
+    //  The Apple ///'s larger memory option, which some of its software
+    //  requires.
+    static constexpr uint32_t  s_kApple3MemoryK = 256;
+
     MachineBuilder        m_builder;
 };
 
@@ -64,8 +68,10 @@ private:
 //  on none, with the machine it is from. A machine after one the image
 //  boots on is stopped. A machine that can't be built, as with a ROM not
 //  installed, is passed over and listed in outMissing; the 13-sector
-//  machine is listed as kRom13. A disk UnemulatedHardware finds is for
-//  hardware Casso doesn't emulate is not tested, with no machine built.
+//  machine is listed as kRom13. An Apple /// disk is booted on the Apple
+//  /// alone, and every other disk on the Apple IIs alone. A disk
+//  UnemulatedHardware finds is for hardware Casso doesn't emulate is not
+//  tested, with no machine built.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -86,21 +92,24 @@ public:
     static constexpr const char *  kEnhanced = "Apple2eEnhanced";
     static constexpr const char *  kPlus     = "Apple2Plus";
     static constexpr const char *  kCPlus    = "Apple2cPlus";
+    static constexpr const char *  kApple3   = "Apple3";
     static constexpr const char *  kThirteen = "/13";                  // after a machine's id, its Disk II has the 13-sector boot ROM
     static constexpr const char *  kHardDisk = "/hd";                  // after a machine's id, it has the card --launch adds for a hard disk
     static constexpr const char *  kRom13    = "Disk2_13Sector.rom";
     static constexpr const char *  kHdImage  = "probe.hdv";            // the hard disk's path in the placement; BootProbe attaches the image
 
     //  S_OK with a report from at least one machine; a failure with none,
-    //  as when no machine's ROMs are installed.
+    //  as when no machine's ROMs are installed. outMachine is then the first
+    //  machine that couldn't be built.
     static HRESULT      Run (const std::vector<Byte> & image, DiskFormat format, const std::string & capturedFrom, const BootProbe::Limits & limits,
                              const MachineFn & build, BootReport & outReport, std::string & outMachine, std::vector<std::string> & outMissing);
 
     //  The machines, in order, with none twice: a 13-sector disk's first. A
     //  3.5-inch disk's machine is the //c Plus alone, which boots its internal
     //  3.5-inch drive at power on. A hard disk's machine is the enhanced
-    //  //e, with the card LaunchPlacement adds for a hard disk.
-    static std::vector<std::string>  GetMachines (const std::string & capturedFrom, bool isThirteen = false, bool isThreeAndAHalf = false, bool isHardDisk = false);
+    //  //e, with the card LaunchPlacement adds for a hard disk. An Apple ///
+    //  disk's machine is the Apple ///, which no other disk is booted on.
+    static std::vector<std::string>  GetMachines (const std::string & capturedFrom, bool isThirteen = false, bool isThreeAndAHalf = false, bool isHardDisk = false, bool isAppleIII = false);
 
     //  Whether an image is a WOZ whose boot sector format is 13-sector.
     static bool         IsThirteenSector (const std::vector<Byte> & image, DiskFormat format);

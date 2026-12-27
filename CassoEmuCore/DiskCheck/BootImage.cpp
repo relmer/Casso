@@ -5,7 +5,10 @@
 #include "Devices/Disk/Containers/TwoImgContainer.h"
 #include "Devices/Disk/Store/DiskSourceFormat.h"
 #include "Machines/Apple2/Common/DiskImageConverter.h"
+#include "Machines/Apple2/Common/ProDosStartup.h"
+#include "Machines/Apple2/Common/SectorDecodeReport.h"
 #include "Machines/Apple2/Common/TrackstarImageCodec.h"
+#include "Machines/Apple2/Common/VolumeImage.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 
 
@@ -197,4 +200,136 @@ std::string BootImage::GetExtension (const std::string & path)
     }
 
     return extension;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootImage::ReadSectors
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BootImage::ReadSectors (const std::vector<Byte> & disk, DiskFormat format, std::vector<Byte> & outSectors)
+{
+    HRESULT             hr        = S_OK;
+    SectorDecodeReport  decoded;
+    const char        * extension = format == DiskFormat::Woz ? "woz"
+                                  : format == DiskFormat::Nib ? "nib"
+                                  : format == DiskFormat::App ? "app"
+                                  : format == DiskFormat::Do  ? "do"
+                                  : format == DiskFormat::Po  ? "po"
+                                                              : "dsk";
+
+
+
+    if (format == DiskFormat::Po && disk.size() != s_k525Bytes)
+    {
+        outSectors = disk;
+    }
+    else
+    {
+        hr = VolumeImage::Load (disk, std::format ("disk.{}", extension), outSectors, decoded);
+        CHR (hr);
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootImage::IsAppleIII
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootImage::IsAppleIII (const std::vector<Byte> & disk, DiskFormat format)
+{
+    std::vector<Byte>  sectors;
+    HRESULT            hr      = ReadSectors (disk, format, sectors);
+
+
+
+    return SUCCEEDED (hr) && IsAppleIIIBoot (sectors);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootImage::IsAppleIIIBoot
+//
+//  A flat sector image's first 256 bytes are its first sector in DOS and
+//  ProDOS order alike. The scan reads each byte as an opcode, so it finds
+//  the absolute addresses of most instructions in the first kScanBytes.
+//
+//  An Apple II starts the sector at its second byte, and its first is the
+//  count of sectors to load, 1 on every Apple II disk. The Apple /// starts
+//  at the first byte, so a sector that begins with 1 is an Apple II's, even
+//  when the text after its code has bytes that read as $A0xx addresses.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootImage::IsAppleIIIBoot (const std::vector<Byte> & sectors)
+{
+    constexpr size_t  kSectorBytes   = 256;
+    constexpr size_t  kScanBytes     = 64;
+    constexpr Byte    kSectorCount   = 0x01;
+    constexpr Byte    kJsr           = 0x20;
+    constexpr Byte    kJmp           = 0x4C;
+    constexpr Byte    kLdaAbsolute   = 0xAD;
+    constexpr Byte    kLdaAbsoluteX  = 0xBD;
+    constexpr Byte    kLdaAbsoluteY  = 0xB9;
+    constexpr Byte    kStaAbsolute   = 0x8D;
+    constexpr Byte    kStaAbsoluteX  = 0x9D;
+    constexpr Byte    kStaAbsoluteY  = 0x99;
+    constexpr Byte    kAppleIIIFirst = 0xA0;
+    constexpr Byte    kAppleIIILast  = 0xA1;
+    constexpr Byte    kAppleIIPage   = 0x08;
+    constexpr int     kMinAddresses  = 2;
+    int               appleIII       = 0;
+    int               appleII        = 0;
+
+
+
+    if (sectors.size() != s_k525Bytes)
+    {
+        return false;
+    }
+
+    if (ProDosStartup::IsSosLoader (std::span<const Byte> (sectors.data(), kSectorBytes)))
+    {
+        return true;
+    }
+
+    if (sectors[0] == kSectorCount)
+    {
+        return false;
+    }
+
+    for (size_t at = 0; at + 2 < kScanBytes; at++)
+    {
+        Byte  op         = sectors[at];
+        Byte  high       = sectors[at + 2];
+        bool  isAbsolute = op == kJsr || op == kJmp || op == kLdaAbsolute || op == kLdaAbsoluteX || op == kLdaAbsoluteY
+                           || op == kStaAbsolute || op == kStaAbsoluteX || op == kStaAbsoluteY;
+
+        if (!isAbsolute)
+        {
+            continue;
+        }
+
+        appleIII += (high >= kAppleIIIFirst && high <= kAppleIIILast) ? 1 : 0;
+        appleII  += (high == kAppleIIPage) ? 1 : 0;
+    }
+
+    return appleIII >= kMinAddresses && appleII == 0;
 }

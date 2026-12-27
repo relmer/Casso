@@ -61,6 +61,7 @@ public:
     static std::vector<Byte>  GetDiskBytes           (TestMachine & machine, int drive);
     static std::vector<Byte>  MakeBlankVolume        (const std::string & name);
     static std::vector<Byte>  MakeBasicWithNoStartup ();
+    static std::vector<Byte>  RemoveFile             (const std::vector<Byte> & disk, const std::string & name);
 
     static Boot               MakeBoot               (const Configure & configure, const std::vector<Byte> & disk, const std::string & prompt);
     static void               LoadBoot               (TestMachine & machine, const Boot & boot);

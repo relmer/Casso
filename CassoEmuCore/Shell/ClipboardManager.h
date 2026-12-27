@@ -115,6 +115,10 @@ public:
     // The Apple ///'s text screen, in the format BuildScreenText returns.
     static std::wstring  BuildApple3ScreenText (const Apple3Video & video);
 
+    //  The Apple ///'s text screen, a string for each row with no trailing
+    //  spaces.
+    static void          ReadApple3Rows        (const Apple3Video & video, std::vector<std::wstring> & outRows);
+
     // Whether the text screen is 80 columns: the machine has an aux bank and
     // the 80-column display is on (RD80VID, $C01F bit 7), or it is an Apple
     // /// in native mode with the 80-column switch set.

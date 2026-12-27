@@ -2,6 +2,7 @@
 
 #include "../EhmTestHelper.h"
 #include "FakeThumbnailFiles.h"
+#include "DiskCheck/BootProbe.h"
 #include "DiskCheck/ThumbnailStore.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -241,6 +242,11 @@ public:
         Assert::AreEqual (ThumbnailRecord::kVersion, record.version);
         Assert::IsTrue   (ThumbnailStore::IsCurrent (record, false));
         Assert::IsTrue   (ThumbnailStore::IsCurrent (ThumbnailRecord(), false), L"A new record is from the current boot check");
+
+        record.reason = BootProbe::kpszNoApple3;
+        Assert::IsFalse  (ThumbnailStore::IsCurrent (record, false), L"An Apple /// disk from before the boot check had the machine");
+        record.reason = BootProbe::kpszNoIIgs;
+        Assert::IsTrue   (ThumbnailStore::IsCurrent (record, false), L"An Apple IIgs disk");
     }
 
     //  Removing the thumbnail the user set from an image with no booted one

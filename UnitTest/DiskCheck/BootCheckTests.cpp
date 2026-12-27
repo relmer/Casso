@@ -111,6 +111,13 @@ public:
         Assert::IsTrue (BootCheck::GetMachines ("Apple //c (ROM 3)", false, false, true) == std::vector<std::string> { "Apple2eEnhanced/hd" });
         Assert::AreEqual (std::string ("enhanced Apple //e with a SCSI card"), BootCheck::GetMachineName ("Apple2eEnhanced/hd"));
 
+        //  An Apple /// disk's machine is the Apple ///, whatever it was
+        //  captured from, and an Apple II disk is never booted on one.
+        Assert::IsTrue (BootCheck::GetMachines ("Apple //e enhanced", false, false, false, true) == std::vector<std::string> { "Apple3" });
+        Assert::IsTrue (BootCheck::GetMachines ("Apple ///") == fromNone);
+        Assert::AreEqual (std::string ("Apple3"),    BootCheck::GetMachineId   ("Apple /// Plus"));
+        Assert::AreEqual (std::string ("Apple ///"), BootCheck::GetMachineName ("Apple3"));
+
         Assert::IsTrue (BootCheck::IsBetter (BootVerdict::Booted, BootVerdict::Unclear));
         Assert::IsTrue (BootCheck::IsBetter (BootVerdict::Unclear, BootVerdict::DidNotBoot));
         Assert::IsFalse (BootCheck::IsBetter (BootVerdict::DidNotBoot, BootVerdict::DidNotBoot));
@@ -323,28 +330,76 @@ public:
         Assert::AreEqual ((size_t) 2, missing.size());
     }
 
-    //  An Apple /// disk isn't tested, from its first sector alone: no
-    //  machine is built for it.
-    TEST_METHOD (AnAppleIIIDisk_IsNotTested_WithNoMachineBuilt)
+    //  A disk whose first sector has SOS's loader is booted on the Apple ///
+    //  alone. With its ROM missing there is no report, and the machine is the
+    //  one that wasn't built.
+    TEST_METHOD (AnAppleIIIDisk_WithNoAppleIIIRom_HasNoReport)
     {
         std::vector<Byte>         disk   (NibbleFormat::kImageByteSize, 0);
         const Byte                kSos[] = { 0x4C, 0x6E, 0xA0, 'S', 'O', 'S', ' ', 'B', 'O', 'O', 'T' };
-        int                       built  = 0;
+        HRESULT                   hr     = S_OK;
         BootReport                report;
         std::string               machine;
         std::vector<std::string>  missing;
-        BootCheck::MachineFn      count  = [&built] (const std::string &, BootCheck::Built &, std::string &) { built++; return E_FAIL; };
+        std::vector<std::string>  built;
+        BootCheck::MachineFn      none   = [&built] (const std::string & id, BootCheck::Built &, std::string & outError)
+        {
+            built.push_back (id);
+            outError = "Apple3.rom isn't installed.";
+            return HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND);
+        };
 
 
 
         std::copy (std::begin (kSos), std::end (kSos), disk.begin());
 
-        AssertSucceeded (BootCheck::Run (disk, DiskFormat::Dsk, "Apple //e enhanced", BootProbe::Limits(), count, report, machine, missing));
+        hr = BootCheck::Run (disk, DiskFormat::Dsk, "Apple //e enhanced", BootProbe::Limits(), none, report, machine, missing);
 
-        Assert::IsTrue   (report.verdict == BootVerdict::NotTested);
-        Assert::AreEqual (std::string (BootProbe::kpszNoApple3), report.reason);
-        Assert::AreEqual (0, built, L"No machine is built");
-        Assert::IsTrue   (report.frame.empty(), L"No screen");
+        Assert::IsTrue   (FAILED (hr));
+        Assert::IsTrue   (built == std::vector<std::string> { BootCheck::kApple3 });
+        Assert::IsTrue   (missing == std::vector<std::string> { "Apple3.rom isn't installed." });
+        Assert::AreEqual (std::string (BootCheck::kApple3), machine);
+    }
+
+    //  The Apple /// ROM loads block 0 at $A000 and runs it there. The
+    //  program, written for this test, puts a marker on the text screen, turns
+    //  the drive's motor off and waits for a key.
+    TEST_METHOD (AnAppleIIIDisk_Boots_OnTheAppleIII)
+    {
+        constexpr Byte  kProgram[] =
+        {
+            0xA2, 0x00,             //  $A000  LDX #0
+            0xBD, 0x19, 0xA0,       //  $A002  LDA marker,X
+            0xF0, 0x07,             //  $A005  BEQ $A00E
+            0x9D, 0x00, 0x04,       //  $A007  STA $0400,X
+            0xE8,                   //  $A00A  INX
+            0x4C, 0x02, 0xA0,       //  $A00B  JMP $A002
+            0xAD, 0xE8, 0xC0,       //  $A00E  LDA $C0E8, the drive's motor off
+            0xAD, 0x00, 0xC0,       //  $A011  LDA $C000
+            0x10, 0xFB,             //  $A014  BPL $A011
+            0x4C, 0x11, 0xA0,       //  $A016  JMP $A011
+            0xC2, 0xCF, 0xCF, 0xD4, 0xA0, 0xCF, 0xCB, 0x00,    //  $A019  "BOOT OK"
+        };
+
+        std::vector<Byte>         disk (NibbleFormat::kImageByteSize, 0);
+        BootReport                report;
+        BootProbe::Limits         limits;
+        std::string               machine;
+        std::vector<std::string>  missing;
+
+
+
+        std::copy (std::begin (kProgram), std::end (kProgram), disk.begin());
+
+        limits.settledSlices = 4;
+        limits.bootedSlices  = 1;
+
+        AssertSucceeded (BootCheck::Run (disk, DiskFormat::Dsk, "", limits, BuildFromFixtures, report, machine, missing));
+
+        Assert::AreEqual (std::string (BootCheck::kApple3), machine);
+        Assert::IsTrue   (report.verdict == BootVerdict::Booted, TextEncoding::NarrowToWide (report.reason).c_str());
+        Assert::IsTrue   (report.rows[0].starts_with ("BOOT OK"), TextEncoding::NarrowToWide (report.rows[0]).c_str());
+        Assert::IsTrue   (report.isTextMode);
     }
 
     //  A .d13 as the 13-sector boot ROM reads it. The ROM decodes the first

@@ -32,6 +32,14 @@
 
 
 
+static constexpr const wchar_t *  s_kpszRomTitle = L"Machine ROM download";
+static constexpr const wchar_t *  s_kpszRomText  = L"Casso Explorer boots each disk image on an emulated Apple to check that it runs and to capture a screenshot for its thumbnail. "
+                                                   L"The ROMs of these machines aren't installed. Download them?";
+
+
+
+
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  CassoExplorerShell::WindowSlot
@@ -217,17 +225,22 @@ void CassoExplorerShell::StartBootWorker()
 
         //  An image no machine could be built for waits for the ROMs, which
         //  a window offers when it is posted the message. So does a 13-sector
-        //  disk's image that didn't boot with the 13-sector ROM missing.
+        //  disk's image that didn't boot with the 13-sector ROM missing, and an
+        //  Apple /// disk's with the Apple ///'s ROM missing.
         bool  wants13 = result.hasReport && result.verdict != BootVerdict::Booted
                         && std::find (result.missing.begin(), result.missing.end(), BootCheck::kRom13) != result.missing.end();
 
-        if ((!result.hasReport && !result.missing.empty()) || wants13)
+        bool  isUnbooted = !result.hasReport && !result.missing.empty();
+        bool  wants3     = isUnbooted && result.machine == BootCheck::kApple3;
+
+        if (isUnbooted || wants13)
         {
             std::lock_guard  lock (m_unbootedLock);
 
             m_unbooted.push_back ({ result.path, result.source });
-            m_romsWanted   = m_romsWanted || !result.hasReport;
+            m_romsWanted   = m_romsWanted || (isUnbooted && !wants3);
             m_rom13Wanted  = m_rom13Wanted || wants13;
+            m_rom3Wanted   = m_rom3Wanted || wants3;
         }
 
         if (result.hasReport || !result.missing.empty())
@@ -313,8 +326,8 @@ void CassoExplorerShell::PlayBootSound (const ExplorerBootWorker::Result & resul
 //  CassoExplorerShell::OfferBootRoms
 //
 //  The ROMs of the enhanced //e and the ][+, in one dialog, once in a run,
-//  and the 13-sector Disk II ROM in a second dialog, once. With them installed,
-//  each image that waited is booted again.
+//  the 13-sector Disk II ROM in a second dialog, once, and the Apple ///'s in
+//  a third. With them installed, each image that waited is booted again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -323,6 +336,7 @@ void CassoExplorerShell::OfferBootRoms (HWND hwnd, const DxuiTheme * theme)
     HRESULT                hr           = S_OK;
     bool                   downloaded   = false;
     bool                   downloaded13 = false;
+    bool                   downloaded3  = false;
     std::string            error;
     std::vector<Unbooted>  waiting;
 
@@ -333,10 +347,7 @@ void CassoExplorerShell::OfferBootRoms (HWND hwnd, const DxuiTheme * theme)
         m_romsOffered = true;
 
         hr = AssetBootstrap::OfferMachineRoms (hwnd, theme, { TextEncoding::NarrowToWide (BootCheck::kEnhanced), TextEncoding::NarrowToWide (BootCheck::kPlus) },
-                                               L"Machine ROM download",
-                                               L"Casso Explorer boots each disk image on an emulated Apple to check that it runs and to capture a screenshot for its thumbnail. "
-                                               L"The ROMs of these machines aren't installed. Download them?",
-                                               downloaded, error);
+                                               s_kpszRomTitle, s_kpszRomText, downloaded, error);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 
@@ -351,6 +362,16 @@ void CassoExplorerShell::OfferBootRoms (HWND hwnd, const DxuiTheme * theme)
         IGNORE_RETURN_VALUE (hr, S_OK);
 
         downloaded = downloaded || downloaded13;
+    }
+
+    if (m_rom3Wanted && !m_rom3Offered)
+    {
+        m_rom3Offered = true;
+
+        hr = AssetBootstrap::OfferMachineRoms (hwnd, theme, { TextEncoding::NarrowToWide (BootCheck::kApple3) }, s_kpszRomTitle, s_kpszRomText, downloaded3, error);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        downloaded = downloaded || downloaded3;
     }
 
     if (downloaded)

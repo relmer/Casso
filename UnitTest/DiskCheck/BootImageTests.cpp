@@ -6,6 +6,7 @@
 #include "DiskCheck/BootCheck.h"
 #include "DiskCheck/BootImage.h"
 #include "Machines/Apple2/Common/ThirteenSectorCodec.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -171,4 +172,39 @@ private:
     static constexpr size_t  k800KBytes  = 819200;
     static constexpr size_t  kHardBytes  = 33553920;
     static constexpr size_t  kBlockBytes = 512;
+
+
+    //  An Apple /// disk's first sector is the SOS loader or code that
+    //  addresses $A000, where the Apple /// loads it. Code that addresses
+    //  $0800 as well is an Apple II's, as is a sector that begins with the
+    //  sector count 1, whose text reads as $A0xx.
+    TEST_METHOD (IsAppleIIIBoot_FindsSosAndAppleIIICode)
+    {
+        std::vector<Byte>  sos       (NibbleFormat::kImageByteSize, 0);
+        std::vector<Byte>  appleIII  (NibbleFormat::kImageByteSize, 0);
+        std::vector<Byte>  appleII   (NibbleFormat::kImageByteSize, 0);
+        std::vector<Byte>  sideB     (NibbleFormat::kImageByteSize, 0);
+        const Byte         kSos[]    = { 0x4C, 0x6E, 0xA0, 'S', 'O', 'S', ' ', 'B', 'O', 'O', 'T' };
+        const Byte         kIII[]    = { 0x78, 0xD8, 0x8D, 0x25, 0xA0, 0x20, 0x26, 0xA0 };
+        const Byte         kII[]     = { 0x78, 0xA5, 0x27, 0xAD, 0xFE, 0x08, 0x20, 0x26, 0xA0, 0x8D, 0x25, 0xA0 };
+        const Byte         kSideB[]  = { 0x01, 0x20, 0x89, 0xFE, 0x6C, 0x10, 0x00, 0x8D, 0x8D, 0xA0, 0xA0, 0x8D, 0xA0, 0xA0 };
+
+
+
+        std::copy (std::begin (kSos), std::end (kSos), sos.begin());
+        std::copy (std::begin (kIII), std::end (kIII), appleIII.begin());
+        std::copy (std::begin (kII),  std::end (kII),  appleII.begin());
+        std::copy (std::begin (kSideB), std::end (kSideB), sideB.begin());
+
+        Assert::IsTrue  (BootImage::IsAppleIIIBoot (sos),      L"The SOS loader");
+        Assert::IsTrue  (BootImage::IsAppleIIIBoot (appleIII), L"Code that addresses $A000");
+        Assert::IsFalse (BootImage::IsAppleIIIBoot (appleII),  L"Code that addresses $0800 as well");
+        Assert::IsFalse (BootImage::IsAppleIIIBoot (sideB),    L"An Apple II sector with text");
+        Assert::IsFalse (BootImage::IsAppleIIIBoot ({}),       L"No sectors");
+
+        Assert::IsTrue  (BootImage::IsAppleIII (sos,     DiskFormat::Dsk));
+        Assert::IsTrue  (BootImage::IsAppleIII (sos,     DiskFormat::Po));
+        Assert::IsFalse (BootImage::IsAppleIII (appleII, DiskFormat::Dsk));
+        Assert::IsFalse (BootImage::IsAppleIII (sos,     DiskFormat::Woz), L"Bytes that aren't a WOZ");
+    }
 };

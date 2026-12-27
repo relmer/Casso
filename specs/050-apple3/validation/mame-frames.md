@@ -18,7 +18,7 @@ console or graphics driver and then loops, so the picture doesn't move.
 | color280 | 280 by 192, 16 colors | 14754 | 0 |
 | hires560 | 560 by 192 black and white | 10967 | 0 |
 | color140 | 140 by 192, 16 colors | 18796 | 0 |
-| sos-demo | the disk's first screen | 1848 | 0 |
+| sos-demo | `SYSTEM FAILURE = $06` (3) | 1848 | 0 |
 | apple3-confidence-test | the disk's first screen | 4092 | 0 (1) |
 
 No code changed as a result.
@@ -36,6 +36,10 @@ No code changed as a result.
    resistors make 5 darker than 10. The script accepts either palette for a
    whole frame. The second palette was read from the color text disk, whose
    program sets each line's colors by number.
+3. The System Demo image doesn't start. SOS stops with `SYSTEM FAILURE = $06`,
+   which the *SOS Reference Manual* lists as a stack overflow, in Casso with
+   128K and 256K and in MAME. The image is the likely cause. An earlier version
+   of this table called the picture the disk's first screen.
 
 ## Not compared
 

@@ -47,7 +47,8 @@ BootMachine::BootMachine() :
 //  Every card but the Disk II is dropped from the slots: a boot doesn't use one,
 //  and a card this build can't make, such as one a newer build of Casso
 //  added to the JSON, or one whose ROM isn't installed, would fail the whole
-//  machine. A Mockingboard is left out too: a title that finds one can
+//  machine. An Apple /// has 256K, so a program that requires it runs, and
+//  its ProFile card is dropped. A Mockingboard is left out too: a title that finds one can
 //  install an interrupt handler in the language card, which the enhanced
 //  //e's firmware switches to ROM before it jumps to the handler, as
 //  One-on-One does.
@@ -82,6 +83,11 @@ HRESULT BootMachine::Build (const std::string & machineId, std::string & outErro
 
     hr = MachineConfigLoader::Load (jsonText, baseId, searchPaths, config, outError);
     CHR (hr);
+
+    if (baseId == BootCheck::kApple3)
+    {
+        config.memoryK = s_kApple3MemoryK;
+    }
 
     if (isHardDisk)
     {
@@ -267,7 +273,11 @@ std::string BootCheck::GetMachineId (const std::string & model)
 
 
 
-    if (model.starts_with ("Apple //c Plus"))
+    if (model.starts_with ("Apple ///"))
+    {
+        id = kApple3;
+    }
+    else if (model.starts_with ("Apple //c Plus"))
     {
         id = "Apple2cPlus";
     }
@@ -327,6 +337,7 @@ std::string BootCheck::GetMachineName (const std::string & machineId)
          : machineId == "Apple2e"     ? "Apple //e"
          : machineId == kPlus         ? "Apple ][ plus"
          : machineId == "Apple2"      ? "Apple ]["
+         : machineId == kApple3       ? "Apple ///"
                                       : machineId;
 }
 
@@ -340,7 +351,7 @@ std::string BootCheck::GetMachineName (const std::string & machineId)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<std::string> BootCheck::GetMachines (const std::string & capturedFrom, bool isThirteen, bool isThreeAndAHalf, bool isHardDisk)
+std::vector<std::string> BootCheck::GetMachines (const std::string & capturedFrom, bool isThirteen, bool isThreeAndAHalf, bool isHardDisk, bool isAppleIII)
 {
     std::vector<std::string>  machines;
     std::string               first    = GetMachineId (capturedFrom);
@@ -356,8 +367,15 @@ std::vector<std::string> BootCheck::GetMachines (const std::string & capturedFro
     {
         machines.push_back (kCPlus);
     }
+    else if (isAppleIII)
+    {
+        machines.push_back (kApple3);
+    }
     else
     {
+        //  An Apple II disk an Apple /// sent.
+        first = (first == kApple3) ? std::string() : first;
+
         for (const std::string & id : { thirteen, first, std::string (kEnhanced), std::string (kPlus) })
         {
             if (!id.empty() && std::find (machines.begin(), machines.end(), id) == machines.end())
@@ -468,6 +486,8 @@ HRESULT BootCheck::Run (const std::vector<Byte> & image, DiskFormat format, cons
     std::deque<Attempt>       attempts;
     std::vector<std::thread>  threads;
     std::string               needs  = UnemulatedHardware::Find (image, format);
+    std::vector<std::string>  machines;
+    std::string               unbuilt;
 
 
 
@@ -484,8 +504,10 @@ HRESULT BootCheck::Run (const std::vector<Byte> & image, DiskFormat format, cons
         BAIL_OUT_IF (true, S_OK);
     }
 
+    machines = GetMachines (capturedFrom, IsThirteenSector (image, format), BootProbe::IsThreeAndAHalf (image, format), BootImage::IsHardDisk (image, format), BootImage::IsAppleIII (image, format));
+
     //  The machines are built on this thread, and each boots on another.
-    for (const std::string & id : GetMachines (capturedFrom, IsThirteenSector (image, format), BootProbe::IsThreeAndAHalf (image, format), BootImage::IsHardDisk (image, format)))
+    for (const std::string & id : machines)
     {
         Built        built;
         std::string  error;
@@ -495,6 +517,7 @@ HRESULT BootCheck::Run (const std::vector<Byte> & image, DiskFormat format, cons
         //  the ][+'s ROMs are checked with the plain ][+.
         if (FAILED (hrBuild) || built.host == nullptr || built.builder == nullptr)
         {
+            unbuilt = unbuilt.empty() ? id : unbuilt;
             outMissing.push_back (id.ends_with (kThirteen) ? std::string (kRom13) : error.empty() ? id : error);
             continue;
         }
@@ -561,6 +584,7 @@ HRESULT BootCheck::Run (const std::vector<Byte> & image, DiskFormat format, cons
         isDone = IsFinal (outReport.verdict);
     }
 
+    outMachine = hasAny ? outMachine : unbuilt;
     CBREx (hasAny, HRESULT_FROM_WIN32 (ERROR_NOT_READY));
 
 Error:

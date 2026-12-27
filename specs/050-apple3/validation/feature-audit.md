@@ -21,7 +21,7 @@ and fixed. "On screen" is not checked: no window was opened for this audit.
 | `DISK INSERT`, `DISK EJECT`, MCP `insert_disk` and `eject_disk` | Drives 1 and 2 only | Fixed: drives 1 to 4 |
 | Attach and detach drive commands | Offered for an Apple II's second drive | Fixed: hidden. External drives are set on the Machine page |
 | WOZ compatibility | The machine flags include the /// and the /// Plus. The RAM check read 0K | Fixed: `MachineConfig::GetTotalRamK` |
-| Disk check in Casso Explorer (Does it boot?) | An SOS disk isn't tested, with "Apple /// not available" | Open item 3 |
+| Disk check in Casso Explorer (Does it boot?) | An SOS disk wasn't tested, with "Apple /// not available" | Fixed: SOS disks boot on the ///, and SOS's error messages have verdicts |
 | Disk inspector, CassoLink, file commands | Work on images, not on the machine | Works |
 | Cassette | The /// has no cassette port. Its rows are hidden | Works |
 | Printer | The /// has no printer card. The commands are guarded by the card | Works |
@@ -42,7 +42,4 @@ machine lacks is hidden, as it is on an Apple II without the hardware.
    the history.
 2. `Win32IntentChannel` has two drives, so Casso Explorer can't send an image to
    drive 3 or 4 of a running ///. Drag the image to the drive in Casso instead.
-3. The disk check could boot an SOS disk on the ///. Its verdicts come from
-   the Apple II's text screen, monitor prompts, and ROM messages, so the ///
-   needs rules and a set of disks to tune them on.
-4. `FR-023`, the CRT effects in each mode (T054), needs a look on screen.
+3. `FR-023`, the CRT effects in each mode (T054), needs a look on screen.

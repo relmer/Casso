@@ -334,11 +334,27 @@ std::vector<Byte> Apple3Guest::MakeBlankVolume (const std::string & name)
 
 std::vector<Byte> Apple3Guest::MakeBasicWithNoStartup()
 {
+    return RemoveFile (GuestSession::RequireRepoImage (kpszBusinessBasic), "HELLO");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple3Guest::RemoveFile
+//
+//  The disk without one of its files, which can be locked.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<Byte> Apple3Guest::RemoveFile (const std::vector<Byte> & disk, const std::string & name)
+{
     constexpr Byte     kUnlocked = 0xC3;
-    std::vector<Byte>  disk      = GuestSession::RequireRepoImage (kpszBusinessBasic);
     std::vector<Byte>  unlocked;
     std::vector<Byte>  deleted;
-    FilePath           hello     = FilePath::Parse ("HELLO");
+    FilePath           path      = FilePath::Parse (name);
     FileAttributes     attributes;
     HRESULT            hr        = S_OK;
 
@@ -347,11 +363,11 @@ std::vector<Byte> Apple3Guest::MakeBasicWithNoStartup()
     attributes.access    = kUnlocked;
     attributes.hasAccess = true;
 
-    hr = ProDosVolume (disk).SetAttributes (hello, attributes, unlocked);
-    AssertSucceeded (hr, L"HELLO is unlocked");
+    hr = ProDosVolume (disk).SetAttributes (path, attributes, unlocked);
+    AssertSucceeded (hr, L"the file is unlocked");
 
-    hr = ProDosVolume (unlocked).Delete (hello, deleted);
-    AssertSucceeded (hr, L"HELLO is deleted");
+    hr = ProDosVolume (unlocked).Delete (path, deleted);
+    AssertSucceeded (hr, L"the file is deleted");
 
     return deleted;
 }

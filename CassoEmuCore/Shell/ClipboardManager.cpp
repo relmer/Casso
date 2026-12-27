@@ -214,6 +214,33 @@ std::wstring ClipboardManager::BuildScreenText (const Byte * mainRam, const Byte
 //
 //  ClipboardManager::BuildApple3ScreenText
 //
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ClipboardManager::BuildApple3ScreenText (const Apple3Video & video)
+{
+    std::vector<std::wstring>  rows;
+    std::wstring               text;
+
+
+
+    ReadApple3Rows (video, rows);
+
+    for (const std::wstring & row : rows)
+    {
+        text += row + L"\r\n";
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ClipboardManager::ReadApple3Rows
+//
 //  The 24 rows as the Apple ///'s text modes lay them out in the system bank.
 //  80 columns alternate between the two text pages, the even columns from the
 //  displayed one. A native character is its code's low seven bits, and a code
@@ -222,7 +249,7 @@ std::wstring ClipboardManager::BuildScreenText (const Byte * mainRam, const Byte
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring ClipboardManager::BuildApple3ScreenText (const Apple3Video & video)
+void ClipboardManager::ReadApple3Rows (const Apple3Video & video, std::vector<std::wstring> & outRows)
 {
     constexpr Byte  kCodeMask   = 0x7F;
     bool            isEmulation = video.IsEmulationMode();
@@ -230,12 +257,15 @@ std::wstring ClipboardManager::BuildApple3ScreenText (const Apple3Video & video)
     int             cols        = is80 ? Apple3TextCells::kColumns * 2 : Apple3TextCells::kColumns;
     Word            evenPage    = video.IsPage2() ? Apple3TextCells::kPage2 : Apple3TextCells::kPage1;
     Word            oddPage     = video.IsPage2() ? Apple3TextCells::kPage1 : Apple3TextCells::kPage2;
-    std::wstring    text;
 
 
+
+    outRows.clear();
 
     for (int row = 0; row < Apple3TextCells::kRows; row++)
     {
+        std::wstring  text;
+
         for (int col = 0; col < cols; col++)
         {
             bool  isOdd   = is80 && (col & 1) != 0;
@@ -256,15 +286,9 @@ std::wstring ClipboardManager::BuildApple3ScreenText (const Apple3Video & video)
             }
         }
 
-        while (!text.empty() && text.back() == L' ')
-        {
-            text.pop_back();
-        }
-
-        text += L"\r\n";
+        text.erase (text.find_last_not_of (L' ') + 1);
+        outRows.push_back (text);
     }
-
-    return text;
 }
 
 
