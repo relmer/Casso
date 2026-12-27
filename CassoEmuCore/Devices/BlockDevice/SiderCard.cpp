@@ -4,6 +4,8 @@
 #include "Core/MemoryBus.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Debugger/DiagnosticsSnapshot.h"
+#include "Debugger/IDiagnosticsProvider.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/SiderCard.h"
 
@@ -606,4 +608,25 @@ void SiderCard::GetReplayMedia (std::vector<IReplayMedia *> & outDrives)
             outDrives.push_back (&drive->GetMedia());
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SiderCard::AddDiagnostics
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SiderCard::AddDiagnostics (DiagnosticsGroup & group) const
+{
+    using  Row = IDiagnosticsProvider;
+
+
+
+    group.rows.push_back (Row::MakeByteRow ("Status",     GetStatus(), { "REQ", "C/D", "I/O off", "MSG", "BSY", "", "", "" }));
+    group.rows.push_back (Row::MakeByteRow ("Control",    m_control,   { "SEL", "BSY", "RST", "", "", "", "", "" }));
+    group.rows.push_back (Row::MakeHexRow  ("Data latch", m_dataOut,   IDiagnosticsProvider::kByteDigits));
 }

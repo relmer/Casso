@@ -1872,7 +1872,8 @@ attached, the No-Slot Clock, the ThunderClock, the speaker, the Mockingboard,
 the printer card, the Super Serial Card, the //c's two serial ports, the
 Uthernet II, the cassette deck, the //c's memory expansion card, the //c Plus's
 accelerator, the drive controllers, and the CPU timing. Drive controllers has
-the registers of each IWM, MIG and 5380 SCSI chip. Each opens as a pane
+the registers of each IWM, MIG and 5380 SCSI chip, and the bus state of each
+ProFile and Sider. Each opens as a pane
 with its registers and state, and the disk head position, the memory map, or
 level meters where the device has them. `PANEL LIST`, `PANEL name` (or
 `PANEL OPEN name` or `PANEL name OPEN`) and `PANEL CLOSE name` (or

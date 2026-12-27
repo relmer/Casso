@@ -4,8 +4,9 @@
 
 class StateReader;
 class StateWriter;
-#include "Devices/BlockDevice/DriveTiming.h"
+struct DiagnosticsGroup;
 
+#include "Devices/BlockDevice/DriveTiming.h"
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
 #include "Devices/BlockDevice/ICassoBlockUnit.h"
 #include "Devices/BlockDevice/IBlockDeviceEventSink.h"
@@ -99,6 +100,10 @@ public:
     //  card's state section.
     HRESULT  SaveState (StateWriter & writer) const;
     HRESULT  LoadState (StateReader & reader);
+
+    //  The protocol's state, for the debugger's drive controllers panel.
+    //  Nothing is changed by reading it.
+    void  AddDiagnostics (DiagnosticsGroup & group) const;
 
 private:
     enum class Phase : Byte

@@ -16,7 +16,9 @@
 #include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
 #include "Devices/BlockDevice/Ncr5380.h"
+#include "Devices/BlockDevice/ProFileDrive.h"
 #include "Devices/BlockDevice/ScsiBus.h"
+#include "Devices/BlockDevice/XebecS1410.h"
 #include "Devices/Floppy35/Apple2cPlusDiskPort.h"
 #include "Machines/Apple2/Apple2cPlus/Apple2cPlusAccelerator.h"
 #include "Machines/Apple2/Common/AppleGamePort.h"
@@ -1335,6 +1337,73 @@ namespace DebuggerTests
             plus.GetRefs().apple2cPlusDiskPort->GetIwm().Access (9, false, 0, 0);
 
             Assert::AreEqual (std::string ("on"), FindRow (Snapshot (*panel), "Drive enabled").value);
+        }
+
+
+        //  A read command puts a ProFile in its sending phase, and the rows
+        //  don't move the transfer on.
+        TEST_METHOD (AProFilesRowsAreItsProtocolState)
+        {
+            ProFileDrive      drive (5, 9728);
+            DiagnosticsGroup  group;
+            Byte              command[] = { 0, 0, 1, 2, 10, 3 };
+            auto              getRow    = [&drive, &group] (const char * label)
+            {
+                group.rows.clear();
+                drive.AddDiagnostics (group);
+
+                return std::ranges::find_if (group.rows, [label] (const DiagnosticsRow & each) { return each.label == label; })->value;
+            };
+
+
+
+            Assert::AreEqual (std::string ("idle"), getRow ("Phase"));
+            Assert::AreEqual (std::string ("$01"),  getRow ("State"));
+
+            drive.StartHandshake();
+            Assert::AreEqual (std::string ("on"),   getRow ("Handshake"));
+            Assert::AreEqual (std::string ("$01"),  getRow ("Data"));
+
+            drive.WriteData (ProFileDrive::kAck);
+            drive.EndHandshake();
+            Assert::AreEqual (std::string ("command"), getRow ("Phase"));
+
+            for (Byte value : command)
+            {
+                drive.WriteData (value);
+            }
+
+            Assert::AreEqual (std::string ("258"), getRow ("Block"));
+
+            drive.StartHandshake();
+            Assert::AreEqual (std::string ("$02"), getRow ("Data"));
+            Assert::AreEqual (std::string ("$02"), getRow ("Data"));
+        }
+
+
+        //  A selected controller is in its command phase, and the byte it
+        //  was sent is its command.
+        TEST_METHOD (ASiderControllersRowsAreItsBusPhase)
+        {
+            XebecS1410        drive (7, 306, 4);
+            DiagnosticsGroup  group;
+            auto              getRow = [&drive, &group] (const char * label)
+            {
+                group.rows.clear();
+                drive.AddDiagnostics (group);
+
+                return std::ranges::find_if (group.rows, [label] (const DiagnosticsRow & each) { return each.label == label; })->value;
+            };
+
+
+
+            Assert::AreEqual (std::string ("idle"), getRow ("Phase"));
+
+            drive.Select    (XebecS1410::kIdBit);
+            drive.WriteByte (XebecS1410::kCmdRead);
+
+            Assert::AreEqual (std::string ("command"), getRow ("Phase"));
+            Assert::AreEqual (std::string ("$08"),     getRow ("Command"));
         }
 
 

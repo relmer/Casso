@@ -40,6 +40,7 @@ bool StorageDiagnostics::HasDevices() const
 
         case Kind::Controllers:
             return !m_refs.lironCards.empty() || !m_refs.apple35Cards.empty() || !m_refs.scsiCards.empty() ||
+                   !m_refs.siderCards.empty() || !m_refs.proFileCards.empty() ||
                    m_refs.apple2cSmartPort != nullptr || m_refs.apple2cPlusDiskPort != nullptr;
 
         case Kind::MemoryExpansion:
@@ -260,7 +261,8 @@ void StorageDiagnostics::AddFloppies35 (DiagnosticsSnapshot & snapshot) const
 //  StorageDiagnostics::AddControllers
 //
 //  The IWM of each 3.5-inch card and of a //c's disk port, the //c Plus's MIG,
-//  and each SCSI card's 5380.
+//  each SCSI card's 5380, each ProFile, and each Sider card and its drives'
+//  controllers.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -304,6 +306,24 @@ void StorageDiagnostics::AddControllers (DiagnosticsSnapshot & snapshot) const
     for (AppleScsiCard * card : m_refs.scsiCards)
     {
         addGroup (std::format ("5380, slot {}", card->GetSlot()), card->GetNcr5380());
+    }
+
+    for (ProFileCard * card : m_refs.proFileCards)
+    {
+        addGroup (std::format ("ProFile, slot {}", card->GetSlot()), card->GetDrive());
+    }
+
+    for (SiderCard * card : m_refs.siderCards)
+    {
+        addGroup (std::format ("Sider, slot {}", card->GetSlot()), *card);
+
+        for (size_t port = 0; port < SiderCard::kPortCount; port++)
+        {
+            if (card->HasDrive (port))
+            {
+                addGroup (std::format ("Sider drive {}, slot {}", port + 1, card->GetSlot()), card->GetDrive (port));
+            }
+        }
     }
 }
 

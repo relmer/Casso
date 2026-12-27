@@ -14,6 +14,7 @@
 
 class MemoryBus;
 struct DeviceConfig;
+struct DiagnosticsGroup;
 
 
 
@@ -118,6 +119,7 @@ public:
     void            AddSecondDrive ();
     SlotRomPage   & GetSlotPage    () { return m_slotPage; }
     Byte            GetStatus      () const;
+    void            AddDiagnostics (DiagnosticsGroup & group) const;
 
     //  A controller in place of a port's drive, for a test.
     void            SetController  (ISasiController & controller, size_t port = 0) { m_controllers[port] = &controller; }

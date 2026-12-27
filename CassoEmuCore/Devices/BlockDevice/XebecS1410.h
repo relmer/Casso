@@ -9,6 +9,7 @@
 
 class StateReader;
 class StateWriter;
+struct DiagnosticsGroup;
 
 
 
@@ -114,6 +115,10 @@ public:
     //  head's cylinder and the disk's writes.
     HRESULT  SaveState (StateWriter & writer) const;
     HRESULT  LoadState (StateReader & reader);
+
+    //  The bus phase and the command, for the debugger's drive controllers
+    //  panel. Nothing is changed by reading them.
+    void  AddDiagnostics (DiagnosticsGroup & group) const;
 
 private:
     struct Parameters
