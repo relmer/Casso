@@ -245,8 +245,10 @@ private:
     //  Puts the tracks written since the last flush on the disk, and writes
     //  the disk to its file.
     HRESULT              PutTracks    (bool isHeld);
-    void                 DropFlushedTracks ();
     bool                 IsFlushHeld  () const { return m_isFlushHeld != nullptr && *m_isFlushHeld; }
+
+    //  Removes the tracks the disk has from m_tracks, so they are read from it.
+    void  DropFlushedTracks();
 
     //  Takes the disk out of the drive after FlushOrSaveBeside.
     HRESULT              RemoveDisk   ();
