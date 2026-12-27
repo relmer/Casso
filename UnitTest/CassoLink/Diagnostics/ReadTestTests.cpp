@@ -267,12 +267,13 @@ public:
 
         AssertSucceeded (test.Run (link, MakeOptions()));
 
-        data                  = test.GetData();
-        data.owners.isKnown   = true;
-        data.owners.files     = { "HELLO", "STARTUP" };
-        data.owners.owners[5] = 1;
-        data.comparedRunId    = "r12";
-        data.comparedLabel    = "Built-in";
+        data                   = test.GetData();
+        data.owners.isKnown    = true;
+        data.owners.files      = { "HELLO", "STARTUP" };
+        data.owners.volumeName = "/DISK";
+        data.owners.owners[5]  = 1;
+        data.comparedRunId     = "r12";
+        data.comparedLabel     = "Built-in";
 
         data.Encode (results);
         AssertSucceeded (ReadTestData::Decode (results, found));
@@ -281,6 +282,7 @@ public:
         Assert::IsTrue (data.failures == found.failures);
         Assert::IsTrue (data.owners.owners == found.owners.owners);
         Assert::IsTrue (data.owners.files  == found.owners.files);
+        Assert::AreEqual<std::string> ("/DISK", found.owners.volumeName);
         Assert::IsTrue (found.owners.isKnown);
         Assert::AreEqual<int> (400, found.angles[4].nibbles);
         Assert::AreEqual<std::string> ("r12",      found.comparedRunId);

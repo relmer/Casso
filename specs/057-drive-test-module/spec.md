@@ -928,7 +928,9 @@ under the same disk.
   Formatting a disk that has an ID MUST write the same ID again. When the ID
   can't be read, a prompt MUST let the user choose "Same disk" or "Different disk".
   The prompt is about the disk the diagnosis requests again, or else the last
-  disk in that drive. Cancel ends the run before anything is written.
+  disk in that drive. There MUST be no prompt about the last disk after a newer
+  read in the drive of a disk with other data. "Different disk" MUST be the default
+  button. Cancel ends the run before anything is written.
 - **FR-050e**: The comparison MUST use writing tests only. A speed result and
   an alignment result MUST NOT change the verdict on a disk.
 - **FR-051**: The surface test MUST run every pattern over several passes with
@@ -1015,9 +1017,15 @@ under the same disk.
   list, or the other side of a disk in the list. The same choice MUST be on a
   saved run's context menu.
 - **FR-070**: A read test's run MUST be saved with a short checksum of each
-  sector that read without a retry. When at least 97 percent of them match an
-  earlier run of a disk, the page MUST suggest that disk. A run MUST NOT be added to a disk
-  from a match alone.
+  sector that read without a retry, and with the disk's volume name. The page MUST
+  suggest a disk when at least 75 percent of the sectors match its latest read and
+  both reads have the same volume name, or at least 97 percent when either read has no
+  volume name. The
+  sectors compared are those outside the boot area that both reads returned
+  and that have data in either one. It MUST NOT suggest a disk with another volume
+  name, from fewer than 64 sectors, or when fewer than half of the disk's
+  sectors read cleanly in both reads. A run MUST NOT be added to a disk from a match
+  alone.
 - **FR-071**: A disk's page MUST have its name, its sides, the latest read test
   picture from each drive, one verdict over all its read tests, its writing
   tests' results, and a Read test button, with a choice of drive when more

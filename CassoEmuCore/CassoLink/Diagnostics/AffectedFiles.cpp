@@ -185,7 +185,8 @@ SectorOwners AffectedFiles::FindOwners (const SectorList & sectors)
     const FileMap  & map = maps[0];
     std::vector<int>  places (map.files.size(), -1);
 
-    found.isKnown = true;
+    found.isKnown    = true;
+    found.volumeName = TextEncoding::WideToUtf8 (map.volumeName);
 
     for (size_t file = 0; file < map.files.size(); file++)
     {

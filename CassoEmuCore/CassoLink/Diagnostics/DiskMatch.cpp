@@ -17,13 +17,20 @@
 DiskMatch DiskMatch::Compare (const ReadTestData & a, const ReadTestData & b)
 {
     DiskMatch  match;
+    bool       hasNames = !a.owners.volumeName.empty() && !b.owners.volumeName.empty();
 
 
+
+    match.hasSameName  = hasNames && a.owners.volumeName == b.owners.volumeName;
+    match.hasOtherName = hasNames && a.owners.volumeName != b.owners.volumeName;
 
     for (size_t at = 0; at < a.checksums.size(); at++)
     {
-        bool  isCompared = a.checksums[at] != 0 && b.checksums[at] != 0;
+        bool  isClean    = a.classes[at] == ReadClass::Good && b.classes[at] == ReadClass::Good;
+        bool  isBoot     = a.owners.owners[at] == SectorOwners::kBoot || b.owners.owners[at] == SectorOwners::kBoot;
+        bool  isCompared = isClean && !isBoot && (a.checksums[at] != 0 || b.checksums[at] != 0);
 
+        match.clean    += isClean    ? 1 : 0;
         match.compared += isCompared ? 1 : 0;
         match.matched  += isCompared && a.checksums[at] == b.checksums[at] ? 1 : 0;
     }
@@ -37,18 +44,17 @@ DiskMatch DiskMatch::Compare (const ReadTestData & a, const ReadTestData & b)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DiskMatch::Find
+//  DiskMatch::FindForDisk
 //
-//  Each disk's newest read that has enough sectors to compare is used, since an
-//  older one may be from before the disk was written again. The disk with the
-//  most matching sectors is the one found.
+//  The disk's newest read that has enough sectors to compare is used, since an
+//  older one may be from before the disk was written again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DiskMatch DiskMatch::Find (const DiagnosticCatalogData & catalog, const DiskDiagnosis::RunsByDrive & runs, const ReadTestData & data, const std::string & skippedRunId)
+DiskMatch DiskMatch::FindForDisk (const std::string & diskId, const DiskDiagnosis::RunsByDrive & runs, const ReadTestData & data, const std::string & skippedRunId)
 {
-    std::map<std::string, std::pair<std::string, DiskMatch>>  newest;
-    DiskMatch                                                 best;
+    std::string  newest;
+    DiskMatch    found;
 
 
 
@@ -56,33 +62,52 @@ DiskMatch DiskMatch::Find (const DiagnosticCatalogData & catalog, const DiskDiag
     {
         for (const DiagnosticRun & run : driveRuns)
         {
+            if (run.diskId != diskId || run.id == skippedRunId || run.timestamp < newest)
+            {
+                continue;
+            }
+
             for (const DiagnosticReport & report : run.reports)
             {
                 ReadTestData  earlier;
-                DiskMatch     match;
-                bool          isRead = report.testId == ReadTestData::kTestId && !run.diskId.empty() && run.id != skippedRunId;
-                HRESULT       hr     = isRead ? ReadTestData::Decode (report.results, earlier) : E_FAIL;
+                HRESULT       hr    = (report.testId == ReadTestData::kTestId) ? ReadTestData::Decode (report.results, earlier) : E_FAIL;
+                DiskMatch     match = SUCCEEDED (hr) ? Compare (data, earlier) : DiskMatch();
 
-                if (FAILED (hr) || run.timestamp < newest[run.diskId].first)
+                if (match.IsComparable())
                 {
-                    continue;
-                }
-
-                match = Compare (data, earlier);
-
-                if (match.compared >= kMinCompared)
-                {
-                    newest[run.diskId] = { run.timestamp, match };
+                    newest = run.timestamp;
+                    found  = match;
                 }
             }
         }
     }
 
+    return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskMatch::Find
+//
+//  The disk with the most matching sectors.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiskMatch DiskMatch::Find (const DiagnosticCatalogData & catalog, const DiskDiagnosis::RunsByDrive & runs, const ReadTestData & data, const std::string & skippedRunId)
+{
+    DiskMatch  best;
+
+
+
     for (const TestDisk & disk : catalog.disks)
     {
-        const DiskMatch  & match = newest[disk.id].second;
+        DiskMatch  match = FindForDisk (disk.id, runs, data, skippedRunId);
 
-        if (match.compared > 0 && match.matched * 100 >= match.compared * kMinPercent && match.matched > best.matched)
+        if (match.IsSameData() && match.matched > best.matched)
         {
             best        = match;
             best.diskId = disk.id;
@@ -90,4 +115,23 @@ DiskMatch DiskMatch::Find (const DiagnosticCatalogData & catalog, const DiskDiag
     }
 
     return best;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskMatch::IsAnotherDisk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskMatch::IsAnotherDisk (const std::string & diskId, const DiskDiagnosis::RunsByDrive & runs, const ReadTestData & data)
+{
+    DiskMatch  match = FindForDisk (diskId, runs, data, "");
+
+
+
+    return match.IsComparable() && !match.IsSameData();
 }

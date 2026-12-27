@@ -16,7 +16,8 @@ enum class ReadClass : Byte;
 //
 //  What each physical sector of a disk is for: a file, by its place in
 //  `files`, or one of the other uses below. isKnown is clear for a disk whose
-//  catalog can't be read, and every sector's owner is then Unknown.
+//  catalog can't be read, and every sector's owner is then Unknown. Encode
+//  doesn't write the volume name.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -35,6 +36,7 @@ struct SectorOwners
 
     std::array<Word, kSectorCount>  owners;
     std::vector<std::string>        files;
+    std::string                     volumeName;
     bool                            isKnown = false;
 
     //  Encode adds the owners to the end of `ioBytes`, and Decode reads them

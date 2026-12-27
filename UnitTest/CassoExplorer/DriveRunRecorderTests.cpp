@@ -2,6 +2,7 @@
 
 #include "../EhmTestHelper.h"
 #include "DriveTestPagesFixture.h"
+#include "CassoLink/Diagnostics/ReadTestData.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -42,6 +43,45 @@ public:
         AssertSucceeded (fixture.store.ListRuns (fixture.driveId, saved, unreadable));
 
         fixture.runs[fixture.driveId] = saved;
+    }
+
+
+    static ReadTestData  MakeRead (Word seed)
+    {
+        constexpr size_t  kUsedSectors = 200;
+        ReadTestData      data;
+
+
+
+        data.status = DiagnosticStatus::Complete;
+        data.classes.fill (ReadClass::Good);
+
+        for (size_t at = 0; at < kUsedSectors; at++)
+        {
+            data.checksums[at] = (Word) (seed + at);
+        }
+
+        return data;
+    }
+
+
+    static DiagnosticRun  MakeReadRun (const std::string & diskId, const std::string & timestamp, const ReadTestData & data)
+    {
+        DiagnosticRun     run;
+        DiagnosticReport  report;
+
+
+
+        report.testId = ReadTestData::kTestId;
+        report.status = DiagnosticStatus::Complete;
+        data.Encode (report.results);
+
+        run.id        = timestamp;
+        run.timestamp = timestamp;
+        run.diskId    = diskId;
+        run.reports.push_back (report);
+
+        return run;
     }
 
 
@@ -99,6 +139,29 @@ public:
 
         Assert::IsTrue (fixture.recorder.FindLastDisk (DriveTestPagesFixture::kLink, 1, fixture.runs).id.empty(), L"another drive");
         Assert::IsTrue (fixture.recorder.FindLastDisk ("Other", DriveRunFixtures::kSecondDrive, fixture.runs).id.empty(), L"another link");
+    }
+
+
+    //  A read of a disk with no ID, after a read of disk A.
+    TEST_METHOD (LastDisk_IsNone_AfterAReadOfAnotherDisk)
+    {
+        DriveTestPagesFixture  fixture;
+        ReadTestData           diskA = MakeRead (1000);
+        ReadTestData           other = MakeRead (5000);
+
+
+
+        Record (fixture, kDiskA, "2026-12-12T10:00:00Z");
+
+        fixture.runs[fixture.driveId].push_back (MakeReadRun (kDiskA, "2026-12-12T11:00:00Z", diskA));
+        fixture.runs[fixture.driveId].push_back (MakeReadRun ("",     "2026-12-12T12:00:00Z", diskA));
+        Assert::AreEqual (std::string (kDiskA), fixture.recorder.FindLastDisk (DriveTestPagesFixture::kLink, DriveRunFixtures::kSecondDrive, fixture.runs).id, L"the same data");
+
+        fixture.runs[fixture.driveId].push_back (MakeReadRun ("", "2026-12-12T13:00:00Z", other));
+        Assert::IsTrue (fixture.recorder.FindLastDisk (DriveTestPagesFixture::kLink, DriveRunFixtures::kSecondDrive, fixture.runs).id.empty(), L"other data");
+
+        fixture.runs[fixture.driveId].push_back (MakeReadRun (kDiskA, "2026-12-12T14:00:00Z", diskA));
+        Assert::AreEqual (std::string (kDiskA), fixture.recorder.FindLastDisk (DriveTestPagesFixture::kLink, DriveRunFixtures::kSecondDrive, fixture.runs).id, L"disk A again");
     }
 
 

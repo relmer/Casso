@@ -116,6 +116,8 @@ void ReadTestData::Encode (std::vector<Byte> & outResults) const
         outResults.push_back ((Byte) checksum);
         outResults.push_back ((Byte) (checksum >> 8));
     }
+
+    SectorOwners::AppendText (owners.volumeName, outResults);
 }
 
 
@@ -181,6 +183,14 @@ HRESULT ReadTestData::Decode (std::span<const Byte> results, ReadTestData & outD
     for (size_t index = 0; index < kSectorCount && hasChecksums; index++)
     {
         data.checksums[index] = (Word) (results[at + index * 2] | (results[at + index * 2 + 1] << 8));
+    }
+
+    at += hasChecksums ? kChecksumsSize : 0;
+
+    if (results.size() > at)
+    {
+        hasTexts = SectorOwners::TryReadText (results, at, data.owners.volumeName);
+        CBREx (hasTexts, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
     }
 
     outData = std::move (data);

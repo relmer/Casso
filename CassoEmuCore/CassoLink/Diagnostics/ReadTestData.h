@@ -67,8 +67,9 @@ struct ReadCounts
 //  The results area of a saved run is the 8-byte header of every diagnostic,
 //  then the classes, the failed reads, the angles, and then the files as
 //  SectorOwners::Encode writes them, the compared run's id and drive label, and
-//  the checksums. A run saved without checksums ends before them. The first
-//  track has no angle, and the sector spacing is in its place.
+//  the checksums and the volume name. A run saved without checksums or a volume
+//  name ends before them. The first track has no angle, and the sector spacing
+//  is in its place.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

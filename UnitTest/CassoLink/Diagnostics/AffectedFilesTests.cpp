@@ -83,7 +83,7 @@ public:
 
 
     //  An error in the disk's file, in free space, and in the catalog.
-    static void  AssertEachPlace (const std::vector<Byte> & image, const std::string & name)
+    static void  AssertEachPlace (const std::vector<Byte> & image, const std::string & name, const std::string & volumeName)
     {
         SectorOwners               owners  = AffectedFiles::FindOwners (GetSectors (image));
         AffectedFiles::ClassList   classes = {};
@@ -95,6 +95,7 @@ public:
         Assert::IsTrue (owners.isKnown);
         Assert::AreEqual<size_t> (1, owners.files.size());
         Assert::AreEqual (name, owners.files[0]);
+        Assert::AreEqual (volumeName, owners.volumeName);
 
         inFile = FindOwner (owners, 0);
 
@@ -122,13 +123,13 @@ public:
 
     TEST_METHOD (ProDosDisk_EachPlace)
     {
-        AssertEachPlace (MakeProDos(), "NOTES");
+        AssertEachPlace (MakeProDos(), "NOTES", "/TEST");
     }
 
 
     TEST_METHOD (Dos33Disk_EachPlace)
     {
-        AssertEachPlace (MakeDos33(), "HELLO");
+        AssertEachPlace (MakeDos33(), "HELLO", "DOS 3.3 volume 254");
     }
 
 

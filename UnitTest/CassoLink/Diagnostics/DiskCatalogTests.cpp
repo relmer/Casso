@@ -167,7 +167,8 @@ public:
         Assert::IsTrue (loaded.checksums == data.checksums);
         Assert::IsTrue (loaded.HasChecksums());
 
-        area.resize (area.size() - ReadTestData::kSectorCount * 2);
+        //  The checksums, and the length of the empty volume name after them.
+        area.resize (area.size() - ReadTestData::kSectorCount * 2 - 1);
         AssertSucceeded (ReadTestData::Decode (area, loaded), L"a run saved without checksums");
         Assert::IsFalse (loaded.HasChecksums());
 
@@ -190,6 +191,8 @@ public:
         AssertSucceeded (store.AddDiskByName (kA, "One", DiskSide::A));
         AssertSucceeded (store.AddDiskByName (kB, "Two", DiskSide::A));
 
+        data.owners.volumeName = "/TWO";
+
         runs["d1"] = { MakeRun ("d1", kA, "2026-12-12T10:00:00Z", MakeData (200, 5000)), MakeRun ("d1", kB, "2026-12-12T11:00:00Z", data), MakeRun ("d1", "", "2026-12-12T12:00:00Z", data) };
 
         for (size_t at = 0; at < 4; at++)
@@ -202,16 +205,131 @@ public:
         Assert::AreEqual (196, match.matched);
         Assert::AreEqual (200, match.compared);
 
-        //  Two disks with the same system files, as read on a //c.
-        for (size_t at = 0; at < 20; at++)
+        //  A disk in use, with a quarter of its sectors written again.
+        for (size_t at = 0; at < 50; at++)
         {
             data.checksums[at] = 9;
         }
 
-        Assert::IsFalse (DiskMatch::Find (store.GetCatalog(), runs, data, "2026-12-12T12:00:00Z").IsFound(), L"nine sectors of ten match");
+        Assert::AreEqual (std::string (kB), DiskMatch::Find (store.GetCatalog(), runs, data, "2026-12-12T12:00:00Z").diskId, L"three quarters match");
+
+        data.checksums[50] = 9;
+        Assert::IsFalse (DiskMatch::Find (store.GetCatalog(), runs, data, "2026-12-12T12:00:00Z").IsFound(), L"fewer than three quarters match");
 
         runs["d1"].push_back (MakeRun ("d1", kB, "2026-12-12T13:00:00Z", MakeData (200, 7000)));
         Assert::IsFalse (DiskMatch::Find (store.GetCatalog(), runs, data, "").IsFound(), L"the newest read of the disk has other data");
         Assert::IsFalse (DiskMatch::Find (store.GetCatalog(), runs, MakeData (DiskMatch::kMinCompared - 1, 7000), "").IsFound(), L"too few sectors to compare");
+    }
+
+
+    //  A sector that is empty on one disk and has data on the other counts
+    //  against a match.
+    TEST_METHOD (Match_IsNotAFullDiskWithTheSameSystemFiles)
+    {
+        InMemoryFileSystem          fs;
+        DiagnosticStore             store (fs, kRoot);
+        DiskDiagnosis::RunsByDrive  runs;
+        ReadTestData                weak = MakeData (200, 1000);
+
+
+
+        AssertSucceeded (store.AddDiskByName (kA, "Full", DiskSide::A));
+
+        runs["d1"] = { MakeRun ("d1", kA, "2026-12-12T10:00:00Z", MakeData (200, 1000)) };
+
+        Assert::IsFalse (DiskMatch::Find (store.GetCatalog(), runs, MakeData (120, 1000), "").IsFound(), L"every sector in use on both disks matches");
+
+        for (size_t at = 0; at < 100; at++)
+        {
+            weak.classes[at]   = ReadClass::Unreadable;
+            weak.checksums[at] = 0;
+        }
+
+        Assert::AreEqual (std::string (kA), DiskMatch::Find (store.GetCatalog(), runs, weak, "").diskId, L"a sector that didn't read isn't compared");
+
+        for (size_t at = 200; at < 400; at++)
+        {
+            weak.classes[at] = ReadClass::NotRead;
+        }
+
+        Assert::IsFalse (DiskMatch::Find (store.GetCatalog(), runs, weak, "").IsFound(), L"a read that was stopped before half of the disk");
+    }
+
+
+    TEST_METHOD (Match_IsNotADiskWithAnotherVolumeName)
+    {
+        InMemoryFileSystem          fs;
+        DiagnosticStore             store (fs, kRoot);
+        DiskDiagnosis::RunsByDrive  runs;
+        ReadTestData                data = MakeData (120, 1000);
+
+
+
+        AssertSucceeded (store.AddDiskByName (kA, "One", DiskSide::A));
+
+        data.owners.volumeName = "/ONE";
+        runs["d1"]             = { MakeRun ("d1", kA, "2026-12-12T10:00:00Z", data) };
+        Assert::IsTrue  (DiskMatch::Find (store.GetCatalog(), runs, data, "").IsFound(), L"the same name");
+        Assert::IsFalse (DiskMatch::IsAnotherDisk (kA, runs, data));
+
+        data.owners.volumeName = "/TWO";
+        Assert::IsFalse (DiskMatch::Find (store.GetCatalog(), runs, data, "").IsFound(), L"another name");
+        Assert::IsTrue  (DiskMatch::IsAnotherDisk (kA, runs, data));
+
+        data.owners.volumeName.clear();
+        Assert::IsTrue  (DiskMatch::Find (store.GetCatalog(), runs, data, "").IsFound(), L"no name, and every sector matches");
+
+        //  Two disks with the same system files and no name to compare, as read
+        //  on a //c.
+        for (size_t at = 0; at < 27; at++)
+        {
+            data.checksums[at] = 9;
+        }
+
+        Assert::IsFalse (DiskMatch::Find (store.GetCatalog(), runs, data, "").IsFound(), L"no name, and 78 percent match");
+        Assert::IsTrue  (DiskMatch::IsAnotherDisk (kA, runs, MakeData (120, 9000)), L"other data");
+        Assert::IsFalse (DiskMatch::IsAnotherDisk (kB, runs, data), L"a disk with no read to compare");
+    }
+
+
+    //  Two new DOS 3.3 disks: the same DOS, volume number, and nothing else.
+    TEST_METHOD (Match_DoesNotCompareTheBootArea)
+    {
+        InMemoryFileSystem          fs;
+        DiagnosticStore             store (fs, kRoot);
+        DiskDiagnosis::RunsByDrive  runs;
+        ReadTestData                data = MakeData (120, 1000);
+
+
+
+        AssertSucceeded (store.AddDiskByName (kA, "One", DiskSide::A));
+
+        data.owners.volumeName = "DOS 3.3 volume 254";
+        runs["d1"]             = { MakeRun ("d1", kA, "2026-12-12T10:00:00Z", data) };
+        Assert::IsTrue (DiskMatch::Find (store.GetCatalog(), runs, data, "").IsFound(), L"files");
+
+        std::fill_n (data.owners.owners.begin(), 100, SectorOwners::kBoot);
+        Assert::IsFalse (DiskMatch::Find (store.GetCatalog(), runs, data, "").IsFound(), L"the boot area");
+    }
+
+
+    TEST_METHOD (VolumeName_IsSaved_AndARunWithoutOneLoads)
+    {
+        ReadTestData       data = MakeData (10, 1000);
+        ReadTestData       loaded;
+        std::vector<Byte>  saved;
+
+
+
+        data.owners.volumeName = "/ONE";
+        data.Encode (saved);
+
+        AssertSucceeded (ReadTestData::Decode (saved, loaded));
+        Assert::AreEqual (std::string ("/ONE"), loaded.owners.volumeName);
+
+        saved.resize (saved.size() - 5);
+        AssertSucceeded (ReadTestData::Decode (saved, loaded));
+        Assert::IsTrue (loaded.owners.volumeName.empty(), L"a run from before the name was saved");
+        Assert::IsTrue (loaded.checksums == data.checksums);
     }
 };

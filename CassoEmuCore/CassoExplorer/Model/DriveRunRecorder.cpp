@@ -5,6 +5,8 @@
 #include "CassoExplorer/Model/DriveTestConnections.h"
 #include "CassoLink/Diagnostics/DiagnosticStore.h"
 #include "CassoLink/Diagnostics/DiskDiagnosisText.h"
+#include "CassoLink/Diagnostics/DiskMatch.h"
+#include "CassoLink/Diagnostics/ReadTestData.h"
 
 
 
@@ -174,10 +176,49 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveRunRecorder::HasNewerReadOfAnother
+//
+//  Whether a read test in the drive after `timestamp`, on a disk with no name,
+//  returned other data than the disk has.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveRunRecorder::HasNewerReadOfAnother (const std::string & diskId, const std::string & timestamp, const std::vector<DiagnosticRun> & driveRuns, const DriveRunsByDrive & runs)
+{
+    bool  isAnother = false;
+
+
+
+    for (const DiagnosticRun & run : driveRuns)
+    {
+        if (!run.diskId.empty() || run.timestamp <= timestamp)
+        {
+            continue;
+        }
+
+        for (const DiagnosticReport & report : run.reports)
+        {
+            ReadTestData  data;
+            HRESULT       hr = (report.testId == ReadTestData::kTestId) ? ReadTestData::Decode (report.results, data) : E_FAIL;
+
+            isAnother = isAnother || (SUCCEEDED (hr) && DiskMatch::IsAnotherDisk (diskId, runs, data));
+        }
+    }
+
+    return isAnother;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveRunRecorder::FindLastDisk
 //
 //  The disk that a diagnosis requests again in the drive comes before the
-//  newest run's, since it is the one the user was requested to insert.
+//  newest run's, since it is the one the user was requested to insert. With a
+//  newer read of another disk in the drive, there is no last disk.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -205,6 +246,11 @@ KnownDisk DriveRunRecorder::FindLastDisk (const std::string & link, int driveNum
                 disk   = known;
             }
         }
+    }
+
+    if (disk != nullptr && HasNewerReadOfAnother (disk->id, newest, found->second, runs))
+    {
+        disk = nullptr;
     }
 
     known = m_store.FindDisk (requested);

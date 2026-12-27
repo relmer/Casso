@@ -256,10 +256,10 @@ public:
     static constexpr double  kTargetLowRpm  = 299.5;
     static constexpr double  kTargetHighRpm = 300.5;
 
-    //  The usual lengths of the steps, for the time left.
+    //  The usual lengths of the steps on a //c, for the time left.
     static constexpr int64_t  kUsualCheckMs   = 5'000;
     static constexpr int64_t  kUsualStepperMs = 546'000;
-    static constexpr int64_t  kUsualPassMs    = 110'000;
+    static constexpr int64_t  kUsualPassMs    = 165'000;
 
     //  The test ids of the sections that are not a test's results.
     static constexpr Byte    kCheckTestId   = 4;
