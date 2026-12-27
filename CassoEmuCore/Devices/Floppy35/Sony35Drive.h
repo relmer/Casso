@@ -204,6 +204,7 @@ public:
     HRESULT   LeaveNewerFile     (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool & outIsMoved) override;
     HRESULT   ReturnToBranchFile (IDiskFileIo & fileIo, const std::string & path, const WriteProtectInfo & hostProtect, bool & outIsMoved) override;
     bool      IsOlderThanFile    () const override { return HasDisk() && m_disk->IsInMemory() && m_mediaId == m_unsavedId && m_reason == ImageMoveReason::FileNewer; }
+    bool      HasLaterWrites     () const override { return IsOlderThanFile() && m_hasLater && m_dirty.empty(); }
     HRESULT   SaveBesideFile     (IDiskFileIo & fileIo, std::string & outNewPath) override;
     HRESULT   SaveToFile         (IDiskFileIo & fileIo, const std::string & path, std::wstring & outError) override;
     bool      HasChangedOnHost   () override       { return HasDisk() && !m_disk->IsInMemory() && m_disk->HasChangedOnHost(); }
@@ -321,6 +322,7 @@ private:
     std::map<uint64_t, bool>                    m_keptIds;                     // the disks a temporary machine has only in memory, and whether the guest wrote to each
     uint64_t                                    m_unsavedId    = kNoMediaId;   // the disk in memory whose contents can be in no file
     bool                                        m_hasNewWrites = false;        // whether the guest wrote to that disk since it was on a file
+    bool                                        m_hasLater     = false;        // while IsOlderThanFile, whether the guest wrote to the disk since it became older or since the last attempt to save it
     ImageMoveReason                             m_reason       = ImageMoveReason::FileChanged;   // why that disk is in memory
     std::shared_ptr<HostFileVersions>           m_fileVersions = std::make_shared<HostFileVersions>();
     IDiskFileIo                               * m_fileIo       = nullptr;  // of the last disk on a file

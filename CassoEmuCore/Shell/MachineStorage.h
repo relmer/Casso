@@ -277,6 +277,10 @@ public:
     //  3.5-inch disk's pending changes to its file, since a replay that fails can't make them again.
     void     FlushBeforeHistory        ();
 
+    //  A disk that is in memory because its file is newer, saved to a new file
+    //  beside it, which the drive is then on, and reported.
+    HRESULT  SaveOlderDisk             (ISavedImageDrive & drive, bool isHardDisk, int slot, int index);
+
     //  For a machine that isn't at live and won't be moved there: no disk's
     //  file is written with contents from before the file's. A hard disk or
     //  3.5-inch disk that differs from its file goes to memory, and a 5.25-inch

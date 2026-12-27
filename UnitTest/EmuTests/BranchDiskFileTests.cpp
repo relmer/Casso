@@ -2,6 +2,8 @@
 
 #include "EmuTests/DeferredDiskIoQueue.h"
 #include "EmuTests/RewoundShellRig.h"
+#include "Shell/ImageChangeMonitor.h"
+#include "Shell/SavedImageLoader.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 using namespace RewoundShellRig;
@@ -58,6 +60,43 @@ public:
     TEST_METHOD (UnsavedHardDiskWritesAreThereAfterASwitchBack) { CheckUnsavedWrites (Drive::HardDisk); }
     TEST_METHOD (Unsaved35InchWritesAreThereAfterASwitchBack)  { CheckUnsavedWrites (Drive::Floppy35);  }
     TEST_METHOD (UnsavedWozWritesAreThereAfterASwitchBack)     { CheckUnsavedWrites (Drive::Woz35);     }
+
+
+    //  With no rewind or exit after the write. DiskFlusher makes a 5.25-inch
+    //  disk's new file.
+    TEST_METHOD (AWriteAfterAForkPutsAHardDiskInANewFile) { CheckWriteAfterFork (Drive::HardDisk); }
+    TEST_METHOD (AWriteAfterAForkPutsA35InchDiskInANewFile) { CheckWriteAfterFork (Drive::Floppy35); }
+    TEST_METHOD (AWriteAfterAForkPutsAWozDiskInANewFile)  { CheckWriteAfterFork (Drive::Woz35);    }
+
+    TEST_METHOD (AWriteAfterASwitchPutsAHardDiskInANewFile) { CheckWriteAfterSwitch (Drive::HardDisk); }
+    TEST_METHOD (AWriteAfterASwitchPutsA35InchDiskInANewFile) { CheckWriteAfterSwitch (Drive::Floppy35); }
+    TEST_METHOD (AWriteAfterASwitchPutsAWozDiskInANewFile)  { CheckWriteAfterSwitch (Drive::Woz35);    }
+
+    TEST_METHOD (AFailedSaveOfAHardDiskIsTriedAfterTheNextWrite) { CheckFailedNewFile (Drive::HardDisk); }
+    TEST_METHOD (AFailedSaveOfA35InchDiskIsTriedAfterTheNextWrite) { CheckFailedNewFile (Drive::Floppy35); }
+    TEST_METHOD (AFailedSaveOfAWozDiskIsTriedAfterTheNextWrite)  { CheckFailedNewFile (Drive::Woz35);    }
+
+
+    //  The drive's motor is on, and the guest is in a write.
+    TEST_METHOD (A35InchDiskInUseIsSavedAfterItsMotorStops)
+    {
+        Rig                 rig     (Drive::Floppy35);
+        ImageChangeMonitor  monitor (rig.GetStorage());
+        std::string         first   = rig.GetPath (0);
+
+
+
+        ForkAfterSave (rig);
+        rig.Write     (kLaterMark);
+        rig.Write     (kThirdMark, false);
+        monitor.Check (kFirstCheckMs);
+        Assert::AreEqual (first, rig.GetDrivePath());
+
+        rig.Flush();
+        monitor.Check    (kFirstCheckMs + ImageChangeMonitor::kPollMs);
+        Assert::AreNotEqual (first, rig.GetDrivePath());
+        Assert::AreEqual    (kThirdMark, rig.ReadFile (rig.GetDrivePath()));
+    }
 
 
     //  On the second branch, the first branch's file is in drive 2.
@@ -135,6 +174,8 @@ private:
     static constexpr Byte  kThirdMark   = 0x35;
     static constexpr Byte  kOutsideMark = 0x57;
 
+    static constexpr int64_t  kFirstCheckMs = 1000;
+
 
 
     //  The machine is on the second branch, whose file is returned.
@@ -155,6 +196,136 @@ private:
         rig.Run();
 
         return rig.GetDrivePath();
+    }
+
+
+    //  The first branch's file has a save, and the second branch's disk is from
+    //  before it.
+    static void ForkAfterSave (Rig & rig)
+    {
+        uint64_t  fork = 0;
+
+
+
+        rig.Run();
+        fork = rig.GetPosition();
+        rig.Run();
+        Save (rig, kWrittenMark);
+        rig.Run();
+
+        ForkAt (rig, fork);
+        rig.Run();
+        Assert::IsTrue (rig.GetImageDrive().IsOlderThanFile());
+    }
+
+
+    //  The disk is in memory until the guest writes to it, and the next check of
+    //  the files puts it in a new one. The history goes back over the save.
+    static void CheckNewFileAfterWrite (Rig & rig, const std::string & file, Byte fileMark)
+    {
+        ImageChangeMonitor          monitor (rig.GetStorage());
+        std::vector<RestoredImage>  images;
+        uint64_t                    before  = 0;
+        uint64_t                    after   = 0;
+
+
+
+        rig.GetStorage().SetImageListener ([&images] (const RestoredImage & image) { images.push_back (image); });
+
+        monitor.Check    (kFirstCheckMs);
+        Assert::IsTrue   (rig.GetImageDrive().IsInMemory(), L"with no write, there is no new file");
+        Assert::AreEqual ((size_t) 0, images.size());
+
+        before = rig.GetPosition();
+        rig.Run();
+        rig.Write (kThirdMark);
+        monitor.Check (kFirstCheckMs + ImageChangeMonitor::kPollMs);
+
+        Assert::IsFalse     (rig.GetImageDrive().IsInMemory());
+        Assert::AreNotEqual (file, rig.GetDrivePath());
+        Assert::AreEqual    (fileMark,   rig.ReadFile (file));
+        Assert::AreEqual    (kThirdMark, rig.ReadFile (rig.GetDrivePath()));
+        Assert::AreEqual    ((size_t) 1, images.size());
+        Assert::IsTrue      (images.front().file == RestoredImageFile::FileNewer);
+        Assert::AreEqual    (file,               images.front().path);
+        Assert::AreEqual    (rig.GetDrivePath(), images.front().newPath);
+
+        rig.Run();
+        after = rig.GetPosition();
+        rig.Run();
+
+        rig.Seek (before);
+        Assert::AreEqual (kFirstMark, rig.ReadDisk());
+        rig.Seek (after);
+        Assert::AreEqual (kThirdMark, rig.ReadDisk());
+        rig.GetHistory().RunCommand (ReverseCommand::GoLive, 0);
+
+        rig.Write (kLaterMark);
+        monitor.Check    (kFirstCheckMs + 2 * ImageChangeMonitor::kPollMs);
+        Assert::AreEqual (images.front().newPath, rig.GetDrivePath(), L"the next write goes to the same file");
+        Assert::AreEqual (kLaterMark, rig.ReadFile (rig.GetDrivePath()));
+        Assert::AreEqual ((size_t) 1, images.size());
+    }
+
+
+    static void CheckWriteAfterFork (Drive kind)
+    {
+        Rig  rig (kind);
+
+
+
+        ForkAfterSave          (rig);
+        CheckNewFileAfterWrite (rig, rig.GetPath (0), kWrittenMark);
+    }
+
+
+    //  The first branch has no save, and its file has the second branch's.
+    static void CheckWriteAfterSwitch (Drive kind)
+    {
+        Rig       rig  (kind);
+        uint64_t  fork = 0;
+
+
+
+        rig.Run();
+        fork = rig.GetPosition();
+        rig.Run();
+
+        ForkAt (rig, fork);
+        Save   (rig, kLaterMark);
+        rig.Run();
+
+        SwitchBranch (rig);
+        rig.Run();
+        CheckNewFileAfterWrite (rig, rig.GetPath (0), kLaterMark);
+    }
+
+
+    static void CheckFailedNewFile (Drive kind)
+    {
+        Rig                 rig     (kind);
+        ImageChangeMonitor  monitor (rig.GetStorage());
+        int64_t             nowMs   = kFirstCheckMs;
+
+
+
+        ForkAfterSave (rig);
+
+        rig.Write        (kLaterMark);
+        rig.io.isFull = true;
+        monitor.Check    (nowMs);
+        Assert::IsTrue   (rig.GetImageDrive().IsInMemory());
+        Assert::AreEqual (kLaterMark, rig.ReadDisk());
+
+        rig.io.isFull = false;
+        monitor.Check    (nowMs += ImageChangeMonitor::kPollMs);
+        Assert::IsTrue   (rig.GetImageDrive().IsInMemory(), L"no other attempt with no write");
+
+        rig.Write        (kThirdMark);
+        monitor.Check    (nowMs += ImageChangeMonitor::kPollMs);
+        Assert::IsFalse  (rig.GetImageDrive().IsInMemory());
+        Assert::AreEqual (kThirdMark,   rig.ReadFile (rig.GetDrivePath()));
+        Assert::AreEqual (kWrittenMark, rig.ReadFile (rig.GetPath (0)));
     }
 
 

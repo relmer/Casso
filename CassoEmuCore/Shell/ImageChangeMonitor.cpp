@@ -28,8 +28,9 @@ void ImageChangeMonitor::Check (int64_t nowMs)
 
     m_storage.VisitImageDrives ([this, nowMs] (ISavedImageDrive & drive, bool isHardDisk, int slot, int index)
     {
-        CheckDrive (drive, isHardDisk, slot, index, nowMs);
-        CheckFlush (drive, isHardDisk, slot, index);
+        CheckDrive     (drive, isHardDisk, slot, index, nowMs);
+        CheckFlush     (drive, isHardDisk, slot, index);
+        CheckOlderDisk (drive, isHardDisk, slot, index);
     });
 }
 
@@ -176,6 +177,40 @@ void ImageChangeMonitor::CheckFlush (ISavedImageDrive & drive, bool isHardDisk, 
     image.found      = ChangeFound::WhileRunning;
 
     m_storage.ReportImage (image);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ImageChangeMonitor::CheckOlderDisk
+//
+//  After a save that fails, the infobar about the disk in memory is up, and the
+//  guest's next write is followed by another attempt. A 3.5-inch disk's save
+//  changes the drive's state, so history takes a boundary keyframe after it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ImageChangeMonitor::CheckOlderDisk (ISavedImageDrive & drive, bool isHardDisk, int slot, int index)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    if (!drive.HasImage() || !drive.HasLaterWrites())
+    {
+        return;
+    }
+
+    hr = m_storage.SaveOlderDisk (drive, isHardDisk, slot, index);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    if (!isHardDisk)
+    {
+        m_storage.NotifyImageChanged();
+    }
 }
 
 

@@ -248,6 +248,7 @@ public:
     HRESULT              LeaveNewerFile     (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool & outIsMoved) override;
     HRESULT              ReturnToBranchFile (IDiskFileIo & fileIo, const std::string & path, const WriteProtectInfo & hostProtect, bool & outIsMoved) override;
     bool                 IsOlderThanFile    () const override { return m_isUnsaved && m_reason == ImageMoveReason::FileNewer; }
+    bool                 HasLaterWrites     () const override { return IsOlderThanFile() && m_hasLaterWrites; }
     HRESULT              SaveBesideFile     (IDiskFileIo & fileIo, std::string & outNewPath) override;
     HRESULT              FlushOrSaveBeside  (IDiskFileIo & fileIo, ImageFlush flush, std::string & outNewPath, ImageMoveReason & outReason) override;
     HRESULT              MoveToMemory       (IDiskFileIo & fileIo) override;
@@ -419,6 +420,7 @@ private:
         bool                                isInMemory   = false;
         bool                                isUnsaved    = false;
         bool                                hasNewWrites = false;
+        bool                                hasLater     = false;
         bool                                isEarlier    = false;
         ImageMoveReason                     reason       = ImageMoveReason::FileChanged;
         IBlockSource::WrittenBlocks         written;   // until CommitRetain, for UndoRetain
@@ -459,6 +461,10 @@ private:
     //  was on a file.
     bool                              m_isUnsaved      = false;
     bool                              m_hasNewWrites   = false;
+
+    //  While IsOlderThanFile, whether the guest wrote to the media since it
+    //  was moved to memory or since the last attempt to save it to a new file.
+    bool                              m_hasLaterWrites = false;
 
     //  A keyframe loaded the media's blocks, and the machine hasn't been live
     //  since. Its file can have newer ones.

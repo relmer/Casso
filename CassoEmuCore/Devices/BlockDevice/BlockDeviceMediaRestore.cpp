@@ -126,6 +126,7 @@ void BlockDeviceMedia::Swap (BlockDeviceMedia & other)
     std::swap (m_isInMemoryCopy, other.m_isInMemoryCopy);
     std::swap (m_isUnsaved,      other.m_isUnsaved);
     std::swap (m_hasNewWrites,   other.m_hasNewWrites);
+    std::swap (m_hasLaterWrites, other.m_hasLaterWrites);
     std::swap (m_isEarlier,      other.m_isEarlier);
     std::swap (m_reason,         other.m_reason);
     std::swap (m_history,        other.m_history);
@@ -322,6 +323,7 @@ HRESULT BlockDeviceMedia::ReturnSavedToFile (IDiskFileIo & fileIo, const WritePr
 
     m_isUnsaved         = true;
     m_hasNewWrites      = hasUnflushedWrites;
+    m_hasLaterWrites    = false;
     protect.userSetting = m_protect.userSetting;
 
     hr = BlockImageFile::Open (fileIo, m_path, file, error);
@@ -659,6 +661,8 @@ HRESULT BlockDeviceMedia::FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush fl
     }
     else if (FAILED (hr) || IsFlushedToNewFile (flush))
     {
+        m_hasLaterWrites = false;
+
         hr = SaveBesideFile (fileIo, outNewPath);
     }
 

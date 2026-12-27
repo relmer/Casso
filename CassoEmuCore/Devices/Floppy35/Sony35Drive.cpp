@@ -671,6 +671,7 @@ HRESULT Sony35Drive::PutTracks (bool isHeld)
 
 
     m_hasNewWrites = m_hasNewWrites || (!m_dirty.empty() && m_mediaId == m_unsavedId);
+    m_hasLater     = m_hasLater     || (!m_dirty.empty() && IsOlderThanFile());
 
     if (!m_dirty.empty() && m_keptIds.contains (m_mediaId))
     {
@@ -730,6 +731,7 @@ void Sony35Drive::SetUnsaved (bool hasNewWrites, ImageMoveReason reason)
 {
     m_unsavedId    = m_mediaId;
     m_hasNewWrites = hasNewWrites;
+    m_hasLater     = false;
     m_reason       = reason;
 }
 
@@ -747,6 +749,7 @@ void Sony35Drive::ClearUnsaved()
 {
     m_unsavedId    = kNoMediaId;
     m_hasNewWrites = false;
+    m_hasLater     = false;
 }
 
 

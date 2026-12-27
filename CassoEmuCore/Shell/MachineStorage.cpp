@@ -1776,8 +1776,9 @@ void MachineStorage::StopImageHistory()
 //  5.25-inch disks. A disk that is only in memory on a temporary machine, and
 //  that the guest hasn't written to, isn't unsaved: the state file has it.
 //
-//  A disk that is in memory since a fork goes to a new file here, so the branch
-//  has a file of its latest version.
+//  A disk in memory since a fork that the guest hasn't written to goes to a new
+//  file here, so the branch has a file of its latest version.
+//  ImageChangeMonitor saves one that the guest wrote to.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1787,25 +1788,17 @@ void MachineStorage::FlushBeforeHistory()
 
     VisitImageDrives ([this] (ISavedImageDrive & drive, bool isHardDisk, int slot, int index)
     {
-        HRESULT          hrDisk = S_OK;
-        std::string      path   = drive.GetImagePath();
-        std::string      newPath;
-        ImageMoveReason  reason = ImageMoveReason::FileNewer;
+        HRESULT  hrDisk = S_OK;
 
 
 
         if (drive.HasImage() && drive.IsOlderThanFile())
         {
-            hrDisk = drive.FlushOrSaveBeside (GetBlockMediaFileIo(), ImageFlush::Whole, newPath, reason);
+            hrDisk = SaveOlderDisk (drive, isHardDisk, slot, index);
         }
         else if (drive.HasImage())
         {
             hrDisk = drive.Flush();
-        }
-
-        if (!newPath.empty())
-        {
-            ReportMovedImage (isHardDisk, slot, index, path, newPath, reason, true);
         }
 
         if (drive.HasImage() && (drive.IsFlushedToNewFile (ImageFlush::Whole) || drive.HasPendingWrites()))
@@ -1813,6 +1806,36 @@ void MachineStorage::FlushBeforeHistory()
             NoteUnsavedAtLive (drive, isHardDisk, slot, index, hrDisk);
         }
     });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::SaveOlderDisk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineStorage::SaveOlderDisk (ISavedImageDrive & drive, bool isHardDisk, int slot, int index)
+{
+    HRESULT          hr     = S_OK;
+    std::string      path   = drive.GetImagePath();
+    std::string      newPath;
+    ImageMoveReason  reason = ImageMoveReason::FileNewer;
+
+
+
+    hr = drive.FlushOrSaveBeside (GetBlockMediaFileIo(), ImageFlush::Whole, newPath, reason);
+
+    if (!newPath.empty())
+    {
+        MatchHardDiskImages();
+        ReportMovedImage (isHardDisk, slot, index, path, newPath, reason, true);
+    }
+
+    return hr;
 }
 
 

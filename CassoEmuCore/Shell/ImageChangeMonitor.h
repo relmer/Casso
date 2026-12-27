@@ -28,6 +28,9 @@ class MachineStorage;
 //  written once more after a second, and then reported, once until a flush
 //  succeeds.
 //
+//  After a fork or a switch in history, a disk can be older than its file. It
+//  is saved to a new file beside it once the guest writes to it.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class ImageChangeMonitor
@@ -70,9 +73,10 @@ private:
         bool         isReported = false;
     };
 
-    void  CheckDrive (ISavedImageDrive & drive, bool isHardDisk, int slot, int index, int64_t nowMs);
-    void  CheckFlush (ISavedImageDrive & drive, bool isHardDisk, int slot, int index);
-    void  Report     (ISavedImageDrive & drive, const Change & change);
+    void  CheckDrive     (ISavedImageDrive & drive, bool isHardDisk, int slot, int index, int64_t nowMs);
+    void  CheckFlush     (ISavedImageDrive & drive, bool isHardDisk, int slot, int index);
+    void  CheckOlderDisk (ISavedImageDrive & drive, bool isHardDisk, int slot, int index);
+    void  Report         (ISavedImageDrive & drive, const Change & change);
 
     MachineStorage          & m_storage;
     std::vector<Change>       m_changes;

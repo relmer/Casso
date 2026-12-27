@@ -610,6 +610,8 @@ HRESULT Sony35Drive::FlushOrSaveBeside (IDiskFileIo & fileIo, ImageFlush flush, 
     }
     else if (isNewFile)
     {
+        m_hasLater = false;
+
         hr = SaveBesideFile (fileIo, outNewPath);
     }
 

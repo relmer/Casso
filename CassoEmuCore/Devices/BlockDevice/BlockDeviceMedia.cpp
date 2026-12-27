@@ -432,6 +432,7 @@ void BlockDeviceMedia::MoveToRetained()
     kept.packed       = std::move (m_packed);
     kept.isUnsaved    = m_isUnsaved;
     kept.hasNewWrites = m_hasNewWrites;
+    kept.hasLater     = m_hasLaterWrites;
     kept.isEarlier    = m_isEarlier;
     kept.reason       = m_reason;
 
@@ -583,6 +584,7 @@ void BlockDeviceMedia::SeatRetainedAt (size_t index)
         outgoing.packed       = std::move (m_packed);
         outgoing.isUnsaved    = m_isUnsaved;
         outgoing.hasNewWrites = m_hasNewWrites;
+        outgoing.hasLater     = m_hasLaterWrites;
         outgoing.isEarlier    = m_isEarlier;
         outgoing.reason       = m_reason;
 
@@ -599,6 +601,7 @@ void BlockDeviceMedia::SeatRetainedAt (size_t index)
     m_isInMemoryCopy = seat.isInMemory;
     m_isUnsaved      = seat.isUnsaved;
     m_hasNewWrites   = seat.hasNewWrites;
+    m_hasLaterWrites = seat.hasLater;
     m_isEarlier      = seat.isEarlier;
     m_reason         = seat.reason;
     m_history        = std::move (seat.history);
@@ -1885,6 +1888,7 @@ HRESULT BlockDeviceMedia::WriteBlock (uint32_t block, std::span<const Byte> byte
 
     m_written[block] = std::make_shared<const std::vector<Byte>> (bytes.begin(), bytes.end());
     m_hasNewWrites   = m_isUnsaved;
+    m_hasLaterWrites = IsOlderThanFile();
     m_changes++;
     m_history.version++;
 

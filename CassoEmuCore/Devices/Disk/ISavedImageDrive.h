@@ -177,6 +177,11 @@ public:
     //  the machine's history.
     virtual bool     IsOlderThanFile   () const = 0;
 
+    //  Whether the guest wrote to a disk that is older than its file, with no
+    //  attempt to save it to a new file since the write. False while a 3.5-inch
+    //  drive has tracks that weren't flushed.
+    virtual bool     HasLaterWrites    () const = 0;
+
     //  A disk in memory saved to a new file beside its file, or else in the
     //  folder SetCopyFolder set, which its writes go to from then on.
     virtual HRESULT  SaveBesideFile    (IDiskFileIo & fileIo, std::string & outNewPath) = 0;
