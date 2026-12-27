@@ -245,8 +245,8 @@ public:
     static constexpr const char *  kpszNoZ80    = "Z-80 card not available";
 
 private:
-    //  Whether the screen has a message, a prompt or a sign of a crash that
-    //  decides the verdict, for an Apple II and for an Apple ///.
+    //  Whether the screen has a message, a prompt, or a sign of a crash, and
+    //  its verdict: for an Apple II, and for an Apple ///.
     static bool         JudgeMessage    (const Trace & trace, BootVerdict & outVerdict, std::string & outReason);
     static bool         JudgeSosMessage (const Trace & trace, BootVerdict & outVerdict, std::string & outReason);
 
