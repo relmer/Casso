@@ -74,4 +74,27 @@ public:
         RunOneTrack (rig, rig.session->WriteDisk (1, kWritten));
         Assert::AreEqual<size_t> (2, rig.sink.CountLines (0, kTimed), L"the second write reuses the timing");
     }
+
+    //  An Apple on a network has a real drive too, and a raw write is laid out
+    //  for one turn of it.
+    TEST_METHOD (AWrite_TimesTheDrive_OverEthernet)
+    {
+        VirtualTimeRig::Options  options;
+
+
+
+        options.machineId = "Apple2eEnhanced";
+        options.medium    = VirtualTimeRig::Medium::Network;
+        options.disk      = VirtualTimeRig::MakeBlankDos33();
+
+        VirtualTimeRig  rig (std::move (options));
+
+        Assert::IsTrue (rig.isReady, L"the link is ready");
+        rig.machine.GetRefs().diskController->SetDriveLag (false);
+        rig.fileIo.files[kWritten]  = rig.options.disk;
+        rig.fileIo.stamps[kWritten] = FileStamp { rig.options.disk.size(), 1 };
+
+        RunOneTrack (rig, rig.session->WriteDisk (1, kWritten));
+        Assert::AreEqual<size_t> (1, rig.sink.CountLines (0, kTimed), L"the write times the drive");
+    }
 };

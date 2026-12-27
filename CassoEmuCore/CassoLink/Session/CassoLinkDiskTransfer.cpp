@@ -1968,8 +1968,7 @@ Error:
 //  timed on a track this drive formatted. A read times the disk as it is,
 //  so its revolution is the turn of whichever drive wrote track 0.
 //
-//  Only a real Apple's drive is timed (IsTimed). An emulated drive turns at
-//  300 rpm.
+//  Only a drive that can be a real Apple's is timed (IsTimed).
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2134,14 +2133,20 @@ Error:
 //
 //  CassoLinkDiskTransfer::IsTimed
 //
-//  Only a real Apple's drive is timed. An emulated drive's turn is its disk
-//  image's, so it is left at the default.
+//  Only a drive that can be a real Apple's is timed: on a serial port, a
+//  modem, or a network. The time is counted in the Apple's cycles, so the
+//  line's speed isn't in it. An emulated Apple's drive on the other
+//  connections is left at the default.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool CassoLinkDiskTransfer::IsTimed() const
 {
-    return m_session.m_settings.transport == LinkTransport::Serial || m_session.m_settings.transport == LinkTransport::WifiModem;
+    static constexpr LinkTransport  kTimed[] = { LinkTransport::Serial, LinkTransport::WifiModem, LinkTransport::Uthernet, LinkTransport::Udp };
+
+
+
+    return std::ranges::find (kTimed, m_session.m_settings.transport) != std::end (kTimed);
 }
 
 

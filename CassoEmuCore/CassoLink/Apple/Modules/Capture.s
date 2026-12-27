@@ -68,7 +68,7 @@
 ; marks apart from the values let the copies run on. Its runs are several
 ; times RUNBUF, so its marks are sent as bits with no runs built first.
 ;
-; The build with CARD defined is version 26, for a machine whose language
+; The build with CARD defined is version 28, for a machine whose language
 ; card is free. The program reports one (Program.s, lccheck), and the PC then
 ; loads this build. Its read is shorter, and the card's bank 2 has the stored
 ; turn: STPAGES pages of an earlier read of the position, each byte with its
@@ -144,9 +144,9 @@ LCROM      = $C082              ; the ROM read, the card not written
 
         .org $5000
         ifdef CARD
-        .byte 'C', 'M', 1, 26   ; capture for a language card, version 26
+        .byte 'C', 'M', 1, 28   ; capture for a language card, version 28
         else
-        .byte 'C', 'M', 1, 25   ; capture, version 25
+        .byte 'C', 'M', 1, 27   ; capture, version 27
         endif
         .word PROGVER
         .word modend - $5000
@@ -417,20 +417,23 @@ cminner: dey
         bne cpms
         rts
 
-; cpoff: both of the quarter's phases off. The arm is left between the half
-; tracks; the program's next step is from the half track before it.
+; cpoff: both of the quarter's phases off, the upper one first. The arm then
+; ends on or just above the half track in curhalf, and the next step down
+; pulls it from there. With the lower one off first, the arm can go on to the
+; half track above, and the next step down is then two half tracks away, which
+; pulls neither way.
 cpoff:  lda #0
 
-; cpphases: the half track's phase and the next one's, each at PHASEOFF plus
-; A: off for 0, on for PHASEON less PHASEOFF.
+; cpphases: the phase of the half track above and then the half track's, each
+; at PHASEOFF plus A: off for 0, on for PHASEON less PHASEOFF.
 cpphases: sta cphase
-        ldx p_drive
-        lda p_curhalf-1,x
-        jsr cpphase
         ldx p_drive
         lda p_curhalf-1,x
         clc
         adc #1
+        jsr cpphase
+        ldx p_drive
+        lda p_curhalf-1,x
 cpphase: and #3
         asl a
         ora p_diskx
