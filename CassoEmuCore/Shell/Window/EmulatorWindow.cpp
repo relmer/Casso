@@ -1432,6 +1432,8 @@ void EmulatorShell::OnDestroy()
 
     m_canDrawFrames = false;
 
+    m_altEscapeHook.Stop();
+
     // P6 -- revoke the IDropTarget before the HWND is destroyed.
     // RevokeDragDrop requires a valid window handle.
     m_window->ShutdownDragDrop();
@@ -1524,6 +1526,23 @@ DxuiMessageResult EmulatorShell::OnActivateApp (bool active)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  OnSetFocus
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiMessageResult EmulatorShell::OnSetFocus()
+{
+    UpdateAltEscapeHook();
+
+    return DxuiMessageResult::NotHandled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  OnKillFocus
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1538,6 +1557,7 @@ DxuiMessageResult EmulatorShell::OnKillFocus()
     // across a focus change (Enter while a window pops up, Alt-Tab mid-key)
     // can never leave the emulated key repeating forever.
     m_input->ReleaseGuestKeys();
+    m_altEscapeHook.Stop();
     return DxuiMessageResult::NotHandled;
 }
 

@@ -1703,6 +1703,7 @@
     <ClCompile Include="Controllers\DirectInputSampleDecoder.cpp" />
     <ClCompile Include="Controllers\XInputSampleDecoder.cpp" />
     <ClCompile Include="Seams\Win32ControllerBackend.cpp" />
+    <ClCompile Include="Seams\Win32AltEscapeHook.cpp" />
     <ClCompile Include="Seams\Win32DeviceChangeWatch.cpp" />
     <ClCompile Include="Shell\ControllerInputThread.cpp" />
     <ClCompile Include="Controllers\ControlMapping.cpp" />
@@ -2126,6 +2127,7 @@
     <ClCompile Include="Shell\FramePacing.cpp" />
     <ClCompile Include="Shell\FrameClock.cpp" />
     <ClCompile Include="Shell\Input\AppleKeyMapping.cpp" />
+    <ClCompile Include="Shell\Input\AltEscapeFilter.cpp" />
     <ClCompile Include="Shell\Input\ShellKeyRouting.cpp" />
     <ClCompile Include="Shell\Input\CapsLockTracker.cpp" />
     <ClCompile Include="Shell\Layout\DriveRowLayout.cpp" />
@@ -3493,6 +3495,7 @@
     <ClInclude Include="Shell\MachineGamePortSink.h" />
     <ClInclude Include="Seams\IControllerBackend.h" />
     <ClInclude Include="Seams\Win32ControllerBackend.h" />
+    <ClInclude Include="Seams\Win32AltEscapeHook.h" />
     <ClInclude Include="Seams\Win32DeviceChangeWatch.h" />
     <ClInclude Include="Shell\ControllerInputThread.h" />
     <ClInclude Include="Controllers\ControlMapping.h" />
@@ -4131,6 +4134,7 @@
     <ClInclude Include="Shell\AudioSampleBudget.h" />
     <ClInclude Include="Shell\FrameClock.h" />
     <ClInclude Include="Shell\Input\AppleKeyMapping.h" />
+    <ClInclude Include="Shell\Input\AltEscapeFilter.h" />
     <ClInclude Include="Shell\Input\ShellKeyRouting.h" />
     <ClInclude Include="Shell\Input\CapsLockTracker.h" />
     <ClInclude Include="Shell\Layout\DriveRowLayout.h" />

@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Seams/Win32AltEscapeHook.h"
 #include "Seams/Win32Clipboard.h"
 #include "Seams/Win32HostDialogs.h"
 #include "Seams/CassoHostDialogs.h"
@@ -418,6 +419,7 @@ private:
     DxuiMessageResult  OnAppMessage    (UINT msg, WPARAM wParam, LPARAM lParam) override;
     DxuiMessageResult  OnSetCursor     (WORD hitTest) override;
     DxuiMessageResult  OnActivateApp   (bool active) override;
+    DxuiMessageResult  OnSetFocus      () override;
     DxuiMessageResult  OnKillFocus     () override;
 
     DxuiMessageResult  OnCancelMode             () override;
@@ -761,6 +763,10 @@ private:
     const MachineChromeFacts  & GetChromeFacts            () const { return m_chromeFacts; }
     void                        RefreshMachineChromeFacts ();
 
+    // Turns the Alt+Escape hook on while the main window has the focus and
+    // the machine is an Apple ///, and off otherwise.
+    void                        UpdateAltEscapeHook       ();
+
 
 public:
 
@@ -1094,6 +1100,10 @@ private:
     // The window's placement and size, title, icon, accelerators, OLE and
     // drag-drop target.
     std::unique_ptr<ShellWindow>  m_window;
+
+    // Open Apple+Escape for the Apple ///. Windows switches windows for
+    // Alt+Escape otherwise.
+    Win32AltEscapeHook            m_altEscapeHook;
 
 
 protected:
