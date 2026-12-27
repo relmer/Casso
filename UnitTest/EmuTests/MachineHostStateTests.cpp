@@ -383,9 +383,11 @@ public:
         TestMachine        source   ("Apple2e");
         TestMachine        same     ("Apple2e");
         TestMachine        noCard   ("Apple2e", TestMachine::Slots::AsShipped, noBoard);
-        TestMachine        noDrive  ("Apple2e", TestMachine::Slots::AsShipped, oneDrive);
         std::vector<Byte>  saved;
         HRESULT            hr       = S_OK;
+
+        //  On the heap, since four machines are too large for the stack.
+        std::unique_ptr<TestMachine>  noDrive = std::make_unique<TestMachine> ("Apple2e", TestMachine::Slots::AsShipped, oneDrive);
 
 
 
@@ -397,7 +399,7 @@ public:
         hr = Load (noCard, saved);
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), hr, L"not with a card turned off");
 
-        hr = Load (noDrive, saved);
+        hr = Load (*noDrive, saved);
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), hr, L"nor with a drive unplugged");
     }
 
