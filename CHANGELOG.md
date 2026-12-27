@@ -25,6 +25,8 @@ Entries before versioning was introduced use dates only.
 - Add a camera control to the printer window. Turn the printer with a drag,
   Shift+scroll, or the control at the bottom right, and reset the view with
   its center button.
+- Open a drive's menu with the Menu key or Shift+F10 when the drive has the
+  focus.
 - Light the ImageWriter II's print quality lamps to match the quality a
   program selects.
 - GH #52: Run the remaining undocumented 6502 opcodes: `ANC`, `ALR`, `ARR`,
@@ -50,6 +52,20 @@ Entries before versioning was introduced use dates only.
   CP/M disks and on the PC, and 8080 and Z80 assembly (`.ASM`, `.MAC`, `.Z80`)
   on CP/M disks.
 - Show the name of the disk being booted for its thumbnail in the status bar.
+- Add a drive test for 5.25-inch drives over CassoLink. Right-click CassoLink
+  or an Apple's drive and choose Drive test.
+  - Run the full suite on a scratch disk, or one test at a time: speed, format
+    and verify, stepper, and alignment. The speed test updates live while you
+    turn the drive's speed screw.
+  - Test a disk's files with a read test, which never writes to the disk. It
+    lists the files on any bad sectors, and can save the disk as an image.
+  - Save what can be read from a failing disk with a recovery scan.
+  - Find bad spots on a disk with a surface test, which erases the disk.
+  - Save every run under its machine, drive, and disk, and compare two drives
+    with a cross-check.
+  - Capture one track to a WOZ image, and export a health report for a drive.
+- Open context menus with the Menu key or Shift+F10, and move to the toolbar
+  with F10.
 
 #### CassoCli
 
@@ -95,6 +111,7 @@ Entries before versioning was introduced use dates only.
 - Move or copy a disk image's Full Send manifest rows and reads file with it to
   another folder.
 - Hide the Full Send folder's manifest file when it is created.
+- Draw monitor icons on the picture preview's color and CRT effects buttons.
 - Name a raw capture's reads file `foo.reads` instead of `foo.woz.reads`.
 
 ### Fixed
@@ -118,6 +135,10 @@ Entries before versioning was introduced use dates only.
   disk write, as a real drive's head does.
 - Boot a copy of a disk with an extra-wide track, such as Archon, that was
   written over a link to an emulated drive.
+- Move a 5.25-inch drive's head to where its stepper phases pull it, and stop
+  it between two phases on a quarter track.
+- Fix lost writes to a disk after many of its half tracks were written.
+- Fix a detached floppy drive that programs could find.
 - Mount 5.25-inch 2IMG images (`.2mg` and `.2img`) in the Disk II drives.
 - Mount DOS 3.2 13-sector images (`.d13`) in the Disk II drives, and save
   changes to them.
@@ -188,6 +209,9 @@ Entries before versioning was introduced use dates only.
 - Open, and copy files to, 3.5-inch WOZ images.
 - Don't change a 2IMG image that is marked as locked.
 - Fix a ProDOS 2.4.3 disk that failed to boot after a file on it was deleted.
+- Fix the blank preview of an empty file, text file, or BASIC program.
+- Remove the black border around a picture preview with CRT effects.
+- Reopen a context menu when the same spot is right-clicked again.
 - List files that ProDOS deleted in the disk inspector's file map.
 - Fix the rename box's caret, which disappeared after an arrow key and only
   blinked while the mouse moved.
