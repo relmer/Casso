@@ -86,7 +86,8 @@ line, both the data and the protocol's bytes.
 | MAME IIgs | Serial, 115,200 baud | Unthrottled | Read 5.25 disk | 0.10 to, 15.00 from, 134% busy, 9.8 s | 0.08 to, 11.96 from, 107% busy, 12.3 s |
 | MAME IIgs | Serial, 115,200 baud | Unthrottled | Write 800K blocks | 16.53 to, 0.38 from, 150% busy, 49.6 s | 16.32 to, 0.37 from, 148% busy, 51 s |
 | MAME IIgs | Serial, 115,200 baud | Unthrottled | Read 800K blocks | 0.10 to, 12.35 from, 111% busy, 64.7 s | 0.14 to, 16.22 from, 145% busy, 49.2 s |
-| Real //c | Serial, 115,200 baud | Normal | All | not yet measured | not yet measured |
+| Real //c | Serial, 115,200 baud | Normal | Write 5.25 disk | not measured | 1.74 to, 0.17 from, 17% busy, 86.3 s |
+| Real //c | Serial, 115,200 baud | Normal | Read 5.25 disk | not measured | 0.03 to, 5.21 from, 47% busy, 28.3 s |
 <!-- throughput:end -->
 
 - The disks' bytes are pseudo-random, so neither the protocol's runs nor blank
@@ -112,7 +113,12 @@ line, both the data and the protocol's bytes.
   its disk port. A real IIgs isn't measured.
 - An Uthernet II in a real IIgs, and MAME's //e, //c, and //c Plus, aren't
   measured.
-- The real //c is measured with the owner at the machine.
+- The real //c's figures are from one run on 2026-12-27, on its external drive,
+  with `OnDemand_RealApple_Throughput_525`. The disk read back matched the one
+  written. The read takes the same time as Casso's. The write takes about 15 s
+  longer than Casso's //e, with the same bytes on the line, so no packet was sent
+  again. The extra time is at the drive, about two turns a track, and its cause
+  isn't known.
 - The 5.25 writes at Normal speed over the serial port include about 12 s in the
   "after" column that aren't the transfer. The PC formats track 0 and times the
   drive with the capture module before the first track. That came from master
@@ -269,7 +275,7 @@ against the first targets.
 | Casso at Maximum: whole-disk reads at least 50% faster | Missed for the 5.25 read, which is slower on the serial port (2.6 s to 3.3 s on the //e, and 3.3 s to 3.4 s on the //c) and over the Uthernet II (0.7 s to 0.9 s). The 800K read is 40% faster on the //e. On the //c the earlier read failed, so there is no figure to compare |
 | IIgs: block transfers at least 50% faster | Missed at Normal speed. The read is 35% faster (212.4 s to 157.2 s), and the write takes the same time. These are MAME's figures |
 | IIgs: 5.25 reads no slower | Met (44.5 s and 44.6 s) |
-| 1 MHz Apple: reads no slower | Met on the //e (28.2 s and 28.3 s, and 222.2 s and 222.4 s). The real //c isn't measured yet |
+| 1 MHz Apple: reads at least as fast | Met on the //e (28.2 s and 28.3 s, and 222.2 s and 222.4 s). The real //c's read takes 28.3 s, and it has no earlier figure |
 
 The Maximum figures have too much variation to measure a 50% change: the same
 build's 5.25 read on the //e took 3.9 s with other work on the PC and 3.3 s
