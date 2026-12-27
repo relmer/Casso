@@ -41,7 +41,7 @@ DATAGAP    = 40                 ; nibbles to the data prologue at most
 TRIES      = 8
 
         .org $5000
-        .byte 'C', 'M', 3, 7    ; 13-sector, version 7
+        .byte 'C', 'M', 3, 8    ; 13-sector, version 8
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
@@ -411,21 +411,39 @@ gnlost: sec
         rts
 gnread: jsr gnstart
         beq gnpart
-gnpage: jsr p_getbtq            ; the whole pages
+gnpage:
+        ifdef p_W5100
+        stx gnleft
+        jsr gnptr
+        lda #0
+        jsr p_getrun
+        ldx gnleft
+        else
+        jsr p_getbtq            ; the whole pages
         bcs gnlost
         sta (nsrc),y
         iny
         bne gnpage
+        endif
         inc nsrc+1
         dex
         bne gnpage
-gnpart: cpy nlen                ; then the rest
+gnpart:
+        ifdef p_W5100
+        lda nlen                ; then the rest
+        beq gnend
+        jsr gnptr
+        lda nlen
+        jsr p_getrun
+        else
+        cpy nlen                ; then the rest
         beq gnend
         jsr p_getbtq
         bcs gnlost
         sta (nsrc),y
         iny
         jmp gnpart
+        endif
 gnend:  lda #p_PEND
         sta (nsrc),y
         jsr p_getbtq
@@ -462,6 +480,16 @@ gncheck: lda p_crclo
         bne gnlost
         clc
         rts
+
+        ifdef p_W5100
+; gnptr: getrun's page at nsrc.
+gnptr:  lda nsrc
+        sta p_ptr
+        lda nsrc+1
+        sta p_ptr+1
+        rts
+gnleft: .byte 0                 ; the pages left, across getrun
+        endif
 
 ; gnstart: nsrc at NBUF, Y 0, and X the stream's whole pages, Z set for none.
 gnstart: lda #<NBUF

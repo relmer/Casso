@@ -665,6 +665,8 @@ slotok:
         sta pkdst+1             ; putblk's stores
         sta pkdst1+1
         endif
+        sta guload+1            ; getrun's reads
+        sta guesc+1
         sta wzput+1             ; each write of the data is absolute, as an
         jsr wzsync              ; indexed store reads it first, which would
                                 ; advance the pointer
@@ -2231,6 +2233,11 @@ sdloop: lda datahdr,x
         jsr putpe
         lda sector
         jsr putpe
+        ifdef W5100
+        ifndef FAULTS
+        jsr pageput
+        endif
+        endif
         ldy #0
         lda #<AUXA0
         sta sdora+1
@@ -2243,7 +2250,7 @@ sddata: lda (dstp),y             ; the byte: the value << 2 | its two bits
 sdora:  ora AUXA0,x             ; the third's array, set before each pass
         sta sbyte
         ifdef BUFFERED
-        jsr putb
+ssput:  jsr putb                ; or wzput, as pageput sets it
         else
         bit SHIMPAS             ; through putb for a card run through its firmware
         bpl sdacia
@@ -2329,6 +2336,11 @@ pghead: lda pghdr,x
         lda pgseq
         sta peor
         jsr putb
+        ifdef W5100
+        ifndef FAULTS
+        jsr pageput
+        endif
+        endif
         ldy #0
         sty crclo
         sty crchi
@@ -2354,7 +2366,7 @@ pgsta:  stx ACIADATA            ; set for the port at startup
         beq pgtail
         endif
 pgslow: lda PAGEBUF,y
-        jsr putb
+pgput:  jsr putb                ; or wzput, as pageput sets it
         lda PAGEBUF,y
         jsr pgsum
         iny
@@ -2450,11 +2462,20 @@ gsdatacmd:
         cmp sector
         bne gsother
         ldy #0
+        ifdef W5100
+        lda #<SECBUF
+        sta ptr
+        lda #>SECBUF
+        sta ptr+1
+        tya
+        jsr getrun
+        else
 gsdata: jsr getbtq
         bcs gsfail
         sta SECBUF,y
         iny
         bne gsdata
+        endif
         jsr getbtq
         bcs gsfail
         sta tmp
@@ -3080,11 +3101,7 @@ pollbyte: lda rxn
         bne gbread
         clc
         rts
-gbread: lda rxrd+1              ; at $6000 + (Sn_RX_RD & $1FFF)
-        and #$1F
-        ora #RXMEM
-        ldy rxrd
-        jsr wzptr
+gbread: jsr rxpoint
         lda WZDATA,x
         sta wbyte
         inc rxrd
@@ -3101,6 +3118,95 @@ gbcount: dec rxn
 gbgot:  lda wbyte
         sec
         rts
+
+; rxpoint: the pointer at the next byte received, at $6000 + (Sn_RX_RD &
+; $1FFF). X is slotx.
+rxpoint: lda rxrd+1
+        and #$1F
+        ora #RXMEM
+        ldy rxrd
+        jmp wzptr
+
+; getrun: the PC's bytes into the page at ptr, from offset Y up to the one in
+; A, or to the page's end for 0. Y is A's offset after, and X is changed. The
+; pointer is set once for the bytes received on a page of the chip's memory,
+; 255 at most, and an escaped byte is put back as it was here. getbtq has
+; the wait for bytes, any other reserved byte, and an escape whose second
+; byte isn't in the run. tmp and tmp2 are changed.
+getrun: sta guend+1
+gunext: sty wsavy
+        lda rxn
+        ora rxn+1
+        beq guone
+        lda rxrd                ; one less than the bytes to the page's end
+        bne gupage
+        lda #1
+gupage: eor #$FF
+        ldx rxn+1
+        bne guwant
+        cmp rxn                 ; or received
+        bcc guwant
+        lda rxn
+        sbc #1
+guwant: sta tmp
+        lda guend+1             ; or left to store
+        clc
+        sbc wsavy
+        cmp tmp
+        bcs guset
+        sta tmp
+guset:  inc tmp
+        jsr rxpoint
+        ldx tmp
+        ldy wsavy
+guload: lda WZDATA              ; its address, and guesc's, set at startup
+        cmp #$DC
+        bcs guhigh
+guput:  sta (ptr),y
+        iny
+        dex
+        bne guload
+        beq gucount             ; always
+guhigh: cmp #$E0
+        bcs guput
+        cmp #$DC
+        bne gucount
+        dex
+        beq gulast
+guesc:  lda WZDATA
+        eor #$20
+        bne guput               ; always
+gulast: inx
+gucount: stx tmp2               ; the bytes of the run not used
+        sty wsavy
+        lda tmp
+        sec
+        sbc tmp2
+        sta tmp
+        clc
+        adc rxrd
+        sta rxrd
+        bcc guless
+        inc rxrd+1
+guless: lda rxn
+        sec
+        sbc tmp
+        sta rxn
+        bcs guleft
+        dec rxn+1
+guleft: ora rxn+1
+        bne gumore
+        jsr rxdone
+gumore: ldy wsavy
+        lda tmp2
+        beq guend
+guone:  jsr getbtq
+        sta (ptr),y
+        iny
+guend:  cpy #0                  ; A's offset
+        beq guret
+        jmp gunext
+guret:  rts
 
 ; wzcheck: a socket that has stopped listening, as when the PC disconnects,
 ; listens again, and one that listens sends the announcement.
@@ -3137,6 +3243,33 @@ pbdone: lda wbyte
         ldx savex
         ldy wsavy
         rts
+
+        ifndef FAULTS
+; pageput: how sendsector and sendpage put a packet's 256 bytes. Each goes to
+; the data port, with the pointer set once here, and the packet is sent
+; with the three bytes after them. Where the 256 would wrap the ring they go
+; through putb.
+pageput: lda txwr+1
+        and #$0F
+        cmp #$0F
+        bcs ppslow
+        ora #TXMEM
+        ldy txwr
+        jsr wzptr
+        inc txwr+1
+        lda #128-3
+        sta txn
+        lda #<wzput
+        ldy #>wzput
+        bne ppset               ; always
+ppslow: lda #<putb
+        ldy #>putb
+ppset:  sta ssput+1
+        sty ssput+2
+        sta pgput+1
+        sty pgput+2
+        rts
+        endif
 
 ; flush: the bytes put, sent, once the chip has sent them all; with no PC
 ; they are dropped.
@@ -4968,6 +5101,13 @@ gncmd:
         bne gnother
         jsr slotpage
         ldy #<NIBSTART
+        ifdef W5100
+        lda #0
+        jsr getrun
+        inc ptr+1
+        lda #NIBEND
+        jsr getrun
+        else
 gnfirst: jsr getbtq
         bcs gnfail
         sta (ptr),y
@@ -4980,6 +5120,7 @@ gnsecond: jsr getbtq
         iny
         cpy #NIBEND
         bne gnsecond
+        endif
         jsr getbtq
         bcs gnfail
         sta tmp

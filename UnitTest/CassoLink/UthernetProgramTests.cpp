@@ -384,6 +384,37 @@ public:
 
 
 
+    //  A track of bytes sent as escapes, each sector's starting one byte later,
+    //  so some escapes are the last byte of a run the Apple reads, with the
+    //  byte they escape in the next.
+    TEST_METHOD (ATrackOfEscapedBytes_IsWrittenAndReadBack)
+    {
+        static constexpr size_t  kSectors   = 16;
+        static constexpr Byte    kVolume    = 254;
+        static constexpr Byte    kReserved  = CassoLinkCodec::kStreamCancel - CassoLinkCodec::kStreamEscape + 1;
+
+        Rig                rig (LinkDisk());
+        std::vector<Byte>  track (kSectors * 256);
+        CassoLinkStatus    status;
+
+
+
+        for (size_t i = 0; i < track.size(); i++)
+        {
+            size_t  at = i % 256;
+
+            track[i] = at < i / 256 ? (Byte) at : (Byte) (CassoLinkCodec::kStreamEscape + at % kReserved);
+        }
+
+        rig.Connect();
+
+        AssertSucceeded (rig.host->WriteTrack (2, 20, kVolume, track, status));
+        Assert::AreEqual<int> (CassoLinkHost::kErrorNone, status.error);
+        Assert::IsTrue (rig.ReadTrack (2, 20) == track, L"the track written reads back");
+    }
+
+
+
     //  Once the PC disconnects, the program listens again, and a new
     //  connection is served by the program as it is, with no load.
     TEST_METHOD (AfterThePcLeaves_TheProgramListensAgain_WithNoLoad)

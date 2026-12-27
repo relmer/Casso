@@ -67,7 +67,7 @@ RMARKMAX   = 6                  ; the most nibbles of a marker
 RFTURNS    = 72                 ; rounds of 256 nibbles to look for it: about 3 turns
 
         .org $5000
-        .byte 'C', 'M', 4, 5    ; raw write, version 5
+        .byte 'C', 'M', 4, 6    ; raw write, version 6
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
@@ -170,11 +170,20 @@ gncmd:
 gnlost: sec
         rts
 gnread: jsr gnstart
-gnpage: jsr p_getbtq
+gnpage:
+        ifdef p_W5100
+        stx gnleft
+        jsr gnptr
+        lda #0
+        jsr p_getrun
+        ldx gnleft
+        else
+        jsr p_getbtq
         bcs gnlost
         sta (nsrc),y
         iny
         bne gnpage
+        endif
         inc nsrc+1
         dex
         bne gnpage
@@ -205,6 +214,16 @@ gnspage: lda (nsrc),y
         bne gnlost
         clc
         rts
+
+        ifdef p_W5100
+; gnptr: getrun's page at nsrc.
+gnptr:  lda nsrc
+        sta p_ptr
+        lda nsrc+1
+        sta p_ptr+1
+        rts
+gnleft: .byte 0                 ; the pages left, across getrun
+        endif
 
 ; gnstart: nsrc at piece npiece of NBUF, Y 0, and X the pages of a piece.
 gnstart: lda #0
