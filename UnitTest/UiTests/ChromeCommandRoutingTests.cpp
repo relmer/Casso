@@ -203,6 +203,7 @@ public:
         { L"IDM_VIEW_ZOOM_OUT",             IDM_VIEW_ZOOM_OUT             },
         { L"IDM_VIEW_STATUS_BAR",           IDM_VIEW_STATUS_BAR           },
         { L"IDM_VIEW_MONITOR_FRAME",        IDM_VIEW_MONITOR_FRAME        },
+        { L"IDM_VIEW_APPLE3_CASE",          IDM_VIEW_APPLE3_CASE          },
         { L"IDM_VIEW_SWITCH_BAR",           IDM_VIEW_SWITCH_BAR           },
         { L"IDM_VIEW_FLOPPY_PAIR_BESIDE",   IDM_VIEW_FLOPPY_PAIR_BESIDE   },
         { L"IDM_VIEW_CONTROLLER_SETTINGS",  IDM_VIEW_CONTROLLER_SETTINGS  },

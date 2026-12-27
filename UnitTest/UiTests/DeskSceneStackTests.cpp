@@ -278,6 +278,107 @@ public:
     }
 
 
+    //  The strip has every drive side by side, the built-in one among them, on
+    //  a machine whose case is not drawn.
+    TEST_METHOD (TheStripIsOneRow)
+    {
+        RECT                  viewport = { 0, 0, 1600, 200 };
+        DeskSceneMetrics      metrics  = MakeApple3();
+        DeskSceneComposition  comp;
+        std::vector<Box>      row;
+
+
+
+        metrics.extraCount     = 0;
+        metrics.driveHidden[0] = 0;
+        AddExtra (metrics, DeskDriveModel::Disk3,   DeskDriveSpot::RightStack,   2);
+        AddExtra (metrics, DeskDriveModel::Disk3,   DeskDriveSpot::RightStack,   3);
+        AddExtra (metrics, DeskDriveModel::ProFile, DeskDriveSpot::UnderMonitor, 0);
+
+        AssertSucceeded (DeskSceneLayout::ComputeStrip (viewport, 96, 2, metrics, comp, DeskSceneLayout::kDriveBandGazeDownRad));
+
+        row = { GetExtraBox (comp, metrics, 2), GetBox (comp.driveWorld[0], metrics.driveMin, metrics.driveMax),
+                GetBox (comp.driveWorld[1], metrics.driveMin, metrics.driveMax), GetExtraBox (comp, metrics, 0), GetExtraBox (comp, metrics, 1) };
+
+        for (size_t i = 0; i < row.size(); i++)
+        {
+            AssertNear (0.0f, row[i].lo[1], L"each drive is on the desk");
+
+            if (i > 0)
+            {
+                AssertNear (row[i - 1].hi[0] + DeskSceneLayout::kDriveGapMm, row[i].lo[0], L"each drive is beside the one before it");
+            }
+
+            Assert::IsTrue (std::abs (row[i].hi[2] - row[0].hi[2]) < 5.0f, L"their fronts are in line");
+        }
+
+        AssertNear (-row.front().lo[0], row.back().hi[0], L"the row is centered");
+
+        for (int i = 0; i < metrics.extraCount; i++)
+        {
+            Assert::IsFalse (IsRectEmpty (&comp.extraRectPx[i]) != FALSE);
+            Assert::IsTrue  (comp.extraRectPx[i].left >= viewport.left && comp.extraRectPx[i].right <= viewport.right, L"each drive is in the frame");
+        }
+    }
+
+
+    //  With the pair on the drive bar, the other drives have a strip. A machine
+    //  with no drives doesn't.
+    TEST_METHOD (TheStripTakesExtraDrivesAlone)
+    {
+        RECT                  viewport = { 0, 0, 1600, 200 };
+        DeskSceneMetrics      metrics  = MakeApple3();
+        DeskSceneComposition  comp;
+
+
+
+        metrics.extraCount = 0;
+        Assert::AreEqual (S_FALSE, DeskSceneLayout::ComputeStrip (viewport, 96, 0, metrics, comp, DeskSceneLayout::kDriveBandGazeDownRad));
+
+        AddExtra (metrics, DeskDriveModel::ProFile, DeskDriveSpot::UnderMonitor, 0);
+        AssertSucceeded (DeskSceneLayout::ComputeStrip (viewport, 96, 0, metrics, comp, DeskSceneLayout::kDriveBandGazeDownRad));
+        Assert::IsFalse (IsRectEmpty (&comp.extraRectPx[0]) != FALSE);
+    }
+
+
+    //  Drives 2, 3, and 4 are centered in the dock, with no gap for the
+    //  built-in drive.
+    TEST_METHOD (TheDockHasNoGapForTheBuiltInDrive)
+    {
+        RECT                  viewport = { 0, 0, 1600, 1000 };
+        DeskSceneMetrics      metrics  = MakeApple3();
+        DeskSceneComposition  comp;
+        LONG                  first    = 0;
+        LONG                  last     = 0;
+
+
+
+        AddExtra (metrics, DeskDriveModel::Disk3, DeskDriveSpot::RightStack, 1);
+        AddExtra (metrics, DeskDriveModel::Disk3, DeskDriveSpot::RightStack, 2);
+
+        AssertSucceeded (DeskSceneLayout::ComputeSliding (viewport, 96, 2, metrics, 1.0f, 30, comp));
+
+        first = comp.driveRectPx[1].left;
+        last  = comp.extraRectPx[2].right;
+
+        Assert::IsTrue (std::abs (first + last - viewport.right) <= 4, std::format (L"{} to {}", first, last).c_str());
+    }
+
+
+    //  Fullscreen doesn't draw the machine, so its built-in drive is in the
+    //  dock.
+    TEST_METHOD (TheFullscreenDockHasTheBuiltInDrive)
+    {
+        DeskSceneMetrics      metrics = MakeApple3();
+        DeskSceneComposition  comp;
+
+
+
+        AssertSucceeded (DeskSceneLayout::ComputeGlassFill (RECT { 0, 0, 1600, 1000 }, 96, 1600, 1000, metrics, comp, 2, 1.0f, 0));
+        Assert::IsFalse (IsRectEmpty (&comp.driveRectPx[0]) != FALSE);
+    }
+
+
     //  Drive 2 is one of the scene's pair, and drives 3 and 4 are extra
     //  drives. The three are one straight stack that is clear of the machine.
     TEST_METHOD (TheDisk3DrivesAreOneStackAtTheRight)

@@ -597,20 +597,52 @@ SceneHitResult ShellDeskScene::DeskSceneHit (int xPx, int yPx) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellDeskScene::GetPointedComposition
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const DeskSceneComposition & ShellDeskScene::GetPointedComposition() const
+{
+    return m_shell.AreDrivesOnStrip() ? m_stripComp : m_deskScene.Composition();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDeskScene::HasDriveRow
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellDeskScene::HasDriveRow() const
+{
+    return DeskSceneDriveCount() > 0 || m_deskScene.GetExtraCount() > 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellDeskScene::GetExtraAt
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 int ShellDeskScene::GetExtraAt (int xPx, int yPx, float & outDistance) const
 {
-    const DeskSceneComposition  & comp  = m_deskScene.Composition();
-    int                           front = -1;
+    const DeskSceneComposition  & comp      = GetPointedComposition();
+    POINT                         pt        = { xPx, yPx };
+    int                           front     = -1;
+    bool                          isReached = !m_shell.AreDrivesOnStrip() || PtInRect (&m_stripRectPx, pt);
 
 
 
     outDistance = FLT_MAX;
 
-    for (int i = 0; i < comp.extraCount && i < m_deskScene.GetExtraCount(); i++)
+    for (int i = 0; isReached && i < comp.extraCount && i < m_deskScene.GetExtraCount(); i++)
     {
         float  boundsMin[3] = {};
         float  boundsMax[3] = {};
@@ -643,7 +675,7 @@ int ShellDeskScene::GetExtraAt (int xPx, int yPx, float & outDistance) const
 
 bool ShellDeskScene::IsOverExtraDrive (int index, int xPx, int yPx) const
 {
-    const DeskSceneComposition  & comp = m_deskScene.Composition();
+    const DeskSceneComposition  & comp = GetPointedComposition();
 
 
 
@@ -669,7 +701,7 @@ bool ShellDeskScene::IsOverExtraDrive (int index, int xPx, int yPx) const
 
 int ShellDeskScene::GetExtraUnder (const SceneHitResult & hit, int xPx, int yPx) const
 {
-    const DeskSceneComposition  & comp        = m_deskScene.Composition();
+    const DeskSceneComposition  & comp        = GetPointedComposition();
     float                         driveMin[3] = {};
     float                         driveMax[3] = {};
     float                         extraT      = FLT_MAX;
@@ -699,6 +731,25 @@ int ShellDeskScene::GetExtraUnder (const SceneHitResult & hit, int xPx, int yPx)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellDeskScene::IsOverApple3Case
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellDeskScene::IsOverApple3Case (int xPx, int yPx) const
+{
+    int  extra = m_shell.DeskSceneActive() ? GetExtraUnder (StorageHit (xPx, yPx), xPx, yPx) : -1;
+
+
+
+    return extra >= 0 && m_deskScene.GetExtraDrive (extra).model == DeskDriveModel::Apple3Body && !IsOverExtraDrive (extra, xPx, yPx);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellDeskScene::IsOverCaseSwitch
 //
 //  The switch is outside the machine's box, so a ray that enters the machine
@@ -708,7 +759,7 @@ int ShellDeskScene::GetExtraUnder (const SceneHitResult & hit, int xPx, int yPx)
 
 bool ShellDeskScene::IsOverCaseSwitch (int xPx, int yPx, RECT * outRectPx) const
 {
-    const DeskSceneComposition  & comp      = m_deskScene.Composition();
+    const DeskSceneComposition  & comp      = GetPointedComposition();
     float                         boxMin[3] = {};
     float                         boxMax[3] = {};
     float                         switchT   = FLT_MAX;
@@ -721,7 +772,7 @@ bool ShellDeskScene::IsOverCaseSwitch (int xPx, int yPx, RECT * outRectPx) const
     isOver = m_shell.DeskSceneActive() && !m_shell.m_renderer->GetD3D().IsFullscreen() &&
              m_deskScene.TryGetCaseSwitch (machine, boxMin, boxMax) &&
              DeskSceneHitTester::TryGetRayEntry (comp, comp.extraWorld[machine], boxMin, boxMax, (float) xPx, (float) yPx, switchT) &&
-             DeskSceneHit (xPx, yPx).target == SceneHitResult::Target::None;
+             StorageHit (xPx, yPx).target == SceneHitResult::Target::None;
 
     if (isOver)
     {
@@ -1299,6 +1350,81 @@ DeskSceneMetrics ShellDeskScene::GetDeskCompositionMetrics() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellDeskScene::SyncStripExtraLabels
+//
+//  The disk names under the drives of a strip or band whose drives are all in
+//  one row. A stack has no room for them, and the desk's names are drawn in
+//  the scene.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDeskScene::SyncStripExtraLabels (const DeskSceneComposition & comp, bool onStrip, bool isChromeText)
+{
+    IDxuiTextRenderer  * text     = (m_shell.m_host != nullptr) ? m_shell.m_host->GetTextRenderer() : nullptr;
+    float                fontPx   = s_kSceneDriveLabelFontDip * (float) m_shell.m_scaler.GetDpi() / (float) s_kBaseDpi;
+    int                  halfW    = GetSceneLabelHalfWidthPx (comp);
+    int                  stripH   = m_shell.m_scaler.ToPx (s_kSceneDriveLabelStripDp);
+    int                  gapPx    = m_shell.m_scaler.ToPx (s_kSceneDriveLabelGapDp);
+    int                  maxHalfW = m_shell.m_scaler.ToPx (s_kSceneDriveLabelWidthDp) / 2;
+
+
+
+    for (int i = 0; i < (int) m_stripExtraLabel.size(); i++)
+    {
+        DxuiShadowedText  & label     = m_stripExtraLabel[(size_t) i];
+        int                 cell      = s_kSceneExtraNameCell + i;
+        std::wstring        name;
+        float               anchor[3] = {};
+        float               screen[2] = {};
+        RECT                rc        = {};
+
+
+
+        if (isChromeText && comp.extrasInRow != 0 && i < comp.extraCount && i < m_deskScene.GetExtraCount() &&
+            GetExtraLabelAnchor (comp, i, anchor) && SceneCamera::ProjectToScreen (comp.viewProj, anchor, comp.viewportPx, screen))
+        {
+            const DeskDrive  & drive = m_deskScene.GetExtraDrive (i);
+            int                bodyW = std::min ((int) (comp.extraRectPx[i].right - comp.extraRectPx[i].left) / 2, maxHalfW);
+
+
+
+            // A hard disk is wider than the floppy drives, so its name has
+            // more room.
+            name      = fs::path (GetDriveImagePath (drive)).filename().wstring();
+            rc.left   = (LONG) screen[0] - std::max (halfW, bodyW);
+            rc.right  = (LONG) screen[0] + std::max (halfW, bodyW);
+            rc.top    = (LONG) screen[1] + gapPx;
+            rc.bottom = rc.top + stripH;
+
+            if (!name.empty() && IsDriveWriteProtected (drive))
+            {
+                name = std::wstring (s_kpszLock) + L" " + name;
+            }
+
+            if (cell != m_sceneLabelHover && text != nullptr)
+            {
+                name = DxuiTextElide::ToWidth (*text, name, fontPx, DxuiTheme::kBodyFace,
+                                               (float) (rc.right - rc.left) - 2.0f * DxuiShadowedText::kGlowReachPx,
+                                               DxuiElide::Tail);
+            }
+
+            SetStripLabelMarquee (label, cell, name, rc);
+        }
+
+        label.SetText        (name);
+        label.SetFontSizeDip (s_kSceneDriveLabelFontDip);
+        label.SetAlign       (DxuiTextHAlign::Center, DxuiTextVAlign::Center);
+        label.Layout         (rc, m_shell.m_scaler);
+        label.SetVisible     (!name.empty() && !IsBelowStripArea (rc, onStrip));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellDeskScene::IsBelowStripArea
 //
 //  The labels are chrome text, drawn in a pass after every fill, so the
@@ -1325,7 +1451,7 @@ bool ShellDeskScene::IsBelowStripArea (const RECT & labelPx, bool onStrip) const
 bool ShellDeskScene::IsDriveRowInBand() const
 {
     return m_shell.DeskSceneActive() && !m_shell.CrtMonitorActive() && !m_shell.AreDrivesOnStrip() &&
-           m_deskScene.Composition().driveCount > 0;
+           (m_deskScene.Composition().driveCount > 0 || m_deskScene.Composition().extraCount > 0);
 }
 
 
@@ -1695,7 +1821,7 @@ void ShellDeskScene::SyncSceneDriveLabels()
     // labels come and go with the slide.
     bool                          stripOn = m_shell.AreDrivesOnStrip();
     bool                          onStrip = stripOn && m_stripRectPx.bottom > m_stripRectPx.top &&
-                                            m_stripComp.driveCount > 0;
+                                            (m_stripComp.driveCount > 0 || m_stripComp.extraCount > 0);
     const DeskSceneComposition &  comp    = onStrip ? m_stripComp : m_deskScene.Composition();
     bool                          visible = m_shell.DeskSceneActive() && (!stripOn || onStrip);
     float                         fontDip = s_kSceneDriveLabelFontDip;
@@ -1887,7 +2013,8 @@ void ShellDeskScene::SyncSceneDriveLabels()
         }
     }
 
-    SyncStripTapeLabels (comp, onStrip, fullNames);
+    SyncStripTapeLabels  (comp, onStrip, fullNames);
+    SyncStripExtraLabels (comp, onStrip, visible && (onStrip || inBand));
 
     if (inScene)
     {
@@ -2550,9 +2677,21 @@ int ShellDeskScene::GetSceneLabelHalfWidthPx (const DeskSceneComposition & comp)
 
 
 
-    for (int i = 0; i < comp.driveCount && (&comp == &m_stripComp || !AreDiskIiStacked()); i++)
+    for (int i = 0; i < comp.driveCount && (&comp == &m_stripComp || comp.extrasInRow != 0 || !AreDiskIiStacked()); i++)
     {
-        centers.push_back ((float) comp.driveLabelPx[i].x);
+        // A drive built in to the Apple /// is not on screen by itself.
+        if (!IsRectEmpty (&comp.driveRectPx[i]))
+        {
+            centers.push_back ((float) comp.driveLabelPx[i].x);
+        }
+    }
+
+    for (int i = 0; i < comp.extraCount && comp.extrasInRow != 0; i++)
+    {
+        if (GetExtraLabelAnchor (comp, i, anchor) && SceneCamera::ProjectToScreen (comp.viewProj, anchor, comp.viewportPx, screen))
+        {
+            centers.push_back (screen[0]);
+        }
     }
 
     if (comp.hasRecorder != 0 && m_deskScene.HasRecorder() && GetRecorderLabelAnchor (comp, -1, anchor) &&
@@ -2682,6 +2821,7 @@ bool ShellDeskScene::TryMakeDriveRowQuad (const DeskSceneComposition & comp, boo
     POINT          rowPx        = {};
     bool           isCovered    = false;
     bool           isMade       = false;
+    bool           isLow        = isExtra || m_shell.m_disks->GetFloppyModel() == DeskDriveModel::Disk3;
 
 
 
@@ -2739,8 +2879,8 @@ bool ShellDeskScene::TryMakeDriveRowQuad (const DeskSceneComposition & comp, boo
 
     isMade = size.cy > 0 &&
              DeskSceneLayout::TryMakeFaceLabelQuad (world, boundsMin, boundsMax, (float) size.cx / (float) size.cy, corners, normal,
-                                                    isExtra ? DeskSceneLayout::kFaceLabelHeightFrac
-                                                            : DeskSceneLayout::kDiskIiFaceLabelHeightFrac) &&
+                                                    isLow ? DeskSceneLayout::kFaceLabelHeightFrac
+                                                          : DeskSceneLayout::kDiskIiFaceLabelHeightFrac) &&
              SceneCamera::ProjectToScreen (comp.viewProj, corners[0], comp.viewportPx, topPx) &&
              SceneCamera::ProjectToScreen (comp.viewProj, corners[1], comp.viewportPx, rightPx) &&
              SceneCamera::ProjectToScreen (comp.viewProj, corners[2], comp.viewportPx, bottomPx);
@@ -4255,14 +4395,14 @@ bool ShellDeskScene::OnLButtonUp (int x, int y)
                                m_stripRectPx.bottom > m_stripRectPx.top &&
                                PtInRect (&m_stripRectPx, pt);
     SceneHitResult  sceneHit = inStrip ? StripHit (x, y) : DeskSceneHit (x, y);
-    int             extra    = inStrip ? -1 : GetExtraUnder (sceneHit, x, y);
+    int             extra    = GetExtraUnder (sceneHit, x, y);
     bool            isTaken  = false;
 
 
 
     // The /// Plus's interlace switch is on the machine's case, which is
     // otherwise its built-in drive.
-    if (!inStrip && IsOverCaseSwitch (x, y))
+    if (IsOverCaseSwitch (x, y))
     {
         TextInterlaceSwitch::Toggle (m_shell.m_machine, [this] (const char * key, bool isOn)
         {
@@ -4378,7 +4518,8 @@ bool ShellDeskScene::OnRButtonDown (int x, int y)
 //  The release that ends a right-drag orbit; true when one was in progress.
 //  A motionless right click on a drive or the recorder opens its menu, on the
 //  drive bar or the switch bar that bar's menu, and anywhere else the view
-//  menu, whose Reset view replaces the double right-click reset.
+//  menu, whose Reset view replaces the double right-click reset. The Apple
+//  /// away from its drive opens the view menu too.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -4407,6 +4548,10 @@ bool ShellDeskScene::OnRButtonUp (int x, int y)
     {
         m_shell.m_chrome->MarkDriveBarRecent (POINT { x, y });
         m_shell.ShowStorageContextMenu (device, x, y);
+    }
+    else if (isStill && IsOverApple3Case (x, y))
+    {
+        m_shell.ShowViewContextMenu (x, y);
     }
     else if (isStill && m_shell.IsOnDriveBar (x, y))
     {
@@ -4782,6 +4927,12 @@ void ShellDeskScene::AdoptOverlays (DxuiPanel & root)
     root.Adopt (m_stripTapeLabel[0]);
     root.Adopt (m_stripTapeLabel[1]);
     root.Adopt (m_stripTapeLabel[2]);
+
+    for (DxuiShadowedText & label : m_stripExtraLabel)
+    {
+        root.Adopt (label);
+    }
+
     root.Adopt (m_sceneCompass);
     root.Adopt (m_compassHint);
 
@@ -5238,7 +5389,7 @@ void ShellDeskScene::TickStrip()
     // The desk slide also raises the 3.5-inch drives, so a desk with only
     // those has drives to reveal too.
     bool  stripHasDrives = m_shell.DeskSceneActive()
-                         ? DeskSceneDriveCount() > 0 || AreDrivesOnBar() || (m_shell.IsDeskSlideActive() && HasDockedExtra())
+                         ? HasDriveRow() || AreDrivesOnBar() || (m_shell.IsDeskSlideActive() && HasDockedExtra())
                          : m_shell.GetChromeFacts().hasDiskController || AreDrivesOnBar();
 
 
@@ -5458,6 +5609,7 @@ void ShellDeskScene::PlaceStripSlide (int64_t nowMs)
     int    bandH      = m_shell.DeskSceneActive() ? m_shell.m_scaler.ToPx (s_kStripBandDp)
                                                   : m_shell.m_scaler.Zoomed (stripZoom).ToPx (m_shell.m_chrome->GetDriveBarThicknessDp());
     bool   wasShowing = m_stripRectPx.bottom > m_stripRectPx.top;
+    int    barH       = 0;
 
 
 
@@ -5470,6 +5622,13 @@ void ShellDeskScene::PlaceStripSlide (int64_t nowMs)
     {
         m_shell.m_chrome->SlideDriveBar (progress);
         m_shell.m_renderer->GetD3D().MarkRedrawNeeded();
+    }
+
+    // The drives in 3D go above the drive bar's boxes, not behind them.
+    if (m_shell.DeskSceneActive() && HasDriveRow() && AreDrivesOnBar())
+    {
+        barH   = m_shell.m_chrome->GetDriveBarSlideHeightPx();
+        bandH += barH;
     }
 
     // On the frame where the strip finishes hiding, the mode is
@@ -5497,7 +5656,7 @@ void ShellDeskScene::PlaceStripSlide (int64_t nowMs)
             // The recorder has a second row, its counter, under its
             // tape name, so one more strip is reserved for it.
             driveRow         = m_stripRectPx;
-            driveRow.bottom -= m_shell.m_scaler.ToPx (s_kSceneDriveLabelStripDp + s_kSceneDriveLabelGapDp);
+            driveRow.bottom -= barH + m_shell.m_scaler.ToPx (s_kSceneDriveLabelStripDp + s_kSceneDriveLabelGapDp);
 
             if (m_deskScene.HasRecorder() && m_shell.m_tapeDeck->IsTapeRecorderShown())
             {
@@ -5508,10 +5667,10 @@ void ShellDeskScene::PlaceStripSlide (int64_t nowMs)
             // near-level default: at the band angle the drives' tops
             // are visible, and the fullscreen strip is the same
             // drives-only row the windowed band composes.
-            // With the drives on the drive bar, there is no row to compose.
+            // With every drive on the drive bar, there is no row to compose.
             m_stripComp = {};
 
-            if (DeskSceneDriveCount() > 0)
+            if (HasDriveRow())
             {
                 hrStrip = DeskSceneLayout::ComputeStrip (driveRow, m_shell.m_scaler.GetDpi(),
                                                          DeskSceneDriveCount(),
@@ -5616,6 +5775,7 @@ void ShellDeskScene::PlanDrives()
     std::vector<DeskDrive>    drives;
     DeskClassPlace            floppies  = DeskDrivePlan::ParsePlace (prefs.deskFloppies);
     DeskClassPlace            hardDisks = DeskDrivePlan::ParsePlace (prefs.deskHardDisks);
+    bool                      hideCase  = !prefs.showApple3Case || !prefs.crtMonitor;
 
 
 
@@ -5628,13 +5788,16 @@ void ShellDeskScene::PlanDrives()
     m_plannedDrives      = drives;
 
     // A compact theme's drive band has the Disk II widgets or the drive bar.
+    // It has nothing for the Apple /// itself, so the built-in drive is there
+    // with the others, as it is in a hidden monitor's row of drives.
     if (m_shell.m_chrome->GetTheme().compactDrives)
     {
         DeskDrivePlan::GetCompactPlaces (drives, floppies, hardDisks);
+        hideCase = true;
     }
 
     m_plannedProFileSpot = m_proFileSpot;
-    m_drivePlan          = DeskDrivePlan::Place (drives, floppies, hardDisks, monitor, prefs.deskFloppyPairBeside, m_plannedProFileSpot);
+    m_drivePlan          = DeskDrivePlan::Place (drives, floppies, hardDisks, monitor, prefs.deskFloppyPairBeside, m_plannedProFileSpot, hideCase);
     m_floppyPairMovable  = DeskDrivePlan::HasDiskIiPairUnderMonitor (DeskDrivePlan::Place (drives, floppies, hardDisks, monitor, false));
 
     for (const DeskDrivePlacement & placed : m_drivePlan)
@@ -5936,6 +6099,32 @@ void ShellDeskScene::ToggleRecorderOnDesk()
 bool ShellDeskScene::IsFloppyPairBesideOffered() const
 {
     return m_shell.m_settings->GetPrefs().deskFloppyPairBeside || (m_floppyPairMovable && !m_shell.AreDrivesAutoHidden());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDeskScene::ToggleApple3Case
+//
+//  Saves the choice and plans the drives again, since the built-in drive is a
+//  separate Disk /// while the case is hidden.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDeskScene::ToggleApple3Case()
+{
+    GlobalUserPrefs  & prefs = m_shell.m_settings->GetPrefs();
+
+
+
+    prefs.showApple3Case = !prefs.showApple3Case;
+    m_shell.m_settings->SaveGlobalPrefs();
+
+    PlanDrives();
+    LayOutWindow();
 }
 
 

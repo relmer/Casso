@@ -90,6 +90,7 @@ static constexpr EmulatorMenuEntry  s_kMenuEntries[] =
     { IDM_VIEW_DRIVE_STRIP,         MainMenuId::View,    L"Drive &strip",           L"F8"            },
     { IDM_VIEW_STATUS_BAR,          MainMenuId::View,    L"Status &bar",            nullptr,          true   },
     { IDM_VIEW_MONITOR_FRAME,       MainMenuId::View,    L"Hide mo&nitor frame",    nullptr          },
+    { IDM_VIEW_APPLE3_CASE,         MainMenuId::View,    L"Hide Apple /// cas&e",   nullptr          },
     { IDM_VIEW_SWITCH_BAR,          MainMenuId::View,    L"Hide //c s&witch bar",   nullptr          },
     { IDM_VIEW_ZOOM_IN,             MainMenuId::View,    L"Zoom &in",               L"Ctrl++"        },
     { IDM_VIEW_ZOOM_OUT,            MainMenuId::View,    L"Zoom &out",              L"Ctrl+-"        },

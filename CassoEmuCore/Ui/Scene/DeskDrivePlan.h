@@ -123,7 +123,7 @@ struct DeskDrivePlacement
 //      on the right with `floppyPairBeside`, and the hard disks stack on the
 //      left.
 //    - The Apple /// goes under the monitor, and its floppies stack on
-//      the right.
+//      the right. With its case hidden, its built-in drive is one of them.
 //    - A single floppy, or more than two, stacks on the right, the hard
 //      disks on the left, and nothing is under the monitor.
 //
@@ -139,6 +139,7 @@ public:
     //  beside it.
     static constexpr size_t  kMostOnDeskByDefault = 2;
     static constexpr size_t  kMostBesideApple3    = 3;
+    static constexpr size_t  kMostWithoutCase     = 4;
 
     static DeskDriveClass      GetClass         (DeskDriveModel model);
     static float               GetCaseWidthMm   (DeskDriveModel model);
@@ -179,12 +180,14 @@ public:
 
     //  `proFileSpot` is where a ProFile on the Apple /// goes: on the machine
     //  for UnderMonitor, beside it for LeftStack, or on the drive bar.
+    //  With `hideApple3Case`, the Apple /// itself is not in the plan.
     static std::vector<DeskDrivePlacement>  Place (const std::vector<DeskDrive> & drives,
                                                    DeskClassPlace                 floppies,
                                                    DeskClassPlace                 hardDisks,
                                                    float                          monitorWidthMm,
                                                    bool                           floppyPairBeside = false,
-                                                   DeskDriveSpot                  proFileSpot      = DeskDriveSpot::UnderMonitor);
+                                                   DeskDriveSpot                  proFileSpot      = DeskDriveSpot::UnderMonitor,
+                                                   bool                           hideApple3Case   = false);
 
     //  Whether `plan` has two Disk II drives under the monitor.
     static bool  HasDiskIiPairUnderMonitor (const std::vector<DeskDrivePlacement> & plan);

@@ -226,6 +226,10 @@ struct DeskSceneComposition
     // same memcmp reason.
     int    extraCount                      = 0;
     float  extraWorld[kMaxDeskExtras][16]  = {};
+
+    // Nonzero when every extra drive is side by side with the others, so each
+    // has room for a label under it.
+    int    extrasInRow                     = 0;
     RECT   extraRectPx[kMaxDeskExtras]     = {};
 
     // Per extra drive under auto-hide: nonzero when it is in the dock rather
@@ -615,6 +619,13 @@ private:
                                      float                    sceneMax[3],
                                      DeskSceneComposition   & out,
                                      bool                     hardDisksOnly = false);
+    static void     PlaceStripRow   (const DeskSceneMetrics & metrics,
+                                     int                      driveCount,
+                                     float                    deviceMin[3],
+                                     float                    deviceMax[3],
+                                     float                    sceneMin[3],
+                                     float                    sceneMax[3],
+                                     DeskSceneComposition   & out);
 
     // One full composition solve at a specific drive drop; Compute wraps it
     // with the gap-reserving correction. A `slideProgress` of 0 or more

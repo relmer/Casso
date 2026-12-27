@@ -953,9 +953,10 @@ void EmulatorShell::ShowDriveBarContextMenu (int x, int y)
 //  EmulatorShell::ShowViewContextMenu
 //
 //  The menu for a right-click on the picture or on the desk scene away from
-//  any drive: show or hide the monitor frame and the //c switch bar, each row
-//  only where it applies. The desk scene adds Reset view, since the menu
-//  opens on the click that used to start a double-click reset of the scene.
+//  any drive: show or hide the monitor frame, the Apple /// and the //c
+//  switch bar, each row only where it applies. The desk scene adds Reset view,
+//  since the menu opens on the click that used to start a double-click reset
+//  of the scene.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -974,6 +975,7 @@ void EmulatorShell::ShowViewContextMenu (int x, int y)
     if (DeskSceneActive())
     {
         items.push_back (DxuiPopupMenuItem::ForCommand (commands.Find (IDM_VIEW_MONITOR_FRAME)));
+        items.push_back (DxuiPopupMenuItem::ForCommand (commands.Find (IDM_VIEW_APPLE3_CASE)));
     }
 
     if (MachineHasCaseSwitches())
@@ -1198,6 +1200,12 @@ void EmulatorShell::ShowFloppyContextMenu (const DeskDrive & drive, int x, int y
     for (int id : { IDM_VIEW_AUTOHIDE_DRIVES, IDM_VIEW_FLOPPIES_ON_DESK, IDM_VIEW_FLOPPY_PAIR_BESIDE })
     {
         items.push_back (DxuiPopupMenuItem::ForCommand (commands.Find (id)));
+    }
+
+    // The Apple ///'s first drive is built in to it.
+    if (isDiskIi && drive.builtIn)
+    {
+        items.push_back (DxuiPopupMenuItem::ForCommand (commands.Find (IDM_VIEW_APPLE3_CASE)));
     }
 
     DxuiContextMenu::Show (*m_host, x, y, std::move (items));

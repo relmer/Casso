@@ -508,6 +508,8 @@ void ShellChrome::HideDriveBar()
     m_driveBarFan.GetFan().Close();
     m_driveBarFan.SetVisible (false);
     SetDiskIiBarCaptions (false);
+
+    m_driveBarSlideHeightPx = 0;
 }
 
 

@@ -659,6 +659,7 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
             case IDM_VIEW_HARD_DISKS_ON_DESK: visible = m_scene->HasDriveClass (DeskDriveClass::HardDisk) && DeskSceneActive();     break;
             case IDM_VIEW_RECORDER_ON_DESK:   visible = m_tapeDeck->IsTapeRecorderShown() && DeskSceneActive();                     break;
             case IDM_VIEW_MONITOR_FRAME:      visible = DeskSceneActive();                                                          break;
+            case IDM_VIEW_APPLE3_CASE:        visible = CrtMonitorActive() && m_machine.GetApple3() != nullptr;                     break;
             case IDM_VIEW_SWITCH_BAR:         visible = MachineHasCaseSwitches();                                                   break;
 
             // The //c Plus's port drives are plugged in from the plug-in rows.
@@ -749,6 +750,11 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
                                                          : std::wstring (L"Show mo&nitor frame");
             }
 
+            case IDM_VIEW_APPLE3_CASE:
+            {
+                return m_settings->GetPrefs().showApple3Case ? std::wstring (L"Hide Apple /// cas&e")
+                                                             : std::wstring (L"Show Apple /// cas&e");
+            }
 
             case IDM_VIEW_SWITCH_BAR:
             {

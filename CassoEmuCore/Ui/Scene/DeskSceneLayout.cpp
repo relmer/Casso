@@ -415,7 +415,8 @@ void DeskSceneLayout::ScaleSlideDevices (DeskSceneComposition & comp,
 //  their backs kSlideMonitorGapMm in front of the monitor's frontmost point,
 //  so no part of a device is ever inside the monitor. The row is then
 //  centered under the monitor. The hard disks are in their desk spots, not in
-//  the dock. SlideDevices scales and raises the row afterward.
+//  the dock. A drive that is not drawn has no gap in the row. SlideDevices
+//  scales and raises the row afterward.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -439,7 +440,7 @@ void DeskSceneLayout::PlaceSlidingDevices (const DeskSceneMetrics & metrics,
     for (int i = 0; i < driveCount; i++)
     {
         MakeDeviceWorld (x - metrics.driveMin[0], 0.0f, forwardMm, 1.0f, out.driveWorld[i]);
-        x += driveW + kDriveGapMm;
+        x += (metrics.driveHidden[i] == 0) ? driveW + kDriveGapMm : 0.0f;
     }
 
     for (int i = 0; i < metrics.extraCount; i++)
@@ -797,7 +798,10 @@ void DeskSceneLayout::MagnifyDock (DeskSceneComposition   & out,
 
     for (int i = 0; i < driveCount; i++)
     {
-        items.push_back ({ out.driveWorld[i], metrics.driveMin, metrics.driveMax });
+        if (metrics.driveHidden[i] == 0)
+        {
+            items.push_back ({ out.driveWorld[i], metrics.driveMin, metrics.driveMax });
+        }
     }
 
     for (int i = 0; i < out.extraCount; i++)
@@ -2227,20 +2231,21 @@ HRESULT DeskSceneLayout::ComputeGlassFill (const RECT             & viewportPx,
                                            int                      slideClearPx,
                                            const DeskDockHover    & dock)
 {
-    HRESULT   hr        = S_OK;
-    int       viewportW = viewportPx.right - viewportPx.left;
-    int       viewportH = viewportPx.bottom - viewportPx.top;
-    float     monitorCx = (metrics.monitorMin[0] + metrics.monitorMax[0]) * 0.5f;
-    float     glassCx   = (metrics.glass.x0 + metrics.glass.x1) * 0.5f - monitorCx;
-    float     glassCy   = (metrics.glass.z0 + metrics.glass.z1) * 0.5f;
-    float     glassW    = metrics.glass.x1 - metrics.glass.x0;
-    float     glassH    = metrics.glass.z1 - metrics.glass.z0;
-    float     tanY      = std::tan (kFovY * 0.5f);
-    float     aspect    = 0.0f;
-    float     standoff  = 0.0f;
-    float     halfWpx   = 0.0f;
-    float     halfHpx   = 0.0f;
-    float     nativeHPx = 0.0f;
+    HRESULT           hr          = S_OK;
+    int               viewportW   = viewportPx.right - viewportPx.left;
+    int               viewportH   = viewportPx.bottom - viewportPx.top;
+    float             monitorCx   = (metrics.monitorMin[0] + metrics.monitorMax[0]) * 0.5f;
+    float             glassCx     = (metrics.glass.x0 + metrics.glass.x1) * 0.5f - monitorCx;
+    float             glassCy     = (metrics.glass.z0 + metrics.glass.z1) * 0.5f;
+    float             glassW      = metrics.glass.x1 - metrics.glass.x0;
+    float             glassH      = metrics.glass.z1 - metrics.glass.z0;
+    float             tanY        = std::tan (kFovY * 0.5f);
+    float             aspect      = 0.0f;
+    float             standoff    = 0.0f;
+    float             halfWpx     = 0.0f;
+    float             halfHpx     = 0.0f;
+    float             nativeHPx   = 0.0f;
+    DeskSceneMetrics  dockMetrics = metrics;
 
 
 
@@ -2299,16 +2304,19 @@ HRESULT DeskSceneLayout::ComputeGlassFill (const RECT             & viewportPx,
 
 
 
-        PlaceSlidingDevices (metrics, driveCount, out);
-
         // Fullscreen draws the tube and the dock alone, so the hard disks
-        // are not drawn.
+        // are not drawn. Neither is an Apple ///, so its built-in drive is in
+        // the dock with the others.
+        std::fill (std::begin (dockMetrics.driveHidden), std::end (dockMetrics.driveHidden), 0);
+
+        PlaceSlidingDevices (dockMetrics, driveCount, out);
+
         for (int i = 0; i < out.extraCount; i++)
         {
             out.extraHidden[i] = (out.extraDocked[i] == 0) ? 1 : 0;
         }
 
-        driveCount = SlideDevices (out, metrics, driveCount, eyeDistMm, tanY * aspect, tanY, viewportH,
+        driveCount = SlideDevices (out, dockMetrics, driveCount, eyeDistMm, tanY * aspect, tanY, viewportH,
                                    std::clamp (slideProgress, 0.0f, 1.0f), std::max (slideClearPx, 0),
                                    glassCx, kFullscreenSlideScale);
 
@@ -2317,13 +2325,97 @@ HRESULT DeskSceneLayout::ComputeGlassFill (const RECT             & viewportPx,
         // the same share it grows by in a window instead.
         out.dockFullScale = GetDockRestScale (out, driveCount) / kWindowedSlideScale;
 
-        MagnifyDock (out, metrics, driveCount, dock, tanY * aspect, viewportPx);
+        MagnifyDock (out, dockMetrics, driveCount, dock, tanY * aspect, viewportPx);
 
-        ProjectDeviceRects (out, metrics, driveCount, viewportPx);
+        ProjectDeviceRects (out, dockMetrics, driveCount, viewportPx);
     }
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeskSceneLayout::PlaceStripRow
+//
+//  Every drive side by side on the ground, fronts in one plane: the hard
+//  disks, the pair of drives, then the other floppy drives. Nothing is
+//  stacked, since the strip is wide and low: a stack made every drive in it
+//  smaller.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DeskSceneLayout::PlaceStripRow (const DeskSceneMetrics & metrics,
+                                     int                      driveCount,
+                                     float                    deviceMin[3],
+                                     float                    deviceMax[3],
+                                     float                    sceneMin[3],
+                                     float                    sceneMax[3],
+                                     DeskSceneComposition   & out)
+{
+    struct Item
+    {
+        float        * world;
+        const float  * lo;
+        const float  * hi;
+        float          z;
+    };
+
+    std::vector<Item>  hardDisks;
+    std::vector<Item>  drives;
+    std::vector<Item>  floppies;
+    float              x = 0.0f;
+
+
+
+    for (int i = 0; i < metrics.extraCount; i++)
+    {
+        const DeskExtraMetrics  & extra = metrics.extras[i];
+        Item                      item  = { out.extraWorld[i], extra.min, extra.max, -metrics.driveFrontY };
+
+
+
+        (IsDockedExtra (extra) ? floppies : hardDisks).push_back (item);
+    }
+
+    for (int i = 0; i < driveCount; i++)
+    {
+        drives.push_back ({ out.driveWorld[i], metrics.driveMin, metrics.driveMax, 0.0f });
+    }
+
+    for (const std::vector<Item> * group : { &hardDisks, &drives, &floppies })
+    {
+        for (const Item & item : *group)
+        {
+            float  lo[3] = { x, 0.0f, item.z - item.hi[1] };
+            float  hi[3] = { x + (item.hi[0] - item.lo[0]), item.hi[2] - item.lo[2], item.z - item.lo[1] };
+
+
+
+            MakeDeviceWorld (x - item.lo[0], -item.lo[2], item.z, 1.0f, item.world);
+            x = hi[0] + kDriveGapMm;
+
+            for (int axis = 0; axis < 3; axis++)
+            {
+                float  padLo = (axis == 0) ? metrics.drivePadSideMm : 0.0f;
+                float  padHi = (axis == 0) ? metrics.drivePadSideMm : (axis == 2) ? metrics.drivePadDepthMm : 0.0f;
+
+
+
+                deviceMin[axis] = std::min (deviceMin[axis], lo[axis]);
+                deviceMax[axis] = std::max (deviceMax[axis], hi[axis]);
+                sceneMin[axis]  = std::min (sceneMin[axis],  lo[axis] - padLo);
+                sceneMax[axis]  = std::max (sceneMax[axis],  hi[axis] + padHi);
+            }
+        }
+    }
+
+    out.extraCount  = metrics.extraCount;
+    out.extrasInRow = 1;
 }
 
 
@@ -2340,6 +2432,9 @@ Error:
 //  asymmetric refine passes -- solved in the gaze's frame, so a steep
 //  look-down contains as exactly as a shallow one.
 //
+//  A machine whose Disk II pair is on the drive bar has a strip too, when it
+//  has other drives on the desk.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT DeskSceneLayout::ComputeStrip (const RECT             & viewportPx,
@@ -2354,8 +2449,6 @@ HRESULT DeskSceneLayout::ComputeStrip (const RECT             & viewportPx,
     int       viewportH    = viewportPx.bottom - viewportPx.top;
     float     aspect       = 0.0f;
     float     tanHalfY     = std::tan (kFovY * 0.5f);
-    float     driveW       = metrics.driveMax[0] - metrics.driveMin[0];
-    float     driveCx      = (metrics.driveMin[0] + metrics.driveMax[0]) * 0.5f;
     float     rowCy        = 0.0f;
     float     rowCz        = 0.0f;
     float     dist         = 0.0f;
@@ -2363,73 +2456,46 @@ HRESULT DeskSceneLayout::ComputeStrip (const RECT             & viewportPx,
     float     sceneMax[3]  = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
     float     deviceMin[3] = { FLT_MAX, FLT_MAX, FLT_MAX };
     float     deviceMax[3] = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
-    float     driveTx[2]   = {};
     float     shiftX       = 0.0f;
 
 
 
     out = {};
 
-    CBRAEx (driveCount >= 1 && driveCount <= 2, E_INVALIDARG);
+    CBRAEx (driveCount >= 0 && driveCount <= 2, E_INVALIDARG);
     CBRAEx (dpi > 0, E_INVALIDARG);
 
     BAIL_OUT_IF (viewportW <= 0 || viewportH <= 0, S_FALSE);   // EHM-ALLOW-SFALSE: minimized/zero viewport is a routine skip-this-frame state the caller tests for, not an error
+    BAIL_OUT_IF (driveCount == 0 && metrics.extraCount == 0, S_FALSE);   // EHM-ALLOW-SFALSE: a machine with no drives has no strip
 
     out.viewportPx = viewportPx;
     out.driveCount = driveCount;
     aspect         = (float) viewportW / (float) viewportH;
 
-    driveTx[0] = (driveCount == 2) ? -(driveW + kDriveGapMm) * 0.5f : 0.0f;
-    driveTx[1] = (driveW + kDriveGapMm) * 0.5f;
-
-    for (int i = 0; i < driveCount; i++)
-    {
-        float   lo[3] = { metrics.driveMin[0] - driveCx + driveTx[i] - metrics.drivePadSideMm,
-                          metrics.driveMin[2],
-                          -metrics.driveMax[1] };
-        float   hi[3] = { metrics.driveMax[0] - driveCx + driveTx[i] + metrics.drivePadSideMm,
-                          metrics.driveMax[2],
-                          -metrics.driveMin[1] + metrics.drivePadDepthMm };
-
-        MakeDeviceWorld (driveTx[i] - driveCx, 0.0f, 0.0f, 1.0f, out.driveWorld[i]);
-
-        for (int axis = 0; axis < 3; axis++)
-        {
-            sceneMin[axis]  = std::min (sceneMin[axis], lo[axis]);
-            sceneMax[axis]  = std::max (sceneMax[axis], hi[axis]);
-            deviceMin[axis] = std::min (deviceMin[axis], lo[axis]);
-            deviceMax[axis] = std::max (deviceMax[axis], hi[axis]);
-        }
-    }
-
     // The recorder is placed beside the drives, as on the desk, so the strip
     // that shows the drives shows it too. The row is then shifted sideways to
     // center the whole group, since the camera solve below points straight
     // down the middle.
-    PlaceStack (metrics, DeskDriveSpot::LeftStack, true, 0, 0.0f, -metrics.driveFrontY, deviceMin, deviceMax, sceneMin, sceneMax, out);
+    PlaceStripRow (metrics, driveCount, deviceMin, deviceMax, sceneMin, sceneMax, out);
 
     if (metrics.hasRecorder)
     {
         PlaceRecorder (metrics, -metrics.driveFrontY, deviceMin, deviceMax, sceneMin, sceneMax, out);
     }
 
-    if (metrics.hasRecorder || out.extraCount > 0)
+    shiftX                 = -(sceneMin[0] + sceneMax[0]) * 0.5f;
+    sceneMin[0]           += shiftX;
+    sceneMax[0]           += shiftX;
+    out.recorderWorld[12] += metrics.hasRecorder ? shiftX : 0.0f;
+
+    for (int i = 0; i < driveCount; i++)
     {
-        shiftX       = -(sceneMin[0] + sceneMax[0]) * 0.5f;
-        sceneMin[0] += shiftX;
-        sceneMax[0] += shiftX;
+        out.driveWorld[i][12] += shiftX;
+    }
 
-        for (int i = 0; i < driveCount; i++)
-        {
-            out.driveWorld[i][12] += shiftX;
-        }
-
-        out.recorderWorld[12] += shiftX;
-
-        for (int i = 0; i < out.extraCount; i++)
-        {
-            out.extraWorld[i][12] += shiftX;
-        }
+    for (int i = 0; i < out.extraCount; i++)
+    {
+        out.extraWorld[i][12] += shiftX;
     }
 
     // The aim is the row's center in height and in depth. Aiming at the
@@ -2449,75 +2515,7 @@ HRESULT DeskSceneLayout::ComputeStrip (const RECT             & viewportPx,
         SceneCamera::Mul44            (out.view, out.proj, out.viewProj);
     }
 
-    // Projected per-drive bounds: tooltip anchors and hit rects, exactly as
-    // the desk composition provides them.
-    for (int i = 0; i < driveCount; i++)
-    {
-        float   pxMin[2] = { FLT_MAX, FLT_MAX };
-        float   pxMax[2] = { -FLT_MAX, -FLT_MAX };
-        bool    all      = true;
-
-        if (i < 2 && metrics.driveHidden[i] != 0)
-        {
-            HideDrive (out, i);
-            continue;
-        }
-
-        for (int corner = 0; corner < 8; corner++)
-        {
-            float   pt[3]    = { (corner & 1) ? metrics.driveMax[0] : metrics.driveMin[0],
-                                 (corner & 2) ? metrics.driveMax[1] : metrics.driveMin[1],
-                                 (corner & 4) ? metrics.driveMax[2] : metrics.driveMin[2] };
-            float   world[3] = {};
-            float   px[2]    = {};
-
-            if (!SceneCamera::TransformPoint (out.driveWorld[i], pt, world) ||
-                !SceneCamera::ProjectToScreen (out.viewProj, world, viewportPx, px))
-            {
-                all = false;
-                break;
-            }
-
-            pxMin[0] = std::min (pxMin[0], px[0]);  pxMax[0] = std::max (pxMax[0], px[0]);
-            pxMin[1] = std::min (pxMin[1], px[1]);  pxMax[1] = std::max (pxMax[1], px[1]);
-        }
-
-        if (all)
-        {
-            out.driveRectPx[i].left   = (LONG) std::floor (pxMin[0]);
-            out.driveRectPx[i].top    = (LONG) std::floor (pxMin[1]);
-            out.driveRectPx[i].right  = (LONG) std::ceil (pxMax[0]);
-            out.driveRectPx[i].bottom = (LONG) std::ceil (pxMax[1]);
-        }
-
-        // The label anchor, same as the desk composition fills it -- unused
-        // by the strip today, but the field promises a value wherever the
-        // drive projected.
-        if (all)
-        {
-            float   anchor[3]  = { (metrics.driveMin[0] + metrics.driveMax[0]) * 0.5f,
-                                   metrics.driveMin[1], metrics.driveMin[2] };
-            float   worldPt[3] = {};
-            float   px[2]      = {};
-
-            if (SceneCamera::TransformPoint (out.driveWorld[i], anchor, worldPt) &&
-                SceneCamera::ProjectToScreen (out.viewProj, worldPt, viewportPx, px))
-            {
-                out.driveLabelPx[i].x = (LONG) std::lround (px[0]);
-                out.driveLabelPx[i].y = (LONG) std::lround (px[1]);
-
-                out.driveLabelWorld[i][0] = worldPt[0];
-                out.driveLabelWorld[i][1] = worldPt[1];
-                out.driveLabelWorld[i][2] = worldPt[2];
-            }
-        }
-    }
-
-    if (out.hasRecorder != 0)
-    {
-        ProjectModelBox (out.recorderWorld, metrics.recorderMin, metrics.recorderMax,
-                         out.viewProj, viewportPx, out.recorderRectPx);
-    }
+    ProjectDeviceRects (out, metrics, driveCount, viewportPx);
 
     out.sceneRectPx = viewportPx;
 

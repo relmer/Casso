@@ -105,6 +105,10 @@ public:
     void                                     ToggleFloppyPairBeside ();
     void                                     ToggleRecorderOnDesk   ();
 
+    // Show or hide the Apple /// itself. The monitor and the drives are on
+    // the desk either way.
+    void                                     ToggleApple3Case       ();
+
     // The option to move the floppies beside the monitor is in the menus
     // while two Disk II drives are under it and the drives are not
     // auto-hidden, and while it is on, so it can be turned off.
@@ -119,6 +123,10 @@ public:
 
     // Whether the auto-hide strip is on the screen, at any point of its slide.
     bool  IsStripShowing    () const { return m_stripRectPx.bottom > m_stripRectPx.top; }
+
+    // Whether the strip or the drive band, with the monitor hidden, has any
+    // device drawn in 3D.
+    bool  HasDriveRow       () const;
 
     // Whether a drive's lamp is lit: a hard disk's after a command (DriveLamp),
     // a 3.5-inch drive's while its motor runs.
@@ -282,8 +290,11 @@ public:
     int             GetExtraAt    (int xPx, int yPx, float & outDistance) const;
     int             GetExtraUnder (const SceneHitResult & hit, int xPx, int yPx) const;
 
+    // Whether a client point is on the Apple /// away from its built-in drive.
+    bool            IsOverApple3Case (int xPx, int yPx) const;
+
     // Whether a client point is on the Apple /// Plus's text interlace switch,
-    // on the desk, and the switch's rect on screen.
+    // and the switch's rect on screen.
     bool            IsOverCaseSwitch (int xPx, int yPx, RECT * outRectPx = nullptr) const;
 
     // Whether a client point lies on the front face of a desk drive (or an
@@ -436,6 +447,10 @@ public:
 
     static bool  IsSceneIconCell (int cell) { return cell >= kSceneInfoIconCell && cell < s_kSceneCaptionCell; }
 
+    // The composition with the drives the pointer can be on: the strip's when
+    // the drives are on the strip, and the desk's otherwise.
+    const DeskSceneComposition &  GetPointedComposition () const;
+
     static DeskDriveSpot  GetProFileSpot   (SettingsProFilePlacement placement);
     void                  LayOutWindow     ();
     bool                  IsOverExtraDrive (int index, int xPx, int yPx) const;
@@ -464,11 +479,12 @@ public:
     bool   GetRecorderLabelAnchor (const DeskSceneComposition & comp, int key, float anchor[3]);
     void    SyncStripTapeLabels    (const DeskSceneComposition & comp, bool onStrip,
                                     const std::array<std::wstring, s_kSceneLabelCount> & names);
-    void         SetStripLabelMarquee     (DxuiShadowedText & label, int cell, const std::wstring & name, const RECT & rc);
-    int          GetSceneLabelHalfWidthPx (const DeskSceneComposition & comp);
-    bool         TryMakeCassetteTitleQuad (const DeskSceneComposition & comp, const SIZE & cellPx, float corners[4][3]);
-    bool         TryMakeHoverLabelQuad    (const DeskSceneComposition & comp, const SIZE & cellPx, float corners[4][3]);
-    bool         GetExtraLabelAnchor      (const DeskSceneComposition & comp, int extra, float outAnchor[3]) const;
+    void  SyncStripExtraLabels     (const DeskSceneComposition & comp, bool onStrip, bool isChromeText);
+    void  SetStripLabelMarquee     (DxuiShadowedText & label, int cell, const std::wstring & name, const RECT & rc);
+    int   GetSceneLabelHalfWidthPx (const DeskSceneComposition & comp);
+    bool  TryMakeCassetteTitleQuad (const DeskSceneComposition & comp, const SIZE & cellPx, float corners[4][3]);
+    bool  TryMakeHoverLabelQuad    (const DeskSceneComposition & comp, const SIZE & cellPx, float corners[4][3]);
+    bool  GetExtraLabelAnchor      (const DeskSceneComposition & comp, int extra, float outAnchor[3]) const;
     bool         TryMakeDriveRowQuad      (const DeskSceneComposition & comp, bool isExtra, int index, int row,
                                            const SIZE & size, int gapPx, int offsetXPx, float corners[4][3], int dropPx = 0) const;
     void         SetSceneCaptionNames     (const DeskSceneComposition & comp, std::array<std::wstring, s_kSceneLabelCount> & names) const;
@@ -641,6 +657,9 @@ private:
     // The recorder's tape name, counter and key name on the fullscreen strip,
     // chrome there for the same reason the strip's drive names are.
     std::array<DxuiShadowedText, 3>  m_stripTapeLabel;
+
+    // The disk names under the extra drives in the strip's row.
+    std::array<DxuiShadowedText, kMaxDeskExtras>  m_stripExtraLabel;
 
     // Where the desk recorder's tape name and counter are, for clicks.
     RECT                      m_sceneTapeNameRect    = {};

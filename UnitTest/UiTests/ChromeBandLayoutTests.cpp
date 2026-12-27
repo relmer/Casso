@@ -240,6 +240,35 @@ public:
     }
 
 
+    //  With the monitor hidden, the desk's drives are above the bar.
+    TEST_METHOD (DrivesOnTheDeskAndOnTheBar_GetABandForBoth)
+    {
+        ChromeBandInputs  inputs = Typical();
+        int               bar    = 0;
+        int               drives = 0;
+
+
+
+        inputs.crtMonitorActive    = false;
+        inputs.driveBarThicknessDp = 180;
+        inputs.drivesOnBar         = false;
+        inputs.hasDriveRow         = true;
+        drives                     = ChromeBandLayout::DriveBandDp (inputs);
+
+        inputs.drivesOnBar = true;
+        inputs.hasDriveRow = false;
+        bar                = ChromeBandLayout::DriveBandDp (inputs);
+
+        inputs.hasDriveRow = true;
+
+        Assert::AreEqual (bar + drives, ChromeBandLayout::DriveBandDp (inputs));
+        Assert::AreEqual (bar, ChromeBandLayout::GetDriveBarRowDp (inputs));
+
+        inputs.drivesOnStrip = true;
+        Assert::AreEqual (0, ChromeBandLayout::DriveBandDp (inputs), L"auto-hide has no band");
+    }
+
+
     TEST_METHOD (CompactTheme_DrivesOnTheBar_GetABandWithNoDiskController)
     {
         ChromeBandInputs  inputs = Typical();

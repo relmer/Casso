@@ -2603,7 +2603,7 @@ HRESULT DeskScene::RenderStrip (ID3D11RenderTargetView * dstRtv, const DeskScene
 
 
 
-    BAIL_OUT_IF (!m_modelsLoaded || strip.driveCount <= 0, S_OK);
+    BAIL_OUT_IF (!m_modelsLoaded || (strip.driveCount <= 0 && strip.extraCount <= 0), S_OK);
     BAIL_OUT_IF (strip.viewportPx.right <= strip.viewportPx.left, S_OK);
     BAIL_OUT_IF (dstRtv == nullptr || m_context == nullptr, S_OK);
 

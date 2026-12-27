@@ -101,3 +101,6 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Video panel row | Apple II emulation | approved 2026-12-23 |
 | VIA E panel, port A bit | Apple II lockout | approved 2026-12-26 |
 | MAP command, Apple /// ranges | system bank, bank %1 (with the existing ROM, I/O and nothing) | approved 2026-12-23 |
+| Right-click menus of the Apple /// and its built-in drive | Hide Apple /// case, Show Apple /// case | awaiting approval |
+| Keyboard map dialog, Apple /// check box | Put both Apple keys to the left of the Space bar | awaiting approval |
+| Keyboard map dialog, Apple /// key | Left Windows | awaiting approval |

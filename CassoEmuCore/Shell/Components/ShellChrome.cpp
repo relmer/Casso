@@ -630,7 +630,9 @@ void ShellChrome::UpdateViewportLayout (int widthPx, int heightPx)
         center             = ComputeViewportRect (widthPx, heightPx);
         viewportRect       = center;
 
-        band     = m_driveBand.GetBounds();
+        // The drive bar's row is at the bottom of the band, under the drives.
+        band         = m_driveBand.GetBounds();
+        band.bottom -= m_shell.m_scaler.ToPx (m_driveBarRowDp);
         driveRow = { pad, band.top + pad / 2, widthPx - pad,
                      std::max (band.bottom - pad - m_shell.m_scaler.ToPx (s_kSceneDriveLabelStripDp +
                                                                           s_kSceneDriveLabelGapDp),
@@ -642,7 +644,7 @@ void ShellChrome::UpdateViewportLayout (int widthPx, int heightPx)
         //
         // The band has no desk under it, so the fit omits the shadow margin
         // in front of the drives.
-        if (m_shell.m_scene->DeskSceneDriveCount() > 0 && !m_shell.AreDrivesOnStrip())
+        if (m_shell.m_scene->HasDriveRow() && !m_shell.AreDrivesOnStrip())
         {
             DeskSceneMetrics  bandMetrics = m_shell.m_scene->GetScene().Metrics();
 
@@ -949,6 +951,7 @@ void ShellChrome::SyncChromeBands()
     inputs.crtMonitorActive    = m_shell.CrtMonitorActive();
     inputs.drivesOnStrip       = m_shell.AreDrivesAutoHidden();
     inputs.drivesOnBar         = m_shell.m_scene->AreDrivesOnBar();
+    inputs.hasDriveRow         = m_shell.DeskSceneActive() && !m_shell.CrtMonitorActive() && m_shell.m_scene->HasDriveRow();
     inputs.hasCaseSwitches     = m_shell.IsSwitchBarShown();
     inputs.driveBarThicknessDp = m_driveBarThicknessDp;
     inputs.dockRecorderDp      = GetDockRecorderDp();
@@ -966,7 +969,8 @@ void ShellChrome::SyncChromeBands()
                                + m_shell.m_networkCard->GetBandThicknessPx (m_lastClientWidthPx);
     inputs.captureBandPx       = m_captureBar.GetCaptureBandThicknessPx (m_lastClientWidthPx);
 
-    px = ChromeBandLayout::Compute (inputs, m_shell.m_scaler);
+    px              = ChromeBandLayout::Compute (inputs, m_shell.m_scaler);
+    m_driveBarRowDp = inputs.drivesOnBar ? ChromeBandLayout::GetDriveBarRowDp (inputs) : 0;
 
     m_titleBand.SetBounds   (RECT{ 0, 0, 0, px.title });
     m_navBand.SetBounds     (RECT{ 0, 0, 0, px.nav });
@@ -1414,6 +1418,13 @@ void ShellChrome::SetCrtMonitorEnabled (bool enabled)
     }
 
     IGNORE_RETURN_VALUE (hr, S_OK);
+
+    // An Apple /// is on the desk only with its monitor. Without it, the
+    // built-in drive is a separate Disk ///.
+    if (m_shell.DeskSceneActive())
+    {
+        m_shell.m_scene->PlanDrives();
+    }
 
     if (m_shell.m_hwnd != nullptr && GetClientRect (m_shell.m_hwnd, &rcClient))
     {

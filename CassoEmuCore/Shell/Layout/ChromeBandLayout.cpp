@@ -24,24 +24,45 @@
 //  edge, so the band collapses too. A recorder in the dock makes the row as
 //  tall as the recorder. Otherwise the band zooms with the scene so it hugs the
 //  scaled widgets instead of leaving dead space around them.
+//  With the monitor hidden, the desk's drives are drawn in the band, and a
+//  machine with others on the bar has room for both, one above the other.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 int ChromeBandLayout::DriveBandDp (const ChromeBandInputs & inputs)
 {
-    int   dp    = 0;
-    bool  bar   = inputs.drivesOnBar;
-    int   rowDp = bar ? std::max (kDriveBarRowDp, inputs.dockRecorderDp) : inputs.driveBarThicknessDp;
-    float scale = bar ? inputs.driveBarZoom : inputs.chromeSceneScale;
+    int   dp       = 0;
+    bool  hasBar   = inputs.drivesOnBar;
+    bool  hasDrive = hasBar ? inputs.hasDriveRow : inputs.hasDiskController && !inputs.crtMonitorActive;
 
 
 
-    if (((inputs.hasDiskController && !inputs.crtMonitorActive) || bar) && !inputs.drivesOnStrip)
+    if (hasBar && !inputs.drivesOnStrip)
     {
-        dp = (int) lroundf ((float) rowDp * scale);
+        dp = GetDriveBarRowDp (inputs);
+    }
+
+    if (hasDrive && !inputs.drivesOnStrip)
+    {
+        dp += (int) lroundf ((float) inputs.driveBarThicknessDp * inputs.chromeSceneScale);
     }
 
     return dp;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetDriveBarRowDp
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int ChromeBandLayout::GetDriveBarRowDp (const ChromeBandInputs & inputs)
+{
+    return (int) lroundf ((float) std::max (kDriveBarRowDp, inputs.dockRecorderDp) * inputs.driveBarZoom);
 }
 
 

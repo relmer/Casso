@@ -248,6 +248,10 @@
 #define IDM_VIEW_MONITOR_FRAME      40508
 #define IDM_VIEW_SWITCH_BAR         40509
 
+// Show or hide the Apple /// itself on the desk. Taken from a separate block
+// above every open branch's ids.
+#define IDM_VIEW_APPLE3_CASE        40650
+
 // The //c Plus's second 5.25-inch drive on its disk port, slot 6 drive 2.
 // Taken from a separate block above every open branch's ids.
 #define IDM_DISK_INSERT3            40600

@@ -1200,6 +1200,11 @@ DxuiMessageResult EmulatorShell::OnRButtonUp (WPARAM wParam, LPARAM lParam)
             ShowStorageContextMenu (device, x, y);
             result = DxuiMessageResult::Handled;
         }
+        else if (m_scene->IsOverApple3Case (x, y))
+        {
+            ShowViewContextMenu (x, y);
+            result = DxuiMessageResult::Handled;
+        }
         else if (IsOnDriveBar (x, y))
         {
             m_chrome->MarkDriveBarRecent (POINT { x, y });
@@ -1234,7 +1239,8 @@ DxuiMessageResult EmulatorShell::OnRButtonUp (WPARAM wParam, LPARAM lParam)
 //  finds it: in the desk scene (or on the fullscreen strip) its drives, the
 //  recorder and the recorder's labels; otherwise the flat drive widgets and
 //  the flat tape deck. 0 to 3 for a drive, kStorageMenuRecorder for the
-//  recorder, -1 for neither.
+//  recorder, -1 for neither. An Apple /// is a drive only at the front of its
+//  built-in drive.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1265,11 +1271,8 @@ int EmulatorShell::StorageDeviceAt (int x, int y) const
 
     if (DeskSceneActive())
     {
-        bool            inStrip = AreDrivesOnStrip() &&
-                                  m_scene->GetStripRectPx().bottom > m_scene->GetStripRectPx().top &&
-                                  PtInRect (&m_scene->GetStripRectPx(), pt);
-        int             extra   = inStrip ? -1 : m_scene->GetExtraUnder (m_scene->DeskSceneHit (x, y), x, y);
-        SceneHitResult  hit     = m_scene->StorageHit (x, y);
+        SceneHitResult  hit   = m_scene->StorageHit (x, y);
+        int             extra = m_scene->GetExtraUnder (hit, x, y);
 
 
 
@@ -1277,7 +1280,7 @@ int EmulatorShell::StorageDeviceAt (int x, int y) const
         // click, as a left click does.
         if (extra >= 0)
         {
-            return kStorageMenuDeskExtra + extra;
+            return m_scene->IsOverApple3Case (x, y) ? -1 : kStorageMenuDeskExtra + extra;
         }
 
         if (hit.target == SceneHitResult::Target::Drive)

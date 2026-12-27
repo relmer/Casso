@@ -336,6 +336,58 @@ public:
     }
 
 
+    //  With the case hidden, the built-in drive is a Disk /// at the bottom of
+    //  the stack, and the ProFile is on the desk under the monitor.
+    TEST_METHOD (Place_Apple3_CaseHidden_AllFourDrivesAreInTheStack)
+    {
+        auto  drives = DeskDrivePlan::Collect (MakeApple3WithProFile(), 4, DeskDriveModel::Disk3);
+        auto  plan   = DeskDrivePlan::Place (drives, DeskClassPlace::Auto, DeskClassPlace::Auto, 436.6f, false, DeskDriveSpot::UnderMonitor, true);
+
+
+
+        Assert::AreEqual ((size_t) 5, plan.size());
+        Assert::IsTrue   (FindPlaced (plan, M::ProFile, 0).spot == DeskDriveSpot::UnderMonitor);
+        Assert::AreEqual (0, FindPlaced (plan, M::ProFile, 0).level);
+
+        for (int drive = 0; drive < 4; drive++)
+        {
+            Assert::IsTrue   (FindPlaced (plan, M::Disk3, drive).spot == DeskDriveSpot::RightStack);
+            Assert::AreEqual (drive, FindPlaced (plan, M::Disk3, drive).level);
+        }
+    }
+
+
+    //  The drive bar has nothing for the machine itself, so its built-in drive
+    //  is there with the others.
+    TEST_METHOD (GetCompactPlaces_Apple3_EveryDriveIsShown)
+    {
+        P     floppies  = P::Auto;
+        P     hardDisks = P::Auto;
+        auto  pair      = DeskDrivePlan::Collect (MachineConfig(), 2, DeskDriveModel::Disk3);
+        auto  all       = DeskDrivePlan::Collect (MakeApple3WithProFile(), 4, DeskDriveModel::Disk3);
+
+
+
+        DeskDrivePlan::GetCompactPlaces (all, floppies, hardDisks);
+
+        auto  plan = DeskDrivePlan::Place (all, floppies, hardDisks, 436.6f, false, DeskDriveSpot::UnderMonitor, true);
+
+        Assert::AreEqual ((size_t) 5, plan.size());
+
+        for (const DeskDrivePlacement & placed : plan)
+        {
+            Assert::IsTrue (placed.spot == S::DriveBar);
+        }
+
+        DeskDrivePlan::GetCompactPlaces (pair, floppies, hardDisks);
+
+        for (const DeskDrivePlacement & placed : DeskDrivePlan::Place (pair, floppies, hardDisks, 436.6f, false, DeskDriveSpot::UnderMonitor, true))
+        {
+            Assert::IsTrue (placed.spot != S::DriveBar, L"two drives are on the drive widgets, not the bar");
+        }
+    }
+
+
     TEST_METHOD (Place_Apple3_ProFileFollowsItsSetting)
     {
         auto  drives = DeskDrivePlan::Collect (MakeApple3WithProFile(), 1, DeskDriveModel::Disk3);

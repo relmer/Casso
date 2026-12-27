@@ -294,9 +294,12 @@ in `-owner` are the owner's.
 - [x] T156 [US10] Add the screw to the right of the RCA jack on the monitor's rear in `cad_monitor3.py` (`monitor3\mon3-rear-owner.webp`)
 - [x] T157 [US10] Match the ProFile's case color to the Apple /// and the Monitor ///. The ProFile is (0.88, 0.85, 0.76) in `scripts/modelgen/cad_profile.py`, and the other two and the Disk /// are (0.905, 0.84, 0.70)
 - [x] T158 [US10] Mold CONTRAST, ON, and OFF on the front of the Monitor /// in relief in `cad_monitor3.py`, in the plate's plastic and color, in place of the painted legends (`monitor3\mon3-front-controls-owner.webp`)
-- [x] T159 Add a way to press Open Apple+Escape, the System Demo's key to end a demo. Alt+Escape switches windows in Windows, so while the main window has the focus and the machine is an Apple ///, `Win32AltEscapeHook` posts it to the window instead
+- [x] T159 Add a way to press Open Apple+Escape, the System Demo's key to end a demo. Alt+Escape switches windows in Windows, so while the main window has the focus and the machine is an Apple ///, `Win32Apple3KeyHook` posts it to the window instead
 - [x] T160 [US10] Move the auto-hide drives clear of the Apple ///'s keyboard. The row was placed just in front of the monitor, so the Disk /// drives cut through the keys. It is now moved toward the viewer until it is in front of the whole machine, and scaled to be the same size on the screen
 - [x] T161 [US10] Don't show the auto-hide drives during a drag, such as turning the desk, when the pointer gets to the bottom of the window
+- [x] T162 [US10] Put the auto-hide drives in one row when the monitor is hidden, in `DeskSceneLayout::ComputeStrip`. The extra Disk /// drives were stacked on the Apple ///. The row has every drive as a Disk ///, the built-in one included, and the Apple /// is on the desk only with its monitor
+- [x] T163 [US10] Add Hide Apple /// case to the right-click menus of the case and the built-in drive. The monitor and the drives are on the desk without it, and the built-in drive is a separate Disk ///
+- [x] T164 Add a key layout with both Apple keys to the left of the Space bar, as on the Apple ///: the left Windows key is Open Apple, and the left Alt key is Closed Apple. The check box is in the Keyboard map dialog, and it is off by default
 
 ---
 

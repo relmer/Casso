@@ -222,6 +222,11 @@ public:
     // again at the slide's progress. The slide remains up while the pointer
     // is on the bar or on its fan.
     void    SlideDriveBar          (float progress);
+
+    // How tall the auto-hidden drive bar is when it is all the way up, or 0
+    // when nothing is on it.
+    int     GetDriveBarSlideHeightPx () const { return m_driveBarSlideHeightPx; }
+
     bool    IsPointOnDriveBar      (POINT pt) const;
 
     // Ctrl+wheel over the bar zooms every widget on it together, and the
@@ -396,6 +401,7 @@ private:
     // The height of the drive bar once it has slid up under auto-hide, or 0
     // when the bar is empty or the drives aren't auto-hidden.
     int                        m_driveBarSlideHeightPx = 0;
+    int                        m_driveBarRowDp         = 0;   // the bar's part of the drive band, or 0
 
     // The last drive clicked in each class, drawn in the class's widget
     // while the class is closed (DriveBarFan::PutFirst). A click while the fan is open takes effect
