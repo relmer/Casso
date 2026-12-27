@@ -309,7 +309,9 @@ Integer BASIC are listed with syntax coloring. Hi-res, double hi-res and super
 hi-res pictures appear on a color, green, amber or white monitor, with Casso's
 CRT effects. AppleWorks documents, VisiCalc sheets and Merlin source are
 formatted, and programs are disassembled with labels. Saved games from
-Ultima, Wizardry and Infocom open as maps, rosters and stats.
+Ultima, Wizardry and Infocom open as maps, rosters and stats. Edit the
+characters in Ultima I to V and Wizardry I to V, or move a stranded Ultima party
+to a safe place.
 
 <table align="center" width="100%">
 <tr>
