@@ -180,8 +180,8 @@ For Ultima III, a member is listed once, with the values in the party's records 
 - `SetStatus(entry, status)`: Dead, or Ashes in Ultima III, sets the hit points left to 0. A living status after either sets them to 1 when they are 0.
 - `SetEquipped`, `SetFlag`, `SetVirtue`: the lists, the check boxes, and the virtues.
 - `ApplyLevelPlan(entry, planner)`: the result of the Level dialog.
-- `CanAddMember`, `AddMember`, `CanRemoveMember`, `RemoveMember`: R-011, R-014, and R-015. Each `Can` function returns the reason when it is false. Ultima IV has no removal if C-15 fails for it, and an Ultima III disk with no party has no adding.
-- `CanMoveToSafePlace`, `MoveToSafePlace`: R-007 to R-015.
+- `GetAddMemberProblem`, `AddMember`, `GetRemoveMemberProblem`, `RemoveMember`: R-011, R-014, and R-015. The problem is the reason the change can't be made, or empty. An Ultima III disk with no party has no adding. The entries' positions don't change, and `GetMembers` has the party order.
+- `CanMoveToSafePlace`, `MoveToSafePlace`, `GetSafePlaceNote`: R-007 to R-015.
 - `UndoChanges(entry)`: the entry's values on the disk. For Party, that includes the members, the position, and the transport.
 - `Validate(entry)`: field and message pairs. A value equal to the one on the disk is valid.
 - `GetWarnings(entry)`: messages that don't block OK.

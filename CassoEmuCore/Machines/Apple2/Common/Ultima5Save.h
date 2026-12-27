@@ -66,6 +66,7 @@ public:
     static constexpr size_t  kPotionsAt    = 0x278;
     static constexpr size_t  kMoonstonesAt = 0x290;
     static constexpr size_t  kReagentsAt   = 0x2A0;
+    static constexpr size_t  kLeftPlaceAt  = 0x340;      // a bit for each person of a place who joined, 4 bytes a place
 
     //  Offsets in PRTY.DATA.
     static constexpr size_t  kColumnAt     = 0x00;
@@ -74,6 +75,11 @@ public:
     static constexpr size_t  kLocationAt   = 0x0A;       // 0 outside of every place
     static constexpr size_t  kTransportAt  = 0x0C;
     static constexpr int     kOnFoot       = 0x1C;
+
+    //  Where a character is, the first byte of a record: 0 in the party.
+    static constexpr Byte    kNotMet       = 0xFF;
+    static constexpr Byte    kInnOfBritain = 2;
+    static constexpr int     kMaxParty     = 6;
 
     static bool          IsFound          (const std::vector<Byte> & sectors);
     static HRESULT       Decode           (const std::vector<Byte> & sectors, std::span<const bool> unreadable, DecodedFile & outFile, std::wstring & outError);

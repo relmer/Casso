@@ -257,12 +257,20 @@ void UltimaCharacterDialog::FillList()
     using Kind = UltimaEditSession::Entry::Kind;
 
     std::vector<std::vector<DxuiListView::Cell>>  rows;
-    const std::pair<const wchar_t *, Kind>        groups[] = { { L"In the party", Kind::Member }, { L"Not in the party", Kind::Other } };
     const std::vector<UltimaEditSession::Entry> & entries  = m_session->GetEntries();
+    std::vector<size_t>                           others;
 
 
 
     m_rowEntries.clear();
+
+    for (size_t i = 0; i < entries.size(); i++)
+    {
+        if (entries[i].kind == Kind::Other)
+        {
+            others.push_back (i);
+        }
+    }
 
     if (m_session->HasParty())
     {
@@ -276,11 +284,11 @@ void UltimaCharacterDialog::FillList()
         m_rowEntries.push_back (0);
     }
 
-    for (const auto & [heading, kind] : groups)
+    for (const auto & [heading, group] : { std::pair { L"In the party", &m_session->GetMembers() }, std::pair { L"Not in the party", (const std::vector<size_t> *) &others } })
     {
         DxuiListView::Cell  title { heading };
 
-        if (std::ranges::none_of (entries, [kind] (const UltimaEditSession::Entry & entry) { return entry.kind == kind; }))
+        if (group->empty())
         {
             continue;
         }
@@ -289,15 +297,10 @@ void UltimaCharacterDialog::FillList()
         rows.push_back ({ title });
         m_rowEntries.push_back (std::nullopt);
 
-        for (size_t i = 0; i < entries.size(); i++)
+        for (size_t i : *group)
         {
             size_t              mutedAt = 0;
             DxuiListView::Cell  cell;
-
-            if (entries[i].kind != kind)
-            {
-                continue;
-            }
 
             cell.text      = UltimaCharacterText::GetListRow (m_session->GetName (i), entries[i].className, m_session->GetLevel (i), mutedAt);
             cell.treeDepth = 0;
@@ -318,13 +321,15 @@ void UltimaCharacterDialog::FillList()
 //
 //  UltimaCharacterDialog::RefreshList
 //
-//  The list filled again, as after an edit of the name.
+//  The list filled again, as after an edit of the name, or a change of the
+//  members, which moves the selected row.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void UltimaCharacterDialog::RefreshList()
 {
     FillList();
+    m_listRow = (int) (std::ranges::find (m_rowEntries, std::optional<size_t> (m_current)) - m_rowEntries.begin());
     m_list.SetSelectedRow (m_listRow);
 }
 
@@ -525,7 +530,7 @@ void UltimaCharacterDialog::OnChanged()
 {
     m_page->Refresh();
     RefreshList();
-    m_undo->SetEnabled (m_session->GetEdit (m_current).IsChanged());
+    m_undo->SetEnabled (m_session->IsChanged (m_current));
     m_ok->SetEnabled   (m_session->CanCommit());
 
     Relayout();

@@ -46,7 +46,7 @@ The layout, the inset areas, and the sizes are the Wizardry character dialog's. 
 
 | Label         | Control                                                      |
 |---------------|--------------------------------------------------------------|
-| (header)      | Read-only text: the name, "Level N", "Experience N", and a line with the race, class, and sex. Button "Level up..." in Ultima III, IV, and V |
+| (header)      | Read-only text: the name, "Level N", "Experience N", and a line with the race, class, and sex. Buttons "Add to party" or "Remove from party", and "Level up...", in Ultima III, IV, and V |
 | Name          | Edit, in a game where it can be changed                      |
 | Attributes    | A number edit with up and down buttons for each attribute, with its full name |
 | Condition     | The heading of the rows from Status to Gold                  |
@@ -62,7 +62,6 @@ The layout, the inset areas, and the sizes are the Wizardry character dialog's. 
 | Inventory     | The button "Add items..." at the right of the heading, and a list with the columns Item and Count. It has only the items the character carries, in the groups "Weapons", "Armor", "Spells", and "Items" |
 | Marks, Cards  | A check box for each, in Ultima III                          |
 | Location      | Read-only, in Ultima I and II, as "Column 40, row 40, on foot", and the button "Move to a safe place" |
-| (membership)  | Button "Add to party" or "Remove from party", in Ultima III, IV, and V |
 | (note)        | Warnings and validation messages                             |
 
 #### Counts in an inventory
@@ -108,15 +107,16 @@ Displayed at the right when "Party" is selected.
 Disabled tooltips:
 
 - Add to party: "The party is full.", or "No party is formed on this disk."
-- Remove from party: "The party needs at least one member.", or "The first character can't leave the party." in Ultima IV
+- Remove from party: "The party needs at least one member.", or "The first character can't leave the party." in Ultima IV and V
 - Level up...: "The character isn't in the party." for an Ultima IV companion who hasn't joined
+- Move to a safe place, when the disk has the party or the character there: "The party is already there, outside Lord British's castle." or "The character is already there, at the starting place of a new game."
 
 In a game with no confirmed safe place, "Move to a safe place" isn't displayed. In a game whose membership can't be edited, the buttons for it aren't displayed. If check C-15 fails for removal, Ultima IV has "Add to party" for a companion who hasn't joined, and "Remove from party" isn't displayed.
 
 ### Actions
 
-- Move to a safe place: the location changes to the safe place and the transport to "On foot". The note is "The party will be outside Lord British's castle, on foot." in Ultima III, IV, and V, or "The character will be at the starting place of a new game, on foot." in Ultima I. With a vehicle in use, a second sentence is "The ship is left behind.", with the vehicle's name.
-- Add to party: the character moves to the end of "In the party". Remove from party: the character moves to "Not in the party". The selection stays on the character.
+- Move to a safe place: the location changes to the safe place and the transport to "On foot". The note is "The party will be outside Lord British's castle, on foot." in Ultima III, IV, and V, or "The character will be at the starting place of a new game, on foot." in Ultima I and II. With a vehicle in use, a second sentence is "The ship is lost.", with the vehicle's name.
+- Add to party: the character moves to the end of "In the party". Remove from party: the character moves to "Not in the party". The selection stays on the character. In Ultima V, a character who leaves stays at the inn in Britain. An Ultima IV companion who joined and left in the same edit has no changes.
 
 ### Validation messages
 
@@ -184,7 +184,7 @@ Cancel, Esc, and the close box with unsaved changes open a message box, "Edit ch
 
 ## Keyboard
 
-- Tab and Shift+Tab move through the list and every field: the list, "Level up...", the name, the attributes from top to bottom, the fields from Status to Readied spell, "Add items...", the inventory's list and its count, the marks and cards, the location's button, the membership's button, and the dialog's buttons. In the Party details: the list, the pages, the location's button, the supplies, the inventory, then the dialog's buttons; on the Quest page, the virtues, the stones, the runes, and the quest items.
+- Tab and Shift+Tab move through the list and every field: the list, the membership's button, "Level up...", the name, the attributes from top to bottom, the fields from Status to Readied spell, "Add items...", the inventory's list and its count, the marks and cards, the location's button, and the dialog's buttons. In the Party details: the list, the pages, the location's button, the supplies, the inventory, then the dialog's buttons; on the Quest page, the virtues, the stones, the runes, and the quest items.
 - A disabled control is skipped.
 - Up and Down move in the list, and the right side follows the selection. Left and Right change the page while the pages have the focus. Space changes a check box.
 - Alt with an access key focuses a field or presses a button. The key of the first mark focuses it and doesn't change it. Tab moves to the fields with no key.

@@ -9,6 +9,7 @@
 #include "CassoExplorer/Model/UltimaEditSession.h"
 #include "Machines/Apple2/Common/IUltimaGameTables.h"
 #include "Machines/Apple2/Common/Ultima1981Save.h"
+#include "Machines/Apple2/Common/Ultima2Save.h"
 #include "Machines/Apple2/Common/Ultima3Save.h"
 #include "Machines/Apple2/Common/Ultima4Save.h"
 #include "Machines/Apple2/Common/Ultima5Items.h"
@@ -1880,5 +1881,155 @@ public:
 
         Assert::IsTrue (std::ranges::equal (s_kUltima4, std::span (order).first (s_kUltima4.size())));
         Assert::IsTrue (std::ranges::equal (s_kPlace,   std::span (order).last  (s_kPlace.size())));
+    }
+
+
+    TEST_METHOD (TheMoveToASafePlaceSetsThePlaceAndTheTransport)
+    {
+        UltimaGameTables   tables;
+        UltimaEditSession  session (tables);
+        std::vector<Byte>  disk    = Ultima3DiskBuilder::MakeDisk();
+        std::vector<Byte>  expected;
+
+        disk[Ultima3DiskBuilder::kPartyAt] = 0x16;
+        expected                           = disk;
+        Open (session, disk);
+
+        Assert::IsTrue   (session.CanMoveToSafePlace (kParty));
+        Assert::AreEqual (std::wstring(), session.GetSafePlaceNote (kParty));
+
+        session.MoveToSafePlace (kParty);
+        expected[Ultima3DiskBuilder::kPartyAt]     = Ultima3Save::kOnFoot;
+        expected[Ultima3DiskBuilder::kPartyAt + 3] = 44;
+        expected[Ultima3DiskBuilder::kPartyAt + 4] = 20;
+
+        Assert::AreEqual (std::wstring (L"The party will be outside Lord British's castle, on foot. The ship is lost."), session.GetSafePlaceNote (kParty));
+        Assert::IsTrue   (session.CanCommit());
+        Assert::IsTrue   (expected == Build (session));
+
+        session.UndoChanges (kParty);
+        Assert::IsFalse (session.CanCommit());
+    }
+
+
+    TEST_METHOD (APartyAtTheSafePlaceCannotMoveThere)
+    {
+        UltimaGameTables   tables;
+        UltimaEditSession  session (tables);
+        std::vector<Byte>  disk    = Ultima3DiskBuilder::MakeDisk();
+
+        disk[Ultima3DiskBuilder::kPartyAt]     = Ultima3Save::kOnFoot;
+        disk[Ultima3DiskBuilder::kPartyAt + 3] = 44;
+        disk[Ultima3DiskBuilder::kPartyAt + 4] = 20;
+        Open (session, disk);
+
+        Assert::IsFalse (session.CanMoveToSafePlace (kParty));
+    }
+
+
+    TEST_METHOD (TheOnlyCharacterMovesToTheStartOfTheGame)
+    {
+        UltimaGameTables   tables;
+        std::vector<Byte>  vars    = Ultima1DiskBuilder::MakeVars();
+        std::vector<Byte>  ultima2 = Ultima2DiskBuilder::MakeDisk();
+
+        vars[0x06]                                             = 5;
+        ultima2[Ultima2Save::kRecordAt + Ultima2Save::kXAt]    = 5;
+
+        for (const std::vector<Byte> & disk : { Ultima1981DiskBuilder::MakeDisk(), Ultima1DiskBuilder::MakeDisk (vars), ultima2 })
+        {
+            UltimaEditSession  session (tables);
+
+            Open (session, disk);
+            Assert::IsTrue (session.CanMoveToSafePlace (0));
+
+            session.MoveToSafePlace (0);
+            Assert::IsTrue (session.GetSafePlaceNote (0).starts_with (L"The character will be at the starting place of a new game, on foot."));
+            Assert::IsTrue (session.CanCommit());
+            Build (session);
+        }
+    }
+
+
+    TEST_METHOD (ANewMemberIsLastWithTheEdits)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  session (tables);
+        std::vector<Byte>  sectors;
+
+        Open (session, Ultima3DiskBuilder::MakeDisk());
+        SetNumber (session, kLokil, Id::Gold, L"321");
+        session.AddMember (kLokil);
+        sectors = Build (session);
+
+        AssertEntry (session, kLokil, Kind::Member, L"LOKIL");
+        Assert::AreEqual (std::wstring (L"Rob, Mandi, Lokil"), session.GetMembersText());
+        Assert::IsTrue   (session.IsChanged (kParty));
+        Assert::AreEqual ((Byte) 0x21, sectors[kRobAt + 2 * Ultima3DiskBuilder::kRecord + kGoldAt + 1]);
+        Assert::AreEqual (std::wstring (L"Discard changes to the party and 1 character?"), session.GetDiscardQuestion());
+    }
+
+
+    TEST_METHOD (TheLastMemberCannotBeRemoved)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  session (tables);
+
+        Open (session, Ultima3DiskBuilder::MakeDisk());
+        session.RemoveMember (kRob);
+
+        Assert::AreEqual (1, session.CountMembers());
+        Assert::AreEqual (std::wstring (L"The party needs at least one member."), session.GetRemoveMemberProblem (kMandi));
+
+        session.RemoveMember (kMandi);
+        Assert::AreEqual (1, session.CountMembers());
+
+        session.UndoChanges (kParty);
+        Assert::AreEqual (std::wstring (L"Rob, Mandi"), session.GetMembersText());
+        Assert::IsFalse  (session.CanCommit());
+    }
+
+
+    TEST_METHOD (AFullPartyHasNoNewMember)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  session (tables);
+        std::vector<Byte>  disk    = Ultima3DiskBuilder::MakeDisk();
+
+        Ultima3DiskBuilder::PutCharacter (disk, Ultima3DiskBuilder::kRosterAt + 3 * Ultima3DiskBuilder::kRecord, "ANN", true);
+        Ultima3DiskBuilder::PutCharacter (disk, Ultima3DiskBuilder::kRosterAt + 4 * Ultima3DiskBuilder::kRecord, "BO",  true);
+        Open (session, disk);
+
+        for (size_t entry = kLokil; entry < session.GetEntries().size(); entry++)
+        {
+            session.AddMember (entry);
+        }
+
+        Assert::AreEqual (4, session.CountMembers());
+        Assert::AreEqual (std::wstring (L"The party is full."), session.GetAddMemberProblem (session.GetEntries().size() - 1));
+    }
+
+
+    TEST_METHOD (AnUltima4CompanionIsEditedOnlyInTheParty)
+    {
+        FakeTables         tables     = MakeTables();
+        UltimaEditSession  session    (tables);
+        constexpr size_t   kFirst     = 1;
+        constexpr size_t   kCompanion = 2;
+
+        Open (session, Ultima4DiskBuilder::MakeDisk (Ultima4DiskBuilder::MakeRoster(), 1));
+
+        Assert::AreEqual (std::wstring (L"The first character can't leave the party."), session.GetRemoveMemberProblem (kFirst));
+        Assert::IsTrue   (session.GetEdit (kCompanion).IsLocked());
+
+        session.AddMember (kCompanion);
+        Assert::IsFalse (session.GetEdit (kCompanion).IsLocked());
+        SetNumber (session, kCompanion, Id::HitPointsLeft, L"77");
+        Assert::IsTrue (session.IsChanged (kCompanion));
+
+        session.RemoveMember (kCompanion);
+        Assert::IsTrue  (session.GetEdit (kCompanion).IsLocked());
+        Assert::IsFalse (session.IsChanged (kCompanion));
+        Assert::IsFalse (session.CanCommit());
     }
 };

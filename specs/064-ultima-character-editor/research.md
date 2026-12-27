@@ -206,7 +206,8 @@ The program is `ULTIMA II.OBJ`, loaded at $5000. The character is the file `PLAY
 | $85 to $8D | Light, down ladder, up ladder, passwall, surface, prayer, magic missile, blink, kill |
 | $A4 to $B3 | Ring, wand, staff, boots, cloak, helm, gem, ankh, red gem, skull key, green gem, brass button, blue tassle, strange coin, green idol, tri-lithium |
 
-- **Transport and position**: Quit saves only outdoors, on Earth, and on foot. The program has the vehicle in a byte of page 0 and sets it to "on foot" when it loads a character, so no vehicle is in a save. A party can't be stranded by a lost vehicle at sea in a save made by the game. Column 18, row 20 of 1423 B.C. is where the game puts a new character, on grass, so it is the safe place for T137.
+- **Transport and position**: Quit saves only outdoors, on Earth, and on foot. The program has the vehicle in a byte of page 0 and sets it to "on foot" when it loads a character, so no vehicle is in a save. A party can't be stranded by a lost vehicle at sea in a save made by the game. Column 18, row 20 of 1423 B.C. is where the game puts a new character, on grass, so it is the safe place.
+- **C-6**: A character at column 40, row 40 of the first period was moved with the editor to column 18, row 20 of 1423 B.C. The game resumed there on foot, the character moved, and the game saved the new column.
 
 ## R-010: Ultima III, the character
 
@@ -301,13 +302,15 @@ The program is `ULTIMA II.OBJ`, loaded at $5000. The character is the file `PLAY
 - **Decision for adding a member**: Copy the character's 64 bytes from the roster to the next place in sector 6, set $10 to $FF in both copies, add the slot to the party's sector, and increase the size.
 - **Decision for removing a member**: Copy the member's 64 bytes from sector 6 to its roster slot, set $10 to 0 there, move the later members up in sector 6 and in the slots, clear the last place in both, and decrease the size. The last member can't be removed.
 - **A disk with no party**: Forming one also sets the position and may reset the map. What the game writes is open (C-13), so "Add to party" isn't available on such a disk.
-- **Safe location**: The game saves only in Sosaria (S-5, PC), and the disk has the map (Tree). The candidate is the grass square beside Lord British's castle, found from the map's castle tiles. There is more than one castle on the map, so C-6 records the square. The action sets the position, and the transport to $7E, on foot, once C-6 confirms that value. A ship that was in use is lost, unless C-6 finds how the game puts it back on the map.
+- **Safe location**: The game saves only in Sosaria (S-5, PC), and the disk has the map (Tree). The action sets the position to column 44, row 20, where the game puts a new party, and the transport to $7E, on foot. A ship that was in use is lost.
 - **Checksums**: S-4's disassembly has a comparison of two checksum bytes at the start, and marks it as a check for tampering. Nothing in it or in the tree has a checksum on the disk for the characters. C-1 confirms that an edited disk is accepted.
 - **C-13, first part, run in the game on 2026-12-26**: The game reads the members from sector 6 on resume and saves them there. "Disperse the party" copies each member's record to its roster slot with $10 set to 0, clears the members' sector, and sets the size and the slots to 0. It doesn't change the transport, the position, or $05. So an edit is written to the party's copy only (FR-037).
 - **C-13, forming a party**: The game copies each character to the members' sector, sets $10 to $FF in both copies, writes the slots and the size, and sets the position to column 44, row 20. It doesn't change the map.
-- **The starting position**: Column 44, row 20 is grass, two rows below Lord British's castle and one column to its left. The game puts each new party there, so it is the candidate for the safe place, in place of the square beside the castle. A party with $7E as its transport is on foot, and entered the castle from column 45, row 19. C-6 is open for a party with a horse or a ship.
+- **The starting position**: Column 44, row 20 is grass, two rows below Lord British's castle and one column to its left. The game puts each new party there, so it is the candidate for the safe place, in place of the square beside the castle. A party with $7E as its transport is on foot, and entered the castle from column 45, row 19.
+- **C-6**: A party in a ship ($16) at column 48, row 16, was moved with the editor. The game resumed with it on foot at column 44, row 20, it could move, and the game saved it.
+- **C-13, a member added and one removed**: With the editor, MANDI left the party and LOKIL joined it. The game resumed with LOKIL as the fourth member, with the values of the roster, and its save has the members, the slots, and $10 of each copy as the editor wrote them.
 - **The move count**: $0C and $0D of the party's sector, BCD.
-- **Not yet confirmed in the game**: C-2, C-6 with a vehicle in use, and C-13 for a member added or removed by the editor.
+- **Not yet confirmed in the game**: C-2.
 
 ## R-012: Ultima IV, the characters
 
@@ -404,7 +407,7 @@ The program is `ULTIMA II.OBJ`, loaded at $5000. The character is the file `PLAY
 - **Safe location**: Column 86, row 108, at the entrance to Lord British's castle. Two of the disks in `GameDataTests` have their parties at column 86, rows 107 and 109, in games saved there (Tree). C-6 picks the row. The action sets the position at $00 and $01, the byte at $0E to the value $1F, on foot, and the bytes at $0A to $0C to their values for the world. Whether the game computes $02 to $07 on load is open.
 - **Confirmed in the game, 2026-12-26**:
   - **C-14**: The size of the party at $0F. Eight members are displayed at 8.
-  - **C-6**: A party put at column 86, row 108, on foot, with $02 to $07 left as they were, resumes there. The game computes the loaded part of the map. Lord British's castle can be entered from it. The game puts a party whose members have all died at the same place, with the transport $1F. A party in a ship or on a horse wasn't tried.
+  - **C-6**: A party put at column 86, row 108, on foot, with $02 to $07 left as they were, resumes there. The game computes the loaded part of the map. Lord British's castle can be entered from it. The game puts a party whose members have all died at the same place, with the transport $1F. A party in a ship ($10) at column 20, row 20, was moved there with the editor. It resumed on foot, moved, and saved.
   - **C-15**: Geoffrey joined a party of one in Jhelom. The game swapped his record with the one after the last member and added 1 to the size, as the editor does. In the town after that, he isn't there. With the size lowered to 1 and his record left after the last member, he is there again. From the code, a companion is in the town while no member has the town's class. Removing a member is therefore safe.
 
 ## R-015: Ultima V
@@ -458,6 +461,26 @@ The program is `ULTIMA II.OBJ`, loaded at $5000. The character is the file `PLAY
 | $1A to $1F | Year, month, day, hour, and minute |
 | $2A | Karma |
 
+- **C-6**: A party in a ship ($20) at column 20, row 200, was moved with the editor to column 86, row 108, at the entrance to Lord British's castle. It resumed there on foot.
+- **A companion who joins**: `ROSTER` $340 has 4 bytes for each place, from place 1, with a bit for each person, from the low bit of the first byte. The game sets the bit when a person joins, and the place no longer has that person. The editor sets it for a character not met ($FF) who is added. The place and the person of each companion are from the conversations and the people of each place on the game's disks:
+
+| Character | Place | Person |
+|-----------|-------|--------|
+| Mariah | 30 | 19 |
+| Geoffrey | 24 | 12 |
+| Jaana | 4 | 21 |
+| Julia | 31 | 16 |
+| Dupre | 26 | 4 |
+| Katrina | 8 | 7 |
+| Sentri | 26 | 5 |
+| Gwenno | 2 | 8 |
+| Johne | 25 | 1 |
+| Gorn | 18 | 16 |
+| Maxwell | 32 | 19 |
+| Toshi | 31 | 15 |
+| Saduj | 17 | 26 |
+
+- **A member added and one removed**: With the editor, Geoffrey left the party for the inn in Britain and Jaana, not met, joined it. The game resumed with Jaana as the third member. Jaana wasn't in Yew, and was there with the disk from before the edit.
 - **Fields not in the editor**: Karma and the date, which no requirement has. No field in the requirements is missing, so T126 has no decision to make.
 
 ## R-016: Names
@@ -472,10 +495,10 @@ The program is `ULTIMA II.OBJ`, loaded at $5000. The character is the file `PLAY
 |------|----------------|------------|----------------------|
 | Ultima, 1981 | Confirmed: the start of a new game, 40, 40 | None | Confirmed: 1,000 of the time a level, computed. The experience has no effect |
 | Ultima I, 1986 | Confirmed: the start of a new game | None | Confirmed: 1,000 a level, computed |
-| Ultima II | Period 2, area 0, column 18, row 20. A save has no vehicle | None | Experience / 100, from 0. The game computes it |
-| Ultima III | Candidate: beside the castle | Adding and removing, from an Apple II source | 100 a level, and 100 more hit points for each visit to Lord British |
-| Ultima IV | Candidate, with two saves at the place | Adding, from the game's code. Removing isn't in the game | From the game's code, in full |
-| Ultima V | Candidate: beside the castle | Adding and removing, from the game's code and the game | Confirmed: 100 to 6,400, given while the party camps |
+| Ultima II | Confirmed: the start of a new game, column 18, row 20 of 1423 B.C. A save has no vehicle | None | Experience / 100, from 0. The game computes it |
+| Ultima III | Confirmed: the start of a new party, 44, 20 | Confirmed: adding and removing | 100 a level, and 100 more hit points for each visit to Lord British |
+| Ultima IV | Confirmed: 86, 108 | Confirmed: adding and removing. The game has no removing | From the game's code, in full |
+| Ultima V | Confirmed: 86, 108 | Confirmed: adding and removing | Confirmed: 100 to 6,400, given while the party camps |
 
 Every entry needs its check before the editor uses it.
 

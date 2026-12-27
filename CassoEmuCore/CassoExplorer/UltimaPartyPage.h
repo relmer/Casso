@@ -123,6 +123,7 @@ private:
     DxuiLabel                                    m_members;
     DxuiLabel                                    m_locationLabel;
     DxuiLabel                                    m_location;
+    DxuiButton                                   m_move { L"Move to a safe place" };
     DxuiLabel                                    m_transportLabel;
     DxuiLabel                                    m_transport;
     DxuiLabel                                    m_suppliesLabel;

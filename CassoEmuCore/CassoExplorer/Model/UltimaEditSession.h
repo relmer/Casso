@@ -86,9 +86,25 @@ public:
     std::wstring                           GetLocationText  (size_t entry) const;
     std::wstring                           GetTransportText (size_t entry) const;
 
+    //  The move to a safe place. It can't be done from there. The note is about
+    //  the move, and is empty when the place isn't changed.
+    bool                                   CanMoveToSafePlace (size_t entry) const;
+    void                                   MoveToSafePlace    (size_t entry);
+    std::wstring                           GetSafePlaceNote   (size_t entry) const;
+
+    //  Who is in the party. The reason is empty when the change can be made.
+    //  The entries' positions don't change, and a new member is the last one.
+    std::wstring                           GetAddMemberProblem    (size_t entry) const;
+    std::wstring                           GetRemoveMemberProblem (size_t entry) const;
+    void                                   AddMember              (size_t entry);
+    void                                   RemoveMember           (size_t entry);
+
+    //  The entries of the members, in party order.
+    const std::vector<size_t>            & GetMembers       () const { return m_members; }
+
     //  The names in party order, with commas between them.
     std::wstring                           GetMembersText   () const;
-    int                                    CountMembers     () const;
+    int                                    CountMembers     () const { return (int) m_members.size(); }
 
     //  For the Level dialog.
     UltimaLevelPlanner::Start              GetLevelStart    (size_t entry) const;
@@ -124,8 +140,11 @@ public:
     //  Messages that don't prevent a write.
     std::vector<std::wstring>              GetWarnings      (size_t entry) const;
 
-    //  Returns the entry to the disk's values. The other entries aren't
-    //  changed.
+    //  The party's changes include its members.
+    bool                                   IsChanged        (size_t entry) const;
+
+    //  Returns the entry to the disk's values. The party's include its
+    //  members.
     void                                   UndoChanges      (size_t entry);
 
     //  The characters with unsaved changes. The party isn't in the count.
@@ -146,10 +165,14 @@ private:
     void                                   AddCharacter     (const UltimaSavedGame::Character & character);
     void                                   SetValue         (size_t entry, UltimaField::Id id, int index, int64_t value);
     std::wstring                           GetChoiceName    (const UltimaField & field, int value) const;
+    std::vector<size_t>                    GetFirstMembers  () const;
+    void                                   SetMembers       (std::vector<size_t> members);
+    bool                                   IsAtSafePlace    (size_t entry, bool isEdited) const;
 
     const IUltimaGameTables       & m_tables;
     UltimaSavedGame                 m_save;
     std::wstring                    m_imageName;
     std::vector<Entry>              m_entries;
     std::vector<UltimaEntryEdit>    m_edits;
+    std::vector<size_t>             m_members;           // entries, in party order
 };

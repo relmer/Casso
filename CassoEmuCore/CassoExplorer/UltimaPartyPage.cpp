@@ -180,6 +180,7 @@ void UltimaPartyPage::CreateFields()
     m_items.Init          ({ m_host.theme, m_host.hwnd, m_host.text, m_host.focus });
     m_items.SetOnCount    ([this] (const UltimaField & field, const std::wstring & text) { m_session->SetNumber (m_entry, field, text); FillItems(); m_host.onChanged(); });
     m_addItems.SetOnClick ([this]() { ShowAddItems(); });
+    m_move.SetOnClick     ([this]() { m_session->MoveToSafePlace (m_entry); m_host.onChanged(); });
 
     m_tabs.SetLabels   (m_host.text, { L"Supplies", L"Quest" });
     m_tabs.SetOnChange ([this] (int page) { m_isQuest = page == 1; m_onPage(); });
@@ -274,7 +275,7 @@ void UltimaPartyPage::AddHeader()
 
 void UltimaPartyPage::AddSupplies()
 {
-    std::vector<Row>  rows  = { Row { &m_locationLabel,  { { &m_location,  0 } }, false, s_kRowDip },
+    std::vector<Row>  rows  = { Row { &m_locationLabel,  { { &m_location,  0 }, { &m_move, CharacterPanel::GetButtonWidthDip ({ &m_move }), true, s_kButtonTallDip } }, false, s_kButtonRowDip },
                                 Row { &m_transportLabel, { { &m_transport, 0 } }, false, s_kRowDip } };
     size_t            count = 0;
 
@@ -525,6 +526,11 @@ void UltimaPartyPage::Refresh()
 
     std::ranges::copy (m_session->GetWarnings (m_entry), std::back_inserter (lines));
 
+    if (std::wstring place = m_session->GetSafePlaceNote (m_entry); !place.empty())
+    {
+        lines.push_back (std::move (place));
+    }
+
     if (!m_hasItems)
     {
         lines.push_back (L"Each character has separate food, gold, and items.");
@@ -534,6 +540,7 @@ void UltimaPartyPage::Refresh()
     m_members.SetText   (m_session->GetMembersText());
     m_location.SetText  (m_session->GetLocationText  (m_entry));
     m_transport.SetText (m_session->GetTransportText (m_entry));
+    m_move.SetEnabled   (m_session->CanMoveToSafePlace (m_entry));
     m_note.SetText      (UltimaCharacterText::JoinLines (lines));
     m_note.SetTextRole  (problems.empty() ? DxuiTextRole::Muted : DxuiTextRole::Error);
 }
@@ -560,6 +567,8 @@ std::vector<IDxuiControl *> UltimaPartyPage::GetTabOrder()
     {
         order.push_back (&m_tabs);
     }
+
+    order.push_back (&m_move);
 
     for (const std::unique_ptr<UltimaFieldControls::Number> & number : m_fields.GetNumbers())
     {
@@ -622,6 +631,7 @@ std::vector<std::pair<WPARAM, IDxuiControl *>> UltimaPartyPage::GetAccessKeys()
         return keys;
     }
 
+    keys.push_back ({ 'V', &m_move });
     keys.push_back ({ 'F', m_fields.FindControl (Id::Food) });
 
     if (m_hasItems)
@@ -675,19 +685,29 @@ std::vector<std::pair<WPARAM, IDxuiControl *>> UltimaPartyPage::GetGroupKeys()
 //
 //  UltimaPartyPage::TryGetTip
 //
-//  The whole note, or the names of all of the members, when they are cut off.
+//  Why the move's button is disabled, or the whole note when it is cut off.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool UltimaPartyPage::TryGetTip (POINT point, RECT & outBounds, std::wstring & outText) const
 {
-    RECT  bounds = m_note.GetBounds();
-    bool  isNote = PtInRect (&bounds, point) && m_note.IsHeightCutOff();
+    RECT  button = m_move.GetBounds();
+    RECT  note   = m_note.GetBounds();
 
 
 
-    outBounds = bounds;
-    outText   = isNote ? m_note.GetText() : std::wstring();
+    outText.clear();
 
-    return isNote;
+    if (!m_isQuest && !m_session->CanMoveToSafePlace (m_entry) && PtInRect (&button, point))
+    {
+        outBounds = button;
+        outText   = L"The party is already there, outside Lord British's castle.";
+    }
+    else if (PtInRect (&note, point) && m_note.IsHeightCutOff())
+    {
+        outBounds = note;
+        outText   = m_note.GetText();
+    }
+
+    return !outText.empty();
 }

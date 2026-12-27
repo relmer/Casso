@@ -7,6 +7,7 @@
 #include "Machines/Apple2/Common/Ultima4Save.h"
 #include "Machines/Apple2/Common/Ultima5Items.h"
 #include "Machines/Apple2/Common/Ultima5Save.h"
+#include "Machines/Apple2/Common/UltimaParty.h"
 #include "Machines/Apple2/Common/UltimaPlaces.h"
 #include "Machines/Apple2/Common/UltimaRules.h"
 
@@ -32,6 +33,7 @@ HRESULT UltimaEditSession::Open (std::span<const Byte> sectors, const std::wstri
     m_imageName = imageName;
     m_entries.clear();
     m_edits.clear();
+    m_members.clear();
 
     hr = m_save.Open (sectors);
     CHR (hr);
@@ -54,6 +56,8 @@ HRESULT UltimaEditSession::Open (std::span<const Byte> sectors, const std::wstri
             AddCharacter (character);
         }
     }
+
+    m_members = GetFirstMembers();
 
 Error:
     return hr;
@@ -335,12 +339,9 @@ std::wstring UltimaEditSession::GetMembersText() const
 
 
 
-    for (size_t i = 0; i < m_entries.size(); i++)
+    for (size_t member : m_members)
     {
-        if (m_entries[i].kind == Entry::Kind::Member)
-        {
-            text += (text.empty() ? L"" : L", ") + GetName (i);
-        }
+        text += (text.empty() ? L"" : L", ") + GetName (member);
     }
 
     return text;
@@ -352,13 +353,274 @@ std::wstring UltimaEditSession::GetMembersText() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  UltimaEditSession::CountMembers
+//  UltimaEditSession::GetFirstMembers
+//
+//  As on the disk. The entries of the members are after the party's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int UltimaEditSession::CountMembers() const
+std::vector<size_t> UltimaEditSession::GetFirstMembers() const
 {
-    return (int) std::ranges::count (m_entries, Entry::Kind::Member, &Entry::kind);
+    std::vector<size_t>  members (m_save.GetMembers().size());
+
+
+
+    std::iota (members.begin(), members.end(), (size_t) 1);
+
+    return members;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::SetMembers
+//
+//  In Ultima IV, a companion who hasn't joined can't be edited, so one who is
+//  no longer added to the party has no edits.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaEditSession::SetMembers (std::vector<size_t> members)
+{
+    std::vector<size_t>  first = GetFirstMembers();
+
+
+
+    m_members = std::move (members);
+
+    for (size_t i = 0; i < m_entries.size(); i++)
+    {
+        bool  isMember = std::ranges::contains (m_members, i);
+        bool  isLocked = GetGame() == Game::Ultima4 && !isMember && !std::ranges::contains (first, i);
+
+        if (m_entries[i].kind == Entry::Kind::Party)
+        {
+            continue;
+        }
+
+        if (isLocked)
+        {
+            m_edits[i].UndoChanges();
+        }
+
+        m_entries[i].kind = isMember ? Entry::Kind::Member : Entry::Kind::Other;
+        m_edits[i].SetLocked (isLocked);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::GetAddMemberProblem
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring UltimaEditSession::GetAddMemberProblem (size_t entry) const
+{
+    std::wstring  problem;
+
+
+
+    if (!HasParty() || m_entries[entry].kind != Entry::Kind::Other)
+    {
+        problem = L"The character is in the party.";
+    }
+    else if (GetFirstMembers().empty())
+    {
+        problem = L"No party is formed on this disk.";
+    }
+    else if (CountMembers() >= UltimaParty::GetMostMembers (GetGame()))
+    {
+        problem = L"The party is full.";
+    }
+
+    return problem;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::GetRemoveMemberProblem
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring UltimaEditSession::GetRemoveMemberProblem (size_t entry) const
+{
+    std::wstring  problem;
+
+
+
+    if (m_entries[entry].kind != Entry::Kind::Member)
+    {
+        problem = L"The character isn't in the party.";
+    }
+    else if (UltimaParty::IsFirstPermanent (GetGame()) && entry == m_members.front())
+    {
+        problem = L"The first character can't leave the party.";
+    }
+    else if (CountMembers() == 1)
+    {
+        problem = L"The party needs at least one member.";
+    }
+
+    return problem;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::AddMember
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaEditSession::AddMember (size_t entry)
+{
+    bool                 canAdd  = GetAddMemberProblem (entry).empty();
+    std::vector<size_t>  members = m_members;
+
+
+
+    if (canAdd)
+    {
+        members.push_back (entry);
+        SetMembers (std::move (members));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::RemoveMember
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaEditSession::RemoveMember (size_t entry)
+{
+    bool                 canRemove = GetRemoveMemberProblem (entry).empty();
+    std::vector<size_t>  members   = m_members;
+
+
+
+    if (canRemove)
+    {
+        std::erase (members, entry);
+        SetMembers (std::move (members));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::IsAtSafePlace
+//
+//  True also for an entry with no place, or a game with no safe one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool UltimaEditSession::IsAtSafePlace (size_t entry, bool isEdited) const
+{
+    bool  isAt = true;
+
+
+
+    for (const UltimaParty::PlaceValue & place : UltimaParty::GetSafePlace (GetGame()))
+    {
+        const UltimaFieldEdit  * edit = m_edits[entry].Find (place.id, place.index);
+
+        isAt = isAt && (edit == nullptr || (isEdited ? edit->edited : edit->original) == place.value);
+    }
+
+    return isAt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::CanMoveToSafePlace
+//
+//  By the place on the disk.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool UltimaEditSession::CanMoveToSafePlace (size_t entry) const
+{
+    return !IsAtSafePlace (entry, false);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::MoveToSafePlace
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaEditSession::MoveToSafePlace (size_t entry)
+{
+    for (const UltimaParty::PlaceValue & place : UltimaParty::GetSafePlace (GetGame()))
+    {
+        SetValue (entry, place.id, place.index, place.value);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::GetSafePlaceNote
+//
+//  A vehicle in use isn't on the map, and the game has no record of it after
+//  the move.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring UltimaEditSession::GetSafePlaceNote (size_t entry) const
+{
+    const UltimaFieldEdit  * transport = m_edits[entry].Find (UltimaField::Id::Transport);
+    std::wstring             name      = transport == nullptr ? std::wstring() : UltimaPlaces::GetTransportName (GetGame(), (int) transport->original);
+    std::wstring             note;
+
+
+
+    if (!CanMoveToSafePlace (entry) || !IsAtSafePlace (entry, true))
+    {
+        return note;
+    }
+
+    note = HasParty() ? L"The party will be outside Lord British's castle, on foot." : L"The character will be at the starting place of a new game, on foot.";
+
+    if (transport != nullptr && transport->original != transport->edited && !name.empty() && !iswdigit (name.back()))
+    {
+        name[0]  = (wchar_t) towlower (name[0]);
+        note    += std::format (L" The {} is lost.", name);
+    }
+
+    return note;
 }
 
 
@@ -552,12 +814,10 @@ std::vector<std::wstring> UltimaEditSession::GetWarnings (size_t entry) const
 {
     std::vector<std::wstring>  warnings = m_edits[entry].GetWarnings();
     bool                       isParty  = m_entries[entry].kind == Entry::Kind::Party;
-    auto                       first    = std::ranges::find (m_entries, Entry::Kind::Member, &Entry::kind);
-    int                        members  = (int) std::ranges::count (m_entries, Entry::Kind::Member, &Entry::kind);
 
 
 
-    if (isParty && m_save.GetGame() == Game::Ultima4 && first != m_entries.end() && members > GetLevel ((size_t) (first - m_entries.begin())).value_or (members))
+    if (isParty && m_save.GetGame() == Game::Ultima4 && !m_members.empty() && CountMembers() > GetLevel (m_members.front()).value_or (CountMembers()))
     {
         warnings.push_back (L"In the game, a party can't have more members than the first character's level.");
     }
@@ -862,6 +1122,30 @@ void UltimaEditSession::SetAvatar (size_t entry, const UltimaField & virtue, boo
 void UltimaEditSession::UndoChanges (size_t entry)
 {
     m_edits[entry].UndoChanges();
+
+    if (m_entries[entry].kind == Entry::Kind::Party)
+    {
+        SetMembers (GetFirstMembers());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaEditSession::IsChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool UltimaEditSession::IsChanged (size_t entry) const
+{
+    bool  isParty = m_entries[entry].kind == Entry::Kind::Party;
+
+
+
+    return m_edits[entry].IsChanged() || (isParty && m_members != GetFirstMembers());
 }
 
 
@@ -906,7 +1190,7 @@ int UltimaEditSession::CountChanged() const
 std::wstring UltimaEditSession::GetDiscardQuestion() const
 {
     int   count          = CountChanged();
-    bool  isPartyChanged = m_save.HasParty() && !m_edits.empty() && m_edits.front().IsChanged();
+    bool  isPartyChanged = m_save.HasParty() && !m_edits.empty() && IsChanged (0);
 
 
 
@@ -937,7 +1221,7 @@ std::wstring UltimaEditSession::GetDiscardQuestion() const
 
 bool UltimaEditSession::CanCommit() const
 {
-    bool  isChanged = std::ranges::any_of (m_edits, &UltimaEntryEdit::IsChanged);
+    bool  isChanged = m_members != GetFirstMembers() || std::ranges::any_of (m_edits, &UltimaEntryEdit::IsChanged);
     bool  isValid   = std::ranges::all_of (m_edits, [] (const UltimaEntryEdit & edit) { return edit.Validate().empty(); });
 
 
@@ -959,7 +1243,8 @@ bool UltimaEditSession::CanCommit() const
 
 HRESULT UltimaEditSession::BuildSectors (std::vector<Byte> & outSectors) const
 {
-    HRESULT  hr = S_OK;
+    HRESULT           hr = S_OK;
+    std::vector<int>  slots;
 
 
 
@@ -968,6 +1253,14 @@ HRESULT UltimaEditSession::BuildSectors (std::vector<Byte> & outSectors) const
     for (const UltimaEntryEdit & edit : m_edits)
     {
         hr = edit.WriteTo (outSectors);
+        CHR (hr);
+    }
+
+    if (m_members != GetFirstMembers())
+    {
+        std::ranges::transform (m_members, std::back_inserter (slots), [this] (size_t member) { return m_entries[member].slot; });
+
+        hr = UltimaParty::SetMembers (m_save, slots, outSectors);
         CHR (hr);
     }
 
@@ -1013,8 +1306,3 @@ IRosterWriteTarget::Outcome UltimaEditSession::Commit (IRosterWriteTarget & targ
 Error:
     return outcome;
 }
-
-
-
-
-

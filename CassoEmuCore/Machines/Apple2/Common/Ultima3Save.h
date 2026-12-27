@@ -108,10 +108,16 @@ public:
 
     //  The party's data.
     static constexpr size_t  kTransportAt = 0x00;
+    static constexpr size_t  kSizeAt      = 0x01;
     static constexpr size_t  kLocationAt  = 0x02;       // 0 for Sosaria
     static constexpr size_t  kColumnAt    = 0x03;
     static constexpr size_t  kRowAt       = 0x04;
+    static constexpr size_t  kSlotsAt     = 0x06;       // from 1
     static constexpr int     kOnFoot      = 0x7E;
+
+    //  In a character's record.
+    static constexpr size_t  kInPartyAt   = 0x10;
+    static constexpr Byte    kInParty     = 0xFF;
 
     //  Whether a 140K disk in DOS logical order is an Ultima III player disk.
     static bool          IsFound          (std::span<const Byte> sectors);

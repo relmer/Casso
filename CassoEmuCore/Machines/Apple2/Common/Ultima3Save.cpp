@@ -224,11 +224,7 @@ bool Ultima3Save::HasQuest (const Character & character, Quest quest)
 
 bool Ultima3Save::TryReadParty (std::span<const Byte> sectors, const Layout & layout, Party & outParty)
 {
-    constexpr size_t  kSizeAt  = 1;
-    constexpr size_t  kXAt     = 3;
-    constexpr size_t  kYAt     = 4;
-    constexpr size_t  kSlotsAt = 6;
-    bool              isValid  = sectors.size() == kImageBytes;
+    bool  isValid = sectors.size() == kImageBytes;
 
 
 
@@ -239,8 +235,8 @@ bool Ultima3Save::TryReadParty (std::span<const Byte> sectors, const Layout & la
 
     outParty      = Party();
     outParty.size = sectors[layout.partyAt + kSizeAt];
-    outParty.x    = sectors[layout.partyAt + kXAt];
-    outParty.y    = sectors[layout.partyAt + kYAt];
+    outParty.x    = sectors[layout.partyAt + kColumnAt];
+    outParty.y    = sectors[layout.partyAt + kRowAt];
     isValid       = outParty.size >= 1 && outParty.size <= kMaxParty && outParty.x < kMapSide && outParty.y < kMapSide;
 
     for (int i = 0; isValid && i < outParty.size; i++)

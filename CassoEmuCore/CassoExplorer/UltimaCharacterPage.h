@@ -53,7 +53,11 @@ private:
     void          FillItems       ();
     void          ShowAddItems    ();
     void          ShowLevel       ();
+    void          ChangeMember    ();
     bool          HasLevelDialog  () const;
+    bool          HasSafePlace    () const;
+    bool          IsMember        () const;
+    std::wstring  GetMemberTip    () const;
     DxuiLabel   * FindLabel       (const UltimaEntryEdit::Problem & problem);
 
     static constexpr int    s_kRowDip          = 28;
@@ -109,6 +113,8 @@ private:
     DxuiLabel                   m_rowLevel;
     DxuiLabel                   m_locationLabel;
     DxuiLabel                   m_location;
+    DxuiButton                  m_move { L"Move to a safe place" };
+    DxuiButton                  m_member { L"Remove from party" };
     DxuiLabel                   m_vehiclesLabel;
     DxuiLabel                   m_vehicles;
     DxuiLabel                   m_note;

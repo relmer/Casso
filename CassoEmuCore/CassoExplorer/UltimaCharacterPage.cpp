@@ -103,6 +103,80 @@ bool UltimaCharacterPage::HasLevelDialog() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  UltimaCharacterPage::HasSafePlace
+//
+//  The place of a party is on its page.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool UltimaCharacterPage::HasSafePlace() const
+{
+    return !m_session->HasParty() && !m_session->GetLocationText (m_entry).empty();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaCharacterPage::IsMember
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool UltimaCharacterPage::IsMember() const
+{
+    return m_session->GetEntries()[m_entry].kind == UltimaEditSession::Entry::Kind::Member;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaCharacterPage::GetMemberTip
+//
+//  Why the character can't be added or removed, or empty.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring UltimaCharacterPage::GetMemberTip() const
+{
+    return IsMember() ? m_session->GetRemoveMemberProblem (m_entry) : m_session->GetAddMemberProblem (m_entry);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaCharacterPage::ChangeMember
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaCharacterPage::ChangeMember()
+{
+    if (IsMember())
+    {
+        m_session->RemoveMember (m_entry);
+    }
+    else
+    {
+        m_session->AddMember (m_entry);
+    }
+
+    Load (m_entry);
+    m_host.onChanged();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  UltimaCharacterPage::CreateFields
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -162,6 +236,8 @@ void UltimaCharacterPage::CreateFields()
     m_items.SetOnFinish ([this] (const UltimaField & field) { m_session->RemoveEmptyEquipment (m_entry, field); m_fields.Load (m_entry); m_host.onChanged(); });
     m_addItems.SetOnClick ([this]() { ShowAddItems(); });
     m_levelUp.SetOnClick  ([this]() { ShowLevel(); });
+    m_member.SetOnClick   ([this]() { ChangeMember(); });
+    m_move.SetOnClick     ([this]() { m_session->MoveToSafePlace (m_entry); m_host.onChanged(); });
 }
 
 
@@ -250,6 +326,7 @@ void UltimaCharacterPage::AddHeader()
             rows.push_back ({ nullptr, {}, false, s_kRowDip });
         }
 
+        rows.back().fields.push_back ({ &m_member,  CharacterPanel::GetButtonWidthDip ({ &m_member }), true });
         rows.back().fields.push_back ({ &m_levelUp, CharacterPanel::GetButtonWidthDip ({ &m_levelUp }), true });
     }
 
@@ -396,9 +473,9 @@ void UltimaCharacterPage::AddFlags()
         }
     }
 
-    if (!m_session->HasParty() && !m_session->GetLocationText (m_entry).empty())
+    if (HasSafePlace())
     {
-        rows.push_back ({ &m_locationLabel, { { &m_location, 0 } }, false, s_kLineDip });
+        rows.push_back ({ &m_locationLabel, { { &m_location, 0 }, { &m_move, CharacterPanel::GetButtonWidthDip ({ &m_move }), true, s_kButtonTallDip } }, false, s_kButtonRowDip });
     }
 
     if (!m_session->GetVehiclesText (m_entry).empty())
@@ -496,13 +573,15 @@ void UltimaCharacterPage::ShowLevel()
 //
 //  UltimaCharacterPage::TryGetTip
 //
-//  Why the level's button is disabled, or the whole note when it is cut off.
+//  Why a button is disabled, or the whole note when it is cut off.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool UltimaCharacterPage::TryGetTip (POINT point, RECT & outBounds, std::wstring & outText) const
 {
     RECT  button = m_levelUp.GetBounds();
+    RECT  member = m_member.GetBounds();
+    RECT  move   = m_move.GetBounds();
     RECT  note   = m_note.GetBounds();
 
 
@@ -513,6 +592,16 @@ bool UltimaCharacterPage::TryGetTip (POINT point, RECT & outBounds, std::wstring
     {
         outBounds = button;
         outText   = L"The character isn't in the party.";
+    }
+    else if (std::wstring tip = GetMemberTip(); !tip.empty() && PtInRect (&member, point))
+    {
+        outBounds = member;
+        outText   = tip;
+    }
+    else if (HasSafePlace() && !m_session->CanMoveToSafePlace (m_entry) && PtInRect (&move, point))
+    {
+        outBounds = move;
+        outText   = L"The character is already there, at the starting place of a new game.";
     }
     else if (PtInRect (&note, point) && m_note.IsHeightCutOff())
     {
@@ -584,6 +673,9 @@ void UltimaCharacterPage::Refresh()
 
     m_nameEdit.SetEnabled (!edit.IsLocked());
     m_levelUp.SetEnabled  (!edit.IsLocked());
+    m_member.SetLabel     (IsMember() ? L"Remove from party" : L"Add to party");
+    m_member.SetEnabled   (GetMemberTip().empty());
+    m_move.SetEnabled     (m_session->CanMoveToSafePlace (m_entry));
 
     for (const UltimaEntryEdit::Problem & problem : problems)
     {
@@ -598,6 +690,11 @@ void UltimaCharacterPage::Refresh()
     else
     {
         std::ranges::copy (m_session->GetWarnings (m_entry), std::back_inserter (lines));
+    }
+
+    if (std::wstring place = m_session->GetSafePlaceNote (m_entry); !place.empty())
+    {
+        lines.push_back (std::move (place));
     }
 
     if (magic != nullptr)
@@ -630,7 +727,7 @@ void UltimaCharacterPage::Refresh()
 
 std::vector<IDxuiControl *> UltimaCharacterPage::GetTabOrder()
 {
-    std::vector<IDxuiControl *>  order = { HasLevelDialog() ? &m_levelUp : nullptr, m_hasName ? &m_nameEdit : nullptr };
+    std::vector<IDxuiControl *>  order = { HasLevelDialog() ? &m_member : nullptr, HasLevelDialog() ? &m_levelUp : nullptr, m_hasName ? &m_nameEdit : nullptr };
 
 
 
@@ -670,6 +767,11 @@ std::vector<IDxuiControl *> UltimaCharacterPage::GetTabOrder()
         order.push_back (&flag->box);
     }
 
+    if (HasSafePlace())
+    {
+        order.push_back (&m_move);
+    }
+
     std::erase (order, nullptr);
 
     return order;
@@ -696,6 +798,12 @@ std::vector<std::pair<WPARAM, IDxuiControl *>> UltimaCharacterPage::GetAccessKey
     if (HasLevelDialog())
     {
         keys.push_back ({ 'L', &m_levelUp });
+        keys.push_back ({ 'P', &m_member });
+    }
+
+    if (HasSafePlace())
+    {
+        keys.push_back ({ 'V', &m_move });
     }
 
     if (m_hasName)

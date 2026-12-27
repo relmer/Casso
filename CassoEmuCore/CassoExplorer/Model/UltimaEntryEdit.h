@@ -83,6 +83,7 @@ public:
     //  An Ultima IV companion who hasn't joined the party. No field can be
     //  edited.
     bool                      IsLocked         () const { return m_isLocked; }
+    void                      SetLocked        (bool isLocked) { m_isLocked = isLocked; }
 
     //  The hit points left of a dead character, the magic points of a class
     //  with no magic, the vehicles, which the game counts again, the time,
