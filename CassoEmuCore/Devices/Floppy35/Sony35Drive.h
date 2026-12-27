@@ -227,7 +227,6 @@ private:
     //  Puts the tracks written since the last flush on the disk, and writes
     //  the disk to its file.
     HRESULT              PutTracks    (bool isHeld);
-    void                 DropFlushedTracks ();
     bool                 IsFlushHeld  () const { return m_isFlushHeld != nullptr && *m_isFlushHeld; }
 
     //  Takes the disk out of the drive after FlushOrSaveBeside.
@@ -286,7 +285,6 @@ private:
     Floppy35Op                                  m_markOp     = Floppy35Op::AddressMark;
     std::map<int, std::vector<Byte>>            m_tracks;
     std::set<int>                               m_dirty;
-    bool                                        m_hasFlushedTracks = false;   // m_tracks has tracks as the guest wrote them, and the disk has them too
     PositionSource                              m_getPosition;
     std::shared_ptr<const bool>                 m_isFlushHeld;
     std::string                                 m_copyFolder;
