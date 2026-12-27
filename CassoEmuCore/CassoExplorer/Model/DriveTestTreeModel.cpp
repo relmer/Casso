@@ -703,11 +703,15 @@ std::string DriveTestTreeModel::GetLocalTimestamp (const std::string & timestamp
 //
 //  DriveTestTreeModel::GetRunSummary
 //
+//  Stop is how a speed test ends, so one that has a result is complete.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 DriveRunSummary DriveTestTreeModel::GetRunSummary (const DiagnosticRun & run)
 {
     DriveRunSummary  summary;
+    double           rpm     = 0.0;
+    bool             isSpeed = run.kind == DiagnosticRunKind::Test && run.reports.size() == 1 && DriveSpeedTest::TryGetResultRpm (run.reports.front(), rpm);
 
 
 
@@ -720,7 +724,7 @@ DriveRunSummary DriveTestTreeModel::GetRunSummary (const DiagnosticRun & run)
     {
         case DiagnosticStatus::Running:        summary.status = L"Running";         break;
         case DiagnosticStatus::Complete:       summary.status = L"Complete";        break;
-        case DiagnosticStatus::Canceled:       summary.status = L"Canceled";        break;
+        case DiagnosticStatus::Canceled:       summary.status = isSpeed ? L"Complete" : L"Canceled";  break;
         case DiagnosticStatus::WriteProtected: summary.status = L"Write protected"; break;
         case DiagnosticStatus::NoDisk:         summary.status = L"No disk";         break;
         case DiagnosticStatus::NoDrive:        summary.status = L"No drive";        break;
@@ -759,8 +763,8 @@ DriveHealth DriveTestTreeModel::GetSpeedHealth (double rpm)
 //
 //  DriveTestTreeModel::GetReportHealth
 //
-//  A speed report with no readings, and a verify with no sector tested, have
-//  no result to judge. A read test's health is the disk's.
+//  A speed report with no result, and a verify with no sector tested, have
+//  nothing to judge. A read test's health is the disk's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -768,7 +772,6 @@ DriveHealth DriveTestTreeModel::GetReportHealth (const DiagnosticReport & report
 {
     HRESULT                    hr          = S_OK;
     DriveHealth                health      = DriveHealth::Untested;
-    std::vector<SpeedReading>  readings;
     std::vector<VerifySector>  sectors;
     VerifyTotals               totals;
     StepperRun                 stepper;
@@ -781,31 +784,21 @@ DriveHealth DriveTestTreeModel::GetReportHealth (const DiagnosticReport & report
     RecoveryScanData           scanData;
     SurfaceData                surface;
     RecoveryCounts             scanCounts;
-    double                     sum         = 0.0;
+    double                     rpm         = 0.0;
     int                        failing     = 0;
+    bool                       isSpeed     = report.testId == DriveSpeedTest::kTestId;
     bool                       isComplete  = report.status == DiagnosticStatus::Complete;
-    bool                       hasReadings = false;
     bool                       hasTested   = false;
 
 
 
-    //  A surface test that a drive fault stopped has a verdict.
-    BAIL_OUT_IF (!isComplete && report.testId != SurfaceTest::kTestId, S_OK);
+    //  A surface test that a drive fault stopped has a verdict, and so does a
+    //  speed test the user stopped after it had a result.
+    BAIL_OUT_IF (!isComplete && !isSpeed && report.testId != SurfaceTest::kTestId, S_OK);
 
-    if (report.testId == DriveSpeedTest::kTestId)
+    if (isSpeed)
     {
-        hr = DriveSpeedTest::DecodeReadings (report.results, readings);
-        CHR (hr);
-
-        hasReadings = !readings.empty();
-        BAIL_OUT_IF (!hasReadings, S_OK);
-
-        for (const SpeedReading & reading : readings)
-        {
-            sum += reading.rpm;
-        }
-
-        health = GetSpeedHealth (sum / (double) readings.size());
+        health = DriveSpeedTest::TryGetResultRpm (report, rpm) ? GetSpeedHealth (rpm) : DriveHealth::Untested;
     }
     else if (report.testId == TrackVerifyTest::kTestId)
     {

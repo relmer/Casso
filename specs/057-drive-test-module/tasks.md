@@ -195,6 +195,7 @@ are the new spec's. T053 and T054 run after Phase 20.
 - [X] T155 [US3] Unit tests for the quick suite's plan, options, saved run, and effect on a verified drive, and a run on a clean emulated drive over two tracks. One run on all 35 tracks took 4.0 minutes of emulated time (SC-017)
 - [X] T156 [US1] Add the green, yellow, and red bands to the speed gauge, the readings chart, and the health report's chart, and the band's color to the speed's number (FR-029)
 - [X] T157 Fade the cells of the format and verify grid, the stepper map, the suite's segments, and the quarter-track scan's map when their colors change, with `DxuiColorFade` (FR-029)
+- [X] T158 [US1] Count a speed test stopped after 10 seconds, by the average of its last 10 seconds, with a countdown and a Cancel button before that (FR-003a)
 
 ## Phase 16: US7 and US8, alignment and cross-check (P3, P4)
 

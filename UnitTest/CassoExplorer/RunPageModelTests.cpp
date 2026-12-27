@@ -188,6 +188,32 @@ public:
 
 
 
+    TEST_METHOD (Speed_StoppedAfterAResult_HasTheAverageOfTheLast10Seconds)
+    {
+        DiagnosticRun             run = MakeRun (DriveTestKind::Speed, End::Canceled);
+        std::deque<SpeedReading>  readings;
+        RunSection                section;
+
+
+
+        for (int second = 0; second <= 30; second++)
+        {
+            readings.push_back (SpeedReading { second * 1000, second < 20 ? 285.0 : 300.0 });
+        }
+
+        DriveSpeedTest::BuildResults (readings, (Byte) DiagnosticStatus::Canceled, DriveRunFixtures::kSlot, DriveRunFixtures::kSecondDrive, run.reports[0].results);
+
+        section = MakePage (run).GetSections()[0];
+
+        Assert::AreEqual (300.0, section.meanRpm, 0.01);
+        Assert::AreEqual (std::wstring (L"Average 300.0 RPM over the last 10 seconds"), section.rpmText);
+        Assert::AreEqual<size_t> (31, section.readings.size(), L"the chart has every reading");
+        Assert::IsTrue (section.outcomeText.empty());
+        Assert::IsTrue (section.health == DriveHealth::Good);
+    }
+
+
+
     TEST_METHOD (Speed_AFailedRun_HasTheReasonAsAFailure)
     {
         DiagnosticRun  run     = MakeRun (DriveTestKind::Speed, End::Failed);

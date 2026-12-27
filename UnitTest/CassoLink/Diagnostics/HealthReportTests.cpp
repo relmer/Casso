@@ -568,6 +568,26 @@ public:
 
 
 
+    TEST_METHOD (Build_ASpeedTestStoppedAfterAResult_IsTheLatestAndHasItsLast10Seconds)
+    {
+        std::vector<double>  speeds (20, 285.0);
+        std::string          html;
+
+
+
+        speeds.insert (speeds.end(), 11, 300.0);
+
+        html = Build ({ MakeSpeedRun ("bad", "2026-12-01T10:00:00Z", { 285.0 }),
+                        MakeSpeedRun ("adjusted", "2026-12-10T10:00:00Z", speeds, DiagnosticStatus::Canceled) });
+
+        AssertHas (html, GetLocalText ("2026-12-10T10:00:00Z") + ", Speed test");
+        AssertHas (html, "<tr><th>Average of the last 10 seconds</th><td>300.0 RPM</td></tr>");
+        AssertHas (html, "<tr><th>Lowest speed</th><td>285.0 RPM</td></tr>");
+        AssertHas (html, "<th>Overall health</th><td><span class=\"badge good\">Good</span></td>");
+    }
+
+
+
     TEST_METHOD (Build_OnlyCanceledAndFailedRuns_HasNoConclusiveSectionsAndIsUntested)
     {
         std::string  html = Build ({ MakeSpeedRun ("a", "2026-12-01T10:00:00Z", { 300.0 }, DiagnosticStatus::Canceled),

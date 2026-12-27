@@ -170,7 +170,8 @@ public:
     static DriveRunSummary  GetRunSummary (const DiagnosticRun & run);
 
     //  The health of one test's report. A report whose run did not complete
-    //  is untested. The speed test is as GetSpeedHealth has it for its mean.
+    //  is untested, except a speed test stopped after it had a result. The speed
+    //  test is as GetSpeedHealth has it for DriveSpeedTest::TryGetResultRpm.
     //  The verify is good with no failures, warning when no more sectors than a track's
     //  failed, and bad beyond. The stepper test is as GetStepperHealth has
     //  it. Any other test is untested.

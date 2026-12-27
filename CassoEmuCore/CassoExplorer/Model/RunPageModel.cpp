@@ -195,7 +195,8 @@ void RunPageModel::FillSuiteText (const wchar_t * heading, const DiagnosticRepor
 //
 //  RunPageModel::FillOutcome
 //
-//  A completed test has no outcome text. A canceled one has "Stopped." A test
+//  A completed test has no outcome text, and neither does a speed test that was
+//  stopped after it had a result. Any other canceled one has "Stopped." A test
 //  that ended another way has the reason the run saved, or the status. A
 //  summary with the same text as the outcome is left out, and an outcome the
 //  summary starts with is, too. A failure's outcome is left in, and removed
@@ -206,6 +207,7 @@ void RunPageModel::FillSuiteText (const wchar_t * heading, const DiagnosticRepor
 void RunPageModel::FillOutcome (const DiagnosticReport & report, RunSection & section)
 {
     DiagnosticRun  run;
+    double         rpm = 0.0;
 
 
 
@@ -217,7 +219,7 @@ void RunPageModel::FillOutcome (const DiagnosticReport & report, RunSection & se
             break;
 
         case DiagnosticStatus::Canceled:
-            section.outcomeText = L"Stopped.";
+            section.outcomeText = DriveSpeedTest::TryGetResultRpm (report, rpm) ? L"" : L"Stopped.";
             break;
 
         default:
@@ -248,8 +250,9 @@ void RunPageModel::FillOutcome (const DiagnosticReport & report, RunSection & se
 //
 //  RunPageModel::FillSpeed
 //
-//  The average is the large reading. The lowest, highest, and mean are the
-//  live page's summary, over the readings the run saved.
+//  The large reading is the speed the run is judged by, or the average of a run
+//  with no result. The lowest, highest, and mean are the live page's summary,
+//  over the readings the run saved.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -258,7 +261,9 @@ void RunPageModel::FillSpeed (const DiagnosticReport & report, RunSection & sect
     HRESULT                 hr      = S_OK;
     DriveSpeedRun           run;
     DriveSpeedRun::Summary  summary;
+    double                  rpm     = 0.0;
     bool                    hasMean = false;
+    bool                    isTail  = false;
 
 
 
@@ -278,8 +283,10 @@ void RunPageModel::FillSpeed (const DiagnosticReport & report, RunSection & sect
     hasMean = run.TryGetSummary (summary);
     CBR (hasMean);
 
-    section.meanRpm     = summary.mean;
-    section.rpmText     = L"Average " + DriveTestPageModel::FormatRpm (summary.mean);
+    isTail = report.status == DiagnosticStatus::Canceled && DriveSpeedTest::TryGetResultRpm (report, rpm);
+
+    section.meanRpm     = isTail ? rpm : summary.mean;
+    section.rpmText     = L"Average " + DriveTestPageModel::FormatRpm (section.meanRpm) + (isTail ? L" over the last 10 seconds" : L"");
     section.summaryText = DriveTestPageModel::FormatSpeedSummary (summary);
 
 Error:

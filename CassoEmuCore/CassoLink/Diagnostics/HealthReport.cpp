@@ -146,7 +146,8 @@ std::string HealthReport::Build (
 //  HealthReport::IsConclusive
 //
 //  A report that completed and has a result to judge. A capture has one when
-//  it has an image.
+//  it has an image. A speed test ends when the user stops it, so its result
+//  is all that counts.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -155,11 +156,11 @@ bool HealthReport::IsConclusive (const DiagnosticReport & report)
     HRESULT             hr           = S_OK;
     TrackCaptureResult  capture;
     bool                isConclusive = false;
-    bool                isComplete   = report.status == DiagnosticStatus::Complete;
+    bool                isEnded      = report.status == DiagnosticStatus::Complete || report.testId == DriveSpeedTest::kTestId;
 
 
 
-    BAIL_OUT_IF (!isComplete, S_OK);
+    BAIL_OUT_IF (!isEnded, S_OK);
 
     if (report.testId == TrackCaptureTest::kTestId)
     {
@@ -313,8 +314,8 @@ void HealthReport::AppendSectionHead (std::string & out, const char * title, con
 //
 //  HealthReport::AppendSpeed
 //
-//  The mean, lowest, and highest of every reading the run saved, the
-//  readings as a chart, and the bands the health is judged by.
+//  The speed the health is judged by, the lowest and highest of every reading
+//  the run saved, the readings as a chart, and the bands of the health.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -322,7 +323,7 @@ void HealthReport::AppendSpeed (std::string & out, const Latest & latest)
 {
     HRESULT                    hr       = S_OK;
     std::vector<SpeedReading>  readings;
-    double                     sum      = 0.0;
+    double                     rpm      = 0.0;
     double                     lowest   = 0.0;
     double                     highest  = 0.0;
     double                     seconds  = 0.0;
@@ -347,13 +348,14 @@ void HealthReport::AppendSpeed (std::string & out, const Latest & latest)
 
     for (const SpeedReading & reading : readings)
     {
-        sum     += reading.rpm;
-        lowest   = (std::min) (lowest,  reading.rpm);
-        highest  = (std::max) (highest, reading.rpm);
+        lowest  = (std::min) (lowest,  reading.rpm);
+        highest = (std::max) (highest, reading.rpm);
     }
 
+    DriveSpeedTest::TryGetResultRpm (*latest.report, rpm);
+
     out += "<table>\n";
-    out += Row ("Average speed", std::format ("{:.1f} RPM", sum / (double) readings.size()));
+    out += Row (latest.report->status == DiagnosticStatus::Canceled ? "Average of the last 10 seconds" : "Average speed", std::format ("{:.1f} RPM", rpm));
     out += Row ("Lowest speed",  std::format ("{:.1f} RPM", lowest));
     out += Row ("Highest speed", std::format ("{:.1f} RPM", highest));
     out += Row ("Readings",      std::format ("{} over {:.0f} seconds", readings.size(), seconds));

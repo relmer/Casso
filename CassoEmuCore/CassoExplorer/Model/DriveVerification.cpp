@@ -174,9 +174,9 @@ bool DriveVerification::IsQuickFault (const DiagnosticRun & run, const DiskDiagn
 
 double DriveVerification::GetLastGoodRpm (const std::vector<DiagnosticRun> & runs)
 {
-    std::string                newest;
-    std::vector<SpeedReading>  readings;
-    double                     rpm = 0.0;
+    std::string  newest;
+    double       result = 0.0;
+    double       rpm    = 0.0;
 
 
 
@@ -189,24 +189,11 @@ double DriveVerification::GetLastGoodRpm (const std::vector<DiagnosticRun> & run
 
         for (const DiagnosticReport & report : run.reports)
         {
-            bool     isGood = report.testId == DriveSpeedTest::kTestId && DriveTestTreeModel::GetReportHealth (report) == DriveHealth::Good;
-            HRESULT  hr     = isGood ? DriveSpeedTest::DecodeReadings (report.results, readings) : E_FAIL;
-            double   sum    = 0.0;
-
-
-
-            if (FAILED (hr) || readings.empty())
+            if (DriveSpeedTest::TryGetResultRpm (report, result) && DriveTestTreeModel::GetSpeedHealth (result) == DriveHealth::Good)
             {
-                continue;
+                rpm    = result;
+                newest = run.timestamp;
             }
-
-            for (const SpeedReading & reading : readings)
-            {
-                sum += reading.rpm;
-            }
-
-            rpm    = sum / (double) readings.size();
-            newest = run.timestamp;
         }
     }
 

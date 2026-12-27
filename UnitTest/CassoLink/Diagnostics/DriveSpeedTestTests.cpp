@@ -276,6 +276,71 @@ public:
     }
 
 
+    TEST_METHOD (Run_HasAResult_OnceItsReadingsCover10Seconds)
+    {
+        DriveSpeedRun  run;
+        double         rpm = 0.0;
+
+
+
+        Assert::AreEqual<int64_t> (10000, run.GetRemainingMs(), L"no readings");
+        Assert::IsFalse (run.TryGetResult (rpm));
+
+        run.Add (5000, 290.0);
+        Assert::AreEqual<int64_t> (10000, run.GetRemainingMs(), L"the count starts at the first reading");
+
+        run.Add (14999, 300.0);
+        Assert::AreEqual<int64_t> (1, run.GetRemainingMs());
+        Assert::IsFalse (run.TryGetResult (rpm));
+
+        run.Add (15000, 301.0);
+        Assert::AreEqual<int64_t> (0, run.GetRemainingMs());
+        Assert::IsTrue (run.TryGetResult (rpm));
+        Assert::AreEqual (300.5, rpm, kRpmTolerance, L"290 is before the last 10 seconds");
+
+        run.Add (90000, 299.0);
+        Assert::AreEqual<int64_t> (10000, run.GetRemainingMs(), L"one reading is left after a long gap");
+    }
+
+
+    //  A suite's measurement is every reading, and a stopped test's the last 10
+    //  seconds of them.
+    TEST_METHOD (TryGetResultRpm_IsByTheStatusOfTheReport)
+    {
+        DiagnosticReport          report;
+        std::deque<SpeedReading>  readings;
+        double                    rpm = 0.0;
+
+
+
+        for (int second = 0; second <= 20; second++)
+        {
+            readings.push_back (SpeedReading { second * 1000, second <= 10 ? 280.0 : 300.0 });
+        }
+
+        DriveSpeedTest::BuildResults (readings, (Byte) DiagnosticStatus::Canceled, 6, 1, report.results);
+        report.testId = DriveSpeedTest::kTestId;
+        report.status = DiagnosticStatus::Canceled;
+
+        Assert::IsTrue (DriveSpeedTest::TryGetResultRpm (report, rpm));
+        Assert::AreEqual (300.0, rpm, kRpmTolerance);
+
+        report.status = DiagnosticStatus::Complete;
+
+        Assert::IsTrue (DriveSpeedTest::TryGetResultRpm (report, rpm));
+        Assert::AreEqual ((11 * 280.0 + 10 * 300.0) / 21.0, rpm, kRpmTolerance);
+
+        report.status = DiagnosticStatus::Failed;
+
+        Assert::IsFalse (DriveSpeedTest::TryGetResultRpm (report, rpm), L"a lost connection has no result");
+
+        report.testId = DriveSpeedTest::kTestId + 1;
+        report.status = DiagnosticStatus::Complete;
+
+        Assert::IsFalse (DriveSpeedTest::TryGetResultRpm (report, rpm), L"another test");
+    }
+
+
     TEST_METHOD (Run_Clear_RemovesTheReadings)
     {
         DriveSpeedRun  run;

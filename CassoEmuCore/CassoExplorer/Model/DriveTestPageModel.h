@@ -276,6 +276,12 @@ public:
     std::wstring  GetRpmText     () const;
     std::wstring  GetSummaryText () const;
 
+    //  The countdown to a speed test's result, then the text that the test can
+    //  be stopped, and empty when no speed test is running. The button that ends
+    //  the test is Cancel until it has a result, and Stop from then on.
+    std::wstring  GetSpeedNotice () const;
+    std::wstring  GetStopLabel   () const;
+
     //  The speed's text for readings: the speed and the lowest, highest, and
     //  mean of them.
     static std::wstring  FormatRpm            (double rpm);

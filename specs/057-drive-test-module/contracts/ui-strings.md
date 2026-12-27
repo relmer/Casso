@@ -131,3 +131,10 @@ approval before a merge to master. `{}` is a value filled in at run time.
 | `Stopped after the speed measurement: the drive's speed is outside the range the tests allow. Adjust the drive's speed, then run the test again.` | DriveSuiteRun.cpp | approved 2026-12-26 |
 | `{label} (side {A or B})`, a side of a disk whose sides have two labels | DiskTreeNodes.cpp | approved 2026-12-26 |
 | `{label} / {label}`, a disk whose sides have two labels | DiskTreeNodes.cpp | approved 2026-12-26 |
+| `Waiting for the first reading...` | DriveTestPageModel.cpp | approved 2026-12-27 |
+| `Measuring the speed: {} {second or seconds} left` | DriveTestPageModel.cpp | approved 2026-12-27 |
+| `Test complete. You can stop at any time, or keep adjusting the speed. The result is the average of the last 10 seconds.` | DriveTestPageModel.cpp | approved 2026-12-27 |
+| `Cancel`, the speed test's Stop button in the first 10 seconds | DriveTestPageModel.cpp | approved 2026-12-27 |
+| `Test complete. The result is {:.1f} RPM, the average of the last 10 seconds.` | DriveTestPageModel.cpp | awaiting approval |
+| `Average {:.1f} RPM over the last 10 seconds` | RunPageModel.cpp | awaiting approval |
+| `Average of the last 10 seconds` | HealthReport.cpp | awaiting approval |

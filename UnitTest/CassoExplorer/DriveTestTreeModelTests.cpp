@@ -481,6 +481,49 @@ public:
 
 
 
+    //  A drive that was out of range until it was adjusted, then stopped.
+    static DiagnosticReport  MakeAdjustedReport (DiagnosticStatus status)
+    {
+        DiagnosticReport          report = MakeSpeedReport (300.0, status);
+        std::deque<SpeedReading>  readings;
+
+
+
+        for (int second = 0; second <= 30; second++)
+        {
+            readings.push_back (SpeedReading { second * 1000, second < 20 ? 285.0 : 300.0 });
+        }
+
+        DriveSpeedTest::BuildResults (readings, (Byte) status, 6, 1, report.results);
+
+        return report;
+    }
+
+
+
+    TEST_METHOD (SpeedStoppedAfterAResult_IsCompleteAndSetsTheHealth)
+    {
+        DiagnosticRun  bad      = MakeRunWith ("2026-12-01T10:00:00Z", MakeSpeedReport (285.0));
+        DiagnosticRun  adjusted = MakeRunWith ("2026-12-05T10:00:00Z", MakeAdjustedReport (DiagnosticStatus::Canceled));
+        DiagnosticRun  early    = MakeRunWith ("2026-12-06T10:00:00Z", MakeSpeedReport (300.0, DiagnosticStatus::Canceled));
+
+
+
+        adjusted.status = DiagnosticStatus::Canceled;
+        early.status    = DiagnosticStatus::Canceled;
+
+        Assert::IsTrue (DriveHealth::Good == DriveTestTreeModel::GetLatestTestHealth (DriveSpeedTest::kTestId, { bad, adjusted }));
+        Assert::IsTrue (DriveHealth::Untested == DriveTestTreeModel::GetReportHealth (MakeAdjustedReport (DiagnosticStatus::Failed)));
+        Assert::AreEqual (std::wstring (L"Complete"), DriveTestTreeModel::GetRunSummary (adjusted).status);
+        Assert::AreEqual (std::wstring (L"Canceled"), DriveTestTreeModel::GetRunSummary (early).status);
+
+        adjusted.kind = DiagnosticRunKind::Quick;
+
+        Assert::AreEqual (std::wstring (L"Canceled"), DriveTestTreeModel::GetRunSummary (adjusted).status, L"a suite that was stopped");
+    }
+
+
+
     TEST_METHOD (GetLatestTestHealth_IsTheNewestRunWithAResult)
     {
         std::vector<DiagnosticRun>  runs = { MakeRunWith ("2026-12-01T10:00:00Z", MakeSpeedReport (300.0)),

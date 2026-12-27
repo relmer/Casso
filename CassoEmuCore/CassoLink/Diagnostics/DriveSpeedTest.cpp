@@ -217,6 +217,53 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveSpeedTest::TryGetResultRpm
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveSpeedTest::TryGetResultRpm (const DiagnosticReport & report, double & outRpm)
+{
+    HRESULT                    hr        = S_OK;
+    bool                       hasResult = false;
+    bool                       isJudged  = report.testId == kTestId && (report.status == DiagnosticStatus::Complete || report.status == DiagnosticStatus::Canceled);
+    std::vector<SpeedReading>  readings;
+    DriveSpeedRun              run;
+    DriveSpeedRun::Summary     summary;
+
+
+
+    outRpm = 0.0;
+
+    BAIL_OUT_IF (!isJudged, S_OK);
+
+    hr = DecodeReadings (report.results, readings);
+    CHR (hr);
+
+    for (const SpeedReading & reading : readings)
+    {
+        run.Add (reading.timeMs, reading.rpm);
+    }
+
+    if (report.status == DiagnosticStatus::Canceled)
+    {
+        hasResult = run.TryGetResult (outRpm);
+    }
+    else
+    {
+        hasResult = run.TryGetSummary (summary);
+        outRpm    = summary.mean;
+    }
+
+Error:
+    return hasResult;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveSpeedRun::Add
 //
 //  Appends the reading, then drops each reading more than kWindowMs older
@@ -293,4 +340,60 @@ bool DriveSpeedRun::TryGetSummary (Summary & outSummary) const
     }
 
     return hasReadings;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSpeedRun::GetRemainingMs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int64_t DriveSpeedRun::GetRemainingMs() const
+{
+    int64_t  covered = m_readings.empty() ? 0 : m_readings.back().timeMs - m_readings.front().timeMs;
+
+
+
+    return std::max<int64_t> (kResultMs - covered, 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSpeedRun::TryGetResult
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveSpeedRun::TryGetResult (double & outRpm) const
+{
+    bool    hasResult = GetRemainingMs() == 0;
+    double  total     = 0.0;
+    int     count     = 0;
+
+
+
+    outRpm = 0.0;
+
+    if (hasResult)
+    {
+        for (const SpeedReading & reading : m_readings)
+        {
+            if (reading.timeMs > m_readings.back().timeMs - kResultMs)
+            {
+                total += reading.rpm;
+                count++;
+            }
+        }
+
+        outRpm = total / (double) count;
+    }
+
+    return hasResult;
 }

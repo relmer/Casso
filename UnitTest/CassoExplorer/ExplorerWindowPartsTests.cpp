@@ -164,7 +164,7 @@ public:
 
         ClickButton (page, L"Start");
         AssertTabWalk (page, L"The speed test running");
-        ClickButton (page, L"Stop");
+        ClickButton (page, L"Cancel");
         AwaitEnd (rig, page);
         AssertTabWalk (page, L"The speed test stopped");
 

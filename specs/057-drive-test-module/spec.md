@@ -803,6 +803,12 @@ under the same disk.
 
 - **FR-003**: The speed test MUST report spindle speed to within ±0.5 RPM at least
   once a second, and MUST display the last 60 seconds of readings.
+- **FR-003a**: The speed test MUST run until the user stops it. It has a result
+  once its readings cover 10 seconds: the average of the last 10 seconds. A test
+  stopped after that MUST count toward the drive's health and MUST be labeled
+  complete. A test stopped earlier, or that lost its connection, MUST NOT count.
+  The page MUST count down to the result, and the button that ends the test MUST
+  be Cancel until then and Stop after it.
 - **FR-029**: The gauge MUST be green from 298.5 to 301.5 RPM, yellow from 297.3 to
   302.8 RPM outside that, and red beyond. Yellow is the acceptable range of
   Apple's Disk ][ Technical Procedures, 26 either side of center on the D-Speed

@@ -123,6 +123,10 @@ void DriveTestPage::Create()
     m_state = m_panel->CreateChild<DxuiLabel>();
     m_state->SetTextRole (DxuiTextRole::Body);
 
+    m_speedNotice = m_panel->CreateChild<DxuiLabel>();
+    m_speedNotice->SetTextRole  (DxuiTextRole::Body);
+    m_speedNotice->SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Top);
+
     m_summary = m_panel->CreateChild<DxuiLabel>();
     m_summary->SetTextRole (DxuiTextRole::Muted);
 
@@ -601,6 +605,7 @@ void DriveTestPage::Layout (const RECT & content)
 //  DriveTestPage::LayoutSpeed
 //
 //  The speed section from `top` down; returns where the next section goes.
+//  The notice has room for its longest text, which is two lines.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -634,7 +639,10 @@ int DriveTestPage::LayoutSpeed (int left, int right, int top)
     top += buttonH + gap;
 
     m_panel->PlaceChild (*m_state, RECT { left, top, right, top + labelH });
-    top += labelH + scaler.ToPx (kSectionGapDip);
+    top += labelH;
+
+    m_panel->PlaceChild (*m_speedNotice, RECT { left, top, right, top + kNoticeLines * labelH });
+    top += kNoticeLines * labelH + scaler.ToPx (kSectionGapDip);
 
     return top;
 }
@@ -1298,7 +1306,7 @@ bool DriveTestPage::IsRunning (const std::string & link) const
 void DriveTestPage::SetVisible (bool visible)
 {
     IDxuiControl  * controls[] = { m_panel, m_driveLabel, m_drives, m_speedHeading, m_rpm, m_gauge, m_chart, m_start, m_stop,
-                                   m_state, m_summary, m_verifyHeading, m_passesLabel, m_passes, m_patternLabel, m_pattern, m_neighbor,
+                                   m_state, m_speedNotice, m_summary, m_verifyHeading, m_passesLabel, m_passes, m_patternLabel, m_pattern, m_neighbor,
                                    m_verify, m_verifyStop, m_verifyState, m_grid, m_verifySummary, m_failures,
                                    m_stepperHeading, m_stepperStart, m_stepperStop, m_stepperState, m_stepperMap,
                                    m_alignHeading, m_alignHelp, m_alignStart, m_alignStop, m_alignState, m_alignChart,
@@ -1444,6 +1452,9 @@ void DriveTestPage::ApplyModel()
 
     m_start->SetEnabled (model.CanStart());
     m_stop->SetEnabled  (model.CanStopSpeed());
+    m_stop->SetLabel    (model.GetStopLabel());
+
+    m_speedNotice->SetText (model.GetSpeedNotice());
 
     m_passes->SetSelected  (model.GetPassIndex());
     m_pattern->SetSelected (model.GetPattern());

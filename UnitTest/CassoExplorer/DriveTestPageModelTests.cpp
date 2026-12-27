@@ -220,6 +220,60 @@ public:
     }
 
 
+    TEST_METHOD (SpeedNotice_CountsDown_AndTheButtonIsStopOnceThereIsAResult)
+    {
+        DriveTestPageModel  model;
+
+
+
+        model.SetDriveMap (kBothDrives);
+
+        Assert::IsTrue (model.GetSpeedNotice().empty());
+        Assert::AreEqual (std::wstring (L"Stop"), model.GetStopLabel());
+
+        model.Start();
+
+        Assert::AreEqual (std::wstring (L"Waiting for the first reading..."), model.GetSpeedNotice());
+        Assert::AreEqual (std::wstring (L"Cancel"), model.GetStopLabel());
+
+        model.AddReading (5000, 290.0);
+        Assert::AreEqual (std::wstring (L"Measuring the speed: 10 seconds left"), model.GetSpeedNotice());
+
+        model.AddReading (8000, 290.0);
+        Assert::AreEqual (std::wstring (L"Measuring the speed: 7 seconds left"), model.GetSpeedNotice());
+
+        model.AddReading (14500, 300.0);
+        Assert::AreEqual (std::wstring (L"Measuring the speed: 1 second left"), model.GetSpeedNotice());
+        Assert::AreEqual (std::wstring (L"Cancel"), model.GetStopLabel());
+
+        model.AddReading (15500, 300.0);
+        Assert::AreEqual (std::wstring (L"Test complete. You can stop at any time, or keep adjusting the speed. The result is the average of the last 10 seconds."), model.GetSpeedNotice());
+        Assert::AreEqual (std::wstring (L"Stop"), model.GetStopLabel());
+
+        model.RequestStop();
+        model.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorNone));
+
+        Assert::IsTrue (model.GetSpeedNotice().empty());
+        Assert::AreEqual (std::wstring (L"Test complete. The result is 296.7 RPM, the average of the last 10 seconds."), model.GetStateText());
+    }
+
+
+    TEST_METHOD (Speed_StoppedBeforeAResult_IsStopped)
+    {
+        DriveTestPageModel  model = MakeRunning();
+
+
+
+        model.AddReading (1000, 300.0);
+        model.AddReading (4000, 300.0);
+        model.RequestStop();
+        model.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorNone));
+
+        Assert::AreEqual (std::wstring (L"Stopped."), model.GetStateText());
+        Assert::AreEqual (std::wstring (L"Stop"), model.GetStopLabel());
+    }
+
+
     TEST_METHOD (CancelResult_IsCanceled)
     {
         DriveTestPageModel  model = MakeRunning();

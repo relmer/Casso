@@ -459,6 +459,7 @@ bool DriveTestPageModel::IsOnTarget() const
 std::wstring DriveTestPageModel::GetStateText() const
 {
     std::wstring  text;
+    double        rpm = 0.0;
 
 
 
@@ -487,7 +488,7 @@ std::wstring DriveTestPageModel::GetStateText() const
             break;
 
         case DriveTestState::Canceled:
-            text = L"Stopped.";
+            text = m_run.TryGetResult (rpm) ? std::format (L"Test complete. The result is {:.1f} RPM, the average of the last 10 seconds.", rpm) : L"Stopped.";
             break;
 
         case DriveTestState::Failed:
@@ -496,6 +497,67 @@ std::wstring DriveTestPageModel::GetStateText() const
     }
 
     return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetSpeedNotice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::GetSpeedNotice() const
+{
+    static constexpr int64_t  kMsPerSecond = 1000;
+
+
+
+    std::wstring  text;
+    int64_t       seconds = (m_run.GetRemainingMs() + kMsPerSecond - 1) / kMsPerSecond;
+
+
+
+    if (!CanStopSpeed())
+    {
+        return text;
+    }
+
+    if (!HasReading())
+    {
+        text = L"Waiting for the first reading...";
+    }
+    else if (seconds > 0)
+    {
+        text = std::format (L"Measuring the speed: {} {} left", seconds, seconds == 1 ? L"second" : L"seconds");
+    }
+    else
+    {
+        text = L"Test complete. You can stop at any time, or keep adjusting the speed. The result is the average of the last 10 seconds.";
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetStopLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::GetStopLabel() const
+{
+    bool  isMeasuring = IsActive() && m_kind == DriveTestKind::Speed && m_run.GetRemainingMs() > 0;
+
+
+
+    return isMeasuring ? L"Cancel" : L"Stop";
 }
 
 

@@ -68,6 +68,7 @@ public:
     static constexpr int    kSectionGapDip       = 24;
     static constexpr int    kRowGapDip           = 8;
     static constexpr int    kLabelHeightDip      = 20;
+    static constexpr int    kNoticeLines         = 2;
     static constexpr int    kHeadingHeightDip    = 24;
     static constexpr int    kRpmHeightDip        = 40;
     static constexpr int    kGaugeHeightDip      = 40;
@@ -252,6 +253,7 @@ private:
     DxuiButton            * m_start          = nullptr;
     DxuiButton            * m_stop           = nullptr;
     DxuiLabel             * m_state          = nullptr;
+    DxuiLabel             * m_speedNotice    = nullptr;
     DxuiLabel             * m_summary        = nullptr;
     DxuiLabel             * m_verifyHeading  = nullptr;
     DxuiLabel             * m_passesLabel    = nullptr;

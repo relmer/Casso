@@ -7,6 +7,10 @@
 
 
 
+class DiagnosticReport;
+
+
+
 
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -73,6 +77,11 @@ public:
     static void     BuildResults   (const std::deque<SpeedReading> & readings, Byte status, Byte slot, Byte drive, std::vector<Byte> & outResults);
     static HRESULT  DecodeReadings (std::span<const Byte> results, std::vector<SpeedReading> & outReadings);
 
+    //  The speed a saved report is judged by. A suite's completed measurement
+    //  is the mean of its readings. A test the user stopped is as
+    //  DriveSpeedRun::TryGetResult has it. False for any other report.
+    static bool     TryGetResultRpm (const DiagnosticReport & report, double & outRpm);
+
 private:
     static constexpr size_t  kOffsetTestId   = 0;
     static constexpr size_t  kOffsetStatus   = 1;
@@ -96,12 +105,17 @@ private:
 //  so no clock is read here. A reading is dropped once a newer one is more
 //  than kWindowMs after it.
 //
+//  A run has a result once its readings cover kResultMs: the mean of the
+//  readings in the last kResultMs. The speed is often adjusted during a run, so
+//  the earlier readings aren't part of it.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class DriveSpeedRun
 {
 public:
     static constexpr int64_t  kWindowMs = 60000;
+    static constexpr int64_t  kResultMs = 10000;
 
     struct Summary
     {
@@ -116,6 +130,10 @@ public:
 
     bool  IsEmpty       () const { return m_readings.empty(); }
     bool  TryGetSummary (Summary & outSummary) const;
+
+    //  The time the readings have left to cover before the run has a result.
+    int64_t  GetRemainingMs () const;
+    bool     TryGetResult   (double & outRpm) const;
 
     const std::deque<SpeedReading> &  GetReadings() const { return m_readings; }
 
