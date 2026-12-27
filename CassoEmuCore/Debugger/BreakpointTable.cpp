@@ -595,12 +595,13 @@ bool BreakpointTable::TrySetSymbol (int id, const std::string & symbol)
 //
 //  BreakpointTable::TryMove
 //
-//  The entry starts at first, its range the same length.
+//  The entry starts at firstAt, in its bank, its range the same length.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BreakpointTable::TryMove (int id, Word first)
+bool BreakpointTable::TryMove (int id, const DebugAddress & firstAt)
 {
+    Word  first   = firstAt.GetAddress();
     bool  isFound = false;
 
 
@@ -616,6 +617,7 @@ bool BreakpointTable::TryMove (int id, Word first)
 
             entry.last  = (Word) (first + (entry.last - entry.first));
             entry.first = first;
+            entry.space = firstAt;
             isFound     = true;
         }
     }

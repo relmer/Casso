@@ -65,7 +65,8 @@ DebugSession::DebugSession (IDebugTarget & target, IDebugNotificationSink & sink
     m_parts->diskMonitor.SetNotice           ([this] (const std::string & line) { m_sink.OnDiskNotice (line); });
     m_parts->watchpoints.SetVectorWriteSink  ([this] { ResolveDiskCalls(); });
     m_parts->callRecords.SetSoftStackLocator ([this] { return m_parts->files.GetSoftStackAddress(); });
-    m_parts->symbols.SetViewResolver         ([this] (Word address) { return m_target.ResolveCurrentView (address); });
+    m_parts->symbols.SetViewResolver         ([this] (Word address) { return m_target.ResolveSelectedView (address); });
+    m_parts->dataBlocks.SetViewResolver      ([this] (Word address) { return m_target.ResolveSelectedView (address); });
     RefreshHookFilter();
     LoadRomSymbols();
 }
@@ -207,10 +208,10 @@ bool DebugSession::TryFindData (Word address, DataBlockEntry & block, DataOrigin
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DebugSession::RemoveData (Word first, Word last)
+void DebugSession::RemoveData (const DebugAddress & first, Word last)
 {
     m_parts->dataBlocks.Remove (first, last);
-    m_parts->files.RemoveDebugFileData (first, last);
+    m_parts->files.RemoveDebugFileData (first.GetAddress(), last);
 }
 
 
@@ -2296,6 +2297,7 @@ bool DebugSession::IsAddressVerb (DebugVerb verb)
     case DebugVerb::DefineAddress:
     case DebugVerb::DefineText:
     case DebugVerb::DefineFloat:
+    case DebugVerb::RemoveData:
         return true;
 
     default:

@@ -1119,6 +1119,28 @@ DebugAddress DebugMemoryView::ResolveCurrentView (Word address) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebugMemoryView::ResolveSelectedView
+//
+//  The address in the selected Apple /// space, or what the current view
+//  has there when no space is selected or it does not cover the address.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugAddress DebugMemoryView::ResolveSelectedView (Word address) const
+{
+    DebugAddress  selected = DebugAddress::MakeInSpace (m_apple3Space, address);
+
+
+
+    return (!selected.IsCurrentView() && GetApple3Cell (selected) != nullptr) ? selected : ResolveCurrentView (address);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebugMemoryView::GetApple3Cell
 //
 //  The Apple ///'s cell at an address in a fixed space; null on any other

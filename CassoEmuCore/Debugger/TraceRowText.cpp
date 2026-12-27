@@ -42,14 +42,16 @@ TraceRowText::TraceRowText (const Microcode * instructionSet, std::shared_ptr<co
 //  disassembly's does. Without an instruction set the instruction is left
 //  as it is. An indirect access to another Apple /// space is listed with
 //  that space, which differs from one run of the instruction to the next, so
-//  that instruction is disassembled each time and not cached.
+//  that instruction is disassembled each time and not cached. The symbols
+//  are those of the banks the instruction ran in and accessed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void TraceRowText::Describe (TraceRecord & record)
 {
     bool      isBanked = m_machine != nullptr && record.hasAccess && !record.accessSpace.IsCurrentView();
-    uint64_t  key      = ((uint64_t) record.pc << 24) | ((uint64_t) record.opcode << 16) | ((uint64_t) record.op1 << 8) | record.op2;
+    uint64_t  banks    = (GetSpaceBits (record.pcSpace) << 8) | (record.hasAccess ? GetSpaceBits (record.accessSpace) : 0);
+    uint64_t  key      = (banks << 40) | ((uint64_t) record.pc << 24) | ((uint64_t) record.opcode << 16) | ((uint64_t) record.op1 << 8) | record.op2;
     auto      at       = m_described.find (key);
 
 
@@ -61,16 +63,14 @@ void TraceRowText::Describe (TraceRecord & record)
 
     if (at == m_described.end())
     {
-        Described    described;
-        TraceRecord  plain = record;
+        Described  described;
 
 
 
         //  The cached text is the instruction without a resolved access.
-        plain.hasAccess = false;
-        Disassemble (plain, described);
+        Disassemble (record, false, described);
 
-        described.symbol = GetName (record.pc);
+        described.symbol = GetName (record.pc, record.pcSpace);
 
         at = m_described.emplace (key, std::move (described)).first;
     }
@@ -89,7 +89,7 @@ void TraceRowText::Describe (TraceRecord & record)
 
 
 
-        Disassemble (record, banked);
+        Disassemble (record, true, banked);
         record.instruction      = banked.instruction;
         record.plainInstruction = banked.plainInstruction;
     }
@@ -99,7 +99,7 @@ void TraceRowText::Describe (TraceRecord & record)
 
     if (record.hasAccess)
     {
-        record.accessSymbol = GetName (record.accessAddress);
+        record.accessSymbol = GetName (record.accessAddress, record.accessSpace);
     }
 }
 
@@ -113,7 +113,7 @@ void TraceRowText::Describe (TraceRecord & record)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void TraceRowText::Disassemble (const TraceRecord & record, Described & outDescribed) const
+void TraceRowText::Disassemble (const TraceRecord & record, bool isAccessListed, Described & outDescribed) const
 {
     HRESULT  hr                                        = S_OK;
     Byte     bytes[Disassembler::kMaxInstructionBytes] = { record.opcode, record.op1, record.op2 };
@@ -130,7 +130,11 @@ void TraceRowText::Disassemble (const TraceRecord & record, Described & outDescr
 
     if (m_machine != nullptr)
     {
-        machine.SetRecord (record);
+        if (isAccessListed)
+        {
+            machine.SetRecord (record);
+        }
+
         disassembler.SetMachine (&machine);
     }
 
@@ -139,7 +143,7 @@ void TraceRowText::Disassemble (const TraceRecord & record, Described & outDescr
 
     if (line.instruction.hasOperandAddress)
     {
-        DataDirectiveHandlers::ChooseOperandSymbol (*m_symbols, m_instructionSet, line);
+        DataDirectiveHandlers::ChooseOperandSymbol (*m_symbols, m_instructionSet, line, ResolveOperand (record, line.instruction.operandAddress));
     }
 
     outDescribed.instruction      = line.instruction.operand.empty() ? line.instruction.mnemonic
@@ -161,13 +165,49 @@ void TraceRowText::Disassemble (const TraceRecord & record, Described & outDescr
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TraceRowText::ResolveOperand
+//
+//  The memory an instruction's operand address was mapped to as it ran: the
+//  access's bank, or the bank the instruction ran in for one with no access
+//  there, such as a jump. In the current view when neither is a bank, or for
+//  an address outside the switched region.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugAddress TraceRowText::ResolveOperand (const TraceRecord & record, Word operand)
+{
+    bool  isSwitched = DebugAddress (operand).IsInBankedRegion();
+    bool  isAccessed = record.hasAccess && DebugAddress (record.accessAddress).IsInBankedRegion();
+
+
+
+    if (isSwitched && isAccessed && record.accessSpace.GetSpace() == DebugAddressSpace::Bank)
+    {
+        return DebugAddress::MakeInSpace (record.accessSpace, operand);
+    }
+
+    if (isSwitched && record.pcSpace.GetSpace() == DebugAddressSpace::Bank)
+    {
+        return DebugAddress::MakeInSpace (record.pcSpace, operand);
+    }
+
+    return DebugAddress (operand);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TraceRowText::GetName
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-const std::string & TraceRowText::GetName (Word address)
+const std::string & TraceRowText::GetName (Word address, const DebugAddress & resolved)
 {
-    auto  at = m_names.find (address);
+    uint64_t  key = (GetSpaceBits (resolved) << 32) | ((uint64_t) resolved.GetAddress() << 16) | address;
+    auto      at  = m_names.find (key);
 
 
 
@@ -178,8 +218,8 @@ const std::string & TraceRowText::GetName (Word address)
 
 
 
-        m_symbols->TryFindName (address, name, table);
-        at = m_names.emplace (address, std::move (name)).first;
+        m_symbols->TryFindAccessName (address, resolved, name, table);
+        at = m_names.emplace (key, std::move (name)).first;
     }
 
     return at->second;

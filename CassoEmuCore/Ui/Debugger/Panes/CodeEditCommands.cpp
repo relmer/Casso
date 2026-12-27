@@ -218,7 +218,7 @@ void CodeEditCommands::AddItems (int view, const DebuggerViewSnapshot::CodeLine 
         } });
     }
 
-    items.push_back ({ L"Clear data marking", [this, range] { m_paneCommands.RunAction (SymbolActions::GetClearData (range.first, range.second, m_latest.GetMode())); } });
+    items.push_back ({ L"Clear data marking", [this, range, space] { m_paneCommands.RunAction (DebuggerActions::InSpace (SymbolActions::GetClearData (range.first, range.second, m_latest.GetMode()), space, m_latest.GetMode())); } });
 
     //  Changes to the machine at the line.
     items.push_back (PaneMenu::MakeSeparator());

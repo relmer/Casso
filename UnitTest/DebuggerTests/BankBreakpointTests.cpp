@@ -191,6 +191,41 @@ namespace DebuggerTests
         }
 
 
+        TEST_METHOD (DataBlock_InABank_IsDataOnlyInThatBank)
+        {
+            DataBlockTable  blocks;
+            BankedTarget    target;
+            DataBlockEntry  entry;
+
+
+
+            blocks.SetViewResolver ([&target] (Word address) { return target.ResolveCurrentView (address); });
+            blocks.Add ("ONE", DebugAddress::MakeBank (1, 0x3000), 0x300F, DataBlockKind::Bytes, 8);
+            blocks.Add ("TWO", DebugAddress::MakeBank (2, 0x3000), 0x3007, DataBlockKind::Text,  8);
+
+            Assert::AreEqual ((size_t) 2, blocks.GetAll().size(), L"the same addresses in two banks");
+
+            target.bank = 1;
+            Assert::IsTrue   (blocks.TryFindAt (0x3000, entry));
+            Assert::AreEqual (std::string ("ONE"), entry.name);
+
+            target.bank = 2;
+            Assert::IsTrue   (blocks.TryFindAt (0x3000, entry));
+            Assert::AreEqual (std::string ("TWO"), entry.name);
+            Assert::IsFalse  (blocks.TryFindAt (0x3008, entry), L"bank 1's block is longer");
+
+            target.bank = 0;
+            Assert::IsFalse  (blocks.TryFindAt (0x3000, entry));
+
+            blocks.Remove    ((Word) 0x3000, 0x300F);
+            Assert::AreEqual ((size_t) 2, blocks.GetAll().size(), L"neither bank is mapped");
+
+            blocks.Remove    (DebugAddress::MakeBank (1, 0x3000), 0x300F);
+            Assert::AreEqual ((size_t) 1, blocks.GetAll().size());
+            Assert::AreEqual (std::string ("TWO"), blocks.GetAll().front().name);
+        }
+
+
         TEST_METHOD (Tables_KeepTheSpace)
         {
             WatchTable      watches;

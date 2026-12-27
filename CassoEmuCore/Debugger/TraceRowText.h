@@ -132,19 +132,22 @@ private:
         Byte         length = 0;
     };
 
-    const std::string  & GetName     (Word address);
-    void                 Disassemble (const TraceRecord & record, Described & outDescribed) const;
+    const std::string  & GetName     (Word address, const DebugAddress & resolved);
+    void                 Disassemble (const TraceRecord & record, bool isAccessListed, Described & outDescribed) const;
+
+    static uint64_t      GetSpaceBits   (const DebugAddress & address) { return ((uint64_t) address.GetSpace() << 4) | address.GetBank(); }
+    static DebugAddress  ResolveOperand (const TraceRecord & record, Word operand);
 
     static void  GetCassoCells     (const TraceRecord & record, Cells & outCells);
     static void  GetGSSquaredCells (const TraceRecord & record, Cells & outCells);
 
-    const Microcode                        * m_instructionSet = nullptr;
-    const IDisassemblyMachine              * m_machine        = nullptr;
-    std::shared_ptr<const SymbolTable>       m_symbols;
-    std::unordered_map<uint64_t, Described>  m_described;      // by the PC and the three bytes
-    std::unordered_map<Word, std::string>    m_names;
-    TraceFindQuery                           m_query;
-    size_t                                   m_markColumn     = kCassoAccessColumn;
-    std::optional<std::wregex>               m_pattern;
-    bool                                     m_isBadPattern   = false;
+    const Microcode                            * m_instructionSet = nullptr;
+    const IDisassemblyMachine                  * m_machine        = nullptr;
+    std::shared_ptr<const SymbolTable>           m_symbols;
+    std::unordered_map<uint64_t, Described>      m_described;   // by the PC, the three bytes, and the banks of the PC and the access
+    std::unordered_map<uint64_t, std::string>    m_names;   // by the address and the memory it was mapped to
+    TraceFindQuery                               m_query;
+    size_t                                       m_markColumn     = kCassoAccessColumn;
+    std::optional<std::wregex>                   m_pattern;
+    bool                                         m_isBadPattern   = false;
 };

@@ -61,6 +61,11 @@ public:
     bool     TryGetSpace  (const std::string & name, DebugAddress & space) const;
     bool     TryFindName  (Word address, std::string & name, SymbolTableId & table) const;
 
+    //  The same for an access to resolved, the memory the address was mapped
+    //  to when a program accessed it, whatever is mapped there now. A
+    //  resolved address in the current view looks up as TryFindName does.
+    bool     TryFindAccessName (Word address, const DebugAddress & resolved, std::string & name, SymbolTableId & table) const;
+
     //  The symbol at the address, or the nearest one up to maxBack bytes
     //  before it, as "NEWSTT+3"; false with none in that span.
     bool     TryFindNearestName (Word address, Word maxBack, std::string & name) const;

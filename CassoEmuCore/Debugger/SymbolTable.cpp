@@ -425,6 +425,53 @@ bool SymbolTable::TryFindName (Word address, std::string & name, SymbolTableId &
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SymbolTable::TryFindAccessName
+//
+//  A symbol in a bank has its address in that bank, which the resolved
+//  address is compared with. A symbol without one has the address the CPU
+//  used.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SymbolTable::TryFindAccessName (Word address, const DebugAddress & resolved, std::string & name, SymbolTableId & table) const
+{
+    if (resolved.IsCurrentView())
+    {
+        return TryFindName (address, name, table);
+    }
+
+    for (int i = 0; i < kTableCount; ++i)
+    {
+        if (!m_enabled[i] || m_isHidden[i])
+        {
+            continue;
+        }
+
+        for (const Entry & entry : m_tables[i])
+        {
+            bool  isAt = entry.space.IsCurrentView() ? entry.address == address
+                                                     : entry.address == resolved.GetAddress() && entry.space.IsSameSpace (resolved);
+
+
+
+            if (isAt && !entry.isConstant)
+            {
+                name  = entry.name;
+                table = (SymbolTableId) i;
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SymbolTable::FindNames
 //
 //  Every name an address carries, rather than the first one found.

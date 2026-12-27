@@ -443,8 +443,8 @@ IDxuiControl * EventLogController::GetContent() const
 //  EventLogController::Apply
 //
 //  What a frame's rows depend on of the machine: the position it has been
-//  taken back to, whether it is a //c, and whether it has a Disk II
-//  controller, which a machine with no Disk II panel has not.
+//  taken back to, whether it is a //c, and whether it has a floppy
+//  controller, which a machine with no panel for one has not.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -453,7 +453,7 @@ void EventLogController::Apply (const DebuggerViewSnapshot & snapshot)
     m_shownBefore = snapshot.history.isBehindLive ? snapshot.history.position : UINT64_MAX;
     m_isTwoC      = snapshot.machine.find ("2c") != std::string::npos || snapshot.machine.find ("//c") != std::string::npos;
     m_isApple3    = std::ranges::any_of (snapshot.panels, [] (const DebuggerViewSnapshot::PanelInfo & panel) { return panel.id == "apple3.memory"; });
-    m_hasDisk     = std::ranges::any_of (snapshot.panels, [] (const DebuggerViewSnapshot::PanelInfo & panel) { return panel.id == "disk"; });
+    m_hasDisk     = std::ranges::any_of (snapshot.panels, [] (const DebuggerViewSnapshot::PanelInfo & panel) { return panel.id == "disk" || panel.id == "apple3.disk"; });
 }
 
 

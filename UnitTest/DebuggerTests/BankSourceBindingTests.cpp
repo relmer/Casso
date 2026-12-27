@@ -2,6 +2,7 @@
 
 #include "DebuggerTests/HandlerTestRig.h"
 #include "Debugger/CapturedDebugTarget.h"
+#include "Debugger/Handlers/DataDirectiveHandlers.h"
 #include "Debugger/Handlers/ExecutionHandlers.h"
 #include "Debugger/Handlers/SymbolHandlers.h"
 #include "Debugger/Project/DebugProject.h"
@@ -295,6 +296,35 @@ namespace DebuggerTests
             Assert::IsTrue   (DebugProject::TryParse (project.ToJson (L"C:\\Work"), L"C:\\Work", read, error), TextEncoding::NarrowToWide (error).c_str());
             Assert::AreEqual ((size_t) 1, read.symbolFiles.size());
             Assert::IsTrue   (read.symbolFiles.front().bank == DebugAddress::MakeBank (kBank, 0));
+        }
+
+
+
+        TEST_METHOD (Project_KeepsTheBanksOfSymbolsAndDataBlocks)
+        {
+            Rig                       rig;
+            Rig                       loaded;
+            DataDirectiveHandlers     data;
+            DataDirectiveHandlers     loadedData;
+            DebugProject              project;
+            std::vector<std::string>  failures;
+
+
+
+            Prepare (rig);
+            Prepare (loaded);
+            rig.session.AddHandler    (&data);
+            loaded.session.AddHandler (&loadedData);
+
+            rig.RunOk ("SYMUSER PRINT = BANK2:3000");
+            rig.RunOk ("DB TABLE = BANK1:4000:4007");
+
+            project.CaptureEngine (rig.session);
+            project.ApplyEngine   (loaded.session, failures);
+
+            Assert::IsTrue   (GetSpaceOf (loaded, "PRINT") == DebugAddress::MakeBank (kBank, 0x3000));
+            Assert::AreEqual ((size_t) 1, loaded.session.GetDataBlocks().GetAll().size());
+            Assert::IsTrue   (loaded.session.GetDataBlocks().GetAll().front().space.IsSameSpace (DebugAddress::MakeBank (kOther, 0x4000)));
         }
 
 

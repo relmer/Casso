@@ -49,6 +49,7 @@ public:
     bool                TryPatch             (const DebugAddress &, Byte) override { return false; }
     bool                TryGetRegion         (const DebugAddress & address, MemoryRegion & region) const override;
     DebugAddress        ResolveCurrentView   (Word address) const override;
+    DebugAddress        ResolveSelectedView  (Word address) const override;
 
     Byte                ReadIo            (Word) override { return 0; }
     void                WriteIo           (Word, Byte) override {}

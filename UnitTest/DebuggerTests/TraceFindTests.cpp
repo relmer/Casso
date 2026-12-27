@@ -105,6 +105,43 @@ namespace DebuggerTests
         }
 
 
+        TEST_METHOD (TheLabelsAreTheRecordsBanksNotTheMappedOnes)
+        {
+            auto          symbols = std::make_shared<SymbolTable>();
+            TraceRecord   record  = MakeRecord();
+            TraceRowText  text (cpu.GetInstructionSet(), symbols);
+
+
+
+            symbols->SetEnabled (SymbolTableId::User, true);
+            symbols->Add (SymbolTableId::User, "ONE",   DebugAddress::MakeBank (1, 0x3000));
+            symbols->Add (SymbolTableId::User, "TWO",   DebugAddress::MakeBank (2, 0x3000));
+            symbols->Add (SymbolTableId::User, "DATA1", DebugAddress::MakeBank (1, 0x4000));
+            symbols->Add (SymbolTableId::User, "DATA2", DebugAddress::MakeBank (2, 0x4000));
+
+            record.pc            = 0x3000;
+            record.op1           = 0x00;
+            record.op2           = 0x40;
+            record.accessAddress = 0x4000;
+
+            for (Byte bank : { (Byte) 1, (Byte) 2, (Byte) 1 })
+            {
+                std::string  label = (bank == 1) ? "ONE"   : "TWO";
+                std::string  data  = (bank == 1) ? "DATA1" : "DATA2";
+
+
+
+                record.pcSpace     = DebugAddress::MakeBank (bank, 0x3000);
+                record.accessSpace = DebugAddress::MakeBank (bank, 0x4000);
+                text.Describe (record);
+
+                Assert::AreEqual (label, record.symbol);
+                Assert::AreEqual (data,  record.accessSymbol);
+                Assert::AreEqual (data,  record.operandSymbol);
+            }
+        }
+
+
         TEST_METHOD (GSSquaredCellsAreItsTraceWindowsColumns)
         {
             TraceRecord          record = MakeRecord();

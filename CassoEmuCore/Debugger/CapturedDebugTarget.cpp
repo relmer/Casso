@@ -274,6 +274,33 @@ DebugAddress CapturedDebugTarget::ResolveCurrentView (Word address) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CapturedDebugTarget::ResolveSelectedView
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugAddress CapturedDebugTarget::ResolveSelectedView (Word address) const
+{
+    DebugAddress  selected;
+    HRESULT       hr       = S_OK;
+
+
+
+    if (m_space.empty() || FindSpace (m_space, address) == nullptr)
+    {
+        return ResolveCurrentView (address);
+    }
+
+    hr = DebugAddress::Parse (m_space + DebugAddress::kColon + '0', DebugAddress::kColon, selected);
+
+    return SUCCEEDED (hr) ? DebugAddress::MakeInSpace (selected, address) : ResolveCurrentView (address);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CapturedDebugTarget::TryGetLastBranch
 //
 ////////////////////////////////////////////////////////////////////////////////

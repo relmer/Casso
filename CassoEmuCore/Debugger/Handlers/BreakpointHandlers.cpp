@@ -245,9 +245,9 @@ std::string BreakpointHandlers::MakeDefinition (const BreakpointInfo & info)
 //
 //  BreakpointHandlers::FollowSymbols
 //
-//  A rebuilt program can put a routine somewhere else; a breakpoint set by
-//  its symbol moves with it, and one whose symbol is gone is left where it
-//  is.
+//  A rebuilt program can put a routine somewhere else, in another bank as
+//  well as at another address; a breakpoint set by its symbol moves with it,
+//  and one whose symbol is gone is left where it is.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -256,11 +256,17 @@ void BreakpointHandlers::FollowSymbols (DebugSession & session, std::vector<std:
     std::vector<Breakpoint>  entries = session.GetBreakpoints().GetAll();
     Word                     address = 0;
     bool                     isMoved = false;
+    std::string              from;
+    std::string              to;
 
 
 
     for (const Breakpoint & entry : entries)
     {
+        DebugAddress  space = entry.space;
+
+
+
         if (entry.kind != BreakpointKind::Address || entry.symbol.empty())
         {
             continue;
@@ -272,13 +278,18 @@ void BreakpointHandlers::FollowSymbols (DebugSession & session, std::vector<std:
             continue;
         }
 
-        if (address == entry.first)
+        (void) session.GetSymbols().TryGetSpace (entry.symbol, space);
+
+        if (address == entry.first && space.IsSameSpace (entry.space))
         {
             continue;
         }
 
-        session.GetBreakpoints().TryMove (entry.id, address);
-        lines.push_back (std::format ("Breakpoint #{} moved from ${:04X} to ${:04X}, the address of {}.", entry.id, entry.first, address, entry.symbol));
+        from = std::format ("{}${:04X}", entry.space.FormatPrefix (DebugAddress::kColon), entry.first);
+        to   = std::format ("{}${:04X}", space.FormatPrefix       (DebugAddress::kColon), address);
+
+        session.GetBreakpoints().TryMove (entry.id, DebugAddress::MakeInSpace (space, address));
+        lines.push_back (std::format ("Breakpoint #{} moved from {} to {}, the address of {}.", entry.id, from, to, entry.symbol));
         isMoved = true;
     }
 

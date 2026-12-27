@@ -12,7 +12,7 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DataBlockTable::Add (const std::string & name, const DebugAddress & firstAt, Word last, DataBlockKind kind, int perLine)
+DataBlockEntry DataBlockTable::Add (const std::string & name, const DebugAddress & firstAt, Word last, DataBlockKind kind, int perLine)
 {
     DataBlockEntry  entry;
     Word            first = firstAt.GetAddress();
@@ -21,10 +21,10 @@ void DataBlockTable::Add (const std::string & name, const DebugAddress & firstAt
 
     if (last < first)
     {
-        return;
+        return entry;
     }
 
-    Remove (first, last);
+    RemoveWhere (first, last, [&firstAt] (const DataBlockEntry & each) { return each.space.IsSameSpace (firstAt); });
 
     entry.name    = name.empty() ? MakeName (kind, first) : name;
     entry.first   = first;
@@ -35,6 +35,8 @@ void DataBlockTable::Add (const std::string & name, const DebugAddress & firstAt
 
     m_entries.push_back (entry);
     std::sort (m_entries.begin(), m_entries.end(), [] (const DataBlockEntry & a, const DataBlockEntry & b) { return a.first < b.first; });
+
+    return entry;
 }
 
 
@@ -54,7 +56,7 @@ void DataBlockTable::Insert (const DataBlockEntry & entry)
         return;
     }
 
-    Remove (entry.first, entry.last);
+    RemoveWhere (entry.first, entry.last, [&entry] (const DataBlockEntry & each) { return each.space.IsSameSpace (entry.space); });
     m_entries.push_back (entry);
     std::sort (m_entries.begin(), m_entries.end(), [] (const DataBlockEntry & a, const DataBlockEntry & b) { return a.first < b.first; });
 }
@@ -69,11 +71,30 @@ void DataBlockTable::Insert (const DataBlockEntry & entry)
 //
 //  A block inside the range goes; one straddling an end is trimmed; one
 //  that contains the range is split around it, both halves keeping the
-//  name. A range that ends before it begins covers nothing.
+//  name. A range that ends before it begins covers nothing. A block in
+//  another bank stays.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DataBlockTable::Remove (Word first, Word last)
+void DataBlockTable::Remove (const DebugAddress & first, Word last)
+{
+    RemoveWhere (first.GetAddress(), last, [this, &first] (const DataBlockEntry & entry)
+    {
+        return first.IsCurrentView() ? IsShownAt (entry, std::max (first.GetAddress(), entry.first)) : entry.space.IsInScope (first);
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DataBlockTable::RemoveWhere
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DataBlockTable::RemoveWhere (Word first, Word last, const std::function<bool (const DataBlockEntry & entry)> & isInScope)
 {
     std::vector<DataBlockEntry>  kept;
 
@@ -91,7 +112,7 @@ void DataBlockTable::Remove (Word first, Word last)
 
 
 
-        if (entry.last < first || entry.first > last)
+        if (entry.last < first || entry.first > last || !isInScope (entry))
         {
             kept.push_back (entry);
             continue;
@@ -142,7 +163,7 @@ bool DataBlockTable::TryFindAt (Word address, DataBlockEntry & entry) const
 {
     for (const DataBlockEntry & candidate : m_entries)
     {
-        if (address >= candidate.first && address <= candidate.last)
+        if (address >= candidate.first && address <= candidate.last && IsShownAt (candidate, address))
         {
             entry = candidate;
             return true;
@@ -150,6 +171,24 @@ bool DataBlockTable::TryFindAt (Word address, DataBlockEntry & entry) const
     }
 
     return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DataBlockTable::IsShownAt
+//
+//  The resolver is called only for a block in a bank, so a machine without
+//  banks never calls it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DataBlockTable::IsShownAt (const DataBlockEntry & entry, Word address) const
+{
+    return entry.space.IsCurrentView() || !m_view.resolver || entry.space.IsInScope (m_view.resolver (address));
 }
 
 

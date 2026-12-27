@@ -1336,7 +1336,8 @@ void DataBlocksPane::Rename (const DataBlockEntry & block)
 
     if (typed.has_value() && TextEncoding::WideToNarrow (*typed) != block.name)
     {
-        m_paneCommands.RunAction (SymbolActions::GetMarkData (GetDirective (block), block.first, block.last, m_latest.GetMode(), TextEncoding::WideToNarrow (*typed)));
+        m_paneCommands.RunAction (DebuggerActions::InSpace (SymbolActions::GetMarkData (GetDirective (block), block.first, block.last, m_latest.GetMode(), TextEncoding::WideToNarrow (*typed)),
+                                                            block.space.GetWord(), m_latest.GetMode()));
     }
 }
 
@@ -1398,7 +1399,7 @@ void DataBlocksPane::DeleteRows (const std::vector<int> & rows)
 
     for (const DataBlockEntry & block : blocks)
     {
-        m_paneCommands.RunAction (SymbolActions::GetClearData (block.first, block.last, m_latest.GetMode()));
+        m_paneCommands.RunAction (DebuggerActions::InSpace (SymbolActions::GetClearData (block.first, block.last, m_latest.GetMode()), block.space.GetWord(), m_latest.GetMode()));
     }
 }
 

@@ -187,7 +187,7 @@ public:
     //  X over one, its bytes are disassembled as code until the file loads
     //  again.
     bool                 TryFindData      (Word address, DataBlockEntry & block, DataOrigin & origin) const;
-    void                 RemoveData       (Word first, Word last);
+    void                 RemoveData       (const DebugAddress & first, Word last);
     SymbolTable        & GetSymbols       ()       { return m_parts->symbols; }
     const SymbolTable  & GetSymbols       () const { return m_parts->symbols; }
 
@@ -450,6 +450,9 @@ public:
     //  An address a command typed, in the Apple /// space its bank prefix
     //  selects, or in the current view without one.
     DebugAddress  MakeCommandAddress (Word address) const { return DebugAddress::MakeInSpace (m_commandSpace, address); }
+
+    //  Whether a bank prefix works on the command.
+    static bool   CanTakeSpace       (DebugVerb verb) { return IsMemoryVerb (verb) || IsAddressVerb (verb); }
 
     // IRunObserver
     void  OnStopped      (const StopEvent & stop) override;

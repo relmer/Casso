@@ -48,7 +48,13 @@ void DebugProject::CaptureEngine (DebugSession & session, const ExecutionHandler
     //  such a symbol's name resolves.
     for (const DebugSession::AddedSymbol & added : session.GetFiles().GetAddedSymbols())
     {
-        script += std::format ("SYM{} {} = {}\n", SymbolTable::ToUpper (ReplyJson::GetSymbolTableName (added.table)), added.name, AppleWinText::FormatAddress (added.address));
+        SymbolInfo  symbol;
+
+
+
+        (void) session.GetSymbols().TryFindSymbolIn (added.table, added.name, symbol);
+        script += std::format ("SYM{} {} = {}{}\n", SymbolTable::ToUpper (ReplyJson::GetSymbolTableName (added.table)), added.name,
+                               symbol.space.FormatPrefix (DebugAddress::kColon), AppleWinText::FormatAddress (added.address));
     }
 
     script += BreakpointHandlers::MakeScript (session);
@@ -908,7 +914,7 @@ std::string DebugProject::MakeDataLine (const DataBlockEntry & entry)
                        : (entry.kind == DataBlockKind::Text)    ? "ASC"
                        : (entry.kind == DataBlockKind::Float)   ? "DF"
                        :                                          "DB";
-    std::string  range = std::format ("{}:{}", AppleWinText::FormatAddress (entry.first), AppleWinText::FormatAddress (entry.last));
+    std::string  range = std::format ("{}{}:{}", entry.space.FormatPrefix (DebugAddress::kColon), AppleWinText::FormatAddress (entry.first), AppleWinText::FormatAddress (entry.last));
 
 
 

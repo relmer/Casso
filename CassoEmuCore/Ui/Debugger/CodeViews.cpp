@@ -915,6 +915,7 @@ void CodeViews::RefreshLineList (DebugSession & session, bool isPaused, const Ca
     std::vector<Word>            targets;
     uint64_t                     hash         = kFnvOffset;
     Word                         pc           = session.GetTarget().GetRegisters().pc;
+    DebugAddress                 mapped;
     auto                         mix          = [&hash] (uint64_t value) { hash = (hash ^ value) * kFnvPrime; };
     std::unique_lock<std::mutex> held (m_lineListMutex);
 
@@ -970,7 +971,13 @@ void CodeViews::RefreshLineList (DebugSession & session, bool isPaused, const Ca
     for (const DataBlockEntry & block : session.GetDataBlocks().GetAll())
     {
         mix (((uint64_t) block.first << 16) | block.last);
+        mix (((uint64_t) block.space.GetSpace() << 8) | block.space.GetBank());
     }
+
+    //  The bank mapped in the switched region selects its symbols and data
+    //  blocks.
+    mapped = session.GetTarget().ResolveSelectedView (DebugAddress::kFirstBanked);
+    mix (((uint64_t) mapped.GetSpace() << 8) | mapped.GetBank());
 
     mix (session.GetFiles().GetDebugFileLines().size());
     mix (session.GetFiles().GetFilesRevision());

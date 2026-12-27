@@ -224,6 +224,84 @@ namespace DebuggerTests
         }
 
 
+        static void AddPrint (BreakRig & rig, const DebugAddress & at)
+        {
+            SymbolTable  & symbols = rig.session.GetSymbols();
+
+
+
+            symbols.Add        (SymbolTableId::User, "PRINT", at);
+            symbols.SetEnabled (SymbolTableId::User, true);
+        }
+
+
+
+        TEST_METHOD (Symbol_InABank_SetsTheBreakpointInThatBank)
+        {
+            static constexpr std::tuple<const char *, CommandMode, Word>  kLines[] =
+            {
+                { "BP PRINT",             CommandMode::AppleWin,  0x3000 },
+                { "BP PRINT+3",           CommandMode::AppleWin,  0x3003 },
+                { "BP PRINT IF A=1",      CommandMode::AppleWin,  0x3000 },
+                { "bp PRINT",             CommandMode::WinDbg,    0x3000 },
+            };
+
+
+
+            for (const auto & [line, mode, address] : kLines)
+            {
+                BreakRig  rig;
+                Reply     reply;
+
+
+
+                ListApple3Spaces (rig.target);
+                AddPrint         (rig, DebugAddress::MakeBank (2, 0x3000));
+
+                reply = Run (rig, line, mode);
+                Assert::AreEqual ((int) CommandStatus::Ok, (int) reply.status, TextEncoding::NarrowToWide (line + (": " + reply.error.detail)).c_str());
+                AssertOneBreakpointAt (rig, DebugAddress::MakeBank (2, address), line);
+            }
+        }
+
+
+        TEST_METHOD (Address_NotTypedAsABanksSymbol_IsInTheCurrentView)
+        {
+            for (const char * line : { "BP 3000", "BP 3000 IF *PRINT=1", "BP 3008" })
+            {
+                BreakRig  rig;
+
+
+
+                ListApple3Spaces (rig.target);
+                AddPrint         (rig, DebugAddress::MakeBank (2, 0x3000));
+
+                Assert::AreEqual ((int) CommandStatus::Ok, (int) Run (rig, line, CommandMode::AppleWin).status, TextEncoding::NarrowToWide (line).c_str());
+                Assert::IsTrue   (rig.session.GetBreakpoints().GetAll().at (0).space.IsCurrentView(), TextEncoding::NarrowToWide (line).c_str());
+            }
+        }
+
+
+        TEST_METHOD (Symbol_MovedToAnotherBank_TakesItsBreakpointAlong)
+        {
+            BreakRig                  rig;
+            std::vector<std::string>  lines;
+
+
+
+            ListApple3Spaces (rig.target);
+            AddPrint         (rig, DebugAddress::MakeBank (2, 0x3000));
+            Run              (rig, "BP PRINT", CommandMode::AppleWin);
+            AddPrint         (rig, DebugAddress::MakeBank (1, 0x3000));
+
+            BreakpointHandlers::FollowSymbols (rig.session, lines);
+
+            AssertOneBreakpointAt (rig, DebugAddress::MakeBank (1, 0x3000), "BP PRINT");
+            Assert::AreEqual ((size_t) 1, lines.size());
+            Assert::AreEqual (std::string ("Breakpoint #0 moved from BANK2:$3000 to BANK1:$3000, the address of PRINT."), lines[0]);
+        }
+
+
         TEST_METHOD (AppleII_ABankIsAnIllegalAddress)
         {
             BreakRig  rig;

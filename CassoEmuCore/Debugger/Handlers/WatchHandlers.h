@@ -58,7 +58,8 @@ private:
     //  period.
     static constexpr size_t  kMaxTextChars = 40;
 
-    static std::string  ReadText (DebugSession & session, Word address);
+    static std::string  ReadText  (DebugSession & session, const DebugAddress & first);
+    static bool         TryPeekAt (DebugSession & session, const DebugAddress & at, Byte & value);
 
     //  Whether a text data block starts at an address.
     static bool  IsTextAt (DebugSession & session, Word address);

@@ -300,6 +300,25 @@ namespace BankViewTests
             Assert::IsFalse  (rig.captured.TrySelectMemorySpace ("BANK9"));
         }
 
+        TEST_METHOD (TheSelectedBankCoversOnlyItsAddresses)
+        {
+            CaptureRig  rig;
+
+
+
+            for (IDebugTarget * target : { static_cast<IDebugTarget *> (&rig.live), static_cast<IDebugTarget *> (&rig.captured) })
+            {
+                Assert::IsTrue (target->ResolveSelectedView (kInBank) == DebugAddress::MakeBank (0, kInBank), L"the mapped bank");
+
+                Assert::IsTrue (target->TrySelectMemorySpace ("BANK2"));
+                Assert::IsTrue (target->ResolveSelectedView (kInBank) == DebugAddress::MakeBank (2, kInBank));
+                Assert::IsTrue (target->ResolveSelectedView (0x0300)  == target->ResolveCurrentView (0x0300), L"not in a bank");
+
+                Assert::IsTrue (target->TrySelectMemorySpace (std::string()));
+                Assert::IsTrue (target->ResolveSelectedView (kInBank) == DebugAddress::MakeBank (0, kInBank));
+            }
+        }
+
         TEST_METHOD (AViewOfABankHasThatBanksBytes)
         {
             CaptureRig            rig;

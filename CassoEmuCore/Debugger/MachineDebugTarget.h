@@ -51,6 +51,7 @@ public:
     bool          TryPatch               (const DebugAddress & address, Byte value) override;
     bool          TryGetRegion           (const DebugAddress & address, MemoryRegion & region) const override;
     DebugAddress  ResolveCurrentView     (Word address) const override;
+    DebugAddress  ResolveSelectedView    (Word address) const override;
     bool          IsApple2Emulation      () const override;
     bool          TryGetPageMap          (DiagnosticsMemoryMap & map) const override;
     void          GetMemorySpaces        (std::vector<DebugMemorySpace> & spaces) const override { m_view.GetSpaces (spaces); }

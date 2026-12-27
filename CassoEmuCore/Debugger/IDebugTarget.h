@@ -205,6 +205,11 @@ public:
     //  fixed space; the address itself on a target without banks.
     virtual DebugAddress        ResolveCurrentView (Word address) const { return DebugAddress (address); }
 
+    //  The memory TryPeek reads at an address: in the space selected with
+    //  TrySelectMemorySpace where it covers the address, and otherwise in
+    //  the current view.
+    virtual DebugAddress        ResolveSelectedView (Word address) const { return ResolveCurrentView (address); }
+
     virtual Byte                ReadIo            (Word address) = 0;
     virtual void                WriteIo           (Word address, Byte value) = 0;
     virtual void                GetSoftSwitches   (std::vector<SoftSwitch> & switches) const = 0;

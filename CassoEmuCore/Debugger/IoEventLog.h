@@ -65,6 +65,7 @@ struct IoEvent
     Byte         command      = 0;
     Byte         lines        = 0;
     uint16_t     length       = 0;
+    bool         isApple2Mode = false; // on an Apple ///, a video switch accessed in Apple II mode
 
     bool  operator== (const IoEvent & other) const = default;
 };

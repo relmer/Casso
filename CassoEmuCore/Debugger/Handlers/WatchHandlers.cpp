@@ -401,11 +401,12 @@ void WatchHandlers::ReadTyped (DebugSession & session, const WatchItem & item, W
     std::string  suffix  = item.expression.substr (base.size());
     SymbolInfo   symbol;
     HRESULT      hr      = S_OK;
-    auto         readAt  = [&] (Word at, int as)
+    auto         readAt  = [&] (const DebugAddress & at, int as)
     {
         Byte  byte = 0;
 
-        entry.address         = at;
+        entry.address         = at.GetAddress();
+        entry.space           = at;
         entry.isValueEditable = as != WatchItem::kTextWidth;
 
         if (as == WatchItem::kTextWidth)
@@ -414,7 +415,7 @@ void WatchHandlers::ReadTyped (DebugSession & session, const WatchItem & item, W
         }
         else if (as == 1)
         {
-            entry.valueText = session.TryPeek (at, byte) ? std::format ("{:02X}", byte) : std::string ("--");
+            entry.valueText = TryPeekAt (session, at, byte) ? std::format ("{:02X}", byte) : std::string ("--");
         }
         else
         {
@@ -450,7 +451,7 @@ void WatchHandlers::ReadTyped (DebugSession & session, const WatchItem & item, W
     switch (item.kind)
     {
     case WatchItem::Kind::Address:
-        readAt (item.address, width);
+        readAt (DebugAddress::MakeInSpace (item.space, item.address), width);
         break;
 
     case WatchItem::Kind::Symbol:
@@ -461,8 +462,8 @@ void WatchHandlers::ReadTyped (DebugSession & session, const WatchItem & item, W
             break;
         }
 
-        readAt (address, (width != 0) ? width : IsTextAt (session, address) ? WatchItem::kTextWidth : 0);
         entry.expression = (session.GetSymbols().TryFindSymbol (base, symbol) ? symbol.name : base) + suffix;
+        readAt (DebugAddress::MakeInSpace (symbol.space, address), (width != 0) ? width : IsTextAt (session, address) ? WatchItem::kTextWidth : 0);
         break;
 
     case WatchItem::Kind::Register:
@@ -507,7 +508,7 @@ void WatchHandlers::ReadTyped (DebugSession & session, const WatchItem & item, W
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string WatchHandlers::ReadText (DebugSession & session, Word address)
+std::string WatchHandlers::ReadText (DebugSession & session, const DebugAddress & first)
 {
     static constexpr Byte  kLowBits    = 0x7F;
     static constexpr Byte  kFirstPrint = 0x20;
@@ -517,7 +518,7 @@ std::string WatchHandlers::ReadText (DebugSession & session, Word address)
 
 
 
-    for (uint32_t at = address; at <= 0xFFFF && count < kMaxTextChars && session.TryPeek ((Word) at, value) && value != 0; at++, count++)
+    for (uint32_t at = first.GetAddress(); at <= 0xFFFF && count < kMaxTextChars && TryPeekAt (session, DebugAddress::MakeInSpace (first, (Word) at), value) && value != 0; at++, count++)
     {
         value  = (Byte) (value & kLowBits);
         text  += (value >= kFirstPrint && value < kLowBits) ? (char) value : '.';
@@ -920,6 +921,24 @@ bool WatchHandlers::TryGetFreeSlot (const WatchTable & table, int & slot)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WatchHandlers::TryPeekAt
+//
+//  A byte in the address's bank, or in the current view for an address
+//  without one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WatchHandlers::TryPeekAt (DebugSession & session, const DebugAddress & at, Byte & value)
+{
+    return at.IsCurrentView() ? session.TryPeek (at.GetAddress(), value) : session.GetTarget().TryPeek (at, value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  WatchHandlers::PeekWord
 //
 //  No value when either byte cannot be read. A zero-page pointer takes its
@@ -944,8 +963,7 @@ std::optional<Word> WatchHandlers::PeekWord (DebugSession & session, const Debug
         next = (Word) (next & 0xFF);
     }
 
-    isRead = at.IsCurrentView() ? session.TryPeek (address, low) && session.TryPeek (next, high)
-                                : session.GetTarget().TryPeek (at, low) && session.GetTarget().TryPeek (DebugAddress::MakeInSpace (at, next), high);
+    isRead = TryPeekAt (session, at, low) && TryPeekAt (session, DebugAddress::MakeInSpace (at, next), high);
 
     if (!isRead)
     {

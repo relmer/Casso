@@ -54,7 +54,8 @@ public:
     bool          TryPoke            (const DebugAddress & address, Byte value);
     bool          TryPatch           (const DebugAddress & address, Byte value);
     bool          TryGetRegion       (const DebugAddress & address, MemoryRegion & region) const;
-    DebugAddress  ResolveCurrentView (Word address) const;
+    DebugAddress  ResolveCurrentView  (Word address) const;
+    DebugAddress  ResolveSelectedView (Word address) const;
 
 private:
     static constexpr Word    kIoFirst      = 0xC000;

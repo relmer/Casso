@@ -132,7 +132,7 @@ public:
     bool  TrySetLog        (int id, const std::string & log);
 
     bool  TrySetCondition  (int id, const Expression & condition);
-    bool  TryMove          (int id, Word first);
+    bool  TryMove          (int id, const DebugAddress & firstAt);
     bool  TrySetResolved   (int id, std::optional<Word> routine);
 
     //  The slot of the main Disk II card, whose drives the drive filter of an

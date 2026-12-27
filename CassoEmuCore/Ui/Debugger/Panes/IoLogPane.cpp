@@ -380,7 +380,7 @@ void IoLogPane::MakeCells (
 
     out[kEvent].text = TextEncoding::NarrowToWide (IoEventLog::FormatEvent (event));
 
-    if (m_isApple3)
+    if (m_isApple3 && !event.isApple2Mode)
     {
         std::string  label = Apple3IoLabels::GetLabel (event.address);
 

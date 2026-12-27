@@ -7,6 +7,8 @@
 #include "Machines/Apple2/Common/AppleSoftSwitchBank.h"
 #include "Machines/Apple2/Common/MockingboardCard.h"
 #include "Machines/Apple2/Common/VideoTiming.h"
+#include "Machines/Apple3/Apple3Mmu.h"
+#include "Machines/Apple3/Apple3System.h"
 #include "Shell/MachineHost.h"
 
 
@@ -131,6 +133,7 @@ size_t IoEventDecoder::DecodeOther (
         entry.cycleInLine = (timing != nullptr) ? timing->GetHorizontalPos()   : 0;
 
         entry.cycleInFrame = entry.scanline * VideoTiming::kCyclesPerScanline + entry.cycleInLine;
+        entry.isApple2Mode = machine.GetApple3() != nullptr && machine.GetApple3()->GetMmu().IsLockedOut();
 
         m_videoBits  = after;
         outEvents[0] = entry;
