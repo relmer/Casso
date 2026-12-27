@@ -268,7 +268,8 @@ public:
         ScratchHeatReplayer               replayer;
         HeatRebuildJob                    job;
         std::vector<HeatRebuildResult>    results;
-        TestMachine                       machine   ("Apple2e");
+        std::unique_ptr<TestMachine>      straight  = std::make_unique<TestMachine> ("Apple2e");
+        TestMachine                     & machine   = *straight;
         MachineDebugTarget                target    (machine);
         AccessHeatMap                   * map       = nullptr;
         size_t                            warm      = 0;
