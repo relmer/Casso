@@ -19,19 +19,12 @@ void MachineEventFeed::AttachToCaches (
     const Caches   & caches,
     const bool     * isRecording)
 {
+    ClearOutputs();
+
     m_diskCache   = caches.disk;
     m_inputCache  = caches.input;
-    m_videoCache   = caches.video;
-    m_soundCache   = caches.sound;
-    m_serialCache  = caches.serial;
-    m_networkCache = caches.network;
-    m_diskOut      = nullptr;
-    m_inputOut     = nullptr;
-    m_videoOut     = nullptr;
-    m_soundOut     = nullptr;
-    m_serialOut    = nullptr;
-    m_networkOut   = nullptr;
-    m_isRecording  = (isRecording != nullptr) ? isRecording : &s_kAlways;
+    m_ioCaches    = caches.io;
+    m_isRecording = (isRecording != nullptr) ? isRecording : &s_kAlways;
 
     Attach (machine);
 }
@@ -50,19 +43,11 @@ void MachineEventFeed::AttachToEntries (
     MachineHost    & machine,
     const Entries  & entries)
 {
-    m_diskCache   = nullptr;
-    m_inputCache  = nullptr;
-    m_videoCache   = nullptr;
-    m_soundCache   = nullptr;
-    m_serialCache  = nullptr;
-    m_networkCache = nullptr;
-    m_diskOut      = entries.disk;
-    m_inputOut     = entries.input;
-    m_videoOut     = entries.video;
-    m_soundOut     = entries.sound;
-    m_serialOut    = entries.serial;
-    m_networkOut   = entries.network;
-    m_isRecording  = &s_kAlways;
+    ClearOutputs();
+
+    m_diskOut  = entries.disk;
+    m_inputOut = entries.input;
+    m_ioOuts   = entries.io;
 
     Attach (machine);
 }
@@ -79,10 +64,16 @@ void MachineEventFeed::AttachToEntries (
 
 void MachineEventFeed::Attach (MachineHost & machine)
 {
-    bool  isIo   = m_videoCache != nullptr || m_soundCache != nullptr || m_videoOut != nullptr || m_soundOut != nullptr;
-    bool  isComm = m_serialCache != nullptr || m_networkCache != nullptr || m_serialOut != nullptr || m_networkOut != nullptr;
+    bool  isIo    = HasOutput (IoLogKind::Video) || HasOutput (IoLogKind::Sound) || HasOutput (IoLogKind::Memory);
+    bool  isDrive = HasOutput (IoLogKind::Drive);
+    bool  isComm  = false;
 
 
+
+    for (IoLogKind kind : { IoLogKind::Serial, IoLogKind::Network, IoLogKind::Interrupt, IoLogKind::Device })
+    {
+        isComm = isComm || HasOutput (kind);
+    }
 
     m_machine  = &machine;
     m_position = machine.GetRunner().GetPositionPtr();
@@ -90,9 +81,115 @@ void MachineEventFeed::Attach (MachineHost & machine)
     m_decoder.Seed (machine);
     m_decoder.GetFilter (m_ioFilter);
 
-    machine.GetObserverWiring().AttachObservers ({ nullptr, this, isIo ? this : nullptr, isIo ? &m_ioFilter : nullptr, isComm ? this : nullptr }, ObserverSlot::History);
+    machine.GetObserverWiring().AttachObservers ({ nullptr, this, isIo ? this : nullptr, isIo ? &m_ioFilter : nullptr, isComm ? this : nullptr,
+                                                    isDrive ? this : nullptr, isDrive ? this : nullptr }, ObserverSlot::History);
 
     AttachDiskCards();
+    AttachCpu();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ClearOutputs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineEventFeed::ClearOutputs()
+{
+    m_diskCache   = nullptr;
+    m_inputCache  = nullptr;
+    m_diskOut     = nullptr;
+    m_inputOut    = nullptr;
+    m_ioCaches    = {};
+    m_ioOuts      = {};
+    m_isRecording = &s_kAlways;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HasOutput
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineEventFeed::HasOutput (IoLogKind kind) const
+{
+    size_t  index = static_cast<size_t> (kind);
+
+
+
+    return m_ioCaches[index] != nullptr || m_ioOuts[index] != nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetCpuObservers
+//
+////////////////////////////////////////////////////////////////////////////////
+
+CpuFetchObservers * MachineEventFeed::GetCpuObservers() const
+{
+    EmuCpu  * cpu = (m_machine != nullptr) ? m_machine->GetCpu() : nullptr;
+
+
+
+    return (cpu != nullptr && cpu->GetCpu6502() != nullptr) ? &cpu->GetCpu6502()->GetFetchObservers() : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AttachCpu
+//
+//  The CPU's calls to the pages with a DOS entry point, for the DOS log, and its
+//  interrupts, for the interrupt log.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineEventFeed::AttachCpu()
+{
+    static constexpr size_t                        kPageCount  = 0x100;
+    static constexpr std::array<bool, kPageCount>  s_kNoPages  = {};
+    static constexpr std::array<bool, kPageCount>  s_kDosPages = []
+    {
+        std::array<bool, kPageCount>  pages {};
+
+
+
+        for (Byte page : DosCallDecoder::kPages)
+        {
+            pages[page] = true;
+        }
+
+        return pages;
+    }();
+    CpuFetchObservers                            * observers   = GetCpuObservers();
+    bool                                           isDos       = HasOutput (IoLogKind::Dos);
+
+
+
+    if (observers == nullptr || (!isDos && !HasOutput (IoLogKind::Interrupt)))
+    {
+        return;
+    }
+
+    observers->SetCallSink (this, isDos ? s_kDosPages.data() : s_kNoPages.data());
+
+    OnKeyframe();
 }
 
 
@@ -134,21 +231,14 @@ void MachineEventFeed::Detach (MachineHost & machine)
     machine.GetObserverWiring().AttachObservers ({}, ObserverSlot::History);
     m_diskCards.clear();
 
-    m_machine     = nullptr;
-    m_position    = nullptr;
-    m_diskCache   = nullptr;
-    m_inputCache  = nullptr;
-    m_videoCache   = nullptr;
-    m_soundCache   = nullptr;
-    m_serialCache  = nullptr;
-    m_networkCache = nullptr;
-    m_diskOut      = nullptr;
-    m_inputOut     = nullptr;
-    m_videoOut     = nullptr;
-    m_soundOut     = nullptr;
-    m_serialOut    = nullptr;
-    m_networkOut   = nullptr;
-    m_isRecording  = &s_kAlways;
+    if (GetCpuObservers() != nullptr)
+    {
+        GetCpuObservers()->SetCallSink (nullptr, nullptr);
+    }
+
+    m_machine  = nullptr;
+    m_position = nullptr;
+    ClearOutputs();
 }
 
 
@@ -175,6 +265,33 @@ void MachineEventFeed::Reseed()
     AttachDiskCards();
 
     m_decoder.Seed (*m_machine);
+
+    OnKeyframe();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnKeyframe
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineEventFeed::OnKeyframe()
+{
+    CpuFetchObservers  * observers = GetCpuObservers();
+
+
+
+    if (observers == nullptr || !HasOutput (IoLogKind::Dos))
+    {
+        return;
+    }
+
+    m_dosDecoder.Seed (*m_machine);
+    observers->SetReturnWatch (m_dosDecoder.IsPending());
 }
 
 
@@ -293,26 +410,38 @@ void MachineEventFeed::EmitInput (
 //
 //  EmitIo
 //
-//  A video entry goes to the video log and the rest to the sound log.
+//  An entry goes to the log for its kind. What comes with it is copied once,
+//  into a block the entry shares.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineEventFeed::EmitIo (const IoEvent & event)
+void MachineEventFeed::EmitIo (const IoEvent & event, std::span<const Byte> bytes)
 {
-    bool                        isVideo  = event.kind == IoEventKind::VideoMode;
-    DebugEventCache<IoEvent>  * cache    = isVideo ? m_videoCache : m_soundCache;
-    std::vector<IoEntry>      * out      = isVideo ? m_videoOut   : m_soundOut;
-    uint64_t                    position = *m_position;
+    size_t                                    index    = static_cast<size_t> (IoEventLog::GetLog (event.kind));
+    DebugEventCache<IoEvent>                * cache    = m_ioCaches[index];
+    std::vector<IoEntry>                    * out      = m_ioOuts[index];
+    uint64_t                                  position = *m_position;
+    std::shared_ptr<const std::vector<Byte>>  data;
 
 
+
+    if (out == nullptr && (cache == nullptr || !IsRecording()))
+    {
+        return;
+    }
+
+    if (!bytes.empty())
+    {
+        data = std::make_shared<const std::vector<Byte>> (bytes.begin(), bytes.end());
+    }
 
     if (out != nullptr)
     {
-        out->push_back (IoEntry { DebugEventEntryKind::Event, position, event.cycle, event });
+        out->push_back (IoEntry { DebugEventEntryKind::Event, position, event.cycle, event, std::move (data) });
     }
-    else if (cache != nullptr && IsRecording())
+    else
     {
-        cache->Append (position, event.cycle, event);
+        cache->Append (position, event.cycle, event, std::move (data));
     }
 }
 
@@ -331,18 +460,20 @@ void MachineEventFeed::EmitIo (const IoEvent & event)
 
 void MachineEventFeed::EmitSpeaker (Word address)
 {
-    IoEvent  event;
+    constexpr size_t            kSound = static_cast<size_t> (IoLogKind::Sound);
+    DebugEventCache<IoEvent>  * cache  = m_ioCaches[kSound];
+    IoEvent                     event;
 
 
 
-    if (m_soundOut != nullptr)
+    if (m_ioOuts[kSound] != nullptr)
     {
         m_decoder.FillSpeaker (address, event);
         EmitIo (event);
     }
-    else if (m_soundCache != nullptr && IsRecording())
+    else if (cache != nullptr && IsRecording())
     {
-        m_decoder.FillSpeaker (address, m_soundCache->AppendInPlace (*m_position, m_decoder.GetCycle()));
+        m_decoder.FillSpeaker (address, cache->AppendInPlace (*m_position, m_decoder.GetCycle()));
     }
 }
 
@@ -524,8 +655,7 @@ void MachineEventFeed::OnIoAccess (Word address, Byte value, bool isWrite)
 //
 //  MachineEventFeed::OnCommEvent
 //
-//  Stamped with the machine's position and cycle; a socket's data is
-//  copied once, into a block the entry shares.
+//  Stamped with the machine's cycle.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -533,36 +663,150 @@ void MachineEventFeed::OnCommEvent (
     const IoEvent          & event,
     std::span<const Byte>    bytes)
 {
-    bool                                      isSerial = event.kind < IoEventKind::SocketState;
-    DebugEventCache<IoEvent>                * cache    = isSerial ? m_serialCache : m_networkCache;
-    std::vector<IoEntry>                    * out      = isSerial ? m_serialOut   : m_networkOut;
-    IoEvent                                   stamped  = event;
-    uint64_t                                  position = 0;
-    std::shared_ptr<const std::vector<Byte>>  data;
+    IoEvent  stamped = event;
 
 
 
-    if (m_machine == nullptr || (cache == nullptr && out == nullptr) || (out == nullptr && !IsRecording()))
+    if (m_machine == nullptr)
     {
         return;
     }
 
-    position      = *m_position;
     stamped.cycle = m_machine->GetCpu()->GetTotalCycles();
 
-    if (!bytes.empty())
+    EmitIo (stamped, bytes);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineEventFeed::OnBlockDeviceEvent
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineEventFeed::OnBlockDeviceEvent (const BlockDeviceEvent & event)
+{
+    constexpr uint32_t  kMaxCount = 0xFFFF;
+    IoEvent             entry;
+
+
+
+    entry.kind    = IoEventKind::BlockDrive;
+    entry.slot    = event.slot;
+    entry.chip    = event.unit;
+    entry.reg     = static_cast<Byte> (event.op);
+    entry.control = static_cast<Byte> (event.kind);
+    entry.block   = event.firstBlock;
+    entry.length  = static_cast<uint16_t> (std::min (event.blockCount, kMaxCount));
+    entry.value   = event.result;
+
+    OnCommEvent (entry, {});
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineEventFeed::OnFloppy35Event
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineEventFeed::OnFloppy35Event (const Floppy35Event & event)
+{
+    IoEvent  entry;
+
+
+
+    if (event.op == Floppy35Op::AddressMark)
     {
-        data = std::make_shared<const std::vector<Byte>> (bytes.begin(), bytes.end());
+        return;
     }
 
-    if (out != nullptr)
+    entry.kind    = IoEventKind::Floppy35;
+    entry.chip    = event.drive;
+    entry.reg     = static_cast<Byte> (event.op);
+    entry.value   = event.track;
+    entry.lines   = event.side;
+    entry.command = event.sector;
+
+    OnCommEvent (entry, {});
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineEventFeed::OnCall
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineEventFeed::OnCall (Word target)
+{
+    if (!m_dosDecoder.OnCall (*m_machine, target, m_dosCall))
     {
-        out->push_back (IoEntry { DebugEventEntryKind::Event, position, stamped.cycle, stamped, std::move (data) });
+        return;
     }
-    else
+
+    GetCpuObservers()->SetReturnWatch (true);
+
+    OnCommEvent (m_dosCall.event, std::span<const Byte> (reinterpret_cast<const Byte *> (m_dosCall.text.data()), m_dosCall.text.size()));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineEventFeed::OnReturn
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineEventFeed::OnReturn (Word pc)
+{
+    bool  isFailure = m_dosDecoder.OnReturn (*m_machine, pc, m_dosCall);
+
+
+
+    if (!m_dosDecoder.IsPending())
     {
-        cache->Append (position, stamped.cycle, stamped, std::move (data));
+        GetCpuObservers()->SetReturnWatch (false);
     }
+
+    if (isFailure)
+    {
+        OnCommEvent (m_dosCall.event, {});
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineEventFeed::OnInterrupt
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineEventFeed::OnInterrupt (Word pc, bool isNmi)
+{
+    IoEvent  entry;
+
+
+
+    entry.kind    = IoEventKind::InterruptTaken;
+    entry.address = pc;
+    entry.value   = isNmi ? 1 : 0;
+
+    OnCommEvent (entry, {});
 }
 
 
@@ -651,13 +895,7 @@ HRESULT IoEventProbe::Attach (
 
 
 
-    switch (m_kind)
-    {
-    case IoLogKind::Video:   outputs.video   = &entries; break;
-    case IoLogKind::Sound:   outputs.sound   = &entries; break;
-    case IoLogKind::Serial:  outputs.serial  = &entries; break;
-    case IoLogKind::Network: outputs.network = &entries; break;
-    }
+    outputs.io[static_cast<size_t> (m_kind)] = &entries;
 
     m_feed.AttachToEntries (machine, outputs);
 

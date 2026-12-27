@@ -72,7 +72,8 @@ public:
     void  PowerCycle (Prng & prng) override;
 
     // IScc8530ChannelOwner
-    void  OnInterruptsChanged () override;
+    void         OnInterruptsChanged () override;
+    IrqSourceId  GetIrqSource        () const override { return m_irqSource; }
 
     HRESULT           AttachInterruptController (IInterruptController * ic);
     void              SetCpuClockHz             (uint32_t hz);
@@ -87,7 +88,7 @@ public:
     HRESULT  LoadState (StateReader & reader) override;
 
     static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('S', 'C', 'C', '8');
-    static constexpr uint16_t  kStateVersion = 1;
+    static constexpr uint16_t  kStateVersion = 2;
 
 private:
     // The registers handled here rather than by a channel.

@@ -20,6 +20,7 @@ class MountDiagnosis;
 struct MachineConfig;
 struct MachineParts;
 struct Floppy35Sample;
+struct HardDiskSample;
 struct RestoredImage;
 enum class HistoryEnd;
 enum class RestoredImageFile;
@@ -91,6 +92,10 @@ public:
     IDiskFileIo       & GetBlockMediaFileIo ();
     WriteProtectInfo    ProbeBlockMedia     (const std::string & path) const;
 
+    //  Where a disk goes when it needs a new file and the folder its file is in
+    //  can't be written. It's off by default, with an empty folder.
+    void                SetCopyFolder       (const std::string & folder);
+
     //  Why an image the machine file lists did not attach, and other problems
     //  with a storage card, one line each, for a notice; cleared at each build.
     std::vector<BlockMediaProblem>  & GetBlockMediaProblems() noexcept { return m_blockMediaProblems; }
@@ -115,6 +120,11 @@ public:
     //  Inserting or ejecting runs on the CPU thread.
     Sony35Drive  * FindFloppy35           (int slot, int drive) const;
     void           SampleFloppies35       (Floppy35Sample & outSample) const;
+
+    //  The same for every hard disk, by its address in AttachHardDisk, with
+    //  the drive's lamp.
+    void           SampleHardDisks        (HardDiskSample & outSample) const;
+
     HRESULT        EjectFloppy35          (int slot, int drive);
     HRESULT        EjectFloppy35Elsewhere (int slot, int drive, const std::string & path);
 
@@ -190,6 +200,12 @@ public:
         uint64_t                           contentsId = 0;
         std::shared_ptr<const SavedImage>  image;
         std::vector<Byte>                  state;
+
+        //  For a 5.25-inch disk: its file's contents, as WOZ when the file's
+        //  format can't store its writes.
+        std::vector<Byte>                  fileBytes;
+        bool                               isDiskIi   = false;
+        bool                               isWoz      = false;
     };
 
     //  Writes pending changes to the disks' files, before other disks or
@@ -235,7 +251,16 @@ public:
     bool     LeaveNewerFiles           (HistoryEnd end);
 
     //  The report of lost writes for a 5.25-inch disk, from the disk store.
-    void     ReportLostWrite           (int slot, int drive, const std::string & path);
+    void     ReportLostWrite           (int slot, int drive, const std::string & path, const std::vector<Byte> & bytes, bool isWoz);
+
+    //  The disks whose later writes are in no file, by RestoredImage::lostId.
+    //  Each is here until it is saved or the user closes its infobar.
+    const std::map<uint64_t, UnsavedImage>  & GetLostDisks () const { return m_lostDisks; }
+
+    //  Saves one to the file the user picked, or to a new file beside the disk's
+    //  with none. outNewPath is the file written. Runs on the CPU thread.
+    HRESULT  SaveLostDisk              (uint64_t id, const std::string & chosen, std::string & outNewPath, std::wstring & outError);
+    void     DropLostDisk              (uint64_t id) { m_lostDisks.erase (id); }
 
     //  The bytes the hard disks' write logs and the 3.5-inch disks that left
     //  their drives add to the history's budget.
@@ -334,7 +359,8 @@ private:
     void      ReturnFloppies35ToFiles ();
     bool      IsChangedOutside        (bool isHardDisk, const std::string & path);
     void      SaveOrReportLostWrites  (HistoryEnd end);
-    HRESULT   SaveDiskFromLive        (const UnsavedImage & disk, std::string & outNewPath);
+    HRESULT   SaveDiskFromLive        (const UnsavedImage & disk, const std::string & chosen, std::string & outNewPath, std::wstring & outError);
+    uint64_t  AddLostDisk             (const UnsavedImage & disk);
     void      NoteUnsavedAtLive       (ISavedImageDrive & drive, bool isHardDisk, int slot, int index);
     uint64_t  ComputeContentsId       (const UnsavedImage & disk);
 
@@ -352,6 +378,7 @@ private:
     WriteProtectProbe                   m_blockProbe;
     std::vector<BlockMediaProblem>      m_blockMediaProblems;
     std::string                         m_stockImageFolder;
+    std::string                         m_copyFolder;
     HardDiskReturnListener              m_hardDiskReturnListener;
     ImageListener                       m_imageListener;
 
@@ -364,6 +391,8 @@ private:
     //  The hard disks and 3.5-inch disks with changes in no file when the
     //  machine last left live.
     std::vector<UnsavedImage>           m_unsavedAtLive;
+    std::map<uint64_t, UnsavedImage>    m_lostDisks;
+    uint64_t                            m_lastLostId = 0;
     std::set<std::string>               m_discardedPaths;   // the files of older disks in memory, with no failed replay
     std::shared_ptr<HostFileVersions>   m_floppy35Versions;
     std::vector<Disk2Roms>              m_disk2Roms;

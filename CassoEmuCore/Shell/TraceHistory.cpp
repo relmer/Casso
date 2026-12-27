@@ -131,10 +131,14 @@ void TraceHistory::Stop()
 //
 //  TraceHistory::OnHistoryChanged
 //
+//  The jams after the machine's position went with the history there.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void TraceHistory::OnHistoryChanged()
 {
+    m_machine.GetRunner().GetJams().DropFrom (m_machine.GetRunner().GetPosition());
+
     if (m_search != nullptr && m_search->status.outcome == TraceSearchOutcome::Running)
     {
         for (std::unique_ptr<Worker> & worker : m_searchWorkers)
@@ -199,7 +203,8 @@ bool TraceHistory::Pump()
 //  TraceHistory::GetSpans
 //
 //  History's stretches as one span, up to the machine's position, and the live
-//  stretch, joined to them where it continues them.
+//  stretch, joined to them where it continues them, without the positions a
+//  jammed CPU counted.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -207,6 +212,7 @@ void TraceHistory::GetSpans (std::vector<TraceSpan> & outSpans)
 {
     uint64_t                              position  = m_machine.GetRunner().GetPosition();
     const std::deque<DebugEventBounds>  * stretches = nullptr;
+    std::vector<TraceSpan>                spans;
     DebugEventBounds                      live;
 
 
@@ -222,21 +228,24 @@ void TraceHistory::GetSpans (std::vector<TraceSpan> & outSpans)
 
     if (!stretches->empty() && stretches->front().startPosition < position)
     {
-        outSpans.push_back ({ stretches->front().startPosition, std::min (stretches->back().endPosition, position) });
+        spans.push_back ({ stretches->front().startPosition, std::min (stretches->back().endPosition, position) });
     }
 
-    if (!TryGetLive (live))
+    if (TryGetLive (live))
     {
-        return;
+        if (!spans.empty() && spans.back().to == live.startPosition)
+        {
+            spans.back().to = live.endPosition;
+        }
+        else
+        {
+            spans.push_back ({ live.startPosition, live.endPosition });
+        }
     }
 
-    if (!outSpans.empty() && outSpans.back().to == live.startPosition)
+    for (const TraceSpan & span : spans)
     {
-        outSpans.back().to = live.endPosition;
-    }
-    else
-    {
-        outSpans.push_back ({ live.startPosition, live.endPosition });
+        GetJams().AddInstructions (span, outSpans);
     }
 }
 
@@ -387,7 +396,7 @@ uint64_t TraceHistory::FindCycle (uint64_t cycle)
         //  and taking a stretch not rebuilt yet for one past the cycle would
         //  find the next one's start.
         isComplete = TryGetEntries (bounds[i - 1].startPosition, bounds[i - 1].endPosition, entries, true) &&
-                     std::ranges::all_of (entries, [] (const TraceHistoryEntry & each) { return each.isAvailable; });
+                     (uint64_t) std::ranges::count_if (entries, [] (const TraceHistoryEntry & each) { return !each.isAvailable; }) == GetJams().CountIn (bounds[i - 1].startPosition, bounds[i - 1].endPosition);
 
         auto  at = std::ranges::find_if (entries, [cycle] (const TraceHistoryEntry & each) { return each.isAvailable && each.entry.cycles >= cycle; });
 
@@ -552,12 +561,11 @@ TraceSearchOutcome TraceHistory::SearchBatch (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void TraceHistory::StartSearch (uint64_t from, bool isForward, const MatchFn & matches, std::vector<CpuTrace::Entry> tail, uint64_t tailFrom)
+void TraceHistory::StartSearch (uint64_t from, bool isForward, const MatchFn & matches, std::vector<TraceTail> tails)
 {
     HRESULT                         hr       = S_OK;
     std::vector<DebugEventBounds>   bounds;
-    SearchTask                      tailTask;
-    uint64_t                        tailTo   = tailFrom + tail.size();
+    std::vector<SearchTask>         tasks;
 
 
 
@@ -581,40 +589,47 @@ void TraceHistory::StartSearch (uint64_t from, bool isForward, const MatchFn & m
         task.first  = isForward ? std::max (from, each.startPosition) : each.startPosition;
         task.last   = isForward ? each.endPosition : std::min (from, each.endPosition);
 
-        if (!tail.empty())
+        if (!tails.empty())
         {
-            task.last = std::min (task.last, tailFrom);
+            task.last = std::min (task.last, tails.front().from);
         }
 
-        if (task.first < task.last)
+        tasks.push_back (std::move (task));
+    }
+
+    for (const TraceTail & tail : tails)
+    {
+        uint64_t    to   = tail.from + tail.entries.size();
+        SearchTask  task;
+
+
+
+        task.bounds   = { tail.from, to };
+        task.first    = isForward ? std::max (from, tail.from) : tail.from;
+        task.last     = isForward ? to : std::min (from, to);
+        task.isReplay = false;
+
+        for (const CpuTrace::Entry & each : tail.entries)
         {
-            m_search->pending.push_back (std::move (task));
+            task.entries.push_back ({ each, true });
         }
+
+        tasks.push_back (std::move (task));
     }
 
     if (!isForward)
     {
-        std::ranges::reverse (m_search->pending);
+        std::ranges::reverse (tasks);
     }
 
-    tailTask.bounds   = { tailFrom, tailTo };
-    tailTask.first    = isForward ? std::max (from, tailFrom) : tailFrom;
-    tailTask.last     = isForward ? tailTo : std::min (from, tailTo);
-    tailTask.isReplay = false;
-
-    for (const CpuTrace::Entry & each : tail)
+    for (SearchTask & task : tasks)
     {
-        tailTask.entries.push_back ({ each, true });
-    }
-
-    if (tailTask.first < tailTask.last)
-    {
-        m_search->pending.insert (isForward ? m_search->pending.end() : m_search->pending.begin(), std::move (tailTask));
-    }
-
-    for (const SearchTask & task : m_search->pending)
-    {
-        m_search->status.total += task.last - task.first;
+        if (task.first < task.last)
+        {
+            task.count               = task.last - task.first - GetJams().CountIn (task.first, task.last);
+            m_search->status.total  += task.count;
+            m_search->pending.push_back (std::move (task));
+        }
     }
 
     hr = StartSearchBatch();
@@ -673,7 +688,7 @@ void TraceHistory::PollSearch (TraceSearchStatus & outStatus)
             break;
         }
 
-        m_search->status.searched += task.last - task.first;
+        m_search->status.searched += task.count;
         farthest                   = m_search->isForward ? task.last - 1 : task.first;
 
         if (farthest - task.bounds.startPosition < task.entries.size() && task.entries[(size_t) (farthest - task.bounds.startPosition)].isAvailable)
@@ -910,12 +925,28 @@ void TraceHistory::MakeEntries (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TraceHistory::GetJams
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const JamLog & TraceHistory::GetJams() const
+{
+    return m_machine.GetRunner().GetJams();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TraceHistory::GetBounds
 //
 //  The history's stretches that overlap [from, to) up to the machine's
 //  position, the one it is in cut there, and the live stretch when it
 //  overlaps too. The first is found by a search, so a short window costs the
-//  same however long history is.
+//  same however long history is. A stretch the CPU was jammed for all of has
+//  no instructions, so it is left out.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -956,13 +987,13 @@ void TraceHistory::GetBounds (
             bounds.endPosition = position;
         }
 
-        if (bounds.endPosition > from)
+        if (bounds.endPosition > from && GetJams().CountIn (bounds.startPosition, bounds.endPosition) < bounds.endPosition - bounds.startPosition)
         {
             outBounds.push_back (bounds);
         }
     }
 
-    if (TryGetLive (live) && live.startPosition < to && live.endPosition > from)
+    if (TryGetLive (live) && live.startPosition < to && live.endPosition > from && GetJams().CountIn (live.startPosition, live.endPosition) < live.endPosition - live.startPosition)
     {
         outBounds.push_back (live);
     }

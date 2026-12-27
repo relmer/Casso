@@ -148,9 +148,9 @@ void CpuManager::Stop()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CpuManager::PostCommand (WORD id, const std::string & payload, bool isUnattended, bool isFromDebugger)
+bool CpuManager::PostCommand (WORD id, const std::string & payload, bool isUnattended)
 {
-    return Enqueue ({ id, payload, m_now(), nullptr, isUnattended, isFromDebugger });
+    return Enqueue ({ id, payload, m_now(), nullptr, isUnattended });
 }
 
 
@@ -168,7 +168,7 @@ bool CpuManager::PostCommand (WORD id, const std::string & payload, bool isUnatt
 
 bool CpuManager::PostCommand (WORD id, DebugCall call, bool isUnattended)
 {
-    return Enqueue ({ id, std::string(), m_now(), std::move (call), isUnattended, false });
+    return Enqueue ({ id, std::string(), m_now(), std::move (call), isUnattended });
 }
 
 
@@ -183,7 +183,7 @@ bool CpuManager::PostCommand (WORD id, DebugCall call, bool isUnattended)
 
 void CpuManager::PostUngatedCommand (WORD id, const std::string & payload)
 {
-    AddToQueue ({ id, payload, m_now(), nullptr, false, false });
+    AddToQueue ({ id, payload, m_now(), nullptr, false });
 }
 
 

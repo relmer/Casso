@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+#include "Core/IInterruptController.h"
+
 class HostInputGate;
 class IAciaEndpoint;
 class ICommEventSink;
@@ -67,16 +69,24 @@ public:
     //  Reverse execution: the journal for the bytes taken from an attachment,
     //  or null, with this port's index among the machine's serial ports; the
     //  gate checked before they are taken; a journaled byte put back into the
-    //  receive queue in a replay; and, after a resume from the past, the bytes
+    //  receive queue in a replay, or lines applied at the next tick; and, after a resume from the past, the bytes
     //  taken since then, queued again.
     virtual void    SetInputJournal            (InputJournal * journal, uint16_t portIndex) = 0;
     virtual void    SetHostInputGate           (const HostInputGate * gate) = 0;
     virtual bool    ApplyInput                 (const InputRecord & record) = 0;
     virtual void    RequeueReceivedBytes       (std::span<const Byte> bytes) = 0;
 
+    //  The machine is live again at a point in the past, or a state file was
+    //  loaded: the port has the attachment connected now, not the one it had
+    //  then. True when the two differ.
+    virtual bool    UseCurrentAttachment       () = 0;
+
     //  The debugger's serial log, or null, and the port's number in it.
     virtual void    SetCommEventSink           (ICommEventSink * sink) = 0;
     virtual Byte    GetCommPort                () const = 0;
+
+    //  The source the port's chip registered with the interrupt controller.
+    virtual IrqSourceId  GetIrqSource          () const = 0;
 
     //  The port's panel in the debugger, or null for a port whose card has
     //  one.

@@ -534,7 +534,7 @@ void Scc8530Channel::Tick (uint32_t cycles)
 {
     HRESULT  hr          = S_OK;
     int64_t  fixedCycles = (int64_t) cycles << kFixedShift;
-    bool     modemDirty  = m_modemInputDirty.load (std::memory_order_acquire);
+    bool     modemDirty  = m_modemInputDirty.load (std::memory_order_acquire) || m_replayedLines.has_value();
     size_t   queued      = m_rxQueue.GetCount();
     size_t   arrived     = m_rxInbox.GetCount();
     bool     idle        = !m_txBusy && !m_txFull && queued == 0 && arrived == 0 && !m_rxActive && !modemDirty;
@@ -545,7 +545,7 @@ void Scc8530Channel::Tick (uint32_t cycles)
 
     if (modemDirty)
     {
-        ApplyPendingModemInputs();
+        ApplyPendingModemInputs (cycles);
     }
 
     if (arrived != 0)
@@ -675,19 +675,26 @@ Error:
 //
 //  Passes a byte whose shift has ended to the attachment, and to the receiver
 //  in local loopback. In auto echo the line repeats what is received, so the
-//  transmitter's bytes aren't sent.
+//  transmitter's bytes aren't sent. A replay sends nothing: a byte goes back to
+//  the receiver where the port had a loopback plug at the time, whatever is
+//  attached now.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Scc8530Channel::FinishTransmit (Byte sent)
 {
-    bool  isOnLine = m_endpoint != nullptr && (m_wr[14] & kWr14AutoEcho) == 0;
+    bool  isOnLine = (m_wr[14] & kWr14AutoEcho) == 0;
     int   bits     = GetTransmitBits();
     Byte  value    = (Byte) (sent & ((1u << bits) - 1));
 
 
 
-    if (isOnLine && (!m_isOutputMuted || m_endpoint->IsLoopback()))
+    if (isOnLine && m_isOutputMuted && m_hasLoopback)
+    {
+        EnqueueLoopedBackByte (value);
+    }
+
+    if (isOnLine && !m_isOutputMuted && m_endpoint != nullptr)
     {
         m_endpoint->OnByteTransmitted (value);
     }
@@ -723,22 +730,54 @@ void Scc8530Channel::SetInputJournal (InputJournal * journal, uint16_t portIndex
 //  Scc8530Channel::ApplyInput
 //
 //  A journaled byte goes back into the receive queue where the emulation thread
-//  took it live, ahead of the receiver's tick.
+//  took it live, ahead of the receiver's tick. Journaled lines are applied by
+//  that tick, as they were live, so the instruction just before it reads the
+//  old ones.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool Scc8530Channel::ApplyInput (const InputRecord & record)
 {
-    bool  isApplied = record.kind == InputKind::AciaByte && record.detail == m_portIndex;
+    bool  isByte  = record.kind == InputKind::AciaByte    && record.detail == m_portIndex;
+    bool  isLines = record.kind == InputKind::SerialLines && record.detail == m_portIndex;
 
 
 
-    if (isApplied)
+    if (isByte)
     {
         m_rxQueue.Push (&record.value, 1);
     }
 
-    return isApplied;
+    if (isLines)
+    {
+        m_replayedLines = record.value;
+    }
+
+    return isByte || isLines;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Scc8530Channel::UseCurrentAttachment
+//
+//  The lines the attachment has now are applied at the next live tick.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Scc8530Channel::UseCurrentAttachment()
+{
+    bool  hasLoopback = m_endpoint != nullptr && m_endpoint->IsLoopback();
+    bool  isChanged   = hasLoopback != m_hasLoopback;
+
+
+
+    m_hasLoopback = hasLoopback;
+
+    return isChanged;
 }
 
 
@@ -960,10 +999,12 @@ void Scc8530Channel::SetEndpoint (IAciaEndpoint * endpoint)
     m_pendingCts.store (true);
     m_pendingDcd.store (true);
     m_modemInputDirty.store (false);
+    m_replayedLines.reset();
     m_cts = true;
     m_dcd = true;
 
-    m_endpoint = endpoint;
+    m_endpoint    = endpoint;
+    m_hasLoopback = m_endpoint != nullptr && m_endpoint->IsLoopback();
 
     if (m_endpoint != nullptr)
     {
@@ -1006,18 +1047,64 @@ void Scc8530Channel::SetModemInputs (bool cts, bool dsr, bool dcd)
 //
 //  Scc8530Channel::ApplyPendingModemInputs
 //
+//  Applies the lines stored by SetModemInputs and, while the input journal is
+//  attached, journals a change as made during the instruction just run. Behind
+//  live, when HostInputGate::IsHeld returns true, the journal supplies the
+//  lines, so these wait.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-void Scc8530Channel::ApplyPendingModemInputs()
+void Scc8530Channel::ApplyPendingModemInputs (uint32_t cycles)
+{
+    HRESULT  hr   = S_OK;
+    Byte     bits = 0;
+
+
+
+    if (m_replayedLines.has_value())
+    {
+        ApplyModemBits (*m_replayedLines);
+        m_replayedLines.reset();
+    }
+
+    BAIL_OUT_IF (m_inputGate != nullptr && m_inputGate->IsHeld(), S_OK);
+
+    m_modemInputDirty.store (false);
+    bits = GetPendingModemBits();
+
+    BAIL_OUT_IF (bits == GetModemBits(), S_OK);
+
+    ApplyModemBits (bits);
+
+    if (m_inputJournal != nullptr)
+    {
+        m_inputJournal->RecordObserved (m_inputJournal->GetCycle() - cycles, InputKind::SerialLines, bits, m_portIndex, 0);
+    }
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Scc8530Channel::ApplyModemBits
+//
+//  The lines as read register 0 has them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Scc8530Channel::ApplyModemBits (Byte bits)
 {
     Byte  before = GetModemBits();
 
 
 
-    m_modemInputDirty.store (false);
-
-    m_cts = m_pendingCts.load();
-    m_dcd = m_pendingDcd.load();
+    m_cts = (bits & kRr0Cts) != 0;
+    m_dcd = (bits & kRr0Dcd) != 0;
 
     if (((before ^ GetModemBits()) & m_wr[15]) != 0)
     {
@@ -1093,6 +1180,21 @@ void Scc8530Channel::ResetExternal()
 Byte Scc8530Channel::GetModemBits() const
 {
     return (Byte) ((m_dcd ? kRr0Dcd : 0) | (m_cts ? kRr0Cts : 0));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Scc8530Channel::GetPendingModemBits
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte Scc8530Channel::GetPendingModemBits() const
+{
+    return (Byte) ((m_pendingDcd.load() ? kRr0Dcd : 0) | (m_pendingCts.load() ? kRr0Cts : 0));
 }
 
 
@@ -1655,9 +1757,7 @@ void Scc8530Channel::SaveState (StateWriter & writer) const
 
     writer.WriteBool (m_cts);
     writer.WriteBool (m_dcd);
-    writer.WriteBool (m_pendingCts.load());
-    writer.WriteBool (m_pendingDcd.load());
-    writer.WriteBool (m_modemInputDirty.load());
+    writer.WriteBool (m_hasLoopback);
     writer.WriteBool (m_externalPending);
     writer.WriteBool (m_isLatched);
     writer.WriteByte (m_latchedBits);
@@ -1739,26 +1839,33 @@ Error:
 //
 //  Scc8530Channel::LoadLines
 //
+//  The attachment is wiring, so the lines it has now are applied at the next
+//  live tick when they differ from the ones loaded. A loopback plug's lines
+//  follow the loaded DTR and RTS.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void Scc8530Channel::LoadLines (StateReader & reader)
 {
-    bool  flag = false;
-
-
+    m_replayedLines.reset();
 
     reader.ReadBool (m_cts);
     reader.ReadBool (m_dcd);
-    reader.ReadBool (flag);
-    m_pendingCts = flag;
-    reader.ReadBool (flag);
-    m_pendingDcd = flag;
-    reader.ReadBool (flag);
-    m_modemInputDirty = flag;
+    reader.ReadBool (m_hasLoopback);
     reader.ReadBool (m_externalPending);
     reader.ReadBool (m_isLatched);
     reader.ReadByte (m_latchedBits);
     reader.ReadBool (m_notifiedDtr);
     reader.ReadBool (m_notifiedRts);
     reader.ReadBool (m_notifiedBreak);
+
+    if (m_endpoint != nullptr && m_endpoint->IsLoopback())
+    {
+        m_endpoint->OnModemControlChanged (m_notifiedDtr, m_notifiedRts);
+    }
+
+    if (GetPendingModemBits() != GetModemBits())
+    {
+        m_modemInputDirty.store (true);
+    }
 }

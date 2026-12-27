@@ -495,6 +495,8 @@ HRESULT Scc8530::LoadState (StateReader & reader)
     hr = reader.BeginSection (kStateTag, kStateVersion, version);
     CHR (hr);
 
+    CBREx (version == kStateVersion, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
     reader.ReadByte (m_vector);
     reader.ReadByte (m_master);
     reader.ReadByte (selected);

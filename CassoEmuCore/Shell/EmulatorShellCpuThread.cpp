@@ -294,13 +294,12 @@ void EmulatorShell::RunQueuedCommand (const EmulatorCommand & cmd)
 
 void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
 {
-    HRESULT      hr          = S_OK;
+    HRESULT      hr        = S_OK;
     InputRecord  input;
-    bool         isDiscard   = cmd.id == IDM_MACHINE_POWERCYCLE && cmd.payload.starts_with (kDiscardHistoryPayload);
-    bool         isSaved     = cmd.id == IDM_DISK_RESOLVE_SAVED;
-    bool         isStateLoad = cmd.id == IDM_FILE_LOAD_STATE;
-    HRESULT      hrCut       = S_OK;
-    HRESULT      hrLive      = S_OK;
+    bool         isDiscard = cmd.id == IDM_MACHINE_POWERCYCLE && cmd.payload.starts_with (kDiscardHistoryPayload);
+    bool         isSaved   = cmd.id == IDM_DISK_RESOLVE_SAVED;
+    HRESULT      hrCut     = S_OK;
+    HRESULT      hrLive    = S_OK;
 
 
 
@@ -308,14 +307,6 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
     // of it in the queue can put in one that doesn't, with nothing to journal.
     if (cmd.id == IDM_MACHINE_RESET_KEY && m_machine.DoesResetNeedControl())
     {
-        return;
-    }
-
-    // A load behind live drops the history after this point. The File menu's
-    // load goes ahead, and a load from the debugger is declined.
-    if (isStateLoad && cmd.isFromDebugger && m_debugger->GetHistory().IsBehindLive())
-    {
-        m_chrome->PostNotice (TextEncoding::NarrowToWide (DivergenceGate::kpszLoadDeclined));
         return;
     }
 
@@ -722,7 +713,7 @@ void EmulatorShell::SetSerialCardSwitches (const std::string & sw1, const std::s
         parsed = switches.TryParseBankText (SscBank::Sw2, sw2);
         IGNORE_RETURN_VALUE (parsed, false);
 
-        card->SetSwitches (switches);
+        m_machine.GetConnectors().SetSerialCardSwitches (switches);
     }
 }
 

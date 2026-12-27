@@ -33,7 +33,6 @@ struct EmulatorCommand
     std::chrono::steady_clock::time_point  postedAt       = {};    // when the UI asked, for a pause's landing point
     DebugCall                              call;
     bool                                   isUnattended   = false;    // for a debug channel client, so no dialog opens
-    bool                                   isFromDebugger = false;    // from a line in the debugger's console or a client's line
 };
 
 
@@ -86,7 +85,7 @@ public:
     void    SetStoppingHook (std::function<void()> hook) { m_stoppingHook = std::move (hook); }
 
     //  False when the gate dropped the command.
-    bool    PostCommand    (WORD id, const std::string & payload = {}, bool isUnattended = false, bool isFromDebugger = false);
+    bool    PostCommand    (WORD id, const std::string & payload = {}, bool isUnattended = false);
     bool    PostCommand    (WORD id, DebugCall call, bool isUnattended = false);
 
     //  For a command that discards the history with no question: a machine

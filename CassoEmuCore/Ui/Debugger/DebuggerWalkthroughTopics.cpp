@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Core/UnicodeSymbols.h"
 #include "Ui/Debugger/DebuggerWalkthroughTopics.h"
 #include "Ui/Debugger/BranchArrowPicture.h"
 #include "Ui/Debugger/DebuggerLayout.h"
@@ -8,12 +9,16 @@
 
 
 
+//  In a card, the running machine's name replaces this.
+static constexpr std::wstring_view  s_kMachineToken = L"{machine}";
+
 //  The feature steps' text, each shared by the general walkthrough and its
 //  topic.
 static constexpr LPCWSTR  s_kpszGoingBackTitle = L"Going back in time";
 static constexpr LPCWSTR  s_kpszGoingBackBody  =
-    L"Step back, run backward to the last breakpoint, or click a point in the Wayback Machine, and the whole machine goes back: "
-    L"memory, registers, disks, and screen. Change anything in the past and, after you confirm, the machine goes live from there.\n\n"
+    L"Step back, run backward to a breakpoint, or click a point in the Wayback Machine's timeline, and the whole machine "
+    L"goes back: memory, registers, disks, and screen. Change anything in the past and, after you confirm, the machine "
+    L"goes live from there.\n\n"
     L"Tools > Options sets how much memory history uses.";
 
 static constexpr LPCWSTR  s_kpszSourceTitle    = L"Source debugging";
@@ -41,10 +46,10 @@ static constexpr LPCWSTR  s_kpszBanksBody      =
 
 static constexpr LPCWSTR  s_kpszRangesTitle    = L"Ranges";
 static constexpr LPCWSTR  s_kpszRangesBody     =
-    L"Choose a set of ranges here and the map shows only those, in the set's order, like this. All memory shows everything "
-    L"again.\n\n"
-    L"Edit ranges, on the same drop-down, opens the heat map ranges pane. Make new sets there from addresses or symbols, and put "
-    L"their ranges in any order.";
+    L"Create custom views of the memory ranges that matter most to your program. Choose a set of ranges here and the map "
+    L"shows only those, in the set's order, like this. \"All memory\" shows everything again.\n\n"
+    L"\"Edit ranges\", on the same drop-down, opens the heat map ranges pane. Make new sets there from addresses or "
+    L"symbols, and put their ranges in any order.";
 
 static constexpr LPCWSTR  s_kpszZoomTitle      = L"Zoom in";
 static constexpr LPCWSTR  s_kpszZoomBody       =
@@ -70,13 +75,16 @@ static constexpr LPCWSTR  s_kpszDevicesBody    =
 
 static constexpr LPCWSTR  s_kpszLogsTitle      = L"Logs";
 static constexpr LPCWSTR  s_kpszLogsBody       =
-    L"View > Logs shows the log for each kind of event: disk, input, video, sound, serial, and network.";
+    L"View > Logs shows the log for each kind of event: disk, input, video, sound, serial, network, drives, DOS calls, memory switches, "
+    L"interrupts, and other devices.";
 
 static constexpr LPCWSTR  s_kpszProfilerTitle  = L"The profiler";
 static constexpr LPCWSTR  s_kpszProfilerBody   =
-    L"The profiler shows where your code is spending its time. Visualize performance by flame graph, call tree, routine, address, "
-    L"or opcode.\n\n"
-    L"The profiler works with the Wayback Machine, so you can analyze performance live or at any point in the past.";
+    L"The profiler shows where your code is spending its time. Visualize performance by flame graph, call tree, routine, "
+    L"address, or opcode.\n\n"
+    L"No need to remember to enable the profiler ahead of time to investigate a performance problem. The profiler works "
+    L"with the Wayback Machine, so you can analyze performance live or at any point in the past.\n\n"
+    L"This is a sample profile of a small game.";
 
 
 
@@ -88,11 +96,12 @@ static const DebuggerWalkthroughTopics::Step  s_kGeneralSteps[] =
       L"Set it now and run backward to it." },
 
     { DebuggerArea::Timeline, L"The Casso Wayback Machine",
-      L"The timeline shows thumbnails of the Apple's screen over time. Click anywhere to jump back in time to the exact state the "
-      L"machine was in at that point. Run or step forward or backward from any point, or click Live to return to the live state.\n\n"
+      L"The timeline shows thumbnails of the {machine}'s screen over time. Click anywhere to jump back in time to the exact "
+      L"state the machine was in at that point. Run or step forward or backward from any point, or click Live to return to "
+      L"the live state.\n\n"
       L"Sending new inputs or changing memory or registers while exploring history creates a paradox in the space-time "
-      L"continuum. This paradox is resolved when you choose to continue forward with this new timeline or discard the changes and "
-      L"preserve the existing timeline.",
+      L"continuum. Fear not, as this paradox is resolved when you choose to continue forward with this new timeline or "
+      L"discard the changes and preserve the existing timeline.",
       DebuggerDemo::None, DebuggerTopic::GoingBack },
 
     { DebuggerArea::Disassembly, L"Disassembly",
@@ -104,7 +113,7 @@ static const DebuggerWalkthroughTopics::Step  s_kGeneralSteps[] =
     { DebuggerArea::DisassemblyTips, L"Before and after",
       L"Beside the instruction at the PC, the green text lists its inputs and their values: the registers it reads, the address it "
       L"accesses and the byte there, and the flags it tests.\n\n"
-      L"The cyan text after it previews the effects of running the instruction, including the cycle count, so you can see the result "
+      L"The result after it previews the effects of running the instruction, including the cycle count, so you can see the result "
       L"before you step." },
 
     { DebuggerArea::DisassemblyArrows, L"Branch arrows",
@@ -115,8 +124,9 @@ static const DebuggerWalkthroughTopics::Step  s_kGeneralSteps[] =
     { DebuggerArea::FileMenu, s_kpszSourceTitle, s_kpszSourceBody, DebuggerDemo::OpenMenu },
 
     { DebuggerArea::Console, L"The console",
-      L"Type any debugger command here. Used to another debugger? Choose its dialect here and use the commands you already know: "
-      L"AppleWin's (the default), the Apple II Monitor's, GSSquared's, WinDbg's, or Casso's.\n\n"
+      L"Type any debugger command here. Used to another debugger? Casso is fluent in AppleWin (the default), the Apple II "
+      L"Monitor, GSSquared, WinDbg, and of course Casso's native dialect. Choose your preferred dialect here and use the "
+      L"commands you already know.\n\n"
       L"Tab completes a command, and HELP lists them all." },
 
     { DebuggerArea::Trace, L"Trace",
@@ -138,20 +148,20 @@ static const DebuggerWalkthroughTopics::Step  s_kGeneralSteps[] =
       L"touch, and Locals has a C function's variables." },
 
     { DebuggerArea::Memory, L"Memory",
-      L"Up to four memory windows. Type an address or a symbol in the Address box to go there, or type over the bytes to change them. "
-      L"Made a mistake? Ctrl+Z undoes an edit, and Ctrl+Y redoes it.\n\n"
-      L"Bytes that changed in the last step are red. Turn on Heat to shade each byte by how often it's read and written." },
+      L"Up to four memory windows. Type an address or a symbol in the Address box to go there, or type over the bytes to "
+      L"change them. Made a mistake? Ctrl+Z undoes an edit, and Ctrl+Y redoes it.\n\n"
+      L"Bytes that changed since the last stop are red. Turn on Heat to shade each byte by how often it's read and written; "
+      L"a changed byte then has a red outline too." },
 
     { DebuggerArea::CallStack, L"The call stack",
-      L"Each subroutine the PC is in, innermost first.\n\n"
-      L"With history on, the call stack is rebuilt for any point you move back to." },
+      L"Each subroutine the PC is in, innermost first, accurate even when using the Wayback Machine." },
 
     { DebuggerArea::None, L"Customize the window layout",
       L"Drag a tab onto a drop zone to dock it beside another pane or against an edge, or out of the window to float it. The View menu "
       L"opens any pane you close.\n\n"
       L"View > \"Reset window layout\" puts this arrangement back." },
 
-    { DebuggerArea::FileMenu, L"Debug projects",
+    { DebuggerArea::ProjectMenu, L"Debug projects",
       L"Each program gets a debug project, created automatically the first time you debug it and saved as you work. It stores your "
       L"breakpoints, watches, bookmarks, symbol files, step filters, data markings, and the heat map's ranges, so they come back "
       L"the next time you load the program.\n\n"
@@ -189,36 +199,37 @@ static const DebuggerWalkthroughTopics::Step  s_kLogsSteps[] =
 static const DebuggerWalkthroughTopics::Step  s_kSourceSteps[] =
 {
     { DebuggerArea::FileMenu, L"Symbols and debug files",
-      L"File > \"Open symbol or debug file\" loads your program's symbols, and labels replace addresses everywhere. A debug file from "
-      L"ca65 or Casso's as65, an ELF file with DWARF debug info, or a Merlin listing, also links each address to its line of "
-      L"source.\n\n"
+      L"File > \"Open symbol or debug file\" loads your program's symbols, and addresses everywhere are resolved against "
+      L"them. A debug file (.dbg) from Casso's assemblers or the ca65 tools, an ELF file with DWARF debug info, or a Merlin listing "
+      L"also links each address to its line of source.\n\n"
       L"Dropping the file on the debugger loads it too.",
       DebuggerDemo::OpenMenu },
 
     { DebuggerArea::Source, L"Your source",
-      L"Your program's source opens in a tab, colored for its assembler, and the line at the PC is highlighted. When a source file "
-      L"isn't found, drop it on the debugger." },
+      L"Your program's source opens in a tab, syntax-highlighted for its particular assembler, and the line at the PC is "
+      L"highlighted. If a source file isn't found automatically, simply drag-and-drop it on the debugger to open it." },
 
     { DebuggerArea::Source, L"Step by line",
-      L"With the source in front, the step buttons step a line of source at a time. With the disassembly in front, they step an "
-      L"instruction at a time.\n\n"
-      L"Click Step by instruction on the status bar to switch between the two." },
+      L"When a source tab is active, the stepping operates in source mode, one line at a time. When disassembly is active, "
+      L"the debugger single-steps one instruction at a time.\n\n"
+      L"You can also click \"Step by\" on the status bar to switch between the two." },
 
     { DebuggerArea::Source, L"Breakpoints and heat",
-      L"Press F9 on a line, or double-click it, to set a breakpoint there. Show heat, the flame on the toolbar, shades each line by "
-      L"how often its code ran." },
+      L"Press F9 on a line, or double-click it, to set a breakpoint there. \"Show heat\", the flame button on the toolbar, "
+      L"shades each line by how often its code ran." },
 
     { DebuggerArea::Disassembly, L"Source in the disassembly",
-      L"Check Show source code on the disassembly's toolbar to put each line of source above the code it assembled to." },
+      L"Check \"Show source code\" on the disassembly's toolbar to put each line of source above the code it assembled to." },
 };
 
 static const DebuggerWalkthroughTopics::Step  s_kCSteps[] =
 {
     { DebuggerArea::Source, L"Debugging C",
-      L"Use llvm-mos and build with the \"-g\" switch to generate an ELF file with DWARF debug information. Load the .elf file with "
-      L"File > \"Load file into memory\" to load and jump to the program's entry point.\n\n"
-      L"Opening a source file enables source-level debugging which steps by source lines rather than individual instructions. Toggle back to instruction-level debugging by "
-      L"clicking the \"Step by\" item in the status bar." },
+      L"Use llvm-mos and build with the \"-g\" switch to generate an ELF file with DWARF debug information. Load the .elf "
+      L"file with File > \"Load file into memory\" to load and jump to the program's entry point.\n\n"
+      L"Loading it turns on source-level debugging, which steps by source lines rather than individual instructions. Click "
+      L"in the disassembly to step by instruction, and click in the source to step by line again. The \"Step by\" item on "
+      L"the status bar switches between the two." },
 
     { DebuggerArea::Locals, L"Locals",
       L"Shows the function's parameters and local variables." },
@@ -233,8 +244,8 @@ static const DebuggerWalkthroughTopics::Step  s_kCSteps[] =
       L"Shows each C function's frame on the stack." },
 
     { DebuggerArea::SoftRegisters, L"Imaginary registers",
-      L"llvm-mos uses zero page as registers: RC0 to RC31, and RS0 to RS15 over each pair of them. RS0 is the soft stack "
-      L"pointer." },
+      L"Shows llvm-mos's \"imaginary registers\", which use the zero page as registers: RC0 to RC31, and RS0 to RS15 over "
+      L"each pair of them. RS0 is the soft stack pointer." },
 };
 
 static const DebuggerWalkthroughTopics::Step  s_kHeatMapSteps[] =
@@ -253,15 +264,17 @@ static const DebuggerWalkthroughTopics::Step  s_kProfilerSteps[] =
     { DebuggerArea::Profiler, s_kpszProfilerTitle, s_kpszProfilerBody, DebuggerDemo::OpenProfiler },
 
     { DebuggerArea::ProfilerPeriod, L"Choose a period",
-      L"Show chooses the history to profile: the last 5, 10, or 60 seconds, the last 5 minutes, or all of it since history started.\n\n"
-      L"To count as the machine runs, right-click the list and choose Start profiling. Reset starts the counts over.",
+      L"Show chooses the history to profile: the last 5, 10, or 60 seconds, the last 5 minutes, or all of it since history "
+      L"started.\n\n"
+      L"To count as the machine runs, right-click the list and choose \"Start profiling\". Reset starts the counts over.",
       DebuggerDemo::OpenProfiler },
 
-    { DebuggerArea::ProfilerTimeline, L"The timeline",
-      L"A bar for each frame, as tall as its share of the cycles, in the colors of the busiest routines. Rest the pointer on a frame for "
-      L"its routines.\n\n"
-      L"Drag across frames to profile only those, and turn the wheel to zoom. Alt+Left and Alt+Right, or the mouse's back and forward "
-      L"buttons, go back and forward through zooms and selections.",
+    { DebuggerArea::ProfilerTimeline, L"The profiler's timeline",
+      L"The strip across the top covers the period you chose. Each bar is one frame of video, about 1/60 of a second, "
+      L"divided into the colors of its busiest routines. A long period has several frames to a bar. Hover over a bar for its "
+      L"routines.\n\n"
+      L"Drag across bars to profile only that time, and turn the wheel to zoom. Alt+Left and Alt+Right, or the mouse's back "
+      L"and forward buttons, go back and forward through zooms and selections.",
       DebuggerDemo::OpenProfiler },
 
     { DebuggerArea::ProfilerView, L"Views",
@@ -271,29 +284,29 @@ static const DebuggerWalkthroughTopics::Step  s_kProfilerSteps[] =
       DebuggerDemo::OpenProfiler },
 
     { DebuggerArea::Profiler, L"The flame graph",
-      L"Each routine is a bar as wide as its cycles, under the routine that called it. Click a bar to see its code in the disassembly, "
-      L"and double-click it to zoom in. Double-click Top level to zoom out.",
+      L"Each routine is a bar as wide as its cycles, under the routine that called it. Click a bar to see its code in the "
+      L"disassembly, and double-click it to zoom in. Double-click \"Top level\" to zoom out.",
       DebuggerDemo::FlameGraph },
 };
 
 static const DebuggerWalkthroughTopics::Step  s_kBasicSteps[] =
 {
-    { DebuggerArea::BasicProgram, L"The BASIC program",
-      L"The Applesoft program in memory, a line to a row, and the line running is highlighted. Press F9 on a line, or double-click "
-      L"it, to stop there.\n\n"
+    { DebuggerArea::BasicProgram, L"Applesoft BASIC",
+      L"Shows the Applesoft BASIC program in memory, highlighting the currently executing line. Press F9 on a line, or "
+      L"double-click it, to stop there. All of the standard breakpoint and watch things work here too.\n\n"
       L"View > \"Source files\" > \"BASIC program\" opens it." },
 
     { DebuggerArea::BasicProgram, L"Stepping in BASIC",
-      L"With the program in front, Step into runs to the next statement, into a GOSUB. Step over runs to the next line, and Step "
-      L"out runs until the GOSUB returns." },
+      L"With the BASIC pane active, \"Step into\" runs to the next statement, into a GOSUB. \"Step over\" runs to the next "
+      L"line, and \"Step out\" runs until the GOSUB returns." },
 
     { DebuggerArea::Breakpoints, L"BASIC breakpoints",
-      L"Stop when a variable changes, or on an error, even one ONERR handles. The New drop-down in the Breakpoints pane lists them "
-      L"under BASIC: Line, Variable change, and Errors." },
+      L"Stop when a variable changes, or on an error, even one that ONERR handles. The New drop-down in the Breakpoints pane "
+      L"lists them under BASIC: Line, \"Variable change\", and Errors." },
 
     { DebuggerArea::Watches, L"BASIC variables",
-      L"While the program is stopped, the variables the statement uses are listed here. Add any variable as Applesoft writes it, "
-      L"such as A$ or X(2,3)." },
+      L"While the program is stopped, the variables the statement uses are listed here. Specify variables like strings and "
+      L"arrays the same way you do in BASIC, such as A$ or X(2,3)." },
 
     { DebuggerArea::CallStack, L"GOSUBs and FOR loops",
       L"The GOSUB returns and FOR loops in progress, newest first. Double-click one to see its line." },
@@ -360,7 +373,7 @@ const DebuggerWalkthroughTopics::Topic & DebuggerWalkthroughTopics::GetTopic (De
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<DxuiWalkthroughStep> DebuggerWalkthroughTopics::BuildSteps (DebuggerTopic id)
+std::vector<DxuiWalkthroughStep> DebuggerWalkthroughTopics::BuildSteps (DebuggerTopic id, const std::wstring & machine)
 {
     std::vector<DxuiWalkthroughStep>  steps;
 
@@ -372,7 +385,7 @@ std::vector<DxuiWalkthroughStep> DebuggerWalkthroughTopics::BuildSteps (Debugger
 
         card.area  = (step.area == DebuggerArea::None) ? DxuiWalkthroughStep::kNoArea : static_cast<int> (step.area);
         card.title = step.title;
-        card.body  = step.body;
+        card.body  = FormatBody (step.body, machine);
 
         //  The PC is seldom on a branch, so the arrows step has a picture
         //  of each kind of arrow.
@@ -402,21 +415,51 @@ std::vector<DxuiWalkthroughStep> DebuggerWalkthroughTopics::BuildSteps (Debugger
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DxuiWalkthroughStep DebuggerWalkthroughTopics::BuildIntro()
+DxuiWalkthroughStep DebuggerWalkthroughTopics::BuildIntro (const std::wstring & machine)
 {
     DxuiWalkthroughStep  intro;
 
 
 
     intro.title      = L"Welcome to the Casso debugger";
-    intro.body       = L"Stop the Apple anywhere, step through its code an instruction at a time, and watch its memory, registers, and "
-                       L"devices as it runs. Step backward through its history to find out how it got where it is.\n\n"
-                       L"Would you like a quick tour of the window? To take it later, choose Help > Walkthroughs.";
+    intro.body       = FormatBody (std::wstring (L"Stop the {machine} anywhere, single-step through its code, and watch its memory, registers, and "
+                                                 L"devices as it runs. Experiment with time travel using the Casso Wayback Machine") + s_kpszEmDash +
+                                   L"TARDIS not required.\n\n"
+                                   L"Would you like a quick tour of the window? To take it later, choose Help > Walkthroughs.", machine);
     intro.isIntro    = true;
     intro.closeLabel = L"No thanks";
     intro.nextLabel  = L"Take the tour";
 
     return intro;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWalkthroughTopics::FormatBody
+//
+//  With an empty name, which there is until the first snapshot, the text has
+//  "Apple".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DebuggerWalkthroughTopics::FormatBody (std::wstring body, const std::wstring & machine)
+{
+    const std::wstring  name = machine.empty() ? std::wstring (L"Apple") : machine;
+    size_t              at   = body.find (s_kMachineToken);
+
+
+
+    while (at != std::wstring::npos)
+    {
+        body.replace (at, s_kMachineToken.size(), name);
+        at = body.find (s_kMachineToken, at + name.size());
+    }
+
+    return body;
 }
 
 
@@ -466,6 +509,7 @@ std::wstring DebuggerWalkthroughTopics::GetPaneId (DebuggerArea area)
         case DebuggerArea::CommandBar:
         case DebuggerArea::Timeline:
         case DebuggerArea::FileMenu:
+        case DebuggerArea::ProjectMenu:
         case DebuggerArea::LogsMenu:
         case DebuggerArea::DevicePanelsMenu:
         case DebuggerArea::HelpMenu:
@@ -473,4 +517,40 @@ std::wstring DebuggerWalkthroughTopics::GetPaneId (DebuggerArea area)
     }
 
     return pane;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWalkthroughTopics::GetSample
+//
+//  The BASIC and C topics have one sample for all of their steps, so their
+//  panes don't change between cards. The assembly topic's is only for its
+//  source: its disassembly card is about the machine's code.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebuggerSample DebuggerWalkthroughTopics::GetSample (DebuggerTopic topic, DebuggerArea area)
+{
+    switch (area)
+    {
+        case DebuggerArea::Profiler:
+        case DebuggerArea::ProfilerPeriod:
+        case DebuggerArea::ProfilerTimeline:
+        case DebuggerArea::ProfilerView:     return DebuggerSample::Profile;
+        default:                             break;
+    }
+
+    switch (topic)
+    {
+        case DebuggerTopic::BasicProgram:    return DebuggerSample::Basic;
+        case DebuggerTopic::CDebugging:      return DebuggerSample::C;
+        case DebuggerTopic::SourceDebugging: return (area == DebuggerArea::Source) ? DebuggerSample::Assembly : DebuggerSample::None;
+        default:                             break;
+    }
+
+    return DebuggerSample::None;
 }

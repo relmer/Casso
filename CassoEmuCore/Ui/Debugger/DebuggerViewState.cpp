@@ -123,12 +123,13 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     snapshot.mode           = session.GetMode();
     m_commands.AddRequests (snapshot);
 
-    snapshot.machine        = machineInfo.name;
-    snapshot.ioRegisters    = machineInfo.ioRegisters;
-    snapshot.slotCards      = machineInfo.slotCards;
-    snapshot.machineId      = machineInfo.machineId;
-    snapshot.symbolSources  = DescribeSymbolSources (session.GetSymbols());
-    snapshot.heatMapSymbols = m_heatMap.GetHeatMapSymbols (session.GetSymbols());
+    snapshot.machine            = machineInfo.name;
+    snapshot.ioRegisters        = machineInfo.ioRegisters;
+    snapshot.slotCards          = machineInfo.slotCards;
+    snapshot.machineId          = machineInfo.machineId;
+    snapshot.machineDisplayName = machineInfo.displayName;
+    snapshot.symbolSources      = DescribeSymbolSources (session.GetSymbols());
+    snapshot.heatMapSymbols     = m_heatMap.GetHeatMapSymbols (session.GetSymbols());
 
     snapshot.pc        = r.pc;
     snapshot.cycles    = session.GetTarget().GetCycleCount();
@@ -572,13 +573,14 @@ void DebuggerViewState::BuildTrace (DebugSession & session, DebuggerViewSnapshot
 
 
 
-    snapshot.trace.isOn      = data.isOn;
-    snapshot.trace.total     = data.total;
-    snapshot.trace.first     = first;
-    snapshot.trace.entries   = std::move (data.entries);
-    snapshot.trace.markStart = session.GetTraceMarks().start;
-    snapshot.trace.markEnd   = session.GetTraceMarks().end;
-    snapshot.trace.runStart  = session.GetLastRunStart();
+    snapshot.trace.isOn         = data.isOn;
+    snapshot.trace.total        = data.total;
+    snapshot.trace.entryCount   = data.total;
+    snapshot.trace.first        = first;
+    snapshot.trace.entries      = std::move (data.entries);
+    snapshot.trace.markStart    = session.GetTraceMarks().start;
+    snapshot.trace.markEnd      = session.GetTraceMarks().end;
+    snapshot.trace.runStart     = session.GetLastRunStart();
     snapshot.trace.runStartTime = session.GetLastRunStartTime();
 
     if (snapshot.isPaused && (data.isOn || data.total > 0))

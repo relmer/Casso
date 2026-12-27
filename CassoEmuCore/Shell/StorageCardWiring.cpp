@@ -67,6 +67,8 @@ void StorageCardWiring::WireAppleScsiCard (const SlotConfig & slot, AppleScsiCar
 
 
 
+    card.SetThreadOwnership (m_host.GetDiskStore().GetThreadOwnership());
+
     if (slot.firmwareStatus == SlotFirmwareStatus::Present)
     {
         hr = MachineBuilder::ReadRomFileBytes (slot.firmwarePath, firmware);
@@ -241,6 +243,8 @@ void StorageCardWiring::WireProFileCard (const SlotConfig & slot, ProFileCard & 
     vector<Byte>            firmware;
 
 
+
+    card.SetThreadOwnership (m_host.GetDiskStore().GetThreadOwnership());
 
     if (drive == nullptr)
     {
@@ -516,6 +520,8 @@ void StorageCardWiring::WireSiderCard (const SlotConfig & slot, SiderCard & card
     vector<Byte>   firmware;
 
 
+
+    card.SetThreadOwnership (m_host.GetDiskStore().GetThreadOwnership());
 
     if (slot.firmwareStatus == SlotFirmwareStatus::Present)
     {
@@ -952,7 +958,7 @@ void StorageCardWiring::WireDeviceAudio()
         }
 
         audio->SetVolumes (motor, head, door);
-        source->SetFloppy35EventSink (audio.get());
+        source->SetFloppy35EventSink (audio.get(), ObserverSlot::Audio);
         m_services.driveAudioMixer->RegisterSource (audio.get());
         m_services.deviceAudioSources->push_back (std::move (audio));
     }

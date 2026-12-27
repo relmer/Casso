@@ -94,6 +94,7 @@ private:
         uint64_t       imageId    = 0;
         ChangeAction   chosen     = ChangeAction::Ignore;
         string         path;
+        int64_t        lastSeenMs = 0;          // of the change, at the time of the read
         HRESULT        hrRead     = S_OK;
         bool           isReadOnly = false;
         bool           isDenied   = false;

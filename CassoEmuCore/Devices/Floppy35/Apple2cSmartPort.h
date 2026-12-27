@@ -58,7 +58,7 @@ public:
     bool          IsFloppyDriven () override;
 
     // IFloppy35EventSource
-    void  SetFloppy35EventSink (IFloppy35EventSink * sink) override { m_port.SetFloppy35EventSink (sink); }
+    void  SetFloppy35EventSink (IFloppy35EventSink * sink, ObserverSlot slot = ObserverSlot::Panel) override { m_port.SetFloppy35EventSink (sink, slot); }
 
     SmartPortHost  & GetPort () { return m_port; }
 

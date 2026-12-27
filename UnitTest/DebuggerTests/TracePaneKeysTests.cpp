@@ -44,7 +44,8 @@ namespace DebuggerTests
         void  SetDebuggerFollowView   (int)                                      override {}
         void  CloseDebuggerCodeView   (int)                                      override {}
         void  SetDebuggerMemoryWindow (int, std::optional<Word>)                 override {}
-        void  SetDebuggerTraceTop     (std::optional<uint64_t>)                  override {}
+        void  SetDebuggerTraceTop     (std::optional<uint64_t> first)            override { traceTops.push_back (first); }
+        void  SetDebuggerTraceSkip    (const TraceSkip & skip)                   override { skips.push_back (skip); }
         void  GoToDebuggerMemory      (int, const std::string &)                 override {}
         void  ScrollDebuggerCode      (int, int)                                 override {}
         void  OnDebuggerWindowClosed  ()                                         override {}
@@ -81,10 +82,12 @@ namespace DebuggerTests
 
         std::string  GetDebuggerWindowState (const std::string & name) override { return (name == "traceColumns") ? traceColumns : std::string(); }
 
-        FakeHostDialogs           dialogs;
-        std::vector<std::string>  lines;
-        std::string               savedColumns;
-        std::string               traceColumns;
+        FakeHostDialogs                       dialogs;
+        std::vector<std::string>              lines;
+        std::string                           savedColumns;
+        std::string                           traceColumns;
+        std::vector<TraceSkip>                skips;
+        std::vector<std::optional<uint64_t>>  traceTops;
     };
 
 
@@ -179,6 +182,21 @@ namespace DebuggerTests
             return labels;
         }
 
+        //  The keys' line.
+        std::wstring  GetTraceLabelText()
+        {
+            std::wstring  text;
+
+
+
+            for (DxuiLabel * label : GetTraceLabels())
+            {
+                text = (label != nullptr) ? label->GetText() : text;
+            }
+
+            return text;
+        }
+
         DxuiListView *  GetTrace()
         {
             for (size_t i = 0; i < GetChildCount(); i++)
@@ -251,6 +269,7 @@ namespace DebuggerTests
             Assert::IsTrue (TracePane::GetKeyAction ('T',       false, false, false) == Key::ToggleTrace);
             Assert::IsTrue (TracePane::GetKeyAction ('B',       false, false, false) == Key::ToggleBytes);
             Assert::IsTrue (TracePane::GetKeyAction ('C',       false, false, false) == Key::ChooseColumns);
+            Assert::IsTrue (TracePane::GetKeyAction ('K',       false, false, false) == Key::ToggleSkip);
             Assert::IsTrue (TracePane::GetKeyAction ('S',       false, false, false) == Key::Save);
             Assert::IsTrue (TracePane::GetKeyAction ('O',       true,  false, false) == Key::None, L"a chord is left to the window");
             Assert::IsTrue (TracePane::GetKeyAction ('X',       false, false, false) == Key::None);
@@ -461,6 +480,151 @@ namespace DebuggerTests
 
 
 
+        //  A snapshot with a JSR to $FDED in its first row, whose rows skip
+        //  what skip has.
+        static void  TakeCall (TraceKeysWindow & window, const TraceSkip & skip)
+        {
+            auto  snapshot = std::make_shared<DebuggerViewSnapshot>();
+
+
+
+            snapshot->isPaused         = true;
+            snapshot->trace.isOn       = true;
+            snapshot->trace.total      = 2;
+            snapshot->trace.entryCount = 10;
+            snapshot->trace.skip       = skip;
+            snapshot->trace.entries.resize (2);
+
+            snapshot->trace.entries[0].opcode = 0x20;
+            snapshot->trace.entries[0].op1    = 0xED;
+            snapshot->trace.entries[0].op2    = 0xFD;
+            window.TakeSnapshot (snapshot);
+        }
+
+
+        static std::function<void()>  FindItem (TraceKeysWindow & window, DxuiListView * trace, int row, const std::wstring & label)
+        {
+            PaneMenuItems  items;
+
+
+
+            Assert::IsTrue (window.GetTracePane().AddMenuItems (trace, row, items));
+
+            for (const auto & [text, run] : items)
+            {
+                if (text == label)
+                {
+                    return run;
+                }
+            }
+
+            return nullptr;
+        }
+
+
+
+        //  K skips every call, and lists them again once any is skipped. The
+        //  keys' line reads which it does.
+        TEST_METHOD (KKey_SkipsTheCallsAndShowsThem)
+        {
+            CassoTheme       theme    = CassoTheme::MakeSkeuomorphic();
+            TraceKeysHost    host;
+            TraceKeysWindow  window   (theme, host);
+            DxuiListView   * trace    = nullptr;
+            TraceSkip        skip;
+
+
+
+            Open (window, trace);
+            host.traceTops.clear();
+
+            Assert::IsTrue   (window.Press ('K'));
+            Assert::AreEqual ((size_t) 1, host.skips.size());
+            Assert::IsTrue   (host.skips[0].areCallsSkipped);
+            Assert::IsTrue   (host.traceTops == std::vector<std::optional<uint64_t>> { std::nullopt }, L"the newest rows");
+
+            skip.routines.push_back ({ 0xFDED, 0xFDED });
+            TakeCall (window, skip);
+            Assert::AreEqual (KeyHintLine::JoinPairs (TracePane::GetKeyPairs (true)), window.GetTraceLabelText());
+
+            Assert::IsTrue (window.Press ('K'));
+            Assert::IsTrue (host.skips[1].IsEmpty());
+
+            TakeCall (window, TraceSkip());
+            Assert::AreEqual (TracePane::GetKeyHint(), window.GetTraceLabelText());
+        }
+
+
+
+        TEST_METHOD (Save_StartsWithThePanesColumnsAndCalls)
+        {
+            CassoTheme       theme    = CassoTheme::MakeSkeuomorphic();
+            TraceKeysHost    host;
+            TraceKeysWindow  window   (theme, host);
+            DxuiListView   * trace    = nullptr;
+            TraceSkip        skip;
+
+
+
+            Open (window, trace);
+            skip.routines.push_back ({ 0xFDED, 0xFDED });
+            TakeCall (window, skip);
+
+            Assert::IsTrue (window.Press ('B'), L"hides the bytes");
+            Assert::IsTrue (window.Press ('S'));
+
+            Assert::IsFalse (host.lines.empty());
+            Assert::IsTrue  (host.lines.back().starts_with ("HISTORY SAVE "));
+            Assert::IsTrue  (host.lines.back().find (" COLUMNS ") != std::string::npos);
+            Assert::IsTrue  (host.lines.back().find ("BYTES")     == std::string::npos);
+            Assert::IsTrue  (host.lines.back().find (" SKIP $FDED") != std::string::npos);
+        }
+
+
+        TEST_METHOD (RowMenu_SkipsARoutineAndShowsItAgain)
+        {
+            CassoTheme              theme    = CassoTheme::MakeSkeuomorphic();
+            TraceKeysHost           host;
+            TraceKeysWindow         window   (theme, host);
+            DxuiListView          * trace    = nullptr;
+            TraceSkip               skip;
+            std::function<void()>   run;
+
+
+
+            Open     (window, trace);
+            TakeCall (window, TraceSkip());
+
+            Assert::IsTrue (FindItem (window, trace, 1, L"Skip calls to $FDED") == nullptr, L"not a JSR");
+            Assert::IsTrue (FindItem (window, trace, 0, L"Show every call")     == nullptr, L"none is skipped");
+
+            run = FindItem (window, trace, 0, L"Skip calls to $FDED");
+            Assert::IsTrue (run != nullptr);
+            run();
+
+            skip.routines.push_back ({ 0xFDED, 0xFDED });
+            Assert::IsTrue (host.skips.back() == skip);
+
+            TakeCall (window, skip);
+            run = FindItem (window, trace, 0, PaneMenu::MakeChecked (L"Skip calls to $FDED"));
+            Assert::IsTrue (run != nullptr, L"checked");
+            run();
+            Assert::IsTrue (host.skips.back().IsEmpty());
+
+            run = FindItem (window, trace, 1, L"Skip all calls");
+            Assert::IsTrue (run != nullptr);
+            run();
+            Assert::IsTrue (host.skips.back().areCallsSkipped);
+            Assert::AreEqual ((size_t) 1, host.skips.back().routines.size(), L"the list is there when all calls are listed again");
+
+            run = FindItem (window, trace, 1, L"Show every call");
+            Assert::IsTrue (run != nullptr);
+            run();
+            Assert::IsTrue (host.skips.back().IsEmpty());
+        }
+
+
+
         //  A snapshot as Open's, in a command mode.
         static void  SetMode (TraceKeysWindow & window, CommandMode mode)
         {
@@ -618,6 +782,117 @@ namespace DebuggerTests
             pane.ProvideRow (3, cells);
             Assert::AreEqual (std::wstring (L"0302"), cells[1].text);
         }
+
+
+        //  Checking every row of a long trace would freeze the window at each
+        //  key typed in the find box.
+        TEST_METHOD (AFindAsTypedSearchesOnlyTheRowsRead)
+        {
+            constexpr uint64_t                 kTotal = 40'000'000;
+            constexpr uint64_t                 kFirst = 30'000'000;
+            DxuiListView                       list;
+            TracePane                          pane   (&list, [] (std::optional<uint64_t>) {});
+            DebuggerViewSnapshot::TraceState   trace;
+            std::vector<std::pair<int, int>>   expected = { { (int) kFirst, (int) kFirst + 3 }, { (int) kTotal, (int) kTotal + 1 } };
+            int                                index    = 0;
+            int                                count    = 0;
+
+
+
+            pane.Configure();
+
+            trace.total = kTotal;
+            trace.first = kFirst;
+            trace.entries.resize (3);
+            trace.entries[2].instruction = "JSR $FD0C";
+            trace.next.resize (1);
+            trace.next[0].instruction    = "JSR $FD1B";
+            pane.Apply (trace);
+
+            Assert::IsTrue   (list.GetFindRows() == expected, L"the rows read and the ones to run next");
+
+            (void) list.SelectMatchInView (L"JSR", false, true, false, index, count);
+            Assert::AreEqual (2, count, L"one in the rows read and one to run next");
+
+            Assert::IsTrue   (list.SelectMatchInView (L"K", false, true, false, index, count) == DxuiFindResult::NotFound, L"no whole word matches");
+        }
+
+
+        //  Every row changing to the rebuilding text and back is a flash of the
+        //  whole pane, many times a second.
+        TEST_METHOD (RowsStayWhileNewerOnesAreRebuilt)
+        {
+            DxuiListView                          list;
+            TracePane                             pane (&list, [] (std::optional<uint64_t>) {});
+            DebuggerViewSnapshot::TraceState      ready;
+            DebuggerViewSnapshot::TraceState      rebuilding;
+            std::vector<DxuiListView::Cell>       cells;
+
+
+
+            pane.Configure();
+
+            ready.total = 2;
+            ready.entries.resize (2);
+            ready.entries[1].cycles      = 105;
+            ready.entries[1].instruction = "LDA #$05";
+            pane.Apply (ready);
+
+            rebuilding.total = 4;
+            rebuilding.first = 2;
+            rebuilding.entries.resize (2);
+            rebuilding.entries[0].isAvailable  = false;
+            rebuilding.entries[0].isRebuilding = true;
+            rebuilding.entries[1].isAvailable  = false;
+            rebuilding.entries[1].isRebuilding = true;
+            pane.Apply (rebuilding);
+
+            Assert::AreEqual (2, list.GetRowCount());
+            pane.ProvideRow (1, cells);
+            Assert::AreEqual (std::wstring (L"LDA #$05"), cells[4].text);
+
+            rebuilding.entries[0].isAvailable  = true;
+            rebuilding.entries[0].isRebuilding = false;
+            rebuilding.entries[1].isAvailable  = true;
+            rebuilding.entries[1].isRebuilding = false;
+            rebuilding.entries[1].instruction  = "INX";
+            pane.Apply (rebuilding);
+
+            Assert::AreEqual (4, list.GetRowCount(), L"the newer rows, once they are ready");
+            pane.ProvideRow (3, cells);
+            Assert::AreEqual (std::wstring (L"INX"), cells[4].text);
+        }
+
+
+
+        //  In a trace shorter than the last one, as after a machine switch,
+        //  the rows are the new ones.
+        TEST_METHOD (RebuildingRowsAreDrawnWhenThereIsNothingToKeep)
+        {
+            DxuiListView                          list;
+            TracePane                             pane (&list, [] (std::optional<uint64_t>) {});
+            DebuggerViewSnapshot::TraceState      trace;
+            std::vector<DxuiListView::Cell>       cells;
+
+
+
+            pane.Configure();
+
+            trace.total = 3;
+            trace.entries.resize (3);
+            pane.Apply (trace);
+
+            trace.total = 1;
+            trace.entries.resize (1);
+            trace.entries[0].isAvailable  = false;
+            trace.entries[0].isRebuilding = true;
+            pane.Apply (trace);
+
+            Assert::AreEqual (1, list.GetRowCount());
+            pane.ProvideRow (0, cells);
+            Assert::AreEqual (std::wstring (L"Rebuilding from history"), cells[4].text);
+        }
+
 
 
         //  The row about to run, the PC's, has the PC's marker and row color,

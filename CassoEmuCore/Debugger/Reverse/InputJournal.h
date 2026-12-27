@@ -45,6 +45,8 @@ enum class InputKind : uint8_t
     TapeLevel,
     Floppy35Mount,
     Floppy35Eject,
+    SerialLines,
+    PrinterStatus,
 };
 
 

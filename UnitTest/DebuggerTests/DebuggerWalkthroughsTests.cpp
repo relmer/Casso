@@ -1,8 +1,11 @@
 #include "Pch.h"
 
+#include "Debugger/CDebug/CDebugInfo.h"
+#include "Debugger/RoutineProfile.h"
 #include "Ui/Chrome/CassoTheme.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DebuggerWindow.h"
+#include "Ui/Debugger/Panes/BasicPanes.h"
 #include "Ui/Debugger/Panes/HeatMapGrid.h"
 #include "Ui/Debugger/Panes/HeatMapPane.h"
 #include "Ui/Debugger/Panes/HeatMapView.h"
@@ -10,6 +13,7 @@
 #include "Ui/Debugger/Panes/ProfilerPane.h"
 #include "Ui/Debugger/DebuggerWalkthroughs.h"
 #include "Ui/Debugger/IDebuggerWalkthroughPrefs.h"
+#include "Ui/Debugger/WalkthroughSamples.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -49,6 +53,8 @@ namespace DebuggerTests
     {
     public:
         RECT  GetWalkthroughAreaRect (DebuggerArea area) override  { return shown.contains (area) ? RECT { 10, 10, 100, 100 } : RECT {}; }
+        bool  NeedsWalkthroughSample (DebuggerSample) override     { return needsSample; }
+        void  SetWalkthroughSample   (DebuggerSample value) override { sample = value; }
         void  BringWalkthroughArea   (DebuggerArea area) override  { brought.push_back (area); }
         void  RestoreWalkthroughTabs() override                    { restores++; }
         void  RunWalkthroughDemo     (DebuggerDemo demo) override  { demos.push_back (demo); }
@@ -58,12 +64,17 @@ namespace DebuggerTests
 
         std::shared_ptr<const DxuiIconImage>  GetWalkthroughIcon() override { return nullptr; }
 
+        std::wstring  GetWalkthroughMachine() override { return machine; }
+
         std::set<DebuggerArea>     shown;
+        DebuggerSample             sample      = DebuggerSample::None;
+        bool                       needsSample = false;
         std::vector<DebuggerArea>  brought;
         std::vector<DebuggerDemo>  demos;
-        int                        restores = 0;
-        int                        ends     = 0;
-        bool                       canOpen  = true;
+        int                        restores    = 0;
+        int                        ends        = 0;
+        bool                       canOpen     = true;
+        std::wstring               machine     = L"Apple //e";
     };
 
 
@@ -526,7 +537,7 @@ namespace DebuggerTests
                 DebuggerArea::DisassemblyArrows,
                 DebuggerArea::FileMenu,   DebuggerArea::Console,   DebuggerArea::Trace,       DebuggerArea::Registers,
                 DebuggerArea::Breakpoints, DebuggerArea::Watches,  DebuggerArea::Memory,      DebuggerArea::CallStack,
-                DebuggerArea::None,       DebuggerArea::FileMenu,
+                DebuggerArea::None,       DebuggerArea::ProjectMenu,
                 DebuggerArea::HeatMap,    DebuggerArea::HeatMapSection, DebuggerArea::HeatMapBank, DebuggerArea::HeatMapRangeSet,
                 DebuggerArea::HeatMap,    DebuggerArea::HeatMap,   DebuggerArea::HeatMapByte,
                 DebuggerArea::Profiler,   DebuggerArea::DevicePanelsMenu, DebuggerArea::LogsMenu, DebuggerArea::HelpMenu,
@@ -548,7 +559,7 @@ namespace DebuggerTests
         TEST_METHOD (OnlyTheBranchArrowsCardHasAPicture)
         {
             std::span<const DebuggerWalkthroughTopics::Step>  topic = DebuggerWalkthroughTopics::GetTopic (DebuggerTopic::General).steps;
-            std::vector<DxuiWalkthroughStep>                  steps = DebuggerWalkthroughTopics::BuildSteps (DebuggerTopic::General);
+            std::vector<DxuiWalkthroughStep>                  steps = DebuggerWalkthroughTopics::BuildSteps (DebuggerTopic::General, L"Apple //e");
 
 
 
@@ -568,8 +579,8 @@ namespace DebuggerTests
         {
             for (const DebuggerWalkthroughTopics::Step & step : DebuggerWalkthroughTopics::GetTopic (DebuggerTopic::General).steps)
             {
-                bool  isMenu = step.area == DebuggerArea::FileMenu || step.area == DebuggerArea::LogsMenu || step.area == DebuggerArea::DevicePanelsMenu ||
-                               step.area == DebuggerArea::HelpMenu;
+                bool  isMenu = step.area == DebuggerArea::FileMenu || step.area == DebuggerArea::ProjectMenu || step.area == DebuggerArea::LogsMenu ||
+                               step.area == DebuggerArea::DevicePanelsMenu || step.area == DebuggerArea::HelpMenu;
 
                 Assert::AreEqual (isMenu, step.demo == DebuggerDemo::OpenMenu, step.title);
 
@@ -684,7 +695,7 @@ namespace DebuggerTests
 
         TEST_METHOD (TheWelcomeCardOffersTheTourAndNoThanks)
         {
-            DxuiWalkthroughStep  intro = DebuggerWalkthroughTopics::BuildIntro();
+            DxuiWalkthroughStep  intro = DebuggerWalkthroughTopics::BuildIntro (L"Apple //e");
 
 
 
@@ -692,6 +703,27 @@ namespace DebuggerTests
             Assert::AreEqual (std::wstring (L"Take the tour"), intro.nextLabel);
             Assert::AreEqual (std::wstring (L"No thanks"),     intro.closeLabel);
             Assert::IsTrue   (intro.body.find (L"Help > Walkthroughs") != std::wstring::npos);
+        }
+
+
+        TEST_METHOD (TheCardsHaveTheMachinesName)
+        {
+            DxuiWalkthroughStep               intro   = DebuggerWalkthroughTopics::BuildIntro (L"Apple //c Plus");
+            std::vector<DxuiWalkthroughStep>  steps   = DebuggerWalkthroughTopics::BuildSteps (DebuggerTopic::General, L"Apple //c Plus");
+            size_t                            matches = 0;
+
+
+
+            Assert::IsTrue (intro.body.starts_with (L"Stop the Apple //c Plus anywhere"));
+            Assert::IsTrue (DebuggerWalkthroughTopics::BuildIntro (L"").body.starts_with (L"Stop the Apple anywhere"), L"no name yet");
+
+            for (const DxuiWalkthroughStep & step : steps)
+            {
+                Assert::IsTrue (step.body.find (L'{') == std::wstring::npos, step.title.c_str());
+                matches += step.body.find (L"the Apple //c Plus's screen") != std::wstring::npos;
+            }
+
+            Assert::AreEqual ((size_t) 1, matches);
         }
 
 
@@ -757,14 +789,38 @@ namespace DebuggerTests
         using DebuggerWindow::GetMenuBarItems;
         using DebuggerWindow::GetWalkthroughsForTest;
         using DebuggerWindow::GetWalkthroughAreaForTest;
+        using DebuggerWindow::GetWalkthroughMachineForTest;
         using DebuggerWindow::GetHeatMapPane;
         using DebuggerWindow::GetHeatRangesPane;
         using DebuggerWindow::GetMenuBar;
+
+        const DebuggerViewSnapshot  & GetLatestForTest() const { return *m_latest.Get(); }
+
+        using DebuggerWindow::GetPaneContentForTest;
 
         bool            IsPaneShownForTest      (const std::wstring & pane) { return IsPaneShown (pane); }
         ProfilerPane  & GetProfilerPaneForTest  ()                          { return GetProfilerPane(); }
 
         bool  TickDemo (int64_t now) { return TickWalkthroughDemoForTest (now); }
+
+        std::set<std::wstring>  GetFrontPanesForTest() const
+        {
+            std::set<std::wstring>  fronts;
+
+
+
+            for (const std::wstring & pane : DebuggerLayout::GetPaneIds())
+            {
+                const IDxuiControl  * content = GetPaneContentForTest (pane);
+
+                if (content != nullptr && content->IsVisible())
+                {
+                    fronts.insert (pane);
+                }
+            }
+
+            return fronts;
+        }
     };
 
 
@@ -786,6 +842,25 @@ namespace DebuggerTests
     TEST_CLASS (DebuggerWindowWalkthroughsTests)
     {
     public:
+        TEST_METHOD (TheCardsHaveTheSnapshotsMachine)
+        {
+            CassoTheme                             theme;
+            TourHost                               host;
+            TourWindow                             window   (theme, host);
+            std::shared_ptr<DebuggerViewSnapshot>  snapshot = MakeSnapshot (true);
+
+
+
+            snapshot->machine            = "Apple2eEnhanced";
+            snapshot->machineDisplayName = "Apple //e Enhanced";
+
+            window.Relayout();
+            window.TakeSnapshot (snapshot);
+
+            Assert::AreEqual (std::wstring (L"Apple //e Enhanced"), window.GetWalkthroughMachineForTest());
+        }
+
+
         TEST_METHOD (TheHelpMenuListsEveryWalkthrough)
         {
             CassoTheme                                   theme;
@@ -858,6 +933,47 @@ namespace DebuggerTests
             window.TakeSnapshot (MakeSnapshot (true));
 
             Assert::IsFalse (window.GetWalkthroughsForTest().IsOpen(), L"the tour doesn't open twice");
+        }
+
+
+        //  The tour brings background tabs to the front on its way (FR-432).
+        TEST_METHOD (ClosingTheTourPutsTheFrontTabsBack)
+        {
+            CassoTheme              theme;
+            TourHost                host;
+            TourWindow              window (theme, host);
+            std::set<std::wstring>  fronts;
+            bool                    wasMoved = false;
+
+
+
+            for (bool isLater : { false, true })
+            {
+                window.Relayout();
+                window.TakeSnapshot (MakeSnapshot (true));
+                window.GetWalkthroughsForTest().Request (DebuggerTopic::General);
+                fronts = window.GetFrontPanesForTest();
+
+                while (!window.GetWalkthroughsForTest().GetWalkthrough().IsLastStep())
+                {
+                    window.GetWalkthroughsForTest().GetWalkthrough().Next();
+                    wasMoved = wasMoved || window.GetFrontPanesForTest() != fronts;
+                }
+
+                Assert::IsTrue (wasMoved, L"a step brought a background tab to the front");
+
+                if (isLater)
+                {
+                    window.GetWalkthroughsForTest().GetWalkthrough().Later();
+                }
+                else
+                {
+                    window.GetWalkthroughsForTest().GetWalkthrough().Next();
+                }
+
+                Assert::IsFalse (window.GetWalkthroughsForTest().IsOpen());
+                Assert::IsTrue  (window.GetFrontPanesForTest() == fronts, L"the tabs in front before it opened are in front again");
+            }
         }
 
 
@@ -978,7 +1094,7 @@ namespace DebuggerTests
             Assert::IsTrue  (window.TickDemo (1000));
             Assert::IsTrue  (window.TickDemo (1000 + 5000));
             Assert::IsFalse (window.TickDemo (1000 + 5100), L"the zoom has finished");
-            Assert::AreEqual (window.GetHeatMapPane().GetView()->GetCodeZoomPx (0), window.GetHeatMapPane().GetView()->GetCellPx(),
+            Assert::AreEqual (window.GetHeatMapPane().GetView()->GetCodeZoomPx(), window.GetHeatMapPane().GetView()->GetCellPx(),
                               L"the largest zoom with no room for a data byte's bits, about the PC of a cold map");
 
             window.GetWalkthroughsForTest().GetWalkthrough().Close();
@@ -1009,7 +1125,7 @@ namespace DebuggerTests
             Assert::IsTrue   (window.TickDemo (1000 + 5000), L"the tip waits for the byte's last reader and writer");
             Assert::IsTrue   (window.TickDemo (1000 + 5000 + 1000), L"and is shown once the wait is over");
             Assert::IsFalse  (window.TickDemo (1000 + 5000 + 1100));
-            Assert::AreEqual (window.GetHeatMapPane().GetView()->GetCodeZoomPx (0), window.GetHeatMapPane().GetView()->GetCellPx());
+            Assert::AreEqual (window.GetHeatMapPane().GetView()->GetCodeZoomPx(), window.GetHeatMapPane().GetView()->GetCellPx());
         }
 
 
@@ -1079,6 +1195,30 @@ namespace DebuggerTests
             window.GetWalkthroughsForTest().GetWalkthrough().Back();
 
             Assert::IsFalse (window.GetMenuBar()->IsOpen());
+        }
+
+
+        TEST_METHOD (TheFileCardsHighlightTheRowsTheyDescribe)
+        {
+            CassoTheme                                    theme;
+            TourHost                                      host;
+            TourWindow                                    window (theme, host);
+            std::map<DebuggerArea, std::wstring>          rows;
+
+
+
+            window.Relayout();
+            window.TakeSnapshot (MakeSnapshot (true));
+            window.GetWalkthroughsForTest().Start (DebuggerTopic::General);
+
+            for (const DebuggerWalkthroughTopics::Step & step : DebuggerWalkthroughTopics::GetTopic (DebuggerTopic::General).steps)
+            {
+                rows[step.area] = window.GetMenuBar()->GetHighlightLabel();
+                window.GetWalkthroughsForTest().GetWalkthrough().Next();
+            }
+
+            Assert::AreEqual (std::wstring (L"Open symbol or debug file..."), rows[DebuggerArea::FileMenu]);
+            Assert::AreEqual (std::wstring (L"Save project as..."),           rows[DebuggerArea::ProjectMenu]);
         }
 
 
@@ -1178,6 +1318,206 @@ namespace DebuggerTests
 
             Assert::IsTrue  (window.GetProfilerPaneForTest().GetView() == ProfileRows::View::Routines);
             Assert::IsFalse (window.IsPaneShownForTest (DebuggerLayout::kProfiler));
+        }
+
+
+        TEST_METHOD (TheProfilerCardsHaveASampleProfileAndTheMachinesComesBack)
+        {
+            CassoTheme                             theme;
+            TourHost                               host;
+            TourWindow                             window   (theme, host);
+            std::shared_ptr<DebuggerViewSnapshot>  snapshot = MakeSnapshot (true);
+
+
+
+            window.Relayout();
+            window.TakeSnapshot (snapshot);
+            window.GetWalkthroughsForTest().Start (DebuggerTopic::Profiler);
+
+            Assert::IsTrue   (window.GetLatestForTest().isSampleProfile);
+            Assert::IsTrue   (window.GetProfilerPaneForTest().GetNavigator().GetLists().byOpcode.has_value(), L"the pane has it");
+            Assert::IsFalse  (snapshot->profile.has_value(), L"the machine's snapshot is as it was");
+
+            window.TakeSnapshot (MakeSnapshot (true));
+            Assert::IsTrue   (window.GetLatestForTest().isSampleProfile, L"in each new snapshot too");
+
+            window.GetWalkthroughsForTest().GetWalkthrough().Close();
+
+            Assert::IsFalse  (window.GetLatestForTest().isSampleProfile);
+            Assert::IsFalse  (window.GetProfilerPaneForTest().GetNavigator().GetLists().byOpcode.has_value(), L"no sample is left in the pane");
+        }
+
+
+        TEST_METHOD (TheCCardsOpenTheCPanesOverASampleAndCloseThemAfter)
+        {
+            CassoTheme  theme;
+            TourHost    host;
+            TourWindow  window (theme, host);
+
+
+
+            window.Relayout();
+            window.TakeSnapshot (MakeSnapshot (true));
+
+            Assert::IsFalse (window.IsPaneShownForTest (DebuggerLayout::kLocals));
+            Assert::IsFalse (window.IsPaneShownForTest (DebuggerLayout::kSource));
+
+            window.GetWalkthroughsForTest().Start (DebuggerTopic::CDebugging);
+
+            for (const DebuggerWalkthroughTopics::Step & step : DebuggerWalkthroughTopics::GetTopic (DebuggerTopic::CDebugging).steps)
+            {
+                std::wstring          pane    = DebuggerWalkthroughTopics::GetPaneId (step.area);
+                const IDxuiControl  * content = window.GetPaneContentForTest (pane);
+
+                Assert::IsTrue (window.IsPaneShownForTest (pane), step.title);
+                Assert::IsTrue (content != nullptr && content->IsVisible(), step.title);
+
+                window.GetWalkthroughsForTest().GetWalkthrough().Next();
+            }
+
+            window.GetWalkthroughsForTest().GetWalkthrough().Close();
+
+            for (const wchar_t * pane : { DebuggerLayout::kLocals, DebuggerLayout::kSoftStack, DebuggerLayout::kSoftRegisters, DebuggerLayout::kSource })
+            {
+                Assert::IsFalse (window.IsPaneShownForTest (pane), pane);
+            }
+        }
+
+
+        TEST_METHOD (TheBasicCardsOpenTheProgramOverASampleAndCloseItAfter)
+        {
+            CassoTheme  theme;
+            TourHost    host;
+            TourWindow  window (theme, host);
+
+
+
+            window.Relayout();
+            window.TakeSnapshot (MakeSnapshot (true));
+            Assert::IsFalse (window.IsPaneShownForTest (DebuggerLayout::kBasicProgram), L"closed at first");
+
+            window.GetWalkthroughsForTest().Start (DebuggerTopic::BasicProgram);
+
+            Assert::IsTrue  (window.IsPaneShownForTest (DebuggerLayout::kBasicProgram), L"the pane is open");
+            Assert::IsTrue  (BasicWatches::IsStoppedInProgram (window.GetLatestForTest().basic), L"with the sample");
+
+            window.GetWalkthroughsForTest().GetWalkthrough().Close();
+
+
+            Assert::IsFalse (window.IsPaneShownForTest (DebuggerLayout::kBasicProgram), L"closed again");
+            Assert::IsFalse (window.GetLatestForTest().basic.has_value(), L"with no sample left");
+        }
+
+
+        //  Only the first card over the sample has the note, and only while the
+        //  machine has no program for it.
+        TEST_METHOD (ACardNotesTheSampleProgramOnlyWhileOneIsUsed)
+        {
+            static constexpr DebuggerTopic  kTopics[] = { DebuggerTopic::SourceDebugging, DebuggerTopic::CDebugging, DebuggerTopic::BasicProgram };
+            static const std::wstring       s_kNote   = L"\n\n(sample program shown)";
+
+
+
+            for (DebuggerTopic topic : kTopics)
+            {
+                for (bool needsSample : { true, false })
+                {
+                    MockWalkthroughHost   host;
+                    MockWalkthroughPrefs  prefs;
+                    DebuggerWalkthroughs  walkthroughs (host, &prefs);
+                    int                   notes        = 0;
+
+                    host.needsSample = needsSample;
+                    walkthroughs.Start (topic);
+
+                    for (const DxuiWalkthroughStep & step : walkthroughs.GetWalkthrough().GetSteps())
+                    {
+                        notes += step.body.ends_with (s_kNote) ? 1 : 0;
+                    }
+
+                    Assert::AreEqual (needsSample ? 1 : 0, notes);
+                }
+            }
+        }
+
+
+        TEST_METHOD (AProgramOfTheUsersIsNotReplacedByASample)
+        {
+            DebuggerViewSnapshot  snapshot;
+
+
+
+            Assert::IsTrue  (WalkthroughSamples::IsNeeded (snapshot, DebuggerSample::Basic));
+            Assert::IsTrue  (WalkthroughSamples::IsNeeded (snapshot, DebuggerSample::C));
+            Assert::IsTrue  (WalkthroughSamples::IsNeeded (snapshot, DebuggerSample::Assembly));
+            Assert::IsFalse (WalkthroughSamples::IsNeeded (snapshot, DebuggerSample::None));
+
+            snapshot.basic  = WalkthroughSamples::MakeBasic();
+            snapshot.cInfo  = std::make_shared<const CDebugInfo>();
+            snapshot.source = DebuggerViewSnapshot::SourceState();
+            snapshot.cFrames.resize      (1);
+            snapshot.source->files.resize (1);
+
+            Assert::IsFalse (WalkthroughSamples::IsNeeded (snapshot, DebuggerSample::Basic));
+            Assert::IsFalse (WalkthroughSamples::IsNeeded (snapshot, DebuggerSample::C));
+            Assert::IsFalse (WalkthroughSamples::IsNeeded (snapshot, DebuggerSample::Assembly));
+        }
+
+
+        //  The sample adds up as a real profile does: each frame to a frame's
+        //  cycles, each node to its self cycles and its callees', and the
+        //  routines to the whole.
+        TEST_METHOD (TheSampleProfileAddsUp)
+        {
+            ProfileData  profile = WalkthroughSamples::MakeProfile();
+            uint64_t     selves  = 0;
+
+
+
+            for (const ProfileRoutineEntry & routine : profile.routines)
+            {
+                selves += routine.self;
+            }
+
+            Assert::AreEqual (profile.cycles, selves);
+            Assert::AreEqual (profile.cycles, profile.tree.front().total);
+
+            for (size_t i = 0; i < profile.tree.size(); i++)
+            {
+                uint64_t  sum = profile.tree[i].self;
+
+                for (size_t under = i + 1; under < profile.tree.size() && profile.tree[under].depth > profile.tree[i].depth; under++)
+                {
+                    sum += (profile.tree[under].depth == profile.tree[i].depth + 1) ? profile.tree[under].total : 0;
+                }
+
+                Assert::AreEqual (profile.tree[i].total, sum);
+            }
+
+            for (const ProfileFrameEntry & frame : profile.frames)
+            {
+                uint64_t  sum = frame.other;
+
+                for (const auto & share : frame.shares)
+                {
+                    Assert::IsTrue (share.first < profile.routines.size());
+                    sum += share.second;
+                }
+
+                Assert::IsTrue (sum <= RoutineProfile::kCyclesPerFrame && sum + 32 >= RoutineProfile::kCyclesPerFrame);
+            }
+        }
+
+
+        TEST_METHOD (TheBasicSampleIsStoppedAtOneOfItsLines)
+        {
+            DebuggerViewSnapshot::BasicState  basic = WalkthroughSamples::MakeBasic();
+
+
+
+            Assert::IsTrue   (basic.hasProgram);
+            Assert::AreEqual ((size_t) 16, basic.lines.size());
+            Assert::IsTrue   (std::ranges::any_of (basic.lines, [&basic] (const BasicLine & line) { return line.number == basic.line; }));
         }
 
 

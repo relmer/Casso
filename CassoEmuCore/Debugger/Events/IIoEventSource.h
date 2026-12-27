@@ -11,22 +11,14 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  IoLogKind, IoLogEntries
+//  IoLogEntries
 //
-//  The video log or the sound log, and a listing of one: its entries, oldest
-//  first, and how far back they go. isComplete is set when they are every
+//  A listing of the video log or the sound log: its entries, oldest first, and
+//  how far back they go. isComplete is set when they are every
 //  entry since the log was cleared, or since it began; isTimeLimited when
 //  older history was not searched because the rebuild took too long.
 //
 ////////////////////////////////////////////////////////////////////////////////
-
-enum class IoLogKind
-{
-    Video,
-    Sound,
-    Serial,
-    Network,
-};
 
 struct IoLogEntries
 {

@@ -173,8 +173,8 @@ public:
     class RecordingSource : public IBlockDeviceEventSource, public IFloppy35EventSource
     {
     public:
-        void SetBlockDeviceEventSink (IBlockDeviceEventSink * sink) override { blockSink = sink; }
-        void SetFloppy35EventSink    (IFloppy35EventSink    * sink) override { floppySink = sink; }
+        void SetBlockDeviceEventSink (IBlockDeviceEventSink * sink, ObserverSlot) override { blockSink = sink; }
+        void SetFloppy35EventSink    (IFloppy35EventSink    * sink, ObserverSlot) override { floppySink = sink; }
 
         IBlockDeviceEventSink  * blockSink  = nullptr;
         IFloppy35EventSink     * floppySink = nullptr;

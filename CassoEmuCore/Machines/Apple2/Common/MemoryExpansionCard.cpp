@@ -6,6 +6,9 @@
 #include "Core/Prng.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Core/TextEncoding.h"
+#include "Debugger/DiagnosticsSnapshot.h"
+#include "Debugger/IDiagnosticsProvider.h"
 
 
 
@@ -519,4 +522,51 @@ uint32_t MemoryExpansionCard::GetAddress() const
 bool MemoryExpansionCard::HasHighNibble() const
 {
     return GetMemoryKB() > s_kLargest20BitKB;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MemoryExpansionCard::AddDiagnostics
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryExpansionCard::AddDiagnostics (DiagnosticsGroup & group) const
+{
+    static constexpr int  kAddressDigits = 6;
+    using                 Row            = IDiagnosticsProvider;
+    uint32_t              address        = GetAddress();
+
+
+
+    group.rows.push_back (Row::MakeTextRow ("Memory",          TextEncoding::WideToNarrow (GetSizeText (GetMemoryKB()))));
+    group.rows.push_back (Row::MakeHexRow  ("Address",         address, kAddressDigits));
+    group.rows.push_back (Row::MakeHexRow  ("Byte at address", address < m_ram.size() ? m_ram[address] : s_kNoMemory, IDiagnosticsProvider::kByteDigits));
+    group.rows.push_back (Row::MakeFlagRow ("Registers",       m_isEnabled));
+
+    if (m_form == Form::SlotCard)
+    {
+        group.rows.push_back (Row::MakeFlagRow ("Expansion ROM", m_isExpansionSelected));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MemoryExpansionCard::AddRegisterDescriptions
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryExpansionCard::AddRegisterDescriptions (std::vector<DiagnosticsIoRegister> & registers, const std::string & owner) const
+{
+    registers.push_back ({ static_cast<Word> (m_ioStart + kAddressLow),    owner + ": address, low byte" });
+    registers.push_back ({ static_cast<Word> (m_ioStart + kAddressMiddle), owner + ": address, middle byte" });
+    registers.push_back ({ static_cast<Word> (m_ioStart + kAddressHigh),   owner + ": address, high byte" });
+    registers.push_back ({ static_cast<Word> (m_ioStart + kData),          owner + ": the byte at the address; an access adds 1 to the address" });
 }

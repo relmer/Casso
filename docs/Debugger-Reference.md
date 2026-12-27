@@ -48,6 +48,7 @@ do is documented here, with links there for the syntax.
    [Disk II](#disk-ii), [the Mockingboard](#the-mockingboard),
    [video and sound logs](#video-and-sound-logs),
    [serial and network logs](#serial-and-network-logs),
+   [drive, DOS, memory, interrupt and device logs](#drive-dos-memory-interrupt-and-device-logs),
    [the input log](#the-input-log), [the cassette deck](#the-cassette-deck)
 9. [Applesoft](#applesoft): [BASIC breakpoints and steps](#basic-breakpoints-and-steps),
    [loading and saving programs](#loading-and-saving-programs),
@@ -1867,9 +1868,12 @@ The **View > Device panels** submenu lists the machine's devices: the Disk II
 controller, the hard disk cards, the 3.5-inch drives, the //e MMU and its
 memory map, the language card on a ][ or ][+, the video switches, the
 keyboard, the game port on a ][ or ][+, the mouse, the Sirius Joyport while
-attached, the No-Slot Clock, the speaker, the Mockingboard, the printer card,
-the Super Serial Card, the //c's two serial ports, the Uthernet II, the
-cassette deck, and the CPU timing. Each opens as a pane
+attached, the No-Slot Clock, the ThunderClock, the speaker, the Mockingboard,
+the printer card, the Super Serial Card, the //c's two serial ports, the
+Uthernet II, the cassette deck, the //c's memory expansion card, the //c Plus's
+accelerator, the drive controllers, and the CPU timing. Drive controllers has
+the registers of each IWM, MIG and 5380 SCSI chip, and the bus state of each
+ProFile and Sider. Each opens as a pane
 with its registers and state, and the disk head position, the memory map, or
 level meters where the device has them. `PANEL LIST`, `PANEL name` (or
 `PANEL OPEN name` or `PANEL name OPEN`) and `PANEL CLOSE name` (or
@@ -1878,7 +1882,8 @@ level meters where the device has them. `PANEL LIST`, `PANEL name` (or
 it.
 
 The logs are in the **View > Logs** submenu: Disk II log, Input log, Video
-log, Sound log, Serial log and Network log.
+log, Sound log, Serial log, Network log, and the
+[drive, DOS, memory, interrupt and device logs](#drive-dos-memory-interrupt-and-device-logs).
 
 Each log filters its rows from its columns' headings, as File Explorer does.
 A chevron at the right of a heading opens the column's filter. A column of a
@@ -1999,11 +2004,36 @@ line with which bit of which byte it is, and for a socket its state and the
 bytes it has sent and received.
 
 The list has a row for each byte a port sent or received, or each send and
-receive of a socket, with the bytes as text and in hex. Reads of the 6551's
+receive of a socket, with the bytes as text and in hex. The network log also
+has a row for each register the program writes, each command to open, listen,
+connect or close, each change of a socket's state, and each DHCP message, with
+its type and address. Reads of the 6551's
 status register don't make an entry. Both logs are rebuilt from history, as the
 video and sound logs are, so they follow a rewind or a seek.
 What a step back does to the network's connections is in
 [the network in history](#the-network-in-history).
+
+### Drive, DOS, memory, interrupt and device logs
+
+Each of these opens from **View > Logs**, and all but the DOS and interrupt
+logs from their devices' panels too. A row has the time, the cycle, the
+address of the access or call, the slot, the source and what happened. They
+follow a rewind or a seek as the other logs do, and go back as far as history.
+
+- The **drive log** has the hard disks and 3.5-inch drives: reads and writes by
+  block or by track, side and sector, seeks, steps, ejects, the motor, and
+  errors.
+- The **DOS log** has ProDOS's MLI calls and DOS 3.3's file manager and RWTS
+  calls: the call, its file, block or track and sector, and, if it fails, a row
+  with the error and what it means. DOS 3.3 is found only at its 48K addresses.
+- The **memory log** has each change of the memory map: 80STORE, RAMRD, RAMWRT,
+  INTCXROM, ALTZP, SLOTC3ROM, the auxiliary display pages, the language card,
+  and the //c's ROM bank.
+- The **interrupt log** has each interrupt request a device makes and ends, and
+  each IRQ and NMI the CPU takes, with the address it interrupted.
+- The **device log** has the bytes a program prints, the //c mouse's movement
+  and interrupt switches, the cassette output and input, and the times read
+  from a No-Slot Clock or ThunderClock.
 
 ### The input log
 
@@ -2498,7 +2528,9 @@ the second, and `CYCLES PART` reports the cycles in between.
 
 With `HISTORY ON`, every instruction the machine runs is saved, up to the
 newest 1,000,000: the cycle count, the registers before it, and the memory access it
-made, with symbols. `HISTORY OFF` stops recording without clearing the trace.
+made, with symbols. `HISTORY OFF` turns that off without clearing the trace. The
+Wayback Machine has its instructions with the trace on or off, and `HISTORY`
+lists them.
 
 While history recording is on, the trace starts where history starts,
 `HISTORY ON` or not, and the window's Trace switch is unavailable: the window
@@ -2539,6 +2571,10 @@ a `BRK` with `[BRK]`, and an `RTI` with `[RTI]`, in `HISTORY`, in a saved
 trace, and in the trace pane's access column. `HISTORY FIND [IRQ]` finds the
 handler's entry, and `HISTORY FIND IRQ` also finds a symbol with IRQ in it.
 
+The interrupt has a separate entry ahead of its handler's, for the seven
+cycles it takes. Its instruction is `IRQ` or `NMI`, it has no bytes, and its
+address is the one the handler returns to.
+
 `HISTORY SAVE` can choose its entries by an event or a count instead of a
 cycle span.
 
@@ -2574,8 +2610,15 @@ HISTORY SAVE run.txt COUNT 5000 CYCLES FROM0
 HISTORY SAVE run.txt LAST CYCLES OFF
 ```
 
-`COLUMNS list` chooses the columns and their order. The list has commas and
-no spaces, and each column goes in it at most once:
+The options follow the file name in any order, except that `IF` comes last. Put
+quotation marks around a file name with spaces:
+
+```text
+HISTORY SAVE "my run.txt" SKIP CALLS LAST
+```
+
+`COLUMNS list` chooses the columns and their order. The list has commas, and
+each column goes in it at most once:
 
 | Column | Text |
 |---|---|
@@ -2600,6 +2643,18 @@ HISTORY SAVE run.txt COLUMNS INSTR,FLAGS COLLAPSE
 straight after itself, the run is written once, followed by a line such as
 `; the 3 instructions above ran 120 more times`.
 
+`SKIP CALLS` skips the instructions of every routine called with a
+`JSR`. The `JSR` is saved, and the next line is where the routine returned.
+`SKIP list` skips only the routines in the list, which has commas. Each is a
+name, an address, or a range: `$F800.$FFFF` or `$F800:$FFFF` is every routine
+that starts at an address from `$F800` to `$FFFF`. What a listed routine calls
+is skipped too, and so is an interrupt taken inside a skipped routine:
+
+```text
+HISTORY SAVE run.txt LAST SKIP CALLS
+HISTORY SAVE run.txt SKIP COUT, $FDED, $F800.$FFFF
+```
+
 `IF condition` saves only the instructions for which the condition is true,
 evaluated as a breakpoint's condition is, against the registers before the
 instruction ran. Memory is not available there, since the trace stores only
@@ -2613,16 +2668,23 @@ HISTORY SAVE run.txt COUNT 5000 IF X == 0
 
 While the machine is paused, File > "Save trace..." and the Trace pane's `S`
 open a dialog with the same choices: the file, which entries to save, the
-cycle column, the columns, collapsing loops, and a filter. The columns start
-as the default ones, and "Choose..." opens the same list the Trace pane's
-columns are chosen from. The file starts as a new name
-with the date and time, in the folder of the last trace saved or in
-Documents; Browse picks another. The entries of the last run or step are
-chosen at first. Before replacing a file that exists, OK prompts first. It then runs the
-matching `HISTORY SAVE` in the console. A filter that can't be read is
-reported when its box loses focus. On a row of the Trace pane, "Trace start
-here" and "Trace end here" set the marks `MARKS` saves between, and the
-marked rows are tinted and labeled Start and End.
+cycle column, the columns, skipping calls, collapsing loops, and a filter. The
+columns and the calls to skip start as the Trace pane's, and "Choose..." opens
+the same list the pane's columns are chosen from. Use the Browse button to change the
+default trace filename. The dialog opens set to save what ran since the machine
+last stopped. OK runs the matching `HISTORY SAVE` in the console.
+
+You can mark a section of the trace log to save by right-clicking and choosing
+"Trace start here" and "Trace end here". The dialog then opens set to save that
+section.
+
+The Trace pane can skip calls too. `K`, or "Skip all calls" on a row's menu,
+skips every routine called with a `JSR`, and `K` again lists them. On a
+`JSR`, "Skip calls to" skips only that routine, and "Show every call"
+lists them all again. While calls are skipped, the pane lists the entries in
+memory, up to a million, and a find searches only its rows. A machine at top
+speed can run faster than the pane filters its entries, and then the pane lists
+only the newest few thousand.
 
 `C` in the Trace pane, or "Choose columns..." on its headings' menu, opens a
 list of every column. Check the ones to display, and use Move up and Move down

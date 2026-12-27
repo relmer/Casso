@@ -158,6 +158,7 @@ public:
     void    SetDebugTraceView    (std::optional<uint64_t> first) override            { m_viewModel.SetTraceView (first); }
     void    StartDebugTraceFind  (const TraceFindRequest & request) override;
     void    CancelDebugTraceFind () override;
+    void    SetDebugTraceSkip    (const TraceSkip & skip) override;
     void    SetDebugEventLog     (DebugLogKind kind, const DebugLogRequest & request) override { m_eventLogs.ApplyRequest (kind, request); }
     void    GoToDebugMemory      (int window, const std::string & text) override;
     void    SelectDebugCode      (int view, Word address) override                   { m_viewModel.SelectCode (view, address); }
@@ -197,6 +198,7 @@ public:
     void                CloseDebuggerCodeView       (int view) override;
     void                SetDebuggerMemoryWindow     (int id, std::optional<Word> address) override;
     void                SetDebuggerTraceTop         (std::optional<uint64_t> first) override;
+    void                SetDebuggerTraceSkip        (const TraceSkip & skip) override;
     void                StartDebuggerTraceFind      (const TraceFindRequest & request) override;
     void                CancelDebuggerTraceFind     () override;
     void                SendDebuggerEventLogRequest (DebugLogKind kind, const DebugLogRequest & request) override;

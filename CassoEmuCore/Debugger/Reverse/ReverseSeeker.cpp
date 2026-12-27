@@ -503,6 +503,7 @@ HRESULT ReverseSeeker::CutAfter (
 {
     HRESULT       hr         = S_OK;
     bool          isAnyMoved = false;
+    bool          isReplug   = false;
     KeyframeInfo  info       = m_keyframes.GetArena().GetInfo (good);
 
 
@@ -516,7 +517,7 @@ HRESULT ReverseSeeker::CutAfter (
     hr = m_keyframes.DropAfterPosition (info.position);
     CHR (hr);
 
-    m_machine.GetHostInput().ResyncConnections (info.journalIndex);
+    isReplug = m_machine.GetHostInput().ResyncConnections (info.journalIndex);
     m_machine.GetHostInput().GetJournal().Truncate (info.journalIndex);
 
     m_machine.GetDiskStore().SetFlushHold (false);
@@ -528,9 +529,9 @@ HRESULT ReverseSeeker::CutAfter (
     //  and not after the guest's next write.
     m_machine.GetDiskStore().GetFlusher().SaveAllUnlessHeld();
 
-    //  The drives changed outside the inputs, so history takes a boundary
-    //  keyframe.
-    if (isAnyMoved)
+    //  The drives or the connectors changed outside the inputs, so history
+    //  takes a boundary keyframe.
+    if (isAnyMoved || isReplug)
     {
         m_machine.GetDiskStore().NotifyMediaChanged();
     }
@@ -591,7 +592,7 @@ HRESULT ReverseSeeker::OnMachineChanged()
     //  cut and the machine isn't live.
     if (isCut)
     {
-        m_machine.GetHostInput().ResyncConnections (m_replayer.GetJournalCursor());
+        (void) m_machine.GetHostInput().ResyncConnections (m_replayer.GetJournalCursor());
         m_machine.GetHostInput().GetJournal().Truncate (m_replayer.GetJournalCursor());
 
         //  A media change found while a disk is saved here isn't a second cut.
@@ -713,7 +714,9 @@ Error:
 //  edit made live is stored first, so going back and then forward again
 //  comes back to the edited machine. A keyframe is taken at the end, unless
 //  the newest one is there: Go live loads it, and a replay up to live is
-//  checked against it. From here the history recorder is
+//  checked against it. The hard disks and 3.5-inch disks are saved after it,
+//  since the save takes a 3.5-inch disk's written tracks out of the drive's
+//  state, and a replay doesn't. From here the history recorder is
 //  called at every instruction start, which is how a machine run from the
 //  past without a seek is noticed.
 //
@@ -743,13 +746,24 @@ HRESULT ReverseSeeker::LeaveLive()
 
     if (m_span.IsLive())
     {
-        m_machine.GetStorage().FlushBeforeHistory();
         count = m_keyframes.GetArena().GetCount();
     }
 
     if (count > 0 && m_keyframes.GetArena().GetInfo (count - 1).cycle < m_machine.GetCpu()->GetHistoryCycles())
     {
         hr = m_capturer.CaptureNow();
+        CHR (hr);
+    }
+
+    if (m_span.IsLive())
+    {
+        m_machine.GetStorage().FlushBeforeHistory();
+    }
+
+    //  A disk saved to a new file is a media change.
+    if (m_span.IsLive() && m_span.TakeEdit())
+    {
+        hr = OnMachineChanged();
         CHR (hr);
     }
 

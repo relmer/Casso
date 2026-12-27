@@ -36,10 +36,9 @@ enum class FlushMoment
     //  replaces the disks. A disk that is only in memory is saved here too.
     ReplacingAll,
 
-    //  As ReplacingAll, with the disks in a state that is already saved. A
-    //  disk that is only in memory has no copy written, no question and no
-    //  notice. Any other disk's failure is a notice, since the machine that a
-    //  question is about is replaced before the answer.
+    //  As ReplacingAll, with the disks in a state too. A disk's failure is a
+    //  notice and not a question, since the machine that a question is about is
+    //  replaced before the answer.
     ReplacingInState,
 
     //  The save before a mount over the bay. Only a first recovery copy is

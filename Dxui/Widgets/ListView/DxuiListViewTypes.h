@@ -275,6 +275,11 @@ struct DxuiListViewTypes
     // columns, and read it from here rather than building every row.
     using RowNameSource = std::function<std::wstring (int row)>;
 
+    //  The ranges of rows a find searches, each a first row and the row past
+    //  its last, in order: the rows a virtual list has text for, when the
+    //  others are blank.
+    using FindRowSource = std::function<std::vector<std::pair<int, int>> ()>;
+
     //  Explorer's eight views. Details is the table of columns; the others
     //  lay the rows out as items with the first cell's icon and text, and
     //  Tiles and Content add the next cells on the lines below. Selection,

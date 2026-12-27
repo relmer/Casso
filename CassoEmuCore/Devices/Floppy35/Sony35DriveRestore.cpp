@@ -357,11 +357,9 @@ Error:
 
 HRESULT Sony35Drive::SaveBesideFile (IDiskFileIo & fileIo, std::string & outNewPath)
 {
-    HRESULT       hr        = S_OK;
-    HRESULT       hrRemove  = S_OK;
-    bool          hasDisk   = HasDisk();
-    bool          isWriting = false;
-    std::string   path;
+    HRESULT       hr      = S_OK;
+    bool          hasDisk = HasDisk();
+    std::string   path    = GetImagePath();
     std::wstring  error;
 
 
@@ -370,23 +368,10 @@ HRESULT Sony35Drive::SaveBesideFile (IDiskFileIo & fileIo, std::string & outNewP
 
     CBREx (hasDisk, HRESULT_FROM_WIN32 (ERROR_NOT_READY));
 
-    hr = PreservedCopy::FindPathBeside (fileIo, GetImagePath(), m_disk->IsWoz() ? ".woz" : ".po", path);
+    hr = PreservedCopy::WriteBeside (fileIo, path, m_disk->IsWoz() ? ".woz" : ".po", m_copyFolder, [&] (const std::string & newPath) { return SaveToFile (fileIo, newPath, error); }, outNewPath);
     CHR (hr);
-
-    isWriting = true;
-
-    hr = SaveToFile (fileIo, path, error);
-    CHR (hr);
-
-    outNewPath = path;
 
 Error:
-    if (FAILED (hr) && isWriting)
-    {
-        hrRemove = fileIo.Remove (path);
-        IGNORE_RETURN_VALUE (hrRemove, S_OK);
-    }
-
     return hr;
 }
 

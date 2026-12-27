@@ -140,7 +140,8 @@ public:
     //  the file changed on the host since it was attached or last flushed.
     HRESULT  Flush   () override;
 
-    void     SetFlushHold (std::shared_ptr<const bool> isHeld) override { m_isFlushHeld = std::move (isHeld); }
+    void     SetFlushHold  (std::shared_ptr<const bool> isHeld) override { m_isFlushHeld = std::move (isHeld); }
+    void     SetCopyFolder (const std::string & folder)         override { m_copyFolder  = folder; }
 
     bool                       IsAttached        () const { return m_source != nullptr; }
 
@@ -396,6 +397,7 @@ private:
 
     bool                              m_hasFlushFailed = false;
     std::shared_ptr<const bool>       m_isFlushHeld;
+    std::string                       m_copyFolder;
 
     //  The history positions the media in the drive entered and left it at.
     uint64_t                          m_attachedAt     = 0;

@@ -35,10 +35,12 @@ public:
     //  Where a frame's bar is, as an index in the frames, or none.
     std::optional<size_t>  FindFrameAt (POINT point) const;
 
-    //  The cycles across the timeline: by default from the newest frame's
-    //  end back RoutineProfile::kFrameCount frames, or further to the first
-    //  frame, so a few frames sit at the right as the newest of a run do;
-    //  zoomed, the range passed to SetView. A cycle can be before the first.
+    //  The cycles across the timeline. By default, a period of history fills
+    //  it from the first frame to the last. A profile counted as the machine
+    //  runs is from the newest frame's end back RoutineProfile::kFrameCount
+    //  frames, or further to the first frame, so its first few frames are at
+    //  the right. Zoomed, it is the range passed to SetView. A cycle can be
+    //  before the first.
     using Range = std::pair<int64_t, int64_t>;
 
     Range    GetView     () const { return m_view.value_or (GetDefaultView()); }
@@ -83,6 +85,7 @@ private:
 
     std::vector<ProfileFrameEntry>    m_frames;
     std::vector<ProfileRoutineEntry>  m_routines;
+    bool                              m_isPeriod  = false;        // built from a period of history
     DxuiDpiScaler                     m_scaler;
     uint32_t                          m_otherArgb = 0xFF808080;   // the theme's divider color, as last painted
     std::optional<int>                m_pointerX;

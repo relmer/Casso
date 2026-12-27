@@ -31,6 +31,14 @@ void TracePane::Configure()
     m_list->SetRowProvider   (0, [this] (int row, std::vector<DxuiListView::Cell> & out) { ProvideRow (row, out); });
     m_list->EnableStickyTail (true);
 
+    //  The trace can have millions of rows, and only the ones read last have
+    //  text for the list's find.
+    m_list->SetFindRowSource ([this]
+    {
+        return std::vector<std::pair<int, int>> { { (int) m_first, (int) std::min (m_first + m_entries.size(), m_total) },
+                                                  { (int) m_total, (int) (m_total + m_next.size()) } };
+    });
+
     //  Home, End, the arrows and the page keys move through the entries; Home
     //  goes to the oldest.
     m_list->SetKeyboardColumnNav (true);
@@ -203,14 +211,25 @@ void TracePane::SetLayout (TraceLayout layout)
 //
 //  TracePane::Apply
 //
+//  While the machine runs, a read of entries history is rebuilding is
+//  skipped if the rows on screen all have text. Drawing it would replace
+//  every row with the rebuilding text for a frame or two and then draw them
+//  again, many times a second.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void TracePane::Apply (const DebuggerViewSnapshot::TraceState & trace)
 {
-    static constexpr uint64_t  kMaxRows = INT_MAX - 64;
-    uint64_t                   total    = std::min (trace.total, kMaxRows);
+    static constexpr uint64_t  kMaxRows     = INT_MAX - 64;
+    uint64_t                   total        = std::min (trace.total, kMaxRows);
+    bool                       isRebuilding = trace.next.empty() && total >= m_total && HasRebuildingEntry (trace.entries);
 
 
+
+    if (isRebuilding && AreVisibleRowsReady())
+    {
+        return;
+    }
 
     m_first     = trace.first;
     m_total     = total;
@@ -223,6 +242,83 @@ void TracePane::Apply (const DebuggerViewSnapshot::TraceState & trace)
     //  has a fixed count while its entries move, and the list redraws its
     //  rows only when the count is set.
     m_list->SetVirtualRowCount ((int) (m_total + m_next.size()));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TracePane::HasRebuildingEntry
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool TracePane::HasRebuildingEntry (const std::vector<TraceRecord> & entries)
+{
+    return std::ranges::any_of (entries, [] (const TraceRecord & record) { return record.isRebuilding; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TracePane::AreVisibleRowsReady
+//
+//  True when the last read has every row on screen and none of its entries is
+//  being rebuilt.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool TracePane::AreVisibleRowsReady() const
+{
+    uint64_t  top     = (uint64_t) std::max (m_list->GetTopRow(), 0);
+    uint64_t  visible = (uint64_t) std::max (m_list->GetVisibleRowCapacity(), 1);
+    uint64_t  end     = std::min (top + visible, m_total);
+
+
+
+    return !m_entries.empty() && m_next.empty() && top >= m_first && end <= m_first + m_entries.size() && !HasRebuildingEntry (m_entries);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TracePane::GetRowRecord
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const TraceRecord * TracePane::GetRowRecord (int row) const
+{
+    uint64_t  index = (uint64_t) row;
+
+
+
+    return (row >= 0 && index < m_total && index >= m_first && index - m_first < m_entries.size()) ? &m_entries[(size_t) (index - m_first)] : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TracePane::GoToNewest
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TracePane::GoToNewest()
+{
+    m_list->SetSelectedRow (-1);
+    m_list->SetTopRow      (INT_MAX);
+
+    m_requested = kFollowEnd;
+    m_move (std::nullopt);
 }
 
 
@@ -570,8 +666,9 @@ void TracePane::AddMarkColor (const TraceRecord & record, DxuiListView::Cell & c
 //
 //  Single keys, so the pane steps and runs with no chord: Space, O and R step
 //  into, over and out, Enter runs, T turns tracing off and on, B shows and
-//  hides the bytes, C chooses the columns, and S saves the trace. A key with
-//  Ctrl or Alt is left to the window.
+//  hides the bytes, C chooses the columns, K skips the calls or stops
+//  skipping, and S saves the trace. A key with Ctrl or Alt is left to the
+//  window.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -591,6 +688,7 @@ TracePane::KeyAction TracePane::GetKeyAction (WPARAM vk, bool ctrl, bool alt, bo
     case 'T':       return KeyAction::ToggleTrace;
     case 'B':       return KeyAction::ToggleBytes;
     case 'C':       return KeyAction::ChooseColumns;
+    case 'K':       return KeyAction::ToggleSkip;
     case 'S':       return KeyAction::Save;
     default:        return KeyAction::None;
     }
@@ -609,8 +707,12 @@ TracePane::KeyAction TracePane::GetKeyAction (WPARAM vk, bool ctrl, bool alt, bo
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<KeyHintLine::Pair> TracePane::GetKeyPairs()
+std::vector<KeyHintLine::Pair> TracePane::GetKeyPairs (bool isSkipping)
 {
+    const wchar_t  * skip = isSkipping ? L"show calls" : L"skip calls";
+
+
+
     return { { L"Space",  L"step into",    (int) KeyAction::StepInto      },
              { L"O",      L"step over",    (int) KeyAction::StepOver      },
              { L"R",      L"step out",     (int) KeyAction::StepOut       },
@@ -618,6 +720,7 @@ std::vector<KeyHintLine::Pair> TracePane::GetKeyPairs()
              { L"T",      L"trace on/off", (int) KeyAction::ToggleTrace   },
              { L"B",      L"bytes",        (int) KeyAction::ToggleBytes   },
              { L"C",      L"columns",      (int) KeyAction::ChooseColumns },
+             { L"K",      skip,            (int) KeyAction::ToggleSkip    },
              { L"S",      L"save",         (int) KeyAction::Save          } };
 }
 

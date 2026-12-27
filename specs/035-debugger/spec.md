@@ -4517,19 +4517,25 @@ either again.
 - **FR-450**: A hard disk or 3.5-inch disk that is only in memory, since its
   file changed or didn't open, MUST be saved to a new file beside it before it
   leaves its drive: on eject, when another disk replaces it, when a state is
-  loaded, and on a machine switch, a rebuild or exit that saves no automatic
-  state with the disk. When the user picks the changed file, the disk MUST be
-  saved first if the guest wrote to it since it was on a file. When the disk
-  can't be saved, it MUST stay in the drive, with an error.
+  loaded, and on a machine switch, a rebuild or exit. An automatic state with
+  the disk MUST NOT replace that file, and MUST be saved after it, so it has the
+  new file. When the user picks the changed file, the disk MUST be saved first
+  if the guest wrote to it since it was on a file. When the disk can't be saved,
+  it MUST stay in the drive, with an error. (Changed 2026-12-26: an exit or
+  switch that saved an automatic state wrote no file.)
+- **FR-450a**: When a disk of any kind needs a new file and none can be written
+  in its folder, the new file MUST go to the `Saved Disks` folder in Casso's
+  data folder, and the message about it MUST have that folder. This doesn't
+  apply to a file the user picked.
 - **FR-451**: Picking the changed file of a hard disk restarts the machine, and
   MUST NOT read the file of any other disk again. A reset, a restart and a power
   cycle MUST NOT replace a 5.25-inch disk whose prompt is on screen. No disk or
   state MUST replace a 5.25-inch disk whose writes couldn't be saved.
 - **FR-452**: When a disk can't be saved to its file or a new one, a machine
   switch or a rebuild MUST NOT go ahead unless an automatic state with the disk
-  was saved, and a notice MUST have the disk's file name. At exit without a
-  saved state, the user MUST be offered a file dialog for each such disk, again
-  after a picked file fails, until it is saved or the dialog is canceled.
+  was saved, and a notice MUST have the disk's file name. At exit, with a saved
+  state or without, the user MUST be offered a file dialog for each such disk,
+  again after a picked file fails, until it is saved or the dialog is canceled.
 - **FR-453**: When a write to a hard disk's or 3.5-inch disk's file fails and
   the file hasn't changed, the write MUST be tried again a second later. A
   second failure MUST have one notice, with no other until a write to the disk

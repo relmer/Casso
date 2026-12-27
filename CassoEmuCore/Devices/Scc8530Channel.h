@@ -51,7 +51,8 @@ class IScc8530ChannelOwner
 public:
     virtual       ~IScc8530ChannelOwner() = default;
 
-    virtual void  OnInterruptsChanged() = 0;
+    virtual void         OnInterruptsChanged () = 0;
+    virtual IrqSourceId  GetIrqSource        () const = 0;
 };
 
 
@@ -175,9 +176,11 @@ public:
     void    SetHostInputGate           (const HostInputGate * gate) override { m_inputGate = gate; }
     bool    ApplyInput                 (const InputRecord & record) override;
     void    RequeueReceivedBytes       (std::span<const Byte> bytes) override { m_rxQueue.Push (bytes.data(), bytes.size()); }
+    bool    UseCurrentAttachment       () override;
     void    SetCommEventSink           (ICommEventSink * sink) override;
     Byte    GetCommPort                () const override { return m_commPort; }
 
+    IrqSourceId                   GetIrqSource           () const override { return m_owner.GetIrqSource(); }
     const IDiagnosticsProvider *  GetDiagnosticsProvider () const override { return m_diagnosticsId.empty() ? nullptr : this; }
 
     // IDiagnosticsProvider
@@ -258,7 +261,9 @@ private:
     void     PopReceivedByte         ();
     void     ResetErrors             ();
     void     ResetExternal           ();
-    void     ApplyPendingModemInputs ();
+    void     ApplyPendingModemInputs (uint32_t cycles);
+    void     ApplyModemBits          (Byte bits);
+    Byte     GetPendingModemBits     () const;
     void     LatchExternal           ();
     Byte     GetModemBits            () const;
     void     NotifyModemControl      ();
@@ -296,14 +301,15 @@ private:
     bool                                  m_isRxArmed   = false; // the next byte causes a first-character interrupt
     bool                                  m_isFirstRx   = false; // that interrupt is pending
 
-    bool          m_cts              = true;
-    bool          m_dcd              = true;
-    atomic<bool>  m_pendingCts       = true;
-    atomic<bool>  m_pendingDcd       = true;
-    atomic<bool>  m_modemInputDirty  = false;
-    bool          m_externalPending  = false;
-    bool          m_isLatched        = false;
-    Byte          m_latchedBits      = 0;
+    bool                 m_cts              = true;
+    bool                 m_dcd              = true;
+    atomic<bool>         m_pendingCts       = true;
+    atomic<bool>         m_pendingDcd       = true;
+    atomic<bool>         m_modemInputDirty  = false;
+    std::optional<Byte>  m_replayedLines;                    // journaled lines, for the next tick
+    bool                 m_externalPending  = false;
+    bool                 m_isLatched        = false;
+    Byte                 m_latchedBits      = 0;
 
     bool  m_notifiedDtr   = false;
     bool  m_notifiedRts   = false;
@@ -311,6 +317,7 @@ private:
 
     IAciaEndpoint        * m_endpoint      = nullptr;
     bool                   m_isOutputMuted = false;
+    bool                   m_hasLoopback   = false;   // at this point in history
     InputJournal         * m_inputJournal  = nullptr;
     uint16_t               m_portIndex     = 0;
     const HostInputGate  * m_inputGate     = nullptr;

@@ -37,7 +37,7 @@ TraceRowText::TraceRowText (const Microcode * instructionSet, std::shared_ptr<co
 //
 //  The operand has the symbol for the address it accesses, as the
 //  disassembly's does. Without an instruction set the instruction is left
-//  as it is.
+//  as it is. An interrupt's entry has the kind in place of an instruction.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -51,6 +51,14 @@ void TraceRowText::Describe (TraceRecord & record)
 
     if (!record.isAvailable)
     {
+        return;
+    }
+
+    if (record.dispatch != TraceInterrupt::None)
+    {
+        record.instruction      = (record.dispatch == TraceInterrupt::Irq) ? "IRQ" : "NMI";
+        record.plainInstruction = record.instruction;
+        record.symbol           = GetName (record.pc);
         return;
     }
 

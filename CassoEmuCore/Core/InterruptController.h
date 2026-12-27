@@ -1,9 +1,11 @@
 #pragma once
 
 #include "Pch.h"
+#include "Debugger/IoEventLog.h"
 #include "IInterruptController.h"
 #include "IMachineState.h"
 
+class ICommEventSink;
 class ICpu;
 
 
@@ -69,13 +71,31 @@ public:
 
     uint32_t                        GetAssertedSources () const { return m_aggregate; }
 
+    // The debugger's interrupt log: each request a source makes and ends goes
+    // to `sink`, or nowhere when it is null, with what DescribeSource set
+    // for the source: its device, its slot, and its number, a serial port's
+    // or a Mockingboard chip's.
+    void                            SetCommEventSink (ICommEventSink * sink) { m_commSink = sink; }
+    void                            DescribeSource   (IrqSourceId source, IrqDevice device, Byte slot, Byte number);
+
     static constexpr uint32_t       kStateTag     = IMachineState::MakeTag ('I', 'R', 'Q', ' ');
     static constexpr uint16_t       kStateVersion = 1;
 
 private:
+    struct SourceLabel
+    {
+        IrqDevice  device = IrqDevice::Unknown;
+        Byte       slot   = 0;
+        Byte       number = 0;
+    };
+
     void                            UpdateLine ();
+    void                            SetSources (uint32_t aggregate);
 
     ICpu      *                     m_cpu        = nullptr;
     uint32_t                        m_aggregate  = 0;
     IrqSourceId                     m_nextSource = 0;
+
+    ICommEventSink                        * m_commSink = nullptr;
+    std::array<SourceLabel, kMaxSources>    m_labels   = {};
 };

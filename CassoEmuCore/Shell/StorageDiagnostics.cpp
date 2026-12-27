@@ -9,7 +9,13 @@
 #include "Devices/BlockDevice/ScsiHardDisk.h"
 #include "Devices/BlockDevice/SiderCard.h"
 #include "Devices/BlockDevice/XebecS1410.h"
+#include "Devices/Floppy35/Apple2cPlusDiskPort.h"
+#include "Devices/Floppy35/Apple2cSmartPort.h"
+#include "Devices/Floppy35/Apple35ControllerCard.h"
+#include "Devices/Floppy35/LironCard.h"
 #include "Devices/Floppy35/Sony35Drive.h"
+#include "Machines/Apple2/Apple2cPlus/MigChip.h"
+#include "Machines/Apple2/Common/MemoryExpansionCard.h"
 #include "Shell/MachineRefs.h"
 
 
@@ -24,12 +30,70 @@
 
 bool StorageDiagnostics::HasDevices() const
 {
-    if (m_kind == Kind::Floppies35)
+    switch (m_kind)
     {
-        return !m_refs.floppy35Drives.empty();
+        case Kind::HardDisks:
+            return !m_refs.siderCards.empty() || !m_refs.proFileCards.empty() || !m_refs.scsiCards.empty();
+
+        case Kind::Floppies35:
+            return !m_refs.floppy35Drives.empty();
+
+        case Kind::Controllers:
+            return !m_refs.lironCards.empty() || !m_refs.apple35Cards.empty() || !m_refs.scsiCards.empty() ||
+                   !m_refs.siderCards.empty() || !m_refs.proFileCards.empty() ||
+                   m_refs.apple2cSmartPort != nullptr || m_refs.apple2cPlusDiskPort != nullptr;
+
+        case Kind::MemoryExpansion:
+            return !m_refs.memoryExpansions.empty();
     }
 
-    return !m_refs.siderCards.empty() || !m_refs.proFileCards.empty() || !m_refs.scsiCards.empty();
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StorageDiagnostics::GetDiagnosticsId
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string StorageDiagnostics::GetDiagnosticsId() const
+{
+    switch (m_kind)
+    {
+        case Kind::HardDisks:        return "hard-disks";
+        case Kind::Floppies35:       return "floppy35";
+        case Kind::Controllers:      return "drive-controllers";
+        case Kind::MemoryExpansion:  return "memory-expansion";
+    }
+
+    return std::string();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StorageDiagnostics::GetDiagnosticsTitle
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string StorageDiagnostics::GetDiagnosticsTitle() const
+{
+    switch (m_kind)
+    {
+        case Kind::HardDisks:        return "Hard disks";
+        case Kind::Floppies35:       return "3.5-inch drives";
+        case Kind::Controllers:      return "Drive controllers";
+        case Kind::MemoryExpansion:  return "Memory expansion";
+    }
+
+    return std::string();
 }
 
 
@@ -44,13 +108,35 @@ bool StorageDiagnostics::HasDevices() const
 
 void StorageDiagnostics::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
 {
-    if (m_kind == Kind::HardDisks)
+    switch (m_kind)
     {
-        AddHardDisks (snapshot);
+        case Kind::HardDisks:        AddHardDisks       (snapshot);  break;
+        case Kind::Floppies35:       AddFloppies35      (snapshot);  break;
+        case Kind::Controllers:      AddControllers     (snapshot);  break;
+        case Kind::MemoryExpansion:  AddMemoryExpansion (snapshot);  break;
     }
-    else
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StorageDiagnostics::AddIoRegisters
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void StorageDiagnostics::AddIoRegisters (std::vector<DiagnosticsIoRegister> & registers) const
+{
+    if (m_kind != Kind::MemoryExpansion)
     {
-        AddFloppies35 (snapshot);
+        return;
+    }
+
+    for (const MemoryExpansionCard * card : m_refs.memoryExpansions)
+    {
+        card->AddRegisterDescriptions (registers, std::format ("{}, slot {}", GetDiagnosticsTitle(), card->GetSlot()));
     }
 }
 
@@ -162,6 +248,102 @@ void StorageDiagnostics::AddFloppies35 (DiagnosticsSnapshot & snapshot) const
         group.rows.push_back (MakeTextRow ("Track",           std::format ("{}", drive.GetTrack())));
         group.rows.push_back (MakeTextRow ("Side",            std::format ("{}", drive.GetSide())));
 
+        snapshot.groups.push_back (std::move (group));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StorageDiagnostics::AddControllers
+//
+//  The IWM of each 3.5-inch card and of a //c's disk port, the //c Plus's MIG,
+//  each SCSI card's 5380, each ProFile, and each Sider card and its drives'
+//  controllers.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void StorageDiagnostics::AddControllers (DiagnosticsSnapshot & snapshot) const
+{
+    auto  addGroup = [&snapshot] (const std::string & name, const auto & chip)
+    {
+        DiagnosticsGroup  group { name, {} };
+
+        chip.AddDiagnostics (group);
+        snapshot.groups.push_back (std::move (group));
+    };
+
+
+
+    if (m_refs.apple2cSmartPort != nullptr)
+    {
+        addGroup ("IWM", m_refs.apple2cSmartPort->GetIwm());
+    }
+
+    if (m_refs.apple2cPlusDiskPort != nullptr)
+    {
+        addGroup ("IWM", m_refs.apple2cPlusDiskPort->GetIwm());
+    }
+
+    if (m_refs.migChip != nullptr)
+    {
+        addGroup ("MIG", *m_refs.migChip);
+    }
+
+    for (LironCard * card : m_refs.lironCards)
+    {
+        addGroup (std::format ("IWM, slot {}", card->GetSlot()), card->GetIwm());
+    }
+
+    for (Apple35ControllerCard * card : m_refs.apple35Cards)
+    {
+        addGroup (std::format ("SWIM, slot {}", card->GetSlot()), card->GetCardMemory().GetIwm());
+    }
+
+    for (AppleScsiCard * card : m_refs.scsiCards)
+    {
+        addGroup (std::format ("5380, slot {}", card->GetSlot()), card->GetNcr5380());
+    }
+
+    for (ProFileCard * card : m_refs.proFileCards)
+    {
+        addGroup (std::format ("ProFile, slot {}", card->GetSlot()), card->GetDrive());
+    }
+
+    for (SiderCard * card : m_refs.siderCards)
+    {
+        addGroup (std::format ("Sider, slot {}", card->GetSlot()), *card);
+
+        for (size_t port = 0; port < SiderCard::kPortCount; port++)
+        {
+            if (card->HasDrive (port))
+            {
+                addGroup (std::format ("Sider drive {}, slot {}", port + 1, card->GetSlot()), card->GetDrive (port));
+            }
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StorageDiagnostics::AddMemoryExpansion
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void StorageDiagnostics::AddMemoryExpansion (DiagnosticsSnapshot & snapshot) const
+{
+    for (const MemoryExpansionCard * card : m_refs.memoryExpansions)
+    {
+        DiagnosticsGroup  group { std::format ("Slot {}", card->GetSlot()), {} };
+
+        card->AddDiagnostics (group);
         snapshot.groups.push_back (std::move (group));
     }
 }

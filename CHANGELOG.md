@@ -62,8 +62,6 @@ Entries before versioning was introduced use dates only.
 
 #### Casso
 
-- Decline a `LOADSTATE` from the debugger console or a debugger client while
-  the machine is rewound.
 - Press a dialog button's letter to choose it, without Alt, in a dialog with
   no text box.
 
@@ -109,6 +107,9 @@ Entries before versioning was introduced use dates only.
 - Finish the sector a program is writing before an eject, an insert, or exit.
 - Save every disk before installing an update. When a disk can't be saved,
   the update isn't installed.
+- Save the machine and its disks when Windows signs out or shuts down.
+- Don't replace a saved state that can't be loaded.
+- Offer to delete a saved state that is damaged.
 - Report why a disk was saved to a new file when Casso closes.
 - Block edits to the disk inspector's second image while it is in a drive.
 - Set "Load at real speed" when a change to the file moves the disk to a new

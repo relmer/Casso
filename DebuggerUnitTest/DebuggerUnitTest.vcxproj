@@ -320,6 +320,7 @@
     <ClCompile Include="..\UnitTest\DebuggerTests\TraceWritesTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\TraceWindowTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\TraceHandlersTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\TraceRowMapTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\WatchHandlersTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\ConfigHandlersTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\ProgramCheckTests.cpp" />

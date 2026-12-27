@@ -117,8 +117,8 @@ public:
         {
             m_nmiPending = false;
 
-            m_fetchObservers.ObserveInterrupt (PC, SP);
-            m_trace.MarkInterrupt (CpuTrace::kIntrNmi);
+            m_fetchObservers.ObserveInterrupt (PC, SP, true);
+            ObserveInterrupt (CpuTrace::kIntrNmi);
             DispatchVector (nmiVector, false);
 
             m_lastCycles    = 7;
@@ -128,8 +128,8 @@ public:
 
         if (!isIrqMasked && IsIrqPollDue())
         {
-            m_fetchObservers.ObserveInterrupt (PC, SP);
-            m_trace.MarkInterrupt (CpuTrace::kIntrIrq);
+            m_fetchObservers.ObserveInterrupt (PC, SP, false);
+            ObserveInterrupt (CpuTrace::kIntrIrq);
             DispatchVector (irqVector, false);
 
             m_lastCycles    = 7;

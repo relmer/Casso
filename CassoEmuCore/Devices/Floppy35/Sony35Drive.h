@@ -67,7 +67,7 @@ public:
     ~Sony35Drive() override;
 
     // IFloppy35EventSource
-    void  SetFloppy35EventSink (IFloppy35EventSink * sink) override { m_sink = sink; }
+    void  SetFloppy35EventSink (IFloppy35EventSink * sink, ObserverSlot slot = ObserverSlot::Panel) override { m_sinks.Set (slot, sink); }
 
     HRESULT  Insert (IDiskFileIo & fileIo, const std::string & path, const WriteProtectInfo & hostProtect, std::wstring & outError);
 
@@ -81,7 +81,8 @@ public:
     //  called.
     HRESULT  Flush  () override;
 
-    void     SetFlushHold (std::shared_ptr<const bool> isHeld) override { m_isFlushHeld = std::move (isHeld); }
+    void     SetFlushHold  (std::shared_ptr<const bool> isHeld) override { m_isFlushHeld = std::move (isHeld); }
+    void     SetCopyFolder (const std::string & folder)         override { m_copyFolder  = folder; }
 
     //  Called with the disk's path, its new file, why it was moved, and
     //  whether the disk stays in the drive.
@@ -206,7 +207,7 @@ private:
     //  A state saved before the section began with the four control lines,
     //  each 0 or 1, so its first four bytes never match the tag.
     static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('S', 'O', 'N', 'Y');
-    static constexpr uint16_t  kStateVersion = 2;
+    static constexpr uint16_t  kStateVersion = 3;
 
     //  The number of an empty drive. A state that isn't a keyframe has
     //  kNoMediaId in place of a number.
@@ -257,7 +258,7 @@ private:
 
     int                                         m_driveIndex = 0;
     std::unique_ptr<ISony35Disk>                m_disk;
-    IFloppy35EventSink                        * m_sink       = nullptr;
+    ObserverSlots<IFloppy35EventSink> m_sinks;
     int                                         m_sides      = kSides;
     bool                                        m_ca0        = false;
     bool                                        m_ca1        = false;
@@ -277,7 +278,7 @@ private:
     uint64_t                                    m_offLeftNs   = 0;
     size_t                                      m_position   = 0;
     uint64_t                                    m_unreadNs   = 0;     // time the disk turned with no cell read or written
-    bool                                        m_isWriting  = false;   // not in the state: the next cell sets it
+    bool                                        m_isWriting  = false;
     uint32_t                                    m_markShift  = 0;
     Byte                                        m_markByte   = 0;
     int                                         m_markLeft   = 0;     // bytes after a mark, to its sector byte
@@ -286,6 +287,7 @@ private:
     std::set<int>                               m_dirty;
     PositionSource                              m_getPosition;
     std::shared_ptr<const bool>                 m_isFlushHeld;
+    std::string                                 m_copyFolder;
     Sony35DiskHistory                           m_history;
     bool                                        m_hasFailed    = false;    // the last flush, with the file the same
     bool                                        m_isReplayCopy = false;    // the drive of a replay on a second machine

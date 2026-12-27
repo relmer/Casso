@@ -15,9 +15,9 @@
 //  The serial log's or the network log's data view: a row for each byte a
 //  serial port sent or received, or each send and receive of a socket, with
 //  the port or socket, the direction, the length, and the bytes as text and
-//  in hex. The settings, line and state rows are in the graph alone. Which
-//  of the graph's lanes are shown is kept here, with the columns, in the
-//  pane's options.
+//  in hex. The network log also lists each register write, command, state
+//  and DHCP message; the serial log's settings and lines are in its graph
+//  alone. The pane's options have the columns and the graph's visible lanes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -55,6 +55,9 @@ public:
     static std::wstring  FormatText (std::span<const Byte> bytes);
 
     static bool  IsDataRow (const IoEvent & event);
+
+    //  What a row's Direction or Event column has.
+    static const wchar_t *  GetEventName (const IoEvent & event);
 
 protected:
     ColumnSpecs              GetColumnSpecs () const override;

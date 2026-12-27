@@ -100,6 +100,45 @@ void ProfileTimelineNavigator::Reset()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ProfileTimelineNavigator::ShowSample
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProfileTimelineNavigator::ShowSample (const std::optional<ProfileData> & byOpcode, const std::optional<ProfileData> & byAddress)
+{
+    Clear();
+    Take ({ byOpcode, byAddress }, ProfileZoom::Target::Whole);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileTimelineNavigator::Clear
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProfileTimelineNavigator::Clear()
+{
+    Reset();
+
+    m_built.clear();
+    m_wholeRange.reset();
+    m_flameZoomDue.reset();
+    m_isSelectionDue = false;
+
+    SetTimeline ({}, std::nullopt);
+    SetLists    ({}, std::nullopt);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ProfileTimelineNavigator::OnFlameZoom
 //
 //  A zoom in the flame graph is a new state.

@@ -5,6 +5,7 @@
 #include "Shell/Components/ShellRenderer.h"
 #include "Shell/Components/ShellInput.h"
 #include "Shell/Components/ShellControllers.h"
+#include "Shell/Components/ShellPrinter.h"
 
 #include "Shell/EmulatorShell.h"
 #include "Shell/ShellDebugger.h"
@@ -237,6 +238,7 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     bool                          isOtherMachine = false;
     bool                          isOtherCards   = false;
     bool                          isSwitched     = false;
+    bool                          isFinished     = false;
     MachineConfig                 config;
     std::optional<uint64_t>       position;
     std::string                   savedCards;
@@ -270,7 +272,7 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     if (!isOtherMachine)
     {
         currentCards = MachineCards::Write (m_machine.GetConfig());
-        isOtherCards = !MachineCards::AreSame (savedCards, currentCards, !contents.hasImages);
+        isOtherCards = savedCards != currentCards;
     }
 
     // These are the loads that build a machine.
@@ -291,7 +293,7 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     if (isOtherMachine)
     {
         currentCards = settingsCards;
-        isOtherCards = !MachineCards::AreSame (savedCards, currentCards, !contents.hasImages);
+        isOtherCards = savedCards != currentCards;
     }
 
     if (isOtherCards)
@@ -316,9 +318,13 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
 
     //  The hard disks and 3.5-inch disks are saved as they are at live, since a
     //  file can have a later write than this point in history. A machine that
-    //  can't be moved to live declines the load.
+    //  can't be moved to live declines the load. A sector being written at live
+    //  is finished first.
     hr = m_debugger->GetHistory().MoveToLive (position);
     CHRF (hr, outError = MachineStateFile::MakeError ("history not replayed", s_kpszLiveNotReached));
+
+    isFinished = m_machine.FinishDiskWrites();
+    IGNORE_RETURN_VALUE (isFinished, true);
 
     hr = MachineStateFile::SaveImagesFirst (m_machine, outError);
 
@@ -508,6 +514,31 @@ void EmulatorShell::StopCpuThreadAndSaveState()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SaveAtSessionEnd
+//
+//  No dialog opens, since Windows ends the process soon after. A disk that
+//  can't be saved to its file goes to a new one beside it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::SaveAtSessionEnd()
+{
+    if (!m_isSavedAtSessionEnd)
+    {
+        m_isSavedAtSessionEnd = true;
+        m_clientClose         = UnsavedDisksChoice::Copy;
+
+        m_printer->StopAndSavePendingStrip();
+        StopCpuThreadAndSaveState();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  IsAutoStateEnabled
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -543,16 +574,25 @@ bool EmulatorShell::SaveAutoState (bool isExiting)
     std::error_code        ec;
     bool                   hasState   = std::filesystem::exists (path, ec);
     bool                   isApproved = m_isAutoStateReplaceApproved.load();
-    AutoStateSave          action     = AutoStatePolicy::GetSaveAction (IsAutoStateEnabled(),
-                                                                        m_isCommandLineMediaSession,
-                                                                        hasState,
-                                                                        m_savedStateChoice.load());
+    AutoStateSave          action     = AutoStateSave::Skip;
     std::vector<Byte>      thumbnail;
     MachineStateError      error;
     bool                   isSaved    = false;
 
 
 
+    BAIL_OUT_IF (!IsAutoStateEnabled(), S_OK);
+
+    //  A state that didn't load isn't replaced. While its file can't be moved,
+    //  no state is saved, and the caller saves the disks to files instead.
+    if (hasState && m_isAutoStateUnresumed)
+    {
+        hasState = SetAutoStateAside() == path;
+        CBRFEx (!hasState, HRESULT_FROM_WIN32 (ERROR_SHARING_VIOLATION),
+                error = MachineStateFile::MakeError ("the earlier state is in use", "The earlier state couldn't be loaded, and its file couldn't be moved, so it wasn't replaced."));
+    }
+
+    action = AutoStatePolicy::GetSaveAction (IsAutoStateEnabled(), m_isCommandLineMediaSession, hasState, m_savedStateChoice.load());
     BAIL_OUT_IF (action == AutoStateSave::Skip, S_OK);
     BAIL_OUT_IF (action == AutoStateSave::PromptFirst && !isApproved, S_OK);
 
@@ -591,11 +631,12 @@ Error:
 //
 //  SaveAtExit
 //
-//  The disks are flushed before the state is saved, so it has the disk's new
-//  file when a changed file sends the disk to one. The machine is quiet: the
-//  CPU thread has stopped. A state has the writes of a disk that couldn't be
-//  flushed, so the user picks a file for that disk only when no state is saved.
-//  File work that was in progress ends first, so an insert is in the state.
+//  The disks are saved before the state, so it has the new file of a disk that
+//  another program changed the file of, or that was only in memory. The user
+//  picks a file for a disk that can't be saved, though the state has it too,
+//  because a state can be deleted or fail to load. The machine is quiet: the CPU
+//  thread has stopped. File work that was in progress ends first, so an insert
+//  is in the state.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -603,7 +644,6 @@ void EmulatorShell::SaveAtExit()
 {
     HRESULT                                    hr      = S_OK;
     std::vector<MachineStorage::UnsavedImage>  unsaved;
-    bool                                       isSaved = false;
     std::vector<UnsavedDiskReport>             disks;
     std::vector<UnsavedDiskReport>             copies;
 
@@ -618,6 +658,7 @@ void EmulatorShell::SaveAtExit()
         FinishDiskWork (kExitIoTimeoutMs);
         m_disks->SaveForClientClose (*m_clientClose, disks);
         (void) SaveAutoState (true);
+        m_disks->SaveLostDisksAtExit (false);
         return;
     }
 
@@ -638,22 +679,19 @@ void EmulatorShell::SaveAtExit()
         }
     }
 
-    m_disks->FlushImagesAtExit (m_isLiveLostAtExit ? ImageFlush::Whole : ImageFlush::File, unsaved);
+    hr = m_machine.GetDiskStore().GetFlusher().FlushAllForShutdown();
+    IGNORE_RETURN_VALUE (hr, S_OK);
 
-    isSaved = SaveAutoState (true);
+    m_areDisksSavedAtExit = true;
 
-    if (isSaved)
-    {
-        m_disks->ReportUnsavedAtExit (unsaved);
-    }
-    else
-    {
-        m_disks->FlushImagesAtExit (ImageFlush::Whole, unsaved);
+    m_disks->FlushImagesAtExit (ImageFlush::Whole, unsaved);
 
-        //  Each disk that wasn't saved is reported by now, and Casso closes.
-        hr = m_disks->SaveUnsavedImagesAtExit (unsaved);
-        IGNORE_RETURN_VALUE (hr, S_OK);
-    }
+    //  Each disk that wasn't saved is reported by now, and Casso closes.
+    hr = m_disks->SaveUnsavedImagesAtExit (unsaved);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    (void) SaveAutoState (true);
+    m_disks->SaveLostDisksAtExit (true);
 }
 
 
@@ -669,6 +707,8 @@ void EmulatorShell::SaveAtExit()
 //  history can't be replayed up to live, the disks that are older than their
 //  files go to new files, ahead of the state, so it has the new files.
 //
+//  A disk that is only in memory goes to a new file ahead of the state too.
+//
 //  An insert in progress ends first. The switch mounts the files that are in
 //  the drives after this.
 //
@@ -679,6 +719,7 @@ HRESULT EmulatorShell::SaveBeforeSwitch (bool isRebuild)
     HRESULT                  hr           = S_OK;
     HRESULT                  hrImages     = S_OK;
     HRESULT                  hrLive       = S_OK;
+    bool                     isStateDue   = !isRebuild && IsAutoStateEnabled();
     bool                     isStateSaved = false;
     bool                     isFinished   = false;
     std::string              unsaved;
@@ -693,12 +734,6 @@ HRESULT EmulatorShell::SaveBeforeSwitch (bool isRebuild)
     if (FAILED (hrLive))
     {
         m_debugger->GetHistory().StopRecording();
-
-        //  A disk that isn't saved here is reported by the flushes below.
-        hr       = m_machine.GetDiskStore().GetFlusher().FlushAllForReplace (unsaved);
-        hrImages = m_disks->FlushImages (false, unsaved);
-        IGNORE_RETURN_VALUE (hr, S_OK);
-        IGNORE_RETURN_VALUE (hrImages, S_OK);
     }
     else
     {
@@ -706,9 +741,19 @@ HRESULT EmulatorShell::SaveBeforeSwitch (bool isRebuild)
         IGNORE_RETURN_VALUE (isFinished, true);
     }
 
+    if (isStateDue || FAILED (hrLive))
+    {
+        //  A disk that can't be saved is in the state. With no state saved, the
+        //  flush below declines the switch.
+        hr       = m_machine.GetDiskStore().GetFlusher().FlushAllForReplace (unsaved, isStateDue);
+        hrImages = m_disks->FlushImages (isStateDue, unsaved);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+        IGNORE_RETURN_VALUE (hrImages, S_OK);
+    }
+
     isStateSaved = !isRebuild && SaveAutoState();
 
-    return SaveDisksBeforeSwitch (isStateSaved);
+    return SaveDisksBeforeSwitch (isStateSaved, isStateSaved && isStateDue);
 }
 
 
@@ -724,9 +769,12 @@ HRESULT EmulatorShell::SaveBeforeSwitch (bool isRebuild)
 //  flushed, so the switch goes ahead. A disk with a recovery copy counts as
 //  saved.
 //
+//  With areDisksFlushed, the disks were flushed ahead of the state. Another
+//  flush would report a disk that can't be saved twice.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT EmulatorShell::SaveDisksBeforeSwitch (bool isStateSaved)
+HRESULT EmulatorShell::SaveDisksBeforeSwitch (bool isStateSaved, bool areDisksFlushed)
 {
     HRESULT      hr       = S_OK;
     HRESULT      hrImages = S_OK;
@@ -739,8 +787,11 @@ HRESULT EmulatorShell::SaveDisksBeforeSwitch (bool isStateSaved)
 
     m_debugger->GetHistory().StopRecording();
 
-    hr       = m_machine.GetDiskStore().GetFlusher().FlushAllForReplace (m_unsavedAtSwitch, isStateSaved);
-    hrImages = m_disks->FlushImages (isStateSaved, unsaved);
+    if (!areDisksFlushed)
+    {
+        hr       = m_machine.GetDiskStore().GetFlusher().FlushAllForReplace (m_unsavedAtSwitch, isStateSaved);
+        hrImages = m_disks->FlushImages (isStateSaved, unsaved);
+    }
 
     if (SUCCEEDED (hr))
     {
@@ -1118,9 +1169,10 @@ Error:
 //  The thread that owns the machine, with history not recording: at startup
 //  before the CPU thread starts, and late in a machine switch, after the
 //  machine is built and power cycled and before history starts. When the
-//  state does not resume, the cold-booted machine runs on, the file is not
-//  modified, and a notice with the reason appears. A state saved before
-//  states stored the machine's cards is deleted instead, with no notice.
+//  state does not resume, the cold-booted machine runs on, the file is moved
+//  aside so no exit replaces it, and a notice with the reason appears. For a
+//  damaged file, a prompt offers to delete it. A state in a format older than
+//  the oldest that loads is deleted, with no notice.
 //
 //  A state saved with other cards rebuilds the machine with them first, and
 //  settings don't change. When they can't be built, the machine runs on
@@ -1145,8 +1197,11 @@ void EmulatorShell::ResumeAutoState (bool isStartup)
     std::string                   settingsCards;
     std::string                   problem;
     ResumeCards                   cards         = ResumeCards::Settings;
+    std::wstring                  machine;
 
 
+
+    m_isAutoStateUnresumed = false;
 
     shouldLoad = isStartup
                  ? AutoStatePolicy::ShouldResumeAtStartup (isEnabled, m_isCommandLineMediaSession, hasState)
@@ -1196,17 +1251,132 @@ Error:
     {
         std::filesystem::remove (path, ec);
     }
-    else if (FAILED (hr))
+    else if (FAILED (hr) || cards == ResumeCards::Fresh)
     {
-        m_chrome->PostNotice (AutoStatePolicy::FormatResumeFailure (std::wstring (m_machine.GetConfig().name.begin(), m_machine.GetConfig().name.end()),
-                                                                    error.label));
-    }
-    else if (cards == ResumeCards::Fresh)
-    {
-        m_chrome->PostNotice (AutoStatePolicy::FormatFreshStart (TextEncoding::NarrowToWide (m_machine.GetConfig().name), problem));
+        path    = SetAutoStateAside();
+        machine = TextEncoding::NarrowToWide (m_machine.GetConfig().name);
+
+        if (SUCCEEDED (hr))
+        {
+            m_chrome->PostNotice (AutoStatePolicy::FormatFreshStart (machine, problem, path.filename().wstring()));
+        }
+        else if (AutoStatePolicy::IsDamaged (error.label))
+        {
+            ReportDamagedState (path);
+        }
+        else
+        {
+            m_chrome->PostNotice (AutoStatePolicy::FormatResumeFailure (machine, error.label, path.filename().wstring()));
+        }
     }
 
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetAutoStateAside
+//
+//  The thread that owns the machine, or the UI thread in the prompt before an
+//  exit. A file that another program has open can't be moved, and SaveAutoState
+//  calls this again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::filesystem::path EmulatorShell::SetAutoStateAside()
+{
+    std::filesystem::path  path = GetAutoStatePath();
+    std::filesystem::path  kept = AutoStatePolicy::GetKeptStatePath (path.parent_path(),
+                                                                     m_machine.GetCurrentMachineName(),
+                                                                     GetLocalFileTime (path),
+                                                                     [] (const std::filesystem::path & each)
+                                                                     {
+                                                                         std::error_code  ec;
+
+                                                                         return std::filesystem::exists (each, ec);
+                                                                     });
+    std::error_code        ec;
+
+
+
+    std::filesystem::rename (path, kept, ec);
+
+    m_isAutoStateUnresumed = static_cast<bool> (ec);
+
+    return ec ? path : kept;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReportDamagedState
+//
+//  --saved-state means that a script started Casso, and a dialog would block
+//  it. No prompt opens for a file that couldn't be moved, since a later save
+//  can put a good state there before the answer.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::ReportDamagedState (const std::filesystem::path & path)
+{
+    bool                                    isMoved = path != GetAutoStatePath();
+    bool                                    canAsk  = isMoved && m_hwnd != nullptr && !m_isUnattended && m_savedStateChoice == SavedStateChoice::Ask;
+    std::unique_ptr<std::filesystem::path>  asked   = std::make_unique<std::filesystem::path> (path);
+
+
+
+    if (canAsk && PostMessageW (m_hwnd, (UINT) AppMessage::ShellDamagedStateAsk, 0, reinterpret_cast<LPARAM> (asked.get())))
+    {
+        (void) asked.release();
+    }
+    else
+    {
+        m_chrome->PostNotice (AutoStatePolicy::FormatResumeFailure (TextEncoding::NarrowToWide (m_machine.GetConfig().name), "damaged state file", path.filename().wstring()));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AskAboutDamagedState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::AskAboutDamagedState (const std::filesystem::path & path)
+{
+    constexpr int     kDelete = 1;
+    constexpr int     kKeep   = 0;
+    DialogDefinition  def;
+    std::error_code   ec;
+
+
+
+    def.title          = L"Delete the damaged saved state?";
+    def.icon           = DialogIcon::Warning;
+    def.closeBoxResult = kKeep;
+    def.body.push_back    (DialogTextRun { AutoStatePolicy::FormatDamagedQuestion (TextEncoding::NarrowToWide (m_machine.GetConfig().name), path.filename().wstring()), false, std::wstring() });
+    def.buttons.push_back (DialogButton { L"Delete", kDelete, false, false, false });
+    def.buttons.push_back (DialogButton { L"Keep",   kKeep,   true,  true,  false });
+
+    if (ShowModalDialog (def) == kDelete)
+    {
+        std::filesystem::remove (path, ec);
+
+        if (ec)
+        {
+            m_chrome->PostNotice (std::format (L"\"{}\" couldn't be deleted.", path.filename().wstring()));
+        }
+    }
 }
 
 
@@ -1266,7 +1436,8 @@ std::vector<MachineCardChange> EmulatorShell::GetRunningCardChanges()
 //  DeleteAutoState
 //
 //  Before a power cycle, so the next power-on and the next launch start
-//  fresh. Quitting Casso doesn't come through here and saves the state.
+//  fresh. Quitting Casso doesn't come through here and saves the state. A state
+//  that didn't load isn't deleted.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1276,7 +1447,7 @@ void EmulatorShell::DeleteAutoState()
 
 
 
-    if (!m_machine.GetConfig().isTemporary)
+    if (!m_machine.GetConfig().isTemporary && !m_isAutoStateUnresumed)
     {
         std::filesystem::remove (GetAutoStatePath(), ec);
     }
@@ -1401,7 +1572,19 @@ void EmulatorShell::PromptToReplaceAutoState()
     hr = ReadStateFile (path, bytes);
     CHR (hr);
 
+    //  This state wasn't read at startup. One that can't load isn't replaced.
     hr = MachineStateFile::Parse (bytes, contents, error);
+
+    if (FAILED (hr))
+    {
+        path = SetAutoStateAside();
+    }
+
+    if (AutoStatePolicy::IsDamaged (error.label) && path != GetAutoStatePath())
+    {
+        AskAboutDamagedState (path);
+    }
+
     CHR (hr);
 
     def.title = L"Replace the saved machine state?";
@@ -1460,10 +1643,8 @@ std::wstring EmulatorShell::FormatAutoStateTime (
     FILETIME                    utc               = {};
     FILETIME                    local             = {};
     SYSTEMTIME                  time              = {};
-    WIN32_FILE_ATTRIBUTE_DATA   attributes        = {};
     wchar_t                     date[kTextChars]  = {};
     wchar_t                     clock[kTextChars] = {};
-    bool                        hasFileTime       = false;
 
 
 
@@ -1471,23 +1652,47 @@ std::wstring EmulatorShell::FormatAutoStateTime (
     utc.dwLowDateTime  = ticks.LowPart;
     utc.dwHighDateTime = ticks.HighPart;
 
-    if (savedAtUtc == 0)
-    {
-        hasFileTime = GetFileAttributesExW (path.c_str(), GetFileExInfoStandard, &attributes) != FALSE;
-    }
-
-    if (hasFileTime)
-    {
-        utc = attributes.ftLastWriteTime;
-    }
-
     FileTimeToLocalFileTime (&utc, &local);
     FileTimeToSystemTime    (&local, &time);
+
+    if (savedAtUtc == 0)
+    {
+        time = GetLocalFileTime (path);
+    }
 
     GetDateFormatEx (LOCALE_NAME_USER_DEFAULT, DATE_LONGDATE,  &time, nullptr, date,  kTextChars, nullptr);
     GetTimeFormatEx (LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, &time, nullptr, clock, kTextChars);
 
     return std::format (L"{} at {}", date, clock);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetLocalFileTime
+//
+//  When the file was last written.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SYSTEMTIME EmulatorShell::GetLocalFileTime (const std::filesystem::path & path)
+{
+    WIN32_FILE_ATTRIBUTE_DATA  attributes = {};
+    FILETIME                   local      = {};
+    SYSTEMTIME                 time       = {};
+
+
+
+    if (GetFileAttributesExW (path.c_str(), GetFileExInfoStandard, &attributes))
+    {
+        FileTimeToLocalFileTime (&attributes.ftLastWriteTime, &local);
+        FileTimeToSystemTime    (&local, &time);
+    }
+
+    return time;
 }
 
 

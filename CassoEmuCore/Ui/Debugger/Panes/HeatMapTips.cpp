@@ -363,7 +363,7 @@ std::wstring HeatMapTips::DescribeInstruction (Word address) const
 
 
 
-    if (stored < 0 || m_model.GetOpcodes().size() != kCount || m_model.GetOpcodes()[address] == 0 || m_model.GetOpcodeForms() == nullptr ||
+    if (stored < 0 || !m_model.IsInstruction (address) || m_model.GetOpcodeForms() == nullptr ||
         m_model.GetOpcodeForms()->size() <= (size_t) (Byte) stored || (*m_model.GetOpcodeForms())[(Byte) stored].empty())
     {
         return {};

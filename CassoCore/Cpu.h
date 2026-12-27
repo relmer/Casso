@@ -355,6 +355,18 @@ protected:
 
     void TracePush (Byte opcode);
 
+    // An interrupt about to be taken: its trace entry, and the mark for the
+    // handler's first instruction.
+    __forceinline void ObserveInterrupt (Byte kind)
+    {
+        if (m_trace.IsEnabled())
+        {
+            TracePushInterrupt (kind);
+        }
+    }
+
+    void TracePushInterrupt (Byte kind);
+
     // Side-effect-free read for the trace, routed through the same read-page
     // table the fetch uses so operands come from the bank that executed.
     Byte  PeekForTrace (Word address) const;

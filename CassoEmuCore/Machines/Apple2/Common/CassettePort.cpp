@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/CassettePort.h"
+#include "Debugger/Events/ICommEventSink.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
 #include "Debugger/Reverse/InputJournal.h"
@@ -114,6 +115,8 @@ void CassettePort::ToggleOutput()
     m_outputLevel = !m_outputLevel;
     m_toggleCount++;
 
+    Emit (IoEventKind::TapeOut, kFirstOutputAddress, m_outputLevel);
+
     //  A toggle replayed from history went to the tape when it was live,
     //  and does not go to it a second time.
     if (m_deck != nullptr && !isBehindLive)
@@ -155,6 +158,11 @@ bool CassettePort::ReadInputLevel()
         m_inputJournal->RecordObserved (m_inputJournal->GetCycle(), InputKind::TapeLevel, level ? 1 : 0, 0, 0);
     }
 
+    if (level != m_readLevel)
+    {
+        Emit (IoEventKind::TapeIn, kInputAddress, level);
+    }
+
     m_readLevel = level;
     return level;
 }
@@ -167,7 +175,8 @@ bool CassettePort::ReadInputLevel()
 //
 //  ApplyInput
 //
-//  A journaled level goes back in ahead of the instruction that read it.
+//  A journaled level goes back in ahead of the instruction that read it. It
+//  is journaled only when it changed, so each is a device log entry.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -180,9 +189,40 @@ bool CassettePort::ApplyInput (const InputRecord & record)
     if (isApplied)
     {
         m_readLevel = record.value != 0;
+        Emit (IoEventKind::TapeIn, kInputAddress, m_readLevel);
     }
 
     return isApplied;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Emit
+//
+//  An entry in the debugger's device log.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassettePort::Emit (IoEventKind kind, Word address, bool level)
+{
+    IoEvent  event;
+
+
+
+    if (m_commSink == nullptr)
+    {
+        return;
+    }
+
+    event.kind    = kind;
+    event.address = address;
+    event.value   = level ? 1 : 0;
+
+    m_commSink->OnCommEvent (event, {});
 }
 
 

@@ -1420,14 +1420,46 @@ void EmulatorShell::OnDestroy()
     // Join the printer drain thread before teardown frees the card, and
     // persist the pending strip on clean exit (FR-026); empty clears any stale
     // sidecar. Loss on abnormal termination is acceptable per the spec.
-    m_printer->StopAndSavePendingStrip();
+    if (!m_isSavedAtSessionEnd)
+    {
+        m_printer->StopAndSavePendingStrip();
 
-    StopCpuThreadAndSaveState();
+        StopCpuThreadAndSaveState();
+    }
 
     // IDxuiHostClient::OnDestroy is notification-only — the host
     // does NOT call PostQuitMessage. EmulatorShell is the
     // application's main window, so it owns that call.
     PostQuitMessage (0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnEndSession
+//
+//  Windows is signing out or shutting down. It can end the process any time
+//  after this returns, before the window closes, so everything an exit saves
+//  is saved here.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiMessageResult EmulatorShell::OnEndSession (bool ending)
+{
+    if (ending)
+    {
+        m_canDrawFrames = false;
+
+        SaveInspectorPrefs (nullptr);
+        m_printer->SavePanelPlacement();
+        SaveAtSessionEnd();
+        m_settings->FlushDeferredGlobalPrefs();
+    }
+
+    return DxuiMessageResult::NotHandled;
 }
 
 
@@ -2023,6 +2055,18 @@ DxuiMessageResult EmulatorShell::OnDiskAppMessage (UINT msg, LPARAM lParam)
     if (msg == (UINT) AppMessage::ShellStateSaveStarted)
     {
         m_stateSave->OnStarted();
+        return DxuiMessageResult::Handled;
+    }
+
+    if (msg == (UINT) AppMessage::ShellDamagedStateAsk)
+    {
+        std::unique_ptr<std::filesystem::path>  path (reinterpret_cast<std::filesystem::path *> (lParam));
+
+        if (path != nullptr)
+        {
+            AskAboutDamagedState (*path);
+        }
+
         return DxuiMessageResult::Handled;
     }
 

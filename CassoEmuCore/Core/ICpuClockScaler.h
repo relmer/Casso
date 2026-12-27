@@ -6,6 +6,8 @@
 #include "Core/MemoryBus.h"
 #include "Ui/UiCommandTypes.h"
 
+class IDiagnosticsProvider;
+
 
 
 
@@ -54,4 +56,7 @@ public:
 
     virtual SlowdownReason          GetSlowdownReason () const = 0;
     virtual bool                    IsFast            () const = 0;
+
+    //  The clock's panel in the debugger, or null for one without a panel.
+    virtual const IDiagnosticsProvider *  GetDiagnosticsProvider () const { return nullptr; }
 };

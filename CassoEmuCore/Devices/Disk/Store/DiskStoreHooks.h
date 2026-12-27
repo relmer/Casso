@@ -35,7 +35,7 @@ struct DiskStoreHooks
     using RescueSink     = std::function<bool (const string & imagePath, string & outPath)>;
     using BayChangeSink  = std::function<void (int slot, int drive, BayChange change)>;
     using BayMovedSink   = std::function<void (int slot, int drive, const string & path)>;
-    using LostWriteSink  = std::function<void (int slot, int drive, const string & path)>;
+    using LostWriteSink  = std::function<void (int slot, int drive, const string & path, const vector<Byte> & bytes, bool isWoz)>;
     using QuestionOver   = std::function<void (int slot, int drive)>;
     using InsertSink     = std::function<void (int slot, int drive, const string & path)>;
     using DriveWriting   = std::function<bool (int slot, int drive)>;
@@ -68,6 +68,10 @@ struct DiskStoreHooks
     //  without it a pick-up cannot be deferred for a third-party writer, and
     //  the quiet period is the only debounce.
     IDiskFileIo              * fileIo  = nullptr;
+
+    //  Where a disk goes when it needs a new file and the folder its file is in
+    //  can't be written. An empty folder turns this off.
+    std::string                copyFolder;
 
     //  Where the store's file I/O runs. The store points it at its inline
     //  queue until a host sets another, which must outlive the store's use

@@ -1,9 +1,7 @@
 #include "Pch.h"
 
 #include "Devices/BlockDevice/AppleScsiCard.h"
-#include "Devices/BlockDevice/ProFileCard.h"
 #include "Devices/BlockDevice/ScsiHardDisk.h"
-#include "Devices/BlockDevice/SiderCard.h"
 #include "Devices/Floppy35/Apple2cPlusDiskPort.h"
 #include "Devices/Floppy35/Apple2cSmartPort.h"
 #include "Devices/Floppy35/Apple35ControllerCard.h"
@@ -83,7 +81,6 @@
 #include "Shell/DiskManager.h"
 #include "Capture/ScreenshotMetadata.h"
 #include "Core/TextEncoding.h"
-#include "Shell/Layout/DriveLamp.h"
 #include "Ui/InkWriter.h"
 #include "Ui/TextRendererInkPen.h"
 
@@ -5019,22 +5016,13 @@ void ShellDeskScene::SyncDeviceVisuals (bool badgeMoved)
         // a 3.5-inch drive's motor runs. A 3.5-inch drive with a disk in is
         // drawn with the disk in its slot. An HD20SC's front has its card's
         // model label ("20SC").
+        for (int i = 0; i < m_deskScene.GetExtraCount(); i++)
         {
-            const auto  & cards  = m_shell.m_machine.GetRefs().scsiCards;
-            uint64_t      now    = m_shell.m_machine.GetCpu() != nullptr ? *m_shell.m_machine.GetCpu()->GetBusCyclePtr() : 0;
-            uint64_t      window = m_shell.m_machine.GetConfig().clockSpeed / 10;
+            const DeskDrive  & drive = m_deskScene.GetExtraDrive (i);
 
 
 
-            for (int i = 0; i < m_deskScene.GetExtraCount(); i++)
-            {
-                const DeskDrive  & drive = m_deskScene.GetExtraDrive (i);
-                std::wstring       label = (drive.model == DeskDriveModel::HardDisk20SC && !cards.empty()) ? cards[0]->GetModelLabel() : std::wstring();
-
-
-
-                m_deskScene.SetExtraVisuals (i, IsDriveBusy (drive, now, window), HasDiskIn (drive), label);
-            }
+            m_deskScene.SetExtraVisuals (i, IsDriveBusy (drive), HasDiskIn (drive), GetDriveModelLabel (drive));
         }
 
         // The volume wheel is turned to the tape volume, however it was last
@@ -5060,12 +5048,12 @@ void ShellDeskScene::SyncDeviceVisuals (bool badgeMoved)
                 }
             }
 
-            // A second Disk II card's drives have their names in the desk's
-            // extra drives' labels.
+            // Every other drive has its name in the desk's extra drives'
+            // labels.
             for (int i = 0; i < (int) m_sceneExtraPath.size() && i < m_deskScene.GetExtraCount(); i++)
             {
                 const DeskDrive  & drive  = m_deskScene.GetExtraDrive (i);
-                std::string        source = IsSecondDiskII (drive) ? GetDriveImagePath (drive) : std::string();
+                std::string        source = GetDriveImagePath (drive);
 
                 if (!source.empty() && IsDriveWriteProtected (drive))
                 {
@@ -5828,71 +5816,22 @@ bool ShellDeskScene::TakesImage (const DeskDrive & drive)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  FindSiderDrive
-//
-//  The Sider drive on the card in the desk drive's slot, at its port, or null.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-static XebecS1410 * FindSiderDrive (const MachineRefs & refs, const DeskDrive & drive)
-{
-    XebecS1410  * found = nullptr;
-
-
-
-    for (SiderCard * card : refs.siderCards)
-    {
-        if (card->GetDrive().GetSlot() == drive.slot && card->HasDrive ((size_t) drive.drive))
-        {
-            found = &card->GetDrive ((size_t) drive.drive);
-        }
-    }
-
-    return found;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  ShellDeskScene::IsDriveBusy
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool ShellDeskScene::IsDriveBusy (const DeskDrive & drive, uint64_t now, uint64_t windowCycles) const
+bool ShellDeskScene::IsDriveBusy (const DeskDrive & drive) const
 {
-    const MachineRefs  & refs   = m_shell.m_machine.GetRefs();
-    bool                 busy   = false;
-    uint64_t             last   = 0;
-    XebecS1410         * sider  = nullptr;
+    bool  busy = false;
 
 
 
     switch (drive.model)
     {
         case DeskDriveModel::HardDisk20SC:
-            for (AppleScsiCard * card : refs.scsiCards)
-            {
-                last = card->GetTarget (drive.drive).GetLastActivityCycle();
-                busy = busy || DriveLamp::IsLit (last, now, windowCycles);
-            }
-
-            break;
-
         case DeskDriveModel::ProFile:
-            for (ProFileCard * card : refs.proFileCards)
-            {
-                last = card->GetDrive().GetLastActivityCycle();
-                busy = busy || DriveLamp::IsLit (last, now, windowCycles);
-            }
-
-            break;
-
         case DeskDriveModel::Sider:
-            sider = FindSiderDrive (refs, drive);
-            busy  = sider != nullptr && DriveLamp::IsLit (sider->GetLastActivityCycle(), now, windowCycles);
+            busy = m_shell.GetShownDriveStatus().GetHardDiskActivity (drive.slot, drive.drive).isBusy;
             break;
 
         case DeskDriveModel::UniDisk35:
@@ -5952,39 +5891,16 @@ bool ShellDeskScene::HasDiskIn (const DeskDrive & drive) const
 
 std::string ShellDeskScene::GetDriveImagePath (const DeskDrive & drive) const
 {
-    const MachineRefs  & refs  = m_shell.m_machine.GetRefs();
-    std::string          path;
-    XebecS1410         * sider = nullptr;
+    std::string  path;
 
 
 
     switch (drive.model)
     {
         case DeskDriveModel::HardDisk20SC:
-            for (AppleScsiCard * card : refs.scsiCards)
-            {
-                if (card->GetSlot() == drive.slot)
-                {
-                    path = card->GetTarget (drive.drive).GetMedia().GetPath();
-                }
-            }
-
-            break;
-
         case DeskDriveModel::ProFile:
-            for (ProFileCard * card : refs.proFileCards)
-            {
-                if (path.empty())
-                {
-                    path = card->GetDrive().GetMedia().GetPath();
-                }
-            }
-
-            break;
-
         case DeskDriveModel::Sider:
-            sider = FindSiderDrive (refs, drive);
-            path  = (sider != nullptr) ? sider->GetMedia().GetPath() : std::string();
+            path = m_shell.GetShownDriveStatus().GetHardDisk (drive.slot, drive.drive).path;
             break;
 
         case DeskDriveModel::UniDisk35:
@@ -6079,40 +5995,17 @@ DeskDrive ShellDeskScene::GetDiskIiDrive (int drive) const
 
 uint32_t ShellDeskScene::GetDriveDiskBlocks (const DeskDrive & drive) const
 {
-    constexpr uint32_t   kBlocksPerSide = 800;
-    const MachineRefs  & refs           = m_shell.m_machine.GetRefs();
-    uint32_t             blocks         = 0;
-    XebecS1410         * sider          = nullptr;
+    constexpr uint32_t  kBlocksPerSide = 800;
+    uint32_t            blocks         = 0;
 
 
 
     switch (drive.model)
     {
         case DeskDriveModel::HardDisk20SC:
-            for (AppleScsiCard * card : refs.scsiCards)
-            {
-                if (card->GetSlot() == drive.slot && card->GetTarget (drive.drive).GetMedia().IsAttached())
-                {
-                    blocks = card->GetTarget (drive.drive).GetMedia().GetBlockCount();
-                }
-            }
-
-            break;
-
         case DeskDriveModel::ProFile:
-            for (ProFileCard * card : refs.proFileCards)
-            {
-                if (blocks == 0 && card->GetDrive().GetMedia().IsAttached())
-                {
-                    blocks = card->GetDrive().GetMedia().GetBlockCount();
-                }
-            }
-
-            break;
-
         case DeskDriveModel::Sider:
-            sider  = FindSiderDrive (refs, drive);
-            blocks = (sider != nullptr && sider->GetMedia().IsAttached()) ? sider->GetMedia().GetBlockCount() : 0;
+            blocks = m_shell.GetShownDriveStatus().GetHardDisk (drive.slot, drive.drive).imageBlocks;
             break;
 
         case DeskDriveModel::UniDisk35:
@@ -6140,24 +6033,44 @@ uint32_t ShellDeskScene::GetDriveDiskBlocks (const DeskDrive & drive) const
 
 uint32_t ShellDeskScene::GetDriveCapacityBlocks (const DeskDrive & drive) const
 {
-    uint32_t      blocks = 0;
-    XebecS1410  * sider  = FindSiderDrive (m_shell.m_machine.GetRefs(), drive);
+    bool  hasCapacity = drive.model == DeskDriveModel::ProFile || drive.model == DeskDriveModel::Sider;
 
 
 
-    if (drive.model == DeskDriveModel::ProFile)
+    return hasCapacity ? m_shell.GetShownDriveStatus().GetHardDisk (drive.slot, drive.drive).capacityBlocks : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDeskScene::GetDriveModelLabel
+//
+//  The model on the front of an HD20SC ("20SC"), from the first drive on its
+//  card with an image. Empty for any other drive.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ShellDeskScene::GetDriveModelLabel (const DeskDrive & drive) const
+{
+    const DriveStatus  & status = m_shell.GetShownDriveStatus();
+    uint32_t             blocks = 0;
+
+
+
+    if (drive.model != DeskDriveModel::HardDisk20SC)
     {
-        for (ProFileCard * card : m_shell.m_machine.GetRefs().proFileCards)
-        {
-            blocks = (blocks == 0) ? card->GetDrive().GetCapacity() : blocks;
-        }
-    }
-    else if (drive.model == DeskDriveModel::Sider && sider != nullptr)
-    {
-        blocks = sider->GetSectorCount() / 2;
+        return std::wstring();
     }
 
-    return blocks;
+    for (int id = 0; id < AppleScsiCard::kTargets && blocks == 0; id++)
+    {
+        blocks = status.GetHardDisk (drive.slot, id).imageBlocks;
+    }
+
+    return ScsiHardDisk::FormatModelLabel (blocks);
 }
 
 
@@ -6172,33 +6085,16 @@ uint32_t ShellDeskScene::GetDriveCapacityBlocks (const DeskDrive & drive) const
 
 bool ShellDeskScene::IsDriveWriteProtected (const DeskDrive & drive) const
 {
-    const MachineRefs  & refs    = m_shell.m_machine.GetRefs();
-    bool                 protect = false;
-    XebecS1410         * sider   = nullptr;
+    bool  protect = false;
 
 
 
     switch (drive.model)
     {
         case DeskDriveModel::HardDisk20SC:
-            for (AppleScsiCard * card : refs.scsiCards)
-            {
-                protect = protect || (card->GetSlot() == drive.slot && card->GetTarget (drive.drive).GetMedia().IsWriteProtected());
-            }
-
-            break;
-
         case DeskDriveModel::ProFile:
-            for (ProFileCard * card : refs.proFileCards)
-            {
-                protect = protect || card->GetDrive().GetMedia().IsWriteProtected();
-            }
-
-            break;
-
         case DeskDriveModel::Sider:
-            sider   = FindSiderDrive (refs, drive);
-            protect = sider != nullptr && sider->GetMedia().IsWriteProtected();
+            protect = m_shell.GetShownDriveStatus().GetHardDisk (drive.slot, drive.drive).isWriteProtected;
             break;
 
         case DeskDriveModel::UniDisk35:

@@ -26,7 +26,8 @@
 
 MachineRunner::MachineRunner (MachineParts & parts, MachineConnectors & connectors) :
     m_parts      (parts),
-    m_connectors (connectors)
+    m_connectors (connectors),
+    m_jams       (&m_position)
 {
 }
 
@@ -530,7 +531,7 @@ void MachineRunner::SetOpcodeWatch (
 //  MachineRunner::ApplyOpcodeWatch
 //
 //  The watch is stored here as well as in the CPU, so a CPU the machine is
-//  rebuilt with watches the same opcodes.
+//  rebuilt with watches the same opcodes and adds to the same log of jams.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -551,6 +552,7 @@ void MachineRunner::ApplyOpcodeWatch()
     }
 
     cpu->GetFetchObservers().SetOpcodeWatch (m_watchOpcodes, m_watcher, m_fetchBuffer);
+    cpu->GetTrace().SetJamLog (&m_jams);
 }
 
 

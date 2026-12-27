@@ -1187,16 +1187,23 @@ JsonValue ReplyJson::MakeTrace (const TraceData & data)
 //  ReplyJson::MakeTraceRecord
 //
 //  An entry with no memory access has a null access. interrupt is "irq" or
-//  "nmi" on the first instruction of an interrupt handler, else null.
+//  "nmi" on the first instruction of an interrupt handler, else null. An
+//  interrupt's entry has no bytes, and "IRQ" or "NMI" as its instruction.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 JsonValue ReplyJson::MakeTraceRecord (const TraceRecord & record)
 {
-    JsonValue  access    (nullptr);
-    JsonValue  interrupt (nullptr);
+    JsonValue               access    (nullptr);
+    JsonValue               interrupt (nullptr);
+    std::vector<JsonValue>  bytes;
 
 
+
+    if (record.dispatch == TraceInterrupt::None)
+    {
+        bytes = { MakeNumber (record.opcode), MakeNumber (record.op1), MakeNumber (record.op2) };
+    }
 
     if (record.interrupt != TraceInterrupt::None)
     {
@@ -1219,9 +1226,7 @@ JsonValue ReplyJson::MakeTraceRecord (const TraceRecord & record)
 
     return JsonValue (Members { { "cycles",      MakeNumber ((int64_t) record.cycles) },
                                 { "pc",          MakeNumber ((int64_t) record.pc) },
-                                { "bytes",       JsonValue (std::vector<JsonValue> { MakeNumber (record.opcode),
-                                                                                     MakeNumber (record.op1),
-                                                                                     MakeNumber (record.op2) }) },
+                                { "bytes",       JsonValue (std::move (bytes)) },
                                 { "instruction", MakeString (record.instruction) },
                                 { "symbol",      record.symbol.empty() ? JsonValue (nullptr) : MakeString (record.symbol) },
                                 { "a",           MakeNumber (record.a) },

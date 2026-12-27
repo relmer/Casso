@@ -956,11 +956,35 @@ bool HeatMapCells::CanMerge() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  HeatMapCells::IsInstruction
+//
+//  Where the bytes drawn have no marks separate from the addresses', the
+//  addresses' marks.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool HeatMapCells::IsInstruction (Word address) const
+{
+    const std::vector<Byte>  & marks = m_instructions.empty() ? m_opcodes : m_instructions;
+
+
+
+    return marks.size() == (size_t) kAddressCount && marks[address] != 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  HeatMapCells::GetMergeLength
 //
 //  The length of the instruction whose opcode is at an address, when it is
 //  drawn as one cell: a byte run as an opcode, drawn in the code color, with
-//  its form and every byte of it known. Zero otherwise. Only while CanMerge.
+//  its form and every byte of it known. Zero otherwise, and where an operand
+//  byte was run as an opcode too, as when a BIT skips an instruction: that
+//  instruction is the one drawn. Only while CanMerge.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -971,7 +995,7 @@ int HeatMapCells::GetMergeLength (Word address) const
 
 
 
-    if (stored < 0 || m_opcodes[address] == 0 || m_opcodeForms->size() <= (size_t) (Byte) stored ||
+    if (stored < 0 || !IsInstruction (address) || m_opcodeForms->size() <= (size_t) (Byte) stored ||
         (*m_opcodeForms)[(Byte) stored].empty() || GetCellKind (address) != CellKind::Code)
     {
         return 0;
@@ -981,7 +1005,7 @@ int HeatMapCells::GetMergeLength (Word address) const
 
     for (int i = 1; i < length; i++)
     {
-        if (m_values[(Word) (address + i)] < 0)
+        if (m_values[(Word) (address + i)] < 0 || IsInstruction ((Word) (address + i)))
         {
             return 0;
         }

@@ -7,6 +7,8 @@ class StateWriter;
 
 class Apple2cRomBank;
 
+struct DiagnosticsGroup;
+
 
 
 
@@ -79,6 +81,9 @@ public:
     bool  IsHeadOne    () const { return m_headOne; }
 
     const std::array<Byte, kRamSize> & GetRam () const { return m_ram; }
+
+    //  The drive selects and the RAM pointer, for the debugger's panel.
+    void  AddDiagnostics (DiagnosticsGroup & group) const;
 
     //  The RAM, its pointer and the drive selects, written into and read
     //  from the disk port's state section.

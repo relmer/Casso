@@ -135,6 +135,7 @@
     <ClCompile Include="UsageText.cpp" />
     <ClCompile Include="Cpu.cpp" />
     <ClCompile Include="CpuTrace.cpp" />
+    <ClCompile Include="JamLog.cpp" />
     <ClCompile Include="CpuFetchObservers.cpp" />
     <ClCompile Include="CpuStepPrinter.cpp" />
     <ClCompile Include="InstructionSetBuilder.cpp" />
@@ -272,6 +273,7 @@
     <ClCompile Include="Debugger\AppleWinBreakpointParserDisk.cpp" />
     <ClCompile Include="Debugger\AppleWinText.cpp" />
     <ClCompile Include="Debugger\TraceColumns.cpp" />
+    <ClCompile Include="Debugger\TraceSaveParser.cpp" />
     <ClCompile Include="Debugger\CassoCommandReference.cpp" />
     <ClCompile Include="Debugger\DebugCommandPayload.cpp" />
     <ClCompile Include="Debugger\DiskBreakSpecText.cpp" />
@@ -307,6 +309,7 @@
     <ClInclude Include="UsageText.h" />
     <ClInclude Include="Cpu.h" />
     <ClInclude Include="CpuTrace.h" />
+    <ClInclude Include="JamLog.h" />
     <ClInclude Include="CpuFetchObservers.h" />
     <ClInclude Include="FetchBuffer.h" />
     <ClInclude Include="CpuStepPrinter.h" />
@@ -465,6 +468,8 @@
     <ClInclude Include="Debugger\AppleWinViewParser.h" />
     <ClInclude Include="Debugger\AppleWinText.h" />
     <ClInclude Include="Debugger\TraceColumns.h" />
+    <ClInclude Include="Debugger\TraceSaveParser.h" />
+    <ClInclude Include="Debugger\TraceSkip.h" />
     <ClInclude Include="Debugger\CassoCommandReference.h" />
     <ClInclude Include="Debugger\DebugCommandPayload.h" />
     <ClInclude Include="Debugger\MonitorParser.h" />

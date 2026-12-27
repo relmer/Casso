@@ -65,25 +65,45 @@ std::vector<DxuiListViewTypes::FindSpot> DxuiListFind::GetSpots() const
         return spots;
     }
 
-    for (int row = 0; row < m_list.GetRowCount(); row++)
+    for (const auto & [first, last] : m_list.GetFindRows())
     {
-        const std::vector<DxuiListViewTypes::Cell> &  cells = m_list.GetRowCells (row);
-
-        for (size_t c = 0; c < cells.size() && c < m_list.m_columns.size(); c++)
+        for (int row = first; row < last; row++)
         {
-            if (!m_list.m_columns[c].visible || !m_list.m_columns[c].isSearched)
-            {
-                continue;
-            }
-
-            for (const auto & [start, end] : DxuiTextFind::FindAll (cells[c].text, m_needle, m_matchCase, m_wholeWord, m_isRegex))
-            {
-                spots.push_back ({ row, c, start, end });
-            }
+            AddSpotsInRow (row, spots);
         }
     }
 
     return spots;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiListFind::AddSpotsInRow
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListFind::AddSpotsInRow (int row, std::vector<DxuiListViewTypes::FindSpot> & spots) const
+{
+    const std::vector<DxuiListViewTypes::Cell> &  cells = m_list.GetRowCells (row);
+
+
+
+    for (size_t c = 0; c < cells.size() && c < m_list.m_columns.size(); c++)
+    {
+        if (!m_list.m_columns[c].visible || !m_list.m_columns[c].isSearched)
+        {
+            continue;
+        }
+
+        for (const auto & [start, end] : DxuiTextFind::FindAll (cells[c].text, m_needle, m_matchCase, m_wholeWord, m_isRegex))
+        {
+            spots.push_back ({ row, c, start, end });
+        }
+    }
 }
 
 

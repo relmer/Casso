@@ -740,6 +740,7 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
             IGNORE_RETURN_VALUE (hrMemory, S_OK);
 
             m_host.GetMemoryBus().AddDevice (memory.get());
+            m_host.GetRefs().memoryExpansions.push_back (memory.get());
             m_host.GetOwnedDevices().push_back (std::move (memory));
         }
     }
@@ -2561,6 +2562,7 @@ void MachineBuilder::WireParallelPrinter (const SlotConfig & slot, PrinterCard &
 
 
     m_host.GetConnectors().SetParallelCard (slot.slot, &card);
+    refs.printerCards.push_back (&card);
 
     if (wanted && refs.printerRing == nullptr)
     {
@@ -2674,6 +2676,7 @@ void MachineBuilder::WireMemoryExpansion (const SlotConfig & slot, MemoryExpansi
         DEBUGMSG (L"The memory expansion firmware didn't assemble: %hs\n", errors.c_str());
     }
 
+    m_host.GetRefs().memoryExpansions.push_back (&card);
     AddExpansionRomCard (slot.slot, card, card.GetSlotPage());
 }
 

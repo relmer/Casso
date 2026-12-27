@@ -15,7 +15,8 @@
 //  running machine or a rebuild's probe on a machine replaying history
 //  (FR-211); and Breakpoints, the debugger's breakpoints on a device's
 //  events (disk breakpoints), on the running machine or in a replay that
-//  looks for a stop. A History or Breakpoints listener gets what the machine
+//  looks for a stop; and Audio, a drive's sounds, attached when the machine
+//  is built. A History or Breakpoints listener gets what the machine
 //  itself does: guest reads and device events, on the thread that runs the
 //  machine. Host input (keys, axes, buttons, a key's auto-repeat) goes to
 //  Panel alone, since a replay takes it from the input journal instead.
@@ -27,9 +28,10 @@ enum class ObserverSlot
     Panel,
     History,
     Breakpoints,
+    Audio,
 };
 
-static constexpr size_t  kObserverSlotCount = 3;
+static constexpr size_t  kObserverSlotCount = 4;
 
 
 

@@ -1,0 +1,568 @@
+#include "Pch.h"
+#include "../EhmTestHelper.h"
+#include "../BlockDeviceTests/CardBootRig.h"
+#include "../Floppy35Tests/BootPayloadRig.h"
+#include "EmuTests/EventCacheRebuild.h"
+#include "EmuTests/InlineWorkQueue.h"
+#include "EmuTests/ReverseSessionRig.h"
+#include "Assembler.h"
+#include "Core/TextEncoding.h"
+#include "Debugger/DeviceEventText.h"
+#include "Debugger/Events/ICommEventSink.h"
+#include "Debugger/Events/MachineEventFeed.h"
+#include "Devices/Network/W5100Registers.h"
+#include "Devices/Tape/ITapeDeckPort.h"
+#include "Machines/Apple2/Common/AppleMouse.h"
+#include "Machines/Apple2/Common/CassettePort.h"
+#include "Machines/Apple2/Common/ThunderClockCard.h"
+#include "Shell/DebugEventLogs.h"
+#include "../TestHelpers.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+namespace DeviceEventLogsTests
+{
+    static constexpr uint64_t  kFrameCycles = 17030;
+
+    using Entry = DebugEventEntry<IoEvent>;
+
+
+
+    //  Calls substitutes for DOS 3.3 and ProDOS, each with the entry points,
+    //  parameters and return of the real one and a wait long enough for a
+    //  keyframe to be taken in the middle of a call. A Mockingboard timer
+    //  interrupts it all, and between the calls it changes the memory map,
+    //  prints a character and toggles the cassette output.
+    static constexpr const char *  s_kpszCalls = R"(
+        .org $03D6
+        JMP $AAFD
+
+        .org $0800
+        SEI
+        LDA #<irq
+        STA $03FE
+        LDA #>irq
+        STA $03FF
+        LDA #$40
+        STA $C40B
+        LDA #$C0
+        STA $C40E
+        LDA #$00
+        STA $C404
+        LDA #$30
+        STA $C405
+        CLI
+loop:   SEI
+        STA $C001
+        STA $C055
+        STA $C054
+        STA $C000
+        STA $C005
+        STA $C004
+        LDA $C08B
+        LDA $C08B
+        LDA $C082
+        CLI
+        STA $C020
+        LDA #$C1
+        STA $C090
+        JSR $03D6
+        LDY #<block
+        LDA #>block
+        JSR $BD00
+        JSR $BF00
+        .byte $C8
+        .word open
+        JMP loop
+
+irq:    LDA $C404
+        LDA $45
+        RTI
+
+wait:   LDX #6
+wait1:  LDY #0
+wait2:  DEY
+        BNE wait2
+        DEX
+        BNE wait1
+        RTS
+
+block:  .byte $01,$60,$01,$00,$11,$0F,$00,$00,$00,$00,$00,$00,$01,$00
+open:   .byte $03
+        .word path
+        .word $1000
+        .byte $00
+path:   .byte 5,"/HELP"
+name:   .byte "HELLO                         "
+
+        .org $AAFD
+        JSR wait
+        LDA #$06
+        STA $B5C5
+        SEC
+        RTS
+
+        .org $B5BB
+        .byte $01,$00,$00,$00,$00,$01,$06,$00
+        .word name
+
+        .org $BD00
+        STY $48
+        STA $49
+        JSR wait
+        LDA #$40
+        STA block+13
+        SEC
+        RTS
+
+        .org $BF00
+        JMP $BF20
+
+        .org $BF20
+        PLA
+        CLC
+        ADC #4
+        STA $BF9C
+        PLA
+        ADC #0
+        STA $BF9D
+        LDA #$80
+        STA $BF9B
+        JSR wait
+        LDA #$00
+        STA $BF9B
+        LDA $BF9D
+        PHA
+        LDA $BF9C
+        PHA
+        SEC
+        PHP
+        LDA #$46
+        RTI
+)";
+
+
+
+
+
+    ////////////////////////////////////////////////////////////////////////////////
+    //
+    //  Session
+    //
+    //  A machine with history and the logs on.
+    //
+    ////////////////////////////////////////////////////////////////////////////////
+
+    struct Session
+    {
+        explicit Session (TestMachine & target) :
+            machine    (target),
+            controller (target),
+            logs       (std::make_unique<DebugEventLogs> (target))
+        {
+            HRESULT  hr = controller.Start (ReverseSessionRig::MakeSettings (1));
+
+
+
+            AssertSucceeded (hr, L"Start");
+
+            logs->SetWorkQueue (&queue);
+            logs->Start (&controller);
+        }
+
+        ~Session()
+        {
+            logs->Stop();
+        }
+
+        void  Run (uint64_t cycles)
+        {
+            uint64_t  spent = 0;
+
+
+
+            while (spent < cycles)
+            {
+                spent += machine.GetRunner().StepOne();
+            }
+        }
+
+        //  The log's entries, once they match a rebuild of all of history.
+        std::vector<Entry>  GetRebuilt (IoLogKind kind)
+        {
+            std::vector<Entry>  entries;
+            size_t              count = 0;
+            HRESULT             hr    = controller.GetKeyframes().WaitForPending();
+
+
+
+            AssertSucceeded (hr, L"WaitForPending");
+
+            EventCacheRebuild::AssertMatches<IoEvent> (machine, controller, logs->GetIoCache (kind), std::make_unique<IoEventProbe> (kind), count);
+
+            logs->GetIoCache (kind).CopySpan (0, UINT64_MAX, entries);
+            Assert::IsTrue (count > 0, L"history has some of the entries");
+
+            return entries;
+        }
+
+        TestMachine                      & machine;
+        ReverseController                  controller;
+        InlineWorkQueue                    queue;
+        std::unique_ptr<DebugEventLogs>    logs;
+    };
+
+
+    //  Assembles a program, puts it in the machine's memory, and points the
+    //  CPU at $0800.
+    static void  LoadProgram (TestMachine & machine, const std::string & source)
+    {
+        TestCpu         cpu;
+        AssemblyResult  result;
+        size_t          i      = 0;
+
+
+
+        cpu.InitForTest();
+
+        Assembler  assembler (cpu.GetInstructionSet());
+
+        result = assembler.Assemble (source);
+
+        for (const AssemblyError & error : result.errors)
+        {
+            Logger::WriteMessage (std::format ("line {}: {}\n", error.lineNumber, error.message).c_str());
+        }
+
+        Assert::IsTrue (result.success, L"the program assembles");
+
+        for (i = 0; i < result.bytes.size(); i++)
+        {
+            machine.GetMemoryBus().WriteByte (static_cast<Word> (result.startAddress + i), result.bytes[i]);
+        }
+
+        machine.GetCpu()->SetPC (0x0800);
+    }
+
+
+    static std::string  GetText (const Entry & entry)
+    {
+        std::span<const Byte>  bytes;
+
+
+
+        if (entry.data != nullptr)
+        {
+            bytes = *entry.data;
+        }
+
+        return IoEventLog::FormatEvent (entry.event, bytes);
+    }
+
+
+    //  Whether an entry has the source and text.
+    static void  AssertHas (const std::vector<Entry> & entries, const std::string & source, const std::string & text)
+    {
+        std::string  all;
+
+
+
+        for (const Entry & entry : entries)
+        {
+            if (DeviceEventText::GetSource (entry.event) == source && GetText (entry) == text)
+            {
+                return;
+            }
+
+            if (all.size() < 2000)
+            {
+                all += DeviceEventText::GetSource (entry.event) + ": " + GetText (entry) + "\n";
+            }
+        }
+
+        Assert::Fail (std::format (L"no \"{}: {}\" in:\n{}", TextEncoding::NarrowToWide (source), TextEncoding::NarrowToWide (text), TextEncoding::NarrowToWide (all)).c_str());
+    }
+
+
+
+
+
+    ////////////////////////////////////////////////////////////////////////////////
+    //
+    //  DeviceEventLogsTests
+    //
+    //  The drive, DOS, memory, interrupt and device logs: each has the
+    //  entries its events make, and a rebuild from history makes the same.
+    //
+    ////////////////////////////////////////////////////////////////////////////////
+
+    TEST_CLASS (DeviceEventLogsTests)
+    {
+    public:
+
+        TEST_METHOD (TheLogsOfOneProgramMatchARebuild)
+        {
+            TestMachine         machine ("Apple2e");
+            std::vector<Entry>  entries;
+
+
+
+            machine.PowerCycle();
+            LoadProgram (machine, s_kpszCalls);
+
+            Session  session (machine);
+
+            session.Run (40 * kFrameCycles);
+
+            entries = session.GetRebuilt (IoLogKind::Dos);
+            AssertHas (entries, "DOS 3.3", "OPEN HELLO, drive 1");
+            AssertHas (entries, "DOS 3.3", "OPEN failed: $06, file not found");
+            AssertHas (entries, "RWTS",    "Read track 17, sector 15, drive 1");
+            AssertHas (entries, "RWTS",    "Read failed: $40, drive error");
+            AssertHas (entries, "ProDOS",  "OPEN /HELP");
+            AssertHas (entries, "ProDOS",  "OPEN failed: $46, file not found");
+
+            entries = session.GetRebuilt (IoLogKind::Memory);
+            AssertHas (entries, "", "80STORE on");
+            AssertHas (entries, "", "Auxiliary text page on");
+            AssertHas (entries, "", "RAMWRT off");
+
+            entries = session.GetRebuilt (IoLogKind::Interrupt);
+            AssertHas (entries, "Mockingboard 6522 1", "Requested an interrupt");
+            AssertHas (entries, "Mockingboard 6522 1", "Ended the request");
+            Assert::IsTrue (std::ranges::any_of (entries, [] (const Entry & e) { return e.event.kind == IoEventKind::InterruptTaken; }), L"the CPU took one");
+
+            entries = session.GetRebuilt (IoLogKind::Device);
+            AssertHas (entries, "Printer",  "Wrote $C1, A");
+            AssertHas (entries, "Cassette", "Output high");
+            AssertHas (entries, "Cassette", "Output low");
+        }
+
+
+        TEST_METHOD (ABootFromAScsiDiskIsInTheDriveLog)
+        {
+            FakeDiskFileIo      io;
+            std::vector<Entry>  entries;
+
+
+
+            CardBootRig::AddDisk (io, CardBootRig::MakeSelfCopyingDisk());
+
+            {
+                TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { CardBootRig::MakeScsiCard (CardBootRig::kDiskPath, true) }, io);
+
+                CardBootRig::PowerOn (machine);
+
+                Session  session (machine);
+
+                GuestRun::RunUntilPc (machine, CardBootRig::kSelfCopyLoop, CardBootRig::kBootCap, L"the disk boots and copies its block");
+
+                entries = session.GetRebuilt (IoLogKind::Drive);
+                AssertHas (entries, "SCSI ID 6", "Read block 0");
+                AssertHas (entries, "SCSI ID 6", "Write block 5");
+                Assert::AreEqual ((Byte) CardBootRig::kScsiSlot, entries.back().event.slot);
+            }
+        }
+
+
+        TEST_METHOD (ABootFromAProFileIsInTheDriveLog)
+        {
+            FakeDiskFileIo      io;
+            std::vector<Entry>  entries;
+
+
+
+            CardBootRig::AddDisk (io, CardBootRig::MakeSelfCopyingDisk());
+
+            {
+                TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { CardBootRig::MakeProFileCard (kpszProFile5Device) }, io);
+
+                CardBootRig::PowerOn (machine);
+
+                Session  session (machine);
+
+                GuestRun::RunUntilPc (machine, CardBootRig::kSelfCopyLoop, CardBootRig::kBootCap, L"the disk boots and copies its block");
+
+                entries = session.GetRebuilt (IoLogKind::Drive);
+                AssertHas (entries, "ProFile", "Read block 0");
+                AssertHas (entries, "ProFile", "Write block 5");
+            }
+        }
+
+
+        TEST_METHOD (ABootFromAUniDiskIsInTheDriveLog)
+        {
+            BootPayloadRig      rig;
+            std::string         path    = rig.AddDisk (BootPayloadRig::MakeMarkerDisk (BootPayloadRig::kBytes800K));
+            TestMachine       & machine = rig.BuildWithCard ("Apple2eEnhanced", 5, kpszLironCardDevice, { BootPayloadRig::MakeDrive (kpszUniDisk35Device, path) });
+            std::vector<Entry>  entries;
+
+
+
+            rig.PowerOn();
+
+            Session  session (machine);
+
+            rig.RunUntilDone (L"the UniDisk boots");
+
+            entries = session.GetRebuilt (IoLogKind::Drive);
+            AssertHas (entries, "3.5-inch drive 1", "Motor on");
+            AssertHas (entries, "3.5-inch drive 1", "Read track 0, side 0, sector 0");
+        }
+
+
+        //  The //c's mouse: the program turns movement interrupts on and the
+        //  host moves the mouse. The program also changes the ROM bank.
+        TEST_METHOD (ATwoCsMouseAndRomBankAreInTheirLogs)
+        {
+            static constexpr const char *  kpszProgram = R"(
+        .org $0800
+        SEI
+        STA $C079
+        STA $C059
+loop:   STA $C048
+        STA $C028
+        STA $C028
+        JMP loop
+)";
+            TestMachine         machine ("Apple2c");
+            std::vector<Entry>  entries;
+            int                 i       = 0;
+
+
+
+            machine.PowerCycle();
+            LoadProgram (machine, kpszProgram);
+
+            Session  session (machine);
+
+            for (i = 0; i < 10; i++)
+            {
+                machine.GetMouse()->MoveBy (+5, +3);
+                session.Run (kFrameCycles);
+            }
+
+            entries = session.GetRebuilt (IoLogKind::Device);
+            AssertHas (entries, "Mouse", "Movement interrupts on");
+            AssertHas (entries, "Mouse", "Moved right");
+            AssertHas (entries, "Mouse", "Moved down");
+
+            entries = session.GetRebuilt (IoLogKind::Interrupt);
+            AssertHas (entries, "Mouse movement", "Requested an interrupt");
+            AssertHas (entries, "Mouse movement", "Ended the request");
+
+            entries = session.GetRebuilt (IoLogKind::Memory);
+            AssertHas (entries, "", "Alternate ROM bank on");
+            AssertHas (entries, "", "Alternate ROM bank off");
+        }
+
+
+        //  A tape whose level changes every few reads: each change the program
+        //  reads is an entry, and a replay, with no tape, makes the same.
+        TEST_METHOD (TheTapesLevelIsInTheDeviceLog)
+        {
+            class Tape : public ITapeDeckPort
+            {
+            public:
+                bool  ReadInputLevel (uint64_t) override { reads++; return (reads / 100) % 2 != 0; }
+                void  OnOutputToggle (uint64_t) override {}
+
+                int  reads = 0;
+            };
+
+            static constexpr const char *  kpszProgram = R"(
+        .org $0800
+        SEI
+loop:   LDA $C060
+        JMP loop
+)";
+            TestMachine         machine ("Apple2e");
+            Tape                tape;
+            std::vector<Entry>  entries;
+
+
+
+            machine.PowerCycle();
+            LoadProgram (machine, kpszProgram);
+            machine.GetRefs().cassettePort->SetDeck (&tape);
+
+            Session  session (machine);
+
+            session.Run (5 * kFrameCycles);
+
+            entries = session.GetRebuilt (IoLogKind::Device);
+            AssertHas (entries, "Cassette", "Input high");
+            AssertHas (entries, "Cassette", "Input low");
+        }
+
+
+        TEST_METHOD (AReadOfTheThunderClockHasItsTime)
+        {
+            class Recorder : public ICommEventSink
+            {
+            public:
+                void  OnCommEvent (const IoEvent & event, std::span<const Byte> bytes) override
+                {
+                    source = DeviceEventText::GetSource (event);
+                    text   = IoEventLog::FormatEvent (event, bytes);
+                    slot   = event.slot;
+                }
+
+                std::string  source;
+                std::string  text;
+                Byte         slot = 0;
+            };
+
+            HostTime          time;
+            Recorder          recorder;
+            ThunderClockCard  card (4, [&time] { return time; });
+
+
+
+            time.year   = 2026;
+            time.month  = 12;
+            time.day    = 26;
+            time.hour   = 9;
+            time.minute = 5;
+            time.second = 7;
+
+            card.SetCommEventSink (&recorder);
+            card.Write (card.GetStart(), 0);
+
+            Assert::AreEqual (std::string ("ThunderClock"),             recorder.source);
+            Assert::AreEqual (std::string ("Read 2026-12-26 09:05:07"), recorder.text);
+            Assert::AreEqual ((Byte) 4,                                 recorder.slot);
+        }
+
+
+        //  An error with no known meaning has its number alone.
+        TEST_METHOD (AnEntrysTextHasTheErrorAndWhatItMeans)
+        {
+            IoEvent  event;
+
+
+
+            event.kind    = IoEventKind::ProDosError;
+            event.command = 0xCA;
+            event.value   = 0x4C;
+            Assert::AreEqual (std::string ("READ failed: $4C, end of file"), IoEventLog::FormatEvent (event));
+
+            event.command = 0x99;
+            event.value   = 0xEE;
+            Assert::AreEqual (std::string ("Call $99 failed: $EE"), IoEventLog::FormatEvent (event));
+
+            Assert::AreEqual (std::string ("S1_DIPR2"), DeviceEventText::GetNetworkRegister (W5100Registers::kSocketBase + W5100Registers::kSocketStride + W5100Registers::kSnDipr + 2));
+            Assert::AreEqual (std::string ("MR"),       DeviceEventText::GetNetworkRegister (W5100Registers::kMr));
+
+            event           = {};
+            event.kind      = IoEventKind::MemorySwitch;
+            event.turnedOn  = IoEventLog::kMapLcRead;
+            event.turnedOff = IoEventLog::kMapIntCxRom | IoEventLog::kMapLcBank2;
+            Assert::AreEqual (std::string ("INTCXROM off, language card RAM reads on, language card bank 2 off"), IoEventLog::FormatEvent (event));
+        }
+    };
+}

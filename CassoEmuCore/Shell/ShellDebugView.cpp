@@ -225,6 +225,7 @@ void ShellDebugView::Gather (DebugViewInput & input, DebuggerViewSnapshot & live
     bool                        isPaused   = m_cpuManager.IsPaused();
     auto                        capture    = std::make_shared<DebugViewCapture>();
     uint64_t                    first      = 0;
+    TraceRowMap::Window         rows;
 
 
 
@@ -251,7 +252,24 @@ void ShellDebugView::Gather (DebugViewInput & input, DebuggerViewSnapshot & live
 
     first = DebuggerViewState::GetTraceWindowFirst (target.GetTraceSize(), m_viewModel.GetState().GetTraceTop(), DebuggerViewState::kTraceRows);
 
-    DebugViewCapture::Take (target, CallRecord(), (size_t) first, m_viewModel.GetState().IsTraceShown() ? DebuggerViewState::kTraceRows : 0, *capture);
+    if (m_viewModel.GetState().IsTraceShown() && controller.GetTraceRows().IsOn())
+    {
+        rows = controller.GetTraceRows().Read (target, isPaused, m_viewModel.GetState().GetTraceTop(), DebuggerViewState::kTraceRows);
+
+        DebugViewCapture::Take (target, CallRecord(), (size_t) first, 0, *capture);
+
+        capture->traceSize  = rows.total;
+        capture->traceFirst = rows.first;
+        capture->trace      = std::move (rows.entries);
+    }
+    else
+    {
+        DebugViewCapture::Take (target, CallRecord(), (size_t) first, m_viewModel.GetState().IsTraceShown() ? DebuggerViewState::kTraceRows : 0, *capture);
+    }
+
+    live.trace.entryCount = target.GetTraceSize();
+    live.trace.skip       = controller.GetTraceRows().GetSkip();
+
     session.TakeView (m_sessionView);
 
     input.capture  = std::move (capture);

@@ -330,6 +330,11 @@ void ProfilerPane::Apply (const DebuggerViewSnapshot & snapshot)
 
     m_progress->SetShare (snapshot.profileProgress.value_or (0.0));
 
+    if (ApplySample (snapshot))
+    {
+        return;
+    }
+
     target = m_navigator.TakeSnapshotProfile (snapshot.profile, snapshot.profileByAddress);
 
     if (target != ProfileZoom::Target::None || snapshot.isProfiling != m_isOn)
@@ -349,12 +354,50 @@ void ProfilerPane::Apply (const DebuggerViewSnapshot & snapshot)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ProfilerPane::ApplySample
+//
+//  A walkthrough's sample in place of the machine's profile, with no build
+//  requested while it is on screen. The machine's profile is built again after
+//  it. Returns whether the snapshot has a sample.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ProfilerPane::ApplySample (const DebuggerViewSnapshot & snapshot)
+{
+    if (snapshot.isSampleProfile == m_isSample)
+    {
+        return m_isSample;
+    }
+
+    m_isSample = snapshot.isSampleProfile;
+    m_builtCycle.reset();
+
+    if (m_isSample)
+    {
+        m_navigator.ShowSample (snapshot.profile, snapshot.profileByAddress);
+    }
+    else
+    {
+        m_navigator.Clear();
+    }
+
+    Refresh();
+    return m_isSample;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ProfilerPane::BuildIfDue
 //
 //  The chosen period's profile, built at a stop while the pane is open on a
 //  stopped machine with history, so the profile appears without the period
 //  being chosen again. A stop less than kRebuildCycles from the last build,
-//  as a step is, doesn't rebuild the profile.
+//  as a step is, doesn't rebuild the profile. Nothing is built while a
+//  walkthrough's sample is on screen.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -365,7 +408,7 @@ void ProfilerPane::BuildIfDue()
 
 
 
-    if (!isOpen || !m_isPaused || m_isBuilding || !m_stopCycle.has_value())
+    if (!isOpen || !m_isPaused || m_isBuilding || m_isSample || !m_stopCycle.has_value())
     {
         return;
     }

@@ -302,10 +302,24 @@ void ScsiHardDisk::SetRealTiming (bool isOn, uint32_t cpuClockHz, uint64_t power
 
 std::wstring ScsiHardDisk::GetModelLabel() const
 {
+    return FormatModelLabel (m_media.IsAttached() ? m_media.GetBlockCount() : 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FormatModelLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ScsiHardDisk::FormatModelLabel (uint32_t imageBlocks)
+{
     constexpr uint32_t  kBlocksPerMb = 2048;
     constexpr uint32_t  kEmptyMb     = 20;
-    uint32_t            blocks       = m_media.GetBlockCount();
-    uint32_t            megabytes    = m_media.IsAttached() ? (blocks + kBlocksPerMb / 2) / kBlocksPerMb : kEmptyMb;
+    uint32_t            megabytes    = (imageBlocks != 0) ? (imageBlocks + kBlocksPerMb / 2) / kBlocksPerMb : kEmptyMb;
 
 
 
@@ -405,7 +419,7 @@ void ScsiHardDisk::Emit (BlockDeviceOp op, uint32_t first, uint32_t count, Byte 
 
 
 
-    if (m_sink == nullptr)
+    if (!m_sinks.IsAny())
     {
         return;
     }
@@ -419,7 +433,7 @@ void ScsiHardDisk::Emit (BlockDeviceOp op, uint32_t first, uint32_t count, Byte 
     event.blockCount = count;
     event.result     = result;
 
-    m_sink->OnBlockDeviceEvent (event);
+    m_sinks.ForEach ([&event] (IBlockDeviceEventSink & sink) { sink.OnBlockDeviceEvent (event); });
 }
 
 
