@@ -817,6 +817,7 @@
     <ClCompile Include="CassoExplorer\UltimaCharacterTextTests.cpp" />
     <ClCompile Include="CassoExplorer\UltimaInventoryTests.cpp" />
     <ClCompile Include="CassoExplorer\UltimaLevelPlannerTests.cpp" />
+    <ClCompile Include="CassoExplorer\UltimaEditSessionGameTests.cpp" />
     <ClCompile Include="CassoExplorer\UltimaEditSessionTests.cpp" />
     <ClCompile Include="CassoExplorer\WizardryCharacterTextTests.cpp" />
     <ClCompile Include="CassoExplorer\WizardryListKeysTests.cpp" />
@@ -1363,6 +1364,7 @@
     <ClInclude Include="UiTests\FakeTextViewport.h" />
     <ClInclude Include="CassoExplorer\FakeProcessLauncher.h" />
     <ClInclude Include="CassoExplorer\FakeSearchFolder.h" />
+    <ClInclude Include="CassoExplorer\UltimaEditSessionFixture.h" />
     <ClInclude Include="EmuTests\MemoryProbeHelpers.h" />
     <ClInclude Include="Dxui\MockDxuiControl.h" />
     <ClInclude Include="Dxui\MockDxuiPainter.h" />
