@@ -590,9 +590,17 @@ it, and a DOS disk in drive 1.
 - **Fix:** `e8462fed0`. A half track with at most a quarter of its sector
   starts misread, each by at most 4 of 16 bytes, isn't written. Tracks 33 and
   34 are then written as one wide track at 33.5.
-- **Open:** drive 2 reads that wide track with no errors at 33.25 to 34, but at
-  33 between 4% and 26% of each read is wrong, and the capture has three errors
-  on track 33 that stop its boot. The disk hasn't been booted in drive 1.
+- **Open, the wide track:** the game reads positions 33 and 33.5. Drive 2's
+  copy, written once at 33.5, reads with no errors at 33.25 and 33.5, but with
+  errors at 33 in both drives, and neither capture boots. In drive 1 the ROM
+  stopped at "Check Disk Drive", though its raw reads of track 0 match the
+  original.
+- **Evidence, the wide track:** with that track written in drive 1, 33 to 34
+  read with few or no errors. The erases go from 32.5 up to 34.5, and the head
+  then steps back to 33.5. With the erases in the other order, 33 to 33.75 read
+  with no errors and 34 didn't read, both times it was written. The direction
+  of the last step moves the track, so drive 2's copy is probably too far in.
+  The other order isn't a fix, since Archon's loader reads the far side as well.
 - **Why the emulator missed it:** its head changes a quarter track to each
   side, so a write at 34.5 doesn't change track 34.
 
