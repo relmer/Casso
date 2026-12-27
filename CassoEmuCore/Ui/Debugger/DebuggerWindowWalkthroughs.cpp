@@ -669,7 +669,7 @@ void DebuggerWindow::RunWalkthroughDemo (DebuggerDemo demo)
     //  The full zoom stops where the mnemonics are drawn and the data bytes'
     //  bits are not, so more of the map fits.
     m_demoFromPx    = std::max (1, view->GetCellPx());
-    m_demoToPx      = (demo == DebuggerDemo::ZoomHalf) ? m_scaler.ToPx (s_kDemoHalfCellDip) : view->GetCodeZoomPx (*m_demoAddress);
+    m_demoToPx      = (demo == DebuggerDemo::ZoomHalf) ? view->GetValueZoomPx (m_scaler.ToPx (s_kDemoHalfCellDip)) : view->GetCodeZoomPx();
     m_demoStartMs   = -1;
     m_isDemoRunning = true;
 

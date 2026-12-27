@@ -272,7 +272,8 @@ void HeatMapPainter::PaintOverlays (IDxuiTextRenderer & text, const IDxuiTheme &
 //  for two: the name is made smaller to fit across. A form or a name longer
 //  than the cell is made smaller to fit, but no smaller than
 //  HeatMapCellText::kMinDetailFontDip, and is clipped to its cell beyond
-//  that. The value is in ROM's or I/O's color for a byte in either, and the
+//  that. The lines and their size are the ones that fit the narrowest cell on
+//  the map, so every cell has its value or none does. The value is in ROM's or I/O's color for a byte in either, and the
 //  name in the symbol color, each moved until it reads on the cell.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -283,18 +284,19 @@ void HeatMapPainter::PaintDetail (IDxuiTextRenderer & text, const IDxuiTheme & t
     RECT                     cell     = m_grid.GetPlaceRect (place);
     long                     wide     = cell.right  - cell.left;
     long                     tall     = cell.bottom - cell.top;
+    long                     narrow   = m_grid.GetNarrowestCell();
     float                    maxFont  = m_grid.GetScaler().ToPxf (font.sizeDip);
     float                    minFont  = m_grid.GetScaler().ToPxf (HeatMapCellText::kMinDetailFontDip);
     float                    pad      = m_grid.GetScaler().ToPxf ((float) HeatMapCellText::kDetailPadDip);
-    HeatMapCellText::Detail  detail   = HeatMapCellText::GetDetail (wide, tall, maxFont, minFont, pad);
+    HeatMapCellText::Detail  detail   = HeatMapCellText::GetDetail (narrow, tall, maxFont, minFont, pad);
     int16_t                  stored   = m_cells.GetValues()[address];
     Byte                     value    = (Byte) stored;
-    bool                     isOpcode = m_cells.GetOpcodes().size() == (size_t) HeatMapSections::kAddressCount && m_cells.GetOpcodes()[address] != 0;
+    bool                     isOpcode = m_cells.IsInstruction (address);
     uint32_t                 fill     = m_cells.GetCellColor (address) | 0xFF000000u;
     uint32_t                 plain    = DebuggerTextColors::GetReadable (HeatMapCellText::GetDetailTextColor (fill, theme.Foreground(), m_cells.GetPalette().background), fill);
     uint32_t                 ink      = m_cells.GetValueInk (address, fill, plain);
-    float                    two      = std::min ({ maxFont, ((float) tall - pad * 2.0f) / (HeatMapCellText::kLinePerEm * 2.0f), ((float) wide - pad * 2.0f) / ((float) HeatMapCellText::kValueChars  * HeatMapCellText::kAdvancePerEm) });
-    float                    three    = std::min ({ maxFont, ((float) tall - pad * 2.0f) / (HeatMapCellText::kLinePerEm * 3.0f), ((float) wide - pad * 2.0f) / ((float) HeatMapCellText::kDetailChars * HeatMapCellText::kAdvancePerEm) });
+    float                    two      = std::min ({ maxFont, ((float) tall - pad * 2.0f) / (HeatMapCellText::kLinePerEm * 2.0f), ((float) narrow - pad * 2.0f) / ((float) HeatMapCellText::kValueChars  * HeatMapCellText::kAdvancePerEm) });
+    float                    three    = std::min ({ maxFont, ((float) tall - pad * 2.0f) / (HeatMapCellText::kLinePerEm * 3.0f), ((float) narrow - pad * 2.0f) / ((float) HeatMapCellText::kDetailChars * HeatMapCellText::kAdvancePerEm) });
     std::wstring             name     = (two >= minFont) ? TextEncoding::NarrowToWide (m_cells.GetSymbolAt (address)) : std::wstring();
     int                      lines    = detail.lines;
     float                    fontPx   = detail.fontPx;

@@ -401,27 +401,44 @@ HeatMapGrid::RowFit HeatMapGrid::FitRow (long pitch) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  HeatMapGrid::GetCellWidthAt
+//  HeatMapGrid::GetNarrowestCell
 //
-//  The widest cell in the range or section that contains the address, at a
-//  zoom, in the pane the map is laid out in now.
+//  A row's cells differ by a pixel in width, as its leftover pixels are
+//  spread among them, so the text that fits is found once, for the narrowest.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-long HeatMapGrid::GetCellWidthAt (int cellPx, Word address) const
+long HeatMapGrid::GetNarrowestCell (const std::vector<HeatMapBands::Placed> & placed, long rowPx)
 {
-    RowFit                              fit     = FitRow (std::clamp (cellPx, 1, kMaxCellPx) + HeatMapSections::kStreetPx);
-    std::optional<HeatMapBands::Place>  place   = m_bands.GetPlaceOf (address);
-    long                                columns = std::max (1L, (long) fit.columns);
+    long  columns = 1;
 
 
 
-    if (place.has_value() && place->band < fit.placed.size())
+    for (const HeatMapBands::Placed & each : placed)
     {
-        columns = std::max (1L, (long) fit.placed[place->band].columns);
+        columns = std::max (columns, (long) each.columns);
     }
 
-    return std::max (1L, (fit.width + columns - 1) / columns - HeatMapSections::kStreetPx);
+    return std::max (1L, rowPx / columns - HeatMapSections::kStreetPx);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatMapGrid::GetNarrowestCellAt
+//
+////////////////////////////////////////////////////////////////////////////////
+
+long HeatMapGrid::GetNarrowestCellAt (int cellPx) const
+{
+    RowFit  fit = FitRow (std::clamp (cellPx, 1, kMaxCellPx) + HeatMapSections::kStreetPx);
+
+
+
+    return GetNarrowestCell (fit.placed, fit.width);
 }
 
 

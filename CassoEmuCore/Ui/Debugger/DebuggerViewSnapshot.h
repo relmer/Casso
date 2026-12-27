@@ -514,6 +514,7 @@ struct DebuggerViewSnapshot
         std::vector<Byte>                       read;
         std::vector<Byte>                       write;
         std::vector<Byte>                       opcodes;
+        std::vector<Byte>                       instructions;
         std::vector<int16_t>                    values;
         std::vector<uint16_t>                   regions;
         std::shared_ptr<const OpcodeForms>      opcodeForms;

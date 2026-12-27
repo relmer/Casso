@@ -91,11 +91,12 @@ public:
     void                                        SetHoverPlace (const std::optional<HeatMapBands::Place> & hover) { m_hover = hover; }
     std::optional<Word>                         GetHover      () const;
 
-    //  At another zoom, in the pane the map is laid out in now: the widest
-    //  cell in the range or section that contains an address, and the cells
-    //  in a view of the map's area.
-    long                                GetCellWidthAt   (int cellPx, Word address) const;
-    long                                GetCellsInViewAt (int cellPx) const;
+    //  The narrowest cell on the map, which determines the text drawn in every
+    //  cell, now and at another zoom in the pane the map is laid out in now;
+    //  and the cells in a view of the map's area at another zoom.
+    long                                GetNarrowestCell   () const { return GetNarrowestCell (m_bands.GetPlaced(), m_rowPx); }
+    long                                GetNarrowestCellAt (int cellPx) const;
+    long                                GetCellsInViewAt   (int cellPx) const;
 
     std::optional<HeatMapBands::Place>  GetPlaceAt     (POINT point) const;
     RECT                                GetPlaceRect   (const HeatMapBands::Place & place) const;
@@ -115,6 +116,8 @@ public:
     long                   GetColumnAt         (const HeatMapBands::Placed & placed, long x) const;
 
 private:
+    static long             GetNarrowestCell    (const std::vector<HeatMapBands::Placed> & placed, long rowPx);
+
     static constexpr int    kGutterDip        = 44;      // the row labels' column, until a paint measures them
     static constexpr int    kDefaultCellDip   = 3;
     static constexpr int    kSectionAfterDip  = 10;      // the room after a section's rows

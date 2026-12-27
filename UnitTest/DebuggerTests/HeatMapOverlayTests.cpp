@@ -231,6 +231,138 @@ namespace DebuggerTests
 
 
 
+        //  A row's cells differ by a pixel in width, and text that fits only
+        //  the wider ones is drawn in no cell.
+        TEST_METHOD (EveryCellOfARowHasItsValueOrNoneDoes)
+        {
+            MockDxuiTextRenderer  text;
+            DxuiDpiScaler         scaler;
+            std::vector<int16_t>  values (kCount, 0x41);
+
+
+
+            for (long width : { 480L, 600L, 777L, 1111L })
+            {
+                HeatMapView  view;
+                bool         wasDrawn = false;
+
+                view.SetPalette (MakePalette());
+                view.Layout (RECT { 0, 0, width, 160 }, scaler);
+                view.SetValues (values);
+
+                for (int cellPx = 8; cellPx <= HeatMapGrid::kMaxCellPx; cellPx++)
+                {
+                    std::vector<RECT>  cells;
+                    long               drawn = 0;
+
+                    view.ZoomTo (cellPx);
+                    view.ScrollBy (-1000000);
+                    Paint (view, text);
+
+                    for (int column = 0; column < view.GetColumns(); column++)
+                    {
+                        cells.push_back (view.GetCellRect ((Word) column));
+                    }
+
+                    drawn = (long) std::ranges::count_if (cells, [&text] (const RECT & cell)
+                    {
+                        return std::ranges::any_of (text.Calls(), [&cell] (const RecordedTextCall & call)
+                        {
+                            return call.kind == RecordedTextKind::DrawString && call.text == L"41" && call.x >= (float) cell.left && call.x < (float) cell.right &&
+                                   call.y >= (float) cell.top && call.y < (float) cell.bottom;
+                        });
+                    });
+
+                    Assert::IsTrue (drawn == 0 || drawn == (long) cells.size(), std::format (L"{} px wide at {} px: {} of {}", width, cellPx, drawn, cells.size()).c_str());
+
+                    wasDrawn = wasDrawn || drawn > 0;
+                }
+
+                Assert::IsTrue (wasDrawn, L"the values are drawn at some zoom");
+            }
+        }
+
+
+
+        //  JMP's opcode inside EOR's operand, both run: two instructions
+        //  can't be drawn over the same bytes, so EOR is not drawn whole.
+        TEST_METHOD (AnInstructionOverAnotherIsNotDrawnAcrossIt)
+        {
+            HeatMapView           view;
+            MockDxuiTextRenderer  text;
+            std::vector<Byte>     execute (kCount, 0);
+            std::vector<Byte>     opcodes (kCount, 0);
+            std::vector<int16_t>  values  (kCount, -1);
+            auto                  forms   = std::make_shared<std::vector<std::string>> (256);
+
+
+
+            Place (view);
+            view.ZoomAt ({ 300, 200 }, 40.0f);
+            view.ScrollBy (-1000000);
+
+            values[0]      = 0x59;
+            values[1]      = 0xD5;
+            values[2]      = 0x4C;
+            values[3]      = 0x05;
+            values[4]      = 0xD8;
+            opcodes[0]     = 1;
+            opcodes[2]     = 1;
+            (*forms)[0x59] = "EOR ....,Y";
+            (*forms)[0x4C] = "JMP ....";
+
+            std::fill_n (execute.begin(), 5, (Byte) 200);
+
+            view.SetOpcodes     (opcodes);
+            view.SetValues      (values);
+            view.SetOpcodeForms (forms);
+            view.SetLevels      (execute, {}, {});
+            Paint (view, text);
+
+            Assert::IsFalse (HasText (text, L"EOR $4CD5,Y"));
+            Assert::IsFalse (HasText (text, L"$4CD5,Y"));
+            Assert::IsTrue  (HasText (text, L"JMP $D805") || HasText (text, L"JMP"));
+        }
+
+
+
+        //  An address run in a bank its byte isn't read from has no
+        //  instruction: the byte there is another one.
+        TEST_METHOD (CodeRunInAnotherBankIsNotDrawnAsInstructions)
+        {
+            HeatMapView           view;
+            MockDxuiTextRenderer  text;
+            std::vector<Byte>     execute (kCount, 0);
+            std::vector<Byte>     opcodes (kCount, 0);
+            std::vector<int16_t>  values  (kCount, -1);
+            auto                  forms   = std::make_shared<std::vector<std::string>> (256);
+
+
+
+            Place (view);
+            view.ZoomAt ({ 300, 200 }, 40.0f);
+            view.ScrollBy (-1000000);
+
+            values[0]      = 0xA9;
+            values[1]      = 0x41;
+            opcodes[0]     = 1;
+            execute[0]     = 200;
+            execute[1]     = 200;
+            (*forms)[0xA9] = "LDA #..";
+
+            view.SetOpcodes      (opcodes);
+            view.SetInstructions (std::vector<Byte> (kCount, 0));
+            view.SetValues       (values);
+            view.SetOpcodeForms  (forms);
+            view.SetLevels       (execute, {}, {});
+            Paint (view, text);
+
+            Assert::IsFalse (HasText (text, L"LDA #$41"));
+            Assert::IsTrue  (HasText (text, L"A9"), L"its byte alone");
+        }
+
+
+
         TEST_METHOD (AnInstructionPastTheEndOfItsRowIsSplitAtItsMnemonic)
         {
             HeatMapView           view;
@@ -444,6 +576,42 @@ namespace DebuggerTests
 
             Assert::IsFalse  (snapshot.heatMap.pc.has_value(), L"not in aux RAM");
             Assert::IsTrue   (snapshot.heatMap.values[0x0300] >= 0, L"aux RAM's byte, read from its buffer");
+        }
+
+
+
+        //  An opcode run in the language card's RAM is an instruction while
+        //  reads of its address are of that RAM, and isn't once they are of ROM.
+        TEST_METHOD (TheSnapshotsInstructionsAreInTheBankTheBytesAreReadFrom)
+        {
+            ControllerRig         rig;
+            DebuggerViewSnapshot  snapshot;
+            Cpu6502Registers      registers;
+
+
+
+            rig.view.GetHeatMap().SetHeatMapShown (true);
+            snapshot = rig.view.Build (rig.controller.GetSession());
+
+            (void) rig.machine.GetMemoryBus().ReadByte (0xC08B);
+            (void) rig.machine.GetMemoryBus().ReadByte (0xC08B);
+            rig.machine.GetMemoryBus().WriteByte (0xE000, 0xEA);
+
+            registers    = rig.controller.GetSession().GetTarget().GetRegisters();
+            registers.pc = 0xE000;
+            rig.controller.GetSession().GetTarget().SetRegisters (registers);
+            rig.machine.GetRunner().StepOne();
+            snapshot = rig.view.Build (rig.controller.GetSession());
+
+            Assert::AreEqual ((Byte) 1,       snapshot.heatMap.opcodes     [0xE000]);
+            Assert::AreEqual ((Byte) 1,       snapshot.heatMap.instructions[0xE000]);
+            Assert::AreEqual ((int16_t) 0xEA, snapshot.heatMap.values      [0xE000]);
+
+            (void) rig.machine.GetMemoryBus().ReadByte (0xC08A);
+            snapshot = rig.view.Build (rig.controller.GetSession());
+
+            Assert::AreEqual ((Byte) 1, snapshot.heatMap.opcodes     [0xE000], L"the address was run");
+            Assert::AreEqual ((Byte) 0, snapshot.heatMap.instructions[0xE000], L"the ROM's byte wasn't");
         }
 
 

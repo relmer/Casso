@@ -220,6 +220,7 @@ void HeatMapReader::ReadHeatMap (
     }
 
     map.GetOpcodeMarks (space, state.opcodes);
+    state.instructions = GetInstructionMarks (map, space, state.opcodes);
     map.GetEditedMarks (space, state.edited);
 
     for (size_t address = 0; address < state.execute.size(); address++)
@@ -244,6 +245,56 @@ void HeatMapReader::ReadHeatMap (
     FindHeatMarks  (target, map, state);
 
     state.opcodeForms = GetOpcodeForms (target);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatMapReader::GetInstructionMarks
+//
+//  The opcodes fetched from the memory the map's bytes are read from. In the
+//  CPU's bank an address can have been run in one bank, such as the language
+//  card's, while a read of it now lands in another, such as ROM, whose byte
+//  there is a different one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<Byte> HeatMapReader::GetInstructionMarks (const AccessHeatMap & map, HeatSpace space, const std::vector<Byte> & opcodes)
+{
+    std::map<HeatSpace, std::vector<Byte>>  marks;
+    std::vector<Byte>                       instructions = opcodes;
+    HeatLocation                            location;
+
+
+
+    if (space != HeatSpace::Cpu)
+    {
+        return instructions;
+    }
+
+    for (size_t index = 0; index < instructions.size(); index++)
+    {
+        //  I/O is in no bank, so its marks are the CPU's.
+        if (instructions[index] == 0 || !map.GetBankMap().TryResolve ((Word) index, false, location))
+        {
+            continue;
+        }
+
+        if (!marks.contains (location.space))
+        {
+            map.GetOpcodeMarks (location.space, marks[location.space]);
+        }
+
+        if (marks[location.space].size() > location.index)
+        {
+            instructions[index] = marks[location.space][location.index];
+        }
+    }
+
+    return instructions;
 }
 
 
