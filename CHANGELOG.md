@@ -73,6 +73,11 @@ Entries before versioning was introduced use dates only.
   read about 15% faster and 5.25-inch disks write about 30% faster. On a IIgs,
   3.5-inch disks read about 35% faster.
 - Use 230,400 baud for CassoLink on a IIgs when the PC's serial port has it.
+- Read and write 3.5-inch disks faster over CassoLink. On a //e or //c, writes
+  are about 30% faster and reads about 17%.
+- Send disks over an Uthernet II faster. On a //e, 5.25-inch disks read and
+  write about 40% faster, 3.5-inch disks read about 30% faster, and 3.5-inch
+  disks write in about a third of the time.
 - Send only the blocks in use on a ProDOS or HFS 3.5-inch disk in a Full Send,
   so a mostly empty disk takes much less time.
 
