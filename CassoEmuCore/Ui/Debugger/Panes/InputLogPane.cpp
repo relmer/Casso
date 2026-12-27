@@ -276,25 +276,25 @@ std::wstring InputLogPane::GetLineName (uint16_t line)
     {
         case InputLine::OpenApple:                name = AppleKeyText::GetOpen();   break;
         case InputLine::ClosedApple:              name = AppleKeyText::GetClosed(); break;
-        case InputLine::Shift:                    name = L"Shift";           break;
-        case InputLine::EightyColumnSwitch:       name = L"80/40 switch";    break;
-        case InputLine::GamePortButton0:          name = L"BTN0";            break;
-        case InputLine::GamePortButton1:          name = L"BTN1";            break;
-        case InputLine::GamePortButton2:          name = L"BTN2";            break;
-        case InputLine::JoyportAttached:          name = L"Joyport";         break;
-        case InputLine::JoyportPaddlesConnected:  name = L"Joyport paddles"; break;
-        case InputLine::Apple3Shift:              name = L"Shift";           break;
-        case InputLine::Apple3Control:            name = L"Control";         break;
-        case InputLine::Apple3AlphaLock:          name = L"Alpha Lock";      break;
-        case InputLine::Apple3Apple1:             name = L"Apple 1";         break;
-        case InputLine::Apple3Apple2:             name = L"Apple 2";         break;
-        case InputLine::Apple3StrokeShift:        name = L"Key's Shift";     break;
-        case InputLine::Apple3StrokeControl:      name = L"Key's Control";   break;
-        case InputLine::Apple3StrokeSpecial:      name = L"Key's bit 7";     break;
-        case InputLine::Apple3Switch0:            name = L"SW0";             break;
-        case InputLine::Apple3Switch1:            name = L"SW1";             break;
-        case InputLine::Apple3Switch2:            name = L"SW2";             break;
-        case InputLine::Apple3Switch3:            name = L"SW3";             break;
+        case InputLine::Shift:                    name = L"Shift";                  break;
+        case InputLine::EightyColumnSwitch:       name = L"80/40 switch";           break;
+        case InputLine::GamePortButton0:          name = L"BTN0";                   break;
+        case InputLine::GamePortButton1:          name = L"BTN1";                   break;
+        case InputLine::GamePortButton2:          name = L"BTN2";                   break;
+        case InputLine::JoyportAttached:          name = L"Joyport";                break;
+        case InputLine::JoyportPaddlesConnected:  name = L"Joyport paddles";        break;
+        case InputLine::Apple3Shift:              name = L"Shift";                  break;
+        case InputLine::Apple3Control:            name = L"Control";                break;
+        case InputLine::Apple3AlphaLock:          name = L"Alpha Lock";             break;
+        case InputLine::Apple3Apple1:             name = AppleKeyText::GetOpen();   break;
+        case InputLine::Apple3Apple2:             name = AppleKeyText::GetClosed(); break;
+        case InputLine::Apple3StrokeShift:        name = L"Key's Shift";            break;
+        case InputLine::Apple3StrokeControl:      name = L"Key's Control";          break;
+        case InputLine::Apple3StrokeSpecial:      name = L"Key's bit 7";            break;
+        case InputLine::Apple3Switch0:            name = L"SW0";                    break;
+        case InputLine::Apple3Switch1:            name = L"SW1";                    break;
+        case InputLine::Apple3Switch2:            name = L"SW2";                    break;
+        case InputLine::Apple3Switch3:            name = L"SW3";                    break;
     }
 
     return name;
@@ -448,11 +448,12 @@ void InputLogPane::FormatEvent (
             out.address = std::format (L"${:04X}", address);
             out.input   = L"KB port";
             out.value   = std::format (L"${:02X}", value);
-            out.meaning = std::format (L"Read KB port {} -> {}  any key={} Shift={} Control={} Alpha Lock={} Apple 1={} Apple 2={} special key={}",
+            out.meaning = std::format (L"Read KB port {} -> {}  any key={} Shift={} Control={} Alpha Lock={} {}={} {}={} special key={}",
                                        out.address, out.value,
                                        ((value & kKbAnyKey)    != 0) ? 1 : 0, ((value & kKbShift)     != 0) ? 1 : 0,
                                        ((value & kKbControl)   == 0) ? 1 : 0, ((value & kKbAlphaLock) == 0) ? 1 : 0,
-                                       ((value & kKbApple1)    == 0) ? 1 : 0, ((value & kKbApple2)    == 0) ? 1 : 0,
+                                       AppleKeyText::GetOpen(),   ((value & kKbApple1) == 0) ? 1 : 0,
+                                       AppleKeyText::GetClosed(), ((value & kKbApple2) == 0) ? 1 : 0,
                                        ((value & kHighBit)     != 0) ? 1 : 0);
             break;
 
