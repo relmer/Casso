@@ -420,6 +420,34 @@ namespace EventLogPaneTests
             Assert::AreEqual ((size_t) 4, pane.GetView().size(), L"the other value's rows after the filter changes");
         }
 
+        //  A time estimated a little late moves the next row's up to it. One
+        //  much earlier is a change to the host's clock, and is not moved.
+        TEST_METHOD (ARowsTimeIsNotBeforeTheRowAheadOfIt)
+        {
+            static constexpr uint64_t  kStart  = 1'000'000'000'000;
+            static constexpr uint64_t  kMs     = 10'000;
+            static constexpr uint64_t  kMinute = 60'000 * kMs;
+            EventLogRows<Disk2Event>   rows;
+            DiskLogDelta               delta;
+            DiskLogDelta               more;
+
+
+
+            delta.newer             = { MakeDiskRow (10, Disk2EventType::DataRead, 17, 5) };
+            delta.newer[0].wallTime = kStart + 380 * kMs;
+            rows.Apply (delta);
+
+            more.newer             = { MakeDiskRow (20, Disk2EventType::DataRead, 17, 6), MakeDiskRow (30, Disk2EventType::DataRead, 17, 7), MakeDiskRow (40, Disk2EventType::DataRead, 17, 8) };
+            more.newer[0].wallTime = kStart + 374 * kMs;
+            more.newer[1].wallTime = kStart + 391 * kMs;
+            more.newer[2].wallTime = kStart - kMinute;
+            rows.Apply (more);
+
+            Assert::AreEqual (kStart + 380 * kMs, rows.GetRows()[1].wallTime);
+            Assert::AreEqual (kStart + 391 * kMs, rows.GetRows()[2].wallTime);
+            Assert::AreEqual (kStart - kMinute,   rows.GetRows()[3].wallTime);
+        }
+
         //  The filters are saved with the options and read back the same, a
         //  value with the separators in it among them; options without them
         //  leave no filter.
