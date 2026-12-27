@@ -21,6 +21,9 @@ Entries before versioning was introduced use dates only.
 - Add a registry setting that stops the walkthroughs in Casso Explorer and the
   debugger from opening by themselves in any build. The command is in the
   README, under Build.
+- Show "No reply" on a CassoLink Apple about a second after the PC stops
+  replying. Press Esc to end the operation. After about five seconds, turn off
+  the drive and mark a Full Send as incomplete.
 
 #### Debugger
 
@@ -64,6 +67,15 @@ Entries before versioning was introduced use dates only.
 - Press a dialog button's letter to choose it, without Alt, in a dialog with
   no text box.
 
+#### Casso Explorer
+
+- Run CassoLink at full speed on a //c Plus and a IIgs. On a //c Plus, disks
+  read about 15% faster and 5.25-inch disks write about 30% faster. On a IIgs,
+  3.5-inch disks read about 35% faster.
+- Use 230,400 baud for CassoLink on a IIgs when the PC's serial port has it.
+- Send only the blocks in use on a ProDOS or HFS 3.5-inch disk in a Full Send,
+  so a mostly empty disk takes much less time.
+
 ### Fixed
 
 #### Casso
@@ -105,6 +117,8 @@ Entries before versioning was introduced use dates only.
   indexed and read-modify-write instructions.
 - No window is larger than its screen's work area, including a window restored
   from a larger screen or moved to a more scaled one.
+- Fix 3.5-inch disk writes that could damage a sector.
+- Stop the //c's 5.25-inch drive arm from moving when a UniDisk 3.5 is used.
 
 #### Casso Explorer
 
@@ -115,6 +129,13 @@ Entries before versioning was introduced use dates only.
 - Fix a pause of about 30 seconds when a link through a Wi-Fi modem first
   loads its program.
 - Fix Cancel sometimes being ignored while CassoLink reads or writes a disk.
+- Stop CassoLink operations from failing, and good sectors from being marked
+  unreadable, when the PC replies late or the Apple is Casso at Maximum speed.
+- Recover from a byte lost or damaged on the CassoLink cable without ending the
+  operation.
+- Act at once on F, V, and Q pressed on the Apple while CassoLink is idle.
+- Fix CassoLink not finding the drives of a UniDisk 3.5 card in a IIgs.
+- Fix a Full Send that could end with "The link failed" at a pause.
 
 #### CassoCli
 
