@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "../../EhmTestHelper.h"
+#include "CassoExplorer/Model/DriveTestPageModel.h"
 #include "CassoLink/Diagnostics/DriveSuite.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -166,6 +167,26 @@ public:
         }
 
         Assert::IsTrue (patterns == std::vector<Byte> { 0, 1, 2, 3, 4 });
+    }
+
+
+
+    TEST_METHOD (BuildPlan_Quick_HasDenseAndSparse)
+    {
+        DriveSuiteSettings               settings;
+        std::vector<DriveSuiteStep>      plan;
+        std::vector<DriveSuiteStepKind>  expected = { DriveSuiteStepKind::CheckAndFormat, DriveSuiteStepKind::Speed, DriveSuiteStepKind::Stepper, DriveSuiteStepKind::Verify, DriveSuiteStepKind::Verify };
+
+
+
+        settings.kind = DriveSuiteKind::Quick;
+        plan          = DriveSuite::BuildPlan (settings);
+
+        Assert::IsTrue (GetKinds (plan) == expected);
+        Assert::AreEqual<int> (TrackVerifyTest::kPatternDense,  plan[3].pattern);
+        Assert::AreEqual<int> (TrackVerifyTest::kPatternSparse, plan[4].pattern);
+        Assert::AreEqual (std::wstring (L"Dense"),  DriveTestPageModel::GetPatternLabels()[plan[3].pattern]);
+        Assert::AreEqual (std::wstring (L"Sparse"), DriveTestPageModel::GetPatternLabels()[plan[4].pattern]);
     }
 
 
@@ -495,37 +516,62 @@ public:
 
 
 
+    TEST_METHOD (EstimateMsLeft_Quick_HasTheShorterSteps)
+    {
+        DriveSuiteSettings           settings;
+        DriveSuite::Snapshot         snapshot;
+        std::vector<DriveSuiteStep>  plan;
+
+
+
+        settings.kind            = DriveSuiteKind::Quick;
+        settings.passes          = 1;
+        settings.isNeighborCheck = false;
+
+        plan = DriveSuite::BuildPlan (settings);
+
+        snapshot.spans.resize (plan.size());
+
+        Assert::AreEqual<int64_t> (DriveSuite::kUsualCheckMs + DriveSuite::kSpeedMs + DriveSuite::kUsualWholeTracksMs + 2 * DriveSuite::kUsualPlainPassMs,
+                                   DriveSuite::EstimateMsLeft (plan, settings, snapshot));
+    }
+
+
+
     TEST_METHOD (EstimateMsLeft_UsesTheUsualLengths_ThenTheMeasuredOnes)
     {
         const std::vector<DriveSuiteStep>  plan     = { { DriveSuiteStepKind::CheckAndFormat }, { DriveSuiteStepKind::Speed }, { DriveSuiteStepKind::Verify }, { DriveSuiteStepKind::Verify }, { DriveSuiteStepKind::Speed } };
         constexpr int                      kPasses  = 2;
         constexpr int64_t                  kUsualMs = DriveSuite::kUsualPassMs * kPasses;
+        DriveSuiteSettings                 settings;
         DriveSuite::Snapshot               snapshot;
 
 
+
+        settings.passes = kPasses;
 
         //  Halfway into the disk check
         snapshot.spans.resize (plan.size());
         snapshot.spans[0].startMs = 0;
         snapshot.nowMs            = DriveSuite::kUsualCheckMs / 2;
-        Assert::AreEqual<int64_t> (DriveSuite::kUsualCheckMs / 2 + DriveSuite::kSpeedMs * 2 + kUsualMs * 2, DriveSuite::EstimateMsLeft (plan, kPasses, snapshot));
+        Assert::AreEqual<int64_t> (DriveSuite::kUsualCheckMs / 2 + DriveSuite::kSpeedMs * 2 + kUsualMs * 2, DriveSuite::EstimateMsLeft (plan, settings, snapshot));
 
         //  The first pattern has run for 20 seconds, and the speed took 12
         snapshot.spans[0].endMs   = 6'000;
         snapshot.spans[1]         = { 6'000, 18'000 };
         snapshot.spans[2].startMs = 18'000;
         snapshot.nowMs            = 38'000;
-        Assert::AreEqual<int64_t> (kUsualMs - 20'000 + kUsualMs + 12'000, DriveSuite::EstimateMsLeft (plan, kPasses, snapshot));
+        Assert::AreEqual<int64_t> (kUsualMs - 20'000 + kUsualMs + 12'000, DriveSuite::EstimateMsLeft (plan, settings, snapshot));
 
         //  It took 100 seconds, so the next one has that length
         snapshot.spans[2].endMs   = 118'000;
         snapshot.spans[3].startMs = 118'000;
         snapshot.nowMs            = 128'000;
-        Assert::AreEqual<int64_t> (90'000 + 12'000, DriveSuite::EstimateMsLeft (plan, kPasses, snapshot));
+        Assert::AreEqual<int64_t> (90'000 + 12'000, DriveSuite::EstimateMsLeft (plan, settings, snapshot));
 
         //  A step over its usual length adds nothing
         snapshot.nowMs = 500'000;
-        Assert::AreEqual<int64_t> (12'000, DriveSuite::EstimateMsLeft (plan, kPasses, snapshot));
+        Assert::AreEqual<int64_t> (12'000, DriveSuite::EstimateMsLeft (plan, settings, snapshot));
     }
 
 

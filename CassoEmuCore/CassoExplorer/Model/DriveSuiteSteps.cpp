@@ -66,7 +66,7 @@ HRESULT DriveSuiteSteps::RunStep (size_t index, const DriveSuiteStep & step, Dri
 
     m_prompt.SetOnRequest ([this] () { m_report (0); });
 
-    DriveTestRuns::ShowOnApple (m_host, m_drive, std::format ("{}: step {} of {}", m_settings.kind == DriveSuiteKind::Surface ? "Surface test" : "Full drive test", index + 1, m_feeds.size()),
+    DriveTestRuns::ShowOnApple (m_host, m_drive, std::format ("{}: step {} of {}", GetAppleTitle (m_settings.kind), index + 1, m_feeds.size()),
                                 TextEncoding::WideToUtf8 (DriveSuiteRun::GetStepName (step, m_settings)));
 
     switch (step.kind)
@@ -87,6 +87,32 @@ HRESULT DriveSuiteSteps::RunStep (size_t index, const DriveSuiteStep & step, Dri
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuiteSteps::GetAppleTitle
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const char * DriveSuiteSteps::GetAppleTitle (DriveSuiteKind kind)
+{
+    const char  * title = "Full drive test";
+
+
+
+    switch (kind)
+    {
+        case DriveSuiteKind::Full:                                 break;
+        case DriveSuiteKind::Surface: title = "Surface test";      break;
+        case DriveSuiteKind::Quick:   title = "Quick drive test";  break;
+    }
+
+    return title;
 }
 
 
@@ -213,8 +239,8 @@ HRESULT DriveSuiteSteps::RunSpeed (DriveSpeedFeed & feed, DriveSuiteStepResult &
 //
 //  DriveSuiteSteps::RunStepper
 //
-//  The stepper test's two stages over the settings' tracks, then the
-//  results area, whose health is the step's state.
+//  The stepper test's stages over the settings' tracks, only the whole tracks
+//  for a quick suite, then the results area, whose health is the step's state.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -231,6 +257,7 @@ HRESULT DriveSuiteSteps::RunStepper (DriveSpeedFeed & feed, DriveSuiteStepResult
     spec.firstTrack  = m_settings.firstTrack;
     spec.lastTrack   = m_settings.lastTrack;
     spec.isConfirmed = true;
+    spec.isWholeOnly = m_settings.kind == DriveSuiteKind::Quick;
 
     hr = DriveTestRuns::RunStepperStages (m_host, spec, m_disk, m_prompt, feed, m_report, m_isCanceled, ending);
 

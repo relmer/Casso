@@ -716,9 +716,9 @@ HRESULT DriveTestRuns::RunStepperTest (
 //
 //  DriveTestRuns::RunStepperStages
 //
-//  Stage 0, the whole tracks, then stage 1, the quarter tracks, each a
-//  CMDSTSTEP through the disk check (RunChecked),
-//  since the Apple turns its motor off at each stage's end. Stage 1's check
+//  Stage 0, the whole tracks, then stage 1, the quarter tracks, unless the spec
+//  has the whole tracks only. Each is a CMDSTSTEP through the disk check
+//  (RunChecked), since the Apple turns its motor off at each stage's end. Stage 1's check
 //  doesn't confirm again for the disk stage 0 wrote. A check that stops the
 //  run ends it canceled, or write-protected.
 //
@@ -749,7 +749,7 @@ HRESULT DriveTestRuns::RunStepperStages (
 
 
 
-        if (outEnding.isDone)
+        if (outEnding.isDone || (spec.isWholeOnly && !isWhole))
         {
             break;
         }

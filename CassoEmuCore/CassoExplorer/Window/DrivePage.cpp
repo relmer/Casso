@@ -85,6 +85,7 @@ void DrivePage::CreateControls()
     m_groups.clear();
 
     m_suiteButton     = nullptr;
+    m_quickButton     = nullptr;
     m_noTests         = nullptr;
     m_missing         = nullptr;
     m_diagnosis       = nullptr;
@@ -139,6 +140,12 @@ void DrivePage::CreateControls()
 
             m_suiteButton->SetVariant (DxuiButton::Variant::Primary);
         }
+
+        if (each.action == DriveAction::QuickSuite)
+        {
+            m_quickButton = CreateActionButton (each);
+            m_quickLabel  = each.label;
+        }
     }
 
     m_groups.push_back (CreateGroup (DrivePageModel::GetSingleTestsHeadingText(), false));
@@ -165,7 +172,9 @@ DrivePage::Group DrivePage::CreateGroup (const std::wstring & heading, bool isDi
 
     for (const DriveActionButton & each : m_model.GetButtons())
     {
-        if (each.action != DriveAction::FullSuite && each.isDiskTest == isDiskTests)
+        bool  isSuite = each.action == DriveAction::FullSuite || each.action == DriveAction::QuickSuite;
+
+        if (!isSuite && each.isDiskTest == isDiskTests)
         {
             group.buttons.push_back (CreateActionButton (each));
             group.labels.push_back  (each.label);
@@ -228,6 +237,7 @@ void DrivePage::PlaceControls (int left, int right, int top)
     int  tileH     = ToPx (DriveTestTile::kHeightDip);
     int  tileW     = (std::max) (0, (right - left - tileGap) / kTileColumns);
     int  buttonW   = 0;
+    int  quickL    = 0;
     int  textH     = 0;
 
 
@@ -270,11 +280,13 @@ void DrivePage::PlaceControls (int left, int right, int top)
 
     top += ((int) (m_tiles.size() + kTileColumns - 1) / kTileColumns) * (tileH + tileGap) - tileGap + ToPx (kSectionGapDip);
 
-    if (m_suiteButton != nullptr)
+    if (m_suiteButton != nullptr && m_quickButton != nullptr)
     {
         buttonW = GetButtonWidthPx (m_suiteLabel);
+        quickL  = left + buttonW + ToPx (kButtonGapDip);
 
         m_panel->PlaceChild (*m_suiteButton, RECT { left, top, left + buttonW, top + rowH });
+        m_panel->PlaceChild (*m_quickButton, RECT { quickL, top, quickL + GetButtonWidthPx (m_quickLabel), top + rowH });
         top += rowH + ToPx (kSectionGapDip);
     }
 

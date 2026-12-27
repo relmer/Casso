@@ -33,7 +33,8 @@ DriveSuite::DriveSuite (const DriveSuiteSettings & settings)
 //  The disk check with the format of track 0, the speed, the stepper test, a
 //  format and verify for each pattern, and the pass that leaves the disk
 //  formatted when the settings have one. The surface test has a second speed
-//  measurement in place of the stepper test, after the disk's last write.
+//  measurement in place of the stepper test, after the disk's last write. The
+//  quick suite has two of the patterns (GetPatterns).
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -52,9 +53,9 @@ std::vector<DriveSuiteStep> DriveSuite::BuildPlan (const DriveSuiteSettings & se
         plan.push_back (DriveSuiteStep { DriveSuiteStepKind::Stepper, 0 });
     }
 
-    for (int pattern = 0; pattern < kPatternCount; pattern++)
+    for (Byte pattern : GetPatterns (settings.kind))
     {
-        plan.push_back (DriveSuiteStep { DriveSuiteStepKind::Verify, (Byte) pattern });
+        plan.push_back (DriveSuiteStep { DriveSuiteStepKind::Verify, pattern });
     }
 
     if (settings.leave.leaveFormat != VerifyLeaveFormat::None)
@@ -68,6 +69,35 @@ std::vector<DriveSuiteStep> DriveSuite::BuildPlan (const DriveSuiteSettings & se
     }
 
     return plan;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuite::GetPatterns
+//
+//  Every pattern, or Dense and Sparse for the quick suite: the two that find
+//  the most with a dirty head or a wrong speed, since they have the shortest
+//  and the longest gaps between flux changes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<Byte> DriveSuite::GetPatterns (DriveSuiteKind kind)
+{
+    std::vector<Byte>  patterns = { TrackVerifyTest::kPatternDense, TrackVerifyTest::kPatternSparse };
+
+
+
+    if (kind != DriveSuiteKind::Quick)
+    {
+        patterns.resize (kPatternCount);
+        std::iota (patterns.begin(), patterns.end(), (Byte) 0);
+    }
+
+    return patterns;
 }
 
 
@@ -120,9 +150,10 @@ bool DriveSuite::HasStoppedEarly (DriveSuiteEnd end)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int64_t DriveSuite::GetUsualMs (DriveSuiteStepKind kind, int passes)
+int64_t DriveSuite::GetUsualMs (DriveSuiteStepKind kind, const DriveSuiteSettings & settings)
 {
     int64_t  usualMs = 0;
+    int64_t  passMs  = settings.isNeighborCheck ? kUsualPassMs : kUsualPlainPassMs;
 
 
 
@@ -137,15 +168,15 @@ int64_t DriveSuite::GetUsualMs (DriveSuiteStepKind kind, int passes)
             break;
 
         case DriveSuiteStepKind::Stepper:
-            usualMs = kUsualStepperMs;
+            usualMs = (settings.kind == DriveSuiteKind::Quick) ? kUsualWholeTracksMs : kUsualStepperMs;
             break;
 
         case DriveSuiteStepKind::Verify:
-            usualMs = kUsualPassMs * passes;
+            usualMs = passMs * settings.passes;
             break;
 
         case DriveSuiteStepKind::Leave:
-            usualMs = kUsualPassMs;
+            usualMs = kUsualPlainPassMs;
             break;
     }
 
@@ -162,7 +193,7 @@ int64_t DriveSuite::GetUsualMs (DriveSuiteStepKind kind, int passes)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int64_t DriveSuite::EstimateMsLeft (const std::vector<DriveSuiteStep> & plan, int passes, const Snapshot & snapshot)
+int64_t DriveSuite::EstimateMsLeft (const std::vector<DriveSuiteStep> & plan, const DriveSuiteSettings & settings, const Snapshot & snapshot)
 {
     std::map<DriveSuiteStepKind, int64_t>  lengths;
     int64_t                                leftMs = 0;
@@ -173,7 +204,7 @@ int64_t DriveSuite::EstimateMsLeft (const std::vector<DriveSuiteStep> & plan, in
     {
         const Span                & span   = snapshot.spans[index];
         const DriveSuiteStepKind    kind   = plan[index].kind;
-        const auto                  length = lengths.try_emplace (kind, GetUsualMs (kind, passes)).first;
+        const auto                  length = lengths.try_emplace (kind, GetUsualMs (kind, settings)).first;
 
 
 

@@ -136,6 +136,32 @@ public:
 
 
 
+    TEST_METHOD (Set_WhileTheQuickSuiteRunsHere_ItsButtonReturnsToIt)
+    {
+        DrivePageModel  model;
+        Computer        computer = MakeComputer();
+
+
+
+        model.Set (MakeDrive (DriveKind::Apple525, true), &computer, true, {});
+
+        Assert::IsTrue (model.GetButtons()[1].action == DriveAction::QuickSuite);
+        Assert::AreEqual (std::wstring (L"Run quick suite"), model.GetButtons()[1].label);
+        Assert::IsTrue (IsEnabled (model, DriveAction::QuickSuite));
+
+        model.Set (MakeDrive (DriveKind::Apple525, true), &computer, true, {}, DriveRunState::QuickHere);
+
+        for (const DriveActionButton & button : model.GetButtons())
+        {
+            Assert::AreEqual (button.action == DriveAction::QuickSuite, button.isEnabled, button.label.c_str());
+        }
+
+        Assert::AreEqual (std::wstring (L"Run full suite"),     model.GetButtons()[0].label);
+        Assert::AreEqual (std::wstring (L"Show running suite"), model.GetButtons()[1].label);
+    }
+
+
+
     TEST_METHOD (Set_WhileTheSurfaceTestRunsHere_EnablesOnlyIt)
     {
         DrivePageModel  model;
@@ -193,19 +219,19 @@ public:
 
         model.Set (MakeDrive (DriveKind::Apple525, true), &computer, true, {});
 
-        Assert::AreEqual<size_t> (9, model.GetButtons().size());
-        Assert::AreEqual (std::wstring (L"Speed"),             model.GetButtons()[1].label);
-        Assert::AreEqual (std::wstring (L"Format and verify"), model.GetButtons()[2].label);
-        Assert::AreEqual (std::wstring (L"Stepper test"),      model.GetButtons()[3].label);
-        Assert::AreEqual (std::wstring (L"Alignment test"),    model.GetButtons()[4].label);
-        Assert::AreEqual (std::wstring (L"Capture a track"),   model.GetButtons()[5].label);
-        Assert::AreEqual (std::wstring (L"Read test"),         model.GetButtons()[6].label);
-        Assert::AreEqual (std::wstring (L"Recovery scan"),     model.GetButtons()[7].label);
-        Assert::AreEqual (std::wstring (L"Surface test"),      model.GetButtons()[8].label);
-        Assert::IsTrue (model.GetButtons()[8].isDiskTest);
-        Assert::IsFalse (model.GetButtons()[5].isDiskTest);
-        Assert::IsTrue (model.GetButtons()[6].isDiskTest);
+        Assert::AreEqual<size_t> (10, model.GetButtons().size());
+        Assert::AreEqual (std::wstring (L"Speed"),             model.GetButtons()[2].label);
+        Assert::AreEqual (std::wstring (L"Format and verify"), model.GetButtons()[3].label);
+        Assert::AreEqual (std::wstring (L"Stepper test"),      model.GetButtons()[4].label);
+        Assert::AreEqual (std::wstring (L"Alignment test"),    model.GetButtons()[5].label);
+        Assert::AreEqual (std::wstring (L"Capture a track"),   model.GetButtons()[6].label);
+        Assert::AreEqual (std::wstring (L"Read test"),         model.GetButtons()[7].label);
+        Assert::AreEqual (std::wstring (L"Recovery scan"),     model.GetButtons()[8].label);
+        Assert::AreEqual (std::wstring (L"Surface test"),      model.GetButtons()[9].label);
+        Assert::IsTrue (model.GetButtons()[9].isDiskTest);
+        Assert::IsFalse (model.GetButtons()[6].isDiskTest);
         Assert::IsTrue (model.GetButtons()[7].isDiskTest);
+        Assert::IsTrue (model.GetButtons()[8].isDiskTest);
         Assert::AreEqual (std::wstring (L"Test a disk"),       DrivePageModel::GetDiskTestsHeadingText());
         Assert::IsTrue (IsEnabled (model, DriveAction::Stepper));
         Assert::IsTrue (IsEnabled (model, DriveAction::Alignment));

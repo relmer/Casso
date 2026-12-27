@@ -163,6 +163,38 @@ public:
 
 
 
+    //  The options left over from a full suite don't change the quick one.
+    TEST_METHOD (Walk_QuickSuite_HasOnePassAndNoNeighborCheck)
+    {
+        ExplorerWindowPartsRig           rig;
+        FakeDriveTestHost                host;
+        std::unique_ptr<DriveSuitePage>  page = std::make_unique<DriveSuitePage> (rig.parts->context, host);
+
+
+
+        page->Create();
+        page->GetRun().GetOptions().SelectPassIndex (3);
+        page->GetRun().GetOptions().SetNeighborCheck (true);
+        page->Open (MakeLinkId(), L"Doug", DriveSuiteKind::Quick, {});
+        page->Layout (kContent);
+
+        DriveTestWalkAsserts::AssertPageWalk (*page, L"Quick suite options");
+        DriveTestWalkAsserts::AssertWindowWalk (*page, true, false, L"Quick suite options");
+
+        page->GetRun().Start();
+        page->Refresh();
+        page->ApplyPending();
+        page->Layout (kContent);
+
+        Assert::IsTrue (page->IsRunning());
+        Assert::AreEqual (1, page->GetRun().GetSettings().passes);
+        Assert::IsFalse (page->GetRun().GetSettings().isNeighborCheck);
+
+        DriveTestWalkAsserts::AssertPageWalk (*page, L"Quick suite running");
+    }
+
+
+
     TEST_METHOD (Walk_SuitePage_Running_HasTheStopButton)
     {
         ExplorerWindowPartsRig           rig;

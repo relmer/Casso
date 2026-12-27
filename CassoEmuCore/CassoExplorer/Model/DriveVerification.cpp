@@ -20,7 +20,8 @@
 //  Bad a failure, and no health is no result. An alignment test or a
 //  cross-check is judged by its report's health the same way, and the
 //  newest of the two kinds is the result. A drive fault counts as a failed
-//  suite, so a drive needs another suite pass after one.
+//  suite, so a drive needs another suite pass after one. So does a fault in a
+//  quick suite, whose pass doesn't count.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -48,7 +49,7 @@ DriveVerificationStatus DriveVerification::Evaluate (const std::vector<Diagnosti
             continue;
         }
 
-        if (run.timestamp >= newestSuite && IsDriveFault (run, diagnosis))
+        if (run.timestamp >= newestSuite && (IsDriveFault (run, diagnosis) || IsQuickFault (run, diagnosis)))
         {
             newestSuite         = run.timestamp;
             status.hasSuitePass = false;
@@ -140,6 +141,25 @@ bool DriveVerification::IsDriveFault (const DiagnosticRun & run, const DiskDiagn
     }
 
     return isFault;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveVerification::IsQuickFault
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveVerification::IsQuickFault (const DiagnosticRun & run, const DiskDiagnosis & diagnosis)
+{
+    DriveHealth  health = (run.kind == DiagnosticRunKind::Quick) ? GetSuiteHealth (run, diagnosis) : DriveHealth::Untested;
+
+
+
+    return health == DriveHealth::Warning || health == DriveHealth::Bad;
 }
 
 

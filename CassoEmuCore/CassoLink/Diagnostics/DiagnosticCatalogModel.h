@@ -177,12 +177,16 @@ struct TestDisk
 //
 //  DiagnosticRunKind
 //
+//  Test is a run of one test, Suite the full suite, and Quick the quick suite,
+//  which doesn't count toward verifying a drive.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 enum class DiagnosticRunKind : Byte
 {
     Test,
-    Suite
+    Suite,
+    Quick
 };
 
 

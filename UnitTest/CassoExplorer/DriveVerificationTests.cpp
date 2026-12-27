@@ -228,6 +228,28 @@ public:
     }
 
 
+    //  A quick suite that passes adds nothing, and one with a fault means the
+    //  drive needs the full suite again.
+    TEST_METHOD (Evaluate_AQuickSuite_CountsOnlyWhenItFindsAFault)
+    {
+        DiagnosticRun  passing = MakeSuite (true,  kT1);
+        DiagnosticRun  failing = MakeSuite (false, kT3);
+
+
+
+        passing.kind = DiagnosticRunKind::Quick;
+        failing.kind = DiagnosticRunKind::Quick;
+
+        Assert::IsFalse (IsVerified ({ passing, MakeAlignment (true, kT2) }), L"a quick pass isn't the full suite");
+        Assert::IsFalse (IsVerified ({ MakeSuite (true, kT1), MakeAlignment (true, kT2), failing }), L"a fault in the quick suite counts");
+
+        passing.timestamp = kT3;
+
+        Assert::IsTrue (IsVerified ({ MakeSuite (true, kT1), MakeAlignment (true, kT2), passing }), L"the drive is verified after a later quick pass");
+        Assert::IsFalse (IsVerified ({ MakeSuite (false, kT1), MakeAlignment (true, kT2), passing }), L"a quick pass doesn't clear a failed full suite");
+    }
+
+
     TEST_METHOD (Evaluate_ASuiteWithAWarning_IsNotAPass)
     {
         std::vector<DiagnosticRun>  runs = { MakeSuite (false, kT1), MakeAlignment (true, kT2) };

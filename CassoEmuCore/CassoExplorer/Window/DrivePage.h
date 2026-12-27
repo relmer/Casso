@@ -76,7 +76,9 @@ private:
     std::vector<DriveTestTile *>    m_tiles;
     std::vector<Group>              m_groups;
     DxuiButton                    * m_suiteButton   = nullptr;
+    DxuiButton                    * m_quickButton   = nullptr;
     std::wstring                    m_suiteLabel;
+    std::wstring                    m_quickLabel;
     DxuiLabel                     * m_noTests       = nullptr;
     DxuiLabel                     * m_missing       = nullptr;
     DxuiLabel                     * m_diagnosis     = nullptr;

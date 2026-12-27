@@ -1532,7 +1532,8 @@ std::string HealthReport::MakeDateText (const std::string & timestamp)
 //
 //  HealthReport::MakeRunKindText
 //
-//  "Full suite" for a suite, and the test's name for a run of one test.
+//  "Full suite" or "Quick suite" for a suite, and the test's name for a run of
+//  one test.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1545,6 +1546,10 @@ std::string HealthReport::MakeRunKindText (const DiagnosticRun & run)
     if (run.kind == DiagnosticRunKind::Suite)
     {
         text = "Full suite";
+    }
+    else if (run.kind == DiagnosticRunKind::Quick)
+    {
+        text = "Quick suite";
     }
     else if (!run.reports.empty())
     {

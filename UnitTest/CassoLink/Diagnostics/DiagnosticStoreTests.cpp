@@ -511,6 +511,8 @@ public:
         mid.diskId.clear();
         mid.reports.resize (1);
 
+        older.kind = DiagnosticRunKind::Quick;
+
         Assert::AreEqual (S_OK, store.SaveRun (older));
         Assert::AreEqual (S_OK, store.SaveRun (newer));
         Assert::AreEqual (S_OK, store.SaveRun (mid));
@@ -529,6 +531,7 @@ public:
         Assert::IsTrue (runs[1].diskId.empty());
         Assert::AreEqual<size_t> (1, runs[1].reports.size());
 
+        Assert::IsTrue (runs[2].kind == DiagnosticRunKind::Quick);
         Assert::IsTrue (runs[0].kind == DiagnosticRunKind::Suite);
         Assert::AreEqual (std::string ("c1"), runs[0].computerId);
         Assert::AreEqual (d1, runs[0].driveId);

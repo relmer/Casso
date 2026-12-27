@@ -654,6 +654,10 @@ public:
         suite.kind = DiagnosticRunKind::Suite;
 
         AssertHas (Build ({ suite }), "<td>Full suite</td><td>Canceled</td>");
+
+        suite.kind = DiagnosticRunKind::Quick;
+
+        AssertHas (Build ({ suite }), "<td>Quick suite</td><td>Canceled</td>");
     }
 
 

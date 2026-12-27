@@ -2285,7 +2285,7 @@ std::wstring DriveTestPageModel::FormatStepperFindings (const StepperRun & run)
 //  DriveTestPageModel::FormatStepperSummary
 //
 //  The tracks and positions tested, such as "35 tracks and 140 positions
-//  tested."
+//  tested.", or the tracks alone when no quarter track was.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2295,6 +2295,11 @@ std::wstring DriveTestPageModel::FormatStepperSummary (const StepperRun & run)
     int  positions = StepperTest::CountTested (run.positions);
 
 
+
+    if (tracks > 0 && positions == 0)
+    {
+        return std::format (L"{} {} tested.", tracks, tracks == 1 ? L"track" : L"tracks");
+    }
 
     return std::format (L"{} {} and {} {} tested.", tracks, tracks == 1 ? L"track" : L"tracks", positions, positions == 1 ? L"position" : L"positions");
 }

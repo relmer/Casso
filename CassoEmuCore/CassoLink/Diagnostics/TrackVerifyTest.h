@@ -226,6 +226,8 @@ public:
 
     //  The patterns.
     static constexpr Byte    kPatternIdentity    = 0;
+    static constexpr Byte    kPatternDense       = 1;
+    static constexpr Byte    kPatternSparse      = 2;
     static constexpr Byte    kPatternAlternating = 4;
 
     //  The request's flags: each data field rewritten in place, each track

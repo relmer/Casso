@@ -85,6 +85,18 @@ approval before a merge to master. `{}` is a value filled in at run time.
 | `Reconstructed, may have errors` | RecoveryScanVerdict.cpp | approved 2026-12-26 |
 | `This drive isn't verified, so sectors that failed may be the drive's fault and not the disk's.` | DiskRecoveryScan.cpp | approved 2026-12-26 |
 
+## Quick suite
+
+| String | File | Status |
+|---|---|---|
+| `Run quick suite` | DrivePageModel.cpp, DriveSuitePage.cpp | awaiting approval |
+| `Quick suite`, the page's title and the label of a saved run | DriveSuitePage.cpp, DriveTestTreeModel.cpp, RunPageModel.cpp, HealthReport.cpp | awaiting approval |
+| `A shorter check for after you clean the head or adjust the speed. Measures the speed for 10 seconds, runs the stepper test on whole tracks only, then formats and verifies the disk once each with Dense and Sparse. It doesn't count toward verifying the drive. The suite erases the disk, so use a scratch disk.` | DriveSuitePage.cpp | awaiting approval |
+| `Stepper test, whole tracks` | DriveSuiteRun.cpp | awaiting approval |
+| `{} tracks tested.` | DriveTestPageModel.cpp | awaiting approval |
+| `Quick suite result` | RunPageModel.cpp | awaiting approval |
+| `Quick drive test: step {} of {}`, on the Apple | DriveSuiteSteps.cpp | awaiting approval |
+
 ## Surface test
 
 | String | File | Status |

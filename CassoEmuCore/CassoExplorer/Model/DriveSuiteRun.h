@@ -66,13 +66,14 @@ public:
     void   SetRange  (int firstTrack, int lastTrack);
     int    GetDrive  () const { return m_drive; }
 
-    //  The full suite or the surface test, set before the start.
+    //  The full suite, the quick suite, or the surface test, set before the
+    //  start.
     void            SetKind (DriveSuiteKind kind) { m_settings.kind = kind; }
     DriveSuiteKind  GetKind () const { return m_settings.kind; }
 
     //  The surface test always has two passes of each pattern, one on each side
-    //  of the half-sector move.
-    int  GetPassIndex () const { return (m_settings.kind == DriveSuiteKind::Surface) ? kSurfacePassIndex : m_options.GetPassIndex(); }
+    //  of the half-sector move, and the quick suite one.
+    int  GetPassIndex () const;
 
     //  The drive's last good speed, 0 for none, and whether it is verified,
     //  which the surface test's result depends on.
@@ -141,6 +142,7 @@ public:
 
 private:
     static constexpr int  kSurfacePassIndex = 1;
+    static constexpr int  kQuickPassIndex   = 0;
 
     struct Shared
     {
@@ -173,6 +175,8 @@ private:
     DiagnosticReport  BuildResultReport  (const std::string & timestamp, DiagnosticStatus status) const;
     DiagnosticReport  BuildSurfaceReport (const std::string & timestamp) const;
     DiagnosticStatus  GetRunStatus       () const;
+
+    static DiagnosticRunKind  GetRunKind (DriveSuiteKind kind);
 
     DriveTestPageModel                m_options;
     std::vector<DriveSuiteStep>       m_plan;

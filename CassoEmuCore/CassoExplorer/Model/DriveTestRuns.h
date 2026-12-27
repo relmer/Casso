@@ -67,6 +67,7 @@ public:
         int   firstTrack  = DriveTestPageModel::kFirstTrack;
         int   lastTrack   = DriveTestPageModel::kLastTrack;
         bool  isConfirmed = false;
+        bool  isWholeOnly = false;                             // stage 0, the whole tracks, and no quarter tracks
     };
 
     //  The state a run that writes ended in, besides the Status. leaveOutcome

@@ -101,6 +101,7 @@ const char * DiagnosticStore::GetRunKindName (DiagnosticRunKind kind)
     {
         case DiagnosticRunKind::Test:  name = "test";  break;
         case DiagnosticRunKind::Suite: name = "suite"; break;
+        case DiagnosticRunKind::Quick: name = "quick"; break;
     }
 
     return name;
@@ -176,7 +177,7 @@ bool DiagnosticStore::TryParsePositionKind (const std::string & name, DrivePosit
 
 bool DiagnosticStore::TryParseRunKind (const std::string & name, DiagnosticRunKind & outKind)
 {
-    static constexpr DiagnosticRunKind  kKinds[] = { DiagnosticRunKind::Test, DiagnosticRunKind::Suite };
+    static constexpr DiagnosticRunKind  kKinds[] = { DiagnosticRunKind::Test, DiagnosticRunKind::Suite, DiagnosticRunKind::Quick };
     bool                                found    = false;
 
 

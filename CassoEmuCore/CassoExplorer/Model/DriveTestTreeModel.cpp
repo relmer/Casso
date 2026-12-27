@@ -463,6 +463,10 @@ std::wstring DriveTestTreeModel::GetRunText (const DiagnosticRun & run)
     {
         what = L"full suite";
     }
+    else if (run.kind == DiagnosticRunKind::Quick)
+    {
+        what = L"quick suite";
+    }
     else if (!run.reports.empty())
     {
         what = GetTestName (run.reports.front().testId);
@@ -708,7 +712,9 @@ DriveRunSummary DriveTestTreeModel::GetRunSummary (const DiagnosticRun & run)
 
 
     summary.date = FormatTimestamp (GetLocalTimestamp (run.timestamp));
-    summary.kind = (run.kind == DiagnosticRunKind::Suite) ? L"Full suite" : L"Single test";
+    summary.kind = (run.kind == DiagnosticRunKind::Suite) ? L"Full suite"
+                 : (run.kind == DiagnosticRunKind::Quick) ? L"Quick suite"
+                                                          : L"Single test";
 
     switch (run.status)
     {

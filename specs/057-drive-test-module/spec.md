@@ -235,6 +235,12 @@ check each fault lands in the right section.
 6. **Given** a computer's page, **When** the user chooses "Test all drives",
    **Then** the suite runs on each attached 5.25-inch drive in turn, with a
    request for a scratch disk before each one.
+7. **Given** a drive whose head was just cleaned or whose speed was just
+   adjusted, **When** the user chooses "Run quick suite", **Then** the speed,
+   the whole tracks of the stepper test, and one pass each of Dense and Sparse
+   run, and the run is saved under the drive as a quick suite.
+8. **Given** a drive with a passing alignment test, **When** a quick suite
+   passes, **Then** the drive isn't verified until it passes the full suite.
 
 ---
 
@@ -885,6 +891,14 @@ under the same disk.
   in the red band.
 - **FR-043**: When the suite ends, the full results page MUST be displayed,
   with a section for each test.
+- **FR-043a**: The quick suite MUST run the disk check, a 10-second speed
+  measurement on a freshly formatted track 0, the stepper test on the whole
+  tracks only, and format and verify with one pass of Dense and one of Sparse
+  on all 35 tracks, without the neighbor-track check. It MUST stop at a red
+  speed as the full suite does (FR-042), and MUST have "Leave the disk
+  formatted as".
+- **FR-043b**: A quick suite's run MUST be labeled "Quick suite" in the tree,
+  on its page, and in the health report.
 
 **Alignment and cross-check**
 
@@ -903,7 +917,9 @@ under the same disk.
 - **FR-047**: A drive MUST be verified when it has passed the full suite and
   either the alignment test or a cross-check. A later failure of any of those,
   a drive fault reported during a disk test, or a failed check on the
-  reference disk MUST remove that state.
+  reference disk MUST remove that state. A quick suite that passes MUST NOT
+  count as the full suite. One that finds a fault in the drive MUST remove the
+  state.
 - **FR-048**: The user MUST be able to mark one scratch disk as their reference
   disk.
 
@@ -1087,7 +1103,8 @@ under the same disk.
   speed test alone, in under 5 minutes.
 - **SC-003**: A full single-pass format and verify of 35 tracks finishes in under 3
   minutes.
-- **SC-004**: The full suite with default settings finishes in under 20 minutes.
+- **SC-004**: The full suite with default settings finishes in under 35 minutes
+  (20 until 2026-12-26; a clean emulated drive takes 30.0).
 - **SC-005**: Against a disk image with injected faults in the emulator, format and
   verify reports every injected fault at its track and sector, with the right kind
   of failure, and doesn't report faults that were not injected.
@@ -1117,6 +1134,8 @@ under the same disk.
   don't read. Side B MUST NOT be erased before this is checked.
 - **SC-016**: The owner's old CassoLink disk is one disk in the tree, with side
   A's format and verify and side B's read tests from both drives under it.
+- **SC-017**: The quick suite finishes in under 5 minutes on a clean drive (4.0
+  on an emulated one).
 
 ## Assumptions
 

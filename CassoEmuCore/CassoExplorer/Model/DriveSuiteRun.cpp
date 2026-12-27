@@ -91,6 +91,32 @@ bool DriveSuiteRun::CanStop() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveSuiteRun::GetPassIndex
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DriveSuiteRun::GetPassIndex() const
+{
+    int  index = m_options.GetPassIndex();
+
+
+
+    switch (m_settings.kind)
+    {
+        case DriveSuiteKind::Full:                               break;
+        case DriveSuiteKind::Surface: index = kSurfacePassIndex; break;
+        case DriveSuiteKind::Quick:   index = kQuickPassIndex;   break;
+    }
+
+    return index;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveSuiteRun::Start
 //
 //  The plan, a feed and a model for each step, and the shared part the link's
@@ -114,7 +140,7 @@ void DriveSuiteRun::Start()
     settings.kind            = m_settings.kind;
     settings.reads           = (settings.kind == DriveSuiteKind::Surface) ? SurfaceTest::kReads : 1;
     settings.passes          = DriveTestPageModel::kPassChoices[(size_t) GetPassIndex()];
-    settings.isNeighborCheck = m_options.IsNeighborCheck();
+    settings.isNeighborCheck = settings.kind != DriveSuiteKind::Quick && m_options.IsNeighborCheck();
     settings.leave           = m_options.GetLeave (DriveTestKind::Verify);
     settings.firstTrack      = m_firstTrack;
     settings.lastTrack       = m_lastTrack;
@@ -781,7 +807,7 @@ std::wstring DriveSuiteRun::GetClockText() const
         return std::format (L"{} elapsed", FormatElapsed (elapsedMs));
     }
 
-    return std::format (L"{} elapsed, about {} left", FormatElapsed (elapsedMs), FormatElapsed (DriveSuite::EstimateMsLeft (m_plan, m_shared->suite.GetSettings().passes, snapshot)));
+    return std::format (L"{} elapsed, about {} left", FormatElapsed (elapsedMs), FormatElapsed (DriveSuite::EstimateMsLeft (m_plan, m_shared->suite.GetSettings(), snapshot)));
 }
 
 
@@ -911,7 +937,7 @@ std::wstring DriveSuiteRun::GetStepName (const DriveSuiteStep & step, const Driv
     {
         case DriveSuiteStepKind::CheckAndFormat: name = L"Disk check and format of track 0";                                                  break;
         case DriveSuiteStepKind::Speed:          name = std::format (L"Speed, {} seconds", DriveSuite::kSpeedSeconds);                         break;
-        case DriveSuiteStepKind::Stepper:        name = L"Stepper test";                                                                        break;
+        case DriveSuiteStepKind::Stepper:        name = (settings.kind == DriveSuiteKind::Quick) ? L"Stepper test, whole tracks" : L"Stepper test";      break;
         case DriveSuiteStepKind::Verify:         name = L"Format and verify, " + DriveTestPageModel::GetPatternLabels()[step.pattern];          break;
         case DriveSuiteStepKind::Leave:          name = L"Leave the disk formatted as " + DriveTestPageModel::GetLeaveFormatName (settings.leave.leaveFormat); break;
     }
@@ -992,6 +1018,34 @@ std::wstring DriveSuiteRun::GetEndText (DriveSuiteEnd end, DriveSuiteKind kind)
 std::string DriveSuiteRun::GetResultSummary (DriveSuiteEnd end, DriveSuiteKind kind)
 {
     return TextEncoding::WideToUtf8 (GetEndText (end, kind));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSuiteRun::GetRunKind
+//
+//  A surface test is saved as one test.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiagnosticRunKind DriveSuiteRun::GetRunKind (DriveSuiteKind kind)
+{
+    DiagnosticRunKind  runKind = DiagnosticRunKind::Suite;
+
+
+
+    switch (kind)
+    {
+        case DriveSuiteKind::Full:                                          break;
+        case DriveSuiteKind::Surface: runKind = DiagnosticRunKind::Test;    break;
+        case DriveSuiteKind::Quick:   runKind = DiagnosticRunKind::Quick;   break;
+    }
+
+    return runKind;
 }
 
 
@@ -1194,7 +1248,7 @@ HRESULT DriveSuiteRun::BuildRun (const std::string & timestamp, DiagnosticRun & 
 
     CBREx (hasEnded, HRESULT_FROM_WIN32 (ERROR_BUSY));
 
-    built.kind      = isSurface ? DiagnosticRunKind::Test : DiagnosticRunKind::Suite;
+    built.kind      = GetRunKind (m_settings.kind);
     built.timestamp = timestamp;
     built.status    = GetRunStatus();
     built.diskId    = m_shared->disk.GetDiskId();

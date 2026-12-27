@@ -370,6 +370,11 @@ public:
         Assert::AreEqual (std::wstring (L"Full suite"), summary.kind);
         Assert::AreEqual (std::wstring (L"Complete"), summary.status);
         Assert::AreEqual (std::wstring (L"No disk"), DriveTestTreeModel::GetRunSummary (run).status);
+
+        run.kind = DiagnosticRunKind::Quick;
+
+        Assert::AreEqual (std::wstring (L"Quick suite"), DriveTestTreeModel::GetRunSummary (run).kind);
+        Assert::AreEqual (DriveTestTreeModel::GetShortDate (DriveTestTreeModel::GetLocalTimestamp (run.timestamp)) + L", quick suite", DriveTestTreeModel::GetRunText (run));
     }
 
 

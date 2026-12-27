@@ -44,9 +44,11 @@ void RunPageModel::Set (const DiagnosticRun & run, const Drive * drive, const Co
     {
         m_sections.push_back (MakeSection (report, referenceDisk));
 
-        if (isSurface && report.testId == DriveSuite::kResultTestId)
+        if (report.testId == DriveSuite::kResultTestId)
         {
-            m_sections.back().heading = L"Steps";
+            m_sections.back().heading = isSurface                              ? L"Steps"
+                                      : run.kind == DiagnosticRunKind::Quick ? L"Quick suite result"
+                                                                               : L"Full suite result";
         }
 
         healths.push_back (m_sections.back().health);
@@ -82,7 +84,8 @@ void RunPageModel::SetMissing()
 //
 //  RunPageModel::GetTitleText
 //
-//  The test's name, or "Full suite" for a suite, then the date and time.
+//  The test's name, or "Full suite" or "Quick suite" for a suite, then the date
+//  and time.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -95,6 +98,10 @@ std::wstring RunPageModel::GetTitleText (const DiagnosticRun & run)
     if (run.kind == DiagnosticRunKind::Suite)
     {
         what = L"Full suite";
+    }
+    else if (run.kind == DiagnosticRunKind::Quick)
+    {
+        what = L"Quick suite";
     }
     else if (!run.reports.empty())
     {

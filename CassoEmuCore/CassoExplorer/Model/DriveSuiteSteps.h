@@ -44,7 +44,8 @@ public:
 
     //  A finished step in the Apple's history: its result, then the step in a
     //  few words.
-    static std::string  GetAppleLogText (const DriveSuiteStep & step, const DriveSuiteStepResult & result);
+    static const char *  GetAppleTitle   (DriveSuiteKind kind);
+    static std::string   GetAppleLogText (const DriveSuiteStep & step, const DriveSuiteStepResult & result);
 
     //  The ID of the suite's disk, or empty before the disk check sets it.
     std::string  GetDiskId () const { return m_disk.GetText(); }

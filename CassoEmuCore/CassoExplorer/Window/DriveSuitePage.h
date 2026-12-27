@@ -110,6 +110,15 @@ protected:
     void  PlaceControls  (int left, int right, int top) override;
 
 private:
+    //  The page's text for each kind of suite.
+    struct KindText
+    {
+        const wchar_t  * title;
+        const wchar_t  * description;
+        const wchar_t  * startLabel;
+        const wchar_t  * startError;
+    };
+
     struct StepRow
     {
         DxuiLabel  * name   = nullptr;
@@ -118,19 +127,23 @@ private:
         DxuiLabel  * state  = nullptr;
     };
 
-    bool  IsSurface       () const { return m_suite.GetKind() == DriveSuiteKind::Surface; }
-    void  CreateOptions   ();
-    void  CreateLive      ();
-    void  ApplyModel      ();
-    void  ApplyOptions    ();
-    void  ApplyLive       ();
-    void  ApplyTiles      ();
-    void  Stop            ();
-    void  Reset           ();
-    int   PlaceOptions    (int left, int right, int top);
-    int   PlaceHeader     (int left, int right, int top);
-    int   PlaceTiles      (int left, int right, int top);
-    void  PlaceLive       (int left, int right, int top);
+    static const KindText &  GetKindText (DriveSuiteKind kind);
+
+    bool  IsSurface        () const { return m_suite.GetKind() == DriveSuiteKind::Surface; }
+    bool  HasPasses        () const { return m_suite.GetKind() == DriveSuiteKind::Full; }
+    bool  HasNeighborCheck () const { return m_suite.GetKind() != DriveSuiteKind::Quick; }
+    void  CreateOptions    ();
+    void  CreateLive       ();
+    void  ApplyModel       ();
+    void  ApplyOptions     ();
+    void  ApplyLive        ();
+    void  ApplyTiles       ();
+    void  Stop             ();
+    void  Reset            ();
+    int   PlaceOptions     (int left, int right, int top);
+    int   PlaceHeader      (int left, int right, int top);
+    int   PlaceTiles       (int left, int right, int top);
+    void  PlaceLive        (int left, int right, int top);
 
     ExplorerContext            & m_context;
     DriveSuiteRun                m_suite;

@@ -33,13 +33,15 @@ enum class DriveCheck : Byte
 //
 //  DriveAction
 //
-//  The commands of a drive's page. FullSuite is the primary button, before the single tests.
+//  The commands of a drive's page. FullSuite is the primary button, with
+//  QuickSuite beside it, before the single tests.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 enum class DriveAction : Byte
 {
     FullSuite,
+    QuickSuite,
     Speed,
     FormatAndVerify,
     CaptureTrack,
@@ -97,7 +99,8 @@ struct DriveActionButton
 //  What a running test leaves a drive's page to start: every command when
 //  Idle, none when Busy, which is a test on another drive of the computer or
 //  a suite on any other, and the way back to the test when it is on this
-//  drive. SurfaceHere is the surface test on this drive.
+//  drive. SurfaceHere is the surface test on this drive, and QuickHere the
+//  quick suite.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -106,6 +109,7 @@ enum class DriveRunState : Byte
     Idle,
     Busy,
     SuiteHere,
+    QuickHere,
     SurfaceHere,
     TestHere
 };
@@ -180,7 +184,7 @@ private:
     void  BuildHeader          ();
     void  BuildTiles           ();
     void  BuildButtons         ();
-    void  AddSuiteButton       ();
+    void  AddSuiteButtons      ();
     void  AddSingleTestButtons ();
     void  AddDiskTestButtons   ();
 

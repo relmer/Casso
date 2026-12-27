@@ -142,7 +142,7 @@ bool DriveSuitePage::Start()
 
     if (FAILED (hr))
     {
-        m_failure = IsSurface() ? L"The surface test couldn't be started." : L"The suite couldn't be started.";
+        m_failure = GetKindText (m_suite.GetKind()).startError;
 
         m_suite.Reset();
     }
@@ -231,7 +231,7 @@ void DriveSuitePage::Refresh()
 
     if (m_suite.GetPrompt() != nullptr && IsRunning())
     {
-        m_presenter.Show (m_context, m_host.GetHwnd(), *m_suite.GetPrompt(), IsSurface() ? L"Surface test" : L"Full suite");
+        m_presenter.Show (m_context, m_host.GetHwnd(), *m_suite.GetPrompt(), GetKindText (m_suite.GetKind()).title);
     }
 
     isEnded = m_suite.Refresh();
@@ -313,14 +313,11 @@ void DriveSuitePage::CreateControls()
     m_builtState = state;
     m_builtSteps = steps.size();
 
-    m_title = CreateHeading ((IsSurface() ? L"Surface test: " : L"Full suite: ") + m_driveLabel);
+    m_title = CreateHeading (std::wstring (GetKindText (m_suite.GetKind()).title) + L": " + m_driveLabel);
 
     if (state == DriveSuiteRun::State::Setup)
     {
-        m_description = CreateLabel (IsSurface() ? L"Finds bad spots on a disk. Formats the disk with every pattern, reads each write several times, "
-                                                   L"and measures the speed before and after. The surface test erases the disk."
-                                                 : L"Checks the disk, formats track 0, measures the speed for 10 seconds, runs the stepper test, "
-                                     L"then formats and verifies the disk with every pattern. The suite erases the disk, so use a scratch disk.", DxuiTextRole::Muted);
+        m_description = CreateLabel (GetKindText (m_suite.GetKind()).description, DxuiTextRole::Muted);
 
         if (IsSurface() && !m_suite.IsDriveVerified())
         {
@@ -374,7 +371,7 @@ void DriveSuitePage::CreateControls()
 
     if (state == DriveSuiteRun::State::Setup)
     {
-        m_start = m_panel->CreateChild<DxuiButton> (IsSurface() ? L"Run surface test" : L"Run full suite");
+        m_start = m_panel->CreateChild<DxuiButton> (GetKindText (m_suite.GetKind()).startLabel);
         m_start->SetVariant (DxuiButton::Variant::Primary);
         m_start->SetOnClick ([this]() { Start(); });
 
@@ -411,10 +408,57 @@ void DriveSuitePage::CreateControls()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveSuitePage::GetKindText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const DriveSuitePage::KindText & DriveSuitePage::GetKindText (DriveSuiteKind kind)
+{
+    static const KindText  s_kFull =
+    {
+        L"Full suite",
+        L"Checks the disk, formats track 0, measures the speed for 10 seconds, runs the stepper test, "
+        L"then formats and verifies the disk with every pattern. The suite erases the disk, so use a scratch disk.",
+        L"Run full suite",
+        L"The suite couldn't be started."
+    };
+    static const KindText  s_kSurface =
+    {
+        L"Surface test",
+        L"Finds bad spots on a disk. Formats the disk with every pattern, reads each write several times, "
+        L"and measures the speed before and after. The surface test erases the disk.",
+        L"Run surface test",
+        L"The surface test couldn't be started."
+    };
+    static const KindText  s_kQuick =
+    {
+        L"Quick suite",
+        L"A shorter check for after you clean the head or adjust the speed. Measures the speed for 10 seconds, runs the stepper test "
+        L"on whole tracks only, then formats and verifies the disk once each with Dense and Sparse. "
+        L"It doesn't count toward verifying the drive. The suite erases the disk, so use a scratch disk.",
+        L"Run quick suite",
+        L"The suite couldn't be started."
+    };
+
+
+
+    return (kind == DriveSuiteKind::Surface) ? s_kSurface
+         : (kind == DriveSuiteKind::Quick)   ? s_kQuick
+                                             : s_kFull;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveSuitePage::CreateOptions
 //
 //  The passes of each pattern, the neighbor-track check, and "Leave the
-//  disk formatted as", which is the verify's of the options model.
+//  disk formatted as", which is the verify's of the options model. Only the
+//  full suite has a choice of passes, and the quick suite has no neighbor-track
+//  check.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -434,10 +478,10 @@ void DriveSuitePage::CreateOptions()
         ApplyModel();
     });
 
-    m_passesLabel->SetVisible (!IsSurface());
-    m_passes->SetVisible      (!IsSurface());
+    m_passesLabel->SetVisible (HasPasses());
+    m_passes->SetVisible      (HasPasses());
 
-    if (!IsSurface())
+    if (HasPasses())
     {
         AddStop (*m_passes);
     }
@@ -449,7 +493,12 @@ void DriveSuitePage::CreateOptions()
         ApplyModel();
     });
 
-    AddStop (*m_neighbor);
+    m_neighbor->SetVisible (HasNeighborCheck());
+
+    if (HasNeighborCheck())
+    {
+        AddStop (*m_neighbor);
+    }
 
     m_leaveLabel = CreateLabel (L"Leave the disk formatted as");
 
@@ -821,7 +870,7 @@ void DriveSuitePage::PlaceControls (int left, int right, int top)
 
     if (m_start != nullptr)
     {
-        m_panel->PlaceChild (*m_start, RECT { left, top, left + GetButtonWidthPx (IsSurface() ? L"Run surface test" : L"Run full suite"), top + rowH });
+        m_panel->PlaceChild (*m_start, RECT { left, top, left + GetButtonWidthPx (GetKindText (m_suite.GetKind()).startLabel), top + rowH });
     }
 
 }
@@ -849,7 +898,7 @@ int DriveSuitePage::PlaceOptions (int left, int right, int top)
 
 
 
-    if (!IsSurface())
+    if (HasPasses())
     {
         m_panel->PlaceChild (*m_passesLabel, RECT { left, top, right, top + rowH });
         top += rowH;
@@ -858,8 +907,11 @@ int DriveSuitePage::PlaceOptions (int left, int right, int top)
         top += rowH + gap;
     }
 
-    m_panel->PlaceChild (*m_neighbor, RECT { left, top, (std::min) (right, left + ToPx (kCheckboxWidthDip)), top + rowH });
-    top += rowH + gap;
+    if (HasNeighborCheck())
+    {
+        m_panel->PlaceChild (*m_neighbor, RECT { left, top, (std::min) (right, left + ToPx (kCheckboxWidthDip)), top + rowH });
+        top += rowH + gap;
+    }
 
     m_panel->PlaceChild (*m_leaveLabel, RECT { left, top, right, top + rowH });
     top += rowH;

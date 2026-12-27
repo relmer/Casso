@@ -190,8 +190,8 @@ void DrivePageModel::BuildTiles()
 //
 //  DrivePageModel::BuildButtons
 //
-//  The primary button for the full suite, then the single tests, and then the
-//  tests of a disk.
+//  The primary button for the full suite, the quick suite, the single tests, and
+//  then the tests of a disk.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -204,7 +204,7 @@ void DrivePageModel::BuildButtons()
         return;
     }
 
-    AddSuiteButton();
+    AddSuiteButtons();
     AddSingleTestButtons();
     AddDiskTestButtons();
 }
@@ -215,21 +215,23 @@ void DrivePageModel::BuildButtons()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DrivePageModel::AddSuiteButton
+//  DrivePageModel::AddSuiteButtons
 //
 //  For a drive whose suite runs, the button opens the running suite.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DrivePageModel::AddSuiteButton()
+void DrivePageModel::AddSuiteButtons()
 {
-    bool             isHere    = m_runState == DriveRunState::SuiteHere;
-    bool             isEnabled = isHere || (m_canRun && m_runState == DriveRunState::Idle);
-    const wchar_t  * label     = isHere ? L"Show running suite" : L"Run full suite";
+    static constexpr const wchar_t  * kRunningText = L"Show running suite";
+    bool                              canStart     = m_canRun && m_runState == DriveRunState::Idle;
+    bool                              isFullHere   = m_runState == DriveRunState::SuiteHere;
+    bool                              isQuickHere  = m_runState == DriveRunState::QuickHere;
 
 
 
-    m_buttons.push_back (DriveActionButton { DriveAction::FullSuite, label, isEnabled });
+    m_buttons.push_back (DriveActionButton { DriveAction::FullSuite,  isFullHere  ? kRunningText : L"Run full suite",  isFullHere  || canStart });
+    m_buttons.push_back (DriveActionButton { DriveAction::QuickSuite, isQuickHere ? kRunningText : L"Run quick suite", isQuickHere || canStart });
 }
 
 

@@ -562,6 +562,12 @@ public:
         Assert::AreEqual (std::wstring (L"The disk was checked and track 0 was formatted."), page.GetSections()[0].summaryText);
         Assert::AreEqual (std::wstring (L"Full suite result"), page.GetSections()[2].heading);
         Assert::AreEqual (std::wstring (L"The suite finished."), page.GetSections()[2].summaryText);
+
+        run.kind = DiagnosticRunKind::Quick;
+        page     = MakePage (run);
+
+        Assert::AreEqual (L"Quick suite, " + GetNowText(), page.GetHeader().title);
+        Assert::AreEqual (std::wstring (L"Quick suite result"), page.GetSections()[2].heading);
     }
 
 

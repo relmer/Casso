@@ -905,7 +905,6 @@ void DriveTestWindow::OpenTest (const std::string & driveId, DriveAction action)
     const Drive            * drive   = m_store.FindDrive (driveId);
     std::string              link;
     DriveTestPage::Section   section = DriveTestPage::Section::Speed;
-    bool                     isTest  = action != DriveAction::FullSuite;
     bool                     isRead  = action == DriveAction::ReadTest || action == DriveAction::RecoveryScan;
     const DiskReadPage     * chosen  = (action == DriveAction::ReadTest) ? (const DiskReadPage *) &m_readPage : &m_recoveryPage;
     const DiskReadPage     * running = nullptr;
@@ -913,13 +912,15 @@ void DriveTestWindow::OpenTest (const std::string & driveId, DriveAction action)
 
 
 
-    if (action == DriveAction::FullSuite || action == DriveAction::SurfaceTest)
+    if (action == DriveAction::FullSuite || action == DriveAction::QuickSuite || action == DriveAction::SurfaceTest)
     {
-        OpenSuite (driveId, (action == DriveAction::SurfaceTest) ? DriveSuiteKind::Surface : DriveSuiteKind::Full);
+        OpenSuite (driveId, (action == DriveAction::SurfaceTest) ? DriveSuiteKind::Surface
+                          : (action == DriveAction::QuickSuite)  ? DriveSuiteKind::Quick
+                                                                 : DriveSuiteKind::Full);
         return;
     }
 
-    if (drive == nullptr || !isTest)
+    if (drive == nullptr)
     {
         return;
     }
@@ -1033,11 +1034,14 @@ DriveRunState DriveTestWindow::GetRunState (const std::string & driveId)
 
     if (m_suitePage.IsRunning())
     {
-        bool  isSurface = m_suitePage.GetRun().GetKind() == DriveSuiteKind::Surface;
+        DriveSuiteKind  kind = m_suitePage.GetRun().GetKind();
 
 
 
-        state = (driveId != m_suiteDriveId) ? DriveRunState::Busy : isSurface ? DriveRunState::SurfaceHere : DriveRunState::SuiteHere;
+        state = (driveId != m_suiteDriveId)       ? DriveRunState::Busy
+              : (kind == DriveSuiteKind::Surface) ? DriveRunState::SurfaceHere
+              : (kind == DriveSuiteKind::Quick)   ? DriveRunState::QuickHere
+                                                  : DriveRunState::SuiteHere;
     }
     else if (read != nullptr)
     {
@@ -1092,7 +1096,7 @@ bool DriveTestWindow::ShowRunningTest (const std::string & driveId)
         return false;
     }
 
-    if (state == DriveRunState::SuiteHere || state == DriveRunState::SurfaceHere)
+    if (state == DriveRunState::SuiteHere || state == DriveRunState::QuickHere || state == DriveRunState::SurfaceHere)
     {
         isShown = OpenSuite (driveId);
     }

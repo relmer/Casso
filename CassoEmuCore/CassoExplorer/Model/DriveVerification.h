@@ -73,4 +73,5 @@ private:
     //  A surface test that found a drive fault, and a format and verify that
     //  failed on the reference disk, when the disk isn't at fault.
     static bool         IsDriveFault   (const DiagnosticRun & run, const DiskDiagnosis & diagnosis);
+    static bool         IsQuickFault   (const DiagnosticRun & run, const DiskDiagnosis & diagnosis);
 };

@@ -14,14 +14,17 @@
 //
 //  Full is the full suite, which tests a drive. Surface is the surface test,
 //  which tests a disk: every pattern with several reads of each write, and the
-//  speed before and after them.
+//  speed before and after them. Quick is the quick suite, which tests a drive
+//  in less time: the whole tracks of the stepper test, and one pass each of
+//  Dense and Sparse without the neighbor-track check.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 enum class DriveSuiteKind : Byte
 {
     Full,
-    Surface
+    Surface,
+    Quick
 };
 
 
@@ -226,7 +229,7 @@ public:
 //  verify with each pattern, and the pass that leaves the disk formatted when
 //  the settings have one. The disk check and its confirmation happen once,
 //  in the first step. The surface test has no stepper test, and measures the
-//  speed again last.
+//  speed again last. The quick suite has only the Dense and Sparse patterns.
 //
 //  The suite stops, and every step after it is Skipped, at a Cancel, at a
 //  disk check that stops a step, at an Apple that returns no drive or no
@@ -256,10 +259,13 @@ public:
     static constexpr double  kTargetLowRpm  = 299.5;
     static constexpr double  kTargetHighRpm = 300.5;
 
-    //  The usual lengths of the steps on a //c, for the time left.
-    static constexpr int64_t  kUsualCheckMs   = 5'000;
-    static constexpr int64_t  kUsualStepperMs = 546'000;
-    static constexpr int64_t  kUsualPassMs    = 165'000;
+    //  The usual lengths of the steps on a //c, for the time left. The passes
+    //  are one pass with the neighbor-track check and one without it.
+    static constexpr int64_t  kUsualCheckMs       = 5'000;
+    static constexpr int64_t  kUsualStepperMs     = 546'000;
+    static constexpr int64_t  kUsualWholeTracksMs = 68'000;
+    static constexpr int64_t  kUsualPassMs        = 165'000;
+    static constexpr int64_t  kUsualPlainPassMs   = 70'000;
 
     //  The test ids of the sections that are not a test's results.
     static constexpr Byte    kCheckTestId   = 4;
@@ -319,10 +325,11 @@ public:
 
     //  The time the current step and the steps after it need. A step has its
     //  kind's usual length until one of its kind ends, and then that length.
-    static int64_t  EstimateMsLeft (const std::vector<DriveSuiteStep> & plan, int passes, const Snapshot & snapshot);
+    static int64_t  EstimateMsLeft (const std::vector<DriveSuiteStep> & plan, const DriveSuiteSettings & settings, const Snapshot & snapshot);
 
 private:
-    static int64_t  GetUsualMs (DriveSuiteStepKind kind, int passes);
+    static int64_t            GetUsualMs  (DriveSuiteStepKind kind, const DriveSuiteSettings & settings);
+    static std::vector<Byte>  GetPatterns (DriveSuiteKind kind);
 
     DriveSuiteEnd  Judge    (const DriveSuiteStep & step, HRESULT hr, const DriveSuiteStepResult & result, DriveSuiteStepState & outState) const;
     void           SetState (size_t index, DriveSuiteStepState state);
