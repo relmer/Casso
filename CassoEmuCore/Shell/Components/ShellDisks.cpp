@@ -1374,11 +1374,15 @@ void ShellDisks::InstallChangeReporting()
         if (m_isLostImageShown)
         {
             lost = m_lostImages.GetFirst();
-            m_lostImages.Remove (lost.isHardDisk, lost.slot, lost.drive, lost.isDiskIi);
+            m_lostImages.RemoveExact (lost);
 
             if (lost.isDiskIi)
             {
                 PostChangeAnswer (ChangeNotice { lost.slot, lost.drive, lost.prompt }, ChangeAction::Ignore, std::string());
+            }
+            else if (lost.lostId != 0)
+            {
+                m_shell.PostCommand (IDM_DISK_SAVE_LOST, std::to_string (lost.lostId));
             }
         }
 
@@ -2924,6 +2928,95 @@ HRESULT ShellDisks::SaveImageAs (bool isHardDisk, int slot, int drive, uint64_t 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellDisks::GetLostDiskKind
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ShellDisks::LostDiskKind ShellDisks::GetLostDiskKind (const LostImageQueue::Image & lost)
+{
+    return lost.isHardDisk ? LostDiskKind::HardDisk : (lost.isFloppy525 ? LostDiskKind::Floppy525 : LostDiskKind::Floppy35);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::GetLostDiskSavePath
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string ShellDisks::GetLostDiskSavePath (const std::string & imagePath, bool isWoz)
+{
+    std::string  path;
+
+
+
+    if (isWoz)
+    {
+        path = fs::path (PreservedCopy::MakePath (imagePath, PreservedCopy::MakeStamp (time (nullptr)), 0)).replace_extension (".woz").string();
+    }
+
+    return path;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::SaveLostDisk
+//
+//  CPU thread. The disk in the drive isn't changed. With no path the user closed
+//  the infobar, and the changes are dropped. After a save that fails the infobar
+//  is up again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ShellDisks::SaveLostDisk (uint64_t id, const std::string & path)
+{
+    HRESULT           hr      = S_OK;
+    MachineStorage  & storage = m_shell.m_machine.GetStorage();
+    std::string       saved;
+    std::wstring      error;
+
+
+
+    if (path.empty())
+    {
+        storage.DropLostDisk (id);
+        return hr;
+    }
+
+    hr = storage.SaveLostDisk (id, path, saved, error);
+
+    if (FAILED (hr))
+    {
+        m_shell.m_chrome->PostNotice (error.empty() ? std::format (L"\"{}\" couldn't be saved.", GetUtf8FileName (path)) : error);
+        ReportLostDisk (id);
+    }
+    else
+    {
+        RecordKnownFolder (saved);
+
+        //  The file has the extension of its format.
+        if (GetUtf8FileName (saved) != GetUtf8FileName (path))
+        {
+            m_shell.m_chrome->PostNotice (DiskStoreMessages::FormatLaterChangesSaved (saved));
+        }
+    }
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellDisks::WriteSalvagedCopy
 //
 //  Writes the copy the user confirmed, while the drive has the medium that
@@ -2960,6 +3053,8 @@ void ShellDisks::OnLostImage (const HardDiskImageChange & lost)
         {
             HideChangeBanner();
         }
+
+        ShowLostImage();
     }
     else if (lost.path.empty())
     {
@@ -2969,8 +3064,11 @@ void ShellDisks::OnLostImage (const HardDiskImageChange & lost)
     {
         LostImageQueue::Image  image { lost.isHardDisk, lost.slot, lost.drive, lost.path, lost.isFileNewer };
 
-        image.isCut   = lost.isCut;
-        image.imageId = lost.imageId;
+        image.isCut       = lost.isCut;
+        image.imageId     = lost.imageId;
+        image.lostId      = lost.lostId;
+        image.isWoz       = lost.isWoz;
+        image.isFloppy525 = lost.isFloppy525;
         m_lostImages.Add (image);
         ShowLostImage();
     }
@@ -3029,6 +3127,11 @@ void ShellDisks::ShowLostImage()
 
     text = lost.isFileNewer ? ChangePrompt::FormatNewerInMemory (lost.path, lost.isCut)
                             : std::format (L"\"{}\" couldn't be reopened, so changes to it are in memory only. Save it to a new file to keep them.", GetUtf8FileName (lost.path));
+
+    if (lost.lostId != 0)
+    {
+        text = std::format (L"\"{}\" doesn't have the disk's latest changes, and they couldn't be saved to a new file in its folder. Save them to another file to keep them.", GetUtf8FileName (lost.path));
+    }
 
     if (lost.isDiskIi)
     {
@@ -3162,13 +3265,21 @@ Error:
 void ShellDisks::SaveLostImage (const LostImageQueue::Image & lost)
 {
     std::wstring  chosen;
+    bool          isPicked = AskWhereToSaveLostDisk (lost.path, GetLostDiskSavePath (lost.path, lost.isWoz), chosen, GetLostDiskKind (lost));
 
 
 
-    if (AskWhereToSaveLostDisk (lost.path, std::string(), chosen, lost.isHardDisk ? LostDiskKind::HardDisk : LostDiskKind::Floppy35))
+    if (isPicked)
     {
         m_lostImages.RemoveExact (lost);
+    }
 
+    if (isPicked && lost.lostId != 0)
+    {
+        m_shell.PostCommand (IDM_DISK_SAVE_LOST, std::format ("{} {}", lost.lostId, TextEncoding::WideToUtf8 (chosen)));
+    }
+    else if (isPicked)
+    {
         m_shell.PostCommand (IDM_HARDDISK_SAVE_AS,
                              std::format ("{} {} {} {} {}", lost.isHardDisk ? 1 : 0, lost.slot, lost.drive, lost.imageId, TextEncoding::WideToUtf8 (chosen)));
     }

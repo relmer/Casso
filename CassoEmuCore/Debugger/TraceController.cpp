@@ -101,6 +101,27 @@ void TraceController::Off()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TraceController::Restart
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TraceController::Restart()
+{
+    if (!m_isOn)
+    {
+        return;
+    }
+
+    Off();
+    On();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TraceController::Clear
 //
 //  After a machine switch the entries belonged to the old CPU, which went
@@ -174,26 +195,99 @@ size_t TraceController::GetSize() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  TraceController::TryGetRingSpan
+//  TraceController::HasHistory
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool TraceController::TryGetRingSpan (TraceSpan & outSpan) const
+bool TraceController::HasHistory() const
 {
-    const Cpu  * cpu      = (m_host.GetCpu() != nullptr) ? m_host.GetCpu()->GetCpu6502() : nullptr;
-    uint64_t     position = m_host.GetRunner().GetPosition();
-    bool         isWhole  = false;
+    std::vector<TraceSpan>  spans;
 
 
 
-    isWhole = m_hasEntries && cpu != nullptr && position >= m_ringFrom && cpu->GetTrace().GetCount() == position - m_ringFrom && cpu->GetTrace().GetSize() > 0;
-
-    if (isWhole)
+    if (m_history != nullptr)
     {
-        outSpan = { position - cpu->GetTrace().GetSize(), position };
+        m_history->GetSpans (spans);
     }
 
-    return isWhole;
+    return !spans.empty();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceController::GetOrigin
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t TraceController::GetOrigin() const
+{
+    const CpuTrace          & trace = m_host.GetCpu()->GetCpu6502()->GetTrace();
+    std::vector<TraceSpan>    spans;
+
+
+
+    if (m_history == nullptr)
+    {
+        return m_hasEntries ? trace.GetCount() - trace.GetSize() : 0;
+    }
+
+    GetSpans (spans);
+
+    return spans.empty() ? 0 : spans.front().from - m_host.GetRunner().GetJams().CountIn (0, spans.front().from);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceController::TryGetRingSpans
+//
+//  The instructions since the ring started, and of those the newest, as many
+//  as the ring has.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool TraceController::TryGetRingSpans (std::vector<TraceSpan> & outSpans) const
+{
+    const Cpu     * cpu      = (m_host.GetCpu() != nullptr) ? m_host.GetCpu()->GetCpu6502() : nullptr;
+    const JamLog  & jams     = m_host.GetRunner().GetJams();
+    uint64_t        position = m_host.GetRunner().GetPosition();
+    uint64_t        dropped  = 0;
+    bool            isWhole  = false;
+
+
+
+    outSpans.clear();
+
+    isWhole = m_hasEntries && cpu != nullptr && position >= m_ringFrom && cpu->GetTrace().GetSize() > 0 &&
+              cpu->GetTrace().GetCount() == position - m_ringFrom - jams.CountIn (m_ringFrom, position);
+
+    if (!isWhole)
+    {
+        return false;
+    }
+
+    jams.AddInstructions ({ m_ringFrom, position }, outSpans);
+    dropped = cpu->GetTrace().GetCount() - cpu->GetTrace().GetSize();
+
+    while (!outSpans.empty() && outSpans.front().to - outSpans.front().from <= dropped)
+    {
+        dropped -= outSpans.front().to - outSpans.front().from;
+        outSpans.erase (outSpans.begin());
+    }
+
+    if (!outSpans.empty())
+    {
+        outSpans.front().from += dropped;
+    }
+
+    return !outSpans.empty();
 }
 
 
@@ -208,19 +302,19 @@ bool TraceController::TryGetRingSpan (TraceSpan & outSpan) const
 
 void TraceController::GetSpans (std::vector<TraceSpan> & outSpans) const
 {
-    TraceSpan               ring;
+    std::vector<TraceSpan>  ring;
     std::vector<TraceSpan>  joined;
 
 
 
     m_history->GetSpans (outSpans);
 
-    if (!TryGetRingSpan (ring))
+    if (!TryGetRingSpans (ring))
     {
         return;
     }
 
-    outSpans.push_back (ring);
+    outSpans.insert (outSpans.end(), ring.begin(), ring.end());
     std::ranges::sort (outSpans, [] (const TraceSpan & a, const TraceSpan & b) { return a.from < b.from; });
 
     for (const TraceSpan & span : outSpans)
@@ -315,15 +409,17 @@ void TraceController::GetWindow (size_t first, size_t count, std::vector<TraceRe
 //  TraceController::AddEntries
 //
 //  The ring's entries for the positions it has; history's for those before,
-//  or entries marked as rebuilding while history's rebuild runs.
+//  or entries marked as rebuilding while history's rebuild runs. No jam is
+//  inside [from, to), so the ring has its newest positions or none.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void TraceController::AddEntries (uint64_t from, uint64_t to, std::vector<TraceRecord> & entries, bool isRebuiltNow) const
 {
     const Cpu6502                   * cpu     = m_host.GetCpu()->GetCpu6502();
-    TraceSpan                         ring;
+    std::vector<TraceSpan>            ring;
     uint64_t                          split   = to;
+    size_t                            index   = 0;
     std::vector<TraceHistoryEntry>    rebuilt;
     CpuTrace::Entry                   entry   = {};
     uint64_t                          pos     = 0;
@@ -331,9 +427,18 @@ void TraceController::AddEntries (uint64_t from, uint64_t to, std::vector<TraceR
 
 
 
-    if (TryGetRingSpan (ring))
+    (void) TryGetRingSpans (ring);
+
+    for (const TraceSpan & span : ring)
     {
-        split = std::clamp (ring.from, from, to);
+        if (span.from < to && span.to >= to)
+        {
+            split  = std::max (span.from, from);
+            index += (size_t) (split - span.from);
+            break;
+        }
+
+        index += (size_t) (span.to - span.from);
     }
 
     if (split > from)
@@ -367,7 +472,7 @@ void TraceController::AddEntries (uint64_t from, uint64_t to, std::vector<TraceR
         }
     }
 
-    for (pos = split; pos < to && cpu->GetTrace().TryGetEntry ((size_t) (pos - ring.from), entry); pos++)
+    for (pos = split; pos < to && cpu->GetTrace().TryGetEntry (index, entry); pos++, index++)
     {
         entries.push_back (MakeRecord (entry));
     }
@@ -390,7 +495,7 @@ void TraceController::AddEntries (uint64_t from, uint64_t to, std::vector<TraceR
 bool TraceController::TryFindCycle (uint64_t cycle, size_t & outIndex) const
 {
     uint64_t                position = UINT64_MAX;
-    TraceSpan               ring;
+    std::vector<TraceSpan>  ring;
 
 
 
@@ -401,11 +506,12 @@ bool TraceController::TryFindCycle (uint64_t cycle, size_t & outIndex) const
 
     position = m_history->FindCycle (cycle);
 
-    if (position == UINT64_MAX && TryGetRingSpan (ring))
+    if (position == UINT64_MAX && TryGetRingSpans (ring))
     {
         const Cpu6502    * cpu   = m_host.GetCpu()->GetCpu6502();
+        size_t             size  = cpu->GetTrace().GetSize();
         size_t             low   = 0;
-        size_t             high  = (size_t) (ring.to - ring.from);
+        size_t             high  = size;
         CpuTrace::Entry    entry = {};
 
 
@@ -426,7 +532,7 @@ bool TraceController::TryFindCycle (uint64_t cycle, size_t & outIndex) const
             }
         }
 
-        position = (low < (size_t) (ring.to - ring.from)) ? ring.from + low : UINT64_MAX;
+        position = (low < size) ? GetPositionIn (ring, low) : UINT64_MAX;
     }
 
     outIndex = GetIndex (position);
@@ -478,20 +584,40 @@ size_t TraceController::GetIndex (uint64_t position) const
 //
 //  TraceController::GetPosition
 //
-//  The position of the instruction at a place in the trace; the end of the
-//  last span for a place past every one.
+//  The position of the instruction at a place in the trace.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 uint64_t TraceController::GetPosition (size_t index) const
 {
     std::vector<TraceSpan>  spans;
-    uint64_t                skip     = index;
-    uint64_t                position = 0;
 
 
 
     GetSpans (spans);
+
+    return GetPositionIn (spans, index);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceController::GetPositionIn
+//
+//  The position at a place in spans; the end of the last one for a place past
+//  every one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t TraceController::GetPositionIn (const std::vector<TraceSpan> & spans, size_t index)
+{
+    uint64_t  skip     = index;
+    uint64_t  position = 0;
+
+
 
     for (const TraceSpan & span : spans)
     {
@@ -528,12 +654,13 @@ TraceSearchOutcome TraceController::Search (
     const ITraceHistory::ProgressFn    & progress,
     size_t                             & outIndex) const
 {
-    const Cpu6502       * cpu      = m_host.GetCpu()->GetCpu6502();
-    TraceSearchOutcome    outcome  = TraceSearchOutcome::NotFound;
-    uint64_t              position = 0;
-    uint64_t              found    = 0;
-    TraceSpan             ring;
-    CpuTrace::Entry       entry    = {};
+    const Cpu6502           * cpu      = m_host.GetCpu()->GetCpu6502();
+    TraceSearchOutcome        outcome  = TraceSearchOutcome::NotFound;
+    uint64_t                  position = 0;
+    uint64_t                  found    = 0;
+    uint64_t                  pos      = 0;
+    CpuTrace::Entry           entry    = {};
+    std::vector<TraceTail>    tails;
 
 
 
@@ -554,14 +681,19 @@ TraceSearchOutcome TraceController::Search (
     position = GetPosition (first);
     outcome  = m_history->Search (position, matches, progress, found);
 
-    if (outcome == TraceSearchOutcome::NotFound && TryGetRingSpan (ring))
+    if (outcome == TraceSearchOutcome::NotFound)
     {
-        for (found = std::max (position, ring.from); found < ring.to && cpu->GetTrace().TryGetEntry ((size_t) (found - ring.from), entry); found++)
+        GetTails (tails);
+    }
+
+    for (const TraceTail & tail : tails)
+    {
+        for (pos = std::max (position, tail.from); pos < tail.from + tail.entries.size() && outcome == TraceSearchOutcome::NotFound; pos++)
         {
-            if (matches (entry))
+            if (matches (tail.entries[(size_t) (pos - tail.from)]))
             {
                 outcome = TraceSearchOutcome::Found;
-                break;
+                found   = pos;
             }
         }
     }
@@ -580,23 +712,67 @@ TraceSearchOutcome TraceController::Search (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TraceController::GetTails
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TraceController::GetTails (std::vector<TraceTail> & outTails) const
+{
+    const Cpu6502           * cpu    = m_host.GetCpu()->GetCpu6502();
+    std::vector<TraceSpan>    spans;
+    std::vector<TraceSpan>    ring;
+    uint64_t                  newest = 0;
+    uint64_t                  pos    = 0;
+    size_t                    index  = 0;
+    CpuTrace::Entry           entry  = {};
+
+
+
+    outTails.clear();
+
+    m_history->GetSpans (spans);
+    newest = spans.empty() ? 0 : spans.back().to;
+
+    (void) TryGetRingSpans (ring);
+
+    for (const TraceSpan & span : ring)
+    {
+        TraceTail  tail;
+
+
+
+        tail.from  = std::clamp (newest, span.from, span.to);
+        index     += (size_t) (tail.from - span.from);
+
+        for (pos = tail.from; pos < span.to && cpu->GetTrace().TryGetEntry (index, entry); pos++, index++)
+        {
+            tail.entries.push_back (entry);
+        }
+
+        if (!tail.entries.empty())
+        {
+            outTails.push_back (std::move (tail));
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TraceController::StartSearch
 //
 //  History's stretches, and after them the ring's entries newer than every
-//  one, which history searches as one more stretch; without history, the
+//  one, which history searches as more stretches; without history, the
 //  ring's alone.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void TraceController::StartSearch (size_t first, bool isForward, const ITraceHistory::MatchFn & matches)
 {
-    const Cpu6502                  * cpu      = m_host.GetCpu()->GetCpu6502();
-    std::vector<TraceSpan>           spans;
-    std::vector<CpuTrace::Entry>     tail;
-    TraceSpan                        ring;
-    uint64_t                         tailFrom = 0;
-    uint64_t                         pos      = 0;
-    CpuTrace::Entry                  entry    = {};
+    std::vector<TraceTail>  tails;
 
 
 
@@ -606,20 +782,8 @@ void TraceController::StartSearch (size_t first, bool isForward, const ITraceHis
         return;
     }
 
-    m_history->GetSpans (spans);
-    tailFrom = spans.empty() ? 0 : spans.back().to;
-
-    if (TryGetRingSpan (ring) && ring.to > tailFrom)
-    {
-        tailFrom = std::max (tailFrom, ring.from);
-
-        for (pos = tailFrom; pos < ring.to && cpu->GetTrace().TryGetEntry ((size_t) (pos - ring.from), entry); pos++)
-        {
-            tail.push_back (entry);
-        }
-    }
-
-    m_history->StartSearch (GetPosition (first), isForward, matches, std::move (tail), tailFrom);
+    GetTails (tails);
+    m_history->StartSearch (GetPosition (first), isForward, matches, std::move (tails));
 }
 
 

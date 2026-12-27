@@ -1065,6 +1065,7 @@ namespace DebuggerTests
 
 
 
+            Assert::AreEqual (std::string ("Apple //c"), iicInfo.displayName);
             Assert::AreEqual (std::string ("Super Serial Card, slot 2: SW1, the first block of DIP switches"), Describe (cardInfo, 0xC0A1));
             Assert::AreEqual (std::string ("Super Serial Card, slot 2: 6551 status register; a write resets the chip"), Describe (cardInfo, 0xC0A9));
             Assert::AreEqual (std::string ("Uthernet II, slot 3: W5100 mode register"), Describe (cardInfo, 0xC0B4));

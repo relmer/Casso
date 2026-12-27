@@ -4,6 +4,7 @@
 
 #include "Core/IMachineState.h"
 #include "Core/MemoryDevice.h"
+#include "Core/ThreadOwnership.h"
 #include "Devices/BlockDevice/IReplayMedia.h"
 #include "Devices/BlockDevice/CassoBlockFirmware.h"
 #include "Devices/BlockDevice/IBlockDeviceEventSink.h"
@@ -85,7 +86,13 @@ public:
     HRESULT               UseCassoFirmware ();
     bool                  IsCassoFirmware  () const { return m_casso.IsEnabled(); }
     CassoBlockFirmware  & GetCassoFirmware ()       { return m_casso; }
-    ProFileDrive        & GetDrive         () { return *m_drive; }
+
+    //  The disk store's token, which guards the drive. GetDrive runs on the
+    //  thread with the token only, and the window reads the published
+    //  DriveStatus.
+    void                  SetThreadOwnership (const ThreadOwnership & ownership) { m_ownership.Set (ownership); }
+    ProFileDrive        & GetDrive           () { ASSERT_THREAD_OWNERSHIP (m_ownership.Get()); return *m_drive; }
+
     SlotRomPage         & GetSlotPage      () { return m_slotPage; }
     int                   GetSlot          () const override { return m_slot; }
     Byte                  GetLines         () const { return m_lines; }
@@ -108,6 +115,7 @@ private:
     Byte  PeekIo       (Word offset) const;
     void  OnLineAccess (Byte offset);
 
+    ThreadOwnershipLink             m_ownership;
     int                             m_slot     = 0;
     Word                            m_ioStart  = 0;
     Word                            m_ioEnd    = 0;

@@ -60,10 +60,10 @@ public:
         { "Apple2e",         { 0x2403C398F23F8022, 0x73BA36D1F54F1336, 0x65E4E443529D466F } },
         { "Apple2eEnhanced", { 0x87CFF7DE882423D1, 0xD4A8EE83385DE1CF, 0x29E2F08458E91264 } },
         { "Apple2c",         { 0xDE52B7FA5DDD08A9, 0x933343CD2FFDC5DF, 0xD6133B0435F2736D } },
-        { "Apple2cPlus",     { 0x652A537B074CC331, 0xFBF6D40DDCBA2554, 0x2F532F99E5ED1A40 } },
+        { "Apple2cPlus",     { 0x9AB8F7E64BE92095, 0xF3281EFAF4B4C239, 0xCF3D909422CDD428 } },
     };
 
-    static constexpr uint64_t  kEveryCard[kPoints] = { 0xB6732EC0180F3AAA, 0x443011B2EFBBD545, 0xF2642CE1D4608675 };
+    static constexpr uint64_t  kEveryCard[kPoints] = { 0x6ED70121D739E488, 0x304438E046D857FC, 0x3148029ACCF974F2 };
 
 
     TEST_METHOD (EachShippedMachineSavesTheSameBytes)

@@ -83,3 +83,28 @@ bool ThreadOwnership::IsHeldByCurrentThread() const
 {
     return m_holder.load (std::memory_order_acquire) == std::this_thread::get_id();
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ThreadOwnershipLink::Set
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ThreadOwnershipLink::Set (const ThreadOwnership & ownership)
+{
+    HRESULT  hr         = S_OK;
+    bool     isBothMine = m_ownership->IsHeldByCurrentThread() && ownership.IsHeldByCurrentThread();
+
+
+
+    CBRA (isBothMine);
+
+    m_ownership = &ownership;
+
+Error:
+    return;
+}

@@ -451,8 +451,7 @@ wstring DiskStoreMessages::FormatExternalChangeMessage (const string & path)
 
 wstring DiskStoreMessages::FormatCopySavedMessage (int drive, const string & copyPath)
 {
-    return ChangePrompt::DriveLabel (drive) + L"'s disk was also saved to "
-         + ChangePrompt::GetFileName (copyPath) + L" in the same folder.";
+    return format (L"{}'s disk was also saved to \"{}\" in the same folder.", ChangePrompt::DriveLabel (drive), ChangePrompt::GetFileName (copyPath));
 }
 
 

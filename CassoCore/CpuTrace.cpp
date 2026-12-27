@@ -107,6 +107,11 @@ void CpuTrace::Restart()
 
 void CpuTrace::SkipStep()
 {
+    if (m_jams != nullptr)
+    {
+        m_jams->AddStep();
+    }
+
     if (!m_isEnabled)
     {
         return;

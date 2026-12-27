@@ -518,7 +518,9 @@
     <ClCompile Include="Debugger\TraceFinder.cpp" />
     <ClCompile Include="Debugger\TraceInterruptMarks.cpp" />
     <ClCompile Include="Debugger\TraceWrites.cpp" />
+    <ClCompile Include="Debugger\TraceEntryFilter.cpp" />
     <ClCompile Include="Debugger\TraceRecordContext.cpp" />
+    <ClCompile Include="Debugger\TraceRowMap.cpp" />
     <ClCompile Include="Debugger\TraceRowText.cpp" />
     <ClCompile Include="Debugger\TraceLookahead.cpp" />
     <ClCompile Include="Debugger\Reverse\HistoryTimeline.cpp" />
@@ -2635,7 +2637,9 @@
     <ClInclude Include="Debugger\TraceFinder.h" />
     <ClInclude Include="Debugger\TraceInterruptMarks.h" />
     <ClInclude Include="Debugger\TraceWrites.h" />
+    <ClInclude Include="Debugger\TraceEntryFilter.h" />
     <ClInclude Include="Debugger\TraceRecordContext.h" />
+    <ClInclude Include="Debugger\TraceRowMap.h" />
     <ClInclude Include="Debugger\TraceRowText.h" />
     <ClInclude Include="Debugger\TraceLookahead.h" />
     <ClInclude Include="Debugger\Reverse\HistoryTimeline.h" />
@@ -4146,6 +4150,7 @@
     <ClInclude Include="Devices\Floppy35\IFloppy35EventSink.h" />
     <ClInclude Include="Devices\Floppy35\Floppy35EventRing.h" />
     <ClInclude Include="Devices\BlockDevice\BlockDeviceMedia.h" />
+    <ClInclude Include="Devices\BlockDevice\HardDiskStatus.h" />
     <ClInclude Include="Devices\BlockDevice\BlockWriteLog.h" />
     <ClInclude Include="Devices\BlockDevice\FileBlockSource.h" />
     <ClInclude Include="Devices\BlockDevice\IBlockSource.h" />

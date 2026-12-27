@@ -563,6 +563,96 @@ public:
 
 
 
+    //  A question about the file is put while the Save as copy is written. The
+    //  copy fails, and the user is notified of it all the same.
+    TEST_METHOD (ASaveAsThatFailsBehindAnotherQuestion_IsReported)
+    {
+        DiskLossBench                                   bench (BenchDisk::Dsk);
+        DeferredDiskIoQueue                             queue;
+        DiskStoreTestSupport::ScopedFlushNotifyCapture  notices;
+
+
+
+        DoSteps (bench, { SavesFail, Write, MotorStop });
+        Assert::AreEqual ((size_t) 1, bench.rig.questions.size());
+
+        bench.rig.store.SetIoQueue (&queue);
+        DoSteps   (bench, { CopiesFail, SaveAs });
+        bench.rig.askSinkDelivers = false;
+        queue.RunAll();
+        bench.rig.store.SetIoQueue (nullptr);
+
+        Assert::AreEqual (1, DiskStoreTestSupport::s_flushNotifyCount, L"the failed copy has one message");
+    }
+
+
+
+    TEST_METHOD (AConflictCopyThatFailsWithNobodyToAsk_IsReported)
+    {
+        DiskLossBench                                   bench (BenchDisk::Dsk);
+        DiskStoreTestSupport::ScopedFlushNotifyCapture  notices;
+
+
+
+        DoSteps (bench, { Write, CopiesFail, NobodyIsThere, ChangeFile, Settle });
+
+        Assert::AreEqual (1, DiskStoreTestSupport::s_flushNotifyCount, L"the failed copy has one message");
+    }
+
+
+
+    //  Another program changes the file again after the answer's read of it.
+    //  The later version is found once the first is in the drive.
+    TEST_METHOD (AChangeDuringAnAnswersRead_IsFound)
+    {
+        DiskLossBench        bench (BenchDisk::Dsk);
+        DeferredDiskIoQueue  queue;
+
+
+
+        DoSteps (bench, { ChangeFile, Settle });
+        Assert::AreEqual ((size_t) 1, bench.rig.questions.size());
+
+        bench.rig.store.SetIoQueue (&queue);
+        bench.Do (Insert);
+        Assert::IsTrue (queue.RunNextWork(), L"the read of the file");
+
+        EditFile   (bench, bench.rig.imagePath, kNewerFill);
+        NoteChange (bench, ExternalChangeIntent::Unstated);
+        queue.RunAll();
+        bench.rig.store.SetIoQueue (nullptr);
+
+        EndQuietPeriod (bench);
+        Assert::AreEqual ((size_t) 2, bench.rig.questions.size(), L"the later version has a question too");
+    }
+
+
+
+    TEST_METHOD (AChangeDuringAReloadsRead_IsFound)
+    {
+        DiskLossBench        bench (BenchDisk::Dsk);
+        DeferredDiskIoQueue  queue;
+
+
+
+        bench.rig.store.SetIoQueue (&queue);
+        bench.Do       (ChangeFile);
+        NoteChange     (bench, ExternalChangeIntent::ReloadInPlace);
+        EndQuietPeriod (bench);
+        Assert::IsTrue (queue.RunNextWork(), L"the read of the file");
+
+        EditFile   (bench, bench.rig.imagePath, kNewerFill);
+        NoteChange (bench, ExternalChangeIntent::ReloadInPlace);
+        queue.RunAll();
+        bench.rig.store.SetIoQueue (nullptr);
+
+        EndQuietPeriod (bench);
+        Assert::IsTrue (bench.rig.files[bench.rig.imagePath] == bench.rig.store.GetImage (kSlot, kDrive)->GetSourceBytes(),
+                        L"the later version is in the drive");
+    }
+
+
+
 private:
 
     //  A file that isn't found until after the first check for it.
@@ -679,6 +769,25 @@ private:
 
             return S_OK;
         });
+    }
+
+
+
+    //  A change to the disk's file, reported once, and the next idle pass.
+    static void NoteChange (DiskLossBench & bench, ExternalChangeIntent intent)
+    {
+        bench.rig.nowMs++;
+        bench.rig.store.GetChangeMonitor().NoteExternalChange (bench.rig.imagePath, intent, false);
+        bench.rig.store.GetChangeMonitor().ApplyPendingReload();
+    }
+
+
+
+    //  The end of the quiet period, with no new report of a change.
+    static void EndQuietPeriod (DiskLossBench & bench)
+    {
+        bench.rig.nowMs += MountedImageState::kQuietPeriodMs;
+        bench.rig.store.GetChangeMonitor().ApplyPendingReload();
     }
 
 

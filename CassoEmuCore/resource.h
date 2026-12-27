@@ -272,6 +272,12 @@
 // ChangeAction, and the changed file's path.
 #define IDM_DISK_RESOLVE_SAVED      40631
 
+// Save a disk whose later changes are in no file to the file the user picked,
+// on the CPU thread. Not a menu row. The payload is "id path", with
+// RestoredImage::lostId. With no path, the user closed its infobar, and the
+// changes are dropped.
+#define IDM_DISK_SAVE_LOST          40632
+
 // Start once from a slot, given as the payload, when the machine next stops
 // in slot 6's ROM or at the monitor's prompt, as C600G does.
 #define IDM_START_FROM_SLOT_ONCE    40620

@@ -2509,7 +2509,9 @@ the second, and `CYCLES PART` reports the cycles in between.
 
 With `HISTORY ON`, every instruction the machine runs is saved, up to the
 newest 1,000,000: the cycle count, the registers before it, and the memory access it
-made, with symbols. `HISTORY OFF` stops recording without clearing the trace.
+made, with symbols. `HISTORY OFF` turns that off without clearing the trace. The
+Wayback Machine has its instructions with the trace on or off, and `HISTORY`
+lists them.
 
 While history recording is on, the trace starts where history starts,
 `HISTORY ON` or not, and the window's Trace switch is unavailable: the window
@@ -2589,8 +2591,15 @@ HISTORY SAVE run.txt COUNT 5000 CYCLES FROM0
 HISTORY SAVE run.txt LAST CYCLES OFF
 ```
 
-`COLUMNS list` chooses the columns and their order. The list has commas and
-no spaces, and each column goes in it at most once:
+The options follow the file name in any order, except that `IF` comes last. Put
+quotation marks around a file name with spaces:
+
+```text
+HISTORY SAVE "my run.txt" SKIP CALLS LAST
+```
+
+`COLUMNS list` chooses the columns and their order. The list has commas, and
+each column goes in it at most once:
 
 | Column | Text |
 |---|---|
@@ -2615,6 +2624,18 @@ HISTORY SAVE run.txt COLUMNS INSTR,FLAGS COLLAPSE
 straight after itself, the run is written once, followed by a line such as
 `; the 3 instructions above ran 120 more times`.
 
+`SKIP CALLS` skips the instructions of every routine called with a
+`JSR`. The `JSR` is saved, and the next line is where the routine returned.
+`SKIP list` skips only the routines in the list, which has commas. Each is a
+name, an address, or a range: `$F800.$FFFF` or `$F800:$FFFF` is every routine
+that starts at an address from `$F800` to `$FFFF`. What a listed routine calls
+is skipped too, and so is an interrupt taken inside a skipped routine:
+
+```text
+HISTORY SAVE run.txt LAST SKIP CALLS
+HISTORY SAVE run.txt SKIP COUT, $FDED, $F800.$FFFF
+```
+
 `IF condition` saves only the instructions for which the condition is true,
 evaluated as a breakpoint's condition is, against the registers before the
 instruction ran. Memory is not available there, since the trace stores only
@@ -2628,16 +2649,23 @@ HISTORY SAVE run.txt COUNT 5000 IF X == 0
 
 While the machine is paused, File > "Save trace..." and the Trace pane's `S`
 open a dialog with the same choices: the file, which entries to save, the
-cycle column, the columns, collapsing loops, and a filter. The columns start
-as the default ones, and "Choose..." opens the same list the Trace pane's
-columns are chosen from. The file starts as a new name
-with the date and time, in the folder of the last trace saved or in
-Documents; Browse picks another. The entries of the last run or step are
-chosen at first. Before replacing a file that exists, OK prompts first. It then runs the
-matching `HISTORY SAVE` in the console. A filter that can't be read is
-reported when its box loses focus. On a row of the Trace pane, "Trace start
-here" and "Trace end here" set the marks `MARKS` saves between, and the
-marked rows are tinted and labeled Start and End.
+cycle column, the columns, skipping calls, collapsing loops, and a filter. The
+columns and the calls to skip start as the Trace pane's, and "Choose..." opens
+the same list the pane's columns are chosen from. Use the Browse button to change the
+default trace filename. The dialog opens set to save what ran since the machine
+last stopped. OK runs the matching `HISTORY SAVE` in the console.
+
+You can mark a section of the trace log to save by right-clicking and choosing
+"Trace start here" and "Trace end here". The dialog then opens set to save that
+section.
+
+The Trace pane can skip calls too. `K`, or "Skip all calls" on a row's menu,
+skips every routine called with a `JSR`, and `K` again lists them. On a
+`JSR`, "Skip calls to" skips only that routine, and "Show every call"
+lists them all again. While calls are skipped, the pane lists the entries in
+memory, up to a million, and a find searches only its rows. A machine at top
+speed can run faster than the pane filters its entries, and then the pane lists
+only the newest few thousand.
 
 `C` in the Trace pane, or "Choose columns..." on its headings' menu, opens a
 list of every column. Check the ones to display, and use Move up and Move down

@@ -159,6 +159,8 @@ void DebugViewPublisher::MergeLive (const DebuggerViewSnapshot & live, DebuggerV
     snapshot.stepFilters      = live.stepFilters;
     snapshot.traceFind        = live.traceFind;
 
+    snapshot.trace.entryCount        = live.trace.entryCount;
+    snapshot.trace.skip              = live.trace.skip;
     snapshot.trace.markStartWallTime = live.trace.markStartWallTime;
     snapshot.trace.markEndWallTime   = live.trace.markEndWallTime;
 }

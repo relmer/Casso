@@ -51,11 +51,22 @@ public:
     void    On        ();
     void    Off       ();
 
+    //  A new ring from the machine's position, while the trace is on. A replay's
+    //  instructions are added to the ring too, so after a rewind it no longer
+    //  matches the machine.
+    void    Restart   ();
+
     //  Off, and the retained entries discarded, for a machine switch.
     void    Clear     ();
 
     bool    IsOn      () const { return m_isOn; }
     size_t  GetSize   () const;
+
+    //  Whether history has instructions, with the trace on or off.
+    bool    HasHistory () const;
+
+    //  The instructions that ran ahead of the first entry.
+    uint64_t  GetOrigin () const;
 
     //  The ring's size the next time the trace goes on.
     void    SetWindowLength (size_t length) { m_windowLength = std::max<size_t> (length, 1); }
@@ -98,9 +109,13 @@ public:
                              std::optional<Byte>   previous) override;
 
 private:
-    //  The positions the ring has, [first, the machine's position), while it
-    //  has an entry for every instruction since it started; false otherwise.
-    bool    TryGetRingSpan (TraceSpan & outSpan) const;
+    //  The positions the ring has entries for, oldest first and ending at the
+    //  machine's position or at a jam, while it has an entry for every
+    //  instruction since it started; false otherwise.
+    bool    TryGetRingSpans (std::vector<TraceSpan> & outSpans) const;
+
+    //  The ring's entries newer than history's.
+    void    GetTails       (std::vector<TraceTail> & outTails) const;
 
     //  History's spans and the ring's, joined, oldest first.
     void    GetSpans       (std::vector<TraceSpan> & outSpans) const;
@@ -108,6 +123,8 @@ private:
     //  A position's place in the trace, and the reverse.
     size_t    GetIndex    (uint64_t position) const;
     uint64_t  GetPosition (size_t index) const;
+
+    static uint64_t  GetPositionIn (const std::vector<TraceSpan> & spans, size_t index);
 
     //  The entries of [from, to): the ring's where it has them, history's
     //  before.

@@ -347,6 +347,8 @@ protected:
     RECT                    GetWalkthroughAreaForTest  (DebuggerArea area) { return GetWalkthroughAreaRect (area); }
     bool                    TickWalkthroughDemoForTest (int64_t now)      { return TickWalkthroughDemo (now); }
 
+    std::wstring  GetWalkthroughMachineForTest () { return GetWalkthroughMachine(); }
+
     //  Protected so a test can open the pointer watch dialog as Add pointer
     //  watch... does.
 
@@ -1063,6 +1065,7 @@ private:
     bool                                   CanOpenWalkthrough      () override;
     void                                   RepaintWalkthrough      () override { Invalidate(); }
     std::shared_ptr<const DxuiIconImage>   GetWalkthroughIcon      () override;
+    std::wstring                           GetWalkthroughMachine   () override;
     void                                   NoteWalkthroughSnapshot ();
     void                                   NoteWalkthroughPane     (const std::wstring & pane);
     void                                   RequestWalkthrough      (DebuggerTopic topic);

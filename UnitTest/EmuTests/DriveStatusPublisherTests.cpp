@@ -25,6 +25,8 @@ static constexpr int     s_kFloppy35Slot   = 5;
 static constexpr int     s_kFloppy35Track  = 12;
 
 static constexpr const char *  s_kFloppy35Path = "C:\\work\\status.po";
+static constexpr const char *  s_kHardDiskPath = "C:\\work\\status.hdv";
+static constexpr int           s_kHardDiskSlot = 7;
 
 //  A reader on another thread cannot change a published status: Take returns
 //  it as const, and the bays and the activity are const even through a
@@ -37,6 +39,8 @@ static_assert (std::is_same_v<decltype (std::declval<DriveStatus &>().GetActivit
                "a drive's activity is reachable only as const");
 static_assert (std::is_same_v<decltype (std::declval<DriveStatus &>().GetFloppy35 (0, 0)), const Floppy35Status &>,
                "the shared table of 3.5-inch drives is reachable only as const");
+static_assert (std::is_same_v<decltype (std::declval<DriveStatus &>().GetHardDisk (0, 0)), const HardDiskStatus &>,
+               "the shared table of hard disks is reachable only as const");
 
 
 
@@ -103,6 +107,19 @@ public:
 
 
     //  One drive, the second on its card, with a disk in.
+    static HardDiskSample  MakeHardDiskSample()
+    {
+        HardDiskSample  sample;
+
+
+
+        sample.drives.push_back   ({ .slot = s_kHardDiskSlot, .drive = 1, .hasImage = true, .path = s_kHardDiskPath, .imageBlocks = 4096 });
+        sample.activity.push_back ({});
+
+        return sample;
+    }
+
+
     static Floppy35Sample  Make35InchSample()
     {
         Floppy35Sample  sample;
@@ -261,6 +278,62 @@ public:
         Assert::AreEqual (s_kFloppy35Track, after->GetFloppy35Activity (s_kFloppy35Slot, 1).track);
         Assert::AreEqual (-1, after->GetFloppy35Activity (s_kFloppy35Slot, 0).track, L"a slot and drive with no drive has no track");
         Assert::IsTrue   (&before->GetFloppy35 (s_kFloppy35Slot, 1) == &after->GetFloppy35 (s_kFloppy35Slot, 1), L"the table of disks is shared");
+    }
+
+
+    //  A hard disk's new image is published at once, as a bay's disk is.
+    TEST_METHOD (AChangeOfAHardDiskReportsBays)
+    {
+        Rig                                 rig;
+        HardDiskSample                      sample = MakeHardDiskSample();
+        std::shared_ptr<const DriveStatus>  first;
+        std::shared_ptr<const DriveStatus>  second;
+
+
+
+        (void) rig.Publish();
+
+        Assert::IsTrue (rig.publisher.Publish (rig.store, nullptr, false, {}, {}, sample) == DriveStatusChange::Bays, L"the drive and its image are new");
+        first = rig.publisher.Take();
+
+        Assert::AreEqual (std::string (s_kHardDiskPath), first->GetHardDisk (s_kHardDiskSlot, 1).path);
+        Assert::IsFalse  (first->GetHardDisk (s_kHardDiskSlot, 0).hasImage, L"a slot and drive with no drive has no image");
+        Assert::IsTrue   (rig.publisher.Publish (rig.store, nullptr, true, {}, {}, sample) == DriveStatusChange::None, L"nothing changed");
+
+        sample.drives[0].isWriteProtected = true;
+
+        Assert::IsTrue (rig.publisher.Publish (rig.store, nullptr, false, {}, {}, sample) == DriveStatusChange::Bays, L"the write protection");
+        second = rig.publisher.Take();
+
+        Assert::IsTrue  (second->GetHardDisk (s_kHardDiskSlot, 1).isWriteProtected, L"the newest status has it");
+        Assert::IsFalse (first->GetHardDisk (s_kHardDiskSlot, 1).isWriteProtected,  L"and the one taken before doesn't");
+    }
+
+
+    //  A hard disk's lamp is activity, and waits until it is due.
+    TEST_METHOD (AHardDisksLampIsActivity)
+    {
+        Rig                                 rig;
+        HardDiskSample                      sample = MakeHardDiskSample();
+        std::shared_ptr<const DriveStatus>  before;
+        std::shared_ptr<const DriveStatus>  after;
+
+
+
+        (void) rig.Publish();
+        (void) rig.publisher.Publish (rig.store, nullptr, true, {}, {}, sample);
+        before = rig.publisher.Take();
+
+        sample.activity[0].isBusy = true;
+
+        Assert::IsTrue (rig.publisher.Publish (rig.store, nullptr, false, {}, {}, sample) == DriveStatusChange::None,    L"not due");
+        Assert::IsTrue (rig.publisher.Take() == before,                                                                 L"so nothing is published");
+        Assert::IsTrue (rig.publisher.Publish (rig.store, nullptr, true, {}, {}, sample) == DriveStatusChange::Activity, L"due");
+        after = rig.publisher.Take();
+
+        Assert::IsTrue  (after->GetHardDiskActivity (s_kHardDiskSlot, 1).isBusy);
+        Assert::IsFalse (after->GetHardDiskActivity (s_kHardDiskSlot, 0).isBusy, L"a slot and drive with no drive has a dark lamp");
+        Assert::IsTrue  (&before->GetHardDisk (s_kHardDiskSlot, 1) == &after->GetHardDisk (s_kHardDiskSlot, 1), L"the table of hard disks is shared");
     }
 
 

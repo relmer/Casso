@@ -72,6 +72,7 @@ public:
     //  A find in the trace pane started, or the one under way stopped.
     virtual void     StartDebugTraceFind      (const TraceFindRequest & request)                { (void) request; }
     virtual void     CancelDebugTraceFind     ()                                                {}
+    virtual void     SetDebugTraceSkip        (const TraceSkip & skip)                          { (void) skip; }
 
     //  An event log pane's request.
     virtual void     SetDebugEventLog         (DebugLogKind kind, const DebugLogRequest & request) { (void) kind; (void) request; }
@@ -192,6 +193,7 @@ private:
     static void  DispatchSalvageWrite       (const std::string & payload, ICpuDiskCommands & disks);
     static void  DispatchResolveSaved       (const std::string & payload, const CpuCommandTargets & targets);
     static void  DispatchFloppy35           (const EmulatorCommand & cmd, ICpuDiskCommands & disks);
+    static void  DispatchSaveLostDisk       (const std::string & payload, ICpuDiskCommands & disks);
     static void  DispatchRealSpeed          (const std::string & payload, ICpuDiskCommands & disks);
     static void  DispatchHardDiskAttach     (const EmulatorCommand & cmd, const CpuCommandTargets & targets);
     static void  DispatchImageSaveAs        (const std::string & payload, ICpuDiskCommands & disks);

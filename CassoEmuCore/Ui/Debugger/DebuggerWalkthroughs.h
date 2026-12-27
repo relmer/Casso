@@ -42,6 +42,9 @@ public:
     virtual void  RepaintWalkthrough      () = 0;
 
     virtual std::shared_ptr<const DxuiIconImage>  GetWalkthroughIcon () = 0;
+
+    //  The name of the machine being debugged; empty before it is known.
+    virtual std::wstring  GetWalkthroughMachine () = 0;
 };
 
 

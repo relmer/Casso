@@ -689,9 +689,10 @@ struct TraceRecord
 // cycle when the window starts at a cycle before it.
 struct TraceData
 {
-    bool                      isOn  = false;
-    uint64_t                  total = 0;
-    uint64_t                  first = 0;      // the index of entries' first, 0 for the oldest in the trace
+    bool                      isOn          = false;
+    bool                      isFromHistory = false;  // from the Wayback Machine, with the trace on or off
+    uint64_t                  total         = 0;
+    uint64_t                  first         = 0;      // the index of entries' first, 0 for the oldest in the trace
     std::vector<TraceRecord>  entries;
     std::optional<uint64_t>   historyStart;
 };

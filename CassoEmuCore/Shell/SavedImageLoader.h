@@ -66,6 +66,7 @@ struct RestoredImage
     bool               isMixed    = false;
     bool               isCut      = true;     // for FileNewer: a replay failed
     uint64_t           imageId    = 0;
+    uint64_t           lostId     = 0;        // MachineStorage::GetLostDisks, for changes that are in no file
 };
 
 

@@ -70,10 +70,17 @@ public:
     static bool                   ShouldResumeOnSwitch  (bool isEnabled, bool isLoadingState, bool hasAutoState);
     static bool                   ShouldOfferBootDisk   (bool hasCommandLineDisk, bool isResumingAutoState);
     static bool                   ShouldDeleteUnresumed (HRESULT resumeResult);
+    static bool                   IsDamaged             (const std::string & errorLabel);
     static bool                   IsRebuild             (const std::wstring & currentMachine, const std::wstring & targetMachine);
     static AutoStateSave          GetSaveAction         (bool isEnabled, bool isCommandLineMediaMachine, bool hasAutoState, SavedStateChoice choice);
     static std::filesystem::path  GetAutoStatePath      (const std::filesystem::path & stateDirectory, const std::wstring & machineName);
-    static std::wstring           FormatResumeFailure   (const std::wstring & machineDisplayName, const std::string & errorLabel);
+    static std::filesystem::path  GetKeptStatePath      (const std::filesystem::path & stateDirectory, const std::wstring & machineName, const SYSTEMTIME & savedAt, const std::function<bool (const std::filesystem::path & path)> & exists);
+    static std::wstring           FormatResumeFailure   (const std::wstring & machineDisplayName, const std::string & errorLabel, const std::wstring & keptName);
+    static std::wstring           FormatDamagedQuestion (const std::wstring & machineDisplayName, const std::wstring & keptName);
     static ResumeCards            ChooseResumeCards     (const std::string & savedCards, const std::string & settingsCards, bool canBuildSaved);
-    static std::wstring           FormatFreshStart      (const std::wstring & machineDisplayName, const std::string & problem);
+    static std::wstring           FormatFreshStart      (const std::wstring & machineDisplayName, const std::string & problem, const std::wstring & keptName);
+
+private:
+    static std::wstring           MakeFileNameSafe      (std::wstring machineName);
+    static std::wstring           FormatKept            (const std::wstring & keptName);
 };

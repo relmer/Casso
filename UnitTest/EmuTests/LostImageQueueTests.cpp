@@ -72,6 +72,35 @@ public:
     }
 
 
+    //  Changes from later in the history aren't in the drive's disk.
+    TEST_METHOD (LostChangesAreApartFromTheDrivesDisk)
+    {
+        LostImageQueue         queue;
+        LostImageQueue::Image  lost   = { true, 7, 0, "disk.hdv" };
+
+
+
+        lost.lostId = 1;
+        queue.Add (lost);
+        lost.lostId = 2;
+        queue.Add (lost);
+        queue.Add ({ true, 7, 0, "disk.hdv" });
+
+        Assert::IsTrue   (queue.Remove (true, 7, 0));
+        Assert::IsFalse  (queue.Remove (true, 7, 0));
+
+        queue.Add ({ true, 7, 0, "disk.hdv" });
+        queue.Clear();
+        Assert::AreEqual<uint64_t> (1, queue.GetFirst().lostId);
+
+        queue.RemoveExact (queue.GetFirst());
+        Assert::AreEqual<uint64_t> (2, queue.GetFirst().lostId);
+
+        queue.RemoveExact (queue.GetFirst());
+        Assert::IsTrue   (queue.IsEmpty());
+    }
+
+
     TEST_METHOD (AnAnswerDoesNotRemoveALaterEntryForTheDrive)
     {
         LostImageQueue         queue;

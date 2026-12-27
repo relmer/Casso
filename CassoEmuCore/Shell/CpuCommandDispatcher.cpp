@@ -125,6 +125,10 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
             DispatchImageSaveAs (cmd.payload, targets.disks);
             break;
 
+        case IDM_DISK_SAVE_LOST:
+            DispatchSaveLostDisk (cmd.payload, targets.disks);
+            break;
+
         case IDM_START_FROM_SLOT_ONCE:
             DispatchStartFromSlotOnce (cmd.payload, targets.machine);
             break;
@@ -340,6 +344,7 @@ bool CpuCommandDispatcher::IsRunAtStop (WORD id)
         case IDM_DISK_RESOLVE_CHANGE:
         case IDM_DISK_RESOLVE_SAVED:
         case IDM_DISK_SALVAGE_WRITE:
+        case IDM_DISK_SAVE_LOST:
         case IDM_HARDDISK_SAVE_AS:
         case IDM_FILE_SAVE_STATE:
             return true;
@@ -1026,6 +1031,37 @@ void CpuCommandDispatcher::DispatchHardDiskAttach (const EmulatorCommand & cmd, 
 
     targets.disks.RemountDisks();
     targets.machine.Reboot();
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DispatchSaveLostDisk
+//
+//  The payload is "id path", and "id" for changes the user let go.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuCommandDispatcher::DispatchSaveLostDisk (const std::string & payload, ICpuDiskCommands & disks)
+{
+    HRESULT      hr     = S_OK;
+    size_t       space  = payload.find (' ');
+    std::string  path   = (space == std::string::npos) ? std::string() : payload.substr (space + 1);
+    uint64_t     id     = 0;
+    int          fields = sscanf_s (payload.c_str(), "%llu", &id);
+
+
+
+    BAIL_OUT_IF (fields != 1, S_OK);
+
+    hr = disks.SaveLostDisk (id, path);
+    IGNORE_RETURN_VALUE (hr, S_OK);
 
 Error:
     return;

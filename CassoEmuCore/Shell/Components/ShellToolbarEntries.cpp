@@ -11,6 +11,7 @@
 #include "Ui/ThemeManager.h"
 #include "Config/UserConfigStore.h"
 #include "Shell/Components/ShellSettings.h"
+#include "Shell/Components/ShellWindow.h"
 #include "Shell/Components/ShellDisks.h"
 #include "Shell/Components/ShellSerialCard.h"
 #include "Shell/DiskManager.h"
@@ -200,6 +201,7 @@ void ShellToolbarEntries::SyncToolbarState()
 
         m_chrome.m_toolbarShowsPaused = m_shell.m_cpuManager.IsPaused();
         m_chrome.m_mainMenu.GetCommands().SetPaused (m_chrome.m_toolbarShowsPaused);
+        m_shell.m_window->UpdateWindowTitle();
 
         if (bounds.right > bounds.left)
         {

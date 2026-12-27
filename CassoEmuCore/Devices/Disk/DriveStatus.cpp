@@ -7,6 +7,8 @@ static const BayStatus         s_kEmptyBay;
 static const DriveActivity     s_kNoActivity;
 static const Floppy35Status    s_kNoFloppy35;
 static const Floppy35Activity  s_kNoFloppy35Activity;
+static const HardDiskStatus    s_kNoHardDisk;
+static const HardDiskActivity  s_kNoHardDiskActivity;
 
 
 
@@ -20,7 +22,8 @@ static const Floppy35Activity  s_kNoFloppy35Activity;
 
 DriveStatus::DriveStatus() :
     m_bays       (std::make_shared<const BayTable>()),
-    m_floppies35 (std::make_shared<const Floppy35Table>())
+    m_floppies35 (std::make_shared<const Floppy35Table>()),
+    m_hardDisks  (std::make_shared<const HardDiskTable>())
 {
 }
 
@@ -32,14 +35,18 @@ DriveStatus::DriveStatus (
     bool                                   hasController,
     const ActivityTable                  & activity,
     std::shared_ptr<const Floppy35Table>   floppies35,
-    const std::vector<Floppy35Activity>  & floppy35Activity) :
+    const std::vector<Floppy35Activity>  & floppy35Activity,
+    std::shared_ptr<const HardDiskTable>   hardDisks,
+    const std::vector<HardDiskActivity>  & hardDiskActivity) :
     m_sequence         (sequence),
     m_bayGeneration    (bayGeneration),
     m_bays             (std::move (bays)),
     m_hasController    (hasController),
     m_activity         (activity),
     m_floppies35       (std::move (floppies35)),
-    m_floppy35Activity (floppy35Activity)
+    m_floppy35Activity (floppy35Activity),
+    m_hardDisks        (std::move (hardDisks)),
+    m_hardDiskActivity (hardDiskActivity)
 {
 }
 
@@ -150,6 +157,71 @@ const Floppy35Activity & DriveStatus::GetFloppy35Activity (int slot, int drive) 
 
 
     return (index < m_floppy35Activity.size()) ? m_floppy35Activity[index] : s_kNoFloppy35Activity;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FindHardDisk
+//
+//  The index of a hard disk in both lists, or the size of the list for an
+//  address with no drive.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t DriveStatus::FindHardDisk (int slot, int drive) const
+{
+    size_t  index = 0;
+
+
+
+    while (index < m_hardDisks->size() && ((*m_hardDisks)[index].slot != slot || (*m_hardDisks)[index].drive != drive))
+    {
+        index++;
+    }
+
+    return index;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetHardDisk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const HardDiskStatus & DriveStatus::GetHardDisk (int slot, int drive) const
+{
+    size_t  index = FindHardDisk (slot, drive);
+
+
+
+    return (index < m_hardDisks->size()) ? (*m_hardDisks)[index] : s_kNoHardDisk;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetHardDiskActivity
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const HardDiskActivity & DriveStatus::GetHardDiskActivity (int slot, int drive) const
+{
+    size_t  index = FindHardDisk (slot, drive);
+
+
+
+    return (index < m_hardDiskActivity.size()) ? m_hardDiskActivity[index] : s_kNoHardDiskActivity;
 }
 
 
