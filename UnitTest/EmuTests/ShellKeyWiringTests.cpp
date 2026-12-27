@@ -194,6 +194,36 @@ public:
     }
 
 
+    //  Open Apple+Space is a space with Open Apple down. The character of an
+    //  Alt+letter that opens a menu goes to neither the guest nor Windows.
+    TEST_METHOD (AnAltCharacterReachesTheGuest_UnlessItOpenedAMenu)
+    {
+        std::unique_ptr<TestShell>  shell    = std::make_unique<TestShell>();
+        IDxuiHostClient           * host     = shell.get();
+        StubViewport                viewport;
+        AppleKeyboard               keyboard;
+
+
+
+        DxuiInputState::SetKeyReader ([] (int vk) { return (SHORT) ((vk == VK_MENU || vk == VK_LMENU) ? 0x8000 : 0); });
+
+        shell->SetViewport (&viewport);
+        shell->GetMachine().GetRefs().keyboard = &keyboard;
+
+        (void) host->OnKeyDown (VK_SPACE, 0);
+        Assert::IsTrue (host->OnSysChar (L' ', 0) == DxuiMessageResult::Handled);
+        Assert::AreEqual (1, viewport.chars);
+        Assert::AreEqual<WPARAM> (L' ', viewport.lastChar);
+
+        (void) host->OnKeyDown ('F', 0);
+        (void) host->OnSysChar (L'f', 0);
+        Assert::IsTrue   (shell->GetChrome().GetMainMenu().IsOpen(), L"Alt+F opens the File menu");
+        Assert::AreEqual (1, viewport.chars, L"and its f isn't typed");
+
+        DxuiInputState::SetKeyReader (nullptr);
+    }
+
+
     TEST_METHOD (AChromeOwnedKeyDoesNotReachTheGuestAsAKeyEither)
     {
         std::unique_ptr<TestShell>  shell = std::make_unique<TestShell>();

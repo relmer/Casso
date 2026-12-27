@@ -1336,7 +1336,8 @@ bool EmulatorShell::HandleHostMetaShortcut (WPARAM vk, bool ctrlHeld, bool altHe
     // so it has to lead the ladder rather than fold into a predicate.
     if (altHeld && vk >= 0x20 && vk <= 0x7E && m_chrome->GetMainMenu().HandleAltKey ((wchar_t) vk))
     {
-        // Claimed by the menu bar.
+        // The key opened a menu, so the character that follows is dropped.
+        m_swallowMetaChar = true;
     }
     else if (vk == VK_F10 && !ctrlHeld && !altHeld)
     {
@@ -1521,10 +1522,9 @@ DxuiMessageResult EmulatorShell::OnKeyDown (WPARAM vk, LPARAM lParam)
 
     // The swallow is a ONE-SHOT owned by this keydown, and clearing it here
     // is what keeps it one. Windows does not always follow a keydown with the
-    // WM_CHAR its setters assume: an Alt-held key arrives as WM_SYSKEYDOWN
-    // (routed here just like WM_KEYDOWN) and yields WM_SYSCHAR, which reaches
-    // no handler at all. A flag left armed by one of those would eat the next
-    // ordinary character the user typed. Windows queues a keydown's character
+    // WM_CHAR its setters assume: an arrow or a function key produces no
+    // character. A flag left armed by one of those would eat the next ordinary
+    // character the user typed. Windows queues a keydown's character
     // before the next keydown, so a swallow that is still wanted is always
     // consumed before this runs again.
     m_swallowMetaChar = false;
@@ -1756,6 +1756,24 @@ DxuiMessageResult EmulatorShell::OnChar (WPARAM ch, LPARAM lParam)
     // Consumed either way: a character the shell suppressed must not fall
     // through to DefWindowProc any more than one the guest took.
     return DxuiMessageResult::Handled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnSysChar
+//
+//  Alt is the Apple keys, so a character typed with Alt down is the guest's
+//  like any other: Open Apple+Space is a space with Open Apple down.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiMessageResult EmulatorShell::OnSysChar (WPARAM ch, LPARAM lParam)
+{
+    return OnChar (ch, lParam);
 }
 
 

@@ -178,6 +178,16 @@ public:
         return DxuiMessageResult::NotHandled;
     }
 
+    // WM_SYSCHAR, the character of a key pressed with Alt down. Default
+    // returns NotHandled: the character then goes to DefWindowProc,
+    // unless the client returned Handled for its key-down.
+    virtual DxuiMessageResult  OnSysChar        (WPARAM ch, LPARAM lParam)
+    {
+        UNREFERENCED_PARAMETER (ch);
+        UNREFERENCED_PARAMETER (lParam);
+        return DxuiMessageResult::NotHandled;
+    }
+
     // WM_COMMAND, simple form. commandId is LOWORD(wParam) — the
     // accelerator / menu / control id. Use this override for
     // menu and accelerator commands where the notification code

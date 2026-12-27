@@ -395,9 +395,8 @@ bool ShellInput::HandleViewportKey (const DxuiKeyEvent & ev)
         // key from Ctrl+I, which sends the same $09 -- so the character is
         // swallowed. Set on repeats too, since each repeated keydown brings
         // its own character along. Nothing here depends on that character
-        // actually arriving: OnKeyDown clears the flag on the way in, so an
-        // Alt-held TAB or Escape, whose WM_SYSCHAR never reaches OnChar,
-        // cannot leave it armed for the next key.
+        // actually arriving: OnKeyDown clears the flag on the way in, so it
+        // is never armed for the next key.
         if (isSpecial && AppleKeyMapping::DoesSpecialKeySynthesizeChar (specialKey))
         {
             m_host.SwallowNextChar();

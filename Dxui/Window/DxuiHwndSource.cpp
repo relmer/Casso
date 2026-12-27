@@ -4014,7 +4014,7 @@ bool DxuiHwndSource::DispatchClientMessage (UINT msg, WPARAM wp, LPARAM lp, LRES
         //  mnemonic as well: DefWindowProc would look for one, find none, and
         //  beep.
         case WM_SYSCHAR:
-            isHandled         = m_sysKeyClaimed;
+            isHandled         = IsClaimed (m_client->OnSysChar (wp, lp), RepaintOnClaim::Yes) || m_sysKeyClaimed;
             m_sysKeyClaimed   = false;
             break;
         case WM_TIMER:         isHandled = IsClaimed (m_client->OnTimer (static_cast<UINT_PTR> (wp)),

@@ -348,6 +348,7 @@ private:
     //  reach a dead object.
     static EmulatorShell *  s_pNotifyShell;
     DxuiMessageResult  OnChar          (WPARAM ch, LPARAM lParam) override;
+    DxuiMessageResult  OnSysChar       (WPARAM ch, LPARAM lParam) override;
     DxuiMessageResult  OnCommand       (WORD commandId) override;
 
     //  One disk inspector window and the host for its disk.
