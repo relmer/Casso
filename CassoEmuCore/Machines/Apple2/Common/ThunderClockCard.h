@@ -9,6 +9,7 @@
 
 struct DeviceConfig;
 
+class ICommEventSink;
 class MemoryBus;
 
 
@@ -77,13 +78,20 @@ public:
     void  SetHostInputGate (const HostInputGate * gate) { m_hostTime.SetHostInputGate (gate); }
     bool  ApplyInput       (const InputRecord & record) { return m_hostTime.ApplyInput (record); }
 
+    //  The debugger's device log: each time the program takes goes to `sink`,
+    //  or nowhere when it is null.
+    void  SetCommEventSink (ICommEventSink * sink) { m_commSink = sink; }
+
+    int   GetSlot () const { return (m_ioStart - kSlotIoBase) / kSlotIoStride; }
+
     static std::string  FormatTime (const HostTime & time);
 
 private:
     static constexpr int   kDefaultSlot = 4;
     static constexpr Byte  kHighBit     = 0x80;
 
-    HostTimeInput                  m_hostTime;
-    std::array<Byte, kSlotIoSize>  m_text    = {};
-    Word                           m_ioStart = 0;
+    HostTimeInput                    m_hostTime;
+    ICommEventSink                 * m_commSink = nullptr;
+    std::array<Byte, kSlotIoSize>    m_text     = {};
+    Word                             m_ioStart  = 0;
 };

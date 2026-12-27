@@ -277,6 +277,11 @@ void CommGraph::BuildNetwork (
             continue;
         }
 
+        if (event.kind != IoEventKind::SocketSent && event.kind != IoEventKind::SocketReceived)
+        {
+            continue;
+        }
+
         if (event.kind == IoEventKind::SocketSent)
         {
             sent[socket] += event.length;

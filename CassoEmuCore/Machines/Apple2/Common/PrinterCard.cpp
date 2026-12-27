@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/PrinterCard.h"
+#include "Debugger/Events/ICommEventSink.h"
 #include "Core/MachineConfig.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
@@ -110,9 +111,10 @@ Byte PrinterCard::Read (Word address)
 
 void PrinterCard::Write (Word address, Byte value)
 {
-    Word   offset     = (Word) (address - m_ioStart);
-    bool   isAttached = IsBehindLive() ? m_isAttached : m_ring != nullptr;
-    bool   pushed     = false;
+    Word     offset     = (Word) (address - m_ioStart);
+    bool     isAttached = IsBehindLive() ? m_isAttached : m_ring != nullptr;
+    bool     pushed     = false;
+    IoEvent  event;
 
 
 
@@ -122,6 +124,16 @@ void PrinterCard::Write (Word address, Byte value)
     }
 
     m_everTouched = true;
+
+    if (m_commSink != nullptr)
+    {
+        event.kind    = IoEventKind::PrinterByte;
+        event.slot    = (Byte) m_slot;
+        event.address = address;
+        event.value   = value;
+
+        m_commSink->OnCommEvent (event, {});
+    }
 
     if (m_isMuted || m_ring == nullptr)
     {

@@ -4,6 +4,7 @@
 #include "StateReader.h"
 #include "StateWriter.h"
 #include "ICpu.h"
+#include "Debugger/Events/ICommEventSink.h"
 
 
 
@@ -79,7 +80,7 @@ void InterruptController::Assert (IrqSourceId source)
 
     mask = static_cast<uint32_t> (1u) << source;
 
-    m_aggregate |= mask;
+    SetSources (m_aggregate | mask);
 
     UpdateLine();
 }
@@ -110,7 +111,7 @@ void InterruptController::AssertAt (IrqSourceId source, uint64_t cycle)
 
     mask = static_cast<uint32_t> (1u) << source;
 
-    m_aggregate |= mask;
+    SetSources (m_aggregate | mask);
 
     if (m_cpu != nullptr)
     {
@@ -141,7 +142,7 @@ void InterruptController::Clear (IrqSourceId source)
 
     mask = static_cast<uint32_t> (1u) << source;
 
-    m_aggregate &= ~mask;
+    SetSources (m_aggregate & ~mask);
 
     UpdateLine();
 }
@@ -173,11 +174,76 @@ void InterruptController::ClearAt (IrqSourceId source, uint64_t cycle)
 
     mask = static_cast<uint32_t> (1u) << source;
 
-    m_aggregate &= ~mask;
+    SetSources (m_aggregate & ~mask);
 
     if (m_cpu != nullptr && m_aggregate == 0)
     {
         m_cpu->ReleaseInterruptLineAt (CpuInterruptKind::kMaskable, cycle);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DescribeSource
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InterruptController::DescribeSource (
+    IrqSourceId  source,
+    IrqDevice    device,
+    Byte         slot,
+    Byte         number)
+{
+    if (source < m_labels.size())
+    {
+        m_labels[source] = { device, slot, number };
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetSources
+//
+//  The sources requesting an interrupt now, with an interrupt log entry for each
+//  that was not and each that was.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InterruptController::SetSources (uint32_t aggregate)
+{
+    uint32_t     changed = m_aggregate ^ aggregate;
+    IrqSourceId  source  = 0;
+    IoEvent      event;
+
+
+
+    m_aggregate = aggregate;
+
+    if (m_commSink == nullptr || changed == 0)
+    {
+        return;
+    }
+
+    for (source = 0; source < m_nextSource; source++)
+    {
+        if (((changed >> source) & 1) != 0)
+        {
+            event      = IoEvent();
+            event.kind = (((aggregate >> source) & 1) != 0) ? IoEventKind::InterruptOn : IoEventKind::InterruptOff;
+            event.slot = m_labels[source].slot;
+            event.chip = (Byte) m_labels[source].device;
+            event.reg  = m_labels[source].number;
+
+            m_commSink->OnCommEvent (event, {});
+        }
     }
 }
 
@@ -221,7 +287,7 @@ void InterruptController::UpdateLine()
 
 void InterruptController::SoftReset()
 {
-    m_aggregate = 0;
+    SetSources (0);
 
     UpdateLine();
 }
@@ -263,6 +329,7 @@ void InterruptController::ResetSources()
 {
     m_aggregate  = 0;
     m_nextSource = 0;
+    m_labels     = {};
 
     UpdateLine();
 }

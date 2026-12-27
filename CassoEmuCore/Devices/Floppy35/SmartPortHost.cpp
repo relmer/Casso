@@ -112,11 +112,11 @@ void SmartPortHost::AddDrive (std::unique_ptr<UniDisk35Drive> drive)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SmartPortHost::SetFloppy35EventSink (IFloppy35EventSink * sink)
+void SmartPortHost::SetFloppy35EventSink (IFloppy35EventSink * sink, ObserverSlot slot)
 {
     for (auto & drive : m_drives)
     {
-        drive->SetFloppy35EventSink (sink);
+        drive->SetFloppy35EventSink (sink, slot);
     }
 }
 

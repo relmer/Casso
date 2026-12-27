@@ -16,16 +16,16 @@ class MockingboardCard;
 //
 //  IoEventDecoder
 //
-//  The entries of the video and sound logs, from the I/O accesses a
+//  The entries of the video, sound and memory logs, from the I/O accesses a
 //  machine's bus reports: an access to a video switch that changes the
-//  video mode, a speaker toggle, a write to a Mockingboard's page, the AY
+//  video mode, an access to any switch that changes the memory map, a speaker toggle, a write to a Mockingboard's page, the AY
 //  register write the card makes of a change on port B's control lines, and
 //  a write to the speech chip. A Mockingboard's entries have the card's
 //  slot. Each access comes after the device
 //  has acted on it, so the mode and the card's ports are read back from the
 //  machine.
 //
-//  Seed takes the video mode, each card's page and its control lines from
+//  Seed takes the video mode, the memory map, each card's page and its control lines from
 //  the machine as it is, so the first access is decoded right, on the
 //  running machine and on one replaying history from a keyframe alike.
 //
@@ -73,6 +73,7 @@ public:
     void    GetFilter (IoAccessFilter & outFilter) const;
 
     static uint16_t  GetVideoModeBits (MachineHost & machine);
+    static uint16_t  GetMemoryMapBits (MachineHost & machine);
 
 private:
     static constexpr int   kChipCount   = 2;
@@ -88,6 +89,7 @@ private:
     static constexpr Byte  kAyResetLow  = 0x04;
 
     size_t  DecodeOther   (MachineHost & machine, Word address, Byte value, bool isWrite, Events & outEvents);
+    bool    DecodeMap     (MachineHost & machine, Word address, IoEvent & outEvent);
     int     GetBoardSlot  (Word address) const;
     size_t  DecodeBoard   (MachineHost & machine, int slot, Word address, Byte value, uint64_t cycle, Events & outEvents);
     bool    DecodeAyWrite (MockingboardCard & card, int chip, uint64_t cycle, IoEvent & outEvent);
@@ -95,6 +97,7 @@ private:
     const uint64_t    m_noCycles  = 0;
     const uint64_t  * m_cycles    = &m_noCycles;
     uint16_t          m_videoBits = 0;
+    uint16_t          m_mapBits   = 0;
 
     //  By slot: whether it has a Mockingboard, and the card's control lines.
     std::array<bool, kSlotCount>                          m_hasBoard    = {};

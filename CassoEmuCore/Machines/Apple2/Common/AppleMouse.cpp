@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/AppleMouse.h"
+#include "Debugger/Events/ICommEventSink.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
 #include "Core/MemoryBus.h"
@@ -162,6 +163,8 @@ void AppleMouse::Tick (uint32_t cpuCycles)
         m_pendingX += (m_pendingX > 0) ? -1 : +1;
         m_xInt      = true;
         irqChanged  = true;
+
+        Emit (IoEventKind::MouseMoved, 0, (m_mouX1 != 0) ? IoEventLog::kMouseRight : IoEventLog::kMouseLeft);
     }
 
     if (!m_yInt && m_pendingY != 0)
@@ -170,6 +173,8 @@ void AppleMouse::Tick (uint32_t cpuCycles)
         m_pendingY += (m_pendingY > 0) ? -1 : +1;
         m_yInt      = true;
         irqChanged  = true;
+
+        Emit (IoEventKind::MouseMoved, 0, (m_mouY1 != 0) ? IoEventLog::kMouseUp : IoEventLog::kMouseDown);
     }
 
     // The only IRQ-line inputs that change inside Tick are the VBL and X/Y
@@ -632,6 +637,11 @@ void AppleMouse::AccessPtrig()
 
 void AppleMouse::AccessIouSwitch (Word address)
 {
+    bool  wasXyEnabled  = m_xyEnabled;
+    bool  wasVblEnabled = m_vblEnabled;
+
+
+
     switch (address & 0x0007)
     {
     case 0x0: m_xyEnabled     = false; break;   // $C058 DISXY
@@ -644,7 +654,47 @@ void AppleMouse::AccessIouSwitch (Word address)
     case 0x7: m_y0EdgeFalling = true;  break;   // $C05F Y0EDGE falling
     }
 
+    if (m_xyEnabled != wasXyEnabled)
+    {
+        Emit (IoEventKind::MouseInterrupts, 0, m_xyEnabled ? 1 : 0);
+    }
+
+    if (m_vblEnabled != wasVblEnabled)
+    {
+        Emit (IoEventKind::MouseInterrupts, 1, m_vblEnabled ? 1 : 0);
+    }
+
     UpdateIrqLines();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Emit
+//
+//  An entry in the debugger's device log.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AppleMouse::Emit (IoEventKind kind, Byte reg, Byte value)
+{
+    IoEvent  event;
+
+
+
+    if (m_commSink == nullptr)
+    {
+        return;
+    }
+
+    event.kind  = kind;
+    event.reg   = reg;
+    event.value = value;
+
+    m_commSink->OnCommEvent (event, {});
 }
 
 

@@ -86,7 +86,7 @@ public:
     Byte       ReadByte        () override;
 
     // IBlockDeviceEventSource
-    void  SetBlockDeviceEventSink (IBlockDeviceEventSink * sink) override { m_sink = sink; }
+    void  SetBlockDeviceEventSink (IBlockDeviceEventSink * sink, ObserverSlot slot = ObserverSlot::Panel) override { m_sinks.Set (slot, sink); }
 
     BlockDeviceMedia        & GetMedia       ()       { return m_media; }
     const BlockDeviceMedia  & GetMedia       () const { return m_media; }
@@ -147,23 +147,23 @@ private:
     uint32_t  GetImageSectors   () const { return m_media.GetBlockCount() * 2; }
     uint64_t  GetNow            () const { return m_clock != nullptr ? *m_clock : 0; }
 
-    int                      m_slot               = 0;
-    Byte                     m_idBit              = kIdBit;
-    Byte                     m_unit               = 0;
-    BlockDeviceMedia         m_media;
-    IBlockDeviceEventSink  * m_sink               = nullptr;
-    const uint64_t         * m_clock              = nullptr;
-    SasiPhase                m_phase              = SasiPhase::Idle;
-    std::vector<Byte>        m_command;
-    std::vector<Byte>        m_buffer;
-    size_t                   m_position           = 0;
-    Byte                     m_status             = 0;
-    Byte                     m_sense[kSenseBytes] = {};
-    Parameters               m_parameters;
-    std::vector<Byte>        m_sectorBuffer;
-    std::atomic<uint64_t>    m_lastActivity       { 0 };
-    DriveTiming              m_timing;
-    bool                     m_realTiming         = false;
-    uint32_t                 m_clockHz            = 0;
-    uint64_t                 m_readyCycle         = 0;
+    int                                     m_slot               = 0;
+    Byte                                    m_idBit              = kIdBit;
+    Byte                                    m_unit               = 0;
+    BlockDeviceMedia                        m_media;
+    ObserverSlots<IBlockDeviceEventSink>    m_sinks;
+    const uint64_t                        * m_clock              = nullptr;
+    SasiPhase                               m_phase              = SasiPhase::Idle;
+    std::vector<Byte>                       m_command;
+    std::vector<Byte>                       m_buffer;
+    size_t                                  m_position           = 0;
+    Byte                                    m_status             = 0;
+    Byte                                    m_sense[kSenseBytes] = {};
+    Parameters                              m_parameters;
+    std::vector<Byte>                       m_sectorBuffer;
+    std::atomic<uint64_t>                   m_lastActivity       { 0 };
+    DriveTiming                             m_timing;
+    bool                                    m_realTiming         = false;
+    uint32_t                                m_clockHz            = 0;
+    uint64_t                                m_readyCycle         = 0;
 };

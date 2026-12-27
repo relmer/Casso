@@ -280,11 +280,11 @@ void Apple35ControllerCard::WriteExpansionRom (Word address, Byte value)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Apple35ControllerCard::SetFloppy35EventSink (IFloppy35EventSink * sink)
+void Apple35ControllerCard::SetFloppy35EventSink (IFloppy35EventSink * sink, ObserverSlot slot)
 {
     for (int i = 0; i < Apple35CardMemory::kDrives; i++)
     {
-        m_memory.GetDrive (i).SetFloppy35EventSink (sink);
+        m_memory.GetDrive (i).SetFloppy35EventSink (sink, slot);
     }
 }
 

@@ -2,6 +2,8 @@
 
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Debugger/DiagnosticsSnapshot.h"
+#include "Debugger/IDiagnosticsProvider.h"
 #include "Machines/Apple2/Apple2c/Apple2cRomBank.h"
 #include "Machines/Apple2/Apple2cPlus/MigChip.h"
 
@@ -230,4 +232,32 @@ HRESULT MigChip::LoadState (StateReader & reader)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MigChip::AddDiagnostics
+//
+//  The values are read as if Sync had run: the main ROM bank clears them, but
+//  Sync runs only on the MIG's next access.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MigChip::AddDiagnostics (DiagnosticsGroup & group) const
+{
+    using  Row       = IDiagnosticsProvider;
+    bool   isActive  = IsActive();
+    bool   isCleared = m_wasActive && !isActive;
+
+
+
+    group.rows.push_back (Row::MakeFlagRow ("Mapped in",      isActive));
+    group.rows.push_back (Row::MakeFlagRow ("Internal drive", m_internalOn && !isCleared));
+    group.rows.push_back (Row::MakeFlagRow ("3.5 select",     m_sel35 && !isCleared));
+    group.rows.push_back (Row::MakeTextRow ("Head",           m_headOne ? "1" : "0"));
+    group.rows.push_back (Row::MakeHexRow  ("RAM pointer",    isCleared ? 0 : m_pointer, 3));
 }

@@ -1038,7 +1038,7 @@ void Sony35Drive::Emit (Floppy35Op op, Byte sector)
 
 
 
-    if (m_sink == nullptr)
+    if (!m_sinks.IsAny())
     {
         return;
     }
@@ -1049,7 +1049,7 @@ void Sony35Drive::Emit (Floppy35Op op, Byte sector)
     event.side   = (Byte) GetSide();
     event.sector = sector;
 
-    m_sink->OnFloppy35Event (event);
+    m_sinks.ForEach ([&event] (IFloppy35EventSink & sink) { sink.OnFloppy35Event (event); });
 }
 
 
@@ -1443,7 +1443,7 @@ void Sony35Drive::WatchMarks (Byte bit)
 
 
 
-    if (m_sink == nullptr)
+    if (!m_sinks.IsAny())
     {
         return;
     }

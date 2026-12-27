@@ -511,7 +511,7 @@ void ProFileDrive::Emit (BlockDeviceOp op, uint32_t block, Byte result)
 
 
 
-    if (m_sink == nullptr)
+    if (!m_sinks.IsAny())
     {
         return;
     }
@@ -524,7 +524,7 @@ void ProFileDrive::Emit (BlockDeviceOp op, uint32_t block, Byte result)
     event.blockCount = 1;
     event.result     = result;
 
-    m_sink->OnBlockDeviceEvent (event);
+    m_sinks.ForEach ([&event] (IBlockDeviceEventSink & sink) { sink.OnBlockDeviceEvent (event); });
 }
 
 

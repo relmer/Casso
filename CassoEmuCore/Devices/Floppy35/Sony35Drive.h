@@ -67,7 +67,7 @@ public:
     ~Sony35Drive() override;
 
     // IFloppy35EventSource
-    void  SetFloppy35EventSink (IFloppy35EventSink * sink) override { m_sink = sink; }
+    void  SetFloppy35EventSink (IFloppy35EventSink * sink, ObserverSlot slot = ObserverSlot::Panel) override { m_sinks.Set (slot, sink); }
 
     HRESULT  Insert (IDiskFileIo & fileIo, const std::string & path, const WriteProtectInfo & hostProtect, std::wstring & outError);
 
@@ -258,7 +258,7 @@ private:
 
     int                                         m_driveIndex = 0;
     std::unique_ptr<ISony35Disk>                m_disk;
-    IFloppy35EventSink                        * m_sink       = nullptr;
+    ObserverSlots<IFloppy35EventSink> m_sinks;
     int                                         m_sides      = kSides;
     bool                                        m_ca0        = false;
     bool                                        m_ca1        = false;

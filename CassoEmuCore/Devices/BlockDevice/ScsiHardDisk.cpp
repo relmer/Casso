@@ -419,7 +419,7 @@ void ScsiHardDisk::Emit (BlockDeviceOp op, uint32_t first, uint32_t count, Byte 
 
 
 
-    if (m_sink == nullptr)
+    if (!m_sinks.IsAny())
     {
         return;
     }
@@ -433,7 +433,7 @@ void ScsiHardDisk::Emit (BlockDeviceOp op, uint32_t first, uint32_t count, Byte 
     event.blockCount = count;
     event.result     = result;
 
-    m_sink->OnBlockDeviceEvent (event);
+    m_sinks.ForEach ([&event] (IBlockDeviceEventSink & sink) { sink.OnBlockDeviceEvent (event); });
 }
 
 

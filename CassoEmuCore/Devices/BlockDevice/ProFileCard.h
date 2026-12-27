@@ -74,7 +74,7 @@ public:
     void  DeselectExpansionRom   () override { m_selected = false; }
 
     // IBlockDeviceEventSource
-    void  SetBlockDeviceEventSink (IBlockDeviceEventSink * sink) override { m_drive->SetBlockDeviceEventSink (sink); }
+    void  SetBlockDeviceEventSink (IBlockDeviceEventSink * sink, ObserverSlot slot = ObserverSlot::Panel) override { m_drive->SetBlockDeviceEventSink (sink, slot); }
 
     //  Exactly kRomSize bytes, or the card has no firmware.
     HRESULT  SetFirmware (std::vector<Byte> firmware);

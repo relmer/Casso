@@ -868,6 +868,8 @@ void CpuOperations::JumpSubroutine (Cpu & cpu, Word operand)
 
     hi = cpu.ReadByte (hiByteAddr, Cpu::kSubroutineHighCycle);
     cpu.PC  = lo | ((Word) hi << 8);
+
+    cpu.m_fetchObservers.ObserveCall (cpu.PC);
 }
 
 
@@ -999,6 +1001,8 @@ void CpuOperations::ReturnFromInterrupt (Cpu & cpu)
     cpu.status.status = (pulled & ~0x30) | preserved;
 
     cpu.PC = cpu.PopWord (Cpu::kPullCycle + 1);
+
+    cpu.m_fetchObservers.ObserveReturn (cpu.PC);
 }
 
 
@@ -1014,6 +1018,8 @@ void CpuOperations::ReturnFromInterrupt (Cpu & cpu)
 void CpuOperations::ReturnFromSubroutine (Cpu & cpu)
 {
     cpu.PC = cpu.PopWord (Cpu::kPullCycle) + 1;
+
+    cpu.m_fetchObservers.ObserveReturn (cpu.PC);
 }
 
 

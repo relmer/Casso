@@ -11,6 +11,7 @@
 
 struct DeviceConfig;
 
+class ICommEventSink;
 class MemoryBus;
 
 
@@ -90,6 +91,10 @@ public:
 
     int  GetSlot() const { return m_slot; }
 
+    // The debugger's device log: each data byte the guest writes goes to
+    // `sink`, or nowhere when it is null.
+    void SetCommEventSink (ICommEventSink * sink) { m_commSink = sink; }
+
     // While muted, a data byte the guest writes reaches neither the printer
     // nor the text copy. Reverse execution mutes it during a replay.
     void SetMuted (bool isMuted) { m_isMuted = isMuted; }
@@ -136,6 +141,7 @@ private:
     bool                   m_isAttached   = false;          // at this point in history
     Byte                   m_readStatus   = kStatusBusy;    // the last one read
     PrinterByteRing      * m_ring         = nullptr;
+    ICommEventSink       * m_commSink     = nullptr;
     InputJournal         * m_inputJournal = nullptr;
     const HostInputGate  * m_inputGate    = nullptr;
     std::string            m_textPath;

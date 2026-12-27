@@ -896,7 +896,7 @@ void XebecS1410::Emit (BlockDeviceOp op, uint32_t sector, uint32_t count, Byte r
 
     m_lastActivity.store (GetNow() == 0 ? 1 : GetNow(), std::memory_order_relaxed);
 
-    if (m_sink == nullptr)
+    if (!m_sinks.IsAny())
     {
         return;
     }
@@ -910,7 +910,7 @@ void XebecS1410::Emit (BlockDeviceOp op, uint32_t sector, uint32_t count, Byte r
     event.blockCount = count == 0 ? 0 : (sector + count - 1) / 2 - sector / 2 + 1;
     event.result     = result;
 
-    m_sink->OnBlockDeviceEvent (event);
+    m_sinks.ForEach ([&event] (IBlockDeviceEventSink & sink) { sink.OnBlockDeviceEvent (event); });
 }
 
 

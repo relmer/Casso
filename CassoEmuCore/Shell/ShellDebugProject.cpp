@@ -774,6 +774,11 @@ std::map<std::string, std::string> ShellDebugProject::GetWindowStrings() const
     strings["soundLogOptions"] = m_settings.soundLogOptions;
     strings["serialLogOptions"]  = m_settings.serialLogOptions;
     strings["networkLogOptions"] = m_settings.networkLogOptions;
+    strings["driveLogOptions"] = m_settings.driveLogOptions;
+    strings["dosLogOptions"] = m_settings.dosLogOptions;
+    strings["memoryLogOptions"] = m_settings.memoryLogOptions;
+    strings["interruptLogOptions"] = m_settings.interruptLogOptions;
+    strings["deviceLogOptions"] = m_settings.deviceLogOptions;
     return strings;
 }
 
@@ -802,6 +807,11 @@ void ShellDebugProject::SetWindowStrings (const std::map<std::string, std::strin
         { "soundLogOptions", &m_settings.soundLogOptions },
         { "serialLogOptions",  &m_settings.serialLogOptions },
         { "networkLogOptions", &m_settings.networkLogOptions },
+        { "driveLogOptions", &m_settings.driveLogOptions },
+        { "dosLogOptions", &m_settings.dosLogOptions },
+        { "memoryLogOptions", &m_settings.memoryLogOptions },
+        { "interruptLogOptions", &m_settings.interruptLogOptions },
+        { "deviceLogOptions", &m_settings.deviceLogOptions },
     };
 
 

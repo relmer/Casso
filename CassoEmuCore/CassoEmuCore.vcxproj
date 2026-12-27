@@ -275,6 +275,7 @@
     <ClCompile Include="Ui\Debugger\StopFocus.cpp" />
     <ClCompile Include="Debugger\Events\DebugEventHistory.cpp" />
     <ClCompile Include="Debugger\Events\KeyframeStretches.cpp" />
+    <ClCompile Include="Debugger\Events\DosCallDecoder.cpp" />
     <ClCompile Include="Debugger\Events\IoEventDecoder.cpp" />
     <ClCompile Include="Debugger\Events\DiskCardEvents.cpp" />
     <ClCompile Include="Debugger\Events\MachineEventFeed.cpp" />
@@ -498,6 +499,7 @@
     <ClCompile Include="Debugger\ProfileTable.cpp" />
     <ClCompile Include="Debugger\RoutineProfile.cpp" />
     <ClCompile Include="Debugger\CycleStopwatch.cpp" />
+    <ClCompile Include="Debugger\DeviceEventText.cpp" />
     <ClCompile Include="Debugger\IoEventLog.cpp" />
     <ClCompile Include="Debugger\Reverse\InputJournal.cpp" />
     <ClCompile Include="Debugger\TraceController.cpp" />
@@ -553,6 +555,8 @@
     <ClCompile Include="Ui\Debugger\Panes\TracePane.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\DiskLogPane.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\EventLogText.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\DeviceLogController.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\DeviceLogPane.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\InputLogPane.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\IoLogPane.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\CommGraph.cpp" />
@@ -2375,6 +2379,7 @@
     <ClInclude Include="Debugger\Events\DebugLogDelta.h" />
     <ClInclude Include="Debugger\Events\ICommEventSink.h" />
     <ClInclude Include="Debugger\Events\IIoEventSource.h" />
+    <ClInclude Include="Debugger\Events\DosCallDecoder.h" />
     <ClInclude Include="Debugger\Events\IoEventDecoder.h" />
     <ClInclude Include="Debugger\Events\DiskCardEvents.h" />
     <ClInclude Include="Debugger\Events\MachineEventFeed.h" />
@@ -2596,6 +2601,7 @@
     <ClInclude Include="Debugger\ProfileTable.h" />
     <ClInclude Include="Debugger\RoutineProfile.h" />
     <ClInclude Include="Debugger\CycleStopwatch.h" />
+    <ClInclude Include="Debugger\DeviceEventText.h" />
     <ClInclude Include="Debugger\IoEventLog.h" />
     <ClInclude Include="Debugger\Reverse\HistoryRecorder.h" />
     <ClInclude Include="Debugger\Reverse\InputJournal.h" />
@@ -2656,6 +2662,8 @@
     <ClInclude Include="Ui\Debugger\Panes\EventLogPane.h" />
     <ClInclude Include="Ui\Debugger\Panes\EventLogRows.h" />
     <ClInclude Include="Ui\Debugger\Panes\EventLogText.h" />
+    <ClInclude Include="Ui\Debugger\Panes\DeviceLogController.h" />
+    <ClInclude Include="Ui\Debugger\Panes\DeviceLogPane.h" />
     <ClInclude Include="Ui\Debugger\Panes\InputLogPane.h" />
     <ClInclude Include="Ui\Debugger\Panes\IoLogPane.h" />
     <ClInclude Include="Ui\Debugger\Panes\CommGraph.h" />

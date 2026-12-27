@@ -15,6 +15,10 @@
 #include "Core/MachineConfig.h"
 #include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
+#include "Devices/BlockDevice/Ncr5380.h"
+#include "Devices/BlockDevice/ScsiBus.h"
+#include "Devices/Floppy35/Apple2cPlusDiskPort.h"
+#include "Machines/Apple2/Apple2cPlus/Apple2cPlusAccelerator.h"
 #include "Machines/Apple2/Common/AppleGamePort.h"
 #include "Shell/StorageDiagnostics.h"
 #include "Ui/Debugger/DebuggerLayout.h"
@@ -1242,6 +1246,118 @@ namespace DebuggerTests
                 Assert::IsTrue (Contains (GetIds (machine), "serial-card"));
                 Assert::IsTrue (Contains (GetIds (machine), "uthernet"));
                 Assert::IsTrue (Contains (GetIds (machine), "thunderclock"));
+            }
+        }
+
+
+        //  The memory expansion's address and the byte there follow its
+        //  registers, on a slot card and in a //c.
+        TEST_METHOD (TheMemoryExpansionPanelFollowsItsRegisters)
+        {
+            auto  addMemory = [] (MachineConfig & config, MachineBuildServices &)
+            {
+                config.memoryExpansionKB = 256;
+            };
+            TestMachine                   machine ("Apple2c", TestMachine::Slots::AsShipped, addMemory);
+            const IDiagnosticsProvider  * panel   = FindProvider (machine, "memory-expansion");
+
+
+
+            Assert::IsNotNull (panel);
+
+            machine.GetMemoryBus().WriteByte (0xC0C0, 0x34);
+            machine.GetMemoryBus().WriteByte (0xC0C1, 0x12);
+            machine.GetMemoryBus().WriteByte (0xC0C2, 0x01);
+            machine.GetMemoryBus().WriteByte (0xC0C3, 0xA5);
+            machine.GetMemoryBus().WriteByte (0xC0C0, 0x34);
+
+            Assert::AreEqual (std::string ("256 KB"),  FindRow (Snapshot (*panel), "Memory").value);
+            Assert::AreEqual (std::string ("$011234"), FindRow (Snapshot (*panel), "Address").value);
+            Assert::AreEqual (std::string ("$A5"),     FindRow (Snapshot (*panel), "Byte at address").value);
+            Assert::AreEqual (std::string ("on"),      FindRow (Snapshot (*panel), "Registers").value, L"the //c's are always on");
+        }
+
+
+        //  The accelerator starts fast and locked, and its registers are the
+        //  ones software unlocks and writes.
+        TEST_METHOD (TheAcceleratorPanelFollowsItsRegisters)
+        {
+            uint64_t                            cycles      = 0;
+            Byte                                value       = 0;
+            Apple2cPlusAccelerator              accelerator (&cycles, 1'020'484);
+            std::vector<DiagnosticsIoRegister>  registers;
+
+
+
+            accelerator.AddIoRegisters (registers);
+
+            Assert::AreEqual (std::string ("4 MHz"),  FindRow (Snapshot (accelerator), "Speed").value);
+            Assert::AreEqual (std::string ("locked"), FindRow (Snapshot (accelerator), "Lock").value);
+            Assert::IsTrue   (registers.empty(), L"locked, the addresses are other switches'");
+
+            for (int i = 0; i < 4; i++)
+            {
+                accelerator.OnIoAccess (0xC05A, true, 0x5A, value);
+            }
+
+            accelerator.OnIoAccess     (0xC05C, true,  0x41, value);
+            accelerator.OnIoAccess     (0xC0E8, false, 0,    value);
+            accelerator.AddIoRegisters (registers);
+
+            Assert::AreEqual (std::string ("unlocked"),    FindRow (Snapshot (accelerator), "Lock").value);
+            Assert::AreEqual (std::string ("$41"),         FindRow (Snapshot (accelerator), "Slow for").value);
+            Assert::AreEqual (std::string ("1 MHz"),       FindRow (Snapshot (accelerator), "Speed").value);
+            Assert::AreEqual (std::string ("disk access"), FindRow (Snapshot (accelerator), "Slowed by").value);
+            Assert::IsFalse  (registers.empty());
+        }
+
+
+        //  The //c Plus's disk port has an IWM and a MIG, and a machine with
+        //  no such chip has no controllers panel.
+        TEST_METHOD (TheDriveControllersPanelHasAGroupPerChip)
+        {
+            TestMachine                   plus      ("Apple2cPlus", TestMachine::Slots::AsShipped);
+            TestMachine                   iie       ("Apple2e",     TestMachine::Slots::Empty);
+            const IDiagnosticsProvider  * panel     = FindProvider (plus, "drive-controllers");
+            DiagnosticsSnapshot           snapshot;
+
+
+
+            Assert::IsNotNull (panel);
+            Assert::IsNull    (FindProvider (iie, "drive-controllers"));
+
+            snapshot = Snapshot (*panel);
+
+            Assert::AreEqual ((size_t) 2,          snapshot.groups.size());
+            Assert::AreEqual (std::string ("IWM"), snapshot.groups[0].title);
+            Assert::AreEqual (std::string ("MIG"), snapshot.groups[1].title);
+
+            plus.GetRefs().apple2cPlusDiskPort->GetIwm().Access (9, false, 0, 0);
+
+            Assert::AreEqual (std::string ("on"), FindRow (Snapshot (*panel), "Drive enabled").value);
+        }
+
+
+        //  The 5380's panel reads its registers without changing them.
+        TEST_METHOD (TheScsiChipsRowsAreItsRegisters)
+        {
+            ScsiBus           bus;
+            Ncr5380           chip  (bus);
+            DiagnosticsGroup  group;
+
+
+
+            chip.WriteRegister  (0, 0x81);
+            chip.WriteRegister  (1, Ncr5380::kIcrAssertData | Ncr5380::kIcrAssertSel);
+            chip.WriteRegister  (3, 0x02);
+            chip.AddDiagnostics (group);
+
+            for (const auto & [label, value] : { std::pair { "Output data", "$81" }, std::pair { "Initiator command", "$05" }, std::pair { "Target command", "$02" } })
+            {
+                auto  row = std::ranges::find_if (group.rows, [label] (const DiagnosticsRow & each) { return each.label == label; });
+
+                Assert::IsTrue   (row != group.rows.end());
+                Assert::AreEqual (std::string (value), row->value);
             }
         }
 

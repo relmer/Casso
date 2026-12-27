@@ -100,7 +100,12 @@ void SiderCard::AddSecondDrive()
 
     m_drives[1] = std::make_unique<XebecS1410> (m_slot, k20MbCylinders, k20MbHeads);
     m_drives[1]->SetAddress (XebecS1410::kSecondIdBit, kSecondUnit);
-    m_drives[1]->SetBlockDeviceEventSink (m_sink);
+
+    for (ObserverSlot slot : { ObserverSlot::Panel, ObserverSlot::History, ObserverSlot::Breakpoints, ObserverSlot::Audio })
+    {
+        m_drives[1]->SetBlockDeviceEventSink (m_sinks.Get (slot), slot);
+    }
+
     m_controllers[1] = m_drives[1].get();
 }
 
@@ -114,15 +119,15 @@ void SiderCard::AddSecondDrive()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SiderCard::SetBlockDeviceEventSink (IBlockDeviceEventSink * sink)
+void SiderCard::SetBlockDeviceEventSink (IBlockDeviceEventSink * sink, ObserverSlot slot)
 {
-    m_sink = sink;
+    m_sinks.Set (slot, sink);
 
     for (std::unique_ptr<XebecS1410> & drive : m_drives)
     {
         if (drive != nullptr)
         {
-            drive->SetBlockDeviceEventSink (sink);
+            drive->SetBlockDeviceEventSink (sink, slot);
         }
     }
 }

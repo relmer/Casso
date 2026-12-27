@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/ThunderClockCard.h"
+#include "Debugger/Events/ICommEventSink.h"
 #include "Core/MachineConfig.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
@@ -129,16 +130,28 @@ Byte ThunderClockCard::Read (Word address)
 
 void ThunderClockCard::Write (Word address, Byte value)
 {
-    std::string  text = FormatTime (m_hostTime.Read());
+    HostTime     time = m_hostTime.Read();
+    std::string  text = FormatTime (time);
+    std::string  read = HostClock::Format (time);
+    IoEvent      event;
 
 
 
-    UNREFERENCED_PARAMETER (address);
     UNREFERENCED_PARAMETER (value);
 
     for (size_t i = 0; i < kTextLength && i < text.size(); i++)
     {
         m_text[i] = static_cast<Byte> (text[i] | kHighBit);
+    }
+
+    if (m_commSink != nullptr)
+    {
+        event.kind    = IoEventKind::ClockRead;
+        event.chip    = IoEventLog::kThunderClock;
+        event.slot    = (Byte) GetSlot();
+        event.address = address;
+
+        m_commSink->OnCommEvent (event, std::span<const Byte> (reinterpret_cast<const Byte *> (read.data()), read.size()));
     }
 }
 

@@ -11,27 +11,30 @@
 
 static constexpr DebuggerLayout::DiagnosticsPanel  s_kDiagnosticsPanels[] =
 {
-    { "clock",         L"CPU timing"        },
-    { "keyboard",      L"Keyboard"          },
-    { "game",          L"Game port"         },
-    { "mouse",         L"Mouse"             },
-    { "joyport",       L"Sirius Joyport"    },
-    { "video",         L"Video"             },
-    { "mmu",           L"MMU"               },
-    { "language-card", L"Language Card"     },
-    { "no-slot-clock", L"No-Slot Clock"     },
-    { "thunderclock",  L"ThunderClock"      },
-    { "speaker",       L"Speaker"           },
-    { "disk",          L"Disk II"           },
-    { "hard-disks",    L"Hard disks"        },
-    { "floppy35",      L"3.5-inch drives"   },
-    { "mockingboard",  L"Mockingboard"      },
-    { "serial-port-1", L"Serial port 1"     },
-    { "serial-port-2", L"Serial port 2"     },
-    { "serial-card",   L"Super Serial Card" },
-    { "uthernet",      L"Uthernet II"       },
-    { "printer",       L"Printer"           },
-    { "cassette",      L"Cassette"          },
+    { "clock",             L"CPU timing"        },
+    { "keyboard",          L"Keyboard"          },
+    { "game",              L"Game port"         },
+    { "mouse",             L"Mouse"             },
+    { "joyport",           L"Sirius Joyport"    },
+    { "video",             L"Video"             },
+    { "mmu",               L"MMU"               },
+    { "language-card",     L"Language Card"     },
+    { "memory-expansion",  L"Memory expansion"  },
+    { "accelerator",       L"Accelerator"       },
+    { "no-slot-clock",     L"No-Slot Clock"     },
+    { "thunderclock",      L"ThunderClock"      },
+    { "speaker",           L"Speaker"           },
+    { "disk",              L"Disk II"           },
+    { "hard-disks",        L"Hard disks"        },
+    { "floppy35",          L"3.5-inch drives"   },
+    { "drive-controllers", L"Drive controllers" },
+    { "mockingboard",      L"Mockingboard"      },
+    { "serial-port-1",     L"Serial port 1"     },
+    { "serial-port-2",     L"Serial port 2"     },
+    { "serial-card",       L"Super Serial Card" },
+    { "uthernet",          L"Uthernet II"       },
+    { "printer",           L"Printer"           },
+    { "cassette",          L"Cassette"          },
 
     //  A second card's, by its slot.
     { "disk-1",         L"Disk II, slot 1" },
@@ -173,7 +176,8 @@ bool DebuggerLayout::TryGetDiagnosticsId (const std::wstring & pane, std::string
 std::vector<std::wstring> DebuggerLayout::GetPaneIds()
 {
     std::vector<std::wstring>  ids = { kCode, kSource, kConsole, kRegisters, kBreakpoints, kWatches, kStack, kCallStack, kTrace, kHeatMap, kHeatRanges, kDiskLog, kInputLog,
-                                       kVideoLog, kSoundLog, kSerialLog, kNetworkLog, kBasicProgram, kSymbols, kMachineSymbols, kBookmarks, kStepFilters, kProfiler, kDataBlocks, kAutos, kLocals, kSoftRegisters, kSoftStack };
+                                       kVideoLog, kSoundLog, kSerialLog, kNetworkLog, kDriveLog, kDosLog, kMemoryLog, kInterruptLog, kDeviceLog,
+                                       kBasicProgram, kSymbols, kMachineSymbols, kBookmarks, kStepFilters, kProfiler, kDataBlocks, kAutos, kLocals, kSoftRegisters, kSoftStack };
 
 
 
@@ -435,7 +439,7 @@ std::wstring DebuggerLayout::GetDefaultTabHost (const DxuiPaneLayout & layout, c
         return kHeatRanges;
     }
 
-    if (pane.starts_with (L"memory") || pane == kHeatMap || pane == kHeatRanges)
+    if ((pane.starts_with (L"memory") && !IsLog (pane)) || pane == kHeatMap || pane == kHeatRanges)
     {
         return GetMemoryPaneId (1);
     }
@@ -480,7 +484,7 @@ std::wstring DebuggerLayout::GetDefaultTabHost (const DxuiPaneLayout & layout, c
         return kStack;
     }
 
-    if ((pane == kTrace || pane == kDiskLog || pane == kInputLog || pane == kVideoLog || pane == kSoundLog || pane == kSerialLog || pane == kNetworkLog) && layout.Contains (kConsole))
+    if ((pane == kTrace || IsLog (pane)) && layout.Contains (kConsole))
     {
         return kConsole;
     }
@@ -606,6 +610,11 @@ std::optional<int> DebuggerLayout::GetViewMenuRank (const std::wstring & pane)
         { kSoundLog,      303 },
         { kSerialLog,     304 },
         { kNetworkLog,    305 },
+        { kDriveLog,      306 },
+        { kDosLog,        307 },
+        { kMemoryLog,     308 },
+        { kInterruptLog,  309 },
+        { kDeviceLog,     310 },
     };
     std::string  diagnosticsId;
 
@@ -665,25 +674,28 @@ int DebuggerLayout::GetDevicePanelOrder (const std::string & id)
 {
     static const std::pair<const char *, int>  kOrder[] =
     {
-        { "clock",         0 },
-        { "mmu",           0 },
-        { "language-card", 0 },
-        { "no-slot-clock", 0 },
-        { "thunderclock",  0 },
-        { "disk",          1 },
-        { "hard-disks",    1 },
-        { "floppy35",      1 },
-        { "cassette",      1 },
-        { "keyboard",      2 },
-        { "mouse",         2 },
-        { "game",          2 },
-        { "joyport",       2 },
-        { "video",         3 },
-        { "speaker",       4 },
-        { "mockingboard",  4 },
-        { "serial",        5 },
-        { "printer",       5 },
-        { "uthernet",      5 },
+        { "clock",             0 },
+        { "mmu",               0 },
+        { "language-card",     0 },
+        { "memory-expansion",  0 },
+        { "accelerator",       0 },
+        { "no-slot-clock",     0 },
+        { "thunderclock",      0 },
+        { "disk",              1 },
+        { "hard-disks",        1 },
+        { "floppy35",          1 },
+        { "drive-controllers", 1 },
+        { "cassette",          1 },
+        { "keyboard",          2 },
+        { "mouse",             2 },
+        { "game",              2 },
+        { "joyport",           2 },
+        { "video",             3 },
+        { "speaker",           4 },
+        { "mockingboard",      4 },
+        { "serial",            5 },
+        { "printer",           5 },
+        { "uthernet",          5 },
     };
     int  order = 6;
 
@@ -746,12 +758,9 @@ std::wstring DebuggerLayout::GetViewMenuGroup (const std::wstring & pane)
         return L"Source files";
     }
 
-    for (const wchar_t * log : { kDiskLog, kInputLog, kVideoLog, kSoundLog, kSerialLog, kNetworkLog })
+    if (IsLog (pane))
     {
-        if (pane == log)
-        {
-            return L"Logs";
-        }
+        return L"Logs";
     }
 
     if (TryGetDiagnosticsId (pane, diagnosticsId))
@@ -849,6 +858,25 @@ std::set<std::wstring> DebuggerLayout::ParseBasicOpened (const std::string & tex
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebuggerLayout::IsLog
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebuggerLayout::IsLog (const std::wstring & pane)
+{
+    static constexpr const wchar_t *  s_kLogs[] = { kDiskLog, kInputLog, kVideoLog, kSoundLog, kSerialLog, kNetworkLog, kDriveLog, kDosLog, kMemoryLog, kInterruptLog, kDeviceLog };
+
+
+
+    return std::ranges::any_of (s_kLogs, [&pane] (const wchar_t * log) { return pane == log; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebuggerLayout::MakeDefault
 //
 //  The owner's arrangement of 2026-12-15, in the text a layout saves as,
@@ -865,7 +893,7 @@ DxuiPaneLayout DebuggerLayout::MakeDefault()
     static constexpr const wchar_t  * s_kpszTree =
         L"(split h 0.7479 (split h 0.6150 (split v 0.8001 "
         L"(tabs 0 \"console\" \"trace\" \"source\" \"source2\" \"source3\" \"source4\" \"source5\" \"source6\" \"source7\" \"source8\" \"code\" \"code2\" \"code3\" \"code4\" \"basicprogram\") "
-        L"(split v 0.5000 (tabs 0 \"disklog\" \"inputlog\" \"videolog\" \"soundlog\" \"seriallog\" \"networklog\" \"profiler\" \"diag-clock\" \"diag-keyboard\" \"diag-video\" \"diag-mmu\" \"diag-disk\" \"diag-printer\" \"diag-cassette\") "
+        L"(split v 0.5000 (tabs 0 \"disklog\" \"inputlog\" \"videolog\" \"soundlog\" \"seriallog\" \"networklog\" \"drivelog\" \"doslog\" \"memorylog\" \"interruptlog\" \"devicelog\" \"profiler\" \"diag-clock\" \"diag-keyboard\" \"diag-video\" \"diag-mmu\" \"diag-disk\" \"diag-printer\" \"diag-cassette\") "
         L"(split h 0.5000 (tabs 0 \"autos\" \"locals\" \"watches\") "
         L"(tabs 0 \"breakpoints\" \"softregisters\" \"softstack\" \"callstack\" \"registers\" \"stack\")))) "
         L"(split v 0.1979 (tabs 0 \"symbols\" \"machinesymbols\" \"bookmarks\" \"stepfilters\" \"datablocks\") "

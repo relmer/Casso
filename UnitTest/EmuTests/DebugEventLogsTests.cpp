@@ -850,8 +850,8 @@ namespace DebugEventLogsTests
         }
 
 
-        //  The video and sound logs are only TakeDelta's I/O kinds.
-        TEST_METHOD (TheIoDeltaIsOnlyForTheVideoAndSoundLogs)
+        //  The Disk II log's rows are never I/O rows.
+        TEST_METHOD (TheDiskLogHasNoIoDelta)
         {
             Session     session;
             IoLogDelta  delta;
