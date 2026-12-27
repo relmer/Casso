@@ -868,6 +868,41 @@ namespace DxuiImageStripMarkTests
         }
 
 
+        //  The history grows, and the marks move along the strip.
+        TEST_METHOD (TheFocusFrameMovesWithItsMark)
+        {
+            KeyRig  rig;
+            RECT    before = {};
+            RECT    after  = {};
+
+
+
+            rig.bar.OnFocusEntered (true);
+            (void) rig.Press       (VK_TAB);
+            (void) rig.Press       (VK_TAB);
+            rig.Paint();
+            before = rig.bar.GetKeyboardPartRect();
+
+            rig.source.marks[0].offset = 1.0f;
+            rig.text.Reset();
+            rig.Paint();
+            after = rig.bar.GetKeyboardPartRect();
+
+            Assert::AreNotEqual (before.left, after.left);
+            Assert::IsTrue      (rig.text.IconCalls().size() >= 4);
+
+            {
+                //  The frame's top side is the first of the last four.
+                const RecordedTextCall &  top = *(rig.text.IconCalls().end() - 4);
+
+
+
+                Assert::AreEqual ((float) after.left, top.x);
+                Assert::AreEqual ((float) after.top,  top.y);
+            }
+        }
+
+
         TEST_METHOD (ArrowsMoveThePointOnThePictures)
         {
             KeyRig  rig;

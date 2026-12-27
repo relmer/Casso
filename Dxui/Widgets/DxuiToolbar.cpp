@@ -3264,7 +3264,8 @@ void DxuiToolbar::PaintSlot (Slot & slot, IDxuiPainter & painter, IDxuiTextRende
     {
         slot.entry.custom->Paint (painter, text, theme, slot.hovered, slot.pressed, slot.labeled);
 
-        if (hasPartRect)
+        //  The paint can move the part, as when a strip's marks move.
+        if (hasPartRect && slot.entry.custom->TryGetFocusRect (part))
         {
             PaintFocusFrame (text, theme, part);
         }
