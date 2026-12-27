@@ -1927,7 +1927,9 @@ bool RawWriteStream::IsOffCenterRead (const RawWriteStream & quarter, const RawW
 //  Sectors are looked for apart from the rest because a slip in framing after
 //  a weak-bit stretch changes the bytes for a while, but a sector starts at
 //  its prolog. Each stream is looked at around twice, so a sector that wraps
-//  past its end is found too.
+//  past its end is found too. A read half a track off center has a few bytes
+//  misread, as Hard Hat Mack's track 34.5 has, so a few of its starts can
+//  differ by a few bytes (s_kMisreadStarts and s_kMisreadBytes).
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1936,6 +1938,8 @@ bool RawWriteStream::HasSectorStarts (const RawWriteStream & quarter, const RawW
     std::vector<Byte>  turns[2];
     std::vector<Byte>  own     = quarter.values;
     size_t             count   = quarter.values.size();
+    size_t             starts  = 0;
+    size_t             misread = 0;
     bool               hasSide = below != nullptr || above != nullptr;
 
 
@@ -1975,13 +1979,31 @@ bool RawWriteStream::HasSectorStarts (const RawWriteStream & quarter, const RawW
             found = found || std::search (turn.begin(), turn.end(), first, last) != turn.end();
         }
 
+        starts++;
+
+        if (found)
+        {
+            continue;
+        }
+
+        misread++;
+
+        for (const std::vector<Byte> & turn : turns)
+        {
+            for (size_t i = 0; i + s_kSectorBytes <= turn.size() && !found; i++)
+            {
+                found = turn[i] == s_kPrologFirst && turn[i + 1] == s_kPrologSecond
+                        && std::inner_product (first, last, turn.begin() + (ptrdiff_t) i, (size_t) 0, std::plus<>(), std::not_equal_to<>()) <= s_kMisreadBytes;
+            }
+        }
+
         if (!found)
         {
             return false;
         }
     }
 
-    return true;
+    return (double) misread <= s_kMisreadStarts * (double) starts;
 }
 
 
