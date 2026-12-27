@@ -303,12 +303,12 @@ An action isn't in a game's dialog until its check passes. When a check fails, r
 
 Each task runs check C-2 with the dialog: note the values, edit every field, compare the image with its backup copy, confirm each value in the game, save in the game, and preview the disk again. Record the result in research.md, and fix each defect with a test.
 
-- [ ] T161 [US2] Run check C-2 for Ultima III on the disk from T005, and record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T162 [US2] Run check C-2 for Ultima IV on a save from T008, and record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T163 [US2] Run check C-2 for Ultima I (1986) on the disk from T009, and record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T164 [US2] Run check C-2 for Ultima (1981) on both images from T010, and record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T165 [US2] Run check C-2 for Ultima II on the disk from T011, and record it in `specs/064-ultima-character-editor/research.md`. Agent
-- [ ] T166 [US2] Run check C-2 for Ultima V on the disk from T012, and record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [x] T161 [US2] Run check C-2 for Ultima III on the disk from T005, and record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [x] T162 [US2] Run check C-2 for Ultima IV on a save from T008, and record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [x] T163 [US2] Run check C-2 for Ultima I (1986) on the disk from T009, and record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [x] T164 [US2] Run check C-2 for Ultima (1981) on both images from T010, and record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [x] T165 [US2] Run check C-2 for Ultima II on the disk from T011, and record it in `specs/064-ultima-character-editor/research.md`. Agent
+- [x] T166 [US2] Run check C-2 for Ultima V on the disk from T012, and record it in `specs/064-ultima-character-editor/research.md`. Agent
 
 ## Phase 17: Polish
 

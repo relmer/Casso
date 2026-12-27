@@ -281,7 +281,6 @@ The program is `ULTIMA II.OBJ`, loaded at $5000. The character is the file `PLAY
   - **The fraction at $22**: It decreases as the party moves, and the food decreases when it is below 0. The game writes it with the food.
   - **T007**: A new character has 150 hit points, food, and gold on the woz-a-day release. The unused characters on the owner's disk have 100 of each, so both starting values are on real disks. The other program disk found is a cracked copy, and wasn't run.
 - **Stores**: Each character has the food, gold, gems, keys, powders, and torches. There are no stores for the whole party, so the "Party" entry has the members, the location, and the transport.
-- **Not yet confirmed in the game**: C-2.
 
 ## R-011: Ultima III, the party, the roster, and the safe location
 
@@ -312,7 +311,6 @@ The program is `ULTIMA II.OBJ`, loaded at $5000. The character is the file `PLAY
 - **C-6**: A party in a ship ($16) at column 48, row 16, was moved with the editor. The game resumed with it on foot at column 44, row 20, it could move, and the game saved it.
 - **C-13, a member added and one removed**: With the editor, MANDI left the party and LOKIL joined it. The game resumed with LOKIL as the fourth member, with the values of the roster, and its save has the members, the slots, and $10 of each copy as the editor wrote them.
 - **The move count**: $0C and $0D of the party's sector, BCD.
-- **Not yet confirmed in the game**: C-2.
 
 ## R-012: Ultima IV, the characters
 
@@ -510,6 +508,13 @@ Each check is made on a copy of a disk, in Casso. For a field, the method is the
 
 - **C-1, all games**: Change one byte of a character through the write path and load the disk. The game accepts it, so no checksum exists. Compare the disk before and after a save in the game for a second copy of the characters.
 - **C-2, all games**: Run FR-046's round trip: note the values, edit every field, confirm them in the game, save in the game, and confirm the preview.
+  - Run on 2026-12-26 with the finished dialog, on the copies in `064-ultima\c2\`. Every value set in the dialog was the same on the game's screens and on the disk after the game's save, and the preview displayed it. After the edit and the game's save, each disk differs from its backup only in the sectors of the saved game: one sector for Ultima I, and tracks 3 and 4 for Ultima V, for example.
+  - **Ultima III**, `u3s.woz`: ROB, removed from the party and added again as the fourth member, with a name of two words, the four attributes, the hit points, the magic points, 765 experience for level 8 and 800 hit points, the food, the gold, a weapon, an armor, all 26 counts, and each mark and card changed. A character outside the party also has a new name and attributes. `ultima3-player.woz` doesn't run with this program disk, edited or not (R-010).
+  - **Ultima IV**, `u4.dsk`: The first character with 850 experience for level 5, MARIAH added to the party with new attributes, all six stores, all 56 counts, and the quest page: seven virtues, Avatar in Honor, four stones, four runes, the horn, one key, and the bell, book, candle, and skull. The virtues were read on the disk after the save, since no screen displays them.
+  - **Ultima I, 1986**, `u1.dsk`: The name, attributes, hit points, food, experience, coin, equipped items, and all 34 counts.
+  - **Ultima, 1981**, `u81.woz` and `u81d.d13`: The same fields without the name. Both images load, and the game saves to both.
+  - **Ultima II**, `u2.dsk`: The name, attributes, hit points, experience, food, gold, equipped items, and every count. The status screen cuts off the list of spells after the prayers, so those three counts were read on the disk.
+  - **Ultima V**, `u5.woz`: The Avatar with 3,300 experience for level 7 and all six places of equipment, JAANA added to the party with new attributes, the five stores, all 122 counts, and all 21 single items. The game lists the moonstones from new through waxing to full and back, as the editor does.
 - **C-3, all games**: Set 0 hit points with a living status, and in Ultima I and II with no status. Record whether the game resumes.
 - **C-4, all games**: Set the experience just below and at a threshold. Record the level displayed, and what the action that grants a level changes. For the 1981 Ultima, change the experience and the time separately. For Ultima II, look for a level on the status screen, and compare it with the hundreds of the experience. For Ultima III, repeat with and without the Mark of Kings, with more than one visit to Lord British, and for a character that starts with 100 and one with 150 hit points, if both are found.
 - **C-5, all games**: First record the highest value of each field on a real save, which is its limit until the cap is confirmed (R-004). Set each field to the cap in its item above, and to the most the format stores, then increase it in the game. Record a value that wraps or is displayed wrongly. For Ultima III, IV, and V, record the most magic points for each class.
@@ -564,10 +569,8 @@ Found on 2026-12-23. These are the folders in the table:
 | Ultima V | 033 copies, `Ultima saves\Ultima V Britannia.woz` | Britannia after a step in the game | Save found |
 | Ultima V | Trackstar, `ULTIMA5A.APP` to `ULTIMA5H.APP` | All eight sides. `CassoCli` reads the format: A is the program, and C is Britannia | Save found on C, with the same `PRTY.DATA` as the woz-a-day disk |
 
+The disks made for the checks are in `C:\Users\relmer\Downloads\Casso\064-ultima\`: `u1\`, `u2\`, `u4\`, `u5\`, and `u81\` for each game's fields, `p14\` for the party and the place, with a disk without a party, and `c2\` for the round trips, with a backup beside each.
+
 What is missing:
 
-- **All games**: A save with every state the checks need. Make each one on a copy.
-- **Ultima II**: A save with torches, keys, tools, spells, items, and a vehicle.
-- **Ultima III**: A player disk confirmed in the game. The repaired one is the candidate, and the ones with the dead party are the alternative. C-12 needs only one living member. A save with a mark, a ship, and a dead member beside living ones. A disk with a roster and no party.
-- **Ultima IV**: `ultima4-c-4am.dsk`, `ultima4-c-owner.dsk`, `ultima4-072.dsk`, and `ultima4-498.dsk`, which `GameDataTests` reads. They aren't in TestDisks, so those tests log a skip and pass. The owner's Disk C above can be copied as `ultima4-c-owner.dsk`, and the other three weren't found. A save with a companion who can join, and one aboard a ship.
-- **Ultima V**: Saves before and after each action of C-16.
+- **Ultima IV**: `ultima4-c-4am.dsk`, `ultima4-072.dsk`, and `ultima4-498.dsk`, which `GameDataTests` reads. They weren't found, so those tests log a skip and pass.

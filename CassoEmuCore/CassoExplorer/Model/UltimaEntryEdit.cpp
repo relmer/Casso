@@ -634,8 +634,14 @@ std::wstring UltimaEntryEdit::MakeMessage (const UltimaField & field) const
     const UltimaFieldEdit  * hitPoints = Find (UltimaField::Id::HitPointsMost);
     std::wstring             least     = NumberFormat::FormatInteger (field.least);
     std::wstring             most      = NumberFormat::FormatInteger (GetMost (field));
+    std::wstring             label     = field.label;
 
 
+
+    if (!label.empty())
+    {
+        label[0] = (wchar_t) towlower (label[0]);
+    }
 
     switch (field.id)
     {
@@ -668,7 +674,7 @@ std::wstring UltimaEntryEdit::MakeMessage (const UltimaField & field) const
             return std::format (L"Enter {} from {} to {}.", m_game == Game::Ultima1 ? L"coin" : L"gold", least, most);
 
         case UltimaField::Id::Attribute:
-            return std::format (L"Enter each attribute from {} to {}.", least, most);
+            return std::format (L"Enter the {} from {} to {}.", label, least, most);
 
         case UltimaField::Id::Virtue:
             return std::format (L"Enter each virtue from {} to {}, or check Avatar.", least, most);

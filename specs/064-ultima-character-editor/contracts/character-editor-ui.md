@@ -131,7 +131,7 @@ A value that is the same as on the disk is valid, and has no message.
 - "Enter the experience from 0 to N."
 - "Enter food from 0 to N."
 - "Enter gold from 0 to N.", or "Enter coin from 0 to N." in Ultima I, 1986
-- "Enter each attribute from 0 to N."
+- "Enter the ATTRIBUTE from 0 to N.", such as "Enter the strength from 0 to 25.". In Ultima III, the most depends on the race and the attribute
 - "ITEM: enter a count from 0 to N."
 - "Enter each virtue from 1 to 99, or check Avatar."
 - "Use 1 to N letters, digits, or spaces."

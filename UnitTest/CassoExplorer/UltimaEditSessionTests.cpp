@@ -188,6 +188,14 @@ public:
         tables.Get (Game::Ultima3, Id::MagicPoints).isConfirmed = false;
         tables.Get (Game::Ultima3, Id::Weapon).label            = L"Dagger";
 
+        for (UltimaField & field : tables.tables[Game::Ultima3])
+        {
+            if (field.id == Id::Attribute)
+            {
+                field.label = field.index == 0 ? L"Strength" : L"Dexterity";
+            }
+        }
+
         return tables;
     }
 
@@ -509,7 +517,7 @@ public:
         Open (session, Ultima3DiskBuilder::MakeDisk());
 
         SetNumber     (session, kRob, Id::Attribute, L"76", 1);
-        AssertProblem (session, kRob, Id::Attribute, L"Enter each attribute from 0 to 75.", 1);
+        AssertProblem (session, kRob, Id::Attribute, L"Enter the dexterity from 0 to 75.", 1);
         AssertValid   (session, kMandi);
 
         SetNumber     (session, kRob, Id::Attribute, L"75", 1);
@@ -614,7 +622,7 @@ public:
         AssertValid (session, kRob);
 
         SetNumber     (session, kRob, Id::Attribute, L"98");
-        AssertProblem (session, kRob, Id::Attribute, L"Enter each attribute from 0 to 75.");
+        AssertProblem (session, kRob, Id::Attribute, L"Enter the strength from 0 to 75.");
 
         SetNumber     (session, kRob, Id::Attribute, L"99");
         AssertValid   (session, kRob);
@@ -1163,12 +1171,12 @@ public:
         SetNumber     (session, kRob, Id::Attribute, L"99", 1);
         AssertValid   (session, kRob);
         SetNumber     (session, kRob, Id::Attribute, L"51", 3);
-        AssertProblem (session, kRob, Id::Attribute, L"Enter each attribute from 0 to 50.", 3);
+        AssertProblem (session, kRob, Id::Attribute, L"Enter the wisdom from 0 to 50.", 3);
 
         SetNumber     (session, kMandi, Id::Attribute, L"99", 0);
         AssertValid   (session, kMandi);
         SetNumber     (session, kMandi, Id::Attribute, L"76", 1);
-        AssertProblem (session, kMandi, Id::Attribute, L"Enter each attribute from 0 to 75.", 1);
+        AssertProblem (session, kMandi, Id::Attribute, L"Enter the dexterity from 0 to 75.", 1);
     }
 
 
