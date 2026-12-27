@@ -253,6 +253,34 @@ public:
 
 
 
+    //  A Status for another track is the reply to a request damaged on the
+    //  line, whether the Apple read that track or it has no such track.
+    TEST_METHOD (Capture_WithAnotherTracksStatus_Fails)
+    {
+        static constexpr Byte  kPosition = 88;
+
+        for (Byte error : { CassoLinkHost::kErrorNone, CassoLinkHost::kErrorDrive })
+        {
+            Client             client;
+            std::vector<Byte>  bytes;
+            CassoLinkStatus    status;
+            CaptureTiming      timing;
+
+
+
+            auto  capturing = std::async (std::launch::async, [&] () { return client.host->CaptureQuarterTrack (2, kPosition, 0, 0, 100, CassoLinkHost::kNoSync, {}, bytes, status, timing); });
+
+            client.SendReady (LinkProgram::kProgramVersion);
+            Assert::AreEqual<int> (CassoLinkCodec::kCapture, client.ReceivePacket().command);
+            client.SendStatus (0, 2, (kPosition | 0x80) / 4, 0, error);
+
+            Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_CRC), client.Finish (capturing));
+        }
+    }
+
+
+
+
     //  A capture through the card's build: the first read of a position is
     //  stored; the read after a reply with no place is stored again, and
     //  compared with the stored turn; a read after one with a place is only

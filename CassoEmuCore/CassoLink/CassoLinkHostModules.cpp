@@ -8,6 +8,7 @@
 #include "CassoLink/LinkProgram.h"
 #include "CassoLink/Session/CaptureStream.h"
 #include "CassoLink/Session/CaptureTurn.h"
+#include "Devices/Disk/DiskImage.h"
 
 
 
@@ -253,6 +254,10 @@ Error:
 //  from the reply. After a read that fails, the stored turn is cleared, as
 //  the Apple may or may not have stored the read.
 //
+//  A request's check is one byte, so a request with two damaged bytes can
+//  pass it, as one on a real //c did. The Status has the track of the request
+//  received, so another track there is a damaged request.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT CassoLinkHost::CaptureQuarterTrack (Byte drive, Byte position, Byte delay, Byte startPercent, Byte endPercent, Byte syncPosition, std::span<const Byte> marker,
@@ -330,6 +335,7 @@ HRESULT CassoLinkHost::CaptureQuarterTrack (Byte drive, Byte position, Byte dela
 
     QueryPerformanceCounter (&last);
 
+    CBREx (outStatus.track == position / DiskImage::kQuarterTracksPerWholeTrack, HRESULT_FROM_WIN32 (ERROR_CRC));
     BAIL_OUT_IF (outStatus.error != 0, S_OK);
 
     if (m_cardCapture)
