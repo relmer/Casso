@@ -319,7 +319,7 @@ Each task runs check C-2 with the dialog: note the values, edit every field, com
 - [ ] T170 Look at the dialogs and the previews of every game in Casso Explorer, with `specs/064-ultima-character-editor/quickstart.md` as the guide. Owner
 - [x] T171 Measure each `.cpp` file that this feature changes or adds, `CassoEmuCore/CassoExplorer/Model/UltimaEditSession.cpp` and `CassoEmuCore/CassoExplorer/UltimaCharacterDialog.cpp` first, and split one that is near the limit in `docs/class-design.md`
 - [x] T172 Merge master into the branch, and fix what no longer compiles, by the Hazards section of `CLAUDE.md`
-- [ ] T173 Add the entries to `CHANGELOG.md` and `README.md`, after the texts in T167 are approved
+- [x] T173 Add the entries to `CHANGELOG.md` and `README.md`, after the texts in T167 are approved
 - [x] T174 Run `scripts/CheckStyle.ps1 -Mode Tree`, and fix each finding
 - [x] T175 Run the unit and machine suites, the analysis build, the unit suite under AddressSanitizer, and the scenario tests for disks and game data, with `scripts/RunJob.ps1` or `scripts/RunMergeGate.ps1`, before the merge to master
 
