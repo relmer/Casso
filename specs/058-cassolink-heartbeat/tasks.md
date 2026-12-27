@@ -187,6 +187,7 @@ The steps, sources, and tests of each task are in `iigs-parts-plan.md`.
 - [x] T095 Clear the slot 6 motor detector and accept 230,400 baud in `CassoEmuCore/CassoLink/Apple/Program.s`, and update `ProgramSpeedTests.cpp` (FR-021)
 - [x] T096 Request 230,400 baud on a IIgs in `CassoLinkConnector.cpp`, with the fallback to 115,200, and test it in `UnitTest/CassoLink/CassoLinkIIgsBaudTests.cpp` (FR-025)
 - [x] T097 Measure both rates on the machine with `scripts/LinkThroughput.ps1`, and add the rows to `throughput.md`
+- [x] T098 Send to the 8530 directly in `CassoEmuCore/CassoLink/Apple/Program.s`, and measure both rates again (FR-025)
 
 ## Dependencies
 
@@ -236,7 +237,7 @@ The steps, sources, and tests of each task are in `iigs-parts-plan.md`.
 | FR-022 | T009, T063, T066 |
 | FR-023 | T016, T032, T036, T041, T054 |
 | FR-024 | T027, T035 |
-| FR-025 | T096, T097 |
+| FR-025 | T096, T097, T098 |
 | SC-001, SC-002 | T051, T052 |
 | SC-003 | T004 to T007, T070 |
 | SC-004 | T010, T070 |

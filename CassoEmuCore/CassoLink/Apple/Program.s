@@ -118,7 +118,8 @@
 ;
 ; A IIgs's modem and printer ports are driven the same way, with SHIMPAS at
 ; $C0: the shim's three jumps go to its 8530 routines rather than to the
-; firmware. Set speed sets the 8530 through the shim, and Load program
+; firmware, and packets are read from the 8530 and written to it directly.
+; Set speed sets the 8530 through the shim, and Load program
 ; starts the shim at the speed set. The 8530 alone runs at 230,400 baud, which
 ; it is set to only at 2.8 MHz, when a byte comes every 122 cycles. With the PC
 ; gone, or sending at another speed, the port goes back to 115,200, where the
@@ -201,6 +202,7 @@ RDRF     = $08
 TDRE     = $10
 SCCBCMD  = $C038                ; a IIgs's 8530: channel B's command register,
 SCCBDATA = $C03A                ; and data register; channel A's are one higher
+SCCTBE   = $04                  ; its register 0, bit 2: the transmit buffer empty
 
         ifdef W5100
 ; The W5100, through slotx: slot * 16, $30 for slot 3.
@@ -686,11 +688,24 @@ slotok:
         sec
         adc #<SCCBCMD+2
         sta gzstat+1
+        sta pzstat+1
         sta spreg+1
         sta spmode+1
         clc
         adc #2
         sta gzdata+1
+        sta pzdata+1
+        bit SHIMPAS             ; and written by sendsector and sendpage in
+        bvc stchip              ; place of the 6551
+        sta sdsta+1
+        sta pgsta+1
+        lda gzstat+1
+        sta sdwait+1
+        sta pgwait+1
+        lda #SCCTBE
+        sta sdmask+1
+        sta pgmask+1
+stchip:
         endif
         endif
         endif
@@ -2232,6 +2247,9 @@ sdora:  ora AUXA0,x             ; the third's array, set before each pass
         else
         bit SHIMPAS             ; through putb for a card run through its firmware
         bpl sdacia
+        ifndef FAULTS
+        bvs sdacia              ; but not a IIgs's 8530
+        endif
         lda sbyte
         jsr putb
         jmp sdpdone
@@ -2244,7 +2262,7 @@ sdacia:
         jmp sdsent
         endif
 sdwait: lda ACIASTAT            ; set for the port at startup
-        and #TDRE
+sdmask: and #TDRE               ; and the chip
         beq sdwait
         lda sbyte
 sdsta:  sta ACIADATA            ; set for the port at startup
@@ -2316,6 +2334,9 @@ pghead: lda pghdr,x
         sty crchi
         ifndef BUFFERED
         bit SHIMPAS             ; through putb for a card run through its firmware
+        ifndef FAULTS
+        bvs pgfast              ; but not a IIgs's 8530
+        endif
         bmi pgslow
         ifdef FAULTS
         lda fltact              ; and while a fault is armed
@@ -2323,7 +2344,7 @@ pghead: lda pghdr,x
         endif
 pgfast: ldx PAGEBUF,y
 pgwait: lda ACIASTAT            ; set for the port at startup
-        and #TDRE
+pgmask: and #TDRE               ; and the chip
         beq pgwait
 pgsta:  stx ACIADATA            ; set for the port at startup
         txa
@@ -3475,8 +3496,21 @@ pbsta:  sta ACIADATA
 
 txstuck: .byte 0                ; a byte was dropped, and the 6551 hasn't sent since
 
-; pwpas: putraw through the card's firmware.
-pwpas:  sty pasavy
+; pwpas: putraw through the card's firmware, or on a IIgs's port, to its 8530
+; directly, as gscc reads it.
+pwpas:
+        ifndef FAULTS
+        bvc pwcard
+        pha
+pzstat: lda SCCBCMD
+        and #SCCTBE
+        beq pzstat
+        pla
+pzdata: sta SCCBDATA
+        rts
+pwcard:
+        endif
+        sty pasavy
         pha
 pwwait: lda #0                  ; ready for output
         jsr SHIMPSTAT

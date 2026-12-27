@@ -38,10 +38,10 @@ line, both the data and the protocol's bytes.
 | Casso //e with IIgs parts | Serial, 115,200 baud | Guest time | Read 5.25 disk | not measured | 0.04 to, 6.16 from, 55% busy |
 | Casso //e with IIgs parts | Serial, 115,200 baud | Guest time | Write 800K blocks | not measured | 3.17 to, 0.06 from, 29% busy |
 | Casso //e with IIgs parts | Serial, 115,200 baud | Guest time | Read 800K blocks | not measured | 0.00 to, 3.75 from, 33% busy |
-| Casso //e with IIgs parts | Serial, 230,400 baud | Guest time | Write 5.25 disk | not measured | 4.37 to, 0.20 from, 20% busy |
-| Casso //e with IIgs parts | Serial, 230,400 baud | Guest time | Read 5.25 disk | not measured | 0.04 to, 6.47 from, 29% busy |
+| Casso //e with IIgs parts | Serial, 230,400 baud | Guest time | Write 5.25 disk | not measured | 4.40 to, 0.20 from, 21% busy |
+| Casso //e with IIgs parts | Serial, 230,400 baud | Guest time | Read 5.25 disk | not measured | 0.05 to, 8.47 from, 38% busy |
 | Casso //e with IIgs parts | Serial, 230,400 baud | Guest time | Write 800K blocks | not measured | 3.17 to, 0.06 from, 14% busy |
-| Casso //e with IIgs parts | Serial, 230,400 baud | Guest time | Read 800K blocks | not measured | 0.00 to, 4.29 from, 19% busy |
+| Casso //e with IIgs parts | Serial, 230,400 baud | Guest time | Read 800K blocks | not measured | 0.00 to, 4.53 from, 20% busy |
 | Casso //e | Serial, 115,200 baud | Normal | Write 5.25 disk | 2.32 to, 0.11 from, 22% busy, 63 s | 2.11 to, 0.21 from, 21% busy, 71.2 s |
 | Casso //e | Serial, 115,200 baud | Normal | Read 5.25 disk | 0.03 to, 5.22 from, 47% busy, 28.2 s | 0.03 to, 5.21 from, 47% busy, 28.3 s |
 | Casso //e | Serial, 115,200 baud | Normal | Write 800K blocks | 2.91 to, 0.07 from, 26% busy, 282.1 s | 2.94 to, 0.07 from, 27% busy, 283.1 s |
@@ -133,6 +133,30 @@ change, so its real figures are from the "before" column.
   tracks and blocks than the first ones did. The first figures were 2.92 KB/s to
   the //e and the //c and 2.81 to the //c Plus for a block write, from blocks in
   another zone of the disk. The other figures changed by 1% or less.
+
+## Where the time goes on the IIgs parts
+
+Milliseconds in each part of a transfer at 230,400 baud, from a profile of the
+Apple's program on `Apple2eGs`. A disk part is the drive's motion, the disk's
+turn, or the drive card's ROM.
+
+| Operation | Total | Disk | Line, with decoding, encoding, and CRC | Other |
+|---|---|---|---|---|
+| Read a 5.25 track | 497 | 265 | 207 | 25 |
+| Write a 5.25 track | 961 | 466 | 327 | 168 |
+| Read an 800K block | 113 | 83 | 29 | 1 |
+| Write an 800K block | 163 | 130 | 33 | 0 |
+
+- The program reads or writes the disk and uses the line in turn, not at the
+  same time, as both are timed by the CPU.
+- A 5.25 write has two turns of the disk, one to write and one to read back. Its
+  other time includes 106 ms to build the track's bytes.
+- Blocks are written one at a time in order. The next block has passed the head
+  by the time it arrives, so each block takes about a turn of the disk, at
+  either baud rate.
+- Sent one to a request in passes of every fifth block, blocks take 141 ms each
+  at 230,400 baud, and 165 ms in order. At 115,200 baud no order is faster than
+  165 ms.
 
 ## The first targets of SC-004
 

@@ -323,9 +323,13 @@ aren't a packet, which is what 115,200 baud looks like at twice the speed. A
 wrong-speed byte is never `$C1`, as its bits are read in pairs.
 
 **Result on the machine of R15** (guest time, `throughput.md`): every transfer
-passes with nothing sent again, motor on or off. 230,400 baud is 19% faster than
-115,200 for a 5.25 write, 5% for a 5.25 read, 14% for an 800K read, and 0% for an
-800K write. The drives take most of the time at either rate.
+passes with nothing sent again, motor on or off. 230,400 baud is 20% faster than
+115,200 for a 5.25 write, 37% for a 5.25 read, 21% for an 800K read, and 0% for an
+800K write. `throughput.md` has the time in each part of a transfer.
+
+**Sends**: at first the program sent each byte through the shim's 8530 routines,
+which take about 88 microseconds a byte, so 230,400 baud was 5% faster for a 5.25
+read. Version 132 writes to the 8530 directly.
 
 ## R14: Space for the program
 
