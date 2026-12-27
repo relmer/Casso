@@ -10,8 +10,8 @@
 
 
 
-static constexpr const wchar_t * s_kpszNoApplesoft = L"Applesoft is not in memory.";
-static constexpr const wchar_t * s_kpszNoProgram   = L"No Applesoft program is in memory.";
+static constexpr const wchar_t * s_kpszNoApplesoft = L"Applesoft BASIC is not in memory.";
+static constexpr const wchar_t * s_kpszNoProgram   = L"No BASIC program is in memory.";
 
 
 

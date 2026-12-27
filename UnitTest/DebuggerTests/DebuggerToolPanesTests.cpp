@@ -1350,14 +1350,14 @@ namespace DebuggerToolPanesTests
             named.kind        = RoutineKind::Call;
             named.address     = 0xDB5C;
             named.symbol      = "OUTDO";
-            named.description = "Applesoft: print the character in A";
+            named.description = "BASIC: print the character in A";
             bare.kind         = RoutineKind::Call;
             bare.address      = 0x0300;
 
-            Assert::AreEqual (std::string ("OUTDO at $DB5C\nApplesoft: print the character in A"), named.GetTipHead());
+            Assert::AreEqual (std::string ("OUTDO at $DB5C\nBASIC: print the character in A"), named.GetTipHead());
             Assert::AreEqual (std::string ("$0300"), bare.GetTipHead(), L"an address alone is the name");
             Assert::AreEqual (std::string ("Top level"), top.GetTipHead());
-            Assert::AreEqual (std::string ("OUTDO ($DB5C, Applesoft: print the character in A)"), ProfileTimeline::GetTimelineName (named));
+            Assert::AreEqual (std::string ("OUTDO ($DB5C, BASIC: print the character in A)"), ProfileTimeline::GetTimelineName (named));
             Assert::AreEqual (std::string ("$0300"), ProfileTimeline::GetTimelineName (bare));
         }
 

@@ -134,7 +134,7 @@ static constexpr const char * s_kpszIieSymbols =
 ////////////////////////////////////////////////////////////////////////////////
 
 static constexpr const char * s_kpszApplesoftSymbols =
-    "; Applesoft: zero page\n"
+    "; Applesoft BASIC: zero page\n"
     "LINNUM=$0050\n"  "TXTTAB=$0067\n"  "VARTAB=$0069\n"  "ARYTAB=$006B\n"
     "STREND=$006D\n"  "FRETOP=$006F\n"  "MEMSIZ=$0073\n"  "CURLIN=$0075\n"
     "OLDLIN=$0077\n"  "OLDTEXT=$0079\n" "DATLIN=$007B\n"  "DATPTR=$007D\n"
@@ -143,7 +143,7 @@ static constexpr const char * s_kpszApplesoftSymbols =
     "CHRGOT=$00B7\n"  "TXTPTR=$00B8\n"  "RNDSEED=$00C9\n" "HGRX=$00E0\n"
     "HGRY=$00E2\n"    "HGRCOLOR=$00E4\n" "HPAG=$00E6\n"   "SCALE=$00E7\n"
     "SHAPETBL=$00E8\n" "ROT=$00F9\n"
-    "; Applesoft: entry points\n"
+    "; Applesoft BASIC: entry points\n"
     "COLDSTART=$E000\n" "RESTART=$E003\n" "ERROR=$D412\n" "NEWSTT=$D7D2\n"
     "FRMNUM=$DD67\n"  "FRMEVL=$DD7B\n"  "CHKCOM=$DEBE\n"  "SYNCHR=$DEC0\n"
     "PTRGET=$DFE3\n"  "GETBYT=$E6F8\n"  "GTBYTC=$E6F5\n"  "COMBYTE=$E74C\n"

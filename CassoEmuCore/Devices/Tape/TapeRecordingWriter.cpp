@@ -173,7 +173,7 @@ std::string TapeRecordingWriter::Describe (const TapeRecordingFile & file, doubl
     switch (file.kind)
     {
         case TapeFileKind::Applesoft:
-            line = std::format ("{}  {}  Applesoft  {} bytes  ${:04X}  LOAD", start, file.name, length, kApplesoftStart);
+            line = std::format ("{}  {}  Applesoft BASIC  {} bytes  ${:04X}  LOAD", start, file.name, length, kApplesoftStart);
             break;
 
         case TapeFileKind::IntegerBasic:
