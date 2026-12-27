@@ -56,8 +56,9 @@ with their pages in `photo-sources.md` there.
   set to its measured width in Century Gothic, with the brackets over each
   connector. The maker line reads "Casso Computer". Casso's silhouette
   replaces the logo ahead of it.
-- **The front logo plate** has Casso's silhouette in place of the logo and
-  the word "apple" in Century Gothic Bold.
+- **The front logo plates** have Casso's silhouette in place of the logo,
+  and "apple" and "///" drawn from `commons\a3plus.jpg` by
+  `cad_wordmark.py`.
 - **The keyboard section** runs 180 mm forward of the face, the depth
   left of the documented 462.3 mm. Its slope is by eye from the side
   photograph.

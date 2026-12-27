@@ -115,7 +115,7 @@ d 1
 
 newmtl logo_word
 Ka 0 0 0 
-Kd 0.78 0.77 0.74
+Kd 0.8 0.795 0.785
 d 1
 
 newmtl badge0
@@ -150,7 +150,7 @@ d 1
 
 newmtl model_mark
 Ka 0 0 0 
-Kd 0.92 0.92 0.9
+Kd 0.8 0.795 0.785
 d 1
 
 newmtl fins

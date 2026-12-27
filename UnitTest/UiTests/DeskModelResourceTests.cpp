@@ -222,12 +222,16 @@ public:
 
 
     //  The click target is outside the case's left side, so the machine's
-    //  box is behind it, and it has both positions of the lever in it.
+    //  box is behind it, and it has both positions of the lever in it. The
+    //  "plus" on the case's front is in the same mesh and not in the box.
     TEST_METHOD (InterlaceSwitch_HitBoxIsOutsideTheCase)
     {
-        DeskCaseSwitch  part;
-        float           lo[3] = {};
-        float           hi[3] = {};
+        constexpr float  kCaseSideMm   = 1.0f;   // past the switch's parts, which start just inside the case
+        constexpr float  kFaceBottomMm = 44.8f;
+        DeskCaseSwitch   part;
+        float            lo[3]         = {};
+        float            hi[3]         = {};
+        int              badgeVerts    = 0;
 
 
 
@@ -236,14 +240,23 @@ public:
 
         Assert::AreEqual (0.0f, hi[0]);
         Assert::IsTrue   (lo[0] < 0.0f);
+        Assert::IsTrue   (hi[2] < kFaceBottomMm, L"the box is below the front face");
 
         for (bool isOn : { false, true })
         {
             for (const Dxui3DRenderer::Vertex & vertex : part.GetVerts (isOn))
             {
+                if (vertex.x > kCaseSideMm)
+                {
+                    badgeVerts++;
+                    continue;
+                }
+
                 Assert::IsTrue (vertex.x > lo[0] && vertex.y > lo[1] && vertex.y < hi[1] && vertex.z > lo[2] && vertex.z < hi[2]);
             }
         }
+
+        Assert::IsTrue (badgeVerts > 0);
     }
 
 

@@ -90,17 +90,47 @@ d 1
 
 newmtl legend_contrast
 Ka 0 0 0 
-Kd 0.45 0.39 0.32
+Kd 0.3 0.25 0.2
+d 1
+
+newmtl legend_contrast_shade
+Ka 0 0 0 
+Kd 0.15 0.122 0.096
+d 1
+
+newmtl legend_contrast_edge
+Ka 0 0 0 
+Kd 0.46 0.39 0.32
 d 1
 
 newmtl legend_on
 Ka 0 0 0 
-Kd 0.45 0.39 0.32
+Kd 0.3 0.25 0.2
+d 1
+
+newmtl legend_on_shade
+Ka 0 0 0 
+Kd 0.15 0.122 0.096
+d 1
+
+newmtl legend_on_edge
+Ka 0 0 0 
+Kd 0.46 0.39 0.32
 d 1
 
 newmtl legend_off
 Ka 0 0 0 
-Kd 0.45 0.39 0.32
+Kd 0.3 0.25 0.2
+d 1
+
+newmtl legend_off_shade
+Ka 0 0 0 
+Kd 0.15 0.122 0.096
+d 1
+
+newmtl legend_off_edge
+Ka 0 0 0 
+Kd 0.46 0.39 0.32
 d 1
 
 newmtl back
@@ -113,14 +143,59 @@ Ka 0 0 0
 Kd 0.055 0.05 0.045
 d 1
 
+newmtl neck_recess
+Ka 0 0 0 
+Kd 0.235 0.195 0.158
+d 1
+
 newmtl neck_label
 Ka 0 0 0 
 Kd 0.79 0.785 0.765
 d 1
 
+newmtl neck_label_print
+Ka 0 0 0 
+Kd 0.085 0.085 0.085
+d 1
+
+newmtl neck_mark0
+Ka 0 0 0 
+Kd 0.085 0.085 0.085
+d 1
+
+newmtl neck_mark1
+Ka 0 0 0 
+Kd 0.085 0.085 0.085
+d 1
+
+newmtl neck_mark2
+Ka 0 0 0 
+Kd 0.085 0.085 0.085
+d 1
+
+newmtl neck_mark3
+Ka 0 0 0 
+Kd 0.085 0.085 0.085
+d 1
+
+newmtl neck_mark4
+Ka 0 0 0 
+Kd 0.085 0.085 0.085
+d 1
+
+newmtl neck_mark5
+Ka 0 0 0 
+Kd 0.085 0.085 0.085
+d 1
+
 newmtl input_plate
 Ka 0 0 0 
-Kd 0.235 0.195 0.158
+Kd 0.3 0.25 0.2
+d 1
+
+newmtl input_plate_gap
+Ka 0 0 0 
+Kd 0.055 0.05 0.045
 d 1
 
 newmtl cord_relief
@@ -133,9 +208,39 @@ Ka 0 0 0
 Kd 0.62 0.625 0.635
 d 1
 
-newmtl video_input_pin
+newmtl video_input_insul
 Ka 0 0 0 
-Kd 0.62 0.625 0.635
+Kd 0.07 0.07 0.075
+d 1
+
+newmtl legend_video_in
+Ka 0 0 0 
+Kd 0.3 0.25 0.2
+d 1
+
+newmtl legend_video_in_shade
+Ka 0 0 0 
+Kd 0.15 0.122 0.096
+d 1
+
+newmtl legend_video_in_edge
+Ka 0 0 0 
+Kd 0.46 0.39 0.32
+d 1
+
+newmtl input_screw_recess
+Ka 0 0 0 
+Kd 0.055 0.05 0.045
+d 1
+
+newmtl input_screw
+Ka 0 0 0 
+Kd 0.19 0.185 0.18
+d 1
+
+newmtl vertical_size_hole
+Ka 0 0 0 
+Kd 0.055 0.05 0.045
 d 1
 
 newmtl vertical_size
@@ -143,9 +248,49 @@ Ka 0 0 0
 Kd 0.07 0.07 0.075
 d 1
 
+newmtl legend_vertical_size
+Ka 0 0 0 
+Kd 0.3 0.25 0.2
+d 1
+
+newmtl legend_vertical_size_shade
+Ka 0 0 0 
+Kd 0.15 0.122 0.096
+d 1
+
+newmtl legend_vertical_size_edge
+Ka 0 0 0 
+Kd 0.46 0.39 0.32
+d 1
+
+newmtl vertical_hold_hole
+Ka 0 0 0 
+Kd 0.055 0.05 0.045
+d 1
+
 newmtl vertical_hold
 Ka 0 0 0 
 Kd 0.07 0.07 0.075
+d 1
+
+newmtl legend_vertical_hold
+Ka 0 0 0 
+Kd 0.3 0.25 0.2
+d 1
+
+newmtl legend_vertical_hold_shade
+Ka 0 0 0 
+Kd 0.15 0.122 0.096
+d 1
+
+newmtl legend_vertical_hold_edge
+Ka 0 0 0 
+Kd 0.46 0.39 0.32
+d 1
+
+newmtl brightness_hole
+Ka 0 0 0 
+Kd 0.055 0.05 0.045
 d 1
 
 newmtl brightness
@@ -153,9 +298,29 @@ Ka 0 0 0
 Kd 0.07 0.07 0.075
 d 1
 
+newmtl legend_brightness
+Ka 0 0 0 
+Kd 0.3 0.25 0.2
+d 1
+
+newmtl legend_brightness_shade
+Ka 0 0 0 
+Kd 0.15 0.122 0.096
+d 1
+
+newmtl legend_brightness_edge
+Ka 0 0 0 
+Kd 0.46 0.39 0.32
+d 1
+
 newmtl caution_label
 Ka 0 0 0 
 Kd 0.79 0.785 0.765
+d 1
+
+newmtl caution_label_print
+Ka 0 0 0 
+Kd 0.085 0.085 0.085
 d 1
 
 newmtl foot_00

@@ -23,3 +23,13 @@ Ka 0 0 0
 Kd 0.56 0.545 0.51
 d 1
 
+newmtl plus_ground
+Ka 0 0 0 
+Kd 0.3 0.25 0.2
+d 1
+
+newmtl plus_word
+Ka 0 0 0 
+Kd 0.56 0.76 0.33
+d 1
+

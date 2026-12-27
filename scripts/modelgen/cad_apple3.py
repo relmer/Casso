@@ -27,6 +27,7 @@ import cadquery as cq
 
 from cadkit import KD, Model
 from cad_badge import badge
+import cad_wordmark
 
 # ---------------------------------------------------------------- dimensions
 #
@@ -126,6 +127,7 @@ BROWN    = (0.300, 0.250, 0.200)    # the base, the fins and the logo plates
 SLOT_DK  = (0.055, 0.055, 0.062)
 BLACK    = (0.070, 0.070, 0.075)
 WHITE    = (0.920, 0.920, 0.900)
+SILVER   = (0.800, 0.795, 0.785)
 PLATE_LT = (0.800, 0.780, 0.720)    # the connector and power plates
 METAL    = (0.620, 0.625, 0.635)
 BLUE     = (0.200, 0.420, 0.760)
@@ -546,27 +548,26 @@ m.add("model_plate", face_box(PLATE2_X0, PLATE_V0, PLATE2_X1, PLATE_V1, -0.4, 0.
 badge_parts = Model()
 badge(badge_parts, PLATE1_X0 + 3.0, PLATE_V0 + 2.5, PLATE_V1 - PLATE_V0 - 5.0, y=-0.7)
 
-# The maker's word to the right of the silhouette, in light gray.
-word = (cq.Workplane("XZ").text("apple", 10.0, 0.12, fontPath=r"C:\Windows\Fonts\GOTHICB.TTF",
-                                halign="center", valign="center"))
-wb   = word.val().BoundingBox()
-k    = 30.0 / (wb.xmax - wb.xmin)
-word = (cq.Workplane("XZ").text("apple", 10.0 * k, 0.12, fontPath=r"C:\Windows\Fonts\GOTHICB.TTF",
-                                halign="center", valign="center"))
-wb   = word.val().BoundingBox()
-word = word.translate((PLATE1_X1 - 3.0 - 15.0 - (wb.xmin + wb.xmax) * 0.5, -0.4 - wb.ymax,
-                       (PLATE_V0 + PLATE_V1) * 0.5 - (wb.zmin + wb.zmax) * 0.5))
-m.add("logo_word", on_face(word), (0.780, 0.770, 0.740))
+# "apple" to the right of the silhouette and "///" on the second plate, raised
+# from the plates in light gray. Sizes and places are from the plates in
+# commons\a3plus.jpg: the feet of both are 7.7 mm up from the plates' lower
+# edges, and the slashes are as high as the l.
+MARK_K     = 1.0 / 30.0
+MARK_FOOT  = PLATE_V0 + 7.7
+MARK_THICK = 0.6
+MARK_Y     = -0.4 - 0.4
+
+m.add("logo_word", on_face(cad_wordmark.apple(MARK_K, MARK_THICK).translate((PLATE1_X0 + 15.7, MARK_Y, MARK_FOOT))),
+      SILVER, tolerance=0.05)
 
 for part in badge_parts.parts:
     m.add(part.name, on_face(part.solid), part.color)
 
-slashes = (cq.Workplane("XZ").text("///", 14.0, 0.12, fontPath=r"C:\Windows\Fonts\arialbi.ttf",
-                                   halign="center", valign="center"))
-bb      = slashes.val().BoundingBox()
-slashes = slashes.translate(((PLATE2_X0 + PLATE2_X1) * 0.5 - (bb.xmin + bb.xmax) * 0.5, -0.4 - bb.ymax,
-                             (PLATE_V0 + PLATE_V1) * 0.5 - (bb.zmin + bb.zmax) * 0.5))
-m.add("model_mark", on_face(slashes), WHITE)
+SLASHES_X = PLATE2_X0 + 3.8
+# Nearly flush, since cad_apple3_switch.py's badge for the Plus goes over the
+# lower ends of two of them.
+m.add("model_mark", on_face(cad_wordmark.slashes(MARK_K, MARK_THICK).translate((SLASHES_X, -0.55, MARK_FOOT))),
+      SILVER, tolerance=0.05)
 
 # ---------------------------------------------------------------- rear fins
 

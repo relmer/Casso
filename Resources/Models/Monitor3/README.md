@@ -19,6 +19,12 @@ The photographs are in
   profile and the lean of the face
 - `mon3-rear-on-a3-rr3504391.jpg`, rear: the vents, the connectors and the
   labels
+- `mon3-name-plate-owner.png` and `mon3-front-controls-owner.webp`, front:
+  the lettering of the name plate and the raised lettering in the pockets
+- `mon3-rear-owner.webp`, rear, straight on: the tube's housing, the pockets,
+  the controls, their raised labels, and the caution label
+- `mon3-neck-label-owner.webp`: the label on the tube's housing, its recess
+  and ribs, and the letters of "monitor ///"
 - US patent Des. 273,191, figures 2 to 6: the front, the sides, the top and
   the rear
 
@@ -30,7 +36,15 @@ The photographs are in
   the photographs 3.7 or more.
 - **The screen opening** is 246.8 by 169.2 mm: the real tube's width, and the
   35:24 proportions of Casso's picture.
-- **The logo plate** has Casso's silhouette in place of the logo.
+- **The logo plate and the label on the tube's housing** have Casso's
+  silhouette in place of the logo.
+- **"monitor ///"** is drawn by `cad_wordmark.py` from its measurements. The
+  slashes and the t are the same height.
+- **The tube's housing** is 144 by 66.5 mm at its end, from the label's
+  photograph. Its top slopes down and its underside is nearly level. The
+  patent's figure has it higher up and taller.
+- **The raised lettering** has a thin dark copy beside it, since the
+  scene's shadows are too coarse for it.
 
 The glass and its skirt face straight forward in the mesh. The
 `rest_tilt_anchor` triangle has the face's lean, and the scene turns the tube

@@ -39,7 +39,9 @@ HRESULT DeskCaseSwitch::Load (std::span<const uint8_t> meshBlob)
     for (size_t t = 0; t < triangles.size(); t++)
     {
         const std::array<float, 3>  * corners = normals.empty() ? nullptr : &normals[t * 3];
-        bool                          isLever = ObjMeshParser::MaterialName (triangles[t], names) == s_kpszLever;
+        std::string                   part    = ObjMeshParser::MaterialName (triangles[t], names);
+        bool                          isLever = part == s_kpszLever;
+        bool                          isBadge = !part.starts_with (s_kpszPrefix);
 
         hasLever = hasLever || isLever;
 
@@ -55,6 +57,11 @@ HRESULT DeskCaseSwitch::Load (std::span<const uint8_t> meshBlob)
                 Dxui3DRenderer::Vertex  & v = m_verts[on][i];
 
                 v.y += shift;
+
+                if (isBadge)
+                {
+                    continue;
+                }
 
                 m_min = { std::min (m_min[0], v.x), std::min (m_min[1], v.y), std::min (m_min[2], v.z) };
                 m_max = { std::max (m_max[0], v.x), std::max (m_max[1], v.y), std::max (m_max[2], v.z) };
