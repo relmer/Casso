@@ -49,7 +49,7 @@ Faster Ethernet receive is separate work and isn't in this plan.
 
 | Decision | Choice |
 |---|---|
-| Machine id | `Apple2eGs`. Display text `Apple //e with IIgs parts`, not approved by the owner yet |
+| Machine id | `Apple2eGs`. Display text `Apple // Franken-GS`, approved by the owner 2026-12-26 |
 | CPU | 65C02. No 65C816, Mega II memory, ADB, or IIgs ROM |
 | How the machine is hidden | `MachineDefinition::isExperimental`. Lists omit an experimental machine unless `GlobalUserPrefs::showExperimentalMachines` is true. The preference has no control in Settings |
 | Explicit use | `--machine Apple2eGs`, the headless factory, and `TestMachine ("Apple2eGs")` work without the preference |

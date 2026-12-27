@@ -59,11 +59,11 @@ struct StockMachine
 
 inline constexpr StockMachine  kStockMachines[] =
 {
-    { "Apple2",          L"Apple ][",           true,  true,  RomBoot::None,       true  },
-    { "Apple2Plus",      L"Apple ][+",          true,  true,  RomBoot::DiskIiOnly, true  },
-    { "Apple2e",         L"Apple //e",          true,  false, RomBoot::DiskIiOnly, true  },
-    { "Apple2eEnhanced", L"Apple //e Enhanced", true,  false, RomBoot::AnyCard,    true  },
-    { "Apple2c",         L"Apple //c",          false, false, RomBoot::AnyCard,    true  },
-    { "Apple2cPlus",     L"Apple //c Plus",     false, false, RomBoot::AnyCard,    false },
-    { "Apple2eGs",       L"Apple //e with IIgs parts", true, false, RomBoot::AnyCard, true, true },
+    { "Apple2",          L"Apple ][",             true,  true,  RomBoot::None,       true  },
+    { "Apple2Plus",      L"Apple ][+",            true,  true,  RomBoot::DiskIiOnly, true  },
+    { "Apple2e",         L"Apple //e",            true,  false, RomBoot::DiskIiOnly, true  },
+    { "Apple2eEnhanced", L"Apple //e Enhanced",   true,  false, RomBoot::AnyCard,    true  },
+    { "Apple2c",         L"Apple //c",            false, false, RomBoot::AnyCard,    true  },
+    { "Apple2cPlus",     L"Apple //c Plus",       false, false, RomBoot::AnyCard,    false },
+    { "Apple2eGs",       L"Apple // Franken-GS",  true,  false, RomBoot::AnyCard,    true,  true },
 };

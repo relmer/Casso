@@ -78,7 +78,7 @@ static std::wstring MachineDisplayName (std::string_view machineId)
     else if (machineId == "Apple2eEnhanced") { name = L"Apple //e Enhanced"; }
     else if (machineId == "Apple2c")         { name = L"Apple //c"; }
     else if (machineId == "Apple2cPlus")     { name = L"Apple //c Plus"; }
-    else if (machineId == "Apple2eGs")       { name = L"Apple //e with IIgs parts"; }
+    else if (machineId == "Apple2eGs")       { name = L"Apple // Franken-GS"; }
 
     return name;
 }

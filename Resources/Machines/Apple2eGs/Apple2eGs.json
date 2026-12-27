@@ -6,7 +6,7 @@
 // A test machine: an Enhanced //e with a IIgs's serial chip and CPU clock.
 {
     "$cassoMachineVersion": 1,
-    "name": "Apple //e with IIgs parts",
+    "name": "Apple // Franken-GS",
     "releaseYear": 1986,
     "timing": {
         "videoStandard": "ntsc",
