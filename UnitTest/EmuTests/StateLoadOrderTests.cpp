@@ -250,7 +250,7 @@ public:
 
         rig.Close (true);
 
-        Assert::IsTrue (rig.fileDialogs == std::vector<std::string> { kHardPath, kFloppyPath });
+        Assert::IsTrue (rig.fileDialogs == std::vector<std::string> { kFloppyPath, kHardPath });
     }
 
 

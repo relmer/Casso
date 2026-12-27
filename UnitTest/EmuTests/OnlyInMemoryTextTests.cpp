@@ -437,10 +437,10 @@ public:
     }
 
 
-    //  The automatic state has the disk, so the switch loses nothing. A lost
-    //  file, a lost file with guest writes, a file found missing at the save,
-    //  and another program's version in the file.
-    TEST_METHOD (Switch_WithTheDiskInASavedState_ReportsNothing)
+    //  The disk is saved to a new file though the automatic state has it. A
+    //  lost file, a lost file with guest writes, a file found missing at the
+    //  save, and another program's version in the file.
+    TEST_METHOD (Switch_WithTheDiskInASavedState_SavesIt)
     {
         for (int which = 0; which < 4; which++)
         {
@@ -476,12 +476,11 @@ public:
                 rig.refusePreserve = !hasRoom;
 
                 hr = rig.store.GetFlusher().FlushAllForReplace (unsaved, true);
-                IGNORE_RETURN_VALUE (hr, S_OK);
 
-                Assert::AreEqual ((size_t) 0, NoticeCapture::s_notices.size(), label.c_str());
-                Assert::AreEqual ((size_t) 0, rig.questions.size(), label.c_str());
-                Assert::AreEqual ((size_t) 0, rig.reports.size(), label.c_str());
-                Assert::AreEqual ((size_t) 0, rig.PreservedPaths().size(), label.c_str());
+                Assert::AreEqual (hasRoom, SUCCEEDED (hr), (label + L", result").c_str());
+                Assert::AreEqual ((size_t) 0, rig.questions.size(), (label + (rig.questions.empty() ? L"" : L": " + rig.questions[0].message)).c_str());
+                Assert::AreEqual ((size_t) (hasRoom ? 1 : 0), rig.PreservedPaths().size(), label.c_str());
+                Assert::AreEqual ((size_t) 1, NoticeCapture::s_notices.size() + rig.reports.size(), label.c_str());
             }
         }
     }
@@ -670,6 +669,37 @@ public:
         AssertSucceeded (rig.store.GetFlusher().FlushAllForShutdown());
 
         AssertOneNotice (L"\"Loader.dsk\" was only in memory. Casso saved it as \"" + GetCopyName (rig) + L"\" in the same folder.");
+    }
+
+
+    //  The file dialog opens only when the copy folder can't be written either.
+    TEST_METHOD (Quit_LostFile_SavedInTheCopyFolder)
+    {
+        for (bool hasCopyFolder : { true, false })
+        {
+            NoticeCapture   notices;
+            SharedImageRig  rig;
+            HRESULT         hr      = S_OK;
+
+
+
+            LoseTheFile (rig, false);
+            NoticeCapture::s_notices.clear();
+
+            rig.refuseFolder   = "C:\\work";
+            rig.refusePreserve = !hasCopyFolder;
+            rig.store.SetCopyFolder ("D:\\Saved Disks");
+
+            hr = rig.store.GetFlusher().FlushAllForShutdown();
+
+            Assert::AreEqual (hasCopyFolder, SUCCEEDED (hr));
+            Assert::AreEqual (hasCopyFolder ? 0 : 1, rig.rescuesAsked);
+
+            if (hasCopyFolder)
+            {
+                AssertOneNotice (L"\"Loader.dsk\" was only in memory. Casso saved it as \"" + GetCopyName (rig) + L"\" in \"D:\\Saved Disks\".");
+            }
+        }
     }
 
 

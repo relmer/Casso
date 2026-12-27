@@ -329,6 +329,9 @@ EmulatorShell::~EmulatorShell()
     // initialized -- OleUninitialize is below -- so the store asks through a
     // blocking file dialog instead.
     //
+    // SaveAtExit did this already unless OnClose didn't run. A second flush
+    // would open a canceled dialog again.
+    //
     // After a debugger client's EXIT, no dialog opens, also when OnClose
     // didn't run.
     if (!m_clientClose.has_value())
@@ -342,7 +345,7 @@ EmulatorShell::~EmulatorShell()
         FinishDiskWork (kExitIoTimeoutMs);
         m_machine.GetDiskStore().GetFlusher().FlushAllForClose (*m_clientClose == UnsavedDisksChoice::Copy, unsaved);
     }
-    else
+    else if (!m_areDisksSavedAtExit)
     {
         FinishDiskWork (kExitIoTimeoutMs);
         hrFlush = m_machine.GetDiskStore().GetFlusher().FlushAllForShutdown();
@@ -1080,6 +1083,11 @@ void EmulatorShell::InitAssetPathsAndStores()
     if (!ec)
     {
         m_machine.GetStorage().SetStockImageFolder (stockDir.string());
+    }
+
+    if (!PathResolver::GetDataFolder().empty())
+    {
+        m_machine.GetStorage().SetCopyFolder ((PathResolver::GetDataFolder() / L"Saved Disks").string());
     }
 
     m_disks->Initialize (*m_settings->GetConfigStore(), m_settings->GetFileSystem(), m_imageWatchDisabled);

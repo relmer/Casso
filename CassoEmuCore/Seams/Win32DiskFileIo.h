@@ -41,6 +41,7 @@ public:
     HRESULT  ListFolders   (const std::string & folder, std::vector<std::string> & outNames) override;
     bool     IsFolder      (const std::string & path) override;
     HRESULT  Remove        (const std::string & path) override;
+    HRESULT  CreateFolder  (const std::string & path) override;
 
     HRESULT  ReplaceAtomically (const std::string & tempPath,
                                 const std::string & targetPath) override;

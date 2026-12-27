@@ -1497,8 +1497,9 @@ public:
 
 
     //  A switch after the automatic state is saved. The disk's file is gone, and
-    //  the state has the disk.
-    TEST_METHOD (ASwitchWithASavedStateReportsNothingAboutADiskOnlyInMemory)
+    //  no other can be written. The state has the disk, so the switch goes
+    //  ahead.
+    TEST_METHOD (ASwitchWithASavedStateReportsADiskThatCannotBeSaved)
     {
         for (bool isWritten : { false, true })
         {
@@ -1531,7 +1532,7 @@ public:
             Assert::IsTrue   (rig.shell->GetUnsavedAtSwitch().empty());
             Assert::AreEqual (1, asked);
             Assert::AreEqual (0, reports);
-            Assert::AreEqual (0, ScopedNoticeCapture::s_count);
+            Assert::AreEqual (1, ScopedNoticeCapture::s_count);
         }
     }
 

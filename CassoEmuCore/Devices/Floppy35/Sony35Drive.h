@@ -81,7 +81,8 @@ public:
     //  called.
     HRESULT  Flush  () override;
 
-    void     SetFlushHold (std::shared_ptr<const bool> isHeld) override { m_isFlushHeld = std::move (isHeld); }
+    void     SetFlushHold  (std::shared_ptr<const bool> isHeld) override { m_isFlushHeld = std::move (isHeld); }
+    void     SetCopyFolder (const std::string & folder)         override { m_copyFolder  = folder; }
 
     //  Called with the disk's path, its new file, why it was moved, and
     //  whether the disk stays in the drive.
@@ -286,6 +287,7 @@ private:
     std::set<int>                               m_dirty;
     PositionSource                              m_getPosition;
     std::shared_ptr<const bool>                 m_isFlushHeld;
+    std::string                                 m_copyFolder;
     Sony35DiskHistory                           m_history;
     bool                                        m_hasFailed    = false;    // the last flush, with the file the same
     bool                                        m_isReplayCopy = false;    // the drive of a replay on a second machine

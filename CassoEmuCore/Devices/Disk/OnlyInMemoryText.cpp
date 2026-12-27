@@ -249,8 +249,8 @@ std::wstring OnlyInMemoryText::FormatNotReadAgain (
 
 std::wstring OnlyInMemoryText::FormatSaved (const std::string & path, const std::string & copyPath)
 {
-    return std::format (L"\"{}\" was only in memory. Casso saved it as \"{}\" in the same folder.",
-                        ChangePrompt::GetFileName (path), ChangePrompt::GetFileName (copyPath));
+    return std::format (L"\"{}\" was only in memory. Casso saved it as \"{}\" {}.",
+                        ChangePrompt::GetFileName (path), ChangePrompt::GetFileName (copyPath), ChangePrompt::FormatPlace (path, copyPath));
 }
 
 
@@ -269,9 +269,9 @@ std::wstring OnlyInMemoryText::FormatMoved (
     const std::string  & copyPath,
     bool                 isRemounted)
 {
-    std::wstring  copy    = ChangePrompt::GetFileName (copyPath);
-    std::wstring  outcome = isRemounted ? std::format (L"renamed to \"{}\" and remounted in {}", copy, ChangePrompt::DriveLabel (drive))
-                                        : std::format (L"saved as \"{}\"", copy);
+    std::wstring  copy    = std::format (L"\"{}\"{}", ChangePrompt::GetFileName (copyPath), ChangePrompt::FormatOtherFolder (path, copyPath));
+    std::wstring  outcome = isRemounted ? std::format (L"renamed to {} and remounted in {}", copy, ChangePrompt::DriveLabel (drive))
+                                        : std::format (L"saved as {}", copy);
 
 
 

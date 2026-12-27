@@ -535,11 +535,12 @@ public:
 
 
     // Saves the automatic state, unless the switch is a rebuild, and writes
-    // the disks to their files before the machine is replaced. After a
+    // the disks to their files, before the state, so it has the file of a disk
+    // that was only in memory. After a
     // failure the machine runs on, and the first unsaved disk's path is in
     // GetUnsavedAtSwitch.
     HRESULT                SaveBeforeSwitch         (bool isRebuild);
-    HRESULT                SaveDisksBeforeSwitch    (bool isStateSaved);
+    HRESULT                SaveDisksBeforeSwitch    (bool isStateSaved, bool areDisksFlushed = false);
     const std::string    & GetUnsavedAtSwitch       () const { return m_unsavedAtSwitch; }
     std::wstring           FormatUnsavedAtSwitch    ();
 
@@ -1226,6 +1227,7 @@ private:
     // box about a disk opens.
     std::optional<UnsavedDisksChoice>  m_clientClose;
     bool                               m_isSavedAtSessionEnd    = false;
+    bool                               m_areDisksSavedAtExit    = false;
 
     // CPU thread: the command running came from a debugger client, so what it
     // reports goes to an infobar.

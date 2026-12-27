@@ -200,8 +200,7 @@ BayStep BayPolicy::DecideOnSave (const BaySituation & situation)
 //
 //  A disk that is only in memory is saved when it comes out of the drive, even
 //  with no guest writes or with write protection on. At any other moment the
-//  open question is about where to save it. A machine switch whose saved state has
-//  the disk doesn't save it.
+//  open question is about where to save it.
 //
 //  Behind live the file has the newest writes and the bay an older version. An
 //  automatic save and a machine switch write nothing, and any other save that
@@ -233,7 +232,7 @@ BayStep BayPolicy::DecideBeforeSave (const BaySituation & situation)
     bool     isNewer    = situation.isFileNewer || situation.isBehindLive;
     bool     isUnwanted = situation.isDiscarded && !isExplicit && !IsLeaving (situation.moment);
     bool     isMemory   = situation.isOnlyInMemory && IsLeaving (situation.moment);
-    bool     isCopyOnly = situation.hasCopy && IsLeaving (situation.moment) && !isInState && !situation.isBehindLive;
+    bool     isCopyOnly = situation.hasCopy && IsLeaving (situation.moment) && !situation.isBehindLive;
     bool     needsCopy  = situation.file != BayFile::Same || situation.isFileReadOnly || isNewer;
     bool     isDropped  = situation.isProtected && !isMemory && !situation.isFileReadOnly && !isNewer;
     BayStep  step       = BayStep::Save;
@@ -252,7 +251,7 @@ BayStep BayPolicy::DecideBeforeSave (const BaySituation & situation)
     {
         step = BayStep::DropWrites;
     }
-    else if ((isMemory && isInState) || (!situation.isDirty && !isMemory))
+    else if (!situation.isDirty && !isMemory)
     {
         step = isCopyOnly ? BayStep::CheckCopy : BayStep::Done;
     }
@@ -266,7 +265,7 @@ BayStep BayPolicy::DecideBeforeSave (const BaySituation & situation)
     }
     else if (needsCopy)
     {
-        step = (isInPlace || (isInState && situation.file == BayFile::Gone)) ? BayStep::Fail : BayStep::SaveCopy;
+        step = isInPlace ? BayStep::Fail : BayStep::SaveCopy;
     }
     else if (!situation.canStore)
     {

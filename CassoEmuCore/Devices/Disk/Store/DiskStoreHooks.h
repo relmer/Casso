@@ -69,6 +69,10 @@ struct DiskStoreHooks
     //  the quiet period is the only debounce.
     IDiskFileIo              * fileIo  = nullptr;
 
+    //  Where a disk goes when it needs a new file and the folder its file is in
+    //  can't be written. An empty folder turns this off.
+    std::string                copyFolder;
+
     //  Where the store's file I/O runs. The store points it at its inline
     //  queue until a host sets another, which must outlive the store's use
     //  of it.

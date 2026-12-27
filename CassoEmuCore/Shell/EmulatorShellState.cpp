@@ -631,11 +631,12 @@ Error:
 //
 //  SaveAtExit
 //
-//  The disks are flushed before the state is saved, so it has the disk's new
-//  file when a changed file sends the disk to one. The machine is quiet: the
-//  CPU thread has stopped. A state has the writes of a disk that couldn't be
-//  flushed, so the user picks a file for that disk only when no state is saved.
-//  File work that was in progress ends first, so an insert is in the state.
+//  The disks are saved before the state, so it has the new file of a disk that
+//  another program changed the file of, or that was only in memory. The user
+//  picks a file for a disk that can't be saved, though the state has it too,
+//  because a state can be deleted or fail to load. The machine is quiet: the CPU
+//  thread has stopped. File work that was in progress ends first, so an insert
+//  is in the state.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -643,7 +644,6 @@ void EmulatorShell::SaveAtExit()
 {
     HRESULT                                    hr      = S_OK;
     std::vector<MachineStorage::UnsavedImage>  unsaved;
-    bool                                       isSaved = false;
     std::vector<UnsavedDiskReport>             disks;
     std::vector<UnsavedDiskReport>             copies;
 
@@ -679,23 +679,18 @@ void EmulatorShell::SaveAtExit()
         }
     }
 
-    m_disks->FlushImagesAtExit (m_isLiveLostAtExit ? ImageFlush::Whole : ImageFlush::File, unsaved);
+    hr = m_machine.GetDiskStore().GetFlusher().FlushAllForShutdown();
+    IGNORE_RETURN_VALUE (hr, S_OK);
 
-    isSaved = SaveAutoState (true);
+    m_areDisksSavedAtExit = true;
 
-    if (isSaved)
-    {
-        m_disks->ReportUnsavedAtExit (unsaved);
-    }
-    else
-    {
-        m_disks->FlushImagesAtExit (ImageFlush::Whole, unsaved);
+    m_disks->FlushImagesAtExit (ImageFlush::Whole, unsaved);
 
-        //  Each disk that wasn't saved is reported by now, and Casso closes.
-        hr = m_disks->SaveUnsavedImagesAtExit (unsaved);
-        IGNORE_RETURN_VALUE (hr, S_OK);
-    }
+    //  Each disk that wasn't saved is reported by now, and Casso closes.
+    hr = m_disks->SaveUnsavedImagesAtExit (unsaved);
+    IGNORE_RETURN_VALUE (hr, S_OK);
 
+    (void) SaveAutoState (true);
     m_disks->SaveLostDisksAtExit (true);
 }
 
@@ -712,6 +707,8 @@ void EmulatorShell::SaveAtExit()
 //  history can't be replayed up to live, the disks that are older than their
 //  files go to new files, ahead of the state, so it has the new files.
 //
+//  A disk that is only in memory goes to a new file ahead of the state too.
+//
 //  An insert in progress ends first. The switch mounts the files that are in
 //  the drives after this.
 //
@@ -722,6 +719,7 @@ HRESULT EmulatorShell::SaveBeforeSwitch (bool isRebuild)
     HRESULT                  hr           = S_OK;
     HRESULT                  hrImages     = S_OK;
     HRESULT                  hrLive       = S_OK;
+    bool                     isStateDue   = !isRebuild && IsAutoStateEnabled();
     bool                     isStateSaved = false;
     bool                     isFinished   = false;
     std::string              unsaved;
@@ -736,12 +734,6 @@ HRESULT EmulatorShell::SaveBeforeSwitch (bool isRebuild)
     if (FAILED (hrLive))
     {
         m_debugger->GetHistory().StopRecording();
-
-        //  A disk that isn't saved here is reported by the flushes below.
-        hr       = m_machine.GetDiskStore().GetFlusher().FlushAllForReplace (unsaved);
-        hrImages = m_disks->FlushImages (false, unsaved);
-        IGNORE_RETURN_VALUE (hr, S_OK);
-        IGNORE_RETURN_VALUE (hrImages, S_OK);
     }
     else
     {
@@ -749,9 +741,19 @@ HRESULT EmulatorShell::SaveBeforeSwitch (bool isRebuild)
         IGNORE_RETURN_VALUE (isFinished, true);
     }
 
+    if (isStateDue || FAILED (hrLive))
+    {
+        //  A disk that can't be saved is in the state. With no state saved, the
+        //  flush below declines the switch.
+        hr       = m_machine.GetDiskStore().GetFlusher().FlushAllForReplace (unsaved, isStateDue);
+        hrImages = m_disks->FlushImages (isStateDue, unsaved);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+        IGNORE_RETURN_VALUE (hrImages, S_OK);
+    }
+
     isStateSaved = !isRebuild && SaveAutoState();
 
-    return SaveDisksBeforeSwitch (isStateSaved);
+    return SaveDisksBeforeSwitch (isStateSaved, isStateSaved && isStateDue);
 }
 
 
@@ -767,9 +769,12 @@ HRESULT EmulatorShell::SaveBeforeSwitch (bool isRebuild)
 //  flushed, so the switch goes ahead. A disk with a recovery copy counts as
 //  saved.
 //
+//  With areDisksFlushed, the disks were flushed ahead of the state. Another
+//  flush would report a disk that can't be saved twice.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT EmulatorShell::SaveDisksBeforeSwitch (bool isStateSaved)
+HRESULT EmulatorShell::SaveDisksBeforeSwitch (bool isStateSaved, bool areDisksFlushed)
 {
     HRESULT      hr       = S_OK;
     HRESULT      hrImages = S_OK;
@@ -782,8 +787,11 @@ HRESULT EmulatorShell::SaveDisksBeforeSwitch (bool isStateSaved)
 
     m_debugger->GetHistory().StopRecording();
 
-    hr       = m_machine.GetDiskStore().GetFlusher().FlushAllForReplace (m_unsavedAtSwitch, isStateSaved);
-    hrImages = m_disks->FlushImages (isStateSaved, unsaved);
+    if (!areDisksFlushed)
+    {
+        hr       = m_machine.GetDiskStore().GetFlusher().FlushAllForReplace (m_unsavedAtSwitch, isStateSaved);
+        hrImages = m_disks->FlushImages (isStateSaved, unsaved);
+    }
 
     if (SUCCEEDED (hr))
     {

@@ -3004,7 +3004,7 @@ HRESULT ShellDisks::SaveLostDisk (uint64_t id, const std::string & path)
         //  The file has the extension of its format.
         if (GetUtf8FileName (saved) != GetUtf8FileName (path))
         {
-            m_shell.m_chrome->PostNotice (DiskStoreMessages::FormatLaterChangesSaved (saved));
+            m_shell.m_chrome->PostNotice (DiskStoreMessages::FormatLaterChangesSaved (path, saved));
         }
     }
 

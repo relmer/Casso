@@ -435,6 +435,34 @@ public:
     }
 
 
+    //  The folder the disk's file is in can't be written, and the copy folder
+    //  can.
+    TEST_METHOD (ADiskThatCannotBeSavedInItsFolderAtExitGoesToTheCopyFolder)
+    {
+        PickyDiskFileIo             io;
+        std::vector<std::wstring>   reports;
+        std::vector<std::string>    asked;
+        std::vector<std::wstring>   picks;
+        std::string                 copy;
+
+
+
+        io.writableFolder = kCopyFolder;
+        RunExit (io, picks, reports, asked);
+
+        for (const auto & [path, bytes] : io.files)
+        {
+            copy = path.starts_with (kCopyFolder) ? path : copy;
+        }
+
+        Assert::IsTrue   (asked.empty());
+        Assert::IsFalse  (copy.empty());
+        Assert::IsTrue   (io.files.at (copy) == std::vector<Byte> (kDiskBytes, 0x11));
+        Assert::AreEqual ((size_t) 2, reports.size(), L"the disk's new file, and the state that wasn't saved");
+        Assert::IsTrue   (reports[0].contains (L" in \"D:\\Saved Disks\""), reports[0].c_str());
+    }
+
+
     TEST_METHOD (ACanceledDialogAtExitReportsTheUnsavedDisk)
     {
         PickyDiskFileIo             io;
@@ -448,7 +476,7 @@ public:
 
         Assert::AreEqual ((size_t) 1, asked.size());
         Assert::AreEqual ((size_t) 2, reports.size());
-        Assert::AreEqual (std::wstring (L"\"Hard Disk.hdv\" has changes that couldn't be saved."), reports[1]);
+        Assert::AreEqual (std::wstring (L"\"Hard Disk.hdv\" has changes that couldn't be saved."), reports[0]);
     }
 
 
@@ -681,16 +709,20 @@ private:
     struct PickyDiskFileIo : public FakeDiskFileIo
     {
         std::string  writable;
+        std::string  writableFolder;
         bool         isPicky = true;
 
 
 
         HRESULT WriteAllBytes (const std::string & path, const std::vector<Byte> & bytes) override
         {
-            failNextWrite = isPicky && path != writable;
+            failNextWrite = isPicky && path != writable && (writableFolder.empty() || !path.starts_with (writableFolder));
             return FakeDiskFileIo::WriteAllBytes (path, bytes);
         }
     };
+
+
+    static constexpr const char  * kCopyFolder = "D:\\Saved Disks";
 
 
     //  Every write to the hard disk's file fails, as with a full drive.
@@ -743,6 +775,8 @@ private:
             outPath = (index < picks.size()) ? picks[index] : std::wstring();
             return index < picks.size();
         });
+
+        shell->GetMachine().GetStorage().SetCopyFolder (kCopyFolder);
 
         AssertSucceeded (GetHardDisk (*shell).MoveToMemory (io), L"MoveToMemory");
         shell->SaveAtExit();

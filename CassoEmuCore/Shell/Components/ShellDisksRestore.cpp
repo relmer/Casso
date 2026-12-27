@@ -77,7 +77,7 @@ void ShellDisks::ReportImage (const RestoredImage & image)
     //  The new file isn't the one the drive is on.
     if (image.file == RestoredImageFile::SavedFromHistory)
     {
-        m_shell.m_chrome->PostNotice (DiskStoreMessages::FormatLaterChangesSaved (image.newPath));
+        m_shell.m_chrome->PostNotice (DiskStoreMessages::FormatLaterChangesSaved (image.path, image.newPath));
         return;
     }
 
@@ -169,24 +169,26 @@ void ShellDisks::ReportImage (const RestoredImage & image)
 
 std::wstring ShellDisks::FormatMoved (const RestoredImage & image)
 {
-    std::wstring  file = GetUtf8FileName (image.path);
-    std::wstring  copy = GetUtf8FileName (image.newPath);
+    std::wstring  file  = GetUtf8FileName (image.path);
+    std::wstring  copy  = GetUtf8FileName (image.newPath);
+    std::wstring  place = ChangePrompt::FormatPlace       (image.path, image.newPath);
+    std::wstring  other = ChangePrompt::FormatOtherFolder (image.path, image.newPath);
 
 
 
     if (image.file == RestoredImageFile::Unavailable)
     {
-        return std::format (L"\"{}\" couldn't be opened. The disk in the drive was saved as \"{}\".", file, copy);
+        return std::format (L"\"{}\" couldn't be opened. The disk in the drive was saved as \"{}\"{}.", file, copy, other);
     }
 
     if (image.file == RestoredImageFile::SavedBeside)
     {
-        return std::format (L"\"{}\" couldn't be written. The disk in the drive was saved as \"{}\" in the same folder.", file, copy);
+        return std::format (L"\"{}\" couldn't be written. The disk in the drive was saved as \"{}\" {}.", file, copy, place);
     }
 
     if (image.file == RestoredImageFile::OnlyInMemory)
     {
-        return std::format (L"Changes to \"{}\" were only in memory. The disk in the drive was saved as \"{}\" in the same folder, and no changes were made to \"{}\".", file, copy, file);
+        return std::format (L"Changes to \"{}\" were only in memory. The disk in the drive was saved as \"{}\" {}, and no changes were made to \"{}\".", file, copy, place, file);
     }
 
     if (image.file == RestoredImageFile::FileNewer)
@@ -194,7 +196,7 @@ std::wstring ShellDisks::FormatMoved (const RestoredImage & image)
         return ChangePrompt::FormatNewerFile (image.path, image.newPath, image.isCut);
     }
 
-    return std::format (L"Another program modified \"{}\". The disk in the drive was saved as \"{}\", and no changes were made to \"{}\".", file, copy, file);
+    return std::format (L"Another program modified \"{}\". The disk in the drive was saved as \"{}\"{}, and no changes were made to \"{}\".", file, copy, other, file);
 }
 
 
@@ -239,7 +241,7 @@ std::wstring ShellDisks::FormatMoved (const UnsavedDiskReport & disk)
 HRESULT ShellDisks::FlushImages (bool isStateSaved, std::string & outUnsavedPath)
 {
     std::vector<MachineStorage::UnsavedImage>  unsaved;
-    HRESULT                                    hr      = m_shell.m_machine.GetStorage().FlushImages (isStateSaved ? ImageFlush::File : ImageFlush::Whole, unsaved);
+    HRESULT                                    hr      = m_shell.m_machine.GetStorage().FlushImages (ImageFlush::Whole, unsaved);
 
 
 
@@ -447,7 +449,7 @@ void ShellDisks::SaveLostDisksAtExit (bool isAskAllowed)
 
         if (SUCCEEDED (hr))
         {
-            m_shell.ReportAtExit (DiskStoreMessages::FormatLaterChangesSaved (saved));
+            m_shell.ReportAtExit (DiskStoreMessages::FormatLaterChangesSaved (disk.path, saved));
         }
 
         while (FAILED (hr) && isPicked)
@@ -770,7 +772,7 @@ HRESULT ShellDisks::ResolveSavedChange (bool isHardDisk, int slot, int drive, in
         if (SUCCEEDED (hr))
         {
             storage.MatchHardDiskImages();
-            m_shell.m_chrome->PostNotice (std::format (L"Your disk was saved as \"{}\".", GetUtf8FileName (saved)));
+            m_shell.m_chrome->PostNotice (std::format (L"Your disk was saved as \"{}\"{}.", GetUtf8FileName (saved), ChangePrompt::FormatOtherFolder (path, saved)));
         }
         else if (!target->IsInMemory())
         {
