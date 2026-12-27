@@ -3,6 +3,7 @@
 #include "EmuTests/RewoundShellRig.h"
 #include "../EhmTestHelper.h"
 #include "Debugger/ExitRequest.h"
+#include "Devices/Disk/ChangePrompt.h"
 #include "Devices/Disk/Store/DiskStoreMessages.h"
 #include "Shell/Components/ShellDisks.h"
 #include "Shell/SavedImageLoader.h"
@@ -203,6 +204,62 @@ public:
     }
 
 
+    //  The report has the error of the save that failed at live.
+    TEST_METHOD (ALostWritesReportHasTheSavesError)
+    {
+        for (Drive kind : { Drive::HardDisk, Drive::Floppy35, Drive::Woz35 })
+        {
+            Rig       rig    (kind);
+            HRESULT   error  = S_OK;
+            uint64_t  before = 0;
+
+
+
+            rig.io.nextWriteError = HRESULT_FROM_WIN32 (ERROR_DISK_FULL);
+            SetNotifyFunction ([] (const wchar_t *) {});
+            rig.GetStorage().SetImageListener ([&error] (const RestoredImage & image) { error = (image.file == RestoredImageFile::LeftInBranch) ? image.error : error; });
+
+            rig.Run();
+            before = rig.GetPosition();
+            rig.Run();
+            WriteWithNoRoom (rig);
+            rig.Seek (before);
+            rig.GoOn();
+
+            Assert::AreEqual (rig.io.nextWriteError, error);
+        }
+    }
+
+
+    //  With no contents to save, there is a notice and no infobar.
+    TEST_METHOD (TheNoticeHasTheReasonTheChangesWerentSaved)
+    {
+        constexpr HRESULT          kFull  = HRESULT_FROM_WIN32 (ERROR_DISK_FULL);
+        Rig                        rig    (Drive::HardDisk);
+        std::wstring               text   = L"The latest changes to \"Disk 1.hdv\" couldn't be saved to a file. They're only in the branch of history you left.";
+        std::vector<std::wstring>  notices;
+        RestoredImage              image;
+
+
+
+        image.path  = rig.GetPath (0);
+        image.slot  = 7;
+        image.file  = RestoredImageFile::LeftInBranch;
+        image.error = kFull;
+
+        {
+            NoticeWindow  window (*rig.shell);
+
+            rig.shell->GetDisks().ReportImage (image);
+            notices = window.TakeNotices();
+        }
+
+        Assert::AreEqual ((size_t) 1, notices.size());
+        Assert::AreEqual (text + L"\n\nError: " + ChangePrompt::DescribeError (kFull), notices.front());
+        Assert::AreEqual (text, DiskStoreMessages::FormatLaterChangesUnsaved (image.path, S_OK));
+    }
+
+
     TEST_METHOD (AClosedInfobarDropsTheChanges)
     {
         Rig  rig (Drive::HardDisk);
@@ -227,7 +284,7 @@ private:
 
         rig.GetStorage().SetImageListener ([&rig, &lost] (const RestoredImage & image)
         {
-            lost += (image.file == RestoredImageFile::DiscardedWithHistory && image.path == rig.GetPath (0)) ? 1 : 0;
+            lost += (image.file == RestoredImageFile::LeftInBranch && image.path == rig.GetPath (0)) ? 1 : 0;
         });
     }
 

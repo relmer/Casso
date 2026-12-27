@@ -8,11 +8,13 @@ A change made in the past forks history on this branch, and the later history is
 |---|-------|-----|----------|--------|
 | 1 | Debugger console or client, an edit when the fork fails (`DebugSession`) | This change discards the history after this point. Answer the question in the Casso window to make the change. | The command didn't run, because the Wayback Machine couldn't start a new branch of history. Try it again. | approved 2026-12-26 |
 | 2 | Notice, a change when the fork fails (`DivergenceGate::FormatNotCut`) | The Wayback Machine couldn't discard its history, so the disk wasn't inserted. Choose Debug > Go live, then try again. | The Wayback Machine couldn't start a new branch of history, so the disk wasn't inserted. Try again. | approved 2026-12-26 |
-| 3 | A state load when live can't be replayed (`s_kpszLiveNotReached`) | ... The state wasn't loaded. In the debugger, choose Debug > Go live, then load the state again. | ... The state wasn't loaded. Choose History > Go live, then load the state again. | awaiting approval |
-| 4 | Notice, unsaved disk changes at a fork (`RestoredImageFile::DiscardedWithHistory`) | "Disk.dsk" doesn't have the disk's latest changes. They were only in the Wayback Machine, and it could not save them before its history was discarded, so they're lost. | "Disk.dsk" doesn't have the disk's latest changes, because the Wayback Machine couldn't save them. They're only in the branch of history that you went back from. | awaiting approval |
-| 5 | Reply to a debugger client's reset, insert or eject in the past (`MachineHandlers::kpszHistoryDiscarded`) | The Wayback Machine discarded its history after this point. | The Wayback Machine started a new branch of history at this point. | awaiting approval |
-| 6 | JSON field of the reply in row 5 | `historyDiscarded` | `historyForked` | awaiting approval |
+| 3 | A state load when live can't be replayed (`s_kpszLiveNotReached`) | ... The state wasn't loaded. In the debugger, choose Debug > Go live, then load the state again. | The state wasn't loaded, because part of the Wayback Machine's history can't be replayed. Choose History > Go live to drop that part, then load the state again. | approved 2026-12-26 |
+| 4 | Notice, unsaved disk changes at a fork (`RestoredImageFile::LeftInBranch`) | "Disk.dsk" doesn't have the disk's latest changes. They were only in the Wayback Machine, and it could not save them before its history was discarded, so they're lost. | The latest changes to "Disk.dsk" couldn't be saved to a file. They're only in the branch of history you left. Then, in a second paragraph: Error: 0x80070070 There is not enough space on the disk. | approved 2026-12-26 |
+| 5 | Reply to a debugger client's reset, insert or eject in the past (`MachineHandlers::kpszHistoryForked`) | The Wayback Machine discarded its history after this point. | The machine was rewound, so this started a new branch of history. | approved 2026-12-26 |
+| 6 | JSON field of the reply in row 5 | `historyDiscarded` | `historyForked` | approved 2026-12-26 |
 
 In row 2 the middle of the sentence depends on the change: the reset wasn't made, the disk wasn't inserted, the disk wasn't ejected, the input was ignored, or the change wasn't made.
 
-Row 4 also appears for a disk in no branch, when the disk store drops it with its changes unsaved. That case needs the "Now" text, so it gets a separate `RestoredImageFile` value when the row is approved.
+A state load that can't start a branch has the row 2 text, ending in "so the state wasn't loaded. Try again."
+
+The error in row 4 is the one from the save that failed at live. The "Now" text of row 4 is for a disk in no branch, `RestoredImageFile::LostUnsaved`.

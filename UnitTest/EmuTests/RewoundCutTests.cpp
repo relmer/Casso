@@ -154,7 +154,7 @@ private:
     {
         return std::ranges::any_of (images, [] (const RestoredImage & image)
         {
-            return image.file == RestoredImageFile::LostInHistory || image.file == RestoredImageFile::DiscardedWithHistory;
+            return image.file == RestoredImageFile::LostInHistory || image.file == RestoredImageFile::LeftInBranch;
         });
     }
 

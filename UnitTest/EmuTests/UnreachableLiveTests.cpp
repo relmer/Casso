@@ -882,6 +882,7 @@ private:
 
         Assert::IsTrue   (FAILED (hr), L"the load is declined");
         Assert::AreEqual (std::string ("history not replayed"), error.label);
+        Assert::AreEqual (std::string ("The state wasn't loaded, because part of the Wayback Machine's history can't be replayed. Choose History > Go live to drop that part, then load the state again."), error.detail);
 
         Assert::IsTrue   (rig.GetHistory().IsBehindLive());
         Assert::AreEqual (before,      rig.GetPosition());

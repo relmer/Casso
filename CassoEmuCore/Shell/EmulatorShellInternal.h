@@ -227,7 +227,8 @@ static constexpr const wchar_t  * s_kpszSalvageFailed = L"Could not write the sa
 // Why a debugger client's EXIT left Casso open.
 static constexpr const char  * s_kpszInspectorEdits = "A disk inspector has edits that aren't saved. Casso is still open.";
 static constexpr const char  * s_kpszDisksNotSaved  = "The Wayback Machine couldn't replay part of its history, so the machine couldn't return to live and its disks weren't saved. Casso is still open.";
-static constexpr const char  * s_kpszLiveNotReached = "The Wayback Machine couldn't replay part of its history, so the machine couldn't return to live to save its disks. The state wasn't loaded. In the debugger, choose Debug > Go live, then load the state again.";
+static constexpr const char  * s_kpszLiveNotReached = "The state wasn't loaded, because part of the Wayback Machine's history can't be replayed. Choose History > Go live to drop that part, then load the state again.";
+static constexpr const char  * s_kpszLoadNotForked  = "The Wayback Machine couldn't start a new branch of history, so the state wasn't loaded. Try again.";
 
 // Chrome keyboard-focus ring indices (see EmulatorShell::m_chromeFocusIndex).
 // -1 = guest (//e has focus); 0..6 = the seven menu titles File..Help; 7..16 =

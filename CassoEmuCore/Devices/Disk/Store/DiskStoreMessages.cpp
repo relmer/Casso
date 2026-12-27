@@ -468,3 +468,27 @@ wstring DiskStoreMessages::FormatLaterChangesSaved (const string & path, const s
 {
     return format (L"The disk's later changes were saved to \"{}\" {}.", ChangePrompt::GetFileName (copyPath), ChangePrompt::FormatPlace (path, copyPath));
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskStoreMessages::FormatLaterChangesUnsaved
+//
+////////////////////////////////////////////////////////////////////////////////
+
+wstring DiskStoreMessages::FormatLaterChangesUnsaved (const string & path, HRESULT reason)
+{
+    wstring  message = format (L"The latest changes to \"{}\" couldn't be saved to a file. They're only in the branch of history you left.", ChangePrompt::GetFileName (path));
+
+
+
+    if (FAILED (reason))
+    {
+        message += L"\n\nError: " + ChangePrompt::DescribeError (reason);
+    }
+
+    return message;
+}

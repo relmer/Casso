@@ -141,7 +141,11 @@ void ShellDisks::ReportImage (const RestoredImage & image)
     {
         m_shell.m_chrome->PostNotice (std::format (L"The Wayback Machine couldn't replay part of its history. \"{}\" doesn't have the disk's latest changes, so any made after this point are lost.", GetUtf8FileName (image.path)));
     }
-    else if (image.file == RestoredImageFile::DiscardedWithHistory)
+    else if (image.file == RestoredImageFile::LeftInBranch)
+    {
+        m_shell.m_chrome->PostNotice (DiskStoreMessages::FormatLaterChangesUnsaved (image.path, image.error));
+    }
+    else if (image.file == RestoredImageFile::LostUnsaved)
     {
         m_shell.m_chrome->PostNotice (std::format (L"\"{}\" doesn't have the disk's latest changes. They were only in the Wayback Machine, and it could not save them before its history was discarded, so they're lost.", GetUtf8FileName (image.path)));
     }

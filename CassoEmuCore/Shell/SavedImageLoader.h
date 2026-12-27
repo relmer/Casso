@@ -47,7 +47,8 @@ enum class RestoredImageFile
     NotEjected,
     FileNewer,
     LostInHistory,          // part of the history couldn't be replayed
-    DiscardedWithHistory,   // the user went on from a point in the past
+    LeftInBranch,           // the user went on from a point in the past, and the later writes are in no file
+    LostUnsaved,            // the later writes are in no branch and in no file
     SavedFromHistory,       // the later writes are in newPath, and the disk in the drive isn't
     BranchFile,             // after a switch, the disk is on its branch's file, newPath
 };
@@ -68,6 +69,7 @@ struct RestoredImage
     bool               isCut      = true;     // for FileNewer: a replay failed
     uint64_t           imageId    = 0;
     uint64_t           lostId     = 0;        // MachineStorage::GetLostDisks, for changes that are in no file
+    HRESULT            error      = S_OK;     // for LeftInBranch: the save that failed
 };
 
 

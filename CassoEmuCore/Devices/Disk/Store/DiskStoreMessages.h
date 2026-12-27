@@ -96,4 +96,8 @@ public:
     //  A hard disk or 3.5-inch disk whose writes after a discarded point in
     //  history were saved to a new file.
     static wstring FormatLaterChangesSaved (const string & path, const string & copyPath);
+
+    //  A disk whose writes after a point that history forked at are in no file,
+    //  with the error of the save.
+    static wstring FormatLaterChangesUnsaved (const string & path, HRESULT reason);
 };

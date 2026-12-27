@@ -166,6 +166,25 @@ public:
     }
 
 
+    TEST_METHOD (NoStateIsLoadedWhenHistoryCannotBeForked)
+    {
+        Rig                rig    (Drive::Floppy525);
+        std::vector<Byte>  state  = rig.BuildState();
+        MachineStateError  error;
+        HRESULT            hr     = S_OK;
+
+
+
+        GoBack (rig);
+        rig.FailForks();
+        hr = rig.Load (state, error);
+
+        Assert::IsTrue   (FAILED (hr));
+        Assert::AreEqual (std::string ("The Wayback Machine couldn't start a new branch of history, so the state wasn't loaded. Try again."), error.detail);
+        Assert::IsTrue   (rig.GetHistory().IsBehindLive());
+    }
+
+
     //  With no input deferred, the notice is for the command that needed the
     //  fork.
     TEST_METHOD (AFailedForkWithNoInputHasNoNotice)

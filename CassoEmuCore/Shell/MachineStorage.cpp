@@ -1803,8 +1803,6 @@ void MachineStorage::FlushBeforeHistory()
             hrDisk = drive.Flush();
         }
 
-        IGNORE_RETURN_VALUE (hrDisk, S_OK);
-
         if (!newPath.empty())
         {
             ReportMovedImage (isHardDisk, slot, index, path, newPath, reason, true);
@@ -1812,7 +1810,7 @@ void MachineStorage::FlushBeforeHistory()
 
         if (drive.HasImage() && (drive.IsFlushedToNewFile (ImageFlush::Whole) || drive.HasPendingWrites()))
         {
-            NoteUnsavedAtLive (drive, isHardDisk, slot, index);
+            NoteUnsavedAtLive (drive, isHardDisk, slot, index, hrDisk);
         }
     });
 }
@@ -1827,11 +1825,11 @@ void MachineStorage::FlushBeforeHistory()
 //
 //  The disk's image and its written blocks or tracks, as a state file has them.
 //  An image is packed once. With no image, the disk's writes can't be saved at a
-//  cut.
+//  cut. hrSave is the result of the save that left them in no file.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineStorage::NoteUnsavedAtLive (ISavedImageDrive & drive, bool isHardDisk, int slot, int index)
+void MachineStorage::NoteUnsavedAtLive (ISavedImageDrive & drive, bool isHardDisk, int slot, int index, HRESULT hrSave)
 {
     HRESULT                      hr     = S_OK;
     std::shared_ptr<SavedImage>  image  = std::make_shared<SavedImage>();
@@ -1859,6 +1857,7 @@ void MachineStorage::NoteUnsavedAtLive (ISavedImageDrive & drive, bool isHardDis
     disk.state = writer.GetBytes();
 
 Error:
+    disk.error = FAILED (hrSave) ? hrSave : hr;
     m_unsavedAtLive.push_back (std::move (disk));
 }
 
@@ -2102,7 +2101,7 @@ void MachineStorage::ReportLostWrite (int slot, int drive, const std::string & p
     image.slot       = slot;
     image.drive      = drive;
     image.path       = path;
-    image.file       = RestoredImageFile::DiscardedWithHistory;
+    image.file       = RestoredImageFile::LostUnsaved;
 
     disk.fileBytes   = bytes;
     disk.isDiskIi    = true;
@@ -2336,9 +2335,10 @@ void MachineStorage::SaveOrReportLostWrites (HistoryEnd end)
         image.drive      = disk.drive;
         image.path       = disk.path;
         image.file       = SUCCEEDED (hr)                 ? RestoredImageFile::SavedFromHistory
-                         : (end == HistoryEnd::Discarded) ? RestoredImageFile::DiscardedWithHistory
+                         : (end == HistoryEnd::Discarded) ? RestoredImageFile::LeftInBranch
                                                           : RestoredImageFile::LostInHistory;
         image.lostId     = SUCCEEDED (hr) ? 0 : AddLostDisk (disk);
+        image.error      = SUCCEEDED (hr) ? S_OK : disk.error;
 
         ReportImage (image);
     }

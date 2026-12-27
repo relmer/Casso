@@ -374,7 +374,7 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
             m_machine.GetStorage().SetReplacingImages (false);
         }
 
-        CHRF (hr, outError = MachineStateFile::MakeError ("history not replayed", s_kpszLiveNotReached));
+        CHRF (hr, outError = MachineStateFile::MakeError ("history kept", s_kpszLoadNotForked));
     }
 
     // The switch saves the outgoing machine's automatic state as any switch

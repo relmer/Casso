@@ -222,6 +222,9 @@ public:
         std::vector<Byte>                  fileBytes;
         bool                               isDiskIi   = false;
         bool                               isWoz      = false;
+
+        //  For a disk that FlushBeforeHistory couldn't save: the save's failure.
+        HRESULT                            error      = S_OK;
     };
 
     //  Writes pending changes to the disks' files, before other disks or
@@ -408,7 +411,7 @@ private:
     void      ReportOlderDisk         (const ISavedImageDrive & drive, RestoredImage & image, HRESULT hr);
     HRESULT   SaveDiskFromLive        (const UnsavedImage & disk, const std::string & chosen, std::string & outNewPath, std::wstring & outError);
     uint64_t  AddLostDisk             (const UnsavedImage & disk);
-    void      NoteUnsavedAtLive       (ISavedImageDrive & drive, bool isHardDisk, int slot, int index);
+    void      NoteUnsavedAtLive       (ISavedImageDrive & drive, bool isHardDisk, int slot, int index, HRESULT hrSave);
     uint64_t  ComputeContentsId       (const UnsavedImage & disk);
 
     //  Reports a disk that was saved to a new file.
