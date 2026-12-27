@@ -860,6 +860,30 @@ void SourceDocumentGroup::Activate (int slot)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SourceDocumentGroup::ActivateFile
+//
+//  An open file's document, with the keyboard left where it is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SourceDocumentGroup::ActivateFile (int fileId)
+{
+    int  slot = m_files.Find (fileId);
+
+
+
+    if (slot >= 0)
+    {
+        Activate (slot);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SourceDocumentGroup::IsFocusKept
 //
 //  Whether the pane with the focus stays in front rather than the document

@@ -237,7 +237,8 @@ void DebuggerWalkthroughs::ResetTopics()
 //
 //  DebuggerWalkthroughs::OnWindowClosing
 //
-//  An open walkthrough's topic is seen when its window closes.
+//  An open walkthrough's topic is seen when its window closes, and what the
+//  walkthrough changed is put back before the window saves its layout.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -245,6 +246,8 @@ void DebuggerWalkthroughs::OnWindowClosing()
 {
     if (IsOpen())
     {
+        m_host.EndWalkthroughDemo();
+        m_host.RestoreWalkthroughTabs();
         MarkSeen();
     }
 }
@@ -384,6 +387,7 @@ void DebuggerWalkthroughs::OnStep (int area)
         m_covered.insert (step->topic);
     }
 
+    m_host.SetWalkthroughSample ((step != nullptr) ? DebuggerWalkthroughTopics::GetSample (m_topic, step->area) : DebuggerSample::None);
     m_host.BringWalkthroughArea ((area != DxuiWalkthroughStep::kNoArea) ? static_cast<DebuggerArea> (area) : DebuggerArea::None);
 
     if (GetStepDemo() == DebuggerDemo::None)

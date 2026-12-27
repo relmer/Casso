@@ -82,7 +82,8 @@ static constexpr LPCWSTR  s_kpszProfilerBody   =
     L"The profiler shows where your code is spending its time. Visualize performance by flame graph, call tree, routine, "
     L"address, or opcode.\n\n"
     L"No need to remember to enable the profiler ahead of time to investigate a performance problem. The profiler works "
-    L"with the Wayback Machine, so you can analyze performance live or at any point in the past.";
+    L"with the Wayback Machine, so you can analyze performance live or at any point in the past.\n\n"
+    L"This is a sample profile of a small game.";
 
 
 
@@ -111,7 +112,7 @@ static const DebuggerWalkthroughTopics::Step  s_kGeneralSteps[] =
     { DebuggerArea::DisassemblyTips, L"Before and after",
       L"Beside the instruction at the PC, the green text lists its inputs and their values: the registers it reads, the address it "
       L"accesses and the byte there, and the flags it tests.\n\n"
-      L"The cyan text after it previews the effects of running the instruction, including the cycle count, so you can see the result "
+      L"The result after it previews the effects of running the instruction, including the cycle count, so you can see the result "
       L"before you step." },
 
     { DebuggerArea::DisassemblyArrows, L"Branch arrows",
@@ -159,7 +160,7 @@ static const DebuggerWalkthroughTopics::Step  s_kGeneralSteps[] =
       L"opens any pane you close.\n\n"
       L"View > \"Reset window layout\" puts this arrangement back." },
 
-    { DebuggerArea::FileMenu, L"Debug projects",
+    { DebuggerArea::ProjectMenu, L"Debug projects",
       L"Each program gets a debug project, created automatically the first time you debug it and saved as you work. It stores your "
       L"breakpoints, watches, bookmarks, symbol files, step filters, data markings, and the heat map's ranges, so they come back "
       L"the next time you load the program.\n\n"
@@ -205,7 +206,8 @@ static const DebuggerWalkthroughTopics::Step  s_kSourceSteps[] =
 
     { DebuggerArea::Source, L"Your source",
       L"Your program's source opens in a tab, syntax-highlighted for its particular assembler, and the line at the PC is "
-      L"highlighted. If a source file isn't found automatically, simply drag-and-drop it on the debugger to open it." },
+      L"highlighted. If a source file isn't found automatically, simply drag-and-drop it on the debugger to open it.\n\n"
+      L"If you don't have a program loaded, you'll see a sample here." },
 
     { DebuggerArea::Source, L"Step by line",
       L"When a source tab is active, the stepping operates in source mode, one line at a time. When disassembly is active, "
@@ -227,7 +229,8 @@ static const DebuggerWalkthroughTopics::Step  s_kCSteps[] =
       L"file with File > \"Load file into memory\" to load and jump to the program's entry point.\n\n"
       L"Loading it turns on source-level debugging, which steps by source lines rather than individual instructions. Click "
       L"in the disassembly to step by instruction, and click in the source to step by line again. The \"Step by\" item on "
-      L"the status bar switches between the two." },
+      L"the status bar switches between the two.\n\n"
+      L"If you don't have a C program loaded, you'll see a sample here." },
 
     { DebuggerArea::Locals, L"Locals",
       L"Shows the function's parameters and local variables." },
@@ -292,7 +295,8 @@ static const DebuggerWalkthroughTopics::Step  s_kBasicSteps[] =
     { DebuggerArea::BasicProgram, L"Applesoft BASIC",
       L"Shows the Applesoft BASIC program in memory, highlighting the currently executing line. Press F9 on a line, or "
       L"double-click it, to stop there. All of the standard breakpoint and watch things work here too.\n\n"
-      L"View > \"Source files\" > \"BASIC program\" opens it." },
+      L"View > \"Source files\" > \"BASIC program\" opens it.\n\n"
+      L"If you don't have a BASIC program running, you'll see a sample here." },
 
     { DebuggerArea::BasicProgram, L"Stepping in BASIC",
       L"With the BASIC pane active, \"Step into\" runs to the next statement, into a GOSUB. \"Step over\" runs to the next "
@@ -507,6 +511,7 @@ std::wstring DebuggerWalkthroughTopics::GetPaneId (DebuggerArea area)
         case DebuggerArea::CommandBar:
         case DebuggerArea::Timeline:
         case DebuggerArea::FileMenu:
+        case DebuggerArea::ProjectMenu:
         case DebuggerArea::LogsMenu:
         case DebuggerArea::DevicePanelsMenu:
         case DebuggerArea::HelpMenu:
@@ -514,4 +519,40 @@ std::wstring DebuggerWalkthroughTopics::GetPaneId (DebuggerArea area)
     }
 
     return pane;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWalkthroughTopics::GetSample
+//
+//  The BASIC and C topics have one sample for all of their steps, so their
+//  panes don't change between cards. The assembly topic's is only for its
+//  source: its disassembly card is about the machine's code.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebuggerSample DebuggerWalkthroughTopics::GetSample (DebuggerTopic topic, DebuggerArea area)
+{
+    switch (area)
+    {
+        case DebuggerArea::Profiler:
+        case DebuggerArea::ProfilerPeriod:
+        case DebuggerArea::ProfilerTimeline:
+        case DebuggerArea::ProfilerView:     return DebuggerSample::Profile;
+        default:                             break;
+    }
+
+    switch (topic)
+    {
+        case DebuggerTopic::BasicProgram:    return DebuggerSample::Basic;
+        case DebuggerTopic::CDebugging:      return DebuggerSample::C;
+        case DebuggerTopic::SourceDebugging: return (area == DebuggerArea::Source) ? DebuggerSample::Assembly : DebuggerSample::None;
+        default:                             break;
+    }
+
+    return DebuggerSample::None;
 }
