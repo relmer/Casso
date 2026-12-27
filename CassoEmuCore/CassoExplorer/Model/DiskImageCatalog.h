@@ -82,6 +82,7 @@ public:
 private:
     std::wstring  DescribeFailure (const std::wstring & path, const std::string & message);
 
+    bool         IsWriteProtected   (const std::string & path, const DiskOperations::ListingVolume & opened);
     static bool  IsUnformattedSider (const DiskOperations::ListingVolume & opened, const ImageContents & contents, uint64_t & outByteCount);
 
     static void  ListSubdirectories (const IVolume & volume, const std::string & directory, const VolumeListing & listing, std::vector<ImageSubdirectory> & outSubdirectories);
