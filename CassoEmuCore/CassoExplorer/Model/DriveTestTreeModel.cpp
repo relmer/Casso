@@ -736,6 +736,27 @@ DriveRunSummary DriveTestTreeModel::GetRunSummary (const DiagnosticRun & run)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestTreeModel::GetSpeedHealth
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DriveHealth DriveTestTreeModel::GetSpeedHealth (double rpm)
+{
+    DriveSuiteStepState  speed = DriveSuite::ClassifySpeed (rpm);
+
+
+
+    return (speed == DriveSuiteStepState::Passed)  ? DriveHealth::Good
+         : (speed == DriveSuiteStepState::Warning) ? DriveHealth::Warning
+                                                   : DriveHealth::Bad;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestTreeModel::GetReportHealth
 //
 //  A speed report with no readings, and a verify with no sector tested, have
@@ -761,7 +782,6 @@ DriveHealth DriveTestTreeModel::GetReportHealth (const DiagnosticReport & report
     SurfaceData                surface;
     RecoveryCounts             scanCounts;
     double                     sum         = 0.0;
-    DriveSuiteStepState        speed       = DriveSuiteStepState::Failed;
     int                        failing     = 0;
     bool                       isComplete  = report.status == DiagnosticStatus::Complete;
     bool                       hasReadings = false;
@@ -785,8 +805,7 @@ DriveHealth DriveTestTreeModel::GetReportHealth (const DiagnosticReport & report
             sum += reading.rpm;
         }
 
-        speed  = DriveSuite::ClassifySpeed (sum / (double) readings.size());
-        health = (speed == DriveSuiteStepState::Passed) ? DriveHealth::Good : (speed == DriveSuiteStepState::Warning) ? DriveHealth::Warning : DriveHealth::Bad;
+        health = GetSpeedHealth (sum / (double) readings.size());
     }
     else if (report.testId == TrackVerifyTest::kTestId)
     {

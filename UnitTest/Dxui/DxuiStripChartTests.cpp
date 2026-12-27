@@ -214,6 +214,63 @@ public:
     }
 
 
+    TEST_METHOD (Paint_Bands_AreFilledInOrder_UnderTheTargetsOutline)
+    {
+        DxuiStripChart        chart;
+        MockDxuiPainter       painter;
+        MockDxuiTextRenderer  text;
+        MockDxuiTheme         theme;
+        float                 plotH = (float) kHeightPx - 2.0f * kInsetPx;
+
+
+
+        Configure (chart);
+        LayOut (chart);
+        chart.SetBands ({ { 290.0, 310.0, [] (const IDxuiTheme &) { return 0xFF112233u; }, nullptr, false },
+                          { 298.0, 302.0, [] (const IDxuiTheme &) { return 0xFF445566u; }, nullptr, false } });
+        chart.SetTargetBand (299.0, 301.0);
+        chart.Paint (painter, text, theme);
+
+        Assert::AreEqual<size_t> (5, painter.Calls().size(), L"background, border, two bands, target");
+        Assert::AreEqual (0xFF112233u,  painter.Calls()[2].argb);
+        Assert::AreEqual (plotH,        painter.Calls()[2].height, kTolerance);
+        Assert::AreEqual (0xFF445566u,  painter.Calls()[3].argb);
+        Assert::AreEqual (plotH * 0.2f, painter.Calls()[3].height, kTolerance);
+        Assert::IsTrue   (painter.Calls()[4].kind == RecordedPaintKind::OutlineRect);
+        Assert::AreEqual (plotH * 0.1f, painter.Calls()[4].height, kTolerance);
+    }
+
+
+    TEST_METHOD (Paint_ALitBand_HasLightOverItInsideThePlot)
+    {
+        DxuiStripChart        chart;
+        MockDxuiPainter       painter;
+        MockDxuiTextRenderer  text;
+        MockDxuiTheme         theme;
+        size_t                lights = 0;
+
+
+
+        Configure (chart);
+        LayOut (chart);
+        chart.SetBands ({ { 290.0, 298.0, [] (const IDxuiTheme &) { return 0xFF112233u; }, [] (const IDxuiTheme &) { return 0xFF0000FFu; }, false },
+                          { 298.0, 302.0, [] (const IDxuiTheme &) { return 0xFF445566u; }, [] (const IDxuiTheme &) { return 0xFF00FF00u; }, true  } });
+        chart.Paint (painter, text, theme);
+
+        for (const RecordedPaintCall & call : painter.Calls())
+        {
+            if (call.kind == RecordedPaintKind::FillGradientRect)
+            {
+                lights++;
+                Assert::AreEqual (0x0000FF00u, call.argb & 0x00FFFFFFu, L"only the lit band's color");
+                Assert::IsTrue   (call.isClipped);
+            }
+        }
+
+        Assert::IsTrue (lights > 0);
+    }
+
+
     TEST_METHOD (Paint_DrawsASegmentBetweenEachPairOfSamples)
     {
         DxuiStripChart        chart;

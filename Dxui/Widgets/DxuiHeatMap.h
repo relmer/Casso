@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 #include "Core/IDxuiControl.h"
+#include "Widgets/DxuiColorFade.h"
 #include "Core/DxuiDpiScaler.h"
 
 
@@ -19,8 +20,8 @@
 //  and Ctrl+End move the selection while the control has focus. The
 //  selection callback is where a host updates a readout of the cell's value.
 //  Setting a value invalidates the map and nothing else does: Paint clears
-//  the flag, and the owner repaints while IsInvalidated is true or through
-//  the callback from SetOnInvalidate.
+//  the flag unless a cell is partway through a fade, and the owner repaints
+//  while IsInvalidated is true or through the callback from SetOnInvalidate.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -52,6 +53,9 @@ public:
     void  SetSelectedCell (int row, int col);
     void  SetOnSelect     (SelectFn fn)     { m_onSelect     = std::move (fn); }
     void  SetOnInvalidate (InvalidateFn fn) { m_onInvalidate = std::move (fn); }
+
+    //  Fades each cell to its color when its value changes. Off by default.
+    void  SetFaded        (bool isFaded)    { m_isFaded = isFaded; }
 
     int   GetRows         () const { return m_rows; }
     int   GetCols         () const { return m_cols; }
@@ -100,7 +104,9 @@ private:
     int                 m_selectedCol   = kNoCell;
     bool                m_isInvalidated = true;
     bool                m_isFocused     = false;
+    bool                m_isFaded       = false;
     std::vector<float>  m_values;
+    DxuiColorFade       m_fade;
     SelectFn            m_onSelect;
     InvalidateFn        m_onInvalidate;
     DxuiDpiScaler       m_scaler;

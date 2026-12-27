@@ -170,13 +170,15 @@ public:
     static DriveRunSummary  GetRunSummary (const DiagnosticRun & run);
 
     //  The health of one test's report. A report whose run did not complete
-    //  is untested. The speed test is good for a mean from 298.5 to 301.5
-    //  RPM, warning from 297.3 to 302.8, and bad beyond, as the gauge's
-    //  bands are. The verify
-    //  is good with no failures, warning when no more sectors than a track's
+    //  is untested. The speed test is as GetSpeedHealth has it for its mean.
+    //  The verify is good with no failures, warning when no more sectors than a track's
     //  failed, and bad beyond. The stepper test is as GetStepperHealth has
     //  it. Any other test is untested.
     static DriveHealth  GetReportHealth (const DiagnosticReport & report);
+
+    //  Good for a speed from 298.5 to 301.5 RPM, warning from 297.3 to 302.8,
+    //  and bad beyond, as the gauge's bands are.
+    static DriveHealth  GetSpeedHealth (double rpm);
 
     //  The stepper test's health: untested with nothing tested, good with no
     //  findings, bad with a missed step, a position that can't be read, or a

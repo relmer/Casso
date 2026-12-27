@@ -3,6 +3,7 @@
 #include "Pch.h"
 #include "Core/IDxuiControl.h"
 #include "Core/DxuiDpiScaler.h"
+#include "Widgets/DxuiColorFade.h"
 
 
 
@@ -13,11 +14,15 @@
 //  DxuiStripChart
 //
 //  A line of values over the last windowMs, newest at the right edge, with an
-//  optional band of target values. The caller passes each value's time, so
-//  no clock is read. Adding a value invalidates the chart and
-//  nothing else does: Paint clears the flag, and the owner repaints while
-//  IsInvalidated is true or through the callback from SetOnInvalidate. No
-//  input and no focus.
+//  optional band of target values. Bands set with SetBands are filled in
+//  order behind the line, so a later one covers an earlier one. One that is
+//  lit has light over it, in its glow color, that fades out past its edges. A
+//  band that changes fades to its new color. The target band is then an
+//  outline over them. The caller passes each value's time, and the clock is
+//  read only for the fades. A new value or a changed band invalidates the
+//  chart and nothing else does: Paint clears the flag unless a band is partway
+//  through a fade, and the owner repaints while IsInvalidated is true or
+//  through the callback from SetOnInvalidate. No input and no focus.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -30,19 +35,34 @@ public:
         double   value  = 0.0;
     };
 
+    using ColorFn      = std::function<uint32_t (const IDxuiTheme & theme)>;
     using InvalidateFn = std::function<void()>;
+
+    struct Band
+    {
+        double   low     = 0.0;
+        double   high    = 0.0;
+        ColorFn  colorFn;
+        ColorFn  glowFn;
+        bool     isLit   = false;
+    };
 
     static constexpr int64_t   kDefaultWindowMs  = 60000;
     static constexpr float     kLineThicknessDip = 1.5f;
     static constexpr float     kInsetDip         = 2.0f;
+    static constexpr float     kGlowSpreadDip    = 14.0f;
+    static constexpr float     kGlowStrength     = 0.45f;
     static constexpr uint32_t  kBandAlpha        = 0x40u;
     static constexpr int       kAlphaShift       = 24;
     static constexpr uint32_t  kRgbMask          = 0x00FFFFFFu;
+    static constexpr uint32_t  kAlphaMask        = 0xFF000000u;
+    static constexpr float     kAlphaMax         = 255.0f;
 
     void  SetWindowMs     (int64_t windowMs);
     void  SetValueRange   (double lowest, double highest);
     void  SetTargetBand   (double low, double high);
     void  ClearTargetBand ();
+    void  SetBands        (std::vector<Band> bands);
     void  Add             (int64_t timeMs, double value);
     void  Clear           ();
     void  SetOnInvalidate (InvalidateFn fn) { m_onInvalidate = std::move (fn); }
@@ -67,9 +87,13 @@ public:
 
 
 private:
-    void  Invalidate();
+    void  Invalidate ();
+    void  PaintBands (IDxuiPainter & painter, const IDxuiTheme & theme, float left, float top, float width, float height);
 
     std::deque<Sample>  m_samples;
+    std::vector<Band>   m_bands;
+    DxuiColorFade       m_bandFade;
+    DxuiColorFade       m_glowFade;
     int64_t             m_windowMs      = kDefaultWindowMs;
     double              m_lowest        = 0.0;
     double              m_highest       = 1.0;

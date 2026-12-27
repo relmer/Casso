@@ -361,8 +361,7 @@ void HealthReport::AppendSpeed (std::string & out, const Latest & latest)
 
     AppendSpeedChart (out, readings);
 
-    out += "<p class=\"note\">Good is an average from 298.5 to 301.5 RPM. Warning is from 297.3 to 302.8 RPM. Bad is outside that. "
-           "The shaded band on the chart is 298.5 to 301.5 RPM.</p>\n";
+    out += "<p class=\"note\">Good is an average from 298.5 to 301.5 RPM. Warning is from 297.3 to 302.8 RPM. Bad is outside that.</p>\n";
 
 Error:
     return;
@@ -397,7 +396,7 @@ double HealthReport::MapY (double rpm, double low, double high)
 //
 //  HealthReport::AppendSpeedChart
 //
-//  The readings against time, over the target band. The speed axis has the
+//  The readings against time, over the bands of the speed's health. The speed axis has the
 //  range from 290 to 310 RPM, and wider when a reading is outside it. A
 //  point is drawn for the last reading, since a run of one reading has no
 //  line.
@@ -406,6 +405,13 @@ double HealthReport::MapY (double rpm, double low, double high)
 
 void HealthReport::AppendSpeedChart (std::string & out, const std::vector<SpeedReading> & readings)
 {
+    struct Band
+    {
+        double        low;
+        double        high;
+        const char  * style;
+    };
+
     double       low      = (double) kChartMinRpm;
     double       high     = (double) kChartMaxRpm;
     double       plotW    = (double) (kChartWidth - kChartLeft - kChartRight);
@@ -415,6 +421,7 @@ void HealthReport::AppendSpeedChart (std::string & out, const std::vector<SpeedR
     std::string  points;
     double       lastX    = 0.0;
     double       lastY    = 0.0;
+    double       top      = 0.0;
 
 
 
@@ -437,8 +444,13 @@ void HealthReport::AppendSpeedChart (std::string & out, const std::vector<SpeedR
     out += std::format ("<svg class=\"chart\" viewBox=\"0 0 {} {}\" width=\"{}\" height=\"{}\" role=\"img\" aria-label=\"Spindle speed over the run\">\n",
                         kChartWidth, kChartHeight, kChartWidth, kChartHeight);
     out += "<title>Spindle speed in RPM over the run</title>\n";
-    out += std::format ("<rect class=\"band\" x=\"{}\" y=\"{:.1f}\" width=\"{:.0f}\" height=\"{:.1f}\"/>\n",
-                        kChartLeft, MapY (DriveSuite::kGreenHighRpm, low, high), plotW, MapY (DriveSuite::kGreenLowRpm, low, high) - MapY (DriveSuite::kGreenHighRpm, low, high));
+
+    for (const Band & band : { Band { low, high, "bandbad" }, Band { DriveSuite::kYellowLowRpm, DriveSuite::kYellowHighRpm, "bandwarn" }, Band { DriveSuite::kGreenLowRpm, DriveSuite::kGreenHighRpm, "band" } })
+    {
+        top  = MapY (band.high, low, high);
+        out += std::format ("<rect class=\"{}\" x=\"{}\" y=\"{:.1f}\" width=\"{:.0f}\" height=\"{:.1f}\"/>\n", band.style, kChartLeft, top, plotW, MapY (band.low, low, high) - top);
+    }
+
     out += std::format ("<line class=\"nominal\" x1=\"{}\" y1=\"{:.1f}\" x2=\"{}\" y2=\"{:.1f}\"/>\n",
                         kChartLeft, MapY ((double) kChartNominalRpm, low, high), kChartWidth - kChartRight, MapY ((double) kChartNominalRpm, low, high));
     out += std::format ("<line class=\"axis\" x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{:.0f}\"/>\n", kChartLeft, kChartTop, kChartLeft, bottom);

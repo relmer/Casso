@@ -392,14 +392,15 @@ void DxuiHeatMap::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
 
 void DxuiHeatMap::Paint (IDxuiPainter & painter, IDxuiTextRenderer & /*text*/, const IDxuiTheme & theme)
 {
-    RECT   bounds    = GetBounds();
-    RECT   cell      = {};
-    float  x         = (float) bounds.left;
-    float  y         = (float) bounds.top;
-    float  w         = (float) (bounds.right  - bounds.left);
-    float  h         = (float) (bounds.bottom - bounds.top);
-    float  halfGap   = m_scaler.ToPxf (kCellGapDip) / 2.0f;
-    bool   hasFocus  = m_isFocused && m_focusCueVisible;
+    RECT      bounds    = GetBounds();
+    RECT      cell      = {};
+    float     x         = (float) bounds.left;
+    float     y         = (float) bounds.top;
+    float     w         = (float) (bounds.right  - bounds.left);
+    float     h         = (float) (bounds.bottom - bounds.top);
+    float     halfGap   = m_scaler.ToPxf (kCellGapDip) / 2.0f;
+    uint32_t  fill      = 0;
+    bool      hasFocus  = m_isFocused && m_focusCueVisible;
 
 
 
@@ -418,14 +419,18 @@ void DxuiHeatMap::Paint (IDxuiPainter & painter, IDxuiTextRenderer & /*text*/, c
         for (int col = 0; col < m_cols; col++)
         {
             cell = GetCellRect (row, col);
+            fill = GetValueColor (GetValue (row, col), theme);
+            fill = m_isFaded ? m_fade.GetColor ((size_t) (row * m_cols + col), fill) : fill;
 
             painter.FillRect ((float) cell.left + halfGap,
                               (float) cell.top  + halfGap,
                               (float) (cell.right  - cell.left) - 2.0f * halfGap,
                               (float) (cell.bottom - cell.top)  - 2.0f * halfGap,
-                              GetValueColor (GetValue (row, col), theme));
+                              fill);
         }
     }
+
+    m_isInvalidated = m_fade.IsActive();
 
     if (IsInGrid (m_selectedRow, m_selectedCol))
     {

@@ -18,8 +18,8 @@
 //  and a row for each quarter, with the quarters labeled on the left and
 //  every fifth track across the top. A position stage 1 tested is filled in
 //  the color of its health, and a whole track only stage 0 tested in the
-//  color of the track's. A position not tested is an outline. Each cell has a
-//  tooltip with its health and the address fields of its reads.
+//  color of the track's. A position not tested is an outline. A cell fades to
+//  its color when it is tested. Each cell has a tooltip with its health and the address fields of its reads.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -57,6 +57,7 @@ public:
     std::wstring  GetAccessibleName () const override { return m_tips.GetSelectedText(); }
 
     DriveCellTips  & GetTips () { return m_tips; }
+    DxuiColorFade  & GetFade () { return m_fade; }
 
     int           GetTipCols () const override;
     int           GetTipRows () const override;
@@ -69,4 +70,5 @@ private:
     DxuiDpiScaler  m_scaler;
     StepperRun     m_run;
     DriveCellTips  m_tips { *this };
+    DxuiColorFade  m_fade;
 };

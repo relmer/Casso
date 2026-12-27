@@ -12,14 +12,24 @@
 //
 //  DriveSpeedChart
 //
-//  The chart of the speed's readings, with a tooltip for each reading: the
-//  speed, and the time from the start of the test.
+//  The chart of the speed's readings over the speed gauge's bands, with a
+//  tooltip for each reading: the speed, and the time from the start of the
+//  test.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 class DriveSpeedChart : public DxuiStripChart, public IDriveTipCells
 {
 public:
+    static constexpr int  kDimPercent = 10;
+    static constexpr int  kLitPercent = 38;
+
+    DriveSpeedChart();
+
+    //  Lights the band the speed is in, the latest reading or a saved run's
+    //  average, or no band with no reading.
+    void  SetReading (bool hasReading, double rpm);
+
     void  Layout         (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
     void  Paint          (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
     bool  OnMouse        (const DxuiMouseEvent & ev) override { m_tips.HandleMouse (ev); return false; }
@@ -36,8 +46,11 @@ public:
     std::wstring  GetTipText (int col, int row) const override;
 
 private:
+    void  ApplyBands();
+
     DxuiDpiScaler  m_tipScaler;
-    DriveCellTips  m_tips { *this };
+    DriveCellTips  m_tips    { *this };
+    int            m_litBand = -1;
 };
 
 

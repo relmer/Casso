@@ -476,6 +476,7 @@ void DriveTestPage::CreateScanAndCapture()
     m_scanState->SetTextRole (DxuiTextRole::Body);
 
     m_heatMap = m_panel->CreateChild<DriveScanMap>();
+    m_heatMap->SetFaded (true);
     m_heatMap->GetTips().SetHost (m_host.GetPopupHost(), m_panel);
     m_heatMap->SetTextFn ([this] (int row, int col) { return GetRun().model.GetScanText (DriveTestPageModel::GetPosition (row, col)); });
     m_heatMap->SetGrid (QuarterTrackScan::kPositionsPerTrack, QuarterTrackScan::kTrackCount);
@@ -1426,6 +1427,8 @@ void DriveTestPage::ApplyModel()
     }
 
     m_rpm->SetText       (model.GetRpmText());
+    m_rpm->SetColorFn    (DriveSpeedGauge::GetSpeedColorFn (model.HasReading(), model.GetLatest()));
+    m_chart->SetReading  (model.HasReading(), model.GetLatest());
     m_summary->SetText   (model.GetSummaryText());
     m_state->SetText     (AddTime (model.GetStateText(), DriveTestKind::Speed));
     m_state->SetTextRole (model.GetKind() == DriveTestKind::Speed && model.GetState() == DriveTestState::Failed ? DxuiTextRole::Error : DxuiTextRole::Body);

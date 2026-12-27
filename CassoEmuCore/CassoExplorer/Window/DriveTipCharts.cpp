@@ -2,6 +2,62 @@
 
 #include "CassoExplorer/Window/DriveTipCharts.h"
 #include "CassoExplorer/Model/DriveTestPageModel.h"
+#include "CassoExplorer/Window/DriveSpeedGauge.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSpeedChart::DriveSpeedChart
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DriveSpeedChart::DriveSpeedChart()
+{
+    ApplyBands();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSpeedChart::SetReading
+//
+//  A reading in the same band doesn't repaint the chart.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveSpeedChart::SetReading (bool hasReading, double rpm)
+{
+    int  band = hasReading ? DriveSpeedGauge::GetSpeedBand (rpm) : DriveSpeedGauge::kNoBand;
+
+
+
+    if (band != m_litBand)
+    {
+        m_litBand = band;
+        ApplyBands();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveSpeedChart::ApplyBands
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveSpeedChart::ApplyBands()
+{
+    SetBands (DriveSpeedGauge::GetSpeedBands (DriveTestPageModel::kGaugeLowRpm, DriveTestPageModel::kGaugeHighRpm, m_litBand, kDimPercent, kLitPercent));
+}
 
 
 

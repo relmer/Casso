@@ -55,7 +55,7 @@ void DriveSuiteSegments::Paint (IDxuiPainter & painter, IDxuiTextRenderer & /*te
     {
         w = (index == count - 1) ? (int) bounds.right - x : each;
 
-        painter.FillRoundedRect ((float) x, (float) bounds.top, (float) w, (float) height, radius, GetColor (m_states[(size_t) index], theme));
+        painter.FillRoundedRect ((float) x, (float) bounds.top, (float) w, (float) height, radius, m_fade.GetColor ((size_t) index, GetColor (m_states[(size_t) index], theme)));
 
         if (m_states[(size_t) index] == DriveSuiteStepState::Waiting)
         {

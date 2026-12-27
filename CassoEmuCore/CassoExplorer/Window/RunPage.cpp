@@ -452,6 +452,7 @@ void RunPage::CreateSpeed (const RunSection & section, SectionView & view)
 {
     view.rpm = CreateLabel (section.rpmText);
     view.rpm->SetFontSizeDip (DriveTestPage::kRpmFontDip);
+    view.rpm->SetColorFn     (DriveSpeedGauge::GetSpeedColorFn (!section.readings.empty(), section.meanRpm));
 
     view.gauge = m_panel->CreateChild<DriveSpeedGauge>();
     view.gauge->SetRange      (DriveTestPageModel::kGaugeLowRpm, DriveTestPageModel::kGaugeHighRpm);
@@ -462,6 +463,7 @@ void RunPage::CreateSpeed (const RunSection & section, SectionView & view)
     view.chart->SetWindowMs   (DriveSpeedRun::kWindowMs);
     view.chart->SetValueRange (DriveTestPageModel::kGaugeLowRpm, DriveTestPageModel::kGaugeHighRpm);
     view.chart->SetTargetBand (DriveTestPageModel::kTargetLowRpm, DriveTestPageModel::kTargetHighRpm);
+    view.chart->SetReading    (!section.readings.empty(), section.meanRpm);
 
     if (!section.readings.empty())
     {

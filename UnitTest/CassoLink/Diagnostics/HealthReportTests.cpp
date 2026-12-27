@@ -364,6 +364,9 @@ public:
         AssertHas (html, "<tr><th>Readings</th><td>3 over 2 seconds</td></tr>");
         AssertHas (html, "<svg class=\"chart\"");
         AssertHas (html, "<polyline class=\"line\" points=\"");
+        AssertHas (html, "<rect class=\"bandbad\" x=\"44\" y=\"10.0\"");
+        AssertHas (html, "<rect class=\"bandwarn\" x=\"44\"");
+        AssertHas (html, "<rect class=\"band\" x=\"44\"");
         AssertHas (html, "<span class=\"badge good\">Good</span>");
     }
 

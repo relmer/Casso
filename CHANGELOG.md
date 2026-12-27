@@ -19,9 +19,9 @@ Entries before versioning was introduced use dates only.
 
 - Add a drive test for 5.25-inch drives over CassoLink. Right-click CassoLink
   or an Apple's drive and choose Drive test.
-  - Run the full suite on a scratch disk, or one test at a time: speed, format
-    and verify, stepper, and alignment. The speed test updates live while you
-    turn the drive's speed screw.
+  - Run the full suite or a shorter quick suite on a scratch disk, or one test
+    at a time: speed, format and verify, stepper, and alignment. The speed test
+    updates live while you turn the drive's speed screw.
   - Test a disk's files with a read test, which never writes to the disk. It
     lists the files on any bad sectors, and can save the disk as an image.
   - Save what can be read from a failing disk with a recovery scan.

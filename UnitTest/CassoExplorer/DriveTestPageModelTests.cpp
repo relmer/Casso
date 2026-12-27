@@ -4,10 +4,14 @@
 #include "CassoExplorer/Model/DriveTestPageModel.h"
 #include "CassoExplorer/Model/DriveTestTreeModel.h"
 #include "CassoExplorer/Window/DriveSpeedGauge.h"
+#include "CassoExplorer/Window/DriveTipCharts.h"
 #include "CassoExplorer/Window/DriveVerifyGrid.h"
 #include "CassoLink/CassoLinkClient.h"
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/Diagnostics/DiagnosticReport.h"
+#include "../Dxui/MockDxuiPainter.h"
+#include "../Dxui/MockDxuiTextRenderer.h"
+#include "../Dxui/MockDxuiTheme.h"
 #include "../UiTests/InMemoryFileSystem.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -480,6 +484,230 @@ public:
         Assert::AreEqual (100.0f, gauge.GetValueX (300.0, 0.0f, 200.0f));
         Assert::AreEqual (200.0f, gauge.GetValueX (320.0, 0.0f, 200.0f));
         Assert::AreEqual (0.0f,   gauge.GetValueX (250.0, 0.0f, 200.0f));
+    }
+
+
+    static constexpr float  kGaugeWidth = 1000.0f;
+
+
+    static uint32_t  GetGaugeColor (const DriveSpeedGauge & gauge, const MockDxuiPainter & painter, double speed)
+    {
+        float     x    = gauge.GetValueX (speed, DriveSpeedGauge::kInsetDip, kGaugeWidth);
+        uint32_t  argb = 0;
+
+
+
+        for (const RecordedPaintCall & call : painter.Calls())
+        {
+            if (call.kind == RecordedPaintKind::FillRect && call.width > DriveSpeedGauge::kNeedleWidthDip && x >= call.x && x < call.x + call.width)
+            {
+                argb = call.argb;
+            }
+        }
+
+        return argb;
+    }
+
+
+    static uint32_t  GetBandColor (double speed, int percent, const IDxuiTheme & theme)
+    {
+        return DriveTestTreeModel::Fade (DriveTestTreeModel::GetHealthColor (DriveTestTreeModel::GetSpeedHealth (speed), theme), theme.ControlBackground(), percent);
+    }
+
+
+    static void  PaintGauge (DriveSpeedGauge & gauge, MockDxuiPainter & painter, const IDxuiTheme & theme)
+    {
+        MockDxuiTextRenderer  text;
+        DxuiDpiScaler         scaler;
+
+
+
+        gauge.SetRange (290.0, 310.0);
+        gauge.Layout   (RECT { 0, 0, (LONG) (kGaugeWidth + 2.0f * DriveSpeedGauge::kInsetDip), 24 }, scaler);
+        gauge.Paint    (painter, text, theme);
+    }
+
+
+    TEST_METHOD (Gauge_WithNoReading_HasEverySpeedDimInTheColorOfItsHealth)
+    {
+        DriveSpeedGauge  gauge;
+        MockDxuiPainter  painter;
+        MockDxuiTheme    theme;
+
+
+
+        PaintGauge (gauge, painter, theme);
+
+        for (double speed : { 291.0, 297.2, 297.4, 298.4, 298.6, 300.0, 301.4, 301.6, 302.7, 302.9, 309.0 })
+        {
+            Assert::AreEqual (GetBandColor (speed, DriveSpeedGauge::kDimPercent, theme), GetGaugeColor (gauge, painter, speed), std::format (L"{:.1f} RPM", speed).c_str());
+        }
+    }
+
+
+    //  Yellow and red are on both sides of green, and only the side with the
+    //  reading is lit.
+    //  The glow is rounded rectangles in the needle's color, wider than it and
+    //  centered on it, drawn before it.
+    TEST_METHOD (Gauge_TheNeedleHasAGlowBehindIt)
+    {
+        DriveSpeedGauge  gauge;
+        MockDxuiPainter  painter;
+        MockDxuiTheme    theme;
+        float            needleX   = 0.0f;
+        bool             hasGlow   = false;
+        bool             hasNeedle = false;
+
+
+
+        gauge.SetRange (290.0, 310.0);
+        gauge.SetValue (300.0);
+        PaintGauge (gauge, painter, theme);
+
+        needleX = gauge.GetValueX (300.0, DriveSpeedGauge::kInsetDip, kGaugeWidth);
+
+        for (const RecordedPaintCall & call : painter.Calls())
+        {
+            bool  isCentered = std::abs (call.x + call.width / 2.0f - needleX) < 0.01f;
+
+
+
+            if (call.kind == RecordedPaintKind::FillRoundedRect && isCentered && call.height > DriveSpeedGauge::kNeedleDip
+                && (call.argb & 0x00FFFFFFu) == (theme.Foreground() & 0x00FFFFFFu))
+            {
+                hasGlow = true;
+                Assert::IsFalse (hasNeedle, L"the glow is under the needle");
+            }
+
+            hasNeedle = hasNeedle || (call.kind == RecordedPaintKind::FillRect && isCentered && call.width == DriveSpeedGauge::kNeedleWidthDip);
+        }
+
+        Assert::IsTrue (hasGlow);
+        Assert::IsTrue (hasNeedle);
+    }
+
+
+    TEST_METHOD (Gauge_LightsOnlyTheBandTheReadingIsIn)
+    {
+        constexpr double  kSpeeds[] = { 295.0, 298.0, 300.0, 302.0, 305.0 };
+
+
+
+        for (double reading : kSpeeds)
+        {
+            DriveSpeedGauge  gauge;
+            MockDxuiPainter  painter;
+            MockDxuiTheme    theme;
+
+
+
+            gauge.SetValue (reading);
+            PaintGauge (gauge, painter, theme);
+
+            for (double speed : kSpeeds)
+            {
+                uint32_t  lit = DriveSpeedGauge::GetGlowColor (DriveTestTreeModel::GetSpeedHealth (speed), theme);
+                uint32_t  dim = GetBandColor (speed, DriveSpeedGauge::kDimPercent, theme);
+
+                Assert::AreEqual (speed == reading ? lit : dim, GetGaugeColor (gauge, painter, speed), std::format (L"{:.1f} RPM with a reading of {:.1f}", speed, reading).c_str());
+            }
+        }
+    }
+
+
+    TEST_METHOD (SpeedChart_AReadingInTheSameBand_CausesNoRepaint)
+    {
+        DriveSpeedChart       chart;
+        MockDxuiPainter       painter;
+        MockDxuiTextRenderer  text;
+        MockDxuiTheme         theme;
+
+
+
+        chart.SetReading (true, 300.0);
+        chart.Paint (painter, text, theme);
+        chart.SetReading (true, 300.2);
+        Assert::IsFalse (chart.IsInvalidated(), L"both are green");
+
+        chart.SetReading (true, 302.0);
+        Assert::IsTrue (chart.IsInvalidated(), L"302 is yellow");
+    }
+
+
+    //  Track 0 is read, then track 1. Track 0's cells go from the read color
+    //  to the passed color over the fade, and track 1's light up sooner.
+    TEST_METHOD (Grid_FadesACellToItsNextColor)
+    {
+        DriveVerifyGrid            grid;
+        MockDxuiPainter            painter;
+        MockDxuiTextRenderer       text;
+        MockDxuiTheme              theme;
+        DxuiDpiScaler              scaler;
+        std::vector<VerifySector>  sectors (TrackVerifyTest::kSectorCount);
+        int64_t                    now     = 1000;
+        uint32_t                   read    = DriveTestTreeModel::GetReadColor (theme);
+        uint32_t                   passed  = DriveTestTreeModel::GetHealthColor (DriveHealth::Good, theme);
+
+
+
+        auto  getColor = [&] (int track)
+        {
+            RECT      cell = grid.GetTipRect (track, 0);
+            uint32_t  argb = 0;
+
+
+
+            painter.Reset();
+            grid.Paint (painter, text, theme);
+
+            for (const RecordedPaintCall & call : painter.Calls())
+            {
+                if (call.kind == RecordedPaintKind::FillRoundedRect && call.x == (float) cell.left && call.y == (float) cell.top)
+                {
+                    argb = call.argb;
+                }
+            }
+
+            return argb;
+        };
+
+        for (int index = 0; index < TrackVerifyTest::kSectorCount; index++)
+        {
+            sectors[(size_t) index].track  = index / TrackVerifyTest::kSectorsPerTrack;
+            sectors[(size_t) index].sector = index % TrackVerifyTest::kSectorsPerTrack;
+            sectors[(size_t) index].result = (index < TrackVerifyTest::kSectorsPerTrack) ? VerifyResult::Pass : VerifyResult::NotTested;
+        }
+
+        grid.GetFade().SetAnimated (true);
+        grid.GetFade().SetNowFn    ([&now] () { return now; });
+        grid.Layout (RECT { 0, 0, 800, 500 }, scaler);
+        grid.SetSectors (sectors);
+        grid.SetActiveTrack (0, false, 0);
+        Assert::AreEqual (read, getColor (0), L"the first color is at once");
+
+        grid.SetActiveTrack (1, false, 0);
+        Assert::AreEqual (read, getColor (0), L"the fade starts at the color on screen");
+
+        now += DriveVerifyGrid::kActiveFadeMs;
+        Assert::AreEqual    (read,   getColor (1), L"track 1 is lit");
+        Assert::AreNotEqual (passed, getColor (0), L"track 0 is partway through its fade");
+
+        now += DxuiColorFade::kFadeMs;
+        Assert::AreEqual (passed, getColor (0));
+    }
+
+
+    TEST_METHOD (SpeedText_IsInTheColorOfItsHealth_AndPlainWithNoReading)
+    {
+        MockDxuiTheme  theme;
+        uint32_t       good = DriveTestTreeModel::Fade (DriveTestTreeModel::GetReadColor (theme), theme.Foreground(), DriveSpeedGauge::kTextPercent);
+
+
+
+        Assert::AreEqual (good,                                                             DriveSpeedGauge::GetSpeedColorFn (true, 300.0) (theme));
+        Assert::AreEqual (DriveTestTreeModel::GetHealthColor (DriveHealth::Warning, theme), DriveSpeedGauge::GetSpeedColorFn (true, 302.0) (theme));
+        Assert::AreEqual (DriveTestTreeModel::GetHealthColor (DriveHealth::Bad,     theme), DriveSpeedGauge::GetSpeedColorFn (true, 295.0) (theme));
+        Assert::IsFalse  ((bool) DriveSpeedGauge::GetSpeedColorFn (false, 0.0));
     }
 
 

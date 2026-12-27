@@ -158,6 +158,8 @@
     <ClCompile Include="CassoExplorer\LinkWizardRoutesTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoLinkWizardTests.cpp" />
     <ClCompile Include="Dxui\DxuiProgressBarTests.cpp" />
+    <ClCompile Include="Dxui\DxuiColorFadeTests.cpp" />
+    <ClCompile Include="Dxui\DxuiGlowTests.cpp" />
     <ClCompile Include="Dxui\DxuiStripChartTests.cpp" />
     <ClCompile Include="Dxui\DxuiHeatMapTests.cpp" />
     <ClCompile Include="Dxui\DxuiWizardTests.cpp" />

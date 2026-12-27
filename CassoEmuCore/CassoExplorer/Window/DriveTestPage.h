@@ -70,7 +70,7 @@ public:
     static constexpr int    kLabelHeightDip      = 20;
     static constexpr int    kHeadingHeightDip    = 24;
     static constexpr int    kRpmHeightDip        = 40;
-    static constexpr int    kGaugeHeightDip      = 28;
+    static constexpr int    kGaugeHeightDip      = 40;
     static constexpr int    kChartHeightDip      = 120;
     static constexpr int    kButtonHeightDip     = 28;
     static constexpr int    kButtonWidthDip      = 96;

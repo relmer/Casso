@@ -807,7 +807,12 @@ under the same disk.
   302.8 RPM outside that, and red beyond. Yellow is the acceptable range of
   Apple's Disk ][ Technical Procedures, 26 either side of center on the D-Speed
   scale, where one unit measured 0.106 RPM in the emulator. The gauge MUST mark
-  299.5 to 300.5 RPM, 300 RPM within FR-003's accuracy, as the target.
+  299.5 to 300.5 RPM, 300 RPM within FR-003's accuracy, as the target. The
+  readings chart and the health report's chart MUST have the same bands, and the
+  speed's number MUST be in the color of its band. On the gauge and the readings
+  chart, the band with the latest reading, or a saved run's average, MUST be
+  brighter than the others, and MUST glow. The color of a cell in a test's grid
+  or map MUST fade when it changes, unless Windows animations are off.
   The drive's speed health MUST use the same bands.
 
 **Disk check**

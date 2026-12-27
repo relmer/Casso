@@ -266,6 +266,10 @@ void DriveStepperMap::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
     float        x      = 0.0f;
     float        y      = 0.0f;
     DriveHealth  health = DriveHealth::Untested;
+    RECT         cell   = {};
+    uint32_t     fill   = 0;
+    uint32_t     frame  = 0;
+    size_t       at     = 0;
 
 
 
@@ -291,14 +295,14 @@ void DriveStepperMap::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
             y      = top + quarter * cellH;
             health = GetCellHealth (track, quarter);
 
-            if (health == DriveHealth::Untested)
-            {
-                painter.FillRoundedRect (x, y, cellW - gap, cellH - gap, radius, theme.Border());
-                painter.FillRoundedRect (x + 1.0f, y + 1.0f, cellW - gap - 2.0f, cellH - gap - 2.0f, (std::max) (radius - 1.0f, 0.0f), theme.ControlBackground());
-                continue;
-            }
+            at     = (size_t) (track * StepperTest::kPositionsPerTrack + quarter);
+            fill   = (health == DriveHealth::Untested) ? theme.ControlBackground() : DriveTestTreeModel::GetHealthColor (health, theme);
+            frame  = (health == DriveHealth::Untested) ? theme.Border()            : fill;
+            fill   = m_fade.GetColor (2 * at,     fill);
+            frame  = m_fade.GetColor (2 * at + 1, frame);
+            cell   = RECT { (LONG) x, (LONG) y, (LONG) (x + cellW - gap), (LONG) (y + cellH - gap) };
 
-            painter.FillRoundedRect (x, y, cellW - gap, cellH - gap, radius, DriveTestTreeModel::GetHealthColor (health, theme));
+            DriveCellTips::PaintFramedCell (painter, cell, radius, 1.0f, frame, fill);
         }
     }
 

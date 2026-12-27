@@ -194,6 +194,8 @@
     <ClCompile Include="Widgets\DxuiShadowedText.cpp" />
     <ClCompile Include="Widgets\DxuiOrbitControl.cpp" />
     <ClCompile Include="Widgets\DxuiIconButton.cpp" />
+    <ClCompile Include="Widgets\DxuiColorFade.cpp" />
+    <ClCompile Include="Widgets\DxuiGlow.cpp" />
     <ClCompile Include="Widgets\DxuiStatusDot.cpp" />
     <ClCompile Include="Widgets\DxuiInfoBar.cpp" />
     <ClCompile Include="Widgets\DxuiTimedInfoBar.cpp" />
@@ -367,6 +369,8 @@
     <ClInclude Include="Widgets\DxuiShadowedText.h" />
     <ClInclude Include="Widgets\DxuiOrbitControl.h" />
     <ClInclude Include="Widgets\DxuiIconButton.h" />
+    <ClInclude Include="Widgets\DxuiColorFade.h" />
+    <ClInclude Include="Widgets\DxuiGlow.h" />
     <ClInclude Include="Widgets\DxuiStatusDot.h" />
     <ClInclude Include="Widgets\DxuiInfoBar.h" />
     <ClInclude Include="Widgets\DxuiTimedInfoBar.h" />

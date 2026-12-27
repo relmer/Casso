@@ -21,7 +21,8 @@
 //  written whose results haven't arrived, such as the neighbor-track check's,
 //  is the write color muted. While a run is active, the tracks after the one
 //  it is on were last tested in an earlier pass and are faded further.
-//  Neighbor damage is the warning color, a sector that failed in any pass is
+//  A cell whose color changes fades to it, quickly when a run gets to its
+//  track. Neighbor damage is the warning color, a sector that failed in any pass is
 //  the error color, and a sector not tested is left empty. Each cell has a
 //  tooltip with its result.
 //
@@ -47,6 +48,7 @@ public:
     static constexpr float  kFontDip          = 11.0f;
     static constexpr int    kTrackLabelEvery  = 5;
     static constexpr int    kSectorLabelEvery = 4;
+    static constexpr int    kActiveFadeMs     = 150;
 
     DriveVerifyGrid();
 
@@ -70,6 +72,7 @@ public:
     std::wstring  GetAccessibleName () const override { return m_tips.GetSelectedText(); }
 
     DriveCellTips  & GetTips () { return m_tips; }
+    DxuiColorFade  & GetFade () { return m_fade; }
 
     int           GetTipCols () const override;
     int           GetTipRows () const override;
@@ -100,4 +103,5 @@ private:
     int                                                      m_activeTrack = -1;
     bool                                                     m_isWriting   = false;
     uint64_t                                                 m_written     = 0;
+    DxuiColorFade                                            m_fade;
 };

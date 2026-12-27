@@ -4,6 +4,7 @@
 #include "CassoExplorer/CassoExplorerBrowser.h"
 #include "CassoExplorer/Model/CassoLinkConnections.h"
 #include "CassoExplorer/Model/TreeModel.h"
+#include "CassoExplorer/Window/DriveSpeedGauge.h"
 #include "CassoExplorer/Window/DriveStepperMap.h"
 #include "CassoExplorer/Window/DriveSuiteSegments.h"
 #include "CassoExplorer/Window/DriveVerifyGrid.h"
@@ -715,7 +716,8 @@ void DriveSuitePage::ApplyLive()
 
     if (isSpeed)
     {
-        m_rpm->SetText (model->GetRpmText());
+        m_rpm->SetText    (model->GetRpmText());
+        m_rpm->SetColorFn (DriveSpeedGauge::GetSpeedColorFn (model->HasReading(), model->GetLatest()));
     }
 
     if (isVerify)
@@ -752,6 +754,7 @@ void DriveSuitePage::ApplyTiles()
     std::wstring                         track    = s_kpszEmDash;
     std::wstring                         failed   = s_kpszEmDash;
     int                                  failures = 0;
+    DxuiLabel::ColorFn                   colorFn;
 
 
 
@@ -771,7 +774,8 @@ void DriveSuitePage::ApplyTiles()
 
         if (plan[index].kind == DriveSuiteStepKind::Speed && !model->GetRpmText().empty())
         {
-            speed = model->GetRpmText();
+            speed   = model->GetRpmText();
+            colorFn = DriveSpeedGauge::GetSpeedColorFn (model->HasReading(), model->GetLatest());
         }
 
         if (plan[index].kind == DriveSuiteStepKind::Verify || plan[index].kind == DriveSuiteStepKind::Leave)
@@ -788,9 +792,10 @@ void DriveSuitePage::ApplyTiles()
         }
     }
 
-    m_tileValues[0]->SetText (speed);
-    m_tileValues[1]->SetText (track);
-    m_tileValues[2]->SetText (failed);
+    m_tileValues[0]->SetText    (speed);
+    m_tileValues[0]->SetColorFn (colorFn);
+    m_tileValues[1]->SetText    (track);
+    m_tileValues[2]->SetText    (failed);
 }
 
 

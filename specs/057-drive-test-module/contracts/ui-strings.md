@@ -89,13 +89,13 @@ approval before a merge to master. `{}` is a value filled in at run time.
 
 | String | File | Status |
 |---|---|---|
-| `Run quick suite` | DrivePageModel.cpp, DriveSuitePage.cpp | awaiting approval |
-| `Quick suite`, the page's title and the label of a saved run | DriveSuitePage.cpp, DriveTestTreeModel.cpp, RunPageModel.cpp, HealthReport.cpp | awaiting approval |
-| `A shorter check for after you clean the head or adjust the speed. Measures the speed for 10 seconds, runs the stepper test on whole tracks only, then formats and verifies the disk once each with Dense and Sparse. It doesn't count toward verifying the drive. The suite erases the disk, so use a scratch disk.` | DriveSuitePage.cpp | awaiting approval |
-| `Stepper test, whole tracks` | DriveSuiteRun.cpp | awaiting approval |
-| `{} tracks tested.` | DriveTestPageModel.cpp | awaiting approval |
-| `Quick suite result` | RunPageModel.cpp | awaiting approval |
-| `Quick drive test: step {} of {}`, on the Apple | DriveSuiteSteps.cpp | awaiting approval |
+| `Run quick suite` | DrivePageModel.cpp, DriveSuitePage.cpp | approved 2026-12-27 |
+| `Quick suite`, the page's title and the label of a saved run | DriveSuitePage.cpp, DriveTestTreeModel.cpp, RunPageModel.cpp, HealthReport.cpp | approved 2026-12-27 |
+| `A shorter check for after you clean the head or adjust the speed. Measures the speed for 10 seconds, runs the stepper test on whole tracks only, then formats and verifies the disk once each with Dense and Sparse. It doesn't count toward verifying the drive. The suite erases the disk, so use a scratch disk.` | DriveSuitePage.cpp | approved 2026-12-27 |
+| `Stepper test, whole tracks` | DriveSuiteRun.cpp | approved 2026-12-27 |
+| `{} tracks tested.` | DriveTestPageModel.cpp | approved 2026-12-27 |
+| `Quick suite result` | RunPageModel.cpp | approved 2026-12-27 |
+| `Quick drive test: step {} of {}`, on the Apple | DriveSuiteSteps.cpp | approved 2026-12-27 |
 
 ## Surface test
 

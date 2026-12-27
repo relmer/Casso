@@ -328,6 +328,10 @@ void DriveVerifyGrid::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
     float     line     = m_scaler.ToPxf (kActiveLineDip);
     uint32_t  active   = m_isWriting ? DriveTestTreeModel::GetWriteColor (theme) : DriveTestTreeModel::GetReadColor (theme);
     uint32_t  fill     = 0;
+    uint32_t  frame    = 0;
+    size_t    at       = 0;
+    int       fadeMs   = 0;
+    bool      isActive = false;
     bool      isTested = false;
 
 
@@ -341,18 +345,17 @@ void DriveVerifyGrid::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
     {
         for (int sector = 0; sector < TrackVerifyTest::kSectorsPerTrack; sector++)
         {
+            at       = (size_t) (track * TrackVerifyTest::kSectorsPerTrack + sector);
+            isActive = track == m_activeTrack;
+            fadeMs   = isActive ? kActiveFadeMs : DxuiColorFade::kFadeMs;
             cell     = GetCellRect (pitch, track, sector);
             isTested = GetFill (track, sector, theme, fill);
             fill     = isTested ? fill : theme.ControlBackground();
+            frame    = isActive ? active : isTested ? fill : theme.Border();
+            fill     = m_fade.GetColor (2 * at,     fill,  fadeMs);
+            frame    = m_fade.GetColor (2 * at + 1, frame, fadeMs);
 
-            if (track == m_activeTrack)
-            {
-                DriveCellTips::PaintFramedCell (painter, cell, radius, line, active, fill);
-            }
-            else
-            {
-                DriveCellTips::PaintFramedCell (painter, cell, radius, 1.0f, isTested ? fill : theme.Border(), fill);
-            }
+            DriveCellTips::PaintFramedCell (painter, cell, radius, isActive ? line : 1.0f, frame, fill);
         }
     }
 

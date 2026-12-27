@@ -15,7 +15,7 @@
 //  The full suite's progress: a segment for each step, in the order of the
 //  plan, filled in the color of its state. A step waiting to run is empty, the
 //  one running is the accent color, and a step that ended is the color of its
-//  result.
+//  result. A segment whose color changes fades to it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -35,4 +35,5 @@ public:
 private:
     DxuiDpiScaler                     m_scaler;
     std::vector<DriveSuiteStepState>  m_states;
+    DxuiColorFade                     m_fade;
 };

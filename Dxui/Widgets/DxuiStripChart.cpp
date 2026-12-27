@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Widgets/DxuiStripChart.h"
+#include "Widgets/DxuiGlow.h"
 
 #include "Render/IDxuiPainter.h"
 #include "Theme/IDxuiTheme.h"
@@ -90,6 +91,23 @@ void DxuiStripChart::SetTargetBand (double low, double high)
 void DxuiStripChart::ClearTargetBand()
 {
     m_hasBand = false;
+
+    Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiStripChart::SetBands
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiStripChart::SetBands (std::vector<Band> bands)
+{
+    m_bands = std::move (bands);
 
     Invalidate();
 }
@@ -227,9 +245,9 @@ void DxuiStripChart::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler
 //
 //  DxuiStripChart::Paint
 //
-//  The background and border, the target band in the accent color at low
-//  alpha, then a line through the samples in the accent color. Clears the
-//  invalidated flag.
+//  The background and border, the bands, the target band in the accent color
+//  at low alpha, or as an outline over the bands, then a line through the
+//  samples in the accent color. Clears the invalidated flag.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -263,12 +281,21 @@ void DxuiStripChart::Paint (IDxuiPainter & painter, IDxuiTextRenderer & /*text*/
     painter.FillRect    (x, y, w, h, theme.ControlBackground());
     painter.OutlineRect (x, y, w, h, 1.0f, theme.Border());
 
+    PaintBands (painter, theme, plotLeft, plotTop, plotW, plotH);
+
     if (m_hasBand)
     {
         bandTop  = GetValueY (m_bandHigh, plotTop, plotH);
         bandBase = GetValueY (m_bandLow,  plotTop, plotH);
 
-        painter.FillRect (plotLeft, bandTop, plotW, bandBase - bandTop, bandArgb);
+        if (m_bands.empty())
+        {
+            painter.FillRect (plotLeft, bandTop, plotW, bandBase - bandTop, bandArgb);
+        }
+        else
+        {
+            painter.OutlineRect (plotLeft, bandTop, plotW, bandBase - bandTop, 1.0f, theme.ForegroundMuted());
+        }
     }
 
     if (m_samples.empty())
@@ -290,4 +317,65 @@ void DxuiStripChart::Paint (IDxuiPainter & painter, IDxuiTextRenderer & /*text*/
                           thickness,
                           theme.Accent());
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiStripChart::PaintBands
+//
+//  Every band, then the light of the lit ones over them. The alpha of a glow
+//  color is how far the light has faded in or out.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiStripChart::PaintBands (IDxuiPainter & painter, const IDxuiTheme & theme, float left, float top, float width, float height)
+{
+    float     bandTop = 0.0f;
+    float     bandH   = 0.0f;
+    float     spread  = m_scaler.ToPxf (kGlowSpreadDip);
+    uint32_t  glow    = 0;
+
+
+
+    if (m_bands.empty())
+    {
+        return;
+    }
+
+    for (size_t index = 0; index < m_bands.size(); index++)
+    {
+        const Band  & band = m_bands[index];
+
+        bandTop = GetValueY (band.high, top, height);
+        bandH   = GetValueY (band.low,  top, height) - bandTop;
+
+        painter.FillRect (left, bandTop, width, bandH, m_bandFade.GetColor (index, band.colorFn (theme)));
+    }
+
+    painter.PushClipRect (left, top, width, height);
+
+    for (size_t index = 0; index < m_bands.size(); index++)
+    {
+        const Band  & band = m_bands[index];
+
+        glow = band.glowFn ? band.glowFn (theme) & kRgbMask : 0;
+        glow = m_glowFade.GetColor (index, band.isLit ? glow | kAlphaMask : glow);
+
+        if ((glow & kAlphaMask) != 0)
+        {
+            bandTop = GetValueY (band.high, top, height);
+            bandH   = GetValueY (band.low,  top, height) - bandTop;
+
+            DxuiGlow::DrawBeam (painter, left, bandTop, width, bandH, spread, glow, kGlowStrength * (float) (glow >> kAlphaShift) / kAlphaMax);
+        }
+    }
+
+    painter.PopClipRect();
+
+    m_isInvalidated = m_bandFade.IsActive();
+    m_isInvalidated = m_glowFade.IsActive() || m_isInvalidated;
 }
