@@ -11,68 +11,103 @@ do is documented here, with links there for the syntax.
 
 ## Contents
 
-1. [Ways in](#ways-in): [opening the window](#opening-the-window),
-   [attaching](#attaching), [batch mode](#batch-mode)
-2. [The window](#the-window): [menus](#menus), [walkthroughs](#walkthroughs),
-   [the command bar](#the-command-bar), [the console](#the-console),
-   [the status bar](#the-status-bar), [panes and docking](#panes-and-docking),
-   [registers and stack](#registers-and-stack)
-3. [Code views](#code-views): [disassembly views](#disassembly-views),
-   [source rows](#source-rows), [branch arrows](#branch-arrows),
-   [the row menu](#the-row-menu), [data marking](#data-marking),
-   [bookmarks](#bookmarks), [heat columns](#heat-columns)
-4. [Breakpoints](#breakpoints): [execution](#execution-breakpoints),
-   [data](#data-breakpoints), [opcodes and interrupts](#opcode-and-interrupt-breakpoints),
-   [the video beam](#beam-breakpoints), [disk](#disk-breakpoints),
-   [conditions](#conditions), [breakpoint name](#breakpoint-name),
-   [the Breakpoints pane](#the-breakpoints-pane)
-5. [Stepping and history](#stepping-and-history):
-   [running and stopping](#running-and-stopping),
-   [controlling the machine](#controlling-the-machine),
-   [the step filter](#the-step-filter), [stepping back](#stepping-back),
-   [history options](#history-options),
-   [the history timeline](#the-history-timeline),
-   [the network in history](#the-network-in-history),
-   [the call stack](#the-call-stack)
-6. [Symbols and source](#symbols-and-source):
-   [symbol tables](#symbol-tables), [symbol tips](#symbol-tips),
-   [symbols for a program that isn't in memory](#symbols-for-a-program-that-isnt-in-memory),
-   [debug files](#debug-files), [source documents](#source-documents),
-   [the Symbols pane](#the-symbols-pane)
-7. [Memory, watches and heat](#memory-watches-and-heat):
-   [memory windows](#memory-windows),
-   [bank prefixes](#bank-prefixes),
-   [loading and saving binaries](#loading-and-saving-binaries),
-   [watches](#watches), [the heat map](#the-heat-map)
-8. [Devices and logs](#devices-and-logs): [device panels](#device-panels),
-   [Disk II](#disk-ii), [the Mockingboard](#the-mockingboard),
-   [video and sound logs](#video-and-sound-logs),
-   [serial and network logs](#serial-and-network-logs),
-   [drive, DOS, memory, interrupt and device logs](#drive-dos-memory-interrupt-and-device-logs),
-   [the input log](#the-input-log), [the cassette deck](#the-cassette-deck)
-9. [Applesoft](#applesoft): [BASIC breakpoints and steps](#basic-breakpoints-and-steps),
-   [loading and saving programs](#loading-and-saving-programs),
-   [Applesoft in the window](#applesoft-in-the-window)
-10. [C programs](#c-programs): [building and loading](#building-and-loading-a-c-program),
-    [C watches and locals](#c-watches-and-locals),
-    [C expressions](#c-expressions), [C conditions](#c-conditions),
-    [stepping and the call stack in C](#stepping-and-the-call-stack-in-c),
-    [RC and RS registers and the soft stack](#rc-and-rs-registers-and-the-soft-stack),
-    [C over MCP](#c-over-mcp), [cc65 programs](#cc65-programs),
-    [limits](#c-debugging-limits)
-11. [Profiling and trace](#profiling-and-trace): [the profiler](#the-profiler),
-    [the Profiler pane](#the-profiler-pane),
-    [the flame graph and timeline](#the-flame-graph-and-timeline),
-    [the stopwatch](#the-stopwatch), [the instruction trace](#the-instruction-trace)
+1. [Ways in](#ways-in)
+   - [Opening the window](#opening-the-window)
+   - [Attaching](#attaching)
+   - [Batch mode](#batch-mode)
+2. [The window](#the-window)
+   - [Menus](#menus)
+   - [Walkthroughs](#walkthroughs)
+   - [The command bar](#the-command-bar)
+   - [The console](#the-console)
+   - [The status bar](#the-status-bar)
+   - [Panes and docking](#panes-and-docking)
+   - [Registers and stack](#registers-and-stack)
+3. [Code views](#code-views)
+   - [Disassembly views](#disassembly-views)
+   - [Source rows](#source-rows)
+   - [Branch arrows](#branch-arrows)
+   - [The row menu](#the-row-menu)
+   - [Data marking](#data-marking)
+   - [Bookmarks](#bookmarks)
+   - [Heat columns](#heat-columns)
+4. [Breakpoints](#breakpoints)
+   - [Execution breakpoints](#execution-breakpoints)
+   - [Data breakpoints](#data-breakpoints)
+   - [Opcode and interrupt breakpoints](#opcode-and-interrupt-breakpoints)
+   - [Beam breakpoints](#beam-breakpoints)
+   - [Disk breakpoints](#disk-breakpoints)
+   - [Conditions](#conditions)
+   - [Breakpoint name](#breakpoint-name)
+   - [Breakpoint logging](#breakpoint-logging)
+   - [The Breakpoints pane](#the-breakpoints-pane)
+   - [Breakpoint groups](#breakpoint-groups)
+5. [Stepping and history](#stepping-and-history)
+   - [Running and stopping](#running-and-stopping)
+   - [Controlling the machine](#controlling-the-machine)
+   - [The step filter](#the-step-filter)
+   - [Stepping back](#stepping-back)
+   - [History options](#history-options)
+   - [The history timeline](#the-history-timeline)
+   - [The network in history](#the-network-in-history)
+   - [The call stack](#the-call-stack)
+6. [Symbols and source](#symbols-and-source)
+   - [Symbol tables](#symbol-tables)
+   - [Symbol tips](#symbol-tips)
+   - [Symbols for a program that isn't in memory](#symbols-for-a-program-that-isnt-in-memory)
+   - [Debug files](#debug-files)
+   - [Source documents](#source-documents)
+   - [The Symbols pane](#the-symbols-pane)
+7. [Memory, watches and heat](#memory-watches-and-heat)
+   - [Memory windows](#memory-windows)
+   - [Bank prefixes](#bank-prefixes)
+   - [Loading and saving binaries](#loading-and-saving-binaries)
+   - [Watches](#watches)
+   - [The heat map](#the-heat-map)
+8. [Devices and logs](#devices-and-logs)
+   - [Device panels](#device-panels)
+   - [Disk II](#disk-ii)
+   - [The Mockingboard](#the-mockingboard)
+   - [Video and sound logs](#video-and-sound-logs)
+   - [Serial and network logs](#serial-and-network-logs)
+   - [Drive, DOS, memory, interrupt and device logs](#drive-dos-memory-interrupt-and-device-logs)
+   - [The input log](#the-input-log)
+   - [The cassette deck](#the-cassette-deck)
+9. [Applesoft BASIC](#applesoft-basic)
+   - [BASIC breakpoints and steps](#basic-breakpoints-and-steps)
+   - [Loading and saving programs](#loading-and-saving-programs)
+   - [BASIC in the window](#basic-in-the-window)
+10. [C programs](#c-programs)
+    - [Building and loading a C program](#building-and-loading-a-c-program)
+    - [C watches and locals](#c-watches-and-locals)
+    - [C expressions](#c-expressions)
+    - [C conditions](#c-conditions)
+    - [Stepping and the call stack in C](#stepping-and-the-call-stack-in-c)
+    - [RC and RS registers and the soft stack](#rc-and-rs-registers-and-the-soft-stack)
+    - [C over MCP](#c-over-mcp)
+    - [cc65 programs](#cc65-programs)
+    - [C debugging limits](#c-debugging-limits)
+11. [Profiling and trace](#profiling-and-trace)
+    - [The profiler](#the-profiler)
+    - [The Profiler pane](#the-profiler-pane)
+    - [The flame graph and timeline](#the-flame-graph-and-timeline)
+    - [The stopwatch](#the-stopwatch)
+    - [The instruction trace](#the-instruction-trace)
 12. [Projects](#projects)
-13. [Command modes and scripting](#command-modes-and-scripting):
-    [command modes](#command-modes), [GSSquared mode](#gssquared-mode),
-    [WinDbg mode](#windbg-mode), [output format](#output-format),
-    [getting help](#getting-help), [mistyped commands](#mistyped-commands),
-    [Casso commands](#casso-commands), [the debug channel](#the-debug-channel),
-    [MCP](#mcp)
-14. [Colors and keys](#colors-and-keys): [themes](#themes),
-    [color keys](#color-keys), [key schemes](#key-schemes)
+13. [Command modes and scripting](#command-modes-and-scripting)
+    - [Command modes](#command-modes)
+    - [GSSquared mode](#gssquared-mode)
+    - [WinDbg mode](#windbg-mode)
+    - [Output format](#output-format)
+    - [Getting help](#getting-help)
+    - [Mistyped commands](#mistyped-commands)
+    - [Casso commands](#casso-commands)
+    - [The debug channel](#the-debug-channel)
+    - [MCP](#mcp)
+14. [Colors and keys](#colors-and-keys)
+    - [Themes](#themes)
+    - [Color keys](#color-keys)
+    - [Key schemes](#key-schemes)
 
 ## Ways in
 
@@ -98,7 +133,7 @@ including a pane that opens a moment later, such as a second disassembly view or
 a device panel, unless you have clicked or typed in the window by then.
 
 **Debug > Restart under debugger** in the emulator window power-cycles the
-machine with the debugger open, so [the call stack](#the-call-stack) has every
+machine with the debugger open, so [the call stack](#the-call-stack) shows every
 call from power-on. With the debugger open, its **Machine > Power cycle** does
 the same.
 
@@ -218,12 +253,12 @@ F3 and the down arrow search all of history from the selected row toward newer
 instructions, and Shift+Enter, Shift+F3 and the up arrow toward older ones,
 rebuilding from history the rows not rebuilt yet. The search runs in the
 background on all of the host's cores, and the debugger and the machine go on
-running. While it runs, the bar has "Searching... 40%". The match is
-selected and scrolled to, and the bar has its cycle ("Match at cycle
+running. While it runs, the bar shows "Searching... 40%". The match is
+selected and scrolled to, and the bar shows its cycle ("Match at cycle
 1,234,567") in place of a count, since counting every match would replay all
 of history. A search stops at either end of history rather than going round,
-and the bar has "No more matches back to the start of history" or "No more
-matches up to the newest instruction". Escape stops a running search, and the bar has
+and the bar shows "No more matches back to the start of history" or "No more
+matches up to the newest instruction". Escape stops a running search, and the bar shows
 "Search canceled"; the next Escape closes the bar, and closing the bar
 stops the search too. The match case, whole word and regular expression
 toggles apply, and only the visible columns are searched, with the text in the
@@ -285,7 +320,7 @@ walkthroughs** lets each open again.
 
 The command bar below the menu bar has the run and step buttons as icons, and
 Trace. Each button's tip lists the command and its key in the scheme in force.
-A command with two keys has both in its tip and menu row, for example
+A command with two keys shows both in its tip and menu row, for example
 "Alt+F11 or Ctrl+R, F11".
 
 Drag the bar's grab handle to move it along its edge or, pulled well away, to
@@ -333,9 +368,9 @@ as the command that does the same, with its reply.
 
 A file that a console line mentions, such as the file `SYM LOAD`, `BLOAD`,
 `BSAVE` or `BPSAVE` read or wrote, is a link with the file's name in place of
-its full path. Its tip has the full path, and a click on it opens a new File
+its full path. Its tip shows the full path, and a click on it opens a new File
 Explorer window at the file's folder with the file selected. When a debug project
-loads, the console has "Loaded the debug project for symbols-demo.dbg", where
+loads, the console shows "Loaded the debug project for symbols-demo.dbg", where
 "project" is a link to the `.cassoproj` file and the debug file's name is a
 link to the debug file, or to the binary for a binary's project. The debug
 channel and batch mode write the full paths, without links.
@@ -403,7 +438,7 @@ four memory windows, and one panel for each device the machine has. The View
 menu also opens these, which stay closed until first opened:
 [Symbols](#the-symbols-pane), [Bookmarks](#bookmarks),
 [Profiler](#the-profiler-pane), [Data ranges](#data-marking),
-[Heat map ranges](#ranges), [BASIC program](#applesoft-in-the-window) and
+[Heat map ranges](#ranges), [BASIC program](#basic-in-the-window) and
 [the logs](#devices-and-logs).
 
 ### Registers and stack
@@ -475,9 +510,9 @@ With source displayed, each source line sits on a row above the code it
 produced, and the row represents the first instruction under it: its
 breakpoint, the PC's arrow and the branch arrow are on the source line, and a
 click in its breakpoint column sets or clears the instruction's breakpoint. A
-line that produced one instruction has the instruction's operand and result in
-their column, before the line's comment. A macro or a C line has them on its
-instructions' rows. A source line has the heat of the instructions it assembled
+line that produced one instruction shows the instruction's operand and result in
+their column, before the line's comment. A macro or a C line shows them on its
+instructions' rows. A source line shows the heat of the instructions it assembled
 to; see [heat columns](#heat-columns).
 
 ### Branch arrows
@@ -546,7 +581,7 @@ for a word directive and bytes for the rest, each line under the label of its
 symbol. After **Clear data marking**, or `X`, they are disassembled as code
 until the file loads again.
 
-A data line's directive is in italics, and the tip over it has the reason the
+A data line's directive is in italics, and the tip over it shows the reason the
 bytes are data: marked by a data directive, or mapped to one by the debug file.
 A data line's text runs on across the operand column, and the zero byte or
 other control characters that end a string follow its quotes as bytes:
@@ -573,13 +608,13 @@ yellow for a byte run, blue to pale cyan for one read and purple to pink for
 one written as data more than it is run, brighter the hotter. A byte nothing
 touched is gray. The tip over a heat cell lists the run, read and write
 counts of the line's bytes and draws the cell's scale with an arrow at its
-level. A source line between the instructions has the heat of the
-instructions it assembled to. The heading's tip has the scales' definitions.
+level. A source line between the instructions shows the heat of the
+instructions it assembled to. The heading's tip shows the scales' definitions.
 
 With the option on, the source view fills a space for each byte, up to four,
 ahead of each line's number, over the range of bytes the line assembled to. A C
 line that compiled to code in several places, as a loop or an inlined call
-does, has the range with the hottest byte. A C line with no row in the ELF's
+does, shows the range with the hottest byte. A C line with no row in the ELF's
 line table, because the compiler attributed its code to other lines, has no
 heat. The BASIC program pane has a **Heat** column that colors each line by
 how often BASIC began it: hotter for more often, with no color for a line that
@@ -587,7 +622,7 @@ hasn't run. A line of several statements, split by colons, has its busiest
 statement's color there, and where its statements differ in heat, each is also
 tinted in place by how often it ran. Point at such a line and its tints fade
 to the usual syntax colors; they come back when the pointer moves off. The tip
-over a line or a statement has the count. **Heat** on a memory window's bar
+over a line or a statement shows the count. **Heat** on a memory window's bar
 tints each byte by its heat.
 
 The columns follow [the heat map](#the-heat-map)'s fade or cumulative choice
@@ -601,7 +636,7 @@ and of `BPL`. `BPL`, `BPC`, `BPD`, `BPE`, `BPCHANGE`, `BPEDIT` and `BPSAVE`
 treat every kind alike; their syntax is in
 [Debugger-Commands.md](Debugger-Commands.md). `BPLOAD` runs a script `BPSAVE`
 wrote, which replaces the breakpoints with the saved ones. Watches (`W`, `WL`, `WC`) are in
-[watches](#watches), the Applesoft breakpoints in
+[watches](#watches), the BASIC breakpoints in
 [BASIC breakpoints and steps](#basic-breakpoints-and-steps), and the break on
 a read of unwritten RAM in
 [reads before written and changed values](#reads-before-written-and-changed-values).
@@ -670,7 +705,7 @@ saves it, and opening another machine or loading a machine state turns it off.
 ### Beam breakpoints
 
 `VIDEOINFO` reports where the beam is: the scanline (0 to 261) and the cycle
-within it (0 to 64), in hex. The status bar has the same, in decimal and then
+within it (0 to 64), in hex. The status bar shows the same, in decimal and then
 in hex. A scanline draws in its last 40 cycles; the 25 before them are
 horizontal blank, and scanlines 192 to 261 are vertical blank.
 
@@ -715,7 +750,7 @@ one drive; numbers are hex, and `*` matches any. On a machine with two Disk II
 cards, a breakpoint without a drive is for both, and `D1` and `D2` are the main
 card's drives. A slot before the drive, `S5` for slot 5, limits the breakpoint
 to that slot's card. The slot must have a Disk II card. The breakpoint
-dialog's **Drive** list has each card's drives.
+dialog's **Drive** list shows each card's drives.
 
 | Example | Stops |
 |---|---|
@@ -740,7 +775,7 @@ on any breakpoint. The Breakpoints pane has "Disk event..." on its New menu.
 
 **The stop.** A disk breakpoint stops at the instruction boundary after the
 event, as a data breakpoint does; an RWTS or driver breakpoint stops before the
-routine runs. The report has the event, the track, sector and volume of the
+routine runs. The report shows the event, the track, sector and volume of the
 field, the address and data checksums as stored and as computed, the three
 nibbles after the data field, the head's position, the motor, and the
 addresses of the instructions that found the address prologue, the data
@@ -827,7 +862,7 @@ BPMW 400 BEFORE IF Y = 2
 
 The expression is evaluated only when the address or the access hits. A false
 one neither stops the machine nor counts a hit; a true one stops, and the stop
-line has the expression and its value. On a data breakpoint, `ACCESS` and
+line shows the expression and its value. On a data breakpoint, `ACCESS` and
 `VALUE` are the address and byte of the access. An expression is checked as it
 is set, so an unknown symbol or a read of an I/O address is an error then, not
 at the first hit.
@@ -935,7 +970,7 @@ case and is displayed as first typed.
 While any group exists, the Breakpoints pane lists the breakpoints in no group
 first, then each group under a heading with its name and how many breakpoints
 it has; a click on a heading collapses or expands it. A row's **Add to
-breakpoint group** submenu has each group and **New group...**, and acts on
+breakpoint group** submenu shows each group and **New group...**, and acts on
 every selected breakpoint; **Remove from group** takes them out. A heading's
 menu has **Enable all**, **Disable all**, **Rename group...**, **Ungroup**,
 after which the breakpoints are in no group, and **Delete group and its
@@ -971,8 +1006,8 @@ groups.
 
 The debugger window's console prints a line for each stop, whether the
 breakpoint was set in the console, in the window or by a debug channel client.
-The status bar has the same line. A step, a run to an address and a run that
-used up its budget print no line. A stop has the breakpoint, its name and what
+The status bar shows the same line. A step, a run to an address and a run that
+used up its budget print no line. A stop shows the breakpoint, its name and what
 it was set on, then what happened:
 
 ```text
@@ -1012,7 +1047,7 @@ change is in history as the menu's is. They act through the emulator, so a
 batch run replies that they are not available.
 
 In the past, a reset, an insert or an eject discards the history after that
-point with no question, and the reply has the line
+point with no question, and the reply shows the line
 `The Wayback Machine discarded its history after this point.` If the history
 can't be discarded, the reply is an error and the change isn't made. A disk
 that is older than its file afterward doesn't go over the file: a 5.25-inch
@@ -1053,7 +1088,7 @@ A step out ends when the innermost call on record returns. With call
 recording on but no call on record, or with the PC moved since the stop, the
 calls on record were made by other code, so the step out ends at the first
 `RTS` or `RTI` that raises the stack above where it began. The console and
-the status bar have a line about it.
+the status bar show a line about it.
 
 ### Stepping back
 
@@ -1072,7 +1107,7 @@ machine can run backward through the history:
 Each mode's forms are in [Debugger-Commands.md](Debugger-Commands.md), and the
 keys in [key schemes](#key-schemes): in every scheme, a reverse command's key
 is its forward command's key with Alt added. While a reverse command replays,
-the status bar has **Replaying history**; see [the status bar](#the-status-bar).
+the status bar shows **Replaying history**; see [the status bar](#the-status-bar).
 A change made in the past makes the machine live there.
 
 Reverse continue stops on [disk breakpoints](#disk-breakpoints) and
@@ -1130,7 +1165,7 @@ file closes every connection.
 
 ### The call stack
 
-`CALLS` lists the chain of calls to the PC, innermost first. Each frame has
+`CALLS` lists the chain of calls to the PC, innermost first. Each frame shows
 its call site, the routine it entered, and how it was found:
 
 - **Recorded** frames come from watching `JSR`, `BRK` and interrupts go by
@@ -1150,8 +1185,8 @@ where history starts. A routine that returns a few bytes past its call site,
 over inline parameters the way ProDOS's MLI does, is noted and not treated as
 a break. A store into a return address marks its frame when it runs, with the
 store's address. In the window, the call stack pane lists the active `GOSUB`
-returns and `FOR` loops first while an Applesoft program runs; see
-[Applesoft in the window](#applesoft-in-the-window).
+returns and `FOR` loops first while a BASIC program runs; see
+[BASIC in the window](#basic-in-the-window).
 
 Recording starts when the debugger opens. While history recording is on, the
 calls made before then are rebuilt from history right away: history is
@@ -1182,7 +1217,7 @@ cannot be replayed over the disk there now. The chain then ends where the
 history it could replay starts, with the note "Calls before history starts
 at $xxxx are not available.", and the walk guesses below. When no rebuild
 can follow a move, because history was turned off, could not get to where
-the machine landed, or the rebuild failed, the record has the calls since
+the machine landed, or the rebuild failed, the record shows the calls since
 the landing and the note is "Calls before $xxxx are not available."
 instead. Without history, calls made before the debugger opened come from
 the walk; to record everything, start Casso with `--debugger` or choose
@@ -1199,7 +1234,7 @@ walk through the symbol tips and the source pane on the symbols demo.
 
 A symbol table maps addresses to symbols for the disassembly and for
 expressions. Casso
-builds the Monitor, Applesoft, DOS 3.3 and ProDOS tables in, adding the
+builds the Monitor, Applesoft BASIC, DOS 3.3 and ProDOS tables in, adding the
 //e and //c memory soft switches on those machines.
 
 ```
@@ -1248,12 +1283,12 @@ disassembly for a tip with the register's description, under the card's name
 and slot: "Super Serial Card, slot 2: 6551 status register".
 
 The tip over a symbol in the disassembly, and the Profiler's tips on a
-routine, have the symbol's description and, for a label in a loaded program's
+routine, show the symbol's description and, for a label in a loaded program's
 source, the comment on the line that defines it: the first line whose code
 starts at the label, or the label alone on the line above it.
 
 The tip over a word of a source line, in a source document or on a source row
-of the disassembly, has the symbol it is and its value, and after `<` or `>`
+of the disassembly, shows the symbol it is and its value, and after `<` or `>`
 the byte that operator takes. Over `lda #>count_text` the tip is
 `count_text = $60F2` and `#>count_text = #$60, its high byte`, which is why
 the instruction under the line is `LDA #$60`.
@@ -1279,7 +1314,7 @@ doesn't match, its labels are hidden in the disassembly. A debug file's
 source lines are hidden between the instructions too, its data is
 disassembled as instructions, its open source documents aren't mapped to the
 code, and steps go by instruction. A banner over each disassembly view, and
-over each of the file's source documents, has the file's name. All of it comes
+over each of the file's source documents, shows the file's name. All of it comes
 back at the first stop where the program is in memory again. Symbols resolve
 by name in expressions throughout, and equates are never checked.
 
@@ -1310,7 +1345,7 @@ listing, which becomes a source view.
   symbols when it reads as a symbol file; otherwise it is displayed as text, or
   as a hex dump when it is binary.
 - Opening a source with no debug file loaded first loads a `.dbg` or `.sym`
-  of the same name beside it. A source with no symbols has a banner with a
+  of the same name beside it. A source with no symbols shows a banner with a
   Load symbols button, which picks the debug or symbol file to load; the
   source is matched against it once it loads.
 - The source files are looked for beside the debug file, then in the folders
@@ -1319,14 +1354,14 @@ listing, which becomes a source view.
   folder is saved for next time. A file whose hash differs from the one in the
   debug file opens with a warning.
 - A source that is gone from beside the debug file and found in another
-  folder opens with an infobar that has the folder. When the copy's hash is
-  the one in the debug file, the infobar has that its contents are the ones
+  folder opens with an infobar that shows the folder. When the copy's hash is
+  the one in the debug file, the infobar reports that its contents are the ones
   the program was built from. Otherwise it has **Browse...**, to pick another
   copy.
 
 ### Source documents
 
-- The source pane has an instruction line's operand and `Result: ` on the
+- The source pane shows an instruction line's operand and `Result: ` on the
   same row after the code, starting 40 columns in, or after a longer line's
   end. The operand is in the comment color, and the result in the theme's
   result color: cyan, amber in Casso Retro Terminal, and maroon on a light
@@ -1348,7 +1383,7 @@ listing, which becomes a source view.
   and preprocessor lines in the directive color, and numbers, strings,
   characters and comments in their colors. A block comment runs over as many
   lines as it spans.
-- A Merlin or ca65 listing displayed as source has its address and byte
+- A Merlin or ca65 listing displayed as source shows its address and byte
   columns, colored as an address and bytes, ahead of its colored source.
 - The toolbar has **Show heat** (the flame) and **Show line numbers** (`#`),
   both on by default and saved between sessions; **Go to disassembly**, for
@@ -1359,7 +1394,7 @@ listing, which becomes a source view.
   Ctrl+Home and Ctrl+End to the ends of the file, and Page Up and Page Down
   a page. Ctrl+Up and Ctrl+Down scroll a line without moving the caret. Press Shift with them to select. The caret's line and column are
   on the status bar.
-- With heat on, the source view has the heat of each line's bytes; see
+- With heat on, the source view shows the heat of each line's bytes; see
   [heat columns](#heat-columns).
 - In a C file, a step to a line off screen, or within two lines of the top or
   bottom of the view, puts that line in the middle of the view. Other
@@ -1369,7 +1404,7 @@ listing, which becomes a source view.
 
 **View > Symbols** lists each symbol table under a heading, the name of the
 file loaded into it, with its count and a check box that runs `SYM<table> ON`
-or `OFF`, and its symbols under it. The tip over the file's name has its full
+or `OFF`, and its symbols under it. The tip over the file's name shows its full
 path. A symbol's menu has **Go to** and **Remove**, and any row's has **Clear
 table** and **Save table...**; Find searches the symbols. AppleWin's spare
 tables, USER2, SRC and SRC2, are listed only once `SYMUSER2`, `SYMSRC` or
@@ -1393,9 +1428,9 @@ Type over the hex or the text to edit memory, in RAM or in ROM. A hex digit,
 Enter or a double-click on a value opens a box over it for the new value;
 Enter writes it, and Escape closes the box with the value unwritten. Ctrl+Z
 undoes the last edit in that window and Ctrl+Y redoes it. Neither writes over
-a byte that has changed since the edit; a note over the window has that
+a byte that has changed since the edit; a note over the window shows that
 byte's address instead.
-The tip over a byte has its symbol, its value, its character and the region
+The tip over a byte shows its symbol, its value, its character and the region
 of memory it is in.
 On a byte's menu, **Go to $2000, the word here** goes to the address that
 byte and the next one make, low byte first, as a pointer there reads.
@@ -1412,7 +1447,7 @@ selection...** fills it with the bytes typed, repeated, as `F` does, and
 **Copy selection to...** copies it to the address typed, as `M` does.
 **Compare with...** compares the selection with the range at the address
 typed, as `MC` does: the bytes that differ are drawn in the result color, and
-each one's tip has the other range's value. **View the other range's values**
+each one's tip shows the other range's value. **View the other range's values**
 draws those values in their place, and **Clear comparison** ends it.
 
 A window reads the bytes around its rows as it scrolls. Until a read gets to
@@ -1481,7 +1516,7 @@ BSAVE file addr.last
 contents; anything else loads as raw bytes. A DOS 3.3 binary cannot be
 distinguished from raw data, so it requires `,DOS`. The file extension is never used.
 
-The reply has the byte count and the address, such as `Loaded 17 bytes at
+The reply shows the byte count and the address, such as `Loaded 17 bytes at
 $0300`. A load that would stop short loads nothing and is an error: a file
 smaller than the length you pass, or one that would run past `$FFFF`. When a
 debug file (`.dbg`) or, failing that, a symbol file (`.sym`) sits beside the
@@ -1510,7 +1545,7 @@ In the debugger window, **File > Load file into memory...**, or its button at
 the end of the toolbar, runs `BLOAD` of a file you pick, with the format,
 address and length typed in a dialog after it; it is off while the machine
 runs. **File > Save memory to file...** runs `BSAVE` of the address and length
-typed. The dialogs open with the fields typed last time, and the console has
+typed. The dialogs open with the fields typed last time, and the console shows
 the command each one ran and its reply.
 
 ### Watches
@@ -1519,7 +1554,7 @@ the command each one ran and its reply.
 in [Debugger-Commands.md](Debugger-Commands.md). The console's `W` is
 AppleWin's address watch, and `W EXPR text` is the typed form.
 
-The Autos pane, a tab beside Watches and Locals, has what the instruction at
+The Autos pane, a tab beside Watches and Locals, shows what the instruction at
 the PC and the one just run touch, with a blank ID column. The Watches pane
 has an ID column with the watch's number for a watch, and ZPn for a
 zero-page pointer. What is typed in the add row is watched as what it is,
@@ -1529,12 +1564,12 @@ again at every stop. A `.b` or `.w` after an address, a symbol or an
 expression reads a byte or a word there, as `FB+205.w`, and `.s` reads the text
 there, to a zero byte; a `$` before a number makes it hex and doesn't set a
 width. A symbol at the start of a text data block, such as a debug file's
-`.byte "COUNT:"`, reads as its text without `.s`. A symbol's Type cell has its
+`.byte "COUNT:"`, reads as its text without `.s`. A symbol's Type cell shows its
 address, as `Symbol at $60F2`, and `&count_text` watches the address itself.
 When an entry can't be watched, the reason runs across the add row, and its
-tip has all of it. An entry that doesn't parse as any of these stays in the edit box with
-the reason above the list. In an Applesoft program, the pane lists the
-variables as well; see [Applesoft in the window](#applesoft-in-the-window).
+tip shows all of it. An entry that doesn't parse as any of these stays in the edit box with
+the reason above the list. In a BASIC program, the pane lists the
+variables as well; see [BASIC in the window](#basic-in-the-window).
 
 Under **Zero-page pointers** the pane lists the zero-page pointers: each
 zero-page address, then the address its two bytes form and the first four
@@ -1633,9 +1668,9 @@ an odd offset appears as a dim byte drawn bright. The tip for such a byte is
 "executed as an operand".
 
 Zoomed in far enough, a cell displays its contents. Once the text fits at a
-size of 9 pixels or more at 100% scaling (cells about 15 pixels), the cell has
+size of 9 pixels or more at 100% scaling (cells about 15 pixels), the cell shows
 its value in hex; once two lines fit with ten characters across (about 26
-pixels tall and 58 wide), a second line has the instruction's mnemonic with
+pixels tall and 58 wide), a second line shows the instruction's mnemonic with
 its operand's form, such as "LDA (..),Y", for a byte fetched as an opcode,
 and the byte's bits otherwise. The text is the theme's text color or its page
 color, whichever contrasts more with the cell. The values are the bank's as
@@ -1670,7 +1705,7 @@ address in memory all work in every range as on the whole map.
 opens the pane that edits the sets; it stays closed until first opened. Its bar
 has the set being edited as a drop-down, **New set**, **Rename set** and
 **Delete set**, then **Edit**, **Remove**, **Move up** and **Move down** for
-the set's ranges. The list has each range's **Name**, **Start**, **End**,
+the set's ranges. The list shows each range's **Name**, **Start**, **End**,
 **Size** and whether it is **Built-in**, with a check box in front to include
 the range in the map or not.
 
@@ -1722,7 +1757,7 @@ from there counts on from there:
   the fade time, as far back as history goes, on a second machine in the
   background, so neither the machine nor the debugger is delayed. The newest
   two seconds come first and the older seconds fill in after them, and the bar
-  has **Rebuilding** in place of the color key until they are all in.
+  shows **Rebuilding** in place of the color key until they are all in.
   During a drag of the timeline the rebuild starts once the button is
   released.
 
@@ -1770,7 +1805,7 @@ pushes onto the stack count as the interrupted instruction's.
 - **Ctrl+Alt+click** a cell to go back through history to its last write, and
   **Ctrl+Alt+Shift+click** to its last read. The machine stops first if it is
   running, and lands just after the instruction that made the access: the
-  byte has the value it wrote, the instruction is the one just above the
+  byte shows the value it wrote, the instruction is the one just above the
   PC, and a step back runs to it. A write older than the history, or made
   while history recording was off, is reported in the console instead.
 - Right-click a cell, or a byte in a memory window, for the same four actions
@@ -1871,7 +1906,7 @@ keyboard, the game port on a ][ or ][+, the mouse, the Sirius Joyport while
 attached, the No-Slot Clock, the ThunderClock, the speaker, the Mockingboard,
 the printer card, the Super Serial Card, the //c's two serial ports, the
 Uthernet II, the cassette deck, the //c's memory expansion card, the //c Plus's
-accelerator, the drive controllers, and the CPU timing. Drive controllers has
+accelerator, the drive controllers, and the CPU timing. Drive controllers shows
 the registers of each IWM, MIG and 5380 SCSI chip, and the bus state of each
 ProFile and Sider. Each opens as a pane
 with its registers and state, and the disk head position, the memory map, or
@@ -1898,7 +1933,7 @@ and the filters are saved with the log's settings.
 ### Disk II
 
 A machine with two Disk II cards has a panel for each, and the second card's
-title has its slot, as in "Disk II, slot 5" (`PANEL disk-5`). A second
+title shows its slot, as in "Disk II, slot 5" (`PANEL disk-5`). A second
 Mockingboard's panel is the same (`PANEL mockingboard-5`).
 
 The Disk II panel's bar chooses the drives it draws: **D1**, **D2** or
@@ -1911,11 +1946,11 @@ the last ending at the ruler's right edge. Only the selected drive's phases
 and motor are lit. In the rows under the drawing, the Head group lists the
 track, then the quarter track, then the phases in the same order.
 
-The **Disk II log** (Ctrl+Alt+L, D) has an entry for each thing the controller
+The **Disk II log** (Ctrl+Alt+L, D) shows an entry for each thing the controller
 does: the motor, a head step or bump, an address field, a sector read or
 written, the door and the drive selected, with a Severity of Info, Warning or
-Error. Its Slot and Drive columns have the card and its drive. Its Track,
-Sector and Volume columns have the event's place: the quarter
+Error. Its Slot and Drive columns show the card and its drive. Its Track,
+Sector and Volume columns show the event's place: the quarter
 track a step or a bump is at, an address or data field's numbers, and `?` for a
 number not read yet.
 
@@ -1934,18 +1969,18 @@ pressing Shift. Each AY-3-8910's card has a row per channel: a mute, the
 note and frequency, tone and noise indicators, a level meter and a scope. Below
 them are a picture of the envelope, the noise frequency, and its 6522's bus
 state, AY write count, last AY write, registers, T1 rate and lamps. A tip on
-each part has the raw register values. A mute is for the panel's card alone. It
+each part shows the raw register values. A mute is for the panel's card alone. It
 changes the host's audio only, so it isn't part of machine state or history,
 and the muted channel's scope is unaffected. `PANEL` in the console and a saved
-state have the chips' values as rows and fields.
+state show the chips' values as rows and fields.
 
 ### Video and sound logs
 
-The video log has an entry for each change of video mode (`TEXT`, `MIXED`,
+The video log shows an entry for each change of video mode (`TEXT`, `MIXED`,
 `PAGE2`, `HIRES`, `80COL`, `DHIRES`, `ALTCHARSET` and `80STORE`) with the
 machine's cycle count and the scanline and cycle within the line the beam was
 at, grouped under the frame each fell in. An access that does not change the
-mode doesn't make an entry. The sound log has an entry for each speaker toggle
+mode doesn't make an entry. The sound log shows an entry for each speaker toggle
 and each write to a Mockingboard's 6522s, with its cycle count and the cycles
 since the last entry of its kind; a port B write that clocks a value into an AY
 register also makes an entry for that write, with the register and the value.
@@ -1968,9 +2003,9 @@ are those at the access.
 The debugger window lists each log in a separate pane, **Video log** and
 **Sound log**, opened from **View > Logs** or from the Video and Mockingboard
 panels' menus. A row is an entry, with the same text the command lists, in
-columns that can be sorted, displayed or hidden: the video log has the frame,
+columns that can be sorted, displayed or hidden: the video log shows the frame,
 the scanline and the line cycle (the CPU cycle within the scanline); the sound
-log has the cycles since the last entry of its kind, the Mockingboard's slot
+log shows the cycles since the last entry of its kind, the Mockingboard's slot
 (`S4` for slot 4 on an AY write's line in `SOUNDLOG`), and its source, which the
 Source heading's chevron narrows to the speaker, the 6522s, the AY-3-8910s or the
 SSI-263. Scrolling to the top rebuilds older entries from history. Clear and
@@ -1984,8 +2019,8 @@ I/O, a keyboard poll among it, costs nothing measurable.
 
 ### Serial and network logs
 
-The serial log has the traffic of each 6551: the Super Serial Card's and the
-//c's two ports. The network log has the Uthernet II's sockets. Each opens from
+The serial log shows the traffic of each 6551: the Super Serial Card's and the
+//c's two ports. The network log shows the Uthernet II's sockets. Each opens from
 **View > Logs**, or from the serial and Uthernet II panels' menus.
 
 Each pane has a graph across the top and a list under it. The serial log's
@@ -2003,9 +2038,9 @@ of each lane turned on: on or off for a control line, mark or space for a data
 line with which bit of which byte it is, and for a socket its state and the
 bytes it has sent and received.
 
-The list has a row for each byte a port sent or received, or each send and
+The list shows a row for each byte a port sent or received, or each send and
 receive of a socket, with the bytes as text and in hex. The network log also
-has a row for each register the program writes, each command to open, listen,
+shows a row for each register the program writes, each command to open, listen,
 connect or close, each change of a socket's state, and each DHCP message, with
 its type and address. Reads of the 6551's
 status register don't make an entry. Both logs are rebuilt from history, as the
@@ -2016,22 +2051,22 @@ What a step back does to the network's connections is in
 ### Drive, DOS, memory, interrupt and device logs
 
 Each of these opens from **View > Logs**, and all but the DOS and interrupt
-logs from their devices' panels too. A row has the time, the cycle, the
+logs from their devices' panels too. A row shows the time, the cycle, the
 address of the access or call, the slot, the source and what happened. They
 follow a rewind or a seek as the other logs do, and go back as far as history.
 
-- The **drive log** has the hard disks and 3.5-inch drives: reads and writes by
+- The **drive log** shows the hard disks and 3.5-inch drives: reads and writes by
   block or by track, side and sector, seeks, steps, ejects, the motor, and
   errors.
-- The **DOS log** has ProDOS's MLI calls and DOS 3.3's file manager and RWTS
+- The **DOS log** shows ProDOS's MLI calls and DOS 3.3's file manager and RWTS
   calls: the call, its file, block or track and sector, and, if it fails, a row
   with the error and what it means. DOS 3.3 is found only at its 48K addresses.
-- The **memory log** has each change of the memory map: 80STORE, RAMRD, RAMWRT,
+- The **memory log** shows each change of the memory map: 80STORE, RAMRD, RAMWRT,
   INTCXROM, ALTZP, SLOTC3ROM, the auxiliary display pages, the language card,
   and the //c's ROM bank.
-- The **interrupt log** has each interrupt request a device makes and ends, and
+- The **interrupt log** shows each interrupt request a device makes and ends, and
   each IRQ and NMI the CPU takes, with the address it interrupted.
-- The **device log** has the bytes a program prints, the //c mouse's movement
+- The **device log** shows the bytes a program prints, the //c mouse's movement
   and interrupt switches, the cassette output and input, and the times read
   from a No-Slot Clock or ThunderClock.
 
@@ -2047,13 +2082,13 @@ columns are saved with the [project](#projects).
 place and the length. In batch mode, `--tape file` puts a recording in the
 recorder. The //c has no cassette jacks.
 
-## Applesoft
+## Applesoft BASIC
 
-The debugger stops an Applesoft program where the interpreter itself passes:
+The debugger stops an Applesoft BASIC program where the interpreter itself passes:
 as a line begins, after a statement changes a variable, and on an error. The
 commands are Casso commands: `/bpbasic` in Monitor mode, `bpbasic` in GSSquared
 mode and `!bpbasic` in WinDbg mode.
-[Tutorial 4](Debugger-Tutorial.md#4-debugging-applesoft) uses them on the
+[Tutorial 4](Debugger-Tutorial.md#4-debugging-applesoft-basic) uses them on the
 Joyport test program.
 
 ### BASIC breakpoints and steps
@@ -2076,7 +2111,7 @@ BASIC step to line 30
 Breakpoint #2 on BASIC error: ?DIVISION BY ZERO ERROR IN 20 (code $85, ONERR on)
 ```
 
-- A variable is matched as Applesoft matches it, by the first two characters
+- A variable is matched as BASIC matches it, by the first two characters
   of its name and its type, so `BPBASICVAR COUNT` watches `CO`. A variable
   that does not exist yet reads as 0 or the empty string, so a breakpoint set
   before the program runs stops the first time the program sets another
@@ -2088,8 +2123,8 @@ Breakpoint #2 on BASIC error: ?DIVISION BY ZERO ERROR IN 20 (code $85, ONERR on)
 - After a line, variable or step stop the PC is $D820, where the interpreter
   starts each statement; after an error stop it is $D412, before the message
   is printed or `ONERR`'s handler runs.
-- The steps and the two lists work only with Applesoft in the $D000 bank. On
-  a machine with other code there, they report that Applesoft is not in
+- The steps and the two lists work only with Applesoft BASIC in the $D000 bank. On
+  a machine with other code there, they report that Applesoft BASIC is not in
   memory.
 - In the Breakpoints pane their Kind is "BASIC" and their Trigger "Line",
   "Variable change" or "Error", and its New menu has "BASIC line...", "BASIC
@@ -2102,13 +2137,13 @@ Breakpoint #2 on BASIC error: ?DIVISION BY ZERO ERROR IN 20 (code $85, ONERR on)
 
 ### Loading and saving programs
 
-`BASICLOAD file`, or **File > Load BASIC program...**, replaces the Applesoft
+`BASICLOAD file`, or **File > Load BASIC program...**, replaces the BASIC
 program in memory with the listing in a text file; the window prompts before
 replacing a program, and opens the BASIC program pane. `BASICSAVE file`, or
 **File > Save BASIC program...**, saves the program in memory to a text file as
 a listing.
 
-### Applesoft in the window
+### BASIC in the window
 
 **View > Source files > BASIC program** (Ctrl+Alt+P, P) opens the program in a
 pane, which stays open across restarts until closed. The pane also opens at
@@ -2117,23 +2152,23 @@ when a BASIC line breakpoint is set.
 
 - **BASIC program**, a tab beside the disassembly, lists the program as LIST
   prints it, colored, read from memory as the program changes. The line being
-  run has the PC's row color and arrow; its statement is in full color and the
+  run appears in the PC's row color and arrow; its statement is in full color and the
   line's other statements are muted. Enter or a double-click on a row sets a
   line breakpoint there, or clears the one there. With the keyboard focus in
   this pane, Step into runs `BASICSTEP`, Step over `BASICLINE` and Step out
   `BASICOUT`. With heat on, its **Heat** column colors each line by how often
   it ran; see [heat columns](#heat-columns).
 - **Watches** lists the variables while the machine is stopped in a running
-  program. The Automatic section has the ones the statement being run uses,
+  program. The Automatic section shows the ones the statement being run uses,
   then the ones the statement just run used, so a step past
   `I = I + 1` lists I there too; a value that changed since the last stop is in
-  the changed color. `W` with a variable or array element as Applesoft writes
+  the changed color. `W` with a variable or array element as BASIC writes
   it, such as `A$`, `N%` or `X(2,3)`, watches it, as it does a plain name the
   stopped program has, unless a symbol has the name; text typed in the add row
   is read the same way. `W BASIC name` always watches the variable. `WL` lists
   each with its value, and the debug project saves them as `WA BASIC name`.
   The BASIC variables heading expands to every simple variable and array
-  element, each value as `PRINT` writes it. Applesoft reads only a name's first
+  element, each value as `PRINT` writes it. BASIC reads only a name's first
   two characters, so `HIGH` and `HI` are one variable, and the characters past
   the second are dimmed.
 - **Call stack** lists the active `GOSUB` returns and `FOR` loops first,
@@ -2169,14 +2204,14 @@ debugger finds an ELF by its contents, not its extension.
 | Read only the debug info | `SYM LOAD prog.sys.elf`, or **File > Open symbol or debug file...** | The symbols, the C source lines and the C debug info are loaded. The program is not touched. |
 | Load a program that has its ELF beside it | `BLOAD prog.sys` | `prog.sys.elf` loads as a debug file, source-statement stepping turns on, and an open debugger window opens the source with the PC's line in the middle of the document, or `main`'s line while the PC has no source line, and puts the PC in the middle of the disassembly. Without it, `prog.dbg` and then `prog.sym` beside the program load, as for any binary. |
 
-An ELF with no DWARF 5 debug info loads its symbols only, and the reply has the
+An ELF with no DWARF 5 debug info loads its symbols only, and the reply shows the
 line `<file> has no DWARF 5 debug info, so only its symbols are loaded. Build
 with -g for C debugging.` Source paths in the ELF are relative; they are
 looked for beside the ELF, then in the folders where sources were found before.
 
 At the first stop with the PC in the ELF's code, the code segments are
 compared with memory. When they differ, the file's C info is turned off, and
-the console has the line `The program in memory doesn't match <file>, so its C
+the console shows the line `The program in memory doesn't match <file>, so its C
 debug info is off. Load the ELF that was built with this program.` Data
 segments aren't compared, since the program changes them. When an ELF and a
 cc65 debug file are loaded for the same addresses, the later load replaces the
@@ -2184,10 +2219,10 @@ earlier one, as for any two debug files.
 
 ### C watches and locals
 
-While the PC is in C code with debug info, the **Locals** pane has the
+While the PC is in C code with debug info, the **Locals** pane shows the
 parameters and locals in scope at the PC of the selected frame,
 the inlined function's when the PC is in one. A block's variables are listed
-only while the PC is inside the block. Each row has the variable's C type in
+only while the PC is inside the block. Each row shows the variable's C type in
 the Type column, and its value read from wherever the compiler put it at the
 PC: a register, a zero-page byte, a soft stack slot, or a constant.
 
@@ -2208,11 +2243,11 @@ again. It has no add row, so a C watch is typed into the Watches pane.
   row high, Enter and a double-click. Its members or elements are listed under
   it, one step in. A pointer opens to what it points to. The Left arrow on a
   member selects its parent row.
-- A value that can't be read has the reason in the Value cell, in the error
+- A value that can't be read shows the reason in the Value cell, in the error
   color. A variable with no location at the PC is a dimmed `<not live here>`
-  when the debug info puts it elsewhere at other addresses, and its tip has
+  when the debug info puts it elsewhere at other addresses, and its tip shows
   the places and the range (`in RC3 from $20F0 to $20FB`). It is a dimmed
-  `<optimized out>` when it never has a location. A struct's summary has the
+  `<optimized out>` when it never has a location. A struct's summary shows the
   same short forms: `{whole=<not live here>, ...}`. A variable with a constant value shows the value. The
   other texts are `not available` where the location can't be read, such as a register of an
   outer frame with no history at its call, `'x' isn't in scope here`,
@@ -2237,7 +2272,7 @@ again. It has no add row, so a C watch is typed into the Watches pane.
   comments and string literals, and called functions, are not rows. The
   statement above is the nearest line above with code; a brace in the first
   column ends the search, so a function's first statement has no statement above. A stop
-  that is not in a C function with line info has the register and address rows.
+  that is not in a C function with line info shows the register and address rows.
 - Typing a C expression in the add row adds a C watch, with the expression's
   type in the Type column. Its rows are read again at every stop, against the
   selected frame; a global is always in scope.
@@ -2248,7 +2283,7 @@ again. It has no add row, so a C watch is typed into the Watches pane.
 - A global or file static that shares its name with one in another file is
   listed as `file.c::name`, and typed that way.
 - Hovering a C variable in a source document, or in a source row of a
-  disassembly view, has a tip with its type, name
+  disassembly view, shows a tip with its type, name
   and value, and a line for each member, element or target one level down.
   A local that is not in scope in any frame has no tip.
 
@@ -2313,10 +2348,10 @@ as in `IF (int) x == 5`.
 
 A C condition is evaluated against the innermost frame at each hit. A false one
 neither stops the machine nor counts a hit. Nor does one with a variable that
-isn't in scope there, and the console has one message for the breakpoint:
+isn't in scope there, and the console shows one message for the breakpoint:
 `Breakpoint #3 didn't stop: IF count > 5 can't be evaluated: 'count' isn't in scope here.`
 One that can't be evaluated for another reason, such as a division by zero,
-stops the program, and the stop line has
+stops the program, and the stop line shows
 `if <condition>, which can't be evaluated: <reason>`.
 
 ### Stepping and the call stack in C
@@ -2335,10 +2370,10 @@ pane, a step goes by C statement:
 - A line the compiler split into several ranges is one stop per statement
   boundary its line table marks, not one per range.
 
-The call stack pane lists the C frames first, innermost first. A row has the
+The call stack pane lists the C frames first, innermost first. A row shows the
 file and line in the **Call site** column, the function in **Routine**, and
 `C`, or `C, inlined` for a function the compiler inlined, in **Origin**; a
-frame in code with no C function has its address and `no C function`. Enter or
+frame in code with no C function shows its address and `no C function`. Enter or
 a double-click on a C row selects that frame, so the Watches pane lists its
 parameters and locals, and brings its line into view in the source. A caller's
 line is its call site. Each call of a recursive function is a separate frame, with separate soft
@@ -2355,10 +2390,10 @@ While llvm-mos debug info is loaded, the **Imaginary registers** pane lists
 **RC0** to **RC31**, the bytes of zero page llvm-mos uses as registers, and
 **RS0** to **RS15**, the words over each pair of them. Each register is a cell
 such as `RC5  $1F` or `RS0  $BF00`. The cells fill down a column and then
-across, in as many columns as fit the pane's width, so a wide pane has all 48
+across, in as many columns as fit the pane's width, so a wide pane shows all 48
 at once and a narrow one scrolls. A register that changed since the last stop
 is in the color the Registers pane uses for a changed value. The tip over RS0
-is **RS0 (soft stack pointer)**; a changed RS0 has that line and the
+is **RS0 (soft stack pointer)**; a changed RS0 shows that line and the
 usual changed-value line below it.
 
 A segmented control at the top of the pane chooses **RC (8-bit)**, **RS
@@ -2382,8 +2417,8 @@ away when no C debug info is loaded, as with no debug file or a cc65 one. A pane
 while the info is loaded stays closed until the next ELF file loads; **View >
 Imaginary registers** opens it again.
 
-The **Soft stack** pane has a line with RS0, such as **RS0 (soft stack
-pointer): $BEFE**, over a list of the soft stack. Each row has the **Function**
+The **Soft stack** pane shows a line with RS0, such as **RS0 (soft stack
+pointer): $BEFE**, over a list of the soft stack. Each row shows the **Function**
 whose frame has the bytes, the **Address**, up to eight **Bytes**, and the
 **Local** that has them, or `(no local)` in the muted color. A function's
 name is on every row of its frame, and in the muted color on every row after the
@@ -2395,7 +2430,7 @@ of the function that contains it, with the inlined function's name and
 `(inlined)` as the row's function. A double-click or Enter on a row goes to its
 address in memory. The pane appears and goes away
 with the Imaginary registers pane, and stays closed after a close until the
-next ELF file loads. The Registers and Stack panes have only their usual rows.
+next ELF file loads. The Registers and Stack panes show only their usual rows.
 
 ### C over MCP
 
@@ -2417,12 +2452,12 @@ with C symbols loads, the console and MCP replies end with the line
 <file> is a cc65 debug file. cc65 debug files have no types, no globals, and no reliable locations for local variables. Source lines, breakpoints, and stepping work. For full C debugging, build with llvm-mos.
 ```
 
-with `<file>` the file's name without folders. The window also has an infobar
+with `<file>` the file's name without folders. The window also shows an infobar
 with that text the first time a path loads. **Don't show
 again** and the close button are stops in the window's Tab walk, and a click on one focuses it. **Don't show again** turns it off for
 every file, and the choice is saved. The close button, by a click or by Enter or
 Space on it, takes the infobar down for that path. A debug file with no C
-symbols has no notice. **Tools > Options... > C debugging > Show the cc65 debug
+symbols doesn't show a notice. **Tools > Options... > C debugging > Show the cc65 debug
 file notice** turns the infobar back on, and it shows again for files it was
 shown for before.
 
@@ -2479,7 +2514,7 @@ A click on a column's heading sorts the list by it, and a second click reverses
 the order; each view opens sorted by cycles, by self for the routines, or by
 total for the call tree, most first, and the call tree sorts each routine's
 callees under it. The routines and the call tree have a square of each
-routine's timeline color before its name. A line above the list has the totals
+routine's timeline color before its name. A line above the list shows the totals
 and the time the profile's cycles cover, so a period longer than the history
 is reported as the shorter time there is; while a profile builds, its progress
 bar is drawn over the list. In every view, activating a routine moves the
@@ -2547,7 +2582,7 @@ changed since, reads "Not available".
 
 `HISTORY SAVE` with no span writes the newest 1,000,000 entries. With a span
 in cycles, or `LAST` for the instructions since the last stop, it writes the
-whole span, however long. The status bar has the save's progress, and Esc
+whole span, however long. The status bar shows the save's progress, and Esc
 cancels it. A window or a span that starts before history reports the cycle
 history starts at.
 
@@ -2690,7 +2725,7 @@ only the newest few thousand.
 list of every column. Check the ones to display, and use Move up and Move down
 to change their order. The headings' menu also has a check for each column, a
 heading can be dragged to another place, and `B` hides or displays the bytes.
-The choice is saved. In the GSSquared command mode the pane has GSSquared's
+The choice is saved. In the GSSquared command mode the pane shows GSSquared's
 columns, which are fixed.
 
 `HISTORY FIND [BACK] [CASE] [FROM cycle] [MAX n] [LIMIT seconds] text`
@@ -2790,7 +2825,7 @@ taking each branch the way the current flags send it and ending at one an
 earlier instruction may have changed the flags for.
 
 The Mode drop-down above the keys is the console's: a choice in either pane
-sets the command mode for both. In GSSquared mode the trace has GSSquared's
+sets the command mode for both. In GSSquared mode the trace shows GSSquared's
 columns: Cycle in decimal, A, X, Y, SP and P in hex, PC, Bytes, Instruction,
 the address and value an instruction read (`>`) or wrote (`<`), and Label.
 Label is the symbol of that address, or of the PC, or of the operand. Bytes
@@ -3024,7 +3059,7 @@ These are Casso's additions to AppleWin's set:
 | `STACK` | lists the stack pointer and the stack page above it |
 | `PATCH addr value...` | writes bytes the way a memory window edit does: into RAM, or into ROM so the machine runs the patched code; it doesn't write an I/O address, which is what `OUT` is for |
 
-The rest, among them the [Applesoft](#applesoft), [disk](#disk-breakpoints),
+The rest, among them the [BASIC](#applesoft-basic), [disk](#disk-breakpoints),
 [profiler](#the-profiler) and [machine](#controlling-the-machine) commands,
 are in the Casso commands of each mode in
 [Debugger-Commands.md](Debugger-Commands.md).
@@ -3104,7 +3139,7 @@ and addresses) mean what the text is and are not listed.
 - **Breakpoints**: a red dot for a breakpoint and a red ring for a disabled
   one.
 - **Status bar**: the history meter, green while the buffer is empty, blending
-  to blue as it fills; its tip has the same meaning, and it has no info button.
+  to blue as it fills; its tip shows the same meaning, and it has no info button.
 
 ### Key schemes
 
@@ -3138,7 +3173,7 @@ Power cycle has no key in the debugger window, where Ctrl+Alt+P starts the BASIC
 program pane's chord. Choose **Machine > Power cycle** instead.
 
 Every scheme has the same keys to open a pane, or bring it forward, and focus
-it, and the View menu has each pane's key beside it. They are Visual Studio's
+it, and the View menu shows each pane's key beside it. They are Visual Studio's
 where it has the window, and keys of the same kind where it does not. A chord's
 second key may be pressed with the first key's Ctrl and Alt down.
 
