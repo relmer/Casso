@@ -186,6 +186,51 @@ public:
     }
 
 
+    //  A drive reads the place where a write started differently on each turn:
+    //  one turn has a byte the other doesn't.
+    TEST_METHOD (BuildWoz_TurnsThatDifferByAByte_HasTheRevolution)
+    {
+        TrackCaptureResult  result;
+        std::vector<Byte>   read = MakeRead (0);
+
+
+
+        read[100] ^= 0x01;
+        read.erase (read.begin() + (std::ptrdiff_t) kRevolutionBytes + 900);
+        read.erase (read.begin() + (std::ptrdiff_t) kRevolutionBytes + 2500);
+
+        Assert::AreEqual (S_OK, TrackCaptureTest::BuildWoz (0, read, result));
+        Assert::AreEqual (kRevolutionBytes, result.nibbleCount);
+    }
+
+
+    //  Sectors with the same data repeat a sector out as well, in all but
+    //  their address fields.
+    TEST_METHOD (BuildWoz_SectorsWithTheSameData_HasTheWholeRevolution)
+    {
+        static constexpr size_t  kSectorBytes = 396;
+        static constexpr size_t  kSectors     = 16;
+
+        TrackCaptureResult  result;
+        std::vector<Byte>   read;
+
+
+
+        for (size_t at = 0; at < 2 * kSectors * kSectorBytes + kExtraBytes; at++)
+        {
+            size_t  sector = at / kSectorBytes % kSectors;
+            size_t  place  = at % kSectorBytes;
+
+            read.push_back (place < 14 ? (Byte) (kTopBit | (sector * 7 + place * 3)) : place < 34 ? (Byte) 0xFF : (Byte) 0x96);
+        }
+
+        read[5] ^= 0x01;
+
+        Assert::AreEqual (S_OK, TrackCaptureTest::BuildWoz (0, read, result));
+        Assert::AreEqual (kSectors * kSectorBytes, result.nibbleCount);
+    }
+
+
     TEST_METHOD (BuildWoz_RejectsReadWithNoRepeat)
     {
         TrackCaptureResult  result;

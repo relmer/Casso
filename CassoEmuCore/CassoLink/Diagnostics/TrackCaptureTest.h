@@ -53,6 +53,7 @@ class TrackCaptureTest
 public:
     static constexpr int   kFirstPosition = 0;
     static constexpr int   kLastPosition  = 139;
+    static constexpr int   kReads         = 3;
 
     //  The id a saved capture's results area has. No Apple module sends it.
     static constexpr Byte  kTestId        = 8;

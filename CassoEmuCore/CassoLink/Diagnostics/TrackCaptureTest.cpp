@@ -118,6 +118,7 @@ HRESULT TrackCaptureTest::BuildWoz (int position, std::span<const Byte> raw, Tra
     HRESULT               hr        = S_OK;
     bool                  isValid   = IsPositionValid (position);
     bool                  hasRepeat = false;
+    size_t                start     = 0;
     size_t                length    = 0;
     DiskImage             image;
     std::vector<uint8_t>  bits;
@@ -130,10 +131,10 @@ HRESULT TrackCaptureTest::BuildWoz (int position, std::span<const Byte> raw, Tra
 
     CBREx (isValid, HRESULT_FROM_WIN32 (ERROR_INVALID_PARAMETER));
 
-    hasRepeat = CaptureStream::FindRevolution (raw, length);
+    hasRepeat = CaptureStream::FindRevolution (raw, length) || CaptureStream::FindUnevenRevolution (raw, start, length);
     CBREx (hasRepeat, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-    CaptureStream::BuildRevolution (raw, length, bits);
+    CaptureStream::BuildRevolution (raw.subspan (start), length, bits);
 
     image.ClearQuarterTrackMap();
     image.EnsureTrackSlots (1);
@@ -214,6 +215,8 @@ Error:
 //
 //  TrackCaptureTest::Capture
 //
+//  A read in which no revolution repeats is read again, up to kReads times.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT TrackCaptureTest::Capture (CassoLinkHost & host, Byte drive, int position, TrackCaptureResult & outResult)
@@ -238,9 +241,18 @@ HRESULT TrackCaptureTest::Capture (CassoLinkHost & host, Byte drive, int positio
     hr = host.EnsureModule (module);
     CHR (hr);
 
-    readHr = host.CaptureQuarterTrack (drive, (Byte) position, CassoLinkHost::kRecalibrate, 0, 100, CassoLinkHost::kNoSync, {}, raw, status, timing);
+    for (int read = 0; read < kReads; read++)
+    {
+        readHr = host.CaptureQuarterTrack (drive, (Byte) position, CassoLinkHost::kRecalibrate, 0, 100, CassoLinkHost::kNoSync, {}, raw, status, timing);
 
-    hr = GetCaptureResult (readHr, status, position, raw, outResult);
+        hr = GetCaptureResult (readHr, status, position, raw, outResult);
+
+        if (hr != HRESULT_FROM_WIN32 (ERROR_INVALID_DATA))
+        {
+            break;
+        }
+    }
+
     CHR (hr);
 
 Error:

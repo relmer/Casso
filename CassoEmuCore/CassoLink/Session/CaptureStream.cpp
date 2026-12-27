@@ -54,6 +54,118 @@ bool CaptureStream::FindRevolution (std::span<const Byte> bytes, size_t & outLen
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CaptureStream::IsSameChunk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CaptureStream::IsSameChunk (std::span<const Byte> values, size_t from, size_t to)
+{
+    return std::memcmp (values.data() + from, values.data() + to, s_kChunkBytes) == 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CaptureStream::CountRepeats
+//
+//  The chunks from `start` that are found again `length` bytes on, or close to it.
+//  outExact has the ones found exactly there.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int CaptureStream::CountRepeats (std::span<const Byte> values, size_t start, size_t length, int & outChunks, int & outExact)
+{
+    int  found = 0;
+
+
+
+    outChunks = 0;
+    outExact  = 0;
+
+    for (size_t at = start; at + length + s_kChunkBytes + s_kMaxSlip <= values.size(); at += s_kChunkBytes)
+    {
+        bool  isExact = IsSameChunk (values, at, at + length);
+        bool  isFound = isExact;
+
+        for (size_t slip = 1; slip <= s_kMaxSlip && !isFound; slip++)
+        {
+            isFound = IsSameChunk (values, at, at + length - slip) || IsSameChunk (values, at, at + length + slip);
+        }
+
+        outChunks++;
+        outExact += isExact ? 1 : 0;
+        found    += isFound ? 1 : 0;
+    }
+
+    return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CaptureStream::FindUnevenRevolution
+//
+//  Tracks with the same data in every sector repeat most of their chunks a
+//  sector out too, so the length with the largest share of repeats is the revolution.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CaptureStream::FindUnevenRevolution (std::span<const Byte> bytes, size_t & outStart, size_t & outLength)
+{
+    std::vector<Byte>  values (bytes.begin(), bytes.end());
+    double             best = 0.0;
+
+
+
+    outStart  = 0;
+    outLength = 0;
+
+    for (Byte & value : values)
+    {
+        value |= s_kTopBit;
+    }
+
+    for (size_t start = 0; start <= s_kMaxStart && best == 0.0; start += s_kChunkBytes)
+    {
+        for (size_t length = kMinRevolutionBytes; length <= s_kMaxTurnBytes && start + length + s_kChunkBytes <= values.size(); length++)
+        {
+            int     chunks = 0;
+            int     exact  = 0;
+            int     found  = 0;
+            double  share  = 0.0;
+
+            if (!IsSameChunk (values, start, start + length))
+            {
+                continue;
+            }
+
+            found = CountRepeats (values, start, length, chunks, exact);
+            share = chunks >= s_kMinChunks && found * 4 >= chunks * 3 ? (double) (found + exact) / chunks : 0.0;
+
+            if (share > best)
+            {
+                best      = share;
+                outStart  = start;
+                outLength = length;
+            }
+        }
+    }
+
+    return best > 0.0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CaptureStream::Decode
 //
 ////////////////////////////////////////////////////////////////////////////////
