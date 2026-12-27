@@ -223,7 +223,7 @@ public:
         bool                               isDiskIi   = false;
         bool                               isWoz      = false;
 
-        //  For a disk that FlushBeforeHistory couldn't save: the save's failure.
+        //  The last save's failure, for a disk whose changes are in no file.
         HRESULT                            error      = S_OK;
     };
 
@@ -293,7 +293,7 @@ public:
     void     PutImagesOnBranchFiles    (const DiskFilePaths & files);
 
     //  The report of lost writes for a 5.25-inch disk, from the disk store.
-    void     ReportLostWrite           (int slot, int drive, const std::string & path, const std::vector<Byte> & bytes, bool isWoz);
+    void     ReportLostWrite           (int slot, int drive, const std::string & path, const std::vector<Byte> & bytes, bool isWoz, HRESULT error);
 
     //  The disks whose later writes are in no file, by RestoredImage::lostId.
     //  Each is here until it is saved or the user closes its infobar.

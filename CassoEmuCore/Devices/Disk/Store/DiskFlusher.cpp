@@ -3589,11 +3589,10 @@ void DiskFlusher::NoteBehindLive()
             if (!AreWritesSaved (entry))
             {
                 UnsavedDisk  disk { entry.image->GetImageId(), entry.path, entry.image->GetTrackGenerations(), slot, drive };
-                HRESULT      hr   = SerializeUnsaved (*entry.image, disk);
 
 
 
-                IGNORE_RETURN_VALUE (hr, S_OK);
+                disk.error = SerializeUnsaved (*entry.image, disk);
                 m_unsavedAtLeave.push_back (std::move (disk));
             }
         }
@@ -3640,7 +3639,7 @@ void DiskFlusher::ReturnToLive()
         {
             if (m_hooks.lostWriteSink)
             {
-                m_hooks.lostWriteSink (disk.slot, disk.drive, disk.path, disk.bytes, disk.isWoz);
+                m_hooks.lostWriteSink (disk.slot, disk.drive, disk.path, disk.bytes, disk.isWoz, disk.error);
             }
         }
 
@@ -4117,13 +4116,14 @@ Error:
 
 HRESULT DiskFlusher::SaveUnsavedDisk (const UnsavedDisk & disk)
 {
-    HRESULT  hr    = S_OK;
+    HRESULT  hr      = S_OK;
+    HRESULT  hrBytes = FAILED (disk.error) ? disk.error : STG_E_CANTSAVE;
     string   saved;
-    bool     isDue = !disk.bytes.empty();
+    bool     isDue   = !disk.bytes.empty();
 
 
 
-    CBREx (isDue, STG_E_CANTSAVE);
+    CBREx (isDue, hrBytes);
 
     if (IsSaving (disk.imageId))
     {
@@ -4234,12 +4234,13 @@ std::vector<DiskFlusher::UnsavedDisk> DiskFlusher::TakeUnsavedAtLeave()
     std::erase_if (m_unsavedAtLeave, [this] (const UnsavedDisk & disk) { return IsBackInBay (disk); });
     unsaved = m_unsavedAtLeave;
 
-    for (const UnsavedDisk & disk : unsaved)
+    for (UnsavedDisk & disk : unsaved)
     {
         hr = SaveUnsavedDisk (disk);
 
         if (FAILED (hr))
         {
+            disk.error = hr;
             lost.push_back (disk);
         }
     }

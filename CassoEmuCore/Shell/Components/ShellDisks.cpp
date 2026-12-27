@@ -3208,6 +3208,7 @@ void ShellDisks::OnLostImage (const HardDiskImageChange & lost)
         image.lostId      = lost.lostId;
         image.isWoz       = lost.isWoz;
         image.isFloppy525 = lost.isFloppy525;
+        image.error       = lost.error;
         m_lostImages.Add (image);
         ShowLostImage();
     }
@@ -3269,7 +3270,7 @@ void ShellDisks::ShowLostImage()
 
     if (lost.lostId != 0)
     {
-        text = std::format (L"\"{}\" doesn't have the disk's latest changes, and they couldn't be saved to a new file in its folder. Save them to another file to keep them.", GetUtf8FileName (lost.path));
+        text = DiskStoreMessages::FormatLaterChangesInMemory (lost.path, lost.error);
     }
 
     if (lost.isDiskIi)

@@ -178,6 +178,7 @@ public:
         uint64_t     lostId      = 0;
         bool         isWoz       = false;
         bool         isFloppy525 = false;
+        HRESULT      error       = S_OK;
     };
 
     // IDriveCommandSink

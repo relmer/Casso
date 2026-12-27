@@ -608,6 +608,7 @@ void ShellDisks::ReportLostDisk (uint64_t id)
     change.isFloppy525 = found->second.isDiskIi;
     change.isWoz       = found->second.isWoz;
     change.lostId      = id;
+    change.error       = found->second.error;
 
     PostHardDiskChange (AppMessage::ShellHardDiskLost, change);
 }

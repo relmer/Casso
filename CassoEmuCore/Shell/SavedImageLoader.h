@@ -69,7 +69,7 @@ struct RestoredImage
     bool               isCut      = true;     // for FileNewer: a replay failed
     uint64_t           imageId    = 0;
     uint64_t           lostId     = 0;        // MachineStorage::GetLostDisks, for changes that are in no file
-    HRESULT            error      = S_OK;     // for LeftInBranch: the save that failed
+    HRESULT            error      = S_OK;     // the save that failed, for changes that are in no file
 };
 
 

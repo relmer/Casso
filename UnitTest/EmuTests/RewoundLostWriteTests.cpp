@@ -207,7 +207,7 @@ public:
     //  The report has the error of the save that failed at live.
     TEST_METHOD (ALostWritesReportHasTheSavesError)
     {
-        for (Drive kind : { Drive::HardDisk, Drive::Floppy35, Drive::Woz35 })
+        for (Drive kind : { Drive::Floppy525, Drive::HardDisk, Drive::Floppy35, Drive::Woz35 })
         {
             Rig       rig    (kind);
             HRESULT   error  = S_OK;
@@ -227,6 +227,33 @@ public:
             rig.GoOn();
 
             Assert::AreEqual (rig.io.nextWriteError, error);
+        }
+    }
+
+
+    //  After a save to a file the user picked fails, the infobar has that error.
+    TEST_METHOD (TheInfobarHasTheReasonOfTheLastSave)
+    {
+        constexpr HRESULT  kFull   = HRESULT_FROM_WIN32 (ERROR_DISK_FULL);
+        constexpr HRESULT  kDenied = HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT);
+
+
+
+        for (Drive kind : { Drive::Floppy525, Drive::HardDisk, Drive::Floppy35, Drive::Woz35 })
+        {
+            Rig           rig    (kind);
+            NoticeWindow  window (*rig.shell);
+            std::string   picked = (kind == Drive::HardDisk) ? "C:\\Picked\\Saved.hdv" : "C:\\Picked\\Saved.po";
+
+
+
+            rig.io.nextWriteError = kFull;
+            LoseAWrite (rig);
+            CheckInfobar (rig, window.window, kFull);
+
+            rig.io.nextWriteError = kDenied;
+            rig.Dispatch (IDM_DISK_SAVE_LOST, std::format ("{} {}", GetLostId (rig), picked));
+            CheckInfobar (rig, window.window, kDenied);
         }
     }
 
@@ -341,6 +368,32 @@ private:
         }
 
         return count;
+    }
+
+
+    static void CheckInfobar (Rig & rig, HWND window, HRESULT error)
+    {
+        static constexpr UINT  kLost    = (UINT) AppMessage::ShellHardDiskLost;
+        MSG                    message  = {};
+        std::wstring           file     = std::filesystem::path (rig.GetPath (0)).filename().wstring();
+        std::wstring           expected = L"\"" + file + L"\" doesn't have the disk's latest changes, and they couldn't be saved to a new file. Error: " +
+                                          ChangePrompt::DescribeErrorAsSentence (error) + L" Save them to another file to keep them.";
+
+
+
+        Assert::IsTrue (PeekMessageW (&message, window, kLost, kLost, PM_REMOVE));
+
+        {
+            std::unique_ptr<ShellDisks::HardDiskImageChange>  change (reinterpret_cast<ShellDisks::HardDiskImageChange *> (message.lParam));
+
+            //  With no window there is no layout to update.
+            rig.shell->SetMainWindowForTest (nullptr);
+            rig.shell->GetDisks().OnLostImage (*change);
+            rig.shell->SetMainWindowForTest (window);
+        }
+
+        Assert::AreEqual (expected, rig.shell->GetDisks().GetChangeBanner().GetText());
+        Assert::AreEqual (0, TakeInfobars (window));
     }
 
 

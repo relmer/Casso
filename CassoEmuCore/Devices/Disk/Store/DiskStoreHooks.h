@@ -35,7 +35,7 @@ struct DiskStoreHooks
     using RescueSink     = std::function<bool (const string & imagePath, string & outPath)>;
     using BayChangeSink  = std::function<void (int slot, int drive, BayChange change)>;
     using BayMovedSink   = std::function<void (int slot, int drive, const string & path)>;
-    using LostWriteSink  = std::function<void (int slot, int drive, const string & path, const vector<Byte> & bytes, bool isWoz)>;
+    using LostWriteSink  = std::function<void (int slot, int drive, const string & path, const vector<Byte> & bytes, bool isWoz, HRESULT error)>;
     using QuestionOver   = std::function<void (int slot, int drive)>;
     using InsertSink     = std::function<void (int slot, int drive, const string & path)>;
     using DriveWriting   = std::function<bool (int slot, int drive)>;

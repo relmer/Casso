@@ -492,3 +492,22 @@ wstring DiskStoreMessages::FormatLaterChangesUnsaved (const string & path, HRESU
 
     return message;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskStoreMessages::FormatLaterChangesInMemory
+//
+////////////////////////////////////////////////////////////////////////////////
+
+wstring DiskStoreMessages::FormatLaterChangesInMemory (const string & path, HRESULT reason)
+{
+    wstring  error = FAILED (reason) ? L" Error: " + ChangePrompt::DescribeErrorAsSentence (reason) : wstring();
+
+
+
+    return format (L"\"{}\" doesn't have the disk's latest changes, and they couldn't be saved to a new file.{} Save them to another file to keep them.", ChangePrompt::GetFileName (path), error);
+}

@@ -100,4 +100,7 @@ public:
     //  A disk whose writes after a point that history forked at are in no file,
     //  with the error of the save.
     static wstring FormatLaterChangesUnsaved (const string & path, HRESULT reason);
+
+    //  The infobar's text for those writes, which it has a button to save.
+    static wstring FormatLaterChangesInMemory (const string & path, HRESULT reason);
 };

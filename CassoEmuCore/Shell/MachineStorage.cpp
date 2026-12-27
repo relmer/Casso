@@ -2090,7 +2090,7 @@ void MachineStorage::PutImagesOnBranchFiles (const DiskFilePaths & files)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineStorage::ReportLostWrite (int slot, int drive, const std::string & path, const std::vector<Byte> & bytes, bool isWoz)
+void MachineStorage::ReportLostWrite (int slot, int drive, const std::string & path, const std::vector<Byte> & bytes, bool isWoz, HRESULT error)
 {
     RestoredImage  image;
     UnsavedImage   disk  = { false, slot, drive, path, true };
@@ -2106,7 +2106,9 @@ void MachineStorage::ReportLostWrite (int slot, int drive, const std::string & p
     disk.fileBytes   = bytes;
     disk.isDiskIi    = true;
     disk.isWoz       = isWoz;
+    disk.error       = error;
     image.lostId     = AddLostDisk (disk);
+    image.error      = error;
 
     ReportImage (image);
 }
@@ -2173,6 +2175,11 @@ HRESULT MachineStorage::SaveLostDisk (uint64_t id, const std::string & chosen, s
     else
     {
         hr = SaveDiskFromLive (found->second, chosen, outNewPath, outError);
+    }
+
+    if (FAILED (hr))
+    {
+        found->second.error = hr;
     }
 
     CHR (hr);
@@ -2318,17 +2325,26 @@ void MachineStorage::SaveOrReportLostWrites (HistoryEnd end)
         floppy.fileBytes = disk.bytes;
         floppy.isDiskIi  = true;
         floppy.isWoz     = disk.isWoz;
+        floppy.error     = disk.error;
 
         unsaved.push_back (std::move (floppy));
     }
 
-    for (const UnsavedImage & disk : unsaved)
+    for (UnsavedImage & disk : unsaved)
     {
         RestoredImage  image;
         std::wstring   error;
-        HRESULT        hr    = SaveDiskFromLive (disk, std::string(), image.newPath, error);
+        HRESULT        hr       = SaveDiskFromLive (disk, std::string(), image.newPath, error);
+        bool           hasImage = disk.image != nullptr && disk.image->image != nullptr;
 
 
+
+        //  With no image, the error is from the save at live or from the disk
+        //  store.
+        if (FAILED (hr) && hasImage)
+        {
+            disk.error = hr;
+        }
 
         image.isHardDisk = disk.isHardDisk;
         image.slot       = disk.slot;

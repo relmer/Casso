@@ -106,6 +106,7 @@ public:
         int               drive   = 0;
         vector<Byte>      bytes;
         bool              isWoz   = false;
+        HRESULT           error   = S_OK;     // from the save that failed, or from making the bytes
     };
 
     //  One bay's save, and every bay's. The overloads with a done function

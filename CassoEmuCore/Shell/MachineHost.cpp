@@ -58,9 +58,9 @@ MachineHost::MachineHost() :
         }
     });
 
-    m_diskStore->SetLostWriteSink ([this] (int slot, int drive, const std::string & path, const std::vector<Byte> & bytes, bool isWoz)
+    m_diskStore->SetLostWriteSink ([this] (int slot, int drive, const std::string & path, const std::vector<Byte> & bytes, bool isWoz, HRESULT error)
     {
-        m_storage.ReportLostWrite (slot, drive, path, bytes, isWoz);
+        m_storage.ReportLostWrite (slot, drive, path, bytes, isWoz, error);
     });
 
     m_diskStore->SetDriveWriting ([this] (int slot, int drive)

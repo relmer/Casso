@@ -38,6 +38,7 @@ public:
         uint64_t      lostId      = 0;           // MachineStorage::GetLostDisks, for later changes that are in no file
         bool          isWoz       = false;       // for lostId: a 5.25-inch disk that is saved as WOZ
         bool          isFloppy525 = false;       // for lostId
+        HRESULT       error       = S_OK;        // for lostId: the save that failed
     };
 
     //  In place of the drive's earlier entry, or else last.

@@ -504,6 +504,7 @@ public:
     {
         DiskLossBench             bench (kDsk);
         std::vector<std::string>  lost;
+        HRESULT                   error = S_OK;
 
 
 
@@ -512,7 +513,7 @@ public:
             bench.Do (step);
         }
 
-        bench.rig.store.SetLostWriteSink ([&lost] (int, int, const std::string & path, const std::vector<Byte> &, bool) { lost.push_back (path); });
+        bench.rig.store.SetLostWriteSink ([&lost, &error] (int, int, const std::string & path, const std::vector<Byte> &, bool, HRESULT hr) { lost.push_back (path); error = hr; });
         s_boxes = 0;
         SetNotifyFunction ([] (const wchar_t *) { s_boxes++; });
         bench.Do          (GoLiveOlder);
@@ -520,6 +521,7 @@ public:
 
         Assert::AreEqual ((size_t) 1, lost.size());
         Assert::AreEqual (bench.rig.imagePath, lost[0]);
+        Assert::IsTrue   (FAILED (error) && error != STG_E_CANTSAVE, L"the save's error");
         Assert::AreEqual (0, s_boxes, L"no message box");
     }
 };
