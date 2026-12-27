@@ -790,6 +790,25 @@ namespace DebuggerTests
         ProfilerPane  & GetProfilerPaneForTest  ()                          { return GetProfilerPane(); }
 
         bool  TickDemo (int64_t now) { return TickWalkthroughDemoForTest (now); }
+
+        std::set<std::wstring>  GetFrontPanesForTest() const
+        {
+            std::set<std::wstring>  fronts;
+
+
+
+            for (const std::wstring & pane : DebuggerLayout::GetPaneIds())
+            {
+                const IDxuiControl  * content = GetPaneContentForTest (pane);
+
+                if (content != nullptr && content->IsVisible())
+                {
+                    fronts.insert (pane);
+                }
+            }
+
+            return fronts;
+        }
     };
 
 
@@ -902,6 +921,47 @@ namespace DebuggerTests
             window.TakeSnapshot (MakeSnapshot (true));
 
             Assert::IsFalse (window.GetWalkthroughsForTest().IsOpen(), L"the tour doesn't open twice");
+        }
+
+
+        //  The tour brings background tabs to the front on its way (FR-432).
+        TEST_METHOD (ClosingTheTourPutsTheFrontTabsBack)
+        {
+            CassoTheme              theme;
+            TourHost                host;
+            TourWindow              window (theme, host);
+            std::set<std::wstring>  fronts;
+            bool                    wasMoved = false;
+
+
+
+            for (bool isLater : { false, true })
+            {
+                window.Relayout();
+                window.TakeSnapshot (MakeSnapshot (true));
+                window.GetWalkthroughsForTest().Request (DebuggerTopic::General);
+                fronts = window.GetFrontPanesForTest();
+
+                while (!window.GetWalkthroughsForTest().GetWalkthrough().IsLastStep())
+                {
+                    window.GetWalkthroughsForTest().GetWalkthrough().Next();
+                    wasMoved = wasMoved || window.GetFrontPanesForTest() != fronts;
+                }
+
+                Assert::IsTrue (wasMoved, L"a step brought a background tab to the front");
+
+                if (isLater)
+                {
+                    window.GetWalkthroughsForTest().GetWalkthrough().Later();
+                }
+                else
+                {
+                    window.GetWalkthroughsForTest().GetWalkthrough().Next();
+                }
+
+                Assert::IsFalse (window.GetWalkthroughsForTest().IsOpen());
+                Assert::IsTrue  (window.GetFrontPanesForTest() == fronts, L"the tabs in front before it opened are in front again");
+            }
         }
 
 
