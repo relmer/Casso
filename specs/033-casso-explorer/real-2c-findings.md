@@ -592,9 +592,14 @@ it, and a DOS disk in drive 1.
   34 are then written as one wide track at 33.5.
 - **Open, the wide track:** the game reads positions 33 and 33.5. Drive 2's
   copy, written once at 33.5, reads with no errors at 33.25 and 33.5, but with
-  errors at 33 in both drives, and neither capture boots. In drive 1 the ROM
-  stopped at "Check Disk Drive", though its raw reads of track 0 match the
-  original.
+  errors at 33 in both drives, and neither capture boots on an emulated //e.
+- **Not a test on a //c:** the game doesn't boot on a //c from any copy. On an
+  emulated //c the original image stops at "Check Disk Drive", as the floppies
+  did on the real one. Its boot sector has the ROM load all 16 sectors of track
+  0. The //c's ROM has a count of 256, which drops by one for each other sector
+  it finds and each 256 bytes it skips, and doesn't start again for each sector.
+  It ran out at sector 5. DOS 3.3 loads one sector this way. The boot checks of the
+  captures ran on an emulated //e, so they missed it.
 - **Evidence, the wide track:** with that track written in drive 1, 33 to 34
   read with few or no errors. The erases go from 32.5 up to 34.5, and the head
   then steps back to 33.5. With the erases in the other order, 33 to 33.75 read
