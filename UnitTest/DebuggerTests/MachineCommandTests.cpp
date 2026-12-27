@@ -290,7 +290,7 @@ namespace DebuggerTests
                 Rig           rig;
                 Reply         reply;
                 std::string   json;
-                std::string   sentence = std::format ("The Wayback Machine couldn't discard its history, so {}. Choose Debug > Go live, then try again.", each[1]);
+                std::string   sentence = std::format ("The Wayback Machine couldn't start a new branch of history, so {}. Try again.", each[1]);
                 std::wstring  about    = TextEncoding::NarrowToWide (each[0]);
 
 

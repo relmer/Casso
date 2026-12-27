@@ -92,6 +92,9 @@ bool DivergenceGate::IsCutFirst (WORD id, const std::string & payload)
 //
 //  DivergenceGate::FormatNotCut
 //
+//  IDM_DEBUG_DIVERGE is the fork queued for a key, a mouse button, a paste or
+//  the //c's 80/40 switch.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring DivergenceGate::FormatNotCut (WORD id)
@@ -119,11 +122,15 @@ std::wstring DivergenceGate::FormatNotCut (WORD id)
             result = L"the disk wasn't ejected";
             break;
 
+        case IDM_DEBUG_DIVERGE:
+            result = L"the input was ignored";
+            break;
+
         default:
             break;
     }
 
-    return std::format (L"The Wayback Machine couldn't discard its history, so {}. Choose Debug > Go live, then try again.", result);
+    return std::format (L"The Wayback Machine couldn't start a new branch of history, so {}. Try again.", result);
 }
 
 

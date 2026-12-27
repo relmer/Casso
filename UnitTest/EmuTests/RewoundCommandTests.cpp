@@ -37,7 +37,57 @@ public:
     }
 
 
-    //  The keyframe the fork is made after can't be read.
+    //  The keyframe before the fork can't be unpacked. The next one is stored
+    //  whole, so the reset is made with no notice, and the history from there
+    //  on can be replayed.
+    TEST_METHOD (AResetIsMadeWhenTheKeyframeBeforeItIsDamaged)
+    {
+        Rig                          rig      (Drive::Floppy525);
+        uint64_t                     after    = 0;
+        std::vector<std::wstring>    notices;
+        std::vector<KeyframeBranch>  branches;
+
+
+
+        GoBack (rig);
+        rig.DamageEveryKeyframe();
+
+        {
+            NoticeWindow  window (*rig.shell);
+
+            rig.Dispatch (IDM_MACHINE_RESET);
+            notices = window.TakeNotices();
+        }
+
+        rig.GetKeyframes().GetArena().GetBranches (branches);
+
+        Assert::IsTrue   (notices.empty(), L"no notice");
+        Assert::IsFalse  (rig.GetHistory().IsBehindLive());
+        Assert::IsFalse  (IsAtLoop (rig), L"the machine was reset");
+        Assert::AreEqual ((size_t) 1, branches.size(), L"the later history is a branch");
+
+        rig.Run();
+        after = rig.GetPosition();
+        rig.Run();
+        rig.Seek         (after);
+        Assert::AreEqual (after, rig.GetPosition());
+    }
+
+
+    TEST_METHOD (ADebuggerEditIsMadeWhenTheKeyframeBeforeItIsDamaged)
+    {
+        Rig  rig (Drive::Floppy525);
+
+
+
+        GoBack (rig);
+        rig.DamageEveryKeyframe();
+
+        Assert::IsTrue  (rig.shell->GetDebugger().GetDivergence().GuardEdit ({}));
+        Assert::IsFalse (rig.GetHistory().IsBehindLive());
+    }
+
+
     TEST_METHOD (NoResetIsMadeWhenTheHistoryCannotBeCut)
     {
         Rig  rig (Drive::Floppy525);
@@ -80,8 +130,7 @@ public:
     }
 
 
-    //  The keyframes after the point are gone by then, so there is nothing to
-    //  fork the next time. The history from there on can be replayed.
+    //  The history from there on can be replayed.
     TEST_METHOD (TheNextResetAfterAFailedCutIsMade)
     {
         Rig       rig   (Drive::Floppy525);
@@ -90,6 +139,7 @@ public:
 
 
         CheckDropped     (rig, IDM_MACHINE_RESET, L"the reset wasn't made");
+        rig.GetKeyframes().SetForkResultForTest (S_OK);
         rig.Dispatch     (IDM_MACHINE_RESET);
         Assert::IsFalse  (rig.GetHistory().IsBehindLive());
         Assert::IsFalse  (IsAtLoop (rig), L"the machine was reset");
@@ -109,7 +159,7 @@ public:
 
 
         GoBack (rig);
-        rig.DamageEveryKeyframe();
+        rig.FailForks();
 
         Assert::IsFalse (rig.shell->GetDebugger().GetDivergence().GuardEdit ({}));
         Assert::IsTrue  (rig.GetHistory().IsBehindLive());
@@ -126,7 +176,7 @@ public:
 
 
         GoBack (rig);
-        rig.DamageEveryKeyframe();
+        rig.FailForks();
 
         {
             NoticeWindow  window (*rig.shell);
@@ -285,7 +335,7 @@ public:
 
 
         GoBack (rig);
-        rig.DamageEveryKeyframe();
+        rig.FailForks();
 
         {
             NoticeWindow  window (*rig.shell);
@@ -314,7 +364,7 @@ public:
         ev.vk   = 'A';
 
         GoBack (rig);
-        rig.DamageEveryKeyframe();
+        rig.FailForks();
 
         {
             NoticeWindow  window (*rig.shell);
@@ -382,7 +432,7 @@ private:
 
 
         Assert::AreEqual ((size_t) 1, notices.size());
-        Assert::AreEqual (std::wstring (L"The Wayback Machine couldn't discard its history, so the change wasn't made. Choose Debug > Go live, then try again."), notices[0]);
+        Assert::AreEqual (std::wstring (L"The Wayback Machine couldn't start a new branch of history, so the input was ignored. Try again."), notices[0]);
         Assert::IsTrue   (rig.GetHistory().IsBehindLive());
         Assert::IsFalse  (gate.IsAwaitingLive());
 
@@ -432,7 +482,7 @@ private:
 
 
         GoBack (rig);
-        rig.DamageEveryKeyframe();
+        rig.FailForks();
         count = rig.shell->GetMachine().GetHostInput().GetJournal().GetEndIndex();
 
         {
@@ -443,7 +493,7 @@ private:
         }
 
         Assert::AreEqual ((size_t) 1, notices.size());
-        Assert::AreEqual (L"The Wayback Machine couldn't discard its history, so " + result + L". Choose Debug > Go live, then try again.", notices[0]);
+        Assert::AreEqual (L"The Wayback Machine couldn't start a new branch of history, so " + result + L". Try again.", notices[0]);
         Assert::IsTrue   (rig.GetHistory().IsBehindLive());
         Assert::AreEqual (count, rig.shell->GetMachine().GetHostInput().GetJournal().GetEndIndex(), L"the journal is the same");
         Assert::AreEqual (rig.GetPath (0), rig.GetDrivePath());

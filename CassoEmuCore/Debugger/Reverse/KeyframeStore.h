@@ -120,11 +120,15 @@ public:
     //  after a cut, dropped. The arena has the branches left behind.
     static constexpr size_t  kMaxBranches = KeyframeArena::kMaxBranches;
 
-    //  CheckFork fails, with no keyframe moved, when a fork at position would.
-    HRESULT   CheckFork               (uint64_t position);
+    //  PrepareFork is called before Fork. When it fails, no keyframe has moved,
+    //  and there must be no fork.
+    HRESULT   PrepareFork             (uint64_t position);
     HRESULT   Fork                    (uint64_t position, uint64_t cycle, InputJournal & journal, size_t journalIndex);
     HRESULT   SwitchTo                (uint32_t branchId, InputJournal & journal);
     void      DropBranchesForkedAfter (uint64_t position) { m_arena.DropBranchesForkedAfter (position); }
+
+    //  A failure makes each PrepareFork fail with it.
+    void      SetForkResultForTest    (HRESULT hr) { m_forkResultForTest = hr; }
 
     //  Saved history: the store and the input journal's entries laid out
     //  for a file, and the store and the journal rebuilt from them. Import
@@ -173,9 +177,10 @@ private:
     KeyframeSettings                                     m_settings;
     KeyframeArena                                        m_arena;
     KeyframePackQueue                                    m_packQueue;
-    uint64_t                                             m_nextDueCycle  = 0;
-    WallClock                                            m_wallClock     = &ReadWallClock;
-    bool                                                 m_isGroupEnding = false;
+    uint64_t                                             m_nextDueCycle      = 0;
+    WallClock                                            m_wallClock         = &ReadWallClock;
+    bool                                                 m_isGroupEnding     = false;
+    HRESULT                                              m_forkResultForTest = S_OK;
 
     //  Each owner's drop listener, in the order they were set.
     std::vector<std::pair<const void *, DropListener>>   m_dropListeners;

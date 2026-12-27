@@ -272,7 +272,7 @@ Reply DebugSession::Execute (const DebugCommand & command)
     if (IsMachineWrite (command.verb) && m_parts->historyGuard && !m_parts->historyGuard (command))
     {
         SetError (reply, CommandStatus::Error, "history kept",
-                  "This change discards the history after this point. Answer the question in the Casso window to make the change.");
+                  "The command didn't run, because the Wayback Machine couldn't start a new branch of history. Try it again.");
         return reply;
     }
 

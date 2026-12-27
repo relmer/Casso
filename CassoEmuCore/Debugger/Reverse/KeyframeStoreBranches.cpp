@@ -10,16 +10,17 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CheckFork
+//  PrepareFork
 //
-//  Fails when the group before position can't be unpacked, since a keyframe
-//  taken after a fork there would be a difference from it. No keyframe moves.
-//  That group ends, so a second fork there succeeds, and the next keyframe
-//  begins a group.
+//  A keyframe taken after a fork at position would be a difference from the
+//  whole snapshot of the group before it. When that snapshot can't be
+//  unpacked, the group ends, so the next keyframe is stored whole. A keyframe
+//  that couldn't be packed is dropped by the first wait, so a second wait
+//  succeeds. No keyframe moves.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT KeyframeStore::CheckFork (uint64_t position)
+HRESULT KeyframeStore::PrepareFork (uint64_t position)
 {
     HRESULT  hr      = S_OK;
     size_t   newest  = 0;
@@ -27,7 +28,16 @@ HRESULT KeyframeStore::CheckFork (uint64_t position)
 
 
 
+    hr = m_forkResultForTest;
+    CHR (hr);
+
     hr = WaitForPending();
+
+    if (FAILED (hr))
+    {
+        hr = WaitForPending();
+    }
+
     CHR (hr);
 
     isFound = position > 0 && m_arena.TryFindByPosition (position - 1, newest);
@@ -38,9 +48,8 @@ HRESULT KeyframeStore::CheckFork (uint64_t position)
     if (FAILED (hr))
     {
         EndGroup();
+        hr = S_OK;
     }
-
-    CHR (hr);
 
 Error:
     return hr;

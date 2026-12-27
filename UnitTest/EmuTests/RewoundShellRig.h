@@ -325,7 +325,7 @@ namespace RewoundShellRig
         }
 
 
-        //  Damages every stored keyframe, so a cut fails when it reads one again.
+        //  Damages every stored keyframe, so none can be unpacked again.
         void DamageEveryKeyframe()
         {
             KeyframeStore  & store = GetKeyframes();
@@ -340,6 +340,12 @@ namespace RewoundShellRig
 
                 memset (const_cast<Byte *> (packed.data), 0xFF, packed.packedBytes);
             }
+        }
+
+
+        void FailForks()
+        {
+            GetKeyframes().SetForkResultForTest (E_FAIL);
         }
 
 

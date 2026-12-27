@@ -608,7 +608,7 @@ HRESULT ReverseSeeker::OnMachineChanged()
     {
         //  With no fork, the journal has every input, and the machine isn't
         //  live.
-        hr = m_keyframes.CheckFork (position);
+        hr = m_keyframes.PrepareFork (position);
         CHR (hr);
 
         (void) m_machine.GetHostInput().ResyncConnections (m_replayer.GetJournalCursor());
