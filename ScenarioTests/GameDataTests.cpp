@@ -176,7 +176,7 @@ public:
         Assert::AreEqual (std::wstring (L"Saved game: 4 characters"), GetTexts (file)[1]);
         Assert::IsTrue   (HasLineStarting (file, L"THUG   Neutral Human Fighter, level 38"));
         Assert::IsTrue   (HasLineStarting (file, L"Status OK   HP 338/338   Age 19"));
-        Assert::IsTrue   (HasLineStarting (file, std::format (L"Gold{0}121,657   Exp{0}7,811,260", s_kchNoBreakSpace)));
+        Assert::IsTrue   (HasLineStarting (file, L"Gold 121,657   Exp 7,811,260"));
         Assert::IsTrue   (HasItem (file, L"Equipped", L"Kod's Gauntlets"));
         Assert::IsTrue   (HasItem (file, L"Carried", L"Damien Stone"));
     }
@@ -443,7 +443,7 @@ public:
         Assert::IsTrue (HasLineStarting (file, std::format (L"CASSO   Good Human Fighter, level {}", level)));
         Assert::IsTrue (HasLineStarting (file, std::format (L"Status OK   HP {}/{}   Age {}",
                                                             FindScreenNumber (sheet, "HITS"), FindScreenNumber (sheet, "HITS", true), FindScreenNumber (sheet, "AGE"))));
-        Assert::IsTrue (HasLineStarting (file, std::format (L"Gold{0}{1}   Exp{0}{2}", s_kchNoBreakSpace,
+        Assert::IsTrue (HasLineStarting (file, std::format (L"Gold {}   Exp {}",
                                                             NumberFormat::FormatInteger (FindScreenNumber (sheet, "GOLD")),
                                                             NumberFormat::FormatInteger (FindScreenNumber (sheet, "EXP")))));
     }
