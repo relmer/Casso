@@ -6,6 +6,7 @@
 #include "CassoExplorer/ExplorerInspectorWindow.h"
 #include "CassoExplorer/ICassoExplorerHost.h"
 #include "Core/TextEncoding.h"
+#include "Core/WalkthroughOptOut.h"
 #include "Devices/Disk/Archives/WrappedImageFileIo.h"
 #include "Devices/Disk/Inspector/Blocks/BlockImageFile.h"
 #include "Devices/Disk/Inspector/Repair/RepairCopy.h"
@@ -51,6 +52,11 @@ InspectorWindowSet::InspectorWindowSet (IImageWatcher & watcher, DiskInspectorPr
     if (!m_seams.nowMs)
     {
         m_seams.nowMs = [] () { return GetTickCount64(); };
+    }
+
+    if (!m_seams.areWalkthroughsOff)
+    {
+        m_seams.areWalkthroughsOff = [] () { return WalkthroughOptOut::IsSet(); };
     }
 
     if (!m_seams.makeIntents)
@@ -220,7 +226,7 @@ bool InspectorWindowSet::HasTrackFormat (const std::wstring & path)
 //  A file with a window brings it to the front; any other gets a new window
 //  with the saved state, opened over `anchor` (FR-073, FR-080). The
 //  walkthrough opens the first time either host opens the inspector
-//  (FR-153).
+//  (FR-153), except with WalkthroughOptOut set.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -277,7 +283,7 @@ HRESULT InspectorWindowSet::Open (HINSTANCE hInstance, HWND anchor, const std::w
     //  placed by Windows.
     entry->window->ApplyPrefs (m_prefs, GetCount() == 0);
 
-    if (!m_prefs.isWalkthroughSeen && !isBlock)
+    if (!m_prefs.isWalkthroughSeen && !isBlock && !m_seams.areWalkthroughsOff())
     {
         entry->window->OpenWalkthrough();
         m_prefs.isWalkthroughSeen = true;
