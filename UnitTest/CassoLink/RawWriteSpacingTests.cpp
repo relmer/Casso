@@ -194,6 +194,35 @@ public:
     }
 
 
+    //  A read half a track off center, with a few of its sector starts misread,
+    //  as Hard Hat Mack's track 34.5 has. Its write would overwrite the track.
+    TEST_METHOD (DropOffCenterReads_DropsAReadWithAFewStartsMisread)
+    {
+        constexpr size_t  kSectors = kBytes / kSectorBytes;
+
+
+
+        for (size_t misread : { (size_t) 1, kSectors / 4, kSectors / 2 })
+        {
+            std::vector<RawWriteTrack>  tracks    = { MakeTrack (12, 1), MakeTrack (14, 1), MakeTrack (16, 2) };
+            std::vector<RawWriteSkip>   skipped;
+            bool                        isDropped = misread <= kSectors / 4;
+
+
+
+            for (size_t sector = 0; sector < misread; sector++)
+            {
+                tracks[1].stream.values[sector * kSectorBytes + 2] = 0xF6;
+            }
+
+            RawWriteStream::DropOffCenterReads (tracks, skipped);
+
+            Assert::AreEqual ((size_t) (isDropped ? 2 : 3), tracks.size());
+            Assert::AreEqual ((size_t) (isDropped ? 1 : 0), skipped.size());
+        }
+    }
+
+
     //  A misread copy of the track beside it is written, but destroying that
     //  track with it, or it with that track, isn't a loss of other data.
     TEST_METHOD (Describe_IsEmpty_ForAMisreadCopyOfTheTrackBesideIt)
