@@ -206,6 +206,7 @@
     <BakedMesh Include="Apple35Drive" />
     <BakedMesh Include="Disk3" />
     <BakedMesh Include="Apple3" />
+    <BakedMesh Include="Apple3Switch" />
     <BakedMesh Include="ImageWriterII" />
   </ItemGroup>
   <PropertyGroup>

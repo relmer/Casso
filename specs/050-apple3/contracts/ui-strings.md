@@ -21,7 +21,6 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Machine page, joystick port options | None, Player 1, Player 2 | approved 2026-12-23 |
 | Controllers page, button line label | PB3: (player 2's second button on the Apple ///, beside the existing PB0: to PB2:) | awaiting approval |
 | Machine page, Apple /// Plus checkbox | Text interlace | awaiting approval |
-| Theme page, switch bar checkbox | Show the //c and /// Plus switch bar (was "Show the //c switch bar") | awaiting approval |
 | Monitor list | Apple Monitor /// | approved 2026-11-18 |
 | Desk page | ProFile placement | approved 2026-11-18 |
 | Desk page options | On the computer, To the side, Hidden | approved 2026-11-18 |
@@ -37,12 +36,12 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Drive tips | Built-in drive | approved 2026-11-18 |
 | Desk drive tips | Built-in drive; Disk ///, drive 2 (3, 4) | approved 2026-11-18 |
 | Drive bar titles | Drive 1 - Built-in; Drive 2 - Disk /// (3, 4) | approved 2026-11-18 |
-| Switch bar label, Apple /// Plus | interlace | awaiting approval |
-| Switch bar tip, Apple /// Plus | Text interlace switch. Pressed in selects the interlaced, 384-line picture. (new line) Out is the standard 192-line picture. | awaiting approval |
-| View menu and switch bar menu, Apple /// Plus | Hide s&witch bar, Show s&witch bar | awaiting approval |
+| Tip over the text interlace switch on the desk's Apple /// Plus | Text interlace: on; Text interlace: off | awaiting approval |
 | Startup disk list, SOS driver disk | Apple /// SOS drivers | awaiting approval |
 | Startup disk list, SOS driver disk tip | Drivers for SOS on an Apple ///, including the ProFile driver a 10 MB drive requires. From the Washington Apple Pi library, disk III.SYS.02. | awaiting approval |
-| Keyboard map | Left Alt+Ctrl+F12: Open Apple-Control-Reset; Right Alt+Ctrl+F12: Closed Apple-Control-Reset | awaiting approval |
+| Keyboard map, //e and //c models | Left Alt+Ctrl+F12: (open Apple symbol)-Control-Reset; Right Alt+Ctrl+F12: (closed Apple symbol)-Control-Reset | awaiting approval |
+| Keyboard map, Apple key rows, every machine with them | The symbol alone, with no words after it | asked for by the owner, 2026-12-26 |
+| Keyboard map, Joystick mode on a /// | X / Z: Buttons 0 and 1 (no "either Alt fires too") | awaiting approval |
 | Keyboard map | The F12 row (Reset) is absent on the //e, //c, and //c Plus | no new text |
 | Status bar speed, 1 MHz mode | 2 MHz (1 MHz software requested); at twice the speed, 4 MHz (2 MHz software requested) | approved 2026-12-21 |
 
@@ -56,10 +55,16 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | An image that isn't a 16-sector 5.25-inch disk opened on a /// | The Apple /// can't open %1: it boots only 16-sector 5.25-inch disks. | awaiting approval |
 | The same, on the machine picker's row for the ///, and with "Your Apple ///" for the saved machine | Your Apple /// boots only 16-sector 5.25-inch disks | awaiting approval |
 | `DISK INSERT` and `DISK EJECT` past the machine's drives | This machine has no drive %1. | approved 2026-11-18 |
-| `DISK EJECT` with other text | DISK EJECT takes a drive, such as D1, only. (was "DISK EJECT takes D1 or D2 only.") | awaiting approval |
-| MCP `insert_disk`, `eject_disk` | insert_disk requires a path, and a drive from 1 to 4. eject_disk takes a drive from 1 to 4. | awaiting approval |
+| `DISK EJECT` with other text | DISK EJECT requires a drive only, such as D1. (was "DISK EJECT takes D1 or D2 only.") | awaiting approval |
+| MCP `insert_disk`, `eject_disk` | insert_disk requires a path, and a drive from 1 to 4. eject_disk requires a drive from 1 to 4. | awaiting approval |
 | MCP `insert_disk`, `eject_disk` drive description | 1 by default; only an Apple /// has drives 3 and 4 | awaiting approval |
 | Command line help, machine list | Apple2, Apple2Plus, Apple2e, Apple2eEnhanced, Apple2c, Apple2cPlus, Apple3 or Apple3Plus | awaiting approval |
+| Disk check, SOS disk with no kernel | The disk has a SOS file system but no SOS.KERNEL file. | awaiting approval |
+| Disk check, no interpreter | The disk has SOS but no SOS.INTERP file. | awaiting approval |
+| Disk check, no driver file | The disk has SOS but no SOS.DRIVER file. | awaiting approval |
+| Disk check, damaged startup file | SOS reported that one of its startup files is invalid. | awaiting approval |
+| Disk check, SYSTEM FAILURE screen | SOS stopped with a system failure. | awaiting approval |
+| Disk check, I/O error at startup | SOS reported an I/O error while loading from the disk. | awaiting approval |
 | Error label | Illegal address | approved 2026-11-18 |
 | Error text | A bank applies only to addresses $2000-$9FFF, and this machine has banks 0 through %1. | approved 2026-11-18 |
 | BASIC view | This Business BASIC release is not supported. | approved 2026-11-18 |

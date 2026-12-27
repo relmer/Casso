@@ -2005,6 +2005,7 @@
     <ClCompile Include="Ui\Scene\DeskScene.cpp" />
     <ClCompile Include="Ui\Scene\DeskSceneHitTester.cpp" />
     <ClCompile Include="Ui\Scene\DeskSceneLayout.cpp" />
+    <ClCompile Include="Ui\Scene\DeskCaseSwitch.cpp" />
     <ClCompile Include="Ui\Scene\DeskSceneModel.cpp" />
     <ClCompile Include="Ui\Scene\SceneLighting.cpp" />
     <ClCompile Include="Ui\Scene\SceneOrbit.cpp" />
@@ -3991,6 +3992,7 @@
     <ClInclude Include="Ui\Scene\DeskSceneHitTester.h" />
     <ClInclude Include="Ui\Scene\DeskSceneFaceLabels.h" />
     <ClInclude Include="Ui\Scene\DeskSceneLayout.h" />
+    <ClInclude Include="Ui\Scene\DeskCaseSwitch.h" />
     <ClInclude Include="Ui\Scene\DeskSceneModel.h" />
     <ClInclude Include="Ui\Scene\SceneLighting.h" />
     <ClInclude Include="Ui\Scene\SceneOrbit.h" />

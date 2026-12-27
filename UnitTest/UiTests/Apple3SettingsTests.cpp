@@ -278,7 +278,7 @@ public:
     }
 
 
-    //  The setting is saved in the pref the switch bar uses and applied with
+    //  The setting is saved in the pref the desk's switch uses and applied with
     //  no reset. An Apple /// doesn't write the pref.
     TEST_METHOD (TextInterlace_IsSavedAndAppliedWithNoReset)
     {
@@ -308,9 +308,9 @@ public:
     }
 
 
-    //  A click on the switch bar while the sheet is open is what OK saves,
+    //  A click on the desk's switch while the sheet is open is what OK saves,
     //  unless the checkbox was changed too.
-    TEST_METHOD (TextInterlace_FollowsTheSwitchBar)
+    TEST_METHOD (TextInterlace_FollowsTheDeskSwitch)
     {
         SettingsPanelState  state;
         SettingsPanelState  bar;

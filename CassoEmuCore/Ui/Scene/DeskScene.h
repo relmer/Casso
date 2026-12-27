@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "CrtPostProcess.h"
+#include "Ui/Scene/DeskCaseSwitch.h"
 #include "Ui/Scene/DeskSceneLayout.h"
 #include "Ui/Scene/DeskSceneModel.h"
 
@@ -130,6 +131,14 @@ public:
     int                GetExtraCount   () const { return (int) m_extras.size(); }
     const DeskDrive  & GetExtraDrive   (int index) const { return m_extras[(size_t) index].drive; }
     void               SetExtraVisuals (int index, bool lampOn, bool hasDisk, const std::wstring & label);
+
+    // The text interlace switch on an Apple /// Plus's case, drawn with the
+    // machine: whether the machine has it, and its position.
+    // TryGetCaseSwitch returns its hit box and the machine's place on the
+    // desk, and is false when it isn't drawn.
+    HRESULT  LoadCaseSwitch   (std::span<const uint8_t> mesh);
+    void     SetCaseSwitch    (bool isShown, bool isOn);
+    bool     TryGetCaseSwitch (int & outExtra, float outMin[3], float outMax[3]) const;
 
     bool  IsRecorderLoaded   () const { return m_hasRecorder; }
     void  SetRecorderShown   (bool shown);
@@ -650,10 +659,13 @@ private:
     static constexpr int  kModelKinds = (int) DeskDriveModel::Count;
 
     std::vector<ExtraDrive>                  m_extras;
-    DeskDriveSpot                            m_driveSpot     = DeskDriveSpot::UnderMonitor;
-    int                                      m_driveLevel[2] = {};
+    DeskDriveSpot                            m_driveSpot         = DeskDriveSpot::UnderMonitor;
+    int                                      m_driveLevel[2]     = {};
     std::array<DeskSceneModel, kModelKinds>  m_extraModels;
-    std::array<bool, kModelKinds>            m_hasExtraModel = {};
+    std::array<bool, kModelKinds>            m_hasExtraModel     = {};
+    DeskCaseSwitch                           m_caseSwitch;
+    bool                                     m_isCaseSwitchShown = false;
+    bool                                     m_isCaseSwitchOn    = false;
 
     DeskSceneComposition    m_comp;
     bool                    m_modelsLoaded  = false;
@@ -740,6 +752,7 @@ private:
     std::array<std::array<Dxui3DRenderer::StaticMesh, 2>, kModelKinds>  m_extraDoorMesh;
     std::array<std::array<Dxui3DRenderer::StaticMesh, 2>, kModelKinds>  m_extraLampMesh;
     std::array<Dxui3DRenderer::StaticMesh, kMaxDeskExtras>              m_extraLabelMesh;
+    std::array<Dxui3DRenderer::StaticMesh, 2>                           m_caseSwitchMesh;   // [on]
 
     Dxui3DRenderer::StaticMesh            m_padlockMesh;
 

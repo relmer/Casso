@@ -282,9 +282,9 @@ private:
 
     void           OfferCardFirmware ();
 
-    // Updates the Text interlace checkbox after a click on the switch bar
-    // while the sheet is open.
-    void           FollowSwitchBar ();
+    // Updates the Text interlace checkbox after a click on the switch on
+    // the desk's machine while the sheet is open.
+    void           FollowInterlaceSwitch ();
 
     void           UpdateSerialTabVisibility ();
     bool           IsSerialFirmwareMissing   () const;

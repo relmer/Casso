@@ -1942,6 +1942,15 @@ HRESULT DeskScene::DrawExtras (const DeskSceneComposition & comp, const D3D11_VI
             CHRA (hr);
         }
 
+        if (extra.drive.model == DeskDriveModel::Apple3Body && m_isCaseSwitchShown && m_caseSwitch.IsLoaded())
+        {
+            const std::vector<Dxui3DRenderer::Vertex>  & verts = m_caseSwitch.GetVerts (m_isCaseSwitchOn);
+
+            hr = m_renderer.DrawStatic (m_caseSwitchMesh[m_isCaseSwitchOn ? 1 : 0], verts.data(), verts.size(),
+                                        m_geometryRev, mvp, false, viewport, true);
+            CHRA (hr);
+        }
+
         // The main pair's drive number sticker, on a second card's pair.
         if (IsDiskIiPairDrive (i) && !m_driveLabelVerts[number].empty())
         {
@@ -2059,6 +2068,83 @@ void DeskScene::SetDrivePlan (const std::vector<DeskDrivePlacement> & plan)
     }
 
     TouchGeometry();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeskScene::LoadCaseSwitch
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DeskScene::LoadCaseSwitch (std::span<const uint8_t> mesh)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    hr = m_caseSwitch.Load (mesh);
+    CHRA (hr);
+
+    TouchGeometry();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeskScene::SetCaseSwitch
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DeskScene::SetCaseSwitch (bool isShown, bool isOn)
+{
+    if (isShown != m_isCaseSwitchShown || isOn != m_isCaseSwitchOn)
+    {
+        m_isCaseSwitchShown = isShown;
+        m_isCaseSwitchOn    = isOn;
+        InvalidatePlate();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeskScene::TryGetCaseSwitch
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DeskScene::TryGetCaseSwitch (int & outExtra, float outMin[3], float outMax[3]) const
+{
+    outExtra = -1;
+
+    for (int i = 0; i < m_comp.extraCount && i < (int) m_extras.size() && outExtra < 0; i++)
+    {
+        if (m_extras[(size_t) i].drive.model == DeskDriveModel::Apple3Body && m_comp.IsExtraShown (i))
+        {
+            outExtra = i;
+        }
+    }
+
+    if (outExtra < 0 || !m_isCaseSwitchShown || !m_caseSwitch.IsLoaded())
+    {
+        return false;
+    }
+
+    m_caseSwitch.GetHitBox (outMin, outMax);
+
+    return true;
 }
 
 

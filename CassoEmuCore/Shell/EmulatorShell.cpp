@@ -94,7 +94,6 @@
 #include "Ui/ThemeManager.h"
 #include "Machines/MachineDefinition.h"
 #include "Shell/MachineGamePortSink.h"
-#include "Shell/TextInterlaceSwitch.h"
 #include "Seams/Win32ControllerBackend.h"
 #include "Devices/BlockDevice/BlockDeviceAttachments.h"
 #include "Seams/Win32DiskFileIo.h"
@@ -1691,24 +1690,6 @@ void EmulatorShell::RefreshMachineChromeFacts()
 
     isTaken = MachineChromeFacts::TryCapture (m_machine, m_disks->GetExternalDriveConnectedFlag(), m_chromeFacts);
     (void) isTaken;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  EmulatorShell::MachineHasApple2cSwitches
-//
-//  Whether the case switches are the //c's, not the Apple /// Plus's text
-//  interlace switch.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool EmulatorShell::MachineHasApple2cSwitches() const
-{
-    return m_chromeFacts.hasCaseSwitches && !m_chromeFacts.hasInterlaceSwitch;
 }
 
 

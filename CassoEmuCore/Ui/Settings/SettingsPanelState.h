@@ -133,8 +133,8 @@ struct SettingsUiPrefs
     // Saved as the machine document's top-level "accelerator".
     bool                      accelerator      = true;
 
-    // Apple /// Plus only: the text interlace switch, the pref the switch bar
-    // sets. Empty on every other machine.
+    // Apple /// Plus only: the text interlace switch, the pref the switch
+    // on the desk's machine sets. Empty on every other machine.
     std::optional<bool>       textInterlace;
     // Drive-audio component gains (0..1). Defaults mirror the
     // DriveAudioMixer / Disk2AudioSource sound-mix defaults.
@@ -407,7 +407,7 @@ public:
     bool       IsAcceleratorAvailable   () const { return m_machineName == "Apple2cPlus"; }
 
     // The Apple /// Plus's text interlace switch. A change takes effect on OK,
-    // with no reset. FollowTextInterlace takes a position the switch bar set,
+    // with no reset. FollowTextInterlace takes a position the desk's switch set,
     // unless the checkbox was changed, and returns whether the value is new.
     void       SetTextInterlace         (bool isOn) { m_current.prefs.textInterlace = isOn; }
     bool       IsTextInterlaceAvailable () const { return m_current.prefs.textInterlace.has_value(); }

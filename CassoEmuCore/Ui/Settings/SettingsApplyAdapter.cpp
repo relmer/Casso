@@ -318,7 +318,7 @@ void SettingsApplyAdapter::ApplyMouseConnected (bool connected)
 //
 //  SettingsApplyAdapter::ApplyTextInterlace
 //
-//  Sets the switch on the UI thread, as a click on the switch bar does, with
+//  Sets the switch on the UI thread, as a click on the desk's switch does, with
 //  the machine locked against a rebuild. A rebuild restores the switch from the
 //  saved pref.
 //

@@ -15,8 +15,8 @@ class MachineHost;
 //  TextInterlaceSwitch
 //
 //  The Apple /// Plus's text interlace switch: its position in the running
-//  machine's video, and the machine pref it is saved in. The switch bar and
-//  the Machine tab in Settings both use it. On any other machine there is no
+//  machine's video, and the machine pref it is saved in. The switch on the
+//  desk's machine and the Machine tab in Settings both use it. On any other machine there is no
 //  switch, so a read is off and a change does nothing.
 //
 ////////////////////////////////////////////////////////////////////////////////

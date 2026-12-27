@@ -72,6 +72,7 @@ IDR_MODEL_APPLE35_MESH             RCDATA "Apple35Drive.dmesh"
 IDR_MODEL_SIDER_MESH               RCDATA "Sider.dmesh"
 IDR_MODEL_DISK3_MESH               RCDATA "Disk3.dmesh"
 IDR_MODEL_APPLE3_MESH              RCDATA "Apple3.dmesh"
+IDR_MODEL_APPLE3_SWITCH_MESH       RCDATA "Apple3Switch.dmesh"
 
 // Embedded ImageWriter II mechanical sound set (extracted to the asset base by
 // EnsureImageWriterSounds; decoded by PrinterAudioSource). CC BY 4.0 -- see

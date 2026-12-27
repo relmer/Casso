@@ -582,7 +582,7 @@ HRESULT SettingsSheet::OpenModeless (
             m_controllersState.Load (snapshot.devices,
                                      service->GetModelSettings(),
                                      service->GetCalibrations(),
-                                     !m_emuShell->MachineHasApple2cSwitches(),
+                                     !m_emuShell->MachineHasCaseSwitches(),
                                      snapshot.activeProfiles,
                                      snapshot.slots[0].holder);
 
@@ -1153,7 +1153,7 @@ void SettingsSheet::OnDialogTick()
     UpdateTickInterval();
     ShowPendingNotice();
     OfferCardFirmware();
-    FollowSwitchBar();
+    FollowInterlaceSwitch();
 
     // The Machine tab's tree, a machine switch and Cancel all change the
     // staged card behind the Network page, and the connectors the printer
@@ -1757,11 +1757,11 @@ void SettingsSheet::ShowPendingNotice()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  SettingsSheet::FollowSwitchBar
+//  SettingsSheet::FollowInterlaceSwitch
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SettingsSheet::FollowSwitchBar()
+void SettingsSheet::FollowInterlaceSwitch()
 {
     std::shared_lock<std::shared_mutex>  lifetime;
 

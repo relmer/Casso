@@ -1563,7 +1563,7 @@ void SettingsPanelState::RefreshMergedJson (const JsonValue & mergedJson)
             m_current.prefs.tapeRecorderConnected  = fresh.tapeRecorderConnected;
             m_original.prefs.tapeRecorderConnected = fresh.tapeRecorderConnected;
 
-            // The switch bar saves the interlace switch as it is clicked.
+            // The desk's interlace switch is saved as it is clicked.
             FollowTextInterlace (fresh.textInterlace.value_or (false));
         }
     }

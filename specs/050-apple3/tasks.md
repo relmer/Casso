@@ -288,7 +288,7 @@ Phases 3 to 11; can start after T001.
 - [x] T118 [P] [US13] Write Plus tests (256K only; every Plus key's code; interlace decoding) in `UnitTest/Apple3Tests/Apple3PlusTests.cpp`. The Plus keyboard has the Apple ///'s keys and codes (Plus Owner's Guide, chapter 2 and appendix D), so the `Apple3KeyboardTests` cover it, and `Apple3PlusTests` checks the layout and a keypad key on the Plus. The interlace tests check the switch off at power-on, the 384-line picture, and a second field with the first's dots
 - [x] T119 [US13] Implement `Apple3Plus` in `CassoEmuCore/Machines/Apple3/Apple3Plus.h`, register it, and add `Resources/Machines/Apple3Plus/Apple3Plus.json`
 - [x] T120 [P] [US13] Add the `Apple3Plus` keyboard layout and its PC key mappings in `CassoEmuCore/Machines/Apple3/Apple3Keyboard.cpp`. The Plus keyboard has the Apple ///'s keys and codes (Plus Owner's Guide, chapter 2 and appendix D), so the Plus uses the `apple3-layout` id and the Apple ///'s table and PC key mappings (T033, T085); `Apple3PlusTests` checks the layout and a keypad key on the Plus
-- [x] T121 [US13] Implement text interlace (560 by 384) in `CassoEmuCore/Machines/Apple3/Apple3Video.cpp`, turned on by a case switch on the Plus through the existing case switch mechanism (`IMachine::HasCaseSwitches`) and its setting. Done, from the Plus Owner's Guide's description of the effect (a second field of the same dots, a 560 by 384 display): `Apple3Video::SetInterlace` and a 384-line picture whose second field repeats the first, the CRT pass drawing 384 scanlines for it, an Interlace row in the video panel, and the switch position restored from the machine's `textInterlace` pref. The Plus has the switch on the switch bar and a Text interlace checkbox on the Machine tab, both on that pref. Open: approval of the new strings, and the garbled graphics the guide reports in programs that use both grids, since no document here covers the circuit
+- [x] T121 [US13] Implement text interlace (560 by 384) in `CassoEmuCore/Machines/Apple3/Apple3Video.cpp`, turned on by a case switch on the Plus and its setting. The owner chose a switch on the model over the switch bar on 2026-12-26. Done, from the Plus Owner's Guide's description of the effect (a second field of the same dots, a 560 by 384 display): `Apple3Video::SetInterlace` and a 384-line picture whose second field repeats the first, the CRT pass drawing 384 scanlines for it, an Interlace row in the video panel, and the switch position restored from the machine's `textInterlace` pref. The Plus has a working switch on the left side of the desk's 3D model (`DeskCaseSwitch`) and a Text interlace checkbox on the Machine tab, both on that pref. Open: approval of the new strings, and the garbled graphics the guide reports in programs that use both grids, since no document here covers the circuit
 - [ ] T122 [US13] Use the Plus badge variant of the body model for the Plus (FR-073) and add a Plus boot to `ScenarioTests/Apple3SosTests.cpp`. The boot is done (`Plus_BootsBusinessBasic`). Open: the badge, which waits for T107. `scripts/modelgen/cad_apple3.py` builds one body, with "///" on the model plate, and has no variant switch. To add the Plus badge: give the script a machine argument, build a model plate with the Plus's mark from a photograph of a Plus, generate a second mesh such as `Resources/Models/Apple3Plus/Apple3Plus.mesh`, and point the Plus's desk entry at it
 
 ---
@@ -398,7 +398,8 @@ says otherwise.
 050 on 2026-12-24 and restarted it on 2026-12-26 for this merge.
 
 - The branch tip merges `Debugger` at `6f53adca7`.
-- Finished on 2026-12-26: the text interlace switch and setting (T121), the
+- Finished on 2026-12-26: the text interlace switch and setting (T121), SOS
+  disks in the disk check, the Apple keys' symbols in the UI's text, the
   Controllers page and the paddles on the ///, the SOS driver disk as a stock
   disk, one key per command in the debugger's menus, the feature audit (T058),
   and the MAME comparison (T052, T053). `Debugger` needs the one-key change,
@@ -406,8 +407,9 @@ says otherwise.
 - The strings marked "awaiting approval" in `contracts/ui-strings.md` and a
   CHANGELOG entry for the key changes await the owner.
 - A look on screen: T054, T149, the interlace switch, and the keyboard map.
-- `validation/feature-audit.md` lists what the audit left open. The largest is
-  the disk check, which doesn't boot SOS disks.
+- `validation/feature-audit.md` lists what the audit left open.
+- The System Demo stock disk stops with `SYSTEM FAILURE = $06` on Casso and on
+  MAME. A good image of it is wanted.
 - Code that comes from `Debugger` can assume two drives per slot. 050 has
   four (`DiskBayTable::kDriveCount`), and a Disk II controller has two
   (`Disk2Controller::kDriveCount`). Check new loops over drives in each merge.

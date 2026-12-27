@@ -270,6 +270,10 @@ public:
     int             GetExtraAt    (int xPx, int yPx, float & outDistance) const;
     int             GetExtraUnder (const SceneHitResult & hit, int xPx, int yPx) const;
 
+    // Whether a client point is on the Apple /// Plus's text interlace switch,
+    // on the desk, and the switch's rect on screen.
+    bool            IsOverCaseSwitch (int xPx, int yPx, RECT * outRectPx = nullptr) const;
+
     // Whether a client point lies on the front face of a desk drive (or an
     // extra drive), with that face turned toward the camera.
     bool            IsOverDriveFront (const DeskSceneComposition & comp, bool isExtra, int index, int xPx, int yPx) const;

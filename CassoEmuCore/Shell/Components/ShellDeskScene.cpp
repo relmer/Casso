@@ -10,6 +10,7 @@
 #include "Devices/Floppy35/LironCard.h"
 #include "Shell/Components/ShellDeskScene.h"
 #include "Shell/Layout/DriveLabel.h"
+#include "Shell/TextInterlaceSwitch.h"
 #include "Shell/Components/ShellDrivePickers.h"
 #include "Shell/EmulatorShell.h"
 #include "Devices/Disk/DriveStatus.h"
@@ -668,6 +669,50 @@ int ShellDeskScene::GetExtraUnder (const SceneHitResult & hit, int xPx, int yPx)
     }
 
     return extra;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDeskScene::IsOverCaseSwitch
+//
+//  The switch is outside the machine's box, so a ray that enters the machine
+//  or another drive first has passed something in front of the switch.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellDeskScene::IsOverCaseSwitch (int xPx, int yPx, RECT * outRectPx) const
+{
+    const DeskSceneComposition  & comp      = m_deskScene.Composition();
+    float                         boxMin[3] = {};
+    float                         boxMax[3] = {};
+    float                         switchT   = FLT_MAX;
+    float                         extraT    = FLT_MAX;
+    int                           machine   = -1;
+    bool                          isOver    = false;
+
+
+
+    isOver = m_shell.DeskSceneActive() && !m_shell.m_renderer->GetD3D().IsFullscreen() &&
+             m_deskScene.TryGetCaseSwitch (machine, boxMin, boxMax) &&
+             DeskSceneHitTester::TryGetRayEntry (comp, comp.extraWorld[machine], boxMin, boxMax, (float) xPx, (float) yPx, switchT) &&
+             DeskSceneHit (xPx, yPx).target == SceneHitResult::Target::None;
+
+    if (isOver)
+    {
+        (void) GetExtraAt (xPx, yPx, extraT);
+        isOver = switchT < extraT;
+    }
+
+    if (isOver && outRectPx != nullptr)
+    {
+        DeskSceneLayout::ProjectModelBox (comp.extraWorld[machine], boxMin, boxMax, comp.viewProj, comp.viewportPx, *outRectPx);
+    }
+
+    return isOver;
 }
 
 
@@ -4193,6 +4238,19 @@ bool ShellDeskScene::OnLButtonUp (int x, int y)
 
 
 
+    // The /// Plus's interlace switch is on the machine's case, which is
+    // otherwise its built-in drive.
+    if (!inStrip && IsOverCaseSwitch (x, y))
+    {
+        TextInterlaceSwitch::Toggle (m_shell.m_machine, [this] (const char * key, bool isOn)
+        {
+            m_shell.m_settings->PersistSwitchState (key, isOn);
+        });
+
+        m_shell.m_renderer->GetD3D().MarkRedrawNeeded();
+        return true;
+    }
+
     // A 3.5-inch drive or hard disk in front of the Disk II takes the click,
     // below.
     if (extra >= 0)
@@ -4599,6 +4657,11 @@ void ShellDeskScene::GetDriveTooltip (int x, int y, std::wstring & outTip, RECT 
                             std::filesystem::path (m_shell.GetShownDriveStatus().GetBay (6, i).path).filename().wstring(),
                             states[i].writeProtect);
         }
+    }
+
+    if (outTip.empty() && IsOverCaseSwitch (x, y, &outAnchor))
+    {
+        outTip = TextInterlaceSwitch::IsOn (m_shell.m_machine) ? L"Text interlace: on" : L"Text interlace: off";
     }
 }
 
@@ -5065,6 +5128,8 @@ void ShellDeskScene::SyncDeviceVisuals (bool badgeMoved)
                 m_deskScene.SetExtraVisuals (i, IsDriveBusy (drive, now, window), HasDiskIn (drive), label);
             }
         }
+
+        m_deskScene.SetCaseSwitch (m_shell.GetChromeFacts().hasInterlaceSwitch, TextInterlaceSwitch::IsOn (m_shell.m_machine));
 
         // The volume wheel is turned to the tape volume, however it was last
         // set: dragged, or from the Settings slider.
@@ -5584,6 +5649,15 @@ void ShellDeskScene::PlanDrives()
         if (meshId != 0 && placed.spot != DeskDriveSpot::DriveBar)
         {
             HRESULT  hr = m_deskScene.LoadExtraModel (placed.drive.model, PrinterPanel::LoadBinaryResource (meshId));
+
+
+
+            IGNORE_RETURN_VALUE (hr, S_OK);
+        }
+
+        if (placed.drive.model == DeskDriveModel::Apple3Body)
+        {
+            HRESULT  hr = m_deskScene.LoadCaseSwitch (PrinterPanel::LoadBinaryResource (IDR_MODEL_APPLE3_SWITCH_MESH));
 
 
 

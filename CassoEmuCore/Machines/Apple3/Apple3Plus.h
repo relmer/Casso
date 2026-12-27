@@ -24,6 +24,5 @@ class Apple3Plus : public Apple3
 public:
     std::string               GetId                  () const override { return ("Apple3Plus"); }
     std::vector<std::string>  GetMemoryOptions       () const override { return { "256K" }; }
-    bool                      HasCaseSwitches        () const override { return true; }
     bool                      HasTextInterlaceSwitch () const override { return true; }
 };

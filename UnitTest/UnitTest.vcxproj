@@ -1640,6 +1640,7 @@
     <BakedMesh Include="UniDisk35" />
     <BakedMesh Include="Apple35Drive" />
     <BakedMesh Include="ImageWriterII" />
+    <BakedMesh Include="Apple3Switch" />
   </ItemGroup>
   <PropertyGroup>
     <BakedMeshResFile>DeskModels.res</BakedMeshResFile>

@@ -544,6 +544,15 @@ public:
 
     static float    GetFaceLabelAlpha     (float facing);
 
+    // A model box's bounds on screen. Leaves `outPx` untouched when a corner
+    // doesn't project.
+    static void     ProjectModelBox (const float    world[16],
+                                     const float    boxMin[3],
+                                     const float    boxMax[3],
+                                     const float    viewProj[16],
+                                     const RECT   & viewportPx,
+                                     RECT         & outPx);
+
 private:
     static void     SolveStandoff (const float             sceneMin[3],
                                    const float             sceneMax[3],
@@ -594,13 +603,6 @@ private:
                                      float                    sceneMax[3],
                                      DeskSceneComposition   & out,
                                      bool                     hardDisksOnly = false);
-
-    static void     ProjectModelBox (const float    world[16],
-                                     const float    boxMin[3],
-                                     const float    boxMax[3],
-                                     const float    viewProj[16],
-                                     const RECT   & viewportPx,
-                                     RECT         & outPx);
 
     // One full composition solve at a specific drive drop; Compute wraps it
     // with the gap-reserving correction. A `slideProgress` of 0 or more
