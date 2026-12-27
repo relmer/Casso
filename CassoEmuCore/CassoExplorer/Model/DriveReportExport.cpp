@@ -1,6 +1,8 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Model/DriveReportExport.h"
+
+#include "CassoExplorer/Model/DriveTestTreeModel.h"
 #include "CassoLink/Diagnostics/DiagnosticStore.h"
 #include "CassoLink/Diagnostics/HealthReport.h"
 #include "Core/TextEncoding.h"
@@ -95,7 +97,7 @@ DriveReportOutcome DriveReportExport::Export (
 
         unreadable           = 0;
         spec.defaultFileName = spec.defaultFileName.substr (0, spec.defaultFileName.size() - std::wstring (L" health report.html").size())
-                               + L" " + TextEncoding::Utf8ToWide (runs.front().timestamp.substr (0, kDateChars)) + L" health report.html";
+                               + L" " + TextEncoding::Utf8ToWide (DriveTestTreeModel::GetLocalTimestamp (runs.front().timestamp).substr (0, kDateChars)) + L" health report.html";
     }
 
     spec.title            = L"Export report";

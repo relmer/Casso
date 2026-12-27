@@ -4,6 +4,7 @@
 #include "CassoExplorer/Model/DriveRunBuilder.h"
 #include "CassoLink/Diagnostics/ReadTestData.h"
 #include "CassoLink/Diagnostics/CrossCheck.h"
+#include "CassoExplorer/Model/DriveTestTreeModel.h"
 #include "CassoLink/Diagnostics/HealthReport.h"
 #include "CassoLink/Diagnostics/SurfaceTest.h"
 #include "CassoLink/Diagnostics/TrackCaptureTest.h"
@@ -60,6 +61,18 @@ public:
         catalog.drives.push_back (drive);
 
         return catalog;
+    }
+
+
+
+    //  A UTC time as the report has it, in this computer's time zone.
+    static std::string  GetLocalText (const std::string & timestamp)
+    {
+        std::string  local = DriveTestTreeModel::GetLocalTimestamp (timestamp);
+
+
+
+        return local.substr (0, 10) + " " + local.substr (11, 5);
     }
 
 
@@ -332,7 +345,7 @@ public:
 
 
 
-        AssertHas (html, "Report made 2026-12-14 09:30 UTC by Casso Explorer 9.8.7.");
+        AssertHas (html, "Report made " + GetLocalText ("2026-12-14T09:30:15Z") + " by Casso Explorer 9.8.7.");
     }
 
 
@@ -344,7 +357,7 @@ public:
 
 
         AssertHas (html, "<h2>Drive speed</h2>");
-        AssertHas (html, "2026-12-13 10:20 UTC, Speed test");
+        AssertHas (html, GetLocalText ("2026-12-13T10:20:30Z") + ", Speed test");
         AssertHas (html, "<tr><th>Average speed</th><td>300.0 RPM</td></tr>");
         AssertHas (html, "<tr><th>Lowest speed</th><td>299.0 RPM</td></tr>");
         AssertHas (html, "<tr><th>Highest speed</th><td>301.0 RPM</td></tr>");
@@ -527,11 +540,11 @@ public:
 
 
 
-        AssertHas (html, "2026-12-10 10:00 UTC, Speed test");
+        AssertHas (html, GetLocalText ("2026-12-10T10:00:00Z") + ", Speed test");
         AssertHas (html, "<tr><th>Average speed</th><td>280.0 RPM</td></tr>");
         AssertHas (html, "<span class=\"badge bad\">Bad</span>");
         AssertHasNot (html, "<tr><th>Average speed</th><td>300.0 RPM</td></tr>");
-        AssertHas (html, "<tr><td>2026-12-01 10:00 UTC</td><td>Speed test</td><td>Complete</td></tr>");
+        AssertHas (html, "<tr><td>" + GetLocalText ("2026-12-01T10:00:00Z") + "</td><td>Speed test</td><td>Complete</td></tr>");
     }
 
 
@@ -543,10 +556,10 @@ public:
 
 
 
-        AssertHas (html, "2026-12-01 10:00 UTC, Speed test");
+        AssertHas (html, GetLocalText ("2026-12-01T10:00:00Z") + ", Speed test");
         AssertHas (html, "<tr><th>Average speed</th><td>300.0 RPM</td></tr>");
         AssertHasNot (html, "250.0 RPM");
-        AssertHas (html, "<tr><td>2026-12-10 10:00 UTC</td><td>Speed test</td><td>Canceled</td></tr>");
+        AssertHas (html, "<tr><td>" + GetLocalText ("2026-12-10T10:00:00Z") + "</td><td>Speed test</td><td>Canceled</td></tr>");
         AssertHas (html, "<th>Overall health</th><td><span class=\"badge good\">Good</span></td>");
     }
 
@@ -582,8 +595,8 @@ public:
     {
         std::vector<DiagnosticRun>  runs;
         std::string                 html;
-        std::string                 oldest  = "2026-11-06 10:00 UTC";
-        std::string                 newest  = "2026-11-25 10:00 UTC";
+        std::string                 oldest  = GetLocalText ("2026-11-06T10:00:00Z");
+        std::string                 newest  = GetLocalText ("2026-11-25T10:00:00Z");
 
 
 
@@ -597,7 +610,7 @@ public:
         Assert::AreEqual<size_t> (20, Count (html, "<td>Speed test</td><td>Canceled</td>"));
         Assert::IsTrue (html.find (newest) < html.find (oldest), L"Newest first");
         AssertHas (html, oldest);
-        AssertHasNot (html, "2026-11-05 10:00 UTC");
+        AssertHasNot (html, GetLocalText ("2026-11-05T10:00:00Z"));
     }
 
 

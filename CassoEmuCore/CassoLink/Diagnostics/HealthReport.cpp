@@ -1521,7 +1521,7 @@ std::string HealthReport::MakeBadge (DriveHealth health)
 
 std::string HealthReport::MakeDateText (const std::string & timestamp)
 {
-    return EscapeHtml (Utf8Of (DriveTestTreeModel::FormatTimestamp (timestamp))) + " UTC";
+    return EscapeHtml (Utf8Of (DriveTestTreeModel::FormatTimestamp (DriveTestTreeModel::GetLocalTimestamp (timestamp))));
 }
 
 
