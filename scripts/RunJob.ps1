@@ -6,8 +6,9 @@
 .DESCRIPTION
     Large jobs go to the build machine. Small ones, a debug build or a
     filtered test run, stay here unless this machine is busy or short of
-    memory. A job that fails here because the compiler or linker ran out of
-    memory runs again on the build machine. Any other failure is the result.
+    memory. A job that fails here because the compiler, the linker, or a test
+    ran out of memory runs again on the build machine. Any other failure is the
+    result.
 
     A job that is in line on the build machine for a minute moves here as soon
     as this machine is idle, one job at a time. It runs on the snapshot that was
@@ -80,8 +81,8 @@ $kIdleCpuLoad      = 50
 $kJobsAllowedHere  = @('debug', 'release', 'analysis', 'unit', 'asan')
 $kNoResult = 125
 
-#  The compiler's and linker's out-of-memory errors.
-$kMemoryErrors = 'fatal error C1002|fatal error C1060|error C1076|error C3859|fatal error LNK1102|LINK : .*out of memory|compiler is out of heap|paging file is too small'
+#  The compiler's and linker's out-of-memory errors, and the tests'.
+$kMemoryErrors = 'fatal error C1002|fatal error C1060|error C1076|error C3859|fatal error LNK1102|LINK : .*out of memory|compiler is out of heap|paging file is too small|^OUT OF MEMORY:'
 
 $repoRoot  = Split-Path $PSScriptRoot -Parent
 $buildHost = $env:CASSO_BUILD_HOST ? $env:CASSO_BUILD_HOST : (& git -C $repoRoot config --get casso.buildHost)

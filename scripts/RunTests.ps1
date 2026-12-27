@@ -261,6 +261,7 @@ if (-not (Test-Path $toolsScript)) {
 
 . $toolsScript
 . (Join-Path $PSScriptRoot 'TestTimeLimit.ps1')
+. (Join-Path $PSScriptRoot 'TestMemoryFailures.ps1')
 
 $vstestPath = Get-VS2026VSTestPath
 if (-not $vstestPath) {
@@ -600,6 +601,8 @@ if ($runSerial -and $vstestOutput) {
         Write-Host 'Failed tests:' -ForegroundColor Red
         $failedNames | ForEach-Object { Write-Host "  $_" -ForegroundColor Red }
     }
+
+    Write-TestMemoryFailures (Get-TestMemoryFailures $vstestOutput)
 }
 
 #  The time limits are for a plain Debug build. The other builds run at

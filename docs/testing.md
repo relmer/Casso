@@ -202,9 +202,10 @@ and programs that run from it don't matter. Every worktree shares that folder. I
 build output stays for the next job, and the folder can be deleted when no job is
 using it.
 
-Only an out-of-memory error from the compiler or linker causes a second run. Any
-other failure is the job's result. `-Where Here` or `-Where Remote` overrides the
-table.
+Only an out-of-memory error from the compiler, the linker, or a test causes a
+second run. For a test, the output has the line `OUT OF MEMORY:` and the tests it
+happened in. Any other failure is the job's result. `-Where Here` or
+`-Where Remote` overrides the table.
 
 **A program built on the build machine is not copied back.** For one to run on this
 machine, use `Build.ps1`.

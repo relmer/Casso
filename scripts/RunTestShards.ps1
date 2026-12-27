@@ -97,6 +97,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+. (Join-Path $PSScriptRoot 'TestMemoryFailures.ps1')
+
 if ($Part -gt $Parts) {
     throw "-Part $Part is more than -Parts $Parts."
 }
@@ -393,6 +395,7 @@ $totalRun    = 0
 $totalPass   = 0
 $totalSkip   = 0
 $failedNames = @()
+$memoryNames = @()
 
 foreach ($p in $processes) {
     $p.Process.WaitForExit()
@@ -415,6 +418,7 @@ foreach ($p in $processes) {
 
     #  Failed tests are listed again after the totals.
     $failedNames += $log | Select-String '^\s*Failed\s+(\S+)' | ForEach-Object { $_.Matches[0].Groups[1].Value }
+    $memoryNames += Get-TestMemoryFailures $log
 
     $status  = 'OK'
     $asanHit = $log | Select-String -SimpleMatch 'ERROR: AddressSanitizer' -Quiet
@@ -476,6 +480,8 @@ if ($failedNames.Count -gt 0) {
     Write-Host 'Failed tests:' -ForegroundColor Red
     $failedNames | Sort-Object -Unique | ForEach-Object { Write-Host "  $_" -ForegroundColor Red }
 }
+
+Write-TestMemoryFailures $memoryNames
 
 Remove-Item -Recurse -Force $workDir -ErrorAction SilentlyContinue
 
