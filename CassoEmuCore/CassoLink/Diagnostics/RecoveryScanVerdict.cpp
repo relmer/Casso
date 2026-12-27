@@ -49,6 +49,8 @@ HRESULT RecoveryScanData::Decode (const DiagnosticReport & report, RecoveryScanD
     hr = DiskRecoveryScan::DecodeClasses (report.results, outData.classes);
     CHR (hr);
 
+    DiskRecoveryScan::DecodeAngles (report.results, outData.pitch, outData.angles);
+
     outData.status = report.status;
 
 Error:

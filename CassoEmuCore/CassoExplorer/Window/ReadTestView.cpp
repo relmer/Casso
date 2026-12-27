@@ -404,9 +404,11 @@ void ReadTestView::CreateScanPicture (DxuiScrollPanel & panel, const RecoverySca
 
 
 
-    picture->SetPalette (&ReadTestView::GetPalette);
-    picture->SetCells   (MakeScanCells (data, nullptr));
-    picture->SetText    ([data] (int track, int sector) { return RecoveryScanVerdict::GetSectorText (data, track, sector); });
+    picture->SetPalette    (&ReadTestView::GetPalette);
+    picture->SetTurns      (TrackAngles::GetTurns (data.angles, data.pitch));
+    picture->SetSectorTurn (data.pitch.GetTurn());
+    picture->SetCells      (MakeScanCells (data, nullptr));
+    picture->SetText       ([data] (int track, int sector) { return RecoveryScanVerdict::GetSectorText (data, track, sector); });
     picture->GetTips().SetHost (m_host.GetPopupHost(), &panel);
 
     legend->SetPalette (&ReadTestView::GetPalette);
@@ -492,9 +494,11 @@ void ReadTestView::UpdateScan (const RecoveryScanData & data, const RecoveryProg
     m_detail->SetText  (RecoveryScanVerdict::GetCountText  (data));
     m_next->SetText    (RecoveryScanVerdict::GetErrorsText (data));
 
-    m_pictures[0]->SetCells (MakeScanCells (data, &progress));
-    m_pictures[0]->SetHead  (progress.phase == RecoveryPhase::Finished ? DiskPicture::kNoTrack : progress.track);
-    m_pictures[0]->SetText  ([data] (int track, int sector) { return RecoveryScanVerdict::GetSectorText (data, track, sector); });
+    m_pictures[0]->SetTurns      (TrackAngles::GetTurns (data.angles, data.pitch));
+    m_pictures[0]->SetSectorTurn (data.pitch.GetTurn());
+    m_pictures[0]->SetCells      (MakeScanCells (data, &progress));
+    m_pictures[0]->SetHead       (progress.phase == RecoveryPhase::Finished ? DiskPicture::kNoTrack : progress.track);
+    m_pictures[0]->SetText       ([data] (int track, int sector) { return RecoveryScanVerdict::GetSectorText (data, track, sector); });
 }
 
 

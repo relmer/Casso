@@ -211,6 +211,20 @@ void DiskRecoveryScan::AddTrack (Context & context, const DiskSectorReader::Trac
         m_evidence[GetIndex (read.track, page.sector)].AddRead (page.data);
     }
 
+    {
+        std::lock_guard<std::mutex>  lock (m_lock);
+
+        if (read.pitch.IsTimed() && !m_pitch.IsTimed())
+        {
+            m_pitch = read.pitch;
+        }
+
+        if (read.angle.IsTimed() && !m_angles[(size_t) read.track].IsTimed())
+        {
+            m_angles[(size_t) read.track] = read.angle;
+        }
+    }
+
     if (context.phase != RecoveryPhase::Confirming)
     {
         std::lock_guard<std::mutex>  lock (m_lock);
@@ -869,10 +883,20 @@ void DiskRecoveryScan::BuildResults (Byte slot, Byte drive, std::vector<Byte> & 
 {
     std::lock_guard<std::mutex>  lock (m_lock);
     Byte                         done = 0;
+    std::span<Byte>              angles;
 
 
 
-    outResults.assign (kResultsAreaSize, 0);
+    outResults.assign (kResultsAreaSize + kAnglesSize, 0);
+
+    angles = std::span<Byte> (outResults).subspan (kOffsetAngles);
+
+    m_pitch.Encode (angles);
+
+    for (size_t track = 1; track < m_angles.size(); track++)
+    {
+        m_angles[track].Encode (angles.subspan (track * TrackAngle::kEncodedSize));
+    }
 
     std::copy (m_rows.begin(), m_rows.end(), outResults.begin() + kResultsHeaderSize);
 
@@ -891,6 +915,59 @@ void DiskRecoveryScan::BuildResults (Byte slot, Byte drive, std::vector<Byte> & 
     outResults[kOffsetSlot]   = slot;
     outResults[kOffsetDrive]  = drive;
     outResults[kOffsetDone]   = done;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskRecoveryScan::GetAngles
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskRecoveryScan::GetAngles (SectorPitch & outPitch, TrackAngles::AngleList & outAngles) const
+{
+    std::lock_guard<std::mutex>  lock (m_lock);
+
+
+
+    outPitch  = m_pitch;
+    outAngles = m_angles;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskRecoveryScan::DecodeAngles
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskRecoveryScan::DecodeAngles (std::span<const Byte> results, SectorPitch & outPitch, TrackAngles::AngleList & outAngles)
+{
+    std::span<const Byte>  angles;
+
+
+
+    outPitch  = {};
+    outAngles = {};
+
+    if (results.size() < kOffsetAngles + kAnglesSize)
+    {
+        return;
+    }
+
+    angles   = results.subspan (kOffsetAngles);
+    outPitch = SectorPitch::Decode (angles);
+
+    for (size_t track = 1; track < outAngles.size(); track++)
+    {
+        outAngles[track] = TrackAngle::Decode (angles.subspan (track * TrackAngle::kEncodedSize));
+    }
 }
 
 

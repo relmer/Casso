@@ -6,6 +6,7 @@
 #include "CassoLink/Diagnostics/DiskSectorReader.h"
 #include "CassoLink/Diagnostics/IAppleDiagnostic.h"
 #include "CassoLink/Diagnostics/SectorRecovery.h"
+#include "CassoLink/Diagnostics/TrackAngles.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 
 class IDiskRecoveryLink;
@@ -169,6 +170,11 @@ public:
     static constexpr size_t  kOffsetClasses        = kResultsHeaderSize + kTrackCount * kRowSize;
     static constexpr size_t  kResultsAreaSize      = kOffsetClasses + kSectorCount;
 
+    //  The pitch, then the angle of each track from 1, after the classes. A
+    //  run saved before they were added ends at kResultsAreaSize.
+    static constexpr size_t  kOffsetAngles         = kResultsAreaSize;
+    static constexpr size_t  kAnglesSize           = (size_t) kTrackCount * TrackAngle::kEncodedSize;
+
     using SectorFn   = std::function<void (const RecoveredSector & sector)>;
     using ProgressFn = std::function<void (const RecoveryProgress & progress)>;
     using ClassList  = std::array<SectorClass, kSectorCount>;
@@ -190,6 +196,7 @@ public:
     std::vector<RecoveredSector>  GetSectors () const;
     RecoveryCounts                GetCounts  () const;
     ClassList                     GetClasses () const;
+    void                          GetAngles  (SectorPitch & outPitch, TrackAngles::AngleList & outAngles) const;
     bool                          CanSave    () const;
 
     //  E_INVALIDARG for a format other than Dsk, Do and Po, and
@@ -204,6 +211,10 @@ public:
 
     //  The classes of a saved run, all NotRead for the Apple's results area.
     static HRESULT      DecodeClasses  (std::span<const Byte> results, ClassList & outClasses);
+
+    //  Where the sectors are around the disk, untimed for a saved run
+    //  without them.
+    static void         DecodeAngles   (std::span<const Byte> results, SectorPitch & outPitch, TrackAngles::AngleList & outAngles);
 
     static std::string  GetSummaryText (const RecoveryCounts & counts);
 
@@ -259,6 +270,8 @@ private:
     mutable std::mutex            m_lock;
     std::vector<RecoveredSector>  m_sectors;
     std::vector<Byte>             m_rows;
+    SectorPitch                   m_pitch;
+    TrackAngles::AngleList        m_angles          = {};
     DiagnosticStatus              m_status          = DiagnosticStatus::Running;
     bool                          m_isFirstPassDone = false;
 

@@ -5,6 +5,7 @@
 #include "CassoLink/CassoLinkCodec.h"
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/Diagnostics/DiskRecoveryScan.h"
+#include "CassoLink/Diagnostics/RecoveryScanVerdict.h"
 #include "CassoLink/Diagnostics/IDiskRecoveryLink.h"
 #include "Devices/Disk/IDiskImage.h"
 #include "Machines/Apple2/Common/SectorInterleave.h"
@@ -404,6 +405,35 @@ public:
         Assert::AreEqual<std::string> ("Sectors: 559 good, 1 recovered, 0 reconstructed, 0 unreadable", report.summary);
         Assert::AreEqual<int> (2, results[DiskRecoveryScan::kResultsHeaderSize + kTrack * DiskRecoveryScan::kRowSize + 16], L"the retries of the sector that read on its second");
         Assert::AreEqual<int> (3, results[DiskRecoveryScan::kResultsHeaderSize + kTrack * DiskRecoveryScan::kRowSize + 16 + kSector], L"and of the one that never did");
+    }
+
+
+    TEST_METHOD (SavedResults_HaveTheAngles_AndAnOlderRunHasNone)
+    {
+        FakeRecoveryLink   link;
+        DiskRecoveryScan   scan;
+        std::vector<Byte>  results;
+        DiagnosticReport   report;
+        RecoveryScanData   data;
+
+
+
+        link.angles[4] = { 3, 8, 400 };
+
+        AssertSucceeded (scan.Run (link, {}));
+        scan.BuildResults (6, 1, results);
+        AssertSucceeded (scan.Decode (results, report));
+
+        AssertSucceeded (RecoveryScanData::Decode (report, data));
+        Assert::IsTrue        (data.angles[4].IsTimed());
+        Assert::AreEqual<int> (400, data.angles[4].nibbles);
+        Assert::IsFalse       (data.angles[5].IsTimed());
+
+        report.results.resize (DiskRecoveryScan::kResultsAreaSize);
+
+        AssertSucceeded (RecoveryScanData::Decode (report, data));
+        Assert::IsFalse       (data.angles[4].IsTimed(), L"a run saved with no angles");
+        Assert::AreEqual<int> (560, data.GetCounts().good);
     }
 
 

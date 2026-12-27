@@ -13,7 +13,8 @@
 //
 //  RecoveryScanData
 //
-//  The result of a recovery scan: how it ended, and the class of each sector.
+//  The result of a recovery scan: how it ended, the class of each sector, and
+//  where the sectors are around the disk.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -21,6 +22,8 @@ struct RecoveryScanData
 {
     DiagnosticStatus             status  = DiagnosticStatus::Running;
     DiskRecoveryScan::ClassList  classes = {};
+    SectorPitch                  pitch;
+    TrackAngles::AngleList       angles  = {};
 
     RecoveryCounts  GetCounts () const;
 
