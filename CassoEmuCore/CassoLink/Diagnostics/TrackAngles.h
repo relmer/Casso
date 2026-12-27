@@ -87,6 +87,10 @@ private:
 //  median angle of the pairs that were, since a disk formatted in one pass
 //  has about the same angle between every two tracks.
 //
+//  During a read that median changes with each track, so GetTurnsSoFar uses
+//  only the pairs before the one that wasn't timed, and a track after the last
+//  timed one is at 0. A track's angle is then the same for the rest of the read.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class TrackAngles
@@ -104,11 +108,15 @@ public:
 
     static double    GetTurnBetween (const TrackAngle & angle, const SectorPitch & pitch);
     static TurnList  GetTurns       (const AngleList & angles, const SectorPitch & pitch);
+    static TurnList  GetTurnsSoFar  (const AngleList & angles, const SectorPitch & pitch);
     static int       CountTimed     (const AngleList & angles);
 
     //  A turn from 0 up to 1, and the shorter way from one turn to another,
     //  from -0.5 to 0.5.
     static double    Wrap           (double turn);
     static double    GetDifference  (double from, double to);
+
+private:
+    static double    GetMedian      (std::vector<double> turns);
 };
 

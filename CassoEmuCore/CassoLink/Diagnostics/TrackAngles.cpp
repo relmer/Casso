@@ -185,11 +185,7 @@ TrackAngles::TurnList TrackAngles::GetTurns (const AngleList & angles, const Sec
         }
     }
 
-    if (!timed.empty())
-    {
-        std::sort (timed.begin(), timed.end());
-        median = timed[timed.size() / 2];
-    }
+    median = GetMedian (timed);
 
     for (int track = 1; track < kTrackCount; track++)
     {
@@ -199,6 +195,65 @@ TrackAngles::TurnList TrackAngles::GetTurns (const AngleList & angles, const Sec
     }
 
     return turns;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TrackAngles::GetTurnsSoFar
+//
+//  A track that wasn't timed, before the first timed pair, has no angle to use
+//  and is at the angle of the track before it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TrackAngles::TurnList TrackAngles::GetTurnsSoFar (const AngleList & angles, const SectorPitch & pitch)
+{
+    TurnList             turns = {};
+    std::vector<double>  timed;
+    int                  last  = 0;
+
+
+
+    for (int track = 1; track < kTrackCount; track++)
+    {
+        last = angles[(size_t) track].IsTimed() ? track : last;
+    }
+
+    for (int track = 1; track <= last; track++)
+    {
+        double  between = GetMedian (timed);
+
+        if (angles[(size_t) track].IsTimed())
+        {
+            between = GetTurnBetween (angles[(size_t) track], pitch);
+            timed.push_back (GetDifference (0.0, between));
+        }
+
+        turns[(size_t) track] = Wrap (turns[(size_t) track - 1] + between);
+    }
+
+    return turns;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TrackAngles::GetMedian
+//
+////////////////////////////////////////////////////////////////////////////////
+
+double TrackAngles::GetMedian (std::vector<double> turns)
+{
+    std::sort (turns.begin(), turns.end());
+
+    return turns.empty() ? 0.0 : turns[turns.size() / 2];
 }
 
 

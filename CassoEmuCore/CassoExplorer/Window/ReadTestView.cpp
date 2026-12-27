@@ -494,7 +494,7 @@ void ReadTestView::UpdateScan (const RecoveryScanData & data, const RecoveryProg
     m_detail->SetText  (RecoveryScanVerdict::GetCountText  (data));
     m_next->SetText    (RecoveryScanVerdict::GetErrorsText (data));
 
-    m_pictures[0]->SetTurns      (TrackAngles::GetTurns (data.angles, data.pitch));
+    m_pictures[0]->SetTurns      (TrackAngles::GetTurnsSoFar (data.angles, data.pitch));
     m_pictures[0]->SetSectorTurn (data.pitch.GetTurn());
     m_pictures[0]->SetCells      (MakeScanCells (data, &progress));
     m_pictures[0]->SetHead       (progress.phase == RecoveryPhase::Finished ? DiskPicture::kNoTrack : progress.track);
@@ -522,7 +522,7 @@ void ReadTestView::Update (const ReadTestData & data, const ReadTestProgress & p
     m_detail->SetText  (ReadTestRun::GetCountText  (data, progress));
     m_next->SetText    (ReadTestRun::GetErrorsText (data));
 
-    m_pictures[0]->SetTurns      (TrackAngles::GetTurns (data.angles, data.pitch));
+    m_pictures[0]->SetTurns      (TrackAngles::GetTurnsSoFar (data.angles, data.pitch));
     m_pictures[0]->SetSectorTurn (data.pitch.GetTurn());
     m_pictures[0]->SetCells      (MakeCells (data, &progress, {}, -1));
     m_pictures[0]->SetHead       (progress.phase == ReadTestPhase::Finished ? DiskPicture::kNoTrack : progress.track);

@@ -153,6 +153,39 @@ public:
     }
 
 
+    //  A read whose tracks come one at a time, with an angle that isn't exact
+    //  and one track that couldn't be timed.
+    TEST_METHOD (GetTurnsSoFar_AsTracksAreRead_OnlyMovesTheTrackThatWasRead)
+    {
+        TrackAngles::AngleList  angles = {};
+        TrackAngles::TurnList   before = TrackAngles::GetTurnsSoFar (angles, SectorPitch());
+        TrackAngles::TurnList   turns;
+
+
+
+        for (int read = 1; read < TrackAngles::kTrackCount; read++)
+        {
+            if (read != 7)
+            {
+                angles[(size_t) read] = MakeAngle (0.3 + (read % 5) * 0.01, read % 16);
+            }
+
+            turns = TrackAngles::GetTurnsSoFar (angles, SectorPitch());
+
+            for (int track = 0; track < TrackAngles::kTrackCount; track++)
+            {
+                bool  isRead = track == read || (track == 7 && read == 8);
+
+                Assert::IsTrue (isRead || before[(size_t) track] == turns[(size_t) track], std::format (L"track {} after track {} was read", track, read).c_str());
+            }
+
+            before = turns;
+        }
+
+        Assert::AreEqual (0.0, TrackAngles::GetDifference (TrackAngles::GetTurns (angles, SectorPitch())[34], turns[34]), 0.03);
+    }
+
+
     TEST_METHOD (GetTurns_WithNoneTimed_AlignsTheTracks)
     {
         TrackAngles::TurnList  turns = TrackAngles::GetTurns (TrackAngles::AngleList(), SectorPitch());
