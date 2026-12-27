@@ -20,6 +20,7 @@
 #include "Core/TextEncoding.h"
 #include "AssetBootstrap.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/ISavedImageDrive.h"
 #include "Devices/Disk/ChangePrompt.h"
 #include "Devices/Disk/OnlyInMemoryText.h"
 #include "Devices/Disk/UnsavedDiskReport.h"
@@ -1140,22 +1141,75 @@ ExitOutcome EmulatorShell::SaveBeforeClientClose (UnsavedDisksChoice choice)
 //  The machine resumes with the state's disks. When another program changed a
 //  hard disk's or 3.5-inch disk's file since the save, a prompt offers it.
 //
+//  A hard disk image that couldn't be opened isn't in the state, so loading
+//  the state empties its drive. An image that the machine was built with goes
+//  back in such a drive.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT EmulatorShell::ResumeMachineState (const MachineStateContents & contents, MachineStateError & outError)
 {
-    HRESULT                     hr     = S_OK;
-    std::vector<RestoredImage>  images;
+    HRESULT                                     hr       = S_OK;
+    std::vector<RestoredImage>                  images;
+    std::map<std::pair<int, int>, std::string>  attached;
 
 
+
+    m_machine.GetStorage().VisitImageDrives ([&attached] (ISavedImageDrive & drive, bool isHardDisk, int slot, int index)
+    {
+        if (isHardDisk && drive.HasImage())
+        {
+            attached[{ slot, index }] = drive.GetImagePath();
+        }
+    });
 
     hr = MachineStateFile::Apply (m_machine, contents, images, outError);
     CHR (hr);
 
     m_disks->ReportRestoredImages (images);
 
+    for (const auto & [address, path] : attached)
+    {
+        AttachMissingHardDisk (address.first, address.second, path);
+    }
+
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AttachMissingHardDisk
+//
+//  Does nothing when the drive has a disk.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::AttachMissingHardDisk (int slot, int drive, const std::string & path)
+{
+    HRESULT                   hr      = S_OK;
+    const ISavedImageDrive  * target  = m_machine.GetStorage().FindImageDrive (true, slot, drive);
+    bool                      isEmpty = target != nullptr && !target->HasImage();
+    std::wstring              error;
+
+
+
+    BAIL_OUT_IF (!isEmpty, S_OK);
+
+    hr = m_machine.GetStorage().AttachHardDisk (slot, drive, path, error);
+    CHR (hr);
+
+Error:
+    if (FAILED (hr))
+    {
+        m_chrome->PostNotice (error.empty() ? std::wstring (L"The hard disk image could not be attached.") : error);
+    }
+
+    return;
 }
 
 

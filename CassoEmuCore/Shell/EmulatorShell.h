@@ -644,6 +644,7 @@ private:
     void    QueueNotice                     (std::wstring text);
     void    QueueBlockMediaNotices          ();
     void    QueueImageNotices               ();
+    void    AttachMissingHardDisk           (int slot, int drive, const std::string & path);
     HRESULT InitializeUiShell               ();
     HRESULT WireUiShellChromeAndThemes      ();
     void    RestoreColorTextPref            ();
