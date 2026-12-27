@@ -1653,14 +1653,15 @@ namespace DebuggerToolPanesTests
         //  machine's position, not at the newest row the log has.
         TEST_METHOD (BehindLiveTheGraphEndsAtThePosition)
         {
-            CassoTheme            theme    = CassoTheme::MakeSkeuomorphic();
-            QuietDebuggerHost     host;
-            ToolWindow            window   (theme, host);
-            CommLogController     serial   (window.GetPanePartsForTest(), DebugLogKind::Serial);
-            DebugLogDeltas        deltas;
-            IoLogDelta            delta;
-            DebuggerViewSnapshot  snapshot;
-            auto                  row      = [] (uint64_t position, uint64_t cycle, Byte value)
+            CassoTheme                               theme    = CassoTheme::MakeSkeuomorphic();
+            QuietDebuggerHost                        host;
+            ToolWindow                               window   (theme, host);
+            CommLogController                        serial   (window.GetPanePartsForTest(), DebugLogKind::Serial);
+            DebugLogDeltas                           deltas;
+            IoLogDelta                               delta;
+            std::unique_ptr<DebuggerViewSnapshot>    heap     = std::make_unique<DebuggerViewSnapshot>();
+            DebuggerViewSnapshot                   & snapshot = *heap;
+            auto                                     row      = [] (uint64_t position, uint64_t cycle, Byte value)
             {
                 IoLogRow  each;
 
@@ -1792,13 +1793,14 @@ namespace DebuggerToolPanesTests
         //  table's heading has only the table's; another pane's list has none.
         TEST_METHOD (TheSymbolsRowMenuActsOnTheSymbolAndItsTable)
         {
-            CassoTheme            theme   = CassoTheme::MakeSkeuomorphic();
-            QuietDebuggerHost     host;
-            ToolWindow            window  (theme, host);
-            SymbolsPane           symbols (window.GetPanePartsForTest(), SymbolsPane::Kind::Machine);
-            BookmarksPane         other   (window.GetPanePartsForTest());
-            DebuggerViewSnapshot  snapshot;
-            PaneMenuItems         items;
+            CassoTheme                               theme    = CassoTheme::MakeSkeuomorphic();
+            QuietDebuggerHost                        host;
+            ToolWindow                               window   (theme, host);
+            SymbolsPane                              symbols  (window.GetPanePartsForTest(), SymbolsPane::Kind::Machine);
+            BookmarksPane                            other    (window.GetPanePartsForTest());
+            std::unique_ptr<DebuggerViewSnapshot>    heap     = std::make_unique<DebuggerViewSnapshot>();
+            DebuggerViewSnapshot                   & snapshot = *heap;
+            PaneMenuItems                            items;
 
 
 
@@ -1827,13 +1829,14 @@ namespace DebuggerToolPanesTests
         //  table.
         TEST_METHOD (AUserTableLoadedFromAFileUnloadsIt)
         {
-            CassoTheme            theme   = CassoTheme::MakeSkeuomorphic();
-            QuietDebuggerHost     host;
-            ToolWindow            window  (theme, host);
-            SymbolsPane           symbols (window.GetPanePartsForTest(), SymbolsPane::Kind::User);
-            DebuggerViewSnapshot  snapshot;
-            PaneMenuItems         items;
-            auto                  state   = std::make_shared<DebuggerViewSnapshot::SymbolsState> (*MakeSymbols());
+            CassoTheme                               theme    = CassoTheme::MakeSkeuomorphic();
+            QuietDebuggerHost                        host;
+            ToolWindow                               window   (theme, host);
+            SymbolsPane                              symbols  (window.GetPanePartsForTest(), SymbolsPane::Kind::User);
+            std::unique_ptr<DebuggerViewSnapshot>    heap     = std::make_unique<DebuggerViewSnapshot>();
+            DebuggerViewSnapshot                   & snapshot = *heap;
+            PaneMenuItems                            items;
+            auto                                     state    = std::make_shared<DebuggerViewSnapshot::SymbolsState> (*MakeSymbols());
 
 
 

@@ -222,11 +222,12 @@ namespace ReplayProgressStatusTests
 
         TEST_METHOD (EscapeAnywhereCancelsAConsoleFind)
         {
-            CassoTheme                          theme    = CassoTheme::MakeSkeuomorphic();
-            ReplayProgressHost                  host;
-            ReplayProgressWindow                window (theme, host);
-            DebuggerViewSnapshot                snapshot;
-            std::shared_ptr<TraceFindProgress>  progress = std::make_shared<TraceFindProgress>();
+            CassoTheme                               theme    = CassoTheme::MakeSkeuomorphic();
+            ReplayProgressHost                       host;
+            ReplayProgressWindow                     window   (theme, host);
+            std::unique_ptr<DebuggerViewSnapshot>    heap     = std::make_unique<DebuggerViewSnapshot>();
+            DebuggerViewSnapshot                   & snapshot = *heap;
+            std::shared_ptr<TraceFindProgress>       progress = std::make_shared<TraceFindProgress>();
 
 
 
