@@ -175,7 +175,8 @@ std::vector<DxuiTextView::Row> PreviewText::BuildDocumentRows (const std::vector
                                                                TableForm form, std::vector<int> * outRowParagraph, int legendColumns, bool isShort)
 {
     std::vector<DxuiTextView::Row>  rows;
-    size_t                          lastMap = paragraphs.size();
+    size_t                          lastMap  = paragraphs.size();
+    bool                            hasTable = std::ranges::any_of (paragraphs, [] (const Paragraph & paragraph) { return paragraph.table != nullptr; });
 
 
 
@@ -219,6 +220,9 @@ std::vector<DxuiTextView::Row> PreviewText::BuildDocumentRows (const std::vector
         row.rule      = paragraph.hasRule;
         row.picture   = MakePicture (paragraph);
         row.hasShort  = !paragraph.shortRuns.empty();
+
+        //  Of a saved game, such as the line with the party's place.
+        row.isBalanced = hasTable;
 
         for (const Run & run : (isShort && row.hasShort) ? paragraph.shortRuns : paragraph.runs)
         {
@@ -353,7 +357,12 @@ void PreviewText::AddTableRows (const RecordTable & table, const SourceSyntax::C
             }
         }
 
-        rows = BuildDocumentRows (cards, colors, TableForm::Cards, nullptr, 0, isShort);
+        rows = StackValues (BuildDocumentRows (cards, colors, TableForm::Cards, nullptr, 0, isShort), L"");
+
+        for (DxuiTextView::Row & row : rows)
+        {
+            row.isBalanced = row.isBalanced || !row.isList;
+        }
 
         ioRows.insert (ioRows.end(), rows.begin(), rows.end());
         return;
@@ -432,7 +441,9 @@ std::vector<DxuiTextView::Row> PreviewText::BuildRecordDetailRows (const RecordT
 
     for (DxuiTextView::Row & row : rows)
     {
-        row.canWrap = true;
+        row.canWrap    = true;
+        row.isList     = row.cells.back().contains (L", ");
+        row.isBalanced = !row.isList;
 
         for (DxuiTextView::Span & span : row.spans)
         {
@@ -452,6 +463,61 @@ std::vector<DxuiTextView::Row> PreviewText::BuildRecordDetailRows (const RecordT
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PreviewText::StackValues
+//
+//  For a narrow view, where the width after the first column is too small
+//  for a long list.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DxuiTextView::Row> PreviewText::StackValues (std::vector<DxuiTextView::Row> rows, const std::wstring & indent)
+{
+    static constexpr const wchar_t  * kpszStop = L"   ";
+    std::vector<DxuiTextView::Row>    stacked;
+    std::wstring                      start    = indent + kpszStop;
+
+
+
+    for (DxuiTextView::Row & row : rows)
+    {
+        DxuiTextView::Row  value = row;
+
+        if (row.cells.size() != 2)
+        {
+            stacked.push_back (std::move (row));
+            continue;
+        }
+
+        value.cells      = { start + row.cells[1] };
+        value.wrapIndent = (int) start.size();
+        value.isList     = row.cells[1].contains (L", ");
+        value.isBalanced = !value.isList;
+        std::erase_if (value.spans, [] (const DxuiTextView::Span & span) { return span.cell != 1; });
+
+        for (DxuiTextView::Span & span : value.spans)
+        {
+            span.cell   = 0;
+            span.start += (int) start.size();
+        }
+
+        row.cells.pop_back();
+        row.cells[0].resize (row.cells[0].find_last_not_of (L' ') + 1);
+        row.hasShort = false;
+        std::erase_if (row.spans, [] (const DxuiTextView::Span & span) { return span.cell != 0; });
+
+        stacked.push_back (std::move (row));
+        stacked.push_back (std::move (value));
+    }
+
+    return stacked;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PreviewText::AddFieldRows
 //
 //  Each record's heading, or without one its first cell, on a line. Then its
@@ -459,14 +525,16 @@ std::vector<DxuiTextView::Row> PreviewText::BuildRecordDetailRows (const RecordT
 //  color and the cell after it, perLine to a line in columns, then its
 //  details, with a blank line before the next record. The spaces between two
 //  fields end the first, so the second starts its column and a detail's value
-//  lines up with it.
+//  lines up with it. With two to a line, the view is narrow, so a detail's
+//  value is under its label.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void PreviewText::AddFieldRows (const RecordTable & table, const SourceSyntax::Colors & colors, int perLine, bool isShort, std::vector<DxuiTextView::Row> & ioRows)
 {
-    static constexpr const wchar_t  * kpszIndent = L"   ";
-    uint32_t                          muted      = GetRunColor (RunColor::Muted, colors);
+    static constexpr const wchar_t  * kpszIndent    = L"   ";
+    static constexpr int              kNarrowFields = 2;
+    uint32_t                          muted         = GetRunColor (RunColor::Muted, colors);
 
 
 
@@ -483,6 +551,11 @@ void PreviewText::AddFieldRows (const RecordTable & table, const SourceSyntax::C
             continue;
         }
 
+        if (perLine == kNarrowFields)
+        {
+            details = StackValues (std::move (details), kpszIndent);
+        }
+
         if (i > 0)
         {
             ioRows.push_back (DxuiTextView::Row { { std::wstring() } });
@@ -493,6 +566,8 @@ void PreviewText::AddFieldRows (const RecordTable & table, const SourceSyntax::C
             AddRunText (first, run, GetRunColor (run.color, colors), run.text);
         }
 
+        first.isList     = true;
+        first.isBalanced = true;
         ioRows.push_back (std::move (first));
 
         for (size_t c = 1; c < record.cells.size(); c++)

@@ -59,6 +59,8 @@ public:
         int                             columnGroup = 0;         // rows of one group line their cells up in columns; groups are apart
         bool                            canWrap     = false;     // the last cell can wrap in columns that fit
         bool                            hasShort    = false;     // the row's source has a shorter form
+        bool                            isList      = false;     // measured text wraps after a comma where it can
+        bool                            isBalanced  = false;     // measured text wraps into lines of about the same width
 
         bool  HasMark () const { return warning || info; }
     };
@@ -137,7 +139,13 @@ public:
     static DxuiFontWeight        GetWeight     (bool bold, bool italic);
 
 private:
-    bool   DoesRowFit         (size_t index, float widthPx) const;
+    bool               DoesRowFit        (size_t index, float widthPx) const;
+    std::vector<Line>  WrapRow           (int row, float widthPx) const;
+    std::vector<Line>  WrapRowBalanced   (int row, float widthPx) const;
+    bool               IsWrappedAtSpaces (std::span<const Line> lines) const;
+
+    static size_t      FindBreak         (const Row & row, int from, int end);
+
     //  A row's column group's widths, made when absent, or nullptr when absent.
     template <typename T>
     static std::vector<T> & GetGroupColumns (std::vector<std::vector<T>> & groups, const Row & row)

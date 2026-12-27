@@ -372,14 +372,8 @@ void DxuiTextLayout::BuildProportionalLines (float widthPx, float pxPerDip)
 
     for (int r = 0; r < (int) m_rows.size(); r++)
     {
-        const Row &           row    = m_rows[(size_t) r];
-        int                   cell   = (int) row.cells.size() - 1;
-        std::wstring          last   = row.cells.empty() ? std::wstring() : row.cells.back();
-        float                 avail  = (std::max) (m_cellAdvance, widthPx - GetCellX (row, cell));
-        float                 indent = GetCharsPx (r, cell, 0, row.wrapIndent);
-        int                   length = (int) last.size();
-        int                   pos    = 0;
-        bool                  first  = true;
+        const Row &  row   = m_rows[(size_t) r];
+        float        avail = (std::max) (m_cellAdvance, widthPx - GetCellX (row, (int) row.cells.size() - 1));
 
         if (row.picture != nullptr)
         {
@@ -391,37 +385,173 @@ void DxuiTextLayout::BuildProportionalLines (float widthPx, float pxPerDip)
             continue;
         }
 
-        do
-        {
-            int     take  = 1;
-            float   room  = first ? avail : (std::max) (m_cellAdvance, avail - indent);
-            size_t  space = std::wstring::npos;
+        m_lines.append_range (row.isBalanced ? WrapRowBalanced (r, avail) : WrapRow (r, avail));
+    }
+}
 
-            while (pos + take < length && GetCharsPx (r, cell, pos, pos + take + 1) <= room)
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextLayout::WrapRow
+//
+//  The lines of a row's last cell in a width, from the cell's start.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DxuiTextLayout::Line> DxuiTextLayout::WrapRow (int row, float widthPx) const
+{
+    const Row          & source = m_rows[(size_t) row];
+    int                  cell   = (int) source.cells.size() - 1;
+    std::wstring         last   = source.cells.empty() ? std::wstring() : source.cells.back();
+    float                indent = GetCharsPx (row, cell, 0, source.wrapIndent);
+    int                  length = (int) last.size();
+    int                  pos    = 0;
+    bool                 first  = true;
+    std::vector<Line>    lines;
+
+
+
+    do
+    {
+        int     take  = 1;
+        float   room  = first ? widthPx : (std::max) (m_cellAdvance, widthPx - indent);
+        size_t  space = std::wstring::npos;
+
+        while (pos + take < length && GetCharsPx (row, cell, pos, pos + take + 1) <= room)
+        {
+            take++;
+        }
+
+        take = (std::min) (take, length - pos);
+
+        if (pos + take < length)
+        {
+            space = FindBreak (source, pos, pos + take);
+            take  = (space != std::wstring::npos) ? (int) space + 1 - pos : take;
+
+            while (space != std::wstring::npos && pos + take < length && last[(size_t) (pos + take)] == L' ')
             {
                 take++;
             }
-
-            take = (std::min) (take, length - pos);
-
-            if (pos + take < length)
-            {
-                space = last.rfind (L' ', (size_t) (pos + take - 1));
-                take  = (space != std::wstring::npos && (int) space >= pos) ? (int) space + 1 - pos : take;
-
-                while (space != std::wstring::npos && pos + take < length && last[(size_t) (pos + take)] == L' ')
-                {
-                    take++;
-                }
-            }
-
-            m_lines.push_back (Line { r, pos, (std::max) (take, 0), first });
-
-            pos  += (std::max) (take, 1);
-            first = false;
         }
-        while (pos < length);
+
+        lines.push_back (Line { row, pos, (std::max) (take, 0), first });
+
+        pos  += (std::max) (take, 1);
+        first = false;
     }
+    while (pos < length);
+
+    return lines;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextLayout::WrapRowBalanced
+//
+//  The lines in the narrowest width that has no more of them, so the last
+//  line isn't one short word. A width that splits a word isn't used. Text of
+//  more than a few lines wraps in the full width.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DxuiTextLayout::Line> DxuiTextLayout::WrapRowBalanced (int row, float widthPx) const
+{
+    constexpr size_t   kMostLines = 3;
+    std::vector<Line>  best       = WrapRow (row, widthPx);
+    int                least      = 0;
+    int                most       = (int) widthPx;
+
+
+
+    if (best.size() < 2 || best.size() > kMostLines || !IsWrappedAtSpaces (best))
+    {
+        return best;
+    }
+
+    while (most - least > 1)
+    {
+        int                middle = (least + most) / 2;
+        std::vector<Line>  lines  = WrapRow (row, (float) middle);
+
+        if (lines.size() <= best.size() && IsWrappedAtSpaces (lines))
+        {
+            best = std::move (lines);
+            most = middle;
+        }
+        else
+        {
+            least = middle;
+        }
+    }
+
+    return best;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextLayout::IsWrappedAtSpaces
+//
+//  Whether each line of a row but the last ends with a space.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiTextLayout::IsWrappedAtSpaces (std::span<const Line> lines) const
+{
+    return std::ranges::all_of (lines.first (lines.size() - 1), [this] (const Line & line)
+    {
+        const std::wstring &  text = m_rows[(size_t) line.row].cells.back();
+        size_t                end  = (size_t) (line.start + line.length);
+
+        return end > 0 && text[end - 1] == L' ';
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextLayout::FindBreak
+//
+//  The last space to end a line at in the characters of the last cell from
+//  `from` to `end`, or npos for none. In a list, that is the space after a
+//  comma, so an item isn't split, unless the line would be less than half
+//  full.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t DxuiTextLayout::FindBreak (const Row & row, int from, int end)
+{
+    const std::wstring &  text  = row.cells.back();
+    size_t                space = text.rfind (L' ', (size_t) (end - 1));
+    size_t                comma = std::wstring::npos;
+
+
+
+    if (row.isList && end - from >= 2)
+    {
+        comma = text.rfind (L", ", (size_t) (end - 2));
+    }
+
+    if (comma != std::wstring::npos && (int) comma + 1 >= from + (end - from) / 2)
+    {
+        return comma + 1;
+    }
+
+    return (space != std::wstring::npos && (int) space >= from) ? space : std::wstring::npos;
 }
 
 

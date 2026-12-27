@@ -1009,6 +1009,7 @@
     <ClCompile Include="Dxui\DxuiTextInputGroupedTests.cpp" />
     <ClCompile Include="Dxui\DxuiIpv4InputTests.cpp" />
     <ClCompile Include="Dxui\DxuiTextInputDegenerateTests.cpp" />
+    <ClCompile Include="Dxui\DxuiTextLayoutWrapTests.cpp" />
     <ClCompile Include="Dxui\DxuiTextInputWordSelectionTests.cpp" />
     <ClCompile Include="Dxui\DxuiOrbitControlTests.cpp" />
     <ClCompile Include="Dxui\DxuiSliderTests.cpp" />
