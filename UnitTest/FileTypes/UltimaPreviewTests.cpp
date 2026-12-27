@@ -84,6 +84,19 @@ public:
     }
 
 
+    //  Without the map, which takes most of the time of a decode.
+    static std::wstring GetCharactersText (const std::vector<Byte> & disk)
+    {
+        std::vector<Paragraph>  paragraphs;
+
+
+
+        UltimaPreview::AddCharacters (disk, paragraphs);
+
+        return GetText (paragraphs);
+    }
+
+
     static void AssertHas (const std::wstring & text, const wchar_t * line)
     {
         Assert::IsTrue (text.find (std::wstring (line) + L"\n") != std::wstring::npos, (std::wstring (line) + L" isn't in:\n" + text).c_str());
@@ -157,7 +170,7 @@ public:
         for (const std::vector<Byte> & disk : MakeDisks())
         {
             UltimaSavedGame  save;
-            std::wstring     text   = GetText (disk);
+            std::wstring     text   = GetCharactersText (disk);
             int              fields = 0;
 
             AssertSucceeded (save.Open (disk));
@@ -170,7 +183,7 @@ public:
 
                 if (!changed.empty())
                 {
-                    Assert::AreNotEqual (text, GetText (changed), std::format (L"{} of game {}", field.label, (int) save.GetGame()).c_str());
+                    Assert::AreNotEqual (text, GetCharactersText (changed), std::format (L"{} of game {}", field.label, (int) save.GetGame()).c_str());
                     fields++;
                 }
             }

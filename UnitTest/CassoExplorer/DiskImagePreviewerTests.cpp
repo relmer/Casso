@@ -236,38 +236,32 @@ public:
     }
 
 
-    TEST_METHOD (FileOfAnUltimaSavedGame_PreviewsLikeItsDisk)
+    static void AssertPreviewsLikeItsDisk (const char * name, const std::vector<Byte> & disk)
     {
-        const std::pair<const char *, std::vector<Byte>>  kFiles[] =
-        {
-            { "NAME=CASSO", Ultima1981DiskBuilder::MakeDisk()                            },
-            { "U1.VARS",    Ultima1DiskBuilder::MakeDisk (Ultima1DiskBuilder::MakeVars()) },
-            { "ROST",       Ultima4DiskBuilder::MakeDisk()                               },
-            { "PRTY",       Ultima4DiskBuilder::MakeDisk()                               },
-            { "ROSTER",     Ultima5DiskBuilder::MakeDisk()                               },
-            { "PRTY.DATA",  Ultima5DiskBuilder::MakeDisk()                               },
-        };
+        auto  file  = std::make_unique<Rig>();
+        auto  whole = std::make_unique<Rig>();
 
 
 
-        for (const auto & [name, disk] : kFiles)
-        {
-            Rig           file;
-            Rig           whole;
-            std::wstring  message = TextEncoding::NarrowToWide (name);
+        PreviewFile (*file, disk, name);
+        whole->fixture.Seed ("C:\\Disks\\save.dsk", disk);
+        whole->previewer.PreviewImageCatalog (L"C:\\Disks\\save.dsk");
 
-            PreviewFile (file, disk, name);
-            whole.fixture.Seed ("C:\\Disks\\save.dsk", disk);
-            whole.previewer.PreviewImageCatalog (L"C:\\Disks\\save.dsk");
-
-            Assert::AreEqual ((int) PreviewContent::Kind::Document, (int) file.fixture.preview.kind,  message.c_str());
-            Assert::AreEqual ((int) PreviewContent::Kind::Document, (int) whole.fixture.preview.kind, message.c_str());
-            Assert::AreEqual (GetText (whole.fixture.preview), GetText (file.fixture.preview),        message.c_str());
-            Assert::AreEqual (whole.fixture.preview.ultimaCharacters, file.fixture.preview.ultimaCharacters, message.c_str());
-            Assert::AreEqual (std::wstring (L"C:\\Disks\\save.dsk"), file.fixture.preview.ultimaImage,     message.c_str());
-            Assert::IsFalse  (file.fixture.preview.hasSavedGame, L"A file has no catalog to change to");
-        }
+        Assert::AreEqual ((int) PreviewContent::Kind::Document, (int) file->fixture.preview.kind);
+        Assert::AreEqual ((int) PreviewContent::Kind::Document, (int) whole->fixture.preview.kind);
+        Assert::AreEqual (GetText (whole->fixture.preview), GetText (file->fixture.preview));
+        Assert::AreEqual (whole->fixture.preview.ultimaCharacters, file->fixture.preview.ultimaCharacters);
+        Assert::AreEqual (std::wstring (L"C:\\Disks\\save.dsk"), file->fixture.preview.ultimaImage);
+        Assert::IsFalse  (file->fixture.preview.hasSavedGame, L"A file has no catalog to change to");
     }
+
+
+    TEST_METHOD (FileOfThe1981Ultima_PreviewsLikeItsDisk)     { AssertPreviewsLikeItsDisk ("NAME=CASSO", Ultima1981DiskBuilder::MakeDisk()); }
+    TEST_METHOD (FileOfUltima1_PreviewsLikeItsDisk)           { AssertPreviewsLikeItsDisk ("U1.VARS",    Ultima1DiskBuilder::MakeDisk (Ultima1DiskBuilder::MakeVars())); }
+    TEST_METHOD (RosterOfUltima4_PreviewsLikeItsDisk)         { AssertPreviewsLikeItsDisk ("ROST",       Ultima4DiskBuilder::MakeDisk()); }
+    TEST_METHOD (PartyOfUltima4_PreviewsLikeItsDisk)          { AssertPreviewsLikeItsDisk ("PRTY",       Ultima4DiskBuilder::MakeDisk()); }
+    TEST_METHOD (RosterOfUltima5_PreviewsLikeItsDisk)         { AssertPreviewsLikeItsDisk ("ROSTER",     Ultima5DiskBuilder::MakeDisk()); }
+    TEST_METHOD (PartyOfUltima5_PreviewsLikeItsDisk)          { AssertPreviewsLikeItsDisk ("PRTY.DATA",  Ultima5DiskBuilder::MakeDisk()); }
 
 
     TEST_METHOD (FileOfAnUltimaSavedGame_CanBeViewedAsHex)

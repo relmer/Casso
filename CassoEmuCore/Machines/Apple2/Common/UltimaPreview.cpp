@@ -50,8 +50,8 @@ const UltimaPreview::List  UltimaPreview::s_kLists[] =
 std::vector<UltimaPreview::Value> UltimaPreview::ReadValues (const UltimaSavedGame & save, std::span<const size_t> places, UltimaField::Scope scope)
 {
     constexpr size_t                           kFirstSlot = Ultima5Save::kNameBytes + Ultima5Save::kRecordBytes;
+    static const UltimaGameTables              s_tables;
     HRESULT                                    hr         = S_OK;
-    UltimaGameTables                           tables;
     std::vector<Byte>                          bytes      = UltimaSavedGame::ReadBytes (save.GetSectors(), places);
     std::array<size_t, Ultima5Items::kPlaces>  slots      = {};
     std::vector<Value>                         values;
@@ -63,7 +63,7 @@ std::vector<UltimaPreview::Value> UltimaPreview::ReadValues (const UltimaSavedGa
         slots = Ultima5Items::GetSlots (std::span (bytes).subspan (kFirstSlot, Ultima5Save::kSlots));
     }
 
-    for (const UltimaField & field : tables.GetFields (save.GetGame()))
+    for (const UltimaField & field : s_tables.GetFields (save.GetGame()))
     {
         Value  value { field };
 
