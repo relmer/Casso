@@ -48,3 +48,34 @@ std::vector<DeferredChangePrompts::Entry> DeferredChangePrompts::Take()
 
     return taken;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeferredChangePrompts::TakeReport
+//
+//  The report for the bay, if there is one, which is then no longer deferred.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<ChangePrompt> DeferredChangePrompts::TakeReport (int slot, int drive)
+{
+    std::optional<ChangePrompt>  report;
+    auto                         found = std::ranges::find_if (m_entries, [slot, drive] (const Entry & entry)
+    {
+        return entry.kind == Kind::Report && entry.slot == slot && entry.drive == drive;
+    });
+
+
+
+    if (found != m_entries.end())
+    {
+        report = std::move (found->prompt);
+        m_entries.erase (found);
+    }
+
+    return report;
+}

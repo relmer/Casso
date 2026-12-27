@@ -1103,7 +1103,8 @@ void EmulatorShell::InitAssetPathsAndStores()
         m_disks->OnHardDiskReturned (slot, drive, path, hr);
     });
 
-    m_machine.GetStorage().SetImageListener ([this] (const RestoredImage & image) { m_disks->ReportImage (image); });
+    m_machine.GetStorage().SetImageListener      ([this] (const RestoredImage & image) { m_disks->ReportImage (image); });
+    m_machine.GetStorage().SetBranchMoveListener ([this] (int slot, int drive)         { m_disks->PostBranchDiskMoved (slot, drive); });
 
     m_audio->AttachTape (&m_machine.GetTape().GetDeck(),
                          [this] () { return m_machine.GetCpu() != nullptr ? *m_machine.GetCpu()->GetBusCyclePtr() : 0; });

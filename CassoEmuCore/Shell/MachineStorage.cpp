@@ -2043,6 +2043,11 @@ void MachineStorage::PutImagesOnBranchFiles (const DiskFilePaths & files)
         auto  found = std::ranges::find_if (files, [&floppy] (const DiskFilePath & file) { return file.kind == DiskFileDrive::Floppy525 && file.slot == floppy.slot && file.drive == floppy.drive; });
 
         m_diskStore.GetFlusher().ReturnToBranchFile (floppy.slot, floppy.drive, (found != files.end()) ? found->path : floppy.path);
+
+        if (m_branchMoveListener && m_diskStore.GetSourcePath (floppy.slot, floppy.drive) != floppy.path)
+        {
+            m_branchMoveListener (floppy.slot, floppy.drive);
+        }
     }
 
     VisitHardDisks  ([] (BlockDeviceMedia & media, int, int) { media.ReleaseRetainedFiles(); });

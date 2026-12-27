@@ -45,6 +45,7 @@ enum class AppMessage : UINT
     ShellInputNotCut         = WM_APP + 0x5E,   // the cut for input deferred behind live failed, from the CPU thread to the UI thread to drop the input
     ShellFloppyImage         = WM_APP + 0x5F,   // a new file for a 3.5-inch disk, from the CPU thread to the UI thread to be saved
     ShellDamagedStateAsk     = WM_APP + 0x60,   // an automatic state that is damaged, for its prompt on the UI thread
+    ShellBranchDiskMoved     = WM_APP + 0x61,   // a branch switch put a 5.25-inch drive on another file: wParam the slot, lParam the drive
 
     ExplorerReply            = WM_APP + 0x31,
     ExplorerFolderChanged    = WM_APP + 0x32,

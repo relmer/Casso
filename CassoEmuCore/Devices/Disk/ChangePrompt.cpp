@@ -621,8 +621,9 @@ ChangePrompt ChangePrompt::ComposeNewerFileReport (const std::string & imagePath
 
 
 
-    prompt.title   = L"Disk saved to a new file";
-    prompt.message = FormatNewerFile (imagePath, copyPath, isHistoryCut) + L" The new file is in " + DriveLabel (drive) + L".";
+    prompt.title       = L"Disk saved to a new file";
+    prompt.movedNotice = FormatNewerFile (imagePath, copyPath, isHistoryCut);
+    prompt.message     = prompt.movedNotice + L" The new file is in " + DriveLabel (drive) + L".";
 
     prompt.answers.push_back (PromptAnswer { L"Dismiss", ChangeAction::Ignore });
 

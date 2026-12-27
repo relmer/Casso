@@ -364,6 +364,8 @@ public:
     // until the machine is live. ShowDeferredChanges displays the deferred
     // prompts once it is.
     void  OnChangeReport      (const ChangeNotice & notice);
+    void  PostBranchDiskMoved (int slot, int drive);
+    void  OnBranchDiskMoved   (int slot, int drive);
     void  OnChangeQuestion    (const ChangeNotice & notice);
     void  ShowDeferredChanges ();
 
@@ -559,6 +561,9 @@ private:
     bool                               m_isClientLoad = false;
 
     DxuiInfoBar                        m_changeBanner;
+
+    //  The report in the change band, if it has one.
+    std::optional<ChangeNotice>        m_shownReport;
 
     //  What the change band's buttons do, by index: nothing more than close
     //  the band when this is empty.

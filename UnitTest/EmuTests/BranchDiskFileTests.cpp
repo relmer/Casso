@@ -2,6 +2,7 @@
 
 #include "EmuTests/DeferredDiskIoQueue.h"
 #include "EmuTests/RewoundShellRig.h"
+#include "Shell/Components/ShellDisks.h"
 #include "Shell/ImageChangeMonitor.h"
 #include "Shell/SavedImageLoader.h"
 
@@ -99,6 +100,99 @@ public:
     }
 
 
+    TEST_METHOD (ASwitchReportsA525InchDriveOnAnotherFile)
+    {
+        Rig               rig    (Drive::Floppy525);
+        std::vector<int>  drives;
+
+
+
+        SaveOnTwoBranches (rig);
+        AssertSucceeded (rig.GetStore().Mount (Rig::kFloppy525Bay, 1, rig.GetPath (0)), L"Mount");
+        rig.GetStorage().SetBranchMoveListener ([&drives] (int slot, int drive)
+        {
+            Assert::AreEqual (Rig::kFloppy525Bay, slot);
+            drives.push_back (drive);
+        });
+
+        SwitchBranch     (rig);
+        Assert::AreEqual ((size_t) 1, (size_t) std::ranges::count (drives, 0));
+    }
+
+
+    //  A switch between two branches that are on one file.
+    TEST_METHOD (ASwitchReportsNo525InchDriveOnTheSameFile)
+    {
+        Rig       rig   (Drive::Floppy525);
+        uint64_t  fork  = 0;
+        int       moves = 0;
+
+
+
+        rig.Run();
+        fork = rig.GetPosition();
+        rig.Run();
+        ForkAt  (rig, fork);
+        rig.Run();
+
+        rig.GetStorage().SetBranchMoveListener ([&moves] (int, int) { moves++; });
+        SwitchBranch     (rig);
+        Assert::AreEqual (0, moves);
+    }
+
+
+    //  The infobar on screen is about the drive's disk before the switch.
+    TEST_METHOD (AReportOnScreenClosesWhenItsDriveIsOnAnotherFile)
+    {
+        Rig           rig   (Drive::Floppy525);
+        ShellDisks  & disks = rig.shell->GetDisks();
+
+
+
+        disks.GetChangeBanner().SetVisible (false);
+        disks.OnChangeReport (MakeNewFileReport (0));
+        Assert::IsTrue       (disks.GetChangeBanner().IsVisible());
+
+        disks.OnBranchDiskMoved (Rig::kFloppy525Bay, 1);
+        Assert::IsTrue          (disks.GetChangeBanner().IsVisible(), L"the other drive");
+
+        disks.OnBranchDiskMoved (Rig::kFloppy525Bay, 0);
+        Assert::IsFalse         (disks.GetChangeBanner().IsVisible());
+    }
+
+
+    //  The disk was saved to a new file before the switch, behind live.
+    TEST_METHOD (ADeferredNewFileReportIsANoticeAfterASwitch)
+    {
+        Rig                        rig    (Drive::Floppy525);
+        NoticeWindow               window (*rig.shell);
+        ShellDisks               & disks  = rig.shell->GetDisks();
+        ShellDisks::ChangeNotice   report = MakeNewFileReport (0);
+        uint64_t                   before = 0;
+        std::vector<std::wstring>  notices;
+
+
+
+        rig.Run();
+        before = rig.GetPosition();
+        rig.Run();
+        rig.Seek (before);
+        (void) window.TakeNotices();
+
+        disks.GetChangeBanner().SetVisible (false);
+        disks.OnChangeReport    (report);
+        Assert::IsFalse         (disks.GetChangeBanner().IsVisible(), L"behind live");
+        disks.OnBranchDiskMoved (Rig::kFloppy525Bay, 0);
+
+        notices = window.TakeNotices();
+        Assert::AreEqual ((size_t) 1, notices.size());
+        Assert::AreEqual (ChangePrompt::FormatNewerFile (kFirstFile, kSecondFile, false), notices.front());
+
+        disks.OnBranchDiskMoved (Rig::kFloppy525Bay, 0);
+        Assert::AreEqual ((size_t) 0, window.TakeNotices().size());
+    }
+
+
     //  On the second branch, the first branch's file is in drive 2.
     TEST_METHOD (AFileInTheOtherDriveOnAnotherBranchIsNotWrittenForBoth)
     {
@@ -175,6 +269,16 @@ private:
     static constexpr Byte  kOutsideMark = 0x57;
 
     static constexpr int64_t  kFirstCheckMs = 1000;
+
+    static constexpr const char  * kFirstFile  = "C:\\Disks\\Game.dsk";
+    static constexpr const char  * kSecondFile = "C:\\Disks\\Game copy.dsk";
+
+
+
+    static ShellDisks::ChangeNotice MakeNewFileReport (int drive)
+    {
+        return { Rig::kFloppy525Bay, drive, ChangePrompt::ComposeNewerFileReport (kFirstFile, drive, kSecondFile, false) };
+    }
 
 
 

@@ -1423,6 +1423,61 @@ void ShellDisks::OnChangeReport (const ChangeNotice & notice)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellDisks::PostBranchDiskMoved
+//
+//  Posted, so it comes after a report of the save before the switch.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::PostBranchDiskMoved (int slot, int drive)
+{
+    if (m_shell.m_hwnd != nullptr)
+    {
+        PostMessageW (m_shell.m_hwnd, (UINT) AppMessage::ShellBranchDiskMoved, (WPARAM) slot, (LPARAM) drive);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDisks::OnBranchDiskMoved
+//
+//  A switch to another branch put the drive on that branch's file, so a report
+//  about the drive is out of date. A new file is reported with a notice, which
+//  is what a hard disk's new file has.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::OnBranchDiskMoved (int slot, int drive)
+{
+    std::optional<ChangePrompt>  report  = m_deferredChanges.TakeReport (slot, drive);
+    bool                         isShown = m_shownReport.has_value() && m_shownReport->slot == slot && m_shownReport->drive == drive;
+
+
+
+    if (isShown)
+    {
+        report = report.has_value() ? report : m_shownReport->prompt;
+
+        HideChangeBanner();
+        ShowLostImage();
+    }
+
+    if (report.has_value() && !report->movedNotice.empty())
+    {
+        m_shell.m_chrome->PostNotice (report->movedNotice);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellDisks::OnChangeQuestion
 //
 //  The store sets the bay's question as outstanding when it posts it, and
@@ -1527,6 +1582,7 @@ void ShellDisks::ShowChangeBanner (const ChangeNotice & notice)
 
     m_changeBannerAction = nullptr;
     m_isLostImageShown   = false;
+    m_shownReport        = notice;
 
     //  RE-ARMED ON EVERY CHANGE, not only the first. A later change re-words
     //  the strip already on screen, and a countdown left running from the
@@ -1852,6 +1908,7 @@ void ShellDisks::HideChangeBanner()
     m_changeBanner.SetVisible (false);
     m_changeBannerHideAtMs = 0;
     m_isLostImageShown     = false;
+    m_shownReport.reset();
 
     m_shell.m_chrome->ReflowChromeForChangeBand();
 
@@ -3306,6 +3363,7 @@ void ShellDisks::ShowLostImage()
     m_changeBannerHideAtMs = 0;
     m_changeBannerTickMs   = ChangeBannerNowMs();
     m_isLostImageShown     = true;
+    m_shownReport.reset();
 
     m_changeBanner.SetVisible (true);
     m_shell.m_chrome->ReflowChromeForChangeBand();

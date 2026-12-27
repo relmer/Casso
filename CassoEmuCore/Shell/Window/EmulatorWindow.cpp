@@ -1876,7 +1876,7 @@ DxuiMessageResult EmulatorShell::OnNcLButtonUp (LRESULT hitTest, int xScreen, in
 
 DxuiMessageResult EmulatorShell::OnAppMessage (UINT msg, WPARAM wParam, LPARAM lParam)
 {
-    DxuiMessageResult  result = OnDiskAppMessage (msg, lParam);
+    DxuiMessageResult  result = OnDiskAppMessage (msg, wParam, lParam);
 
 
 
@@ -1965,7 +1965,7 @@ DxuiMessageResult EmulatorShell::OnAppMessage (UINT msg, WPARAM wParam, LPARAM l
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DxuiMessageResult EmulatorShell::OnDiskAppMessage (UINT msg, LPARAM lParam)
+DxuiMessageResult EmulatorShell::OnDiskAppMessage (UINT msg, WPARAM wParam, LPARAM lParam)
 {
     // A disk changed outside Casso. The store decided on the thread that owns
     // disk writes; both of these build UI, so they land here.
@@ -2103,6 +2103,12 @@ DxuiMessageResult EmulatorShell::OnDiskAppMessage (UINT msg, LPARAM lParam)
             delete image;
         }
 
+        return DxuiMessageResult::Handled;
+    }
+
+    if (msg == (UINT) AppMessage::ShellBranchDiskMoved)
+    {
+        m_disks->OnBranchDiskMoved ((int) wParam, (int) lParam);
         return DxuiMessageResult::Handled;
     }
 

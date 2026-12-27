@@ -19,6 +19,27 @@ public:
 
     using Kind = DeferredChangePrompts::Kind;
 
+
+    TEST_METHOD (OnlyTheBaysReportIsTaken)
+    {
+        DeferredChangePrompts  prompts;
+        ChangePrompt           report;
+        ChangePrompt           question;
+
+
+
+        report.message   = L"report";
+        question.message = L"question";
+
+        prompts.Defer (Kind::Question, 6, 0, question);
+        prompts.Defer (Kind::Report,   6, 0, report);
+        prompts.Defer (Kind::Report,   6, 1, question);
+
+        Assert::AreEqual (report.message, prompts.TakeReport (6, 0).value().message);
+        Assert::IsFalse  (prompts.TakeReport (6, 0).has_value());
+        Assert::AreEqual ((size_t) 2, prompts.Take().size());
+    }
+
     static ChangePrompt  MakePrompt (const wchar_t * message)
     {
         ChangePrompt  prompt;

@@ -188,6 +188,10 @@ struct ChangePrompt
     //  close box, and not in a dialog.
     bool                       isInfobar  = false;
 
+    //  For a report about a disk's new file: the text once the drive is on
+    //  another file. With no text, the report closes then.
+    std::wstring               movedNotice;
+
     //  Whether there is anything to show at all. An action that needs no answer
     //  composes an empty prompt rather than a blank dialog.
     bool  IsAsked () const { return !answers.empty(); }

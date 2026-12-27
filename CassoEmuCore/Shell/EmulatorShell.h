@@ -955,7 +955,7 @@ private:
     // The posted messages OnAppMessage passes on by kind: the disk messages,
     // the input messages and the game-port input among them, and the window's
     // side of a machine switch.
-    DxuiMessageResult  OnDiskAppMessage         (UINT msg, LPARAM lParam);
+    DxuiMessageResult  OnDiskAppMessage         (UINT msg, WPARAM wParam, LPARAM lParam);
     DxuiMessageResult  OnInputAppMessage        (UINT msg);
     void               ApplyPostedGamePortInput ();
     void               ReflectMachineChange     ();

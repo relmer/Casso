@@ -41,9 +41,10 @@ public:
         ChangePrompt  prompt;
     };
 
-    void                Defer   (Kind kind, int slot, int drive, const ChangePrompt & prompt);
-    std::vector<Entry>  Take    ();
-    bool                IsEmpty () const { return m_entries.empty(); }
+    void                         Defer      (Kind kind, int slot, int drive, const ChangePrompt & prompt);
+    std::vector<Entry>           Take       ();
+    std::optional<ChangePrompt>  TakeReport (int slot, int drive);
+    bool                         IsEmpty    () const { return m_entries.empty(); }
 
 private:
     std::vector<Entry>  m_entries;

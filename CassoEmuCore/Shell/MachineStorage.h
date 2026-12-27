@@ -202,6 +202,12 @@ public:
     void     SetImageListener          (ImageListener listener) { m_imageListener = std::move (listener); }
     void     ReportImage               (const RestoredImage & image);
 
+    //  Called for a 5.25-inch drive that a switch to another branch of history
+    //  puts on another file.
+    using BranchMoveListener = std::function<void (int slot, int drive)>;
+
+    void     SetBranchMoveListener     (BranchMoveListener listener) { m_branchMoveListener = std::move (listener); }
+
     //  A disk that FlushImages couldn't save.
     struct UnsavedImage
     {
@@ -435,6 +441,7 @@ private:
     std::string                         m_copyFolder;
     HardDiskReturnListener              m_hardDiskReturnListener;
     ImageListener                       m_imageListener;
+    BranchMoveListener                  m_branchMoveListener;
 
     //  GetImageId's numbers, each from the last change of the drive's disk. The
     //  drive isn't in the map until its first change after every disk changed.
