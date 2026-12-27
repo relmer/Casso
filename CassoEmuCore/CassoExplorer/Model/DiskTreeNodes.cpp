@@ -14,6 +14,8 @@
 //
 //  DiskTreeNodes::Append
 //
+//  The disks start closed. An open disk has its sides and computers open.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskTreeNodes::Append (const DiagnosticCatalogData & catalog, const DriveRunsByDrive & runs, std::vector<DxuiTreeNode> & roots)
@@ -39,6 +41,7 @@ void DiskTreeNodes::Append (const DiagnosticCatalogData & catalog, const DriveRu
         node.id        = MakeDiskId (disk.id);
         node.label     = TextEncoding::Utf8ToWide (disk.label);
         node.iconGlyph = s_kpszMdl2Save;
+        node.expanded  = false;
 
         for (const TestDisk * side : ListSides (catalog, disk.id))
         {

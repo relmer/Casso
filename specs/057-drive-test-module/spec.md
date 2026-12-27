@@ -652,7 +652,8 @@ under the same disk.
 
 1. **Given** saved runs, **Then** the tree has a Disks group with every disk in
    the catalog, in the order disk, side, computer, drive, and run, newest run
-   first. The drives under a disk are closed until the user opens them. Each run
+   first. The disks, and the drives under them, are closed until the user opens
+   them. Each run
    is also listed under its drive.
 2. **Given** a disk with an ID, **When** a read test of it ends, **Then** the run
    is under that disk with no question.
@@ -1003,7 +1004,8 @@ under the same disk.
 - **FR-067**: The tree MUST have a Disks group below the computers, with every
   disk in the catalog. The levels under it MUST be disk, side, computer, drive,
   and run. A disk's side MUST be in the tree when only one side was tested. The
-  group MUST be open down to the drives, with the runs closed. Each run MUST
+  tree MUST start with only the computers, their drives, and the list of disks in
+  view. A disk that is opened MUST be open down to its drives. Each run MUST
   also be listed under its drive. A run is saved once.
 - **FR-068**: A disk in the catalog MUST have a name and up to two sides. Each side
   MUST have an ID. A disk chosen by name has nothing on it to recognize, so its

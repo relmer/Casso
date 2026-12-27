@@ -187,7 +187,9 @@ public:
 
         const DxuiTreeNode  & drive = side.children[0].children[0];
 
-        Assert::IsTrue  (disk.expanded && side.expanded && side.children[0].expanded);
+        Assert::IsTrue  (roots[0].expanded);
+        Assert::IsFalse (disk.expanded, L"the tree starts with only the list of disks");
+        Assert::IsTrue  (side.expanded && side.children[0].expanded, L"an open disk has its drives");
         Assert::IsFalse (drive.expanded);
         Assert::AreEqual (DiskTreeNodes::MakeRunId (kB, world.d1, run), drive.children[0].id, L"newest first");
     }
