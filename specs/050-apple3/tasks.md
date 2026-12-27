@@ -282,17 +282,21 @@ Phases 3 to 11; can start after T001.
 - [ ] T117 [US10] Ask the owner, then launch Casso with `--title` on the portrait monitor, capture each arrangement and compare with the reference photographs
 
 From the owner's walk of 2026-12-26. The photographs are in
-`%USERPROFILE%\Downloads\Casso\apple3\photos`; `mon3-name-plate-owner.png` and
-`mon3-neck-label-owner.webp` in `monitor3` are the owner's.
+`%USERPROFILE%\Downloads\Casso\apple3\photos`; the ones in `monitor3` that end
+in `-owner` are the owner's.
 
 - [ ] T150 [US10] Draw the "monitor" lettering from the photographs in `scripts/modelgen/cad_monitor3.py`, in place of Century Gothic Bold: no dot on the i, and a foot on the t that curves toward the o (`monitor3\mon3-name-plate-owner.png`, `commons\a3plus.jpg`)
 - [ ] T151 [US10] Draw the "apple" lettering from the photographs in `scripts/modelgen/cad_apple3.py`, in place of Century Gothic Bold: a flat-topped a with an open bowl, and an e with a slanted, open crossbar (`commons\a3plus.jpg`)
 - [ ] T152 [US10] Match the slashes on both plates to the lettering in `cad_apple3.py` and `cad_monitor3.py`, in place of the Arial slashes: the bottom on the baseline and the top no higher than the i and t of "monitor", with the slant and weight of the photographs
-- [ ] T153 [US10] Add the raised labels on the rear of the Monitor /// in `cad_monitor3.py`: V.SIZE, V.HOLD, and BRIGHTNESS over the knobs, and VIDEO IN over the RCA jack (`monitor3\mon3-rear-on-a3-rr3504391.jpg`)
+- [ ] T153 [US10] Add the labels on the rear of the Monitor /// in `cad_monitor3.py`: V.SIZE, V.HOLD, and BRIGHTNESS over the knobs, and VIDEO IN over the RCA jack. Each is molded in relief in the case's plastic and color, with no paint (`monitor3\mon3-rear-owner.webp`)
 - [ ] T154 [US10] Add the text and marks of the label on the monitor's tube housing in `cad_monitor3.py`, with Casso's silhouette in place of the logo, and the upright rib at each side of the label (`monitor3\mon3-neck-label-owner.webp`)
-- [ ] T155 [US10] Add the CAUTION-WARNING text to the label at the lower right of the monitor's rear in `cad_monitor3.py` (`monitor3\mon3-rear-on-a3-rr3504391.jpg`)
-- [ ] T156 [US10] Add the screw to the right of the RCA jack on the monitor's rear in `cad_monitor3.py` (`monitor3\mon3-rear-on-a3-rr3504391.jpg`)
+- [ ] T155 [US10] Add the CAUTION-WARNING text to the label at the lower right of the monitor's rear in `cad_monitor3.py` (`monitor3\mon3-rear-owner.webp`)
+- [ ] T156 [US10] Add the screw to the right of the RCA jack on the monitor's rear in `cad_monitor3.py` (`monitor3\mon3-rear-owner.webp`)
 - [ ] T157 [US10] Match the ProFile's case color to the Apple /// and the Monitor ///. The ProFile is (0.88, 0.85, 0.76) in `scripts/modelgen/cad_profile.py`, and the other two and the Disk /// are (0.905, 0.84, 0.70)
+- [ ] T158 [US10] Mold CONTRAST, ON, and OFF on the front of the Monitor /// in relief in `cad_monitor3.py`, in the plate's plastic and color, in place of the painted legends (`monitor3\mon3-front-controls-owner.webp`)
+- [ ] T159 Add a way to press Open Apple+Escape, the System Demo's key to end a demo. Alt+Escape switches windows in Windows, so Casso never gets it
+- [ ] T160 [US10] Move the auto-hide drives clear of the Apple ///'s keyboard. They slide out through the keys, and the ProFile covers several of them
+- [ ] T161 [US10] Don't show the auto-hide drives during a drag, such as turning the desk, when the pointer gets to the bottom of the window
 
 ---
 
