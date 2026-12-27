@@ -212,7 +212,7 @@ static constexpr DiskHelpPage::DiskCommandHelp  s_kDiskCommandHelp[] =
         "  %Llogical               Sector numbers are DOS logical: what catalogs, DOS tools and reference books use\n"
         "  %Lphysical              Sector numbers are physical: the address-field order a boot loader reads off the drive\n"
         "  %Ltrack <n>             Track to read from, 0 to 34\n"
-        "  %Lsector <n>            Sector to start at, 0 to 15\n"
+        "  %Lsector <n>            Sector to start at, 0 to 15, or 0 to 12 on a 13-sector disk\n"
         "  %Lcount <n>             Count of sectors to read. Defaults to 1. Continues to subsequent tracks and sectors as needed\n"
         "  %Lout <file>            File to store the read sectors in. Defaults to stdout if not specified\n",
         "Allows reading data directly from track and sector locations without relying on filesystem structure. Sector numbers can be specified"
@@ -228,7 +228,7 @@ static constexpr DiskHelpPage::DiskCommandHelp  s_kDiskCommandHelp[] =
         "  %Llogical               Sector numbers are DOS logical: what catalogs, DOS tools and reference books use\n"
         "  %Lphysical              Sector numbers are physical: the address-field order a boot loader reads off the drive\n"
         "  %Ltrack <n>             Track to write to, 0 to 34\n"
-        "  %Lsector <n>            Sector to start at, 0 to 15. Continues to subsequent tracks and sectors if file is larger than one sector\n",
+        "  %Lsector <n>            Sector to start at, 0 to 15, or 0 to 12 on a 13-sector disk. Continues to subsequent tracks and sectors if file is larger than one sector\n",
         "Allows writing data directly to track and sector locations without relying on filesystem structure. Sector numbers can be specified"
         " in %Llogical or %Lphysical sectors. If the data doesn't fill"
         " an entire sector, the remaining bytes from the original sector are preserved.",

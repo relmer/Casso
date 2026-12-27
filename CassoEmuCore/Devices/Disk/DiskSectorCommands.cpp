@@ -5,6 +5,7 @@
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/SectorInterleave.h"
+#include "Machines/Apple2/Common/ThirteenSectorCodec.h"
 #include "Utils.h"
 
 
@@ -33,6 +34,7 @@ void DiskSectorCommands::RunSectorRead (const CommandLineOptions & options,
     HRESULT                        hr           = S_OK;
     size_t                         first        = 0;
     size_t                         total        = 0;
+    int                            perTrack     = 0;
     bool                           stated       = false;
     bool                           onDisk       = false;
     bool                           isARead      = false;
@@ -58,8 +60,15 @@ void DiskSectorCommands::RunSectorRead (const CommandLineOptions & options,
     how = options.disk.numbering == CommandLineOptions::DiskOptions::Numbering::Physical
               ? "physical" : "logical";
 
+    //  No filesystem needed, and none looked for. That is the whole point of
+    //  the command: a disk built by sectorwrite may have no catalog at all.
+    hr = m_context.GetSession().OpenImage (options.disk.imagePath, opened, result, false);
+    CHR (hr);
+
+    perTrack = GetSectorsPerTrack (opened.sectors.size());
+
     onDisk = options.disk.track >= 0 && options.disk.track < NibbleFormat::kTrackCount
-          && options.disk.sector >= 0 && options.disk.sector < NibbleFormat::kSectorsPerTrack;
+          && options.disk.sector >= 0 && options.disk.sector < perTrack;
 
     if (!onDisk)
     {
@@ -68,7 +77,7 @@ void DiskSectorCommands::RunSectorRead (const CommandLineOptions & options,
                   "       Tracks are 0-%d and sectors are 0-%d.\n",
                   options.disk.track, options.disk.sector,
                   NibbleFormat::kTrackCount - 1,
-                  NibbleFormat::kSectorsPerTrack - 1);
+                  perTrack - 1);
     }
 
     CBRFEx (onDisk, E_INVALIDARG, result.FailBadValue (summary));
@@ -85,9 +94,8 @@ void DiskSectorCommands::RunSectorRead (const CommandLineOptions & options,
 
     CBRFEx (isARead, E_INVALIDARG, result.FailBadValue (summary));
 
-    first = (size_t) (options.disk.track * NibbleFormat::kSectorsPerTrack
-                    + options.disk.sector);
-    total = (size_t) (NibbleFormat::kTrackCount * NibbleFormat::kSectorsPerTrack);
+    first = (size_t) (options.disk.track * perTrack + options.disk.sector);
+    total = (size_t) (NibbleFormat::kTrackCount * perTrack);
     fits  = first + (size_t) options.disk.count <= total;
 
     if (!fits)
@@ -108,11 +116,6 @@ void DiskSectorCommands::RunSectorRead (const CommandLineOptions & options,
 
     CBRFEx (fits, E_INVALIDARG, result.FailBadValue (summary));
 
-    //  No filesystem needed, and none looked for. That is the whole point of
-    //  the command: a disk built by sectorwrite may have no catalog at all.
-    hr = m_context.GetSession().OpenImage (options.disk.imagePath, opened, result, false);
-    CHR (hr);
-
     //  Each position maps through the STATED numbering, one at a time. Under
     //  --logical that is the identity into the DOS-ordered buffer; under
     //  --physical it is the interleave, so consecutive positions deliver the
@@ -120,7 +123,7 @@ void DiskSectorCommands::RunSectorRead (const CommandLineOptions & options,
     //  address marks.
     for (int index = 0; index < options.disk.count; index++)
     {
-        size_t  at = GetSectorRecordOffset (options.disk.numbering, first + (size_t) index);
+        size_t  at = GetSectorRecordOffset (options.disk.numbering, first + (size_t) index, perTrack);
 
         if (at + (size_t) NibbleFormat::kSectorByteSize > opened.sectors.size())
         {
@@ -217,6 +220,7 @@ void DiskSectorCommands::RunSectorWrite (const CommandLineOptions & options,
     HRESULT                        hr           = S_OK;
     size_t                         needed       = 0;
     size_t                         written      = 0;
+    int                            perTrack     = 0;
     bool                           named        = !options.disk.hostFile.empty();
     bool                           stated       = false;
     bool                           onDisk       = false;
@@ -242,21 +246,6 @@ void DiskSectorCommands::RunSectorWrite (const CommandLineOptions & options,
     how = options.disk.numbering == CommandLineOptions::DiskOptions::Numbering::Physical
               ? "physical" : "logical";
 
-    onDisk = options.disk.track >= 0 && options.disk.track < NibbleFormat::kTrackCount
-          && options.disk.sector >= 0 && options.disk.sector < NibbleFormat::kSectorsPerTrack;
-
-    if (!onDisk)
-    {
-        snprintf (summary, sizeof (summary),
-                  "Error: track %d sector %d is out of range\n"
-                  "       Tracks are 0-%d and sectors are 0-%d.\n",
-                  options.disk.track, options.disk.sector,
-                  NibbleFormat::kTrackCount - 1,
-                  NibbleFormat::kSectorsPerTrack - 1);
-    }
-
-    CBRFEx (onDisk, E_INVALIDARG, result.FailBadValue (summary));
-
     hr = m_context.GetFileIo().ReadAllBytes (options.disk.hostFile, payload);
     CHRF (hr, result.Fail (options.disk.hostFile, "", "cannot be read"));
 
@@ -265,6 +254,23 @@ void DiskSectorCommands::RunSectorWrite (const CommandLineOptions & options,
     //  is exactly the disk this command exists to write.
     hr = m_context.GetSession().OpenImage (options.disk.imagePath, opened, result, false);
     CHR (hr);
+
+    perTrack = GetSectorsPerTrack (opened.sectors.size());
+
+    onDisk = options.disk.track >= 0 && options.disk.track < NibbleFormat::kTrackCount
+          && options.disk.sector >= 0 && options.disk.sector < perTrack;
+
+    if (!onDisk)
+    {
+        snprintf (summary, sizeof (summary),
+                  "Error: track %d sector %d is out of range\n"
+                  "       Tracks are 0-%d and sectors are 0-%d.\n",
+                  options.disk.track, options.disk.sector,
+                  NibbleFormat::kTrackCount - 1,
+                  perTrack - 1);
+    }
+
+    CBRFEx (onDisk, E_INVALIDARG, result.FailBadValue (summary));
 
     edited = opened.sectors;
 
@@ -275,9 +281,8 @@ void DiskSectorCommands::RunSectorWrite (const CommandLineOptions & options,
            / (size_t) NibbleFormat::kSectorByteSize;
 
     {
-        size_t  first = (size_t) (options.disk.track * NibbleFormat::kSectorsPerTrack
-                                + options.disk.sector);
-        size_t  total = (size_t) (NibbleFormat::kTrackCount * NibbleFormat::kSectorsPerTrack);
+        size_t  first = (size_t) (options.disk.track * perTrack + options.disk.sector);
+        size_t  total = (size_t) (NibbleFormat::kTrackCount * perTrack);
 
         fits = first + needed <= total;
 
@@ -300,7 +305,7 @@ void DiskSectorCommands::RunSectorWrite (const CommandLineOptions & options,
 
         for (size_t index = 0; index < needed; index++)
         {
-            size_t  at    = GetSectorRecordOffset (options.disk.numbering, first + index);
+            size_t  at    = GetSectorRecordOffset (options.disk.numbering, first + index, perTrack);
             size_t  from  = index * (size_t) NibbleFormat::kSectorByteSize;
             size_t  count = std::min ((size_t) NibbleFormat::kSectorByteSize,
                                       payload.size() - from);
@@ -343,30 +348,52 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskSectorCommands::GetSectorsPerTrack
+//
+//  By the size of the decoded sectors, which is the same for a .d13 file and
+//  a WOZ of a 13-sector disk.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DiskSectorCommands::GetSectorsPerTrack (size_t imageBytes)
+{
+    return (imageBytes == ThirteenSectorCodec::kImageByteSize) ? ThirteenSectorCodec::kSectorsPerTrack
+                                                               : NibbleFormat::kSectorsPerTrack;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskSectorCommands::GetSectorRecordOffset
 //
 //  Positions advance linearly -- sector, then track -- and each one maps
 //  through the stated numbering on its own. Under --logical that is the
 //  identity into the DOS-ordered buffer; under --physical it is the
 //  interleave, answered by the layer that owns the skew rather than by a
-//  second copy of the sixteen numbers here.
+//  second copy of the sixteen numbers here. A 13-sector disk has one order:
+//  DOS 3.2 reads the sector with the number in the address field.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 size_t DiskSectorCommands::GetSectorRecordOffset (
     CommandLineOptions::DiskOptions::Numbering  numbering,
-    size_t                                      running)
+    size_t                                      running,
+    int                                         sectorsPerTrack)
 {
-    size_t  track    = running / (size_t) NibbleFormat::kSectorsPerTrack;
-    size_t  position = running % (size_t) NibbleFormat::kSectorsPerTrack;
-    bool    physical = numbering == CommandLineOptions::DiskOptions::Numbering::Physical;
+    size_t  track    = running / (size_t) sectorsPerTrack;
+    size_t  position = running % (size_t) sectorsPerTrack;
+    bool    physical = numbering == CommandLineOptions::DiskOptions::Numbering::Physical
+                    && sectorsPerTrack == NibbleFormat::kSectorsPerTrack;
     size_t  record   = running;
 
 
 
     if (physical)
     {
-        record = track * (size_t) NibbleFormat::kSectorsPerTrack
+        record = track * (size_t) sectorsPerTrack
                + (size_t) SectorInterleave::GetDosFileIndexForPhysicalSector ((int) position);
     }
 

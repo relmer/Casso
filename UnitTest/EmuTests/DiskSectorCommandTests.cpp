@@ -575,4 +575,36 @@ public:
                 L"page N sits under address mark N, wherever the interleave keeps that");
         }
     }
+
+    //  A 13-sector disk has 13 sectors a track in both numberings, and one
+    //  order for the two.
+    TEST_METHOD (SectorCommands_HaveThirteenSectorsATrackOnAThirteenSectorDisk)
+    {
+        for (CommandLineOptions::DiskOptions::Numbering numbering : { DiskRunnerFixtures::kLogical, kPhysical })
+        {
+            FakeDiskFileIo     io;
+            DiskCommandRunner  runner (io);
+            DiskCommandResult  result;
+            vector<Byte>       payload (NibbleFormat::kSectorByteSize * 2, (Byte) 0xA5);
+            vector<Byte>       written;
+            size_t             at = (size_t) (3 * 13 + 12) * NibbleFormat::kSectorByteSize;
+
+
+
+            Assert::AreEqual (DiskCommandResult::kClean, runner.Run (DiskRunnerFixtures::MakeCreate ("old.d13")).exitStatus);
+            io.files["two.bin"] = payload;
+
+            Assert::AreEqual (DiskCommandResult::kClean, runner.Run (MakeSectorWrite ("old.d13", "two.bin", 3, 12, numbering)).exitStatus);
+
+            AssertSucceeded (io.ReadAllBytes ("old.d13", written));
+            Assert::IsTrue (std::equal (payload.begin(), payload.end(), written.begin() + (ptrdiff_t) at), L"track 3 sector 12, and then track 4 sector 0");
+
+            result = runner.Run (DiskRunnerFixtures::MakeSectorRead ("old.d13", 4, 0, 1, numbering));
+            Assert::AreEqual (DiskCommandResult::kClean, result.exitStatus);
+            Assert::AreEqual ((Byte) 0xA5, result.payload[0]);
+
+            Assert::AreEqual (DiskCommandResult::kNoOutput, runner.Run (DiskRunnerFixtures::MakeSectorRead ("old.d13", 4, 13, 1, numbering)).exitStatus, L"sector 13 is one past the last");
+            Assert::AreEqual (DiskCommandResult::kNoOutput, runner.Run (MakeSectorWrite ("old.d13", "two.bin", 34, 12, numbering)).exitStatus, L"the second sector is past the end of the disk");
+        }
+    }
 };
