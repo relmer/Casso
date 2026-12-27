@@ -17,6 +17,7 @@
 #include "Machines/Apple2/Common/PrinterCard.h"
 #include "Machines/Apple2/Common/SiriusJoyport.h"
 #include "Machines/Apple2/Common/SuperSerialCard.h"
+#include "Machines/Apple2/Common/ThunderClockCard.h"
 #include "Machines/Apple2/Common/UthernetCard.h"
 #include "Shell/MachineConnectors.h"
 #include "Shell/MachineParts.h"
@@ -75,6 +76,7 @@ std::vector<const IDiagnosticsProvider *> MachineClockPanel::GetProviders() cons
         m_parts.mmu.get(),
         (m_parts.mmu == nullptr) ? refs.languageCard : nullptr,
         refs.noSlotClock,
+        refs.thunderClocks.empty() ? nullptr : refs.thunderClocks.front(),
         refs.speaker,
         refs.diskController,
         m_hardDisks.HasDevices()  ? &m_hardDisks  : nullptr,

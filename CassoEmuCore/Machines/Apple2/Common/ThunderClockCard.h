@@ -4,6 +4,7 @@
 
 #include "Core/IMachineState.h"
 #include "Core/MemoryDevice.h"
+#include "Debugger/IDiagnosticsProvider.h"
 #include "Machines/Apple2/Common/HostTimeInput.h"
 
 struct DeviceConfig;
@@ -34,7 +35,7 @@ class MemoryBus;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class ThunderClockCard : public MemoryDevice, public IMachineState
+class ThunderClockCard : public MemoryDevice, public IDiagnosticsProvider, public IMachineState
 {
 public:
     using TimeSource = HostTimeInput::TimeSource;
@@ -56,6 +57,12 @@ public:
     Word  GetStart  () const override { return m_ioStart; }
     Word  GetEnd    () const override { return static_cast<Word> (m_ioStart + kSlotIoSize - 1); }
     void  Reset     () override;
+
+    //  IDiagnosticsProvider: the time last copied for the program, and its
+    //  text.
+    std::string  GetDiagnosticsId    () const override { return "thunderclock"; }
+    std::string  GetDiagnosticsTitle () const override { return "ThunderClock"; }
+    void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
 
     // IMachineState: the time text the guest reads. A load drops any journaled
     // time not yet read.

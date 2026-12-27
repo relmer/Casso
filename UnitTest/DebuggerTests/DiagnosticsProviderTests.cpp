@@ -10,6 +10,7 @@
 #include "Machines/Apple2/Common/PrinterCard.h"
 #include "Devices/Printer/PrinterByteRing.h"
 #include "Machines/Apple2/Common/SuperSerialCard.h"
+#include "Machines/Apple2/Common/ThunderClockCard.h"
 #include "Machines/Apple2/Common/UthernetCard.h"
 #include "Core/MachineConfig.h"
 #include "Core/TextEncoding.h"
@@ -1088,6 +1089,33 @@ namespace DebuggerTests
         }
 
 
+        //  The time the card last copied for a program, and none before the
+        //  first.
+        TEST_METHOD (TheThunderClockPanelHasTheTimeLastRead)
+        {
+            HostTime             time;
+            ThunderClockCard     card   (4, [&time] { return time; });
+            DiagnosticsSnapshot  before;
+            DiagnosticsSnapshot  after;
+
+
+
+            time.month     = 12;
+            time.dayOfWeek = 7;
+            time.day       = 26;
+            time.hour      = 18;
+            time.minute    = 5;
+
+            card.GetDiagnostics (before);
+            card.Write          (card.GetStart(), 0);
+            card.GetDiagnostics (after);
+
+            Assert::AreEqual (std::string ("none"),           FindRow (before, "Last time read").value);
+            Assert::AreEqual (std::string ("12-26 18:05"),    FindRow (after,  "Last time read").value);
+            Assert::AreEqual (std::string ("12,06,26,18,05"), FindRow (after,  "Text").value);
+        }
+
+
         //  The W5100's mode, addresses and sockets, as the guest set them.
         TEST_METHOD (TheUthernetPanelShowsTheChipAndItsSockets)
         {
@@ -1186,8 +1214,16 @@ namespace DebuggerTests
         {
             auto  cards = [] (MachineConfig & config)
             {
+                SlotConfig  clock;
+
+
+
+                clock.slot   = 5;
+                clock.device = kpszThunderClockDevice;
+
                 EnableSlotDevice (config, kpszSuperSerialCardDevice);
                 EnableSlotDevice (config, "uthernet2");
+                config.slots.push_back (clock);
             };
 
 
@@ -1205,6 +1241,7 @@ namespace DebuggerTests
                 AssertEachHasAPane (machine, "Apple2e with cards");
                 Assert::IsTrue (Contains (GetIds (machine), "serial-card"));
                 Assert::IsTrue (Contains (GetIds (machine), "uthernet"));
+                Assert::IsTrue (Contains (GetIds (machine), "thunderclock"));
             }
         }
 

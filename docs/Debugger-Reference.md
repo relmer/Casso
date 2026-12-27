@@ -1867,9 +1867,9 @@ The **View > Device panels** submenu lists the machine's devices: the Disk II
 controller, the hard disk cards, the 3.5-inch drives, the //e MMU and its
 memory map, the language card on a ][ or ][+, the video switches, the
 keyboard, the game port on a ][ or ][+, the mouse, the Sirius Joyport while
-attached, the No-Slot Clock, the speaker, the Mockingboard, the printer card,
-the Super Serial Card, the //c's two serial ports, the Uthernet II, the
-cassette deck, and the CPU timing. Each opens as a pane
+attached, the No-Slot Clock, the ThunderClock, the speaker, the Mockingboard,
+the printer card, the Super Serial Card, the //c's two serial ports, the
+Uthernet II, the cassette deck, and the CPU timing. Each opens as a pane
 with its registers and state, and the disk head position, the memory map, or
 level meters where the device has them. `PANEL LIST`, `PANEL name` (or
 `PANEL OPEN name` or `PANEL name OPEN`) and `PANEL CLOSE name` (or
