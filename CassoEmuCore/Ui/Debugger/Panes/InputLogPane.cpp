@@ -3,6 +3,7 @@
 #include "Core/TextEncoding.h"
 #include "Debugger/IoEventLog.h"
 #include "Debugger/Reverse/InputJournal.h"
+#include "Ui/AppleKeyText.h"
 #include "Ui/Debugger/Panes/InputLogPane.h"
 
 
@@ -265,16 +266,16 @@ InputLogPane::GamePort InputLogPane::GetGamePort (const InputEvent & event)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-const wchar_t * InputLogPane::GetLineName (uint16_t line)
+std::wstring InputLogPane::GetLineName (uint16_t line)
 {
-    const wchar_t  * name = L"?";
+    std::wstring  name = L"?";
 
 
 
     switch ((InputLine) line)
     {
-        case InputLine::OpenApple:                name = L"Open Apple";      break;
-        case InputLine::ClosedApple:              name = L"Closed Apple";    break;
+        case InputLine::OpenApple:                name = AppleKeyText::GetOpen();   break;
+        case InputLine::ClosedApple:              name = AppleKeyText::GetClosed(); break;
         case InputLine::Shift:                    name = L"Shift";           break;
         case InputLine::EightyColumnSwitch:       name = L"80/40 switch";    break;
         case InputLine::GamePortButton0:          name = L"BTN0";            break;
@@ -430,15 +431,15 @@ void InputLogPane::FormatEvent (
             isDown      = isMouse ? (value & kHighBit) == 0 : (value & kHighBit) != 0;
             out.address = std::format (L"${:04X}", address);
             out.input   = isMouse                  ? L"Mouse button"
-                        : address == kOpenApple   ? L"Open Apple"
-                        : address == kClosedApple ? L"Closed Apple"
+                        : address == kOpenApple   ? AppleKeyText::GetOpen()
+                        : address == kClosedApple ? AppleKeyText::GetClosed()
                         : address == kButton2     ? L"Shift"
                                                   : L"Button";
             out.value   = std::format (L"${:02X}", value);
             out.meaning = std::format (L"Button read {} -> {}  pressed={}{}", out.address, out.value, isDown ? 1 : 0,
                                        isMouse                  ? L"  mouse button"
-                                       : address == kOpenApple   ? L"  Open Apple / button 0"
-                                       : address == kClosedApple ? L"  Closed Apple / button 1"
+                                       : address == kOpenApple   ? L"  " + AppleKeyText::GetOpen()   + L" / button 0"
+                                       : address == kClosedApple ? L"  " + AppleKeyText::GetClosed() + L" / button 1"
                                        : address == kButton2     ? L"  Shift / button 2"
                                                                  : L"");
             break;

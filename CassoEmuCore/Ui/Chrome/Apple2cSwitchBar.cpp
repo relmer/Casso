@@ -1,7 +1,7 @@
 #include "Pch.h"
 
 #include "Apple2cSwitchBar.h"
-#include "Core/UnicodeSymbols.h"
+#include "Ui/AppleKeyText.h"
 
 
 
@@ -387,9 +387,7 @@ void Apple2cSwitchBar::RebuildResetTip() const
 {
     std::wstring  machine = m_machineName.empty() ? std::wstring (L"machine")
                                                   : m_machineName;
-    std::wstring  apple   = DxuiTextRenderer::HasSymbolFont()
-                                ? std::wstring (s_kpszOpenApple)
-                                : std::wstring (L"Open Apple");
+    std::wstring  apple   = AppleKeyText::GetOpen();
 
 
 

@@ -1,7 +1,7 @@
 #include "Pch.h"
 
 #include "KeyboardMapText.h"
-#include "Core/UnicodeSymbols.h"
+#include "Ui/AppleKeyText.h"
 #include "Ui/Dialogs/DialogDefinition.h"
 
 
@@ -36,27 +36,23 @@ std::vector<DialogTextRun> KeyboardMapText::BuildBody (const Machine & machine)
 
     if (machine.hasAppleKeys)
     {
-        // Glyph and words together. The keycaps carry only the apples, so the
-        // glyph is what the reader will be hunting for on the keyboard, but
-        // the two differ by fill alone and a reader who has not met them
-        // cannot tell which is which from the picture. The words say which.
         row.text      = L"Left Alt";
-        row.rightText = std::wstring (s_kpszOpenApple) + L" Open Apple";
+        row.rightText = AppleKeyText::GetOpen();
         body.push_back (row);
 
         row.text      = L"Right Alt";
-        row.rightText = std::wstring (s_kpszClosedApple) + L" Closed Apple";
+        row.rightText = AppleKeyText::GetClosed();
         body.push_back (row);
     }
 
     if (machine.hasApple3Keys)
     {
         row.text      = L"Left Alt";
-        row.rightText = std::wstring (s_kpszOpenApple) + L" Apple 1";
+        row.rightText = AppleKeyText::GetOpen();
         body.push_back (row);
 
         row.text      = L"Right Alt";
-        row.rightText = std::wstring (s_kpszClosedApple) + L" Apple 2";
+        row.rightText = AppleKeyText::GetClosed();
         body.push_back (row);
 
         row.text = L"Caps Lock";      row.rightText = L"Alpha Lock";
@@ -85,6 +81,15 @@ std::vector<DialogTextRun> KeyboardMapText::BuildBody (const Machine & machine)
     row.text = L"Ctrl+F12";   row.rightText = L"Control-Reset";
     body.push_back (row);
 
+    if (machine.hasAppleKeys)
+    {
+        row.text = L"Left Alt+Ctrl+F12";   row.rightText = AppleKeyText::GetOpen()   + L"-Control-Reset";
+        body.push_back (row);
+
+        row.text = L"Right Alt+Ctrl+F12";  row.rightText = AppleKeyText::GetClosed() + L"-Control-Reset";
+        body.push_back (row);
+    }
+
     if (machine.hasGamePort)
     {
         body.push_back ({ L"", false, L"" });
@@ -92,7 +97,9 @@ std::vector<DialogTextRun> KeyboardMapText::BuildBody (const Machine & machine)
 
         row.text = L"Arrow keys";  row.rightText = L"Joystick, not the keyboard";
         body.push_back (row);
-        row.text = L"X / Z";       row.rightText = L"Buttons 0 and 1 (either Alt fires too)";
+        // An Apple ///'s Apple keys aren't on the joystick's switches, so Alt
+        // doesn't fire there.
+        row.text = L"X / Z";       row.rightText = machine.hasApple3Keys ? L"Buttons 0 and 1" : L"Buttons 0 and 1 (either Alt fires too)";
         body.push_back (row);
     }
 

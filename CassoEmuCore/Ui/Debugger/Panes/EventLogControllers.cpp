@@ -3,6 +3,7 @@
 #include "Ui/Debugger/Panes/EventLogControllers.h"
 
 #include "Core/UnicodeSymbols.h"
+#include "Ui/AppleKeyText.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DebuggerMenuCommand.h"
 #include "Ui/Debugger/Panes/DebuggerPaneFrame.h"
@@ -503,7 +504,7 @@ void EventLogController::OnWindowClose()
 
 bool EventLogController::CopyRows (bool isAll)
 {
-    DxuiClipboard::SetText (m_paneRouting.GetOwnerHwnd(), GetModelText (!isAll));
+    DxuiClipboard::SetText (m_paneRouting.GetOwnerHwnd(), AppleKeyText::ToWords (GetModelText (!isAll)));
     return true;
 }
 

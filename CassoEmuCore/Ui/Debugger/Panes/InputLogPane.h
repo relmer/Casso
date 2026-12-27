@@ -138,7 +138,7 @@ private:
     static constexpr int      kAxesPerPair = 2;
     static constexpr int      kAxisCount   = 4;
 
-    static const wchar_t *  GetLineName   (uint16_t line);
+    static std::wstring     GetLineName   (uint16_t line);
     static bool             IsSwitchLine  (uint16_t line);
 
     //  For each row, whether it is a PTRIG strobe whose next paddle row is a

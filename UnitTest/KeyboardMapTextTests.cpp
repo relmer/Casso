@@ -2,6 +2,8 @@
 
 #include "CppUnitTest.h"
 
+#include "Core/UnicodeSymbols.h"
+#include "Ui/AppleKeyText.h"
 #include "Ui/Dialogs/KeyboardMapText.h"
 #include "Ui/Dialogs/DialogDefinition.h"
 
@@ -140,12 +142,41 @@ public:
     {
         std::vector<DialogTextRun>  body = KeyboardMapText::BuildBody (MakeAppleThree());
 
-        Assert::IsTrue  (Mentions (body, L"Apple 1"));
-        Assert::IsTrue  (Mentions (body, L"Apple 2"));
         Assert::IsTrue  (Mentions (body, L"Alpha Lock"));
         Assert::IsTrue  (Mentions (body, L"Keypad comma"));
-        Assert::IsFalse (Mentions (body, L"Open Apple"));
-        Assert::IsFalse (Mentions (body, L"Closed Apple"));
+        Assert::AreEqual (AppleKeyText::GetOpen(),           FindRightText (body, L"Left Alt"));
+        Assert::AreEqual (AppleKeyText::GetClosed(),         FindRightText (body, L"Right Alt"));
+        Assert::AreEqual (std::wstring (L"Buttons 0 and 1"), FindRightText (body, L"X / Z"), L"Alt isn't a joystick button on an Apple ///");
+        Assert::IsTrue   (FindRightText (body, L"Left Alt+Ctrl+F12").empty());
+    }
+
+    //  An Apple key through Control-Reset restarts a //e, or runs its
+    //  self-test. The map has the keys as their keycaps' symbols and nothing
+    //  else.
+    TEST_METHOD (Twoe_ListsTheResetsWithAnAppleKey)
+    {
+        std::vector<DialogTextRun>  body = KeyboardMapText::BuildBody (MakeTwoe());
+
+        Assert::AreEqual (AppleKeyText::GetOpen()   + L"-Control-Reset", FindRightText (body, L"Left Alt+Ctrl+F12"));
+        Assert::AreEqual (AppleKeyText::GetClosed() + L"-Control-Reset", FindRightText (body, L"Right Alt+Ctrl+F12"));
+        Assert::AreEqual (AppleKeyText::GetOpen(),                       FindRightText (body, L"Left Alt"));
+        Assert::IsTrue   (FindRightText (KeyboardMapText::BuildBody (MakeTwoPlus()), L"Left Alt+Ctrl+F12").empty());
+    }
+
+    TEST_METHOD (AppleKeyText_HasTheSymbols_OrTheWordsWithNoFont)
+    {
+        std::wstring  open    = s_kpszOpenApple;
+        std::wstring  closed  = s_kpszClosedApple;
+        std::wstring  words   = L"Open Apple, Closed Apple, Open Apple";
+        std::wstring  symbols = open + L", " + closed + L", " + open;
+
+        Assert::AreEqual (open,                          AppleKeyText::GetOpen   (true));
+        Assert::AreEqual (closed,                        AppleKeyText::GetClosed (true));
+        Assert::AreEqual (std::wstring (L"Open Apple"),   AppleKeyText::GetOpen   (false));
+        Assert::AreEqual (std::wstring (L"Closed Apple"), AppleKeyText::GetClosed (false));
+        Assert::AreEqual (symbols,                       AppleKeyText::ToSymbols (words, true));
+        Assert::AreEqual (words,                         AppleKeyText::ToSymbols (words, false));
+        Assert::AreEqual (words,                         AppleKeyText::ToWords   (symbols));
     }
 
     TEST_METHOD (F12_IsListedOnlyWhereItWorksAlone)

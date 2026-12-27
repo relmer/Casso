@@ -4,6 +4,7 @@
 #include "Ui/Debugger/BankColumnText.h"
 #include "Ui/Debugger/CodeAnnotations.h"
 #include "Core/TextEncoding.h"
+#include "Ui/AppleKeyText.h"
 #include "Ui/Debugger/CodeMargins.h"
 #include "Ui/Debugger/HeatStrip.h"
 #include "Ui/Debugger/Panes/SourcePane.h"
@@ -447,7 +448,7 @@ DxuiListView::Cell DisassemblyCells::GetOperandAndResultCell (const std::string 
 
 
 
-    cell.text = TextEncoding::NarrowToWide (annotation);
+    cell.text = AppleKeyText::ToSymbols (TextEncoding::NarrowToWide (annotation));
 
     if (!result.empty())
     {

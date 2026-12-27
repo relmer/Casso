@@ -6,6 +6,7 @@
 #include "Core/MachineConfig.h"
 #include "Core/UnicodeSymbols.h"
 #include "InputGlyphIcons.h"
+#include "Ui/AppleKeyText.h"
 
 #include "PrinterStatusLed.h"
 #include "VolumeFlyout.h"
@@ -1059,9 +1060,7 @@ std::shared_ptr<DxuiCommand> EmulatorCommands::FindMutable (int commandId)
 void EmulatorCommands::RebuildActionTips()
 {
     std::wstring                  machine = m_machineName.empty() ? std::wstring (L"machine") : m_machineName;
-    std::wstring                  apple   = DxuiTextRenderer::HasSymbolFont()
-                                                ? std::wstring (s_kpszOpenApple)
-                                                : std::wstring (L"Open Apple");
+    std::wstring                  apple   = AppleKeyText::GetOpen();
     std::shared_ptr<DxuiCommand>  reset   = FindMutable (IDM_MACHINE_RESET);
     std::shared_ptr<DxuiCommand>  power   = FindMutable (IDM_MACHINE_POWERCYCLE);
     std::shared_ptr<DxuiCommand>  reboot  = FindMutable (IDM_MACHINE_REBOOT);
