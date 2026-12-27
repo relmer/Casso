@@ -58,6 +58,16 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
             targets.machine.SoftReset();
             break;
 
+        case IDM_MACHINE_RESET_KEY:
+            if (!targets.machine.DoesResetNeedControl())
+            {
+                targets.machine.CancelInstall();
+                targets.disks.RemountDisks();
+            }
+
+            targets.machine.PressResetKey();
+            break;
+
         case IDM_MACHINE_POWERCYCLE:
             if (cmd.payload == "escape")
             {

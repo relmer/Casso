@@ -41,20 +41,21 @@ class DxuiTextInput : public IDxuiControl
 {
 public:
     using ChangeFn = std::function<void (const std::wstring &)>;
+    using FocusFn  = std::function<void (bool focused)>;
 
     DxuiTextInput() { m_focusable = true; }
     ~DxuiTextInput() override = default;
 
     void  SetRect       (const RECT & rect)           { SetBounds (rect); }
     //  New text is a new start: what came before it cannot be undone into.
-    void  SetText       (const std::wstring & text)   { m_text = text; ClampCaret(); m_undo.clear(); m_redo.clear(); m_lastEdit = EditKind::None; m_acceptedText = m_text; m_acceptedCaret = m_caret; }
-    void  SetMaxLength  (size_t maxLen)               { m_maxLen = maxLen; }
+    virtual void  SetText      (const std::wstring & text) { m_text = text; ClampCaret(); m_undo.clear(); m_redo.clear(); m_lastEdit = EditKind::None; m_acceptedText = m_text; m_acceptedCaret = m_caret; }
+    void          SetMaxLength (size_t maxLen)               { m_maxLen = maxLen; }
 
     //  The clipboard's text is pasted through this. Line breaks and tabs
     //  become spaces, unless SetPasteKeepsBreaks (true) was called; then they
     //  are inserted as pasted, for the owner to report.
-    void  PasteText           (std::wstring ins);
-    void  SetPasteKeepsBreaks (bool keeps)            { m_pasteKeepsBreaks = keeps; }
+    virtual void  PasteText           (std::wstring ins);
+    void          SetPasteKeepsBreaks (bool keeps)            { m_pasteKeepsBreaks = keeps; }
 
     //  Selects every character, so a default value is replaced by the first
     //  keystroke.
@@ -63,11 +64,14 @@ public:
     //  Selects [start, end), with the caret at the end, as a rename selects a
     //  file's name without its extension.
     void  SetSelection  (size_t start, size_t end)    { m_anchor = (std::min) (start, m_text.size()); m_caret = (std::min) (end, m_text.size()); }
-    void  SetFocused    (bool focused)                { m_focused = focused; if (!focused) { m_dragging = false; } ResetBlink(); }
+    void  SetFocused    (bool focused)                { m_focused = focused; if (!focused) { m_dragging = false; m_spinPressed = 0; } ResetBlink(); }
     void  SetEnabled    (bool enabled)                { IDxuiControl::SetEnabled (enabled); m_enabled = enabled; if (!enabled) { m_focused = false; m_hover = false; m_dragging = false; m_anchor = m_caret; } }
     void  SetTheme      (const IDxuiTheme * theme)    { m_theme = theme; }
     void  SetOnChange   (ChangeFn fn)                 { m_change = std::move (fn); }
     void  SetHwnd       (HWND hwnd)                   { m_hwnd = hwnd; }
+
+    //  Called after the focus manager moves focus to or from the field.
+    void  SetOnFocusChanged (FocusFn fn) { m_onFocusChanged = std::move (fn); }
 
     // Non-owning measurement hook (DxuiWindow::GetTextRenderer()). With it,
     // clicks place the caret under the cursor and dragging selects;
@@ -125,6 +129,10 @@ public:
     //  shows text it rejects, such as a port number past 65535.
     void  SetValidator (std::function<bool (const std::wstring &)> isValid) { m_validator = std::move (isValid); }
 
+    //  Up and down arrows at the field's right end, which step a whole number
+    //  in [minValue, maxValue] by one, as do the Up and Down keys.
+    void  SetSpinRange (int minValue, int maxValue)   { m_spin = true; m_spinMin = minValue; m_spinMax = maxValue; }
+
     // Double-click seam. The clock supplies milliseconds for click timing
     // (GetTickCount64 when unset); the metrics override the system
     // double-click time and SM_CXDOUBLECLK / SM_CYDOUBLECLK rectangle (a
@@ -148,14 +156,14 @@ public:
     // Empty text yields an empty span at 0.
     static void  GetWordSpan (const std::wstring & text, size_t index, size_t & outStart, size_t & outEnd);
 
-    bool  HitTest       (int x, int y) const;
-    void  SetMouseHover (int x, int y);
-    bool  OnLButtonDown (int x, int y);
-    bool  OnLButtonUp   (int x, int y);
+    bool          HitTest       (int x, int y) const;
+    void          SetMouseHover (int x, int y);
+    bool          OnLButtonDown (int x, int y);
+    bool          OnLButtonUp   (int x, int y);
 
-    void  OnMouseMove   (int x, int y);
-    bool  OnKey         (WPARAM vk);
-    bool  OnChar        (wchar_t ch);
+    void          OnMouseMove   (int x, int y);
+    virtual bool  OnKey         (WPARAM vk);
+    virtual bool  OnChar        (wchar_t ch);
 
     //  The edit menu every text box has, as Windows' do: Undo, Cut, Copy,
     //  Paste, Delete and Select all, each enabled when it would do something.
@@ -178,7 +186,7 @@ public:
     bool                TryGetContextMenu (const DxuiContextMenuRequest & request, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt) override;
     bool                QueryCommand      (DxuiStandardCommand command, bool & outEnabled) const override;
     bool                InvokeCommand     (DxuiStandardCommand command) override;
-    void                OnFocusChanged    (bool focused) override { SetFocused (focused); }
+    void                OnFocusChanged    (bool focused) override { SetFocused (focused); if (m_onFocusChanged) { m_onFocusChanged (focused); } }
     LPCWSTR             GetCursorForPoint (POINT clientPx) const override;
     std::wstring        GetAccessibleName () const override { return m_text; }
     DxuiAccessibleRole  GetAccessibleRole () const override { return DxuiAccessibleRole::TextInput; }
@@ -187,6 +195,43 @@ public:
     //  test supplies so the real keyboard has no effect on it.
     using KeyStateFn = SHORT (WINAPI *) (int vk);
     static void  SetKeyStateSource (KeyStateFn fn) { s_pfnGetKeyState = (fn != nullptr) ? fn : &::GetKeyState; }
+
+protected:
+    //  Undo and redo, as an edit box has them: each step the text and the
+    //  selection before it. A run of typing is one step, and so is a run of
+    //  Backspace or Delete, as long as the caret has not moved away from where
+    //  the run left it; anything else is a step of its own.
+    enum class EditKind { None, Typing, Deleting, Other };
+
+    struct EditState
+    {
+        std::wstring  text;
+        size_t        anchor = 0;
+        size_t        caret  = 0;
+    };
+
+    void          RecordEdit      (EditKind kind);
+    void          FireChange      ();
+    void          ResetBlink      () const { m_blinkAnchorMs = 0; }
+    virtual void  DeleteSelection ();
+
+    //  The text as drawn, which a masked field pads with placeholders, and
+    //  the index in it of a character of the text.
+    virtual std::wstring  GetDisplayText  () const             { return m_text; }
+    virtual size_t        GetDisplayIndex (size_t index) const { return index; }
+
+    //  Whether typing replaces the character at the caret. The caret is then
+    //  drawn as a block over that character.
+    virtual bool  IsOverstrike () const { return false; }
+
+    static bool IsShiftKeyDown   () { return (s_pfnGetKeyState (VK_SHIFT)   & 0x8000) != 0; }
+    static bool IsControlKeyDown () { return (s_pfnGetKeyState (VK_CONTROL) & 0x8000) != 0; }
+    static bool IsAltKeyDown     () { return (s_pfnGetKeyState (VK_MENU)    & 0x8000) != 0; }
+
+    std::wstring  m_text;
+    size_t        m_caret    = 0;
+    size_t        m_anchor   = 0;
+    size_t        m_runCaret = 0;
 
 private:
     void             ClampCaret      ();
@@ -212,41 +257,18 @@ private:
 
     static bool       IsWordChar         (wchar_t c) { return iswalnum (c) != 0 || c == L'_'; }
     static CharClass  GetCharClass       (wchar_t c);
-    void              DeleteSelection    ();
     void              InsertText         (const std::wstring & ins);
     void              CopyToClipboard    () const;
     void              PasteFromClipboard ();
-    void              FireChange         ();
     void              ApplyGroupedFormat ();
     bool              IsGroupSeparator   (size_t index) const { return m_groupSize > 0 && index < m_text.size() && m_text[index] == m_groupSeparator; }
-    void              ResetBlink         () const { m_blinkAnchorMs = 0; }
-
-    static bool IsShiftKeyDown   () { return (s_pfnGetKeyState (VK_SHIFT)   & 0x8000) != 0; }
-    static bool IsControlKeyDown () { return (s_pfnGetKeyState (VK_CONTROL) & 0x8000) != 0; }
-    static bool IsAltKeyDown     () { return (s_pfnGetKeyState (VK_MENU)    & 0x8000) != 0; }
 
     static inline KeyStateFn  s_pfnGetKeyState = &::GetKeyState;
 
-    std::wstring         m_text;
     std::wstring         m_placeholder;
     bool                 m_pasteKeepsBreaks  = false;
     size_t               m_maxLen            = 64;
-    size_t               m_caret             = 0;
 
-    //  Undo and redo, as an edit box has them: each step the text and the
-    //  selection before it. A run of typing is one step, and so is a run of
-    //  Backspace or Delete, as long as the caret has not moved away from where
-    //  the run left it; anything else is a step of its own.
-    enum class EditKind { None, Typing, Deleting, Other };
-
-    struct EditState
-    {
-        std::wstring  text;
-        size_t        anchor = 0;
-        size_t        caret  = 0;
-    };
-
-    void  RecordEdit (EditKind kind);
     void  Restore    (std::vector<EditState> & from, std::vector<EditState> & to);
 
     static constexpr size_t  kMaxUndo = 100;
@@ -254,8 +276,6 @@ private:
     std::vector<EditState>    m_undo;
     std::vector<EditState>    m_redo;
     EditKind                  m_lastEdit          = EditKind::None;
-    size_t                    m_runCaret          = 0;
-    size_t                    m_anchor            = 0;
     bool                      m_focused           = false;
     bool                      m_enabled           = true;
     bool                      m_hover             = false;
@@ -293,11 +313,29 @@ private:
     HWND                      m_hwnd              = nullptr;
     IDxuiTextRenderer       * m_renderer          = nullptr;   // non-owning
     ChangeFn                  m_change;
+    FocusFn                   m_onFocusChanged;
     wchar_t                   m_groupSeparator    = 0;
     size_t                    m_groupSize         = 0;
     size_t                    m_groupMax          = 0;
     std::function<bool (wchar_t)> m_groupAllowed;
     std::function<bool (const std::wstring &)> m_validator;
+    bool                      m_spin              = false;
+    int                       m_spinMin           = 0;
+    int                       m_spinMax           = 0;
+    int                       m_spinHover         = 0;    // +1 over the up arrow, -1 over the down arrow
+    int                       m_spinPressed       = 0;    // the arrow held down by the mouse or its key
+
+    static constexpr float  s_kSpinDip      = 16.0f;
+    static constexpr float  s_kSpinGlyphDip = 8.0f;
+
+    RECT  GetSpinRect () const;
+    bool  IsOverSpin  (POINT pointDip) const { RECT spin = GetSpinRect(); return m_spin && PtInRect (&spin, pointDip) != FALSE; }
+    void  Step        (int delta);
+    int   GetSpinPart (POINT pointDip) const;
+
+    //  The release of the mouse button or the arrow key isn't always delivered
+    //  to the field, so the pressed look follows the button's or key's state.
+    bool  IsSpinHeld  () const { return m_spinPressed != 0 && ((s_pfnGetKeyState (VK_LBUTTON) & 0x8000) != 0 || (s_pfnGetKeyState (m_spinPressed > 0 ? VK_UP : VK_DOWN) & 0x8000) != 0); }
     std::wstring              m_acceptedText;
     size_t                    m_acceptedCaret     = 0;
     DxuiDpiScaler             m_scaler;

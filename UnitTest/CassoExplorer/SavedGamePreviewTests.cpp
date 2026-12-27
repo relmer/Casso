@@ -2,6 +2,8 @@
 #include "../EhmTestHelper.h"
 #include "../EmuTests/FakeDiskFileIo.h"
 #include "../EmuTests/InfocomSaveBuilder.h"
+#include "../FileTypes/WizardryMessagesBuilder.h"
+#include "../FileTypes/WizardrySaveSlotBuilder.h"
 #include "../FileTypes/WizardryScenarioBuilder.h"
 #include "BrowserPartsFixture.h"
 #include "CassoExplorer/Browser/Preview/DiskImagePreviewer.h"
@@ -59,12 +61,21 @@ public:
     static std::vector<Byte> MakeDisk (const char * name, const std::vector<Byte> & bytes)
     {
         std::vector<Byte>  disk (kDiskBytes, 0);
-        std::vector<Byte>  next;
-        FilePayload        payload;
 
 
 
         PascalVolume::WriteBlank ("WIZ", PascalVolume::MakeDate (1981, 9, 1), disk);
+
+        return AddFile (disk, name, bytes);
+    }
+
+
+    static std::vector<Byte> AddFile (std::vector<Byte> disk, const char * name, const std::vector<Byte> & bytes)
+    {
+        std::vector<Byte>  next;
+        FilePayload        payload;
+
+
 
         payload.bytes = bytes;
         payload.type  = PascalVolume::kKindData;
@@ -130,6 +141,40 @@ public:
     }
 
 
+    //  A view chosen for the disk, or for the saved game's file before the
+    //  disk was selected, would replace the saved game with the catalog.
+    TEST_METHOD (ScenarioDisk_IsTheSavedGameWhateverViewIsChosen)
+    {
+        Host       host;
+        FileEntry  entry;
+
+
+
+        host.Seed (MakeDisk ("SCENARIO.DATA", WizardryScenarioBuilder::MakeScenario()), "C:\\Disks\\scenario.dsk");
+        Assert::IsTrue (host.Select (kScenarioPath).viewChoices.empty(), L"The disk has no other views");
+
+        host.fixture.viewState.SetViewAs  (ViewChoice::Hex);
+        host.fixture.viewState.SetHexForm (PreviewDecoder::HexForm::Bytes);
+
+        const PreviewContent &  preview = host.Select (kScenarioPath);
+
+        Assert::IsTrue (preview.kind == PreviewContent::Kind::Document, L"The disk previews as its saved game");
+        Assert::IsTrue (preview.hasSavedGame && preview.savedGameShown);
+
+        //  The file on the disk has the other views, Hex among them.
+        entry.name           = "SCENARIO.DATA";
+        host.fixture.preview = PreviewContent();
+        host.previewer.PreviewEntry (L"C:\\Disks\\scenario.dsk", "SCENARIO.DATA", entry, VolumeKind::Pascal);
+        Assert::IsFalse (host.fixture.preview.viewChoices.empty(), L"The file has other views");
+
+        host.fixture.viewState.SetViewAs (ViewChoice::Hex);
+        host.fixture.preview = PreviewContent();
+        host.previewer.PreviewEntry (L"C:\\Disks\\scenario.dsk", "SCENARIO.DATA", entry, VolumeKind::Pascal);
+        Assert::IsTrue (host.fixture.preview.kind == PreviewContent::Kind::Hex, L"The file is in hex");
+        Assert::IsTrue (host.Select (kScenarioPath).kind == PreviewContent::Kind::Document, L"and the disk is its saved game");
+    }
+
+
     //  Wizardry V's roster is in PLAYER.DATA, and the disk has no SCENARIO.DATA.
     TEST_METHOD (WizardryVDisk_PreviewsAsTheSavedGame)
     {
@@ -148,8 +193,41 @@ public:
         const PreviewContent &  preview = host.Select ("C:\\Disks\\wizardry5.dsk");
 
         Assert::IsTrue (preview.kind == PreviewContent::Kind::Document, L"The disk previews as its saved game");
-        Assert::IsTrue (HasText (preview, L"ALDRIC   Level 0 Dwarf Fighter, Unaligned"));
+        Assert::IsTrue (HasText (preview, L"ALDRIC   Unaligned Dwarf Fighter, level 0"));
         Assert::IsTrue (preview.hasSavedGame && preview.savedGameShown);
+    }
+
+
+    //  The names of a Wizardry IV saved game's items are in other files of the
+    //  disk, for the disk's preview and for the file's.
+    TEST_METHOD (WizardryIVDisk_PreviewsWithTheItemNames)
+    {
+        static constexpr const char  * kpszPath = "C:\\Disks\\wizardry4.dsk";
+        Host                           host;
+        std::vector<Byte>              slots    = WizardrySaveSlotBuilder::MakeFile();
+        std::vector<Byte>              disk;
+        FileEntry                      entry;
+
+
+
+        WizardrySaveSlotBuilder::FillSlot (slots, 0);
+
+        disk = MakeDisk ("WERDNA.DATA", slots);
+        disk = AddFile  (disk, "ASCII.KRN",  WizardryMessagesBuilder::MakeStrings (WizardryMessagesBuilder::MakeText()));
+        disk = AddFile  (disk, "ASCII.HUFF", WizardryMessagesBuilder::MakeTree());
+        host.Seed (disk, kpszPath);
+
+        const PreviewContent &  preview = host.Select (kpszPath);
+
+        Assert::IsTrue (HasText (preview, L"Equipped\tPotion of Milk"));
+        Assert::IsTrue (HasText (preview, L"Carried\tAcorn"));
+
+        entry.name           = "WERDNA.DATA";
+        host.fixture.preview = PreviewContent();
+        host.previewer.PreviewEntry (L"C:\\Disks\\wizardry4.dsk", "WERDNA.DATA", entry, VolumeKind::Pascal);
+
+        Assert::IsTrue (HasText (host.fixture.preview, L"Equipped\tPotion of Milk"));
+        Assert::IsTrue (HasText (host.fixture.preview, L"Carried\tAcorn"));
     }
 
 

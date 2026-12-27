@@ -114,6 +114,7 @@ void ExplorerLayout::ConfigureWidgets()
 
     m_context.browser.GetPreviewer().GetDiskImages().GetDecodes().SetTarget  (m_context.window.GetHwnd(), (UINT) AppMessage::ExplorerShellListed);
     m_context.browser.GetPreviewer().GetDiskImages().GetListings().SetTarget (m_context.window.GetHwnd(), (UINT) AppMessage::ExplorerShellListed);
+    m_context.browser.GetPreviewer().GetDiskImages().GetMaps().SetTarget     (m_context.window.GetHwnd(), (UINT) AppMessage::ExplorerShellListed);
     m_context.browser.GetLoader().GetHostListings().SetLister ([] (const std::wstring & path, std::vector<FileSystemEntry> & outEntries)
     {
         Win32FileSystem  fs;
@@ -337,6 +338,13 @@ void ExplorerLayout::RecomputeLayout()
     m_treeSplitter->SetLimitsDip ((std::min) (kMinTreeWidthDip, panes.tree),
                                            (std::min) (kMinListWidthDip, panes.list) + (preview ? (std::min) (kMinPreviewWidthDip, panes.preview) + DxuiSplitter::kSashDip : 0));
     m_treeSplitter->SetPositionDip (panes.tree);
+
+    //  The tree has the focus when the window opens, and can have it when the
+    //  navigation pane is hidden.
+    if (!m_context.prefs.navigationPane && m_context.input.GetFocusPane() == ExplorerPane::Tree)
+    {
+        m_context.input.SetFocusPane (ExplorerPane::List);
+    }
 
     sashRect = m_context.prefs.navigationPane ? m_treeSplitter->GetSashRect() : RECT { body.left, body.top, body.left, body.bottom };
     m_context.treePane.Layout (RECT { body.left, body.top, sashRect.left, body.bottom });

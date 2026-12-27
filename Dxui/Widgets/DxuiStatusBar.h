@@ -41,6 +41,10 @@ public:
         //  others, and the stretch field's text starts past it.
         bool          flow     = false;
 
+        //  The field's room is for a control the host draws over it, so no
+        //  text is drawn there. A flowing field's text is cut short before it.
+        bool          isReserved = false;
+
         //  Painted over the field's cell after its text, as for an effect
         //  that marks work under way.
         std::function<void (IDxuiPainter &, const RECT &)>  overlay;
@@ -82,6 +86,10 @@ public:
     static constexpr float  kFontDip     = 12.0f;
 
 private:
+    //  Where flowing text has to end: the left edge of the first reserved
+    //  field that has any width, or the band's right edge.
+    float  GetFlowLimitPx     (float padPx) const;
+
     //  The room the non-empty flowing fields after `index` take, each one's
     //  text and divider.
     float  MeasureFlowAfterPx (IDxuiTextRenderer & text, size_t index, float fontPx, float stepPx) const;

@@ -109,6 +109,90 @@ std::wstring DxuiTextElide::ElideTail (IDxuiTextRenderer  & text,
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FitsHeight
+//
+//  A failed measurement, or one of zero, fits, so that text is never cut
+//  because it couldn't be measured.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiTextElide::FitsHeight (IDxuiTextRenderer  & text,
+                                const std::wstring & candidate,
+                                float                fontDip,
+                                const wchar_t      * fontFamily,
+                                float                maxWidthDip,
+                                float                maxHeightDip)
+{
+    HRESULT  hr     = S_OK;
+    float    width  = 0.0f;
+    float    height = 0.0f;
+
+
+
+    hr = text.MeasureStringWrapped (candidate.c_str(), fontDip, fontFamily, maxWidthDip, width, height);
+
+    return FAILED (hr) || height <= maxHeightDip;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ToHeight
+//
+//  The longest beginning that fits once the ellipsis is appended, without
+//  the space or the comma before the ellipsis.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DxuiTextElide::ToHeight (IDxuiTextRenderer  & text,
+                                      const std::wstring & value,
+                                      float                fontDip,
+                                      const wchar_t      * fontFamily,
+                                      float                maxWidthDip,
+                                      float                maxHeightDip)
+{
+    size_t   lo  = 0;
+    size_t   hi  = value.size();
+    size_t   mid = 0;
+
+
+
+    if (value.empty() || maxWidthDip <= 0.0f || FitsHeight (text, value, fontDip, fontFamily, maxWidthDip, maxHeightDip))
+    {
+        return value;
+    }
+
+    while (lo < hi)
+    {
+        mid = (lo + hi + 1) / 2;
+
+        if (FitsHeight (text, value.substr (0, mid) + s_kEllipsis, fontDip, fontFamily, maxWidthDip, maxHeightDip))
+        {
+            lo = mid;
+        }
+        else
+        {
+            hi = mid - 1;
+        }
+    }
+
+    while (lo > 0 && (iswspace (value[lo - 1]) || value[lo - 1] == L','))
+    {
+        lo--;
+    }
+
+    return value.substr (0, lo) + s_kEllipsis;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  WrapToLines
 //
 ////////////////////////////////////////////////////////////////////////////////

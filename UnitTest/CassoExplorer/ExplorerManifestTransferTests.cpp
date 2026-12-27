@@ -142,13 +142,7 @@ public:
         Move  (rig, "0001.dsk", "0001.dsk");
         Paste (rig, true, S_OK, { { L"0001.dsk", L"0001.dsk" } });
 
-        rig.verbs->onMoveItemsTo = [&rig] (const std::vector<std::wstring> & paths, const std::vector<std::wstring> & targets, IShellItemVerbs::PasteResult & outResult)
-        {
-            rig.io.files[Path (kFrom, "0001.dsk")] = rig.io.files[Path (kTo, "0001.dsk")];
-            outResult = { true, paths, targets };
-            return rig.io.Remove (Path (kTo, "0001.dsk"));
-        };
-        rig.parts->undo.UndoLast();
+        Undo (rig);
 
         Assert::AreEqual (std::string ("0001.dsk,0002.woz"), ListFiles (rig, kFrom));
         Assert::AreEqual (std::string(), ListFiles (rig, kTo));
@@ -165,11 +159,279 @@ public:
         Copy  (rig, "0001.dsk", "0001.dsk");
         Paste (rig, false, S_OK, { { L"0001.dsk", L"0001.dsk" } });
 
-        rig.verbs->onRecycleCopies = [&rig] (const std::vector<std::wstring> &) { return rig.io.Remove (Path (kTo, "0001.dsk")); };
-        rig.parts->undo.UndoLast();
+        Undo (rig);
 
         Assert::AreEqual (std::string ("0001.dsk,0002.woz"), ListFiles (rig, kFrom));
         Assert::AreEqual (std::string(), ListFiles (rig, kTo));
+    }
+
+
+    //  The manifest a move or a copy created goes to the Recycle Bin when its
+    //  undo removes the last row.
+    TEST_METHOD (Undo_OfTheMoveOrCopyThatCreatedTheManifest_RecyclesIt)
+    {
+        for (bool isMove : { true, false })
+        {
+            ExplorerWindowPartsRig  rig;
+
+            Prepare  (rig);
+            Transfer (rig, isMove, "0001.dsk");
+            Assert::IsTrue (rig.io.Exists (Path (kTo, FullSendManifest::kFileName)));
+
+            std::vector<std::wstring>  recycled = Undo (rig);
+
+            Assert::AreEqual (std::string ("0001.dsk,0002.woz"), ListFiles (rig, kFrom));
+            Assert::IsFalse  (rig.io.Exists (Path (kTo, FullSendManifest::kFileName)));
+            Assert::IsFalse  (recycled.empty());
+            Assert::AreEqual (std::wstring (L"D:\\Disks\\manifest.fullsend"), recycled.back());
+        }
+    }
+
+
+    TEST_METHOD (Undo_WithAnEmptyManifestThereBefore_LeavesIt)
+    {
+        for (bool isMove : { true, false })
+        {
+            ExplorerWindowPartsRig  rig;
+
+            Prepare (rig);
+            AssertSucceeded (rig.io.WriteAllBytes (Path (kTo, FullSendManifest::kFileName), FullSendManifest().Format()));
+
+            Transfer (rig, isMove, "0001.dsk");
+            Assert::AreEqual (std::string ("0001.dsk"), ListFiles (rig, kTo));
+            Undo (rig);
+
+            Assert::IsTrue   (rig.io.Exists (Path (kTo, FullSendManifest::kFileName)));
+            Assert::AreEqual (std::string(), ListFiles (rig, kTo));
+        }
+    }
+
+
+    //  A row added to the new manifest since, as by a Full Send to the folder.
+    TEST_METHOD (Undo_WithAnotherRowInTheNewManifest_LeavesIt)
+    {
+        for (bool isMove : { true, false })
+        {
+            ExplorerWindowPartsRig  rig;
+            FullSendManifest        manifest;
+            FullSendRow             row;
+
+            Prepare  (rig);
+            Transfer (rig, isMove, "0001.dsk");
+
+            AssertSucceeded (manifest.Parse (rig.io.files[Path (kTo, FullSendManifest::kFileName)]));
+            row             = manifest.GetRows()[0];
+            row.sequence    = 2;
+            row.file        = "0009.dsk";
+            row.fingerprint = std::string (64, 'e');
+            row.hash        = std::string (64, 'e');
+            manifest.Add (row);
+            AssertSucceeded (rig.io.WriteAllBytes (Path (kTo, FullSendManifest::kFileName), manifest.Format()));
+
+            Undo (rig);
+
+            Assert::AreEqual (std::string ("0009.dsk"), ListFiles (rig, kTo));
+        }
+    }
+
+
+    //  Two copies, undone in turn. Only the first created the manifest, and
+    //  its undo is the one that removes it.
+    TEST_METHOD (Undo_OfTwoCopiesInTurn_RecyclesTheManifestAfterTheFirstCopys)
+    {
+        ExplorerWindowPartsRig  rig;
+
+
+
+        Prepare  (rig);
+        Transfer (rig, false, "0001.dsk");
+        Transfer (rig, false, "0002.woz");
+
+        Undo (rig);
+        Assert::AreEqual (std::string ("0001.dsk"), ListFiles (rig, kTo));
+
+        Undo (rig);
+        Assert::IsFalse (rig.io.Exists (Path (kTo, FullSendManifest::kFileName)));
+    }
+
+
+    //  A step whose undo was canceled can be undone later, manifest included.
+    TEST_METHOD (Undo_ThatWasCanceled_LeavesTheManifestForTheNextUndo)
+    {
+        ExplorerWindowPartsRig  rig;
+
+
+
+        Prepare  (rig);
+        Transfer (rig, false, "0001.dsk");
+
+        rig.verbs->onRecycleCopies = [] (const std::vector<std::wstring> &) { return HRESULT_FROM_WIN32 (ERROR_CANCELLED); };
+        rig.parts->undo.UndoLast();
+        Assert::AreEqual (std::string ("0001.dsk"), ListFiles (rig, kTo));
+
+        Undo (rig);
+        Assert::IsFalse (rig.io.Exists (Path (kTo, FullSendManifest::kFileName)));
+    }
+
+
+    //  Each row is removed from the manifest in turn, and the manifest is
+    //  recycled with the last. The undos bring both rows back, in a new hidden manifest.
+    TEST_METHOD (Move_OfTheLastListedImage_RecyclesItsFoldersManifest)
+    {
+        ExplorerWindowPartsRig     rig;
+        std::vector<std::wstring>  recycled;
+
+
+
+        Prepare (rig);
+        RecycleInMemory (rig, recycled);
+
+        Transfer (rig, true, "0001.dsk");
+        Assert::IsTrue   (recycled.empty());
+        Assert::AreEqual (std::string ("0002.woz"), ListFiles (rig, kFrom));
+
+        Transfer (rig, true, "0002.woz");
+        Assert::AreEqual ((size_t) 1, recycled.size());
+        Assert::AreEqual (std::wstring (L"C:\\Sends\\manifest.fullsend"), recycled[0]);
+        Assert::IsFalse  (rig.io.Exists (Path (kFrom, FullSendManifest::kFileName)));
+
+        rig.io.hiddenFiles.clear();
+        Undo (rig);
+        Assert::AreEqual (std::string ("0002.woz"), ListFiles (rig, kFrom));
+        Assert::IsTrue   (rig.io.hiddenFiles[Path (kFrom, FullSendManifest::kFileName)], L"The new manifest is hidden");
+
+        Undo (rig);
+        Assert::AreEqual (std::string ("0001.dsk,0002.woz"), ListFiles (rig, kFrom));
+    }
+
+
+    TEST_METHOD (Copy_OfEveryListedImage_LeavesTheManifest)
+    {
+        ExplorerWindowPartsRig     rig;
+        std::vector<std::wstring>  recycled;
+
+
+
+        Prepare (rig);
+        RecycleInMemory (rig, recycled);
+
+        Transfer (rig, false, "0001.dsk");
+        Transfer (rig, false, "0002.woz");
+
+        Assert::IsTrue   (recycled.empty());
+        Assert::AreEqual (std::string ("0001.dsk,0002.woz"), ListFiles (rig, kFrom));
+    }
+
+
+    TEST_METHOD (Delete_OfTheLastListedImage_RecyclesTheManifestUntilRestored)
+    {
+        ExplorerWindowPartsRig     rig;
+        std::vector<std::wstring>  recycled;
+
+
+
+        Prepare (rig);
+        RecycleInMemory (rig, recycled);
+
+        AssertSucceeded (rig.io.Remove (Path (kFrom, "0001.dsk")));
+        rig.parts->manifestSync.NoteDeletes ({ L"C:\\Sends\\0001.dsk" });
+        Assert::IsTrue (recycled.empty(), L"0002.woz is listed");
+
+        AssertSucceeded (rig.io.Remove (Path (kFrom, "0002.woz")));
+        rig.parts->manifestSync.NoteDeletes ({ L"C:\\Sends\\0002.woz" });
+        Assert::AreEqual ((size_t) 1, recycled.size());
+        Assert::IsFalse  (rig.io.Exists (Path (kFrom, FullSendManifest::kFileName)));
+
+        rig.io.hiddenFiles.clear();
+        rig.parts->manifestSync.NoteRestores ({ L"C:\\Sends\\0002.woz" });
+        rig.parts->manifestSync.NoteRestores ({ L"C:\\Sends\\0001.dsk" });
+        Assert::AreEqual (std::string ("0001.dsk,0002.woz"), ListFiles (rig, kFrom));
+        Assert::IsTrue   (rig.io.hiddenFiles[Path (kFrom, FullSendManifest::kFileName)]);
+    }
+
+
+    //  Both rows go in one deletion, and the manifest is recycled once.
+    TEST_METHOD (Delete_OfEveryListedImage_RecyclesTheManifestOnce)
+    {
+        ExplorerWindowPartsRig     rig;
+        std::vector<std::wstring>  recycled;
+
+
+
+        Prepare (rig);
+        RecycleInMemory (rig, recycled);
+
+        AssertSucceeded (rig.io.Remove (Path (kFrom, "0001.dsk")));
+        AssertSucceeded (rig.io.Remove (Path (kFrom, "0002.woz")));
+        rig.parts->manifestSync.NoteDeletes ({ L"C:\\Sends\\0001.dsk", L"C:\\Sends\\0002.woz" });
+
+        Assert::AreEqual ((size_t) 1, recycled.size());
+    }
+
+
+    //  A folder's manifest with no rows is left alone by the deletion, move
+    //  and rename of files it doesn't list.
+    TEST_METHOD (AnEmptyManifest_IsLeftByChangesToUnlistedFiles)
+    {
+        ExplorerWindowPartsRig     rig;
+        std::vector<std::wstring>  recycled;
+        std::string                manifest = Path (kFrom, FullSendManifest::kFileName);
+
+
+
+        Prepare (rig);
+        RecycleInMemory (rig, recycled);
+        AssertSucceeded (rig.io.WriteAllBytes (manifest, FullSendManifest().Format()));
+
+        Transfer (rig, true, "0001.dsk");
+        rig.parts->manifestSync.NoteRename (L"C:\\Sends\\0002.woz", L"Game.woz");
+        AssertSucceeded (rig.io.Remove (Path (kFrom, "0002.woz")));
+        rig.parts->manifestSync.NoteDeletes ({ L"C:\\Sends\\0002.woz" });
+
+        Assert::IsTrue (recycled.empty());
+        Assert::IsTrue (rig.io.Exists (manifest));
+    }
+
+
+    //  With no Recycle Bin, the move is done and the manifest has no rows.
+    TEST_METHOD (Move_WhoseManifestCantBeRecycled_IsDone)
+    {
+        ExplorerWindowPartsRig  rig;
+
+
+
+        Prepare (rig);
+        rig.verbs->onRecycleCopies = [] (const std::vector<std::wstring> &) { return E_FAIL; };
+
+        Transfer (rig, true, "0001.dsk");
+        Transfer (rig, true, "0002.woz");
+
+        Assert::IsTrue   (rig.io.Exists (Path (kFrom, FullSendManifest::kFileName)));
+        Assert::AreEqual (std::string(), ListFiles (rig, kFrom));
+        Assert::AreEqual (std::string ("0001.dsk,0002.woz"), ListFiles (rig, kTo));
+    }
+
+
+    TEST_METHOD (Drop_ThatMovesTheLastListedImage_RecyclesTheManifest)
+    {
+        ExplorerWindowPartsRig     rig;
+        std::vector<std::wstring>  recycled;
+
+
+
+        Prepare (rig);
+        RecycleInMemory (rig, recycled);
+        rig.parts->manifestSync.ExpectTransfers ({ L"C:\\Sends\\0001.dsk", L"C:\\Sends\\0002.woz" }, L"D:\\Disks", 1000);
+
+        Move (rig, "0001.dsk", "0001.dsk");
+        rig.parts->manifestSync.ResolveTransfers (1000);
+        Assert::IsTrue (recycled.empty());
+
+        Move (rig, "0002.woz", "0002.woz");
+        rig.parts->manifestSync.ResolveTransfers (3000);
+        Assert::AreEqual ((size_t) 1, recycled.size());
+        Assert::IsFalse  (rig.io.Exists (Path (kFrom, FullSendManifest::kFileName)));
+        Assert::AreEqual (std::string ("0001.dsk,0002.woz"), ListFiles (rig, kTo));
     }
 
 
@@ -316,6 +578,73 @@ private:
     {
         Copy (rig, name, newName);
         AssertSucceeded (rig.io.Remove (Path (kFrom, name)));
+    }
+
+
+    //  A file moved or copied by a paste, under the same name.
+    static void  Transfer (ExplorerWindowPartsRig & rig, bool isMove, const char * name)
+    {
+        std::wstring  wide = TextEncoding::NarrowToWide (name);
+
+
+
+        Copy (rig, name, name);
+
+        if (isMove)
+        {
+            AssertSucceeded (rig.io.Remove (Path (kFrom, name)));
+        }
+
+        Paste (rig, isMove, S_OK, { { wide, wide } });
+    }
+
+
+    //  A shell that recycles by removing the files from memory, and adds their
+    //  paths to `ioRecycled`.
+    static void  RecycleInMemory (ExplorerWindowPartsRig & rig, std::vector<std::wstring> & ioRecycled)
+    {
+        rig.verbs->onRecycleCopies = [&rig, &ioRecycled] (const std::vector<std::wstring> & paths)
+        {
+            for (const std::wstring & path : paths)
+            {
+                AssertSucceeded (rig.io.Remove (TextEncoding::WideToNarrow (path)));
+                ioRecycled.push_back (path);
+            }
+
+            return S_OK;
+        };
+    }
+
+
+    //  Undoes the last step, with a shell that moves and recycles the files
+    //  in memory. Returns the paths recycled.
+    static std::vector<std::wstring>  Undo (ExplorerWindowPartsRig & rig)
+    {
+        std::vector<std::wstring>  recycled;
+
+
+
+        rig.verbs->onMoveItemsTo = [&rig] (const std::vector<std::wstring> & paths, const std::vector<std::wstring> & targets, IShellItemVerbs::PasteResult & outResult)
+        {
+            for (size_t i = 0; i < paths.size(); i++)
+            {
+                std::string  from = TextEncoding::WideToNarrow (paths[i]);
+
+                AssertSucceeded (rig.io.WriteAllBytes (TextEncoding::WideToNarrow (targets[i]), rig.io.files[from]));
+                AssertSucceeded (rig.io.Remove (from));
+            }
+
+            outResult = { true, paths, targets };
+            return S_OK;
+        };
+
+        RecycleInMemory (rig, recycled);
+
+        rig.parts->undo.UndoLast();
+        rig.verbs->onMoveItemsTo   = nullptr;
+        rig.verbs->onRecycleCopies = nullptr;
+
+        return recycled;
     }
 
 

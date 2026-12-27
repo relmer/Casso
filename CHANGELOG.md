@@ -12,6 +12,81 @@ Entries before versioning was introduced use dates only.
 
 #### Casso
 
+- Open a drive's menu with the Menu key or Shift+F10 when the drive has the
+  focus.
+
+#### Casso Explorer
+
+- Add a drive test for 5.25-inch drives over CassoLink. Right-click CassoLink
+  or an Apple's drive and choose Drive test.
+  - Run the full suite on a scratch disk, or one test at a time: speed, format
+    and verify, stepper, and alignment. The speed test updates live while you
+    turn the drive's speed screw.
+  - Test a disk's files with a read test, which never writes to the disk. It
+    lists the files on any bad sectors, and can save the disk as an image.
+  - Save what can be read from a failing disk with a recovery scan.
+  - Find bad spots on a disk with a surface test, which erases the disk.
+  - Save every run under its machine, drive, and disk, and compare two drives
+    with a cross-check.
+  - Capture one track to a WOZ image, and export a health report for a drive.
+- Open context menus with the Menu key or Shift+F10, and move to the toolbar
+  with F10.
+
+### Changed
+
+#### Casso Explorer
+
+- Draw monitor icons on the picture preview's color and CRT effects buttons.
+
+### Fixed
+
+#### Casso
+
+- Move a 5.25-inch drive's head to where its stepper phases pull it, and stop
+  it between two phases on a quarter track.
+- Fix lost writes to a disk after many of its half tracks were written.
+- Fix a detached floppy drive that programs could find.
+
+#### Casso Explorer
+
+- Fix CassoLink sector writes that ran too far into the gap before the next
+  sector on a real disk.
+- Fix the blank preview of an empty file, text file, or BASIC program.
+- Remove the black border around a picture preview with CRT effects.
+- Reopen a context menu when the same spot is right-clicked again.
+
+## [1.35.1] - 2026-12-26
+
+### Fixed
+
+#### Casso
+
+- Fix the I/O ERROR when DOS 3.3 or DOS 3.2 saves to a `.nib` or `.nb2` disk.
+  Each write made the next sector on the track unreadable.
+- Fix sectors going missing from a `.nib` or `.nb2` file when it is saved.
+- Fix a `.nib` file being damaged by a Disk Inspector edit made after the
+  guest wrote to the same track.
+- Fix the I/O ERROR when DOS saves to a Trackstar `.app` disk, and sectors going
+  missing from the file when it is saved.
+- Fix a copy-protected track in an `.app` file getting shorter each time it is
+  written and saved.
+- Fix the track length stored in a Trackstar `.app` file for an erased track.
+
+#### Casso Explorer
+
+- Fix the CassoLink boot disk ignoring its static IP address on an Uthernet II.
+  It used DHCP instead. Now it uses DHCP only when no address is set.
+- Use DHCP on a CassoLink disk made for an Apple found on the network. Its
+  address at the time was put on the disk as a static one.
+- Label blocks "Boot block", "Data", or "Empty" in the Block Inspector when a
+  disk has no file system, instead of showing every block as free.
+
+## [1.35.0] - 2026-12-25
+
+### Added
+
+#### Casso
+
 - Add an "Insert <disk>" command to each floppy drive's menu that swaps in
   the disk last used in that drive.
 - Support a second Disk II card, for four 5.25-inch drives.
@@ -25,8 +100,6 @@ Entries before versioning was introduced use dates only.
 - Add a camera control to the printer window. Turn the printer with a drag,
   Shift+scroll, or the control at the bottom right, and reset the view with
   its center button.
-- Open a drive's menu with the Menu key or Shift+F10 when the drive has the
-  focus.
 - Light the ImageWriter II's print quality lamps to match the quality a
   program selects.
 - GH #52: Run the remaining undocumented 6502 opcodes: `ANC`, `ALR`, `ARR`,
@@ -52,20 +125,38 @@ Entries before versioning was introduced use dates only.
   CP/M disks and on the PC, and 8080 and Z80 assembly (`.ASM`, `.MAC`, `.Z80`)
   on CP/M disks.
 - Show the name of the disk being booted for its thumbnail in the status bar.
-- Add a drive test for 5.25-inch drives over CassoLink. Right-click CassoLink
-  or an Apple's drive and choose Drive test.
-  - Run the full suite on a scratch disk, or one test at a time: speed, format
-    and verify, stepper, and alignment. The speed test updates live while you
-    turn the drive's speed screw.
-  - Test a disk's files with a read test, which never writes to the disk. It
-    lists the files on any bad sectors, and can save the disk as an image.
-  - Save what can be read from a failing disk with a recovery scan.
-  - Find bad spots on a disk with a surface test, which erases the disk.
-  - Save every run under its machine, drive, and disk, and compare two drives
-    with a cross-check.
-  - Capture one track to a WOZ image, and export a health report for a drive.
-- Open context menus with the Menu key or Shift+F10, and move to the toolbar
-  with F10.
+- Add a character editor for Wizardry I, II, III, and V. Edit stats, passwords,
+  levels, and spells, bring back lost characters, and return characters from
+  the maze or add them to a party there. Undo changes discards one character's
+  edits, and a backup copy of the image is saved before the first change.
+- Add a saved game editor for Wizardry IV. Edit Werdna and the summoned
+  groups, and copy or free save slots.
+- Add a map of every maze level to the preview of a Wizardry disk, not only the
+  party's level. Every party in the maze is marked, with its members in the
+  tooltip. Wizardry IV's maps have the number of each saved game's slot.
+  Wizardry V's maps include stairs, darkness, and special squares.
+- Add each character's age and awards to the preview of a Wizardry I, II, or III
+  disk.
+- Add each character's Strength, I.Q., and other attributes to the preview of
+  a Wizardry disk.
+- Add each character's marks and deaths to the preview of a Wizardry V disk.
+  The tooltips are "Monsters killed" and "Deaths".
+- Show who is out in the maze in the preview of a Wizardry V disk. The maps
+  and each character's equipped and carried items are also in the preview of
+  `PLAYER.DATA` inside the disk image.
+- Add the summoned groups, position, items, and free slots to the preview of a
+  Wizardry IV disk.
+- Add a choice of DHCP or a static IP address to the CassoLink wizard.
+- Add a masked box for a network card's IP address in the CassoLink wizard and
+  the connection dialog. The wizard's port is in a separate box.
+- Every CassoLink ProDOS virtual drives disk now includes the Uthernet II
+  driver as well as the serial driver, and uses the card it finds in any
+  slot.
+- The CassoLink ProDOS virtual drives disk now supports DHCP for an
+  Uthernet II, and Casso Explorer serves the drives to the Apple it finds on
+  the network.
+- Add MAC address randomization to CassoLink boot disks for the original
+  Uthernet and LANceGS.
 
 #### CassoCli
 
@@ -77,6 +168,8 @@ Entries before versioning was introduced use dates only.
 
 #### Casso
 
+- Change the Reset shortcut to Ctrl+F12 and the power cycle shortcut to
+  Ctrl+Alt+P. On a ][ or ][+, F12 alone also resets.
 - Start new setups on the Apple //e Enhanced.
 - GH #187: Install a Language Card in the ][+ by default, so ProDOS boots on it.
   To remove it, set slot 0 to Empty in Settings, on the Slots tab.
@@ -111,8 +204,14 @@ Entries before versioning was introduced use dates only.
 - Move or copy a disk image's Full Send manifest rows and reads file with it to
   another folder.
 - Hide the Full Send folder's manifest file when it is created.
-- Draw monitor icons on the picture preview's color and CRT effects buttons.
+- Offer another capture in Full Send when a raw capture that didn't boot is
+  missing a damaged track.
+- Move the manifest to the Recycle Bin when the last image it lists is moved or
+  deleted.
 - Name a raw capture's reads file `foo.reads` instead of `foo.woz.reads`.
+- List items in mixed case in the preview of a Wizardry disk, as "Long Sword".
+- Start each character in a narrow Wizardry preview with a line such as "ALPHA
+  Good Human Fighter, level 1".
 
 ### Fixed
 
@@ -131,14 +230,12 @@ Entries before versioning was introduced use dates only.
   cassette port.
 - Match Apple's timing for the //c disk port after its motor is turned off,
   and stop a SmartPort write when the program runs out of bytes.
+- Fix 3.5-inch drive reads that could return 0 when a program read the same
+  byte twice in quick succession.
 - Erase the written stretch from the data a half track to either side of a
   disk write, as a real drive's head does.
 - Boot a copy of a disk with an extra-wide track, such as Archon, that was
   written over a link to an emulated drive.
-- Move a 5.25-inch drive's head to where its stepper phases pull it, and stop
-  it between two phases on a quarter track.
-- Fix lost writes to a disk after many of its half tracks were written.
-- Fix a detached floppy drive that programs could find.
 - Mount 5.25-inch 2IMG images (`.2mg` and `.2img`) in the Disk II drives.
 - Mount DOS 3.2 13-sector images (`.d13`) in the Disk II drives, and save
   changes to them.
@@ -155,6 +252,8 @@ Entries before versioning was introduced use dates only.
   support. They used to run as instructions.
 - Fix lost network settings and switches on a card put in an empty slot.
 - Fix a heap corruption crash when two machines start at the same time.
+- Fix I/O errors when saving to a SCSI hard disk.
+- Draw the screen behind a prompt that opens while Casso starts.
 
 #### Casso Explorer
 
@@ -166,8 +265,6 @@ Entries before versioning was introduced use dates only.
   start of the track.
 - Fix raw writes of 13-sector disks, and of tracks with short sectors, that
   could start inside a sector or cut bytes from the end of the track.
-- Fix CassoLink sector writes that ran too far into the gap before the next
-  sector on a real disk.
 - Fix Full Send so that it waits for a new image's boot check when the image
   has the name of one booted earlier in the session.
 - Fix raw captures that left out a damaged track whose sectors read differently
@@ -175,10 +272,18 @@ Entries before versioning was introduced use dates only.
 - Fix Read again with Automatic protection on, so that it saves a sector image
   with the unreadable sectors as zeros. It captured the disk raw instead.
 - Fix raw writes of disks with an extra-wide track, such as Archon, by writing
-  it as one track. If a track can't be written as one, the write's result lists
-  it.
+  it as one track. A track too wide to write as one is listed in the write's
+  result.
+- Fix raw writes of captures of those disks, which wrote the extra-wide track as
+  two tracks.
 - Fix raw writes of Ultima IV that could start inside a sector on a drive that
   turns fast.
+- Fix raw writes that skipped a quarter or half track with different data from
+  the tracks beside it.
+- Fix raw writes that wrote one half track three times, which could damage it
+  and the half track beside it.
+- Warn after a raw write when tracks are a quarter or a half track apart, which
+  is too close for a normal drive to write.
 - Switch to the tab already open on a folder or disk image when a command
   line, a copied folder, or a shell folder name opens it, instead of adding
   another tab.
@@ -211,9 +316,6 @@ Entries before versioning was introduced use dates only.
 - Open, and copy files to, 3.5-inch WOZ images.
 - Don't change a 2IMG image that is marked as locked.
 - Fix a ProDOS 2.4.3 disk that failed to boot after a file on it was deleted.
-- Fix the blank preview of an empty file, text file, or BASIC program.
-- Remove the black border around a picture preview with CRT effects.
-- Reopen a context menu when the same spot is right-clicked again.
 - List files that ProDOS deleted in the disk inspector's file map.
 - Fix the rename box's caret, which disappeared after an arrow key and only
   blinked while the mouse moved.
@@ -247,6 +349,17 @@ Entries before versioning was introduced use dates only.
 - Fix scrolling to the end of a folder grouped by date.
 - Fix high CPU use and jerky window drags with a large file in the preview.
 - Stop the status bar shimmer while a transfer window is open.
+- Fix long status bar text that overlapped the zoom slider.
+- Stop reporting the files on a Wizardry V disk's other sides as damaged
+  directory entries, and report a Pascal disk's damaged entries once with
+  their count.
+- Fix Tab stopping twice on a list that has no column headers.
+- Fix Tab stopping on the navigation pane when the pane is hidden.
+- Highlight selected text in a text field only while the field has the focus.
+- Hide View as when a preview has no other views, to make room on its toolbar
+  for buttons such as Edit characters.
+- Fix a saved game preview that switched to the disk, with no way back, after a
+  choice in View as.
 - Rename another disk's leftover `.reads` file to `name (2).reads` when a raw
   capture is renamed to its name, so a capture isn't paired with another
   disk's reads.
@@ -256,10 +369,17 @@ Entries before versioning was introduced use dates only.
   in the Full Send window's activity.
 - Fix boot results that were set on a renamed image when a new image was saved
   with its old name.
+- Check for an Uthernet II by its W5100's reset values instead of reading
+  back its address registers, because the W5100's datasheet doesn't
+  document those registers as readable and the read can fail on some cards.
+- Read the 140K CassoLink disk through a storage card's ProDOS driver, so
+  that it can now boot from storage cards as well as 5.25-inch drives.
 
 #### CassoCli
 
 - Don't change a 2IMG image marked as locked with a `disk` command.
+- Make a bootable ProDOS disk from a `.po` boot disk with
+  `disk create --bootable`.
 
 ## [1.34.2] - 2026-12-18
 

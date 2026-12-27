@@ -35,8 +35,8 @@ public:
     //  VolumeImage loads. A disk of k140KBlocks is in DOS 3.3 sector order,
     //  as a .dsk has it, and a larger one in ProDOS block order, as a .po
     //  has it. ERROR_FILE_NOT_FOUND when the user's disk lacks PRODOS or
-    //  BASIC.SYSTEM. The driver is built for the options'
-    //  connection; ERROR_INVALID_NETNAME for a W5100 with no address.
+    //  BASIC.SYSTEM. The installer finds a serial port or an Uthernet II,
+    //  and looks first for the options' connection.
     static HRESULT  Make (const std::vector<Byte> & usersDisk,
                           const std::string       & usersPath,
                           const LinkShimOptions   & options,

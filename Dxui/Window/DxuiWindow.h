@@ -202,6 +202,10 @@ public:
     //
     void     SetInitialFocus (IDxuiControl * ctl) { m_dialogRunner.SetInitialFocus (ctl); }
 
+    //  The controls of a dialog that Alt and a key press, whichever control
+    //  has the focus.
+    void     SetAccessKeys   (std::vector<std::pair<WPARAM, IDxuiControl *>> keys) { m_dialog.SetAccessKeys (std::move (keys)); }
+
     //  Moves the dialog's keyboard focus to `ctl` right now (both sides get
     //  their OnFocusChanged), so a host can implement click-to-focus: the
     //  prior control drops its caret / focus cue and the new one arms.

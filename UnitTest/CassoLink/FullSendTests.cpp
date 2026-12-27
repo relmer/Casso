@@ -881,6 +881,36 @@ public:
         Assert::IsTrue (HasLine (rig.link.pauseLines[0], "0001 did not boot. Capture it again"));
     }
 
+    //  Another capture can read a track the first one left out. A raw capture
+    //  with no marks, or with only replaced sectors, fails the same way again.
+    TEST_METHOD (Session_ARawCaptureThatDidNotBoot_IsOfferedAgainForATrackLeftOut)
+    {
+        struct Case
+        {
+            const char  * marks;
+            bool          isOffered;
+        };
+
+        for (const Case & each : { Case { "left out 13, 22.50", true }, Case { "replaced 1.3; left out 13", true }, Case { "replaced 1.3", false }, Case { "", false } })
+        {
+            Rig  rig;
+
+            rig.link.drives[0]   = Other (1);
+            rig.link.badDisk     = rig.link.drives[0];
+            rig.link.badSectors  = { { 5, 0 }, { 6, 0 } };
+            rig.link.reportEmpty = 3;
+            rig.link.present[1]  = false;
+            rig.link.rawMarks    = each.marks;
+            rig.link.onAwait     = [&rig] (const std::string & file) { rig.status.SetBoot (file, FullSendManifest::kBootDidNotBoot); };
+
+            auto  session = rig.Run();
+
+            Assert::AreEqual (std::string (FullSendManifest::kStatusRawCapture), session->GetManifest().GetRows()[0].status);
+            Assert::AreEqual (each.isOffered,  HasLine (rig.link.pauseLines[0], "0001 did not boot. Capture it again"));
+            Assert::AreEqual (!each.isOffered, HasLine (rig.link.pauseLines[0], "0001 did not boot."));
+        }
+    }
+
     //  Space with the disk that did not boot in its drive reads it again,
     //  once: a raw capture is built with the capture before it, the image
     //  is a second file, and a second failure has no offer.

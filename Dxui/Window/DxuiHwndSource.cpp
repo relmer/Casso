@@ -1838,10 +1838,8 @@ void DxuiHwndSource::BeginModalKeepAlive()
 {
     DXUI_ASSERT_UI_THREAD();
 
-    if (m_hwnd != nullptr)
-    {
-        ::SetTimer (m_hwnd, s_kModalLoopTimerId, USER_TIMER_MINIMUM, nullptr);
-    }
+    m_modalKeepAliveDepth++;
+    UpdateKeepAliveTimer();
 
     if (m_client != nullptr)
     {
@@ -1855,10 +1853,51 @@ void DxuiHwndSource::BeginModalKeepAlive()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ArmMoveKeepAlive
+//
+//  Arms the timer alone. The caller ticks the client if it needs a frame at once.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHwndSource::ArmMoveKeepAlive()
+{
+    DXUI_ASSERT_UI_THREAD();
+
+    m_isMoveKeepAliveArmed = true;
+    UpdateKeepAliveTimer();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DisarmMoveKeepAlive
+//
+//  A modal dialog's keep-alive isn't disarmed by the end of a move.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHwndSource::DisarmMoveKeepAlive()
+{
+    DXUI_ASSERT_UI_THREAD();
+
+    m_isMoveKeepAliveArmed = false;
+    UpdateKeepAliveTimer();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  EndModalKeepAlive
 //
 //  Disarms the keep-alive tick armed by BeginModalKeepAlive once the
 //  modal dialog loop has returned; RunMessageLoop resumes driving frames.
+//  Inside another Begin and End, the tick goes on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1866,7 +1905,34 @@ void DxuiHwndSource::EndModalKeepAlive()
 {
     DXUI_ASSERT_UI_THREAD();
 
-    if (m_hwnd != nullptr)
+    m_modalKeepAliveDepth = std::max (m_modalKeepAliveDepth - 1, 0);
+    UpdateKeepAliveTimer();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UpdateKeepAliveTimer
+//
+//  The timer runs while a modal dialog or a move needs it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHwndSource::UpdateKeepAliveTimer()
+{
+    if (m_hwnd == nullptr)
+    {
+        return;
+    }
+
+    if (IsModalKeepAliveArmed())
+    {
+        ::SetTimer (m_hwnd, s_kModalLoopTimerId, USER_TIMER_MINIMUM, nullptr);
+    }
+    else
     {
         ::KillTimer (m_hwnd, s_kModalLoopTimerId);
     }
@@ -3011,15 +3077,19 @@ bool DxuiHwndSource::DispatchHostMessage (UINT msg, WPARAM wp, LPARAM lp, LRESUL
             // which our outer pump stops. Arm the keep-alive tick so the
             // client can keep painting; report not-handled so the OS loop
             // still starts normally.
-            BeginModalKeepAlive();
+            ArmMoveKeepAlive();
 
-            if (m_client != nullptr) { m_client->OnEnterSizeMove(); }
+            if (m_client != nullptr)
+            {
+                m_client->OnModalLoopTick();
+                m_client->OnEnterSizeMove();
+            }
 
             isHandled = false;
             break;
 
         case WM_EXITSIZEMOVE:
-            EndModalKeepAlive();
+            DisarmMoveKeepAlive();
 
             if (m_client != nullptr) { m_client->OnExitSizeMove(); }
 

@@ -235,6 +235,7 @@
     <ClCompile Include="CassoLinkWin32SeamTests.cpp" />
     <ClCompile Include="HostFirewallTests.cpp" />
     <ClCompile Include="GuestVisibleKermitTests.cpp" />
+    <ClCompile Include="GuestVisibleNibWriteTests.cpp" />
     <ClCompile Include="GuestVisiblePascalTests.cpp" />
     <ClCompile Include="..\UnitTest\ModuleSetup.cpp" />
     <ClCompile Include="..\UnitTest\EhmTestHelper.cpp" />
@@ -265,6 +266,7 @@
     <ClCompile Include="Floppy35BootTests.cpp" />
     <ClCompile Include="LanguageCardBootTests.cpp" />
     <ClCompile Include="Woz35FileTests.cpp" />
+    <ClCompile Include="PlatterZoomTimingTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="CaptureBootHelper.h" />

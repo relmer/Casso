@@ -9,6 +9,7 @@
 #include "Devices/Disk/FilePath.h"
 #include "Devices/Disk/Partitions/CardVolumeEdit.h"
 #include "Machines/Apple2/Common/Dos33Volume.h"
+#include "Machines/Apple2/Common/PascalVolume.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
 #include "Seams/IIntentChannel.h"
@@ -484,6 +485,33 @@ DiskOperations::Result DiskOperations::Read (const std::string & imagePath, cons
         }
 
         result.unreadSectors = lost.GetCount();
+    }
+
+    return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskOperations::ReadSectors
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiskOperations::Result DiskOperations::ReadSectors (const std::string & imagePath, std::vector<Byte> & outSectors)
+{
+    DiskImageSession::OpenedImage  opened;
+    Result                         result = OpenVolume (imagePath, opened);
+
+
+
+    outSectors.clear();
+
+    if (result.Succeeded())
+    {
+        outSectors = std::move (opened.sectors);
     }
 
     return result;
@@ -1082,6 +1110,60 @@ DiskOperations::Result DiskOperations::WritePayload (
         std::unique_ptr<IVolume>  volume = VolumeImage::CreatePartitionVolume (opened.kind, opened.sectors, opened.cpm);
 
         hr = volume->Write ((opened.kind == VolumeKind::Dos33) ? FilePath::FromName (name) : FilePath::Parse (name), payload, edited);
+
+        if (FAILED (hr))
+        {
+            result.hr      = hr;
+            result.message = DiskCommandResult::FormatFailure (imagePath, "", std::format ("Unable to write {}: {}", name, DescribeVolumeRefusal (hr, opened.kind)));
+        }
+    }
+
+    if (result.Succeeded())
+    {
+        result = CommitEdit (imagePath, opened, edited);
+    }
+
+    return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskOperations::RewriteFile
+//
+//  Only an Apple Pascal volume is rewritten in place. The commit is the one
+//  WritePayload makes, so after a failure the image is as it was.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiskOperations::Result DiskOperations::RewriteFile (
+    const std::string      & imagePath,
+    const std::string      & name,
+    std::span<const Byte>    bytes)
+{
+    DiskImageSession::OpenedImage  opened;
+    Result                         result;
+    HRESULT                        hr     = S_OK;
+    std::vector<Byte>              edited;
+
+
+
+    result = OpenVolume (imagePath, opened);
+
+    if (result.Succeeded() && opened.kind != VolumeKind::Pascal)
+    {
+        result.hr      = HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED);
+        result.message = DiskCommandResult::FormatFailure (imagePath, "", std::format ("Unable to write {}: the disk isn't an Apple Pascal volume", name));
+    }
+
+    if (result.Succeeded())
+    {
+        PascalVolume  volume (opened.sectors);
+
+        hr = volume.RewriteInPlace (FilePath::Parse (name), bytes, edited);
 
         if (FAILED (hr))
         {

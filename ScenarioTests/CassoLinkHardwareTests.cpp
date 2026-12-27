@@ -603,15 +603,16 @@ public:
     }
 
     //  The fat track of the WOZ in CASSO_FAT_IMAGE written to the floppy in
-    //  drive CASSO_LINK_DRIVE (FatTrackWrite): 4.75 to 6.25 erased with no
-    //  flux, the image's track 5 written at each quarter-track position of
-    //  CASSO_FAT_RINGS, 22 when unset, in order, then the other tracks. Then
-    //  4.5 to 6.75 are read in quarter steps, each CassoLinkCapture::
-    //  kWholeReads times, with the sectors that verify in each read logged
-    //  to fat.log in CASSO_LINK_OUT and the reads saved as fat.reads. With
-    //  CASSO_FAT_READ_ONLY set, nothing is written. CASSO_FAT_ERASES, as
-    //  18,20,22,24,26, sets the erases' positions. Run only when
-    //  CASSO_LINK_PORT, CASSO_LINK_DRIVE and CASSO_FAT_IMAGE are set.
+    //  drive CASSO_LINK_DRIVE (FatTrackWrite): 4.5 to 6.5 erased with no flux
+    //  in half-track steps, the image's track 5 written at each quarter-track
+    //  position of CASSO_FAT_RINGS, 22 when unset, in order, then the other
+    //  tracks. Then 4.5 to 6.75 are read in quarter steps, each
+    //  CassoLinkCapture::kWholeReads times, with the sectors that verify in
+    //  each read logged to fat.log in CASSO_LINK_OUT and the reads saved as
+    //  fat.reads. With CASSO_FAT_READ_ONLY set, nothing is written.
+    //  CASSO_FAT_ERASES, as 19,21,23,25, sets other positions to erase. Run
+    //  only when CASSO_LINK_PORT, CASSO_LINK_DRIVE and CASSO_FAT_IMAGE are
+    //  set.
     TEST_METHOD (OnDemand_RealApple_WritesAFatTrack)
     {
         std::string                              port     = GetSetting ("CASSO_LINK_PORT", "");

@@ -4,7 +4,11 @@
 
 #include "FileTypes/FileFormatTable.h"
 #include "FileTypes/WizardryMaze.h"
+#include "FileTypes/WizardryScenario.h"
 #include "FileTypes/WizardryText.h"
+
+class WizardryMessages;
+class WizardrySaveSlot;
 
 
 
@@ -32,8 +36,8 @@
 //  save slots, one to a block, in Wizardry I's layout: the race, class,
 //  age, status and alignment from offset 34, the gold, the item count and
 //  the items, the experience, which the game calls keys, and the level and
-//  hit points. A slot not saved to has Werdna as the game begins, at level
-//  0.
+//  hit points. WizardrySaveSlot decodes the rest of the block, and which
+//  slots are free.
 //
 //  A file matches by its name and records whose fields fit.
 //
@@ -45,9 +49,14 @@ public:
     static bool     Matches        (const FileFacts & facts, std::span<const Byte> bytes);
     static HRESULT  Decode         (std::span<const Byte> bytes, const FileFacts & facts, const DecodeOptions & options, DecodedFile & outFile, std::wstring & outError);
 
-    //  The square of a party out in the maze, from the first character out.
-    static bool     FindParty      (std::span<const Byte> bytes, WizardryMaze::Square & outSquare);
-    static void     DrawPartyLevel (std::span<const Byte> bytes, std::span<const std::vector<Byte>> otherDisks, std::vector<Paragraph> & ioParagraphs);
+    //  The parties out in the maze, numbered.
+    static std::vector<WizardryScenario::Party>  FindParties (std::span<const Byte> bytes);
+
+    //  The labels the game displays.
+    static std::wstring  GetRaceName    (int race);
+    static std::wstring  GetClassName   (int kind);
+    static std::wstring  GetAlignName   (int align);
+    static std::wstring  GetStatusName  (int status);
 
     static constexpr size_t  kCharacterBytes = 246;
     static constexpr size_t  kNameAt         = 0;
@@ -59,8 +68,6 @@ public:
     static constexpr size_t  kGoldAt         = 52;
     static constexpr size_t  kItemCountAt    = 58;
     static constexpr size_t  kItemsAt        = 60;
-    static constexpr size_t  kItemBytes      = 4;
-    static constexpr int     kMaxItems       = 8;
     static constexpr size_t  kExperienceAt   = 92;
     static constexpr size_t  kLevelAt        = 100;
     static constexpr size_t  kHpLeftAt       = 102;
@@ -89,9 +96,11 @@ private:
     static bool          IsRecord      (std::span<const Byte> bytes, size_t at);
     static bool          IsPlayerData  (const FileFacts & facts, std::span<const Byte> bytes);
     static bool          IsWerdnaData  (const FileFacts & facts, std::span<const Byte> bytes);
-    static void          ListSlots     (std::span<const Byte> bytes, std::vector<Paragraph> & ioParagraphs);
-    static std::wstring  GetRaceName   (int race);
-    static std::wstring  GetClassName  (int kind);
-    static std::wstring  GetAlignName  (int align);
-    static std::wstring  GetStatusName (int status);
-    static void          ListRoster    (std::span<const Byte> bytes, const std::vector<WizardryText::ItemName> & items, std::vector<Paragraph> & ioParagraphs);};
+    static int           ListSlots     (std::span<const Byte> bytes, const WizardryMessages & messages, std::vector<Paragraph> & ioParagraphs);
+    static void          ListRoster    (std::span<const Byte> bytes, const std::vector<WizardryText::ItemName> & items, std::vector<Paragraph> & ioParagraphs);
+    static void          AddItems      (std::span<const Byte> record, const std::vector<WizardryText::ItemName> & items, std::vector<Paragraph> & ioParagraphs);
+    static void          DrawLevels    (std::span<const Byte> bytes, const DecodeOptions & options, std::vector<Paragraph> & ioParagraphs);
+    static void          DrawSlotMaps  (std::span<const Byte> bytes, const DecodeOptions & options, std::vector<Paragraph> & ioParagraphs);
+    static std::wstring  GetSlotsText  (const std::vector<WizardrySaveSlot> & slots, int level);
+    static void          AddHeading    (const std::wstring & heading, const Paragraph & legend, bool & ioHasLegend, std::vector<Paragraph> & ioParagraphs);
+};

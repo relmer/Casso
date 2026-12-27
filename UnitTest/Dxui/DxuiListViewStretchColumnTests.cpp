@@ -96,6 +96,34 @@ public:
         Assert::AreEqual (0, list.GetColumnEffectiveWidthPx (0),
             L"A stretch column with no declared width has no floor, as before");
     }
+
+
+    TEST_METHOD (MutedTextWiderThanItsColumn_EndsInAnEllipsisAndHasATip)
+    {
+        DxuiListView          list;
+        DxuiListView::Cell    cell  { L"HALITO  Little fire and a long effect" };
+        MockDxuiPainter       painter;
+        MockDxuiTextRenderer  text;
+        MockDxuiTheme         theme;
+        std::wstring          drawn;
+        std::wstring          tip;
+
+
+        cell.dimRanges = { { 8, (int) cell.text.size() } };
+
+        LayOut (list, 0, 162 + 150);
+        list.SetRows ({ { cell } });
+        list.AsControl().Paint (painter, text, theme);
+
+        for (const RecordedTextCall & call : text.Calls())
+        {
+            drawn += (call.kind == RecordedTextKind::DrawString) ? call.text : L"";
+        }
+
+        Assert::AreEqual (std::wstring (L"HALITO  Little f\u2026"), drawn);
+        Assert::IsTrue   (list.GetClippedCellText (20, 10, tip));
+        Assert::AreEqual (cell.text, tip);
+    }
 };
 
 

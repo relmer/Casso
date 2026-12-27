@@ -132,6 +132,10 @@ public:
     bool     Tick        (int64_t nowMs);
     bool     IsExpanded  () const             { return m_expanded; }
 
+    //  Draws the bar at its full width with its arrows, without the pointer
+    //  near it, where nothing else indicates that the content scrolls.
+    void     SetAlwaysWide (bool wide)        { m_alwaysWide = wide; }
+
     void     SetOnScroll (std::function<void (int sbCode, int pos)> cb)  { m_onScroll = std::move (cb); }
 
     //  Windows' menu for a scrollbar, for a right-click at a point on the bar:
@@ -172,6 +176,7 @@ private:
     int                                    m_pos         = 0;
     bool                                   m_dragging    = false;
     bool                                   m_expanded    = false;
+    bool                                   m_alwaysWide  = false;
     float                                  m_hoverAmount = 0.0f;
     int64_t                                m_lastTickMs  = 0;
     int                                    m_restThumbPx = 3;

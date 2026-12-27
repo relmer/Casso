@@ -51,8 +51,12 @@ public:
     void                 Begin          (const IDxuiTheme * theme, int defaultButtonId, bool modal, IDxuiControl * initialFocus);
     DxuiDialogEndAction  End            (int result);
     void                 Deactivate     ();
-    bool                 HandleKey      (WPARAM vk, bool shift, bool ctrl);
+    bool                 HandleKey      (WPARAM vk, bool shift, bool ctrl, bool alt = false);
     bool                 TryClickButton (int commandId);
+
+    //  Alt and one of these keys focuses the control beside it, and clicks a
+    //  button or a check box.
+    void                 SetAccessKeys  (std::vector<std::pair<WPARAM, IDxuiControl *>> keys) { m_accessKeys = std::move (keys); }
 
     bool  IsActive       () const { return m_isActive; }
     bool  IsModalDone    () const { return m_isModalDone; }
@@ -61,6 +65,7 @@ public:
 private:
     bool  MoveFocusByTab    (bool shift);
     bool  RouteKeyToFocused (WPARAM vk, bool shift);
+    bool  PressAccessKey    (WPARAM vk);
     void  WireButtons       ();
 
     static DxuiButton  * FindButtonById (IDxuiControl * node, int commandId);
@@ -74,4 +79,6 @@ private:
     bool                m_isModalDone     = false;
     int                 m_modalResult     = 0;
     int                 m_defaultButtonId = 0;
+
+    std::vector<std::pair<WPARAM, IDxuiControl *>>    m_accessKeys;
 };

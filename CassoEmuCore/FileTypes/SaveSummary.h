@@ -33,6 +33,13 @@ public:
 private:
     static constexpr size_t  kNameColumn = 12;      // a Wizardry character's name, padded
 
+    //  The cells of a Wizardry roster's record.
+    static constexpr size_t  kNameCell      = 0;
+    static constexpr size_t  kLevelCell     = 1;
+    static constexpr size_t  kRaceCell      = 2;
+    static constexpr size_t  kClassCell     = 3;
+    static constexpr size_t  kAlignmentCell = 4;
+
     static bool  FindInfocom  (const std::vector<Byte> & sectors, std::vector<std::string> & outLines);
     static bool  FindWizardry (const std::vector<Byte> & sectors, std::vector<std::string> & outLines);
     static void  Wrap         (const std::string & line, std::vector<std::string> & ioRows);

@@ -214,6 +214,27 @@ public:
 
 
 
+    //  A connection to an Uthernet II with no address: the disk is made, and
+    //  its address comes from DHCP.
+    TEST_METHOD (SaveLinkProDosDisk_ForAnUthernetIIWithNoAddress_WritesTheDisk)
+    {
+        Rig                rig;
+        CassoLinkSettings  settings;
+        std::vector<Byte>  users = MakeUsersProDos();
+
+
+
+        settings.transport                  = LinkTransport::Uthernet;
+        rig.io.files["C:/Disks/Users.dsk"]  = users;
+        rig.io.stamps["C:/Disks/Users.dsk"] = FileStamp { users.size(), 1 };
+
+        AssertSucceeded (rig.actions->GetLinkDisks().SaveLinkProDosDisk (L"C:/Disks/Users.dsk", L"C:/Disks/Link.dsk", LinkDiskChoices::Size::Disk525, settings).hr);
+        Assert::IsTrue  (rig.io.files.contains ("C:/Disks/Link.dsk"));
+    }
+
+
+
+
     //  The dialog's check of the user's disk: nothing for a disk with PRODOS
     //  and BASIC.SYSTEM, a reason for one without them or one not there.
     TEST_METHOD (CheckLinkProDosTemplate_ExplainsADiskThatCantBeUsed)

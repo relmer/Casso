@@ -29,6 +29,9 @@ static constexpr Byte    s_kIndentBase      = 0x20;
 static constexpr size_t  s_kTextPageBytes   = 2 * PascalVolume::kBlockBytes;
 static constexpr size_t  s_kMaxIndent       = 0xFF - s_kIndentBase;
 
+//  The file that maps a volume's blocks to the sides of its disks.
+static constexpr const char  * s_kpszSideMap = "SYSTEM.RELOC";
+
 
 
 
@@ -461,16 +464,26 @@ void PascalVolume::ReadDirectory (vector<Byte> & outDirectory) const
 //  PascalVolume::ReadEntries
 //
 //  Every entry the volume's file count covers. One with a bad name or a run
-//  of blocks that can't fit the volume is marked invalid and reported as damage.
-//  A rewrite of the directory doesn't remove it.
+//  of blocks that can't fit the volume is marked invalid and counted in the
+//  damage. A rewrite of the directory doesn't remove it.
+//
+//  Wizardry V's volume is spread over the sides of its disks. Each side has
+//  the whole directory, so most entries are valid files with blocks on other
+//  sides. SYSTEM.RELOC maps the blocks to the sides, and on a disk with that
+//  file such an entry isn't damage. It can't be read here, so it isn't
+//  marked valid either.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void PascalVolume::ReadEntries (const vector<Byte> & directory, vector<RawEntry> & outEntries, vector<std::string> & outDamage) const
 {
-    int   total    = (std::min) ((int) GetWord (directory, s_kOffVolumeBlocks), (int) GetUnitCount());
-    int   count    = (std::min) ((int) GetWord (directory, s_kOffFileCount), kMaxFiles);
-    int   previous = kFirstDataBlock;
+    int     onVolume = (int) GetWord (directory, s_kOffVolumeBlocks);
+    int     total    = (std::min) (onVolume, (int) GetUnitCount());
+    int     count    = (std::min) ((int) GetWord (directory, s_kOffFileCount), kMaxFiles);
+    int     previous = kFirstDataBlock;
+    int     invalid  = 0;
+    int     offDisk  = 0;
+    size_t  sideMap  = 0;
 
 
 
@@ -479,8 +492,9 @@ void PascalVolume::ReadEntries (const vector<Byte> & directory, vector<RawEntry>
     for (int slot = 1; slot <= count; slot++)
     {
         RawEntry  entry;
-        size_t    at     = (size_t) slot * s_kEntryBytes;
-        size_t    length = directory[at + s_kOffNameLength];
+        size_t    at      = (size_t) slot * s_kEntryBytes;
+        size_t    length  = directory[at + s_kOffNameLength];
+        bool      isEntry = false;
 
         std::copy_n (directory.begin() + (ptrdiff_t) at, s_kEntryBytes, entry.bytes.begin());
 
@@ -490,19 +504,20 @@ void PascalVolume::ReadEntries (const vector<Byte> & directory, vector<RawEntry>
         entry.kind      = (Byte) (entry.bytes[s_kOffKind] & s_kKindMask);
         entry.lastBytes = GetWord (entry.bytes, s_kOffLastBytes);
         entry.date      = GetWord (entry.bytes, s_kOffDate);
-        entry.isValid   = length >= 1 && length <= s_kFileNameMax
-                       && entry.first >= kFirstDataBlock && entry.next > entry.first && entry.next <= total && total <= (int) GetUnitCount();
+        isEntry         = length >= 1 && length <= s_kFileNameMax
+                       && entry.first >= kFirstDataBlock && entry.next > entry.first && entry.next <= onVolume;
+        entry.isValid   = isEntry && entry.next <= total;
+        entry.isOffDisk = isEntry && !entry.isValid;
 
         if (length >= 1 && length <= s_kFileNameMax)
         {
             entry.name.assign ((const char *) entry.bytes.data() + s_kOffName, length);
         }
 
-        if (!entry.isValid)
-        {
-            outDamage.push_back (std::format ("directory entry {} isn't a valid file entry", slot));
-        }
-        else if (entry.first < previous)
+        invalid += isEntry         ? 0 : 1;
+        offDisk += entry.isOffDisk ? 1 : 0;
+
+        if (entry.isValid && entry.first < previous)
         {
             outDamage.push_back (std::format ("{} starts at block {}, before the end of the file ahead of it", entry.name, entry.first));
         }
@@ -511,6 +526,33 @@ void PascalVolume::ReadEntries (const vector<Byte> & directory, vector<RawEntry>
 
         outEntries.push_back (entry);
     }
+
+    if (invalid > 0)
+    {
+        outDamage.push_back ((invalid == 1) ? std::string ("1 directory entry isn't a valid file entry")
+                                            : std::format ("{} directory entries aren't valid file entries", invalid));
+    }
+
+    if (offDisk > 0 && !(TryFindEntry (outEntries, s_kpszSideMap, sideMap) && outEntries[sideMap].isValid))
+    {
+        outDamage.push_back ((offDisk == 1) ? std::string ("1 file has blocks past the end of the disk")
+                                            : std::format ("{} files have blocks past the end of the disk", offDisk));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PascalVolume::IsWhole
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PascalVolume::IsWhole (const vector<RawEntry> & entries, const vector<std::string> & damage)
+{
+    return damage.empty() && std::none_of (entries.begin(), entries.end(), [] (const RawEntry & entry) { return entry.isOffDisk; });
 }
 
 
@@ -718,7 +760,7 @@ HRESULT PascalVolume::BuildIntegrityReport (VolumeIntegrityReport & outReport) c
     ReadEntries   (directory, entries, damage);
 
     outReport.Reset (GetUnitCount());
-    outReport.SetCatalogFullyParsed (damage.empty());
+    outReport.SetCatalogFullyParsed (IsWhole (entries, damage));
 
     for (uint32_t unit = 0; unit < (uint32_t) kFirstDataBlock; unit++)
     {
@@ -727,6 +769,11 @@ HRESULT PascalVolume::BuildIntegrityReport (VolumeIntegrityReport & outReport) c
 
     for (size_t i = 0; i < entries.size(); i++)
     {
+        if (entries[i].isOffDisk)
+        {
+            continue;
+        }
+
         if (!entries[i].isValid)
         {
             outReport.MarkChainUnfollowable ((uint16_t) i);
@@ -987,7 +1034,7 @@ HRESULT PascalVolume::PlanKrunch (vector<PascalKrunchMove> & outMoves, vector<By
     ReadDirectory (outDirectory);
     ReadEntries   (outDirectory, entries, damage);
 
-    isClean = damage.empty();
+    isClean = IsWhole (entries, damage);
     CBREx (isClean, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     for (const RawEntry & entry : entries)
@@ -1150,6 +1197,72 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PascalVolume::RewriteInPlace
+//
+//  New bytes for a file, written into the blocks it has now. The payload
+//  must be the file's size. The directory, the file's date and every other
+//  block stay as they are, so a full volume can be written to.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT PascalVolume::RewriteInPlace (const FilePath & path, std::span<const Byte> bytes, vector<Byte> & outBuffer) const
+{
+    HRESULT                hr       = S_OK;
+    bool                   whole    = IsValidSize (m_sectors.size());
+    bool                   found    = false;
+    bool                   sameSize = false;
+    size_t                 index    = 0;
+    size_t                 at       = 0;
+    int                    block    = 0;
+    vector<Byte>           directory;
+    vector<Byte>           result;
+    vector<RawEntry>       entries;
+    vector<std::string>    damage;
+    FileEntry              entry;
+    VolumeIntegrityReport  report;
+
+
+
+    CBREx (whole, E_INVALIDARG);
+
+    ReadDirectory (directory);
+    ReadEntries   (directory, entries, damage);
+
+    found = TryFindEntry (entries, path.ToString(), index);
+    CBREx (found, HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND));
+
+    found = entries[index].isValid;
+    CBREx (found, HRESULT_FROM_WIN32 (ERROR_HANDLE_EOF));
+
+    FillEntry (entries[index], index, entry);
+
+    sameSize = bytes.size() == entry.eofBytes;
+    CBREx (sameSize, E_INVALIDARG);
+
+    hr = BuildIntegrityReport (report);
+    CHR (hr);
+
+    result = m_sectors;
+    block  = entries[index].first;
+
+    for (at = 0; at < bytes.size(); at += kBlockBytes, block++)
+    {
+        WriteBlockPart (result, block, 0, bytes.subspan (at, (std::min) (kBlockBytes, bytes.size() - at)));
+    }
+
+    hr = HandBackResult (report, result, outBuffer);
+    CHRA (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PascalVolume::Delete
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1205,7 +1318,7 @@ HRESULT PascalVolume::Delete (const FilePath & path, vector<Byte> & outBuffer, D
     hr = BuildIntegrityReport (report);
     CHR (hr);
 
-    outOutcome.catalogFullyParsed = damage.empty();
+    outOutcome.catalogFullyParsed = IsWhole (entries, damage);
     outOutcome.chainWasDamaged    = !entries[index].isValid;
 
     for (uint32_t unit : report.GetClaimsOf ((uint16_t) index))

@@ -103,6 +103,13 @@ public:
                                  vector<Byte>        & out,
                                  SectorDecodeReport  & outReport);
 
+    //  Only the listed tracks, for a caller that reads a few blocks of the
+    //  disk. The sectors of every other track are zeros.
+    static HRESULT  DenibblizeTracks (const DiskImage       & img,
+                                      DiskFormat              fmt,
+                                      std::span<const int>    tracks,
+                                      vector<Byte>          & out);
+
 private:
     static constexpr uint16_t  kAllSectorsMask = 0xFFFF;
 
@@ -117,7 +124,8 @@ private:
                                   bool                   keepRecovered,
                                   vector<Byte>        &  out,
                                   DenibblizeReport    &  report,
-                                  SectorDecodeReport  *  outCoverage);
+                                  SectorDecodeReport  *  outCoverage,
+                                  std::span<const int>   tracks = {});
 
     static void     ScanTrack    (const TrackBitReader::TrackBits & src, const TrackMarks * marks, TrackScan & outScan);
     static void     MergeScans   (const TrackScan & stamped, TrackScan & ioScan);

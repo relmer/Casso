@@ -1,8 +1,12 @@
 #include "Pch.h"
 
 #include "../EhmTestHelper.h"
+#include "../EmuTests/FakeCardHost.h"
 #include "../EmuTests/FakeDiskFileIo.h"
 #include "CassoLink/FullSend/FullSendManifestFile.h"
+#include "Devices/Disk/Archives/ContainerDiskFileIo.h"
+#include "Devices/Disk/Partitions/PhysicalCardFileIo.h"
+#include "Devices/Disk/Partitions/PhysicalCards.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -45,6 +49,39 @@ public:
         Assert::AreEqual (2, (int) to.GetRows()[0].sequence);
         Assert::AreEqual (std::string (64, 'b'), to.GetRows()[0].hash);
         Assert::IsTrue   (io.hiddenFiles[ManifestPath (kTo)], L"The new manifest is hidden");
+    }
+
+
+    //  Through the file I/O that Casso Explorer's browser uses, which reads
+    //  containers and storage cards as well as folders.
+    TEST_METHOD (NoteTransfer_ThroughCassoExplorersFileIo_HidesOnlyANewManifest)
+    {
+        FakeDiskFileIo       io;
+        FakeCardHost         host;
+        PhysicalCards        cards   (host);
+        PhysicalCardFileIo   cardIo  (io, cards);
+        ContainerDiskFileIo  browser (cardIo);
+        bool                 isFirstCreated  = false;
+        bool                 isSecondCreated = true;
+
+
+
+        WriteManifest (io, kFrom, { MakeRow (1, "0001.dsk", 'a'), MakeRow (2, "0002.dsk", 'b') });
+
+        AssertSucceeded (FullSendManifestFile::NoteTransfer (browser, kFrom, kTo, { { "0001.dsk", "0001.dsk" } }, true, &isFirstCreated));
+
+        Assert::IsTrue   (isFirstCreated);
+        Assert::IsTrue   (io.hiddenFiles[ManifestPath (kTo)], L"The new manifest is hidden");
+        Assert::AreEqual ((size_t) 1, io.setHiddenPaths.size());
+        Assert::AreEqual (ManifestPath (kTo), io.setHiddenPaths[0]);
+
+        io.hiddenFiles[ManifestPath (kTo)] = false;
+        AssertSucceeded (FullSendManifestFile::NoteTransfer (browser, kFrom, kTo, { { "0002.dsk", "0002.dsk" } }, true, &isSecondCreated));
+
+        Assert::IsFalse  (isSecondCreated);
+        Assert::AreEqual ((size_t) 2, ReadManifest (io, kTo).GetRows().size());
+        Assert::IsFalse  (io.hiddenFiles[ManifestPath (kTo)], L"One the user made visible stays visible");
+        Assert::AreEqual ((size_t) 1, io.setHiddenPaths.size(), L"Only a new manifest is hidden");
     }
 
 

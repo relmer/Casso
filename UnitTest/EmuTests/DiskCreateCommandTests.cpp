@@ -3,6 +3,7 @@
 #include "Devices/Disk/Containers/DiskCopy42Container.h"
 #include "Devices/Disk/Archives/NuFxArchive.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
+#include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
 #include "../EhmTestHelper.h"
@@ -19,6 +20,7 @@
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "Core/TextEncoding.h"
 #include "DiskRunnerFixtures.h"
+#include "ProDosVolumeFixtures.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -69,6 +71,39 @@ public:
         Assert::IsTrue (io.Exists ("new.dsk"), L"the image is there afterwards");
         Assert::IsTrue (result.output.find ("DOS 3.3") != std::string::npos,
                         L"and it reports what it made");
+    }
+
+    //  The system files come from a boot disk in ProDOS sector order as well as
+    //  one in DOS order.
+    TEST_METHOD (Create_BootableProDosReadsABootDiskInProDosOrder)
+    {
+        constexpr const char *  kNew    = "new.po";
+        constexpr const char *  kMaster = "master.po";
+        FakeDiskFileIo          io;
+        DiskCommandRunner       runner  (io);
+        CommandLineOptions      options = DiskRunnerFixtures::MakeCreate (kNew);
+        vector<Byte>            sectors = ProDosVolumeFixtures::MakeVolume ("USERS.DISK");
+        vector<Byte>            master;
+        std::string             listing;
+        DiskCommandResult       result;
+
+
+
+        AssertSucceeded (ProDosFileWriter::WriteFile (sectors, "PRODOS",       0xFF, 0x2000, ProDosVolumeFixtures::MakePattern (15'000)));
+        AssertSucceeded (ProDosFileWriter::WriteFile (sectors, "BASIC.SYSTEM", 0xFF, 0x2000, ProDosVolumeFixtures::MakePattern (10'000)));
+        VolumeImage::DosLogicalToProDosFile (sectors, master);
+        DiskRunnerFixtures::SeedFile (io, kMaster, master);
+
+        options.disk.formatName   = "prodos";
+        options.disk.bootable     = true;
+        options.disk.bootableFrom = kMaster;
+
+        result = runner.Run (options);
+        Assert::AreEqual (DiskCommandResult::kClean, result.exitStatus, TextEncoding::NarrowToWide (result.diagnostics).c_str());
+
+        listing = DiskRunnerFixtures::ListCommittedImage (io, kNew);
+        Assert::IsTrue (listing.find ("PRODOS")       != std::string::npos);
+        Assert::IsTrue (listing.find ("BASIC.SYSTEM") != std::string::npos);
     }
 
     //  A .d13 image is a blank 13-sector DOS volume that lists, takes a file

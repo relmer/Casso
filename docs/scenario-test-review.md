@@ -509,10 +509,26 @@ Checks that the cases dropped or changed:
 - The moved old-Apple, clock and Uthernet virtual drive cases boot DOS 3.3 or
   ProDOS from the committed Merlin disk. The moved Sider cases use a drive
   built by `SiderDefaultImage`.
-- Five rows of `ScenarioTests/BootInventory.tsv` have a hash that differs
-  from the disk now in the owner's folder, and are logged as not checked.
-- Five `SiderInstallTests` cases pass without checking when the reference
-  drive is missing.
+
+### After steps 8 and 9
+
+- `HalfTrack_WithTheWholeTracksStream_IsReadAgain_AndHasAStream` is in
+  `CassoLinkCaptureBootScenarioTests` again. It took 6.2 s alone and 10.2 s
+  on a loaded machine, over the 10-second limit of the machine tests.
+- A `SiderInstallTests` case fails when a drive image or SiderWare disk is
+  missing. The installer cases have the `OnDemand_` prefix, and
+  `CASSO_SIDER_INSTALL` is no longer read.
+- Captures in the owner's `Downloads\Casso Full Send` folder were
+  rewritten on 2026-12-22, and the hashes in `ScenarioTests/BootInventory.tsv`
+  differed for the rows of some of them. The boot check was run on each. The
+  DOS 3.2.1 master, Ultima IV disk A and `0027.woz` boot, as listed in
+  their rows. Archon D2 attempts 4 and 5 now boot to the title board, so their
+  rows changed from did-not-boot to booted.
+- `PlatterRendererTests::ZoomFromFitTo600xStaysWithinAFrame` times this
+  machine's GPU and took 1.0 s alone. It is now
+  `PlatterZoomTimingTests::OnDemand_ZoomFromFitTo600xStaysWithinAFrame` in
+  `ScenarioTests`, and it fails on a machine with no hardware device.
+- Step 7 is being done on the 058 branch.
 
 ## Cases that pass without checking anything
 

@@ -385,6 +385,8 @@ private:
     void     ConfigureNetworkCard      (const NetworkCardSettings & settings) override;
     void     HoldAppleKeysThroughReset (bool openApple, bool closedApple) override;
     void     HoldEscapeThroughReset    () override;
+    void     PressResetKey             () override;
+    bool     DoesResetNeedControl      () override;
     HRESULT  ConnectSerialPort         (int port, const std::string & device, const std::string & path) override;
     HRESULT  ConnectParallelPrinter    (int slot, bool attached) override;
     void     SetSerialCardSwitches     (const std::string & sw1, const std::string & sw2) override;
@@ -897,6 +899,10 @@ private:
 
     HINSTANCE  m_hInstance             = nullptr;
     HWND       m_hwnd                  = nullptr;
+
+    // Whether OnModalLoopTick can draw: from the end of InitializeUiShell until
+    // the window is destroyed. A dialog can open before and after that.
+    bool       m_canDrawFrames         = false;
 
     // Authoritative per-window DPI scaler. Mirrors the one inside
     // DxuiHwndSource; updated from OnDpiChanged and seeded after

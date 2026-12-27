@@ -53,7 +53,6 @@ LinkShimOptions CassoLinkShimBuilder::MakeShimOptions (const std::wstring & pcNa
 
 
     options.baud = settings.baud;
-    options.slot = (settings.transport == LinkTransport::Uthernet) ? kUthernetSlot : options.slot;
     options.dial = MakeDialCommand (pcName, settings);
 
     BAIL_OUT_IF (settings.transport != LinkTransport::Uthernet && settings.transport != LinkTransport::Udp, S_OK);

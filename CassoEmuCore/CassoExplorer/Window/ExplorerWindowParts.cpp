@@ -399,6 +399,8 @@ bool ExplorerWindowParts::HandleAppMessage (UINT msg, WPARAM wParam, LPARAM lPar
             preview.FillPreview();
         }
 
+        preview.TakeMaps();
+
         return true;
     }
 
@@ -636,6 +638,11 @@ bool ExplorerWindowParts::HandleTimer (UINT_PTR timerId)
             && context.app.announced->GetChangeCount() != cassoLinkManager.GetAnnouncedChanges())
         {
             cassoLinkManager.HandleRunningChanged();
+        }
+
+        if (context.app.links != nullptr)
+        {
+            context.app.links->MoveDrives();
         }
 
         return true;

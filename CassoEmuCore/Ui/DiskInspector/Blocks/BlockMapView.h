@@ -137,8 +137,9 @@ public:
     bool  HasSeveralHighlighted () const { return m_hasHighlight && (m_highlightBox.right - m_highlightBox.left) * (m_highlightBox.bottom - m_highlightBox.top) > 1; }
 
     //  What pointing at a cell reports.
-    std::wstring  DescribeCell   (uint32_t cell) const;
-    std::wstring  DescribeBlocks (uint32_t cell) const;
+    std::wstring  DescribeCell    (uint32_t cell) const;
+    std::wstring  DescribeBlocks  (uint32_t cell) const;
+    LPCWSTR       GetCellRoleName (uint32_t cell) const;
 
     //  The tooltip at a point, as the disk inspector's File map grid has it:
     //  the blocks, their role, and the files that use them, with the cell's

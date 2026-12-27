@@ -102,6 +102,31 @@ public:
     }
 
 
+    TEST_METHOD (Tab_InAListWithItsHeaderHidden_LeavesAfterTheBody)
+    {
+        DxuiListView      list;
+        std::vector<int>  activated;
+        DxuiKeyEvent      tab;
+
+
+
+        tab.kind = DxuiKeyEventKind::Down;
+        tab.vk   = VK_TAB;
+
+        ConfigureList       (list, activated);
+        list.OnFocusChanged (true);
+
+        Assert::IsFalse (list.AsControl().OnKey (tab), L"the focus starts on the rows, and a hidden header is not a stop");
+
+        list.OnFocusChanged (false);
+        list.SetShowHeader  (true);
+        list.OnFocusChanged (true);
+
+        Assert::IsTrue  (list.AsControl().OnKey (tab), L"a shown header is the second stop");
+        Assert::IsFalse (list.AsControl().OnKey (tab));
+    }
+
+
     TEST_METHOD (WheelScrolled_firstClick_activatesRowUnderPointer)
     {
         DxuiListView      list;

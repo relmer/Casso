@@ -66,7 +66,8 @@ void DxuiLabel::Paint (IDxuiPainter & /*painter*/, IDxuiTextRenderer & text, con
 //  DxuiLabel::DrawResolved
 //
 //  With an elision set, the text is one line, cut to the label's width,
-//  rather than wrapped onto lines below.
+//  rather than wrapped onto lines below. With SetElideHeight it is wrapped
+//  and cut to the label's height.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -98,7 +99,13 @@ void DxuiLabel::DrawResolved (IDxuiTextRenderer & text, uint32_t argb, float fon
         return;
     }
 
-    hr = text.DrawString (m_text.c_str(),
+    if (m_elideHeight)
+    {
+        shown = DxuiTextElide::ToHeight (text, m_text, m_scaler.ToPxf (fontDip), m_fontFace.c_str(),
+                                         (float) (m_boundsDip.right - m_boundsDip.left), (float) (m_boundsDip.bottom - m_boundsDip.top));
+    }
+
+    hr = text.DrawString (m_elideHeight ? shown.c_str() : m_text.c_str(),
                           (float) m_boundsDip.left,
                           (float) m_boundsDip.top,
                           (float) (m_boundsDip.right  - m_boundsDip.left),
@@ -133,3 +140,50 @@ HRESULT DxuiLabel::MeasureWrappedDip (float widthDip, float & outHeightDip) cons
 
     return DxuiTextRenderer::MeasureWrappedDip (m_text.c_str(), fontDip, m_fontFace.c_str(), m_weight, widthDip, outHeightDip);
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiLabel::GetWrappedHeightDip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float DxuiLabel::GetWrappedHeightDip() const
+{
+    HRESULT  hr       = S_OK;
+    float    widthDip = (float) (m_boundsDip.right - m_boundsDip.left) / m_scaler.ToPxf (1.0f);
+    float    textDip  = 0.0f;
+
+
+
+    if (!m_text.empty() && widthDip > 0.0f)
+    {
+        hr = MeasureWrappedDip (widthDip, textDip);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    return textDip;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiLabel::IsHeightCutOff
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiLabel::IsHeightCutOff() const
+{
+    return m_scaler.ToPxf (GetWrappedHeightDip()) > (float) (m_boundsDip.bottom - m_boundsDip.top);
+}
+
+
+
+
+

@@ -79,6 +79,8 @@ uint64_t CatalogModel::GetUnitBytes (const FileEntry & entry, VolumeKind kind)
 //
 //  CatalogModel::DescribeDamage
 //
+//  Each note as a sentence, the last with no period.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring CatalogModel::DescribeDamage (const VolumeListing & listing)
@@ -89,12 +91,14 @@ std::wstring CatalogModel::DescribeDamage (const VolumeListing & listing)
 
     for (const std::string & note : listing.damage)
     {
-        text += (text.empty() ? L"" : L". ") + TextEncoding::NarrowToWide (note);
-    }
+        std::wstring  sentence = TextEncoding::NarrowToWide (note);
 
-    if (!text.empty())
-    {
-        text[0] = towupper (text[0]);
+        if (!sentence.empty())
+        {
+            sentence[0] = towupper (sentence[0]);
+        }
+
+        text += (text.empty() ? L"" : L". ") + sentence;
     }
 
     return text;

@@ -322,6 +322,7 @@ void ExplorerClipboard::FinishPaste (std::unique_ptr<PendingPaste> pending)
     IShellItemVerbs::PasteResult  & pasted   = pending->pasted;
     IShellItemVerbs::PasteResult    undoable = pasted;
     HRESULT                         hr       = pending->hr;
+    std::vector<std::wstring>       manifests;
 
 
 
@@ -352,15 +353,16 @@ void ExplorerClipboard::FinishPaste (std::unique_ptr<PendingPaste> pending)
     m_context.actions.GetA2retroNet().ExpectArrivals (pasted.created);
 
     //  After a paste that was canceled, for the files it had finished.
-    m_context.manifestSync.NoteTransfers (undoable);
+    manifests = m_context.manifestSync.NoteTransfers (undoable);
 
     if (!undoable.created.empty())
     {
         ExplorerUndoStep  step;
 
-        step.kind    = undoable.moved ? ExplorerUndoStep::Kind::HostMove : ExplorerUndoStep::Kind::HostCopy;
-        step.paths   = undoable.created;
-        step.sources = undoable.sources;
+        step.kind      = undoable.moved ? ExplorerUndoStep::Kind::HostMove : ExplorerUndoStep::Kind::HostCopy;
+        step.paths     = undoable.created;
+        step.sources   = undoable.sources;
+        step.manifests = std::move (manifests);
 
         m_context.undo.Push (std::move (step));
     }

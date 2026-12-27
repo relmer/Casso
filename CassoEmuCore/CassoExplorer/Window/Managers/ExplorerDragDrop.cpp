@@ -1294,6 +1294,7 @@ bool ExplorerDragDrop::TryDropStreamless (IDataObject * data, const std::wstring
     IShellItemVerbs::PasteResult  pasted;
     std::vector<std::wstring>     dropped;
     std::vector<std::wstring>     names;
+    std::vector<std::wstring>     manifests;
     DWORD                         keys      = m_dropTarget.GetDragKeyState();
     DWORD                         allowed   = m_dropTarget.GetAllowedEffects();
     bool                          isSame    = false;
@@ -1355,16 +1356,17 @@ bool ExplorerDragDrop::TryDropStreamless (IDataObject * data, const std::wstring
         m_context.browser.GetImageRecords()->CopyRecord (pasted.sources[i], pasted.created[i], pasted.moved);
     }
 
-    m_context.manifestSync.NoteTransfers (pasted);
+    manifests = m_context.manifestSync.NoteTransfers (pasted);
 
     //  Undo removes what was dropped, or moves it back, as after a paste.
     if (!pasted.created.empty())
     {
         ExplorerUndoStep  step;
 
-        step.kind    = pasted.moved ? ExplorerUndoStep::Kind::HostMove : ExplorerUndoStep::Kind::HostCopy;
-        step.paths   = pasted.created;
-        step.sources = pasted.sources;
+        step.kind      = pasted.moved ? ExplorerUndoStep::Kind::HostMove : ExplorerUndoStep::Kind::HostCopy;
+        step.paths     = pasted.created;
+        step.sources   = pasted.sources;
+        step.manifests = std::move (manifests);
 
         m_context.undo.Push (std::move (step));
     }

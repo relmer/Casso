@@ -78,6 +78,18 @@ public:
     }
 
 
+    TEST_METHOD (HiddenTreeIsLeftOut)
+    {
+        std::vector<FocusStop>  stops = FocusRing::BuildStops ({ true }, false, {}, {}, false);
+
+
+
+        Assert::IsTrue (std::ranges::find (stops, Pane (Kind::Tree)) == stops.end());
+        Assert::IsTrue (FocusRing::GetNext (stops, Pane (Kind::Tabs), true)  == Pane (Kind::List));
+        Assert::IsTrue (FocusRing::GetNext (stops, Pane (Kind::List), false) == Pane (Kind::Tabs));
+    }
+
+
     TEST_METHOD (Tab_WrapsFromTheLastStopToTheFirst)
     {
         std::vector<FocusStop>  stops = FocusRing::BuildStops ({ true, true }, true);

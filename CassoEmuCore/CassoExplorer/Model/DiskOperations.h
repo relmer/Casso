@@ -129,6 +129,10 @@ public:
     //  share its name, which DOS 3.3 allows.
     Result  Read (const std::string & imagePath, const std::string & name, FilePayload & outPayload, size_t catalogIndex = kNoIndex);
 
+    //  The image's sectors as every volume reads them: a 140K disk in DOS
+    //  order, any other in block order.
+    Result  ReadSectors (const std::string & imagePath, std::vector<Byte> & outSectors);
+
     //  Command-line verbs, through the runner.
     Result  Get      (const std::string & imagePath, const std::string & name, Encoding encoding, const std::string & hostPath,
                       size_t catalogIndex = kNoIndex);
@@ -157,6 +161,10 @@ public:
 
     //  Writes through the volume layer, for what the command line cannot say.
     Result  WritePayload (const std::string & imagePath, const std::string & name, const FilePayload & payload);
+
+    //  An Apple Pascal file's bytes replaced in the blocks it has, at the
+    //  same size; the directory isn't changed.
+    Result  RewriteFile  (const std::string & imagePath, const std::string & name, std::span<const Byte> bytes);
     Result  Rename       (const std::string & imagePath, const std::string & from, const std::string & to,
                           size_t catalogIndex = kNoIndex);
     Result  SetAttributes (const std::string & imagePath, const std::string & name, const FileAttributes & attributes,

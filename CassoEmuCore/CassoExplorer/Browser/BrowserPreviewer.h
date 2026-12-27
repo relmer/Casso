@@ -49,6 +49,10 @@ public:
 
     const PreviewContent  & GetPreview () const { return m_preview; }
 
+    //  Adds the maze maps drawn since the last call to the preview they were
+    //  drawn for.
+    PreviewMaps::Change     TakeArrivedMaps () { return m_diskImages.GetMaps().TakeArrived (m_preview); }
+
     //  True while the preview is the previous selection's, kept until a small
     //  image's listing arrives.
     bool                    IsPreviewKept () const { return m_isKept; }

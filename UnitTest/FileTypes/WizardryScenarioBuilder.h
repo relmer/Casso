@@ -131,6 +131,7 @@ public:
         PutString (bytes, character + 0,   "GANDALF");
         PutWord   (bytes, character + 34,  2);
         PutWord   (bytes, character + 36,  1);
+        PutWord   (bytes, character + 38,  1000);
         PutWord   (bytes, character + 40,  0);
         PutWord   (bytes, character + 42,  3);
         PutWord   (bytes, character + 52,  4321);
@@ -148,6 +149,27 @@ public:
         //  A slot whose character was deleted has the status LOST.
         PutString (bytes, character + WizardryScenario::kCharacterBytes + 0,  "DELETED");
         PutWord   (bytes, character + WizardryScenario::kCharacterBytes + 40, 7);
+
+        return bytes;
+    }
+
+
+    //  The scenario with its maze level this many times, in blocks added at
+    //  the end of the file.
+    static std::vector<Byte> MakeScenarioWithLevels (int levels)
+    {
+        std::vector<Byte>  bytes = MakeScenario();
+        std::vector<Byte>  maze (bytes.begin() + kMazeBlock * WizardryScenario::kBlockBytes, bytes.begin() + (kMazeBlock + 2) * WizardryScenario::kBlockBytes);
+
+
+
+        PutWord (bytes, 58 + 2 * WizardryScenario::kZoneMaze, levels);
+        PutWord (bytes, 90 + 2 * WizardryScenario::kZoneMaze, kBlocks);
+
+        for (int i = 0; i < levels; i++)
+        {
+            bytes.insert (bytes.end(), maze.begin(), maze.end());
+        }
 
         return bytes;
     }

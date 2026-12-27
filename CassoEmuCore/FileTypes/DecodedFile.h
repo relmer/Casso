@@ -114,7 +114,8 @@ enum class SourceLanguage { None, Pascal, Fortran, Z80, C, Basic };
 
 
 
-class IQuickDrawFonts;
+class  IQuickDrawFonts;
+struct Paragraph;
 
 
 
@@ -135,10 +136,16 @@ using DiskSectorsList = std::span<const std::vector<Byte>>;
 //  that replaces the one found, 0 for the one found, and the character set,
 //  Default for Mac OS Roman in a IIgs format and Apple text otherwise.
 //
+//  A caller that draws a Wizardry roster's maps as they are finished sets
+//  onMapsDrawn. It is called with all of the document's paragraphs before the
+//  first map is drawn and after each level, and returns false to stop.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 struct DecodeOptions
 {
+    using MapsDrawnFn = std::function<bool (const std::vector<Paragraph> & paragraphs)>;
+
     size_t                  recordLength     = 0;
     Charset                 charset          = Charset::Default;
     bool                    formulas         = false;                  // a spreadsheet's formulas as typed, not their values
@@ -152,6 +159,10 @@ struct DecodeOptions
     bool                    hexDump          = false;                  // a file copied as a hex dump of its bytes
     std::span<const Byte>   diskSectors;                               // the disk the file is on, in DOS order, for a file that refers to others
     DiskSectorsList         otherDisks;                                // other disks of the same game, from the image's folder
+    bool                    levelMaps        = true;                   // a Wizardry roster's maze maps and party line; false for a caller that reads only the characters
+    bool                    drawMaps         = true;                   // false for each of those maps' size with no picture
+    bool                    areSidesPending  = false;                  // otherDisks isn't read yet, so every Wizardry IV or V level has a heading and no map
+    MapsDrawnFn             onMapsDrawn;                               // called as the maps are drawn
     const IQuickDrawFonts * quickDrawFonts   = nullptr;                // the fonts a QuickDraw II picture's text is drawn in
 };
 
@@ -169,7 +180,8 @@ struct DecodeOptions
 //  A run's color is a role, drawn in the theme's color for it on screen and
 //  in a fixed color in a copy out. A run with a swatch, an ARGB color, has a
 //  square of that color before its text, as a map's legend has. A paragraph with a picture is the
-//  picture alone, in 32-bit BGRA pixels.
+//  picture alone, in 32-bit BGRA pixels. One with a width and height but no
+//  pixels is the space for a picture that isn't drawn yet.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -192,6 +204,7 @@ struct Run
     bool          underline = false;
     RunColor      color     = RunColor::Text;
     uint32_t      swatch    = 0;
+    std::wstring  tip;                          // hover text on screen, or empty for none
 
     bool  operator== (const Run &) const = default;
 };
@@ -236,6 +249,8 @@ struct Paragraph
     bool                                canZoom    = false;             // the wheel zooms the picture and a drag pans it
     bool                                isLegend   = false;             // each run is an entry, laid out in columns as many as fit
     bool                                hasRule    = false;             // a horizontal line under the paragraph
+    std::vector<Run>                    shortRuns;                      // in place of the runs when they don't fit on a line; empty for none
+    int                                 cellRuns   = 0;                 // how many of the first runs repeat a record's cells
     std::shared_ptr<const RecordTable>  table;
 
     bool  operator== (const Paragraph &) const = default;               //  The tip of the cell at a pixel of the picture, or nullptr.
@@ -264,6 +279,12 @@ struct Paragraph
 //  character's inventory. The title, when there is one, is a bold heading
 //  above either form, with a rule under it above the cards.
 //
+//  Between those widths, a record is a line with its first cell, then its
+//  other cells as fields. A record's heading replaces that line, and the
+//  columns in notInFields, in the heading or a detail, aren't repeated as
+//  fields under it. A table has every column, so it omits the first
+//  cellRuns runs of a detail, which repeat them.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 struct RecordTable
@@ -273,6 +294,7 @@ struct RecordTable
         std::vector<Run>        cells;
         std::vector<Paragraph>  card;
         std::vector<Paragraph>  details;
+        std::vector<Run>        heading;
 
         bool  operator== (const Record &) const = default;
     };
@@ -280,6 +302,7 @@ struct RecordTable
     std::wstring               title;
     std::vector<std::wstring>  headings;
     std::vector<Record>        records;
+    std::set<size_t>           notInFields;
 
     bool  operator== (const RecordTable &) const = default;
 };
@@ -405,4 +428,6 @@ struct DecodedFile
     bool                       disassembly  = false;   // the lines are a listing of code, colored as one
     SourceLanguage             language     = SourceLanguage::None;   // the lines are source in this language, colored as it
     std::wstring               viewName;    // the preview switch's label for a disk decoded as a whole; empty for "Saved game"
+    int                        rosterCharacters = -1;   // a Wizardry roster's listed characters, or Wizardry IV's saved games; -1 for any other file
+    bool                       rosterIsSlots    = false;   // the roster is Wizardry IV's save slots
 };

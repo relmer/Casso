@@ -465,6 +465,66 @@ public:
 
 
 
+    TEST_METHOD (AltAndAnAccessKey_FocusesItsControl_FromAControlOutsideItsPanel)
+    {
+        DialogFixture      fixture;
+        MockDxuiControl  & field  = fixture.AddControl();
+        DxuiButton       & cancel = fixture.AddButton (IDCANCEL);
+
+        fixture.controller.SetAccessKeys ({ { 'G', &field } });
+        fixture.controller.Begin (nullptr, IDOK, true, &cancel);
+
+        Assert::IsTrue (fixture.controller.HandleKey ('G', false, false, true));
+        Assert::IsTrue (fixture.focus.GetFocusedControl() == &field);
+    }
+
+
+
+
+    TEST_METHOD (AltAndAnAccessKey_ClicksAButton_AndTogglesACheckBox)
+    {
+        DialogFixture    fixture;
+        DxuiButton     & button = fixture.AddButton (0);
+        DxuiCheckbox   & box    = fixture.root.Add<DxuiCheckbox>();
+        int              clicks = 0;
+
+        button.SetOnClick ([&clicks]() { clicks++; });
+        fixture.controller.SetAccessKeys ({ { 'U', &button }, { 'H', &box } });
+        fixture.controller.Begin (nullptr, IDOK, true, nullptr);
+
+        Assert::IsTrue   (fixture.controller.HandleKey ('U', false, false, true));
+        Assert::AreEqual (1, clicks);
+
+        Assert::IsTrue   (fixture.controller.HandleKey ('H', false, false, true));
+        Assert::IsTrue   (box.IsChecked());
+        Assert::AreEqual (1, clicks);
+    }
+
+
+
+
+    TEST_METHOD (AnAccessKey_WithoutAlt_WithAltGr_OrOfADisabledControl_DoesNothing)
+    {
+        DialogFixture    fixture;
+        DxuiButton     & button = fixture.AddButton (0);
+        int              clicks = 0;
+
+        button.SetOnClick ([&clicks]() { clicks++; });
+        fixture.controller.SetAccessKeys ({ { 'E', &button } });
+        fixture.controller.Begin (nullptr, IDOK, true, nullptr);
+
+        fixture.controller.HandleKey ('E', false, false, false);
+        fixture.controller.HandleKey ('E', false, true,  true);
+
+        button.SetEnabled (false);
+        fixture.controller.HandleKey ('E', false, false, true);
+
+        Assert::AreEqual (0, clicks);
+    }
+
+
+
+
     TEST_METHOD (ArrowKey_ShowsTheFocusCueOfTheFocusedControl)
     {
         DialogFixture      fixture;

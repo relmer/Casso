@@ -406,6 +406,7 @@
     <ClCompile Include="EmuTests\DiskPutCommandTests.cpp" />
     <ClCompile Include="EmuTests\DiskPutConversionTests.cpp" />
     <ClCompile Include="EmuTests\DiskRunnerFixtures.cpp" />
+    <ClCompile Include="EmuTests\GuestWriteFixtures.cpp" />
     <ClCompile Include="EmuTests\DiskSectorCommandTests.cpp" />
     <ClCompile Include="EmuTests\InfocomSaveTests.cpp" />
     <ClCompile Include="EmuTests\DiskHelpTextTests.cpp" />
@@ -492,8 +493,15 @@
     <ClCompile Include="FileTypes\VisiCalcSheetTests.cpp" />
     <ClCompile Include="FileTypes\ZMachineStoryTests.cpp" />
     <ClCompile Include="FileTypes\WizardryMazeTests.cpp" />
+    <ClCompile Include="FileTypes\WizardryMessagesTests.cpp" />
     <ClCompile Include="FileTypes\WizardryRosterTests.cpp" />
+    <ClCompile Include="FileTypes\WizardrySaveSlotTests.cpp" />
     <ClCompile Include="FileTypes\WizardryScenarioTests.cpp" />
+    <ClCompile Include="FileTypes\WizardryCharacterTests.cpp" />
+    <ClCompile Include="FileTypes\WizardryCombatFieldsTests.cpp" />
+    <ClCompile Include="FileTypes\WizardryLevelRulesTests.cpp" />
+    <ClCompile Include="FileTypes\WizardrySpellsTests.cpp" />
+    <ClCompile Include="FileTypes\WizardryVolumeTests.cpp" />
     <ClCompile Include="FileTypes\Ultima3SaveTests.cpp" />
     <ClCompile Include="FileTypes\Ultima4SaveTests.cpp" />
     <ClCompile Include="FileTypes\Ultima5SaveTests.cpp" />
@@ -502,6 +510,7 @@
     <ClCompile Include="FileTypes\Ultima1MapTests.cpp" />
     <ClCompile Include="FileTypes\Ultima1981SaveTests.cpp" />
     <ClCompile Include="FileTypes\DiskSaveTableTests.cpp" />
+    <ClCompile Include="CassoExplorer\PreviewMapsTests.cpp" />
     <ClCompile Include="CassoExplorer\SavedGamePreviewTests.cpp" />
     <ClCompile Include="CassoExplorer\SavedGamePaneTests.cpp" />
     <ClCompile Include="CassoExplorer\RecordTableRowsTests.cpp" />
@@ -658,6 +667,7 @@
     <ClCompile Include="CassoLink\RawWriteArcsTests.cpp" />
     <ClCompile Include="CassoLink\RawWritePassTests.cpp" />
     <ClCompile Include="CassoLink\FatTrackWriteTests.cpp" />
+    <ClCompile Include="CassoLink\RawWriteSpacingTests.cpp" />
     <ClCompile Include="CassoLink\RawWriteStreamTests.cpp" />
     <ClCompile Include="CassoLink\FullSendStatusTests.cpp" />
     <ClCompile Include="CassoLink\TrackCrosstalkTests.cpp" />
@@ -839,6 +849,7 @@
     <ClCompile Include="CassoExplorer\NewFileMarksTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoExplorerLinkDialogTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoLinkConnectionsTests.cpp" />
+    <ClCompile Include="CassoExplorer\AnnouncedDrivesTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoLinkLogFileTests.cpp" />
     <ClCompile Include="CassoExplorer\AppleDriveActionsTests.cpp" />
     <ClCompile Include="CassoExplorer\LinkBootstrapChoicesTests.cpp" />
@@ -852,6 +863,14 @@
     <ClCompile Include="CassoExplorer\Win32ShellMenuHandlersTests.cpp" />
     <ClCompile Include="CassoExplorer\Win32WindowsCommandsTests.cpp" />
     <ClCompile Include="CassoExplorer\AppleFilePropertiesTests.cpp" />
+    <ClCompile Include="CassoExplorer\RosterEditSessionTests.cpp" />
+    <ClCompile Include="CassoExplorer\WizardryCharacterTextTests.cpp" />
+    <ClCompile Include="CassoExplorer\WizardryListKeysTests.cpp" />
+    <ClCompile Include="CassoExplorer\WizardrySheetLayoutTests.cpp" />
+    <ClCompile Include="CassoExplorer\WizardrySpellBookTests.cpp" />
+    <ClCompile Include="CassoExplorer\WizardrySlotSessionTests.cpp" />
+    <ClCompile Include="CassoExplorer\WizardrySpellGridTests.cpp" />
+    <ClCompile Include="CassoExplorer\WizardryLevelPlannerTests.cpp" />
     <ClCompile Include="CassoExplorer\BasicConversionTests.cpp" />
     <ClCompile Include="CassoExplorer\BasicListingOutputTests.cpp" />
     <ClCompile Include="CassoExplorer\CopyOptionRowsTests.cpp" />
@@ -1035,6 +1054,7 @@
     <ClCompile Include="Dxui\DxuiShimmerTests.cpp" />
     <ClCompile Include="Dxui\DxuiTextInputCaretTests.cpp" />
     <ClCompile Include="Dxui\DxuiTextInputGroupedTests.cpp" />
+    <ClCompile Include="Dxui\DxuiIpv4InputTests.cpp" />
     <ClCompile Include="Dxui\DxuiTextInputDegenerateTests.cpp" />
     <ClCompile Include="Dxui\DxuiTextInputWordSelectionTests.cpp" />
     <ClCompile Include="Dxui\DxuiOrbitControlTests.cpp" />
@@ -1084,6 +1104,7 @@
     <ClCompile Include="EmuTests\CreateDiskChoicesTests.cpp" />
     <ClCompile Include="UiTests\HardwareTreeTests.cpp" />
     <ClCompile Include="UiTests\DriveBandTapeLayoutTests.cpp" />
+    <ClCompile Include="UiTests\ShellModalTickTests.cpp" />
     <ClCompile Include="UiTests\HardwarePageTests.cpp" />
     <ClCompile Include="UiTests\JoyportSwitchViewTests.cpp" />
     <ClCompile Include="UiTests\InputDeviceGlyphsTests.cpp" />
@@ -1306,7 +1327,11 @@
     <ClInclude Include="TestCpu65C02.h" />
     <ClInclude Include="EhmTestHelper.h" />
     <ClInclude Include="ThreadCpuTime.h" />
+    <ClInclude Include="FileTypes\WizardrySaveSlotBuilder.h" />
     <ClInclude Include="FileTypes\WizardryScenarioBuilder.h" />
+    <ClInclude Include="FileTypes\WizardryMazeBuilder.h" />
+    <ClInclude Include="FileTypes\WizardryMessagesBuilder.h" />
+    <ClInclude Include="FileTypes\WizardryVolumeBuilder.h" />
     <ClInclude Include="EmuTests\InfocomSaveBuilder.h" />
     <ClInclude Include="EmuTests\SiderImageBuilder.h" />
     <ClInclude Include="Devices\ChdTestData.h" />
@@ -1315,6 +1340,7 @@
     <ClInclude Include="EmuTests\EmbeddedMachineJson.h" />
     <ClInclude Include="EmuTests\TestMachine.h" />
     <ClInclude Include="EmuTests\FixtureProvider.h" />
+    <ClInclude Include="EmuTests\FakeCardHost.h" />
     <ClInclude Include="EmuTests\PartitionCard.h" />
     <ClInclude Include="EmuTests\BlockCountRig.h" />
     <ClInclude Include="EmuTests\CatalogDiskBuilder.h" />
@@ -1335,6 +1361,7 @@
     <ClInclude Include="CassoLink\CassetteLinkRig.h" />
     <ClInclude Include="CassoLink\EmulatedCassetteAudio.h" />
     <ClInclude Include="CassoLink\MachineSocketStream.h" />
+    <ClInclude Include="CassoLink\WriteOnlyPointerCard.h" />
     <ClInclude Include="CassoLink\BlockLinkRig.h" />
     <ClInclude Include="CassoLink\CassoLinkNetworkRig.h" />
     <ClInclude Include="CassoLink\SteppedByteStream.h" />

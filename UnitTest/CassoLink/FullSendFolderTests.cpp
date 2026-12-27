@@ -159,6 +159,28 @@ public:
         Assert::AreEqual (size_t (1), folder.GetManifest().GetRows().size());
     }
 
+    //  Casso Explorer recycles the manifest with its last row.
+    TEST_METHOD (AManifestRemovedSinceTheLastWrite_HasNoRows_AndIsWrittenAgainHidden)
+    {
+        FakeDiskFileIo  io;
+        FullSendFolder  folder (io, kFolder, "");
+
+        folder.GetManifest().Add (Row (1, "0001.dsk"));
+        Assert::AreEqual (S_OK, folder.WriteManifest());
+        Assert::AreEqual (S_OK, io.Remove ("C:\\Box\\manifest.fullsend"));
+
+        Assert::AreEqual (S_OK, folder.Reload());
+        Assert::IsTrue (folder.GetManifest().GetRows().empty());
+        Assert::IsFalse (folder.IsDamaged());
+
+        io.hiddenFiles.clear();
+        folder.GetManifest().Add (Row (2, "0002.dsk"));
+        Assert::AreEqual (S_OK, folder.WriteManifest());
+        Assert::AreEqual (S_OK, folder.Reload());
+        Assert::AreEqual (size_t (1), folder.GetManifest().GetRows().size());
+        Assert::IsTrue (io.hiddenFiles["C:\\Box\\manifest.fullsend"]);
+    }
+
     TEST_METHOD (AFolder_HasOneLock_InAnyCase)
     {
         Assert::IsTrue (&FullSendFolder::GetLock ("C:\\Box") == &FullSendFolder::GetLock ("c:\\BOX"));
