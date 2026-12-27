@@ -21,7 +21,9 @@ struct DxuiMouseEvent;
 //  IDebuggerWalkthroughHost
 //
 //  What the debugger's walkthroughs need from the window: an area's
-//  rectangle, empty when the area isn't on screen; a pane brought to the
+//  rectangle, empty when the area isn't on screen; whether the machine has
+//  nothing for a sample's panes, so the sample is put in them; a step's
+//  sample put in, or the machine's data again with None; a pane brought to the
 //  front of its tabs and the front tabs put back; a step's demonstration
 //  run, and the window put back after it; whether a walkthrough may open
 //  now; a repaint; and the debugger's icon for the welcome card.
@@ -34,6 +36,8 @@ public:
     virtual ~IDebuggerWalkthroughHost() = default;
 
     virtual RECT  GetWalkthroughAreaRect  (DebuggerArea area) = 0;
+    virtual bool  NeedsWalkthroughSample  (DebuggerSample sample) = 0;
+    virtual void  SetWalkthroughSample    (DebuggerSample sample) = 0;
     virtual void  BringWalkthroughArea    (DebuggerArea area) = 0;
     virtual void  RestoreWalkthroughTabs  () = 0;
     virtual void  RunWalkthroughDemo      (DebuggerDemo demo) = 0;
@@ -91,12 +95,13 @@ public:
     DxuiWalkthrough        & GetWalkthrough ()       { return m_walkthrough; }
 
 private:
-    void                                     OnClosed     ();
-    void                                     OnLater      ();
-    void                                     OnStep       (int area);
-    const DebuggerWalkthroughTopics::Step  * GetShownStep () const;
-    DebuggerDemo                             GetStepDemo  () const;
-    void                                     MarkSeen     ();
+    void                                     AddSampleNote (DebuggerTopic topic, std::vector<DxuiWalkthroughStep> & steps);
+    void                                     OnClosed      ();
+    void                                     OnLater       ();
+    void                                     OnStep        (int area);
+    const DebuggerWalkthroughTopics::Step  * GetShownStep  () const;
+    DebuggerDemo                             GetStepDemo   () const;
+    void                                     MarkSeen      ();
 
     IDebuggerWalkthroughHost   & m_host;
     IDebuggerWalkthroughPrefs  * m_prefs       = nullptr;

@@ -2,6 +2,8 @@
 
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Debugger/DiagnosticsSnapshot.h"
+#include "Debugger/IDiagnosticsProvider.h"
 #include "Devices/BlockDevice/XebecS1410.h"
 
 
@@ -896,7 +898,7 @@ void XebecS1410::Emit (BlockDeviceOp op, uint32_t sector, uint32_t count, Byte r
 
     m_lastActivity.store (GetNow() == 0 ? 1 : GetNow(), std::memory_order_relaxed);
 
-    if (m_sink == nullptr)
+    if (!m_sinks.IsAny())
     {
         return;
     }
@@ -910,7 +912,7 @@ void XebecS1410::Emit (BlockDeviceOp op, uint32_t sector, uint32_t count, Byte r
     event.blockCount = count == 0 ? 0 : (sector + count - 1) / 2 - sector / 2 + 1;
     event.result     = result;
 
-    m_sink->OnBlockDeviceEvent (event);
+    m_sinks.ForEach ([&event] (IBlockDeviceEventSink & sink) { sink.OnBlockDeviceEvent (event); });
 }
 
 
@@ -1034,4 +1036,30 @@ HRESULT XebecS1410::LoadState (StateReader & reader)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  XebecS1410::AddDiagnostics
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void XebecS1410::AddDiagnostics (DiagnosticsGroup & group) const
+{
+    static constexpr const char *  kPhases[] = { "idle", "command", "data in", "data out", "status", "message" };
+    using                          Row       = IDiagnosticsProvider;
+    Byte                           command   = m_command.empty() ? static_cast<Byte> (0) : m_command[0];
+
+
+
+    group.rows.push_back (Row::MakeTextRow ("Phase",    kPhases[static_cast<Byte> (m_phase)]));
+    group.rows.push_back (Row::MakeFlagRow ("REQ",      IsRequesting()));
+    group.rows.push_back (Row::MakeHexRow  ("Command",  command,    IDiagnosticsProvider::kByteDigits));
+    group.rows.push_back (Row::MakeTextRow ("Position", std::to_string (m_position)));
+    group.rows.push_back (Row::MakeHexRow  ("Status",   m_status,   IDiagnosticsProvider::kByteDigits));
+    group.rows.push_back (Row::MakeHexRow  ("Sense",    m_sense[0], IDiagnosticsProvider::kByteDigits));
 }

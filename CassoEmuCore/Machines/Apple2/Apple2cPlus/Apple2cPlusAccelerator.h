@@ -4,6 +4,7 @@
 
 #include "Core/IMachineState.h"
 #include "Core/MemoryBus.h"
+#include "Debugger/IDiagnosticsProvider.h"
 #include "Ui/UiCommandTypes.h"
 
 
@@ -49,7 +50,7 @@ struct AcceleratorSpeedSample
 
 
 
-class Apple2cPlusAccelerator : public IIoAccessObserver, public IMachineState
+class Apple2cPlusAccelerator : public IIoAccessObserver, public IDiagnosticsProvider, public IMachineState
 {
 public:
     static constexpr uint32_t  kFastHz = 4'000'000;
@@ -74,6 +75,12 @@ public:
     bool  IsSlowedNow () const;
     Byte  GetMask     () const { return m_mask; }
 
+    //  IDiagnosticsProvider
+    std::string  GetDiagnosticsId    () const override { return "accelerator"; }
+    std::string  GetDiagnosticsTitle () const override { return "Accelerator"; }
+    void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
+    void         AddIoRegisters      (std::vector<DiagnosticsIoRegister> & registers) const override;
+
     //  IMachineState: the speed, the lock, the slot mask and the slow-down
     //  under way.
     HRESULT  SaveState (StateWriter & writer) const override;
@@ -96,6 +103,7 @@ private:
     void  SlowFor       (uint32_t milliseconds, SlowdownReason reason);
 
     static SlowdownReason  GetSlotReason (int slot);
+    static const char *    GetReasonText (SlowdownReason reason);
 
     const uint64_t  * m_busCycles   = nullptr;
     uint32_t          m_busHz       = 0;

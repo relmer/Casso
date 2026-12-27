@@ -129,13 +129,14 @@ public:
     void  Back  ();
     void  Next  ();
 
-    bool  IsOpen     () const { return m_isOpen; }
-    int   GetStep    () const { return m_step; }
-    int   GetCount   () const { return static_cast<int> (m_steps.size()); }
-    bool  IsLastStep () const { return m_step + 1 == GetCount(); }
-    bool  HasLater   () const { return static_cast<bool> (m_onLater); }
-    bool  IsBusy     () const { return m_isBusy; }
-    int   GetArea    () const;
+    bool                                      IsOpen     () const { return m_isOpen; }
+    int                                       GetStep    () const { return m_step; }
+    const std::vector<DxuiWalkthroughStep>  & GetSteps   () const { return m_steps; }
+    int                                       GetCount   () const { return static_cast<int> (m_steps.size()); }
+    bool                                      IsLastStep () const { return m_step + 1 == GetCount(); }
+    bool                                      HasLater   () const { return static_cast<bool> (m_onLater); }
+    bool                                      IsBusy     () const { return m_isBusy; }
+    int                                       GetArea    () const;
 
     //  The button with the keyboard focus, or None before Tab is pressed.
     DxuiWalkthroughButton  GetFocusedButton () const { return m_focus; }

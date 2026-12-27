@@ -69,6 +69,10 @@ public:
     void  PowerCycle (Prng & prng)               override;
 
     HRESULT  AttachInterruptController (IInterruptController * ic);
+
+    // The source it registered with the controller.
+    IrqSourceId  GetIrqSource () const { return m_irqSource; }
+
     void     AttachNetwork             (IHostNetwork * network, const NetworkCardSettings & settings);
     void     ApplySettings             (const NetworkCardSettings & settings);
 
@@ -164,6 +168,8 @@ private:
     void  CallBackend    (BackendCall call, int socket, Byte command, uint64_t cycle);
     void  ApplyReplayed  (uint64_t index);
     void  EmitChanges    (std::string_view changes);
+    void  EmitRegister   (int offset, Byte value);
+    void  EmitDhcp       (int socket, std::span<const Byte> bytes);
     void  NoteStates     ();
     void  OnPumpInterval (uint32_t cycles);
     void  UpdateIrq      ();

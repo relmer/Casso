@@ -269,7 +269,8 @@ public:
         ScratchHeatReplayer               replayer;
         HeatRebuildJob                    job;
         std::vector<HeatRebuildResult>    results;
-        TestMachine                       machine   ("Apple2e");
+        std::unique_ptr<TestMachine>      straight  = std::make_unique<TestMachine> ("Apple2e");
+        TestMachine                     & machine   = *straight;
         MachineDebugTarget                target    (machine);
         AccessHeatMap                   * map       = nullptr;
         size_t                            warm      = 0;
@@ -488,13 +489,12 @@ public:
         }
 
         {
-            std::unique_ptr<FillRig>    rigOwner = std::make_unique<FillRig>();   // heap: more than a function's stack allows (C6262)
-            FillRig                   & rig      = *rigOwner;
+            std::unique_ptr<FillRig>  rig = std::make_unique<FillRig>();
 
 
 
-            RunFillTo (rig.machine, kFillEnd);
-            log += DescribeSideCost ("fill guest, a keyframe a frame", rig.target.GetHeatHistory(), rig.controller.GetKeyframes());
+            RunFillTo (rig->machine, kFillEnd);
+            log += DescribeSideCost ("fill guest, a keyframe a frame", rig->target.GetHeatHistory(), rig->controller.GetKeyframes());
         }
 
         map.Start (nullptr, 0);

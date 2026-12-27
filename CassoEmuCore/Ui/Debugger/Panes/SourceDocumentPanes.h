@@ -151,6 +151,7 @@ public:
     //  is given; and a document closed.
     void                             Open           (int fileId, int line, bool activate);
     void                             Activate       (int slot);
+    void                             ActivateFile   (int fileId);
     bool                             IsFocusKept    (int slot) const;
     void                             Close          (int slot);
 

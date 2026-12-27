@@ -208,7 +208,7 @@ void DebuggerWindow::SetWindowMenus()
 
     //  File: what the window reads and writes.
     add (file, DebuggerMenuCommand::Make (L"Open source file...", [this] { OpenSourceFile(); }));
-    add (file, DebuggerMenuCommand::Make (L"Open symbol or debug file...", [this] { m_sources->OpenSymbolFile(); }));
+    add (file, DebuggerMenuCommand::Make (s_kpszOpenSymbolsLabel, [this] { m_sources->OpenSymbolFile(); }));
     AddUnloadSymbolsRow (file);
     file.push_back (DxuiPopupMenuItem::ForSeparator());
     add (file, DebuggerMenuCommand::Make (L"Load breakpoints...", [this] { m_breakpointsPane->Import(); }));
@@ -228,7 +228,7 @@ void DebuggerWindow::SetWindowMenus()
     add (file, DebuggerMenuCommand::Make (L"Clear BASIC program...", [this] { m_basicProgram->Clear(); }));
     file.push_back (DxuiPopupMenuItem::ForSeparator());
     add (file, DebuggerMenuCommand::Make (L"Open project...", [this] { OpenProject(); }));
-    add (file, DebuggerMenuCommand::Make (L"Save project as...", [this] { SaveProjectAs(); }));
+    add (file, DebuggerMenuCommand::Make (s_kpszSaveProjectLabel, [this] { SaveProjectAs(); }));
     add (file, DebuggerMenuCommand::Make (L"Project settings...", [this] { EditProjectSettings(); }));
     file.push_back (DxuiPopupMenuItem::ForSeparator());
     add (file, DebuggerMenuCommand::Make (L"Close", [this] { PostMessageW (GetHwnd(), WM_CLOSE, 0, 0); }));

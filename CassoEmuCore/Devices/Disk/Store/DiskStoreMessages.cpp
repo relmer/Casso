@@ -449,9 +449,9 @@ wstring DiskStoreMessages::FormatExternalChangeMessage (const string & path)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-wstring DiskStoreMessages::FormatCopySavedMessage (int drive, const string & copyPath)
+wstring DiskStoreMessages::FormatCopySavedMessage (int drive, const string & path, const string & copyPath)
 {
-    return format (L"{}'s disk was also saved to \"{}\" in the same folder.", ChangePrompt::DriveLabel (drive), ChangePrompt::GetFileName (copyPath));
+    return format (L"{}'s disk was also saved to \"{}\" {}.", ChangePrompt::DriveLabel (drive), ChangePrompt::GetFileName (copyPath), ChangePrompt::FormatPlace (path, copyPath));
 }
 
 
@@ -464,7 +464,7 @@ wstring DiskStoreMessages::FormatCopySavedMessage (int drive, const string & cop
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-wstring DiskStoreMessages::FormatLaterChangesSaved (const string & copyPath)
+wstring DiskStoreMessages::FormatLaterChangesSaved (const string & path, const string & copyPath)
 {
-    return format (L"The disk's later changes were saved to \"{}\" in the same folder.", ChangePrompt::GetFileName (copyPath));
+    return format (L"The disk's later changes were saved to \"{}\" {}.", ChangePrompt::GetFileName (copyPath), ChangePrompt::FormatPlace (path, copyPath));
 }

@@ -480,19 +480,49 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DropFlushedTracks
+//
+//  The tracks are read from the disk again after a flush, as they are after a
+//  keyframe loads, so the machine and a replay read the same bits. A block image
+//  has the sectors of a track, and not the guest's spacing between them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Sony35Drive::DropFlushedTracks()
+{
+    std::erase_if (m_tracks, [this] (const auto & track) { return !m_dirty.contains (track.first); });
+
+    m_hasFlushedTracks = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PutTracks
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT Sony35Drive::PutTracks (bool isHeld)
 {
-    HRESULT  hr = S_OK;
+    HRESULT  hr        = S_OK;
+    bool     isWritten = !m_dirty.empty();
 
 
 
     m_hasNewWrites = m_hasNewWrites || (!m_dirty.empty() && m_mediaId == m_unsavedId);
 
     hr = m_disk->Flush (m_tracks, m_dirty, isHeld);
+
+    m_hasFlushedTracks = m_hasFlushedTracks || (isWritten && m_dirty.empty());
+
+    //  A write in progress goes on in the track as the guest has it.
+    if (m_hasFlushedTracks && !IsWriting())
+    {
+        DropFlushedTracks();
+    }
 
     if (!isHeld)
     {
@@ -826,6 +856,11 @@ Byte Sony35Drive::ReadCell (uint64_t cellEndNs)
         return 0;
     }
 
+    if (m_hasFlushedTracks)
+    {
+        DropFlushedTracks();
+    }
+
     NoteAccess();
 
     m_unreadNs -= std::min<uint64_t> (m_unreadNs, kCellNs);
@@ -1038,7 +1073,7 @@ void Sony35Drive::Emit (Floppy35Op op, Byte sector)
 
 
 
-    if (m_sink == nullptr)
+    if (!m_sinks.IsAny())
     {
         return;
     }
@@ -1049,7 +1084,7 @@ void Sony35Drive::Emit (Floppy35Op op, Byte sector)
     event.side   = (Byte) GetSide();
     event.sector = sector;
 
-    m_sink->OnFloppy35Event (event);
+    m_sinks.ForEach ([&event] (IFloppy35EventSink & sink) { sink.OnFloppy35Event (event); });
 }
 
 
@@ -1156,6 +1191,11 @@ void Sony35Drive::TurnUnread()
     m_isWriting = false;
     m_markShift = 0;
     m_markLeft  = 0;
+
+    if (m_hasFlushedTracks)
+    {
+        DropFlushedTracks();
+    }
 }
 
 
@@ -1443,7 +1483,7 @@ void Sony35Drive::WatchMarks (Byte bit)
 
 
 
-    if (m_sink == nullptr)
+    if (!m_sinks.IsAny())
     {
         return;
     }

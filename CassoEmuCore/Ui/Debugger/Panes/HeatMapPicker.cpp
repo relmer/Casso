@@ -197,7 +197,7 @@ std::optional<HeatMapPicker::Merged> HeatMapPicker::GetMergedAt (const HeatMapBa
         }
 
         //  An opcode is never part of the instruction before it.
-        if (m_model.IsOpcode (address))
+        if (m_model.IsInstruction (address))
         {
             return std::nullopt;
         }

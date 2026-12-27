@@ -21,6 +21,10 @@
 #include "Ui/Debugger/Panes/ProfilerPane.h"
 #include "Ui/Debugger/Panes/CommGraph.h"
 #include "Ui/Debugger/Panes/CommLogController.h"
+#include "Ui/Debugger/Panes/DeviceLogController.h"
+#include "Ui/Debugger/Panes/DeviceLogPane.h"
+#include "Devices/BlockDevice/BlockDeviceEvent.h"
+#include "Devices/Network/W5100Registers.h"
 #include "Ui/Debugger/Panes/CommLogPane.h"
 #include "Ui/Debugger/Panes/CommSignalGraph.h"
 #include "Ui/Debugger/Panes/DevicePanelController.h"
@@ -1224,6 +1228,10 @@ namespace DebuggerToolPanesTests
 
             timeline.ResetView();
             Assert::AreEqual (1002 * kFrame, timeline.GetView().second);
+
+            profile.historyRange = CycleRange { 0, 1 };
+            timeline.SetData (profile);
+            Assert::IsTrue   (timeline.GetView() == timeline.GetDataSpan(), L"a period of history fills it");
         }
 
 
@@ -1342,14 +1350,14 @@ namespace DebuggerToolPanesTests
             named.kind        = RoutineKind::Call;
             named.address     = 0xDB5C;
             named.symbol      = "OUTDO";
-            named.description = "Applesoft: print the character in A";
+            named.description = "BASIC: print the character in A";
             bare.kind         = RoutineKind::Call;
             bare.address      = 0x0300;
 
-            Assert::AreEqual (std::string ("OUTDO at $DB5C\nApplesoft: print the character in A"), named.GetTipHead());
+            Assert::AreEqual (std::string ("OUTDO at $DB5C\nBASIC: print the character in A"), named.GetTipHead());
             Assert::AreEqual (std::string ("$0300"), bare.GetTipHead(), L"an address alone is the name");
             Assert::AreEqual (std::string ("Top level"), top.GetTipHead());
-            Assert::AreEqual (std::string ("OUTDO ($DB5C, Applesoft: print the character in A)"), ProfileTimeline::GetTimelineName (named));
+            Assert::AreEqual (std::string ("OUTDO ($DB5C, BASIC: print the character in A)"), ProfileTimeline::GetTimelineName (named));
             Assert::AreEqual (std::string ("$0300"), ProfileTimeline::GetTimelineName (bare));
         }
 
@@ -1628,7 +1636,7 @@ namespace DebuggerToolPanesTests
             serial.Configure();
 
             delta.newer = { row (IoEventKind::SerialSettings, 900, 0), row (IoEventKind::SerialSent, 1'000, 'A'), row (IoEventKind::SerialReceived, 9'000, 'B') };
-            deltas.serial.push_back (delta);
+            deltas.GetIo (DebugLogKind::Serial).push_back (delta);
             serial.ApplyLogDeltas (deltas, false);
 
             Assert::AreEqual ((ptrdiff_t) 2, std::ranges::count_if (serial.GetModel().GetView(), [] (int index) { return index >= 0; }), L"the two bytes, not the settings");
@@ -1677,7 +1685,7 @@ namespace DebuggerToolPanesTests
             serial.Configure();
 
             delta.newer = { opened, received };
-            deltas.serial.push_back (delta);
+            deltas.GetIo (DebugLogKind::Serial).push_back (delta);
             serial.ApplyLogDeltas (deltas, false);
 
             text = serial.GetModel().GetText (false);
@@ -1692,14 +1700,15 @@ namespace DebuggerToolPanesTests
         //  machine's position, not at the newest row the log has.
         TEST_METHOD (BehindLiveTheGraphEndsAtThePosition)
         {
-            CassoTheme            theme    = CassoTheme::MakeSkeuomorphic();
-            QuietDebuggerHost     host;
-            ToolWindow            window   (theme, host);
-            CommLogController     serial   (window.GetPanePartsForTest(), DebugLogKind::Serial);
-            DebugLogDeltas        deltas;
-            IoLogDelta            delta;
-            DebuggerViewSnapshot  snapshot;
-            auto                  row      = [] (uint64_t position, uint64_t cycle, Byte value)
+            CassoTheme                               theme    = CassoTheme::MakeSkeuomorphic();
+            QuietDebuggerHost                        host;
+            ToolWindow                               window   (theme, host);
+            CommLogController                        serial   (window.GetPanePartsForTest(), DebugLogKind::Serial);
+            DebugLogDeltas                           deltas;
+            IoLogDelta                               delta;
+            std::unique_ptr<DebuggerViewSnapshot>    heap     = std::make_unique<DebuggerViewSnapshot>();
+            DebuggerViewSnapshot                   & snapshot = *heap;
+            auto                                     row      = [] (uint64_t position, uint64_t cycle, Byte value)
             {
                 IoLogRow  each;
 
@@ -1720,7 +1729,7 @@ namespace DebuggerToolPanesTests
             serial.Configure();
 
             delta.newer = { row (10, 1'000, 'A'), row (500, 50'000, 'B'), row (900, 90'000, 'C') };
-            deltas.serial.push_back (delta);
+            deltas.GetIo (DebugLogKind::Serial).push_back (delta);
             serial.ApplyLogDeltas (deltas, false);
 
             Assert::IsTrue (serial.GetGraph().GetLast() > 90'000, L"live, the graph ends just after the newest row");
@@ -1819,7 +1828,7 @@ namespace DebuggerToolPanesTests
             sent.data          = std::make_shared<const std::vector<Byte>> (std::vector<Byte> { 'G', 'E', 'T' });
 
             delta.newer = { sent };
-            deltas.network.push_back (delta);
+            deltas.GetIo (DebugLogKind::Network).push_back (delta);
             network.ApplyLogDeltas (deltas, false);
 
             Assert::IsTrue   (network.GetModel().GetText (false).find (L"Socket 1\tSent\t3\tGET\t47 45 54") != std::wstring::npos, network.GetModel().GetText (false).c_str());
@@ -1827,17 +1836,128 @@ namespace DebuggerToolPanesTests
         }
 
 
+        //  Every other network entry has its kind and text, and none is a mark
+        //  on the graph.
+        TEST_METHOD (TheNetworkLogListsRegistersCommandsAndStates)
+        {
+            CassoTheme         theme    = CassoTheme::MakeSkeuomorphic();
+            QuietDebuggerHost  host;
+            ToolWindow         window   (theme, host);
+            CommLogController  network  (window.GetPanePartsForTest(), DebugLogKind::Network);
+            DebugLogDeltas     deltas;
+            IoLogDelta         delta;
+            IoLogRow           write;
+            IoLogRow           connect;
+            IoLogRow           state;
+            std::wstring       text;
+
+
+
+            window.OnCreate();
+            network.CreateControls();
+            network.Configure();
+
+            write.cycle       = 1'000;
+            write.event.kind  = IoEventKind::NetworkRegister;
+            write.event.cycle = 1'000;
+            write.event.chip  = IoEventLog::kNoSocket;
+            write.event.block = W5100Registers::kGar;
+            write.event.value = 0xC0;
+
+            connect.cycle        = 2'000;
+            connect.event.kind   = IoEventKind::NetworkCommand;
+            connect.event.cycle  = 2'000;
+            connect.event.value  = W5100Registers::kCmdConnect;
+            connect.event.block  = 0xC0A8010A;
+            connect.event.length = 80;
+
+            state.cycle       = 3'000;
+            state.event.kind  = IoEventKind::SocketState;
+            state.event.cycle = 3'000;
+            state.event.value = W5100Registers::kSockEstablished;
+
+            delta.newer = { write, connect, state };
+            deltas.GetIo (DebugLogKind::Network).push_back (delta);
+            network.ApplyLogDeltas (deltas, false);
+
+            text = network.GetModel().GetText (false);
+
+            Assert::IsTrue (text.find (L"Chip\tRegister\t\tGAR0 = $C0")               != std::wstring::npos, text.c_str());
+            Assert::IsTrue (text.find (L"Socket 0\tCommand\t\tConnect to 192.168.1.10:80") != std::wstring::npos, text.c_str());
+            Assert::IsTrue (text.find (L"Socket 0\tState\t\tTCP, connected")            != std::wstring::npos, text.c_str());
+        }
+
+
+        //  Each of the logs of devices has a pane, with a row's slot, source
+        //  and text, and its columns in its options.
+        TEST_METHOD (ADeviceLogListsItsEntries)
+        {
+            CassoTheme           theme    = CassoTheme::MakeSkeuomorphic();
+            QuietDebuggerHost    host;
+            ToolWindow           window   (theme, host);
+            DeviceLogController  drives   (window.GetPanePartsForTest(), DebugLogKind::Drive);
+            DeviceLogController  dos      (window.GetPanePartsForTest(), DebugLogKind::Dos);
+            DebugLogDeltas       deltas;
+            IoLogDelta           delta;
+            IoLogRow             read;
+            IoLogRow             open;
+            std::string          path     = "/HELP";
+
+
+
+            window.OnCreate();
+
+            for (DeviceLogController * log : { &drives, &dos })
+            {
+                log->CreateControls();
+                log->Configure();
+            }
+
+            read.cycle         = 1'000;
+            read.event.kind    = IoEventKind::BlockDrive;
+            read.event.cycle   = 1'000;
+            read.event.slot    = 7;
+            read.event.chip    = 6;
+            read.event.control = static_cast<Byte> (BlockDeviceKind::Scsi);
+            read.event.reg     = static_cast<Byte> (BlockDeviceOp::Read);
+            read.event.block   = 2;
+            read.event.length  = 1;
+
+            open.cycle         = 2'000;
+            open.event.kind    = IoEventKind::ProDosCall;
+            open.event.cycle   = 2'000;
+            open.event.address = 0x0800;
+            open.event.command = 0xC8;
+            open.data          = std::make_shared<const std::vector<Byte>> (path.begin(), path.end());
+
+            delta.newer = { read };
+            deltas.GetIo (DebugLogKind::Drive).push_back (delta);
+            delta.newer = { open };
+            deltas.GetIo (DebugLogKind::Dos).push_back (delta);
+
+            drives.ApplyLogDeltas (deltas, false);
+            dos.ApplyLogDeltas    (deltas, false);
+
+            Assert::IsTrue (drives.GetModel().GetText (false).find (L"7\tSCSI ID 6\tRead block 2") != std::wstring::npos, drives.GetModel().GetText (false).c_str());
+            Assert::IsTrue (dos.GetModel().GetText (false).find (L"$0800\tProDOS\tOPEN /HELP")      != std::wstring::npos, dos.GetModel().GetText (false).c_str());
+            Assert::IsTrue (drives.GetModel().GetOptionsText().starts_with ("columnLayout="));
+            Assert::AreEqual (std::wstring (L"Drive log"), drives.GetTitle());
+            Assert::AreEqual (std::wstring (DebuggerLayout::kDosLog), dos.GetId());
+        }
+
+
         //  A symbol's row has Go to and Remove over its table's commands; a
         //  table's heading has only the table's; another pane's list has none.
         TEST_METHOD (TheSymbolsRowMenuActsOnTheSymbolAndItsTable)
         {
-            CassoTheme            theme   = CassoTheme::MakeSkeuomorphic();
-            QuietDebuggerHost     host;
-            ToolWindow            window  (theme, host);
-            SymbolsPane           symbols (window.GetPanePartsForTest(), SymbolsPane::Kind::Machine);
-            BookmarksPane         other   (window.GetPanePartsForTest());
-            DebuggerViewSnapshot  snapshot;
-            PaneMenuItems         items;
+            CassoTheme                               theme    = CassoTheme::MakeSkeuomorphic();
+            QuietDebuggerHost                        host;
+            ToolWindow                               window   (theme, host);
+            SymbolsPane                              symbols  (window.GetPanePartsForTest(), SymbolsPane::Kind::Machine);
+            BookmarksPane                            other    (window.GetPanePartsForTest());
+            std::unique_ptr<DebuggerViewSnapshot>    heap     = std::make_unique<DebuggerViewSnapshot>();
+            DebuggerViewSnapshot                   & snapshot = *heap;
+            PaneMenuItems                            items;
 
 
 
@@ -1866,13 +1986,14 @@ namespace DebuggerToolPanesTests
         //  table.
         TEST_METHOD (AUserTableLoadedFromAFileUnloadsIt)
         {
-            CassoTheme            theme   = CassoTheme::MakeSkeuomorphic();
-            QuietDebuggerHost     host;
-            ToolWindow            window  (theme, host);
-            SymbolsPane           symbols (window.GetPanePartsForTest(), SymbolsPane::Kind::User);
-            DebuggerViewSnapshot  snapshot;
-            PaneMenuItems         items;
-            auto                  state   = std::make_shared<DebuggerViewSnapshot::SymbolsState> (*MakeSymbols());
+            CassoTheme                               theme    = CassoTheme::MakeSkeuomorphic();
+            QuietDebuggerHost                        host;
+            ToolWindow                               window   (theme, host);
+            SymbolsPane                              symbols  (window.GetPanePartsForTest(), SymbolsPane::Kind::User);
+            std::unique_ptr<DebuggerViewSnapshot>    heap     = std::make_unique<DebuggerViewSnapshot>();
+            DebuggerViewSnapshot                   & snapshot = *heap;
+            PaneMenuItems                            items;
+            auto                                     state    = std::make_shared<DebuggerViewSnapshot::SymbolsState> (*MakeSymbols());
 
 
 

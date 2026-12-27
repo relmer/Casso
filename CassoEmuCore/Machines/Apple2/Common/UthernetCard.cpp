@@ -103,6 +103,8 @@ void UthernetCard::Write (
     Word  address,
     Byte  value)
 {
+    EmitRegister (address - m_ioStart, value);
+
     m_chip.WriteIndirect (address - m_ioStart, value);
     NoteStates();
     UpdateIrq();
@@ -750,6 +752,7 @@ void UthernetCard::EmitChanges (std::string_view changes)
             event.length  = (uint16_t) logged.bytes.size();
 
             m_commSink->OnCommEvent (event, logged.bytes);
+            EmitDhcp (logged.socket, logged.bytes);
         }
     }
 
@@ -757,6 +760,138 @@ void UthernetCard::EmitChanges (std::string_view changes)
 
 Error:
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UthernetCard::EmitRegister
+//
+//  A network log entry for a write to one of the chip's registers, before the
+//  write. A command to open, listen on, connect or close a socket makes an
+//  entry with what the socket's registers have for it instead; a socket's data
+//  has its entries from EmitChanges, so writes to the buffers make none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UthernetCard::EmitRegister (
+    int   offset,
+    Byte  value)
+{
+    using R = W5100Registers;
+
+    bool     isIndirect = (m_chip.PeekCommon (R::kMr) & R::kMrIndirect) != 0;
+    bool     isPointer  = isIndirect && (offset == R::kIndirectAddressHigh || offset == R::kIndirectAddressLow);
+    Word     address    = (Word) ((isIndirect && offset == R::kIndirectData) ? m_chip.GetAddressPointer() : offset);
+    int      socket     = (address - R::kSocketBase) / R::kSocketStride;
+    bool     isSocket   = address >= R::kSocketBase && address < R::kSocketEnd;
+    bool     isCommand  = isSocket && (address - R::kSocketBase) % R::kSocketStride == R::kSnCr;
+    IoEvent  event;
+
+
+
+    if (m_commSink == nullptr || isPointer || address >= R::kSocketEnd)
+    {
+        return;
+    }
+
+    event.kind    = IoEventKind::NetworkRegister;
+    event.slot    = (Byte) m_slot;
+    event.address = (Word) (m_ioStart + offset);
+    event.chip    = isSocket ? (Byte) socket : IoEventLog::kNoSocket;
+    event.block   = address;
+    event.value   = value;
+
+    if (isCommand && (value == R::kCmdOpen || value == R::kCmdListen || value == R::kCmdConnect || value == R::kCmdDisconnect || value == R::kCmdClose))
+    {
+        event.kind   = IoEventKind::NetworkCommand;
+        event.reg    = m_chip.GetSocketProtocol (socket);
+        event.length = (value == R::kCmdConnect) ? m_chip.GetDestinationPort (socket) : m_chip.GetSourcePort (socket);
+        event.block  = (value == R::kCmdConnect) ? m_chip.GetDestinationIp (socket) : 0;
+    }
+
+    m_commSink->OnCommEvent (event, {});
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UthernetCard::EmitDhcp
+//
+//  A network log entry for a DHCP message in a socket's data: its type, and the
+//  address offered or requested in it. The message is the data of
+//  a UDP socket, after the chip's header when received, or in an Ethernet frame
+//  of a MACRAW socket, after its headers and the chip's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UthernetCard::EmitDhcp (
+    int                    socket,
+    std::span<const Byte>  bytes)
+{
+    static constexpr size_t               kStarts[]      = { 0, 8, 42, 44 };
+    static constexpr std::array<Byte, 4>  kCookie        = { 0x63, 0x82, 0x53, 0x63 };
+    static constexpr size_t               kCookieAt      = 236;
+    static constexpr size_t               kYourAddress   = 16;
+    static constexpr size_t               kAddressLength = 4;
+    static constexpr Byte                 kOptionPad     = 0;
+    static constexpr Byte                 kOptionAddress = 50;
+    static constexpr Byte                 kOptionType    = 53;
+    static constexpr Byte                 kOptionEnd     = 0xFF;
+    auto                                  readAddress    = [bytes] (size_t at)
+    {
+        return ((uint32_t) bytes[at] << 24) | ((uint32_t) bytes[at + 1] << 16) | ((uint32_t) bytes[at + 2] << 8) | bytes[at + 3];
+    };
+    IoEvent                               event;
+    size_t                                at             = 0;
+
+
+
+    for (size_t start : kStarts)
+    {
+        if (bytes.size() < start + kCookieAt + kCookie.size() || !std::ranges::equal (bytes.subspan (start + kCookieAt, kCookie.size()), kCookie))
+        {
+            continue;
+        }
+
+        event.kind    = IoEventKind::NetworkDhcp;
+        event.slot    = (Byte) m_slot;
+        event.address = m_ioStart;
+        event.chip    = (Byte) socket;
+        event.block   = readAddress (start + kYourAddress);
+
+        at = start + kCookieAt + kCookie.size();
+
+        while (at + 1 < bytes.size() && bytes[at] != kOptionEnd)
+        {
+            if (bytes[at] == kOptionPad)
+            {
+                at++;
+                continue;
+            }
+
+            if (bytes[at] == kOptionType && at + 2 < bytes.size())
+            {
+                event.value = bytes[at + 2];
+            }
+
+            if (bytes[at] == kOptionAddress && event.block == 0 && at + 2 + kAddressLength <= bytes.size())
+            {
+                event.block = readAddress (at + 2);
+            }
+
+            at += (size_t) bytes[at + 1] + 2;
+        }
+
+        m_commSink->OnCommEvent (event, {});
+        break;
+    }
 }
 
 

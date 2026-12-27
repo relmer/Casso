@@ -1040,13 +1040,14 @@ void HeatMapView::ZoomAbout (Word address, int cellPx, float centering)
 //  A window the size of the view at GetCodeZoomCapPx slides across memory,
 //  and the one with the most bytes that ran is chosen, the hotter on a tie;
 //  the address is the middle of its heat. A tight loop alone is chosen only
-//  where nothing else ran near it.
+//  where nothing else ran near it. Code whose instructions can be drawn is
+//  chosen over code run in a bank whose bytes aren't the ones on the map.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::optional<Word> HeatMapView::GetBusiestCode() const
 {
-    const std::vector<Byte>  & levels    = m_cells.GetExecuteLevels();
+    std::vector<Byte>          levels    = GetInstructionLevels();
     long                       size      = (long) levels.size();
     long                       span      = std::clamp (m_grid.GetCellsInViewAt (GetCodeZoomCapPx()), 1L, std::max (1L, size));
     long                       ran       = 0;
@@ -1082,6 +1083,48 @@ std::optional<Word> HeatMapView::GetBusiestCode() const
     }
 
     return static_cast<Word> (GetHeatCenter (levels, bestStart, std::min (span, size)));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatMapView::GetInstructionLevels
+//
+//  The execute levels of the bytes of instructions that can be drawn, or of
+//  every byte where there is no such instruction.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<Byte> HeatMapView::GetInstructionLevels() const
+{
+    const std::vector<Byte>  & execute = m_cells.GetExecuteLevels();
+    std::vector<Byte>          levels (execute.size(), 0);
+    bool                       isAny   = false;
+
+
+
+    if (!m_cells.CanMerge())
+    {
+        return execute;
+    }
+
+    for (size_t i = 0; i < execute.size(); i++)
+    {
+        int  length = (execute[i] > 0) ? m_cells.GetMergeLength ((Word) i) : 0;
+
+
+
+        for (size_t at = i; at < i + (size_t) length && at < execute.size(); at++)
+        {
+            levels[at] = execute[at];
+            isAny      = true;
+        }
+    }
+
+    return isAny ? levels : execute;
 }
 
 
@@ -1181,15 +1224,15 @@ long HeatMapView::GetHeatCenter (const std::vector<Byte> & levels, long start, l
 //  HeatMapView::GetCodeZoomPx
 //
 //  Down from GetCodeZoomCapPx to the smallest zoom that draws instructions
-//  as text, the first at which a data cell beside the address is too narrow
-//  for its bits, by the rule the painter draws a cell's lines by. A pane
+//  as text, the first at which the data cells are too narrow
+//  for their bits, by the rule the painter draws a cell's lines by. A pane
 //  that fits the bits at every zoom gets the smallest. Where instructions
 //  are drawn as text only past the cap, as at a high display scale, the
 //  smallest zoom that draws them is past it too.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int HeatMapView::GetCodeZoomPx (Word address) const
+int HeatMapView::GetCodeZoomPx() const
 {
     float  minFont = m_grid.GetScaler().ToPxf (HeatMapCellText::kMinDetailFontDip);
     float  pad     = m_grid.GetScaler().ToPxf ((float) HeatMapCellText::kDetailPadDip);
@@ -1203,11 +1246,39 @@ int HeatMapView::GetCodeZoomPx (Word address) const
     //  the smallest font that is drawn.
     for (int cellPx = highest; cellPx > lowest; cellPx--)
     {
-        if (HeatMapCellText::GetDetail (m_grid.GetCellWidthAt (cellPx, address), cellPx, minFont, minFont, pad).lines < 2)
+        if (HeatMapCellText::GetDetail (m_grid.GetNarrowestCellAt (cellPx), cellPx, minFont, minFont, pad).lines < 2)
         {
             return cellPx;
         }
     }
 
     return lowest;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatMapView::GetValueZoomPx
+//
+//  Up from a zoom to the smallest at which every cell has its value.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int HeatMapView::GetValueZoomPx (int fromPx) const
+{
+    float  minFont = m_grid.GetScaler().ToPxf (HeatMapCellText::kMinDetailFontDip);
+    float  pad     = m_grid.GetScaler().ToPxf ((float) HeatMapCellText::kDetailPadDip);
+    int    cellPx  = std::clamp (fromPx, 1, HeatMapGrid::kMaxCellPx);
+
+
+
+    while (cellPx < HeatMapGrid::kMaxCellPx && HeatMapCellText::GetDetail (m_grid.GetNarrowestCellAt (cellPx), cellPx, minFont, minFont, pad).lines == 0)
+    {
+        cellPx++;
+    }
+
+    return cellPx;
 }

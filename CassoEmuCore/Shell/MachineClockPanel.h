@@ -55,4 +55,6 @@ private:
     SpeedMode                  m_speedMode = SpeedMode::Authentic;
     StorageDiagnostics         m_hardDisks;
     StorageDiagnostics         m_floppies35;
+    StorageDiagnostics         m_controllers;
+    StorageDiagnostics         m_memoryExpansion;
 };

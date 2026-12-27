@@ -906,16 +906,17 @@ namespace HeatMapPaneWindowTests
         //  snapshot contains them.
         TEST_METHOD (AFloatingMapsTipIsFilledInOnceItsWriterAndReaderArrive)
         {
-            CassoTheme             theme    = CassoTheme::MakeSkeuomorphic();
-            HeatMapHost            host;
-            HeatMapWindow          window   (theme, host);
-            HeatMapView          * view     = nullptr;
-            const DxuiTooltip    * tip      = nullptr;
-            RECT                   cell     = {};
-            DxuiMouseEvent         move;
-            HeatAccessHover        hover;
-            DebuggerViewSnapshot   snapshot;
-            Word                   target   = 0;
+            CassoTheme                               theme    = CassoTheme::MakeSkeuomorphic();
+            HeatMapHost                              host;
+            HeatMapWindow                            window   (theme, host);
+            HeatMapView                            * view     = nullptr;
+            const DxuiTooltip                      * tip      = nullptr;
+            RECT                                     cell     = {};
+            DxuiMouseEvent                           move;
+            HeatAccessHover                          hover;
+            std::unique_ptr<DebuggerViewSnapshot>    heap     = std::make_unique<DebuggerViewSnapshot>();
+            DebuggerViewSnapshot                   & snapshot = *heap;
+            Word                                     target   = 0;
 
 
 

@@ -454,6 +454,30 @@ HRESULT Win32DiskFileIo::Remove (const std::string & path)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Win32DiskFileIo::CreateFolder
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Win32DiskFileIo::CreateFolder (const std::string & path)
+{
+    HRESULT          hr = S_OK;
+    std::error_code  ec;
+
+
+
+    std::filesystem::create_directories (std::filesystem::path (LongPath::ToWin32 (path)), ec);
+    CBREx (!ec, HRESULT_FROM_WIN32 (ec.value()));
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Win32DiskFileIo::ReplaceAtomically
 //
 //  MoveFileExW with REPLACE_EXISTING and WRITE_THROUGH, so the target is either

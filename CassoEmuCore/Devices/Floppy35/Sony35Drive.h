@@ -67,7 +67,7 @@ public:
     ~Sony35Drive() override;
 
     // IFloppy35EventSource
-    void  SetFloppy35EventSink (IFloppy35EventSink * sink) override { m_sink = sink; }
+    void  SetFloppy35EventSink (IFloppy35EventSink * sink, ObserverSlot slot = ObserverSlot::Panel) override { m_sinks.Set (slot, sink); }
 
     HRESULT  Insert (IDiskFileIo & fileIo, const std::string & path, const WriteProtectInfo & hostProtect, std::wstring & outError);
 
@@ -81,7 +81,8 @@ public:
     //  called.
     HRESULT  Flush  () override;
 
-    void     SetFlushHold (std::shared_ptr<const bool> isHeld) override { m_isFlushHeld = std::move (isHeld); }
+    void     SetFlushHold  (std::shared_ptr<const bool> isHeld) override { m_isFlushHeld = std::move (isHeld); }
+    void     SetCopyFolder (const std::string & folder)         override { m_copyFolder  = folder; }
 
     //  Called with the disk's path, its new file, why it was moved, and
     //  whether the disk stays in the drive.
@@ -228,6 +229,9 @@ private:
     HRESULT              PutTracks    (bool isHeld);
     bool                 IsFlushHeld  () const { return m_isFlushHeld != nullptr && *m_isFlushHeld; }
 
+    //  Removes the tracks the disk has from m_tracks, so they are read from it.
+    void  DropFlushedTracks();
+
     //  Takes the disk out of the drive after FlushOrSaveBeside.
     HRESULT              RemoveDisk   ();
 
@@ -257,7 +261,7 @@ private:
 
     int                                         m_driveIndex = 0;
     std::unique_ptr<ISony35Disk>                m_disk;
-    IFloppy35EventSink                        * m_sink       = nullptr;
+    ObserverSlots<IFloppy35EventSink> m_sinks;
     int                                         m_sides      = kSides;
     bool                                        m_ca0        = false;
     bool                                        m_ca1        = false;
@@ -284,8 +288,10 @@ private:
     Floppy35Op                                  m_markOp     = Floppy35Op::AddressMark;
     std::map<int, std::vector<Byte>>            m_tracks;
     std::set<int>                               m_dirty;
+    bool                                        m_hasFlushedTracks = false;   // m_tracks has tracks as the guest wrote them, and the disk has them too
     PositionSource                              m_getPosition;
     std::shared_ptr<const bool>                 m_isFlushHeld;
+    std::string                                 m_copyFolder;
     Sony35DiskHistory                           m_history;
     bool                                        m_hasFailed    = false;    // the last flush, with the file the same
     bool                                        m_isReplayCopy = false;    // the drive of a replay on a second machine

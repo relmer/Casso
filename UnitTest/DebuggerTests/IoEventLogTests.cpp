@@ -203,6 +203,14 @@ namespace DebuggerTests
         }
 
 
+        TEST_METHOD (GetLog_PutsAConnectionInTheSerialLog)
+        {
+            Assert::IsTrue (IoEventLog::GetLog (IoEventKind::SerialConnection) == IoLogKind::Serial);
+            Assert::IsTrue (IoEventLog::GetLog (IoEventKind::SerialReceived)   == IoLogKind::Serial);
+            Assert::IsTrue (IoEventLog::GetLog (IoEventKind::SocketState)      == IoLogKind::Network);
+        }
+
+
         //  A serial entry's port is a card's slot, or one of the //c's two
         //  built-in ports.
         TEST_METHOD (ASerialPortIsACardsSlotOrABuiltInPort)

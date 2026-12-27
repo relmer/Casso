@@ -2,9 +2,11 @@
 
 #include "Debugger/Events/IoEventDecoder.h"
 #include "Devices/Ssi263.h"
+#include "Machines/Apple2/Apple2c/Apple2cRomBank.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 #include "Machines/Apple2/Apple2e/Apple2eSoftSwitchBank.h"
 #include "Machines/Apple2/Common/AppleSoftSwitchBank.h"
+#include "Machines/Apple2/Common/LanguageCard.h"
 #include "Machines/Apple2/Common/MockingboardCard.h"
 #include "Machines/Apple2/Common/VideoTiming.h"
 #include "Shell/MachineHost.h"
@@ -28,6 +30,7 @@ void IoEventDecoder::Seed (MachineHost & machine)
 
     m_cycles      = machine.GetCpu()->GetCycleCounterPtr();
     m_videoBits   = GetVideoModeBits (machine);
+    m_mapBits     = GetMemoryMapBits (machine);
     m_hasBoard    = {};
     m_lastControl = {};
 
@@ -51,8 +54,8 @@ void IoEventDecoder::Seed (MachineHost & machine)
 //
 //  IoEventDecoder::GetFilter
 //
-//  The ranges IoEventLog::IsVideoSwitch and IsSpeaker take, and each card's
-//  page for writes.
+//  The ranges IoEventLog::IsVideoSwitch, IsMapSwitch and IsSpeaker take, and
+//  each card's page for writes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -70,6 +73,11 @@ void IoEventDecoder::GetFilter (IoAccessFilter & outFilter) const
     outFilter.AddWrites (IoEventLog::kIieFirst,     IoEventLog::kIieLast);
     outFilter.AddWrites (IoEventLog::kSpeakerFirst, IoEventLog::kSpeakerLast);
     outFilter.AddWrites (IoEventLog::kDisplayFirst, IoEventLog::kDisplayLast);
+
+    outFilter.AddReads  (IoEventLog::kLcFirst,       IoEventLog::kLcLast);
+    outFilter.AddWrites (IoEventLog::kLcFirst,       IoEventLog::kLcLast);
+    outFilter.AddReads  (IoEventLog::kRomBankSwitch, IoEventLog::kRomBankSwitch);
+    outFilter.AddWrites (IoEventLog::kRomBankSwitch, IoEventLog::kRomBankSwitch);
 
     for (int slot = 0; slot < kSlotCount; slot++)
     {
@@ -90,8 +98,9 @@ void IoEventDecoder::GetFilter (IoAccessFilter & outFilter) const
 //  IoEventDecoder::DecodeOther
 //
 //  An access that is not the speaker's. A video switch is judged by the
-//  mode after the access, so an access that changes nothing makes no entry.
-//  The cycle and the beam are the machine's at the access.
+//  mode after the access, so one that changes nothing doesn't make an entry,
+//  and a memory switch by the map. One access can change both: 80STORE and
+//  PAGE2 are in the mode and the map. The cycle and the beam are the machine's at the access.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -106,6 +115,7 @@ size_t IoEventDecoder::DecodeOther (
     uint64_t             cycle  = 0;
     uint16_t             after  = 0;
     int                  slot   = isWrite ? GetBoardSlot (address) : 0;
+    size_t               count  = 0;
     IoEvent              entry;
 
 
@@ -113,12 +123,14 @@ size_t IoEventDecoder::DecodeOther (
     if (IoEventLog::IsVideoSwitch (address, isWrite))
     {
         after = GetVideoModeBits (machine);
+    }
+    else
+    {
+        after = m_videoBits;
+    }
 
-        if (after == m_videoBits)
-        {
-            return 0;
-        }
-
+    if (after != m_videoBits)
+    {
         timing = machine.GetVideoTiming();
         cycle  = *m_cycles;
 
@@ -133,11 +145,55 @@ size_t IoEventDecoder::DecodeOther (
         entry.cycleInFrame = entry.scanline * VideoTiming::kCyclesPerScanline + entry.cycleInLine;
 
         m_videoBits  = after;
-        outEvents[0] = entry;
-        return 1;
+        outEvents[count] = entry;
+        count++;
     }
 
-    return (slot > 0) ? DecodeBoard (machine, slot, address, value, *m_cycles, outEvents) : 0;
+    if (IoEventLog::IsMapSwitch (address, isWrite) && DecodeMap (machine, address, outEvents[count]))
+    {
+        count++;
+    }
+
+    return (slot > 0) ? DecodeBoard (machine, slot, address, value, *m_cycles, outEvents) : count;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoEventDecoder::DecodeMap
+//
+//  Fills in the entry of an access that changed the memory map, and returns
+//  whether it did.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool IoEventDecoder::DecodeMap (
+    MachineHost  & machine,
+    Word           address,
+    IoEvent      & outEvent)
+{
+    uint16_t  after = GetMemoryMapBits (machine);
+
+
+
+    if (after == m_mapBits)
+    {
+        return false;
+    }
+
+    outEvent           = IoEvent();
+    outEvent.cycle     = *m_cycles;
+    outEvent.kind      = IoEventKind::MemorySwitch;
+    outEvent.address   = address;
+    outEvent.turnedOn  = (uint16_t) (after & ~m_mapBits);
+    outEvent.turnedOff = (uint16_t) (m_mapBits & ~after);
+
+    m_mapBits = after;
+
+    return true;
 }
 
 
@@ -327,6 +383,61 @@ uint16_t IoEventDecoder::GetVideoModeBits (MachineHost & machine)
     if (mmu != nullptr)
     {
         bits |= mmu->Get80Store() ? IoEventLog::k80Store : 0;
+    }
+
+    return bits;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoEventDecoder::GetMemoryMapBits
+//
+//  The switches that select the memory at an address, each where the machine
+//  has it, as IoEventLog's map bits. PAGE2 selects memory only with 80STORE on,
+//  and the hi-res pages only with HIRES on too.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint16_t IoEventDecoder::GetMemoryMapBits (MachineHost & machine)
+{
+    const MachineRefs          & refs    = machine.GetRefs();
+    const Apple2eMmu           * mmu     = machine.GetMmu();
+    const AppleSoftSwitchBank  * bank    = refs.softSwitches;
+    const LanguageCard         * card    = refs.languageCard;
+    const Apple2cRomBank       * rom     = machine.GetApple2cRomBank();
+    bool                         isAux   = false;
+    uint16_t                     bits    = 0;
+
+
+
+    if (mmu != nullptr)
+    {
+        isAux = mmu->Get80Store() && bank != nullptr && bank->IsPage2();
+
+        bits |= mmu->Get80Store()   ? IoEventLog::kMap80Store   : 0;
+        bits |= mmu->GetRamRd()     ? IoEventLog::kMapRamRd     : 0;
+        bits |= mmu->GetRamWrt()    ? IoEventLog::kMapRamWrt    : 0;
+        bits |= mmu->GetIntCxRom()  ? IoEventLog::kMapIntCxRom  : 0;
+        bits |= mmu->GetAltZp()     ? IoEventLog::kMapAltZp     : 0;
+        bits |= mmu->GetSlotC3Rom() ? IoEventLog::kMapSlotC3Rom : 0;
+        bits |= isAux               ? IoEventLog::kMapAuxText   : 0;
+        bits |= (isAux && bank->IsHiresMode()) ? IoEventLog::kMapAuxHires : 0;
+    }
+
+    if (card != nullptr)
+    {
+        bits |= card->IsReadRam()  ? IoEventLog::kMapLcRead  : 0;
+        bits |= card->IsWriteRam() ? IoEventLog::kMapLcWrite : 0;
+        bits |= card->IsBank2()    ? IoEventLog::kMapLcBank2 : 0;
+    }
+
+    if (rom != nullptr && rom->GetCurrentBank() != 0)
+    {
+        bits |= IoEventLog::kMapAltRom;
     }
 
     return bits;

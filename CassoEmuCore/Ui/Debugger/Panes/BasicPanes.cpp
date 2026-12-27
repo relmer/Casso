@@ -10,8 +10,8 @@
 
 
 
-static constexpr const wchar_t * s_kpszNoApplesoft = L"Applesoft is not in memory.";
-static constexpr const wchar_t * s_kpszNoProgram   = L"No Applesoft program is in memory.";
+static constexpr const wchar_t * s_kpszNoApplesoft = L"Applesoft BASIC is not in memory.";
+static constexpr const wchar_t * s_kpszNoProgram   = L"No BASIC program is in memory.";
 
 
 
@@ -206,6 +206,13 @@ void BasicProgramPane::Build()
         cells.push_back (MakeNote (note));
         m_list->SetRows (std::move (cells));
         return;
+    }
+
+    //  A stop in another program is not this one's stop before.
+    if (!IsSameListing (m_wrappedLines, basic->lines))
+    {
+        m_stop.reset();
+        m_stopBefore.reset();
     }
 
     //  At a new stop, the one on screen becomes the stop before.

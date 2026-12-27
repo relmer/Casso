@@ -14,8 +14,8 @@ struct SoftSwitch;
 //
 //  IoEvent
 //
-//  One entry in the video, sound, serial or network log: the machine's cycle
-//  count at the access, the beam position then, and what happened. A video
+//  One entry in one of the I/O logs (IoLogKind): the machine's cycle count at
+//  the access, the beam position then, and what happened. A video
 //  entry has the mode bits that went on and off; a Mockingboard entry the
 //  card's slot, the chip, the register and the byte written.
 //
@@ -30,6 +30,52 @@ struct SoftSwitch;
 //  and the old in `reg`, and data sent or received its length in `length`,
 //  the bytes in the cache entry. Fixed in size, so an event cache stores
 //  them without allocating.
+//
+//  The fields of the other kinds:
+//
+//      NetworkRegister   the W5100 register's address in `block`, the byte
+//                        in `value`, the socket in `chip` or kNoSocket
+//      NetworkCommand    the socket in `chip`, the command in `value`, the
+//                        protocol in `reg`, and the far end's address in
+//                        `block` and port in `length`; for an open or a
+//                        listen, the socket's port alone
+//      NetworkDhcp       the DHCP message type in `value`, the address
+//                        requested or given in `block`
+//      BlockDrive        a hard disk's operation (BlockDeviceOp) in `reg`,
+//                        its kind (BlockDeviceKind) in `control`, the unit
+//                        in `chip`, the first block in `block`, the count in
+//                        `length`, and the device's error, 0 for none, in
+//                        `value`
+//      Floppy35          a 3.5-inch drive's operation (Floppy35Op) in `reg`,
+//                        the drive in `chip`, the track in `value`, the side
+//                        in `lines`, and the sector in `command`
+//      ProDosCall        the call number in `command`, the caller's address in
+//                        `address`, the reference number or unit in `reg`,
+//                        the block or byte count in `block`, and the path in
+//                        the cache entry's bytes
+//      ProDosError       the same call's number and address, the error in
+//                        `value`
+//      DosFileCall       a DOS file manager call's number in `command`,
+//                        its subcall in `reg`, the drive in `chip`, the byte
+//                        count in `block`, and the file's name in the cache
+//                        entry's bytes
+//      DosFileError      the same call's number, the error in `value`
+//      DosSectorCall     an RWTS call's command in `command`, the drive in
+//                        `chip`, the track in `reg`, the sector in `lines`
+//      DosSectorError    the same call, the error in `value`
+//      MemorySwitch      the memory map's bits (kMap*) that went on and off
+//      InterruptOn, InterruptOff
+//                        the source (IrqDevice) in `chip` and its number, a
+//                        slot or a port, in `reg`
+//      InterruptTaken    the address the CPU was at in `address`; `value` is
+//                        1 for an NMI
+//      PrinterByte       the byte in `value`
+//      MouseMoved        the direction in `value` (kMouse*)
+//      MouseInterrupts   movement in `reg` 0 or VBL in `reg` 1, on when
+//                        `value` is 1
+//      TapeOut, TapeIn   the level in `value`
+//      ClockRead         the clock in `chip` (kClock*), the time as text in
+//                        the cache entry's bytes
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -49,7 +95,78 @@ enum class IoEventKind : uint8_t
     SocketState,
     SocketSent,
     SocketReceived,
+    NetworkRegister,
+    NetworkCommand,
+    NetworkDhcp,
+    BlockDrive,
+    Floppy35,
+    ProDosCall,
+    ProDosError,
+    DosFileCall,
+    DosFileError,
+    DosSectorCall,
+    DosSectorError,
+    MemorySwitch,
+    InterruptOn,
+    InterruptOff,
+    InterruptTaken,
+    PrinterByte,
+    MouseMoved,
+    MouseInterrupts,
+    TapeOut,
+    TapeIn,
+    ClockRead,
 };
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IrqDevice
+//
+//  What an interrupt request is from, in an InterruptOn or InterruptOff
+//  entry.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class IrqDevice : Byte
+{
+    Unknown,
+    Serial,
+    Mockingboard,
+    MouseMovement,
+    MouseVbl,
+    Network,
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoLogKind
+//
+//  The logs of IoEvents, each with its cache, its rebuild and its pane.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class IoLogKind
+{
+    Video,
+    Sound,
+    Serial,
+    Network,
+    Drive,
+    Dos,
+    Memory,
+    Interrupt,
+    Device,
+};
+
+static constexpr size_t  kIoLogCount = 9;
 
 struct IoEvent
 {
@@ -61,7 +178,7 @@ struct IoEvent
     Word         address      = 0;
     uint16_t     turnedOn     = 0;
     uint16_t     turnedOff    = 0;
-    Byte         slot         = 0;     // the Mockingboard's; 0 for an entry with no card
+    Byte         slot         = 0;     // the card's; 0 for an entry with no card
     Byte         chip         = 0;
     Byte         reg          = 0;
     Byte         value        = 0;
@@ -69,6 +186,7 @@ struct IoEvent
     Byte         command      = 0;
     Byte         lines        = 0;
     uint16_t     length       = 0;
+    uint32_t     block        = 0;
 
     bool  operator== (const IoEvent & other) const = default;
 };
@@ -116,6 +234,35 @@ public:
     static constexpr Byte  kLineDcd = 0x10;
     static constexpr Byte  kLineIrq = 0x20;
 
+    //  The memory map's bits, in a MemorySwitch entry. With 80STORE on, PAGE2
+    //  switches the text page, and the hi-res page with HIRES on.
+    static constexpr uint16_t  kMap80Store   = 0x0001;
+    static constexpr uint16_t  kMapRamRd     = 0x0002;
+    static constexpr uint16_t  kMapRamWrt    = 0x0004;
+    static constexpr uint16_t  kMapIntCxRom  = 0x0008;
+    static constexpr uint16_t  kMapAltZp     = 0x0010;
+    static constexpr uint16_t  kMapSlotC3Rom = 0x0020;
+    static constexpr uint16_t  kMapAuxText   = 0x0040;
+    static constexpr uint16_t  kMapAuxHires  = 0x0080;
+    static constexpr uint16_t  kMapLcRead    = 0x0100;
+    static constexpr uint16_t  kMapLcWrite   = 0x0200;
+    static constexpr uint16_t  kMapLcBank2   = 0x0400;
+    static constexpr uint16_t  kMapAltRom    = 0x0800;
+
+    //  A MouseMoved entry's direction, and a ClockRead entry's clock.
+    static constexpr Byte  kMouseRight   = 0;
+    static constexpr Byte  kMouseLeft    = 1;
+    static constexpr Byte  kMouseDown    = 2;
+    static constexpr Byte  kMouseUp      = 3;
+    static constexpr Byte  kNoSlotClock  = 0;
+    static constexpr Byte  kThunderClock = 1;
+
+    //  A network entry's `chip` for a register of the whole chip.
+    static constexpr Byte  kNoSocket     = 0xFF;
+
+    //  The log an entry of a kind goes to.
+    static IoLogKind  GetLog (IoEventKind kind);
+
     //  The accesses that can change the video mode: any access to
     //  $C050-$C05F (the display switches and, on the //e, double hi-res with
     //  annunciator 3), and a write to $C000-$C00F (80STORE, 80COL and
@@ -127,6 +274,22 @@ public:
     static constexpr Word  kSpeakerLast  = 0xC03F;
     static constexpr Word  kDisplayFirst = 0xC050;
     static constexpr Word  kDisplayLast  = 0xC05F;
+
+    //  The language card's switches, and the //c's ROM bank switch, whose
+    //  accesses can change the memory map as the switches above can.
+    static constexpr Word  kLcFirst       = 0xC080;
+    static constexpr Word  kLcLast        = 0xC08F;
+    static constexpr Word  kRomBankSwitch = 0xC028;
+
+    //  An access that can change the memory map: any that can change the video
+    //  mode, and the switches above.
+    static bool  IsMapSwitch (Word address, bool isWrite)
+    {
+        return (isWrite && address >= kIieFirst && address <= kIieLast) ||
+               (address >= kDisplayFirst && address <= kDisplayLast)    ||
+               (address >= kLcFirst && address <= kLcLast)              ||
+               address == kRomBankSwitch;
+    }
 
     static uint16_t  GetVideoModeBits (const std::vector<SoftSwitch> & switches);
 
@@ -146,7 +309,8 @@ public:
 
     //  What one entry did, as its line in a listing ends: the modes a video
     //  switch turned on and off, "speaker", or a Mockingboard register write.
-    static std::string  FormatEvent   (const IoEvent & entry);
+    //  An entry with a path, a name or a time takes it from its bytes.
+    static std::string  FormatEvent   (const IoEvent & entry, std::span<const Byte> bytes = {});
 
     //  "CTS DSR DCD" for the kLine bits set, or "none"; and ", framing
     //  error" or ", parity and framing errors" for a received byte's

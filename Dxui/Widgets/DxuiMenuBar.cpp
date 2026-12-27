@@ -1554,6 +1554,54 @@ void DxuiMenuBar::OpenSubmenu (const std::wstring & label)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiMenuBar::HighlightRow
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiMenuBar::HighlightRow (const std::wstring & label)
+{
+    const std::vector<DxuiPopupMenuItem> &  rows = m_dropdown.GetRows();
+
+
+
+    for (size_t i = 0; m_isOpen && m_dropdown.IsVisible() && i < rows.size(); i++)
+    {
+        if (rows[i].command != nullptr && rows[i].command->label == label)
+        {
+            m_dropdown.SetHighlight ((int) i);
+            return;
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiMenuBar::GetHighlightLabel
+//
+//  The label of the highlighted row of the open menu; empty for none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DxuiMenuBar::GetHighlightLabel() const
+{
+    const std::vector<DxuiPopupMenuItem> &  rows = m_dropdown.GetRows();
+    int                                     row  = m_dropdown.GetHighlight();
+
+
+
+    return (m_isOpen && row >= 0 && row < (int) rows.size() && rows[(size_t) row].command != nullptr) ? rows[(size_t) row].command->label : std::wstring();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiMenuBar::GetMenuStripContentWidthPx
 //
 ////////////////////////////////////////////////////////////////////////////////

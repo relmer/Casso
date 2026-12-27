@@ -35,6 +35,7 @@ public:
     ImageReader      imageReader;
     IdentityReader   identityReader;
     IDiskFileIo    * fileIo = nullptr;
+    std::string      copyFolder;
 
     //  Puts bytes at a path: through the flush sink when one is set, and
     //  otherwise through DurableCommit over the file interface, or over a
@@ -68,12 +69,14 @@ public:
     bool           IsCopyIntact  (const std::string & path, const ImageIdentity & written) const;
 
     //  A new preserved copy at outPath, or at the first free preserved-copy
-    //  name beside imagePath when outPath is empty or a file is there.
+    //  name beside imagePath when outPath is empty or a file is there. When
+    //  that can't be written, the copy goes to copyFolder.
     HRESULT        WriteNewPreservedCopy (const std::string & imagePath, const std::string & stamp, const std::vector<Byte> & bytes, std::string & outPath) const;
 
     //  A new recovery copy at the first free recovery name beside imagePath.
     //  With isNameFixed, the first name is used whatever is there, for a test
-    //  whose sink captures every write.
+    //  whose sink captures every write. When it can't be written, the copy
+    //  goes to copyFolder.
     HRESULT        WriteNewRecoveryImage (const std::string & imagePath, const std::vector<Byte> & wozBytes, bool isNameFixed, std::string & outPath) const;
 
     //  A WOZ copy at the path the user chose with its extension changed to
@@ -88,4 +91,14 @@ public:
 
     //  Whether two paths are one file, after `..` and `.\` are resolved.
     static bool    IsSameFile       (const std::string & left, const std::string & right);
+
+private:
+    using WriteCopyFn = std::function<HRESULT (const std::string & imagePath, std::string & outPath)>;
+
+    //  `write` for imagePath, and after a failure for the same file in
+    //  copyFolder. When both fail, the error and outPath are the first one's.
+    HRESULT        WriteOrUseCopyFolder    (const std::string & imagePath, const WriteCopyFn & write, std::string & outPath) const;
+
+    HRESULT        WritePreservedCopyAt    (const std::string & imagePath, const std::string & stamp, const std::vector<Byte> & bytes, std::string & outPath) const;
+    HRESULT        WriteRecoveryImageAt    (const std::string & imagePath, const std::vector<Byte> & wozBytes, bool isNameFixed, std::string & outPath) const;
 };

@@ -460,34 +460,14 @@ Error:
 
 HRESULT BlockDeviceMedia::SaveBesideFile (IDiskFileIo & fileIo, std::string & outNewPath)
 {
-    HRESULT       hr        = S_OK;
-    HRESULT       hrRemove  = S_OK;
-    bool          isWriting = false;
-    std::string   path;
+    std::string   path  = m_path;
     std::wstring  error;
 
 
 
     outNewPath.clear();
 
-    hr = PreservedCopy::FindPathBeside (fileIo, m_path, ".hdv", path);
-    CHR (hr);
-
-    isWriting = true;
-
-    hr = SaveToFile (fileIo, path, error);
-    CHR (hr);
-
-    outNewPath = path;
-
-Error:
-    if (FAILED (hr) && isWriting)
-    {
-        hrRemove = fileIo.Remove (path);
-        IGNORE_RETURN_VALUE (hrRemove, S_OK);
-    }
-
-    return hr;
+    return PreservedCopy::WriteBeside (fileIo, path, ".hdv", m_copyFolder, [&] (const std::string & newPath) { return SaveToFile (fileIo, newPath, error); }, outNewPath);
 }
 
 

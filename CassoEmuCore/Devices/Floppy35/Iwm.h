@@ -6,6 +6,8 @@ class IDiskDriveBus;
 class StateReader;
 class StateWriter;
 
+struct DiagnosticsGroup;
+
 
 
 
@@ -116,6 +118,9 @@ public:
     Byte  GetMode         () const { return m_mode; }
     bool  GetPhase        (int phase) const { return m_phases[(size_t) phase]; }
     bool  IsIsmMode       () const { return m_ism; }
+
+    //  The switches and registers, for the debugger's panel.
+    void  AddDiagnostics  (DiagnosticsGroup & group) const;
 
     //  The chip's registers, latches, timers and the SWIM's parameter RAM,
     //  written into and read from the owner's state section. The drives are

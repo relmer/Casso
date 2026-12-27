@@ -43,6 +43,11 @@ public:
     static constexpr const wchar_t * kSoundLog    = L"soundlog";
     static constexpr const wchar_t * kSerialLog   = L"seriallog";
     static constexpr const wchar_t * kNetworkLog  = L"networklog";
+    static constexpr const wchar_t * kDriveLog    = L"drivelog";
+    static constexpr const wchar_t * kDosLog      = L"doslog";
+    static constexpr const wchar_t * kMemoryLog   = L"memorylog";
+    static constexpr const wchar_t * kInterruptLog = L"interruptlog";
+    static constexpr const wchar_t * kDeviceLog   = L"devicelog";
     static constexpr const wchar_t * kBasicProgram   = L"basicprogram";
     static constexpr const wchar_t * kSymbols        = L"symbols";
     static constexpr const wchar_t * kMachineSymbols = L"machinesymbols";
@@ -103,6 +108,9 @@ public:
     static std::span<const DiagnosticsPanel>  GetDiagnosticsPanels ();
     static std::wstring                       GetDiagnosticsPaneId (const std::string & id);
     static bool                               TryGetDiagnosticsId  (const std::wstring & pane, std::string & id);
+    //  Whether the pane is one of the event logs.
+    static bool  IsLog (const std::wstring & pane);
+
     static DxuiPaneLayout                     MakeDefault          ();
     static void                               AddMissing           (DxuiPaneLayout & layout);
 

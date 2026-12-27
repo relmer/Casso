@@ -623,6 +623,94 @@ namespace Floppy35HistoryTests
         }
 
 
+        //  A guest's track doesn't begin where a track made from the disk's
+        //  sectors does. After a flush the drive reads the second one, as a
+        //  machine loaded from a snapshot does.
+        TEST_METHOD (AFlushedTrackReadsAsItDoesFromASnapshot)   { CheckFlushedTrack (false); }
+        TEST_METHOD (ATrackFlushedDuringAWriteReadsTheSameToo)  { CheckFlushedTrack (true);  }
+
+
+        //  Save As with a track that isn't flushed: the drive has the write
+        //  after the save, and the next flush puts it in the file.
+        TEST_METHOD (AnUnflushedTrackIsInTheDriveAfterSaveAs)
+        {
+            FakeDiskFileIo  io;
+            Sony35Drive     drive (0);
+            std::wstring    error;
+
+
+
+            AddFile         (io, kOldPath, kOldMark);
+            AssertSucceeded (drive.Insert (io, kOldPath, WriteProtectInfo {}, error), error.c_str());
+            WriteTrack      (drive, kWriteMark, false);
+            (void) drive.ReadCell (0);
+
+            AssertSucceeded  (drive.SaveToFile (io, kNewPath, error), L"SaveToFile");
+            Assert::AreEqual (kWriteMark, ReadMark (drive));
+
+            AssertSucceeded  (drive.Flush(), L"Flush");
+            Assert::AreEqual (kWriteMark, ReadMark (drive));
+            Assert::AreEqual (kWriteMark, io.files[kNewPath][0]);
+        }
+
+
+        static void CheckFlushedTrack (bool isWriting)
+        {
+            constexpr size_t   kOffset = 1000;
+            FakeDiskFileIo     io;
+            Sony35Drive        drive   (0);
+            Sony35Drive        loaded  (0);
+            ReplayBlockMedia   copy;
+            StateWriter        writer;
+            std::wstring       error;
+            size_t             i       = 0;
+            std::vector<Byte>  live;
+            std::vector<Byte>  replayed;
+
+
+
+            AddFile         (io, kOldPath, kOldMark);
+            AssertSucceeded (drive.Insert (io, kOldPath, WriteProtectInfo {}, error), error.c_str());
+
+            drive.SetEnabled (true);
+            Command          (drive, kCmdMotorOn);
+            drive.Advance    (kSecondNs);
+
+            for (i = 0; i < kOffset; i++)
+            {
+                (void) drive.ReadCell (0);
+            }
+
+            WriteTrack      (drive, kWriteMark, false);
+
+            if (!isWriting)
+            {
+                (void) drive.ReadCell (0);
+            }
+
+            Assert::AreEqual (isWriting, drive.IsWriting());
+            AssertSucceeded  (drive.Flush(), L"Flush");
+
+            writer.SetKeyframe (true);
+            AssertSucceeded (drive.CopyForReplay     (copy),   L"CopyForReplay");
+            AssertSucceeded (loaded.MountReplayCopy  (copy),   L"MountReplayCopy");
+            AssertSucceeded (drive.SaveState         (writer), L"SaveState");
+
+            StateReader  state (writer.GetBytes());
+
+            AssertSucceeded (loaded.LoadState (state), L"LoadState");
+
+            for (i = 0; i < Gcr35Track::GetTrackBits (0); i++)
+            {
+                live.push_back     (drive.ReadCell  (0));
+                replayed.push_back (loaded.ReadCell (0));
+            }
+
+            Assert::IsTrue   (live == replayed, L"the same bits");
+            Assert::AreEqual (kWriteMark, ReadMark (drive));
+        }
+
+
         //  A WOZ image another program changed after the eject isn't written,
         //  and a state with the first path loads on the new file.
         TEST_METHOD (AWozFileChangedOutsideCassoIsNotWritten)

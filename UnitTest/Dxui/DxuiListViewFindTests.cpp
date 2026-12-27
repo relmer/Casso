@@ -104,6 +104,27 @@ public:
     }
 
 
+    TEST_METHOD (AFindSearchesTheRowsItsSourceReturns)
+    {
+        DxuiListView  list;
+        int           index = 0;
+        int           count = 0;
+        int           reads = 0;
+
+
+
+        list.SetColumns     ({ { L"Text", 100 } });
+        list.SetRowProvider (1000, [&reads] (int, std::vector<DxuiListView::Cell> & out) { reads++; out = { DxuiListView::Cell { L"step" } }; });
+
+        list.SetFindRowSource ([] { return std::vector<std::pair<int, int>> { { 10, 12 }, { 999, 1005 } }; });
+
+        (void) list.SelectMatch (L"step", false, false, false, true, index, count);
+
+        Assert::AreEqual (3, count, L"two rows and the last, with none past the end");
+        Assert::IsTrue   (reads < 20, L"the other rows aren't read");
+    }
+
+
     TEST_METHOD (TheSelectedMatchHasAFillApartFromTheOthers)
     {
         constexpr uint32_t                           kDarkBack = 0xFF1A2333u;

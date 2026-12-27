@@ -12,6 +12,7 @@
 #include "Ui/Debugger/Panes/HeatMapView.h"
 #include "Ui/Debugger/Panes/HeatRangesPane.h"
 #include "Ui/Debugger/Panes/ProfilerPane.h"
+#include "Ui/Debugger/Panes/SourceDocumentPanes.h"
 #include "resource.h"
 
 
@@ -29,6 +30,9 @@ static constexpr int64_t  s_kDemoZoomMs      = 1400;
 static constexpr int64_t  s_kByteAccessWaitMs = 600;
 
 //  The byte's tip is up until the card changes; this only bounds it.
+static constexpr int      s_kFloatRoomXDip    = 560;    // the widest card, with its gaps
+static constexpr int      s_kFloatRoomYDip    = 340;    // the tallest card, with its gaps
+static constexpr int      s_kFloatMinDip      = 240;    // the least height a floating pane is cut to
 static constexpr int      s_kByteTipMs        = 60 * 60 * 1000;
 
 //  The room between a part of a pane, a list, or a menu and its outline, so
@@ -62,7 +66,7 @@ RECT DebuggerWindow::GetWalkthroughAreaRect (DebuggerArea area)
     RECT          rect   = {};
     RECT          client = {};
     bool          isPart = false;
-    std::wstring  pane   = DebuggerWalkthroughTopics::GetPaneId (area);
+    std::wstring  pane   = GetWalkthroughPane (area);
 
 
 
@@ -435,7 +439,7 @@ RECT DebuggerWindow::GetHeatMapByteRect()
 
 int DebuggerWindow::GetMenuIndexOf (DebuggerArea area) const
 {
-    const wchar_t  * title = (area == DebuggerArea::FileMenu)                                          ? L"&File"
+    const wchar_t  * title = (area == DebuggerArea::FileMenu || area == DebuggerArea::ProjectMenu)     ? L"&File"
                            : (area == DebuggerArea::LogsMenu || area == DebuggerArea::DevicePanelsMenu) ? L"&View"
                            : (area == DebuggerArea::HelpMenu)                                          ? L"&Help"
                                                                                                        : nullptr;
@@ -474,6 +478,31 @@ const wchar_t * DebuggerWindow::GetSubmenuOf (DebuggerArea area)
         case DebuggerArea::DevicePanelsMenu: return L"Device panels";
         case DebuggerArea::HelpMenu:         return L"Walkthroughs";
         default:                             break;
+    }
+
+    return nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::GetMenuRowOf
+//
+//  The label of the row a File menu area's card is about; null for any
+//  other area.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const wchar_t * DebuggerWindow::GetMenuRowOf (DebuggerArea area)
+{
+    switch (area)
+    {
+        case DebuggerArea::FileMenu:    return s_kpszOpenSymbolsLabel;
+        case DebuggerArea::ProjectMenu: return s_kpszSaveProjectLabel;
+        default:                        break;
     }
 
     return nullptr;
@@ -529,17 +558,157 @@ RECT DebuggerWindow::GetMenuAreaRect (DebuggerArea area)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebuggerWindow::GetWalkthroughPane
+//
+//  The layout id of the pane an area is. Source is the document with the PC,
+//  or else the one used last, whichever slot it is in.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DebuggerWindow::GetWalkthroughPane (DebuggerArea area) const
+{
+    std::wstring  pane = DebuggerWalkthroughTopics::GetPaneId (area);
+
+
+
+    if (area == DebuggerArea::Source && m_sources->IsOpen (m_sources->GetActive()))
+    {
+        pane = DebuggerLayout::GetSourcePaneId (m_sources->GetActive());
+    }
+
+    return pane;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::NeedsWalkthroughSample
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebuggerWindow::NeedsWalkthroughSample (DebuggerSample sample)
+{
+    return m_machineSnapshot != nullptr && WalkthroughSamples::IsNeeded (*m_machineSnapshot, sample);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::SetWalkthroughSample
+//
+//  Puts a step's sample in the panes, or the machine's data again with None.
+//  The machine isn't changed: only the snapshot the panes are drawn from is. A
+//  sample's source takes the place of the documents open, so they are saved
+//  first and opened again after it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::SetWalkthroughSample (DebuggerSample sample)
+{
+    if (sample == m_sample)
+    {
+        return;
+    }
+
+    //  A profiler opened for the sample closes first: one open with no sample
+    //  requests the machine's profile.
+    if (m_sample == DebuggerSample::Profile)
+    {
+        EndPaneDemos();
+    }
+
+    if (m_sample == DebuggerSample::None && m_machineSnapshot != nullptr)
+    {
+        SaveWalkthroughFronts();
+        m_sampleSourcesWas = FormatOpenSources();
+        m_sources->SetSaved ({});
+    }
+
+    m_sample = sample;
+
+    if (m_machineSnapshot == nullptr)
+    {
+        return;
+    }
+
+    if (sample == DebuggerSample::None)
+    {
+        m_sources->SetSaved (SourceDocuments::Parse (m_sampleSourcesWas));
+    }
+
+    m_latest.Set (m_samples.Apply (m_machineSnapshot, m_sample));
+    ApplySnapshot();
+
+    if (m_latest.Get() != m_machineSnapshot.get() && m_latest.Get()->source.has_value() && m_latest.Get()->source->sampleText != nullptr)
+    {
+        m_sources->Open     (m_latest.Get()->source->fileId, 0, false);
+        m_sources->ActivateFile (m_latest.Get()->source->fileId);
+    }
+
+    Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::SaveWalkthroughFronts
+//
+//  The panes in front of their tab groups and the panes that are closed,
+//  saved the first time a walkthrough moves or opens one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::SaveWalkthroughFronts()
+{
+    if (!m_walkthroughFronts.empty())
+    {
+        return;
+    }
+
+    for (const std::unique_ptr<IDebuggerPane> & each : m_panes)
+    {
+        const IDxuiControl  * front = each->GetContent();
+
+        if (front != nullptr && front->IsVisible())
+        {
+            m_walkthroughFronts.push_back (each->GetId());
+        }
+
+        if (!IsPaneShown (each->GetId()))
+        {
+            m_walkthroughClosed.push_back (each->GetId());
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebuggerWindow::BringWalkthroughArea
 //
 //  A step's pane, behind another tab of its group, comes to the front. The
 //  first time a walkthrough moves one, the panes in front of their groups
-//  are saved, to put back when it closes (FR-432).
+//  are saved, to put back when it closes (FR-432). A pane the user closed is
+//  opened, and closed again when the walkthrough does; a source document has
+//  a pane only while a file is in it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DebuggerWindow::BringWalkthroughArea (DebuggerArea area)
 {
-    std::wstring    pane    = DebuggerWalkthroughTopics::GetPaneId (area);
+    std::wstring    pane    = GetWalkthroughPane (area);
     IDebuggerPane * found   = pane.empty() ? nullptr : FindPane (pane);
     IDxuiControl  * content = (found != nullptr) ? found->GetContent() : nullptr;
 
@@ -547,30 +716,106 @@ void DebuggerWindow::BringWalkthroughArea (DebuggerArea area)
 
     m_walkthroughArea = area;
 
+    if (m_walkthroughMoved.has_value() && m_walkthroughMoved->first != pane)
+    {
+        RestoreWalkthroughFloat();
+    }
+
     //  Every floating window but the step's is hidden while its card is up.
     m_floating->SetOnlyShown (pane.empty() ? std::vector<std::wstring>() : std::vector<std::wstring> { pane });
+
+    //  The profiler's demonstrations open and close it.
+    if (content != nullptr && !IsPaneShown (pane) && area != DebuggerArea::Source && pane != DebuggerLayout::kProfiler)
+    {
+        SaveWalkthroughFronts();
+        ShowPane (pane, false);
+    }
 
     if (content == nullptr || content->IsVisible() || !IsPaneShown (pane) || m_floating->Contains (pane))
     {
         return;
     }
 
-    if (m_walkthroughFronts.empty())
-    {
-        for (const std::unique_ptr<IDebuggerPane> & each : m_panes)
-        {
-            IDxuiControl  * front = each->GetContent();
-            std::wstring    id    = (front != nullptr && front->IsVisible()) ? GetPaneOfControl (front) : std::wstring();
-
-            if (!id.empty())
-            {
-                m_walkthroughFronts.push_back (id);
-            }
-        }
-    }
-
+    SaveWalkthroughFronts();
     m_dockSite->ActivatePane (pane);
     Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::MakeWalkthroughRoom
+//
+//  A card is drawn in this window, behind any floating one. Where it doesn't
+//  fit on any side of the step's floating pane, the pane's window moves down
+//  so the card fits above it, and is cut at the bottom of the monitor.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::MakeWalkthroughRoom()
+{
+    std::wstring  pane    = GetWalkthroughPane (m_walkthroughArea);
+    int           roomX   = m_scaler.ToPx (s_kFloatRoomXDip);
+    int           roomY   = m_scaler.ToPx (s_kFloatRoomYDip);
+    int           height  = 0;
+    RECT          rect    = {};
+    RECT          client  = {};
+    MONITORINFO   monitor = { sizeof (monitor) };
+
+
+
+    if (!m_walkthroughs->IsOpen() || m_walkthroughMoved.has_value() || pane.empty() || !m_floating->TryGetScreenRect (pane, rect) || !GetClientRect (GetHwnd(), &client))
+    {
+        return;
+    }
+
+    MapWindowPoints (GetHwnd(), nullptr, reinterpret_cast<POINT *> (&client), 2);
+
+    if (rect.left - client.left >= roomX || client.right - rect.right >= roomX || rect.top - client.top >= roomY || client.bottom - rect.bottom >= roomY)
+    {
+        return;
+    }
+
+    m_walkthroughMoved = { pane, rect };
+    height             = rect.bottom - rect.top;
+    rect.top           = client.top + roomY;
+
+    if (GetMonitorInfoW (MonitorFromWindow (GetHwnd(), MONITOR_DEFAULTTONEAREST), &monitor))
+    {
+        height = std::clamp (static_cast<int> (monitor.rcWork.bottom - rect.top), std::min (m_scaler.ToPx (s_kFloatMinDip), height), height);
+    }
+
+    SetWindowPos (m_floating->Find (pane)->GetHwnd(), nullptr, rect.left, rect.top, rect.right - rect.left, height, SWP_NOACTIVATE | SWP_NOZORDER);
+    Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::RestoreWalkthroughFloat
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::RestoreWalkthroughFloat()
+{
+    DxuiDockedWindow  * window = m_walkthroughMoved.has_value() ? m_floating->Find (m_walkthroughMoved->first) : nullptr;
+
+
+
+    if (window != nullptr && window->GetHwnd() != nullptr)
+    {
+        const RECT  & was = m_walkthroughMoved->second;
+
+        SetWindowPos (window->GetHwnd(), nullptr, was.left, was.top, was.right - was.left, was.bottom - was.top, SWP_NOACTIVATE | SWP_NOZORDER);
+    }
+
+    m_walkthroughMoved.reset();
 }
 
 
@@ -585,7 +830,22 @@ void DebuggerWindow::BringWalkthroughArea (DebuggerArea area)
 
 void DebuggerWindow::RestoreWalkthroughTabs()
 {
+    SetWalkthroughSample (DebuggerSample::None);
+    RestoreWalkthroughFloat();
+
     m_floating->SetOnlyShown (std::nullopt);
+
+    //  The sample's source documents closed with it, and the user's are open
+    //  again.
+    for (const std::wstring & pane : m_walkthroughClosed)
+    {
+        if (IsPaneShown (pane) && GetSourceSlotOf (pane) < 0)
+        {
+            ClosePane (pane);
+        }
+    }
+
+    m_walkthroughClosed.clear();
 
     for (const std::wstring & pane : m_walkthroughFronts)
     {
@@ -670,7 +930,7 @@ void DebuggerWindow::RunWalkthroughDemo (DebuggerDemo demo)
     //  The full zoom stops where the mnemonics are drawn and the data bytes'
     //  bits are not, so more of the map fits.
     m_demoFromPx    = std::max (1, view->GetCellPx());
-    m_demoToPx      = (demo == DebuggerDemo::ZoomHalf) ? m_scaler.ToPx (s_kDemoHalfCellDip) : view->GetCodeZoomPx (*m_demoAddress);
+    m_demoToPx      = (demo == DebuggerDemo::ZoomHalf) ? view->GetValueZoomPx (m_scaler.ToPx (s_kDemoHalfCellDip)) : view->GetCodeZoomPx();
     m_demoStartMs   = -1;
     m_isDemoRunning = true;
 
@@ -745,6 +1005,7 @@ void DebuggerWindow::RunPaneDemo (DebuggerDemo demo)
 
     if (!isProfiler && m_isDemoProfilerOpen)
     {
+        RestoreWalkthroughFloat();
         ClosePane (DebuggerLayout::kProfiler);
         m_isDemoProfilerOpen = false;
     }
@@ -757,6 +1018,10 @@ void DebuggerWindow::RunPaneDemo (DebuggerDemo demo)
         if (GetSubmenuOf (m_walkthroughArea) != nullptr)
         {
             m_menuBar->OpenSubmenu (GetSubmenuOf (m_walkthroughArea));
+        }
+        else if (GetMenuRowOf (m_walkthroughArea) != nullptr)
+        {
+            m_menuBar->HighlightRow (GetMenuRowOf (m_walkthroughArea));
         }
     }
 
@@ -1007,6 +1272,8 @@ bool DebuggerWindow::TickWalkthroughDemo (int64_t now)
     bool           isTicked = false;
 
 
+
+    MakeWalkthroughRoom();
 
     if (m_isDemoRunning && view != nullptr && m_demoAddress.has_value())
     {

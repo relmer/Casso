@@ -124,3 +124,18 @@ HostTime HostClock::FromSeconds (int64_t seconds, int hundredths)
 
     return result;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Format
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string HostClock::Format (const HostTime & time)
+{
+    return std::format ("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", time.year, time.month, time.day, time.hour, time.minute, time.second);
+}

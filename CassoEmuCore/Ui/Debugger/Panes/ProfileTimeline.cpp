@@ -28,6 +28,7 @@ void ProfileTimeline::SetData (const std::optional<ProfileData> & profile)
 
     m_frames   = profile->frames;
     m_routines = profile->routines;
+    m_isPeriod = profile->historyRange.has_value();
 }
 
 
@@ -71,6 +72,11 @@ ProfileTimeline::Range ProfileTimeline::GetDefaultView() const
     Range  span = GetDataSpan();
 
 
+
+    if (m_isPeriod && !m_frames.empty())
+    {
+        return span;
+    }
 
     return { std::min (span.first, span.second - (int64_t) RoutineProfile::kFrameCount * (int64_t) RoutineProfile::kCyclesPerFrame), span.second };
 }

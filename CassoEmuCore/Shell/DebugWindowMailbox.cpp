@@ -177,10 +177,11 @@ void DebugWindowMailbox::AddEventLogs (DebugLogDeltas & deltas)
 
     std::ranges::move (deltas.disk,    std::back_inserter (m_eventLogsPending.disk));
     std::ranges::move (deltas.input,   std::back_inserter (m_eventLogsPending.input));
-    std::ranges::move (deltas.video,   std::back_inserter (m_eventLogsPending.video));
-    std::ranges::move (deltas.sound,   std::back_inserter (m_eventLogsPending.sound));
-    std::ranges::move (deltas.serial,  std::back_inserter (m_eventLogsPending.serial));
-    std::ranges::move (deltas.network, std::back_inserter (m_eventLogsPending.network));
+
+    for (size_t i = 0; i < kIoLogCount; i++)
+    {
+        std::ranges::move (deltas.io[i], std::back_inserter (m_eventLogsPending.io[i]));
+    }
 }
 
 
@@ -201,17 +202,15 @@ void DebugWindowMailbox::TakeEventLogs (DebugLogDeltas & deltas)
 
     deltas.disk.clear();
     deltas.input.clear();
-    deltas.video.clear();
-    deltas.sound.clear();
-    deltas.serial.clear();
-    deltas.network.clear();
 
-    deltas.disk.swap    (m_eventLogsPending.disk);
-    deltas.input.swap   (m_eventLogsPending.input);
-    deltas.video.swap   (m_eventLogsPending.video);
-    deltas.sound.swap   (m_eventLogsPending.sound);
-    deltas.serial.swap  (m_eventLogsPending.serial);
-    deltas.network.swap (m_eventLogsPending.network);
+    deltas.disk.swap  (m_eventLogsPending.disk);
+    deltas.input.swap (m_eventLogsPending.input);
+
+    for (size_t i = 0; i < kIoLogCount; i++)
+    {
+        deltas.io[i].clear();
+        deltas.io[i].swap (m_eventLogsPending.io[i]);
+    }
 }
 
 
