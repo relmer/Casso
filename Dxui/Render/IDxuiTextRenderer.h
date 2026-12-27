@@ -267,6 +267,25 @@ public:
         return MeasureString (text, fontSizeDip, fontFamily, outWidthDip, outHeightDip);
     }
 
+    // The width of the text before each character, and of all of it at the
+    // end, with trailing spaces counted. E_NOTIMPL by default, and a caller
+    // then measures the text once for each place.
+    virtual HRESULT  MeasurePlaces (const std::wstring & text,
+                                    float                fontSizeDip,
+                                    const wchar_t      * fontFamily,
+                                    DxuiFontWeight       weight,
+                                    std::vector<float> & outPlaces)
+    {
+        UNREFERENCED_PARAMETER (text);
+        UNREFERENCED_PARAMETER (fontSizeDip);
+        UNREFERENCED_PARAMETER (fontFamily);
+        UNREFERENCED_PARAMETER (weight);
+
+        outPlaces.clear();
+
+        return E_NOTIMPL;
+    }
+
     // A single line's height and its baseline below the line's top, for
     // text that has to sit on another text's baseline. A renderer that has
     // no font metrics returns E_NOTIMPL, and the caller centers the text.

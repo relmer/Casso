@@ -263,10 +263,10 @@ void PreviewTextView::FillRows (const PreviewContent & preview, bool keepPlace)
     bool                  measure   = m_context.theme != nullptr && m_context.window.GetTextRenderer() != nullptr;
     TableForm             form      = IsWide() ? TableForm::Table : measure ? TableForm::FourFields : TableForm::Cards;
     bool                  done      = false;
-    bool                  fits      = false;
     bool                  isShort   = false;
     int                   paragraph = -1;
     int                   legend    = GetLegendEntryCount (preview);
+    int                   columns   = 1;
     float                 within    = 0.0f;
 
 
@@ -317,22 +317,13 @@ void PreviewTextView::FillRows (const PreviewContent & preview, bool keepPlace)
         m_text->Measure (*m_context.window.GetTextRenderer(), *m_context.theme);
     }
 
-    //  A legend takes as many columns as fit with each entry whole: one an
-    //  entry, then one fewer until its rows fit, and one column when none
-    //  does. Its columns are apart from the table's, so the form stays.
-    for (int columns = legend; measure && !fits && columns > 1; columns--)
+    if (legend > 1 && measure)
     {
+        columns = FindLegendColumns (preview, colors, legend);
+
         m_rowParagraph.clear();
         m_text->SetRows (PreviewText::BuildTextRows (preview, m_context.prefs.lineAddresses, colors, form, &m_rowParagraph, columns, isShort));
         m_text->Measure (*m_context.window.GetTextRenderer(), *m_context.theme);
-
-        fits = m_text->DoColumnsFit();
-    }
-
-    if (legend > 1 && measure && !fits)
-    {
-        m_rowParagraph.clear();
-        m_text->SetRows (PreviewText::BuildTextRows (preview, m_context.prefs.lineAddresses, colors, form, &m_rowParagraph, 1, isShort));
     }
 
     if (paragraph >= 0 && measure)
@@ -342,6 +333,44 @@ void PreviewTextView::FillRows (const PreviewContent & preview, bool keepPlace)
     }
 
     ArmPing();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PreviewTextView::FindLegendColumns
+//
+//  A legend takes as many columns as fit with each entry whole: one an entry,
+//  then one fewer until its rows fit, and one column when none does. Its
+//  columns are apart from the table's, so only the legends are laid out here,
+//  and the caller sets the whole document's rows after.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int PreviewTextView::FindLegendColumns (const PreviewContent & preview, const SourceSyntax::Colors & colors, int entries)
+{
+    PreviewContent  legends;
+    int             columns = entries;
+    bool            fits    = false;
+
+
+
+    legends.kind = preview.kind;
+    std::ranges::copy_if (preview.paragraphs, std::back_inserter (legends.paragraphs), [] (const Paragraph & paragraph) { return paragraph.isLegend; });
+
+    while (!fits && columns > 1)
+    {
+        m_text->SetRows (PreviewText::BuildTextRows (legends, m_context.prefs.lineAddresses, colors, TableForm::Cards, nullptr, columns));
+        m_text->Measure (*m_context.window.GetTextRenderer(), *m_context.theme);
+
+        fits    = m_text->DoColumnsFit();
+        columns = fits ? columns : columns - 1;
+    }
+
+    return columns;
 }
 
 

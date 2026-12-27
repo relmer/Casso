@@ -353,6 +353,12 @@ public:
         Assert::AreEqual (5, map.tipCell);
         Assert::AreEqual ((size_t) 64 * 64, map.tipKinds.size());
         Assert::IsTrue   (water.has_value() && grass.has_value() && party.has_value());
+
+        if (!water.has_value() || !grass.has_value() || !party.has_value())
+        {
+            return;
+        }
+
         Assert::AreEqual (std::wstring (L"Column 3, row 0"), water->lines[0].second);
         Assert::AreEqual (std::wstring (L"Water"),           water->lines[1].second);
         Assert::AreEqual (0xFF2846A0u,                       water->lines[1].first, L"the swatch is the color the map draws water in");

@@ -105,7 +105,7 @@ public:
     bool   IsNoWrap          () const { return m_noWrap; }
     void   SetCellSize       (int widthPx, int heightPx);
     void   ResetCellSize     ();
-    void   ClearMeasurement  () { m_charX.clear(); }
+    void   ClearMeasurement  () { m_charX.clear(); m_runPlaces.clear(); }
     bool   IsCellPinned      () const { return m_cellPinned; }
     bool   HasCells          () const { return m_cellWidthPx > 0 && m_cellHeightPx > 0; }
     bool   IsMeasured        () const { return m_charX.size() == m_rows.size(); }
@@ -146,6 +146,10 @@ private:
 
     static size_t      FindBreak         (const Row & row, int from, int end);
 
+    std::vector<float>          MeasureCell      (IDxuiTextRenderer & text, const DxuiFontHandle & font, const std::wstring & cell, const std::vector<uint8_t> & styles, size_t base);
+    const std::vector<float> &  MeasureRun       (IDxuiTextRenderer & text, const DxuiFontHandle & font, const std::wstring & run, uint8_t style);
+    std::vector<float>          MeasureEachPlace (IDxuiTextRenderer & text, const DxuiFontHandle & font, const std::wstring & run, DxuiFontWeight weight) const;
+
     //  A row's column group's widths, made when absent, or nullptr when absent.
     template <typename T>
     static std::vector<T> & GetGroupColumns (std::vector<std::vector<T>> & groups, const Row & row)
@@ -178,6 +182,12 @@ private:
     bool                                          m_proportional = false;
     std::vector<std::vector<std::vector<float>>>  m_charX;
     std::vector<std::vector<float>>               m_columnPx;
+
+    //  The character places in each run of text measured, by its style and
+    //  text, for the font below.
+    std::unordered_map<std::wstring, std::vector<float>>  m_runPlaces;
+    std::wstring                                          m_runFace;
+    float                                                 m_runSizeDip = 0.0f;
 
     //  The face's advance, which is rarely a whole number of pixels. Columns
     //  are placed by it rather than by the rounded cell width, so a line split

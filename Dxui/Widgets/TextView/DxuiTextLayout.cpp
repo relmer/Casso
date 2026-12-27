@@ -164,67 +164,39 @@ bool DxuiTextLayout::MeasureCellSize (IDxuiTextRenderer & text, float sizePx, co
 //
 //  DxuiTextLayout::MeasureCharacters
 //
-//  The width of each cell's characters up to each place, measured with a
-//  mark after them so a trailing space counts, less the mark's width.
-//  Each column is as wide as its widest cell.
+//  The width of each cell's characters up to each place. Each column is as
+//  wide as its widest cell. A bold or italic run is wider or narrower than
+//  the same characters in the regular face, so each run of one style is
+//  measured in its weight, from where the run before it ends.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DxuiTextLayout::MeasureCharacters (IDxuiTextRenderer & text, const DxuiFontHandle & font)
 {
-    HRESULT  hr     = S_OK;
-    float    markW  = 0.0f;
-    float    width  = 0.0f;
-    float    height = 0.0f;
+    const std::wstring  face = (font.face != nullptr) ? font.face : L"";
 
 
 
-    hr = text.MeasureString (L"|", font.sizeDip, font.face, markW, height);
-    IGNORE_RETURN_VALUE (hr, S_OK);
+    if (font.sizeDip != m_runSizeDip || face != m_runFace)
+    {
+        m_runPlaces.clear();
+        m_runSizeDip = font.sizeDip;
+        m_runFace    = face;
+    }
 
     m_charX.assign (m_rows.size(), {});
     m_columnPx.clear();
 
     for (size_t r = 0; r < m_rows.size(); r++)
     {
-        const Row &           row    = m_rows[r];
-        std::vector<uint8_t>  styles = GetRowStyles (row);
-
-        auto  styleAt = [&] (size_t flat) { return (flat < styles.size()) ? styles[flat] : (uint8_t) 0; };
+        const Row             & row    = m_rows[r];
+        std::vector<uint8_t>    styles = GetRowStyles (row);
 
         m_charX[r].resize (row.cells.size());
 
         for (size_t c = 0; c < row.cells.size(); c++)
         {
-            const std::wstring &  cell     = row.cells[c];
-            std::vector<float> &  places   = m_charX[r][c];
-            size_t                base     = (size_t) GetCellBase (row, (int) c);
-            size_t                runStart = 0;
-            float                 runLeft  = 0.0f;
-            float                 runMarkW = markW;
-
-            places.assign (cell.size() + 1, 0.0f);
-
-            //  A bold or italic run is wider or narrower than the same
-            //  characters in the regular face, so each run of one style is
-            //  measured in its weight, from where the run before it ends.
-            for (size_t i = 1; i <= cell.size(); i++)
-            {
-                uint8_t  style = styleAt (base + i - 1);
-
-                if (i == 1 || style != styleAt (base + runStart))
-                {
-                    runStart = i - 1;
-                    runLeft  = places[i - 1];
-
-                    hr = text.MeasureStringWeighted (L"|", font.sizeDip, font.face, GetWeight ((style & kStyleBold) != 0, (style & kStyleItalic) != 0), runMarkW, height);
-                    runMarkW = SUCCEEDED (hr) ? runMarkW : markW;
-                }
-
-                hr = text.MeasureStringWeighted ((cell.substr (runStart, i - runStart) + L"|").c_str(), font.sizeDip, font.face, GetWeight ((style & kStyleBold) != 0, (style & kStyleItalic) != 0), width, height);
-
-                places[i] = SUCCEEDED (hr) ? (std::max) (places[i - 1], runLeft + width - runMarkW) : places[i - 1] + m_cellAdvance;
-            }
+            m_charX[r][c] = MeasureCell (text, font, row.cells[c], styles, (size_t) GetCellBase (row, (int) c));
 
             if (c + 1 < row.cells.size())
             {
@@ -237,10 +209,134 @@ void DxuiTextLayout::MeasureCharacters (IDxuiTextRenderer & text, const DxuiFont
                     columns.resize (c + 1, 0.0f);
                 }
 
-                columns[c] = (std::max) (columns[c], places.back());
+                columns[c] = (std::max) (columns[c], m_charX[r][c].back());
             }
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextLayout::MeasureCell
+//
+//  `base` is the place of the cell's first character in the row's styles.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<float> DxuiTextLayout::MeasureCell (IDxuiTextRenderer & text, const DxuiFontHandle & font, const std::wstring & cell, const std::vector<uint8_t> & styles, size_t base)
+{
+    std::vector<float>  places (cell.size() + 1, 0.0f);
+    size_t              start   = 0;
+    size_t              end     = 0;
+    auto                styleAt = [&] (size_t at) { return (base + at < styles.size()) ? styles[base + at] : (uint8_t) 0; };
+
+
+
+    for (start = 0; start < cell.size(); start = end)
+    {
+        end = start + 1;
+
+        while (end < cell.size() && styleAt (end) == styleAt (start))
+        {
+            end++;
+        }
+
+        const std::vector<float> &  run = MeasureRun (text, font, cell.substr (start, end - start), styleAt (start));
+
+        for (size_t i = 1; i < run.size(); i++)
+        {
+            places[start + i] = places[start] + run[i];
+        }
+    }
+
+    return places;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextLayout::MeasureRun
+//
+//  The places in a run of one style. Rows are often set again with the same
+//  text in other columns, as a preview is laid out at each width, so the
+//  places are stored. The result is valid until the next call.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const std::vector<float> & DxuiTextLayout::MeasureRun (IDxuiTextRenderer & text, const DxuiFontHandle & font, const std::wstring & run, uint8_t style)
+{
+    constexpr size_t    kMostRuns = 4096;
+    HRESULT             hr        = S_OK;
+    bool                isBold    = (style & kStyleBold)   != 0;
+    bool                isItalic  = (style & kStyleItalic) != 0;
+    std::wstring        key       = std::wstring (1, (wchar_t) (L'0' + (isBold ? 1 : 0) + (isItalic ? 2 : 0))) + run;
+    std::vector<float>  places;
+    auto                found     = m_runPlaces.find (key);
+
+
+
+    if (found != m_runPlaces.end())
+    {
+        return found->second;
+    }
+
+    hr = text.MeasurePlaces (run, font.sizeDip, font.face, GetWeight (isBold, isItalic), places);
+
+    if (FAILED (hr) || places.size() != run.size() + 1)
+    {
+        places = MeasureEachPlace (text, font, run, GetWeight (isBold, isItalic));
+    }
+
+    if (m_runPlaces.size() >= kMostRuns)
+    {
+        m_runPlaces.clear();
+    }
+
+    return m_runPlaces.insert_or_assign (std::move (key), std::move (places)).first->second;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextLayout::MeasureEachPlace
+//
+//  For a renderer with no MeasurePlaces. The text up to each place is
+//  measured with a mark after it, so a trailing space counts, less the
+//  mark's width.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<float> DxuiTextLayout::MeasureEachPlace (IDxuiTextRenderer & text, const DxuiFontHandle & font, const std::wstring & run, DxuiFontWeight weight) const
+{
+    HRESULT             hr     = S_OK;
+    std::vector<float>  places (run.size() + 1, 0.0f);
+    float               markW  = 0.0f;
+    float               width  = 0.0f;
+    float               height = 0.0f;
+
+
+
+    hr = text.MeasureStringWeighted (L"|", font.sizeDip, font.face, weight, markW, height);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    for (size_t i = 1; i <= run.size(); i++)
+    {
+        hr = text.MeasureStringWeighted ((run.substr (0, i) + L"|").c_str(), font.sizeDip, font.face, weight, width, height);
+
+        places[i] = SUCCEEDED (hr) ? (std::max) (places[i - 1], width - markW) : places[i - 1] + m_cellAdvance;
+    }
+
+    return places;
 }
 
 
