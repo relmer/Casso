@@ -1689,7 +1689,7 @@ bool WindowCommandManager::OnHelpCommand (int id)
             if (machine.hasApple3Keys)
             {
                 def.bodyExtra = std::make_shared<DialogCheckboxExtra> (
-                    L"Put both Apple keys to the left of the Space bar",
+                    L"Use left Windows as Open Apple and left Alt as Closed Apple",
                     machine.hasAppleKeysAtLeft,
                     [this] (bool isChecked)
                     {
