@@ -410,6 +410,11 @@ public:
     // point: enough that the two never share a depth.
     static constexpr float  kSlideMonitorGapMm       = 3.0f;
 
+    // How much nearer than the machine the dock's far side is, as a share of the
+    // machine's distance, and the least a dock is scaled to put it there.
+    static constexpr float  kDockForwardMargin     = 0.98f;
+    static constexpr float  kMinDockForwardScale   = 0.1f;
+
     // The share of the frame's half-width the sliding row may fill before it
     // is scaled down to fit, so it never touches the window's sides.
     static constexpr float  kSlideFitMargin        = 0.96f;
@@ -663,6 +668,21 @@ private:
                                       int                          slideClearPx,
                                       float                        centerXMm,
                                       float                        extraScale);
+
+    // Moves the dock in front of the machine under the monitor, with no change
+    // to where it is on the screen.
+    static void     BringDockForward (DeskSceneComposition       & out,
+                                      const DeskSceneMetrics     & metrics,
+                                      int                          driveCount,
+                                      const float                  eye[3]);
+    static void     GetNearFarDepth  (const float                  view[16],
+                                      const float                  world[16],
+                                      const float                  boxMin[3],
+                                      const float                  boxMax[3],
+                                      float                      & ioNear,
+                                      float                      & ioFar);
+    static void     ApplyWorld       (const float                  transform[16],
+                                      float                        ioWorld[16]);
 
     // Grows the docked devices near the pointer, as a macOS dock does, and
     // spreads the row to make room. `tanHalfX` and `viewportPx` map the

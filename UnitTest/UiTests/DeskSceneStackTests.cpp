@@ -119,6 +119,34 @@ public:
         return GetBox (comp.extraWorld[index], metrics.extras[index].min, metrics.extras[index].max);
     }
 
+    //  How far in front of the eye the nearest or farthest corner of an extra
+    //  drive is.
+    static float GetDepth (const DeskSceneComposition & comp, const DeskSceneMetrics & metrics, int index, bool isFarthest)
+    {
+        const DeskExtraMetrics  & extra = metrics.extras[index];
+        float                     depth = isFarthest ? 0.0f : FLT_MAX;
+
+
+
+        for (int corner = 0; corner < 8; corner++)
+        {
+            float  model[3] = { (corner & 1) ? extra.max[0] : extra.min[0],
+                                (corner & 2) ? extra.max[1] : extra.min[1],
+                                (corner & 4) ? extra.max[2] : extra.min[2] };
+            float  world[3] = {};
+            float  eye[3]   = {};
+
+
+
+            Assert::IsTrue (SceneCamera::TransformPoint (comp.extraWorld[index], model, world));
+            Assert::IsTrue (SceneCamera::TransformPoint (comp.view, world, eye));
+
+            depth = isFarthest ? std::max (depth, -eye[2]) : std::min (depth, -eye[2]);
+        }
+
+        return depth;
+    }
+
     //  Where the top edge of the machine's face is, front to back.
     static float GetFaceTopZ (const DeskSceneComposition & comp)
     {
@@ -214,6 +242,39 @@ public:
 
         AssertNear (body.hi[1], monitor.lo[1], L"the monitor's bottom is at the machine's top");
         AssertNear (GetFaceTopZ (comp), monitor.hi[2] + metrics.monitorMin[1], L"the monitor's front is at the top of the machine's face");
+    }
+
+
+    //  The auto-hide drives are nearer the viewer than any part of the machine,
+    //  so they never cut into its keyboard, and they are in the frame with
+    //  the desk level.
+    TEST_METHOD (TheDockIsInFrontOfTheKeyboard)
+    {
+        RECT                  viewport   = { 0, 0, 1600, 1000 };
+        float                 turns[][2] = { { 0.0f, 0.0f }, { 0.0f, 0.5f }, { 0.6f, 0.3f }, { -0.7f, -0.3f } };
+        DeskSceneMetrics      metrics    = MakeApple3();
+        DeskSceneComposition  comp;
+        DeskSceneView         view;
+
+
+
+        AddExtra (metrics, DeskDriveModel::Disk3, DeskDriveSpot::RightStack, 1);
+        AddExtra (metrics, DeskDriveModel::Disk3, DeskDriveSpot::RightStack, 2);
+
+        for (const float (& turn)[2] : turns)
+        {
+            view.orbitYawRad   = turn[0];
+            view.orbitPitchRad = turn[1];
+
+            AssertSucceeded (DeskSceneLayout::ComputeSliding (viewport, 96, 2, metrics, 1.0f, 30, comp, view));
+
+            Assert::IsTrue (GetDepth (comp, metrics, 1, true) < GetDepth (comp, metrics, 0, false), L"the drive's far side is nearer than the machine");
+            Assert::IsTrue (GetDepth (comp, metrics, 2, true) < GetDepth (comp, metrics, 0, false));
+        }
+
+        view = DeskSceneView();
+        AssertSucceeded (DeskSceneLayout::ComputeSliding (viewport, 96, 2, metrics, 1.0f, 30, comp, view));
+        Assert::IsTrue (comp.extraRectPx[1].top < viewport.bottom && comp.extraRectPx[1].bottom <= viewport.bottom, L"the drive is in the frame");
     }
 
 

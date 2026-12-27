@@ -603,6 +603,152 @@ int DeskSceneLayout::SlideDevices (DeskSceneComposition   & out,
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DeskSceneLayout::GetNearFarDepth
+//
+//  Widens [ioNear, ioFar] by the distance in front of the eye of each corner
+//  of a model box.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DeskSceneLayout::GetNearFarDepth (const float    view[16],
+                                       const float    world[16],
+                                       const float    boxMin[3],
+                                       const float    boxMax[3],
+                                       float        & ioNear,
+                                       float        & ioFar)
+{
+    for (int corner = 0; corner < 8; corner++)
+    {
+        float   pt[3]      = { (corner & 1) ? boxMax[0] : boxMin[0],
+                               (corner & 2) ? boxMax[1] : boxMin[1],
+                               (corner & 4) ? boxMax[2] : boxMin[2] };
+        float   worldPt[3] = {};
+        float   viewPt[3]  = {};
+
+
+
+        if (SceneCamera::TransformPoint (world, pt, worldPt) && SceneCamera::TransformPoint (view, worldPt, viewPt))
+        {
+            ioNear = std::min (ioNear, -viewPt[2]);
+            ioFar  = std::max (ioFar, -viewPt[2]);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeskSceneLayout::BringDockForward
+//
+//  The dock is just in front of the monitor, where the keyboard of an Apple
+//  /// is. Each docked device is moved straight toward the eye, and made
+//  smaller to match, until the whole dock is nearer than the machine: on the
+//  screen it is the same size in the same place, and in front of the keys at
+//  every turn of the desk.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DeskSceneLayout::BringDockForward (DeskSceneComposition   & out,
+                                        const DeskSceneMetrics & metrics,
+                                        int                      driveCount,
+                                        const float              eye[3])
+{
+    float  machineNear = FLT_MAX;
+    float  machineFar  = 0.0f;
+    float  dockNear    = FLT_MAX;
+    float  dockFar     = 0.0f;
+    float  scale       = 1.0f;
+    float  toEye[16]   = {};
+
+
+
+    for (int i = 0; i < out.extraCount; i++)
+    {
+        const DeskExtraMetrics  & extra = metrics.extras[i];
+
+        if (out.extraDocked[i] != 0)
+        {
+            GetNearFarDepth (out.view, out.extraWorld[i], extra.min, extra.max, dockNear, dockFar);
+        }
+        else if (extra.spot == DeskDriveSpot::UnderMonitor)
+        {
+            GetNearFarDepth (out.view, out.extraWorld[i], extra.min, extra.max, machineNear, machineFar);
+        }
+    }
+
+    for (int i = 0; i < driveCount; i++)
+    {
+        GetNearFarDepth (out.view, out.driveWorld[i], metrics.driveMin, metrics.driveMax, dockNear, dockFar);
+    }
+
+    if (out.hasRecorder != 0)
+    {
+        GetNearFarDepth (out.view, out.recorderWorld, metrics.recorderMin, metrics.recorderMax, dockNear, dockFar);
+    }
+
+    if (machineNear >= dockFar)
+    {
+        return;
+    }
+
+    scale = std::max (machineNear * kDockForwardMargin / dockFar, kMinDockForwardScale);
+
+    toEye[0]  = scale;
+    toEye[5]  = scale;
+    toEye[10] = scale;
+    toEye[15] = 1.0f;
+    toEye[12] = eye[0] * (1.0f - scale);
+    toEye[13] = eye[1] * (1.0f - scale);
+    toEye[14] = eye[2] * (1.0f - scale);
+
+    for (int i = 0; i < driveCount; i++)
+    {
+        ApplyWorld (toEye, out.driveWorld[i]);
+    }
+
+    if (out.hasRecorder != 0)
+    {
+        ApplyWorld (toEye, out.recorderWorld);
+    }
+
+    for (int i = 0; i < out.extraCount; i++)
+    {
+        if (out.extraDocked[i] != 0)
+        {
+            ApplyWorld (toEye, out.extraWorld[i]);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeskSceneLayout::ApplyWorld
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DeskSceneLayout::ApplyWorld (const float transform[16], float ioWorld[16])
+{
+    float  moved[16] = {};
+
+
+
+    SceneCamera::Mul44 (ioWorld, transform, moved);
+    memcpy (ioWorld, moved, sizeof (moved));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DeskSceneLayout::MagnifyDock
 //
 //  Each docked device grows about its back-bottom center, so its back is
@@ -1539,6 +1685,15 @@ HRESULT DeskSceneLayout::SolveComposition (const RECT             & viewportPx,
                     memcpy (out.extraWorld[i], rotated, sizeof (rotated));
                 }
             }
+        }
+
+        // From behind, the machine hides the dock, as it does the monitor's
+        // front.
+        if (sliding && std::cos (view.orbitYawRad) * std::cos (view.orbitPitchRad) > 0.0f)
+        {
+            float  eye[3] = { midX, eyeY, eyeZ };
+
+            BringDockForward (out, metrics, driveCount, eye);
         }
 
         fovY = std::clamp (2.0f * std::atan (tanHalfY), kMinFovY, kMaxFovY);

@@ -5285,6 +5285,8 @@ void ShellDeskScene::TickStrip()
                                          (PtInRect (&engageRect, cursor) || m_shell.m_chrome->IsPointOnDriveBar (cursor));
         }
 
+        inputs.buttonDown    = DxuiInputState::IsKeyDown (VK_LBUTTON) || DxuiInputState::IsKeyDown (VK_RBUTTON) ||
+                               DxuiInputState::IsKeyDown (VK_MBUTTON);
         inputs.hotkey        = m_stripHotkeyPending;
         m_stripHotkeyPending = false;
 
