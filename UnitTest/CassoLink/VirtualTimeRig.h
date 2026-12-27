@@ -374,14 +374,15 @@ struct VirtualTimeRig
     //  "> text" and received as "< text", and each activity line as "* text".
     struct Sink : ICassoLinkSessionSink
     {
-        std::vector<LinkState>                       states;
-        std::vector<std::shared_ptr<LinkOperation>>  done;
-        std::vector<std::shared_ptr<LinkOperation>>  queued;
-        std::vector<std::string>                     lines;
-        std::vector<uint64_t>                        times;
-        std::string                                  throughput;
-        VirtualTimeLine                            * line = nullptr;
-        FullSendProtectionChoices                    protection;
+        std::vector<LinkState>                         states;
+        std::vector<std::shared_ptr<LinkOperation>>    done;
+        std::vector<std::shared_ptr<LinkOperation>>    queued;
+        std::vector<std::string>                       lines;
+        std::vector<uint64_t>                          times;
+        std::string                                    throughput;
+        VirtualTimeLine                              * line        = nullptr;
+        FullSendProtectionChoices                      protection;
+        bool                                           savingReads = false;   // a capture's raw reads are saved beside its image
 
         void  AddLine (const std::string & text) { lines.push_back (text); times.push_back (line->GetTickMs()); }
 
@@ -400,7 +401,8 @@ struct VirtualTimeRig
             return true;
         }
 
-        FullSendProtectionChoices  GetFullSendProtection() override { return protection; }
+        FullSendProtectionChoices  GetFullSendProtection () override { return protection; }
+        bool                       HasFullSendReadsOn    () override { return savingReads; }
 
         size_t  CountLines (size_t from, const std::string & start) const
         {
