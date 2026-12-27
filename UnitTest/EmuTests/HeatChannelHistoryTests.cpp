@@ -487,12 +487,12 @@ public:
         }
 
         {
-            FillRig  rig;
+            std::unique_ptr<FillRig>  rig = std::make_unique<FillRig>();
 
 
 
-            RunFillTo (rig.machine, kFillEnd);
-            log += DescribeSideCost ("fill guest, a keyframe a frame", rig.target.GetHeatHistory(), rig.controller.GetKeyframes());
+            RunFillTo (rig->machine, kFillEnd);
+            log += DescribeSideCost ("fill guest, a keyframe a frame", rig->target.GetHeatHistory(), rig->controller.GetKeyframes());
         }
 
         map.Start (nullptr, 0);
