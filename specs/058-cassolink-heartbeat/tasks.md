@@ -167,9 +167,9 @@
 - [x] T086 Remove the real-time matrix and the Casso throughput scenarios from `ScenarioTests/`, except two on-demand cells over loopback TCP in `CassoLinkFastGuestTests.cpp` that check the virtual-time results against a real line
 - [x] T077 [P] Update the protocol comments at the top of `CassoEmuCore/CassoLink/Apple/Program.s` and `SosInterp.s`, and the comments on Idle, Ready, and silence in `CassoEmuCore/CassoLink/CassoLinkHost.h` and `CassoEmuCore/CassoLink/Session/CassoLinkConnector.cpp`
 - [ ] T078 Walk through `specs/058-cassolink-heartbeat/quickstart.md` in emulation, and with the owner on the real //c
-- [ ] T079 Run `scripts/Build.ps1 -Target Rebuild -RunCodeAnalysis`, the unit suite with `scripts/RunTests.ps1`, and the CassoLink scenario classes again, each time limited. The rebuild and the unit suite are done, and the scenario classes haven't been run again
+- [x] T079 Run `scripts/Build.ps1 -Target Rebuild -RunCodeAnalysis`, the unit suite with `scripts/RunTests.ps1`, and the CassoLink scenario classes again, each time limited.
 - [x] T080 Run `scripts/CheckStyle.ps1 -Mode Tree`
-- [ ] T081 Add the `CHANGELOG.md` entry, and update `README.md` where the CassoLink text changed. Check both with `C:/Users/relmer/.claude/scripts/Check-Prose.ps1`, then commit
+- [x] T081 Add the `CHANGELOG.md` entry, and update `README.md` where the CassoLink text changed. Check both with `C:/Users/relmer/.claude/scripts/Check-Prose.ps1`, then commit
 - [ ] T082 Before the merge to master, run the gates in `.github/copilot-instructions.md` with `scripts/RunMergeGate.ps1`
 
 ## Phase 9: IIgs parts and 230,400 baud (FR-021, FR-025)
