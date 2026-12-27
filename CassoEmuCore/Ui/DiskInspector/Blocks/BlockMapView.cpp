@@ -1177,6 +1177,34 @@ std::wstring BlockMapView::DescribeBlocks (uint32_t cell) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockMapView::GetCellRoleName
+//
+//  A cell of several blocks has their most notable role's name.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+LPCWSTR BlockMapView::GetCellRoleName (uint32_t cell) const
+{
+    uint32_t  first = m_rangeFirst + m_grid.GetFirstBlock (cell);
+    uint32_t  last  = m_rangeFirst + m_grid.GetLastBlock (cell);
+    LPCWSTR   label = first == last ? m_model->GetMapLabel (first) : nullptr;
+
+
+
+    if (label != nullptr)
+    {
+        return label;
+    }
+
+    return m_model->HasNoFileSystem() ? BlockMap::GetContentsName (m_roles[cell]) : BlockMap::GetRoleName (m_roles[cell]);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockMapView::DescribeCell
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1184,7 +1212,6 @@ std::wstring BlockMapView::DescribeBlocks (uint32_t cell) const
 std::wstring BlockMapView::DescribeCell (uint32_t cell) const
 {
     uint32_t      first  = m_rangeFirst + m_grid.GetFirstBlock (cell);
-    uint32_t      last   = m_rangeFirst + m_grid.GetLastBlock (cell);
     std::wstring  text;
     std::wstring  owners;
 
@@ -1196,7 +1223,7 @@ std::wstring BlockMapView::DescribeCell (uint32_t cell) const
     }
 
     text   = DescribeBlocks (cell) + L": ";
-    text  += first == last && m_model->GetMapLabel (first) != nullptr ? m_model->GetMapLabel (first) : BlockMap::GetRoleName (m_roles[cell]);
+    text  += GetCellRoleName (cell);
     owners = m_model->GetOwners (first);
 
     if (!owners.empty())
@@ -1993,12 +2020,12 @@ std::wstring BlockMapView::GetBlockLabel (uint32_t block) const
         return owners;
     }
 
-    if (m_model->GetMapLabel (block) != nullptr)
+    if (role == SectorRole::Free)
     {
-        return m_model->GetMapLabel (block);
+        return std::wstring();
     }
 
-    return role == SectorRole::Free ? std::wstring() : BlockMap::GetRoleName (role);
+    return m_model->GetMapLabel (block) != nullptr ? m_model->GetMapLabel (block) : BlockMap::GetRoleName (role);
 }
 
 
@@ -2317,7 +2344,6 @@ bool BlockMapView::GetTooltip (POINT pointPx, std::wstring & outText, RECT & out
 {
     int64_t               cell   = FindCellAt (pointPx);
     uint32_t              first  = 0;
-    uint32_t              last   = 0;
     std::wstring          owners;
     vector<std::wstring>  issues;
 
@@ -2328,9 +2354,8 @@ bool BlockMapView::GetTooltip (POINT pointPx, std::wstring & outText, RECT & out
         return false;
     }
 
-    first   = m_rangeFirst + m_grid.GetFirstBlock ((uint32_t) cell);
-    last    = m_rangeFirst + m_grid.GetLastBlock ((uint32_t) cell);
-    owners  = m_model->GetOwners (first);
+    first  = m_rangeFirst + m_grid.GetFirstBlock ((uint32_t) cell);
+    owners = m_model->GetOwners (first);
 
     outText.clear();
     GetIssueLines (cell, issues);
@@ -2340,7 +2365,7 @@ bool BlockMapView::GetTooltip (POINT pointPx, std::wstring & outText, RECT & out
         outText += line + L"\n";
     }
 
-    outText += DescribeBlocks ((uint32_t) cell) + L"\n" + (first == last && m_model->GetMapLabel (first) != nullptr ? m_model->GetMapLabel (first) : BlockMap::GetRoleName (m_roles[(size_t) cell]));
+    outText += DescribeBlocks ((uint32_t) cell) + L"\n" + GetCellRoleName ((uint32_t) cell);
 
     if (!owners.empty())
     {

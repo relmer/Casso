@@ -637,6 +637,11 @@ bool ExplorerWindowParts::HandleTimer (UINT_PTR timerId)
             cassoLinkManager.HandleRunningChanged();
         }
 
+        if (context.app.links != nullptr)
+        {
+            context.app.links->MoveDrives();
+        }
+
         return true;
     }
 

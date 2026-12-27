@@ -34,12 +34,14 @@ struct FatTrackStep
 //
 //  FatTrackWrite
 //
-//  A fat track is one stream at every quarter-track position across two or
+//  A fat track is one track at every quarter-track position across two or
 //  more whole tracks, as tracks 5 and 6 of Archon are: its loader reads the
-//  ring at 5, 5.5 and 6. Of two writes a half track apart or less, the second
-//  can destroy the first, and with two a full track apart nothing between
-//  them reads, so the band is erased with no flux and the ring is written
-//  once, at its middle.
+//  ring at 5, 5.5 and 6. A disk image can have it as one stream or, as a
+//  capture of a floppy does, as one stream for each time the head read it.
+//
+//  Of two writes a half track apart or less, the second can destroy the
+//  first, and with two a full track apart nothing between them reads, so the
+//  band is erased with no flux and the ring is written once, at its middle.
 //
 //  PlanImage does so for a raw image's write. BuildSteps is an experiment
 //  with the ring and the erases at any positions, for tracks 5 and 6 only.
@@ -67,7 +69,8 @@ public:
     //  Replaces the tracks of each fat track that one ring can cover with
     //  the erases of its band and the ring, ahead of every other track: the
     //  outer erases are a half track from the whole tracks beside the band,
-    //  which are written after them.
+    //  which are written after them. The ring has the bits of the whole track
+    //  with more good sectors, or the first when they have as many.
     //
     //  One ring reads from about a half track below it to a half track above,
     //  so it covers two whole tracks. A fat track of three or more is written
@@ -109,6 +112,8 @@ private:
     static constexpr int   kRingTracks      = 2;        // the whole tracks one ring covers
     static constexpr Byte  kThirteenProlog2 = 0xB5;     // the third byte of a 13-sector address field's prolog
 
+    using AddressField = std::array<Byte, 8>;
+
     //  A fat track of an image, by the first and last whole track it covers.
     struct Band
     {
@@ -117,7 +122,17 @@ private:
     };
 
     static void  FindBands         (const DiskImage & image, std::vector<Band> & outBands);
-    static bool  HasAddressField   (const RawWriteStream & stream);
+
+    //  The position after the last one in a row with `position`'s slot.
+    static int   FindEnd           (const DiskImage & image, int position);
+
+    //  Whether the stream at a position is another read of the same track:
+    //  most address fields of each are in the other, and so is their data.
+    static bool  IsSameTrack       (const DiskImage & image, const RawWriteStream & stream, int position);
+    static bool  HasSameFields     (const RawWriteStream & stream, const RawWriteStream & other);
+
+    //  The nibbles of each address field's volume, track, sector and checksum.
+    static void  ListAddressFields (const RawWriteStream & stream, std::vector<AddressField> & outFields);
 
     //  The positions erased for a fat track, from its first and last whole
     //  track's positions.

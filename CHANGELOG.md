@@ -6,7 +6,33 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 Versioned entries use `MAJOR.MINOR.PATCH` from [Version.h](CassoCore/Version.h).
 Entries before versioning was introduced use dates only.
 
-## [Unreleased]
+## [1.35.1] - 2026-12-26
+
+### Fixed
+
+#### Casso
+
+- Fix the I/O ERROR when DOS 3.3 or DOS 3.2 saves to a `.nib` or `.nb2` disk.
+  Each write made the next sector on the track unreadable.
+- Fix sectors going missing from a `.nib` or `.nb2` file when it is saved.
+- Fix a `.nib` file being damaged by a Disk Inspector edit made after the
+  guest wrote to the same track.
+- Fix the I/O ERROR when DOS saves to a Trackstar `.app` disk, and sectors going
+  missing from the file when it is saved.
+- Fix a copy-protected track in an `.app` file getting shorter each time it is
+  written and saved.
+- Fix the track length stored in a Trackstar `.app` file for an erased track.
+
+#### Casso Explorer
+
+- Fix the CassoLink boot disk ignoring its static IP address on an Uthernet II.
+  It used DHCP instead. Now it uses DHCP only when no address is set.
+- Use DHCP on a CassoLink disk made for an Apple found on the network. Its
+  address at the time was put on the disk as a static one.
+- Label blocks "Boot block", "Data", or "Empty" in the Block Inspector when a
+  disk has no file system, instead of showing every block as free.
+
+## [1.35.0] - 2026-12-25
 
 ### Added
 
@@ -52,7 +78,8 @@ Entries before versioning was introduced use dates only.
 - Show the name of the disk being booted for its thumbnail in the status bar.
 - Add a character editor for Wizardry I, II, III, and V. Edit stats, passwords,
   levels, and spells, bring back lost characters, and return characters from
-  the maze or add them to a party there.
+  the maze or add them to a party there. Undo changes discards one character's
+  edits, and a backup copy of the image is saved before the first change.
 - Add a saved game editor for Wizardry IV. Edit Werdna and the summoned
   groups, and copy or free save slots.
 - Add a map of every maze level to the preview of a Wizardry disk, not only the
@@ -70,6 +97,17 @@ Entries before versioning was introduced use dates only.
   `PLAYER.DATA` inside the disk image.
 - Add the summoned groups, position, items, and free slots to the preview of a
   Wizardry IV disk.
+- Add a choice of DHCP or a static IP address to the CassoLink wizard.
+- Add a masked box for a network card's IP address in the CassoLink wizard and
+  the connection dialog. The wizard's port is in a separate box.
+- Every CassoLink ProDOS virtual drives disk now includes the Uthernet II
+  driver as well as the serial driver, and uses the card it finds in any
+  slot.
+- The CassoLink ProDOS virtual drives disk now supports DHCP for an
+  Uthernet II, and Casso Explorer serves the drives to the Apple it finds on
+  the network.
+- Add MAC address randomization to CassoLink boot disks for the original
+  Uthernet and LANceGS.
 
 #### CassoCli
 
@@ -81,6 +119,8 @@ Entries before versioning was introduced use dates only.
 
 #### Casso
 
+- Change the Reset shortcut to Ctrl+F12 and the power cycle shortcut to
+  Ctrl+Alt+P. On a ][ or ][+, F12 alone also resets.
 - Start new setups on the Apple //e Enhanced.
 - GH #187: Install a Language Card in the ][+ by default, so ProDOS boots on it.
   To remove it, set slot 0 to Empty in Settings, on the Slots tab.
@@ -141,6 +181,8 @@ Entries before versioning was introduced use dates only.
   cassette port.
 - Match Apple's timing for the //c disk port after its motor is turned off,
   and stop a SmartPort write when the program runs out of bytes.
+- Fix 3.5-inch drive reads that could return 0 when a program read the same
+  byte twice in quick succession.
 - Erase the written stretch from the data a half track to either side of a
   disk write, as a real drive's head does.
 - Boot a copy of a disk with an extra-wide track, such as Archon, that was
@@ -183,6 +225,8 @@ Entries before versioning was introduced use dates only.
 - Fix raw writes of disks with an extra-wide track, such as Archon, by writing
   it as one track. A track too wide to write as one is listed in the write's
   result.
+- Fix raw writes of captures of those disks, which wrote the extra-wide track as
+  two tracks.
 - Fix raw writes of Ultima IV that could start inside a sector on a drive that
   turns fast.
 - Fix raw writes that skipped a quarter or half track with different data from
@@ -261,6 +305,7 @@ Entries before versioning was introduced use dates only.
   directory entries, and report a Pascal disk's damaged entries once with
   their count.
 - Fix Tab stopping twice on a list that has no column headers.
+- Fix Tab stopping on the navigation pane when the pane is hidden.
 - Highlight selected text in a text field only while the field has the focus.
 - Hide View as when a preview has no other views, to make room on its toolbar
   for buttons such as Edit characters.
@@ -275,6 +320,11 @@ Entries before versioning was introduced use dates only.
   in the Full Send window's activity.
 - Fix boot results that were set on a renamed image when a new image was saved
   with its old name.
+- Check for an Uthernet II by its W5100's reset values instead of reading
+  back its address registers, because the W5100's datasheet doesn't
+  document those registers as readable and the read can fail on some cards.
+- Read the 140K CassoLink disk through a storage card's ProDOS driver, so
+  that it can now boot from storage cards as well as 5.25-inch drives.
 
 #### CassoCli
 

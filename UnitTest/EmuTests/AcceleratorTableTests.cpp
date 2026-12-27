@@ -20,16 +20,50 @@ TEST_CLASS (AcceleratorTableTests)
 {
 public:
 
-    //  Ctrl+Shift+R resets the machine, and with Alt down as Open Apple or
+    //  Ctrl+F12 resets the machine, and with Alt down as Open Apple or
     //  Closed Apple it is a Ctrl-Open-Apple-Reset.
-    TEST_METHOD (Reset_TakesCtrlShiftRWithOrWithoutAlt)
+    TEST_METHOD (Reset_IsCtrlF12WithOrWithoutAlt)
     {
         std::vector<std::string>  entries = ReadEntries ("IDM_MACHINE_RESET");
 
 
 
-        Assert::IsTrue (HasEntry (entries, "\"R\"", false), L"Ctrl+Shift+R resets");
-        Assert::IsTrue (HasEntry (entries, "\"R\"", true),  L"Ctrl+Alt+Shift+R resets");
+        Assert::AreEqual ((size_t) 2, entries.size());
+        Assert::IsTrue   (HasEntry (entries, "VK_F12", true, false), L"Ctrl+F12 resets");
+        Assert::IsTrue   (HasEntry (entries, "VK_F12", true, true),  L"Ctrl+Alt+F12 resets");
+    }
+
+
+    TEST_METHOD (ResetKeyAlone_IsF12)
+    {
+        std::vector<std::string>  entries = ReadEntries ("IDM_MACHINE_RESET_KEY");
+
+
+
+        Assert::AreEqual ((size_t) 1, entries.size());
+        Assert::IsTrue   (HasEntry (entries, "VK_F12", false, false), L"F12 presses Reset");
+    }
+
+
+    TEST_METHOD (PowerCycle_IsCtrlAltP)
+    {
+        std::vector<std::string>  entries = ReadEntries ("IDM_MACHINE_POWERCYCLE");
+
+
+
+        Assert::AreEqual ((size_t) 1, entries.size());
+        Assert::IsTrue   (HasEntry (entries, "\"P\"", true, true), L"Ctrl+Alt+P power-cycles");
+    }
+
+
+    TEST_METHOD (Pause_IsPauseAlone)
+    {
+        std::vector<std::string>  entries = ReadEntries ("IDM_MACHINE_PAUSE");
+
+
+
+        Assert::AreEqual ((size_t) 1, entries.size());
+        Assert::IsTrue   (HasEntry (entries, "VK_PAUSE", false, false), L"Pause pauses");
     }
 
 
@@ -79,7 +113,8 @@ private:
     }
 
 
-    static bool HasEntry (const std::vector<std::string> & entries, const std::string & key, bool alt)
+    //  Whether an entry has the key with exactly these modifiers, without Shift.
+    static bool HasEntry (const std::vector<std::string> & entries, const std::string & key, bool ctrl, bool alt)
     {
         bool  found = false;
 
@@ -92,7 +127,7 @@ private:
             bool  isShift = entry.find ("SHIFT")   != std::string::npos;
             bool  isAlt   = entry.find ("ALT")     != std::string::npos;
 
-            found = found || (isKey && isCtrl && isShift && isAlt == alt);
+            found = found || (isKey && isCtrl == ctrl && !isShift && isAlt == alt);
         }
 
         return found;

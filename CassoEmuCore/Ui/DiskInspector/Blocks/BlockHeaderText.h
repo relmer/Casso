@@ -49,7 +49,8 @@ class BlockHeaderText
 {
 public:
     //  Free or Used, then the block's role for a block in use, then each
-    //  file the block is in.
+    //  file the block is in. With no file system, only "Boot block", "Data"
+    //  or "Empty".
     static vector<BlockCapsule>  BuildCapsules (const BlockInspectorModel & model, uint32_t block);
 
     //  The block's Disk Copy tag bytes, and whether the block differs from

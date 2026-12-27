@@ -230,7 +230,7 @@ public:
 
     TEST_METHOD (ResetClearsLifetimeNibbleCounters)
     {
-        // Regression for the Ctrl+Shift+R PowerCycle path: the status-bar
+        // Regression for the PowerCycle path: the status-bar
         // tooltip reads GetReadNibbles / GetWriteNibbles, so a power cycle
         // that did not zero them left the tooltip showing stale pre-cycle
         // counts. Reset() is invoked from Disk2Controller::PowerCycle

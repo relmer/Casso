@@ -404,6 +404,7 @@
     <ClCompile Include="EmuTests\DiskPutCommandTests.cpp" />
     <ClCompile Include="EmuTests\DiskPutConversionTests.cpp" />
     <ClCompile Include="EmuTests\DiskRunnerFixtures.cpp" />
+    <ClCompile Include="EmuTests\GuestWriteFixtures.cpp" />
     <ClCompile Include="EmuTests\DiskSectorCommandTests.cpp" />
     <ClCompile Include="EmuTests\InfocomSaveTests.cpp" />
     <ClCompile Include="EmuTests\DiskHelpTextTests.cpp" />
@@ -795,6 +796,7 @@
     <ClCompile Include="CassoExplorer\NewFileMarksTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoExplorerLinkDialogTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoLinkConnectionsTests.cpp" />
+    <ClCompile Include="CassoExplorer\AnnouncedDrivesTests.cpp" />
     <ClCompile Include="CassoExplorer\CassoLinkLogFileTests.cpp" />
     <ClCompile Include="CassoExplorer\AppleDriveActionsTests.cpp" />
     <ClCompile Include="CassoExplorer\LinkBootstrapChoicesTests.cpp" />
@@ -821,6 +823,7 @@
     <ClCompile Include="CassoExplorer\WizardrySheetLayoutTests.cpp" />
     <ClCompile Include="CassoExplorer\WizardrySpellBookTests.cpp" />
     <ClCompile Include="CassoExplorer\WizardrySlotSessionTests.cpp" />
+    <ClCompile Include="CassoExplorer\WizardrySpellGridTests.cpp" />
     <ClCompile Include="CassoExplorer\WizardryLevelPlannerTests.cpp" />
     <ClCompile Include="CassoExplorer\BasicConversionTests.cpp" />
     <ClCompile Include="CassoExplorer\BasicListingOutputTests.cpp" />
@@ -1002,6 +1005,7 @@
     <ClCompile Include="Dxui\DxuiShimmerTests.cpp" />
     <ClCompile Include="Dxui\DxuiTextInputCaretTests.cpp" />
     <ClCompile Include="Dxui\DxuiTextInputGroupedTests.cpp" />
+    <ClCompile Include="Dxui\DxuiIpv4InputTests.cpp" />
     <ClCompile Include="Dxui\DxuiTextInputDegenerateTests.cpp" />
     <ClCompile Include="Dxui\DxuiTextInputWordSelectionTests.cpp" />
     <ClCompile Include="Dxui\DxuiOrbitControlTests.cpp" />
@@ -1313,6 +1317,7 @@
     <ClInclude Include="CassoLink\CassetteLinkRig.h" />
     <ClInclude Include="CassoLink\EmulatedCassetteAudio.h" />
     <ClInclude Include="CassoLink\MachineSocketStream.h" />
+    <ClInclude Include="CassoLink\WriteOnlyPointerCard.h" />
     <ClInclude Include="CassoLink\BlockLinkRig.h" />
     <ClInclude Include="CassoLink\CassoLinkNetworkRig.h" />
     <ClInclude Include="CassoLink\SteppedByteStream.h" />

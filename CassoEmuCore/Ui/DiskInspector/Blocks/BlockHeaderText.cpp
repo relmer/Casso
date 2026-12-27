@@ -17,7 +17,8 @@
 //
 //  BlockHeaderText::BuildCapsules
 //
-//  A damaged role's capsule is drawn red.
+//  A damaged role's capsule is drawn red. With no file system, nothing marks
+//  a block used or free, so there is no capsule for it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -34,7 +35,10 @@ vector<BlockCapsule> BlockHeaderText::BuildCapsules (const BlockInspectorModel &
 
 
 
-    capsules.push_back ({ isFree ? L"Free" : L"Used", false });
+    if (!model.HasNoFileSystem())
+    {
+        capsules.push_back ({ isFree ? L"Free" : L"Used", false });
+    }
 
     if (!isFree)
     {

@@ -149,12 +149,17 @@ BlockStripCells::Row BlockStripCells::BuildRun (const vector<uint32_t> & blocks)
 vector<uint32_t> BlockStripCells::FindLooseRun (const BlockMap & map, uint32_t block)
 {
     vector<uint32_t>  run;
-    uint32_t          first = block;
-    uint32_t          end   = block;
+    uint32_t          first  = block;
+    uint32_t          end    = block;
+    bool              byRole = map.fileSystem == BlockFileSystem::None && block < map.GetBlockCount();
+    SectorRole        role   = byRole ? map.blocks[block].role : SectorRole::Free;
 
 
 
-    auto  isLoose = [&map] (uint32_t at) { return at < map.GetBlockCount() && map.blocks[at].owners.empty() && map.blocks[at].structure == BlockStructure::None; };
+    auto  isLoose = [&map, byRole, role] (uint32_t at)
+    {
+        return at < map.GetBlockCount() && map.blocks[at].owners.empty() && map.blocks[at].structure == BlockStructure::None && (!byRole || map.blocks[at].role == role);
+    };
 
     if (!isLoose (block))
     {

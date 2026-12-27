@@ -266,6 +266,10 @@ struct BlockMap
     //  damage, in its findings.
     static LPCWSTR     GetRoleName (SectorRole role);
 
+    //  "Boot block", "Data" or "Empty", for a block of an image with no
+    //  file system, where nothing marks a block used or free.
+    static LPCWSTR     GetContentsName (SectorRole role);
+
     //  A damage role as a finding's sentence, for `count` blocks or sectors,
     //  as "There are 7 blocks in use that are marked free", and for the one block a header
     //  describes, as "This block is in two or more files". Empty for any

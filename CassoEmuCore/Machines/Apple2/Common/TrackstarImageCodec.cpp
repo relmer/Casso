@@ -129,11 +129,7 @@ int TrackstarImageCodec::GetQuarterTracksPerEntry (int trackCount)
 //  TrackstarImageCodec::Load
 //
 //  Each track entry becomes one slot, its bytes reversed into forward order
-//  and packed at eight bits per byte.
-//
-//  A stored length of zero marks a track the Trackstar software couldn't
-//  analyze. The whole data area loads anyway, as in CiderPress II, since a
-//  track that failed analysis can contain readable data.
+//  and packed as a .nib track's are, with the sync of each gap as self-sync.
 //
 //  In an 80-track image, entry 2N is whole track N and entry 2N+1 is the half
 //  track after it. A quarter-track position maps to the entry at or below it,
@@ -143,12 +139,14 @@ int TrackstarImageCodec::GetQuarterTracksPerEntry (int trackCount)
 
 HRESULT TrackstarImageCodec::Load (const vector<Byte> & raw, DiskImage & out)
 {
-    HRESULT   hr          = S_OK;
-    int       trackCount  = 0;
-    int       track       = 0;
-    int       qt          = 0;
-    int       perEntry    = 0;
-    bool      recognized  = false;
+    HRESULT       hr         = S_OK;
+    int           trackCount = 0;
+    int           track      = 0;
+    int           qt         = 0;
+    int           perEntry   = 0;
+    size_t        length     = 0;
+    bool          recognized = false;
+    vector<Byte>  bytes;
 
 
 
@@ -162,25 +160,9 @@ HRESULT TrackstarImageCodec::Load (const vector<Byte> & raw, DiskImage & out)
 
     for (track = 0; track < trackCount; track++)
     {
-        size_t  offset = static_cast<size_t> (track) * kTrackBlockSize;
-        size_t  length = GetStoredLength (raw, offset);
-        size_t  i      = 0;
+        length = GetSourceTrack (raw, static_cast<size_t> (track) * kTrackBlockSize, bytes);
 
-        if (length == 0)
-        {
-            length = kMaxDataSize;
-        }
-
-        out.ResizeTrack (track, length * NibbleImageCodec::kBitsPerNibble);
-
-        vector<Byte>  &  bits = out.GetTrackBitsForWrite (track);
-
-        for (i = 0; i < length; i++)
-        {
-            bits[i] = raw[offset + kDataOffset + length - i - 1];
-        }
-
-        out.SetTrackBitCount (track, length * NibbleImageCodec::kBitsPerNibble);
+        NibbleImageCodec::LoadTrack (bytes.data(), length, out, track);
     }
 
     perEntry = GetQuarterTracksPerEntry (trackCount);
@@ -205,11 +187,45 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TrackstarImageCodec::GetSourceTrack
+//
+//  A block's track bytes in forward order, and how many there are.
+//
+//  A stored length of zero marks a track the Trackstar software couldn't
+//  analyze. The whole data area is used anyway, as in CiderPress II, since a
+//  track that failed analysis can contain readable data.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t TrackstarImageCodec::GetSourceTrack (const vector<Byte> & sourceBytes, size_t blockOffset, vector<Byte> & outBytes)
+{
+    size_t        length = GetStoredLength (sourceBytes, blockOffset);
+    const Byte  * data   = &sourceBytes[blockOffset + kDataOffset];
+
+
+
+    if (length == 0)
+    {
+        length = kMaxDataSize;
+    }
+
+    outBytes.resize   (length);
+    std::reverse_copy (data, data + length, outBytes.begin());
+
+    return length;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TrackstarImageCodec::DoesSourceMatch
 //
-//  Whether a slot's bits are exactly the source block's data, so the block can
-//  be copied as it is, including the bytes past the stored length and the
-//  header.
+//  Whether a slot's cells are exactly the ones its source block loads as, so
+//  the block can be copied as it is, including the bytes past the stored
+//  length and the header. The slot must have as many cells as the source.
 //
 //  A dirty flag can't answer this. The flag clears on every save while the
 //  source bytes stay as the disk was inserted, so a track written and saved
@@ -217,51 +233,13 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool TrackstarImageCodec::DoesSourceMatch (
-    const DiskImage     &  img,
-    int                    slot,
-    const vector<Byte>  &  sourceBytes,
-    size_t                 blockOffset)
+bool TrackstarImageCodec::DoesSourceMatch (const DiskImage & img, int slot, const vector<Byte> & sourceBits)
 {
-    size_t  length  = 0;
-    size_t  bits    = 0;
-    size_t  i       = 0;
-    bool    matches = false;
+    const vector<Byte>  &  bits = img.GetTrackBits (slot);
 
 
 
-    if (slot < 0 || slot >= img.GetTrackCount())
-    {
-        return false;
-    }
-
-    length = GetStoredLength (sourceBytes, blockOffset);
-
-    if (length == 0)
-    {
-        length = kMaxDataSize;
-    }
-
-    bits = img.GetTrackBitCount (slot);
-
-    if (bits != length * NibbleImageCodec::kBitsPerNibble)
-    {
-        return false;
-    }
-
-    const vector<Byte>  &  packed = img.GetTrackBits (slot);
-
-    for (i = 0; i < length; i++)
-    {
-        if (packed[i] != sourceBytes[blockOffset + kDataOffset + length - i - 1])
-        {
-            break;
-        }
-    }
-
-    matches = i == length;
-
-    return matches;
+    return bits.size() == sourceBits.size() && memcmp (bits.data(), sourceBits.data(), bits.size()) == 0;
 }
 
 
@@ -274,17 +252,23 @@ bool TrackstarImageCodec::DoesSourceMatch (
 //
 //  One track block built from the bytes a drive would read off the slot.
 //
-//  The data length is the derived count, so a Trackstar track has no padding
-//  inside its data and isn't rotated. The unused end of the data
-//  area is filled with $FF, as CiderPress II writes it. A slot with no data,
-//  or none that reads as nibbles, is filled with $FF, as CiderPress II fills
-//  the tracks past 35 on a new image.
+//  A track loaded from this block has the source's stored length again: sync
+//  bytes are added to its widest gap or taken from it, as in a .nib. For any
+//  other track the data length is the derived count, so the track has no
+//  padding inside its data and isn't rotated. The unused end of the data area
+//  is filled with $FF, as CiderPress II writes it. A slot with no data, or none
+//  that reads as nibbles, is filled with $FF, as CiderPress II fills the tracks
+//  past 35 on a new image. Its data length is the source's when it was loaded
+//  from this block, and the whole data area otherwise.
+//
+//  `sourceLength` is 0 for a track that was not loaded from this block.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT TrackstarImageCodec::WriteDerivedBlock (
     const DiskImage  &  img,
     int                 slot,
+    size_t              sourceLength,
     Byte                trackFlag,
     const Byte       *  description,
     Byte             *  block)
@@ -307,6 +291,11 @@ HRESULT TrackstarImageCodec::WriteDerivedBlock (
     {
         hr = NibbleImageCodec::DeriveTrack (img, slot, nibbles);
         CHR (hr);
+
+        if (sourceLength != 0)
+        {
+            NibbleImageCodec::FitToLength (nibbles, sourceLength);
+        }
     }
 
     count = nibbles.size();
@@ -316,7 +305,7 @@ HRESULT TrackstarImageCodec::WriteDerivedBlock (
 
     if (count == 0)
     {
-        count = kMaxDataSize;
+        count = (sourceLength != 0) ? sourceLength : kMaxDataSize;
     }
     else
     {
@@ -356,14 +345,16 @@ HRESULT TrackstarImageCodec::Serialize (
     const vector<Byte>  &  sourceBytes,
     vector<Byte>        &  out)
 {
-    HRESULT   hr          = S_OK;
-    HRESULT   hrSource    = S_OK;
-    int       trackCount  = kFortyTracks;
-    int       track       = 0;
-    int       perEntry    = 0;
-    bool      hasSource   = false;
-    Byte      trackFlag   = kFortyTrackFlag;
-    Byte      description[kDescriptionSize];
+    HRESULT       hr         = S_OK;
+    HRESULT       hrSource   = S_OK;
+    int           trackCount = kFortyTracks;
+    int           track      = 0;
+    int           perEntry   = 0;
+    bool          hasSource  = false;
+    Byte          trackFlag  = kFortyTrackFlag;
+    Byte          description[kDescriptionSize];
+    vector<Byte>  bytes;
+    vector<Byte>  bits;
 
 
 
@@ -393,14 +384,26 @@ HRESULT TrackstarImageCodec::Serialize (
     {
         size_t  offset = static_cast<size_t> (track) * kTrackBlockSize;
         int     slot   = img.GetMappedSlot (track * perEntry);
+        size_t  length = 0;
 
-        if (hasSource && DoesSourceMatch (img, slot, sourceBytes, offset))
+        if (hasSource && slot >= 0 && slot < img.GetTrackCount())
+        {
+            length = GetSourceTrack (sourceBytes, offset, bytes);
+
+            //  A slot of another length was not loaded from this block.
+            if (NibbleImageCodec::PackBlock (bytes.data(), length, bits) != img.GetTrackBitCount (slot))
+            {
+                length = 0;
+            }
+        }
+
+        if (length != 0 && DoesSourceMatch (img, slot, bits))
         {
             memcpy (&out[offset], &sourceBytes[offset], kTrackBlockSize);
             continue;
         }
 
-        hr = WriteDerivedBlock (img, slot, trackFlag, description, &out[offset]);
+        hr = WriteDerivedBlock (img, slot, length, trackFlag, description, &out[offset]);
         CHR (hr);
     }
 

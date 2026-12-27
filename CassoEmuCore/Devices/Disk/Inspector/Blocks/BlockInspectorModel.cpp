@@ -379,6 +379,11 @@ HRESULT BlockInspectorModel::BuildVolumes()
         }
     }
 
+    if (HasNoFileSystem())
+    {
+        BlockMapBuilder::MarkContents (*m_volumes[0]->store, m_volumes[0]->map);
+    }
+
     return hr;
 }
 
@@ -1374,7 +1379,7 @@ LPCWSTR BlockInspectorModel::GetMapLabel (uint32_t block) const
 
     if (!IsMapBlock (block, isDescriptor))
     {
-        return nullptr;
+        return HasNoFileSystem() ? BlockMap::GetContentsName (GetRole (block)) : nullptr;
     }
 
     return isDescriptor ? L"Driver descriptor" : L"Partition map";

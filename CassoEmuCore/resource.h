@@ -11,6 +11,7 @@
 #define IDM_EDIT_COPY_SCREENSHOT    40006
 #define IDM_EDIT_PASTE              40007
 
+#define IDM_MACHINE_RESET_KEY       40008  // the Reset key without Control
 #define IDM_MACHINE_RESET           40010
 #define IDM_MACHINE_POWERCYCLE      40011
 #define IDM_MACHINE_PAUSE           40012

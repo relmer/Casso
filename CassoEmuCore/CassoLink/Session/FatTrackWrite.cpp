@@ -135,12 +135,24 @@ void FatTrackWrite::PlanImage (const DiskImage & image, std::vector<RawWriteTrac
         int   last   = band.last  * kFullTrack;
         auto  isIn   = [first, last] (const RawWriteTrack & track) { return track.position >= first && track.position <= last; };
         auto  marked = std::ranges::find_if (ioTracks, isIn);
+        int   best   = 0;
 
         if (CanWriteAsRing (band, ioTracks))
         {
             const int         ring[] = { (first + last) / 2 };
             std::vector<int>  erases;
             RawWriteTrack     source = *marked;
+
+            for (const RawWriteTrack & track : ioTracks)
+            {
+                int  good = isIn (track) ? CountSectors (track.stream.values) : 0;
+
+                if (good > best)
+                {
+                    source = track;
+                    best   = good;
+                }
+            }
 
             source.fatFirst = band.first;
             source.fatLast  = band.last;
@@ -199,7 +211,8 @@ void FatTrackWrite::ListErases (int first, int last, std::vector<int> & outErase
 //  FatTrackWrite::FindBands
 //
 //  A stream with no address field isn't a fat track: blank tracks of an image
-//  can all be one stream.
+//  can all be one stream. A position with no data ends a band, since a fat
+//  track reads at each one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -213,21 +226,29 @@ void FatTrackWrite::FindBands (const DiskImage & image, std::vector<Band> & outB
 
     while (position < RawWriteStream::kWritablePositions)
     {
-        int             slot   = image.ResolveQuarterTrack (position);
-        int             end    = position + 1;
-        Band            band;
-        RawWriteStream  stream;
-        bool            varied = false;
+        int                        slot    = image.ResolveQuarterTrack (position);
+        int                        end     = FindEnd (image, position);
+        Band                       band;
+        RawWriteStream             stream;
+        std::vector<AddressField>  fields;
+        bool                       varied  = false;
+        bool                       isTrack = slot >= 0 && RawWriteStream::TryFromSlot (image, slot, stream, varied);
 
-        while (end < RawWriteStream::kWritablePositions && image.ResolveQuarterTrack (end) == slot)
+        if (isTrack)
         {
-            end++;
+            ListAddressFields (stream, fields);
+            isTrack = !fields.empty();
+        }
+
+        while (isTrack && end < RawWriteStream::kWritablePositions && IsSameTrack (image, stream, end))
+        {
+            end = FindEnd (image, end);
         }
 
         band.first = (position + kFullTrack - 1) / kFullTrack;
         band.last  = (end - 1) / kFullTrack;
 
-        if (slot >= 0 && band.last > band.first && RawWriteStream::TryFromSlot (image, slot, stream, varied) && HasAddressField (stream))
+        if (isTrack && band.last > band.first)
         {
             outBands.push_back (band);
         }
@@ -242,28 +263,123 @@ void FatTrackWrite::FindBands (const DiskImage & image, std::vector<Band> & outB
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  FatTrackWrite::HasAddressField
+//  FatTrackWrite::FindEnd
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool FatTrackWrite::HasAddressField (const RawWriteStream & stream)
+int FatTrackWrite::FindEnd (const DiskImage & image, int position)
 {
-    const std::vector<Byte>  & values = stream.values;
-    size_t                     count  = values.size();
-    bool                       found  = false;
+    int  slot = image.ResolveQuarterTrack (position);
+    int  end  = position + 1;
 
 
 
-    for (size_t at = 0; !found && at < count; at++)
+    while (end < RawWriteStream::kWritablePositions && image.ResolveQuarterTrack (end) == slot)
     {
-        Byte  third = values[(at + 2) % count];
-
-        found = values[at] == NibbleFormat::kProlog0
-                && values[(at + 1) % count] == NibbleFormat::kProlog1
-                && (third == NibbleFormat::kAddressProlog2 || third == kThirteenProlog2);
+        end++;
     }
 
-    return found;
+    return end;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FatTrackWrite::IsSameTrack
+//
+//  The address fields are compared as well as the data, since tracks with
+//  empty sectors can all have the same data.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FatTrackWrite::IsSameTrack (const DiskImage & image, const RawWriteStream & stream, int position)
+{
+    RawWriteStream  other;
+    int             slot   = image.ResolveQuarterTrack (position);
+    bool            varied = false;
+
+
+
+    return slot >= 0
+           && RawWriteStream::TryFromSlot (image, slot, other, varied)
+           && HasSameFields (stream, other)
+           && HasSameFields (other, stream)
+           && !RawWriteStream::HasOtherData (stream, &other, nullptr)
+           && !RawWriteStream::HasOtherData (other, &stream, nullptr);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FatTrackWrite::HasSameFields
+//
+//  Whether most of a stream's address fields are in the other. A damaged
+//  sector can have its address field misread.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FatTrackWrite::HasSameFields (const RawWriteStream & stream, const RawWriteStream & other)
+{
+    std::vector<AddressField>  fields;
+    std::vector<AddressField>  others;
+    ptrdiff_t                  found = 0;
+
+
+
+    ListAddressFields (stream, fields);
+    ListAddressFields (other,  others);
+
+    found = std::ranges::count_if (fields, [&others] (const AddressField & field) { return std::ranges::find (others, field) != others.end(); });
+
+    return found * 2 > std::ssize (fields);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FatTrackWrite::ListAddressFields
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FatTrackWrite::ListAddressFields (const RawWriteStream & stream, std::vector<AddressField> & outFields)
+{
+    constexpr size_t  kPrologBytes = 3;
+
+
+
+    const std::vector<Byte>  & values = stream.values;
+    size_t                     count  = values.size();
+
+
+
+    outFields.clear();
+
+    for (size_t at = 0; at < count; at++)
+    {
+        AddressField  field = {};
+        Byte          third = values[(at + 2) % count];
+
+        if (values[at] != NibbleFormat::kProlog0 || values[(at + 1) % count] != NibbleFormat::kProlog1 || (third != NibbleFormat::kAddressProlog2 && third != kThirteenProlog2))
+        {
+            continue;
+        }
+
+        for (size_t i = 0; i < field.size(); i++)
+        {
+            field[i] = values[(at + kPrologBytes + i) % count];
+        }
+
+        outFields.push_back (field);
+    }
 }
 
 

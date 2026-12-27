@@ -84,6 +84,8 @@ $kRemoteRoot  = 'D:/casso'
 $kSshOptions  = @('-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=4')
 $kDownloads   = Join-Path $env:USERPROFILE 'Downloads'
 
+$kMaxPushWaitSeconds = 300
+
 #  Windows' tar, because Git Bash has another one first in the path, which
 #  doesn't accept a drive letter.
 $kTar = Join-Path $env:SystemRoot 'System32\tar.exe'
@@ -264,6 +266,73 @@ function Get-SessionTitle {
 
 
 
+#
+#  Pushes the snapshot and checks that it is there. Throws after three tries.
+#
+#  One push at a time, because one of two simultaneous pushes with the same new
+#  objects can fail. The lock is released when this process ends for any reason.
+#
+#  While a ref's commit is missing, every push from any worktree fails, so
+#  those refs are deleted before another try.
+#
+function Send-Snapshot {
+    param(
+        [string]$Commit,
+        [string]$Ref
+    )
+
+    $path  = Join-Path ([System.IO.Path]::GetTempPath()) 'CassoRemote-push.lock'
+    $lock  = $null
+    $timer = [System.Diagnostics.Stopwatch]::StartNew()
+
+    while (-not $lock -and $timer.Elapsed.TotalSeconds -lt $kMaxPushWaitSeconds) {
+        try {
+            $lock = [System.IO.File]::Open($path, 'OpenOrCreate', 'ReadWrite', 'None')
+        }
+        catch [System.IO.IOException] {
+            Start-Sleep -Milliseconds 200
+        }
+    }
+
+    $check = "Set-Location '$kRemoteRoot/repo.git'; git cat-file -e '$Commit^{tree}' 2>`$null; if (`$LASTEXITCODE -eq 0) { exit 0 }; " +
+             "`$refs = @(git for-each-ref --format='%(objectname) %(refname)' refs/jobs); " +
+             "`$lost = @(`$refs -replace ' .*' | git cat-file --batch-check | Where-Object { `$_ -match ' missing`$' }) -replace ' .*'; " +
+             "foreach (`$line in `$refs) { `$object, `$ref = `$line -split ' '; if (`$object -in `$lost) { git update-ref -d `$ref `$object } }; exit 1"
+
+    try {
+        foreach ($try in 1..3) {
+            #  --no-verify: the pre-push hook checks style for pushes to a shared
+            #  remote, and this snapshot is never merged.
+            $output = & git -C $repoRoot push --quiet --no-verify --receive-pack='git receive-pack' "${BuildHost}:$kRemoteRoot/repo.git" "${Commit}:$Ref" 2>&1
+            $pushed = $LASTEXITCODE
+
+            & ssh @kSshOptions $BuildHost $check
+            $found = $LASTEXITCODE
+
+            if ($pushed -eq 0 -and $found -eq 0) {
+                return
+            }
+
+            #  The check exits with 0 or 1, so this is a failed connection.
+            if ($found -notin 0, 1) {
+                break
+            }
+        }
+    }
+    finally {
+        if ($lock) {
+            $lock.Dispose()
+        }
+    }
+
+    $reason = $pushed -ne 0 ? "exit code $pushed" : 'the commit is not there after the push'
+    throw (@("Could not push the snapshot to '$BuildHost' ($reason).") + $output -join "`n  ")
+}
+
+
+
+
+
 if ($Filter -and $Job -notin @('unit', 'asan', 'scenario')) {
     Exit-NoResult "-Filter applies to the unit, asan and scenario jobs only."
 }
@@ -284,8 +353,10 @@ if (-not $OutputDirectory) {
 
 #
 #  Connect before making a snapshot, so a machine that is off fails right away.
+#  Git's cleanup after a push is off there. RemoteJob.ps1 runs it once a day.
 #
-& ssh @kSshOptions $BuildHost "if (-not (Test-Path '$kRemoteRoot/repo.git')) { git init --quiet --bare '$kRemoteRoot/repo.git' }; exit `$LASTEXITCODE"
+& ssh @kSshOptions $BuildHost ("`$repo = '$kRemoteRoot/repo.git'; if (-not (Test-Path `$repo)) { git init --quiet --bare `$repo; if (`$LASTEXITCODE -ne 0) { exit 1 } }; " +
+    "if ((git -C `$repo config receive.autoGc) -ne 'false') { git -C `$repo config receive.autoGc false }; exit 0")
 
 if ($LASTEXITCODE -ne 0) {
     Exit-NoResult "The SSH connection to the build machine '$BuildHost' failed (exit code $LASTEXITCODE)."
@@ -304,12 +375,11 @@ catch {
     Exit-NoResult $_.Exception.Message
 }
 
-#  --no-verify: the pre-push hook checks style for pushes to a shared remote,
-#  and this snapshot is never merged. The gate job has its own style step.
-& git -C $repoRoot push --quiet --no-verify --receive-pack='git receive-pack' "${BuildHost}:$kRemoteRoot/repo.git" "${commit}:refs/jobs/$id"
-
-if ($LASTEXITCODE -ne 0) {
-    Exit-NoResult "Could not push the snapshot to '$BuildHost' (exit code $LASTEXITCODE)."
+try {
+    Send-Snapshot $commit "refs/jobs/$id"
+}
+catch {
+    Exit-NoResult $_.Exception.Message
 }
 
 #  One work folder per worktree: its folder name, plus a hash of the machine

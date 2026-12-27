@@ -309,8 +309,8 @@ hardware.
   Uthernet II in any other slot but a Disk II's, and waits for the PC on all
   of them at once. The first one the PC connects through is used.
 - Q: How does the PC find an Uthernet II booted from the universal disk? →
-  A: The disk gets its address by DHCP, or uses the address built into it
-  when no DHCP reply comes, and broadcasts an announcement to UDP port 6510
+  A: The disk uses the static address built into it, or DHCP when no address
+  is built in, and broadcasts an announcement to UDP port 6510
   about every two seconds while it waits: CASSOLINK, a version, its address,
   its port and its MAC address. Casso Explorer listens on that port and
   lists each announcement's Apple as an Uthernet II link root, never saved.
@@ -2641,8 +2641,8 @@ it was.
   Explorer reports that rather than offering them.
 - **Speeds differ at the two ends**: bootstrap runs at the slower bootstrap
   speed, and the link then moves both ends to the chosen speed.
-- **No DHCP server on an Uthernet II's network**: the boot disk uses the
-  address built into it, and its announcements and screen have that address.
+- **No DHCP server on an Uthernet II's network**: a boot disk made with a
+  static address uses it, and its announcements and screen have that address.
 - **A device other than the PC on one of the Apple's serial ports**: bytes
   from it that are not an envelope's start byte are dropped, and the boot
   disk goes on waiting on every interface.
@@ -3346,8 +3346,10 @@ it was.
   Wi-Fi modem link MUST dial the PC at once on a //c's port 2, or on the
   Super Serial Card in the highest slot. With
   no interface found, the disk MUST draw NO SERIAL PORT OR CARD FOUND.
-- **FR-091b**: On an Uthernet II the boot disk MUST get its address by DHCP,
-  using the address built into the disk when no DHCP reply comes, and MUST
+- **FR-091b**: On an Uthernet II the boot disk MUST use the static address
+  built into it, and MUST use DHCP only when no address is built in. A disk
+  made for an Apple found by its announcement MUST have no static address. The
+  boot disk MUST
   broadcast an announcement to UDP port 6510 about every two seconds while it
   waits: CASSOLINK, a version, its address, its TCP port and its MAC address.
   Casso Explorer MUST listen on that port and list each announcement's Apple
