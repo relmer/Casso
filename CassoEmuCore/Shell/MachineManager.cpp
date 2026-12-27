@@ -473,6 +473,7 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const s
 
         // The new machine's video starts with the interlace switch off.
         TextInterlaceSwitch::Restore (m_shell.m_machine, incoming.uiPrefs);
+        m_shell.m_scene->RestoreProFilePlacement (incoming.uiPrefs);
     }
 
     // The new devices hold none of the game-port state the mixer wrote to the

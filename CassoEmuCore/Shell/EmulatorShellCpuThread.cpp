@@ -16,6 +16,7 @@
 #include "Shell/Components/ShellTapeDeck.h"
 #include "Shell/TapeManager.h"
 #include "Shell/Components/ShellAudio.h"
+#include "Shell/Components/ShellDeskScene.h"
 #include "Shell/EmulatorShellInternal.h"
 #include "Shell/CpuCommandDispatcher.h"
 #include "Debugger/Reverse/DivergenceGate.h"
@@ -129,6 +130,8 @@ void EmulatorShell::ApplyPersistedMachinePrefs()
     m_input->AdoptInputModeForMachine (uiPrefs, m_machine.GetConfig().machineId);
     m_input->ApplyDefaultPointerForMachine();
     m_input->GetControllers().SyncPaddleSourceList();
+
+    m_scene->RestoreProFilePlacement (uiPrefs);
 
     BAIL_OUT_IF (uiPrefs == nullptr, S_OK);
 

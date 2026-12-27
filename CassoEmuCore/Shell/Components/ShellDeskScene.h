@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Devices/Disk/Store/DiskBayTable.h"
 #include "Devices/Tape/TapeDeck.h"
 #include "Ui/Scene/DeskScene.h"
 #include "Ui/Scene/DeskDrivePlan.h"
@@ -12,7 +13,9 @@
 
 
 class EmulatorShell;
+class JsonValue;
 struct MachineRefs;
+enum class SettingsProFilePlacement;
 
 
 
@@ -90,6 +93,12 @@ public:
     const std::vector<DeskDrivePlacement> &  GetDrivePlan           () const { return m_drivePlan; }
     void                                     PlanDrives             ();
     void                                     ReplanIfDrivesChanged  ();
+
+    // Where the Apple ///'s ProFile goes: from the machine's saved settings,
+    // for the next layout, or from the Settings window, at once.
+    void                                     RestoreProFilePlacement (const JsonValue * uiPrefs);
+    void                                     ApplyProFilePlacement   (SettingsProFilePlacement placement);
+
     bool                                     HasDriveClass          (DeskDriveClass driveClass) const;
     bool                                     IsClassOnDesk          (DeskDriveClass driveClass) const;
     void                                     ToggleClassOnDesk      (DeskDriveClass driveClass);
@@ -125,6 +134,7 @@ public:
     static bool  IsFloppy35         (const DeskDrive & drive);
     static bool  IsHardDisk         (const DeskDrive & drive);
     static bool  IsSecondDiskII     (const DeskDrive & drive);
+    static bool  IsExtraFloppy525   (const DeskDrive & drive);
     static bool  TakesImage         (const DeskDrive & drive);
     void         BrowseExtraDrive   (int index);
     void         BrowseDeskDrive    (const DeskDrive & drive);
@@ -147,7 +157,7 @@ public:
     // The drop tags of the desk's extra drives start after the tape's, and
     // the drive bar's after those: a class's drives are kBarDropClassStride
     // apart.
-    static constexpr int  kExtraDropTagBase   = 3;
+    static constexpr int  kExtraDropTagBase   = DiskBayTable::kDriveCount + 1;
     static constexpr int  kBarDropTagBase     = 64;
     static constexpr int  kBarDropClassStride = 16;
 
@@ -419,15 +429,14 @@ public:
     static constexpr int     s_kSceneExtraCaptionCell = s_kSceneExtraNameCell + kMaxDeskExtras;
     static constexpr size_t  s_kSceneLabelCount       = (size_t) (s_kSceneExtraCaptionCell + kMaxDeskExtras);
 
-    // The Disk II drives the desk has room for.
+    // The drives in the scene's Disk II pair.
     static constexpr int     s_kDeskDiskIiMax         = 2;
 
     static bool  IsSceneIconCell (int cell) { return cell >= kSceneInfoIconCell && cell < s_kSceneCaptionCell; }
 
-    // The Apple ///'s built-in drive slot, from the left of the machine's
-    // front, in model millimeters.
-    static constexpr float   s_kApple3DriveMinXMm  = 244.1f;
-    static constexpr float   s_kApple3DriveMaxXMm  = 381.9f;
+    static DeskDriveSpot  GetProFileSpot   (SettingsProFilePlacement placement);
+    void                  LayOutWindow     ();
+    bool                  IsOverExtraDrive (int index, int xPx, int yPx) const;
 
     // The drive under the pointer whose name is on its face: a desk extra
     // drive, or a Disk II in a stack, which have no name strip. A change
@@ -589,6 +598,8 @@ private:
     DeskDriveModel                   m_deskSceneFloppy     = DeskDriveModel::DiskII;
     std::vector<DeskDrivePlacement>  m_drivePlan;
     int                              m_plannedDiskIiCount  = -1;
+    std::atomic<DeskDriveSpot>       m_proFileSpot         = DeskDriveSpot::UnderMonitor;
+    DeskDriveSpot                    m_plannedProFileSpot  = DeskDriveSpot::UnderMonitor;
     std::atomic<bool>                m_resetViewOnReplan   = false;
     std::vector<DeskDrive>           m_plannedDrives;
     bool                             m_floppyPairMovable   = false;

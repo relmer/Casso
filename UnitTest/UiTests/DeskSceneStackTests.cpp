@@ -1,0 +1,310 @@
+#include "Pch.h"
+#include "../EhmTestHelper.h"
+
+#include "Render/SceneCamera.h"
+#include "Ui/Scene/DeskDrivePlan.h"
+#include "Ui/Scene/DeskSceneHitTester.h"
+#include "Ui/Scene/DeskSceneLayout.h"
+#include "HResultAssert.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeskSceneStackTests
+//
+//  The Apple /// on the desk: the ProFile on the machine, the Monitor /// on
+//  that, and the Disk /// drives in one stack at the right. The bounds are the
+//  baked models' in Resources/Models.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (DeskSceneStackTests)
+{
+public:
+
+    static constexpr float  kToleranceMm = 0.01f;
+
+    //  The Monitor ///'s feet, from their fronts to their backs.
+    static constexpr float  kFeetFrontY  = 54.0f;
+    static constexpr float  kFeetBackY   = 187.0f;
+
+    struct Box
+    {
+        float  lo[3] = {};
+        float  hi[3] = {};
+    };
+
+    static void AddExtra (DeskSceneMetrics & metrics, DeskDriveModel model, DeskDriveSpot spot, int level)
+    {
+        DeskExtraMetrics  & extra = metrics.extras[metrics.extraCount++];
+        Box                 box;
+
+
+
+        switch (model)
+        {
+            case DeskDriveModel::Apple3Body: box = { { 0.0f, -180.0f, 0.0f },  { 444.5f, 283.9f, 141.8f } }; break;
+            case DeskDriveModel::ProFile:    box = { { 0.0f, 0.0f,    -3.0f }, { 438.9f, 228.2f, 111.5f } }; break;
+            default:                         box = { { 0.0f, -3.0f,   0.0f },  { 159.9f, 229.0f, 98.9f } };  break;
+        }
+
+        extra.model = model;
+        extra.spot  = spot;
+        extra.level = level;
+        memcpy (extra.min, box.lo, sizeof (extra.min));
+        memcpy (extra.max, box.hi, sizeof (extra.max));
+    }
+
+    //  The machine with drive 2 beside it. Drive 1 is the built-in drive.
+    static DeskSceneMetrics MakeApple3()
+    {
+        DeskSceneMetrics  metrics;
+        Box               monitor = { { 0.1f, 0.1f,  0.0f }, { 436.5f, 317.8f, 269.3f } };
+        Box               drive   = { { 0.0f, -3.0f, 0.0f }, { 159.9f, 229.0f, 98.9f } };
+
+
+
+        memcpy (metrics.monitorMin, monitor.lo, sizeof (metrics.monitorMin));
+        memcpy (metrics.monitorMax, monitor.hi, sizeof (metrics.monitorMax));
+        memcpy (metrics.driveMin,   drive.lo,   sizeof (metrics.driveMin));
+        memcpy (metrics.driveMax,   drive.hi,   sizeof (metrics.driveMax));
+
+        metrics.glass.x0       = 95.0f;
+        metrics.glass.x1       = 341.8f;
+        metrics.glass.z0       = 60.0f;
+        metrics.glass.z1       = 229.2f;
+        metrics.glass.baseY    = 6.0f;
+        metrics.glass.radius   = 400.0f;
+        metrics.driveSpot      = DeskDriveSpot::RightStack;
+        metrics.driveHidden[0] = 1;
+
+        AddExtra (metrics, DeskDriveModel::Apple3Body, DeskDriveSpot::UnderMonitor, 0);
+
+        return metrics;
+    }
+
+    static Box GetBox (const float world[16], const float lo[3], const float hi[3])
+    {
+        Box    box        = { { FLT_MAX, FLT_MAX, FLT_MAX }, { -FLT_MAX, -FLT_MAX, -FLT_MAX } };
+        float  corners[2][3] = {};
+
+
+
+        memcpy (corners[0], lo, sizeof (corners[0]));
+        memcpy (corners[1], hi, sizeof (corners[1]));
+
+        for (const float (& corner)[3] : corners)
+        {
+            float  point[3] = {};
+
+            Assert::IsTrue (SceneCamera::TransformPoint (world, corner, point));
+
+            for (int axis = 0; axis < 3; axis++)
+            {
+                box.lo[axis] = std::min (box.lo[axis], point[axis]);
+                box.hi[axis] = std::max (box.hi[axis], point[axis]);
+            }
+        }
+
+        return box;
+    }
+
+    static Box GetExtraBox (const DeskSceneComposition & comp, const DeskSceneMetrics & metrics, int index)
+    {
+        return GetBox (comp.extraWorld[index], metrics.extras[index].min, metrics.extras[index].max);
+    }
+
+    //  Where the top edge of the machine's face is, front to back.
+    static float GetFaceTopZ (const DeskSceneComposition & comp)
+    {
+        float  edge[3]  = { 0.0f, DeskSceneLayout::kApple3FaceTopYMm, 141.8f };
+        float  world[3] = {};
+
+
+
+        Assert::IsTrue (SceneCamera::TransformPoint (comp.extraWorld[0], edge, world));
+
+        return world[2];
+    }
+
+    static void AssertNear (float expected, float actual, const wchar_t * what)
+    {
+        Assert::IsTrue (std::abs (expected - actual) < kToleranceMm, std::format (L"{}: {} is not {}", what, actual, expected).c_str());
+    }
+
+    static DeskSceneComposition Compose (const DeskSceneMetrics & metrics, int driveCount)
+    {
+        DeskSceneComposition  comp;
+        RECT                  viewport = { 0, 0, 1600, 1000 };
+
+
+
+        AssertSucceeded (DeskSceneLayout::Compute (viewport, 96, driveCount, metrics, comp));
+
+        return comp;
+    }
+
+
+    //  Each item is on top of the one below it.
+    TEST_METHOD (TheMonitorIsOnTheProFileAndTheProFileIsOnTheApple3)
+    {
+        DeskSceneMetrics      metrics   = MakeApple3();
+        DeskSceneComposition  comp;
+        Box                   body;
+        Box                   proFile;
+        Box                   monitor;
+        float                 feetFront = 0.0f;
+        float                 feetBack  = 0.0f;
+
+
+
+        AddExtra (metrics, DeskDriveModel::ProFile, DeskDriveSpot::UnderMonitor, 1);
+
+        comp      = Compose (metrics, 2);
+        body      = GetExtraBox (comp, metrics, 0);
+        proFile   = GetExtraBox (comp, metrics, 1);
+        monitor   = GetBox (comp.monitorWorld, metrics.monitorMin, metrics.monitorMax);
+        feetFront = monitor.hi[2] - kFeetFrontY;
+        feetBack  = monitor.hi[2] - kFeetBackY;
+
+        AssertNear (body.hi[1],    proFile.lo[1], L"the ProFile's bottom is at the machine's top");
+        AssertNear (proFile.hi[1], monitor.lo[1], L"the monitor's bottom is at the ProFile's top");
+        AssertNear (GetFaceTopZ (comp), proFile.hi[2], L"the ProFile's front is at the top of the machine's face");
+        AssertNear (proFile.hi[2], monitor.hi[2] + metrics.monitorMin[1], L"the monitor's front is in line with the ProFile's");
+        AssertNear (body.lo[0] + body.hi[0],      proFile.lo[0] + proFile.hi[0], L"the ProFile is centered on the machine");
+        AssertNear (proFile.lo[0] + proFile.hi[0], monitor.lo[0] + monitor.hi[0], L"the monitor is centered on the ProFile");
+
+        Assert::IsTrue (feetFront <= proFile.hi[2] && feetBack >= proFile.lo[2], L"the monitor's feet are on the ProFile");
+    }
+
+
+    //  The order of the drive plan doesn't matter.
+    TEST_METHOD (TheStackIsInLevelOrder)
+    {
+        DeskSceneMetrics      metrics = MakeApple3();
+        DeskSceneComposition  comp;
+
+
+
+        metrics.extraCount = 0;
+        AddExtra (metrics, DeskDriveModel::ProFile,    DeskDriveSpot::UnderMonitor, 1);
+        AddExtra (metrics, DeskDriveModel::Apple3Body, DeskDriveSpot::UnderMonitor, 0);
+
+        comp = Compose (metrics, 1);
+
+        AssertNear (GetExtraBox (comp, metrics, 1).hi[1], GetExtraBox (comp, metrics, 0).lo[1], L"the ProFile is on the machine");
+    }
+
+
+    //  With no ProFile, the monitor is on the machine, its front over the
+    //  machine's face.
+    TEST_METHOD (TheMonitorIsOnTheApple3WithNoProFile)
+    {
+        DeskSceneMetrics      metrics = MakeApple3();
+        DeskSceneComposition  comp    = Compose (metrics, 1);
+        Box                   body    = GetExtraBox (comp, metrics, 0);
+        Box                   monitor = GetBox (comp.monitorWorld, metrics.monitorMin, metrics.monitorMax);
+
+
+
+        AssertNear (body.hi[1], monitor.lo[1], L"the monitor's bottom is at the machine's top");
+        AssertNear (GetFaceTopZ (comp), monitor.hi[2] + metrics.monitorMin[1], L"the monitor's front is at the top of the machine's face");
+    }
+
+
+    //  Drive 2 is one of the scene's pair, and drives 3 and 4 are extra
+    //  drives. The three are one straight stack that is clear of the machine.
+    TEST_METHOD (TheDisk3DrivesAreOneStackAtTheRight)
+    {
+        DeskSceneMetrics      metrics = MakeApple3();
+        DeskSceneComposition  comp;
+        Box                   body;
+        Box                   drives[3];
+
+
+
+        AddExtra (metrics, DeskDriveModel::ProFile, DeskDriveSpot::UnderMonitor, 1);
+        AddExtra (metrics, DeskDriveModel::Disk3,   DeskDriveSpot::RightStack,   1);
+        AddExtra (metrics, DeskDriveModel::Disk3,   DeskDriveSpot::RightStack,   2);
+
+        comp      = Compose (metrics, 2);
+        body      = GetExtraBox (comp, metrics, 0);
+        drives[0] = GetBox (comp.driveWorld[1], metrics.driveMin, metrics.driveMax);
+        drives[1] = GetExtraBox (comp, metrics, 2);
+        drives[2] = GetExtraBox (comp, metrics, 3);
+
+        AssertNear (body.lo[1], drives[0].lo[1], L"drive 2 is on the desk");
+
+        for (int i = 0; i < 3; i++)
+        {
+            Assert::IsTrue (drives[i].lo[0] > body.hi[0], L"each drive is clear of the machine");
+            AssertNear (drives[0].lo[0], drives[i].lo[0], L"the drives are in one column");
+            AssertNear (drives[0].hi[2], drives[i].hi[2], L"their fronts are in line");
+
+            if (i > 0)
+            {
+                AssertNear (drives[i - 1].hi[1], drives[i].lo[1], L"each drive is on the one below");
+            }
+        }
+    }
+
+
+    //  A click on the slot is on the built-in drive. One on the logo, or on the
+    //  keyboard in front of the drive, is on the rest of the machine.
+    TEST_METHOD (OnlyTheDrivesFrontIsTheBuiltInDrive)
+    {
+        DeskSceneMetrics      metrics = MakeApple3();
+        DeskSceneComposition  comp    = Compose (metrics, 1);
+
+        struct Case
+        {
+            float  point[3];
+            bool   isDrive;
+        };
+
+        const Case  cases[] =
+        {
+            { { 313.0f,    9.0f, 92.0f }, true  },
+            { { 246.0f,    9.0f, 92.0f }, true  },
+            { { 90.0f,     2.0f, 60.0f }, false },
+            { { 420.0f,    9.0f, 92.0f }, false },
+            { { 313.0f, -100.0f, 40.0f }, false },
+        };
+
+
+
+        for (const Case & test : cases)
+        {
+            float  world[3] = {};
+            float  px[2]    = {};
+
+            Assert::IsTrue   (SceneCamera::TransformPoint (comp.extraWorld[0], test.point, world));
+            Assert::IsTrue   (SceneCamera::ProjectToScreen (comp.viewProj, world, comp.viewportPx, px));
+            Assert::AreEqual (test.isDrive, DeskSceneHitTester::IsOverApple3Drive (comp, comp.extraWorld[0], px[0], px[1]),
+                              std::format (L"the point at x {}, y {}", test.point[0], test.point[1]).c_str());
+        }
+    }
+
+
+    //  The built-in drive has no Disk /// on the desk, so there is no gap for it.
+    TEST_METHOD (NoGapIsLeftForTheBuiltInDrive)
+    {
+        DeskSceneMetrics      metrics = MakeApple3();
+        DeskSceneComposition  comp;
+        Box                   drive;
+
+
+
+        AddExtra (metrics, DeskDriveModel::Disk3, DeskDriveSpot::RightStack, 0);
+
+        comp  = Compose (metrics, 1);
+        drive = GetExtraBox (comp, metrics, 1);
+
+        AssertNear (GetExtraBox (comp, metrics, 0).hi[0] + DeskSceneLayout::kRecorderGapMm, drive.lo[0], L"the first drive on the desk is next to the machine");
+    }
+};

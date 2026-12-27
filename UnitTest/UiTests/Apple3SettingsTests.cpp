@@ -302,7 +302,9 @@ public:
         Assert::IsTrue  (plusSink.lastTextInterlace == true);
         Assert::IsTrue  (Contains (Write (saved), "\"textInterlace\":true"));
 
+        apple3.SetProFilePlacement (SettingsProFilePlacement::Side);
         AssertSucceeded (apple3.Apply (apple3Sink, saved));
+        Assert::IsTrue  (apple3Sink.lastProFilePlacement == SettingsProFilePlacement::Side, L"the ProFile moves with no restart");
         Assert::IsFalse (apple3Sink.lastTextInterlace.has_value());
         Assert::IsFalse (Contains (Write (saved), "textInterlace"));
     }

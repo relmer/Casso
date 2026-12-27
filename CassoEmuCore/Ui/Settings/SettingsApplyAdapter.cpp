@@ -4,6 +4,7 @@
 
 #include "Shell/EmulatorShell.h"
 #include "Shell/Components/ShellAudio.h"
+#include "Shell/Components/ShellDeskScene.h"
 #include "Shell/Components/ShellDisks.h"
 #include "Shell/Components/ShellPrinter.h"
 #include "Shell/Components/ShellRenderer.h"
@@ -334,6 +335,21 @@ void SettingsApplyAdapter::ApplyTextInterlace (bool isOn)
     {
         m_shell.GetRenderer().GetD3D().MarkRedrawNeeded();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SettingsApplyAdapter::ApplyProFilePlacement
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsApplyAdapter::ApplyProFilePlacement (SettingsProFilePlacement placement)
+{
+    m_shell.GetDeskScene().ApplyProFilePlacement (placement);
 }
 
 

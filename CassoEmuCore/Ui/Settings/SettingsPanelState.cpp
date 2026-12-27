@@ -1656,6 +1656,8 @@ HRESULT SettingsPanelState::Apply (
         sink.ApplyTextInterlace (*m_current.prefs.textInterlace);
     }
 
+    sink.ApplyProFilePlacement (m_current.prefs.proFilePlacement);
+
     // A connector is reconnected only when its device changed, since
     // reconnecting drops whatever is connected to it. A reset rebuilds them
     // all from the saved configuration instead.

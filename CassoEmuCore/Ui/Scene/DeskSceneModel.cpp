@@ -551,6 +551,8 @@ HRESULT DeskSceneModel::Load (DeskDeviceKind kind, std::span<const uint8_t> mesh
     float                                anchorHi      = -FLT_MAX;
     float                                frontLo       = FLT_MAX;
     float                                frontHi       = -FLT_MAX;
+    std::array<float, 3>                 tiltLow       = { 0.0f, 0.0f, FLT_MAX };
+    std::array<float, 3>                 tiltHigh      = { 0.0f, 0.0f, -FLT_MAX };
     bool                                 lampOk        = false;
     bool                                 doorOk        = false;
     bool                                 hasGeometry   = false;
@@ -577,9 +579,10 @@ HRESULT DeskSceneModel::Load (DeskDeviceKind kind, std::span<const uint8_t> mesh
     // never part of it.
     m_tiltable.clear();
     m_tiltGrips.clear();
-    m_tiltPivotY = 0.0f;
-    m_tiltPivotZ = 0.0f;
-    m_maxTiltRad = 0.0f;
+    m_tiltPivotY  = 0.0f;
+    m_tiltPivotZ  = 0.0f;
+    m_maxTiltRad  = 0.0f;
+    m_restTiltRad = 0.0f;
 
     lampKd = IsMonitorKind (kind) ? kMonitorLampKd : kDriveLampKd;
 
@@ -643,6 +646,26 @@ HRESULT DeskSceneModel::Load (DeskDeviceKind kind, std::span<const uint8_t> mesh
             {
                 frontLo = (std::min) (frontLo, p[1]);
                 frontHi = (std::max) (frontHi, p[1]);
+            }
+
+            continue;
+        }
+
+        // The lowest and highest corners of the anchor are the ends of the
+        // line the face leans along.
+        if (part == s_kpszRestTiltAnchor)
+        {
+            for (const float * p : { tri.p0, tri.p1, tri.p2 })
+            {
+                if (p[2] < tiltLow[2])
+                {
+                    tiltLow = { p[0], p[1], p[2] };
+                }
+
+                if (p[2] > tiltHigh[2])
+                {
+                    tiltHigh = { p[0], p[1], p[2] };
+                }
             }
 
             continue;
@@ -888,7 +911,7 @@ HRESULT DeskSceneModel::Load (DeskDeviceKind kind, std::span<const uint8_t> mesh
     {
         // The mark sits where each case has room for it: on the //c's chin
         // under the screen, and on the Monitor II's divided right strip, down
-        // beside the power button.
+        // beside the power button. The Monitor ///'s badge is in its mesh.
         if (kind == DeskDeviceKind::Monitor2)
         {
             // Center the silhouette's MASS, not its grid box: the drawn
@@ -933,7 +956,7 @@ HRESULT DeskSceneModel::Load (DeskDeviceKind kind, std::span<const uint8_t> mesh
                                  s_kMon2BrandThickMm);
             }
         }
-        else
+        else if (kind == DeskDeviceKind::Monitor2c)
         {
             BuildBrandStamp (s_kBrandLeftMm, s_kBrandTopZMm, s_kBrandHeightMm, s_kBrandFrontY);
         }
@@ -1034,6 +1057,14 @@ HRESULT DeskSceneModel::Load (DeskDeviceKind kind, std::span<const uint8_t> mesh
         m_doorOpenRad = kDisk3DoorOpenRad;
     }
 
+    if (kind == DeskDeviceKind::Apple3Body)
+    {
+        m_doorMotion  = DeskDoorMotion::Cantilever;
+        m_doorPivotY  = kApple3DoorPoleY;
+        m_doorPivotZ  = kApple3DoorPoleZ;
+        m_doorOpenRad = kApple3DoorOpenRad;
+    }
+
     {
         DeskLampAnchor   anchor;
         float            lo[3] = { FLT_MAX, FLT_MAX, FLT_MAX };
@@ -1112,6 +1143,7 @@ HRESULT DeskSceneModel::Load (DeskDeviceKind kind, std::span<const uint8_t> mesh
 
     AddRegionBoxes();
     ComputeTiltTravel();
+    ApplyRestTiltAnchor (tiltLow.data(), tiltHigh.data());
     ComputeBounds();
 
 Error:
@@ -2946,6 +2978,30 @@ void DeskSceneModel::ComputeTiltTravel()
     }
 
     m_maxTiltRad = std::asin (std::min (proud / half, 1.0f));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeskSceneModel::ApplyRestTiltAnchor
+//
+//  The mesh's rest tilt, from the ends of its anchor's line: the low end is
+//  the pivot, and the line's lean from the vertical is the angle. A mesh with
+//  no anchor has a high end below its low end, and no rest tilt.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DeskSceneModel::ApplyRestTiltAnchor (const float low[3], const float high[3])
+{
+    if (high[2] > low[2])
+    {
+        m_tiltPivotY  = low[1];
+        m_tiltPivotZ  = low[2];
+        m_restTiltRad = std::atan2 (high[1] - low[1], high[2] - low[2]);
+    }
 }
 
 

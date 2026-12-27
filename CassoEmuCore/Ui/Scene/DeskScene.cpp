@@ -92,8 +92,10 @@ HRESULT DeskScene::LoadModels (DeskDeviceKind             monitorKind,
     // the real hardware, and stamping the Disk II's landed it off the top of
     // a face 20 mm shorter -- printing it on the monitor standing on the
     // drive rather than on the drive.
-    m_driveLabelVerts[0].clear();
-    m_driveLabelVerts[1].clear();
+    for (std::vector<Dxui3DRenderer::Vertex> & label : m_driveLabelVerts)
+    {
+        label.clear();
+    }
 
     if (driveKind == DeskDeviceKind::DiskII)
     {
@@ -104,8 +106,10 @@ HRESULT DeskScene::LoadModels (DeskDeviceKind             monitorKind,
     // The Disk /// has a drive label with a white field for its number.
     if (driveKind == DeskDeviceKind::Disk3)
     {
-        DeskSceneModel::StampDisk3Number (m_driveLabelVerts[0], 1);
-        DeskSceneModel::StampDisk3Number (m_driveLabelVerts[1], 2);
+        for (int i = 0; i < kDriveNumbers; i++)
+        {
+            DeskSceneModel::StampDisk3Number (m_driveLabelVerts[i], i + 1);
+        }
     }
 
     BuildDerivedGeometry();
@@ -150,8 +154,7 @@ HRESULT DeskScene::AdoptModelsFrom (const DeskScene & other)
     m_extraModels   = other.m_extraModels;
     m_hasExtraModel = other.m_hasExtraModel;
 
-    m_driveLabelVerts[0] = other.m_driveLabelVerts[0];
-    m_driveLabelVerts[1] = other.m_driveLabelVerts[1];
+    std::copy (std::begin (other.m_driveLabelVerts), std::end (other.m_driveLabelVerts), std::begin (m_driveLabelVerts));
 
     BuildDerivedGeometry();
 
@@ -191,7 +194,7 @@ void DeskScene::BuildDerivedGeometry()
     // So were the recorder's keys, for the same reason.
     m_recorderKeyVerts.clear();
 
-    BuildLampGlow (m_monitor, kMonitorGlowRgb, m_monitorGlowVerts);
+    BuildLampGlow (m_monitor, GetMonitorGlowRgb (m_monitor.Kind()), m_monitorGlowVerts);
     BuildLampGlow (m_drive,   DriveGlowRgb (m_drive.Kind()), m_driveGlowVerts);
 
     BuildContactShadow (m_monitor, kMonitorShadowMarginSideMm, kMonitorShadowMarginDepthMm,
@@ -211,6 +214,7 @@ void DeskScene::BuildDerivedGeometry()
     {
         m_extraShadowVerts[(size_t) kind].clear();
         m_extraDiskVerts[(size_t) kind].clear();
+        m_extraGlowVerts[(size_t) kind].clear();
         m_extraDoorVerts[(size_t) kind][0].clear();
         m_extraDoorVerts[(size_t) kind][1].clear();
 
@@ -237,8 +241,8 @@ void DeskScene::BuildDerivedGeometry()
 //
 //  DeskScene::BuildExtraParts
 //
-//  The disk in a 3.5-inch drive's slot, and a second card's Disk II's door,
-//  closed and open.
+//  The disk in a 3.5-inch drive's slot, and a 5.25-inch drive's door, closed
+//  and open, and the glow of its lamp.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -253,6 +257,7 @@ void DeskScene::BuildExtraParts (size_t kind)
     {
         m_extraModels[kind].PoseDoor (0.0f, m_extraDoorVerts[kind][0]);
         m_extraModels[kind].PoseDoor (1.0f, m_extraDoorVerts[kind][1]);
+        BuildLampGlow (m_extraModels[kind], DriveGlowRgb (m_extraModels[kind].Kind()), m_extraGlowVerts[kind]);
     }
 }
 
@@ -882,7 +887,7 @@ void DeskScene::RebuildGlassUvs (const CrtUvRect & displayUv, int displayW, int 
     }
 
     m_glassUv      = displayUv;
-    BuildGlassSheen (surface, m_bezelTiltRad);
+    BuildGlassSheen (surface, GetTubeTiltRad());
 
     m_glassUvDirty = false;
 
@@ -1906,7 +1911,8 @@ HRESULT DeskScene::DrawExtras (const DeskSceneComposition & comp, const D3D11_VI
         size_t              kind    = (size_t) extra.drive.model;
         size_t              lit     = extra.lampOn ? 1 : 0;
         size_t              open    = extra.hasDisk ? 0 : 1;
-        size_t              number  = (size_t) std::clamp (extra.drive.drive, 0, 1);
+        size_t              number  = (size_t) std::clamp (extra.drive.drive, 0, kDriveNumbers - 1);
+        bool                isPair  = extra.drive.model == DeskDriveModel::DiskII || extra.drive.model == DeskDriveModel::Disk3;
         float               mvp[16] = {};
 
 
@@ -1918,11 +1924,12 @@ HRESULT DeskScene::DrawExtras (const DeskSceneComposition & comp, const D3D11_VI
 
         SceneCamera::Mul44 (comp.extraWorld[i], comp.viewProj, mvp);
 
-        // A Disk II's lamp lights its faceplate, as the main pair's do. Its
-        // lamp's shadow map is the main pair's, since the model is the same.
-        if (extra.drive.model == DeskDriveModel::DiskII)
+        // A Disk II's or Disk ///'s lamp lights its faceplate, as the main
+        // pair's do. Its lamp's shadow map is the main pair's, since the model
+        // is the same.
+        if (isPair)
         {
-            SetModelLighting (m_extraModels[kind], comp.extraWorld[i], extra.lampOn, DriveGlowRgb (DeskDeviceKind::DiskII));
+            SetModelLighting (m_extraModels[kind], comp.extraWorld[i], extra.lampOn, DriveGlowRgb (m_extraModels[kind].Kind()));
         }
         else
         {
@@ -1951,8 +1958,9 @@ HRESULT DeskScene::DrawExtras (const DeskSceneComposition & comp, const D3D11_VI
             CHRA (hr);
         }
 
-        // The main pair's drive number sticker, on a second card's pair.
-        if (IsDiskIiPairDrive (i) && !m_driveLabelVerts[number].empty())
+        // The main pair's drive number sticker, on a second card's pair and on
+        // the Apple ///'s drives 3 and 4.
+        if ((IsDiskIiPairDrive (i) || extra.drive.model == DeskDriveModel::Disk3) && !m_driveLabelVerts[number].empty())
         {
             hr = m_renderer.DrawStatic (m_labelMesh[number], m_driveLabelVerts[number].data(), m_driveLabelVerts[number].size(),
                                         m_geometryRev, mvp, false, viewport, true);
@@ -1997,12 +2005,21 @@ Error:
 
 HRESULT DeskScene::LoadExtraModel (DeskDriveModel model, std::span<const uint8_t> mesh)
 {
-    HRESULT  hr   = S_OK;
-    size_t   kind = (size_t) model;
+    HRESULT         hr         = S_OK;
+    size_t          kind       = (size_t) model;
+    DeskDeviceKind  deviceKind = DeskDeviceKind::HardDisk20SC;
 
 
 
-    hr = m_extraModels[kind].Load ((model == DeskDriveModel::DiskII) ? DeskDeviceKind::DiskII : DeskDeviceKind::HardDisk20SC, mesh);
+    switch (model)
+    {
+        case DeskDriveModel::DiskII:     deviceKind = DeskDeviceKind::DiskII;     break;
+        case DeskDriveModel::Disk3:      deviceKind = DeskDeviceKind::Disk3;      break;
+        case DeskDriveModel::Apple3Body: deviceKind = DeskDeviceKind::Apple3Body; break;
+        default:                         break;
+    }
+
+    hr = m_extraModels[kind].Load (deviceKind, mesh);
     CHRA (hr);
 
     m_hasExtraModel[kind] = true;
@@ -2045,14 +2062,10 @@ void DeskScene::SetDrivePlan (const std::vector<DeskDrivePlacement> & plan)
             continue;
         }
 
-        if (DeskDrivePlan::IsMainDiskII (placed.drive))
+        if (DeskDrivePlan::IsPairDrive (placed.drive))
         {
-            m_driveSpot = placed.spot;
-
-            if (placed.drive.drive >= 0 && placed.drive.drive < 2)
-            {
-                m_driveLevel[placed.drive.drive] = placed.level;
-            }
+            m_driveSpot                      = placed.spot;
+            m_driveLevel[placed.drive.drive] = placed.level;
         }
         else if (m_extras.size() < (size_t) kMaxDeskExtras)
         {
@@ -2243,16 +2256,17 @@ void DeskScene::BuildTiltMatrix (float angleRad, float pivotY, float pivotZ, flo
 void DeskScene::BuildTiltedMonitorWorld (const DeskSceneComposition & comp, float out[16]) const
 {
     float  tilt[16] = {};
+    float  tiltRad  = GetTubeTiltRad();
 
 
 
-    if (m_bezelTiltRad == 0.0f)
+    if (tiltRad == 0.0f)
     {
         memcpy (out, comp.monitorWorld, 16 * sizeof (float));
         return;
     }
 
-    BuildTiltMatrix (m_bezelTiltRad, m_monitor.TiltPivotY(), m_monitor.TiltPivotZ(), tilt);
+    BuildTiltMatrix (tiltRad, m_monitor.TiltPivotY(), m_monitor.TiltPivotZ(), tilt);
     SceneCamera::Mul44 (tilt, comp.monitorWorld, out);
 }
 
@@ -2551,18 +2565,19 @@ HRESULT DeskScene::DrawLampGlows (const DeskSceneComposition & comp,
         CHRA (hr);
     }
 
-    for (int i = 0; i < comp.extraCount && i < (int) m_extras.size() && !m_driveGlowVerts.empty(); i++)
+    for (int i = 0; i < comp.extraCount && i < (int) m_extras.size(); i++)
     {
         const ExtraDrive  & extra = m_extras[(size_t) i];
+        size_t              kind  = (size_t) extra.drive.model;
 
-        if (!comp.IsExtraShown (i) || !extra.lampOn || extra.drive.model != DeskDriveModel::DiskII)
+        if (!comp.IsExtraShown (i) || !extra.lampOn || m_extraGlowVerts[kind].empty())
         {
             continue;
         }
 
         SceneCamera::Mul44 (comp.extraWorld[i], comp.viewProj, mvp);
 
-        hr = m_renderer.DrawStatic (m_driveGlowMesh, m_driveGlowVerts.data(), m_driveGlowVerts.size(), m_geometryRev,
+        hr = m_renderer.DrawStatic (m_extraGlowMesh[kind], m_extraGlowVerts[kind].data(), m_extraGlowVerts[kind].size(), m_geometryRev,
                                        mvp, false, viewport, true, false);
         CHRA (hr);
     }
@@ -2859,7 +2874,7 @@ HRESULT DeskScene::RenderPlate (const D3D11_VIEWPORT & viewport, int width, int 
         // Opaque bodies: monitor, then each placed drive.
         SceneCamera::Mul44 (m_comp.monitorWorld, m_comp.viewProj, mvp);
 
-        SetModelLighting (m_monitor, m_comp.monitorWorld, m_powerLampOn, kMonitorGlowRgb);
+        SetModelLighting (m_monitor, m_comp.monitorWorld, m_powerLampOn, GetMonitorGlowRgb (m_monitor.Kind()));
 
         hr = m_renderer.DrawStatic (m_monitorOpaqueMesh,
                                     m_monitor.OpaqueVerts().data(),
@@ -2888,7 +2903,7 @@ HRESULT DeskScene::RenderPlate (const D3D11_VIEWPORT & viewport, int width, int 
         BuildTiltedMonitorWorld (m_comp, tiltWorld);
         SceneCamera::Mul44 (tiltWorld, m_comp.viewProj, mvp);
 
-        SetModelLighting (m_monitor, tiltWorld, m_powerLampOn, kMonitorGlowRgb);
+        SetModelLighting (m_monitor, tiltWorld, m_powerLampOn, GetMonitorGlowRgb (m_monitor.Kind()));
 
         if (!glassOnly && !m_monitor.TiltableVerts().empty())
         {
@@ -2977,7 +2992,7 @@ HRESULT DeskScene::RenderPlate (const D3D11_VIEWPORT & viewport, int width, int 
                                         tubeMvp, false, viewport, true);
             CHRA (hr);
 
-            SetModelLighting (m_monitor, m_comp.monitorWorld, m_powerLampOn, kMonitorGlowRgb);
+            SetModelLighting (m_monitor, m_comp.monitorWorld, m_powerLampOn, GetMonitorGlowRgb (m_monitor.Kind()));
 
             hr = m_renderer.DrawStatic (m_monitorOpaqueMesh,
                                         m_monitor.OpaqueVerts().data(),
@@ -2994,7 +3009,7 @@ HRESULT DeskScene::RenderPlate (const D3D11_VIEWPORT & viewport, int width, int 
             // survived a first report of exactly this.
             if (!m_monitor.TiltableVerts().empty())
             {
-                SetModelLighting (m_monitor, tiltWorld, m_powerLampOn, kMonitorGlowRgb);
+                SetModelLighting (m_monitor, tiltWorld, m_powerLampOn, GetMonitorGlowRgb (m_monitor.Kind()));
 
                 hr = m_renderer.DrawStatic (m_monitorTiltMesh,
                                             m_monitor.TiltableVerts().data(),
@@ -3318,7 +3333,7 @@ HRESULT DeskScene::DrawEnvironmentFace (const DeskSceneComposition & comp, const
     CHRA (hr);
 
     SceneCamera::Mul44 (comp.monitorWorld, comp.viewProj, mvp);
-    SetModelLighting (m_monitor, comp.monitorWorld, m_powerLampOn, kMonitorGlowRgb);
+    SetModelLighting (m_monitor, comp.monitorWorld, m_powerLampOn, GetMonitorGlowRgb (m_monitor.Kind()));
 
     hr = m_renderer.DrawStatic (m_monitorOpaqueMesh, m_monitor.OpaqueVerts().data(), m_monitor.OpaqueVerts().size(),
                                 m_geometryRev, mvp, false, viewport, true);
@@ -3326,7 +3341,7 @@ HRESULT DeskScene::DrawEnvironmentFace (const DeskSceneComposition & comp, const
 
     BuildTiltedMonitorWorld (comp, tiltWorld);
     SceneCamera::Mul44 (tiltWorld, comp.viewProj, mvp);
-    SetModelLighting (m_monitor, tiltWorld, m_powerLampOn, kMonitorGlowRgb);
+    SetModelLighting (m_monitor, tiltWorld, m_powerLampOn, GetMonitorGlowRgb (m_monitor.Kind()));
 
     if (!m_monitor.TiltableVerts().empty())
     {

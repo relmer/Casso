@@ -78,6 +78,10 @@ public:
     float  BezelTiltRad    () const { return m_bezelTiltRad; }
     float  MaxBezelTiltRad () const { return m_monitor.MaxTiltRad(); }
 
+    // The tube's whole lean: the tilt the user set, on top of the lean the
+    // monitor has at rest.
+    float  GetTubeTiltRad  () const { return m_bezelTiltRad + m_monitor.RestTiltRad(); }
+
     void   SetBezelTilt (float radians)
     {
         float  limit   = m_monitor.MaxTiltRad();
@@ -92,7 +96,7 @@ public:
             // under the room's light. The sheen bakes its light and eye in
             // model space, so it is rebuilt against the new angle -- and the
             // geometry revision moves so the renderer re-uploads it.
-            BuildGlassSheen (m_monitor.Surface(), m_bezelTiltRad);
+            BuildGlassSheen (m_monitor.Surface(), GetTubeTiltRad());
             TouchGeometry();
         }
     }
@@ -351,6 +355,12 @@ public:
     static constexpr const float *  DriveGlowRgb (DeskDeviceKind kind)
     {
         return (kind == DeskDeviceKind::Disk2c) ? kMonitorGlowRgb : kDriveGlowRgb;
+    }
+
+    // The color of a monitor's power lamp. The Monitor ///'s is red.
+    static constexpr const float *  GetMonitorGlowRgb (DeskDeviceKind kind)
+    {
+        return (kind == DeskDeviceKind::Monitor3) ? kDriveGlowRgb : kMonitorGlowRgb;
     }
 
     // Contact shadow: what grounds a device. Without one every model reads as
@@ -658,6 +668,10 @@ private:
 
     static constexpr int  kModelKinds = (int) DeskDriveModel::Count;
 
+    // The numbers a drive's sticker can have: 1 and 2 on a Disk II, and up to
+    // 4 on a Disk ///.
+    static constexpr int  kDriveNumbers = 4;
+
     std::vector<ExtraDrive>                  m_extras;
     DeskDriveSpot                            m_driveSpot         = DeskDriveSpot::UnderMonitor;
     int                                      m_driveLevel[2]     = {};
@@ -699,6 +713,7 @@ private:
     std::array<std::vector<Dxui3DRenderer::Vertex>, kModelKinds>                 m_extraShadowVerts;
     std::array<std::array<std::vector<Dxui3DRenderer::Vertex>, 2>, kModelKinds>  m_extraLampVerts;   // [model][lit]
     std::array<std::vector<Dxui3DRenderer::Vertex>, kModelKinds>                 m_extraDiskVerts;   // a disk in the slot
+    std::array<std::vector<Dxui3DRenderer::Vertex>, kModelKinds>                 m_extraGlowVerts;   // a 5.25-inch drive's lit lamp
     std::array<std::array<std::vector<Dxui3DRenderer::Vertex>, 2>, kModelKinds>  m_extraDoorVerts;   // a Disk II's door, [model][open]
 
     bool                                  m_powerLampOn     = false;
@@ -708,7 +723,7 @@ private:
     // Per-drive badge text ("DRIVE 1" / "DRIVE 2"), stamped onto the shared
     // model's badge plaque at load -- the number differs per drive, so the
     // text cannot live in the model itself.
-    std::vector<Dxui3DRenderer::Vertex>   m_driveLabelVerts[2];
+    std::vector<Dxui3DRenderer::Vertex>   m_driveLabelVerts[kDriveNumbers];
 
     // Door assemblies, rotated copies of the model's cached door verts;
     // progress -1 forces the first build.
@@ -749,6 +764,7 @@ private:
     std::array<Dxui3DRenderer::StaticMesh, kModelKinds>                 m_extraOpaqueMesh;
     std::array<Dxui3DRenderer::StaticMesh, kModelKinds>                 m_extraShadowMesh;
     std::array<Dxui3DRenderer::StaticMesh, kModelKinds>                 m_extraDiskMesh;
+    std::array<Dxui3DRenderer::StaticMesh, kModelKinds>                 m_extraGlowMesh;
     std::array<std::array<Dxui3DRenderer::StaticMesh, 2>, kModelKinds>  m_extraDoorMesh;
     std::array<std::array<Dxui3DRenderer::StaticMesh, 2>, kModelKinds>  m_extraLampMesh;
     std::array<Dxui3DRenderer::StaticMesh, kMaxDeskExtras>              m_extraLabelMesh;
@@ -766,7 +782,7 @@ private:
     Dxui3DRenderer::StaticMesh             m_diskLabelMesh[kLabelCount];
     uint32_t                               m_diskLabelRev                = 1;
 
-    Dxui3DRenderer::StaticMesh             m_labelMesh[2];
+    Dxui3DRenderer::StaticMesh             m_labelMesh[kDriveNumbers];
     Dxui3DRenderer::StaticMesh             m_monitorTiltMesh;
     Dxui3DRenderer::StaticMesh             m_monitorShadowMesh;
     Dxui3DRenderer::StaticMesh             m_driveShadowMesh;

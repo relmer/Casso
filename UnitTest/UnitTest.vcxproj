@@ -1160,6 +1160,7 @@
     <ClCompile Include="UiTests\SceneOrbitTests.cpp" />
     <ClCompile Include="UiTests\CurvedDisplayMathTests.cpp" />
     <ClCompile Include="UiTests\DeskSceneLayoutTests.cpp" />
+    <ClCompile Include="UiTests\DeskSceneStackTests.cpp" />
     <ClCompile Include="UiTests\ChromeBandLayoutTests.cpp" />
     <ClCompile Include="UiTests\ChromeStatusBarTests.cpp" />
     <ClCompile Include="UiTests\DeskSceneModelTests.cpp" />

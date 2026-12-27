@@ -501,3 +501,27 @@ void DeskSceneHitTester::ClassifyRecorder (const DeskSceneComposition & comp,
         }
     }
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeskSceneHitTester::IsOverApple3Drive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DeskSceneHitTester::IsOverApple3Drive (const DeskSceneComposition & comp,
+                                            const float                  world[16],
+                                            float                        screenX,
+                                            float                        screenY)
+{
+    float  boxMin[3] = { kApple3DriveMinXMm, 0.0f,                kApple3DriveMinZMm };
+    float  boxMax[3] = { kApple3DriveMaxXMm, kApple3DriveDepthMm, kApple3DriveMaxZMm };
+    float  distance  = 0.0f;
+
+
+
+    return TryGetRayEntry (comp, world, boxMin, boxMax, screenX, screenY, distance);
+}

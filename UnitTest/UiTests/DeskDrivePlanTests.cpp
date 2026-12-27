@@ -277,6 +277,109 @@ public:
     }
 
 
+    static MachineConfig MakeApple3WithProFile()
+    {
+        MachineConfig  config;
+        SlotConfig     slot;
+        PortConfig     port;
+
+
+
+        port.name    = "drive";
+        port.device  = kpszProFile5Device;
+        slot.slot    = 4;
+        slot.device  = kpszApple3ProFileCardDevice;
+        slot.enabled = true;
+        slot.ports   = { port };
+        config.slots = { slot };
+
+        return config;
+    }
+
+
+    static const DeskDrivePlacement & FindPlaced (const std::vector<DeskDrivePlacement> & plan, DeskDriveModel model, int drive)
+    {
+        auto  found = std::find_if (plan.begin(), plan.end(), [model, drive] (const DeskDrivePlacement & placed)
+        {
+            return placed.drive.model == model && placed.drive.drive == drive;
+        });
+
+
+
+        Assert::IsTrue (found != plan.end(), L"the drive is in the plan");
+
+        return *found;
+    }
+
+
+    //  The ProFile goes on the Apple /// and the three Disk /// drives in one
+    //  stack beside it, with drive 2 at the bottom.
+    TEST_METHOD (Place_Apple3_ProFileOnTheComputerAndThreeDrivesBeside)
+    {
+        auto  drives = DeskDrivePlan::Collect (MakeApple3WithProFile(), 4, DeskDriveModel::Disk3);
+        auto  plan   = DeskDrivePlan::Place (drives, DeskClassPlace::Auto, DeskClassPlace::Auto, 436.6f);
+
+
+
+        Assert::AreEqual ((size_t) 5, plan.size());
+        Assert::IsTrue   (FindPlaced (plan, M::Apple3Body, 0).spot == DeskDriveSpot::UnderMonitor);
+        Assert::AreEqual (0, FindPlaced (plan, M::Apple3Body, 0).level);
+        Assert::IsTrue   (FindPlaced (plan, M::ProFile, 0).spot == DeskDriveSpot::UnderMonitor);
+        Assert::AreEqual (1, FindPlaced (plan, M::ProFile, 0).level);
+        Assert::AreEqual (4, FindPlaced (plan, M::ProFile, 0).drive.slot);
+
+        for (int drive = 1; drive < 4; drive++)
+        {
+            Assert::IsTrue   (FindPlaced (plan, M::Disk3, drive).spot == DeskDriveSpot::RightStack);
+            Assert::AreEqual (drive - 1, FindPlaced (plan, M::Disk3, drive).level);
+        }
+    }
+
+
+    TEST_METHOD (Place_Apple3_ProFileFollowsItsSetting)
+    {
+        auto  drives = DeskDrivePlan::Collect (MakeApple3WithProFile(), 1, DeskDriveModel::Disk3);
+        auto  side   = DeskDrivePlan::Place (drives, DeskClassPlace::Auto, DeskClassPlace::Auto, 436.6f, false, DeskDriveSpot::LeftStack);
+        auto  hidden = DeskDrivePlan::Place (drives, DeskClassPlace::Auto, DeskClassPlace::Auto, 436.6f, false, DeskDriveSpot::DriveBar);
+        auto  bar    = DeskDrivePlan::Place (drives, DeskClassPlace::Auto, DeskClassPlace::Bar,  436.6f);
+
+
+
+        Assert::IsTrue   (FindPlaced (side,   M::ProFile, 0).spot == DeskDriveSpot::LeftStack);
+        Assert::AreEqual (0, FindPlaced (side, M::ProFile, 0).level);
+        Assert::IsTrue   (FindPlaced (hidden, M::ProFile, 0).spot == DeskDriveSpot::DriveBar);
+        Assert::IsTrue   (FindPlaced (bar,    M::ProFile, 0).spot == DeskDriveSpot::DriveBar, L"the drive bar's switch puts it there too");
+    }
+
+
+    //  The scene's pair has drives 1 and 2. All four drives are the main
+    //  controller's.
+    TEST_METHOD (IsPairDrive_LeavesOutDrives3And4)
+    {
+        for (int drive = 0; drive < 4; drive++)
+        {
+            DeskDrive  disk3 = { M::Disk3, 6, drive };
+
+            Assert::IsTrue   (DeskDrivePlan::IsMainDiskII (disk3));
+            Assert::AreEqual (drive < 2, DeskDrivePlan::IsPairDrive (disk3));
+        }
+    }
+
+
+    TEST_METHOD (GetMountDrive_IsTheBuiltInDriveForTheApple3)
+    {
+        DeskDrive  built = DeskDrivePlan::GetMountDrive ({ M::Apple3Body, 6, 0, true });
+        DeskDrive  disk2 = DeskDrivePlan::GetMountDrive ({ M::DiskII, 5, 1 });
+
+
+
+        Assert::IsTrue   (built.model == M::Disk3 && built.builtIn);
+        Assert::IsTrue   (DeskDrivePlan::IsMainDiskII (built));
+        Assert::IsTrue   (disk2.model == M::DiskII);
+        Assert::AreEqual (5, disk2.slot);
+    }
+
+
     //  On the //c Plus port, drive 0 is the built-in drive, then the Apple
     //  3.5 Drives, then the UniDisks, and each drive's picker takes the
     //  images for its kind.

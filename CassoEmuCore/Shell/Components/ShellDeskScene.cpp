@@ -2,6 +2,8 @@
 
 #include "Devices/BlockDevice/AppleScsiCard.h"
 #include "Devices/BlockDevice/ProFileCard.h"
+#include "Machines/Apple3/Apple3ProFileCard.h"
+#include "Machines/Apple3/Apple3System.h"
 #include "Devices/BlockDevice/ScsiHardDisk.h"
 #include "Devices/BlockDevice/SiderCard.h"
 #include "Devices/Floppy35/Apple2cPlusDiskPort.h"
@@ -20,6 +22,8 @@
 #include "Shell/Components/ShellChrome.h"
 #include "Shell/Layout/DriveLabel.h"
 #include "Config/UserConfigStore.h"
+#include "Ui/Settings/SettingsJson.h"
+#include "Ui/Settings/SettingsPanelState.h"
 #include "Ui/ThemeManager.h"
 #include "Shell/Components/ShellSettings.h"
 #include "Shell/Components/ShellDisks.h"
@@ -635,6 +639,29 @@ int ShellDeskScene::GetExtraAt (int xPx, int yPx, float & outDistance) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellDeskScene::IsOverExtraDrive
+//
+//  Whether a point on extra drive `index` is on a drive: always, except on the
+//  Apple ///, where only the built-in drive's front is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellDeskScene::IsOverExtraDrive (int index, int xPx, int yPx) const
+{
+    const DeskSceneComposition  & comp = m_deskScene.Composition();
+
+
+
+    return m_deskScene.GetExtraDrive (index).model != DeskDriveModel::Apple3Body ||
+           DeskSceneHitTester::IsOverApple3Drive (comp, comp.extraWorld[index], (float) xPx, (float) yPx);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellDeskScene::GetExtraUnder
 //
 //  The Disk II hit test covers only the Disk IIs and the monitor, and its
@@ -1175,8 +1202,8 @@ int ShellDeskScene::CountDiskIiDrives() const
 //
 //  ShellDeskScene::DeskSceneDriveCount
 //
-//  The Disk II drives on the desk: none while the floppies are on the drive
-//  bar.
+//  The Disk II drives the scene draws as its pair: none while the floppies
+//  are on the drive bar. The Apple ///'s drives 3 and 4 are extra drives.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1194,7 +1221,7 @@ int ShellDeskScene::DeskSceneDriveCount() const
         }
     }
 
-    return onBar ? 0 : CountDiskIiDrives();
+    return onBar ? 0 : std::min (CountDiskIiDrives(), s_kDeskDiskIiMax);
 }
 
 
@@ -1613,7 +1640,7 @@ void ShellDeskScene::SyncSceneDriveChrome()
         {
             for (int i = 0; i < fan.GetEntryCount (c); i++)
             {
-                if (fan.IsSlotShown (c, i) && TakesImage (fan.GetDrive (c, i)))
+                if (fan.IsSlotShown (c, i) && TakesImage (fan.GetDrive (c, i)) && !DeskDrivePlan::IsMainDiskII (fan.GetDrive (c, i)))
                 {
                     m_shell.m_uiShell.GetHitTester().Register (DxuiHitRect { fan.GetSlotRect (c, i), DxuiHitSlot::Custom,
                                                                              kBarDropTagBase + c * kBarDropClassStride + i });
@@ -2876,8 +2903,8 @@ bool ShellDeskScene::TryMakeHoverLabelQuad (const DeskSceneComposition & comp, c
         // on the face rather than the front of the keyboard.
         if (m_deskScene.GetExtraDrive (m_hoverExtra).model == DeskDriveModel::Apple3Body)
         {
-            boundsMin[0] = s_kApple3DriveMinXMm;
-            boundsMax[0] = s_kApple3DriveMaxXMm;
+            boundsMin[0] = DeskSceneHitTester::kApple3DriveMinXMm;
+            boundsMax[0] = DeskSceneHitTester::kApple3DriveMaxXMm;
             boundsMin[1] = 0.0f;
         }
     }
@@ -4303,9 +4330,10 @@ bool ShellDeskScene::OnLButtonUp (int x, int y)
         isTaken = true;
     }
 
-    // A 3.5-inch drive, a second card's Disk II or a hard disk on the desk
-    // picks an image for itself.
-    else if (extra >= 0 && !isTaken && TakesImage (m_deskScene.GetExtraDrive (extra)))
+    // A 3.5-inch drive, a 5.25-inch drive outside the pair, or a hard disk on
+    // the desk picks an image for itself. The rest of the Apple /// is not its
+    // built-in drive.
+    else if (extra >= 0 && !isTaken && TakesImage (m_deskScene.GetExtraDrive (extra)) && IsOverExtraDrive (extra, x, y))
     {
         BrowseExtraDrive (extra);
         isTaken = true;
@@ -5154,12 +5182,12 @@ void ShellDeskScene::SyncDeviceVisuals (bool badgeMoved)
                 }
             }
 
-            // A second Disk II card's drives have their names in the desk's
-            // extra drives' labels.
+            // The file names in 5.25-inch drives outside the pair are in
+            // the desk's extra drives' labels.
             for (int i = 0; i < (int) m_sceneExtraPath.size() && i < m_deskScene.GetExtraCount(); i++)
             {
                 const DeskDrive  & drive  = m_deskScene.GetExtraDrive (i);
-                std::string        source = IsSecondDiskII (drive) ? GetDriveImagePath (drive) : std::string();
+                std::string        source = IsExtraFloppy525 (drive) ? GetDriveImagePath (drive) : std::string();
 
                 if (!source.empty() && IsDriveWriteProtected (drive))
                 {
@@ -5617,15 +5645,9 @@ void ShellDeskScene::PlanDrives()
         DeskDrivePlan::GetCompactPlaces (drives, floppies, hardDisks);
     }
 
-    // The desk has room for two Disk II drives, so the Apple ///'s third and
-    // fourth drives put its floppies on the drive bar.
-    if (m_plannedDiskIiCount > s_kDeskDiskIiMax)
-    {
-        floppies = DeskClassPlace::Bar;
-    }
-
-    m_drivePlan         = DeskDrivePlan::Place (drives, floppies, hardDisks, monitor, prefs.deskFloppyPairBeside);
-    m_floppyPairMovable = DeskDrivePlan::HasDiskIiPairUnderMonitor (DeskDrivePlan::Place (drives, floppies, hardDisks, monitor, false));
+    m_plannedProFileSpot = m_proFileSpot;
+    m_drivePlan          = DeskDrivePlan::Place (drives, floppies, hardDisks, monitor, prefs.deskFloppyPairBeside, m_plannedProFileSpot);
+    m_floppyPairMovable  = DeskDrivePlan::HasDiskIiPairUnderMonitor (DeskDrivePlan::Place (drives, floppies, hardDisks, monitor, false));
 
     for (const DeskDrivePlacement & placed : m_drivePlan)
     {
@@ -5643,6 +5665,7 @@ void ShellDeskScene::PlanDrives()
             case DeskDriveModel::Apple35Plus:  meshId = IDR_MODEL_APPLE35_MESH;      break;
             case DeskDriveModel::Apple3Body:   meshId = IDR_MODEL_APPLE3_MESH;       break;
             case DeskDriveModel::DiskII:       meshId = DeskDrivePlan::IsMainDiskII (placed.drive) ? 0 : IDR_MODEL_DISKII_MESH; break;
+            case DeskDriveModel::Disk3:        meshId = DeskDrivePlan::IsPairDrive (placed.drive) ? 0 : IDR_MODEL_DISK3_MESH;   break;
             default:                           break;
         }
 
@@ -5674,6 +5697,105 @@ void ShellDeskScene::PlanDrives()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellDeskScene::GetProFileSpot
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DeskDriveSpot ShellDeskScene::GetProFileSpot (SettingsProFilePlacement placement)
+{
+    DeskDriveSpot  spot = DeskDriveSpot::UnderMonitor;
+
+
+
+    switch (placement)
+    {
+        case SettingsProFilePlacement::OnComputer: spot = DeskDriveSpot::UnderMonitor; break;
+        case SettingsProFilePlacement::Side:       spot = DeskDriveSpot::LeftStack;    break;
+        case SettingsProFilePlacement::Hidden:     spot = DeskDriveSpot::DriveBar;     break;
+    }
+
+    return spot;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDeskScene::RestoreProFilePlacement
+//
+//  The next layout plans the drives again if the place is a new one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDeskScene::RestoreProFilePlacement (const JsonValue * uiPrefs)
+{
+    SettingsProFilePlacement  placement = SettingsProFilePlacement::OnComputer;
+    std::string               text;
+
+
+
+    if (uiPrefs != nullptr && uiPrefs->HasString (SettingsJson::kpszProFilePlacementKey, text))
+    {
+        placement = SettingsJson::ProFilePlacementFromString (text, placement);
+    }
+
+    m_proFileSpot = GetProFileSpot (placement);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDeskScene::ApplyProFilePlacement
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDeskScene::ApplyProFilePlacement (SettingsProFilePlacement placement)
+{
+    m_proFileSpot = GetProFileSpot (placement);
+
+    if (m_deskSceneReady && m_proFileSpot != m_plannedProFileSpot)
+    {
+        PlanDrives();
+        LayOutWindow();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDeskScene::LayOutWindow
+//
+//  Lays the window out at its current size, for a drive plan that changed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDeskScene::LayOutWindow()
+{
+    RECT  rcClient = {};
+
+
+
+    if (m_shell.m_hwnd != nullptr && GetClientRect (m_shell.m_hwnd, &rcClient))
+    {
+        (void) m_shell.OnSize ((UINT) (rcClient.right - rcClient.left), (UINT) (rcClient.bottom - rcClient.top));
+        m_shell.m_renderer->GetD3D().MarkRedrawNeeded();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellDeskScene::ReplanIfDrivesChanged
 //
 //  The plan is made when the machine's models load, which at startup is
@@ -5691,7 +5813,7 @@ void ShellDeskScene::ReplanIfDrivesChanged()
 
 
     if (m_deskSceneReady &&
-        (diskIiCount != m_plannedDiskIiCount ||
+        (diskIiCount != m_plannedDiskIiCount || m_proFileSpot != m_plannedProFileSpot ||
          DeskDrivePlan::Collect (m_shell.m_machine.GetConfig(), diskIiCount, m_shell.m_disks->GetFloppyModel()) != m_plannedDrives))
     {
         PlanDrives();
@@ -5776,7 +5898,6 @@ void ShellDeskScene::ToggleClassOnDesk (DeskDriveClass driveClass)
 {
     GlobalUserPrefs  & prefs    = m_shell.m_settings->GetPrefs();
     const char       * place    = DeskDrivePlan::FormatPlace (IsClassOnDesk (driveClass) ? DeskClassPlace::Bar : DeskClassPlace::Desk);
-    RECT               rcClient = {};
 
 
 
@@ -5784,12 +5905,7 @@ void ShellDeskScene::ToggleClassOnDesk (DeskDriveClass driveClass)
     m_shell.m_settings->SaveGlobalPrefs();
 
     PlanDrives();
-
-    if (m_shell.m_hwnd != nullptr && GetClientRect (m_shell.m_hwnd, &rcClient))
-    {
-        (void) m_shell.OnSize ((UINT) (rcClient.right - rcClient.left), (UINT) (rcClient.bottom - rcClient.top));
-        m_shell.m_renderer->GetD3D().MarkRedrawNeeded();
-    }
+    LayOutWindow();
 }
 
 
@@ -5807,8 +5923,7 @@ void ShellDeskScene::ToggleClassOnDesk (DeskDriveClass driveClass)
 
 void ShellDeskScene::ToggleRecorderOnDesk()
 {
-    GlobalUserPrefs  & prefs    = m_shell.m_settings->GetPrefs();
-    RECT               rcClient = {};
+    GlobalUserPrefs  & prefs = m_shell.m_settings->GetPrefs();
 
 
 
@@ -5817,12 +5932,7 @@ void ShellDeskScene::ToggleRecorderOnDesk()
 
     m_deskScene.SetRecorderShown (m_shell.m_tapeDeck->IsRecorderOnDesk());
     InvalidateSceneComposition();
-
-    if (m_shell.m_hwnd != nullptr && GetClientRect (m_shell.m_hwnd, &rcClient))
-    {
-        (void) m_shell.OnSize ((UINT) (rcClient.right - rcClient.left), (UINT) (rcClient.bottom - rcClient.top));
-        m_shell.m_renderer->GetD3D().MarkRedrawNeeded();
-    }
+    LayOutWindow();
 }
 
 
@@ -5852,8 +5962,7 @@ bool ShellDeskScene::IsFloppyPairBesideOffered() const
 
 void ShellDeskScene::ToggleFloppyPairBeside()
 {
-    GlobalUserPrefs  & prefs    = m_shell.m_settings->GetPrefs();
-    RECT               rcClient = {};
+    GlobalUserPrefs  & prefs = m_shell.m_settings->GetPrefs();
 
 
 
@@ -5861,12 +5970,7 @@ void ShellDeskScene::ToggleFloppyPairBeside()
     m_shell.m_settings->SaveGlobalPrefs();
 
     PlanDrives();
-
-    if (m_shell.m_hwnd != nullptr && GetClientRect (m_shell.m_hwnd, &rcClient))
-    {
-        (void) m_shell.OnSize ((UINT) (rcClient.right - rcClient.left), (UINT) (rcClient.bottom - rcClient.top));
-        m_shell.m_renderer->GetD3D().MarkRedrawNeeded();
-    }
+    LayOutWindow();
 }
 
 
@@ -5920,17 +6024,39 @@ bool ShellDeskScene::IsSecondDiskII (const DeskDrive & drive)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellDeskScene::IsExtraFloppy525
+//
+//  A 5.25-inch drive the scene draws by itself: a second card's Disk II, the
+//  Apple ///'s drives 3 and 4, or the Apple ///, for its built-in drive.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellDeskScene::IsExtraFloppy525 (const DeskDrive & drive)
+{
+    DeskDrive  mount = DeskDrivePlan::GetMountDrive (drive);
+
+
+
+    return DeskDrivePlan::IsDiskII (mount.model) && (drive.model == DeskDriveModel::Apple3Body || !DeskDrivePlan::IsPairDrive (drive));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellDeskScene::TakesImage
 //
-//  A 3.5-inch drive or a second card's Disk II, which mounts the image, or a
-//  hard disk, which attaches it after a confirmed restart. The main Disk II's
-//  drives have their widgets' clicks and drop targets instead.
+//  A 3.5-inch drive or a 5.25-inch drive outside the pair, which mounts the
+//  image, or a hard disk, which attaches it after a confirmed restart. The
+//  pair has its widgets' clicks and drop targets instead.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool ShellDeskScene::TakesImage (const DeskDrive & drive)
 {
-    return IsFloppy35 (drive) || IsHardDisk (drive) || IsSecondDiskII (drive);
+    return IsFloppy35 (drive) || IsHardDisk (drive) || IsExtraFloppy525 (drive);
 }
 
 
@@ -5968,16 +6094,53 @@ static XebecS1410 * FindSiderDrive (const MachineRefs & refs, const DeskDrive & 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FindProFileDrive
+//
+//  The ProFile on the interface card in the desk drive's slot, on an Apple II
+//  or an Apple ///, or null.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static ProFileDrive * FindProFileDrive (MachineHost & machine, const DeskDrive & drive)
+{
+    ProFileDrive       * found = nullptr;
+    Apple3ProFileCard  * card3 = (machine.GetApple3() != nullptr) ? machine.GetApple3()->GetProFileCard (drive.slot) : nullptr;
+
+
+
+    for (ProFileCard * card : machine.GetRefs().proFileCards)
+    {
+        if (card->GetSlot() == drive.slot)
+        {
+            found = &card->GetDrive();
+        }
+    }
+
+    if (card3 != nullptr)
+    {
+        found = &card3->GetDrive();
+    }
+
+    return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellDeskScene::IsDriveBusy
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool ShellDeskScene::IsDriveBusy (const DeskDrive & drive, uint64_t now, uint64_t windowCycles) const
 {
-    const MachineRefs  & refs   = m_shell.m_machine.GetRefs();
-    bool                 busy   = false;
-    uint64_t             last   = 0;
-    XebecS1410         * sider  = nullptr;
+    const MachineRefs  & refs    = m_shell.m_machine.GetRefs();
+    bool                 busy    = false;
+    uint64_t             last    = 0;
+    XebecS1410         * sider   = nullptr;
+    ProFileDrive       * proFile = nullptr;
 
 
 
@@ -5993,12 +6156,8 @@ bool ShellDeskScene::IsDriveBusy (const DeskDrive & drive, uint64_t now, uint64_
             break;
 
         case DeskDriveModel::ProFile:
-            for (ProFileCard * card : refs.proFileCards)
-            {
-                last = card->GetDrive().GetLastActivityCycle();
-                busy = busy || DriveLamp::IsLit (last, now, windowCycles);
-            }
-
+            proFile = FindProFileDrive (m_shell.m_machine, drive);
+            busy    = proFile != nullptr && DriveLamp::IsLit (proFile->GetLastActivityCycle(), now, windowCycles);
             break;
 
         case DeskDriveModel::Sider:
@@ -6013,6 +6172,8 @@ bool ShellDeskScene::IsDriveBusy (const DeskDrive & drive, uint64_t now, uint64_
             break;
 
         case DeskDriveModel::DiskII:
+        case DeskDriveModel::Disk3:
+        case DeskDriveModel::Apple3Body:
             busy = m_shell.GetShownDriveStatus().GetActivity (drive.slot, drive.drive).isMotorOn;
             break;
 
@@ -6043,7 +6204,7 @@ bool ShellDeskScene::HasDiskIn (const DeskDrive & drive) const
     {
         hasDisk = m_shell.GetShownDriveStatus().GetFloppy35 (drive.slot, drive.drive).hasDisk;
     }
-    else if (IsSecondDiskII (drive))
+    else if (IsExtraFloppy525 (drive))
     {
         hasDisk = m_shell.GetShownDriveStatus().GetBay (drive.slot, drive.drive).isMounted;
     }
@@ -6063,9 +6224,10 @@ bool ShellDeskScene::HasDiskIn (const DeskDrive & drive) const
 
 std::string ShellDeskScene::GetDriveImagePath (const DeskDrive & drive) const
 {
-    const MachineRefs  & refs  = m_shell.m_machine.GetRefs();
+    const MachineRefs  & refs    = m_shell.m_machine.GetRefs();
     std::string          path;
-    XebecS1410         * sider = nullptr;
+    XebecS1410         * sider   = nullptr;
+    ProFileDrive       * proFile = nullptr;
 
 
 
@@ -6083,14 +6245,8 @@ std::string ShellDeskScene::GetDriveImagePath (const DeskDrive & drive) const
             break;
 
         case DeskDriveModel::ProFile:
-            for (ProFileCard * card : refs.proFileCards)
-            {
-                if (path.empty())
-                {
-                    path = card->GetDrive().GetMedia().GetPath();
-                }
-            }
-
+            proFile = FindProFileDrive (m_shell.m_machine, drive);
+            path    = (proFile != nullptr) ? proFile->GetMedia().GetPath() : std::string();
             break;
 
         case DeskDriveModel::Sider:
@@ -6105,6 +6261,8 @@ std::string ShellDeskScene::GetDriveImagePath (const DeskDrive & drive) const
             break;
 
         case DeskDriveModel::DiskII:
+        case DeskDriveModel::Disk3:
+        case DeskDriveModel::Apple3Body:
             path = m_shell.GetShownDriveStatus().GetBay (drive.slot, drive.drive).path;
             break;
 
@@ -6196,6 +6354,7 @@ uint32_t ShellDeskScene::GetDriveDiskBlocks (const DeskDrive & drive) const
     const MachineRefs  & refs           = m_shell.m_machine.GetRefs();
     uint32_t             blocks         = 0;
     XebecS1410         * sider          = nullptr;
+    ProFileDrive       * proFile        = nullptr;
 
 
 
@@ -6213,14 +6372,8 @@ uint32_t ShellDeskScene::GetDriveDiskBlocks (const DeskDrive & drive) const
             break;
 
         case DeskDriveModel::ProFile:
-            for (ProFileCard * card : refs.proFileCards)
-            {
-                if (blocks == 0 && card->GetDrive().GetMedia().IsAttached())
-                {
-                    blocks = card->GetDrive().GetMedia().GetBlockCount();
-                }
-            }
-
+            proFile = FindProFileDrive (m_shell.m_machine, drive);
+            blocks  = (proFile != nullptr && proFile->GetMedia().IsAttached()) ? proFile->GetMedia().GetBlockCount() : 0;
             break;
 
         case DeskDriveModel::Sider:
@@ -6253,17 +6406,15 @@ uint32_t ShellDeskScene::GetDriveDiskBlocks (const DeskDrive & drive) const
 
 uint32_t ShellDeskScene::GetDriveCapacityBlocks (const DeskDrive & drive) const
 {
-    uint32_t      blocks = 0;
-    XebecS1410  * sider  = FindSiderDrive (m_shell.m_machine.GetRefs(), drive);
+    uint32_t        blocks  = 0;
+    XebecS1410    * sider   = FindSiderDrive (m_shell.m_machine.GetRefs(), drive);
+    ProFileDrive  * proFile = FindProFileDrive (m_shell.m_machine, drive);
 
 
 
-    if (drive.model == DeskDriveModel::ProFile)
+    if (drive.model == DeskDriveModel::ProFile && proFile != nullptr)
     {
-        for (ProFileCard * card : m_shell.m_machine.GetRefs().proFileCards)
-        {
-            blocks = (blocks == 0) ? card->GetDrive().GetCapacity() : blocks;
-        }
+        blocks = proFile->GetCapacity();
     }
     else if (drive.model == DeskDriveModel::Sider && sider != nullptr)
     {
@@ -6288,6 +6439,7 @@ bool ShellDeskScene::IsDriveWriteProtected (const DeskDrive & drive) const
     const MachineRefs  & refs    = m_shell.m_machine.GetRefs();
     bool                 protect = false;
     XebecS1410         * sider   = nullptr;
+    ProFileDrive       * proFile = nullptr;
 
 
 
@@ -6302,11 +6454,8 @@ bool ShellDeskScene::IsDriveWriteProtected (const DeskDrive & drive) const
             break;
 
         case DeskDriveModel::ProFile:
-            for (ProFileCard * card : refs.proFileCards)
-            {
-                protect = protect || card->GetDrive().GetMedia().IsWriteProtected();
-            }
-
+            proFile = FindProFileDrive (m_shell.m_machine, drive);
+            protect = proFile != nullptr && proFile->GetMedia().IsWriteProtected();
             break;
 
         case DeskDriveModel::Sider:
@@ -6321,6 +6470,8 @@ bool ShellDeskScene::IsDriveWriteProtected (const DeskDrive & drive) const
             break;
 
         case DeskDriveModel::DiskII:
+        case DeskDriveModel::Disk3:
+        case DeskDriveModel::Apple3Body:
             protect = m_shell.GetShownDriveStatus().GetBay (drive.slot, drive.drive).writeProtect.Any();
             break;
 
@@ -6415,7 +6566,7 @@ void ShellDeskScene::BrowseDeskDrive (const DeskDrive & drive)
 {
     if (TakesImage (drive))
     {
-        m_shell.m_drivePickers->OpenForDeskDrive (drive);
+        m_shell.m_drivePickers->OpenForDeskDrive (DeskDrivePlan::GetMountDrive (drive));
     }
 }
 
@@ -6443,7 +6594,7 @@ void ShellDeskScene::InsertInExtraDrive (int index, const std::wstring & path)
     }
     else if (TakesImage (m_deskScene.GetExtraDrive (index)))
     {
-        const DeskDrive  & drive = m_deskScene.GetExtraDrive (index);
+        DeskDrive  drive = DeskDrivePlan::GetMountDrive (m_deskScene.GetExtraDrive (index));
 
         hr = m_shell.m_disks->MountInDeskDrive (drive, path);
         CHR (hr);

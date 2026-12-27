@@ -153,8 +153,11 @@ its 25-pin connector, power inlet and switch, is in TCD `fig06`.
 
 ## Fit rules (unit-tested on the measured metrics)
 
-- The ProFile's footprint is inside the body's top, centered in X, with its
-  back flush with the back of the fins, as in TCD `fig06`.
+- The ProFile is centered on the body in X, and its front is at the top edge
+  of the body's sloped face (owner, 2026-12-26). TCD `fig06` has the backs
+  flush instead.
+- The monitor's front is in line with the ProFile's, or at the top edge of
+  the body's face with no ProFile.
 - The monitor's feet are inside the top of whatever it rests on. The
   monitor is deeper than the ProFile and the modeled body, so its case may
   overhang the item below; the feet's positions are measured from MPAT's

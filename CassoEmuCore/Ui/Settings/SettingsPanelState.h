@@ -320,6 +320,7 @@ public:
     virtual void  ApplyExternalDriveConnected (bool connected)        = 0;
     virtual void  ApplyMouseConnected         (bool connected)        = 0;
     virtual void  ApplyTextInterlace          (bool isOn)             = 0;
+    virtual void  ApplyProFilePlacement       (SettingsProFilePlacement placement) = 0;
     virtual void  ApplySerialPortDevice       (int port, const std::string & device, const std::string & path) = 0;
     virtual void  ApplyParallelPrinter        (int slot, bool attached)       = 0;
     virtual void  ApplySerialCardSwitches     (const std::string & sw1, const std::string & sw2) = 0;

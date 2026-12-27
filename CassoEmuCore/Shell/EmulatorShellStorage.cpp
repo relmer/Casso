@@ -103,9 +103,9 @@ void EmulatorShell::OnFileDropped (int tag, const std::wstring & path)
         //  A drop is a hand-off like an insert from another tool: its folder
         //  joins the known-folder list once the mount succeeds, with nobody to
         //  answer.
-        if (DriveDropRule::IsDiskIiTag (tag))
+        if (drive.kind == ReceivingDriveKind::Floppy525 && address.slot == DriveDropRule::kDiskIiSlot)
         {
-            m_disks->GetIntentReplies().NoteInsert (tag, fs::path (path).string(), nullptr);
+            m_disks->GetIntentReplies().NoteInsert (address.drive, fs::path (path).string(), nullptr);
         }
 
         InsertInDrive (address, drive.kind, GetDropDriveLabel (tag), path);
@@ -872,7 +872,7 @@ void EmulatorShell::ShowStorageContextMenu (int device, int x, int y)
     {
         if (device - kStorageMenuDeskExtra < m_scene->GetScene().GetExtraCount())
         {
-            ShowDriveContextMenu (m_scene->GetScene().GetExtraDrive (device - kStorageMenuDeskExtra), x, y);
+            ShowDriveContextMenu (DeskDrivePlan::GetMountDrive (m_scene->GetScene().GetExtraDrive (device - kStorageMenuDeskExtra)), x, y);
         }
 
         return;

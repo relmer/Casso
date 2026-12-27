@@ -20,6 +20,7 @@ without touching the loader.
 | `cad_rq309ds.py` | `Resources/Models/CassetteRecorder/` | Panasonic RQ-309DS cassette recorder (140×260×70) |
 | `gen_duodisk.py` | `Resources/Models/DuoDisk/` | Apple DuoDisk A9M0106 (386×89×222) — meshkit, not yet migrated |
 | `cad_disk3.py` | `Resources/Models/Disk3/` | Apple Disk /// A3M0004 (160×229×99) |
+| `cad_monitor3.py` | `Resources/Models/Monitor3/` | Apple Monitor /// A3M0039 (437×318×270) |
 | `cad_apple3.py` | `Resources/Models/Apple3/` | Apple /// with its keyboard (445×462×142) |
 | `cad_apple3_switch.py` | `Resources/Models/Apple3Switch/` | The Apple /// Plus's text interlace switch, placed on the Apple /// |
 | `cad_profile.py` | `Resources/Models/ProFile/` | Apple ProFile 5 MB and 10 MB (439×112×224) |

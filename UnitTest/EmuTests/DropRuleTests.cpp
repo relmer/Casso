@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Devices/Disk/Store/DiskBayTable.h"
 #include "Devices/Disk/DriveImageRule.h"
 #include "Shell/Components/ShellDeskScene.h"
 #include "Shell/Components/ShellTapeDeck.h"
@@ -25,10 +26,21 @@ TEST_CLASS (DropRuleTests)
 {
 public:
 
-    TEST_METHOD (TagsZeroAndOneAreTheDiskIiDrives)
+    //  An Apple /// has four of the main drives, whose widgets on the drive
+    //  bar use their indexes for tags.
+    TEST_METHOD (TagsZeroToThreeAreTheMainDrives)
     {
-        Assert::IsTrue  (DriveDropRule::IsDiskIiTag (0));
-        Assert::IsTrue  (DriveDropRule::IsDiskIiTag (1));
+        int  index = -1;
+
+
+
+        for (int drive = 0; drive < DiskBayTable::kDriveCount; drive++)
+        {
+            Assert::IsTrue  (DriveDropRule::IsDiskIiTag (drive));
+            Assert::IsFalse (DriveDropRule::IsRecorderTag (drive));
+            Assert::IsFalse (DriveDropRule::TryGetExtraIndex (drive, index));
+        }
+
         Assert::IsFalse (DriveDropRule::IsDiskIiTag (ShellTapeDeck::kTapeDropTag));
         Assert::IsFalse (DriveDropRule::IsDiskIiTag (-1));
         Assert::IsTrue  (DriveDropRule::IsRecorderTag (ShellTapeDeck::kTapeDropTag));

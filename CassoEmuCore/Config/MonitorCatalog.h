@@ -62,10 +62,9 @@ inline constexpr MonitorSpec s_kMonitors[] =
     // //c, green as well.
     { "AppleMonitorIIc", DeskDeviceKind::Monitor2c, IDR_MODEL_MONITOR2C_MESH, ColorMode::GreenMono },
 
-    // The Monitor ///: the 12-inch green monitor sold with the Apple ///.
-    // The scene draws the Monitor II mesh for it until the Monitor /// mesh
-    // is built.
-    { "AppleMonitorIII", DeskDeviceKind::Monitor2,  IDR_MODEL_MONITOR2_MESH,  ColorMode::GreenMono },
+    // The Monitor /// (A3M0039): the 12-inch green monitor sold with the
+    // Apple ///.
+    { "AppleMonitorIII", DeskDeviceKind::Monitor3,  IDR_MODEL_MONITOR3_MESH,  ColorMode::GreenMono },
 };
 
 

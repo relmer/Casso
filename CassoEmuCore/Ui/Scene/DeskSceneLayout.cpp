@@ -1097,29 +1097,30 @@ HRESULT DeskSceneLayout::SolveComposition (const RECT             & viewportPx,
                                            int                      slideClearPx,
                                            const DeskDockHover    & dock)
 {
-    HRESULT  hr            = S_OK;
-    bool     sliding       = slideProgress >= 0.0f;
-    int      viewportW     = viewportPx.right - viewportPx.left;
-    int      viewportH     = viewportPx.bottom - viewportPx.top;
-    float    aspect        = 0.0f;
-    float    tanHalfY      = std::tan (kFovY * 0.5f);
-    float    tanHalfX      = 0.0f;
-    float    monitorCx     = (metrics.monitorMin[0] + metrics.monitorMax[0]) * 0.5f;
-    float    monitorW      = metrics.monitorMax[0] - metrics.monitorMin[0];
-    float    driveW        = metrics.driveMax[0] - metrics.driveMin[0];
-    float    driveCx       = (metrics.driveMin[0] + metrics.driveMax[0]) * 0.5f;
-    float    glassCy       = 0.0f;
-    float    eyeY          = 0.0f;
-    float    eyeZ          = 0.0f;
-    float    forwardMm     = 0.0f;
-    float    monitorLiftMm = 0.0f;
-    int      underExtra    = -1;
-    int      driveUnder    = 0;
-    float    sceneMin[3]   = {};
-    float    sceneMax[3]   = {};
-    float    deviceMin[3]  = {};
-    float    deviceMax[3]  = {};
-    float    driveTx[2]    = {};
+    HRESULT           hr            = S_OK;
+    bool              sliding       = slideProgress >= 0.0f;
+    int               viewportW     = viewportPx.right - viewportPx.left;
+    int               viewportH     = viewportPx.bottom - viewportPx.top;
+    float             aspect        = 0.0f;
+    float             tanHalfY      = std::tan (kFovY * 0.5f);
+    float             tanHalfX      = 0.0f;
+    float             monitorCx     = (metrics.monitorMin[0] + metrics.monitorMax[0]) * 0.5f;
+    float             monitorW      = metrics.monitorMax[0] - metrics.monitorMin[0];
+    float             driveW        = metrics.driveMax[0] - metrics.driveMin[0];
+    float             driveCx       = (metrics.driveMin[0] + metrics.driveMax[0]) * 0.5f;
+    float             glassCy       = 0.0f;
+    float             eyeY          = 0.0f;
+    float             eyeZ          = 0.0f;
+    float             forwardMm     = 0.0f;
+    float             monitorLiftMm = 0.0f;
+    float             underTopMm    = 0.0f;
+    std::vector<int>  under;
+    int               driveUnder    = 0;
+    float             sceneMin[3]   = {};
+    float             sceneMax[3]   = {};
+    float             deviceMin[3]  = {};
+    float             deviceMax[3]  = {};
+    float             driveTx[2]    = {};
 
 
 
@@ -1149,17 +1150,20 @@ HRESULT DeskSceneLayout::SolveComposition (const RECT             & viewportPx,
     // Sliding, the monitor stays on the desk and the drives are in front of
     // it, so there is no stack to lift it onto.
     //
-    // A hard disk the drive plan put under the monitor lifts it by its height
-    // instead, and then no drive is under it.
+    // What the drive plan put under the monitor, a hard disk or the Apple ///
+    // and its ProFile, lifts it by its height instead, and then no drive is
+    // under it.
     for (int i = 0; i < metrics.extraCount; i++)
     {
         if (metrics.extras[i].spot == DeskDriveSpot::UnderMonitor && (!sliding || !IsDockedExtra (metrics.extras[i])))
         {
-            underExtra = i;
+            under.push_back (i);
         }
     }
 
-    driveUnder    = (underExtra < 0 && metrics.driveSpot == DeskDriveSpot::UnderMonitor) ? driveCount : 0;
+    std::stable_sort (under.begin(), under.end(), [&metrics] (int a, int b) { return metrics.extras[a].level < metrics.extras[b].level; });
+
+    driveUnder    = (under.empty() && metrics.driveSpot == DeskDriveSpot::UnderMonitor) ? driveCount : 0;
     monitorLiftMm = (driveUnder > 0 && !sliding) ? (metrics.driveMax[2] - metrics.driveMin[2]) : 0.0f;
 
     if (driveUnder > 0 && !sliding && metrics.driveDoorRiseMm > 0.0f)
@@ -1167,9 +1171,9 @@ HRESULT DeskSceneLayout::SolveComposition (const RECT             & viewportPx,
         monitorLiftMm += metrics.driveDoorRiseMm + kDoorRiseMarginMm;
     }
 
-    if (underExtra >= 0)
+    for (int index : under)
     {
-        monitorLiftMm = metrics.extras[underExtra].max[2] - metrics.extras[underExtra].min[2];
+        monitorLiftMm += metrics.extras[index].max[2] - metrics.extras[index].min[2];
     }
 
     MakeDeviceWorld (-monitorCx, monitorLiftMm, 0.0f, 1.0f, out.monitorWorld);
@@ -1208,6 +1212,14 @@ HRESULT DeskSceneLayout::SolveComposition (const RECT             & viewportPx,
     // rises above the lid has the monitor in its way, and no amount of
     // coplanarity is worth a door that opens through the thing above it.
     forwardMm += metrics.driveDoorClearMm;
+
+    // The monitor's front is over the front of what is below it. The Apple
+    // ///'s face leans back, and the monitor is at the face's top edge, so the
+    // machine and the drives beside it are that much farther forward.
+    if (!under.empty())
+    {
+        forwardMm += GetSetBackMm (metrics.extras[under.front()].model);
+    }
 
     (void) dropMm;
 
@@ -1277,20 +1289,25 @@ HRESULT DeskSceneLayout::SolveComposition (const RECT             & viewportPx,
         }
     }
 
-    // The hard disk under the monitor, centered on it, its front in the
-    // drives' front plane.
-    if (underExtra >= 0)
+    // The devices under the monitor, centered on it. The bottom one's front is
+    // in the drives' front plane, and one on top of it has its front at the
+    // top of the bottom one's face. The bottom one is on the desk like every
+    // drive there, its feet below its model's z 0.
+    for (int index : under)
     {
-        const DeskExtraMetrics  & extra = metrics.extras[underExtra];
+        const DeskExtraMetrics  & extra = metrics.extras[index];
+        float                     back  = (index == under.front()) ? 0.0f : GetSetBackMm (metrics.extras[under.front()].model);
         float                     tx    = -(extra.min[0] + extra.max[0]) * 0.5f;
-        float                     tz    = forwardMm - metrics.driveFrontY;
-        float                     lo[3] = { extra.min[0] + tx, extra.min[2], tz - extra.max[1] };
-        float                     hi[3] = { extra.max[0] + tx, extra.max[2], tz - extra.min[1] };
+        float                     tz    = forwardMm - metrics.driveFrontY - back;
+        float                     ty    = (index == under.front()) ? 0.0f : underTopMm - extra.min[2];
+        float                     lo[3] = { extra.min[0] + tx, extra.min[2] + ty, tz - extra.max[1] };
+        float                     hi[3] = { extra.max[0] + tx, extra.max[2] + ty, tz - extra.min[1] };
 
 
 
-        MakeDeviceWorld (tx, 0.0f, tz, 1.0f, out.extraWorld[underExtra]);
+        MakeDeviceWorld (tx, ty, tz, 1.0f, out.extraWorld[index]);
         out.extraCount = metrics.extraCount;
+        underTopMm     = hi[1];
 
         for (int axis = 0; axis < 3; axis++)
         {
@@ -1697,6 +1714,24 @@ bool DeskSceneLayout::IsDockedExtra (const DeskExtraMetrics & extra)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DeskSceneLayout::GetSetBackMm
+//
+//  How far behind a device's front the front of what is on top of it is. Only
+//  the Apple ///'s face leans back.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float DeskSceneLayout::GetSetBackMm (DeskDriveModel bottom)
+{
+    return (bottom == DeskDriveModel::Apple3Body) ? kApple3FaceTopYMm : 0.0f;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DeskSceneLayout::PlaceStack
 //
 //  A stack beside the devices placed so far, kRecorderGapMm clear of their
@@ -1756,7 +1791,10 @@ void DeskSceneLayout::PlaceStack (const DeskSceneMetrics & metrics,
 
     for (int i = 0; i < driveCount && i < 2 && !everyExtra && metrics.driveSpot == spot; i++)
     {
-        items.push_back ({ metrics.driveLevel[i], spot, out.driveWorld[i], metrics.driveMin, metrics.driveMax, driveZ, metrics.driveDoorClearMm });
+        if (metrics.driveHidden[i] == 0)
+        {
+            items.push_back ({ metrics.driveLevel[i], spot, out.driveWorld[i], metrics.driveMin, metrics.driveMax, driveZ, metrics.driveDoorClearMm });
+        }
     }
 
     if (items.empty())

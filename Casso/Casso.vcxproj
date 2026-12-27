@@ -195,6 +195,7 @@
   <ItemGroup>
     <BakedMesh Include="Monitor2" />
     <BakedMesh Include="Monitor2c" />
+    <BakedMesh Include="Monitor3" />
     <BakedMesh Include="DiskII" />
     <BakedMesh Include="Disk2c" />
     <BakedMesh Include="DuoDisk" />

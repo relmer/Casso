@@ -1233,7 +1233,7 @@ DxuiMessageResult EmulatorShell::OnRButtonUp (WPARAM wParam, LPARAM lParam)
 //  Which storage device is under a client point, as the left-click chain
 //  finds it: in the desk scene (or on the fullscreen strip) its drives, the
 //  recorder and the recorder's labels; otherwise the flat drive widgets and
-//  the flat tape deck. 0 or 1 for a drive, kStorageMenuRecorder for the
+//  the flat tape deck. 0 to 3 for a drive, kStorageMenuRecorder for the
 //  recorder, -1 for neither.
 //
 ////////////////////////////////////////////////////////////////////////////////

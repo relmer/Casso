@@ -132,11 +132,17 @@ struct DeskDrivePlacement
 class DeskDrivePlan
 {
 public:
-    static constexpr float  kUnderMonitorSlackMm = 10.0f;
+    static constexpr float   kUnderMonitorSlackMm = 10.0f;
+
+    //  How many floppy drives are on the desk rather than the drive bar when
+    //  the user hasn't chosen. The Apple ///'s Disk /// drives are one stack
+    //  beside it.
+    static constexpr size_t  kMostOnDeskByDefault = 2;
+    static constexpr size_t  kMostBesideApple3    = 3;
 
     static DeskDriveClass      GetClass         (DeskDriveModel model);
     static float               GetCaseWidthMm   (DeskDriveModel model);
-    static bool                IsOnDesk         (DeskClassPlace place, size_t count);
+    static bool                IsOnDesk         (DeskClassPlace place, size_t count, size_t mostByDefault = kMostOnDeskByDefault);
     static bool                IsDiskII         (DeskDriveModel model);
 
     //  A drive of the main Disk II card, or a //c family 5.25-inch drive: the
@@ -144,6 +150,14 @@ public:
     //  models. A second card's drives are placed and labeled one by one, as
     //  the 3.5-inch drives are.
     static bool                IsMainDiskII     (const DeskDrive & drive);
+
+    //  Whether the drive is one of the scene's pair of drives. The
+    //  Apple ///'s drives 3 and 4 are main drives that are placed one by one.
+    static bool                IsPairDrive      (const DeskDrive & drive);
+
+    //  The drive a disk goes in: the Apple ///'s built-in drive for the desk's
+    //  Apple ///, and `drive` for any other.
+    static DeskDrive           GetMountDrive    (const DeskDrive & drive);
 
     //  A drive that stands upright, so a second one goes beside it rather
     //  than on top.
@@ -163,11 +177,14 @@ public:
     //  storage cards' ports.
     static std::vector<DeskDrive>  Collect (const MachineConfig & config, int diskIiCount, DeskDriveModel floppyModel);
 
+    //  `proFileSpot` is where a ProFile on the Apple /// goes: on the machine
+    //  for UnderMonitor, beside it for LeftStack, or on the drive bar.
     static std::vector<DeskDrivePlacement>  Place (const std::vector<DeskDrive> & drives,
                                                    DeskClassPlace                 floppies,
                                                    DeskClassPlace                 hardDisks,
                                                    float                          monitorWidthMm,
-                                                   bool                           floppyPairBeside = false);
+                                                   bool                           floppyPairBeside = false,
+                                                   DeskDriveSpot                  proFileSpot      = DeskDriveSpot::UnderMonitor);
 
     //  Whether `plan` has two Disk II drives under the monitor.
     static bool  HasDiskIiPairUnderMonitor (const std::vector<DeskDrivePlacement> & plan);

@@ -675,12 +675,12 @@ private:
     // drive 1...".
     static std::shared_ptr<const DxuiCommand>  MakeRelabeled (const std::shared_ptr<const DxuiCommand> & command, const wchar_t * label);
 
-    // A drive's (0 or 1) or the recorder's (kStorageMenuRecorder) right-click
+    // A drive's (0 to 3) or the recorder's (kStorageMenuRecorder) right-click
     // menu, at a client point.
     // A 3.5-inch drive or hard disk on the desk is kStorageMenuDeskExtra plus
     // its index; one on the drive bar is kStorageMenuBar plus its class times
     // ShellDeskScene::kBarDropClassStride plus its place in the class.
-    static constexpr int  kStorageMenuRecorder  = 2;
+    static constexpr int  kStorageMenuRecorder  = DiskBayTable::kDriveCount;
     static constexpr int  kStorageMenuDeskExtra = 32;
     static constexpr int  kStorageMenuBar       = 64;
     void    ShowStorageContextMenu    (int device, int x, int y);

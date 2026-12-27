@@ -91,6 +91,21 @@ public:
                                  float                        screenY,
                                  float                      & outDistance);
 
+    // The front of the Apple ///'s built-in drive, in model millimeters: from
+    // the left of the machine's front, up from the desk, and how far back the
+    // sloped face goes.
+    static constexpr float  kApple3DriveMinXMm  = 244.1f;
+    static constexpr float  kApple3DriveMaxXMm  = 381.9f;
+    static constexpr float  kApple3DriveMinZMm  = 44.8f;
+    static constexpr float  kApple3DriveMaxZMm  = 141.8f;
+    static constexpr float  kApple3DriveDepthMm = 17.2f;
+
+    // Whether a screen point is on that drive, for an Apple /// at `world`.
+    static bool  IsOverApple3Drive (const DeskSceneComposition & comp,
+                                    const float                  world[16],
+                                    float                        screenX,
+                                    float                        screenY);
+
 private:
     // Slab test; reports the entry distance so drives can compete on
     // nearest-hit.

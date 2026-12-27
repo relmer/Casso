@@ -20,32 +20,33 @@
 class SettingsRecordingSink : public ISettingsApplySink
 {
 public:
-    SettingsSpeedMode         lastSpeed                  = SettingsSpeedMode::Authentic;
-    SettingsColorMode         lastColor                  = SettingsColorMode::Color;
-    bool                      lastFloppySound            = true;
-    bool                      lastFastTapeLoading        = true;
-    bool                      lastFastFloppyLoading      = true;
-    float                     lastTapeVolume             = 1.0f;
-    bool                      lastTapeAutoStop           = true;
-    bool                      lastTapeIdleStop           = true;
-    bool                      lastTapeEightBit           = false;
-    std::string               lastMechanism;
-    bool                      lastWriteProtect[2]        = { false, false };
-    float                     lastDriveMotor             = -1.0f;
-    float                     lastDriveHead              = -1.0f;
-    float                     lastDriveDoor              = -1.0f;
-    float                     lastDriveOnePan            = 0.0f;
-    float                     lastDriveTwoPan            = 0.0f;
-    bool                      lastExternalDriveConnected = false;
-    bool                      lastMouseConnected         = true;
-    std::optional<bool>       lastTextInterlace;
-    int                       queuedResetCount           = 0;
-    std::vector<std::string>  serialConnects;
-    std::string               lastSerialSw1;
-    std::string               lastSerialSw2;
-    int                       applyCount                 = 0;
-    NetworkCardSettings       lastNetworkCard;
-    int                       networkCardCount           = 0;
+    SettingsSpeedMode                        lastSpeed                  = SettingsSpeedMode::Authentic;
+    SettingsColorMode                        lastColor                  = SettingsColorMode::Color;
+    bool                                     lastFloppySound            = true;
+    bool                                     lastFastTapeLoading        = true;
+    bool                                     lastFastFloppyLoading      = true;
+    float                                    lastTapeVolume             = 1.0f;
+    bool                                     lastTapeAutoStop           = true;
+    bool                                     lastTapeIdleStop           = true;
+    bool                                     lastTapeEightBit           = false;
+    std::string                              lastMechanism;
+    bool                                     lastWriteProtect[2]        = { false, false };
+    float                                    lastDriveMotor             = -1.0f;
+    float                                    lastDriveHead              = -1.0f;
+    float                                    lastDriveDoor              = -1.0f;
+    float                                    lastDriveOnePan            = 0.0f;
+    float                                    lastDriveTwoPan            = 0.0f;
+    bool                                     lastExternalDriveConnected = false;
+    bool                                     lastMouseConnected         = true;
+    std::optional<bool>                      lastTextInterlace;
+    std::optional<SettingsProFilePlacement>  lastProFilePlacement;
+    int                                      queuedResetCount           = 0;
+    std::vector<std::string>                 serialConnects;
+    std::string                              lastSerialSw1;
+    std::string                              lastSerialSw2;
+    int                                      applyCount                 = 0;
+    NetworkCardSettings                      lastNetworkCard;
+    int                                      networkCardCount           = 0;
 
     void  ApplySpeedMode       (SettingsSpeedMode mode) override   { lastSpeed = mode; ++applyCount; }
     void  ApplyColorMode       (SettingsColorMode mode) override   { lastColor = mode; ++applyCount; }
@@ -86,7 +87,8 @@ public:
         ++applyCount;
     }
 
-    void ApplyTextInterlace (bool isOn) override { lastTextInterlace = isOn; }
+    void  ApplyTextInterlace    (bool isOn) override { lastTextInterlace = isOn; }
+    void  ApplyProFilePlacement (SettingsProFilePlacement placement) override { lastProFilePlacement = placement; }
 
     void ApplyMouseConnected (bool connected) override
     {

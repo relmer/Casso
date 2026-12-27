@@ -114,7 +114,9 @@ struct DeskSceneMetrics
 
     // The hard disks and 3.5-inch drives on the desk, their fronts in line
     // with the drives'. Each is under the monitor, which then sits on top,
-    // or in the left or right stack, built up from the desk. The Disk II
+    // or in the left or right stack, built up from the desk. Drives with
+    // different levels under the monitor are one stack: the Apple /// at the
+    // bottom and a ProFile on it. The Disk II
     // pair's spot is `driveSpot`, under the monitor or in the right stack,
     // where each drive's level is `driveLevel`.
     int                   extraCount          = 0;
@@ -385,6 +387,10 @@ public:
 
     static constexpr float  kDriveGapMm            = 32.0f;    // between the two drives
 
+    // How far behind the bottom edge of the Apple ///'s sloped face its top
+    // edge is, from scripts/modelgen/cad_apple3.py.
+    static constexpr float  kApple3FaceTopYMm      = 17.2f;
+
     // Desk space between the stack's right edge and the cassette recorder,
     // and how far the recorder's key end stands forward of the drives'
     // front plane, so it reads as set down on the desk in front of the
@@ -591,6 +597,7 @@ private:
                                      float                    sceneMin[3],
                                      float                    sceneMax[3],
                                      DeskSceneComposition   & out);
+    static float    GetSetBackMm    (DeskDriveModel bottom);
     static void     PlaceStack      (const DeskSceneMetrics & metrics,
                                      DeskDriveSpot            spot,
                                      bool                     everyExtra,
