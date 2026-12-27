@@ -1,14 +1,14 @@
 # Drive test text awaiting approval
 
-New text in the drive test window. Every row needs approval before a merge to
-master. `{}` is a value filled in at run time.
+New text in the drive test window. Every row marked "awaiting approval"
+needs it before a merge to master. `{}` is a value filled in at run time.
 
 ## Disk page and tree
 
 | String | File | Status |
 |---|---|---|
 | `No read tests` | DiskPageModel.cpp | awaiting approval |
-| `A read test lists the tracks and files that have errors, and never writes to the disk.` | DiskPageModel.cpp | awaiting approval |
+| `A read-only test that checks the disk and file system for errors.` | DiskPageModel.cpp | approved 2026-12-26 |
 | `Tests that wrote on this disk` | DiskPageModel.h | awaiting approval |
 | `Reads from before the last format aren't used here.` | DiskPageModel.h | awaiting approval |
 | `Connect a computer to test this disk.` | DiskPageModel.h | awaiting approval |

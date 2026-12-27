@@ -227,7 +227,7 @@ void DiskPageModel::SetVerdict (const DiagnosticCatalogData & catalog)
     if (m_history.GetReads().empty())
     {
         m_heading = L"No read tests";
-        m_detail  = L"A read test lists the tracks and files that have errors, and never writes to the disk.";
+        m_detail  = L"A read-only test that checks the disk and file system for errors.";
         return;
     }
 
