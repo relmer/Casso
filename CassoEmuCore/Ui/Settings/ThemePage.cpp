@@ -405,8 +405,9 @@ void ThemePage::PaintPreviewWindow (IDxuiPainter                         & paint
     // Hand the sheet the region to compose into. Full takes the picture and
     // the drives together, exactly as the live scene lays them out; with the
     // CRT opted out only the drive band is the scene's. With auto-hidden
-    // drives the scene is the monitor alone, or nothing when the CRT is off.
-    if (scene3d && autoHideDrives && sceneCrt)
+    // drives, or none, the scene is the monitor alone, or nothing when the
+    // CRT is off.
+    if (sceneCrt && (autoHideDrives || !hasDisk))
     {
         outScene.mode   = PreviewSceneMode::MonitorOnly;
         outScene.dpi    = effectiveDpi;

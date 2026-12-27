@@ -550,7 +550,12 @@ HRESULT SettingsSheet::OpenModeless (
     // matching what OK will realise into the live chrome.
     m_themePage->SetHasDiskSource ([this] () -> bool
     {
-        return m_state.HasDiskIIController();
+        bool  isDisk3 = m_emuShell != nullptr && m_emuShell->GetDisks().GetFloppyModel() == DeskDriveModel::Disk3;
+
+
+
+        // An Apple /// has its drives without a Disk ][ controller.
+        return isDisk3 || m_state.HasDiskIIController();
     });
 
     // Route each page's dropdown menus through the host popup pool so they
