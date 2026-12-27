@@ -50,6 +50,7 @@ approval before a merge to master. `{}` is a value filled in at run time.
 | `Show as disk` | ReadTestView.cpp | approved 2026-12-26 |
 | `Read in 1 drive` | DiskPageModel.cpp | approved 2026-12-26 |
 | `Read in another drive` | ReadTestPage.cpp | approved 2026-12-26 |
+| `{} on {}`, a drive and its computer, when two drives have the same label: `Read in Built-in on Den` | ReadTestDrives.cpp | awaiting approval |
 | `Read in {} drives` | DiskPageModel.cpp | approved 2026-12-26 |
 | `The read test couldn't be started.` | ReadTestPage.cpp | approved 2026-12-26 |
 | `The image couldn't be saved.` | DiskReadPage.cpp | approved 2026-12-26 |

@@ -75,7 +75,7 @@ private:
     void  Stop        ();
     void  Reset       ();
     void  SaveImage   ();
-    void  ReadOther   (const DriveRef & other);
+    void  ReadOther   (const DriveRef & other, const std::wstring & name);
 
     ReadTestRun           m_run;
     RunEndedFn            m_onRunEnded;

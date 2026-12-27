@@ -279,6 +279,25 @@ public:
     }
 
 
+    TEST_METHOD (GetText_DrivesWithTheSameLabel_HaveTheirComputers)
+    {
+        ReadTestDrives::DriveRef               self    = MakeDrive ("d1", 1, L"Built-in");
+        ReadTestDrives::DriveRef               builtIn = MakeDrive ("d2", 1, L"Built-in");
+        ReadTestDrives::DriveRef               doug    = MakeDrive ("d3", 2, L"Doug");
+        std::vector<ReadTestDrives::DriveRef>  others;
+
+
+
+        self.computer    = L"Desk";
+        builtIn.computer = L"Den";
+        doug.computer    = L"Den";
+        others           = { builtIn, doug };
+
+        Assert::AreEqual (std::wstring (L"Built-in on Den"), ReadTestDrives::GetText (builtIn, others, self));
+        Assert::AreEqual (std::wstring (L"Doug"),            ReadTestDrives::GetText (doug,    others, self));
+    }
+
+
     TEST_METHOD (Start_WithTheKeyboard_FocusesStop)
     {
         ExplorerWindowPartsRig           rig;

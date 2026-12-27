@@ -218,7 +218,12 @@ void RecoveryScanPage::CreateEnded()
     m_view.CreateScan (*m_panel, m_run.GetData(), GetNote());
 
     AddViewStops();
-    CreateDiskView();
+
+    //  With no disk in the drive there is nothing to choose a disk for.
+    if (m_run.GetData().status != DiagnosticStatus::NoDisk)
+    {
+        CreateDiskView();
+    }
 
     if (canSave)
     {

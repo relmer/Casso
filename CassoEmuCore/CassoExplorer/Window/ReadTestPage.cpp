@@ -265,7 +265,12 @@ void ReadTestPage::CreateEnded()
     }
 
     AddViewStops();
-    CreateDiskView();
+
+    //  With no disk in the drive there is nothing to choose a disk for.
+    if (data.status != DiagnosticStatus::NoDisk)
+    {
+        CreateDiskView();
+    }
 
     if (m_run.CanSave())
     {
@@ -281,7 +286,9 @@ void ReadTestPage::CreateEnded()
     {
         if (data.status == DiagnosticStatus::Complete && !m_first.has_value())
         {
-            AddButton (others.size() == 1 ? std::wstring (L"Read in another drive") : L"Read in " + other.drive.label, false, [this, other]() { ReadOther (other); });
+            std::wstring  name = ReadTestDrives::GetText (other, others, m_drive);
+
+            AddButton (others.size() == 1 ? std::wstring (L"Read in another drive") : L"Read in " + name, false, [this, other, name]() { ReadOther (other, name); });
         }
     }
 
@@ -304,9 +311,9 @@ void ReadTestPage::CreateEnded()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ReadTestPage::ReadOther (const DriveRef & other)
+void ReadTestPage::ReadOther (const DriveRef & other, const std::wstring & name)
 {
-    std::wstring  text   = std::format (L"Move the disk to the \"{}\" drive, with the same side up, then choose OK to continue the test.", other.drive.label);
+    std::wstring  text   = std::format (L"Move the disk to the \"{}\" drive, with the same side up, then choose OK to continue the test.", name);
     int           answer = m_context.messageBoxes.Show (m_host.GetHwnd(), m_context.theme, text, kTitle, MB_OKCANCEL | MB_ICONINFORMATION, {}, -1);
 
 

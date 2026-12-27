@@ -31,6 +31,7 @@ public:
         std::string         id;
         std::string         link;
         ReadTestRun::Drive  drive;
+        std::wstring        computer;   // its label, empty for none
     };
 
     static bool  TryFind (const DiagnosticCatalogData & catalog, const DriveTestConnections & connections, const std::string & driveId, DriveRef & outDrive);
@@ -41,5 +42,10 @@ public:
     //  The other drives that can read the disk again, those of the same
     //  computer first.
     static std::vector<DriveRef>  ListOthers (const DiagnosticCatalogData & catalog, const DriveTestConnections & connections, const std::string & driveId);
+
+    //  The drive's label, with the computer after it for the read test's
+    //  "Move the disk to" message and buttons. The computer is left out when
+    //  no other drive in the list, or `self`, has the same label.
+    static std::wstring  GetText (const DriveRef & drive, const std::vector<DriveRef> & others, const DriveRef & self);
 };
 

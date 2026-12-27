@@ -38,6 +38,15 @@ bool ReadTestDrives::TryFind (const DiagnosticCatalogData & catalog, const Drive
             outDrive.drive.slot       = drive.position.kind == DrivePositionKind::Slot ? drive.position.slot : DriveTestConnections::kDiskSlot;
             outDrive.drive.controller = drive.position.controller;
             outDrive.drive.label      = TextEncoding::Utf8ToWide (drive.label);
+            outDrive.computer.clear();
+
+            for (const Computer & computer : catalog.computers)
+            {
+                if (computer.id == drive.computerId)
+                {
+                    outDrive.computer = TextEncoding::Utf8ToWide (computer.label);
+                }
+            }
 
             isFound = true;
         }
@@ -114,3 +123,22 @@ std::vector<ReadTestDrives::DriveRef> ReadTestDrives::ListOthers (const Diagnost
 
 
 
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadTestDrives::GetText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ReadTestDrives::GetText (const DriveRef & drive, const std::vector<DriveRef> & others, const DriveRef & self)
+{
+    bool  isShared = self.id != drive.id && self.drive.label == drive.drive.label;
+
+
+
+    for (const DriveRef & each : others)
+    {
+        isShared = isShared || (each.id != drive.id && each.drive.label == drive.drive.label);
+    }
+
+    return isShared && !drive.computer.empty() ? drive.drive.label + L" on " + drive.computer : drive.drive.label;
+}

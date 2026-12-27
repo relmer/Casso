@@ -114,7 +114,7 @@ void RunPage::CreateControls()
         CreateDisk();
     }
 
-    if (!m_disk.HasDisk() && std::any_of (run->reports.begin(), run->reports.end(), [] (const DiagnosticReport & report) { return report.testId == ReadTestData::kTestId || report.testId == DiskRecoveryScan::kTestId; }))
+    if (!m_disk.HasDisk() && std::any_of (run->reports.begin(), run->reports.end(), [] (const DiagnosticReport & report) { return report.status != DiagnosticStatus::NoDisk && (report.testId == ReadTestData::kTestId || report.testId == DiskRecoveryScan::kTestId); }))
     {
         m_choice.Create (*m_panel, m_services, m_runId);
 
