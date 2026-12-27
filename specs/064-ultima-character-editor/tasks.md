@@ -321,7 +321,7 @@ Each task runs check C-2 with the dialog: note the values, edit every field, com
 - [x] T172 Merge master into the branch, and fix what no longer compiles, by the Hazards section of `CLAUDE.md`
 - [ ] T173 Add the entries to `CHANGELOG.md` and `README.md`, after the texts in T167 are approved
 - [x] T174 Run `scripts/CheckStyle.ps1 -Mode Tree`, and fix each finding
-- [ ] T175 Run the unit and machine suites, the analysis build, the unit suite under AddressSanitizer, and the scenario tests for disks and game data, with `scripts/RunJob.ps1` or `scripts/RunMergeGate.ps1`, before the merge to master
+- [x] T175 Run the unit and machine suites, the analysis build, the unit suite under AddressSanitizer, and the scenario tests for disks and game data, with `scripts/RunJob.ps1` or `scripts/RunMergeGate.ps1`, before the merge to master
 
 ## Dependencies
 
