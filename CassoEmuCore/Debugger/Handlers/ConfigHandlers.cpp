@@ -581,7 +581,7 @@ void ConfigHandlers::InsertOrEject (DebugSession & session, const DebugCommand &
 
     if (!isInsert && !name.empty())
     {
-        reply.SetError (CommandStatus::Error, "invalid arguments", "DISK EJECT takes a drive, such as D1, only.");
+        reply.SetError (CommandStatus::Error, "invalid arguments", "DISK EJECT requires a drive only, such as D1.");
         return;
     }
 

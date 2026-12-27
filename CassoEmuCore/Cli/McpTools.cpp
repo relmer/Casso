@@ -1776,7 +1776,7 @@ void McpTools::EjectDisk (const JsonValue & arguments, McpToolResult & result)
 
     if (drive < 1 || drive > DebugDiskState::kDriveCount)
     {
-        result.Fail ("eject_disk takes a drive from 1 to 4.");
+        result.Fail ("eject_disk requires a drive from 1 to 4.");
         return;
     }
 
