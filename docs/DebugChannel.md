@@ -244,9 +244,9 @@ Notifications have no `id` and go to every connected client.
 | `unstableOpcode` | the instruction at `pc`, not yet run, is an unstable undocumented opcode, with `BRKUNSTABLE ON`; `mnemonic` is its mnemonic, and there is no `breakpointId` |
 | `disk` | a disk breakpoint (`BPDISK`) fired. `breakpointId` is the lowest id that matched, and `disk` is the report (below). `pc` is the next instruction, or for an RWTS or driver call the routine's first instruction, not yet run. When a breakpoint or watchpoint matches at the same stop, the reason is theirs and the stop has the `disk` object as well |
 | `basicStep` | `BASICSTEP`, `BASICLINE` or `BASICOUT` ended; `basic` has the line |
-| `basicError` | an Applesoft error, with `BRKBASIC ON`; `breakpointId` is its entry, and `basic` has the error's `code`, its message and the line |
+| `basicError` | a BASIC error, with `BRKBASIC ON`; `breakpointId` is its entry, and `basic` has the error's `code`, its message and the line |
 
-- An Applesoft stop, a `basicLine` or `basicVariable` breakpoint's among
+- A BASIC stop, a `basicLine` or `basicVariable` breakpoint's among
   them, has `basic`: `line`, `null` in direct mode; for a variable, its
   `variable`, `changeLine` (the line of the statement that changed it),
   `previous` and `value`; for an error, `code`, `error` (the message, as

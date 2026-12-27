@@ -1040,7 +1040,7 @@ void MemoryHandlers::SaveBasic (DebugSession & session, const DebugCommand & com
 
     if (first != ApplesoftTokenizer::kProgramBase || end <= first || end > ApplesoftTokenizer::kProgramCeiling)
     {
-        reply.SetError (CommandStatus::Error, "no program", "There is no Applesoft program in memory.");
+        reply.SetError (CommandStatus::Error, "no program", "There is no BASIC program in memory.");
         return;
     }
 
@@ -1063,7 +1063,7 @@ void MemoryHandlers::SaveBasic (DebugSession & session, const DebugCommand & com
     if (FAILED (hr))
     {
         reply.SetError (CommandStatus::Error, error.reason == kNoLinesReason ? "no program" : "program not listable",
-                        error.reason == kNoLinesReason ? std::string ("There is no Applesoft program in memory.") : DescribeListingError (error, "A line in memory"));
+                        error.reason == kNoLinesReason ? std::string ("There is no BASIC program in memory.") : DescribeListingError (error, "A line in memory"));
         return;
     }
 

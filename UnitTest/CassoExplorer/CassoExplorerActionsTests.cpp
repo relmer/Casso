@@ -1275,7 +1275,7 @@ public:
         Assert::IsFalse  (OggVorbisCodec::IsOgg (host.io.files["C:\\Disks\\programs.wav"]));
 
         sidecar.assign (host.io.files["C:\\Disks\\programs.tape.txt"].begin(), host.io.files["C:\\Disks\\programs.tape.txt"].end());
-        Assert::IsTrue (sidecar.starts_with ("00:00.5  HELLO  Applesoft"), TextEncoding::NarrowToWide (sidecar).c_str());
+        Assert::IsTrue (sidecar.starts_with ("00:00.5  HELLO  Applesoft BASIC"), TextEncoding::NarrowToWide (sidecar).c_str());
 
         TapeRecordingVolume  tape (host.io.files["C:\\Disks\\programs.wav"]);
 
