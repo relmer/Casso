@@ -92,7 +92,7 @@ A player who ran out of food, gold, keys, or reagents deep in a dungeon adds mor
 1. **Given** a game that stores food and gold for the whole party, **When** the user selects "Party" at the top of the list, **Then** they are at the right, in place of a character's details.
 2. **Given** a game in which each character has food and gold, **When** a character is selected, **Then** they are with the character's other fields.
 3. **Given** a count of 0 for a weapon, **When** the user sets it to 1, **Then** the game lists the weapon.
-4. **Given** a game whose count includes the equipped weapon, and a character with that weapon equipped, **When** the user lowers its count to 0, **Then** the dialog has a message that the weapon is equipped, and OK is disabled.
+4. **Given** a game whose count includes the equipped weapon, and a character with that weapon equipped, **When** the user lowers its count to 0, **Then** the weapon is set to "Hands" and OK stays enabled.
 
 ---
 

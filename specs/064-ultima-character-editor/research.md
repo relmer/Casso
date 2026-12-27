@@ -52,7 +52,7 @@ No published notes on the Apple II saves of Ultima II or Ultima V were found. S-
 - **Alternatives considered**: An in-place rewrite in each volume class. Not chosen: Ultima II and III have no volume, and two files would need two writes. `DiskOperations::SectorWrite`. Not chosen: it writes from a host file, one run of sectors at a time.
 - **Limits**: A WOZ write fails as a whole when a changed track can't be decoded in full. The image is then as it was, and the message has the reason (FR-033).
 - **Size of a WOZ file**: It can change, since every save writes Casso's `CASS` chunk again for the changed tracks. Measured on 2026-12-23 with a write to track 3 of `ultima3-player-owner.woz`: the file went from 266,572 to 266,435 bytes, all of it in the `CASS` chunk. The other sectors were identical.
-- **Not yet confirmed in the game**: C-1.
+- **Confirmed in the game**: C-1, by the round trips of C-2. Every game loads the edited disk, so none has a checksum of the characters.
 
 ## R-002: The interface, the changed-file check, and the backup copy
 
@@ -529,6 +529,20 @@ Each check is made on a copy of a disk, in Casso. For a field, the method is the
 - **C-14, Ultima IV**: Confirm each field of R-013 on the status screens, the class's bit at $17, and Avatar at 0.
 - **C-15, Ultima IV**: Add a companion with the editor, and visit the companion's town. Remove one, and visit that town again. Record whether the companion is there and can join.
 - **C-16, Ultima V**: Find the stores, equipment, spells, and members by comparing saves before and after one action in the game: buy, equip, mix, and have a character join, leave at an inn, and die. Edit a character outside the party, then have that character join.
+
+## Quickstart results
+
+Run on 2026-12-26 with the merged Debug build, on copies in `064-ultima\qs\` and `064-ultima\c2\`.
+
+- **Keyboard (SC-005)**: Tab and Shift+Tab on every page in every game, on the Add items and Level up dialogs, and with controls disabled: no party, a companion who hasn't joined, and OK and Undo changes disabled. Focus goes in the order of the contract, skips a disabled control, and returns to the list after Cancel. Each access key moves the focus to its control.
+- **Reviving a party of four (SC-001)**: 24 seconds with the keyboard, by a script that waits after each key.
+- **Opening and writing**: Each takes less than half a second in the Debug build.
+- **A changed disk (SC-006)**: The message appears, nothing is written, and the edits remain in the dialog.
+- **A write-protected file**: "Edit characters..." is disabled. The program disk of Ultima I has no button.
+- **A disk in a drive of a running Casso**: Casso reloads it, and Ultima IV loads the edited hit points. The two programs must be on the same Windows desktop, since the message goes to the windows of one desktop.
+- **Ultima, 1981**: An edit of the gold changes the bytes of the gold only.
+- **Ultima I**: 999 experience is level 1, and 1,001 is level 2.
+- **Wizardry I and IV**: An edit of the strength changes that field, and in Wizardry I the two combat values that follow it.
 
 ## Test disks the checks need
 

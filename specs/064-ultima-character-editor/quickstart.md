@@ -27,7 +27,7 @@ Run `scripts/RunTests.ps1` with a filter for `Ultima*`, `ImageSectorsTarget*`, `
 ## By game
 
 - **Ultima, 1981**: use a 13-sector image, both `.d13` and `.woz`. Edit the gold only, and confirm that a food with a fraction has the same five bytes as on the original.
-- **Ultima I, 1986**: raise the experience past 1,000, and confirm the level. Lower the count of the equipped weapon to 0, and confirm the message. Preview the game disk, and confirm it has no button.
+- **Ultima I, 1986**: raise the experience past 1,000, and confirm the level. Lower the count of the equipped weapon to 0, and confirm that the weapon becomes "Hands". Preview the game disk, and confirm it has no button.
 - **Ultima II**: change each count, and confirm the game's inventory.
 - **Ultima III**: revive a dead party (user story 1). Edit a member, disperse the party in the game, and confirm the roster has the edit. Add and remove a member. Preview a disk with a roster and no party.
 - **Ultima IV**: edit a virtue, a stone, a rune, and an item. Check Avatar in a virtue without its rune, and confirm the warning. Raise the level of a member, and confirm that Lord British doesn't change it again. Add a companion.

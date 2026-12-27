@@ -185,7 +185,7 @@ Cancel, Esc, and the close box with unsaved changes open a message box, "Edit ch
 
 ## Keyboard
 
-- Tab and Shift+Tab move through the list and every field: the list, the membership's button, "Level up...", the name, the attributes from top to bottom, the fields from Status to Readied spell, "Add items...", the inventory's list and its count, the marks and cards, the location's button, and the dialog's buttons. In the Party details: the list, the pages, the location's button, the supplies, the inventory, then the dialog's buttons; on the Quest page, the virtues, the stones, the runes, and the quest items.
+- Tab and Shift+Tab move through the list and every field: the list, the membership's button, "Level up...", the name, the attributes from top to bottom, the fields from Status to Readied spell, "Add items...", the inventory's list and its count, the marks and cards, the location's button, and the dialog's buttons. In the Party details: the list, the pages, the location's button, the supplies, the inventory, then the dialog's buttons; on the Quest page, the virtues, the quest items beside them, the stones, and the runes.
 - A disabled control is skipped.
 - Up and Down move in the list, and the right side follows the selection. Left and Right change the page while the pages have the focus. Space changes a check box.
 - Alt with an access key focuses a field or presses a button. The key of the first mark focuses it and doesn't change it. Tab moves to the fields with no key.
