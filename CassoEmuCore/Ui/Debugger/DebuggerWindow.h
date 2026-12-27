@@ -1057,6 +1057,7 @@ private:
     int                                    GetMenuIndexOf          (DebuggerArea area) const;
     static const wchar_t                 * GetSubmenuOf            (DebuggerArea area);
     static const wchar_t                 * GetMenuRowOf            (DebuggerArea area);
+    bool                                   NeedsWalkthroughSample  (DebuggerSample sample) override;
     void                                   SetWalkthroughSample    (DebuggerSample sample) override;
     void                                   SaveWalkthroughFronts   ();
     void                                   MakeWalkthroughRoom     ();

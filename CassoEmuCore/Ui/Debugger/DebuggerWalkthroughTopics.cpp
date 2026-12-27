@@ -206,8 +206,7 @@ static const DebuggerWalkthroughTopics::Step  s_kSourceSteps[] =
 
     { DebuggerArea::Source, L"Your source",
       L"Your program's source opens in a tab, syntax-highlighted for its particular assembler, and the line at the PC is "
-      L"highlighted. If a source file isn't found automatically, simply drag-and-drop it on the debugger to open it.\n\n"
-      L"If you don't have a program loaded, you'll see a sample here." },
+      L"highlighted. If a source file isn't found automatically, simply drag-and-drop it on the debugger to open it." },
 
     { DebuggerArea::Source, L"Step by line",
       L"When a source tab is active, the stepping operates in source mode, one line at a time. When disassembly is active, "
@@ -229,8 +228,7 @@ static const DebuggerWalkthroughTopics::Step  s_kCSteps[] =
       L"file with File > \"Load file into memory\" to load and jump to the program's entry point.\n\n"
       L"Loading it turns on source-level debugging, which steps by source lines rather than individual instructions. Click "
       L"in the disassembly to step by instruction, and click in the source to step by line again. The \"Step by\" item on "
-      L"the status bar switches between the two.\n\n"
-      L"If you don't have a C program loaded, you'll see a sample here." },
+      L"the status bar switches between the two." },
 
     { DebuggerArea::Locals, L"Locals",
       L"Shows the function's parameters and local variables." },
@@ -295,8 +293,7 @@ static const DebuggerWalkthroughTopics::Step  s_kBasicSteps[] =
     { DebuggerArea::BasicProgram, L"Applesoft BASIC",
       L"Shows the Applesoft BASIC program in memory, highlighting the currently executing line. Press F9 on a line, or "
       L"double-click it, to stop there. All of the standard breakpoint and watch things work here too.\n\n"
-      L"View > \"Source files\" > \"BASIC program\" opens it.\n\n"
-      L"If you don't have a BASIC program running, you'll see a sample here." },
+      L"View > \"Source files\" > \"BASIC program\" opens it." },
 
     { DebuggerArea::BasicProgram, L"Stepping in BASIC",
       L"With the BASIC pane active, \"Step into\" runs to the next statement, into a GOSUB. \"Step over\" runs to the next "

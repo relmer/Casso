@@ -7,6 +7,12 @@
 
 
 
+static constexpr LPCWSTR  s_kpszSampleNote = L"\n\n(sample program shown)";
+
+
+
+
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  DebuggerWalkthroughs::DebuggerWalkthroughs
@@ -177,6 +183,8 @@ void DebuggerWalkthroughs::Start (DebuggerTopic topic, bool withIntro)
 
 
 
+    AddSampleNote (topic, steps);
+
     if (withIntro)
     {
         steps.insert (steps.begin(), DebuggerWalkthroughTopics::BuildIntro (machine));
@@ -194,6 +202,41 @@ void DebuggerWalkthroughs::Start (DebuggerTopic topic, bool withIntro)
     m_isOnIntro = withIntro;
     m_walkthrough.Open (std::move (steps));
     m_host.RepaintWalkthrough();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWalkthroughs::AddSampleNote
+//
+//  The first card over a sample program ends with a note about it. With a
+//  program of the user's loaded there is no sample and no note. The profile's
+//  sample is always used, and its card's text covers it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWalkthroughs::AddSampleNote (DebuggerTopic topic, std::vector<DxuiWalkthroughStep> & steps)
+{
+    for (DxuiWalkthroughStep & step : steps)
+    {
+        DebuggerArea    area   = (step.area == DxuiWalkthroughStep::kNoArea) ? DebuggerArea::None : static_cast<DebuggerArea> (step.area);
+        DebuggerSample  sample = DebuggerWalkthroughTopics::GetSample (topic, area);
+
+        if (sample == DebuggerSample::None || sample == DebuggerSample::Profile)
+        {
+            continue;
+        }
+
+        if (m_host.NeedsWalkthroughSample (sample))
+        {
+            step.body += s_kpszSampleNote;
+        }
+
+        break;
+    }
 }
 
 

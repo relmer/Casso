@@ -53,6 +53,7 @@ namespace DebuggerTests
     {
     public:
         RECT  GetWalkthroughAreaRect (DebuggerArea area) override  { return shown.contains (area) ? RECT { 10, 10, 100, 100 } : RECT {}; }
+        bool  NeedsWalkthroughSample (DebuggerSample) override     { return needsSample; }
         void  SetWalkthroughSample   (DebuggerSample value) override { sample = value; }
         void  BringWalkthroughArea   (DebuggerArea area) override  { brought.push_back (area); }
         void  RestoreWalkthroughTabs() override                    { restores++; }
@@ -66,13 +67,14 @@ namespace DebuggerTests
         std::wstring  GetWalkthroughMachine() override { return machine; }
 
         std::set<DebuggerArea>     shown;
-        DebuggerSample             sample   = DebuggerSample::None;
+        DebuggerSample             sample      = DebuggerSample::None;
+        bool                       needsSample = false;
         std::vector<DebuggerArea>  brought;
         std::vector<DebuggerDemo>  demos;
-        int                        restores = 0;
-        int                        ends     = 0;
-        bool                       canOpen  = true;
-        std::wstring               machine  = L"Apple //e";
+        int                        restores    = 0;
+        int                        ends        = 0;
+        bool                       canOpen     = true;
+        std::wstring               machine     = L"Apple //e";
     };
 
 
@@ -1404,6 +1406,38 @@ namespace DebuggerTests
 
             Assert::IsFalse (window.IsPaneShownForTest (DebuggerLayout::kBasicProgram), L"closed again");
             Assert::IsFalse (window.GetLatestForTest().basic.has_value(), L"with no sample left");
+        }
+
+
+        //  Only the first card over the sample has the note, and only while the
+        //  machine has no program for it.
+        TEST_METHOD (ACardNotesTheSampleProgramOnlyWhileOneIsUsed)
+        {
+            static constexpr DebuggerTopic  kTopics[] = { DebuggerTopic::SourceDebugging, DebuggerTopic::CDebugging, DebuggerTopic::BasicProgram };
+            static const std::wstring       s_kNote   = L"\n\n(sample program shown)";
+
+
+
+            for (DebuggerTopic topic : kTopics)
+            {
+                for (bool needsSample : { true, false })
+                {
+                    MockWalkthroughHost   host;
+                    MockWalkthroughPrefs  prefs;
+                    DebuggerWalkthroughs  walkthroughs (host, &prefs);
+                    int                   notes        = 0;
+
+                    host.needsSample = needsSample;
+                    walkthroughs.Start (topic);
+
+                    for (const DxuiWalkthroughStep & step : walkthroughs.GetWalkthrough().GetSteps())
+                    {
+                        notes += step.body.ends_with (s_kNote) ? 1 : 0;
+                    }
+
+                    Assert::AreEqual (needsSample ? 1 : 0, notes);
+                }
+            }
         }
 
 

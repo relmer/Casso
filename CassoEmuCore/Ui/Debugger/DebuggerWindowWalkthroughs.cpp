@@ -585,6 +585,21 @@ std::wstring DebuggerWindow::GetWalkthroughPane (DebuggerArea area) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebuggerWindow::NeedsWalkthroughSample
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebuggerWindow::NeedsWalkthroughSample (DebuggerSample sample)
+{
+    return m_machineSnapshot != nullptr && WalkthroughSamples::IsNeeded (*m_machineSnapshot, sample);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebuggerWindow::SetWalkthroughSample
 //
 //  Puts a step's sample in the panes, or the machine's data again with None.
