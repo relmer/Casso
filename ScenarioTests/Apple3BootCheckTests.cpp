@@ -24,7 +24,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  The boot check on SOS disks, with the limits Casso Explorer uses: the
 //  stock disks, which boot, and disks made from them that fail in each way
 //  SOS has a message for. The System Demo's image stops in system failure
-//  $06, a stack overflow, on Casso and on MAME alike. The disks are fetched by
+//  $06 on Casso and on MAME alike, probably because a DSK file doesn't have
+//  what the disk's copy protection checks. The disks are fetched by
 //  scripts/FetchStockDisks.ps1.
 //
 //  All of the disks are checked at once, and a failure lists every wrong

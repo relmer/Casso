@@ -36,10 +36,12 @@ No code changed as a result.
    resistors make 5 darker than 10. The script accepts either palette for a
    whole frame. The second palette was read from the color text disk, whose
    program sets each line's colors by number.
-3. The System Demo image doesn't start. SOS stops with `SYSTEM FAILURE = $06`,
-   which the *SOS Reference Manual* lists as a stack overflow, in Casso with
-   128K and 256K and in MAME. The image is the likely cause. An earlier version
-   of this table called the picture the disk's first screen.
+3. The System Demo image doesn't start. SOS stops with `SYSTEM FAILURE = $06`
+   in Casso with 128K and 256K and in MAME. The likely cause is copy
+   protection: [an analysis of this image](https://robjapple.blogspot.com/2019/)
+   found that SOS checks the disk's volume numbers and track alignment, which a
+   DSK file doesn't have. A WOZ or flux image has them. An
+   earlier version of this table called the picture the disk's first screen.
 
 ## Not compared
 
