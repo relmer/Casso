@@ -4,8 +4,10 @@
 #include "../../EmuTests/FileMapTestImages.h"
 #include "CassoLink/Diagnostics/AffectedFiles.h"
 #include "CassoLink/Diagnostics/ReadTestVerdict.h"
+#include "Devices/Disk/FilePath.h"
 #include "Machines/Apple2/Common/Dos33Skeleton.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
+#include "Machines/Apple2/Common/ProDosVolume.h"
 #include "Machines/Apple2/Common/SectorInterleave.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -130,6 +132,30 @@ public:
     TEST_METHOD (Dos33Disk_EachPlace)
     {
         AssertEachPlace (MakeDos33(), "HELLO", "DOS 3.3 volume 254");
+    }
+
+
+    //  An empty folder is one block, which is two sectors.
+    TEST_METHOD (Folder_HasItsSectors)
+    {
+        std::vector<Byte>  image = MakeProDos();
+        std::vector<Byte>  withFolder;
+        ReadTestData       data;
+
+
+
+        AssertSucceeded (ProDosVolume (image).CreateDirectory (FilePath::Parse ("GAMES"), withFolder));
+
+        data.classes.fill (ReadClass::Good);
+        data.status = DiagnosticStatus::Complete;
+        data.owners = AffectedFiles::FindOwners (GetSectors (withFolder));
+
+        Assert::AreEqual<size_t> (2, data.owners.files.size());
+        Assert::AreEqual<std::string> ("GAMES", data.owners.files[1]);
+        Assert::AreEqual<std::wstring> (L"2 sectors", ReadTestVerdict::GetRows (data)[1].value);
+
+        data.classes[FindOwner (data.owners, 1)] = ReadClass::Weak;
+        Assert::AreEqual<std::string> ("GAMES", AffectedFiles::Find (data.owners, data.classes).files[0].name);
     }
 
 

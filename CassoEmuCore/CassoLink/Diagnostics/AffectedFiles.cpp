@@ -146,7 +146,8 @@ bool SectorOwners::TryReadText (std::span<const Byte> bytes, size_t & ioAt, std:
 //
 //  AffectedFiles::FindOwners
 //
-//  A sector in more than one file is given to the first. A disk with no file
+//  A sector in more than one file is given to the first, and a folder's
+//  sectors to the folder, which is one of the files. A disk with no file
 //  system the map reads, or with a catalog that is cut short, has no known
 //  owners.
 //
@@ -213,8 +214,7 @@ SectorOwners AffectedFiles::FindOwners (const SectorList & sectors)
             case SectorRole::BootArea:             owner = SectorOwners::kBoot;     break;
             case SectorRole::VtocOrKeyBlock:
             case SectorRole::CatalogOrDirectory:
-            case SectorRole::UnusedCatalogSector:
-            case SectorRole::Subdirectory:         owner = SectorOwners::kCatalog;  break;
+            case SectorRole::UnusedCatalogSector:  owner = SectorOwners::kCatalog;  break;
             case SectorRole::VolumeBitmap:         owner = SectorOwners::kFreeMap;  break;
             case SectorRole::AllocatedUnowned:     owner = SectorOwners::kUnknown;  break;
             default:                               break;
