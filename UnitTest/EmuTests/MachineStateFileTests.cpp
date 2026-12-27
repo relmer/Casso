@@ -1673,13 +1673,23 @@ private:
 
     static void AssertSame (const Snapshot & expected, const Snapshot & actual)
     {
+        auto          differs = std::ranges::mismatch (expected.ram, actual.ram);
+        std::wstring  where   = L"main RAM";
+
+
+
+        if (differs.in1 != expected.ram.end() && differs.in2 != actual.ram.end())
+        {
+            where = std::format (L"main RAM at ${:04X}: ${:02X}, then ${:02X}", differs.in1 - expected.ram.begin(), *differs.in1, *differs.in2);
+        }
+
         Assert::AreEqual<uint64_t> (expected.cycles,   actual.cycles,   L"cycle count");
         Assert::AreEqual<int> (expected.registers.pc, actual.registers.pc, L"PC");
         Assert::AreEqual<int> (expected.registers.a,  actual.registers.a,  L"A");
         Assert::AreEqual<int> (expected.registers.x,  actual.registers.x,  L"X");
         Assert::AreEqual<int> (expected.registers.y,  actual.registers.y,  L"Y");
         Assert::AreEqual<int> (expected.registers.sp, actual.registers.sp, L"SP");
-        Assert::IsTrue (expected.ram  == actual.ram,  L"main RAM");
+        Assert::IsTrue (expected.ram  == actual.ram,  where.c_str());
         Assert::IsTrue (expected.disk == actual.disk, L"the disk");
     }
 
