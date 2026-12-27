@@ -72,4 +72,5 @@ private:
     DxuiButton                                 m_reroll { L"Reroll" };
     DxuiLabel                                  m_rerollNote;
     AppleFilePropertiesPanel                 * m_body      = nullptr;
+    DxuiButton                               * m_ok        = nullptr;
 };

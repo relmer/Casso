@@ -81,7 +81,7 @@ void UltimaLevelDialog::OnCreate()
 
     SetAccessKeys ({ { 'E', &m_slider }, { 'X', &m_exp }, { 'H', &m_hitChoices }, { 'R', &m_reroll } });
 
-    AddDialogButton (L"OK", IDOK);
+    m_ok = AddDialogButton (L"OK", IDOK);
     AddDialogButton (L"Cancel", IDCANCEL);
 
     LoadPlan (nullptr);
@@ -205,6 +205,8 @@ void UltimaLevelDialog::CreateRows()
 //
 //  UltimaLevelDialog::OnExperienceText
 //
+//  OK is disabled for text that isn't a number, until the next plan is loaded.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void UltimaLevelDialog::OnExperienceText (const std::wstring & text)
@@ -213,8 +215,14 @@ void UltimaLevelDialog::OnExperienceText (const std::wstring & text)
 
 
 
-    if (m_isLoading || !EditSessionTools::TryParseNumber (text, value))
+    if (m_isLoading)
     {
+        return;
+    }
+
+    if (!EditSessionTools::TryParseNumber (text, value))
+    {
+        m_ok->SetEnabled (false);
         return;
     }
 
@@ -267,6 +275,7 @@ void UltimaLevelDialog::LoadPlan (const IDxuiControl * editing)
     }
 
     m_reroll.SetEnabled (plan.isRaised);
+    m_ok->SetEnabled    (true);
     m_isLoading = false;
     Invalidate();
 }

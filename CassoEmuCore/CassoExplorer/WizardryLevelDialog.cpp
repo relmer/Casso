@@ -134,7 +134,7 @@ void WizardryLevelDialog::OnCreate()
     //  letter is taken.
     SetAccessKeys ({ { 'E', &m_slider }, { 'X', &m_exp }, { 'H', &m_hp }, { 'T', &m_attrs[0] }, { 'N', &m_spells }, { 'R', &m_reroll } });
 
-    AddDialogButton (L"OK", IDOK);
+    m_ok = AddDialogButton (L"OK", IDOK);
     AddDialogButton (L"Cancel", IDCANCEL);
 
     LoadPlan (nullptr);
@@ -210,7 +210,7 @@ void WizardryLevelDialog::CreateFields()
 
     m_exp.SetOnChange ([this] (const std::wstring & text) { OnExperienceText (text); });
     m_hp.SetSpinRange (W::kHpMostMin, W::kHpMax);
-    m_hp.SetOnChange  ([this] (const std::wstring & text) { uint64_t value = 0; if (!m_loading && EditSessionTools::TryParseNumber (text, value)) { m_planner.SetHpMost ((int) (std::min) (value, (uint64_t) W::kHpMax)); LoadPlan (&m_hp); } });
+    m_hp.SetOnChange  ([this] (const std::wstring & text) { uint64_t value = 0; if (TryReadNumber (text, value)) { m_planner.SetHpMost ((int) (std::min) (value, (uint64_t) W::kHpMax)); LoadPlan (&m_hp); } });
 
     for (int i = 0; i < W::kAttributeCount; i++)
     {
@@ -223,7 +223,7 @@ void WizardryLevelDialog::CreateFields()
         {
             uint64_t  value = 0;
 
-            if (!m_loading && EditSessionTools::TryParseNumber (text, value))
+            if (TryReadNumber (text, value))
             {
                 m_planner.SetAttribute (attribute, (int) (std::min) (value, (uint64_t) W::kAttributeMax));
                 LoadPlan (&m_attrs[attribute]);
@@ -312,13 +312,43 @@ void WizardryLevelDialog::OnExperienceText (const std::wstring & text)
 
 
 
-    if (m_loading || !EditSessionTools::TryParseNumber (text, value))
+    if (TryReadNumber (text, value))
     {
-        return;
+        m_planner.SetExperience (value);
+        LoadPlan (&m_exp);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryLevelDialog::TryReadNumber
+//
+//  The number typed in a field, or false while the plan is loading. OK is
+//  disabled for text that isn't a number, until the next plan is loaded.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WizardryLevelDialog::TryReadNumber (const std::wstring & text, uint64_t & outValue)
+{
+    bool  isNumber = EditSessionTools::TryParseNumber (text, outValue);
+
+
+
+    if (m_loading)
+    {
+        return false;
     }
 
-    m_planner.SetExperience (value);
-    LoadPlan (&m_exp);
+    if (!isNumber)
+    {
+        m_ok->SetEnabled (false);
+    }
+
+    return isNumber;
 }
 
 
@@ -393,6 +423,7 @@ void WizardryLevelDialog::LoadPlan (const IDxuiControl * editing)
     }
 
     m_note.SetText (note);
+    m_ok->SetEnabled (true);
     m_loading = false;
 
     FillSpells();
