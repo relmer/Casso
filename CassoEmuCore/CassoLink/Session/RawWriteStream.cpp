@@ -150,6 +150,10 @@ void RawWriteStream::Split (std::span<const uint8_t> bits, RawWriteStream & outS
 //
 //  RawWriteStream::FindSyncs
 //
+//  A data prolog can have zero bits after it, as The Coveted Mirror's do, so
+//  its bytes aren't sync bytes either. Its $AD and a first data byte of $AD
+//  would otherwise be a run of filler.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void RawWriteStream::FindSyncs (std::vector<bool> & outSyncs) const
@@ -167,11 +171,11 @@ void RawWriteStream::FindSyncs (std::vector<bool> & outSyncs) const
 
     for (size_t at = 0; at < count; at++)
     {
-        size_t  length = IsDataProlog (at) ? GetDataLength (at) : 0;
+        size_t  length = IsDataProlog (at) ? s_kPrologBytes + GetDataLength (at) : 0;
 
         for (size_t i = 0; i < length; i++)
         {
-            outSyncs[(at + s_kPrologBytes + i) % count] = false;
+            outSyncs[(at + i) % count] = false;
         }
     }
 }
