@@ -1,6 +1,8 @@
 #include "Pch.h"
 
 #include "DiskCheck/BootTitle.h"
+#include "Core/TextEncoding.h"
+#include "FileTypes/TitleCase.h"
 
 
 
@@ -101,6 +103,7 @@ std::string BootTitle::ToName (const std::string & title)
         size_t       colon = title.find (':', from);
         size_t       end   = (colon == std::string::npos) ? title.size() : colon;
         std::string  part  = Trim (title.substr (from, end - from));
+        std::string  words;
         size_t       at    = 0;
 
         from = end + 1;
@@ -120,51 +123,17 @@ std::string BootTitle::ToName (const std::string & title)
 
             if (space > at)
             {
-                name += (at == 0) ? "" : " ";
-                name += hasSmall ? part.substr (at, space - at) : ToTitleCase (part.substr (at, space - at), at == 0);
+                words += words.empty() ? "" : " ";
+                words += part.substr (at, space - at);
             }
 
             at = space + 1;
         }
+
+        name += hasSmall ? words : TextEncoding::WideToNarrow (TitleCase::FromCapitals (TextEncoding::NarrowToWide (words)));
     }
 
     return name;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BootTitle::ToTitleCase
-//
-//  A short joining word after the first is in small letters.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::string BootTitle::ToTitleCase (const std::string & word, bool isFirst)
-{
-    static constexpr std::array<std::string_view, 9>  s_kSmall   = { "A", "AN", "AND", "IN", "OF", "ON", "OR", "THE", "TO" };
-    bool                                              isNumeral  = !word.empty() && word.find_first_not_of ("IVX") == std::string::npos;
-    bool                                              isSmall    = !isFirst && std::find (s_kSmall.begin(), s_kSmall.end(), word) != s_kSmall.end();
-    std::string                                       cased      = word;
-    bool                                              isStart    = true;
-
-
-
-    if (isNumeral || word == "DOS")
-    {
-        return word;
-    }
-
-    for (char & each : cased)
-    {
-        each    = (isStart && !isSmall) ? each : (char) tolower ((unsigned char) each);
-        isStart = isalnum ((unsigned char) each) == 0;
-    }
-
-    return cased;
 }
 
 

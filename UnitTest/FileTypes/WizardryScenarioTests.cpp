@@ -531,26 +531,6 @@ public:
     }
 
 
-    TEST_METHOD (GetItemCase_HasACapitalForEachWord)
-    {
-        Assert::AreEqual (std::wstring (L"Sword of Fire"),   WizardryText::GetItemCase (L"SWORD OF FIRE"));
-        Assert::AreEqual (std::wstring (L"Chain Mail +1"),   WizardryText::GetItemCase (L"CHAIN MAIL +1"));
-        Assert::AreEqual (std::wstring (L"Anti-Magic Ring"), WizardryText::GetItemCase (L"ANTI-MAGIC RING"));
-        Assert::AreEqual (std::wstring (L"Blade Cusinart'"), WizardryText::GetItemCase (L"BLADE CUSINART'"));
-        Assert::AreEqual (std::wstring (L"Werdna's Amulet"), WizardryText::GetItemCase (L"WERDNA'S AMULET"));
-        Assert::AreEqual (std::wstring (L"Scroll II"),       WizardryText::GetItemCase (L"SCROLL II"));
-        Assert::AreEqual (std::wstring (L"Item 9"),          WizardryText::GetItemCase (L"Item 9"));
-    }
-
-
-    TEST_METHOD (ToTitleCase)
-    {
-        Assert::AreEqual (std::wstring (L"Human"),  WizardryScenario::ToTitleCase (L"HUMAN"));
-        Assert::AreEqual (std::wstring (L"P-lyze"), WizardryScenario::ToTitleCase (L"P-LYZE"));
-        Assert::AreEqual (std::wstring (L"OK"),     WizardryScenario::ToTitleCase (L"OK"));
-    }
-
-
     TEST_METHOD (RenderLevel_DrawsWallsDoorsStairsFightZones)
     {
         std::vector<Byte>      bytes  = WizardryScenarioBuilder::MakeScenario();

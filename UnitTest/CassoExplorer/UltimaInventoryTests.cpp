@@ -220,12 +220,8 @@ public:
         session.SetName (kRob, L"Robin");
         Assert::AreEqual (std::wstring (L"Robin"), session.GetName (kRob));
         Assert::AreEqual (std::wstring (L"ROBIN"), session.GetEdit (kRob).Find (Id::Name)->editedText);
-    }
 
-    TEST_METHOD (ANameWithALowercaseLetterIsAsOnTheDisk)
-    {
-        Assert::AreEqual (std::wstring (L"Sir Rob"), UltimaSavedGame::GetDisplayName (L"SIR ROB"));
-        Assert::AreEqual (std::wstring (L"McROB"),   UltimaSavedGame::GetDisplayName (L"McROB"));
-        Assert::AreEqual (std::wstring(),            UltimaSavedGame::GetDisplayName (L""));
+        session.SetName (kRob, L"Rob II");
+        Assert::AreEqual (std::wstring (L"Rob II"), session.GetName (kRob));
     }
 };

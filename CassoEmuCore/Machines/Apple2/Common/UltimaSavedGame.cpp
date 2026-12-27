@@ -376,34 +376,3 @@ bool UltimaSavedGame::TryOpenUltima5()
 
     return true;
 }
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  UltimaSavedGame::GetDisplayName
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring UltimaSavedGame::GetDisplayName (const std::wstring & name)
-{
-    std::wstring  text        = name;
-    bool          isWordStart = true;
-
-
-
-    if (std::ranges::any_of (name, iswlower))
-    {
-        return text;
-    }
-
-    for (wchar_t & c : text)
-    {
-        c           = isWordStart ? c : (wchar_t) towlower (c);
-        isWordStart = c == L' ';
-    }
-
-    return text;
-}

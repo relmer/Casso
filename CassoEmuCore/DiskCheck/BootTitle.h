@@ -30,8 +30,7 @@ public:
     //  A title as a name for its disk: each colon is a hyphen with one
     //  space on each side, and a title with no small letters is in title
     //  case, as The Witness - An Interlogic Mystery from
-    //  THE WITNESS: AN INTERLOGIC MYSTERY. A Roman numeral and DOS are left
-    //  in capitals.
+    //  THE WITNESS: AN INTERLOGIC MYSTERY.
     static std::string  ToName (const std::string & title);
 
 private:
@@ -42,7 +41,6 @@ private:
     static constexpr size_t  s_kWideColumns    = 80;
 
     static bool         IsBlank      (const std::string & row);
-    static std::string  ToTitleCase  (const std::string & word, bool isFirst);
     static bool         HasCopyright (const std::string & row);
     static bool         IsSentence   (const std::string & row);
     static bool         IsDate       (const std::string & row);

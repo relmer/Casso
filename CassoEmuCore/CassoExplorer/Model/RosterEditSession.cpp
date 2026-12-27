@@ -3,6 +3,7 @@
 #include "CassoExplorer/Model/RosterEditSession.h"
 #include "CassoExplorer/Model/EditSessionTools.h"
 #include "CassoExplorer/Model/WizardryLevelPlanner.h"
+#include "FileTypes/TitleCase.h"
 #include "FileTypes/WizardrySpells.h"
 #include "Core/NumberFormat.h"
 #include "FileTypes/WizardryMaze.h"
@@ -304,7 +305,7 @@ std::wstring RosterEditSession::GetRaceName (int race) const
         return WizardryRoster::GetRaceName (race);
     }
 
-    return WizardryScenario::ToTitleCase (m_contents.races[(size_t) race]);
+    return TitleCase::FromCapitals (m_contents.races[(size_t) race]);
 }
 
 
@@ -324,7 +325,7 @@ std::wstring RosterEditSession::GetClassName (int kind) const
         return WizardryRoster::GetClassName (kind);
     }
 
-    return WizardryScenario::ToTitleCase (m_contents.classes[(size_t) kind]);
+    return TitleCase::FromCapitals (m_contents.classes[(size_t) kind]);
 }
 
 
@@ -344,7 +345,7 @@ std::wstring RosterEditSession::GetStatusName (int status) const
         return WizardryRoster::GetStatusName (status);
     }
 
-    return WizardryScenario::ToTitleCase (m_contents.statuses[(size_t) status]);
+    return TitleCase::FromCapitals (m_contents.statuses[(size_t) status]);
 }
 
 
@@ -364,7 +365,7 @@ std::wstring RosterEditSession::GetAlignmentName (int alignment) const
         return WizardryRoster::GetAlignName (alignment);
     }
 
-    return WizardryScenario::ToTitleCase (m_contents.alignments[(size_t) alignment]);
+    return TitleCase::FromCapitals (m_contents.alignments[(size_t) alignment]);
 }
 
 
@@ -743,7 +744,7 @@ void RosterEditSession::AddItemWarnings (const WizardryCharacter & character, st
         }
         else if (TryLocateItem (item.item, at))
         {
-            itemName = WizardryText::GetItemCase (WizardryScenario::ReadString (m_fileBytes, at + s_kItemNameAt, s_kItemNameMax));
+            itemName = TitleCase::FromCapitals (WizardryScenario::ReadString (m_fileBytes, at + s_kItemNameAt, s_kItemNameMax));
         }
 
         ioWarnings.push_back (std::format (L"{} is equipped, and its alignment doesn't match. {}", itemName,

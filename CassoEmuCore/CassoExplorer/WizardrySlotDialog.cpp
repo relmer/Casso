@@ -7,8 +7,8 @@
 #include "CassoExplorer/Window/ExplorerTextStyles.h"
 #include "CassoExplorer/WizardrySlotCopyDialog.h"
 #include "CassoExplorer/WizardrySpellBookDialog.h"
+#include "FileTypes/TitleCase.h"
 #include "FileTypes/WizardryRoster.h"
-#include "FileTypes/WizardryText.h"
 
 
 
@@ -760,7 +760,7 @@ void WizardrySlotDialog::UpdateState()
 
     for (int i = 0; i < WizardrySaveSlot::kGroups; i++)
     {
-        m_monsters[i].SetText (slot.HasGroup (i) ? WizardryText::GetItemCase (slot.groups[i].name) : std::wstring (L"None"));
+        m_monsters[i].SetText (slot.HasGroup (i) ? TitleCase::FromCapitals (slot.groups[i].name) : std::wstring (L"None"));
     }
 
     for (const NumberInput & number : m_numbers)

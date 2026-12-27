@@ -140,8 +140,6 @@ public:
     //  the table of contents.
     static std::wstring  GetTitle (const std::wstring & name);
 
-    //  A name from the game, in capitals, with each word capitalized.
-    static std::wstring  ToTitleCase (const std::wstring & name);
 
     //  The parties out in the maze, from the characters' records, numbered.
     static std::vector<Party>  FindParties (std::span<const Byte> bytes, const Contents & contents);

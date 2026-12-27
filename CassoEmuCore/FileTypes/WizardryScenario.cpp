@@ -1,7 +1,7 @@
 #include "Pch.h"
 
 #include "FileTypes/WizardryScenario.h"
-#include "FileTypes/WizardryText.h"
+#include "FileTypes/TitleCase.h"
 #include "FileTypes/WizardryCharacter.h"
 #include "FileTypes/WizardryItemLists.h"
 #include "FileTypes/WizardrySaveSlot.h"
@@ -413,7 +413,7 @@ std::wstring WizardryScenario::GetItemName (std::span<const Byte> bytes, const C
 
     if (item >= 0 && item < contents.count[kZoneItem] && TryLocate (bytes, contents, kZoneItem, item, kItemBytes, at))
     {
-        name = WizardryText::GetItemCase (ReadString (bytes, at + (identified ? s_kItemNameAt : s_kItemUnknownAt), kShortStringMax));
+        name = TitleCase::FromCapitals (ReadString (bytes, at + (identified ? s_kItemNameAt : s_kItemUnknownAt), kShortStringMax));
     }
 
     return name;
@@ -481,13 +481,13 @@ void WizardryScenario::ListRoster (std::span<const Byte> bytes, const Contents &
         }
 
         depth = ReadWord (bytes, at + s_kCharLocationAt + s_kLocationLevelAt);
-        shown = !inMaze     ? ToTitleCase (GetName (contents.statuses, status))
+        shown = !inMaze     ? TitleCase::FromCapitals (GetName (contents.statuses, status))
               : depth == 0  ? std::wstring (L"In a party")
                             : std::wstring (L"Out, in the maze");
         name  = ReadString (bytes, at + s_kCharNameAt, kShortStringMax);
-        race  = ToTitleCase (GetName (contents.races,      ReadWord (bytes, at + s_kCharRaceAt)));
-        kind  = ToTitleCase (GetName (contents.classes,    ReadWord (bytes, at + s_kCharClassAt)));
-        align = ToTitleCase (GetName (contents.alignments, ReadWord (bytes, at + s_kCharAlignAt)));
+        race  = TitleCase::FromCapitals (GetName (contents.races,      ReadWord (bytes, at + s_kCharRaceAt)));
+        kind  = TitleCase::FromCapitals (GetName (contents.classes,    ReadWord (bytes, at + s_kCharClassAt)));
+        align = TitleCase::FromCapitals (GetName (contents.alignments, ReadWord (bytes, at + s_kCharAlignAt)));
         color = (status == 0 && !inMaze) ? RunColor::Good : RunColor::Bad;
 
         //  A dead character's name is red as well.
@@ -822,39 +822,6 @@ Paragraph WizardryScenario::MakeGoldLine (const std::wstring & gold, const std::
     line.cellRuns = (int) line.runs.size();
 
     return line;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  WizardryScenario::ToTitleCase
-//
-//  A name from the game, in capitals, with each word's first letter a
-//  capital and the rest lowercase: HUMAN as Human, P-LYZE as P-lyze. OK
-//  and any other name of two letters or fewer is returned as it is.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring WizardryScenario::ToTitleCase (const std::wstring & name)
-{
-    std::wstring  text      = name;
-    bool          wordStart = true;
-
-
-
-    if (text.size() > 2)
-    {
-        for (wchar_t & c : text)
-        {
-            c         = wordStart ? c : (wchar_t) towlower (c);
-            wordStart = c == L' ';
-        }
-    }
-
-    return text;
 }
 
 

@@ -513,6 +513,7 @@
     <ClCompile Include="FileTypes\UltimaPreviewTests.cpp" />
     <ClCompile Include="FileTypes\UltimaPlacesTests.cpp" />
     <ClCompile Include="FileTypes\UltimaGameTablesTests.cpp" />
+    <ClCompile Include="FileTypes\TitleCaseTests.cpp" />
     <ClCompile Include="FileTypes\UltimaRulesTests.cpp" />
     <ClCompile Include="FileTypes\UltimaSavedGameTests.cpp" />
     <ClCompile Include="FileTypes\DiskSaveTableTests.cpp" />

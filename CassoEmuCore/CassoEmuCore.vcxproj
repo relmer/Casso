@@ -811,6 +811,7 @@
     <ClCompile Include="Devices\Disk\Archives\ContainerPath.cpp" />
     <ClCompile Include="Devices\Disk\Archives\WrappedImageFileIo.cpp" />
     <ClCompile Include="FileTypes\TextCharset.cpp" />
+    <ClCompile Include="FileTypes\TitleCase.cpp" />
     <ClCompile Include="FileTypes\RtfWriter.cpp" />
     <ClCompile Include="FileTypes\CsvWriter.cpp" />
     <ClCompile Include="FileTypes\GlyphSheet.cpp" />
@@ -2344,6 +2345,7 @@
     <ClInclude Include="Devices\Disk\Archives\WrappedImageFileIo.h" />
     <ClInclude Include="FileTypes\DecodedFile.h" />
     <ClInclude Include="FileTypes\TextCharset.h" />
+    <ClInclude Include="FileTypes\TitleCase.h" />
     <ClInclude Include="FileTypes\RtfWriter.h" />
     <ClInclude Include="FileTypes\CsvWriter.h" />
     <ClInclude Include="FileTypes\GlyphSheet.h" />

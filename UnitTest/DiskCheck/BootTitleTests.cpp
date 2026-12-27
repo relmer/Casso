@@ -96,6 +96,7 @@ public:
         Assert::AreEqual (std::string ("Lord of the Rings"), BootTitle::ToName ("LORD OF THE RINGS"));
         Assert::AreEqual (std::string ("DOS 3.3 System Master"), BootTitle::ToName ("DOS 3.3 SYSTEM MASTER"));
         Assert::AreEqual (std::string ("One-On-One"), BootTitle::ToName ("ONE-ON-ONE"));
+        Assert::AreEqual (std::string ("King's Quest II"), BootTitle::ToName ("KING'S QUEST II"));
     }
 
     //  Apple Pascal 1.3's welcome: the lines over its copyright are a block

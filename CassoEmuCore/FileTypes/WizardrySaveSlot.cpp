@@ -1,11 +1,11 @@
 #include "Pch.h"
 
 #include "Core/TextEncoding.h"
+#include "FileTypes/TitleCase.h"
 #include "FileTypes/WizardryMaze.h"
 #include "FileTypes/WizardryMessages.h"
 #include "FileTypes/WizardrySaveSlot.h"
 #include "FileTypes/WizardryScenario.h"
-#include "FileTypes/WizardryText.h"
 
 
 
@@ -195,7 +195,7 @@ std::wstring WizardrySaveSlot::GetGroupsText() const
     {
         if (HasGroup (i))
         {
-            text += std::format (L"{}{} ({})", text.empty() ? L"" : L", ", WizardryText::GetItemCase (groups[i].name), groups[i].members);
+            text += std::format (L"{}{} ({})", text.empty() ? L"" : L", ", TitleCase::FromCapitals (groups[i].name), groups[i].members);
         }
     }
 
@@ -228,7 +228,7 @@ WizardryItemLists WizardrySaveSlot::GetItems (const WizardryMessages & messages)
             name = std::format (L"Item {}", item.item);
         }
 
-        (item.equipped ? lists.equipped : lists.carried).push_back (WizardryText::GetItemCase (name));
+        (item.equipped ? lists.equipped : lists.carried).push_back (TitleCase::FromCapitals (name));
     }
 
     return lists;

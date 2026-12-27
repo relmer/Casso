@@ -2,6 +2,7 @@
 
 #include "CassoExplorer/Model/UltimaEditSession.h"
 #include "CassoExplorer/Model/EditSessionTools.h"
+#include "FileTypes/TitleCase.h"
 #include "Machines/Apple2/Common/IUltimaGameTables.h"
 #include "Machines/Apple2/Common/Ultima3Save.h"
 #include "Machines/Apple2/Common/Ultima4Save.h"
@@ -231,7 +232,7 @@ std::wstring UltimaEditSession::GetName (size_t entry) const
 
 
 
-    return UltimaSavedGame::GetDisplayName (edit == nullptr ? m_entries[entry].name : edit->editedText);
+    return TitleCase::FromCapitals (edit == nullptr ? m_entries[entry].name : edit->editedText);
 }
 
 
