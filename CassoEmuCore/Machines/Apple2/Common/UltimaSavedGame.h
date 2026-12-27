@@ -34,24 +34,29 @@ public:
         std::wstring         sexName;
     };
 
-    HRESULT                         Open           (std::span<const Byte> sectors);
+    HRESULT                         Open            (std::span<const Byte> sectors);
 
-    Game                            GetGame        () const { return m_game; }
-    const std::vector<Byte>       & GetSectors     () const { return m_sectors; }
-    const std::vector<Character>  & GetCharacters  () const { return m_characters; }
+    Game                            GetGame         () const { return m_game; }
+    const std::vector<Byte>       & GetSectors      () const { return m_sectors; }
+    const std::vector<Character>  & GetCharacters   () const { return m_characters; }
 
     //  The members, in party order, as positions in GetCharacters. Empty in
     //  the games with one character.
-    const std::vector<size_t>     & GetMembers     () const { return m_members; }
+    const std::vector<size_t>     & GetMembers      () const { return m_members; }
+
+    //  False when a member's record can't be read, or a byte of the files has
+    //  no place on the disk. SetMembers moves the record of every character, so
+    //  one that isn't in GetMembers would be lost or moved.
+    bool                            CanChangeMembers() const { return m_canChangeMembers; }
 
     //  The place of each byte of the party's data. In Ultima IV and V, that is
     //  the roster's file, which has the stores, and then the party's file.
-    const std::vector<size_t>     & GetPartyPlaces () const { return m_partyPlaces; }
+    const std::vector<size_t>     & GetPartyPlaces  () const { return m_partyPlaces; }
 
-    bool                            HasParty       () const { return m_game == Game::Ultima3 || m_game == Game::Ultima4 || m_game == Game::Ultima5; }
+    bool                            HasParty        () const { return m_game == Game::Ultima3 || m_game == Game::Ultima4 || m_game == Game::Ultima5; }
 
     //  The bytes at each place, with 0 for UltimaFields::kNoPlace.
-    static std::vector<Byte>        ReadBytes      (std::span<const Byte> sectors, std::span<const size_t> places);
+    static std::vector<Byte>        ReadBytes       (std::span<const Byte> sectors, std::span<const size_t> places);
 
 private:
     bool                            TryOpenUltima1981 ();
@@ -64,9 +69,10 @@ private:
 
     static std::vector<size_t>      MakeRun           (size_t at, size_t bytes);
 
-    Game                    m_game        = Game::Ultima1981;
+    Game                    m_game             = Game::Ultima1981;
     std::vector<Byte>       m_sectors;
     std::vector<Character>  m_characters;
     std::vector<size_t>     m_members;
     std::vector<size_t>     m_partyPlaces;
+    bool                    m_canChangeMembers = true;
 };

@@ -109,6 +109,7 @@ Disabled tooltips:
 
 - Add to party: "The party is full.", or "No party is formed on this disk."
 - Remove from party: "The party needs at least one member.", or "The first character can't leave the party." in Ultima IV and V
+- Add to party and Remove from party, when a member's record can't be read: "The record of a party member is damaged on this disk."
 - Level up...: "The character isn't in the party." for an Ultima IV companion who hasn't joined
 - Move to a safe place, when the disk has the party or the character there: "The party is already there, outside Lord British's castle." or "The character is already there, at the starting place of a new game."
 

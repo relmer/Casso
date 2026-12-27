@@ -129,7 +129,8 @@ std::vector<int> UltimaParty::GetOldSlots (const UltimaSavedGame & save)
 HRESULT UltimaParty::SetMembers (const UltimaSavedGame & save, std::span<const int> slots, std::span<Byte> ioSectors)
 {
     HRESULT  hr      = S_OK;
-    bool     isValid = !slots.empty() && (int) slots.size() <= GetMostMembers (save.GetGame()) && ioSectors.size() == save.GetSectors().size();
+    bool     isValid = !slots.empty() && (int) slots.size() <= GetMostMembers (save.GetGame()) && ioSectors.size() == save.GetSectors().size()
+                       && save.CanChangeMembers();
     bool     isSame  = std::ranges::equal (slots, GetOldSlots (save));
 
 

@@ -313,6 +313,8 @@ bool UltimaSavedGame::TryOpenUltima4()
         }
     }
 
+    m_canChangeMembers = (int) m_members.size() == size && !std::ranges::contains (m_partyPlaces, UltimaFields::kNoPlace);
+
     return true;
 }
 
@@ -349,7 +351,8 @@ bool UltimaSavedGame::TryOpenUltima5()
     m_partyPlaces = roster;
     m_partyPlaces.insert (m_partyPlaces.end(), party.begin(), party.end());
 
-    rosterBytes = ReadBytes (m_sectors, roster);
+    m_canChangeMembers = !std::ranges::contains (m_partyPlaces, UltimaFields::kNoPlace);
+    rosterBytes        = ReadBytes (m_sectors, roster);
 
     for (int slot = 0; slot < Ultima5Save::kCharacters; slot++)
     {
@@ -371,6 +374,10 @@ bool UltimaSavedGame::TryOpenUltima5()
             m_characters.back().characterClass = character.characterClass;
             m_characters.back().className      = Ultima5Save::GetClassName (character.characterClass);
             m_characters.back().sexName        = character.isFemale ? L"female" : L"male";
+        }
+        else
+        {
+            m_canChangeMembers = m_canChangeMembers && bytes[Ultima5Save::kNameBytes] != 0;
         }
     }
 

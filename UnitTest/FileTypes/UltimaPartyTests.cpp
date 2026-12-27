@@ -1,5 +1,6 @@
 #include "Pch.h"
 #include "../EhmTestHelper.h"
+#include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/Ultima3Save.h"
 #include "Machines/Apple2/Common/Ultima4Save.h"
 #include "Machines/Apple2/Common/Ultima5Save.h"
@@ -263,6 +264,49 @@ public:
         Assert::AreEqual ((Byte) 2, roster[0x80 + 15 * 16]);
         Assert::AreEqual ((Byte) 1, roster[0x80 + 15 * 16 + 15]);
         Assert::AreEqual ((Byte) 2, roster[Ultima5Save::kEquipmentAt + 15 * Ultima5Save::kSlots]);
+    }
+
+
+    TEST_METHOD (AnUltima5RosterWithNoPlaceForAByteIsNotChanged)
+    {
+        std::vector<Byte>    disk       = Ultima5DiskBuilder::MakeDisk (MakeUltima5Roster (2));
+        std::vector<size_t>  roster;
+        std::vector<size_t>  party;
+        std::vector<Byte>    sectors;
+        UltimaSavedGame      save;
+        HRESULT              hr         = S_OK;
+        int                  data[2]    = {};
+        int                  indexBlock = 0;
+        auto                 at         = [&disk] (int block, size_t offset) { return ProDosSkeleton::GetBlockByteOffset (disk.size(), block, offset); };
+
+        Assert::IsTrue (Open (disk).CanChangeMembers());
+        Assert::IsTrue (Ultima5Save::TryFindFiles (disk, roster, party));
+
+        for (int block = 0; block < ProDosSkeleton::kTotalBlocks; block++)
+        {
+            data[0] = at (block, 0) == roster[0]                              ? block : data[0];
+            data[1] = at (block, 0) == roster[ProDosSkeleton::kBlockByteSize] ? block : data[1];
+        }
+
+        for (int block = 0; block < ProDosSkeleton::kTotalBlocks; block++)
+        {
+            bool  isIndex = disk[at (block, 0)] == (Byte) data[0] && disk[at (block, 256)] == (Byte) (data[0] >> 8)
+                            && disk[at (block, 1)] == (Byte) data[1] && disk[at (block, 257)] == (Byte) (data[1] >> 8);
+
+            indexBlock = isIndex ? block : indexBlock;
+        }
+
+        //  A block that isn't stored, which ProDOS reads as zeros.
+        Assert::AreNotEqual (0, indexBlock);
+        disk[at (indexBlock, 1)]   = 0;
+        disk[at (indexBlock, 257)] = 0;
+
+        save    = Open (disk);
+        sectors = disk;
+        hr      = UltimaParty::SetMembers (save, std::vector<int> { 0, 1, 4 }, sectors);
+        Assert::IsFalse (save.CanChangeMembers());
+        Assert::IsTrue  (FAILED (hr));
+        Assert::IsTrue  (sectors == disk);
     }
 
 

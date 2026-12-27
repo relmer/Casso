@@ -744,6 +744,24 @@ public:
     }
 
 
+    TEST_METHOD (ThePartyWithADamagedMemberCannotChange)
+    {
+        FakeTables         tables  = MakeTables();
+        UltimaEditSession  four    (tables);
+        std::vector<Byte>  roster  = Ultima4DiskBuilder::MakeRoster();
+        std::wstring       damaged = L"The record of a party member is damaged on this disk.";
+
+        Ultima4DiskBuilder::PutCharacter (roster, 2 * Ultima4DiskBuilder::kRecord, "IOLO", false, 2);
+        roster[Ultima4DiskBuilder::kRecord + 0x13] = 0xFF;
+        Open (four, Ultima4DiskBuilder::MakeDisk (roster, 2));
+
+        Assert::AreEqual (damaged, four.GetAddMemberProblem (four.GetEntries().size() - 1));
+
+        four.AddMember (four.GetEntries().size() - 1);
+        Assert::AreEqual (1, four.CountMembers());
+    }
+
+
     TEST_METHOD (AFullPartyHasNoNewMember)
     {
         FakeTables         tables  = MakeTables();

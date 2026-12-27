@@ -28,7 +28,8 @@ class IUltimaGameTables;
 class UltimaEditSession
 {
 public:
-    static constexpr const wchar_t *  s_kNoParty = L"No party is formed on this disk.";
+    static constexpr const wchar_t *  s_kNoParty       = L"No party is formed on this disk.";
+    static constexpr const wchar_t *  s_kDamagedMember = L"The record of a party member is damaged on this disk.";
 
     using Game = UltimaSavedGame::Game;
 

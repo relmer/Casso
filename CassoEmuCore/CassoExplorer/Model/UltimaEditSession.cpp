@@ -437,6 +437,10 @@ std::wstring UltimaEditSession::GetAddMemberProblem (size_t entry) const
     {
         problem = L"The character is in the party.";
     }
+    else if (!m_save.CanChangeMembers())
+    {
+        problem = s_kDamagedMember;
+    }
     else if (GetFirstMembers().empty())
     {
         problem = s_kNoParty;
@@ -468,6 +472,10 @@ std::wstring UltimaEditSession::GetRemoveMemberProblem (size_t entry) const
     if (m_entries[entry].kind != Entry::Kind::Member)
     {
         problem = L"The character isn't in the party.";
+    }
+    else if (!m_save.CanChangeMembers())
+    {
+        problem = s_kDamagedMember;
     }
     else if (UltimaParty::IsFirstPermanent (GetGame()) && entry == m_members.front())
     {
