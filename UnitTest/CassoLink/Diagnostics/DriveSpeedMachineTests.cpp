@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "DriveTestRunRig.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -22,6 +23,11 @@ TEST_CLASS (DriveSpeedMachineTests), public DriveTestRunRig
 {
 public:
 
+    static constexpr double  kFormatToleranceRpm = 0.15;
+    static constexpr double  kCyclesPerBit       = 4.0;
+
+
+
     TEST_METHOD (Speed_ReadsEachFixturesRpm_AndStopsTheMotor)
     {
         ProgramRig  rig (std::vector<Byte> {});
@@ -30,6 +36,64 @@ public:
 
         AssertSpeed (rig, kSlowFixture,   kSlowRpm);
         AssertSpeed (rig, kNormalFixture, kNormalRpm);
+    }
+
+
+    //  A format doesn't change a drive's speed. A half-sector format ends in the
+    //  gap before sector 0, so that gap has sync bytes on both sides of the
+    //  place where the write ended. A track of a sector image isn't a whole
+    //  number of sync bytes longer than the write, so the two sides don't line
+    //  up.
+    static void  AssertSpeedAfterFormats (int passes, std::initializer_list<Byte> patterns)
+    {
+        ProgramRig         rig (std::vector<Byte> {});
+        std::vector<Byte>  sectors (NibbleFormat::kImageByteSize);
+        std::vector<Byte>  request;
+        double             expected = 0.0;
+
+
+
+        AssertSucceeded (rig.machine.GetDiskStore().MountFromBytes (ProgramRig::kSlot, 0, "", DiskFormat::Dsk, sectors));
+
+        expected = DriveSpeedTest::kMsPerMinute * CassoLinkHost::kCpuCyclesPerMs / ((double) rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0)->GetTrackBitCount (0) * kCyclesPerBit);
+
+        for (Byte pattern : patterns)
+        {
+            std::wstring  label = std::format (L"pattern {}, {} passes", pattern, passes);
+            SpeedResult   speed;
+
+
+
+            for (int pass = 1; pass <= passes; pass++)
+            {
+                VerifyRun  verify;
+
+
+
+                TrackVerifyTest::BuildRequest (1, 0, 0, pass, pattern, TrackVerifyTest::GetPassFlags (pass, passes), MakeTestId (8), request);
+                RunVerifyRequest (rig, request, pass > 1, verify);
+                AssertEveryTrackPasses (verify, 0, 0);
+            }
+
+            RunSpeedOnDisk (rig, "after a format", speed);
+
+            for (double rpm : speed.rpms)
+            {
+                Assert::AreEqual (expected, rpm, kFormatToleranceRpm, label.c_str());
+            }
+        }
+    }
+
+
+    TEST_METHOD (Speed_AfterAFormat_IsTheDrives)
+    {
+        AssertSpeedAfterFormats (1, { kPatternIdentity, kPatternDense });
+    }
+
+
+    TEST_METHOD (Speed_AfterAHalfSectorFormat_IsTheDrives)
+    {
+        AssertSpeedAfterFormats (2, { kPatternDense, kPatternAlternating });
     }
 
 

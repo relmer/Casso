@@ -244,8 +244,8 @@ dwsync: lda #DSSYNCLIM
 ; With the 8 field nibbles after its D5 and less half a nibble for the
 ; first nibble a search reads, which is under way when the search starts,
 ; a revolution is 32 cycles a delay unit, 32 a nibble dsfind counts, and 8
-; more for each $FF of the run before the field's D5, a sync byte's two
-; more bits, plus DSFIXED,
+; more for each sync byte of the gap before the field's D5, its two more
+; bits, plus DSFIXED,
 ; 136 + 25 + 8 * 32 - 16 = 401.
 dsacc:  ldy dssel               ; 3
         clc                     ; 2
@@ -1460,19 +1460,22 @@ ddloop: lda dsdl                ; 3
 ; nibbles of volume and track, and the sector's two, AA AA, returning with C
 ; clear right after the read of its last nibble. dsn counts every nibble read
 ; before the field's D5, the D5, and those of a field that wasn't sector 0's;
-; dsff the run of $FF just before the D5. C is set when dsany doesn't read a
-; nibble, with dsn 0, and when dslim * 256 nibbles pass with no such field.
+; dsff the $FFs after the last $AA before the D5, at most 255. C is set when
+; dsany doesn't read a nibble, with dsn 0, and when dslim * 256 nibbles pass
+; with no such field.
 ;
 ; A nibble is in the latch about 8 cycles, and 4 more for each zero bit after
 ; it (Sather, Understanding the Apple IIe, table 9.5), and the next comes 32
 ; cycles after it, so the latch is polled every 7 cycles, and a nibble's
-; handling reads the latch again 10 to 30 cycles after the read that found
+; handling reads the latch again 10 to 31 cycles after the read that found
 ; it: never the same nibble twice and never past the next. A loop that also
 ; counted its polls couldn't poll that often, so the time from a search's
 ; first poll to the field is counted in nibbles, 32 cycles each and 40 for
-; a sync byte (dsacc). Only the run of $FF just before the field is taken
-; as sync bytes. A $FF elsewhere is often a data nibble or a gap byte
-; written with no zero bits after it, 32 cycles.
+; a sync byte (dsacc). A $FF in a data field is 32 cycles, so the count starts
+; again at each $AA: every field's epilogue has one, and no data nibble is
+; $AA. The place where a format's write ended can be in the gap before sector
+; 0. The first nibbles read after it aren't $FF, and the sync bytes before it
+; count too.
 ;
 ; From its entry to its first poll, in dsany: 33 cycles.
 dsfind: ldy #0                  ; 2, and Y is 0 through the search
@@ -1488,17 +1491,18 @@ dfnext: lda p_Q6L,x             ; 4
         bpl dfnext              ; 2 once a nibble is in the latch
 dfgot:  inc dsn                 ; 5
         beq dfwrap              ; 2
-dfcls:  cmp #$D5                ; 2
-        beq dff1                ; 2
-        cmp #$FF                ; 2
+dfcls:  cmp #$FF                ; 2
         beq dfsync              ; 2
-        sty dsff                ; 3, only the run of $FF just before
-        sty dsff+1              ; 3  the field counts
-        bne dfnext              ; 3, always: 30 cycles from read to read
-dfsync: inc dsff                ; 5: 30 cycles from read to read
-        bne dfnext
-        inc dsff+1
-        jmp dfnext
+        cmp #$D5                ; 2
+        beq dff1                ; 2
+        cmp #$AA                ; 2
+        bne dfnext              ; 3: 26 cycles from read to read
+        sty dsff                ; 3, only the sync bytes after an epilogue count
+        beq dfnext              ; 3, always: 31 cycles from read to read
+dfsync: inc dsff                ; 5
+        bne dfnext              ; 3: 26 cycles from read to read
+        dec dsff                ; 255 at most, more than a timed revolution reads
+        bne dfnext              ; always
 dfwrap: inc dsn+1               ; every 256 nibbles, the limit
         dec dslim
         bne dfcls
