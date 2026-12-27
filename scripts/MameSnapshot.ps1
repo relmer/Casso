@@ -92,7 +92,9 @@ New-Item -ItemType Directory -Path $work | Out-Null
 local done = false
 local typed = false
 local keys = [==[$Keys]==]
-local notifier = emu.add_machine_frame_notifier(function()
+--  A global: Lua frees a local at the end of the script, and the callback
+--  with it.
+notifier = emu.add_machine_frame_notifier(function()
     if not typed and keys ~= '' and manager.machine.time.seconds > $KeysAt then
         typed = true
         manager.machine.natkeyboard.in_use = true
