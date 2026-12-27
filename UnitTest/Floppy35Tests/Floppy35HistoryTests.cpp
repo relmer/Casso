@@ -783,6 +783,30 @@ namespace Floppy35HistoryTests
         TEST_METHOD (ATrackFlushedDuringAWriteReadsTheSameToo)  { CheckFlushedTrack (true);  }
 
 
+        //  Save As with a track that isn't flushed: the drive has the write
+        //  after the save, and the next flush puts it in the file.
+        TEST_METHOD (AnUnflushedTrackIsInTheDriveAfterSaveAs)
+        {
+            FakeDiskFileIo  io;
+            Sony35Drive     drive (0);
+            std::wstring    error;
+
+
+
+            AddFile         (io, kOldPath, kOldMark);
+            AssertSucceeded (drive.Insert (io, kOldPath, WriteProtectInfo {}, error), error.c_str());
+            WriteTrack      (drive, kWriteMark, false);
+            (void) drive.ReadCell (0);
+
+            AssertSucceeded  (drive.SaveToFile (io, kNewPath, error), L"SaveToFile");
+            Assert::AreEqual (kWriteMark, ReadMark (drive));
+
+            AssertSucceeded  (drive.Flush(), L"Flush");
+            Assert::AreEqual (kWriteMark, ReadMark (drive));
+            Assert::AreEqual (kWriteMark, io.files[kNewPath][0]);
+        }
+
+
         static void CheckFlushedTrack (bool isWriting)
         {
             constexpr size_t   kOffset = 1000;

@@ -398,14 +398,16 @@ Error:
 
 HRESULT Sony35Drive::ReturnToBranchFile (IDiskFileIo & fileIo, const std::string & path, const WriteProtectInfo & hostProtect, bool & outIsMoved)
 {
-    HRESULT        hr       = S_OK;
-    HRESULT        hrMove   = S_OK;
-    bool           isKept   = HasDisk() && m_keptIds.contains (m_mediaId);
-    bool           isPicked = HasDisk() && m_disk->IsInMemory() && m_mediaId == m_unsavedId && !IsOlderThanFile() && path == GetImagePath();
-    bool           isPast   = HasDisk() && m_disk->IsInMemory() && m_mediaId != m_offFileId && path == GetImagePath();
-    bool           hasDirty = !m_dirty.empty();
-    std::set<int>  dirty    = m_dirty;
-    StateWriter    before;
+    HRESULT              hr       = S_OK;
+    HRESULT              hrMove   = S_OK;
+    bool                 isKept   = HasDisk() && m_keptIds.contains (m_mediaId);
+    bool                 isPicked = HasDisk() && m_disk->IsInMemory() && m_mediaId == m_unsavedId && !IsOlderThanFile() && path == GetImagePath();
+    bool                 isPast   = HasDisk() && m_disk->IsInMemory() && m_mediaId != m_offFileId && path == GetImagePath();
+    bool                 hasDirty = !m_dirty.empty();
+    bool                 hasRaw   = m_hasFlushedTracks;
+    std::set<int>        dirty    = m_dirty;
+    ISony35Disk::Tracks  tracks   = m_tracks;
+    StateWriter          before;
 
 
 
@@ -444,7 +446,9 @@ HRESULT Sony35Drive::ReturnToBranchFile (IDiskFileIo & fileIo, const std::string
         hr = m_disk->LoadState (reader);
         CHRA (hr);
 
-        m_dirty = std::move (dirty);
+        m_tracks           = std::move (tracks);
+        m_dirty            = std::move (dirty);
+        m_hasFlushedTracks = hasRaw;
     }
 
     hr = hrMove;
@@ -505,15 +509,17 @@ Error:
 
 HRESULT Sony35Drive::SaveToFile (IDiskFileIo & fileIo, const std::string & path, std::wstring & outError)
 {
-    HRESULT        hr         = S_OK;
-    HRESULT        hrSave     = S_OK;
-    bool           hasDisk    = HasDisk();
-    bool           isOnFile   = hasDisk && !m_disk->IsInMemory();
-    bool           hasChanged = isOnFile && m_disk->HasChangedOnHost();
-    bool           hasDirty   = !m_dirty.empty();
-    std::string    oldPath    = GetImagePath();
-    std::set<int>  dirty      = m_dirty;
-    StateWriter    before;
+    HRESULT              hr         = S_OK;
+    HRESULT              hrSave     = S_OK;
+    bool                 hasDisk    = HasDisk();
+    bool                 isOnFile   = hasDisk && !m_disk->IsInMemory();
+    bool                 hasChanged = isOnFile && m_disk->HasChangedOnHost();
+    bool                 hasDirty   = !m_dirty.empty();
+    bool                 hasRaw     = m_hasFlushedTracks;
+    std::string          oldPath    = GetImagePath();
+    std::set<int>        dirty      = m_dirty;
+    ISony35Disk::Tracks  tracks     = m_tracks;
+    StateWriter          before;
 
 
 
@@ -545,7 +551,9 @@ HRESULT Sony35Drive::SaveToFile (IDiskFileIo & fileIo, const std::string & path,
         hr = m_disk->LoadState (reader);
         CHRA (hr);
 
-        m_dirty = std::move (dirty);
+        m_tracks           = std::move (tracks);
+        m_dirty            = std::move (dirty);
+        m_hasFlushedTracks = hasRaw;
     }
 
     hr = hrSave;
