@@ -30,6 +30,9 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  the image written. MAME fails the read-back check of a 5.25-inch write, so
 //  its 5.25-inch disk is only read.
 //
+//  A real Apple's figures, for a 5.25-inch disk, are measured the same way with
+//  one on a serial port.
+//
 //  The figures of Casso's machines are computed in guest time by the unit
 //  tests of UnitTest/CassoLink/CassoLinkGuestThroughputTests.cpp.
 //
@@ -56,6 +59,7 @@ public:
 
     static constexpr const char *  kSerial      = "Serial, 115,200 baud";
     static constexpr const char *  kVolumeName  = "SPEEDTEST";
+    static constexpr const char *  kDiskWritten = "C:\\Box\\disk-written.dsk";
     static constexpr const char *  kDiskRead    = "C:\\Box\\disk-read.dsk";
     static constexpr const char *  kBlksWritten = "C:\\Box\\volume-written.po";
     static constexpr const char *  kBlksRead    = "C:\\Box\\volume-read.po";
@@ -155,9 +159,9 @@ public:
         fileIo.stamps[path] = FileStamp { image.size(), 1 };
     }
 
-    //  An operation on MAME's IIgs waited on and its line logged.
-    static void  MeasureMame (Run & run, FastGuestRig::RigSink & sink, FakeDiskFileIo & fileIo, const std::string & operation, const std::shared_ptr<LinkOperation> & pending,
-                              const char * readPath = nullptr, const std::vector<Byte> * original = nullptr)
+    //  An operation waited on and its line logged.
+    static void  Measure (Run & run, FastGuestRig::RigSink & sink, FakeDiskFileIo & fileIo, const std::string & operation, const std::shared_ptr<LinkOperation> & pending,
+                          const char * readPath = nullptr, const std::vector<Byte> * original = nullptr)
     {
         HRESULT  result = S_OK;
 
@@ -236,17 +240,58 @@ public:
             drive = FindVolume (*session);
             Assert::IsTrue (drive >= 0, L"the 800K volume is listed");
 
-            MeasureMame (run, sink, fileIo, "Write 800K blocks", session->WriteBlockDevice (drive, kBlksWritten, false));
-            MeasureMame (run, sink, fileIo, "Read 800K blocks",  session->ReadBlockDevice (drive, kBlksRead, false), kBlksRead, &written);
+            Measure (run, sink, fileIo, "Write 800K blocks", session->WriteBlockDevice (drive, kBlksWritten, false));
+            Measure (run, sink, fileIo, "Read 800K blocks",  session->ReadBlockDevice (drive, kBlksRead, false), kBlksRead, &written);
         }
         else
         {
-            MeasureMame (run, sink, fileIo, "Read 5.25 disk", session->ReadDisk (2, kDiskRead, false), kDiskRead, &mounted);
+            Measure (run, sink, fileIo, "Read 5.25 disk", session->ReadDisk (2, kDiskRead, false), kDiskRead, &mounted);
         }
 
         session.reset();
         Assert::IsTrue (run.isPassed, TextEncoding::NarrowToWide (run.failures).c_str());
     }
+
+    //  A real Apple on the serial port CASSO_LINK_PORT, with CassoLink running
+    //  on it. It erases the disk in drive CASSO_LINK_DRIVE: a pseudo-random
+    //  disk is written there, read back, and compared.
+    TEST_METHOD (OnDemand_RealApple_Throughput_525)
+    {
+        std::string                        port    = EmulatorLink::GetSetting ("CASSO_LINK_PORT");
+        std::string                        setting = EmulatorLink::GetSetting ("CASSO_LINK_DRIVE");
+        Run                                run     { "Real //c", kSerial, "Normal" };
+        std::vector<Byte>                  disk    = MakeRandom (kDiskBytes, 5);
+        int                                drive   = 0;
+        CassoLinkSettings                  settings;
+        Win32ByteStreamFactory             factory;
+        InMemoryCassoLinkFolder            linkFolder;
+        FakeDiskFileIo                     fileIo;
+        FastGuestRig::RigSink              sink;
+        std::unique_ptr<CassoLinkSession>  session;
+
+
+
+        Assert::IsTrue (!port.empty() && !setting.empty(), L"CASSO_LINK_PORT and CASSO_LINK_DRIVE are set");
+
+        drive = std::stoi (setting);
+        AddImage (fileIo, kDiskWritten, disk);
+
+        settings.name      = "Throughput";
+        settings.transport = LinkTransport::Serial;
+        settings.port      = port;
+        settings.baud      = kBaud;
+
+        session = std::make_unique<CassoLinkSession> (factory, linkFolder, fileIo, sink);
+        AssertSucceeded (session->Start (settings));
+        Assert::IsTrue (sink.WaitForState (LinkState::Ready, kConnectMs), L"the Apple connects");
+
+        Measure (run, sink, fileIo, "Write 5.25 disk", session->WriteDisk (drive, kDiskWritten));
+        Measure (run, sink, fileIo, "Read 5.25 disk",  session->ReadDisk (drive, kDiskRead, false), kDiskRead, &disk);
+
+        session.reset();
+        Assert::IsTrue (run.isPassed, TextEncoding::NarrowToWide (run.failures).c_str());
+    }
+
 
     TEST_METHOD (OnDemand_Throughput_MameIIgs_525_Normal)            { RunMame (false, false); }
     TEST_METHOD (OnDemand_Throughput_MameIIgs_35_Normal)             { RunMame (false, true);  }
