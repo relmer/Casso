@@ -30,9 +30,9 @@ static constexpr int64_t  s_kDemoZoomMs      = 1400;
 static constexpr int64_t  s_kByteAccessWaitMs = 600;
 
 //  The byte's tip is up until the card changes; this only bounds it.
-static constexpr float    s_kFloatRoomXDip    = 560.0f;    // the widest card, with its gaps
-static constexpr float    s_kFloatRoomYDip    = 340.0f;    // the tallest card, with its gaps
-static constexpr float    s_kFloatMinDip      = 240.0f;    // the least height a floating pane is cut to
+static constexpr int      s_kFloatRoomXDip    = 560;    // the widest card, with its gaps
+static constexpr int      s_kFloatRoomYDip    = 340;    // the tallest card, with its gaps
+static constexpr int      s_kFloatMinDip      = 240;    // the least height a floating pane is cut to
 static constexpr int      s_kByteTipMs        = 60 * 60 * 1000;
 
 //  The room between a part of a pane, a list, or a menu and its outline, so
