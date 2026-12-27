@@ -2,21 +2,27 @@
 
 #include "Apple3TestFixture.h"
 #include "Core/TextEncoding.h"
+#include "Debugger/DeviceEventText.h"
 #include "Debugger/DiagnosticsSnapshot.h"
+#include "Debugger/Events/ICommEventSink.h"
 #include "Debugger/IDiagnosticsProvider.h"
 #include "EmuTests/TestMachine.h"
 #include "Machines/Apple3/Apple3AnalogInputs.h"
 #include "Machines/Apple3/Apple3CharacterSet.h"
 #include "Machines/Apple3/Apple3DiskController.h"
 #include "Machines/Apple3/Apple3Keyboard.h"
+#include "Machines/Apple3/Apple3ProFileCard.h"
 #include "Machines/Apple3/Apple3Slots.h"
 #include "Machines/Apple3/Apple3Sound.h"
 #include "Machines/Apple3/Apple3System.h"
 #include "Machines/Apple3/Apple3SystemVias.h"
 #include "Machines/Apple3/Apple3TimeBase.h"
 #include "Machines/Apple3/Apple3Video.h"
+#include "Devices/BlockDevice/HardDiskStatus.h"
+#include "Devices/BlockDevice/IBlockDeviceEventSink.h"
 #include "Devices/Mm58167.h"
 #include "Shell/MachineClockPanel.h"
+#include "Shell/MachineStorage.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -561,5 +567,137 @@ public:
         Assert::AreEqual (1, disks);
         Assert::IsTrue (std::find (ids.begin(), ids.end(), "apple3.serial") != ids.end());
         Assert::IsTrue (std::find (ids.begin(), ids.end(), "clock")         != ids.end());
+    }
+
+
+    static const IDiagnosticsProvider & FindProvider (const MachineHost & machine, const std::string & id)
+    {
+        std::vector<const IDiagnosticsProvider *>  providers = machine.GetClockPanel().GetProviders();
+        auto                                       found     = std::ranges::find_if (providers, [&id] (const IDiagnosticsProvider * each) { return each->GetDiagnosticsId() == id; });
+
+
+
+        Assert::IsTrue (found != providers.end(), TextEncoding::NarrowToWide (id).c_str());
+
+        return **found;
+    }
+
+
+    //  The card's lines and drive are in the Hard disks panel, and the state of
+    //  the drive's protocol is in the Drive controllers panel.
+    TEST_METHOD (Machine_HasTheProFileCardInTheStoragePanels)
+    {
+        TestMachine          machine ("Apple3");
+        Apple3ProFileCard  & card    = *machine.GetRefs().apple3ProFileCards.at (0);
+        std::string          title   = std::format ("ProFile, slot {}", card.GetSlot());
+        DiagnosticsSnapshot  disks;
+        DiagnosticsSnapshot  controllers;
+
+
+
+        (void) card.Read ((Word) (0xC000 + card.GetSlot() * 0x100 + Apple3ProFileCard::kCmdHigh));
+
+        disks       = Snapshot (FindProvider (machine, "hard-disks"));
+        controllers = Snapshot (FindProvider (machine, "drive-controllers"));
+
+        Assert::AreEqual (title, disks.groups.at (0).title);
+        ExpectValue (disks, "Drive", "Empty");
+        ExpectValue (disks, "Lines", "$01");
+        ExpectValue (disks, "Busy",  "on");
+
+        Assert::AreEqual (title, controllers.groups.at (0).title);
+        ExpectValue (controllers, "Handshake", "on");
+        ExpectValue (controllers, "State",     "$01");
+    }
+
+
+    //  The drive's reads and writes go to the Drive log and light the lamp on
+    //  the desk, and its disk is one a replay copies.
+    TEST_METHOD (Machine_ReportsTheProFilesActivity)
+    {
+        class Sink : public IBlockDeviceEventSink
+        {
+        public:
+            void OnBlockDeviceEvent (const BlockDeviceEvent & event) override { events.push_back (event); }
+
+            std::vector<BlockDeviceEvent>  events;
+        };
+
+        TestMachine                  machine ("Apple3");
+        Apple3ProFileCard          & card    = *machine.GetRefs().apple3ProFileCards.at (0);
+        Sink                         sink;
+        HardDiskSample               sample;
+        std::vector<IReplayMedia *>  media;
+
+
+
+        for (IBlockDeviceEventSource * source : machine.GetRefs().blockDeviceSources)
+        {
+            source->SetBlockDeviceEventSink (&sink);
+        }
+
+        for (int i = 0; i < 10; i++)
+        {
+            (void) machine.GetCpu()->StepOne();
+        }
+
+        card.GetDrive().RecordFastAccess (BlockDeviceOp::Read, 7, 0, *machine.GetCpu()->GetBusCyclePtr());
+        machine.GetStorage().SampleHardDisks (sample);
+        machine.GetStorage().GetReplayMedia  (media);
+
+        Assert::AreEqual ((size_t) 1, sink.events.size());
+        Assert::AreEqual (7u,         sink.events[0].firstBlock);
+
+        Assert::AreEqual ((size_t) 1,                      sample.drives.size());
+        Assert::AreEqual (card.GetSlot(),                  sample.drives[0].slot);
+        Assert::AreEqual (card.GetDrive().GetCapacity(),   sample.drives[0].capacityBlocks);
+        Assert::IsTrue   (sample.activity[0].isBusy, L"the lamp");
+
+        Assert::AreEqual ((size_t) 1, media.size());
+        Assert::IsTrue   (media[0] == &card.GetDrive().GetMedia());
+    }
+
+
+    //  An interrupt from either system VIA or the serial chip is listed with
+    //  its device in the Interrupts log.
+    TEST_METHOD (Machine_InterruptsHaveTheirSource)
+    {
+        class Sink : public ICommEventSink
+        {
+        public:
+            void OnCommEvent (const IoEvent & event, std::span<const Byte>) override
+            {
+                if (event.kind == IoEventKind::InterruptOn)
+                {
+                    sources.push_back (DeviceEventText::GetSource (event));
+                }
+            }
+
+            std::vector<std::string>  sources;
+        };
+
+        constexpr Byte       kEnableTimer1 = 0xC0;
+        constexpr uint32_t   kPastTimer    = 10;
+        TestMachine          machine ("Apple3");
+        Apple3System       & system  = *machine.GetApple3();
+        Sink                 sink;
+
+
+
+        machine.GetObserverWiring().AttachCommEventSink (&sink);
+
+        for (Via6522 * via : { &system.GetVias().GetD(), &system.GetVias().GetE() })
+        {
+            via->WriteRegister (Via6522::kRegIer,  kEnableTimer1);
+            via->WriteRegister (Via6522::kRegT1CL, 1);
+            via->WriteRegister (Via6522::kRegT1CH, 0);
+            via->Tick          (kPastTimer);
+        }
+
+        machine.GetInterruptController().Assert (system.GetAcia().GetIrqSource());
+
+        Assert::IsTrue (sink.sources == std::vector<std::string> { "VIA D", "VIA E", "Serial port" });
+
+        machine.GetObserverWiring().AttachCommEventSink (nullptr);
     }
 };

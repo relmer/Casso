@@ -358,6 +358,13 @@ void MachineStorage::SampleHardDisks (HardDiskSample & outSample) const
         add (drive.GetSlot(), 0, drive.GetMedia(), drive.GetCapacity(), drive.GetLastActivityCycle());
     }
 
+    for (Apple3ProFileCard * card : m_parts.refs.apple3ProFileCards)
+    {
+        const ProFileDrive  & drive = card->GetDrive();
+
+        add (card->GetSlot(), 0, drive.GetMedia(), drive.GetCapacity(), drive.GetLastActivityCycle());
+    }
+
     for (SiderCard * card : m_parts.refs.siderCards)
     {
         for (size_t port = 0; port < SiderCard::kPortCount && card->HasDrive (port); port++)
@@ -752,10 +759,13 @@ HRESULT MachineStorage::ChangeHardDisk (int slot, int drive, const std::string &
         }
     }
 
-    if (Apple3ProFileCard * card = (m_parts.apple3 != nullptr) ? m_parts.apple3->GetProFileCard (slot) : nullptr; card != nullptr && drive == 0)
+    for (Apple3ProFileCard * card : m_parts.refs.apple3ProFileCards)
     {
-        media     = &card->GetDrive().GetMedia();
-        maxBlocks = card->GetDrive().GetCapacity();
+        if (card->GetSlot() == slot && drive == 0)
+        {
+            media     = &card->GetDrive().GetMedia();
+            maxBlocks = card->GetDrive().GetCapacity();
+        }
     }
 
     for (SlotConfig & entry : m_config.slots)
@@ -1130,15 +1140,6 @@ void MachineStorage::MatchHardDiskImages()
 {
     for (SlotConfig & entry : m_config.slots)
     {
-        Apple3ProFileCard  * apple3Card = (m_parts.apple3 != nullptr) ? m_parts.apple3->GetProFileCard (entry.slot) : nullptr;
-
-
-
-        if (apple3Card != nullptr && !entry.ports.empty() && apple3Card->GetDrive().GetMedia().IsAttached())
-        {
-            entry.ports[0].image = apple3Card->GetDrive().GetMedia().GetPath();
-        }
-
         for (AppleScsiCard * card : m_parts.refs.scsiCards)
         {
             for (size_t i = 0; card->GetSlot() == entry.slot && i < entry.ports.size() && i < (size_t) AppleScsiCard::kTargets; i++)
@@ -1150,6 +1151,14 @@ void MachineStorage::MatchHardDiskImages()
         for (ProFileCard * card : m_parts.refs.proFileCards)
         {
             if (card->GetDrive().GetSlot() == entry.slot && !entry.ports.empty())
+            {
+                MatchImage (card->GetDrive().GetMedia(), entry.ports[0]);
+            }
+        }
+
+        for (Apple3ProFileCard * card : m_parts.refs.apple3ProFileCards)
+        {
+            if (card->GetSlot() == entry.slot && !entry.ports.empty())
             {
                 MatchImage (card->GetDrive().GetMedia(), entry.ports[0]);
             }
@@ -2043,16 +2052,9 @@ void MachineStorage::VisitHardDisks (const std::function<void (BlockDeviceMedia 
         }
     }
 
-    for (int slot = 1; m_parts.apple3 != nullptr && slot <= Apple3Slots::kSlotCount; slot++)
+    for (Apple3ProFileCard * card : m_parts.refs.apple3ProFileCards)
     {
-        Apple3ProFileCard  * card = m_parts.apple3->GetProFileCard (slot);
-
-
-
-        if (card != nullptr)
-        {
-            visit (card->GetDrive().GetMedia(), slot, 0);
-        }
+        visit (card->GetDrive().GetMedia(), card->GetSlot(), 0);
     }
 }
 

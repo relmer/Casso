@@ -306,7 +306,8 @@ void Apple3MachineBuilder::WireSerialPort (const MachineConfig & config)
 //  A ProFile interface card in each slot that lists one, with the drive its
 //  port lists, 5 or 10 MB, and the drive's image. An unknown drive is a
 //  5 MB. When an image fails to attach, the drive is empty, and the reason
-//  is added to the machine's media problems.
+//  is added to the machine's media problems. The drive's clock is the CPU's
+//  cycle count, for the activity lamp.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -340,6 +341,11 @@ HRESULT Apple3MachineBuilder::WireProFiles (const MachineConfig & config)
         CHR (hr);
 
         card = m_host.GetApple3()->GetProFileCard (slot.slot);
+        card->GetDrive().SetClock (m_host.GetCpu()->GetBusCyclePtr());
+
+        m_host.GetRefs().apple3ProFileCards.push_back (card);
+        m_host.GetRefs().blockDeviceSources.push_back (card);
+        m_host.GetRefs().replayMediaSources.push_back (card);
 
         if (slot.ports.empty() || slot.ports[0].image.empty())
         {

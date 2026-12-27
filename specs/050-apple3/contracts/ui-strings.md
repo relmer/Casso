@@ -93,6 +93,9 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Disassembly Go to box hint, without banks | A hex address, PC, or a symbol | approved 2026-12-23 |
 | Disassembly Go to box error, with banks | Type a hex address such as 0300, PC, or a symbol's name. For one bank, type BANK2:3000, SYSTEM:A000, or ROM:F000. | approved 2026-12-23 |
 | Serial log port | Built-in | approved 2026-11-18 |
+| Interrupts log source, Apple /// | VIA D, VIA E, Serial port | awaiting approval |
+| Hard disks panel, Apple /// ProFile card | ProFile, slot %1; Lines, Drive, Busy (the Apple II card's rows, without Firmware) | awaiting approval |
+| Drive controllers panel, Apple /// ProFile card | The Apple II card's rows | awaiting approval with `Debugger`'s |
 | Memory panel row | Apple II emulation | approved 2026-11-18 |
 | Memory panel mapping rows in Apple II emulation | Main RAM, I/O, Slot ROM, ROM | approved 2026-12-23 |
 | Video panel row | Apple II emulation | approved 2026-12-23 |

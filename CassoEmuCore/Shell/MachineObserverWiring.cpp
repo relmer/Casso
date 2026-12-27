@@ -16,6 +16,8 @@
 #include "Machines/Apple2/Common/ThunderClockCard.h"
 #include "Machines/Apple2/Common/UthernetCard.h"
 #include "Machines/Apple3/Apple3AnalogInputs.h"
+#include "Machines/Apple3/Apple3System.h"
+#include "Machines/Apple3/Apple3SystemVias.h"
 #include "Shell/MachineParts.h"
 
 
@@ -196,5 +198,11 @@ void MachineObserverWiring::DescribeInterruptSources()
     if (refs.uthernet != nullptr)
     {
         controller.DescribeSource (refs.uthernet->GetIrqSource(), IrqDevice::Network, (Byte) refs.uthernet->GetSlot(), 0);
+    }
+
+    if (m_parts.apple3 != nullptr)
+    {
+        controller.DescribeSource (m_parts.apple3->GetVias().GetD().GetIrqSource(), IrqDevice::SystemVia, 0, 1);
+        controller.DescribeSource (m_parts.apple3->GetVias().GetE().GetIrqSource(), IrqDevice::SystemVia, 0, 2);
     }
 }

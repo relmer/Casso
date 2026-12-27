@@ -4,6 +4,8 @@
 
 #include "Core/IMachineState.h"
 #include "Core/MemoryDevice.h"
+#include "Devices/BlockDevice/IBlockDeviceEventSink.h"
+#include "Devices/BlockDevice/IReplayMedia.h"
 #include "Devices/BlockDevice/ProFileDrive.h"
 #include "IPseudoDmaCard.h"
 
@@ -36,7 +38,7 @@ class MemoryBus;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class Apple3ProFileCard : public MemoryDevice, public IMachineState, public IPseudoDmaCard
+class Apple3ProFileCard : public MemoryDevice, public IBlockDeviceEventSource, public IMachineState, public IPseudoDmaCard, public IReplayMediaSource
 {
 public:
     static constexpr Byte      kStatusIdle   = 0x80;
@@ -65,6 +67,9 @@ public:
     Byte  ReadDmaByte   () override             { return m_drive->ReadData(); }
     void  WriteDmaByte  (Byte value) override   { m_drive->WriteData (value); }
 
+    // IBlockDeviceEventSource
+    void  SetBlockDeviceEventSink (IBlockDeviceEventSink * sink, ObserverSlot slot = ObserverSlot::Panel) override { m_drive->SetBlockDeviceEventSink (sink, slot); }
+
     void            SetDrive  (std::unique_ptr<ProFileDrive> drive) { m_drive = std::move (drive); }
     ProFileDrive  & GetDrive  () { return *m_drive; }
     int             GetSlot   () const { return m_slot; }
@@ -74,6 +79,9 @@ public:
     //  included.
     HRESULT  SaveState (StateWriter & writer) const override;
     HRESULT  LoadState (StateReader & reader) override;
+
+    // IReplayMediaSource
+    void     GetReplayMedia (std::vector<IReplayMedia *> & outDrives) override { outDrives.push_back (&m_drive->GetMedia()); }
 
 private:
     bool  IsSlotPage   (Word address) const;

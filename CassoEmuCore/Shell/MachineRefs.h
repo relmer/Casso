@@ -108,6 +108,7 @@ struct MachineRefs
     // The SCSI cards, given the CPU's cycle count once the CPU exists.
     std::vector<class AppleScsiCard *>            scsiCards;
     std::vector<class ProFileCard *>              proFileCards;
+    std::vector<class Apple3ProFileCard *>        apple3ProFileCards;
     std::vector<class Apple35ControllerCard *>    apple35Cards;
     std::vector<class LironCard *>                lironCards;
     std::vector<class SiderCard *>                siderCards;
