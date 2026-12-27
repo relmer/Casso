@@ -7,6 +7,7 @@
 #include "Core/TextEncoding.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/Panes/CommLogController.h"
+#include "Ui/Debugger/Panes/DeviceLogController.h"
 #include "Ui/Debugger/Panes/EventLogControllers.h"
 #include "Ui/Debugger/Panes/HeatMapPane.h"
 #include "Ui/Debugger/Panes/HeatRangesPane.h"
@@ -119,6 +120,12 @@ void DebuggerWindow::CreatePanes()
     m_panes.push_back (std::make_unique<IoLogController>    (parts, DebugLogKind::Sound));
     m_panes.push_back (std::make_unique<CommLogController>  (parts, DebugLogKind::Serial));
     m_panes.push_back (std::make_unique<CommLogController>  (parts, DebugLogKind::Network));
+
+    for (DebugLogKind kind : { DebugLogKind::Drive, DebugLogKind::Dos, DebugLogKind::Memory, DebugLogKind::Interrupt, DebugLogKind::Device })
+    {
+        m_panes.push_back (std::make_unique<DeviceLogController> (parts, kind));
+    }
+
     m_panes.push_back (std::move (memory));
 
     for (std::unique_ptr<IDebuggerPane> & window : m_memoryGroup->CreateWindows())
@@ -193,6 +200,11 @@ void DebuggerWindow::OpenEventLog (DebugLogKind kind)
     case DebugLogKind::Sound:   ShowPane (DebuggerLayout::kSoundLog);   break;
     case DebugLogKind::Serial:  ShowPane (DebuggerLayout::kSerialLog);  break;
     case DebugLogKind::Network: ShowPane (DebuggerLayout::kNetworkLog); break;
+    case DebugLogKind::Drive: ShowPane (DebuggerLayout::kDriveLog); break;
+    case DebugLogKind::Dos: ShowPane (DebuggerLayout::kDosLog); break;
+    case DebugLogKind::Memory: ShowPane (DebuggerLayout::kMemoryLog); break;
+    case DebugLogKind::Interrupt: ShowPane (DebuggerLayout::kInterruptLog); break;
+    case DebugLogKind::Device: ShowPane (DebuggerLayout::kDeviceLog); break;
     }
 }
 

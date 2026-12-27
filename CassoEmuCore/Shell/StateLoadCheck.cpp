@@ -84,9 +84,8 @@ Error:
 //
 //  StateLoadCheck::Load
 //
-//  A state from before disk images were in it loads over the disks in the
-//  drives, which this machine doesn't have, so only its ROMs and 5.25-inch
-//  disks are checked.
+//  When this machine lacks a drive that the state has a disk in, only the
+//  state's ROMs and 5.25-inch disks are checked.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -109,7 +108,7 @@ HRESULT StateLoadCheck::Load (
         hasAll = hasAll && machine.GetStorage().FindImageDrive (image.kind == SavedImageKind::HardDisk, image.slot, image.drive) != nullptr;
     }
 
-    BAIL_OUT_IF (!contents.hasImages || !hasAll, S_OK);
+    BAIL_OUT_IF (!hasAll, S_OK);
 
     hr = MachineStateFile::Apply (machine, RemoveFiles (contents), images, outError);
     CHR (hr);

@@ -340,6 +340,14 @@ struct ChangePrompt
     //  it on a line of its own, where it is the thing to act on.
     static std::wstring  GetFileName (const std::string & imagePath);
 
+    //  Where a disk's new file is: `in the same folder` as its first file, or
+    //  `in "C:\Folder"`.
+    static std::wstring  FormatPlace (const std::string & imagePath, const std::string & copyPath);
+
+    //  ` in "C:\Folder"` for a new file in another folder, and empty for one
+    //  in the same folder.
+    static std::wstring  FormatOtherFolder (const std::string & imagePath, const std::string & copyPath);
+
     //  "Drive 1", from the store's zero-based index.
     static std::wstring  DriveLabel (int drive);
 

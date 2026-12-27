@@ -10,6 +10,7 @@ class IByteStream;
 class IByteStreamFactory;
 class PrinterByteRing;
 class PrinterCard;
+class SscSwitches;
 class RunningCassoRegistry;
 class SerialTrafficLog;
 struct MachineConfig;
@@ -80,6 +81,16 @@ public:
     HRESULT  AttachSerialStream     (int port, std::shared_ptr<IByteStream> stream, AciaBridgeEndpoint ** outBridge = nullptr);
     void     DetachSerialPorts      ();
 
+    //  The switches of the Super Serial Card in Settings, set while the
+    //  machine runs. Called on the CPU thread.
+    void     SetSerialCardSwitches  (const SscSwitches & switches);
+
+    //  Called after a device goes on or off a connector and after the
+    //  switches change, so that reverse execution takes a keyframe.
+    using ChangeListener = std::function<void ()>;
+
+    void     SetChangeListener      (ChangeListener listener) { m_onChange = std::move (listener); }
+
     //  Where a file for each port connected to TCP is written for Casso Explorer:
     //  written when the port connects, deleted when it is connected
     //  elsewhere or detached. With null, no file is written.
@@ -98,6 +109,7 @@ private:
 
     //  The two kinds of device ConnectSerialPort opens: the ImageWriter II,
     //  and a stream to a TCP or COM port.
+    void     NotifyChange        () const;
     HRESULT  AttachSerialPrinter (int port);
     HRESULT  AttachCardEndpoint  (int port, const std::string & device, const std::string & path);
     HRESULT  OpenSerialStream    (int port, const SerialPortDevice & device, IByteStreamFactory * factory, SerialTrafficLog * log);
@@ -124,4 +136,5 @@ private:
     int                                  m_printerSlot     = 0;
 
     RunningCassoRegistry  * m_runningRegistry = nullptr;
+    ChangeListener          m_onChange;
 };

@@ -93,11 +93,6 @@ enum class HeldInput
 class DivergenceGate
 {
 public:
-    //  The error for a state load from the debugger's console or a client while
-    //  the machine is behind live. The load would drop the history after this
-    //  point with no question.
-    static constexpr const char     * kpszLoadDeclined = "The Casso Wayback Machine has rewound history. Go live before loading saved state.";
-
     static constexpr const wchar_t  * kpszTitle    = L"Casso Wayback Machine";
     static constexpr const wchar_t  * kpszQuestion = L"The machine is replaying recorded history. Making this change discards the history recorded after this point. Disks with later changes keep them in their files.\n\nDiscard it and make the change?";
 

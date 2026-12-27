@@ -270,9 +270,9 @@ static int GetFloppyDriveCount (const MachineConfig & config)
 //
 //  Whether the shell resumes the machine's automatic state at startup, by the
 //  rule EmulatorShell::ResumeAutoState applies. That machine starts with the
-//  disks in its state, so it skips the boot-disk picker. A state saved
-//  before states stored the machine's cards is deleted here, so the machine
-//  starts cold and the picker appears.
+//  disks in its state, so it skips the boot-disk picker. A state in a format
+//  older than the oldest that loads is deleted here. With that state or one that
+//  can't be read, the machine starts cold and the picker appears.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -303,6 +303,9 @@ static bool IsResumingAutoState (const wstring & machineName, bool hasCommandLin
             hasState = !fs::remove (path, ec);
         }
     }
+
+    //  The shell reports a state that can't load, and the machine starts cold.
+    hasState = hasState && SUCCEEDED (hr);
 
     return AutoStatePolicy::ShouldResumeAtStartup (prefs.autoSaveMachineState, hasCommandLineMedia, hasState);
 }

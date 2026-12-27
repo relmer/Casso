@@ -73,6 +73,9 @@ public:
     virtual void  StartDebuggerTraceFind  (const TraceFindRequest & request) { (void) request; }
     virtual void  CancelDebuggerTraceFind () {}
 
+    //  The routines the trace pane skips.
+    virtual void  SetDebuggerTraceSkip    (const TraceSkip & skip) { (void) skip; }
+
     //  An event log pane's request for the machine. And every delta for the
     //  panes made since the last call. A host with no machine, as a test's
     //  is, sends nothing and has none.

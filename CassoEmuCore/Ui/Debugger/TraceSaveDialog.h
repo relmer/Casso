@@ -28,6 +28,10 @@ public:
     enum class Range  { Newest, SinceStop, Hits, Frames, Marks };
     enum class Cycles { Absolute, FromFirstLine, Off };
 
+    //  Which calls the save skips, in the drop-down's order; the last is
+    //  there only while the Trace pane skips some.
+    enum class Calls  { Save, Skip, AsPane };
+
     struct Fields
     {
         std::wstring  path;
@@ -35,6 +39,7 @@ public:
         std::wstring  number;
         Cycles        cycles      = Cycles::Absolute;
         TraceColumns  columns;
+        TraceSkip     skip;
         bool          isCollapsed = false;
         std::wstring  condition;
     };
@@ -50,6 +55,7 @@ public:
         uint64_t                                   endWallTime   = 0;
         std::vector<std::pair<int, std::wstring>>  breakpoints;
         uint64_t                                   entryCount    = 0;
+        TraceSkip                                  paneSkip;            // the routines the Trace pane skips
         uint64_t                                   frameCount    = 0;
         std::optional<uint64_t>                    runStart;
         SYSTEMTIME                                 runStartTime  = {};   // the local time the run began at
@@ -81,8 +87,9 @@ public:
 
     //  The fields the dialog opens with: between the marks when both are
     //  set; else the entries since the last run while the machine is stopped
-    //  and the newest entries while it runs.
-    static Fields  GetInitialFields (bool isStopped, bool hasMarks);
+    //  and the newest entries while it runs. The columns and the calls to skip
+    //  are the Trace pane's.
+    static Fields  GetInitialFields (bool isStopped, bool hasMarks, const TraceColumns & columns, const TraceSkip & paneSkip);
 
     //  A choice's sentence, split where its field or its run time goes;
     //  `after` is empty for a sentence that ends there or has neither.
@@ -106,6 +113,11 @@ public:
     //  The Cycles choice that goes with the columns: left out when they lack
     //  the cycle column, and counted from power-on when it is added again.
     static Cycles  GetCyclesFor (const TraceColumns & columns, Cycles cycles);
+
+    //  The Calls drop-down's items, and the routines a choice skips.
+    static std::vector<std::wstring>  GetCallsItems (const TraceSkip & paneSkip);
+    static TraceSkip                  GetSkipFor    (Calls calls, const TraceSkip & paneSkip);
+    static Calls                      GetCallsFor   (const TraceSkip & skip);
 
     //  A file picker seeded with a path; the path picked, or none.
     using BrowseFn = std::function<std::optional<std::wstring> (const std::wstring & path)>;
@@ -155,6 +167,8 @@ private:
     DxuiLabel                                  m_columnsLabel;
     DxuiLabel                                  m_columns;
     DxuiButton                                 m_columnsButton;
+    DxuiLabel                                  m_callsLabel;
+    DxuiComboBox                               m_calls;
     DxuiLabel                                  m_loopsLabel;
     DxuiCheckbox                               m_collapse;
     DxuiLabel                                  m_conditionLabel;

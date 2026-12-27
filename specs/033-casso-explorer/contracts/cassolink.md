@@ -399,10 +399,10 @@ W5100 is given it (R31).
 
 Each 6551 is set to the 6551 shim's speed with DTR on. The W5100 is reset,
 given the header's MAC address, 8 KB of receive memory and 4 KB of transmit
-memory to socket 0 and 4 KB of transmit memory to socket 1, and an address
-by DHCP: DISCOVER, OFFER, REQUEST and ACK from port 68 to port 67 broadcast,
+memory to socket 0 and 4 KB of transmit memory to socket 1, and the header's
+address. For a header address of 0.0.0.0, the address is from DHCP: DISCOVER, OFFER, REQUEST and ACK from port 68 to port 67 broadcast,
 the transaction ID the MAC address's last four bytes, three attempts of about
-three seconds each. With no ACK the header's address is used. Socket 0 then
+three seconds each. Socket 0 then
 listens on the header's port, and socket 1 broadcasts an announcement to UDP
 port 6510 from port 6511 about every two seconds:
 

@@ -255,7 +255,8 @@ void ExternalChangeMonitor::RunReloadWork (ReloadJob & job, const DiskFileOps & 
 //
 //  A save or the copy for an answer can have started since the job was posted.
 //  It changes the bay's identity or its file, so the change is pending until a
-//  later pass, as in ApplyPendingReloadToBay. The change is pending for the
+//  later pass, as in ApplyPendingReloadToBay. So is a change found again since
+//  then, since the job can have read an older version. The change is pending for the
 //  live run when a replay is running, as in ApplyPendingReload.
 //
 //  A copy that started and ended since then can have moved the bay to another
@@ -286,7 +287,7 @@ void ExternalChangeMonitor::ApplyChangedFile (const shared_ptr<ReloadJob> & job)
         situation        = MakeSituation (*entry);
         situation.file   = job->isChanged ? BayFile::Changed : BayFile::Same;
         situation.intent = job->intent;
-        situation.isBusy = situation.isBusy || job->isHeldElsewhere;
+        situation.isBusy = situation.isBusy || job->isHeldElsewhere || entry->sharedState.GetPending().lastSeenMs != job->lastSeenMs;
         step             = BayPolicy::Decide (situation);
     }
 
@@ -668,7 +669,7 @@ void ExternalChangeMonitor::ReportFailedConflictCopy (DiskBay & entry, HRESULT h
         m_hooks.decisionSink (entry.path, ChangeAction::Conflict, false, savePath);
     }
 
-    (void) m_questions.TryAskWhereToSave (entry, savePath, hr, SaveFailureCause::ExternalChange, false);
+    (void) m_questions.TryAskWhereToSave (entry, savePath, hr, SaveFailureCause::ExternalChange, false, BayQuestionPoster::Unput::Notice);
 }
 
 

@@ -2,6 +2,8 @@
 
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Debugger/DiagnosticsSnapshot.h"
+#include "Debugger/IDiagnosticsProvider.h"
 #include "Devices/BlockDevice/ProFileDrive.h"
 
 
@@ -511,7 +513,7 @@ void ProFileDrive::Emit (BlockDeviceOp op, uint32_t block, Byte result)
 
 
 
-    if (m_sink == nullptr)
+    if (!m_sinks.IsAny())
     {
         return;
     }
@@ -524,7 +526,7 @@ void ProFileDrive::Emit (BlockDeviceOp op, uint32_t block, Byte result)
     event.blockCount = 1;
     event.result     = result;
 
-    m_sink->OnBlockDeviceEvent (event);
+    m_sinks.ForEach ([&event] (IBlockDeviceEventSink & sink) { sink.OnBlockDeviceEvent (event); });
 }
 
 
@@ -614,4 +616,31 @@ HRESULT ProFileDrive::LoadState (StateReader & reader)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProFileDrive::AddDiagnostics
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProFileDrive::AddDiagnostics (DiagnosticsGroup & group) const
+{
+    static constexpr const char *  kPhases[] = { "idle", "command", "sending", "receiving" };
+    using                          Row       = IDiagnosticsProvider;
+    size_t                         position  = (m_phase == Phase::Sending) ? m_index : m_buffer.size();
+
+
+
+    group.rows.push_back (Row::MakeTextRow ("Phase",     kPhases[static_cast<Byte> (m_phase)]));
+    group.rows.push_back (Row::MakeHexRow  ("State",     m_state,    IDiagnosticsProvider::kByteDigits));
+    group.rows.push_back (Row::MakeFlagRow ("Handshake", m_presenting));
+    group.rows.push_back (Row::MakeFlagRow ("BSY",       IsBusy()));
+    group.rows.push_back (Row::MakeHexRow  ("Data",      PeekData(), IDiagnosticsProvider::kByteDigits));
+    group.rows.push_back (Row::MakeTextRow ("Block",     std::to_string (m_block)));
+    group.rows.push_back (Row::MakeTextRow ("Position",  std::to_string (position)));
 }

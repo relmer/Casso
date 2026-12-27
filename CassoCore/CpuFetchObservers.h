@@ -67,11 +67,38 @@ public:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ICpuCallSink
+//
+//  Gets each JSR a Cpu makes to a page it takes, once the return address is
+//  on the stack and PC is the target; each RTS and RTI while the return
+//  watch is on, with the address returned to; and each interrupt taken,
+//  before anything is pushed. It is apart from the opcode watch, so it can be
+//  on while history, which has the watch, is off.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class ICpuCallSink
+{
+public:
+    virtual ~ICpuCallSink() = default;
+
+    virtual void  OnCall      (Word target)          = 0;
+    virtual void  OnReturn    (Word pc)              = 0;
+    virtual void  OnInterrupt (Word pc, bool isNmi)  = 0;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CpuFetchObservers
 //
 //  What a CPU's opcode fetches go to: the opcode watch, the fetch sink and
 //  the trace. IsObserved is the one test the fetch path makes per
-//  instruction; it is false while none of them is on.
+//  instruction; it is false while none of them is on. The call sink is
+//  tested only by JSR, RTS, RTI and an interrupt.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -92,6 +119,40 @@ public:
     void  SetTraceOn (bool isOn) { m_isTraceOn = isOn; Update(); }
 
     bool  IsObserved() const { return m_isObserved; }
+
+    // Where calls, returns and interrupts go, with the pages whose calls it
+    // takes, a 256-entry table read in place; null for nowhere.
+    void  SetCallSink (ICpuCallSink * sink, const bool * pages)
+    {
+        m_callSink        = (pages != nullptr) ? sink : nullptr;
+        m_callPages       = (m_callSink != nullptr) ? pages : s_kNoOpcodes.data();
+        m_isReturnWatched = false;
+    }
+
+    ICpuCallSink *  GetCallSink () const { return m_callSink; }
+
+    // Whether returns go to the call sink.
+    void  SetReturnWatch (bool isOn) { m_isReturnWatched = isOn && m_callSink != nullptr; }
+
+    __forceinline void  ObserveCall (Word target)
+    {
+        constexpr int  kPageShift = 8;
+
+
+
+        if (m_callPages[target >> kPageShift])
+        {
+            m_callSink->OnCall (target);
+        }
+    }
+
+    __forceinline void  ObserveReturn (Word pc)
+    {
+        if (m_isReturnWatched)
+        {
+            m_callSink->OnReturn (pc);
+        }
+    }
 
     // Forced inline: these run once per instruction while a fetch is
     // observed, before the trace and after it.
@@ -118,8 +179,13 @@ public:
     }
 
     // An interrupt about to be taken in place of the instruction at pc.
-    void  ObserveInterrupt (Word pc, Byte sp)
+    void  ObserveInterrupt (Word pc, Byte sp, bool isNmi)
     {
+        if (m_callSink != nullptr)
+        {
+            m_callSink->OnInterrupt (pc, isNmi);
+        }
+
         if (m_isObserved && m_watchFetch[kInterruptOpcode])
         {
             ReportWatchedFetch (kInterruptOpcode, pc, sp);
@@ -156,4 +222,8 @@ private:
     FetchBuffer       * m_buffer       = nullptr;
     IFetchSink        * m_fetchSink    = nullptr;
     bool                m_isTraceOn    = false;
+
+    ICpuCallSink      * m_callSink        = nullptr;
+    const bool        * m_callPages       = s_kNoOpcodes.data();
+    bool                m_isReturnWatched = false;
 };

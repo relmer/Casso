@@ -574,27 +574,83 @@ namespace DebuggerTests
         {
             Assert::AreEqual (std::string ("my  syms.sym"),   ParseOk ("SYM LOAD my  syms.sym").command.text);
             Assert::AreEqual (std::string ("a\tb.sym"),       ParseOk ("SYM SAVE a\tb.sym").command.text);
-            Assert::AreEqual (std::string ("trace  one.txt"), ParseOk ("HISTORY SAVE trace  one.txt").command.text);
+            Assert::AreEqual (std::string ("\"trace  one.txt\""), ParseOk ("HISTORY SAVE \"trace  one.txt\"").command.text);
             Assert::AreEqual (std::string ("LDA  #$41"),     ParseOk ("HISTORY FIND BACK CASE FROM 99 MAX 3 LIMIT 5 LDA  #$41").command.text);
         }
 
 
 
-        //  HISTORY SAVE's last word is a span when it is from:to in cycles,
-        //  with either side left out, or LAST; otherwise it is part of the
-        //  file name.
+        //  HISTORY SAVE's file name is one word, or has quotation marks. Any
+        //  other word is an option or an error, so a part of a name is never
+        //  taken for an option, or an option for a part of the name.
+        TEST_METHOD (Engine_HistorySaveFileName)
+        {
+            AppleWinParseResult  quoted = ParseOk ("HISTORY SAVE \"my skip run.txt\" SKIP CALLS");
+            AppleWinParseResult  option = ParseOk ("HISTORY SAVE \"a.txt SKIP CALLS\"");
+
+
+
+            Assert::AreEqual (std::string ("\"my skip run.txt\""), quoted.command.text);
+            Assert::IsTrue   (quoted.command.traceSkip.areCallsSkipped);
+
+            Assert::AreEqual (std::string ("\"a.txt SKIP CALLS\""), option.command.text);
+            Assert::IsFalse  (option.command.traceSkip.areCallsSkipped);
+
+            ParseFails ("HISTORY SAVE my trace.txt",        ParseStatus::Invalid);
+            ParseFails ("HISTORY SAVE \"my trace.txt",      ParseStatus::Invalid);
+            ParseFails ("HISTORY SAVE \"\"",                ParseStatus::Invalid);
+            ParseFails ("HISTORY SAVE \"a.txt\"b LAST",     ParseStatus::Invalid);
+            ParseFails ("HISTORY SAVE trace.txt a:b",       ParseStatus::Invalid);
+            ParseFails ("HISTORY SAVE trace.txt SKIP",      ParseStatus::Invalid);
+            ParseFails ("HISTORY SAVE trace.txt COLUMNS",   ParseStatus::Invalid);
+            ParseFails ("HISTORY SAVE trace.txt CYCLES",    ParseStatus::Invalid);
+        }
+
+
+
+        //  The options are the same in any order, with spaces beside a list's
+        //  commas or without them.
+        TEST_METHOD (Engine_HistorySaveOptionsInAnyOrder)
+        {
+            std::vector<TraceSkip::Range>  routines = { { 0x0400, 0x0400 }, { 0xF800, 0xFFFF } };
+
+
+
+            for (const char * line : { "HISTORY SAVE t.txt SKIP $400,$F800.$FFFF COLUMNS PC,INSTR LAST COLLAPSE",
+                                       "HISTORY SAVE t.txt LAST COLLAPSE COLUMNS PC, INSTR SKIP $400, $F800:$FFFF",
+                                       "HISTORY SAVE  t.txt  COLLAPSE  LAST  SKIP  $400 ,$F800.$FFFF  COLUMNS  PC , INSTR" })
+            {
+                AppleWinParseResult  result = ParseOk (line);
+
+
+
+                Assert::AreEqual (std::string ("t.txt"),    result.command.text);
+                Assert::AreEqual (std::string ("PC,INSTR"), result.command.columns.FormatShown());
+                Assert::IsTrue   (result.command.traceSkip.routines == routines);
+                Assert::IsTrue   (result.command.isFromLastStop);
+                Assert::IsTrue   (result.command.isCollapsed);
+            }
+
+            ParseFails ("HISTORY SAVE t.txt LAST MARKS",       ParseStatus::Invalid);
+            ParseFails ("HISTORY SAVE t.txt 1:2 COUNT 5",      ParseStatus::Invalid);
+            ParseFails ("HISTORY SAVE t.txt SKIP $400, LAST",  ParseStatus::Invalid);
+        }
+
+
+
+        //  HISTORY SAVE's span is from:to in cycles, with either side left
+        //  out, or LAST.
         TEST_METHOD (Engine_HistorySaveSpan)
         {
-            AppleWinParseResult  both  = ParseOk ("HISTORY SAVE trace one.txt 100:2000");
+            AppleWinParseResult  both  = ParseOk ("HISTORY SAVE \"trace one.txt\" 100:2000");
             AppleWinParseResult  open  = ParseOk ("HISTORY SAVE trace.txt 100:");
             AppleWinParseResult  start = ParseOk ("HISTORY SAVE trace.txt :2000");
             AppleWinParseResult  last  = ParseOk ("HISTORY SAVE trace.txt last");
             AppleWinParseResult  name  = ParseOk ("HISTORY SAVE 100:200");
-            AppleWinParseResult  word  = ParseOk ("HISTORY SAVE trace a:b");
 
 
 
-            Assert::AreEqual (std::string ("trace one.txt"), both.command.text);
+            Assert::AreEqual (std::string ("\"trace one.txt\""), both.command.text);
             Assert::AreEqual ((uint64_t) 100,                both.command.fromCycle.value());
             Assert::AreEqual ((uint64_t) 2000,               both.command.toCycle.value());
 
@@ -609,24 +665,37 @@ namespace DebuggerTests
 
             Assert::AreEqual (std::string ("100:200"),       name.command.text, L"one word is the file name");
             Assert::IsFalse  (name.command.fromCycle.has_value());
+        }
 
-            Assert::AreEqual (std::string ("trace a:b"),     word.command.text, L"not cycles, so part of the name");
+
+
+        TEST_METHOD (Engine_HistorySaveSkip)
+        {
+            AppleWinParseResult  name = ParseOk ("HISTORY SAVE skip SKIP calls");
+
+
+
+            Assert::AreEqual (std::string ("skip"), name.command.text, L"the first word is the file name");
+            Assert::IsTrue   (name.command.traceSkip.areCallsSkipped);
+
+            ParseFails ("HISTORY SAVE trace.txt SKIP NOSUCHNAME",   ParseStatus::Invalid);
+            ParseFails ("HISTORY SAVE trace.txt SKIP $0400,",       ParseStatus::Invalid);
+            ParseFails ("HISTORY SAVE trace.txt SKIP $0500.$0400",  ParseStatus::Invalid);
         }
 
 
 
         TEST_METHOD (Engine_HistorySaveColumns)
         {
-            AppleWinParseResult  chosen  = ParseOk ("HISTORY SAVE my trace.txt LAST columns pc,Instr,a COLLAPSE IF X == 0");
+            AppleWinParseResult  chosen  = ParseOk ("HISTORY SAVE \"my trace.txt\" LAST columns pc,Instr,a COLLAPSE IF X == 0");
             AppleWinParseResult  plain   = ParseOk ("HISTORY SAVE trace.txt");
             AppleWinParseResult  off     = ParseOk ("HISTORY SAVE trace.txt COLUMNS CYCLES,PC CYCLES OFF");
-            AppleWinParseResult  name    = ParseOk ("HISTORY SAVE columns pc");
-            AppleWinParseResult  dotted  = ParseOk ("HISTORY SAVE my columns run.txt");
+            AppleWinParseResult  name    = ParseOk ("HISTORY SAVE columns");
 
 
 
             Assert::AreEqual (std::string ("PC,INSTR,A"),    chosen.command.columns.FormatShown());
-            Assert::AreEqual (std::string ("my trace.txt"),  chosen.command.text);
+            Assert::AreEqual (std::string ("\"my trace.txt\""), chosen.command.text);
             Assert::IsTrue   (chosen.command.isFromLastStop);
             Assert::IsTrue   (chosen.command.isCollapsed);
             Assert::IsFalse  (chosen.command.expression.IsEmpty());
@@ -634,8 +703,7 @@ namespace DebuggerTests
             Assert::IsTrue   (plain.command.columns == TraceColumns(), L"the default ones");
             Assert::AreEqual ((int) TraceCycleColumn::Off, (int) off.command.cycleColumn);
 
-            Assert::AreEqual (std::string ("columns pc"),         name.command.text,   L"the only words are the file name");
-            Assert::AreEqual (std::string ("my columns run.txt"), dotted.command.text, L"a word with a period is part of the file name");
+            Assert::AreEqual (std::string ("columns"), name.command.text, L"a lone word is the file name");
 
             ParseFails ("HISTORY SAVE trace.txt COLUMNS PC,Q", ParseStatus::Invalid);
             ParseFails ("HISTORY SAVE trace.txt COLUMNS PC,PC", ParseStatus::Invalid);
@@ -648,7 +716,7 @@ namespace DebuggerTests
 
         TEST_METHOD (Engine_HistorySaveRangesAndCycleColumn)
         {
-            AppleWinParseResult  hits      = ParseOk ("HISTORY SAVE trace one.txt HITS");
+            AppleWinParseResult  hits      = ParseOk ("HISTORY SAVE \"trace one.txt\" HITS");
             AppleWinParseResult  hitsOf    = ParseOk ("HISTORY SAVE trace.txt hits 3");
             AppleWinParseResult  frames    = ParseOk ("HISTORY SAVE trace.txt FRAMES 5");
             AppleWinParseResult  count     = ParseOk ("HISTORY SAVE trace.txt count 1000");
@@ -658,12 +726,12 @@ namespace DebuggerTests
             AppleWinParseResult  both      = ParseOk ("HISTORY SAVE trace.txt MARKS cycles off");
             AppleWinParseResult  other     = ParseOk ("HISTORY SAVE trace.txt COUNT 20 CYCLES FROM0");
             AppleWinParseResult  name      = ParseOk ("HISTORY SAVE hits");
-            AppleWinParseResult  cycles    = ParseOk ("HISTORY SAVE cycles off");
+            AppleWinParseResult  cycles    = ParseOk ("HISTORY SAVE cycles CYCLES off");
 
 
 
             Assert::AreEqual ((int) HistoryRange::Hits,   (int) hits.command.historyRange);
-            Assert::AreEqual (std::string ("trace one.txt"), hits.command.text);
+            Assert::AreEqual (std::string ("\"trace one.txt\""), hits.command.text);
             Assert::IsFalse  (hits.command.rangeArgument.has_value());
 
             Assert::AreEqual ((int) HistoryRange::Hits,   (int) hitsOf.command.historyRange);
@@ -694,8 +762,8 @@ namespace DebuggerTests
 
             Assert::AreEqual (std::string ("hits"),         name.command.text,   L"one word is the file name");
             Assert::AreEqual ((int) HistoryRange::None,     (int) name.command.historyRange);
-            Assert::AreEqual (std::string ("cycles off"),   cycles.command.text, L"leaves no file name");
-            Assert::AreEqual ((int) TraceCycleColumn::Absolute, (int) cycles.command.cycleColumn);
+            Assert::AreEqual (std::string ("cycles"),       cycles.command.text, L"the first word is the file name");
+            Assert::AreEqual ((int) TraceCycleColumn::Off,  (int) cycles.command.cycleColumn);
 
             ParseFails ("HISTORY SAVE t FRAMES 0", ParseStatus::Invalid);
             ParseFails ("HISTORY SAVE t COUNT 0",  ParseStatus::Invalid);
@@ -705,13 +773,13 @@ namespace DebuggerTests
 
         TEST_METHOD (Engine_HistorySaveFilterAndCollapse)
         {
-            AppleWinParseResult  both    = ParseOk ("HISTORY SAVE trace one.txt LAST COLLAPSE IF A == 0");
+            AppleWinParseResult  both    = ParseOk ("HISTORY SAVE \"trace one.txt\" LAST COLLAPSE IF A == 0");
             AppleWinParseResult  only    = ParseOk ("HISTORY SAVE trace.txt collapse");
             AppleWinParseResult  name    = ParseOk ("HISTORY SAVE collapse");
 
 
 
-            Assert::AreEqual (std::string ("trace one.txt"), both.command.text);
+            Assert::AreEqual (std::string ("\"trace one.txt\""), both.command.text);
             Assert::IsTrue   (both.command.isFromLastStop);
             Assert::IsTrue   (both.command.isCollapsed);
             Assert::IsFalse  (both.command.expression.IsEmpty(), L"the IF condition is parsed");

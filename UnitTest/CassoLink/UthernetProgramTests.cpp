@@ -5,6 +5,8 @@
 #include "../EmuTests/GuestSession.h"
 #include "../EmuTests/TestMachine.h"
 #include "../NetworkTests/FakeHostNetwork.h"
+#include "CassoExplorer/Model/CassoLinkShimBuilder.h"
+#include "CassoExplorer/Model/LinkWizardRoutes.h"
 #include "CassoLink/CassoLinkCodec.h"
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/LinkAnnouncement.h"
@@ -17,6 +19,7 @@
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 #include "Machines/Apple2/Common/SectorInterleave.h"
 #include "Seams/IByteStream.h"
+#include "Seams/Win32NetworkAdapters.h"
 #include "InMemoryCassoLinkFolder.h"
 #include "MachineSocketStream.h"
 #include "WriteOnlyPointerCard.h"
@@ -308,13 +311,14 @@ public:
         return boot;
     }
 
+    //  The disk has no address, so the Apple gets one from DHCP.
     static std::vector<Byte>  UniversalDisk (LinkShimOptions & outOptions)
     {
         std::vector<Byte>  boot;
 
 
 
-        outOptions.network.address = { 192, 168, 77, 77 };
+        outOptions.network.address = {};
         outOptions.network.mac     = { 0x00, 0x08, 0xDC, 0x11, 0x22, 0x33 };
         outOptions.network.port    = kPort;
 
@@ -519,10 +523,10 @@ public:
 
 
 
-    //  The universal disk takes the address the virtual DHCP server offers
-    //  over the one it was built with, salts the MAC address's last three
-    //  bytes with its memory, and broadcasts an announcement of its address,
-    //  port and MAC address; with the PC gone, the program broadcasts one again.
+    //  A universal disk with no address takes the one the virtual DHCP server
+    //  offers, salts the MAC address's last three bytes with its memory, and
+    //  broadcasts an announcement of its address, port and MAC address; with
+    //  the PC gone, the program broadcasts one again.
     TEST_METHOD (TheUniversalDisk_TakesADhcpAddress_SaltsItsMac_AndAnnounces)
     {
         LinkShimOptions                     options;
@@ -540,7 +544,7 @@ public:
             size_t  before = 0;
 
             rig.RunUntil ([&] () { return rig.Row (kRowNetwork).find (':') != std::string::npos; }, L"the address on the screen");
-            Assert::AreEqual (dhcp, rig.Row (kRowNetwork), L"the address from DHCP, not the one built in");
+            Assert::AreEqual (dhcp, rig.Row (kRowNetwork), L"the address from DHCP");
 
             rig.RunUntil ([&] () { return !rig.Announcements().empty(); }, L"an announcement");
             macs[apple] = rig.Mac();
@@ -559,6 +563,40 @@ public:
         }
 
         Assert::IsTrue (macs[0] != macs[1], L"two Apples whose memory differs have two MAC addresses");
+    }
+
+
+
+    //  The boot disk for the wizard's static IP address: that address is on
+    //  the screen and in the announcement, though a DHCP server is on the
+    //  network, and drive 2 is read over the connection.
+    TEST_METHOD (TheWizardsStaticAddress_IsUsed_WithADhcpServerOnTheNetwork)
+    {
+        static constexpr const char *  kStaticAddress = "192.168.77.77:26502";
+
+        LinkWizardChecklist         checklist;
+        LinkWizardConnectionFields  fields;
+        LinkShimOptions             options;
+        std::vector<Byte>           boot;
+
+
+
+        checklist.hasUthernet2 = true;
+        fields.isDhcp          = false;
+        fields.address         = TextEncoding::NarrowToWide (kStaticAddress);
+
+        AssertSucceeded (CassoLinkShimBuilder::MakeNetworkConfig (LinkWizardRoutes::MakeSettings (checklist, fields), {}, options.network));
+        AssertSucceeded (LinkProgram::BuildUniversalBootDisk (options, boot));
+
+        Rig  rig (boot);
+
+        rig.RunUntil ([&] () { return !rig.Announcements().empty(); }, L"an announcement");
+
+        Assert::AreEqual (std::format ("UTHERNET II, SLOT 3, {}", kStaticAddress), rig.Row (kRowNetwork), L"the static address on the screen");
+        Assert::AreEqual (std::string (kStaticAddress), rig.Announcements().front().GetAddressText(), L"and in the announcement");
+
+        rig.Connect();
+        Assert::IsTrue (rig.ReadTrack (2, kTrack) == rig.ImageTrack (kTrack), L"drive 2 at the static address");
     }
 
 

@@ -442,6 +442,66 @@ bool EmulatorShell::HasInspectorEdits() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  EmulatorShell::DisableInspectors
+//
+//  A window that a dialog has disabled already isn't in the list, so the
+//  dialog's end enables it as always.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::DisableInspectors()
+{
+    if (m_inspectorEnableFn)
+    {
+        m_inspectorEnableFn (false);
+    }
+
+    for (const std::unique_ptr<DiskInspectorEntry> & entry : m_diskInspectors)
+    {
+        HWND  hwnd = entry->isClosed ? nullptr : entry->window->GetHwnd();
+
+
+
+        for (HWND window : { hwnd, (hwnd != nullptr) ? GetLastActivePopup (hwnd) : nullptr })
+        {
+            if (window != nullptr && IsWindowEnabled (window))
+            {
+                EnableWindow (window, FALSE);
+                m_disabledInspectors.push_back (window);
+            }
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::EnableInspectors
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::EnableInspectors()
+{
+    if (m_inspectorEnableFn)
+    {
+        m_inspectorEnableFn (true);
+    }
+
+    for (HWND window : std::exchange (m_disabledInspectors, {}))
+    {
+        EnableWindow (window, TRUE);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  EmulatorShell::QueryInspectorEdits
 //
 //  The wait is limited because the UI thread can be waiting for the CPU thread.

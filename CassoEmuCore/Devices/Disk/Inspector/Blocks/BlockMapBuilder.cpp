@@ -253,6 +253,55 @@ void BlockMapBuilder::SettleWithoutReport (BlockMap & ioMap)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockMapBuilder::MarkContents
+//
+//  A block with any byte that isn't zero is data, and any other is free. The
+//  Apple II's firmware boots a block device whose block 0 starts with 1 and a
+//  byte that isn't 0, so such a block 0 is the boot area. The store is read in
+//  runs, not through a BlockImage, which would cache the whole image. A run
+//  that can't be read is left as it is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockMapBuilder::MarkContents (IBlockStore & store, BlockMap & ioMap)
+{
+    constexpr Byte     kBootSignature = 0x01;
+    HRESULT            hr             = S_OK;
+    uint32_t           total          = std::min (store.GetBlockCount(), ioMap.GetBlockCount());
+    uint32_t           count          = 0;
+    std::vector<Byte>  bytes;
+
+
+
+    for (uint32_t first = 0; first < total; first += count)
+    {
+        count = std::min (kRunBlocks, total - first);
+        bytes.resize ((size_t) count * kBlockBytes);
+
+        hr = store.ReadBlocks (first, count, bytes);
+
+        if (FAILED (hr))
+        {
+            continue;
+        }
+
+        for (uint32_t i = 0; i < count; i++)
+        {
+            std::span<const Byte>  block   = std::span<const Byte> (bytes).subspan ((size_t) i * kBlockBytes, kBlockBytes);
+            bool                   isBoot  = first + i == 0 && block[0] == kBootSignature && block[1] != 0;
+            bool                   hasData = std::ranges::any_of (block, [] (Byte value) { return value != 0; });
+
+            ioMap.blocks[first + i].role = isBoot ? SectorRole::BootArea : hasData ? SectorRole::FileData : SectorRole::Free;
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockMapBuilder::Annotate
 //
 ////////////////////////////////////////////////////////////////////////////////

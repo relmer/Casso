@@ -1,0 +1,52 @@
+#pragma once
+
+#include "Pch.h"
+
+struct IoEvent;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeviceEventText
+//
+//  What the drive, DOS, memory, interrupt and device logs' panes list for an
+//  entry, and the network log's for a register write, a command and a DHCP
+//  message: the device it came from, and what happened.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class DeviceEventText
+{
+public:
+    static std::string  Format       (const IoEvent & entry, std::span<const Byte> bytes);
+    static std::string  GetSource    (const IoEvent & entry);
+    static bool         HasAddress   (const IoEvent & entry);
+
+    //  A ProDOS call's name and a ProDOS error's meaning; the same for
+    //  DOS 3.3's file manager. Empty for an unknown number.
+    static std::string  GetProDosCall  (Byte call);
+    static std::string  GetProDosError (Byte error);
+    static std::string  GetDosCall     (Byte call);
+    static std::string  GetDosError    (Byte error);
+    static std::string  GetSectorCall  (Byte call);
+    static std::string  GetSectorError (Byte error);
+
+    //  A W5100 register's name in the data sheet, with the number of the byte
+    //  in one of several bytes: S0_DIPR2.
+    static std::string  GetNetworkRegister (uint32_t address);
+
+private:
+    static std::string  FormatBlockDrive (const IoEvent & entry);
+    static std::string  FormatFloppy35   (const IoEvent & entry);
+    static std::string  FormatProDosCall (const IoEvent & entry, const std::string & path);
+    static std::string  FormatDosCall    (const IoEvent & entry, const std::string & name);
+    static std::string  FormatMapBits    (uint16_t turnedOn, uint16_t turnedOff);
+    static std::string  FormatCommand    (const IoEvent & entry);
+    static std::string  FormatDhcp       (const IoEvent & entry);
+    static std::string  FormatIp         (uint32_t address);
+    static std::string  FormatNumber     (const std::string & name, const char * kind, Byte number);
+    static std::string  FormatFailure    (const std::string & call, Byte error, const std::string & meaning);
+};

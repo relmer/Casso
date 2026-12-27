@@ -1022,6 +1022,57 @@ public:
     }
 
 
+    //  A disk made for an Apple from an announcement has no address, because
+    //  the Apple's address can be from DHCP.
+    TEST_METHOD (GetDiskSettings_ForAnAnnouncedApple_HasNoAddress)
+    {
+        Rig                rig;
+        CassoLinkSettings  settings;
+
+        rig.links->SetLinks ({ MakeSearch() });
+        rig.links->SetAnnounced ({ MakeAnnouncement() });
+        settings = rig.links->GetDiskSettings ("Uthernet II at 192.168.1.77:6502");
+
+        Assert::IsTrue (settings.transport == LinkTransport::Uthernet);
+        Assert::IsTrue (settings.address.empty());
+    }
+
+
+    //  The wizard's search connects at the announcement's address, and a disk
+    //  made for it has no address.
+    TEST_METHOD (GetDiskSettings_ForAWizardSearch_HasNoAddress)
+    {
+        Rig                rig;
+        CassoLinkSettings  search = MakeSearch();
+
+        rig.links->SetWizardLink (&search);
+        rig.links->SetAnnounced ({ MakeAnnouncement() });
+
+        Assert::AreEqual (std::string ("192.168.1.77:6502"), rig.links->GetLinks().back().address);
+        Assert::IsTrue   (rig.links->GetDiskSettings (search.name).address.empty());
+    }
+
+
+    //  A static address set by the user, in a saved connection or in the
+    //  wizard's, is on the disk.
+    TEST_METHOD (GetDiskSettings_ForAStaticAddress_HasTheAddress)
+    {
+        Rig                rig;
+        CassoLinkSettings  fixed;
+
+        fixed.transport = LinkTransport::Uthernet;
+        fixed.address   = "192.168.1.50:6502";
+        fixed.name      = CassoLinkSettings::MakeName (fixed);
+
+        rig.links->SetWizardLink (&fixed);
+        Assert::AreEqual (fixed.address, rig.links->GetDiskSettings (fixed.name).address, L"the wizard's connection");
+
+        rig.links->SetWizardLink (nullptr);
+        rig.links->SetLinks ({ fixed });
+        Assert::AreEqual (fixed.address, rig.links->GetDiskSettings (fixed.name).address, L"a saved connection");
+    }
+
+
     //  An Apple an announcement lists is connected to as soon as it is
     //  listed, so it is connected again after the link drops or Casso
     //  Explorer restarts.
@@ -1389,7 +1440,8 @@ public:
 
 
     //  A link is busy, and the PC kept awake, from a job's queuing until the
-    //  job ends and its transfer ages out.
+    //  job ends. The Apple stops partway through the read, so the read can't
+    //  end before the test checks the link.
     TEST_METHOD (AJob_KeepsTheLinksBusy_UntilItEnds)
     {
         Rig                             rig;
@@ -1407,6 +1459,8 @@ public:
 
         Assert::IsFalse (rig.links->IsAnyBusy(), L"idle once connected");
 
+        rig.apple.holdAt = 1;
+
         AssertSucceeded (rig.links->Submit ("Test", [&read] (CassoLinkSession & session)
         {
             read = session.ReadDisk (1, "C:\\Images\\Drive 1.dsk", false);
@@ -1414,6 +1468,11 @@ public:
         }, nullptr));
 
         Assert::IsTrue (rig.links->IsAnyBusy(), L"busy once queued");
+
+        rig.apple.WaitHeld();
+        Assert::IsTrue (rig.links->IsAnyBusy(), L"busy during the read");
+
+        rig.apple.Release();
 
         while (rig.links->IsAnyBusy() && std::chrono::steady_clock::now() < until)
         {

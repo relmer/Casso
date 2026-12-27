@@ -812,8 +812,6 @@ bool ShellChrome::SyncDriveBarViews()
 {
     const DriveBarFan                            & fan    = m_driveBarFan.GetFan();
     std::vector<std::vector<DriveBarEntryView>>    views;
-    uint64_t                                       now    = (m_shell.m_machine.GetCpu() != nullptr) ? *m_shell.m_machine.GetCpu()->GetBusCyclePtr() : 0;
-    uint64_t                                       window = m_shell.m_machine.GetConfig().clockSpeed / 10;
     bool                                           moved  = false;
     bool                                           fading = false;
     int64_t                                        nowMs  = (int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (
@@ -859,7 +857,7 @@ bool ShellChrome::SyncDriveBarViews()
 
                 path      = m_shell.m_scene->GetDriveImagePath (drive);
                 view.name = path.empty() ? std::wstring() : fs::path (path).filename().wstring();
-                view.busy = m_shell.m_scene->IsDriveBusy (drive, now, window);
+                view.busy = m_shell.m_scene->IsDriveBusy (drive);
 
                 // A 3.5-inch drive's lamp rides its head across 80 tracks.
                 if (sonyTrack >= 0)

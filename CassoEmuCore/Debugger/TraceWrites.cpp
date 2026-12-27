@@ -30,7 +30,7 @@ bool TraceWrites::IsWriteTo (const TraceRecord & record, Word address)
     }
 
     return (record.opcode == kJsr && IsPushedTo (address, record.sp, kJsrPushes)) ||
-           (record.opcode == kBrk && IsPushedTo (address, record.sp, kInterruptBytes)) ||
+           (record.opcode == kBrk && record.dispatch == TraceInterrupt::None && IsPushedTo (address, record.sp, kInterruptBytes)) ||
            (record.interrupt != TraceInterrupt::None && IsPushedTo (address, (Byte) (record.sp + kInterruptBytes), kInterruptBytes));
 }
 

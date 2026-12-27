@@ -34,7 +34,7 @@ struct MachineObservers
     IInputEventSink         *  input       = nullptr;
     IIoAccessSink           *  io          = nullptr;
     const IoAccessFilter    *  ioFilter    = nullptr;      // the I/O io takes; with none, io takes nothing
-    ICommEventSink          *  comm        = nullptr;      // the serial ports' and network card's events; History slot only
+    ICommEventSink          *  comm        = nullptr;      // the events devices report themselves (AttachCommEventSink); History slot only
     IBlockDeviceEventSink   *  blockDevice = nullptr;
     IFloppy35EventSink      *  floppy35    = nullptr;
 };
@@ -73,6 +73,8 @@ public:
     void  AttachAgain() { AttachCommEventSink (m_commSink); }
 
 private:
+    void  DescribeInterruptSources ();
+
     MachineParts    & m_parts;
-    ICommEventSink  * m_commSink = nullptr;   // the debugger's serial and network logs
+    ICommEventSink  * m_commSink = nullptr;   // the debugger's logs
 };

@@ -2,6 +2,7 @@
 
 #include "Ui/Debugger/Panes/CommLogPane.h"
 #include "Core/TextEncoding.h"
+#include "Debugger/DeviceEventText.h"
 #include "Debugger/IoEventLog.h"
 #include "Ui/Debugger/Panes/CommGraph.h"
 
@@ -149,6 +150,30 @@ bool CommLogPane::IsDataRow (const IoEvent & event)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CommLogPane::GetEventName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const wchar_t * CommLogPane::GetEventName (const IoEvent & event)
+{
+    switch (event.kind)
+    {
+    case IoEventKind::SerialReceived:
+    case IoEventKind::SocketReceived:  return L"Received";
+    case IoEventKind::SocketState:     return L"State";
+    case IoEventKind::NetworkRegister: return L"Register";
+    case IoEventKind::NetworkCommand:  return L"Command";
+    case IoEventKind::NetworkDhcp:     return L"DHCP";
+    default:                           return L"Sent";
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CommLogPane::FormatHex
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -217,7 +242,7 @@ CommLogPane::ColumnSpecs CommLogPane::GetColumnSpecs() const
     return { { L"Time",      DxuiTextHAlign::Left,  kFit, true        },
              { L"Cycle",     DxuiTextHAlign::Right, 110,  true        },
              { m_isNetwork ? L"Socket" : L"Port", DxuiTextHAlign::Left, 70, true },
-             { L"Direction", DxuiTextHAlign::Left,   80,  true        },
+             { m_isNetwork ? L"Event" : L"Direction", DxuiTextHAlign::Left, 80, true },
              { L"Length",    DxuiTextHAlign::Right,  60,  m_isNetwork },
              { L"Text",      DxuiTextHAlign::Left,  160,  true        },
              { L"Hex",       DxuiTextHAlign::Left,    0,  true        } };
@@ -239,7 +264,7 @@ bool CommLogPane::Matches (
 {
     (void) index;
 
-    return IsDataRow (row.event);
+    return m_isNetwork || IsDataRow (row.event);
 }
 
 
@@ -256,8 +281,7 @@ void CommLogPane::MakeCells (
     const Row  & row,
     Cells      & out) const
 {
-    const IoEvent          & event      = row.event;
-    bool                     isReceived = event.kind == IoEventKind::SerialReceived || event.kind == IoEventKind::SocketReceived;
+    const IoEvent          & event = row.event;
     std::span<const Byte>    bytes;
 
 
@@ -266,8 +290,7 @@ void CommLogPane::MakeCells (
     {
         bytes = (row.data != nullptr) ? std::span<const Byte> (*row.data) : std::span<const Byte>();
 
-        out[kPort].text   = std::format (L"Socket {}", event.chip);
-        out[kLength].text = std::format (L"{}", event.length);
+        out[kPort].text = (event.chip < CommGraph::kSocketCount) ? std::format (L"Socket {}", event.chip) : std::wstring (L"Chip");
     }
     else
     {
@@ -276,9 +299,22 @@ void CommLogPane::MakeCells (
         out[kPort].text = TextEncoding::NarrowToWide (IoEventLog::GetSerialPortName (event.chip));
     }
 
-    out[kDirection].text = isReceived ? L"Received" : L"Sent";
-    out[kText].text      = FormatText (bytes);
-    out[kHex].text       = FormatHex (bytes);
+    out[kDirection].text = GetEventName (event);
+
+    if (event.kind == IoEventKind::SocketState)
+    {
+        out[kText].text = CommGraph::GetSocketStateName (event.value);
+    }
+    else if (!IsDataRow (event))
+    {
+        out[kText].text = TextEncoding::NarrowToWide (DeviceEventText::Format (event, bytes));
+    }
+    else
+    {
+        out[kText].text   = FormatText (bytes);
+        out[kHex].text    = FormatHex (bytes);
+        out[kLength].text = m_isNetwork ? std::format (L"{}", event.length) : std::wstring();
+    }
 }
 
 

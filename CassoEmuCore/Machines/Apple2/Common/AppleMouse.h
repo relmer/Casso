@@ -7,7 +7,10 @@
 #include "Core/ICycleSink.h"
 #include "Core/IInterruptController.h"
 
+enum class IoEventKind : Byte;
+
 class HeldInputWatch;
+class ICommEventSink;
 class IVideoTiming;
 class MemoryBus;
 class InputJournal;
@@ -74,6 +77,14 @@ public:
     // Register the two IRQ sources (movement + VBL) with the shared
     // controller. Caller-owned; the controller outlives the device.
     HRESULT AttachInterruptController (IInterruptController * ic);
+
+    // The sources it registered with the controller.
+    IrqSourceId  GetMovementSource () const { return m_xySource; }
+    IrqSourceId  GetVblSource      () const { return m_vblSource; }
+
+    // The debugger's device log: each unit of movement, and the interrupts
+    // the program turns on and off, go to `sink`, or nowhere when it is null.
+    void    SetCommEventSink (ICommEventSink * sink) { m_commSink = sink; }
 
     // VBL-onset source for the VBL interrupt latch. Caller-owned.
     void    SetVideoTiming (IVideoTiming * vt) { m_videoTiming = vt; }
@@ -189,6 +200,7 @@ public:
 
 protected:
     void  UpdateIrqLines     ();
+    void  Emit               (IoEventKind kind, Byte reg, Byte value);
     void  RetargetFromHoles  (uint32_t cpuCycles);
     bool  TryProjectTarget   (uint32_t target, int & outPendingX, int & outPendingY) const;
     void  CheckHeldTarget    ();
@@ -255,6 +267,7 @@ protected:
     uint32_t        m_sampleAccum  = 0;
 
     IInterruptController *    m_ic          = nullptr;
+    ICommEventSink          * m_commSink    = nullptr;
     IrqSourceId               m_xySource    = 0;
     IrqSourceId               m_vblSource   = 0;
     bool                      m_irqBound    = false;

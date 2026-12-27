@@ -68,6 +68,7 @@
 #include "Ui/Debugger/PaneContentMouse.h"
 #include "Ui/Debugger/TooltipCoordinator.h"
 #include "Ui/Debugger/DebuggerWalkthroughs.h"
+#include "Ui/Debugger/WalkthroughSamples.h"
 #include "Ui/Chrome/CassoTheme.h"
 
 class DebuggerCommands;
@@ -334,6 +335,7 @@ protected:
     //  content.
     void                      ApplyBreakpoints       ();
     void                      KeepOpenViews          ();
+    std::string               FormatOpenSources      ();
     void                      SetSnapshotForTest     (std::shared_ptr<const DebuggerViewSnapshot> snapshot) { m_latest.Set (std::move (snapshot)); }
     IDxuiControl            * GetPaneContentForTest  (const std::wstring & pane) const { return GetPaneContent (pane); }
     IDebuggerPane           * FindPaneForTest        (const std::wstring & pane) const { return FindPane (pane); }
@@ -346,6 +348,8 @@ protected:
     DebuggerWalkthroughs  & GetWalkthroughsForTest     ()                  { return *m_walkthroughs; }
     RECT                    GetWalkthroughAreaForTest  (DebuggerArea area) { return GetWalkthroughAreaRect (area); }
     bool                    TickWalkthroughDemoForTest (int64_t now)      { return TickWalkthroughDemo (now); }
+
+    std::wstring  GetWalkthroughMachineForTest () { return GetWalkthroughMachine(); }
 
     //  Protected so a test can open the pointer watch dialog as Add pointer
     //  watch... does.
@@ -1024,6 +1028,10 @@ private:
     DxuiToolbarHost                                                                  m_barHost;
     static constexpr wchar_t                                                         kBarFloatKey[] = L"~commandBar";
 
+    //  The File menu's rows that walkthrough cards are about.
+    static constexpr LPCWSTR                                                         s_kpszOpenSymbolsLabel = L"Open symbol or debug file...";
+    static constexpr LPCWSTR                                                         s_kpszSaveProjectLabel = L"Save project as...";
+
     //  The history timeline, its entries the Live or Replay state and the strip
     //  of thumbnails, its own dock, a seek asked for while the machine ran,
     //  made once it stops, and the drag of its playhead line.
@@ -1048,6 +1056,13 @@ private:
     RECT                                   GetMenuAreaRect         (DebuggerArea area);
     int                                    GetMenuIndexOf          (DebuggerArea area) const;
     static const wchar_t                 * GetSubmenuOf            (DebuggerArea area);
+    static const wchar_t                 * GetMenuRowOf            (DebuggerArea area);
+    bool                                   NeedsWalkthroughSample  (DebuggerSample sample) override;
+    void                                   SetWalkthroughSample    (DebuggerSample sample) override;
+    void                                   SaveWalkthroughFronts   ();
+    void                                   MakeWalkthroughRoom     ();
+    void                                   RestoreWalkthroughFloat ();
+    std::wstring                           GetWalkthroughPane      (DebuggerArea area) const;
     void                                   BringWalkthroughArea    (DebuggerArea area) override;
     void                                   RestoreWalkthroughTabs  () override;
     void                                   RunWalkthroughDemo      (DebuggerDemo demo) override;
@@ -1063,6 +1078,7 @@ private:
     bool                                   CanOpenWalkthrough      () override;
     void                                   RepaintWalkthrough      () override { Invalidate(); }
     std::shared_ptr<const DxuiIconImage>   GetWalkthroughIcon      () override;
+    std::wstring                           GetWalkthroughMachine   () override;
     void                                   NoteWalkthroughSnapshot ();
     void                                   NoteWalkthroughPane     (const std::wstring & pane);
     void                                   RequestWalkthrough      (DebuggerTopic topic);
@@ -1070,6 +1086,19 @@ private:
     std::unique_ptr<DebuggerWalkthroughs>  m_walkthroughs;
     bool                                   m_hasWalkthroughSnapshot = false;
     std::vector<std::wstring>              m_walkthroughFronts;
+
+    //  The panes closed before a walkthrough, to close again after it; the
+    //  sample drawn in its panes, and the machine's snapshot under it; and
+    //  the source documents open before it.
+    std::vector<std::wstring>                    m_walkthroughClosed;
+    WalkthroughSamples                           m_samples;
+    DebuggerSample                               m_sample = DebuggerSample::None;
+    std::shared_ptr<const DebuggerViewSnapshot>  m_machineSnapshot;
+    std::string                                  m_sampleSourcesWas;
+
+    //  A floating pane moved to make room for its card, and where its window
+    //  was on the screen.
+    std::optional<std::pair<std::wstring, RECT>>  m_walkthroughMoved;
 
     //  The zoom demonstration: the address it zooms in on, chosen when it
     //  first runs, and the animation from one cell size to another, its start

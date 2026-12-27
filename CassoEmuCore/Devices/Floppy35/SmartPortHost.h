@@ -54,7 +54,7 @@ public:
     void  AddDrive (std::unique_ptr<UniDisk35Drive> drive);
 
     // IFloppy35EventSource
-    void  SetFloppy35EventSink (IFloppy35EventSink * sink) override;
+    void  SetFloppy35EventSink (IFloppy35EventSink * sink, ObserverSlot slot = ObserverSlot::Panel) override;
 
     size_t                GetDriveCount () const { return m_drives.size(); }
     UniDisk35Drive      & GetDrive      (size_t index) { return *m_drives[index]; }

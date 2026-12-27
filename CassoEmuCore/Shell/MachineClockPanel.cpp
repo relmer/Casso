@@ -17,6 +17,7 @@
 #include "Machines/Apple2/Common/PrinterCard.h"
 #include "Machines/Apple2/Common/SiriusJoyport.h"
 #include "Machines/Apple2/Common/SuperSerialCard.h"
+#include "Machines/Apple2/Common/ThunderClockCard.h"
 #include "Machines/Apple2/Common/UthernetCard.h"
 #include "Machines/Apple3/Apple3System.h"
 #include "Shell/MachineConnectors.h"
@@ -38,12 +39,14 @@ MachineClockPanel::MachineClockPanel (
     const MachineConfig      & config,
     const MachineConnectors  & connectors,
     const MachineTape        & tape) :
-    m_parts      (parts),
-    m_config     (config),
-    m_connectors (connectors),
-    m_tape       (tape),
-    m_hardDisks  (parts.refs, StorageDiagnostics::Kind::HardDisks),
-    m_floppies35 (parts.refs, StorageDiagnostics::Kind::Floppies35)
+    m_parts           (parts),
+    m_config          (config),
+    m_connectors      (connectors),
+    m_tape            (tape),
+    m_hardDisks       (parts.refs, StorageDiagnostics::Kind::HardDisks),
+    m_floppies35      (parts.refs, StorageDiagnostics::Kind::Floppies35),
+    m_controllers     (parts.refs, StorageDiagnostics::Kind::Controllers),
+    m_memoryExpansion (parts.refs, StorageDiagnostics::Kind::MemoryExpansion)
 {
 }
 
@@ -76,11 +79,15 @@ std::vector<const IDiagnosticsProvider *> MachineClockPanel::GetProviders() cons
         refs.softSwitches,
         m_parts.mmu.get(),
         (m_parts.mmu == nullptr) ? refs.languageCard : nullptr,
+        m_memoryExpansion.HasDevices() ? &m_memoryExpansion : nullptr,
+        m_parts.accelerator.get(),
         refs.noSlotClock,
+        refs.thunderClocks.empty() ? nullptr : refs.thunderClocks.front(),
         isApple3 ? nullptr : refs.speaker,
         isApple3 ? nullptr : refs.diskController,
-        m_hardDisks.HasDevices()  ? &m_hardDisks  : nullptr,
-        m_floppies35.HasDevices() ? &m_floppies35 : nullptr,
+        m_hardDisks.HasDevices()   ? &m_hardDisks   : nullptr,
+        m_floppies35.HasDevices()  ? &m_floppies35  : nullptr,
+        m_controllers.HasDevices() ? &m_controllers : nullptr,
         refs.mockingboard,
         refs.superSerialCard,
         refs.uthernet,

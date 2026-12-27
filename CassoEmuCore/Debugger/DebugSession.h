@@ -390,7 +390,6 @@ public:
     // A reverse command the requester took has not run yet. The machine is
     // paused all the while, so a script waits on this as it waits on a run.
     void                       SetReversePending   (bool isPending)                { m_isReversePending = isPending; }
-    bool                       IsReversePending    () const                        { return m_isReversePending; }
 
     //  The addresses executed branches, jumps and calls go to, sorted, as
     //  the debugger window last found them. A listing starts a row at each.

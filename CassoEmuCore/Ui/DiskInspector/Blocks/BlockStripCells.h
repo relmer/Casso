@@ -63,7 +63,8 @@ public:
     static Row  BuildRun (const vector<uint32_t> & blocks);
 
     //  The run of blocks without a file or a structure around a block of a
-    //  volume's map, in the volume's numbers.
+    //  volume's map, in the volume's numbers. With no file system, the run
+    //  is of blocks with the same role.
     static vector<uint32_t>  FindLooseRun (const BlockMap & map, uint32_t block);
 
     //  Rows built with the active image first, put in A over B order.

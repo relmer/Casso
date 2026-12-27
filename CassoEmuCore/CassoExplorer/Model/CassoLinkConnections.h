@@ -191,6 +191,11 @@ public:
     //  of the announcements.
     const std::vector<CassoLinkSettings> &  GetLinks () const { return m_links; }
 
+    //  A link's settings for a disk made for its Apple: an address found by an
+    //  announcement can be from DHCP, so it isn't in them. The defaults for a
+    //  name no link has.
+    CassoLinkSettings                       GetDiskSettings (const std::string & name) const;
+
     //  Whether a link is a running Casso's or an announcement's rather than
     //  a saved one.
     bool                                    IsDiscovered (const std::string & name) const;

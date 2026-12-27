@@ -28,7 +28,8 @@ class BayQuestionPoster
 {
 public:
 
-    //  What to do about a question that AskSink could not put.
+    //  What to do about a question that isn't up: AskSink could not put it, or
+    //  the bay has another one open.
     enum class Unput
     {
         Nothing,
@@ -51,7 +52,8 @@ public:
     //  (Unusable). `isCopyStated` puts the bay's copy in the text.
     bool  TryAskLostFile      (DiskBay & bay, ChangeAction loss, bool isCopyStated, Unput unput = Unput::Nothing) const;
 
-    //  The same question after the save for its answer failed.
+    //  The same question after the save for its answer failed. When it isn't
+    //  up, its text goes in a notice.
     bool  TryAskLostFileAgain (DiskBay & bay, ChangeAction loss, const string & attemptedPath, HRESULT reason) const;
 
     //  Where to save a disk that can't be saved. `attemptedPath` is the file
@@ -69,7 +71,8 @@ public:
     bool  TryOfferSave        (DiskBay         &  bay,
                                SaveFailureCause   cause,
                                HRESULT            reason,
-                               const string    &  insertPath) const;
+                               const string    &  insertPath,
+                               Unput              unput = Unput::Nothing) const;
 
     //  Closes the bay's infobar, if it has one, once its disk is saved or out
     //  of the drive.
@@ -80,6 +83,7 @@ public:
 private:
 
     bool  TryPost             (DiskBay & bay, BayQuestion question, ChangePrompt & prompt, Unput unput) const;
+    bool  TryPostSaveFailure  (DiskBay & bay, BayQuestion question, ChangePrompt & prompt, Unput unput) const;
 
     DiskBayTable          & m_bays;
     const DiskStoreHooks  & m_hooks;

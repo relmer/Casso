@@ -5,6 +5,8 @@
 
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Debugger/DiagnosticsSnapshot.h"
+#include "Debugger/IDiagnosticsProvider.h"
 
 
 
@@ -905,4 +907,44 @@ HRESULT Iwm::LoadState (StateReader & reader, uint64_t nowNs)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Iwm::AddDiagnostics
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Iwm::AddDiagnostics (DiagnosticsGroup & group) const
+{
+    using  Row    = IDiagnosticsProvider;
+    Byte   phases = 0;
+
+
+
+    for (size_t phase = 0; phase < m_phases.size(); phase++)
+    {
+        phases = static_cast<Byte> (phases | ((m_phases[phase] ? 1 : 0) << phase));
+    }
+
+    group.rows.push_back (Row::MakeTextRow ("Mode",             m_ism ? "ISM" : "IWM"));
+    group.rows.push_back (Row::MakeFlagRow ("Drive enabled",    m_enabled));
+    group.rows.push_back (Row::MakeTextRow ("Drive",            std::format ("{}", m_driveSelect + 1)));
+    group.rows.push_back (Row::MakeByteRow ("Phases",           phases,        { "", "", "", "", "CA3", "CA2", "CA1", "CA0" }));
+    group.rows.push_back (Row::MakeFlagRow ("Q6",               m_q6));
+    group.rows.push_back (Row::MakeFlagRow ("Q7",               m_q7));
+    group.rows.push_back (Row::MakeByteRow ("Mode register",    m_mode,        { "", "", "", "8 MHz", "fast", "no timer", "async", "latch" }));
+    group.rows.push_back (Row::MakeHexRow  ("Data register",    m_data,        IDiagnosticsProvider::kByteDigits));
+    group.rows.push_back (Row::MakeHexRow  ("Write buffer",     m_writeBuffer, IDiagnosticsProvider::kByteDigits));
+    group.rows.push_back (Row::MakeFlagRow ("Write underrun",   m_underrun));
+
+    if (m_ism)
+    {
+        group.rows.push_back (Row::MakeHexRow ("ISM mode register", m_ismMode,  IDiagnosticsProvider::kByteDigits));
+        group.rows.push_back (Row::MakeHexRow ("ISM phases",        m_ismPhase, IDiagnosticsProvider::kByteDigits));
+    }
 }

@@ -165,6 +165,9 @@ public:
     // (IFR & IER) on every state change.
     HRESULT AttachInterruptController (IInterruptController * ic);
 
+    // The source it registered with the controller.
+    IrqSourceId  GetIrqSource () const { return m_irqSource; }
+
     // Attach the count of CPU cycles applied to this VIA, from which it computes
     // the cycle of each timer interrupt and of each register access that
     // releases IRQ. The owner advances the count after the Tick that applies

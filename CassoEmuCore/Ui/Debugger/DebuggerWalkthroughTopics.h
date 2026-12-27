@@ -49,6 +49,18 @@ enum class DebuggerDemo
 };
 
 
+//  The sample a step's cards are about where the machine has no program of
+//  its kind: a profile, or a stopped program in BASIC, C, or assembly.
+enum class DebuggerSample
+{
+    None,
+    Profile,
+    Basic,
+    C,
+    Assembly,
+};
+
+
 enum class DebuggerArea
 {
     CommandBar,
@@ -79,7 +91,8 @@ enum class DebuggerArea
     ProfilerPeriod,     // the profiler's Show drop-down
     ProfilerTimeline,   // the profiler's timeline of frames
     ProfilerView,       // the profiler's view drop-down
-    FileMenu,
+    FileMenu,           // File, with the row that opens a symbol or debug file
+    ProjectMenu,        // File, with its project rows
     LogsMenu,           // View > Logs
     DevicePanelsMenu,   // View > Device panels
     HelpMenu,           // Help > Walkthroughs
@@ -123,9 +136,16 @@ public:
 
     static std::span<const Topic>            GetTopics  ();
     static const Topic                     & GetTopic   (DebuggerTopic id);
-    static std::vector<DxuiWalkthroughStep>  BuildSteps (DebuggerTopic id);
-    static DxuiWalkthroughStep               BuildIntro ();
+    //  The cards, with the name of the machine being debugged.
+    static std::vector<DxuiWalkthroughStep>  BuildSteps (DebuggerTopic id, const std::wstring & machine);
+    static DxuiWalkthroughStep               BuildIntro (const std::wstring & machine);
 
     //  The layout id of the pane an area is, empty for the bars and None.
     static std::wstring                      GetPaneId  (DebuggerArea area);
+
+    //  The sample for a step of a topic.
+    static DebuggerSample                    GetSample  (DebuggerTopic topic, DebuggerArea area);
+
+private:
+    static std::wstring                      FormatBody (std::wstring body, const std::wstring & machine);
 };

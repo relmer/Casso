@@ -386,11 +386,11 @@ void AppleScsiCard::WriteExpansionRom (Word address, Byte value)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void AppleScsiCard::SetBlockDeviceEventSink (IBlockDeviceEventSink * sink)
+void AppleScsiCard::SetBlockDeviceEventSink (IBlockDeviceEventSink * sink, ObserverSlot slot)
 {
     for (auto & target : m_targets)
     {
-        target->SetBlockDeviceEventSink (sink);
+        target->SetBlockDeviceEventSink (sink, slot);
     }
 }
 
@@ -463,6 +463,8 @@ Error:
 
 ScsiHardDisk & AppleScsiCard::GetTarget (int id)
 {
+    ASSERT_THREAD_OWNERSHIP (m_ownership.Get());
+
     return *m_targets[(size_t) id];
 }
 
@@ -505,6 +507,8 @@ bool AppleScsiCard::IsBusy (uint64_t now, uint64_t windowCycles) const
 
 std::wstring AppleScsiCard::GetModelLabel() const
 {
+    ASSERT_THREAD_OWNERSHIP (m_ownership.Get());
+
     for (const auto & target : m_targets)
     {
         if (target->IsSelectable())

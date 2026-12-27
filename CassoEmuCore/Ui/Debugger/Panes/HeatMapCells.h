@@ -110,6 +110,7 @@ public:
     void   SetMode          (Mode mode);
     void   SetOptions       (const HeatMapOptions & options);
     void   SetOpcodes       (const std::vector<Byte> & opcodes);
+    void   SetInstructions  (const std::vector<Byte> & instructions)                 { m_instructions = instructions; }
     void   SetBreakpoints   (std::vector<Breakpoint> breakpoints);
     bool   SetSymbols       (std::shared_ptr<const HeatMapSymbols> symbols);
 
@@ -149,7 +150,11 @@ public:
 
     Byte                   GetShownLevel       (Word address) const;
     bool                   IsOperand           (Word address) const;
-    bool                   IsOpcode            (Word address) const { return m_opcodes.size() == (size_t) kAddressCount && m_opcodes[address] != 0; }
+
+    //  Whether the byte drawn at an address was fetched as an opcode, in the
+    //  memory the byte is read from. An address run only in another bank
+    //  isn't one: its bytes there are not the ones drawn.
+    bool                   IsInstruction       (Word address) const;
     bool                   IsMarked            (Word address) const;
     uint32_t               GetCellColor        (Word address) const;
     std::vector<uint32_t>  GetOutlineColors    (Word address) const;
@@ -180,6 +185,7 @@ private:
     Palette                                          m_palette;
     HeatMapOptions                                   m_options;
     std::vector<Byte>                                m_opcodes;
+    std::vector<Byte>                                m_instructions;
     std::vector<int16_t>                             m_values;
     std::shared_ptr<const std::vector<std::string>>  m_opcodeForms;
     std::optional<Word>                              m_pc;

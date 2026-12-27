@@ -16,8 +16,8 @@
 ; card through the shim, and broadcasts its announcement with the W5100's.
 ; A datagram from the PC starts the shim, which goes on with that PC.
 ;
-; Each 6551 is set to the shim's speed. The W5100 is given an address by
-; DHCP, or the header's when no DHCP reply comes, listens on the header's
+; Each 6551 is set to the shim's speed. The W5100 is given the header's
+; address, or one from DHCP for an address of 0.0.0.0, listens on the header's
 ; port, and broadcasts an announcement to UDP port 6510 about every two
 ; seconds: CASSOLINK, a version byte, its address, its port and its MAC
 ; address. Casso Explorer lists the Apple of each announcement.
@@ -745,13 +745,15 @@ prnext: cpx pasn
         bne prnext
 prdone: rts
 
-; w5up: the W5100 set up, with the header's MAC address salted, an address
-; from DHCP or the header's, socket 0 listening on the header's port and
-; socket 1 open for the announcements.
+; w5up: the W5100 set up, with the header's MAC address salted, the header's
+; address or one from DHCP when that is 0.0.0.0, socket 0 listening on the
+; header's port and socket 1 open for the announcements.
 w5up:   jsr macsalt
         jsr w5chip
+        jsr isaddr
+        bne w5upad
         jsr dhcp
-        jsr w5addr
+w5upad: jsr w5addr
         jsr w5listen
         jmp w5open
 

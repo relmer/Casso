@@ -40,10 +40,11 @@ TraceRowText::TraceRowText (const Microcode * instructionSet, std::shared_ptr<co
 //
 //  The operand has the symbol for the address it accesses, as the
 //  disassembly's does. Without an instruction set the instruction is left
-//  as it is. An indirect access to another Apple /// space is listed with
-//  that space, which differs from one run of the instruction to the next, so
-//  that instruction is disassembled each time and not cached. The symbols
-//  are those of the banks the instruction ran in and accessed.
+//  as it is. An interrupt's entry has the kind in place of an instruction. An
+//  indirect access to another Apple /// space is listed with that space,
+//  which differs from one run of the instruction to the next, so that
+//  instruction is disassembled each time and not cached. The symbols are
+//  those of the banks the instruction ran in and accessed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -58,6 +59,14 @@ void TraceRowText::Describe (TraceRecord & record)
 
     if (!record.isAvailable)
     {
+        return;
+    }
+
+    if (record.dispatch != TraceInterrupt::None)
+    {
+        record.instruction      = (record.dispatch == TraceInterrupt::Irq) ? "IRQ" : "NMI";
+        record.plainInstruction = record.instruction;
+        record.symbol           = GetName (record.pc, record.pcSpace);
         return;
     }
 

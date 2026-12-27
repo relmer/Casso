@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Debugger/IoEventLog.h"
+#include "Debugger/DeviceEventText.h"
 #include "Debugger/Reply.h"
 #include "Devices/Acia6551.h"
 #include "Devices/Ssi263.h"
@@ -82,6 +83,76 @@ uint16_t IoEventLog::GetVideoModeBits (const std::vector<SoftSwitch> & switches)
     }
 
     return bits;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoEventLog::GetLog
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IoLogKind IoEventLog::GetLog (IoEventKind kind)
+{
+    switch (kind)
+    {
+    case IoEventKind::VideoMode:
+        return IoLogKind::Video;
+
+    case IoEventKind::Speaker:
+    case IoEventKind::ViaWrite:
+    case IoEventKind::AyWrite:
+    case IoEventKind::SpeechWrite:
+        return IoLogKind::Sound;
+
+    case IoEventKind::SerialSettings:
+    case IoEventKind::SerialLines:
+    case IoEventKind::SerialSent:
+    case IoEventKind::SerialReceived:
+    case IoEventKind::SerialOverrun:
+        return IoLogKind::Serial;
+
+    case IoEventKind::SocketState:
+    case IoEventKind::SocketSent:
+    case IoEventKind::SocketReceived:
+    case IoEventKind::NetworkRegister:
+    case IoEventKind::NetworkCommand:
+    case IoEventKind::NetworkDhcp:
+        return IoLogKind::Network;
+
+    case IoEventKind::BlockDrive:
+    case IoEventKind::Floppy35:
+        return IoLogKind::Drive;
+
+    case IoEventKind::ProDosCall:
+    case IoEventKind::ProDosError:
+    case IoEventKind::DosFileCall:
+    case IoEventKind::DosFileError:
+    case IoEventKind::DosSectorCall:
+    case IoEventKind::DosSectorError:
+        return IoLogKind::Dos;
+
+    case IoEventKind::MemorySwitch:
+        return IoLogKind::Memory;
+
+    case IoEventKind::InterruptOn:
+    case IoEventKind::InterruptOff:
+    case IoEventKind::InterruptTaken:
+        return IoLogKind::Interrupt;
+
+    case IoEventKind::PrinterByte:
+    case IoEventKind::MouseMoved:
+    case IoEventKind::MouseInterrupts:
+    case IoEventKind::TapeOut:
+    case IoEventKind::TapeIn:
+    case IoEventKind::ClockRead:
+        return IoLogKind::Device;
+    }
+
+    return IoLogKind::Device;
 }
 
 
@@ -209,7 +280,7 @@ void IoEventLog::FormatEntry (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string IoEventLog::FormatEvent (const IoEvent & entry)
+std::string IoEventLog::FormatEvent (const IoEvent & entry, std::span<const Byte> bytes)
 {
     std::string  text;
 
@@ -268,6 +339,10 @@ std::string IoEventLog::FormatEvent (const IoEvent & entry)
 
     case IoEventKind::SocketReceived:
         text = std::format ("socket {} received {} bytes", entry.chip, entry.length);
+        break;
+
+    default:
+        text = DeviceEventText::Format (entry, bytes);
         break;
     }
 

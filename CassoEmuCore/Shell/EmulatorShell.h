@@ -370,6 +370,11 @@ private:
     bool               HasInspectorEdits       () const;
     bool               QueryInspectorEdits     () const;
 
+    // Disables the disk inspectors' windows for an update install, with any
+    // dialog of theirs that is open, and enables the same ones after it.
+    void               DisableInspectors       ();
+    void               EnableInspectors        ();
+
     //  Open the disk inspector on a drive's disk, in the foreground only
     //  when `activate`; save the windows' state for the next launch; at
     //  launch, reopen a window for each drive that had one open at exit
@@ -435,6 +440,7 @@ private:
     DxuiMessageResult  OnCopyData      (WPARAM sender, LPARAM data) override;
     DxuiMessageResult  OnClose         () override;
     void               OnDestroy       () override;
+    DxuiMessageResult  OnEndSession    (bool ending) override;
     void               OnDpiChanged    (UINT newDpi) override;
 
     // CPU thread entry point and helpers
@@ -527,12 +533,17 @@ public:
     // SaveAtExit has the newest disks to save.
     void                   StopHistoryAtExit        ();
 
+    // The machine's state and disks, once, as Windows signs out or shuts down.
+    void                   SaveAtSessionEnd         ();
+
+
     // Saves the automatic state, unless the switch is a rebuild, and writes
-    // the disks to their files before the machine is replaced. After a
+    // the disks to their files, before the state, so it has the file of a disk
+    // that was only in memory. After a
     // failure the machine runs on, and the first unsaved disk's path is in
     // GetUnsavedAtSwitch.
     HRESULT                SaveBeforeSwitch         (bool isRebuild);
-    HRESULT                SaveDisksBeforeSwitch    (bool isStateSaved);
+    HRESULT                SaveDisksBeforeSwitch    (bool isStateSaved, bool areDisksFlushed = false);
     const std::string    & GetUnsavedAtSwitch       () const { return m_unsavedAtSwitch; }
     std::wstring           FormatUnsavedAtSwitch    ();
 
@@ -558,6 +569,18 @@ public:
     void                   FinishDiskWork           (DWORD timeoutMs);
     void                   ResumeAutoState          (bool isStartup);
     void                   PromptToReplaceAutoState ();
+
+    // Moves the running machine's automatic state, which didn't load, to a
+    // file the next exit doesn't replace. The result is that file, or
+    // GetAutoStatePath when it couldn't be moved.
+    std::filesystem::path  SetAutoStateAside        ();
+
+    // Any thread. Queues the question about a damaged state for the UI
+    // thread. A launch or a command with no one to answer gets a notice.
+    void                   ReportDamagedState       (const std::filesystem::path & path);
+
+    // UI thread. Deletes the file only when the user picks Delete.
+    void                   AskAboutDamagedState     (const std::filesystem::path & path);
     void                   ReconcileCards           (const std::wstring & machineName);
 
     // UI thread. Each slot or port whose running card differs from the one
@@ -587,6 +610,7 @@ public:
 private:
 
     static std::wstring  FormatAutoStateTime (uint64_t savedAtUtc, const std::filesystem::path & path);
+    static SYSTEMTIME    GetLocalFileTime    (const std::filesystem::path & path);
 
 
     // Engages or releases the fast-load override from the floppy and tape
@@ -1127,6 +1151,9 @@ protected:
     // Replaces the test for unsaved edits in a disk inspector.
     std::function<bool ()>                                 m_inspectorEditsFn;
 
+    // Called when the disk inspectors are disabled, and enabled again.
+    std::function<void (bool isEnabled)>                   m_inspectorEnableFn;
+
 private:
 
     // The 3D desk, its fullscreen strip, labels, compass and framing.
@@ -1195,12 +1222,18 @@ private:
     // and exit report a test sets.
     bool                           m_isCommandLineMediaSession  = false;
     std::atomic<bool>              m_isAutoStateReplaceApproved { false };
+
+    // The automatic state didn't load and couldn't be moved aside.
+    std::atomic<bool>              m_isAutoStateUnresumed       { false };
     std::atomic<SavedStateChoice>  m_savedStateChoice           { SavedStateChoice::Ask };
     PendingExitChoice              m_exitChoice;
 
-    // The choice of the debugger client that is closing Casso. While it is
-    // set, no dialog or box about a disk opens.
+    // The choice of the debugger client that is closing Casso, or Copy when
+    // Windows is signing out or shutting down. While it is set, no dialog or
+    // box about a disk opens.
     std::optional<UnsavedDisksChoice>  m_clientClose;
+    bool                               m_isSavedAtSessionEnd    = false;
+    bool                               m_areDisksSavedAtExit    = false;
 
     // CPU thread: the command running came from a debugger client, so what it
     // reports goes to an infobar.
@@ -1232,6 +1265,7 @@ private:
     // The disk inspector windows, one per disk, and the host through which
     // the CPU thread services their requests.
     vector<std::unique_ptr<DiskInspectorEntry>>  m_diskInspectors;
+    vector<HWND>                                 m_disabledInspectors;   // for an update install
     ShellInspectorHost                           m_inspectorHost { m_cpuManager, m_machine };
 
     // The hard disks' and 3.5-inch disks' files. CPU thread only.

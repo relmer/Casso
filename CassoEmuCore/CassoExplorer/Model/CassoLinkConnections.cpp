@@ -151,6 +151,50 @@ bool CassoLinkConnections::IsDiscovered (const std::string & name) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoLinkConnections::GetDiskSettings
+//
+//  An Uthernet or Uthernet II's address is included only when the user set
+//  it, and is left out when it is from an announcement.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+CassoLinkSettings CassoLinkConnections::GetDiskSettings (const std::string & name) const
+{
+    CassoLinkSettings  found;
+
+
+
+    for (const CassoLinkSettings & settings : m_links)
+    {
+        if (settings.name == name)
+        {
+            found = settings;
+        }
+    }
+
+    if (found.transport != LinkTransport::Uthernet && found.transport != LinkTransport::Udp)
+    {
+        return found;
+    }
+
+    if (IsWizardLink (name))
+    {
+        found.address = m_wizard->address;
+    }
+    else if (IsDiscovered (name))
+    {
+        found.address.clear();
+    }
+
+    return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoLinkConnections::SetWizardLink
 //
 //  The connection joins the running set without joining the saved ones, so

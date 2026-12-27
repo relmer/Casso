@@ -213,6 +213,11 @@ std::wstring TraceFindView::GetStatusText (const TraceFindState & state)
         return std::format (L"Match at cycle {}", DebuggerStatusText::FormatCount (state.cycle));
 
     case TraceSearchOutcome::NotFound:
+        if (state.isInRows)
+        {
+            return state.isForward ? L"No more matches up to the newest row" : L"No more matches back to the oldest row";
+        }
+
         return state.isForward ? L"No more matches up to the newest instruction" : L"No more matches back to the start of history";
 
     case TraceSearchOutcome::Canceled:

@@ -25,6 +25,7 @@ static constexpr int  s_kMainBay = 6;
 DriveStatusPublisher::DriveStatusPublisher() :
     m_bays       (std::make_shared<const DriveStatus::BayTable>()),
     m_floppies35 (std::make_shared<const DriveStatus::Floppy35Table>()),
+    m_hardDisks  (std::make_shared<const DriveStatus::HardDiskTable>()),
     m_published  (std::make_shared<const DriveStatus>())
 {
 }
@@ -37,11 +38,11 @@ DriveStatusPublisher::DriveStatusPublisher() :
 //
 //  Publish
 //
-//  Samples the activity every time. A change of a bay or of a 3.5-inch disk
-//  publishes at once; a change of activity alone publishes only when it is
-//  due. In Debug, an unmoved generation rebuilds the bays anyway and asserts
-//  nothing changed, so a bay writer that skips MarkStatusChanged fails the
-//  suite.
+//  Samples the activity every time. A change of a bay, of a 3.5-inch disk or
+//  of a hard disk's image publishes at once; a change of activity alone
+//  publishes only when it is due. In Debug, an unmoved generation rebuilds the
+//  bays anyway and asserts nothing changed, so a bay writer that skips
+//  MarkStatusChanged fails the suite.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -51,6 +52,7 @@ DriveStatusChange DriveStatusPublisher::Publish (
     bool                                       isActivityDue,
     const std::vector<Disk2Controller *>     & controllers,
     const Floppy35Sample                     & floppies35,
+    const HardDiskSample                     & hardDisks,
     const Apple3DiskController               * apple3Disk)
 {
     HRESULT                             hr              = S_OK;
@@ -59,6 +61,8 @@ DriveStatusChange DriveStatusPublisher::Publish (
     bool                                hasController   = controller != nullptr;
     bool                                isBaysMoved     = false;
     bool                                isFloppyMoved   = false;
+    bool                                isHardDiskMoved = false;
+    bool                                isDiskMoved     = false;
     bool                                isActivityMoved = false;
     DriveStatusChange                   change          = DriveStatusChange::None;
     std::shared_ptr<const DriveStatus>  next;
@@ -84,7 +88,10 @@ DriveStatusChange DriveStatusPublisher::Publish (
 
     isBaysMoved     = store.GetStatusGeneration() != m_bayGeneration;
     isFloppyMoved   = floppies35.drives != *m_floppies35;
-    isActivityMoved = activity != m_activity || hasController != m_hasController || floppies35.activity != m_floppy35Activity;
+    isHardDiskMoved = hardDisks.drives != *m_hardDisks;
+    isDiskMoved     = isBaysMoved || isFloppyMoved || isHardDiskMoved;
+    isActivityMoved = activity != m_activity || hasController != m_hasController ||
+                      floppies35.activity != m_floppy35Activity || hardDisks.activity != m_hardDiskActivity;
 
 #if defined(DBG) || defined(DEBUG) || defined(_DEBUG)
     if (!isBaysMoved)
@@ -98,7 +105,7 @@ DriveStatusChange DriveStatusPublisher::Publish (
     }
 #endif
 
-    BAIL_OUT_IF (!isBaysMoved && !isFloppyMoved && !(isActivityMoved && isActivityDue), S_OK);
+    BAIL_OUT_IF (!isDiskMoved && !(isActivityMoved && isActivityDue), S_OK);
 
     if (isBaysMoved)
     {
@@ -115,12 +122,19 @@ DriveStatusChange DriveStatusPublisher::Publish (
         m_floppies35 = std::make_shared<const DriveStatus::Floppy35Table> (floppies35.drives);
     }
 
+    if (isHardDiskMoved)
+    {
+        m_hardDisks = std::make_shared<const DriveStatus::HardDiskTable> (hardDisks.drives);
+    }
+
     m_activity         = activity;
     m_floppy35Activity = floppies35.activity;
+    m_hardDiskActivity = hardDisks.activity;
     m_hasController    = hasController;
-    change             = (isBaysMoved || isFloppyMoved) ? DriveStatusChange::Bays : DriveStatusChange::Activity;
+    change             = isDiskMoved ? DriveStatusChange::Bays : DriveStatusChange::Activity;
 
-    next = std::make_shared<const DriveStatus> (++m_sequence, m_bayGeneration, m_bays, m_hasController, m_activity, m_floppies35, m_floppy35Activity);
+    next = std::make_shared<const DriveStatus> (++m_sequence, m_bayGeneration, m_bays, m_hasController, m_activity,
+                                                m_floppies35, m_floppy35Activity, m_hardDisks, m_hardDiskActivity);
 
     {
         std::lock_guard<std::mutex>  lock (m_mutex);

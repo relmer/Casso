@@ -12,6 +12,8 @@
 class MemoryBus;
 
 struct DeviceConfig;
+struct DiagnosticsGroup;
+struct DiagnosticsIoRegister;
 
 
 
@@ -101,6 +103,11 @@ public:
     int     GetSlot                () const override { return m_slot; }
 
     SlotRomPage  &  GetSlotPage () { return m_slotPage; }
+
+    // The size, the address and the byte there, for the debugger's panel, and
+    // the four registers for its tips.
+    void  AddDiagnostics          (DiagnosticsGroup & group) const;
+    void  AddRegisterDescriptions (std::vector<DiagnosticsIoRegister> & registers, const std::string & owner) const;
 
     // IMachineState: the memory, the address, and whether the registers and
     // the expansion ROM are selected. A state saved with another memory size

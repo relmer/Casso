@@ -8,6 +8,7 @@
 #include "Devices/BlockDevice/AppleScsiCard.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
+#include "Devices/BlockDevice/HardDiskStatus.h"
 #include "Devices/BlockDevice/ProFileCard.h"
 #include "Devices/BlockDevice/SiderCard.h"
 #include "Devices/BlockDevice/ScsiHardDisk.h"
@@ -37,6 +38,7 @@
 #include "Machines/Apple2/Common/ThirteenSectorCodec.h"
 #include "Seams/Win32DiskFileIo.h"
 #include "Shell/DiskManager.h"
+#include "Shell/Layout/DriveLamp.h"
 #include "Shell/MachineParts.h"
 #include "Shell/SavedImageLoader.h"
 #include "Shell/StorageCardWiring.h"
@@ -103,6 +105,25 @@ void MachineStorage::SetBlockMediaFileIo (IDiskFileIo * fileIo, WriteProtectProb
 {
     m_blockFileIo = fileIo;
     m_blockProbe  = std::move (probe);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::SetCopyFolder
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::SetCopyFolder (const std::string & folder)
+{
+    m_copyFolder = folder;
+
+    m_diskStore.SetCopyFolder (folder);
+
+    VisitImageDrives ([this] (ISavedImageDrive & drive, bool, int, int) { drive.SetCopyFolder (m_copyFolder); });
 }
 
 
@@ -284,6 +305,76 @@ void MachineStorage::SampleFloppies35 (Floppy35Sample & outSample) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineStorage::SampleHardDisks
+//
+//  A copy of every hard disk for the drive status, which has no reference to
+//  the drive. The Sider's capacity is read each time, because the guest sets
+//  the geometry. The image's blocks aren't read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::SampleHardDisks (HardDiskSample & outSample) const
+{
+    uint64_t  now    = (m_parts.cpu != nullptr) ? *m_parts.cpu->GetBusCyclePtr() : 0;
+    uint64_t  window = m_config.clockSpeed / DriveLamp::kWindowsPerSecond;
+
+
+
+    auto  add = [&outSample, now, window] (int slot, int drive, const BlockDeviceMedia & media, uint32_t capacityBlocks, uint64_t lastActivityCycle)
+    {
+        outSample.drives.push_back (
+        {
+            .slot             = slot,
+            .drive            = drive,
+            .hasImage         = media.IsAttached(),
+            .path             = media.GetPath(),
+            .isWriteProtected = media.IsWriteProtected(),
+            .imageBlocks      = media.IsAttached() ? media.GetBlockCount() : 0,
+            .capacityBlocks   = capacityBlocks,
+        });
+
+        outSample.activity.push_back ({ .isBusy = DriveLamp::IsLit (lastActivityCycle, now, window) });
+    };
+
+    ASSERT_THREAD_OWNERSHIP (m_diskStore.GetThreadOwnership());
+
+    outSample.drives.clear();
+    outSample.activity.clear();
+
+    for (AppleScsiCard * card : m_parts.refs.scsiCards)
+    {
+        for (int id = 0; id < AppleScsiCard::kTargets; id++)
+        {
+            const ScsiHardDisk  & target = card->GetTarget (id);
+
+            add (card->GetSlot(), id, target.GetMedia(), 0, target.GetLastActivityCycle());
+        }
+    }
+
+    for (ProFileCard * card : m_parts.refs.proFileCards)
+    {
+        const ProFileDrive  & drive = card->GetDrive();
+
+        add (drive.GetSlot(), 0, drive.GetMedia(), drive.GetCapacity(), drive.GetLastActivityCycle());
+    }
+
+    for (SiderCard * card : m_parts.refs.siderCards)
+    {
+        for (size_t port = 0; port < SiderCard::kPortCount && card->HasDrive (port); port++)
+        {
+            const XebecS1410  & drive = card->GetDrive (port);
+
+            add (card->GetSlot(), (int) port, drive.GetMedia(), drive.GetSectorCount() / 2, drive.GetLastActivityCycle());
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineStorage::InsertFloppy
 //
 //  History takes a boundary keyframe after a 3.5-inch insert, as the disk
@@ -387,7 +478,11 @@ void MachineStorage::InsertStartupFloppies()
 {
     NoteAllImagesChanged();
 
-    VisitImageDrives ([this] (ISavedImageDrive & drive, bool, int, int) { drive.SetFlushHold (m_diskStore.GetFlushHold()); });
+    VisitImageDrives ([this] (ISavedImageDrive & drive, bool, int, int)
+    {
+        drive.SetFlushHold  (m_diskStore.GetFlushHold());
+        drive.SetCopyFolder (m_copyFolder);
+    });
 
     VisitFloppies35 ([this] (Sony35Drive & drive, int slot, int index)
     {
@@ -1639,9 +1734,10 @@ bool MachineStorage::LeaveNewerFiles (HistoryEnd end)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineStorage::ReportLostWrite (int slot, int drive, const std::string & path)
+void MachineStorage::ReportLostWrite (int slot, int drive, const std::string & path, const std::vector<Byte> & bytes, bool isWoz)
 {
     RestoredImage  image;
+    UnsavedImage   disk  = { false, slot, drive, path, true };
 
 
 
@@ -1651,7 +1747,84 @@ void MachineStorage::ReportLostWrite (int slot, int drive, const std::string & p
     image.path       = path;
     image.file       = RestoredImageFile::DiscardedWithHistory;
 
+    disk.fileBytes   = bytes;
+    disk.isDiskIi    = true;
+    disk.isWoz       = isWoz;
+    image.lostId     = AddLostDisk (disk);
+
     ReportImage (image);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::AddLostDisk
+//
+//  0 for a disk whose contents couldn't be read, which can't be saved.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t MachineStorage::AddLostDisk (const UnsavedImage & disk)
+{
+    bool      hasContents = !disk.fileBytes.empty() || (disk.image != nullptr && disk.image->image != nullptr);
+    uint64_t  id          = 0;
+
+
+
+    if (hasContents)
+    {
+        id = ++m_lastLostId;
+        m_lostDisks.emplace (id, disk);
+    }
+
+    return id;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::SaveLostDisk
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineStorage::SaveLostDisk (uint64_t id, const std::string & chosen, std::string & outNewPath, std::wstring & outError)
+{
+    HRESULT                   hr      = S_OK;
+    auto                      found   = m_lostDisks.find (id);
+    bool                      isFound = found != m_lostDisks.end();
+    DiskFlusher::UnsavedDisk  floppy;
+
+
+
+    CBREx (isFound, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
+
+    if (found->second.isDiskIi)
+    {
+        floppy.path  = found->second.path;
+        floppy.slot  = found->second.slot;
+        floppy.drive = found->second.drive;
+        floppy.bytes = found->second.fileBytes;
+        floppy.isWoz = found->second.isWoz;
+
+        hr = m_diskStore.GetFlusher().SaveLostDisk (floppy, chosen, outNewPath);
+    }
+    else
+    {
+        hr = SaveDiskFromLive (found->second, chosen, outNewPath, outError);
+    }
+
+    CHR (hr);
+
+    m_lostDisks.erase (found);
+
+Error:
+    return hr;
 }
 
 
@@ -1714,11 +1887,12 @@ bool MachineStorage::IsChangedOutside (bool isHardDisk, const std::string & path
 //  MachineStorage::SaveDiskFromLive
 //
 //  The disk is put in a drive of its kind that no machine has, as a load of a
-//  state file does, and is saved from there.
+//  state file does, and is saved from there: to `chosen`, or to a new file
+//  beside its file when that is empty.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT MachineStorage::SaveDiskFromLive (const UnsavedImage & disk, std::string & outNewPath)
+HRESULT MachineStorage::SaveDiskFromLive (const UnsavedImage & disk, const std::string & chosen, std::string & outNewPath, std::wstring & outError)
 {
     HRESULT             hr       = S_OK;
     bool                hasImage = disk.image != nullptr && disk.image->image != nullptr;
@@ -1732,6 +1906,8 @@ HRESULT MachineStorage::SaveDiskFromLive (const UnsavedImage & disk, std::string
 
     CBREx (hasImage, STG_E_CANTSAVE);
 
+    drive.SetCopyFolder (m_copyFolder);
+
     hr = disk.image->image->Unpack (content);
     CHR (hr);
 
@@ -1741,8 +1917,18 @@ HRESULT MachineStorage::SaveDiskFromLive (const UnsavedImage & disk, std::string
     hr = disk.isHardDisk ? media.LoadState (reader) : floppy.LoadState (reader);
     CHR (hr);
 
-    hr = drive.SaveBesideFile (GetBlockMediaFileIo(), outNewPath);
-    CHR (hr);
+    if (chosen.empty())
+    {
+        hr = drive.SaveBesideFile (GetBlockMediaFileIo(), outNewPath);
+        CHR (hr);
+    }
+    else
+    {
+        hr = drive.SaveToFile (GetBlockMediaFileIo(), chosen, outError);
+        CHR (hr);
+
+        outNewPath = chosen;
+    }
 
 Error:
     return hr;
@@ -1771,13 +1957,20 @@ void MachineStorage::SaveOrReportLostWrites (HistoryEnd end)
 
     for (const DiskFlusher::UnsavedDisk & disk : m_diskStore.GetFlusher().TakeUnsavedAtLeave())
     {
-        unsaved.push_back ({ false, disk.slot, disk.drive, disk.path, true });
+        UnsavedImage  floppy = { false, disk.slot, disk.drive, disk.path, true };
+
+        floppy.fileBytes = disk.bytes;
+        floppy.isDiskIi  = true;
+        floppy.isWoz     = disk.isWoz;
+
+        unsaved.push_back (std::move (floppy));
     }
 
     for (const UnsavedImage & disk : unsaved)
     {
         RestoredImage  image;
-        HRESULT        hr    = SaveDiskFromLive (disk, image.newPath);
+        std::wstring   error;
+        HRESULT        hr    = SaveDiskFromLive (disk, std::string(), image.newPath, error);
 
 
 
@@ -1788,6 +1981,7 @@ void MachineStorage::SaveOrReportLostWrites (HistoryEnd end)
         image.file       = SUCCEEDED (hr)                 ? RestoredImageFile::SavedFromHistory
                          : (end == HistoryEnd::Discarded) ? RestoredImageFile::DiscardedWithHistory
                                                           : RestoredImageFile::LostInHistory;
+        image.lostId     = SUCCEEDED (hr) ? 0 : AddLostDisk (disk);
 
         ReportImage (image);
     }

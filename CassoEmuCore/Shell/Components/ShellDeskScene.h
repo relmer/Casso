@@ -120,9 +120,9 @@ public:
     // Whether the auto-hide strip is on the screen, at any point of its slide.
     bool  IsStripShowing    () const { return m_stripRectPx.bottom > m_stripRectPx.top; }
 
-    // Whether a drive was active within `windowCycles` of `now`: a hard disk
-    // after a command, a 3.5-inch drive while its motor runs.
-    bool  IsDriveBusy (const DeskDrive & drive, uint64_t now, uint64_t windowCycles) const;
+    // Whether a drive's lamp is lit: a hard disk's after a command (DriveLamp),
+    // a 3.5-inch drive's while its motor runs.
+    bool  IsDriveBusy (const DeskDrive & drive) const;
 
     // Whether a 3.5-inch drive has a disk in. A hard disk has no removable
     // disk, so it returns false.
@@ -140,11 +140,13 @@ public:
     void         BrowseDeskDrive    (const DeskDrive & drive);
 
     // The image in a 3.5-inch drive or a hard disk, or an empty string; the
-    // size in blocks of the disk or image, 0 for none; and a ProFile's fixed
-    // capacity, 0 for any other drive.
+    // size in blocks of the disk or image, 0 for none; and the capacity of a
+    // ProFile or Sider drive, 0 for any other drive. Each is from the window
+    // frame's drive status.
     std::string  GetDriveImagePath      (const DeskDrive & drive) const;
     uint32_t     GetDriveDiskBlocks     (const DeskDrive & drive) const;
     uint32_t     GetDriveCapacityBlocks (const DeskDrive & drive) const;
+    std::wstring GetDriveModelLabel     (const DeskDrive & drive) const;
     bool         IsDriveWriteProtected  (const DeskDrive & drive) const;
 
     // Whether the Disk II drives are in a stack on the desk, where a drive

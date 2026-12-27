@@ -113,6 +113,7 @@ public:
     void     EjectFloppy35           (int slot, int drive) override;
     HRESULT  AttachHardDisk          (int slot, int drive, const std::string & path) override;
     HRESULT  SaveImageAs             (bool isHardDisk, int slot, int drive, uint64_t imageId, const std::string & path) override;
+    HRESULT  SaveLostDisk            (uint64_t id, const std::string & path) override;
 
     // A hard disk's image back on its file after the machine went on from
     // before an image change: saved with the machine, or an infobar that
@@ -154,6 +155,12 @@ public:
 
     void     ReportUnsavedAtExit     (const std::vector<MachineStorage::UnsavedImage> & unsaved);
     HRESULT  SaveUnsavedImagesAtExit (const std::vector<MachineStorage::UnsavedImage> & unsaved);
+
+    // At exit, the disks whose later changes are in no file. Each is saved to
+    // a new file in the same folder, or, when that fails, to one the user
+    // picks. For a debugger client there is no dialog.
+    void     SaveLostDisksAtExit     (bool isAskAllowed);
+
     void     AskAboutSavedChange     (const struct RestoredImage & image);
     HRESULT  ResolveSavedChange      (bool isHardDisk, int slot, int drive, int action, uint64_t imageId, const std::string & path) override;
 
@@ -169,6 +176,9 @@ public:
         bool         isDiskIi    = false;
         bool         isCut       = true;
         uint64_t     imageId     = 0;
+        uint64_t     lostId      = 0;
+        bool         isWoz       = false;
+        bool         isFloppy525 = false;
     };
 
     // IDriveCommandSink
@@ -437,6 +447,10 @@ private:
     // Reports a disk that is in memory, whose file is the one at `path`.
     void  ReportImageInMemory (bool isHardDisk, int slot, int drive, const std::string & path, bool isFileNewer = false, bool isCut = true);
 
+    // The infobar that offers to save a disk's later changes, which are in no
+    // file.
+    void  ReportLostDisk      (uint64_t id);
+
     // Closes the infobar about a disk that was saved or is out of its drive.
     void  ReportImageSaved    (bool isHardDisk, int slot, int drive);
 
@@ -471,6 +485,12 @@ private:
         Floppy35,
         HardDisk,
     };
+
+    static LostDiskKind  GetLostDiskKind     (const LostImageQueue::Image & lost);
+
+    // The file name the save dialog opens on for a disk that is saved as WOZ,
+    // and empty for one in its file's format.
+    static std::string   GetLostDiskSavePath (const std::string & imagePath, bool isWoz);
 
     // Asks where to save the contents of a disk whose file has gone.
     //

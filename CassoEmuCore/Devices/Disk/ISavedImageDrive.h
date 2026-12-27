@@ -112,6 +112,10 @@ public:
     //  changes are pending until a flush after it.
     virtual void     SetFlushHold  (std::shared_ptr<const bool> isHeld) = 0;
 
+    //  Where SaveBesideFile saves a disk when the folder its file is in can't be
+    //  written. An empty folder turns this off.
+    virtual void     SetCopyFolder (const std::string & folder) = 0;
+
     //  Writes pending changes to the disk's file.
     virtual HRESULT  Flush         () = 0;
 
@@ -160,8 +164,8 @@ public:
     //  another reason stays there.
     virtual HRESULT  LeaveNewerFile    (IDiskFileIo & fileIo, const WriteProtectInfo & hostProtect, bool & outIsMoved) = 0;
 
-    //  A disk in memory saved to a new file beside its file, which its writes
-    //  go to from then on.
+    //  A disk in memory saved to a new file beside its file, or else in the
+    //  folder SetCopyFolder set, which its writes go to from then on.
     virtual HRESULT  SaveBesideFile    (IDiskFileIo & fileIo, std::string & outNewPath) = 0;
 
     //  The same, to the new file at `path`.

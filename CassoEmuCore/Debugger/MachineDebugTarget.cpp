@@ -1496,7 +1496,8 @@ DebugMachineInfo MachineDebugTarget::GetMachineInfo() const
         provider->AddIoRegisters (info.ioRegisters);
     }
 
-    info.machineId = m_host.GetConfig().machineId;
+    info.machineId   = m_host.GetConfig().machineId;
+    info.displayName = m_host.GetConfig().name;
 
     for (const SlotConfig & slot : m_host.GetConfig().slots)
     {

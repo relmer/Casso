@@ -1343,6 +1343,7 @@ void HeatMapPane::Apply (const DebuggerViewSnapshot & snapshot)
         m_appliedSerial = state.serial;
 
         m_view->SetOpcodes       (state.opcodes);
+        m_view->SetInstructions  (state.instructions);
         m_view->SetValues        (state.values);
         m_view->SetRegions       (state.regions);
         m_view->SetChannelLevels (state.unwritten, state.changed, state.edited);

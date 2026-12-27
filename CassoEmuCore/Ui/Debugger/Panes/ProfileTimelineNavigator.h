@@ -71,6 +71,11 @@ public:
 
     ProfileZoom::Target  TakeSnapshotProfile (const std::optional<ProfileData> & byOpcode, const std::optional<ProfileData> & byAddress);
     void                 Reset               ();
+
+    //  A walkthrough's sample in place of the profile, which the zoom doesn't
+    //  route; and no profile, until the next one from the machine.
+    void                 ShowSample          (const std::optional<ProfileData> & byOpcode, const std::optional<ProfileData> & byAddress);
+    void                 Clear               ();
     void                 OnFlameZoom         (size_t node);
     bool                 Tick                (int64_t nowMs);
     bool                 GoBack              ();

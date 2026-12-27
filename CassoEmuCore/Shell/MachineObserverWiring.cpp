@@ -7,7 +7,13 @@
 #include "Machines/Apple2/Apple2e/Apple2eSoftSwitchBank.h"
 #include "Machines/Apple2/Common/AppleGamePort.h"
 #include "Machines/Apple2/Common/AppleKeyboard.h"
+#include "Machines/Apple2/Common/AppleMouse.h"
+#include "Machines/Apple2/Common/CassettePort.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
+#include "Machines/Apple2/Common/MockingboardCard.h"
+#include "Machines/Apple2/Common/NoSlotClock.h"
+#include "Machines/Apple2/Common/PrinterCard.h"
+#include "Machines/Apple2/Common/ThunderClockCard.h"
 #include "Machines/Apple2/Common/UthernetCard.h"
 #include "Machines/Apple3/Apple3AnalogInputs.h"
 #include "Shell/MachineParts.h"
@@ -21,9 +27,7 @@
 //  MachineObserverWiring::AttachObservers
 //
 //  The //e soft-switch bank reports the switches the keyboard doesn't have
-//  (80COL, 80STORE, ALTCHARSET); a ][ or ][+ doesn't have the bank. The
-//  block devices and 3.5-inch drives have one sink each, whichever slot
-//  attached it last.
+//  (80COL, 80STORE, ALTCHARSET); a ][ or ][+ doesn't have the bank.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -72,12 +76,12 @@ void MachineObserverWiring::AttachObservers (const MachineObservers & observers,
 
     for (IBlockDeviceEventSource * source : refs.blockDeviceSources)
     {
-        source->SetBlockDeviceEventSink (observers.blockDevice);
+        source->SetBlockDeviceEventSink (observers.blockDevice, slot);
     }
 
     for (IFloppy35EventSource * source : refs.floppy35Sources)
     {
-        source->SetFloppy35EventSink (observers.floppy35);
+        source->SetFloppy35EventSink (observers.floppy35, slot);
     }
 }
 
@@ -89,8 +93,9 @@ void MachineObserverWiring::AttachObservers (const MachineObservers & observers,
 //
 //  MachineObserverWiring::AttachCommEventSink
 //
-//  Each serial chip, numbered as the input journal numbers it, and the
-//  network card.
+//  Each serial chip, numbered as the input journal numbers it, the network
+//  card, the interrupt controller, the printer cards, the mouse, the clocks
+//  and the cassette port.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -106,5 +111,90 @@ void MachineObserverWiring::AttachCommEventSink (ICommEventSink * sink)
     if (m_parts.refs.uthernet != nullptr)
     {
         m_parts.refs.uthernet->SetCommEventSink (sink);
+    }
+
+    for (PrinterCard * card : m_parts.refs.printerCards)
+    {
+        card->SetCommEventSink (sink);
+    }
+
+    for (ThunderClockCard * card : m_parts.refs.thunderClocks)
+    {
+        card->SetCommEventSink (sink);
+    }
+
+    if (m_parts.refs.noSlotClock != nullptr)
+    {
+        m_parts.refs.noSlotClock->SetCommEventSink (sink);
+    }
+
+    if (m_parts.refs.cassettePort != nullptr)
+    {
+        m_parts.refs.cassettePort->SetCommEventSink (sink);
+    }
+
+    if (m_parts.mouse != nullptr)
+    {
+        m_parts.mouse->SetCommEventSink (sink);
+    }
+
+    DescribeInterruptSources();
+    m_parts.interruptController.SetCommEventSink (sink);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineObserverWiring::DescribeInterruptSources
+//
+//  What each interrupt source is, for the interrupt log. A machine's sources are
+//  registered as it is built, before this.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineObserverWiring::DescribeInterruptSources()
+{
+    constexpr int          kChips     = 2;
+    MachineRefs          & refs       = m_parts.refs;
+    InterruptController  & controller = m_parts.interruptController;
+    Byte                   port       = 0;
+    int                    chip       = 0;
+
+
+
+    for (Acia6551 * acia : refs.serialChips)
+    {
+        port = acia->GetCommPort();
+
+        if ((port & Acia6551::kCommPortBuiltIn) != 0)
+        {
+            controller.DescribeSource (acia->GetIrqSource(), IrqDevice::Serial, 0, (Byte) (port & ~Acia6551::kCommPortBuiltIn));
+        }
+        else
+        {
+            controller.DescribeSource (acia->GetIrqSource(), IrqDevice::Serial, port, 0);
+        }
+    }
+
+    for (MockingboardCard * card : refs.mockingboards)
+    {
+        for (chip = 0; chip < kChips; chip++)
+        {
+            controller.DescribeSource (card->GetVia (chip).GetIrqSource(), IrqDevice::Mockingboard, (Byte) card->GetSlot(), (Byte) (chip + 1));
+        }
+    }
+
+    if (m_parts.mouse != nullptr)
+    {
+        controller.DescribeSource (m_parts.mouse->GetMovementSource(), IrqDevice::MouseMovement, 0, 0);
+        controller.DescribeSource (m_parts.mouse->GetVblSource(),      IrqDevice::MouseVbl,      0, 0);
+    }
+
+    if (refs.uthernet != nullptr)
+    {
+        controller.DescribeSource (refs.uthernet->GetIrqSource(), IrqDevice::Network, (Byte) refs.uthernet->GetSlot(), 0);
     }
 }
