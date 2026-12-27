@@ -211,8 +211,16 @@ std::vector<DriveTestMenuEntry> DriveTestTreeActions::GetMenu (
         case DriveTestNodeKind::Disk:
             if (FindDisk (catalog, selection.diskId) != nullptr)
             {
-                AddEntry (entries, DriveTestTreeAction::Rename, L"&Rename", L"F2", true);
+                AddEntry (entries, DriveTestTreeAction::Rename, L"&Rename", L"F2", CanRename (catalog, selection));
                 AddEntry (entries, DriveTestTreeAction::Delete, L"&Delete", L"Del", canDelete);
+            }
+
+            break;
+
+        case DriveTestNodeKind::DiskSide:
+            if (FindDisk (catalog, selection.diskId) != nullptr)
+            {
+                AddEntry (entries, DriveTestTreeAction::Rename, L"&Rename", L"F2", true);
             }
 
             break;
@@ -232,7 +240,9 @@ std::vector<DriveTestMenuEntry> DriveTestTreeActions::GetMenu (
 //
 //  DriveTestTreeActions::CanRename
 //
-//  A computer, a disk, or a drive in the catalog, built in or not.
+//  A computer, a side of a disk, or a drive in the catalog, built in or not. A
+//  whole disk is renamed when its sides have one label; two labels are changed
+//  on the sides' rows.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -251,6 +261,10 @@ bool DriveTestTreeActions::CanRename (const DiagnosticCatalogData & catalog, con
         canRename = FindDrive (catalog, selection.driveId) != nullptr;
     }
     else if (selection.kind == DriveTestNodeKind::Disk)
+    {
+        canRename = FindDisk (catalog, selection.diskId) != nullptr && !DiskTreeNodes::HasTwoLabels (catalog, selection.diskId);
+    }
+    else if (selection.kind == DriveTestNodeKind::DiskSide)
     {
         canRename = FindDisk (catalog, selection.diskId) != nullptr;
     }
@@ -367,7 +381,7 @@ std::wstring DriveTestTreeActions::GetLabel (const DiagnosticCatalogData & catal
         drive = FindDrive (catalog, selection.driveId);
         label = (drive != nullptr) ? TextEncoding::Utf8ToWide (drive->label) : std::wstring();
     }
-    else if (selection.kind == DriveTestNodeKind::Disk)
+    else if (selection.kind == DriveTestNodeKind::Disk || selection.kind == DriveTestNodeKind::DiskSide)
     {
         disk  = FindDisk (catalog, selection.diskId);
         label = (disk != nullptr) ? TextEncoding::Utf8ToWide (disk->label) : std::wstring();
@@ -641,10 +655,20 @@ HRESULT DriveTestTreeActions::Rename (
     }
     else if (selection.kind == DriveTestNodeKind::Disk)
     {
+        for (const TestDisk * side : DiskTreeNodes::ListSides (store.GetCatalog(), selection.diskId))
+        {
+            hr = store.RenameDisk (side->id, normalized);
+            CHR (hr);
+        }
+
+        outSelectId = DiskTreeNodes::MakeDiskId (selection.diskId);
+    }
+    else if (selection.kind == DriveTestNodeKind::DiskSide)
+    {
         hr = store.RenameDisk (selection.diskId, normalized);
         CHR (hr);
 
-        outSelectId = DiskTreeNodes::MakeDiskId (selection.diskId);
+        outSelectId = DiskTreeNodes::MakeSideId (selection.diskId);
     }
     else
     {
@@ -996,7 +1020,7 @@ std::wstring DriveTestTreeActions::GetDeleteText (const DiagnosticCatalogData & 
     else if (selection.kind == DriveTestNodeKind::Disk && disk != nullptr)
     {
         runCount = CountRuns (catalog, runs, disk->id);
-        text     = L"Delete the disk " + QuoteOnOneLine (disk->label) + L"?";
+        text     = L"Delete the disk " + QuoteOnOneLine (TextEncoding::WideToUtf8 (DiskTreeNodes::GetDiskText (catalog, disk->id))) + L"?";
 
         if (runCount > 0)
         {

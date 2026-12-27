@@ -47,6 +47,16 @@ public:
     //  "Side A".
     static std::wstring  GetSideText (DiskSide side);
 
+    //  "Side A", or the side's label first when the sides have two labels:
+    //  "Boot disk (side A)".
+    static std::wstring  GetSideText (const DiagnosticCatalogData & catalog, const TestDisk & disk);
+
+    //  The label of a whole disk, or both of its sides' when they aren't the
+    //  same: "Boot disk / Games".
+    static std::wstring  GetDiskText (const DiagnosticCatalogData & catalog, const std::string & diskId);
+
+    static bool  HasTwoLabels (const DiagnosticCatalogData & catalog, const std::string & diskId);
+
     //  The drives on the page of a disk's row: every drive for a disk
     //  or a side, one computer's, or one drive.
     static std::set<std::string>  ListDrives (const DiagnosticCatalogData & catalog, const DriveTestSelection & selection);

@@ -565,7 +565,6 @@ public:
         Assert::AreEqual<size_t> (2, entries.size());
         Assert::IsTrue (entries[0].action == DriveTestTreeAction::Rename);
         Assert::IsTrue (entries[1].action == DriveTestTreeAction::Delete && entries[1].isEnabled);
-        Assert::IsTrue (DriveTestTreeActions::GetMenu (world.store.GetCatalog(), Select (DriveTestNodeKind::DiskSide, kA), {}).empty());
 
         AssertSucceeded (DriveTestTreeActions::Rename (world.store, disk, L" Old boot disk ", selectId));
         Assert::AreEqual (std::string ("Old boot disk"), world.store.FindDisk (kB)->label);
@@ -576,5 +575,43 @@ public:
         Assert::IsTrue (world.store.GetCatalog().disks.empty());
         world.Reload();
         Assert::IsNotNull (DiskAssignment::FindRun (world.runs, run), L"the run is saved under its drive");
+    }
+
+
+    TEST_METHOD (Rename_OfASide_ChangesOnlyThatSide)
+    {
+        World                            world;
+        std::vector<DxuiTreeNode>        roots;
+        std::wstring                     selectId;
+        DiskPageModel                    model;
+        DriveTestSelection               disk    = Select (DriveTestNodeKind::Disk,     kA);
+        DriveTestSelection               side    = Select (DriveTestNodeKind::DiskSide, kB);
+        std::vector<DriveTestMenuEntry>  entries = DriveTestTreeActions::GetMenu (world.store.GetCatalog(), side, {});
+
+
+
+        Assert::AreEqual<size_t> (1, entries.size());
+        Assert::IsTrue (entries[0].action == DriveTestTreeAction::Rename && entries[0].isEnabled);
+        Assert::AreEqual (std::wstring (L"Boot disk"), DriveTestTreeActions::GetLabel (world.store.GetCatalog(), side));
+
+        AssertSucceeded (DriveTestTreeActions::Rename (world.store, side, L"Games", selectId));
+        world.Read (world.d1, kA, "10:00");
+        world.Read (world.d1, kB, "11:00");
+
+        Assert::AreEqual (DiskTreeNodes::MakeSideId (kB), selectId);
+        Assert::AreEqual (std::string ("Boot disk"), world.store.FindDisk (kA)->label);
+        Assert::AreEqual (std::string ("Games"),     world.store.FindDisk (kB)->label);
+
+        DiskTreeNodes::Append (world.store.GetCatalog(), world.runs, roots);
+        Assert::AreEqual (std::wstring (L"Boot disk / Games"),  roots[0].children[0].label);
+        Assert::AreEqual (std::wstring (L"Boot disk (side A)"), roots[0].children[0].children[0].label);
+        Assert::AreEqual (std::wstring (L"Games (side B)"),     roots[0].children[0].children[1].label);
+
+        model.Set (world.store.GetCatalog(), world.runs, side);
+        Assert::AreEqual (std::wstring (L"Games"), model.GetHeader().title);
+        Assert::IsTrue (model.GetOtherSideText().starts_with (L"Boot disk (side A): Good."), model.GetOtherSideText().c_str());
+
+        Assert::IsFalse (DriveTestTreeActions::CanRename (world.store.GetCatalog(), disk), L"a disk with two labels has no single one to change");
+        Assert::IsFalse (DriveTestTreeActions::GetMenu (world.store.GetCatalog(), disk, {})[0].isEnabled);
     }
 };

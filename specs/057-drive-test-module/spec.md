@@ -1009,8 +1009,9 @@ under the same disk.
   tree MUST start with only the computers, their drives, and the list of disks in
   view. A disk that is opened MUST be open down to its drives. Each run MUST
   also be listed under its drive. A run is saved once.
-- **FR-068**: A disk in the catalog MUST have a name and up to two sides. Each side
-  MUST have an ID. A disk chosen by name has nothing on it to recognize, so its
+- **FR-068**: A disk in the catalog MUST have up to two sides. Each side MUST have
+  a label, since each side of a floppy has one, and an ID. A disk's row MUST have
+  both labels when they aren't the same. A disk chosen by name has nothing on it to recognize, so its
   ID is made when it is added to the list, and a format writes it on the disk.
 - **FR-069**: When a read test ends on a disk with no ID, the results page MUST
   have a Disk line and a way to choose the disk: a new name, a disk in the
@@ -1034,7 +1035,8 @@ under the same disk.
   disk's side. An ID already on the disk MUST be added to the side when the user
   chooses the disk for one of its runs. The prompt of FR-050d MUST include a
   disk with a name and no ID.
-- **FR-073**: The user MUST be able to rename a disk and to delete one. Deleting
+- **FR-073**: The user MUST be able to rename each side of a disk, and to delete a
+  disk. Deleting
   a disk MUST NOT delete its runs.
 - **FR-074**: The health report's comparisons by disk ID (FR-050, FR-050c) and
   its line about a later format MUST treat the runs of one side of a disk as

@@ -51,8 +51,8 @@ public:
 
     HRESULT      AddDisk        (const std::string & id, const std::string & label, bool isReference);
 
-    //  A disk with no ID on it yet, and the entry for a disk's other side. id
-    //  is a new one.
+    //  A disk with no ID on it yet, and the entry for a disk's other side, which
+    //  has the first side's label until it is renamed. id is a new one.
     HRESULT      AddDiskByName  (const std::string & id, const std::string & label, DiskSide side);
     HRESULT      AddOtherSide   (const std::string & diskId, const std::string & id);
 
@@ -63,7 +63,7 @@ public:
     //  runs that have it are runs of `intoId`.
     HRESULT      MergeDisk      (const std::string & fromId, const std::string & intoId);
 
-    //  Renaming and deleting a disk are for both of its sides.
+    //  Each side has a label. Deleting a disk is for both of its sides.
     HRESULT      RenameDisk     (const std::string & id, const std::string & label);
     HRESULT      DeleteDisk     (const std::string & id);
 

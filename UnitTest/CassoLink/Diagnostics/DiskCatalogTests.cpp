@@ -74,7 +74,7 @@ public:
     }
 
 
-    TEST_METHOD (TwoSides_HaveOneLabel_AndAreSaved)
+    TEST_METHOD (TwoSides_EachHaveALabel_AndAreSaved)
     {
         InMemoryFileSystem  fs;
         DiagnosticStore     store  (fs, kRoot);
@@ -87,19 +87,20 @@ public:
         AssertSucceeded (store.AddOtherSide  (kA, kB));
         hrThird = store.AddOtherSide (kA, kC);
         Assert::IsTrue (FAILED (hrThird), L"a disk has two sides");
-        AssertSucceeded (store.RenameDisk (kB, "Old boot disk"));
+        Assert::AreEqual (std::string ("Boot disk"), store.FindDisk (kB)->label, L"the first side's until it is renamed");
+        AssertSucceeded (store.RenameDisk (kB, "Games"));
         AssertSucceeded (store.Save());
         AssertSucceeded (loaded.Load());
 
-        Assert::AreEqual (std::string ("Old boot disk"), loaded.FindDisk (kA)->label);
-        Assert::AreEqual (std::string ("Old boot disk"), loaded.FindDisk (kB)->label);
+        Assert::AreEqual (std::string ("Boot disk"), loaded.FindDisk (kA)->label);
+        Assert::AreEqual (std::string ("Games"),     loaded.FindDisk (kB)->label);
         Assert::IsTrue (loaded.FindDisk (kA)->side == DiskSide::B);
         Assert::IsTrue (loaded.FindDisk (kB)->side == DiskSide::A);
         Assert::IsTrue (loaded.FindDisk (kA)->isByName);
         Assert::AreEqual (std::string (kB), loaded.FindDisk (kA)->otherSideId);
         Assert::IsTrue  (loaded.FindDisk (kB)->IsFirstSide());
         Assert::IsFalse (loaded.FindDisk (kA)->IsFirstSide());
-        Assert::AreEqual (std::string ("Old boot disk, side B"), DiskDiagnosisText::GetDiskLabel (*loaded.FindDisk (kA)));
+        Assert::AreEqual (std::string ("Boot disk, side B"), DiskDiagnosisText::GetDiskLabel (*loaded.FindDisk (kA)));
 
         AssertSucceeded (loaded.DeleteDisk (kA));
         Assert::IsTrue (loaded.GetCatalog().disks.empty(), L"both sides are deleted");
@@ -150,6 +151,24 @@ public:
         Assert::IsFalse (loaded.FindDisk (kC)->isByName, L"an ID was written on it");
         hrAgain = loaded.MergeDisk (kC, kA);
         Assert::IsTrue (FAILED (hrAgain), L"they are one disk");
+    }
+
+
+    TEST_METHOD (MergeDisk_AnOtherSideWithALabel_IsNotRenamed)
+    {
+        InMemoryFileSystem  fs;
+        DiagnosticStore     store (fs, kRoot);
+
+
+
+        AssertSucceeded (store.AddDisk       (kA, "Scratch disk 1", false));
+        AssertSucceeded (store.AddOtherSide  (kA, kB));
+        AssertSucceeded (store.RenameDisk    (kB, "Games"));
+        AssertSucceeded (store.AddDiskByName (kC, "Boot disk", DiskSide::A));
+        AssertSucceeded (store.MergeDisk     (kA, kC));
+
+        Assert::AreEqual (std::string (kC), store.FindDisk (kB)->otherSideId);
+        Assert::AreEqual (std::string ("Games"), store.FindDisk (kB)->label);
     }
 
 

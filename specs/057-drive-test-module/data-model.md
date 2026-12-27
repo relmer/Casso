@@ -85,7 +85,7 @@ the results header: 4 disk check, 5 stepper test, 6 alignment, 7 sector scan.
   `verified` is computed from its runs (R19).
 - **DrivePosition**: built in, external, or slot and drive number, with the
   controller.
-- **TestDisk**: id (16 bytes), label, reference flag, side (A or B), the
+- **TestDisk**: id (16 bytes), the label on that side, reference flag, side (A or B), the
   ID of the entry for the other side, whether it was chosen by name, and written
   IDs. Each entry is one side of a disk. A disk chosen by name has an ID made at that
   time. Written IDs are other IDs that were on the disk when the user chose this

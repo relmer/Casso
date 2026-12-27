@@ -142,7 +142,8 @@ enum class DiskSide : Byte
 //
 //  One side of a disk. id is 16 bytes as 32 hex digits, which format and
 //  verify writes on that side. A disk that has two sides in the catalog has
-//  an entry for each, with the same label, and otherSideId is the other one's.
+//  an entry for each, with the label on that side, and otherSideId is the
+//  other one's.
 //
 //  isByName is true for a disk the user picked by its label, whose ID isn't on
 //  it yet. Formatting it as the same disk writes the ID. A disk that was

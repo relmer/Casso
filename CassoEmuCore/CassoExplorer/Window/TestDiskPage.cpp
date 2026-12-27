@@ -2,6 +2,7 @@
 
 #include "CassoExplorer/Window/TestDiskPage.h"
 
+#include "CassoExplorer/Model/DriveTestTreeActions.h"
 #include "CassoExplorer/Window/DiskFileList.h"
 #include "CassoExplorer/Window/DiskPicture.h"
 #include "CassoExplorer/Window/DiskPictureLegend.h"
@@ -518,15 +519,26 @@ void TestDiskPage::PlaceControls (int left, int right, int top)
 //
 //  TestDiskPage::Rename
 //
+//  On a disk's page, both sides when they have one label, as in the tree.
+//  Otherwise the side on the page.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void TestDiskPage::Rename (const std::wstring & label)
 {
-    HRESULT  hr = S_OK;
+    HRESULT             hr     = S_OK;
+    DriveTestSelection  target = m_selection;
+    std::wstring        nodeId;
 
 
 
-    hr = m_services.store->RenameDisk (m_model.GetDiskId(), TextEncoding::WideToUtf8 (label));
+    if (target.kind != DriveTestNodeKind::Disk || !DriveTestTreeActions::CanRename (m_services.store->GetCatalog(), target))
+    {
+        target.kind   = DriveTestNodeKind::DiskSide;
+        target.diskId = m_model.GetDiskId();
+    }
+
+    hr = DriveTestTreeActions::Rename (*m_services.store, target, label, nodeId);
     CHR (hr);
 
     hr = m_services.store->Save();

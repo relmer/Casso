@@ -1561,7 +1561,8 @@ Error:
 //  DiagnosticStore::MergeDisk
 //
 //  When `intoId` has only one side, the other side of the removed entry becomes
-//  its other side if the sides fit. Otherwise that side is a separate disk.
+//  its other side if the sides fit. Otherwise that side is a separate disk. A
+//  side that had the removed entry's label gets the label of `intoId`.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1600,7 +1601,7 @@ HRESULT DiagnosticStore::MergeDisk (const std::string & fromId, const std::strin
         if (into->otherSideId.empty() && other->side != into->side)
         {
             other->otherSideId = into->id;
-            other->label       = into->label;
+            other->label       = (other->label == removed.label) ? into->label : other->label;
             into->otherSideId  = other->id;
         }
     }
@@ -1631,13 +1632,7 @@ HRESULT DiagnosticStore::RenameDisk (const std::string & id, const std::string &
 
     CBREx (isFound, kNotFound);
 
-    for (TestDisk & each : m_catalog.disks)
-    {
-        if (each.id == disk->id || each.id == disk->otherSideId)
-        {
-            each.label = label;
-        }
-    }
+    disk->label = label;
 
 Error:
     return hr;

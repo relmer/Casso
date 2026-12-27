@@ -39,7 +39,7 @@ void DiskTreeNodes::Append (const DiagnosticCatalogData & catalog, const DriveRu
         }
 
         node.id        = MakeDiskId (disk.id);
-        node.label     = TextEncoding::Utf8ToWide (disk.label);
+        node.label     = GetDiskText (catalog, disk.id);
         node.iconGlyph = s_kpszMdl2Save;
         node.expanded  = false;
 
@@ -81,7 +81,7 @@ DxuiTreeNode DiskTreeNodes::BuildSide (const DiagnosticCatalogData & catalog, co
 
 
     node.id        = MakeSideId  (disk.id);
-    node.label     = GetSideText (disk.side);
+    node.label     = GetSideText (catalog, disk);
     node.statusDot = DriveTestTreeModel::GetStatusDot (DiskHistory::Build (runs, disk.id).GetHealth());
 
     for (const Computer & computer : catalog.computers)
@@ -213,6 +213,71 @@ std::vector<const TestDisk *> DiskTreeNodes::ListSides (const DiagnosticCatalogD
 std::wstring DiskTreeNodes::GetSideText (DiskSide side)
 {
     return (side == DiskSide::A) ? L"Side A" : L"Side B";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskTreeNodes::GetSideText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DiskTreeNodes::GetSideText (const DiagnosticCatalogData & catalog, const TestDisk & disk)
+{
+    return HasTwoLabels (catalog, disk.id) ? std::format (L"{} (side {})", TextEncoding::Utf8ToWide (disk.label), (disk.side == DiskSide::A) ? L'A' : L'B')
+                                           : GetSideText (disk.side);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskTreeNodes::GetDiskText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DiskTreeNodes::GetDiskText (const DiagnosticCatalogData & catalog, const std::string & diskId)
+{
+    std::vector<const TestDisk *>  sides = ListSides (catalog, diskId);
+    std::wstring                   text;
+
+
+
+    if (!sides.empty())
+    {
+        text = TextEncoding::Utf8ToWide (sides.front()->label);
+    }
+
+    if (HasTwoLabels (catalog, diskId))
+    {
+        text += L" / " + TextEncoding::Utf8ToWide (sides.back()->label);
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskTreeNodes::HasTwoLabels
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskTreeNodes::HasTwoLabels (const DiagnosticCatalogData & catalog, const std::string & diskId)
+{
+    std::vector<const TestDisk *>  sides = ListSides (catalog, diskId);
+
+
+
+    return !sides.empty() && sides.front()->label != sides.back()->label;
 }
 
 

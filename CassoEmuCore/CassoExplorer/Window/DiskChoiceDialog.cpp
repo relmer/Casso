@@ -2,6 +2,7 @@
 
 #include "CassoExplorer/Window/DiskChoiceDialog.h"
 
+#include "CassoExplorer/Model/DiskTreeNodes.h"
 #include "CassoExplorer/Model/DriveTestTreeActions.h"
 #include "Core/TextEncoding.h"
 
@@ -181,7 +182,7 @@ void DiskChoiceDialog::Configure (const IDxuiTheme * theme, const DiagnosticCata
     {
         if (disk.IsFirstSide())
         {
-            m_disks.push_back ({ disk.id, TextEncoding::Utf8ToWide (disk.label) });
+            m_disks.push_back ({ disk.id, DiskTreeNodes::GetDiskText (catalog, disk.id) });
         }
     }
 }

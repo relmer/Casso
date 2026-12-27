@@ -117,3 +117,5 @@ approval before a merge to master. `{}` is a value filled in at run time.
 | `This drive isn't verified, so the errors may be the drive's fault and not the disk's.` | SurfaceTest.cpp | approved 2026-12-26 |
 | `Steps` | RunPageModel.cpp | approved 2026-12-26 |
 | `Stopped after the speed measurement: the drive's speed is outside the range the tests allow. Adjust the drive's speed, then run the test again.` | DriveSuiteRun.cpp | approved 2026-12-26 |
+| `{label} (side {A or B})`, a side of a disk whose sides have two labels | DiskTreeNodes.cpp | approved 2026-12-26 |
+| `{label} / {label}`, a disk whose sides have two labels | DiskTreeNodes.cpp | approved 2026-12-26 |

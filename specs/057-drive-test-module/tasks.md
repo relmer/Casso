@@ -270,6 +270,8 @@ This phase is after T139 and before Phase 19.
 - [X] T148 [P] [US14] Unit tests for the catalog, the match, the tree, the disk choice, the disk page's verdict, and the format of a disk chosen by name
 - [X] T149 [US14] In the emulator, run the Independent Test by keyboard alone, and Tab through the disk page and the disk choice
 - [ ] T150 [US14] On the owner's //c, check SC-016
+- [X] T151 [US14] Add a label for each side of a disk to the store, the tree, the disk page, and the disk choice (FR-068, FR-073)
+- [X] T152 [US13] Fix the picture's unread tracks, which rotated during a read test and a recovery scan
 
 ## Dependencies after the redesign
 

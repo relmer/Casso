@@ -101,8 +101,8 @@ void DiskPageModel::Set (const DiagnosticCatalogData & catalog, const DriveRunsB
 
         if (isChosen)
         {
-            otherSide = disk;
-            other     = whole;
+            otherSide = disk != nullptr ? disk  : otherSide;
+            other     = disk != nullptr ? whole : other;
             disk      = side;
             whole     = history;
         }
@@ -144,7 +144,7 @@ void DiskPageModel::Set (const DiagnosticCatalogData & catalog, const DriveRunsB
 
     if (otherSide != nullptr && !other.GetNewest().empty())
     {
-        m_otherSide = std::format (L"{}: {}. Last test: {}.", DiskTreeNodes::GetSideText (otherSide->side), DriveTestTreeModel::GetHealthText (other.GetHealth()), other.GetNewestText());
+        m_otherSide = std::format (L"{}: {}. Last test: {}.", DiskTreeNodes::GetSideText (catalog, *otherSide), DriveTestTreeModel::GetHealthText (other.GetHealth()), other.GetNewestText());
     }
 }
 

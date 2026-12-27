@@ -145,6 +145,53 @@ public:
     }
 
 
+    static void  RenameOnPage (TestDiskPage & page, const wchar_t * label)
+    {
+        DxuiKeyEvent  enter;
+
+
+
+        enter.kind = DxuiKeyEventKind::Down;
+        enter.vk   = VK_RETURN;
+
+        Assert::IsTrue (page.BeginRename());
+        dynamic_cast<DxuiTextInput *> (page.GetFocusedControl())->SetText (label);
+        Assert::IsTrue (page.HandleKey (enter));
+    }
+
+
+    //  The page of a disk whose sides have one label renames both, and the
+    //  page of a side renames that side.
+    TEST_METHOD (DiskPage_Rename_ChangesBothSides_AndASidesPageOne)
+    {
+        static constexpr const char  * kOther = "1112131415161718191A1B1C1D1E1F20";
+        Rig                            rig;
+        TestDiskPage                   page (rig.host, rig.fixture.services);
+        DriveTestSelection             side;
+
+
+
+        AssertSucceeded (rig.fixture.store.AddDiskByName (kDisk, "Boot disk", DiskSide::A));
+        AssertSucceeded (rig.fixture.store.AddOtherSide  (kDisk, kOther));
+
+        page.Create();
+        page.Open    (SelectDisk (kDisk));
+        page.Layout  (kContent);
+        RenameOnPage (page, L"Tools");
+        Assert::AreEqual (std::string ("Tools"), rig.fixture.store.FindDisk (kDisk)->label);
+        Assert::AreEqual (std::string ("Tools"), rig.fixture.store.FindDisk (kOther)->label);
+
+        side.kind   = DriveTestNodeKind::DiskSide;
+        side.diskId = kOther;
+
+        page.Open    (side);
+        page.Layout  (kContent);
+        RenameOnPage (page, L"Games");
+        Assert::AreEqual (std::string ("Tools"), rig.fixture.store.FindDisk (kDisk)->label);
+        Assert::AreEqual (std::string ("Games"), rig.fixture.store.FindDisk (kOther)->label);
+    }
+
+
     TEST_METHOD (DiskPage_WithNoTests_AndNoComputer_HasTheReadTestDisabled)
     {
         Rig           rig;
