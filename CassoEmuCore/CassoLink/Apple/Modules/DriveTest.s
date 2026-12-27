@@ -38,7 +38,7 @@ DSIDLEMAX  = 2                  ; readings sent with no keepalive before the tes
 DSDUMMY    = 4                  ; dssum's offset of the sums a sync pass adds to
 
         .org $5000
-        .byte 'C', 'M', 6, 5    ; drive test, version 5
+        .byte 'C', 'M', 6, 6    ; drive test, version 6
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
@@ -1011,16 +1011,14 @@ vg2:    jsr vgnext
         inx
         cpx #86
         bne vg2
-        lda vpat
-        bne vgdone
-        lda vgtrk               ; track identity: the track, the sector and
-        sta DTTGT               ; the pass first
-        lda vsec
+        lda vgtrk               ; the track, the sector, and the pass come
+        sta DTTGT               ; first in every pattern, so the values of a
+        lda vsec                ; write that never happened don't match
         sta DTTGT+1
         lda dtarea+DTPASS
         and #$3F
         sta DTTGT+2
-vgdone: lda vhasid
+        lda vhasid
         beq vgret
         lda vgtrk
         bne vgret

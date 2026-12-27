@@ -84,6 +84,10 @@ the one before it, so the data values are a running XOR of the targets,
 which are then packed into the sector's 256 bytes. Random is a 16-bit LFSR
 seeded by the track, sector, and pass. Track identity is the R3 pattern.
 
+The first three values of every pattern are the track, the sector, and the
+pass. Without them a dense, sparse, or alternating sector has the same bytes
+on every pass, and a rewrite that never happened reads back as good.
+
 The neighbor-track check runs after a track passes: write track N+1, then
 read track N again, after N-1 was written on the step before. A sector that
 read back on its first read and fails now is result 5, neighbor damage.
@@ -95,8 +99,8 @@ neighbor check finds a head that is too wide, off center, or erasing poorly,
 which a single-track verify misses.
 
 **Testing**: A scenario test writes each pattern in the emulator and checks
-the track written to the WOZ: dense is mostly `$FF`, sparse is only
-$96, $9A, $B2, and $A6, and each reads back. The emulator writes only the track
+the track written to the WOZ: after the first three values dense is `$FF` and
+sparse is only $96, $9A, $B2, and $A6, and each reads back. The emulator writes only the track
 under the head, so the neighbor check passes there. Its decoding is unit
 tested with fake results bytes.
 

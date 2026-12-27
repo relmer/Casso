@@ -189,14 +189,15 @@ public:
 
 
     //  Each pattern writes kPatternTrack with the disk bytes of research
-    //  R3a, and reads back: dense is $FF, sparse is $96, $9A, $B2 and $A6,
-    //  random has most of the 64 disk bytes, and track identity begins
-    //  with the track and the sector.
+    //  R3a, and reads back: each begins with the track, the sector, and the
+    //  pass. After them dense is $FF, sparse is $96, $9A, $B2 and $A6, and
+    //  random has most of the 64 disk bytes.
     static void  AssertPatternBytes (Byte pattern)
     {
         ProgramRig                      rig (std::vector<Byte> {});
         std::vector<std::vector<Byte>>  fields;
-        const std::set<Byte>            sparse = { 0x96, 0x9A, 0xB2, 0xA6 };
+        const std::set<Byte>            sparse          = { 0x96, 0x9A, 0xB2, 0xA6 };
+        static constexpr int            kIdentityValues = 3;
         VerifyRun                       run;
 
 
@@ -216,14 +217,17 @@ public:
 
             Assert::AreEqual<size_t> ((size_t) DiskFieldFormat::kBodyLength62, field.size(), std::format (L"pattern {} sector {}: its data field", pattern, sector).c_str());
 
+            Assert::AreEqual<int> (DiskFieldFormat::TranslateValue (DiskFieldKind::Sixteen, (Byte) kPatternTrack), field[0], std::format (L"pattern {} sector {}: the track", pattern, sector).c_str());
+            Assert::AreEqual<int> (DiskFieldFormat::TranslateValue (DiskFieldKind::Sixteen, (Byte) sector),        field[1], std::format (L"pattern {} sector {}: the sector", pattern, sector).c_str());
+
             switch (pattern)
             {
             case kPatternDense:
-                Assert::IsTrue (std::all_of (field.begin(), field.end(), [] (Byte b) { return b == 0xFF; }), std::format (L"dense sector {}", sector).c_str());
+                Assert::IsTrue (std::all_of (field.begin() + kIdentityValues, field.end() - 1, [] (Byte b) { return b == 0xFF; }), std::format (L"dense sector {}", sector).c_str());
                 break;
 
             case kPatternSparse:
-                Assert::IsTrue (std::all_of (field.begin(), field.end(), [&sparse] (Byte b) { return sparse.contains (b); }), std::format (L"sparse sector {}", sector).c_str());
+                Assert::IsTrue (std::all_of (field.begin() + kIdentityValues, field.end() - 1, [&sparse] (Byte b) { return sparse.contains (b); }), std::format (L"sparse sector {}", sector).c_str());
                 break;
 
             case kPatternRandom:
@@ -231,8 +235,6 @@ public:
                 break;
 
             default:
-                Assert::AreEqual<int> (DiskFieldFormat::TranslateValue (DiskFieldKind::Sixteen, (Byte) kPatternTrack), field[0], std::format (L"identity sector {}: the track", sector).c_str());
-                Assert::AreEqual<int> (DiskFieldFormat::TranslateValue (DiskFieldKind::Sixteen, (Byte) sector),        field[1], std::format (L"identity sector {}: the sector", sector).c_str());
                 break;
             }
         }
