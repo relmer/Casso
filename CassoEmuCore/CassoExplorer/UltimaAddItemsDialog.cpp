@@ -180,6 +180,8 @@ void UltimaAddItemsDialog::OnCreate()
     m_search.SetPlaceholder  (L"Search items");
     m_search.SetOnChange     ([this] (const std::wstring &) { Refresh(); });
 
+    SetDialogTickIntervalMs (s_kSlideTickMs);
+
     m_items.Init        ({ m_theme, GetHwnd(), GetTextRenderer(), [this] (IDxuiControl * control) { FocusControl (control); } });
     m_items.SetOnCount  ([this] (const UltimaField & field, const std::wstring & text) { m_picker.SetCount (field, text); Refresh(); });
 

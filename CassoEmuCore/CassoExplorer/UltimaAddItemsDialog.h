@@ -76,6 +76,9 @@ private:
     static constexpr int  s_kWidthDip  = 440;
     static constexpr int  s_kHeightDip = 620;
 
+    //  Often enough for a group of the list to slide open or closed.
+    static constexpr UINT  s_kSlideTickMs = 50;
+
     const IDxuiTheme     * m_theme = nullptr;
     UltimaItemPicker       m_picker;
     DxuiTextInput          m_search;

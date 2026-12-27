@@ -113,6 +113,8 @@ private:
     DxuiLabel                   m_rowLevel;
     DxuiLabel                   m_locationLabel;
     DxuiLabel                   m_location;
+    DxuiLabel                   m_transportLabel;
+    DxuiLabel                   m_transport;
     DxuiButton                  m_move { L"Move to a safe place" };
     DxuiButton                  m_member { L"Remove from party" };
     DxuiLabel                   m_vehiclesLabel;

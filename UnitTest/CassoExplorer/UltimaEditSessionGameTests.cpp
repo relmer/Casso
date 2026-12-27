@@ -265,7 +265,8 @@ public:
 
         Open (session, Ultima1DiskBuilder::MakeDisk (Ultima1DiskBuilder::MakeVars()));
 
-        Assert::IsTrue   (session.GetLocationText (0).ends_with (L", column 39, row 33, on foot"));
+        Assert::IsTrue   (session.GetLocationText (0).ends_with (L" (column 39, row 33)"));
+        Assert::AreEqual (std::wstring (L"On foot"), session.GetTransportText (0));
         Assert::AreEqual (std::wstring (L"Horse (1)"), session.GetVehiclesText (0));
         session.SetNumber (0, GetField (session, 0, Id::Vehicle, 1), L"5");
         session.SetNumber (0, GetField (session, 0, Id::Column),     L"5");
@@ -291,7 +292,8 @@ public:
         Assert::IsTrue   (session.CanCommit());
         session.SetNumber (0, GetField (session, 0, Id::Experience), L"100000");
         Assert::AreEqual (std::wstring (L"Enter the experience from 0 to 99,999."), session.Validate (0)[0].message);
-        Assert::AreEqual (std::wstring (L"The Lands of the Feudal Lords, column 40, row 34, frigate"), session.GetLocationText (0));
+        Assert::AreEqual (std::wstring (L"The Lands of the Feudal Lords (column 40, row 34)"), session.GetLocationText (0));
+        Assert::AreEqual (std::wstring (L"Frigate"), session.GetTransportText (0));
         Assert::IsTrue   (session.GetVehiclesText (0).empty());
     }
 
@@ -364,7 +366,8 @@ public:
         Assert::AreEqual (std::wstring (L"Dwarf"),  session.GetEntries()[0].race);
         Assert::AreEqual (std::wstring (L"Thief"),  session.GetEntries()[0].className);
         Assert::AreEqual (0, *session.GetLevel (0));
-        Assert::AreEqual (std::wstring (L"1423 B.C., column 18, row 20"), session.GetLocationText (0));
+        Assert::AreEqual (std::wstring (L"1423 B.C. (column 18, row 20)"), session.GetLocationText (0));
+        Assert::AreEqual (std::wstring(), session.GetTransportText (0), L"the names of its transport aren't known");
         session.SetNumber (0, GetField (session, 0, Id::Experience), L"4567");
         Assert::AreEqual (45, *session.GetLevel (0));
         session.SetNumber (0, GetField (session, 0, Id::Item, 7), L"1");
@@ -510,15 +513,15 @@ public:
         Open (session, Ultima3DiskBuilder::MakeDisk());
         Assert::AreEqual (2, session.CountMembers());
         Assert::AreEqual (std::wstring (L"Rob, Mandi"),                  session.GetMembersText());
-        Assert::AreEqual (std::wstring (L"Sosaria, column 6, row 13"),   session.GetLocationText (kParty));
+        Assert::AreEqual (std::wstring (L"Sosaria (column 6, row 13)"),   session.GetLocationText (kParty));
         Assert::AreEqual (std::wstring (L"Transport 0"),                 session.GetTransportText (kParty));
 
         OpenUltima4 (session);
         Assert::AreEqual (std::wstring (L"James"),                         session.GetMembersText());
-        Assert::AreEqual (std::wstring (L"Britannia, column 86, row 107"), session.GetLocationText (0));
+        Assert::AreEqual (std::wstring (L"Britannia (column 86, row 107)"), session.GetLocationText (0));
 
         Open (session, Ultima5DiskBuilder::MakeDisk());
-        Assert::AreEqual (std::wstring (L"Britannia, column 74, row 9"),   session.GetLocationText (0));
+        Assert::AreEqual (std::wstring (L"Britannia (column 74, row 9)"),   session.GetLocationText (0));
     }
 
 

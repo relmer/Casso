@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/Ultima3Save.h"
+#include "Machines/Apple2/Common/UltimaMapPicture.h"
 #include "Machines/Apple2/Common/UltimaPreview.h"
 
 
@@ -24,10 +25,8 @@ static constexpr struct { uint32_t argb; const wchar_t * pszColor; const wchar_t
 
 static constexpr uint32_t        s_kOtherTile   = 0xFFC850C8;
 static constexpr uint32_t        s_kPartyMark   = 0xFFFFFFFF;
-static constexpr uint32_t        s_kPartyEdge   = 0xFF000000;
-static constexpr uint32_t        s_kHatchDark   = 0xFF282828;
-static constexpr uint32_t        s_kHatchLight  = 0xFFC8C8C8;
 static constexpr int             s_kTilePixels  = 5;
+static constexpr Byte            s_kTileStep    = 4;
 
 static constexpr const wchar_t * s_kpszArmor[] =
 {
@@ -412,56 +411,26 @@ bool Ultima3Save::TryFindLayout (std::span<const Byte> sectors, Layout & outLayo
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Ultima3Save::RenderMap (std::span<const Byte> sectors, std::span<const bool> unreadable, const Layout & layout, int partyX, int partyY, std::vector<uint32_t> & outBgra, int & outWidth, int & outHeight)
+void Ultima3Save::RenderMap (std::span<const Byte> sectors, std::span<const bool> unreadable, const Layout & layout, int partyX, int partyY, Paragraph & ioMap)
 {
-    constexpr Byte  kTileStep    = 4;
-    constexpr int   kStripeWidth = 2;
-    int             side         = kMapSide * s_kTilePixels;
-    size_t          rowBytes     = (size_t) kMapSide;
+    UltimaMapPicture::Source  source;
 
 
 
-    outWidth  = side;
-    outHeight = side;
-    outBgra.assign ((size_t) side * (size_t) side, s_kOtherTile);
+    source.side       = kMapSide;
+    source.tilePixels = s_kTilePixels;
+    source.column     = partyX;
+    source.row        = partyY;
 
-    for (int y = 0; y < kMapSide; y++)
+    for (size_t at = layout.mapAt; at < layout.mapAt + (size_t) kMapSide * (size_t) kMapSide; at++)
     {
-        size_t  rowAt   = layout.mapAt + (size_t) y * rowBytes;
-        size_t  sector  = rowAt / kSectorBytes;
-        bool    isLost  = sector < unreadable.size() && unreadable[sector];
+        size_t  sector = at / kSectorBytes;
 
-        for (int x = 0; x < kMapSide; x++)
-        {
-            Byte      tile    = sectors[rowAt + (size_t) x];
-            size_t    terrain = tile / kTileStep;
-            bool      isParty = x == partyX && y == partyY;
-            uint32_t  argb    = (tile % kTileStep == 0 && terrain < std::size (s_kTerrain)) ? s_kTerrain[terrain].argb : s_kOtherTile;
-
-            for (int py = 0; py < s_kTilePixels; py++)
-            {
-                for (int px = 0; px < s_kTilePixels; px++)
-                {
-                    int       column = x * s_kTilePixels + px;
-                    int       row    = y * s_kTilePixels + py;
-                    bool      isEdge = px == 0 || py == 0 || px == s_kTilePixels - 1 || py == s_kTilePixels - 1;
-                    uint32_t  pixel  = argb;
-
-                    if (isLost)
-                    {
-                        pixel = ((column + row) / kStripeWidth) % 2 == 0 ? s_kHatchDark : s_kHatchLight;
-                    }
-
-                    if (isParty)
-                    {
-                        pixel = isEdge ? s_kPartyEdge : s_kPartyMark;
-                    }
-
-                    outBgra[(size_t) row * (size_t) side + (size_t) column] = pixel;
-                }
-            }
-        }
+        source.tiles.push_back (sectors[at]);
+        source.lost.push_back  (sector < unreadable.size() && unreadable[sector]);
     }
+
+    UltimaMapPicture::Render (source, GetTileColor, GetTileName, ioMap);
 }
 
 
@@ -691,59 +660,39 @@ void Ultima3Save::AddLegend (std::vector<Paragraph> & ioParagraphs)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Ultima3Save::LabelMap
-//
-//  A tip for each of the map's tiles: its column and row, then what is
-//  there with the color the map draws it in. The party's tile has the
-//  party and the terrain under it, and a row an unreadable sector covers
-//  says so.
+//  Ultima3Save::GetTileColor
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Ultima3Save::LabelMap (std::span<const Byte> sectors, std::span<const bool> unreadable, const Layout & layout, int partyX, int partyY, Paragraph & ioMap)
+uint32_t Ultima3Save::GetTileColor (Byte tile)
 {
-    constexpr Byte  kTileStep = 4;
+    size_t  terrain = tile / s_kTileStep;
 
 
 
-    ioMap.tipCell    = s_kTilePixels;
-    ioMap.tipLeft    = 0;
-    ioMap.tipTop     = 0;
-    ioMap.tipColumns = kMapSide;
-    ioMap.tips.assign ((size_t) kMapSide * (size_t) kMapSide, PictureTip());
+    return tile % s_kTileStep == 0 && terrain < std::size (s_kTerrain) ? s_kTerrain[terrain].argb : s_kOtherTile;
+}
 
-    for (int y = 0; y < kMapSide; y++)
-    {
-        size_t  rowAt   = layout.mapAt + (size_t) y * (size_t) kMapSide;
-        size_t  sector  = rowAt / kSectorBytes;
-        bool    isLost  = sector < unreadable.size() && unreadable[sector];
 
-        for (int x = 0; x < kMapSide; x++)
-        {
-            Byte          tile      = sectors[rowAt + (size_t) x];
-            size_t        terrain   = tile / kTileStep;
-            bool          isTerrain = tile % kTileStep == 0 && terrain < std::size (s_kTerrain);
-            PictureTip  & tip       = ioMap.tips[(size_t) y * (size_t) kMapSide + (size_t) x];
-            std::wstring  name      = isTerrain ? std::wstring (s_kTerrain[terrain].pszName) : std::wstring (L"monster or ship");
 
-            name[0] = (wchar_t) towupper (name[0]);
 
-            tip.lines.push_back ({ 0, std::format (L"Column {}, row {}", x, y) });
 
-            if (isLost)
-            {
-                tip.lines.push_back ({ kHatchedSwatch, L"Couldn't be read" });
-                continue;
-            }
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima3Save::GetTileName
+//
+////////////////////////////////////////////////////////////////////////////////
 
-            if (x == partyX && y == partyY)
-            {
-                tip.lines.push_back ({ s_kPartyMark, L"The party" });
-            }
+std::wstring Ultima3Save::GetTileName (Byte tile)
+{
+    size_t        terrain = tile / s_kTileStep;
+    std::wstring  name    = tile % s_kTileStep == 0 && terrain < std::size (s_kTerrain) ? s_kTerrain[terrain].pszName : L"monster or ship";
 
-            tip.lines.push_back ({ isTerrain ? s_kTerrain[terrain].argb : s_kOtherTile, name });
-        }
-    }
+
+
+    name[0] = (wchar_t) towupper (name[0]);
+
+    return name;
 }
 
 
@@ -788,18 +737,9 @@ HRESULT Ultima3Save::Decode (std::span<const Byte> sectors, std::span<const bool
     //  The map has no mark when no party is formed.
     column   = party.size == 0 ? kNoPlace : party.x;
     row      = party.size == 0 ? kNoPlace : party.y;
-    position = party.size == 0 ? L"No party is formed." : std::format (L"Saved game, the party at column {}, row {}", party.x, party.y);
+    position = party.size == 0 ? L"No party is formed." : UltimaPreview::GetPlaceText (sectors);
 
-    RenderMap (sectors, unreadable, layout, column, row, map.picture, map.width, map.height);
-    LabelMap  (sectors, unreadable, layout, column, row, map);
-    map.canZoom = true;
-
-    if (party.size > 0)
-    {
-        map.pingX = column * s_kTilePixels + s_kTilePixels / 2;
-        map.pingY = row    * s_kTilePixels + s_kTilePixels / 2;
-    }
-
+    RenderMap (sectors, unreadable, layout, column, row, map);
 
     outFile.paragraphs.push_back (MakeParagraph ({ Run { L"Ultima III: Exodus", true } }));
     outFile.paragraphs.push_back (MakeParagraph ({ Run { position, false, false, false, RunColor::Muted } }));

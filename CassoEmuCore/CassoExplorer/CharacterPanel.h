@@ -70,6 +70,9 @@ public:
     //  The card's fill, a darker shade of the dialog's background.
     static uint32_t  GetInsetColor (const IDxuiTheme & theme);
 
+    //  Thousands separators in a number field.
+    static void  GroupDigits (DxuiTextInput & input);
+
     //  One width for all the buttons in a dialog's body: the widest label's.
     static int  GetButtonWidthDip (std::initializer_list<const DxuiButton *> buttons);
 

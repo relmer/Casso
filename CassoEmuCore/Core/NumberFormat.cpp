@@ -120,6 +120,27 @@ std::wstring NumberFormat::RemoveThousandsSeparators (std::wstring_view text)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  NumberFormat::GroupDigits
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring NumberFormat::GroupDigits (const std::wstring & text)
+{
+    constexpr size_t  kMostDigits = 18;     // that always fit in 64 bits
+    std::wstring      digits      = RemoveThousandsSeparators (text);
+    bool              isNumber    = !digits.empty() && digits.size() <= kMostDigits && std::ranges::all_of (digits, [] (wchar_t c) { return c >= L'0' && c <= L'9'; });
+
+
+
+    return isNumber ? FormatInteger (std::stoll (digits)) : text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  NumberFormat::ReadUserSettings
 //
 ////////////////////////////////////////////////////////////////////////////////

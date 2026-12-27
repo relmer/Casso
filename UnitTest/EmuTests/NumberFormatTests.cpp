@@ -77,6 +77,18 @@ public:
     }
 
 
+    TEST_METHOD (TypedDigitsAreGroupedAndOtherTextIsNot)
+    {
+        Assert::AreEqual (std::wstring (L"9,876"),     NumberFormat::GroupDigits (L"9876"));
+        Assert::AreEqual (std::wstring (L"1,234,567"), NumberFormat::GroupDigits (L"12,34567"), L"a separator in the wrong place");
+        Assert::AreEqual (std::wstring (L"50"),        NumberFormat::GroupDigits (L"050"));
+        Assert::AreEqual (std::wstring(),              NumberFormat::GroupDigits (L""));
+        Assert::AreEqual (std::wstring (L"12a4"),      NumberFormat::GroupDigits (L"12a4"));
+        Assert::AreEqual (std::wstring (L"-1234"),     NumberFormat::GroupDigits (L"-1234"));
+        Assert::AreEqual (std::wstring (L"99999999999999999999"), NumberFormat::GroupDigits (L"99999999999999999999"), L"past 64 bits");
+    }
+
+
     TEST_METHOD (TheModuleFixesEnglishAndSeparatorsAreRemovedForParsing)
     {
         Assert::AreEqual (std::wstring (L"1,234,567"), NumberFormat::FormatInteger (1234567));

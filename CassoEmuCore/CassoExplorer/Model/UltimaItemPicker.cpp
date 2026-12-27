@@ -3,6 +3,7 @@
 #include "CassoExplorer/Model/EditSessionTools.h"
 #include "CassoExplorer/Model/UltimaEditSession.h"
 #include "CassoExplorer/Model/UltimaItemPicker.h"
+#include "Core/NumberFormat.h"
 
 
 
@@ -71,7 +72,7 @@ void UltimaItemPicker::SetCount (const UltimaField & field, const std::wstring &
 
     if (found != m_items.end())
     {
-        found->text = text;
+        found->text = NumberFormat::RemoveThousandsSeparators (text);
     }
 }
 
@@ -115,7 +116,7 @@ std::wstring UltimaItemPicker::GetMessage() const
 
 
 
-    return found == m_items.end() ? std::wstring() : std::format (L"{}: enter a count from {} to {}.", found->field.label, found->field.least, found->field.most);
+    return found == m_items.end() ? std::wstring() : std::format (L"{}: enter a count from {} to {}.", found->field.label, NumberFormat::FormatInteger (found->field.least), NumberFormat::FormatInteger (found->field.most));
 }
 
 

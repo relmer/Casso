@@ -3,6 +3,7 @@
 #include "CassoExplorer/CharacterPanel.h"
 #include "CassoExplorer/AppleFilePropertiesDialog.h"
 #include "CassoExplorer/Model/WizardryListKeys.h"
+#include "Core/NumberFormat.h"
 
 
 
@@ -375,6 +376,21 @@ uint32_t CharacterPanel::GetInsetColor (const IDxuiTheme & theme)
 
 
     return DxuiColor::Mix (background, 0xFF000000, isLight ? kInsetShadeLight : kInsetShadeDark);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CharacterPanel::GroupDigits
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CharacterPanel::GroupDigits (DxuiTextInput & input)
+{
+    input.SetNumberFormat (NumberFormat::GetThousandsSeparator(), &NumberFormat::GroupDigits);
 }
 
 

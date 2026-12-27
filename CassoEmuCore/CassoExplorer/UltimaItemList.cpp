@@ -1,8 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/UltimaItemList.h"
-#include "CassoExplorer/CharacterPanel.h"
-#include "CassoExplorer/Model/WizardryListKeys.h"
+#include "Core/NumberFormat.h"
 
 
 
@@ -45,8 +44,8 @@ void UltimaItemList::Init (const Host & host)
     m_list.SetAlwaysShowSelection (true);
     m_list.SetOutlineFocusedRow   (true);
     m_list.SetActivateOnDoubleClick (true);
-    m_list.SetRowBackground       (CharacterPanel::GetInsetColor (*host.theme));
-    m_list.SetOnSelectionChanged  ([this] (int row) { SelectRow (row); });
+    m_list.SetKeyboardColumnNav   (true);
+    m_list.SetOnSelectionChanged  ([this] (int) { SyncRow(); });
 
     m_count.SetTheme        (host.theme);
     m_count.SetHwnd         (host.hwnd);
@@ -72,7 +71,7 @@ void UltimaItemList::Init (const Host & host)
 
 int UltimaItemList::FindRow (const UltimaField & field) const
 {
-    auto  found = std::ranges::find_if (m_rows, [&field] (const UltimaItemRow & row) { return row.field.has_value() && row.field->id == field.id && row.field->index == field.index; });
+    auto  found = std::ranges::find_if (m_rows, [&field] (const UltimaItemRow & row) { return row.field->id == field.id && row.field->index == field.index; });
 
 
 
@@ -85,46 +84,9 @@ int UltimaItemList::FindRow (const UltimaField & field) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  UltimaItemList::GetNearestItem
-//
-//  The item at the row, or the first one below it, or the last one above it.
-//  -1 for a list with no items.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-int UltimaItemList::GetNearestItem (int row) const
-{
-    int  count = (int) m_rows.size();
-    int  start = (std::clamp) (row, 0, (std::max) (count - 1, 0));
-    int  next  = start;
-
-
-
-    while (next < count && !IsItemRow (next))
-    {
-        next++;
-    }
-
-    if (next >= count)
-    {
-        next = start;
-
-        while (next >= 0 && !IsItemRow (next))
-        {
-            next--;
-        }
-    }
-
-    return next;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  UltimaItemList::SetRows
+//
+//  Each heading starts a group of the list.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -136,22 +98,34 @@ void UltimaItemList::SetRows (std::vector<UltimaItemRow> rows)
 
 
 
-    for (const UltimaItemRow & item : rows)
+    m_rows.clear();
+    m_groups.clear();
+
+    for (UltimaItemRow & item : rows)
     {
         DxuiListView::Cell  text  { item.text };
-        DxuiListView::Cell  count { item.count };
+        DxuiListView::Cell  count { NumberFormat::GroupDigits (item.count) };
 
-        text.dim       = item.isMuted || !item.field.has_value();
-        text.treeDepth = item.field.has_value() ? 0 : -1;
-        count.dim      = item.isMuted;
+        if (!item.field.has_value())
+        {
+            m_groups.push_back ({ item.text, (int) m_rows.size() });
+            continue;
+        }
+
+        text.dim  = item.isMuted;
+        count.dim = item.isMuted;
         cells.push_back ({ text, count });
+        m_rows.push_back (std::move (item));
     }
 
-    m_rows = std::move (rows);
-    m_list.SetRows (std::move (cells));
+    m_list.SetRows   (std::move (cells));
+    m_list.SetGroups (m_groups);
 
-    row = selected.has_value() ? FindRow (*selected) : -1;
-    SelectRow (row >= 0 ? row : m_row);
+    if (m_list.GetFocusedGroup() < 0)
+    {
+        row = selected.has_value() ? FindRow (*selected) : -1;
+        SelectRow (row >= 0 ? row : m_row);
+    }
 }
 
 
@@ -187,6 +161,16 @@ void UltimaItemList::SelectField (const UltimaField & field)
 
     if (row >= 0)
     {
+        for (int group = 0; group < (int) m_groups.size() && m_groups[(size_t) group].firstRow <= row; group++)
+        {
+            bool  isLast = group + 1 == (int) m_groups.size() || m_groups[(size_t) group + 1].firstRow > row;
+
+            if (isLast)
+            {
+                m_list.SetGroupCollapsed (group, false);
+            }
+        }
+
         SelectRow (row);
         m_list.EnsureVisible (row);
     }
@@ -204,11 +188,37 @@ void UltimaItemList::SelectField (const UltimaField & field)
 
 void UltimaItemList::SelectRow (int row)
 {
-    m_row = GetNearestItem (row);
+    m_row = (std::clamp) (row, m_rows.empty() ? -1 : 0, (int) m_rows.size() - 1);
     m_list.SetSelectedRow (m_row);
 
     LoadCount();
     PlaceCount();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaItemList::SyncRow
+//
+//  Keys and clicks in the list change the selection. A group's header
+//  can have the focus, and then no item is selected.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UltimaItemList::SyncRow()
+{
+    int  row = m_list.GetFocusedGroup() >= 0 ? -1 : m_list.GetSelectedRow();
+
+
+
+    if (row != m_row)
+    {
+        m_row = row;
+        LoadCount();
+    }
 }
 
 
@@ -244,7 +254,7 @@ void UltimaItemList::LoadCount()
 //  UltimaItemList::PlaceCount
 //
 //  Over the selected row's Count cell, and hidden while the row is out of
-//  view.
+//  view or a group slides open or closed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -253,7 +263,7 @@ void UltimaItemList::PlaceCount()
     RECT  bounds = m_list.GetBounds();
     RECT  cell   = {};
     int   inset  = m_scaler.ToPx (kCountInsetDip);
-    bool  isIn   = IsItemRow (m_row) && m_list.GetCellRectPx (m_row, kCountColumn, cell);
+    bool  isIn   = IsItemRow (m_row) && !m_list.IsGroupSliding() && m_list.GetCellRectPx (m_row, kCountColumn, cell);
 
 
 
@@ -370,9 +380,14 @@ void UltimaItemList::ClearHover()
 
 void UltimaItemList::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
 {
+    LONG  line = (LONG) scaler.ToPx (kBorderDip);
+    RECT  list = { boundsPx.left + line, boundsPx.top + line, boundsPx.right - line, boundsPx.bottom - line };
+
+
+
     SetBounds (boundsPx);
     m_scaler = scaler;
-    m_list.Layout (boundsPx, scaler);
+    m_list.Layout (list, scaler);
     PlaceCount();
 }
 
@@ -390,8 +405,16 @@ void UltimaItemList::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler
 
 void UltimaItemList::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
 {
+    RECT   bounds = GetBounds();
+    float  line   = (float) m_scaler.ToPx (kBorderDip);
+
+
+
+    SyncRow();
     PlaceCount();
     DxuiPanel::Paint (painter, text, theme);
+
+    painter.OutlineRect ((float) bounds.left, (float) bounds.top, (float) (bounds.right - bounds.left), (float) (bounds.bottom - bounds.top), line, theme.Border());
 }
 
 
@@ -441,29 +464,20 @@ bool UltimaItemList::OnMouse (const DxuiMouseEvent & ev)
 //
 //  UltimaItemList::OnListMouse
 //
-//  A heading is never pressed, hovered or selected. The list's callback for a
-//  double-click is also called for Enter, which is the dialog's OK, so it is
-//  set only during a mouse event.
+//  The list's callback for a double-click is also called for Enter, which is
+//  the dialog's OK, so it is set only during a mouse event.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool UltimaItemList::OnListMouse (const DxuiMouseEvent & ev)
 {
-    bool  isTaken = CharacterPanel::IsHeadingPress (m_list, ev, [this] (int row) { return IsItemRow (row); });
+    bool  isTaken = false;
 
 
 
-    if (!isTaken)
-    {
-        m_list.SetOnActivateRow ([this] (int) { StartEdit(); });
-        isTaken = m_list.AsControl().OnMouse (ev);
-        m_list.SetOnActivateRow (nullptr);
-    }
-
-    if (m_list.GetHoveredRow() >= 0 && !IsItemRow (m_list.GetHoveredRow()))
-    {
-        m_list.SetHoveredRow (-1);
-    }
+    m_list.SetOnActivateRow ([this] (int) { SyncRow(); StartEdit(); });
+    isTaken = m_list.AsControl().OnMouse (ev);
+    m_list.SetOnActivateRow (nullptr);
 
     if (isTaken && ev.kind == DxuiMouseEventKind::Down && !m_count.IsFocused())
     {
@@ -516,14 +530,13 @@ bool UltimaItemList::OnDescendantKey (const DxuiKeyEvent & ev)
 //
 //  UltimaItemList::OnListKey
 //
+//  The keys for the count. The list has the others.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool UltimaItemList::OnListKey (WPARAM vk)
 {
-    std::vector<bool>  isItem;
-    int                row = -1;
-
-
+    SyncRow();
 
     if (vk == VK_F2)
     {
@@ -538,20 +551,7 @@ bool UltimaItemList::OnListKey (WPARAM vk)
         return true;
     }
 
-    for (const UltimaItemRow & item : m_rows)
-    {
-        isItem.push_back (item.field.has_value());
-    }
-
-    row = WizardryListKeys::IsMoveKey (vk) ? WizardryListKeys::GetTargetRow (isItem, m_row, vk, m_list.GetVisibleRowCapacity()) : -1;
-
-    if (row >= 0)
-    {
-        SelectRow (row);
-        m_list.EnsureVisible (row);
-    }
-
-    return row >= 0;
+    return false;
 }
 
 

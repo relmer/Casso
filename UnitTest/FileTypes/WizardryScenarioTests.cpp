@@ -272,11 +272,11 @@ public:
 
         auto  map = std::find_if (file.paragraphs.begin(), file.paragraphs.end(), [] (const Paragraph & p) { return !p.picture.empty(); });
 
-        const PictureTip *  door   = map->GetTipAt (kBorder + kCell / 2,         kBorder + 19 * kCell + kCell / 2);
-        const PictureTip *  stairs = map->GetTipAt (kBorder + kCell + kCell / 2, kBorder + 19 * kCell + kCell / 2);
-        const PictureTip *  fight  = map->GetTipAt (kBorder + kCell / 2,         kBorder + 18 * kCell + kCell / 2);
+        std::optional<PictureTip>  door   = map->GetTipAt (kBorder + kCell / 2,         kBorder + 19 * kCell + kCell / 2);
+        std::optional<PictureTip>  stairs = map->GetTipAt (kBorder + kCell + kCell / 2, kBorder + 19 * kCell + kCell / 2);
+        std::optional<PictureTip>  fight  = map->GetTipAt (kBorder + kCell / 2,         kBorder + 18 * kCell + kCell / 2);
 
-        Assert::IsNotNull (door);
+        Assert::IsTrue    (door.has_value());
         Assert::AreEqual  (std::wstring (L"0 east, 0 north"), door->lines[0].second);
         Assert::AreEqual  (0u, door->lines[0].first, L"The place has no swatch");
         Assert::AreEqual  (std::wstring (L"Door to the east"), door->lines[1].second);
@@ -285,7 +285,7 @@ public:
         Assert::AreEqual  (std::wstring (L"The party: GANDALF"), stairs->lines[1].second);
         Assert::AreEqual  (std::wstring (L"Stairs"),    stairs->lines[2].second);
         Assert::AreEqual  (std::wstring (L"Fight zone"), fight->lines[1].second);
-        Assert::IsNull    (map->GetTipAt (1, 1), L"The border has no tip");
+        Assert::IsFalse   (map->GetTipAt (1, 1).has_value(), L"The border has no tip");
     }
 
 

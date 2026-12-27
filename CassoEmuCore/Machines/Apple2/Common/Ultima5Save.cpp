@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/Ultima5Save.h"
+#include "Machines/Apple2/Common/UltimaMapPicture.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
 #include "Machines/Apple2/Common/UltimaFields.h"
@@ -54,9 +55,6 @@ static constexpr struct { Byte first; Byte last; uint32_t argb; const wchar_t * 
 
 static constexpr uint32_t        s_kOtherTile   = 0xFFC850C8;
 static constexpr uint32_t        s_kPartyMark   = 0xFFFFFFFF;
-static constexpr uint32_t        s_kPartyEdge   = 0xFF000000;
-static constexpr uint32_t        s_kHatchDark   = 0xFF282828;
-static constexpr uint32_t        s_kHatchLight  = 0xFFC8C8C8;
 static constexpr int             s_kTilePixels  = 2;
 
 
@@ -425,76 +423,33 @@ uint32_t Ultima5Save::GetTileColor (Byte tile)
 
 void Ultima5Save::RenderMap (const std::vector<Byte> & sectors, std::span<const bool> unreadable, int partyX, int partyY, Paragraph & ioMap)
 {
-    constexpr int  kMarkTiles      = 3;
-    constexpr int  kStripeWidth    = 2;
-    int            side            = kWorldSide * s_kTilePixels;
-    int            markLeft        = (partyX - kMarkTiles / 2) * s_kTilePixels;
-    int            markTop         = (partyY - kMarkTiles / 2) * s_kTilePixels;
-    int            markSide        = kMarkTiles * s_kTilePixels;
+    constexpr int             kMarkTiles = 3;
+    UltimaMapPicture::Source  source;
 
 
 
-    ioMap.width      = side;
-    ioMap.height     = side;
-    ioMap.tipCell    = s_kTilePixels;
-    ioMap.tipLeft    = 0;
-    ioMap.tipTop     = 0;
-    ioMap.tipColumns = kWorldSide;
-    ioMap.pingX      = partyX * s_kTilePixels + s_kTilePixels / 2;
-    ioMap.pingY      = partyY * s_kTilePixels + s_kTilePixels / 2;
-    ioMap.canZoom    = true;
-    ioMap.picture.assign ((size_t) side * (size_t) side, s_kOtherTile);
-    ioMap.tips.assign ((size_t) kWorldSide * (size_t) kWorldSide, PictureTip());
+    source.side       = kWorldSide;
+    source.tilePixels = s_kTilePixels;
+    source.markTiles  = kMarkTiles;
+    source.column     = partyX;
+    source.row        = partyY;
+    source.tiles.reserve ((size_t) kWorldSide * (size_t) kWorldSide);
+    source.lost.reserve  ((size_t) kWorldSide * (size_t) kWorldSide);
 
     for (int y = 0; y < kWorldSide; y++)
     {
         for (int x = 0; x < kWorldSide; x++)
         {
-            Byte          tile    = GetTile (sectors, x, y);
-            int           chunk   = (y / kRegionSide) * kRegionSide + (x / kRegionSide);
-            size_t        offset  = ProDosSkeleton::GetBlockByteOffset (sectors.size(), kMapFirstBlock + chunk / 2, (size_t) (chunk % 2) * kChunkBytes);
-            size_t        sector  = offset / kChunkBytes;
-            bool          isLost  = sector < unreadable.size() && unreadable[sector];
-            PictureTip  & tip     = ioMap.tips[(size_t) y * kWorldSide + (size_t) x];
+            int     chunk  = (y / kRegionSide) * kRegionSide + (x / kRegionSide);
+            size_t  offset = ProDosSkeleton::GetBlockByteOffset (sectors.size(), kMapFirstBlock + chunk / 2, (size_t) (chunk % 2) * kChunkBytes);
+            size_t  sector = offset / kChunkBytes;
 
-            for (int py = 0; py < s_kTilePixels; py++)
-            {
-                for (int px = 0; px < s_kTilePixels; px++)
-                {
-                    int  column = x * s_kTilePixels + px;
-                    int  row    = y * s_kTilePixels + py;
-
-                    ioMap.picture[(size_t) row * (size_t) side + (size_t) column] = isLost ? (((column + row) / kStripeWidth) % 2 == 0 ? s_kHatchDark : s_kHatchLight)
-                                                                                           : GetTileColor (tile);
-                }
-            }
-
-            tip.lines.push_back ({ 0, std::format (L"Column {}, row {}", x, y) });
-
-            if (isLost)
-            {
-                tip.lines.push_back ({ kHatchedSwatch, L"Couldn't be read" });
-                continue;
-            }
-
-            if (x == partyX && y == partyY)
-            {
-                tip.lines.push_back ({ s_kPartyMark, L"The party" });
-            }
-
-            tip.lines.push_back ({ GetTileColor (tile), GetTileName (tile) });
+            source.tiles.push_back (GetTile (sectors, x, y));
+            source.lost.push_back  (sector < unreadable.size() && unreadable[sector]);
         }
     }
 
-    for (int row = (std::max) (0, markTop); row < (std::min) (side, markTop + markSide); row++)
-    {
-        for (int column = (std::max) (0, markLeft); column < (std::min) (side, markLeft + markSide); column++)
-        {
-            bool  isEdge = row == markTop || column == markLeft || row == markTop + markSide - 1 || column == markLeft + markSide - 1;
-
-            ioMap.picture[(size_t) row * (size_t) side + (size_t) column] = isEdge ? s_kPartyEdge : s_kPartyMark;
-        }
-    }
+    UltimaMapPicture::Render (source, GetTileColor, GetTileName, ioMap);
 }
 
 
@@ -693,7 +648,7 @@ HRESULT Ultima5Save::Decode (const std::vector<Byte> & sectors, std::span<const 
     RenderMap (sectors, unreadable, x, y, map);
 
     outFile.paragraphs.push_back (MakeParagraph ({ Run { L"Ultima V: Warriors of Destiny", true } }));
-    outFile.paragraphs.push_back (MakeParagraph ({ Run { std::format (L"Saved game, the party at column {}, row {}, on {}-{}-{} at {}:{:02}", x, y,
+    outFile.paragraphs.push_back (MakeParagraph ({ Run { std::format (L"{}, on {}-{}-{} at {}:{:02}", UltimaPreview::GetPlaceText (sectors),
                                                                       ReadBcd (party, kMonthAt, 1), ReadBcd (party, kDayAt, 1), ReadBcd (party, kYearAt, kWordBytes),
                                                                       ReadBcd (party, kHourAt, 1), ReadBcd (party, kMinuteAt, 1)),
                                                         false, false, false, RunColor::Muted } }));

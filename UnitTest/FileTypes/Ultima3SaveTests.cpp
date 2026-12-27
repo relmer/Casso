@@ -346,15 +346,13 @@ public:
 
         const Paragraph &  map = decoded.paragraphs[at];
 
-        const PictureTip * water = map.GetTipAt (3 * 5 + 2, 2);
-        const PictureTip * grass = map.GetTipAt (20 * 5 + 2, 30 * 5 + 2);
-        const PictureTip * party = map.GetTipAt (6 * 5 + 2, 13 * 5 + 2);
+        std::optional<PictureTip>  water = map.GetTipAt (3 * 5 + 2, 2);
+        std::optional<PictureTip>  grass = map.GetTipAt (20 * 5 + 2, 30 * 5 + 2);
+        std::optional<PictureTip>  party = map.GetTipAt (6 * 5 + 2, 13 * 5 + 2);
 
         Assert::AreEqual (5, map.tipCell);
-        Assert::AreEqual ((size_t) 64 * 64, map.tips.size());
-        Assert::IsNotNull (water);
-        Assert::IsNotNull (grass);
-        Assert::IsNotNull (party);
+        Assert::AreEqual ((size_t) 64 * 64, map.tipKinds.size());
+        Assert::IsTrue   (water.has_value() && grass.has_value() && party.has_value());
         Assert::AreEqual (std::wstring (L"Column 3, row 0"), water->lines[0].second);
         Assert::AreEqual (std::wstring (L"Water"),           water->lines[1].second);
         Assert::AreEqual (0xFF2846A0u,                       water->lines[1].first, L"the swatch is the color the map draws water in");
@@ -454,6 +452,7 @@ public:
         for (size_t i = 0; i < first.paragraphs.size(); i++)
         {
             Assert::IsTrue   (first.paragraphs[i].picture == later.paragraphs[i].picture, L"the map is the same");
+            Assert::IsTrue   (first.paragraphs[i].tipKinds == later.paragraphs[i].tipKinds);
             Assert::AreEqual (first.paragraphs[i].tips.size(), later.paragraphs[i].tips.size());
 
             for (size_t tip = 0; tip < first.paragraphs[i].tips.size(); tip++)

@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/UltimaLevelDialog.h"
+#include "CassoExplorer/CharacterPanel.h"
 #include "CassoExplorer/Model/EditSessionTools.h"
 #include "CassoExplorer/Model/UltimaCharacterText.h"
 #include "CassoExplorer/Model/UltimaEditSession.h"
@@ -143,7 +144,8 @@ void UltimaLevelDialog::CreateFields()
     m_exp.SetTheme        (m_theme);
     m_exp.SetHwnd         (GetHwnd());
     m_exp.SetTextRenderer (GetTextRenderer());
-    m_exp.SetMaxLength    (std::to_wstring (UltimaLevelPlanner::kMostExperience).size() + 1);
+    CharacterPanel::GroupDigits (m_exp);
+    m_exp.SetMaxLength    (std::to_wstring (UltimaLevelPlanner::kMostExperience).size());
     m_exp.SetOnChange     ([this] (const std::wstring & text) { OnExperienceText (text); });
 
     m_slider.SetRange     (1.0f, (float) top);

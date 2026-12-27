@@ -13,6 +13,9 @@ Entries before versioning was introduced use dates only.
 #### Casso Explorer
 
 - Add a character editor for the 1981 Ultima and Ultima I to V.
+- Add "Copy map" to the menu of a map in a saved game's preview.
+- Add thousands separators to the numbers in the Wizardry previews and character
+  editors.
 
 ### Fixed
 

@@ -306,6 +306,11 @@ void WizardryCharacterDialog::CreateFields()
 
     m_age.SetSpinRange   (WizardryCharacter::kAgeYearsMin, WizardryCharacter::kAgeYearsMax);
 
+    for (DxuiTextInput * input : { &m_hpLeft, &m_hpMost, &m_gold })
+    {
+        CharacterPanel::GroupDigits (*input);
+    }
+
     m_hpLeft.SetOnChange ([this] (const std::wstring & text) { OnNumberChanged (RosterField::HpLeft,     -1, text); });
     m_hpMost.SetOnChange ([this] (const std::wstring & text) { OnNumberChanged (RosterField::HpMost,     -1, text); });
     m_age.SetOnChange    ([this] (const std::wstring & text) { OnNumberChanged (RosterField::Age,        -1, text); });

@@ -780,6 +780,8 @@ bool DxuiListGroups::OnPress (int lx, int ly)
 //
 //  SelectGroup
 //
+//  Selects the group's rows, and in a list that selects one row, none.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DxuiListGroups::SelectGroup (int group)
@@ -795,8 +797,10 @@ void DxuiListGroups::SelectGroup (int group)
         return;
     }
 
-    first = m_groups[(size_t) group].firstRow;
-    end   = (group + 1 < (int) m_groups.size()) ? m_groups[(size_t) group + 1].firstRow : m_list.GetRowCount();
+    first = m_list.m_multiSelect ? m_groups[(size_t) group].firstRow : -1;
+    end   = !m_list.m_multiSelect                  ? -1
+          : (group + 1 < (int) m_groups.size()) ? m_groups[(size_t) group + 1].firstRow
+                                                  : m_list.GetRowCount();
 
     for (int r = first; r < end; r++)
     {

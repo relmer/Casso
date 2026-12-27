@@ -31,7 +31,13 @@ public:
         : m_layout (layout), m_geometry (geometry), m_viewport (viewport) {}
 
     bool   HitTest       (POINT point, int & outRow, int & outX, int & outY) const;
-    bool   IsOverMap     (POINT point) const;
+    bool   IsOverMap     (POINT point) const { return GetMapRowAt (point) >= 0; }
+
+    //  The row of the map under a point, and of the first map with a line in
+    //  view; -1 for none.
+    int    GetMapRowAt     (POINT point) const;
+    int    GetMapRowInView () const;
+
     bool   SetOutline    (int row, const RECT & pictureRect);
     void   ClearOutline  () { m_outlineRow = -1; }
     void   Paint         (IDxuiTextRenderer & text, const IDxuiTheme & theme, int row) const;

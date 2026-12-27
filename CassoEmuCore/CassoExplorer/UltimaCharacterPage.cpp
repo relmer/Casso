@@ -252,12 +252,12 @@ void UltimaCharacterPage::CreateFields()
 
 void UltimaCharacterPage::StyleLabels()
 {
-    for (DxuiLabel * label : { &m_level, &m_exp, &m_identity, &m_rowLevel, &m_location, &m_vehicles })
+    for (DxuiLabel * label : { &m_level, &m_exp, &m_identity, &m_rowLevel, &m_location, &m_transport, &m_vehicles })
     {
         ExplorerTextStyles::Apply (*label, ExplorerTextStyles::kFormLabel);
     }
 
-    for (DxuiLabel * label : { &m_nameLabel, &m_hpOf, &m_magicMost, &m_marksLabel, &m_cardsLabel, &m_attrLabel, &m_conditionLabel, &m_inventoryLabel, &m_locationLabel, &m_vehiclesLabel })
+    for (DxuiLabel * label : { &m_nameLabel, &m_hpOf, &m_magicMost, &m_marksLabel, &m_cardsLabel, &m_attrLabel, &m_conditionLabel, &m_inventoryLabel, &m_locationLabel, &m_transportLabel, &m_vehiclesLabel })
     {
         UltimaFieldControls::StyleLabel (*label);
     }
@@ -289,9 +289,10 @@ void UltimaCharacterPage::StyleLabels()
     m_marksLabel.SetText     (L"Marks");
     m_cardsLabel.SetText     (L"Cards");
     m_locationLabel.SetText  (L"Location");
+    m_transportLabel.SetText (L"Transport");
     m_vehiclesLabel.SetText  (L"Vehicles");
 
-    for (DxuiLabel * value : { &m_rowLevel, &m_location, &m_vehicles })
+    for (DxuiLabel * value : { &m_rowLevel, &m_location, &m_transport, &m_vehicles })
     {
         value->SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Center);
     }
@@ -476,6 +477,11 @@ void UltimaCharacterPage::AddFlags()
     if (HasSafePlace())
     {
         rows.push_back ({ &m_locationLabel, { { &m_location, 0 }, { &m_move, CharacterPanel::GetButtonWidthDip ({ &m_move }), true, s_kButtonTallDip } }, false, s_kButtonRowDip });
+    }
+
+    if (HasSafePlace() && !m_session->GetTransportText (m_entry).empty())
+    {
+        rows.push_back ({ &m_transportLabel, { { &m_transport, 0 } }, false, s_kLineDip });
     }
 
     if (!m_session->GetVehiclesText (m_entry).empty())
@@ -706,6 +712,7 @@ void UltimaCharacterPage::Refresh()
     m_level.SetText    (HasLevelDialog() ? levelText : std::wstring());
     m_rowLevel.SetText (levelText);
     m_location.SetText (m_session->GetLocationText (m_entry));
+    m_transport.SetText (m_session->GetTransportText (m_entry));
     m_vehicles.SetText (m_session->GetVehiclesText (m_entry));
     m_exp.SetText      (exp != nullptr && HasLevelDialog() ? L"Experience " + NumberFormat::FormatInteger (exp->edited) : std::wstring());
     m_note.SetText     (UltimaCharacterText::JoinLines (lines));

@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/UltimaFieldControls.h"
+#include "CassoExplorer/CharacterPanel.h"
 #include "CassoExplorer/Window/ExplorerTextStyles.h"
 
 
@@ -94,6 +95,7 @@ void UltimaFieldControls::AddNumber (const UltimaField & field)
     raw->label.SetText (field.label);
     StyleLabel (raw->label);
     StyleInput (raw->input, m_host);
+    CharacterPanel::GroupDigits (raw->input);
     raw->input.SetMaxLength (std::to_wstring (UltimaFields::GetMost (field.encoding)).size());
     raw->input.SetOnChange  ([this, raw] (const std::wstring & text) { OnNumber (*raw, text); });
     m_numbers.push_back (std::move (number));

@@ -25,7 +25,11 @@ public:
     static std::wstring  GetMapName       (Game game, int map);
     static std::wstring  GetTransportName (Game game, int transport);
 
-    //  The map, if it has a name, the column and row, and any transport, as
-    //  "The Lands of Lord British, column 39, row 33, on foot".
-    static std::wstring  GetLocationText  (Game game, int map, int column, int row, std::optional<int> transport = std::nullopt);
+    //  "Britannia (column 86, row 108)", or "Column 86, row 108" for a map
+    //  with no name.
+    static std::wstring  GetLocationText  (Game game, int map, int column, int row);
+
+    //  The line over a preview's map, as "Saved game, the party in Britannia
+    //  (column 86, row 108)".
+    static std::wstring  GetSavedGameText (Game game, bool hasParty, int map, int column, int row);
 };

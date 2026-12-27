@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/Ultima2Save.h"
+#include "Machines/Apple2/Common/UltimaMapPicture.h"
 #include "Machines/Apple2/Common/Dos33Volume.h"
 #include "Machines/Apple2/Common/UltimaPreview.h"
 
@@ -23,7 +24,6 @@ static constexpr struct { Byte tile; uint32_t argb; const wchar_t * pszName; } s
 
 static constexpr uint32_t  s_kPlaceTile  = 0xFFDCBE3C;
 static constexpr uint32_t  s_kPartyMark  = 0xFFFFFFFF;
-static constexpr uint32_t  s_kPartyEdge  = 0xFF000000;
 static constexpr int       s_kTilePixels = 6;
 
 //  The game's names, in the order of their numbers. The first weapon, armor,
@@ -314,51 +314,18 @@ uint32_t Ultima2Save::GetTileColor (Byte tile)
 
 void Ultima2Save::RenderMap (const std::vector<Byte> & map, int partyX, int partyY, Paragraph & ioMap)
 {
-    int  side = kMapSide * s_kTilePixels;
+    UltimaMapPicture::Source  source;
 
 
 
-    ioMap.width      = side;
-    ioMap.height     = side;
-    ioMap.tipCell    = s_kTilePixels;
-    ioMap.tipLeft    = 0;
-    ioMap.tipTop     = 0;
-    ioMap.tipColumns = kMapSide;
-    ioMap.pingX      = partyX * s_kTilePixels + s_kTilePixels / 2;
-    ioMap.pingY      = partyY * s_kTilePixels + s_kTilePixels / 2;
-    ioMap.canZoom    = true;
-    ioMap.picture.assign ((size_t) side * (size_t) side, s_kPlaceTile);
-    ioMap.tips.assign ((size_t) kMapSide * (size_t) kMapSide, PictureTip());
+    source.side       = kMapSide;
+    source.tilePixels = s_kTilePixels;
+    source.column     = partyX;
+    source.row        = partyY;
+    source.markName   = L"The player";
+    source.tiles      = map;
 
-    for (int y = 0; y < kMapSide; y++)
-    {
-        for (int x = 0; x < kMapSide; x++)
-        {
-            Byte          tile    = map[(size_t) y * kMapSide + (size_t) x];
-            bool          isParty = x == partyX && y == partyY;
-            PictureTip  & tip     = ioMap.tips[(size_t) y * kMapSide + (size_t) x];
-
-            for (int py = 0; py < s_kTilePixels; py++)
-            {
-                for (int px = 0; px < s_kTilePixels; px++)
-                {
-                    bool      isEdge = py == 0 || px == 0 || py == s_kTilePixels - 1 || px == s_kTilePixels - 1;
-                    uint32_t  color  = isParty ? (isEdge ? s_kPartyEdge : s_kPartyMark) : GetTileColor (tile);
-
-                    ioMap.picture[(size_t) (y * s_kTilePixels + py) * (size_t) side + (size_t) (x * s_kTilePixels + px)] = color;
-                }
-            }
-
-            tip.lines.push_back ({ 0, std::format (L"Column {}, row {}", x, y) });
-
-            if (isParty)
-            {
-                tip.lines.push_back ({ s_kPartyMark, L"The player" });
-            }
-
-            tip.lines.push_back ({ GetTileColor (tile), GetTileName (tile) });
-        }
-    }
+    UltimaMapPicture::Render (source, GetTileColor, GetTileName, ioMap);
 }
 
 
@@ -650,7 +617,7 @@ HRESULT Ultima2Save::Decode (const std::vector<Byte> & sectors, std::span<const 
     CBRFEx (isParsed, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), outError = L"The disk doesn't have an Ultima II saved game.");
 
     outFile.paragraphs.push_back (MakeParagraph ({ Run { L"Ultima II: Revenge of the Enchantress", true } }));
-    outFile.paragraphs.push_back (MakeParagraph ({ Run { std::format (L"Saved game, the player at column {}, row {}", c.x, c.y), false, false, false, RunColor::Muted } }));
+    outFile.paragraphs.push_back (MakeParagraph ({ Run { UltimaPreview::GetPlaceText (sectors), false, false, false, RunColor::Muted } }));
     if (TryReadMap (sectors, c.period, c.area, tiles))
     {
         RenderMap (tiles, c.x, c.y, map);

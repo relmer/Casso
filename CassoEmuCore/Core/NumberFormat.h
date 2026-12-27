@@ -58,6 +58,10 @@ public:
     //  separator, so a number typed with separators can be parsed.
     static std::wstring  RemoveThousandsSeparators (std::wstring_view text);
 
+    //  Typed text with its digits grouped, or the same text if it isn't a
+    //  whole number.
+    static std::wstring  GroupDigits (const std::wstring & text);
+
     //  The same, with the settings given.
     static std::wstring  FormatInteger (int64_t value, const NumberSettings & settings);
     static std::wstring  FormatFixed   (double value, int decimals, bool isGrouped, const NumberSettings & settings);

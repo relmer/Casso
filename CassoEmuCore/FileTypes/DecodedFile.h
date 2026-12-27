@@ -232,7 +232,10 @@ struct RecordTable;
 
 
 //  A picture's tips are a grid of tipCell-pixel cells from (tipLeft, tipTop),
-//  tipColumns wide, row by row. A paragraph with a table is the table alone.
+//  tipColumns wide, row by row. A map with many cells and few kinds of cell
+//  has a tip for each kind, the kind of each cell in tipKinds, and the cell's
+//  column and row as the first line of its tip. A paragraph with a table is
+//  the table alone.
 struct Paragraph
 {
     Alignment                           alignment  = Alignment::Left;
@@ -241,6 +244,7 @@ struct Paragraph
     int                                 width      = 0;
     int                                 height     = 0;
     std::vector<PictureTip>             tips;
+    std::vector<uint16_t>               tipKinds;                       // each cell's index in tips; empty for a tip a cell
     int                                 tipCell    = 0;
     int                                 tipLeft    = 0;
     int                                 tipTop     = 0;
@@ -254,14 +258,29 @@ struct Paragraph
     int                                 cellRuns   = 0;                 // how many of the first runs repeat a record's cells
     std::shared_ptr<const RecordTable>  table;
 
-    bool  operator== (const Paragraph &) const = default;               //  The tip of the cell at a pixel of the picture, or nullptr.
-    const PictureTip * GetTipAt (int x, int y) const
-    {
-        int  column = (tipCell > 0 && x >= tipLeft) ? (x - tipLeft) / tipCell : -1;
-        int  row    = (tipCell > 0 && y >= tipTop)  ? (y - tipTop)  / tipCell : -1;
-        int  index  = row * tipColumns + column;
+    bool  operator== (const Paragraph &) const = default;
 
-        return (column >= 0 && column < tipColumns && row >= 0 && index < (int) tips.size()) ? &tips[(size_t) index] : nullptr;
+    //  The tip of the cell at a pixel of the picture.
+    std::optional<PictureTip> GetTipAt (int x, int y) const
+    {
+        int                        column = (tipCell > 0 && x >= tipLeft) ? (x - tipLeft) / tipCell : -1;
+        int                        row    = (tipCell > 0 && y >= tipTop)  ? (y - tipTop)  / tipCell : -1;
+        size_t                     index  = (column >= 0 && column < tipColumns && row >= 0) ? (size_t) row * (size_t) tipColumns + (size_t) column : SIZE_MAX;
+        bool                       isKind = index < tipKinds.size();
+        size_t                     at     = isKind ? tipKinds[index] : tipKinds.empty() ? index : SIZE_MAX;
+        std::optional<PictureTip>  tip;
+
+        if (at < tips.size())
+        {
+            tip = tips[at];
+
+            if (isKind)
+            {
+                tip->lines.insert (tip->lines.begin(), { 0, std::format (L"Column {}, row {}", column, row) });
+            }
+        }
+
+        return tip;
     }
 };
 

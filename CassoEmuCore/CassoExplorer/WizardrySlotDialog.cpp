@@ -221,6 +221,7 @@ void WizardrySlotDialog::CreateInputs()
         number.input->SetTheme        (m_theme);
         number.input->SetHwnd         (GetHwnd());
         number.input->SetTextRenderer (GetTextRenderer());
+        CharacterPanel::GroupDigits (*number.input);
         number.input->SetOnChange     ([this, field, index] (const std::wstring & text)
         {
             if (!m_loading)

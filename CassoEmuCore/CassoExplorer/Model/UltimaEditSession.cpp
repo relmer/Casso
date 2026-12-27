@@ -286,7 +286,6 @@ std::wstring UltimaEditSession::GetLocationText (size_t entry) const
 {
     const UltimaEntryEdit  & edit   = m_edits[entry];
     auto                     getInt = [&edit] (UltimaField::Id id) { const UltimaFieldEdit * found = edit.Find (id); return found == nullptr ? 0 : (int) found->edited; };
-    std::optional<int>       transport;
 
 
 
@@ -300,12 +299,7 @@ std::wstring UltimaEditSession::GetLocationText (size_t entry) const
         return s_kNoParty;
     }
 
-    if (!HasParty())
-    {
-        transport = getInt (UltimaField::Id::Transport);
-    }
-
-    return UltimaPlaces::GetLocationText (m_save.GetGame(), getInt (UltimaField::Id::Map), getInt (UltimaField::Id::Column), getInt (UltimaField::Id::Row), transport);
+    return UltimaPlaces::GetLocationText (m_save.GetGame(), getInt (UltimaField::Id::Map), getInt (UltimaField::Id::Column), getInt (UltimaField::Id::Row));
 }
 
 

@@ -25,10 +25,10 @@ public:
 
     TEST_METHOD (APartysLocationHasTheMapsName)
     {
-        Assert::AreEqual (std::wstring (L"Sosaria, column 44, row 20"),         UltimaPlaces::GetLocationText (Game::Ultima3, 0, 44, 20));
+        Assert::AreEqual (std::wstring (L"Sosaria (column 44, row 20)"),         UltimaPlaces::GetLocationText (Game::Ultima3, 0, 44, 20));
         Assert::AreEqual (std::wstring (L"Column 44, row 20"),                  UltimaPlaces::GetLocationText (Game::Ultima3, 1, 44, 20));
-        Assert::AreEqual (std::wstring (L"Britannia, column 86, row 108"),      UltimaPlaces::GetLocationText (Game::Ultima4, 0, 86, 108));
-        Assert::AreEqual (std::wstring (L"The Underworld, column 74, row 9"),   UltimaPlaces::GetLocationText (Game::Ultima5, 0xFF, 74, 9));
+        Assert::AreEqual (std::wstring (L"Britannia (column 86, row 108)"),      UltimaPlaces::GetLocationText (Game::Ultima4, 0, 86, 108));
+        Assert::AreEqual (std::wstring (L"The Underworld (column 74, row 9)"),   UltimaPlaces::GetLocationText (Game::Ultima5, 0xFF, 74, 9));
     }
 
 
@@ -43,5 +43,13 @@ public:
         Assert::AreEqual (std::wstring (L"Magic carpet"),  UltimaPlaces::GetTransportName (Game::Ultima5, 0x15));
         Assert::AreEqual (std::wstring (L"Ship"),          UltimaPlaces::GetTransportName (Game::Ultima5, 0x27));
         Assert::AreEqual (std::wstring (L"Skiff"),         UltimaPlaces::GetTransportName (Game::Ultima5, 0x29));
+    }
+
+
+    TEST_METHOD (TheSavedGameLineHasThePlaceAndWhoIsThere)
+    {
+        Assert::AreEqual (std::wstring (L"Saved game, the party in Britannia (column 86, row 108)"),  UltimaPlaces::GetSavedGameText (Game::Ultima4, true,  0, 86, 108));
+        Assert::AreEqual (std::wstring (L"Saved game, the player in 1423 B.C. (column 18, row 20)"), UltimaPlaces::GetSavedGameText (Game::Ultima2, false, 2, 18, 20));
+        Assert::AreEqual (std::wstring (L"Saved game, the party at column 44, row 20"),               UltimaPlaces::GetSavedGameText (Game::Ultima3, true,  1, 44, 20));
     }
 };

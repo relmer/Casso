@@ -105,14 +105,14 @@ public:
 
         AssertSucceeded (Ultima5Save::Decode (disk, {}, decoded, error));
 
-        const Paragraph &   map   = FindMap (decoded);
-        const PictureTip *  party = map.GetTipAt (Builder::kPartyX * 2, Builder::kPartyY * 2);
+        const Paragraph &          map   = FindMap (decoded);
+        std::optional<PictureTip>  party = map.GetTipAt (Builder::kPartyX * 2, Builder::kPartyY * 2);
 
         Assert::AreEqual (512, map.width);
         Assert::AreEqual (Builder::kPartyX * 2 + 1, map.pingX);
         Assert::IsTrue   (map.canZoom);
         Assert::IsTrue   ((&map)[1].isLegend, L"the legend follows the map");
-        Assert::IsNotNull (party);
+        Assert::IsTrue   (party.has_value());
         Assert::AreEqual (std::wstring (L"Column 74, row 9"), party->lines[0].second);
         Assert::AreEqual (std::wstring (L"The party"),        party->lines[1].second);
         Assert::AreEqual (std::wstring (L"Grass"),            party->lines[2].second);

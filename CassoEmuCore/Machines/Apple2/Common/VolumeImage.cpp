@@ -753,8 +753,9 @@ Error:
 //  its volume, sync runs, length, the place of every sector and, on a flux
 //  track, its recorded timing all stay as they were.
 //
-//  The prior buffer is decoded here rather than taken from the caller so the
-//  two sides of the comparison cannot disagree about what the image held. A
+//  The prior buffer is decoded from the file's bytes, or found in the cache of
+//  such decodes, rather than taken from the caller, so both sides of the
+//  comparison are the same decode of the image. A
 //  track that decoded Partial contributes its zeros to both sides, so it counts
 //  as changed only when the edit genuinely landed on it -- at which point it is
 //  refused.
@@ -777,6 +778,7 @@ HRESULT VolumeImage::SaveBitStream (
     vector<int>               changed;
     vector<SectorWrite>       writes;
     vector<SectorWriteError>  errors;
+    bool                      isDecoded  = false;
     bool                      imageOk    = false;
     bool                      tracksOk   = false;
     bool                      sameSize   = false;
@@ -788,8 +790,15 @@ HRESULT VolumeImage::SaveBitStream (
     hr = LoadBitStream (format, originalFileBytes, image);
     CHR (hr);
 
-    hr = DenibblizeBitStream (image, prior, report);
+    isDecoded = SectorDecodeCache::Find (originalFileBytes, hr, prior, report);
     CHR (hr);
+
+    if (!isDecoded)
+    {
+        hr = DenibblizeBitStream (image, prior, report);
+        SectorDecodeCache::Store (originalFileBytes, hr, prior, report);
+        CHR (hr);
+    }
 
     sameSize = prior.size() == editedSectors.size();
     thirteen = prior.size() == ThirteenSectorCodec::kImageByteSize;

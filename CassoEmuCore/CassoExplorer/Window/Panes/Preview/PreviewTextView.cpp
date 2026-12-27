@@ -7,7 +7,9 @@
 #include "CassoExplorer/Window/Panes/ExplorerStatusBar.h"
 #include "CassoExplorer/Window/Managers/ExplorerLayout.h"
 #include "CassoExplorer/Window/Managers/ExplorerInput.h"
+#include "CassoExplorer/Window/Managers/ExplorerMenus.h"
 #include "CassoExplorer/Window/Managers/ExplorerPreviewManager.h"
+#include "CassoExplorer/Window/Managers/ExplorerPreviewOutput.h"
 #include "CassoExplorer/Window/Managers/ExplorerTips.h"
 #include "CassoExplorer/Window/Panes/ExplorerPane.h"
 #include "CassoExplorer/CassoExplorerBrowser.h"
@@ -61,7 +63,7 @@ void PreviewTextView::Configure()
     m_text->SetIconFace      (DxuiTextRenderer::IsFontFamilyInstalled (DxuiToolbar::kFluentIconFace)
                               ? DxuiToolbar::kFluentIconFace
                               : DxuiToolbar::kMdl2IconFace);
-    m_text->SetOnContextMenu ([this] (POINT at) { ShowContextMenu (at.x, at.y); });
+    m_text->SetOnContextMenu ([this] (POINT at) { ShowContextMenu (at.x, at.y, m_text->GetPictures().GetMapRowAt (at)); });
     ExplorerTextStyles::Apply (*m_text, ExplorerTextStyles::kPreviewText);
     m_text->SetZoom          ((float) m_context.prefs.previewZoom / 100.0f);
 }
@@ -587,7 +589,7 @@ bool PreviewTextView::HandleTextMouse (const DxuiMouseEvent & ev)
 void PreviewTextView::UpdateTipAt (const DxuiMouseEvent & ev)
 {
     const PreviewContent            & preview = m_context.browser.GetPreviewer().GetPreview();
-    const PictureTip                * tip     = nullptr;
+    std::optional<PictureTip>         tip;
     int                               row     = 0;
     int                               x       = 0;
     int                               y       = 0;
@@ -606,7 +608,7 @@ void PreviewTextView::UpdateTipAt (const DxuiMouseEvent & ev)
 
         tip = paragraph.GetTipAt (x, y);
 
-        if (tip != nullptr)
+        if (tip)
         {
             cell.left   = paragraph.tipLeft + (x - paragraph.tipLeft) / paragraph.tipCell * paragraph.tipCell;
             cell.top    = paragraph.tipTop  + (y - paragraph.tipTop)  / paragraph.tipCell * paragraph.tipCell;
@@ -617,12 +619,12 @@ void PreviewTextView::UpdateTipAt (const DxuiMouseEvent & ev)
 
     //  The cell under the pointer is outlined, as the inspector and the
     //  debugger's heat map outline theirs.
-    if (m_text->GetPictures().SetOutline (tip != nullptr ? row : -1, cell))
+    if (m_text->GetPictures().SetOutline (tip ? row : -1, cell))
     {
         m_context.window.Invalidate();
     }
 
-    text = (over && tip == nullptr && !m_text->IsInteracting()) ? m_text->GetTipAt (ev.positionDip, span) : std::wstring();
+    text = (over && !tip && !m_text->IsInteracting()) ? m_text->GetTipAt (ev.positionDip, span) : std::wstring();
 
     if (!text.empty())
     {
@@ -630,7 +632,7 @@ void PreviewTextView::UpdateTipAt (const DxuiMouseEvent & ev)
         return;
     }
 
-    if (tip == nullptr || tip->lines.empty())
+    if (!tip || tip->lines.empty())
     {
         m_context.tips.HideHoverTip (ExplorerTips::TipOwner::Preview);
         return;
@@ -781,17 +783,77 @@ void PreviewTextView::ToggleCrossReference()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PreviewTextView::ShowContextMenu
+//  PreviewTextView::HandleKey
 //
-//  Copy and Select all, which reach the text view as the focused control.
+//  The keys for a context menu open the preview's. Its Copy map is for the
+//  first map in view.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void PreviewTextView::ShowContextMenu (int x, int y)
+bool PreviewTextView::HandleKey (const DxuiKeyEvent & ev)
+{
+    bool  isMenuKey = ev.kind == DxuiKeyEventKind::Down && (ev.vk == VK_APPS || (ev.vk == VK_F10 && ev.shift));
+    RECT  bounds    = m_text->GetBounds();
+
+
+
+    if (isMenuKey)
+    {
+        ShowContextMenu (bounds.left + m_context.scaler.ToPx (s_kMenuLeftDip), bounds.top + m_context.scaler.ToPx (s_kMenuTopDip), m_text->GetPictures().GetMapRowInView());
+    }
+
+    return isMenuKey || m_text->OnKey (ev);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PreviewTextView::CopyMap
+//
+//  The whole map at its rendered size, whatever part of it is in view.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PreviewTextView::CopyMap (int row)
+{
+    const PreviewContent  & preview   = m_context.browser.GetPreviewer().GetPreview();
+    int                     paragraph = (row >= 0 && row < (int) m_rowParagraph.size()) ? m_rowParagraph[(size_t) row] : -1;
+    DxuiIconImage           picture;
+
+
+
+    if (preview.kind == PreviewContent::Kind::Document && paragraph >= 0 && paragraph < (int) preview.paragraphs.size())
+    {
+        picture.width      = preview.paragraphs[(size_t) paragraph].width;
+        picture.height     = preview.paragraphs[(size_t) paragraph].height;
+        picture.bgraPremul = preview.paragraphs[(size_t) paragraph].picture;
+
+        ExplorerPreviewOutput::CopyPicture (m_context, picture);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PreviewTextView::ShowContextMenu
+//
+//  Copy and Select all, and Copy map for a row with a map.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PreviewTextView::ShowContextMenu (int x, int y, int mapRow)
 {
     std::vector<DxuiPopupMenuItem>  items;
 
 
+
+    m_context.menus.GetMenuCommands().clear();
 
     for (int id : { (int) CassoExplorerCommands::kCopy, (int) CassoExplorerCommands::kSelectAll })
     {
@@ -800,6 +862,11 @@ void PreviewTextView::ShowContextMenu (int x, int y)
         if (command != nullptr)
         {
             items.push_back (DxuiPopupMenuItem::ForCommand (command));
+        }
+
+        if (id == (int) CassoExplorerCommands::kCopy && mapRow >= 0)
+        {
+            m_context.menus.AddMenuCommand (items, L"Copy &map", [this, mapRow]() { CopyMap (mapRow); });
         }
     }
 

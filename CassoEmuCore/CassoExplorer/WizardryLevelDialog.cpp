@@ -208,6 +208,9 @@ void WizardryLevelDialog::CreateFields()
     m_slider.SetShowValue (false);
     m_slider.SetOnChange ([this] (float value) { if (!m_loading) { m_planner.SetLevel ((int) std::lround (value)); LoadPlan (nullptr); } });
 
+    CharacterPanel::GroupDigits (m_exp);
+    CharacterPanel::GroupDigits (m_hp);
+
     m_exp.SetOnChange ([this] (const std::wstring & text) { OnExperienceText (text); });
     m_hp.SetSpinRange (W::kHpMostMin, W::kHpMax);
     m_hp.SetOnChange  ([this] (const std::wstring & text) { uint64_t value = 0; if (TryReadNumber (text, value)) { m_planner.SetHpMost ((int) (std::min) (value, (uint64_t) W::kHpMax)); LoadPlan (&m_hp); } });
@@ -385,11 +388,11 @@ void WizardryLevelDialog::LoadPlan (const IDxuiControl * editing)
 
     if (editing != &m_hp)
     {
-        m_hp.SetText (std::format (L"{}", plan.hpMost));
+        m_hp.SetText (NumberFormat::FormatInteger (plan.hpMost));
     }
 
     m_level.SetText   (WizardryCharacterText::GetLevelChangeText (m_planner.GetStart().level, plan.level));
-    m_hpRange.SetText (std::format (L"from {} to {}", plan.hpLow, plan.hpHigh));
+    m_hpRange.SetText (std::format (L"from {} to {}", NumberFormat::FormatInteger (plan.hpLow), NumberFormat::FormatInteger (plan.hpHigh)));
 
     for (int i = 0; i < W::kSpellLevels; i++)
     {

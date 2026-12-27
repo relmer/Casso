@@ -134,6 +134,28 @@ public:
     }
 
 
+    //  A right-click copies the map under it, and the keyboard the first map
+    //  in view.
+    TEST_METHOD (GetMapRow_FindsAZoomablePictureOnly)
+    {
+        Rig  rig;
+
+        Assert::AreEqual (1,  rig.pictures.GetMapRowAt (POINT { 6 + 3, 6 + 16 + 5 }));
+        Assert::AreEqual (-1, rig.pictures.GetMapRowAt (POINT { 6 + 3, 6 + 4 }), L"on text");
+        Assert::AreEqual (1,  rig.pictures.GetMapRowInView());
+
+        rig.viewport.lineCap = 1;
+        Assert::AreEqual (-1, rig.pictures.GetMapRowInView(), L"the map is below the view");
+
+        rig.viewport.topLine = 3;
+        Assert::AreEqual (1,  rig.pictures.GetMapRowInView(), L"the map's last line is in view");
+
+        rig.picture->zoom = false;
+        Assert::AreEqual (-1, rig.pictures.GetMapRowInView());
+        Assert::AreEqual (-1, rig.pictures.GetMapRowAt (POINT { 6 + 3, 6 + 16 + 5 }), L"a picture that isn't a map");
+    }
+
+
     TEST_METHOD (IsPinging_OnlyWithAPingPoint)
     {
         Rig  rig;

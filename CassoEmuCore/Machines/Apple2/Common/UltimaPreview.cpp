@@ -1,12 +1,14 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/UltimaPreview.h"
+#include "Core/NumberFormat.h"
 #include "Core/UnicodeSymbols.h"
 #include "Machines/Apple2/Common/Ultima3Save.h"
 #include "Machines/Apple2/Common/Ultima4Save.h"
 #include "Machines/Apple2/Common/Ultima5Items.h"
 #include "Machines/Apple2/Common/Ultima5Save.h"
 #include "Machines/Apple2/Common/UltimaGameTables.h"
+#include "Machines/Apple2/Common/UltimaPlaces.h"
 #include "Machines/Apple2/Common/UltimaRules.h"
 
 
@@ -284,19 +286,19 @@ std::vector<UltimaPreview::Column> UltimaPreview::GetColumns (Game game, const U
         columns.push_back ({ L"Status", L"Status", Run { GetStatusName (game, (wchar_t) *status), true, false, false, *status == L'G' ? RunColor::Good : RunColor::Bad } });
     }
 
-    columns.push_back ({ L"Hit points", L"HP", most.has_value() ? Run { std::format (L"{} / {}", left, *most), true, false, false, GetHealthColor (left, *most) }
-                                                               : Run { std::format (L"{}", left) } });
+    columns.push_back ({ L"Hit points", L"HP", most.has_value() ? Run { NumberFormat::FormatInteger (left) + L" / " + NumberFormat::FormatInteger (*most), true, false, false, GetHealthColor (left, *most) }
+                                                               : Run { NumberFormat::FormatInteger (left) } });
 
     if (magic.has_value())
     {
-        columns.push_back ({ L"Magic points", L"MP", Run { std::format (L"{}", *magic) } });
+        columns.push_back ({ L"Magic points", L"MP", Run { NumberFormat::FormatInteger (*magic) } });
     }
 
     for (const Value & value : values)
     {
         if (value.field.id == Id::Experience || value.field.id == Id::Food || value.field.id == Id::Gold)
         {
-            columns.push_back ({ value.field.label, value.field.id == Id::Experience ? L"Exp" : value.field.label, Run { std::format (L"{}", value.number) }, kSecondLine });
+            columns.push_back ({ value.field.label, value.field.id == Id::Experience ? L"Exp" : value.field.label, Run { NumberFormat::FormatInteger (value.number) }, kSecondLine });
         }
     }
 
@@ -328,7 +330,7 @@ std::vector<UltimaPreview::Column> UltimaPreview::GetAttributes (std::span<const
         {
             std::wstring  label = value.field.label;
 
-            columns.push_back ({ label, label.substr (0, kShortLetters), Run { std::format (L"{}", value.number) } });
+            columns.push_back ({ label, label.substr (0, kShortLetters), Run { NumberFormat::FormatInteger (value.number) } });
         }
     }
 
@@ -355,7 +357,7 @@ std::vector<UltimaPreview::Column> UltimaPreview::GetCounters (std::span<const V
     {
         if (IsCounter (values, value.field.id))
         {
-            columns.push_back ({ value.field.label, value.field.label, Run { std::format (L"{}", value.number) } });
+            columns.push_back ({ value.field.label, value.field.label, Run { NumberFormat::FormatInteger (value.number) } });
         }
     }
 
@@ -384,7 +386,7 @@ std::vector<UltimaPreview::Column> UltimaPreview::GetVirtues (std::span<const Va
     {
         if (value.field.id == Id::Virtue)
         {
-            columns.push_back ({ value.field.label, value.field.label, Run { value.number == 0 ? std::wstring (L"Avatar") : std::format (L"{}", value.number) } });
+            columns.push_back ({ value.field.label, value.field.label, Run { value.number == 0 ? std::wstring (L"Avatar") : NumberFormat::FormatInteger (value.number) } });
         }
     }
 
@@ -460,7 +462,7 @@ std::wstring UltimaPreview::GetItemText (const Value & value)
         return text + (Ultima4Save::IsQuestItemUsed (value.field.index, value.number) ? L" (used)" : L"");
     }
 
-    return value.number > 1 ? std::format (L"{} ({})", text, value.number) : text;
+    return value.number > 1 ? std::format (L"{} ({})", text, NumberFormat::FormatInteger (value.number)) : text;
 }
 
 
@@ -713,7 +715,7 @@ void UltimaPreview::AddParty (const UltimaSavedGame & save, std::vector<Paragrap
     {
         if (value.field.id == Id::Food || value.field.id == Id::Gold)
         {
-            columns.push_back ({ value.field.label, value.field.label, Run { std::format (L"{}", value.number) } });
+            columns.push_back ({ value.field.label, value.field.label, Run { NumberFormat::FormatInteger (value.number) } });
         }
     }
 
@@ -820,4 +822,37 @@ void UltimaPreview::AddCharacters (std::span<const Byte> sectors, std::vector<Pa
 
 Error:
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaPreview::GetPlaceText
+//
+//  A game with no party has one character, and the place is the character's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring UltimaPreview::GetPlaceText (std::span<const Byte> sectors)
+{
+    HRESULT             hr   = S_OK;
+    std::wstring        text;
+    std::vector<Value>  values;
+    UltimaSavedGame     save;
+    auto                find = [&values] (Id id) { return (int) Find (values, id).value_or (0); };
+
+
+
+    hr = save.Open (sectors);
+    BAIL_OUT_IF (FAILED (hr), hr);
+
+    values = save.HasParty() ? ReadValues (save, save.GetPartyPlaces(), UltimaField::Scope::Party)
+                             : ReadValues (save, save.GetCharacters().front().places, UltimaField::Scope::Character);
+    text   = UltimaPlaces::GetSavedGameText (save.GetGame(), save.HasParty(), find (Id::Map), find (Id::Column), find (Id::Row));
+
+Error:
+    return text;
 }

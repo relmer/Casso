@@ -518,6 +518,7 @@
     <ClCompile Include="Machines\Apple2\Common\UltimaFields.cpp" />
     <ClCompile Include="Machines\Apple2\Common\UltimaGameTables.cpp" />
     <ClCompile Include="Machines\Apple2\Common\UltimaParty.cpp" />
+    <ClCompile Include="Machines\Apple2\Common\UltimaMapPicture.cpp" />
     <ClCompile Include="Machines\Apple2\Common\UltimaPreview.cpp" />
     <ClCompile Include="Machines\Apple2\Common\UltimaPlaces.cpp" />
     <ClCompile Include="Machines\Apple2\Common\UltimaRules.cpp" />
@@ -2019,6 +2020,7 @@
     <ClInclude Include="Machines\Apple2\Common\UltimaFields.h" />
     <ClInclude Include="Machines\Apple2\Common\UltimaGameTables.h" />
     <ClInclude Include="Machines\Apple2\Common\UltimaParty.h" />
+    <ClInclude Include="Machines\Apple2\Common\UltimaMapPicture.h" />
     <ClInclude Include="Machines\Apple2\Common\UltimaPreview.h" />
     <ClInclude Include="Machines\Apple2\Common\UltimaPlaces.h" />
     <ClInclude Include="Machines\Apple2\Common\UltimaRules.h" />

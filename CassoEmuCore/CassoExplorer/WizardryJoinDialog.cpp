@@ -187,14 +187,14 @@ bool WizardryJoinPanel::HitTestMap (POINT point, int & outX, int & outY) const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-const PictureTip * WizardryJoinPanel::GetMapTipAt (POINT point) const
+std::optional<PictureTip> WizardryJoinPanel::GetMapTipAt (POINT point) const
 {
     int  x = 0;
     int  y = 0;
 
 
 
-    return HitTestMap (point, x, y) ? m_map.GetTipAt (x, y) : nullptr;
+    return HitTestMap (point, x, y) ? m_map.GetTipAt (x, y) : std::nullopt;
 }
 
 
@@ -218,7 +218,7 @@ void WizardryJoinPanel::SetOutline (POINT point)
 
     m_outline = RECT();
 
-    if (HitTestMap (point, x, y) && m_map.GetTipAt (x, y) != nullptr)
+    if (HitTestMap (point, x, y) && m_map.GetTipAt (x, y).has_value())
     {
         m_outline.left   = m_map.tipLeft + (x - m_map.tipLeft) / m_map.tipCell * m_map.tipCell;
         m_outline.top    = m_map.tipTop  + (y - m_map.tipTop)  / m_map.tipCell * m_map.tipCell;
@@ -798,13 +798,13 @@ bool WizardryJoinDialog::OnListKey (WPARAM vk)
 
 void WizardryJoinDialog::ShowTip (const DxuiMouseEvent & ev)
 {
-    int64_t             now    = (int64_t) GetTickCount64();
-    RECT                bounds = m_list.GetBounds();
-    POINT               pt     = { ev.positionDip.x, ev.positionDip.y };
-    RECT                cell   = {};
-    std::wstring        full;
-    int                 row    = -1;
-    const PictureTip  * square = m_body->GetMapTipAt (pt);
+    int64_t                    now    = (int64_t) GetTickCount64();
+    RECT                       bounds = m_list.GetBounds();
+    POINT                      pt     = { ev.positionDip.x, ev.positionDip.y };
+    RECT                       cell   = {};
+    std::wstring               full;
+    int                        row    = -1;
+    std::optional<PictureTip>  square = m_body->GetMapTipAt (pt);
 
 
 
@@ -814,7 +814,7 @@ void WizardryJoinDialog::ShowTip (const DxuiMouseEvent & ev)
         return;
     }
 
-    if (square != nullptr && !square->lines.empty())
+    if (square && !square->lines.empty())
     {
         ShowMapTip (*square, pt);
         return;

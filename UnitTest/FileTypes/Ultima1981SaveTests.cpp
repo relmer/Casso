@@ -171,8 +171,8 @@ public:
 
         Assert::IsNotNull (map);
         Assert::IsTrue   (map->pingX >= 0);
-        Assert::AreEqual (std::wstring (L"Town"), map->tips[0].lines.back().second);
-        Assert::AreEqual (std::wstring (L"Grass"), map->tips[1].lines.back().second);
+        Assert::AreEqual (std::wstring (L"Town"), map->GetTipAt (0, 0)->lines.back().second);
+        Assert::AreEqual (std::wstring (L"Grass"), map->GetTipAt (map->tipCell, 0)->lines.back().second);
     }
 
 

@@ -28,6 +28,10 @@ public:
     //  sectors have no saved game.
     static void  AddCharacters (std::span<const Byte> sectors, std::vector<Paragraph> & ioParagraphs);
 
+    //  The line over the map: where the party or the player is. Empty when
+    //  the sectors have no saved game.
+    static std::wstring  GetPlaceText (std::span<const Byte> sectors);
+
 private:
     using Game = UltimaSavedGame::Game;
     using Id   = UltimaField::Id;

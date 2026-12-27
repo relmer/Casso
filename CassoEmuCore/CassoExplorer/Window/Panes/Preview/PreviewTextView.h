@@ -54,7 +54,7 @@ public:
     void            SetScrollPx           (int scrollPx) override { m_text->GetScroll().SetTopLine ((scrollPx + m_text->GetLayout().GetCellHeightPx() / 2) / (std::max) (1, m_text->GetLayout().GetCellHeightPx())); }
     void            SetScrollbarHidden    (bool isHidden) override { m_text->GetScroll().SetVerticalScrollbarHidden (isHidden); }
 
-    bool            HandleKey             (const DxuiKeyEvent & ev) { return m_text->OnKey (ev); }
+    bool            HandleKey             (const DxuiKeyEvent & ev);
 
     //  Every mouse event in the window: a move over a document's picture with
     //  tips, such as a Wizardry map, puts up the tip of the cell under the
@@ -66,7 +66,8 @@ public:
     static constexpr int  s_kWideTableDip = 640;
 
 private:
-    void  ShowContextMenu  (int x, int y);
+    void  ShowContextMenu  (int x, int y, int mapRow);
+    void  CopyMap          (int row);
     bool  HandleTextMouse  (const DxuiMouseEvent & ev);
     bool  IsWide           () const;
     void  FillRows         (const PreviewContent & preview, bool keepPlace = false);
@@ -74,6 +75,10 @@ private:
     void  SetPlace         (int paragraph, float within);
     int   GetLineParagraph (int line) const;
     void  ArmPing          ();
+
+    //  Where the keyboard opens the context menu, from the text's top left.
+    static constexpr int  s_kMenuLeftDip = 24;
+    static constexpr int  s_kMenuTopDip  = 40;
 
     static int  GetLegendEntryCount (const PreviewContent & preview);
 

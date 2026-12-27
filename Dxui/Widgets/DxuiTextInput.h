@@ -48,7 +48,7 @@ public:
 
     void  SetRect       (const RECT & rect)           { SetBounds (rect); }
     //  New text is a new start: what came before it cannot be undone into.
-    virtual void  SetText      (const std::wstring & text) { m_text = text; ClampCaret(); m_undo.clear(); m_redo.clear(); m_lastEdit = EditKind::None; m_acceptedText = m_text; m_acceptedCaret = m_caret; }
+    virtual void  SetText      (const std::wstring & text) { m_text = text; ClampCaret(); ApplyNumberFormat(); m_undo.clear(); m_redo.clear(); m_lastEdit = EditKind::None; m_acceptedText = m_text; m_acceptedCaret = m_caret; }
     void          SetMaxLength (size_t maxLen)               { m_maxLen = maxLen; }
 
     //  The clipboard's text is pasted through this. Line breaks and tabs
@@ -123,6 +123,17 @@ public:
         m_groupSize      = groupSize;
         m_groupMax       = maxGroups;
         m_groupAllowed   = std::move (isAllowed);
+    }
+
+    //  A number with thousands separators. `format` returns the text with its
+    //  digits grouped by `separators`, or the same text if it isn't a number.
+    //  It is applied to every edit and by SetText. SetMaxLength then counts
+    //  the digits alone, and Backspace or Delete next to a separator removes
+    //  the digit beyond it.
+    void  SetNumberFormat (std::wstring separators, std::function<std::wstring (const std::wstring &)> format)
+    {
+        m_numberSeparators = std::move (separators);
+        m_numberFormat     = std::move (format);
     }
 
     //  An edit whose text `isValid` rejects is undone, so the field never
@@ -255,7 +266,10 @@ private:
     void              CopyToClipboard    () const;
     void              PasteFromClipboard ();
     void              ApplyGroupedFormat ();
-    bool              IsGroupSeparator   (size_t index) const { return m_groupSize > 0 && index < m_text.size() && m_text[index] == m_groupSeparator; }
+    void              ApplyNumberFormat  ();
+    std::wstring      RemoveSeparators   (const std::wstring & text) const;
+    bool              IsNumberSeparator  (wchar_t ch)   const { return m_numberFormat && m_numberSeparators.find (ch) != std::wstring::npos; }
+    bool              IsGroupSeparator   (size_t index) const { return index < m_text.size() && ((m_groupSize > 0 && m_text[index] == m_groupSeparator) || IsNumberSeparator (m_text[index])); }
 
     static inline KeyStateFn  s_pfnGetKeyState = &::GetKeyState;
 
@@ -312,6 +326,8 @@ private:
     size_t                    m_groupSize         = 0;
     size_t                    m_groupMax          = 0;
     std::function<bool (wchar_t)> m_groupAllowed;
+    std::wstring              m_numberSeparators;
+    std::function<std::wstring (const std::wstring &)> m_numberFormat;
     std::function<bool (const std::wstring &)> m_validator;
     bool                      m_spin              = false;
     int                       m_spinMin           = 0;

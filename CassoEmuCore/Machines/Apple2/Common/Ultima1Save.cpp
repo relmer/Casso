@@ -501,7 +501,7 @@ HRESULT Ultima1Save::DecodeWithMap (const std::vector<Byte> & sectors, const std
     CBRFEx (isParsed, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), outError = L"The disk doesn't have an Ultima I saved game.");
 
     outFile.paragraphs.push_back (MakeParagraph ({ Run { L"Ultima I: The Beginning", true } }));
-    outFile.paragraphs.push_back (MakeParagraph ({ Run { std::format (L"Saved game, the player in {} at column {}, row {}", Ultima1Map::GetContinentName (c.continent), c.x, c.y), false, false, false, RunColor::Muted } }));
+    outFile.paragraphs.push_back (MakeParagraph ({ Run { UltimaPreview::GetPlaceText (sectors), false, false, false, RunColor::Muted } }));
 
     if (gameSectors != nullptr && Ultima1Map::TryReadGameDisk (*gameSectors, continents))
     {

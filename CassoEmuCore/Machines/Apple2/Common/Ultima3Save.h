@@ -134,9 +134,12 @@ public:
     static bool          TryReadCharacter (std::span<const Byte> record, Character & outCharacter);
     static bool          HasQuest         (const Character & character, Quest quest);
 
-    //  The map in 32-bit BGRA pixels, the party's tile marked and each row
-    //  an unreadable sector covers hatched.
-    static void          RenderMap        (std::span<const Byte> sectors, std::span<const bool> unreadable, const Layout & layout, int partyX, int partyY, std::vector<uint32_t> & outBgra, int & outWidth, int & outHeight);
+    //  The map as a picture, the party's tile marked and each row in an
+    //  unreadable sector striped.
+    static void          RenderMap        (std::span<const Byte> sectors, std::span<const bool> unreadable, const Layout & layout, int partyX, int partyY, Paragraph & ioMap);
+
+    static uint32_t      GetTileColor     (Byte tile);
+    static std::wstring  GetTileName      (Byte tile);
 
     static std::wstring  GetRaceName      (wchar_t letter);
     static std::wstring  GetClassName     (wchar_t letter);
@@ -165,6 +168,5 @@ private:
     static int                           ReadBcd            (std::span<const Byte> bytes, size_t at, size_t count);
     static bool                          IsBcd              (Byte value);
     static void                          AddLegend          (std::vector<Paragraph> & ioParagraphs);
-    static void                          LabelMap           (std::span<const Byte> sectors, std::span<const bool> unreadable, const Layout & layout, int partyX, int partyY, Paragraph & ioMap);
     static Paragraph                     MakeParagraph      (std::vector<Run> runs);
 };

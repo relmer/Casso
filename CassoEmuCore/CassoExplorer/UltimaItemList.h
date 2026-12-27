@@ -36,7 +36,7 @@ private:
 //
 //  UltimaItemList
 //
-//  Items under a heading for each kind, and their counts. The selected item's
+//  Items in a group for each kind, and their counts. The selected item's
 //  count is a number edit in its cell. F2 or a double-click focuses it, Enter
 //  returns to the list, Esc also restores the count, and Delete in the list
 //  sets it to 0.
@@ -82,10 +82,10 @@ public:
     LPCWSTR          GetCursorForPoint (POINT clientPx) const override;
 
 private:
-    bool             IsItemRow         (int row) const { return row >= 0 && (size_t) row < m_rows.size() && m_rows[(size_t) row].field.has_value(); }
+    bool             IsItemRow         (int row) const { return row >= 0 && (size_t) row < m_rows.size(); }
     int              FindRow           (const UltimaField & field) const;
-    int              GetNearestItem    (int row) const;
     void             SelectRow         (int row);
+    void             SyncRow           ();
     void             LoadCount         ();
     void             PlaceCount        ();
     void             StartEdit         ();
@@ -97,16 +97,18 @@ private:
     static constexpr int     kCountColumnDip = 90;
     static constexpr int     kCountDip       = 60;
     static constexpr int     kCountInsetDip  = 2;
+    static constexpr int     kBorderDip      = 1;
     static constexpr size_t  kCountColumn    = 1;
 
-    Host                         m_host;
-    CountFn                      m_onCount;
-    FinishFn                     m_onFinish;
-    std::vector<UltimaItemRow>   m_rows;
-    DxuiListView                 m_list;
-    UltimaCountInput             m_count;
-    DxuiDpiScaler                m_scaler;
-    int                          m_row       = -1;
-    bool                         m_isLoading = false;
-    std::wstring                 m_textBefore;            // the count when its edit started
+    Host                              m_host;
+    CountFn                           m_onCount;
+    FinishFn                          m_onFinish;
+    std::vector<UltimaItemRow>        m_rows;   // the items, with no headings
+    std::vector<DxuiListView::Group>  m_groups;
+    DxuiListView                      m_list;
+    UltimaCountInput                  m_count;
+    DxuiDpiScaler                     m_scaler;
+    int                               m_row        = -1;
+    bool                              m_isLoading  = false;
+    std::wstring                      m_textBefore;   // the count when its edit started
 };

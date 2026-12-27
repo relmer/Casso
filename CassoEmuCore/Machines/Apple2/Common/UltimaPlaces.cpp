@@ -67,21 +67,31 @@ std::wstring UltimaPlaces::GetTransportName (Game game, int transport)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring UltimaPlaces::GetLocationText (Game game, int map, int column, int row, std::optional<int> transport)
+std::wstring UltimaPlaces::GetLocationText (Game game, int map, int column, int row)
 {
     std::wstring  mapName = GetMapName (game, map);
-    std::wstring  vehicle = transport.has_value() ? GetTransportName (game, *transport) : std::wstring();
-    std::wstring  text    = mapName.empty() ? L"Column " : mapName + L", column ";
 
 
 
-    text += std::format (L"{}, row {}", column, row);
+    return mapName.empty() ? std::format (L"Column {}, row {}", column, row) : std::format (L"{} (column {}, row {})", mapName, column, row);
+}
 
-    if (!vehicle.empty())
-    {
-        vehicle.front() = (wchar_t) towlower (vehicle.front());
-        text           += L", " + vehicle;
-    }
 
-    return text;
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UltimaPlaces::GetSavedGameText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring UltimaPlaces::GetSavedGameText (Game game, bool hasParty, int map, int column, int row)
+{
+    std::wstring  who = hasParty ? L"party" : L"player";
+
+
+
+    return GetMapName (game, map).empty() ? std::format (L"Saved game, the {} at column {}, row {}", who, column, row)
+                                          : std::format (L"Saved game, the {} in {}", who, GetLocationText (game, map, column, row));
 }

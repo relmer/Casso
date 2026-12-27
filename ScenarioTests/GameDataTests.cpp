@@ -774,7 +774,7 @@ public:
         }
 
         Assert::IsTrue (HasLine (file, L"Ultima III: Exodus"));
-        Assert::IsTrue (HasLine (file, L"Saved game, the party at column 45, row 18"));
+        Assert::IsTrue (HasLine (file, L"Saved game, the party in Sosaria (column 45, row 18)"));
         Assert::IsTrue (HasLine (file, L"Lisa   Fuzzy thief, female, level 1"));
         Assert::IsTrue (HasLine (file, L"Status Dead   Hit points 0 / 100   Magic points 0"));
         Assert::IsTrue (HasLine (file, L"Mike   Elf paladin, male, level 1"));
@@ -800,7 +800,7 @@ public:
         }
 
         Assert::IsTrue (HasLine (file, L"Ultima III: Exodus"));
-        Assert::IsTrue (HasLine (file, L"Saved game, the party at column 6, row 13"));
+        Assert::IsTrue (HasLine (file, L"Saved game, the party in Sosaria (column 6, row 13)"));
         Assert::IsTrue (HasLine (file, L"Experience 30   Food 1234   Gold 55"));
     }
 
@@ -847,9 +847,9 @@ public:
 
         static const Save  s_kSaves[] =
         {
-            { "ultima4-c-owner.dsk", L"JAMES   Bard, male, level 3", L"Status Good   Hit points 300 / 300   Magic points 16", L"Saved game, the party at column 86, row 107" },
-            { "ultima4-072.dsk",     nullptr,                          L"Status Good   Hit points 539 / 800   Magic points 75", L"Saved game, the party at column 233, row 229" },
-            { "ultima4-498.dsk",     L"ERIK   Bard, male, level 8",  L"Status Good   Hit points 522 / 800   Magic points 50", L"Saved game, the party at column 86, row 109" },
+            { "ultima4-c-owner.dsk", L"JAMES   Bard, male, level 3", L"Status Good   Hit points 300 / 300   Magic points 16", L"Saved game, the party in Britannia (column 86, row 107)" },
+            { "ultima4-072.dsk",     nullptr,                          L"Status Good   Hit points 539 / 800   Magic points 75", L"Saved game, the party in Britannia (column 233, row 229)" },
+            { "ultima4-498.dsk",     L"ERIK   Bard, male, level 8",  L"Status Good   Hit points 522 / 800   Magic points 50", L"Saved game, the party in Britannia (column 86, row 109)" },
         };
 
 

@@ -494,7 +494,7 @@ void WizardryScenario::ListRoster (std::span<const Byte> bytes, const Contents &
         nameColor = (status == s_kStatusDead || status == s_kStatusAshes) ? RunColor::Bad : RunColor::Text;
 
         std::wstring  level   = std::format (L"{}", ReadWord (bytes, at + s_kCharLevelAt));
-        std::wstring  hits    = std::format (L"{}/{}", ReadWord (bytes, at + s_kCharHpLeftAt), ReadWord (bytes, at + s_kCharHpMaxAt));
+        std::wstring  hits    = std::format (L"{}/{}", NumberFormat::FormatInteger (ReadWord (bytes, at + s_kCharHpLeftAt)), NumberFormat::FormatInteger (ReadWord (bytes, at + s_kCharHpMaxAt)));
         std::wstring  age     = std::format (L"{}", ReadWord (bytes, at + s_kCharAgeAt) / WizardryCharacter::kWeeksPerYear);
         std::wstring  gold    = NumberFormat::FormatInteger ((int64_t) ReadAmount (bytes, at + s_kCharGoldAt));
         std::wstring  exp     = NumberFormat::FormatInteger ((int64_t) ReadAmount (bytes, at + s_kCharExperienceAt));

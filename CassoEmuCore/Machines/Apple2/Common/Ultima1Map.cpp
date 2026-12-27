@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/Ultima1Map.h"
+#include "Machines/Apple2/Common/UltimaMapPicture.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
 
 
@@ -180,52 +181,18 @@ uint32_t Ultima1Map::GetTileColor (Byte tile)
 
 void Ultima1Map::RenderMap (const Continent & tiles, int partyX, int partyY, Paragraph & ioMap)
 {
-    int   side     = kMapSide * s_kTilePixels;
-    bool  hasParty = partyX >= 0 && partyY >= 0;
+    UltimaMapPicture::Source  source;
 
 
 
-    ioMap.width      = side;
-    ioMap.height     = side;
-    ioMap.tipCell    = s_kTilePixels;
-    ioMap.tipLeft    = 0;
-    ioMap.tipTop     = 0;
-    ioMap.tipColumns = kMapSide;
-    ioMap.pingX      = hasParty ? partyX * s_kTilePixels + s_kTilePixels / 2 : -1;
-    ioMap.pingY      = hasParty ? partyY * s_kTilePixels + s_kTilePixels / 2 : -1;
-    ioMap.canZoom    = true;
-    ioMap.picture.assign ((size_t) side * (size_t) side, s_kPartyEdge);
-    ioMap.tips.assign ((size_t) kMapSide * (size_t) kMapSide, PictureTip());
+    source.side       = kMapSide;
+    source.tilePixels = s_kTilePixels;
+    source.column     = partyX;
+    source.row        = partyY;
+    source.markName   = L"The player";
+    source.tiles.assign (tiles.begin(), tiles.end());
 
-    for (int y = 0; y < kMapSide; y++)
-    {
-        for (int x = 0; x < kMapSide; x++)
-        {
-            Byte          tile    = tiles[(size_t) y * kMapSide + (size_t) x];
-            bool          isParty = hasParty && x == partyX && y == partyY;
-            PictureTip  & tip     = ioMap.tips[(size_t) y * kMapSide + (size_t) x];
-
-            for (int py = 0; py < s_kTilePixels; py++)
-            {
-                for (int px = 0; px < s_kTilePixels; px++)
-                {
-                    bool      isEdge = py == 0 || px == 0 || py == s_kTilePixels - 1 || px == s_kTilePixels - 1;
-                    uint32_t  color  = isParty ? (isEdge ? s_kPartyEdge : s_kPartyMark) : GetTileColor (tile);
-
-                    ioMap.picture[(size_t) (y * s_kTilePixels + py) * (size_t) side + (size_t) (x * s_kTilePixels + px)] = color;
-                }
-            }
-
-            tip.lines.push_back ({ 0, std::format (L"Column {}, row {}", x, y) });
-
-            if (isParty)
-            {
-                tip.lines.push_back ({ s_kPartyMark, L"The player" });
-            }
-
-            tip.lines.push_back ({ GetTileColor (tile), GetTileName (tile) });
-        }
-    }
+    UltimaMapPicture::Render (source, GetTileColor, GetTileName, ioMap);
 }
 
 

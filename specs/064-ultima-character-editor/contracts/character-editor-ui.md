@@ -18,7 +18,10 @@ The owner approves these strings before release (FR-012).
 
 ## Preview text
 
-- The title, the position line, the map, and the legend are out of scope (FR-044).
+- The title, the map, and the legend are out of scope (FR-044).
+- Position line: "Saved game, the party in Britannia (column 86, row 108)", with "the player" in the games with one character. For a map with no name: "Saved game, the party at column 86, row 108". Ultima V has the date and time after it.
+- A number of four or more digits has thousands separators.
+- The menu of a right-click on a map, or of the Menu key or Shift+F10 with a map in view, has "Copy map" after "Copy". It copies the whole map as a picture. The Wizardry previews have it too.
 - Each character has a line with the name in bold, then the race, class, sex, and level in italics, as "GOLF   Elf wizard, female, level 5". Ultima IV and V have no race. A game whose level isn't known omits it.
 - Attributes: the first line under each character, with no label, as "Strength 20   Dexterity 15   Intelligence 5   Wisdom 10". The values are bold and in the highlight color. When a character's line doesn't fit, every line has three-letter labels: "Str", "Dex", "Int", and "Wis", and in Ultima I and II "Str", "Agi", "Sta", "Cha", "Wis", and "Int". When the six attributes of Ultima I and II don't fit on one line with those labels, they wrap to a second line, and each label stays with its value.
 - Lines under a character: a label with no colon, and its value in bold in the next column. A list has commas between its items, and wraps between two items and under the first one. When only two fields fit on a line, the value is on the line under its label, indented one stop.
@@ -60,9 +63,10 @@ The layout, the inset areas, and the sizes are the Wizardry character dialog's. 
 | Weapon        | Drop-down of the game's weapons, with "Hands" first          |
 | Armor         | Drop-down of the game's armor, with "Skin" first             |
 | Readied spell | Drop-down, in Ultima I, 1986, and Ultima II                  |
-| Inventory     | The button "Add items..." at the right of the heading, and a list with the columns Item and Count. It has only the items the character carries, in the groups "Weapons", "Armor", "Spells", and "Items" |
+| Inventory     | The button "Add items..." at the right of the heading, and a list with the columns Item and Count. It has only the items the character carries, in groups "Weapons", "Armor", "Spells", and "Items" that collapse as in the other lists of the app |
 | Marks, Cards  | A check box for each, in Ultima III                          |
-| Location      | Read-only, in Ultima I and II, as "Column 40, row 40, on foot", and the button "Move to a safe place" |
+| Location      | Read-only, in Ultima I and II, as "The Lands of Lord British (column 40, row 40)", and the button "Move to a safe place" |
+| Transport     | Read-only, in Ultima I, as "On foot"                         |
 | (note)        | Warnings and validation messages                             |
 
 #### Counts in an inventory
@@ -70,8 +74,13 @@ The layout, the inset areas, and the sizes are the Wizardry character dialog's. 
 The lists of the character and of the party work the same way.
 
 - The Count cell of the selected row has a number edit with up and down buttons. F2, a double-click on the row, or a click on the number or its buttons starts an edit. Enter ends it and returns to the list, Esc returns to the count from before it, and Enter in the list is OK.
+- Up and Down go to a group's heading too. Left closes the group and Right opens it. No item is selected while a heading has the focus.
 - Delete sets the selected item's count to 0. An item whose count is 0 is muted, and is in the list until the dialog closes. OK writes the 0 to the disk, so the item isn't in the list the next time.
 - Setting the weapon or the armor to one the character doesn't carry adds it with a count of 1, in a game whose count includes the equipped item. Setting the count of the equipped item to 0 sets the weapon to "Hands", and the armor to the game's word for none.
+
+#### Numbers
+
+A number has thousands separators, and they are added while the user types.
 
 #### Names
 
@@ -88,7 +97,7 @@ Displayed at the right when "Party" is selected.
 | Label       | Control                                                        |
 |-------------|----------------------------------------------------------------|
 | (header)    | "Party", "4 members" at the right, and the name of each member on one line, in party order |
-| Location    | Read-only, as "Column 86, row 108", or "Britannia, column 86, row 108" where the map is known, and the button "Move to a safe place" |
+| Location    | Read-only, as "Britannia (column 86, row 108)", or "Column 86, row 108" for a map with no name, and the button "Move to a safe place" |
 | Transport   | Read-only: "On foot", "Horse", "Ship", "Balloon", or "Transport N" for another value |
 | Supplies    | Number edits, two in a row: Food, Gold, Torches, Gems, Keys, Sextants. Ultima IV and V. The sextant of Ultima V is in its inventory |
 | Inventory   | As in a character, with the groups "Weapons", "Armor", "Reagents", and "Mixtures". Ultima IV and V |
