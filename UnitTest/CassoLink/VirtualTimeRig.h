@@ -921,7 +921,8 @@ struct VirtualTimeRig
     }
 
 private:
-    //  The session's settings: the options', or a serial connection on COM9.
+    //  The session's settings: the options', or a serial connection on COM9, or
+    //  one to the Uthernet II of MakeShimOptions.
     CassoLinkSettings  GetSettings() const
     {
         CassoLinkSettings  settings;
@@ -929,8 +930,9 @@ private:
 
 
         settings.name      = "Rig";
-        settings.transport = LinkTransport::Serial;
+        settings.transport = IsNetwork() ? LinkTransport::Uthernet : LinkTransport::Serial;
         settings.port      = "COM9";
+        settings.address   = IsNetwork() ? std::format ("127.0.0.1:{}", MakeShimOptions().network.port) : "";
 
         return options.settings.value_or (settings);
     }
@@ -948,6 +950,7 @@ private:
 
     static Byte  GetOverlayByte (Word at) { return (Byte) ((at * 7) ^ 0x5A); }
 
+    bool  IsNetwork      () const { return options.medium == Medium::Network; }
     bool  IsIIcPlus      () const { return options.machineId == "Apple2cPlus"; }
     bool  IsDiskPortOnly () const { return IsIIcPlus() || options.machineId == "Apple2c"; }
 
@@ -989,6 +992,24 @@ private:
         RunReset();
     }
 
+    LinkShimOptions  MakeShimOptions() const
+    {
+        LinkShimOptions  shim;
+
+
+
+        shim.baud = kBaud;
+
+        if (IsNetwork())
+        {
+            shim.chip            = LinkChip::W5100;
+            shim.slot            = options.uthernetSlot;
+            shim.network.address = { 127, 0, 0, 1 };
+        }
+
+        return shim;
+    }
+
     void  StartShim()
     {
         std::vector<Byte>  shim;
@@ -996,7 +1017,7 @@ private:
 
 
 
-        AssertSucceeded (LinkProgram::BuildShim (kBaud, shim));
+        AssertSucceeded (LinkProgram::BuildShim (MakeShimOptions(), shim));
 
         for (Byte b : shim)
         {
@@ -1057,8 +1078,8 @@ private:
         Assert::IsTrue (isDone, TextEncoding::NarrowToWide (options.machineId + ": " + what + GetScreen()).c_str());
     }
 
-    //  The shim run until its Ready is sent, and then the program at its
-    //  address and started.
+    //  The shim run until its Ready is sent, or on an Uthernet II, until it
+    //  listens, and then the program at its address and started.
     void  PutProgramInMemory()
     {
         static constexpr uint64_t  kSlice = 20'000;
@@ -1071,16 +1092,21 @@ private:
 
 
 
-        for (uint64_t spent = 0; spent < kLimit && (sent == 0 || line.GetReadableCount() != sent); spent += kSlice)
+        if (IsNetwork())
+        {
+            RunMachineUntil ([this] () { return streams.FindListener (MakeShimOptions().network.port) != nullptr; }, kLimit, "the shim listens");
+        }
+
+        for (uint64_t spent = 0; !IsNetwork() && spent < kLimit && (sent == 0 || line.GetReadableCount() != sent); spent += kSlice)
         {
             sent = line.GetReadableCount();
             machine.GetRunner().RunCycles (kSlice);
         }
 
-        Assert::IsTrue (sent != 0, L"the shim sends its Ready");
+        Assert::IsTrue (sent != 0 || IsNetwork(), L"the shim sends its Ready");
         line.DropReceived();
 
-        AssertSucceeded (LinkProgram::AssembleProgram (program, errors));
+        AssertSucceeded (LinkProgram::AssembleProgram (program, errors, MakeShimOptions().chip));
 
         if (!options.program.empty())
         {

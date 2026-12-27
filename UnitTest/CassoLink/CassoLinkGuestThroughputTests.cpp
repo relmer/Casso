@@ -69,18 +69,23 @@ public:
     static constexpr double  kLeastRate = 1.0;
     static constexpr double  kMostRate  = 11.25;
 
+    //  The most over an Uthernet II, which has no speed of its line: a disk's.
+    static constexpr double  kMostNetRate = 39.0;
+
     struct Machine
     {
         const char  * id   = nullptr;
         const char  * name = nullptr;
-        DWORD         baud = VirtualTimeRig::kBaud;
+        DWORD         baud = VirtualTimeRig::kBaud;      // or 0 for an Uthernet II
     };
 
     static constexpr Machine  kIIe         = { "Apple2eEnhanced", "//e" };
     static constexpr Machine  kIIc         = { "Apple2c",         "//c" };
     static constexpr Machine  kIIcPlus     = { "Apple2cPlus",     "//c Plus" };
-    static constexpr Machine  kGsParts     = { "Apple2eGs",       "//e with IIgs parts" };     // on a PC whose port is no faster
-    static constexpr Machine  kGsPartsFast = { "Apple2eGs",       "//e with IIgs parts", LinkProgram::kIIgsBaud };
+    static constexpr Machine  kGsParts     = { "Apple2eGs",       "// Franken-GS" };     // on a PC whose port is no faster
+    static constexpr Machine  kGsPartsFast = { "Apple2eGs",       "// Franken-GS", LinkProgram::kIIgsBaud };
+    static constexpr Machine  kIIeNet      = { "Apple2eEnhanced", "//e",           0 };
+    static constexpr Machine  kGsPartsNet  = { "Apple2eGs",       "// Franken-GS", 0 };
 
     using Work = std::function<HRESULT (CassoLinkHost & host, int step)>;
 
@@ -117,9 +122,11 @@ public:
     static LinkThroughput  Measure (VirtualTimeRig & rig, const Machine & machine, const char * operation, int first, int steps, bool isWrite, const Work & work)
     {
         LinkThroughput  figures;
-        double          rate    = 0.0;
-        bool            isDone  = false;
-        auto            run     = rig.session->RunSiderReport ([&figures, &work, &machine, first, steps] (CassoLinkHost & host, LinkOperation &, const std::function<void (int)> &, const std::function<bool()> &)
+        std::string     transport = machine.baud != 0 ? std::format ("Serial, {},{:03} baud", machine.baud / 1000, machine.baud % 1000) : "Uthernet II";
+        double          most      = machine.baud != 0 ? kMostRate * machine.baud / VirtualTimeRig::kBaud : kMostNetRate;
+        double          rate      = 0.0;
+        bool            isDone    = false;
+        auto            run       = rig.session->RunSiderReport ([&figures, &work, &machine, first, steps] (CassoLinkHost & host, LinkOperation &, const std::function<void (int)> &, const std::function<bool()> &)
         {
             HRESULT  hr = S_OK;
 
@@ -148,8 +155,8 @@ public:
         Assert::IsTrue (isDone, TextEncoding::NarrowToWide (std::format ("{} {}: {:08X} {}{}", machine.name, operation, (uint32_t) run->result, run->message, rig.Describe (0))).c_str());
 
         rate = isWrite ? figures.GetSentRate() : figures.GetReceivedRate();
-        Logger::WriteMessage (std::format ("THROUGHPUT|Casso {}|Serial, {},{:03} baud|Guest time|{}|1.0|ok|{}\n", machine.name, machine.baud / 1000, machine.baud % 1000, operation, figures.Describe()).c_str());
-        Assert::IsTrue (rate > kLeastRate && rate < kMostRate * machine.baud / VirtualTimeRig::kBaud, std::format (L"{:.2f} KB/s", rate).c_str());
+        Logger::WriteMessage (std::format ("THROUGHPUT|Casso {}|{}|Guest time|{}|1.0|ok|{}\n", machine.name, transport, operation, figures.Describe()).c_str());
+        Assert::IsTrue (rate > kLeastRate && rate < most, std::format (L"{:.2f} KB/s", rate).c_str());
 
         return figures;
     }
@@ -189,6 +196,7 @@ public:
             options.machineId  = machine.id;
             options.disk       = MakeRandom (kDiskBytes, 4);
             options.mostBaud   = machine.baud;
+            options.medium     = machine.baud != 0 ? VirtualTimeRig::Medium::Serial : VirtualTimeRig::Medium::Network;
 
             if (isBlocks || options.machineId == kIIcPlus.id)               // which must have a volume
             {
@@ -344,7 +352,7 @@ public:
     //  The rigs are started here, so no test's time has a start in it.
     TEST_CLASS_INITIALIZE (StartRigs)
     {
-        for (const Machine & machine : { kIIe, kIIc, kIIcPlus, kGsParts, kGsPartsFast })
+        for (const Machine & machine : { kIIe, kIIc, kIIcPlus, kGsParts, kGsPartsFast, kIIeNet, kGsPartsNet })
         {
             GetRig (machine, false);
             GetRig (machine, true);
@@ -355,24 +363,32 @@ public:
 
 
 
-    TEST_METHOD (Throughput_WriteTracks_CassoApple2e)     { RunWriteTracks (kIIe); }
-    TEST_METHOD (Throughput_WriteTracks_CassoApple2c)     { RunWriteTracks (kIIc); }
-    TEST_METHOD (Throughput_WriteTracks_CassoApple2eGs)   { RunWriteTracks (kGsParts); }
-    TEST_METHOD (Throughput_WriteTracks_At230400)         { RunWriteTracks (kGsPartsFast); }
-    TEST_METHOD (Throughput_WriteTracks_CassoApple2cPlus) { RunWriteTracks (kIIcPlus); }
-    TEST_METHOD (Throughput_ReadTracks_CassoApple2e)      { RunReadTracks (kIIe); }
-    TEST_METHOD (Throughput_ReadTracks_CassoApple2c)      { RunReadTracks (kIIc); }
-    TEST_METHOD (Throughput_ReadTracks_CassoApple2eGs)    { RunReadTracks (kGsParts); }
-    TEST_METHOD (Throughput_ReadTracks_At230400)          { RunReadTracks (kGsPartsFast); }
-    TEST_METHOD (Throughput_ReadTracks_CassoApple2cPlus)  { RunReadTracks (kIIcPlus); }
-    TEST_METHOD (Throughput_WriteBlocks_CassoApple2e)     { RunWriteBlocks (kIIe); }
-    TEST_METHOD (Throughput_WriteBlocks_CassoApple2c)     { RunWriteBlocks (kIIc); }
-    TEST_METHOD (Throughput_WriteBlocks_CassoApple2eGs)   { RunWriteBlocks (kGsParts); }
-    TEST_METHOD (Throughput_WriteBlocks_At230400)         { RunWriteBlocks (kGsPartsFast); }
-    TEST_METHOD (Throughput_WriteBlocks_CassoApple2cPlus) { RunWriteBlocks (kIIcPlus); }
-    TEST_METHOD (Throughput_ReadBlocks_CassoApple2e)      { RunReadBlocks (kIIe); }
-    TEST_METHOD (Throughput_ReadBlocks_CassoApple2c)      { RunReadBlocks (kIIc); }
-    TEST_METHOD (Throughput_ReadBlocks_CassoApple2eGs)    { RunReadBlocks (kGsParts); }
-    TEST_METHOD (Throughput_ReadBlocks_At230400)          { RunReadBlocks (kGsPartsFast); }
-    TEST_METHOD (Throughput_ReadBlocks_CassoApple2cPlus)  { RunReadBlocks (kIIcPlus); }
+    TEST_METHOD (Throughput_WriteTracks_CassoApple2e)       { RunWriteTracks (kIIe); }
+    TEST_METHOD (Throughput_WriteTracks_CassoApple2c)       { RunWriteTracks (kIIc); }
+    TEST_METHOD (Throughput_WriteTracks_CassoApple2eGs)     { RunWriteTracks (kGsParts); }
+    TEST_METHOD (Throughput_WriteTracks_At230400)           { RunWriteTracks (kGsPartsFast); }
+    TEST_METHOD (Throughput_WriteTracks_CassoApple2cPlus)   { RunWriteTracks (kIIcPlus); }
+    TEST_METHOD (Throughput_ReadTracks_CassoApple2e)        { RunReadTracks (kIIe); }
+    TEST_METHOD (Throughput_ReadTracks_CassoApple2c)        { RunReadTracks (kIIc); }
+    TEST_METHOD (Throughput_ReadTracks_CassoApple2eGs)      { RunReadTracks (kGsParts); }
+    TEST_METHOD (Throughput_ReadTracks_At230400)            { RunReadTracks (kGsPartsFast); }
+    TEST_METHOD (Throughput_ReadTracks_CassoApple2cPlus)    { RunReadTracks (kIIcPlus); }
+    TEST_METHOD (Throughput_WriteBlocks_CassoApple2e)       { RunWriteBlocks (kIIe); }
+    TEST_METHOD (Throughput_WriteBlocks_CassoApple2c)       { RunWriteBlocks (kIIc); }
+    TEST_METHOD (Throughput_WriteBlocks_CassoApple2eGs)     { RunWriteBlocks (kGsParts); }
+    TEST_METHOD (Throughput_WriteBlocks_At230400)           { RunWriteBlocks (kGsPartsFast); }
+    TEST_METHOD (Throughput_WriteBlocks_CassoApple2cPlus)   { RunWriteBlocks (kIIcPlus); }
+    TEST_METHOD (Throughput_ReadBlocks_CassoApple2e)        { RunReadBlocks (kIIe); }
+    TEST_METHOD (Throughput_ReadBlocks_CassoApple2c)        { RunReadBlocks (kIIc); }
+    TEST_METHOD (Throughput_ReadBlocks_CassoApple2eGs)      { RunReadBlocks (kGsParts); }
+    TEST_METHOD (Throughput_ReadBlocks_At230400)            { RunReadBlocks (kGsPartsFast); }
+    TEST_METHOD (Throughput_ReadBlocks_CassoApple2cPlus)    { RunReadBlocks (kIIcPlus); }
+    TEST_METHOD (Throughput_WriteTracks_Uthernet_Apple2e)   { RunWriteTracks (kIIeNet); }
+    TEST_METHOD (Throughput_WriteTracks_Uthernet_Apple2eGs) { RunWriteTracks (kGsPartsNet); }
+    TEST_METHOD (Throughput_ReadTracks_Uthernet_Apple2e)    { RunReadTracks (kIIeNet); }
+    TEST_METHOD (Throughput_ReadTracks_Uthernet_Apple2eGs)  { RunReadTracks (kGsPartsNet); }
+    TEST_METHOD (Throughput_WriteBlocks_Uthernet_Apple2e)   { RunWriteBlocks (kIIeNet); }
+    TEST_METHOD (Throughput_WriteBlocks_Uthernet_Apple2eGs) { RunWriteBlocks (kGsPartsNet); }
+    TEST_METHOD (Throughput_ReadBlocks_Uthernet_Apple2e)    { RunReadBlocks (kIIeNet); }
+    TEST_METHOD (Throughput_ReadBlocks_Uthernet_Apple2eGs)  { RunReadBlocks (kGsPartsNet); }
 };
