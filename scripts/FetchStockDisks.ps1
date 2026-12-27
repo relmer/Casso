@@ -21,7 +21,8 @@
 
     The Apple /// cases boot four of Apple's SOS disks, fetched into
     `Disks/Apple/` as `apple3-*.dsk`: Business BASIC, System Utilities, the
-    Confidence Test and the Apple II Emulation disk. A user group's disk of
+    Confidence Test and the Apple II Emulation disk. `apple3-system-demo.woz`
+    is Apple's System Demonstration with its copy protection. A user group's disk of
     SOS drivers, for the 10 MB ProFile's, goes into `Disks/ThirdParty/`.
 
     LOOKS BEFORE IT FETCHES, in the two places the tests themselves read, so
@@ -157,6 +158,16 @@ $assets = @(
        Size      = 143360
        Sha1      = '7D3495D6795B85776CBC22A90DD3D41801EE58DC'
        Desc      = 'Apple /// Apple II Emulation' },
+
+    #  A WOZ of the System Demo, with its copy protection. The sector copy,
+    #  sos-demo.dsk below, stops in system failure $06.
+    @{ RepoName  = 'apple3-system-demo.woz'
+       CacheName = $null
+       BaseUrl   = 'https://archive.org'
+       UrlPath   = '/download/apple-iii-system-demonstration-681-0007-c/Apple%20III%20System%20Demonstration%20681-0007-C.woz'
+       Size      = 234496
+       Sha1      = 'B4950034976CA75DB0983F13B7710A75552FBD46'
+       Desc      = 'Apple /// System Demonstration (WOZ)' },
 
     #  A Washington Apple Pi library disk of SOS driver files. Its PROFILE10MEG
     #  is Apple's universal .PROFILE driver, version 2.00, which a 10 MB

@@ -76,7 +76,7 @@ public:
 
     //  Lines across the whole screen in every color, crossing at the center,
     //  and text in the graphics driver's font.
-    static std::vector<std::string> MakeGraphicsProgram (int mode, int width, int step)
+    static std::vector<std::string> MakeGraphicsProgram (int mode, int width, int step, int page = 1)
     {
         std::string  last = std::to_string (width - 1);
         std::string  each = std::to_string (step);
@@ -86,7 +86,7 @@ public:
         return
         {
             "10 INVOKE \"BGRAF.INV\":OPEN#1,\".GRAFIX\"",
-            "20 PERFORM GRAFIXMODE(%" + std::to_string (mode) + ",%1):PERFORM INITGRAFIX",
+            "20 PERFORM GRAFIXMODE(%" + std::to_string (mode) + ",%" + std::to_string (page) + "):PERFORM INITGRAFIX",
             "30 PERFORM FILLPORT:PERFORM GRAFIXON",
             "40 FOR I=0 TO " + last + " STEP " + each,
             "50 C=I/" + each + ":C=C-16*INT(C/16):X=" + last + "-I",
@@ -183,6 +183,10 @@ public:
         disks.push_back ({ "color280",    MakeGraphicsProgram  (1, 280, 7) });
         disks.push_back ({ "hires560",    MakeGraphicsProgram  (2, 560, 14) });
         disks.push_back ({ "color140",    MakeGraphicsProgram  (3, 140, 5) });
+        disks.push_back ({ "hires280-2",  MakeGraphicsProgram  (0, 280, 7,  2) });
+        disks.push_back ({ "color280-2",  MakeGraphicsProgram  (1, 280, 7,  2) });
+        disks.push_back ({ "hires560-2",  MakeGraphicsProgram  (2, 560, 14, 2) });
+        disks.push_back ({ "color140-2",  MakeGraphicsProgram  (3, 140, 5,  2) });
 
         for (ModeDisk & disk : disks)
         {
@@ -210,8 +214,8 @@ public:
     }
 
 
-    //  Every .dsk in the folder is booted for the given seconds, and its frame
-    //  is written beside it as a .idx file.
+    //  Every .dsk and .woz in the folder is booted for the given seconds, and
+    //  its frame is written beside it as a .idx file.
     TEST_METHOD (OnDemand_WriteFrames)
     {
         fs::path            folder  = RequireEnvironment (kpszFolder);
@@ -222,7 +226,9 @@ public:
 
         for (const fs::directory_entry & entry : fs::directory_iterator (folder))
         {
-            if (entry.path().extension() == ".dsk")
+            bool  isWoz = entry.path().extension() == ".woz";
+
+            if (isWoz || entry.path().extension() == ".dsk")
             {
                 std::ifstream      stream (entry.path(), std::ios::binary);
                 std::vector<Byte>  bytes  ((std::istreambuf_iterator<char> (stream)), std::istreambuf_iterator<char>());
@@ -230,12 +236,12 @@ public:
 
                 frame.disk    = entry.path();
                 frame.machine = std::make_unique<TestMachine> ("Apple3", TestMachine::Video::Timed, Configure);
-                Guest::MountBytes (*frame.machine, Guest::kDrive1, "boot.dsk", DiskFormat::Dsk, bytes);
+                Guest::MountBytes (*frame.machine, Guest::kDrive1, isWoz ? "boot.woz" : "boot.dsk", isWoz ? DiskFormat::Woz : DiskFormat::Dsk, bytes);
                 frames.push_back (std::move (frame));
             }
         }
 
-        Assert::IsFalse (frames.empty(), L"The folder has no .dsk file");
+        Assert::IsFalse (frames.empty(), L"The folder has no .dsk or .woz file");
 
         RunEach<Frame> (frames, [seconds] (Frame & frame)
         {

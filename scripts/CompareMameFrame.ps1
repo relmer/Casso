@@ -19,7 +19,7 @@
     machines aren't at the same frame.
 
 .PARAMETER Disk
-    The 5.25-inch disk images to compare.
+    The 5.25-inch disk images to compare, as .dsk or .woz files.
 .PARAMETER Seconds
     Emulated seconds from power-on. Defaults to 20.
 .PARAMETER MakeDisks
@@ -68,12 +68,12 @@ if (-not $Disk -and -not $MakeDisks) {
 New-Item -ItemType Directory -Path $Out -Force | Out-Null
 $Out = (Resolve-Path -LiteralPath $Out).Path
 
-if (Get-ChildItem -LiteralPath $Out -Filter *.dsk) {
+if (Get-ChildItem -LiteralPath $Out | Where-Object Extension -In '.dsk', '.woz') {
     Write-Error "$Out already has disk images in it"
 }
 
 foreach ($image in $Disk) {
-    Copy-Item -LiteralPath $image -Destination (Join-Path $Out ([IO.Path]::GetFileNameWithoutExtension($image) + '.dsk'))
+    Copy-Item -LiteralPath $image -Destination (Join-Path $Out ([IO.Path]::GetFileName($image)))
 }
 
 $env:CASSO_FRAME_FOLDER  = $Out
@@ -94,7 +94,7 @@ if ($MakeDisks) {
     Invoke-FrameTest 'OnDemand_WriteModeDisks'
 }
 
-$images = @(Get-ChildItem -LiteralPath $Out -Filter *.dsk | Sort-Object Name)
+$images = @(Get-ChildItem -LiteralPath $Out | Where-Object Extension -In '.dsk', '.woz' | Sort-Object Name)
 $script = Join-Path $PSScriptRoot 'MameSnapshot.ps1'
 
 #  MAME runs beside Casso, a few machines at a time.

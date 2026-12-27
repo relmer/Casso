@@ -1,8 +1,9 @@
 # Validation: Apple /// frames against MAME
 
-Run on 2026-12-26 with `scripts\CompareMameFrame.ps1 -MakeDisks` and the SOS
-demo and Confidence Test disks, 60 emulated seconds from power-on, 256K. MAME
-runs its `apple3` machine with the same ROM.
+Run on 2026-12-26 with `scripts\CompareMameFrame.ps1`, 256K: the disks
+`-MakeDisks` makes at 90 emulated seconds from power-on, the Confidence Test at
+60, and the System Demo at the seconds listed. MAME runs its `apple3` machine
+with the same ROM.
 
 The script boots each disk headless in both emulators and compares the two
 560 by 192 frames dot by dot by color number. `-MakeDisks` makes a Business
@@ -18,10 +19,26 @@ console or graphics driver and then loops, so the picture doesn't move.
 | color280 | 280 by 192, 16 colors | 14754 | 0 |
 | hires560 | 560 by 192 black and white | 10967 | 0 |
 | color140 | 140 by 192, 16 colors | 18796 | 0 |
-| sos-demo | `SYSTEM FAILURE = $06` (3) | 1848 | 0 |
+| hires280-2 | 280 by 192 black and white, page 2 | 14474 | 0 |
+| color280-2 | 280 by 192, 16 colors, page 2 | 14754 | 0 |
+| hires560-2 | 560 by 192 black and white, page 2 | 10967 | 0 |
+| color140-2 | 140 by 192, 16 colors, page 2 | 18796 | 0 |
+| apple3-system-demo (WOZ) | the pie chart at 45 s | 5838 | 0 |
+| apple3-system-demo (WOZ) | the bar chart at 60 s | 107520 | 0 |
+| apple3-system-demo (WOZ) | 91 s | 69864 | 0 |
 | apple3-confidence-test | the disk's first screen | 4092 | 0 (1) |
 
-No code changed as a result.
+The System Demo's bar chart found a bug: page 2 of the 280 by 192 color mode was
+read from page 1's two buffers, swapped, and is at `$6000` and `$8000`. The redraw
+check also missed page 2 of the 280 by 192 black and white mode, at `$4000`.
+
+At 30 seconds the demo differs in the dots of the version number, which Casso
+has drawn and MAME hasn't yet. The two run the demo within a second of each
+other.
+
+`MameSnapshot.ps1` could take its picture 40 seconds late: Lua freed the frame
+callback, and MAME saved a picture on exit. Earlier runs compared pictures that
+don't move, so their results stand.
 
 ## Differences that aren't in the dots
 
@@ -36,12 +53,11 @@ No code changed as a result.
    resistors make 5 darker than 10. The script accepts either palette for a
    whole frame. The second palette was read from the color text disk, whose
    program sets each line's colors by number.
-3. The System Demo image doesn't start. SOS stops with `SYSTEM FAILURE = $06`
-   in Casso with 128K and 256K and in MAME. The likely cause is copy
-   protection: [an analysis of this image](https://robjapple.blogspot.com/2019/)
+3. The System Demo's DSK file doesn't start. SOS stops with
+   `SYSTEM FAILURE = $06` in Casso with 128K and 256K and in MAME. The disk is
+   copy protected: [an analysis of the image](https://robjapple.blogspot.com/2019/)
    found that SOS checks the disk's volume numbers and track alignment, which a
-   DSK file doesn't have. A WOZ or flux image has them. An
-   earlier version of this table called the picture the disk's first screen.
+   DSK file doesn't have. The WOZ of the same disk starts in both.
 
 ## Not compared
 

@@ -408,11 +408,10 @@ says otherwise.
   CHANGELOG entry for the key changes awaits the owner.
 - A look on screen: T054, T149, the interlace switch, and the keyboard map.
 - `validation/feature-audit.md` lists what the audit left open.
-- The System Demo stock disk stops with `SYSTEM FAILURE = $06` on Casso and on
-  MAME, probably because a DSK file doesn't have the volume numbers and track
-  alignment its copy protection checks. The archive.org item
-  `apple-iii-system-demonstration-681-0007-c` has a WOZ and an SCP capture of
-  the same disk: its DSK file has the SHA-1 of the stock disk. Try the WOZ.
+- The System Demo's DSK file, which the file listing and CassoLink tests use, stops with
+  `SYSTEM FAILURE = $06`: the disk is copy protected. Its WOZ,
+  `Disks/Apple/apple3-system-demo.woz`, boots, and is the disk to run the demo
+  from. It also found the page 2 bug in `validation/mame-frames.md`.
 - Code that comes from `Debugger` can assume two drives per slot. 050 has
   four (`DiskBayTable::kDriveCount`), and a Disk II controller has two
   (`Disk2Controller::kDriveCount`). Check new loops over drives in each merge.

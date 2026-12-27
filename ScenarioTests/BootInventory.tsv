@@ -17,6 +17,7 @@ repo	Apple2/Demos/MousePaint.do	8897ea8ea016e374		booted	Reports no mouse card
 repo	Apple2/Demos/DOS Data Disk.dsk	f5c8b5913aed105f		not-bootable	Data disk; blank boot sector ends at the monitor at $0803
 repo	Disks/Apple/dos33-master.dsk	caca91990b148e20		booted	DOS 3.3 banner and prompt
 repo	Disks/Apple/prodos-users.dsk	b9ca36ca1e08ad88		booted	Users Disk menu
+repo	Disks/Apple/apple3-system-demo.woz	71017185ff27739a		booted	Copy-protected graphics demo, on an Apple ///
 repo	Disks/Apple/sos-demo.dsk	291bca02ae6eefee		did-not-boot	SYSTEM FAILURE = $06 on an Apple ///, in MAME too
 downloads	Casso/Games/00_Bandits.woz	0a2472f65c73eee0		booted	Title screen; bit-rate protection passes
 downloads	Casso/Games/AppleStellarInvaders.woz	dd5f0ba978feed0b		booted	Asks for instructions

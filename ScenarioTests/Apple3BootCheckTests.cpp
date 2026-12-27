@@ -23,9 +23,9 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  The boot check on SOS disks, with the limits Casso Explorer uses: the
 //  stock disks, which boot, and disks made from them that fail in each way
-//  SOS has a message for. The System Demo's image stops in system failure
-//  $06 on Casso and on MAME alike, probably because a DSK file doesn't have
-//  what the disk's copy protection checks. The disks are fetched by
+//  SOS has a message for. The System Demo is copy protected: its WOZ boots,
+//  and its DSK, without what the protection checks, stops in system failure
+//  $06 on Casso and on MAME alike. The disks are fetched by
 //  scripts/FetchStockDisks.ps1.
 //
 //  All of the disks are checked at once, and a failure lists every wrong
@@ -45,6 +45,7 @@ public:
         std::vector<Byte>  disk;
         BootVerdict        expected = BootVerdict::Booted;
         std::string        reason;                             // empty for any
+        DiskFormat         format   = DiskFormat::Dsk;
         BootReport         report;
         std::string        machine;
         HRESULT            hr       = E_FAIL;
@@ -110,7 +111,7 @@ public:
             std::vector<std::string>  missing;
             auto                      start   = std::chrono::steady_clock::now();
 
-            each.hr      = BootCheck::Run (each.disk, DiskFormat::Dsk, "", limits, BuildFromFixtures, each.report, each.machine, missing);
+            each.hr      = BootCheck::Run (each.disk, each.format, "", limits, BuildFromFixtures, each.report, each.machine, missing);
             each.seconds = std::chrono::duration<double> (std::chrono::steady_clock::now() - start).count();
         });
 
@@ -141,6 +142,7 @@ public:
         }
 
         cases.push_back ({ "Business BASIC with no startup program", Guest::MakeBasicWithNoStartup() });
+        cases.push_back ({ "The System Demo's WOZ", GuestSession::RequireRepoImage ("Disks/Apple/apple3-system-demo.woz"), BootVerdict::Booted, "", DiskFormat::Woz });
 
         CheckAll (cases);
     }
@@ -157,7 +159,7 @@ public:
         cases.push_back ({ "No SOS.KERNEL", Guest::RemoveFile (basic, "SOS.KERNEL"), BootVerdict::NotBootable, "The disk has a SOS file system but no SOS.KERNEL file." });
         cases.push_back ({ "No SOS.INTERP", Guest::RemoveFile (basic, "SOS.INTERP"), BootVerdict::NotBootable, "The disk has SOS but no SOS.INTERP file." });
         cases.push_back ({ "No SOS.DRIVER", Guest::RemoveFile (basic, "SOS.DRIVER"), BootVerdict::NotBootable, "The disk has SOS but no SOS.DRIVER file." });
-        cases.push_back ({ "The System Demo", GuestSession::RequireSosDemoDisk(), BootVerdict::DidNotBoot, "SOS stopped with a system failure." });
+        cases.push_back ({ "The System Demo's DSK", GuestSession::RequireSosDemoDisk(), BootVerdict::DidNotBoot, "SOS stopped with a system failure." });
         cases.push_back ({ "The WAP driver disk, a data disk", GuestSession::RequireRepoImage ("Disks/ThirdParty/apple3-wap-drivers.dsk"),
                            BootVerdict::NotBootable, "The disk has a SOS file system but no SOS.KERNEL file." });
         cases.push_back ({ "Tracks 1 to 8 zeroed", Fill (basic, kTrackBytes, kTrackBytes * 8, 0), BootVerdict::DidNotBoot });
