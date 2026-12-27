@@ -42,6 +42,10 @@ public:
     Byte                                error         = CassoLinkHost::kErrorNone;
     std::pair<int, int>                 badCrc        = { -1, -1 };
     HRESULT                             hrCapture     = S_OK;
+
+    //  The error is returned after the first pass, as an empty drive's is.
+    bool                                isErrorAfterTheRead = false;
+
     std::vector<std::vector<Byte>>      requests;
     std::vector<CaptureCall>            captures;
     int                                 cancels       = 0;
@@ -59,8 +63,9 @@ public:
 
     HRESULT  ReadDiskSectors (std::span<const Byte> request, const DiskReplyFn & reply, CassoLinkStatus & outStatus) override
     {
-        int                                  first = request[1];
-        int                                  last  = request[2];
+        int                                  first   = request[1];
+        int                                  last    = request[2];
+        int                                  retries = error == CassoLinkHost::kErrorNone ? request[3] : isErrorAfterTheRead ? 0 : -1;
         std::map<int, std::array<Byte, 16>>  results;
 
 
@@ -70,7 +75,7 @@ public:
         outStatus.error = error;
         m_isCanceled    = false;
 
-        for (int retry = 0; error == CassoLinkHost::kErrorNone && retry <= request[3]; retry++)
+        for (int retry = 0; retry <= retries; retry++)
         {
             for (int track = first; track <= last && !m_isCanceled; track++)
             {

@@ -1015,8 +1015,8 @@ under the same disk.
   list, or the other side of a disk in the list. The same choice MUST be on a
   saved run's context menu.
 - **FR-070**: A read test's run MUST be saved with a short checksum of each
-  sector that read without a retry. When most of them match an earlier run of
-  a disk, the page MUST suggest that disk. A run MUST NOT be added to a disk
+  sector that read without a retry. When at least 97 percent of them match an
+  earlier run of a disk, the page MUST suggest that disk. A run MUST NOT be added to a disk
   from a match alone.
 - **FR-071**: A disk's page MUST have its name, its sides, the latest read test
   picture from each drive, one verdict over all its read tests, its writing
@@ -1110,10 +1110,9 @@ under the same disk.
 
 ## Assumptions
 
-- The angle between one track and the next is not in the sector reads. The read
-  test needs the Apple to time it, or an estimate from the errors. Until that is
-  settled in research.md R24, the picture's rings are aligned by sector number.
-
+- The angle between one track and the next, and the spacing of the sectors, are
+  not in the sector reads, so the Apple times both (research.md R24). A saved
+  run without them has its rings aligned by sector number, evenly spaced.
 - The user already has a working CassoLink connection, set up by the Getting
   started with CassoLink wizard.
 - Only 5.25-inch drives that the Apple steps and reads directly are tested.

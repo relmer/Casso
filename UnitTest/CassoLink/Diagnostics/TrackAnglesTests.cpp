@@ -20,20 +20,28 @@ public:
 
     //  The angle an Apple reports for a track whose sector 0 is `turn` past
     //  the one of the track before, with sector `from` under the head first.
-    static TrackAngle  MakeAngle (double turn, int from)
+    static TrackAngle  MakeAngle (double turn, int from, double pitch = SectorPitch::kEvenTurn)
     {
         static constexpr double  kMinNibbles = 20.0;
 
         TrackAngle  angle;
-        double      after   = from / 16.0 + TrackAngles::kStepCycles / TrackAngles::kCyclesPerTurn;
+        double      after   = from * pitch + TrackAngles::kStepCycles / TrackAngles::kCyclesPerTurn;
         double      minimum = kMinNibbles * TrackAngles::kCyclesPerNibble / TrackAngles::kCyclesPerTurn;
-        int         to      = (int) std::ceil ((after + minimum - turn) * 16.0);
-        double      wait    = to / 16.0 + turn - after;
+        double      wait    = 1.0;
+        int         to      = 0;
 
 
+
+        for (int sector = 0; sector < 16; sector++)
+        {
+            double  until = minimum + TrackAngles::Wrap (turn + sector * pitch - after - minimum);
+
+            to   = until < wait ? sector : to;
+            wait = (std::min) (wait, until);
+        }
 
         angle.fromSector = (Byte) from;
-        angle.toSector   = (Byte) (((to % 16) + 16) % 16);
+        angle.toSector   = (Byte) to;
         angle.nibbles    = (Word) std::lround (wait * TrackAngles::kCyclesPerTurn / TrackAngles::kCyclesPerNibble);
 
         return angle;
@@ -46,7 +54,7 @@ public:
         {
             for (double turn : { 0.0, 0.1, 0.45, 0.9 })
             {
-                double  found = TrackAngles::GetTurnBetween (MakeAngle (turn, from));
+                double  found = TrackAngles::GetTurnBetween (MakeAngle (turn, from), SectorPitch());
 
                 Assert::AreEqual (0.0, TrackAngles::GetDifference (turn, found), 0.001, std::format (L"turn {} from sector {}", turn, from).c_str());
             }
@@ -69,7 +77,7 @@ public:
         }
 
         angles[7] = TrackAngle();
-        turns     = TrackAngles::GetTurns (angles);
+        turns     = TrackAngles::GetTurns (angles, SectorPitch());
 
         Assert::AreEqual (TrackAngles::kTrackCount - 2, TrackAngles::CountTimed (angles));
 
@@ -80,9 +88,74 @@ public:
     }
 
 
+    //  A disk whose format has a large gap after sector 15, read twice, with
+    //  other sectors under the head at each step. Both reads have the disk's
+    //  angles. With even sectors they would be a tenth of a turn apart.
+    TEST_METHOD (GetTurns_SectorsNotEven_TwoReadsAreTheSame)
+    {
+        static constexpr double  kSkew = 0.7;
+
+        SectorPitch             pitch  { 3088, 6262 };
+        TrackAngles::AngleList  first  = {};
+        TrackAngles::AngleList  second = {};
+        TrackAngles::TurnList   turns;
+        TrackAngles::TurnList   others;
+        double                  widest = 0.0;
+
+
+
+        for (int track = 1; track < TrackAngles::kTrackCount; track++)
+        {
+            first[(size_t) track]  = MakeAngle (kSkew, 2,  pitch.GetTurn());
+            second[(size_t) track] = MakeAngle (kSkew, 12, pitch.GetTurn());
+        }
+
+        turns  = TrackAngles::GetTurns (first,  pitch);
+        others = TrackAngles::GetTurns (second, pitch);
+
+        for (int track = 0; track < TrackAngles::kTrackCount; track++)
+        {
+            Assert::AreEqual (0.0, TrackAngles::GetDifference (track * kSkew, turns[(size_t) track]),  0.01, std::format (L"track {}", track).c_str());
+            Assert::AreEqual (0.0, TrackAngles::GetDifference (track * kSkew, others[(size_t) track]), 0.01, std::format (L"track {}", track).c_str());
+        }
+
+        turns  = TrackAngles::GetTurns (first,  SectorPitch());
+        others = TrackAngles::GetTurns (second, SectorPitch());
+
+        for (int track = 0; track < TrackAngles::kTrackCount; track++)
+        {
+            widest = (std::max) (widest, std::abs (TrackAngles::GetDifference (turns[(size_t) track], others[(size_t) track])));
+        }
+
+        Assert::IsTrue (widest > 0.1, L"even sectors put the two reads apart");
+    }
+
+
+    TEST_METHOD (SectorPitch_NotCountedOrOutOfRange_IsEven)
+    {
+        std::array<Byte, TrackAngle::kEncodedSize>  bytes = {};
+        SectorPitch                                 pitch { 3088, 6262 };
+
+
+
+        Assert::IsFalse  (SectorPitch().IsTimed());
+        Assert::AreEqual (1.0 / 16.0, SectorPitch().GetTurn());
+        Assert::AreEqual (1.0 / 16.0, SectorPitch { 6000, 6262 }.GetTurn(), L"no format has sectors this far apart");
+        Assert::AreEqual (3088.0 / 8.0 / 6262.0, pitch.GetTurn());
+
+        pitch.Encode (bytes);
+        Assert::AreEqual<int> (3088, SectorPitch::Decode (bytes).halfNibbles);
+        Assert::AreEqual<int> (6262, SectorPitch::Decode (bytes).turnNibbles);
+
+        SectorPitch().Encode (bytes);
+        Assert::IsFalse (SectorPitch::Decode (bytes).IsTimed());
+        Assert::IsFalse (SectorPitch::Decode ({}).IsTimed());
+    }
+
+
     TEST_METHOD (GetTurns_WithNoneTimed_AlignsTheTracks)
     {
-        TrackAngles::TurnList  turns = TrackAngles::GetTurns (TrackAngles::AngleList());
+        TrackAngles::TurnList  turns = TrackAngles::GetTurns (TrackAngles::AngleList(), SectorPitch());
 
 
 

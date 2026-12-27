@@ -134,6 +134,11 @@ public:
 
     void  SetCells      (const CellList & cells);
     void  SetTurns      (const TurnList & turns) { m_turns = turns; }
+
+    //  The part of a turn from one sector to the next. What is left of the turn
+    //  is a gap after the last sector.
+    void  SetSectorTurn (double turn) { m_sectorTurn = turn; }
+
     void  SetAreas      (const std::vector<DiskPictureArea> & areas) { m_areas = areas; }
 
     //  The track the head is on, or kNoTrack for no head.
@@ -226,6 +231,7 @@ private:
     DxuiDpiScaler                    m_scaler;
     CellList                         m_cells      = {};
     TurnList                         m_turns      = {};
+    double                           m_sectorTurn = 1.0 / kSectorsPerTrack;
     std::array<int64_t, kCellCount>  m_settledMs  = {};
     std::vector<DiskPictureArea>     m_areas;
     TextFn                           m_getText;

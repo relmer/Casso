@@ -71,6 +71,11 @@ Error:
         SetStatus (DiagnosticStatus::Failed);
     }
 
+    if (GetStatus() == DiagnosticStatus::NoDisk)
+    {
+        ClearUnread();
+    }
+
     context.phase = RecoveryPhase::Finished;
     ReportProgress (context, options.lastTrack, 0, 0);
 
@@ -602,6 +607,45 @@ void DiskRecoveryScan::SetStatus (DiagnosticStatus status)
 
 
     m_status = status;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskRecoveryScan::ClearUnread
+//
+//  With no address field on any track there is no disk, or one that isn't
+//  formatted, so no sector was read. Unreadable is for a sector of a disk, so a
+//  scan that read a sector is left as it is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskRecoveryScan::ClearUnread()
+{
+    std::lock_guard<std::mutex>  lock (m_lock);
+    bool                         isAnyRead = false;
+
+
+
+    isAnyRead = std::any_of (m_sectors.begin(), m_sectors.end(), [] (const RecoveredSector & each)
+    {
+        return each.sectorClass != SectorClass::NotRead && each.sectorClass != SectorClass::Unreadable;
+    });
+
+    if (isAnyRead)
+    {
+        return;
+    }
+
+    for (RecoveredSector & each : m_sectors)
+    {
+        each.sectorClass = SectorClass::NotRead;
+
+        m_rows[(size_t) each.track * kRowSize + (size_t) each.sector] = kResultNotRead;
+    }
 }
 
 

@@ -100,7 +100,9 @@ void ReadTestData::Encode (std::vector<Byte> & outResults) const
 
     area = outResults;
 
-    for (size_t track = 0; track < angles.size(); track++)
+    pitch.Encode (area.subspan (kOffsetAngles));
+
+    for (size_t track = 1; track < angles.size(); track++)
     {
         angles[track].Encode (area.subspan (kOffsetAngles + track * TrackAngle::kEncodedSize));
     }
@@ -159,7 +161,9 @@ HRESULT ReadTestData::Decode (std::span<const Byte> results, ReadTestData & outD
 
     CBREx (isKnown, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-    for (size_t track = 0; track < data.angles.size(); track++)
+    data.pitch = SectorPitch::Decode (results.subspan (kOffsetAngles));
+
+    for (size_t track = 1; track < data.angles.size(); track++)
     {
         data.angles[track] = TrackAngle::Decode (results.subspan (kOffsetAngles + track * TrackAngle::kEncodedSize));
     }

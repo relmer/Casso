@@ -103,6 +103,21 @@ public:
     }
 
 
+    //  The part of a turn from one sector to the next, up to the eighth.
+    static double  GetSectorTurn (ProgramRig & rig, int track)
+    {
+        std::vector<uint8_t>  bits  = PlacedProgramRig::GetTrackBits (rig, track * 4);
+        ptrdiff_t             first = PlacedProgramRig::FindBits (MakeAddressBits (track, 0), bits);
+        ptrdiff_t             last  = PlacedProgramRig::FindBits (MakeAddressBits (track, 8), bits);
+
+
+
+        Assert::IsTrue (first >= 0 && last >= 0, L"the track has both sectors");
+
+        return TrackAngles::Wrap ((double) (last - first) / (double) bits.size()) / 8.0;
+    }
+
+
     static void  RunTest (PlacedProgramRig & rig, ReadTest & test, const DriveFaultModel & faults)
     {
         ReadTest::Options  options;
@@ -165,6 +180,8 @@ public:
         data = test.GetData();
 
         Assert::IsFalse (data.angles[kFirst].IsTimed(), L"no track is read before the first");
+        Assert::IsTrue  (data.pitch.IsTimed());
+        Assert::AreEqual (GetSectorTurn (rig, kFirst), data.pitch.GetTurn(), 0.0002, std::format (L"{} and {} nibbles", data.pitch.halfNibbles, data.pitch.turnNibbles).c_str());
 
         for (int track = kFirst + 1; track <= kLast; track++)
         {
@@ -172,7 +189,7 @@ public:
             double              real  = GetTurnOfSector0 (rig, track) - GetTurnOfSector0 (rig, track - 1);
 
             Assert::IsTrue (angle.IsTimed());
-            Assert::AreEqual (0.0, TrackAngles::GetDifference (real, TrackAngles::GetTurnBetween (angle)), kTolerance,
+            Assert::AreEqual (0.0, TrackAngles::GetDifference (real, TrackAngles::GetTurnBetween (angle, data.pitch)), kTolerance,
                               std::format (L"track {}: sector {} to {}, {} nibbles, real {}", track, angle.fromSector, angle.toSector, angle.nibbles, real).c_str());
         }
     }

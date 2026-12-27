@@ -243,7 +243,7 @@ are the new spec's. T053 and T054 run after Phase 20.
 
 This phase is next, before Phase 18.
 
-- [ ] T129 [US13] Research R24 in research.md: whether the Apple can time the angle from one track's sector 0 to the next track's, with the motor on, and how closely. Measure it on the owner's //c. If it can't, record how the line toward the hub is estimated from the errors
+- [X] T129 [US13] Research R24 in research.md: whether the Apple can time the angle from one track's sector 0 to the next track's, with the motor on, and how closely. Measure it on the owner's //c. If it can't, record how the line toward the hub is estimated from the errors
 - [X] T130 [US13] Draw mockups of the page during a read, with a clean disk, with unreadable sectors, and with two drives compared, and get the owner's approval of them and of the verdict text before T135 (FR-058, FR-062 to FR-064). Approved on 2026-12-25: `mockups/read-test-page.html`
 - [X] T131 [US13] Add `ReadTest` in `CassoEmuCore/CassoLink/Diagnostics/ReadTest.h` and `.cpp`, on `CMDDSREAD` and the parts of `DiskRecoveryScan` that don't capture, with the classes good, weak, and unreadable (FR-056, FR-057)
 - [X] T132 [P] [US13] Add `ErrorPattern`, the pattern the unreadable sectors are in: a line toward the hub, a spot, a ring, or scattered, in `CassoEmuCore/CassoLink/Diagnostics/ErrorPattern.h` and `.cpp` (FR-058)
@@ -253,7 +253,7 @@ This phase is next, before Phase 18.
 - [X] T136 [US13] Add the read test page: the picture, the flat map as a second view, the verdict, the file list, the two-drive view, Stop, and Save image (FR-056, FR-061, FR-064)
 - [X] T137 [P] [US13] Unit tests for each class, each pattern, each file system, each comparison verdict, and an unreadable catalog
 - [X] T138 [US13] Machine tests: a clean image, an image with injected read errors, no writes in either, and the saved image (SC-013)
-- [ ] T139 [US13] Run it on the owner's //c with a clean disk and side B of the old CassoLink disk, in both drives (SC-014, SC-015). Side A was erased on 2026-12-25. Side B is the only disk with real read errors, so don't erase it before this
+- [X] T139 [US13] Run it on the owner's //c with a clean disk and side B of the old CassoLink disk, in both drives (SC-014, SC-015). Side A was erased on 2026-12-25. Side B is the only disk with real read errors, so don't erase it before this
 
 ## Phase 22: US14, disks in the tree (P2)
 

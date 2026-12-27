@@ -55,6 +55,92 @@ TrackAngle TrackAngle::Decode (std::span<const Byte> bytes)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SectorPitch::IsTimed
+//
+//  A count from a damaged track can be anything, so one that no format has isn't
+//  used.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SectorPitch::IsTimed() const
+{
+    double  turn = GetCountedTurn();
+
+
+
+    return turn >= kMinTurn && turn <= kMaxTurn;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SectorPitch::GetTurn
+//
+////////////////////////////////////////////////////////////////////////////////
+
+double SectorPitch::GetTurn() const
+{
+    return IsTimed() ? GetCountedTurn() : kEvenTurn;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SectorPitch::Encode
+//
+//  As the module sends it, high bytes first. The first byte is
+//  TrackAngle::kNotTimed when the sectors weren't counted.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SectorPitch::Encode (std::span<Byte> outBytes) const
+{
+    if (outBytes.size() >= TrackAngle::kEncodedSize)
+    {
+        outBytes[0] = IsTimed() ? (Byte) (halfNibbles >> 8) : TrackAngle::kNotTimed;
+        outBytes[1] = (Byte) (halfNibbles & 0xFF);
+        outBytes[2] = (Byte) (turnNibbles >> 8);
+        outBytes[3] = (Byte) (turnNibbles & 0xFF);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SectorPitch::Decode
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SectorPitch SectorPitch::Decode (std::span<const Byte> bytes)
+{
+    SectorPitch  pitch;
+
+
+
+    if (bytes.size() >= TrackAngle::kEncodedSize && bytes[0] != TrackAngle::kNotTimed)
+    {
+        pitch.halfNibbles = (Word) ((bytes[0] << 8) | bytes[1]);
+        pitch.turnNibbles = (Word) ((bytes[2] << 8) | bytes[3]);
+    }
+
+    return pitch;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TrackAngles::GetTurnBetween
 //
 //  How far sector 0 of the new track is from sector 0 of the old one. Sector
@@ -63,10 +149,10 @@ TrackAngle TrackAngle::Decode (std::span<const Byte> bytes)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-double TrackAngles::GetTurnBetween (const TrackAngle & angle)
+double TrackAngles::GetTurnBetween (const TrackAngle & angle, const SectorPitch & pitch)
 {
     double  elapsed = (kStepCycles + (double) angle.nibbles * kCyclesPerNibble) / kCyclesPerTurn;
-    double  sectors = (double) ((int) angle.fromSector - (int) angle.toSector) / NibbleFormat::kSectorsPerTrack;
+    double  sectors = ((int) angle.fromSector - (int) angle.toSector) * pitch.GetTurn();
 
 
 
@@ -83,7 +169,7 @@ double TrackAngles::GetTurnBetween (const TrackAngle & angle)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-TrackAngles::TurnList TrackAngles::GetTurns (const AngleList & angles)
+TrackAngles::TurnList TrackAngles::GetTurns (const AngleList & angles, const SectorPitch & pitch)
 {
     TurnList             turns  = {};
     std::vector<double>  timed;
@@ -95,7 +181,7 @@ TrackAngles::TurnList TrackAngles::GetTurns (const AngleList & angles)
     {
         if (angles[(size_t) track].IsTimed())
         {
-            timed.push_back (GetDifference (0.0, GetTurnBetween (angles[(size_t) track])));
+            timed.push_back (GetDifference (0.0, GetTurnBetween (angles[(size_t) track], pitch)));
         }
     }
 
@@ -107,7 +193,7 @@ TrackAngles::TurnList TrackAngles::GetTurns (const AngleList & angles)
 
     for (int track = 1; track < kTrackCount; track++)
     {
-        double  between = angles[(size_t) track].IsTimed() ? GetTurnBetween (angles[(size_t) track]) : median;
+        double  between = angles[(size_t) track].IsTimed() ? GetTurnBetween (angles[(size_t) track], pitch) : median;
 
         turns[(size_t) track] = Wrap (turns[(size_t) track - 1] + between);
     }

@@ -280,6 +280,35 @@ public:
     }
 
 
+    TEST_METHOD (NoDisk_AfterEveryTrackFailed_HasNoUnreadableSectors)
+    {
+        FakeRecoveryLink  link;
+        DiskRecoveryScan  scan;
+
+
+
+        for (int sector = 0; sector < DiskRecoveryScan::kSectorsPerTrack; sector++)
+        {
+            for (int track = 0; track < DiskRecoveryScan::kTrackCount; track++)
+            {
+                link.failures[{ track, sector }] = FakeRecoveryLink::kNeverReads;
+            }
+        }
+
+        link.error               = CassoLinkHost::kErrorNotFound;
+        link.isErrorAfterTheRead = true;
+
+        AssertSucceeded (scan.Run (link, {}));
+        Assert::AreEqual<int> ((int) DiagnosticStatus::NoDisk, (int) scan.GetStatus());
+
+        for (int track = 0; track < DiskRecoveryScan::kTrackCount; track++)
+        {
+            AssertClass (SectorClass::NotRead, scan, track, 0);
+            AssertClass (SectorClass::NotRead, scan, track, 15);
+        }
+    }
+
+
     TEST_METHOD (LinkFailureWhileCapturing_Fails_AndTheReadsCanBeSaved)
     {
         FakeRecoveryLink  link;

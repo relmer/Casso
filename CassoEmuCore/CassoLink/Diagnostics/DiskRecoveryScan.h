@@ -249,6 +249,7 @@ private:
     bool     IsTrackSettled   (const Context & context, int track) const;
     bool     HasClass         (int track, SectorClass sectorClass) const;
     void     SetStatus        (DiagnosticStatus status);
+    void     ClearUnread      ();
     void     ReportProgress   (const Context & context, int track, int retry, int revolutions) const;
 
     //  Used on Run's thread alone.

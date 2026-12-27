@@ -64,6 +64,7 @@ public:
         int                                 retry   = 0;
         std::array<Byte, kSectorsPerTrack>  results = {};
         TrackAngle                          angle;
+        SectorPitch                         pitch;
         std::vector<Page>                   pages;
     };
 

@@ -205,6 +205,13 @@ HRESULT DiskSectorReader::DecodeTrack (std::span<const Byte> payload, const Requ
     isKnown = ioRead.track >= request.firstTrack && ioRead.track <= request.lastTrack;
     CBREx (isKnown, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
+    //  The first track has no track before it, and has the sector spacing.
+    if (ioRead.track == request.firstTrack)
+    {
+        ioRead.pitch = SectorPitch::Decode (payload.subspan (2 + kSectorsPerTrack));
+        ioRead.angle = TrackAngle();
+    }
+
     std::erase_if (ioRead.pages, [&ioRead] (const Page & each) { return (each.track & kNibbleMask) != (ioRead.track & kNibbleMask); });
 
     for (Page & page : ioRead.pages)

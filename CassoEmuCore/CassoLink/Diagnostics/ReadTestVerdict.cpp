@@ -116,6 +116,11 @@ std::wstring ReadTestVerdict::GetDetail (const ReadTestData & data)
 
 std::wstring ReadTestVerdict::GetNextStep (const ReadTestData & data)
 {
+    if (data.status == DiagnosticStatus::NoDisk)
+    {
+        return L"Check the disk and the drive door, then run the test again.";
+    }
+
     return data.GetCounts().HasError() ? L"Next, read this disk in another drive to find out whether the disk or the drive is at fault." : L"";
 }
 

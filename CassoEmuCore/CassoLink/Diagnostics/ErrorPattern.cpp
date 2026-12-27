@@ -15,7 +15,7 @@
 ErrorPattern ErrorPattern::Find (const ReadTestData & data)
 {
     ErrorPattern             pattern;
-    TrackAngles::TurnList    turns      = TrackAngles::GetTurns (data.angles);
+    TrackAngles::TurnList    turns      = TrackAngles::GetTurns (data.angles, data.pitch);
     ReadCounts               counts     = data.GetCounts();
     ReadClass                errorClass = counts.unreadable > 0 ? ReadClass::Unreadable : ReadClass::Weak;
     std::vector<Error>       errors;
@@ -35,7 +35,7 @@ ErrorPattern ErrorPattern::Find (const ReadTestData & data)
         {
             if (data.GetClass (track, sector) == errorClass)
             {
-                errors.push_back ({ track, TrackAngles::Wrap (turns[(size_t) track] + sector * kSectorTurn) });
+                errors.push_back ({ track, TrackAngles::Wrap (turns[(size_t) track] + sector * data.pitch.GetTurn()) });
                 onTrack++;
             }
         }

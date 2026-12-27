@@ -156,7 +156,7 @@ float DiskPicture::GetTrackOuter (float track) const
 
 double DiskPicture::GetCellTurn (int track, int sector) const
 {
-    double  turn = m_turns[(size_t) track] + (double) sector / kSectorsPerTrack;
+    double  turn = m_turns[(size_t) track] + sector * m_sectorTurn;
 
 
 
@@ -208,7 +208,7 @@ POINT DiskPicture::GetCellCenter (int track, int sector) const
         return POINT { (cell.left + cell.right) / 2, (cell.top + cell.bottom) / 2 };
     }
 
-    GetPoint (GetTrackOuter ((float) track) - GetRadius() * kThickShare / 2.0f, GetCellTurn (track, sector) + 0.5 / kSectorsPerTrack, x, y);
+    GetPoint (GetTrackOuter ((float) track) - GetRadius() * kThickShare / 2.0f, GetCellTurn (track, sector) + m_sectorTurn / 2.0, x, y);
 
     return POINT { (LONG) std::lround (x), (LONG) std::lround (y) };
 }
@@ -298,7 +298,7 @@ bool DiskPicture::TryFindTipCell (POINT point, int & outCol, int & outRow) const
     {
         outCol = (int) track;
         turn   = turn - m_turns[(size_t) outCol];
-        sector = (turn - std::floor (turn)) * kSectorsPerTrack;
+        sector = (turn - std::floor (turn)) / m_sectorTurn;
         outRow = (std::min) ((int) sector, kSectorsPerTrack - 1);
     }
 
@@ -435,7 +435,7 @@ void DiskPicture::PaintDisk (IDxuiPainter & painter, IDxuiTextRenderer & text, c
         {
             size_t   at    = (size_t) (track * kSectorsPerTrack + sector);
             double   start = GetCellTurn (track, sector) + kCellGapTurn;
-            double   end   = start + 1.0 / kSectorsPerTrack - 2.0 * kCellGapTurn;
+            double   end   = start + m_sectorTurn - 2.0 * kCellGapTurn;
             POINT    mark  = GetCellCenter (track, sector);
 
             painter.FillRingSector (cx, cy, kEyePx, 0.0f, inner, outer, start * kTwoPi, end * kTwoPi, 0, GetCellColor (at, palette, theme, now));
@@ -548,7 +548,7 @@ void DiskPicture::PaintCellFrame (IDxuiPainter & painter, int track, int sector,
     float   outer  = GetTrackOuter ((float) track);
     float   inner  = outer - GetRadius() * kThickShare;
     double  start  = GetCellTurn (track, sector) + kCellGapTurn;
-    double  end    = start + 1.0 / kSectorsPerTrack - 2.0 * kCellGapTurn;
+    double  end    = start + m_sectorTurn - 2.0 * kCellGapTurn;
     float   x0     = 0.0f;
     float   y0     = 0.0f;
     float   x1     = 0.0f;

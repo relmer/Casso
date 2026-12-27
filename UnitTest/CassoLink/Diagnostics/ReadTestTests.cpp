@@ -185,6 +185,38 @@ public:
     }
 
 
+    //  An empty drive returns noise, so the Apple reads every track before it
+    //  finds that there is no disk.
+    TEST_METHOD (NoDisk_AfterEveryTrackFailed_HasNoUnreadableSectors)
+    {
+        FakeRecoveryLink  link;
+        ReadTest          test;
+        ReadTestData      data;
+
+
+
+        for (int sector = 0; sector < ReadTestData::kSectorsPerTrack; sector++)
+        {
+            for (int track = 0; track < ReadTestData::kTrackCount; track++)
+            {
+                link.failures[{ track, sector }] = FakeRecoveryLink::kNeverReads;
+            }
+        }
+
+        link.error               = CassoLinkHost::kErrorNotFound;
+        link.isErrorAfterTheRead = true;
+
+        AssertSucceeded (test.Run (link, MakeOptions()));
+
+        data = test.GetData();
+
+        Assert::AreEqual<int> ((int) DiagnosticStatus::NoDisk, (int) data.status);
+        Assert::AreEqual ((int) ReadTestData::kSectorCount, data.GetCounts().notRead);
+        Assert::AreEqual<std::wstring> (L"There's no disk to read", ReadTestVerdict::GetHeading (data));
+        Assert::AreEqual<std::wstring> (L"Check the disk and the drive door, then run the test again.", ReadTestVerdict::GetNextStep (data));
+    }
+
+
     TEST_METHOD (Image_HasZerosInTheUnreadableSector_InBothOrders)
     {
         FakeRecoveryLink     link;

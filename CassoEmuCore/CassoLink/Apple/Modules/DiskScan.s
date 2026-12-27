@@ -29,12 +29,13 @@ DSUNREAD   = $FF                ; and not read yet
 DSREPLY    = 22                 ; CMDDSTRACK's payload: the track, 16 results, the retry and the angle
 DSANGLIM   = 25                 ; dsfield's nibbles, in 256s: 6,400, about a revolution
 DSNOANG    = $FF                ; an angle's first sector when the angle wasn't timed
+DSPTRIES   = 34                 ; dspitch's address fields: two revolutions, and two more
 
 ; Zero page the program doesn't use, besides DiagCommon.s's.
 dsrow    = $52                  ; and $53: a track's row
 
         .org $5000
-        .byte 'C', 'M', 8, 5    ; disk scan, version 5
+        .byte 'C', 'M', 8, 6    ; disk scan, version 6
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
@@ -65,7 +66,7 @@ dsrow    = $52                  ; and $53: a track's row
 ; number the track's low four bits times 16 plus the address field's sector,
 ; then CMDDSTRACK, DSREPLY bytes: the track, its 16 results so far, the
 ; retry, 0 for the first pass, and the angle from the track before it, 4 bytes
-; (dsangle). The pages are first, as a sector's result is known only
+; (dsangle). The first track has the sector spacing there (dspitch). The pages are first, as a sector's result is known only
 ; once it is decoded, which takes about as long as sending it.
 ;
 ; The results area has a row of DSROWLEN bytes for each track, from track 0:
@@ -112,13 +113,14 @@ dsrange: jsr vrtab
         jsr vseek
         ldx p_diskx
         jsr dsany
-        bcc dsread1
+        bcc dsfirst
 dsnodisk: lda #0
         sta p_index
         lda #DTNODISK
         jmp dtend
 
 ; The first pass.
+dsfirst: jsr dspitch
 dsread1: lda #0
         sta dstry
         jsr dstrack
@@ -276,6 +278,57 @@ dsalost: lda #DSNOANG
         plp
         rts
 
+; dspitch: how far apart the sectors of track vtrack are, in dsang. On a
+; formatted track the gap between the last sector and the first is of another
+; size, so a sector isn't a sixteenth of a turn. With interrupts off, the nibbles
+; are counted from sector 0's address field to sector 8's, and on to sector
+; 0's again, which is a whole turn. dsang has the first count and then the
+; second, high byte first. Its first byte is DSNOANG when a field wasn't
+; found, as the caller set it.
+;
+; Each field costs a few nibbles that pass while its checksum is taken. They
+; are lost from both counts alike, so the ratio of the two is right.
+dspitch: php
+        sei
+        lda #DSPTRIES
+        sta dsptry
+dspzero: jsr dsfield
+        bcs dspdone
+        lda vaddr+2
+        beq dspstart
+        dec dsptry
+        bne dspzero
+        beq dspdone
+dspstart: sta dspsum
+        sta dspsum+1
+dspnext: jsr dsfield
+        bcs dsplost
+        lda dspsum
+        adc vtmp2
+        sta dspsum
+        lda dspsum+1
+        adc vrh
+        sta dspsum+1
+        lda vaddr+2
+        beq dspturn
+        cmp #8
+        bne dspmore
+        lda dspsum+1
+        sta dsang
+        lda dspsum
+        sta dsang+1
+dspmore: dec dsptry
+        bne dspnext
+dsplost: lda #DSNOANG
+        sta dsang
+        bne dspdone
+dspturn: lda dspsum+1
+        sta dsang+2
+        lda dspsum
+        sta dsang+3
+dspdone: plp
+        rts
+
 ; dsfield: the next address field of track vtrack with a good checksum and
 ; a sector below 16, in vaddr, with the nibbles read up to its last one in
 ; vtmp2 and vrh, low byte first. C is set when no field is in DSANGLIM * 256
@@ -405,6 +458,8 @@ dslast:  .byte 0                ; and the last
 dstries: .byte 0                ; and the most retries of a track
 dstry:   .byte 0                ; dstrack: the retry, 0 in the first pass
 dsang:   .ds 4                  ; dsangle: the angle, for the next CMDDSTRACK
+dsptry:  .byte 0                ; dspitch: the address fields left to read
+dspsum:  .word 0                ; and the nibbles since sector 0
 dsseen:  .byte 0                ; and not 0 once a track has had an address field
 
 ; The results area, at a page's start, so each page packet is one page.

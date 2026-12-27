@@ -153,11 +153,12 @@ DiskPicture * ReadTestView::CreatePicture (IDriveTestHost & host, DxuiScrollPane
         areas.clear();
     }
 
-    picture->SetPalette (&ReadTestView::GetPalette);
-    picture->SetTurns   (TrackAngles::GetTurns (data.angles));
-    picture->SetAreas   (areas);
-    picture->SetCells   (MakeCells (data, nullptr, common, -1));
-    picture->SetText    ([data] (int track, int sector) { return ReadTestVerdict::GetSectorText (data, track, sector); });
+    picture->SetPalette    (&ReadTestView::GetPalette);
+    picture->SetTurns      (TrackAngles::GetTurns (data.angles, data.pitch));
+    picture->SetSectorTurn (data.pitch.GetTurn());
+    picture->SetAreas      (areas);
+    picture->SetCells      (MakeCells (data, nullptr, common, -1));
+    picture->SetText       ([data] (int track, int sector) { return ReadTestVerdict::GetSectorText (data, track, sector); });
     picture->GetTips().SetHost (host.GetPopupHost(), &panel);
 
     return picture;
@@ -302,13 +303,20 @@ void ReadTestView::CreateResult (DxuiScrollPanel & panel, const ReadTestData & d
 //
 //  ReadTestView::CreateComparison
 //
+//  The sectors of one disk are in the same places in both drives. The angles
+//  were timed apart, and a drive that turns a little faster times them
+//  differently, so both pictures have the second read's, or the first's when
+//  it has more of them.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void ReadTestView::CreateComparison (DxuiScrollPanel & panel, const Side & first, const Side & second)
 {
-    ReadComparison     comparison = ReadTestVerdict::Compare (first.data, second.data);
-    std::vector<Byte>  common     = ReadTestVerdict::GetCommonErrors (first.data, second.data);
-    size_t             index      = 0;
+    ReadComparison        comparison = ReadTestVerdict::Compare (first.data, second.data);
+    std::vector<Byte>     common     = ReadTestVerdict::GetCommonErrors (first.data, second.data);
+    bool                  isFirst    = TrackAngles::CountTimed (first.data.angles) > TrackAngles::CountTimed (second.data.angles);
+    const ReadTestData  & timed      = isFirst ? first.data : second.data;
+    size_t                index      = 0;
 
 
 
@@ -318,12 +326,16 @@ void ReadTestView::CreateComparison (DxuiScrollPanel & panel, const Side & first
 
     for (const Side * side : { &first, &second })
     {
-        ReadCounts  counts = side->data.GetCounts();
+        ReadCounts    counts = side->data.GetCounts();
+        ReadTestData  data   = side->data;
+
+        data.angles = timed.angles;
+        data.pitch  = timed.pitch;
 
         m_captions[index] = panel.CreateChild<DxuiLabel>();
         m_captions[index]->SetText (std::format (L"{}: {} unreadable", side->label, counts.unreadable) + (counts.weak > 0 ? std::format (L", {} weak", counts.weak) : L""));
 
-        m_pictures[index] = CreatePicture (m_host, panel, side->data, common);
+        m_pictures[index] = CreatePicture (m_host, panel, data, common);
         index++;
     }
 
@@ -506,10 +518,11 @@ void ReadTestView::Update (const ReadTestData & data, const ReadTestProgress & p
     m_detail->SetText  (ReadTestRun::GetCountText  (data, progress));
     m_next->SetText    (ReadTestRun::GetErrorsText (data));
 
-    m_pictures[0]->SetTurns (TrackAngles::GetTurns (data.angles));
-    m_pictures[0]->SetCells (MakeCells (data, &progress, {}, -1));
-    m_pictures[0]->SetHead  (progress.phase == ReadTestPhase::Finished ? DiskPicture::kNoTrack : progress.track);
-    m_pictures[0]->SetText  ([data] (int track, int sector) { return ReadTestVerdict::GetSectorText (data, track, sector); });
+    m_pictures[0]->SetTurns      (TrackAngles::GetTurns (data.angles, data.pitch));
+    m_pictures[0]->SetSectorTurn (data.pitch.GetTurn());
+    m_pictures[0]->SetCells      (MakeCells (data, &progress, {}, -1));
+    m_pictures[0]->SetHead       (progress.phase == ReadTestPhase::Finished ? DiskPicture::kNoTrack : progress.track);
+    m_pictures[0]->SetText       ([data] (int track, int sector) { return ReadTestVerdict::GetSectorText (data, track, sector); });
 }
 
 

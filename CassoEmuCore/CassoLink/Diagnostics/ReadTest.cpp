@@ -190,6 +190,11 @@ void ReadTest::AddTrack (const DiskSectorReader::TrackRead & read, ReadTestPhase
         }
     }
 
+    if (read.pitch.IsTimed() && !m_data.pitch.IsTimed())
+    {
+        m_data.pitch = read.pitch;
+    }
+
     if (read.angle.IsTimed() && !m_data.angles[(size_t) read.track].IsTimed())
     {
         m_data.angles[(size_t) read.track] = read.angle;
@@ -231,14 +236,24 @@ void ReadTest::Classify (size_t at)
 //
 //  ReadTest::Finish
 //
+//  With no address field on any track there is no disk, or one that isn't
+//  formatted, so no sector was read. Unreadable is for a sector of a disk.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void ReadTest::Finish()
 {
     std::lock_guard<std::mutex>  lock    (m_lock);
     AffectedFiles::SectorList    sectors = {};
+    ReadCounts                   counts  = m_data.GetCounts();
 
 
+
+    if (m_data.status == DiagnosticStatus::NoDisk && counts.good + counts.weak == 0)
+    {
+        m_data.classes.fill  (ReadClass::NotRead);
+        m_data.failures.fill (0);
+    }
 
     for (size_t at = 0; at < sectors.size(); at++)
     {

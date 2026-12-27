@@ -437,5 +437,18 @@ the median angle of the other pairs.
 In the emulator, the measured angles match the angles in the image to within
 0.05 of a sector.
 
-**Open**: Measure how much two reads of a disk differ on the owner's //c
-(T129, T139).
+**Sector spacing**: The sectors aren't a sixteenth of a turn apart, because the
+gap between a formatted track's last sector and its first is of another size.
+This was found on 2026-12-26 from two reads of side B of the old CassoLink disk
+on the owner's //c. Each pair of tracks where one read crossed the gap and
+the other didn't differed by 0.011 to 0.016 of a turn. The differences added up
+to 0.117 of a turn at track 34, which put the errors about 40 degrees apart in
+the two pictures.
+
+On the first track, `DiskScan.s` counts the nibbles from sector 0 to sector 8,
+and in a whole turn. The ratio of the two is the spacing. It is in the first
+track's place in the angles, since no track is before it.
+
+**Drive speed**: The rest of the difference, about 0.001 of a turn a track, is
+the difference between the two drives' speeds. The comparison of two reads uses
+one read's angles for both pictures, so they line up.

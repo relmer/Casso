@@ -192,15 +192,23 @@ public:
 
         runs["d1"] = { MakeRun ("d1", kA, "2026-12-12T10:00:00Z", MakeData (200, 5000)), MakeRun ("d1", kB, "2026-12-12T11:00:00Z", data), MakeRun ("d1", "", "2026-12-12T12:00:00Z", data) };
 
-        for (size_t at = 0; at < 10; at++)
+        for (size_t at = 0; at < 4; at++)
         {
             data.checksums[at] = 9;
         }
 
         match = DiskMatch::Find (store.GetCatalog(), runs, data, "2026-12-12T12:00:00Z");
         Assert::AreEqual (std::string (kB), match.diskId);
-        Assert::AreEqual (190, match.matched);
+        Assert::AreEqual (196, match.matched);
         Assert::AreEqual (200, match.compared);
+
+        //  Two disks with the same system files, as read on a //c.
+        for (size_t at = 0; at < 20; at++)
+        {
+            data.checksums[at] = 9;
+        }
+
+        Assert::IsFalse (DiskMatch::Find (store.GetCatalog(), runs, data, "2026-12-12T12:00:00Z").IsFound(), L"nine sectors of ten match");
 
         runs["d1"].push_back (MakeRun ("d1", kB, "2026-12-12T13:00:00Z", MakeData (200, 7000)));
         Assert::IsFalse (DiskMatch::Find (store.GetCatalog(), runs, data, "").IsFound(), L"the newest read of the disk has other data");

@@ -58,16 +58,17 @@ struct ReadCounts
 //  ReadTestData
 //
 //  A read test's result, as it is saved: each sector's class and failed reads,
-//  the angles between the tracks, the disk's files, and the saved run it was
-//  compared with, whose id is empty for none. Sectors are physical, and
-//  GetIndex is a sector's place in the lists. A checksum is zero for a sector
-//  that isn't good or whose bytes are all the same, since an empty sector
-//  can't be used to recognize a disk.
+//  the angles between the tracks and the sectors, the disk's files, and the
+//  saved run it was compared with, whose id is empty for none. Sectors are
+//  physical, and GetIndex is a sector's place in the lists. A checksum is zero
+//  for a sector that isn't good or whose bytes are all the same, since an empty
+//  sector can't be used to recognize a disk.
 //
 //  The results area of a saved run is the 8-byte header of every diagnostic,
 //  then the classes, the failed reads, the angles, and then the files as
 //  SectorOwners::Encode writes them, the compared run's id and drive label, and
-//  the checksums. A run saved without checksums ends before them.
+//  the checksums. A run saved without checksums ends before them. The first
+//  track has no angle, and the sector spacing is in its place.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -84,6 +85,7 @@ struct ReadTestData
     std::array<ReadClass, kSectorCount>  classes       = {};
     std::array<Byte, kSectorCount>       failures      = {};
     TrackAngles::AngleList               angles        = {};
+    SectorPitch                          pitch;
     SectorOwners                         owners;
     std::string                          comparedRunId;
     std::string                          comparedLabel;

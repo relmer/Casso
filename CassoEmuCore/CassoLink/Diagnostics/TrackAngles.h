@@ -39,6 +39,43 @@ struct TrackAngle
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SectorPitch
+//
+//  How far apart a track's sectors are, as the disk scan module counted it
+//  (DiskScan.s, dspitch): the nibbles from sector 0 to sector 8, and in a whole
+//  turn. On a formatted track the gap between the last sector and the first is
+//  of another size, so the sectors aren't a sixteenth of a turn apart. A disk
+//  whose sectors weren't counted has kEvenTurn.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct SectorPitch
+{
+    static constexpr double  kEvenTurn = 1.0 / NibbleFormat::kSectorsPerTrack;
+
+    Word  halfNibbles = 0;
+    Word  turnNibbles = 0;
+
+    //  The part of a turn from one sector to the next.
+    double              GetTurn () const;
+    bool                IsTimed () const;
+    void                Encode  (std::span<Byte> outBytes) const;
+    static SectorPitch  Decode  (std::span<const Byte> bytes);
+
+private:
+    static constexpr double  kHalfSectors = 8.0;
+    static constexpr double  kMinTurn     = 0.055;
+    static constexpr double  kMaxTurn     = 0.065;
+
+    double  GetCountedTurn () const { return turnNibbles > 0 ? halfNibbles / kHalfSectors / turnNibbles : 0.0; }
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TrackAngles
 //
 //  Where each track's sector 0 is around the disk, as a fraction of a turn
@@ -65,8 +102,8 @@ public:
     using AngleList = std::array<TrackAngle, kTrackCount>;
     using TurnList  = std::array<double, kTrackCount>;
 
-    static double    GetTurnBetween (const TrackAngle & angle);
-    static TurnList  GetTurns       (const AngleList & angles);
+    static double    GetTurnBetween (const TrackAngle & angle, const SectorPitch & pitch);
+    static TurnList  GetTurns       (const AngleList & angles, const SectorPitch & pitch);
     static int       CountTimed     (const AngleList & angles);
 
     //  A turn from 0 up to 1, and the shorter way from one turn to another,
