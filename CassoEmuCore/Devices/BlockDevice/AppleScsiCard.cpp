@@ -386,11 +386,11 @@ void AppleScsiCard::WriteExpansionRom (Word address, Byte value)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void AppleScsiCard::SetBlockDeviceEventSink (IBlockDeviceEventSink * sink)
+void AppleScsiCard::SetBlockDeviceEventSink (IBlockDeviceEventSink * sink, ObserverSlot slot)
 {
     for (auto & target : m_targets)
     {
-        target->SetBlockDeviceEventSink (sink);
+        target->SetBlockDeviceEventSink (sink, slot);
     }
 }
 

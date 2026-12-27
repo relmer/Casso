@@ -142,16 +142,16 @@ bool Apple2cPlusDiskPort::IsFloppyDriven()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Apple2cPlusDiskPort::SetFloppy35EventSink (IFloppy35EventSink * sink)
+void Apple2cPlusDiskPort::SetFloppy35EventSink (IFloppy35EventSink * sink, ObserverSlot slot)
 {
-    m_internal.SetFloppy35EventSink (sink);
+    m_internal.SetFloppy35EventSink (sink, slot);
 
     for (Sony35Drive & external : m_externals)
     {
-        external.SetFloppy35EventSink (sink);
+        external.SetFloppy35EventSink (sink, slot);
     }
 
-    m_port.SetFloppy35EventSink (sink);
+    m_port.SetFloppy35EventSink (sink, slot);
 }
 
 

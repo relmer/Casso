@@ -4,10 +4,12 @@
 
 #include "Core/IMachineState.h"
 #include "Core/MemoryDevice.h"
+#include "Debugger/IDiagnosticsProvider.h"
 #include "Machines/Apple2/Common/HostTimeInput.h"
 
 struct DeviceConfig;
 
+class ICommEventSink;
 class MemoryBus;
 
 
@@ -34,7 +36,7 @@ class MemoryBus;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class ThunderClockCard : public MemoryDevice, public IMachineState
+class ThunderClockCard : public MemoryDevice, public IDiagnosticsProvider, public IMachineState
 {
 public:
     using TimeSource = HostTimeInput::TimeSource;
@@ -57,6 +59,12 @@ public:
     Word  GetEnd    () const override { return static_cast<Word> (m_ioStart + kSlotIoSize - 1); }
     void  Reset     () override;
 
+    //  IDiagnosticsProvider: the time last copied for the program, and its
+    //  text.
+    std::string  GetDiagnosticsId    () const override { return "thunderclock"; }
+    std::string  GetDiagnosticsTitle () const override { return "ThunderClock"; }
+    void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
+
     // IMachineState: the time text the guest reads. A load drops any journaled
     // time not yet read.
     HRESULT  SaveState (StateWriter & writer) const override;
@@ -70,13 +78,20 @@ public:
     void  SetHostInputGate (const HostInputGate * gate) { m_hostTime.SetHostInputGate (gate); }
     bool  ApplyInput       (const InputRecord & record) { return m_hostTime.ApplyInput (record); }
 
+    //  The debugger's device log: each time the program takes goes to `sink`,
+    //  or nowhere when it is null.
+    void  SetCommEventSink (ICommEventSink * sink) { m_commSink = sink; }
+
+    int   GetSlot () const { return (m_ioStart - kSlotIoBase) / kSlotIoStride; }
+
     static std::string  FormatTime (const HostTime & time);
 
 private:
     static constexpr int   kDefaultSlot = 4;
     static constexpr Byte  kHighBit     = 0x80;
 
-    HostTimeInput                  m_hostTime;
-    std::array<Byte, kSlotIoSize>  m_text    = {};
-    Word                           m_ioStart = 0;
+    HostTimeInput                    m_hostTime;
+    ICommEventSink                 * m_commSink = nullptr;
+    std::array<Byte, kSlotIoSize>    m_text     = {};
+    Word                             m_ioStart  = 0;
 };

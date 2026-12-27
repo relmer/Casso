@@ -45,4 +45,7 @@ public:
     static HostTime  GetLocalHostTime();
     static int64_t   ToSeconds       (const HostTime & time);
     static HostTime  FromSeconds     (int64_t seconds, int hundredths);
+
+    //  2026-12-26 12:34:56.
+    static std::string  Format       (const HostTime & time);
 };

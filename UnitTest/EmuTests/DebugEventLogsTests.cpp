@@ -270,6 +270,55 @@ namespace DebugEventLogsTests
         //  settings and lines among them.
         TEST_METHOD (TheSerialCacheHasWhatARebuildGives)
         {
+            TestMachine        machine    ("Apple2c");
+            ReverseController  controller (machine);
+            InlineWorkQueue    queue;
+            DebugEventLogs     logs       (machine);
+            HRESULT            hr         = S_OK;
+            size_t             serial     = 0;
+
+
+
+            LoadSerialProgram (machine);
+
+            hr = controller.Start (ReverseSessionRig::MakeSettings (KeyframeSettings::kDefaultFrames));
+            AssertSucceeded (hr, L"Start");
+
+            logs.SetWorkQueue (&queue);
+            logs.Start (&controller);
+
+            RunSteps (machine, controller, 100);
+
+            AssertCacheIsRebuilt<IoEvent> (machine, controller, logs.GetSerialCache(), std::make_unique<IoEventProbe> (IoLogKind::Serial), serial);
+
+            Assert::IsTrue (serial > 100, L"the port sent and received bytes");
+            Assert::IsTrue (std::ranges::any_of (Entries (logs.GetSerialCache()), [] (const DebugEventEntry<IoEvent> & e) { return e.event.kind == IoEventKind::SerialReceived; }), L"received bytes are listed");
+            Assert::IsTrue (std::ranges::any_of (Entries (logs.GetSerialCache()), [] (const DebugEventEntry<IoEvent> & e) { return e.event.kind == IoEventKind::SerialSettings; }), L"so are the settings");
+
+            logs.Stop();
+        }
+
+
+        static void RunSteps (TestMachine & machine, ReverseController & controller, size_t slices)
+        {
+            size_t   spent = 0;
+            HRESULT  hr    = S_OK;
+
+
+
+            while (spent < slices * kSliceCycles)
+            {
+                spent += machine.GetRunner().StepOne();
+            }
+
+            hr = controller.GetKeyframes().WaitForPending();
+            AssertSucceeded (hr, L"WaitForPending");
+        }
+
+
+        //  A //c program that sends bytes to port 1 and reads what came back.
+        static void LoadSerialProgram (TestMachine & machine)
+        {
             static constexpr Byte  kProgram[] =
             {
                 0xA9, 0x0B,             // LDA #$0B     DTR on, no interrupts
@@ -286,14 +335,7 @@ namespace DebugEventLogsTests
                 0x4C, 0x0C, 0x08,       // JMP loop
             };
 
-            TestMachine        machine    ("Apple2c");
-            ReverseController  controller (machine);
-            InlineWorkQueue    queue;
-            DebugEventLogs     logs       (machine);
-            HRESULT            hr         = S_OK;
-            size_t             serial     = 0;
-            size_t             i          = 0;
-            size_t             spent      = 0;
+            size_t  i = 0;
 
 
 
@@ -303,28 +345,6 @@ namespace DebugEventLogsTests
             }
 
             machine.GetCpu()->SetPC (0x0800);
-
-            hr = controller.Start (ReverseSessionRig::MakeSettings (KeyframeSettings::kDefaultFrames));
-            AssertSucceeded (hr, L"Start");
-
-            logs.SetWorkQueue (&queue);
-            logs.Start (&controller);
-
-            for (spent = 0; spent < 100 * kSliceCycles; )
-            {
-                spent += machine.GetRunner().StepOne();
-            }
-
-            hr = controller.GetKeyframes().WaitForPending();
-            AssertSucceeded (hr, L"WaitForPending");
-
-            AssertCacheIsRebuilt<IoEvent> (machine, controller, logs.GetSerialCache(), std::make_unique<IoEventProbe> (IoLogKind::Serial), serial);
-
-            Assert::IsTrue (serial > 100, L"the port sent and received bytes");
-            Assert::IsTrue (std::ranges::any_of (Entries (logs.GetSerialCache()), [] (const DebugEventEntry<IoEvent> & e) { return e.event.kind == IoEventKind::SerialReceived; }), L"received bytes are listed");
-            Assert::IsTrue (std::ranges::any_of (Entries (logs.GetSerialCache()), [] (const DebugEventEntry<IoEvent> & e) { return e.event.kind == IoEventKind::SerialSettings; }), L"so are the settings");
-
-            logs.Stop();
         }
 
 
@@ -704,6 +724,51 @@ namespace DebugEventLogsTests
         }
 
 
+        //  The serial log is one that has no pane open here.
+        TEST_METHOD (ASwitchDropsTheSerialCacheFromTheForkOn)
+        {
+            TestMachine                       machine    ("Apple2c");
+            ReverseController                 controller (machine);
+            InlineWorkQueue                   queue;
+            DebugEventLogs                    logs       (machine);
+            const DebugEventCache<IoEvent>  & cache      = logs.GetSerialCache();
+            uint64_t                          forkAt     = 0;
+            HRESULT                           hr         = S_OK;
+            std::vector<KeyframeBranch>       branches;
+            ReverseResult                     result;
+
+
+
+            LoadSerialProgram (machine);
+
+            hr = controller.Start (ReverseSessionRig::MakeSettings (KeyframeSettings::kDefaultFrames));
+            AssertSucceeded (hr, L"Start");
+
+            logs.SetWorkQueue (&queue);
+            logs.Start (&controller);
+            RunSteps (machine, controller, 50);
+
+            Assert::IsTrue (cache.GetCount() > 10, L"the port sent and received bytes");
+            forkAt = cache.GetAt (cache.GetCount() / 2).position;
+
+            hr = controller.GetSeeker().SeekToPosition (forkAt, result);
+            AssertSucceeded (hr, L"SeekToPosition");
+
+            hr = controller.GetSeeker().OnMachineChanged();
+            AssertSucceeded (hr, L"OnMachineChanged forks");
+
+            RunSteps (machine, controller, 50);
+            controller.GetKeyframes().GetArena().GetBranches (branches);
+            Assert::IsTrue (cache.GetAt (cache.GetCount() - 1).position >= forkAt, L"the new branch has bytes");
+
+            hr = controller.GetSeeker().SwitchBranch (branches[0].id, result);
+            AssertSucceeded (hr, L"SwitchBranch");
+
+            Assert::IsTrue (cache.GetCount() == 0 || cache.GetAt (cache.GetCount() - 1).position < forkAt, L"nothing cached from the fork on");
+            logs.Stop();
+        }
+
+
         //  A byte a serial port takes from a host attachment is host input, a
         //  row of the input log with the port and the byte.
         TEST_METHOD (ABytePushedToASerialPortIsAHostRow)
@@ -895,8 +960,8 @@ namespace DebugEventLogsTests
         }
 
 
-        //  The video and sound logs are only TakeDelta's I/O kinds.
-        TEST_METHOD (TheIoDeltaIsOnlyForTheVideoAndSoundLogs)
+        //  The Disk II log's rows are never I/O rows.
+        TEST_METHOD (TheDiskLogHasNoIoDelta)
         {
             Session     session;
             IoLogDelta  delta;

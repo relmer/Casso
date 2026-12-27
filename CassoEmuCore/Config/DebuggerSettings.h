@@ -74,9 +74,8 @@ struct DebuggerSettings
     // HeatMapRangeSets' text; empty until the ranges pane first opens.
     std::string  heatMapRanges;
 
-    // The Disk II event log's, the input log's, the video log's and the sound
-    // log's filters and columns, and whether each pane was open, in the
-    // panes' options text; empty is the defaults, closed. The logs in
+    // Each event log's filters and columns, and whether its pane was open, in
+    // the pane's options text; empty is the defaults, closed. The logs in
     // DebugLogKind's order, for code that takes a log by its kind.
     std::string  diskLogOptions;
     std::string  inputLogOptions;
@@ -84,11 +83,18 @@ struct DebuggerSettings
     std::string  soundLogOptions;
     std::string  serialLogOptions;
     std::string  networkLogOptions;
+    std::string  driveLogOptions;
+    std::string  dosLogOptions;
+    std::string  memoryLogOptions;
+    std::string  interruptLogOptions;
+    std::string  deviceLogOptions;
 
     // A log's options by its kind, or null for a kind past the logs here.
     std::string * GetLogOptions (int kind)
     {
-        std::string *  logs[] = { &diskLogOptions, &inputLogOptions, &videoLogOptions, &soundLogOptions, &serialLogOptions, &networkLogOptions };
+        std::string *  logs[] = { &diskLogOptions, &inputLogOptions, &videoLogOptions, &soundLogOptions, &serialLogOptions, &networkLogOptions,
+                                  &driveLogOptions, &dosLogOptions, &memoryLogOptions, &interruptLogOptions, &deviceLogOptions };
+
 
 
         return (kind >= 0 && kind < (int) std::size (logs)) ? logs[kind] : nullptr;

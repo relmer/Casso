@@ -2,6 +2,8 @@
 
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Debugger/DiagnosticsSnapshot.h"
+#include "Debugger/IDiagnosticsProvider.h"
 #include "Devices/BlockDevice/Ncr5380.h"
 #include "Devices/BlockDevice/ScsiBus.h"
 
@@ -631,4 +633,35 @@ HRESULT Ncr5380::LoadState (StateReader & reader)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ncr5380::AddDiagnostics
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Ncr5380::AddDiagnostics (DiagnosticsGroup & group) const
+{
+    static constexpr int  kInitiator = 1;
+    static constexpr int  kBusStatus = 4;
+    static constexpr int  kStatus    = 5;
+    static constexpr int  kData      = 0;
+    using                 Row        = IDiagnosticsProvider;
+
+
+
+    group.rows.push_back (Row::MakeHexRow  ("Bus data",          PeekRegister (kData),      IDiagnosticsProvider::kByteDigits));
+    group.rows.push_back (Row::MakeHexRow  ("Output data",       m_odr,                     IDiagnosticsProvider::kByteDigits));
+    group.rows.push_back (Row::MakeHexRow  ("Input data",        m_idr,                     IDiagnosticsProvider::kByteDigits));
+    group.rows.push_back (Row::MakeByteRow ("Initiator command", PeekRegister (kInitiator), { "RST", "AIP", "LA", "ACK", "BSY", "SEL", "ATN", "data" }));
+    group.rows.push_back (Row::MakeByteRow ("Mode",              m_mode,                    { "block DMA", "target", "parity", "parity IRQ", "EOP IRQ", "monitor BSY", "DMA", "arbitrate" }));
+    group.rows.push_back (Row::MakeByteRow ("Target command",    m_tcr,                     { "", "", "", "", "REQ", "MSG", "C/D", "I/O" }));
+    group.rows.push_back (Row::MakeHexRow  ("Select enable",     m_ser,                     IDiagnosticsProvider::kByteDigits));
+    group.rows.push_back (Row::MakeByteRow ("Bus status",        PeekRegister (kBusStatus), { "RST", "BSY", "REQ", "MSG", "C/D", "I/O", "SEL", "parity" }));
+    group.rows.push_back (Row::MakeByteRow ("Bus and status",    PeekRegister (kStatus),    { "end of DMA", "DRQ", "parity error", "IRQ", "phase match", "busy error", "ATN", "ACK" }));
 }

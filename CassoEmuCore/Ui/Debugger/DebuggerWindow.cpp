@@ -1414,7 +1414,8 @@ void DebuggerWindow::RequestPaint()
 
 void DebuggerWindow::TakeSnapshot (std::shared_ptr<const DebuggerViewSnapshot> snapshot)
 {
-    m_latest.Set (std::move (snapshot));
+    m_machineSnapshot = std::move (snapshot);
+    m_latest.Set (m_samples.Apply (m_machineSnapshot, m_sample));
     ApplySnapshot();
     m_code->ApplyHistory (m_latest.Get()->history);
     NoteWalkthroughSnapshot();
@@ -1630,18 +1631,15 @@ void DebuggerWindow::UpdateLiveTrace()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DebuggerWindow::KeepOpenViews
+//  DebuggerWindow::FormatOpenSources
 //
-//  The first snapshot reopens whatever was open when Casso last closed; each
-//  later one saves the set when it changes.
+//  The source documents open, in the open views' text.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DebuggerWindow::KeepOpenViews()
+std::string DebuggerWindow::FormatOpenSources()
 {
-    std::string               text;
-    OpenViewsText::OpenViews  views;
-    auto                          nameOf = [this] (int fileId)
+    auto  nameOf = [this] (int fileId)
     {
         std::string  name;
 
@@ -1658,14 +1656,39 @@ void DebuggerWindow::KeepOpenViews()
 
 
 
-    if (m_host == nullptr)
+    return m_sources->FormatOpen (nameOf);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::KeepOpenViews
+//
+//  The first snapshot reopens whatever was open when Casso last closed; each
+//  later one saves the set when it changes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::KeepOpenViews()
+{
+    std::string               text;
+    OpenViewsText::OpenViews  views;
+
+
+
+    //  A walkthrough's sample has other source documents, which are not the
+    //  user's to reopen.
+    if (m_host == nullptr || m_sample != DebuggerSample::None)
     {
         return;
     }
 
     //  The source documents open, each at the line at its top (FR-113).
     text  = OpenViewsText::FormatOpenViews (*m_latest.Get());
-    text += m_sources->FormatOpen (nameOf);
+    text += FormatOpenSources();
     text += BreakpointColumns::FormatShown (m_breakpointsPane->GetShown());
     text += DebuggerLayout::FormatBasicOpened (m_basicOpened);
 

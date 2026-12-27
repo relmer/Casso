@@ -958,7 +958,7 @@ void StorageCardWiring::WireDeviceAudio()
         }
 
         audio->SetVolumes (motor, head, door);
-        source->SetFloppy35EventSink (audio.get());
+        source->SetFloppy35EventSink (audio.get(), ObserverSlot::Audio);
         m_services.driveAudioMixer->RegisterSource (audio.get());
         m_services.deviceAudioSources->push_back (std::move (audio));
     }

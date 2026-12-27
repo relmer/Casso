@@ -68,7 +68,7 @@ public:
     bool          IsFloppyDriven () override;
 
     // IFloppy35EventSource
-    void  SetFloppy35EventSink (IFloppy35EventSink * sink) override;
+    void  SetFloppy35EventSink (IFloppy35EventSink * sink, ObserverSlot slot = ObserverSlot::Panel) override;
 
     //  The MIG that switches the internal drive, which this class deletes.
     void             AdoptMig         (std::unique_ptr<MigChip> mig);

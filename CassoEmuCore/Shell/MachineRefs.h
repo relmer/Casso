@@ -95,6 +95,9 @@ struct MachineRefs
     // Every ThunderClock card in a slot.
     std::vector<class ThunderClockCard *>         thunderClocks;
 
+    // Every memory expansion card in a slot, and the //c's built-in one.
+    std::vector<class MemoryExpansionCard *>      memoryExpansions;
+
     // The $C800-$CFFF expansion space the slot cards share, created with the
     // first card that has expansion ROM. A bus device on the ][ and ][+; on
     // the //e the CxxxRomRouter calls it.

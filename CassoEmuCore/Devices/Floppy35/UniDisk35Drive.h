@@ -100,7 +100,7 @@ public:
     uint64_t  GetQuietUntil () const override;
 
     // IFloppy35EventSource
-    void  SetFloppy35EventSink (IFloppy35EventSink * sink) override { m_mechanism.SetFloppy35EventSink (sink); }
+    void  SetFloppy35EventSink (IFloppy35EventSink * sink, ObserverSlot slot = ObserverSlot::Panel) override { m_mechanism.SetFloppy35EventSink (sink, slot); }
 
 private:
     static constexpr Byte      kEnBus      = 0x08;

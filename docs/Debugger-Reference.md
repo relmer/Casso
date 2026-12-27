@@ -48,6 +48,7 @@ do is documented here, with links there for the syntax.
    [Disk II](#disk-ii), [the Mockingboard](#the-mockingboard),
    [video and sound logs](#video-and-sound-logs),
    [serial and network logs](#serial-and-network-logs),
+   [drive, DOS, memory, interrupt and device logs](#drive-dos-memory-interrupt-and-device-logs),
    [the input log](#the-input-log), [the cassette deck](#the-cassette-deck)
 9. [Applesoft](#applesoft): [BASIC breakpoints and steps](#basic-breakpoints-and-steps),
    [loading and saving programs](#loading-and-saving-programs),
@@ -1869,9 +1870,12 @@ The **View > Device panels** submenu lists the machine's devices: the Disk II
 controller, the hard disk cards, the 3.5-inch drives, the //e MMU and its
 memory map, the language card on a ][ or ][+, the video switches, the
 keyboard, the game port on a ][ or ][+, the mouse, the Sirius Joyport while
-attached, the No-Slot Clock, the speaker, the Mockingboard, the printer card,
-the Super Serial Card, the //c's two serial ports, the Uthernet II, the
-cassette deck, and the CPU timing. Each opens as a pane
+attached, the No-Slot Clock, the ThunderClock, the speaker, the Mockingboard,
+the printer card, the Super Serial Card, the //c's two serial ports, the
+Uthernet II, the cassette deck, the //c's memory expansion card, the //c Plus's
+accelerator, the drive controllers, and the CPU timing. Drive controllers has
+the registers of each IWM, MIG and 5380 SCSI chip, and the bus state of each
+ProFile and Sider. Each opens as a pane
 with its registers and state, and the disk head position, the memory map, or
 level meters where the device has them. `PANEL LIST`, `PANEL name` (or
 `PANEL OPEN name` or `PANEL name OPEN`) and `PANEL CLOSE name` (or
@@ -1880,7 +1884,8 @@ level meters where the device has them. `PANEL LIST`, `PANEL name` (or
 it.
 
 The logs are in the **View > Logs** submenu: Disk II log, Input log, Video
-log, Sound log, Serial log and Network log.
+log, Sound log, Serial log, Network log, and the
+[drive, DOS, memory, interrupt and device logs](#drive-dos-memory-interrupt-and-device-logs).
 
 Each log filters its rows from its columns' headings, as File Explorer does.
 A chevron at the right of a heading opens the column's filter. A column of a
@@ -2001,11 +2006,36 @@ line with which bit of which byte it is, and for a socket its state and the
 bytes it has sent and received.
 
 The list has a row for each byte a port sent or received, or each send and
-receive of a socket, with the bytes as text and in hex. Reads of the 6551's
+receive of a socket, with the bytes as text and in hex. The network log also
+has a row for each register the program writes, each command to open, listen,
+connect or close, each change of a socket's state, and each DHCP message, with
+its type and address. Reads of the 6551's
 status register don't make an entry. Both logs are rebuilt from history, as the
 video and sound logs are, so they follow a rewind or a seek.
 What a step back does to the network's connections is in
 [the network in history](#the-network-in-history).
+
+### Drive, DOS, memory, interrupt and device logs
+
+Each of these opens from **View > Logs**, and all but the DOS and interrupt
+logs from their devices' panels too. A row has the time, the cycle, the
+address of the access or call, the slot, the source and what happened. They
+follow a rewind or a seek as the other logs do, and go back as far as history.
+
+- The **drive log** has the hard disks and 3.5-inch drives: reads and writes by
+  block or by track, side and sector, seeks, steps, ejects, the motor, and
+  errors.
+- The **DOS log** has ProDOS's MLI calls and DOS 3.3's file manager and RWTS
+  calls: the call, its file, block or track and sector, and, if it fails, a row
+  with the error and what it means. DOS 3.3 is found only at its 48K addresses.
+- The **memory log** has each change of the memory map: 80STORE, RAMRD, RAMWRT,
+  INTCXROM, ALTZP, SLOTC3ROM, the auxiliary display pages, the language card,
+  and the //c's ROM bank.
+- The **interrupt log** has each interrupt request a device makes and ends, and
+  each IRQ and NMI the CPU takes, with the address it interrupted.
+- The **device log** has the bytes a program prints, the //c mouse's movement
+  and interrupt switches, the cassette output and input, and the times read
+  from a No-Slot Clock or ThunderClock.
 
 ### The input log
 

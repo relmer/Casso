@@ -18,7 +18,9 @@ class BlockDeviceMedia;
 //
 //  One panel for the machine's hard disk cards, a group to a card: the
 //  Sider, ProFile, and SCSI cards and the drives on each. Or one panel for
-//  its 3.5-inch drives, a group to a drive, whichever card or port it is on.
+//  its 3.5-inch drives, a group to a drive, whichever card or port it is on;
+//  for the chips that run those drives and the SCSI bus, a group to a chip;
+//  or for its memory expansion cards, a group to a card.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -29,23 +31,28 @@ public:
     {
         HardDisks,
         Floppies35,
+        Controllers,
+        MemoryExpansion,
     };
 
     StorageDiagnostics (const MachineRefs & refs, Kind kind) : m_refs (refs), m_kind (kind) {}
 
-    //  Whether the machine has a card or a drive of the kind.
+    //  Whether the machine has a card, a drive, or a chip of the kind.
     bool  HasDevices () const;
 
-    std::string  GetDiagnosticsId    () const override { return (m_kind == Kind::HardDisks) ? "hard-disks" : "floppy35"; }
-    std::string  GetDiagnosticsTitle () const override { return (m_kind == Kind::HardDisks) ? "Hard disks" : "3.5-inch drives"; }
+    std::string  GetDiagnosticsId    () const override;
+    std::string  GetDiagnosticsTitle () const override;
     void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
+    void         AddIoRegisters      (std::vector<DiagnosticsIoRegister> & registers) const override;
 
     //  An image's file name and its size in blocks, or "Empty".
     static std::string  FormatMedia (const BlockDeviceMedia & media);
 
 private:
-    void  AddHardDisks  (DiagnosticsSnapshot & snapshot) const;
-    void  AddFloppies35 (DiagnosticsSnapshot & snapshot) const;
+    void  AddHardDisks       (DiagnosticsSnapshot & snapshot) const;
+    void  AddFloppies35      (DiagnosticsSnapshot & snapshot) const;
+    void  AddControllers     (DiagnosticsSnapshot & snapshot) const;
+    void  AddMemoryExpansion (DiagnosticsSnapshot & snapshot) const;
 
     const MachineRefs  & m_refs;
     Kind                 m_kind;

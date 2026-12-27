@@ -66,7 +66,7 @@ public:
     bool  UsesStrobePage         () const override { return true; }
 
     // IFloppy35EventSource
-    void  SetFloppy35EventSink (IFloppy35EventSink * sink) override;
+    void  SetFloppy35EventSink (IFloppy35EventSink * sink, ObserverSlot slot = ObserverSlot::Panel) override;
 
     HRESULT  SetFirmware (std::vector<Byte> firmware);
     bool     HasFirmware () const { return m_memory.HasFirmware(); }

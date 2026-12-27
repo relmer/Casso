@@ -79,7 +79,7 @@ public:
     bool  UsesStrobePage         () const override { return true; }
 
     // IBlockDeviceEventSource
-    void  SetBlockDeviceEventSink (IBlockDeviceEventSink * sink) override;
+    void  SetBlockDeviceEventSink (IBlockDeviceEventSink * sink, ObserverSlot slot = ObserverSlot::Panel) override;
 
     //  Exactly kRomSize bytes, or the card has no firmware.
     HRESULT  SetFirmware (std::vector<Byte> firmware);

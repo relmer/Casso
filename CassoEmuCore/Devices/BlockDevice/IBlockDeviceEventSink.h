@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+#include "Core/ObserverSlots.h"
+
 #include "Devices/BlockDevice/BlockDeviceEvent.h"
 
 
@@ -33,7 +35,7 @@ public:
 //
 //  IBlockDeviceEventSource
 //
-//  A device that reports block device events to one sink, or to none.
+//  A device that reports block device events to a sink per ObserverSlot, or to none.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -42,5 +44,5 @@ class IBlockDeviceEventSource
 public:
     virtual ~IBlockDeviceEventSource() = default;
 
-    virtual void SetBlockDeviceEventSink (IBlockDeviceEventSink * sink) = 0;
+    virtual void SetBlockDeviceEventSink (IBlockDeviceEventSink * sink, ObserverSlot slot = ObserverSlot::Panel) = 0;
 };

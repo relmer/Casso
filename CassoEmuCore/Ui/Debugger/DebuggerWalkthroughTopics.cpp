@@ -75,14 +75,16 @@ static constexpr LPCWSTR  s_kpszDevicesBody    =
 
 static constexpr LPCWSTR  s_kpszLogsTitle      = L"Logs";
 static constexpr LPCWSTR  s_kpszLogsBody       =
-    L"View > Logs shows the log for each kind of event: disk, input, video, sound, serial, and network.";
+    L"View > Logs shows the log for each kind of event: disk, input, video, sound, serial, network, drives, DOS calls, memory switches, "
+    L"interrupts, and other devices.";
 
 static constexpr LPCWSTR  s_kpszProfilerTitle  = L"The profiler";
 static constexpr LPCWSTR  s_kpszProfilerBody   =
     L"The profiler shows where your code is spending its time. Visualize performance by flame graph, call tree, routine, "
     L"address, or opcode.\n\n"
     L"No need to remember to enable the profiler ahead of time to investigate a performance problem. The profiler works "
-    L"with the Wayback Machine, so you can analyze performance live or at any point in the past.";
+    L"with the Wayback Machine, so you can analyze performance live or at any point in the past.\n\n"
+    L"This is a sample profile of a small game.";
 
 
 
@@ -111,7 +113,7 @@ static const DebuggerWalkthroughTopics::Step  s_kGeneralSteps[] =
     { DebuggerArea::DisassemblyTips, L"Before and after",
       L"Beside the instruction at the PC, the green text lists its inputs and their values: the registers it reads, the address it "
       L"accesses and the byte there, and the flags it tests.\n\n"
-      L"The cyan text after it previews the effects of running the instruction, including the cycle count, so you can see the result "
+      L"The result after it previews the effects of running the instruction, including the cycle count, so you can see the result "
       L"before you step." },
 
     { DebuggerArea::DisassemblyArrows, L"Branch arrows",
@@ -159,7 +161,7 @@ static const DebuggerWalkthroughTopics::Step  s_kGeneralSteps[] =
       L"opens any pane you close.\n\n"
       L"View > \"Reset window layout\" puts this arrangement back." },
 
-    { DebuggerArea::FileMenu, L"Debug projects",
+    { DebuggerArea::ProjectMenu, L"Debug projects",
       L"Each program gets a debug project, created automatically the first time you debug it and saved as you work. It stores your "
       L"breakpoints, watches, bookmarks, symbol files, step filters, data markings, and the heat map's ranges, so they come back "
       L"the next time you load the program.\n\n"
@@ -507,6 +509,7 @@ std::wstring DebuggerWalkthroughTopics::GetPaneId (DebuggerArea area)
         case DebuggerArea::CommandBar:
         case DebuggerArea::Timeline:
         case DebuggerArea::FileMenu:
+        case DebuggerArea::ProjectMenu:
         case DebuggerArea::LogsMenu:
         case DebuggerArea::DevicePanelsMenu:
         case DebuggerArea::HelpMenu:
@@ -514,4 +517,40 @@ std::wstring DebuggerWalkthroughTopics::GetPaneId (DebuggerArea area)
     }
 
     return pane;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWalkthroughTopics::GetSample
+//
+//  The BASIC and C topics have one sample for all of their steps, so their
+//  panes don't change between cards. The assembly topic's is only for its
+//  source: its disassembly card is about the machine's code.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebuggerSample DebuggerWalkthroughTopics::GetSample (DebuggerTopic topic, DebuggerArea area)
+{
+    switch (area)
+    {
+        case DebuggerArea::Profiler:
+        case DebuggerArea::ProfilerPeriod:
+        case DebuggerArea::ProfilerTimeline:
+        case DebuggerArea::ProfilerView:     return DebuggerSample::Profile;
+        default:                             break;
+    }
+
+    switch (topic)
+    {
+        case DebuggerTopic::BasicProgram:    return DebuggerSample::Basic;
+        case DebuggerTopic::CDebugging:      return DebuggerSample::C;
+        case DebuggerTopic::SourceDebugging: return (area == DebuggerArea::Source) ? DebuggerSample::Assembly : DebuggerSample::None;
+        default:                             break;
+    }
+
+    return DebuggerSample::None;
 }

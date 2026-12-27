@@ -58,7 +58,7 @@ public:
     void        ResetTarget   () override;
 
     // IBlockDeviceEventSource
-    void  SetBlockDeviceEventSink (IBlockDeviceEventSink * sink) override { m_sink = sink; }
+    void  SetBlockDeviceEventSink (IBlockDeviceEventSink * sink, ObserverSlot slot = ObserverSlot::Panel) override { m_sinks.Set (slot, sink); }
 
     BlockDeviceMedia        & GetMedia ()       override { return m_media; }
     const BlockDeviceMedia  & GetMedia () const { return m_media; }
@@ -114,18 +114,18 @@ private:
     void      ReadCapacity    (ScsiCommandResult & outResult);
     void      FlushWrites     ();
 
-    int                       m_scsiId        = 0;
-    int                       m_slot          = 0;
-    BlockDeviceMedia          m_media;
-    IBlockDeviceEventSink   * m_sink          = nullptr;
-    bool                      m_realTiming    = false;
-    uint32_t                  m_clockHz       = 0;
-    DriveTiming               m_timing;
-    uint64_t                  m_powerOnCycle  = 0;
-    Byte                      m_senseKey      = 0;
-    Byte                      m_senseAsc      = 0;
-    uint32_t                  m_writeLba      = 0;
-    uint32_t                  m_writeCount    = 0;
-    std::vector<Byte>         m_commandLog;
-    std::atomic<uint64_t>     m_lastActivity  { 0 };
+    int                                   m_scsiId       = 0;
+    int                                   m_slot         = 0;
+    BlockDeviceMedia                      m_media;
+    ObserverSlots<IBlockDeviceEventSink>  m_sinks;
+    bool                                  m_realTiming   = false;
+    uint32_t                              m_clockHz      = 0;
+    DriveTiming                           m_timing;
+    uint64_t                              m_powerOnCycle = 0;
+    Byte                                  m_senseKey     = 0;
+    Byte                                  m_senseAsc     = 0;
+    uint32_t                              m_writeLba     = 0;
+    uint32_t                              m_writeCount   = 0;
+    std::vector<Byte>                     m_commandLog;
+    std::atomic<uint64_t>                 m_lastActivity { 0 };
 };

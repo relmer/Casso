@@ -105,6 +105,7 @@ private:
     void  RunProfile     (const char * words) override;
     void  Refresh        () override;
     void  BuildIfDue     ();
+    bool  ApplySample    (const DebuggerViewSnapshot & snapshot);
     void  SetBarEntries  ();
     void  SetViewMenu    ();
     void  Save           ();
@@ -130,6 +131,7 @@ private:
     bool                                         m_isPaused        = false;
     std::optional<uint64_t>                      m_stopCycle;   // where the machine is stopped, with history
     std::optional<uint64_t>                      m_builtCycle;   // the stop the last profile was requested at
+    bool                                         m_isSample        = false;   // a walkthrough's sample is on screen
     FlameGraphView                             * m_flameGraph      = nullptr;
     std::vector<std::shared_ptr<DxuiCommand>>    m_commands;
     ProfileRows::View                            m_view            = ProfileRows::View::Routines;

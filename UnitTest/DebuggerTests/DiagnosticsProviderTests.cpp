@@ -10,10 +10,17 @@
 #include "Machines/Apple2/Common/PrinterCard.h"
 #include "Devices/Printer/PrinterByteRing.h"
 #include "Machines/Apple2/Common/SuperSerialCard.h"
+#include "Machines/Apple2/Common/ThunderClockCard.h"
 #include "Machines/Apple2/Common/UthernetCard.h"
 #include "Core/MachineConfig.h"
 #include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
+#include "Devices/BlockDevice/Ncr5380.h"
+#include "Devices/BlockDevice/ProFileDrive.h"
+#include "Devices/BlockDevice/ScsiBus.h"
+#include "Devices/BlockDevice/XebecS1410.h"
+#include "Devices/Floppy35/Apple2cPlusDiskPort.h"
+#include "Machines/Apple2/Apple2cPlus/Apple2cPlusAccelerator.h"
 #include "Machines/Apple2/Common/AppleGamePort.h"
 #include "Shell/StorageDiagnostics.h"
 #include "Ui/Debugger/DebuggerLayout.h"
@@ -1088,6 +1095,33 @@ namespace DebuggerTests
         }
 
 
+        //  The time the card last copied for a program, and none before the
+        //  first.
+        TEST_METHOD (TheThunderClockPanelHasTheTimeLastRead)
+        {
+            HostTime             time;
+            ThunderClockCard     card   (4, [&time] { return time; });
+            DiagnosticsSnapshot  before;
+            DiagnosticsSnapshot  after;
+
+
+
+            time.month     = 12;
+            time.dayOfWeek = 7;
+            time.day       = 26;
+            time.hour      = 18;
+            time.minute    = 5;
+
+            card.GetDiagnostics (before);
+            card.Write          (card.GetStart(), 0);
+            card.GetDiagnostics (after);
+
+            Assert::AreEqual (std::string ("none"),           FindRow (before, "Last time read").value);
+            Assert::AreEqual (std::string ("12-26 18:05"),    FindRow (after,  "Last time read").value);
+            Assert::AreEqual (std::string ("12,06,26,18,05"), FindRow (after,  "Text").value);
+        }
+
+
         //  The W5100's mode, addresses and sockets, as the guest set them.
         TEST_METHOD (TheUthernetPanelShowsTheChipAndItsSockets)
         {
@@ -1186,8 +1220,16 @@ namespace DebuggerTests
         {
             auto  cards = [] (MachineConfig & config)
             {
+                SlotConfig  clock;
+
+
+
+                clock.slot   = 5;
+                clock.device = kpszThunderClockDevice;
+
                 EnableSlotDevice (config, kpszSuperSerialCardDevice);
                 EnableSlotDevice (config, "uthernet2");
+                config.slots.push_back (clock);
             };
 
 
@@ -1205,6 +1247,186 @@ namespace DebuggerTests
                 AssertEachHasAPane (machine, "Apple2e with cards");
                 Assert::IsTrue (Contains (GetIds (machine), "serial-card"));
                 Assert::IsTrue (Contains (GetIds (machine), "uthernet"));
+                Assert::IsTrue (Contains (GetIds (machine), "thunderclock"));
+            }
+        }
+
+
+        //  The memory expansion's address and the byte there follow its
+        //  registers, on a slot card and in a //c.
+        TEST_METHOD (TheMemoryExpansionPanelFollowsItsRegisters)
+        {
+            auto  addMemory = [] (MachineConfig & config, MachineBuildServices &)
+            {
+                config.memoryExpansionKB = 256;
+            };
+            TestMachine                   machine ("Apple2c", TestMachine::Slots::AsShipped, addMemory);
+            const IDiagnosticsProvider  * panel   = FindProvider (machine, "memory-expansion");
+
+
+
+            Assert::IsNotNull (panel);
+
+            machine.GetMemoryBus().WriteByte (0xC0C0, 0x34);
+            machine.GetMemoryBus().WriteByte (0xC0C1, 0x12);
+            machine.GetMemoryBus().WriteByte (0xC0C2, 0x01);
+            machine.GetMemoryBus().WriteByte (0xC0C3, 0xA5);
+            machine.GetMemoryBus().WriteByte (0xC0C0, 0x34);
+
+            Assert::AreEqual (std::string ("256 KB"),  FindRow (Snapshot (*panel), "Memory").value);
+            Assert::AreEqual (std::string ("$011234"), FindRow (Snapshot (*panel), "Address").value);
+            Assert::AreEqual (std::string ("$A5"),     FindRow (Snapshot (*panel), "Byte at address").value);
+            Assert::AreEqual (std::string ("on"),      FindRow (Snapshot (*panel), "Registers").value, L"the //c's are always on");
+        }
+
+
+        //  The accelerator starts fast and locked, and its registers are the
+        //  ones software unlocks and writes.
+        TEST_METHOD (TheAcceleratorPanelFollowsItsRegisters)
+        {
+            uint64_t                            cycles      = 0;
+            Byte                                value       = 0;
+            Apple2cPlusAccelerator              accelerator (&cycles, 1'020'484);
+            std::vector<DiagnosticsIoRegister>  registers;
+
+
+
+            accelerator.AddIoRegisters (registers);
+
+            Assert::AreEqual (std::string ("4 MHz"),  FindRow (Snapshot (accelerator), "Speed").value);
+            Assert::AreEqual (std::string ("locked"), FindRow (Snapshot (accelerator), "Lock").value);
+            Assert::IsTrue   (registers.empty(), L"locked, the addresses are other switches'");
+
+            for (int i = 0; i < 4; i++)
+            {
+                accelerator.OnIoAccess (0xC05A, true, 0x5A, value);
+            }
+
+            accelerator.OnIoAccess     (0xC05C, true,  0x41, value);
+            accelerator.OnIoAccess     (0xC0E8, false, 0,    value);
+            accelerator.AddIoRegisters (registers);
+
+            Assert::AreEqual (std::string ("unlocked"),    FindRow (Snapshot (accelerator), "Lock").value);
+            Assert::AreEqual (std::string ("$41"),         FindRow (Snapshot (accelerator), "Slow for").value);
+            Assert::AreEqual (std::string ("1 MHz"),       FindRow (Snapshot (accelerator), "Speed").value);
+            Assert::AreEqual (std::string ("disk access"), FindRow (Snapshot (accelerator), "Slowed by").value);
+            Assert::IsFalse  (registers.empty());
+        }
+
+
+        //  The //c Plus's disk port has an IWM and a MIG, and a machine with
+        //  no such chip has no controllers panel.
+        TEST_METHOD (TheDriveControllersPanelHasAGroupPerChip)
+        {
+            TestMachine                   plus      ("Apple2cPlus", TestMachine::Slots::AsShipped);
+            TestMachine                   iie       ("Apple2e",     TestMachine::Slots::Empty);
+            const IDiagnosticsProvider  * panel     = FindProvider (plus, "drive-controllers");
+            DiagnosticsSnapshot           snapshot;
+
+
+
+            Assert::IsNotNull (panel);
+            Assert::IsNull    (FindProvider (iie, "drive-controllers"));
+
+            snapshot = Snapshot (*panel);
+
+            Assert::AreEqual ((size_t) 2,          snapshot.groups.size());
+            Assert::AreEqual (std::string ("IWM"), snapshot.groups[0].title);
+            Assert::AreEqual (std::string ("MIG"), snapshot.groups[1].title);
+
+            plus.GetRefs().apple2cPlusDiskPort->GetIwm().Access (9, false, 0, 0);
+
+            Assert::AreEqual (std::string ("on"), FindRow (Snapshot (*panel), "Drive enabled").value);
+        }
+
+
+        //  A read command puts a ProFile in its sending phase, and the rows
+        //  don't move the transfer on.
+        TEST_METHOD (AProFilesRowsAreItsProtocolState)
+        {
+            ProFileDrive      drive (5, 9728);
+            DiagnosticsGroup  group;
+            Byte              command[] = { 0, 0, 1, 2, 10, 3 };
+            auto              getRow    = [&drive, &group] (const char * label)
+            {
+                group.rows.clear();
+                drive.AddDiagnostics (group);
+
+                return std::ranges::find_if (group.rows, [label] (const DiagnosticsRow & each) { return each.label == label; })->value;
+            };
+
+
+
+            Assert::AreEqual (std::string ("idle"), getRow ("Phase"));
+            Assert::AreEqual (std::string ("$01"),  getRow ("State"));
+
+            drive.StartHandshake();
+            Assert::AreEqual (std::string ("on"),   getRow ("Handshake"));
+            Assert::AreEqual (std::string ("$01"),  getRow ("Data"));
+
+            drive.WriteData (ProFileDrive::kAck);
+            drive.EndHandshake();
+            Assert::AreEqual (std::string ("command"), getRow ("Phase"));
+
+            for (Byte value : command)
+            {
+                drive.WriteData (value);
+            }
+
+            Assert::AreEqual (std::string ("258"), getRow ("Block"));
+
+            drive.StartHandshake();
+            Assert::AreEqual (std::string ("$02"), getRow ("Data"));
+            Assert::AreEqual (std::string ("$02"), getRow ("Data"));
+        }
+
+
+        //  A selected controller is in its command phase, and the byte it
+        //  was sent is its command.
+        TEST_METHOD (ASiderControllersRowsAreItsBusPhase)
+        {
+            XebecS1410        drive (7, 306, 4);
+            DiagnosticsGroup  group;
+            auto              getRow = [&drive, &group] (const char * label)
+            {
+                group.rows.clear();
+                drive.AddDiagnostics (group);
+
+                return std::ranges::find_if (group.rows, [label] (const DiagnosticsRow & each) { return each.label == label; })->value;
+            };
+
+
+
+            Assert::AreEqual (std::string ("idle"), getRow ("Phase"));
+
+            drive.Select    (XebecS1410::kIdBit);
+            drive.WriteByte (XebecS1410::kCmdRead);
+
+            Assert::AreEqual (std::string ("command"), getRow ("Phase"));
+            Assert::AreEqual (std::string ("$08"),     getRow ("Command"));
+        }
+
+
+        //  The 5380's panel reads its registers without changing them.
+        TEST_METHOD (TheScsiChipsRowsAreItsRegisters)
+        {
+            ScsiBus           bus;
+            Ncr5380           chip  (bus);
+            DiagnosticsGroup  group;
+
+
+
+            chip.WriteRegister  (0, 0x81);
+            chip.WriteRegister  (1, Ncr5380::kIcrAssertData | Ncr5380::kIcrAssertSel);
+            chip.WriteRegister  (3, 0x02);
+            chip.AddDiagnostics (group);
+
+            for (const auto & [label, value] : { std::pair { "Output data", "$81" }, std::pair { "Initiator command", "$05" }, std::pair { "Target command", "$02" } })
+            {
+                auto  row = std::ranges::find_if (group.rows, [label] (const DiagnosticsRow & each) { return each.label == label; });
+
+                Assert::IsTrue   (row != group.rows.end());
+                Assert::AreEqual (std::string (value), row->value);
             }
         }
 

@@ -17,6 +17,7 @@
 #include "EmuTests/InlineWorkQueue.h"
 #include "EmuTests/ReverseSessionRig.h"
 #include "Shell/DebugEventLogs.h"
+#include "Debugger/Events/ICommEventSink.h"
 #include "Shell/MachineStateFile.h"
 #include "HResultAssert.h"
 #include "TestMachine.h"
@@ -878,6 +879,7 @@ slots:      db $80, $86, $8C, $92, $98, $9E, $A4, $AA
             Assert::AreEqual (kLength, sent,     L"the log has every byte sent");
             Assert::AreEqual (kLength, received, L"and every byte received");
             Assert::IsTrue   (std::ranges::any_of (entries, [] (const DebugEventEntry<IoEvent> & e) { return e.event.kind == IoEventKind::SocketState && e.event.value == R::kSockEstablished; }), L"and the socket connecting");
+            Assert::IsTrue   (std::ranges::any_of (entries, [] (const DebugEventEntry<IoEvent> & e) { return e.event.kind == IoEventKind::NetworkCommand && e.event.value == R::kCmdConnect && e.event.block == kLanPeer && e.event.length == kHttp; }), L"and the connect command, with the address and port");
 
             logs.Stop();
         }
@@ -1227,6 +1229,36 @@ slots:      db $80, $86, $8C, $92, $98, $9E, $A4, $AA
 
 
 
+    ////////////////////////////////////////////////////////////////////////////////
+    //
+    //  NetworkEntryRecorder
+    //
+    //  The network log's DHCP entries as text, and a count of its register
+    //  entries.
+    //
+    ////////////////////////////////////////////////////////////////////////////////
+
+    class NetworkEntryRecorder : public ICommEventSink
+    {
+    public:
+        void  OnCommEvent (const IoEvent & event, std::span<const Byte> bytes) override
+        {
+            if (event.kind == IoEventKind::NetworkDhcp)
+            {
+                dhcp.push_back (IoEventLog::FormatEvent (event, bytes));
+            }
+
+            registers += (event.kind == IoEventKind::NetworkRegister) ? 1 : 0;
+        }
+
+        std::vector<std::string>  dhcp;
+        size_t                    registers = 0;
+    };
+
+
+
+
+
     TEST_CLASS (UthernetMacRawGuestTests)
     {
     public:
@@ -1328,6 +1360,38 @@ slots:      db $80, $86, $8C, $92, $98, $9E, $A4, $AA
             }
 
             Assert::IsTrue (received == reply, L"1 KB back, byte for byte");
+        }
+
+
+        //  Each DHCP message the guest sends and gets in its Ethernet frames is
+        //  in the network log by its type, with the address where it has one.
+        TEST_METHOD (DhcpMessagesAreInTheNetworkLog)
+        {
+            constexpr uint32_t  kXid = 0x1234ABCD;
+
+            FramePump                pump;
+            std::vector<Byte>        dhcp;
+            NetworkEntryRecorder     recorder;
+            UthernetCard           & card = *pump.guest.GetMachine().GetRefs().uthernet;
+
+
+
+            card.SetCommEventSink (&recorder);
+
+            pump.Send (MakeUdpFrame (0, VirtualSubnet::kBroadcastIp, 68, 67, DhcpTestPackets::MakeRequest (DhcpTestPackets::kDiscover, kGuestMac, kXid)));
+            pump.Receive ([&] (std::span<const Byte> f) { return TryParseDhcpReply (f, DhcpTestPackets::kOffer, dhcp); }, L"DHCP OFFER");
+
+            pump.Send (MakeUdpFrame (0, VirtualSubnet::kBroadcastIp, 68, 67, DhcpTestPackets::MakeRequest (DhcpTestPackets::kRequest, kGuestMac, kXid)));
+            pump.Receive ([&] (std::span<const Byte> f) { return TryParseDhcpReply (f, DhcpTestPackets::kAck, dhcp); }, L"DHCP ACK");
+
+            card.SetCommEventSink (nullptr);
+
+            Assert::AreEqual ((size_t) 4, recorder.dhcp.size(), L"one entry for each message");
+            Assert::AreEqual (std::string ("DHCP discover"),                recorder.dhcp[0]);
+            Assert::AreEqual (std::string ("DHCP offer, 10.0.65.15"),       recorder.dhcp[1]);
+            Assert::IsTrue   (recorder.dhcp[2].starts_with ("DHCP request"));
+            Assert::AreEqual (std::string ("DHCP acknowledge, 10.0.65.15"), recorder.dhcp[3]);
+            Assert::IsTrue   (recorder.registers > 0, L"the guest's register writes are listed");
         }
 
 

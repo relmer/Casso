@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/NoSlotClock.h"
+#include "Debugger/Events/ICommEventSink.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
 #include "Debugger/DiagnosticsSnapshot.h"
@@ -180,8 +181,10 @@ Byte NoSlotClock::AccessUnlocked (bool isRead, int bit, Byte romByte)
 
 void NoSlotClock::CaptureTime()
 {
-    HostTime  host = m_hostTime.Read();
-    HostTime  now  = HostClock::FromSeconds (HostClock::ToSeconds (host) + m_offsetSeconds, host.hundredths);
+    HostTime     host  = m_hostTime.Read();
+    HostTime     now   = HostClock::FromSeconds (HostClock::ToSeconds (host) + m_offsetSeconds, host.hundredths);
+    IoEvent      event;
+    std::string  text  = HostClock::Format (now);
 
 
 
@@ -193,6 +196,14 @@ void NoSlotClock::CaptureTime()
     m_readBuffer[kDayOfMonth] = EncodeBcd (now.day);
     m_readBuffer[kMonth]      = EncodeBcd (now.month);
     m_readBuffer[kYear]       = EncodeBcd (now.year % kYearModulus);
+
+    if (m_commSink != nullptr)
+    {
+        event.kind = IoEventKind::ClockRead;
+        event.chip = IoEventLog::kNoSlotClock;
+
+        m_commSink->OnCommEvent (event, std::span<const Byte> (reinterpret_cast<const Byte *> (text.data()), text.size()));
+    }
 }
 
 

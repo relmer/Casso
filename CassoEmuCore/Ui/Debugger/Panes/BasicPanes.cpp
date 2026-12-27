@@ -208,6 +208,13 @@ void BasicProgramPane::Build()
         return;
     }
 
+    //  A stop in another program is not this one's stop before.
+    if (!IsSameListing (m_wrappedLines, basic->lines))
+    {
+        m_stop.reset();
+        m_stopBefore.reset();
+    }
+
     //  At a new stop, the one on screen becomes the stop before.
     if (basic->hasValues && (!m_stop.has_value() || m_stop->line != basic->line || m_stop->textPointer != basic->textPointer))
     {

@@ -21,12 +21,17 @@ DebugEventLogs::DebugEventLogs (MachineHost & machine) :
     m_machine (machine),
     m_history (machine),
     m_disk    (m_history, std::make_unique<DiskEventProbe>()),
-    m_input   (m_history, std::make_unique<InputEventProbe>()),
-    m_video   (m_history, std::make_unique<IoEventProbe> (IoLogKind::Video)),
-    m_sound   (m_history, std::make_unique<IoEventProbe> (IoLogKind::Sound)),
-    m_serial  (m_history, std::make_unique<IoEventProbe> (IoLogKind::Serial)),
-    m_network (m_history, std::make_unique<IoEventProbe> (IoLogKind::Network))
+    m_input   (m_history, std::make_unique<InputEventProbe>())
 {
+    for (size_t i = 0; i < kIoLogCount; i++)
+    {
+        IoLogKind  kind  = static_cast<IoLogKind> (i);
+        bool       isFew = kind == IoLogKind::Drive || kind == IoLogKind::Dos || kind == IoLogKind::Device;
+
+
+
+        m_io[i] = std::make_unique<Log<IoEvent>> (m_history, std::make_unique<IoEventProbe> (kind), isFew ? kFewCacheEvents : kCacheEvents);
+    }
 }
 
 
@@ -53,14 +58,15 @@ DebugEventLogs::~DebugEventLogs()
 //  Start
 //
 //  Every cache starts empty at the machine's position, an open pane gets
-//  everything again, and the video and sound logs' clear marks go. The feed
+//  everything again, and the logs' clear marks go. The feed
 //  goes on the History slot of the machine as built now.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DebugEventLogs::Start (ReverseController * controller)
 {
-    uint64_t  position = 0;
+    uint64_t                  position = 0;
+    MachineEventFeed::Caches  caches;
 
 
 
@@ -71,37 +77,29 @@ void DebugEventLogs::Start (ReverseController * controller)
 
     m_history.Attach ((controller != nullptr) ? &controller->GetKeyframes() : nullptr);
 
-    m_disk.cache.Reset  (position);
-    m_input.cache.Reset (position);
-    m_video.cache.Reset (position);
-    m_sound.cache.Reset (position);
-    m_serial.cache.Reset (position);
-    m_network.cache.Reset (position);
+    ForEachLog ([this, position] (auto & log)
+    {
+        log.cache.Reset (position);
 
-    m_disk.isResetDue    = m_disk.isOpen;
-    m_input.isResetDue   = m_input.isOpen;
-    m_video.isResetDue   = m_video.isOpen;
-    m_sound.isResetDue   = m_sound.isOpen;
-    m_serial.isResetDue  = m_serial.isOpen;
-    m_network.isResetDue = m_network.isOpen;
+        log.isResetDue = log.isOpen;
+        log.clearedAt  = 0;
+        log.wasCleared = false;
 
-    m_videoClearedAt = 0;
-    m_soundClearedAt = 0;
-    m_isVideoCleared = false;
-    m_isSoundCleared = false;
+        log.runner.SetMachine (m_machine.GetConfig(), m_machine.GetCurrentMachineName());
+    });
 
-    m_disk.runner.SetMachine  (m_machine.GetConfig(), m_machine.GetCurrentMachineName());
-    m_input.runner.SetMachine (m_machine.GetConfig(), m_machine.GetCurrentMachineName());
-    m_video.runner.SetMachine (m_machine.GetConfig(), m_machine.GetCurrentMachineName());
-    m_sound.runner.SetMachine (m_machine.GetConfig(), m_machine.GetCurrentMachineName());
-    m_serial.runner.SetMachine (m_machine.GetConfig(), m_machine.GetCurrentMachineName());
-    m_network.runner.SetMachine (m_machine.GetConfig(), m_machine.GetCurrentMachineName());
     m_trace.Start (controller);
     m_profile.Start (controller);
 
-    m_feed.AttachToCaches (m_machine,
-                           { &m_disk.cache, &m_input.cache, &m_video.cache, &m_sound.cache, &m_serial.cache, &m_network.cache },
-                           (controller != nullptr) ? controller->GetSpan().GetLoggingPtr() : nullptr);
+    caches.disk  = &m_disk.cache;
+    caches.input = &m_input.cache;
+
+    for (size_t i = 0; i < kIoLogCount; i++)
+    {
+        caches.io[i] = &m_io[i]->cache;
+    }
+
+    m_feed.AttachToCaches (m_machine, caches, (controller != nullptr) ? controller->GetSpan().GetLoggingPtr() : nullptr);
     m_isStarted = true;
 
     if (controller != nullptr)
@@ -145,19 +143,12 @@ void DebugEventLogs::Stop()
 
     m_feed.Detach (m_machine);
 
-    m_disk.replayer.OnHistoryCut  (0);
-    m_input.replayer.OnHistoryCut (0);
-    m_video.replayer.OnHistoryCut (0);
-    m_sound.replayer.OnHistoryCut (0);
-    m_serial.replayer.OnHistoryCut (0);
-    m_network.replayer.OnHistoryCut (0);
+    ForEachLog ([] (auto & log)
+    {
+        log.replayer.OnHistoryCut (0);
 
-    m_disk.wantedBefore    = 0;
-    m_input.wantedBefore   = 0;
-    m_video.wantedBefore   = 0;
-    m_sound.wantedBefore   = 0;
-    m_serial.wantedBefore  = 0;
-    m_network.wantedBefore = 0;
+        log.wantedBefore = 0;
+    });
 
     m_trace.Stop();
     m_profile.Stop();
@@ -178,12 +169,7 @@ void DebugEventLogs::Stop()
 
 bool DebugEventLogs::Pump()
 {
-    m_disk.replayer.Pump();
-    m_input.replayer.Pump();
-    m_video.replayer.Pump();
-    m_sound.replayer.Pump();
-    m_serial.replayer.Pump();
-    m_network.replayer.Pump();
+    ForEachLog ([] (auto & log) { log.replayer.Pump(); });
 
     return m_trace.Pump();
 }
@@ -217,6 +203,28 @@ void DebugEventLogs::SetOpen (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ForEachLog
+//
+////////////////////////////////////////////////////////////////////////////////
+
+template <typename Fn>
+void DebugEventLogs::ForEachLog (Fn && fn)
+{
+    fn (m_disk);
+    fn (m_input);
+
+    for (std::unique_ptr<Log<IoEvent>> & log : m_io)
+    {
+        fn (*log);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ForLog
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -226,12 +234,9 @@ void DebugEventLogs::ForLog (DebugLogKind kind, Fn && fn)
 {
     switch (kind)
     {
-    case DebugLogKind::Disk:  fn (m_disk);  break;
-    case DebugLogKind::Input: fn (m_input); break;
-    case DebugLogKind::Video:   fn (m_video);   break;
-    case DebugLogKind::Sound:   fn (m_sound);   break;
-    case DebugLogKind::Serial:  fn (m_serial);  break;
-    case DebugLogKind::Network: fn (m_network); break;
+    case DebugLogKind::Disk:  fn (m_disk);                              break;
+    case DebugLogKind::Input: fn (m_input);                             break;
+    default:                  fn (GetIoLog (*TryGetIoLogKind (kind)));  break;
     }
 }
 
@@ -295,13 +300,8 @@ bool DebugEventLogs::IsOpen (DebugLogKind kind) const
     {
     case DebugLogKind::Disk:  return m_disk.isOpen;
     case DebugLogKind::Input: return m_input.isOpen;
-    case DebugLogKind::Video:   return m_video.isOpen;
-    case DebugLogKind::Sound:   return m_sound.isOpen;
-    case DebugLogKind::Serial:  return m_serial.isOpen;
-    case DebugLogKind::Network: return m_network.isOpen;
+    default:                  return GetIoLog (*TryGetIoLogKind (kind)).isOpen;
     }
-
-    return false;
 }
 
 
@@ -342,13 +342,13 @@ bool DebugEventLogs::TakeDelta (InputLogDelta & outDelta)
 //
 //  TakeDelta
 //
-//  The video, sound, serial or network log's.
+//  An I/O log's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DebugEventLogs::TakeDelta (DebugLogKind kind, IoLogDelta & outDelta)
 {
-    bool  isTaken = false;
+    std::optional<IoLogKind>  io = TryGetIoLogKind (kind);
 
 
 
@@ -356,16 +356,7 @@ bool DebugEventLogs::TakeDelta (DebugLogKind kind, IoLogDelta & outDelta)
 
     FollowRewind();
 
-    switch (kind)
-    {
-    case DebugLogKind::Video:   isTaken = BuildDelta (m_video,   outDelta); break;
-    case DebugLogKind::Sound:   isTaken = BuildDelta (m_sound,   outDelta); break;
-    case DebugLogKind::Serial:  isTaken = BuildDelta (m_serial,  outDelta); break;
-    case DebugLogKind::Network: isTaken = BuildDelta (m_network, outDelta); break;
-    default:                    break;
-    }
-
-    return isTaken;
+    return io.has_value() && BuildDelta (GetIoLog (*io), outDelta);
 }
 
 
@@ -383,10 +374,9 @@ bool DebugEventLogs::TakeDelta (DebugLogKind kind, IoLogDelta & outDelta)
 
 bool DebugEventLogs::TakeDeltas (DebugLogDeltas & outDeltas)
 {
-    static constexpr DebugLogKind  kIoKinds[] = { DebugLogKind::Video, DebugLogKind::Sound, DebugLogKind::Serial, DebugLogKind::Network };
-    DiskLogDelta                   disk;
-    InputLogDelta                  input;
-    bool                           isAny      = false;
+    DiskLogDelta   disk;
+    InputLogDelta  input;
+    bool           isAny = false;
 
 
 
@@ -402,15 +392,15 @@ bool DebugEventLogs::TakeDeltas (DebugLogDeltas & outDeltas)
         isAny = true;
     }
 
-    for (DebugLogKind kind : kIoKinds)
+    for (size_t i = 0; i < kIoLogCount; i++)
     {
         IoLogDelta  delta;
 
 
 
-        if (TakeDelta (kind, delta))
+        if (TakeDelta (GetDebugLogKind (static_cast<IoLogKind> (i)), delta))
         {
-            outDeltas.GetIo (kind).push_back (std::move (delta));
+            outDeltas.io[i].push_back (std::move (delta));
             isAny = true;
         }
     }
@@ -482,12 +472,7 @@ void DebugEventLogs::CloseAll()
 
 void DebugEventLogs::SetWorkQueue (IWorkQueue * queue)
 {
-    m_disk.runner.SetWorkQueue  (queue);
-    m_input.runner.SetWorkQueue (queue);
-    m_video.runner.SetWorkQueue (queue);
-    m_sound.runner.SetWorkQueue (queue);
-    m_serial.runner.SetWorkQueue (queue);
-    m_network.runner.SetWorkQueue (queue);
+    ForEachLog ([queue] (auto & log) { log.runner.SetWorkQueue (queue); });
 }
 
 
@@ -498,13 +483,16 @@ void DebugEventLogs::SetWorkQueue (IWorkQueue * queue)
 //
 //  OnKeyframe
 //
-//  A keyframe taken live: the caches end there.
+//  A keyframe taken live: the caches end there, and the DOS calls in progress
+//  are found again, as a replay from the keyframe finds them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DebugEventLogs::OnKeyframe (uint64_t position)
 {
     EndAt (position);
+
+    m_feed.OnKeyframe();
 }
 
 
@@ -529,8 +517,7 @@ void DebugEventLogs::OnLive (uint64_t position)
 
     m_feed.Reseed();
 
-    m_videoClearedAt = std::min (m_videoClearedAt, position);
-    m_soundClearedAt = std::min (m_soundClearedAt, position);
+    ForEachLog ([position] (auto & log) { log.clearedAt = std::min (log.clearedAt, position); });
 }
 
 
@@ -553,25 +540,19 @@ void DebugEventLogs::EndAt (uint64_t position)
     const KeyframeStore  * keyframes = (m_controller != nullptr) ? &m_controller->GetKeyframes() : nullptr;
     size_t                 count     = (keyframes != nullptr) ? keyframes->GetArena().GetCount() : 0;
     bool                   isGap     = count > 0 && keyframes->GetArena().GetInfo (count - 1).position == position && keyframes->GetArena().GetInfo (count - 1).hasGapBefore;
+    uint64_t               cycle     = isGap ? keyframes->GetArena().GetInfo (count - 1).cycle : 0;
 
 
 
-    CutBack (m_disk,  position);
-    CutBack (m_input, position);
-    CutBack (m_video, position);
-    CutBack (m_sound, position);
-    CutBack (m_serial, position);
-    CutBack (m_network, position);
-
-    if (isGap)
+    ForEachLog ([this, position, isGap, cycle] (auto & log)
     {
-        m_disk.cache.MarkGap    (position, keyframes->GetArena().GetInfo (count - 1).cycle);
-        m_input.cache.MarkGap   (position, keyframes->GetArena().GetInfo (count - 1).cycle);
-        m_video.cache.MarkGap   (position, keyframes->GetArena().GetInfo (count - 1).cycle);
-        m_sound.cache.MarkGap   (position, keyframes->GetArena().GetInfo (count - 1).cycle);
-        m_serial.cache.MarkGap  (position, keyframes->GetArena().GetInfo (count - 1).cycle);
-        m_network.cache.MarkGap (position, keyframes->GetArena().GetInfo (count - 1).cycle);
-    }
+        CutBack (log, position);
+
+        if (isGap)
+        {
+            log.cache.MarkGap (position, cycle);
+        }
+    });
 }
 
 
@@ -608,20 +589,12 @@ void DebugEventLogs::OnDrop (KeyframeDrop drop)
     //  The entries from the fork on are from the path left behind.
     if (drop == KeyframeDrop::PathChanged)
     {
-        CutBack (m_disk,  position);
-        CutBack (m_input, position);
-        CutBack (m_video, position);
-        CutBack (m_sound, position);
+        ForEachLog ([this, position] (auto & log) { CutBack (log, position); });
 
         m_machine.GetRunner().GetJams().DropFrom (position);
     }
 
-    m_disk.replayer.OnHistoryCut  (position);
-    m_input.replayer.OnHistoryCut (position);
-    m_video.replayer.OnHistoryCut (position);
-    m_sound.replayer.OnHistoryCut (position);
-    m_serial.replayer.OnHistoryCut (position);
-    m_network.replayer.OnHistoryCut (position);
+    ForEachLog ([position] (auto & log) { log.replayer.OnHistoryCut (position); });
     m_trace.OnHistoryChanged();
 }
 
@@ -637,30 +610,15 @@ void DebugEventLogs::OnDrop (KeyframeDrop drop)
 
 void DebugEventLogs::ClearIoLog (IoLogKind kind)
 {
-    Log<IoEvent>  & log = (kind == IoLogKind::Video) ? m_video : m_sound;
+    Log<IoEvent>  & log = GetIoLog (kind);
 
 
 
-    //  VIDEOLOG and SOUNDLOG clear their logs; the serial and network logs
-    //  have no command.
-    if (kind == IoLogKind::Serial || kind == IoLogKind::Network)
-    {
-        return;
-    }
-
-    if (kind == IoLogKind::Video)
-    {
-        m_videoClearedAt = m_machine.GetRunner().GetPosition();
-        m_isVideoCleared = true;
-    }
-    else
-    {
-        m_soundClearedAt = m_machine.GetRunner().GetPosition();
-        m_isSoundCleared = true;
-    }
+    log.clearedAt  = m_machine.GetRunner().GetPosition();
+    log.wasCleared = true;
 
     //  The pane drops its rows and starts again from here.
-    log.floor      = m_machine.GetRunner().GetPosition();
+    log.floor      = log.clearedAt;
     log.isResetDue = log.isOpen;
 }
 
@@ -672,7 +630,7 @@ void DebugEventLogs::ClearIoLog (IoLogKind kind)
 //
 //  FollowRewind
 //
-//  A rewind behind a clear of the video or sound log lowers the clear to the
+//  A rewind behind a clear of a log lowers the clear to the
 //  machine's position, so what runs from there is listed, and a pane open on
 //  the log starts again from it.
 //
@@ -684,18 +642,14 @@ void DebugEventLogs::FollowRewind()
 
 
 
-    if (m_isVideoCleared && position < m_videoClearedAt)
+    for (std::unique_ptr<Log<IoEvent>> & log : m_io)
     {
-        m_videoClearedAt   = position;
-        m_video.floor      = position;
-        m_video.isResetDue = m_video.isOpen;
-    }
-
-    if (m_isSoundCleared && position < m_soundClearedAt)
-    {
-        m_soundClearedAt   = position;
-        m_sound.floor      = position;
-        m_sound.isResetDue = m_sound.isOpen;
+        if (log->wasCleared && position < log->clearedAt)
+        {
+            log->clearedAt  = position;
+            log->floor      = position;
+            log->isResetDue = log->isOpen;
+        }
     }
 }
 
@@ -718,21 +672,18 @@ HRESULT DebugEventLogs::GetIoEntries (
     IoLogEntries  & outEntries)
 {
     HRESULT          hr      = S_OK;
-    bool             isVideo = kind == IoLogKind::Video;
-    Log<IoEvent>   & log     = isVideo ? m_video : m_sound;
-    uint64_t         from    = isVideo ? m_videoClearedAt : m_soundClearedAt;
+    Log<IoEvent>   & log     = GetIoLog (kind);
+    uint64_t         from    = log.clearedAt;
     uint64_t         covered = log.cache.GetCoveredFrom();
     size_t           excess  = 0;
 
 
 
-    CBREx (kind == IoLogKind::Video || kind == IoLogKind::Sound, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
-
     FollowRewind();
 
-    from                  = isVideo ? m_videoClearedAt : m_soundClearedAt;
+    from                  = log.clearedAt;
     outEntries            = IoLogEntries();
-    outEntries.wasCleared = isVideo ? m_isVideoCleared : m_isSoundCleared;
+    outEntries.wasCleared = log.wasCleared;
     outEntries.isComplete = covered <= from;
 
     log.cache.CopySpan (std::max (from, covered), UINT64_MAX, outEntries.entries);

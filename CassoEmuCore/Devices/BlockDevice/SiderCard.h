@@ -14,6 +14,7 @@
 
 class MemoryBus;
 struct DeviceConfig;
+struct DiagnosticsGroup;
 
 
 
@@ -85,7 +86,7 @@ public:
     int   GetSlot                () const override { return m_slot; }
 
     // IBlockDeviceEventSource
-    void  SetBlockDeviceEventSink (IBlockDeviceEventSink * sink) override;
+    void  SetBlockDeviceEventSink (IBlockDeviceEventSink * sink, ObserverSlot slot = ObserverSlot::Panel) override;
 
     // IMachineState and IReplayMediaSource: the card's latches and each
     // drive, with its disk's writes.
@@ -118,6 +119,7 @@ public:
     void            AddSecondDrive ();
     SlotRomPage   & GetSlotPage    () { return m_slotPage; }
     Byte            GetStatus      () const;
+    void            AddDiagnostics (DiagnosticsGroup & group) const;
 
     //  A controller in place of a port's drive, for a test.
     void            SetController  (ISasiController & controller, size_t port = 0) { m_controllers[port] = &controller; }
@@ -137,17 +139,17 @@ private:
     ISasiController   & GetActive        () const;
     void                ResetControllers ();
 
-    ThreadOwnershipLink                                  m_ownership;
-    int                                                  m_slot        = 0;
-    Word                                                 m_ioStart     = 0;
-    Word                                                 m_ioEnd       = 0;
-    MemoryBus                                          & m_bus;
-    SlotRomPage                                          m_slotPage;
-    std::array<std::unique_ptr<XebecS1410>, kPortCount>  m_drives;
-    std::array<ISasiController *, kPortCount>            m_controllers {};
-    IBlockDeviceEventSink                              * m_sink        = nullptr;
-    std::vector<Byte>                                    m_rom;
-    Byte                                                 m_dataOut     = 0;
-    Byte                                                 m_control     = 0;
-    bool                                                 m_selected    = false;
+    ThreadOwnershipLink                                    m_ownership;
+    int                                                    m_slot        = 0;
+    Word                                                   m_ioStart     = 0;
+    Word                                                   m_ioEnd       = 0;
+    MemoryBus                                            & m_bus;
+    SlotRomPage                                            m_slotPage;
+    std::array<std::unique_ptr<XebecS1410>, kPortCount>    m_drives;
+    std::array<ISasiController *, kPortCount>              m_controllers {};
+    ObserverSlots<IBlockDeviceEventSink>                   m_sinks;
+    std::vector<Byte>                                      m_rom;
+    Byte                                                   m_dataOut     = 0;
+    Byte                                                   m_control     = 0;
+    bool                                                   m_selected    = false;
 };

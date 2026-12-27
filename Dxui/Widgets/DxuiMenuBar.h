@@ -115,6 +115,10 @@ public:
     //  that row does. Does nothing where the open menu has no such cascade.
     void  OpenSubmenu       (const std::wstring & label);
 
+    //  Highlights the open menu's row labeled `label`, as Up and Down do.
+    //  Does nothing where the open menu has no such row.
+    void  HighlightRow      (const std::wstring & label);
+
     //  A press in `hwnd` at `pointPx` closes the open menu when `hwnd` is
     //  the window that owns the bar and the press is on neither a title nor
     //  the open menu. The window's mouse router calls it ahead of every
@@ -128,6 +132,7 @@ public:
     bool                                  IsOpenForDisplay  () const { return m_isOpen && m_dropdown.IsDisplayOnly(); }
     bool                                  IsOpenByKeyboard  () const { return m_isOpen && m_openedByKeyboard;       }
     int                                   GetHighlightIndex () const;
+    std::wstring                          GetHighlightLabel () const;
     int                                   GetHoverIndex     () const { return m_hoverIndex;                         }
     int                                   GetMenuCount      () const { return (int) m_items.size();                 }
     const std::vector<DxuiMenuBarItem>  & GetItems          () const { return m_items; }

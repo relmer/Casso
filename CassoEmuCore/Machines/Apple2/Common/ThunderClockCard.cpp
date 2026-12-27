@@ -1,9 +1,11 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/ThunderClockCard.h"
+#include "Debugger/Events/ICommEventSink.h"
 #include "Core/MachineConfig.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Debugger/DiagnosticsSnapshot.h"
 #include "Machines/Apple2/Common/ThunderClockFirmware.h"
 
 #include "ThunderClockFirmware.s.h"
@@ -128,16 +130,28 @@ Byte ThunderClockCard::Read (Word address)
 
 void ThunderClockCard::Write (Word address, Byte value)
 {
-    std::string  text = FormatTime (m_hostTime.Read());
+    HostTime     time = m_hostTime.Read();
+    std::string  text = FormatTime (time);
+    std::string  read = HostClock::Format (time);
+    IoEvent      event;
 
 
 
-    UNREFERENCED_PARAMETER (address);
     UNREFERENCED_PARAMETER (value);
 
     for (size_t i = 0; i < kTextLength && i < text.size(); i++)
     {
         m_text[i] = static_cast<Byte> (text[i] | kHighBit);
+    }
+
+    if (m_commSink != nullptr)
+    {
+        event.kind    = IoEventKind::ClockRead;
+        event.chip    = IoEventLog::kThunderClock;
+        event.slot    = (Byte) GetSlot();
+        event.address = address;
+
+        m_commSink->OnCommEvent (event, std::span<const Byte> (reinterpret_cast<const Byte *> (read.data()), read.size()));
     }
 }
 
@@ -203,4 +217,41 @@ HRESULT ThunderClockCard::LoadState (StateReader & reader)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetDiagnostics
+//
+//  The text is "mo,da,dt,hr,mn", two digits to a field, and empty until the
+//  first write to the card.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ThunderClockCard::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
+{
+    static constexpr size_t  kMonth  = 0;
+    static constexpr size_t  kDay    = 6;
+    static constexpr size_t  kHour   = 9;
+    static constexpr size_t  kMinute = 12;
+    static constexpr size_t  kField  = 2;
+    DiagnosticsGroup         group   { "Clock", {} };
+    std::string              text;
+
+
+
+    for (size_t i = 0; i + 1 < kTextLength && m_text[i] != 0; i++)
+    {
+        text += static_cast<char> (m_text[i] & ~kHighBit);
+    }
+
+    group.rows.push_back (MakeTextRow ("Last time read", text.empty() ? std::string ("none") : std::format ("{}-{} {}:{}", text.substr (kMonth, kField), text.substr (kDay,    kField),
+                                                                                                             text.substr (kHour,  kField), text.substr (kMinute, kField))));
+    group.rows.push_back (MakeTextRow ("Text",           text.empty() ? std::string ("none") : text));
+
+    snapshot.groups.push_back (std::move (group));
 }

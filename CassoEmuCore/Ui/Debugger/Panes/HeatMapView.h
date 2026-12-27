@@ -162,6 +162,7 @@ public:
     //  Which addresses were fetched as opcodes, nonzero where one was; empty
     //  for none known, when every byte executed is drawn as an opcode.
     void   SetOpcodes      (const std::vector<Byte> & opcodes) { m_cells.SetOpcodes (opcodes); }
+    void   SetInstructions (const std::vector<Byte> & instructions) { m_cells.SetInstructions (instructions); }
     bool   IsOperand       (Word address) const                { return m_cells.IsOperand (address); }
 
     //  The bank's bytes, -1 where one is not known, and each opcode's form,
@@ -271,15 +272,17 @@ public:
     //  the I/O and slot ROM page, so its tip has a last reader and a last
     //  writer; or else the one written most; none where no data was written.
     //  GetCodeZoomPx returns the largest zoom, up to GetCodeZoomCapPx, that
-    //  draws instructions as text and has no room for a data byte's bits
-    //  near the address; at a display scale that draws instructions as text
-    //  only past the cap, the smallest zoom that draws them. GetCodeZoomCapPx
+    //  draws instructions as text and has no room for a data byte's bits;
+    //  at a display scale that draws instructions as text only past the cap,
+    //  the smallest zoom that draws them. GetValueZoomPx returns the smallest
+    //  zoom from fromPx up at which every cell has its value. GetCodeZoomCapPx
     //  is one step short of the largest zoom, so more of the map fits.
     //  GetHeatCenter returns the address at the middle of a stretch's heat.
     void                 ZoomAbout        (Word address, int cellPx, float centering);
     std::optional<Word>  GetBusiestCode   () const;
     std::optional<Word>  GetBusiestData   () const;
-    int                  GetCodeZoomPx    (Word address) const;
+    int                  GetCodeZoomPx    () const;
+    int                  GetValueZoomPx   (int fromPx) const;
     static int           GetCodeZoomCapPx () { return (int) std::lround (HeatMapGrid::kMaxCellPx / HeatMapGrid::kZoomPerNotch); }
     static long          GetHeatCenter    (const std::vector<Byte> & levels, long start, long count);
 
@@ -366,6 +369,8 @@ public:
     std::wstring        GetAccessibleName () const override { return L"Heat map"; }
 
 private:
+    std::vector<Byte>  GetInstructionLevels () const;
+
     bool                                OnPress       (const DxuiMouseEvent & ev);
     bool                                OnRelease     (const DxuiMouseEvent & ev);
     bool                                OnDragOrHover (const DxuiMouseEvent & ev);

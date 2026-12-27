@@ -132,6 +132,9 @@ public:
     // controller is caller-owned and outlives the device.
     HRESULT AttachInterruptController (IInterruptController * ic);
 
+    // The source it registered with the controller.
+    IrqSourceId  GetIrqSource () const { return m_irqSource; }
+
     // Whether the IRQ latch drives the CPU's IRQ line. Defaults to true.
     void    SetIrqConnected (bool connected);
 

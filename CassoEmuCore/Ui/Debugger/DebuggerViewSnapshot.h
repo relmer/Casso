@@ -209,6 +209,10 @@ struct DebuggerViewSnapshot
         std::string                   programKey;
         std::vector<DebugSourceFile>  files;
 
+        //  The text of each file by its id, for a walkthrough's sample, which
+        //  has no file on disk; null for a debug file.
+        std::shared_ptr<const std::map<int, std::string>>  sampleText;
+
         //  A cc65 debug file with C symbols, which the notice infobar is for.
         bool                          hasCSymbols  = false;
 
@@ -453,6 +457,9 @@ struct DebuggerViewSnapshot
     std::optional<ProfileData>            profile;
     std::optional<ProfileData>            profileByAddress;
 
+    //  Whether the profile is a walkthrough's sample, not the machine's.
+    bool                                  isSampleProfile = false;
+
     //  How much of a profile built from history is done, 0 to 1, while one
     //  builds.
     std::optional<double>                 profileProgress;
@@ -501,7 +508,8 @@ struct DebuggerViewSnapshot
     //  history, isRebuilding until the heat at the landing is rebuilt. The
     //  levels are of one bank, of those the machine has; with the mouse over
     //  a cell, its last writer and reader in that bank. Beside the levels:
-    //  which addresses were fetched as opcodes, the bank's bytes as they
+    //  which addresses were fetched as opcodes, those among them fetched from
+    //  the memory `values` is read from, the bank's bytes as they
     //  stand (-1 where one cannot be read without changing the machine), each
     //  address's MemoryRegionKeys key in the CPU's bank (empty in any other),
     //  each opcode's mnemonic with its operand's form ("LDA (..),Y"), and
@@ -514,6 +522,7 @@ struct DebuggerViewSnapshot
         std::vector<Byte>                       read;
         std::vector<Byte>                       write;
         std::vector<Byte>                       opcodes;
+        std::vector<Byte>                       instructions;
         std::vector<int16_t>                    values;
         std::vector<uint16_t>                   regions;
         std::shared_ptr<const OpcodeForms>      opcodeForms;

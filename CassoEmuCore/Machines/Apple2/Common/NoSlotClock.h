@@ -7,6 +7,7 @@
 #include "Machines/Apple2/Common/HostTimeInput.h"
 
 class HostInputGate;
+class ICommEventSink;
 class InputJournal;
 struct InputRecord;
 
@@ -54,6 +55,10 @@ public:
     bool  ApplyInput       (const InputRecord & record) { return m_hostTime.ApplyInput (record); }
     void  Reset            ();
     void  PowerCycle       ();
+
+    //  The debugger's device log: each time the program takes goes to `sink`,
+    //  or nowhere when it is null.
+    void  SetCommEventSink (ICommEventSink * sink) { m_commSink = sink; }
 
     // IMachineState: the registers, the unlock progress and the offset from
     // host time. A load drops any journaled time not yet read.
@@ -131,8 +136,10 @@ private:
     Registers   m_readBuffer    = {};
     Registers   m_writeBuffer   = {};
     int64_t     m_offsetSeconds = 0;
-    int         m_bitIndex      = 0;
-    int         m_writeCount    = 0;
-    bool        m_unlocked      = false;
-    bool        m_resetDisable  = false;
+
+    ICommEventSink  * m_commSink     = nullptr;
+    int               m_bitIndex     = 0;
+    int               m_writeCount   = 0;
+    bool              m_unlocked     = false;
+    bool              m_resetDisable = false;
 };

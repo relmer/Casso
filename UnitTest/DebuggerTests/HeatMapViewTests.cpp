@@ -316,10 +316,10 @@ namespace DebuggerTests
 
 
 
-        //  The widest cell in the first row at a zoom, as the map lays it out.
-        static long GetWidestCell (HeatMapView & view, int cellPx)
+        //  The narrowest cell in the first row at a zoom, as the map lays it out.
+        static long GetNarrowestCell (HeatMapView & view, int cellPx)
         {
-            long  widest = 0;
+            long  narrowest = LONG_MAX;
 
 
 
@@ -331,10 +331,10 @@ namespace DebuggerTests
 
 
 
-                widest = std::max (widest, cell.right - cell.left);
+                narrowest = std::min (narrowest, cell.right - cell.left);
             }
 
-            return widest;
+            return narrowest;
         }
 
 
@@ -367,19 +367,19 @@ namespace DebuggerTests
                     pad     = scaler.ToPxf ((float) HeatMapCellText::kDetailPadDip);
                     merge   = (int) std::ceil (minFont * HeatMapCellText::kLinePerEm * 2.0f + pad * 2.0f);
                     highest = std::min (std::max (HeatMapView::GetCodeZoomCapPx(), merge), HeatMapGrid::kMaxCellPx);
-                    code    = view.GetCodeZoomPx (0);
+                    code    = view.GetCodeZoomPx();
 
                     Assert::IsTrue (code >= std::min (merge, highest), (where + L": the instructions are drawn as text").c_str());
                     Assert::IsTrue (code <= highest,                   (where + L": no larger than the cap").c_str());
 
                     if (code > merge)
                     {
-                        Assert::IsTrue (HeatMapCellText::GetDetail (GetWidestCell (view, code), code, minFont, minFont, pad).lines < 2, (where + L": no room for the bits").c_str());
+                        Assert::IsTrue (HeatMapCellText::GetDetail (GetNarrowestCell (view, code), code, minFont, minFont, pad).lines < 2, (where + L": no room for the bits").c_str());
                     }
 
                     for (int larger = code + 1; larger <= highest; larger++)
                     {
-                        Assert::AreEqual (2, HeatMapCellText::GetDetail (GetWidestCell (view, larger), larger, minFont, minFont, pad).lines, (where + L": the bits fit one step further").c_str());
+                        Assert::AreEqual (2, HeatMapCellText::GetDetail (GetNarrowestCell (view, larger), larger, minFont, minFont, pad).lines, (where + L": the bits fit one step further").c_str());
                     }
                 }
             }

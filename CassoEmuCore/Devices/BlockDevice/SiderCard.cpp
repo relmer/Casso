@@ -4,6 +4,8 @@
 #include "Core/MemoryBus.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Debugger/DiagnosticsSnapshot.h"
+#include "Debugger/IDiagnosticsProvider.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/SiderCard.h"
 
@@ -100,7 +102,12 @@ void SiderCard::AddSecondDrive()
 
     m_drives[1] = std::make_unique<XebecS1410> (m_slot, k20MbCylinders, k20MbHeads);
     m_drives[1]->SetAddress (XebecS1410::kSecondIdBit, kSecondUnit);
-    m_drives[1]->SetBlockDeviceEventSink (m_sink);
+
+    for (ObserverSlot slot : { ObserverSlot::Panel, ObserverSlot::History, ObserverSlot::Breakpoints, ObserverSlot::Audio })
+    {
+        m_drives[1]->SetBlockDeviceEventSink (m_sinks.Get (slot), slot);
+    }
+
     m_controllers[1] = m_drives[1].get();
 }
 
@@ -114,15 +121,15 @@ void SiderCard::AddSecondDrive()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SiderCard::SetBlockDeviceEventSink (IBlockDeviceEventSink * sink)
+void SiderCard::SetBlockDeviceEventSink (IBlockDeviceEventSink * sink, ObserverSlot slot)
 {
-    m_sink = sink;
+    m_sinks.Set (slot, sink);
 
     for (std::unique_ptr<XebecS1410> & drive : m_drives)
     {
         if (drive != nullptr)
         {
-            drive->SetBlockDeviceEventSink (sink);
+            drive->SetBlockDeviceEventSink (sink, slot);
         }
     }
 }
@@ -601,4 +608,25 @@ void SiderCard::GetReplayMedia (std::vector<IReplayMedia *> & outDrives)
             outDrives.push_back (&drive->GetMedia());
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SiderCard::AddDiagnostics
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SiderCard::AddDiagnostics (DiagnosticsGroup & group) const
+{
+    using  Row = IDiagnosticsProvider;
+
+
+
+    group.rows.push_back (Row::MakeByteRow ("Status",     GetStatus(), { "REQ", "C/D", "I/O off", "MSG", "BSY", "", "", "" }));
+    group.rows.push_back (Row::MakeByteRow ("Control",    m_control,   { "SEL", "BSY", "RST", "", "", "", "", "" }));
+    group.rows.push_back (Row::MakeHexRow  ("Data latch", m_dataOut,   IDiagnosticsProvider::kByteDigits));
 }

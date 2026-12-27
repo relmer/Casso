@@ -399,8 +399,17 @@ void SourcePane::LoadFile (int fileId)
     {
         if (record.id == fileId)
         {
-            lookup = m_find (record, m_state->debugFilePath, m_state->programKey);
-            name   = record.name;
+            name = record.name;
+
+            if (m_state->sampleText != nullptr && m_state->sampleText->contains (fileId))
+            {
+                lookup.match = SourceMatch::Exact;
+                lookup.text  = m_state->sampleText->at (fileId);
+            }
+            else
+            {
+                lookup = m_find (record, m_state->debugFilePath, m_state->programKey);
+            }
         }
     }
 

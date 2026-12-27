@@ -2,6 +2,7 @@
 
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Debugger/DiagnosticsSnapshot.h"
 #include "Machines/Apple2/Apple2cPlus/Apple2cPlusAccelerator.h"
 
 
@@ -447,4 +448,98 @@ HRESULT Apple2cPlusAccelerator::LoadState (StateReader & reader)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2cPlusAccelerator::GetReasonText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const char * Apple2cPlusAccelerator::GetReasonText (SlowdownReason reason)
+{
+    switch (reason)
+    {
+        case SlowdownReason::None:         return "nothing";
+        case SlowdownReason::Disk:         return "disk access";
+        case SlowdownReason::SerialPort1:  return "serial port 1 access";
+        case SlowdownReason::SerialPort2:  return "serial port 2 access";
+        case SlowdownReason::Speaker:      return "speaker sound";
+        case SlowdownReason::Paddle:       return "paddle or joystick reads";
+        case SlowdownReason::Slot:         return "slot access";
+        case SlowdownReason::Off:          return "software";
+    }
+
+    return "";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2cPlusAccelerator::GetDiagnostics
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2cPlusAccelerator::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
+{
+    SlowdownReason    reason = GetSlowdownReason();
+    DiagnosticsGroup  speed     { "Speed",     {} };
+    DiagnosticsGroup  registers { "Registers", {} };
+
+
+
+    speed.rows.push_back (MakeTextRow ("Speed",     (reason == SlowdownReason::None) ? "4 MHz" : "1 MHz"));
+    speed.rows.push_back (MakeTextRow ("Slowed by", GetReasonText (reason)));
+
+    registers.rows.push_back (MakeTextRow ("Lock",                m_unlocked ? "unlocked" : "locked"));
+    registers.rows.push_back (MakeFlagRow ("Fast",                m_fast));
+    registers.rows.push_back (MakeByteRow ("Slow for",            m_mask, { "slot 7", "slot 6", "slot 5", "slot 4", "slot 3", "slot 2", "slot 1", "speaker" }));
+    registers.rows.push_back (MakeFlagRow ("Slow for paddles",    (m_gameIo & s_kPaddleDelay) != 0));
+    registers.rows.push_back (MakeFlagRow ("Temporary slowdowns", !m_delaysOff));
+
+    snapshot.groups.push_back (std::move (speed));
+    snapshot.groups.push_back (std::move (registers));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2cPlusAccelerator::AddIoRegisters
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2cPlusAccelerator::AddIoRegisters (std::vector<DiagnosticsIoRegister> & registers) const
+{
+    static constexpr std::pair<Word, const char *>  kRegisters[] =
+    {
+        { 0xC05A, "the lock: $5A written four times unlocks, $A5 locks" },
+        { 0xC05B, "$08 written selects 4 MHz; a read returns the status" },
+        { 0xC05C, "the slots, and the speaker, that slow the machine" },
+        { 0xC05E, "bit 7 set turns the temporary slowdowns off" },
+        { 0xC05F, "paddle and cache flags" },
+    };
+
+
+
+    //  The //c Plus's soft switches at these addresses apply while the
+    //  registers are locked.
+    if (!m_unlocked)
+    {
+        return;
+    }
+
+    for (const auto & [address, text] : kRegisters)
+    {
+        registers.push_back ({ address, std::format ("{}: {}", GetDiagnosticsTitle(), text) });
+    }
 }

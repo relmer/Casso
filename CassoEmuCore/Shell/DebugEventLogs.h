@@ -24,7 +24,7 @@ class ReverseController;
 //
 //  DebugEventLogs
 //
-//  The Disk II event log, the input log, and the video and sound logs: each
+//  The Disk II event log, the input log, and the I/O logs (IoLogKind): each
 //  an event cache the running machine's History slot feeds from the start of
 //  the session, a rebuild of older stretches on a scratch machine, and what
 //  was sent to its pane. VIDEOLOG and SOUNDLOG also list the video and sound
@@ -53,7 +53,10 @@ class ReverseController;
 class DebugEventLogs : public IIoEventSource
 {
 public:
-    static constexpr size_t  kCacheEvents = 65536;
+    //  The events a log's cache has room for. The logs whose devices are used
+    //  seldom, or a call at a time, have less.
+    static constexpr size_t  kCacheEvents    = 65536;
+    static constexpr size_t  kFewCacheEvents = 16384;
 
     //  Stretches rebuilt at a time for a listing, and how long a listing may
     //  spend rebuilding before it stops and reports what it found.
@@ -105,10 +108,11 @@ public:
 
     const DebugEventCache<Disk2Event>  & GetDiskCache    () const { return m_disk.cache; }
     const DebugEventCache<InputEvent>  & GetInputCache   () const { return m_input.cache; }
-    const DebugEventCache<IoEvent>     & GetVideoCache   () const { return m_video.cache; }
-    const DebugEventCache<IoEvent>     & GetSoundCache   () const { return m_sound.cache; }
-    const DebugEventCache<IoEvent>     & GetSerialCache  () const { return m_serial.cache; }
-    const DebugEventCache<IoEvent>     & GetNetworkCache () const { return m_network.cache; }
+    const DebugEventCache<IoEvent>     & GetIoCache      (IoLogKind kind) const { return GetIoLog (kind).cache; }
+    const DebugEventCache<IoEvent>     & GetVideoCache   () const { return GetIoCache (IoLogKind::Video); }
+    const DebugEventCache<IoEvent>     & GetSoundCache   () const { return GetIoCache (IoLogKind::Sound); }
+    const DebugEventCache<IoEvent>     & GetSerialCache  () const { return GetIoCache (IoLogKind::Serial); }
+    const DebugEventCache<IoEvent>     & GetNetworkCache () const { return GetIoCache (IoLogKind::Network); }
 
     // IIoEventSource
     void     ClearIoLog   (IoLogKind kind) override;
@@ -121,13 +125,14 @@ private:
     template <typename T>
     struct Log
     {
-        Log (IDebugEventHistory & history, std::unique_ptr<IDebugEventProbe<T>> probe)
-            : runner   (std::move (probe)),
+        Log (IDebugEventHistory & history, std::unique_ptr<IDebugEventProbe<T>> probe, size_t cacheEvents = kCacheEvents)
+            : cache    (cacheEvents),
+              runner   (std::move (probe)),
               replayer (cache, history, runner)
         {
         }
 
-        DebugEventCache<T>       cache        { kCacheEvents };
+        DebugEventCache<T>       cache;
         ScratchEventReplayer<T>  runner;
         DebugEventReplayer<T>    replayer;
 
@@ -143,7 +148,16 @@ private:
         bool                     sentAtStart    = false;
         bool                     sentRebuilding = false;
         uint64_t                 floor          = 0;            // no row before this, since the log was cleared
+        uint64_t                 clearedAt      = 0;            // what a listing begins at
+        bool                     wasCleared     = false;
     };
+
+    Log<IoEvent>        & GetIoLog (IoLogKind kind)       { return *m_io[static_cast<size_t> (kind)]; }
+    const Log<IoEvent>  & GetIoLog (IoLogKind kind) const { return *m_io[static_cast<size_t> (kind)]; }
+
+    //  Calls fn with every log.
+    template <typename Fn>
+    void      ForEachLog   (Fn && fn);
 
     //  Calls fn with the log of that kind.
     template <typename Fn>
@@ -199,14 +213,9 @@ private:
     MachineEventFeed     m_feed;
     Log<Disk2Event>      m_disk;
     Log<InputEvent>      m_input;
-    Log<IoEvent>         m_video;
-    Log<IoEvent>         m_sound;
-    Log<IoEvent>         m_serial;
-    Log<IoEvent>         m_network;
     TraceHistory         m_trace          { m_machine, m_history };
     ProfileHistory       m_profile        { m_machine, m_history };
-    uint64_t             m_videoClearedAt = 0;
-    uint64_t             m_soundClearedAt = 0;
-    bool                 m_isVideoCleared = false;
-    bool                 m_isSoundCleared = false;
+
+    //  By IoLogKind.
+    std::array<std::unique_ptr<Log<IoEvent>>, kIoLogCount>  m_io;
 };

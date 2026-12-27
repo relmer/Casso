@@ -6,6 +6,8 @@ class ScsiBus;
 class StateReader;
 class StateWriter;
 
+struct DiagnosticsGroup;
+
 
 
 
@@ -91,6 +93,9 @@ public:
     Byte  PeekDma      () const        { return EvaluateDma().value; }
     bool  PeekDrq      () const        { return EvaluateDrq().isDrq; }
     bool  IsIrq        () const        { return m_irq; }
+
+    //  The registers, for the debugger's panel.
+    void  AddDiagnostics (DiagnosticsGroup & group) const;
 
     //  The chip's reset input.
     void  Reset ();

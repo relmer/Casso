@@ -14,6 +14,9 @@
 //
 //  DebugLogKind
 //
+//  The logs with panes. Those after Input are the IoLogKinds, in the same
+//  order.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 enum class DebugLogKind
@@ -24,7 +27,29 @@ enum class DebugLogKind
     Sound,
     Serial,
     Network,
+    Drive,
+    Dos,
+    Memory,
+    Interrupt,
+    Device,
 };
+
+//  An I/O log's pane, and a pane's I/O log: nullopt for the Disk II and
+//  input logs.
+inline constexpr DebugLogKind  GetDebugLogKind (IoLogKind kind)
+{
+    return static_cast<DebugLogKind> (static_cast<int> (DebugLogKind::Video) + static_cast<int> (kind));
+}
+
+inline constexpr std::optional<IoLogKind>  TryGetIoLogKind (DebugLogKind kind)
+{
+    if (kind < DebugLogKind::Video)
+    {
+        return std::nullopt;
+    }
+
+    return static_cast<IoLogKind> (static_cast<int> (kind) - static_cast<int> (DebugLogKind::Video));
+}
 
 //  An event log pane's request for the machine's thread: its log opened or
 //  closed, the rows before its oldest, or the rows before `from` dropped.
@@ -41,12 +66,17 @@ struct DebugLogRequest
 //  Each log's name in the settings and in the LOG command, and back.
 inline constexpr std::pair<DebugLogKind, const char *>  s_kDebugLogNames[] =
 {
-    { DebugLogKind::Disk,  "disklog"  },
-    { DebugLogKind::Input, "inputlog" },
-    { DebugLogKind::Video, "videolog" },
-    { DebugLogKind::Sound, "soundlog" },
-    { DebugLogKind::Serial,  "seriallog"  },
-    { DebugLogKind::Network, "networklog" },
+    { DebugLogKind::Disk,      "disklog"      },
+    { DebugLogKind::Input,     "inputlog"     },
+    { DebugLogKind::Video,     "videolog"     },
+    { DebugLogKind::Sound,     "soundlog"     },
+    { DebugLogKind::Serial,    "seriallog"    },
+    { DebugLogKind::Network,   "networklog"   },
+    { DebugLogKind::Drive,     "drivelog"     },
+    { DebugLogKind::Dos,       "doslog"       },
+    { DebugLogKind::Memory,    "memorylog"    },
+    { DebugLogKind::Interrupt, "interruptlog" },
+    { DebugLogKind::Device,    "devicelog"    },
 };
 
 inline const char * GetDebugLogName (DebugLogKind kind)
@@ -184,23 +214,14 @@ using IoLogDelta    = DebugLogDelta<IoEvent>;
 
 struct DebugLogDeltas
 {
-    std::vector<DiskLogDelta>   disk;
-    std::vector<InputLogDelta>  input;
-    std::vector<IoLogDelta>     video;
-    std::vector<IoLogDelta>     sound;
-    std::vector<IoLogDelta>     serial;
-    std::vector<IoLogDelta>     network;
+    std::vector<DiskLogDelta>                          disk;
+    std::vector<InputLogDelta>                         input;
+    std::array<std::vector<IoLogDelta>, kIoLogCount>   io;       // by IoLogKind
 
-    //  The video, sound, serial or network log's.
+    //  An I/O log's, by its pane's kind.
     std::vector<IoLogDelta> &  GetIo (DebugLogKind kind)
     {
-        switch (kind)
-        {
-        case DebugLogKind::Video:   return video;
-        case DebugLogKind::Serial:  return serial;
-        case DebugLogKind::Network: return network;
-        default:                    return sound;
-        }
+        return io[static_cast<size_t> (TryGetIoLogKind (kind).value_or (IoLogKind::Video))];
     }
 
     const std::vector<IoLogDelta> &  GetIo (DebugLogKind kind) const

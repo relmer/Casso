@@ -2,14 +2,18 @@
 
 #include "Pch.h"
 
+#include "CpuFetchObservers.h"
 #include "Core/IIoAccessSink.h"
 #include "Debugger/Events/DebugEventCache.h"
 #include "Debugger/Events/DebugEventJob.h"
 #include "Debugger/Events/DiskCardEvents.h"
+#include "Debugger/Events/DosCallDecoder.h"
 #include "Debugger/Events/ICommEventSink.h"
 #include "Debugger/Events/IIoEventSource.h"
 #include "Debugger/Events/IoEventDecoder.h"
 #include "Debugger/IoEventLog.h"
+#include "Devices/BlockDevice/IBlockDeviceEventSink.h"
+#include "Devices/Floppy35/IFloppy35EventSink.h"
 #include "Devices/IInputEventSink.h"
 #include "Devices/InputEvent.h"
 #include "Machines/Apple2/Common/Disk2Event.h"
@@ -25,10 +29,12 @@ class MachineHost;
 //  MachineEventFeed
 //
 //  A machine's Disk II, input and I/O feeds as debug events, from the
-//  History slot: each call becomes a Disk2Event, an InputEvent, or the
-//  video or sound log's IoEvent (IoEventDecoder), stamped with the
-//  machine's position and cycle. The bus reports I/O to the feed only
-//  while it has somewhere for the video or sound log's events to go.
+//  History slot: each call becomes a Disk2Event, an InputEvent, or an
+//  IoEvent of the log for its kind (IoEventLog::GetLog), stamped with the
+//  machine's position and cycle. IoEventDecoder makes the events of I/O
+//  accesses, DosCallDecoder those of DOS calls, and the devices the rest.
+//  The bus reports I/O to the feed, and the CPU its calls and interrupts,
+//  only while it has somewhere for their events to go.
 //
 //  On the running machine the events go to the event caches, but only while
 //  the recording test returns true, which the debugger makes true while the
@@ -43,7 +49,8 @@ class MachineHost;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class MachineEventFeed : public IInputEventSink, public IIoAccessSink, public ICommEventSink
+class MachineEventFeed : public IInputEventSink, public IIoAccessSink, public ICommEventSink,
+                         public IBlockDeviceEventSink, public IFloppy35EventSink, public ICpuCallSink
 {
 public:
     using DiskEntry     = DebugEventEntry<Disk2Event>;
@@ -53,22 +60,16 @@ public:
     //  Where each kind of event goes; a kind with none is dropped.
     struct Caches
     {
-        DebugEventCache<Disk2Event>  * disk    = nullptr;
-        DebugEventCache<InputEvent>  * input   = nullptr;
-        DebugEventCache<IoEvent>     * video   = nullptr;
-        DebugEventCache<IoEvent>     * sound   = nullptr;
-        DebugEventCache<IoEvent>     * serial  = nullptr;
-        DebugEventCache<IoEvent>     * network = nullptr;
+        DebugEventCache<Disk2Event>                          * disk  = nullptr;
+        DebugEventCache<InputEvent>                          * input = nullptr;
+        std::array<DebugEventCache<IoEvent> *, kIoLogCount>    io    = {};   // by IoLogKind
     };
 
     struct Entries
     {
-        std::vector<DiskEntry>   * disk    = nullptr;
-        std::vector<InputEntry>  * input   = nullptr;
-        std::vector<IoEntry>     * video   = nullptr;
-        std::vector<IoEntry>     * sound   = nullptr;
-        std::vector<IoEntry>     * serial  = nullptr;
-        std::vector<IoEntry>     * network = nullptr;
+        std::vector<DiskEntry>                           * disk  = nullptr;
+        std::vector<InputEntry>                          * input = nullptr;
+        std::array<std::vector<IoEntry> *, kIoLogCount>    io    = {};   // by IoLogKind
     };
 
     //  Every event reads isRecording, so it has to exist until Detach. With no
@@ -77,9 +78,14 @@ public:
     void  AttachToEntries (MachineHost & machine, const Entries & entries);
     void  Detach          (MachineHost & machine);
 
-    //  The video mode and the Mockingboard's ports are taken from the machine
-    //  again, after its state was replaced without the accesses that made it.
+    //  The video mode, the memory map, the Mockingboard's ports and the DOS
+    //  calls in progress are taken from the machine again, after its state was
+    //  replaced without the accesses that made it.
     void  Reseed          ();
+
+    //  The machine is at a keyframe: the DOS calls in progress are found as a
+    //  replay from it finds them, so both make the same entries.
+    void  OnKeyframe      ();
 
     //  An event of the Disk II card in a slot, from its DiskCardEvents.
     void  EmitDisk        (Disk2EventType type, int slot, int drive, const Disk2Event::Payload & payload, std::span<const Byte> bytes = {});
@@ -97,17 +103,31 @@ public:
     // IIoAccessSink
     void  OnIoAccess       (Word address, Byte value, bool isWrite) override;
 
-    // ICommEventSink: a serial entry goes to the serial log and a socket's to
-    // the network log.
+    // ICommEventSink
     void  OnCommEvent      (const IoEvent & event, std::span<const Byte> bytes) override;
 
+    // IBlockDeviceEventSink, IFloppy35EventSink: the drive log's entries. A
+    // 3.5-inch disk's address fields are left out; one passes the head for
+    // each sector, whichever the program is looking for.
+    void  OnBlockDeviceEvent (const BlockDeviceEvent & event) override;
+    void  OnFloppy35Event    (const Floppy35Event & event)    override;
+
+    // ICpuCallSink
+    void  OnCall           (Word target)         override;
+    void  OnReturn         (Word pc)             override;
+    void  OnInterrupt      (Word pc, bool isNmi) override;
+
 private:
-    void  Attach          (MachineHost & machine);
-    void  AttachDiskCards ();
-    bool  IsRecording     () const { return *m_isRecording; }
-    void  EmitInput       (InputEventType type, Word address, Byte value, uint8_t flags);
-    void  EmitIo          (const IoEvent & event);
-    void  EmitSpeaker     (Word address);
+    void                 Attach          (MachineHost & machine);
+    void                 AttachDiskCards ();
+    void                 AttachCpu       ();
+    void                 ClearOutputs    ();
+    bool                 HasOutput       (IoLogKind kind) const;
+    CpuFetchObservers  * GetCpuObservers () const;
+    bool                 IsRecording     () const { return *m_isRecording; }
+    void                 EmitInput       (InputEventType type, Word address, Byte value, uint8_t flags);
+    void                 EmitIo          (const IoEvent & event, std::span<const Byte> bytes = {});
+    void                 EmitSpeaker     (Word address);
 
     static constexpr bool  s_kAlways = true;
 
@@ -117,18 +137,15 @@ private:
     DebugEventCache<InputEvent>  * m_inputCache   = nullptr;
     std::vector<DiskEntry>       * m_diskOut      = nullptr;
     std::vector<InputEntry>      * m_inputOut     = nullptr;
-    DebugEventCache<IoEvent>     * m_videoCache   = nullptr;
-    DebugEventCache<IoEvent>     * m_soundCache   = nullptr;
-    std::vector<IoEntry>         * m_videoOut     = nullptr;
-    std::vector<IoEntry>         * m_soundOut     = nullptr;
-    DebugEventCache<IoEvent>     * m_serialCache  = nullptr;
-    DebugEventCache<IoEvent>     * m_networkCache = nullptr;
-    std::vector<IoEntry>         * m_serialOut    = nullptr;
-    std::vector<IoEntry>         * m_networkOut   = nullptr;
     const bool                   * m_isRecording  = &s_kAlways;
     IoEventDecoder                 m_decoder;
     IoEventDecoder::Events         m_ioEvents;
     IoAccessFilter                 m_ioFilter;
+    DosCallDecoder                 m_dosDecoder;
+    DosCallDecoder::Decoded        m_dosCall;
+
+    std::array<DebugEventCache<IoEvent> *, kIoLogCount>  m_ioCaches = {};
+    std::array<std::vector<IoEntry> *, kIoLogCount>      m_ioOuts   = {};
 
     std::vector<std::unique_ptr<DiskCardEvents>>  m_diskCards;
 };
@@ -141,8 +158,8 @@ private:
 //
 //  DiskEventProbe, InputEventProbe, IoEventProbe
 //
-//  The feed as a rebuild's probe, for one kind of event each, the video log
-//  or the sound log for IoEventProbe. The read edges are part of the
+//  The feed as a rebuild's probe, for one kind of event each, one of the I/O
+//  logs for IoEventProbe. The read edges are part of the
 //  keyframe a replay loads, so a replay reports the reads the running
 //  machine reported after it; the I/O decode is seeded from the keyframe.
 //
