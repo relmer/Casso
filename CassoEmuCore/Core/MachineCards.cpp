@@ -159,7 +159,7 @@ HRESULT MachineCards::Compare (
         savedEntry   = savedPlace   != nullptr ? &savedPlace->entry   : &none;
         currentEntry = currentPlace != nullptr ? &currentPlace->entry : &none;
 
-        if (JsonWriter::Write (*savedEntry) == JsonWriter::Write (*currentEntry))
+        if (GetComparedText (*savedEntry) == GetComparedText (*currentEntry))
         {
             continue;
         }
@@ -523,6 +523,56 @@ const MachineCards::Place * MachineCards::FindPlace (const std::vector<Place> & 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineCards::GetComparedText
+//
+//  An entry's text without the Uthernet II's MAC address. The network object
+//  is removed when the MAC address is its only setting.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string MachineCards::GetComparedText (const JsonValue & entry)
+{
+    HRESULT                                         hr       = S_OK;
+    const JsonValue                               * network  = nullptr;
+    NetworkCardSettings                             settings;
+    std::vector<std::string>                        warnings;
+    std::vector<std::pair<std::string, JsonValue>>  entries;
+    std::string                                     text     = JsonWriter::Write (entry);
+
+
+
+    BAIL_OUT_IF (entry.GetType() != JsonType::Object, S_OK);
+    BAIL_OUT_IF (!entry.HasObject (NetworkCardSettings::kpszJsonKey, network), S_OK);
+
+    hr = NetworkCardSettings::FromJson (*network, settings, warnings);
+    CHR (hr);
+
+    settings.mac = MacAddress();
+
+    for (const auto & [key, value] : entry.GetObjectEntries())
+    {
+        if (key != NetworkCardSettings::kpszJsonKey)
+        {
+            entries.emplace_back (key, value);
+        }
+        else if (settings != NetworkCardSettings())
+        {
+            entries.emplace_back (key, settings.ToJson());
+        }
+    }
+
+    text = JsonWriter::Write (JsonValue (std::move (entries)));
+
+Error:
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineCards::Describe
 //
 //  "Empty"; or the card's display name, then "(turned off)" for a card that
@@ -782,6 +832,102 @@ std::string MachineCards::RemoveImages (const std::string & cards)
     text.append (cards, at, std::string::npos);
 
     return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineCards::RemoveLiveSettings
+//
+//  Text that isn't a set of cards is returned as it is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string MachineCards::RemoveLiveSettings (const std::string & cards)
+{
+    HRESULT                                         hr      = S_OK;
+    std::string                                     text    = RemoveImages (cards);
+    JsonValue                                       root;
+    JsonParseError                                  error;
+    std::vector<std::pair<std::string, JsonValue>>  entries;
+
+
+
+    hr = JsonParser::Parse (text, root, error);
+    CHR (hr);
+
+    for (const auto & [key, value] : root.GetObjectEntries())
+    {
+        std::vector<JsonValue>  array;
+        bool                    isSlots = key == kpszSlotsKey;
+        bool                    isPorts = key == kpszPortsKey;
+
+
+
+        for (size_t i = 0; (isSlots || isPorts) && i < value.GetArraySize(); i++)
+        {
+            const JsonValue  & entry  = value.GetArrayElement (i);
+            std::string        device;
+            std::string        name;
+            bool               isLive = false;
+
+
+
+            entry.HasString ("device", device);
+            entry.HasString ("name",   name);
+
+            isLive = isSlots ? device == kpszSuperSerialCardDevice || device == kpszParallelPrinterDevice || device == DeviceDisplayNames::kpszNetworkCardDevice
+                             : name == "serial1" || name == "serial2";
+
+            if (isLive && isSlots)
+            {
+                array.push_back (RemoveKeys (entry, { kpszPortsKey, "switches", NetworkCardSettings::kpszJsonKey }));
+            }
+            else
+            {
+                array.push_back (isLive ? RemoveKeys (entry, { "device", "path" }) : entry);
+            }
+        }
+
+        entries.emplace_back (key, (isSlots || isPorts) ? JsonValue (std::move (array)) : value);
+    }
+
+    text = JsonWriter::Write (JsonValue (std::move (entries)));
+
+Error:
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineCards::RemoveKeys
+//
+//  A copy of an object without the listed keys.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+JsonValue MachineCards::RemoveKeys (const JsonValue & entry, std::initializer_list<const char *> keys)
+{
+    std::vector<std::pair<std::string, JsonValue>>  kept;
+
+
+
+    for (const auto & [key, value] : entry.GetObjectEntries())
+    {
+        if (std::find (keys.begin(), keys.end(), key) == keys.end())
+        {
+            kept.emplace_back (key, value);
+        }
+    }
+
+    return JsonValue (std::move (kept));
 }
 
 

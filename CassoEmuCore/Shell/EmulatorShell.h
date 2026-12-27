@@ -930,6 +930,11 @@ private:
     DxuiMessageResult  OnInputAppMessage        (UINT msg);
     void               ApplyPostedGamePortInput ();
     void               ReflectMachineChange     ();
+
+    // Changes the running machine's config to match a setting that took effect
+    // with no power cycle.
+    void               UpdateRunningConfig      (const std::function<bool (MachineConfig &)> & update);
+
     // Shows the supplied dialog modally as a MessageDialog (a DxuiWindow
     // shown via ShowModalDialog). Returns the resultCode of the chosen button,
     // or -1 on close-gesture.

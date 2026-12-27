@@ -6,6 +6,7 @@
 
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Machines/MachineDefinitions.h"
+#include "Core/DeviceDisplayNames.h"
 #include "Core/JsonValue.h"
 #include "Machines/MachineDefinition.h"
 
@@ -1051,6 +1052,142 @@ bool MachineConfig::SetDiskPortAttached (bool attached)
     }
 
     return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineConfig::FindEnabledCard
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SlotConfig * MachineConfig::FindEnabledCard (int slot, const string & device)
+{
+    SlotConfig  * found = nullptr;
+
+
+
+    for (SlotConfig & entry : slots)
+    {
+        if (found == nullptr && entry.enabled && entry.slot == slot && entry.device == device)
+        {
+            found = &entry;
+        }
+    }
+
+    return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineConfig::SetSerialDevice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineConfig::SetSerialDevice (int port, const string & device, const string & path)
+{
+    SlotConfig  * card  = FindEnabledCard (port, kpszSuperSerialCardDevice);
+    string        name  = std::format ("serial{}", port);
+    bool          found = card != nullptr;
+
+
+
+    if (card != nullptr)
+    {
+        card->ports = { PortConfig { string(), device, path } };
+    }
+
+    for (PortConfig & entry : ports)
+    {
+        if (!found && entry.name == name)
+        {
+            entry.device = device;
+            entry.path   = path;
+            found        = true;
+        }
+    }
+
+    return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineConfig::SetParallelPrinter
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineConfig::SetParallelPrinter (int slot, bool attached)
+{
+    SlotConfig  * card = FindEnabledCard (slot, kpszParallelPrinterDevice);
+
+
+
+    if (card != nullptr)
+    {
+        card->ports = { PortConfig { string(), attached ? kpszImageWriterDevice : string() } };
+    }
+
+    return card != nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineConfig::SetSerialCardSwitches
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineConfig::SetSerialCardSwitches (int slot, const string & sw1, const string & sw2)
+{
+    SlotConfig  * card = FindEnabledCard (slot, kpszSuperSerialCardDevice);
+
+
+
+    if (card != nullptr)
+    {
+        card->switchesSw1 = sw1;
+        card->switchesSw2 = sw2;
+    }
+
+    return card != nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineConfig::SetNetworkCard
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineConfig::SetNetworkCard (int slot, const NetworkCardSettings & settings)
+{
+    SlotConfig  * card = FindEnabledCard (slot, DeviceDisplayNames::kpszNetworkCardDevice);
+
+
+
+    if (card != nullptr)
+    {
+        card->network = settings;
+    }
+
+    return card != nullptr;
 }
 
 

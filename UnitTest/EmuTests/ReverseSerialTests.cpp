@@ -590,6 +590,52 @@ public:
     }
 
 
+    //  Settings changes the running config with the card. The keyframes from
+    //  before the change load.
+    TEST_METHOD (KeyframesFromBeforeASettingsChangeLoad)
+    {
+        TestMachine          machine    ("Apple2e", [] (MachineConfig & config) { EnableDevice (config, kpszSuperSerialCardDevice); });
+        ReverseController    controller (machine);
+        SuperSerialCard    & card       = *machine.GetRefs().superSerialCard;
+        SscSwitches          switches   = card.GetSwitches();
+        ReverseResult        result;
+        HRESULT              hr         = S_OK;
+        bool                 found      = false;
+
+
+
+        PreparePoller (machine, (Word) (SuperSerialCard::kSlotIoBase + card.GetSlot() * SuperSerialCard::kSlotIoStride + SuperSerialCard::kDipSwitch1Offset));
+
+        hr = controller.Start (ReverseSessionRig::MakeSettings (1));
+        AssertSucceeded (hr, L"Start");
+
+        RecordSession (machine, false);
+
+        switches.SetOn (SscBank::Sw1, 1, !switches.IsOn (SscBank::Sw1, 1));
+
+        found = machine.GetConfig().SetSerialDevice (card.GetSlot(), kpszSerialLoopback, "");
+        Assert::IsTrue (found, L"SetSerialDevice");
+
+        found = machine.GetConfig().SetSerialCardSwitches (card.GetSlot(), switches.GetBankText (SscBank::Sw1), switches.GetBankText (SscBank::Sw2));
+        Assert::IsTrue (found, L"SetSerialCardSwitches");
+
+        hr = machine.GetConnectors().ConnectSerialPort (card.GetSlot(), kpszSerialLoopback);
+        AssertSucceeded (hr, L"ConnectSerialPort");
+
+        machine.GetConnectors().SetSerialCardSwitches (card.GetSlot(), switches);
+
+        RecordSession (machine, false);
+
+        hr = controller.GetSeeker().SeekToPosition (controller.GetSeeker().GetOldestPosition(), result);
+        AssertSucceeded (hr, L"SeekToPosition");
+        Assert::AreEqual<uint64_t> (controller.GetSeeker().GetOldestPosition(), result.position);
+
+        hr = controller.GetSeeker().SeekToCycle (UINT64_MAX, result);
+        AssertSucceeded (hr, L"SeekToCycle live");
+        Assert::IsFalse (controller.GetSpan().IsInHistory());
+    }
+
+
 private:
 
     using HostChange = std::function<void (size_t slice)>;

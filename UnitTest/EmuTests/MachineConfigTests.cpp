@@ -404,6 +404,47 @@ public:
     }
 
 
+    TEST_METHOD (SetSerialDevice_ChangesTheCardInTheSlotOrTheBuiltInPort)
+    {
+        MachineConfig  config;
+        SlotConfig     slot;
+
+
+
+        slot.device = kpszSuperSerialCardDevice;
+        slot.slot   = 2;
+        config.slots.push_back (slot);
+        config.ports.push_back ({ "serial1", kpszImageWriterDevice });
+
+        Assert::IsTrue   (config.SetSerialDevice (2, kpszSerialFileOut, "C:\\out.txt"));
+        Assert::AreEqual ((size_t) 1, config.slots[0].ports.size());
+        Assert::AreEqual (std::string (kpszSerialFileOut), config.slots[0].ports[0].device);
+        Assert::AreEqual (std::string ("C:\\out.txt"),     config.slots[0].ports[0].path);
+
+        Assert::IsTrue   (config.SetSerialDevice (1, "com:COM3", ""));
+        Assert::AreEqual (std::string ("com:COM3"), config.ports[0].device);
+
+        Assert::IsFalse  (config.SetSerialDevice (3, "com:COM3", ""), L"no port 3");
+    }
+
+
+    TEST_METHOD (SetSerialCardSwitches_IgnoresACardThatIsTurnedOff)
+    {
+        MachineConfig  config;
+        SlotConfig     slot;
+
+
+
+        slot.device  = kpszSuperSerialCardDevice;
+        slot.slot    = 2;
+        slot.enabled = false;
+        config.slots.push_back (slot);
+
+        Assert::IsFalse (config.SetSerialCardSwitches (2, "on", "off"));
+        Assert::IsTrue  (config.slots[0].switchesSw1.empty());
+    }
+
+
     TEST_METHOD (AttachedDiskIiDriveCount_SlotlessMachineHasNoCardedDrives)
     {
         MachineConfig  config;   // the //c: built-in drive, no slots

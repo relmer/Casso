@@ -625,6 +625,20 @@ struct MachineConfig
     // the machine has no disk port, when the port has a chain of drives, or
     // when the machine has an internal-drive port, as the //c Plus does.
     bool  SetDiskPortAttached (bool attached);
+
+
+    // Changes made to the running machine from Settings with no power cycle:
+    // the device on a serial port, the ImageWriter II on a parallel card, a
+    // Super Serial Card's switches, and the Uthernet II's settings. A serial
+    // port is a Super Serial Card's slot or a //c's port 1 or 2. Each returns
+    // false when the machine has no such card or port.
+    bool  SetSerialDevice       (int port, const string & device, const string & path);
+    bool  SetParallelPrinter    (int slot, bool attached);
+    bool  SetSerialCardSwitches (int slot, const string & sw1, const string & sw2);
+    bool  SetNetworkCard        (int slot, const NetworkCardSettings & settings);
+
+private:
+    SlotConfig *  FindEnabledCard (int slot, const string & device);
 };
 
 
