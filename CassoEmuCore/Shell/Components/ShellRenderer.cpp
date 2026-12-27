@@ -281,32 +281,26 @@ HRESULT ShellRenderer::InitializeRenderer()
         HRESULT  hrDrives = S_OK;
 
 
-        //  A Scene capture is taken at the TOP of this hook, ahead of the
-        //  early returns below -- it has to run whatever the monitor and
-        //  theme state, and by here the panel tree has painted and the scene
-        //  is whole. The drives rendered further down belong to the
-        //  monitor-off path, which is the one case this ordering gets wrong;
-        //  see the note in TakeScreenshot.
-        ServiceCaptureRequest (CapturePoint::AfterChrome);
 
-        if (m_shell.CrtMonitorActive() || !m_shell.DeskSceneActive())
+        if (m_shell.DeskSceneActive() && !m_shell.CrtMonitorActive())
         {
-            return;
-        }
-
-        if (m_shell.AreDrivesOnStrip())
-        {
-            // Fullscreen without the monitor, or auto-hide on: the drives
-            // live in the slide-up overlay strip, same as they do with the
-            // monitor on.
-            m_shell.m_scene->RenderStripOverlay (rtv);
-        }
-        else
-        {
-            hrDrives = m_shell.m_scene->RenderDriveRow (rtv);
+            if (m_shell.AreDrivesOnStrip())
+            {
+                // Fullscreen without the monitor, or auto-hide on: the drives
+                // live in the slide-up overlay strip, same as they do with the
+                // monitor on.
+                m_shell.m_scene->RenderStripOverlay (rtv);
+            }
+            else
+            {
+                hrDrives = m_shell.m_scene->RenderDriveRow (rtv);
+            }
         }
 
         IGNORE_RETURN_VALUE (hrDrives, S_OK);
+
+        // Taken after the drives, which are part of a full scene capture.
+        ServiceCaptureRequest (CapturePoint::AfterChrome);
     });
 
 Error:
@@ -1193,7 +1187,7 @@ ScreenshotFacts ShellRenderer::BuildScreenshotFacts (ScreenshotMode mode, const 
         facts.monitorKey = m_crtOverrideKeys[mIndex];
     }
 
-    if (m_shell.DeskSceneActive())
+    if (m_shell.CrtMonitorActive())
     {
         facts.hasScenePose  = true;
         facts.orbitYawRad   = m_shell.m_scene->GetView().orbitYawRad;
@@ -1342,6 +1336,7 @@ void ShellRenderer::TakeScreenshot()
 {
     HRESULT                     hr          = S_OK;
     ScreenshotPlanInputs        inputs;
+    ScreenshotSurfaces          surfaces;
     ScreenshotPlan              plan;
     ScreenshotCapture::Sources  sources;
     CaptureOutcome              outcome;
@@ -1350,6 +1345,7 @@ void ShellRenderer::TakeScreenshot()
     PWSTR                       picturesRaw = nullptr;
     HRESULT                     hrPictures  = S_OK;
     SYSTEMTIME                  now         = {};
+    bool                        isBandIn3D  = m_shell.m_scene->IsDriveRowInBand();
 
 
 
@@ -1365,45 +1361,23 @@ void ShellRenderer::TakeScreenshot()
     inputs.mode            = ScreenshotModeToken::Parse (m_shell.m_settings->GetPrefs().screenshotMode);
     inputs.saveFile        = m_shell.m_settings->GetPrefs().screenshotSaveFile;
     inputs.folder          = fs::path (m_shell.m_settings->GetPrefs().screenshotFolder);
-    //  THE TWO RECTS ARE NOT THE SAME THING, and m_viewportBoundsPx is not
-    //  either of them under a desk scene. That member is the DxuiViewport
-    //  panel's bounds, which the scene layout puts on the GLASS -- measured,
-    //  594x378 inside a 1582x1116 client. Feeding it to both inputs made Scene
-    //  and Crt capture one identical crop of the monitor's face.
-    //
-    //  Scene   the whole area the scene is drawn into, which the composition
-    //          owns; the same rect the compass is inset from.
-    //  Crt     where the picture actually landed. With a desk scene that is a
-    //          sub-rect of the offscreen target, recorded by the renderer as
-    //          it drew; without one the chain composited straight into the
-    //          back buffer at its target bounds.
-    if (m_shell.DeskSceneActive())
-    {
-        inputs.viewportPx = m_shell.m_scene->GetComposition().viewportPx;
-        inputs.picturePx  = m_d3dRenderer.GetScenePictureRect();
-    }
-    else
-    {
-        inputs.viewportPx = m_shell.m_viewportBoundsPx;
-        inputs.picturePx  = m_d3dRenderer.GetTargetBounds();
 
-        //  AND THE DRIVES, which in a flat theme are not in the viewport at
-        //  all -- they are widgets in a band docked under it, where the desk
-        //  scene models them inside the picture area. Full scene left them
-        //  out, which made it identical to Screen only in every flat theme.
-        //  The //c switch bar is under the drives, and those switches are the
-        //  machine's too, so it is part of the union.
-        if (m_shell.m_chrome->IsDriveBandSurfaceVisible())
-        {
-            RECT  drives   = m_shell.m_chrome->GetDriveBandSurfaceBounds();
-            RECT  switches = m_shell.m_chrome->GetSwitchBandBounds();
+    //  The desk scene's area is not the DxuiViewport's: the layout puts that
+    //  panel on the glass, and a capture of it is a crop of the monitor's face.
+    //  3D drives are drawn without the band's surface, so their area is the
+    //  docked band's.
+    surfaces.hasSceneMonitor  = m_shell.CrtMonitorActive();
+    surfaces.sceneViewportPx  = m_shell.m_scene->GetComposition().viewportPx;
+    surfaces.scenePicturePx   = m_d3dRenderer.GetScenePictureRect();
+    surfaces.flatViewportPx   = m_shell.m_viewportBoundsPx;
+    surfaces.flatPicturePx    = m_d3dRenderer.GetTargetBounds();
+    surfaces.isDriveBandShown = isBandIn3D || m_shell.m_chrome->IsDriveBandSurfaceVisible();
+    surfaces.driveBandPx      = isBandIn3D ? m_shell.m_chrome->GetDriveBandBounds() : m_shell.m_chrome->GetDriveBandSurfaceBounds();
+    surfaces.switchBandPx     = m_shell.m_chrome->GetSwitchBandBounds();
 
-            UnionRect (&inputs.machineChromePx, &drives, &switches);
-        }
-    }
+    ScreenshotPlan::PlaceSurfaces (surfaces, inputs);
 
     inputs.framebufferSize = { kFramebufferWidth, kFramebufferHeight };
-    inputs.deskSceneActive = m_shell.DeskSceneActive();
     inputs.windowMinimized = (IsIconic (m_shell.m_hwnd) != FALSE);
     inputs.when            = now;
 

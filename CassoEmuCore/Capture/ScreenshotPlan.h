@@ -90,9 +90,36 @@ struct ScreenshotPlanInputs
     // include them.
     RECT            machineChromePx       = {};
     SIZE            framebufferSize       = {};        // 560x384
-    bool            deskSceneActive       = false;     // false for compact / flat themes
+    bool            hasSceneMonitor       = false;     // the 3D monitor is drawn
     bool            windowMinimized       = false;
     SYSTEMTIME      when                  = {};
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ScreenshotSurfaces
+//
+//  Where the picture and the drives are on screen, for each way of drawing
+//  them. With the 3D monitor, the desk scene has both. Without it the picture
+//  is a flat rectangle, and the drives are in a band under it, in 3D or flat,
+//  or on the strip that slides up over the picture.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct ScreenshotSurfaces
+{
+    bool  hasSceneMonitor  = false;   // the 3D monitor is drawn
+    RECT  sceneViewportPx  = {};      // the desk scene's area
+    RECT  scenePicturePx   = {};      // the picture in the CRT chain's target
+    RECT  flatViewportPx   = {};      // the picture's area without the monitor
+    RECT  flatPicturePx    = {};      // the picture in the back buffer
+    bool  isDriveBandShown = false;
+    RECT  driveBandPx      = {};
+    RECT  switchBandPx     = {};      // the //c switch bar
 };
 
 
@@ -139,6 +166,9 @@ struct ScreenshotPlan
     // filenames and the destination folder.
     static ScreenshotPlan  Resolve (const ScreenshotPlanInputs &              inputs,
                                     const function<bool (const fs::path &)> & exists);
+
+    // Fills the rectangles of `ioInputs` from the surfaces in use.
+    static void  PlaceSurfaces (const ScreenshotSurfaces & surfaces, ScreenshotPlanInputs & ioInputs);
 
     // The smallest rect holding both, ignoring either one when it is empty.
     // An empty rect here means "there is no such thing right now", not "a

@@ -59,7 +59,7 @@ namespace ScreenshotPlanTests
         in.viewportPx            = { 0, 0, 1280, 800 };
         in.picturePx             = { 340, 120, 940, 530 };
         in.framebufferSize       = { 560, 384 };
-        in.deskSceneActive       = true;
+        in.hasSceneMonitor       = true;
         in.windowMinimized       = false;
         in.when                  = FixedTime();
         return in;
@@ -93,7 +93,7 @@ namespace ScreenshotPlanTests
         TEST_METHOD (SceneAlsoReadsTheBackBufferWithoutADeskScene)
         {
             ScreenshotPlanInputs   in = SceneThemeInputs();
-            in.deskSceneActive = false;
+            in.hasSceneMonitor = false;
 
             ScreenshotPlan   plan = ScreenshotPlan::Resolve (in, NothingExists);
 
@@ -115,7 +115,7 @@ namespace ScreenshotPlanTests
         TEST_METHOD (SceneUnionsTheDriveBandUnderAFlatTheme)
         {
             ScreenshotPlanInputs   in = SceneThemeInputs();
-            in.deskSceneActive  = false;
+            in.hasSceneMonitor  = false;
             in.viewportPx       = { 0, 60, 1280, 700 };
             in.machineChromePx  = { 0, 700, 1280, 800 };
 
@@ -148,7 +148,7 @@ namespace ScreenshotPlanTests
         TEST_METHOD (TheOtherTwoModesIgnoreTheMachineChrome)
         {
             ScreenshotPlanInputs   in = SceneThemeInputs();
-            in.deskSceneActive  = false;
+            in.hasSceneMonitor  = false;
             in.picturePx        = { 340, 120, 940, 530 };
             in.machineChromePx  = { 0, 700, 1280, 800 };
 
@@ -159,6 +159,81 @@ namespace ScreenshotPlanTests
             in.mode = ScreenshotMode::Raw;
             ScreenshotPlan   raw = ScreenshotPlan::Resolve (in, NothingExists);
             Assert::AreEqual ((long) 384, raw.sourceRectPx.bottom);
+        }
+
+
+        //
+        //  Which surfaces the picture and the drives are on
+        //
+
+        // With the monitor hidden and auto-hide on, the desk scene is empty,
+        // and a capture of its area had no pixels to read.
+        TEST_METHOD (AHiddenMonitorTakesThePictureFromTheFlatViewport)
+        {
+            ScreenshotPlanInputs  in       = SceneThemeInputs();
+            ScreenshotSurfaces    surfaces;
+            ScreenshotPlan        plan;
+
+
+
+            surfaces.flatViewportPx = { 0, 60, 1280, 700 };
+            surfaces.flatPicturePx  = { 100, 60, 1180, 700 };
+
+            ScreenshotPlan::PlaceSurfaces (surfaces, in);
+            plan = ScreenshotPlan::Resolve (in, NothingExists);
+
+            Assert::AreEqual ((long) 60,   plan.sourceRectPx.top);
+            Assert::AreEqual ((long) 1280, plan.sourceRectPx.right);
+            Assert::AreEqual ((long) 700,  plan.sourceRectPx.bottom);
+
+            in.mode = ScreenshotMode::Crt;
+            plan    = ScreenshotPlan::Resolve (in, NothingExists);
+
+            Assert::IsTrue   (plan.source == CaptureSource::BackBufferRegion, L"the picture is drawn straight to the back buffer");
+            Assert::AreEqual ((long) 100, plan.sourceRectPx.left);
+        }
+
+
+        TEST_METHOD (AHiddenMonitorCapturesTheBandOfDrives)
+        {
+            ScreenshotPlanInputs  in       = SceneThemeInputs();
+            ScreenshotSurfaces    surfaces;
+
+
+
+            surfaces.flatViewportPx   = { 0, 60, 1280, 700 };
+            surfaces.driveBandPx      = { 0, 700, 1280, 800 };
+            surfaces.switchBandPx     = { 0, 800, 1280, 830 };
+            surfaces.isDriveBandShown = true;
+
+            ScreenshotPlan::PlaceSurfaces (surfaces, in);
+
+            Assert::AreEqual ((long) 830, ScreenshotPlan::Resolve (in, NothingExists).sourceRectPx.bottom);
+
+            surfaces.isDriveBandShown = false;
+            ScreenshotPlan::PlaceSurfaces (surfaces, in);
+
+            Assert::AreEqual ((long) 700, ScreenshotPlan::Resolve (in, NothingExists).sourceRectPx.bottom);
+        }
+
+
+        TEST_METHOD (TheMonitorTakesTheDeskSceneAlone)
+        {
+            ScreenshotPlanInputs  in       = SceneThemeInputs();
+            ScreenshotSurfaces    surfaces;
+
+
+
+            surfaces.hasSceneMonitor  = true;
+            surfaces.sceneViewportPx  = { 0, 60, 1280, 900 };
+            surfaces.flatViewportPx   = { 300, 100, 900, 500 };
+            surfaces.driveBandPx      = { 0, 900, 1280, 950 };
+            surfaces.isDriveBandShown = true;
+
+            ScreenshotPlan::PlaceSurfaces (surfaces, in);
+
+            Assert::AreEqual ((long) 0,   ScreenshotPlan::Resolve (in, NothingExists).sourceRectPx.left);
+            Assert::AreEqual ((long) 900, ScreenshotPlan::Resolve (in, NothingExists).sourceRectPx.bottom);
         }
 
 
@@ -213,7 +288,7 @@ namespace ScreenshotPlanTests
         {
             ScreenshotPlanInputs   in = SceneThemeInputs();
             in.mode            = ScreenshotMode::Crt;
-            in.deskSceneActive = false;
+            in.hasSceneMonitor = false;
 
             ScreenshotPlan   plan = ScreenshotPlan::Resolve (in, NothingExists);
 
