@@ -12,6 +12,7 @@
 #include "Shell/MachineBuilder.h"
 #include "Shell/MachineStorage.h"
 #include "Shell/ShellDebugger.h"
+#include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "Devices/RomDevice.h"
 #include "Shell/AutoStatePolicy.h"
@@ -19,6 +20,8 @@
 #include "Shell/MachineStateFile.h"
 #include "HResultAssert.h"
 #include "Devices/Disk/Store/DiskFileCommit.h"
+#include "Debugger/Reverse/ReverseCommand.h"
+#include "resource.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -173,6 +176,233 @@ public:
     }
 
 
+    //  A disk that is only in memory is in a file after an exit and after a
+    //  machine switch, and the state that is saved has that file.
+    TEST_METHOD (ADiskInMemoryIsInAFileWhenAStateIsSavedToo)
+    {
+        for (bool isExit : { true, false })
+        {
+            std::filesystem::path           diskPath = m_folder / std::format (L"Disk {}.hdv", isExit);
+            Win32DiskFileIo                 io;
+            MachineBuildServices            services;
+            std::unique_ptr<EmulatorShell>  shell    = std::make_unique<EmulatorShell>();
+            MachineBuilder                  builder    (shell->GetMachine(), services);
+            std::string                     copy;
+            HRESULT                         hr       = S_OK;
+
+
+
+            WriteDisk (diskPath, 0x11);
+            BuildWithHardDisk (*shell, builder, io, diskPath.string());
+            shell->SetStateFolder (m_folder);
+            shell->SetExitReport  ([] (const std::wstring &) {});
+            shell->SetExitPicker  ([] (const std::string &, std::wstring &) { Assert::Fail (L"a file dialog"); return false; });
+
+            hr = GetHardDisk (*shell).MoveToMemory (io);
+            AssertSucceeded (hr, L"MoveToMemory");
+
+            if (isExit)
+            {
+                shell->SaveAtExit();
+            }
+            else
+            {
+                hr = shell->SaveBeforeSwitch (false);
+                AssertSucceeded (hr, L"SaveBeforeSwitch");
+            }
+
+            copy = GetHardDisk (*shell).GetImagePath();
+            Assert::AreNotEqual (diskPath.string(), copy);
+            Assert::AreEqual<int> (0x11, std::ifstream (copy, std::ios::binary).get());
+            Assert::IsTrue (std::filesystem::exists (shell->GetAutoStatePath()), L"a state is saved");
+
+            Resume (*shell);
+            Assert::AreEqual (copy, GetHardDisk (*shell).GetImagePath());
+            Assert::IsFalse  (GetHardDisk (*shell).IsInMemoryCopy());
+        }
+    }
+
+
+    //  A rewound machine whose disk is only in memory. The state saved at an exit
+    //  or a machine switch has the disk's new file, and another Casso loads the
+    //  state at the same point in history and can go to live from there.
+    TEST_METHOD (ARewoundMachinesDiskInMemoryIsInAFileWhenItsStateIsSaved)
+    {
+        for (bool isExit : { true, false })
+        {
+            std::filesystem::path           diskPath = m_folder / std::format (L"Rewound {}.hdv", isExit);
+            Win32DiskFileIo                 io;
+            MachineBuildServices            services;
+            std::unique_ptr<EmulatorShell>  source   = std::make_unique<EmulatorShell>();
+            std::unique_ptr<EmulatorShell>  target   = std::make_unique<EmulatorShell>();
+            MachineBuilder                  sourceBuilder (source->GetMachine(), services);
+            MachineBuilder                  targetBuilder (target->GetMachine(), services);
+            std::optional<uint64_t>         position;
+            uint64_t                        past     = 0;
+            uint64_t                        live     = 0;
+            uint64_t                        resumeAt = 0;
+            std::string                     copy;
+            std::vector<Byte>               history;
+            MachineStateContents            contents;
+            MachineStateError               error;
+            HRESULT                         hr       = S_OK;
+
+
+
+            WriteDisk (diskPath, 0x11);
+            BuildWithHardDisk (*source, sourceBuilder, io, diskPath.string());
+            source->SetStateFolder (m_folder);
+            source->SetExitReport  ([] (const std::wstring &) {});
+            source->SetExitPicker  ([] (const std::string &, std::wstring &) { Assert::Fail (L"a file dialog"); return false; });
+
+            hr = GetHardDisk (*source).MoveToMemory (io);
+            AssertSucceeded (hr, L"MoveToMemory");
+
+            StartHistory (*source);
+            RunFrames    (*source);
+            past = source->GetMachine().GetRunner().GetPosition();
+            RunFrames    (*source);
+            live = source->GetMachine().GetRunner().GetPosition();
+
+            source->GetDebugger().GetHistory().RunCommand (ReverseCommand::Seek, past);
+            Assert::IsTrue (source->GetDebugger().GetHistory().IsBehindLive(), L"the machine is rewound");
+
+            if (isExit)
+            {
+                hr = source->GetDebugger().GetHistory().BuildSavedHistory (history, resumeAt);
+                AssertSucceeded (hr, L"BuildSavedHistory");
+
+                source->StopHistoryAtExit();
+                source->SaveAtExit();
+            }
+            else
+            {
+                hr = source->SaveBeforeSwitch (false);
+                AssertSucceeded (hr, L"SaveBeforeSwitch");
+            }
+
+            copy = GetHardDisk (*source).GetImagePath();
+            Assert::AreNotEqual   (diskPath.string(), copy);
+            Assert::AreEqual<int> (0x11, std::ifstream (copy, std::ios::binary).get());
+
+            hr = MachineStateFile::Parse (ReadFile (source->GetAutoStatePath()), contents, error);
+            AssertSucceeded (hr, L"Parse");
+
+            //  The CPU thread puts the history in the state at an exit.
+            contents.historySection = isExit ? history : contents.historySection;
+            Assert::IsFalse (contents.historySection.empty(), L"the state has the history");
+
+            //  The first Casso has closed by then.
+            source.reset();
+
+            BuildWithHardDisk (*target, targetBuilder, io, diskPath.string());
+            StartHistory      (*target);
+
+            //  As at a launch, where history starts after the state is loaded.
+            target->GetDebugger().GetHistory().StopRecording();
+
+            hr = target->ResumeMachineState (contents, error);
+            AssertSucceeded (hr, L"ResumeMachineState");
+            Assert::IsFalse (GetHardDisk (*target).IsInMemoryCopy(), L"the state's disk is on its file");
+
+            target->GetDebugger().GetHistory().SetPendingHistory (std::move (contents.historySection));
+            target->GetDebugger().GetHistory().StartRecording();
+
+            Assert::AreEqual (past, target->GetMachine().GetRunner().GetPosition(), L"at the point it was rewound to");
+
+            hr = target->GetDebugger().GetHistory().MoveToLive (position);
+            AssertSucceeded  (hr, L"MoveToLive");
+            Assert::AreEqual (live, target->GetMachine().GetRunner().GetPosition());
+            Assert::AreEqual (copy, GetHardDisk (*target).GetImagePath());
+            Assert::IsFalse  (GetHardDisk (*target).IsInMemoryCopy(), isExit ? L"on its file after an exit" : L"on its file after a switch");
+        }
+    }
+
+
+    //  The state has the disk's writes, so the switch goes ahead, with one
+    //  notice about the disk.
+    TEST_METHOD (ASwitchReportsADiskThatCannotBeSavedOnce)
+    {
+        std::filesystem::path           diskPath   = m_folder / L"Hard Disk.hdv";
+        std::filesystem::path           floppyPath = m_folder / L"Floppy.dsk";
+        Win32DiskFileIo                 io;
+        MachineBuildServices            services;
+        std::unique_ptr<EmulatorShell>  shell      = std::make_unique<EmulatorShell>();
+        MachineBuilder                  builder      (shell->GetMachine(), services);
+        DiskImageStore                & store      = shell->GetMachine().GetDiskStore();
+        HRESULT                         hr         = S_OK;
+
+
+
+        WriteDisk (diskPath, 0x11);
+        {
+            std::vector<Byte>  sectors (143360, 0x22);
+            std::ofstream      out     (floppyPath, std::ios::binary);
+
+            out.write (reinterpret_cast<const char *> (sectors.data()), (std::streamsize) sectors.size());
+        }
+
+        BuildWithHardDisk (*shell, builder, io, diskPath.string());
+        shell->SetStateFolder (m_folder);
+
+        hr = store.Mount (6, 0, floppyPath.string());
+        AssertSucceeded (hr, L"Mount");
+
+        store.GetImage (6, 0)->GetTrackBitsForWrite (0)[0] ^= 0x7F;
+        store.GetImage (6, 0)->SetLoadedForTest (true, true);
+        store.SetFlushSink ([] (const std::string &, const std::vector<Byte> &) { return E_ACCESSDENIED; });
+
+        s_notices = 0;
+        SetNotifyFunction ([] (const wchar_t *) { s_notices++; });
+        hr = shell->SaveBeforeSwitch (false);
+        SetNotifyFunction (nullptr);
+
+        AssertSucceeded  (hr, L"SaveBeforeSwitch");
+        Assert::AreEqual (1, s_notices);
+        Assert::IsTrue   (std::filesystem::exists (shell->GetAutoStatePath()), L"a state is saved");
+    }
+
+
+    //  The user picks a file when the disk can't be saved in its folder or in
+    //  the copy folder, though the state has the disk.
+    TEST_METHOD (ADiskThatCannotBeSavedAsksForAFileWhenAStateIsSavedToo)
+    {
+        std::filesystem::path           diskPath = m_folder / L"Hard Disk.hdv";
+        std::filesystem::path           picked   = m_folder / L"Picked" / L"Mine.hdv";
+        PickedOnlyFileIo                io;
+        MachineBuildServices            services;
+        std::unique_ptr<EmulatorShell>  shell    = std::make_unique<EmulatorShell>();
+        MachineBuilder                  builder    (shell->GetMachine(), services);
+        int                             asked    = 0;
+        HRESULT                         hr       = S_OK;
+
+
+
+        std::filesystem::create_directories (picked.parent_path());
+        io.picked = picked.string();
+
+        WriteDisk (diskPath, 0x11);
+        BuildWithHardDisk (*shell, builder, io, diskPath.string());
+        shell->SetStateFolder (m_folder);
+        shell->SetExitReport  ([] (const std::wstring &) {});
+        shell->SetExitPicker  ([&asked, &picked] (const std::string &, std::wstring & outPath) { asked++; outPath = picked.wstring(); return true; });
+        shell->GetMachine().GetStorage().SetCopyFolder ((m_folder / L"Saved Disks").string());
+
+        hr = GetHardDisk (*shell).MoveToMemory (io);
+        AssertSucceeded (hr, L"MoveToMemory");
+
+        shell->SaveAtExit();
+
+        Assert::AreEqual (1, asked);
+        Assert::IsTrue   (std::filesystem::exists (picked));
+        Assert::IsTrue   (std::filesystem::exists (m_folder / L"Saved Disks"), L"the copy folder is made");
+        Assert::IsTrue   (std::filesystem::is_empty (m_folder / L"Saved Disks"));
+
+        Resume (*shell);
+        Assert::AreEqual (picked.string(), GetHardDisk (*shell).GetImagePath());
+    }
+
+
     //  A state that doesn't load has the only copy of any disk change that was
     //  saved nowhere else, so the next exit saves to another file.
     TEST_METHOD (AStateThatDidNotLoadIsNotReplacedAtExit)
@@ -266,6 +496,17 @@ public:
 
 private:
 
+    //  Real files, and only one that can be written.
+    struct PickedOnlyFileIo : public Win32DiskFileIo
+    {
+        std::string  picked;
+
+        HRESULT WriteAllBytes (const std::string & path, const std::vector<Byte> & bytes) override
+        {
+            return path.starts_with (picked) ? Win32DiskFileIo::WriteAllBytes (path, bytes) : E_ACCESSDENIED;
+        }
+    };
+
     struct AnswerShell : public EmulatorShell
     {
         int           answer = 0;
@@ -278,6 +519,8 @@ private:
     static constexpr size_t  kDiskBlocks = 4096;
 
     std::filesystem::path  m_folder;
+
+    static inline int  s_notices = 0;
 
     static inline UserConfigStore     s_config { fs::path ("C:\\UserData") };
     static inline InMemoryFileSystem  s_fileSystem;
@@ -331,6 +574,44 @@ private:
         machine.PowerCycle();
         shell.GetDebugger().PrepareFramebuffers();
         shell.GetDisks().Initialize (s_config, s_fileSystem, true);
+    }
+
+
+    //  A loop with no soft switch in it, and history on.
+    static void StartHistory (EmulatorShell & shell)
+    {
+        static constexpr Byte  kLoop[]   = { 0x4C, 0x00, 0x08 };   // JMP $0800
+        constexpr Word         kStart    = 0x0800;
+        constexpr int          kBudgetMb = 16;
+        EmulatorCommand        options;
+
+
+
+        for (size_t i = 0; i < sizeof (kLoop); i++)
+        {
+            shell.GetMachine().GetMemoryBus().WriteByte (static_cast<Word> (kStart + i), kLoop[i]);
+        }
+
+        shell.GetMachine().GetCpu()->SetPC (kStart);
+
+        options.id   = IDM_DEBUG_REVERSE_OPTIONS;
+        options.call = [] (IDebugCommandTarget & debug) { debug.ApplyReverseOptions (true, kBudgetMb); };
+        shell.DispatchCpuCommand (options);
+    }
+
+
+    static void RunFrames (EmulatorShell & shell)
+    {
+        constexpr int       kFrames      = 12;
+        constexpr uint64_t  kFrameCycles = 17'030;
+
+
+
+        for (int i = 0; i < kFrames; i++)
+        {
+            shell.GetDebugger().GetHistory().RecordFrame();
+            shell.GetMachine().GetRunner().RunCycles (kFrameCycles);
+        }
     }
 
 

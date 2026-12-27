@@ -38,7 +38,8 @@ public:
     uint32_t        GetCurrentArgb    () const { return m_currentArgb; }
     bool            IsActive          () const { return !m_needle.empty(); }
 
-    //  Every match of the last search, in row, column and character order.
+    //  Every match of the last search in the rows the list searches, in row,
+    //  column and character order.
     std::vector<DxuiListViewTypes::FindSpot>            GetSpots   () const;
     const std::optional<DxuiListViewTypes::FindSpot>  & GetCurrent () const { return m_current; }
 
@@ -55,6 +56,8 @@ public:
     static const std::wstring *   FindRangeTip      (const DxuiListViewTypes::Cell & cell, int position);
 
 private:
+    void  AddSpotsInRow (int row, std::vector<DxuiListViewTypes::FindSpot> & spots) const;
+
     //  Sets the search to the find bar's; returns whether it differs from the
     //  last one.
     bool  SetSearch (const std::wstring & needle, bool matchCase, bool wholeWord, bool isRegex);

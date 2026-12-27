@@ -1,7 +1,9 @@
 #include "Pch.h"
 
 #include "ChangePrompt.h"
+#include "MountedImageState.h"
 #include "OnlyInMemoryText.h"
+#include "Archives/ContainerPath.h"
 #include "Core/TextEncoding.h"
 
 
@@ -19,6 +21,46 @@
 std::wstring ChangePrompt::GetFileName (const std::string & imagePath)
 {
     return fs::path (imagePath).filename().wstring();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ChangePrompt::FormatPlace
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ChangePrompt::FormatPlace (const std::string & imagePath, const std::string & copyPath)
+{
+    std::wstring  folder = FormatOtherFolder (imagePath, copyPath);
+
+
+
+    return folder.empty() ? std::wstring (L"in the same folder") : folder.substr (1);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ChangePrompt::FormatOtherFolder
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ChangePrompt::FormatOtherFolder (const std::string & imagePath, const std::string & copyPath)
+{
+    fs::path  imageFolder = fs::path (imagePath.substr (0, imagePath.find (ContainerPath::kPathSeparator))).lexically_normal().parent_path();
+    fs::path  copyFolder  = fs::path (copyPath).lexically_normal().parent_path();
+    bool      isSame      = MountedImageState::IsSamePath (imageFolder.string(), copyFolder.string());
+
+
+
+    return isSame ? std::wstring() : std::format (L" in \"{}\"", copyFolder.wstring());
 }
 
 
@@ -470,8 +512,9 @@ ChangePrompt ChangePrompt::ComposeConflictReport (const std::string & imagePath,
     std::wstring  file    = GetFileName (imagePath);
     std::wstring  where   = DriveLabel (drive);
     std::wstring  copy    = GetFileName (copyPath);
-    std::wstring  outcome = isRemounted ? L"was saved as \"" + copy + L"\" and remounted in " + where
-                                        : L"has been saved as " + copy;
+    std::wstring  folder  = FormatOtherFolder (imagePath, copyPath);
+    std::wstring  outcome = isRemounted ? L"was saved as \"" + copy + L"\"" + folder + L" and remounted in " + where
+                                        : L"has been saved as " + copy + folder;
 
 
 
@@ -554,7 +597,7 @@ ChangePrompt ChangePrompt::ComposeReadOnlyReport (const std::string & imagePath,
 
     prompt.title   = L"Disk is read-only";
     prompt.message = GetFileName (imagePath) + L" is read-only. Your disk has been saved as "
-                   + GetFileName (copyPath) + L" and remounted in " + DriveLabel (drive) + L".";
+                   + GetFileName (copyPath) + FormatOtherFolder (imagePath, copyPath) + L" and remounted in " + DriveLabel (drive) + L".";
 
     prompt.answers.push_back (PromptAnswer { L"Dismiss", ChangeAction::Ignore });
 
@@ -603,7 +646,7 @@ std::wstring ChangePrompt::FormatNewerFile (const std::string & path, const std:
 
 
 
-    return cause + std::format (L"\"{}\" has later changes than the disk in the drive. The disk in the drive was saved as \"{}\" in the same folder, and no changes were made to \"{}\".", file, GetFileName (copyPath), file);
+    return cause + std::format (L"\"{}\" has later changes than the disk in the drive. The disk in the drive was saved as \"{}\" {}, and no changes were made to \"{}\".", file, GetFileName (copyPath), FormatPlace (path, copyPath), file);
 }
 
 
@@ -858,7 +901,7 @@ ChangePrompt ChangePrompt::ComposeLostFile (const std::string & imagePath, int d
     {
         prompt.message = full + L"\n\n" + where
                        + L" has the disk's contents in memory; they are also saved in "
-                       + GetFileName (copyPath) + L" in the same folder. "
+                       + GetFileName (copyPath) + L" " + FormatPlace (imagePath, copyPath) + L". "
                          L"You can save them to another file or discard them.";
     }
     else

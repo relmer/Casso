@@ -200,7 +200,61 @@ bool DiskFileOps::IsCopyIntact (const std::string & path, const ImageIdentity & 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskFileOps::WriteOrUseCopyFolder
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskFileOps::WriteOrUseCopyFolder (const std::string & imagePath, const WriteCopyFn & write, std::string & outPath) const
+{
+    HRESULT          hr      = write (imagePath, outPath);
+    HRESULT          hrCopy  = S_OK;
+    Win32DiskFileIo  localIo;
+    IDiskFileIo    & io      = (fileIo != nullptr) ? *fileIo : localIo;
+    std::string      copied;
+
+
+
+    if (FAILED (hr) && !copyFolder.empty())
+    {
+        hrCopy = io.CreateFolder (copyFolder);
+
+        if (SUCCEEDED (hrCopy))
+        {
+            hrCopy = write (PreservedCopy::GetPathInFolder (copyFolder, imagePath), copied);
+        }
+
+        if (SUCCEEDED (hrCopy))
+        {
+            hr      = S_OK;
+            outPath = copied;
+        }
+    }
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskFileOps::WriteNewPreservedCopy
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskFileOps::WriteNewPreservedCopy (const std::string & imagePath, const std::string & stamp, const std::vector<Byte> & bytes, std::string & outPath) const
+{
+    return WriteOrUseCopyFolder (imagePath, [&] (const std::string & path, std::string & outCopy) { return WritePreservedCopyAt (path, stamp, bytes, outCopy); }, outPath);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFileOps::WritePreservedCopyAt
 //
 //  Never over a file that is there. The path in outPath can be one reserved
 //  for a question, with a file at it by now, and another program can write a
@@ -208,7 +262,7 @@ bool DiskFileOps::IsCopyIntact (const std::string & path, const ImageIdentity & 
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT DiskFileOps::WriteNewPreservedCopy (const std::string & imagePath, const std::string & stamp, const std::vector<Byte> & bytes, std::string & outPath) const
+HRESULT DiskFileOps::WritePreservedCopyAt (const std::string & imagePath, const std::string & stamp, const std::vector<Byte> & bytes, std::string & outPath) const
 {
     HRESULT  hr      = S_OK;
     int      attempt = 0;
@@ -272,7 +326,7 @@ HRESULT DiskFileOps::CommitWozCopy (const std::string & chosen, const std::vecto
 
         if (isTaken)
         {
-            hr = WriteNewRecoveryImage (chosen, wozBytes, false, outPath);
+            hr = WriteRecoveryImageAt (chosen, wozBytes, false, outPath);
         }
 
         CHR (hr);
@@ -293,6 +347,21 @@ Error:
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT DiskFileOps::WriteNewRecoveryImage (const std::string & imagePath, const std::vector<Byte> & wozBytes, bool isNameFixed, std::string & outPath) const
+{
+    return WriteOrUseCopyFolder (imagePath, [&] (const std::string & path, std::string & outCopy) { return WriteRecoveryImageAt (path, wozBytes, isNameFixed, outCopy); }, outPath);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFileOps::WriteRecoveryImageAt
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskFileOps::WriteRecoveryImageAt (const std::string & imagePath, const std::vector<Byte> & wozBytes, bool isNameFixed, std::string & outPath) const
 {
     HRESULT  hr      = S_OK;
     int      attempt = 0;

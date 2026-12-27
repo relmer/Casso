@@ -166,4 +166,46 @@ public:
         Assert::AreEqual (string ("C:\\disks\\Work.recovered.woz"), first);
         Assert::AreNotEqual (first, second, L"a second rescue must take a different name");
     }
+
+
+
+    //  A preserved copy and a recovery image go to the copy folder when the
+    //  image's folder can't be written. A copy at a path the user picked
+    //  doesn't, since the user can pick another.
+    TEST_METHOD (ACopyThatCannotGoBesideTheImageGoesToTheCopyFolder)
+    {
+        Rig           rig;
+        DiskFileOps   ops;
+        vector<Byte>  bytes (4, 0x33);
+        string        preserved;
+        string        recovery;
+        string        picked;
+
+
+
+        rig.hooks.copyFolder = "D:\\Saved Disks";
+        rig.hooks.flushSink  = [&rig] (const string & path, const vector<Byte> & written) -> HRESULT
+                               {
+                                   HRESULT  hr = path.starts_with ("C:") ? E_ACCESSDENIED : S_OK;
+
+                                   if (SUCCEEDED (hr))
+                                   {
+                                       rig.written[path] = written;
+                                   }
+
+                                   return hr;
+                               };
+
+        ops = rig.files.GetFileOps();
+
+        AssertSucceeded (ops.WriteNewPreservedCopy (kImagePath, "20260831-004512", bytes, preserved));
+        AssertSucceeded (ops.WriteNewRecoveryImage (kImagePath, bytes, false, recovery));
+
+        Assert::IsTrue   (preserved.starts_with ("D:\\Saved Disks\\Work"));
+        Assert::AreEqual (string ("D:\\Saved Disks\\Work.recovered.woz"), recovery);
+        Assert::AreEqual ((size_t) 2, rig.written.size());
+
+        Assert::AreEqual (E_ACCESSDENIED, ops.CommitWozCopy ("C:\\disks\\Picked.woz", bytes, picked));
+        Assert::AreEqual ((size_t) 2, rig.written.size());
+    }
 };

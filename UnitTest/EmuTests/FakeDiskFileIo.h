@@ -171,6 +171,10 @@ public:
 
     HRESULT  Remove (const std::string & path) override;
 
+    HRESULT  CreateFolder (const std::string & path) override { createdFolders.push_back (path); return S_OK; }
+
+    std::vector<std::string>  createdFolders;     // the path of each CreateFolder call, in order
+
     HRESULT  ReplaceAtomically (const std::string & tempPath, const std::string & targetPath) override;
 
     HRESULT  FlushToStorage (const std::string & path) override;

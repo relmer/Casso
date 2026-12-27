@@ -235,7 +235,7 @@ public:
             { L"file changed, close in place",        kInPlace, changed,                Fail         },
             { L"file changed, in a saved state",      kInState, changed,                SaveCopy     },
             { L"file gone",                           kIdle,    gone,                   SaveCopy     },
-            { L"file gone, in a saved state",         kInState, gone,                   Fail         },
+            { L"file gone, in a saved state",         kInState, gone,                   SaveCopy     },
             { L"file read-only",                      kIdle,    readOnly,               SaveCopy     },
             { L"file read-only, close in place",      kInPlace, readOnly,               Fail         },
             { L"file newer",                          kEject,   newer,                  SaveCopy     },
@@ -246,12 +246,12 @@ public:
             { L"only in memory, behind live next",    kLeave,   memory,                 Done         },
             { L"only in memory, eject",               kEject,   memory,                 BayStep::Save },
             { L"only in memory, machine switch",      kAll,     memory,                 BayStep::Save },
-            { L"only in memory, in a saved state",    kInState, memory,                 Done         },
+            { L"only in memory, in a saved state",    kInState, memory,                 BayStep::Save },
             { L"in a copy",                           kIdle,    copied,                 Done         },
             { L"in a copy, eject",                    kEject,   copied,                 CheckCopy    },
             { L"in a copy, exit",                     kExit,    copied,                 CheckCopy    },
             { L"in a copy, client close in place",    kInPlace, copied,                 CheckCopy    },
-            { L"in a copy and a saved state",         kInState, copied,                 Done         },
+            { L"in a copy and a saved state",         kInState, copied,                 CheckCopy    },
             { L"in a copy, behind live, eject",       kEject,   lateCopy,               Done         },
             { L"in a copy, written since, eject",     kEject,   recopied,               SaveCopy     },
             { L"discarded for an insert",             kIdle,    discarded,              Done         },
@@ -767,7 +767,7 @@ public:
         bool     isStorable  = !situation.isFileReadOnly && !situation.isFileNewer && !situation.isBehindLive;
         bool     isOlder     = situation.isBehindLive && (situation.moment == FlushMoment::ReplacingInState || situation.moment == FlushMoment::ReplacingAll);
         bool     isPutOff    = situation.isAutomatic && (situation.isFlushHeld || situation.isBehindLive);
-        bool     isSkippable = situation.isReplaying || isOlder || isPutOff || situation.isDiscarded || (situation.isOnlyInMemory && situation.moment == FlushMoment::ReplacingInState);
+        bool     isSkippable = situation.isReplaying || isOlder || isPutOff || situation.isDiscarded;
         int      broken      = 0;
 
 

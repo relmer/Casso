@@ -79,6 +79,10 @@ public:
     virtual bool     Exists        (const std::string & path) = 0;
     virtual HRESULT  Remove        (const std::string & path) = 0;
 
+    //  Makes a folder and the ones above it. A folder that exists is a
+    //  success, and so is any folder on a store with none.
+    virtual HRESULT  CreateFolder  (const std::string & path) { (void) path; return S_OK; }
+
     //  The names of the files in a folder, without its subfolders.
     virtual HRESULT  ListFiles     (const std::string & folder, std::vector<std::string> & outNames) = 0;
 

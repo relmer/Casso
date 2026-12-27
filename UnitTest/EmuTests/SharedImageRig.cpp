@@ -44,6 +44,11 @@ SharedImageRig::SharedImageRig()
     {
         bool  isPreserved = (path != imagePath);
 
+        if (!refuseFolder.empty() && path.starts_with (refuseFolder))
+        {
+            return E_ACCESSDENIED;
+        }
+
         if (isPreserved)
         {
             if (refusePreserve)

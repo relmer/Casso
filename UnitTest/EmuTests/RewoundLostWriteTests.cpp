@@ -364,7 +364,7 @@ private:
         Assert::AreEqual ((size_t) 1, files.size());
         Assert::AreEqual (kLaterMark, rig.ReadFile (files.front()));
         Assert::AreEqual ((size_t) 1, reports.size());
-        Assert::AreEqual (DiskStoreMessages::FormatLaterChangesSaved (files.front()), reports.front());
+        Assert::AreEqual (DiskStoreMessages::FormatLaterChangesSaved (rig.GetPath (0), files.front()), reports.front());
     }
 
 

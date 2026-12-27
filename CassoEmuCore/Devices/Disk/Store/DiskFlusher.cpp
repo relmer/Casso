@@ -1739,7 +1739,7 @@ void DiskFlusher::FinishPreserve (const shared_ptr<SaveJob> & job, const string 
     //  The disk was not only in memory when an earlier copy is in a file, and at
     //  any other moment it stays in the drive.
     saved = (BayPolicy::IsLeaving (job->moment) && !job->hasEarlierCopy) ? OnlyInMemoryText::FormatSaved (original, triedPath)
-                                                              : DiskStoreMessages::FormatCopySavedMessage (job->drive, triedPath);
+                                                              : DiskStoreMessages::FormatCopySavedMessage (job->drive, original, triedPath);
 
     if (entry != nullptr && FAILED (hrKeep) && (situation.isFileReadOnly || IsNewer (situation)))
     {
@@ -2029,7 +2029,7 @@ void DiskFlusher::SendCopyReports()
 
         if ((moved.isReadOnly || moved.isFileNewer) && !isOnCopy)
         {
-            EhmNotifyUser (DiskStoreMessages::FormatCopySavedMessage (moved.drive, moved.copy).c_str());
+            EhmNotifyUser (DiskStoreMessages::FormatCopySavedMessage (moved.drive, moved.original, moved.copy).c_str());
             continue;
         }
 

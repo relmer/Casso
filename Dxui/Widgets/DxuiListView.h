@@ -762,6 +762,12 @@ public:
     void            ClearFindScope          () override {}
     void            ClearFindHighlights     () override;
     void            HighlightFindMatches    (const std::wstring & needle, bool matchCase, bool wholeWord, bool isRegex);
+
+    //  The rows a find searches: every row, or the ones a source set here
+    //  returns, less any past the list's end.
+    void                              SetFindRowSource (FindRowSource rows) { m_findRowSource = std::move (rows); }
+    std::vector<std::pair<int, int>>  GetFindRows      () const;
+
     void            SetFindColors           (uint32_t matchArgb, uint32_t currentArgb) override { m_find.SetColors (matchArgb, currentArgb); }
     void            SetFindCoveredPx        (int coveredPx) override { m_findCoveredPx = coveredPx; }
 
@@ -968,6 +974,7 @@ private:
     // true, m_rowData is empty and rows are pulled on demand into m_providerScratch.
     bool                       m_virtual             = false;
     RowSource                  m_rowSource;
+    FindRowSource              m_findRowSource;
     int                        m_virtualCount        = 0;
     RowProvider                m_rowProvider;
     mutable std::vector<Cell>  m_providerScratch;

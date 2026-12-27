@@ -111,6 +111,25 @@ void MachineStorage::SetBlockMediaFileIo (IDiskFileIo * fileIo, WriteProtectProb
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineStorage::SetCopyFolder
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::SetCopyFolder (const std::string & folder)
+{
+    m_copyFolder = folder;
+
+    m_diskStore.SetCopyFolder (folder);
+
+    VisitImageDrives ([this] (ISavedImageDrive & drive, bool, int, int) { drive.SetCopyFolder (m_copyFolder); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineStorage::GetBlockMediaFileIo
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -463,7 +482,11 @@ void MachineStorage::InsertStartupFloppies()
 {
     NoteAllImagesChanged();
 
-    VisitImageDrives ([this] (ISavedImageDrive & drive, bool, int, int) { drive.SetFlushHold (m_diskStore.GetFlushHold()); });
+    VisitImageDrives ([this] (ISavedImageDrive & drive, bool, int, int)
+    {
+        drive.SetFlushHold  (m_diskStore.GetFlushHold());
+        drive.SetCopyFolder (m_copyFolder);
+    });
 
     VisitFloppies35 ([this] (Sony35Drive & drive, int slot, int index)
     {
@@ -2239,6 +2262,8 @@ HRESULT MachineStorage::SaveDiskFromLive (const UnsavedImage & disk, const std::
 
 
     CBREx (hasImage, STG_E_CANTSAVE);
+
+    drive.SetCopyFolder (m_copyFolder);
 
     hr = disk.image->image->Unpack (content);
     CHR (hr);

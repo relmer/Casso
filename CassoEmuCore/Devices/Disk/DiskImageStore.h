@@ -264,6 +264,7 @@ public:
     void                        SetIdentityReader         (DiskStoreHooks::IdentityReader reader);
     void                        SetImageWatcher           (IImageWatcher * watcher);
     void                        SetFileIo                 (IDiskFileIo * fileIo);
+    void                        SetCopyFolder             (const string & folder);
     void                        SetFileBacked             (bool isFileBacked);
     void                        SetMachineName            (const string & name);
     void                        SetMachineRestartCallback (std::function<void ()> cb);

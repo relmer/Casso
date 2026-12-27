@@ -205,7 +205,7 @@ its file, because the file can't be written or another program changed it:
 
 | `unsaved_disks` | Result |
 |---|---|
-| `copy` (the default) | the disk is saved to a new file beside the old one, and the reply lists both files |
+| `copy` (the default) | the disk is saved to a new file beside the old one, or in the `Saved Disks` folder of Casso's data folder when that folder can't be written, and the reply lists both files |
 | `discard` | Casso closes, the changes are lost, and the reply lists each disk that lost changes |
 | `fail` | `close` returns an error and Casso stays open, with no new file |
 

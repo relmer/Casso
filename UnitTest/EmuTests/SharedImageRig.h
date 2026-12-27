@@ -102,6 +102,9 @@ public:
     //  want of somewhere to put the other one.
     bool                                           refusePreserve = false;
 
+    //  Every write to this folder fails, the image's file and its copies.
+    std::string                                    refuseFolder;
+
     //  Makes every write to the mounted file fail, as a full disk does.
     bool                                           refuseOriginal = false;
 

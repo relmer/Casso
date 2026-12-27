@@ -784,6 +784,40 @@ namespace DebuggerTests
         }
 
 
+        //  Checking every row of a long trace would freeze the window at each
+        //  key typed in the find box.
+        TEST_METHOD (AFindAsTypedSearchesOnlyTheRowsRead)
+        {
+            constexpr uint64_t                 kTotal = 40'000'000;
+            constexpr uint64_t                 kFirst = 30'000'000;
+            DxuiListView                       list;
+            TracePane                          pane   (&list, [] (std::optional<uint64_t>) {});
+            DebuggerViewSnapshot::TraceState   trace;
+            std::vector<std::pair<int, int>>   expected = { { (int) kFirst, (int) kFirst + 3 }, { (int) kTotal, (int) kTotal + 1 } };
+            int                                index    = 0;
+            int                                count    = 0;
+
+
+
+            pane.Configure();
+
+            trace.total = kTotal;
+            trace.first = kFirst;
+            trace.entries.resize (3);
+            trace.entries[2].instruction = "JSR $FD0C";
+            trace.next.resize (1);
+            trace.next[0].instruction    = "JSR $FD1B";
+            pane.Apply (trace);
+
+            Assert::IsTrue   (list.GetFindRows() == expected, L"the rows read and the ones to run next");
+
+            (void) list.SelectMatchInView (L"JSR", false, true, false, index, count);
+            Assert::AreEqual (2, count, L"one in the rows read and one to run next");
+
+            Assert::IsTrue   (list.SelectMatchInView (L"K", false, true, false, index, count) == DxuiFindResult::NotFound, L"no whole word matches");
+        }
+
+
         //  Every row changing to the rebuilding text and back is a flash of the
         //  whole pane, many times a second.
         TEST_METHOD (RowsStayWhileNewerOnesAreRebuilt)

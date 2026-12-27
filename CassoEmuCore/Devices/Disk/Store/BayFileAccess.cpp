@@ -118,6 +118,7 @@ DiskFileOps BayFileAccess::GetFileOps() const
     ops.imageReader    = m_hooks.imageReader;
     ops.identityReader = m_hooks.identityReader;
     ops.fileIo         = m_hooks.fileIo;
+    ops.copyFolder     = m_hooks.copyFolder;
 
     return ops;
 }

@@ -559,12 +559,11 @@ void DebuggerWindow::BringWalkthroughArea (DebuggerArea area)
     {
         for (const std::unique_ptr<IDebuggerPane> & each : m_panes)
         {
-            IDxuiControl  * front = each->GetContent();
-            std::wstring    id    = (front != nullptr && front->IsVisible()) ? GetPaneOfControl (front) : std::wstring();
+            const IDxuiControl  * front = each->GetContent();
 
-            if (!id.empty())
+            if (front != nullptr && front->IsVisible())
             {
-                m_walkthroughFronts.push_back (id);
+                m_walkthroughFronts.push_back (each->GetId());
             }
         }
     }

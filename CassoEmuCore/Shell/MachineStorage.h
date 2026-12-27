@@ -94,6 +94,10 @@ public:
     IDiskFileIo       & GetBlockMediaFileIo ();
     WriteProtectInfo    ProbeBlockMedia     (const std::string & path) const;
 
+    //  Where a disk goes when it needs a new file and the folder its file is in
+    //  can't be written. It's off by default, with an empty folder.
+    void                SetCopyFolder       (const std::string & folder);
+
     //  Why an image the machine file lists did not attach, and other problems
     //  with a storage card, one line each, for a notice; cleared at each build.
     std::vector<BlockMediaProblem>  & GetBlockMediaProblems() noexcept { return m_blockMediaProblems; }
@@ -421,6 +425,7 @@ private:
     WriteProtectProbe                   m_blockProbe;
     std::vector<BlockMediaProblem>      m_blockMediaProblems;
     std::string                         m_stockImageFolder;
+    std::string                         m_copyFolder;
     HardDiskReturnListener              m_hardDiskReturnListener;
     ImageListener                       m_imageListener;
 

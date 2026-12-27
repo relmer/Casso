@@ -322,6 +322,36 @@ void DxuiListView::HighlightFindMatches (const std::wstring & needle, bool match
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiListView::GetFindRows
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::pair<int, int>> DxuiListView::GetFindRows() const
+{
+    std::vector<std::pair<int, int>>  ranges = { { 0, GetRowCount() } };
+
+
+
+    if (m_findRowSource)
+    {
+        ranges = m_findRowSource();
+    }
+
+    for (std::pair<int, int> & range : ranges)
+    {
+        range.first  = std::clamp (range.first,  0,           GetRowCount());
+        range.second = std::clamp (range.second, range.first, GetRowCount());
+    }
+
+    return ranges;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiListView::SetScrollMarks
 //
 ////////////////////////////////////////////////////////////////////////////////

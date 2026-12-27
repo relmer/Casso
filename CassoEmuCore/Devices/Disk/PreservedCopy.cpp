@@ -159,3 +159,104 @@ Error:
 
 
 
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PreservedCopy::GetPathInFolder
+//
+//  An image inside another file has that file's name.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string PreservedCopy::GetPathInFolder (const std::string & folder, const std::string & imagePath)
+{
+    std::string  base  = imagePath.substr (0, imagePath.find (ContainerPath::kPathSeparator));
+    size_t       slash = base.find_last_of ("\\/");
+
+
+
+    return folder + "\\" + (slash == std::string::npos ? base : base.substr (slash + 1));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PreservedCopy::WriteBeside
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT PreservedCopy::WriteBeside (
+    IDiskFileIo       & fileIo,
+    const std::string & imagePath,
+    const std::string & extension,
+    const std::string & copyFolder,
+    const WriteFn     & write,
+    std::string       & outPath)
+{
+    HRESULT  hr     = S_OK;
+    HRESULT  hrCopy = S_OK;
+
+
+
+    hr = WriteOneBeside (fileIo, imagePath, extension, write, outPath);
+
+    if (FAILED (hr) && !copyFolder.empty())
+    {
+        hrCopy = fileIo.CreateFolder (copyFolder);
+
+        if (SUCCEEDED (hrCopy))
+        {
+            hrCopy = WriteOneBeside (fileIo, GetPathInFolder (copyFolder, imagePath), extension, write, outPath);
+        }
+
+        hr = SUCCEEDED (hrCopy) ? S_OK : hr;
+    }
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PreservedCopy::WriteOneBeside
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT PreservedCopy::WriteOneBeside (
+    IDiskFileIo       & fileIo,
+    const std::string & imagePath,
+    const std::string & extension,
+    const WriteFn     & write,
+    std::string       & outPath)
+{
+    HRESULT      hr        = S_OK;
+    HRESULT      hrRemove  = S_OK;
+    bool         isWriting = false;
+    std::string  path;
+
+
+
+    hr = FindPathBeside (fileIo, imagePath, extension, path);
+    CHR (hr);
+
+    isWriting = true;
+
+    hr = write (path);
+    CHR (hr);
+
+    outPath = path;
+
+Error:
+    if (FAILED (hr) && isWriting)
+    {
+        hrRemove = fileIo.Remove (path);
+        IGNORE_RETURN_VALUE (hrRemove, S_OK);
+    }
+
+    return hr;
+}
