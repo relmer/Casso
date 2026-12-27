@@ -67,7 +67,7 @@ RMARKMAX   = 6                  ; the most nibbles of a marker
 RFTURNS    = 72                 ; rounds of 256 nibbles to look for it: about 3 turns
 
         .org $5000
-        .byte 'C', 'M', 4, 6    ; raw write, version 6
+        .byte 'C', 'M', 4, 7    ; raw write, version 7
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
@@ -377,7 +377,14 @@ rmbad:  sec
 ; the arm to the track and wait, then write mode. Without the marker in
 ; RFTURNS rounds of 256 nibbles, wmiss is set and the stream starts anyway.
 ; Each path of the loop is under the 32 cycles of a nibble. A round's end
-; drops a nibble and starts the marker again.
+; drops a nibble and starts the marker again. A branch that crosses a page
+; costs a cycle more, so rfind is in one page: RFSPAN is its bytes to rplay,
+; and it starts at a page boundary only when it would cross one where it is.
+; A unit test checks the span.
+RFSPAN   = $53
+        if (* & $FF) > ($100 - RFSPAN)
+        .align 256
+        endif
 rfind:  lda #0
         sta wmiss
         lda p_diskx             ; the read's address is the slot's
@@ -442,8 +449,13 @@ rpload: sta p_Q7H,x
         jmp RCODE               ; 3, and 9 in the copy to its store: 40
 
 ; rbuild: a copy of wlmpl for each page at RCODE, RCOPY bytes apart, with
-; the page's values and zeros, the address of the jump in it, and the next copy.
-rbuild: lda #<RCODE
+; the page's values and zeros, the address of the jump in it, and the next
+; copy; and the slot's switch in rgap's wait.
+rbuild: lda p_diskx
+        clc
+        adc #<p_Q7L
+        sta rgtouch+1
+        lda #<RCODE
         sta wptr
         lda #>RCODE
         sta wptr+1
@@ -594,7 +606,14 @@ rqphase: and #3
 ; cycles after the store of the stretch's byte, so that byte and the one
 ; before it are out of the //c's IWM. Each wait is 5 cycles for each round
 ; of one, 256 for a count of 0, and 1284 for each round of 256, of which
-; there is one at least, less 2.
+; there is one at least, less 2. A //c Plus is at 1 MHz for only about 50 ms
+; after an access to its drive, and a wait can be longer than a turn, so each
+; round of 256 reads the switch for read mode, which is already set. RGSPAN is
+; the bytes to the last branch's target, all in one page, as RFSPAN's are.
+RGSPAN   = $6A
+        if (* & $FF) > ($100 - RGSPAN)
+        .align 256
+        endif
 rgap:   tsx                     ; 23 cycles from the store to here
         lda $0102,x
         sta gptr+1
@@ -625,10 +644,14 @@ rgseg:  lda (vptr),y            ; the rounds of 256
         ldx ghi
 rgone:  dey
         bne rgone
-rglong: dey
-        bne rglong
-        dex
-        bne rglong
+rglong: ldy #254                ; 2     1284 cycles a round
+rginner: dey                    ; 2
+        bne rginner             ; 3, 2 at the end: 1269 for the loop
+rgtouch: lda p_Q7L              ; 4     the slot's, set by rbuild
+        nop                     ; 2
+        nop                     ; 2
+        dex                     ; 2
+        bne rglong              ; 3
         ldy gy
         lda (vptr),y            ; what follows the wait
         iny

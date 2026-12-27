@@ -253,6 +253,31 @@ public:
     }
 
 
+    //  The raw write's search for a marker, rfind to its end, and its waits
+    //  between arcs, rgap to the last wait's end. RFSPAN and RGSPAN in
+    //  RawWrite.s are their spans.
+    static void  AssertRawWriteLoopsInOnePage (LinkChip chip)
+    {
+        std::unordered_map<std::string, Word>  raw;
+        std::vector<Byte>                      module;
+        std::string                            errors;
+        HRESULT                                hr     = S_OK;
+
+
+
+        hr = LinkProgram::AssembleModule (LinkProgram::GetRawWriteModuleSource(), module, errors, chip, false, &raw);
+        Assert::IsTrue (SUCCEEDED (hr), TextEncoding::NarrowToWide (errors).c_str());
+
+        Assert::IsTrue   (raw["rplay"]   > raw["rfind"], L"the marker's search");
+        Assert::IsTrue   (raw["rgwrite"] > raw["rgap"],  L"the waits");
+        Assert::AreEqual (raw["rfind"] >> 8, (raw["rplay"] - 1) >> 8, std::format (L"chip {}: rfind, at ${:04X} to ${:04X}, is in one page", (int) chip, raw["rfind"], raw["rplay"]).c_str());
+        Assert::AreEqual (raw["rgap"] >> 8, raw["rgwrite"] >> 8, std::format (L"chip {}: rgap, at ${:04X} to ${:04X}, is in one page", (int) chip, raw["rgap"], raw["rgwrite"]).c_str());
+        Assert::AreEqual (raw["rplay"] - raw["rfind"], (int) raw["RFSPAN"], L"RFSPAN is rfind's bytes to rplay");
+        Assert::AreEqual (raw["rgwrite"] + 1 - raw["rgap"], (int) raw["RGSPAN"], L"RGSPAN is rgap's bytes to rgwrite's first");
+        Assert::IsTrue   (LinkProgram::kModuleAddress + module.size() <= raw["NBUF"], std::format (L"chip {}: {} bytes end below the stream", (int) chip, module.size()).c_str());
+    }
+
+
     static void  AssertCaptureStepInOnePage (LinkChip chip)
     {
         std::vector<Byte>  module;
@@ -282,6 +307,10 @@ public:
     TEST_METHOD (TheCapturesTimedStep_StaysInOnePage_W5100)     { AssertCaptureStepInOnePage (LinkChip::W5100); }
     TEST_METHOD (TheCapturesTimedStep_StaysInOnePage_Cassette)  { AssertCaptureStepInOnePage (LinkChip::Cassette); }
     TEST_METHOD (TheCapturesTimedStep_StaysInOnePage_Network)   { AssertCaptureStepInOnePage (LinkChip::Network); }
+    TEST_METHOD (ARawWritesTimedLoops_StayInOnePage_Acia)      { AssertRawWriteLoopsInOnePage (LinkChip::Acia); }
+    TEST_METHOD (ARawWritesTimedLoops_StayInOnePage_W5100)     { AssertRawWriteLoopsInOnePage (LinkChip::W5100); }
+    TEST_METHOD (ARawWritesTimedLoops_StayInOnePage_Cassette)  { AssertRawWriteLoopsInOnePage (LinkChip::Cassette); }
+    TEST_METHOD (ARawWritesTimedLoops_StayInOnePage_Network)   { AssertRawWriteLoopsInOnePage (LinkChip::Network); }
 
 
     //  Every build of the program ends below PAGEBUF, the page sendpage sends

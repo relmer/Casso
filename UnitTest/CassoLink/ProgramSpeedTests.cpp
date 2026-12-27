@@ -2,6 +2,7 @@
 
 #include "../EhmTestHelper.h"
 
+#include "CassoLink/Session/RawWritePass.h"
 #include "CassoLink/Session/TrackMeasures.h"
 #include "CaptureModuleCpu.h"
 
@@ -211,6 +212,7 @@ public:
     static constexpr Byte     kSpeedSaved = 0x85;   // and with the motor bit the program adds
     static constexpr Byte     kZipFast    = 0x82;   // machspd on a //c Plus
     static constexpr Byte     kZipWasOff  = 0x02;
+    static constexpr Byte     kDiskSlot   = 0x60;
     static constexpr Byte     kIigsSlow   = 0x04;   // $C036 at 1 MHz, with slot 6's motor bit set
 
     static const std::vector<Byte> &  Off()
@@ -506,6 +508,53 @@ public:
             cpu.Poke (cpu.GetModuleSymbol ("RCODE"), kRts);
             cpu.AssertSlowAt (cpu.GetModuleSymbol ("RCODE"), cpu.GetModuleSymbol ("wrplay"), cpu.GetModuleSymbol ("wrok"), L"a raw write");
             Assert::IsTrue (kind != Machine::IIgs || !cpu.IsSlow(), L"fast after it");
+        }
+    }
+
+    //  The wait before an arc, or before a track written after a marker, as
+    //  long as a turn. The disk turns through it, so its cycles set the arc's
+    //  angle: each is at 1 MHz, and there are as many as the PC counts.
+    TEST_METHOD (ARawWritesLongestWait_RunsAt1MHz_AndTakesTheCyclesThePcCounts)
+    {
+        static constexpr size_t  kTurnCycles  = 205'000;
+        static constexpr size_t  kFixedCycles = 43;       // rgseg to rgwrite, less the wait
+        static constexpr Byte    kWriteAgain  = 0xFF;     // RGWRITE
+        static constexpr size_t  kWaits[]     = { 1'500, 60'000, kTurnCycles };
+
+        for (Machine kind : { Machine::IIe, Machine::IIgs, Machine::IIcPlus })
+        {
+            for (size_t wait : kWaits)
+            {
+                SpeedCpu  cpu;
+                Word      values      = 0;
+                uint64_t  start       = 0;
+                size_t    waited      = 0;
+                Byte      longRounds  = 0;
+                Byte      shortRounds = 0;
+
+                cpu.Start (kind, kind == Machine::IIe ? 0 : kind == Machine::IIgs ? kWasFast : kZipFast, kind == Machine::IIgs ? kIigsSlow : 0, LinkProgram::GetRawWriteModuleSource());
+
+                RawWritePass::GetWait (wait, longRounds, shortRounds, waited);
+
+                values = cpu.GetModuleSymbol ("RVALS");
+                cpu.Poke (values,              longRounds);
+                cpu.Poke ((Word) (values + 1), shortRounds);
+                cpu.Poke ((Word) (values + 2), kWriteAgain);
+                cpu.Poke (cpu.GetProgramSymbol ("diskx"), kDiskSlot);
+                cpu.PokeWord (cpu.GetModuleSymbol ("vptr"), values);
+                cpu.Call (cpu.GetModuleSymbol ("rbuild"));
+                cpu.Call (cpu.GetProgramSymbol ("slow"));
+
+                //  The read of the marker's last nibble, or of the switch
+                //  that ends write mode, comes just before the wait.
+                (void) cpu.ReadByteSlow (SpeedCpu::kLatch);
+
+                cpu.RegY() = 0;
+                start      = cpu.cycles;
+                cpu.AssertSlowAt (cpu.GetModuleSymbol ("rglong"), cpu.GetModuleSymbol ("rgseg"), cpu.GetModuleSymbol ("rgwrite"), L"the wait");
+
+                Assert::AreEqual<uint64_t> (waited + kFixedCycles, cpu.cycles - start, std::format (L"machine {}, wait {}", (int) kind, wait).c_str());
+            }
         }
     }
 
