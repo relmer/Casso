@@ -61,4 +61,4 @@ fixed build.
 | Step back, seek, and replay | Passed: the far end received nothing. |
 | Resume from the past | Passed for a call that dialed out, and on the fixed build for an incoming call and a listening TCP connection: each stayed connected, and the text arrived again. |
 | Load a state file during a call | Passed: `NO CARRIER`, and the connection closed. |
-| Settings with only the keyboard | Passed on the Slots tab and the //c's Ports tab. The focus ring around an info icon overlaps the label beside it. |
+| Settings with only the keyboard | Passed on the Slots tab and the //c's Ports tab. |

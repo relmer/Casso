@@ -133,9 +133,7 @@ void DxuiInfoTip::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
 
         if (m_isFocused && IsFocusCueVisible())
         {
-            DxuiFocusRing::Around (painter, (float) bounds.left, (float) bounds.top,
-                                   (float) (bounds.right - bounds.left), (float) (bounds.bottom - bounds.top),
-                                   m_scaler, theme.FocusRing());
+            DxuiFocusRing::AroundIcon (painter, bounds, fontPx, m_scaler, theme.FocusRing());
         }
     }
 }

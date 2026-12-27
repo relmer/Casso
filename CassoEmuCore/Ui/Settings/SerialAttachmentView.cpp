@@ -3,7 +3,6 @@
 #include "Ui/Settings/SerialAttachmentView.h"
 #include "Core/TextEncoding.h"
 #include "Seams/IHostSerialPort.h"
-#include "Ui/Settings/SettingsInfoTip.h"
 #include "Ui/Settings/SettingsPanelState.h"
 
 
@@ -16,6 +15,10 @@ static constexpr uint16_t  s_kDefaultTcpPort  = 1977;
 static constexpr uint16_t  s_kDefaultModemPort = 6400;
 static constexpr char      s_kLoopbackAddress[] = "127.0.0.1";
 static constexpr DWORD     s_kBaudRates[]     = { 0, 300, 600, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200 };
+
+//  Wider than the gap after a plain label, since the checkbox's focus ring
+//  extends 6 DIP past its text.
+static constexpr int       s_kTelnetTipGapDp  = 8;
 
 
 
@@ -775,7 +778,7 @@ int SerialAttachmentView::Layout (
     int   noteWidth   = (metrics.noteWidth > 0) ? metrics.noteWidth : controlsWidth;
     int   telnetWidth = MeasureTelnetPx (scaler);
     int   glyphPx     = (int) std::ceil (scaler.ToPxf (DxuiInfoTip::kGlyphDip));
-    int   tipLeft     = controlsX + telnetWidth + scaler.ToPx (SettingsInfoTip::kGapDp) - (metrics.rowHeight - glyphPx) / 2;
+    int   tipLeft     = controlsX + telnetWidth + scaler.ToPx (s_kTelnetTipGapDp) - (metrics.rowHeight - glyphPx) / 2;
     auto  row        = [&] (DxuiLabel & label, const wchar_t * text, IDxuiControl * control, int width, bool isShown)
     {
         label.SetVisible (isShown);

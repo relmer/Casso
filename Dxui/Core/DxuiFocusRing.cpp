@@ -17,6 +17,10 @@ static constexpr float  s_kPadYDip      = 3.0f;
 static constexpr float  s_kRadiusDip    = 6.0f;
 static constexpr float  s_kThicknessDip = 1.5f;
 
+//  Around an icon with no label. The gap between a label and the icon after it
+//  is 4 DIP, so this padding is small enough to clear the label.
+static constexpr float  s_kPadIconDip   = 2.0f;
+
 
 
 
@@ -55,6 +59,31 @@ void DxuiFocusRing::Around (IDxuiPainter        & painter,
                                 scaler.ToPxf (s_kRadiusDip),
                                 scaler.ToPxf (s_kThicknessDip),
                                 argbColor);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiFocusRing::AroundIcon
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiFocusRing::AroundIcon (IDxuiPainter        & painter,
+                                const RECT          & bounds,
+                                float                 iconSizePx,
+                                const DxuiDpiScaler & scaler,
+                                uint32_t              argbColor)
+{
+    float  side = iconSizePx + scaler.ToPxf (s_kPadIconDip) * 2.0f;
+    float  left = ((float) (bounds.left + bounds.right)  - side) * 0.5f;
+    float  top  = ((float) (bounds.top  + bounds.bottom) - side) * 0.5f;
+
+
+
+    painter.OutlineRoundedRect (left, top, side, side, scaler.ToPxf (s_kRadiusDip), scaler.ToPxf (s_kThicknessDip), argbColor);
 }
 
 

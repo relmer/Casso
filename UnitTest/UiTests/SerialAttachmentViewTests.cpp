@@ -1,6 +1,9 @@
 #include "Pch.h"
 
 #include "Ui/Settings/SerialAttachmentView.h"
+#include "../Dxui/MockDxuiPainter.h"
+#include "../Dxui/MockDxuiTextRenderer.h"
+#include "../Dxui/MockDxuiTheme.h"
 #include "../SerialTests/FakeHostSerialPorts.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -568,6 +571,40 @@ namespace SerialAttachmentViewTestNs
             rig.Lay();
             rig.view.GetTelnetCheckbox().OnKey (VK_SPACE);
             Assert::AreEqual (std::string ("tcp:1977?telnet"), rig.reported.back().device);
+        }
+
+
+        TEST_METHOD (TheTelnetFocusRingIsClearOfTheInfoIcon)
+        {
+            ViewRig               rig;
+            MockDxuiPainter       painter;
+            MockDxuiTextRenderer  text;
+            MockDxuiTheme         theme;
+            RECT                  tip       = {};
+            float                 iconLeft  = 0.0f;
+            float                 ringRight = 0.0f;
+
+
+
+            ViewRig::Pick (rig.view.GetAttachDropdown(), kModemChoice);
+            rig.Lay();
+
+            rig.view.GetTelnetCheckbox().SetFocused (true);
+            rig.view.GetTelnetCheckbox().Paint (painter, text, theme);
+
+            for (const RecordedPaintCall & call : painter.Calls())
+            {
+                if (call.kind == RecordedPaintKind::OutlineRoundedRect && call.argb == theme.FocusRing())
+                {
+                    ringRight = call.x + call.width;
+                }
+            }
+
+            tip      = rig.view.GetTelnetInfoTip().GetBounds();
+            iconLeft = ((float) (tip.left + tip.right) - DxuiInfoTip::kGlyphDip) * 0.5f;
+
+            Assert::IsTrue (ringRight > 0.0f, L"the checkbox has a ring");
+            Assert::IsTrue (ringRight < iconLeft, std::format (L"ring ends at {}, icon starts at {}", ringRight, iconLeft).c_str());
         }
 
 
