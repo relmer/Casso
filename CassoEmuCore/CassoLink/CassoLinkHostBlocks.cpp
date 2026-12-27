@@ -156,16 +156,19 @@ Error:
 //  CassoLinkHost::MakeBlockRequest
 //
 //  The slot, the unit, the SmartPort flag, the first block, the count, the
-//  verify flag, the progress's percentages and the Full Send drive.
+//  verify flag, the progress's percentages, the Full Send drive, and the
+//  order's length and blocks.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CassoLinkHost::MakeBlockRequest (const CassoLinkBlockDevice & device, uint32_t first, Byte count, bool verify, Byte stride, std::vector<Byte> & outRequest) const
+void CassoLinkHost::MakeBlockRequest (const CassoLinkBlockDevice & device, uint32_t first, Byte count, bool verify, std::span<const Byte> order, std::vector<Byte> & outRequest) const
 {
     outRequest = { device.slot, device.unit, (Byte) (device.isSmartPort ? 1 : 0),
                    (Byte) (first & 0xFF), (Byte) ((first >> 8) & 0xFF), (Byte) ((first >> 16) & 0xFF),
                    count, (Byte) ((verify ? CassoLinkCodec::kBlockVerify : 0) | (m_blockCrc ? 0 : CassoLinkCodec::kBlockNoCrc)), m_progressStart, m_progressEnd, m_barDrive,
-                   stride };
+                   (Byte) order.size() };
+
+    outRequest.insert (outRequest.end(), order.begin(), order.end());
 }
 
 
@@ -194,18 +197,18 @@ HRESULT CassoLinkHost::ReadBlocks (const CassoLinkBlockDevice & device, uint32_t
 //  Each Block plain or Block runs packet must be the next block, whole, and
 //  with its CRC when the host checks them (SetBlockCrc). The module reads a
 //  run whole before it sends its first block, so the time to the first
-//  block is the read's, for the stride's trial (BlockStrideTuner).
+//  block is the read's, for the order's trial (BlockOrderTuner).
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT CassoLinkHost::ReadBlocksOnce (const CassoLinkBlockDevice & device, uint32_t first, Byte count, bool verify, std::vector<Byte> & outData, CassoLinkStatus & outStatus)
 {
-    HRESULT            hr      = S_OK;
-    CassoLinkPacket    packet;
-    std::vector<Byte>  request;
-    uint32_t           next    = first;
-    Byte               stride  = m_strideTuner.GetStride (device, first, count);
-    uint64_t           startUs = 0;
+    HRESULT                 hr      = S_OK;
+    CassoLinkPacket         packet;
+    std::vector<Byte>       request;
+    uint32_t                next    = first;
+    BlockOrderTuner::Order  order   = m_orderTuner.GetOrder (device, first, count, BlockOrderTuner::Direction::Read);
+    uint64_t                startUs = 0;
 
 
 
@@ -215,7 +218,7 @@ HRESULT CassoLinkHost::ReadBlocksOnce (const CassoLinkBlockDevice & device, uint
     hr = AwaitReady();
     CHR (hr);
 
-    MakeBlockRequest (device, first, count, verify, stride, request);
+    MakeBlockRequest (device, first, count, verify, order.blocks, request);
 
     startUs = m_stream->GetTickUs();
 
@@ -246,7 +249,7 @@ HRESULT CassoLinkHost::ReadBlocksOnce (const CassoLinkBlockDevice & device, uint
 
         if (block == first)
         {
-            m_strideTuner.Record (device, first, count, stride, m_stream->GetTickUs() - startUs);
+            m_orderTuner.Record (device, count, BlockOrderTuner::Direction::Read, order.step, m_stream->GetTickUs() - startUs);
         }
 
         outData.insert (outData.end(), data.begin(), data.end());
@@ -295,7 +298,7 @@ HRESULT CassoLinkHost::EjectDiskOnce (const CassoLinkBlockDevice & device, Casso
     hr = AwaitReady();
     CHR (hr);
 
-    MakeBlockRequest (device, 0, 0, false, 1, request);
+    MakeBlockRequest (device, 0, 0, false, {}, request);
 
     hr = SendPacket (CassoLinkCodec::kEjectDisk, request);
     CHR (hr);
@@ -364,17 +367,21 @@ HRESULT CassoLinkHost::WriteBlocks (const CassoLinkBlockDevice & device, uint32_
 //  CassoLinkHost::WriteBlocksOnce
 //
 //  The Apple requests each block with an Acknowledge of its index, and
-//  requests it again with a NAK when it arrived damaged.
+//  requests it again with a NAK when it arrived damaged. The block module
+//  collects a run whole before it writes it, so the time from the last block
+//  to the Status is the write's, for the order's trial (BlockOrderTuner).
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT CassoLinkHost::WriteBlocksOnce (const CassoLinkBlockDevice & device, uint32_t first, std::span<const Byte> data, bool verify, CassoLinkStatus & outStatus)
 {
-    HRESULT            hr      = S_OK;
-    CassoLinkPacket    packet;
-    std::vector<Byte>  request;
-    size_t             count   = data.size() / CassoLinkCodec::kBlockSize;
-    bool               valid   = data.size() % CassoLinkCodec::kBlockSize == 0 && count > 0 && count <= kMaxBlocksARequest;
+    HRESULT                 hr     = S_OK;
+    CassoLinkPacket         packet;
+    std::vector<Byte>       request;
+    BlockOrderTuner::Order  order;
+    uint64_t                sentUs = 0;
+    size_t                  count  = data.size() / CassoLinkCodec::kBlockSize;
+    bool                    valid  = data.size() % CassoLinkCodec::kBlockSize == 0 && count > 0 && count <= kMaxBlocksARequest;
 
 
 
@@ -384,7 +391,8 @@ HRESULT CassoLinkHost::WriteBlocksOnce (const CassoLinkBlockDevice & device, uin
     hr = AwaitReady();
     CHR (hr);
 
-    MakeBlockRequest (device, first, (Byte) count, verify, 1, request);
+    order = m_orderTuner.GetOrder (device, first, (Byte) count, BlockOrderTuner::Direction::Write);
+    MakeBlockRequest (device, first, (Byte) count, verify, order.blocks, request);
 
     hr = SendPacket (CassoLinkCodec::kWriteBlocks, request);
     CHR (hr);
@@ -400,6 +408,12 @@ HRESULT CassoLinkHost::WriteBlocksOnce (const CassoLinkBlockDevice & device, uin
         {
             hr = ReadStatus (packet, outStatus);
             CHR (hr);
+
+            if (outStatus.error == kErrorNone)
+            {
+                m_orderTuner.Record (device, (Byte) count, BlockOrderTuner::Direction::Write, order.step, m_stream->GetTickUs() - sentUs);
+            }
+
             break;
         }
 
@@ -413,6 +427,8 @@ HRESULT CassoLinkHost::WriteBlocksOnce (const CassoLinkBlockDevice & device, uin
 
         hr = SendBlock (first + (uint32_t) index, data.subspan (index * CassoLinkCodec::kBlockSize, CassoLinkCodec::kBlockSize));
         CHR (hr);
+
+        sentUs = m_stream->GetTickUs();
     }
 
 Error:

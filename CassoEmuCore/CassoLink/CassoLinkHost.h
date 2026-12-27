@@ -2,7 +2,7 @@
 
 #include "Pch.h"
 
-#include "CassoLink/Host/BlockStrideTuner.h"
+#include "CassoLink/Host/BlockOrderTuner.h"
 #include "CassoLink/Host/CassoLinkAdtProServer.h"
 #include "CassoLink/LinkProgram.h"
 #include "CassoLink/CassoLinkClient.h"
@@ -77,8 +77,9 @@ struct CassoLinkStatus
 //  name, empty when block 2 isn't a ProDOS volume header. On an Apple ///,
 //  the slot is the SOS device's number, the unit SOS's unit, and the device
 //  its name, as .D1. A SmartPort unit's device is the name its device
-//  information block has, such as UNIDISK 3.5, and subtype is the block's. runBlocks is the blocks the module reads before it
-//  sends them, 0 for a module that sends each block as it is read.
+//  information block has, such as UNIDISK 3.5, and subtype is the block's.
+//  runBlocks is the most blocks the module collects in memory before it sends
+//  or writes them, 0 for a module that sends or writes each one at once.
 //  isWholeDrive is true for a Sider's whole drive, unit 0 of kind
 //  kWholeDriveKind, whose block b is the drive's sectors 2b and 2b + 1.
 struct CassoLinkBlockDevice
@@ -796,7 +797,7 @@ private:
     void     TakeReceived      (std::span<const Byte> bytes);
 
     HRESULT  ReadStatus        (const CassoLinkPacket & packet, CassoLinkStatus & outStatus);
-    void     MakeBlockRequest  (const CassoLinkBlockDevice & device, uint32_t first, Byte count, bool verify, Byte stride, std::vector<Byte> & outRequest) const;
+    void     MakeBlockRequest  (const CassoLinkBlockDevice & device, uint32_t first, Byte count, bool verify, std::span<const Byte> order, std::vector<Byte> & outRequest) const;
     HRESULT  SendBlock         (uint32_t block, std::span<const Byte> data);
     HRESULT  SendPacket        (Byte command, std::span<const Byte> payload);
     HRESULT  LoadProgram       ();
@@ -845,7 +846,7 @@ private:
     bool                            m_ignoreFreeCard  = false;
     bool                            m_cardCapture     = false;   // the capture module loaded is the build for a language card
     bool                            m_blockCrc        = true;
-    BlockStrideTuner                m_strideTuner;
+    BlockOrderTuner                 m_orderTuner;
     LinkByteFault                   m_pcFault;
     std::optional<LinkFault>        m_appleFault;
     int                             m_requests        = 0;   // requests sent since the Apple's fault was armed

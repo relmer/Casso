@@ -188,6 +188,9 @@ The steps, sources, and tests of each task are in `iigs-parts-plan.md`.
 - [x] T096 Request 230,400 baud on a IIgs in `CassoLinkConnector.cpp`, with the fallback to 115,200, and test it in `UnitTest/CassoLink/CassoLinkIIgsBaudTests.cpp` (FR-025)
 - [x] T097 Measure both rates on the machine with `scripts/LinkThroughput.ps1`, and add the rows to `throughput.md`
 - [x] T098 Send to the 8530 directly in `CassoEmuCore/CassoLink/Apple/Program.s`, and measure both rates again (FR-025)
+- [x] T099 Set the W5100's address once for each run of bytes in `CassoEmuCore/CassoLink/Apple/Program.s`, `Modules/RawWrite.s`, `Modules/ThirteenSector.s`, and `Modules/Block.s`, with a test in `UnitTest/CassoLink/UthernetProgramTests.cpp`
+- [x] T100 Collect a write's run in memory, and read, write, and verify a run in the request's order, in `CassoEmuCore/CassoLink/Apple/Modules/Block.s`, with tests in `UnitTest/CassoLink/BlockRunReadTests.cpp` and `UniDiskLinkTests.cpp` (R16)
+- [x] T101 Make a run's order from its track in `CassoEmuCore/CassoLink/Host/BlockOrderTuner.cpp`, with `UnitTest/CassoLink/BlockOrderTunerTests.cpp` (R16)
 
 ## Dependencies
 

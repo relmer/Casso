@@ -431,3 +431,33 @@ overrun here is also free of one under the other reading.
 
 **Not confirmed**, as it needs a real IIgs: 230,400 baud on its 8530, the change
 of register 4 with the receiver on, and a UniDisk 3.5 card at 1 MHz.
+
+## R16: The order of an 800K disk's blocks
+
+**Decision** (owner, 2026-12-26): collect a run of blocks in memory and then
+write them, and read and write a run in an order made for its track.
+
+**Before**: a read's run was in passes of every stride'th block, by block
+number, and a write had one block at a time. By the time a write's next block
+arrived, its sector had passed the head, so each block took a turn of the disk.
+
+**The order**: a sector passes the head in about 12.7 ms on every track, and the
+drive's ROM needs about 4 to 5 sectors' time for a block. So the next block is
+the first one left whose sector is at least a step of places farther round the
+track. `BlockOrderTuner` makes the order from `Gcr35Track::GetInterleave`, one
+side ahead of the other, since the two sides are formatted apart.
+
+**The step** depends on the machine and drive, so each of steps 2 to 8 is used
+for one run, for reads and writes apart, and the one with the lowest average time
+is used after that. A disk formatted with other sector places has an order that
+fits it less well, and its times choose among the steps all the same.
+
+**A block that fails**: the run is started again with the blocks as they are
+numbered, so Status counts the blocks ahead of the one that failed. Blocks after
+it may have been written as well. They are the request's data in any case.
+
+**A link that drops** partway through a run: the blocks collected are not
+written, and the resume record has the last run that was.
+
+**Verify**: the run is read again and compared once all of it is read or
+written, not block by block, so it takes the same order.

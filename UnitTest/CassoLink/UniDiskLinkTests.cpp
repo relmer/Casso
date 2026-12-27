@@ -238,6 +238,64 @@ public:
 
 
 
+    //  Blocks written from kFirst and read back.
+    static void  AssertRunsWritten (uint32_t first, Byte count, bool isVerified)
+    {
+        std::vector<Byte>      disk    = MakeDisk();
+        UniDiskLinkRig         rig (disk);
+        CassoLinkBlockDevice   device  = BlockLinkRig::ListOne (*rig.host);
+        std::vector<Byte>      written (count * kBlock);
+        std::vector<Byte>      read;
+        CassoLinkStatus        status;
+        Prng                   random (first);
+
+
+
+        for (Byte & each : written)
+        {
+            each = random.NextByte();
+        }
+
+        AssertSucceeded (rig.host->WriteBlocks (device, first, written, isVerified, status));
+        Assert::AreEqual ((Byte) 0, status.error, TextEncoding::NarrowToWide (CassoLinkHost::DescribeBlockError (status.error, first + status.done)).c_str());
+        Assert::AreEqual (count, status.done);
+
+        AssertSucceeded (rig.host->ReadBlocks (device, first, count, false, read, status));
+        Assert::IsTrue  (read == written, L"The blocks read back are those written");
+    }
+
+    TEST_METHOD (ARunOnOneTrack_IsWrittenInItsOrder)                  { AssertRunsWritten (384, 11, false); }
+    TEST_METHOD (ARunOnOneTrack_IsWrittenInItsOrder_AndVerified)      { AssertRunsWritten (384, 11, true);  }
+    TEST_METHOD (ARequestOfSeveralRuns_IsWrittenAsItsBlocksAreSent)   { AssertRunsWritten (740, 21, false); }
+
+
+
+    //  A write past the disk's end fails at its first block past the end, with
+    //  the blocks before it in the run written.
+    TEST_METHOD (ABlockThatFailsInARun_EndsTheWriteAfterTheBlocksBeforeIt)
+    {
+        static constexpr uint32_t  kFirst = kBlocks - 2;
+        static constexpr Byte      kCount = 4;
+
+        std::vector<Byte>      disk   = MakeDisk();
+        UniDiskLinkRig         rig (disk);
+        CassoLinkBlockDevice   device = BlockLinkRig::ListOne (*rig.host);
+        std::vector<Byte>      written (kCount * kBlock, 0x5A);
+        std::vector<Byte>      read;
+        CassoLinkStatus        status;
+
+
+
+        AssertSucceeded (rig.host->WriteBlocks (device, kFirst, written, true, status));
+        Assert::AreNotEqual ((Byte) 0, status.error);
+        Assert::AreEqual    ((Byte) 2, status.done);
+
+        AssertSucceeded (rig.host->ReadBlocks (device, kFirst, 2, false, read, status));
+        Assert::IsTrue  (read == std::vector<Byte> (2 * kBlock, 0x5A), L"The blocks before the failure are written");
+    }
+
+
+
     TEST_METHOD (Blocks_AreWrittenVerified_AndReadBack)
     {
         static constexpr uint32_t  kFirst = BlockLinkRig::kFirstFree;

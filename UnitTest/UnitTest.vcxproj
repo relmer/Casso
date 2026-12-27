@@ -762,7 +762,7 @@
     <ClCompile Include="CassoLink\CaptureCardTests.cpp" />
     <ClCompile Include="CassoLink\BlockRunReadTests.cpp" />
     <ClCompile Include="CassoLink\LinkSpeedTests.cpp" />
-    <ClCompile Include="CassoLink\BlockStrideTunerTests.cpp" />
+    <ClCompile Include="CassoLink\BlockOrderTunerTests.cpp" />
     <ClCompile Include="CassoLink\DriveProbeTests.cpp" />
     <ClCompile Include="CassoLink\CaptureProgramTests.cpp" />
     <ClCompile Include="CassoLink\ProgramSpeedTests.cpp" />

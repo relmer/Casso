@@ -24,32 +24,32 @@ line, both the data and the protocol's bytes.
 |---|---|---|---|---|---|
 | Casso //e | Serial, 115,200 baud | Guest time | Write 5.25 disk | not measured | 2.60 to, 0.12 from, 24% busy |
 | Casso //e | Serial, 115,200 baud | Guest time | Read 5.25 disk | not measured | 0.03 to, 5.56 from, 50% busy |
-| Casso //e | Serial, 115,200 baud | Guest time | Write 800K blocks | not measured | 3.16 to, 0.06 from, 29% busy |
-| Casso //e | Serial, 115,200 baud | Guest time | Read 800K blocks | not measured | 0.00 to, 3.44 from, 31% busy |
+| Casso //e | Serial, 115,200 baud | Guest time | Write 800K blocks | not measured | 4.08 to, 0.11 from, 37% busy |
+| Casso //e | Serial, 115,200 baud | Guest time | Read 800K blocks | not measured | 0.02 to, 4.04 from, 36% busy |
 | Casso //c | Serial, 115,200 baud | Guest time | Write 5.25 disk | not measured | 2.60 to, 0.12 from, 24% busy |
 | Casso //c | Serial, 115,200 baud | Guest time | Read 5.25 disk | not measured | 0.03 to, 5.55 from, 50% busy |
-| Casso //c | Serial, 115,200 baud | Guest time | Write 800K blocks | not measured | 3.15 to, 0.06 from, 29% busy |
-| Casso //c | Serial, 115,200 baud | Guest time | Read 800K blocks | not measured | 0.00 to, 3.44 from, 31% busy |
-| Casso //c Plus | Serial, 115,200 baud | Guest time | Write 5.25 disk | not measured | 3.75 to, 0.17 from, 35% busy |
-| Casso //c Plus | Serial, 115,200 baud | Guest time | Read 5.25 disk | not measured | 0.04 to, 6.16 from, 55% busy |
-| Casso //c Plus | Serial, 115,200 baud | Guest time | Write 800K blocks | not measured | 3.06 to, 0.06 from, 28% busy |
-| Casso //c Plus | Serial, 115,200 baud | Guest time | Read 800K blocks | not measured | 0.00 to, 3.79 from, 34% busy |
-| Casso // Franken-GS | Serial, 115,200 baud | Guest time | Write 5.25 disk | not measured | 3.67 to, 0.17 from, 34% busy |
+| Casso //c | Serial, 115,200 baud | Guest time | Write 800K blocks | not measured | 4.08 to, 0.11 from, 37% busy |
+| Casso //c | Serial, 115,200 baud | Guest time | Read 800K blocks | not measured | 0.02 to, 4.04 from, 36% busy |
+| Casso //c Plus | Serial, 115,200 baud | Guest time | Write 5.25 disk | not measured | 3.72 to, 0.17 from, 35% busy |
+| Casso //c Plus | Serial, 115,200 baud | Guest time | Read 5.25 disk | not measured | 0.04 to, 6.18 from, 55% busy |
+| Casso //c Plus | Serial, 115,200 baud | Guest time | Write 800K blocks | not measured | 3.61 to, 0.10 from, 33% busy |
+| Casso //c Plus | Serial, 115,200 baud | Guest time | Read 800K blocks | not measured | 0.02 to, 4.48 from, 40% busy |
+| Casso // Franken-GS | Serial, 115,200 baud | Guest time | Write 5.25 disk | not measured | 3.66 to, 0.17 from, 34% busy |
 | Casso // Franken-GS | Serial, 115,200 baud | Guest time | Read 5.25 disk | not measured | 0.04 to, 6.16 from, 55% busy |
-| Casso // Franken-GS | Serial, 115,200 baud | Guest time | Write 800K blocks | not measured | 3.17 to, 0.06 from, 29% busy |
-| Casso // Franken-GS | Serial, 115,200 baud | Guest time | Read 800K blocks | not measured | 0.00 to, 3.75 from, 33% busy |
-| Casso // Franken-GS | Serial, 230,400 baud | Guest time | Write 5.25 disk | not measured | 4.40 to, 0.20 from, 21% busy |
+| Casso // Franken-GS | Serial, 115,200 baud | Guest time | Write 800K blocks | not measured | 4.15 to, 0.11 from, 38% busy |
+| Casso // Franken-GS | Serial, 115,200 baud | Guest time | Read 800K blocks | not measured | 0.02 to, 4.48 from, 40% busy |
+| Casso // Franken-GS | Serial, 230,400 baud | Guest time | Write 5.25 disk | not measured | 4.40 to, 0.20 from, 20% busy |
 | Casso // Franken-GS | Serial, 230,400 baud | Guest time | Read 5.25 disk | not measured | 0.05 to, 8.47 from, 38% busy |
-| Casso // Franken-GS | Serial, 230,400 baud | Guest time | Write 800K blocks | not measured | 3.17 to, 0.06 from, 14% busy |
-| Casso // Franken-GS | Serial, 230,400 baud | Guest time | Read 800K blocks | not measured | 0.00 to, 4.53 from, 20% busy |
-| Casso //e | Uthernet II | Guest time | Write 5.25 disk | not measured | 2.17 to, 0.10 from |
-| Casso //e | Uthernet II | Guest time | Read 5.25 disk | not measured | 0.02 to, 3.85 from |
-| Casso //e | Uthernet II | Guest time | Write 800K blocks | not measured | 1.74 to, 0.04 from |
-| Casso //e | Uthernet II | Guest time | Read 800K blocks | not measured | 0.01 to, 5.05 from |
-| Casso // Franken-GS | Uthernet II | Guest time | Write 5.25 disk | not measured | 3.94 to, 0.18 from |
-| Casso // Franken-GS | Uthernet II | Guest time | Read 5.25 disk | not measured | 0.04 to, 6.92 from |
-| Casso // Franken-GS | Uthernet II | Guest time | Write 800K blocks | not measured | 3.17 to, 0.06 from |
-| Casso // Franken-GS | Uthernet II | Guest time | Read 800K blocks | not measured | 0.01 to, 5.75 from |
+| Casso // Franken-GS | Serial, 230,400 baud | Guest time | Write 800K blocks | not measured | 5.09 to, 0.13 from, 23% busy |
+| Casso // Franken-GS | Serial, 230,400 baud | Guest time | Read 800K blocks | not measured | 0.03 to, 5.75 from, 26% busy |
+| Casso //e | Uthernet II | Guest time | Write 5.25 disk | not measured | 3.04 to, 0.14 from |
+| Casso //e | Uthernet II | Guest time | Read 5.25 disk | not measured | 0.03 to, 5.48 from |
+| Casso //e | Uthernet II | Guest time | Write 800K blocks | not measured | 5.09 to, 0.13 from |
+| Casso //e | Uthernet II | Guest time | Read 800K blocks | not measured | 0.03 to, 6.53 from |
+| Casso // Franken-GS | Uthernet II | Guest time | Write 5.25 disk | not measured | 5.01 to, 0.23 from |
+| Casso // Franken-GS | Uthernet II | Guest time | Read 5.25 disk | not measured | 0.06 to, 8.95 from |
+| Casso // Franken-GS | Uthernet II | Guest time | Write 800K blocks | not measured | 6.11 to, 0.16 from |
+| Casso // Franken-GS | Uthernet II | Guest time | Read 800K blocks | not measured | 0.04 to, 8.03 from |
 | Casso //e | Serial, 115,200 baud | Normal | Write 5.25 disk | 2.32 to, 0.11 from, 22% busy, 63 s | 2.11 to, 0.21 from, 21% busy, 71.2 s |
 | Casso //e | Serial, 115,200 baud | Normal | Read 5.25 disk | 0.03 to, 5.22 from, 47% busy, 28.2 s | 0.03 to, 5.21 from, 47% busy, 28.3 s |
 | Casso //e | Serial, 115,200 baud | Normal | Write 800K blocks | 2.91 to, 0.07 from, 26% busy, 282.1 s | 2.94 to, 0.07 from, 27% busy, 283.1 s |
@@ -122,7 +122,8 @@ line, both the data and the protocol's bytes.
 
 The guest-time figures beside the "after" column's real ones at Normal speed, in
 KB/s in the direction of the data. The //c wasn't measured again after the
-change, so its real figures are from the "before" column.
+change, so its real figures are from the "before" column. All of these are from
+program version 132, ahead of the order made for each track.
 
 | Operation | //e guest | //e real | //c guest | //c real | //c Plus guest | //c Plus real |
 |---|---|---|---|---|---|---|
@@ -136,7 +137,7 @@ change, so its real figures are from the "before" column.
   seek, and the notes and labels at each end. The 5.25 write also has about 12 s
   of a format and a drive timing in the "after" column. Without them, the //e's
   tracks took 59 s, which is about 2.5 KB/s.
-- A block read's guest-time figure starts after the trials of each stride, and
+- A block read's guest-time figure starts after the trials of each order, and
   is from one zone of the disk. A real one has each zone, with its trials.
 - The guest-time figures are from tests that share a machine, and move other
   tracks and blocks than the first ones did. The first figures were 2.92 KB/s to
@@ -146,8 +147,9 @@ change, so its real figures are from the "before" column.
 ## Where the time goes on the IIgs parts
 
 Milliseconds in each part of a transfer at 230,400 baud, from a profile of the
-Apple's program on `Apple2eGs`. A disk part is the drive's motion, the disk's
-turn, or the drive card's ROM.
+Apple's program on `Apple2eGs`, version 132. A disk part is the drive's motion,
+the disk's turn, or the drive card's ROM. The 800K blocks take less time since;
+see "The order of an 800K disk's blocks".
 
 | Operation | Total | Disk | Line, with decoding, encoding, and CRC | Other |
 |---|---|---|---|---|
@@ -183,13 +185,49 @@ The card's ROM run alone on the Franken-GS, with no line in between, for blocks
   least for a block is about 4 to 5 times the time its data is under the head.
 - The best stride takes longer than the least for a block because of the misses
   between passes and at each new track. An order made for each track has fewer.
-- Blocks collected in memory and then written with stride 3 would take about
-  118 ms each at 230,400 baud with the line's part, against 163 ms.
+
+## The order of an 800K disk's blocks
+
+The PC sends the order of a run's blocks with the request, made from the places
+of the track's sectors (research R16). A write's run is collected in memory
+first. A step is the least number of sectors from one block in the order to the
+next. Milliseconds a block in the drive, for each step's first run:
+
+| Step | //e read | //e write | //c Plus read | //c Plus write |
+|---|---|---|---|---|
+| 2 | 188 | 164 | 186 | 161 |
+| 3 | 168 | 175 | 167 | 184 |
+| 4 | 73 | 185 | 70 | 195 |
+| 5 | 80 | 81 | 78 | 78 |
+| 6 | 90 | 92 | 88 | 89 |
+| 7 | 99 | 103 | 97 | 100 |
+| 8 | 115 | 114 | 117 | 110 |
+
+- A read uses step 4 on these machines, and a //e's write step 5. A //c Plus's
+  write at step 5 is ready for the next sector only just in time: its later runs
+  took 79 to 155 ms a block, so the average of its times passes step 6's and the
+  PC changes to that.
+
+KB/s in guest time, in the direction of the data. The figures ahead of the change
+are for requests of 32 blocks from any block. Those after it are for requests
+that end on a side or a track, as a whole disk's do.
+
+| Machine | Transport | Write before | Write after | Read before | Read after |
+|---|---|---|---|---|---|
+| //e | Serial, 115,200 baud | 3.16 | 4.08 | 3.44 | 4.04 |
+| //c | Serial, 115,200 baud | 3.15 | 4.08 | 3.44 | 4.04 |
+| //c Plus | Serial, 115,200 baud | 3.06 | 3.61 | 3.79 | 4.48 |
+| Franken-GS | Serial, 115,200 baud | 3.17 | 4.15 | 3.75 | 4.48 |
+| Franken-GS | Serial, 230,400 baud | 3.17 | 5.09 | 4.53 | 5.75 |
+| //e | Uthernet II | 1.74 | 5.09 | 5.05 | 6.53 |
+| Franken-GS | Uthernet II | 3.17 | 6.11 | 5.75 | 8.03 |
+
+The Uthernet II's figures include the change in the next section.
 
 ## Ethernet
 
 Milliseconds in the parts of a 5.25 track or an 800K block through an Uthernet
-II, from the same profile.
+II, from the same profile, ahead of program version 133.
 
 | Machine | Operation | Total | Bytes to or from the card | Total on the fastest serial line |
 |---|---|---|---|---|
@@ -202,12 +240,22 @@ II, from the same profile.
 | Franken-GS | Write an 800K block | 163 | 32 | 163 |
 | Franken-GS | Read an 800K block | 89 | 6 | 113 |
 
-- The network has almost no part in these times. The program sets the card's
-  address and counts for each byte, about 145 cycles to receive one. A 6551's
+- The network has almost no part in these times. That program set the card's
+  address and counted for each byte, about 145 cycles to receive one. A 6551's
   byte takes 88 cycles at 115,200 baud.
-- Only a block read sends its data in one pass, with the card's address set once.
-  It is the one transfer that is faster than on the serial line.
-- A loop that reads the card's data in one pass takes about 14 cycles a byte.
+- Only its block read sent data in one pass, with the card's address set once.
+  It was the one transfer that was faster than on the serial line.
+
+Version 133 sets the address once for each run of bytes, to send or to receive.
+KB/s for a 5.25 disk in guest time, in the direction of the data:
+
+| Machine | Write before | Write after | Read before | Read after |
+|---|---|---|---|---|
+| //e | 2.17 | 3.04 | 3.85 | 5.48 |
+| Franken-GS | 3.94 | 5.01 | 6.92 | 8.95 |
+
+- Bytes received take about 21 cycles each in the loop. The program looks at each
+  one for an escape, so it can't be shorter.
 
 ## The first targets of SC-004
 

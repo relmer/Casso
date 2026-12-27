@@ -29,8 +29,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  A test moves a short sample, enough to find a wait that isn't the drive's.
 //  With CASSO_LINK_THROUGHPUT_FULL set, as scripts/LinkThroughput.ps1 does, the
 //  sample is kFullSample, for the figures in the table. The first of its steps
-//  aren't measured: the drive starts, and the first runs of a block read are
-//  trials of each stride (BlockStrideTuner). The disks' bytes are pseudo-random,
+//  aren't measured: the drive starts, and the first runs of blocks are trials
+//  of each order (BlockOrderTuner). The disks' bytes are pseudo-random,
 //  so no packet is shortened by the protocol's runs.
 //
 //  Each figure is a line of the test's output, which
@@ -49,17 +49,17 @@ public:
     {
         int   tracks     = 0;
         int   runs       = 0;
-        Byte  runBlocks  = 0;
+        Byte  runBlocks  = 0;      // the most, as a request ends on a track or a side
         int   firstTrack = 0;      // the first step measured
         int   firstWrite = 0;
         int   firstRead  = 0;
     };
 
-    static constexpr Sample  kFullSample     = { 9, 8, 32, 1, 1, BlockStrideTuner::kMaxStride };   // runs as a whole device's transfer
+    static constexpr Sample  kFullSample     = { 9, BlockOrderTuner::kTrialRuns + 6, 32, 1, BlockOrderTuner::kTrialRuns, BlockOrderTuner::kTrialRuns };
     static constexpr Sample  kShortSample    = { 1, 1, 3, 0, 0, 0 };
     static constexpr size_t  kDiskBytes      = 143'360;
     static constexpr size_t  kBlockBytes     = 512;
-    static constexpr size_t  kFirstDataBlock = 64;
+    static constexpr size_t  kFirstDataBlock = 72;
     static constexpr size_t  kFirstWritten   = 512;     // the blocks a write moves, apart from those read
     static constexpr Byte    kVolumeNumber   = 254;
 
@@ -71,6 +71,13 @@ public:
 
     //  The most over an Uthernet II, which has no speed of its line: a disk's.
     static constexpr double  kMostNetRate = 39.0;
+
+    //  A request's blocks.
+    struct Run
+    {
+        uint32_t  first = 0;
+        Byte      count = 0;
+    };
 
     struct Machine
     {
@@ -293,20 +300,36 @@ public:
         });
     }
 
+    //  The requests of a whole device's transfer that starts at first.
+    static std::vector<Run>  MakeRuns (const CassoLinkBlockDevice & device, uint32_t first, const Sample & sample)
+    {
+        std::vector<Run>  runs;
+
+
+
+        for (int run = 0; run < sample.runs; run++)
+        {
+            runs.push_back ({ first, device.GetRunCount (first, sample.runBlocks) });
+            first += runs.back().count;
+        }
+
+        return runs;
+    }
+
     static void  RunWriteBlocks (const Machine & machine)
     {
-        const Sample           & sample   = GetSample();
-        VirtualTimeRig         & rig      = GetRig (machine, true);
-        CassoLinkBlockDevice     device   = rig.session->GetBlockDevices().front();
-        size_t                   runBytes = sample.runBlocks * kBlockBytes;
-        std::vector<Byte>        blocks   = MakeRandom (runBytes * sample.runs, 2);
+        const Sample           & sample = GetSample();
+        VirtualTimeRig         & rig    = GetRig (machine, true);
+        CassoLinkBlockDevice     device = rig.session->GetBlockDevices().front();
+        std::vector<Run>         runs   = MakeRuns (device, kFirstWritten, sample);
+        std::vector<Byte>        blocks = MakeRandom ((size_t) sample.runs * sample.runBlocks * kBlockBytes, 2);
 
 
 
-        Measure (rig, machine, "Write 800K blocks", sample.firstWrite, sample.runs, true, [&blocks, &device, &sample, runBytes] (CassoLinkHost & host, int run)
+        Measure (rig, machine, "Write 800K blocks", sample.firstWrite, sample.runs, true, [&blocks, &device, &runs] (CassoLinkHost & host, int run)
         {
             CassoLinkStatus  status;
-            HRESULT          hr = host.WriteBlocks (device, (uint32_t) (kFirstWritten + run * sample.runBlocks), std::span<const Byte> (blocks).subspan (run * runBytes, runBytes), false, status);
+            HRESULT          hr = host.WriteBlocks (device, runs[run].first, std::span<const Byte> (blocks).subspan ((runs[run].first - kFirstWritten) * kBlockBytes, runs[run].count * kBlockBytes), false, status);
 
 
 
@@ -321,25 +344,24 @@ public:
 
     static void  RunReadBlocks (const Machine & machine)
     {
-        const Sample           & sample   = GetSample();
-        VirtualTimeRig         & rig      = GetRig (machine, true);
-        CassoLinkBlockDevice     device   = rig.session->GetBlockDevices().front();
-        size_t                   runBytes = sample.runBlocks * kBlockBytes;
+        const Sample           & sample = GetSample();
+        VirtualTimeRig         & rig    = GetRig (machine, true);
+        CassoLinkBlockDevice     device = rig.session->GetBlockDevices().front();
+        std::vector<Run>         runs   = MakeRuns (device, kFirstDataBlock, sample);
 
 
 
-        Measure (rig, machine, "Read 800K blocks", sample.firstRead, sample.runs, false, [&rig, &device, &sample, runBytes] (CassoLinkHost & host, int run)
+        Measure (rig, machine, "Read 800K blocks", sample.firstRead, sample.runs, false, [&rig, &device, &runs] (CassoLinkHost & host, int run)
         {
             CassoLinkStatus    status;
             std::vector<Byte>  data;
             bool               isSame = false;
-            size_t             first  = kFirstDataBlock + (size_t) run * sample.runBlocks;
-            HRESULT            hr     = host.ReadBlocks (device, (uint32_t) first, sample.runBlocks, false, data, status);
+            HRESULT            hr     = host.ReadBlocks (device, runs[run].first, runs[run].count, false, data, status);
 
 
 
             CHR (hr);
-            isSame = std::ranges::equal (data, std::span<const Byte> (rig.options.volumes.front()).subspan (first * kBlockBytes, runBytes));
+            isSame = std::ranges::equal (data, std::span<const Byte> (rig.options.volumes.front()).subspan (runs[run].first * kBlockBytes, runs[run].count * kBlockBytes));
             CBREx (isSame, HRESULT_FROM_WIN32 (ERROR_CRC));
 
         Error:
