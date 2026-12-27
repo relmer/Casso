@@ -76,6 +76,7 @@ CassoEmuCore/
 │   ├── UltimaRules.{h,cpp}                # levels, magic points, and equipment by class
 │   ├── UltimaParty.{h,cpp}                # members added and removed, and the safe locations
 │   ├── UltimaSavedGame.{h,cpp}            # a disk's saved game, decoded for the editor
+│   ├── UltimaPreview.{h,cpp}              # the characters and the party of every game's preview (R-005)
 │   ├── Dos33Volume.{h,cpp}                # + the buffer offsets of a file's bytes (R-001)
 │   └── ProDosVolume.{h,cpp}               # the same
 ├── FileTypes/

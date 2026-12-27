@@ -105,4 +105,17 @@ public:
 
         return bytes;
     }
+
+
+    //  As the game writes the party's data when the party disperses.
+    static std::vector<Byte> MakeDiskWithNoParty()
+    {
+        std::vector<Byte>  disk = MakeDisk();
+
+        disk[kPartyAt + 1] = 0;
+        std::fill_n (disk.begin() + kPartyAt + 6, 4,                    (Byte) 0);
+        std::fill_n (disk.begin() + kMembersAt,   4 * kRecord, (Byte) 0);
+
+        return disk;
+    }
 };

@@ -701,7 +701,7 @@ bool UltimaPartyPage::TryGetTip (POINT point, RECT & outBounds, std::wstring & o
     if (!m_isQuest && !m_session->CanMoveToSafePlace (m_entry) && PtInRect (&button, point))
     {
         outBounds = button;
-        outText   = L"The party is already there, outside Lord British's castle.";
+        outText   = m_session->CountMembers() == 0 ? UltimaEditSession::s_kNoParty : L"The party is already there, outside Lord British's castle.";
     }
     else if (PtInRect (&note, point) && m_note.IsHeightCutOff())
     {

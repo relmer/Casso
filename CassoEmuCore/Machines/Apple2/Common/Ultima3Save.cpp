@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/Ultima3Save.h"
+#include "Machines/Apple2/Common/UltimaPreview.h"
 
 
 
@@ -217,8 +218,8 @@ bool Ultima3Save::HasQuest (const Character & character, Quest quest)
 //
 //  Ultima3Save::TryReadParty
 //
-//  The party, or false when none is formed: its size isn't 1 to 4, it's
-//  off the map, or a member's roster slot isn't 1 to 20.
+//  The party, with a size of 0 when none is formed. False when the size isn't
+//  0 to 4, the party is off the map, or a member's roster slot isn't 1 to 20.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -237,7 +238,7 @@ bool Ultima3Save::TryReadParty (std::span<const Byte> sectors, const Layout & la
     outParty.size = sectors[layout.partyAt + kSizeAt];
     outParty.x    = sectors[layout.partyAt + kColumnAt];
     outParty.y    = sectors[layout.partyAt + kRowAt];
-    isValid       = outParty.size >= 1 && outParty.size <= kMaxParty && outParty.x < kMapSide && outParty.y < kMapSide;
+    isValid       = outParty.size >= 0 && outParty.size <= kMaxParty && outParty.x < kMapSide && outParty.y < kMapSide;
 
     for (int i = 0; isValid && i < outParty.size; i++)
     {
@@ -277,8 +278,10 @@ bool Ultima3Save::IsFound (std::span<const Byte> sectors)
 //
 //  Ultima3Save::IsLayoutFound
 //
-//  A party is formed, each member's character can be read, and nearly all
-//  of the map is terrain: the rest is monsters and ships drawn on it.
+//  Each member's character can be read, and nearly all of the map is terrain:
+//  the rest is monsters and ships drawn on it. With no party, the members'
+//  records are zeros, and the roster has a character, with nothing in its
+//  other slots.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -299,6 +302,11 @@ bool Ultima3Save::IsLayoutFound (std::span<const Byte> sectors, const Layout & l
         isFound = TryReadCharacter (sectors.subspan (layout.membersAt + (size_t) i * kRecordBytes, kRecordBytes), character);
     }
 
+    if (isFound && party.size == 0)
+    {
+        isFound = IsRosterFound (sectors, layout);
+    }
+
     if (!isFound)
     {
         return false;
@@ -315,6 +323,40 @@ bool Ultima3Save::IsLayoutFound (std::span<const Byte> sectors, const Layout & l
     }
 
     return terrain * kPercent >= (int) kMapBytes * kTerrainPercent;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ultima3Save::IsRosterFound
+//
+//  Whether no member has a record, each slot has a character or is empty, and
+//  one has a character. The members' sector of the first layout is the
+//  party's in the second, which isn't zeros.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Ultima3Save::IsRosterFound (std::span<const Byte> sectors, const Layout & layout)
+{
+    Character  character;
+    int        characters = 0;
+    bool       isFound    = std::ranges::all_of (sectors.subspan (layout.membersAt, kMaxParty * kRecordBytes), [] (Byte b) { return b == 0; });
+
+
+
+    for (int slot = 0; isFound && slot < kRosterSlots; slot++)
+    {
+        std::span<const Byte>  record      = sectors.subspan (layout.rosterAt + (size_t) slot * kRecordBytes, kRecordBytes);
+        bool                   isCharacter = TryReadCharacter (record, character);
+
+        characters += isCharacter ? 1 : 0;
+        isFound     = isCharacter || record.front() == 0;
+    }
+
+    return isFound && characters > 0;
 }
 
 
@@ -611,163 +653,6 @@ Paragraph Ultima3Save::MakeParagraph (std::vector<Run> runs)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Ultima3Save::MakeTable
-//
-//  An empty table of characters with its column headings.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::shared_ptr<RecordTable> Ultima3Save::MakeTable()
-{
-    auto  table = std::make_shared<RecordTable>();
-
-
-
-    table->headings = { L"Name", L"Race", L"Class", L"Sex", L"Status", L"Str / Dex / Int / Wis",
-                        L"HP", L"MP", L"Exp", L"Food", L"Gold", L"Armor", L"Weapon" };
-
-    return table;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Ultima3Save::MakeTableParagraph
-//
-////////////////////////////////////////////////////////////////////////////////
-
-Paragraph Ultima3Save::MakeTableParagraph (std::shared_ptr<const RecordTable> table)
-{
-    Paragraph  paragraph;
-
-
-
-    paragraph.table = std::move (table);
-
-    return paragraph;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Ultima3Save::MakeLabel
-//
-////////////////////////////////////////////////////////////////////////////////
-
-Run Ultima3Save::MakeLabel (const std::wstring & text)
-{
-    return Run { text, false, false, false, RunColor::Muted };
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Ultima3Save::MakeValue
-//
-////////////////////////////////////////////////////////////////////////////////
-
-Run Ultima3Save::MakeValue (const std::wstring & text)
-{
-    return Run { text, true, false, false, RunColor::Keyword };
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Ultima3Save::GetHealthColor
-//
-//  Green at full hit points, red at a quarter or less, and the text color
-//  between.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-RunColor Ultima3Save::GetHealthColor (int hitPoints, int maxHitPoints)
-{
-    constexpr int  kLowQuarters = 4;
-
-
-
-    return (maxHitPoints > 0 && hitPoints >= maxHitPoints)          ? RunColor::Good
-         : (hitPoints * kLowQuarters <= maxHitPoints)               ? RunColor::Bad
-                                                                    : RunColor::Text;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Ultima3Save::AddCharacter
-//
-//  One character as a short block, one fact to a line, which reads in a
-//  narrow pane: the name in bold and the race, class and sex, then the
-//  status, in red unless good, the stats, hit and magic points,
-//  experience, food, gold, armor and weapon.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Ultima3Save::AddCharacter (const Character & character, RecordTable & ioTable)
-{
-    std::wstring         sex     = GetSexName (character.sex);
-    bool                 isGood  = character.status == L'G';
-    bool                 isDead  = character.status == L'D' || character.status == L'A';
-    RunColor             status  = isGood ? RunColor::Good : RunColor::Bad;
-    RunColor             health  = GetHealthColor (character.hitPoints, character.maxHitPoints);
-    RecordTable::Record  record;
-
-
-
-    record.cells = { Run { character.name, true, false, false, isDead ? RunColor::Bad : RunColor::Text },
-                     Run { GetRaceName (character.race) },
-                     Run { GetClassName (character.characterClass) },
-                     Run { sex },
-                     Run { GetStatusName (character.status), true, false, false, status },
-                     Run { std::format (L"{} / {} / {} / {}", character.strength, character.dexterity, character.intelligence, character.wisdom) },
-                     Run { std::format (L"{} / {}", character.hitPoints, character.maxHitPoints), true, false, false, health },
-                     Run { std::format (L"{}", character.magic) },
-                     Run { std::format (L"{}", character.experience) },
-                     Run { std::format (L"{}", character.food) },
-                     Run { std::format (L"{}", character.gold) },
-                     Run { GetArmorName (character.armor) },
-                     Run { GetWeaponName (character.weapon) } };
-
-    record.card.push_back (MakeParagraph ({ Run { character.name, true, false, false, isDead ? RunColor::Bad : RunColor::Text },
-                                            Run { std::format (L"   {} {}, {}", GetRaceName (character.race), GetClassName (character.characterClass), sex),
-                                                  false, true, false, RunColor::Muted } }));
-    record.card.push_back (MakeParagraph ({ Run { GetStatusName (character.status), true, false, false, status },
-                                            MakeLabel (L"   HP "), Run { std::format (L"{} / {}", character.hitPoints, character.maxHitPoints), true, false, false, health },
-                                            MakeLabel (L"   MP "), MakeValue (std::format (L"{}", character.magic)) }));
-    record.card.push_back (MakeParagraph ({ MakeLabel (L"Str "),    MakeValue (std::format (L"{}", character.strength)),
-                                            MakeLabel (L"   Dex "), MakeValue (std::format (L"{}", character.dexterity)),
-                                            MakeLabel (L"   Int "), MakeValue (std::format (L"{}", character.intelligence)),
-                                            MakeLabel (L"   Wis "), MakeValue (std::format (L"{}", character.wisdom)) }));
-    record.card.push_back (MakeParagraph ({ MakeLabel (L"Exp "),     MakeValue (std::format (L"{}", character.experience)),
-                                            MakeLabel (L"   Food "), MakeValue (std::format (L"{}", character.food)),
-                                            MakeLabel (L"   Gold "), MakeValue (std::format (L"{}", character.gold)) }));
-    record.card.push_back (MakeParagraph ({ MakeLabel (L"Armor "),     Run { GetArmorName (character.armor) },
-                                            MakeLabel (L"   Weapon "), Run { GetWeaponName (character.weapon) } }));
-    ioTable.records.push_back (std::move (record));
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  Ultima3Save::AddLegend
 //
 //  What the map's colors indicate, as one paragraph that wraps to the
@@ -878,15 +763,16 @@ void Ultima3Save::LabelMap (std::span<const Byte> sectors, std::span<const bool>
 
 HRESULT Ultima3Save::Decode (std::span<const Byte> sectors, std::span<const bool> unreadable, DecodedFile & outFile, std::wstring & outError)
 {
-    HRESULT    hr       = S_OK;
-    Layout     layout;
-    Party      party;
-    Character  character;
-    Paragraph  map;
-    auto       members  = MakeTable();
-    auto       roster   = MakeTable();
-    bool       isFound  = TryFindLayout (sectors, layout);
-    bool       isParty  = false;
+    constexpr int  kNoPlace = -1;
+    HRESULT        hr       = S_OK;
+    Layout         layout;
+    Party          party;
+    Paragraph      map;
+    std::wstring   position;
+    bool           isFound  = TryFindLayout (sectors, layout);
+    bool           isParty  = false;
+    int            column   = 0;
+    int            row      = 0;
 
 
 
@@ -899,44 +785,28 @@ HRESULT Ultima3Save::Decode (std::span<const Byte> sectors, std::span<const bool
     isParty = TryReadParty (sectors, layout, party);
     CBRAEx (isParty, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
-    RenderMap (sectors, unreadable, layout, party.x, party.y, map.picture, map.width, map.height);
-    LabelMap  (sectors, unreadable, layout, party.x, party.y, map);
+    //  The map has no mark when no party is formed.
+    column   = party.size == 0 ? kNoPlace : party.x;
+    row      = party.size == 0 ? kNoPlace : party.y;
+    position = party.size == 0 ? L"No party is formed." : std::format (L"Saved game, the party at column {}, row {}", party.x, party.y);
 
-    map.pingX   = party.x * s_kTilePixels + s_kTilePixels / 2;
-    map.pingY   = party.y * s_kTilePixels + s_kTilePixels / 2;
+    RenderMap (sectors, unreadable, layout, column, row, map.picture, map.width, map.height);
+    LabelMap  (sectors, unreadable, layout, column, row, map);
     map.canZoom = true;
 
+    if (party.size > 0)
+    {
+        map.pingX = column * s_kTilePixels + s_kTilePixels / 2;
+        map.pingY = row    * s_kTilePixels + s_kTilePixels / 2;
+    }
+
+
     outFile.paragraphs.push_back (MakeParagraph ({ Run { L"Ultima III: Exodus", true } }));
-    outFile.paragraphs.push_back (MakeParagraph ({ Run { std::format (L"Saved game, the party at column {}, row {}", party.x, party.y), false, false, false, RunColor::Muted } }));
+    outFile.paragraphs.push_back (MakeParagraph ({ Run { position, false, false, false, RunColor::Muted } }));
     outFile.paragraphs.push_back (std::move (map));
     AddLegend (outFile.paragraphs);
 
-    members->title = L"Party";
-    roster->title  = L"Roster";
-
-    for (int i = 0; i < party.size; i++)
-    {
-        if (TryReadCharacter (sectors.subspan (layout.membersAt + (size_t) i * kRecordBytes, kRecordBytes), character))
-        {
-            AddCharacter (character, *members);
-        }
-    }
-
-    outFile.paragraphs.push_back (Paragraph());
-    outFile.paragraphs.push_back (MakeTableParagraph (members));
-    outFile.paragraphs.push_back (Paragraph());
-
-    for (int slot = 0; slot < kRosterSlots; slot++)
-    {
-        bool  isMember = std::find (party.slots.begin(), party.slots.end(), slot) != party.slots.end();
-
-        if (!isMember && TryReadCharacter (sectors.subspan (layout.rosterAt + (size_t) slot * kRecordBytes, kRecordBytes), character))
-        {
-            AddCharacter (character, *roster);
-        }
-    }
-
-    outFile.paragraphs.push_back (MakeTableParagraph (roster));
+    UltimaPreview::AddCharacters (sectors, outFile.paragraphs);
 Error:
     return hr;
 }

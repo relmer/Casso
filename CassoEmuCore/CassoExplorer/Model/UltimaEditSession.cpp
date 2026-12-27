@@ -294,6 +294,11 @@ std::wstring UltimaEditSession::GetLocationText (size_t entry) const
         return {};
     }
 
+    if (HasParty() && GetFirstMembers().empty())
+    {
+        return s_kNoParty;
+    }
+
     if (!HasParty())
     {
         transport = getInt (UltimaField::Id::Transport);
@@ -433,7 +438,7 @@ std::wstring UltimaEditSession::GetAddMemberProblem (size_t entry) const
     }
     else if (GetFirstMembers().empty())
     {
-        problem = L"No party is formed on this disk.";
+        problem = s_kNoParty;
     }
     else if (CountMembers() >= UltimaParty::GetMostMembers (GetGame()))
     {
@@ -565,7 +570,11 @@ bool UltimaEditSession::IsAtSafePlace (size_t entry, bool isEdited) const
 
 bool UltimaEditSession::CanMoveToSafePlace (size_t entry) const
 {
-    return !IsAtSafePlace (entry, false);
+    bool  hasNoParty = HasParty() && GetFirstMembers().empty();
+
+
+
+    return !hasNoParty && !IsAtSafePlace (entry, false);
 }
 
 

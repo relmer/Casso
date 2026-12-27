@@ -148,7 +148,5 @@ private:
     static bool                 TryReadName     (const std::vector<Byte> & sectors, std::wstring & outName);
     static bool                 TryReadFile     (const std::vector<Byte> & sectors, const std::string & name, std::vector<Byte> & outBytes);
     static bool                 TryReadTerrain  (const std::vector<Byte> & sectors, int continent, std::vector<Byte> & outTiles);
-    static Run                  MakeLabel       (const std::wstring & text);
-    static Run                  MakeValue       (const std::wstring & text);
     static Paragraph            MakeParagraph   (std::vector<Run> runs);
 };

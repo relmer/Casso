@@ -110,9 +110,5 @@ private:
     static bool       IsBcd          (Byte value);
     static void       RenderMap      (const std::vector<Byte> & sectors, std::span<const bool> unreadable, int partyX, int partyY, Paragraph & ioMap);
     static void       AddLegend      (std::vector<Paragraph> & ioParagraphs);
-    static void       AddCharacter   (const Character & character, RecordTable & ioTable);
-    static Run        MakeLabel      (const std::wstring & text);
-    static Run        MakeValue      (const std::wstring & text);
-    static RunColor   GetHealthColor (int hitPoints, int maxHitPoints);
     static Paragraph  MakeParagraph  (std::vector<Run> runs);
 };

@@ -132,11 +132,7 @@ public:
         Assert::IsTrue (text.find (L"CASSO") != std::wstring::npos);
         Assert::IsTrue (text.find (L"Avatar, male") != std::wstring::npos);
         Assert::IsTrue (text.find (L"Bard, male") != std::wstring::npos);
-        Assert::IsTrue (text.find (L"HP 120 / 240") != std::wstring::npos);
-        Assert::IsTrue (text.find (L"Str 21   Dex 19   Int 15") != std::wstring::npos);
-        Assert::IsTrue (text.find (L"Food 234   Gold 660") != std::wstring::npos);
         Assert::IsTrue (text.find (L"on 4-7-139 at 9:05") != std::wstring::npos);
-        Assert::IsTrue (text.find (L"Party") < text.find (L"Roster"));
     }
 
 

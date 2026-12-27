@@ -4,6 +4,7 @@
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
 #include "Machines/Apple2/Common/UltimaFields.h"
+#include "Machines/Apple2/Common/UltimaPreview.h"
 
 
 
@@ -649,109 +650,6 @@ Paragraph Ultima5Save::MakeParagraph (std::vector<Run> runs)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Ultima5Save::MakeLabel
-//
-////////////////////////////////////////////////////////////////////////////////
-
-Run Ultima5Save::MakeLabel (const std::wstring & text)
-{
-    return Run { text, false, false, false, RunColor::Muted };
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Ultima5Save::MakeValue
-//
-////////////////////////////////////////////////////////////////////////////////
-
-Run Ultima5Save::MakeValue (const std::wstring & text)
-{
-    return Run { text, true, false, false, RunColor::Keyword };
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Ultima5Save::GetHealthColor
-//
-//  Green at full hit points, red at a quarter or less, and the text color
-//  between.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-RunColor Ultima5Save::GetHealthColor (int hitPoints, int maxHitPoints)
-{
-    constexpr int  kLowQuarters = 4;
-
-
-
-    return (maxHitPoints > 0 && hitPoints >= maxHitPoints) ? RunColor::Good
-         : (hitPoints * kLowQuarters <= maxHitPoints)      ? RunColor::Bad
-                                                           : RunColor::Text;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Ultima5Save::AddCharacter
-//
-//  A character as a table row, and as a card of five short lines for a
-//  narrow pane: the name and the class and sex, the status, hit and magic
-//  points, the stats, the level and experience, and whether it's in the
-//  party.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Ultima5Save::AddCharacter (const Character & character, RecordTable & ioTable)
-{
-    std::wstring         sex       = character.isFemale ? L"female" : L"male";
-    RunColor             status    = (character.status == L'G') ? RunColor::Good : RunColor::Bad;
-    RunColor             nameColor = (character.status == L'D') ? RunColor::Bad  : RunColor::Text;
-    RunColor             health    = GetHealthColor (character.hitPoints, character.maxHitPoints);
-    RecordTable::Record  record;
-
-
-
-    record.cells = { Run { character.name, true, false, false, nameColor },
-                     Run { GetClassName (character.characterClass) },
-                     Run { sex },
-                     Run { GetStatusName (character.status), true, false, false, status },
-                     Run { std::format (L"{} / {} / {}", character.strength, character.dexterity, character.intelligence) },
-                     Run { std::format (L"{} / {}", character.hitPoints, character.maxHitPoints), true, false, false, health },
-                     Run { std::format (L"{}", character.magic) },
-                     Run { std::format (L"{}", character.level) },
-                     Run { std::format (L"{}", character.experience) } };
-
-    record.card.push_back (MakeParagraph ({ Run { character.name, true, false, false, nameColor },
-                                            Run { std::format (L"   {}, {}", GetClassName (character.characterClass), sex), false, true, false, RunColor::Muted } }));
-    record.card.push_back (MakeParagraph ({ Run { GetStatusName (character.status), true, false, false, status },
-                                            MakeLabel (L"   HP "), Run { std::format (L"{} / {}", character.hitPoints, character.maxHitPoints), true, false, false, health },
-                                            MakeLabel (L"   MP "), MakeValue (std::format (L"{}", character.magic)) }));
-    record.card.push_back (MakeParagraph ({ MakeLabel (L"Str "),    MakeValue (std::format (L"{}", character.strength)),
-                                            MakeLabel (L"   Dex "), MakeValue (std::format (L"{}", character.dexterity)),
-                                            MakeLabel (L"   Int "), MakeValue (std::format (L"{}", character.intelligence)) }));
-    record.card.push_back (MakeParagraph ({ MakeLabel (L"Level "),  MakeValue (std::format (L"{}", character.level)),
-                                            MakeLabel (L"   Exp "), MakeValue (std::format (L"{}", character.experience)) }));
-
-    ioTable.records.push_back (std::move (record));
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  Ultima5Save::Decode
 //
 //  The title and date, the world with the party marked, the legend, the
@@ -772,12 +670,7 @@ HRESULT Ultima5Save::Decode (const std::vector<Byte> & sectors, std::span<const 
     HRESULT            hr         = S_OK;
     std::vector<Byte>  roster;
     std::vector<Byte>  party;
-    Character          character;
     Paragraph          map;
-    Paragraph          members;
-    Paragraph          others;
-    auto               inParty    = std::make_shared<RecordTable>();
-    auto               rest       = std::make_shared<RecordTable>();
     bool               isFound    = IsFound (sectors);
     bool               hasFiles   = false;
     int                x          = 0;
@@ -807,29 +700,7 @@ HRESULT Ultima5Save::Decode (const std::vector<Byte> & sectors, std::span<const 
     outFile.paragraphs.push_back (std::move (map));
     AddLegend (outFile.paragraphs);
 
-    inParty->title    = L"Party";
-    rest->title       = L"Roster";
-    inParty->headings = { L"Name", L"Class", L"Sex", L"Status", L"Str / Dex / Int", L"HP", L"MP", L"Level", L"Exp" };
-    rest->headings    = inParty->headings;
-
-    for (int i = 0; i < kCharacters; i++)
-    {
-        if (TryReadCharacter (roster, i, character))
-        {
-            AddCharacter (character, character.inParty ? *inParty : *rest);
-        }
-    }
-
-    members.table = inParty;
-    others.table  = rest;
-
-    outFile.paragraphs.push_back (Paragraph());
-    outFile.paragraphs.push_back (std::move (members));
-    outFile.paragraphs.push_back (Paragraph());
-    outFile.paragraphs.push_back (std::move (others));
-    outFile.paragraphs.push_back (Paragraph());
-    outFile.paragraphs.push_back (MakeParagraph ({ MakeLabel (L"Food "),    MakeValue (std::format (L"{}", ReadBcd (roster, kFoodAt, kWordBytes))),
-                                                   MakeLabel (L"   Gold "), MakeValue (std::format (L"{}", ReadBcd (roster, kGoldAt, kWordBytes))) }));
+    UltimaPreview::AddCharacters (sectors, outFile.paragraphs);
 
 Error:
     return hr;

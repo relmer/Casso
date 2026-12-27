@@ -112,7 +112,5 @@ private:
     static void       AddLegend     (std::vector<Paragraph> & ioParagraphs);
     static int        ReadBcd       (std::span<const Byte> bytes, size_t at, size_t count);
     static bool       IsBcd         (Byte value);
-    static Run        MakeLabel     (const std::wstring & text);
-    static Run        MakeValue     (const std::wstring & text);
     static Paragraph  MakeParagraph (std::vector<Run> runs);
 };

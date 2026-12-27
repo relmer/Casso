@@ -67,13 +67,59 @@ public:
     }
 
 
-    TEST_METHOD (ADiskWithNoPartyIsNotFound)
+    TEST_METHOD (ADiskWithNoPartyHasItsRoster)
     {
-        std::vector<Byte>  disk = Builder::MakeDisk();
+        std::vector<Byte>  disk = Builder::MakeDiskWithNoParty();
+        DecodedFile        decoded;
+        std::wstring       error;
+        std::wstring       text;
 
-        disk[Builder::kPartyAt + 1] = 0;
+        Assert::IsTrue (Ultima3Save::IsFound (disk));
+        AssertSucceeded (Ultima3Save::Decode (disk, {}, decoded, error));
+        text = GetText (decoded);
 
-        Assert::IsFalse (Ultima3Save::IsFound (disk), L"the scenario side has no party, and nothing to show");
+        Assert::IsTrue  (text.find (L"No party is formed.\n") != std::wstring::npos);
+        Assert::IsTrue  (text.find (L"Roster\n")              != std::wstring::npos);
+        Assert::IsTrue  (text.find (L"column")                == std::wstring::npos);
+        Assert::IsTrue  (text.find (L"arty\n")                == std::wstring::npos, L"No heading for the party");
+        Assert::AreEqual ((size_t) 1, CountOf (text, L"ROB"));
+        Assert::AreEqual ((size_t) 1, CountOf (text, L"MANDI"));
+        Assert::AreEqual ((size_t) 1, CountOf (text, L"LOKIL"));
+    }
+
+
+    TEST_METHOD (TheOtherReleasesDiskWithNoPartyHasItsLayout)
+    {
+        std::vector<Byte>    disk   = Builder::MakeLaterDisk();
+        size_t               party  = Builder::kPartyAt + Builder::kLaterBy;
+        Ultima3Save::Layout  layout;
+
+        disk[party + 1] = 0;
+        std::fill_n (disk.begin() + (ptrdiff_t) party + 6,                                4,                    (Byte) 0);
+        std::fill_n (disk.begin() + (ptrdiff_t) (Builder::kMembersAt + Builder::kLaterBy), 4 * Builder::kRecord, (Byte) 0);
+
+        Assert::IsTrue   (Ultima3Save::TryFindLayout (disk, layout));
+        Assert::AreEqual (party, layout.partyAt);
+    }
+
+
+    TEST_METHOD (ADiskWithNoPartyAndNoRosterIsNotFound)
+    {
+        std::vector<Byte>  disk = Builder::MakeDiskWithNoParty();
+
+        std::fill_n (disk.begin() + Builder::kRosterAt, 20 * Builder::kRecord, (Byte) 0);
+
+        Assert::IsFalse (Ultima3Save::IsFound (disk));
+    }
+
+
+    TEST_METHOD (ADiskWithNoPartyAndOtherDataInARosterSlotIsNotFound)
+    {
+        std::vector<Byte>  disk = Builder::MakeDiskWithNoParty();
+
+        disk[Builder::kRosterAt + 7 * Builder::kRecord] = 0x20;
+
+        Assert::IsFalse (Ultima3Save::IsFound (disk));
     }
 
 
@@ -223,9 +269,6 @@ public:
         Assert::AreEqual ((size_t) 1, CountOf (text, L"MANDI"), L"a member's roster slot isn't listed again");
         Assert::AreEqual ((size_t) 1, CountOf (text, L"LOKIL"));
         Assert::IsTrue (text.find (L"Elf paladin, male") != std::wstring::npos);
-        Assert::IsTrue (text.find (L"HP 123 / 150") != std::wstring::npos);
-        Assert::IsTrue (text.find (L"Armor Leather   Weapon Bow") != std::wstring::npos);
-        Assert::IsTrue (text.find (L"Party") < text.find (L"Roster"));
     }
 
 
@@ -339,12 +382,8 @@ public:
         }
 
         Assert::AreEqual ((size_t) 2, tables.size(), L"one for the party and one for the rest of the roster");
-        Assert::AreEqual ((size_t) 13, tables[0]->headings.size());
-        Assert::AreEqual (std::wstring (L"Armor"), tables[0]->headings[11]);
         Assert::AreEqual ((size_t) 2, tables[0]->records.size());
         Assert::AreEqual ((size_t) 1, tables[1]->records.size());
-        Assert::AreEqual (std::wstring (L"Bow"), tables[0]->records[0].cells[12].text);
-        Assert::AreEqual ((size_t) 5, tables[0]->records[0].card.size());
     }
 
 

@@ -2,6 +2,7 @@
 
 #include "Machines/Apple2/Common/Ultima4Save.h"
 #include "Machines/Apple2/Common/Dos33Volume.h"
+#include "Machines/Apple2/Common/UltimaPreview.h"
 
 
 
@@ -987,113 +988,6 @@ Paragraph Ultima4Save::MakeParagraph (std::vector<Run> runs)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Ultima4Save::MakeLabel
-//
-////////////////////////////////////////////////////////////////////////////////
-
-Run Ultima4Save::MakeLabel (const std::wstring & text)
-{
-    return Run { text, false, false, false, RunColor::Muted };
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Ultima4Save::MakeValue
-//
-////////////////////////////////////////////////////////////////////////////////
-
-Run Ultima4Save::MakeValue (const std::wstring & text)
-{
-    return Run { text, true, false, false, RunColor::Keyword };
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Ultima4Save::GetHealthColor
-//
-//  Green at full hit points, red at a quarter or less, and the text color
-//  between.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-RunColor Ultima4Save::GetHealthColor (int hitPoints, int maxHitPoints)
-{
-    constexpr int  kLowQuarters = 4;
-
-
-
-    return (maxHitPoints > 0 && hitPoints >= maxHitPoints)          ? RunColor::Good
-         : (hitPoints * kLowQuarters <= maxHitPoints)               ? RunColor::Bad
-                                                                    : RunColor::Text;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Ultima4Save::AddCharacter
-//
-//  A character as a table row, and as a card of five short lines for a
-//  narrow pane: the name and the class and sex, the status, hit and magic
-//  points, the stats, the experience and level, and the armor and weapon.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Ultima4Save::AddCharacter (const Character & character, RecordTable & ioTable)
-{
-    constexpr int        kHitsPerLevel = 100;
-    std::wstring         sex           = character.isFemale ? L"female" : L"male";
-    RunColor             status        = (character.status == L'G') ? RunColor::Good : RunColor::Bad;
-    RunColor             health        = GetHealthColor (character.hitPoints, character.maxHitPoints);
-    RunColor             nameColor     = (character.status == L'D') ? RunColor::Bad : RunColor::Text;
-    int                  level         = character.maxHitPoints / kHitsPerLevel;
-    RecordTable::Record  record;
-
-
-
-    record.cells = { Run { character.name, true, false, false, nameColor },
-                     Run { GetClassName (character.classIndex) },
-                     Run { sex },
-                     Run { GetStatusName (character.status), true, false, false, status },
-                     Run { std::format (L"{} / {} / {}", character.strength, character.dexterity, character.intelligence) },
-                     Run { std::format (L"{} / {}", character.hitPoints, character.maxHitPoints), true, false, false, health },
-                     Run { std::format (L"{}", character.magic) },
-                     Run { std::format (L"{}", level) },
-                     Run { std::format (L"{}", character.experience) },
-                     Run { GetArmorName (character.armor) },
-                     Run { GetWeaponName (character.weapon) } };
-
-    record.card.push_back (MakeParagraph ({ Run { character.name, true, false, false, nameColor },
-                                            Run { std::format (L"   {}, {}", GetClassName (character.classIndex), sex), false, true, false, RunColor::Muted } }));
-    record.card.push_back (MakeParagraph ({ Run { GetStatusName (character.status), true, false, false, status },
-                                            MakeLabel (L"   HP "), Run { std::format (L"{} / {}", character.hitPoints, character.maxHitPoints), true, false, false, health },
-                                            MakeLabel (L"   MP "), MakeValue (std::format (L"{}", character.magic)) }));
-    record.card.push_back (MakeParagraph ({ MakeLabel (L"Str "),    MakeValue (std::format (L"{}", character.strength)),
-                                            MakeLabel (L"   Dex "), MakeValue (std::format (L"{}", character.dexterity)),
-                                            MakeLabel (L"   Int "), MakeValue (std::format (L"{}", character.intelligence)) }));
-    record.card.push_back (MakeParagraph ({ MakeLabel (L"Level "),  MakeValue (std::format (L"{}", level)),
-                                            MakeLabel (L"   Exp "), MakeValue (std::format (L"{}", character.experience)) }));
-    record.card.push_back (MakeParagraph ({ MakeLabel (L"Armor "),     Run { GetArmorName (character.armor) },
-                                            MakeLabel (L"   Weapon "), Run { GetWeaponName (character.weapon) } }));
-    ioTable.records.push_back (std::move (record));
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  Ultima4Save::AddLegend
 //
 //  A color sample and name for the party and each kind of place on the
@@ -1131,46 +1025,6 @@ void Ultima4Save::AddLegend (std::vector<Paragraph> & ioParagraphs)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Ultima4Save::AddVirtues
-//
-//  The eight virtues as a one-row table, which reflows like the
-//  characters.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Ultima4Save::AddVirtues (std::span<const Byte> roster, std::vector<Paragraph> & ioParagraphs)
-{
-    auto                 table = std::make_shared<RecordTable>();
-    RecordTable::Record  record;
-    std::wstring         line;
-    Paragraph            paragraph;
-
-
-
-    for (int i = 0; i < kVirtues; i++)
-    {
-        int  value = ReadBcd (roster, kVirtuesAt + (size_t) i, 1);
-
-        table->headings.push_back (s_kpszVirtues[i]);
-        record.cells.push_back (Run { std::format (L"{}", value) });
-        line += std::format (L"{} {}   ", s_kpszVirtues[i], value);
-    }
-
-    record.card.push_back (MakeParagraph ({ Run { line } }));
-    table->title = L"Virtues";
-    table->records.push_back (std::move (record));
-    paragraph.table = table;
-
-    ioParagraphs.push_back (Paragraph());
-    ioParagraphs.push_back (std::move (paragraph));
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  Ultima4Save::Decode
 //
 //  The title, the world with the party marked, a short legend, the
@@ -1183,10 +1037,7 @@ HRESULT Ultima4Save::Decode (const std::vector<Byte> & sectors, std::span<const 
     HRESULT            hr        = S_OK;
     std::vector<Byte>  roster;
     std::vector<Byte>  party;
-    Character          character;
     Paragraph          map;
-    Paragraph          characters;
-    auto               table     = std::make_shared<RecordTable>();
     bool               isFound   = IsFound (sectors);
     bool               hasFiles  = false;
     int                x         = 0;
@@ -1213,23 +1064,7 @@ HRESULT Ultima4Save::Decode (const std::vector<Byte> & sectors, std::span<const 
     outFile.paragraphs.push_back (std::move (map));
     AddLegend (outFile.paragraphs);
 
-    table->headings = { L"Name", L"Class", L"Sex", L"Status", L"Str / Dex / Int", L"HP", L"MP", L"Level", L"Exp", L"Armor", L"Weapon" };
-
-    for (int i = 0; i < kCharacters; i++)
-    {
-        if (TryReadCharacter (std::span<const Byte> (roster).subspan ((size_t) i * kRecordBytes, kRecordBytes), character))
-        {
-            AddCharacter (character, *table);
-        }
-    }
-
-    table->title     = L"Characters";
-    characters.table = table;
-
-    outFile.paragraphs.push_back (Paragraph());
-    outFile.paragraphs.push_back (std::move (characters));
-
-    AddVirtues (roster, outFile.paragraphs);
+    UltimaPreview::AddCharacters (sectors, outFile.paragraphs);
 
 Error:
     return hr;

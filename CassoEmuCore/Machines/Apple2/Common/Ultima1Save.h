@@ -108,7 +108,5 @@ private:
     static bool       TryReadVars   (const std::vector<Byte> & sectors, std::vector<Byte> & outVars);
     static void       AddCounts     (std::span<const Byte> vars, size_t at, std::span<const wchar_t * const> names, Character & ioCharacter);
     static int        ReadWord      (std::span<const Byte> bytes, size_t at);
-    static Run        MakeLabel     (const std::wstring & text);
-    static Run        MakeValue     (const std::wstring & text);
     static Paragraph  MakeParagraph (std::vector<Run> runs);
 };

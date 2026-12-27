@@ -4,6 +4,7 @@
 #include "Machines/Apple2/Common/Ultima1Map.h"
 #include "Machines/Apple2/Common/Dos33Volume.h"
 #include "Machines/Apple2/Common/UltimaFields.h"
+#include "Machines/Apple2/Common/UltimaPreview.h"
 
 
 
@@ -1194,36 +1195,6 @@ Paragraph Ultima1981Save::MakeParagraph (std::vector<Run> runs)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Ultima1981Save::MakeLabel
-//
-////////////////////////////////////////////////////////////////////////////////
-
-Run Ultima1981Save::MakeLabel (const std::wstring & text)
-{
-    return Run { text, false, false, false, RunColor::Muted };
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Ultima1981Save::MakeValue
-//
-////////////////////////////////////////////////////////////////////////////////
-
-Run Ultima1981Save::MakeValue (const std::wstring & text)
-{
-    return Run { text, true, false, false, RunColor::Keyword };
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  Ultima1981Save::Decode
 //
 //  The title and position, the player's continent with the player marked,
@@ -1236,7 +1207,6 @@ HRESULT Ultima1981Save::Decode (const std::vector<Byte> & sectors, std::span<con
 {
     HRESULT            hr       = S_OK;
     Character          c;
-    std::wstring       items;
     std::vector<Byte>  tiles;
     bool               isParsed = TryParse (sectors, c);
 
@@ -1262,26 +1232,7 @@ HRESULT Ultima1981Save::Decode (const std::vector<Byte> & sectors, std::span<con
         Ultima1Map::AddLegend (outFile.paragraphs, true);
     }
 
-    outFile.paragraphs.push_back (Paragraph());
-    outFile.paragraphs.push_back (MakeParagraph ({ Run { c.name, true },
-                                                   Run { std::format (L"   {} {}", GetRaceName (c.race), GetClassName (c.characterClass)), false, true, false, RunColor::Muted } }));
-    outFile.paragraphs.push_back (MakeParagraph ({ MakeLabel (L"HP "),      MakeValue (std::format (L"{}", c.hitPoints)),
-                                                   MakeLabel (L"   Food "), MakeValue (std::format (L"{}", c.food)),
-                                                   MakeLabel (L"   Gold "), MakeValue (std::format (L"{}", c.gold)),
-                                                   MakeLabel (L"   Exp "),  MakeValue (std::format (L"{}", c.experience)) }));
-    outFile.paragraphs.push_back (MakeParagraph ({ MakeLabel (L"Str "),     MakeValue (std::format (L"{}", c.strength)),
-                                                   MakeLabel (L"   Agi "),  MakeValue (std::format (L"{}", c.agility)),
-                                                   MakeLabel (L"   Sta "),  MakeValue (std::format (L"{}", c.stamina)) }));
-    outFile.paragraphs.push_back (MakeParagraph ({ MakeLabel (L"Cha "),     MakeValue (std::format (L"{}", c.charisma)),
-                                                   MakeLabel (L"   Wis "),  MakeValue (std::format (L"{}", c.wisdom)),
-                                                   MakeLabel (L"   Int "),  MakeValue (std::format (L"{}", c.intelligence)) }));
-
-    for (const auto & [name, count] : c.inventory)
-    {
-        items += std::format (L"{}{} {}", items.empty() ? L"" : L", ", count, name);
-    }
-
-    outFile.paragraphs.push_back (MakeParagraph ({ MakeLabel (L"Inventory "), MakeValue (items.empty() ? L"none" : items) }));
+    UltimaPreview::AddCharacters (sectors, outFile.paragraphs);
 
 Error:
     return hr;

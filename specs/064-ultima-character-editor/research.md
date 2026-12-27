@@ -82,7 +82,7 @@ No published notes on the Apple II saves of Ultima II or Ultima V were found. S-
 
 ## R-005: The preview
 
-- **Decision**: Use the mechanisms of the Wizardry previews in the Ultima decoders: `RecordTable::Record::heading` for the line with the name, `details` for the lines under it, `notInFields` for the columns that aren't repeated, `Paragraph::shortRuns` for the three-letter labels, and `cellRuns`.
+- **Decision**: One class, `UltimaPreview`, makes the characters and the party of every game from the fields the editor uses, so a field added to a table is in both. It uses the mechanisms of the Wizardry previews: `RecordTable::Record::heading` for the line with the name, `details` for the lines under it, `notInFields` for the columns that aren't repeated, `Paragraph::shortRuns` for the three-letter labels, and `cellRuns`.
   - The attributes move from the table's cells to the first detail line of each character, with a label beside each value. The line breaks only between two attributes, so the six of Ultima I and II wrap to a second line in the narrowest pane with each label beside its value.
   - The party's stores are lines under a "Party" heading, in Ultima IV and V.
   - Ultima I and II use the same record form for their one character.
@@ -284,6 +284,8 @@ The program is `ULTIMA II.OBJ`, loaded at $5000. The character is the file `PLAY
 - **Not yet confirmed in the game**: C-2.
 
 ## R-011: Ultima III, the party, the roster, and the safe location
+
+- **A disk with no party, made in the game on 2026-12-26**: "Disperse the party" on a copy of a player disk set the size, the slots, and the members' records to 0, and the register listed all nine characters. The disk is `C:\Users\relmer\Downloads\Casso\064-ultima\p14\u3-noparty.woz`. The preview has "No party is formed." and the roster, and the editor opens it with no members. Adding a member and moving the party aren't available there, since the game forms a party itself.
 
 - **The party's sector**: The size, the position, and the slots are in the tree, checked against the owner's saves. The same sixteen bytes in S-4:
 

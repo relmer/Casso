@@ -75,6 +75,8 @@ private:
     bool                      TryTakeListing    (const std::wstring & imagePath, ImageContents & outContents, bool & outIsWaiting, bool & outIsLarge);
     bool                      TryDecodeDiskSave (const std::wstring & imagePath, DecodedFile & outFile);
     bool                      PreviewSavedGame  (const std::wstring & imagePath, const VolumeListing & listing, VolumeKind kind);
+    static bool               IsUltimaFile      (const FileEntry & entry, VolumeKind kind);
+    bool                      PreviewUltimaFile (const std::wstring & imagePath, const std::string & entryPath, const FileEntry & entry, VolumeKind kind);
     void                      ReadDisk          (const std::wstring & imagePath, SavedGameDisks & outDisks);
     void                      ReadSides         (const std::wstring & imagePath, SavedGameDisks & outDisks);
     void                      RenderEntry       (const std::wstring & imagePath, const std::string & entryPath, const FileEntry & entry, VolumeKind kind, const SavedGameDisks & disks, bool isDisk);

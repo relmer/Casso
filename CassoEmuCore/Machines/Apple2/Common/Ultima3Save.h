@@ -161,15 +161,10 @@ private:
     static constexpr int     kLayouts         = 2;
 
     static bool                          IsLayoutFound      (std::span<const Byte> sectors, const Layout & layout);
+    static bool                          IsRosterFound      (std::span<const Byte> sectors, const Layout & layout);
     static int                           ReadBcd            (std::span<const Byte> bytes, size_t at, size_t count);
     static bool                          IsBcd              (Byte value);
-    static void                          AddCharacter       (const Character & character, RecordTable & ioTable);
     static void                          AddLegend          (std::vector<Paragraph> & ioParagraphs);
     static void                          LabelMap           (std::span<const Byte> sectors, std::span<const bool> unreadable, const Layout & layout, int partyX, int partyY, Paragraph & ioMap);
     static Paragraph                     MakeParagraph      (std::vector<Run> runs);
-    static Run                           MakeLabel          (const std::wstring & text);
-    static Run                           MakeValue          (const std::wstring & text);
-    static RunColor                      GetHealthColor     (int hitPoints, int maxHitPoints);
-    static Paragraph                     MakeTableParagraph (std::shared_ptr<const RecordTable> table);
-    static std::shared_ptr<RecordTable>  MakeTable          ();
 };

@@ -5,6 +5,7 @@
 #include "Machines/Apple2/Common/Ultima1Map.h"
 #include "Machines/Apple2/Common/UltimaFields.h"
 #include "Machines/Apple2/Common/UltimaRules.h"
+#include "Machines/Apple2/Common/UltimaPreview.h"
 
 
 
@@ -454,36 +455,6 @@ Paragraph Ultima1Save::MakeParagraph (std::vector<Run> runs)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Ultima1Save::MakeLabel
-//
-////////////////////////////////////////////////////////////////////////////////
-
-Run Ultima1Save::MakeLabel (const std::wstring & text)
-{
-    return Run { text, false, false, false, RunColor::Muted };
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Ultima1Save::MakeValue
-//
-////////////////////////////////////////////////////////////////////////////////
-
-Run Ultima1Save::MakeValue (const std::wstring & text)
-{
-    return Run { text, true, false, false, RunColor::Keyword };
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  Ultima1Save::Decode
 //
 //  The saved game without its map, which is on the game disk.
@@ -517,7 +488,6 @@ HRESULT Ultima1Save::DecodeWithMap (const std::vector<Byte> & sectors, const std
     HRESULT                                                     hr       = S_OK;
     std::vector<Byte>                                           vars;
     Character                                                   c;
-    std::wstring                                                items;
     bool                                                        isParsed = false;
     std::array<Ultima1Map::Continent, Ultima1Map::kContinents>  continents;
 
@@ -542,27 +512,7 @@ HRESULT Ultima1Save::DecodeWithMap (const std::vector<Byte> & sectors, const std
         Ultima1Map::AddLegend (outFile.paragraphs, true);
     }
 
-    outFile.paragraphs.push_back (Paragraph());
-    outFile.paragraphs.push_back (MakeParagraph ({ Run { c.name, true },
-                                                   Run { std::format (L"   {} {}, {}", GetRaceName (c.race), GetClassName (c.characterClass), c.isFemale ? L"female" : L"male"), false, true, false, RunColor::Muted } }));
-    outFile.paragraphs.push_back (MakeParagraph ({ MakeLabel (L"HP "),      MakeValue (std::format (L"{}", c.hitPoints)),
-                                                   MakeLabel (L"   Food "), MakeValue (std::format (L"{}", c.food)),
-                                                   MakeLabel (L"   Coin "), MakeValue (std::format (L"{}", c.gold)) }));
-    outFile.paragraphs.push_back (MakeParagraph ({ MakeLabel (L"Str "),     MakeValue (std::format (L"{}", c.strength)),
-                                                   MakeLabel (L"   Agi "),  MakeValue (std::format (L"{}", c.agility)),
-                                                   MakeLabel (L"   Sta "),  MakeValue (std::format (L"{}", c.stamina)) }));
-    outFile.paragraphs.push_back (MakeParagraph ({ MakeLabel (L"Cha "),     MakeValue (std::format (L"{}", c.charisma)),
-                                                   MakeLabel (L"   Wis "),  MakeValue (std::format (L"{}", c.wisdom)),
-                                                   MakeLabel (L"   Int "),  MakeValue (std::format (L"{}", c.intelligence)) }));
-    outFile.paragraphs.push_back (MakeParagraph ({ MakeLabel (L"Weapon "),   MakeValue (c.weapon.empty() ? L"hands" : c.weapon),
-                                                   MakeLabel (L"   Armor "), MakeValue (c.armor.empty()  ? L"skin"  : c.armor) }));
-
-    for (const auto & [name, count] : c.inventory)
-    {
-        items += std::format (L"{}{} {}", items.empty() ? L"" : L", ", count, name);
-    }
-
-    outFile.paragraphs.push_back (MakeParagraph ({ MakeLabel (L"Inventory "), MakeValue (items.empty() ? L"none" : items) }));
+    UltimaPreview::AddCharacters (sectors, outFile.paragraphs);
 
 Error:
     return hr;

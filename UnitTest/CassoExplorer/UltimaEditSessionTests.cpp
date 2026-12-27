@@ -1746,6 +1746,21 @@ public:
     }
 
 
+    TEST_METHOD (ADiskWithNoPartyHasNoPlaceAndNoOneToAdd)
+    {
+        UltimaGameTables   tables;
+        UltimaEditSession  session (tables);
+
+
+
+        Open (session, Ultima3DiskBuilder::MakeDiskWithNoParty());
+        Assert::AreEqual (0, session.CountMembers());
+        Assert::AreEqual (std::wstring (L"No party is formed on this disk."), session.GetLocationText (kParty));
+        Assert::AreEqual (std::wstring (L"No party is formed on this disk."), session.GetAddMemberProblem (1));
+        Assert::IsFalse  (session.CanMoveToSafePlace (kParty));
+    }
+
+
     TEST_METHOD (ThePartyHasItsMembersAndPlace)
     {
         UltimaGameTables   tables;

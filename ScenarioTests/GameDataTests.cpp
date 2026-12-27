@@ -97,7 +97,7 @@ public:
 
 
     //  Each line of a decoded file, or each paragraph of a document with its
-    //  runs joined.
+    //  runs joined and its no-break spaces as spaces.
     static std::vector<std::wstring> GetTexts (const DecodedFile & file)
     {
         std::vector<std::wstring>  texts = file.lines;
@@ -111,6 +111,7 @@ public:
                 text += run.text;
             }
 
+            std::ranges::replace (text, s_kchNoBreakSpace, L' ');
             texts.push_back (text);
         }
 
@@ -774,14 +775,14 @@ public:
 
         Assert::IsTrue (HasLine (file, L"Ultima III: Exodus"));
         Assert::IsTrue (HasLine (file, L"Saved game, the party at column 45, row 18"));
-        Assert::IsTrue (HasLine (file, L"Lisa   Fuzzy thief, female"));
-        Assert::IsTrue (HasLine (file, L"Dead   HP 0 / 100   MP 0"));
-        Assert::IsTrue (HasLine (file, L"Mike   Elf paladin, male"));
-        Assert::IsTrue (HasLine (file, L"Armor Leather   Weapon 2-handed sword"));
-        Assert::IsTrue (HasLine (file, L"LOKIL   Bobbit cleric, male"));
-        Assert::IsTrue (HasLine (file, L"Good   HP 555 / 555   MP 30"));
-        Assert::IsTrue (HasLine (file, L"Exp 555   Food 954   Gold 392"));
-        Assert::IsTrue (HasLine (file, L"Armor Leather   Weapon +4 bow"));
+        Assert::IsTrue (HasLine (file, L"Lisa   Fuzzy thief, female, level 1"));
+        Assert::IsTrue (HasLine (file, L"Status Dead   Hit points 0 / 100   Magic points 0"));
+        Assert::IsTrue (HasLine (file, L"Mike   Elf paladin, male, level 1"));
+        Assert::IsTrue (HasLine (file, L"Equipped\t2-handed sword, Leather"));
+        Assert::IsTrue (HasLine (file, L"LOKIL   Bobbit cleric, male, level 6"));
+        Assert::IsTrue (HasLine (file, L"Status Good   Hit points 555 / 555   Magic points 30"));
+        Assert::IsTrue (HasLine (file, L"Experience 555   Food 954   Gold 392"));
+        Assert::IsTrue (HasLine (file, L"Equipped\t+4 bow, Leather"));
     }
 
 
@@ -800,7 +801,7 @@ public:
 
         Assert::IsTrue (HasLine (file, L"Ultima III: Exodus"));
         Assert::IsTrue (HasLine (file, L"Saved game, the party at column 6, row 13"));
-        Assert::IsTrue (HasLine (file, L"Exp 30   Food 1234   Gold 55"));
+        Assert::IsTrue (HasLine (file, L"Experience 30   Food 1234   Gold 55"));
     }
 
 
@@ -819,15 +820,15 @@ public:
         }
 
         Assert::IsTrue (HasLine (file, L"Ultima IV: Quest of the Avatar"));
-        Assert::IsTrue (HasLine (file, L"SIR RAMBO   Paladin, male"));
-        Assert::IsTrue (HasLine (file, L"Good   HP 632 / 800   MP 32"));
-        Assert::IsTrue (HasLine (file, L"Str 50   Dex 49   Int 32"));
-        Assert::IsTrue (HasLine (file, L"Level 8   Exp 9999"));
-        Assert::IsTrue (HasLine (file, L"Armor Plate mail   Weapon Magic axe"));
-        Assert::IsTrue (HasLine (file, L"SHAMINO   Ranger, male"));
-        Assert::IsTrue (HasLine (file, L"Good   HP 600 / 600   MP 31"));
-        Assert::IsTrue (HasLine (file, L"IOLO   Bard, male"));
-        Assert::IsTrue (HasLine (file, L"Good   HP 700 / 700   MP 42"));
+        Assert::IsTrue (HasLine (file, L"SIR RAMBO   Paladin, male, level 8"));
+        Assert::IsTrue (HasLine (file, L"Status Good   Hit points 632 / 800   Magic points 32"));
+        Assert::IsTrue (HasLine (file, L"Strength 50   Dexterity 49   Intelligence 32"));
+        Assert::IsTrue (HasLine (file, L"Experience 9999"));
+        Assert::IsTrue (HasLine (file, L"Equipped\tMagic axe, Plate mail"));
+        Assert::IsTrue (HasLine (file, L"SHAMINO   Ranger, male, level 6"));
+        Assert::IsTrue (HasLine (file, L"Status Good   Hit points 600 / 600   Magic points 31"));
+        Assert::IsTrue (HasLine (file, L"IOLO   Bard, male, level 7"));
+        Assert::IsTrue (HasLine (file, L"Status Good   Hit points 700 / 700   Magic points 42"));
     }
 
 
@@ -846,9 +847,9 @@ public:
 
         static const Save  s_kSaves[] =
         {
-            { "ultima4-c-owner.dsk", L"JAMES   Bard, male",     L"Good   HP 300 / 300   MP 16", L"Saved game, the party at column 86, row 107" },
-            { "ultima4-072.dsk",     nullptr,                  L"Good   HP 539 / 800   MP 75", L"Saved game, the party at column 233, row 229" },
-            { "ultima4-498.dsk",     L"ERIK   Bard, male",      L"Good   HP 522 / 800   MP 50", L"Saved game, the party at column 86, row 109" },
+            { "ultima4-c-owner.dsk", L"JAMES   Bard, male, level 3", L"Status Good   Hit points 300 / 300   Magic points 16", L"Saved game, the party at column 86, row 107" },
+            { "ultima4-072.dsk",     nullptr,                          L"Status Good   Hit points 539 / 800   Magic points 75", L"Saved game, the party at column 233, row 229" },
+            { "ultima4-498.dsk",     L"ERIK   Bard, male, level 8",  L"Status Good   Hit points 522 / 800   Magic points 50", L"Saved game, the party at column 86, row 109" },
         };
 
 
@@ -862,6 +863,51 @@ public:
                 Assert::IsTrue (save.first == nullptr || HasLine (file, save.first), TextEncoding::Utf8ToWide (save.diskName).c_str());
                 Assert::IsTrue (HasLine (file, save.hitPoints),                           TextEncoding::Utf8ToWide (save.diskName).c_str());
                 Assert::IsTrue (HasLine (file, save.position),                            TextEncoding::Utf8ToWide (save.diskName).c_str());
+            }
+        }
+    }
+
+
+    //  Player disks made in Casso, one or more for each of the other games.
+    //  The game displays the same values for each character.
+    TEST_METHOD (OnDemand_Ultima_SavesOfTheOtherGamesMatchTheirScreens)
+    {
+        struct Save
+        {
+            const char *                diskName;
+            std::vector<std::wstring>   lines;
+        };
+
+        const Save  kSaves[] =
+        {
+            { "ultima1981-player.woz",
+              { L"Ultima (1981)", L"CASSO   Dwarf thief, level 1", L"Hit points 100", L"Experience 1   Food 96   Gold 100",
+                L"Strength 25   Agility 25   Stamina 18   Charisma 12   Wisdom 10   Intelligence 15", L"Equipped\tDagger, Leather armor", L"Weapons\tDagger (2)" } },
+            { "ultima1-player.dsk",
+              { L"Ultima I: The Beginning", L"Casso   Dwarf thief, female, level 1", L"Hit points 150", L"Experience 0   Food 200   Coin 100",
+                L"Strength 25   Agility 25   Stamina 17   Charisma 10   Wisdom 13   Intelligence 15", L"Equipped\tDagger, Leather armor", L"Vehicles\tNone" } },
+            { "ultima2-player.dsk",
+              { L"Ultima II: Revenge of the Enchantress", L"CASSO   Dwarf thief, female, level 0", L"Hit points 400", L"Experience 0   Food 399   Gold 400",
+                L"Strength 25   Agility 25   Stamina 18   Charisma 22   Wisdom 10   Intelligence 15", L"Torches 0   Keys 0   Tools 0", L"Equipped\tNone" } },
+            { "ultima5-britannia.woz",
+              { L"Ultima V: Warriors of Destiny", L"Iolo   Bard, male, level 3", L"Status Good   Hit points 90 / 90   Magic points 8", L"Experience 200",
+                L"Strength 19   Dexterity 21   Intelligence 17", L"Not in the party", L"Jaana   Mage, female, level 2" } },
+        };
+
+
+
+        for (const Save & save : kSaves)
+        {
+            DecodedFile  file;
+
+            if (!DecodeSave (save.diskName, file))
+            {
+                continue;
+            }
+
+            for (const std::wstring & line : save.lines)
+            {
+                Assert::IsTrue (HasLine (file, line), (TextEncoding::Utf8ToWide (save.diskName) + L": " + line).c_str());
             }
         }
     }

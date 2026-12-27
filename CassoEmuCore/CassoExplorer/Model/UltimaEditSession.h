@@ -28,6 +28,8 @@ class IUltimaGameTables;
 class UltimaEditSession
 {
 public:
+    static constexpr const wchar_t *  s_kNoParty = L"No party is formed on this disk.";
+
     using Game = UltimaSavedGame::Game;
 
     struct Entry

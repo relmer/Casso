@@ -8,6 +8,10 @@
 #include "CassoExplorer/Model/DiskMessageText.h"
 #include "Core/TextEncoding.h"
 #include "Machines/Apple2/Common/PascalVolume.h"
+#include "../FileTypes/Ultima1981DiskBuilder.h"
+#include "../FileTypes/Ultima1DiskBuilder.h"
+#include "../FileTypes/Ultima4DiskBuilder.h"
+#include "../FileTypes/Ultima5DiskBuilder.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -189,5 +193,94 @@ public:
 
         Assert::IsTrue  (rig.fixture.preview.kind == PreviewContent::Kind::Error);
         Assert::IsFalse (rig.fixture.preview.message.empty(), L"The reason is given");
+    }
+
+
+    //  Previews one file of a disk image.
+    static void PreviewFile (Rig & rig, const std::vector<Byte> & disk, const char * name)
+    {
+        ImageContents  contents;
+
+        rig.fixture.Seed ("C:\\Disks\\save.dsk", disk);
+        AssertSucceeded (rig.fixture.catalog.Describe (L"C:\\Disks\\save.dsk", std::string(), contents));
+
+        for (const FileEntry & entry : contents.listing.entries)
+        {
+            if (entry.name == name)
+            {
+                rig.previewer.PreviewEntry (L"C:\\Disks\\save.dsk", name, entry, contents.kind);
+                return;
+            }
+        }
+
+        Assert::Fail (L"The disk doesn't have the file");
+    }
+
+
+    //  The text of a document, with its tables' records.
+    static std::wstring GetText (const PreviewContent & preview)
+    {
+        std::wstring  text;
+
+        for (const Paragraph & paragraph : FlattenRecordTables (preview.paragraphs))
+        {
+            for (const Run & run : paragraph.runs)
+            {
+                text += run.text;
+            }
+
+            text += L"\n";
+        }
+
+        return text;
+    }
+
+
+    TEST_METHOD (FileOfAnUltimaSavedGame_PreviewsLikeItsDisk)
+    {
+        const std::pair<const char *, std::vector<Byte>>  kFiles[] =
+        {
+            { "NAME=CASSO", Ultima1981DiskBuilder::MakeDisk()                            },
+            { "U1.VARS",    Ultima1DiskBuilder::MakeDisk (Ultima1DiskBuilder::MakeVars()) },
+            { "ROST",       Ultima4DiskBuilder::MakeDisk()                               },
+            { "PRTY",       Ultima4DiskBuilder::MakeDisk()                               },
+            { "ROSTER",     Ultima5DiskBuilder::MakeDisk()                               },
+            { "PRTY.DATA",  Ultima5DiskBuilder::MakeDisk()                               },
+        };
+
+
+
+        for (const auto & [name, disk] : kFiles)
+        {
+            Rig           file;
+            Rig           whole;
+            std::wstring  message = TextEncoding::NarrowToWide (name);
+
+            PreviewFile (file, disk, name);
+            whole.fixture.Seed ("C:\\Disks\\save.dsk", disk);
+            whole.previewer.PreviewImageCatalog (L"C:\\Disks\\save.dsk");
+
+            Assert::AreEqual ((int) PreviewContent::Kind::Document, (int) file.fixture.preview.kind,  message.c_str());
+            Assert::AreEqual ((int) PreviewContent::Kind::Document, (int) whole.fixture.preview.kind, message.c_str());
+            Assert::AreEqual (GetText (whole.fixture.preview), GetText (file.fixture.preview),        message.c_str());
+            Assert::AreEqual (whole.fixture.preview.ultimaCharacters, file.fixture.preview.ultimaCharacters, message.c_str());
+            Assert::AreEqual (std::wstring (L"C:\\Disks\\save.dsk"), file.fixture.preview.ultimaImage,     message.c_str());
+            Assert::IsFalse  (file.fixture.preview.hasSavedGame, L"A file has no catalog to change to");
+        }
+    }
+
+
+    TEST_METHOD (FileOfAnUltimaSavedGame_CanBeViewedAsHex)
+    {
+        Rig  rig;
+
+
+
+        rig.fixture.viewState.SetViewAs (ViewChoice::Hex);
+        PreviewFile (rig, Ultima4DiskBuilder::MakeDisk(), "ROST");
+
+        Assert::IsTrue   (rig.fixture.preview.kind == PreviewContent::Kind::Hex);
+        Assert::IsTrue   (rig.fixture.preview.viewAs == ViewChoice::Hex);
+        Assert::IsTrue   (rig.fixture.preview.ultimaCharacters <= 0, L"The characters can't be edited from there");
     }
 };

@@ -2,6 +2,7 @@
 
 #include "Machines/Apple2/Common/Ultima2Save.h"
 #include "Machines/Apple2/Common/Dos33Volume.h"
+#include "Machines/Apple2/Common/UltimaPreview.h"
 
 
 
@@ -621,36 +622,6 @@ Paragraph Ultima2Save::MakeParagraph (std::vector<Run> runs)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Ultima2Save::MakeLabel
-//
-////////////////////////////////////////////////////////////////////////////////
-
-Run Ultima2Save::MakeLabel (const std::wstring & text)
-{
-    return Run { text, false, false, false, RunColor::Muted };
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Ultima2Save::MakeValue
-//
-////////////////////////////////////////////////////////////////////////////////
-
-Run Ultima2Save::MakeValue (const std::wstring & text)
-{
-    return Run { text, true, false, false, RunColor::Keyword };
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  Ultima2Save::Decode
 //
 //  The title and position, the map with the player marked when the disk
@@ -665,7 +636,6 @@ HRESULT Ultima2Save::Decode (const std::vector<Byte> & sectors, std::span<const 
     Character          c;
     std::vector<Byte>  tiles;
     Paragraph          map;
-    std::wstring       items;
     bool               isParsed = sectors.size() == kImageBytes
                                   && TryParse (std::span<const Byte> (sectors).subspan (kRecordAt, kRecordBytes), c);
 
@@ -688,29 +658,7 @@ HRESULT Ultima2Save::Decode (const std::vector<Byte> & sectors, std::span<const 
         AddLegend (outFile.paragraphs);
     }
 
-    outFile.paragraphs.push_back (Paragraph());
-    outFile.paragraphs.push_back (MakeParagraph ({ Run { c.name, true },
-                                                   Run { std::format (L"   {} {}, {}", GetRaceName (c.race), GetClassName (c.characterClass), c.isFemale ? L"female" : L"male"), false, true, false, RunColor::Muted } }));
-    outFile.paragraphs.push_back (MakeParagraph ({ MakeLabel (L"HP "),      MakeValue (std::format (L"{}", c.hitPoints)),
-                                                   MakeLabel (L"   Food "), MakeValue (std::format (L"{}", c.food)),
-                                                   MakeLabel (L"   Gold "), MakeValue (std::format (L"{}", c.gold)),
-                                                   MakeLabel (L"   Exp "),  MakeValue (std::format (L"{}", c.experience)) }));
-    outFile.paragraphs.push_back (MakeParagraph ({ MakeLabel (L"Str "),     MakeValue (std::format (L"{}", c.strength)),
-                                                   MakeLabel (L"   Agi "),  MakeValue (std::format (L"{}", c.agility)),
-                                                   MakeLabel (L"   Sta "),  MakeValue (std::format (L"{}", c.stamina)) }));
-    outFile.paragraphs.push_back (MakeParagraph ({ MakeLabel (L"Cha "),     MakeValue (std::format (L"{}", c.charisma)),
-                                                   MakeLabel (L"   Wis "),  MakeValue (std::format (L"{}", c.wisdom)),
-                                                   MakeLabel (L"   Int "),  MakeValue (std::format (L"{}", c.intelligence)) }));
-    outFile.paragraphs.push_back (MakeParagraph ({ MakeLabel (L"Torches "), MakeValue (std::format (L"{}", c.torches)),
-                                                   MakeLabel (L"   Keys "), MakeValue (std::format (L"{}", c.keys)),
-                                                   MakeLabel (L"   Tools "), MakeValue (std::format (L"{}", c.tools)) }));
-
-    for (const auto & [name, count] : c.inventory)
-    {
-        items += std::format (L"{}{} {}", items.empty() ? L"" : L", ", count, name);
-    }
-
-    outFile.paragraphs.push_back (MakeParagraph ({ MakeLabel (L"Inventory "), MakeValue (items.empty() ? L"none" : items) }));
+    UltimaPreview::AddCharacters (sectors, outFile.paragraphs);
 
 Error:
     return hr;

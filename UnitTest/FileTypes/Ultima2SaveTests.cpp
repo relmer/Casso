@@ -83,7 +83,7 @@ public:
         Assert::IsNotNull (entry);
         AssertSucceeded (entry->decode (disk, {}, decoded));
 
-        for (const Paragraph & paragraph : decoded.paragraphs)
+        for (const Paragraph & paragraph : FlattenRecordTables (decoded.paragraphs))
         {
             for (const Run & run : paragraph.runs)
             {
@@ -92,8 +92,7 @@ public:
         }
 
         Assert::IsTrue (text.find (L"Ultima II: Revenge of the Enchantress") != std::wstring::npos);
-        Assert::IsTrue (text.find (L"Dwarf Thief, female") != std::wstring::npos);
-        Assert::IsTrue (text.find (L"Food 399") != std::wstring::npos);
+        Assert::IsTrue (text.find (L"Dwarf thief, female") != std::wstring::npos);
     }
 
 

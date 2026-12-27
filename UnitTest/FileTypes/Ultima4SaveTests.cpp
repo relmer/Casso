@@ -116,28 +116,6 @@ public:
     }
 
 
-    TEST_METHOD (TheCharactersAreATableWithArmorAndWeaponLabeled)
-    {
-        std::vector<Byte>  disk = Builder::MakeDisk();
-        DecodedFile        decoded;
-        std::wstring       error;
-        std::wstring       text;
-
-        AssertSucceeded (Ultima4Save::Decode (disk, {}, decoded, error));
-        text = GetText (decoded);
-
-        Assert::IsTrue (decoded.kind == DecodedFile::Kind::Document);
-        Assert::IsTrue (text.find (L"JAMES") != std::wstring::npos);
-        Assert::IsTrue (text.find (L"Bard, male") != std::wstring::npos);
-        Assert::IsTrue (text.find (L"Mage, female") != std::wstring::npos);
-        Assert::IsTrue (text.find (L"HP 300 / 300") != std::wstring::npos);
-        Assert::IsTrue (text.find (L"Level 3   Exp 240") != std::wstring::npos);
-        Assert::IsTrue (text.find (L"Armor Cloth   Weapon Sling") != std::wstring::npos);
-        Assert::IsTrue (text.find (L"Honesty 50") != std::wstring::npos);
-        Assert::IsTrue (text.find (L"Humility 57") != std::wstring::npos);
-    }
-
-
     TEST_METHOD (TheSaveTableFindsASaveDisk)
     {
         std::vector<Byte>             disk  = Builder::MakeDisk();

@@ -170,6 +170,7 @@ public:
         AssertUltima (Ultima1DiskBuilder::MakeDisk (Ultima1DiskBuilder::MakeVars()),  Game::Ultima1,    1);
         AssertUltima (Ultima2DiskBuilder::MakeDisk(),                                 Game::Ultima2,    1);
         AssertUltima (Ultima3DiskBuilder::MakeDisk(),                                 Game::Ultima3,    3);
+        AssertUltima (Ultima3DiskBuilder::MakeDiskWithNoParty(),                      Game::Ultima3,    3);
         AssertUltima (Ultima4DiskBuilder::MakeDisk(),                                 Game::Ultima4,    2);
         AssertUltima (Ultima5DiskBuilder::MakeDisk(),                                 Game::Ultima5,    2);
     }

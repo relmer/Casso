@@ -230,6 +230,10 @@ Implements `IRosterWriteTarget` for a disk image.
 - `IsSameFile(bytes)`: the disk's sectors now equal the buffer read when the dialog opened.
 - `Write(bytes)`: saves the backup copy before the first write, then calls `DiskOperations::WriteSectors`. On failure, the image is as it was, and the message has the reason.
 
+## UltimaPreview (EmuCore)
+
+`AddCharacters(sectors, ioParagraphs)`: opens an `UltimaSavedGame`, reads each field of `UltimaGameTables`, and adds a `RecordTable` for the members, one for the other characters, and one for the party's stores. Every decoder calls it after the position line and the map.
+
 ## DecodedFile additions
 
 - `ultimaGame`: which game the preview is, or none.
