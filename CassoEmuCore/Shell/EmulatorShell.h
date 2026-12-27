@@ -2,7 +2,7 @@
 
 #include "Pch.h"
 
-#include "Seams/Win32AltEscapeHook.h"
+#include "Seams/Win32Apple3KeyHook.h"
 #include "Seams/Win32Clipboard.h"
 #include "Seams/Win32HostDialogs.h"
 #include "Seams/CassoHostDialogs.h"
@@ -765,7 +765,7 @@ private:
 
     // Turns the Alt+Escape hook on while the main window has the focus and
     // the machine is an Apple ///, and off otherwise.
-    void                        UpdateAltEscapeHook       ();
+    void                        UpdateApple3KeyHook       ();
 
 
 public:
@@ -1103,7 +1103,7 @@ private:
 
     // Open Apple+Escape for the Apple ///. Windows switches windows for
     // Alt+Escape otherwise.
-    Win32AltEscapeHook            m_altEscapeHook;
+    Win32Apple3KeyHook            m_apple3KeyHook;
 
 
 protected:

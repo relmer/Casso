@@ -79,3 +79,25 @@ bool AppleKeyMapping::IsArrowVk (WPARAM vk)
 
     return (isArrow);
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppleKeyMapping::GetAppleKeys
+//
+////////////////////////////////////////////////////////////////////////////////
+
+AppleKeyMapping::AppleKeys AppleKeyMapping::GetAppleKeys (const AppleKeyState & host, bool isAtLeft)
+{
+    AppleKeys  keys;
+
+
+
+    keys.isOpen   = isAtLeft ? host.isLeftWindows : host.isLeftAlt;
+    keys.isClosed = isAtLeft ? host.isLeftAlt     : host.isRightAlt;
+
+    return keys;
+}

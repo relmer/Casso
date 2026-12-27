@@ -53,6 +53,8 @@ static const std::set<std::string>  s_kKnownTopLevel = {
     "$cassoGlobalPrefsVersion",
     "activeTheme",
     "crtMonitor",
+    "showApple3Case",
+    "apple3KeysAtLeft",
     "autoHideDrives",
     "showStatusBar",
     "showSwitchBar",
@@ -1241,6 +1243,8 @@ JsonValue GlobalUserPrefs::ToJson() const
 
     root.emplace_back ("activeTheme",          JsonValue (activeTheme));
     root.emplace_back ("crtMonitor",            JsonValue (crtMonitor));
+    root.emplace_back ("showApple3Case",        JsonValue (showApple3Case));
+    root.emplace_back ("apple3KeysAtLeft",      JsonValue (apple3KeysAtLeft));
     root.emplace_back ("autoHideDrives",        JsonValue (autoHideDrives));
     root.emplace_back ("showStatusBar",         JsonValue (showStatusBar));
     root.emplace_back ("showSwitchBar",         JsonValue (showSwitchBar));
@@ -1507,6 +1511,8 @@ HRESULT GlobalUserPrefs::FromJson (const JsonValue & v)
     version              = GetIntOpt    (v, s_kpszVersionKey,        s_kCurrentVersion);
     activeTheme          = GetStringOpt (v, "activeTheme",            activeTheme);
     crtMonitor            = TryGetBoolOpt   (v, "crtMonitor",              crtMonitor);
+    showApple3Case        = TryGetBoolOpt   (v, "showApple3Case",          showApple3Case);
+    apple3KeysAtLeft      = TryGetBoolOpt   (v, "apple3KeysAtLeft",        apple3KeysAtLeft);
     autoHideDrives        = TryGetBoolOpt   (v, "autoHideDrives",          autoHideDrives);
     showStatusBar         = TryGetBoolOpt   (v, "showStatusBar",           showStatusBar);
     showSwitchBar         = TryGetBoolOpt   (v, "showSwitchBar",           showSwitchBar);

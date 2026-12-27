@@ -50,6 +50,8 @@ public:
         Assert::AreEqual (1, prefs.version);
         Assert::AreEqual (string ("Skeuomorphic"), prefs.activeTheme);
         Assert::AreEqual (true,  prefs.activeTheme.size() > 0);
+        Assert::IsTrue   (prefs.showApple3Case);
+        Assert::IsFalse  (prefs.apple3KeysAtLeft, L"left Alt and right Alt are the Apple keys by default");
         Assert::AreEqual (true, prefs.crtMonitor);            // desk scene default ON; checkbox is the opt-out
         Assert::AreEqual ((size_t) 0, prefs.crtOverrides.size());
         Assert::AreEqual (size_t (0), prefs.window.placements.size());
@@ -78,6 +80,8 @@ public:
 
         orig.activeTheme            = "Retro Terminal";
         orig.crtMonitor              = false;
+        orig.showApple3Case          = false;
+        orig.apple3KeysAtLeft        = true;
         orig.lastSelectedMachine    = "Apple2e";
         orig.lastDiskCreateFolder   = "C:\\Users\\me\\Disks";
         orig.arrowsToJoystick       = true;
@@ -112,6 +116,8 @@ public:
 
         Assert::AreEqual (orig.activeTheme,         loaded.activeTheme);
         Assert::AreEqual (orig.crtMonitor,           loaded.crtMonitor);
+        Assert::AreEqual (orig.showApple3Case,       loaded.showApple3Case);
+        Assert::AreEqual (orig.apple3KeysAtLeft,     loaded.apple3KeysAtLeft);
         Assert::AreEqual (orig.lastSelectedMachine, loaded.lastSelectedMachine);
         Assert::AreEqual (orig.lastDiskCreateFolder, loaded.lastDiskCreateFolder);
         Assert::AreEqual (orig.arrowsToJoystick, loaded.arrowsToJoystick);

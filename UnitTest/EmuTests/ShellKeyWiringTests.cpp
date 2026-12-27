@@ -1,7 +1,15 @@
 #include "Pch.h"
+#include "EmuTests/FixtureRomSource.h"
+#include "EmuTests/TestMachine.h"
+#include "HResultAssert.h"
+#include "Machines/Apple3/Apple3System.h"
 #include "Shell/Components/ShellChrome.h"
+#include "Shell/Components/ShellInput.h"
 #include "Shell/Components/ShellNetworkCard.h"
+#include "Shell/Components/ShellSettings.h"
 #include "Shell/EmulatorShell.h"
+#include "Shell/HeadlessMachineFactory.h"
+#include "Shell/MachineBuilder.h"
 #include "Shell/ShellDebugger.h"
 #include "Machines/Apple2/Common/AppleKeyboard.h"
 #include "Ui/Chrome/EmulatorCommands.h"
@@ -221,6 +229,59 @@ public:
         Assert::AreEqual (1, viewport.chars, L"and its f isn't typed");
 
         DxuiInputState::SetKeyReader (nullptr);
+    }
+
+
+    //  With both Apple keys to the left of the Space bar, the left Windows key
+    //  is Open Apple while it is down. In the default layout it does nothing.
+    TEST_METHOD (TheLeftWindowsKeyIsOpenAppleInTheAppleThreeLayout)
+    {
+        std::unique_ptr<TestShell>  shell    = std::make_unique<TestShell>();
+        MachineBuildServices        services;
+        MachineBuilder              builder  { shell->GetMachine(), services };
+        FixtureRomSource            source;
+        std::string                 error;
+        DxuiKeyEvent                down;
+        DxuiKeyEvent                up;
+        HRESULT                     hr       = HeadlessMachineFactory::Build (shell->GetMachine(), builder, source, "Apple3", TestMachine::Slots::Empty, TestMachine::kSeed, error);
+
+
+
+        AssertSucceeded (hr, L"the shell's machine builds");
+        DxuiInputState::SetKeyReader ([] (int) { return (SHORT) 0; });
+
+        down.kind = DxuiKeyEventKind::Down;
+        down.vk   = VK_LWIN;
+        up.kind   = DxuiKeyEventKind::Up;
+        up.vk     = VK_LWIN;
+
+        (void) shell->GetInput().HandleViewportKey (down);
+        Assert::IsFalse (IsOpenAppleDown (*shell), L"not in the default layout");
+        (void) shell->GetInput().HandleViewportKey (up);
+
+        shell->GetSettings().GetPrefs().apple3KeysAtLeft = true;
+
+        (void) shell->GetInput().HandleViewportKey (down);
+        Assert::IsTrue  (IsOpenAppleDown (*shell));
+        (void) shell->GetInput().HandleViewportKey (up);
+        Assert::IsFalse (IsOpenAppleDown (*shell), L"up again");
+
+        (void) shell->GetInput().HandleViewportKey (down);
+        shell->GetInput().ReleaseGuestKeys();
+        Assert::IsFalse (IsOpenAppleDown (*shell), L"released when the window loses the focus");
+
+        DxuiInputState::SetKeyReader (nullptr);
+    }
+
+
+    //  The keyboard port's bit for a modifier reads 0 while the key is down.
+    static bool IsOpenAppleDown (EmulatorShell & shell)
+    {
+        constexpr Byte  kOpenApple = 0x10;
+
+
+
+        return (shell.GetMachine().GetApple3()->GetKeyboard().GetKbPort() & kOpenApple) == 0;
     }
 
 

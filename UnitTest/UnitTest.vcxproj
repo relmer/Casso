@@ -1405,7 +1405,7 @@
     <ClCompile Include="EmuTests\MachineHostObserverTests.cpp" />
     <ClCompile Include="EmuTests\MachineHostTeardownTests.cpp" />
     <ClCompile Include="EmuTests\AppleKeyMappingTests.cpp" />
-    <ClCompile Include="EmuTests\AltEscapeFilterTests.cpp" />
+    <ClCompile Include="EmuTests\Apple3KeyFilterTests.cpp" />
     <ClCompile Include="EmuTests\ShellKeyRoutingTests.cpp" />
     <ClCompile Include="EmuTests\ShellKeyWiringTests.cpp" />
     <ClCompile Include="EmuTests\DriveRowLayoutTests.cpp" />

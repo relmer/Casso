@@ -48,6 +48,14 @@ struct GlobalUserPrefs
     // skeuoMonitorFrame / deskScene keys, both ignored when loading.)
     bool         crtMonitor          = true;
 
+    // Whether the Apple /// itself is on the desk with its monitor and drives.
+    bool         showApple3Case      = true;
+
+    // Whether the Apple ///'s Apple keys are the left Windows key and left Alt,
+    // both at the left of the Space bar as on its keyboard, instead of left
+    // and right Alt.
+    bool         apple3KeysAtLeft    = false;
+
     // Whether the drives collapse off the bottom of the window until the
     // pointer comes near the bottom edge, the way they do in fullscreen. While
     // collapsed they reserve no space, and the picture takes the room. Every

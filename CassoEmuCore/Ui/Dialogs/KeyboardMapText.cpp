@@ -47,11 +47,11 @@ std::vector<DialogTextRun> KeyboardMapText::BuildBody (const Machine & machine)
 
     if (machine.hasApple3Keys)
     {
-        row.text      = L"Left Alt";
+        row.text      = machine.hasAppleKeysAtLeft ? L"Left Windows" : L"Left Alt";
         row.rightText = AppleKeyText::GetOpen();
         body.push_back (row);
 
-        row.text      = L"Right Alt";
+        row.text      = machine.hasAppleKeysAtLeft ? L"Left Alt" : L"Right Alt";
         row.rightText = AppleKeyText::GetClosed();
         body.push_back (row);
 

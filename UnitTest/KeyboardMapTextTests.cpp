@@ -220,6 +220,26 @@ public:
             L"dropping the joystick rows must not disturb the key rows");
     }
 
+    TEST_METHOD (AppleThree_AppleKeysAtTheLeft_AreLeftWindowsAndLeftAlt)
+    {
+        KeyboardMapText::Machine    machine = MakeAppleThree();
+        std::vector<DialogTextRun>  body;
+        std::vector<DialogTextRun>  atLeft;
+
+
+
+        body                       = KeyboardMapText::BuildBody (machine);
+        machine.hasAppleKeysAtLeft = true;
+        atLeft                     = KeyboardMapText::BuildBody (machine);
+
+        Assert::AreEqual (AppleKeyText::GetOpen(),   FindRightText (body,   L"Left Alt"));
+        Assert::AreEqual (AppleKeyText::GetClosed(), FindRightText (body,   L"Right Alt"));
+        Assert::AreEqual (AppleKeyText::GetOpen(),   FindRightText (atLeft, L"Left Windows"));
+        Assert::AreEqual (AppleKeyText::GetClosed(), FindRightText (atLeft, L"Left Alt"));
+        Assert::IsFalse  (Mentions (atLeft, L"Right Alt"));
+        Assert::AreEqual (body.size(), atLeft.size(), L"the dialog changes the rows' text in place");
+    }
+
     //  A row whose halves say the same thing teaches nothing: Delete meant
     //  Delete, and each cursor key meant itself. Pinned as a rule rather than
     //  as the absence of one row, so the next one to be written fails here.

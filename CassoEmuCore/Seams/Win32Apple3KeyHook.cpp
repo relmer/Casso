@@ -1,7 +1,7 @@
 #include "Pch.h"
 
 #include "Core/ThreadName.h"
-#include "Seams/Win32AltEscapeHook.h"
+#include "Seams/Win32Apple3KeyHook.h"
 
 
 
@@ -13,7 +13,7 @@ static constexpr LPARAM  s_kAltContextBit    = 0x20000000;
 static constexpr LPARAM  s_kPreviousDownBit  = 0x40000000;
 static constexpr LPARAM  s_kReleasedBit      = 0x80000000;
 
-thread_local Win32AltEscapeHook  * Win32AltEscapeHook::s_current = nullptr;
+thread_local Win32Apple3KeyHook  * Win32Apple3KeyHook::s_current = nullptr;
 
 
 
@@ -21,11 +21,11 @@ thread_local Win32AltEscapeHook  * Win32AltEscapeHook::s_current = nullptr;
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Win32AltEscapeHook::~Win32AltEscapeHook
+//  Win32Apple3KeyHook::~Win32Apple3KeyHook
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Win32AltEscapeHook::~Win32AltEscapeHook()
+Win32Apple3KeyHook::~Win32Apple3KeyHook()
 {
     Stop();
 }
@@ -36,14 +36,14 @@ Win32AltEscapeHook::~Win32AltEscapeHook()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Win32AltEscapeHook::Start
+//  Win32Apple3KeyHook::Start
 //
 //  Returns once the thread has a message queue, so a Stop right after it has
 //  somewhere to post the quit.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Win32AltEscapeHook::Start (HWND window)
+void Win32Apple3KeyHook::Start (HWND window, bool isLeftWindowsTaken)
 {
     HRESULT  hr    = S_OK;
     HANDLE   ready = nullptr;
@@ -56,7 +56,7 @@ void Win32AltEscapeHook::Start (HWND window)
     CWRA (ready);
 
     m_window = window;
-    m_filter = AltEscapeFilter {};
+    m_filter = Apple3KeyFilter (isLeftWindowsTaken);
     m_thread = std::thread ([this, ready] { Run (ready); });
 
     WaitForSingleObject (ready, INFINITE);
@@ -74,11 +74,11 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Win32AltEscapeHook::Stop
+//  Win32Apple3KeyHook::Stop
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Win32AltEscapeHook::Stop()
+void Win32Apple3KeyHook::Stop()
 {
     if (m_thread.joinable())
     {
@@ -93,13 +93,13 @@ void Win32AltEscapeHook::Stop()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Win32AltEscapeHook::Run
+//  Win32Apple3KeyHook::Run
 //
 //  The hook's thread. Windows calls the hook from inside GetMessage.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Win32AltEscapeHook::Run (HANDLE ready)
+void Win32Apple3KeyHook::Run (HANDLE ready)
 {
     HRESULT  hr       = S_OK;
     HHOOK    hook     = nullptr;
@@ -108,7 +108,7 @@ void Win32AltEscapeHook::Run (HANDLE ready)
 
 
 
-    ThreadName::Set (L"Casso Alt+Escape");
+    ThreadName::Set (L"Casso Apple /// keys");
 
     // The first peek makes the thread's message queue.
     hasQueue = PeekMessageW (&msg, nullptr, WM_USER, WM_USER, PM_NOREMOVE);
@@ -117,7 +117,7 @@ void Win32AltEscapeHook::Run (HANDLE ready)
 
     s_current = this;
 
-    hook = SetWindowsHookExW (WH_KEYBOARD_LL, &Win32AltEscapeHook::KeyboardProc, GetModuleHandleW (nullptr), 0);
+    hook = SetWindowsHookExW (WH_KEYBOARD_LL, &Win32Apple3KeyHook::KeyboardProc, GetModuleHandleW (nullptr), 0);
     CWRA (hook);
 
     while (GetMessageW (&msg, nullptr, 0, 0) > 0)
@@ -140,11 +140,11 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Win32AltEscapeHook::KeyboardProc
+//  Win32Apple3KeyHook::KeyboardProc
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-LRESULT CALLBACK Win32AltEscapeHook::KeyboardProc (int code, WPARAM wp, LPARAM lp)
+LRESULT CALLBACK Win32Apple3KeyHook::KeyboardProc (int code, WPARAM wp, LPARAM lp)
 {
     if (code == HC_ACTION && s_current != nullptr && s_current->OnEvent (*reinterpret_cast<const KBDLLHOOKSTRUCT *> (lp)))
     {
@@ -160,7 +160,7 @@ LRESULT CALLBACK Win32AltEscapeHook::KeyboardProc (int code, WPARAM wp, LPARAM l
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Win32AltEscapeHook::OnEvent
+//  Win32Apple3KeyHook::OnEvent
 //
 //  True when the key was posted to the window, which ends Windows' handling
 //  of it.
@@ -169,13 +169,13 @@ LRESULT CALLBACK Win32AltEscapeHook::KeyboardProc (int code, WPARAM wp, LPARAM l
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool Win32AltEscapeHook::OnEvent (const KBDLLHOOKSTRUCT & key)
+bool Win32Apple3KeyHook::OnEvent (const KBDLLHOOKSTRUCT & key)
 {
     bool                     isUp    = (key.flags & LLKHF_UP) != 0;
     bool                     isAlt   = (key.flags & LLKHF_ALTDOWN) != 0;
     bool                     isCtrl  = (GetAsyncKeyState (VK_CONTROL) & 0x8000) != 0;
     bool                     isFront = GetForegroundWindow() == m_window;
-    AltEscapeFilter::Action  action  = m_filter.OnKey (key.vkCode, !isUp, isAlt && isFront, isCtrl);
+    Apple3KeyFilter::Action  action  = m_filter.OnKey (key.vkCode, !isUp, isAlt, isCtrl, isFront);
     LPARAM                   lParam  = 1 | ((LPARAM) key.scanCode << s_kScanCodeShift) | (isAlt ? s_kAltContextBit : 0);
     UINT                     message = 0;
 
@@ -183,21 +183,21 @@ bool Win32AltEscapeHook::OnEvent (const KBDLLHOOKSTRUCT & key)
 
     switch (action)
     {
-    case AltEscapeFilter::Action::Press:
-        message = WM_SYSKEYDOWN;
+    case Apple3KeyFilter::Action::Press:
+        message = isAlt ? WM_SYSKEYDOWN : WM_KEYDOWN;
         break;
 
-    case AltEscapeFilter::Action::Repeat:
+    case Apple3KeyFilter::Action::Repeat:
         message = isAlt ? WM_SYSKEYDOWN : WM_KEYDOWN;
         lParam |= s_kPreviousDownBit;
         break;
 
-    case AltEscapeFilter::Action::Release:
+    case Apple3KeyFilter::Action::Release:
         message = isAlt ? WM_SYSKEYUP : WM_KEYUP;
         lParam |= s_kPreviousDownBit | s_kReleasedBit;
         break;
 
-    case AltEscapeFilter::Action::Pass:
+    case Apple3KeyFilter::Action::Pass:
         return false;
     }
 

@@ -74,6 +74,7 @@ void ShellInput::ReleaseGuestKeys()
     m_appleModifierContribution = GamePortContribution();
     m_gamePortMixer.ReleaseSource (GamePortSource::AppleModifierKeys);
     m_gamePortMixer.ReleaseSource (GamePortSource::FireKeys);
+    m_isLeftWindowsDown = false;
 
     // A machine switch holds the lock exclusively while it replaces the
     // devices; the new machine starts with every key up anyway.
@@ -97,6 +98,14 @@ void ShellInput::ReleaseGuestKeys()
     {
         m_machine.GetRefs().keyboard->SetKeyDown (false);
         m_machine.GetRefs().keyboard->EndKeyRepeat();
+    }
+
+    if (m_machine.GetApple3() != nullptr)
+    {
+        m_machine.GetApple3()->GetKeyboard().SetShift   (false);
+        m_machine.GetApple3()->GetKeyboard().SetControl (false);
+        m_machine.GetApple3()->GetKeyboard().SetApple1  (false);
+        m_machine.GetApple3()->GetKeyboard().SetApple2  (false);
     }
 }
 
@@ -223,20 +232,45 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetHostAppleKeys
+//
+////////////////////////////////////////////////////////////////////////////////
+
+AppleKeyMapping::AppleKeys ShellInput::GetHostAppleKeys() const
+{
+    AppleKeyMapping::AppleKeyState  host;
+    bool                            isAtLeft = m_machine.GetApple3() != nullptr && m_host.GetPrefs().apple3KeysAtLeft;
+
+
+
+    host.isLeftWindows = m_isLeftWindowsDown;
+    host.isLeftAlt     = DxuiInputState::IsKeyDown (VK_LMENU);
+    host.isRightAlt    = DxuiInputState::IsKeyDown (VK_RMENU);
+
+    return AppleKeyMapping::GetAppleKeys (host, isAtLeft);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ApplyApple3ModifierKeys
 //
 //  Copies the host's modifier state to the Apple ///'s KB port: Shift to
-//  Shift, Ctrl to Control, left Alt to Apple 1, right Alt to Apple 2 and
-//  Caps Lock to Alpha Lock. A no-op on any other machine, and behind live,
-//  where the KB port has the keys of that moment.
+//  Shift, Ctrl to Control, Open Apple to Apple 1, Closed Apple to Apple 2,
+//  and Caps Lock to Alpha Lock. A no-op on any other machine, and behind
+//  live, where the KB port has the keys of that moment.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ShellInput::ApplyApple3ModifierKeys()
 {
-    Apple3System          * apple3       = m_machine.GetApple3();
-    bool                    hostCapsLock = (DxuiInputState::GetKeyState (VK_CAPITAL) & 1) != 0;
-    HostInputGate::Entry    gate;
+    Apple3System               * apple3       = m_machine.GetApple3();
+    bool                         hostCapsLock = (DxuiInputState::GetKeyState (VK_CAPITAL) & 1) != 0;
+    AppleKeyMapping::AppleKeys   appleKeys    = GetHostAppleKeys();
+    HostInputGate::Entry         gate;
 
 
 
@@ -247,8 +281,8 @@ void ShellInput::ApplyApple3ModifierKeys()
 
     apple3->GetKeyboard().SetShift     (DxuiInputState::IsKeyDown (VK_SHIFT));
     apple3->GetKeyboard().SetControl   (DxuiInputState::IsKeyDown (VK_CONTROL));
-    apple3->GetKeyboard().SetApple1    (DxuiInputState::IsKeyDown (VK_LMENU));
-    apple3->GetKeyboard().SetApple2    (DxuiInputState::IsKeyDown (VK_RMENU));
+    apple3->GetKeyboard().SetApple1    (appleKeys.isOpen);
+    apple3->GetKeyboard().SetApple2    (appleKeys.isClosed);
     apple3->GetKeyboard().SetAlphaLock (hostCapsLock);
 }
 
@@ -527,6 +561,11 @@ void ShellInput::RouteKeyToGamePort (const DxuiKeyEvent & ev)
     bool    driveJoystick = IsDrivingJoystickFromKeys();
 
 
+
+    if (vk == VK_LWIN)
+    {
+        m_isLeftWindowsDown = ev.kind == DxuiKeyEventKind::Down;
+    }
 
     if (m_machine.GetRefs().keyboard == nullptr)
     {

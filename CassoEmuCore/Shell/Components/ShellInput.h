@@ -8,6 +8,7 @@
 #include "Shell/Components/ShellControllers.h"
 #include "Shell/Components/ShellMouseInput.h"
 #include "Shell/HeldHostInputs.h"
+#include "Shell/Input/AppleKeyMapping.h"
 #include "Shell/Input/CapsLockTracker.h"
 #include "Shell/MachineGamePortSink.h"
 #include "Ui/UiCommandTypes.h"
@@ -63,6 +64,10 @@ public:
     void  ReleaseInputsLetGoBehindLive ();
     void  ApplyAppleModifierKeys       (WPARAM vk, bool keyDown);
     void  ApplyApple3ModifierKeys      ();
+
+    // The Apple keys down on the host's keyboard, by the running machine's
+    // layout.
+    AppleKeyMapping::AppleKeys  GetHostAppleKeys () const;
 
     // Paste the clipboard's text into the guest keyboard with Caps Lock
     // applied, and say so when that changed the text. Ctrl+V and Edit > Paste.
@@ -216,6 +221,11 @@ private:
     // What the //e's modifier keys do: left Alt as Open-Apple (PB0), right
     // Alt as Solid-Apple (PB1), Shift as PB2.
     GamePortContribution  m_appleModifierContribution;
+
+    // Whether the left Windows key is down as an Apple ///'s Open Apple. It is
+    // tracked from its messages, since the keyboard hook that posts them stops
+    // Windows from updating the key's state.
+    bool                  m_isLeftWindowsDown = false;
 
     // The keys and mouse button the machine has down, and those let go of
     // while the host input gate kept the release from it.

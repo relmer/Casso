@@ -43,4 +43,23 @@ public:
     //  The four cursor keys, which double as the joystick when the user has
     //  asked for that.
     static bool  IsArrowVk (WPARAM vk);
+
+    //  The host keys that can be Apple keys, and which Apple keys are down.
+    struct AppleKeyState
+    {
+        bool  isLeftWindows = false;
+        bool  isLeftAlt     = false;
+        bool  isRightAlt    = false;
+    };
+
+    struct AppleKeys
+    {
+        bool  isOpen   = false;
+        bool  isClosed = false;
+    };
+
+    //  Left Alt is Open Apple and right Alt is Closed Apple. With both keys at
+    //  the left of the Space bar, as on an Apple ///, the left Windows key is
+    //  Open Apple, left Alt is Closed Apple, and right Alt is neither.
+    static AppleKeys  GetAppleKeys (const AppleKeyState & host, bool isAtLeft);
 };

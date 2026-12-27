@@ -1699,7 +1699,7 @@ void EmulatorShell::RefreshMachineChromeFacts()
     isTaken = MachineChromeFacts::TryCapture (m_machine, m_disks->GetExternalDriveConnectedFlag(), m_chromeFacts);
     (void) isTaken;
 
-    UpdateAltEscapeHook();
+    UpdateApple3KeyHook();
 }
 
 
@@ -1708,11 +1708,11 @@ void EmulatorShell::RefreshMachineChromeFacts()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  EmulatorShell::UpdateAltEscapeHook
+//  EmulatorShell::UpdateApple3KeyHook
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void EmulatorShell::UpdateAltEscapeHook()
+void EmulatorShell::UpdateApple3KeyHook()
 {
     bool  isApple3 = m_chromeFacts.apple3Drives > 0;
 
@@ -1720,11 +1720,11 @@ void EmulatorShell::UpdateAltEscapeHook()
 
     if (isApple3 && m_hwnd != nullptr && GetFocus() == m_hwnd)
     {
-        m_altEscapeHook.Start (m_hwnd);
+        m_apple3KeyHook.Start (m_hwnd, m_settings->GetPrefs().apple3KeysAtLeft);
     }
     else
     {
-        m_altEscapeHook.Stop();
+        m_apple3KeyHook.Stop();
     }
 }
 

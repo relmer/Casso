@@ -749,6 +749,7 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
                                                          : std::wstring (L"Show mo&nitor frame");
             }
 
+
             case IDM_VIEW_SWITCH_BAR:
             {
                 return m_settings->GetPrefs().showSwitchBar ? std::wstring (L"Hide //c s&witch bar")
@@ -1432,7 +1433,7 @@ void EmulatorShell::OnDestroy()
 
     m_canDrawFrames = false;
 
-    m_altEscapeHook.Stop();
+    m_apple3KeyHook.Stop();
 
     // P6 -- revoke the IDropTarget before the HWND is destroyed.
     // RevokeDragDrop requires a valid window handle.
@@ -1532,7 +1533,7 @@ DxuiMessageResult EmulatorShell::OnActivateApp (bool active)
 
 DxuiMessageResult EmulatorShell::OnSetFocus()
 {
-    UpdateAltEscapeHook();
+    UpdateApple3KeyHook();
 
     return DxuiMessageResult::NotHandled;
 }
@@ -1557,7 +1558,7 @@ DxuiMessageResult EmulatorShell::OnKillFocus()
     // across a focus change (Enter while a window pops up, Alt-Tab mid-key)
     // can never leave the emulated key repeating forever.
     m_input->ReleaseGuestKeys();
-    m_altEscapeHook.Stop();
+    m_apple3KeyHook.Stop();
     return DxuiMessageResult::NotHandled;
 }
 

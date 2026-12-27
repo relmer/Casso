@@ -37,6 +37,10 @@ public:
         // numeric keypad.
         bool  hasApple3Keys = false;
 
+        // Whether the Apple ///'s Apple keys are left Windows and left Alt,
+        // both at the left of the Space bar, instead of left and right Alt.
+        bool  hasAppleKeysAtLeft = false;
+
         // A game port or //e soft-switch bank to drive, without which the
         // joystick mapping has nothing to move.
         bool  hasGamePort = false;

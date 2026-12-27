@@ -28,6 +28,7 @@
 #include "Shell/Components/ShellUpdater.h"
 #include "../resource.h"
 #include "../Shell/DiskMru.h"
+#include "../Ui/Dialogs/DialogCheckboxExtra.h"
 #include "../Ui/Dialogs/KeyboardMapText.h"
 #include "Machines/Apple2/Common/AppleKeyboard.h"
 #include "Devices/Printer/PaperRenderer.h"
@@ -1674,7 +1675,28 @@ bool WindowCommandManager::OnHelpCommand (int id)
                                     m_shell.m_machine.GetRefs().gamePort != nullptr ||
                                     m_shell.m_machine.GetApple3() != nullptr;
 
-            machine.hasResetKeyAlone = m_shell.m_machine.DoesResetKeyWorkAlone();
+            machine.hasResetKeyAlone   = m_shell.m_machine.DoesResetKeyWorkAlone();
+            machine.hasAppleKeysAtLeft = m_shell.m_settings->GetPrefs().apple3KeysAtLeft;
+
+            if (machine.hasApple3Keys)
+            {
+                def.bodyExtra = std::make_shared<DialogCheckboxExtra> (
+                    L"Put both Apple keys to the left of the Space bar",
+                    machine.hasAppleKeysAtLeft,
+                    [this] (bool isChecked)
+                    {
+                        m_shell.m_settings->GetPrefs().apple3KeysAtLeft = isChecked;
+                        m_shell.m_settings->SaveGlobalPrefs();
+                    },
+                    [this, machine] ()
+                    {
+                        KeyboardMapText::Machine  changed = machine;
+
+                        changed.hasAppleKeysAtLeft = m_shell.m_settings->GetPrefs().apple3KeysAtLeft;
+
+                        return KeyboardMapText::BuildBody (changed);
+                    });
+            }
 
             def.title = L"Keyboard map";
             def.icon  = DialogIcon::Info;

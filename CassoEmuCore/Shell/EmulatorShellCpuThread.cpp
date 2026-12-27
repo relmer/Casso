@@ -743,19 +743,20 @@ void EmulatorShell::SetSerialCardSwitches (const std::string & sw1, const std::s
 
 bool EmulatorShell::RequestReset()
 {
-    DWORD        processId   = 0;
-    bool         foreground  = false;
-    bool         openApple   = false;
-    bool         closedApple = false;
-    bool         escape      = false;
-    std::string  payload;
+    DWORD                       processId   = 0;
+    bool                        foreground  = false;
+    bool                        openApple   = false;
+    bool                        closedApple = false;
+    bool                        escape      = false;
+    AppleKeyMapping::AppleKeys  appleKeys   = m_input->GetHostAppleKeys();
+    std::string                 payload;
 
 
 
     GetWindowThreadProcessId (GetForegroundWindow(), &processId);
     foreground  = processId == GetCurrentProcessId();
-    openApple   = foreground && DxuiInputState::IsKeyDown (VK_LMENU);
-    closedApple = foreground && DxuiInputState::IsKeyDown (VK_RMENU);
+    openApple   = foreground && appleKeys.isOpen;
+    closedApple = foreground && appleKeys.isClosed;
     escape      = foreground && DxuiInputState::IsKeyDown (VK_ESCAPE);
 
     if (openApple)
