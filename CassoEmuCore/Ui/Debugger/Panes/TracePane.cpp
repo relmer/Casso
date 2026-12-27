@@ -31,6 +31,14 @@ void TracePane::Configure()
     m_list->SetRowProvider   (0, [this] (int row, std::vector<DxuiListView::Cell> & out) { ProvideRow (row, out); });
     m_list->EnableStickyTail (true);
 
+    //  The trace can have millions of rows, and only the ones read last have
+    //  text for the list's find.
+    m_list->SetFindRowSource ([this]
+    {
+        return std::vector<std::pair<int, int>> { { (int) m_first, (int) std::min (m_first + m_entries.size(), m_total) },
+                                                  { (int) m_total, (int) (m_total + m_next.size()) } };
+    });
+
     //  Home, End, the arrows and the page keys move through the entries; Home
     //  goes to the oldest.
     m_list->SetKeyboardColumnNav (true);
