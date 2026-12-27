@@ -12,24 +12,19 @@ Entries before versioning was introduced use dates only.
 
 #### Casso Explorer
 
-- Add a character editor for the 1981 Ultima and Ultima I, II, III, IV, and V.
-  Edit attributes, hit points, food, gold, equipment, items, and spells. A backup
-  copy of the disk is saved before the first edit.
-- Add a Party page to the editor for Ultima III, IV, and V. In Ultima IV and V,
-  edit the party's food, gold, and items there. In Ultima IV, edit the virtues,
-  stones, runes, and quest items too.
-- Add a button that moves a stranded Ultima party to a safe place.
-- Add and remove party members in Ultima III, IV, and V.
-- Add a Level up dialog for Ultima III, IV, and V that follows each game's rules.
-- Add each character's items, equipment, and spells to the preview of an Ultima
-  disk.
+- Add a character editor for the 1981 Ultima and Ultima I to V.
 
 ### Fixed
 
 #### Casso Explorer
 
-- Fix attributes wrapping away from their values in a narrow preview of an Ultima
-  disk.
+- Fix the capital S after an apostrophe in the names of disks, as in King'S Quest.
+- Fix the Home and End keys in drop-down lists.
+- Disable editing for a WOZ or 2IMG image that is marked write-protected.
+
+#### CassoCli
+
+- Fix `disk sectorread` and `disk sectorwrite` on 13-sector disks.
 
 ## [1.35.1] - 2026-12-26
 

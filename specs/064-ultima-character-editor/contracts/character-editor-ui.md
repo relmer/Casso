@@ -75,7 +75,7 @@ The lists of the character and of the party work the same way.
 
 #### Names
 
-A name with no lowercase letter on the disk is displayed in mixed case, as "Rob", and an edit of it is written in capitals.
+A name with no lowercase letter on the disk is displayed in mixed case, as "Rob" or "Lokil II", and an edit of it is written in capitals.
 
 Ultima V has six pieces of equipment, below the magic points: drop-downs "Helmet", "Armor", "Left hand", "Right hand", "Ring", and "Amulet", each with "None" first. A drop-down for a hand has the items for one hand and for both.
 

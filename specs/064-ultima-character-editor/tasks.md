@@ -313,7 +313,7 @@ Each task runs check C-2 with the dialog: note the values, edit every field, com
 ## Phase 17: Polish
 
 - [x] T182 Confirm that every game has its complete pages in the editor, with no empty page left, before the merge
-- [ ] T167 Get the owner's approval of every text in `specs/064-ultima-character-editor/contracts/character-editor-ui.md` that is in the dialogs, messages, tooltips, and previews, after the checks have settled the texts about equipment, and apply the changes (FR-012). Owner
+- [X] T167 Get the owner's approval of every text in `specs/064-ultima-character-editor/contracts/character-editor-ui.md` that is in the dialogs, messages, tooltips, and previews, after the checks have settled the texts about equipment, and apply the changes (FR-012). Owner
 - [x] T168 Walk every page of `UltimaCharacterDialog` and `UltimaLevelDialog` in each game with Tab, Shift+Tab, the access keys, the arrow keys, Space, Enter, and Esc, and with no mouse, by `specs/064-ultima-character-editor/quickstart.md` step 11 (FR-011, SC-005). Repeat for each combination of controls that are disabled or not displayed. Agent
 - [x] T169 Run the rest of `specs/064-ultima-character-editor/quickstart.md` for every game, with the time to revive a party of four (SC-001), the time for the dialog to open and to write, and an image that is in a drive of a running Casso, which reloads it. Agent
 - [ ] T170 Look at the dialogs and the previews of every game in Casso Explorer, with `specs/064-ultima-character-editor/quickstart.md` as the guide. Owner
