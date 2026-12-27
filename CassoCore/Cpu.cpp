@@ -170,6 +170,7 @@ void Cpu::TracePushInterrupt (Byte kind)
     e.p        = status.status;
     e.dispatch = kind;
 
+    m_trace.StampBank     (e);
     m_trace.MarkInterrupt (kind);
 }
 

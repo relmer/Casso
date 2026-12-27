@@ -137,6 +137,33 @@ namespace DebuggerTests
 
 
 
+        //  An interrupt's entry has the bank of the instruction the interrupt
+        //  came ahead of.
+        TEST_METHOD (TraceEntry_RecordsTheBankOfAnInterrupt)
+        {
+            TestMachine        machine ("Apple3");
+            Cpu6502          & cpu    = *machine.GetCpu()->GetCpu6502();
+            FakeBankSource     source;
+            CpuTrace::Entry    entry  = {};
+
+
+
+            cpu.GetTrace().SetBankSource (&source);
+            machine.GetCpu()->SetPC            (kPc);
+            machine.GetCpu()->EnableTrace      (kCapacity);
+            machine.GetCpu()->SetInterruptLine (CpuInterruptKind::kNonMaskable, true);
+            machine.GetCpu()->StepOne();
+
+            Assert::IsTrue   (cpu.GetTrace().TryGetEntry (0, entry));
+            Assert::IsTrue   (entry.dispatch != CpuTrace::kIntrNone, L"the interrupt's entry");
+            Assert::AreEqual ((int) DebugAddressSpace::Bank, (int) entry.pcSpace);
+            Assert::AreEqual ((int) FakeBankSource::kBank,   (int) entry.pcBank);
+
+            cpu.GetTrace().SetBankSource (nullptr);
+        }
+
+
+
         TEST_METHOD (TraceEntry_RecordsNoBanksWithoutASource)
         {
             CpuFetchObservers    observers;
