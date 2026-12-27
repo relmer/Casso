@@ -53,8 +53,8 @@ public:
 
     void   SetViewResolver (ViewResolver resolver) { m_view.resolver = std::move (resolver); }
 
-    DataBlockEntry  Add (const std::string & name, const DebugAddress & first, Word last, DataBlockKind kind, int perLine);
-    void   Insert    (const DataBlockEntry & entry);
+    DataBlockEntry  Add    (const std::string & name, const DebugAddress & first, Word last, DataBlockKind kind, int perLine);
+    void            Insert (const DataBlockEntry & entry);
 
     //  An address with no bank removes the blocks of the memory mapped there
     //  now, and one in a bank the blocks of that bank.

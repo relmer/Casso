@@ -50,10 +50,10 @@ public:
     bool             TrySelectSpace (const std::string & word);
 
     //  An address in a given space, read and written without side effects.
-    bool          TryPeek            (const DebugAddress & address, Byte & value) const;
-    bool          TryPoke            (const DebugAddress & address, Byte value);
-    bool          TryPatch           (const DebugAddress & address, Byte value);
-    bool          TryGetRegion       (const DebugAddress & address, MemoryRegion & region) const;
+    bool          TryPeek             (const DebugAddress & address, Byte & value) const;
+    bool          TryPoke             (const DebugAddress & address, Byte value);
+    bool          TryPatch            (const DebugAddress & address, Byte value);
+    bool          TryGetRegion        (const DebugAddress & address, MemoryRegion & region) const;
     DebugAddress  ResolveCurrentView  (Word address) const;
     DebugAddress  ResolveSelectedView (Word address) const;
 
