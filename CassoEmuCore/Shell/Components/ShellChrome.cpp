@@ -806,17 +806,18 @@ Error:
 //
 //  ShellChrome::UpdateDockHover
 //
-//  The magnification grows over s_kDockEaseMs once the dock is fully up and the
+//  The magnification grows over s_kDockEaseMs once the drives are fully up and the
 //  pointer is over it, and shrinks back over the same time once the pointer
 //  is off it, about the pointer's last place so the row settles where it
-//  was.
+//  was. PlaceStripSlide composes the strip on every frame, so only the
+//  desk's dock is composed again here.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool ShellChrome::UpdateDockHover (POINT cursor, bool isOverDock, int64_t nowMs)
+bool ShellChrome::UpdateDockHover (POINT cursor, bool isOverDock, float slideProgress, int64_t nowMs)
 {
     DeskDockHover  next      = m_dockHover;
-    bool           isNear    = isOverDock && m_deskSlideProgress >= 1.0f;
+    bool           isNear    = isOverDock && slideProgress >= 1.0f;
     bool           isChanged = false;
 
 
@@ -835,7 +836,11 @@ bool ShellChrome::UpdateDockHover (POINT cursor, bool isOverDock, int64_t nowMs)
     if (isChanged)
     {
         m_dockHover = next;
-        RecomposeDeskSlide();
+
+        if (m_shell.IsDeskSlideActive())
+        {
+            RecomposeDeskSlide();
+        }
     }
 
     return isChanged;

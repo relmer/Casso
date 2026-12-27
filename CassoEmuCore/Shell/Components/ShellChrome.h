@@ -280,10 +280,12 @@ public:
     RECT    GetDeskSlideCoverPx     () const { return m_deskSlideCoverPx; }
     LONG    GetDeskSlideRevealTopPx () const { return m_deskSlideRevealTopPx; }
 
-    // Eases the dock's magnification in while the pointer is over the risen
-    // dock, and out once it is off it. Returns whether the desk changed.
-    bool    UpdateDockHover      (POINT cursor, bool isOverDock, int64_t nowMs);
-    void    RecomposeDeskSlide   ();
+    // Eases the magnification of the dock or the strip in while the pointer
+    // is over it and `slideProgress` is 1, and out once the pointer is off
+    // it. Returns whether the drives changed.
+    bool                   UpdateDockHover    (POINT cursor, bool isOverDock, float slideProgress, int64_t nowMs);
+    const DeskDockHover  & GetDockHover       () const { return m_dockHover; }
+    void                   RecomposeDeskSlide ();
 
     // Fullscreen presentation (FR-014): every chrome element collapses to
     // nothing -- host caption, menu bar, toolbar, joystick row, drive band,

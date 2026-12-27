@@ -322,6 +322,46 @@ public:
     }
 
 
+    //  A drive on the strip grows under the pointer into the space above the
+    //  strip, and a drive far from the pointer doesn't.
+    TEST_METHOD (TheStripMagnifiesUnderThePointer)
+    {
+        constexpr int         kHeadroomPx = 200;
+        RECT                  viewport    = { 0, 600, 1600, 800 };
+        DeskSceneMetrics      metrics     = MakeApple3();
+        DeskDockHover         hover;
+        DeskSceneComposition  plain;
+        DeskSceneComposition  rest;
+        DeskSceneComposition  grown;
+
+
+
+        metrics.extraCount     = 0;
+        metrics.driveHidden[0] = 0;
+        AddExtra (metrics, DeskDriveModel::Disk3, DeskDriveSpot::RightStack, 2);
+        AddExtra (metrics, DeskDriveModel::Disk3, DeskDriveSpot::RightStack, 3);
+
+        AssertSucceeded (DeskSceneLayout::ComputeStrip (viewport, 96, 2, metrics, plain, DeskSceneLayout::kDriveBandGazeDownRad));
+        AssertSucceeded (DeskSceneLayout::ComputeStrip (viewport, 96, 2, metrics, rest, DeskSceneLayout::kDriveBandGazeDownRad, kHeadroomPx, hover));
+
+        Assert::IsTrue (std::abs (plain.driveRectPx[0].top    - rest.driveRectPx[0].top)    <= 1, L"the space above the strip moves no drive at rest");
+        Assert::IsTrue (std::abs (plain.driveRectPx[0].bottom - rest.driveRectPx[0].bottom) <= 1);
+        Assert::IsTrue (std::abs (plain.driveRectPx[0].left   - rest.driveRectPx[0].left)   <= 1);
+
+        hover.pointerPx = (float) (rest.driveRectPx[0].left + rest.driveRectPx[0].right) * 0.5f;
+        hover.strength  = 1.0f;
+
+        AssertSucceeded (DeskSceneLayout::ComputeStrip (viewport, 96, 2, metrics, grown, DeskSceneLayout::kDriveBandGazeDownRad, kHeadroomPx, hover));
+
+        Assert::IsTrue (grown.driveWorld[0][0] > rest.driveWorld[0][0] * 1.4f, L"the drive under the pointer grows");
+        AssertNear     (rest.extraWorld[1][0], grown.extraWorld[1][0], L"the drive far from the pointer does not");
+        Assert::IsTrue (grown.driveRectPx[0].top < rest.driveRectPx[0].top, L"it grows upward");
+        Assert::IsTrue (grown.driveRectPx[0].top >= grown.viewportPx.top, std::format (L"it is cut off at the top: {} in a view from {}", grown.driveRectPx[0].top, grown.viewportPx.top).c_str());
+        Assert::IsTrue (grown.driveRectPx[0].bottom <= rest.driveRectPx[0].bottom + 1, L"it does not grow over its label");
+        Assert::IsTrue (grown.driveRectPx[0].left <= (LONG) hover.pointerPx && (LONG) hover.pointerPx <= grown.driveRectPx[0].right);
+    }
+
+
     //  With the pair on the drive bar, the other drives have a strip. A machine
     //  with no drives doesn't.
     TEST_METHOD (TheStripTakesExtraDrivesAlone)

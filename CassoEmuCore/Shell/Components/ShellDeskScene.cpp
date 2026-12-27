@@ -5404,6 +5404,7 @@ void ShellDeskScene::TickStrip()
         bool          deskSlide  = m_shell.IsDeskSlideActive();
         RECT          engageRect = deskSlide ? m_shell.m_chrome->GetDeskSlideCoverPx() : m_stripRectPx;
         bool          isHovering = false;
+        float         progress   = 0.0f;
         int64_t       stripNowMs = (int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (
                                        std::chrono::steady_clock::now().time_since_epoch()).count();
 
@@ -5481,13 +5482,13 @@ void ShellDeskScene::TickStrip()
             m_stripSuppressGuestMouse = false;
         }
 
+        progress = m_stripState.SlideProgress (stripNowMs);
+
         // The desk's slide re-solves the scene only when the progress moves,
         // and the frame at progress 0 is presented too, so nothing is left
         // part-way up.
         if (deskSlide)
         {
-            float  progress = m_stripState.SlideProgress (stripNowMs);
-
             if (progress != m_shell.m_chrome->GetDeskSlideProgress())
             {
                 m_shell.m_chrome->ComposeDeskSlide (progress);
@@ -5495,18 +5496,21 @@ void ShellDeskScene::TickStrip()
                 m_shell.m_renderer->GetD3D().MarkRedrawNeeded();
             }
 
-            // The dock magnifies under the pointer once it is up.
-            if (m_shell.m_chrome->UpdateDockHover (cursor, isHovering && PtInRect (&engageRect, cursor), stripNowMs))
-            {
-                m_shell.m_renderer->GetD3D().MarkRedrawNeeded();
-            }
+        }
+
+        // The drives grow under the pointer once they are up. The flat
+        // widgets don't.
+        if (m_shell.DeskSceneActive() &&
+            m_shell.m_chrome->UpdateDockHover (cursor, isHovering && PtInRect (&engageRect, cursor), progress, stripNowMs))
+        {
+            m_shell.m_renderer->GetD3D().MarkRedrawNeeded();
         }
 
         // The band slides up from the bottom edge: only the top
         // `progress * height` sliver is on-screen mid-animation. The flat
         // widgets' band is the windowed drive bar's height; the scene's is
         // the row its drives compose into.
-        else
+        if (!deskSlide)
         {
             PlaceStripSlide (stripNowMs);
         }
@@ -5675,8 +5679,22 @@ void ShellDeskScene::PlaceStripSlide (int64_t nowMs)
                 hrStrip = DeskSceneLayout::ComputeStrip (driveRow, m_shell.m_scaler.GetDpi(),
                                                          DeskSceneDriveCount(),
                                                          m_deskScene.Metrics(), m_stripComp,
-                                                         DeskSceneLayout::kDriveBandGazeDownRad);
+                                                         DeskSceneLayout::kDriveBandGazeDownRad,
+                                                         std::clamp ((int) (driveRow.top - area.top), 0, (int) (driveRow.bottom - driveRow.top)),
+                                                         m_shell.m_chrome->GetDockHover());
                 IGNORE_RETURN_VALUE (hrStrip, S_OK);
+
+                // A drive grown under the pointer is taller than the band,
+                // and a click on its top is a click on the strip.
+                for (int i = 0; i < m_stripComp.driveCount; i++)
+                {
+                    m_stripRectPx.top = std::min (m_stripRectPx.top, m_stripComp.driveRectPx[i].top);
+                }
+
+                for (int i = 0; i < m_stripComp.extraCount; i++)
+                {
+                    m_stripRectPx.top = std::min (m_stripRectPx.top, m_stripComp.extraRectPx[i].top);
+                }
             }
         }
         else if (!AreDrivesOnBar())

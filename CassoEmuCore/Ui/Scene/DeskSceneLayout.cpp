@@ -762,7 +762,8 @@ void DeskSceneLayout::ApplyWorld (const float transform[16], float ioWorld[16])
 //  true size. A dock with one device grows it in place, whatever part of it
 //  the pointer is over. A grown device extends further toward the viewer and
 //  lower on screen, so the row is then raised until it is in the frame
-//  again.
+//  again. A device grown about its front stays where it is on screen, so it
+//  isn't raised.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -771,7 +772,8 @@ void DeskSceneLayout::MagnifyDock (DeskSceneComposition   & out,
                                    int                      driveCount,
                                    const DeskDockHover    & dock,
                                    float                    tanHalfX,
-                                   const RECT             & viewportPx)
+                                   const RECT             & viewportPx,
+                                   DockPivot                pivot)
 {
     std::vector<DockItem>                 items;
     std::vector<std::array<float, 16>>    rest;
@@ -884,6 +886,12 @@ void DeskSceneLayout::MagnifyDock (DeskSceneComposition   & out,
         std::copy (item.world, item.world + 16, rest.back().begin());
     }
 
+    if (pivot == DockPivot::Front)
+    {
+        GrowDock (items, rest, row, pointerX, dock.strength, reach, pivot);
+        return;
+    }
+
     // The lift is solved with the pointer at the centers of the devices on
     // either side of it and blended between them by the pointer's place.
     // Solved for the pointer itself, the lift fell between two devices,
@@ -897,15 +905,15 @@ void DeskSceneLayout::MagnifyDock (DeskSceneComposition   & out,
     centerA = row[nearest].left + row[nearest].width * 0.5f;
     centerB = (nearest + 1 < row.size()) ? row[nearest + 1].left + row[nearest + 1].width * 0.5f : centerA;
 
-    GrowDock (items, rest, row, centerA, dock.strength, reach);
+    GrowDock (items, rest, row, centerA, dock.strength, reach, pivot);
     liftA = SolveSlideOffset (out, metrics, driveCount, 1.0f, out.dockFloorTan);
 
-    GrowDock (items, rest, row, centerB, dock.strength, reach);
+    GrowDock (items, rest, row, centerB, dock.strength, reach, pivot);
     liftB = SolveSlideOffset (out, metrics, driveCount, 1.0f, out.dockFloorTan);
 
     lift = (centerB > centerA) ? liftA + (liftB - liftA) * std::clamp ((pointerX - centerA) / (centerB - centerA), 0.0f, 1.0f) : liftA;
 
-    GrowDock (items, rest, row, pointerX, dock.strength, reach);
+    GrowDock (items, rest, row, pointerX, dock.strength, reach, pivot);
 
     for (DockItem & item : items)
     {
@@ -931,7 +939,8 @@ void DeskSceneLayout::GrowDock (std::vector<DockItem>                     & item
                                 const std::vector<DxuiMagnifiedItem>      & row,
                                 float                                       pointerX,
                                 float                                       strength,
-                                float                                       reach)
+                                float                                       reach,
+                                DockPivot                                   pivot)
 {
     std::vector<DxuiMagnifiedSpan>  spans (row.size());
     DxuiMagnifiedRow::Options       options;
@@ -949,14 +958,15 @@ void DeskSceneLayout::GrowDock (std::vector<DockItem>                     & item
         DockItem &  item    = items[i];
         float       s       = 0.0f;
         float       bottomY = 0.0f;
-        float       backZ   = 0.0f;
+        float       pivotY  = (pivot == DockPivot::Front) ? item.lo[1] : item.hi[1];
+        float       pivotZ  = 0.0f;
         float       grown   = 0.0f;
 
         std::copy (rest[i].begin(), rest[i].end(), item.world);
 
         s       = item.world[0];
         bottomY = item.world[13] + s * item.lo[2];
-        backZ   = item.world[14] - s * item.hi[1];
+        pivotZ  = item.world[14] - s * pivotY;
         grown   = s * spans[i].scale;
 
         item.world[0]  = grown;
@@ -964,7 +974,7 @@ void DeskSceneLayout::GrowDock (std::vector<DockItem>                     & item
         item.world[9]  = grown;
         item.world[12] = spans[i].left - grown * item.lo[0];
         item.world[13] = bottomY - grown * item.lo[2];
-        item.world[14] = backZ + grown * item.hi[1];
+        item.world[14] = pivotZ + grown * pivotY;
     }
 }
 
@@ -2442,7 +2452,9 @@ HRESULT DeskSceneLayout::ComputeStrip (const RECT             & viewportPx,
                                        int                      driveCount,
                                        const DeskSceneMetrics & metrics,
                                        DeskSceneComposition   & out,
-                                       float                    gazeDownRad)
+                                       float                    gazeDownRad,
+                                       int                      headroomPx,
+                                       const DeskDockHover    & dock)
 {
     HRESULT   hr           = S_OK;
     int       viewportW    = viewportPx.right - viewportPx.left;
@@ -2515,12 +2527,64 @@ HRESULT DeskSceneLayout::ComputeStrip (const RECT             & viewportPx,
         SceneCamera::Mul44            (out.view, out.proj, out.viewProj);
     }
 
-    ProjectDeviceRects (out, metrics, driveCount, viewportPx);
+    if (headroomPx > 0)
+    {
+        MagnifyStrip (metrics, driveCount, headroomPx, dock, tanHalfY * aspect, out);
+    }
 
-    out.sceneRectPx = viewportPx;
+    ProjectDeviceRects (out, metrics, driveCount, out.viewportPx);
+
+    out.sceneRectPx = out.viewportPx;
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeskSceneLayout::MagnifyStrip
+//
+//  The strip is as tall as its drives at rest, so its viewport is extended
+//  upward by `headroomPx` for a grown drive. The projection is scaled and
+//  shifted to match, so the drives at rest are in the same place on screen.
+//  A drive grows by the share it grows by in the dock, about its front bottom
+//  edge, so its label is in the same place.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DeskSceneLayout::MagnifyStrip (const DeskSceneMetrics & metrics,
+                                    int                      driveCount,
+                                    int                      headroomPx,
+                                    const DeskDockHover    & dock,
+                                    float                    tanHalfX,
+                                    DeskSceneComposition   & out)
+{
+    float  restH = (float) (out.viewportPx.bottom - out.viewportPx.top);
+    float  fullH = restH + (float) headroomPx;
+
+
+
+    out.viewportPx.top -= headroomPx;
+
+    for (int row = 0; row < 4; row++)
+    {
+        out.proj[row * 4 + 1] = (out.proj[row * 4 + 1] * restH - out.proj[row * 4 + 3] * (float) headroomPx) / fullH;
+    }
+
+    SceneCamera::Mul44 (out.view, out.proj, out.viewProj);
+
+    for (int i = 0; i < out.extraCount; i++)
+    {
+        out.extraDocked[i] = 1;
+    }
+
+    out.dockFullScale = GetDockRestScale (out, driveCount) / kWindowedSlideScale;
+
+    MagnifyDock (out, metrics, driveCount, dock, tanHalfX, out.viewportPx, DockPivot::Front);
 }
 
 

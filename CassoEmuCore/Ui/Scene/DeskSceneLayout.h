@@ -329,12 +329,16 @@ public:
     // a composed presentation in its own right, so FR-016 applies within
     // it: each drive's perspective derives from its position under the
     // strip's single camera. Same S_FALSE contract for an empty viewport.
+    // `headroomPx` is the space above the viewport that a drive magnified
+    // under `dock` may grow into. The composition's viewport includes it.
     static HRESULT  ComputeStrip (const RECT             & viewportPx,
                                   UINT                     dpi,
                                   int                      driveCount,
                                   const DeskSceneMetrics & metrics,
                                   DeskSceneComposition   & out,
-                                  float                    gazeDownRad = kGazeDownRad);
+                                  float                    gazeDownRad = kGazeDownRad,
+                                  int                      headroomPx  = 0,
+                                  const DeskDockHover    & dock        = DeskDockHover {});
 
     // The fixed model->world mount: X right stays, model Z (up) becomes world
     // Y, model Y (back) becomes world -Z, uniformly scaled by `scale`, then
@@ -619,6 +623,12 @@ private:
                                      float                    sceneMax[3],
                                      DeskSceneComposition   & out,
                                      bool                     hardDisksOnly = false);
+    static void     MagnifyStrip    (const DeskSceneMetrics & metrics,
+                                     int                      driveCount,
+                                     int                      headroomPx,
+                                     const DeskDockHover    & dock,
+                                     float                    tanHalfX,
+                                     DeskSceneComposition   & out);
     static void     PlaceStripRow   (const DeskSceneMetrics & metrics,
                                      int                      driveCount,
                                      float                    deviceMin[3],
@@ -695,6 +705,15 @@ private:
     static void     ApplyWorld       (const float                  transform[16],
                                       float                        ioWorld[16]);
 
+    // The bottom edge a docked device grows about: its back on the desk,
+    // which is clear of the monitor, or its front on the strip, which is
+    // where its label is.
+    enum class DockPivot
+    {
+        Back,
+        Front,
+    };
+
     // Grows the docked devices near the pointer, as a macOS dock does, and
     // spreads the row to make room. `tanHalfX` and `viewportPx` map the
     // pointer into the view.
@@ -703,7 +722,8 @@ private:
                                       int                          driveCount,
                                       const DeskDockHover        & dock,
                                       float                        tanHalfX,
-                                      const RECT                 & viewportPx);
+                                      const RECT                 & viewportPx,
+                                      DockPivot                    pivot = DockPivot::Back);
 
     // The scale of the first docked device at rest.
     static float    GetDockRestScale (const DeskSceneComposition & comp,
@@ -727,7 +747,8 @@ private:
                                       const std::vector<DxuiMagnifiedItem>          & row,
                                       float                                           pointerX,
                                       float                                           strength,
-                                      float                                           reach);
+                                      float                                           reach,
+                                      DockPivot                                       pivot);
 
     // Collapses a drive of the pair that is not drawn: a zero world matrix
     // and empty screen rects, so it is neither drawn nor hit.

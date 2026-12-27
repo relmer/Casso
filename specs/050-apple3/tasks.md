@@ -300,6 +300,8 @@ in `-owner` are the owner's.
 - [x] T162 [US10] Put the auto-hide drives in one row when the monitor is hidden, in `DeskSceneLayout::ComputeStrip`. The extra Disk /// drives were stacked on the Apple ///. The row has every drive as a Disk ///, the built-in one included, and the Apple /// is on the desk only with its monitor
 - [x] T163 [US10] Add Hide Apple /// case to the right-click menus of the case and the built-in drive. The monitor and the drives are on the desk without it, and the built-in drive is a separate Disk ///
 - [x] T164 Add a key layout with both Apple keys to the left of the Space bar, as on the Apple ///: the left Windows key is Open Apple, and the left Alt key is Closed Apple. The check box is in the Keyboard map dialog, and it is off by default
+- [x] T165 [US10] Grow the auto-hide drives under the pointer when the monitor is hidden, as they do with the monitor, in `DeskSceneLayout::MagnifyStrip`
+- [x] T166 Fix the Screenshot button with the monitor hidden. The picture's area came from the desk scene, which is empty without the monitor, so the capture failed. The rectangles are now chosen in `ScreenshotPlan::PlaceSurfaces`
 
 ---
 
