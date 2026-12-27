@@ -28,8 +28,10 @@ HayesModem::HayesModem (uint32_t cpuClockHz)
 //  HayesModem::ResetSettings
 //
 //  The factory settings: echo on, results as words, X4 (CONNECT with the
-//  rate), DCD following the call, a DTR drop hanging up, and the S-registers' usual
-//  defaults.
+//  rate), DCD always on, a DTR drop hanging up, and the S-registers' usual
+//  defaults. &C0 is Hayes's factory setting. The firmware of the Super Serial
+//  Card and of the //c requires it, since that firmware sends nothing, a dial
+//  included, until DCD is on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -67,7 +69,7 @@ void HayesModem::ResetSettings()
     m_isQuiet        = false;
     m_isVerbose      = true;
     m_xLevel         = kResultSet;
-    m_followsCarrier = true;
+    m_followsCarrier = false;
     m_dtrMode        = kHangUpOnDtr;
 }
 

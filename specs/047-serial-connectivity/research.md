@@ -139,8 +139,10 @@ character-at-a-time. With every other option declined, the remote stays in plain
   modems (owner decision 2026-10-28); `ATX0` gives the bare word.
 - Accepted and ignored so period initialization strings succeed: `B`, `L`,
   `M`, `N`, `W`, `X`, `Y`, `&C`, `&D`, `&K`, `&S`, `&W`, each with an optional
-  digit. `&C1` (default) makes DCD follow the connection; with `&C0` DCD is
-  always on. `&D2` (default) hangs up when DTR drops while connected; `&D0`
+  digit. With `&C0` (default) DCD is always on; `&C1` makes DCD follow the
+  connection. Hayes's *Technical Reference for Hayes Modem Users* has `&C0` in
+  its factory profile. The default was `&C1` until 2026-12-26, and the firmware
+  of the Super Serial Card and of the //c couldn't dial with it. `&D2` (default) hangs up when DTR drops while connected; `&D0`
   ignores DTR.
 - `ATI` returns `Casso modem` then `OK`. `A/` repeats the last command line.
 - `ATO` with no connection returns `NO CARRIER`; `ATA` with nothing ringing

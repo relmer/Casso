@@ -518,7 +518,7 @@ HRESULT ReverseSeeker::CutAfter (
     CHR (hr);
 
     isReplug = m_machine.GetHostInput().ResyncConnections (info.journalIndex);
-    isReplug = m_machine.GetConnectors().DropPublishedConnections() || isReplug;
+    isReplug = m_machine.GetConnectors().DropCassoLinkConnections() || isReplug;
     m_machine.GetHostInput().GetJournal().Truncate (info.journalIndex);
 
     m_machine.GetDiskStore().SetFlushHold (false);
@@ -561,7 +561,7 @@ Error:
 //  of the keyframe and before the journal is cut, since the journal has what
 //  the host sent after the point: one that matches the restored state stays
 //  open, and what it sent after the point goes to the guest again. A serial
-//  port listening for Casso Explorer drops its connection instead, since
+//  port on one of CassoLink's TCP ports drops its connection instead, since
 //  Casso Explorer's session does not rewind with the guest. A disk
 //  that is older than its file doesn't go over it. History is dropped by
 //  position: a power cycle restarts the cycle counter, and
@@ -596,7 +596,7 @@ HRESULT ReverseSeeker::OnMachineChanged()
     if (isCut)
     {
         (void) m_machine.GetHostInput().ResyncConnections (m_replayer.GetJournalCursor());
-        (void) m_machine.GetConnectors().DropPublishedConnections();
+        (void) m_machine.GetConnectors().DropCassoLinkConnections();
         m_machine.GetHostInput().GetJournal().Truncate (m_replayer.GetJournalCursor());
 
         //  A media change found while a disk is saved here isn't a second cut.

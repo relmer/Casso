@@ -155,13 +155,13 @@ namespace HayesModemTestNs
         }
 
 
-        TEST_METHOD (AConnectionReturnsConnectAndTurnsDcdOn)
+        TEST_METHOD (WithAmpC1AConnectionReturnsConnectAndTurnsDcdOn)
         {
             ModemDriver  driver;
 
 
 
-            driver.Type ("ATD host\r");
+            driver.Type ("AT&C1D host\r");
             Assert::IsFalse (driver.modem.GetDcd());
             driver.Output();
 
@@ -477,6 +477,7 @@ namespace HayesModemTestNs
 
 
 
+            driver.Type ("AT&C1\r");
             driver.Connect();
             driver.Wait (kSecond * 2);
             driver.Type ("+++");
@@ -530,6 +531,7 @@ namespace HayesModemTestNs
 
 
 
+            driver.Type ("AT&C1\r");
             driver.Connect();
             driver.modem.OnRemoteClosed();
 
@@ -901,15 +903,51 @@ namespace HayesModemTestNs
         }
 
 
+        //  The firmware of the Super Serial Card and of the //c sends nothing
+        //  until DCD is on, so a dial from it requires DCD before the call.
+        TEST_METHOD (DcdIsAlwaysOnByDefault)
+        {
+            ModemDriver  driver;
+
+
+
+            Assert::IsTrue (driver.modem.GetDcd(), L"before a call");
+
+            driver.Connect();
+            Assert::IsTrue (driver.modem.GetDcd(), L"during a call");
+
+            driver.modem.OnRemoteClosed();
+            Assert::IsTrue (driver.modem.GetDcd(), L"after a call");
+        }
+
+
         TEST_METHOD (WithAmpC0DcdIsAlwaysOn)
         {
             ModemDriver  driver;
 
 
 
-            driver.Type ("AT&C0\r");
+            driver.Type ("AT&C1\r");
+            Assert::IsFalse (driver.modem.GetDcd());
 
+            driver.Type ("AT&C0\r");
             Assert::IsTrue (driver.modem.GetDcd());
+        }
+
+
+        TEST_METHOD (ResetAndFactoryDefaultsTurnDcdOn)
+        {
+            for (const char * reset : { "ATZ\r", "AT&F\r" })
+            {
+                ModemDriver  driver;
+
+
+
+                driver.Type ("AT&C1\r");
+                driver.Type (reset);
+
+                Assert::IsTrue (driver.modem.GetDcd(), TextEncoding::NarrowToWide (reset).c_str());
+            }
         }
     };
 }

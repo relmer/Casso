@@ -76,7 +76,7 @@ after S0 rings.
 | `ATQ0`/`ATQ1` | Results on/off |
 | `ATV0`/`ATV1` | Results as numbers/words |
 | `ATX0` to `ATX4` | `CONNECT` alone (X0), or with the baud rate (X1 to X4; X4 is the default) |
-| `AT&C0`/`AT&C1` | DCD always on/follows the call |
+| `AT&C0`/`AT&C1` | DCD always on/follows the call; `AT&C0` is the default |
 | `AT&D0`/`AT&D2` | Ignore DTR/hang up when DTR drops |
 | `ATS`*n*`=`*v*, `ATS`*n*`?` | Set or read S-register *n* |
 | `ATI` | `Casso modem` |
@@ -109,8 +109,12 @@ On a resume from a point in the past, the real connection stays open, so a call
 to a BBS, for example, survives a rewind. The Apple receives again everything
 the remote end sent after that point, then whatever it sends next. What the
 Apple program sent after that point already went out, so if it sends it again,
-the remote end gets it twice. Loading a machine's saved state closes any real
-connection: DCD turns off and the modem returns `NO CARRIER`.
+the remote end gets it twice. TCP ports 6501 to 6509 are the exception. Casso
+Explorer uses those, so a connection to one of them closes on a resume, and
+Casso Explorer connects again.
+
+Loading a machine's saved state closes any real connection. DCD turns off,
+except with the modem's `AT&C0`, and the modem returns `NO CARRIER`.
 
 The debugger's **Serial log** lists the traffic of every attachment; see
 [the debugger](Debugger-Reference.md#serial-and-network-logs).

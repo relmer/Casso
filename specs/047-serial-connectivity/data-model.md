@@ -56,7 +56,7 @@ CTS/DSR/DCD bits in `value` (`kLineCts` / `kLineDsr` / `kLineDcd` of
 |---|---|
 | mode | Command, Dialing, Ringing, Data, OnlineCommand |
 | S-registers | 38 bytes; S0 0, S1 0, S2 43, S3 13, S4 10, S5 8, S6 2, S7 50, S8 2, S9 6, S10 14, S12 50 |
-| flags | echo (E1), quiet (Q0), verbose (V1), X level (0), &C (1), &D (2) |
+| flags | echo (E1), quiet (Q0), verbose (V1), X level (0), &C (0), &D (2) |
 | command line | up to 40 characters after `AT`, plus the last line for `A/` |
 | escape | count 0-3, cycle of the last guest byte |
 | timers | dial deadline, next ring |

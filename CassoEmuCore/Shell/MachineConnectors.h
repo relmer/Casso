@@ -114,11 +114,11 @@ public:
     void  WithdrawSerialPorts ();
 
     //  The machine is live again at a point in the past: the connection on
-    //  each port Casso Explorer finds in the registry is closed, so Casso
-    //  Explorer connects again and starts its session over. Other
-    //  connections stay open. True when any port is in the registry, so a
-    //  boundary keyframe is due. Emulation thread.
-    bool  DropPublishedConnections ();
+    //  each port that listens on one of CassoLink's TCP ports is closed, so
+    //  Casso Explorer connects again and starts its session over. Other
+    //  connections stay open. True when there is such a port, so a boundary
+    //  keyframe is due. Emulation thread.
+    bool  DropCassoLinkConnections ();
 
     //  The bridges and the printer endpoint, after every instruction.
     void  Tick (Byte cycles);

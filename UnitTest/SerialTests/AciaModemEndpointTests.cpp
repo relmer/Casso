@@ -111,6 +111,14 @@ namespace AciaModemEndpointTestNs
             return server;
         }
 
+        //  DCD follows the call, and the output so far is discarded.
+        void  FollowCarrier()
+        {
+            Type ("AT&C1\r");
+            Run (Acia6551::kIdlePollCycles * 2 + kCharacter * 16);
+            TakeOutput();
+        }
+
         static constexpr uint32_t  kStep      = 8;
         static constexpr uint64_t  kCharacter = 1100;
 
@@ -169,17 +177,20 @@ namespace AciaModemEndpointTestNs
             rig.Run (Acia6551::kIdlePollCycles * 2 + ModemRig::kCharacter * 8);
 
             Assert::AreEqual (std::string ("AT\r\r\nOK\r\n"), rig.TakeOutput());
-            Assert::IsFalse (rig.IsDcdOn());
+            Assert::IsTrue  (rig.IsDcdOn(), L"DCD on with no call");
             Assert::IsTrue  (rig.acia.IsCtsTrue());
             Assert::IsTrue  ((rig.acia.GetStatus() & Acia6551::kStatusDsr) == 0, L"DSR on: the modem is there");
         }
 
 
-        TEST_METHOD (DialingABbsConnectsAndTurnsDcdOn)
+        TEST_METHOD (WithAmpC1DialingABbsTurnsDcdOn)
         {
             ModemRig  rig;
 
 
+
+            rig.FollowCarrier();
+            Assert::IsFalse (rig.IsDcdOn());
 
             rig.DialBbs();
 
@@ -239,7 +250,6 @@ namespace AciaModemEndpointTestNs
 
             Assert::IsTrue (rig.TakeOutput().ends_with ("\r\nOK\r\n"));
             Assert::IsTrue (server->destroyed, L"the connection is closed");
-            Assert::IsFalse (rig.IsDcdOn());
         }
 
 
@@ -255,6 +265,22 @@ namespace AciaModemEndpointTestNs
             rig.Run (Acia6551::kIdlePollCycles * 2 + ModemRig::kCharacter * 16);
 
             Assert::AreEqual (std::string ("\r\nNO CARRIER\r\n"), rig.TakeOutput());
+        }
+
+
+        TEST_METHOD (WithAmpC1TheBbsHangingUpTurnsDcdOff)
+        {
+            ModemRig                          rig;
+            std::shared_ptr<FakeSocketState>  server;
+
+
+
+            rig.FollowCarrier();
+
+            server             = rig.DialBbs();
+            server->inboundEof = true;
+            rig.Run (Acia6551::kIdlePollCycles * 2 + ModemRig::kCharacter * 16);
+
             Assert::IsFalse (rig.IsDcdOn());
         }
 
@@ -386,6 +412,26 @@ namespace AciaModemEndpointTestNs
             rig.endpoint.DropConnection();
             rig.Run (ModemRig::kCharacter * 16);
 
+            Assert::IsTrue   (server->destroyed);
+            Assert::IsTrue   (rig.IsDcdOn(), L"DCD on with no call");
+            Assert::AreEqual (std::string ("\r\nNO CARRIER\r\n"), rig.TakeOutput());
+        }
+
+
+        TEST_METHOD (WithAmpC1DroppingTheConnectionTurnsDcdOff)
+        {
+            ModemRig                          rig;
+            std::shared_ptr<FakeSocketState>  server;
+
+
+
+            rig.FollowCarrier();
+            server = rig.DialBbs();
+
+            rig.TakeOutput();
+            rig.endpoint.DropConnection();
+            rig.Run (ModemRig::kCharacter * 16);
+
             Assert::IsTrue  (server->destroyed);
             Assert::IsFalse (rig.IsDcdOn(), L"DCD off at once");
             Assert::AreEqual (std::string ("\r\nNO CARRIER\r\n"), rig.TakeOutput());
@@ -446,7 +492,6 @@ namespace AciaModemEndpointTestNs
             rig.Run (Acia6551::kIdlePollCycles * 4 + ModemRig::kCharacter * 16);
 
             Assert::AreEqual (std::string ("\r\nNO CARRIER\r\n"), rig.TakeOutput());
-            Assert::IsFalse (rig.IsDcdOn());
         }
 
 

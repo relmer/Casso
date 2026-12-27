@@ -100,8 +100,9 @@ stays and selects `imagewriter` through the same staging.
    real cable does. `com:COM3@115200` is a fixed rate, and CassoLink writes
    that form when it sets a port up. 033 has not been in a release, so no
    saved configuration changes meaning.
-2. On a resume from the past, the emulator closes a connection on a
-   registry-published port, so Casso Explorer reconnects and starts its
+2. On a resume from the past, the emulator closes a connection on one of
+   CassoLink's TCP ports, 6501 to 6509 (every registry-published port until
+   2026-12-26), so Casso Explorer reconnects and starts its
    CassoLink session again. Casso Explorer's session has separate protocol
    state and times its reads by the wall clock, so after a resume the two
    ends are at different points. Other TCP and modem connections stay open.

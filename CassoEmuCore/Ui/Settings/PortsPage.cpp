@@ -185,7 +185,7 @@ void PortsPage::Rebuild()
         SerialAttachmentView  & view = GetView (row);
 
         view.SetMachineName   (SerialAttachmentView::GetMachineTitle (m_state));
-        view.SetCassoLinkPort ((uint16_t) (SerialAttachmentView::kCassoLinkBasePort + 1 + row));
+        view.SetCassoLinkPort ((uint16_t) (SerialPortDevice::kCassoLinkBasePort + 1 + row));
         view.SyncChoice       ((m_state != nullptr) ? m_state->GetSerialAttachment (GetRowPort (row)) : none);
 
         m_rowValues[(size_t) row].SetText (view.GetSummary());

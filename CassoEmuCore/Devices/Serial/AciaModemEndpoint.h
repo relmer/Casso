@@ -31,8 +31,8 @@ class SerialLinkReports;
 //  poll.
 //
 //  DSR is on while the modem is attached, and so is CTS, except in data mode
-//  while the data waiting to be sent is backlogged. DCD follows the call
-//  unless &C0.
+//  while the data waiting to be sent is backlogged. DCD is on too, until &C1
+//  makes it follow the call.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

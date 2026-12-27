@@ -145,8 +145,6 @@ public:
     // one.
     static std::wstring  GetMachineTitle (const SettingsPanelState * state);
 
-    static constexpr uint16_t  kCassoLinkBasePort = 6500;
-
 private:
     // A drop-down item: one exact device string, or one of TCP, the modem
     // and the COM port with the options set below the drop-down.

@@ -150,7 +150,7 @@ private:
     bool                              m_isQuiet        = false;
     bool                              m_isVerbose      = true;
     int                               m_xLevel         = 0;
-    bool                              m_followsCarrier = true;     // &C1
+    bool                              m_followsCarrier = false;    // &C1
     int                               m_dtrMode        = 0;        // &D
     Prefix                            m_prefix         = Prefix::None;
     std::string                       m_line;

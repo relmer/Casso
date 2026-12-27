@@ -578,16 +578,18 @@ std::string MachineConnectors::GetPortTitle (int port) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MachineConnectors::DropPublishedConnections
+//  MachineConnectors::DropCassoLinkConnections
 //
-//  A port listening for Casso Explorer drops its connection; Casso Explorer
-//  connects again on its own.
+//  Casso Explorer's session doesn't rewind with the guest, and Casso Explorer
+//  connects again after its connection closes. Every listening port is in the
+//  registry, so the TCP port's number is what indicates CassoLink: a program
+//  on any other port may not connect again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool MachineConnectors::DropPublishedConnections()
+bool MachineConnectors::DropCassoLinkConnections()
 {
-    bool  isAnyPublished = false;
+    bool  isAnyDropped = false;
 
 
 
@@ -595,14 +597,14 @@ bool MachineConnectors::DropPublishedConnections()
     {
         Acia6551  * acia = m_serialPorts[(size_t) port];
 
-        if (acia != nullptr && m_serialTcpPorts[(size_t) port] != 0)
+        if (acia != nullptr && SerialPortDevice::IsCassoLinkPort (m_serialTcpPorts[(size_t) port]))
         {
             acia->DropConnection();
-            isAnyPublished = true;
+            isAnyDropped = true;
         }
     }
 
-    return isAnyPublished;
+    return isAnyDropped;
 }
 
 

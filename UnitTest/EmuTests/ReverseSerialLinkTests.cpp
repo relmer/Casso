@@ -26,6 +26,8 @@ namespace ReverseSerialLinkTestNs
     static constexpr Word          kText            = 0x0900;
     static constexpr uint16_t      kListenPort      = 1977;
     static constexpr const char *  kpszListeningTcp = "tcp:1977";
+    static constexpr uint16_t      kCassoLinkPort   = 6502;
+    static constexpr const char *  kpszCassoLinkTcp = "tcp:6502";
     static constexpr uint32_t      kBbs             = 0x0A00000B;
     static constexpr uint64_t      kOneKeyframe     = 60;       // frames, more than kSlices take
 
@@ -321,16 +323,16 @@ namespace ReverseSerialLinkTestNs
 
         //  A client connects, sends three bytes every fourth slice and goes
         //  away. Its bytes come back, live only.
-        static std::function<void (size_t)> MakeTcpClient (FakeHostNetwork & network, std::shared_ptr<FakeSocketState> & client, size_t closeAt)
+        static std::function<void (size_t)> MakeTcpClient (FakeHostNetwork & network, std::shared_ptr<FakeSocketState> & client, size_t closeAt, uint16_t port = kListenPort)
         {
-            return [&network, &client, closeAt] (size_t slice)
+            return [&network, &client, closeAt, port] (size_t slice)
             {
                 constexpr size_t  kConnectAt = 10;
                 constexpr size_t  kFeedEvery = 4;
 
                 if (slice == kConnectAt)
                 {
-                    client = network.OfferConnection (network.FindBound (HostSocketKind::Tcp, kListenPort), { 0x7F000001, 50000 });
+                    client = network.OfferConnection (network.FindBound (HostSocketKind::Tcp, port), { 0x7F000001, 50000 });
                 }
 
                 if (client != nullptr && slice > kConnectAt && slice < closeAt && slice % kFeedEvery == 0)
@@ -401,7 +403,7 @@ namespace ReverseSerialLinkTestNs
 
 
             network.SetHostAddress ("bbs.example.org", kBbs);
-            PrepareDialer (machine, "ATDT bbs.example.org\r");
+            PrepareDialer (machine, "AT&C1DT bbs.example.org\r");
 
             hr = controller.Start (ReverseSessionRig::MakeSettings (1));
             AssertSucceeded (hr, L"Start");
@@ -504,11 +506,59 @@ namespace ReverseSerialLinkTestNs
 
 
         //  The machine goes live again at a point in the past before the
-        //  client connected. A port this PC listens on is published for
-        //  Casso Explorer, whose CassoLink session doesn't rewind with the
-        //  guest, so the connection is closed. The port listens again, and
-        //  the bytes of a client that reconnects are received and echoed.
-        TEST_METHOD (AResumeClosesTheListeningPortsConnection)
+        //  client connected. The port is one of CassoLink's, and Casso
+        //  Explorer's session doesn't rewind with the guest, so the
+        //  connection is closed. The port listens again, and the bytes of a
+        //  client that reconnects are received and echoed.
+        TEST_METHOD (AResumeClosesCassoLinksConnection)
+        {
+            FakeHostNetwork                   network;
+            TestMachine                       machine    ("Apple2c", TestMachine::Slots::AsShipped, [&network] (MachineConfig & config, MachineBuildServices & services)
+            {
+                AttachPort1 (config, MakeAttachment (kpszCassoLinkTcp));
+                services.hostNetwork = &network;
+            });
+            ReverseController                 controller (machine);
+            std::shared_ptr<FakeSocketState>  client;
+            std::vector<Sample>               samples;
+            ReverseResult                     result;
+            HRESULT                           hr         = S_OK;
+
+
+
+            PrepareEcho (machine);
+
+            hr = controller.Start (ReverseSessionRig::MakeSettings (1));
+            AssertSucceeded (hr, L"Start");
+
+            samples = Record (machine, MakeTcpClient (network, client, kSlices + 1, kCassoLinkPort));
+
+            hr = controller.GetSeeker().SeekToCycle (samples[0].cycle, result);
+            AssertSucceeded (hr, L"SeekToCycle");
+            Assert::IsFalse (machine.GetRefs().serialChips[0]->IsDcdTrue(), L"no client at that point");
+
+            hr = controller.GetSeeker().OnMachineChanged();
+            AssertSucceeded (hr, L"OnMachineChanged");
+            Assert::IsTrue (client->destroyed, L"the connection is closed");
+
+            client = network.OfferConnection (network.FindBound (HostSocketKind::Tcp, kCassoLinkPort), { FakeHostNetwork::kLoopback, 50001 });
+            Assert::IsNotNull (client.get(), L"the port listens again");
+
+            machine.GetRunner().RunCycles (kSliceCycles);
+            Assert::IsTrue (machine.GetRefs().serialChips[0]->IsDcdTrue(), L"DCD on at the next poll");
+
+            client->inbound.insert (client->inbound.end(), { 'H', 'I' });
+            machine.GetRunner().RunCycles (kSlices / 2 * kSliceCycles);
+
+            Assert::IsTrue (ReadReceived (machine).find ("HI") != std::string::npos, L"the client's bytes arrive at the guest");
+            Assert::IsTrue (std::string (client->sent.begin(), client->sent.end()).ends_with ("HI"), L"and are echoed");
+        }
+
+
+        //  A client on any other listening port stays connected, though it
+        //  connected after the point: DCD is on for the guest at the next
+        //  poll, and bytes pass both ways.
+        TEST_METHOD (TheTcpConnectionStaysOpenAcrossAResume)
         {
             FakeHostNetwork                   network;
             TestMachine                       machine    ("Apple2c", TestMachine::Slots::AsShipped, [&network] (MachineConfig & config, MachineBuildServices & services)
@@ -537,19 +587,15 @@ namespace ReverseSerialLinkTestNs
 
             hr = controller.GetSeeker().OnMachineChanged();
             AssertSucceeded (hr, L"OnMachineChanged");
-            Assert::IsTrue (client->destroyed, L"the connection is closed");
-
-            client = network.OfferConnection (network.FindBound (HostSocketKind::Tcp, kListenPort), { FakeHostNetwork::kLoopback, 50001 });
-            Assert::IsNotNull (client.get(), L"the port listens again");
+            Assert::IsFalse (client->destroyed, L"the connection is open");
 
             machine.GetRunner().RunCycles (kSliceCycles);
             Assert::IsTrue (machine.GetRefs().serialChips[0]->IsDcdTrue(), L"DCD on at the next poll");
 
             client->inbound.insert (client->inbound.end(), { 'H', 'I' });
-            machine.GetRunner().RunCycles (kSlices / 2 * kSliceCycles);
+            machine.GetRunner().RunCycles (kSlices * kSliceCycles);
 
-            Assert::IsTrue (ReadReceived (machine).find ("HI") != std::string::npos, L"the client's bytes arrive at the guest");
-            Assert::IsTrue (std::string (client->sent.begin(), client->sent.end()).ends_with ("HI"), L"and are echoed");
+            Assert::IsTrue (std::string (client->sent.begin(), client->sent.end()).ends_with ("HI"), L"the client's bytes are echoed");
         }
 
 
@@ -573,7 +619,7 @@ namespace ReverseSerialLinkTestNs
 
 
             network.SetHostAddress ("bbs.example.org", kBbs);
-            PrepareDialer (machine, "ATDT bbs.example.org\r");
+            PrepareDialer (machine, "AT&C1DT bbs.example.org\r");
 
             hr = controller.Start (ReverseSessionRig::MakeSettings (1));
             AssertSucceeded (hr, L"Start");

@@ -310,8 +310,8 @@ void AciaModemEndpoint::OnLinkEvents (
 //
 //  The call ends, and NO CARRIER and the line drop go straight into the
 //  chip, outside the journal; the boundary keyframe taken next has them.
-//  NO CARRIER is sent when the guest had carrier at this point, whatever the
-//  modem has done since.
+//  NO CARRIER is sent when a call is up, and with &C1 also when the guest had
+//  carrier at this point, whatever the modem has done since.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

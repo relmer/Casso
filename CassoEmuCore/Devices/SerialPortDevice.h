@@ -49,7 +49,14 @@ struct SerialPortDevice
     std::wstring  comPort;
     DWORD         baud     = 0;         // Com: a fixed rate, or 0 to follow the 6551
 
+    // CassoLink's TCP ports: 6500 plus the serial port's number, or a card's
+    // slot, and the ports after those, for another Casso on the same PC.
+    static constexpr uint16_t  kCassoLinkBasePort = 6500;
+    static constexpr uint16_t  kCassoLinkLastPort = 6509;
+
     bool  IsListening () const { return kind == Kind::Tcp && host.empty(); }
+
+    static bool         IsCassoLinkPort (uint16_t port) { return port > kCassoLinkBasePort && port <= kCassoLinkLastPort; }
 
     // Telnet's setting when the device has no suffix.
     static bool         IsTelnetDefault (Kind kind) { return kind == Kind::Modem; }

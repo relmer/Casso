@@ -240,7 +240,10 @@ check that the choice and its options are applied after the restart.
   per `ATV`.
 - **FR-012**: The modem MUST listen on a chosen port; an incoming connection
   MUST produce `RING`, and `ATA`, or S0 rings when S0 is set, MUST answer it.
-- **FR-013**: DCD MUST follow the connection.
+- **FR-013**: DCD MUST be on at all times by default, as `&C0`, Hayes's factory
+  setting, and MUST follow the connection after `AT&C1`. The firmware of the
+  Super Serial Card and of the //c sends nothing until DCD is on, so it can
+  dial only with DCD on before the call.
 - **FR-014**: The escape MUST require silence for the guard time (S12, in
   fiftieths of a second, default 50), then the escape character (S2, default
   `+`) three times with each within the guard time of the one before, then
@@ -259,9 +262,12 @@ check that the choice and its options are applied after the restart.
 - **FR-019**: On a resume from a point in the past the real connection MUST
   stay open, and the guest's CTS, DSR and DCD MUST match the attachment at the next
   poll. The bytes the 6551 took from the attachment after the point MUST be
-  received again, in order and each with its receive errors. Loading a state file with a connection open MUST close the real
-  connection and turn DCD off for the guest; the modem MUST answer
-  `NO CARRIER`.
+  received again, in order and each with its receive errors. The exception is
+  a connection on CassoLink's TCP ports, 6501 to 6509, which MUST be closed:
+  Casso Explorer's session doesn't rewind, and Casso Explorer connects again.
+  Loading a state file with a connection open MUST close the real
+  connection and turn DCD off for the guest, except with the modem's `&C0`; the
+  modem MUST answer `NO CARRIER`.
 - **FR-020**: 035's serial log MUST list the traffic of every attachment.
 
 **Settings and failures**

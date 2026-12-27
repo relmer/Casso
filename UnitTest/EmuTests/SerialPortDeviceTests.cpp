@@ -63,6 +63,17 @@ public:
     }
 
 
+    TEST_METHOD (CassoLinksPortsAre6501To6509)
+    {
+        Assert::IsFalse (SerialPortDevice::IsCassoLinkPort (0));
+        Assert::IsFalse (SerialPortDevice::IsCassoLinkPort (1977));
+        Assert::IsFalse (SerialPortDevice::IsCassoLinkPort (6500));
+        Assert::IsTrue  (SerialPortDevice::IsCassoLinkPort (6501));
+        Assert::IsTrue  (SerialPortDevice::IsCassoLinkPort (6509));
+        Assert::IsFalse (SerialPortDevice::IsCassoLinkPort (6510));
+    }
+
+
     TEST_METHOD (TcpWithAHostConnects)
     {
         SerialPortDevice  device;

@@ -755,7 +755,7 @@ void SerialCardPage::Rebuild()
     SyncSwitches (switches);
 
     m_attachment.SetMachineName   (SerialAttachmentView::GetMachineTitle (m_state));
-    m_attachment.SetCassoLinkPort ((uint16_t) (SerialAttachmentView::kCassoLinkBasePort + m_slot));
+    m_attachment.SetCassoLinkPort ((uint16_t) (SerialPortDevice::kCassoLinkBasePort + m_slot));
     m_attachment.SyncChoice       ((m_state != nullptr) ? m_state->GetSerialAttachment (SerialPortId::Card, m_slot) : SerialAttachmentChoice {});
 }
 
