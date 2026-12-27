@@ -621,9 +621,9 @@ namespace CallHistoryShellTests
         }
 
 
-        //  The reply to a reset made in the past has a line about the history it
-        //  ends, and the history ends there.
-        TEST_METHOD (AResetInThePastRepliesThatHistoryIsDiscarded)
+        //  The reply to a reset made in the past has a line about the branch of
+        //  history it starts, and the machine is live on that branch.
+        TEST_METHOD (AResetInThePastRepliesThatHistoryIsForked)
         {
             ShellRig        rig;
             ShellHistory  & history = rig.shell->GetDebugger().GetHistory();
@@ -643,7 +643,7 @@ namespace CallHistoryShellTests
             reply = rig.debugger->GetSession().ExecuteLine ("RESET", CommandMode::AppleWin);
             rig.debugger->GetSession().FormatReply (reply);
             Assert::AreEqual<size_t> (2, reply.text.size());
-            Assert::AreEqual (std::string ("The Wayback Machine discarded its history after this point."), reply.text[1]);
+            Assert::AreEqual (std::string ("The machine was rewound, so this started a new branch of history."), reply.text[1]);
             Assert::IsFalse  (history.IsBehindLive());
         }
 
