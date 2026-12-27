@@ -71,7 +71,7 @@ approval before a merge to master. `{}` is a value filled in at run time.
 | `The scan didn't finish` | RecoveryScanVerdict.cpp | approved 2026-12-26 |
 | `Nothing was read` | ReadTestVerdict.cpp | approved 2026-12-26 |
 | `There's no disk to read` | ReadTestVerdict.cpp | approved 2026-12-26 |
-| `Check the disk and the drive door, then run the test again.` | ReadTestVerdict.cpp | awaiting approval |
+| `Check the disk and the drive door, then run the test again.` | ReadTestVerdict.cpp | approved 2026-12-26 |
 | `{} of {} sectors are good.` | RecoveryScanVerdict.cpp | approved 2026-12-26 |
 | ` recovered from several reads that match.` | RecoveryScanVerdict.cpp | approved 2026-12-26 |
 | ` reconstructed, and may have errors.` | RecoveryScanVerdict.cpp | approved 2026-12-26 |
