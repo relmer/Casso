@@ -45,6 +45,7 @@ public:
     static constexpr size_t        kLateInSector  = 1'950;   // in the second half
     static constexpr size_t        kSpotBits      = 400;
     static constexpr int64_t       kSectorCells   = 3'200;
+    static constexpr int64_t       kFieldCells    = 150;   // an address field, and a little more
     static constexpr int           kFaultTrack    = 0;
     static constexpr double        kFaultRate     = 8.0e-5;
     static constexpr int           kOnePass       = 0;   // an index into kPassChoices
@@ -142,15 +143,20 @@ public:
 
     //  A cell `after` cells past the start of a sector that a machine's first
     //  format writes. Each new machine formats the track from the same angle,
-    //  so the cell is in the same sector on the next one's first pass.
+    //  so the cell is in the same sector on the next one's first pass. A spot
+    //  over an address field from before the format would change that angle, so
+    //  the sector is one where the spot misses them all.
     static size_t  FindSpotBit (size_t after)
     {
         Rig                          rig;
         DriveTestRunRig::FieldCells  address;
         DriveTestRunRig::FieldCells  data;
+        DriveTestRunRig::FieldCells  old;
         int64_t                      start = -1;
 
 
+
+        DriveTestRunRig::ReadFieldCells (rig.rig, kSpotTrack, old, data);
 
         rig.Run (kV, kA, DriveFaultModel(), kSpotTrack, kSpotTrack, kOnePass);
 
@@ -158,10 +164,14 @@ public:
 
         for (int64_t cell : address)
         {
-            start = (start < 0 && cell > kSectorCells && cell < (TrackVerifyTest::kSectorsPerTrack - 2) * kSectorCells) ? cell : start;
+            int64_t  spot    = cell + (int64_t) after;
+            bool     isInner = cell > kSectorCells && cell < (TrackVerifyTest::kSectorsPerTrack - 2) * kSectorCells;
+            bool     isClear = std::none_of (old.begin(), old.end(), [spot] (int64_t field) { return spot < field + kFieldCells && spot + (int64_t) kSpotBits > field - kFieldCells; });
+
+            start = (start < 0 && isInner && isClear) ? cell : start;
         }
 
-        Assert::IsTrue (start >= 0, L"a sector that isn't across the start of the track");
+        Assert::IsTrue (start >= 0, L"a sector that isn't across the start of the track, and has no old address field under the spot");
 
         return (size_t) start + after;
     }

@@ -20,12 +20,12 @@
 ; run of nops, two for each zero bit, so that every path from one store to
 ; the next is 32 cycles plus 4 for each zero bit. The last byte of a page
 ; jumps into the run that ends in the next page's copy, and the last byte of
-; the stream into the program's end of a write, which writes two self-sync
-; bytes before write mode is turned off.
+; the stream into the program's end of a write, which writes one self-sync
+; byte before write mode is turned off.
 ;
 ; A stream whose first value is 0 is an erase with no flux changes. Write
 ; mode starts with a 0 loaded in place of the self-sync byte (rplay), and is
-; turned off with no self-sync bytes written (rdone).
+; turned off with no self-sync byte written (rdone).
 ;
 ; A byte whose count of zeros is RGAP is a stretch the drive doesn't write
 ; (rgap). Its value, a self-sync byte, is the last the drive writes, and

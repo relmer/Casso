@@ -564,7 +564,7 @@ msover: sec
 ; page, which costs a cycle more. PLAYSPAN is its bytes to dly12's end, and it
 ; starts at a page boundary only when they would cross one where it is. A
 ; unit test checks the span.
-PLAYSPAN = $89
+PLAYSPAN = $6D
         if (* & $FF) > ($100 - PLAYSPAN)
         .align 256
         endif
@@ -622,32 +622,28 @@ pspec:  bne pdone               ; 2 / 3   the end mark
         jmp plda                ; 3: 21 from the store
 pcross: inc plda+2              ; 6
         bit $00                 ; 3
-        jmp plda                ; 3: 21 from the store, as without a crossing; Two self-sync bytes follow the stream's last nibble before the write is
-; turned off. The //c's IWM writes a stored byte only after the byte before
-; it, so a write turned off just after the last store loses the end of the
-; stream: a sector's epilogue, and so the sector. The first sync is stored
-; 40 cycles after the last nibble, the second 40 after it, and the wait after
-; them is past both being written.
+        jmp plda                ; 3: 21 from the store, as without a crossing
+
+; One self-sync byte follows the stream's last nibble, 40 cycles after it, and
+; write mode is turned off 92 cycles after that nibble's store. The //c's IWM
+; writes a stored byte only after the byte before it, so the last nibble is
+; out about 72 cycles after its store. A write turned off just after the store
+; would lose a sector's epilogue, and so the sector. The self-sync byte may be
+; cut short. A longer tail would overwrite more of the gap before the next
+; address field, and a read needs self-sync bytes there after the partial byte
+; where the write ends.
 pdone:  nop                     ; 31 cycles to here from the last store
         lda #$FF                ; 2
         sta Q6H,x               ; 5: 40 after the last store
         ora Q6L,x               ; 4
         jsr dly12               ; 12
         jsr dly12               ; 12
+        jsr dly12               ; 12
         nop                     ; 2
-        bit $00                 ; 3
-        lda #$FF                ; 2
-        sta Q6H,x               ; 5: 40 after the first
-        ora Q6L,x               ; 4
-        jsr dly12               ; 96 cycles: both out of the IWM
-        jsr dly12
-        jsr dly12
-        jsr dly12
-        jsr dly12
-        jsr dly12
-        jsr dly12
-        jsr dly12
-        lda Q7L,x               ; read mode
+        nop                     ; 2
+        nop                     ; 2
+        nop                     ; 2
+        lda Q7L,x               ; 4: read mode, 92 after the last store
         lda Q6L,x
         rts
 dly12:  rts                     ; jsr and rts: 12 cycles

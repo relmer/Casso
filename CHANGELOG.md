@@ -166,6 +166,8 @@ Entries before versioning was introduced use dates only.
   start of the track.
 - Fix raw writes of 13-sector disks, and of tracks with short sectors, that
   could start inside a sector or cut bytes from the end of the track.
+- Fix CassoLink sector writes that ran too far into the gap before the next
+  sector on a real disk.
 - Fix Full Send so that it waits for a new image's boot check when the image
   has the name of one booted earlier in the session.
 - Fix raw captures that left out a damaged track whose sectors read differently

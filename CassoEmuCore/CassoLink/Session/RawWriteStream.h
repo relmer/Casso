@@ -235,10 +235,10 @@ private:
 
     //  The cells the module writes around the stream: ahead of it, the
     //  self-sync byte write mode starts with (rplay in RawWrite.s);
-    //  after it, the program's two self-sync bytes and the zero bits the drive
+    //  after it, the program's self-sync byte and the zero bits the drive
     //  writes until write mode is turned off (pdone in Program.s).
     static constexpr size_t  s_kLeadInCells   = kBitsPerByte + kSyncZeros;
-    static constexpr size_t  s_kLeadOutCells  = 38;
+    static constexpr size_t  s_kLeadOutCells  = 15;
 
     //  The fewest sync bytes ahead of the seam: enough to take the most the
     //  end of the write can overlap the stream, and s_kResyncSyncs more for a
