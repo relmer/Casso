@@ -788,6 +788,8 @@ bool DxuiComboBox::OnLButtonUp (int x, int y)
 //  Escape. Focus is not re-checked, because an open list is modal in practice:
 //  it is the thing the user is interacting with.
 //
+//  Home and End highlight the first and last items that can be chosen.
+//
 //  Up and Down WRAP. A short list is faster to reach the end of by going the
 //  other way, and wrapping is what a dropdown does.
 //
@@ -801,6 +803,7 @@ bool DxuiComboBox::HandleKey (WPARAM vk)
 {
     HRESULT  hr      = S_OK;
     int      count   = (int) m_items.size();
+    int      from    = 0;
     bool     handled = false;
 
 
@@ -814,9 +817,13 @@ bool DxuiComboBox::HandleKey (WPARAM vk)
         Open();
         handled = true;
     }
-    else if (m_open && (vk == VK_DOWN || vk == VK_UP))
+    else if (m_open && (vk == VK_DOWN || vk == VK_UP || vk == VK_HOME || vk == VK_END))
     {
-        m_highlight = StepHighlight (m_highlight, (vk == VK_DOWN) ? 1 : -1);
+        //  Home steps down from the last item, which wraps to the first, and
+        //  End steps up from the first.
+        from = (vk == VK_HOME) ? count - 1 : (vk == VK_END) ? 0 : m_highlight;
+
+        m_highlight = StepHighlight (from, (vk == VK_DOWN || vk == VK_HOME) ? 1 : -1);
 
         EnsureHighlightVisible();
 
