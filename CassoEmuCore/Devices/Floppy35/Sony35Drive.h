@@ -229,6 +229,9 @@ private:
     HRESULT              PutTracks    (bool isHeld);
     bool                 IsFlushHeld  () const { return m_isFlushHeld != nullptr && *m_isFlushHeld; }
 
+    //  Removes the tracks the disk has from m_tracks, so they are read from it.
+    void  DropFlushedTracks();
+
     //  Takes the disk out of the drive after FlushOrSaveBeside.
     HRESULT              RemoveDisk   ();
 
@@ -285,6 +288,7 @@ private:
     Floppy35Op                                  m_markOp     = Floppy35Op::AddressMark;
     std::map<int, std::vector<Byte>>            m_tracks;
     std::set<int>                               m_dirty;
+    bool                                        m_hasFlushedTracks = false;   // m_tracks has tracks as the guest wrote them, and the disk has them too
     PositionSource                              m_getPosition;
     std::shared_ptr<const bool>                 m_isFlushHeld;
     std::string                                 m_copyFolder;
