@@ -269,6 +269,49 @@ public:
     }
 
 
+    //  The next notice's button is focused after the first one's is pressed.
+    TEST_METHOD (HoldingEnterPressesOneInfobarButton)
+    {
+        constexpr LPARAM             kWasDown = 0x40000000;
+        constexpr int                kMaxTabs = 40;
+        std::unique_ptr<TestShell>   shell    = std::make_unique<TestShell>();
+        IDxuiHostClient            * host     = shell.get();
+        DxuiInfoBar                & bar      = shell->GetNetworkCard().GetBanner();
+        StubViewport                 viewport;
+        AppleKeyboard                keyboard;
+        int                          presses  = 0;
+
+
+
+        DxuiInputState::SetKeyReader ([] (int) { return SHORT (0); });
+
+        shell->SetViewport (&viewport);
+        shell->GetMachine().GetRefs().keyboard = &keyboard;
+
+        bar.SetText     (L"A port is blocked.");
+        bar.SetActions  ({ L"Allow" });
+        bar.SetVisible  (true);
+        bar.SetOnAction ([&] (size_t) { presses++; });
+
+        (void) host->OnKeyDown (VK_F10, 0);
+
+        for (int i = 0; i < kMaxTabs && bar.GetFocusStop() < 0; i++)
+        {
+            (void) host->OnKeyDown (VK_TAB, 0);
+        }
+
+        (void) host->OnKeyDown (VK_RETURN, 0);
+        (void) host->OnKeyDown (VK_RETURN, kWasDown);
+        (void) host->OnKeyDown (VK_SPACE,  kWasDown);
+        Assert::AreEqual (1, presses);
+
+        (void) host->OnKeyDown (VK_RETURN, 0);
+        Assert::AreEqual (2, presses, L"a new press");
+
+        DxuiInputState::SetKeyReader (nullptr);
+    }
+
+
     //  Tab from the menu stops on the toolbar's power button. Pressing Ctrl
     //  doesn't move the focus, and the button's command runs only with it down.
     TEST_METHOD (TheFocusedPowerButtonNeedsCtrl)

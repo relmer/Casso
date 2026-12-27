@@ -59,7 +59,7 @@ class DxuiKeyRouter
 public:
     DxuiKeyRouter (IDxuiKeyRouterHost & host, DxuiDialogController & dialog, DxuiFocusManager & focus) : m_host (host), m_dialog (dialog), m_focus (focus) {}
 
-    DxuiMessageResult  OnKeyDown (WPARAM vk);
+    DxuiMessageResult  OnKeyDown (WPARAM vk, bool isRepeat);
     DxuiMessageResult  OnChar    (wchar_t ch);
 
     //  Dxui's IsDialogMessage for a modeless dialog: the host's message loop
@@ -81,7 +81,7 @@ public:
     bool  IsKeyPrefixPending () const { return m_keyPrefix.has_value(); }
 
 private:
-    DxuiMessageResult  DispatchKey       (DxuiKeyEventKind kind, WPARAM code);
+    DxuiMessageResult  DispatchKey       (DxuiKeyEventKind kind, WPARAM code, bool isRepeat = false);
     DxuiMessageResult  DispatchDialogKey (WPARAM vk);
 
     IDxuiKeyRouterHost            & m_host;

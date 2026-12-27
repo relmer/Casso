@@ -59,7 +59,8 @@ namespace DxuiKeyMapTests
     {
     public:
         std::vector<int>  commands;
-        WPARAM            claimed = 0;
+        WPARAM            claimed     = 0;
+        bool              wasRepeated = false;
 
         bool  Press (WPARAM vk, bool ctrl = false, bool alt = false, bool shift = false)
         {
@@ -78,6 +79,8 @@ namespace DxuiKeyMapTests
 
         bool  OnKey (const DxuiKeyEvent & ev) override
         {
+            wasRepeated = ev.repeat;
+
             return claimed != 0 && ev.vk == claimed;
         }
 
@@ -183,6 +186,20 @@ namespace DxuiKeyMapTests
             Assert::IsTrue   (window.Press (VK_F5));
             Assert::AreEqual ((size_t) 1, window.commands.size());
             Assert::AreEqual (kRun, window.commands[0]);
+        }
+
+
+        TEST_METHOD (AHeldKeyIsARepeat)
+        {
+            RecordingWindow  window;
+
+
+
+            (void) window.GetKeyRouter().OnKeyDown (VK_RETURN, false);
+            Assert::IsFalse (window.wasRepeated);
+
+            (void) window.GetKeyRouter().OnKeyDown (VK_RETURN, true);
+            Assert::IsTrue  (window.wasRepeated);
         }
 
 

@@ -877,14 +877,16 @@ DxuiMessageResult DxuiWindow::OnMouseWheel (WPARAM wParam, LPARAM lParam, bool h
 
 DxuiMessageResult DxuiWindow::OnKeyDown (WPARAM vk, LPARAM lParam)
 {
-    UNREFERENCED_PARAMETER (lParam);
+    bool  isRepeat = (HIWORD (lParam) & KF_REPEAT) != 0;
+
+
 
     if (IsAltF4 (vk) && (IsWalkthroughOpen() || HasModalOverlay()))
     {
         return DxuiMessageResult::NotHandled;
     }
 
-    return m_keys.OnKeyDown (vk);
+    return m_keys.OnKeyDown (vk, isRepeat);
 }
 
 

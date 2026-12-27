@@ -923,6 +923,9 @@ void DxuiInfoBar::PressFocusStop()
 //
 //  DxuiInfoBar::OnKey
 //
+//  A repeat of Enter or Space is ignored, so one key press that presses a button
+//  doesn't also press one of the next notice's.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DxuiInfoBar::OnKey (const DxuiKeyEvent & ev)
@@ -952,7 +955,11 @@ bool DxuiInfoBar::OnKey (const DxuiKeyEvent & ev)
 
     case VK_RETURN:
     case VK_SPACE:
-        PressFocusStop();
+        if (!ev.repeat)
+        {
+            PressFocusStop();
+        }
+
         return true;
 
     case VK_ESCAPE:

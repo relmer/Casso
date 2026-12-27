@@ -22,7 +22,7 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DxuiMessageResult DxuiKeyRouter::OnKeyDown (WPARAM vk)
+DxuiMessageResult DxuiKeyRouter::OnKeyDown (WPARAM vk, bool isRepeat)
 {
     DxuiMessageResult  result = DxuiMessageResult::Handled;
     DxuiPopupMenu    * menu   = nullptr;
@@ -41,7 +41,7 @@ DxuiMessageResult DxuiKeyRouter::OnKeyDown (WPARAM vk)
         }
         else
         {
-            result = m_dialog.IsActive() ? DispatchDialogKey (vk) : DispatchKey (DxuiKeyEventKind::Down, vk);
+            result = m_dialog.IsActive() ? DispatchDialogKey (vk) : DispatchKey (DxuiKeyEventKind::Down, vk, isRepeat);
         }
     }
 
@@ -131,9 +131,9 @@ bool DxuiKeyRouter::ProcessDialogMessage (const MSG & msg)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DxuiMessageResult DxuiKeyRouter::DispatchKey (DxuiKeyEventKind kind, WPARAM code)
+DxuiMessageResult DxuiKeyRouter::DispatchKey (DxuiKeyEventKind kind, WPARAM code, bool isRepeat)
 {
-    DxuiKeyEvent  ev = DxuiInputState::MakeKeyEvent (kind, code);
+    DxuiKeyEvent  ev = DxuiInputState::MakeKeyEvent (kind, code, isRepeat);
 
 
 

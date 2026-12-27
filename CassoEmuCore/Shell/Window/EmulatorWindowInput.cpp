@@ -239,10 +239,10 @@ void EmulatorShell::StepChromeFocus (int dir)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool EmulatorShell::TryInfobarFocusKey (WPARAM vk)
+bool EmulatorShell::TryInfobarFocusKey (WPARAM vk, bool isRepeat)
 {
     DxuiInfoBar  * bar       = GetInfobarAtFocusIndex (m_chromeFocusIndex);
-    bool           isHandled = bar != nullptr && bar->OnKey (DxuiInputState::MakeKeyEvent (DxuiKeyEventKind::Down, vk));
+    bool           isHandled = bar != nullptr && bar->OnKey (DxuiInputState::MakeKeyEvent (DxuiKeyEventKind::Down, vk, isRepeat));
 
 
 
@@ -264,7 +264,7 @@ bool EmulatorShell::TryInfobarFocusKey (WPARAM vk)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool EmulatorShell::TryRewindBarFocusKey (WPARAM vk)
+bool EmulatorShell::TryRewindBarFocusKey (WPARAM vk, bool isRepeat)
 {
     if (m_chromeFocusIndex != s_kChromeFocusRewindBar)
     {
@@ -273,7 +273,7 @@ bool EmulatorShell::TryRewindBarFocusKey (WPARAM vk)
 
     m_renderer->GetD3D().MarkRedrawNeeded();
 
-    return m_chrome->GetRewindBar().OnKey (DxuiInputState::MakeKeyEvent (DxuiKeyEventKind::Down, vk));
+    return m_chrome->GetRewindBar().OnKey (DxuiInputState::MakeKeyEvent (DxuiKeyEventKind::Down, vk, isRepeat));
 }
 
 
@@ -320,7 +320,7 @@ void EmulatorShell::DropHiddenFocus()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool EmulatorShell::HandleChromeFocusKey (WPARAM vk)
+bool EmulatorShell::HandleChromeFocusKey (WPARAM vk, bool isRepeat)
 {
     bool  shift       = DxuiInputState::IsKeyDown (VK_SHIFT);
     int   dir         = shift ? -1 : 1;
@@ -378,13 +378,13 @@ bool EmulatorShell::HandleChromeFocusKey (WPARAM vk)
 
     // An infobar moves between its buttons and presses them, and Esc closes
     // one that has a close box.
-    else if (TryInfobarFocusKey (vk))
+    else if (TryInfobarFocusKey (vk, isRepeat))
     {
     }
 
     // The rewind bar moves between its parts and activates them. Escape closes
     // the open list of branches, and pressed again exits the ring.
-    else if (TryRewindBarFocusKey (vk))
+    else if (TryRewindBarFocusKey (vk, isRepeat))
     {
     }
     else if (exitVk)
@@ -1504,7 +1504,8 @@ ShellKeyRouting::State EmulatorShell::GetKeyRoutingState() const
 
 void EmulatorShell::DispatchShellKey (
     ShellKeyOwner  owner,
-    WPARAM         vk)
+    WPARAM         vk,
+    bool           isRepeat)
 {
     switch (owner)
     {
@@ -1541,7 +1542,7 @@ void EmulatorShell::DispatchShellKey (
     case ShellKeyOwner::Chrome:
         // While a menu title / button / drive has keyboard focus, or a menu
         // is open from any source, the ring owns every keydown.
-        (void) HandleChromeFocusKey (vk);
+        (void) HandleChromeFocusKey (vk, isRepeat);
         break;
 
     case ShellKeyOwner::Guest:
@@ -1667,7 +1668,7 @@ DxuiMessageResult EmulatorShell::OnKeyDown (WPARAM vk, LPARAM lParam)
         // rewind; one that landed on the oldest point stays stopped there.
         BAIL_OUT_IF (owner == ShellKeyOwner::Rewind && isRepeat, S_OK);
 
-        DispatchShellKey (owner, vk);
+        DispatchShellKey (owner, vk, isRepeat);
         BAIL_OUT_IF (true, S_OK);
     }
 

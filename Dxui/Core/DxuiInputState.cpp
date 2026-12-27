@@ -29,17 +29,18 @@ DxuiInputState::CursorReader  DxuiInputState::s_readCursor;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DxuiKeyEvent DxuiInputState::MakeKeyEvent (DxuiKeyEventKind kind, WPARAM vk)
+DxuiKeyEvent DxuiInputState::MakeKeyEvent (DxuiKeyEventKind kind, WPARAM vk, bool isRepeat)
 {
     DxuiKeyEvent  ev;
 
 
 
-    ev.kind  = kind;
-    ev.vk    = vk;
-    ev.shift = IsKeyDown (VK_SHIFT);
-    ev.ctrl  = IsKeyDown (VK_CONTROL);
-    ev.alt   = IsKeyDown (VK_MENU);
+    ev.kind   = kind;
+    ev.vk     = vk;
+    ev.repeat = isRepeat;
+    ev.shift  = IsKeyDown (VK_SHIFT);
+    ev.ctrl   = IsKeyDown (VK_CONTROL);
+    ev.alt    = IsKeyDown (VK_MENU);
 
     return ev;
 }

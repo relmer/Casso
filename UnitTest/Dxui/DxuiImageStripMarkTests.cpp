@@ -718,14 +718,15 @@ namespace DxuiImageStripMarkTests
 
 
 
-        bool Press (WPARAM vk, bool isShift = false)
+        bool Press (WPARAM vk, bool isShift = false, bool isRepeat = false)
         {
             DxuiKeyEvent  ev;
 
 
 
-            ev.vk    = vk;
-            ev.shift = isShift;
+            ev.vk     = vk;
+            ev.shift  = isShift;
+            ev.repeat = isRepeat;
             return bar.OnKey (ev);
         }
 
@@ -846,6 +847,24 @@ namespace DxuiImageStripMarkTests
             Assert::AreEqual<uint64_t> (12, rig.source.clicked, L"Enter switches to the row's branch");
             Assert::AreEqual<uint64_t> (0,  rig.source.hovered, L"and ends the highlight");
             Assert::IsFalse            (rig.strip.GetFlyout().IsOpen(), L"with the rows closed");
+        }
+
+
+        TEST_METHOD (HoldingEnterOnAMarkOpensItsRowsAndChoosesNone)
+        {
+            KeyRig  rig;
+
+
+
+            rig.OpenRows();
+
+            Assert::IsTrue             (rig.Press (VK_RETURN, false, true));
+            Assert::IsTrue             (rig.Press (VK_SPACE,  false, true));
+            Assert::AreEqual<uint64_t> (0, rig.source.clicked);
+            Assert::IsTrue             (rig.strip.GetFlyout().IsOpen());
+
+            (void) rig.Press (VK_RETURN);
+            Assert::AreEqual<uint64_t> (11, rig.source.clicked, L"a new press does");
         }
 
 

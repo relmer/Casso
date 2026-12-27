@@ -43,6 +43,13 @@ public:
     }
 
 
+    TEST_METHOD (MakeKeyEvent_IsARepeatOnlyWhenTold)
+    {
+        Assert::IsFalse (DxuiInputState::MakeKeyEvent (DxuiKeyEventKind::Down, VK_RETURN).repeat);
+        Assert::IsTrue  (DxuiInputState::MakeKeyEvent (DxuiKeyEventKind::Down, VK_RETURN, true).repeat);
+    }
+
+
     TEST_METHOD (MakeKeyEvent_TakesShiftAloneWhenOnlyShiftIsDown)
     {
         DxuiKeyEvent  ev;

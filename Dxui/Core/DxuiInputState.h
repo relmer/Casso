@@ -36,7 +36,7 @@ public:
 
     //  A key event of `kind` for `vk`, with Shift, Ctrl and Alt as they are
     //  now.
-    static DxuiKeyEvent  MakeKeyEvent (DxuiKeyEventKind kind, WPARAM vk);
+    static DxuiKeyEvent  MakeKeyEvent (DxuiKeyEventKind kind, WPARAM vk, bool isRepeat = false);
 
     //  Null restores the Win32 call.
     static void   SetKeyReader      (KeyReader reader)     { s_readKey      = std::move (reader); }
