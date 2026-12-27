@@ -15,7 +15,7 @@
 //  280 by 192 with colors: the dots from one buffer and, at the same offset
 //  in the other, a color byte for each 7 dots, bits 4-7 the foreground and
 //  bits 0-3 the background. Page 1 has the dots in buffer 1 and the colors
-//  in buffer 2; page 2 swaps the two.
+//  in buffer 2. On page 2 they are in buffers 3 and 4.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

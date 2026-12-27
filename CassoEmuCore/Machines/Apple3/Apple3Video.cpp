@@ -21,8 +21,8 @@ static constexpr int  s_kScrollMask     = 0x07;
 static constexpr Word s_kGraphicsStart  = 0x2000;
 static constexpr Word s_kGraphicsPage2  = 0x6000;
 static constexpr Word s_kGraphicsEnd    = 0xA000;
-static constexpr Word s_kApple2HiRes2   = 0x4000;
-static constexpr Word s_kApple2HiResEnd = 0x6000;
+static constexpr Word s_kHiResPage2     = 0x4000;
+static constexpr Word s_kHiResEnd       = 0x6000;
 static constexpr Word s_kTextEnd        = 0x0C00;
 static constexpr Word s_kScreenBlock    = 0x7F;
 static constexpr Word s_kFirstHole      = 0x78;
@@ -292,6 +292,7 @@ void Apple3Video::Render (Apple3Screen & screen) const
 //
 //  A switch or a write through the bank registers can change the picture without
 //  a write to a page the bus watches, so the picture's inputs are hashed.
+//  Page 2 of an 8K picture is at $4000, and of a 16K one at $6000.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -300,6 +301,7 @@ uint32_t Apple3Video::GetFrameSignature() const
     bool      isEmulation = IsEmulationMode();
     bool      isPicture   = isEmulation ? !m_isColor && m_isGraphics : m_isGraphics;
     bool      isText      = isEmulation || !m_isGraphics;
+    bool      is8K        = isEmulation || (!m_isColor && !m_is80Columns);
     int       scroll      = (m_isSmoothScroll && m_scrollSource) ? m_scrollSource() & s_kScrollMask : 0;
     uint32_t  hash        = s_kHashBasis;
     Word      first       = 0;
@@ -321,8 +323,8 @@ uint32_t Apple3Video::GetFrameSignature() const
 
     if (isPicture)
     {
-        first = isEmulation ? (m_isPage2 ? s_kApple2HiRes2   : s_kGraphicsStart) : (m_isPage2 ? s_kGraphicsPage2 : s_kGraphicsStart);
-        end   = isEmulation ? (m_isPage2 ? s_kApple2HiResEnd : s_kApple2HiRes2)  : (m_isPage2 ? s_kGraphicsEnd   : s_kGraphicsPage2);
+        first = is8K ? (m_isPage2 ? s_kHiResPage2 : s_kGraphicsStart) : (m_isPage2 ? s_kGraphicsPage2 : s_kGraphicsStart);
+        end   = is8K ? (m_isPage2 ? s_kHiResEnd   : s_kHiResPage2)    : (m_isPage2 ? s_kGraphicsEnd   : s_kGraphicsPage2);
 
         HashDisplay (first, end, hash);
     }

@@ -113,10 +113,10 @@ public:
     }
 
 
-    TEST_METHOD (ColorHiRes_Page2_SwapsDotsAndColors)
+    TEST_METHOD (ColorHiRes_Page2_IsBuffers3And4)
     {
-        Poke (0x4000, 0x01);
-        Poke (0x2000, 0x3C);
+        Poke (0x6000, 0x01);
+        Poke (0x8000, 0x3C);
 
         Decode (Apple3ColorHiResMode(), true);
         Assert::AreEqual ((Byte) 0x3, m_screen.Get (0, 0));

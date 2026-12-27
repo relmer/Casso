@@ -213,7 +213,7 @@ least 500 microseconds, starts the ramp and times it until `$C066` goes low
 | 40-column color: characters at `$0400`, colors at `$0800`, one to one; color byte bits 4-7 foreground, bits 0-3 background; page 2 swaps the two | SVC 6.3 |
 | 80-column: `$0400` has the first, third... characters and `$0800` the second, fourth...; page 2 swaps them | SVC 6.3-6.4 |
 | 280 by 192 black and white: page 1 `$2000-$3FFF`, page 2 `$4000-$5FFF` | SVC 6.4 |
-| 280 by 192 color: page 1 dots at `$2000`, colors at `$4000`, one color byte per 7 dots; page 2 swaps them | SVC 6.4-6.5; SDD p. 90 |
+| 280 by 192 color: page 1 dots at `$2000`, colors at `$4000`, one color byte per 7 dots; page 2 dots at `$6000`, colors at `$8000` | SVC 6.4-6.5; SDD p. 90; page 2 from Apple's System Demo and MAME, 2026-12-26 |
 | 560 by 192: page 1 `$2000` then `$4000` alternately, 7 dots per byte; page 2 `$6000` and `$8000-$9FFF` | SVC 6.5 |
 | 140 by 192: 4 bits per pixel, bytes alternately from `$2000` and `$4000`, 4 bytes to 7 pixels; page 2 `$6000` and `$8000` | SVC 6.5-6.8 |
 | In every mode 7 bits of each byte are displayed, least significant first; bit 7 is ignored | SVC 6.5-6.6 |

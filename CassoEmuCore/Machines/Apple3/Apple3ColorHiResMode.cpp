@@ -24,8 +24,8 @@ static constexpr Byte  s_kColorMask       = 0x0F;
 
 void Apple3ColorHiResMode::Decode (const Apple3VideoInput & input, Apple3Screen & screen) const
 {
-    Word  dotBuffer   = input.isPage2 ? Apple3GraphicsRows::kBuffer2 : Apple3GraphicsRows::kBuffer1;
-    Word  colorBuffer = input.isPage2 ? Apple3GraphicsRows::kBuffer1 : Apple3GraphicsRows::kBuffer2;
+    Word  dotBuffer   = input.isPage2 ? Apple3GraphicsRows::kBuffer3 : Apple3GraphicsRows::kBuffer1;
+    Word  colorBuffer = input.isPage2 ? Apple3GraphicsRows::kBuffer4 : Apple3GraphicsRows::kBuffer2;
 
 
 

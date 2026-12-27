@@ -228,11 +228,12 @@ public:
     //  above the pages the bus watches, and with nothing else.
     TEST_METHOD (FrameSignature_ChangesWithThePictureOnly)
     {
-        auto                     rig      = std::make_unique<Rig>();
-        std::vector<Byte>        graphics (0xA000);
-        uint32_t                 before   = 0;
-        static constexpr Word    kHole    = 0x0478;
-        static constexpr Word    kPage2   = 0x9000;
+        auto                     rig        = std::make_unique<Rig>();
+        std::vector<Byte>        graphics   (0xA000);
+        uint32_t                 before     = 0;
+        static constexpr Word    kHole      = 0x0478;
+        static constexpr Word    kPage2     = 0x9000;
+        static constexpr Word    kMonoPage2 = 0x5000;
 
 
 
@@ -258,6 +259,15 @@ public:
         before           = rig->video.GetFrameSignature();
         graphics[kPage2] = 2;
         Assert::AreNotEqual (before, rig->video.GetFrameSignature(), L"graphics page 2");
+
+        rig->video.HandleSwitch (0xC050);
+        rig->video.HandleSwitch (0xC052);
+        before           = rig->video.GetFrameSignature();
+        graphics[kPage2] = 3;
+        Assert::AreEqual (before, rig->video.GetFrameSignature(), L"page 2 of a 16K picture");
+
+        graphics[kMonoPage2] = 1;
+        Assert::AreNotEqual (before, rig->video.GetFrameSignature(), L"page 2 of an 8K picture");
 
         before = rig->video.GetFrameSignature();
 
