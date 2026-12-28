@@ -38,6 +38,12 @@ private:
         uint64_t  lastCycle = 0;
     };
 
+    struct Register
+    {
+        std::string               name;
+        std::map<uint32_t, Byte>  bytes;     // by address
+    };
+
     static std::string  FormatWrites (const std::vector<std::pair<uint32_t, Byte>> & writes);
 
     std::optional<Run>  m_run;

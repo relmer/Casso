@@ -2196,7 +2196,7 @@ where the program and not the hardware caused the entry.
   language card switch, and for any other switch that was on in the time it
   covers. Zoom, pan and hide it as you do the sound log's.
 - The **interrupt log** shows each interrupt request a device makes and ends, and
-  each IRQ and NMI the CPU takes, with the address it interrupted. A request is
+  each IRQ and NMI the CPU takes, with the instruction it interrupted. A request is
   one row, with the cycles until the CPU took it, the cycles until it ended,
   and how many the device makes a second.
 - The **device log** shows the bytes a program prints, the //c mouse's movement

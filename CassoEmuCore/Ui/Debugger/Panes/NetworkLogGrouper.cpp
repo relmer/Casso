@@ -47,15 +47,16 @@ size_t NetworkLogGrouper::FindGroup (const Rows & rows, size_t index)
 //
 //  A register of several bytes is once in the text, with the value its bytes
 //  make: an address of four, a port or a count of two, and anything else in
-//  hex.
+//  hex. A second write to the same byte starts the register again, since it
+//  replaces the value.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string NetworkLogGrouper::FormatWrites (const std::vector<std::pair<uint32_t, Byte>> & writes)
 {
-    std::vector<std::pair<std::string, std::vector<Byte>>>  registers;
-    std::string                                             name;
-    std::string                                             text;
+    std::vector<Register>  registers;
+    std::string            name;
+    std::string            text;
 
 
 
@@ -68,20 +69,27 @@ std::string NetworkLogGrouper::FormatWrites (const std::vector<std::pair<uint32_
             name.pop_back();
         }
 
-        auto  found = std::ranges::find (registers, name, &std::pair<std::string, std::vector<Byte>>::first);
+        auto  found = std::ranges::find (registers.rbegin(), registers.rend(), name, &Register::name);
 
-        if (found == registers.end())
+        if (found == registers.rend() || found->bytes.contains (address))
         {
-            registers.push_back ({ name, { value } });
+            registers.push_back ({ name, { { address, value } } });
         }
         else
         {
-            found->second.push_back (value);
+            found->bytes[address] = value;
         }
     }
 
-    for (const auto & [each, bytes] : registers)
+    for (const auto & [each, byAddress] : registers)
     {
+        std::vector<Byte>  bytes;
+
+        for (const auto & [address, value] : byAddress)
+        {
+            bytes.push_back (value);
+        }
+
         text += text.empty() ? "" : ", ";
 
         if (bytes.size() == 4)

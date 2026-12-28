@@ -130,6 +130,7 @@ std::string ToggleRuns::FormatLength (uint64_t cycles)
 {
     constexpr double  kMsPerSecond = 1000.0;
     constexpr double  kTenth       = 10.0;
+    constexpr double  kShortest    = 0.1;
     double            ms           = (double) cycles * kMsPerSecond / kClockHz;
 
 
@@ -137,6 +138,11 @@ std::string ToggleRuns::FormatLength (uint64_t cycles)
     if (ms >= kMsPerSecond)
     {
         return std::format ("{:.1f} s", ms / kMsPerSecond);
+    }
+
+    if (ms < kShortest)
+    {
+        return std::format ("{} cycles", cycles);
     }
 
     return (ms >= kTenth) ? std::format ("{:.0f} ms", ms) : std::format ("{:.1f} ms", ms);

@@ -14,6 +14,7 @@
 #include "Ui/Debugger/Panes/ProDosFileMap.h"
 #include "Ui/Debugger/Panes/SectorFileMap.h"
 #include "Ui/Debugger/Panes/SoundLanes.h"
+#include "Ui/Debugger/Panes/ToggleRuns.h"
 #include "Ui/Debugger/Panes/XmodemFrame.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -322,7 +323,8 @@ namespace LogGrouperTests
                 MakeIo (4, { .cycle = 18008, .kind = IoEventKind::InterruptOn,    .slot = 4, .reg = 1 }) });
 
             Assert::AreEqual ((size_t) 3, pane.GetView().size());
-            Assert::AreEqual (std::wstring (L"Taken after 5 cycles at $0C12 MAINLOOP, request ended after 412 more"), GetColumn (pane, DeviceLogPane::kEvent)[1]);
+            Assert::AreEqual (std::wstring (L"Taken after 5 cycles, request ended after 412 more"), GetColumn (pane, DeviceLogPane::kEvent)[1]);
+            Assert::AreEqual (std::wstring (L"$0C12 MAINLOOP"), GetColumn (pane, DeviceLogPane::kInstruction)[1]);
         }
 
 
@@ -626,6 +628,28 @@ namespace LogGrouperTests
 
             Assert::AreEqual ((size_t) 2, pane.GetView().size());
             Assert::IsTrue   (GetColumn (pane, CommLogPane::kText)[1].ends_with (L" = 127.0.0.1"), GetColumn (pane, CommLogPane::kText)[1].c_str());
+        }
+
+
+        TEST_METHOD (ASecondWriteToARegisterIsItsNewValue)
+        {
+            DxuiListView  list;
+            CommLogPane   pane (&list, [] (const DebugLogRequest &) {}, true);
+
+
+
+            Show (pane, std::vector<IoLogRow> {
+                MakeIo (1, { .cycle = 20, .kind = IoEventKind::NetworkRegister, .chip = 4, .value = 0x80 }),
+                MakeIo (2, { .cycle = 40, .kind = IoEventKind::NetworkRegister, .chip = 4, .value = 0x03 }) });
+
+            Assert::AreEqual (std::wstring (L"MR = $80, MR = $03"), GetColumn (pane, CommLogPane::kText)[1]);
+        }
+
+
+        TEST_METHOD (AVeryShortTimeIsInCycles)
+        {
+            Assert::AreEqual (std::string ("12 cycles"), ToggleRuns::FormatLength (12));
+            Assert::AreEqual (std::string ("0.5 ms"),    ToggleRuns::FormatLength (511));
         }
 
 
