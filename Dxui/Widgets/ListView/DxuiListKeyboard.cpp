@@ -239,7 +239,7 @@ bool DxuiListKeyboard::HandleKeyboardGroupedNav (WPARAM vk, bool shift, bool ctr
             m_list.SetSelectedRow (row);
         }
 
-        if (m_list.m_multiSelect && m_list.m_onSelectionChanged)
+        if ((m_list.m_multiSelect || m_list.m_kbMoveNotify) && m_list.m_onSelectionChanged)
         {
             m_list.m_onSelectionChanged (row);
         }
@@ -424,10 +424,8 @@ void DxuiListKeyboard::ApplyKeyboardMove (int row, bool shift, bool ctrl)
         m_list.SetSelectedRow (row);
     }
 
-    //  Reported only with multiple selection on, where a keyboard move is a
-    //  selection change like any click; a single-select list has always left
-    //  keyboard moves unreported.
-    if (m_list.m_multiSelect && m_list.m_onSelectionChanged)
+    //  Reported as in HandleKeyboardRowNav.
+    if ((m_list.m_multiSelect || m_list.m_kbMoveNotify) && m_list.m_onSelectionChanged)
     {
         m_keyMoveRow     = row;
         m_keyMovePending = true;

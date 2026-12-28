@@ -107,8 +107,9 @@ public:
     //  Whether a group or a page is still sliding, so the host keeps painting.
     bool                        IsGroupSliding         () { return m_grouping.IsGroupSliding(); }
 
-    //  The group whose header has the keyboard, or -1 when a row has it. A
-    //  header takes focus but never selection: selecting it selects its rows.
+    //  The group whose header has the keyboard, or -1 when a row has it.
+    //  Selecting a header selects its rows, or no row in a list that selects
+    //  one row at a time.
     int                         GetFocusedGroup        () const { return m_focusGroup; }
 
     //  Whether an item view cut the item's name short with an ellipsis when it
@@ -274,7 +275,8 @@ public:
     // selection-changed callback with the row the click landed on.
     void                      ClickRow        (int row, bool ctrl, bool shift);
 
-    //  Selects every row of a group, as a click on its header does.
+    //  Selects a group's header, as a click on it does: every row of the group,
+    //  or no row in a list that selects one row at a time.
     void                      SelectGroup     (int group) { m_grouping.SelectGroup (group); }
 
     // Selects every row, when multiple selection is on.

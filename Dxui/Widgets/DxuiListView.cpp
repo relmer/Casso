@@ -575,6 +575,9 @@ void DxuiListView::SetSelectedRow (int r)
         return;
     }
 
+    //  With one row selected at a time, a selected header is no longer selected.
+    m_focusGroup = m_multiSelect ? m_focusGroup : -1;
+
     EnsureVisible (r);
     m_selectedRow       = r;
     m_anchorRow = r;
