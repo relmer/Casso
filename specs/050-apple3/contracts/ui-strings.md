@@ -14,9 +14,9 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Machine page, slots | Slot 1, Slot 2, Slot 3, Slot 4 | approved 2026-11-18 |
 | Slot options | Empty, ProFile interface card | approved 2026-11-18 |
 | Ports page row | Serial port: | approved 2026-11-18 |
-| Ports page row, the external drives (the //c's label) | Disk port: | awaiting approval |
-| Ports page, Disk port row text | Empty; Disk ///; 2 Disk /// drives; 3 Disk /// drives | awaiting approval |
-| Ports page, Disk port options (the Slots page's label) | Drives: 0, 1, 2, 3 | awaiting approval |
+| Ports page row, the external drives (the //c's label) | Disk port: | approved 2026-12-28 |
+| Ports page, Disk port row text | Empty; Disk ///; 2 Disk /// drives; 3 Disk /// drives | approved 2026-12-28 |
+| Ports page, Disk port options (the Slots page's label) | Drives: 0, 1, 2, 3 | approved 2026-12-28 |
 | Machine page, ports | Joystick port A, Joystick port B | approved 2026-11-18 |
 | Printing page, ImageWriter II on the Apple ///'s port | ImageWriter II on the serial port | approved 2026-12-28 |
 | Machine page, joystick port options | None, Player 1, Player 2 | approved 2026-12-23 |
