@@ -145,7 +145,7 @@ it back with Casso's disk tools.
 - [x] T051 [US3] Add `AppleMonitorIII` with green as its phosphor to `CassoEmuCore/Config/MonitorCatalog.h` (its mesh arrives in Phase 12; until then it uses the Monitor II mesh)
 - [x] T052 [US3] Write `scripts/CompareMameFrame.ps1` (headless MAME snapshot, headless Casso frame at the same emulated time, color index mapping, differing pixel report)
 - [x] T053 [US3] Run T052 for each mode with a disk that draws in it; check each difference against the documents before changing code; store the results in `specs/050-apple3/validation/mame-frames.md`
-- [ ] T054 [US3] Confirm screenshot capture and the CRT effects work with each mode (FR-023)
+- [x] T054 [US3] Confirm screenshot capture and the CRT effects work with each mode (FR-023)
 
 **Checkpoint**: every mode matches.
 
@@ -163,7 +163,7 @@ it back with Casso's disk tools.
 - [x] T058 [US6] Audit every feature that depends on the machine type (menus, command line, debug channel, MCP adapter, screenshot capture, disk tools, game controllers, drive audio, cassette, printer, update check) and make each work or be disabled with "Not available on the Apple ///" (FR-035); list the audit in `specs/050-apple3/validation/feature-audit.md`
 - [x] T059 [P] [US6] Add `--machine Apple3` and `--machine Apple3Plus` handling (both in `--help`) and drag-and-drop mounting to the built-in drive in `CassoEmuCore/Cli/` and `CassoEmuCore/Shell/`
 - [x] T060 [P] [US6] Extend the flat themes' drive and status widgets to four drives (FR-067) in `CassoEmuCore/Ui/Chrome/`
-- [ ] T149 [US6] Show the Apple ///'s real clock rates in the CPU speed list and the status bar: 2 MHz, and `2 MHz (1 MHz software requested)` while software has the 1 MHz mode selected for longer than a short drop, without flicker. Done: `SlowdownReason::SlowClock`, fed to `AcceleratorSlowdownGovernor` once a frame from `Apple3TimeBase::IsOneMhz` in `EmulatorShell::UpdateAcceleratorSlowdown`, and shown by `EmulatorCommands::GetSpeedLabel` with no icon; unit tests in `ChromeStatusBarTests.cpp`, `AcceleratorSlowdownGovernorTests.cpp` and `HardwarePageTests.cpp`. Open: a check on screen
+- [x] T149 [US6] Show the Apple ///'s real clock rates in the CPU speed list and the status bar: 2 MHz, and `2 MHz (1 MHz software requested)` while software has the 1 MHz mode selected for longer than a short drop, without flicker. Done: `SlowdownReason::SlowClock`, fed to `AcceleratorSlowdownGovernor` once a frame from `Apple3TimeBase::IsOneMhz` in `EmulatorShell::UpdateAcceleratorSlowdown`, and shown by `EmulatorCommands::GetSpeedLabel` with no icon; unit tests in `ChromeStatusBarTests.cpp`, `AcceleratorSlowdownGovernorTests.cpp` and `HardwarePageTests.cpp`. Checked on screen on 2026-12-28
 
 ---
 
@@ -279,7 +279,7 @@ Phases 3 to 11; can start after T001.
 - [x] T114 [US10] Add the stack to `CassoEmuCore/Ui/Scene/DeskSceneLayout.h` and `.cpp`: body, optional ProFile, monitor, with the side row for other drives
 - [x] T115 [US10] Give the built-in drive and the Disk /// the lamp, door, drop and eject interactions (FR-062, FR-063) in `CassoEmuCore/Ui/Scene/DeskSceneHitTester.cpp` and the scene's drive state
 - [x] T116 [US10] Point `AppleMonitorIII` in `CassoEmuCore/Config/MonitorCatalog.h` at the Monitor /// mesh, with the emulated screen on its tube
-- [ ] T117 [US10] Ask the owner, then launch Casso with `--title` on the portrait monitor, capture each arrangement and compare with the reference photographs
+- [x] T117 [US10] Ask the owner, then launch Casso with `--title` on the portrait monitor, capture each arrangement and compare with the reference photographs
 
 From the owner's walk of 2026-12-26. The photographs are in
 `%USERPROFILE%\Downloads\Casso\apple3\photos`; the ones in `monitor3` that end
@@ -437,7 +437,6 @@ says otherwise.
   `ba22dd6b6`.
 - The strings in `contracts/ui-strings.md` were approved on 2026-12-26. A
   CHANGELOG entry for the key changes awaits the owner.
-- A look on screen: T054, T149, the interlace switch, and the keyboard map.
 - `validation/feature-audit.md` lists what the audit left open.
 - The System Demo's DSK file, which the file listing and CassoLink tests use, stops with
   `SYSTEM FAILURE = $06`: the disk is copy protected. Its WOZ,
