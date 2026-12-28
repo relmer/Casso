@@ -502,7 +502,7 @@ std::vector<DeskDrive> DeskDrivePlan::Collect (const MachineConfig & config, int
 
     for (const SlotConfig & slot : config.slots)
     {
-        if (!slot.enabled || (BlockDeviceCatalog::FindCard (slot.device) == nullptr && slot.device != kpszApple3ProFileCardDevice))
+        if (!slot.enabled || BlockDeviceCatalog::FindPortCard (slot.device) == nullptr)
         {
             continue;
         }

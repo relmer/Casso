@@ -913,7 +913,7 @@ std::vector<DxuiTreeNode> HardwarePage::BuildNodes (const std::vector<HardwareEn
 
 void HardwarePage::AddDriveRows (const HardwareEntry & entry, DxuiTreeNode & slotRow, size_t entryIndex)
 {
-    const BlockCardSpec  * card = BlockDeviceCatalog::FindCard (entry.type);
+    const BlockCardSpec  * card = BlockDeviceCatalog::FindPortCard (entry.type);
 
 
 

@@ -498,6 +498,41 @@ public:
     }
 
 
+    //  The card's drive can be the 10 MB one or none, which takes a reset.
+    TEST_METHOD (ProFileCard_TakesEitherSizeOfDrive)
+    {
+        SettingsPanelState  state;
+        SettingsPanelState  reloaded;
+        JsonValue           defaults = Parse (EmbeddedMachineJson::Load (IDR_MACHINE_APPLE3));
+        size_t              card     = 0;
+        HRESULT             hr       = S_OK;
+        auto                find     = [] (const SettingsPanelState & from)
+        {
+            return (size_t) (std::ranges::find (from.GetHardware(), kpszApple3ProFileCardDevice, &HardwareEntry::type) - from.GetHardware().begin());
+        };
+
+
+
+        AssertSucceeded  (state.LoadFromMachine ("Apple3", defaults, defaults));
+        card = find (state);
+        Assert::IsTrue   (card < state.GetHardware().size());
+        Assert::AreEqual (std::string (kpszProFile5Device), state.GetHardware()[card].ports[0]);
+
+        AssertSucceeded  (state.SetPortDrive (card, 0, kpszProFile10Device));
+        Assert::IsTrue   (state.RequiresReset());
+
+        hr = state.SetPortDrive (card, 0, kpszSider20Device);
+        Assert::IsTrue   (FAILED (hr), L"not a drive the card takes");
+
+        AssertSucceeded  (reloaded.LoadFromMachine ("Apple3", defaults, state.BuildCurrentJson()));
+        Assert::AreEqual (std::string (kpszProFile10Device), reloaded.GetHardware()[find (reloaded)].ports[0]);
+
+        AssertSucceeded  (state.SetPortDrive (card, 0, std::string()));
+        AssertSucceeded  (reloaded.LoadFromMachine ("Apple3", defaults, state.BuildCurrentJson()));
+        Assert::AreEqual (std::string(), reloaded.GetHardware()[find (reloaded)].ports[0]);
+    }
+
+
     TEST_METHOD (DriveAndPlacementChoices)
     {
         std::vector<std::wstring>  drives     = HardwarePage::MakeDriveChoices (3);

@@ -826,7 +826,7 @@ void SlotsPage::RebuildDetail()
     }
 
     selected      = (entry >= 0) ? &m_state->GetHardware()[(size_t) entry] : nullptr;
-    card          = (selected != nullptr) ? BlockDeviceCatalog::FindCard (selected->type) : nullptr;
+    card          = (selected != nullptr) ? BlockDeviceCatalog::FindPortCard (selected->type) : nullptr;
     BuildChoices     (m_selectedSlot, m_cardChoices, cardIndex, isLocked);
     ApplyRunningCard (m_selectedSlot, m_cardChoices, cardIndex);
 
@@ -1000,7 +1000,7 @@ void SlotsPage::Relayout()
     int                    panelBottom = 0;
     int                    entry       = GetSelectedEntry();
     const HardwareEntry  * selected    = (m_state != nullptr && entry >= 0) ? &m_state->GetHardware()[(size_t) entry] : nullptr;
-    const BlockCardSpec  * card        = (selected != nullptr) ? BlockDeviceCatalog::FindCard (selected->type) : nullptr;
+    const BlockCardSpec  * card        = (selected != nullptr) ? BlockDeviceCatalog::FindPortCard (selected->type) : nullptr;
     bool                   showBlock   = card != nullptr;
     bool                   showCount   = (showBlock && m_isCounted) || IsDiskIiSelected() || IsMemorySelected();
     bool                   showSerial  = IsSerialSelected();
@@ -1898,7 +1898,7 @@ void SlotsPage::ApplyCard (const std::string & device)
 void SlotsPage::ChoosePortDrive (size_t port, int choice)
 {
     int                    entry  = GetSelectedEntry();
-    const BlockCardSpec  * card   = (entry >= 0) ? BlockDeviceCatalog::FindCard (m_state->GetHardware()[(size_t) entry].type) : nullptr;
+    const BlockCardSpec  * card   = (entry >= 0) ? BlockDeviceCatalog::FindPortCard (m_state->GetHardware()[(size_t) entry].type) : nullptr;
     std::string            device;
 
 

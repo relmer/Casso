@@ -405,7 +405,7 @@ bool SettingsPanelState::RequiresReset() const
     {
         const HardwareEntry  & before    = m_original.hardware[i];
         const HardwareEntry  & after     = m_current.hardware[i];
-        bool                   isStorage = BlockDeviceCatalog::FindCard (after.type) != nullptr;
+        bool                   isStorage = BlockDeviceCatalog::FindPortCard (after.type) != nullptr;
 
 
 

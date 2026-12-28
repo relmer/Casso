@@ -305,9 +305,10 @@ void Apple3MachineBuilder::WireSerialPort (const MachineConfig & config)
 //
 //  A ProFile interface card in each slot that lists one, with the drive its
 //  port lists, 5 or 10 MB, and the drive's image. An unknown drive is a
-//  5 MB. When an image fails to attach, the drive is empty, and the reason
-//  is added to the machine's media problems. The drive's clock is the CPU's
-//  cycle count, for the activity lamp.
+//  5 MB. A card without a drive isn't connected. When an image
+//  fails to attach, the drive is empty, and the reason is added to the
+//  machine's media problems. The drive's clock is the CPU's cycle count, for
+//  the activity lamp.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -327,7 +328,7 @@ HRESULT Apple3MachineBuilder::WireProFiles (const MachineConfig & config)
 
 
 
-        if (!slot.enabled || slot.device != kpszApple3ProFileCardDevice)
+        if (!slot.enabled || slot.device != kpszApple3ProFileCardDevice || device.empty())
         {
             continue;
         }

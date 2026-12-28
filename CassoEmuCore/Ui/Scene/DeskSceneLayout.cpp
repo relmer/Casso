@@ -1677,7 +1677,7 @@ HRESULT DeskSceneLayout::SolveComposition (const RECT             & viewportPx,
         // pathological viewport from turning the frame into a fisheye.
         for (int pass = 0; pass < kFitPasses; pass++)
         {
-            float   eye[3]   = { at[0], glassCy + (eyeUp - glassCy) * backOff, kViewingDistanceMm * backOff };
+            float     eye[3] = { at[0], glassCy + (eyeUp - glassCy) * backOff, kViewingDistanceMm * backOff };
             ViewSpan  span;
 
             SceneCamera::LookAtRH (eye, at, out.view);

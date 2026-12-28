@@ -109,6 +109,10 @@ public:
     static const BlockCardSpec   * FindCard  (const std::string & device);
     static const BlockDriveSpec  * FindDrive (const std::string & device);
 
+    //  A card with drives to choose: any of the cards above, or the
+    //  Apple ///'s ProFile card.
+    static const BlockCardSpec   * FindPortCard (const std::string & device);
+
     //  True when the card can be hosted by the machine, or when the machine
     //  is not one Casso ships, whose hardware Casso cannot judge.
     static bool  CanHost       (const BlockCardSpec & card, const std::string & machineId);

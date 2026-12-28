@@ -657,7 +657,7 @@ HRESULT SlotCards::SetPortDrive (std::vector<HardwareEntry> & entries, size_t in
     CBR (inRange);
 
     entry = &entries[index];
-    card  = BlockDeviceCatalog::FindCard (entry->type);
+    card  = BlockDeviceCatalog::FindPortCard (entry->type);
     CBR (card != nullptr && !card->isChain && port < (size_t) card->portCount);
 
     for (const char * drive : card->drives)
