@@ -184,7 +184,7 @@ namespace DebuggerTests
             lines = rig.RunOk ("SOUNDLOG").text;
             Assert::AreEqual (std::string ("9 entries:"), lines.at (0));
             Assert::IsTrue   (lines.at (2).find ("+4") != std::string::npos, L"one LDA after the first toggle");
-            Assert::IsTrue   (lines.at (9).ends_with ("Mockingboard chip 1 AY R07 = $38"));
+            Assert::IsTrue   (lines.at (9).ends_with ("AY 1 R07 = $38"));
 
             lines = rig.RunOk ("SOUNDLOG LIST 2").text;
             Assert::AreEqual (std::string ("The last 2 entries:"), lines.at (0));

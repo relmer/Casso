@@ -92,9 +92,11 @@ protected:
 
 private:
     //  The version of the headings the saved options were written with: 2
-    //  from Scanline and Line cycle on, and 3 from Slot on.
-    static constexpr int  kHeadingsVersion     = 3;
+    //  from Scanline and Line cycle on, 3 from Slot on, and 4 from the chips
+    //  in Source on.
+    static constexpr int  kHeadingsVersion     = 4;
     static constexpr int  kSlotHeadingsVersion = 3;
+    static constexpr int  kChipHeadingsVersion = 4;
 
     bool                          m_isVideo = false;
     std::array<bool, kLaneCount>  m_lanes   = { true, true, true, true };

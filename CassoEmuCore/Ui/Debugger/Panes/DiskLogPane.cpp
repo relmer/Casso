@@ -190,7 +190,7 @@ std::wstring DiskLogPane::ListRejected (
 //
 //  GetOptionsText
 //
-//  kinds=11111111;severity=111;drive=0;track=...;sector=...;headings=4;columnLayout=1011111111 0,0,0,0,0,0,0,0,0,0
+//  kinds=11111111;severity=111;drive=0;track=...;sector=...;headings=5;columnLayout=1111111111 0,0,0,0,0,0,0,0,0,0
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -230,6 +230,7 @@ std::string DiskLogPane::GetOptionsText() const
 
 void DiskLogPane::SetOptionsText (const std::string & text)
 {
+    int          headings = EventLogText::GetHeadings (text, 1);
     size_t       start    = 0;
     size_t       end      = 0;
     size_t       equal    = 0;
@@ -284,10 +285,16 @@ void DiskLogPane::SetOptionsText (const std::string & text)
         start = end + 1;
     }
 
-    //  A layout saved with older headings is for other columns.
-    if (!layout.empty() && EventLogText::GetHeadings (text, 1) >= kHeadingsVersion)
+    //  A layout saved before the Slot column is for other columns, and one
+    //  saved while Cycle was hidden by default has it turned on.
+    if (!layout.empty() && headings >= kSlotHeadingsVersion)
     {
         SetColumnsText (layout);
+
+        if (headings < kCycleHeadingsVersion)
+        {
+            SetColumnShown (kCycle, true);
+        }
     }
 
     m_sector = TrackSectorPredicate::Parse (m_sectorText, TrackSectorPredicate::Mode::Sector);
@@ -614,7 +621,7 @@ void DiskLogPane::GetPlace (const Disk2Event & event, std::wstring & track, std:
 DiskLogPane::ColumnSpecs DiskLogPane::GetColumnSpecs() const
 {
     return { { L"Time",      DxuiTextHAlign::Left,  kFit, true  },
-             { L"Cycle",     DxuiTextHAlign::Right,  110, false },
+             { L"Cycle",     DxuiTextHAlign::Right,  110, true  },
              { L"Severity",  DxuiTextHAlign::Left,  kFit, true  },
              { L"Event",     DxuiTextHAlign::Left,  kFit, true  },
              { L"Slot",      DxuiTextHAlign::Right,   48, true  },

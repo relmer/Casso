@@ -4,8 +4,6 @@
 #include "Debugger/IoEventLog.h"
 #include "Debugger/Reverse/InputJournal.h"
 #include "Ui/Debugger/Panes/InputLogPane.h"
-#include "Debugger/IoEventLog.h"
-#include "Core/TextEncoding.h"
 
 
 
@@ -66,7 +64,7 @@ void InputLogPane::SetMouseButtonAtC063 (bool isMouseButton)
 //
 //  GetOptionsText
 //
-//  lanes=11111;pairs=11;columnLayout=101111 0,0,0,0,0,0
+//  lanes=11111;pairs=11;headings=1;columnLayout=1111111 0,0,0,0,0,0,0
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -81,7 +79,8 @@ std::string InputLogPane::GetOptionsText() const
         lanes += isShown ? '1' : '0';
     }
 
-    return std::format ("lanes={};pairs={}{};columnLayout={}", lanes, m_isPairJoystick[0] ? 1 : 0, m_isPairJoystick[1] ? 1 : 0, GetColumnsText());
+    return std::format ("lanes={};pairs={}{};headings={};columnLayout={}", lanes, m_isPairJoystick[0] ? 1 : 0, m_isPairJoystick[1] ? 1 : 0,
+                        kHeadingsVersion, GetColumnsText());
 }
 
 
@@ -92,7 +91,8 @@ std::string InputLogPane::GetOptionsText() const
 //
 //  SetOptionsText
 //
-//  Fields missing or not understood are left as they were.
+//  Fields missing or not understood are left as they were. A layout saved
+//  while Cycle was hidden by default has it turned on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -134,6 +134,11 @@ void InputLogPane::SetOptionsText (const std::string & text)
         else if (key == "columnLayout")
         {
             SetColumnsText (value);
+
+            if (EventLogText::GetHeadings (text, 0) < kHeadingsVersion)
+            {
+                SetColumnShown (kCycle, true);
+            }
         }
 
         start = end + 1;
@@ -339,7 +344,7 @@ void InputLogPane::FormatEvent (
         case InputEventType::HostKeyDown:
             out.input   = GetKeyName (event.payload.key.ascii);
             out.value   = EventLogText::FormatByteChar (event.payload.key.ascii);
-            out.meaning = L"Key down: " + out.value;
+            out.meaning = L"Key down: " + FormatKey (event.payload.key.ascii);
             break;
 
         case InputEventType::HostKeyUp:
@@ -350,13 +355,13 @@ void InputLogPane::FormatEvent (
         case InputEventType::HostAutoRepeat:
             out.input   = GetKeyName (event.payload.key.ascii);
             out.value   = EventLogText::FormatByteChar (event.payload.key.ascii);
-            out.meaning = L"Auto-repeat: " + out.value;
+            out.meaning = L"Auto-repeat: " + FormatKey (event.payload.key.ascii);
             break;
 
         case InputEventType::HostPaste:
             out.input   = GetKeyName (event.payload.key.ascii);
             out.value   = EventLogText::FormatByteChar (event.payload.key.ascii);
-            out.meaning = L"Paste: " + out.value;
+            out.meaning = L"Paste: " + FormatKey (event.payload.key.ascii);
             break;
 
         case InputEventType::HostPaddle:
@@ -406,7 +411,7 @@ void InputLogPane::FormatEvent (
             out.address = std::format (L"${:04X}", address);
             out.input   = L"Keyboard";
             out.value   = std::format (L"${:02X}", value);
-            out.meaning = std::format (L"Read {} -> {}  key='{}' strobe={}", out.address, out.value, EventLogText::GetPrintable (value),
+            out.meaning = std::format (L"Read {} -> {}  key={} strobe={}", out.address, out.value, FormatKey (value),
                                        ((flags & InputEvent::kFlagStrobe) != 0) ? 1 : 0);
             break;
 
@@ -538,6 +543,25 @@ std::wstring InputLogPane::GetKeyName (uint8_t ascii)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FormatKey
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring InputLogPane::FormatKey (uint8_t ascii)
+{
+    std::wstring  name = GetKeyName (ascii);
+
+
+
+    return (name.size() == 1) ? L"'" + name + L"'" : name;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GetColumnSpecs
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -545,7 +569,7 @@ std::wstring InputLogPane::GetKeyName (uint8_t ascii)
 InputLogPane::ColumnSpecs InputLogPane::GetColumnSpecs() const
 {
     return { { L"Time",      DxuiTextHAlign::Left, kFit, true,  L"The host's clock at the entry" },
-             { L"Cycle",     DxuiTextHAlign::Right, 110, false, L"The CPU's cycle count since the last power cycle" },
+             { L"Cycle",     DxuiTextHAlign::Right, 110, true,  L"The CPU's cycle count since the last power cycle" },
              { L"Source",    DxuiTextHAlign::Left,   60, true,  L"Host for input from this computer, Guest for the program's reads" },
              { L"Address",   DxuiTextHAlign::Left,   70, true,  L"The soft switch the program read or wrote" },
              { L"Input",     DxuiTextHAlign::Left,   90, true,  L"The key, button, axis or port, for host and guest rows alike" },

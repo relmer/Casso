@@ -1046,6 +1046,61 @@ namespace EventLogPaneTests
         }
 
 
+        //  Cycle was hidden by default until these headings. Older options
+        //  have it turned on, with the rest of their columns applied, and
+        //  options saved since have it as it was saved.
+        TEST_METHOD (TheDiskAndInputLogsHaveTheCycleColumn)
+        {
+            DxuiListView   list;
+            DxuiListView   other;
+            DiskLogPane    disk  (&list,  [] (const DebugLogRequest &) {});
+            InputLogPane   input (&other, [] (const DebugLogRequest &) {});
+
+
+
+            disk.Configure();
+            input.Configure();
+
+            Assert::IsTrue  (disk.IsColumnShown  (DiskLogPane::kCycle));
+            Assert::IsTrue  (input.IsColumnShown (InputLogPane::kCycle));
+
+            disk.SetOptionsText  ("headings=4;columnLayout=1011110111 0,0,0,0,0,0,0,0,0,0");
+            input.SetOptionsText ("lanes=11111;pairs=11;columnLayout=1010111 0,0,0,0,0,0,0");
+
+            Assert::IsTrue  (disk.IsColumnShown  (DiskLogPane::kCycle));
+            Assert::IsFalse (disk.IsColumnShown  (DiskLogPane::kVolume),   L"the rest of the layout is applied");
+            Assert::IsTrue  (input.IsColumnShown (InputLogPane::kCycle));
+            Assert::IsFalse (input.IsColumnShown (InputLogPane::kAddress));
+
+            disk.SetColumnShown  (DiskLogPane::kCycle,  false);
+            input.SetColumnShown (InputLogPane::kCycle, false);
+            disk.SetOptionsText  (disk.GetOptionsText());
+            input.SetOptionsText (input.GetOptionsText());
+
+            Assert::IsFalse (disk.IsColumnShown  (DiskLogPane::kCycle));
+            Assert::IsFalse (input.IsColumnShown (InputLogPane::kCycle));
+        }
+
+
+        TEST_METHOD (TheInputLogsMeaningHasAControlKeysName)
+        {
+            DxuiListView              list;
+            InputLogPane              pane (&list, [] (const DebugLogRequest &) {});
+            InputLogPane::EventText   text;
+
+
+
+            pane.FormatEvent (MakeInputRow (10, InputEventType::KbdDataRead, 0xC000, 0x8D).event, text);
+            Assert::AreEqual (std::wstring (L"Read $C000 -> $8D  key=Return strobe=0"), text.meaning);
+
+            pane.FormatEvent (MakeInputRow (11, InputEventType::KbdDataRead, 0xC000, 0xC1).event, text);
+            Assert::AreEqual (std::wstring (L"Read $C000 -> $C1  key='A' strobe=0"), text.meaning);
+
+            Assert::AreEqual (std::wstring (L"Return"), InputLogPane::FormatKey (0x0D));
+            Assert::AreEqual (std::wstring (L"'A'"),    InputLogPane::FormatKey ('A'));
+        }
+
+
         //  A pair viewed as a joystick has axes X and Y and is listed under
         //  the joystick filter; viewed as paddles, its axes are paddles.
         TEST_METHOD (APairsViewNamesItsAxesAndPicksItsFilter)
@@ -1596,7 +1651,7 @@ namespace EventLogPaneTests
 
             Assert::AreEqual (72, list.GetColumnOverrideWidthPx (IoLogPane::kHorizontal), L"a width set for Line cycle");
             Assert::AreEqual (50, list.GetColumnOverrideWidthPx (IoLogPane::kSlot));
-            Assert::IsTrue   (pane.GetOptionsText().find ("headings=3;") != std::string::npos, L"saved with the version");
+            Assert::IsTrue   (pane.GetOptionsText().find ("headings=4;") != std::string::npos, L"saved with the version");
         }
 
 
@@ -1649,11 +1704,70 @@ namespace EventLogPaneTests
 
 
             to.SetFilterText ("lanes=1111;headings=2;filters=7:v:SSI-263");
-            Assert::IsTrue  (to.IsValueChecked (IoLogPane::kSource, L"SSI-263"));
             Assert::IsFalse (to.IsFiltered     (IoLogPane::kSlot));
 
             to.SetFilterText ("headings=3;filters=7:v:5");
             Assert::IsTrue  (to.IsValueChecked (IoLogPane::kSlot, L"5"), L"saved with these headings");
+        }
+
+
+        //  "Mockingboard 1" was a source until the chips took its place, and no
+        //  row has it now, so a filter on it is cleared.
+        TEST_METHOD (ASourceFilterSavedBeforeTheChipsIsCleared)
+        {
+            DxuiListView       list;
+            IoLogPane          pane (&list, [] (const DebugLogRequest &) {}, false);
+            IEventLogFilter  & to   = pane;
+
+
+
+            to.SetFilterText ("headings=3;filters=7:v:5,8:v:Mockingboard 1");
+            Assert::IsFalse (to.IsFiltered     (IoLogPane::kSource));
+            Assert::IsTrue  (to.IsValueChecked (IoLogPane::kSlot, L"5"));
+
+            to.SetFilterText ("headings=4;filters=8:v:AY 2");
+            Assert::IsTrue  (to.IsValueChecked (IoLogPane::kSource, L"AY 2"));
+        }
+
+
+        //  Each chip is a source, and the Event text doesn't repeat it.
+        TEST_METHOD (ASoundRowsSourceIsItsChip)
+        {
+            DxuiListView                list;
+            IoLogPane                   pane (&list, [] (const DebugLogRequest &) {}, false);
+            IoLogDelta                  delta;
+            std::vector<std::wstring>   source;
+            std::vector<std::wstring>   event;
+
+
+
+            pane.Configure();
+
+            delta.isReset   = true;
+            delta.isAtStart = true;
+            delta.newer     = { MakeIoRow (1, 100, IoEventKind::Speaker,  0xC030),
+                                MakeIoRow (2, 150, IoEventKind::ViaWrite, 0xC401),
+                                MakeIoRow (3, 200, IoEventKind::AyWrite) };
+
+            delta.newer[1].event.reg   = 1;
+            delta.newer[1].event.value = 0x07;
+            delta.newer[2].event.chip  = 1;
+            delta.newer[2].event.reg   = 8;
+            delta.newer[2].event.value = 0x0F;
+
+            pane.Apply   (delta);
+            pane.Refresh();
+
+            source = GetColumn (pane, IoLogPane::kSource);
+            event  = GetColumn (pane, IoLogPane::kEvent);
+
+            Assert::AreEqual (std::wstring (L"Speaker"),   source[1]);
+            Assert::AreEqual (std::wstring (L"Toggled"),   event[1]);
+            Assert::AreEqual (std::wstring (L"6522 1"),    source[2]);
+            Assert::AreEqual (std::wstring (L"ORA = $07"), event[2]);
+            Assert::AreEqual (std::wstring (L"AY 2"),      source[3]);
+            Assert::AreEqual (std::wstring (L"R08 = $0F"), event[3]);
+            Assert::IsTrue   (pane.GetFilterValues (IoLogPane::kSource) == std::vector<std::wstring> { L"6522 1", L"AY 2", L"Speaker" });
         }
 
 
@@ -1723,7 +1837,7 @@ namespace EventLogPaneTests
             Assert::AreEqual (std::wstring (L"+300"), since[4], L"from the board's last write");
             Assert::AreEqual (std::wstring (L""),     since[6], L"the count starts again");
             Assert::AreEqual (std::wstring (L"Speaker"),        GetColumn (pane, IoLogPane::kSource)[1]);
-            Assert::AreEqual (std::wstring (L"Mockingboard 1"), GetColumn (pane, IoLogPane::kSource)[2]);
+            Assert::AreEqual (std::wstring (L"6522 1"),         GetColumn (pane, IoLogPane::kSource)[2]);
             Assert::AreEqual (std::wstring (L""),               GetColumn (pane, IoLogPane::kAddress)[4], L"an AY write has no address of its own");
         }
 
@@ -1782,7 +1896,7 @@ namespace EventLogPaneTests
             pane.Refresh();
 
             Assert::AreEqual ((size_t) 3, pane.GetView().size(), L"the start row and the two board rows");
-            Assert::AreEqual (std::wstring (L"Mockingboard 1"), GetColumn (pane, IoLogPane::kSource)[1]);
+            Assert::AreEqual (std::wstring (L"6522 1"), GetColumn (pane, IoLogPane::kSource)[1]);
         }
 
 
@@ -1812,7 +1926,7 @@ namespace EventLogPaneTests
             pane.Refresh();
 
             Assert::AreEqual ((size_t) 2, pane.GetView().size(), L"the start row and the 6522's write");
-            Assert::AreEqual (std::wstring (L"Mockingboard 1"), GetColumn (pane, IoLogPane::kSource)[1]);
+            Assert::AreEqual (std::wstring (L"6522 1"), GetColumn (pane, IoLogPane::kSource)[1]);
         }
 
 

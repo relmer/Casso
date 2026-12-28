@@ -308,9 +308,16 @@ public:
     static void      FormatEntries    (const std::vector<DebugEventEntry<IoEvent>> & entries, std::vector<std::string> & lines);
 
     //  What one entry did, as its line in a listing ends: the modes a video
-    //  switch turned on and off, "speaker", or a Mockingboard register write.
-    //  An entry with a path, a name or a time takes it from its bytes.
+    //  switch turned on and off, "Speaker toggled", or a Mockingboard register
+    //  write after its chip. An entry with a path, a name or a time takes it
+    //  from its bytes.
     static std::string  FormatEvent   (const IoEvent & entry, std::span<const Byte> bytes = {});
+
+    //  A sound entry's source ("Speaker", "6522 1", "AY 2" or "SSI-263") and
+    //  what the access did without it ("Toggled", "ORA = $07"). The number is
+    //  the 6522 and AY pair on one card.
+    static std::string  GetSoundSource    (const IoEvent & entry);
+    static std::string  FormatSoundAction (const IoEvent & entry);
 
     //  "CTS DSR DCD" for the kLine bits set, or "none"; and ", framing
     //  error" or ", parity and framing errors" for a received byte's

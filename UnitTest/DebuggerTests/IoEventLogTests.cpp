@@ -124,7 +124,7 @@ namespace DebuggerTests
             entries[0].event.slot = 5;
             IoEventLog::FormatEntries (entries, lines);
 
-            Assert::AreEqual (std::string ("cycle          150            S5     Mockingboard chip 1 AY R07 = $38"), lines.at (0));
+            Assert::AreEqual (std::string ("cycle          150            S5     AY 1 R07 = $38"), lines.at (0));
         }
 
 
@@ -151,12 +151,12 @@ namespace DebuggerTests
             IoEventLog::FormatEntries (entries, lines);
 
             Assert::AreEqual ((size_t) 6, lines.size());
-            Assert::AreEqual (std::string ("cycle          100            $C030  speaker"),                       lines[0], L"nothing before it");
-            Assert::AreEqual (std::string ("cycle          110            $C401  Mockingboard chip 1 ORA = $07"), lines[1]);
-            Assert::AreEqual (std::string ("cycle          123       +23  $C030  speaker"),                       lines[2]);
-            Assert::AreEqual (std::string ("cycle          150       +40         Mockingboard chip 1 AY R07 = $38"), lines[3]);
+            Assert::AreEqual (std::string ("cycle          100            $C030  Speaker toggled"), lines[0], L"nothing before it");
+            Assert::AreEqual (std::string ("cycle          110            $C401  6522 1 ORA = $07"), lines[1]);
+            Assert::AreEqual (std::string ("cycle          123       +23  $C030  Speaker toggled"), lines[2]);
+            Assert::AreEqual (std::string ("cycle          150       +40         AY 1 R07 = $38"), lines[3]);
             Assert::AreEqual (std::string ("The entries before here cannot be rebuilt: other disks were in the drives."), lines[4]);
-            Assert::AreEqual (std::string ("cycle          200            $C030  speaker"),                       lines[5], L"the count starts again");
+            Assert::AreEqual (std::string ("cycle          200            $C030  Speaker toggled"), lines[5], L"the count starts again");
         }
 
 
