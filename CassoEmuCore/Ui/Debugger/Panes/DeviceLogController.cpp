@@ -141,6 +141,7 @@ void DeviceLogController::Configure()
 void DeviceLogController::AddToDock (DxuiDockSite & dock)
 {
     m_frame = std::make_unique<DebuggerPaneFrame> (m_title);
+    m_frame->SetMinFillDip (kMinListDip);
     m_frame->AddPart (m_bar.GetSlot(), PaneBarSlot::GetHeightPx);
     m_frame->AddPart (m_list);
 

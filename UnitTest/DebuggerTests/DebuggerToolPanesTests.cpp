@@ -940,6 +940,46 @@ namespace DebuggerToolPanesTests
         }
 
 
+        //  In the default layout each log opens tall enough for its headings
+        //  and several rows, and the panes under it keep a few of theirs.
+        static void AssertLogHasRoom (const wchar_t * log)
+        {
+            static constexpr int  s_kRows = 5;
+
+            CassoTheme           theme  = CassoTheme::MakeSkeuomorphic();
+            DxuiDpiScaler        scaler;
+            QuietDebuggerHost    host;
+            ToolWindow           window (theme, host);
+            DxuiListView       * list   = nullptr;
+            RECT                 bounds = {};
+            RECT                 under  = {};
+
+
+
+            scaler.SetDpi (96);
+
+            window.OnCreate();
+            window.Layout   (RECT { 0, 0, 1400, 900 }, scaler);
+            window.ShowPane (log);
+            window.Layout   (RECT { 0, 0, 1400, 900 }, scaler);
+
+            list   = window.FindPaneForTest (log)->GetLists().front();
+            bounds = list->GetBounds();
+            under  = window.FindPaneForTest (DebuggerLayout::kBreakpoints)->GetContent()->GetBounds();
+
+            Assert::IsTrue (list->IsVisible(), log);
+            Assert::IsTrue (bounds.bottom - bounds.top >= list->GetHeaderHeightPx() + s_kRows * list->GetRowHeightDip(), log);
+            Assert::IsTrue (under.bottom - under.top >= 2 * list->GetRowHeightDip(), std::format (L"the pane under the {}", log).c_str());
+        }
+
+
+        TEST_METHOD (TheDiskLogOpensTallEnoughForSeveralRows)   { AssertLogHasRoom (DebuggerLayout::kDiskLog); }
+        TEST_METHOD (TheInputLogOpensTallEnoughForSeveralRows)  { AssertLogHasRoom (DebuggerLayout::kInputLog); }
+        TEST_METHOD (TheVideoLogOpensTallEnoughForSeveralRows)  { AssertLogHasRoom (DebuggerLayout::kVideoLog); }
+        TEST_METHOD (TheSerialLogOpensTallEnoughForSeveralRows) { AssertLogHasRoom (DebuggerLayout::kSerialLog); }
+        TEST_METHOD (TheDeviceLogOpensTallEnoughForSeveralRows) { AssertLogHasRoom (DebuggerLayout::kDeviceLog); }
+
+
         //  The view drop-down lists the views most used first.
         TEST_METHOD (TheProfilerViewsAreListedMostUsedFirst)
         {

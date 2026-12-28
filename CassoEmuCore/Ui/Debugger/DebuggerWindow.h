@@ -482,6 +482,7 @@ private:
     //  Pane metrics (FR-026a): eight rows owed to every pane at the default
     //  size. DensePaneList has the font, row height and cell padding.
     static constexpr int    kPaneRows              = 8;
+    static constexpr int    kMinContentDip         = 60;
     static constexpr int    kRegisterRows          = 6;
     static constexpr size_t kCodeGutterColumn      = DisassemblyCells::kGutterColumn;
     static constexpr size_t kCodeHeatColumn        = DisassemblyCells::kHeatColumn;

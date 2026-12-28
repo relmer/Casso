@@ -443,7 +443,8 @@ void DebuggerWindow::ClipPaneControls()
 //
 //  A framed pane's least height: a tool window's title bar, its tab band
 //  and the lines round them, over the least height the frame's parts fit in
-//  at its width. A pane of one control has no minimum.
+//  at its width. A pane of one control has room for a few rows, so a log
+//  opened over it doesn't cover it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -451,17 +452,16 @@ SIZE DebuggerWindow::GetPaneMinimum (const std::wstring & pane) const
 {
     const DebuggerPaneFrame  * frame  = dynamic_cast<const DebuggerPaneFrame *> (m_dockSite->GetPaneContent (pane));
     RECT                       bounds = {};
-    long                       chrome = 0;
+    long                       chrome = m_scaler.ToPx (DxuiTabGroup::kTitleDip + DxuiTabGroup::kStripDip) + 2 * DxuiPaneMetrics::GetLinePx (m_scaler);
 
 
 
     if (frame == nullptr)
     {
-        return SIZE {};
+        return SIZE { 0, chrome + m_scaler.ToPx (kMinContentDip) };
     }
 
     bounds = frame->GetBounds();
-    chrome = m_scaler.ToPx (DxuiTabGroup::kTitleDip + DxuiTabGroup::kStripDip) + 2 * DxuiPaneMetrics::GetLinePx (m_scaler);
 
     return SIZE { 0, chrome + frame->GetMinimumHeightPx ((int) (bounds.right - bounds.left), m_scaler) };
 }

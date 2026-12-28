@@ -112,6 +112,7 @@ void CommLogController::Configure()
 void CommLogController::AddToDock (DxuiDockSite & dock)
 {
     m_frame = std::make_unique<DebuggerPaneFrame> (m_title);
+    m_frame->SetMinFillDip (kMinListDip);
     m_frame->AddPart (m_bar.GetSlot(), PaneBarSlot::GetHeightPx);
     m_frame->AddPart (m_graph, [this] (int, const DxuiDpiScaler & scaler) { return scaler.ToPx (m_graph->GetHeightDip()); });
     m_frame->AddPart (m_list);
