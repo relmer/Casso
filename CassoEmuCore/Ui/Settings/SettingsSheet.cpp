@@ -79,6 +79,10 @@ static constexpr int    s_kSheetMinHeightDip = 480;
 
 SettingsSheet::~SettingsSheet()
 {
+    // A sheet destroyed without OK or Cancel, as when Casso closes, undoes
+    // its unsaved preference edits so no later save writes them.
+    m_apply.DiscardUnsavedEdits();
+
     if (GetPopupHost() != nullptr)
     {
         GetPopupHost()->SetComposeHook (nullptr);
@@ -222,7 +226,7 @@ HRESULT SettingsSheet::OpenModeless (
     // is applied as the window is created; once the pages have been laid out
     // it is refitted to their content, growing as well as shrinking.
     params.minSizeDip               = { s_kSheetWidthDip, s_kSheetMinHeightDip };
-    params.initialSizeDip           = SettingsSheetSize::GetInitialSizeDip (prefs, { s_kSheetWidthDip, s_kSheetHeightDip }, params.minSizeDip);
+    params.initialSizeDip           = SettingsSheetSize::GetInitialSizeDip (prefs, PrefsWindow::Settings, { s_kSheetWidthDip, s_kSheetHeightDip }, params.minSizeDip);
     params.resizable                = true;
     params.insetContentBelowCaption = true;   // tab strip sits below the caption
     params.captionStyle             = DxuiCaptionStyle::CloseOnly;
@@ -314,7 +318,9 @@ HRESULT SettingsSheet::OpenModeless (
     // palette, and the Display page adopts the new theme's CRT defaults --
     // a theme's crtDefaults are defaults, so they arrive with the theme
     // rather than waiting for a relaunch.
-    m_apply.Bind (&m_state, &ucs, &prefs, &fs, &emuShell,
+    m_applyHost = std::make_unique<SettingsApplyHost> (emuShell);
+
+    m_apply.Bind (&m_state, &ucs, &prefs, &fs, m_applyHost.get(),
                   [this] ()
                   {
                       SetTheme (&m_emuShell->GetChrome().GetTheme());
@@ -1016,6 +1022,9 @@ HRESULT SettingsSheet::OnOk()
 
     m_apply.CommitApply();
 
+    // The sheet closes now, so the preferences stay as OK set them.
+    m_apply.EndUnsavedEdits();
+
 Error:
     return hr;
 }
@@ -1028,8 +1037,8 @@ Error:
 //
 //  OnCancel
 //
-//  Rolls back live-preview CRT edits and an "Apply now" theme, then the base
-//  closes with IDCANCEL.
+//  Rolls back the preference edits that took effect ahead of OK and an
+//  "Apply now" theme, then the base closes with IDCANCEL.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1060,7 +1069,7 @@ bool SettingsSheet::TryStoreResizedSize()
         return false;
     }
 
-    return SettingsSheetSize::TryStoreSizeDip (*m_prefs, GetSizeDip());
+    return SettingsSheetSize::TryStoreSizeDip (*m_prefs, PrefsWindow::Settings, GetSizeDip());
 }
 
 

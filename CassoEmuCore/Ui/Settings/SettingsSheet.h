@@ -9,6 +9,7 @@
 #include "SettingsMachineStages.h"
 #include "SettingsDisplayCrtBridge.h"
 #include "SettingsApplyController.h"
+#include "SettingsApplyHost.h"
 #include "SettingsPreviewController.h"
 #include "SettingsCompositor.h"
 #include "SettingsDriveAudition.h"
@@ -204,6 +205,9 @@ private:
     SettingsApplyController   m_apply;
     SettingsPreviewController m_preview;
     ColorPickerOverlay        m_colorPicker;
+
+    // What m_apply calls on the running emulator.
+    std::unique_ptr<SettingsApplyHost>  m_applyHost;
 
     // Live-preview post-process (#8): installed as the window's compose hook.
     // The window is composited (per-pixel alpha) so the inactive path draws

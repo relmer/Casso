@@ -20,6 +20,24 @@ class IFileSystem;
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PrefsWindow
+//
+//  The windows that edit the global preferences.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class PrefsWindow
+{
+    MachineConfig,
+    Settings
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GlobalUserPrefs
 //
 //  Singleton (in the lifetime sense, not the global-state sense) of all
@@ -298,6 +316,10 @@ struct GlobalUserPrefs
     int          settingsWidthDip         = 0;
     int          settingsHeightDip        = 0;
 
+    // The same for the Machine configuration window.
+    int          machineConfigWidthDip    = 0;
+    int          machineConfigHeightDip   = 0;
+
     bool         reverseRecording         = true;
     int          reverseBudgetMb          = 64;
     int          reverseIntervalFrames    = 10;
@@ -326,6 +348,22 @@ struct GlobalUserPrefs
 
     // Sets the update check and pending update fields above to those of `other`.
     void  CopyUpdateFieldsFrom (const GlobalUserPrefs & other);
+
+    static constexpr size_t       kWindowCount           = 2;
+    static constexpr PrefsWindow  kWindows[kWindowCount] = { PrefsWindow::MachineConfig, PrefsWindow::Settings };
+
+    // Sets the fields a window changes ahead of its OK to those of `other`.
+    // Machine configuration: the CRT overrides, the Color monitor's text
+    // color and the printing fields. Settings: the screenshot fields.
+    void  CopyMachineConfigEditsFrom (const GlobalUserPrefs & other);
+    void  CopySettingsEditsFrom      (const GlobalUserPrefs & other);
+    void  CopyEditsFrom              (PrefsWindow window, const GlobalUserPrefs & other);
+
+    // Whether any of those fields differs from `other`'s.
+    bool  HasMachineConfigEdits      (const GlobalUserPrefs & other) const;
+    bool  HasSettingsEdits           (const GlobalUserPrefs & other) const;
+    bool  HasEdits                   (PrefsWindow window, const GlobalUserPrefs & other) const;
+
     // The disk inspector window's state (FR-080).
     DiskInspectorPrefs  diskInspector;
 

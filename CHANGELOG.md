@@ -106,6 +106,9 @@ Entries before versioning was introduced use dates only.
   indexed and read-modify-write instructions.
 - No window is larger than its screen's work area, including a window restored
   from a larger screen or moved to a more scaled one.
+- Changes to CRT effects, text color, printing, and screenshots in Settings are
+  saved at OK, and Cancel undoes them. A save made while Settings was open,
+  such as a window move, used to write them.
 
 #### Casso Explorer
 

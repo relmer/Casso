@@ -1,5 +1,4 @@
 #include "Pch.h"
-#include "Shell/Components/ShellInput.h"
 
 #include "Controllers/ControllerInputService.h"
 #include "Controllers/ControllerProfileStore.h"
@@ -7,17 +6,14 @@
 
 #include "SettingsApplyController.h"
 
-#include "SettingsApplyAdapter.h"
+#include "ISettingsApplyHost.h"
 
 #include "SettingsMachineCatalog.h"
 #include "SettingsMachineStages.h"
+#include "SettingsPanelState.h"
 #include "SettingsPreviewController.h"
 
-#include "Shell/EmulatorShell.h"
-#include "Shell/Components/ShellChrome.h"
-#include "Shell/Components/ShellRenderer.h"
 #include "Config/UserConfigStore.h"
-#include "Shell/Components/ShellSettings.h"
 
 
 
@@ -34,7 +30,7 @@ void SettingsApplyController::Bind (
     UserConfigStore        * ucs,
     GlobalUserPrefs        * prefs,
     IFileSystem            * fs,
-    EmulatorShell          * emuShell,
+    ISettingsApplyHost     * host,
     std::function<void()>    onChromeThemeChanged,
     SettingsMachineCatalog * catalog,
     SettingsMachineStages  * stages)
@@ -43,10 +39,13 @@ void SettingsApplyController::Bind (
     m_ucs                  = ucs;
     m_prefs                = prefs;
     m_fs                   = fs;
-    m_emuShell             = emuShell;
+    m_host                 = host;
     m_onChromeThemeChanged = std::move (onChromeThemeChanged);
     m_catalog              = catalog;
     m_stages               = stages;
+
+    m_machineEdits.Bind  (PrefsWindow::MachineConfig, prefs, ucs);
+    m_settingsEdits.Bind (PrefsWindow::Settings,      prefs, ucs);
 }
 
 
@@ -73,9 +72,10 @@ void SettingsApplyController::BindControllers (ControllersPageState * state, Con
 //
 //  CommitControllerSettings
 //
-//  CRT and printing edits are applied to the prefs as they are made, so the
-//  file is written from a copy holding their baselines instead. The live
-//  prefs take the controller settings too, so OK's save keeps them.
+//  The preference edits that take effect ahead of OK are in the live prefs
+//  here. The store writes their baselines in their place, so this save
+//  writes the controller settings alone. The live prefs take the controller
+//  settings too, so OK's save writes them again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -86,7 +86,6 @@ HRESULT SettingsApplyController::CommitControllerSettings (const std::map<std::s
     ControllerProfileStore    store;
     ControllerProfileStore    existing;
     std::vector<std::string>  unreadable;
-    GlobalUserPrefs           saved;
 
 
 
@@ -110,17 +109,46 @@ HRESULT SettingsApplyController::CommitControllerSettings (const std::map<std::s
         m_controllerService->SetModelSettings (store.models);
     }
 
-    saved                         = *m_prefs;
-    saved.crtOverrides            = m_baselineCrt;
-    saved.printOutputDpi          = m_baselinePrintOutputDpi;
-    saved.printDotStyle           = m_baselinePrintDotStyle;
-    saved.printerAudioEnabled     = m_baselinePrinterAudioEnabled;
-    saved.printerAudioVolume      = m_baselinePrinterAudioVolume;
-    saved.printerAudioPanOverride = m_baselinePrinterAudioPanOverride;
-    saved.printerAudioPan         = m_baselinePrinterAudioPan;
+    hr = SavePrefs();
+    CHR (hr);
 
-    hr = (m_ucs != nullptr) ? m_ucs->SaveAll (saved, *m_fs)
-                            : saved.Save (m_emuShell->GetAssetBaseDir(), *m_fs);
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SavePrefs
+//
+//  Writes the global prefs through the store, or directly when there is no
+//  store.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT SettingsApplyController::SavePrefs() const
+{
+    HRESULT  hr = S_OK;
+
+
+
+    CBRA (m_prefs != nullptr);
+    CBRA (m_fs != nullptr);
+
+    if (m_ucs != nullptr)
+    {
+        hr = m_ucs->SaveAll (*m_prefs, *m_fs);
+    }
+    else
+    {
+        CBRA (m_host != nullptr);
+
+        hr = m_prefs->Save (m_host->GetAssetBaseDir(), *m_fs);
+    }
+
     CHR (hr);
 
 Error:
@@ -135,19 +163,18 @@ Error:
 //
 //  SnapshotBaselines
 //
-//  Captures the current CRT block for every monitor type plus the
-//  active monitor index, so Cancel can revert any live-preview edits
-//  the user made -- including edits to monitors other than the one
-//  active at panel open (they may have switched mid-edit).
+//  Copies the preferences as they are when the window opens, plus the
+//  active monitor index, so Cancel can revert any live-preview edits the
+//  user made -- including edits to monitors other than the one active at
+//  panel open (they may have switched mid-edit). From here until OK, no
+//  save writes those edits.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void SettingsApplyController::SnapshotBaselines()
 {
-    if (m_prefs != nullptr)
-    {
-        m_baselineCrt = m_prefs->crtOverrides;
-    }
+    m_machineEdits.Begin();
+    m_settingsEdits.Begin();
 
     if (m_state != nullptr)
     {
@@ -163,17 +190,6 @@ void SettingsApplyController::SnapshotBaselines()
     // applied yet at Show time.
     m_baselineTheme    = (m_prefs != nullptr) ? m_prefs->activeTheme : std::string();
     m_themeAppliedLive = false;
-
-    // Printing prefs baseline (global host-service prefs) for Cancel / save.
-    if (m_prefs != nullptr)
-    {
-        m_baselinePrintOutputDpi   = m_prefs->printOutputDpi;
-        m_baselinePrintDotStyle    = m_prefs->printDotStyle;
-        m_baselinePrinterAudioEnabled     = m_prefs->printerAudioEnabled;
-        m_baselinePrinterAudioVolume      = m_prefs->printerAudioVolume;
-        m_baselinePrinterAudioPanOverride = m_prefs->printerAudioPanOverride;
-        m_baselinePrinterAudioPan         = m_prefs->printerAudioPan;
-    }
 }
 
 
@@ -230,12 +246,12 @@ void SettingsApplyController::ApplyThemeLive (const std::string & name)
 
 
 
-    if (m_emuShell == nullptr || name.empty())
+    if (m_host == nullptr || name.empty())
     {
         return;
     }
 
-    hr = m_emuShell->GetSettings().ApplyThemeLive (name);
+    hr = m_host->ApplyThemeLive (name);
 
     IGNORE_RETURN_VALUE (hr, S_OK);
     if (m_onChromeThemeChanged)
@@ -370,8 +386,8 @@ std::wstring SettingsApplyController::GetPendingNotice (bool isSwitch, bool isCy
 //  Runs the full apply pipeline:
 //    * push state changes through the live-effect adapter
 //    * save the per-machine delta JSON
-//    * diff + save the per-monitor CRT blocks
-//    * re-snapshot baselines so a follow-up Cancel reverts to here
+//    * save the preference edits that took effect ahead of OK
+//    * begin again from the saved values, so a follow-up Cancel reverts to here
 //    * activate any staged theme
 //    * trigger a machine switch when one is pending OR when the apply
 //      adapter queued a hardware reset
@@ -384,6 +400,7 @@ void SettingsApplyController::CommitApply()
     JsonValue                                       freshJson;
     HRESULT                                         hr              = S_OK;
     bool                                            savesRefused    = false;
+    bool                                            isResetQueued   = false;
     bool                                            isRunningPicked = m_stages == nullptr || m_stages->IsRunningPicked();
     std::string                                     pickedMachine   = (m_stages != nullptr) ? m_stages->GetPickedMachine() : std::string();
     std::wstring                                    currentMachine;
@@ -392,11 +409,7 @@ void SettingsApplyController::CommitApply()
 
 
 
-    SettingsApplyAdapter  adapter (*m_emuShell);
-
-
-
-    if (m_state == nullptr || m_emuShell == nullptr)
+    if (m_state == nullptr || m_host == nullptr)
     {
         return;
     }
@@ -448,7 +461,7 @@ void SettingsApplyController::CommitApply()
     // machine's edits. A machine that is not running is only saved.
     if (isRunningPicked)
     {
-        hr = m_state->Apply (adapter, currentJson);
+        hr = m_host->ApplyMachineState (*m_state, currentJson, isResetQueued);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
     else
@@ -474,69 +487,40 @@ void SettingsApplyController::CommitApply()
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 
-    // CRT sliders were already mutating the active monitor block live;
-    // CommitApply diffs ALL monitor blocks (the user may have edited
-    // multiple before clicking OK) and saves on any change. Single
-    // Save call covers every block since GlobalUserPrefs writes the
-    // whole file atomically.
-    if (m_prefs != nullptr)
+    // The CRT sliders, the text color, the printing page and the screenshots
+    // page were already changing the live prefs, and the store was writing
+    // their baselines in every save. From StartSave the saves write the
+    // edits. One save covers them all, since the whole file is written at
+    // once.
+    if (m_prefs != nullptr && m_fs != nullptr)
     {
-        bool  anyCrtChanged   = false;
-        bool  anyPrintChanged = false;
+        HRESULT  hrSave   = S_OK;
+        bool     hasEdits = m_machineEdits.HasEdits() || m_settingsEdits.HasEdits();
 
-        anyPrintChanged =
-            m_prefs->printOutputDpi          != m_baselinePrintOutputDpi          ||
-            m_prefs->printDotStyle           != m_baselinePrintDotStyle           ||
-            m_prefs->printerAudioEnabled     != m_baselinePrinterAudioEnabled     ||
-            m_prefs->printerAudioVolume      != m_baselinePrinterAudioVolume      ||
-            m_prefs->printerAudioPanOverride != m_baselinePrinterAudioPanOverride ||
-            m_prefs->printerAudioPan         != m_baselinePrinterAudioPan;
+        m_machineEdits.StartSave();
+        m_settingsEdits.StartSave();
 
-        // Presence counts as a change, not just a differing value: clearing
-        // a pair's last override is an edit worth saving, and the map compare
-        // sees the entry disappear where a field-by-field walk would not.
-        anyCrtChanged = (m_prefs->crtOverrides != m_baselineCrt);
-
-        if (anyCrtChanged || anyPrintChanged)
+        if (hasEdits)
         {
-            HRESULT  hrSave = S_OK;
-
-            if (m_ucs != nullptr)
-            {
-                hrSave = m_ucs->SaveAll (*m_prefs, *m_fs);
-            }
-            else
-            {
-                hrSave = m_prefs->Save (m_emuShell->GetAssetBaseDir(), *m_fs);
-            }
-
-            if (FAILED (hrSave))
-            {
-                savesRefused = true;
-            }
-
-            IGNORE_RETURN_VALUE (hrSave, S_OK);
+            hrSave = SavePrefs();
         }
 
-        // Re-snapshot baselines so subsequent Cancel after another
-        // round of edits reverts to THIS committed state, not the
-        // pre-commit one.
+        if (FAILED (hrSave))
+        {
+            savesRefused = true;
+        }
+
+        // After a save that worked, a Cancel that follows another round of
+        // edits reverts to THIS committed state, not the pre-commit one.
         //
-        // NOT when a save was refused, though. The baselines are what Cancel
+        // NOT after one that failed, though. The baselines are what Cancel
         // reverts to, so advancing them to values that never reached disk
         // leaves the sheet with nothing to go back to and the next launch
         // showing settings the user watched take effect and then lose.
-        if (!savesRefused)
-        {
-            m_baselineCrt = m_prefs->crtOverrides;
+        m_machineEdits.FinishSave  (hrSave);
+        m_settingsEdits.FinishSave (hrSave);
 
-            m_baselinePrintOutputDpi   = m_prefs->printOutputDpi;
-            m_baselinePrintDotStyle    = m_prefs->printDotStyle;
-            m_baselinePrinterAudioEnabled     = m_prefs->printerAudioEnabled;
-            m_baselinePrinterAudioVolume      = m_prefs->printerAudioVolume;
-            m_baselinePrinterAudioPanOverride = m_prefs->printerAudioPanOverride;
-            m_baselinePrinterAudioPan         = m_prefs->printerAudioPan;
-        }
+        IGNORE_RETURN_VALUE (hrSave, S_OK);
     }
 
     // Controller settings from the Controllers page: into the prefs file, then
@@ -594,12 +578,11 @@ void SettingsApplyController::CommitApply()
                     }
                 }
 
-                m_emuShell->GetInput().GetControllers().SyncPaddleSourceList();
+                m_host->SyncPaddleSourceList();
             }
         }
 
-        hrSave = (m_ucs != nullptr) ? m_ucs->SaveAll (*m_prefs, *m_fs)
-                                    : m_prefs->Save (m_emuShell->GetAssetBaseDir(), *m_fs);
+        hrSave = SavePrefs();
 
         if (FAILED (hrSave))
         {
@@ -623,7 +606,7 @@ void SettingsApplyController::CommitApply()
     // a nested message loop against a sheet still mid-commit.
     if (savesRefused)
     {
-        m_emuShell->PostNotification (
+        m_host->PostNotification (
             L"Settings not saved\n\n"
             L"Casso could not read your settings file, so these changes were "
             L"applied to this session but not written to disk. Repair or move "
@@ -642,7 +625,7 @@ void SettingsApplyController::CommitApply()
     // path costs nothing.
     if (!m_pendingTheme.empty())
     {
-        HRESULT  hrTheme = m_emuShell->GetSettings().ApplyAndPersistTheme (m_pendingTheme);
+        HRESULT  hrTheme = m_host->ApplyAndPersistTheme (m_pendingTheme);
 
         IGNORE_RETURN_VALUE (hrTheme, S_OK);
         if (m_onChromeThemeChanged)
@@ -657,19 +640,19 @@ void SettingsApplyController::CommitApply()
     // persists the pref and relays out only when the value differs.
     if (m_pendingCrtMonitor.has_value())
     {
-        m_emuShell->GetChrome().SetCrtMonitorEnabled (*m_pendingCrtMonitor);
+        m_host->SetCrtMonitorEnabled (*m_pendingCrtMonitor);
         m_pendingCrtMonitor.reset();
     }
 
     if (m_pendingAutoHideDrives.has_value())
     {
-        m_emuShell->GetChrome().SetAutoHideDrives (*m_pendingAutoHideDrives);
+        m_host->SetAutoHideDrives (*m_pendingAutoHideDrives);
         m_pendingAutoHideDrives.reset();
     }
 
     if (m_pendingSwitchBar.has_value())
     {
-        m_emuShell->GetChrome().SetSwitchBarShown (*m_pendingSwitchBar);
+        m_host->SetSwitchBarShown (*m_pendingSwitchBar);
         m_pendingSwitchBar.reset();
     }
 
@@ -679,7 +662,7 @@ void SettingsApplyController::CommitApply()
     m_baselineTheme    = (m_prefs != nullptr) ? m_prefs->activeTheme : m_baselineTheme;
     m_themeAppliedLive = false;
 
-    currentMachine = m_emuShell->GetCurrentMachineName();
+    currentMachine = m_host->GetCurrentMachineName();
     currentMachineNarrow.reserve (currentMachine.size());
     for (wchar_t c : currentMachine)
     {
@@ -700,7 +683,7 @@ void SettingsApplyController::CommitApply()
             RestoreRunningPreviews();
             m_catalog->DoMachineSelect (pickedMachine);
         }
-        else if (adapter.IsResetQueued() && !currentMachineNarrow.empty())
+        else if (isResetQueued && !currentMachineNarrow.empty())
         {
             m_catalog->DoMachineSelect (currentMachineNarrow);
         }
@@ -731,14 +714,14 @@ void SettingsApplyController::RestoreRunningPreviews()
 
 
 
-    if (m_stages == nullptr || m_emuShell == nullptr)
+    if (m_stages == nullptr || m_host == nullptr)
     {
         return;
     }
 
     runningPrefs = m_stages->GetRunningPrefs();
 
-    m_emuShell->GetRenderer().SetColorModeLive ((int) runningPrefs.colorMode);
+    m_host->SetColorModeLive ((int) runningPrefs.colorMode);
 
     if (m_onRestoreRunningSounds)
     {
@@ -754,10 +737,9 @@ void SettingsApplyController::RestoreRunningPreviews()
 //
 //  Cancel
 //
-//  Drops staged picks, rolls back live-preview CRT edits across every
-//  monitor block, restores the prior color mode in the shell, and
-//  resets the preview state machine. Callers handle panel-visibility
-//  themselves.
+//  Drops staged picks, rolls back the preference edits that took effect
+//  ahead of OK, restores the prior color mode in the shell, and resets the
+//  preview state machine. Callers handle panel-visibility themselves.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -780,34 +762,23 @@ void SettingsApplyController::Cancel (SettingsPreviewController & preview)
         m_controllersState->Revert();
     }
 
-    // Roll back live-preview edits across every monitor block. The
-    // shader picks the restored values up on the next frame via the
-    // per-frame MakeCrtParams path.
-    if (m_prefs != nullptr)
-    {
-        m_prefs->crtOverrides = m_baselineCrt;
+    // Roll back the live-preview edits across every monitor block, the text
+    // color, the printing fields and the screenshot fields. The shader picks
+    // the restored CRT values up on the next frame via the per-frame
+    // MakeCrtParams path.
+    DiscardUnsavedEdits();
 
-        // Revert Printing edits (no live effect; they only bind at the next
-        // delivery / printer sound, so this simply un-does the staged writes).
-        m_prefs->printOutputDpi   = m_baselinePrintOutputDpi;
-        m_prefs->printDotStyle    = m_baselinePrintDotStyle;
-        m_prefs->printerAudioEnabled     = m_baselinePrinterAudioEnabled;
-        m_prefs->printerAudioVolume      = m_baselinePrinterAudioVolume;
-        m_prefs->printerAudioPanOverride = m_baselinePrinterAudioPanOverride;
-        m_prefs->printerAudioPan         = m_baselinePrinterAudioPan;
-    }
-
-    if (m_emuShell != nullptr && m_baselineColorMode >= 0)
+    if (m_host != nullptr && m_baselineColorMode >= 0)
     {
-        m_emuShell->GetRenderer().SetColorModeLive (m_baselineColorMode);
+        m_host->SetColorModeLive (m_baselineColorMode);
     }
 
     // FR-132: undo an "Apply now" live theme apply by re-activating the
     // theme that was active at panel open. No persist happened, so this
     // just reskins the chrome back.
-    if (m_themeAppliedLive && m_emuShell != nullptr)
+    if (m_themeAppliedLive && m_host != nullptr)
     {
-        HRESULT  hrTheme = m_emuShell->GetSettings().ApplyThemeLive (m_baselineTheme);
+        HRESULT  hrTheme = m_host->ApplyThemeLive (m_baselineTheme);
 
         IGNORE_RETURN_VALUE (hrTheme, S_OK);
         if (m_onChromeThemeChanged)
@@ -824,4 +795,36 @@ void SettingsApplyController::Cancel (SettingsPreviewController & preview)
     {
         m_state->Cancel();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EndUnsavedEdits
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsApplyController::EndUnsavedEdits()
+{
+    m_machineEdits.End();
+    m_settingsEdits.End();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiscardUnsavedEdits
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsApplyController::DiscardUnsavedEdits()
+{
+    m_machineEdits.Discard();
+    m_settingsEdits.Discard();
 }

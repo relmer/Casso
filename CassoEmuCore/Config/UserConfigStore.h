@@ -86,6 +86,12 @@ public:
                                     LoadReport       & outReport);
     HRESULT      SaveAll           (const GlobalUserPrefs & prefs,
                                     IFileSystem           & fs) const;
+    // A window's preferences from before its unsaved edits. While they are
+    // set, each save writes that window's fields from them and not from the
+    // preferences it was given.
+    void         SetUnsavedEdits   (PrefsWindow             window,
+                                    const GlobalUserPrefs & baseline);
+    void         ClearUnsavedEdits (PrefsWindow window);
     // Writes only the update fields of `prefs` over the file's global section.
     // Fails without writing when an existing file cannot be read.
     HRESULT      SaveUpdateFields  (const GlobalUserPrefs & prefs,
@@ -385,7 +391,7 @@ private:
     const GlobalUserPrefs *  GetPrefsForCaller () const;
 
     void             KeepBeforeTemporary  (const std::string & machineName) const;
-    GlobalUserPrefs  RemoveTemporaryPrefs (const GlobalUserPrefs & prefs) const;
+    GlobalUserPrefs  GetPrefsToWrite      (const GlobalUserPrefs & prefs) const;
 
     // One caller at a time, from any thread: each cache change, the read-back
     // of the file and its write are one unit. Take it before calling the
@@ -423,6 +429,10 @@ private:
     mutable std::map<std::string, std::optional<JsonValue>>  m_beforeTemporary;
 
     mutable TemporaryPrefs                      m_temporaryPrefs;
+
+    // Each open window's preferences from before its unsaved edits, indexed
+    // by PrefsWindow; nullopt for a window with none.
+    std::array<std::optional<GlobalUserPrefs>, GlobalUserPrefs::kWindowCount>  m_unsavedBaselines;
 
     std::function<time_t ()>                    m_timestamp;
 };

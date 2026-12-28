@@ -4,12 +4,13 @@
 
 #include "Config/GlobalUserPrefs.h"
 #include "Controllers/ControllerProfileStore.h"
+#include "PendingPrefsEdits.h"
 
 
 
 class UserConfigStore;
 class IFileSystem;
-class EmulatorShell;
+class ISettingsApplyHost;
 class SettingsMachineCatalog;
 class SettingsMachineStages;
 class SettingsPreviewController;
@@ -27,10 +28,10 @@ class SettingsPanelState;
 //  SettingsApplyController
 //
 //  Owns the Apply / Cancel pipeline for the Settings panel: dirty-
-//  state tracking, the per-monitor CRT baseline snapshot (so Cancel
-//  can revert any live-preview edits), staged Machine / Theme picks,
-//  the SaveDelta write, the GlobalUserPrefs save, and the post-commit
-//  theme apply + machine switch.
+//  state tracking, the preference edits that take effect ahead of OK
+//  (so Cancel can revert them and no other save writes them), staged
+//  Machine / Theme picks, the SaveDelta write, the GlobalUserPrefs save,
+//  and the post-commit theme apply + machine switch.
 //
 //  Construct empty, then Bind() once the panel's dependency pointers
 //  are wired during Initialize. The panel forwards Apply / Cancel
@@ -50,7 +51,7 @@ public:
                 UserConfigStore        * ucs,
                 GlobalUserPrefs        * prefs,
                 IFileSystem            * fs,
-                EmulatorShell          * emuShell,
+                ISettingsApplyHost     * host,
                 std::function<void()>    onChromeThemeChanged,
                 SettingsMachineCatalog * catalog,
                 SettingsMachineStages  * stages);
@@ -99,26 +100,35 @@ public:
     void  CommitApply         ();
     void  Cancel              (SettingsPreviewController & preview);
 
+    // For a window that closes after CommitApply: the preferences stay as
+    // they are, and later saves write them.
+    void  EndUnsavedEdits     ();
+
+    // For a window destroyed without OK or Cancel: its unsaved preference
+    // edits are undone, as Cancel undoes them.
+    void  DiscardUnsavedEdits ();
+
     // The Controllers page's state, committed on OK -- into the global prefs
     // and into the running controller service -- and reverted on Cancel.
     void  BindControllers     (ControllersPageState * state, ControllerInputService * service);
 
     // One controller model's settings saved ahead of OK, from the Controllers
     // page's profile-switch prompt: into the running service and the prefs
-    // file. The file is written with every other page's pending edits left
-    // out, so a later Cancel still leaves them unsaved.
+    // file. The store writes the file without every other page's pending
+    // edits, so they are unsaved after a later Cancel too.
     HRESULT  CommitControllerSettings (const std::map<std::string, ControllerModelSettings> & models,
                                        const std::map<std::string, ControllerCalibration>   & calibrations);
 
 
 private:
-    void  RestoreRunningPreviews ();
+    void     RestoreRunningPreviews ();
+    HRESULT  SavePrefs              () const;
 
     SettingsPanelState                             * m_state    = nullptr;
     UserConfigStore                                * m_ucs      = nullptr;
     GlobalUserPrefs                                * m_prefs    = nullptr;
     IFileSystem                                    * m_fs       = nullptr;
-    EmulatorShell                                  * m_emuShell = nullptr;
+    ISettingsApplyHost                             * m_host     = nullptr;
     std::function<void()>                            m_onChromeThemeChanged;
     std::function<void (const SettingsUiPrefs &)>    m_onRestoreRunningSounds;
     SettingsMachineCatalog                         * m_catalog  = nullptr;
@@ -137,27 +147,15 @@ private:
     std::string  m_baselineTheme;
     bool         m_themeAppliedLive = false;
 
-    // Baseline captures the value at Show time so Cancel can revert. The
-    // whole override map is copied, not a fixed set of blocks, because the
-    // user can switch monitors and modes inside the panel and edit several
-    // pairs before deciding whether to commit.
-    //
-    // Copying the container rather than its entries is what lets Cancel undo
-    // a pair the sheet CREATED: an entry that did not exist at Show has
-    // nothing to revert to, and assigning the whole map back removes it.
-    // m_baselineColorMode tracks which monitor was active at open.
-    std::map<std::string, CrtOverrides>  m_baselineCrt;
-    int                                  m_baselineColorMode = -1;
+    // The preference edits that take effect ahead of OK: the CRT overrides,
+    // the Color monitor's text color and the printing fields, and the
+    // screenshot fields. Cancel reverts them, and CommitApply saves the prefs
+    // file when any of them changed.
+    PendingPrefsEdits  m_machineEdits;
+    PendingPrefsEdits  m_settingsEdits;
 
-    // Printing prefs baseline (Settings > Printing, global host-service prefs
-    // like the CRT blocks): Cancel reverts these and CommitApply saves the
-    // whole prefs file when any of them changed at OK.
-    int          m_baselinePrintOutputDpi          = 0;
-    std::string  m_baselinePrintDotStyle;
-    bool         m_baselinePrinterAudioEnabled     = true;
-    float        m_baselinePrinterAudioVolume      = 0.0f;
-    bool         m_baselinePrinterAudioPanOverride = false;
-    float        m_baselinePrinterAudioPan         = 0.0f;
+    // The monitor type that was active when the window opened.
+    int                m_baselineColorMode = -1;
 
     ControllersPageState    * m_controllersState  = nullptr;
     ControllerInputService  * m_controllerService = nullptr;

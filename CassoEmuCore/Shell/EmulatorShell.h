@@ -1016,7 +1016,7 @@ private:
     friend class MachineManager;
     friend class WindowCommandManager;
     friend class SettingsSheet;
-    friend class SettingsApplyController;
+    friend class SettingsApplyHost;
     friend class SettingsDisplayCrtBridge;
     friend class SettingsMachineCatalog;
 

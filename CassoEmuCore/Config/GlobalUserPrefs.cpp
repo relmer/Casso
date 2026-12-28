@@ -95,6 +95,8 @@ static const std::set<std::string>  s_kKnownTopLevel = {
     "masterMuted",
     "settingsWidthDip",
     "settingsHeightDip",
+    "machineConfigWidthDip",
+    "machineConfigHeightDip",
     "reverseRecording",
     "reverseBudgetMb",
     "reverseIntervalFrames",
@@ -1399,6 +1401,12 @@ JsonValue GlobalUserPrefs::ToJson() const
         root.emplace_back ("settingsHeightDip", JsonValue ((double) settingsHeightDip));
     }
 
+    if (machineConfigWidthDip > 0 && machineConfigHeightDip > 0)
+    {
+        root.emplace_back ("machineConfigWidthDip",  JsonValue ((double) machineConfigWidthDip));
+        root.emplace_back ("machineConfigHeightDip", JsonValue ((double) machineConfigHeightDip));
+    }
+
     // Reverse execution's history.
     root.emplace_back ("reverseRecording",      JsonValue (debugger.reverseRecording));
     root.emplace_back ("reverseBudgetMb",       JsonValue ((double) debugger.reverseBudgetMb));
@@ -1754,6 +1762,9 @@ HRESULT GlobalUserPrefs::FromJson (const JsonValue & v)
     settingsWidthDip  = std::max (GetIntOpt (v, "settingsWidthDip",  settingsWidthDip),  0);
     settingsHeightDip = std::max (GetIntOpt (v, "settingsHeightDip", settingsHeightDip), 0);
 
+    machineConfigWidthDip  = std::max (GetIntOpt (v, "machineConfigWidthDip",  machineConfigWidthDip),  0);
+    machineConfigHeightDip = std::max (GetIntOpt (v, "machineConfigHeightDip", machineConfigHeightDip), 0);
+
     // Reverse execution's history: a budget below a few megabytes holds
     // almost nothing, and a keyframe more than ten seconds apart makes every
     // step back replay that long.
@@ -1820,4 +1831,124 @@ void GlobalUserPrefs::CopyUpdateFieldsFrom (const GlobalUserPrefs & other)
     pendingUpdateVersion = other.pendingUpdateVersion;
     pendingUpdateKind    = other.pendingUpdateKind;
     pendingUpdateFailure = other.pendingUpdateFailure;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GlobalUserPrefs::CopyMachineConfigEditsFrom
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void GlobalUserPrefs::CopyMachineConfigEditsFrom (const GlobalUserPrefs & other)
+{
+    crtOverrides               = other.crtOverrides;
+    colorMonitorTextMode       = other.colorMonitorTextMode;
+    colorMonitorTextCustomArgb = other.colorMonitorTextCustomArgb;
+    printOutputDpi             = other.printOutputDpi;
+    printDotStyle              = other.printDotStyle;
+    printerAudioEnabled        = other.printerAudioEnabled;
+    printerAudioVolume         = other.printerAudioVolume;
+    printerAudioPanOverride    = other.printerAudioPanOverride;
+    printerAudioPan            = other.printerAudioPan;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GlobalUserPrefs::CopySettingsEditsFrom
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void GlobalUserPrefs::CopySettingsEditsFrom (const GlobalUserPrefs & other)
+{
+    screenshotMode     = other.screenshotMode;
+    screenshotSaveFile = other.screenshotSaveFile;
+    screenshotFolder   = other.screenshotFolder;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GlobalUserPrefs::CopyEditsFrom
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void GlobalUserPrefs::CopyEditsFrom (PrefsWindow window, const GlobalUserPrefs & other)
+{
+    if (window == PrefsWindow::MachineConfig)
+    {
+        CopyMachineConfigEditsFrom (other);
+    }
+    else
+    {
+        CopySettingsEditsFrom (other);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GlobalUserPrefs::HasMachineConfigEdits
+//
+//  An override that was added or removed counts, since the whole map is
+//  compared.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool GlobalUserPrefs::HasMachineConfigEdits (const GlobalUserPrefs & other) const
+{
+    return crtOverrides               != other.crtOverrides               ||
+           colorMonitorTextMode       != other.colorMonitorTextMode       ||
+           colorMonitorTextCustomArgb != other.colorMonitorTextCustomArgb ||
+           printOutputDpi             != other.printOutputDpi             ||
+           printDotStyle              != other.printDotStyle              ||
+           printerAudioEnabled        != other.printerAudioEnabled        ||
+           printerAudioVolume         != other.printerAudioVolume         ||
+           printerAudioPanOverride    != other.printerAudioPanOverride    ||
+           printerAudioPan            != other.printerAudioPan;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GlobalUserPrefs::HasSettingsEdits
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool GlobalUserPrefs::HasSettingsEdits (const GlobalUserPrefs & other) const
+{
+    return screenshotMode     != other.screenshotMode     ||
+           screenshotSaveFile != other.screenshotSaveFile ||
+           screenshotFolder   != other.screenshotFolder;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GlobalUserPrefs::HasEdits
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool GlobalUserPrefs::HasEdits (PrefsWindow window, const GlobalUserPrefs & other) const
+{
+    return (window == PrefsWindow::MachineConfig) ? HasMachineConfigEdits (other) : HasSettingsEdits (other);
 }

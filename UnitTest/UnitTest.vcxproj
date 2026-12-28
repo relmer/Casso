@@ -1098,6 +1098,7 @@
     <ClCompile Include="UpdateTests\UpdateIndicatorModelTests.cpp" />
     <ClCompile Include="UpdateTests\ZipArchiveTests.cpp" />
     <ClCompile Include="UpdateTests\ZipUpdateInstallerTests.cpp" />
+    <ClCompile Include="UiTests\SettingsApplyControllerTests.cpp" />
     <ClCompile Include="UiTests\SettingsSheetSizeTests.cpp" />
     <ClCompile Include="UiTests\WindowPlacementKeyTests.cpp" />
     <ClCompile Include="UiTests\WindowPlacementProfileTests.cpp" />
