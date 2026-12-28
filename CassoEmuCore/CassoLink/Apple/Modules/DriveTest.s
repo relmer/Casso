@@ -38,7 +38,7 @@ DSIDLEMAX  = 2                  ; readings sent with no keepalive before the tes
 DSDUMMY    = 4                  ; dssum's offset of the sums a sync pass adds to
 
         .org $5000
-        .byte 'C', 'M', 6, 6    ; drive test, version 6
+        .byte 'C', 'M', 6, 7    ; drive test, version 7
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in

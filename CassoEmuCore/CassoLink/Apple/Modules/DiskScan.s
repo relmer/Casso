@@ -36,7 +36,7 @@ DSPTRIES   = 34                 ; dspitch's address fields: two revolutions, and
 dsrow    = $52                  ; and $53: a track's row
 
         .org $5000
-        .byte 'C', 'M', 8, 7    ; disk scan, version 7
+        .byte 'C', 'M', 8, 8    ; disk scan, version 8
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
@@ -360,11 +360,15 @@ dsf3:   lda p_Q6L,x
         cmp #$96
         bne dsfc
         ldy #0
+        jsr dtmark
 dsf4:   lda p_Q6L,x             ; volume, track, sector and checksum, 4 and 4
         bpl dsf4
         sec
         rol a
         sta vtmp
+        nop
+        nop
+        nop
 dsf5:   lda p_Q6L,x
         bpl dsf5
         and vtmp

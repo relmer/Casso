@@ -277,6 +277,71 @@ public:
         Assert::IsTrue   (test.GetData().IsOnlyProtected());
         Assert::AreEqual (2 * 16, test.GetData().GetCounts().good);
     }
+
+    //  A track whose fields' first bytes are two bits late, as on some
+    //  commercial disks: a drive returns a field's last mark until the byte
+    //  after it.
+    TEST_METHOD (LateFirstBytes_ReadCleanly)
+    {
+        static constexpr int     kTrack       = 2;
+        static constexpr size_t  kLateBits    = 2;
+        static constexpr size_t  kAddressBits = 8 * 8;
+        static constexpr size_t  kDataBits    = 343 * 8;
+        static constexpr size_t  kEpilogue    = 3 * 8;
+
+        const std::vector<uint8_t>  marks[]   = { MakeBits ({ 0xD5, 0xAA, 0x96 }), MakeBits ({ 0xD5, 0xAA, 0xAD }) };
+        const size_t                lengths[] = { kAddressBits, kDataBits };
+        PlacedProgramRig            rig (MakeImage());
+        ReadTest                    test;
+        DiskImage                 * image     = rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0);
+        int                         slot      = image->ResolveQuarterTrack (kTrack * 4);
+        std::vector<uint8_t>        bits      = PlacedProgramRig::GetTrackBits (rig, kTrack * 4);
+        ptrdiff_t                   start     = PlacedProgramRig::FindBits (MakeAddressBits (kTrack, 0), bits);
+        ReadTest::Options           options;
+        Byte                        id        = 0;
+        Byte                        version   = 0;
+        size_t                      late      = 0;
+
+
+
+        Assert::IsTrue (start >= 0);
+
+        std::rotate (bits.begin(), bits.begin() + start, bits.end());
+
+        for (size_t field = 0; field < std::size (marks); field++)
+        {
+            auto  place = std::search (bits.begin(), bits.end(), marks[field].begin(), marks[field].end());
+
+            while (place != bits.end())
+            {
+                size_t  first = (size_t) (place - bits.begin()) + marks[field].size();
+                size_t  gap   = first + kLateBits + lengths[field] + kEpilogue;
+
+                //  The same number of bits is taken from the gap after the field.
+                bits.insert (bits.begin() + (ptrdiff_t) first, kLateBits, (uint8_t) 0);
+                bits.erase  (bits.begin() + (ptrdiff_t) gap, bits.begin() + (ptrdiff_t) (gap + kLateBits));
+
+                place = std::search (bits.begin() + (ptrdiff_t) gap, bits.end(), marks[field].begin(), marks[field].end());
+                late++;
+            }
+        }
+
+        Assert::AreEqual<size_t> (2 * 16, late);
+
+        for (size_t at = 0; at < bits.size(); at++)
+        {
+            image->WriteBit (slot, at, bits[at]);
+        }
+
+        options.firstTrack = kFirst;
+        options.lastTrack  = kLast;
+
+        AssertSucceeded (rig.host->QueryModule (id, version));
+        rig.SetDriveRunning();
+        AssertSucceeded (test.Run (*rig.host, options));
+
+        Assert::AreEqual ((kLast - kFirst + 1) * 16, test.GetData().GetCounts().good, std::format (L"{} weak, {} unreadable", test.GetData().GetCounts().weak, test.GetData().GetCounts().unreadable).c_str());
+    }
 };
 
 

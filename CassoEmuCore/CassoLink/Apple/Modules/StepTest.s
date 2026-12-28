@@ -57,7 +57,7 @@ ALREADLIM  = 112                ; and its nibbles, in 256s: 28,672, about 4.5 re
 ALEND      = $FF                ; CMDSTALIGNR's track for the read of track 0 at the end
 
         .org $5000
-        .byte 'C', 'M', 7, 3    ; step test, version 3
+        .byte 'C', 'M', 7, 4    ; step test, version 4
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
@@ -1052,11 +1052,15 @@ lr3:    lda p_Q6L,x
         bne lrc
         inc alpro
         ldy #0
+        jsr dtmark
 lra1:   lda p_Q6L,x             ; volume, track, sector and checksum, 4 and 4
         bpl lra1
         sec
         rol a
         sta vtmp
+        nop
+        nop
+        nop
 lra2:   lda p_Q6L,x
         bpl lra2
         and vtmp
@@ -1313,11 +1317,15 @@ qr96:   lda p_Q6L,x
         bne qrc
         inc qpro
         ldy #0
+        jsr dtmark
 qra1:   lda p_Q6L,x             ; volume, track, sector and checksum, 4 and 4
         bpl qra1
         sec
         rol a
         sta qtmp
+        nop
+        nop
+        nop
 qra2:   lda p_Q6L,x
         bpl qra2
         and qtmp

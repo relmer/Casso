@@ -727,6 +727,13 @@ vput:   ldy #0
         inc vp+1
 vputok: rts
 
+; dtmark: 12 cycles, for the first nibble after a field's marks. The drive
+; returns a nibble until the next one starts, and on some commercial disks
+; the first nibble of a field is two bits late, so the last mark can be read
+; for 16 cycles. The read after it is about 24 cycles on. A and the flags are
+; preserved.
+dtmark: rts
+
 ; vread: track A read, with interrupts off, for up to VREADLIM * 256
 ; nibbles, about 2 revolutions, or until every sector's data field is read.
 ; Each sector's state goes to vstate: 0 no address field, 1 only address
@@ -771,11 +778,15 @@ vr3:    lda p_Q6L,x
         cmp #$96
         bne vrc
         ldy #0
+        jsr dtmark
 vra1:   lda p_Q6L,x             ; volume, track, sector and checksum, 4 and 4
         bpl vra1
         sec
         rol a
         sta vtmp
+        nop
+        nop
+        nop
 vra2:   lda p_Q6L,x
         bpl vra2
         and vtmp
@@ -820,15 +831,21 @@ vd3:    lda p_Q6L,x
         cmp #$AD
         bne vdc
         ldy #0
+        jsr dtmark
 vdr1:   lda p_Q6L,x             ; 4, the 343 nibbles as they are,
-        bpl vdr1                ; 2  17 cycles from read to read
+        bpl vdr1                ; 2  23 cycles from read to read
         sta (vp),y              ; 6
+        nop                     ; 6
+        nop
+        nop
         iny                     ; 2
         bne vdr1                ; 3
         inc vp+1
 vdr2:   lda p_Q6L,x
         bpl vdr2
         sta (vp),y
+        nop
+        nop
         iny
         cpy #87
         bne vdr2
@@ -1051,11 +1068,15 @@ ck3:    lda p_Q6L,x
         bne ckc
 ckfield: sta ckkind
         ldy #0
+        jsr dtmark
 cka1:   lda p_Q6L,x             ; volume, track, sector and checksum, 4 and 4
         bpl cka1
         sec
         rol a
         sta vtmp
+        nop
+        nop
+        nop
 cka2:   lda p_Q6L,x
         bpl cka2
         and vtmp
