@@ -104,7 +104,7 @@ Commit at least once per phase. Every module change updates
 
 - [X] T051 Tab through every control on `DriveTestPage` in each state, in the emulator (FR-015)
 - [X] T052 Run `scripts/CheckStyle.ps1 -Mode Tree` and fix every finding. Check that `DriveTest.s` cites only Apple's documentation and Sather's *Understanding the Apple IIe* for its hardware facts (FR-013, C7)
-- [ ] T053 Run the quickstart on the owner's //c: speed, format and verify on a scratch disk, and a scan of a commercial disk. The speed adjustment (SC-002, C9) is T160, in the emulator. On 2026-12-27 the speed test (299.9 RPM) and the quick suite passed on it
+- [ ] T053 Run the quickstart on the owner's //c: speed, format and verify on a scratch disk, and the alignment test on a commercial disk that isn't copy-protected. The speed adjustment (SC-002, C9) is T160, in the emulator. On 2026-12-27 the speed test (299.9 RPM) and the quick suite passed on it
 - [X] T054 Add the drive test to `CHANGELOG.md` and `README.md`
 
 ## Dependencies
@@ -277,7 +277,7 @@ This phase is after T139 and before Phase 19.
 - [X] T147 [US14] Group runs by disk side in `HealthReport` and `DiskDiagnosis`, and make the read in another drive an ordinary button with no suggestion after a clean read (FR-074, FR-075)
 - [X] T148 [P] [US14] Unit tests for the catalog, the match, the tree, the disk choice, the disk page's verdict, and the format of a disk chosen by name
 - [X] T149 [US14] In the emulator, run the Independent Test by keyboard alone, and Tab through the disk page and the disk choice
-- [ ] T150 [US14] On the owner's //c, check SC-016
+- [ ] T150 [US14] On the owner's //c, check SC-016. 2026-12-28: side B's read tests from both drives are under one disk. Side A's format and verify isn't there yet
 - [X] T151 [US14] Add a label for each side of a disk to the store, the tree, the disk page, and the disk choice (FR-068, FR-073)
 - [X] T152 [US13] Fix the picture's unread tracks, which rotated during a read test and a recovery scan
 - [X] T161 Fix the lowest and highest speeds on a saved run's page, which could be 0.1 RPM more than in its summary
@@ -287,7 +287,9 @@ This phase is after T139 and before Phase 19.
 - [X] T166 [US13] Remove the dots and X's from the disk picture and its legend (FR-065)
 - [X] T167 [US2] Add "Replace with..." to a drive's menu, and enable Delete for a drive on a connected computer (FR-024a)
 - [X] T168 [US2] Move a run, or it and the later ones, to another drive by dragging and from its menu, in `CassoEmuCore/CassoExplorer/Window/DriveTestTreeEditor.cpp` and `CassoEmuCore/CassoExplorer/Model/DriveTestTreeActions.cpp` (FR-014a)
-- [ ] T165 [US13] Run the read test on a copy-protected disk on the owner's //c (FR-058b)
+- [X] T165 [US13] Run the read test on a copy-protected disk on the owner's //c (FR-058b). 2026-12-28: The Coveted Mirror's 18 tracks with standard data had no errors, and its 17 others were reported as copy protection
+- [X] T169 [US13] Fix the read of a data field whose first byte is late, as on some commercial disks, in `CassoEmuCore/CassoLink/Apple/Modules/DiagCommon.s`
+- [X] T170 [US13] Include tracks with no address fields in the copy protection check (FR-058b)
 
 ## Dependencies after the redesign
 

@@ -50,8 +50,15 @@ speed math, and the quarter-track findings. The scenario tests run
 
 ## On real hardware
 
-On the owner's //c, run the speed test, format and verify a scratch disk, and
-scan a commercial disk. Run a read test on a disk with data in both drives, and
-check that no write occurs and that both runs are under one disk. Compare the
-speed with an Applesauce reading if one is
-available (SC-001).
+On the owner's //c:
+
+1. Run the speed test. Compare it with an Applesauce reading if one is
+   available (SC-001).
+2. Format and verify a scratch disk.
+3. Run the alignment test on a commercial disk that isn't copy-protected. It
+   never writes.
+4. Run a read test on a disk with data in both drives. No write occurs, and both
+   runs are under one disk.
+5. Run a read test on a copy-protected disk. The result is that it may be
+   copy-protected, with no Recover sectors or Format and verify button. The
+   tracks with standard data have no errors.
