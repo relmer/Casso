@@ -64,8 +64,6 @@ namespace DebuggerTests
 
         std::shared_ptr<const DxuiIconImage>  GetWalkthroughIcon() override { return nullptr; }
 
-        std::wstring  GetWalkthroughMachine() override { return machine; }
-
         std::set<DebuggerArea>     shown;
         DebuggerSample             sample      = DebuggerSample::None;
         bool                       needsSample = false;
@@ -74,7 +72,6 @@ namespace DebuggerTests
         int                        restores    = 0;
         int                        ends        = 0;
         bool                       canOpen     = true;
-        std::wstring               machine     = L"Apple //e";
     };
 
 
@@ -559,7 +556,7 @@ namespace DebuggerTests
         TEST_METHOD (OnlyTheBranchArrowsCardHasAPicture)
         {
             std::span<const DebuggerWalkthroughTopics::Step>  topic = DebuggerWalkthroughTopics::GetTopic (DebuggerTopic::General).steps;
-            std::vector<DxuiWalkthroughStep>                  steps = DebuggerWalkthroughTopics::BuildSteps (DebuggerTopic::General, L"Apple //e");
+            std::vector<DxuiWalkthroughStep>                  steps = DebuggerWalkthroughTopics::BuildSteps (DebuggerTopic::General);
 
 
 
@@ -695,7 +692,7 @@ namespace DebuggerTests
 
         TEST_METHOD (TheWelcomeCardOffersTheTourAndNoThanks)
         {
-            DxuiWalkthroughStep  intro = DebuggerWalkthroughTopics::BuildIntro (L"Apple //e");
+            DxuiWalkthroughStep  intro = DebuggerWalkthroughTopics::BuildIntro();
 
 
 
@@ -703,27 +700,6 @@ namespace DebuggerTests
             Assert::AreEqual (std::wstring (L"Take the tour"), intro.nextLabel);
             Assert::AreEqual (std::wstring (L"No thanks"),     intro.closeLabel);
             Assert::IsTrue   (intro.body.find (L"Help > Walkthroughs") != std::wstring::npos);
-        }
-
-
-        TEST_METHOD (TheCardsHaveTheMachinesName)
-        {
-            DxuiWalkthroughStep               intro   = DebuggerWalkthroughTopics::BuildIntro (L"Apple //c Plus");
-            std::vector<DxuiWalkthroughStep>  steps   = DebuggerWalkthroughTopics::BuildSteps (DebuggerTopic::General, L"Apple //c Plus");
-            size_t                            matches = 0;
-
-
-
-            Assert::IsTrue (intro.body.starts_with (L"Stop the Apple //c Plus anywhere"));
-            Assert::IsTrue (DebuggerWalkthroughTopics::BuildIntro (L"").body.starts_with (L"Stop the Apple anywhere"), L"no name yet");
-
-            for (const DxuiWalkthroughStep & step : steps)
-            {
-                Assert::IsTrue (step.body.find (L'{') == std::wstring::npos, step.title.c_str());
-                matches += step.body.find (L"the Apple //c Plus's screen") != std::wstring::npos;
-            }
-
-            Assert::AreEqual ((size_t) 1, matches);
         }
 
 
@@ -789,7 +765,6 @@ namespace DebuggerTests
         using DebuggerWindow::GetMenuBarItems;
         using DebuggerWindow::GetWalkthroughsForTest;
         using DebuggerWindow::GetWalkthroughAreaForTest;
-        using DebuggerWindow::GetWalkthroughMachineForTest;
         using DebuggerWindow::GetHeatMapPane;
         using DebuggerWindow::GetHeatRangesPane;
         using DebuggerWindow::GetMenuBar;
@@ -842,25 +817,6 @@ namespace DebuggerTests
     TEST_CLASS (DebuggerWindowWalkthroughsTests)
     {
     public:
-        TEST_METHOD (TheCardsHaveTheSnapshotsMachine)
-        {
-            CassoTheme                             theme;
-            TourHost                               host;
-            TourWindow                             window   (theme, host);
-            std::shared_ptr<DebuggerViewSnapshot>  snapshot = MakeSnapshot (true);
-
-
-
-            snapshot->machine            = "Apple2eEnhanced";
-            snapshot->machineDisplayName = "Apple //e Enhanced";
-
-            window.Relayout();
-            window.TakeSnapshot (snapshot);
-
-            Assert::AreEqual (std::wstring (L"Apple //e Enhanced"), window.GetWalkthroughMachineForTest());
-        }
-
-
         TEST_METHOD (TheHelpMenuListsEveryWalkthrough)
         {
             CassoTheme                                   theme;

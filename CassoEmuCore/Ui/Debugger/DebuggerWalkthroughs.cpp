@@ -178,8 +178,7 @@ void DebuggerWalkthroughs::Request (DebuggerTopic topic)
 
 void DebuggerWalkthroughs::Start (DebuggerTopic topic, bool withIntro)
 {
-    const std::wstring                machine = m_host.GetWalkthroughMachine();
-    std::vector<DxuiWalkthroughStep>  steps   = DebuggerWalkthroughTopics::BuildSteps (topic, machine);
+    std::vector<DxuiWalkthroughStep>  steps = DebuggerWalkthroughTopics::BuildSteps (topic);
 
 
 
@@ -187,7 +186,7 @@ void DebuggerWalkthroughs::Start (DebuggerTopic topic, bool withIntro)
 
     if (withIntro)
     {
-        steps.insert (steps.begin(), DebuggerWalkthroughTopics::BuildIntro (machine));
+        steps.insert (steps.begin(), DebuggerWalkthroughTopics::BuildIntro());
         steps.front().icon = m_host.GetWalkthroughIcon();
     }
 

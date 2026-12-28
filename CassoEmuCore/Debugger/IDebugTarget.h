@@ -81,9 +81,6 @@ struct DebugMachineInfo
     //  The model's directory name, by which the memory panes label the parts
     //  of its system ROM.
     std::string                         machineId;
-
-    //  The model's name for a person, as "Apple //e".
-    std::string                         displayName;
 };
 
 //  The Disk II controller's state, read from its getters, never through the

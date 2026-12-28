@@ -9,9 +9,6 @@
 
 
 
-//  In a card, the running machine's name replaces this.
-static constexpr std::wstring_view  s_kMachineToken = L"{machine}";
-
 //  The feature steps' text, each shared by the general walkthrough and its
 //  topic.
 static constexpr LPCWSTR  s_kpszGoingBackTitle = L"Going back in time";
@@ -96,7 +93,7 @@ static const DebuggerWalkthroughTopics::Step  s_kGeneralSteps[] =
       L"Set it now and run backward to it." },
 
     { DebuggerArea::Timeline, L"The Casso Wayback Machine",
-      L"The timeline shows thumbnails of the {machine}'s screen over time. Click anywhere to jump back in time to the exact "
+      L"The timeline shows thumbnails of the machine's screen over time. Click anywhere to jump back in time to the exact "
       L"state the machine was in at that point. Run or step forward or backward from any point, or click Live to return to "
       L"the live state.\n\n"
       L"Sending new inputs or changing memory or registers while exploring history creates a paradox in the space-time "
@@ -113,8 +110,8 @@ static const DebuggerWalkthroughTopics::Step  s_kGeneralSteps[] =
     { DebuggerArea::DisassemblyTips, L"Before and after",
       L"Beside the instruction at the PC, the green text lists its inputs and their values: the registers it reads, the address it "
       L"accesses and the byte there, and the flags it tests.\n\n"
-      L"The result after it previews the effects of running the instruction, including the cycle count, so you can see the result "
-      L"before you step." },
+      L"Next to the inputs, the blue text is a preview of what the instruction will do, including its cycle count, so you can see "
+      L"the result before you step." },
 
     { DebuggerArea::DisassemblyArrows, L"Branch arrows",
       L"The instruction at the PC shows an arrow to where it branches, jumps, or calls, grayed if the branch won't be taken. The "
@@ -373,7 +370,7 @@ const DebuggerWalkthroughTopics::Topic & DebuggerWalkthroughTopics::GetTopic (De
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<DxuiWalkthroughStep> DebuggerWalkthroughTopics::BuildSteps (DebuggerTopic id, const std::wstring & machine)
+std::vector<DxuiWalkthroughStep> DebuggerWalkthroughTopics::BuildSteps (DebuggerTopic id)
 {
     std::vector<DxuiWalkthroughStep>  steps;
 
@@ -385,7 +382,7 @@ std::vector<DxuiWalkthroughStep> DebuggerWalkthroughTopics::BuildSteps (Debugger
 
         card.area  = (step.area == DebuggerArea::None) ? DxuiWalkthroughStep::kNoArea : static_cast<int> (step.area);
         card.title = step.title;
-        card.body  = FormatBody (step.body, machine);
+        card.body  = step.body;
 
         //  The PC is seldom on a branch, so the arrows step has a picture
         //  of each kind of arrow.
@@ -415,51 +412,22 @@ std::vector<DxuiWalkthroughStep> DebuggerWalkthroughTopics::BuildSteps (Debugger
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DxuiWalkthroughStep DebuggerWalkthroughTopics::BuildIntro (const std::wstring & machine)
+DxuiWalkthroughStep DebuggerWalkthroughTopics::BuildIntro()
 {
     DxuiWalkthroughStep  intro;
 
 
 
     intro.title      = L"Welcome to the Casso debugger";
-    intro.body       = FormatBody (std::wstring (L"Stop the {machine} anywhere, single-step through its code, and watch its memory, registers, and "
-                                                 L"devices as it runs. Experiment with time travel using the Casso Wayback Machine") + s_kpszEmDash +
-                                   L"TARDIS not required.\n\n"
-                                   L"Would you like a quick tour of the window? To take it later, choose Help > Walkthroughs.", machine);
+    intro.body       = std::wstring (L"Stop the machine anywhere, single-step through its code, and watch its memory, registers, and "
+                                     L"devices as it runs. Experiment with time travel using the Casso Wayback Machine") + s_kpszEmDash +
+                       L"TARDIS not required.\n\n"
+                       L"Would you like a quick tour of the window? To take it later, choose Help > Walkthroughs.";
     intro.isIntro    = true;
     intro.closeLabel = L"No thanks";
     intro.nextLabel  = L"Take the tour";
 
     return intro;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DebuggerWalkthroughTopics::FormatBody
-//
-//  With an empty name, which there is until the first snapshot, the text has
-//  "Apple".
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring DebuggerWalkthroughTopics::FormatBody (std::wstring body, const std::wstring & machine)
-{
-    const std::wstring  name = machine.empty() ? std::wstring (L"Apple") : machine;
-    size_t              at   = body.find (s_kMachineToken);
-
-
-
-    while (at != std::wstring::npos)
-    {
-        body.replace (at, s_kMachineToken.size(), name);
-        at = body.find (s_kMachineToken, at + name.size());
-    }
-
-    return body;
 }
 
 

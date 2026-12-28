@@ -136,16 +136,12 @@ public:
 
     static std::span<const Topic>            GetTopics  ();
     static const Topic                     & GetTopic   (DebuggerTopic id);
-    //  The cards, with the name of the machine being debugged.
-    static std::vector<DxuiWalkthroughStep>  BuildSteps (DebuggerTopic id, const std::wstring & machine);
-    static DxuiWalkthroughStep               BuildIntro (const std::wstring & machine);
+    static std::vector<DxuiWalkthroughStep>  BuildSteps (DebuggerTopic id);
+    static DxuiWalkthroughStep               BuildIntro ();
 
     //  The layout id of the pane an area is, empty for the bars and None.
     static std::wstring                      GetPaneId  (DebuggerArea area);
 
     //  The sample for a step of a topic.
     static DebuggerSample                    GetSample  (DebuggerTopic topic, DebuggerArea area);
-
-private:
-    static std::wstring                      FormatBody (std::wstring body, const std::wstring & machine);
 };

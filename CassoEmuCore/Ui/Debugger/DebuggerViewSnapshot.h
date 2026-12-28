@@ -341,7 +341,6 @@ struct DebuggerViewSnapshot
     //  model's directory name, which labels the parts of its system ROM.
     std::array<std::string, 8>          slotCards;
     std::string                         machineId;
-    std::string                         machineDisplayName;      // as "Apple //e"
 
     //  The CPU's instruction set, which the code pane assembles an edited
     //  instruction with, and the copy that owns it when the snapshot was

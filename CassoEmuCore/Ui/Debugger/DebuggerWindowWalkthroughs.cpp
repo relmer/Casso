@@ -1489,18 +1489,3 @@ void DebuggerWindow::NoteWalkthroughPane (const std::wstring & pane)
         m_walkthroughs->NoteReached (DebuggerTopic::Logs);
     }
 }
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DebuggerWindow::GetWalkthroughMachine
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring DebuggerWindow::GetWalkthroughMachine()
-{
-    return (m_latest.Get() != nullptr) ? TextEncoding::NarrowToWide (m_latest.Get()->machineDisplayName) : std::wstring();
-}
