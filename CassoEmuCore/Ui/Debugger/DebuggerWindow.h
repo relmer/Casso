@@ -932,6 +932,7 @@ private:
     void                  HideTooltip             () override { GetRoutedTooltip().HideImmediate(); }
     void                  AddSkipItem             (const std::string & name, Word address, PaneMenuItems & items) override;
     void                  ShowSkipNotice          (const std::string & routine);
+    void                  GoToHistory             (uint64_t cycle) override { OnTimelineSeek (HistoryThumbnailCell { 0, cycle, 0, false }); }
     void                  GoLive                  () override { GoLiveFromBand(); }
     POINT                 GetLastPressPx          () const override { return m_lastPressPx; }
     void                  ActivatePaneTab         (const std::wstring & pane) override;

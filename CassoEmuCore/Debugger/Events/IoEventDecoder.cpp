@@ -34,6 +34,8 @@ void IoEventDecoder::Seed (MachineHost & machine)
     m_hasBoard    = {};
     m_lastControl = {};
 
+    ForgetReads();
+
     for (const MockingboardCard * card : machine.GetRefs().mockingboards)
     {
         slot             = card->GetSlot() % kSlotCount;
@@ -70,6 +72,7 @@ void IoEventDecoder::GetFilter (IoAccessFilter & outFilter) const
 
     outFilter.AddReads  (IoEventLog::kSpeakerFirst, IoEventLog::kSpeakerLast);
     outFilter.AddReads  (IoEventLog::kDisplayFirst, IoEventLog::kDisplayLast);
+    outFilter.AddReads  (IoEventLog::kVblSwitch,    IoEventLog::kVblSwitch);
     outFilter.AddWrites (IoEventLog::kIieFirst,     IoEventLog::kIieLast);
     outFilter.AddWrites (IoEventLog::kSpeakerFirst, IoEventLog::kSpeakerLast);
     outFilter.AddWrites (IoEventLog::kDisplayFirst, IoEventLog::kDisplayLast);
@@ -111,14 +114,17 @@ size_t IoEventDecoder::DecodeOther (
     bool           isWrite,
     Events       & outEvents)
 {
-    const VideoTiming  * timing = nullptr;
-    uint64_t             cycle  = 0;
-    uint16_t             after  = 0;
-    int                  slot   = isWrite ? GetBoardSlot (address) : 0;
-    size_t               count  = 0;
-    IoEvent              entry;
+    uint16_t  after    = 0;
+    int       slot     = isWrite ? GetBoardSlot (address) : 0;
+    size_t    count    = 0;
+    bool      isChange = false;
 
 
+
+    if (address == IoEventLog::kVblSwitch && !isWrite)
+    {
+        return DecodeVblRead (machine, address, value, outEvents[0]) ? 1 : 0;
+    }
 
     if (IoEventLog::IsVideoSwitch (address, isWrite))
     {
@@ -129,23 +135,24 @@ size_t IoEventDecoder::DecodeOther (
         after = m_videoBits;
     }
 
-    if (after != m_videoBits)
+    isChange = after != m_videoBits;
+
+    if (isChange)
     {
-        timing = machine.GetVideoTiming();
-        cycle  = *m_cycles;
+        FillVideo (machine, IoEventKind::VideoMode, address, value, isWrite, outEvents[count]);
 
-        entry.cycle       = cycle;
-        entry.kind        = IoEventKind::VideoMode;
-        entry.address     = address;
-        entry.turnedOn    = (uint16_t) (after & ~m_videoBits);
-        entry.turnedOff   = (uint16_t) (m_videoBits & ~after);
-        entry.scanline    = (timing != nullptr) ? timing->GetCurrentScanline() : 0;
-        entry.cycleInLine = (timing != nullptr) ? timing->GetHorizontalPos()   : 0;
+        outEvents[count].value     = 0;
+        outEvents[count].turnedOn  = (uint16_t) (after & ~m_videoBits);
+        outEvents[count].turnedOff = (uint16_t) (m_videoBits & ~after);
+        outEvents[count].length    = after;
 
-        entry.cycleInFrame = entry.scanline * VideoTiming::kCyclesPerScanline + entry.cycleInLine;
+        m_videoBits = after;
+        count++;
+    }
 
-        m_videoBits  = after;
-        outEvents[count] = entry;
+    if (!isWrite && address >= IoEventLog::kDisplayFirst && address <= IoEventLog::kDisplayLast &&
+        DecodeBusRead (machine, address, value, isChange, outEvents[count]))
+    {
         count++;
     }
 
@@ -155,6 +162,154 @@ size_t IoEventDecoder::DecodeOther (
     }
 
     return (slot > 0) ? DecodeBoard (machine, slot, address, value, *m_cycles, outEvents) : count;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoEventDecoder::ForgetReads
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void IoEventDecoder::ForgetReads()
+{
+    m_vblBit.reset();
+
+    m_hasBusRead    = false;
+    m_isBusReported = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoEventDecoder::GetPc
+//
+//  The address of the instruction that made the access.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Word IoEventDecoder::GetPc (MachineHost & machine) const
+{
+    return *machine.GetCpu()->GetInstructionStartPtr();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoEventDecoder::FillVideo
+//
+//  What every entry of the video log has: the access, the instruction that
+//  made it, the beam's place and the mode.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void IoEventDecoder::FillVideo (
+    MachineHost  & machine,
+    IoEventKind    kind,
+    Word           address,
+    Byte           value,
+    bool           isWrite,
+    IoEvent      & outEvent) const
+{
+    const VideoTiming  * timing = machine.GetVideoTiming();
+
+
+
+    outEvent             = IoEvent();
+    outEvent.cycle       = *m_cycles;
+    outEvent.kind        = kind;
+    outEvent.address     = address;
+    outEvent.value       = value;
+    outEvent.control     = isWrite ? 1 : 0;
+    outEvent.block       = GetPc (machine);
+    outEvent.length      = m_videoBits;
+    outEvent.scanline    = (timing != nullptr) ? timing->GetCurrentScanline() : 0;
+    outEvent.cycleInLine = (timing != nullptr) ? timing->GetHorizontalPos()   : 0;
+
+    outEvent.cycleInFrame = outEvent.scanline * VideoTiming::kCyclesPerScanline + outEvent.cycleInLine;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoEventDecoder::DecodeVblRead
+//
+//  Fills in the entry of a read of the VBL switch, and returns whether bit 7
+//  differs from the read before.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool IoEventDecoder::DecodeVblRead (
+    MachineHost  & machine,
+    Word           address,
+    Byte           value,
+    IoEvent      & outEvent)
+{
+    Byte  bit       = (Byte) (value & IoEventLog::kVblBit);
+    bool  isChanged = m_vblBit.has_value() && *m_vblBit != bit;
+
+
+
+    m_vblBit = bit;
+
+    if (isChanged)
+    {
+        FillVideo (machine, IoEventKind::VblRead, address, value, false, outEvent);
+    }
+
+    return isChanged;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoEventDecoder::DecodeBusRead
+//
+//  Fills in the entry of a loop on the floating bus at its second read, and
+//  returns whether this read is that one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool IoEventDecoder::DecodeBusRead (
+    MachineHost  & machine,
+    Word           address,
+    Byte           value,
+    bool           isChange,
+    IoEvent      & outEvent)
+{
+    Word      pc     = GetPc (machine);
+    uint64_t  cycle  = *m_cycles;
+    bool      isLoop = m_hasBusRead && !isChange && pc == m_busPc && cycle > m_busCycle && cycle - m_busCycle <= kLoopCycles;
+    bool      isNew  = isLoop && !m_isBusReported;
+
+
+
+    m_hasBusRead    = true;
+    m_busPc         = pc;
+    m_busCycle      = cycle;
+    m_isBusReported = isLoop;
+
+    if (isNew)
+    {
+        FillVideo (machine, IoEventKind::BusRead, address, value, false, outEvent);
+    }
+
+    return isNew;
 }
 
 

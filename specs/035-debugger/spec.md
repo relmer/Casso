@@ -4892,15 +4892,20 @@ either again.
   position saved with the log's options.
 - **FR-514**: The video log MUST show, for each change: the display mode
   that results; the instruction that changed the switch, with its symbol and
-  whether it read or wrote, and a click MUST go to it in the disassembly; and
+  whether it read or wrote, and the row's menu MUST go to it in the
+  disassembly; and
   whether the beam was in the picture, in horizontal blanking or in vertical
   blanking. Changes that repeat at the same scanlines in every frame MUST
-  collapse to one row with a count that expands. The log MUST have a graph
+  collapse to one row with a count of frames that expands. The log MUST have a graph
   with one lane for each switch, as the serial log's, and a picture of one
   frame with a band for each mode and a mark at the selected change.
-  Selecting a row MUST seek the Wayback Machine to it. Reads of the vertical
-  blanking switch and of the floating bus MUST be rows the user can turn on,
-  found by a scan of the history. The state file MUST NOT grow for any of it.
+  Enter, a double-click or the row's menu MUST seek the Wayback Machine to
+  just after it. Selecting a row MUST NOT, since the rows after the machine's
+  position are hidden. Reads of the vertical blanking switch and of the
+  floating bus MUST be rows the user can turn on, found as the machine runs
+  and again when older rows are rebuilt. The first read of the switch after a
+  keyframe can have no row, and its frame is still counted. The state file
+  MUST NOT grow for any of it.
 
 ### Key Entities
 

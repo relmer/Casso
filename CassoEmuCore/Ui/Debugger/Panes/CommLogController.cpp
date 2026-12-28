@@ -90,7 +90,7 @@ void CommLogController::CreateControls()
     m_splitter   = m_paneWindow.CreateChild<DxuiSplitter>();
     m_hex        = m_paneWindow.CreateChild<DxuiHexView>();
     m_split      = std::make_unique<CommDataSplit> (m_list, m_splitter, m_hex, kMinListDip);
-    m_graphSplit = std::make_unique<CommGraphSplit> (m_graph, m_graphSplitter, m_split.get());
+    m_graphSplit = std::make_unique<CommGraphSplit> (m_graph, m_graphSplitter, m_split.get(), [this] { return m_split->GetMinimumDip(); });
     m_hexContent = std::make_unique<CommHexContent> (*m_hex, *m_model, m_look);
 
     m_hex->SetTipFn ([this] (POINT clientPx, DxuiTip & tip) { return TryGetByteTipAt (clientPx, tip); });

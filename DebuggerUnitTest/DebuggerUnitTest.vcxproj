@@ -255,6 +255,7 @@
     <ClCompile Include="..\UnitTest\DebuggerTests\CommGraphTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\CommLogHexTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\LogHexTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\VideoLogTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\BreakpointTableTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\WatchpointTableTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\CFrameUnwinderTests.cpp" />

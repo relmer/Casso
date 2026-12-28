@@ -1632,8 +1632,8 @@ namespace EventLogPaneTests
     {
     public:
 
-        //  A layout saved before the Slot column is for other columns, and one
-        //  saved since has every width applied.
+        //  A layout saved with older headings is for other columns, and one
+        //  saved with these has every width applied.
         TEST_METHOD (ALayoutSavedForOlderHeadingsIsDropped)
         {
             DxuiListView  list;
@@ -1647,11 +1647,11 @@ namespace EventLogPaneTests
             Assert::AreEqual (-1, list.GetColumnOverrideWidthPx (IoLogPane::kHorizontal), L"the old widths");
             Assert::AreEqual (-1, list.GetColumnOverrideWidthPx (IoLogPane::kAddress));
 
-            pane.SetOptionsText ("lanes=1111;headings=3;columnLayout=1101101101 -1,-1,-1,-1,72,-1,105,50,-1,866");
+            pane.SetOptionsText ("lanes=1111;headings=5;columnLayout=11011101101101 -1,-1,-1,-1,72,-1,-1,105,50,-1,-1,-1,-1,866");
 
             Assert::AreEqual (72, list.GetColumnOverrideWidthPx (IoLogPane::kHorizontal), L"a width set for Line cycle");
             Assert::AreEqual (50, list.GetColumnOverrideWidthPx (IoLogPane::kSlot));
-            Assert::IsTrue   (pane.GetOptionsText().find ("headings=4;") != std::string::npos, L"saved with the version");
+            Assert::IsTrue   (pane.GetOptionsText().find ("headings=5;") != std::string::npos, L"saved with the version");
         }
 
 

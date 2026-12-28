@@ -83,6 +83,10 @@ public:
     virtual void  OpenSource    (int fileId, int line) = 0;
     virtual void  ShowBasicLine (Word line) = 0;
 
+    //  Moves the machine to the first instruction boundary at or after a
+    //  cycle in its history, stopping it first when it is running.
+    virtual void  GoToHistory (uint64_t cycle) = 0;
+
     //  Goes back to the machine's present from a point in its history.
     virtual void  GoLive () = 0;
 };

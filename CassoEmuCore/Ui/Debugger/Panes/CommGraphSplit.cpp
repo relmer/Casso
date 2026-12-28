@@ -2,7 +2,6 @@
 
 #include "Ui/Debugger/Panes/CommGraphSplit.h"
 
-#include "Ui/Debugger/Panes/CommDataSplit.h"
 #include "Ui/Debugger/Panes/CommSignalGraph.h"
 
 
@@ -18,10 +17,12 @@
 CommGraphSplit::CommGraphSplit (
     CommSignalGraph  * graph,
     DxuiSplitter     * splitter,
-    CommDataSplit    * data) :
+    IDxuiControl     * data,
+    MinimumFn          minimum) :
     m_graph    (graph),
     m_splitter (splitter),
-    m_data     (data)
+    m_data     (data),
+    m_minimum  (std::move (minimum))
 {
     m_splitter->SetOrientation (DxuiSplitter::Orientation::Horizontal);
 }
@@ -38,9 +39,30 @@ CommGraphSplit::CommGraphSplit (
 
 void CommGraphSplit::OnVisibilityChanged()
 {
-    m_graph->SetVisible    (IsVisible());
-    m_splitter->SetVisible (IsVisible());
+    m_graph->SetVisible    (IsVisible() && m_isGraphShown);
+    m_splitter->SetVisible (IsVisible() && m_isGraphShown);
     m_data->SetVisible     (IsVisible());
+
+    if (m_beside != nullptr)
+    {
+        m_beside->SetVisible (IsVisible() && m_isGraphShown);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommGraphSplit::SetGraphShown
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommGraphSplit::SetGraphShown (bool isShown)
+{
+    m_isGraphShown = isShown;
+    OnVisibilityChanged();
 }
 
 
@@ -64,7 +86,7 @@ int CommGraphSplit::GetMinimumDip() const
         first = m_graph->GetNaturalHeightDip();
     }
 
-    return first + DxuiSplitter::kSashDip + m_data->GetMinimumDip();
+    return m_isGraphShown ? first + DxuiSplitter::kSashDip + m_minimum() : m_minimum();
 }
 
 
@@ -98,22 +120,38 @@ void CommGraphSplit::OnSplitterMoved (int positionDip)
 
 void CommGraphSplit::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
 {
-    RECT  graph = boundsPx;
-    RECT  data  = boundsPx;
-    RECT  sash  = {};
+    RECT  graph  = boundsPx;
+    RECT  data   = boundsPx;
+    RECT  sash   = {};
+    RECT  beside = {};
 
 
 
     SetBounds (boundsPx);
     m_scaler = scaler;
 
-    m_splitter->SetLimitsDip   (m_graph->GetMinimumHeightDip(), m_data->GetMinimumDip());
+    if (!m_isGraphShown)
+    {
+        m_data->Layout (boundsPx, scaler);
+        return;
+    }
+
+    m_splitter->SetLimitsDip   (m_graph->GetMinimumHeightDip(), m_minimum());
     m_splitter->Layout         (boundsPx, scaler);
     m_splitter->SetPositionDip (m_graph->GetHeightDip());
 
     sash         = m_splitter->GetSashRect();
     graph.bottom = std::min (sash.top, boundsPx.bottom);
     data.top     = std::min (sash.bottom, boundsPx.bottom);
+
+    if (m_beside != nullptr)
+    {
+        beside      = graph;
+        beside.left = graph.right - std::min ((LONG) m_besideWidth (graph.bottom - graph.top), (graph.right - graph.left) / 2);
+        graph.right = beside.left - scaler.ToPx (kBesideGapDip);
+
+        m_beside->Layout (beside, scaler);
+    }
 
     m_graph->Layout (graph, scaler);
     m_data->Layout  (data, scaler);

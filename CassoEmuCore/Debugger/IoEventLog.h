@@ -80,6 +80,16 @@ struct SoftSwitch;
 //      TapeOut, TapeIn   the level in `value`
 //      ClockRead         the clock in `chip` (kClock*), the time as text in
 //                        the cache entry's bytes
+//      VideoMode         the switches that went on and off, every mode bit
+//                        after the access in `length`, the instruction's
+//                        address in `block`, and `control` 1 for a write
+//      VblRead           a read of $C019 whose bit 7 differs from the read
+//                        before, the byte in `value`, and the rest as
+//                        VideoMode
+//      BusRead           a display switch read a second time by the same
+//                        instruction within a scanline and no mode change, as
+//                        a loop on the floating bus does; once for the loop.
+//                        The byte is in `value`, and the rest as VideoMode
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -121,6 +131,8 @@ enum class IoEventKind : uint8_t
     TapeIn,
     ClockRead,
     DosData,
+    VblRead,
+    BusRead,
 };
 
 
@@ -279,6 +291,8 @@ public:
     static constexpr Word  kSpeakerLast  = 0xC03F;
     static constexpr Word  kDisplayFirst = 0xC050;
     static constexpr Word  kDisplayLast  = 0xC05F;
+    static constexpr Word  kVblSwitch    = 0xC019;
+    static constexpr Byte  kVblBit       = 0x80;
 
     //  The language card's switches, and the //c's ROM bank switch, whose
     //  accesses can change the memory map as the switches above can.

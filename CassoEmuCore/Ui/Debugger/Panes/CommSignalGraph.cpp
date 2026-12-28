@@ -102,7 +102,7 @@ void CommSignalGraph::SetHeightDip (int dip)
 
 double CommSignalGraph::GetCyclesPerPx() const
 {
-    double  left  = (double) m_boundsDip.left + m_scaler.ToPxf ((float) kLabelDip);
+    double  left  = (double) m_boundsDip.left + m_scaler.ToPxf ((float) m_labelDip);
     double  width = std::max (1.0, (double) m_boundsDip.right - left);
 
 
@@ -122,7 +122,7 @@ double CommSignalGraph::GetCyclesPerPx() const
 
 float CommSignalGraph::GetX (uint64_t cycle) const
 {
-    float     left  = (float) m_boundsDip.left + m_scaler.ToPxf ((float) kLabelDip);
+    float     left  = (float) m_boundsDip.left + m_scaler.ToPxf ((float) m_labelDip);
     float     width = std::max (1.0f, (float) m_boundsDip.right - left);
     uint64_t  clamp = std::clamp (cycle, m_first, m_last);
 
@@ -145,7 +145,7 @@ float CommSignalGraph::GetX (uint64_t cycle) const
 
 std::optional<uint64_t> CommSignalGraph::GetCycleAt (POINT point) const
 {
-    float  left  = (float) m_boundsDip.left + m_scaler.ToPxf ((float) kLabelDip);
+    float  left  = (float) m_boundsDip.left + m_scaler.ToPxf ((float) m_labelDip);
     float  width = (float) m_boundsDip.right - left;
 
 
@@ -170,7 +170,7 @@ std::optional<uint64_t> CommSignalGraph::GetCycleAt (POINT point) const
 
 uint64_t CommSignalGraph::GetCycleAtX (int x) const
 {
-    double  left  = (double) m_boundsDip.left + m_scaler.ToPxf ((float) kLabelDip);
+    double  left  = (double) m_boundsDip.left + m_scaler.ToPxf ((float) m_labelDip);
     double  width = std::max (1.0, (double) m_boundsDip.right - left);
     double  place = std::clamp (((double) x - left) / width, 0.0, 1.0);
 
@@ -506,7 +506,7 @@ void CommSignalGraph::PaintDrag (
     uint32_t            dim    = (theme.ContentBackground() & 0x00FFFFFF) | kScrim;
     float               line   = std::max (1.0f, (float) std::lround (m_scaler.ToPxf (1.0f)));
     float               top    = (float) m_boundsDip.top;
-    float               left   = (float) m_boundsDip.left + m_scaler.ToPxf ((float) kLabelDip);
+    float               left   = (float) m_boundsDip.left + m_scaler.ToPxf ((float) m_labelDip);
     float               right  = (float) m_boundsDip.right;
     float               from   = std::clamp ((float) m_dragRange->first,  left, right);
     float               to     = std::clamp ((float) m_dragRange->second, left, right);
@@ -536,7 +536,7 @@ void CommSignalGraph::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
     float           size   = m_scaler.ToPxf (font.sizeDip);
     float           height = (float) (m_boundsDip.bottom - m_boundsDip.top) - m_scaler.ToPxf ((float) kAxisDip);
     float           laneH  = std::max (1.0f, height / (float) std::max (1, GetShownCount()));
-    float           labelW = m_scaler.ToPxf ((float) kLabelDip);
+    float           labelW = m_scaler.ToPxf ((float) m_labelDip);
     float           left   = (float) m_boundsDip.left;
     float           width  = (float) (m_boundsDip.right - m_boundsDip.left);
     float           y      = (float) m_boundsDip.top;

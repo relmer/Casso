@@ -35,6 +35,10 @@ public:
 
     void  SetLanes (std::vector<CommLane> lanes, std::vector<bool> shown, uint64_t first, uint64_t last, bool isNetwork);
 
+    //  The width of the lanes' names, and the graph's accessible name, for a log
+    //  other than the serial and network logs.
+    void  SetLabels    (int labelDip, std::wstring name) { m_labelDip = labelDip; m_name = std::move (name); }
+
     void  SetTimeScale (const CommTimeScale & scale) { m_scale = scale; }
 
     //  The height for the visible lanes and the axis, at the height a lane has
@@ -82,7 +86,7 @@ public:
     void                Layout            (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
     void                Paint             (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
     DxuiAccessibleRole  GetAccessibleRole () const override { return DxuiAccessibleRole::Custom; }
-    std::wstring        GetAccessibleName () const override { return m_isNetwork ? L"Network graph" : L"Serial graph"; }
+    std::wstring        GetAccessibleName () const override { return !m_name.empty() ? m_name : m_isNetwork ? L"Network graph" : L"Serial graph"; }
 
     static uint32_t     GetStateColor (Byte status);
 
@@ -108,6 +112,8 @@ private:
     uint64_t                            m_first     = 0;
     uint64_t                            m_last      = 1;
     bool                                m_isNetwork = false;
+    int                                 m_labelDip  = kLabelDip;
+    std::wstring                        m_name;
     float                               m_laneDip   = (float) kLaneDip;
     CommTimeScale                       m_scale;
     std::optional<int>                  m_pointerX;

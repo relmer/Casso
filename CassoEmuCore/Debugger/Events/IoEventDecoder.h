@@ -68,6 +68,11 @@ public:
 
     uint64_t  GetCycle () const { return *m_cycles; }
 
+    //  The reads a program times itself by are found from the reads before
+    //  them, which a replay from a keyframe doesn't have, so they are
+    //  dropped at every keyframe.
+    void  ForgetReads ();
+
     //  The accesses Decode makes entries of, for the bus's filter: video
     //  switches, the speaker, and writes to the cards' pages as seeded.
     void    GetFilter (IoAccessFilter & outFilter) const;
@@ -88,6 +93,14 @@ private:
     static constexpr Byte  kAyWrite     = 0x02;
     static constexpr Byte  kAyResetLow  = 0x04;
 
+    //  A second read of a display switch this soon after the first, by the
+    //  same instruction, is a loop.
+    static constexpr uint64_t  kLoopCycles = 65;
+
+    void    FillVideo     (MachineHost & machine, IoEventKind kind, Word address, Byte value, bool isWrite, IoEvent & outEvent) const;
+    bool    DecodeVblRead (MachineHost & machine, Word address, Byte value, IoEvent & outEvent);
+    bool    DecodeBusRead (MachineHost & machine, Word address, Byte value, bool isChange, IoEvent & outEvent);
+    Word    GetPc         (MachineHost & machine) const;
     size_t  DecodeOther   (MachineHost & machine, Word address, Byte value, bool isWrite, Events & outEvents);
     bool    DecodeMap     (MachineHost & machine, Word address, IoEvent & outEvent);
     int     GetBoardSlot  (Word address) const;
@@ -98,6 +111,14 @@ private:
     const uint64_t  * m_cycles    = &m_noCycles;
     uint16_t          m_videoBits = 0;
     uint16_t          m_mapBits   = 0;
+
+    //  The VBL switch's bit at its last read; and the last read of a display
+    //  switch, and whether the loop it is in has an entry.
+    std::optional<Byte>  m_vblBit;
+    Word                 m_busPc         = 0;
+    uint64_t             m_busCycle      = 0;
+    bool                 m_hasBusRead    = false;
+    bool                 m_isBusReported = false;
 
     //  By slot: whether it has a Mockingboard, and the card's control lines.
     std::array<bool, kSlotCount>                          m_hasBoard    = {};

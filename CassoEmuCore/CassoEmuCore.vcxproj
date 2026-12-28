@@ -299,6 +299,11 @@
     <ClCompile Include="Ui\Debugger\FocusAccentOwner.cpp" />
     <ClCompile Include="Ui\Debugger\UndoBarCommands.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\UndoListPanes.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\VideoFrameModes.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\VideoFrameView.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\VideoGraphPart.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\VideoLogRuns.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\VideoLogText.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\WatchesPane.cpp" />
     <ClCompile Include="Ui\Debugger\BreakpointBarCommands.cpp" />
     <ClCompile Include="Ui\Debugger\BreakpointHistory.cpp" />
@@ -2541,6 +2546,11 @@
     <ClInclude Include="Ui\Debugger\PaneColorKeys.h" />
     <ClInclude Include="Ui\Debugger\Panes\ICodeViews.h" />
     <ClInclude Include="Ui\Debugger\Panes\UndoListPanes.h" />
+    <ClInclude Include="Ui\Debugger\Panes\VideoFrameModes.h" />
+    <ClInclude Include="Ui\Debugger\Panes\VideoFrameView.h" />
+    <ClInclude Include="Ui\Debugger\Panes\VideoGraphPart.h" />
+    <ClInclude Include="Ui\Debugger\Panes\VideoLogRuns.h" />
+    <ClInclude Include="Ui\Debugger\Panes\VideoLogText.h" />
     <ClInclude Include="Ui\Debugger\Panes\WatchesPane.h" />
     <ClInclude Include="Ui\Debugger\IDebuggerWindowHost.h" />
     <ClInclude Include="Ui\Debugger\Panes\ProfileTimeline.h" />

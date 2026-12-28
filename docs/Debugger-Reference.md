@@ -1987,8 +1987,14 @@ at, grouped under the frame each fell in. An access that does not change the
 mode doesn't make an entry. While `80STORE` is on, `PAGE2` selects main or
 auxiliary memory and page 1 stays on the screen, so the video log omits it; the
 memory log lists it. Turning `80STORE` on or off with `PAGE2` on changes the
-page on the screen, and that entry lists both. The sound log shows an entry for each speaker toggle
-and each write to a Mockingboard's 6522s, with its cycle count and the cycles
+page on the screen, and that entry lists both.
+
+The video log also shows the reads a program times itself by. A read of the VBL
+switch (`$C019`) makes an entry when bit 7 differs from the last read. A read of
+the floating bus in a loop, through `$C050` to `$C05F`, makes one entry for the
+loop.
+
+The sound log shows an entry for each speaker toggle and each write to a Mockingboard's 6522s, with its cycle count and the cycles
 since the last entry of its kind; a port B write that clocks a value into an AY
 register also makes an entry for that write, with the register and the value.
 A write to a Mockingboard C's speech chip makes an entry too, decoded by
@@ -2010,15 +2016,33 @@ are those at the access.
 The debugger window lists each log in a separate pane, **Video log** and
 **Sound log**, opened from **View > Logs** or from the Video and Mockingboard
 panels' menus. A row is an entry, with the text the command lists divided into
-columns that can be sorted, displayed or hidden: the video log shows the frame,
-the scanline and the line cycle (the CPU cycle within the scanline); the sound
-log shows the cycles since the last entry of its kind, the Mockingboard's slot
+columns that can be sorted, displayed or hidden. The video log shows the
+scanline and the line cycle (the CPU cycle within the scanline), whether the
+beam was in the picture, in horizontal blanking or in vertical blanking, the
+instruction that made the access, and the display mode after it. The sound log
+shows the cycles since the last entry of its kind, the Mockingboard's slot
 (`S4` for slot 4 on an AY write's line in `SOUNDLOG`), and its source: the
 speaker, a 6522, an AY-3-8910 or the SSI-263. A Mockingboard has two 6522s with
 an AY wired to each, and `AY 2` is the one wired to `6522 2`. The Source
 heading's chevron narrows the rows to the sources checked. Scrolling to the top rebuilds older entries from history. Clear and
 Save on the pane's bar do what `CLEAR` and `SAVE` do, so the pane and the
 command always list the same log.
+
+Many programs change the mode at the same place in every frame. The video log
+shows those changes as one row, and its Repeats column shows the number of
+frames. Click the arrow there, or press the Right arrow key, to show each one,
+and the Left arrow key to hide them again. **All repeats** on the bar shows
+every row, and **Timing reads** adds the reads described above.
+
+Over the video log's list are a graph with a lane for each switch and a picture
+of one frame. The picture shows a band for each mode, with the blanking dimmed,
+and a mark at the selected row's place in the frame. Point to it for the mode, the scanline
+and the cycle. Zoom and pan the graph as you do the serial log's. **Graph** on
+the bar hides both.
+
+Press Enter on a row, double-click it, or choose **Go to this point in history**
+from its menu to move the Wayback Machine to just after the access. The menu can
+also show the instruction in the disassembly.
 
 A speaker toggle costs about fourteen nanoseconds of host time, so a program
 sounding a note runs one to three percent slower at maximum speed, and a loop

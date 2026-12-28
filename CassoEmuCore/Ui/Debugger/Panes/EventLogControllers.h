@@ -9,6 +9,7 @@ class DiskLogPane;
 class InputLogPane;
 class IoLogPane;
 class LogHexPart;
+class VideoGraphPart;
 
 
 
@@ -248,12 +249,26 @@ public:
 
     IoLogPane                   & GetModel       () const { return *m_model; }
 
+    //  The video log's graph and frame picture; null in the sound log.
+    VideoGraphPart              * GetGraphPart   () const { return m_graph.get(); }
+
     void                          CreateControls () override;
     void                          Configure      () override;
     void                          AddToDock      (DxuiDockSite & dock) override;
     std::vector<IDxuiControl *>   GetControls    () const override;
     void                          ApplyLogDeltas (const DebugLogDeltas & deltas, bool isWindowVisible) override;
+    void                          Apply          (const DebuggerViewSnapshot & snapshot) override;
+    bool                          AddMenuItems   (DxuiListView * list, int row, PaneMenuItems & items) override;
 
+    bool                          RouteEarlyMouse   (const DxuiMouseEvent & ev) override;
+    bool                          RouteContentMouse (const DxuiMouseEvent & ev) override;
+    bool                          RouteMiddleMouse  (const DxuiMouseEvent & ev) override;
+    bool                          RouteEditKey      (const DxuiKeyEvent & ev, IDxuiControl * focused) override;
+    bool                          ZoomContent       (float notches, std::optional<POINT> clientPx) override;
+    bool                          ResetContentZoom  () override;
+
+    //  Moves the machine to just after a row's instruction in its history.
+    void                          GoToRow        (int row);
 
     //  What Clear and Save run, for the log this pane shows.
     void                          Clear          ();
@@ -269,14 +284,24 @@ protected:
     IEventLogFilter  * GetColumnFilters () const override;
 
 private:
-    bool          IsVideo          () const { return m_kind == DebugLogKind::Video; }
-    void          SetBarEntries    ();
+    bool                   IsVideo         () const { return m_kind == DebugLogKind::Video; }
+    void                   SetBarEntries   ();
+    void                   AddVideoEntries (std::vector<DxuiToolbar::Entry> & entries);
+    void                   OnGraphChanged  ();
+    void                   UpdateMinimum   ();
+    void                   ShowModelRows   ();
+    void                   OpenRepeats     (int row, bool isOpen);
+    std::wstring           FindSymbol      (Word address) const;
+    std::optional<size_t>  GetRowIndex     (int row) const;
 
-    IPaneDialogs                & m_paneDialogs;
-    IPaneBars                   & m_paneBars;
-    IPaneRouting                & m_paneRouting;
-    IPanePlaces                 & m_panePlaces;
-    IPaneCommands               & m_paneCommands;
-    const LatestSnapshot        & m_latest;
-    std::unique_ptr<IoLogPane>    m_model;
+    IPaneDialogs                      & m_paneDialogs;
+    IPaneBars                         & m_paneBars;
+    IPaneRouting                      & m_paneRouting;
+    IPanePlaces                       & m_panePlaces;
+    IPaneCommands                     & m_paneCommands;
+    IPaneNavigator                    & m_navigator;
+    const LatestSnapshot              & m_latest;
+    std::unique_ptr<IoLogPane>          m_model;
+    std::unique_ptr<VideoGraphPart>     m_graph;
+    std::shared_ptr<const SymbolTable>  m_symbols;
 };

@@ -150,6 +150,34 @@ name:   .byte "HELLO                         "
 
 
 
+    //  Waits for the vertical blanking, turns graphics on in it, and turns text
+    //  on part way down the picture after a loop. Then it reads a display
+    //  switch in a loop.
+    static constexpr const char *  s_kpszSplit = R"(
+        .org $0800
+loop:   LDA $C019
+        BPL loop
+in:     LDA $C019
+        BMI in
+        STA $C050
+        LDY #8
+wait1:  LDX #0
+wait2:  DEX
+        BNE wait2
+        DEY
+        BNE wait1
+        LDA $C051
+        LDX #8
+bus:    LDA $C051
+        DEX
+        BNE bus
+        JMP loop
+)";
+
+
+
+
+
     //  Substitutes for DOS 3.3 and ProDOS that read and write memory at $2000.
     //  Each read stores the next number through the page, and each write
     //  is of a page the program filled with the next number, so two of the
@@ -441,6 +469,68 @@ done:   CLC
     TEST_CLASS (DeviceEventLogsTests)
     {
     public:
+
+        //  A loop on the VBL switch, a change in the blanking and one part way
+        //  down the picture, and a loop on the floating bus.
+        TEST_METHOD (TheVideoLogHasTheInstructionTheModeAndTheTimingReads)
+        {
+            constexpr Word      kPollOut = 0x0800;
+            constexpr Word      kPollIn  = 0x0805;
+            constexpr Word      kGraphic = 0x080A;
+            constexpr Word      kText    = 0x0817;
+            constexpr Word      kBus     = 0x081C;
+            TestMachine         machine ("Apple2e");
+            std::vector<Entry>  entries;
+            size_t              vbl      = 0;
+            size_t              bus      = 0;
+            size_t              graphic  = 0;
+            size_t              text     = 0;
+
+
+
+            machine.PowerCycle();
+            LoadProgram (machine, s_kpszSplit);
+
+            Session  session (machine);
+
+            session.Run (40 * kFrameCycles);
+            entries = session.GetRebuilt (IoLogKind::Video);
+
+            for (const Entry & entry : entries)
+            {
+                const IoEvent  & event = entry.event;
+
+                switch (event.kind)
+                {
+                case IoEventKind::VblRead:
+                    Assert::AreEqual ((uint32_t) ((event.value & IoEventLog::kVblBit) != 0 ? kPollOut : kPollIn), event.block, L"the loop that read the change");
+                    vbl++;
+                    break;
+
+                case IoEventKind::BusRead:
+                    Assert::AreEqual ((uint32_t) kBus, event.block);
+                    bus++;
+                    break;
+
+                case IoEventKind::VideoMode:
+                    Assert::IsTrue (event.block == kGraphic || event.block == kText);
+                    graphic += event.block == kGraphic ? 1 : 0;
+                    text    += event.block == kText    ? 1 : 0;
+                    Assert::AreEqual ((int) (event.block == kGraphic ? 1 : 0), (int) event.control, L"STA wrote and LDA read");
+                    Assert::AreEqual (event.block == kText, (event.length & IoEventLog::kText) != 0, L"the mode after it");
+                    Assert::AreEqual (event.block == kGraphic, event.scanline >= 192, L"the change after the VBL loop is in the blanking");
+                    break;
+
+                default:
+                    Assert::Fail (L"another kind in the video log");
+                }
+            }
+
+            Assert::IsTrue (graphic > 20 && text > 20, L"both changes in each frame");
+            Assert::IsTrue (vbl > 20, L"the VBL switch's changes");
+            Assert::IsTrue (bus > 20 && bus < 60, L"one entry for a loop and not for each read");
+        }
+
 
         TEST_METHOD (TheLogsOfOneProgramMatchARebuild)
         {

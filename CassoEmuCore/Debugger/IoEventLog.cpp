@@ -100,6 +100,8 @@ IoLogKind IoEventLog::GetLog (IoEventKind kind)
     switch (kind)
     {
     case IoEventKind::VideoMode:
+    case IoEventKind::VblRead:
+    case IoEventKind::BusRead:
         return IoLogKind::Video;
 
     case IoEventKind::Speaker:
@@ -191,7 +193,7 @@ void IoEventLog::FormatEntries (
     for (const DebugEventEntry<IoEvent> & entry : entries)
     {
         const IoEvent  & event    = entry.event;
-        bool             isVideo  = event.kind == IoEventKind::VideoMode;
+        bool             isVideo  = GetLog (event.kind) == IoLogKind::Video;
         bool             isSound  = event.kind == IoEventKind::Speaker;
         uint64_t       & last     = isSound ? lastSpeaker : lastBoard;
         bool           & hasLast  = isSound ? hasSpeaker  : hasBoard;
@@ -253,6 +255,8 @@ void IoEventLog::FormatEntry (
     switch (entry.kind)
     {
     case IoEventKind::VideoMode:
+    case IoEventKind::VblRead:
+    case IoEventKind::BusRead:
         line = std::format ("  cycle {:>12}  line {:>3}  h {:>2}  ${:04X}  {}", entry.cycle, entry.scanline, entry.cycleInLine, entry.address, FormatEvent (entry));
         break;
 
@@ -293,6 +297,14 @@ std::string IoEventLog::FormatEvent (const IoEvent & entry, std::span<const Byte
     case IoEventKind::VideoMode:
         FormatModeBits (entry.turnedOn,  "on",  text);
         FormatModeBits (entry.turnedOff, "off", text);
+        break;
+
+    case IoEventKind::VblRead:
+        text = std::format ("VBL switch read, bit 7 {}", ((entry.value & kVblBit) != 0) ? "on" : "off");
+        break;
+
+    case IoEventKind::BusRead:
+        text = std::format ("Floating bus read in a loop, first ${:02X}", entry.value);
         break;
 
     case IoEventKind::Speaker:

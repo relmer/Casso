@@ -285,6 +285,8 @@ void MachineEventFeed::OnKeyframe()
 
 
 
+    m_decoder.ForgetReads();
+
     if (observers == nullptr || !HasOutput (IoLogKind::Dos))
     {
         return;
