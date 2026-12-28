@@ -229,6 +229,10 @@ public:
     int   GetHighlightRow          () const                 { return m_highlightRow; }
     bool  IsHeaderShown            () const                 { return m_showHeader; }
     int   GetHeaderHeightPx        () const                 { return m_showHeader ? GetHeaderBarPx() : 0; }
+
+    //  The height at which the list has room for this many rows under its
+    //  header, at the scale of the last Layout.
+    int   GetHeightForRowsPx       (int rows) const         { return (m_showHeader ? GetHeaderBarPx() + GetHeaderGapPx() : 0) + rows * GetRowHeightPx(); }
     void  SetHeaderHeightDip       (int dip)                { m_headerHeightDip = (dip > 0) ? dip : s_kHeaderHeightDip; }
     int   GetVisibleColumnCount    () const { return m_columnSizing.GetVisibleColumnCount(); }
     int   GetNthVisibleColumnIndex (int n) const { return m_columnSizing.GetNthVisibleColumnIndex (n); }

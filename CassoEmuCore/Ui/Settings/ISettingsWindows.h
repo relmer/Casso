@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "MachineConfigTab.h"
+#include "SettingsTab.h"
 
 struct ControllerUnitKey;
 enum class PrefsWindow;
@@ -28,6 +29,9 @@ public:
     virtual bool  IsWindowOpen           (PrefsWindow window) const        = 0;
     virtual void  OpenNewWindow          (PrefsWindow window)              = 0;
     virtual void  BringToFront           (PrefsWindow window)              = 0;
+
+    // For an open Settings window.
+    virtual void  SelectSettingsTab      (SettingsTab tab)                 = 0;
 
     // For an open Machine configuration window.
     virtual void  SelectMachineConfigTab (MachineConfigTab tab)            = 0;

@@ -98,7 +98,8 @@ bool SettingsApplyController::HasStagedPicks() const
            m_pendingCrtMonitor.has_value()     ||
            m_pendingAutoHideDrives.has_value() ||
            m_pendingSwitchBar.has_value()      ||
-           m_pendingShortcuts.has_value();
+           m_pendingShortcuts.has_value()      ||
+           m_pendingMachineKeys.has_value();
 }
 
 
@@ -118,6 +119,7 @@ void SettingsApplyController::ClearStagedPicks()
     m_pendingAutoHideDrives.reset();
     m_pendingSwitchBar.reset();
     m_pendingShortcuts.reset();
+    m_pendingMachineKeys.reset();
 }
 
 
@@ -178,8 +180,8 @@ void SettingsApplyController::ApplyThemeLive (const std::string & name)
 //  CommitApply
 //
 //  Applies the staged theme and the Theme page's check boxes, then saves
-//  them with the Screenshots edits and the shortcuts. The shortcuts take
-//  effect only once they are saved.
+//  them with the Screenshots edits, the shortcuts, and the machine keys. The
+//  shortcuts and machine keys take effect only once they are saved.
 //
 //  A window with unsaved edits to the other preferences has its baseline
 //  registered with the store, so the saves here write that window's
@@ -194,6 +196,7 @@ void SettingsApplyController::CommitApply()
     bool                                             hasEdits       = m_edits.HasEdits();
     bool                                             hasStaged      = HasStagedPicks();
     std::map<std::string, std::vector<std::string>>  savedShortcuts;
+    MachineKeys                                      savedMachineKeys;
 
 
 
@@ -238,6 +241,12 @@ void SettingsApplyController::CommitApply()
         m_prefs->shortcuts = m_pendingShortcuts->GetOverrides();
     }
 
+    if (m_pendingMachineKeys.has_value())
+    {
+        savedMachineKeys     = m_prefs->machineKeys;
+        m_prefs->machineKeys = *m_pendingMachineKeys;
+    }
+
     // The host saves the theme and each check box with no result for a
     // failed save. This save writes the Screenshots edits, and its result
     // is the one for all of them, since each save writes the whole file.
@@ -250,6 +259,16 @@ void SettingsApplyController::CommitApply()
     // edits reverts to this committed state. After one that failed, the old
     // baseline is what Cancel reverts to.
     m_edits.FinishSave (hrSave);
+
+    // Ahead of the shortcuts, whose accelerators depend on the Apple keys.
+    if (m_pendingMachineKeys.has_value() && SUCCEEDED (hrSave))
+    {
+        m_host->SetMachineKeys (*m_pendingMachineKeys);
+    }
+    else if (m_pendingMachineKeys.has_value())
+    {
+        m_prefs->machineKeys = savedMachineKeys;
+    }
 
     if (m_pendingShortcuts.has_value() && SUCCEEDED (hrSave))
     {

@@ -178,6 +178,7 @@ private:
     bool  IsWindowOpen           (PrefsWindow window) const override;
     void  OpenNewWindow          (PrefsWindow window) override;
     void  BringToFront           (PrefsWindow window) override;
+    void  SelectSettingsTab      (SettingsTab tab) override;
     void  SelectMachineConfigTab (MachineConfigTab tab) override;
     void  StartNewProfile        (const ControllerUnitKey & unit) override;
 

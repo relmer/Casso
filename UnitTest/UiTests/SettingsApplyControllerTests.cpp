@@ -247,6 +247,68 @@ public:
     }
 
 
+    static MachineKeys MakeMachineKeys()
+    {
+        MachineKeys  keys;
+
+
+
+        keys.SetAppleKey (AppleKeyFamily::AppleII, AppleKeyId::Closed, AppleKeyChoice::Menu);
+
+        return keys;
+    }
+
+
+    TEST_METHOD (Ok_SavesAndAppliesTheMachineKeys)
+    {
+        Fixture  f;
+
+
+
+        f.apply.StageMachineKeys (MakeMachineKeys());
+        Assert::AreEqual (size_t (0), f.host.machineKeySets.size(), L"staged keys wait for OK");
+
+        f.apply.CommitApply();
+        f.apply.CommitApply();
+
+        Assert::IsTrue   (f.ReadFile().machineKeys == MakeMachineKeys());
+        Assert::AreEqual (size_t (1), f.host.machineKeySets.size());
+        Assert::IsTrue   (f.host.machineKeySets[0] == MakeMachineKeys());
+    }
+
+
+    TEST_METHOD (Cancel_DropsTheMachineKeys)
+    {
+        Fixture  f;
+
+
+
+        f.apply.StageMachineKeys (MakeMachineKeys());
+        f.apply.Cancel();
+        f.apply.CommitApply();
+
+        Assert::IsTrue   (f.prefs.machineKeys.IsDefault());
+        Assert::AreEqual (size_t (0), f.host.machineKeySets.size());
+    }
+
+
+    TEST_METHOD (FailedSaveAtOk_DoesNotApplyTheMachineKeys)
+    {
+        Fixture  f;
+
+
+
+        f.apply.StageMachineKeys (MakeMachineKeys());
+
+        f.fs.fFailWrite = true;
+        f.apply.CommitApply();
+
+        Assert::AreEqual (size_t (1), f.host.notifications.size());
+        Assert::AreEqual (size_t (0), f.host.machineKeySets.size());
+        Assert::IsTrue   (f.prefs.machineKeys.IsDefault(), L"a later save does not write them");
+    }
+
+
     TEST_METHOD (Ok_AppliesEachStagedPickOnce)
     {
         Fixture  f;

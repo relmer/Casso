@@ -765,6 +765,76 @@ public:
     }
 
 
+    static MachineKeys ReadMachineKeys (const std::string & text)
+    {
+        InMemoryFileSystem  fs;
+        GlobalUserPrefs     prefs;
+        HRESULT             hr = S_OK;
+
+
+
+        hr = fs.WriteAllText (GlobalUserPrefs::GetFilePath (L"C:\\Casso"), "{\"$cassoGlobalPrefsVersion\":1,\"machineKeys\":" + text + "}");
+        AssertSucceeded (hr);
+
+        hr = prefs.Load (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        return prefs.machineKeys;
+    }
+
+
+    TEST_METHOD (MachineKeys_RoundTrip)
+    {
+        InMemoryFileSystem  fs;
+        GlobalUserPrefs     saved;
+        GlobalUserPrefs     loaded;
+        HRESULT             hr = S_OK;
+
+
+
+        saved.machineKeys.SetAppleKey (AppleKeyFamily::AppleII, AppleKeyId::Closed, AppleKeyChoice::Menu);
+        saved.machineKeys.SetAppleKey (AppleKeyFamily::Apple3,  AppleKeyId::Open,   AppleKeyChoice::RightAlt);
+        Assert::IsTrue (saved.machineKeys.TrySetJoystickButton (0, 'Z'));
+        Assert::IsTrue (saved.machineKeys.TrySetJoystickButton (1, VK_DELETE));
+
+        hr = saved.Save (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        hr = loaded.Load (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        Assert::IsTrue (loaded.machineKeys == saved.machineKeys);
+    }
+
+
+    TEST_METHOD (MachineKeys_AreNotWrittenAtTheDefaults)
+    {
+        const JsonValue  * object = nullptr;
+        JsonValue          json   = GlobalUserPrefs().ToJson();
+
+
+
+        Assert::IsFalse (json.HasObject ("machineKeys", object));
+    }
+
+
+    TEST_METHOD (MachineKeys_AValueThatCanNotBeUsed_IsTheDefault)
+    {
+        MachineKeys  keys = ReadMachineKeys ("{\"appleII\":{\"open\":\"Menu\",\"closed\":\"Shift\"},\"apple3\":7,\"joystickButtons\":[\"F5\",\"Tab\"]}");
+
+
+
+        Assert::IsTrue (keys.GetAppleKeys (AppleKeyFamily::AppleII) == AppleKeyPair { AppleKeyChoice::Menu, AppleKeyChoice::RightAlt });
+        Assert::IsTrue (keys.GetAppleKeys (AppleKeyFamily::Apple3)  == AppleKeyPair());
+        Assert::IsTrue (keys.GetJoystickButtons() == MachineKeys().GetJoystickButtons());
+
+        Assert::IsTrue (ReadMachineKeys ("{\"joystickButtons\":[\"F5\",\"F5\"]}").IsDefault());
+        Assert::IsTrue (ReadMachineKeys ("{\"joystickButtons\":[\"F5\"]}").IsDefault());
+        Assert::IsTrue (ReadMachineKeys ("{\"joystickButtons\":[\"F5\",7]}").IsDefault());
+        Assert::IsTrue (ReadMachineKeys ("{\"joystickButtons\":[\"Z\",\"X\"]}").GetJoystickButtons() == std::array<WPARAM, 2> { 'Z', 'X' });
+    }
+
+
     TEST_METHOD (DebuggerLayout_RoundTrips)
     {
         InMemoryFileSystem  fs;

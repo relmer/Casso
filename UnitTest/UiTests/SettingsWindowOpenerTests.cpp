@@ -53,6 +53,11 @@ public:
             calls.push_back ("front:" + GetLabel (window));
         }
 
+        void SelectSettingsTab (SettingsTab tab) override
+        {
+            calls.push_back (tab == SettingsTab::KeyboardMachineKeys ? "tab:machineKeys" : tab == SettingsTab::Keyboard ? "tab:keyboard" : "tab:none");
+        }
+
         void SelectMachineConfigTab (MachineConfigTab tab) override
         {
             calls.push_back (tab == MachineConfigTab::Controllers ? "tab:controllers" : tab == MachineConfigTab::CrtEffects ? "tab:crt" : "tab:none");
@@ -86,6 +91,7 @@ public:
     TEST_METHOD (ACommandOpensItsWindowOnItsTab)
     {
         CheckCommand (IDM_VIEW_SETTINGS,            false, { "open:settings" });
+        CheckCommand (IDM_HELP_KEYMAP,              false, { "open:settings", "tab:machineKeys" });
         CheckCommand (IDM_MACHINE_CONFIGURATION,    false, { "open:machine" });
         CheckCommand (IDM_VIEW_CONTROLLER_SETTINGS, false, { "open:machine", "tab:controllers" });
         CheckCommand (IDM_VIEW_CRT_SETTINGS,        false, { "open:machine", "tab:crt" });
@@ -95,6 +101,7 @@ public:
     TEST_METHOD (ACommandForAnOpenWindowBringsItToTheFront)
     {
         CheckCommand (IDM_VIEW_SETTINGS,            true, { "front:settings" });
+        CheckCommand (IDM_HELP_KEYMAP,              true, { "front:settings", "tab:machineKeys" });
         CheckCommand (IDM_MACHINE_CONFIGURATION,    true, { "front:machine" });
         CheckCommand (IDM_VIEW_CONTROLLER_SETTINGS, true, { "front:machine", "tab:controllers" });
         CheckCommand (IDM_VIEW_CRT_SETTINGS,        true, { "front:machine", "tab:crt" });

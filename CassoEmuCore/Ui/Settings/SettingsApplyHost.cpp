@@ -139,6 +139,31 @@ void SettingsApplyHost::SetShortcuts (const ShortcutSet & shortcuts)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SetMachineKeys
+//
+//  Reset and Reboot have accelerators with Alt while an Alt key is an Apple key,
+//  so the table is built again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsApplyHost::SetMachineKeys (const MachineKeys & keys)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    m_shell.GetInput().SetMachineKeys (keys);
+
+    hr = m_shell.GetWindow().RebuildAcceleratorTable();
+    IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SetColorModeLive
 //
 ////////////////////////////////////////////////////////////////////////////////

@@ -53,18 +53,20 @@ Shown in an infobar under the capture field. `<keys>`, `<command>`, and `<other>
 | Closed Apple | `Closed Apple:` and a drop-down | The same list. Choosing the other one's key swaps them |
 | Joystick button 0 | `Joystick button 0:` and a capture field | One key |
 | Joystick button 1 | `Joystick button 1:` and a capture field | One key |
-| Fixed keys | A list with columns `PC key` and `Apple key` | The rows of today's Keyboard map dialog that can't be changed |
+| Fixed keys | A list with columns `PC key` and `Apple key` | The rows of the Keyboard map dialog that can't be changed, listed below |
 | Button | `Reset machine keys` | Disabled when they are the defaults |
 
 - A machine with no Apple keys has no Apple key rows. A machine with no game port has no joystick rows.
+- The fixed rows: `Backspace` with `Left arrow, the Apple's backspace`; `Arrow keys` with `Joystick, in joystick mode`; and the two Apple keys chosen, such as `Left Alt / Right Alt`, with `Buttons 0 and 1, in joystick mode`. The reset keys are in the shortcut list, so they are not repeated here.
+- The bar shown in joystick mode has the chosen keys: `Using the arrow keys as a joystick. <key 0> and <key 1> are the buttons.`
 - The Apple key drop-downs set the keys for the running machine's family: the Apple II line, or the Apple ///.
 
-Messages for machine keys:
+Messages for machine keys, in an infobar under the Reset machine keys button:
 
 | Case | Text |
 |---|---|
 | Right Alt on a layout with AltGr | `On this keyboard layout, Right Alt is AltGr and also types characters.` |
-| A joystick button key that can't be used | `Use one key that is not Ctrl, Alt, Shift, an arrow, Tab, Enter, Esc, Menu, or a Windows key.` |
+| A joystick button key that can't be used | `Use one key that is not Ctrl, Alt, Shift, an arrow, Tab, Enter, Esc, F10, Menu, or a Windows key.` |
 | A joystick button key that is a shortcut | `<key> is also the shortcut for <command>. In joystick mode the shortcut runs and the button does not.` |
 
 ## OK and Cancel

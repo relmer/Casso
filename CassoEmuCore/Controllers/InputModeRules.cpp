@@ -482,8 +482,8 @@ void InputModeRules::SetHeldFace (
 //
 //  PERSISTENT RATHER THAN A FEW SECONDS, because it answers a question the
 //  user has for as long as the mode lasts, not only at the moment they chose
-//  it. Both modes bind host controls that carry no marking: nothing on
-//  screen says X and Z became the buttons, or that Escape is the way out of
+//  it. Both modes bind host controls that have no marking: nothing on
+//  screen indicates which keys are the buttons, or that Escape is the way out of
 //  paddle mode. A notice that expires leaves a user who looked away with no
 //  way to find out short of trying keys until one fires.
 //
@@ -496,7 +496,7 @@ void InputModeRules::SetHeldFace (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring InputModeRules::GetStandInBannerText (const State & state)
+std::wstring InputModeRules::GetStandInBannerText (const State & state, const std::array<std::wstring, 2> & buttonKeys)
 {
     if (state.mousePaddle)
     {
@@ -505,7 +505,7 @@ std::wstring InputModeRules::GetStandInBannerText (const State & state)
 
     if (state.arrowsJoystick)
     {
-        return L"Using the arrow keys as a joystick. X and Z are the buttons.";
+        return std::format (L"Using the arrow keys as a joystick. {} and {} are the buttons.", buttonKeys[0], buttonKeys[1]);
     }
 
     return std::wstring();

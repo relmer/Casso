@@ -56,6 +56,13 @@ public:
             page.SetState       (&state);
         }
 
+        //  hasAppleKeys is false for an Apple ][+.
+        void SetMachine (bool hasAppleKeys)
+        {
+            state.SetMachine ({ .displayName = L"Apple //e", .hasAppleKeys = hasAppleKeys, .hasGamePort = true });
+            page.Rebuild();
+        }
+
         void Select (WORD commandId)
         {
             state.SelectCommand (commandId);
@@ -277,8 +284,101 @@ public:
         Assert::IsTrue  (f->page.GetResetAllButton().IsEnabled());
         Assert::IsTrue  (f->page.GetResetCommandButton().IsEnabled());
 
+        f->focus.SetFocused (&f->page.GetResetAllButton());
         f->page.GetResetAllButton().Click();
         Assert::IsFalse (f->page.GetResetAllButton().IsEnabled());
+        Assert::IsFalse (f->page.GetResetAllButton().IsFocused());
         Assert::IsTrue  (f->focus.GetFocusedControl() == &f->page.GetCaptureField());
+    }
+
+
+    TEST_METHOD (MachineKeys_AreForTheRunningMachine)
+    {
+        std::unique_ptr<Fixture>  f = MakeFixture();
+
+
+
+        f->SetMachine (true);
+        Assert::AreEqual (std::wstring (L"Keys for the Apple //e"), f->page.GetMachineHeading().GetText());
+        Assert::IsTrue   (f->page.GetAppleKeyBox (AppleKeyId::Open).IsVisible());
+        Assert::IsTrue   (f->page.GetJoystickField (0).IsVisible());
+        Assert::AreEqual (std::wstring (L"X"), f->page.GetJoystickField (0).GetText());
+        Assert::AreEqual (3, f->page.GetFixedKeysList().GetRowCount());
+        Assert::AreEqual (0, f->page.GetFixedKeysList().GetMaxTopRow(), L"every row fits");
+
+        f->SetMachine (false);
+        Assert::IsFalse  (f->page.GetAppleKeyBox (AppleKeyId::Open).IsVisible());
+        Assert::IsFalse  (f->page.GetAppleKeyBox (AppleKeyId::Closed).IsVisible());
+        Assert::IsTrue   (f->page.GetJoystickField (1).IsVisible());
+    }
+
+
+    TEST_METHOD (MachineKeys_AreInTheTabOrder)
+    {
+        std::unique_ptr<Fixture>     f = MakeFixture();
+        KeyboardPage               & p = f->page;
+        std::vector<IDxuiControl *>  walked;
+
+
+
+        f->SetMachine (true);
+        f->focus.SetFocused (&p.GetJoystickField (0));
+        Assert::IsTrue (f->Press (VK_F7));
+        Assert::IsTrue (f->state.GetMachineKeys().GetJoystickButtonVk (0) == VK_F7);
+        Assert::AreEqual (std::wstring (L"F7"), p.GetJoystickField (0).GetText());
+
+        walked = f->Walk();
+        Assert::IsTrue (std::vector<IDxuiControl *> (walked.end() - 6, walked.end()) == std::vector<IDxuiControl *> { &p.GetCaptureField(), &p.GetAppleKeyBox (AppleKeyId::Open),
+                        &p.GetAppleKeyBox (AppleKeyId::Closed), &p.GetJoystickField (0), &p.GetJoystickField (1), &p.GetResetMachineButton() });
+
+        f->focus.SetFocused (&p.GetResetMachineButton());
+        p.GetResetMachineButton().Click();
+        Assert::IsTrue  (f->state.GetMachineKeys().IsDefault());
+        Assert::IsFalse (p.GetResetMachineButton().IsEnabled());
+        Assert::IsFalse (p.GetResetMachineButton().IsFocused());
+        Assert::IsTrue  (f->focus.GetFocusedControl() == &p.GetAppleKeyBox (AppleKeyId::Open));
+
+        f->SetMachine (false);
+        Assert::IsFalse (p.GetAppleKeyBox (AppleKeyId::Open).IsFocused());
+        Assert::IsTrue  (f->focus.GetFocusedControl() == &p.GetJoystickField (0));
+        Assert::IsTrue (f->Walk().back() == &p.GetJoystickField (1));
+    }
+
+
+    TEST_METHOD (ChoosingTheOtherAppleKeysKey_ShowsTheSwap)
+    {
+        std::unique_ptr<Fixture>  f = MakeFixture();
+        KeyboardPage            & p = f->page;
+
+
+
+        f->SetMachine       (true);
+        f->focus.SetFocused (&p.GetAppleKeyBox (AppleKeyId::Closed));
+        f->state.SetAppleKey (AppleKeyId::Closed, AppleKeyChoice::LeftAlt);
+        p.Rebuild();
+
+        Assert::AreEqual (1, p.GetAppleKeyBox (AppleKeyId::Open).GetSelectedIndex(),   L"Right Alt");
+        Assert::AreEqual (0, p.GetAppleKeyBox (AppleKeyId::Closed).GetSelectedIndex(), L"Left Alt");
+    }
+
+
+    TEST_METHOD (ShowMachineKeys_ScrollsToTheHeadingAndFocusesTheFirstControl)
+    {
+        std::unique_ptr<Fixture>  f        = MakeFixture();
+        RECT                      revealed = {};
+
+
+
+        f->page.SetOnRevealRequested ([&revealed] (const RECT & rect) { revealed = rect; });
+
+        f->SetMachine (true);
+        f->page.ShowMachineKeys();
+        Assert::AreEqual (f->page.GetMachineHeading().GetBounds().top, revealed.top);
+        Assert::AreEqual (kHeight, (int) (revealed.bottom - revealed.top), L"as tall as the page, so the heading goes to the top");
+        Assert::IsTrue   (f->focus.GetFocusedControl() == &f->page.GetAppleKeyBox (AppleKeyId::Open));
+
+        f->SetMachine (false);
+        f->page.ShowMachineKeys();
+        Assert::IsTrue   (f->focus.GetFocusedControl() == &f->page.GetJoystickField (0));
     }
 };

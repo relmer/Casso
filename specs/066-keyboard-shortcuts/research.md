@@ -144,7 +144,7 @@ On this branch nothing can take a Windows key before Windows does. `origin/050-A
 **Decision**:
 
 - The choice type has all five keys from FR-019. `MachineKeys::IsChoiceAvailable` returns false for the two Windows keys until the hook is in the tree, and the lists on the page have only the available keys.
-- Left Alt, Right Alt, and Menu are built on this branch. The Menu key's context menu message is discarded in the main window while Menu is an Apple key. `MachineKeys::ShouldDiscardContextMenuKey (vk)` has the rule, so it has a unit test.
+- Left Alt, Right Alt, and Menu are built on this branch. The Menu key's context menu message is discarded in the main window while Menu is an Apple key. This needed no code: the main window handles the Menu key's key-down and key-up, and Windows sends a context menu message only for a key-up that is not handled.
 - User Story 5, the Windows keys, and the move of `apple3KeysAtLeft` (FR-021, FR-023, FR-026's saved choice) are a last phase done on the branch where this feature and 050 are combined. There, `Apple3KeyFilter` takes the set of keys in use as Apple keys from `MachineKeys`, in place of its one flag.
 
 **Rationale**: Building a second hook here would be a copy of 050's code that the merge would then have to remove.

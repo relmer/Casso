@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+class MachineKeys;
 class ShortcutSet;
 
 
@@ -30,6 +31,7 @@ public:
     virtual void          SetAutoHideDrives    (bool enabled) = 0;
     virtual void          SetSwitchBarShown    (bool shown) = 0;
     virtual void          SetShortcuts         (const ShortcutSet & shortcuts) = 0;
+    virtual void          SetMachineKeys       (const MachineKeys & keys) = 0;
     virtual void          PostNotification     (const std::wstring & message) = 0;
     virtual std::wstring  GetAssetBaseDir      () const = 0;
 };

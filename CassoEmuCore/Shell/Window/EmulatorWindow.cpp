@@ -833,6 +833,7 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
         m_chrome->LayoutSwitchBar (dpi);
     }
 
+    m_input->SetMachineKeys (m_settings->GetPrefs().machineKeys);
     shortcuts.ApplyOverrides (m_settings->GetPrefs().shortcuts);
     hr = m_window->SetShortcuts (shortcuts);
     CHR (hr);

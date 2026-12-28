@@ -8,6 +8,7 @@
 #include "Shell/Components/ShellChrome.h"
 #include "Shell/Components/ShellDeskScene.h"
 #include "Shell/Components/ShellDisks.h"
+#include "Shell/Components/ShellInput.h"
 #include "Shell/Components/ShellRenderer.h"
 #include "Shell/Components/ShellSettings.h"
 #include "Shell/Components/ShellUpdater.h"
@@ -173,7 +174,7 @@ HRESULT SettingsSheet::OpenModeless (
     SettingsWindowSetup::PlaceBeside (GetHwnd(), besideHwnd, GetCaptionHeightPx());
     Show();
 
-    m_runningMachine = m_emuShell->GetCurrentMachineName();
+    SyncRunningMachine();
     m_settingsApply.SnapshotBaselines();
 
     // Modeless: show + return immediately. The emulator keeps running behind
@@ -390,7 +391,7 @@ void SettingsSheet::WireKeyboardPage()
     m_keyboardPage->SetOnLayoutChanged ([this] ()                       { RefreshFocusOrder (m_keyboardPage); });
     m_keyboardPage->SetOnFocusRequest  ([this] (IDxuiControl * control) { FocusControl (control); });
 
-    m_keyboardState.Start    (m_emuShell->GetWindow().GetShortcuts());
+    m_keyboardState.Start    (m_emuShell->GetWindow().GetShortcuts(), m_emuShell->GetInput().GetMachineKeys());
     m_keyboardPage->SetState (&m_keyboardState);
 }
 
@@ -471,6 +472,11 @@ HRESULT SettingsSheet::OnOk()
         m_settingsApply.StageShortcuts (m_keyboardState.GetShortcuts());
     }
 
+    if (m_keyboardState.GetMachineKeys() != m_emuShell->GetInput().GetMachineKeys())
+    {
+        m_settingsApply.StageMachineKeys (m_keyboardState.GetMachineKeys());
+    }
+
     m_settingsApply.CommitApply();
 
     // The sheet closes now, so the preferences stay as OK set them.
@@ -546,11 +552,41 @@ DxuiMessageResult SettingsSheet::OnInputLanguageChange()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SelectTab
+//
+//  With None, the selected tab doesn't change.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsSheet::SelectTab (SettingsTab tab)
+{
+    int  index = IndexOfPage (m_keyboardPage);
+
+
+
+    if (tab != SettingsTab::None && index >= 0)
+    {
+        SetActivePage (index);
+    }
+
+    if (tab == SettingsTab::KeyboardMachineKeys)
+    {
+        m_keyboardPage->ShowMachineKeys();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SyncRunningMachine
 //
 //  The Theme preview draws the running machine's picture and drives, and is
-//  painted only when something in the window changes. A switch made in
-//  Machine configuration or from the status bar is such a change.
+//  painted only when something in the window changes. The Keyboard page has the
+//  running machine's keys. A machine can be switched in Machine configuration
+//  or from the status bar while this window is open.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -563,6 +599,8 @@ void SettingsSheet::SyncRunningMachine()
     if (lifetime.owns_lock() && m_runningMachine != m_emuShell->GetCurrentMachineName())
     {
         m_runningMachine = m_emuShell->GetCurrentMachineName();
+        m_keyboardState.SetMachine (m_emuShell->GetInput().GetMachineKeyFacts());
+        m_keyboardPage->Rebuild();
         Invalidate();
     }
 }

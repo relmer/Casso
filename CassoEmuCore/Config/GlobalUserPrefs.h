@@ -9,6 +9,7 @@
 #include "Config/DiskInspectorPrefs.h"
 #include "Config/PrinterWindowPrefs.h"
 #include "Config/RealSpeedDiskList.h"
+#include "Shell/Input/MachineKeys.h"
 #include "Ui/UiCommandTypes.h"
 #include "Ui/ColorUtil.h"
 
@@ -325,6 +326,9 @@ struct GlobalUserPrefs
     //  whose shortcuts were removed.
     std::map<std::string, std::vector<std::string>>  shortcuts;
 
+    //  The PC keys for the Apple keys and the joystick buttons.
+    MachineKeys  machineKeys;
+
     bool         reverseRecording         = true;
     int          reverseBudgetMb          = 64;
     int          reverseIntervalFrames    = 10;
@@ -445,7 +449,11 @@ private:
                                              std::vector<std::string> & recentDisks);
     static void         RecentDiskTimesFromJson (const JsonValue           & loadedArr,
                                                  std::vector<std::int64_t> & loadedAtUnix);
-    static JsonValue  FolderMapToJson   (const std::map<std::string, std::vector<std::string>> & folders);
-    static void       FolderMapFromJson (const JsonValue & object, std::map<std::string, std::vector<std::string>> & folders);
-    static void       ShortcutsFromJson (const JsonValue & object, std::map<std::string, std::vector<std::string>> & commands);
+    static JsonValue     FolderMapToJson     (const std::map<std::string, std::vector<std::string>> & folders);
+    static void          FolderMapFromJson   (const JsonValue & object, std::map<std::string, std::vector<std::string>> & folders);
+    static void          ShortcutsFromJson   (const JsonValue & object, std::map<std::string, std::vector<std::string>> & commands);
+    static JsonValue     MachineKeysToJson   (const MachineKeys & keys);
+    static void          MachineKeysFromJson (const JsonValue & object, MachineKeys & keys);
+    static JsonValue     AppleKeysToJson     (const AppleKeyPair & keys);
+    static AppleKeyPair  AppleKeysFromJson   (const JsonValue & object);
 };

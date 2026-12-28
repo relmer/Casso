@@ -379,4 +379,117 @@ public:
 
         Assert::IsFalse (state.HasChangedShortcuts());
     }
+
+
+    //  A keyboard layout where Right Alt is AltGr.
+    class AltGrLayoutInfo : public NullKeyboardLayoutInfo
+    {
+    public:
+        bool  HasAltGr() const override { return true; }
+    };
+
+
+    static MachineKeyFacts MakeMachine (bool hasAppleKeys, bool hasGamePort)
+    {
+        return { .displayName = L"Apple", .hasAppleKeys = hasAppleKeys, .hasGamePort = hasGamePort };
+    }
+
+
+    TEST_METHOD (AJoystickButtonThatIsAShortcut_HasAWarning)
+    {
+        KeyboardPageState  state = MakeState();
+
+
+
+        state.SetMachine (MakeMachine (true, true));
+        Assert::IsTrue (state.GetMachineKeysNotice().empty());
+
+        state.SetJoystickButton (0, VK_PAUSE);
+        Assert::IsTrue   (state.GetMachineKeys().GetJoystickButtonVk (0) == VK_PAUSE, L"it is set");
+        Assert::AreEqual (std::wstring (L"Pause is also the shortcut for Pause. In joystick mode the shortcut runs and the button does not."), state.GetMachineKeysNotice());
+
+        state.ResetMachineKeys();
+        Assert::IsTrue (state.GetMachineKeysNotice().empty());
+        Assert::IsTrue (state.GetMachineKeys().IsDefault());
+    }
+
+
+    TEST_METHOD (AKeyThatCanNotBeAJoystickButton_HasTheReason)
+    {
+        KeyboardPageState  state = MakeState();
+
+
+
+        state.SetMachine        (MakeMachine (true, true));
+        state.SetJoystickButton (1, VK_APPS);
+
+        Assert::IsTrue   (state.GetMachineKeys().IsDefault());
+        Assert::AreEqual (std::wstring (L"Use one key that is not Ctrl, Alt, Shift, an arrow, Tab, Enter, Esc, F10, Menu, or a Windows key."), state.GetMachineKeysNotice());
+
+        state.SetJoystickButton (1, VK_F5);
+        Assert::AreEqual (std::wstring (L"F5"), state.GetJoystickButtonText (1));
+        Assert::IsTrue   (state.GetMachineKeysNotice().find (L"Use one key") == std::wstring::npos);
+    }
+
+
+    TEST_METHOD (AShortcutOnAStagedJoystickButton_HasAWarning)
+    {
+        KeyboardPageState  state = MakeState();
+
+
+
+        state.SetMachine        (MakeMachine (true, true));
+        state.SetJoystickButton (1, VK_F7);
+        state.AssignStroke      ({ VK_F7 });
+
+        Assert::IsTrue (state.GetNotice().IsQuestion());
+        Assert::IsTrue (state.GetNotice().text.starts_with (L"F7 is also joystick button 1."));
+    }
+
+
+    TEST_METHOD (RightAltThatIsAltGr_HasAWarning)
+    {
+        const AltGrLayoutInfo   altGr;
+        NullKeyboardLayoutInfo  plain;
+        const std::wstring      warning = L"On this keyboard layout, Right Alt is AltGr and also types characters.";
+
+
+
+        for (const IKeyboardLayoutInfo * layout : std::initializer_list<const IKeyboardLayoutInfo *> { &altGr, &plain })
+        {
+            KeyboardPageState  state (*layout);
+            std::wstring       expected = layout->HasAltGr() ? warning : std::wstring();
+
+
+
+            state.Start      (ShortcutSet());
+            state.SetMachine (MakeMachine (true, true));
+            Assert::AreEqual (expected, state.GetMachineKeysNotice(), L"Closed Apple");
+
+            state.SetAppleKey (AppleKeyId::Open, AppleKeyChoice::RightAlt);
+            Assert::AreEqual  (expected, state.GetMachineKeysNotice(), L"Open Apple");
+
+            state.SetAppleKey (AppleKeyId::Open, AppleKeyChoice::Menu);
+            Assert::IsTrue    (state.GetMachineKeysNotice().empty(), L"Right Alt isn't an Apple key");
+
+            state.ResetMachineKeys();
+            state.SetMachine (MakeMachine (false, true));
+            Assert::IsTrue   (state.GetMachineKeysNotice().empty(), L"a machine with no Apple keys");
+        }
+    }
+
+
+    TEST_METHOD (AMachineSwitch_LeavesTheStagedKeys)
+    {
+        KeyboardPageState  state = MakeState();
+
+
+
+        state.SetMachine        (MakeMachine (true, true));
+        state.SetJoystickButton (0, VK_F7);
+        state.SetMachine        (MakeMachine (false, true));
+
+        Assert::IsFalse (state.GetMachine().hasAppleKeys);
+        Assert::IsTrue  (state.GetMachineKeys().GetJoystickButtonVk (0) == VK_F7);
+    }
 };

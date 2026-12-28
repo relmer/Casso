@@ -1385,7 +1385,8 @@
     <ClCompile Include="Dxui\MockDxuiThemeTests.cpp" />
     <ClCompile Include="DiskMruTests.cpp" />
     <ClCompile Include="RepoCheckoutTests.cpp" />
-    <ClCompile Include="KeyboardMapTextTests.cpp" />
+    <ClCompile Include="MachineKeysTests.cpp" />
+    <ClCompile Include="MachineKeyRowsTests.cpp" />
     <ClCompile Include="ShortcutRulesTests.cpp" />
     <ClCompile Include="ShortcutSetTests.cpp" />
     <ClCompile Include="ShortcutTableTests.cpp" />

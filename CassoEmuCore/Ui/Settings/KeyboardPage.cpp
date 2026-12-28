@@ -3,6 +3,7 @@
 #include "KeyboardPage.h"
 
 #include "Core/UnicodeSymbols.h"
+#include "MachineKeyRows.h"
 
 
 
@@ -16,6 +17,10 @@ static constexpr int    s_kListRows        = 9;
 static constexpr int    s_kCommandColumnDp = 270;
 static constexpr int    s_kNameColumnDp    = 200;
 static constexpr int    s_kCaptureDp       = 240;
+static constexpr int    s_kSectionGapDp    = 20;
+static constexpr int    s_kKeyLabelDp      = 130;
+static constexpr int    s_kKeyFieldDp      = 170;
+static constexpr int    s_kPcKeyColumnDp   = 160;
 static constexpr int    s_kButtonPadDp     = 14;
 static constexpr float  s_kListRadiusDp    = 4.0f;
 static constexpr float  s_kTextDip         = 13.0f;
@@ -79,7 +84,73 @@ KeyboardPage::KeyboardPage (std::wstring title)
     m_resetAll.SetLabel      (L"Reset all shortcuts");
     m_notice.SetVisible      (false);
 
+    ConfigureMachineKeys();
     WireCallbacks();
+    WireMachineKeys();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ConfigureMachineKeys
+//
+//  The fixed keys are read, not chosen, so their list has no focus or selection.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyboardPage::ConfigureMachineKeys()
+{
+    std::vector<DxuiListView::Column>  columns (2);
+    std::vector<std::wstring>          choices;
+
+
+
+    for (AppleKeyChoice choice : MachineKeys::GetChoices())
+    {
+        choices.push_back (MachineKeys::GetLabel (choice));
+    }
+
+    Adopt (m_machineHeading);
+    m_machineHeading.SetTextRole   (DxuiTextRole::Heading);
+    m_machineHeading.SetFontWeight (DxuiFontWeight::SemiBold);
+
+    for (size_t i = 0; i < kAppleKeyCount; i++)
+    {
+        Adopt (m_appleLabels[i]);
+        Adopt (m_appleKeys[i]);
+        m_appleLabels[i].SetText (i == (size_t) AppleKeyId::Open ? L"Open Apple:" : L"Closed Apple:");
+        m_appleKeys[i].SetItems  (choices);
+    }
+
+    for (size_t i = 0; i < m_joystickKeys.size(); i++)
+    {
+        Adopt (m_joystickLabels[i]);
+        Adopt (m_joystickKeys[i]);
+        m_joystickLabels[i].SetText (std::format (L"Joystick button {}:", i));
+        m_joystickKeys[i].SetOneKey (true);
+    }
+
+    Adopt (m_fixedKeys);
+    Adopt (m_resetMachine);
+    Adopt (m_machineNotice);
+
+    columns[0].title    = L"PC key";
+    columns[0].widthDip = s_kPcKeyColumnDp;
+    columns[1].title    = L"Apple key";
+    columns[1].stretch  = true;
+
+    m_fixedKeys.SetColumns          (std::move (columns));
+    m_fixedKeys.SetShowHeader       (true);
+    m_fixedKeys.SetRowHeightDip     (s_kListRowDp);
+    m_fixedKeys.SetHeaderTabStop    (false);
+    m_fixedKeys.SetSelectionPainted (false);
+    m_fixedKeys.SetFocusable        (false);
+
+    m_resetMachine.SetLabel    (L"Reset machine keys");
+    m_machineNotice.SetVisible (false);
 }
 
 
@@ -175,6 +246,59 @@ void KeyboardPage::WireCallbacks()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WireMachineKeys
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyboardPage::WireMachineKeys()
+{
+    for (size_t i = 0; i < kAppleKeyCount; i++)
+    {
+        m_appleKeys[i].SetSelect ([this, i] (int index)
+        {
+            std::vector<AppleKeyChoice>  choices = MachineKeys::GetChoices();
+
+            if (m_state != nullptr && index >= 0 && index < (int) choices.size())
+            {
+                m_state->SetAppleKey ((AppleKeyId) i, choices[(size_t) index]);
+                OnMachineKeysChanged();
+            }
+        });
+    }
+
+    for (size_t i = 0; i < m_joystickKeys.size(); i++)
+    {
+        m_joystickKeys[i].SetOnStroke ([this, i] (const DxuiKeyStroke & stroke, bool)
+        {
+            if (m_state != nullptr)
+            {
+                m_state->SetJoystickButton (i, stroke.vk);
+                OnMachineKeysChanged();
+            }
+        });
+    }
+
+    m_resetMachine.SetOnClick ([this] ()
+    {
+        if (m_state != nullptr)
+        {
+            //  Before the button is disabled: the focus manager doesn't notify a
+            //  control that is no longer in the Tab order, and the button would
+            //  be drawn with a focus border.
+            RequestFocus (m_appleKeys[0].IsVisible() ? static_cast<IDxuiControl &> (m_appleKeys[0]) : m_joystickKeys[0]);
+
+            m_state->ResetMachineKeys();
+            OnMachineKeysChanged();
+        }
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SetState
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -193,13 +317,19 @@ void KeyboardPage::SetState (KeyboardPageState * state)
 //
 //  SetPopupHost
 //
-//  The search box opens its context menu and reads the clipboard on this window.
+//  The search box opens its context menu and reads the clipboard on this window,
+//  and the Apple key lists drop down from it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void KeyboardPage::SetPopupHost (DxuiHwndSource * host)
 {
     m_search.SetHwnd (host != nullptr ? host->GetHwnd() : nullptr);
+
+    for (DxuiComboBox & box : m_appleKeys)
+    {
+        box.SetPopupHost (host);
+    }
 }
 
 
@@ -431,7 +561,13 @@ void KeyboardPage::OnCommandChanged()
 {
     SyncSelection();
     SyncNotice();
+    SyncMachineKeys();
     Relayout();
+
+    if (m_hasLayout && m_notice.IsVisible())
+    {
+        RequestReveal (m_notice.GetBounds());
+    }
 }
 
 
@@ -552,6 +688,9 @@ void KeyboardPage::OnReset (bool isAll)
         return;
     }
 
+    //  Before the button pressed is disabled, as for the machine keys.
+    RequestFocus (m_capture);
+
     if (isAll)
     {
         m_state->ResetAllShortcuts();
@@ -563,8 +702,10 @@ void KeyboardPage::OnReset (bool isAll)
 
     Rebuild();
 
-    //  The button pressed is now disabled, or there is a question.
-    RequestFocus (m_state->GetNotice().IsQuestion() ? static_cast<IDxuiControl &> (m_notice) : m_capture);
+    if (m_state->GetNotice().IsQuestion())
+    {
+        RequestFocus (m_notice);
+    }
 }
 
 
@@ -731,10 +872,109 @@ void KeyboardPage::Relayout()
     {
         m_onLayoutChanged();
     }
+}
 
-    if (m_hasLayout && m_notice.IsVisible())
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SyncMachineKeys
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyboardPage::SyncMachineKeys()
+{
+    const MachineKeyFacts                         & machine = m_state->GetMachine();
+    std::vector<AppleKeyChoice>                     choices = MachineKeys::GetChoices();
+    std::wstring                                    notice  = m_state->GetMachineKeysNotice();
+    std::vector<std::vector<DxuiListView::Cell>>    rows;
+
+
+
+    m_machineHeading.SetText (std::format (L"Keys for the {}", machine.displayName));
+
+    for (size_t i = 0; i < kAppleKeyCount; i++)
     {
-        RequestReveal (m_notice.GetBounds());
+        //  Before the box is hidden, as for the reset button.
+        if (m_appleKeys[i].IsFocused() && !machine.hasAppleKeys)
+        {
+            RequestFocus (m_joystickKeys[0]);
+        }
+
+        auto  choice = std::ranges::find (choices, m_state->GetAppleKey ((AppleKeyId) i));
+
+        m_appleKeys[i].SetSelected  (choice != choices.end() ? (int) (choice - choices.begin()) : -1);
+        m_appleLabels[i].SetVisible (machine.hasAppleKeys);
+        m_appleKeys[i].SetVisible   (machine.hasAppleKeys);
+    }
+
+    for (size_t i = 0; i < m_joystickKeys.size(); i++)
+    {
+        m_joystickKeys[i].SetText      (m_state->GetJoystickButtonText (i));
+        m_joystickLabels[i].SetVisible (machine.hasGamePort);
+        m_joystickKeys[i].SetVisible   (machine.hasGamePort);
+    }
+
+    for (const MachineKeyRow & row : MachineKeyRows::Build (machine, m_state->GetMachineKeys()))
+    {
+        rows.push_back ({ { row.pcKey }, { row.appleKey } });
+    }
+
+    m_fixedKeys.SetRows (std::move (rows));
+
+    m_resetMachine.SetEnabled  (!m_state->GetMachineKeys().IsDefault());
+    m_machineNotice.SetText    (notice);
+    m_machineNotice.SetVisible (!notice.empty());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnMachineKeysChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyboardPage::OnMachineKeysChanged()
+{
+    SyncMachineKeys();
+    Relayout();
+
+    if (m_hasLayout && m_machineNotice.IsVisible())
+    {
+        RequestReveal (m_machineNotice.GetBounds());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShowMachineKeys
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyboardPage::ShowMachineKeys()
+{
+    RECT                                   rect     = m_machineHeading.GetBounds();
+    std::initializer_list<IDxuiControl *>  controls = { &m_appleKeys[0], &m_joystickKeys[0] };
+    auto                               first    = std::ranges::find_if (controls, [] (const IDxuiControl * control) { return control->IsVisible(); });
+
+
+
+    //  A rectangle taller than the view is scrolled to its top edge.
+    rect.bottom = rect.top + (m_lastRect.bottom - m_lastRect.top);
+    RequestReveal (rect);
+
+    if (first != controls.end())
+    {
+        RequestFocus (**first);
     }
 }
 
@@ -767,6 +1007,7 @@ void KeyboardPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     y = LayoutSearch  (x, y, width);
     y = LayoutStrokes (x, y, width);
     y = LayoutCapture (x, y, width);
+    y = LayoutMachineKeys (x, y + scaler.ToPx (s_kSectionGapDp), width);
 
     DxuiPanel::SetBounds (rect);
     SetContentHeightPx (y + pad - rect.top);
@@ -799,7 +1040,7 @@ int KeyboardPage::LayoutSearch (int x, int y, int width)
 
     //  The header's height depends on the scale the list was laid out at.
     m_list.Layout (MakeRect (x, y, width, row), m_lastScaler);
-    height = m_list.GetHeaderHeightPx() + s_kListRows * m_lastScaler.ToPx (s_kListRowDp);
+    height = m_list.GetHeightForRowsPx (s_kListRows);
     m_list.Layout (MakeRect (x, y, width, height), m_lastScaler);
 
     return y + height + gap;
@@ -898,20 +1139,106 @@ int KeyboardPage::LayoutCapture (int x, int y, int width)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Paint
+//  LayoutMachineRow
 //
-//  The list on a field's surface inside a border, with a rule under its column
-//  headings. The border is the focus color while the list has the focus.
+//  Returns the y under the row, or the same y for a hidden control.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void KeyboardPage::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
+int KeyboardPage::LayoutMachineRow (DxuiLabel & label, IDxuiControl & control, int x, int y)
 {
-    RECT   list   = m_list.GetBounds();
-    float  left   = (float) list.left;
-    float  top    = (float) list.top;
-    float  width  = (float) (list.right - list.left);
-    float  height = (float) (list.bottom - list.top);
+    int  row    = m_lastScaler.ToPx (s_kRowDp);
+    int  labelW = m_lastScaler.ToPx (s_kKeyLabelDp);
+
+
+
+    if (control.IsVisible())
+    {
+        label.Layout   (MakeRect (x, y, labelW, row), m_lastScaler);
+        control.Layout (MakeRect (x + labelW, y, m_lastScaler.ToPx (s_kKeyFieldDp), row), m_lastScaler);
+        y += row + m_lastScaler.ToPx (s_kGapDp);
+    }
+
+    return y;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LayoutMachineKeys
+//
+//  The keys that can be changed at the left, the fixed keys at the right, and
+//  the infobar under both. Returns the y under them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int KeyboardPage::LayoutMachineKeys (int x, int y, int width)
+{
+    int  row     = m_lastScaler.ToPx (s_kRowDp);
+    int  gap     = m_lastScaler.ToPx (s_kGapDp);
+    int  leftW   = m_lastScaler.ToPx (s_kKeyLabelDp + s_kKeyFieldDp) + gap * 3;
+    int  listH   = 0;
+    int  noticeH = 0;
+    int  left    = y + row + gap;
+    int  top     = left;
+
+
+
+    m_machineHeading.Layout (MakeRect (x, y, width, row), m_lastScaler);
+
+    for (size_t i = 0; i < kAppleKeyCount; i++)
+    {
+        left = LayoutMachineRow (m_appleLabels[i], m_appleKeys[i], x, left);
+    }
+
+    for (size_t i = 0; i < m_joystickKeys.size(); i++)
+    {
+        left = LayoutMachineRow (m_joystickLabels[i], m_joystickKeys[i], x, left);
+    }
+
+    m_resetMachine.Layout (MakeRect (x, left, GetButtonPx (m_resetMachine, m_lastScaler), row), m_lastScaler);
+    left += row;
+
+    //  The header's height depends on the scale the list was laid out at.
+    m_fixedKeys.Layout (MakeRect (x + leftW, top, width - leftW, row), m_lastScaler);
+    listH = m_fixedKeys.GetHeightForRowsPx (m_fixedKeys.GetRowCount());
+    m_fixedKeys.Layout (MakeRect (x + leftW, top, width - leftW, listH), m_lastScaler);
+
+    y = std::max (left, top + listH);
+
+    if (m_machineNotice.IsVisible())
+    {
+        noticeH = (int) std::ceil (m_machineNotice.GetPreferredHeightPx ((float) width, m_lastScaler));
+        m_machineNotice.Layout (MakeRect (x, y + gap, width, noticeH), m_lastScaler);
+        y += gap + noticeH;
+    }
+
+    return y;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PaintListFrame
+//
+//  A field's surface inside a border, which is the focus color while the list has
+//  the focus.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyboardPage::PaintListFrame (const DxuiListView & list, IDxuiPainter & painter, const IDxuiTheme & theme) const
+{
+    RECT   bounds = list.GetBounds();
+    float  left   = (float) bounds.left;
+    float  top    = (float) bounds.top;
+    float  width  = (float) (bounds.right - bounds.left);
+    float  height = (float) (bounds.bottom - bounds.top);
     float  edge   = m_lastScaler.ToPxf (1.0f);
     float  radius = m_lastScaler.ToPxf (s_kListRadiusDp);
 
@@ -919,14 +1246,38 @@ void KeyboardPage::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
 
     if (width > 0.0f)
     {
-        painter.FillRoundedRect (left - edge, top - edge, width + edge * 2.0f, height + edge * 2.0f, radius, m_list.IsListFocused() ? theme.FocusRing() : theme.Border());
+        painter.FillRoundedRect (left - edge, top - edge, width + edge * 2.0f, height + edge * 2.0f, radius, list.IsListFocused() ? theme.FocusRing() : theme.Border());
         painter.FillRoundedRect (left, top, width, height, radius, theme.BackgroundElevated());
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Paint
+//
+//  Each list in a frame, with a rule under its column headings.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyboardPage::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
+{
+    float  edge = m_lastScaler.ToPxf (1.0f);
+
+
+
+    PaintListFrame (m_list,      painter, theme);
+    PaintListFrame (m_fixedKeys, painter, theme);
 
     DxuiPropertyPage::Paint (painter, text, theme);
 
-    if (width > 0.0f)
+    for (const DxuiListView * list : { &m_list, &m_fixedKeys })
     {
-        painter.FillRect (left, top + (float) m_list.GetHeaderHeightPx(), width, edge, theme.Border());
+        RECT  bounds = list->GetBounds();
+
+        painter.FillRect ((float) bounds.left, (float) (bounds.top + list->GetHeaderHeightPx()), (float) (bounds.right - bounds.left), edge, theme.Border());
     }
 }

@@ -11,6 +11,7 @@
 
 #include "Config/CrtResolver.h"
 #include "Config/IFileSystem.h"
+#include "Shell/Input/ShortcutText.h"
 
 
 
@@ -94,6 +95,7 @@ static const std::set<std::string>  s_kKnownTopLevel = {
     "masterVolume",
     "masterMuted",
     "shortcuts",
+    "machineKeys",
     "settingsWidthDip",
     "settingsHeightDip",
     "machineConfigWidthDip",
@@ -992,6 +994,142 @@ void GlobalUserPrefs::ShortcutsFromJson (const JsonValue & object, std::map<std:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GlobalUserPrefs::MachineKeysToJson
+//
+////////////////////////////////////////////////////////////////////////////////
+
+JsonValue GlobalUserPrefs::MachineKeysToJson (const MachineKeys & keys)
+{
+    std::vector<std::pair<std::string, JsonValue>>  members;
+    std::vector<JsonValue>                          buttons;
+
+
+
+    members.emplace_back ("appleII", AppleKeysToJson (keys.GetAppleKeys (AppleKeyFamily::AppleII)));
+    members.emplace_back ("apple3",  AppleKeysToJson (keys.GetAppleKeys (AppleKeyFamily::Apple3)));
+
+    for (WPARAM vk : keys.GetJoystickButtons())
+    {
+        buttons.emplace_back (ShortcutText::KeyToSaved (vk));
+    }
+
+    members.emplace_back ("joystickButtons", JsonValue (std::move (buttons)));
+
+    return JsonValue (std::move (members));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GlobalUserPrefs::AppleKeysToJson
+//
+////////////////////////////////////////////////////////////////////////////////
+
+JsonValue GlobalUserPrefs::AppleKeysToJson (const AppleKeyPair & keys)
+{
+    std::vector<std::pair<std::string, JsonValue>>  members;
+
+
+
+    members.emplace_back ("open",   JsonValue (std::string (MachineKeys::ToSaved (keys.open))));
+    members.emplace_back ("closed", JsonValue (std::string (MachineKeys::ToSaved (keys.closed))));
+
+    return JsonValue (std::move (members));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GlobalUserPrefs::MachineKeysFromJson
+//
+//  A value that can't be read or used is the default: one Apple key, or the two
+//  joystick buttons together.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void GlobalUserPrefs::MachineKeysFromJson (const JsonValue & object, MachineKeys & keys)
+{
+    const JsonValue                                * pair     = nullptr;
+    const JsonValue                                * buttons  = nullptr;
+    std::array<WPARAM, MachineKeys::kButtonCount>    vks      = {};
+    bool                                             isUsable = false;
+
+
+
+    keys.Reset();
+
+    if (object.HasObject ("appleII", pair))
+    {
+        keys.SetAppleKeys (AppleKeyFamily::AppleII, AppleKeysFromJson (*pair));
+    }
+
+    if (object.HasObject ("apple3", pair))
+    {
+        keys.SetAppleKeys (AppleKeyFamily::Apple3, AppleKeysFromJson (*pair));
+    }
+
+    isUsable = object.HasArray ("joystickButtons", buttons) && buttons->GetArraySize() == vks.size();
+
+    for (size_t i = 0; isUsable && i < vks.size(); i++)
+    {
+        const JsonValue  & entry = buttons->GetArrayElement (i);
+
+        isUsable = entry.GetType() == JsonType::String               &&
+                   ShortcutText::TryParseKey (entry.GetString(), vks[i]) &&
+                   MachineKeys::IsJoystickKeyAllowed (vks[i]);
+    }
+
+    if (isUsable && vks[0] != vks[1])
+    {
+        for (size_t i = 0; i < vks.size(); i++)
+        {
+            (void) keys.TrySetJoystickButton (i, vks[i]);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GlobalUserPrefs::AppleKeysFromJson
+//
+////////////////////////////////////////////////////////////////////////////////
+
+AppleKeyPair GlobalUserPrefs::AppleKeysFromJson (const JsonValue & object)
+{
+    AppleKeyPair  keys;
+    std::string   text;
+
+
+
+    if (object.HasString ("open", text))
+    {
+        keys.open = MachineKeys::ParseSaved (text).value_or (keys.open);
+    }
+
+    if (object.HasString ("closed", text))
+    {
+        keys.closed = MachineKeys::ParseSaved (text).value_or (keys.closed);
+    }
+
+    return keys;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GlobalUserPrefs::GetFilePath
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1442,6 +1580,11 @@ JsonValue GlobalUserPrefs::ToJson() const
         root.emplace_back ("shortcuts", FolderMapToJson (shortcuts));
     }
 
+    if (!machineKeys.IsDefault())
+    {
+        root.emplace_back ("machineKeys", MachineKeysToJson (machineKeys));
+    }
+
     if (machineConfigWidthDip > 0 && machineConfigHeightDip > 0)
     {
         root.emplace_back ("machineConfigWidthDip",  JsonValue ((double) machineConfigWidthDip));
@@ -1539,6 +1682,7 @@ HRESULT GlobalUserPrefs::FromJson (const JsonValue & v)
     const JsonValue  * inspectorObj     = nullptr;
     const JsonValue  * printerObj       = nullptr;
     const JsonValue  * shortcutObj      = nullptr;
+    const JsonValue  * machineKeysObj   = nullptr;
     std::string        inputModeStr;
     std::string        textModeStr;
     bool               legacyArrows     = false;
@@ -1800,12 +1944,17 @@ HRESULT GlobalUserPrefs::FromJson (const JsonValue & v)
     masterMuted  = TryGetBoolOpt (v, "masterMuted", masterMuted);
     masterVolume = std::clamp (masterVolume, 0.0f, 1.0f);
 
-    // The Settings sheet's size; a negative one reads as never resized.
     if (v.HasObject ("shortcuts", shortcutObj))
     {
         ShortcutsFromJson (*shortcutObj, shortcuts);
     }
 
+    if (v.HasObject ("machineKeys", machineKeysObj))
+    {
+        MachineKeysFromJson (*machineKeysObj, machineKeys);
+    }
+
+    // The Settings sheet's size; a negative one reads as never resized.
     settingsWidthDip  = std::max (GetIntOpt (v, "settingsWidthDip",  settingsWidthDip),  0);
     settingsHeightDip = std::max (GetIntOpt (v, "settingsHeightDip", settingsHeightDip), 0);
 

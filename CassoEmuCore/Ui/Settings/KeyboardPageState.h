@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Shell/Input/MachineKeys.h"
 #include "Shell/Input/ShortcutRules.h"
 #include "Shell/Input/ShortcutSet.h"
 
@@ -61,10 +62,10 @@ struct KeyboardPageNotice
 //
 //  KeyboardPageState
 //
-//  Settings > Keyboard without its controls: the staged shortcuts, the filter,
-//  the selected command, and the question or message for the last keys pressed.
-//  Nothing here changes the running emulator; the Settings window's OK reads
-//  GetShortcuts.
+//  Settings > Keyboard without its controls: the staged shortcuts and machine
+//  keys, the filter, the selected command, and the question or message for the
+//  last keys pressed. Nothing here changes the running emulator; the Settings
+//  window's OK reads GetShortcuts and GetMachineKeys.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -73,10 +74,10 @@ class KeyboardPageState
 public:
     explicit KeyboardPageState (const IKeyboardLayoutInfo & layout) : m_layout (layout) {}
 
-    void  Start (const ShortcutSet & shortcuts);
+    void  Start (const ShortcutSet & shortcuts, const MachineKeys & machineKeys = MachineKeys());
 
-    const ShortcutSet      & GetShortcuts () const { return m_shortcuts; }
-    const ShortcutContext  & GetContext   () const { return m_context; }
+    const ShortcutSet  & GetShortcuts () const { return m_shortcuts; }
+    ShortcutContext      MakeContext  () const;
 
     //  The titles and commands that match the filter. A menu with no matching
     //  command has no title row.
@@ -110,6 +111,22 @@ public:
     bool  CanResetCommand     () const { return m_shortcuts.IsChanged (m_selected); }
     bool  HasChangedShortcuts () const { return m_shortcuts.HasChanges(); }
 
+    //  The running machine. A switch to another one doesn't change the staged
+    //  keys.
+    void                        SetMachine           (const MachineKeyFacts & machine);
+    const MachineKeyFacts     & GetMachine           () const { return m_machine; }
+
+    //  Each change is to the running machine's family.
+    const MachineKeys  & GetMachineKeys        () const { return m_machineKeys; }
+    AppleKeyChoice       GetAppleKey           (AppleKeyId key) const { return m_machineKeys.GetAppleKey (m_machine.family, key); }
+    void                 SetAppleKey           (AppleKeyId key, AppleKeyChoice choice);
+    void                 SetJoystickButton     (size_t button, WPARAM vk);
+    std::wstring         GetJoystickButtonText (size_t button) const;
+    void                 ResetMachineKeys      ();
+
+    //  The message about the machine keys, or empty.
+    std::wstring                GetMachineKeysNotice () const;
+
 private:
     enum class Notice
     {
@@ -132,10 +149,14 @@ private:
 
     const IKeyboardLayoutInfo     & m_layout;
     ShortcutSet                     m_shortcuts;
-    ShortcutContext                 m_context;
-    std::wstring                    m_filterText;
-    std::optional<DxuiKeyStroke>    m_filterStroke;
-    WORD                            m_selected     = 0;
+    MachineKeys                     m_machineKeys;
+    MachineKeyFacts                 m_machine;
+
+    //  The last key pressed for a joystick button can't be one.
+    bool                          m_isButtonKeyRejected = false;
+    std::wstring                  m_filterText;
+    std::optional<DxuiKeyStroke>  m_filterStroke;
+    WORD                          m_selected            = 0;
 
     //  The last message, the keys it is about, and their verdict.
     Notice                          m_notice       = Notice::None;

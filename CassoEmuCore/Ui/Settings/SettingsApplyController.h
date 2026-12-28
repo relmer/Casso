@@ -4,6 +4,7 @@
 
 #include "Config/GlobalUserPrefs.h"
 #include "PendingPrefsEdits.h"
+#include "Shell/Input/MachineKeys.h"
 #include "Shell/Input/ShortcutSet.h"
 
 
@@ -44,6 +45,7 @@ public:
     void  StageAutoHideDrives (bool enabled) { m_pendingAutoHideDrives = enabled; }
     void  StageSwitchBar      (bool shown)   { m_pendingSwitchBar      = shown; }
     void  StageShortcuts      (const ShortcutSet & shortcuts) { m_pendingShortcuts = shortcuts; }
+    void  StageMachineKeys    (const MachineKeys & keys) { m_pendingMachineKeys = keys; }
 
     // FR-132: apply the given theme LIVE to the real chrome now, without
     // closing the panel and without persisting. Keeps the pick staged so
@@ -51,9 +53,10 @@ public:
     // theme captured at panel open.
     void  ApplyThemeLive      (const std::string & name);
 
-    // Applies and saves the staged theme, check boxes, and shortcuts, and
-    // saves the Screenshots edits. After a failed save, the "Settings not
-    // saved" notification is posted and the shortcuts are not applied.
+    // Applies and saves the staged theme, check boxes, shortcuts, and machine
+    // keys, and saves the Screenshots edits. After a failed save, the
+    // "Settings not saved" notification is posted and the shortcuts and
+    // machine keys are not applied.
     void  CommitApply         ();
     void  Cancel              ();
 
@@ -83,6 +86,7 @@ private:
     std::optional<bool>         m_pendingAutoHideDrives;
     std::optional<bool>         m_pendingSwitchBar;
     std::optional<ShortcutSet>  m_pendingShortcuts;
+    std::optional<MachineKeys>  m_pendingMachineKeys;
 
     // FR-132: theme baseline captured at Show (the persisted active
     // theme id) plus a flag tracking whether "Apply now" live-applied a

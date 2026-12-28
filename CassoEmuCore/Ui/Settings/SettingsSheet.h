@@ -9,6 +9,7 @@
 #include "SettingsCompositor.h"
 #include "SettingsPreviewScene.h"
 #include "SettingsSheetFit.h"
+#include "SettingsTab.h"
 #include "SettingsThemeCatalog.h"
 #include "Seams/Win32KeyboardLayoutInfo.h"
 
@@ -69,6 +70,11 @@ public:
                           IFileSystem     & fs);
 
     //
+    //  Brings a tab to the front for a command that is for that tab.
+    //
+    void    SelectTab (SettingsTab tab);
+
+    //
     //  Re-reads the update check time and the skipped release into the
     //  General page, after a check finishes or the skip changes.
     //
@@ -118,8 +124,8 @@ private:
     void     WireScreenshotsPage (GlobalUserPrefs & prefs);
     void     WireKeyboardPage    ();
 
-    //  Repaints the Theme preview for a machine switched to while the window
-    //  is open.
+    //  The Keyboard page's machine keys and the Theme preview, for the machine
+    //  running now. Called again after a switch while the window is open.
     void     SyncRunningMachine  ();
 
     GlobalUserPrefs  * m_prefs    = nullptr;
@@ -140,7 +146,7 @@ private:
     // when the user has resized it.
     SettingsSheetFit                    m_fit { *this, PrefsWindow::Settings };
 
-    // The Keyboard page's staged shortcuts.
+    // The Keyboard page's staged shortcuts and machine keys.
     Win32KeyboardLayoutInfo             m_keyboardLayout;
     KeyboardPageState                   m_keyboardState { m_keyboardLayout };
 

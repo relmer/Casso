@@ -1567,6 +1567,13 @@ DxuiMessageResult EmulatorShell::OnKeyDown (WPARAM vk, LPARAM lParam)
     consumed = HandleHostMetaShortcut (vk, ctrlHeld, altHeld);
     BAIL_OUT_IF (consumed, S_OK);
 
+    // A joystick button key does not type. With Ctrl it is a control
+    // character, which the guest gets.
+    if (!ctrlHeld && m_input->IsJoystickButtonKey (vk))
+    {
+        m_swallowMetaChar = true;
+    }
+
     // The chrome / settings / meta pre-checks above already skimmed off
     // every keystroke that belongs to the shell. Everything left is the
     // guest's: build a Down event and hand it to the viewport, which (with
@@ -1663,10 +1670,9 @@ DxuiMessageResult EmulatorShell::OnKeyUp (WPARAM vk, LPARAM lParam)
 //                    an open menu, the focus ring, Esc leaving paddle mode, a
 //                    host-meta shortcut -- would otherwise ALSO drop into the
 //                    //e latch as its character
-//    fire keys       X / Z are joystick buttons in joystick mode and were
-//                    already handled as key transitions, so their characters
-//                    must not type as well -- mirroring how the arrows are
-//                    withheld from the latch
+//    button keys     a joystick button's key in joystick mode was already
+//                    handled as a key transition, so OnKeyDown arms the
+//                    swallow for its character too
 //    OS auto-repeat  the host repeat rate would flood $C000 and confuse games
 //                    that poll it; the emulated //e generates its own repeat
 //                    in real time (AppleKeyboard::TickAutoRepeat) from the
@@ -1713,15 +1719,6 @@ DxuiMessageResult EmulatorShell::OnChar (WPARAM ch, LPARAM lParam)
     // so Escape over an open picker closes the picker and the recomputed
     // answer says nobody owns the keyboard.
 
-    // In joystick mode the X / Z keys are fire buttons (handled in OnKeyDown
-    // / OnKeyUp), so swallow their WM_CHAR to keep the letters from also
-    // typing into the //e keyboard latch -- mirroring how arrow keys are
-    // withheld from the latch.
-    bool  isFireKey = m_input->IsArrowsJoystick() &&
-                      (m_machine.GetRefs().iieSoftSwitches != nullptr ||
-                       m_machine.GetRefs().gamePort != nullptr) &&
-                      (ch == L'x' || ch == L'X' || ch == L'z' || ch == L'Z');
-
     // What survives all of the above is the guest's. `isRepeat` drops Windows
     // OS auto-repeat: the host repeat rate would flood $C000 and confuse
     // real-time games that poll it. A fresh press is latched once and
@@ -1729,8 +1726,7 @@ DxuiMessageResult EmulatorShell::OnChar (WPARAM ch, LPARAM lParam)
     // (driven in real time by AppleKeyboard::TickAutoRepeat, so the emulation
     // speed does not move it).
     bool  isGuestChar = m_machine.GetRefs().keyboard != nullptr &&
-                        !isRepeat &&
-                        !isFireKey;
+                        !isRepeat;
 
 
 

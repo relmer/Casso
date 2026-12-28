@@ -17,7 +17,8 @@ class DxuiHwndSource;
 //
 //  KeyboardPage
 //
-//  Settings > Keyboard: the shortcuts of the menu commands.
+//  Settings > Keyboard: the shortcuts of the menu commands, and the PC keys for
+//  the running machine's keys.
 //
 //      * Search box and "Search by shortcut" button
 //      * The commands under their menus' titles, with the name and shortcuts
@@ -25,6 +26,8 @@ class DxuiHwndSource;
 //      * The selected command's shortcuts, each with a Remove button
 //      * A field that reads the keys of a new shortcut, and the reset buttons
 //      * An infobar with the message or question about the last keys pressed
+//      * The machine's Apple keys and joystick buttons at the left, and its
+//        fixed keys at the right
 //
 //  Every control reads from and writes to a KeyboardPageState, so nothing
 //  changes in the emulator until OK.
@@ -37,6 +40,7 @@ public:
     static constexpr size_t  kCommandColumn  = 0;
     static constexpr size_t  kNameColumn     = 1;
     static constexpr size_t  kShortcutColumn = 2;
+    static constexpr size_t  kAppleKeyCount  = 2;     // in AppleKeyId's order
 
     explicit KeyboardPage (std::wstring title = L"Keyboard");
     ~KeyboardPage () override = default;
@@ -52,6 +56,10 @@ public:
     //  Fills every control from the state.
     void  Rebuild ();
 
+    //  Scrolls the machine keys to the top of the page and focuses the first
+    //  of their controls.
+    void  ShowMachineKeys ();
+
     void  Layout          (const RECT & rect, const DxuiDpiScaler & scaler) override;
     void  Paint           (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
     void  Tick            (int64_t nowMs) override;
@@ -65,6 +73,12 @@ public:
     DxuiButton            & GetResetCommandButton () { return m_resetCommand; }
     DxuiButton            & GetResetAllButton     () { return m_resetAll; }
     DxuiInfoBar           & GetNoticeBar          () { return m_notice; }
+    DxuiLabel             & GetMachineHeading     () { return m_machineHeading; }
+    DxuiComboBox          & GetAppleKeyBox        (AppleKeyId key) { return m_appleKeys[(size_t) key]; }
+    ShortcutCaptureField  & GetJoystickField      (size_t button) { return m_joystickKeys[button]; }
+    DxuiListView          & GetFixedKeysList      () { return m_fixedKeys; }
+    DxuiButton            & GetResetMachineButton () { return m_resetMachine; }
+    DxuiInfoBar           & GetMachineNoticeBar   () { return m_machineNotice; }
     size_t                  GetRemoveButtonCount  () const { return m_shownStrokes; }
     DxuiButton            & GetRemoveButton       (size_t index) { return m_strokes[index]->remove; }
 
@@ -80,25 +94,32 @@ private:
     static int   MeasureTextPx (const std::wstring & text, const DxuiDpiScaler & scaler);
     static int   GetButtonPx   (const DxuiButton & button, const DxuiDpiScaler & scaler);
 
-    void  WireCallbacks      ();
-    void  SyncList           ();
-    void  SelectRow          (int row);
-    void  OnRowSelected      (int row);
-    void  SyncSelection      ();
-    void  SyncNotice         ();
-    void  SetSearchByKeys    (bool isByKeys);
-    void  OnCommandChanged   ();
-    void  OnSearchStroke     (const DxuiKeyStroke & stroke);
-    void  OnNewStroke        (const DxuiKeyStroke & stroke, bool isWindowsKeyDown);
-    void  OnRemove           (size_t index);
-    void  OnReset            (bool isAll);
-    void  OnNoticeAnswer     (bool isAccepted);
-    bool  TryGetListTip      (POINT clientPx, DxuiTip & tip) const;
-    int   LayoutSearch       (int x, int y, int width);
-    int   LayoutStrokes      (int x, int y, int width);
-    int   LayoutCapture      (int x, int y, int width);
-    void  Relayout           ();
-    void  RequestFocus       (IDxuiControl & control);
+    void  ConfigureMachineKeys ();
+    void  WireCallbacks        ();
+    void  WireMachineKeys      ();
+    void  SyncList             ();
+    void  SelectRow            (int row);
+    void  OnRowSelected        (int row);
+    void  SyncSelection        ();
+    void  SyncNotice           ();
+    void  SyncMachineKeys      ();
+    void  OnMachineKeysChanged ();
+    void  SetSearchByKeys      (bool isByKeys);
+    void  OnCommandChanged     ();
+    void  OnSearchStroke       (const DxuiKeyStroke & stroke);
+    void  OnNewStroke          (const DxuiKeyStroke & stroke, bool isWindowsKeyDown);
+    void  OnRemove             (size_t index);
+    void  OnReset              (bool isAll);
+    void  OnNoticeAnswer       (bool isAccepted);
+    bool  TryGetListTip        (POINT clientPx, DxuiTip & tip) const;
+    int   LayoutSearch         (int x, int y, int width);
+    int   LayoutStrokes        (int x, int y, int width);
+    int   LayoutCapture        (int x, int y, int width);
+    int   LayoutMachineKeys    (int x, int y, int width);
+    int   LayoutMachineRow     (DxuiLabel & label, IDxuiControl & control, int x, int y);
+    void  PaintListFrame       (const DxuiListView & list, IDxuiPainter & painter, const IDxuiTheme & theme) const;
+    void  Relayout             ();
+    void  RequestFocus         (IDxuiControl & control);
 
     KeyboardPageState                           * m_state           = nullptr;
     std::function<void()>                         m_onLayoutChanged;
@@ -134,4 +155,13 @@ private:
     DxuiButton            m_resetCommand;
     DxuiButton            m_resetAll;
     DxuiInfoBar           m_notice;
+
+    DxuiLabel                                                    m_machineHeading;
+    std::array<DxuiLabel, kAppleKeyCount>                        m_appleLabels;
+    std::array<DxuiComboBox, kAppleKeyCount>                     m_appleKeys;
+    std::array<DxuiLabel, MachineKeys::kButtonCount>             m_joystickLabels;
+    std::array<ShortcutCaptureField, MachineKeys::kButtonCount>  m_joystickKeys;
+    DxuiListView                                                 m_fixedKeys;
+    DxuiButton                                                   m_resetMachine;
+    DxuiInfoBar                                                  m_machineNotice;
 };

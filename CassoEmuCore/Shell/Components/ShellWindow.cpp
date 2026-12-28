@@ -7,6 +7,7 @@
 #include "Shell/Components/ShellChrome.h"
 #include "Shell/Components/ShellDeskScene.h"
 #include "Shell/WindowManager.h"
+#include "Shell/Components/ShellInput.h"
 #include "Shell/Components/ShellSettings.h"
 #include "Shell/Components/ShellDisks.h"
 #include "Shell/DiskManager.h"
@@ -984,9 +985,11 @@ Error:
 
 HRESULT ShellWindow::RebuildAcceleratorTable()
 {
-    HRESULT             hr    = S_OK;
-    std::vector<ACCEL>  rows  = EmulatorShortcuts::MakeAccelerators (m_shortcuts, true);
-    HACCEL              table = nullptr;
+    HRESULT             hr         = S_OK;
+    const ShellInput  & input      = *m_shell.m_input;
+    bool                isAltApple = input.GetMachineKeys().GetAppleKeys (input.GetAppleKeyFamily()).HasAlt();
+    std::vector<ACCEL>  rows       = EmulatorShortcuts::MakeAccelerators (m_shortcuts, isAltApple);
+    HACCEL              table      = nullptr;
 
 
 

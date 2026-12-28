@@ -36,6 +36,7 @@ public:
     void          SetAutoHideDrives     (bool enabled) override;
     void          SetSwitchBarShown     (bool shown) override;
     void          SetShortcuts          (const ShortcutSet & shortcuts) override;
+    void          SetMachineKeys        (const MachineKeys & keys) override;
     void          SetColorModeLive      (int colorMode) override;
     void          SyncPaddleSourceList  () override;
     void          DeleteAutoState       () override;

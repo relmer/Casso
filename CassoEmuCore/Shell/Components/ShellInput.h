@@ -9,6 +9,7 @@
 #include "Shell/Components/ShellMouseInput.h"
 #include "Shell/HeldHostInputs.h"
 #include "Shell/Input/CapsLockTracker.h"
+#include "Shell/Input/MachineKeys.h"
 #include "Shell/MachineGamePortSink.h"
 #include "Ui/UiCommandTypes.h"
 
@@ -116,6 +117,19 @@ public:
     // whether the bar and its band exist at all.
     std::wstring  GetStandInBannerText () const;
 
+    // The PC keys for the Apple keys and the joystick buttons, on the UI
+    // thread. IsJoystickButtonKey is true while a key is a joystick button in
+    // joystick mode.
+    const MachineKeys  & GetMachineKeys       () const { return m_machineKeys; }
+    void                 SetMachineKeys       (const MachineKeys & keys) { m_machineKeys = keys; }
+    AppleKeyFamily       GetAppleKeyFamily    () const { return AppleKeyFamily::AppleII; }
+    bool                 IsAppleKeyDown       (AppleKeyId key) const;
+    bool                 IsJoystickButtonKey  (WPARAM vk) const;
+    bool                 IsJoystickButtonDown (size_t button) const;
+
+    // The running machine's keys. The caller has the machine's lifetime lock.
+    MachineKeyFacts      GetMachineKeyFacts  () const;
+
     // The host mouse as the paddles or the //c mouse. Connected mirrors the
     // machine's mouseConnected preference; disconnected leaves the silicon
     // but feeds it nothing, as an unplugged DB-9 would.
@@ -129,8 +143,10 @@ public:
     ShellControllers        & GetControllers       () { return m_controllers; }
     ControllerInputService  * GetControllerService () const { return m_controllers.GetControllerService(); }
 
-    // The game port after a machine is built, and the paddles and buttons a
+    // The mixer connected to the machine's game port, which Start does; the
+    // game port after a machine is built; and the paddles and buttons a
     // submission from another thread left for the UI thread to apply.
+    void  ConnectGamePort  ();
     void  OnMachineRebuilt ();
     void  FlushGamePort    ();
 
@@ -158,7 +174,9 @@ private:
     // a typed key latches, and behind live, the latch a held event leaves.
     void                 UpdateJoystickAxesFromKeys    ();
     void                 UpdateJoystickButtonsFromKeys ();
+    bool                 HasGamePort                   () const;
     bool                 IsDrivingJoystickFromKeys     () const;
+    bool                 IsWithheldFromKeyboard        (WPARAM vk) const;
     void                 RouteKeyToGamePort            (const DxuiKeyEvent & ev);
     Byte                 MapHostCharToApple            (WPARAM ch);
     std::optional<Byte>  GetHeldKeyLatch               (const DxuiKeyEvent & ev, bool & outIsMachineKey);
@@ -209,8 +227,10 @@ private:
     // The host mouse as the paddles or the //c mouse.
     ShellMouseInput                       m_mouseInput { *this };
 
-    // What the //e's modifier keys do: left Alt as Open-Apple (PB0), right
-    // Alt as Solid-Apple (PB1), Shift as PB2.
+    MachineKeys           m_machineKeys;
+
+    // What the //e's modifier keys do: Open Apple is PB0, Closed Apple is PB1,
+    // and Shift is PB2.
     GamePortContribution  m_appleModifierContribution;
 
     // The keys and mouse button the machine has down, and those let go of

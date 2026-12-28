@@ -18,10 +18,12 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void KeyboardPageState::Start (const ShortcutSet & shortcuts)
+void KeyboardPageState::Start (const ShortcutSet & shortcuts, const MachineKeys & machineKeys)
 {
-    m_shortcuts = shortcuts;
-    m_notice    = Notice::None;
+    m_shortcuts           = shortcuts;
+    m_machineKeys         = machineKeys;
+    m_notice              = Notice::None;
+    m_isButtonKeyRejected = false;
 
     m_filterText.clear();
     m_filterStroke.reset();
@@ -271,7 +273,7 @@ std::wstring KeyboardPageState::FormatStroke (const DxuiKeyStroke & stroke) cons
 
 void KeyboardPageState::AssignStroke (const DxuiKeyStroke & stroke, bool isWindowsKeyDown)
 {
-    ShortcutContext      context = m_context;
+    ShortcutContext      context = MakeContext();
     std::optional<WORD>  other   = m_shortcuts.FindCommand (stroke);
 
 
@@ -467,7 +469,7 @@ std::wstring KeyboardPageState::MakeAssignText() const
 std::wstring KeyboardPageState::MakeWarningText() const
 {
     std::wstring  keys   = FormatStroke (m_noticeStroke);
-    size_t        button = ShortcutRules::FindJoystickButton (m_noticeStroke.vk, m_context).value_or (0);
+    size_t        button = ShortcutRules::FindJoystickButton (m_noticeStroke.vk, MakeContext()).value_or (0);
     std::wstring  text;
 
 
@@ -551,3 +553,142 @@ std::wstring KeyboardPageState::MakeResetText() const
 
 
 
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MakeContext
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ShortcutContext KeyboardPageState::MakeContext() const
+{
+    ShortcutContext  context;
+
+
+
+    context.isAltAnAppleKey = m_machineKeys.GetAppleKeys (m_machine.family).HasAlt();
+    context.joystickButtons = m_machineKeys.GetJoystickButtons();
+
+    return context;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetMachine
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyboardPageState::SetMachine (const MachineKeyFacts & machine)
+{
+    m_machine             = machine;
+    m_isButtonKeyRejected = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetAppleKey
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyboardPageState::SetAppleKey (AppleKeyId key, AppleKeyChoice choice)
+{
+    m_isButtonKeyRejected = false;
+    m_machineKeys.SetAppleKey (m_machine.family, key, choice);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetJoystickButton
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyboardPageState::SetJoystickButton (size_t button, WPARAM vk)
+{
+    m_isButtonKeyRejected = !m_machineKeys.TrySetJoystickButton (button, vk);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetJoystickButtonText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring KeyboardPageState::GetJoystickButtonText (size_t button) const
+{
+    return ShortcutText::FormatKey (m_machineKeys.GetJoystickButtonVk (button), m_layout);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ResetMachineKeys
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyboardPageState::ResetMachineKeys()
+{
+    m_isButtonKeyRejected = false;
+    m_machineKeys.Reset();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetMachineKeysNotice
+//
+//  The reason the last key was not used, else a joystick button that is a
+//  shortcut, else Right Alt on a layout where it is AltGr.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring KeyboardPageState::GetMachineKeysNotice() const
+{
+    const AppleKeyPair  & apple = m_machineKeys.GetAppleKeys (m_machine.family);
+    std::wstring          text;
+
+
+
+    if (m_isButtonKeyRejected)
+    {
+        text = L"Use one key that is not Ctrl, Alt, Shift, an arrow, Tab, Enter, Esc, F10, Menu, or a Windows key.";
+    }
+
+    for (size_t i = 0; text.empty() && m_machine.hasGamePort && i < MachineKeys::kButtonCount; i++)
+    {
+        std::optional<WORD>  command = m_shortcuts.FindCommand ({ m_machineKeys.GetJoystickButtonVk (i) });
+
+        if (command.has_value())
+        {
+            text = std::format (L"{} is also the shortcut for {}. In joystick mode the shortcut runs and the button does not.", GetJoystickButtonText (i), GetLabel (*command));
+        }
+    }
+
+    if (text.empty() && m_machine.hasAppleKeys && m_layout.HasAltGr() &&
+        (apple.open == AppleKeyChoice::RightAlt || apple.closed == AppleKeyChoice::RightAlt))
+    {
+        text = L"On this keyboard layout, Right Alt is AltGr and also types characters.";
+    }
+
+    return text;
+}

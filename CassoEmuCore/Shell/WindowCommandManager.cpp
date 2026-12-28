@@ -27,7 +27,6 @@
 #include "Shell/Components/ShellUpdater.h"
 #include "../resource.h"
 #include "../Shell/DiskMru.h"
-#include "../Ui/Dialogs/KeyboardMapText.h"
 #include "Machines/Apple2/Common/AppleKeyboard.h"
 #include "Devices/Printer/PaperRenderer.h"
 #include "Devices/Printer/PngCodec.h"
@@ -1647,21 +1646,7 @@ bool WindowCommandManager::OnHelpCommand (int id)
     {
         COMMAND_CASE (IDM_HELP_KEYMAP)
         {
-            DialogDefinition          def     = {};
-            KeyboardMapText::Machine  machine = {};
-
-            // Read the capabilities off the live devices rather than a model
-            // name, so a machine gains its row the moment it gains the
-            // hardware. The //e keyboard is what carries the two Apple keys.
-            machine.hasAppleKeys = m_shell.m_machine.GetRefs().iieKeyboard != nullptr;
-            machine.hasGamePort  = m_shell.m_machine.GetRefs().iieSoftSwitches != nullptr ||
-                                   m_shell.m_machine.GetRefs().gamePort != nullptr;
-
-            def.title = L"Keyboard map";
-            def.icon  = DialogIcon::Info;
-            def.body  = KeyboardMapText::BuildBody (machine);
-            def.buttons.push_back ({ L"OK", 0, true, true });
-            (void) m_shell.ShowModalDialog (def);
+            m_shell.m_settings->GetWindowOpener().TryOpenForCommand (id);
             break;
         }
 

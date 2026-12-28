@@ -61,6 +61,7 @@ public:
     std::vector<std::string>                   calls;
     std::vector<std::wstring>                  notifications;
     std::vector<ShortcutSet>                   shortcutSets;
+    std::vector<MachineKeys>                   machineKeySets;
     std::wstring                               currentMachine;
     GlobalUserPrefs                          * prefs = nullptr;
     SettingsRecordingSink                      sink;
@@ -123,6 +124,11 @@ public:
     void SetShortcuts (const ShortcutSet & shortcuts) override
     {
         shortcutSets.push_back (shortcuts);
+    }
+
+    void SetMachineKeys (const MachineKeys & keys) override
+    {
+        machineKeySets.push_back (keys);
     }
 
 

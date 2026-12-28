@@ -76,7 +76,7 @@ Rules:
 
 - In a pair, `open` and `closed` differ. Choosing the other one's key swaps them (FR-019).
 - A choice that `IsChoiceAvailable` returns false for is not offered. A saved choice that is not available is read as the default.
-- A joystick button is one key with no modifiers, and not a modifier, an arrow, Tab, Enter, Esc, Menu, or a Windows key. The two buttons differ. Choosing the other one's key swaps them.
+- A joystick button is one key with no modifiers, and not a modifier, an arrow, Tab, Enter, Esc, F10, Menu, or a Windows key. The two buttons differ. Choosing the other one's key swaps them.
 - A joystick button key that is also a shortcut is allowed, with a warning on the page.
 - The pair in effect is `apple3` on an Apple /// and `appleII` on every other machine with Apple keys (FR-020).
 
@@ -91,16 +91,14 @@ The selected layout is derived: whichever row matches the pair, or neither when 
 
 ## MachineKeyRow
 
-A row of the machine keys list on the page.
+A row of the fixed keys list on the page. The keys that can be changed have controls instead.
 
 | Field | Meaning |
 |---|---|
-| `id` | Open Apple, Closed Apple, button 0, button 1, or a fixed key |
 | `pcKey` | Text of the PC key |
 | `appleKey` | Text of the machine's key or action |
-| `canChange` | True for the first four |
 
-`MachineKeyRows::Build (machine, machineKeys)` returns the rows for a machine. A machine with no Apple keys has no Apple key rows, and one with no game port has no joystick rows (FR-017).
+`MachineKeyRows::Build (machine, machineKeys)` returns the rows for a machine. One with no game port has no joystick rows (FR-017). The reset keys have no row, since they are commands in the shortcut list.
 
 ## KeyboardPageState
 
@@ -124,4 +122,4 @@ State changes for a stroke read by the capture field with a command selected:
 
 ## SettingsTab
 
-`None`, `Keyboard`, `KeyboardMachineKeys`. An argument of `ShellSettings::OpenSettings`.
+`None`, `Keyboard`, `KeyboardMachineKeys`. An argument of `ShellSettings::SelectSettingsTab`, which `SettingsWindowOpener` calls for `IDM_HELP_KEYMAP`.
