@@ -104,7 +104,7 @@ Commit at least once per phase. Every module change updates
 
 - [X] T051 Tab through every control on `DriveTestPage` in each state, in the emulator (FR-015)
 - [X] T052 Run `scripts/CheckStyle.ps1 -Mode Tree` and fix every finding. Check that `DriveTest.s` cites only Apple's documentation and Sather's *Understanding the Apple IIe* for its hardware facts (FR-013, C7)
-- [ ] T053 Run the quickstart on the owner's //c: speed, format and verify on a scratch disk, and the alignment test on a commercial disk that isn't copy-protected. The speed adjustment (SC-002, C9) is T160, in the emulator. On 2026-12-27 the speed test (299.9 RPM) and the quick suite passed on it
+- [X] T053 Run the quickstart on the owner's //c: speed, format and verify on a scratch disk, and the alignment test on a commercial disk that isn't copy-protected. The speed adjustment (SC-002, C9) is T160, in the emulator. On 2026-12-27 the speed test (299.9 RPM) and the quick suite passed on it. On 2026-12-28 format and verify passed in the built-in drive, with no failed sectors, and the alignment test ran on DOS 3.3 System Master in the external drive: a warning, with the head about 0.6 quarter tracks toward the hub
 - [X] T054 Add the drive test to `CHANGELOG.md` and `README.md`
 
 ## Dependencies
@@ -244,7 +244,7 @@ are the new spec's. T053 and T054 run after Phase 20.
 - [X] T120 Compare the speed bands with Apple's service figures and update FR-029 if they differ (R23)
 - [X] T121 Tab through the tree and every page in each state, in the emulator (FR-015, SC-012)
 - [X] T122 Run `scripts/CheckStyle.ps1 -Mode Tree`, and check the new modules cite only Apple's documentation and Sather for hardware facts (FR-013)
-- [ ] T123 Update quickstart.md, then run T053 and T054 against the new design
+- [X] T123 Update quickstart.md, then run T053 and T054 against the new design
 - [X] T128 Before the merge to master, move this branch's tests in `ScenarioTests/` that don't need a fetched disk to `UnitTest/`, and shorten any over the limits in `docs/testing.md`. A test that runs a machine goes in `MachineTests/MachineTests.vcxproj`. `MoreProtectedDisks_AreCaptured_AndBoot` needs a fetched disk and takes 344 seconds in Release, so capture only the protected tracks of each game, as the tests beside it do. `MoreProtectedDisks_AreCaptured_AndBoot` takes 195 seconds in Release; The Print Shop and Carmen Sandiego are captured whole, since their protected tracks are not known. `StepperMachineTests::ShortStep_IsFound` and `Backlash_IsFound` fail, as they did before the move
 
 ## Phase 21: US13, read test (P2)
@@ -277,7 +277,7 @@ This phase is after T139 and before Phase 19.
 - [X] T147 [US14] Group runs by disk side in `HealthReport` and `DiskDiagnosis`, and make the read in another drive an ordinary button with no suggestion after a clean read (FR-074, FR-075)
 - [X] T148 [P] [US14] Unit tests for the catalog, the match, the tree, the disk choice, the disk page's verdict, and the format of a disk chosen by name
 - [X] T149 [US14] In the emulator, run the Independent Test by keyboard alone, and Tab through the disk page and the disk choice
-- [ ] T150 [US14] On the owner's //c, check SC-016. 2026-12-28: side B's read tests from both drives are under one disk. Side A's format and verify isn't there yet
+- [X] T150 [US14] On the owner's //c, check SC-016. 2026-12-28: side A's format and verify and side B's read tests from both drives are under one disk
 - [X] T151 [US14] Add a label for each side of a disk to the store, the tree, the disk page, and the disk choice (FR-068, FR-073)
 - [X] T152 [US13] Fix the picture's unread tracks, which rotated during a read test and a recovery scan
 - [X] T161 Fix the lowest and highest speeds on a saved run's page, which could be 0.1 RPM more than in its summary
