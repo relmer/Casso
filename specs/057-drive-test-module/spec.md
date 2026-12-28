@@ -1032,9 +1032,9 @@ under the same disk.
   disk, the user MUST be able to highlight the sectors of a file.
 - **FR-064**: A comparison of two drives MUST have both pictures side by side,
   with the places that failed in both marked.
-- **FR-065**: The picture MUST use the same colors as the other tests' maps, and
-  MUST NOT use color as the only sign of a class. The flat sector map MUST be
-  available as a second view. Each sector MUST be selectable by mouse and by
+- **FR-065**: The picture MUST use the same colors as the other tests' maps. The
+  flat sector map MUST be available as a second view. Like those maps, neither
+  view has marks on its sectors, only color. Each sector MUST be selectable by mouse and by
   keyboard, with its track, sector, class, retries, and file in text.
 - **FR-066**: Animation MUST follow the reads the Apple reports, and MUST be off
   when Windows has animation effects turned off.

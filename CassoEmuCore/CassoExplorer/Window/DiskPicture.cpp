@@ -442,7 +442,6 @@ void DiskPicture::PaintDisk (IDxuiPainter & painter, IDxuiTextRenderer & text, c
             size_t   at    = (size_t) (track * kSectorsPerTrack + sector);
             double   start = GetCellTurn (track, sector) + kCellGapTurn;
             double   end   = start + m_sectorTurn - 2.0 * kCellGapTurn;
-            POINT    mark  = GetCellCenter (track, sector);
 
             painter.FillRingSector (cx, cy, kEyePx, 0.0f, inner, outer, start * kTwoPi, end * kTwoPi, 0, GetCellColor (at, palette, theme, now));
 
@@ -450,8 +449,6 @@ void DiskPicture::PaintDisk (IDxuiPainter & painter, IDxuiTextRenderer & text, c
             {
                 painter.FillRingSector (cx, cy, kEyePx, 0.0f, inner + line, outer - line, start * kTwoPi, end * kTwoPi, 0, theme.ControlBackground());
             }
-
-            PaintMark (painter, m_cells[at].mark, (float) mark.x, (float) mark.y, radius * kMarkShare, m_scaler.ToPxf (kMarkLineDip));
         }
     }
 
@@ -540,7 +537,7 @@ void DiskPicture::PaintEmptyRing (IDxuiPainter & painter, const IDxuiTheme & the
 //
 //  DiskPicture::GetMarkColor
 //
-//  A recovered sector is good, so it is a green too, and a dot is on it.
+//  A recovered sector is good, so it is a green too.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -560,29 +557,6 @@ uint32_t DiskPicture::GetMarkColor (DiskPictureMark mark, const DiskPicturePalet
     }
 
     return color;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DiskPicture::PaintMark
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DiskPicture::PaintMark (IDxuiPainter & painter, DiskPictureMark mark, float x, float y, float size, float linePx)
-{
-    if (mark == DiskPictureMark::Bad)
-    {
-        painter.DrawLine (x - size, y - size, x + size, y + size, linePx, kDarkArgb);
-        painter.DrawLine (x - size, y + size, x + size, y - size, linePx, kDarkArgb);
-    }
-    else if (mark == DiskPictureMark::Weak || mark == DiskPictureMark::Recovered)
-    {
-        painter.FillCircle (x, y, size * 0.7f, kDarkArgb);
-    }
 }
 
 
@@ -843,8 +817,6 @@ void DiskPicture::PaintGrid (IDxuiPainter & painter, IDxuiTextRenderer & text, c
         }
 
         DriveCellTips::PaintFramedCell (painter, RECT { cell.left, cell.top, (LONG) (x + width), (LONG) (y + tall) }, radius, gap, frame, fill);
-
-        PaintMark (painter, m_cells[at].mark, x + width / 2.0f, y + tall / 2.0f, (std::min) (width, tall) / 4.0f, m_scaler.ToPxf (kMarkLineDip));
     }
 }
 

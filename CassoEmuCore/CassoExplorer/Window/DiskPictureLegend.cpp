@@ -62,8 +62,6 @@ void DiskPictureLegend::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text,
             painter.FillRect (x, top, swatch, swatch, color);
         }
 
-        DiskPicture::PaintMark (painter, item.mark, x + swatch / 2.0f, top + swatch / 2.0f, swatch / 4.0f, m_scaler.ToPxf (1.0f));
-
         x += swatch + m_scaler.ToPxf (kGapDip);
 
         hr = text.MeasureString (item.text.c_str(), font, DxuiTheme::GetUiFace(), textW, textH);

@@ -100,9 +100,7 @@ struct DiskPicturePalette
 //  A disk seen from above: a ring for each track, track 0 at the edge, and a
 //  cell for each sector, at its angle on the disk. A track with no sector read
 //  is a plain ring, since the angles of its sectors are unknown. Turns are
-//  clockwise from the top. A weak sector has a dot and a bad one an X, so color
-//  isn't the only sign of either. The head is at the bottom, on an arm from the
-//  edge.
+//  clockwise from the top. The head is at the bottom, on an arm from the edge.
 //
 //  With SetGridShown the same cells are a flat map, with a column for each
 //  track and a row for each sector.
@@ -162,7 +160,6 @@ public:
     POINT  GetCellCenter (int track, int sector) const;
 
     //  The sign of a recovered, a weak, or a bad cell, drawn up to `size` from the point.
-    static void      PaintMark    (IDxuiPainter & painter, DiskPictureMark mark, float x, float y, float size, float linePx);
     static uint32_t  GetMarkColor (DiskPictureMark mark, const DiskPicturePalette & palette);
 
     void  Layout         (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
@@ -186,7 +183,6 @@ private:
     static constexpr float    kPitchShare       = 0.0187f;
     static constexpr float    kThickShare       = 0.0153f;
     static constexpr float    kHubShare         = 0.193f;
-    static constexpr float    kMarkShare        = 0.0085f;
 
     static constexpr double   kTwoPi            = 6.283185307179586;
     static constexpr double   kCellGapTurn      = 0.0028;
@@ -197,7 +193,6 @@ private:
     static constexpr float    kDashDip          = 5.0f;
     static constexpr float    kAreaLineDip      = 1.5f;
     static constexpr float    kCommonLineDip    = 1.0f;
-    static constexpr float    kMarkLineDip      = 1.0f;
     static constexpr float    kLabelFontDip     = 12.0f;
     static constexpr float    kLabelPadDip      = 6.0f;
     static constexpr float    kLabelHeightDip   = 20.0f;
