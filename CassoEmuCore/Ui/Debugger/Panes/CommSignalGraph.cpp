@@ -132,6 +132,92 @@ bool CommSignalGraph::TryGetTipAt (POINT point, std::wstring & text) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CommSignalGraph::GetTipColors
+//
+//  The lines are CommGraph::GetTip's: the cycle, then each shown lane. A
+//  graph color with too little contrast on the tip is lightened or darkened
+//  until it can be read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<uint32_t> CommSignalGraph::GetTipColors (POINT point, const IDxuiTheme & theme) const
+{
+    static constexpr float   kMinTextContrast = 4.5f;
+    std::optional<uint64_t>  cycle            = GetCycleAt (point);
+    std::vector<uint32_t>    colors           = { 0 };
+
+
+
+    for (size_t i = 0; cycle.has_value() && i < m_lanes.size(); i++)
+    {
+        const CommSegment  * segment = CommGraph::FindSegment (m_lanes[i], *cycle);
+        uint32_t             color   = 0;
+
+        if (i < m_shown.size() && !m_shown[i])
+        {
+            continue;
+        }
+
+        if (segment != nullptr)
+        {
+            color = m_isNetwork ? GetStateColor ((Byte) segment->level) : FlameGraphView::GetRoutineColor (i);
+        }
+
+        colors.push_back (color == 0 ? GetDimmedTipColor (theme) : DxuiColor::ComputeFillForContrast (color, theme.TooltipBackground(), kMinTextContrast));
+    }
+
+    return colors;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommSignalGraph::GetDimmedTipColor
+//
+//  The tip's text color, halfway to its background. The theme's muted text is
+//  too close to a tip's text in some themes to look dimmed beside it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t CommSignalGraph::GetDimmedTipColor (const IDxuiTheme & theme)
+{
+    static constexpr float  kDim         = 0.5f;
+    static constexpr float  kMinContrast = 3.0f;
+
+
+
+    return DxuiColor::ComputeFillForContrast (DxuiColor::Mix (theme.TooltipForeground(), theme.TooltipBackground(), kDim), theme.TooltipBackground(), kMinContrast);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommSignalGraph::SetPointer
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CommSignalGraph::SetPointer (std::optional<int> x)
+{
+    bool  isChanged = x != m_pointerX;
+
+
+
+    m_pointerX = x;
+    return isChanged;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CommSignalGraph::Layout
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -350,6 +436,12 @@ void CommSignalGraph::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
 
         painter.FillRect (left, y + laneH - 1.0f, width, 1.0f, theme.Divider());
         y += laneH;
+    }
+
+    if (m_pointerX.has_value())
+    {
+        painter.FillRect ((float) *m_pointerX, (float) m_boundsDip.top, std::max (1.0f, (float) std::lround (m_scaler.ToPxf (1.0f))), y - (float) m_boundsDip.top,
+                          theme.PlayheadHoverLine());
     }
 
     hr = text.DrawString (std::format (L"Cycle {}", DebuggerStatusText::FormatCount (m_first)).c_str(), left + labelW, y, width - labelW, axisH,

@@ -173,6 +173,92 @@ namespace DebuggerTests
         }
 
 
+        //  The pointer's line crosses every lane, and is gone once the pointer
+        //  is. In the tip, a line that is on is in its color in the graph, and
+        //  one that is off or at rest is dimmed.
+        TEST_METHOD (ThePointersLineCrossesTheLanesAndTheTipColorsWhatIsOn)
+        {
+            CassoTheme             theme   = CassoTheme::MakeSkeuomorphic();
+            CommSignalGraph        graph;
+            DxuiDpiScaler          scaler;
+            std::vector<CommLane>  lanes;
+            std::vector<uint32_t>  colors;
+            int                    x       = CommSignalGraph::kLabelDip + 500;
+            auto                   count   = [&]
+            {
+                MockDxuiPainter        painter;
+                MockDxuiTextRenderer   text;
+
+
+
+                graph.Paint (painter, text, theme);
+
+                return std::ranges::count_if (painter.Calls(), [&] (const RecordedPaintCall & call)
+                {
+                    return call.kind == RecordedPaintKind::FillRect && call.argb == theme.PlayheadHoverLine() && call.x == (float) x &&
+                           call.y == 0.0f && call.height == (float) (CommGraph::kSerialLaneCount * CommSignalGraph::kLaneDip);
+                });
+            };
+
+
+
+            scaler.SetDpi (96);
+            CommGraph::BuildSerial ({ MakeSerial (IoEventKind::SerialLines, kStart - 5'000, 0, IoEventLog::kLineDtr) }, 0, kStart, kEnd, lanes);
+
+            graph.SetLanes (lanes, std::vector<bool> (CommGraph::kSerialLaneCount, true), kStart, kEnd, false);
+            graph.Layout (RECT { 0, 0, CommSignalGraph::kLabelDip + 1000, graph.GetHeightDip() }, scaler);
+
+            Assert::AreEqual ((ptrdiff_t) 0, count());
+            Assert::IsTrue   (graph.SetPointer (x));
+            Assert::IsFalse  (graph.SetPointer (x), L"no move, no repaint");
+            Assert::AreEqual ((ptrdiff_t) 1, count());
+            Assert::IsTrue   (graph.SetPointer (std::nullopt));
+            Assert::AreEqual ((ptrdiff_t) 0, count());
+
+            colors = graph.GetTipColors (POINT { x, 2 }, theme);
+
+            Assert::AreEqual ((size_t) CommGraph::kSerialLaneCount + 1, colors.size(), L"the cycle, then each lane");
+            Assert::AreEqual (0u, colors[0]);
+            Assert::AreEqual (CommSignalGraph::GetDimmedTipColor (theme), colors[1 + CommGraph::kTxd], L"no byte is being sent");
+            Assert::AreEqual (CommSignalGraph::GetDimmedTipColor (theme), colors[1 + CommGraph::kRts], L"RTS is off");
+            Assert::AreNotEqual (CommSignalGraph::GetDimmedTipColor (theme), colors[1 + CommGraph::kDtr], L"DTR is on");
+        }
+
+
+        //  In each theme, the colors of the lines that are on can be read on
+        //  the tip. A dimmed line can too, at well under the contrast of the
+        //  tip's text.
+        TEST_METHOD (TheTipsColorsCanBeReadInEveryTheme)
+        {
+            for (const CassoTheme & theme : { CassoTheme::MakeSkeuomorphic(), CassoTheme::MakeDarkModern(), CassoTheme::MakeRetroTerminal(), CassoTheme::MakePhosphor() })
+            {
+                CommSignalGraph        graph;
+                DxuiDpiScaler          scaler;
+                std::vector<CommLane>  lanes;
+                std::vector<uint32_t>  colors;
+                float                  off     = DxuiColor::ComputeContrastRatio (CommSignalGraph::GetDimmedTipColor (theme), theme.TooltipBackground());
+
+
+
+                scaler.SetDpi (96);
+                CommGraph::BuildSerial ({ MakeSerial (IoEventKind::SerialLines, kStart - 5'000, 0, 0xFF) }, 0, kStart, kEnd, lanes);
+
+                graph.SetLanes (lanes, std::vector<bool> (CommGraph::kSerialLaneCount, true), kStart, kEnd, false);
+                graph.Layout (RECT { 0, 0, CommSignalGraph::kLabelDip + 1000, graph.GetHeightDip() }, scaler);
+
+                colors = graph.GetTipColors (POINT { CommSignalGraph::kLabelDip + 500, 2 }, theme);
+
+                for (size_t lane = CommGraph::kRts; lane < CommGraph::kSerialLaneCount; lane++)
+                {
+                    Assert::IsTrue (DxuiColor::ComputeContrastRatio (colors[1 + lane], theme.TooltipBackground()) >= 4.5f, L"a line that is on");
+                }
+
+                Assert::IsTrue (off >= 3.0f, L"a dimmed line can be read");
+                Assert::IsTrue (off < 0.6f * DxuiColor::ComputeContrastRatio (theme.TooltipForeground(), theme.TooltipBackground()), L"and is dimmer than the tip's text");
+            }
+        }
+
+
         //  $00 sent is nine space bits in a row and a mark stop bit: one edge
         //  down at the start bit and one up at the stop bit, with no return
         //  to mark between the space bits.

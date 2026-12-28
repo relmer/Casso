@@ -17,7 +17,8 @@
 //  high and low levels, for the network log each socket's states as bands
 //  colored by state, with a tick up for each send and down for each
 //  receive. The span's first cycle and its length are along the bottom. A
-//  tip at the pointer lists every shown lane's state there.
+//  tip at the pointer lists every shown lane's state there, and a line at
+//  the pointer crosses every lane.
 //
 //  Bounds are pixels, like every Dxui control.
 //
@@ -42,6 +43,18 @@ public:
     std::optional<uint64_t>  GetCycleAt  (POINT point) const;
     bool                     TryGetTipAt (POINT point, std::wstring & text) const;
 
+    //  A color for each line of the tip at a point, 0 for the tip's text
+    //  color: a line that is on, a byte in progress or an open socket in its
+    //  color in the graph, and anything else dimmed.
+    std::vector<uint32_t>    GetTipColors (POINT point, const IDxuiTheme & theme) const;
+
+    //  The color of a dimmed line in the tip.
+    static uint32_t          GetDimmedTipColor (const IDxuiTheme & theme);
+
+    //  The pointer's x while it is over the lanes, for the line drawn there,
+    //  or none; true when the line moves, appears or goes.
+    bool                     SetPointer  (std::optional<int> x);
+
     void                Layout            (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
     void                Paint             (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
     DxuiAccessibleRole  GetAccessibleRole () const override { return DxuiAccessibleRole::Custom; }
@@ -59,5 +72,6 @@ private:
     uint64_t               m_first     = 0;
     uint64_t               m_last      = 1;
     bool                   m_isNetwork = false;
+    std::optional<int>     m_pointerX;
     DxuiDpiScaler          m_scaler;
 };

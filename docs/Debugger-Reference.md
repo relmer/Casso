@@ -2036,7 +2036,9 @@ just after the newest row, or centers on the row the keyboard is on; the
 serial graph is of that row's port. Rest the pointer on the graph for the state
 of each lane turned on: on or off for a control line, mark or space for a data
 line with which bit of which byte it is, and for a socket its state and the
-bytes it has sent and received.
+bytes it has sent and received. A line that is on, a byte in progress and an
+open socket are in their graph colors, and the others are dimmed. A vertical
+line marks the pointer's cycle across every lane.
 
 The list shows a row for each byte a port sent or received, or each send and
 receive of a socket, with the bytes as text and in hex. The network log also

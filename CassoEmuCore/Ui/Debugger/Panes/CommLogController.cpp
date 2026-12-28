@@ -36,7 +36,8 @@ CommLogController::CommLogController (const DebuggerPaneParts & parts, DebugLogK
     m_paneLayout (parts.layout),
     m_paneBars (parts.bars),
     m_paneRouting (parts.routing),
-    m_panePlaces (parts.places)
+    m_panePlaces (parts.places),
+    m_look (parts.look)
 {
 }
 
@@ -405,9 +406,42 @@ bool CommLogController::TryGetTipAt (POINT clientPx, DxuiTip & tip)
         return false;
     }
 
+    if (m_look.GetTheme() != nullptr)
+    {
+        tip.lineColors = m_graph->GetTipColors (clientPx, *m_look.GetTheme());
+    }
+
     tip.placement = DxuiTip::Placement::FollowPointer;
     tip.isDelayed = true;
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogController::RouteContentMouse
+//
+//  This is called for every mouse event in the window, so the line at the
+//  pointer is cleared once the pointer is off the lanes. A move is not
+//  consumed, so the tip is drawn too.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CommLogController::RouteContentMouse (const DxuiMouseEvent & ev)
+{
+    bool  isOver = ev.kind != DxuiMouseEventKind::Leave && m_graph != nullptr && m_graph->GetCycleAt (ev.positionDip).has_value();
+
+
+
+    if (m_graph != nullptr && m_paneRouting.IsRoutable (m_graph) && m_graph->SetPointer (isOver ? std::optional<int> (ev.positionDip.x) : std::nullopt))
+    {
+        m_paneLayout.Repaint();
+    }
+
+    return false;
 }
 
 

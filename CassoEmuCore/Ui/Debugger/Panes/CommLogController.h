@@ -44,6 +44,9 @@ public:
     void                          ApplyLogDeltas (const DebugLogDeltas & deltas, bool isWindowVisible) override;
     bool                          TryGetTipAt    (POINT clientPx, DxuiTip & tip);
 
+    //  Draws the graph's line at the pointer.
+    bool                          RouteContentMouse (const DxuiMouseEvent & ev) override;
+
     //  The graph's zoom, apart from the panes' text.
     bool                          ZoomContent      (float notches, std::optional<POINT> clientPx) override;
     bool                          ResetContentZoom () override;
@@ -70,6 +73,7 @@ private:
     IPaneBars                     & m_paneBars;
     IPaneRouting                  & m_paneRouting;
     IPanePlaces                   & m_panePlaces;
+    const DebuggerPaneLook        & m_look;
     std::unique_ptr<CommLogPane>    m_model;
     CommSignalGraph               * m_graph         = nullptr;
     uint64_t                        m_span          = kDefaultSpan;

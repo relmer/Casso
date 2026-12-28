@@ -3859,7 +3859,10 @@ either again.
   the baud rate, from the cycle the byte started.
 - **FR-327**: A tip at the pointer on the serial graph MUST list the state of
   every line drawn: on or off for a control line, mark or space for a data
-  line.
+  line. In the tip, a line that is on or a byte in progress MUST be in its
+  color in the graph, and any other line dimmed. A vertical line at the
+  pointer MUST cross every lane. The network graph does the same for its
+  sockets.
 - **FR-328**: The debugger MUST have a network log: a lane for each W5100
   socket colored by its state (closed, listening, connecting, connected,
   closing) with bars for data in and out, each lane turned on and off by the

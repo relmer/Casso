@@ -1653,6 +1653,48 @@ namespace DebuggerToolPanesTests
         }
 
 
+        //  The line at the pointer is drawn while the pointer is over the
+        //  lanes, and goes when it moves off them or leaves the window.
+        TEST_METHOD (TheSerialGraphsLineFollowsThePointer)
+        {
+            CassoTheme            theme    = CassoTheme::MakeSkeuomorphic();
+            QuietDebuggerHost     host;
+            ToolWindow            window   (theme, host);
+            CommLogController     serial   (window.GetPanePartsForTest(), DebugLogKind::Serial);
+            DxuiDpiScaler         scaler;
+            MockDxuiPainter       painter;
+            MockDxuiTextRenderer  text;
+            DxuiMouseEvent        over;
+            DxuiMouseEvent        leave;
+            auto                  hasLine  = [&]
+            {
+                painter.Reset();
+                serial.GetGraph().Paint (painter, text, theme);
+
+                return std::ranges::any_of (painter.Calls(), [&] (const RecordedPaintCall & call) { return call.argb == theme.PlayheadHoverLine() && call.x == (float) over.positionDip.x; });
+            };
+
+
+
+            window.OnCreate();
+            serial.CreateControls();
+            serial.Configure();
+            scaler.SetDpi (96);
+            serial.GetGraph().Layout (RECT { 0, 0, CommSignalGraph::kLabelDip + 1000, serial.GetGraph().GetHeightDip() }, scaler);
+
+            over.kind        = DxuiMouseEventKind::Move;
+            over.positionDip = POINT { CommSignalGraph::kLabelDip + 100, 5 };
+            leave.kind       = DxuiMouseEventKind::Leave;
+
+            Assert::IsFalse (hasLine());
+            Assert::IsFalse (serial.RouteContentMouse (over), L"the move goes on to the tip");
+            Assert::IsTrue  (hasLine());
+
+            (void) serial.RouteContentMouse (leave);
+            Assert::IsFalse (hasLine(), L"the pointer left the window");
+        }
+
+
         //  Taken back in history, the graph ends at the last row before the
         //  machine's position, not at the newest row the log has.
         TEST_METHOD (BehindLiveTheGraphEndsAtThePosition)
