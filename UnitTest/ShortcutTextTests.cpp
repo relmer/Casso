@@ -29,6 +29,7 @@ public:
     public:
         std::wstring  GetKeyText (WPARAM vk) const override { return (vk == VK_OEM_1) ? L"\x00D6" : L""; }
         bool          HasAltGr   ()          const override { return false; }
+        bool          HasAltGrCharacter (WPARAM) const override { return false; }
     };
 
 

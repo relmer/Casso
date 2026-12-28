@@ -24,6 +24,9 @@ public:
     //  for a key with no character.
     virtual std::wstring  GetKeyText (WPARAM vk) const = 0;
     virtual bool          HasAltGr   ()          const = 0;
+
+    //  Whether the key with AltGr types a character that an Apple II has.
+    virtual bool          HasAltGrCharacter (WPARAM vk) const = 0;
 };
 
 
@@ -41,6 +44,7 @@ public:
 class NullKeyboardLayoutInfo : public IKeyboardLayoutInfo
 {
 public:
-    std::wstring  GetKeyText (WPARAM) const override { return {}; }
-    bool          HasAltGr   ()       const override { return false; }
+    std::wstring  GetKeyText        (WPARAM) const override { return {}; }
+    bool          HasAltGr          ()       const override { return false; }
+    bool          HasAltGrCharacter (WPARAM) const override { return false; }
 };

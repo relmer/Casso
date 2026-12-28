@@ -2,8 +2,10 @@
 
 #include "Core/TextEncoding.h"
 #include "Shell/Input/EmulatorShortcuts.h"
+#include "Shell/Input/IKeyboardLayoutInfo.h"
 #include "Shell/Input/ShortcutRules.h"
 #include "Shell/Input/ShortcutText.h"
+#include "resource.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -112,13 +114,38 @@ public:
     }
 
 
-    TEST_METHOD (NoDefault_IsRejected)
+    //  Slovak: AltGr+P is the apostrophe. F12 types nothing, so a reset with
+    //  Right Alt down is a shortcut.
+    TEST_METHOD (AltGrWithAKeyThatTypes_IsTyping)
+    {
+        class SlovakLayout : public NullKeyboardLayoutInfo
+        {
+        public:
+            bool  HasAltGrCharacter (WPARAM vk) const override { return vk == 'P'; }
+        };
+
+        SlovakLayout            slovak;
+        NullKeyboardLayoutInfo  english;
+
+
+
+        Assert::IsTrue  (ShortcutRules::IsAltGrTyping ('P',    true,  true,  slovak));
+        Assert::IsFalse (ShortcutRules::IsAltGrTyping ('P',    true,  false, slovak), L"Ctrl with Left Alt");
+        Assert::IsFalse (ShortcutRules::IsAltGrTyping ('P',    false, true,  slovak));
+        Assert::IsFalse (ShortcutRules::IsAltGrTyping (VK_F12, true,  true,  slovak));
+        Assert::IsFalse (ShortcutRules::IsAltGrTyping ('P',    true,  true,  english));
+    }
+
+
+    TEST_METHOD (OnlyAFixedCommandsDefault_IsRejected)
     {
         for (const ShortcutCommand & command : EmulatorShortcuts::GetCommands())
         {
+            Assert::AreEqual (command.commandId == IDM_EDIT_PASTE, command.isFixed, command.label.c_str());
+
             for (const DxuiKeyStroke & stroke : command.defaults)
             {
-                Assert::IsFalse (ShortcutRules::IsRejected (ShortcutRules::Classify (stroke, ShortcutContext())), command.label.c_str());
+                Assert::AreEqual (command.isFixed, ShortcutRules::IsRejected (ShortcutRules::Classify (stroke, ShortcutContext())), command.label.c_str());
             }
         }
     }

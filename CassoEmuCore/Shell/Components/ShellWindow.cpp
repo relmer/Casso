@@ -47,6 +47,7 @@
 #include "Shell/FramePacing.h"
 #include "Shell/Input/AppleKeyMapping.h"
 #include "Shell/Input/EmulatorShortcuts.h"
+#include "Shell/Input/ShortcutRules.h"
 #include "Seams/Win32KeyboardLayoutInfo.h"
 #include "Shell/Layout/DriveRowLayout.h"
 #include "Machines/Apple2/Common/AppleMouse.h"
@@ -1033,10 +1034,19 @@ void ShellWindow::RefreshShortcutText()
 //
 //  ShellWindow::TranslateAcceleratorMessage
 //
+//  A character typed with AltGr is typing: on a Slovak keyboard, the apostrophe
+//  is AltGr+P, which Windows reports as Ctrl+Alt+P.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool ShellWindow::TranslateAcceleratorMessage (MSG & msg)
 {
+    if (msg.message == WM_KEYDOWN &&
+        ShortcutRules::IsAltGrTyping (msg.wParam, GetKeyState (VK_CONTROL) < 0, GetKeyState (VK_RMENU) < 0, Win32KeyboardLayoutInfo()))
+    {
+        return false;
+    }
+
     return m_accelTable != nullptr && TranslateAccelerator (m_shell.m_hwnd, m_accelTable, &msg) != 0;
 }
 

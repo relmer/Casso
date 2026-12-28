@@ -20,6 +20,7 @@
 class Win32KeyboardLayoutInfo : public IKeyboardLayoutInfo
 {
 public:
-    std::wstring  GetKeyText (WPARAM vk) const override;
-    bool          HasAltGr   ()          const override;
+    std::wstring  GetKeyText        (WPARAM vk) const override;
+    bool          HasAltGr          ()          const override;
+    bool          HasAltGrCharacter (WPARAM vk) const override;
 };

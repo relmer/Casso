@@ -3,6 +3,8 @@
 #include "ShortcutRules.h"
 
 #include "AppleKeyMapping.h"
+#include "EmulatorShortcuts.h"
+#include "IKeyboardLayoutInfo.h"
 #include "ShortcutText.h"
 #include "Ui/Chrome/EmulatorCommands.h"
 
@@ -95,6 +97,21 @@ bool ShortcutRules::IsRejected (ShortcutVerdict verdict)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  IsAltGrTyping
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShortcutRules::IsAltGrTyping (WPARAM vk, bool isCtrlDown, bool isRightAltDown, const IKeyboardLayoutInfo & layout)
+{
+    return isCtrlDown && isRightAltDown && layout.HasAltGrCharacter (vk);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  IsMachineKey
 //
 //  The keys the machine identifies by the key, and the ones that type a
@@ -158,7 +175,7 @@ bool ShortcutRules::IsReserved (const DxuiKeyStroke & stroke)
 
 
 
-    return isLockOrMenu || opensMenu || std::ranges::find (s_kReserved, stroke) != std::ranges::end (s_kReserved);
+    return isLockOrMenu || opensMenu || EmulatorShortcuts::IsFixedStroke (stroke) || std::ranges::find (s_kReserved, stroke) != std::ranges::end (s_kReserved);
 }
 
 

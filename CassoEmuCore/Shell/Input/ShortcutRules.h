@@ -4,6 +4,10 @@
 
 
 
+class IKeyboardLayoutInfo;
+
+
+
 
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -63,6 +67,10 @@ public:
     static ShortcutVerdict  Classify     (const DxuiKeyStroke & stroke, const ShortcutContext & context);
 
     static bool             IsRejected   (ShortcutVerdict verdict);
+
+    //  AltGr arrives as Ctrl with Right Alt. Whether a key pressed with it types
+    //  a character, so that it is not a shortcut with Ctrl+Alt.
+    static bool             IsAltGrTyping (WPARAM vk, bool isCtrlDown, bool isRightAltDown, const IKeyboardLayoutInfo & layout);
 
     //  Whether the Apple keyboard has the key, so the emulated machine
     //  receives it.
