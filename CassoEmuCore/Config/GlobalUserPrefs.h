@@ -49,7 +49,9 @@ struct GlobalUserPrefs
     bool         crtMonitor          = true;
 
     // Whether the Apple /// itself is on the desk with its monitor and drives.
+    // The case is there only while the monitor is shown.
     bool         showApple3Case      = true;
+    bool         IsApple3CaseOnDesk  () const { return crtMonitor && showApple3Case; }
 
     // Whether the Apple ///'s Apple keys are the left Windows key and left Alt,
     // both at the left of the Space bar as on its keyboard, instead of left

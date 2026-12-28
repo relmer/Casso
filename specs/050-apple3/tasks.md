@@ -302,6 +302,8 @@ in `-owner` are the owner's.
 - [x] T164 Add a key layout with both Apple keys to the left of the Space bar, as on the Apple ///: the left Windows key is Open Apple, and the left Alt key is Closed Apple. The check box is in the Keyboard map dialog, and it is off by default
 - [x] T165 [US10] Grow the auto-hide drives under the pointer when the monitor is hidden, as they do with the monitor, in `DeskSceneLayout::MagnifyStrip`
 - [x] T166 Fix the Screenshot button with the monitor hidden. The picture's area came from the desk scene, which is empty without the monitor, so the capture failed. The rectangles are now chosen in `ScreenshotPlan::PlaceSurfaces`
+- [x] T167 Make Reboot work while a program has turned the Apple ///'s reset key off, as System Demo does. Reboot reset the machine through `MachineHost::SoftReset`, which does nothing then. It now calls `ResetDevices`, and on an Apple /// it doesn't write the Apple II's power-up byte at $03F4
+- [x] T168 [US10] Offer Show Apple /// case while the monitor is hidden too. The monitor comes back with the case
 
 ---
 

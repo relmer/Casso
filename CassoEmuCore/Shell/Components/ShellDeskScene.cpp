@@ -5793,7 +5793,7 @@ void ShellDeskScene::PlanDrives()
     std::vector<DeskDrive>    drives;
     DeskClassPlace            floppies  = DeskDrivePlan::ParsePlace (prefs.deskFloppies);
     DeskClassPlace            hardDisks = DeskDrivePlan::ParsePlace (prefs.deskHardDisks);
-    bool                      hideCase  = !prefs.showApple3Case || !prefs.crtMonitor;
+    bool                      hideCase  = !prefs.IsApple3CaseOnDesk();
 
 
 
@@ -6128,7 +6128,8 @@ bool ShellDeskScene::IsFloppyPairBesideOffered() const
 //  ShellDeskScene::ToggleApple3Case
 //
 //  Saves the choice and plans the drives again, since the built-in drive is a
-//  separate Disk /// while the case is hidden.
+//  separate Disk /// while the case is hidden. The case is on the desk only
+//  with its monitor, so a hidden monitor comes back with it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -6138,11 +6139,18 @@ void ShellDeskScene::ToggleApple3Case()
 
 
 
-    prefs.showApple3Case = !prefs.showApple3Case;
+    prefs.showApple3Case = !prefs.IsApple3CaseOnDesk();
     m_shell.m_settings->SaveGlobalPrefs();
 
-    PlanDrives();
-    LayOutWindow();
+    if (prefs.showApple3Case && !prefs.crtMonitor)
+    {
+        m_shell.m_chrome->SetCrtMonitorEnabled (true);
+    }
+    else
+    {
+        PlanDrives();
+        LayOutWindow();
+    }
 }
 
 

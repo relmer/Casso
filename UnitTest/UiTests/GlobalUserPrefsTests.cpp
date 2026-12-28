@@ -43,6 +43,24 @@ TEST_CLASS (GlobalUserPrefsTests)
 {
 public:
 
+    //  The View menu offers Show Apple /// case while either is hidden.
+    TEST_METHOD (Apple3Case_IsOnTheDesk_OnlyWithItsMonitor)
+    {
+        GlobalUserPrefs  prefs;
+
+
+
+        Assert::IsTrue (prefs.IsApple3CaseOnDesk());
+
+        prefs.crtMonitor = false;
+        Assert::IsFalse (prefs.IsApple3CaseOnDesk());
+
+        prefs.crtMonitor     = true;
+        prefs.showApple3Case = false;
+        Assert::IsFalse (prefs.IsApple3CaseOnDesk());
+    }
+
+
     TEST_METHOD (DefaultConstruction_HasExpectedValues)
     {
         GlobalUserPrefs  prefs;
