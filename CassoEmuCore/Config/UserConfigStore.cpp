@@ -2836,9 +2836,9 @@ GlobalUserPrefs UserConfigStore::GetPrefsToWrite (const GlobalUserPrefs & prefs)
 
     for (PrefsWindow window : GlobalUserPrefs::kWindows)
     {
-        const std::optional<GlobalUserPrefs> & baseline = m_unsavedBaselines[(size_t) window];
+        const std::unique_ptr<GlobalUserPrefs> & baseline = m_unsavedBaselines[(size_t) window];
 
-        if (baseline.has_value())
+        if (baseline != nullptr)
         {
             written.CopyEditsFrom (window, *baseline);
         }
@@ -2865,7 +2865,7 @@ void UserConfigStore::SetUnsavedEdits (
 
 
 
-    m_unsavedBaselines[(size_t) window] = baseline;
+    m_unsavedBaselines[(size_t) window] = std::make_unique<GlobalUserPrefs> (baseline);
 }
 
 

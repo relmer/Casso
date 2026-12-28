@@ -1007,9 +1007,9 @@ bool WindowCommandManager::OnViewCommand (int id)
             break;
         }
 
-        COMMAND_CASE (IDM_VIEW_SETTINGS)
-        COMMAND_CASE (IDM_MACHINE_CONFIGURATION)
-        COMMAND_CASE (IDM_VIEW_CONTROLLER_SETTINGS)
+        case IDM_VIEW_SETTINGS:
+        case IDM_MACHINE_CONFIGURATION:
+        case IDM_VIEW_CONTROLLER_SETTINGS:
         COMMAND_CASE (IDM_VIEW_CRT_SETTINGS)
         {
             m_shell.m_settings->GetWindowOpener().TryOpenForCommand (id);

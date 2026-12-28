@@ -42,7 +42,7 @@ void PendingPrefsEdits::Begin()
         return;
     }
 
-    m_baseline = *m_prefs;
+    m_baseline = std::make_unique<GlobalUserPrefs> (*m_prefs);
 
     if (m_ucs != nullptr)
     {
@@ -62,7 +62,7 @@ void PendingPrefsEdits::Begin()
 
 bool PendingPrefsEdits::HasEdits() const
 {
-    return m_prefs != nullptr && m_baseline.has_value() && m_prefs->HasEdits (m_window, *m_baseline);
+    return m_prefs != nullptr && m_baseline != nullptr && m_prefs->HasEdits (m_window, *m_baseline);
 }
 
 
@@ -77,7 +77,7 @@ bool PendingPrefsEdits::HasEdits() const
 
 const GlobalUserPrefs * PendingPrefsEdits::GetBaseline() const
 {
-    return m_baseline.has_value() ? &*m_baseline : nullptr;
+    return m_baseline.get();
 }
 
 
@@ -117,7 +117,7 @@ void PendingPrefsEdits::StartSave()
 
 void PendingPrefsEdits::FinishSave (HRESULT hrSave)
 {
-    if (!m_baseline.has_value())
+    if (m_baseline == nullptr)
     {
         return;
     }
@@ -146,7 +146,7 @@ void PendingPrefsEdits::FinishSave (HRESULT hrSave)
 
 void PendingPrefsEdits::Discard()
 {
-    if (m_prefs == nullptr || !m_baseline.has_value())
+    if (m_prefs == nullptr || m_baseline == nullptr)
     {
         return;
     }
@@ -170,7 +170,7 @@ void PendingPrefsEdits::Discard()
 
 void PendingPrefsEdits::End()
 {
-    if (!m_baseline.has_value())
+    if (m_baseline == nullptr)
     {
         return;
     }

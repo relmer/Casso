@@ -431,8 +431,8 @@ private:
     mutable TemporaryPrefs                      m_temporaryPrefs;
 
     // Each open window's preferences from before its unsaved edits, indexed
-    // by PrefsWindow; nullopt for a window with none.
-    std::array<std::optional<GlobalUserPrefs>, GlobalUserPrefs::kWindowCount>  m_unsavedBaselines;
+    // by PrefsWindow; null for a window with none.
+    std::array<std::unique_ptr<GlobalUserPrefs>, GlobalUserPrefs::kWindowCount>  m_unsavedBaselines;
 
     std::function<time_t ()>                    m_timestamp;
 };

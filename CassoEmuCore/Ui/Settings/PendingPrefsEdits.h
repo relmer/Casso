@@ -29,7 +29,7 @@ public:
     void  Bind       (PrefsWindow window, GlobalUserPrefs * prefs, UserConfigStore * ucs);
 
     void  Begin      ();
-    bool  IsOpen     () const { return m_baseline.has_value(); }
+    bool  IsOpen     () const { return m_baseline != nullptr; }
     bool  HasEdits   () const;
 
     // The preferences as Begin found them, or null when not open.
@@ -46,8 +46,8 @@ public:
 
 
 private:
-    PrefsWindow                     m_window = PrefsWindow::Settings;
-    GlobalUserPrefs               * m_prefs  = nullptr;
-    UserConfigStore               * m_ucs    = nullptr;
-    std::optional<GlobalUserPrefs>  m_baseline;
+    PrefsWindow                       m_window = PrefsWindow::Settings;
+    GlobalUserPrefs                 * m_prefs  = nullptr;
+    UserConfigStore                 * m_ucs    = nullptr;
+    std::unique_ptr<GlobalUserPrefs>  m_baseline;
 };
