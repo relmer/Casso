@@ -245,7 +245,8 @@ namespace DebuggerMenuBarTests
             {
                 bool  isPane = item.kind == DxuiPopupMenuItem::Kind::Command && item.command->label != L"Reset window layout";
 
-                rows += (item.kind == DxuiPopupMenuItem::Kind::Submenu) ? item.children.size() : (isPane ? 1 : 0);
+                rows += isPane ? 1 : 0;
+                rows += std::ranges::count_if (item.children, [] (const DxuiPopupMenuItem & each) { return each.kind == DxuiPopupMenuItem::Kind::Command; });
             }
 
             Assert::AreEqual (window.GetViewMenuPanes().size(), rows, L"a row for every debug window");

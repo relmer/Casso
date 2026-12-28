@@ -87,6 +87,11 @@ public:
     void                               ToggleOption    (DisassemblyOptions::Option option);
     bool                               IsOptionEnabled (DisassemblyOptions::Option option) const;
 
+    //  Whether source lines are shown, by the user's option or for a
+    //  walkthrough card, which doesn't change the option.
+    bool                               IsSourceShown   () const { return m_isSourceDemo || m_options.IsOn (DisassemblyOptions::Option::Source); }
+    void                               SetSourceDemo   (bool isOn);
+
     //  Each view's open state and rows from the snapshot; one view's rows;
     //  and the first view's history band.
     void                             Apply          ();
@@ -194,6 +199,7 @@ private:
     SourceDocumentGroup                                                  & m_sources;
     std::array<DisassemblyViewPane *, DebuggerViewState::kMaxCodeViews>    m_views            = {};
     DisassemblyOptions                                                     m_options;
+    bool                                                                   m_isSourceDemo     = false;
     int                                                                    m_active           = 0;
     std::array<bool, DebuggerViewState::kMaxCodeViews>                     m_isOpen           = { true };
     std::shared_ptr<const DebuggerViewSnapshot::SymbolsState>              m_fittedSymbols;

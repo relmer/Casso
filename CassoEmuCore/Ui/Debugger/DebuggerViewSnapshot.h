@@ -290,6 +290,9 @@ struct DebuggerViewSnapshot
         //  whether the flags as they stand take it.
         std::optional<Word>           pcTarget;
         bool                          isPcTargetTaken = true;
+
+        //  The address of the branch, jump or call the last step took to the PC.
+        std::optional<Word>           branchedFrom;
     };
 
     //  A window of the instruction trace: the entries from first, of the
@@ -346,6 +349,9 @@ struct DebuggerViewSnapshot
     std::string                  runNotice;
     std::string                  machine;
 
+    //  Whether the machine has aux RAM or a language card.
+    bool                         hasBankedMemory = false;
+
     //  The error or result of the last action run from the window, not the
     //  console, and where the window displays it: over a pane, or in a
     //  message box. The console has no line of it. The serial changes with
@@ -366,7 +372,6 @@ struct DebuggerViewSnapshot
     //  model's directory name, which labels the parts of its system ROM.
     std::array<std::string, 8>          slotCards;
     std::string                         machineId;
-    std::string                         machineDisplayName;      // as "Apple //e"
 
     //  Whether the machine has banks, which shows the Bank columns.
     bool                                hasBanks = false;
@@ -479,6 +484,9 @@ struct DebuggerViewSnapshot
     {
         std::vector<SymbolTableRow>  tables;
         std::vector<SymbolInfo>      symbols;
+
+        //  The tables those rows are from, to look an address up in.
+        std::shared_ptr<const SymbolTable>  lookup;
     };
 
     std::shared_ptr<const SymbolsState>   symbols;
@@ -682,6 +690,7 @@ struct DebuggerViewSnapshot
     {
         bool                         isApplesoft  = false;    // a BASIC interpreter the debugger reads is in memory
         std::string                  dialect;                 // its name: Applesoft or Business BASIC
+        bool                         hasLongNames = false;    // a variable's name is its whole name, not two characters
         std::string                  reason;                  // why none is, when the machine has one the debugger does not read
         int                          numberColumn = 0;        // LIST's column for a line's first statement; 0 for one space after the number
         bool                         hasProgram   = false;

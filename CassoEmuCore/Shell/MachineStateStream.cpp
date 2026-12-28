@@ -643,9 +643,9 @@ void MachineStateStream::ReadMediaIds (StateReader & reader, uint16_t version, M
 //
 //  MachineStateStream::GetCards
 //
-//  A keyframe's cards have no images, which are in the drives' states. An image
-//  can be saved as another file while the keyframes from before it are checked
-//  against a replay.
+//  A keyframe's cards don't have the images, which are in the drives' states,
+//  or the settings that change with no power cycle. Either can change while the
+//  keyframes from before it are checked against a replay.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -661,7 +661,7 @@ const std::string & MachineStateStream::GetCards (bool isKeyframe) const
     if (!isSame)
     {
         m_cards             = MachineCards::Write (m_config);
-        m_keyframeCards     = MachineCards::RemoveImages (m_cards);
+        m_keyframeCards     = MachineCards::RemoveLiveSettings (m_cards);
         m_cardsLanguageCard = m_config.languageCard;
         m_cardsSlots        = m_config.slots;
         m_cardsPorts        = m_config.ports;
@@ -744,8 +744,9 @@ HRESULT MachineStateStream::CheckStateHeader (
 
     //  A state taken with other cards doesn't load: its parts would be laid
     //  onto cards and drives it wasn't taken from. The image in a hard disk
-    //  is media, which the drive's state puts back.
-    isSameCards = MachineCards::RemoveImages (cards) == MachineCards::RemoveImages (MachineCards::Write (m_config));
+    //  is media, which the drive's state puts back. A serial connector, a
+    //  switch, or a network setting can change after a keyframe was taken.
+    isSameCards = MachineCards::RemoveLiveSettings (cards) == MachineCards::RemoveLiveSettings (MachineCards::Write (m_config));
     CBREx (isSameCards, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     canSeat = isOverMounted ? AreBaysAsSaved (mediaIds) : CanSeatMedia (mediaIds);

@@ -3,9 +3,11 @@
 #include "Ui/Debugger/WatchEdits.h"
 #include "Ui/Debugger/DebuggerActions.h"
 #include "Ui/Debugger/MemoryActions.h"
+#include "Ui/Debugger/Panes/BasicPanes.h"
 #include "Ui/Debugger/WatchActions.h"
 
 #include "Debugger/Basic/BasicProgramFactory.h"
+#include "Debugger/Basic/BasicReferenceText.h"
 #include "Debugger/CWatchEvaluator.h"
 #include "Debugger/DebugExpressionEvaluator.h"
 #include "Debugger/WatchTable.h"
@@ -28,13 +30,14 @@
 
 std::string WatchEdits::GetWatchError (const DebuggerViewSnapshot & snapshot, const std::string & typed)
 {
-    static constexpr std::string_view  kBasic  = "BASIC ";
-    std::string                        text    = typed;
+    static constexpr std::string_view  kBasic       = "BASIC ";
+    std::string                        text         = typed;
     std::string                        name;
     std::string                        error;
     BasicReference                     reference;
     Expression                         parsed;
-    HRESULT                            hr      = S_OK;
+    HRESULT                            hr           = S_OK;
+    bool                               hasLongNames = snapshot.basic.has_value() && snapshot.basic->hasLongNames;
 
 
 
@@ -51,8 +54,8 @@ std::string WatchEdits::GetWatchError (const DebuggerViewSnapshot & snapshot, co
         name = text.substr (kBasic.size());
         std::erase (name, ' ');
 
-        return BasicProgramFactory::TryParseReference (name, reference) ? std::string()
-                                                                     : std::string ("BASIC takes a variable or an array element as a program writes it: A, B%, C$ or D(3,4).");
+        return BasicReferenceText::IsReference (name, hasLongNames) ? std::string()
+                                                                    : std::string ("BASIC takes a variable or an array element as a program writes it: A, B%, C$, D(3,4) or E(I+1).");
     }
 
     if (WatchItem::SplitWidth (text, text) != 0)
@@ -68,6 +71,15 @@ std::string WatchEdits::GetWatchError (const DebuggerViewSnapshot & snapshot, co
     }
 
     hr = DebugExpressionEvaluator::Parse (text, parsed, error);
+
+    //  An element with an expression as its subscript, which the session reads
+    //  once a BASIC program is running.
+    if (FAILED (hr) && BasicReferenceText::IsReference (text, hasLongNames) &&
+        (text.substr (0, text.find ('(')).ends_with ('$') || !snapshot.basic.has_value() || BasicWatches::IsStoppedInProgram (snapshot.basic)))
+    {
+        return {};
+    }
+
     return FAILED (hr) ? error : std::string();
 }
 

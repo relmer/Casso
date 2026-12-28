@@ -73,9 +73,15 @@ public:
     //  last window, without it otherwise.
     virtual void  CloseWindow   (CassoExplorerWindow & window) = 0;
 
-    //  Every window is saved in the session and closed, as File > Exit and
-    //  Windows ending the session do.
+    //  Every window is saved in the session and closed, as File > Exit does.
+    //  An inspector window with unsaved edits prompts first, and a Cancel
+    //  there stops the exit.
     virtual void  ExitAll       () = 0;
+
+    //  Windows is ending the session: the same, with no prompt. The
+    //  inspector windows' unsaved edits blocked the sign-out already, and the
+    //  user chose to go on.
+    virtual void  EndSession    () = 0;
     virtual void  SaveSession   () = 0;
 
     //  Another launch of Casso Explorer, forwarded here with its arguments.

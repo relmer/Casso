@@ -3580,6 +3580,71 @@ bool DxuiHwndSource::IsClaimed (DxuiMessageResult clientResult, RepaintOnClaim r
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiHwndSource::IsSessionBlocked
+//
+//  The reason is replaced at each query, so one from an earlier sign-out the
+//  user canceled is never displayed again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiHwndSource::IsSessionBlocked()
+{
+    std::wstring  reason = m_client->GetSessionBlockReason();
+
+
+
+    SetSessionBlock (nullptr);
+
+    if (!reason.empty())
+    {
+        SetSessionBlock (reason.c_str());
+    }
+
+    return !reason.empty();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiHwndSource::SetSessionBlock
+//
+//  Null removes the reason. With no reason created, Windows lists the app
+//  with no text, so a failure isn't reported.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHwndSource::SetSessionBlock (LPCWSTR reason)
+{
+    BOOL  isSet = FALSE;
+
+
+
+    if (reason == nullptr && !m_isSessionBlocked)
+    {
+        return;
+    }
+
+    m_isSessionBlocked = reason != nullptr;
+
+    if (m_setSessionBlockForTest)
+    {
+        m_setSessionBlockForTest (reason);
+        return;
+    }
+
+    isSet = (reason != nullptr) ? ShutdownBlockReasonCreate (m_hwnd, reason) : ShutdownBlockReasonDestroy (m_hwnd);
+    IGNORE_RETURN_VALUE (isSet, TRUE);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiHwndSource::DispatchHostMessage
 //
 //  Messages the host owns outright, or must act on before the client sees
@@ -3964,7 +4029,17 @@ bool DxuiHwndSource::DispatchClientMessage (UINT msg, WPARAM wp, LPARAM lp, LRES
             isHandled = IsClaimed (m_client->OnCaptureChanged (reinterpret_cast<HWND> (lp)), RepaintOnClaim::No);
             break;
 
-        case WM_ENDSESSION:    isHandled = IsClaimed (m_client->OnEndSession (wp != 0), RepaintOnClaim::No); break;
+        //  FALSE blocks the sign-out. Unblocked, DefWindowProc returns TRUE.
+        case WM_QUERYENDSESSION:
+            isHandled = IsSessionBlocked();
+            result    = FALSE;
+            break;
+
+        case WM_ENDSESSION:
+            SetSessionBlock (nullptr);
+            isHandled = IsClaimed (m_client->OnEndSession (wp != 0), RepaintOnClaim::No);
+            break;
+
         case WM_COPYDATA:      isHandled = IsClaimed (m_client->OnCopyData (wp, lp), RepaintOnClaim::No); break;
         case WM_DROPFILES:     isHandled = IsClaimed (m_client->OnDropFiles (reinterpret_cast<HDROP> (wp)), RepaintOnClaim::Yes); break;
         case WM_NOTIFY:        isHandled = IsClaimed (m_client->OnNotify (wp, lp), RepaintOnClaim::No); break;

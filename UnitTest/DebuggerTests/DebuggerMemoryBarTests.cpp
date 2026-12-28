@@ -130,17 +130,9 @@ namespace DebuggerTests
             Layout (RECT { 0, 0, kWidth, kHeight }, scaler);
         }
 
-        DxuiHexView *  GetFirstHexView() const
+        DxuiHexView *  GetMemoryView()
         {
-            for (size_t i = 0; i < GetChildCount(); i++)
-            {
-                if (auto * hex = dynamic_cast<DxuiHexView *> (GetChild (i)))
-                {
-                    return hex;
-                }
-            }
-
-            return nullptr;
+            return GetMemoryGroup().GetWindow (1)->GetView();
         }
 
         DxuiButton *  FindButton (const std::wstring & label) const
@@ -406,7 +398,7 @@ namespace DebuggerTests
 
 
             window.Build();
-            view = window.GetFirstHexView();
+            view = window.GetMemoryView();
             Assert::IsNotNull (view);
 
             //  No device measures the face here, so the cell is given.
@@ -454,7 +446,7 @@ namespace DebuggerTests
 
 
             window.Build();
-            view = window.GetFirstHexView();
+            view = window.GetMemoryView();
             Assert::IsNotNull (view);
 
             view->SetCellSizeDip (kCellWidthDip, kCellHeightDip);
@@ -497,7 +489,7 @@ namespace DebuggerTests
 
 
             window.Build();
-            view = window.GetFirstHexView();
+            view = window.GetMemoryView();
             Assert::IsNotNull (view);
 
             view->SetCellSizeDip (kCellWidthDip, kCellHeightDip);
@@ -570,13 +562,13 @@ namespace DebuggerTests
             window.Build();
 
             window.GetMemoryGroup().ChooseColumns (4);
-            Assert::AreEqual (4, window.GetFirstHexView()->GetBytesPerRow(), L"four bytes a row");
+            Assert::AreEqual (4, window.GetMemoryView()->GetBytesPerRow(), L"four bytes a row");
 
-            (void) window.GetFirstHexView()->SetGrouping (2);
-            Assert::AreEqual (8, window.GetFirstHexView()->GetBytesPerRow(), L"four words a row");
+            (void) window.GetMemoryView()->SetGrouping (2);
+            Assert::AreEqual (8, window.GetMemoryView()->GetBytesPerRow(), L"four words a row");
 
             window.GetMemoryGroup().ChooseColumns (0);
-            Assert::AreEqual (0, window.GetFirstHexView()->GetColumns(), L"Auto fits the width");
+            Assert::AreEqual (0, window.GetMemoryView()->GetColumns(), L"Auto fits the width");
         }
 
 

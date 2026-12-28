@@ -22,7 +22,8 @@ struct DxuiMouseEvent;
 //
 //  What the debugger's walkthroughs need from the window: an area's
 //  rectangle, empty when the area isn't on screen; whether the machine has
-//  nothing for a sample's panes, so the sample is put in them; a step's
+//  nothing for a sample's panes, so the sample is put in them; whether the
+//  machine has banked memory, which the heat map's Bank card is for; a step's
 //  sample put in, or the machine's data again with None; a pane brought to the
 //  front of its tabs and the front tabs put back; a step's demonstration
 //  run, and the window put back after it; whether a walkthrough may open
@@ -37,6 +38,7 @@ public:
 
     virtual RECT  GetWalkthroughAreaRect  (DebuggerArea area) = 0;
     virtual bool  NeedsWalkthroughSample  (DebuggerSample sample) = 0;
+    virtual bool  HasWalkthroughBanks     () = 0;
     virtual void  SetWalkthroughSample    (DebuggerSample sample) = 0;
     virtual void  BringWalkthroughArea    (DebuggerArea area) = 0;
     virtual void  RestoreWalkthroughTabs  () = 0;
@@ -46,9 +48,6 @@ public:
     virtual void  RepaintWalkthrough      () = 0;
 
     virtual std::shared_ptr<const DxuiIconImage>  GetWalkthroughIcon () = 0;
-
-    //  The name of the machine being debugged; empty before it is known.
-    virtual std::wstring  GetWalkthroughMachine () = 0;
 };
 
 
@@ -113,4 +112,7 @@ private:
     std::set<DebuggerTopic>      m_covered;      // topics whose steps the general walkthrough has shown
     bool                         m_hasIntro    = false;
     bool                         m_isOnIntro   = false;
+
+    //  The topic's steps that are for this machine.
+    std::vector<DebuggerWalkthroughTopics::Step>  m_steps;
 };

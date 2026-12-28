@@ -315,6 +315,21 @@ bool HeatMapOptions::TryGetShownAddress (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  HeatMapOptions::HasCpuAddress
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool HeatMapOptions::HasCpuAddress (Bank bank, Word address)
+{
+    return IsShown (bank, address) && (bank != Bank::Rom || address >= HeatBankMap::kRomFirst);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  HeatMapOptions::GetCpuAddress
 //
 //  The CPU's and ROM's addresses are the CPU's own. A RAM space holds the
@@ -347,19 +362,28 @@ Word HeatMapOptions::GetCpuAddress (Bank bank, Word address)
 //
 //  HeatMapOptions::IsAvailable
 //
+//  On a machine with no aux RAM, language card, or numbered banks, nothing
+//  is switched, and the CPU's view is the only one.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool HeatMapOptions::IsAvailable (
     Bank                  bank,
     const HeatBankMap   & bankMap)
 {
-    Byte  number = 0;
+    Byte  number   = 0;
+    bool  isBanked = bankMap.HasLanguageCard() || bankMap.HasSpace (HeatSpace::Aux) || bankMap.GetBankSpaceCount() > 0;
 
 
 
     if (TryGetBankNumber (bank, number))
     {
         return bankMap.HasBank (number);
+    }
+
+    if (!isBanked && bank != Bank::Cpu)
+    {
+        return false;
     }
 
     switch (bank)

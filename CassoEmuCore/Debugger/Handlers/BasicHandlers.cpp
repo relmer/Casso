@@ -224,7 +224,7 @@ void BasicHandlers::ShowVariables (DebugSession & session, Reply & reply)
 
     if (program == nullptr)
     {
-        reply.SetError (CommandStatus::Error, "no Applesoft", reason);
+        reply.SetError (CommandStatus::Error, BasicProgramFactory::GetMissingLabel (reason), reason);
         return;
     }
 
@@ -253,7 +253,7 @@ void BasicHandlers::ShowStack (DebugSession & session, Reply & reply)
 
     if (program == nullptr)
     {
-        reply.SetError (CommandStatus::Error, "no Applesoft", reason);
+        reply.SetError (CommandStatus::Error, BasicProgramFactory::GetMissingLabel (reason), reason);
         return;
     }
 

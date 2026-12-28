@@ -200,7 +200,7 @@ public:
 
         TapeRecordingWriter::Render (files, audio, sidecar);
 
-        Assert::IsTrue (sidecar.starts_with ("00:00.5  HELLO  Applesoft  40 bytes  $0801  LOAD\r\n"), TextEncoding::NarrowToWide (sidecar).c_str());
+        Assert::IsTrue (sidecar.starts_with ("00:00.5  HELLO  Applesoft BASIC  40 bytes  $0801  LOAD\r\n"), TextEncoding::NarrowToWide (sidecar).c_str());
         Assert::IsTrue (sidecar.find ("  GAME  Integer BASIC  25 bytes  below HIMEM  LOAD\r\n") != std::string::npos);
         Assert::IsTrue (sidecar.find ("  PICTURE  Binary  300 bytes  $0800  CALL -151, then 0800.092BR\r\n") != std::string::npos);
 

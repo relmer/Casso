@@ -43,7 +43,7 @@ public:
 
 private:
     bool  GetOneBranchArrow (int view, BranchArrow::Input & input, Word & goesTo, bool & isTaken, bool isBranchedFrom) const;
-    void  ClickSourceArrow  (SourcePane & document);
+    void  ClickSourceArrow  (SourcePane & document, bool isBranchedFrom);
 
     IPaneRouting            & m_paneRouting;
     IPaneNavigator          & m_paneNavigator;

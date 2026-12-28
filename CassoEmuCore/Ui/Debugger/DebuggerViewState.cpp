@@ -132,13 +132,13 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     snapshot.mode           = session.GetMode();
     m_commands.AddRequests (snapshot);
 
-    snapshot.machine            = machineInfo.name;
-    snapshot.ioRegisters        = machineInfo.ioRegisters;
-    snapshot.slotCards          = machineInfo.slotCards;
-    snapshot.machineId          = machineInfo.machineId;
-    snapshot.machineDisplayName = machineInfo.displayName;
-    snapshot.symbolSources      = DescribeSymbolSources (session.GetSymbols());
-    snapshot.heatMapSymbols     = m_heatMap.GetHeatMapSymbols (session.GetSymbols());
+    snapshot.machine         = machineInfo.name;
+    snapshot.hasBankedMemory = machineInfo.hasBankedMemory;
+    snapshot.ioRegisters     = machineInfo.ioRegisters;
+    snapshot.slotCards       = machineInfo.slotCards;
+    snapshot.machineId       = machineInfo.machineId;
+    snapshot.symbolSources   = DescribeSymbolSources (session.GetSymbols());
+    snapshot.heatMapSymbols  = m_heatMap.GetHeatMapSymbols (session.GetSymbols());
 
     snapshot.pc        = r.pc;
     snapshot.cycles    = session.GetTarget().GetCycleCount();
@@ -417,6 +417,7 @@ void DebuggerViewState::BuildSymbols (DebugSession & session, DebuggerViewSnapsh
             session.GetSymbols().GetAll ((SymbolTableId) table, state->symbols);
         }
 
+        state->lookup     = std::make_shared<const SymbolTable> (session.GetSymbols());
         m_symbols         = state;
         m_symbolsRevision = session.GetSymbols().GetRevision();
     }
@@ -501,6 +502,7 @@ DebuggerViewSnapshot::BasicState DebuggerViewState::ReadBasic (DebugSession & se
     }
 
     state.dialect      = program->GetDialectName();
+    state.hasLongNames = program->HasLongNames();
     state.numberColumn = (state.dialect == "Business BASIC") ? BusinessBasicProgram::kListColumn : 0;
 
     state.hasProgram  = program->TryGetListing (state.lines);
@@ -888,6 +890,8 @@ void DebuggerViewState::BuildSource (DebugSession & session, DebuggerViewSnapsho
             state.pcTarget        = atPcLine->instruction.target;
             state.isPcTargetTaken = !touches.isKnown || touches.after.pc == atPcLine->instruction.target;
         }
+
+        state.branchedFrom = snapshot.branchedFrom;
     }
 
     state.lineOperands = snapshot.isPaused ? m_lineOperands : nullptr;

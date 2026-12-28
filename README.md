@@ -429,13 +429,13 @@ lights, slots and buttons. Drop a disk image on one to insert it.
 
 **A Slots tab in Settings.** Every slot is listed with its card. Pick a card for
 a slot, choose how many drives it has and which firmware it runs, and swap cards
-between slots. The //c and //c Plus get a Disk port tab for the drives on their
-disk port.
+between slots. The //c and //c Plus get a Ports tab for their two serial ports
+and the drives on their disk port.
 
 <table align="center" width="100%">
 <tr>
   <td valign="top" width="50%" align="center"><img src="Assets/settings-1-33-slots.png" alt="The Settings dialog on its Slots tab for an Enhanced //e: a printer card in slot 1, the Super Serial Card in slot 2, a Mockingboard C in slot 4, a UniDisk 3.5 card in slot 5 and a Disk II in slot 6. The Super Serial Card is selected, and its panel has its mode, baud rate, data format, parity and other settings, with pictures of its two banks of DIP switches set to match." width="100%" /><br /><sub>The Super Serial Card. Its DIP switches follow its settings.</sub></td>
-  <td valign="top" width="50%" align="center"><img src="Assets/settings-1-33-uthernet.png" alt="The Settings dialog on its Slots tab with an Uthernet II in slot 3. Its panel has the DHCP address and gateway Casso provides, the card's MAC address with a New button, a switch for connections from other computers, and a port forwarding table with a row for adding a forward." width="100%" /><br /><sub>The Uthernet II, with its address and port forwards</sub></td>
+  <td valign="top" width="50%" align="center"><img src="Assets/settings-1-33-uthernet.png" alt="The Settings dialog on its Slots tab with an Uthernet II in slot 3. Its panel shows the DHCP address and gateway Casso provides, the card's MAC address with a New button, a switch for connections from other computers, and a port forwarding table with a row for adding a forward." width="100%" /><br /><sub>The Uthernet II, with its address and port forwards</sub></td>
 </tr>
 </table>
 
@@ -757,7 +757,8 @@ Storage menu, or by right-clicking it, if you don't use tapes.
 A consolidated **Settings** sheet holds machine selection and its slots,
 emulation speed, disk write mode, floppy sound and mechanism, write protect, the
 theme picker, the CRT controls and printer options, in one non-modal window with
-full keyboard navigation. Preferences persist to
+full keyboard navigation. Selecting a new machine on the Machine tab immediately
+shows that machine's settings on the other tabs. Preferences persist to
 `%LOCALAPPDATA%\Casso\UserPrefs.json` — global UI state under `global`,
 per-machine deltas under `machines`.
 
@@ -822,7 +823,9 @@ soundtracks back.
 ### Printer
 
 A full **Apple ImageWriter II** on a parallel card in slot 1, default on the ][,
-][+, //e and //e Enhanced. `PR#1` lists a BASIC program or `CATALOG`s a disk in
+][+, //e and //e Enhanced, and on port 1 of the //c and //c Plus. Attach it to a
+parallel card or a Super Serial Card on the Slots tab, or to either //c port on
+the Ports tab. `PR#1` lists a BASIC program or `CATALOG`s a disk in
 an original 95-glyph dot-matrix font, and The Print Shop prints banners, signs
 and greeting cards in four-color glory, its command set locked from real byte
 captures.
@@ -993,8 +996,9 @@ Casso checks for new releases and updates itself in place.
 .\scripts\Build.ps1 -Configuration Release -RunCodeAnalysis
 ```
 
-Each checkout has separate settings, so the walkthroughs in Casso Explorer and
-the debugger open again in a new one. To turn them off for every build:
+Each checkout has separate settings, so the walkthroughs in Casso Explorer, the
+debugger, and the disk inspector open again in a new one. To turn them off for
+every build:
 
 ```powershell
 reg add HKCU\Software\Casso /v NoWalkthroughs /t REG_DWORD /d 1 /f

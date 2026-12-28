@@ -622,7 +622,9 @@ namespace DebuggerTests
             constexpr Byte                                    kNop   = 0xEA;
             TestMachine                                       machine ("Apple3");
             ProfileEventProbe                                 probe;
-            std::vector<DebugEventEntry<ProfileCountsPtr>>    entries;
+            std::vector<DebugEventEntry<ProfileBlockPtr>>     entries;
+            ProfileTable                                      table;
+            RoutineProfile                                    routines;
             HRESULT                                           hr     = S_OK;
 
 
@@ -637,8 +639,12 @@ namespace DebuggerTests
             probe.Detach (machine);
 
             Assert::AreEqual ((size_t) 1, entries.size());
-            Assert::IsTrue   (entries[0].event->table.GetByAddress().contains (ProfileTable::GetKey (DebugAddress::MakeBank (kBank, kPc))));
-            Assert::IsFalse  (entries[0].event->table.GetByAddress().contains (kPc), L"not in the current view");
+            table.Add    (entries[0].event->table);
+            routines.Merge (entries[0].event->routines);
+
+            Assert::IsTrue   (table.GetByAddress().contains (ProfileTable::GetKey (DebugAddress::MakeBank (kBank, kPc))));
+            Assert::IsFalse  (table.GetByAddress().contains (kPc), L"not in the current view");
+            Assert::IsTrue   (routines.GetTopCycles().contains (ProfileTable::GetKey (DebugAddress::MakeBank (kBank, kPc))), L"the cycles outside a routine");
         }
     };
 }

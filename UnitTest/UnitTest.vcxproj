@@ -155,6 +155,24 @@
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="UiTests\PortsPageTests.cpp" />
+    <ClCompile Include="UiTests\SerialAttachmentViewTests.cpp" />
+    <ClCompile Include="SerialTests\SerialIdleCostTests.cpp" />
+    <ClCompile Include="SerialTests\FakeHostSerialPorts.cpp" />
+    <ClCompile Include="SerialTests\FakeHostSerialPortOpening.cpp" />
+    <ClCompile Include="SerialTests\FakeHostSerialPort.cpp" />
+    <ClCompile Include="SerialTests\AciaComPortEndpointTests.cpp" />
+    <ClCompile Include="SerialTests\AciaModemEndpointTests.cpp" />
+    <ClCompile Include="SerialTests\HayesModemTests.cpp" />
+    <ClCompile Include="SerialTests\AciaTcpEndpointTests.cpp" />
+    <ClCompile Include="SerialTests\TcpSerialLinkTests.cpp" />
+    <ClCompile Include="SerialTests\TelnetCodecTests.cpp" />
+    <ClCompile Include="NetworkTests\FakeHostNameLookup.cpp" />
+    <ClCompile Include="SerialTests\SerialAttachmentBuildTests.cpp" />
+    <ClCompile Include="SerialTests\SerialLinkReportsTests.cpp" />
+    <ClCompile Include="SerialTests\ShellSerialCardTests.cpp" />
+    <ClCompile Include="EmuTests\AciaHostLinkTests.cpp" />
+    <ClCompile Include="SerialTests\SerialLineFormatTests.cpp" />
     <ClCompile Include="CassoExplorer\DiskImageCatalogTests.cpp" />
     <ClCompile Include="CassoLink\AdtProUdpTests.cpp" />
     <ClCompile Include="CassoExplorer\ExplorerHelpTopicsTests.cpp" />
@@ -933,6 +951,10 @@
     <ClInclude Include="CassoExplorer\FakeImageRecords.h" />
     <ClCompile Include="CassoExplorer\CassoTargetingTests.cpp" />
     <ClCompile Include="CassoExplorer\DragPayloadTests.cpp" />
+    <ClInclude Include="SerialTests\FakeHostSerialPorts.h" />
+    <ClInclude Include="SerialTests\FakeHostSerialPortOpening.h" />
+    <ClInclude Include="SerialTests\FakeHostSerialPort.h" />
+    <ClInclude Include="NetworkTests\FakeHostNameLookup.h" />
     <ClInclude Include="EmuTests\OwnerThreadStandIn.h" />
     <ClInclude Include="EmuTests\DeferredDiskIoQueue.h" />
     <ClInclude Include="EmuTests\BenchHistory.h" />
@@ -1128,6 +1150,8 @@
     <ClCompile Include="UiTests\MainMenuDropdownTests.cpp" />
     <ClCompile Include="UiTests\AutoMountTests.cpp" />
     <ClCompile Include="UiTests\SettingsPanelStateTests.cpp" />
+    <ClCompile Include="UiTests\SettingsMachineStagesTests.cpp" />
+    <ClCompile Include="UiTests\SettingsPanelSerialTests.cpp" />
     <ClCompile Include="UiTests\DiskPortChainEditTests.cpp" />
     <ClCompile Include="UiTests\DiskPortPageTests.cpp" />
     <ClCompile Include="UiTests\SerialCardNoticeTests.cpp" />
@@ -1468,7 +1492,6 @@
     <ClCompile Include="EmuTests\NoSlotClockTests.cpp" />
     <ClCompile Include="EmuTests\MemoryExpansionCardTests.cpp" />
     <ClCompile Include="EmuTests\ThunderClockCardTests.cpp" />
-    <ClCompile Include="EmuTests\DeviceEventLogsTests.cpp" />
     <ClCompile Include="EmuTests\CxxxRomRouterClockTests.cpp" />
     <ClCompile Include="EmuTests\CassoNscInstallerTests.cpp" />
     <ClCompile Include="Audio\DeviceAudioSourceTests.cpp" />
@@ -1476,6 +1499,9 @@
     <ClCompile Include="UiTests\SlotCardsTests.cpp" />
     <ClCompile Include="EmuTests\DiskDriveCommandsTests.cpp" />
     <ClCompile Include="EmuTests\Mm58167Tests.cpp" />
+    <ClCompile Include="UiTests\ParallelCardPaneTests.cpp" />
+    <ClCompile Include="UiTests\PrintingPageTests.cpp" />
+    <ClCompile Include="UiTests\SettingsRowPanelTests.cpp" />
     <ClCompile Include="UiTests\DeskDrivePlanTests.cpp" />
     <ClCompile Include="Apple3Tests\Apple3MmuTests.cpp" />
     <ClCompile Include="Apple3Tests\Apple3DebugAddressTests.cpp" />

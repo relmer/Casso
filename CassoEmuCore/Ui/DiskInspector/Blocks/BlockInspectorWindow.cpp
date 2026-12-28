@@ -755,6 +755,29 @@ bool BlockInspectorWindow::ConfirmClose()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BlockInspectorWindow::GetSessionBlockReason
+//
+//  While two images are compared, one line for both.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring BlockInspectorWindow::GetSessionBlockReason() const
+{
+    std::wstring  reason = (m_isClosed || m_edits == nullptr) ? std::wstring() : m_edits->BuildUnsavedText();
+
+
+
+    std::ranges::replace (reason, L'\n', L' ');
+
+    return reason;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BlockInspectorWindow::CloseWindow
 //
 //  An open unsaved prompt, as when the app exits, ends as Cancel, so its

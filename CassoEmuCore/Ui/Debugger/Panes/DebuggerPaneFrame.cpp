@@ -358,7 +358,7 @@ int DebuggerPaneFrame::GetMinimumHeightPx (int widthPx, const DxuiDpiScaler & sc
 
 
 
-    return fixed + std::max (0, shown - 1) * scaler.ToPx (kGapDip) + scaler.ToPx (m_bottomMarginDip) + (hasFill ? scaler.ToPx (kMinFillDip) : 0);
+    return fixed + std::max (0, shown - 1) * scaler.ToPx (kGapDip) + scaler.ToPx (m_bottomMarginDip) + (hasFill ? scaler.ToPx (m_minFillDip) : 0);
 }
 
 

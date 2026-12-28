@@ -16,6 +16,7 @@ class HostInputGate;
 
 struct DeviceConfig;
 struct InputRecord;
+struct SerialLineFormat;
 
 enum class IoEventKind : uint8_t;
 
@@ -92,6 +93,11 @@ public:
     static constexpr Byte    kStatusDsr          = 0x40;
     static constexpr Byte    kStatusIrq          = 0x80;
 
+    // Receive errors a byte arrives with, in the status register's positions.
+    static constexpr Byte    kRxErrorParity      = kStatusParityError;
+    static constexpr Byte    kRxErrorFraming     = kStatusFramingError;
+    static constexpr Byte    kRxErrorOverrun     = kStatusOverrun;
+
     // Command register bits.
     static constexpr Byte    kCommandDtr           = 0x01;
     static constexpr Byte    kCommandRxIrqDisable  = 0x02;
@@ -115,6 +121,11 @@ public:
     // from the machine config by the builder.
     static constexpr uint32_t  kCrystalHz         = 1843200;
     static constexpr uint32_t  kDefaultCpuClockHz = 1020484;
+
+    // How often a host link is polled: after a poll that moved something,
+    // and after one that did not.
+    static constexpr uint32_t  kActivePollCycles  = 1024;
+    static constexpr uint32_t  kIdlePollCycles    = 8192;
 
     explicit                 Acia6551 (Word baseAddress);
 
@@ -140,13 +151,19 @@ public:
 
     // Timing. Tick advances the shift register and receive delivery; the
     // machine calls it once per instruction with the cycles it took.
-    void    SetCpuClockHz (uint32_t hz);
-    void    Tick          (uint32_t cycles);
+    void      SetCpuClockHz (uint32_t hz);
+    uint32_t  GetCpuClockHz () const { return m_cpuClockHz; }
+    void      Tick          (uint32_t cycles);
 
     // Route transmitted bytes. Caller-owned; pass nullptr to detach. Any
     // change empties the receive queue and restores CTS, DSR and DCD to true.
     // Emulation thread only.
-    void    SetEndpoint (IAciaEndpoint * endpoint);
+    void             SetEndpoint (IAciaEndpoint * endpoint);
+    IAciaEndpoint *  GetEndpoint () const { return m_endpoint; }
+
+    // The machine is live again at a point in the past: the attachment
+    // closes its connection. Emulation thread.
+    void    DropConnection ();
 
     // While muted, as in a replay of what was sent live, transmitted bytes
     // go to the receiver only, and only where the port had a loopback plug.
@@ -161,6 +178,26 @@ public:
     // Called by a loopback plug, on the emulation thread, with a byte the
     // chip itself sent.
     void    EnqueueLoopedBackByte (Byte value);
+
+    // Called by a host link from its poll, on the emulation thread: a byte
+    // with its receive errors, the levels of CTS, DSR and DCD, and a
+    // connection opening or closing, with the far end's address. Each is
+    // journaled, while the journal is attached, as made during the
+    // instruction just run; the lines when Tick applies them, and only when
+    // they differ from the chip's.
+    void    ReceiveFromHost       (Byte value, Byte errors);
+    void    SetHostLines          (bool cts, bool dsr, bool dcd);
+    void    NoteHostConnection    (bool isOpen, std::string_view peer);
+
+    // The same, put straight into the chip without journaling: for an
+    // attachment's state at build time and when the machine drops its
+    // connections. Emulation thread.
+    void    ReceiveFromHostNow    (Byte value, Byte errors);
+    void    ApplyHostLinesNow     (bool cts, bool dsr, bool dcd);
+
+    // Emulated cycles ticked since the chip was built, never rewound: a host
+    // link's clock.
+    uint64_t  GetElapsedCycles () const { return m_elapsedCycles; }
 
     // A resume from the past, on the emulation thread: the bytes the chip
     // took from its attachment after the point go to the receiver again,
@@ -188,14 +225,26 @@ public:
     void    SetCommPort      (Byte port) { m_commPort = port; }
     Byte    GetCommPort      () const    { return m_commPort; }
 
+    // The --serial-log capture: each byte sent, except while muted, and each
+    // byte received, with the elapsed cycle count, or nowhere when empty.
+    // Emulation thread.
+    using TrafficLogFn = std::function<void (bool fromGuest, Byte value, uint64_t cycle)>;
+
+    void    SetTrafficLog    (TrafficLogFn log) { m_trafficLog = std::move (log); }
+
     // Inspectors for tests and board wiring.
     Byte  GetStatus         () const { return m_status; }
     Byte  GetCommand        () const { return m_command; }
     Byte  GetControl        () const { return m_control; }
     int   GetWordLengthBits () const;
+    Byte  GetWordMask       () const;
     bool  IsCtsTrue         () const { return m_cts; }
+    bool  IsDcdTrue         () const { return m_dcd; }
     bool  IsDtrOn           () const { return (m_command & kCommandDtr) != 0; }
     bool  IsRtsOn           () const;
+
+    // The format the control and command registers select.
+    SerialLineFormat  GetLineFormat () const;
 
     // Character time in CPU cycles for the transmitter's current format.
     double  GetTransmitCharacterCycles () const;
@@ -206,18 +255,18 @@ public:
     static unique_ptr<MemoryDevice> Create (const DeviceConfig & config, MemoryBus & bus);
 
     // IMachineState: the registers, the transmitter and receiver in flight,
-    // the bytes waiting to be received, the modem lines, whether the port has
-    // a loopback plug and the modem control already reported. The endpoint,
-    // the IRQ source and the clock are wiring, bytes already sent to the
-    // endpoint are output and are not taken back, and the state of the IRQ line
-    // is in the interrupt controller's section. Version 1 has the four
-    // registers only. Version 2 has the attachment's lines in place of the
-    // loopback plug.
+    // the bytes waiting to be received and their receive errors, the modem
+    // lines, whether the port has a loopback plug and the modem control already
+    // reported. The endpoint, the IRQ source and the clock are wiring, bytes
+    // already sent to the endpoint are output and are not taken back, and the
+    // state of the IRQ line is in the interrupt controller's section. Version 1
+    // has the four registers only. Version 2 has the attachment's lines in
+    // place of the loopback plug. Before version 4 there are no receive errors.
     HRESULT  SaveState (StateWriter & writer) const override;
     HRESULT  LoadState (StateReader & reader) override;
 
     static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('A', 'C', 'I', 'A');
-    static constexpr uint16_t  kStateVersion = 3;
+    static constexpr uint16_t  kStateVersion = 4;
 
     // IDiagnosticsProvider, for a port that is a device by itself, as each
     // of the //c's is: the id and title come from the builder. A card with
@@ -238,11 +287,7 @@ private:
     // accumulates rounding.
     static constexpr int     kFixedShift = 16;
 
-    // The modem lines in one byte, for the journal: a bit is 1 while the line
-    // is true.
-    static constexpr Byte    kLineCts    = 0x01;
-    static constexpr Byte    kLineDsr    = 0x02;
-    static constexpr Byte    kLineDcd    = 0x04;
+    static Byte  MakeLineBits (bool cts, bool dsr, bool dcd);
 
     void     ResetState              (bool hardware);
     Byte     ReadData                ();
@@ -258,7 +303,8 @@ private:
     void     AdvanceTransmitter      (int64_t fixedCycles);
     void     TakeHostBytes           (uint32_t cycles);
     void     AdvanceReceiver         (int64_t fixedCycles);
-    void     LandReceivedByte        (Byte value);
+    void     LandReceivedByte        (Byte value, Byte errors);
+    void     LoadWaitingBytes        (StateReader & reader, uint16_t version, uint32_t count);
     void     ApplyPendingModemInputs (uint32_t cycles);
     void     ApplyModemInputs        (Byte lines);
     Byte     GetModemInputs          () const;
@@ -268,7 +314,11 @@ private:
     double   GetReceiveBaud          () const;
     Byte     GetLineBits             () const;
     void     NoteLines               ();
-    void     EmitComm                (IoEventKind kind, Byte value);
+    void     NoteFormat              ();
+    void     PollHostLink            (uint32_t cycles);
+    void     CloseConnection         ();
+    void     NoteClosedConnection    (uint32_t cycles);
+    void     EmitComm                (IoEventKind kind, Byte value, Byte errors = 0, std::span<const Byte> bytes = {});
 
     Word                     m_baseAddress = 0;
     Word                     m_ioEnd       = 0;
@@ -314,6 +364,15 @@ private:
     IAciaEndpoint *           m_endpoint      = nullptr;
     bool                      m_isOutputMuted = false;
     bool                      m_hasLoopback   = false;  // at this point in history
+    bool                      m_isHostLink    = false;
+    int64_t                   m_pollRemaining = 0;          // cycles to the host link's next poll
+    uint64_t                  m_elapsedCycles = 0;
+    uint32_t                  m_tickCycles    = 0;          // the cycles of the tick being run, for journal stamps
+    Byte                      m_notedControl  = 0;          // the format last passed to the endpoint
+    Byte                      m_notedCommand  = 0;
+    bool                      m_isFormatSent  = false;
+    optional<string>          m_connectedPeer;              // the far end of the attachment's open connection
+    optional<string>          m_closedPeer;                 // of one closed outside a poll, for the next live tick to log
 
     InputJournal         *    m_inputJournal = nullptr;
     uint16_t                  m_chipIndex    = 0;
@@ -322,6 +381,7 @@ private:
     ICommEventSink       *    m_commSink     = nullptr;
     Byte                      m_commPort     = 0;
     Byte                      m_notedLines   = 0;       // the lines in the last serial log entry
+    TrafficLogFn              m_trafficLog;
 
     std::string               m_diagnosticsId;
     std::string               m_diagnosticsTitle;

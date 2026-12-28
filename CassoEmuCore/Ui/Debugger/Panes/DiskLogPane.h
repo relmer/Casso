@@ -49,12 +49,15 @@ public:
 
     //  The column headings' version in the saved options: widths saved for
     //  older headings are for other columns, and are dropped.
-    static constexpr int  kHeadingsVersion = 4;
+    static constexpr int  kHeadingsVersion = 5;
     static constexpr int  kMaxDrive        = 4;
 
     //  The first headings with the Slot column. The columns after it had
     //  numbers one lower in the filters saved before it.
     static constexpr int  kSlotHeadingsVersion = 4;
+
+    //  The first headings with the Cycle column visible by default.
+    static constexpr int  kCycleHeadingsVersion = 5;
 
     enum Kind : size_t
     {

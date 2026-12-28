@@ -17,7 +17,8 @@
 //  high and low levels, for the network log each socket's states as bands
 //  colored by state, with a tick up for each send and down for each
 //  receive. The span's first cycle and its length are along the bottom. A
-//  tip at the pointer lists every shown lane's state there.
+//  tip at the pointer lists every shown lane's state there, and a line at
+//  the pointer crosses every lane.
 //
 //  Bounds are pixels, like every Dxui control.
 //
@@ -42,6 +43,27 @@ public:
     std::optional<uint64_t>  GetCycleAt  (POINT point) const;
     bool                     TryGetTipAt (POINT point, std::wstring & text) const;
 
+    //  A color for each line of the tip at a point, 0 for the tip's text
+    //  color: a line that is on, a byte in progress or an open socket in its
+    //  color in the graph, and anything else dimmed.
+    std::vector<uint32_t>    GetTipColors (POINT point, const IDxuiTheme & theme) const;
+
+    //  The color of a dimmed line in the tip.
+    static uint32_t          GetDimmedTipColor (const IDxuiTheme & theme);
+
+    //  The cycle at an x, the nearest on the graph for one off its lanes.
+    uint64_t                 GetCycleAtX  (int x) const;
+
+    //  A line at a cycle, for the byte the hex view's caret is on; and the
+    //  range being dragged over, in x, with the lanes outside it dimmed.
+    void                     SetMarker    (std::optional<uint64_t> cycle)        { m_marker = cycle; }
+    std::optional<uint64_t>  GetMarker    () const                               { return m_marker; }
+    void                     SetDragRange (std::optional<std::pair<int, int>> x) { m_dragRange = x; }
+
+    //  The pointer's x while it is over the lanes, for the line drawn there,
+    //  or none; true when the line moves, appears or goes.
+    bool                     SetPointer  (std::optional<int> x);
+
     void                Layout            (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
     void                Paint             (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
     DxuiAccessibleRole  GetAccessibleRole () const override { return DxuiAccessibleRole::Custom; }
@@ -51,13 +73,17 @@ public:
 
 private:
     float  GetX        (uint64_t cycle) const;
+    void   PaintDrag   (IDxuiPainter & painter, const IDxuiTheme & theme, float bottom) const;
     void   PaintLevels (IDxuiPainter & painter, const CommLane & lane, float top, float bottom, uint32_t color) const;
     void   PaintStates (IDxuiPainter & painter, const CommLane & lane, float top, float bottom, uint32_t tick) const;
 
-    std::vector<CommLane>  m_lanes;
-    std::vector<bool>      m_shown;
-    uint64_t               m_first     = 0;
-    uint64_t               m_last      = 1;
-    bool                   m_isNetwork = false;
-    DxuiDpiScaler          m_scaler;
+    std::vector<CommLane>               m_lanes;
+    std::vector<bool>                   m_shown;
+    uint64_t                            m_first     = 0;
+    uint64_t                            m_last      = 1;
+    bool                                m_isNetwork = false;
+    std::optional<int>                  m_pointerX;
+    std::optional<uint64_t>             m_marker;
+    std::optional<std::pair<int, int>>  m_dragRange;
+    DxuiDpiScaler                       m_scaler;
 };

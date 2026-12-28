@@ -286,8 +286,6 @@ bool BlockEditController::ConfirmUnsaved()
 //
 //  BlockEditController::BuildUnsavedText
 //
-//  A line for each image with unsaved edits, or empty when neither has any.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring BlockEditController::BuildUnsavedText() const

@@ -1377,7 +1377,7 @@ int DxuiListColumns::GetCellLeadPx (const DxuiListViewTypes::Cell & cell, size_t
     lead += m_list.GetTreeLeadPx (cell);
     lead += m_list.HasCheckBoxSpace (cell, column)            ? m_list.GetCheckBoxSpanPx() : 0;
     lead += (cell.icon || (int) column == m_list.m_iconColumn) ? iconPx + m_list.GetCellIconGapPx() : 0;
-    lead += (cell.swatch != 0)                                 ? m_list.m_scaler.ToPx (s_kCellSwatchDip + s_kCellIconGapDip) : 0;
+    lead += (cell.swatch != 0 || cell.hasSwatchSpace)          ? m_list.m_scaler.ToPx (s_kCellSwatchDip + s_kCellIconGapDip) : 0;
 
     return lead;
 }

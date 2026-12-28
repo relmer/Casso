@@ -1304,8 +1304,9 @@ void ConfigHandlers::ShowPanel (DebugSession & session, const DebugCommand & com
 
         for (const DiagnosticsRow & row : group.rows)
         {
-            std::string  value = row.value;
-            std::string  set;
+            std::string   value     = row.value;
+            const char  * separator = row.HasPhraseBits() ? ", " : " ";
+            std::string   set;
 
 
 
@@ -1313,7 +1314,7 @@ void ConfigHandlers::ShowPanel (DebugSession & session, const DebugCommand & com
             {
                 if (bit.set)
                 {
-                    set += (set.empty() ? "" : " ") + bit.name;
+                    set += (set.empty() ? "" : separator) + bit.name;
                 }
             }
 

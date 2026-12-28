@@ -1,0 +1,293 @@
+#include "Pch.h"
+
+#include "Ui/Debugger/Panes/CommHexContent.h"
+#include "Ui/Debugger/DebuggerPaneLook.h"
+#include "Ui/Debugger/Panes/CommGraph.h"
+#include "Ui/Debugger/Panes/CommLogPane.h"
+#include "Ui/Debugger/Panes/FlameGraphView.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommHexContent::CommHexContent
+//
+////////////////////////////////////////////////////////////////////////////////
+
+CommHexContent::CommHexContent (
+    DxuiHexView             & view,
+    CommLogPane             & model,
+    const DebuggerPaneLook  & look) :
+    m_view  (view),
+    m_model (model),
+    m_look  (look)
+{
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommHexContent::Configure
+//
+//  A serial port's text can have the high bit set, as Apple firmware sends
+//  it, so its characters are read without that bit.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommHexContent::Configure (HWND owner)
+{
+    m_view.SetOwnerWindow         (owner);
+    m_view.SetPaneTextInset       (true);
+    m_view.SetProportionalOffsets (true);
+    m_view.SetTextEncoding        (m_model.IsNetwork() ? DxuiHexViewTypes::TextEncoding::Ascii : DxuiHexViewTypes::TextEncoding::AppleHighBit);
+
+    m_view.SetMarkColor ([this] (uint8_t mark, uint32_t & outArgb)
+    {
+        outArgb = GetMarkColor (mark);
+        return outArgb != 0;
+    });
+
+    m_view.SetByteFill ([this] (uint64_t offset) { return GetByteFill (offset); });
+
+    m_view.SetOnSelectionChanged ([this]
+    {
+        std::optional<size_t>  row = m_view.HasSelection() ? m_source.GetRowAt (m_view.GetCaret()) : std::nullopt;
+
+        if (!m_isMoving && row.has_value() && m_onByte)
+        {
+            m_onByte (*row);
+        }
+    });
+
+    m_view.SetSource (&m_source);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommHexContent::GetMarkColor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t CommHexContent::GetMarkColor (uint8_t mark) const
+{
+    static constexpr float   kMinTextContrast = 4.5f;
+    const DxuiTheme        * theme            = m_look.GetTheme();
+
+
+
+    if (theme == nullptr || mark == CommHexSource::kNoMark)
+    {
+        return 0;
+    }
+
+    if (mark == CommHexSource::kLost)
+    {
+        return theme->ForegroundMuted();
+    }
+
+    return DxuiColor::ComputeFillForContrast (FlameGraphView::GetRoutineColor (mark == CommHexSource::kSent ? CommGraph::kTxd : CommGraph::kRxd),
+                                              theme->ContentBackground(), kMinTextContrast);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommHexContent::GetByteFill
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t CommHexContent::GetByteFill (uint64_t offset) const
+{
+    static constexpr float   kFillMix = 0.35f;
+    const DxuiTheme        * theme    = m_look.GetTheme();
+    std::optional<size_t>    row;
+
+
+
+    if (theme == nullptr || !m_isWhole || m_lit.empty())
+    {
+        return 0;
+    }
+
+    row = m_source.GetRowAt (offset);
+
+    if (!row.has_value() || !std::ranges::binary_search (m_lit, m_model.GetListedRow (*row)))
+    {
+        return 0;
+    }
+
+    return DxuiColor::Mix (theme->ContentBackground(), DxuiHexView::GetSelectionFill (*theme), kFillMix);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommHexContent::SetWhole
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommHexContent::SetWhole (bool isWhole)
+{
+    m_isWhole = isWhole;
+    m_isDue   = true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommHexContent::Update
+//
+//  The rows are built again only when the ones displayed changed, or when the
+//  model's rows were replaced. Newer rows extend what is displayed, and the
+//  view follows them while it is scrolled to the end.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommHexContent::Update (const std::vector<size_t> & chosen, bool isSelection, bool isByteChoice)
+{
+    const CommHexSource::Rows  & rows       = m_model.GetRows().GetRows();
+    bool                         isReplaced = m_isDue || m_buildCount != m_model.GetBuildCount() || rows.size() < m_rowCount;
+    bool                         isNewRows  = chosen != m_chosen;
+    bool                         isAtEnd    = m_view.GetTopRow() >= m_view.GetMaxTopRow();
+    Byte                         channel    = (!chosen.empty() && chosen.front() < rows.size()) ? rows[chosen.front()].event.chip : m_channel;
+    bool                         isOpen     = !chosen.empty() && std::ranges::max (chosen) >= m_settled;
+    std::vector<size_t>          first;
+    std::optional<uint64_t>      offset;
+
+
+
+    if (!isReplaced && !isNewRows && isSelection == !m_lit.empty() && rows.size() == m_rowCount)
+    {
+        return;
+    }
+
+    m_isMoving = true;
+    m_source.SetRows (&rows);
+
+    if (m_isWhole)
+    {
+        BuildWhole (channel, isReplaced || channel != m_channel);
+    }
+    else if (isReplaced || isNewRows || isOpen)
+    {
+        BuildChosen (chosen, isReplaced || isNewRows);
+    }
+
+    m_chosen     = chosen;
+    m_lit        = isSelection ? chosen : std::vector<size_t>();
+    m_channel    = channel;
+    m_buildCount = m_model.GetBuildCount();
+    m_rowCount   = rows.size();
+    m_settled    = m_model.GetSettledRowCount();
+    m_isDue      = false;
+
+    std::ranges::sort (m_lit);
+
+    if (m_isWhole && isSelection && isNewRows && !isByteChoice)
+    {
+        m_model.GetDataRows (chosen.front(), first);
+        offset = first.empty() ? std::nullopt : m_source.GetOffsetOf (first.front());
+
+        if (offset.has_value())
+        {
+            m_view.EnsureByteVisible (*offset);
+        }
+    }
+    else if (m_isWhole && !isSelection && (isAtEnd || isReplaced))
+    {
+        m_view.SetTopRow (m_view.GetMaxTopRow());
+    }
+
+    m_isMoving = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommHexContent::BuildChosen
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommHexContent::BuildChosen (const std::vector<size_t> & chosen, bool isNew)
+{
+    std::vector<size_t>  data;
+
+
+
+    m_source.Clear();
+
+    for (size_t row : chosen)
+    {
+        m_model.GetDataRows (row, data);
+
+        for (size_t each : data)
+        {
+            m_source.AddRow (each);
+        }
+    }
+
+    if (isNew)
+    {
+        m_view.SetSource (&m_source);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommHexContent::BuildWhole
+//
+//  Every byte the port or socket sent and received up to the machine's
+//  position. Those a serial port lost are omitted.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommHexContent::BuildWhole (Byte channel, bool isNew)
+{
+    const CommHexSource::Rows  & rows = m_model.GetRows().GetRows();
+    size_t                       i    = isNew ? 0 : m_rowCount;
+
+
+
+    if (isNew)
+    {
+        m_source.Clear();
+    }
+
+    for (; i < rows.size() && rows[i].position < m_model.GetShownBefore(); i++)
+    {
+        if (rows[i].event.chip == channel && rows[i].event.kind != IoEventKind::SerialOverrun)
+        {
+            m_source.AddRow (i);
+        }
+    }
+
+    if (isNew)
+    {
+        m_view.SetSource (&m_source);
+    }
+}

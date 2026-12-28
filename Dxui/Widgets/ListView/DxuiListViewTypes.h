@@ -164,6 +164,10 @@ struct DxuiListViewTypes
         //  along past it, for a key to colors drawn elsewhere; zero for none.
         uint32_t           swatch     = 0;
 
+        //  The text starts where it would beside a swatch, for a cell with
+        //  none in a column where others have one.
+        bool               hasSwatchSpace = false;
+
         //  A fill behind the cell; zero leaves it as the list would draw it.
         //  A fill given on every cell of a row marks the row.
         uint32_t           background = 0;

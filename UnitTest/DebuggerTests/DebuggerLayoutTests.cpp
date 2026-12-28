@@ -141,13 +141,29 @@ namespace DebuggerLayoutTests
 
 
 
-            Assert::IsTrue (group == std::vector<std::wstring> { DebuggerLayout::kAutos, DebuggerLayout::kLocals, DebuggerLayout::kWatches });
+            Assert::IsTrue (group == std::vector<std::wstring> { DebuggerLayout::kAutos, DebuggerLayout::kLocals, DebuggerLayout::kWatches, DebuggerLayout::kBasicVariables });
 
             saved.DropUnknown ([] (const std::wstring & pane) { return pane != DebuggerLayout::kAutos; });
             restored = DebuggerLayout::Restore (saved.ToText());
 
             Assert::IsFalse (saved.Contains (DebuggerLayout::kAutos));
             Assert::IsTrue  (IsInGroup (restored, DebuggerLayout::kWatches, DebuggerLayout::kAutos));
+        }
+
+
+        TEST_METHOD (ASavedLayoutWithoutTheBasicVariablesGetsThemBehindTheTabInFront)
+        {
+            DxuiPaneLayout  saved    = DebuggerLayout::MakeDefault();
+            DxuiPaneLayout  restored;
+
+
+
+            saved.DropUnknown ([] (const std::wstring & pane) { return pane != DebuggerLayout::kBasicVariables; });
+            saved.Activate    (DebuggerLayout::kWatches);
+            restored = DebuggerLayout::Restore (saved.ToText());
+
+            Assert::AreEqual (std::wstring (DebuggerLayout::kBasicVariables), restored.GetGroup (DebuggerLayout::kWatches).back());
+            Assert::AreEqual (std::wstring (DebuggerLayout::kWatches), GetActiveTab (restored.GetRoot(), DebuggerLayout::kWatches));
         }
 
 
@@ -165,12 +181,12 @@ namespace DebuggerLayoutTests
         {
             DxuiPaneLayout             saved    = DebuggerLayout::MakeDefault();
             DxuiPaneLayout             restored;
-            std::vector<std::wstring>  expected = { DebuggerLayout::kAutos, DebuggerLayout::kLocals, DebuggerLayout::kWatches };
+            std::vector<std::wstring>  expected = { DebuggerLayout::kAutos, DebuggerLayout::kLocals, DebuggerLayout::kWatches, DebuggerLayout::kBasicVariables };
 
 
 
             saved.DropUnknown ([] (const std::wstring & pane) { return pane != DebuggerLayout::kAutos; });
-            Assert::IsTrue (saved.GetGroup (DebuggerLayout::kWatches) == std::vector<std::wstring> { DebuggerLayout::kLocals, DebuggerLayout::kWatches });
+            Assert::IsTrue (saved.GetGroup (DebuggerLayout::kWatches) == std::vector<std::wstring> { DebuggerLayout::kLocals, DebuggerLayout::kWatches, DebuggerLayout::kBasicVariables });
 
             restored = DebuggerLayout::Restore (saved.ToText());
 
@@ -183,7 +199,7 @@ namespace DebuggerLayoutTests
         {
             DxuiPaneLayout             saved    = DebuggerLayout::MakeDefault();
             DxuiPaneLayout             restored;
-            std::vector<std::wstring>  expected = { DebuggerLayout::kAutos, DebuggerLayout::kLocals, DebuggerLayout::kWatches };
+            std::vector<std::wstring>  expected = { DebuggerLayout::kAutos, DebuggerLayout::kLocals, DebuggerLayout::kWatches, DebuggerLayout::kBasicVariables };
 
 
 
@@ -199,10 +215,11 @@ namespace DebuggerLayoutTests
         {
             DxuiPaneLayout             saved    = DebuggerLayout::MakeDefault();
             DxuiPaneLayout             restored;
-            std::vector<std::wstring>  expected = { DebuggerLayout::kAutos, DebuggerLayout::kLocals, DebuggerLayout::kWatches };
+            std::vector<std::wstring>  expected = { DebuggerLayout::kAutos, DebuggerLayout::kLocals, DebuggerLayout::kWatches, DebuggerLayout::kBasicVariables };
 
 
 
+            saved.DropUnknown ([] (const std::wstring & pane) { return pane != DebuggerLayout::kBasicVariables; });
             saved.TabWithAt (DebuggerLayout::kWatches, DebuggerLayout::kLocals, 0);
             saved.TabWithAt (DebuggerLayout::kAutos,   DebuggerLayout::kLocals, 3);
             Assert::IsTrue (saved.GetGroup (DebuggerLayout::kWatches) == std::vector<std::wstring> { DebuggerLayout::kWatches, DebuggerLayout::kLocals, DebuggerLayout::kAutos });
@@ -217,7 +234,7 @@ namespace DebuggerLayoutTests
         {
             DxuiPaneLayout             saved    = DebuggerLayout::MakeDefault();
             DxuiPaneLayout             restored;
-            std::vector<std::wstring>  expected = { DebuggerLayout::kLocals, DebuggerLayout::kAutos, DebuggerLayout::kWatches };
+            std::vector<std::wstring>  expected = { DebuggerLayout::kLocals, DebuggerLayout::kAutos, DebuggerLayout::kWatches, DebuggerLayout::kBasicVariables };
 
 
 
@@ -234,7 +251,7 @@ namespace DebuggerLayoutTests
         {
             DxuiPaneLayout             saved    = DebuggerLayout::MakeDefault();
             DxuiPaneLayout             restored;
-            std::vector<std::wstring>  expected = { DebuggerLayout::kAutos, DebuggerLayout::kLocals, DebuggerLayout::kWatches };
+            std::vector<std::wstring>  expected = { DebuggerLayout::kAutos, DebuggerLayout::kLocals, DebuggerLayout::kWatches, DebuggerLayout::kBasicVariables };
 
 
 

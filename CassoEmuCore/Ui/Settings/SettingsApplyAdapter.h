@@ -56,7 +56,7 @@ public:
     void ApplyProFilePlacement       (SettingsProFilePlacement placement)    override;
     void ApplySerialPortDevice       (int port, const std::string & device, const std::string & path) override;
     void ApplyParallelPrinter        (int slot, bool attached)               override;
-    void ApplySerialCardSwitches     (const std::string & sw1, const std::string & sw2) override;
+    void ApplySerialCardSwitches     (int slot, const std::string & sw1, const std::string & sw2) override;
     void ApplyNetworkCard            (const NetworkCardSettings & settings)  override;
     void QueueMachineReset           ()                                      override { m_resetQueued = true; }
 

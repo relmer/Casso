@@ -17,7 +17,7 @@ in the default AppleWin mode.
 1. [A first stop on the symbols demo](#1-a-first-stop-on-the-symbols-demo)
 2. [Source-level debugging an as65 program](#2-source-level-debugging-an-as65-program)
 3. [Finding who wrote a byte](#3-finding-who-wrote-a-byte)
-4. [Debugging Applesoft](#4-debugging-applesoft)
+4. [Debugging Applesoft BASIC](#4-debugging-applesoft-basic)
 5. [Following a disk loader](#5-following-a-disk-loader)
 6. [Sound and speech with the Mockingboard panel](#6-sound-and-speech-with-the-mockingboard-panel)
 7. [Profiling a game](#7-profiling-a-game)
@@ -52,7 +52,7 @@ watching a variable, and setting a breakpoint.
 3. Choose **File > Open symbol or debug file...** and pick
    `Apple2\Demos\SymbolsDemo\symbols-demo.dbg`. Typing
    `SYM LOAD "Apple2\Demos\SymbolsDemo\symbols-demo.dbg"` in the console, or
-   dropping the file on the debugger, does the same. The disassembly now has
+   dropping the file on the debugger, does the same. The disassembly now shows
    the program's labels, and a source pane opens beside it.
 4. Press F11 (**Debug > Step into**) a few times. Each press runs one
    instruction; the registers that changed are in the changed color. Press
@@ -66,7 +66,7 @@ watching a variable, and setting a breakpoint.
    the row.
 7. Press F5 (**Debug > Run**) several times.
 8. Hover the operands for the symbol tips:
-   - The operand of `JSR clear_screen` at $6001. The tip has the symbol's
+   - The operand of `JSR clear_screen` at $6001. The tip shows the symbol's
      description and its comment, "fill the text page with spaces". The `JSR`
      operands `print_text`, `draw_counter`, `draw_bar` and `wait` have theirs.
    - The operand of `LDA count` or `INC count` in the loop at $6042, with the
@@ -77,7 +77,7 @@ watching a variable, and setting a breakpoint.
 
 **What you should see:** each F5 in step 7 stops at `draw_bar` ($60AD), one
 `*` further along the bar, and the watch on `count.b` is one higher, in the
-changed color. The stop line in the console has the breakpoint and the
+changed color. The stop line in the console shows the breakpoint and the
 address.
 
 **Reference:** [running and stopping](Debugger-Reference.md#running-and-stopping),
@@ -126,11 +126,11 @@ disassembled.
    bytes are disassembled as instructions until the debug file loads again;
    load it again with **File > Open symbol or debug file...**.
 9. Hover `#>count_text` in a source line such as `lda #>count_text`. The tip
-   has `count_text = $60F2` and `#>count_text = #$60, its high byte`.
+   shows `count_text = $60F2` and `#>count_text = #$60, its high byte`.
 10. Type `BPC *` and press F5.
 
 **What you should see:** the PC's row is marked in the source pane, and a
-stepped instruction's row has its operand, in the comment color, and
+stepped instruction's row shows its operand, in the comment color, and
 `Result: `, in the result color, after the code. In the disassembly, the
 breakpoint, the PC's arrow and the branch arrow of the first instruction under
 a source line are on the source line.
@@ -155,7 +155,7 @@ default (**Tools > Options...**, History page).
    run for a few seconds. The heat map counts accesses only while its pane is
    open and in front.
 3. Rest the pointer on the cell for $60C1; Ctrl with the wheel zooms the map,
-   and the tip begins with the address under the pointer. The tip has how often the byte is
+   and the tip begins with the address under the pointer. The tip shows how often the byte is
    read and written, and after a moment the instruction that last wrote it and
    the one that last read it.
 4. Ctrl+click the cell. The disassembly moves to the last writer, usually the
@@ -164,7 +164,7 @@ default (**Tools > Options...**, History page).
    F5. The machine stops just after the next write to `count`; the instruction
    above the PC is the one that wrote it.
 6. Press Alt+F11 (**Debug > Step back into**). The machine steps back one
-   instruction, to the `INC`, and the watch on `count.b` has the value from
+   instruction, to the `INC`, and the watch on `count.b` shows the value from
    before the write.
 7. Press Alt+F5 (**Debug > Reverse continue**). The machine runs backward
    through history to the previous write to `count`, one count earlier.
@@ -175,7 +175,7 @@ default (**Tools > Options...**, History page).
 10. Type `BPC *`, choose **Debug > Go live** and press F5.
 
 **What you should see:** while a reverse command replays history, the status
-bar has **Replaying history**. After each step back or reverse continue, the
+bar shows **Replaying history**. After each step back or reverse continue, the
 heat map, the registers and the watch are what they were at that point in
 history.
 
@@ -184,12 +184,12 @@ history.
 [the heat map](Debugger-Reference.md#the-heat-map) and
 [last writer and last reader](Debugger-Reference.md#last-writer-and-last-reader).
 
-## 4. Debugging Applesoft
+## 4. Debugging Applesoft BASIC
 
 **In this tutorial:** the BASIC program pane, a variable breakpoint, `BPBASIC`,
-the BASIC steps, and Applesoft variables in the Watches pane. It uses
+the BASIC steps, and BASIC variables in the Watches pane. It uses
 `Apple2/Demos/Joyport.do`, a DOS 3.3 disk whose `HELLO` program runs the
-Applesoft program `JOYPORT`, the Joyport test. `Apple2/Demos/Joyport.bas.txt`
+BASIC program `JOYPORT`, the Joyport test. `Apple2/Demos/Joyport.bas.txt`
 is its listing.
 
 **Steps**
@@ -226,13 +226,13 @@ replaces the program in memory with a listing, such as
 
 **What you should see:** the stop in step 3 reports that `A$` changed in line
 220, and the machine stops at the start of the next statement, line 230. The
-line being run has the PC's row color and arrow in the BASIC program pane, with
-its statement in full color. The Automatic section of the Watches pane lists
-the variables the statement being run uses.
+line being run appears in the PC's row color and arrow in the BASIC program pane, with
+its statement in full color. The Autos pane lists the variables the statement
+being run uses.
 
-**Reference:** [Applesoft](Debugger-Reference.md#applesoft),
+**Reference:** [Applesoft BASIC](Debugger-Reference.md#applesoft-basic),
 [BASIC breakpoints and steps](Debugger-Reference.md#basic-breakpoints-and-steps)
-and [Applesoft in the window](Debugger-Reference.md#applesoft-in-the-window).
+and [BASIC in the window](Debugger-Reference.md#basic-in-the-window).
 
 ## 5. Following a disk loader
 
@@ -253,7 +253,7 @@ DOS 3.3 sector breakpoint, on the DOS 3.3 disk `Apple2/Demos/Joyport.do`.
    program ends at the `]` prompt.
 5. Type `BPDISK RWTS` in the console. In the emulator, type `CATALOG` and press
    Return.
-6. The machine stops before RWTS's first instruction. The stop report has the
+6. The machine stops before RWTS's first instruction. The stop report shows the
    IOB's request: the slot, drive, volume, track, sector, command and buffer.
    The catalog is on track $11. The call stack lists the calls that led to
    RWTS.
@@ -265,9 +265,9 @@ DOS 3.3 sector breakpoint, on the DOS 3.3 disk `Apple2/Demos/Joyport.do`.
 9. Type `BPC *` and press F5.
 
 **What you should see:** each stop's report begins with the breakpoint and the
-event. While DOS reads the catalog, the Disk II panel has the head on track 17
+event. While DOS reads the catalog, the Disk II panel shows the head on track 17
 ($11) with the motor lit, and the Disk II log's Track, Sector and Volume
-columns have each event's place.
+columns show each event's place.
 
 **Reference:** [disk breakpoints](Debugger-Reference.md#disk-breakpoints),
 [Disk II](Debugger-Reference.md#disk-ii) and
@@ -309,7 +309,7 @@ of speech and song through the SSI-263.
 
 **What you should see:** the panel's level meters and scopes follow the music,
 and the arrow under the strip's labels marks the phoneme playing. A tip on each
-part of a card has the raw register values.
+part of a card shows the raw register values.
 
 **Reference:** [the Mockingboard](Debugger-Reference.md#the-mockingboard),
 [video and sound logs](Debugger-Reference.md#video-and-sound-logs) and
@@ -345,8 +345,8 @@ way.
    Press F5, let the game run, then break and type `STOPWATCH` for the laps.
 8. Type `STOPWATCH OFF`, then press F5.
 
-**What you should see:** the line above the list has the profile's totals and
-the time its cycles cover. On the timeline, each bar has its cycles by routine,
+**What you should see:** the line above the list shows the profile's totals and
+the time its cycles cover. On the timeline, each bar shows its cycles by routine,
 the eight hottest in color and the rest in gray, and the same colors mark the
 routines in the list. `STOPWATCH` reports the count, the last, the shortest,
 the longest and the average lap.
@@ -409,7 +409,7 @@ second.
 ## 9. Debugging a C program built with llvm-mos
 
 **In this tutorial:** loading an ELF as a program, C locals and structs in the
-Watches pane, C expressions and conditions, stepping by C statement, the call
+Locals pane, C expressions and conditions, stepping by C statement, the call
 stack, and the RC and RS registers. It uses `bounce.c`, a ball that bounces
 around the text screen, and `calls.c`, which has a function that takes a
 pointer to a struct. The programs built from them, `bounce.sys.elf` and
@@ -425,13 +425,13 @@ needed. To build them yourself, install the
    choose **Debug > Break** (Shift+F5).
 2. Type `BLOAD "UnitTest\Fixtures\Debugger\LlvmMos\bounce.sys.elf"` in the
    console. The ELF's code and data are in memory, the PC is at the program's
-   entry point, and the reply has the entry point and the count of C functions
+   entry point, and the reply shows the entry point and the count of C functions
    and source files loaded. A source pane opens beside the disassembly. The
    compiler inlined `put`, `draw` and `step` into `main`, so the code has
    one function.
 3. Type `BP bounce.c:101 IF bounces > 2` and press F5. Line 101 is the call to
    `showCount` in the main loop, and `bounces` counts the walls the ball has
-   hit. The program stops on the third wall, and the console's stop line has
+   hit. The program stops on the third wall, and the console's stop line shows
    the condition. Change the condition's `2` to `0x2` to see
    that hex is written as in C. The Breakpoints pane's **New** drop-down opens
    the breakpoint dialog, which takes the same text in its Condition field; OK
@@ -443,11 +443,11 @@ needed. To build them yourself, install the
    `BLOAD "UnitTest\Fixtures\Debugger\LlvmMos\calls.sys.elf"` and
    `BP calls.c:56`, and press F5. Line 56 is in `move`, which takes a
    `struct point *`.
-6. Look at the Watches pane. Its **Locals** section has the parameter `p`, a
+6. Look at the **Locals** pane. It shows the parameter `p`, a
    `struct point *`, with its value in the Value cell. Press the Right arrow on
    `p` to open it, and the Left arrow to close it. Opened, `p` has the members
    of the struct it points to under it: `x` and `y`. Hover `p` in the source
-   pane for a tip with the same value and members. The Call stack pane has
+   pane for a tip with the same value and members. The Call stack pane shows
    `move` above `main`.
 7. Clear the breakpoint, then type
    `BP calls.c:56 IF p->x == 11 && p->y == 9` and press F5. The program stops
@@ -461,7 +461,7 @@ needed. To build them yourself, install the
    115 and F10 to step over the call: `move` runs, and the stop is at the next
    statement of `main` outside the calls the compiler inlined, line 121.
 9. Press F5 to come back to line 115, then F11 into `move`. Double-click the
-   `main` row of the Call stack pane. The Watches pane lists `main`'s locals,
+   `main` row of the Call stack pane. The Locals pane lists `main`'s locals,
    and the source pane goes to the line `move` was called from. Double-click
    the `move` row to come back.
 10. Look at the **Imaginary registers** pane, which appeared when the ELF file
@@ -475,13 +475,13 @@ needed. To build them yourself, install the
     that has them. Both panes go away when no ELF file is loaded.
 11. To see what a cc65 program has, type
     `SYM LOAD "UnitTest\Fixtures\Debugger\Cc65C\bounce.dbg"`. An infobar and
-    a console line have the notice that cc65 debug files have no types, no globals, and no
+    a console line show the notice that cc65 debug files have no types, no globals, and no
     reliable locations for local variables. Source lines, breakpoints and
     stepping work. **Don't show again** on the infobar turns the infobar off;
     the console line stays.
 
 **What you should see:** the stop in step 3 has `bounces` above 2, and the
-console's stop line has the condition. The stop in step 6 has `p` open to `x`
+console's stop line shows the condition. The stop in step 6 shows `p` open to `x`
 and `y` with the values in memory. The conditional breakpoint of step 7 never
 stops with `p->x` other than 11. In step 8 F11 enters `move`, Shift+F11 returns
 to the next statement of `main`, and F10 runs `move` without stopping in it.

@@ -256,7 +256,7 @@ namespace DebuggerTests
         TEST_METHOD (TheDebugProjectSavesIt)
         {
             Rig                       first;
-            Rig                       second;
+            std::unique_ptr<Rig>      second   = std::make_unique<Rig>();     // on the heap, as two are too large for the stack
             DebugProject              on;
             DebugProject              off;
             std::vector<std::string>  failures;
@@ -270,11 +270,11 @@ namespace DebuggerTests
             Assert::IsTrue  (std::ranges::find (on.engineScript,  "BRKUNSTABLE ON") != on.engineScript.end());
             Assert::IsFalse (std::ranges::find (off.engineScript, "BRKUNSTABLE ON") != off.engineScript.end());
 
-            on.ApplyEngine (second.session, failures);
-            Assert::IsTrue  (second.session.GetStops().HasUnstableBreak());
+            on.ApplyEngine (second->session, failures);
+            Assert::IsTrue  (second->session.GetStops().HasUnstableBreak());
 
-            off.ApplyEngine (second.session, failures);
-            Assert::IsFalse (second.session.GetStops().HasUnstableBreak());
+            off.ApplyEngine (second->session, failures);
+            Assert::IsFalse (second->session.GetStops().HasUnstableBreak());
         }
 
 
@@ -284,7 +284,7 @@ namespace DebuggerTests
         TEST_METHOD (AProjectWithItOpensOnA65C02)
         {
             Rig                       first;
-            Rig                       second ("Apple2eEnhanced");
+            std::unique_ptr<Rig>      second   = std::make_unique<Rig> ("Apple2eEnhanced");
             DebugProject              project;
             std::vector<std::string>  failures;
 
@@ -294,12 +294,12 @@ namespace DebuggerTests
             first.RunOk ("BP 0300");
             project.CaptureEngine (first.session);
 
-            project.ApplyEngine (second.session, failures);
+            project.ApplyEngine (second->session, failures);
 
             //  The rig has no watch handlers, so the script's watch lines fail.
             Assert::IsTrue   (std::ranges::none_of (failures, [] (const std::string & line) { return line.contains ("BRKUNSTABLE"); }), L"no failed line for the break");
-            Assert::IsFalse  (second.session.GetStops().HasUnstableBreak());
-            Assert::AreEqual ((size_t) 1, second.session.GetBreakpoints().GetAll().size());
+            Assert::IsFalse  (second->session.GetStops().HasUnstableBreak());
+            Assert::AreEqual ((size_t) 1, second->session.GetBreakpoints().GetAll().size());
         }
 
 

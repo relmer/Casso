@@ -58,7 +58,7 @@ void ProfileEventProbe::Begin (uint64_t fromCycle, uint64_t toCycle)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT ProfileEventProbe::Attach (MachineHost & machine, std::vector<DebugEventEntry<ProfileCountsPtr>> & entries)
+HRESULT ProfileEventProbe::Attach (MachineHost & machine, std::vector<DebugEventEntry<ProfileBlockPtr>> & entries)
 {
     HRESULT    hr  = S_OK;
     EmuCpu   * cpu = machine.GetCpu();
@@ -114,7 +114,7 @@ void ProfileEventProbe::Detach (MachineHost & machine)
     if (m_entries != nullptr)
     {
         m_entries->push_back ({ DebugEventEntryKind::Event, machine.GetRunner().GetPosition(), (cpu != nullptr) ? cpu->GetHistoryCycles() : 0,
-                                std::make_shared<const ProfileCounts> (m_counts), nullptr });
+                                std::make_shared<const ProfileBlock> (ProfileBlock { m_counts.table.Pack(), m_counts.routines.Pack() }), nullptr });
     }
 
     m_pending.reset();

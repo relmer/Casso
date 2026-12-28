@@ -155,6 +155,9 @@ protected:
     DxuiMessageResult  OnRButtonUp   (WPARAM wParam, LPARAM lParam) override;
     DxuiMessageResult  OnCopyData    (WPARAM sender, LPARAM data) override;
 
+    //  The unsaved edits block a sign-out (FR-108).
+    std::wstring       GetSessionBlockReason () const override;
+
 private:
     //  IInspectorComponentHost, through which the components call the window.
     IInspectorComponentHost  & GetHost               () { return *this; }

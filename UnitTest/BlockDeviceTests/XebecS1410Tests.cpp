@@ -538,6 +538,60 @@ public:
     }
 
 
+    //  A FAILED ACCESS to a drive with no image has an event with the error.
+    TEST_METHOD (Events_NoImage_HaveTheError)
+    {
+        static constexpr std::pair<Byte, BlockDeviceOp>  kCommands[] =
+        {
+            { XebecS1410::kCmdRead,        BlockDeviceOp::Read   },
+            { XebecS1410::kCmdReadLong,    BlockDeviceOp::Read   },
+            { XebecS1410::kCmdWrite,       BlockDeviceOp::Write  },
+            { XebecS1410::kCmdWriteLong,   BlockDeviceOp::Write  },
+            { XebecS1410::kCmdFormatDrive, BlockDeviceOp::Format },
+            { XebecS1410::kCmdFormatTrack, BlockDeviceOp::Format },
+            { XebecS1410::kCmdSeek,        BlockDeviceOp::Seek   },
+        };
+
+        XebecS1410  drive (kSlot, kCylinders, kHeads);
+        Sink        sink;
+
+
+
+        drive.SetBlockDeviceEventSink (&sink);
+
+        for (const auto & [code, op] : kCommands)
+        {
+            sink.events.clear();
+            SendCommand (drive, code, 8, 1);
+            Assert::AreEqual (XebecS1410::kStatusError, Finish (drive));
+
+            Assert::AreEqual ((size_t) 1, sink.events.size());
+            Assert::IsTrue   (sink.events[0].op == op);
+            Assert::AreEqual (4u, sink.events[0].firstBlock);
+            Assert::AreEqual (XebecS1410::kSenseNotReady, sink.events[0].result);
+        }
+    }
+
+
+    //  No event for a ready test, or for a unit that isn't this drive.
+    TEST_METHOD (Events_NoImage_NoneForATestOrAnotherUnit)
+    {
+        XebecS1410  drive (kSlot, kCylinders, kHeads);
+        Sink        sink;
+
+
+
+        drive.SetBlockDeviceEventSink (&sink);
+
+        SendCommand (drive, XebecS1410::kCmdTestDriveReady);
+        Assert::AreEqual (XebecS1410::kStatusError, Finish (drive));
+        SendCommand (drive, XebecS1410::kCmdRead, 0, 1, 1);
+        Assert::AreEqual (XebecS1410::kStatusError, Finish (drive));
+
+        Assert::AreEqual ((size_t) 0, sink.events.size());
+    }
+
+
     //  A READ SETS THE ACTIVITY CYCLE for the desk's lamp, with no sink.
     TEST_METHOD (Read_SetsTheActivityCycle)
     {

@@ -203,7 +203,7 @@ public:
     TEST_METHOD (Rs232_ALineComesBackThroughTheLoopbackPlug)
     {
         Basic128K  basic;
-        HRESULT    hr = basic.machine.GetConnectors().ConnectSerialPort (1, kpszSerialLoopback, nullptr, nullptr);
+        HRESULT    hr = basic.machine.GetConnectors().ConnectSerialPort (1, kpszSerialLoopback);
 
 
 

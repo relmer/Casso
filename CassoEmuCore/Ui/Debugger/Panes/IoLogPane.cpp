@@ -96,8 +96,8 @@ void IoLogPane::SetOptionsText (const std::string & text)
         start = end + 1;
     }
 
-    //  A layout saved with older headings is for other columns.
-    if (!layout.empty() && EventLogText::GetHeadings (text, 0) >= kHeadingsVersion)
+    //  A layout saved before the Slot column is for other columns.
+    if (!layout.empty() && EventLogText::GetHeadings (text, 0) >= kSlotHeadingsVersion)
     {
         SetColumnsText (layout);
     }
@@ -113,17 +113,27 @@ void IoLogPane::SetOptionsText (const std::string & text)
 //
 //  IoLogPane::SetFilterText
 //
-//  Text without a headings field has the current columns.
+//  Text without a headings field has the current columns. A filter saved with
+//  the older sources would hide every Mockingboard row, so it is cleared.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void IoLogPane::SetFilterText (const std::string & options)
 {
+    int  headings = EventLogText::GetHeadings (options, kHeadingsVersion);
+
+
+
     EventLogPane::SetFilterText (options);
 
-    if (EventLogText::GetHeadings (options, kHeadingsVersion) < kSlotHeadingsVersion)
+    if (headings < kSlotHeadingsVersion)
     {
         MoveFiltersForNewColumn (kSlot);
+    }
+
+    if (headings < kChipHeadingsVersion)
+    {
+        ClearFilter (kSource);
     }
 }
 
@@ -205,7 +215,7 @@ IoLogPane::ColumnSpecs IoLogPane::GetColumnSpecs() const
              { L"Since",      DxuiTextHAlign::Right,  80,   !m_isVideo, L"The cycles since the speaker's last toggle, or since the last write to a board" },
              { L"Address",    DxuiTextHAlign::Left,   70,   true,       L"The address the CPU read or wrote" },
              { L"Slot",       DxuiTextHAlign::Right,  48,   !m_isVideo, L"The slot of the Mockingboard written to" },
-             { L"Source",     DxuiTextHAlign::Left,  110,   !m_isVideo, L"The speaker, a Mockingboard's chips, or the SSI-263" },
+             { L"Source",     DxuiTextHAlign::Left,  110,   !m_isVideo, L"The speaker, or the Mockingboard's chip: each 6522 and the AY-3-8910 wired to it have the same number" },
              { L"Event",      DxuiTextHAlign::Left,    0,   true,       L"What the access did" } };
 }
 
@@ -353,14 +363,12 @@ void IoLogPane::MakeCells (
         out[kLine].text       = std::format (L"{}", event.scanline);
         out[kHorizontal].text = std::format (L"{}", event.cycleInLine);
         out[kSource].text     = L"Display";
-    }
-    else if (event.kind == IoEventKind::SpeechWrite)
-    {
-        out[kSource].text = L"SSI-263";
+        out[kEvent].text      = TextEncoding::NarrowToWide (IoEventLog::FormatEvent (event));
     }
     else
     {
-        out[kSource].text = (event.kind == IoEventKind::Speaker) ? L"Speaker" : std::format (L"Mockingboard {}", event.chip + 1);
+        out[kSource].text = TextEncoding::NarrowToWide (IoEventLog::GetSoundSource    (event));
+        out[kEvent].text  = TextEncoding::NarrowToWide (IoEventLog::FormatSoundAction (event));
     }
 
     if (event.slot > 0)
@@ -377,8 +385,6 @@ void IoLogPane::MakeCells (
     {
         out[kSince].text = L"+" + DebuggerStatusText::FormatCount (*since);
     }
-
-    out[kEvent].text = TextEncoding::NarrowToWide (IoEventLog::FormatEvent (event));
 
     if (m_isApple3 && !event.isApple2Mode)
     {

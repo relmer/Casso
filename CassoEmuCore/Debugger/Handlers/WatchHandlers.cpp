@@ -9,6 +9,7 @@
 #include "Debugger/CWatchEvaluator.h"
 #include "Debugger/Basic/ApplesoftProgram.h"
 #include "Debugger/Basic/BasicProgramFactory.h"
+#include "Debugger/Basic/BasicReferenceText.h"
 #include "Debugger/Basic/BasicStopMonitor.h"
 #include "Debugger/DebugExpressionEvaluator.h"
 #include "Debugger/DebugSession.h"
@@ -559,14 +560,16 @@ bool WatchHandlers::IsTextAt (DebugSession & session, Word address)
 
 bool WatchHandlers::TryGetBasicName (DebugSession & session, const std::string & text, std::string & name)
 {
-    static constexpr std::string_view  kBasic   = "BASIC ";
+    static constexpr std::string_view  kBasic    = "BASIC ";
     BasicReference                     reference;
-    std::string                        trimmed  = text;
-    Word                               address  = 0;
-    bool                               isForced = false;
-    bool                               isMarked = false;
+    std::string                        trimmed   = text;
+    Word                               address   = 0;
+    bool                               isForced  = false;
+    bool                               isMarked  = false;
+    bool                               isLiteral = false;
     std::string                        reason;
-    std::unique_ptr<IBasicProgram>     program  = BasicProgramFactory::Create (session, reason);
+    std::unique_ptr<IBasicProgram>     program   = BasicProgramFactory::Create (session, reason);
+    bool                               isRunning = IsProgramRunning (session, program.get());
 
 
 
@@ -578,7 +581,9 @@ bool WatchHandlers::TryGetBasicName (DebugSession & session, const std::string &
     name.erase (0, std::min (name.size(), name.find_first_not_of (" \t")));
     std::erase (name, ' ');
 
-    if (!BasicProgramFactory::TryParseReference (name, reference))
+    isLiteral = isRunning ? program->ParseReference (name, reference) : BasicProgramFactory::TryParseReference (name, reference);
+
+    if (!isLiteral && !BasicReferenceText::IsReference (name, isRunning && program->HasLongNames()))
     {
         return false;
     }
@@ -595,9 +600,16 @@ bool WatchHandlers::TryGetBasicName (DebugSession & session, const std::string &
         return false;
     }
 
+    //  With an expression as a subscript, only a string's name is BASIC's
+    //  alone: S(I) can also be C.
+    if (!isLiteral)
+    {
+        return name.substr (0, name.find ('(')).ends_with ('$') || isRunning;
+    }
+
     isMarked = name.find_first_of ("$%&(") != std::string::npos;
 
-    return isMarked || (IsProgramRunning (session, program.get()) && !program->GetValueBytes (reference).empty());
+    return isMarked || (isRunning && !program->GetValueBytes (reference).empty());
 }
 
 
@@ -613,19 +625,23 @@ bool WatchHandlers::TryGetBasicName (DebugSession & session, const std::string &
 std::optional<std::string> WatchHandlers::ReadBasicValue (DebugSession & session, const std::string & name)
 {
     BasicReference                  reference;
-    std::string                     value;
+    std::optional<std::string>      value;
     std::string                     reason;
     std::unique_ptr<IBasicProgram>  program = BasicProgramFactory::Create (session, reason);
+    auto                            read    = [&program] (const BasicReference & each)
+    {
+        return (each.subscripts.empty() || program->HasValue (each)) ? std::optional<std::string> (program->GetValueText (each)) : std::nullopt;
+    };
 
 
 
-    if (!IsProgramRunning (session, program.get()) || !program->ParseReference (name, reference))
+    if (!IsProgramRunning (session, program.get()) || !BasicReferenceText::TryResolve (name, read, reference, program->HasLongNames()))
     {
         return std::nullopt;
     }
 
-    value = program->GetValueText (reference);
-    return (reference.type == BasicType::String) ? "\"" + value + "\"" : value;
+    value = read (reference);
+    return (value.has_value() && reference.type == BasicType::String) ? "\"" + *value + "\"" : value;
 }
 
 

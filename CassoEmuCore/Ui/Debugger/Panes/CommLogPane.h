@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/Panes/EventLogPane.h"
+#include "Ui/Debugger/Panes/SerialLogRuns.h"
 
 
 
@@ -12,12 +13,13 @@
 //
 //  CommLogPane
 //
-//  The serial log's or the network log's data view: a row for each byte a
-//  serial port sent or received, or each send and receive of a socket, with
-//  the port or socket, the direction, the length, and the bytes as text and
-//  in hex. The network log also lists each register write, command, state
-//  and DHCP message; the serial log's settings and lines are in its graph
-//  alone. The pane's options have the columns and the graph's visible lanes.
+//  The serial log's or the network log's data view: a row for each run of
+//  bytes a serial port sent, received or lost (SerialLogRuns), or each send
+//  and receive of a socket, with the port or socket, the direction, the
+//  length, and the first of the bytes as text. The network log also lists
+//  each register write, command, state and DHCP message; the serial log's
+//  settings and lines are in its graph alone. The pane's options have the columns and
+//  the graph's visible lanes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -32,11 +34,10 @@ public:
         kDirection,
         kLength,
         kText,
-        kHex,
         kColumnCount,
     };
 
-    static constexpr size_t  kMaxHexBytes = 64;
+    static constexpr size_t  kPreviewBytes = 64;
 
     CommLogPane (DxuiListView * list, RequestFn request, bool isNetwork);
 
@@ -49,10 +50,21 @@ public:
     std::string   GetOptionsText () const;
     void          SetOptionsText (const std::string & text);
 
-    //  A row's bytes as hex, at most kMaxHexBytes with a count of the rest,
-    //  and as text, a dot for each byte that is not printable ASCII.
-    static std::wstring  FormatHex  (std::span<const Byte> bytes);
-    static std::wstring  FormatText (std::span<const Byte> bytes);
+    //  The rows a listed row has the bytes of: a serial run's, or the row
+    //  itself; and the listed row a row's bytes are in.
+    void                       GetDataRows        (size_t row, std::vector<size_t> & outRows) const;
+    size_t                     GetListedRow       (size_t row) const { return m_isNetwork ? row : m_runs.GetFirst (row); }
+
+    //  The rows before the first run that newer bytes can extend.
+    size_t                     GetSettledRowCount () const { return m_isNetwork ? GetRows().GetRows().size() : m_runs.GetSettledCount(); }
+
+    using EventLogPane::GetShownBefore;
+
+    //  A row's bytes as text, a dot for each byte that is not printable
+    //  ASCII, at most kPreviewBytes with an ellipsis for the rest. A serial
+    //  row's text ignores the high bit, which Apple firmware sets in text.
+    static std::wstring  FormatText       (std::span<const Byte> bytes);
+    static std::wstring  FormatSerialText (std::span<const Byte> bytes);
 
     static bool  IsDataRow (const IoEvent & event);
 
@@ -60,15 +72,20 @@ public:
     static const wchar_t *  GetEventName (const IoEvent & event);
 
 protected:
-    ColumnSpecs              GetColumnSpecs () const override;
-    bool                     Matches        (const Row & row, size_t index) const override;
-    IEventLogFilter::Kind    GetFilterKind  (size_t column) const override { return (column == kPort || column == kDirection) ? IEventLogFilter::Kind::Values : (column == kLength) ? IEventLogFilter::Kind::Compare : EventLogPane::GetFilterKind (column); }
-    void                     MakeCells      (const Row & row, Cells & out) const override;
-    size_t                   GetLabelColumn () const override { return kPort; }
-    size_t                   GetTextColumn  () const override { return kHex; }
-    std::optional<uint64_t>  GetFilterKey   (const Row & row, size_t column) const override;
+    ColumnSpecs              GetColumnSpecs  () const override;
+    void                     PrepareView     (const std::vector<Row> & rows, size_t from) override;
+    size_t                   GetSettledCount (const std::vector<Row> & rows, size_t count) const override;
+    bool                     Matches         (const Row & row, size_t index) const override;
+    IEventLogFilter::Kind    GetFilterKind   (size_t column) const override { return (column == kPort || column == kDirection) ? IEventLogFilter::Kind::Values : (column == kLength) ? IEventLogFilter::Kind::Compare : EventLogPane::GetFilterKind (column); }
+    void                     MakeCells       (const Row & row, Cells & out) const override;
+    size_t                   GetLabelColumn  () const override { return kPort; }
+    size_t                   GetTextColumn   () const override { return kText; }
+    std::optional<uint64_t>  GetFilterKey    (const Row & row, size_t column) const override;
 
 private:
+    std::vector<Byte>  GetRunBytes (const Row & row) const;
+
     bool               m_isNetwork = false;
     std::vector<bool>  m_lanes;
+    SerialLogRuns      m_runs;
 };

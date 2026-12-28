@@ -201,10 +201,10 @@ private:
 //
 //  BasicWatches
 //
-//  The BASIC variables the Watches pane lists while the machine is stopped
-//  in a running Applesoft program (FR-176): the ones the statement being run
-//  uses and every simple variable and array element. The ones the user adds
-//  are watches in the session. Applesoft reads only a name's first two
+//  The BASIC variables listed while the machine is stopped in a running
+//  Applesoft program (FR-176): in Autos the ones the statement being run
+//  uses, and in BASIC variables every simple variable and array element. The
+//  ones the user adds to Watches are watches in the session. Applesoft reads only a name's first two
 //  characters, so the rest are dimmed.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -225,15 +225,20 @@ public:
     static bool  IsStoppedInProgram (const std::optional<DebuggerViewSnapshot::BasicState> & basic);
 
     //  The value, as Applesoft reads it: 0 or "" for a variable not set yet;
-    //  none for text that is not a variable or an element out of range.
+    //  none for text that is not a variable or an element, and for an element
+    //  that does not exist. A subscript can be an expression, as in S(I + 1).
     static std::optional<std::string>  TryGetValue (const DebuggerViewSnapshot::BasicState & basic, const std::string & text);
 
     //  The simple variables a line's pieces from the first index to the one before the last
     //  use, each once, in the order they appear.
     static std::vector<std::string>  GetNames (const BasicLine & line, int first, int last);
 
-    //  The simple variables the statement being run uses, each once, in the
-    //  order they appear.
+    //  Those variables and the array elements, an element ahead of the
+    //  variables in its subscripts. A call of an FN function is not an element.
+    static std::vector<std::string>  GetReferences (const BasicLine & line, int first, int last);
+
+    //  The variables and array elements the statement being run uses, each
+    //  once, in the order they appear. An element with no value is left out.
     static std::vector<Item>  GetStatementItems (const DebuggerViewSnapshot::BasicState & basic);
 
     //  Every simple variable, then every array element.
@@ -248,7 +253,9 @@ public:
     static DxuiListView::Cell  MakeNameCell (const std::string & name, const std::set<std::string> & otherLabels = {});
 
 private:
-    static std::string  Quote (BasicType type, const std::string & value);
+    static std::string                 Quote         (BasicType type, const std::string & value);
+    static std::string                 GetSubscripts (const BasicLine & line, int first, int last);
+    static std::optional<std::string>  TryFindValue  (const DebuggerViewSnapshot::BasicState & basic, const BasicReference & reference);
 };
 
 
@@ -283,6 +290,30 @@ private:
     uint64_t                            m_cycles = UINT64_MAX;
     std::vector<std::string>            m_names;            // the statement being run's, at this stop
     std::vector<std::string>            m_previous;         // the statement the stop before was at
+    std::map<std::string, std::string>  m_values;           // at this stop
+    std::map<std::string, std::string>  m_lastValues;       // at the stop before
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BasicVariableChanges
+//
+//  Every BASIC variable and array element at each stop, with a value that
+//  differs from the stop before's marked changed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class BasicVariableChanges
+{
+public:
+    std::vector<BasicAutoWatches::Row>  Update (const DebuggerViewSnapshot::BasicState & basic, uint64_t cycles);
+
+private:
+    uint64_t                            m_cycles = UINT64_MAX;
     std::map<std::string, std::string>  m_values;           // at this stop
     std::map<std::string, std::string>  m_lastValues;       // at the stop before
 };

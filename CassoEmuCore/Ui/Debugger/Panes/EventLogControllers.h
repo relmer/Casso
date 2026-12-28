@@ -27,6 +27,9 @@ class IoLogPane;
 class EventLogController : public IDebuggerPane
 {
 public:
+    //  The least height a log's list opens at: its headings and several rows.
+    static constexpr int  kMinListDip = 150;
+
     EventLogController (const DebuggerPaneParts & parts, std::wstring id, std::wstring title, DebugLogKind kind);
     ~EventLogController() override;
 

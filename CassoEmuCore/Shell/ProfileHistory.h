@@ -27,8 +27,9 @@ class ReverseController;
 //  the period. The blocks replay on several scratch machines at once, and
 //  their counts are added up in order. A block that ends at a keyframe is
 //  cached by the positions and checksums of its keyframes, so a later build
-//  over it, of the same period or a longer one, replays only the blocks it
-//  has not counted. Within a block, a routine's calls and returns are seen
+//  over it, of the same period, a longer one or a part of it, replays only
+//  the blocks it has not counted, and no further than the keyframes on
+//  either side of the period. Within a block, a routine's calls and returns are seen
 //  in order; a call open at a block's start is counted at top level until
 //  it returns. A newer build replaces one under way.
 //
@@ -41,10 +42,12 @@ class ProfileHistory
 public:
     using IsStoppedFn = std::function<bool()>;
 
-    //  Instructions to a block, about two minutes of the machine.
-    static constexpr uint64_t  kBlockPositions = 50'000'000;
+    //  Instructions to a block, a few seconds of the machine, so a zoom into
+    //  a period already counted replays at most that much at each end.
+    static constexpr uint64_t  kBlockPositions = 2'000'000;
     static constexpr size_t    kMaxWorkers     = 8;
-    static constexpr size_t    kMaxCached      = 512;   // blocks' counts cached for later builds
+    static constexpr size_t    kMaxCachedBytes = 128 * 1024 * 1024;                // of blocks' counts cached for later builds; past it the oldest blocks go
+    static constexpr auto      kMergeTime      = std::chrono::milliseconds (4);   // the most a Pump spends adding blocks up
 
     ProfileHistory (MachineHost & machine, DebugEventHistory & history);
     ~ProfileHistory();
@@ -74,7 +77,9 @@ public:
     //  when there is no history to replay.
     HRESULT  Build (uint64_t fromCycle, std::string & error, std::optional<uint64_t> toCycle = {});
 
-    //  The finished profile, once the last block is in.
+    //  The finished profile, once the last block is in and added up. A call
+    //  adds up blocks for kMergeTime at most, so a long period doesn't pause
+    //  the machine.
     bool  Pump (ProfileCountsPtr & outCounts);
 
     //  The share replayed so far, 0 to 1, while a build is under way.
@@ -85,8 +90,9 @@ public:
     void  GetBounds (uint64_t fromCycle, std::vector<DebugEventBounds> & outBounds) const;
 
     //  Those stretches cut into blocks, oldest first, the ones that start
-    //  at or past toCycle left out. A block that runs past toCycle is not
-    //  cached, since its counts stop there.
+    //  at or past toCycle left out, and the last cut at the first keyframe at
+    //  or past it. A block that runs past toCycle is not cached, since its
+    //  counts stop there.
     struct Block
     {
         DebugEventBounds  bounds;
@@ -101,13 +107,17 @@ public:
     size_t  GetReusedCount () const { return m_reused; }
 
     //  The grid's step in place of kBlockPositions; for a test.
-    void    SetBlockPositions (uint64_t positions) { m_blockPositions = std::max<uint64_t> (positions, 1); m_cached.clear(); }
+    void    SetBlockPositions (uint64_t positions) { m_blockPositions = std::max<uint64_t> (positions, 1); ClearCache(); }
+
+    //  The cache's limit in place of kMaxCachedBytes, and its size; for a test.
+    void    SetMaxCachedBytes (size_t bytes) { m_maxCachedBytes = bytes; TrimCache(); }
+    size_t  GetCachedBytes    () const       { return m_cachedBytes; }
 
 private:
     struct Worker
     {
         ProfileEventProbe                                         * probe      = nullptr;
-        std::unique_ptr<ScratchEventReplayer<ProfileCountsPtr>>     runner;
+        std::unique_ptr<ScratchEventReplayer<ProfileBlockPtr>>      runner;
         uint64_t                                                    generation = 0;
         std::set<size_t>                                            blocks;          // the job's blocks not yet in
     };
@@ -115,6 +125,11 @@ private:
     using BlockKey = std::tuple<uint64_t, uint64_t, uint64_t, uint64_t>;
 
     bool                                             IsStopped     () const;
+    bool                                             MergeBlocks   ();
+    void                                             AddToCache    (const Block & block, const ProfileBlockPtr & counts);
+    void                                             TrimCache     ();
+    void                                             DropCached    (std::map<BlockKey, ProfileBlockPtr>::iterator at);
+    void                                             ClearCache    () { m_cached.clear(); m_cachedBytes = 0; }
     void                                             CancelAll     ();
     HRESULT                                          SubmitBlocks  (const std::vector<size_t> & pending, uint64_t fromCycle, uint64_t toCycle);
     static BlockKey                                  GetKey        (const Block & block);
@@ -124,10 +139,15 @@ private:
     DebugEventHistory                     & m_history;
     ReverseController                     * m_controller     = nullptr;
     std::vector<Worker>                     m_workers;
-    std::map<BlockKey, ProfileCountsPtr>    m_cached;
+    std::map<BlockKey, ProfileBlockPtr>     m_cached;             // oldest first
+    size_t                                  m_cachedBytes    = 0;
+    size_t                                  m_maxCachedBytes = kMaxCachedBytes;
     std::vector<Block>                      m_blocks;
-    std::vector<ProfileCountsPtr>           m_blockCounts;
+    std::vector<ProfileBlockPtr>            m_blockCounts;
     std::map<uint64_t, size_t>              m_blockAt;   // a block's index by its start
+    std::vector<bool>                       m_isIn;               // the blocks whose replay is done or failed
+    std::shared_ptr<ProfileCounts>          m_sum;                // the first m_merged blocks added up
+    size_t                                  m_merged         = 0;
     size_t                                  m_remaining      = 0;
     size_t                                  m_reused         = 0;
     bool                                    m_isBuilding     = false;

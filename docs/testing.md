@@ -277,9 +277,9 @@ the folder from the test assembly in the checkout's output folder, the same
 `%LOCALAPPDATA%\Casso\HarteTests`, since no build reads them at run time and
 every checkout shares them.
 
-A new worktree has no preferences yet, so Casso Explorer and the debugger open
-their walkthroughs again. To turn those off for every build, set a registry
-value:
+A new worktree has no preferences yet, so the walkthroughs in Casso Explorer,
+the debugger, and the disk inspector open again. To turn those off for every
+build, set a registry value:
 
 ```powershell
 reg add HKCU\Software\Casso /v NoWalkthroughs /t REG_DWORD /d 1 /f

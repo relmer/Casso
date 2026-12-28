@@ -36,7 +36,8 @@ enum class RoutineKind : Byte
 //  a BRK or an interrupt starts a routine at the address the next instruction
 //  runs from, and the routine ends when the stack pointer rises back to its
 //  value before the call, so RTS, RTI and a return address pulled off the
-//  stack all end it. Each instruction's cycles are the self cycles of the
+//  stack all end it. A disk that boots ends every one, since the code that
+//  started the boot never gets control back. Each instruction's cycles are the self cycles of the
 //  call tree node running it; a node is a routine under its caller, so a
 //  routine called from two places has two nodes.
 //
@@ -79,6 +80,19 @@ public:
         uint64_t            count  = 1;     // the frames the bar covers
     };
 
+    //  A finished profile in flat arrays, without what it takes to record
+    //  more, for storing it.
+    struct Packed
+    {
+        std::vector<Routine>                        routines;
+        std::vector<Node>                           nodes;
+        std::vector<Frame>                          frames;
+        std::vector<std::pair<uint32_t, uint64_t>>  topCycles;
+        uint64_t                                    bucket = 1;
+
+        size_t  GetSize () const;
+    };
+
     //  A frame is an NTSC frame: 65 cycles a scanline, 262 scanlines.
     static constexpr size_t    kMaxNodes       = 8192;
     static constexpr size_t    kMaxDepth       = 256;
@@ -113,7 +127,9 @@ public:
 
     //  A profile of what ran after this one's added to it: its routines, its
     //  call tree, joined by each node's chain of callers, and its frames.
-    void  Merge       (const RoutineProfile & later);
+    void    Merge     (const RoutineProfile & later) { Merge (later.Pack()); }
+    void    Merge     (const Packed & later);
+    Packed  Pack      () const;
 
     const std::vector<Routine>  & GetRoutines () const { return m_routines; }
     const std::vector<Node>     & GetNodes    () const { return m_nodes; }
@@ -164,6 +180,8 @@ private:
     std::optional<Pending>                  m_pending;
     std::deque<Frame>                       m_frames;
     Byte                                    m_lastSp      = 0xFF;
+    Word                                    m_lastPc      = 0;
+    Byte                                    m_lastOpcode  = 0;
     int64_t                                 m_depth       = 0;      // the stack's fall since the start, unwrapped, so a deep frame is not taken for a return
     std::unordered_map<uint32_t, uint64_t>  m_topCycles;
     bool                                    m_isAllFrames = false;

@@ -23,6 +23,7 @@
 #include "Ui/Debugger/Panes/DevicePanelController.h"
 #include "Ui/Debugger/Panes/CallStackController.h"
 #include "Ui/Debugger/Panes/AutosPane.h"
+#include "Ui/Debugger/Panes/BasicVariablesPane.h"
 #include "Ui/Debugger/Panes/LocalsPane.h"
 #include "Ui/Debugger/Panes/MemoryWindows.h"
 #include "Ui/Debugger/Panes/SoftRegistersPane.h"
@@ -103,10 +104,11 @@ void DebuggerWindow::CreatePanes()
     m_panes.push_back (std::move (regs));
     m_panes.push_back (std::move (watches));
     m_panes.push_back (std::move (stack));
-    m_panes.push_back (std::make_unique<AutosPane>         (parts, *m_memoryGroup));
-    m_panes.push_back (std::make_unique<LocalsPane>        (parts, *m_memoryGroup));
-    m_panes.push_back (std::make_unique<SoftRegistersPane> (parts));
-    m_panes.push_back (std::make_unique<SoftStackPane>     (parts, *m_memoryGroup));
+    m_panes.push_back (std::make_unique<AutosPane>          (parts, *m_memoryGroup));
+    m_panes.push_back (std::make_unique<LocalsPane>         (parts, *m_memoryGroup));
+    m_panes.push_back (std::make_unique<BasicVariablesPane> (parts, *m_memoryGroup));
+    m_panes.push_back (std::make_unique<SoftRegistersPane>  (parts));
+    m_panes.push_back (std::make_unique<SoftStackPane>      (parts, *m_memoryGroup));
     m_panes.push_back (std::move (bps));
     m_panes.push_back (std::make_unique<CallStackController> (parts, *m_memoryGroup));
     m_panes.push_back (std::move (trace));

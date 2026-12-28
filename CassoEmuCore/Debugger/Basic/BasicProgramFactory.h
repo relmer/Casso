@@ -27,6 +27,9 @@ public:
 
     static std::unique_ptr<IBasicProgram>  Create (const IDebugExpressionContext & context, std::string & reason);
 
+    //  A command's short error for a reason from Create.
+    static const char *  GetMissingLabel (const std::string & reason);
+
     //  A variable or array element as either dialect writes it, for a name
     //  given before the interpreter is known.
     static bool  TryParseReference (const std::string & text, BasicReference & reference);

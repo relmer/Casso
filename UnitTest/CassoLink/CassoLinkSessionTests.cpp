@@ -80,10 +80,18 @@ public:
 
         ~Sink()
         {
+            JoinBoots();
+        }
+
+        //  Called with the session stopped, as its thread adds to the boots.
+        void  JoinBoots()
+        {
             for (std::thread & boot : boots)
             {
                 boot.join();
             }
+
+            boots.clear();
         }
 
         bool  OnImageWritten (const std::string & path, const std::string &) override
@@ -193,8 +201,12 @@ public:
             session         = std::make_unique<CassoLinkSession> (factory, folder, fileIo, sink);
         }
 
+        //  A boot's thread calls the session, and can be in that call after the
+        //  Full Send has its result, so it ends before the session is freed.
         ~Rig()
         {
+            session->Stop();
+            sink.JoinBoots();
             session.reset();
         }
 

@@ -3,6 +3,7 @@
 #include "EmuTests/TestMachine.h"
 #include "Debugger/AccessHeatMap.h"
 #include "Debugger/IRunObserver.h"
+#include "Debugger/HeatMapOptions.h"
 #include "Debugger/MachineDebugTarget.h"
 #include "Debugger/SynchronousRunDriver.h"
 
@@ -262,6 +263,51 @@ namespace DebuggerTests
             Assert::IsTrue    (map->GetTotal (HeatSpace::Main, HeatKind::Execute, 0x0300) > 0, L"the code ran from main RAM");
             Assert::AreEqual  ((uint64_t) 0, map->GetTotal (HeatSpace::Main, HeatKind::Read, 0xC005), L"I/O is the CPU's alone");
             Assert::AreEqual  ((uint64_t) 0, map->GetTotal (HeatSpace::Rom,  HeatKind::Write, 0xC005));
+        }
+
+
+
+        TEST_METHOD (AMachineWithAuxRamOrALanguageCardHasBankedMemory)
+        {
+            TestMachine  plain ("Apple2");
+            TestMachine  iie   ("Apple2e");
+            TestMachine  iic   ("Apple2c");
+
+
+
+            Assert::IsFalse (MachineDebugTarget (plain).GetMachineInfo().hasBankedMemory, L"a ][ with no card");
+            Assert::IsTrue  (MachineDebugTarget (iie).GetMachineInfo().hasBankedMemory,   L"a //e");
+            Assert::IsTrue  (MachineDebugTarget (iic).GetMachineInfo().hasBankedMemory,   L"a //c");
+        }
+
+
+
+        //  ROM chosen on a //e isn't chosen on a ][, where the Bank
+        //  drop-down is off and couldn't change it.
+        TEST_METHOD (AMachineWithNoBankedMemoryHasOnlyTheCpusView)
+        {
+            using Bank = HeatMapOptions::Bank;
+
+            TestMachine            plain  ("Apple2");
+            TestMachine            iie    ("Apple2e");
+            MachineDebugTarget     alone  (plain);
+            MachineDebugTarget     banked (iie);
+            const AccessHeatMap  * map    = nullptr;
+
+
+
+            alone.SetHeatMapOn (true);
+            map = alone.FoldHeatMap();
+            Assert::IsNotNull (map);
+            Assert::IsTrue    (HeatMapOptions::IsAvailable (Bank::Cpu,  map->GetBankMap()));
+            Assert::IsFalse   (HeatMapOptions::IsAvailable (Bank::Main, map->GetBankMap()));
+            Assert::IsFalse   (HeatMapOptions::IsAvailable (Bank::Rom,  map->GetBankMap()));
+
+            banked.SetHeatMapOn (true);
+            map = banked.FoldHeatMap();
+            Assert::IsNotNull (map);
+            Assert::IsTrue    (HeatMapOptions::IsAvailable (Bank::Main, map->GetBankMap()));
+            Assert::IsTrue    (HeatMapOptions::IsAvailable (Bank::Rom,  map->GetBankMap()));
         }
 
 

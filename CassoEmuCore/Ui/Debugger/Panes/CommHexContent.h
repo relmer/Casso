@@ -1,0 +1,72 @@
+#pragma once
+
+#include "Pch.h"
+
+#include "Ui/Debugger/Panes/CommHexSource.h"
+
+class CommLogPane;
+class DebuggerPaneLook;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommHexContent
+//
+//  What the hex view under the serial or network log's list displays: the
+//  bytes of the list's selected rows, joined in the list's order, or
+//  everything the row's port or socket sent and received, with the selected
+//  rows' bytes highlighted. Bytes sent and received are in the colors of
+//  their lines in the serial graph, and a byte the port lost is dimmed.
+//
+//  UI thread only.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class CommHexContent
+{
+public:
+    using ByteFn = std::function<void (size_t row)>;
+
+    CommHexContent (DxuiHexView & view, CommLogPane & model, const DebuggerPaneLook & look);
+
+    void                   Configure       (HWND owner);
+
+    //  A click on a byte, or the caret moved to it, with the index of the
+    //  log's row it is from.
+    void                   SetOnByteChosen (ByteFn onByte) { m_onByte = std::move (onByte); }
+
+    void                   SetWhole        (bool isWhole);
+    bool                   IsWhole         () const { return m_isWhole; }
+
+    //  Displays the bytes of `chosen`, indexes of the log's rows. They are the
+    //  user's selection, or the newest row's when isSelection is off.
+    //  `isByteChoice` is for a selection made from the hex view, which stays
+    //  where it is scrolled to.
+    void                   Update          (const std::vector<size_t> & chosen, bool isSelection, bool isByteChoice);
+
+    const CommHexSource  & GetSource       () const { return m_source; }
+
+private:
+    void      BuildChosen  (const std::vector<size_t> & chosen, bool isNew);
+    void      BuildWhole   (Byte channel, bool isNew);
+    uint32_t  GetMarkColor (uint8_t mark) const;
+    uint32_t  GetByteFill  (uint64_t offset) const;
+
+    DxuiHexView             & m_view;
+    CommLogPane             & m_model;
+    const DebuggerPaneLook  & m_look;
+    CommHexSource             m_source;
+    ByteFn                    m_onByte;
+    bool                      m_isWhole    = false;
+    bool                      m_isDue      = true;   // the source is built again at the next update
+    bool                      m_isMoving   = false;  // an update moves the view's caret, not the user
+    std::vector<size_t>       m_chosen;
+    std::vector<size_t>       m_lit;                 // the selected rows, in order, to highlight
+    Byte                      m_channel    = 0;
+    size_t                    m_buildCount = 0;      // the model's, when the source was built
+    size_t                    m_rowCount   = 0;      // its rows then
+    size_t                    m_settled    = 0;      // and those before the first run that newer bytes could extend
+};

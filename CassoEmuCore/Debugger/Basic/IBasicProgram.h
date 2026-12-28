@@ -31,6 +31,10 @@ public:
     //  The interpreter's name, for the BASIC view.
     virtual const char         * GetDialectName    () const = 0;
 
+    //  Whether every character of a name counts, as in Business BASIC, and
+    //  not the first two alone, as in Applesoft.
+    virtual bool                 HasLongNames      () const = 0;
+
     //  False when the program in memory cannot be followed to its end: no
     //  program, or one being edited.
     virtual bool                 TryGetListing     (std::vector<BasicLine> & lines) const = 0;
@@ -52,8 +56,9 @@ public:
     //  for text that is not one.
     virtual bool                 ParseReference    (const std::string & text, BasicReference & reference) const = 0;
 
-    //  The value's bytes, none for a variable that does not exist yet, so two
-    //  reads compare equal exactly when the value is the same.
+    //  Whether the variable or element exists. Its bytes, none for one that
+    //  does not exist yet, so two reads compare equal exactly when the value is the same.
+    virtual bool                 HasValue          (const BasicReference & reference) const = 0;
     virtual std::vector<Byte>    GetValueBytes     (const BasicReference & reference) const = 0;
     virtual std::string          GetValueText      (const BasicReference & reference) const = 0;
 

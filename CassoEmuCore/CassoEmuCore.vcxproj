@@ -127,6 +127,20 @@
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="Ui\Settings\PortsPage.cpp" />
+    <ClCompile Include="Ui\Settings\SerialAttachmentView.cpp" />
+    <ClCompile Include="Seams\Win32HostSerialPorts.cpp" />
+    <ClCompile Include="Seams\Win32HostSerialPort.cpp" />
+    <ClCompile Include="Seams\Win32HostSerialPortOpening.cpp" />
+    <ClCompile Include="Devices\Serial\AciaComPortEndpoint.cpp" />
+    <ClCompile Include="Devices\Serial\AciaModemEndpoint.cpp" />
+    <ClCompile Include="Devices\Serial\HayesModem.cpp" />
+    <ClCompile Include="Devices\Serial\AciaTcpEndpoint.cpp" />
+    <ClCompile Include="Devices\Serial\TcpSerialLink.cpp" />
+    <ClCompile Include="Devices\Serial\TelnetCodec.cpp" />
+    <ClCompile Include="Seams\Win32HostNameLookup.cpp" />
+    <ClCompile Include="Devices\Serial\SerialLinkReports.cpp" />
+    <ClCompile Include="Devices\Serial\SerialLineFormat.cpp" />
     <ClCompile Include="CassoExplorer\Model\DiskImageCatalog.cpp" />
     <ClCompile Include="CassoExplorer\Model\DiskMessageText.cpp" />
     <ClCompile Include="CassoExplorer\Model\HostFolderReader.cpp" />
@@ -413,7 +427,7 @@
     <ClCompile Include="Ui\Debugger\Panes\SoundBoardInk.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\SoundVoiceCard.cpp" />
     <ClCompile Include="Ui\Debugger\DebuggerLayout.cpp" /><ClCompile Include="Ui\Debugger\DebuggerCommands.cpp" /><ClCompile Include="Ui\Debugger\MemoryBarCommands.cpp" /><ClCompile Include="Ui\Debugger\HeatMapBarCommands.cpp" /><ClCompile Include="Ui\Debugger\MemoryAddressEntry.cpp" /><ClCompile Include="Ui\Debugger\FlagsDialog.cpp" /><ClCompile Include="Ui\Debugger\BreakpointDialog.cpp" />
-    <ClCompile Include="Ui\Debugger\DisassemblyOptions.cpp" /><ClCompile Include="Ui\Debugger\ToolbarCheckEntry.cpp" /><ClCompile Include="Ui\Debugger\ToolbarLabelEntry.cpp" /><ClCompile Include="Ui\Debugger\KeyHintLine.cpp" /><ClCompile Include="Ui\Debugger\HistoryBand.cpp" /><ClCompile Include="Ui\Debugger\DebuggerStatusText.cpp" /><ClCompile Include="Ui\Debugger\ColorLegend.cpp" /><ClCompile Include="Ui\Debugger\ColorKeyButton.cpp" /><ClCompile Include="Ui\Debugger\GutterGlyph.cpp" /><ClCompile Include="Ui\Debugger\ColorKeyPopup.cpp" /><ClCompile Include="Ui\Debugger\PaneColorKeys.cpp" /><ClCompile Include="Ui\Debugger\DebuggerWindowStatusBar.cpp" /><ClCompile Include="Ui\Debugger\ReverseBudget.cpp" /><ClCompile Include="Ui\Debugger\HistoryOptionsPage.cpp" /><ClCompile Include="Ui\Debugger\DisassemblyOptionsPage.cpp" /><ClCompile Include="Ui\Debugger\DebuggerOptionsSheet.cpp" /><ClCompile Include="Ui\Debugger\Panes\AutosPane.cpp" /><ClCompile Include="Ui\Debugger\Panes\LocalsPane.cpp" /><ClCompile Include="Ui\Debugger\CDebuggingOptionsPage.cpp" /><ClCompile Include="Ui\Debugger\WholeWordButton.cpp" />
+    <ClCompile Include="Ui\Debugger\DisassemblyOptions.cpp" /><ClCompile Include="Ui\Debugger\ToolbarCheckEntry.cpp" /><ClCompile Include="Ui\Debugger\ToolbarLabelEntry.cpp" /><ClCompile Include="Ui\Debugger\KeyHintLine.cpp" /><ClCompile Include="Ui\Debugger\HistoryBand.cpp" /><ClCompile Include="Ui\Debugger\DebuggerStatusText.cpp" /><ClCompile Include="Ui\Debugger\ColorLegend.cpp" /><ClCompile Include="Ui\Debugger\ColorKeyButton.cpp" /><ClCompile Include="Ui\Debugger\GutterGlyph.cpp" /><ClCompile Include="Ui\Debugger\ColorKeyPopup.cpp" /><ClCompile Include="Ui\Debugger\PaneColorKeys.cpp" /><ClCompile Include="Ui\Debugger\DebuggerWindowStatusBar.cpp" /><ClCompile Include="Ui\Debugger\ReverseBudget.cpp" /><ClCompile Include="Ui\Debugger\HistoryOptionsPage.cpp" /><ClCompile Include="Ui\Debugger\DisassemblyOptionsPage.cpp" /><ClCompile Include="Ui\Debugger\DebuggerOptionsSheet.cpp" /><ClCompile Include="Ui\Debugger\Panes\AutosPane.cpp" /><ClCompile Include="Ui\Debugger\Panes\BasicVariablesPane.cpp" /><ClCompile Include="Ui\Debugger\Panes\LocalsPane.cpp" /><ClCompile Include="Ui\Debugger\CDebuggingOptionsPage.cpp" /><ClCompile Include="Ui\Debugger\WholeWordButton.cpp" />
     <ClCompile Include="Ui\Debugger\DebuggerWindow.cpp" />
     <ClCompile Include="Ui\Debugger\PaneContentMouse.cpp" />
     <ClCompile Include="Ui\Debugger\CommandBarController.cpp" />
@@ -475,6 +489,7 @@
     <ClCompile Include="Debugger\DiskValueSymbols.cpp" />
     <ClCompile Include="Debugger\Basic\ApplesoftProgram.cpp" />
     <ClCompile Include="Debugger\Basic\BasicProgramFactory.cpp" />
+    <ClCompile Include="Debugger\Basic\BasicReferenceText.cpp" />
     <ClCompile Include="Debugger\Basic\BusinessBasicProgram.cpp" />
     <ClCompile Include="Debugger\Basic\BasicStopMonitor.cpp" />
     <ClCompile Include="Debugger\Basic\OverlayCpu.cpp" />
@@ -504,6 +519,7 @@
     <ClCompile Include="Debugger\Handlers\WatchHandlers.cpp" />
     <ClCompile Include="Debugger\Handlers\ConfigHandlers.cpp" />
     <ClCompile Include="Debugger\Handlers\CallStackHandlers.cpp" />
+    <ClCompile Include="Debugger\ProfileNames.cpp" />
     <ClCompile Include="Debugger\ProfileTable.cpp" />
     <ClCompile Include="Debugger\RoutineProfile.cpp" />
     <ClCompile Include="Debugger\CycleStopwatch.cpp" />
@@ -568,9 +584,15 @@
     <ClCompile Include="Ui\Debugger\Panes\DeviceLogPane.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\InputLogPane.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\IoLogPane.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\CommDataSplit.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\CommGraph.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\CommGraphNavigator.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\CommGraphZoom.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\CommHexContent.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\CommHexSource.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\CommLogController.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\CommLogPane.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\SerialLogRuns.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\CommSignalGraph.cpp" />
     <ClCompile Include="Ui\Debugger\TrackSectorPredicate.cpp" />
     <ClCompile Include="Ui\Debugger\ToolbarBoxEntry.cpp" />
@@ -1836,6 +1858,9 @@
     <ClCompile Include="Ui\Settings\HardwarePage.cpp" />
     <ClCompile Include="Ui\Settings\DiskPortPage.cpp" />
     <ClCompile Include="Ui\Settings\SlotsPage.cpp" />
+    <ClCompile Include="Ui\Settings\ParallelCardPane.cpp" />
+    <ClCompile Include="Ui\Settings\SettingsRowPanel.cpp" />
+    <ClCompile Include="Ui\Settings\SettingsTextRow.cpp" />
     <ClCompile Include="Ui\Settings\DiskPage.cpp" />
     <ClCompile Include="Ui\Settings\SettingsApplyAdapter.cpp" />
     <ClCompile Include="Ui\Settings\ControllerReadoutViews.cpp" />
@@ -1847,6 +1872,7 @@
     <ClCompile Include="Ui\Settings\SettingsDisplayCrtBridge.cpp" />
     <ClCompile Include="Ui\Settings\SettingsCompositor.cpp" />
     <ClCompile Include="Ui\Settings\SettingsMachineCatalog.cpp" />
+    <ClCompile Include="Ui\Settings\SettingsMachineStages.cpp" />
     <ClCompile Include="Ui\Settings\SettingsSheet.cpp" />
     <ClCompile Include="Ui\Settings\SettingsTabSparkle.cpp" />
     <ClCompile Include="Ui\Settings\SettingsPreviewScene.cpp" />
@@ -2274,6 +2300,22 @@
     <ClInclude Include="Devices\Disk\DiskListCommand.h" />
     <ClInclude Include="Devices\Disk\DiskSectorCommands.h" />
     <ClInclude Include="Devices\Disk\IDiskCommandContext.h" />
+    <ClInclude Include="Ui\Settings\PortsPage.h" />
+    <ClInclude Include="Ui\Settings\SerialAttachmentChoice.h" />
+    <ClInclude Include="Ui\Settings\SerialAttachmentView.h" />
+    <ClInclude Include="Seams\Win32HostSerialPorts.h" />
+    <ClInclude Include="Seams\Win32HostSerialPort.h" />
+    <ClInclude Include="Seams\Win32HostSerialPortOpening.h" />
+    <ClInclude Include="Seams\IHostSerialPort.h" />
+    <ClInclude Include="Devices\Serial\AciaComPortEndpoint.h" />
+    <ClInclude Include="Devices\Serial\AciaModemEndpoint.h" />
+    <ClInclude Include="Devices\Serial\HayesModem.h" />
+    <ClInclude Include="Devices\Serial\AciaTcpEndpoint.h" />
+    <ClInclude Include="Devices\Serial\TcpSerialLink.h" />
+    <ClInclude Include="Devices\Serial\TelnetCodec.h" />
+    <ClInclude Include="Seams\Win32HostNameLookup.h" />
+    <ClInclude Include="Devices\Serial\SerialLinkReports.h" />
+    <ClInclude Include="Devices\Serial\SerialLineFormat.h" />
     <ClInclude Include="Ui\Dialogs\TapePositionDialog.h" />
     <ClInclude Include="Core\ThreadOwnership.h" />
     <ClInclude Include="Core\LongPath.h" />
@@ -2562,7 +2604,7 @@
     <ClInclude Include="Ui\Debugger\Panes\SoundBoardInk.h" />
     <ClInclude Include="Ui\Debugger\Panes\SoundVoiceCard.h" />
     <ClInclude Include="Ui\Debugger\DebuggerLayout.h" /><ClInclude Include="Ui\Debugger\DebuggerCommands.h" /><ClInclude Include="Ui\Debugger\MemoryBarCommands.h" /><ClInclude Include="Ui\Debugger\HeatMapBarCommands.h" /><ClInclude Include="Ui\Debugger\MemoryAddressEntry.h" /><ClInclude Include="Ui\Debugger\FlagsDialog.h" /><ClInclude Include="Ui\Debugger\BreakpointDialog.h" /><ClInclude Include="Ui\Debugger\ProjectSettingsDialog.h" /><ClInclude Include="Ui\Debugger\Panes\ToolPanes.h" /><ClInclude Include="Ui\Debugger\Panes\ProfilerPane.h" /><ClInclude Include="Ui\Debugger\Panes\ProfileRows.h" /><ClInclude Include="Ui\Debugger\Panes\ProfileTimelineNavigator.h" /><ClInclude Include="Ui\Debugger\Panes\AddSymbolDialog.h" /><ClInclude Include="Ui\Debugger\Panes\ProfileZoom.h" /><ClInclude Include="Shell\TraceHistory.h" /><ClInclude Include="Shell\ProfileHistory.h" /><ClInclude Include="Ui\Debugger\Panes\ProfileProgress.h" /><ClInclude Include="Debugger\Events\ProfileEventProbe.h" /><ClInclude Include="Debugger\Events\TraceEventProbe.h" /><ClInclude Include="Debugger\ITraceHistory.h" />
-    <ClInclude Include="Ui\Debugger\DisassemblyOptions.h" /><ClInclude Include="Ui\Debugger\ToolbarCheckEntry.h" /><ClInclude Include="Ui\Debugger\ToolbarLabelEntry.h" /><ClInclude Include="Ui\Debugger\KeyHintLine.h" /><ClInclude Include="Ui\Debugger\HistoryBand.h" /><ClInclude Include="Ui\Debugger\DebuggerStatusText.h" /><ClInclude Include="Ui\Debugger\ColorLegend.h" /><ClInclude Include="Ui\Debugger\ColorKeyButton.h" /><ClInclude Include="Ui\Debugger\GutterGlyph.h" /><ClInclude Include="Ui\Debugger\ColorKeyPopup.h" /><ClInclude Include="Ui\Debugger\ReverseBudget.h" /><ClInclude Include="Ui\Debugger\HistoryOptionsPage.h" /><ClInclude Include="Ui\Debugger\DisassemblyOptionsPage.h" /><ClInclude Include="Ui\Debugger\DebuggerOptionsSheet.h" /><ClInclude Include="Ui\Debugger\Panes\AutosPane.h" /><ClInclude Include="Ui\Debugger\Panes\LocalsPane.h" /><ClInclude Include="Ui\Debugger\CDebuggingOptionsPage.h" /><ClInclude Include="Ui\Debugger\WholeWordButton.h" />
+    <ClInclude Include="Ui\Debugger\DisassemblyOptions.h" /><ClInclude Include="Ui\Debugger\ToolbarCheckEntry.h" /><ClInclude Include="Ui\Debugger\ToolbarLabelEntry.h" /><ClInclude Include="Ui\Debugger\KeyHintLine.h" /><ClInclude Include="Ui\Debugger\HistoryBand.h" /><ClInclude Include="Ui\Debugger\DebuggerStatusText.h" /><ClInclude Include="Ui\Debugger\ColorLegend.h" /><ClInclude Include="Ui\Debugger\ColorKeyButton.h" /><ClInclude Include="Ui\Debugger\GutterGlyph.h" /><ClInclude Include="Ui\Debugger\ColorKeyPopup.h" /><ClInclude Include="Ui\Debugger\ReverseBudget.h" /><ClInclude Include="Ui\Debugger\HistoryOptionsPage.h" /><ClInclude Include="Ui\Debugger\DisassemblyOptionsPage.h" /><ClInclude Include="Ui\Debugger\DebuggerOptionsSheet.h" /><ClInclude Include="Ui\Debugger\Panes\AutosPane.h" /><ClInclude Include="Ui\Debugger\Panes\BasicVariablesPane.h" /><ClInclude Include="Ui\Debugger\Panes\LocalsPane.h" /><ClInclude Include="Ui\Debugger\CDebuggingOptionsPage.h" /><ClInclude Include="Ui\Debugger\WholeWordButton.h" />
     <ClInclude Include="Ui\Debugger\DebuggerWindow.h" />
     <ClInclude Include="Ui\Debugger\PaneContentMouse.h" />
     <ClInclude Include="Ui\Debugger\CommandBarController.h" />
@@ -2630,6 +2672,7 @@
     <ClInclude Include="Debugger\DiskValueSymbols.h" />
     <ClInclude Include="Debugger\Basic\ApplesoftProgram.h" />
     <ClInclude Include="Debugger\Basic\BasicProgramFactory.h" />
+    <ClInclude Include="Debugger\Basic\BasicReferenceText.h" />
     <ClInclude Include="Debugger\Basic\BusinessBasicProgram.h" />
     <ClInclude Include="Debugger\Basic\IBasicProgram.h" />
     <ClInclude Include="Debugger\Basic\BasicStopMonitor.h" />
@@ -2659,6 +2702,7 @@
     <ClInclude Include="Debugger\Handlers\WatchHandlers.h" />
     <ClInclude Include="Debugger\Handlers\ConfigHandlers.h" />
     <ClInclude Include="Debugger\Handlers\CallStackHandlers.h" />
+    <ClInclude Include="Debugger\ProfileNames.h" />
     <ClInclude Include="Debugger\ProfileTable.h" />
     <ClInclude Include="Debugger\RoutineProfile.h" />
     <ClInclude Include="Debugger\CycleStopwatch.h" />
@@ -2728,9 +2772,15 @@
     <ClInclude Include="Ui\Debugger\Panes\DeviceLogPane.h" />
     <ClInclude Include="Ui\Debugger\Panes\InputLogPane.h" />
     <ClInclude Include="Ui\Debugger\Panes\IoLogPane.h" />
+    <ClInclude Include="Ui\Debugger\Panes\CommDataSplit.h" />
     <ClInclude Include="Ui\Debugger\Panes\CommGraph.h" />
+    <ClInclude Include="Ui\Debugger\Panes\CommGraphNavigator.h" />
+    <ClInclude Include="Ui\Debugger\Panes\CommGraphZoom.h" />
+    <ClInclude Include="Ui\Debugger\Panes\CommHexContent.h" />
+    <ClInclude Include="Ui\Debugger\Panes\CommHexSource.h" />
     <ClInclude Include="Ui\Debugger\Panes\CommLogController.h" />
     <ClInclude Include="Ui\Debugger\Panes\CommLogPane.h" />
+    <ClInclude Include="Ui\Debugger\Panes\SerialLogRuns.h" />
     <ClInclude Include="Ui\Debugger\Panes\CommSignalGraph.h" />
     <ClInclude Include="Ui\Debugger\TrackSectorPredicate.h" />
     <ClInclude Include="Ui\Debugger\ToolbarBoxEntry.h" />
@@ -3842,6 +3892,10 @@
     <ClInclude Include="Ui\Settings\HardwarePage.h" />
     <ClInclude Include="Ui\Settings\DiskPortPage.h" />
     <ClInclude Include="Ui\Settings\SlotsPage.h" />
+    <ClInclude Include="Ui\Settings\ParallelCardPane.h" />
+    <ClInclude Include="Ui\Settings\SettingsRowPanel.h" />
+    <ClInclude Include="Ui\Settings\SettingsTextRow.h" />
+    <ClInclude Include="Ui\Settings\SettingsDetailGroup.h" />
     <ClInclude Include="Ui\Settings\DiskPage.h" />
     <ClInclude Include="Ui\Settings\SettingsApplyAdapter.h" />
     <ClInclude Include="Ui\Settings\ControllerReadoutViews.h" />
@@ -3852,6 +3906,8 @@
     <ClInclude Include="Ui\Settings\SettingsApplyController.h" />
     <ClInclude Include="Ui\Settings\SettingsDisplayCrtBridge.h" />
     <ClInclude Include="Ui\Settings\SettingsMachineCatalog.h" />
+    <ClInclude Include="Ui\Settings\SettingsMachineStages.h" />
+    <ClInclude Include="Ui\Settings\IMachineSettingsSource.h" />
     <ClInclude Include="Ui\Settings\SettingsCompositor.h" />
     <ClInclude Include="Ui\Settings\SettingsSheet.h" />
     <ClInclude Include="Ui\Settings\SettingsTabSparkle.h" />

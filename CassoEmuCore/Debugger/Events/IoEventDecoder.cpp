@@ -102,7 +102,7 @@ void IoEventDecoder::GetFilter (IoAccessFilter & outFilter) const
 //  An access that is not the speaker's. A video switch is judged by the
 //  mode after the access, so one that changes nothing doesn't make an entry,
 //  and a memory switch by the map. One access can change both: 80STORE and
-//  PAGE2 are in the mode and the map. The cycle and the beam are the machine's at the access.
+//  HIRES are in the mode and the map. The cycle and the beam are the machine's at the access.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -354,7 +354,8 @@ bool IoEventDecoder::DecodeAyWrite (
 //  IoEventDecoder::GetVideoModeBits
 //
 //  The display switches that are on, each where the machine has it, as
-//  IoEventLog's mode bits.
+//  IoEventLog's mode bits. With 80STORE on, PAGE2 selects main or auxiliary
+//  memory and page 1 is displayed, so PAGE2 is off here.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -364,6 +365,7 @@ uint16_t IoEventDecoder::GetVideoModeBits (MachineHost & machine)
     const Apple2eMmu             * mmu  = machine.GetMmu();
     const AppleSoftSwitchBank    * bank = refs.softSwitches;
     const Apple2eSoftSwitchBank  * iie  = refs.iieSoftSwitches;
+    bool                           is80 = mmu != nullptr && mmu->Get80Store();
     uint16_t                       bits = 0;
 
 
@@ -372,7 +374,7 @@ uint16_t IoEventDecoder::GetVideoModeBits (MachineHost & machine)
     {
         bits |= !bank->IsGraphicsMode() ? IoEventLog::kText  : 0;
         bits |= bank->IsMixedMode()     ? IoEventLog::kMixed : 0;
-        bits |= bank->IsPage2()         ? IoEventLog::kPage2 : 0;
+        bits |= (bank->IsPage2() && !is80) ? IoEventLog::kPage2 : 0;
         bits |= bank->IsHiresMode()     ? IoEventLog::kHires : 0;
     }
 
@@ -383,10 +385,7 @@ uint16_t IoEventDecoder::GetVideoModeBits (MachineHost & machine)
         bits |= iie->IsAltCharSet()  ? IoEventLog::kAltCharset : 0;
     }
 
-    if (mmu != nullptr)
-    {
-        bits |= mmu->Get80Store() ? IoEventLog::k80Store : 0;
-    }
+    bits |= is80 ? IoEventLog::k80Store : 0;
 
     return bits;
 }

@@ -204,6 +204,7 @@ public:
     void                   ForEachWindow       (const std::function<void (CassoExplorerWindow & window)> & fn) override;
     void                   CloseWindow         (CassoExplorerWindow & window) override;
     void                   ExitAll             () override;
+    void                   EndSession          () override;
     void                   SaveSession         () override;
     void                   RunLaunch           (const std::wstring & arguments) override;
     void                   CheckForUpdates     (HWND hwnd) override;

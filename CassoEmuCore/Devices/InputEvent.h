@@ -91,12 +91,14 @@ enum class InputEventType : uint8_t
     HostPaste       = 11,   // a pasted character
     HostMouseMove   = 12,   // payload.motion
     HostMouseButton = 13,   // payload.io.value: 1 down, 0 up
-    HostSerialByte  = 14,   // payload.io.address: the serial chip's index, payload.io.value: the byte
+    HostSerialByte  = 14,   // payload.io.address: the serial chip's index, payload.io.value: the byte, payload.io.flags: its receive errors
+    HostSerialLines = 15,   // payload.io.address: the chip's index, payload.io.value: IoEventLog's kLine bits for CTS, DSR and DCD
+    HostSerialLink  = 16,   // payload.io.address: the chip's index, payload.io.value: 1 a connection opened, 0 it closed
 
     // Guest-side, the Apple ///'s addresses
-    Apple3KbPortRead = 15,  // $C008 read: the KB port's modifier lines
-    Apple3SwitchRead = 16,  // $C060-$C063 read: a joystick switch in bit 7
-    Apple3AnalogRead = 17,  // $C066 read: the A/D timeout in bit 7
+    Apple3KbPortRead = 17,  // $C008 read: the KB port's modifier lines
+    Apple3SwitchRead = 18,  // $C060-$C063 read: a joystick switch in bit 7
+    Apple3AnalogRead = 19,  // $C066 read: the A/D timeout in bit 7
 };
 
 

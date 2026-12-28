@@ -159,6 +159,40 @@ public:
     }
 
 
+    TEST_METHOD (CardsWithNoLiveSettingsAreTheSameWithOtherSettings)
+    {
+        std::string  saved    = R"({"slots":[{"slot":1,"device":"parallel-printer","enabled":true},{"slot":2,"device":"super-serial-card","enabled":true}],"ports":[{"name":"serial1","device":""}]})";
+        std::string  current  = R"({"slots":[{"slot":1,"device":"parallel-printer","enabled":true,"ports":[{"device":""}]},{"slot":2,"device":"super-serial-card","enabled":true,"switches":{"sw1":"on"},"ports":[{"device":"com:COM3"}]}],"ports":[{"name":"serial1","device":"serial-file-out","path":"C:\\out.txt"}]})";
+        std::string  moved    = R"({"slots":[{"slot":1,"device":"parallel-printer","enabled":true},{"slot":4,"device":"super-serial-card","enabled":true}],"ports":[{"name":"serial1","device":""}]})";
+        std::string  drive    = R"({"slots":[{"slot":6,"device":"disk-ii","ports":[{"device":"disk-ii-drive"}]}]})";
+        std::string  noDrive  = R"({"slots":[{"slot":6,"device":"disk-ii","ports":[{"device":""}]}]})";
+        std::string  network  = R"({"slots":[{"slot":3,"device":"uthernet2","network":{"lanAccess":true}}]})";
+        std::string  isolated = R"({"slots":[{"slot":3,"device":"uthernet2"}]})";
+
+
+
+        Assert::AreEqual    (MachineCards::RemoveLiveSettings (saved), MachineCards::RemoveLiveSettings (current));
+        Assert::AreEqual    (MachineCards::RemoveLiveSettings (network), MachineCards::RemoveLiveSettings (isolated));
+        Assert::AreNotEqual (MachineCards::RemoveLiveSettings (saved), MachineCards::RemoveLiveSettings (moved));
+        Assert::AreNotEqual (MachineCards::RemoveLiveSettings (drive), MachineCards::RemoveLiveSettings (noDrive));
+    }
+
+
+    //  The Apple ///'s one serial port changes with no power cycle, as the
+    //  //c's two do. Its joystick ports don't.
+    TEST_METHOD (TheApple3SerialPortIsALiveSetting)
+    {
+        std::string  saved    = R"({"ports":[{"name":"serial","device":""},{"name":"joystick-a","device":""}]})";
+        std::string  current  = R"({"ports":[{"name":"serial","device":"serial-file-out","path":"C:\\out.txt"},{"name":"joystick-a","device":""}]})";
+        std::string  joystick = R"({"ports":[{"name":"serial","device":""},{"name":"joystick-a","device":"player-1"}]})";
+
+
+
+        Assert::AreEqual    (MachineCards::RemoveLiveSettings (saved), MachineCards::RemoveLiveSettings (current));
+        Assert::AreNotEqual (MachineCards::RemoveLiveSettings (saved), MachineCards::RemoveLiveSettings (joystick));
+    }
+
+
     TEST_METHOD (ACardAddedOrRemovedIsAChange)
     {
         AssertChanges (R"({"slots":[]})",
@@ -168,6 +202,23 @@ public:
         AssertChanges (R"({"slots":[{"slot":4,"device":"mockingboard","enabled":true}]})",
                        R"({"slots":[]})",
                        { { "Slot 4", "Mockingboard A (sound)", "Empty" } });
+    }
+
+
+    //  Settings assigns a MAC address to a card without one. The running
+    //  machine's cards don't have it.
+    TEST_METHOD (OnlyAnotherMacAddressIsNotAChange)
+    {
+        std::string  noMac  = R"({"slots":[{"slot":3,"device":"uthernet2","enabled":true}]})";
+        std::string  mac    = R"({"slots":[{"slot":3,"device":"uthernet2","enabled":true,"network":{"mac":"02:CA:55:12:34:56","lanAccess":false,"portForwards":[]}}]})";
+        std::string  newMac = R"({"slots":[{"slot":3,"device":"uthernet2","enabled":true,"network":{"mac":"02:CA:55:12:34:57","lanAccess":false,"portForwards":[]}}]})";
+        std::string  lan    = R"({"slots":[{"slot":3,"device":"uthernet2","enabled":true,"network":{"mac":"02:CA:55:12:34:56","lanAccess":true,"portForwards":[]}}]})";
+
+
+
+        AssertChanges (noMac, mac,    {});
+        AssertChanges (mac,   newMac, {});
+        AssertChanges (mac,   lan,    { { "Slot 3", "Uthernet II (Ethernet) (different settings)", "Uthernet II (Ethernet) (different settings)" } });
     }
 
 

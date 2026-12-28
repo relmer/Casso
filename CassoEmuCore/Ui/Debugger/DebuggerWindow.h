@@ -349,8 +349,6 @@ protected:
     RECT                    GetWalkthroughAreaForTest  (DebuggerArea area) { return GetWalkthroughAreaRect (area); }
     bool                    TickWalkthroughDemoForTest (int64_t now)      { return TickWalkthroughDemo (now); }
 
-    std::wstring  GetWalkthroughMachineForTest () { return GetWalkthroughMachine(); }
-
     //  Protected so a test can open the pointer watch dialog as Add pointer
     //  watch... does.
 
@@ -484,6 +482,7 @@ private:
     //  Pane metrics (FR-026a): eight rows owed to every pane at the default
     //  size. DensePaneList has the font, row height and cell padding.
     static constexpr int    kPaneRows              = 8;
+    static constexpr int    kMinContentDip         = 60;
     static constexpr int    kRegisterRows          = 6;
     static constexpr size_t kCodeGutterColumn      = DisassemblyCells::kGutterColumn;
     static constexpr size_t kCodeHeatColumn        = DisassemblyCells::kHeatColumn;
@@ -943,6 +942,7 @@ private:
     void                  SyncHeatRecording       () override { SyncHeatMapRecording(); }
     void                  MoveSharedControls      (const std::vector<IDxuiControl *> & controls, DxuiWindow * from, DxuiWindow * to) override;
     void                  OpenPane                (const std::wstring & pane, bool isFocused) override { ShowPane (pane, isFocused); }
+    void                  OpenPaneBehind          (const std::wstring & pane) override;
     void                  ShowMemoryAddress       (Word address) override;
     IHostDialogs        * GetHostDialogs          () override { return (m_host != nullptr) ? &m_host->GetHostDialogs() : nullptr; }
     void                  UpdatePaneTooltip       (const std::wstring & pane, POINT clientPx) override;
@@ -1050,6 +1050,8 @@ private:
     RECT                                   GetWalkthroughAreaRect  (DebuggerArea area) override;
     RECT                                   GetHeatMapPartRect      (DebuggerArea area);
     RECT                                   GetProfilerPartRect     (DebuggerArea area);
+    RECT                                   GetCommandPartRect      (DebuggerArea area);
+    RECT                                   GetSourcePartRect       (DebuggerArea area);
     RECT                                   GetCodeTipsRect         ();
     RECT                                   GetCodeArrowsRect       ();
     bool                                   IsPaneGroupRect         (const std::wstring & pane, const RECT & rect);
@@ -1059,6 +1061,7 @@ private:
     static const wchar_t                 * GetSubmenuOf            (DebuggerArea area);
     static const wchar_t                 * GetMenuRowOf            (DebuggerArea area);
     bool                                   NeedsWalkthroughSample  (DebuggerSample sample) override;
+    bool                                   HasWalkthroughBanks     () override { return m_machineSnapshot != nullptr && m_machineSnapshot->hasBankedMemory; }
     void                                   SetWalkthroughSample    (DebuggerSample sample) override;
     void                                   SaveWalkthroughFronts   ();
     void                                   MakeWalkthroughRoom     ();
@@ -1079,7 +1082,6 @@ private:
     bool                                   CanOpenWalkthrough      () override;
     void                                   RepaintWalkthrough      () override { Invalidate(); }
     std::shared_ptr<const DxuiIconImage>   GetWalkthroughIcon      () override;
-    std::wstring                           GetWalkthroughMachine   () override;
     void                                   NoteWalkthroughSnapshot ();
     void                                   NoteWalkthroughPane     (const std::wstring & pane);
     void                                   RequestWalkthrough      (DebuggerTopic topic);
@@ -1088,10 +1090,12 @@ private:
     bool                                   m_hasWalkthroughSnapshot = false;
     std::vector<std::wstring>              m_walkthroughFronts;
 
-    //  The panes closed before a walkthrough, to close again after it; the
+    //  The panes closed before a walkthrough, to close again after it, and
+    //  the ones of them never opened, which can open by themselves later; the
     //  sample drawn in its panes, and the machine's snapshot under it; and
     //  the source documents open before it.
     std::vector<std::wstring>                    m_walkthroughClosed;
+    std::vector<std::wstring>                    m_walkthroughUnopened;
     WalkthroughSamples                           m_samples;
     DebuggerSample                               m_sample = DebuggerSample::None;
     std::shared_ptr<const DebuggerViewSnapshot>  m_machineSnapshot;

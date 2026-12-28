@@ -187,6 +187,34 @@ namespace IoEventDecoderTests
         }
 
 
+        //  With 80STORE on, PAGE2 selects the memory the CPU accesses and page
+        //  1 stays on the screen, so it isn't a mode change. Turning 80STORE
+        //  off with PAGE2 on displays page 2.
+        TEST_METHOD (Page2IsAModeOnlyWhile80StoreIsOff)
+        {
+            Rig                   rig;
+            std::vector<IoEvent>  modes;
+
+
+
+            rig.machine.GetMemoryBus().WriteByte (0xC001, 0);     // 80STORE on
+            rig.machine.GetMemoryBus().WriteByte (0xC055, 0);     // PAGE2 on
+            rig.machine.GetMemoryBus().WriteByte (0xC054, 0);     // PAGE2 off
+            rig.machine.GetMemoryBus().WriteByte (0xC055, 0);     // PAGE2 on
+            rig.machine.GetMemoryBus().WriteByte (0xC000, 0);     // 80STORE off
+            rig.machine.GetMemoryBus().WriteByte (0xC001, 0);     // 80STORE on
+
+            std::ranges::copy_if (rig.sink.events, std::back_inserter (modes), [] (const IoEvent & event) { return event.kind == IoEventKind::VideoMode; });
+
+            Assert::AreEqual ((size_t) 3, modes.size());
+            Assert::AreEqual ((int) IoEventLog::k80Store, (int) modes[0].turnedOn);
+            Assert::AreEqual ((int) IoEventLog::kPage2,   (int) modes[1].turnedOn,  L"page 2 is displayed now");
+            Assert::AreEqual ((int) IoEventLog::k80Store, (int) modes[1].turnedOff);
+            Assert::AreEqual ((int) IoEventLog::k80Store, (int) modes[2].turnedOn);
+            Assert::AreEqual ((int) IoEventLog::kPage2,   (int) modes[2].turnedOff, L"and page 1 again");
+        }
+
+
         //  A machine whose mode was set before the decoder was seeded: an access
         //  that does not change it makes no entry.
         TEST_METHOD (TheSeedTakesTheModeTheMachineIsIn)

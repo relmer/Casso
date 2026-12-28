@@ -26,7 +26,6 @@
 
 static constexpr size_t         s_kBytesPerK         = 1024;
 static constexpr int            s_kSerialPortNumber  = 1;
-static constexpr const char  *  s_kpszSerialPort     = "serial";
 
 
 
@@ -279,18 +278,17 @@ void Apple3MachineBuilder::WireSound (const MachineConfig & config)
 
 void Apple3MachineBuilder::WireSerialPort (const MachineConfig & config)
 {
-    const PortConfig  * port   = config.FindPort (s_kpszSerialPort);
-    SerialTrafficLog  * log    = (m_services.serialLog != nullptr) ? m_services.serialLog->get() : nullptr;
-    HRESULT             hr     = S_OK;
+    const PortConfig  * port = config.FindPort (kpszApple3SerialPortName);
+    HRESULT             hr   = S_OK;
 
 
 
     m_host.GetApple3()->GetAcia().SetCommPort (Acia6551::kCommPortBuiltIn);
     m_host.GetRefs().serialChips.push_back (&m_host.GetApple3()->GetAcia());
 
-    m_host.GetConnectors().SetSerialPort (s_kSerialPortNumber, &m_host.GetApple3()->GetAcia(), false, true);
+    m_host.GetConnectors().SetSerialPort (s_kSerialPortNumber, &m_host.GetApple3()->GetAcia());
 
-    hr = m_host.GetConnectors().ConnectSerialPort (s_kSerialPortNumber, (port != nullptr) ? port->device : std::string(), m_services.streamFactory, log,
+    hr = m_host.GetConnectors().ConnectSerialPort (s_kSerialPortNumber, (port != nullptr) ? port->device : std::string(),
                                                    (port != nullptr) ? port->path : std::string());
     IGNORE_RETURN_VALUE (hr, S_OK);
 }

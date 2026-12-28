@@ -805,7 +805,7 @@ HRESULT ApplesoftTokenizer::EmitProgram (
             outError.sourceLineIndex = lines[i].index;
             outError.lineNumber      = lines[i].number;
             outError.hasLineNumber   = true;
-            outError.reason          = "does not fit in the memory Applesoft has for the program";
+            outError.reason          = "does not fit in the memory Applesoft BASIC has for the program";
 
             break;
         }

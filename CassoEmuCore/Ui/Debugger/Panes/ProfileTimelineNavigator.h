@@ -7,6 +7,7 @@
 
 class FlameGraphView;
 class ProfileTimeline;
+class SymbolTable;
 struct DxuiMouseEvent;
 
 
@@ -72,6 +73,13 @@ public:
     ProfileZoom::Target  TakeSnapshotProfile (const std::optional<ProfileData> & byOpcode, const std::optional<ProfileData> & byAddress);
     void                 Reset               ();
 
+    //  The symbols set again in every profile it has, after some were
+    //  loaded or changed.
+    void                 SetSymbols          (const SymbolTable & symbols);
+
+    //  Whether a build from history was taken or passed over already.
+    bool                 IsTaken             (const ProfileData & profile) const { return m_zoom.IsSeen (profile.historyBuild); }
+
     //  A walkthrough's sample in place of the profile, which the zoom doesn't
     //  route; and no profile, until the next one from the machine.
     void                 ShowSample          (const std::optional<ProfileData> & byOpcode, const std::optional<ProfileData> & byAddress);
@@ -81,24 +89,31 @@ public:
     bool                 GoBack              ();
     bool                 GoForward           ();
     bool                 ZoomAt              (const DxuiMouseEvent & ev);
+    void                 ZoomFlameAt         (const DxuiMouseEvent & ev);
     bool                 ZoomContent         (float notches, std::optional<POINT> clientPx);
     bool                 ResetContentZoom    ();
     bool                 RouteDrag           (const DxuiMouseEvent & ev);
     bool                 IsOverTimeline      (POINT positionDip) const;
+    bool                 PanFlame            (float notches);
+    bool                 IsOverFlameGraph    (POINT positionDip) const;
 
 private:
     static constexpr int64_t  kWheelGestureMs = 600;    // a pause in the wheel that starts a new state
     static constexpr int64_t  kZoomSettleMs   = 400;    // the wait after the wheel stops before a build
     static constexpr int      kDragDip        = 3;      // the move that makes a press on the timeline a drag
     static constexpr double   kZoomPerNotch   = 0.8;
+    static constexpr double   kPanPerNotch    = 0.1;    // of the view
     static constexpr size_t   kMaxBuilt       = 16;     // the most ranges whose profiles are stored
 
-    void  Take        (const Profiles & profiles, ProfileZoom::Target target);
-    void  SetTimeline (const Profiles & profiles, const std::optional<Range> & range);
-    void  SetLists    (const Profiles & profiles, const std::optional<Range> & range);
-    void  Request     (const Range & range, bool isSelection);
-    void  ApplyState  (bool isFlameZoomSet);
-    void  PushState   (const ProfileZoom::State & state);
+    void  Take         (const Profiles & profiles, ProfileZoom::Target target);
+    void  SetTimeline  (const Profiles & profiles, const std::optional<Range> & range);
+    void  SetLists     (const Profiles & profiles, const std::optional<Range> & range);
+    void  Request      (const Range & range, bool isSelection);
+    void  ApplyState   (bool isFlameZoomSet);
+    void  PushState    (const ProfileZoom::State & state);
+    void  SetFlame     (const ProfileZoom::State & state);
+    bool  IsNewWheel   ();
+    bool  IsFlameShown () const;
 
     IPaneLayout                & m_paneLayout;
     IPaneRouting               & m_paneRouting;
@@ -113,7 +128,7 @@ private:
     std::optional<Range>         m_timelineRange;   // the cycles of the timeline's profile
     std::optional<Range>         m_listsRange;   // and of the lists'
     bool                         m_isSelectionDue = false;
-    std::optional<size_t>        m_flameZoomDue;
+    bool                         m_isFlameDue     = false;   // the lists' next profile is drawn at the state's flame graph zoom
     int64_t                      m_lastWheelMs    = 0;
     std::optional<int64_t>       m_zoomDueMs;
     std::optional<int>           m_dragFromX;

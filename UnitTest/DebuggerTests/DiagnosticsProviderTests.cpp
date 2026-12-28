@@ -1050,7 +1050,8 @@ namespace DebuggerTests
 
             Assert::AreEqual (std::string ("$0B"), FindRow (Snapshot (*port1), "Command").value, L"port 1 is $C098");
             Assert::AreEqual (std::string ("$00"), FindRow (Snapshot (*port2), "Command").value, L"port 2 is not");
-            Assert::AreEqual (std::string ("loopback plug"), FindRow (Snapshot (*port1), "Attachment").value);
+            Assert::AreEqual (std::string ("attached"), FindRow (Snapshot (*port1), "Attachment").value, L"the ImageWriter II on port 1 as shipped");
+            Assert::AreEqual (std::string ("none"),     FindRow (Snapshot (*port2), "Attachment").value, L"and nothing on port 2");
         }
 
 
@@ -1071,7 +1072,6 @@ namespace DebuggerTests
 
 
 
-            Assert::AreEqual (std::string ("Apple //c"), iicInfo.displayName);
             Assert::AreEqual (std::string ("Super Serial Card, slot 2: SW1, the first block of DIP switches"), Describe (cardInfo, 0xC0A1));
             Assert::AreEqual (std::string ("Super Serial Card, slot 2: 6551 status register; a write resets the chip"), Describe (cardInfo, 0xC0A9));
             Assert::AreEqual (std::string ("Uthernet II, slot 3: W5100 mode register"), Describe (cardInfo, 0xC0B4));

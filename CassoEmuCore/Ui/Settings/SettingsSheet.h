@@ -6,6 +6,7 @@
 
 #include "SettingsPanelState.h"
 #include "SettingsMachineCatalog.h"
+#include "SettingsMachineStages.h"
 #include "SettingsDisplayCrtBridge.h"
 #include "SettingsApplyController.h"
 #include "SettingsPreviewController.h"
@@ -18,7 +19,6 @@
 #include "GeneralPage.h"
 #include "HardwarePage.h"
 #include "SlotsPage.h"
-#include "DiskPortPage.h"
 #include "DiskPage.h"
 #include "ThemePage.h"
 #include "DisplayPage.h"
@@ -36,6 +36,7 @@ class PrintingPage;
 class DiskPage;
 class ScreenshotsPage;
 class SerialCardPage;
+class PortsPage;
 
 
 
@@ -151,8 +152,30 @@ private:
     //  cycle)" for a reset-requiring hardware edit, else "OK".
     void  RefreshOkLabel ();
 
+    //  Set the window title to the picked machine and whether it is running.
+    void  RefreshTitle   ();
+
     //  Show/hide + fill the amber restart-notice caption (list #3 / FR-131).
     void  UpdateRestartNotice ();
+
+    //  Rebuild every page with the picked machine's settings.
+    void  RebuildMachinePages ();
+
+    //  Put the machine picked in the Machine tab's dropdown on every tab, or
+    //  report that it can't be loaded and select the machine picked before.
+    void  OnMachinePicked     (const std::string & machineId);
+
+    //  Follow a switch of the running machine made while the sheet is open,
+    //  such as loading a state saved on another machine.
+    void  SyncRunningMachine  ();
+
+    //  With an error in a serial connector's options, open its page, move the
+    //  focus to the control to correct, and return true.
+    bool  TryFocusSerialError ();
+
+    //  Update the tab strip, every machine page, the OK button, and the title
+    //  for the picked machine, in one paint.
+    void  ShowPickedMachine   ();
 
     //  The prompt over the sheet while the Controllers page waits for a
     //  control to be pressed.
@@ -175,6 +198,8 @@ private:
 
     SettingsPanelState        m_state;
     SettingsMachineCatalog    m_catalog;
+    SettingsMachineStages     m_stages;
+    std::wstring              m_title;
     SettingsDisplayCrtBridge  m_crt;
     SettingsApplyController   m_apply;
     SettingsPreviewController m_preview;
@@ -231,12 +256,12 @@ private:
     GeneralPage      * m_generalPage     = nullptr;
     HardwarePage     * m_hardwarePage    = nullptr;
     SlotsPage        * m_slotsPage       = nullptr;
-    DiskPortPage     * m_diskPortPage    = nullptr;
     DiskPage         * m_diskPage        = nullptr;
     ThemePage        * m_themePage       = nullptr;
     DisplayPage      * m_displayPage     = nullptr;
     PrintingPage     * m_printingPage    = nullptr;
     SerialCardPage   * m_serialPage      = nullptr;
+    PortsPage        * m_portsPage       = nullptr;
     NetworkPage      * m_networkPage     = nullptr;
     ScreenshotsPage  * m_shotsPage       = nullptr;
     ControllersPage  * m_controllersPage = nullptr;
@@ -260,21 +285,15 @@ private:
     int            m_slotsPageIndex    = -1;
     bool           m_slotsTabVisible   = true;
 
-    // The same pair for the Disk port tab, which only a //c or //c Plus has.
-    int            m_diskPortPageIndex  = -1;
-    bool           m_diskPortTabVisible = true;
-
-    // Refresh the Disk and Network tabs' presence from the staged hardware
-    // config.
-    void  UpdateDiskTabVisibility    ();
-    void  UpdateSlotsTabVisibility   ();
+    // Refresh the Disk and Slots tabs' presence from the staged hardware
+    // config. After a pick of another machine, a tab that appears doesn't
+    // sparkle.
+    void  UpdateDiskTabVisibility    (bool isPick = false);
+    void  UpdateSlotsTabVisibility   (bool isPick = false);
 
     // Whether the staged hardware had the Super Serial Card turned on at the
     // last tick, so turning it on offers its firmware download.
     bool           m_serialCardOn     = true;
-
-    // A cross-tab change's notice, for a message box on the next tick.
-    std::wstring   m_pendingNotice;
 
     // A card just put in a slot, whose firmware download is offered on the
     // next tick when the firmware is missing.
@@ -286,21 +305,26 @@ private:
     // the desk's machine while the sheet is open.
     void           FollowInterlaceSwitch ();
 
-    void           UpdateSerialTabVisibility ();
-    bool           IsSerialFirmwareMissing   () const;
-    std::wstring   GetSerialFirmwareStatus   () const;
+    void           UpdateSerialTabVisibility (bool isPick = false);
+
+    // The Ports tab, present while the staged machine has built-in
+    // serial ports, as the //c and the Apple /// do; and the file picker both serial pages
+    // use.
+    int            m_portsPageIndex  = -1;
+    bool           m_portsTabVisible = true;
+
+    void          UpdatePortsTabVisibility (bool isPick = false);
+    void          OpenPrinterConnector     (const PrinterConnection & connection);
+    bool          BrowseSerialFile         (bool forOutput, std::string & inOutPath);
+    bool          IsSerialFirmwareMissing  () const;
+    std::wstring  GetSerialFirmwareStatus  () const;
 
     // The card is turned on only with Apple's firmware installed. Turning it
     // on without the firmware turns it off again and opens the download
     // dialog; the card is turned on when the download succeeds.
     // DownloadSerialFirmware returns true when the firmware was written.
     bool           DownloadSerialFirmware (const std::wstring & intro);
-    bool           BrowseSerialFile       (bool forOutput, std::string & inOutPath);
 
-    // Displays `notice`, a change one tab made to another's settings, on the
-    // next tick, and syncs the connector tabs to it.
-    void           ReportCrossTabChange   (const std::wstring & notice);
-    void           ShowPendingNotice      ();
     void           SetSerialCardEnabled   (bool enabled);
 
     // The shimmer over a tab that turning a card on adds.

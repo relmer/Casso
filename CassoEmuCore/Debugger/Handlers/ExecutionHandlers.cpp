@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Debugger/Handlers/ExecutionHandlers.h"
+#include "Debugger/ProfileNames.h"
 #include "Debugger/AppleWinText.h"
 #include "Debugger/SymbolDescriptions.h"
 #include "Debugger/Reverse/HistoryStatus.h"
@@ -626,8 +627,6 @@ void ExecutionHandlers::BuildProfile (DebugSession & session, ProfileList list, 
 
     const Microcode                   * set    = session.GetTarget().GetInstructionSet();
     std::map<ModeKey, ProfileEntry>     groups;
-    ProfileAddressEntry                 entry;
-    SymbolTableId                       table  = SymbolTableId::Main;
 
 
 
@@ -671,20 +670,39 @@ void ExecutionHandlers::BuildProfile (DebugSession & session, ProfileList list, 
 
     std::stable_sort (data.opcodes.begin(), data.opcodes.end(), [] (const ProfileEntry & a, const ProfileEntry & b) { return a.cycles > b.cycles; });
 
-    BuildRoutines (session, data);
+    BuildRoutines (data);
 
-    if (list != ProfileList::Addresses)
+    if (list == ProfileList::Addresses)
     {
-        return;
+        BuildAddresses (data);
     }
+
+    ProfileNames::Set (data, session.GetSymbols());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExecutionHandlers::BuildAddresses
+//
+//  The addresses that took the most cycles, most first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExecutionHandlers::BuildAddresses (ProfileData & data) const
+{
+    ProfileAddressEntry  entry;
+
+
 
     for (const auto & [key, cycles] : m_profile.GetByAddress())
     {
         entry.at      = ProfileTable::KeyToAddress (key);
         entry.address = entry.at.GetAddress();
         entry.cycles  = cycles;
-        entry.symbol.clear();
-        session.GetSymbols().TryFindAccessName (entry.address, entry.at, entry.symbol, table);
         data.addresses.push_back (entry);
     }
 
@@ -712,10 +730,9 @@ void ExecutionHandlers::BuildProfile (DebugSession & session, ProfileList list, 
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExecutionHandlers::BuildTopAddresses (DebugSession & session, ProfileData & data) const
+void ExecutionHandlers::BuildTopAddresses (ProfileData & data) const
 {
     static constexpr size_t  kTopAddresses = 5;
-    static constexpr Word    kMaxBack      = 64;
 
 
 
@@ -739,11 +756,6 @@ void ExecutionHandlers::BuildTopAddresses (DebugSession & session, ProfileData &
     {
         data.topAddresses.resize (kTopAddresses);
     }
-
-    for (ProfileAddressEntry & entry : data.topAddresses)
-    {
-        (void) session.GetSymbols().TryFindNearestAccessName (entry.address, entry.at, kMaxBack, entry.symbol);
-    }
 }
 
 
@@ -754,14 +766,14 @@ void ExecutionHandlers::BuildTopAddresses (DebugSession & session, ProfileData &
 //
 //  ExecutionHandlers::BuildRoutines
 //
-//  The routines by their own cycles, each with its symbol; the call tree
+//  The routines by their self cycles; the call tree
 //  depth first, each node's callees by their totals; and the frames, oldest
 //  first. The tree's and the frames' routine indexes are places in the
 //  sorted list.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ExecutionHandlers::BuildRoutines (DebugSession & session, ProfileData & data) const
+void ExecutionHandlers::BuildRoutines (ProfileData & data) const
 {
     const std::vector<RoutineProfile::Routine>  & routines     = m_routines.GetRoutines();
     const std::vector<RoutineProfile::Node>     & nodes        = m_routines.GetNodes();
@@ -772,7 +784,6 @@ void ExecutionHandlers::BuildRoutines (DebugSession & session, ProfileData & dat
     std::vector<std::vector<size_t>>              children (nodes.size());
     std::vector<std::pair<size_t, int>>           pending;
     std::vector<ProfileRoutineEntry>              sorted;
-    SymbolTableId                                 table        = SymbolTableId::Main;
 
 
 
@@ -786,16 +797,9 @@ void ExecutionHandlers::BuildRoutines (DebugSession & session, ProfileData & dat
         entry.kind    = routines[i].kind;
         entry.space   = routines[i].space;
         entry.total   = routineTotal[i];
-
-        if (entry.kind != RoutineKind::Top && session.GetSymbols().TryFindAccessName (entry.address, entry.GetAt(), entry.symbol, table))
-        {
-            const char *  description = SymbolDescriptions::Find (entry.symbol);
-
-            entry.description = (description != nullptr) ? description : "";
-        }
     }
 
-    BuildTopAddresses (session, data);
+    BuildTopAddresses (data);
 
     for (size_t i = 0; i < nodes.size(); i++)
     {

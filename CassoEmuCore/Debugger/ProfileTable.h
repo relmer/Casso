@@ -39,6 +39,20 @@ public:
 
     static constexpr size_t  kOpcodeCount = 256;
 
+    //  The counts in flat arrays, for storing a finished count: about a tenth
+    //  the size of the table.
+    struct Packed
+    {
+        std::vector<OpcodeCounts>  byOpcode;
+        PenaltyCycles              penalties;
+        std::vector<uint32_t>      addresses;         // GetByAddress's keys
+        std::vector<uint64_t>      addressCycles;     // one for each of addresses
+        uint64_t                   totalCycles  = 0;
+        uint64_t                   instructions = 0;
+
+        size_t  GetSize () const;
+    };
+
     void  SetOn  (bool isOn)  { m_isOn = isOn; }
     bool  IsOn   () const     { return m_isOn; }
 
@@ -52,7 +66,9 @@ public:
     static DebugAddress  KeyToAddress (uint32_t key);
 
     //  Another table's counts added to these, as one table of both.
-    void  Add    (const ProfileTable & other);
+    void    Add  (const ProfileTable & other) { Add (other.Pack()); }
+    void    Add  (const Packed & other);
+    Packed  Pack () const;
 
     const OpcodeCounts                           & GetOpcode           (Byte opcode) const { return m_byOpcode[opcode]; }
     const PenaltyCycles                          & GetPenalties        () const            { return m_penalties; }

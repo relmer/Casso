@@ -363,14 +363,14 @@ public:
 
     TEST_METHOD (AStateFromOtherHardwareDoesNotLoad)
     {
-        auto               noBoard  = [] (MachineConfig & config, MachineBuildServices &)
+        auto                          noBoard  = [] (MachineConfig & config, MachineBuildServices &)
         {
             for (SlotConfig & slot : config.slots)
             {
                 slot.enabled = slot.enabled && slot.slot != s_kMockingboardSlot;
             }
         };
-        auto               oneDrive = [] (MachineConfig & config, MachineBuildServices &)
+        auto                          oneDrive = [] (MachineConfig & config, MachineBuildServices &)
         {
             for (SlotConfig & slot : config.slots)
             {
@@ -380,24 +380,24 @@ public:
                 }
             }
         };
-        TestMachine        source   ("Apple2e");
-        TestMachine        same     ("Apple2e");
-        TestMachine        noCard   ("Apple2e", TestMachine::Slots::AsShipped, noBoard);
-        TestMachine        noDrive  ("Apple2e", TestMachine::Slots::AsShipped, oneDrive);
-        std::vector<Byte>  saved;
-        HRESULT            hr       = S_OK;
+        std::unique_ptr<TestMachine>  source   = std::make_unique<TestMachine> ("Apple2e");
+        std::unique_ptr<TestMachine>  same     = std::make_unique<TestMachine> ("Apple2e");
+        std::unique_ptr<TestMachine>  noCard   = std::make_unique<TestMachine> ("Apple2e", TestMachine::Slots::AsShipped, noBoard);
+        std::unique_ptr<TestMachine>  noDrive  = std::make_unique<TestMachine> ("Apple2e", TestMachine::Slots::AsShipped, oneDrive);
+        std::vector<Byte>             saved;
+        HRESULT                       hr       = S_OK;
 
 
 
-        saved = Save (source);
+        saved = Save (*source);
 
-        hr = Load (same, saved);
+        hr = Load (*same, saved);
         AssertSucceeded (hr, L"a state loads into a machine with the same hardware");
 
-        hr = Load (noCard, saved);
+        hr = Load (*noCard, saved);
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), hr, L"not with a card turned off");
 
-        hr = Load (noDrive, saved);
+        hr = Load (*noDrive, saved);
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), hr, L"nor with a drive unplugged");
     }
 

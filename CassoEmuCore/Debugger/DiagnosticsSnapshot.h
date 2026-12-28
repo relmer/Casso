@@ -28,6 +28,13 @@ struct DiagnosticsRow
     std::vector<DiagnosticsBit>  bits;
     bool                         isSwitch = false;     // value is on or off
     std::string                  tip;                  // what the row's setting does; empty for none
+
+    //  Whether a bit's name is more than one word, so a single space between
+    //  the names would run them together.
+    bool  HasPhraseBits() const
+    {
+        return std::ranges::any_of (bits, [] (const DiagnosticsBit & bit) { return bit.name.find (' ') != std::string::npos; });
+    }
 };
 
 struct DiagnosticsGroup

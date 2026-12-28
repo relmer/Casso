@@ -153,7 +153,7 @@ public:
         line.Run (line.GetCharacterCycles() * 3);
 
         Assert::IsTrue ((line.acia.GetStatus() & Acia6551::kStatusOverrun) != 0);
-        Assert::AreEqual<Byte> (2, line.acia.Read (kAddrData), L"the later byte replaces the unread one");
+        Assert::AreEqual<Byte> (1, line.acia.Read (kAddrData), L"the later byte is dropped; the register has the last valid byte");
     }
 
 

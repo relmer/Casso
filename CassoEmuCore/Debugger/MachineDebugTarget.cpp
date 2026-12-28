@@ -1496,8 +1496,8 @@ DebugMachineInfo MachineDebugTarget::GetMachineInfo() const
         provider->AddIoRegisters (info.ioRegisters);
     }
 
-    info.machineId   = m_host.GetConfig().machineId;
-    info.displayName = m_host.GetConfig().name;
+    info.machineId       = m_host.GetConfig().machineId;
+    info.hasBankedMemory = m_host.GetMmu() != nullptr || m_host.GetRefs().languageCard != nullptr;
 
     for (const SlotConfig & slot : m_host.GetConfig().slots)
     {

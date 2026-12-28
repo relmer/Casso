@@ -11,7 +11,6 @@
 #include "Devices/BlockDevice/StockHardDiskImage.h"
 #include "Devices/SerialPortDevice.h"
 #include "Controllers/PlayerModeRules.h"
-#include "Ui/Settings/SerialCardPage.h"
 #include "Machines/Apple2/Common/MemoryExpansionCard.h"
 
 
@@ -29,7 +28,7 @@ static constexpr int     s_kInfoLabelWidthDp = 140;
 static constexpr int     s_kInfoRowHeightDp  = 28;
 static constexpr int     s_kInfoValueGapDp   = 8;
 static constexpr int     s_kBigSectionGapDp  = 14;
-static constexpr int     s_kDropdownWidthDp  = 200;
+static constexpr int     s_kDropdownWidthDp  = 300;
 static constexpr size_t  s_kCpuRow           = 0;
 static constexpr size_t  s_kClockRow         = 1;
 static constexpr size_t  s_kMemoryRow        = 2;
@@ -144,16 +143,21 @@ HardwarePage::HardwarePage(std::wstring title)
 
     Adopt (m_tree);
 
-    for (i = 0; i < (size_t) kSerialPortCount; ++i)
+    // Set once, not in Rebuild: a pick rebuilds this page from inside the
+    // callback, and replacing the callback there would destroy it while it
+    // runs.
+    m_machineDropdown.SetSelect ([this] (int idx)
     {
-        Adopt (m_serialLabels[i]);
-        Adopt (m_serialDropdowns[i]);
-    }
+        if (idx >= 0 && idx < (int) m_machines.size())
+        {
+            m_activeMachineIndex = idx;
+            if (m_onMachineSelected)
+            {
+                m_onMachineSelected (m_machines[(size_t) idx]);
+            }
+        }
+    });
 
-    Adopt (m_serialPathLabel);
-    Adopt (m_serialPathValue);
-    Adopt (m_serialBrowse);
-    m_serialBrowse.SetOnClick ([this] () { OnBrowseSerialFile(); });
 
     for (i = 0; i < (size_t) kJoystickPortCount; ++i)
     {
@@ -212,8 +216,124 @@ void HardwarePage::SetMachineList (std::vector<std::string>  machineIds,
         }
     }
 
-    m_machineDropdown.SetItems    (displayNames);
+    m_machineDisplayNames = displayNames;
+    m_editedMachines.clear();
+
+    RefreshMachineItems();
     m_machineDropdown.SetSelected (m_activeMachineIndex);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::SelectMachine
+//
+//  Select a machine in the dropdown without calling the machine-selected
+//  callback, for a pick that is taken back.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::SelectMachine (const std::string & machineId)
+{
+    auto  found = std::find (m_machines.begin(), m_machines.end(), machineId);
+
+
+
+    if (found != m_machines.end())
+    {
+        m_activeMachineIndex = (int) (found - m_machines.begin());
+        m_machineDropdown.SetSelected (m_activeMachineIndex);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::SetEditedMachines
+//
+//  Called on every dialog tick, so the items are set only when the set of
+//  edited machines changes. The selected item doesn't change.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::SetEditedMachines (const std::set<std::string> & machineIds)
+{
+    if (machineIds != m_editedMachines)
+    {
+        m_editedMachines = machineIds;
+        RefreshMachineItems();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::RefreshMachineItems
+//
+//  Sets the dropdown's text for every machine. The selection doesn't change.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::RefreshMachineItems()
+{
+    std::vector<std::wstring>  labels;
+    int                        selected  = m_machineDropdown.GetSelectedIndex();
+    size_t                     i         = 0;
+    bool                       isRunning = false;
+    bool                       isEdited  = false;
+
+
+
+    for (i = 0; i < m_machines.size(); ++i)
+    {
+        isRunning = m_machines[i] == m_runningMachineId;
+        isEdited  = m_editedMachines.contains (m_machines[i]);
+        labels.push_back (MakeMachineListLabel (m_machineDisplayNames[i], isRunning, isEdited));
+    }
+
+    m_machineDropdown.SetItems    (labels);
+    m_machineDropdown.SetSelected (selected);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::MakeMachineListLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring HardwarePage::MakeMachineListLabel (const std::wstring & displayName, bool isRunning, bool isEdited)
+{
+    std::wstring  label = displayName;
+
+
+
+    if (isRunning && isEdited)
+    {
+        label += L" (running, unsaved)";
+    }
+    else if (isRunning)
+    {
+        label += L" (running)";
+    }
+    else if (isEdited)
+    {
+        label += L" (unsaved)";
+    }
+
+    return label;
 }
 
 
@@ -317,29 +437,8 @@ void HardwarePage::SetRect (const RECT & rect, const DxuiDpiScaler & scaler)
     m_acceleratorLabel.Layout (m_acceleratorLabel.GetBounds(), scaler);
     m_accelerator.Layout      (m_accelerator.GetBounds(), scaler);
 
-    // A //c's two serial ports, or the Apple ///'s one, below that, on a
-    // machine that has them.
-    for (i = 0; i < (size_t) kSerialPortCount; ++i)
-    {
-        bool  isShown = (int) i < m_serialCount;
-
-        m_serialLabels[i].SetText    (m_serialCount == 1 ? std::wstring (L"Serial port:") : std::format (L"Serial port {}:", i + 1));
-        m_serialLabels[i].SetVisible (isShown);
-        m_serialDropdowns[i].SetVisible (isShown);
-        m_serialLabels[i].Layout (m_serialLabels[i].GetBounds(), scaler);
-        m_serialDropdowns[i].Layout (m_serialDropdowns[i].GetBounds(), scaler);
-
-        if (isShown)
-        {
-            m_serialLabels[i].SetRect    (MakeRect (x, y, labelWidth, rowHeight));
-            m_serialDropdowns[i].SetRect (MakeRect (controlsX, y, dropWidth, rowHeight));
-            y += rowHeight + sectionGap;
-        }
-    }
-
-    y = PlaceSerialPathRows (x, controlsX, y, labelWidth, (int) rect.right - pad - controlsX, rowHeight, sectionGap);
-    y = PlaceJoystickRows   (x, controlsX, y, labelWidth, dropWidth, rowHeight, sectionGap);
-    y = PlaceBankedRows     (x, controlsX, y, labelWidth, dropWidth, rowHeight, sectionGap);
+    y = PlaceJoystickRows (x, controlsX, y, labelWidth, dropWidth, rowHeight, sectionGap);
+    y = PlaceBankedRows   (x, controlsX, y, labelWidth, dropWidth, rowHeight, sectionGap);
 
     // The Apple /// Plus's text interlace switch.
     m_interlace.SetLabel           (L"Text interlace");
@@ -480,11 +579,6 @@ void HardwarePage::SetPopupHost (DxuiHwndSource * host)
     m_machineDropdown.SetPopupHost (host);
     m_speed.SetPopupHost           (host);
 
-    for (DxuiComboBox & dropdown : m_serialDropdowns)
-    {
-        dropdown.SetPopupHost (host);
-    }
-
     for (DxuiComboBox & dropdown : m_joystickDropdowns)
     {
         dropdown.SetPopupHost (host);
@@ -615,17 +709,6 @@ void HardwarePage::Rebuild()
         m_speed.SetSelected           ((int) state->GetPrefs().speedMode);
         m_machineDropdown.SetSelected (m_activeMachineIndex);
 
-        m_machineDropdown.SetSelect ([this] (int idx)
-        {
-            if (idx >= 0 && idx < (int) m_machines.size())
-            {
-                m_activeMachineIndex = idx;
-                if (m_onMachineSelected)
-                {
-                    m_onMachineSelected (m_machines[(size_t) idx]);
-                }
-            }
-        });
         m_speed.SetSelect ([state] (int idx) { state->SetSpeedMode ((SettingsSpeedMode) idx); });
 
         info    = &state->GetMachineInfo();
@@ -644,8 +727,6 @@ void HardwarePage::Rebuild()
             SetRect (m_baseRect, m_scaler);
         }
 
-        RebuildSerialPorts (*state);
-        RebuildSerialPath  (*state);
         RebuildJoysticks   (*state);
         RebuildBanked      (*state);
         RebuildInterlace   (*state);
@@ -751,15 +832,9 @@ void HardwarePage::Rebuild()
 
             if (candidate == label)
             {
-                HRESULT       hr     = state->SetHardwareEnabled (i, checked);
-                std::wstring  notice = state->TakeNotice();
+                HRESULT  hr = state->SetHardwareEnabled (i, checked);
 
                 IGNORE_RETURN_VALUE (hr, S_OK);
-
-                if (!notice.empty() && m_onNotice)
-                {
-                    m_onNotice (notice);
-                }
 
                 return;
             }
@@ -1041,84 +1116,6 @@ std::wstring HardwarePage::MakeTimingLabel (const HardwareEntry & entry, size_t 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  HardwarePage::RebuildSerialPorts
-//
-//  A change in whether the machine has serial ports moves every row below
-//  them, so the page is laid out again.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void HardwarePage::RebuildSerialPorts (SettingsPanelState & state)
-{
-    int  count = state.GetSerialPortCount();
-
-
-
-    for (int port = 1; port <= kSerialPortCount; port++)
-    {
-        std::vector<std::wstring>  labels;
-        int                        selected = 0;
-        size_t                     index    = (size_t) (port - 1);
-
-        //  The Apple ///'s one port takes the card's loopback plug and files.
-        BuildSerialChoices (port, m_comPorts, state.GetSerialPortDevice (port), labels, m_serialDevices[index], selected, count == 1);
-
-        m_serialDropdowns[index].SetItems    (labels);
-        m_serialDropdowns[index].SetSelected (selected);
-        m_serialDropdowns[index].SetSelect ([this, statePtr = &state, port, index] (int choice)
-        {
-            if (choice >= 0 && choice < (int) m_serialDevices[index].size())
-            {
-                statePtr->SetSerialPortDevice (port, m_serialDevices[index][(size_t) choice]);
-                RebuildSerialPath (*statePtr);
-            }
-        });
-    }
-
-    if (count != m_serialCount)
-    {
-        m_serialCount = count;
-        SetRect (m_baseRect, m_scaler);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  HardwarePage::RebuildSerialPath
-//
-//  The Apple ///'s serial port has a file row while a file attachment is
-//  chosen for it.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void HardwarePage::RebuildSerialPath (SettingsPanelState & state)
-{
-    std::string  device = state.GetSerialPortDevice (1);
-    bool         isFile = device == kpszSerialFileOut || device == kpszSerialFileIn;
-    bool         show   = state.GetSerialPortCount() == 1 && isFile;
-
-
-
-    m_serialPath = state.GetSerialPortPath (1);
-    m_serialPathValue.SetText (m_serialPath.empty() ? std::wstring (L"(none chosen)") : TextEncoding::NarrowToWide (m_serialPath));
-
-    if (show != m_showSerialPath)
-    {
-        m_showSerialPath = show;
-        RelayoutRows();
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  HardwarePage::RebuildJoysticks
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1154,30 +1151,6 @@ void HardwarePage::RebuildJoysticks (SettingsPanelState & state)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  HardwarePage::OnBrowseSerialFile
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void HardwarePage::OnBrowseSerialFile()
-{
-    std::string  path      = m_serialPath;
-    bool         forOutput = m_state != nullptr && m_state->GetSerialPortDevice (1) == kpszSerialFileOut;
-
-
-
-    if (m_state != nullptr && m_onBrowse && m_onBrowse (forOutput, path))
-    {
-        m_state->SetSerialPortPath (1, path);
-        RebuildSerialPath (*m_state);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  HardwarePage::RelayoutRows
 //
 //  Rows came or went, so the page is laid out again and the tab order
@@ -1193,49 +1166,6 @@ void HardwarePage::RelayoutRows()
     {
         m_onLayoutChanged();
     }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  HardwarePage::PlaceSerialPathRows
-//
-//  The serial port's file and the button that picks it, below the port.
-//  Returns the top of the next row.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-int HardwarePage::PlaceSerialPathRows (int x, int controlsX, int y, int labelWidth, int valueWidth, int rowHeight, int sectionGap)
-{
-    int  buttonWidth = m_scaler.ToPx (DxuiButtonRow::GetWidthForLabel (L"Browse..."));
-
-
-
-    m_serialPathLabel.SetText (L"File:");
-    m_serialBrowse.SetLabel   (L"Browse...");
-
-    m_serialPathLabel.SetVisible (m_showSerialPath);
-    m_serialPathValue.SetVisible (m_showSerialPath);
-    m_serialBrowse.SetVisible    (m_showSerialPath);
-
-    if (m_showSerialPath)
-    {
-        m_serialPathLabel.SetRect (MakeRect (x, y, labelWidth, rowHeight));
-        m_serialPathValue.SetRect (MakeRect (controlsX, y, valueWidth, rowHeight));
-        y += rowHeight;
-
-        m_serialBrowse.Layout (MakeRect (controlsX, y, buttonWidth, rowHeight));
-        y += rowHeight + sectionGap;
-    }
-
-    m_serialPathLabel.Layout (m_serialPathLabel.GetBounds(), m_scaler);
-    m_serialPathValue.Layout (m_serialPathValue.GetBounds(), m_scaler);
-    m_serialBrowse.Layout    (m_serialBrowse.GetBounds(), m_scaler);
-
-    return y;
 }
 
 
@@ -1466,7 +1396,7 @@ void HardwarePage::SyncInterlace()
 //  HardwarePage::PlaceBankedRows
 //
 //  The Apple ///'s external drives and ProFile placement rows, below the
-//  serial port. Returns the top of the next row.
+//  joystick ports. Returns the top of the next row.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1589,117 +1519,6 @@ void HardwarePage::RebuildMemory (SettingsPanelState & state)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  HardwarePage::BuildSerialChoices
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void HardwarePage::BuildSerialChoices (int port, const std::vector<std::wstring> & comPorts, const std::string & current,
-                                       std::vector<std::wstring> & outLabels, std::vector<std::string> & outDevices, int & outSelected,
-                                       bool takesPlugs)
-{
-    SerialPortDevice  tcp;
-
-
-
-    outLabels.clear();
-    outDevices.clear();
-
-    tcp.kind    = SerialPortDevice::Kind::Tcp;
-    tcp.tcpPort = (uint16_t) (kSerialTcpBasePort + port);
-
-    //  The ImageWriter II is connected on the Printing tab, so it is listed
-    //  below, with any other device not offered, only while the port has it.
-    outDevices.push_back (std::string());
-
-    for (int plug = SerialCardPage::kLoopbackChoice; takesPlugs && plug <= SerialCardPage::kFileInChoice; plug++)
-    {
-        outDevices.push_back (SerialCardPage::kAttachmentDevices[plug]);
-    }
-
-    outDevices.push_back (SerialPortDevice::Format (tcp));
-
-    for (const std::wstring & comPort : comPorts)
-    {
-        SerialPortDevice  com;
-
-        com.kind    = SerialPortDevice::Kind::Com;
-        com.comPort = comPort;
-        outDevices.push_back (SerialPortDevice::Format (com));
-    }
-
-    if (std::find (outDevices.begin(), outDevices.end(), current) == outDevices.end())
-    {
-        outDevices.push_back (current);
-    }
-
-    for (const std::string & device : outDevices)
-    {
-        std::wstring  label = DescribeSerialDevice (device);
-
-        for (int plug = 0; takesPlugs && plug <= SerialCardPage::kFileInChoice; plug++)
-        {
-            if (device == SerialCardPage::kAttachmentDevices[plug])
-            {
-                label = SerialCardPage::GetPlugLabel (plug);
-            }
-        }
-
-        outLabels.push_back (label);
-    }
-
-    outSelected = (int) (std::find (outDevices.begin(), outDevices.end(), current) - outDevices.begin());
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  HardwarePage::DescribeSerialDevice
-//
-//  A device that does not parse is displayed verbatim.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring HardwarePage::DescribeSerialDevice (const std::string & device)
-{
-    SerialPortDevice  parsed;
-    HRESULT           hr    = SerialPortDevice::Parse (device, parsed);
-    std::wstring      label = Widen (device);
-
-
-
-    if (SUCCEEDED (hr) && parsed.kind == SerialPortDevice::Kind::Loopback)
-    {
-        label = L"Not connected";
-    }
-    else if (SUCCEEDED (hr) && parsed.kind == SerialPortDevice::Kind::Printer)
-    {
-        label = L"ImageWriter II";
-    }
-    else if (SUCCEEDED (hr) && parsed.kind == SerialPortDevice::Kind::Tcp)
-    {
-        label = std::format (L"TCP port {} on this PC", parsed.tcpPort);
-    }
-    else if (SUCCEEDED (hr) && parsed.baud != SerialPortDevice::kDefaultBaud)
-    {
-        label = std::format (L"{} at {} baud", parsed.comPort, parsed.baud);
-    }
-    else if (SUCCEEDED (hr))
-    {
-        label = parsed.comPort;
-    }
-
-    return label;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  HardwarePage::SetRunningCardChanges
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1714,6 +1533,7 @@ void HardwarePage::SetRunningCardChanges (
     m_runningMachineName = machineDisplayName;
     m_runningChanges     = changes;
 
+    RefreshMachineItems();
     Rebuild();
 }
 

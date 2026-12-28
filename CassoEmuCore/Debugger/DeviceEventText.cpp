@@ -265,7 +265,7 @@ std::string DeviceEventText::GetSectorError (Byte error) { return FindName (s_kS
 std::string DeviceEventText::Format (const IoEvent & entry, std::span<const Byte> bytes)
 {
     constexpr Byte  kHighBit        = 0x80;
-    constexpr Byte  kFirstPrintable = 0x20;
+    constexpr Byte  kFirstPrintable = 0x21;
     constexpr Byte  kLastPrintable  = 0x7E;
     std::string     name            = std::string (bytes.begin(), bytes.end());
     Byte            ascii           = static_cast<Byte> (entry.value & ~kHighBit);

@@ -93,8 +93,8 @@ struct DebugMachineInfo
     //  of its system ROM.
     std::string                         machineId;
 
-    //  The model's name for a person, as "Apple //e".
-    std::string                         displayName;
+    //  Whether the machine has aux RAM or a language card.
+    bool                                hasBankedMemory = false;
 };
 
 //  The Disk II controller's state, read from its getters, never through the

@@ -41,7 +41,7 @@ public:
 
     static void Plug (TestMachine & machine)
     {
-        AssertSucceeded (machine.GetConnectors().ConnectSerialPort (1, kpszSerialLoopback, nullptr, nullptr));
+        AssertSucceeded (machine.GetConnectors().ConnectSerialPort (1, kpszSerialLoopback));
     }
 
 
@@ -52,7 +52,7 @@ public:
 
 
         Assert::IsFalse (machine.GetConnectors().IsSerialPortOnCard (1), L"the port is built in");
-        Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (1, std::string(), nullptr, nullptr));
+        Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (1, std::string()));
     }
 
 
@@ -71,8 +71,9 @@ public:
 
     TEST_METHOD (TheImageWriterOnTheBuiltInPortIsTheMachinesPrinter)
     {
-        MachineConfig  config;
-        PortConfig     port;
+        MachineConfig                   config;
+        PortConfig                      port;
+        std::vector<PrinterConnection>  builtIn = { { PrinterConnection::Kind::SerialPort, 1 } };
 
 
 
@@ -80,7 +81,7 @@ public:
         port.device = kpszImageWriterDevice;
         config.ports.push_back (port);
 
-        Assert::IsTrue (config.FindPrinterConnection() == PrinterConnection { PrinterConnection::Kind::SerialPort, 1 });
+        Assert::IsTrue (config.GetPrinterConnections() == builtIn);
     }
 
 

@@ -97,7 +97,6 @@
 #include "Seams/Win32ControllerBackend.h"
 #include "Devices/BlockDevice/BlockDeviceAttachments.h"
 #include "Seams/Win32DiskFileIo.h"
-#include "Seams/Win32ByteStreamFactory.h"
 #include "Seams/IProcessProbe.h"
 #include "CassoLink/RunningCassoRegistry.h"
 #include "Config/Win32FileSystem.h"
@@ -201,8 +200,6 @@ EmulatorShell::EmulatorShell() :
 
     MachineBuildServices  services;
 
-    m_streamFactory = std::make_unique<Win32ByteStreamFactory>();
-
     m_linkFileSystem  = std::make_unique<Win32FileSystem>();
     m_processProbe    = std::make_unique<Win32ProcessProbe>();
     m_runningRegistry = std::make_unique<RunningCassoRegistry> (*m_linkFileSystem, *m_processProbe, RunningCassoRegistry::GetDefaultFolder());
@@ -213,10 +210,10 @@ EmulatorShell::EmulatorShell() :
     m_printer->BindBuildServices (services);
 
     services.hostNetwork            = &m_hostNetwork;
+    services.hostSerialPorts        = &m_hostSerialPorts;
     services.listenGate             = &m_listenGate;
     services.traceCapacity          = &m_traceCapacity;
     services.imageWatchDisabled     = &m_imageWatchDisabled;
-    services.streamFactory          = m_streamFactory.get();
     services.serialLog              = &m_serialLog;
     services.requestPowerCycle      = [this] () { m_machineManager->PowerCycle(); };
 

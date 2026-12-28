@@ -895,6 +895,186 @@ namespace DebuggerToolPanesTests
         }
 
 
+        //  Ctrl+wheel over the flame graph zooms the graph, with no build and
+        //  the timeline as it was, and is a step for back and forward.
+        TEST_METHOD (CtrlWheelOverTheFlameGraphZoomsTheGraph)
+        {
+            constexpr int64_t     kFrame   = (int64_t) RoutineProfile::kCyclesPerFrame;
+            CassoTheme            theme    = CassoTheme::MakeSkeuomorphic();
+            QuietDebuggerHost     host;
+            ToolWindow            window   (theme, host);
+            DxuiDpiScaler         scaler;
+            auto                  snapshot = std::make_shared<DebuggerViewSnapshot>();
+            FlameGraphView      * graph    = nullptr;
+            DxuiMouseEvent        wheel;
+            FlameGraphView::View  zoomed;
+
+
+
+            scaler.SetDpi (96);
+            window.OnCreate();
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+            (void) window.GetDockSite()->EditPaneLayout().DockBack (DebuggerLayout::kProfiler);
+            window.ShowPane (DebuggerLayout::kProfiler);
+
+            ProfilerPane & pane = window.GetProfilerPane();
+
+            pane.SetView (ProfileRows::View::Flame);
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+
+            snapshot->isPaused              = true;
+            snapshot->history.hasHistory    = true;
+            snapshot->history.cycle         = 600 * kFrame;
+            snapshot->profile               = MakeRoutineProfile();
+            snapshot->profile->historyRange = CycleRange (0, 600 * kFrame);
+            snapshot->profile->historyBuild = 1;
+            window.TakeSnapshot (snapshot);
+            host.commands.clear();
+
+            for (IDxuiControl * control : pane.GetControls())
+            {
+                graph = (graph != nullptr) ? graph : dynamic_cast<FlameGraphView *> (control);
+            }
+
+            Assert::IsNotNull (graph);
+
+            wheel.kind        = DxuiMouseEventKind::Wheel;
+            wheel.ctrl        = true;
+            wheel.wheelDelta  = 2.0f;
+            wheel.positionDip = POINT { graph->GetBounds().left + 100, graph->GetBounds().top + 5 };
+
+            Assert::IsTrue  (window.OnMouse (wheel));
+            zoomed = graph->GetView();
+            Assert::IsTrue  (zoomed != FlameGraphView::kWholeView, L"the graph zoomed in");
+            Assert::IsFalse (pane.GetNavigator().GetZoom().GetState().view.has_value(), L"and the timeline did not");
+            Assert::IsTrue  (host.commands.empty(), L"with no build");
+
+            Assert::IsTrue  (pane.GetNavigator().GoBack());
+            Assert::IsTrue  (graph->GetView() == FlameGraphView::kWholeView);
+            Assert::IsTrue  (pane.GetNavigator().GoForward());
+            Assert::IsTrue  (graph->GetView() == zoomed);
+
+            Assert::IsTrue  (pane.ResetContentZoom(), L"Ctrl+0");
+            Assert::IsTrue  (graph->GetView() == FlameGraphView::kWholeView);
+            Assert::IsTrue  (pane.ZoomContent (2.0f, std::nullopt), L"Ctrl+Plus");
+            Assert::IsTrue  (graph->GetView().first > 0.0 && graph->GetView().second < 1.0, L"around the middle");
+            Assert::IsFalse (pane.GetNavigator().GetZoom().GetState().view.has_value());
+
+            zoomed = graph->GetView();
+            Assert::IsTrue  (pane.GetNavigator().PanFlame (1.0f), L"Shift+Right");
+            Assert::IsTrue  (graph->GetView().first > zoomed.first);
+        }
+
+
+        //  After a period is chosen, the profile on screen is dimmed until that
+        //  period's arrives, and a build of the period before it, ending
+        //  late, isn't displayed under the new label.
+        TEST_METHOD (AChosenPeriodsProfileReplacesOnlyByItsBuild)
+        {
+            constexpr uint64_t  kCycle   = 100'000'000;
+            CassoTheme          theme    = CassoTheme::MakeSkeuomorphic();
+            QuietDebuggerHost   host;
+            ToolWindow          window   (theme, host);
+            DxuiDpiScaler       scaler;
+            auto                snapshot = std::make_shared<DebuggerViewSnapshot>();
+            auto                take     = [&] (double seconds, uint64_t build, std::optional<double> progress)
+            {
+                snapshot                        = std::make_shared<DebuggerViewSnapshot> (*snapshot);
+                snapshot->profile->historyRange = CycleRange (kCycle - (uint64_t) (seconds * HistoryStatus::kCyclesPerSecond), kCycle);
+                snapshot->profile->historyBuild = build;
+                snapshot->profileProgress       = progress;
+                window.TakeSnapshot (snapshot);
+            };
+
+
+
+            scaler.SetDpi (96);
+            window.OnCreate();
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+            (void) window.GetDockSite()->EditPaneLayout().DockBack (DebuggerLayout::kProfiler);
+            window.ShowPane (DebuggerLayout::kProfiler);
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+
+            ProfilerPane & pane = window.GetProfilerPane();
+
+            snapshot->isPaused           = true;
+            snapshot->history.hasHistory = true;
+            snapshot->history.cycle      = kCycle;
+            snapshot->profile            = MakeRoutineProfile();
+            take (5.0, 1, std::nullopt);
+            Assert::IsFalse (pane.IsPeriodDue());
+
+            pane.ChoosePeriod (2);
+            Assert::IsTrue  (pane.IsPeriodDue(), L"the 5 second profile is dimmed");
+
+            take (10.0, 2, 0.5);
+            Assert::IsTrue  (pane.IsPeriodDue(), L"a build of another period");
+            Assert::IsTrue  (pane.GetNavigator().GetLists().byOpcode->historyBuild == 1, L"isn't displayed");
+
+            take (60.0, 3, std::nullopt);
+            Assert::IsFalse (pane.IsPeriodDue());
+            Assert::IsTrue  (pane.GetNavigator().GetLists().byOpcode->historyBuild == 3);
+        }
+
+
+        //  Symbols loaded after a profile was taken appear in it.
+        TEST_METHOD (SymbolsLoadedLaterLabelTheProfile)
+        {
+            CassoTheme         theme    = CassoTheme::MakeSkeuomorphic();
+            QuietDebuggerHost  host;
+            ToolWindow         window   (theme, host);
+            DxuiDpiScaler      scaler;
+            auto               symbols  = std::make_shared<SymbolTable>();
+            auto               state    = std::make_shared<DebuggerViewSnapshot::SymbolsState>();
+            auto               snapshot = std::make_shared<DebuggerViewSnapshot>();
+
+
+
+            scaler.SetDpi (96);
+            window.OnCreate();
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+            (void) window.GetDockSite()->EditPaneLayout().DockBack (DebuggerLayout::kProfiler);
+            window.ShowPane (DebuggerLayout::kProfiler);
+
+            ProfilerPane & pane = window.GetProfilerPane();
+
+            snapshot->isPaused              = true;
+            snapshot->profile               = MakeRoutineProfile();
+            snapshot->profile->historyRange = CycleRange (0, 1'000'000);
+            snapshot->profile->historyBuild = 1;
+            snapshot->profile->topAddresses = { { 0x0305, "", 100 } };
+            window.TakeSnapshot (snapshot);
+
+            size_t  index   = pane.GetNavigator().GetLists().byOpcode->routines.size() - 1;
+            Word    address = pane.GetNavigator().GetLists().byOpcode->routines[index].address;
+
+            symbols->Add (SymbolTableId::Main, "MYCODE", address);
+            symbols->Add (SymbolTableId::User, "MYLOOP", 0x0300);
+
+            snapshot          = std::make_shared<DebuggerViewSnapshot> (*snapshot);
+            state->lookup     = symbols;
+            snapshot->symbols = state;
+            window.TakeSnapshot (snapshot);
+
+            Assert::AreEqual (std::string ("MYCODE"),    pane.GetNavigator().GetLists().byOpcode->routines[index].symbol);
+            Assert::AreEqual (std::string ("MYLOOP+$5"), pane.GetNavigator().GetLists().byOpcode->topAddresses[0].symbol);
+        }
+
+
+        //  A row with no color in the timeline starts its text where the rows
+        //  beside it with one do, so the call tree's indents are by depth.
+        TEST_METHOD (EveryCallTreeRowHasRoomForASwatch)
+        {
+            for (ProfileRows::View view : { ProfileRows::View::Tree, ProfileRows::View::Routines })
+            {
+                for (const std::vector<DxuiListView::Cell> & row : ProfileRows::GetCells (MakeRoutineProfile(), view, false, nullptr))
+                {
+                    Assert::IsTrue (row[0].hasSwatchSpace, row[0].text.c_str());
+                }
+            }
+        }
+
+
         //  Ctrl+wheel anywhere in the profiler zooms its timeline rather than
         //  the panes' text, not only over the timeline, and Ctrl+Plus and
         //  Ctrl+0 zoom it while the pane has the focus.
@@ -999,6 +1179,46 @@ namespace DebuggerToolPanesTests
             Assert::IsTrue   (window.OnMouse (wheel));
             Assert::AreEqual (CommLogController::kDefaultSpan, serial->GetSpan(), L"and back out");
         }
+
+
+        //  In the default layout each log opens tall enough for its headings
+        //  and several rows, and the panes under it keep a few of theirs.
+        static void AssertLogHasRoom (const wchar_t * log)
+        {
+            static constexpr int  s_kRows = 5;
+
+            CassoTheme           theme  = CassoTheme::MakeSkeuomorphic();
+            DxuiDpiScaler        scaler;
+            QuietDebuggerHost    host;
+            ToolWindow           window (theme, host);
+            DxuiListView       * list   = nullptr;
+            RECT                 bounds = {};
+            RECT                 under  = {};
+
+
+
+            scaler.SetDpi (96);
+
+            window.OnCreate();
+            window.Layout   (RECT { 0, 0, 1400, 900 }, scaler);
+            window.ShowPane (log);
+            window.Layout   (RECT { 0, 0, 1400, 900 }, scaler);
+
+            list   = window.FindPaneForTest (log)->GetLists().front();
+            bounds = list->GetBounds();
+            under  = window.FindPaneForTest (DebuggerLayout::kBreakpoints)->GetContent()->GetBounds();
+
+            Assert::IsTrue (list->IsVisible(), log);
+            Assert::IsTrue (bounds.bottom - bounds.top >= list->GetHeaderHeightPx() + s_kRows * list->GetRowHeightDip(), log);
+            Assert::IsTrue (under.bottom - under.top >= 2 * list->GetRowHeightDip(), std::format (L"the pane under the {}", log).c_str());
+        }
+
+
+        TEST_METHOD (TheDiskLogOpensTallEnoughForSeveralRows)   { AssertLogHasRoom (DebuggerLayout::kDiskLog); }
+        TEST_METHOD (TheInputLogOpensTallEnoughForSeveralRows)  { AssertLogHasRoom (DebuggerLayout::kInputLog); }
+        TEST_METHOD (TheVideoLogOpensTallEnoughForSeveralRows)  { AssertLogHasRoom (DebuggerLayout::kVideoLog); }
+        TEST_METHOD (TheSerialLogOpensTallEnoughForSeveralRows) { AssertLogHasRoom (DebuggerLayout::kSerialLog); }
+        TEST_METHOD (TheDeviceLogOpensTallEnoughForSeveralRows) { AssertLogHasRoom (DebuggerLayout::kDeviceLog); }
 
 
         //  The view drop-down lists the views most used first.
@@ -1226,6 +1446,52 @@ namespace DebuggerToolPanesTests
 
 
 
+        //  The wheel's zoom widens the bars around the pointer: a bar too
+        //  narrow to draw gets a width, one out of view is left out, and one
+        //  partly in view is cut to it.
+        TEST_METHOD (TheFlameGraphsViewWidensNarrowBars)
+        {
+            ProfileData                       profile;
+            std::vector<FlameGraphView::Bar>  bars;
+            FlameGraphView                    view;
+            FlameGraphView::View              zoomed;
+            DxuiDpiScaler                     scaler;
+            auto                              find = [&bars] (size_t node) { return std::ranges::find_if (bars, [node] (const FlameGraphView::Bar & bar) { return bar.node == node; }); };
+
+
+
+            profile.routines = { { 0, RoutineKind::Top }, { 0x0400, RoutineKind::Call }, { 0x0500, RoutineKind::Call } };
+            profile.tree     = { { 0, 0, 100, 1'000'000, 0 }, { 1, 1, 0, 999'900, 1 }, { 2, 1, 0, 100, 1 } };
+
+            bars = FlameGraphView::LayoutBars (profile.tree, 0, 0.0f, 1000.0f);
+            Assert::IsTrue   (find (2) == bars.end(), L"a tenth of a pixel wide");
+
+            bars = FlameGraphView::LayoutBars (profile.tree, 0, 0.0f, 1000.0f, { 0.999, 1.0 });
+            Assert::IsTrue   (find (2) != bars.end());
+            Assert::AreEqual (100.0f,  find (2)->width, 0.1f, L"a thousand times as wide");
+            Assert::AreEqual (900.0f,  find (1)->width, 0.1f, L"cut to the view");
+            Assert::AreEqual (0.0f,    find (1)->x,     0.1f);
+            Assert::AreEqual (1000.0f, find (0)->width, 0.1f);
+
+            bars = FlameGraphView::LayoutBars (profile.tree, 0, 0.0f, 1000.0f, { 0.0, 0.5 });
+            Assert::IsTrue   (find (2) == bars.end(), L"out of view");
+
+            scaler.SetDpi (96);
+            view.Layout  (RECT { 0, 0, 1000, 200 }, scaler);
+            view.SetData (profile);
+
+            zoomed = view.ZoomAround (250, 0.5);
+            Assert::AreEqual (0.125, zoomed.first,  1e-9, L"the place under the pointer stays under it");
+            Assert::AreEqual (0.625, zoomed.second, 1e-9);
+
+            view.SetView (zoomed);
+            Assert::AreEqual (0.175, view.Pan (0.1).first, 1e-9);
+            Assert::AreEqual (0.5,   view.Pan (9.0).first, 1e-9, L"no further than the edge");
+            Assert::IsTrue   (view.ZoomAround (250, 100.0) == FlameGraphView::kWholeView);
+        }
+
+
+
         //  A new profile's tree has another node order: the zoom stays on the
         //  routine it was on, under the same callers, wherever its node is
         //  now, and goes back to Top level when the routine is gone.
@@ -1411,14 +1677,14 @@ namespace DebuggerToolPanesTests
             named.kind        = RoutineKind::Call;
             named.address     = 0xDB5C;
             named.symbol      = "OUTDO";
-            named.description = "Applesoft: print the character in A";
+            named.description = "BASIC: print the character in A";
             bare.kind         = RoutineKind::Call;
             bare.address      = 0x0300;
 
-            Assert::AreEqual (std::string ("OUTDO at $DB5C\nApplesoft: print the character in A"), named.GetTipHead());
+            Assert::AreEqual (std::string ("OUTDO at $DB5C\nBASIC: print the character in A"), named.GetTipHead());
             Assert::AreEqual (std::string ("$0300"), bare.GetTipHead(), L"an address alone is the name");
             Assert::AreEqual (std::string ("Top level"), top.GetTipHead());
-            Assert::AreEqual (std::string ("OUTDO ($DB5C, Applesoft: print the character in A)"), ProfileTimeline::GetTimelineName (named));
+            Assert::AreEqual (std::string ("OUTDO ($DB5C, BASIC: print the character in A)"), ProfileTimeline::GetTimelineName (named));
             Assert::AreEqual (std::string ("$0300"), ProfileTimeline::GetTimelineName (bare));
         }
 
@@ -1662,7 +1928,7 @@ namespace DebuggerToolPanesTests
         }
 
 
-        //  The serial log's list has a row for each byte sent and received,
+        //  The serial log's list has rows for the bytes sent and received,
         //  not for the settings and line rows, which are the graph's. The
         //  graph has a lane for each line, and a lane turned off makes it a
         //  lane shorter.
@@ -1702,7 +1968,7 @@ namespace DebuggerToolPanesTests
 
             Assert::AreEqual ((ptrdiff_t) 2, std::ranges::count_if (serial.GetModel().GetView(), [] (int index) { return index >= 0; }), L"the two bytes, not the settings");
             Assert::IsTrue   (serial.GetModel().GetText (false).find (L"Sent") != std::wstring::npos);
-            Assert::IsTrue   (serial.GetModel().GetText (false).find (L"41") != std::wstring::npos, L"the byte in hex");
+            Assert::IsTrue   (serial.GetModel().GetText (false).find (L"\tA\r\n") != std::wstring::npos, L"the byte as text");
             Assert::IsTrue   (serial.GetModel().GetText (false).find (L"Port 1") != std::wstring::npos, L"the //c's first port");
 
             height = serial.GetGraph().GetHeightDip();
@@ -1711,6 +1977,239 @@ namespace DebuggerToolPanesTests
             serial.ShowLane (CommGraph::kIrq, false);
             Assert::AreEqual (height - CommSignalGraph::kLaneDip, serial.GetGraph().GetHeightDip(), L"one lane fewer");
             Assert::IsTrue   (serial.GetModel().GetOptionsText().starts_with ("lanes=11111110"), L"and the choice is in the options");
+        }
+
+
+        //  The line at the pointer is drawn while the pointer is over the
+        //  lanes, and goes when it moves off them or leaves the window.
+        TEST_METHOD (TheSerialGraphsLineFollowsThePointer)
+        {
+            CassoTheme            theme    = CassoTheme::MakeSkeuomorphic();
+            QuietDebuggerHost     host;
+            ToolWindow            window   (theme, host);
+            CommLogController     serial   (window.GetPanePartsForTest(), DebugLogKind::Serial);
+            DxuiDpiScaler         scaler;
+            MockDxuiPainter       painter;
+            MockDxuiTextRenderer  text;
+            DxuiMouseEvent        over;
+            DxuiMouseEvent        leave;
+            auto                  hasLine  = [&]
+            {
+                painter.Reset();
+                serial.GetGraph().Paint (painter, text, theme);
+
+                return std::ranges::any_of (painter.Calls(), [&] (const RecordedPaintCall & call) { return call.argb == theme.PlayheadHoverLine() && call.x == (float) over.positionDip.x; });
+            };
+
+
+
+            window.OnCreate();
+            serial.CreateControls();
+            serial.Configure();
+            scaler.SetDpi (96);
+            serial.GetGraph().Layout (RECT { 0, 0, CommSignalGraph::kLabelDip + 1000, serial.GetGraph().GetHeightDip() }, scaler);
+
+            over.kind        = DxuiMouseEventKind::Move;
+            over.positionDip = POINT { CommSignalGraph::kLabelDip + 100, 5 };
+            leave.kind       = DxuiMouseEventKind::Leave;
+
+            Assert::IsFalse (hasLine());
+            Assert::IsFalse (serial.RouteContentMouse (over), L"the move goes on to the tip");
+            Assert::IsTrue  (hasLine());
+
+            (void) serial.RouteContentMouse (leave);
+            Assert::IsFalse (hasLine(), L"the pointer left the window");
+        }
+
+
+        //  A connection opening or closing is a row, with the far end's
+        //  address as its text, and a byte received with errors lists them.
+        TEST_METHOD (TheSerialLogListsConnectionsAndReceiveErrors)
+        {
+            CassoTheme                                theme    = CassoTheme::MakeSkeuomorphic();
+            QuietDebuggerHost                         host;
+            ToolWindow                                window   (theme, host);
+            CommLogController                         serial   (window.GetPanePartsForTest(), DebugLogKind::Serial);
+            DebugLogDeltas                            deltas;
+            IoLogDelta                                delta;
+            IoLogRow                                  opened;
+            IoLogRow                                  received;
+            std::string                               peer     = "bbs.example.org:23";
+            std::wstring                              text;
+
+
+
+            opened.cycle        = 100;
+            opened.event.kind   = IoEventKind::SerialConnection;
+            opened.event.value  = 1;
+            opened.data         = std::make_shared<const std::vector<Byte>> (peer.begin(), peer.end());
+
+            received.cycle       = 200;
+            received.event.kind  = IoEventKind::SerialReceived;
+            received.event.value = 'C';
+            received.event.reg   = 0x02;
+
+            window.OnCreate();
+            serial.CreateControls();
+            serial.Configure();
+
+            delta.newer = { opened, received };
+            deltas.GetIo (DebugLogKind::Serial).push_back (delta);
+            serial.ApplyLogDeltas (deltas, false);
+
+            text = serial.GetModel().GetText (false);
+            Assert::AreEqual ((ptrdiff_t) 2, std::ranges::count_if (serial.GetModel().GetView(), [] (int index) { return index >= 0; }));
+            Assert::IsTrue   (text.find (L"Connected") != std::wstring::npos);
+            Assert::IsTrue   (text.find (L"bbs.example.org:23") != std::wstring::npos, L"the far end's address");
+            Assert::IsTrue   (text.find (L"Received, framing error") != std::wstring::npos);
+        }
+
+
+        //  A line of text is one row, which grows as its bytes arrive, with
+        //  its length and its text without the high bit.
+        TEST_METHOD (TheSerialLogListsALineAsOneRow)
+        {
+            CassoTheme         theme  = CassoTheme::MakeSkeuomorphic();
+            QuietDebuggerHost  host;
+            ToolWindow         window (theme, host);
+            CommLogController  serial (window.GetPanePartsForTest(), DebugLogKind::Serial);
+            uint64_t           cycle  = 0;
+            size_t             builds = 0;
+            std::wstring       text;
+            auto               add    = [&] (IoEventKind kind, std::initializer_list<Byte> bytes)
+            {
+                DebugLogDeltas  deltas;
+                IoLogDelta      delta;
+
+                for (Byte value : bytes)
+                {
+                    IoLogRow  row;
+
+                    cycle          += 1'000;
+                    row.position    = cycle;
+                    row.cycle       = cycle;
+                    row.event.kind  = kind;
+                    row.event.cycle = cycle;
+                    row.event.value = value;
+                    row.event.chip  = 2;
+                    delta.newer.push_back (row);
+                }
+
+                deltas.GetIo (DebugLogKind::Serial).push_back (delta);
+                serial.ApplyLogDeltas (deltas, false);
+            };
+
+
+
+            window.OnCreate();
+            serial.CreateControls();
+            serial.Configure();
+
+            add (IoEventKind::SerialSent, { 0xC1 });
+            text = serial.GetModel().GetText (false);
+            Assert::IsTrue (text.find (L"Slot 2\tSent\t1\tA\r\n") != std::wstring::npos, text.c_str());
+            builds = serial.GetModel().GetBuildCount();
+
+            add (IoEventKind::SerialSent, { 0xD4, 0x8D });
+            text = serial.GetModel().GetText (false);
+            Assert::IsTrue (text.find (L"Slot 2\tSent\t3\tAT.\r\n") != std::wstring::npos, text.c_str());
+            Assert::AreEqual (builds, serial.GetModel().GetBuildCount(), L"the list was extended, not built again");
+
+            add (IoEventKind::SerialOverrun, { 'O', 'K' });
+            text = serial.GetModel().GetText (false);
+            Assert::IsTrue (text.find (L"Slot 2\tLost\t2\tOK\r\n") != std::wstring::npos, text.c_str());
+            Assert::AreEqual ((ptrdiff_t) 2, std::ranges::count_if (serial.GetModel().GetView(), [] (int index) { return index >= 0; }));
+
+            serial.GetModel().SortBy (CommLogPane::kCycle);
+            add (IoEventKind::SerialOverrun, { '!' });
+            text = serial.GetModel().GetText (false);
+            Assert::IsTrue (text.find (L"Slot 2\tLost\t3\tOK!\r\n") != std::wstring::npos, L"a sorted list too");
+            Assert::AreEqual ((ptrdiff_t) 2, std::ranges::count_if (serial.GetModel().GetView(), [] (int index) { return index >= 0; }));
+        }
+
+
+        //  Behind live, a row has the bytes from before the position.
+        TEST_METHOD (BehindLiveASerialRowEndsAtThePosition)
+        {
+            CassoTheme                             theme    = CassoTheme::MakeSkeuomorphic();
+            QuietDebuggerHost                      host;
+            ToolWindow                             window   (theme, host);
+            CommLogController                      serial   (window.GetPanePartsForTest(), DebugLogKind::Serial);
+            DebugLogDeltas                         deltas;
+            IoLogDelta                             delta;
+            std::unique_ptr<DebuggerViewSnapshot>  snapshot = std::make_unique<DebuggerViewSnapshot>();
+            std::wstring                           text;
+
+
+
+            window.OnCreate();
+            serial.CreateControls();
+            serial.Configure();
+
+            for (Byte value : { 'A', 'B', 'C' })
+            {
+                IoLogRow  row;
+
+                row.position    = 100 * (delta.newer.size() + 1);
+                row.cycle       = 1'000 * (delta.newer.size() + 1);
+                row.event.kind  = IoEventKind::SerialSent;
+                row.event.value = value;
+                delta.newer.push_back (row);
+            }
+
+            deltas.GetIo (DebugLogKind::Serial).push_back (delta);
+            serial.ApplyLogDeltas (deltas, false);
+            Assert::IsTrue (serial.GetModel().GetText (false).find (L"\tABC\r\n") != std::wstring::npos);
+
+            snapshot->history.isBehindLive = true;
+            snapshot->history.position     = 300;
+            serial.Apply (*snapshot);
+            serial.ApplyLogDeltas ({}, false);
+
+            text = serial.GetModel().GetText (false);
+            Assert::IsTrue (text.find (L"Sent\t2\tAB\r\n") != std::wstring::npos, text.c_str());
+        }
+
+
+        //  A connection closing and a receive error are values the Direction
+        //  column can be filtered by, apart from one opening and a good byte.
+        TEST_METHOD (TheSerialLogFiltersByEachDirection)
+        {
+            CassoTheme                 theme  = CassoTheme::MakeSkeuomorphic();
+            QuietDebuggerHost          host;
+            ToolWindow                 window (theme, host);
+            CommLogController          serial (window.GetPanePartsForTest(), DebugLogKind::Serial);
+            DebugLogDeltas             deltas;
+            IoLogDelta                 delta;
+            std::vector<std::wstring>  values;
+            auto                       add    = [&delta] (IoEventKind kind, Byte value, Byte errors)
+            {
+                IoLogRow  row;
+
+                row.cycle       = 1'000 * (delta.newer.size() + 1);
+                row.event.kind  = kind;
+                row.event.value = value;
+                row.event.reg   = errors;
+                delta.newer.push_back (row);
+            };
+
+
+
+            window.OnCreate();
+            serial.CreateControls();
+            serial.Configure();
+
+            add (IoEventKind::SerialConnection, 1,   0);
+            add (IoEventKind::SerialReceived,   'A', 0);
+            add (IoEventKind::SerialReceived,   'B', Acia6551::kRxErrorFraming);
+            add (IoEventKind::SerialOverrun,    'C', 0);
+            add (IoEventKind::SerialConnection, 0,   0);
+            deltas.GetIo (DebugLogKind::Serial).push_back (delta);
+            serial.ApplyLogDeltas (deltas, false);
+
+            values = static_cast<IEventLogFilter &> (serial.GetModel()).GetFilterValues (CommLogPane::kDirection);
+
+            Assert::IsTrue (values == std::vector<std::wstring> { L"Connected", L"Disconnected", L"Lost", L"Received", L"Received, framing error" });
         }
 
 
@@ -1849,7 +2348,7 @@ namespace DebuggerToolPanesTests
             deltas.GetIo (DebugLogKind::Network).push_back (delta);
             network.ApplyLogDeltas (deltas, false);
 
-            Assert::IsTrue   (network.GetModel().GetText (false).find (L"Socket 1\tSent\t3\tGET\t47 45 54") != std::wstring::npos, network.GetModel().GetText (false).c_str());
+            Assert::IsTrue   (network.GetModel().GetText (false).find (L"Socket 1\tSent\t3\tGET\r\n") != std::wstring::npos, network.GetModel().GetText (false).c_str());
             Assert::AreEqual (4 * CommSignalGraph::kLaneDip + CommSignalGraph::kAxisDip, network.GetGraph().GetHeightDip(), L"a lane for each socket");
         }
 

@@ -48,8 +48,23 @@ std::unique_ptr<IBasicProgram> BasicProgramFactory::Create (const IDebugExpressi
         return nullptr;
     }
 
-    reason = "Applesoft is not in memory: the $D000 bank has other code.";
+    reason = "Applesoft BASIC is not in memory: the $D000 bank has other code.";
     return nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BasicProgramFactory::GetMissingLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const char * BasicProgramFactory::GetMissingLabel (const std::string & reason)
+{
+    return (reason == kUnsupportedRelease) ? "no Business BASIC" : "no Applesoft BASIC";
 }
 
 

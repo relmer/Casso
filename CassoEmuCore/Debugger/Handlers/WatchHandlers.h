@@ -43,7 +43,8 @@ public:
     static bool  TryGetBasicName (DebugSession & session, const std::string & text, std::string & name);
 
     //  The value as PRINT writes it, a string in quotes; none unless the
-    //  machine is in a running Applesoft program.
+    //  machine is in a running Applesoft program, and none for an array
+    //  element that does not exist.
     static std::optional<std::string>  ReadBasicValue (DebugSession & session, const std::string & name);
 
 private:

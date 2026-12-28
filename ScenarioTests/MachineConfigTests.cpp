@@ -937,6 +937,52 @@ public:
     }
 
 
+
+    static HRESULT LoadSerialOptions (MachineConfig & config)
+    {
+        std::string  error;
+        std::string  json = R"({
+            "name": "Test",
+            "cpu": "6502",
+            "timing": { "videoStandard": "ntsc", "clockSpeed": 1023000, "cyclesPerScanline": 65 },
+            "ram": [],
+            "systemRom": { "address": "0xD000", "file": "Apple2Plus.rom" },
+            "internalDevices": [],
+            "slots": [
+                { "slot": 2, "device": "super-serial-card",
+                  "ports": [ { "device": "serial-modem", "telnet": false, "listenPort": 6400 } ] }
+            ],
+            "ports": [
+                { "name": "serial1", "device": "serial-com-port", "comPort": "COM3" },
+                { "name": "serial2", "device": "serial-tcp", "host": "localhost", "port": 2323, "listen": true, "telnet": true },
+                { "name": "joystick", "device": "" },
+                { "name": "serial3", "device": "tcp:6502" },
+                { "name": "serial4", "device": "serial-tcp" }
+            ],
+            "video": { "modes": [] },
+            "keyboard": { "type": "test" }
+        })";
+
+        return MachineConfigLoader::Load (json, "TestMachine", { "/mock" }, MockResolveAll, config, error);
+    }
+
+
+
+    TEST_METHOD (Load_LegacySerialKeysBecomeDeviceStrings)
+    {
+        MachineConfig  config;
+        HRESULT        hr = LoadSerialOptions (config);
+
+        AssertSucceeded (hr);
+        Assert::AreEqual (std::string ("modem:6400?telnet=0"), config.slots[0].ports[0].device, L"an explicit false turns the modem's Telnet off");
+        Assert::AreEqual (std::string ("com:COM3"),            config.ports[0].device);
+        Assert::AreEqual (std::string ("tcp:2323?telnet"),     config.ports[1].device, L"a listening port has no host");
+        Assert::AreEqual (std::string(),                       config.ports[2].device);
+        Assert::AreEqual (std::string ("tcp:6502"),            config.ports[3].device, L"a device string is read as written");
+        Assert::AreEqual (std::string ("tcp::1977"),           config.ports[4].device, L"TCP connecting out with no host fails to parse");
+    }
+
+
     //  Machine JSON with one slot entry after the minimal fields.
     static std::string JsonWithSlot (const std::string & slotEntry)
     {

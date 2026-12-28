@@ -42,6 +42,7 @@ public:
     std::optional<SettingsProFilePlacement>  lastProFilePlacement;
     int                                      queuedResetCount           = 0;
     std::vector<std::string>                 serialConnects;
+    int                                      lastSerialSlot             = 0;
     std::string                              lastSerialSw1;
     std::string                              lastSerialSw2;
     int                                      applyCount                 = 0;
@@ -106,8 +107,9 @@ public:
         serialConnects.push_back (std::format ("parallel {} {}", slot, attached ? "on" : "off"));
     }
 
-    void ApplySerialCardSwitches (const std::string & sw1, const std::string & sw2) override
+    void ApplySerialCardSwitches (int slot, const std::string & sw1, const std::string & sw2) override
     {
+        lastSerialSlot = slot;
         lastSerialSw1 = sw1;
         lastSerialSw2 = sw2;
         ++applyCount;

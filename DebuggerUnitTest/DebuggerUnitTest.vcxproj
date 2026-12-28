@@ -253,6 +253,7 @@
     <ClCompile Include="..\UnitTest\DebuggerTests\MemoryMapTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\SerialWaveformTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\CommGraphTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CommLogHexTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\BreakpointTableTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\WatchpointTableTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\CFrameUnwinderTests.cpp" />
@@ -382,6 +383,7 @@
     <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerBasicFollowTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerCodeMenuTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerToolPanesTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\SerialLogRunsTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerPaneMenuTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerPaneListTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\SoftRegisterLayoutTests.cpp" />

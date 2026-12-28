@@ -170,6 +170,13 @@ Entries before versioning was introduced use dates only.
   `SBX`, `SBC` (`$EB`), `LAS`, and the unstable `ANE`, `LXA`, `SHA`, `SHX`,
   `SHY` and `TAS`. `ANE` and `LXA` use the constant `$EE`. On real hardware the
   constant varies from chip to chip.
+- Choose what is on the //c's and //c Plus's serial ports and disk port on
+  the new Ports tab in Settings.
+- Connect an ImageWriter II, a modem, a COM port on the PC, or a TCP connection
+  to a Super Serial Card or either //c serial port. Dial out and take
+  incoming calls over the Internet with the modem's Hayes `AT` commands.
+- Choose whether a parallel card has the ImageWriter II attached, on the
+  Slots tab.
 
 #### Casso Explorer
 
@@ -256,6 +263,15 @@ Entries before versioning was introduced use dates only.
 - Hide the menu rows that move drives onto the desk on flat themes.
 - Label the //c Plus's port drive menu rows "Attach" and "Detach".
 - Move a disk from the drive it is in when you insert it into another drive.
+- List each connector the ImageWriter II is attached to on the Printing tab.
+  Each line is a link to that connector's tab.
+- Remove the Disk port tab. Its drives are on the Ports tab.
+- Selecting a new machine on the Machine tab immediately shows that machine's
+  settings on the other tabs. Before, the other tabs continued to work against
+  the previously selected machine.
+- Mark the running machine and each machine that has unsaved changes in the
+  machine list.
+- Show the picked machine in the Settings title, and whether it is running.
 
 #### Casso Explorer
 

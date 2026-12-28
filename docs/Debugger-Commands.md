@@ -37,9 +37,9 @@ AppleWin commands:
     BP addr[,len|:last]|file:line [IF expr]
                               Set an execution breakpoint, or one on PC with < > = !
     BPA addr[,len|:last]      Set an execution breakpoint and a data breakpoint
-    BPBASIC line [IF expr]    Stop as an Applesoft line begins
+    BPBASIC line [IF expr]    Stop as a BASIC line begins
     BPBASICVAR name [IF expr]
-                              Stop after the Applesoft statement that changes a variable or array element
+                              Stop after the BASIC statement that changes a variable or array element
     BPBEAM line cycle|VBL|OFF
                               Stop when the beam is at a scanline and cycle, or at vertical blank
     BPC #|*                   Clear a breakpoint, or all of them
@@ -75,7 +75,7 @@ AppleWin commands:
     BRK [0|1|2|3|ALL] [ON|OFF] [IF expr]
                               Stop on BRK, or on invalid opcodes of a length
     BRKBASIC [ON|OFF] [IF expr]
-                              Stop on an Applesoft error, whether ONERR handles it or not
+                              Stop on a BASIC error, whether ONERR handles it or not
     BRKINT [ON|OFF] [IF expr]
                               Stop on an interrupt
     BRKOP [opcode | mnemonic ...] [IF expr]
@@ -189,7 +189,7 @@ AppleWin commands:
     SYMASM [name|addr|name=addr|! name|cmd]
                               Find or add a symbol in the assembler table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
     SYMBASIC [name|addr|name=addr|! name|cmd]
-                              Find or add a symbol in the Applesoft table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
+                              Find or add a symbol in the BASIC table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
     SYMDOS33, SYMDOS [name|addr|name=addr|! name|cmd]
                               Find or add a symbol in the DOS 3.3 table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
     SYMINFO                   Show each symbol table's count and whether it is on
@@ -260,9 +260,9 @@ AppleWin commands:
 
 Casso commands:
   Running and stepping
-    BASICLINE                 Run to the start of the next Applesoft line
-    BASICOUT                  Run to the Applesoft statement after the active GOSUB returns
-    BASICSTEP                 Run to the start of the next Applesoft statement
+    BASICLINE                 Run to the start of the next BASIC line
+    BASICOUT                  Run to the BASIC statement after the active GOSUB returns
+    BASICSTEP                 Run to the start of the next BASIC statement
     BUDGET cycles             Stop each run after a number of cycles, in decimal; 0 removes the limit
     HISTORY [ON|OFF|SAVE file [span]|FIND [BACK] [CASE] [FROM cycle] [MAX n] [LIMIT s] {text|WRITE addr}|cycle [n]|AT index [n]|LAST [n]]
                               List the instruction trace, turn it on or off, save it, or find text or a write in it
@@ -286,11 +286,11 @@ Casso commands:
     PATCH addr value ...      Store values at addr, ROM included
     SWITCHES                  Show the soft switches
   Symbols and source
-    BASICCLEAR                Clear the Applesoft program in memory, as NEW does
-    BASICLOAD file            Replace the Applesoft program in memory with the listing in a text file
-    BASICSAVE file            Save the Applesoft program in memory to a text file as a listing
-    BASICSTACK                List the Applesoft program's active GOSUB returns and FOR loops
-    BASICVARS                 List the Applesoft program's variables and arrays with their values
+    BASICCLEAR                Clear the BASIC program in memory, as NEW does
+    BASICLOAD file            Replace the BASIC program in memory with the listing in a text file
+    BASICSAVE file            Save the BASIC program in memory to a text file as a listing
+    BASICSTACK                List the BASIC program's active GOSUB returns and FOR loops
+    BASICVARS                 List the BASIC program's variables and arrays with their values
     SRC [ON|OFF|CLEAR]        Show the source line at PC, step by source lines, or unload the debug file
   Display and panels
     PANEL [LIST|SHOW name|[OPEN|CLOSE] name [OPEN|CLOSE]]
@@ -350,9 +350,9 @@ Monitor commands:
 Casso commands:
   Running and stepping
     /= addr                   Set the program counter
-    /BASICLINE                Run to the start of the next Applesoft line
-    /BASICOUT                 Run to the Applesoft statement after the active GOSUB returns
-    /BASICSTEP                Run to the start of the next Applesoft statement
+    /BASICLINE                Run to the start of the next BASIC line
+    /BASICOUT                 Run to the BASIC statement after the active GOSUB returns
+    /BASICSTEP                Run to the start of the next BASIC statement
     /BUDGET cycles            Stop each run after a number of cycles, in decimal; 0 removes the limit
     /CYCLES [ABS|REL|PART]    Show the cycles in total, in the last run, or since RCC
     /FRAME [count]            Run one video frame, or count of them
@@ -389,9 +389,9 @@ Casso commands:
     /BP addr[,len|:last]|file:line [IF expr]
                               Set an execution breakpoint, or one on PC with < > = !
     /BPA addr[,len|:last]     Set an execution breakpoint and a data breakpoint
-    /BPBASIC line [IF expr]   Stop as an Applesoft line begins
+    /BPBASIC line [IF expr]   Stop as a BASIC line begins
     /BPBASICVAR name [IF expr]
-                              Stop after the Applesoft statement that changes a variable or array element
+                              Stop after the BASIC statement that changes a variable or array element
     /BPBEAM line cycle|VBL|OFF
                               Stop when the beam is at a scanline and cycle, or at vertical blank
     /BPC #|*                  Clear a breakpoint, or all of them
@@ -428,7 +428,7 @@ Casso commands:
     /BRK [0|1|2|3|ALL] [ON|OFF] [IF expr]
                               Stop on BRK, or on invalid opcodes of a length
     /BRKBASIC [ON|OFF] [IF expr]
-                              Stop on an Applesoft error, whether ONERR handles it or not
+                              Stop on a BASIC error, whether ONERR handles it or not
     /BRKINT [ON|OFF] [IF expr]
                               Stop on an interrupt
     /BRKOP [opcode | mnemonic ...] [IF expr]
@@ -526,18 +526,18 @@ Casso commands:
                               Mark memory as words, 4 a line
     /X addr[,len|:last]       Make a data block code again
   Symbols and source
-    /BASICCLEAR               Clear the Applesoft program in memory, as NEW does
-    /BASICLOAD file           Replace the Applesoft program in memory with the listing in a text file
-    /BASICSAVE file           Save the Applesoft program in memory to a text file as a listing
-    /BASICSTACK               List the Applesoft program's active GOSUB returns and FOR loops
-    /BASICVARS                List the Applesoft program's variables and arrays with their values
+    /BASICCLEAR               Clear the BASIC program in memory, as NEW does
+    /BASICLOAD file           Replace the BASIC program in memory with the listing in a text file
+    /BASICSAVE file           Save the BASIC program in memory to a text file as a listing
+    /BASICSTACK               List the BASIC program's active GOSUB returns and FOR loops
+    /BASICVARS                List the BASIC program's variables and arrays with their values
     /SRC [ON|OFF|CLEAR]       Show the source line at PC, step by source lines, or unload the debug file
     /SYM [name|addr|name=addr|! name|cmd]
                               Find or add a symbol in any table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol; SYM LOAD also reads an ELF file as a debug file
     /SYMASM [name|addr|name=addr|! name|cmd]
                               Find or add a symbol in the assembler table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
     /SYMBASIC [name|addr|name=addr|! name|cmd]
-                              Find or add a symbol in the Applesoft table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
+                              Find or add a symbol in the BASIC table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
     /SYMDOS33, /SYMDOS [name|addr|name=addr|! name|cmd]
                               Find or add a symbol in the DOS 3.3 table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
     /SYMINFO                  Show each symbol table's count and whether it is on
@@ -664,9 +664,9 @@ GSSquared commands:
 Casso commands:
   Running and stepping
     = addr                    Set the program counter
-    BASICLINE                 Run to the start of the next Applesoft line
-    BASICOUT                  Run to the Applesoft statement after the active GOSUB returns
-    BASICSTEP                 Run to the start of the next Applesoft statement
+    BASICLINE                 Run to the start of the next BASIC line
+    BASICOUT                  Run to the BASIC statement after the active GOSUB returns
+    BASICSTEP                 Run to the start of the next BASIC statement
     BUDGET cycles             Stop each run after a number of cycles, in decimal; 0 removes the limit
     CYCLES [ABS|REL|PART]     Show the cycles in total, in the last run, or since RCC
     FRAME [count]             Run one video frame, or count of them
@@ -695,9 +695,9 @@ Casso commands:
     TF [ON|OFF] [file] [V]    Turn tracing to a file on or off, or with ON or OFF set it; V adds the video position
   Breakpoints
     BPA addr[,len|:last]      Set an execution breakpoint and a data breakpoint
-    BPBASIC line [IF expr]    Stop as an Applesoft line begins
+    BPBASIC line [IF expr]    Stop as a BASIC line begins
     BPBASICVAR name [IF expr]
-                              Stop after the Applesoft statement that changes a variable or array element
+                              Stop after the BASIC statement that changes a variable or array element
     BPBEAM line cycle|VBL|OFF
                               Stop when the beam is at a scanline and cycle, or at vertical blank
     BPCHANGE # flags          Change a breakpoint's flags: E enabled, T temporary, S stops
@@ -723,7 +723,7 @@ Casso commands:
     BRK [0|1|2|3|ALL] [ON|OFF] [IF expr]
                               Stop on BRK, or on invalid opcodes of a length
     BRKBASIC [ON|OFF] [IF expr]
-                              Stop on an Applesoft error, whether ONERR handles it or not
+                              Stop on a BASIC error, whether ONERR handles it or not
     BRKINT [ON|OFF] [IF expr]
                               Stop on an interrupt
     BRKOP [opcode | mnemonic ...] [IF expr]
@@ -808,16 +808,16 @@ Casso commands:
     Z [name [=]] [addr[,len|:last]]
                               Mark memory as bytes, or list the data blocks
   Symbols and source
-    BASICCLEAR                Clear the Applesoft program in memory, as NEW does
-    BASICLOAD file            Replace the Applesoft program in memory with the listing in a text file
-    BASICSAVE file            Save the Applesoft program in memory to a text file as a listing
-    BASICSTACK                List the Applesoft program's active GOSUB returns and FOR loops
-    BASICVARS                 List the Applesoft program's variables and arrays with their values
+    BASICCLEAR                Clear the BASIC program in memory, as NEW does
+    BASICLOAD file            Replace the BASIC program in memory with the listing in a text file
+    BASICSAVE file            Save the BASIC program in memory to a text file as a listing
+    BASICSTACK                List the BASIC program's active GOSUB returns and FOR loops
+    BASICVARS                 List the BASIC program's variables and arrays with their values
     SRC [ON|OFF|CLEAR]        Show the source line at PC, step by source lines, or unload the debug file
     SYMASM [name|addr|name=addr|! name|cmd]
                               Find or add a symbol in the assembler table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
     SYMBASIC [name|addr|name=addr|! name|cmd]
-                              Find or add a symbol in the Applesoft table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
+                              Find or add a symbol in the BASIC table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
     SYMDOS33, SYMDOS [name|addr|name=addr|! name|cmd]
                               Find or add a symbol in the DOS 3.3 table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
     SYMINFO                   Show each symbol table's count and whether it is on
@@ -922,9 +922,9 @@ WinDbg commands:
 Casso commands:
   Running and stepping
     != addr                   Set the program counter
-    !BASICLINE                Run to the start of the next Applesoft line
-    !BASICOUT                 Run to the Applesoft statement after the active GOSUB returns
-    !BASICSTEP                Run to the start of the next Applesoft statement
+    !BASICLINE                Run to the start of the next BASIC line
+    !BASICOUT                 Run to the BASIC statement after the active GOSUB returns
+    !BASICSTEP                Run to the start of the next BASIC statement
     !BUDGET cycles            Stop each run after a number of cycles, in decimal; 0 removes the limit
     !CYCLES [ABS|REL|PART]    Show the cycles in total, in the last run, or since RCC
     !FRAME [count]            Run one video frame, or count of them
@@ -953,9 +953,9 @@ Casso commands:
     !TF [ON|OFF] [file] [V]   Turn tracing to a file on or off, or with ON or OFF set it; V adds the video position
   Breakpoints
     !BPA addr[,len|:last]     Set an execution breakpoint and a data breakpoint
-    !BPBASIC line [IF expr]   Stop as an Applesoft line begins
+    !BPBASIC line [IF expr]   Stop as a BASIC line begins
     !BPBASICVAR name [IF expr]
-                              Stop after the Applesoft statement that changes a variable or array element
+                              Stop after the BASIC statement that changes a variable or array element
     !BPBEAM line cycle|VBL|OFF
                               Stop when the beam is at a scanline and cycle, or at vertical blank
     !BPCHANGE # flags         Change a breakpoint's flags: E enabled, T temporary, S stops
@@ -980,7 +980,7 @@ Casso commands:
     !BRK [0|1|2|3|ALL] [ON|OFF] [IF expr]
                               Stop on BRK, or on invalid opcodes of a length
     !BRKBASIC [ON|OFF] [IF expr]
-                              Stop on an Applesoft error, whether ONERR handles it or not
+                              Stop on a BASIC error, whether ONERR handles it or not
     !BRKINT [ON|OFF] [IF expr]
                               Stop on an interrupt
     !BRKOP [opcode | mnemonic ...] [IF expr]
@@ -1078,15 +1078,15 @@ Casso commands:
                               Mark memory as words, 4 a line
     !X addr[,len|:last]       Make a data block code again
   Symbols and source
-    !BASICCLEAR               Clear the Applesoft program in memory, as NEW does
-    !BASICLOAD file           Replace the Applesoft program in memory with the listing in a text file
-    !BASICSAVE file           Save the Applesoft program in memory to a text file as a listing
-    !BASICSTACK               List the Applesoft program's active GOSUB returns and FOR loops
-    !BASICVARS                List the Applesoft program's variables and arrays with their values
+    !BASICCLEAR               Clear the BASIC program in memory, as NEW does
+    !BASICLOAD file           Replace the BASIC program in memory with the listing in a text file
+    !BASICSAVE file           Save the BASIC program in memory to a text file as a listing
+    !BASICSTACK               List the BASIC program's active GOSUB returns and FOR loops
+    !BASICVARS                List the BASIC program's variables and arrays with their values
     !SYMASM [name|addr|name=addr|! name|cmd]
                               Find or add a symbol in the assembler table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
     !SYMBASIC [name|addr|name=addr|! name|cmd]
-                              Find or add a symbol in the Applesoft table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
+                              Find or add a symbol in the BASIC table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
     !SYMDOS33, !SYMDOS [name|addr|name=addr|! name|cmd]
                               Find or add a symbol in the DOS 3.3 table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
     !SYMINFO                  Show each symbol table's count and whether it is on
@@ -1148,9 +1148,9 @@ A bare number is hex; $, 0x or # also marks hex, and 0n marks decimal, as in 0n1
 Casso commands:
   Running and stepping
     = addr                    Set the program counter
-    BASICLINE                 Run to the start of the next Applesoft line
-    BASICOUT                  Run to the Applesoft statement after the active GOSUB returns
-    BASICSTEP                 Run to the start of the next Applesoft statement
+    BASICLINE                 Run to the start of the next BASIC line
+    BASICOUT                  Run to the BASIC statement after the active GOSUB returns
+    BASICSTEP                 Run to the start of the next BASIC statement
     BUDGET cycles             Stop each run after a number of cycles, in decimal; 0 removes the limit
     CYCLES [ABS|REL|PART]     Show the cycles in total, in the last run, or since RCC
     FRAME [count]             Run one video frame, or count of them
@@ -1190,9 +1190,9 @@ Casso commands:
     BP addr[,len|:last]|file:line [IF expr]
                               Set an execution breakpoint, or one on PC with < > = !
     BPA addr[,len|:last]      Set an execution breakpoint and a data breakpoint
-    BPBASIC line [IF expr]    Stop as an Applesoft line begins
+    BPBASIC line [IF expr]    Stop as a BASIC line begins
     BPBASICVAR name [IF expr]
-                              Stop after the Applesoft statement that changes a variable or array element
+                              Stop after the BASIC statement that changes a variable or array element
     BPBEAM line cycle|VBL|OFF
                               Stop when the beam is at a scanline and cycle, or at vertical blank
     BPC #|*                   Clear a breakpoint, or all of them
@@ -1228,7 +1228,7 @@ Casso commands:
     BRK [0|1|2|3|ALL] [ON|OFF] [IF expr]
                               Stop on BRK, or on invalid opcodes of a length
     BRKBASIC [ON|OFF] [IF expr]
-                              Stop on an Applesoft error, whether ONERR handles it or not
+                              Stop on a BASIC error, whether ONERR handles it or not
     BRKINT [ON|OFF] [IF expr]
                               Stop on an interrupt
     BRKOP [opcode | mnemonic ...] [IF expr]
@@ -1343,18 +1343,18 @@ Casso commands:
     U [addr[,len|:last]]      Disassemble, or continue the last listing
     X addr[,len|:last]        Make a data block code again
   Symbols and source
-    BASICCLEAR                Clear the Applesoft program in memory, as NEW does
-    BASICLOAD file            Replace the Applesoft program in memory with the listing in a text file
-    BASICSAVE file            Save the Applesoft program in memory to a text file as a listing
-    BASICSTACK                List the Applesoft program's active GOSUB returns and FOR loops
-    BASICVARS                 List the Applesoft program's variables and arrays with their values
+    BASICCLEAR                Clear the BASIC program in memory, as NEW does
+    BASICLOAD file            Replace the BASIC program in memory with the listing in a text file
+    BASICSAVE file            Save the BASIC program in memory to a text file as a listing
+    BASICSTACK                List the BASIC program's active GOSUB returns and FOR loops
+    BASICVARS                 List the BASIC program's variables and arrays with their values
     SRC [ON|OFF|CLEAR]        Show the source line at PC, step by source lines, or unload the debug file
     SYM [name|addr|name=addr|! name|cmd]
                               Find or add a symbol in any table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol; SYM LOAD also reads an ELF file as a debug file
     SYMASM [name|addr|name=addr|! name|cmd]
                               Find or add a symbol in the assembler table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
     SYMBASIC [name|addr|name=addr|! name|cmd]
-                              Find or add a symbol in the Applesoft table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
+                              Find or add a symbol in the BASIC table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
     SYMDOS33, SYMDOS [name|addr|name=addr|! name|cmd]
                               Find or add a symbol in the DOS 3.3 table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
     SYMINFO                   Show each symbol table's count and whether it is on

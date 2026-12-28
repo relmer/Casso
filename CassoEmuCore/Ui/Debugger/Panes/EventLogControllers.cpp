@@ -715,6 +715,7 @@ void DiskLogController::Configure()
 void DiskLogController::AddToDock (DxuiDockSite & dock)
 {
     m_frame = std::make_unique<DebuggerPaneFrame> (m_title);
+    m_frame->SetMinFillDip (kMinListDip);
     m_frame->AddPart (m_bar.GetSlot(), PaneBarSlot::GetHeightPx);
     m_frame->AddPart (m_error, [] (int, const DxuiDpiScaler & scaler) { return scaler.ToPx (kErrorDip); },
                       [this] { return !m_error->GetText().empty(); });
@@ -961,6 +962,7 @@ void InputLogController::Configure()
 void InputLogController::AddToDock (DxuiDockSite & dock)
 {
     m_frame = std::make_unique<DebuggerPaneFrame> (m_title);
+    m_frame->SetMinFillDip (kMinListDip);
     m_frame->AddPart (m_bar.GetSlot(), PaneBarSlot::GetHeightPx);
     m_frame->AddPart (m_list);
 
@@ -1208,6 +1210,7 @@ void IoLogController::Configure()
 void IoLogController::AddToDock (DxuiDockSite & dock)
 {
     m_frame = std::make_unique<DebuggerPaneFrame> (m_title);
+    m_frame->SetMinFillDip (kMinListDip);
     m_frame->AddPart (m_bar.GetSlot(), PaneBarSlot::GetHeightPx);
     m_frame->AddPart (m_list);
 

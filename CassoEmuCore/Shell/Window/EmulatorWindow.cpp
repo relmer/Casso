@@ -1446,8 +1446,13 @@ void EmulatorShell::OnDestroy()
     m_window->ShutdownDragDrop();
 
     // The pickers are owned by this window and insert in this machine's
-    // drives.
-    m_drivePickers->CloseAll();
+    // drives. At a sign-out the CPU thread has stopped, which ends the
+    // message loop with the window open, so the destructor destroys the
+    // window after the pickers.
+    if (m_drivePickers != nullptr)
+    {
+        m_drivePickers->CloseAll();
+    }
 
     // Join the printer drain thread before teardown frees the card, and
     // persist the pending strip on clean exit (FR-026); empty clears any stale

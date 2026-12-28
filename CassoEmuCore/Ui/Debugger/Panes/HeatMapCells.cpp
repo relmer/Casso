@@ -471,7 +471,7 @@ void HeatMapCells::MarkSymbols()
 
     for (size_t address = 0; address < kCount; address++)
     {
-        if (HeatMapOptions::IsShown (m_shownBank, (Word) address) &&
+        if (HeatMapOptions::HasCpuAddress (m_shownBank, (Word) address) &&
             m_symbols->TryGetNameAt (HeatMapOptions::GetCpuAddress (m_shownBank, (Word) address), name))
         {
             m_symbolMarks[address] = 1;
@@ -554,6 +554,11 @@ std::vector<uint32_t> HeatMapCells::GetOutlineColors (Word address) const
     if (m_stack == address)
     {
         colors.push_back (m_palette.stack);
+    }
+
+    if (!HeatMapOptions::HasCpuAddress (m_shownBank, address))
+    {
+        return colors;
     }
 
     for (const Breakpoint & breakpoint : m_breakpoints)
@@ -930,7 +935,8 @@ bool HeatMapCells::IsMarked (Word address) const
 
 
     return m_pc == address || m_stack == address || m_found == address ||
-           std::ranges::any_of (m_breakpoints, [cpu] (const Breakpoint & each) { return cpu >= each.first && cpu <= each.last; });
+           (HeatMapOptions::HasCpuAddress (m_shownBank, address) &&
+            std::ranges::any_of (m_breakpoints, [cpu] (const Breakpoint & each) { return cpu >= each.first && cpu <= each.last; }));
 }
 
 

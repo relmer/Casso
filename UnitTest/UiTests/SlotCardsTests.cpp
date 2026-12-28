@@ -393,7 +393,7 @@ public:
         AssertSucceeded (st.SetSlotCard (2, "", error));
         AssertSucceeded (st.SetSlotCard (1, kpszSuperSerialCardDevice, error));
         AssertSucceeded (st.SetSlotCard (5, SettingsPanelState::kpszNetworkCardDevice, error));
-        AssertSucceeded (st.SetSerialCardSwitches ("0110110", "0101101"));
+        AssertSucceeded (st.SetSerialCardSwitches (1, "0110110", "0101101"));
         st.SetNetworkLanAccess (true);
         SaveAndReload (st, reloaded, kShipped);
 
@@ -556,6 +556,72 @@ public:
         Assert::IsTrue   (st.RequiresReset());
     }
 
+
+    //  An error in the serial card's options is found while another slot is
+    //  selected, and moving to it selects the card's slot. It has no effect
+    //  once the card is out of its slot.
+    TEST_METHOD (Page_FindsAnErrorInTheSerialCardsOptions)
+    {
+        constexpr int          kSerialSlot    = 2;
+        SettingsPanelState     st;
+        SlotsPage              page;
+        JsonValue              machine        = Parse (R"JSON({
+            "$cassoMachineVersion": 1,
+            "name": "Apple //e",
+            "internalDevices": [ { "type": "keyboard" } ],
+            "slots": [ { "slot": 2, "device": "super-serial-card", "firmware": "SSC.rom" } ]
+        })JSON");
+        SerialAttachmentView  & view           = page.GetSerialPage().GetAttachment();
+        IDxuiControl          * focused        = nullptr;
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        AssertSucceeded (st.SetSerialAttachment (SerialPortId::Card, { "tcp:1977", "" }, kSerialSlot));
+        page.SetState (&st);
+        page.SetOnFocusRequest ([&focused] (IDxuiControl * control) { focused = control; });
+        page.SelectSlot (kSerialSlot);
+        Assert::IsFalse (page.HasSerialError());
+
+        view.GetPortInput().SetFocused (true);
+        view.GetPortInput().OnChar     (L'x');
+        Assert::IsTrue (page.HasSerialError());
+
+        page.SelectSlot (kSerialSlot + 1);
+        Assert::IsTrue (page.HasSerialError());
+
+        page.FocusSerialError();
+        Assert::AreEqual (kSerialSlot, page.GetSelectedSlot());
+        Assert::IsTrue   (page.HasSerialError(), L"the text to correct is there");
+        Assert::IsTrue   (focused == &view.GetPortInput());
+
+        page.ChooseCard (0);
+        Assert::IsFalse  (page.HasSerialError(), L"the slot is empty");
+    }
+
+
+    //  The serial card's notes include the machine's title while another
+    //  slot is selected, since the panel is sized for them. Settings loads
+    //  the machine after the page has its state.
+    TEST_METHOD (Page_SerialNotesHaveTheMachinesTitleWithAnotherSlotSelected)
+    {
+        constexpr int         kOtherSlot = 6;
+        SettingsPanelState    st;
+        SlotsPage             page;
+        JsonValue             machine    = Parse (kMachineJson);
+        std::wstring          notes;
+
+
+
+        page.SetState   (&st);
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        page.SelectSlot (kOtherSlot);
+        page.Rebuild();
+
+        page.GetSerialPage().GetAttachment().GetLargestHeightPx ({}, [&notes] (const std::wstring & note) { notes += note; return 0; });
+
+        Assert::IsTrue (notes.find (L"Apple //e") != std::wstring::npos);
+    }
 
     //  A slot whose running card differs from settings lists the running
     //  card until a card is picked for it; then it lists the card picked.
@@ -827,6 +893,111 @@ public:
         Assert::IsTrue (page.GetPromptText().ends_with (L" has no options."));
     }
 
+
+    //  A parallel card put in a slot has the printer, also when another
+    //  connector has it, and its panel has the "Attached" dropdown in place
+    //  of the note for a card with no options.
+    TEST_METHOD (Page_ANewParallelCardHasThePrinter)
+    {
+        using Kind = PrinterConnection::Kind;
+
+        SettingsPanelState  st;
+        SlotsPage           page;
+        JsonValue           machine = Parse (R"JSON({
+            "$cassoMachineVersion": 1,
+            "name": "Apple //e",
+            "internalDevices": [ { "type": "keyboard" } ],
+            "slots": [
+                { "slot": 1, "device": "parallel-printer" },
+                { "slot": 6, "device": "disk-ii", "rom": "Disk2.rom", "ports": [ "disk-ii-drive", "disk-ii-drive" ] }
+            ]
+        })JSON");
+        DxuiDpiScaler       scaler;
+        std::wstring        error;
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        AssertSucceeded (st.SetSlotCard (5, kpszParallelPrinterDevice, error));
+
+        Assert::IsTrue (st.GetPrinterConnections() == std::vector<PrinterConnection> { { Kind::ParallelCard, 1 }, { Kind::ParallelCard, 5 } });
+
+        page.SetState (&st);
+        page.SelectSlot (5);
+        page.Layout ({ 0, 0, 1000, 700 }, scaler);
+
+        Assert::IsTrue   (page.GetPromptText().empty(), page.GetPromptText().c_str());
+        Assert::IsTrue   (page.GetParallelPane().GetDropdown().IsVisible());
+        Assert::AreEqual ((int) ParallelCardPane::kPrinterChoice, page.GetParallelPane().GetDropdown().GetSelectedIndex());
+
+        page.SelectSlot (6);
+        page.Layout ({ 0, 0, 1000, 700 }, scaler);
+        Assert::IsFalse (page.GetParallelPane().GetDropdown().IsVisible(), L"another card's panel doesn't have it");
+    }
+
+
+    //  With two Super Serial Cards, the panel edits the one in the selected
+    //  slot.
+    TEST_METHOD (Page_TheSecondSerialCardIsTheOneEdited)
+    {
+        SettingsPanelState  st;
+        SlotsPage           page;
+        JsonValue           machine = Parse (R"JSON({
+            "$cassoMachineVersion": 1,
+            "name": "Apple //e",
+            "internalDevices": [ { "type": "keyboard" } ],
+            "slots": [
+                { "slot": 2, "device": "super-serial-card", "firmware": "SSC.rom", "enabled": true },
+                { "slot": 4, "device": "super-serial-card", "firmware": "SSC.rom", "enabled": true, "ports": [ "modem" ] }
+            ]
+        })JSON");
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        page.SetState (&st);
+        page.SelectSlot (4);
+
+        Assert::AreEqual (std::string ("modem"), page.GetSerialPage().GetAttachment().GetChoice().device);
+
+        page.GetSerialPage().GetRestoreButton().Click();
+
+        Assert::AreEqual (std::string(), st.GetSerialAttachment (SerialPortId::Card, 4).device);
+
+        page.SelectSlot (2);
+        Assert::AreEqual (std::string(), page.GetSerialPage().GetAttachment().GetChoice().device, L"the first card's connector");
+    }
+
+
+    //  A card that has the printer is no longer one of the printer's
+    //  connections once it is replaced or removed.
+    TEST_METHOD (ReplacingOrRemovingACardRemovesItsPrinterConnection)
+    {
+        using Kind = PrinterConnection::Kind;
+
+        SettingsPanelState  st;
+        JsonValue           machine = Parse (R"JSON({
+            "$cassoMachineVersion": 1,
+            "name": "Apple //e",
+            "internalDevices": [ { "type": "keyboard" } ],
+            "slots": [
+                { "slot": 1, "device": "parallel-printer" },
+                { "slot": 2, "device": "super-serial-card", "firmware": "SSC.rom", "enabled": true, "ports": [ "imagewriter" ] }
+            ]
+        })JSON");
+        std::wstring        error;
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        Assert::IsTrue (st.GetPrinterConnections() == std::vector<PrinterConnection> { { Kind::ParallelCard, 1 }, { Kind::SerialCard, 2 } });
+
+        AssertSucceeded (st.SetSlotCard (1, kpszProFileCardDevice, error));
+        Assert::IsTrue (st.GetPrinterConnections() == std::vector<PrinterConnection> { { Kind::SerialCard, 2 } }, L"the parallel card was replaced");
+
+        AssertSucceeded (st.SetSlotCard (2, "", error));
+        Assert::IsTrue (st.GetPrinterConnections().empty(), L"the serial card was removed");
+    }
 
     //  A note icon is a tab stop only from its slot's dropdown, and the
     //  dropdown leaves room after the card's name for it.

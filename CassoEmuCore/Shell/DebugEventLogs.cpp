@@ -1349,6 +1349,21 @@ bool DebugEventLogs::TryMakeRow (
             event.type               = InputEventType::HostSerialByte;
             event.payload.io.address = isRow ? m_machine.GetRefs().serialChips[record.detail]->GetCommPort() : 0;
             event.payload.io.value   = record.value;
+            event.payload.io.flags   = static_cast<uint8_t> (record.data);
+            break;
+
+        case InputKind::SerialLines:
+            isRow                    = record.detail < m_machine.GetRefs().serialChips.size();
+            event.type               = InputEventType::HostSerialLines;
+            event.payload.io.address = isRow ? m_machine.GetRefs().serialChips[record.detail]->GetCommPort() : 0;
+            event.payload.io.value   = record.value;
+            break;
+
+        case InputKind::AciaConnection:
+            isRow                    = record.detail < m_machine.GetRefs().serialChips.size();
+            event.type               = InputEventType::HostSerialLink;
+            event.payload.io.address = isRow ? m_machine.GetRefs().serialChips[record.detail]->GetCommPort() : 0;
+            event.payload.io.value   = record.value;
             break;
 
         default:

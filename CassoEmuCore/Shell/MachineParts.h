@@ -18,7 +18,6 @@ class Apple2eMmu;
 class Apple3System;
 class AppleMouse;
 class CharacterRomData;
-class IAciaEndpoint;
 class Prng;
 class SiriusJoyport;
 
@@ -61,10 +60,7 @@ struct MachineParts
     std::unique_ptr<EmuCpu>                      cpu;
     std::unique_ptr<Prng>                        prng;
 
-    // The ACIA endpoints are apart from the devices, since an IAciaEndpoint
-    // is not a MemoryDevice.
     std::vector<std::unique_ptr<MemoryDevice>>   ownedDevices;
-    std::vector<std::unique_ptr<IAciaEndpoint>>  ownedAciaEndpoints;
     std::vector<std::unique_ptr<VideoOutput>>    videoModes;
 
     // 4K of glyphs, on the heap for its size.

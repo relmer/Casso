@@ -217,6 +217,13 @@ static constexpr const char *  kpszSerialLoopback = "serial-loopback";
 static constexpr const char *  kpszSerialFileOut  = "serial-file-out";
 static constexpr const char *  kpszSerialFileIn   = "serial-file-in";
 
+// The //c's serial connectors, by their names in the machine's ports list.
+static constexpr const char *  kpszSerialPort1Name = "serial1";
+static constexpr const char *  kpszSerialPort2Name = "serial2";
+
+// The Apple ///'s one serial connector, which is port 1.
+static constexpr const char *  kpszApple3SerialPortName = "serial";
+
 // The Apple ///'s joystick ports, and what a port's device specifies: the
 // player whose joystick is plugged into it, or none. An empty device is
 // Player 1 on port A and Player 2 on port B.
@@ -477,11 +484,10 @@ struct MachineConfig
     }
 
 
-    // The connector the ImageWriter II is attached to. When more than one
-    // lists it, the printer is attached to the first in build order: the
-    // enabled slots, in the order they are listed, then the //c's ports 1
+    // The connectors the ImageWriter II is attached to: the enabled cards
+    // that have it, by slot from lowest to highest, then the //c's ports 1
     // and 2.
-    PrinterConnection  FindPrinterConnection () const;
+    vector<PrinterConnection>  GetPrinterConnections () const;
 
 
     // The player, from 0, whose joystick is plugged into joystick port `port`
@@ -641,6 +647,20 @@ struct MachineConfig
     // the machine has no disk port, when the port has a chain of drives, or
     // when the machine has an internal-drive port, as the //c Plus does.
     bool  SetDiskPortAttached (bool attached);
+
+
+    // Changes made to the running machine from Settings with no power cycle:
+    // the device on a serial port, the ImageWriter II on a parallel card, a
+    // Super Serial Card's switches, and the Uthernet II's settings. A serial
+    // port is a Super Serial Card's slot or a //c's port 1 or 2. Each returns
+    // false when the machine has no such card or port.
+    bool  SetSerialDevice       (int port, const string & device, const string & path);
+    bool  SetParallelPrinter    (int slot, bool attached);
+    bool  SetSerialCardSwitches (int slot, const string & sw1, const string & sw2);
+    bool  SetNetworkCard        (int slot, const NetworkCardSettings & settings);
+
+private:
+    SlotConfig *  FindEnabledCard (int slot, const string & device);
 };
 
 
@@ -768,6 +788,12 @@ public:
     static HRESULT CollectRomFiles (const string           & jsonText,
                                     vector<string>         & outFiles,
                                     string                 & outError);
+
+    // A serial port entry's device. A serial-tcp, serial-modem or
+    // serial-com-port device and its host, port, listen, telnet, listenPort
+    // and comPort keys are converted to the SerialPortDevice string. The
+    // settings read entries the same way.
+    static string  ReadSerialDevice (const JsonValue & entry, const string & device);
 
 private:
     template <typename T>

@@ -143,6 +143,10 @@ public:
     //  another host, such as a shell's machine, from it.
     static void  LoadConfig (const std::string & machineId, MachineConfig & outConfig);
 
+    //  A configure step that plugs a loopback plug into each of the //c's
+    //  serial ports, which ship with nothing on them.
+    static void  PlugInSerialLoopbacks (MachineConfig & config);
+
     //  Finds a storage card's firmware in the fixtures, for a config a test
     //  adds a card to.
     static void  ResolveCard (const std::string & machineId, SlotConfig & slot);

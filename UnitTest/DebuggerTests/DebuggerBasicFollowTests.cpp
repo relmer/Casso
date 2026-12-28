@@ -95,6 +95,8 @@ namespace DebuggerBasicFollowTests
         using DebuggerWindow::GetConsolePane;
         using DebuggerWindow::GetPaneOfFocus;
         using DebuggerWindow::ShowPane;
+        using DebuggerWindow::ClosePane;
+        using DebuggerWindow::FindPaneForTest;
     };
 
 
@@ -167,6 +169,44 @@ namespace DebuggerBasicFollowTests
             window.TakeSnapshot (MakeSnapshot (true, 0xD81D, 10));
 
             Assert::IsTrue (window.IsPaneShown (DebuggerLayout::kBasicProgram), L"the stop opens it");
+        }
+
+
+
+        //  The BASIC variables open with the program, behind the tab in front,
+        //  and stay closed at a later stop once the user closes them.
+        TEST_METHOD (AStopInTheInterpreterOpensTheBasicVariablesBehind)
+        {
+            CassoTheme         theme   = CassoTheme::MakeSkeuomorphic();
+            QuietDebuggerHost  host;
+            FollowWindow       window  (theme, host);
+            DxuiDpiScaler      scaler;
+            auto               stopped = MakeSnapshot (true, 0xD81D, 10);
+
+
+
+            stopped->basic->hasValues = true;
+            stopped->basic->variables = { { "A", BasicType::Real, 0, "1.5" }, { "N$", BasicType::String, 0, "KIM" } };
+
+            scaler.SetDpi (96);
+            window.OnCreate();
+            window.Layout (RECT { 0, 0, 1100, 840 }, scaler);
+            window.TakeSnapshot (MakeSnapshot (false, 0xD81D, 10));
+
+            Assert::IsFalse (window.IsPaneShown (DebuggerLayout::kBasicVariables), L"closed until a stop");
+
+            window.TakeSnapshot (stopped);
+
+            Assert::IsTrue   (window.IsPaneShown (DebuggerLayout::kBasicVariables), L"the stop opens them");
+            Assert::IsFalse  (window.FindPaneForTest (DebuggerLayout::kBasicVariables)->GetContent()->IsVisible(), L"behind the tab in front");
+            Assert::AreEqual (2, window.FindPaneForTest (DebuggerLayout::kBasicVariables)->GetLists()[0]->GetRowCount());
+            Assert::AreEqual (std::wstring (L"N$"), window.FindPaneForTest (DebuggerLayout::kBasicVariables)->GetLists()[0]->GetCellsOfRow (1)[1].text);
+
+            window.ClosePane    (DebuggerLayout::kBasicVariables);
+            window.TakeSnapshot (MakeSnapshot (false, 0xD81D, 10));
+            window.TakeSnapshot (MakeSnapshot (true, 0xD81D, 10));
+
+            Assert::IsFalse (window.IsPaneShown (DebuggerLayout::kBasicVariables), L"the user closed them");
         }
 
 

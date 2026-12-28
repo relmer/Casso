@@ -81,8 +81,12 @@ public:
     //  letters, digits and periods, a type character and the subscripts.
     static bool         TryParseReference (const std::string & text, BasicReference & reference);
 
+    //  The type character a program writes after a name, empty for a real.
+    static const char * GetSuffix         (BasicType type);
+
     // IBasicProgram
     const char         * GetDialectName   () const override { return "Business BASIC"; }
+    bool                 HasLongNames     () const override { return true; }
     bool                 TryGetListing    (std::vector<BasicLine> & lines) const override;
     std::optional<Word>  GetCurrentLine   () const override;
     bool                 IsAtPrompt       (Byte stackPointer) const override;
@@ -92,6 +96,7 @@ public:
     void                 GetFrames        (std::vector<BasicFrame> & frames) const override;
     Word                 GetTextPointer   (bool isAtStatement) const override;
     bool                 ParseReference   (const std::string & text, BasicReference & reference) const override { return TryParseReference (text, reference); }
+    bool                 HasValue         (const BasicReference & reference) const override { return FindValue (reference).has_value(); }
     std::vector<Byte>    GetValueBytes    (const BasicReference & reference) const override;
     std::string          GetValueText     (const BasicReference & reference) const override;
     std::string          FormatValueBytes (BasicType type, const std::vector<Byte> & bytes) const override;
@@ -141,7 +146,6 @@ private:
     static BasicType     GetType         (Byte code);
     static Byte          GetCode         (BasicType type);
     static bool          IsNameCharacter (Byte ch);
-    static const char  * GetSuffix       (BasicType type);
     static double        ToDouble        (Byte exponent, uint32_t mantissa, int bits, bool isNegative);
 
     PeekView  m_view;

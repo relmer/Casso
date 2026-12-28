@@ -70,6 +70,7 @@ namespace ProfileHistoryTests
             ProfileCountsPtr  counts;
             std::string       error;
             HRESULT           hr     = S_OK;
+            bool              isDone = false;
 
 
 
@@ -77,7 +78,14 @@ namespace ProfileHistoryTests
             AssertSucceeded (hr, TextEncoding::NarrowToWide (error).c_str());
 
             logs.GetProfileHistory().WaitForWork();
-            Assert::IsTrue (logs.GetProfileHistory().Pump (counts), L"the build did not finish");
+
+            //  Each call adds blocks up for a few milliseconds.
+            while (!isDone && logs.GetProfileHistory().GetProgress().has_value())
+            {
+                isDone = logs.GetProfileHistory().Pump (counts);
+            }
+
+            Assert::IsTrue (isDone, L"the build did not finish");
             return counts;
         }
     };
@@ -217,6 +225,71 @@ namespace ProfileHistoryTests
             Assert::IsTrue   (rig.logs.GetProfileHistory().GetReusedCount() > 0, L"no block was cached");
             Assert::AreEqual (counts->table.GetTotalCycles(),      again->table.GetTotalCycles());
             Assert::AreEqual (counts->table.GetInstructionCount(), again->table.GetInstructionCount());
+        }
+
+
+
+
+
+        ////////////////////////////////////////////////////////////////////////////////
+        //
+        //  AZoomReplaysOnlyItsEnds
+        //
+        //  A part of a period already counted is added up from its blocks: at
+        //  most the block at each end is replayed, and the one at the far end
+        //  only to the first keyframe past it. The two halves together have
+        //  the whole's cycles.
+        //
+        ////////////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (AZoomReplaysOnlyItsEnds)
+        {
+            ProfileRig                          rig;
+            std::vector<ProfileHistory::Block>  blocks;
+            ProfileCountsPtr                    whole;
+            ProfileCountsPtr                    early;
+            ProfileCountsPtr                    late;
+            const KeyframeArena               & arena  = rig.controller.GetKeyframes().GetArena();
+            uint64_t                            first  = arena.GetInfo (0).cycle;
+            uint64_t                            now    = rig.machine.GetCpu()->GetTotalCycles();
+            uint64_t                            middle = first + (now - first) * 5 / 9;
+            size_t                              next   = 0;
+            size_t                              limit  = 0;
+
+
+
+            rig.logs.GetProfileHistory().SetBlockPositions (100'000);
+
+            whole = rig.BuildFrom (0);
+            early = rig.BuildFrom (first, middle);
+
+            rig.logs.GetProfileHistory().GetBlocks (first, blocks, middle);
+            Assert::IsTrue (blocks.size() > 3, std::format (L"{} blocks", blocks.size()).c_str());
+            Assert::IsTrue (rig.logs.GetProfileHistory().GetReusedCount() + 1 >= blocks.size(), L"only the last block was replayed");
+
+            while (next < arena.GetCount() && arena.GetInfo (next).cycle < middle)
+            {
+                next++;
+            }
+
+            Assert::IsTrue   (next < arena.GetCount());
+            Assert::AreEqual (arena.GetInfo (next).position, blocks.back().bounds.endPosition, L"to the keyframe past the end");
+
+            late = rig.BuildFrom (middle, now);
+            rig.logs.GetProfileHistory().GetBlocks (middle, blocks, now);
+            Assert::IsTrue (rig.logs.GetProfileHistory().GetReusedCount() + 2 >= blocks.size(), L"only the blocks at the ends were replayed");
+
+            //  Past its limit the cache drops the oldest blocks, and a build
+            //  of the whole has the same counts.
+            limit = rig.logs.GetProfileHistory().GetCachedBytes() / 2;
+            rig.logs.GetProfileHistory().SetMaxCachedBytes (limit);
+            (void) rig.BuildFrom (first, middle);
+            late  = rig.BuildFrom (middle, now);
+            whole = rig.BuildFrom (0);
+            Assert::IsTrue (rig.logs.GetProfileHistory().GetCachedBytes() > 0 && rig.logs.GetProfileHistory().GetCachedBytes() <= limit, L"the cache is within its limit");
+
+            Assert::AreEqual (whole->table.GetInstructionCount(), early->table.GetInstructionCount() + late->table.GetInstructionCount());
+            Assert::AreEqual (whole->table.GetTotalCycles(),      early->table.GetTotalCycles()      + late->table.GetTotalCycles());
         }
 
 

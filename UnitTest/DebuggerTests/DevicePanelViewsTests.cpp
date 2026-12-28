@@ -628,6 +628,22 @@ namespace DebuggerViewStateTests
         }
 
 
+        //  Names of more than one word have a wider gap between them.
+        TEST_METHOD (BitNamesOfSeveralWordsAreSpacedApart)
+        {
+            DiagnosticsSnapshot                           snapshot;
+            std::vector<std::vector<DxuiListView::Cell>>  rows;
+
+
+
+            snapshot.groups.push_back ({ "5380", { IDiagnosticsProvider::MakeByteRow ("Mode", 0x20, { "block DMA", "target", "parity", "parity IRQ", "", "", "", "" }) } });
+            rows = DiagnosticsPane::MakeRows (snapshot);
+
+            Assert::AreEqual (std::wstring (L"block DMA    target    parity    parity IRQ"), rows[1][2].text);
+            Assert::IsTrue   (rows[1][2].dimRanges == std::vector<std::pair<int, int>> { { 0, 9 }, { 13, 19 }, { 33, 43 } });
+        }
+
+
         //  A row's tip is over its label and its value.
         TEST_METHOD (APanelRowsTipIsOverItsLabelAndValue)
         {

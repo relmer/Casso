@@ -1410,7 +1410,25 @@ void CassoExplorerShell::CloseWindow (CassoExplorerWindow & window)
 
 void CassoExplorerShell::ExitAll()
 {
-    if (m_exiting || !ConfirmInspectors())
+    if (!m_exiting && ConfirmInspectors())
+    {
+        EndSession();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoExplorerShell::EndSession
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoExplorerShell::EndSession()
+{
+    if (m_exiting)
     {
         return;
     }

@@ -2,10 +2,13 @@
 
 #include "Core/JsonParser.h"
 #include "Core/JsonWriter.h"
+#include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "EmuTests/EmbeddedMachineJson.h"
 #include "HResultAssert.h"
 #include "Ui/Settings/HardwarePage.h"
+#include "Ui/Settings/PortsPage.h"
+#include "Ui/Settings/PrintingPage.h"
 #include "Ui/Settings/SettingsJson.h"
 #include "Ui/Settings/SettingsPanelState.h"
 #include "Ui/Settings/SlotCards.h"
@@ -357,50 +360,63 @@ public:
     }
 
 
-    TEST_METHOD (SerialPort_OffersEachSuperSerialCardAttachment)
+    //  The Ports tab has one row on the Apple ///, whose options are the
+    //  ones every serial connector has. The other machines' rows are hidden,
+    //  and the arrow keys don't move to them.
+    TEST_METHOD (SerialPort_IsTheOnePortsRow)
     {
-        std::vector<std::wstring>  labels;
-        std::vector<std::string>   devices;
-        int                        selected = 0;
+        SettingsPanelState             state;
+        std::unique_ptr<PortsPage>     page    = std::make_unique<PortsPage>();   // heap: the page overflows the frame (C6262)
+        const std::vector<std::string> devices = { "", kpszSerialLoopback, kpszSerialFileOut, kpszSerialFileIn, kpszImageWriterDevice };
 
 
 
-        HardwarePage::BuildSerialChoices (1, { L"COM3" }, "", labels, devices, selected, true);
+        LoadMachine (state, "Apple3", IDR_MACHINE_APPLE3);
+        page->SetState (&state);
 
-        Assert::AreEqual ((size_t) 6, devices.size());
-        Assert::AreEqual (std::wstring (L"None"),                 labels[0]);
-        Assert::AreEqual (std::wstring (L"Loopback plug"),        labels[1]);
-        Assert::AreEqual (std::wstring (L"Write output to file"), labels[2]);
-        Assert::AreEqual (std::wstring (L"Read input from file"), labels[3]);
-        Assert::AreEqual (std::string (kpszSerialLoopback),       devices[1]);
-        Assert::AreEqual (std::string (kpszSerialFileOut),        devices[2]);
-        Assert::AreEqual (std::string (kpszSerialFileIn),         devices[3]);
-        Assert::AreEqual (std::string ("tcp:6501"),               devices[4]);
-        Assert::AreEqual (std::string ("com:COM3"),               devices[5]);
+        Assert::IsTrue   (state.HasBuiltInSerialPorts());
+        Assert::AreEqual (std::wstring (L"Serial port:"), page->GetRowLabel (PortsPage::kPort1Row));
+        Assert::IsTrue   (page->GetRowValue (PortsPage::kPort1Row).IsVisible());
+        Assert::IsFalse  (page->GetRowValue (PortsPage::kPort2Row).IsVisible());
+        Assert::IsFalse  (page->GetRowValue (PortsPage::kDiskRow).IsVisible());
+
+        page->SelectRow (PortsPage::kDiskRow);
+        Assert::AreEqual ((int) PortsPage::kPort1Row, page->GetSelectedRow());
+
+        for (const std::string & device : devices)
+        {
+            const std::vector<std::string>  & offered = page->GetPort (SerialPortId::Port1).GetDevices();
+
+            Assert::IsTrue (std::find (offered.begin(), offered.end(), device) != offered.end(), TextEncoding::NarrowToWide (device).c_str());
+        }
+
+        //  The same page on a //c has every row again.
+        LoadMachine (state, "Apple2c", IDR_MACHINE_APPLE2C);
+        page->Rebuild();
+
+        Assert::AreEqual (std::wstring (L"Port 1 (Printer):"), page->GetRowLabel (PortsPage::kPort1Row));
+        Assert::IsTrue   (page->GetRowValue (PortsPage::kPort2Row).IsVisible());
+        Assert::IsTrue   (page->GetRowValue (PortsPage::kDiskRow).IsVisible());
     }
 
 
     TEST_METHOD (SerialPort_TakesTheImageWriter)
     {
         SettingsPanelState              state;
-        std::vector<PrinterConnection>  choices;
-        PrinterConnection               builtIn { PrinterConnection::Kind::SerialPort, 1 };
+        std::vector<PrinterConnection>  builtIn = { { PrinterConnection::Kind::SerialPort, 1 } };
 
 
 
         LoadMachine (state, "Apple3", IDR_MACHINE_APPLE3);
-        choices = state.GetPrinterChoices();
+        AssertSucceeded (state.SetSerialAttachment (SerialPortId::Port1, { kpszImageWriterDevice, "" }));
 
-        Assert::IsTrue (std::find (choices.begin(), choices.end(), builtIn) != choices.end());
+        Assert::IsTrue (state.GetPrinterConnections() == builtIn);
+        Assert::IsTrue (PrintingPage::GetLineTexts (builtIn, true, true) == std::vector<std::wstring> { L"ImageWriter II on the serial port" });
 
-        state.SetPrinterConnection (builtIn);
+        AssertSucceeded (state.SetSerialAttachment (SerialPortId::Port1, {}));
 
-        Assert::IsTrue   (state.GetPrinterConnection() == builtIn);
-        Assert::AreEqual (std::string (kpszImageWriterDevice), state.GetSerialPortDevice (1));
-
-        state.SetPrinterConnection (PrinterConnection());
-
-        Assert::AreEqual (std::string(), state.GetSerialPortDevice (1));
+        Assert::IsTrue (state.GetPrinterConnections().empty());
+        AssertFailed   (state.SetSerialAttachment (SerialPortId::Port2, { kpszSerialLoopback, "" }));
     }
 
 
@@ -416,8 +432,7 @@ public:
 
         AssertSucceeded (state.LoadFromMachine ("Apple3", defaults, defaults));
 
-        state.SetSerialPortDevice (1, kpszSerialFileOut);
-        state.SetSerialPortPath   (1, "C:\\out.txt");
+        AssertSucceeded (state.SetSerialAttachment (SerialPortId::Port1, { kpszSerialFileOut, "C:\\out.txt" }));
 
         Assert::IsTrue  (state.IsDirty());
         Assert::IsFalse (state.RequiresReset());
@@ -426,7 +441,7 @@ public:
 
         AssertSucceeded (reloaded.LoadFromMachine ("Apple3", defaults, saved));
         Assert::AreEqual (std::string (kpszSerialFileOut), reloaded.GetSerialPortDevice (1));
-        Assert::AreEqual (std::string ("C:\\out.txt"),     reloaded.GetSerialPortPath (1));
+        Assert::AreEqual (std::string ("C:\\out.txt"),     reloaded.GetSerialAttachment (SerialPortId::Port1).path);
     }
 
 

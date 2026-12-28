@@ -53,6 +53,10 @@ public:
         kLaneCount,
     };
 
+    //  The first headings, in the saved options, with the Cycle column visible
+    //  by default. Options saved before it have no headings field.
+    static constexpr int  kHeadingsVersion = 1;
+
     //  Which part of the game port an event is of: neither pair, one of
     //  them, or both at once.
     enum class GamePort
@@ -97,6 +101,9 @@ public:
     //  A key's name in the Input column: the character, or a word for a
     //  control key ("Return", "Esc", "Ctrl+C").
     static std::wstring  GetKeyName  (uint8_t ascii);
+
+    //  That name as the Meaning column has it, with a character in quotes.
+    static std::wstring  FormatKey   (uint8_t ascii);
     std::wstring         GetAxisName (int axis) const;
 
     //  An Apple /// joystick switch by its address, "Port A switch 0".

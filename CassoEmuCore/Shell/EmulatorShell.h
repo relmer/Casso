@@ -7,6 +7,7 @@
 #include "Seams/Win32HostDialogs.h"
 #include "Seams/CassoHostDialogs.h"
 #include "Seams/Win32HostNetwork.h"
+#include "Seams/Win32HostSerialPorts.h"
 #include "Seams/Win32HostFirewall.h"
 #include "Seams/Win32NetworkChanges.h"
 #include "Seams/Win32FirewallChanges.h"
@@ -208,7 +209,6 @@ public:
     // --no-image-watch and read by the two places that install notification.
     void                        SetImageWatchDisabled (bool disabled) { m_imageWatchDisabled = disabled; }
     bool                        IsImageWatchDisabled  () const        { return m_imageWatchDisabled; }
-    class IByteStreamFactory  * GetStreamFactory      () const { return m_streamFactory.get(); }
 
     // --debugger: open the debug channel as the CPU thread starts. The machine
     // is not paused, so a client can attach to a program already running.
@@ -454,7 +454,7 @@ private:
     // the drive status.
     void  ServiceCpuThread             ();
     void  ExecuteCpuSlices             ();
-    void  ReportUthernetListenFailures ();
+    void  ReportListenProblems         ();
     void  CheckImageFiles              ();
 
     // One slice of a frame, watching input held back behind live.
@@ -478,7 +478,7 @@ private:
     bool     DoesResetNeedControl      () override;
     HRESULT  ConnectSerialPort         (int port, const std::string & device, const std::string & path) override;
     HRESULT  ConnectParallelPrinter    (int slot, bool attached) override;
-    void     SetSerialCardSwitches     (const std::string & sw1, const std::string & sw2) override;
+    void     SetSerialCardSwitches     (int slot, const std::string & sw1, const std::string & sw2) override;
 
     // Posts a reset with the Apple keys as they are at this moment, read on
     // the UI thread where the key state is valid. The strip, the toolbar and
@@ -650,6 +650,7 @@ private:
     void    QueueNotice                     (std::wstring text);
     void    QueueBlockMediaNotices          ();
     void    QueueImageNotices               ();
+    void    AttachMissingHardDisk           (int slot, int drive, const std::string & path);
     HRESULT InitializeUiShell               ();
     HRESULT WireUiShellChromeAndThemes      ();
     void    RestoreColorTextPref            ();
@@ -893,6 +894,9 @@ private:
     // interface, and a test hands its own in.
     IHostDialogs &  GetHostDialogs () noexcept { return m_hostDialogs; }
 
+    //  The PC's COM ports, which the serial pages list.
+    IHostSerialPorts &  GetHostSerialPorts () noexcept { return m_hostSerialPorts; }
+
     // Keyboard chrome-focus ring (see m_chromeFocusIndex). SetChromeFocusIndex
     // updates the index and refreshes which widget paints its focus visual;
     // HandleChromeFocusKey owns all keydown handling while the ring is active
@@ -964,6 +968,11 @@ private:
     DxuiMessageResult  OnInputAppMessage        (UINT msg);
     void               ApplyPostedGamePortInput ();
     void               ReflectMachineChange     ();
+
+    // Changes the running machine's config to match a setting that took effect
+    // with no power cycle.
+    void               UpdateRunningConfig      (const std::function<bool (MachineConfig &)> & update);
+
     // Shows the supplied dialog modally as a MessageDialog (a DxuiWindow
     // shown via ShowModalDialog). Returns the resultCode of the chosen button,
     // or -1 on close-gesture.
@@ -1038,9 +1047,11 @@ private:
     // thicknesses through this member.
     DxuiDpiScaler       m_scaler;
 
-    //  Winsock for the Uthernet II. Declared ahead of the machine so it is
-    //  destroyed after it: the card's host sockets close before WSACleanup.
+    //  Winsock for the Uthernet II and the serial attachments, and the PC's
+    //  COM ports. Declared ahead of the machine so they are destroyed after
+    //  it: the host sockets close before WSACleanup.
     Win32HostNetwork        m_hostNetwork;
+    Win32HostSerialPorts    m_hostSerialPorts;
 
     //  Windows Firewall's verdicts for this program, for the Network
     //  settings page. Read on the UI thread, which is OLE initialized.
@@ -1048,7 +1059,7 @@ private:
     Win32FirewallChanges    m_firewallChanges;
     Win32HostFirewall       m_hostFirewall;
     FirewallMonitor         m_firewall;
-    ListenGate              m_listenGate;   // the firewall's verdicts, for the Uthernet II's CPU-thread listens
+    ListenGate              m_listenGate;   // the firewall's verdicts, for the CPU thread's listens
 
     //  Notices raised before the window exists, displayed once it does.
     std::vector<std::wstring>                                          m_pendingNotices;
@@ -1069,7 +1080,6 @@ private:
     uint64_t               m_prngSeed      = 0;       // power-on DRAM seed; --seed overrides
     bool                   m_imageWatchDisabled = false;  // --no-image-watch (undocumented)
     bool                                         m_openDebuggerAtStart = false; // --debugger
-    std::unique_ptr<class IByteStreamFactory>  m_streamFactory;   // opens the stream for each serial port's device
     std::unique_ptr<class SerialTrafficLog>    m_serialLog;       // --serial-log; null without it
 
     //  The files through which Casso Explorer finds this Casso's serial ports

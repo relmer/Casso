@@ -41,10 +41,6 @@ public:
     //  control character.
     static std::wstring  FormatByteChar (uint8_t value);
 
-    //  The printable character of a key's low seven bits, or '.' for a
-    //  control character.
-    static wchar_t       GetPrintable   (uint8_t value);
-
     //  The label and text of a row that is not an event: an unavailable
     //  stretch, a reset or a power cycle.
     static const wchar_t *  GetUnavailableLabel  () { return L"Unavailable"; }

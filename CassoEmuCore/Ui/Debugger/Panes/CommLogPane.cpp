@@ -135,6 +135,8 @@ bool CommLogPane::IsDataRow (const IoEvent & event)
     {
     case IoEventKind::SerialSent:
     case IoEventKind::SerialReceived:
+    case IoEventKind::SerialOverrun:
+    case IoEventKind::SerialConnection:
     case IoEventKind::SocketSent:
     case IoEventKind::SocketReceived:
         return true;
@@ -159,43 +161,15 @@ const wchar_t * CommLogPane::GetEventName (const IoEvent & event)
     switch (event.kind)
     {
     case IoEventKind::SerialReceived:
-    case IoEventKind::SocketReceived:  return L"Received";
-    case IoEventKind::SocketState:     return L"State";
-    case IoEventKind::NetworkRegister: return L"Register";
-    case IoEventKind::NetworkCommand:  return L"Command";
-    case IoEventKind::NetworkDhcp:     return L"DHCP";
-    default:                           return L"Sent";
+    case IoEventKind::SocketReceived:   return L"Received";
+    case IoEventKind::SerialOverrun:    return L"Lost";
+    case IoEventKind::SerialConnection: return (event.value != 0) ? L"Connected" : L"Disconnected";
+    case IoEventKind::SocketState:      return L"State";
+    case IoEventKind::NetworkRegister:  return L"Register";
+    case IoEventKind::NetworkCommand:   return L"Command";
+    case IoEventKind::NetworkDhcp:      return L"DHCP";
+    default:                            return L"Sent";
     }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  CommLogPane::FormatHex
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring CommLogPane::FormatHex (std::span<const Byte> bytes)
-{
-    std::wstring  text;
-    size_t        count = std::min (bytes.size(), kMaxHexBytes);
-
-
-
-    for (size_t i = 0; i < count; i++)
-    {
-        text += std::format (L"{}{:02X}", (i > 0) ? L" " : L"", bytes[i]);
-    }
-
-    if (bytes.size() > count)
-    {
-        text += std::format (L" (+{} more)", bytes.size() - count);
-    }
-
-    return text;
 }
 
 
@@ -213,13 +187,18 @@ std::wstring CommLogPane::FormatText (std::span<const Byte> bytes)
     constexpr Byte  kFirstPrintable = 0x20;
     constexpr Byte  kLastPrintable  = 0x7E;
     std::wstring    text;
-    size_t          count           = std::min (bytes.size(), kMaxHexBytes);
+    size_t          count           = std::min (bytes.size(), kPreviewBytes);
 
 
 
     for (size_t i = 0; i < count; i++)
     {
         text += (bytes[i] >= kFirstPrintable && bytes[i] <= kLastPrintable) ? (wchar_t) bytes[i] : L'.';
+    }
+
+    if (bytes.size() > count)
+    {
+        text += s_kchEllipsis;
     }
 
     return text;
@@ -231,9 +210,32 @@ std::wstring CommLogPane::FormatText (std::span<const Byte> bytes)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CommLogPane::GetColumnSpecs
+//  CommLogPane::FormatSerialText
 //
-//  The length only for the network log; a serial row is a byte.
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring CommLogPane::FormatSerialText (std::span<const Byte> bytes)
+{
+    constexpr Byte     kCharacterMask = 0x7F;
+    std::vector<Byte>  characters (bytes.begin(), bytes.end());
+
+
+
+    for (Byte & character : characters)
+    {
+        character &= kCharacterMask;
+    }
+
+    return FormatText (characters);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogPane::GetColumnSpecs
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -243,9 +245,49 @@ CommLogPane::ColumnSpecs CommLogPane::GetColumnSpecs() const
              { L"Cycle",     DxuiTextHAlign::Right, 110,  true        },
              { m_isNetwork ? L"Socket" : L"Port", DxuiTextHAlign::Left, 70, true },
              { m_isNetwork ? L"Event" : L"Direction", DxuiTextHAlign::Left, 80, true },
-             { L"Length",    DxuiTextHAlign::Right,  60,  m_isNetwork },
-             { L"Text",      DxuiTextHAlign::Left,  160,  true        },
-             { L"Hex",       DxuiTextHAlign::Left,    0,  true        } };
+             { L"Length",    DxuiTextHAlign::Right,  60,  true        },
+             { L"Text",      DxuiTextHAlign::Left,    0,  true        } };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogPane::PrepareView
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommLogPane::PrepareView (
+    const std::vector<Row>  & rows,
+    size_t                    from)
+{
+    if (!m_isNetwork)
+    {
+        m_runs.Build (rows, from == 0);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogPane::GetSettledCount
+//
+//  A run's row changes as bytes are added to it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t CommLogPane::GetSettledCount (
+    const std::vector<Row>  & rows,
+    size_t                    count) const
+{
+    (void) rows;
+
+    return m_isNetwork ? count : std::min (count, m_runs.GetSettledCount());
 }
 
 
@@ -256,15 +298,73 @@ CommLogPane::ColumnSpecs CommLogPane::GetColumnSpecs() const
 //
 //  CommLogPane::Matches
 //
+//  A byte's row is listed when it is the first of its run.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool CommLogPane::Matches (
     const Row  & row,
     size_t       index) const
 {
-    (void) index;
+    return m_isNetwork || (IsDataRow (row.event) && (!SerialLogRuns::IsByte (row.event) || m_runs.IsFirst (index)));
+}
 
-    return m_isNetwork || IsDataRow (row.event);
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogPane::GetDataRows
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommLogPane::GetDataRows (
+    size_t                 row,
+    std::vector<size_t>  & outRows) const
+{
+    const std::vector<Row>  & rows = GetRows().GetRows();
+
+
+
+    outRows.clear();
+
+    if (row >= rows.size())
+    {
+        return;
+    }
+
+    if (!m_isNetwork && SerialLogRuns::IsByte (rows[row].event))
+    {
+        m_runs.GetRows (rows, row, GetShownBefore(), outRows);
+    }
+    else if (m_isNetwork)
+    {
+        outRows.push_back (row);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogPane::GetRunBytes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<Byte> CommLogPane::GetRunBytes (const Row & row) const
+{
+    const std::vector<Row>  & rows  = GetRows().GetRows();
+    size_t                    index = static_cast<size_t> (&row - rows.data());
+    std::vector<Byte>         bytes;
+
+
+
+    m_runs.GetBytes (rows, index, GetShownBefore(), bytes);
+
+    return bytes;
 }
 
 
@@ -275,35 +375,55 @@ bool CommLogPane::Matches (
 //
 //  CommLogPane::MakeCells
 //
+//  A serial connection's row has the far end's address as its text; a
+//  received byte's direction lists its receive errors.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void CommLogPane::MakeCells (
     const Row  & row,
     Cells      & out) const
 {
-    const IoEvent          & event = row.event;
+    const IoEvent          & event        = row.event;
+    bool                     isConnection = event.kind == IoEventKind::SerialConnection;
+    std::vector<Byte>        run;
     std::span<const Byte>    bytes;
 
 
 
-    if (m_isNetwork)
+    if (m_isNetwork || isConnection)
     {
         bytes = (row.data != nullptr) ? std::span<const Byte> (*row.data) : std::span<const Byte>();
+    }
+    else
+    {
+        run   = GetRunBytes (row);
+        bytes = run;
+    }
 
+    if (m_isNetwork)
+    {
         out[kPort].text = (event.chip < CommGraph::kSocketCount) ? std::format (L"Socket {}", event.chip) : std::wstring (L"Chip");
     }
     else
     {
-        bytes = std::span<const Byte> (&event.value, 1);
-
         out[kPort].text = TextEncoding::NarrowToWide (IoEventLog::GetSerialPortName (event.chip));
     }
 
     out[kDirection].text = GetEventName (event);
 
+    if (event.kind == IoEventKind::SerialReceived)
+    {
+        out[kDirection].text += TextEncoding::NarrowToWide (IoEventLog::FormatReceiveErrors (event.reg));
+    }
+
     if (event.kind == IoEventKind::SocketState)
     {
         out[kText].text = CommGraph::GetSocketStateName (event.value);
+    }
+    else if (isConnection)
+    {
+        out[kText].text = TextEncoding::NarrowToWide (std::string (bytes.begin(), bytes.end()));
     }
     else if (!IsDataRow (event))
     {
@@ -311,9 +431,8 @@ void CommLogPane::MakeCells (
     }
     else
     {
-        out[kText].text   = FormatText (bytes);
-        out[kHex].text    = FormatHex (bytes);
-        out[kLength].text = m_isNetwork ? std::format (L"{}", event.length) : std::wstring();
+        out[kText].text   = m_isNetwork ? FormatText (bytes) : FormatSerialText (bytes);
+        out[kLength].text = std::format (L"{}", m_isNetwork ? event.length : bytes.size());
     }
 }
 
@@ -325,14 +444,24 @@ void CommLogPane::MakeCells (
 //
 //  CommLogPane::GetFilterKey
 //
+//  A direction's text also depends on a received byte's errors and on whether
+//  a connection opened or closed.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 std::optional<uint64_t> CommLogPane::GetFilterKey (const Row & row, size_t column) const
 {
+    constexpr int  kDetailShift = 8;
+    uint64_t       detail       = (row.event.kind == IoEventKind::SerialReceived)   ? row.event.reg
+                                : (row.event.kind == IoEventKind::SerialConnection) ? row.event.value
+                                                                                    : 0;
+
+
+
     switch (column)
     {
         case kPort:      return row.event.chip;
-        case kDirection: return (uint64_t) row.event.kind;
+        case kDirection: return (uint64_t) row.event.kind | (detail << kDetailShift);
         default:         return std::nullopt;
     }
 }

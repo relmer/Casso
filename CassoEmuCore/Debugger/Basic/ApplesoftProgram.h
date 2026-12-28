@@ -164,7 +164,7 @@ public:
     std::string          GetValueText  (const BasicReference & reference) const override;
 
     //  Whether the variable or array element exists.
-    bool                 HasValue      (const BasicReference & reference) const { return FindValue (reference).has_value(); }
+    bool                 HasValue      (const BasicReference & reference) const override { return FindValue (reference).has_value(); }
 
     //  A real as PRINT prints it, from its five bytes as Applesoft stores a
     //  variable: the exponent, then the mantissa with the sign in its top bit.
@@ -179,6 +179,7 @@ public:
 
     // IBasicProgram
     const char   * GetDialectName   () const override { return "Applesoft"; }
+    bool           HasLongNames     () const override { return false; }
     Word           GetTextPointer   (bool isAtStatement) const override;
     bool           ParseReference   (const std::string & text, BasicReference & reference) const override { return TryParseReference (text, reference); }
     std::string    FormatValueBytes (BasicType type, const std::vector<Byte> & bytes) const override;

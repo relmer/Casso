@@ -398,7 +398,7 @@ std::vector<CallStackPane::Row> CallStackPane::GetRows (const CallStackData & da
         {
             made.foundBy += L", switched out";
             made.tip      = L"The memory that made this call is switched out, as $C800 firmware is when another card's ROM is selected. "
-                            L"The disassembly at the call site has the bytes mapped there now. The frame returns here only if that "
+                            L"The disassembly at the call site shows the bytes mapped there now. The frame returns here only if that "
                             L"memory is switched back in first.";
         }
         else if (frame.site == CallSiteState::Overwritten)

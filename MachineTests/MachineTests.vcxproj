@@ -265,6 +265,7 @@
     <ClCompile Include="..\UnitTest\EmuTests\MachineHostLifecycleTests.cpp" />
     <ClCompile Include="..\UnitTest\NetworkTests\FakeHostSocket.cpp" />
     <ClCompile Include="..\UnitTest\NetworkTests\FakeHostNetwork.cpp" />
+    <ClCompile Include="..\UnitTest\NetworkTests\FakeHostNameLookup.cpp" />
     <ClCompile Include="..\UnitTest\NetworkTests\DhcpTestPackets.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\UthernetGuestTests.cpp" />
     <ClCompile Include="..\UnitTest\Floppy35Tests\Floppy35BootTests.cpp" />
@@ -297,6 +298,7 @@
     <ClCompile Include="..\UnitTest\EmuTests\RewoundStateTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\UnreachableLiveTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\DebugEventLogsTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\DeviceEventLogsTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\DebugEventRebuildTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\DiskHistoryTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\DiskProtectionHistoryTests.cpp" />
@@ -332,6 +334,12 @@
     <ClCompile Include="..\UnitTest\EmuTests\ReversePowerCycleReplayTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\ReverseReplayTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\ReverseSerialTests.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\ReverseSerialLinkTests.cpp" />
+    <ClCompile Include="..\UnitTest\SerialTests\SerialAttachmentMachineTests.cpp" />
+    <ClCompile Include="..\UnitTest\SerialTests\SerialGuestTests.cpp" />
+    <ClCompile Include="..\UnitTest\SerialTests\FakeHostSerialPort.cpp" />
+    <ClCompile Include="..\UnitTest\SerialTests\FakeHostSerialPorts.cpp" />
+    <ClCompile Include="..\UnitTest\SerialTests\FakeHostSerialPortOpening.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\ReverseSessionStopTestTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\ReverseStepOutSeekTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\ReverseThunderClockTests.cpp" />

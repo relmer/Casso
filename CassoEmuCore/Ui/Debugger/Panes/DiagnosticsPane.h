@@ -77,7 +77,7 @@ public:
     static std::vector<std::vector<DxuiListView::Cell>>  MakeRows (const DiagnosticsSnapshot & snapshot);
 
     //  The bit decode as one cell: the names in order, each clear one dimmed.
-    static DxuiListView::Cell  MakeBitsCell (const std::vector<DiagnosticsBit> & bits);
+    static DxuiListView::Cell  MakeBitsCell (const DiagnosticsRow & row);
 
     //  A switch's value: ON at full strength, off dimmed. Any other value
     //  as published.

@@ -102,7 +102,8 @@ public:
     CassoExplorerWindow  * GetWindowFor        (HWND hwnd) override;
     void                   ForEachWindow       (const std::function<void (CassoExplorerWindow & window)> & fn) override;
     void                   CloseWindow         (CassoExplorerWindow & window) override;
-    void                   ExitAll             () override;
+    void                   ExitAll             () override { End(); }
+    void                   EndSession          () override { End(); }
     void                   SaveSession         () override {}
     void                   RunLaunch           (const std::wstring & arguments) override { (void) arguments; }
     void                   CheckForUpdates     (HWND hwnd) override { (void) hwnd; }
