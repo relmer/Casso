@@ -103,10 +103,10 @@
 - [ ] T054 Walk quickstart section 7 with a second Windows keyboard layout installed. If none is installed, this step is the owner's at handoff
 - [x] T055 Search documents and comments for the Keyboard map dialog or a fixed shortcut: `rg -n -i "keyboard map|Left Alt|Right Alt|Ctrl\+F12" -g "*.md" -g "*.cpp" -g "*.h"`. Update `README.md` and `docs/` for the page and for shortcuts that can be changed. Fix comments that refer to the `.rc` table. UI text was done in Phase 2
 - [x] T056 Run `scripts/CheckStyle.ps1 -Mode Tree` and fix every finding
-- [ ] T057 Run the full unit test suite with `scripts/RunTests.ps1`, sharded
-- [ ] T058 Build Release x64 with `scripts/Build.ps1` and run Code Analysis. Fix every warning
+- [x] T057 Run the full unit test suite with `scripts/RunTests.ps1`, sharded
+- [x] T058 Build Release x64 with `scripts/Build.ps1` and run Code Analysis. Fix every warning
 - [x] T059 Add the `CHANGELOG.md` entries and update `README.md`'s feature text. Run `Check-Prose.ps1` on both and on each commit message
-- [ ] T060 Mark the checked items in this file, record anything found during the walks in research.md, and commit `docs(settings): Update the changelog for the Keyboard tab`
+- [x] T060 Mark the checked items in this file, record anything found during the walks in research.md, and commit `docs(settings): Update the changelog for the Keyboard tab`
 
 ## Phase 7: User Story 5 - Apple /// layouts and the Windows keys (P2)
 
