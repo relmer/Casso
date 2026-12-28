@@ -648,6 +648,57 @@ public:
 
 
 
+    TEST_METHOD (MoveRun_FilesTheRunUnderTheOtherDrive)
+    {
+        InMemoryFileSystem          fs;
+        DiagnosticStore             store (fs, kRoot);
+        std::string                 d1         = store.AddDrive ("D1", DriveKind::Apple525, false);
+        std::string                 d2         = store.AddDrive ("D2", DriveKind::Apple525, false);
+        DiagnosticRun               run1       = MakeRun (d1, "2026-12-10T08:00:00Z");
+        DiagnosticRun               run2       = MakeRun (d1, "2026-12-11T08:00:00Z");
+        std::vector<DiagnosticRun>  runs;
+        size_t                      unreadable = 0;
+
+
+
+        Assert::AreEqual (S_OK, store.SaveRun (run1));
+        Assert::AreEqual (S_OK, store.SaveRun (run2));
+        Assert::AreEqual (S_OK, store.MoveRun (d1, run1.id, d2));
+
+        Assert::AreEqual<size_t> (1, CountRunFiles (fs, d1));
+        Assert::AreEqual<size_t> (1, CountRunFiles (fs, d2));
+        Assert::AreEqual (S_OK, store.ListRuns (d2, runs, unreadable));
+        Assert::AreEqual<size_t> (1, runs.size());
+        Assert::AreEqual (run1.id, runs[0].id);
+        Assert::AreEqual (d2, runs[0].driveId);
+        Assert::AreEqual (run1.timestamp, runs[0].timestamp);
+        Assert::AreEqual (run1.computerId, runs[0].computerId);
+        Assert::IsTrue (run1.reports[0].results == runs[0].reports[0].results);
+    }
+
+
+
+    TEST_METHOD (MoveRun_UnknownRunOrDriveOrTheSameDrive_FailsAndKeepsTheFile)
+    {
+        InMemoryFileSystem  fs;
+        DiagnosticStore     store (fs, kRoot);
+        std::string         d1  = store.AddDrive ("D1", DriveKind::Apple525, false);
+        std::string         d2  = store.AddDrive ("D2", DriveKind::Apple525, false);
+        DiagnosticRun       run = MakeRun (d1, "2026-12-11T09:30:15Z");
+
+
+
+        Assert::AreEqual (S_OK, store.SaveRun (run));
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_FOUND), store.MoveRun (d1, "r999", d2));
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_FOUND), store.MoveRun (d1, run.id, "d999"));
+        Assert::AreEqual (E_INVALIDARG, store.MoveRun (d1, run.id, d1));
+        Assert::AreEqual<size_t> (1, CountRunFiles (fs, d1));
+        Assert::AreEqual<size_t> (0, CountRunFiles (fs, d2));
+    }
+
+
+
     TEST_METHOD (DeleteDrive_DeletesItsRunFilesAndLeavesOtherDrivesRuns)
     {
         InMemoryFileSystem  fs;

@@ -378,7 +378,7 @@ public:
 
 
 
-    TEST_METHOD (GetMenu_Run_HasChooseDiskExportAndDelete)
+    TEST_METHOD (GetMenu_Run_HasChooseDiskMoveToExportAndDelete)
     {
         InMemoryFileSystem  fs;
         DiagnosticStore     store (fs, kRoot);
@@ -387,8 +387,27 @@ public:
 
 
 
-        Assert::IsTrue (GetActions (menu) == std::vector<DriveTestTreeAction> { DriveTestTreeAction::ChooseDisk, DriveTestTreeAction::ExportReport, DriveTestTreeAction::Delete });
+        Assert::IsTrue (GetActions (menu) == std::vector<DriveTestTreeAction> { DriveTestTreeAction::ChooseDisk, DriveTestTreeAction::MoveTo, DriveTestTreeAction::ExportReport, DriveTestTreeAction::Delete });
         Assert::IsTrue (FindEntry (menu, DriveTestTreeAction::Delete)->isEnabled);
+        Assert::IsTrue (FindEntry (menu, DriveTestTreeAction::MoveTo)->isEnabled);
+    }
+
+
+
+    TEST_METHOD (GetMenu_RunWithLaterRuns_CanMoveThemWithIt)
+    {
+        InMemoryFileSystem  fs;
+        DiagnosticStore     store (fs, kRoot);
+        World               world  = Build (store);
+        DriveTestSelection  onDisk = RunNode (world.denExternal, "r1");
+        auto                menu   = DriveTestTreeActions::GetMenu (store.GetCatalog(), RunNode (world.denExternal, "r1"), {}, false, true);
+
+
+
+        onDisk.diskId = "k1";
+
+        Assert::IsNotNull (FindEntry (menu, DriveTestTreeAction::MoveLaterTo));
+        Assert::IsNull (FindEntry (DriveTestTreeActions::GetMenu (store.GetCatalog(), onDisk, {}, false, true), DriveTestTreeAction::MoveLaterTo));
     }
 
 
@@ -935,6 +954,124 @@ public:
 
 
         Assert::IsFalse (DriveTestTreeActions::TryGetDropTarget (store.GetCatalog(), world.labDiskII, ComputerNode (world.den), target, nodeId));
+    }
+
+
+
+    //  Moving runs
+
+
+    TEST_METHOD (GetRunMoveTargets_AreTheOtherExternalDrivesWithTests)
+    {
+        InMemoryFileSystem  fs;
+        DiagnosticStore     store (fs, kRoot);
+        World               world   = Build (store);
+        auto                targets = DriveTestTreeActions::GetRunMoveTargets (store.GetCatalog(), world.denExternal);
+
+
+
+        Assert::AreEqual<size_t> (2, targets.size());
+        Assert::AreEqual (world.labDiskII, targets[0].driveId);
+        Assert::AreEqual (std::wstring (L"Lab Disk II (on Lab)"), targets[0].text);
+        Assert::AreEqual (world.spare, targets[1].driveId);
+        Assert::AreEqual (std::wstring (L"Spare (not attached)"), targets[1].text);
+
+        Assert::IsTrue (DriveTestTreeActions::GetRunMoveTargets (store.GetCatalog(), world.denBuiltIn).empty(), L"no other built-in drive");
+    }
+
+
+
+    TEST_METHOD (GetRunMoveTargets_EmulatedAndRealDrives_DoNotTradeRuns)
+    {
+        InMemoryFileSystem  fs;
+        DiagnosticStore     store (fs, kRoot);
+        World               world = Build (store);
+
+
+
+        store.FindDrive (world.denExternal)->isEmulated = false;
+        store.FindDrive (world.labDiskII)->isEmulated   = true;
+
+        auto  targets = DriveTestTreeActions::GetRunMoveTargets (store.GetCatalog(), world.denExternal);
+
+        Assert::AreEqual<size_t> (1, targets.size());
+        Assert::AreEqual (world.spare, targets[0].driveId);
+    }
+
+
+
+    TEST_METHOD (TryGetRunDropTarget_ADriveOrARunUnderIt_IsThatDrive)
+    {
+        InMemoryFileSystem  fs;
+        DiagnosticStore     store (fs, kRoot);
+        World               world  = Build (store);
+        DriveTestSelection  onDisk = RunNode (world.spare, "r9");
+        std::string         driveId;
+
+
+
+        onDisk.diskId = "k1";
+
+        Assert::IsTrue (DriveTestTreeActions::TryGetRunDropTarget (store.GetCatalog(), world.denExternal, DriveNode (world.spare), driveId));
+        Assert::AreEqual (world.spare, driveId);
+        Assert::IsTrue (DriveTestTreeActions::TryGetRunDropTarget (store.GetCatalog(), world.denExternal, RunNode (world.labDiskII, "r9"), driveId));
+        Assert::AreEqual (world.labDiskII, driveId);
+
+        Assert::IsFalse (DriveTestTreeActions::TryGetRunDropTarget (store.GetCatalog(), world.denExternal, DriveNode (world.denExternal), driveId));
+        Assert::IsFalse (DriveTestTreeActions::TryGetRunDropTarget (store.GetCatalog(), world.denExternal, DriveNode (world.denBuiltIn), driveId));
+        Assert::IsFalse (DriveTestTreeActions::TryGetRunDropTarget (store.GetCatalog(), world.denExternal, DriveNode (world.spare35), driveId));
+        Assert::IsFalse (DriveTestTreeActions::TryGetRunDropTarget (store.GetCatalog(), world.denExternal, ComputerNode (world.lab), driveId));
+        Assert::IsFalse (DriveTestTreeActions::TryGetRunDropTarget (store.GetCatalog(), world.denExternal, onDisk, driveId));
+    }
+
+
+
+    TEST_METHOD (MoveRuns_ARunAndTheLaterOnes_LeavesTheEarlierOnes)
+    {
+        InMemoryFileSystem  fs;
+        DiagnosticStore     store (fs, kRoot);
+        World               world  = Build (store);
+        DiagnosticRun       first  = MakeRun (world.denExternal, "2026-12-10T09:30:15Z");
+        DiagnosticRun       second = MakeRun (world.denExternal, "2026-12-11T09:30:15Z");
+        DiagnosticRun       third  = MakeRun (world.denExternal, "2026-12-12T09:30:15Z");
+        std::wstring        select;
+
+
+
+        Assert::AreEqual (S_OK, store.SaveRun (first));
+        Assert::AreEqual (S_OK, store.SaveRun (second));
+        Assert::AreEqual (S_OK, store.SaveRun (third));
+
+        DriveRunsByDrive          runs  = MakeRunsOf (store, world.denExternal);
+        std::vector<std::string>  later = DriveTestTreeActions::GetRunAndLater (runs, world.denExternal, second.id);
+
+        Assert::IsTrue (later == std::vector<std::string> { third.id, second.id });
+        Assert::IsTrue (DriveTestTreeActions::GetRunAndLater (runs, world.denExternal, "r999").empty());
+
+        Assert::AreEqual (S_OK, DriveTestTreeActions::MoveRuns (store, world.denExternal, later, world.spare, select));
+
+        Assert::AreEqual (DriveTestTreeModel::MakeDriveNodeId (world.spare), select);
+        Assert::AreEqual (first.id, MakeRunsOf (store, world.denExternal)[world.denExternal].at (0).id);
+        Assert::AreEqual<size_t> (1, CountRuns (store, world.denExternal));
+        Assert::AreEqual<size_t> (2, CountRuns (store, world.spare));
+    }
+
+
+
+    TEST_METHOD (MoveRuns_ToADriveThatWasNotOffered_Fails)
+    {
+        InMemoryFileSystem  fs;
+        DiagnosticStore     store (fs, kRoot);
+        World               world = Build (store);
+        DiagnosticRun       run   = MakeRun (world.denExternal, "2026-12-11T09:30:15Z");
+        std::wstring        select;
+
+
+
+        Assert::AreEqual (S_OK, store.SaveRun (run));
+
+        Assert::IsTrue (IsFailure (DriveTestTreeActions::MoveRuns (store, world.denExternal, { run.id }, world.denBuiltIn, select)));
+        Assert::AreEqual<size_t> (1, CountRuns (store, world.denExternal));
     }
 
 

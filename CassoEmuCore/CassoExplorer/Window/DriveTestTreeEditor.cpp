@@ -75,21 +75,21 @@ void DriveTestTreeEditor::Create (DxuiTreeView & tree)
                              [this] (const std::wstring & draggedId, const std::wstring & overId)
                              {
                                  DriveMoveTarget  target;
+                                 std::string      driveId;
                                  std::wstring     nodeId;
 
-                                 return TryGetDropTarget (draggedId, overId, target, nodeId) ? nodeId : std::wstring();
-                             },
-                             [this] (const std::wstring & draggedId, const std::wstring & targetId)
-                             {
-                                 DriveTestSelection  dragged;
-                                 DriveMoveTarget     target;
-                                 std::wstring        nodeId;
-
-                                 if (TryGetDropTarget (draggedId, targetId, target, nodeId) && DriveTestTreeModel::TryParseNodeId (draggedId, dragged))
+                                 if (TryGetRunTarget (draggedId, overId, driveId))
                                  {
-                                     MoveDriveTo (dragged.driveId, target);
+                                     nodeId = DriveTestTreeModel::MakeDriveNodeId (driveId);
                                  }
-                             });
+                                 else if (!TryGetDropTarget (draggedId, overId, target, nodeId))
+                                 {
+                                     nodeId.clear();
+                                 }
+
+                                 return nodeId;
+                             },
+                             [this] (const std::wstring & draggedId, const std::wstring & targetId) { Drop (draggedId, targetId); });
 }
 
 
@@ -509,6 +509,29 @@ void DriveTestTreeEditor::AddMoveToRows (std::vector<DxuiPopupMenuItem> & rows, 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestTreeEditor::AddRunMoveRows
+//
+//  A row for each drive the runs can move to.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestTreeEditor::AddRunMoveRows (std::vector<DxuiPopupMenuItem> & rows, const DriveTestSelection & selection, const std::vector<std::string> & runIds)
+{
+    for (const ComputerDriveOption & option : DriveTestTreeActions::GetRunMoveTargets (m_services.store->GetCatalog(), selection.driveId))
+    {
+        AddMenuCommand (rows, ComputerPage::EscapeAmpersands (option.text), std::wstring(), true, [this, selection, runIds, toDriveId = option.driveId]()
+        {
+            MoveRuns (selection, runIds, toDriveId);
+        });
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestTreeEditor::AddReplaceRows
 //
 //  A row for each other drive that fits the position, then New drive.
@@ -565,8 +588,9 @@ void DriveTestTreeEditor::AddSubmenu (
 //
 //  DriveTestTreeEditor::AddEntryRow
 //
-//  Move to... opens a list of the places, and Replace with... a list of the
-//  drives. The rest are commands. Delete has a separator above it.
+//  Move to... opens a list of the places for a drive and of the drives for a
+//  run, and Replace with... a list of the drives. The rest are commands.
+//  Delete has a separator above it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -610,8 +634,21 @@ void DriveTestTreeEditor::AddEntryRow (
             break;
 
         case DriveTestTreeAction::MoveTo:
-            AddMoveToRows (rows, selection.driveId);
-            AddSubmenu    (items, entry, std::move (rows));
+            if (selection.kind == DriveTestNodeKind::Run)
+            {
+                AddRunMoveRows (rows, selection, { selection.runId });
+            }
+            else
+            {
+                AddMoveToRows (rows, selection.driveId);
+            }
+
+            AddSubmenu (items, entry, std::move (rows));
+            break;
+
+        case DriveTestTreeAction::MoveLaterTo:
+            AddRunMoveRows (rows, selection, DriveTestTreeActions::GetRunAndLater (m_services.getRuns(), selection.driveId, selection.runId));
+            AddSubmenu     (items, entry, std::move (rows));
             break;
 
         case DriveTestTreeAction::ReplaceWith:
@@ -640,6 +677,7 @@ std::vector<DxuiPopupMenuItem> DriveTestTreeEditor::GetMenuRows (const std::wstr
     std::vector<DriveTestMenuEntry>  entries;
     std::vector<DxuiPopupMenuItem>   items;
     bool                             isParsed = DriveTestTreeModel::TryParseNodeId (nodeId, selection);
+    bool                             hasLater = false;
 
 
 
@@ -648,7 +686,8 @@ std::vector<DxuiPopupMenuItem> DriveTestTreeEditor::GetMenuRows (const std::wstr
         return items;
     }
 
-    entries = DriveTestTreeActions::GetMenu (m_services.store->GetCatalog(), selection, m_services.connections->GetLinkTextsByComputer(), m_services.isTesting (selection.driveId));
+    hasLater = DriveTestTreeActions::GetRunAndLater (m_services.getRuns(), selection.driveId, selection.runId).size() > 1;
+    entries  = DriveTestTreeActions::GetMenu (m_services.store->GetCatalog(), selection, m_services.connections->GetLinkTextsByComputer(), m_services.isTesting (selection.driveId), hasLater);
 
     m_menuCommands.clear();
 
@@ -681,6 +720,38 @@ void DriveTestTreeEditor::MoveDriveTo (const std::string & driveId, const DriveM
     m_tree->BeginRowSlides();
 
     hr = DriveTestTreeActions::MoveDrive (*m_services.store, driveId, target, selectId);
+
+    Apply (hr, selectId);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeEditor::MoveRuns
+//
+//  The drive the runs move to is selected. For a run under a disk, the disk's
+//  side is, since the run stays under it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestTreeEditor::MoveRuns (const DriveTestSelection & selection, const std::vector<std::string> & runIds, const std::string & toDriveId)
+{
+    HRESULT       hr = S_OK;
+    std::wstring  selectId;
+
+
+
+    m_tree->BeginRowSlides();
+
+    hr = DriveTestTreeActions::MoveRuns (*m_services.store, selection.driveId, runIds, toDriveId, selectId);
+
+    if (!selection.diskId.empty())
+    {
+        selectId = DiskTreeNodes::MakeSideId (selection.diskId);
+    }
 
     Apply (hr, selectId);
 }
@@ -805,7 +876,8 @@ bool DriveTestTreeEditor::Delete (const std::wstring & nodeId)
 //
 //  DriveTestTreeEditor::CanDrag
 //
-//  A drive that is not built in, while nothing is being renamed.
+//  A drive that is not built in, and a run under its drive, while nothing is
+//  being renamed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -814,6 +886,7 @@ bool DriveTestTreeEditor::CanDrag (const std::wstring & nodeId) const
     DriveTestSelection  selection;
     const Drive       * drive    = nullptr;
     bool                isParsed = DriveTestTreeModel::TryParseNodeId (nodeId, selection);
+    bool                isRun    = isParsed && selection.kind == DriveTestNodeKind::Run && selection.diskId.empty();
 
 
 
@@ -822,7 +895,61 @@ bool DriveTestTreeEditor::CanDrag (const std::wstring & nodeId) const
         drive = m_services.store->FindDrive (selection.driveId);
     }
 
-    return drive != nullptr && !drive->isBuiltIn && !IsRenaming();
+    return (isRun || (drive != nullptr && !drive->isBuiltIn)) && !IsRenaming();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeEditor::Drop
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveTestTreeEditor::Drop (const std::wstring & draggedId, const std::wstring & targetId)
+{
+    DriveTestSelection  dragged;
+    DriveMoveTarget     target;
+    std::string         driveId;
+    std::wstring        nodeId;
+    bool                isParsed = DriveTestTreeModel::TryParseNodeId (draggedId, dragged);
+
+
+
+    if (isParsed && TryGetRunTarget (draggedId, targetId, driveId))
+    {
+        MoveRuns (dragged, { dragged.runId }, driveId);
+    }
+    else if (isParsed && TryGetDropTarget (draggedId, targetId, target, nodeId))
+    {
+        MoveDriveTo (dragged.driveId, target);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeEditor::TryGetRunTarget
+//
+//  The drive a dragged run moves to if it is dropped on the row. False when a
+//  run isn't being dragged or the row is not on a drive it can move to.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveTestTreeEditor::TryGetRunTarget (const std::wstring & draggedId, const std::wstring & overId, std::string & outDriveId) const
+{
+    DriveTestSelection  dragged;
+    DriveTestSelection  over;
+    bool                isParsed = DriveTestTreeModel::TryParseNodeId (draggedId, dragged) && DriveTestTreeModel::TryParseNodeId (overId, over);
+
+
+
+    return isParsed && dragged.kind == DriveTestNodeKind::Run && DriveTestTreeActions::TryGetRunDropTarget (m_services.store->GetCatalog(), dragged.driveId, over, outDriveId);
 }
 
 
@@ -846,7 +973,7 @@ bool DriveTestTreeEditor::TryGetDropTarget (const std::wstring & draggedId, cons
 
 
 
-    if (DriveTestTreeModel::TryParseNodeId (draggedId, dragged) && DriveTestTreeModel::TryParseNodeId (overId, over))
+    if (DriveTestTreeModel::TryParseNodeId (draggedId, dragged) && dragged.kind == DriveTestNodeKind::Drive && DriveTestTreeModel::TryParseNodeId (overId, over))
     {
         isOver = DriveTestTreeActions::TryGetDropTarget (m_services.store->GetCatalog(), dragged.driveId, over, outTarget, outNodeId);
     }

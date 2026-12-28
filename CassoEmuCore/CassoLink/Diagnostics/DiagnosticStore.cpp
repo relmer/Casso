@@ -1896,3 +1896,61 @@ HRESULT DiagnosticStore::DeleteRun (const std::string & driveId, const std::stri
 Error:
     return hr;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiagnosticStore::MoveRun
+//
+//  The run is written under its new drive before the old file is deleted. When
+//  the old file can't be deleted, the new one is removed, so the run isn't
+//  under both. ERROR_NOT_FOUND for a drive or run that does not exist.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiagnosticStore::MoveRun (const std::string & driveId, const std::string & runId, const std::string & toDriveId)
+{
+    HRESULT        hr          = S_OK;
+    HRESULT        deleteHr    = S_OK;
+    std::wstring   path;
+    std::string    text;
+    DiagnosticRun  run;
+    bool           drivesKnown = FindDrive (driveId) != nullptr && FindDrive (toDriveId) != nullptr;
+    bool           isOther     = driveId != toDriveId;
+
+
+
+    CBREx (drivesKnown, kNotFound);
+    CBREx (isOther,     E_INVALIDARG);
+
+    hr = FindRunFile (driveId, runId, path);
+    CHR (hr);
+
+    hr = m_fs.ReadAllText (path, text);
+    CHR (hr);
+
+    hr = FromRunText (text, run);
+    CHR (hr);
+
+    run.driveId = toDriveId;
+
+    hr = SaveRun (run);
+    CHR (hr);
+
+    deleteHr = m_fs.Delete (path);
+
+    if (FAILED (deleteHr))
+    {
+        hr = DeleteRun (toDriveId, runId);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    hr = deleteHr;
+    CHR (hr);
+
+Error:
+    return hr;
+}

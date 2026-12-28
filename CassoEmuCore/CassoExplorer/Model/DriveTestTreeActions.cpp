@@ -2,6 +2,7 @@
 
 #include "CassoExplorer/Model/DriveTestTreeActions.h"
 #include "CassoExplorer/Model/DiskTreeNodes.h"
+#include "CassoExplorer/Model/DrivePageModel.h"
 #include "CassoLink/Diagnostics/DiagnosticStore.h"
 #include "CassoLink/Diagnostics/DriveAssignment.h"
 #include "Core/TextEncoding.h"
@@ -152,11 +153,11 @@ void DriveTestTreeActions::AddEntry (
 //
 //  A computer has Rename and Delete. A drive has Rename, Move to... unless it
 //  is built in, Replace with... when it is also attached, Export report...,
-//  and Delete. A run has Choose disk..., Export
-//  report..., and Delete; it moves only with its drive. A disk has Rename and
-//  Delete.
+//  and Delete. A run has Choose disk..., Move to..., Export report..., and
+//  Delete, and under its drive a row that moves it and the later runs when
+//  there are any. A disk has Rename and Delete.
 //  Delete is disabled for a node CanDelete returns false for, and Move to...
-//  when the drive has nowhere to go. The Not
+//  when the drive or run has nowhere to go. The Not
 //  attached group and a node that is not in the catalog have no menu.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -165,11 +166,13 @@ std::vector<DriveTestMenuEntry> DriveTestTreeActions::GetMenu (
     const DiagnosticCatalogData & catalog,
     const DriveTestSelection    & selection,
     const ComputerLinks         & links,
-    bool                          isTesting)
+    bool                          isTesting,
+    bool                          hasLaterRuns)
 {
     std::vector<DriveTestMenuEntry>  entries;
-    const Drive                    * drive     = FindDrive (catalog, selection.driveId);
-    bool                             canDelete = CanDelete (catalog, selection, links, isTesting);
+    const Drive                    * drive      = FindDrive (catalog, selection.driveId);
+    bool                             canDelete  = CanDelete (catalog, selection, links, isTesting);
+    bool                             canMoveRun = !GetRunMoveTargets (catalog, selection.driveId).empty();
 
 
 
@@ -209,6 +212,13 @@ std::vector<DriveTestMenuEntry> DriveTestTreeActions::GetMenu (
             if (drive != nullptr)
             {
                 AddEntry (entries, DriveTestTreeAction::ChooseDisk, L"&Choose disk...", L"", true);
+                AddEntry (entries, DriveTestTreeAction::MoveTo, L"&Move to...", L"", canMoveRun);
+
+                if (hasLaterRuns && selection.diskId.empty())
+                {
+                    AddEntry (entries, DriveTestTreeAction::MoveLaterTo, L"Move this and &later runs to...", L"", canMoveRun);
+                }
+
                 AddEntry (entries, DriveTestTreeAction::ExportReport, L"E&xport report...", L"Ctrl+Shift+E", true);
                 AddEntry (entries, DriveTestTreeAction::Delete, L"&Delete", L"Del", canDelete);
             }
@@ -862,6 +872,185 @@ HRESULT DriveTestTreeActions::Replace (
     CHR (hr);
 
     outSelectId = DriveTestTreeModel::MakeDriveNodeId (result.selectDriveId);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeActions::CanTakeRunsOf
+//
+//  A run was taken at a position, so one from a built-in drive is moved only to
+//  another built-in drive. A 3.5-inch drive has no tests.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveTestTreeActions::CanTakeRunsOf (const Drive & drive, const Drive & from)
+{
+    bool  isOther     = drive.id != from.id;
+    bool  isSamePlace = drive.isBuiltIn == from.isBuiltIn;
+    bool  isSameKind  = DrivePageModel::IsTestable (drive.kind) && DrivePageModel::IsTestable (from.kind);
+    bool  isMixed     = drive.isEmulated.has_value() && from.isEmulated.has_value() && *drive.isEmulated != *from.isEmulated;
+
+
+
+    return isOther && isSamePlace && isSameKind && !isMixed;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeActions::GetRunMoveTargets
+//
+//  In catalog order, with the place of each drive in its text.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<ComputerDriveOption> DriveTestTreeActions::GetRunMoveTargets (const DiagnosticCatalogData & catalog, const std::string & driveId)
+{
+    std::vector<ComputerDriveOption>  targets;
+    const Drive                     * from = FindDrive (catalog, driveId);
+
+
+
+    if (from == nullptr)
+    {
+        return targets;
+    }
+
+    for (const Drive & drive : catalog.drives)
+    {
+        if (CanTakeRunsOf (drive, *from))
+        {
+            DriveChoice  choice { drive.id, drive.label, drive.computerId, drive.position };
+
+
+
+            targets.push_back (ComputerDriveOption { drive.id, ComputerPageModel::GetDriveOptionText (catalog, choice), false });
+        }
+    }
+
+    return targets;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeActions::GetRunAndLater
+//
+//  The drive's runs are newest first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::string> DriveTestTreeActions::GetRunAndLater (const DriveRunsByDrive & runs, const std::string & driveId, const std::string & runId)
+{
+    std::vector<std::string>  ids;
+    auto                      found   = runs.find (driveId);
+    bool                      isFound = false;
+
+
+
+    if (found == runs.end())
+    {
+        return ids;
+    }
+
+    for (const DiagnosticRun & run : found->second)
+    {
+        if (!isFound)
+        {
+            ids.push_back (run.id);
+            isFound = run.id == runId;
+        }
+    }
+
+    if (!isFound)
+    {
+        ids.clear();
+    }
+
+    return ids;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeActions::TryGetRunDropTarget
+//
+//  A row under the Disks group isn't a target.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveTestTreeActions::TryGetRunDropTarget (
+    const DiagnosticCatalogData & catalog,
+    const std::string           & driveId,
+    const DriveTestSelection    & node,
+    std::string                 & outDriveId)
+{
+    const Drive  * from    = FindDrive (catalog, driveId);
+    const Drive  * under   = FindDrive (catalog, node.driveId);
+    bool           isDrive = node.diskId.empty() && (node.kind == DriveTestNodeKind::Drive || node.kind == DriveTestNodeKind::Run);
+    bool           isFound = isDrive && from != nullptr && under != nullptr && CanTakeRunsOf (*under, *from);
+
+
+
+    if (isFound)
+    {
+        outDriveId = under->id;
+    }
+
+    return isFound;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestTreeActions::MoveRuns
+//
+//  The drive must be one GetRunMoveTargets returns. It is selected afterward. A
+//  run that can't be moved ends the move, and the ones before it have moved.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DriveTestTreeActions::MoveRuns (
+    DiagnosticStore                & store,
+    const std::string              & driveId,
+    const std::vector<std::string> & runIds,
+    const std::string              & toDriveId,
+    std::wstring                   & outSelectId)
+{
+    HRESULT                           hr       = S_OK;
+    std::vector<ComputerDriveOption>  targets  = GetRunMoveTargets (store.GetCatalog(), driveId);
+    bool                              isListed = std::any_of (targets.begin(), targets.end(), [&toDriveId] (const ComputerDriveOption & each) { return each.driveId == toDriveId; });
+
+
+
+    CBREx (isListed, kCannotMove);
+
+    for (const std::string & runId : runIds)
+    {
+        hr = store.MoveRun (driveId, runId, toDriveId);
+        CHR (hr);
+    }
+
+    outSelectId = DriveTestTreeModel::MakeDriveNodeId (toDriveId);
 
 Error:
     return hr;

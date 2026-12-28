@@ -147,5 +147,6 @@ approval before a merge to master. `{}` is a value filled in at run time.
 | `Average over the last 10 seconds` | HealthReport.cpp | approved 2026-12-27 |
 | `Lowest {:.1f} and highest {:.1f} RPM over the whole test. Mean {:.1f} RPM over the last minute.` | DriveTestPageModel.cpp | approved 2026-12-27 |
 | `High {:.1f}` and `Low {:.1f}`, on the speed chart | DriveTipCharts.cpp | approved 2026-12-27 |
-| `Replace with...`, a submenu of an attached drive's menu | DriveTestTreeActions.cpp | awaiting approval |
-| `Choose a drive`, the drop-down of a position with no drive | ComputerPageModel.h | awaiting approval |
+| `Replace with...`, a submenu of an attached drive's menu | DriveTestTreeActions.cpp | approved 2026-12-27 |
+| `Choose a drive`, the drop-down of a position with no drive | ComputerPageModel.h | approved 2026-12-27 |
+| `Move this and later runs to...`, a submenu of a run's menu | DriveTestTreeActions.cpp | approved 2026-12-27 |

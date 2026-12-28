@@ -197,7 +197,8 @@ the tree, the labels, and the runs.
 7. **Given** a test ends, **Then** its run appears under its drive without a
    save step.
 8. **Given** a drive with runs, **When** the drive moves, **Then** its runs
-   move with it. A run has no move of its own.
+   move with it. A run taken after a drive was swapped can be moved to the
+   drive it was really taken on.
 9. **Given** a drive, **When** the user chooses Export report, **Then** a
    health report is written from the latest result of each check.
 10. **Given** "Drive test..." chosen on a drive's right-click menu, **Then**
@@ -800,7 +801,13 @@ under the same disk.
 - **FR-014**: Every run MUST be saved when it ends, fails, or is canceled, with
   the date, the computer, the drive, the disk's ID when it has one, and the
   results. A run MUST stay with the drive it was taken on: it moves when
-  the drive moves, and MUST NOT move without it.
+  the drive moves.
+- **FR-014a**: A run filed under the wrong drive MUST be movable to another
+  drive, by dragging it onto that drive or a run under it, and with "Move
+  to..." in its menu. When its drive has later runs, the menu MUST also have
+  "Move this and later runs to...". The other drive MUST have the same tests,
+  and a run MUST NOT move between a built-in drive and another drive, or
+  between an emulator and a real Apple.
 - **FR-028**: Export report MUST write a health report for one drive from the
   latest result of each check, as one self-contained HTML file.
 

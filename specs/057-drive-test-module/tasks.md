@@ -286,6 +286,7 @@ This phase is after T139 and before Phase 19.
 - [X] T164 [US3] Stop the suite's clock while a question is open (FR-042a)
 - [X] T166 [US13] Remove the dots and X's from the disk picture and its legend (FR-065)
 - [X] T167 [US2] Add "Replace with..." to a drive's menu, and enable Delete for a drive on a connected computer (FR-024a)
+- [X] T168 [US2] Move a run, or it and the later ones, to another drive by dragging and from its menu, in `CassoEmuCore/CassoExplorer/Window/DriveTestTreeEditor.cpp` and `CassoEmuCore/CassoExplorer/Model/DriveTestTreeActions.cpp` (FR-014a)
 - [ ] T165 [US13] Run the read test on a copy-protected disk on the owner's //c (FR-058b)
 
 ## Dependencies after the redesign

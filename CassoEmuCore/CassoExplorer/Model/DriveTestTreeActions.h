@@ -22,6 +22,7 @@ enum class DriveTestTreeAction : Byte
 {
     Rename,
     MoveTo,
+    MoveLaterTo,
     ReplaceWith,
     ChooseDisk,
     ExportReport,
@@ -95,6 +96,10 @@ struct DriveMoveTarget
 //  An attached drive can be replaced with any drive that fits its position, or
 //  with a new one. The drive replaced is not attached afterward.
 //
+//  A run can be moved to another drive, by itself or with every later run of
+//  its drive, for runs taken after a drive was swapped and before the user
+//  picked the new one.
+//
 //  A disk can be renamed and deleted, both sides at a time, and its runs stay
 //  under their drives. The disk of a run can be chosen.
 //
@@ -110,9 +115,11 @@ public:
     static std::vector<DriveTestMenuEntry>  GetMenu (const DiagnosticCatalogData & catalog,
                                                      const DriveTestSelection    & selection,
                                                      const ComputerLinks         & links,
-                                                     bool                          isTesting = false);
+                                                     bool                          isTesting    = false,
+                                                     bool                          hasLaterRuns = false);
 
-    //  isTesting is true while a test runs on the selected drive.
+    //  isTesting is true while a test runs on the selected drive, and
+    //  hasLaterRuns when the selected run's drive has runs later than it.
     static bool  CanRename (const DiagnosticCatalogData & catalog, const DriveTestSelection & selection);
     static bool  CanDelete (const DiagnosticCatalogData & catalog, const DriveTestSelection & selection, const ComputerLinks & links, bool isTesting = false);
 
@@ -140,8 +147,22 @@ public:
                                    DriveMoveTarget             & outTarget,
                                    std::wstring                & outNodeId);
 
+    //  The drives a run of the drive can move to: the others with the same
+    //  tests, built in when the run's drive is, and not from an emulator to a
+    //  real Apple or the reverse.
+    static std::vector<ComputerDriveOption>  GetRunMoveTargets (const DiagnosticCatalogData & catalog, const std::string & driveId);
+
+    //  The run and the later ones of its drive, the run last. Empty for a run
+    //  the drive doesn't have.
+    static std::vector<std::string>  GetRunAndLater (const DriveRunsByDrive & runs, const std::string & driveId, const std::string & runId);
+
+    //  Whether a run of the drive can be dropped on the node, a drive or a run
+    //  under it. outDriveId is that drive.
+    static bool  TryGetRunDropTarget (const DiagnosticCatalogData & catalog, const std::string & driveId, const DriveTestSelection & node, std::string & outDriveId);
+
     static HRESULT  Rename    (DiagnosticStore & store, const DriveTestSelection & selection, const std::wstring & label, std::wstring & outSelectId);
     static HRESULT  MoveDrive (DiagnosticStore & store, const std::string & driveId, const DriveMoveTarget & target, std::wstring & outSelectId);
+    static HRESULT  MoveRuns  (DiagnosticStore & store, const std::string & driveId, const std::vector<std::string> & runIds, const std::string & toDriveId, std::wstring & outSelectId);
     static HRESULT  Replace   (DiagnosticStore & store, const std::string & driveId, const ComputerDriveOption & option, std::wstring & outSelectId);
     static HRESULT  Delete    (DiagnosticStore & store, const DriveTestSelection & selection, const ComputerLinks & links, std::wstring & outSelectId);
 
@@ -168,6 +189,7 @@ private:
     static const Drive     * FindDriveAt           (const DiagnosticCatalogData & catalog, const std::string & computerId, const DrivePosition & position);
     static bool              DoesFit               (const DiagnosticCatalogData & catalog, const Drive & drive, const Computer & computer, const DrivePosition & position);
     static std::wstring      GetNodeIdAfterLeaving (const DiagnosticCatalogData & catalog, const std::string & computerId);
+    static bool              CanTakeRunsOf         (const Drive & drive, const Drive & from);
     static size_t            CountDrives           (const DiagnosticCatalogData & catalog, const std::string & computerId, bool isBuiltIn);
     static size_t            CountRuns             (const DiagnosticCatalogData & catalog, const DriveRunsByDrive & runs, const std::string & diskId);
     static std::wstring      Quote                 (const std::string & label);

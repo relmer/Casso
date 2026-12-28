@@ -75,6 +75,9 @@ public:
     HRESULT      ListRuns       (const std::string & driveId, std::vector<DiagnosticRun> & outRuns, size_t & outUnreadable);
     HRESULT      DeleteRun      (const std::string & driveId, const std::string & runId);
 
+    //  Files the run under another drive.
+    HRESULT      MoveRun        (const std::string & driveId, const std::string & runId, const std::string & toDriveId);
+
     static HRESULT  ToCatalogText   (const DiagnosticCatalogData & catalog, std::string & outText);
     static HRESULT  FromCatalogText (const std::string & text, DiagnosticCatalogData & outCatalog);
     static HRESULT  ToRunText       (const DiagnosticRun & run, std::string & outText);
