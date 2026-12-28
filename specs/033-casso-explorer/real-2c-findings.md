@@ -624,6 +624,8 @@ it, and a DOS disk in drive 1.
   was removed.
 - **Fix:** `ba1399e59`. The bytes of a data prolog don't count as sync bytes.
   Written again, side A read back with every sector matching the original.
+  Side B, written after the fix, matches too. The owner booted the floppy on
+  the real //c and played the game.
 - **Why the emulator missed it:** its drive turns slowly enough that the tracks
   fit without trimming.
 
