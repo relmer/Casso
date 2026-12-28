@@ -280,6 +280,86 @@ public:
 
 
 
+    TEST_METHOD (ComputerPage_EscapeInAnOpenDropDown_ClosesTheListOnly)
+    {
+        DriveTestPagesFixture  fixture;
+        FakeDriveTestHost      host;
+        ComputerPage           page (host, fixture.services);
+        DxuiComboBox         * combo = nullptr;
+        DxuiKeyEvent           tab;
+        DxuiKeyEvent           enter;
+        DxuiKeyEvent           escape;
+
+
+
+        tab.kind    = DxuiKeyEventKind::Down;
+        tab.vk      = VK_TAB;
+        enter.kind  = DxuiKeyEventKind::Down;
+        enter.vk    = VK_RETURN;
+        escape.kind = DxuiKeyEventKind::Down;
+        escape.vk   = VK_ESCAPE;
+
+        page.Create();
+        page.Open (fixture.computerId);
+        page.Layout (kContent);
+        page.ClearFocus();
+        page.HandleFocusEntered (true);
+
+        combo = dynamic_cast<DxuiComboBox *> (page.GetFocusedControl());
+
+        while (combo == nullptr && page.HandleTabKey (tab))
+        {
+            combo = dynamic_cast<DxuiComboBox *> (page.GetFocusedControl());
+        }
+
+        Assert::IsNotNull (combo);
+        Assert::IsFalse (page.IsEditing());
+
+        Assert::IsTrue (page.HandleKey (enter));
+        Assert::IsTrue (combo->IsOpen());
+        Assert::IsTrue (page.IsEditing());
+
+        Assert::IsTrue (page.HandleKey (escape));
+        Assert::IsFalse (combo->IsOpen());
+        Assert::IsFalse (page.IsEditing());
+    }
+
+
+
+    TEST_METHOD (ComputerPage_PositionWithNoDrive_HasNothingSelected)
+    {
+        DriveTestPagesFixture  fixture;
+        FakeDriveTestHost      host;
+        ComputerPage           page (host, fixture.services);
+        DxuiComboBox         * combo = nullptr;
+        DxuiKeyEvent           tab;
+
+
+
+        tab.kind = DxuiKeyEventKind::Down;
+        tab.vk   = VK_TAB;
+
+        AssertSucceeded (DriveAssignment::MoveToNotAttached (fixture.store, fixture.FindDriveAt (DrivePositionKind::Slot, 1)));
+
+        page.Create();
+        page.Open (fixture.computerId);
+        page.Layout (kContent);
+        page.ClearFocus();
+        page.HandleFocusEntered (true);
+
+        combo = dynamic_cast<DxuiComboBox *> (page.GetFocusedControl());
+
+        while (combo == nullptr && page.HandleTabKey (tab))
+        {
+            combo = dynamic_cast<DxuiComboBox *> (page.GetFocusedControl());
+        }
+
+        Assert::IsNotNull (combo);
+        Assert::AreEqual (-1, combo->GetSelectedIndex());
+    }
+
+
+
     TEST_METHOD (Walk_ComputerPageOfAnIIc_SkipsTheBuiltInDrive)
     {
         Fixture            fixture ("Apple //c");

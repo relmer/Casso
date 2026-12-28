@@ -41,7 +41,7 @@ public:
     //  text box. False for a page that has no label to rename.
     virtual bool            BeginRename        ()                             { return false; }
 
-    //  Whether a rename is under way, so Escape cancels it instead of closing
-    //  the window.
+    //  Whether a rename is under way or a drop-down's list is open, so Escape
+    //  cancels it instead of closing the window.
     virtual bool            IsEditing          () const                       { return false; }
 };

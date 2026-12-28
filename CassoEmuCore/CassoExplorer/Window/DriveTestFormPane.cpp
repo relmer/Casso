@@ -629,7 +629,12 @@ bool DriveTestFormPane::BeginRename()
 
 bool DriveTestFormPane::IsEditing() const
 {
-    return m_header != nullptr && m_header->IsRenaming();
+    const DxuiComboBox  * combo      = dynamic_cast<const DxuiComboBox *> (GetFocusedControl());
+    bool                  isRenaming = m_header != nullptr && m_header->IsRenaming();
+
+
+
+    return isRenaming || (combo != nullptr && combo->IsOpen());
 }
 
 

@@ -2229,6 +2229,25 @@ bool DriveTestPage::MovePick (bool isBack)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestPage::IsEditing
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveTestPage::IsEditing() const
+{
+    const DxuiComboBox  * combo = dynamic_cast<const DxuiComboBox *> (GetFocusedControl());
+
+
+
+    return combo != nullptr && combo->IsOpen();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestPage::GetFocusedControl
 //
 //  Null when no control has the focus.

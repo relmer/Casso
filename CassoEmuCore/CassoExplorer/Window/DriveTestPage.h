@@ -160,6 +160,7 @@ public:
     bool            HandleTabKey       (const DxuiKeyEvent & ev) override;
     bool            HandleKey          (const DxuiKeyEvent & ev) override;
     IDxuiControl  * GetFocusedControl  () const override;
+    bool            IsEditing          () const override;
     void            ClearFocus         () override;
     void            FocusAtPoint       (POINT) override {}
     void            ApplyPending       () override {}
