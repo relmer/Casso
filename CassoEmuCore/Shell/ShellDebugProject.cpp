@@ -711,7 +711,7 @@ void ShellDebugProject::RunRequest (const std::string & text, Reply & reply)
     else if (!verb.empty())
     {
         reply.SetError (CommandStatus::Error, "invalid arguments",
-                        "PROJECT takes SAVEAS [level] file, OPEN [level] file, KEEP level item, NEW level, CLEAR level, or MERGE, or nothing.");
+                        "PROJECT takes SAVEAS [level] file, OPEN [level] file, KEEP level item, NEW level, CLEAR level, MERGE, or nothing.");
     }
 
     if (reply.status == CommandStatus::Ok)
