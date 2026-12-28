@@ -391,8 +391,7 @@ int SerialCardPage::GetMinWidthPx (const DxuiDpiScaler & scaler)
 //  size for the card once. Each mode's label column is measured with its
 //  info tips, and its dropdowns at their longest choice, "Custom" included.
 //  The labels are measured without a renderer, so the result is the same
-//  before the host has one. The widest label column and drop-down are saved
-//  for GetNoteWidthPx.
+//  before the host has one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -411,7 +410,6 @@ int SerialCardPage::GetLargestMinWidthPx (const DxuiDpiScaler & scaler)
     int                   base         = scaler.ToPx (s_kToggleWidthDp);
     int                   largest      = scaler.ToPx (SscSwitchesView::kWidthDip);
     int                   widestPx     = 0;
-    int                   widestCol    = 0;
     float                 attachPx     = 0.0f;
     float                 attachDip    = 0.0f;
     HRESULT               hr           = S_OK;
@@ -471,13 +469,9 @@ int SerialCardPage::GetLargestMinWidthPx (const DxuiDpiScaler & scaler)
             need     = std::max (need, widestPx);
         }
 
-        columnPx  = (int) std::ceil (labelPx) + kLabelSlopPx + scaler.ToPx (kLabelGapDp);
-        widestCol = std::max (widestCol, columnPx);
-        largest   = std::max (largest, columnPx + need);
+        columnPx = (int) std::ceil (labelPx) + kLabelSlopPx + scaler.ToPx (kLabelGapDp);
+        largest  = std::max (largest, columnPx + need);
     }
-
-    m_widestLabelPx    = widestCol;
-    m_widestDropdownPx = widestPx;
 
     return largest;
 }
@@ -532,97 +526,6 @@ int SerialCardPage::GetLabelColumnPx (const DxuiDpiScaler & scaler) const
     }
 
     return widest + scaler.ToPx (kLabelGapDp);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  SerialCardPage::GetLargestHeightPx
-//
-//  Laid out as Layout does: the firmware banner when visible, every mode's
-//  rows and notes, the switches, the connector in its tallest attachment,
-//  and Restore defaults.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-int SerialCardPage::GetLargestHeightPx (const DxuiDpiScaler & scaler, int widthPx) const
-{
-    int          pad        = scaler.ToPx (s_kPagePadDp);
-    int          rowHeight  = scaler.ToPx (s_kRowHeightDp);
-    int          sectionGap = scaler.ToPx (s_kSectionGapDp);
-    int          rowGap     = scaler.ToPx (s_kRowGapDp);
-    int          noteWidth  = GetNoteWidthPx (scaler, widthPx);
-    int          attachW    = (m_widestDropdownPx > 0) ? m_widestDropdownPx : noteWidth;
-    int          rowsPx     = 0;
-    int          height     = pad;
-    SscSwitches  switches   = SscSwitches::MakeDefault();
-    auto         noteHeight = [&] (const std::wstring & note) { return GetNoteHeightPx (note, attachW, scaler); };
-
-
-
-    if (m_offerDownload)
-    {
-        height += (int) std::ceil (m_firmwareBanner.GetPreferredHeightPx ((float) noteWidth, scaler)) + rowGap + rowHeight + sectionGap;
-    }
-
-    for (int mode = 0; mode < 4; ++mode)
-    {
-        int  modePx = 0;
-
-        SscSettingsModel::ApplyChoice (SscSetting::Mode, mode, switches);
-
-        for (SscSetting setting : SscSettingsModel::GetSettings (switches.GetMode()))
-        {
-            std::wstring  note = SscSettingsModel::GetNote (setting, switches);
-
-            modePx += rowHeight + rowGap;
-
-            if (!note.empty())
-            {
-                modePx += GetNoteHeightPx (note, noteWidth, scaler) + sectionGap;
-            }
-        }
-
-        rowsPx = std::max (rowsPx, modePx);
-    }
-
-    height += rowsPx;
-    height += scaler.ToPx (SscSwitchesView::kHeightDip) + rowGap + GetNoteHeightPx (s_kpszSwitchesNote, noteWidth, scaler) + rowGap + sectionGap;
-    height += m_attachment.GetLargestHeightPx ({ rowHeight, rowGap, sectionGap, 0, attachW }, noteHeight) + sectionGap;
-    height += rowHeight + pad;
-
-    return height;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  SerialCardPage::GetNoteWidthPx
-//
-//  The widest label column and drop-down of any mode. The columns last set
-//  with SetColumnsPx are not used, since they are another card's while that
-//  card is selected.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-int SerialCardPage::GetNoteWidthPx (const DxuiDpiScaler & scaler, int widthPx) const
-{
-    int  inside = widthPx - 2 * scaler.ToPx (s_kPagePadDp);
-
-
-
-    if (m_widestDropdownPx <= 0)
-    {
-        return inside;
-    }
-
-    return std::min (inside, m_widestLabelPx + m_widestDropdownPx);
 }
 
 

@@ -600,27 +600,51 @@ public:
     }
 
 
-    //  The serial card's notes include the machine's title while another
-    //  slot is selected, since the panel is sized for them. Settings loads
-    //  the machine after the page has its state.
-    TEST_METHOD (Page_SerialNotesHaveTheMachinesTitleWithAnotherSlotSelected)
+    //  The page needs the height of the tallest options in the machine, with
+    //  any slot selected, and the panel fills a taller page.
+    TEST_METHOD (Page_NeedsTheHeightOfItsTallestCard)
     {
-        constexpr int         kOtherSlot = 6;
-        SettingsPanelState    st;
-        SlotsPage             page;
-        JsonValue             machine    = Parse (kMachineJson);
-        std::wstring          notes;
+        constexpr int       kSerialSlot = 2;
+        constexpr int       kPageBottom = 2000;
+        constexpr int       kPadPx      = 16;
+        SettingsPanelState  st;
+        SlotsPage           page;
+        DxuiDpiScaler       scaler;
+        JsonValue           machine     = Parse (kMachineJson);
+        JsonValue           withSerial  = Parse (R"JSON({
+            "$cassoMachineVersion": 1,
+            "name": "Apple //e",
+            "slots": [ { "slot": 2, "device": "super-serial-card" } ]
+        })JSON");
+        int                 bare        = 0;
+        int                 serial      = 0;
 
 
 
-        page.SetState   (&st);
         AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
-        page.SelectSlot (kOtherSlot);
+        page.SetState (&st);
+        page.Layout   ({ 0, 0, 780, kPageBottom }, scaler);
+        bare = page.GetContentHeightPx();
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", withSerial, withSerial));
         page.Rebuild();
+        serial = page.GetContentHeightPx();
+        Assert::IsTrue   (serial > bare, L"the serial card has the tallest options");
+        Assert::IsTrue   (serial < kPageBottom);
+        Assert::AreEqual (kPageBottom - kPadPx, (int) page.GetPanelRect().bottom);
 
-        page.GetSerialPage().GetAttachment().GetLargestHeightPx ({}, [&notes] (const std::wstring & note) { notes += note; return 0; });
+        for (int slot = SlotsPage::kFirstSlot; slot <= SlotsPage::kLastSlot; slot++)
+        {
+            page.SelectSlot (slot);
+            Assert::AreEqual (serial, page.GetContentHeightPx(), std::format (L"slot {}", slot).c_str());
+        }
 
-        Assert::IsTrue (notes.find (L"Apple //e") != std::wstring::npos);
+        AssertSucceeded (st.SetSerialAttachment (SerialPortId::Card, SerialAttachmentChoice { "modem", {} }, kSerialSlot));
+        page.Rebuild();
+        Assert::IsTrue (page.GetContentHeightPx() > serial, L"a modem has more options");
+
+        page.Layout ({ 0, 0, 780, 100 }, scaler);
+        Assert::AreEqual ((int) page.GetPanelRect().bottom + kPadPx, page.GetContentHeightPx(), L"a short page is as tall as its options");
     }
 
     //  A slot whose running card differs from settings lists the running

@@ -103,13 +103,6 @@ public:
     int   GetDropdownWidthPx   (const DxuiDpiScaler & scaler, int maxPx) const;
     void  SetColumnsPx         (int labelPx, int dropdownPx) { m_labelPx = labelPx; m_dropdownPx = dropdownPx; }
 
-    // The page's height in its tallest mode and connector, with every note
-    // wrapped to `widthPx`, so a host can size for it once.
-    int   GetLargestHeightPx (const DxuiDpiScaler & scaler, int widthPx) const;
-
-    // The width GetLargestHeightPx wraps the notes to.
-    int   GetNoteWidthPx     (const DxuiDpiScaler & scaler, int widthPx) const;
-
 private:
     static RECT          MakeRect          (int l, int t, int w, int h);
 
@@ -148,8 +141,6 @@ private:
     SscSwitchStop            m_switchStops[kSwitchStopCount];
 
     SerialAttachmentView     m_attachment { SerialAttachmentView::Kind::Card, L"Serial connector:" };
-    int                      m_widestLabelPx    = 0;   // set by GetLargestMinWidthPx
-    int                      m_widestDropdownPx = 0;   // set by GetLargestMinWidthPx
     DxuiLabel                m_switchesNote;
 
     DxuiButton               m_restore;
