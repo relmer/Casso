@@ -304,7 +304,7 @@ Casso commands:
     MODE [mode]               Show or set the command mode, which sets the output too
     OUTPUT [format]           Show or set the format replies are written in
     PROJECT [SAVEAS|OPEN [level] file|KEEP level item|NEW level|CLEAR level|MERGE]
-                              List the debug project's levels; save or open one; move an item; set where new items go; clear a level; add the last program's items
+                              List the debug project's levels; save or open one; move an item; choose where new items are kept; clear a level; add the last program's items
     SAVESTATE file            Save the whole machine, disks included, to a state file
 ```
 
@@ -608,7 +608,7 @@ Casso commands:
     /PRINTF "format"[,expr ...]
                               Print expressions through a format
     /PROJECT [SAVEAS|OPEN [level] file|KEEP level item|NEW level|CLEAR level|MERGE]
-                              List the debug project's levels; save or open one; move an item; set where new items go; clear a level; add the last program's items
+                              List the debug project's levels; save or open one; move an item; choose where new items are kept; clear a level; add the last program's items
     /PWD                      Show the current directory
     /RUN file                 Run a script of commands
     /SAVE file                Save breakpoints, watches, pointers and bookmarks
@@ -855,7 +855,7 @@ Casso commands:
     PRINTF "format"[,expr ...]
                               Print expressions through a format
     PROJECT [SAVEAS|OPEN [level] file|KEEP level item|NEW level|CLEAR level|MERGE]
-                              List the debug project's levels; save or open one; move an item; set where new items go; clear a level; add the last program's items
+                              List the debug project's levels; save or open one; move an item; choose where new items are kept; clear a level; add the last program's items
     PWD                       Show the current directory
     RUN file                  Run a script of commands
     SAVESTATE file            Save the whole machine, disks included, to a state file
@@ -1123,7 +1123,7 @@ Casso commands:
     !PRINTF "format"[,expr ...]
                               Print expressions through a format
     !PROJECT [SAVEAS|OPEN [level] file|KEEP level item|NEW level|CLEAR level|MERGE]
-                              List the debug project's levels; save or open one; move an item; set where new items go; clear a level; add the last program's items
+                              List the debug project's levels; save or open one; move an item; choose where new items are kept; clear a level; add the last program's items
     !PWD                      Show the current directory
     !RUN file                 Run a script of commands
     !SAVE file                Save breakpoints, watches, pointers and bookmarks
@@ -1419,7 +1419,7 @@ Casso commands:
     PRINTF "format"[,expr ...]
                               Print expressions through a format
     PROJECT [SAVEAS|OPEN [level] file|KEEP level item|NEW level|CLEAR level|MERGE]
-                              List the debug project's levels; save or open one; move an item; set where new items go; clear a level; add the last program's items
+                              List the debug project's levels; save or open one; move an item; choose where new items are kept; clear a level; add the last program's items
     PWD                       Show the current directory
     RUN file                  Run a script of commands
     SAVE file                 Save breakpoints, watches, pointers and bookmarks

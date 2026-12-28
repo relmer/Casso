@@ -269,9 +269,9 @@ DeviceLogPane::ColumnSpecs DeviceLogPane::GetColumnSpecs() const
              { L"Slot",    DxuiTextHAlign::Right,  48,  hasSlot,    L"The slot of the card" },
              { L"Source",  DxuiTextHAlign::Left,  140,  hasSource,  L"The device or program the entry is from" },
              { L"Instruction", DxuiTextHAlign::Left, 160, hasInstruction, L"The instruction and symbol at the PC" },
-             { L"Handler", DxuiTextHAlign::Left,  160,  m_kind == IoLogKind::Interrupt, L"The program's interrupt handler, and its symbol. When the CPU's vector is to Apple's ROM, it is the address at $03FE" },
-             { L"Memory",  DxuiTextHAlign::Left,  340,  m_kind == IoLogKind::Memory, L"What the program's reads and writes go to after the change" },
-             { L"File",    DxuiTextHAlign::Left,  160,  hasFile,    L"The file the blocks or the call are for, from the directories the program read before it" },
+             { L"Handler", DxuiTextHAlign::Left,  160,  m_kind == IoLogKind::Interrupt, L"The address and symbol of the program's interrupt handler. If the CPU's vector points to Apple's ROM, this is the address stored at $03FE for an IRQ, or $03FC for an NMI." },
+             { L"Memory",  DxuiTextHAlign::Left,  340,  m_kind == IoLogKind::Memory, L"The memory the program reads and writes after the change" },
+             { L"File",    DxuiTextHAlign::Left,  160,  hasFile,    L"The file read or written. Blank until the program reads the directory." },
              { L"Event",   DxuiTextHAlign::Left,    0,  true,       L"What happened" } };
 }
 

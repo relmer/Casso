@@ -4806,7 +4806,7 @@ either again.
   program's level with no saved file MUST start with the program-level items
   in effect before the switch. Casso MUST NOT offer to bring the earlier
   project's items over; `PROJECT MERGE` stays. This replaces FR-169.
-- **FR-496**: A new item MUST go to the level chosen in New items go to,
+- **FR-496**: A new item MUST go to the level chosen in Keep new items for,
   which starts at the innermost level in effect. A breakpoint at a ROM
   address MUST go to the machine's level. A breakpoint on a source line or a
   symbol MUST go to the level of its debug file. The command mode, the trace,
@@ -4825,9 +4825,9 @@ either again.
   the machine, the disk and the program in that order, and the window's title
   MUST show the same in place of "booting". Its menu MUST list each level
   with the count of its items, show its file in Explorer, save a copy and
-  clear its items, and MUST set New items go to. The Breakpoints, Watches,
+  clear its items, and MUST set Keep new items for. The Breakpoints, Watches,
   Bookmarks, Step filters and Data blocks panes MUST show each item's level
-  in a Kept for column, and each Symbols heading MUST show its file's level.
+  in a Keep for column, and each Symbols heading MUST show its file's level.
   A row's menu, for one row or several, and the breakpoint dialog MUST move
   an item to another level with Keep for. All of it MUST work from the
   keyboard. The labels need the owner's approval.

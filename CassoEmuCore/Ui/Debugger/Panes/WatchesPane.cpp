@@ -163,7 +163,7 @@ void WatchesPane::Configure()
     else
     {
         columns.back().column.stretch = false;
-        columns.push_back ({ { ProjectLevelText::s_kpszColumn, 0, true, DxuiTextHAlign::Left }, false, false });
+        columns.push_back ({ { ProjectLevelText::s_kpszKeepFor, 0, true, DxuiTextHAlign::Left }, false, false });
     }
 
     m_grid->SetGridColumns (std::move (columns));
@@ -1793,7 +1793,7 @@ void WatchesPane::KeepFor (const std::vector<Row> & rows, ProjectLevel level)
         return;
     }
 
-    m_history.Record (std::move (undo), moves, L"change Kept for");
+    m_history.Record (std::move (undo), moves, L"change Keep for");
 
     for (const DebuggerAction & move : moves)
     {

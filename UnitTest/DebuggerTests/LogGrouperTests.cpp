@@ -319,9 +319,9 @@ namespace LogGrouperTests
             SoundLanes::Build (rows, sounds, rows.size() - 1, UINT64_MAX, 10'000, 100'000, lanes);
 
             Assert::AreEqual ((size_t) 6, lanes.size());
-            Assert::AreEqual (std::wstring (L"S4 SSI-263"), lanes[1].name);
-            Assert::AreEqual (std::wstring (L"S5 AY 1 A"),  lanes[2].name);
-            Assert::AreEqual (std::wstring (L"S5 SSI-263"), lanes[5].name);
+            Assert::AreEqual (std::wstring (L"Slot 4 SSI-263"), lanes[1].name);
+            Assert::AreEqual (std::wstring (L"Slot 5 AY 1 A"),  lanes[2].name);
+            Assert::AreEqual (std::wstring (L"Slot 5 SSI-263"), lanes[5].name);
 
             Assert::AreEqual ((size_t) 1, lanes[1].segments.size());
             Assert::AreEqual ((uint64_t) 50'000, lanes[1].segments[0].last, L"the power turned off");
@@ -336,8 +336,8 @@ namespace LogGrouperTests
             rows.back().event.chip = 1;
             sounds.Build      (rows, UINT64_MAX, true);
             SoundLanes::Build (rows, sounds, rows.size() - 1, UINT64_MAX, 10'000, 100'000, lanes);
-            Assert::AreEqual (std::wstring (L"S5 SSI-263 1"), lanes[5].name);
-            Assert::AreEqual (std::wstring (L"S5 SSI-263 2"), lanes[6].name);
+            Assert::AreEqual (std::wstring (L"Slot 5 SSI-263 #1"), lanes[5].name);
+            Assert::AreEqual (std::wstring (L"Slot 5 SSI-263 #2"), lanes[6].name);
         }
 
 
@@ -546,8 +546,8 @@ namespace LogGrouperTests
                 MakeIo (4, { .cycle = 4000, .kind = IoEventKind::Floppy35, .reg = kRead, .value = 18, .command = 3, .lines = 1 }) });
 
             Assert::AreEqual ((size_t) 3, pane.GetView().size());
-            Assert::AreEqual (std::wstring (L"Seek to track 18, side 1, 2 blocks passed, the last block 441"), GetColumn (pane, DeviceLogPane::kEvent)[1]);
-            Assert::AreEqual (std::wstring (L"Read block 442, track 18, side 1, sector 3"),                   GetColumn (pane, DeviceLogPane::kEvent)[2]);
+            Assert::AreEqual (std::wstring (L"Seek to track 18, side 1, 2 blocks passed, ending at block 441"), GetColumn (pane, DeviceLogPane::kEvent)[1]);
+            Assert::AreEqual (std::wstring (L"Read block 442 (track 18, side 1, sector 3)"),                    GetColumn (pane, DeviceLogPane::kEvent)[2]);
         }
 
 

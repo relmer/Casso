@@ -267,6 +267,6 @@ void DriveLogGrouper::AddGroupCells (const Rows & rows, size_t first, Cells & ou
         const IoEvent  & mark  = rows[latest].event;
         uint32_t         block = DeviceEventText::GetFloppyBlock (mark.value, mark.lines, mark.command);
 
-        text += (passed == 1) ? std::format (L", block {} passed", block) : std::format (L", {} blocks passed, the last block {}", passed, block);
+        text += (passed == 1) ? std::format (L", block {} passed", block) : std::format (L", {} blocks passed, ending at block {}", passed, block);
     }
 }

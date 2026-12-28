@@ -478,7 +478,7 @@ void CommLogPane::MakeCells (
     }
     else if (event.kind == IoEventKind::SerialOverrun)
     {
-        out[kDirection].tip = L"Bytes that arrived before the program read the byte ahead of them";
+        out[kDirection].tip = L"Bytes lost because the program hadn't read the previous byte yet";
     }
 
     if (event.kind == IoEventKind::SocketState)

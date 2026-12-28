@@ -222,7 +222,7 @@ void DiskLogGrouper::AddGroupCells (const Rows & rows, size_t first, Cells & out
     if (event.type == Disk2EventType::AddrMark)
     {
         out[DiskLogPane::kSector].text.clear();
-        out[DiskLogPane::kDetail].text = std::format (L"{} address field{} passed, the last of sector {}", fields, (fields == 1) ? L"" : L"s", rows[lastMark].event.payload.addrMark.sector);
+        out[DiskLogPane::kDetail].text = std::format (L"{} address field{} passed, ending at sector {}", fields, (fields == 1) ? L"" : L"s", rows[lastMark].event.payload.addrMark.sector);
         return;
     }
 

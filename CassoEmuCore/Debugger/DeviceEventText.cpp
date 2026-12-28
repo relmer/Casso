@@ -661,7 +661,7 @@ uint32_t DeviceEventText::GetFloppyBlock (int track, int side, int sector)
 
 std::string DeviceEventText::FormatFloppy35 (const IoEvent & entry)
 {
-    std::string  place = std::format ("block {}, track {}, side {}, sector {}", GetFloppyBlock (entry.value, entry.lines, entry.command), entry.value, entry.lines, entry.command);
+    std::string  place = std::format ("block {} (track {}, side {}, sector {})", GetFloppyBlock (entry.value, entry.lines, entry.command), entry.value, entry.lines, entry.command);
 
 
 

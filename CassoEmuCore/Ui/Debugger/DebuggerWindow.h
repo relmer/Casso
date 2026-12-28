@@ -634,7 +634,7 @@ private:
     void     ReloadProjectState   ();
 
     //  The rows for the levels in effect, in the status bar's menu and in a
-    //  submenu of File: each level's file and items, and New items go to.
+    //  submenu of File: each level's file and items, and Keep new items for.
     std::vector<DxuiPopupMenuItem>  MakeProjectMenuRows ();
     void                            OpenProjectMenu     (const RECT & field);
     void                            ClearProjectItems   (const ProjectData::Entry & entry);

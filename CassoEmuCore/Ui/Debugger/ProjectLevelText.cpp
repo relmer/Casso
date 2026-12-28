@@ -74,13 +74,13 @@ const wchar_t * ProjectLevelText::GetChoiceText (ProjectLevel level)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ProjectLevelText::GetHeadingText
+//  ProjectLevelText::GetKeptText
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-const wchar_t * ProjectLevelText::GetHeadingText (ProjectLevel level)
+const wchar_t * ProjectLevelText::GetKeptText (ProjectLevel level)
 {
-    static constexpr const wchar_t *  s_kTexts[ProjectLevelNames::kCount] = { L", kept for this machine", L", kept for this disk", L", kept for this program" };
+    static constexpr const wchar_t *  s_kTexts[ProjectLevelNames::kCount] = { L"kept for this machine", L"kept for this disk", L"kept for this program" };
 
 
 
@@ -127,7 +127,7 @@ std::wstring ProjectLevelText::GetTip (const ProjectData & projects)
         tip += L"\n" + GetMenuLabel (entry);
     }
 
-    return tip + std::format (L"\n\nNew items go to: {}. Click to change.", GetChoiceText (projects.newItems));
+    return tip + std::format (L"\n\nNew items are {}. Click to change.", GetKeptText (projects.newItems));
 }
 
 

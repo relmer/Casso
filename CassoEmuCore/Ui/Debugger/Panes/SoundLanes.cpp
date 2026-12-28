@@ -326,13 +326,13 @@ void SoundLanes::AddNames (std::map<VoiceKey, Chip> & chips, std::vector<CommLan
     for (auto & [key, chip] : chips)
     {
         chip.lane = lanes.size();
-        prefix    = hasSlots ? std::format (L"S{} ", std::get<0> (key)) : std::wstring();
+        prefix    = hasSlots ? std::format (L"Slot {} ", std::get<0> (key)) : std::wstring();
 
         for (int channel = 0; channel < chip.channelCount; channel++)
         {
             if (chip.isSpeech)
             {
-                name = hasNumbers ? std::format (L"SSI-263 {}", std::get<2> (key) + 1) : std::wstring (L"SSI-263");
+                name = hasNumbers ? std::format (L"SSI-263 #{}", std::get<2> (key) + 1) : std::wstring (L"SSI-263");
             }
             else
             {

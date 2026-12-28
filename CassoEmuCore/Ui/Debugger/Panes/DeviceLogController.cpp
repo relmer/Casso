@@ -160,7 +160,7 @@ void DeviceLogController::Configure()
 
     if (m_laneGraph != nullptr)
     {
-        AddGraphEntries (entries, L"Show the graph of the switches of the memory map");
+        AddGraphEntries (entries, L"Show a graph of the memory map switches");
     }
 
     AddGroupEntry (entries);

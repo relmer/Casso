@@ -705,7 +705,7 @@ std::vector<DxuiListView::Group> SymbolsPane::GetGroups (const DebuggerViewSnaps
 
 
         group.label     = std::format (L"{} ({}){}", file.empty() ? name : TextEncoding::NarrowToWide (file), table->count,
-                                       (from != files.end()) ? ProjectLevelText::GetHeadingText (from->level) : L"");
+                                       (from != files.end()) ? std::wstring (L", ") + ProjectLevelText::GetKeptText (from->level) : std::wstring());
         group.key       = name;
         group.firstRow  = (int) each.firstRow;
         group.collapsed = true;
@@ -754,7 +754,7 @@ void BookmarksPane::Configure()
     m_list->SetColumns ({ { L"Bookmark", 0, false, DxuiTextHAlign::Left },
                           { L"Address",  0, false, DxuiTextHAlign::Left },
                           { L"Symbol",   0, false, DxuiTextHAlign::Left },
-                          { ProjectLevelText::s_kpszColumn, 0, true, DxuiTextHAlign::Left } });
+                          { ProjectLevelText::s_kpszKeepFor, 0, true, DxuiTextHAlign::Left } });
 
     m_list->SetMultiSelect           (true);
     m_list->SetActivateOnDoubleClick (true);
@@ -1096,7 +1096,7 @@ void DataBlocksPane::Configure()
     m_list->SetColumns ({ { L"Name",  0, false, DxuiTextHAlign::Left },
                           { L"Range", 0, false, DxuiTextHAlign::Left },
                           { L"Kind",  0, false, DxuiTextHAlign::Left },
-                          { ProjectLevelText::s_kpszColumn, 0, true, DxuiTextHAlign::Left } });
+                          { ProjectLevelText::s_kpszKeepFor, 0, true, DxuiTextHAlign::Left } });
 
     m_list->SetMultiSelect           (true);
     m_list->SetActivateOnDoubleClick (true);
@@ -1512,7 +1512,7 @@ void StepFiltersPane::Configure()
 {
     m_list->SetColumns ({ { L"Routine", 0, false, DxuiTextHAlign::Left },
                           { L"Address", 0, false, DxuiTextHAlign::Left },
-                          { ProjectLevelText::s_kpszColumn, 0, true, DxuiTextHAlign::Left } });
+                          { ProjectLevelText::s_kpszKeepFor, 0, true, DxuiTextHAlign::Left } });
 
     m_list->SetMultiSelect           (true);
     m_list->SetActivateOnDoubleClick (true);

@@ -532,7 +532,7 @@ bool ShellDebugProject::TryAllowSwitch (const ProjectScope & scope)
 
     if (!wasHeld)
     {
-        m_context.AddConsoleLines ({ std::format ("The debug project for {} and the one for {} each load a program that opens the other, so switching stops at {} "
+        m_context.AddConsoleLines ({ std::format ("The debug projects for {} and {} each start the other's program. Switching stopped at {} "
                                                   "until another disk or program starts.", open, scope.label, open) });
     }
 
@@ -804,7 +804,7 @@ void ShellDebugProject::RunKeep (std::string text, ProjectLevel level, Reply & r
 
     if (text.empty())
     {
-        reply.SetError (CommandStatus::Error, "invalid arguments", "Type BP, W, BM, ZP, SKIP, DATA, or SYM and which one after the level.");
+        reply.SetError (CommandStatus::Error, "invalid arguments", "After the level, type the item to move, such as BP 5. Items: BP, W, BM, ZP, SKIP, DATA, and SYM.");
         return;
     }
 

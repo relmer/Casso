@@ -37,7 +37,7 @@ public:
     using ChangeFn = std::function<void ()>;
     using Rows     = std::vector<IoLogRow>;
 
-    static constexpr int  kLabelDip = 92;
+    static constexpr int  kLabelDip = 116;
 
     //  `name` is the graph's accessible name, and `span` the cycles it covers
     //  until a zoom.

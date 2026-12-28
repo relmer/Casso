@@ -202,12 +202,12 @@ void CommLogController::SetBarEntries()
         command->dispatch  = [this, lane] { ShowLane (lane, !m_model->IsLaneShown (lane)); };
     }
 
-    command           = AddEntry (entries, s_kCommZoomIn, L"Zoom in", L"Zoom in to half as much time across the graph", DxuiToolbar::Kind::Command, 1);
+    command           = AddEntry (entries, s_kCommZoomIn, L"Zoom in", L"Show half as much time", DxuiToolbar::Kind::Command, 1);
     command->glyph    = s_kpszMdl2ZoomIn;
     command->dispatch = [this] { Zoom (true); };
     entries.back().iconOnly = true;
 
-    command           = AddEntry (entries, s_kCommZoomOut, L"Zoom out", L"Zoom out to twice as much time across the graph", DxuiToolbar::Kind::Command, 1);
+    command           = AddEntry (entries, s_kCommZoomOut, L"Zoom out", L"Show twice as much time", DxuiToolbar::Kind::Command, 1);
     command->glyph    = s_kpszMdl2ZoomOut;
     command->dispatch = [this] { Zoom (false); };
     entries.back().iconOnly = true;
@@ -982,7 +982,7 @@ void CommLogController::AddHexEntries (std::vector<DxuiToolbar::Entry> & entries
 
     if (!IsNetwork())
     {
-        command            = AddEntry (entries, s_kCommModem, L"Modem commands", L"Show the AT commands sent to a modem and its replies in the list", DxuiToolbar::Kind::Toggle, 2);
+        command            = AddEntry (entries, s_kCommModem, L"Modem commands", L"Show modem AT commands and replies in the list", DxuiToolbar::Kind::Toggle, 2);
         command->isChecked = [this] { return m_model->IsModemLinesShown(); };
         command->dispatch  = [this] { ShowModemLines (!m_model->IsModemLinesShown()); };
     }

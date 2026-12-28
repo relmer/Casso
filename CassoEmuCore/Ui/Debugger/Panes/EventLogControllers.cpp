@@ -475,7 +475,7 @@ void EventLogController::ConfigureGroups (ILogGroups & groups)
 void EventLogController::AddGroupEntry (std::vector<DxuiToolbar::Entry> & entries)
 {
     static constexpr int          kGroupEntry = 25;
-    std::shared_ptr<DxuiCommand>  command     = AddEntry (entries, kGroupEntry, L"Every entry", L"Show each entry on a row, and not one row for several that are one thing",
+    std::shared_ptr<DxuiCommand>  command     = AddEntry (entries, kGroupEntry, L"Every entry", L"Show every entry on a separate row",
                                                           DxuiToolbar::Kind::Toggle, 0);
 
 
@@ -516,13 +516,13 @@ void EventLogController::AddGraphEntries (std::vector<DxuiToolbar::Entry> & entr
         m_paneLayout.Repaint();
     };
 
-    command            = AddEntry (entries, s_kLogGraphZoomIn, L"Zoom in", L"Zoom in to half as much time across the graph", DxuiToolbar::Kind::Command, 1);
+    command            = AddEntry (entries, s_kLogGraphZoomIn, L"Zoom in", L"Show half as much time", DxuiToolbar::Kind::Command, 1);
     command->glyph     = s_kpszMdl2ZoomIn;
     command->isEnabled = [this] { return m_laneGraph->IsShown(); };
     command->dispatch  = [this] { (void) m_laneGraph->Zoom (true); };
     entries.back().iconOnly = true;
 
-    command            = AddEntry (entries, s_kLogGraphZoomOut, L"Zoom out", L"Zoom out to twice as much time across the graph", DxuiToolbar::Kind::Command, 1);
+    command            = AddEntry (entries, s_kLogGraphZoomOut, L"Zoom out", L"Show twice as much time", DxuiToolbar::Kind::Command, 1);
     command->glyph     = s_kpszMdl2ZoomOut;
     command->isEnabled = [this] { return m_laneGraph->IsShown(); };
     command->dispatch  = [this] { (void) m_laneGraph->Zoom (false); };
@@ -1633,12 +1633,12 @@ void IoLogController::SetBarEntries()
 
     if (IsVideo())
     {
-        AddGraphEntries (entries, L"Show the graph of the display switches and the picture of a frame");
+        AddGraphEntries (entries, L"Show a graph of the display switches and a picture of one frame");
         AddVideoEntries (entries);
     }
     else
     {
-        AddGraphEntries (entries, L"Show the graph of the notes of the speaker and each sound channel");
+        AddGraphEntries (entries, L"Show a graph of the speaker and each sound channel");
         AddGroupEntry   (entries);
     }
 
@@ -1752,11 +1752,11 @@ void IoLogController::AddVideoEntries (std::vector<DxuiToolbar::Entry> & entries
 
 
 
-    command            = AddEntry (entries, s_kVideoRepeats, L"All repeats", L"Show every repeat of a change that is the same in each frame", DxuiToolbar::Kind::Toggle, 2);
+    command            = AddEntry (entries, s_kVideoRepeats, L"All repeats", L"Show changes that repeat in every frame on separate rows", DxuiToolbar::Kind::Toggle, 2);
     command->isChecked = [this] { return m_model->IsRepeatsShown(); };
     command->dispatch  = [this] { m_model->SetRepeatsShown (!m_model->IsRepeatsShown()); ShowModelRows(); };
 
-    command            = AddEntry (entries, s_kVideoReads, L"Timing reads", L"Show the reads of the vertical blanking switch and the floating bus that programs time themselves by", DxuiToolbar::Kind::Toggle, 2);
+    command            = AddEntry (entries, s_kVideoReads, L"Timing reads", L"Show reads of the vertical blanking switch and the floating bus, which programs use for timing", DxuiToolbar::Kind::Toggle, 2);
     command->isChecked = [this] { return m_model->IsReadsShown(); };
     command->dispatch  = [this] { m_model->SetReadsShown (!m_model->IsReadsShown()); ShowModelRows(); };
 }

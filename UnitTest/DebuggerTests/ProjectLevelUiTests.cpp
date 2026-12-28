@@ -107,7 +107,7 @@ namespace ProjectLevelUiTests
     //
     //  ProjectLevelUiTests
     //
-    //  The debug project's levels in the debugger window: the Kept for columns,
+    //  The debug project's levels in the debugger window: the Keep for columns,
     //  the Keep for menus, the breakpoint dialog's list, the status bar's item
     //  and the levels' menu.
     //
@@ -221,7 +221,7 @@ namespace ProjectLevelUiTests
             Assert::AreEqual (std::wstring (L"Program: HELLO (1 item)"),       ProjectLevelText::GetMenuLabel (projects.levels[2]));
             Assert::AreEqual (std::wstring (L"Delete the 3 items kept for \"demo.dsk\"? You can't undo this."), ProjectLevelText::GetClearQuestion (projects.levels[1]));
             Assert::AreEqual (std::wstring (L"Delete the item kept for \"HELLO\"? You can't undo this."),       ProjectLevelText::GetClearQuestion (projects.levels[2]));
-            Assert::IsTrue   (ProjectLevelText::GetTip (projects).find (L"New items go to: This program") != std::wstring::npos);
+            Assert::IsTrue   (ProjectLevelText::GetTip (projects).find (L"New items are kept for this program") != std::wstring::npos);
         }
 
 
@@ -484,7 +484,7 @@ namespace ProjectLevelUiTests
             Assert::IsTrue   (window.GetStatusBar()->GetFieldRect (window.kStatusReplay).right > window.GetStatusBar()->GetFieldRect (window.kStatusReplay).left, L"the message has room too");
             Assert::IsTrue   (window.GetStatusBar()->TryGetTip ({ field.left + 2, (field.top + field.bottom) / 2 }, tip));
             Assert::AreEqual (ProjectLevelText::GetTip (MakeProjects()), tip.text);
-            Assert::AreEqual ((size_t) 5, GetRow (file, L"Debug projects").children.size(), L"three levels, a line and New items go to");
+            Assert::AreEqual ((size_t) 5, GetRow (file, L"Debug projects").children.size(), L"three levels, a line and Keep new items for");
         }
 
 
@@ -504,13 +504,13 @@ namespace ProjectLevelUiTests
             const std::vector<DxuiPopupMenuItem>  & rows    = GetRow (file, L"Debug projects").children;
             const std::vector<DxuiPopupMenuItem>  & machine = GetRow (rows, L"Machine: Apple //e (no items)").children;
             const std::vector<DxuiPopupMenuItem>  & disk    = GetRow (rows, L"Disk: demo.dsk (3 items)").children;
-            const std::vector<DxuiPopupMenuItem>  & choices = GetRow (rows, L"New items go to").children;
+            const std::vector<DxuiPopupMenuItem>  & choices = GetRow (rows, L"Keep new items for").children;
 
             Assert::IsTrue  (GetRow (machine, L"Show in folder").command->isEnabled(),       L"the machine's file is there");
             Assert::IsFalse (GetRow (disk,    L"Show in folder").command->isEnabled(),       L"the disk's isn't saved yet");
             Assert::IsFalse (GetRow (machine, L"Delete all items...").command->isEnabled(),  L"the machine has none");
             Assert::IsTrue  (GetRow (disk,    L"Delete all items...").command->isEnabled());
-            Assert::IsTrue  (GetRow (choices, L"This program").command->isChecked(),         L"where new items go now");
+            Assert::IsTrue  (GetRow (choices, L"This program").command->isChecked(),         L"where new items are kept now");
             Assert::IsFalse (GetRow (choices, L"This disk").command->isChecked());
 
             GetRow (choices, L"This disk").command->dispatch();

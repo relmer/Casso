@@ -125,7 +125,7 @@ std::string XmodemFrame::Format (std::span<const Byte> bytes)
 
     if (bytes.size() <= size)
     {
-        return std::format ("XMODEM block {}, not all of it", bytes[1]);
+        return std::format ("XMODEM block {}, incomplete", bytes[1]);
     }
 
     std::span<const Byte>  data = bytes.subspan (kHeadBytes, size - kHeadBytes);

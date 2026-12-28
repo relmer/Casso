@@ -646,7 +646,7 @@ DiskLogPane::ColumnSpecs DiskLogPane::GetColumnSpecs() const
              { L"Volume",    DxuiTextHAlign::Right,   60, true  },
              { L"Track",     DxuiTextHAlign::Right,   56, true  },
              { L"Sector",    DxuiTextHAlign::Right,   56, true  },
-             { L"File",      DxuiTextHAlign::Left,   160, true, L"The file the sector is in, from the catalog or directory the program read before it" },
+             { L"File",      DxuiTextHAlign::Left,   160, true, L"The file that contains the sector. Blank until the program reads the catalog or directory." },
              { L"Detail",    DxuiTextHAlign::Left,     0, true  } };
 }
 

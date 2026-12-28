@@ -19,7 +19,7 @@
 
 std::wstring BreakpointColumns::GetHeading (Column column)
 {
-    static constexpr LPCWSTR  kHeadings[] = { L"Name", L"Condition", L"Hit count", L"Kind", L"Trigger", L"Symbol", L"When hit", L"Function", L"File", L"Address", L"Data", ProjectLevelText::s_kpszColumn };
+    static constexpr LPCWSTR  kHeadings[] = { L"Name", L"Condition", L"Hit count", L"Kind", L"Trigger", L"Symbol", L"When hit", L"Function", L"File", L"Address", L"Data", ProjectLevelText::s_kpszKeepFor };
 
 
 
@@ -190,7 +190,7 @@ std::string BreakpointColumns::GetTriggerText (RowKind kind)
 //  BreakpointColumns::GetOrder
 //
 //  Hit count and Address sort by number, Kind by the order RowKind lists
-//  the kinds in, Kept for from the machine inward; the rest by their text, ignoring case. Address puts the
+//  the kinds in, Keep for from the machine inward; the rest by their text, ignoring case. Address puts the
 //  rows with no address after the rest, by their text.
 //
 ////////////////////////////////////////////////////////////////////////////////

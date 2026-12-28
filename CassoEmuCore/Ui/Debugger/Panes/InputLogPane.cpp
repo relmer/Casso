@@ -573,7 +573,7 @@ InputLogPane::ColumnSpecs InputLogPane::GetColumnSpecs() const
              { L"Cycle",     DxuiTextHAlign::Right, 110, true,  L"The CPU's cycle count since the last power cycle" },
              { L"Source",    DxuiTextHAlign::Left,   60, true,  L"Host for input from this computer, Guest for the program's reads" },
              { L"Address",   DxuiTextHAlign::Left,   70, true,  L"The soft switch the program read or wrote" },
-             { L"Instruction", DxuiTextHAlign::Left, 160, true, L"The instruction that read or wrote the soft switch, and its symbol" },
+             { L"Instruction", DxuiTextHAlign::Left, 160, true, L"The instruction and symbol at the PC" },
              { L"Input",     DxuiTextHAlign::Left,   90, true,  L"The key, button, axis, or port, for host and guest rows alike" },
              { L"Value",     DxuiTextHAlign::Left,   80, true,  L"The byte read, the axis value, or the button's state" },
              { L"Meaning",   DxuiTextHAlign::Left,    0, true,  L"The entry written out" } };

@@ -433,7 +433,7 @@ void AppleWinFormatter::FormatData (const ReplyData & data, Lines & lines)
         for (const ProjectData::Entry & entry : v->levels)
         {
             lines.push_back (std::format ("{:<7}  {}: {} {}{}", ProjectLevelNames::GetName (entry.level), entry.label, entry.items,
-                                          Utils::GetSingularOrPluralForm ((long long) entry.items, "item", "items"), (entry.level == v->newItems) ? ", new items go here" : ""));
+                                          Utils::GetSingularOrPluralForm ((long long) entry.items, "item", "items"), (entry.level == v->newItems) ? ", new items are kept here" : ""));
             lines.push_back ("         " + entry.file);
         }
     }

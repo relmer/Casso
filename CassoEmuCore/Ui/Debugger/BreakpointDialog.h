@@ -246,9 +246,11 @@ public:
     static std::vector<LevelChoice>  GetLevelChoices (const std::vector<ProjectLevel> & levels, Type type, bool isNew);
 
     static constexpr const wchar_t *  s_kpszAutomatic = L"Automatic";
-    static constexpr const wchar_t *  s_kpszKeepTip   = L"The machine, disk, or program whose debug project saves the breakpoint.\n\n"
-                                                        L"Automatic: a breakpoint in ROM is kept for this machine, and one on a source line or a symbol "
-                                                        L"for whatever its debug file is kept for. Any other goes where new items go.";
+    static constexpr const wchar_t *  s_kpszKeepTip   = L"The debug project that saves this breakpoint.\n\n"
+                                                        L"Automatic:\n"
+                                                        L"  In ROM: this machine\n"
+                                                        L"  On a source line or symbol: the same project as the debug file\n"
+                                                        L"  Anywhere else: the same project as new items";
 
     //  The log row's info tip text.
     static std::wstring     GetLogTip         (Type type);

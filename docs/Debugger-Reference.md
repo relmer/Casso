@@ -1932,7 +1932,7 @@ These rows put a device's state in words:
 | Hard disks | For each drive, the volume, whether it is write protected, and the last block a program used. |
 | Drive controllers | The last SCSI command, such as `Read blocks 64 to 71`. |
 | Mockingboard | Each tone as a frequency and note, and how often a repeating T1 timer ends. |
-| Super Serial Card | The switches as a mode, a baud rate, and a data format, and what is attached and its connection. |
+| Super Serial Card | The mode, baud rate, and data format its switches set. What is attached, and whether it is connected. |
 | Uthernet II | For each open socket, the peer's address and how full its buffers are. |
 | Printer | The printer attached and the last line of text printed. |
 | No-Slot Clock | The time a program would read now. |
@@ -2074,8 +2074,8 @@ each channel of each AY-3-8910 a program wrote to, and one for each SSI-263
 speech chip. A lane is up while its channel sounds, and higher for a higher
 note. A speech chip's lane is up from each phoneme to the next pause or power
 down, at the pitch its inflection sets. With more than one card, each lane
-shows its card's slot. The tip shows each lane's note, noise, volume, or phoneme
-at the pointer. Zoom and pan the graph as you do the serial log's, and turn it
+shows the card's slot, such as `Slot 4 AY 1 A`. The tip shows each lane's note,
+noise, volume, or phoneme at the pointer. Zoom and pan the graph as you do the serial log's, and turn it
 off with **Graph** on the bar.
 
 Over the video log's list are a graph with a lane for each switch and a picture
@@ -2135,8 +2135,8 @@ list the error beside **Received**. A port attached to TCP or the modem also
 shows a row for each connection opening and closing, with the other end's
 address as its text.
 
-A block of an XMODEM transfer is one row with its number and whether its
-checksum or CRC is good. The `ACK`, `NAK`, `EOT`, and `CAN` between blocks are
+A block of an XMODEM transfer is one row. It shows the block's number, and whether
+the checksum or CRC is good. The `ACK`, `NAK`, `EOT`, and `CAN` between blocks are
 shown by name.
 
 The AT commands a program sends to a modem and the modem's replies are dimmed,
@@ -2147,7 +2147,7 @@ in a call.
 The network log's list shows a row for each send and receive of a socket. It
 also shows a row for each register the program writes, each command
 to open, listen, connect or close, each change of a socket's state, and each
-DHCP message, with its type and address. The registers written for a command are
+DHCP message. The registers written for a command are
 one row with it, or one row with the address, port, or value they set when no
 command follows. Reads of the 6551's status register
 don't make an entry. Both logs are rebuilt from history, as the video and sound
@@ -2181,8 +2181,9 @@ The memory, interrupt, and device logs also show the instruction the CPU was at,
 where the program and not the hardware caused the entry.
 
 - The **drive log** shows the hard disks and 3.5-inch drives: reads and writes by
-  block, with the track, side, and sector on a 3.5-inch disk, seeks, steps, ejects,
-  the motor, and errors. The File column shows the ProDOS file each block is in, from the
+  block, seeks, steps, ejects,
+  the motor, and errors. Rows for a 3.5-inch disk also show the track, side, and
+  sector. The File column shows the ProDOS file each block is in, from the
   directories and index blocks the program read or wrote before it. A file's
   blocks read one after another are one row, such as `Read blocks 63-65`.
 - The **DOS log** shows ProDOS's MLI calls and DOS 3.3's file manager and RWTS
@@ -2193,8 +2194,8 @@ where the program and not the hardware caused the entry.
   48K addresses.
 - The **memory log** shows each change of the memory map: 80STORE, RAMRD, RAMWRT,
   INTCXROM, ALTZP, SLOTC3ROM, the auxiliary display pages, the language card,
-  and the //c's ROM bank. The Memory column shows what reads and writes go to
-  after the change. A change that one instruction makes again and again is one
+  and the //c's ROM bank. The Memory column shows the memory the
+  program reads and writes after the change. A change that one instruction makes again and again is one
   row with the number of times. The graph over the list has a lane for each
   language card switch, and for any other switch that was on in the time it
   covers. Zoom, pan, and hide it as you do the sound log's.
@@ -2217,7 +2218,7 @@ In the Disk II, sound, input, network, drive, DOS, memory, interrupt, and device
 logs, entries that are parts of one thing are one row. Click its arrow, or press
 the Right arrow key, to show each entry under it, and the Left arrow key to hide
 them again. The row's tip shows the number of entries and the first of them.
-**Every entry** on the bar shows each entry on a row. When a filter hides the
+**Every entry** on the bar shows every entry on a separate row. When a filter hides the
 row but not an entry under it, the log shows that entry on a row. In the DOS
 log, a call's row shows its result, so it has no arrow.
 
@@ -2237,7 +2238,7 @@ columns are saved with the [project](#projects). Text typed or pasted is one row
 such as `Typed "RUN" and Return`, with the program's reads of the keys under it.
 The row also shows how many keys were lost because the next one replaced them
 before the program read them. The Instruction column shows the instruction that
-read the key, button, or paddle, and its symbol.
+read the key, button, or paddle.
 
 ### The cassette deck
 
@@ -3067,11 +3068,11 @@ project.
 ### Where an item is saved
 
 A new item goes to the innermost project. To send new items to another one,
-choose it in **New items go to** on the status bar's project menu. Two kinds of
+choose it in **Keep new items for** on the status bar's project menu. Two kinds of
 breakpoint go elsewhere: one at a ROM address goes to the machine's project,
 and one on a source line or a symbol goes to the project of its debug file.
 
-The **Kept for** column of the Breakpoints, Watches, Bookmarks, Step filters,
+The **Keep for** column of the Breakpoints, Watches, Bookmarks, Step filters,
 and Data ranges panes shows each item's project as **Machine**, **Disk**, or
 **Program**, and a heading in the symbols panes shows it for a loaded file. To
 move items to another project, select them and choose **Keep for** on the row's
@@ -3102,12 +3103,12 @@ innermost project.
 
 | Command | Effect |
 |---|---|
-| `PROJECT` | List the open projects, the number of items and the file of each, and where new items go |
+| `PROJECT` | List the open projects, the number of items and the file of each, and where new items are kept |
 | `PROJECT KEEP level BP #...` | Move breakpoints to `MACHINE`, `DISK`, or `PROGRAM`; `W`, `BM`, and `ZP` in place of `BP` move watches, bookmarks, and zero-page pointers |
 | `PROJECT KEEP level SKIP range` | Move a step filter, given by its range or its routine's name |
 | `PROJECT KEEP level DATA addr` | Move the data directive that starts at an address |
 | `PROJECT KEEP level SYM table` | Move the file loaded into a symbol table |
-| `PROJECT NEW level` | Set where new items go |
+| `PROJECT NEW level` | Choose where new items are kept |
 | `PROJECT CLEAR level` | Delete a project's items |
 | `PROJECT SAVEAS [level] file` | Save a project to a file, the innermost with no level |
 | `PROJECT OPEN [level] file` | Open a file as a project, the innermost with no level |

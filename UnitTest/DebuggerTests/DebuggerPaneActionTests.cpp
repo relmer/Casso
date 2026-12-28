@@ -222,7 +222,7 @@ public:
 
         for (const std::wstring & tip : { memory, execution, disk, rule })
         {
-            Assert::IsTrue (tip.find (L"The registers: A, X, Y, S, P and PC") != std::wstring::npos, tip.c_str());
+            Assert::IsTrue (tip.find (L"The registers: A, X, Y, S, P, and PC") != std::wstring::npos, tip.c_str());
             Assert::IsTrue (tip.find (L"The flags: P.C, P.Z") != std::wstring::npos, tip.c_str());
             Assert::IsTrue (tip.find (L"For decimal, prefix with 0n, for example 0n123.") != std::wstring::npos, tip.c_str());
         }

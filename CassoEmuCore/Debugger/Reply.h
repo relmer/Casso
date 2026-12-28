@@ -702,7 +702,7 @@ struct TraceData
 
 // PROJECT: the debug project's levels in effect, the machine's first: what
 // each is for, its file, whether that is its automatic file, and the count of
-// its items; and the level new items go to.
+// its items; and the level new items are kept for.
 struct ProjectData
 {
     struct Entry
