@@ -17,6 +17,9 @@
 //  writes a program makes to one 6522 at a time, with the AY-3-8910 registers
 //  they set, as the notes and volumes that come of them.
 //
+//  The speech chips' registers are here for the graph; each write to one is a
+//  row.
+//
 //  A tone's period is in two registers, so a write of one has a note only once
 //  the log has a write of the other.
 //
@@ -50,6 +53,11 @@ public:
     std::vector<ChipKey>                GetAyChips    () const;
     const Registers                   * FindRegisters (ChipKey chip, size_t row) const;
 
+    //  The speech chips written to, and one's registers after its last write
+    //  before a row, or null for none since a reset.
+    std::vector<ChipKey>                GetSpeechChips () const;
+    const Registers                   * FindSpeech     (ChipKey chip, size_t row) const;
+
 protected:
     void    Restart   () override;
     void    EndGroups (bool isUnknown) override;
@@ -71,10 +79,15 @@ private:
     static std::string  FormatMixer  (Byte mixer);
 
     size_t  FindUpdate (const IoEvent & event, size_t index);
+    void    AddSpeech  (const IoEvent & event, size_t index);
+    bool    IsReset    (size_t from, size_t to) const;
 
     ToggleRuns                    m_speaker;
     std::map<ChipKey, Chip>       m_chips;
     std::map<size_t, Registers>   m_updates;     // each update's registers, by its first row
+
+    //  Each speech chip's registers after each write, by the write's row.
+    std::map<ChipKey, std::map<size_t, Registers>>  m_speech;
 
     //  Each chip's updates' first rows, and the rows after each reset.
     std::map<ChipKey, std::vector<size_t>>  m_chipUpdates;

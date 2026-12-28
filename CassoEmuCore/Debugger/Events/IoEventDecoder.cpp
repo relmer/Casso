@@ -438,7 +438,10 @@ size_t IoEventDecoder::DecodeBoard (
 
     if (card->IsInstalledSpeech (offset))
     {
+        //  The card has a speech chip in one socket, whichever 6522 the
+        //  address selects too.
         entry.kind = IoEventKind::SpeechWrite;
+        entry.chip = 0;
         entry.reg  = Ssi263::SelectRegister ((Byte) offset);
 
         outEvents[count] = entry;

@@ -112,7 +112,9 @@ enum class InputEventType : uint8_t
 //      offset 1  : InputEventType       type       (uint8_t)
 //      offset 2  : uint8_t              reserved   (alignment padding)
 //      offset 3  : uint8_t              reserved2  (alignment padding)
-//      offset 4  : uint32_t             reserved3  (alignment padding for cycle)
+//      offset 4  : uint16_t             instruction  (the reading instruction's
+//                                       address, for a Guest event)
+//      offset 6  : uint16_t             reserved3  (alignment padding for cycle)
 //      offset 8  : uint64_t             cycle      (CPU cycle snapshot)
 //      offset 16 : payload union                   (8 bytes max)
 //
@@ -169,7 +171,8 @@ struct InputEvent
     InputEventType          type;
     uint8_t                 reserved;
     uint8_t                 reserved2;
-    uint32_t                reserved3;
+    uint16_t                instruction;
+    uint16_t                reserved3;
     uint64_t                cycle;
     Payload                 payload;
 };

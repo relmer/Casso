@@ -743,6 +743,28 @@ void AppleMouse::Reset()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetMovementCause
+//
+//  A bit for each direction whose latch is set, 1 << IoEventLog::kMouse*.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte AppleMouse::GetMovementCause() const
+{
+    int  x = (m_mouX1 != 0) ? IoEventLog::kMouseRight : IoEventLog::kMouseLeft;
+    int  y = (m_mouY1 != 0) ? IoEventLog::kMouseUp    : IoEventLog::kMouseDown;
+
+
+
+    return (Byte) ((m_xInt ? 1 << x : 0) | (m_yInt ? 1 << y : 0));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  UpdateIrqLines
 //
 //  Level-sensitive aggregation: each line is held while `enabled && latched`
@@ -759,7 +781,8 @@ void AppleMouse::UpdateIrqLines()
 
     if (m_xyEnabled && (m_xInt || m_yInt))
     {
-        m_ic->Assert (m_xySource);
+        m_ic->SetCause (m_xySource, GetMovementCause());
+        m_ic->Assert   (m_xySource);
     }
     else
     {

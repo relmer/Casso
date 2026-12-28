@@ -37,6 +37,7 @@ public:
         kCycle,
         kSource,
         kAddress,
+        kInstruction,
         kInput,
         kValue,
         kMeaning,
@@ -55,7 +56,15 @@ public:
 
     //  The first headings, in the saved options, with the Cycle column visible
     //  by default. Options saved before it have no headings field.
-    static constexpr int  kHeadingsVersion = 1;
+    static constexpr int  kCycleHeadingsVersion       = 1;
+
+    //  The first headings with an Instruction column.
+    static constexpr int  kInstructionHeadingsVersion = 2;
+    static constexpr int  kHeadingsVersion            = 2;
+
+    //  The function that returns the symbol at or before an address, or an
+    //  empty string.
+    using SymbolFn = std::function<std::wstring (Word address)>;
 
     //  Which part of the game port an event is of: neither pair, one of
     //  them, or both at once.
@@ -69,6 +78,7 @@ public:
 
     InputLogPane (DxuiListView * list, RequestFn request);
 
+    void  SetSymbolFn          (SymbolFn symbol) { m_symbol = std::move (symbol); }
     void  SetLaneShown         (Lane lane, bool isShown);
     bool  IsLaneShown          (Lane lane) const { return m_lanes[lane]; }
     void  SetPairJoystick      (int pair, bool isJoystick);
@@ -132,10 +142,13 @@ private:
     static const wchar_t *  GetLineName   (uint16_t line);
     static bool             IsSwitchLine  (uint16_t line);
 
+    std::wstring  FormatInstruction (Word address) const;
+
     //  For each row, whether it is a PTRIG strobe whose next paddle row is a
     //  read.
     std::vector<bool>             m_isTriggerRead;
     std::array<bool, kLaneCount>  m_lanes                 = { true, true, true, true, true };
     std::array<bool, 2>           m_isPairJoystick        = { true, true };
     bool                          m_isMouseButtonAtC063   = false;
+    SymbolFn                      m_symbol;
 };

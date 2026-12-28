@@ -24,6 +24,11 @@
 class InputLogGrouper : public LogGrouper<InputEvent>
 {
 public:
+    using InstructionFn = std::function<std::wstring (Word address)>;
+
+    //  `instruction` returns the Instruction column's text for an address.
+    explicit InputLogGrouper (InstructionFn instruction) : m_instruction (std::move (instruction)) {}
+
     void  AddGroupCells (const Rows & rows, size_t first, Cells & out) const override;
 
     static bool  IsKey (const InputEvent & event);
@@ -46,6 +51,7 @@ private:
         uint64_t           lastKey    = 0;
         uint64_t           firstCycle = 0;
         uint64_t           firstRead  = 0;
+        Word               reader     = 0;         // the instruction of that read
         bool               isUnread   = false;     // the last key
         bool               isPaste    = false;
     };
@@ -55,6 +61,7 @@ private:
 
     size_t  FindTyping (const InputEvent & event, uint64_t cycle, size_t index);
 
+    InstructionFn             m_instruction;
     std::map<size_t, Typing>  m_typing;     // by first row
     std::optional<size_t>     m_open;
     std::optional<size_t>     m_move;

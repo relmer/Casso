@@ -127,8 +127,13 @@ size_t InputLogGrouper::FindTyping (const InputEvent & event, uint64_t cycle, si
 
         if ((isRead || isClear) && typing->isUnread)
         {
-            typing->isUnread  = false;
-            typing->firstRead = (typing->firstRead == 0) ? cycle : typing->firstRead;
+            typing->isUnread = false;
+
+            if (typing->firstRead == 0)
+            {
+                typing->firstRead = cycle;
+                typing->reader    = event.instruction;
+            }
         }
 
         return *m_open;
@@ -244,6 +249,11 @@ void InputLogGrouper::AddGroupCells (const Rows & rows, size_t first, Cells & ou
     if (found != m_typing.end())
     {
         out[InputLogPane::kMeaning].text = Format (found->second);
+
+        if (found->second.firstRead != 0)
+        {
+            out[InputLogPane::kInstruction].text = m_instruction (found->second.reader);
+        }
 
         if (found->second.keys.size() > 1)
         {

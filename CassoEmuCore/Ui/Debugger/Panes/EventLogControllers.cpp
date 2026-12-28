@@ -1243,6 +1243,8 @@ void InputLogController::CreateControls()
         }
     });
 
+    m_model->SetSymbolFn ([this] (Word address) { return FindSymbol (address); });
+
     ConfigureGroups (*m_model);
 }
 

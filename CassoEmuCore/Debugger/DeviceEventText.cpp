@@ -314,13 +314,13 @@ std::string DeviceEventText::Format (const IoEvent & entry, std::span<const Byte
         return FormatMapBits (entry.turnedOn, entry.turnedOff);
 
     case IoEventKind::InterruptOn:
-        return "Requested an interrupt";
+        return "Requested an interrupt" + (GetMovement (entry).empty() ? std::string() : ", " + GetMovement (entry));
 
     case IoEventKind::InterruptOff:
         return "Ended the request";
 
     case IoEventKind::InterruptTaken:
-        return std::format ("Took an {} at ${:04X}", (entry.value != 0) ? "NMI" : "IRQ", entry.address);
+        return FormatTaken (entry);
 
     case IoEventKind::PrinterByte:
         return (ascii >= kFirstPrintable && ascii <= kLastPrintable) ? std::format ("Wrote ${:02X}, {}", entry.value, static_cast<char> (ascii))
@@ -350,6 +350,79 @@ std::string DeviceEventText::Format (const IoEvent & entry, std::span<const Byte
     default:
         return std::string();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeviceEventText::GetMovement
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DeviceEventText::GetMovement (const IoEvent & entry)
+{
+    static constexpr std::array<std::pair<Byte, const char *>, 4>  kDirections =
+    { {
+        { IoEventLog::kMouseLeft,  "left"  },
+        { IoEventLog::kMouseRight, "right" },
+        { IoEventLog::kMouseUp,    "up"    },
+        { IoEventLog::kMouseDown,  "down"  },
+    } };
+    std::string  text;
+
+
+
+    if (entry.kind != IoEventKind::InterruptOn || static_cast<IrqDevice> (entry.chip) != IrqDevice::MouseMovement)
+    {
+        return text;
+    }
+
+    for (const auto & [direction, name] : kDirections)
+    {
+        if (((entry.value >> direction) & 1) != 0)
+        {
+            text += (text.empty() ? "moved " : " and ") + std::string (name);
+        }
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeviceEventText::GetHandler
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Word DeviceEventText::GetHandler (const IoEvent & entry)
+{
+    return (entry.turnedOff != 0) ? entry.turnedOff : entry.turnedOn;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeviceEventText::FormatTaken
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DeviceEventText::FormatTaken (const IoEvent & entry)
+{
+    std::string  text = std::format ("Took an {} at ${:04X}", (entry.value != 0) ? "NMI" : "IRQ", entry.address);
+
+
+
+    return (GetHandler (entry) != 0) ? text + std::format (", handler ${:04X}", GetHandler (entry)) : text;
 }
 
 

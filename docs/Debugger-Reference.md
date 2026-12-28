@@ -2069,10 +2069,13 @@ frames. Click the arrow there, or press the Right arrow key, to show each one,
 and the Left arrow key to hide them again. **All repeats** on the bar shows
 every row, and **Timing reads** adds the reads described above.
 
-Over the sound log's list is a graph with a lane for the speaker and one for
-each channel of each AY-3-8910 a program wrote to. A lane is up while its
-channel sounds, and higher for a higher note. The tip shows each lane's note,
-noise and volume at the pointer. Zoom and pan the graph as you do the serial
+Over the sound log's list is a graph with a lane for the speaker, one for
+each channel of each AY-3-8910 a program wrote to, and one for each SSI-263
+speech chip. A lane is up while its channel sounds, and higher for a higher
+note. A speech chip's lane is up from each phoneme to the next pause or power
+down, and higher for a higher amplitude. With more than one card, each lane
+shows its card's slot. The tip shows each lane's note, noise, volume, or phoneme
+at the pointer. Zoom and pan the graph as you do the serial
 log's, and turn it off with **Graph** on the bar.
 
 Over the video log's list are a graph with a lane for each switch and a picture
@@ -2198,7 +2201,11 @@ where the program and not the hardware caused the entry.
 - The **interrupt log** shows each interrupt request a device makes and ends, and
   each IRQ and NMI the CPU takes, with the instruction it interrupted. A request is
   one row, with the cycles until the CPU took it, the cycles until it ended,
-  and how many the device makes a second.
+  and how many the device makes a second. The Handler column shows the address
+  and symbol of the program's interrupt handler. That is the address in the
+  CPU's vector, or the one at `$03FE` when the vector is to Apple's ROM. The
+  ROM of a //c can end a mouse or serial interrupt without a jump to that
+  handler. A request for a movement of the mouse shows its directions.
 - The **device log** shows the bytes a program prints, the //c mouse's movement
   and interrupt switches, the cassette output and input, and the times read
   from a No-Slot Clock or ThunderClock. A printed line, a tone on the cassette
@@ -2229,7 +2236,8 @@ The **Input log** (Ctrl+Alt+L, I) lists the machine's input. Its filters and
 columns are saved with the [project](#projects). Text typed or pasted is one row,
 such as `Typed "RUN" and Return`, with the program's reads of the keys under it.
 The row also shows how many keys were lost because the next one replaced them
-before the program read them.
+before the program read them. The Instruction column shows the instruction that
+read the key, button, or paddle, and its symbol.
 
 ### The cassette deck
 

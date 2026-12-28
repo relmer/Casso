@@ -2,6 +2,7 @@
 
 #include "Ui/Debugger/Panes/InterruptLogGrouper.h"
 #include "Core/TextEncoding.h"
+#include "Debugger/DeviceEventText.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
 #include "Ui/Debugger/Panes/DeviceLogPane.h"
 #include "Ui/Debugger/Panes/ToggleRuns.h"
@@ -61,7 +62,7 @@ size_t InterruptLogGrouper::FindGroup (const Rows & rows, size_t index)
     switch (event.kind)
     {
     case IoEventKind::InterruptOn:
-        m_requests[index] = { .cycle = event.cycle };
+        m_requests[index] = { .cycle = event.cycle, .movement = DeviceEventText::GetMovement (event) };
 
         if (m_lastCycles.contains (GetKey (event)))
         {
@@ -98,6 +99,7 @@ size_t InterruptLogGrouper::FindGroup (const Rows & rows, size_t index)
             {
                 request.taken   = event.cycle;
                 request.address = event.address;
+                request.handler = DeviceEventText::GetHandler (event);
                 first           = std::min (first, row);
             }
         }
@@ -163,6 +165,11 @@ std::wstring InterruptLogGrouper::Format (const Request & request) const
         text += std::format (L", {:.1f} a second", ToggleRuns::kClockHz / (double) *request.since);
     }
 
+    if (!request.movement.empty())
+    {
+        text += L", " + TextEncoding::NarrowToWide (request.movement);
+    }
+
     return text;
 }
 
@@ -186,6 +193,16 @@ void InterruptLogGrouper::AddRowCells (const Rows & rows, size_t index, Cells & 
     {
         out[DeviceLogPane::kEvent].text       = (event.value != 0) ? L"Took an NMI" : L"Took an IRQ";
         out[DeviceLogPane::kInstruction].text = FormatAddress (event.address);
+
+        if (event.turnedOff != 0)
+        {
+            out[DeviceLogPane::kEvent].text += std::format (L" through ${:04X}", event.turnedOn);
+        }
+
+        if (DeviceEventText::GetHandler (event) != 0)
+        {
+            out[DeviceLogPane::kHandler].text = FormatAddress (DeviceEventText::GetHandler (event));
+        }
     }
 }
 
@@ -215,5 +232,10 @@ void InterruptLogGrouper::AddGroupCells (const Rows & rows, size_t first, Cells 
     if (found != m_requests.end() && found->second.taken.has_value())
     {
         out[DeviceLogPane::kInstruction].text = FormatAddress (found->second.address);
+    }
+
+    if (found != m_requests.end() && found->second.handler != 0)
+    {
+        out[DeviceLogPane::kHandler].text = FormatAddress (found->second.handler);
     }
 }

@@ -14,12 +14,14 @@
 //
 //  SoundLanes
 //
-//  The sound log's lanes: one for the speaker, and one for each channel of
-//  each AY-3-8910 a program wrote to. A lane is up while its channel sounds,
-//  and higher for a higher note.
+//  The sound log's lanes: one for the speaker, one for each channel of each
+//  AY-3-8910 a program wrote to, and one for each speech chip, card by card. A
+//  lane is up while its channel sounds. It is higher for a higher note, and a
+//  speech chip's for a higher amplitude.
 //
 //  A channel has a note once the log has its volume and its period. Without the
-//  mixer's setting in the log, its tone counts as on.
+//  mixer's setting in the log, its tone counts as on. A speech chip sounds its
+//  phoneme until the program writes another or turns the chip's power off.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -57,8 +59,14 @@ private:
         uint64_t  since = 0;
     };
 
+    //  The slot, the kind of the chip's writes, and the chip.
+    using VoiceKey = std::tuple<Byte, IoEventKind, Byte>;
+
     struct Chip
     {
+        bool                            isSpeech     = false;
+        int                             channelCount = kChannels;
+        size_t                          lane         = 0;       // of the first channel
         SoundLogGrouper::Registers      registers;
         uint64_t                        updateCycle  = 0;
         uint64_t                        lastCycle    = 0;
@@ -67,6 +75,10 @@ private:
     };
 
     static Sound  GetSound  (const Chip & chip, int channel);
+    static Sound  GetTone   (const Chip & chip, int channel);
+    static Sound  GetSpeech (const Chip & chip);
+    static void   AddChip   (const VoiceKey & key, const SoundLogGrouper::Registers * earlier, std::map<VoiceKey, Chip> & chips);
+    static void   AddNames  (std::map<VoiceKey, Chip> & chips, std::vector<CommLane> & lanes);
     static void   EndUpdate (Chip & chip, uint64_t first, CommLane * lanes);
     static void   AddSound  (const Channel & channel, uint64_t first, uint64_t last, CommLane & lane);
 

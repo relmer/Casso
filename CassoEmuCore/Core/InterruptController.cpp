@@ -227,10 +227,11 @@ std::vector<IoEvent> InterruptController::GetRequests() const
 
         if ((m_aggregate & (1u << source)) != 0)
         {
-            event.kind = IoEventKind::InterruptOn;
-            event.chip = (Byte) label.device;
-            event.slot = label.slot;
-            event.reg  = label.number;
+            event.kind  = IoEventKind::InterruptOn;
+            event.chip  = (Byte) label.device;
+            event.slot  = label.slot;
+            event.reg   = label.number;
+            event.value = label.cause;
 
             requests.push_back (event);
         }
@@ -276,6 +277,11 @@ void InterruptController::SetSources (uint32_t aggregate)
             event.slot = m_labels[source].slot;
             event.chip = (Byte) m_labels[source].device;
             event.reg  = m_labels[source].number;
+
+            if (event.kind == IoEventKind::InterruptOn)
+            {
+                event.value = m_labels[source].cause;
+            }
 
             m_commSink->OnCommEvent (event, {});
         }
@@ -344,6 +350,24 @@ void InterruptController::SoftReset()
 void InterruptController::PowerCycle()
 {
     SoftReset();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetCause
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InterruptController::SetCause (IrqSourceId source, uint8_t cause)
+{
+    if (source < m_labels.size())
+    {
+        m_labels[source].cause = cause;
+    }
 }
 
 

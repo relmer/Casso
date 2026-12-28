@@ -20,7 +20,7 @@
 InputLogPane::InputLogPane (DxuiListView * list, RequestFn request) :
     EventLogPane (list, std::move (request))
 {
-    SetGrouper (std::make_unique<InputLogGrouper>());
+    SetGrouper (std::make_unique<InputLogGrouper> ([this] (Word address) { return FormatInstruction (address); }));
 }
 
 
@@ -82,7 +82,7 @@ void InputLogPane::SetMouseButtonAtC063 (bool isMouseButton)
 //
 //  GetOptionsText
 //
-//  lanes=11111;pairs=11;headings=1;columnLayout=1111111 0,0,0,0,0,0,0
+//  lanes=11111;pairs=11;headings=2;columnLayout=11111111 0,0,0,0,0,0,0,0
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -110,16 +110,18 @@ std::string InputLogPane::GetOptionsText() const
 //  SetOptionsText
 //
 //  Fields missing or not understood are left as they were. A layout saved
-//  while Cycle was hidden by default has it turned on.
+//  while Cycle was hidden by default has it turned on, and one saved before
+//  the Instruction column has that column added.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void InputLogPane::SetOptionsText (const std::string & text)
 {
-    size_t       start = 0;
-    size_t       end   = 0;
-    size_t       equal = 0;
-    size_t       i     = 0;
+    size_t       start    = 0;
+    size_t       end      = 0;
+    size_t       equal    = 0;
+    size_t       i        = 0;
+    int          headings = EventLogText::GetHeadings (text, 0);
     std::string  field;
     std::string  key;
     std::string  value;
@@ -151,9 +153,9 @@ void InputLogPane::SetOptionsText (const std::string & text)
         }
         else if (key == "columnLayout")
         {
-            SetColumnsText (value);
+            SetColumnsText ((headings < kInstructionHeadingsVersion) ? EventLogText::AddColumnToLayout (value, kInstruction) : value);
 
-            if (EventLogText::GetHeadings (text, 0) < kHeadingsVersion)
+            if (headings < kCycleHeadingsVersion)
             {
                 SetColumnShown (kCycle, true);
             }
@@ -542,6 +544,25 @@ std::wstring InputLogPane::FormatKey (uint8_t ascii)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FormatInstruction
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring InputLogPane::FormatInstruction (Word address) const
+{
+    std::wstring  symbol = m_symbol ? m_symbol (address) : std::wstring();
+
+
+
+    return std::format (L"${:04X}{}{}", address, symbol.empty() ? L"" : L" ", symbol);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GetColumnSpecs
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -552,6 +573,7 @@ InputLogPane::ColumnSpecs InputLogPane::GetColumnSpecs() const
              { L"Cycle",     DxuiTextHAlign::Right, 110, true,  L"The CPU's cycle count since the last power cycle" },
              { L"Source",    DxuiTextHAlign::Left,   60, true,  L"Host for input from this computer, Guest for the program's reads" },
              { L"Address",   DxuiTextHAlign::Left,   70, true,  L"The soft switch the program read or wrote" },
+             { L"Instruction", DxuiTextHAlign::Left, 160, true, L"The instruction that read or wrote the soft switch, and its symbol" },
              { L"Input",     DxuiTextHAlign::Left,   90, true,  L"The key, button, axis or port, for host and guest rows alike" },
              { L"Value",     DxuiTextHAlign::Left,   80, true,  L"The byte read, the axis value, or the button's state" },
              { L"Meaning",   DxuiTextHAlign::Left,    0, true,  L"The entry written out" } };
@@ -712,6 +734,11 @@ void InputLogPane::MakeCells (
     out[kSource].text = (row.event.category == InputEventCategory::Host) ? L"Host" : L"Guest";
 
     FormatEvent (row.event, text);
+
+    if (row.event.category == InputEventCategory::Guest)
+    {
+        out[kInstruction].text = FormatInstruction (row.event.instruction);
+    }
 
     out[kAddress].text = std::move (text.address);
     out[kInput].text   = std::move (text.input);

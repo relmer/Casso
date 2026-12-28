@@ -47,6 +47,8 @@ private:
         std::optional<uint64_t>  ended;
         std::optional<uint64_t>  since;        // from the device's request before it
         Word                     address = 0;  // where the CPU was
+        Word                     handler = 0;  // where it went, or 0 for unknown
+        std::string              movement;     // the mouse's, or empty
     };
 
     static DeviceKey  GetKey (const IoEvent & event) { return { event.slot, event.chip, event.reg }; }

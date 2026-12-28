@@ -536,6 +536,7 @@ done:   CLC
         {
             constexpr uint32_t  kLoop    = 0x0800;
             constexpr uint32_t  kLoopEnd = 0x0900;
+            constexpr uint32_t  kRom     = 0xC100;
             TestMachine         machine ("Apple2e");
             std::vector<Entry>  entries;
 
@@ -572,6 +573,12 @@ done:   CLC
             AssertHas (entries, "Mockingboard 6522 1", "Requested an interrupt");
             AssertHas (entries, "Mockingboard 6522 1", "Ended the request");
             Assert::IsTrue (std::ranges::any_of (entries, [] (const Entry & e) { return e.event.kind == IoEventKind::InterruptTaken; }), L"the CPU took one");
+
+            for (const Entry & entry : entries)
+            {
+                Assert::IsTrue (entry.event.kind != IoEventKind::InterruptTaken || entry.event.turnedOn >= kRom,                                           L"the vector is to the ROM");
+                Assert::IsTrue (entry.event.kind != IoEventKind::InterruptTaken || (entry.event.turnedOff >= kLoop && entry.event.turnedOff < kLoopEnd), L"the program's handler");
+            }
 
             entries = session.GetRebuilt (IoLogKind::Device);
             AssertHas (entries, "Printer",  "Wrote $C1, A");
@@ -828,7 +835,7 @@ loop:   STA $C048
             AssertHas (entries, "Mouse", "Moved down");
 
             entries = session.GetRebuilt (IoLogKind::Interrupt);
-            AssertHas (entries, "Mouse movement", "Requested an interrupt");
+            AssertHas (entries, "Mouse movement", "Requested an interrupt, moved right and down");
             AssertHas (entries, "Mouse movement", "Ended the request");
 
             entries = session.GetRebuilt (IoLogKind::Memory);

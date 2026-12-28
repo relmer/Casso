@@ -404,6 +404,7 @@ void MachineEventFeed::EmitInput (
 
     event.category           = InputEventCategory::Guest;
     event.type               = type;
+    event.instruction        = *m_machine->GetCpu()->GetInstructionStartPtr();
     event.cycle              = cycle;
     event.payload.io.address = address;
     event.payload.io.value   = value;
@@ -868,17 +869,40 @@ void MachineEventFeed::UpdateReturnWatch()
 //
 //  MachineEventFeed::OnInterrupt
 //
+//  The CPU has not read its vector yet, so the entry has the one mapped now.
+//  Apple's ROM jumps through $03FE for an IRQ its firmware does not finish,
+//  and its NMI vector is the JMP a program puts at $03FB.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineEventFeed::OnInterrupt (Word pc, bool isNmi)
 {
-    IoEvent  entry;
+    constexpr Word  kIrqVector  = 0xFFFE;
+    constexpr Word  kNmiVector  = 0xFFFA;
+    constexpr Word  kIrqAddress = 0x03FE;
+    constexpr Word  kNmiJump    = 0x03FB;
+    constexpr Byte  kJmp        = 0x4C;
+    IoEvent         entry;
 
 
 
     entry.kind    = IoEventKind::InterruptTaken;
     entry.address = pc;
     entry.value   = isNmi ? 1 : 0;
+
+    if (m_machine != nullptr)
+    {
+        entry.turnedOn = DosCallDecoder::ReadWord (*m_machine, isNmi ? kNmiVector : kIrqVector);
+
+        if (isNmi && entry.turnedOn == kNmiJump && DosCallDecoder::Read (*m_machine, kNmiJump) == kJmp)
+        {
+            entry.turnedOff = DosCallDecoder::ReadWord (*m_machine, kNmiJump + 1);
+        }
+        else if (!isNmi && (IoEventDecoder::GetMemoryMapBits (*m_machine) & IoEventLog::kMapLcRead) == 0)
+        {
+            entry.turnedOff = DosCallDecoder::ReadWord (*m_machine, kIrqAddress);
+        }
+    }
 
     OnCommEvent (entry, {});
 }

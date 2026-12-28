@@ -81,9 +81,13 @@ struct SoftSwitch;
 //      InterruptOn, InterruptOff
 //                        the source (IrqDevice) in `chip` and its number, a
 //                        slot or a port, in `reg`; for the end of a request,
-//                        the instruction's address in `block`
+//                        the instruction's address in `block`; for a mouse
+//                        movement's request, a bit for each direction in
+//                        `value`, 1 << kMouse*
 //      InterruptTaken    the address the CPU was at in `address`; `value` is
-//                        1 for an NMI
+//                        1 for an NMI; the CPU's vector in `turnedOn`, and in
+//                        `turnedOff` the program's handler that the ROM jumps
+//                        to, or 0
 //      PrinterByte       the byte in `value`, and the instruction's address
 //                        in `block`
 //      MouseMoved        the direction in `value` (kMouse*)

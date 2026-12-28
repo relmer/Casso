@@ -1071,6 +1071,7 @@ namespace EventLogPaneTests
             Assert::IsFalse (disk.IsColumnShown  (DiskLogPane::kVolume),   L"the rest of the layout is applied");
             Assert::IsTrue  (input.IsColumnShown (InputLogPane::kCycle));
             Assert::IsFalse (input.IsColumnShown (InputLogPane::kAddress));
+            Assert::IsTrue  (input.IsColumnShown (InputLogPane::kInstruction), L"a layout saved before the column has it added");
 
             disk.SetColumnShown  (DiskLogPane::kCycle,  false);
             input.SetColumnShown (InputLogPane::kCycle, false);

@@ -39,6 +39,7 @@ public:
     HRESULT                         RegisterSource (IrqSourceId & outId) override;
     void                            Assert         (IrqSourceId source) override;
     void                            Clear          (IrqSourceId source) override;
+    void                            SetCause       (IrqSourceId source, uint8_t cause) override;
     bool                            IsAnyAsserted  () const override { return m_aggregate != 0; }
     void                            AssertAt       (IrqSourceId source, uint64_t cycle) override;
     void                            ClearAt        (IrqSourceId source, uint64_t cycle) override;
@@ -91,6 +92,7 @@ private:
         IrqDevice  device = IrqDevice::Unknown;
         Byte       slot   = 0;
         Byte       number = 0;
+        Byte       cause  = 0;
     };
 
     void                            UpdateLine ();

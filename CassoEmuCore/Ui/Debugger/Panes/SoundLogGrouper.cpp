@@ -34,6 +34,7 @@ void SoundLogGrouper::Restart()
     m_speaker.Restart();
     m_chips.clear();
     m_updates.clear();
+    m_speech.clear();
     m_chipUpdates.clear();
     m_resets.clear();
     m_lastRow = 0;
@@ -98,7 +99,6 @@ const SoundLogGrouper::Registers * SoundLogGrouper::FindRegisters (ChipKey chip,
 {
     std::map<ChipKey, std::vector<size_t>>::const_iterator  found = m_chipUpdates.find (chip);
     std::vector<size_t>::const_iterator                     update;
-    std::vector<size_t>::const_iterator                     reset;
 
 
 
@@ -115,9 +115,111 @@ const SoundLogGrouper::Registers * SoundLogGrouper::FindRegisters (ChipKey chip,
     }
 
     --update;
-    reset = std::ranges::upper_bound (m_resets, *update);
 
-    return (reset != m_resets.end() && *reset <= row) ? nullptr : &m_updates.at (*update);
+    return IsReset (*update, row) ? nullptr : &m_updates.at (*update);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SoundLogGrouper::IsReset
+//
+//  Whether there is a reset between two rows.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SoundLogGrouper::IsReset (size_t from, size_t to) const
+{
+    std::vector<size_t>::const_iterator  reset = std::ranges::upper_bound (m_resets, from);
+
+
+
+    return reset != m_resets.end() && *reset <= to;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SoundLogGrouper::GetSpeechChips
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<SoundLogGrouper::ChipKey> SoundLogGrouper::GetSpeechChips() const
+{
+    std::vector<ChipKey>  chips;
+
+
+
+    for (const std::pair<const ChipKey, std::map<size_t, Registers>> & each : m_speech)
+    {
+        chips.push_back (each.first);
+    }
+
+    return chips;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SoundLogGrouper::FindSpeech
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const SoundLogGrouper::Registers * SoundLogGrouper::FindSpeech (ChipKey chip, size_t row) const
+{
+    std::map<ChipKey, std::map<size_t, Registers>>::const_iterator  found = m_speech.find (chip);
+    std::map<size_t, Registers>::const_iterator                     write;
+
+
+
+    if (found == m_speech.end())
+    {
+        return nullptr;
+    }
+
+    write = found->second.lower_bound (row);
+
+    if (write == found->second.begin())
+    {
+        return nullptr;
+    }
+
+    --write;
+
+    return IsReset (write->first, row) ? nullptr : &write->second;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SoundLogGrouper::AddSpeech
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SoundLogGrouper::AddSpeech (const IoEvent & event, size_t index)
+{
+    ChipKey            chip      = { event.slot, event.chip };
+    const Registers  * earlier   = FindSpeech (chip, index);
+    Registers          registers = (earlier != nullptr) ? *earlier : Registers();
+
+
+
+    registers.values[event.reg % kRegisters] = event.value;
+    registers.known                         |= (uint16_t) (1u << (event.reg % kRegisters));
+
+    m_speech[chip][index] = registers;
 }
 
 
@@ -146,6 +248,10 @@ size_t SoundLogGrouper::FindGroup (const Rows & rows, size_t index)
     case IoEventKind::ViaWrite:
     case IoEventKind::AyWrite:
         return FindUpdate (event, index);
+
+    case IoEventKind::SpeechWrite:
+        AddSpeech (event, index);
+        return index;
 
     default:
         return index;

@@ -5,6 +5,7 @@
 #include "Core/TextEncoding.h"
 #include "Debugger/DeviceValueText.h"
 #include "Devices/Ay8910.h"
+#include "Devices/Ssi263.h"
 #include "Ui/Debugger/Panes/LogLanes.h"
 
 
@@ -43,12 +44,68 @@ int SoundLanes::GetLevel (double hz)
 //
 //  SoundLanes::GetSound
 //
+////////////////////////////////////////////////////////////////////////////////
+
+SoundLanes::Sound SoundLanes::GetSound (const Chip & chip, int channel)
+{
+    return chip.isSpeech ? GetSpeech (chip) : GetTone (chip, channel);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SoundLanes::GetSpeech
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SoundLanes::Sound SoundLanes::GetSpeech (const Chip & chip)
+{
+    auto    isKnown   = [&chip] (int reg) { return ((chip.registers.known >> reg) & 1) != 0; };
+    Byte    phoneme   = chip.registers.values[Ssi263::kRegDurationPhoneme] & Ssi263::kPhonemeMask;
+    Byte    control   = chip.registers.values[Ssi263::kRegCtlArtAmp];
+    int     amplitude = control & Ssi263::kAmplitudeMask;
+    Sound   sound;
+
+
+
+    if (!isKnown (Ssi263::kRegDurationPhoneme) || phoneme == Ssi263::kPausePhoneme)
+    {
+        return sound;
+    }
+
+    if (!isKnown (Ssi263::kRegCtlArtAmp))
+    {
+        return { TextEncoding::NarrowToWide (std::format ("phoneme {}", Ssi263::GetPhonemeName (phoneme))), kMaxLevel };
+    }
+
+    if ((control & Ssi263::kCtl) != 0 || amplitude == 0)
+    {
+        return sound;
+    }
+
+    sound.note  = TextEncoding::NarrowToWide (std::format ("phoneme {}, amplitude {}", Ssi263::GetPhonemeName (phoneme), amplitude));
+    sound.level = kBaseLevel + (kMaxLevel - kBaseLevel) * amplitude / Ssi263::kAmplitudeMask;
+
+    return sound;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SoundLanes::GetTone
+//
 //  A channel with its tone and noise both off is silent, since its output
 //  stays at its volume.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-SoundLanes::Sound SoundLanes::GetSound (const Chip & chip, int channel)
+SoundLanes::Sound SoundLanes::GetTone (const Chip & chip, int channel)
 {
     constexpr Byte    kCoarseMask  = 0x0F;
     constexpr Byte    kVolumeMask  = 0x0F;
@@ -139,7 +196,7 @@ void SoundLanes::EndUpdate (Chip & chip, uint64_t first, CommLane * lanes)
         return;
     }
 
-    for (int channel = 0; channel < kChannels; channel++)
+    for (int channel = 0; channel < chip.channelCount; channel++)
     {
         Channel  & current = chip.channels[channel];
         Sound      next    = GetSound (chip, channel);
@@ -206,6 +263,87 @@ void SoundLanes::AddSpeaker (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SoundLanes::AddChip
+//
+//  With the sounds from the writes before the entries.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SoundLanes::AddChip (
+    const VoiceKey                    & key,
+    const SoundLogGrouper::Registers  * earlier,
+    std::map<VoiceKey, Chip>          & chips)
+{
+    Chip  & chip = chips[key];
+
+
+
+    chip.isSpeech     = std::get<IoEventKind> (key) == IoEventKind::SpeechWrite;
+    chip.channelCount = chip.isSpeech ? 1 : kChannels;
+
+    if (earlier == nullptr)
+    {
+        return;
+    }
+
+    chip.registers = *earlier;
+
+    for (int channel = 0; channel < chip.channelCount; channel++)
+    {
+        chip.channels[channel].sound = GetSound (chip, channel);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SoundLanes::AddNames
+//
+//  A lane for each channel, with the slot in its name when there is more than
+//  one card, and a speech chip's number when a card has more than one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SoundLanes::AddNames (std::map<VoiceKey, Chip> & chips, std::vector<CommLane> & lanes)
+{
+    bool          hasSlots   = !chips.empty() && std::get<0> (chips.begin()->first) != std::get<0> (chips.rbegin()->first);
+    bool          hasNumbers = std::ranges::any_of (chips, [] (const auto & each) { return each.second.isSpeech && std::get<2> (each.first) > 0; });
+    std::wstring  prefix;
+    std::wstring  name;
+
+
+
+    for (auto & [key, chip] : chips)
+    {
+        chip.lane = lanes.size();
+        prefix    = hasSlots ? std::format (L"S{} ", std::get<0> (key)) : std::wstring();
+
+        for (int channel = 0; channel < chip.channelCount; channel++)
+        {
+            if (chip.isSpeech)
+            {
+                name = hasNumbers ? std::format (L"SSI-263 {}", std::get<2> (key) + 1) : std::wstring (L"SSI-263");
+            }
+            else
+            {
+                name = std::format (L"AY {} {}", std::get<2> (key) + 1, s_kLaneChannel[channel]);
+            }
+
+            lanes.emplace_back();
+            lanes.back().name = prefix + name;
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SoundLanes::Build
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -219,39 +357,26 @@ void SoundLanes::Build (
     uint64_t                 last,
     std::vector<CommLane>  & outLanes)
 {
-    std::pair<size_t, size_t>  entries   = LogLanes::FindEntries (rows, IoLogKind::Sound, anchor, before, first, last);
-    std::vector<ChipKey>       chips     = sounds.GetAyChips();
-    bool                       hasSlots  = !chips.empty() && chips.front().first != chips.back().first;
-    size_t                     lane      = 1;
-    std::map<ChipKey, Chip>    states;
-    std::map<ChipKey, size_t>  lanes;
+    std::pair<size_t, size_t>  entries    = LogLanes::FindEntries (rows, IoLogKind::Sound, anchor, before, first, last);
+    bool                       hasEntries = entries.first < entries.second;
+    std::map<VoiceKey, Chip>   chips;
 
 
 
-    outLanes.assign (1 + chips.size() * kChannels, CommLane());
+    outLanes.assign (1, CommLane());
     outLanes[0].name = L"Speaker";
 
-    for (const ChipKey & key : chips)
+    for (const ChipKey & key : sounds.GetAyChips())
     {
-        const SoundLogGrouper::Registers  * earlier = (entries.first < entries.second) ? sounds.FindRegisters (key, entries.first) : nullptr;
-
-        lanes[key] = lane;
-
-        if (earlier != nullptr)
-        {
-            states[key].registers = *earlier;
-
-            for (int channel = 0; channel < kChannels; channel++)
-            {
-                states[key].channels[channel].sound = GetSound (states[key], channel);
-            }
-        }
-
-        for (int channel = 0; channel < kChannels; channel++)
-        {
-            outLanes[lane++].name = std::format (L"{}AY {} {}", hasSlots ? std::format (L"S{} ", key.first) : std::wstring(), key.second + 1, s_kLaneChannel[channel]);
-        }
+        AddChip ({ key.first, IoEventKind::AyWrite, key.second }, hasEntries ? sounds.FindRegisters (key, entries.first) : nullptr, chips);
     }
+
+    for (const ChipKey & key : sounds.GetSpeechChips())
+    {
+        AddChip ({ key.first, IoEventKind::SpeechWrite, key.second }, hasEntries ? sounds.FindSpeech (key, entries.first) : nullptr, chips);
+    }
+
+    AddNames (chips, outLanes);
 
     for (CommLane & each : outLanes)
     {
@@ -262,19 +387,19 @@ void SoundLanes::Build (
 
     for (size_t i = entries.first; i < entries.second; i++)
     {
-        const IoEvent  & event = rows[i].event;
-        ChipKey          key   = { event.slot, event.chip };
+        const IoEvent                       & event = rows[i].event;
+        std::map<VoiceKey, Chip>::iterator    found = chips.find ({ event.slot, event.kind, event.chip });
 
-        if (event.kind != IoEventKind::AyWrite)
+        if (found == chips.end())
         {
             continue;
         }
 
-        Chip  & chip = states[key];
+        Chip  & chip = found->second;
 
         if (chip.isUpdating && event.cycle > chip.lastCycle + kMaxGap)
         {
-            EndUpdate (chip, first, &outLanes[lanes[key]]);
+            EndUpdate (chip, first, &outLanes[chip.lane]);
         }
 
         chip.updateCycle = chip.isUpdating ? chip.updateCycle : event.cycle;
@@ -287,13 +412,13 @@ void SoundLanes::Build (
 
     AddSpeaker (sounds.GetSpeaker().GetRuns(), entries, first, last, outLanes[0]);
 
-    for (std::pair<const ChipKey, Chip> & each : states)
+    for (auto & [key, chip] : chips)
     {
-        EndUpdate (each.second, first, &outLanes[lanes[each.first]]);
+        EndUpdate (chip, first, &outLanes[chip.lane]);
 
-        for (int channel = 0; channel < kChannels; channel++)
+        for (int channel = 0; channel < chip.channelCount; channel++)
         {
-            AddSound (each.second.channels[channel], first, last, outLanes[lanes[each.first] + channel]);
+            AddSound (chip.channels[channel], first, last, outLanes[chip.lane + channel]);
         }
     }
 }

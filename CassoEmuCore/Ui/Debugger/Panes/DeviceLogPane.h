@@ -36,6 +36,7 @@ public:
         kSlot,
         kSource,
         kInstruction,
+        kHandler,
         kMemory,
         kFile,
         kEvent,

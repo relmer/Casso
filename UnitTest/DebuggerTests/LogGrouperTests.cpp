@@ -4,6 +4,7 @@
 #include "Debugger/IoEventLog.h"
 #include "Devices/BlockDevice/BlockDeviceEvent.h"
 #include "Devices/Floppy35/Floppy35Event.h"
+#include "Devices/Ssi263.h"
 #include "Ui/Debugger/Panes/CommLogPane.h"
 #include "Ui/Debugger/Panes/DeviceLogPane.h"
 #include "Ui/Debugger/Panes/DiskLogPane.h"
@@ -282,6 +283,60 @@ namespace LogGrouperTests
         }
 
 
+        TEST_METHOD (EachCardsSpeechChipHasALane)
+        {
+            constexpr Byte         kAe      = 0x0C;
+            constexpr Byte         kHalf    = 0x07;
+            constexpr Byte         kFull    = 0x0F;
+            SoundLogGrouper        sounds;
+            std::vector<CommLane>  lanes;
+            std::vector<IoLogRow>  rows;
+            uint64_t               position = 1;
+            auto                   write    = [&] (uint64_t cycle, Byte slot, Byte reg, Byte value)
+            {
+                rows.push_back (MakeIo (position++, { .cycle = cycle, .kind = IoEventKind::SpeechWrite, .slot = slot, .reg = reg, .value = value }));
+            };
+
+
+
+            rows.push_back (MakeIo (position++, { .cycle = 500, .kind = IoEventKind::AyWrite, .slot = 5, .reg = 8, .value = 12 }));
+
+            //  Slot 4 speaks from before the span to its power down, slot 5
+            //  from inside it and up to a pause.
+            write (1'000,  4, Ssi263::kRegDurationPhoneme, kAe);
+            write (1'050,  4, Ssi263::kRegCtlArtAmp,       kFull);
+            write (20'000, 5, Ssi263::kRegCtlArtAmp,       kHalf);
+            write (20'050, 5, Ssi263::kRegDurationPhoneme, kAe);
+            write (30'000, 5, Ssi263::kRegDurationPhoneme, kAe);
+            write (50'000, 4, Ssi263::kRegCtlArtAmp,       Ssi263::kCtl | kFull);
+            write (60'000, 5, Ssi263::kRegDurationPhoneme, Ssi263::kPausePhoneme);
+
+            sounds.Build      (rows, UINT64_MAX, true);
+            SoundLanes::Build (rows, sounds, rows.size() - 1, UINT64_MAX, 10'000, 100'000, lanes);
+
+            Assert::AreEqual ((size_t) 6, lanes.size());
+            Assert::AreEqual (std::wstring (L"S4 SSI-263"), lanes[1].name);
+            Assert::AreEqual (std::wstring (L"S5 AY 1 A"),  lanes[2].name);
+            Assert::AreEqual (std::wstring (L"S5 SSI-263"), lanes[5].name);
+
+            Assert::AreEqual ((size_t) 1, lanes[1].segments.size());
+            Assert::AreEqual ((uint64_t) 50'000, lanes[1].segments[0].last, L"the power turned off");
+            Assert::AreEqual (SoundLanes::kMaxLevel, lanes[1].segments[0].level);
+            Assert::IsTrue   (lanes[1].segments[0].note.ends_with (L", amplitude 15"), lanes[1].segments[0].note.c_str());
+
+            Assert::AreEqual ((size_t) 1, lanes[5].segments.size(), L"the same phoneme again goes on");
+            Assert::AreEqual ((uint64_t) 20'000, lanes[5].segments[0].first);
+            Assert::AreEqual ((uint64_t) 60'000, lanes[5].segments[0].last);
+            Assert::IsTrue   (lanes[5].segments[0].level < SoundLanes::kMaxLevel);
+
+            rows.back().event.chip = 1;
+            sounds.Build      (rows, UINT64_MAX, true);
+            SoundLanes::Build (rows, sounds, rows.size() - 1, UINT64_MAX, 10'000, 100'000, lanes);
+            Assert::AreEqual (std::wstring (L"S5 SSI-263 1"), lanes[5].name);
+            Assert::AreEqual (std::wstring (L"S5 SSI-263 2"), lanes[6].name);
+        }
+
+
         TEST_METHOD (WritesOfOneUpdateAreOneRowWithItsNotes)
         {
             constexpr std::array<std::pair<Byte, Byte>, 3>  kWrites = { { { 0, 145 }, { 1, 0 }, { 8, 12 } } };
@@ -325,6 +380,30 @@ namespace LogGrouperTests
             Assert::AreEqual ((size_t) 3, pane.GetView().size());
             Assert::AreEqual (std::wstring (L"Taken after 5 cycles, request ended after 412 more"), GetColumn (pane, DeviceLogPane::kEvent)[1]);
             Assert::AreEqual (std::wstring (L"$0C12 MAINLOOP"), GetColumn (pane, DeviceLogPane::kInstruction)[1]);
+        }
+
+
+        TEST_METHOD (AnInterruptShowsItsHandlerAndTheMousesMovement)
+        {
+            constexpr Byte  kLeftAndUp = (1 << IoEventLog::kMouseLeft) | (1 << IoEventLog::kMouseUp);
+            constexpr Byte  kMovement  = (Byte) IrqDevice::MouseMovement;
+            DxuiListView    list;
+            DeviceLogPane   pane (&list, [] (const DebugLogRequest &) {}, IoLogKind::Interrupt, [] (Word address) { return std::wstring ((address == 0x6000) ? L"TICK" : L""); });
+
+
+
+            Show (pane, std::vector<IoLogRow> {
+                MakeIo (1, { .cycle = 1000, .kind = IoEventKind::InterruptOn,    .chip = kMovement, .value = kLeftAndUp }),
+                MakeIo (2, { .cycle = 1005, .kind = IoEventKind::InterruptTaken, .address = 0x0C12, .turnedOn = 0xC3FA, .turnedOff = 0x6000 }),
+                MakeIo (3, { .cycle = 1417, .kind = IoEventKind::InterruptOff,   .chip = kMovement }),
+                MakeIo (4, { .cycle = 2000, .kind = IoEventKind::InterruptTaken, .address = 0x0C12, .turnedOn = 0x7000, .value = 1 }) });
+
+            Assert::AreEqual ((size_t) 3, pane.GetView().size());
+            Assert::AreEqual (std::wstring (L"Taken after 5 cycles, request ended after 412 more, moved left and up"), GetColumn (pane, DeviceLogPane::kEvent)[1]);
+            Assert::AreEqual (std::wstring (L"$6000 TICK"),     GetColumn (pane, DeviceLogPane::kHandler)[1]);
+            Assert::AreEqual (std::wstring (L"Mouse movement"), GetColumn (pane, DeviceLogPane::kSource)[1]);
+            Assert::AreEqual (std::wstring (L"Took an NMI"),    GetColumn (pane, DeviceLogPane::kEvent)[2]);
+            Assert::AreEqual (std::wstring (L"$7000"),          GetColumn (pane, DeviceLogPane::kHandler)[2]);
         }
 
 
@@ -516,6 +595,27 @@ namespace LogGrouperTests
                 MakeRead (3, 2500, InputEventType::KbdDataRead) });
 
             Assert::AreEqual (std::wstring (L"Typed \"AB\", 1 key lost before the program read it"), GetColumn (pane, InputLogPane::kMeaning)[1]);
+        }
+
+
+        TEST_METHOD (ATypedKeyHasTheInstructionThatReadIt)
+        {
+            DxuiListView  list;
+            InputLogPane  pane (&list, [] (const DebugLogRequest &) {});
+            InputLogRow   read = MakeRead (2, 2500, InputEventType::KbdDataRead);
+
+
+
+            read.event.instruction = 0x0812;
+
+            pane.SetSymbolFn ([] (Word) { return std::wstring (L"GETKEY"); });
+            Show (pane, std::vector<InputLogRow> {
+                MakeKey (1, 1000, InputEventType::HostKeyDown, 'A'),
+                read,
+                MakeKey (3, 9'000'000, InputEventType::HostKeyDown, 'B') });
+
+            Assert::AreEqual (std::wstring (L"$0812 GETKEY"), GetColumn (pane, InputLogPane::kInstruction)[1]);
+            Assert::AreEqual (std::wstring(),                 GetColumn (pane, InputLogPane::kInstruction)[2], L"not read yet");
         }
 
 

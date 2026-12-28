@@ -29,6 +29,14 @@ public:
     //  was at.
     static bool         HasInstruction (const IoEvent & entry);
 
+    //  An interrupt request's directions of movement, as "moved left and up",
+    //  or empty for one that is not for a movement.
+    static std::string  GetMovement    (const IoEvent & entry);
+
+    //  The program's handler for an interrupt the CPU took, which is the
+    //  address in its vector unless the ROM jumps to another; 0 for unknown.
+    static Word         GetHandler     (const IoEvent & entry);
+
     //  A ProDOS call's name and a ProDOS error's meaning; the same for
     //  DOS 3.3's file manager. Empty for an unknown number.
     static std::string  GetProDosCall  (Byte call);
@@ -48,6 +56,7 @@ private:
     static std::string  FormatProDosCall (const IoEvent & entry, const std::string & path);
     static std::string  FormatDosCall    (const IoEvent & entry, const std::string & name);
     static std::string  FormatReturn     (const IoEvent & entry);
+    static std::string  FormatTaken      (const IoEvent & entry);
     static std::string  FormatMapBits    (uint16_t turnedOn, uint16_t turnedOff);
     static std::string  FormatCommand    (const IoEvent & entry);
     static std::string  FormatDhcp       (const IoEvent & entry);
