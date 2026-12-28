@@ -1919,6 +1919,24 @@ level meters where the device has them. `PANEL LIST`, `PANEL name` (or
 `debug` lists the panels, `debug "name"` opens one and `nodebug "name"` closes
 it.
 
+These rows put a device's state in words:
+
+| Panel | Rows |
+|---|---|
+| CPU timing | The time since power-on, the measured speed as a percent of the machine's clock, the devices requesting an interrupt now, and where the beam is. |
+| Keyboard | The last key by character or name, the characters of a paste not typed yet, and on a //e or later the Apple keys and Shift. |
+| Video | The addresses and the bank on the screen, such as `$2000-$3FFF, main`. |
+| MMU | The memory each range of addresses reads from and writes to, as `MAP` lists it. |
+| Speaker | The current tone's frequency and note. |
+| Disk II | For each drive, the image's name and format, whether it is write protected, and whether it has changes not in the file yet. |
+| Hard disks | For each drive, the volume, whether it is write protected, and the last block a program used. |
+| Drive controllers | The last SCSI command, such as `Read blocks 64 to 71`. |
+| Mockingboard | Each tone as a frequency and note, and how often a repeating T1 timer ends. |
+| Super Serial Card | The switches as a mode, a baud rate and a data format, and what is attached and its connection. |
+| Uthernet II | For each open socket, the peer's address and how full its buffers are. |
+| Printer | The printer attached and the last line of text printed. |
+| No-Slot Clock | The time a program would read now. |
+
 The logs are in the **View > Logs** submenu, in the same sections as the device
 panels: the Disk II, input, video, sound, serial and network logs, and the
 [drive, DOS, memory, interrupt and device

@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Core/TextEncoding.h"
+#include "Debugger/DeviceValueText.h"
 #include "Debugger/IoEventLog.h"
 #include "Debugger/Reverse/InputJournal.h"
 #include "Ui/Debugger/Panes/InputLogPane.h"
@@ -500,41 +501,7 @@ std::wstring InputLogPane::GetAxisName (int axis) const
 
 std::wstring InputLogPane::GetKeyName (uint8_t ascii)
 {
-    constexpr uint8_t  kAsciiMask   = 0x7F;
-    constexpr uint8_t  kBackspace   = 0x08;
-    constexpr uint8_t  kTab         = 0x09;
-    constexpr uint8_t  kLineFeed    = 0x0A;
-    constexpr uint8_t  kUpArrow     = 0x0B;
-    constexpr uint8_t  kReturn      = 0x0D;
-    constexpr uint8_t  kRightArrow  = 0x15;
-    constexpr uint8_t  kEscape      = 0x1B;
-    constexpr uint8_t  kSpace       = 0x20;
-    constexpr uint8_t  kDelete      = 0x7F;
-    constexpr uint8_t  kControlBase = 0x40;
-    uint8_t            key          = ascii & kAsciiMask;
-
-
-
-    switch (key)
-    {
-        case kBackspace:  return L"Left arrow";
-        case kTab:        return L"Tab";
-        case kLineFeed:   return L"Down arrow";
-        case kUpArrow:    return L"Up arrow";
-        case kReturn:     return L"Return";
-        case kRightArrow: return L"Right arrow";
-        case kEscape:     return L"Esc";
-        case kSpace:      return L"Space";
-        case kDelete:     return L"Delete";
-        default:          break;
-    }
-
-    if (key < kSpace)
-    {
-        return std::format (L"Ctrl+{}", (wchar_t) (key + kControlBase));
-    }
-
-    return std::wstring (1, (wchar_t) key);
+    return TextEncoding::NarrowToWide (DeviceValueText::GetKeyName (ascii));
 }
 
 
@@ -549,11 +516,7 @@ std::wstring InputLogPane::GetKeyName (uint8_t ascii)
 
 std::wstring InputLogPane::FormatKey (uint8_t ascii)
 {
-    std::wstring  name = GetKeyName (ascii);
-
-
-
-    return (name.size() == 1) ? L"'" + name + L"'" : name;
+    return TextEncoding::NarrowToWide (DeviceValueText::FormatKey (ascii));
 }
 
 

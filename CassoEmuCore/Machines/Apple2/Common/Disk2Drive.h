@@ -71,13 +71,14 @@ public:
     void           SetQuarterTrack (int quarterTrack);
     int            GetQuarterTrack () const { return m_quarterTrack; }
 
-    HRESULT      Mount           (const string & path);
-    void         Eject           ();
-    void         SetExternalDisk (DiskImage * external);
-    bool         HasExternalDisk () const { return m_active != &m_disk; }
-    DiskImage  * GetDisk         ()       { return m_active; }
-    bool         HasDisk         () const { return m_active->IsLoaded(); }
-    bool         IsWriteProtected() const { return m_active->IsWriteProtected(); }
+    HRESULT            Mount            (const string & path);
+    void               Eject            ();
+    void               SetExternalDisk  (DiskImage * external);
+    bool               HasExternalDisk  () const { return m_active != &m_disk; }
+    DiskImage        * GetDisk          ()       { return m_active; }
+    const DiskImage  * GetDisk          () const { return m_active; }
+    bool               HasDisk          () const { return m_active->IsLoaded(); }
+    bool               IsWriteProtected () const { return m_active->IsWriteProtected(); }
 
     void  NoteRead       (Byte nibble);
     void  LoadWriteLatch (Byte nibble, bool isMotorOn);

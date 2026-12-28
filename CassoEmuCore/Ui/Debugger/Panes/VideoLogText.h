@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+#include "Machines/Apple2/Common/VideoTiming.h"
+
 struct IoEvent;
 
 
@@ -22,7 +24,7 @@ class VideoLogText
 public:
     //  The first cycle of a scanline's picture. The cycles before it are the
     //  horizontal blanking.
-    static constexpr uint32_t  kPictureCycle = 25;
+    static constexpr uint32_t  kPictureCycle = VideoTiming::kBlankCyclesPerLine;
 
     //  What the screen displays, apart from its page and its text's width.
     enum class Screen

@@ -359,13 +359,46 @@ void AppleSoftSwitchBank::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
 
 
 
-    display.rows.push_back (MakeTextRow ("Mode",  GetModeName()));
-    display.rows.push_back (MakeFlagRow ("TEXT",  !m_graphicsMode));
-    display.rows.push_back (MakeFlagRow ("MIXED", m_mixedMode));
-    display.rows.push_back (MakeFlagRow ("PAGE2", m_page2));
-    display.rows.push_back (MakeFlagRow ("HIRES", m_hiresMode));
+    display.rows.push_back (MakeTextRow ("Mode",      GetModeName()));
+    display.rows.push_back (MakeTextRow ("On screen", GetDisplayedMemory()));
+    display.rows.push_back (MakeFlagRow ("TEXT",      !m_graphicsMode));
+    display.rows.push_back (MakeFlagRow ("MIXED",     m_mixedMode));
+    display.rows.push_back (MakeFlagRow ("PAGE2",     m_page2));
+    display.rows.push_back (MakeFlagRow ("HIRES",     m_hiresMode));
 
     snapshot.groups.push_back (std::move (display));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetDisplayedMemory
+//
+//  The addresses the display comes from, such as "$2000-$3FFF, main". Mixed
+//  graphics have the text page as well, for the bottom four lines.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string AppleSoftSwitchBank::GetDisplayedMemory() const
+{
+    bool          isHires  = m_graphicsMode && m_hiresMode;
+    bool          isPage2  = IsPage2Shown();
+    const char  * textPage = isPage2 ? "$0800-$0BFF" : "$0400-$07FF";
+    std::string   text     = isHires ? (isPage2 ? "$4000-$5FFF" : "$2000-$3FFF") : textPage;
+
+
+
+    text += GetDisplayBanks (!m_graphicsMode);
+
+    if (isHires && m_mixedMode)
+    {
+        text += std::format ("; text {}{}", textPage, GetDisplayBanks (true));
+    }
+
+    return text;
 }
 
 

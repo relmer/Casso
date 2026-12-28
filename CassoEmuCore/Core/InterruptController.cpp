@@ -210,6 +210,41 @@ void InterruptController::DescribeSource (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetRequests
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<IoEvent> InterruptController::GetRequests() const
+{
+    std::vector<IoEvent>  requests;
+
+
+
+    for (IrqSourceId source = 0; source < kMaxSources; source++)
+    {
+        const SourceLabel  & label = m_labels[source];
+        IoEvent              event;
+
+        if ((m_aggregate & (1u << source)) != 0)
+        {
+            event.kind = IoEventKind::InterruptOn;
+            event.chip = (Byte) label.device;
+            event.slot = label.slot;
+            event.reg  = label.number;
+
+            requests.push_back (event);
+        }
+    }
+
+    return requests;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SetSources
 //
 //  The sources requesting an interrupt now, with an interrupt log entry for each

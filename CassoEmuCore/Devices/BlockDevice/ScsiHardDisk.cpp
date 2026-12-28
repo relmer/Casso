@@ -129,6 +129,9 @@ void ScsiHardDisk::BeginCommand (std::span<const Byte> cdb, uint64_t now, ScsiCo
             lba   = ((uint32_t) (cdb[1] & 0x1F) << 16) | ((uint32_t) cdb[2] << 8) | cdb[3];
             count = (cdb[4] == 0) ? 256u : cdb[4];
 
+            m_lastLba   = lba;
+            m_lastCount = count;
+
             if (opcode == s_kRead6)
             {
                 Read (lba, count, now, outResult);
@@ -145,6 +148,9 @@ void ScsiHardDisk::BeginCommand (std::span<const Byte> cdb, uint64_t now, ScsiCo
             lba   = ((uint32_t) cdb[2] << 24) | ((uint32_t) cdb[3] << 16) | ((uint32_t) cdb[4] << 8) | cdb[5];
             count = ((uint32_t) cdb[7] << 8) | cdb[8];
 
+            m_lastLba   = lba;
+            m_lastCount = count;
+
             if (opcode == s_kRead10)
             {
                 Read (lba, count, now, outResult);
@@ -160,6 +166,54 @@ void ScsiHardDisk::BeginCommand (std::span<const Byte> cdb, uint64_t now, ScsiCo
             Fail (outResult, kSenseIllegalRequest, kAscInvalidOpcode);
             break;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FormatLastCommand
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string ScsiHardDisk::FormatLastCommand() const
+{
+    Byte          opcode = m_commandLog.empty() ? (Byte) 0 : m_commandLog.back();
+    const char  * name   = nullptr;
+
+
+
+    if (m_commandLog.empty())
+    {
+        return "none";
+    }
+
+    switch (opcode)
+    {
+        case s_kRead6:
+        case s_kRead10:         name = "Read";                    break;
+        case s_kWrite6:
+        case s_kWrite10:        name = "Write";                   break;
+        case s_kTestUnitReady:  return "Test unit ready";
+        case s_kRezeroUnit:     return "Rezero unit";
+        case s_kFormatUnit:     return "Format unit";
+        case s_kSeek6:
+        case s_kSeek10:         return "Seek";
+        case s_kStartStopUnit:  return "Start or stop unit";
+        case s_kPreventAllow:   return "Prevent or allow removal";
+        case s_kVerify10:       return "Verify";
+        case s_kRequestSense:   return "Request sense";
+        case s_kInquiry:        return "Inquiry";
+        case s_kModeSense6:     return "Mode sense";
+        case s_kModeSelect6:    return "Mode select";
+        case s_kReadCapacity:   return "Read capacity";
+        default:                return std::format ("Command ${:02X}", opcode);
+    }
+
+    return (m_lastCount == 1) ? std::format ("{} block {}", name, m_lastLba)
+                              : std::format ("{} blocks {} to {}", name, m_lastLba, m_lastLba + std::max (m_lastCount, 1u) - 1);
 }
 
 

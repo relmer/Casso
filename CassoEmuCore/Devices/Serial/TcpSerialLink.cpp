@@ -110,6 +110,27 @@ bool TcpSerialLink::IsListenDue() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TcpSerialLink::GetDescription
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string TcpSerialLink::GetDescription() const
+{
+    switch (m_state)
+    {
+        case State::LookingUp:   return "looking up " + m_host;
+        case State::Connecting:  return std::format ("connecting to {}:{}", m_host, m_port);
+        case State::Connected:   return "connected to " + m_peer;
+        default:                 return IsListening() ? "waiting for a connection" : "not connected";
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TcpSerialLink::StopListening
 //
 ////////////////////////////////////////////////////////////////////////////////

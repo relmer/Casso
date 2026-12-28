@@ -137,6 +137,9 @@ public:
     // itself (a paste), so the next read does not record it a second time.
     void PressKeyOnCpuThread (Byte asciiChar);
 
+    // The characters of a paste not typed yet, for the panel (CPU thread).
+    void SetPasteRemaining (size_t count) { m_pasteRemaining = count; }
+
     // Called from EmulatorShell for special keys (UI thread)
     void SetKeyDown (bool down) { m_anyKeyDown.store (down, memory_order_release); }
 
@@ -248,6 +251,8 @@ protected:
     uint32_t      m_repeatAccumUs = 0;
     bool          m_repeatStarted = false;
     Byte          m_lastRepeatKey = 0;
+
+    size_t        m_pasteRemaining = 0;
 
 protected:
     // Input event sink (null when nothing is observing). Plain pointer

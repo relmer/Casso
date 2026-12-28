@@ -98,6 +98,9 @@ public:
     //  The commands received since the drive was made, for a log.
     const std::vector<Byte> & GetCommandLog () const { return m_commandLog; }
 
+    // The last command in words: "Read blocks 64 to 71".
+    std::string  FormatLastCommand () const;
+
 private:
     static constexpr size_t  kBlock = BlockDeviceMedia::kBlockBytes;
 
@@ -127,5 +130,7 @@ private:
     uint32_t                              m_writeLba     = 0;
     uint32_t                              m_writeCount   = 0;
     std::vector<Byte>                     m_commandLog;
+    uint32_t                              m_lastLba      = 0;       // of a READ or WRITE, for the panel
+    uint32_t                              m_lastCount    = 0;
     std::atomic<uint64_t>                 m_lastActivity { 0 };
 };

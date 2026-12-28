@@ -120,6 +120,23 @@ void Apple2eSoftSwitchBank::GetDiagnostics (DiagnosticsSnapshot & snapshot) cons
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Apple2eSoftSwitchBank::GetDisplayBanks
+//
+//  80-column text and the double graphics modes alternate between the banks.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const char * Apple2eSoftSwitchBank::GetDisplayBanks (bool isText) const
+{
+    return (m_80colMode && (isText || m_doubleHiRes)) ? ", main and aux" : ", main";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Apple2eSoftSwitchBank::GetModeName
 //
 //  80COL doubles the text and, with DHIRES, the graphics.

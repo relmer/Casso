@@ -169,6 +169,10 @@ public:
 
     Byte MapSpecialKey (AppleSpecialKey key) const override;
 
+    // The base keyboard's rows, then the Apple keys and Shift as $C061 to
+    // $C063 read them.
+    void GetDiagnostics (DiagnosticsSnapshot & snapshot) const override;
+
     // Replay: the base keyboard's records plus Open Apple, Closed Apple,
     // Shift and the //c 80/40 switch.
     bool ApplyInput       (const InputRecord & record) override;

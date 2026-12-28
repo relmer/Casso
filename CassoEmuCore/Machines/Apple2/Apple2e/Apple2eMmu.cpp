@@ -6,6 +6,8 @@
 #include "Core/Prng.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Debugger/MemoryMap.h"
+#include "Debugger/Reply.h"
 #include "Devices/RamDevice.h"
 #include "Devices/RomDevice.h"
 #include "Machines/Apple2/Common/LanguageCard.h"
@@ -733,7 +735,58 @@ void Apple2eMmu::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
         snapshot.groups.push_back (std::move (lc));
     }
 
+    AddMapDiagnostics (snapshot);
     snapshot.visual = GetMemoryMap();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2eMmu::AddMapDiagnostics
+//
+//  What each range of addresses reads from and writes to now, as MAP lists it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2eMmu::AddMapDiagnostics (DiagnosticsSnapshot & snapshot) const
+{
+    std::vector<SoftSwitch>  switches =
+    {
+        { "RAMRD",     m_ramRd     },
+        { "RAMWRT",    m_ramWrt    },
+        { "ALTZP",     m_altZp     },
+        { "80STORE",   m_store80   },
+        { "INTCXROM",  m_intCxRom  },
+        { "SLOTC3ROM", m_slotC3Rom },
+        { "INTC8ROM",  m_intC8Rom  },
+    };
+    DiagnosticsGroup  map { "Memory map", {} };
+
+
+
+    if (m_ssBank != nullptr)
+    {
+        switches.push_back ({ "PAGE2", m_ssBank->IsPage2() });
+        switches.push_back ({ "HIRES", m_ssBank->IsHiresMode() });
+    }
+
+    if (m_lc != nullptr)
+    {
+        switches.push_back ({ "LCREAD",  m_lc->IsReadRam() });
+        switches.push_back ({ "LCWRITE", m_lc->IsWriteRam() });
+        switches.push_back ({ "LCBANK2", m_lc->IsBank2() });
+    }
+
+    for (const MemoryMapRange & range : MemoryMap::Build (switches, GetExpansionSlot()))
+    {
+        map.rows.push_back (MakeTextRow (std::format ("${:04X}-${:04X}", range.first, range.last),
+                                         (range.read == range.write) ? range.read : std::format ("read {}, write {}", range.read, range.write)));
+    }
+
+    snapshot.groups.push_back (std::move (map));
 }
 
 

@@ -1119,6 +1119,43 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  XebecS1410::GetCommandName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const char * XebecS1410::GetCommandName (Byte command)
+{
+    switch (command)
+    {
+        case kCmdTestDriveReady:     return "test drive ready";
+        case kCmdRecalibrate:        return "recalibrate";
+        case kCmdRequestSense:       return "request sense";
+        case kCmdFormatDrive:        return "format drive";
+        case kCmdCheckTrackFormat:   return "check track format";
+        case kCmdFormatTrack:        return "format track";
+        case kCmdRead:               return "read";
+        case kCmdWrite:              return "write";
+        case kCmdSeek:               return "seek";
+        case kCmdInitializeDrive:    return "initialize drive";
+        case kCmdReadEccBurst:       return "read ECC burst";
+        case kCmdFormatAlternate:    return "format alternate track";
+        case kCmdWriteBuffer:        return "write buffer";
+        case kCmdReadBuffer:         return "read buffer";
+        case kCmdRamDiagnostic:      return "RAM diagnostic";
+        case kCmdDriveDiagnostic:    return "drive diagnostic";
+        case kCmdControllerDiagnose: return "controller diagnostic";
+        case kCmdReadLong:           return "read long";
+        case kCmdWriteLong:          return "write long";
+        default:                     return "unknown";
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  XebecS1410::AddDiagnostics
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1133,7 +1170,7 @@ void XebecS1410::AddDiagnostics (DiagnosticsGroup & group) const
 
     group.rows.push_back (Row::MakeTextRow ("Phase",    kPhases[static_cast<Byte> (m_phase)]));
     group.rows.push_back (Row::MakeFlagRow ("REQ",      IsRequesting()));
-    group.rows.push_back (Row::MakeHexRow  ("Command",  command,    IDiagnosticsProvider::kByteDigits));
+    group.rows.push_back (Row::MakeTextRow ("Command",  m_command.empty() ? std::string ("none") : std::format ("${:02X} {}", command, GetCommandName (command))));
     group.rows.push_back (Row::MakeTextRow ("Position", std::to_string (m_position)));
     group.rows.push_back (Row::MakeHexRow  ("Status",   m_status,   IDiagnosticsProvider::kByteDigits));
     group.rows.push_back (Row::MakeHexRow  ("Sense",    m_sense[0], IDiagnosticsProvider::kByteDigits));

@@ -68,6 +68,8 @@ public:
     static constexpr Byte  kCmdReadLong           = 0xE5;
     static constexpr Byte  kCmdWriteLong          = 0xE6;
 
+    static const char *  GetCommandName (Byte command);
+
     static constexpr Byte  kSenseNone           = 0x00;
     static constexpr Byte  kSenseWriteFault     = 0x03;
     static constexpr Byte  kSenseNotReady       = 0x04;

@@ -2062,7 +2062,7 @@ void Acia6551::AddDiagnostics (DiagnosticsSnapshot & snapshot) const
 
     if (m_endpoint != nullptr)
     {
-        attached = m_endpoint->IsLoopback() ? "loopback plug" : "attached";
+        attached = m_endpoint->GetDescription();
     }
 
     registers.rows.push_back (MakeByteRow ("Status",  m_status,  { "IRQ", "DSR", "DCD", "TX EMPTY", "RX FULL", "OVERRUN", "FRAMING", "PARITY" }));

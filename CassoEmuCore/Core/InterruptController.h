@@ -78,6 +78,10 @@ public:
     void                            SetCommEventSink (ICommEventSink * sink) { m_commSink = sink; }
     void                            DescribeSource   (IrqSourceId source, IrqDevice device, Byte slot, Byte number);
 
+    // The requests asserted now as the interrupt log's events, for the debugger's
+    // panel.
+    std::vector<IoEvent>            GetRequests () const;
+
     static constexpr uint32_t       kStateTag     = IMachineState::MakeTag ('I', 'R', 'Q', ' ');
     static constexpr uint16_t       kStateVersion = 1;
 

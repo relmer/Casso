@@ -443,6 +443,7 @@
     <ClCompile Include="..\UnitTest\DebuggerTests\ShadowCpuCostTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\InstructionSemanticsTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\SymbolDescriptionsTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DevicePanelRowsTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\DiagnosticsProviderTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\SoundBoardLayoutTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\SoundBoardViewTests.cpp" />

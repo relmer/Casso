@@ -132,6 +132,7 @@ private:
     Byte ReadStatus    () const;
     bool IsBehindLive  () const { return m_inputGate != nullptr && m_inputGate->IsHeld(); }
     void WriteTextCopy (Byte value);
+    void AddToLastLine (Byte value);
 
     int                    m_slot         = 0;
     Word                   m_ioStart      = 0;
@@ -144,6 +145,8 @@ private:
     ICommEventSink       * m_commSink     = nullptr;
     InputJournal         * m_inputJournal = nullptr;
     const HostInputGate  * m_inputGate    = nullptr;
+    std::string            m_lastLine;                      // for the panel, not saved
+    bool                   m_isLineEnded  = false;
     std::string            m_textPath;
     std::ofstream          m_text;
 };

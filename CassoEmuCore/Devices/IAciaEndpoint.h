@@ -73,6 +73,13 @@ public:
         return false;
     }
 
+    // What is attached and the state of its connection, for the debugger's
+    // panel: "Modem, connected to 127.0.0.1:7066".
+    virtual std::string GetDescription () const
+    {
+        return "attached";
+    }
+
     // An attachment that brings input from outside the machine.
     virtual bool IsHostLink () const
     {

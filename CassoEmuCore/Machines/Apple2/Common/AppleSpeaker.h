@@ -40,7 +40,9 @@ public:
 
     const vector<uint32_t> & GetToggleTimestamps () const { return m_toggleTimestamps; }
 
-    void ClearTimestamps () { m_toggleTimestamps.clear (); }
+    // Drops the frame's toggles for the audio and stores them for the panel's
+    // tone.
+    void ClearTimestamps ();
 
     void SetCycleCounter (uint64_t * pCycles) { m_pTotalCycles = pCycles; }
 
@@ -78,9 +80,12 @@ public:
     void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
 
 private:
+    double  GetToneHz () const;
+
     float               m_speakerState      = -0.25f;
     float               m_frameInitialState = -0.25f;
     vector<uint32_t>    m_toggleTimestamps;
+    vector<uint32_t>    m_lastTimestamps;               // of the frame before
     uint64_t          * m_pTotalCycles      = nullptr;
     uint64_t            m_frameCycleStart   = 0;
     bool                m_isMuted           = false;

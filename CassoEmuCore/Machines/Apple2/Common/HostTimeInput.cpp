@@ -69,6 +69,25 @@ HostTime HostTimeInput::Read()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Peek
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HostTime HostTimeInput::Peek() const
+{
+    bool  isHeld = m_inputGate != nullptr && m_inputGate->IsHeld();
+
+
+
+    return (isHeld && !m_replayed.empty()) ? UnpackTime (m_replayed.front()) : m_timeSource();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ApplyInput
 //
 //  A journaled host time goes in the queue ahead of the instruction that

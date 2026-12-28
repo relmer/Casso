@@ -524,6 +524,7 @@
     <ClCompile Include="Debugger\RoutineProfile.cpp" />
     <ClCompile Include="Debugger\CycleStopwatch.cpp" />
     <ClCompile Include="Debugger\DeviceEventText.cpp" />
+    <ClCompile Include="Debugger\DeviceValueText.cpp" />
     <ClCompile Include="Debugger\IoEventLog.cpp" />
     <ClCompile Include="Debugger\Reverse\InputJournal.cpp" />
     <ClCompile Include="Debugger\TraceController.cpp" />
@@ -2665,6 +2666,7 @@
     <ClInclude Include="Debugger\RoutineProfile.h" />
     <ClInclude Include="Debugger\CycleStopwatch.h" />
     <ClInclude Include="Debugger\DeviceEventText.h" />
+    <ClInclude Include="Debugger\DeviceValueText.h" />
     <ClInclude Include="Debugger\IoEventLog.h" />
     <ClInclude Include="Debugger\Reverse\HistoryRecorder.h" />
     <ClInclude Include="Debugger\Reverse\InputJournal.h" />
