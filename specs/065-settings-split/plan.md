@@ -99,7 +99,7 @@ CassoEmuCore/Ui/Settings/
 └── SettingsTabSparkle.h/.cpp        # accesses MachineConfigSheet through an interface
 
 CassoEmuCore/Shell/
-├── Components/ShellSettings.h/.cpp  # two sheets, OpenMachineConfig, OnSettingsThemeChanged, placement, cloak
+├── Components/ShellSettings.h/.cpp  # two sheets, OpenMachineConfig, OnThemeChanged, placement, cloak
 ├── Components/ShellRenderer.cpp     # forced present while Machine configuration is open
 ├── Components/EmulatorUpdaterHost.cpp   # Settings sheet
 ├── EmulatorShellInputHost.cpp       # new controller profile opens Machine configuration
@@ -137,7 +137,7 @@ The decisions and their reasons are in [research.md](research.md). The types are
 - **Uncommitted edits and saves (R4).** Each window registers a copy of the preferences with `UserConfigStore` when it opens. `SaveAll` writes that window's before-OK fields from the copy. OK clears the registration and saves. Cancel copies the fields back and clears it. This also fixes today's case where a window move or a volume change saves a CRT edit that the user then cancels.
 - **Two sheets (R2).** `MachineConfigSheet` has the machine pages, `SettingsMachineStages`, `SettingsDisplayCrtBridge`, the compositor reveal, the audition, the sparkle, and the Controllers state. `SettingsSheet` has three pages and the theme scene. `SettingsWindowSetup` has the window parameters they share.
 - **Two apply controllers (R3).** `MachineConfigApplyController::CommitApply` is today's pipeline without the theme steps. `SettingsApplyController` commits the theme, the Theme page's check boxes, and the Screenshots edits, and has no access to a reset or a switch.
-- **ShellSettings.** It has both sheets and a close-pending flag for each. `OpenMachineConfig (MachineConfigTab)` and `OpenSettings ()` create or raise a sheet, apply the offset origin when the other is open, and never reload an open one. `OnSettingsThemeChanged` reskins both and has Machine configuration adopt the new CRT defaults (R6).
+- **ShellSettings.** It has both sheets and a close-pending flag for each. `OpenMachineConfig (MachineConfigTab)` and `OpenSettings ()` create or raise a sheet, apply the offset origin when the other is open, and never reload an open one. `OnThemeChanged` reskins both and has Machine configuration adopt the new CRT defaults (R6).
 - **Theme preview (R7).** Its drive sources read the running machine, so a pending edit in Machine configuration has no effect on it.
 - **CRT reveal (R8).** When a preview starts or the windows move, `ShellSettings` calls `SettingsWindowSetup::IsOverReveal` and cloaks or uncloaks Settings through `IWindowCloak`.
 - **Commands (R11).** One new id above every id in use on any open branch, a Machine menu row, an accelerator row, and a status bar row after the machine drop-down.

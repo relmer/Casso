@@ -92,6 +92,7 @@ void SettingsSheet::OnBuildPages()
 HRESULT SettingsSheet::OpenModeless (
     HINSTANCE         hInstance,
     HWND              ownerHwnd,
+    HWND              besideHwnd,
     UserConfigStore & ucs,
     GlobalUserPrefs & prefs,
     ThemeManager    & themes,
@@ -143,14 +144,10 @@ HRESULT SettingsSheet::OpenModeless (
     m_themeCatalog.Bind (&themes, m_themePage);
     m_applyHost = std::make_unique<SettingsApplyHost> (emuShell);
 
-    // The chrome-theme hook fires on Apply now, on OK, and on the Cancel
-    // that puts the baseline theme back. The sheet repaints in the new
-    // palette.
-    m_settingsApply.Bind (&ucs, &prefs, &fs, m_applyHost.get(),
-                          [this] ()
-                          {
-                              SetTheme (&m_emuShell->GetChrome().GetTheme());
-                          });
+    // A theme applied here, with Apply now, OK, or the Cancel that puts the
+    // baseline theme back, gets to this window and to Machine configuration
+    // through ShellSettings::OnThemeChanged.
+    m_settingsApply.Bind (&ucs, &prefs, &fs, m_applyHost.get());
 
     WireGeneralPage     (prefs);
     WireThemePage       (prefs);
@@ -168,8 +165,10 @@ HRESULT SettingsSheet::OpenModeless (
     // happens once the window is shown (WM_SIZE against the real client
     // size). ShowModelessDialog re-shows harmlessly below.
     m_fit.FitToContent();
+    SettingsWindowSetup::PlaceBeside (GetHwnd(), besideHwnd, GetCaptionHeightPx());
     Show();
 
+    m_runningMachine = m_emuShell->GetCurrentMachineName();
     m_settingsApply.SnapshotBaselines();
 
     // Modeless: show + return immediately. The emulator keeps running behind
@@ -485,8 +484,36 @@ void SettingsSheet::OnCancel()
 
 void SettingsSheet::OnDialogTick()
 {
+    SyncRunningMachine();
     m_fit.GrowToContent();
     DxuiPanel::Tick ((int64_t) GetTickCount64());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SyncRunningMachine
+//
+//  The Theme preview draws the running machine's picture and drives, and is
+//  painted only when something in the window changes. A switch made in
+//  Machine configuration or from the status bar is such a change.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsSheet::SyncRunningMachine()
+{
+    std::shared_lock<std::shared_mutex>  lifetime (m_emuShell->GetMachine().GetLifetimeLock(), std::try_to_lock);
+
+
+
+    if (lifetime.owns_lock() && m_runningMachine != m_emuShell->GetCurrentMachineName())
+    {
+        m_runningMachine = m_emuShell->GetCurrentMachineName();
+        Invalidate();
+    }
 }
 
 

@@ -8,6 +8,7 @@
 
 
 class EmulatorShell;
+class IWindowCloak;
 class JsonValue;
 class MachineConfigSheet;
 class SettingsSheet;
@@ -119,6 +120,10 @@ public:
     SettingsSheet       *  GetSheet              () const { return m_settingsSheet.get(); }
     MachineConfigSheet  *  GetMachineConfigSheet () const { return m_machineConfigSheet.get(); }
 
+    // After any change of the active theme: each open window repaints in it,
+    // and Machine configuration's CRT effects page gets its defaults.
+    void                   OnThemeChanged          ();
+
     // Offers a message to each open window for its dialog navigation keys;
     // true when one of them handled it.
     bool                   TryProcessDialogMessage (const MSG & msg);
@@ -156,4 +161,11 @@ private:
     std::unique_ptr<MachineConfigSheet>  m_machineConfigSheet;
     bool                                 m_settingsSheetClosePending      = false;
     bool                                 m_machineConfigSheetClosePending = false;
+
+    // Cloaks the Settings window while it is over the emulator's picture
+    // during a CRT preview in Machine configuration. Null while Settings is
+    // closed.
+    std::unique_ptr<IWindowCloak>        m_settingsCloak;
+
+    void  UpdateSettingsCloak (bool isPreviewActive, const RECT & revealRect);
 };

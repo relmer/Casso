@@ -18,17 +18,15 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 void SettingsApplyController::Bind (
-    UserConfigStore       * ucs,
-    GlobalUserPrefs       * prefs,
-    IFileSystem           * fs,
-    ISettingsApplyHost    * host,
-    std::function<void()>   onChromeThemeChanged)
+    UserConfigStore    * ucs,
+    GlobalUserPrefs    * prefs,
+    IFileSystem        * fs,
+    ISettingsApplyHost * host)
 {
-    m_ucs                  = ucs;
-    m_prefs                = prefs;
-    m_fs                   = fs;
-    m_host                 = host;
-    m_onChromeThemeChanged = std::move (onChromeThemeChanged);
+    m_ucs   = ucs;
+    m_prefs = prefs;
+    m_fs    = fs;
+    m_host  = host;
 
     m_edits.Bind (PrefsWindow::Settings, prefs, ucs);
 }
@@ -164,10 +162,6 @@ void SettingsApplyController::ApplyThemeLive (const std::string & name)
     hr = m_host->ApplyThemeLive (name);
 
     IGNORE_RETURN_VALUE (hr, S_OK);
-    if (m_onChromeThemeChanged)
-    {
-        m_onChromeThemeChanged();
-    }
 
     m_pendingTheme     = name;   // OK still persists the chosen theme
     m_themeAppliedLive = true;
@@ -215,11 +209,6 @@ void SettingsApplyController::CommitApply()
     {
         hrTheme = m_host->ApplyAndPersistTheme (m_pendingTheme);
         IGNORE_RETURN_VALUE (hrTheme, S_OK);
-
-        if (m_onChromeThemeChanged)
-        {
-            m_onChromeThemeChanged();
-        }
     }
 
     // The theme page's checkboxes are staged like the theme pick. Each setter
@@ -299,11 +288,6 @@ void SettingsApplyController::Cancel()
     {
         hrTheme = m_host->ApplyThemeLive (m_baselineTheme);
         IGNORE_RETURN_VALUE (hrTheme, S_OK);
-
-        if (m_onChromeThemeChanged)
-        {
-            m_onChromeThemeChanged();
-        }
     }
 
     m_themeAppliedLive = false;

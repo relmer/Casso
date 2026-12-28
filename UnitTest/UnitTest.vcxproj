@@ -1103,6 +1103,7 @@
     <ClCompile Include="UiTests\SettingsSheetPagesTests.cpp" />
     <ClCompile Include="UiTests\SettingsSheetSizeTests.cpp" />
     <ClCompile Include="UiTests\SettingsThemeCatalogTests.cpp" />
+    <ClCompile Include="UiTests\SettingsWindowSetupTests.cpp" />
     <ClCompile Include="UiTests\WindowPlacementKeyTests.cpp" />
     <ClCompile Include="UiTests\WindowPlacementProfileTests.cpp" />
     <ClCompile Include="Dxui\DxuiCheckboxTests.cpp" />

@@ -3,15 +3,19 @@
 #include "FakeMachineSettingsSource.h"
 #include "SettingsApplyFakes.h"
 
+#include "Config/CrtPresets.h"
+#include "Config/CrtResolver.h"
 #include "Config/GlobalUserPrefs.h"
 #include "Config/UserConfigStore.h"
 #include "HResultAssert.h"
 #include "Ui/ColorUtil.h"
 #include "Ui/Settings/MachineConfigApplyController.h"
 #include "Ui/Settings/PendingPrefsEdits.h"
+#include "Ui/Settings/SettingsApplyController.h"
 #include "Ui/Settings/SettingsMachineStages.h"
 #include "Ui/Settings/SettingsPanelState.h"
 #include "Ui/Settings/SettingsPreviewController.h"
+#include "Ui/ThemeLoader.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -26,7 +30,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  OK and Cancel for the machine tabs: what OK is going to do, the saves and
 //  the machine switch or power cycle that follows them, and the preference
 //  edits that take effect before OK (the CRT overrides, the Color monitor's
-//  text color and the printing fields). Run with a fake host, a fake machine
+//  text color and the printing fields). And OK and Cancel with the Settings
+//  window open too, in each order. Run with a fake host, a fake machine
 //  source, and an in-memory file system.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -64,7 +69,8 @@ public:
 
 
     // The window open on the running //e, over loaded preferences.
-    // settingsWindow is the Settings window, for a test that has it open too.
+    // settingsWindow is the Settings window's unsaved edits alone, and
+    // settings is its OK and Cancel, for a test that calls OpenSettings.
     struct Fixture
     {
         WriteFailFileSystem                  fs;
@@ -78,6 +84,7 @@ public:
         SettingsPreviewController            preview;
         PendingPrefsEdits                    settingsWindow;
         MachineConfigApplyController         apply;
+        SettingsApplyController              settings;
 
         Fixture()
         {
@@ -101,6 +108,22 @@ public:
 
             apply.Bind (state.get(), &store, &prefs, &fs, &host, &host, &stages);
             apply.SnapshotBaselines();
+
+            settings.Bind (&store, &prefs, &fs, &host);
+        }
+
+        void OpenSettings()
+        {
+            settings.SnapshotBaselines();
+        }
+
+        // A save made by something other than either window, such as a
+        // change of the volume or Casso closing.
+        void SaveFromElsewhere()
+        {
+            HRESULT  hr = store.SaveAll (prefs, fs);
+
+            AssertSucceeded (hr);
         }
 
         void EditPreferences()
@@ -554,5 +577,196 @@ public:
         f.apply.DiscardUnsavedEdits();
 
         Assert::IsFalse (f.prefs.HasMachineConfigEdits (f.before));
+    }
+
+
+    //  The tests from here have both windows open. Each is a row of the
+    //  table in specs/065-settings-split/quickstart.md, section 2.
+
+    TEST_METHOD (BothOpen_OkInSettingsThenCancelHere_SavesTheThemeOnly)
+    {
+        Fixture  f;
+
+
+
+        f.OpenSettings();
+        f.prefs.crtOverrides["color/color"].brightness = 0.25f;
+        f.settings.StagePendingTheme ("DarkModern");
+
+        f.settings.CommitApply();
+        f.settings.EndUnsavedEdits();
+
+        Assert::AreEqual (std::string ("DarkModern"), f.ReadFile().activeTheme);
+        Assert::IsTrue   (f.ReadFile().crtOverrides == f.before.crtOverrides, L"Settings' OK does not write the brightness");
+
+        f.apply.Cancel (f.preview);
+        f.SaveFromElsewhere();
+
+        Assert::AreEqual (std::string ("DarkModern"), f.ReadFile().activeTheme);
+        Assert::AreEqual (std::string ("DarkModern"), f.prefs.activeTheme, L"Cancel here does not undo the theme");
+        Assert::IsTrue   (f.ReadFile().crtOverrides == f.before.crtOverrides);
+        Assert::IsTrue   (f.prefs.crtOverrides == f.before.crtOverrides);
+    }
+
+
+    TEST_METHOD (BothOpen_CancelInSettingsThenOkHere_SavesTheBrightnessOnly)
+    {
+        Fixture  f;
+
+
+
+        f.OpenSettings();
+        f.prefs.crtOverrides["color/color"].brightness = 0.25f;
+        f.settings.ApplyThemeLive ("DarkModern");
+
+        f.settings.Cancel();
+
+        Assert::AreEqual (std::string ("themeLive:") + f.before.activeTheme, f.host.calls.back(), L"the theme from before Apply now is back");
+        Assert::IsTrue   (f.prefs.crtOverrides["color/color"].brightness == 0.25f, L"Cancel in Settings does not undo the brightness");
+
+        f.apply.CommitApply();
+        f.apply.EndUnsavedEdits();
+        f.SaveFromElsewhere();
+
+        Assert::AreEqual (f.before.activeTheme, f.ReadFile().activeTheme);
+        Assert::IsTrue   (f.ReadFile().crtOverrides["color/color"].brightness == 0.25f);
+        Assert::AreEqual (size_t (0), f.host.CountCalls ("theme:"), L"no theme was saved");
+    }
+
+
+    TEST_METHOD (BothOpen_OkInSettingsThenClosingCasso_SavesTheFolderOnly)
+    {
+        Fixture  f;
+
+
+
+        f.OpenSettings();
+        f.prefs.printOutputDpi   = f.before.printOutputDpi * 2;
+        f.prefs.screenshotFolder = "C:\\Shots";
+
+        f.settings.CommitApply();
+        f.settings.EndUnsavedEdits();
+
+        // Machine configuration is destroyed without OK or Cancel, and the
+        // closing save follows.
+        f.apply.DiscardUnsavedEdits();
+        f.SaveFromElsewhere();
+
+        Assert::AreEqual (std::string ("C:\\Shots"),   f.ReadFile().screenshotFolder);
+        Assert::AreEqual (f.before.printOutputDpi, f.ReadFile().printOutputDpi);
+    }
+
+
+    TEST_METHOD (BothOpen_OkHereThenCancelInSettings_SavesTheCardOnly)
+    {
+        Fixture  f;
+
+
+
+        f.OpenSettings();
+        f.ChangeACard();
+        f.prefs.screenshotFolder = "C:\\Shots";
+
+        f.apply.CommitApply();
+        f.apply.EndUnsavedEdits();
+
+        Assert::IsTrue   (f.IsCardChangeSaved());
+        Assert::AreEqual (f.before.screenshotFolder, f.ReadFile().screenshotFolder, L"OK here does not write the folder");
+
+        f.settings.Cancel();
+        f.SaveFromElsewhere();
+
+        Assert::IsTrue   (f.IsCardChangeSaved());
+        Assert::AreEqual (f.before.screenshotFolder, f.ReadFile().screenshotFolder);
+        Assert::AreEqual (f.before.screenshotFolder, f.prefs.screenshotFolder);
+    }
+
+
+    //  The General page saves each of its settings as it is changed, so
+    //  neither Cancel undoes one.
+    TEST_METHOD (BothOpen_CancelInBoth_KeepsWhatTheGeneralPageSaved)
+    {
+        Fixture  f;
+
+
+
+        f.OpenSettings();
+        f.prefs.colorMonitorTextMode = ColorMonitorTextMode::Amber;
+        f.prefs.autoSaveMachineState = !f.before.autoSaveMachineState;
+        f.SaveFromElsewhere();
+
+        Assert::IsTrue (f.ReadFile().colorMonitorTextMode == f.before.colorMonitorTextMode, L"the General page's save does not write the text color");
+
+        f.settings.Cancel();
+        f.apply.Cancel (f.preview);
+        f.SaveFromElsewhere();
+
+        Assert::AreEqual (!f.before.autoSaveMachineState, f.ReadFile().autoSaveMachineState);
+        Assert::AreEqual (!f.before.autoSaveMachineState, f.prefs.autoSaveMachineState);
+        Assert::IsTrue   (f.ReadFile().colorMonitorTextMode == f.before.colorMonitorTextMode);
+        Assert::IsTrue   (f.prefs.colorMonitorTextMode == f.before.colorMonitorTextMode);
+    }
+
+
+    TEST_METHOD (BothOpen_AMachineSwitchAtOk_DoesNotChangeWhatSettingsCancelRestores)
+    {
+        Fixture  f;
+
+
+
+        f.OpenSettings();
+        f.prefs.screenshotFolder = "C:\\Shots";
+        f.settings.StagePendingTheme ("DarkModern");
+        f.EditPreferences();
+        AssertSucceeded (f.stages.Pick ("Apple2c"));
+
+        f.apply.CommitApply();
+        f.apply.EndUnsavedEdits();
+
+        Assert::AreEqual (size_t (1), f.host.CountCalls ("select:Apple2c"));
+        Assert::IsFalse  (f.ReadFile().HasMachineConfigEdits (f.prefs), L"OK wrote the preferences file");
+        Assert::AreEqual (f.before.screenshotFolder, f.ReadFile().screenshotFolder, L"the switch's saves do not write the folder");
+        Assert::AreEqual (size_t (0), f.host.CountCalls ("theme:"), L"the staged theme waits for Settings' OK");
+
+        f.settings.Cancel();
+
+        Assert::AreEqual (f.before.screenshotFolder, f.prefs.screenshotFolder);
+        Assert::AreEqual (f.before.activeTheme,      f.prefs.activeTheme);
+    }
+
+
+    //  A theme has CRT defaults, which are not in crtOverrides. The CRT
+    //  effects page resolves each value from the active theme and the user's
+    //  overrides, so the test calls the resolver in place of the page.
+    TEST_METHOD (BothOpen_AThemeChangeDuringACrtEdit_ChangesOnlyTheValuesNotEdited)
+    {
+        Fixture           f;
+        std::string       key      = CrtResolver::MakeKey ("color", 0);
+        CrtValues         preset   = CrtPresets::GetPreset (0);
+        ThemeCrtDefaults  newTheme;
+        CrtResolved       resolved;
+
+
+
+        newTheme.hasBrightness = true;
+        newTheme.brightness    = preset.brightness + 0.20f;
+        newTheme.hasContrast   = true;
+        newTheme.contrast      = preset.contrast + 0.10f;
+
+        f.OpenSettings();
+        f.prefs.crtOverrides[key].brightness = 0.25f;
+
+        f.settings.ApplyThemeLive ("DarkModern");
+        resolved = CrtResolver::Resolve (preset, &newTheme, f.prefs.crtOverrides[key]);
+
+        Assert::AreEqual (0.25f,             resolved.values.brightness, L"the edited value is the same");
+        Assert::AreEqual (newTheme.contrast, resolved.values.contrast,   L"the others have the new theme's defaults");
+
+        f.apply.Cancel (f.preview);
+        resolved = CrtResolver::Resolve (preset, &newTheme, f.prefs.crtOverrides[key]);
+
+        Assert::AreEqual (newTheme.brightness, resolved.values.brightness, L"Cancel drops the edit, not the theme");
+        Assert::AreEqual (newTheme.contrast,   resolved.values.contrast);
+        Assert::AreEqual (size_t (1), f.host.CountCalls ("themeLive:"), L"Cancel here does not put the old theme back");
     }
 };

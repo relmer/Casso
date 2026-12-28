@@ -1137,6 +1137,7 @@
     <ClCompile Include="CassoExplorer\Model\FocusRing.cpp" />
     <ClCompile Include="Seams\IntentReplyTracker.cpp" />
     <ClCompile Include="Seams\Win32ProcessLauncher.cpp" />
+    <ClCompile Include="Seams\Win32WindowCloak.cpp" />
     <ClCompile Include="Seams\Win32ShellIcons.cpp" />
     <ClCompile Include="Seams\Win32UserClasses.cpp" />
     <ClCompile Include="Config\FileAssociations.cpp" />
@@ -3189,6 +3190,7 @@
     <ClInclude Include="Seams\IDiskPictures.h" />
     <ClInclude Include="Seams\IShellIcons.h" />
     <ClInclude Include="Seams\Win32ProcessLauncher.h" />
+    <ClInclude Include="Seams\Win32WindowCloak.h" />
     <ClInclude Include="Seams\Win32ShellIcons.h" />
     <ClInclude Include="Seams\IUserClasses.h" />
     <ClInclude Include="Seams\Win32UserClasses.h" />
@@ -3844,6 +3846,7 @@
     <ClInclude Include="Ui\Settings\SettingsSheet.h" />
     <ClInclude Include="Ui\Settings\MachineConfigSheet.h" />
     <ClInclude Include="Ui\Settings\SettingsWindowSetup.h" />
+    <ClInclude Include="Ui\Settings\IWindowCloak.h" />
     <ClInclude Include="Ui\Settings\SettingsSheetFit.h" />
     <ClInclude Include="Ui\Settings\IDriveAuditionHost.h" />
     <ClInclude Include="Ui\Settings\ITabSparkleHost.h" />

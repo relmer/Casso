@@ -79,7 +79,7 @@ These are saved the moment the user changes them, and Cancel does not undo them:
 
 `SettingsApplyController` calls a hook after "Apply now", after OK with a staged theme, and after a Cancel that restores the theme. Today the hook calls `SetTheme` on the sheet and `SettingsDisplayCrtBridge::AdoptThemeDefaults`.
 
-**Decision**: The hook calls `ShellSettings::OnSettingsThemeChanged`, which calls `SetTheme` on each open sheet and `MachineConfigSheet::AdoptThemeDefaults` (FR-019). A theme change from outside either window goes through the same function. Today an open sheet is not updated for one.
+**Decision**: The theme manager's change listener in `EmulatorShell::SubscribeAndActivateTheme` calls `ShellSettings::OnThemeChanged`, which calls `SetTheme` on each open sheet and `MachineConfigSheet::AdoptThemeDefaults` (FR-019). The listener runs for every change of the active theme, so a change from outside either window, such as the status bar's theme picker, goes through the same function. Before the split an open sheet was not updated for one. `SettingsApplyController`'s hook is removed, because the listener runs for each of its three calls.
 
 `AdoptThemeDefaults` replaces only values the user has not overridden, which is what FR-019 requires. The CRT baseline registered in R4 is not affected, because a theme's defaults are not stored in `crtOverrides`.
 
@@ -110,7 +110,7 @@ The reveal is a transparent region in the composited sheet. Windows shows whatev
 
 **Decision**: Add `machineConfigWidthDip` and `machineConfigHeightDip`. The existing pair stays with Settings, which matches the "saved window size from before the split" edge case. `SettingsSheetSize` takes a `PrefsWindow` argument.
 
-Both sheets open with `DxuiWindowPlacement::CenteredOnOwner`, which would put the second exactly over the first. **Decision**: `SettingsWindowSetup::GetOffsetOrigin` (a static function on rectangles) returns the origin moved down and right by the caption height while it is within a caption height of the other sheet's origin, clamped to the monitor's work area. `ShellSettings` applies it after `Create`.
+Both sheets open with `DxuiWindowPlacement::CenteredOnOwner`, which would put the second exactly over the first. **Decision**: `SettingsWindowSetup::GetOffsetOrigin` (a static function on rectangles) returns the other sheet's origin moved down and right by the caption height, clamped to the monitor's work area. Where the clamp makes an offset less than the caption height, the window goes up or left by the caption height. Each sheet calls `SettingsWindowSetup::PlaceBeside` with the other sheet's window after its last fit to content and before it is shown.
 
 Design sizes: Machine configuration stays 780 by 880 DIP. Settings stays 780 DIP wide, and its height comes from its content as today.
 

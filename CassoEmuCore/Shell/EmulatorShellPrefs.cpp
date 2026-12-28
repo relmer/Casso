@@ -146,6 +146,10 @@ void EmulatorShell::SubscribeAndActivateTheme()
         // (the picker itself, Settings, a fallback activation), so this is
         // the one place that sees all of them.
         m_chrome->GetToolbarEntries().RefreshToolbarThemeList();
+
+        // An open Settings or Machine configuration window is updated here
+        // for the same reason.
+        m_settings->OnThemeChanged();
     });
 
     // Tell the theme manager which machine is active BEFORE the

@@ -5,6 +5,7 @@
 #include "Config/UserConfigStore.h"
 #include "Core/JsonParser.h"
 #include "Core/PathResolver.h"
+#include "Shell/Components/ShellChrome.h"
 #include "Shell/Components/ShellUpdater.h"
 #include "Shell/EmulatorShell.h"
 #include "Ui/Settings/SettingsPanelState.h"
@@ -12,6 +13,8 @@
 #include "Ui/Chrome/CassoTheme.h"
 #include "Ui/Settings/MachineConfigSheet.h"
 #include "Ui/Settings/SettingsSheet.h"
+#include "Ui/Settings/SettingsWindowSetup.h"
+#include "Seams/Win32WindowCloak.h"
 #include "Ui/ThemeManager.h"
 #include "resource.h"
 #include "Core/AppTimerIds.h"
@@ -98,6 +101,7 @@ bool ShellSettings::TryDestroyClosedSheet()
 
     if (m_settingsSheetClosePending)
     {
+        m_settingsCloak.reset();
         m_settingsSheet.reset();
         m_settingsSheetClosePending = false;
     }
@@ -717,9 +721,12 @@ void ShellSettings::OpenSettings()
     });
 
     hr = m_settingsSheet->OpenModeless (hInst, m_shell.m_hwnd,
+                                        (m_machineConfigSheet != nullptr) ? m_machineConfigSheet->GetHwnd() : nullptr,
                                         *m_userConfigStore, m_globalPrefs, *m_themeManager,
                                         m_shell, m_uiFs);
     IGNORE_RETURN_VALUE (hr, S_OK);
+
+    m_settingsCloak = std::make_unique<Win32WindowCloak> (m_settingsSheet->GetHwnd());
 }
 
 
@@ -757,16 +764,88 @@ void ShellSettings::OpenMachineConfig (MachineConfigTab tab)
                 SaveGlobalPrefs();
             }
 
+            // A preview that was active as the window closed is not
+            // reported as ended.
+            UpdateSettingsCloak (false, RECT {});
+
             m_machineConfigSheetClosePending = true;
+        });
+        m_machineConfigSheet->SetOnRevealChanged ([this] (bool isActive, const RECT & revealRect)
+        {
+            UpdateSettingsCloak (isActive, revealRect);
         });
 
         hr = m_machineConfigSheet->OpenModeless (hInst, m_shell.m_hwnd,
+                                                 (m_settingsSheet != nullptr) ? m_settingsSheet->GetHwnd() : nullptr,
                                                  *m_userConfigStore, m_globalPrefs, *m_themeManager,
                                                  m_shell, m_uiFs);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 
     m_machineConfigSheet->SelectTab (tab);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellSettings::UpdateSettingsCloak
+//
+//  Both sheets are owned by the emulator window, so Settings is above it
+//  and can be between Machine configuration and the picture a CRT preview
+//  makes visible through that window.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellSettings::UpdateSettingsCloak (bool isPreviewActive, const RECT & revealRect)
+{
+    RECT  settingsRect = {};
+    BOOL  isOk         = FALSE;
+
+
+
+    if (m_settingsSheet == nullptr || m_settingsCloak == nullptr)
+    {
+        return;
+    }
+
+    isOk = GetWindowRect (m_settingsSheet->GetHwnd(), &settingsRect);
+
+    SettingsWindowSetup::UpdateCloak (*m_settingsCloak, isPreviewActive && isOk, settingsRect, revealRect);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellSettings::OnThemeChanged
+//
+//  Called from the theme manager's change listener, which runs for every
+//  change of the active theme: Apply now, OK, and Cancel in Settings, and the
+//  status bar's theme picker.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellSettings::OnThemeChanged()
+{
+    const IDxuiTheme *  theme = &m_shell.GetChrome().GetTheme();
+
+
+
+    if (m_settingsSheet != nullptr)
+    {
+        m_settingsSheet->SetTheme (theme);
+    }
+
+    if (m_machineConfigSheet != nullptr)
+    {
+        m_machineConfigSheet->SetTheme (theme);
+        m_machineConfigSheet->AdoptThemeDefaults();
+    }
 }
 
 

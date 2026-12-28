@@ -32,13 +32,10 @@ class ISettingsApplyHost;
 class SettingsApplyController
 {
 public:
-    //  onChromeThemeChanged is called after a live or saved theme apply, so
-    //  the host window can re-skin its chrome.
-    void  Bind (UserConfigStore       * ucs,
-                GlobalUserPrefs       * prefs,
-                IFileSystem           * fs,
-                ISettingsApplyHost    * host,
-                std::function<void()>   onChromeThemeChanged);
+    void  Bind (UserConfigStore    * ucs,
+                GlobalUserPrefs    * prefs,
+                IFileSystem        * fs,
+                ISettingsApplyHost * host);
 
     void  SnapshotBaselines   ();
     void  StagePendingTheme   (const std::string & name);
@@ -76,7 +73,6 @@ private:
     GlobalUserPrefs        * m_prefs = nullptr;
     IFileSystem            * m_fs    = nullptr;
     ISettingsApplyHost     * m_host  = nullptr;
-    std::function<void()>    m_onChromeThemeChanged;
 
     // Staged user picks. Live writes occur on commit; cancel just
     // clears these without touching the running theme.

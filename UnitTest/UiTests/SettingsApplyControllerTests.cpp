@@ -41,7 +41,6 @@ public:
         FakeSettingsApplyHost    host;
         PendingPrefsEdits        machineWindow;
         SettingsApplyController  apply;
-        int                      themeChanges = 0;
 
         Fixture()
         {
@@ -58,7 +57,7 @@ public:
 
             machineWindow.Bind (PrefsWindow::MachineConfig, &prefs, &store);
 
-            apply.Bind (&store, &prefs, &fs, &host, [this] () { ++themeChanges; });
+            apply.Bind (&store, &prefs, &fs, &host);
             apply.SnapshotBaselines();
         }
 
@@ -135,7 +134,6 @@ public:
         Assert::AreEqual (size_t (1), f.host.CountCalls ("crtMonitor:"));
         Assert::AreEqual (size_t (1), f.host.CountCalls ("autoHideDrives:"));
         Assert::AreEqual (size_t (1), f.host.CountCalls ("switchBar:"));
-        Assert::AreEqual (1, f.themeChanges, L"the theme hook ran once");
 
         Assert::AreEqual (std::string ("DarkModern"), onDisk.activeTheme);
         Assert::AreEqual (!f.before.crtMonitor,     onDisk.crtMonitor);
@@ -171,12 +169,10 @@ public:
         f.apply.ApplyThemeLive ("DarkModern");
 
         Assert::AreEqual (size_t (1), f.host.CountCalls ("themeLive:DarkModern"));
-        Assert::AreEqual (1, f.themeChanges);
 
         f.apply.Cancel();
 
         Assert::AreEqual (std::string ("themeLive:") + f.before.activeTheme, f.host.calls.back());
-        Assert::AreEqual (2, f.themeChanges);
         Assert::AreEqual (size_t (0), f.host.CountCalls ("theme:"), L"nothing was saved");
         Assert::AreEqual (f.before.activeTheme, f.ReadFile().activeTheme);
 
@@ -231,7 +227,6 @@ public:
         f.apply.CommitApply();
 
         Assert::AreEqual (size_t (0), f.host.calls.size());
-        Assert::AreEqual (0, f.themeChanges);
     }
 
 

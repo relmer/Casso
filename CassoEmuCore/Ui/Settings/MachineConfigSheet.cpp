@@ -148,6 +148,7 @@ void MachineConfigSheet::OnBuildPages()
 HRESULT MachineConfigSheet::OpenModeless (
     HINSTANCE         hInstance,
     HWND              ownerHwnd,
+    HWND              besideHwnd,
     UserConfigStore & ucs,
     GlobalUserPrefs & prefs,
     ThemeManager    & themes,
@@ -543,6 +544,7 @@ HRESULT MachineConfigSheet::OpenModeless (
     // filled, the sheet would open narrow and widen once shown.
     m_slotsPage->Rebuild();
     m_fit.FitToContent();
+    SettingsWindowSetup::PlaceBeside (GetHwnd(), besideHwnd, GetCaptionHeightPx());
 
     Show();
     RebuildMachinePages();
@@ -905,6 +907,7 @@ void MachineConfigSheet::UpdatePreviewCompose()
 {
     RECT  emuOverlapClient = {};
     RECT  focusClient      = {};
+    RECT  inter            = {};
     HWND  hwnd             = nullptr;
 
 
@@ -923,7 +926,6 @@ void MachineConfigSheet::UpdatePreviewCompose()
         // focuses attention on the control), no see-through zone.
         RECT  winRect   = {};
         RECT  emuScreen = (m_emuShell != nullptr) ? m_emuShell->GetWindow().GetEmulatorContentScreenRect() : RECT{};
-        RECT  inter     = {};
         if (GetWindowRect (hwnd, &winRect) && IntersectRect (&inter, &winRect, &emuScreen))
         {
             POINT  origin = { 0, 0 };
@@ -943,6 +945,30 @@ void MachineConfigSheet::UpdatePreviewCompose()
     {
         Invalidate();
     }
+
+    // The Settings window is cloaked while it is between this window and the
+    // emulator's picture. This runs each tick during a preview, so either
+    // window can be moved during one.
+    if (m_onRevealChanged && (m_previewActive || m_isRevealReported))
+    {
+        m_onRevealChanged (m_previewActive, inter);
+        m_isRevealReported = m_previewActive;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AdoptThemeDefaults
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineConfigSheet::AdoptThemeDefaults()
+{
+    m_crt.AdoptThemeDefaults();
 }
 
 

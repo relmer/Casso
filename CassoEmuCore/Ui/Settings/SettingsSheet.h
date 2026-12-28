@@ -53,9 +53,12 @@ public:
     //  NOT when it closes -- the caller owns the SettingsSheet (heap) and
     //  destroys it from the close callback (SetOnDialogEnd). The host message
     //  loop must call ProcessDialogMessage each iteration to drive it.
+    //  besideHwnd is the Machine configuration window when it is open, which
+    //  this window opens beside.
     //
     HRESULT OpenModeless (HINSTANCE         hInstance,
                           HWND              ownerHwnd,
+                          HWND              besideHwnd,
                           UserConfigStore & ucs,
                           GlobalUserPrefs & prefs,
                           ThemeManager    & themes,
@@ -108,6 +111,10 @@ private:
     void     WireThemePreview    ();
     void     WireScreenshotsPage (GlobalUserPrefs & prefs);
 
+    //  Repaints the Theme preview for a machine switched to while the window
+    //  is open.
+    void     SyncRunningMachine  ();
+
     GlobalUserPrefs  * m_prefs    = nullptr;
     EmulatorShell    * m_emuShell = nullptr;
 
@@ -128,6 +135,9 @@ private:
 
     // Owned by the DxuiPropertySheet child list (CreatePage); raw pointers
     // for wiring only.
+    // The machine the Theme preview was last painted for.
+    std::wstring       m_runningMachine;
+
     GeneralPage      * m_generalPage = nullptr;
     ThemePage        * m_themePage   = nullptr;
     ScreenshotsPage  * m_shotsPage   = nullptr;

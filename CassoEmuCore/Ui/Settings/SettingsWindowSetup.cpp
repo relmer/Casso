@@ -3,6 +3,7 @@
 #include "SettingsWindowSetup.h"
 
 #include "Config/GlobalUserPrefs.h"
+#include "IWindowCloak.h"
 #include "SettingsSheetSize.h"
 #include "resource.h"
 
@@ -66,4 +67,141 @@ DxuiWindow::CreateParams SettingsWindowSetup::MakeCreateParams (
                                                           LR_DEFAULTCOLOR | LR_SHARED);
 
     return params;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetOffsetOrigin
+//
+//  The vertical offset is what makes both title bars visible. With less than
+//  a caption's height between the other window and the work area's bottom
+//  edge, this one opens above it. The same rule applies to the horizontal
+//  offset and the right edge.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+POINT SettingsWindowSetup::GetOffsetOrigin (const RECT & otherWindowRect, const RECT & workArea, int captionHeightPx, const SIZE & sizePx)
+{
+    POINT  origin = {};
+
+
+
+    origin.x = ClampOrigin (otherWindowRect.left + captionHeightPx, workArea.left, workArea.right,  sizePx.cx);
+    origin.y = ClampOrigin (otherWindowRect.top  + captionHeightPx, workArea.top,  workArea.bottom, sizePx.cy);
+
+    if (origin.x - otherWindowRect.left < captionHeightPx)
+    {
+        origin.x = ClampOrigin (otherWindowRect.left - captionHeightPx, workArea.left, workArea.right, sizePx.cx);
+    }
+
+    if (origin.y - otherWindowRect.top < captionHeightPx)
+    {
+        origin.y = ClampOrigin (otherWindowRect.top - captionHeightPx, workArea.top, workArea.bottom, sizePx.cy);
+    }
+
+    return origin;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ClampOrigin
+//
+//  One coordinate of an origin, moved so that a window of `size` is between
+//  the two edges. A window larger than the work area starts at the low edge.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+LONG SettingsWindowSetup::ClampOrigin (LONG origin, LONG lowEdge, LONG highEdge, LONG size)
+{
+    return std::max (lowEdge, std::min (origin, highEdge - size));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PlaceBeside
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsWindowSetup::PlaceBeside (HWND hwnd, HWND otherHwnd, int captionHeightPx)
+{
+    HRESULT      hr        = S_OK;
+    RECT         rect      = {};
+    RECT         otherRect = {};
+    MONITORINFO  monitor   = { sizeof (monitor) };
+    POINT        origin    = {};
+    BOOL         isOk      = FALSE;
+
+
+
+    BAIL_OUT_IF (hwnd == nullptr || otherHwnd == nullptr, S_OK);
+
+    isOk = GetWindowRect (hwnd, &rect);
+    CWRA (isOk);
+
+    isOk = GetWindowRect (otherHwnd, &otherRect);
+    CWRA (isOk);
+
+    isOk = GetMonitorInfoW (MonitorFromWindow (otherHwnd, MONITOR_DEFAULTTONEAREST), &monitor);
+    CWRA (isOk);
+
+    origin = GetOffsetOrigin (otherRect, monitor.rcWork, captionHeightPx, SIZE { rect.right - rect.left, rect.bottom - rect.top });
+
+    isOk = SetWindowPos (hwnd, nullptr, origin.x, origin.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    CWRA (isOk);
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsOverReveal
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SettingsWindowSetup::IsOverReveal (const RECT & settingsRect, const RECT & revealRect)
+{
+    RECT  overlap = {};
+
+
+
+    return IntersectRect (&overlap, &settingsRect, &revealRect) != FALSE;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UpdateCloak
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsWindowSetup::UpdateCloak (IWindowCloak & cloak, bool isPreviewActive, const RECT & settingsRect, const RECT & revealRect)
+{
+    bool  isOver = isPreviewActive && IsOverReveal (settingsRect, revealRect);
+
+
+
+    if (cloak.IsCloaked() != isOver)
+    {
+        cloak.SetCloaked (isOver);
+    }
 }

@@ -91,14 +91,30 @@ public:
     //  NOT when it closes -- the caller owns the MachineConfigSheet (heap) and
     //  destroys it from the close callback (SetOnDialogEnd). The host message
     //  loop must call ProcessDialogMessage each iteration to drive it.
+    //  besideHwnd is the Settings window when it is open, which this window
+    //  opens beside.
     //
     HRESULT OpenModeless (HINSTANCE         hInstance,
                           HWND              ownerHwnd,
+                          HWND              besideHwnd,
                           UserConfigStore & ucs,
                           GlobalUserPrefs & prefs,
                           ThemeManager    & themes,
                           EmulatorShell   & emuShell,
                           IFileSystem     & fs);
+
+    //
+    //  After a theme change, the CRT effects page gets the new theme's
+    //  defaults for every value the user has not changed.
+    //
+    void    AdoptThemeDefaults ();
+
+    //
+    //  Called while a CRT preview is active, and once when it ends, with the
+    //  part of this window the emulator's picture is visible through, in
+    //  screen pixels.
+    //
+    void    SetOnRevealChanged (std::function<void (bool isActive, const RECT & revealRect)> fn) { m_onRevealChanged = std::move (fn); }
 
     //
     //  Brings a tab to the front, for a command that is for that tab.
@@ -244,6 +260,11 @@ private:
     // so UpdatePreviewCompose can keep it sharp (feathered) over the blur.
     bool                      m_previewActive  = false;
     int                       m_previewFocusId = -1;
+
+    // Whether the last call of m_onRevealChanged was for an active preview,
+    // so its end is reported once.
+    std::function<void (bool, const RECT &)>  m_onRevealChanged;
+    bool                                      m_isRevealReported = false;
 
     // Amber "Press OK to power cycle" caption in the bottom bar; owned by the child
     // list (CreateChild), raw pointer for layout / text updates. Null pre-Create.
