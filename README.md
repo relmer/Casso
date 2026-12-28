@@ -429,8 +429,8 @@ lights, slots and buttons. Drop a disk image on one to insert it.
 
 **A Slots tab in Settings.** Every slot is listed with its card. Pick a card for
 a slot, choose how many drives it has and which firmware it runs, and swap cards
-between slots. The //c and //c Plus get a Disk port tab for the drives on their
-disk port.
+between slots. The //c and //c Plus get a Ports tab for their two serial ports
+and the drives on their disk port.
 
 <table align="center" width="100%">
 <tr>
@@ -757,7 +757,8 @@ Storage menu, or by right-clicking it, if you don't use tapes.
 A consolidated **Settings** sheet holds machine selection and its slots,
 emulation speed, disk write mode, floppy sound and mechanism, write protect, the
 theme picker, the CRT controls and printer options, in one non-modal window with
-full keyboard navigation. Preferences persist to
+full keyboard navigation. Selecting a new machine on the Machine tab immediately
+shows that machine's settings on the other tabs. Preferences persist to
 `%LOCALAPPDATA%\Casso\UserPrefs.json` — global UI state under `global`,
 per-machine deltas under `machines`.
 
@@ -822,7 +823,9 @@ soundtracks back.
 ### Printer
 
 A full **Apple ImageWriter II** on a parallel card in slot 1, default on the ][,
-][+, //e and //e Enhanced. `PR#1` lists a BASIC program or `CATALOG`s a disk in
+][+, //e and //e Enhanced, and on port 1 of the //c and //c Plus. Attach it to a
+parallel card or a Super Serial Card on the Slots tab, or to either //c port on
+the Ports tab. `PR#1` lists a BASIC program or `CATALOG`s a disk in
 an original 95-glyph dot-matrix font, and The Print Shop prints banners, signs
 and greeting cards in four-color glory, its command set locked from real byte
 captures.

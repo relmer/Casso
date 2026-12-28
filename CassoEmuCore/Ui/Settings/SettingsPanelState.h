@@ -10,6 +10,7 @@
 #include "Core/MachineConfig.h"
 #include "Machines/Apple2/Common/SscSwitches.h"
 #include "Ui/Settings/SettingsConnectors.h"
+#include "Ui/Settings/SerialAttachmentChoice.h"
 
 class IFileSystem;
 class UserConfigStore;
@@ -190,12 +191,6 @@ struct HardwareEntry
     // changed for the printer.
     std::string  switchesSw1BeforePrinter;
 
-    // A Super Serial Card's connector and its file as they were before the
-    // ImageWriter II took the connector, put back when the printer moves
-    // away; empty while the printer does not have the card.
-    std::string  portBeforePrinter;
-    std::string  portPathBeforePrinter;
-
     // The network card's settings; defaults for every other device.
     NetworkCardSettings  network;
 
@@ -217,6 +212,7 @@ struct SettingsMachinePort
 {
     std::string  name;      // "disk", "serial1", "joystick"
     std::string  device;    // what is attached; empty for an unoccupied port
+    std::string  path;      // a serial port's host file
 
     // The port object's other keys, such as a disk port's `chain`, written
     // back as they were read.
@@ -293,7 +289,7 @@ public:
     virtual void  ApplyMouseConnected         (bool connected)        = 0;
     virtual void  ApplySerialPortDevice       (int port, const std::string & device, const std::string & path) = 0;
     virtual void  ApplyParallelPrinter        (int slot, bool attached)       = 0;
-    virtual void  ApplySerialCardSwitches     (const std::string & sw1, const std::string & sw2) = 0;
+    virtual void  ApplySerialCardSwitches     (int slot, const std::string & sw1, const std::string & sw2) = 0;
     virtual void  ApplyNetworkCard            (const NetworkCardSettings & settings) = 0;
     virtual void  QueueMachineReset           ()                              = 0;
 };
@@ -338,7 +334,29 @@ class SettingsPanelState
 {
 public:
 
+    struct Snapshot
+    {
+        SettingsUiPrefs                   prefs;
+        std::vector<HardwareEntry>        hardware;
+        std::vector<SettingsMachinePort>  machinePorts;
+    };
+
+    // One machine's settings as loaded and as edited, so the sheet can set a
+    // machine aside and bring it back with its edits.
+    struct Stage
+    {
+        std::string          machineName;
+        SettingsMachineInfo  machineInfo;
+        JsonValue            defaultJson;
+        JsonValue            mergedJson;
+        Snapshot             original;
+        Snapshot             current;
+    };
+
     SettingsPanelState ();
+
+    Stage   ExportStage     () const;
+    void    ImportStage     (const Stage & stage);
 
     HRESULT LoadFromMachine (const std::string & machineName,
                              const JsonValue   & defaultJson,
@@ -465,14 +483,14 @@ public:
     bool                            HasSerialPorts          () const { return m_connectors.HasSerialPorts(); }
     std::string                     GetSerialPortDevice     (int port) const { return m_connectors.GetSerialPortDevice (port); }
     void                            SetSerialPortDevice     (int port, const std::string & device) { m_connectors.SetSerialPortDevice (port, device); }
-    std::vector<PrinterConnection>  GetPrinterChoices       () const { return m_connectors.GetPrinterChoices(); }
-    PrinterConnection               GetPrinterConnection    () const { return m_connectors.GetPrinterConnection(); }
-    void                            SetPrinterConnection    (const PrinterConnection & connection) { m_connectors.SetPrinterConnection (connection); }
-    std::wstring                    TakeNotice              () { return m_connectors.TakeNotice(); }
+    std::vector<PrinterConnection>  GetPrinterConnections   () const { return m_connectors.GetPrinterConnections(); }
+    bool                            HasParallelPrinter      (int slot) const { return m_connectors.HasParallelPrinter (slot); }
+    HRESULT                         SetParallelPrinter      (int slot, bool attached) { return m_connectors.SetParallelPrinter (slot, attached); }
     int                             FindSerialCard          () const { return m_connectors.FindSerialCard(); }
+    int                             FindSerialCard          (int slot) const { return m_connectors.FindSerialCard (slot); }
     bool                            HasEnabledSerialCard    () const { return m_connectors.HasEnabledSerialCard(); }
-    HRESULT                         SetSerialCardSwitches   (const std::string & sw1, const std::string & sw2) { return m_connectors.SetSerialCardSwitches (sw1, sw2); }
-    HRESULT                         SetSerialCardAttachment (const std::string & device, const std::string & path) { return m_connectors.SetSerialCardAttachment (device, path); }
+    HRESULT                         SetSerialCardSwitches   (int slot, const std::string & sw1, const std::string & sw2) { return m_connectors.SetSerialCardSwitches (slot, sw1, sw2); }
+    HRESULT                         SetSerialCardAttachment (int slot, const std::string & device, const std::string & path) { return m_connectors.SetSerialCardAttachment (slot, device, path); }
     const HardwareEntry *           GetNetworkCard          () const { return m_connectors.GetNetworkCard(); }
     bool                            HasEnabledNetworkCard   () const { return m_connectors.HasEnabledNetworkCard(); }
     HRESULT                         SetNetworkCardMac       (const std::string & text, std::string & outError) { return m_connectors.SetNetworkCardMac (text, outError); }
@@ -480,6 +498,13 @@ public:
     HRESULT                         AddPortForward          (const PortForward & forward, std::string & outError) { return m_connectors.AddPortForward (forward, outError); }
     HRESULT                         RemovePortForward       (size_t index) { return m_connectors.RemovePortForward (index); }
     bool                            AreSerialPortsChanged   () const { return m_connectors.AreSerialPortsChanged(); }
+
+    // Every serial connector's attachment and file: the card's, and the
+    // //c's two, whose presence HasBuiltInSerialPorts reports. Setting one the
+    // staged machine does not have fails.
+    bool                    HasBuiltInSerialPorts () const;
+    SerialAttachmentChoice  GetSerialAttachment   (SerialPortId port, int slot = 0) const;
+    HRESULT                 SetSerialAttachment   (SerialPortId port, const SerialAttachmentChoice & choice, int slot = 0);
 
     HRESULT SetHardwareEnabled (size_t index, bool enabled);
 
@@ -524,13 +549,6 @@ private:
 
     void  AssignMissingMacs (std::vector<HardwareEntry> & hardware);
 
-    struct Snapshot
-    {
-        SettingsUiPrefs                   prefs;
-        std::vector<HardwareEntry>        hardware;
-        std::vector<SettingsMachinePort>  machinePorts;
-    };
-
     // JSON accessors and enum<->string mapping for the settings document.
     // Every reader is a SettingsPanelState method, so the block belongs to
     // the class. FindKey in particular collided by name with
@@ -544,8 +562,12 @@ private:
     static constexpr const char *  kpszPortImageKey  = "image";
     static constexpr const char *  kpszPortTimingKey = "realTiming";
     static constexpr const char *  kpszCassoFirmwareKey = "cassoFirmware";
-    static constexpr const char *  kpszPortBeforeKey = "beforePrinter";
-    static constexpr const char *  kpszPortPathBeforeKey = "pathBeforePrinter";
+    static constexpr const char *  kpszComPortKey    = "comPort";
+    static constexpr const char *  kpszHostKey       = "host";
+    static constexpr const char *  kpszTcpPortKey    = "port";
+    static constexpr const char *  kpszListenKey     = "listen";
+    static constexpr const char *  kpszTelnetKey     = "telnet";
+    static constexpr const char *  kpszListenPortKey = "listenPort";
     static constexpr const char *  kpszSwitchesKey   = "switches";
     static constexpr const char *  kpszSw1Key        = "sw1";
     static constexpr const char *  kpszSw2Key        = "sw2";
@@ -564,6 +586,10 @@ private:
 
     static int          GetChainRank   (const std::string & device);
     static std::string  GetChainDevice (const JsonValue & entry);
+
+    static const SettingsMachinePort *  FindMachinePort (const std::vector<SettingsMachinePort> & ports, const std::string & name);
+
+    bool  AreSerialPortPathsChanged () const;
 
     static std::vector<std::string>  ReadDiskPortChain (const std::vector<SettingsMachinePort> & ports);
 

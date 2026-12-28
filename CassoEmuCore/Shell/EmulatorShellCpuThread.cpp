@@ -500,7 +500,8 @@ void EmulatorShell::CancelInstall()
 //  ConfigureNetworkCard
 //
 //  LAN access and port forwards apply to the running card; a forward whose
-//  host port cannot be opened is reported as a notice.
+//  host port cannot be opened is reported as a notice. The MAC address is a
+//  label the chip doesn't read, so the running config gets every setting.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -514,6 +515,8 @@ void EmulatorShell::ConfigureNetworkCard (const NetworkCardSettings & settings)
     {
         return;
     }
+
+    UpdateRunningConfig ([&] (MachineConfig & config) { return config.SetNetworkCard (card->GetSlot(), settings); });
 
     card->ApplySettings (settings);
 
@@ -646,20 +649,25 @@ void EmulatorShell::HoldEscapeThroughReset()
 //
 //  A machine without the port returns an error the dispatcher ignores. A
 //  Super Serial Card's connector reports a device that cannot be attached,
-//  as it does when the machine is built.
+//  as it does when the machine is built. MachineConnectors reports one that
+//  cannot be attached to a built-in port. Either way the running config gets
+//  the device, as a machine built with it has, so that it matches settings
+//  and a saved state has it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT EmulatorShell::ConnectSerialPort (int port, const std::string & device, const std::string & path)
 {
     HRESULT            hr   = S_OK;
-    SuperSerialCard  * card = m_machine.GetRefs().superSerialCard;
+    SuperSerialCard  * card = m_machine.GetConnectors().GetSerialCard (port);
 
 
 
-    hr = m_machine.GetConnectors().ConnectSerialPort (port, device, m_streamFactory.get(), m_serialLog.get(), path);
+    UpdateRunningConfig ([&] (MachineConfig & config) { return config.SetSerialDevice (port, device, path); });
 
-    if (card != nullptr && card->GetSlot() == port)
+    hr = m_machine.GetConnectors().ConnectSerialPort (port, device, path);
+
+    if (card != nullptr)
     {
         card->SetAttachmentProblem (FAILED (hr) ? MachineConnectors::DescribeAttachmentFailure (device, path) : std::string());
         m_serialCard->NoteMachineBuilt();
@@ -680,7 +688,32 @@ HRESULT EmulatorShell::ConnectSerialPort (int port, const std::string & device, 
 
 HRESULT EmulatorShell::ConnectParallelPrinter (int slot, bool attached)
 {
+    UpdateRunningConfig ([&] (MachineConfig & config) { return config.SetParallelPrinter (slot, attached); });
+
     return m_machine.GetConnectors().ConnectParallelPrinter (slot, attached);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UpdateRunningConfig
+//
+//  CPU thread. The UI thread reads the running cards under the shared side of
+//  the machine's lifetime lock.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::UpdateRunningConfig (const std::function<bool (MachineConfig &)> & update)
+{
+    std::unique_lock<std::shared_mutex>  lifetime (m_machine.GetLifetimeLock());
+    bool                                 found    = update (m_machine.GetConfig());
+
+
+
+    IGNORE_RETURN_VALUE (found, false);
 }
 
 
@@ -692,17 +725,20 @@ HRESULT EmulatorShell::ConnectParallelPrinter (int slot, bool attached)
 //  SetSerialCardSwitches
 //
 //  On the CPU thread, where the card reads its switches. A bank that does not
-//  parse does not change the card's current positions.
+//  parse does not change the card's current positions. A slot with no Super
+//  Serial Card is ignored.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void EmulatorShell::SetSerialCardSwitches (const std::string & sw1, const std::string & sw2)
+void EmulatorShell::SetSerialCardSwitches (int slot, const std::string & sw1, const std::string & sw2)
 {
-    SuperSerialCard  * card     = m_machine.GetRefs().superSerialCard;
+    SuperSerialCard  * card     = m_machine.GetConnectors().GetSerialCard (slot);
     SscSwitches        switches;
     bool               parsed   = false;
 
 
+
+    UpdateRunningConfig ([&] (MachineConfig & config) { return config.SetSerialCardSwitches (slot, sw1, sw2); });
 
     if (card != nullptr)
     {
@@ -713,7 +749,7 @@ void EmulatorShell::SetSerialCardSwitches (const std::string & sw1, const std::s
         parsed = switches.TryParseBankText (SscBank::Sw2, sw2);
         IGNORE_RETURN_VALUE (parsed, false);
 
-        m_machine.GetConnectors().SetSerialCardSwitches (switches);
+        m_machine.GetConnectors().SetSerialCardSwitches (slot, switches);
     }
 }
 

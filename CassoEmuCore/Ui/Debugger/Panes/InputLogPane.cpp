@@ -4,6 +4,8 @@
 #include "Debugger/IoEventLog.h"
 #include "Debugger/Reverse/InputJournal.h"
 #include "Ui/Debugger/Panes/InputLogPane.h"
+#include "Debugger/IoEventLog.h"
+#include "Core/TextEncoding.h"
 
 
 
@@ -385,7 +387,19 @@ void InputLogPane::FormatEvent (
         case InputEventType::HostSerialByte:
             out.input   = TextEncoding::NarrowToWide (IoEventLog::GetSerialPortName ((Byte) address));
             out.value   = EventLogText::FormatByteChar (value);
-            out.meaning = L"HOST serial byte " + out.value;
+            out.meaning = L"HOST serial byte " + out.value + TextEncoding::NarrowToWide (IoEventLog::FormatReceiveErrors (flags));
+            break;
+
+        case InputEventType::HostSerialLines:
+            out.input   = TextEncoding::NarrowToWide (IoEventLog::GetSerialPortName ((Byte) address));
+            out.value   = TextEncoding::NarrowToWide (IoEventLog::FormatSerialLines (value));
+            out.meaning = L"HOST serial lines " + out.value;
+            break;
+
+        case InputEventType::HostSerialLink:
+            out.input   = TextEncoding::NarrowToWide (IoEventLog::GetSerialPortName ((Byte) address));
+            out.value   = (value != 0) ? L"OPENED" : L"CLOSED";
+            out.meaning = (value != 0) ? L"HOST serial connection opened" : L"HOST serial connection closed";
             break;
 
         case InputEventType::KbdDataRead:

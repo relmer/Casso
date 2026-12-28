@@ -111,14 +111,18 @@ public:
     void   SetSelect            (SelectFn select) { m_select = std::move (select); }
     void   SetOnHighlightChange (SelectFn fn) { m_highlightChange = std::move (fn); }
 
+    // Called as the list opens, before it is drawn, so a list of things that
+    // come and go, as the PC's COM ports do, can be read again.
+    void   SetOnOpen            (std::function<void()> fn) { m_onOpen = std::move (fn); }
+
     // Called when the box takes or loses the focus, by Tab or a click.
     void          SetOnFocusChanged (std::function<void (bool focused)> fn) { m_onFocusChanged = std::move (fn); }
     void          Open              ();
     void          Close             ();
-    bool          IsOpen            ()       const { return m_open; }
+    bool          IsOpen            () const { return m_open; }
     int           GetHighlightIndex () const { return m_highlight; }
     int           GetSelectedIndex  () const { return m_selected; }
-    const RECT  & GetRect           ()    const { return m_boundsDip; }
+    const RECT  & GetRect           () const { return m_boundsDip; }
 
     // What the open menu covers of THIS window, in GetRect()'s space. Empty
     // when closed, and empty when the menu is a real popup window too -- that
@@ -259,20 +263,21 @@ private:
     void            OnPopupClick    (POINT localPx);
     ResolvedColors  ResolveColors   () const;
 
-    std::vector<std::wstring>  m_items;
-    std::vector<std::wstring>  m_glyphs;
-    std::vector<bool>          m_itemsEnabled;
-    std::vector<std::wstring>  m_descriptions;
-    std::vector<bool>          m_headings;
-    std::vector<int>           m_rowHeightsDip;   // each row's, as measured when the list opened
-    DxuiElide                  m_elide              = DxuiElide::None;
-    mutable float              m_fitWidthPx         = -1.0f;    // GetFitWidthPx as of the last paint, or -1 to measure again
-    bool                       m_isQuiet            = false;
-    bool                       m_arrowsOpen         = true;
-    int                        m_trailingReserveDip = 0;
-    SelectFn                   m_select;
-    SelectFn                   m_highlightChange;
-    std::function<void (bool)>   m_onFocusChanged;
+    std::vector<std::wstring>   m_items;
+    std::vector<std::wstring>   m_glyphs;
+    std::vector<bool>           m_itemsEnabled;
+    std::vector<std::wstring>   m_descriptions;
+    std::vector<bool>           m_headings;
+    std::vector<int>            m_rowHeightsDip;   // each row's, as measured when the list opened
+    DxuiElide                   m_elide              = DxuiElide::None;
+    mutable float               m_fitWidthPx         = -1.0f;    // GetFitWidthPx as of the last paint, or -1 to measure again
+    bool                        m_isQuiet            = false;
+    bool                        m_arrowsOpen         = true;
+    int                         m_trailingReserveDip = 0;
+    SelectFn                    m_select;
+    SelectFn                    m_highlightChange;
+    std::function<void (bool)>  m_onFocusChanged;
+    std::function<void()>       m_onOpen;
     bool                         m_open            = false;
     bool                         m_armed           = false;
     bool                         m_hover           = false;

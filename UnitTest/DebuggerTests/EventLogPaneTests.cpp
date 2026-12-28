@@ -6,6 +6,8 @@
 #include "Ui/Debugger/Panes/InputLogPane.h"
 #include "Ui/Debugger/Panes/IoLogPane.h"
 #include "Core/TextEncoding.h"
+#include "Debugger/IoEventLog.h"
+#include "Devices/Acia6551.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -1138,6 +1140,58 @@ namespace EventLogPaneTests
             Assert::AreEqual (std::wstring (L"Ctrl+C"), InputLogPane::GetKeyName (0x03));
         }
 
+
+        TEST_METHOD (ASerialByteWithErrorsListsThem)
+        {
+            DxuiListView              list;
+            InputLogPane              pane  (&list, [] (const DebugLogRequest &) {});
+            InputLogPane::EventText   text;
+            InputEvent                event = MakeInputRow (10, InputEventType::HostSerialByte, 0, 0).event;
+
+
+
+            event.payload.io.flags = Acia6551::kRxErrorFraming | Acia6551::kRxErrorParity;
+
+            pane.FormatEvent (event, text);
+
+            Assert::AreEqual (L"HOST serial byte " + text.value + L", parity and framing errors", text.meaning);
+        }
+
+
+        TEST_METHOD (SerialLinesListTheLinesOn)
+        {
+            DxuiListView              list;
+            InputLogPane              pane  (&list, [] (const DebugLogRequest &) {});
+            InputLogPane::EventText   text;
+            InputEvent                event = MakeInputRow (10, InputEventType::HostSerialLines, Acia6551::kCommPortBuiltIn | 1, IoEventLog::kLineCts | IoEventLog::kLineDcd).event;
+
+
+
+            pane.FormatEvent (event, text);
+
+            Assert::AreEqual (std::wstring (L"Port 1"), text.input);
+            Assert::AreEqual (std::wstring (L"CTS DCD"), text.value);
+            Assert::AreEqual (std::wstring (L"HOST serial lines CTS DCD"), text.meaning);
+        }
+
+
+        TEST_METHOD (ASerialConnectionListsOpenedOrClosed)
+        {
+            DxuiListView              list;
+            InputLogPane              pane   (&list, [] (const DebugLogRequest &) {});
+            InputLogPane::EventText   text;
+            InputEvent                opened = MakeInputRow (10, InputEventType::HostSerialLink, 2, 1).event;
+            InputEvent                closed = MakeInputRow (11, InputEventType::HostSerialLink, 2, 0).event;
+
+
+
+            pane.FormatEvent (opened, text);
+            Assert::AreEqual (std::wstring (L"Slot 2"), text.input);
+            Assert::AreEqual (std::wstring (L"HOST serial connection opened"), text.meaning);
+
+            pane.FormatEvent (closed, text);
+            Assert::AreEqual (std::wstring (L"HOST serial connection closed"), text.meaning);
+        }
 
         TEST_METHOD (ThePaddleStrobeShowsUnderEitherGamePortFilter)
         {

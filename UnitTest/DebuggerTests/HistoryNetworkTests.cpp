@@ -1,5 +1,9 @@
 #include "Pch.h"
 
+#include "Config/NetworkCardSettings.h"
+#include "Core/JsonValue.h"
+#include "Core/JsonWriter.h"
+#include "Core/MachineCards.h"
 #include "Core/MachineConfig.h"
 #include "Debugger/Reverse/ReverseHost.h"
 #include "EmuTests/TestMachine.h"
@@ -261,6 +265,68 @@ namespace HistoryNetworkTests
 
             rig.Dispatch (IDM_DEBUG_REVERSE_OPTIONS, [=] (IDebugCommandTarget & debug) { debug.ApplyReverseOptions (true, kBudgetMb); });
             Assert::IsTrue (rig.IsRecording(), L"history starts while the socket is open");
+        }
+
+
+        //  Settings applies a change to the running card, so the running
+        //  machine's cards match the ones in settings after it.
+        TEST_METHOD (AChangeWithNoPowerCycleMatchesSettings)
+        {
+            ShellRig                         rig;
+            NetworkCardSettings              network;
+            std::unique_ptr<MachineConfig>   settings = std::make_unique<MachineConfig> (rig.shell->GetMachine().GetConfig());
+            std::vector<MachineCardChange>   changes;
+            HRESULT                          hr       = S_OK;
+
+
+
+            network                    = MakeNetwork();
+            settings->slots[0].network = network;
+
+            hr = MachineCards::Compare (MachineCards::Write (rig.shell->GetMachine().GetConfig()), MachineCards::Write (*settings), changes);
+            AssertSucceeded (hr, L"Compare before");
+            Assert::AreEqual ((size_t) 1, changes.size(), L"the settings differ before the change");
+
+            rig.Dispatch (IDM_NETWORK_CONFIGURE, JsonWriter::Write (network.ToJson()));
+
+            hr = MachineCards::Compare (MachineCards::Write (rig.shell->GetMachine().GetConfig()), MachineCards::Write (*settings), changes);
+            AssertSucceeded (hr, L"Compare after");
+            Assert::AreEqual ((size_t) 0, changes.size(), L"the running card has the new settings");
+        }
+
+
+        //  A keyframe from before the change loads.
+        TEST_METHOD (HistoryFromBeforeASettingsChangeLoads)
+        {
+            ShellRig  rig;
+            uint64_t  oldest = 0;
+
+
+
+            rig.RunFrames (3);
+            rig.shell->GetMachine().GetConfig().slots[0].network = MakeNetwork();
+            rig.Dispatch  (IDM_NETWORK_CONFIGURE, JsonWriter::Write (MakeNetwork().ToJson()));
+            rig.RunFrames (3);
+
+            oldest = rig.shell->GetDebugger().GetHistory().GetReverseHost()->GetController().GetSeeker().GetOldestPosition();
+            rig.Dispatch (IDM_DEBUG_REVERSE, [=] (IDebugCommandTarget & debug) { debug.RunReverseCommand (ReverseCommand::Seek, oldest); });
+
+            Assert::AreEqual<uint64_t> (oldest, rig.shell->GetMachine().GetRunner().GetPosition());
+        }
+
+
+    private:
+
+        static NetworkCardSettings MakeNetwork()
+        {
+            NetworkCardSettings  network;
+
+
+
+            network.lanAccess = true;
+            network.portForwards.push_back ({ PortForwardProtocol::Tcp, 8080, 80 });
+
+            return network;
         }
     };
 }

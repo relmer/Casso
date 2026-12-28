@@ -987,6 +987,9 @@ protected:
     //  with the list's NoteFitText.
     virtual void         NoteFitTexts   () {}
 
+    //  The machine's position while it is behind live, or UINT64_MAX.
+    uint64_t        GetShownBefore  () const { return m_shownBefore; }
+
     //  Looks over the rows from `from` on before the filter runs on them,
     //  the rows before it looked over already. GetSettledCount is the count of
     //  the first `count` rows whose filtering no newer row can change.

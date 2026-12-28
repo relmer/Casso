@@ -127,6 +127,20 @@
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="Ui\Settings\PortsPage.cpp" />
+    <ClCompile Include="Ui\Settings\SerialAttachmentView.cpp" />
+    <ClCompile Include="Seams\Win32HostSerialPorts.cpp" />
+    <ClCompile Include="Seams\Win32HostSerialPort.cpp" />
+    <ClCompile Include="Seams\Win32HostSerialPortOpening.cpp" />
+    <ClCompile Include="Devices\Serial\AciaComPortEndpoint.cpp" />
+    <ClCompile Include="Devices\Serial\AciaModemEndpoint.cpp" />
+    <ClCompile Include="Devices\Serial\HayesModem.cpp" />
+    <ClCompile Include="Devices\Serial\AciaTcpEndpoint.cpp" />
+    <ClCompile Include="Devices\Serial\TcpSerialLink.cpp" />
+    <ClCompile Include="Devices\Serial\TelnetCodec.cpp" />
+    <ClCompile Include="Seams\Win32HostNameLookup.cpp" />
+    <ClCompile Include="Devices\Serial\SerialLinkReports.cpp" />
+    <ClCompile Include="Devices\Serial\SerialLineFormat.cpp" />
     <ClCompile Include="CassoExplorer\Model\DiskImageCatalog.cpp" />
     <ClCompile Include="CassoExplorer\Model\DiskMessageText.cpp" />
     <ClCompile Include="CassoExplorer\Model\HostFolderReader.cpp" />
@@ -563,6 +577,7 @@
     <ClCompile Include="Ui\Debugger\Panes\CommGraph.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\CommLogController.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\CommLogPane.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\SerialLogRuns.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\CommSignalGraph.cpp" />
     <ClCompile Include="Ui\Debugger\TrackSectorPredicate.cpp" />
     <ClCompile Include="Ui\Debugger\ToolbarBoxEntry.cpp" />
@@ -1826,6 +1841,9 @@
     <ClCompile Include="Ui\Settings\HardwarePage.cpp" />
     <ClCompile Include="Ui\Settings\DiskPortPage.cpp" />
     <ClCompile Include="Ui\Settings\SlotsPage.cpp" />
+    <ClCompile Include="Ui\Settings\ParallelCardPane.cpp" />
+    <ClCompile Include="Ui\Settings\SettingsRowPanel.cpp" />
+    <ClCompile Include="Ui\Settings\SettingsTextRow.cpp" />
     <ClCompile Include="Ui\Settings\DiskPage.cpp" />
     <ClCompile Include="Ui\Settings\SettingsApplyAdapter.cpp" />
     <ClCompile Include="Ui\Settings\ControllerReadoutViews.cpp" />
@@ -1837,6 +1855,7 @@
     <ClCompile Include="Ui\Settings\SettingsDisplayCrtBridge.cpp" />
     <ClCompile Include="Ui\Settings\SettingsCompositor.cpp" />
     <ClCompile Include="Ui\Settings\SettingsMachineCatalog.cpp" />
+    <ClCompile Include="Ui\Settings\SettingsMachineStages.cpp" />
     <ClCompile Include="Ui\Settings\SettingsSheet.cpp" />
     <ClCompile Include="Ui\Settings\SettingsTabSparkle.cpp" />
     <ClCompile Include="Ui\Settings\SettingsPreviewScene.cpp" />
@@ -2224,6 +2243,22 @@
     <ClInclude Include="Devices\Disk\DiskListCommand.h" />
     <ClInclude Include="Devices\Disk\DiskSectorCommands.h" />
     <ClInclude Include="Devices\Disk\IDiskCommandContext.h" />
+    <ClInclude Include="Ui\Settings\PortsPage.h" />
+    <ClInclude Include="Ui\Settings\SerialAttachmentChoice.h" />
+    <ClInclude Include="Ui\Settings\SerialAttachmentView.h" />
+    <ClInclude Include="Seams\Win32HostSerialPorts.h" />
+    <ClInclude Include="Seams\Win32HostSerialPort.h" />
+    <ClInclude Include="Seams\Win32HostSerialPortOpening.h" />
+    <ClInclude Include="Seams\IHostSerialPort.h" />
+    <ClInclude Include="Devices\Serial\AciaComPortEndpoint.h" />
+    <ClInclude Include="Devices\Serial\AciaModemEndpoint.h" />
+    <ClInclude Include="Devices\Serial\HayesModem.h" />
+    <ClInclude Include="Devices\Serial\AciaTcpEndpoint.h" />
+    <ClInclude Include="Devices\Serial\TcpSerialLink.h" />
+    <ClInclude Include="Devices\Serial\TelnetCodec.h" />
+    <ClInclude Include="Seams\Win32HostNameLookup.h" />
+    <ClInclude Include="Devices\Serial\SerialLinkReports.h" />
+    <ClInclude Include="Devices\Serial\SerialLineFormat.h" />
     <ClInclude Include="Ui\Dialogs\TapePositionDialog.h" />
     <ClInclude Include="Core\ThreadOwnership.h" />
     <ClInclude Include="Core\LongPath.h" />
@@ -2671,6 +2706,7 @@
     <ClInclude Include="Ui\Debugger\Panes\CommGraph.h" />
     <ClInclude Include="Ui\Debugger\Panes\CommLogController.h" />
     <ClInclude Include="Ui\Debugger\Panes\CommLogPane.h" />
+    <ClInclude Include="Ui\Debugger\Panes\SerialLogRuns.h" />
     <ClInclude Include="Ui\Debugger\Panes\CommSignalGraph.h" />
     <ClInclude Include="Ui\Debugger\TrackSectorPredicate.h" />
     <ClInclude Include="Ui\Debugger\ToolbarBoxEntry.h" />
@@ -3778,6 +3814,10 @@
     <ClInclude Include="Ui\Settings\HardwarePage.h" />
     <ClInclude Include="Ui\Settings\DiskPortPage.h" />
     <ClInclude Include="Ui\Settings\SlotsPage.h" />
+    <ClInclude Include="Ui\Settings\ParallelCardPane.h" />
+    <ClInclude Include="Ui\Settings\SettingsRowPanel.h" />
+    <ClInclude Include="Ui\Settings\SettingsTextRow.h" />
+    <ClInclude Include="Ui\Settings\SettingsDetailGroup.h" />
     <ClInclude Include="Ui\Settings\DiskPage.h" />
     <ClInclude Include="Ui\Settings\SettingsApplyAdapter.h" />
     <ClInclude Include="Ui\Settings\ControllerReadoutViews.h" />
@@ -3788,6 +3828,8 @@
     <ClInclude Include="Ui\Settings\SettingsApplyController.h" />
     <ClInclude Include="Ui\Settings\SettingsDisplayCrtBridge.h" />
     <ClInclude Include="Ui\Settings\SettingsMachineCatalog.h" />
+    <ClInclude Include="Ui\Settings\SettingsMachineStages.h" />
+    <ClInclude Include="Ui\Settings\IMachineSettingsSource.h" />
     <ClInclude Include="Ui\Settings\SettingsCompositor.h" />
     <ClInclude Include="Ui\Settings\SettingsSheet.h" />
     <ClInclude Include="Ui\Settings\SettingsTabSparkle.h" />

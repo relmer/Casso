@@ -1601,7 +1601,7 @@ namespace DebuggerToolPanesTests
         }
 
 
-        //  The serial log's list has a row for each byte sent and received,
+        //  The serial log's list has rows for the bytes sent and received,
         //  not for the settings and line rows, which are the graph's. The
         //  graph has a lane for each line, and a lane turned off makes it a
         //  lane shorter.
@@ -1692,6 +1692,197 @@ namespace DebuggerToolPanesTests
 
             (void) serial.RouteContentMouse (leave);
             Assert::IsFalse (hasLine(), L"the pointer left the window");
+        }
+
+
+        //  A connection opening or closing is a row, with the far end's
+        //  address as its text, and a byte received with errors lists them.
+        TEST_METHOD (TheSerialLogListsConnectionsAndReceiveErrors)
+        {
+            CassoTheme                                theme    = CassoTheme::MakeSkeuomorphic();
+            QuietDebuggerHost                         host;
+            ToolWindow                                window   (theme, host);
+            CommLogController                         serial   (window.GetPanePartsForTest(), DebugLogKind::Serial);
+            DebugLogDeltas                            deltas;
+            IoLogDelta                                delta;
+            IoLogRow                                  opened;
+            IoLogRow                                  received;
+            std::string                               peer     = "bbs.example.org:23";
+            std::wstring                              text;
+
+
+
+            opened.cycle        = 100;
+            opened.event.kind   = IoEventKind::SerialConnection;
+            opened.event.value  = 1;
+            opened.data         = std::make_shared<const std::vector<Byte>> (peer.begin(), peer.end());
+
+            received.cycle       = 200;
+            received.event.kind  = IoEventKind::SerialReceived;
+            received.event.value = 'C';
+            received.event.reg   = 0x02;
+
+            window.OnCreate();
+            serial.CreateControls();
+            serial.Configure();
+
+            delta.newer = { opened, received };
+            deltas.GetIo (DebugLogKind::Serial).push_back (delta);
+            serial.ApplyLogDeltas (deltas, false);
+
+            text = serial.GetModel().GetText (false);
+            Assert::AreEqual ((ptrdiff_t) 2, std::ranges::count_if (serial.GetModel().GetView(), [] (int index) { return index >= 0; }));
+            Assert::IsTrue   (text.find (L"Connected") != std::wstring::npos);
+            Assert::IsTrue   (text.find (L"bbs.example.org:23") != std::wstring::npos, L"the far end's address");
+            Assert::IsTrue   (text.find (L"Received, framing error") != std::wstring::npos);
+        }
+
+
+        //  A line of text is one row, which grows as its bytes arrive, with
+        //  its length, its text without the high bit, and every byte in hex.
+        TEST_METHOD (TheSerialLogListsALineAsOneRow)
+        {
+            CassoTheme         theme  = CassoTheme::MakeSkeuomorphic();
+            QuietDebuggerHost  host;
+            ToolWindow         window (theme, host);
+            CommLogController  serial (window.GetPanePartsForTest(), DebugLogKind::Serial);
+            uint64_t           cycle  = 0;
+            size_t             builds = 0;
+            std::wstring       text;
+            auto               add    = [&] (IoEventKind kind, std::initializer_list<Byte> bytes)
+            {
+                DebugLogDeltas  deltas;
+                IoLogDelta      delta;
+
+                for (Byte value : bytes)
+                {
+                    IoLogRow  row;
+
+                    cycle          += 1'000;
+                    row.position    = cycle;
+                    row.cycle       = cycle;
+                    row.event.kind  = kind;
+                    row.event.cycle = cycle;
+                    row.event.value = value;
+                    row.event.chip  = 2;
+                    delta.newer.push_back (row);
+                }
+
+                deltas.GetIo (DebugLogKind::Serial).push_back (delta);
+                serial.ApplyLogDeltas (deltas, false);
+            };
+
+
+
+            window.OnCreate();
+            serial.CreateControls();
+            serial.Configure();
+
+            add (IoEventKind::SerialSent, { 0xC1 });
+            text = serial.GetModel().GetText (false);
+            Assert::IsTrue (text.find (L"Slot 2\tSent\t1\tA\tC1\r\n") != std::wstring::npos, text.c_str());
+            builds = serial.GetModel().GetBuildCount();
+
+            add (IoEventKind::SerialSent, { 0xD4, 0x8D });
+            text = serial.GetModel().GetText (false);
+            Assert::IsTrue (text.find (L"Slot 2\tSent\t3\tAT.\tC1 D4 8D\r\n") != std::wstring::npos, text.c_str());
+            Assert::AreEqual (builds, serial.GetModel().GetBuildCount(), L"the list was extended, not built again");
+
+            add (IoEventKind::SerialOverrun, { 'O', 'K' });
+            text = serial.GetModel().GetText (false);
+            Assert::IsTrue (text.find (L"Slot 2\tLost\t2\tOK\t4F 4B\r\n") != std::wstring::npos, text.c_str());
+            Assert::AreEqual ((ptrdiff_t) 2, std::ranges::count_if (serial.GetModel().GetView(), [] (int index) { return index >= 0; }));
+
+            serial.GetModel().SortBy (CommLogPane::kCycle);
+            add (IoEventKind::SerialOverrun, { '!' });
+            text = serial.GetModel().GetText (false);
+            Assert::IsTrue (text.find (L"Slot 2\tLost\t3\tOK!\t4F 4B 21\r\n") != std::wstring::npos, L"a sorted list too");
+            Assert::AreEqual ((ptrdiff_t) 2, std::ranges::count_if (serial.GetModel().GetView(), [] (int index) { return index >= 0; }));
+        }
+
+
+        //  Behind live, a row has the bytes from before the position.
+        TEST_METHOD (BehindLiveASerialRowEndsAtThePosition)
+        {
+            CassoTheme                             theme    = CassoTheme::MakeSkeuomorphic();
+            QuietDebuggerHost                      host;
+            ToolWindow                             window   (theme, host);
+            CommLogController                      serial   (window.GetPanePartsForTest(), DebugLogKind::Serial);
+            DebugLogDeltas                         deltas;
+            IoLogDelta                             delta;
+            std::unique_ptr<DebuggerViewSnapshot>  snapshot = std::make_unique<DebuggerViewSnapshot>();
+            std::wstring                           text;
+
+
+
+            window.OnCreate();
+            serial.CreateControls();
+            serial.Configure();
+
+            for (Byte value : { 'A', 'B', 'C' })
+            {
+                IoLogRow  row;
+
+                row.position    = 100 * (delta.newer.size() + 1);
+                row.cycle       = 1'000 * (delta.newer.size() + 1);
+                row.event.kind  = IoEventKind::SerialSent;
+                row.event.value = value;
+                delta.newer.push_back (row);
+            }
+
+            deltas.GetIo (DebugLogKind::Serial).push_back (delta);
+            serial.ApplyLogDeltas (deltas, false);
+            Assert::IsTrue (serial.GetModel().GetText (false).find (L"\tABC\t") != std::wstring::npos);
+
+            snapshot->history.isBehindLive = true;
+            snapshot->history.position     = 300;
+            serial.Apply (*snapshot);
+            serial.ApplyLogDeltas ({}, false);
+
+            text = serial.GetModel().GetText (false);
+            Assert::IsTrue (text.find (L"Sent\t2\tAB\t41 42\r\n") != std::wstring::npos, text.c_str());
+        }
+
+
+        //  A connection closing and a receive error are values the Direction
+        //  column can be filtered by, apart from one opening and a good byte.
+        TEST_METHOD (TheSerialLogFiltersByEachDirection)
+        {
+            CassoTheme                 theme  = CassoTheme::MakeSkeuomorphic();
+            QuietDebuggerHost          host;
+            ToolWindow                 window (theme, host);
+            CommLogController          serial (window.GetPanePartsForTest(), DebugLogKind::Serial);
+            DebugLogDeltas             deltas;
+            IoLogDelta                 delta;
+            std::vector<std::wstring>  values;
+            auto                       add    = [&delta] (IoEventKind kind, Byte value, Byte errors)
+            {
+                IoLogRow  row;
+
+                row.cycle       = 1'000 * (delta.newer.size() + 1);
+                row.event.kind  = kind;
+                row.event.value = value;
+                row.event.reg   = errors;
+                delta.newer.push_back (row);
+            };
+
+
+
+            window.OnCreate();
+            serial.CreateControls();
+            serial.Configure();
+
+            add (IoEventKind::SerialConnection, 1,   0);
+            add (IoEventKind::SerialReceived,   'A', 0);
+            add (IoEventKind::SerialReceived,   'B', Acia6551::kRxErrorFraming);
+            add (IoEventKind::SerialOverrun,    'C', 0);
+            add (IoEventKind::SerialConnection, 0,   0);
+            deltas.GetIo (DebugLogKind::Serial).push_back (delta);
+            serial.ApplyLogDeltas (deltas, false);
+
+            values = static_cast<IEventLogFilter &> (serial.GetModel()).GetFilterValues (CommLogPane::kDirection);
+
+            Assert::IsTrue (values == std::vector<std::wstring> { L"Connected", L"Disconnected", L"Lost", L"Received", L"Received, framing error" });
         }
 
 

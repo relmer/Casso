@@ -113,6 +113,7 @@ IoLogKind IoEventLog::GetLog (IoEventKind kind)
     case IoEventKind::SerialSent:
     case IoEventKind::SerialReceived:
     case IoEventKind::SerialOverrun:
+    case IoEventKind::SerialConnection:
         return IoLogKind::Serial;
 
     case IoEventKind::SocketState:
@@ -322,11 +323,15 @@ std::string IoEventLog::FormatEvent (const IoEvent & entry, std::span<const Byte
         break;
 
     case IoEventKind::SerialReceived:
-        text = std::format ("{} received ${:02X}", GetSerialPortName (entry.chip), entry.value);
+        text = std::format ("{} received ${:02X}{}", GetSerialPortName (entry.chip), entry.value, FormatReceiveErrors (entry.reg));
         break;
 
     case IoEventKind::SerialOverrun:
         text = std::format ("{} overrun", GetSerialPortName (entry.chip));
+        break;
+
+    case IoEventKind::SerialConnection:
+        text = std::format ("{} connection {}", GetSerialPortName (entry.chip), (entry.value != 0) ? "opened" : "closed");
         break;
 
     case IoEventKind::SocketState:
@@ -344,6 +349,87 @@ std::string IoEventLog::FormatEvent (const IoEvent & entry, std::span<const Byte
     default:
         text = DeviceEventText::Format (entry, bytes);
         break;
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoEventLog::FormatSerialLines
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string IoEventLog::FormatSerialLines (Byte lines)
+{
+    static constexpr std::pair<Byte, const char *>  kNames[] =
+    {
+        { kLineDtr, "DTR" }, { kLineRts, "RTS" }, { kLineCts, "CTS" }, { kLineDsr, "DSR" }, { kLineDcd, "DCD" }, { kLineIrq, "IRQ" },
+    };
+    std::string  text;
+
+
+
+    for (const auto & [bit, name] : kNames)
+    {
+        if ((lines & bit) != 0)
+        {
+            text += text.empty() ? name : std::string (" ") + name;
+        }
+    }
+
+    return text.empty() ? std::string ("none") : text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoEventLog::FormatReceiveErrors
+//
+//  Joined as English lists: "parity and framing errors", "parity, framing
+//  and overrun errors".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string IoEventLog::FormatReceiveErrors (Byte errors)
+{
+    std::vector<const char *>  names;
+    std::string                text;
+    size_t                     i     = 0;
+
+
+
+    if (errors & Acia6551::kRxErrorParity)
+    {
+        names.push_back ("parity");
+    }
+
+    if (errors & Acia6551::kRxErrorFraming)
+    {
+        names.push_back ("framing");
+    }
+
+    if (errors & Acia6551::kRxErrorOverrun)
+    {
+        names.push_back ("overrun");
+    }
+
+    for (i = 0; i < names.size(); i++)
+    {
+        text += (i == 0) ? ", " : (i + 1 == names.size()) ? " and " : ", ";
+        text += names[i];
+    }
+
+    if (!names.empty())
+    {
+        text += (names.size() == 1) ? " error" : " errors";
     }
 
     return text;

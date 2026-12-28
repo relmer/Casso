@@ -65,16 +65,13 @@ void SettingsDriveAudition::Audition (int drive, int kind, bool centered)
 //
 //  SettingsDriveAudition::SnapshotBaseline
 //
-//  The as-opened values, taken when the sheet opens.
+//  The running machine's values, taken when the sheet opens and again after
+//  a switch to another machine.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SettingsDriveAudition::SnapshotBaseline()
+void SettingsDriveAudition::SnapshotBaseline (const SettingsUiPrefs & prefs)
 {
-    const SettingsUiPrefs &  prefs = m_sheet.m_state.GetPrefs();
-
-
-
     m_baselineMotorVol  = prefs.driveMotorVolume;
     m_baselineHeadVol   = prefs.driveHeadVolume;
     m_baselineDoorVol   = prefs.driveDoorVolume;
@@ -108,6 +105,35 @@ void SettingsDriveAudition::RevertIfDirty()
           m_baselineTwoPan,
           m_baselineMechanism);
     m_isDirty = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SettingsDriveAudition::PushPrefs
+//
+//  Puts the mixer back to the given prefs after an audition. With no
+//  audition since the sheet opened, the mixer already matches the running
+//  machine, and nothing is posted.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsDriveAudition::PushPrefs (const SettingsUiPrefs & prefs)
+{
+    if (!m_isDirty)
+    {
+        return;
+    }
+
+    Push (prefs.driveMotorVolume,
+          prefs.driveHeadVolume,
+          prefs.driveDoorVolume,
+          prefs.driveOnePan,
+          prefs.driveTwoPan,
+          prefs.floppyMechanism);
 }
 
 

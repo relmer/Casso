@@ -51,6 +51,15 @@ public:
                             const DxuiDpiScaler & scaler,
                             uint32_t              argbColor);
 
+    // A close square ring around an icon centered in `bounds`, for an icon
+    // beside a separate label, such as an info tip's "i". `Around` has more
+    // padding than the gap between the two.
+    static void  AroundIcon (IDxuiPainter        & painter,
+                             const RECT          & bounds,
+                             float                 iconSizePx,
+                             const DxuiDpiScaler & scaler,
+                             uint32_t              argbColor);
+
     // A ring around a glyph-plus-label control. `contentLeftPx` is where the
     // control starts (the checkbox's box, the radio's circle, the toggle's
     // pill) and `runLeftPx` is where its text starts; pass the same value for

@@ -391,7 +391,7 @@ const DebuggerWalkthroughTopics::Topic & DebuggerWalkthroughTopics::GetTopic (De
 
 
 
-    return s_kTopics[index];
+    return GetTopics()[index];
 }
 
 

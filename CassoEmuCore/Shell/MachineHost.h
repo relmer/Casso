@@ -4,6 +4,7 @@
 
 #include "Core/MachineConfig.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Serial/SerialLinkReports.h"
 #include "Devices/Printer/PrinterByteRing.h"
 #include "Shell/MachineClockPanel.h"
 #include "Shell/MachineConnectors.h"
@@ -22,7 +23,6 @@ class Apple2eMmu;
 class AppleMouse;
 class CharacterRomData;
 class HeldInputWatch;
-class IAciaEndpoint;
 class Prng;
 class SiriusJoyport;
 
@@ -133,12 +133,13 @@ public:
     const ScanlineSwitchTable  &  GetScanlineSwitches() const noexcept { return m_parts.scanlineSwitches; }
 
     //  Everything the machine owns and destroys as a unit.
-    std::vector<std::unique_ptr<MemoryDevice>>         &  GetOwnedDevices       ()       noexcept { return m_parts.ownedDevices; }
-    std::vector<std::unique_ptr<IAciaEndpoint>>        &  GetOwnedAciaEndpoints ()       noexcept { return m_parts.ownedAciaEndpoints; }
-    std::vector<std::unique_ptr<VideoOutput>>          &  GetVideoModes         ()       noexcept { return m_parts.videoModes; }
-    const std::vector<std::unique_ptr<MemoryDevice>>   &  GetOwnedDevices       () const noexcept { return m_parts.ownedDevices; }
-    const std::vector<std::unique_ptr<IAciaEndpoint>>  &  GetOwnedAciaEndpoints () const noexcept { return m_parts.ownedAciaEndpoints; }
-    const std::vector<std::unique_ptr<VideoOutput>>    &  GetVideoModes         () const noexcept { return m_parts.videoModes; }
+    std::vector<std::unique_ptr<MemoryDevice>>         &  GetOwnedDevices ()       noexcept { return m_parts.ownedDevices; }
+    std::vector<std::unique_ptr<VideoOutput>>          &  GetVideoModes   ()       noexcept { return m_parts.videoModes; }
+    const std::vector<std::unique_ptr<MemoryDevice>>   &  GetOwnedDevices () const noexcept { return m_parts.ownedDevices; }
+    const std::vector<std::unique_ptr<VideoOutput>>    &  GetVideoModes   () const noexcept { return m_parts.videoModes; }
+
+    //  Problems the serial attachments report, for the infobar.
+    SerialLinkReports  &  GetSerialLinkReports () noexcept { return m_serialLinkReports; }
 
     //  Raw pointers into the collections above, reset whenever one is
     //  rebuilt. See MachineRefs.
@@ -304,6 +305,7 @@ private:
     std::wstring                       m_currentMachineName;
     std::wstring                       m_assetBaseDir;
     MachineRomIdentity                 m_romIdentity;
+    SerialLinkReports                  m_serialLinkReports;
 
     //  Each component after the members it refers to.
     MachineConnectors                  m_connectors;

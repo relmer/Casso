@@ -47,6 +47,7 @@ enum class InputKind : uint8_t
     Floppy35Eject,
     SerialLines,
     PrinterStatus,
+    AciaConnection,
 };
 
 

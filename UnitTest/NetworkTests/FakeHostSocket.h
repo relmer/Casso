@@ -55,10 +55,11 @@ struct FakeSocketState
 
     // TCP: what the peer sends, and what the code under test sent.
     std::deque<Byte>   inbound;
-    bool               inboundEof    = false;
-    bool               resetByPeer   = false;
+    bool               inboundEof     = false;
+    bool               resetByPeer    = false;
+    bool               resetAfterRead = false;   // resetByPeer turns on once inbound is read
     std::vector<Byte>  sent;
-    size_t             sendLimit     = SIZE_MAX;   // bytes Send accepts before reporting a full buffer
+    size_t             sendLimit      = SIZE_MAX;   // bytes Send accepts before reporting a full buffer
 
     // UDP.
     std::deque<Datagram>   inboundDatagrams;

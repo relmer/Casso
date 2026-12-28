@@ -35,6 +35,55 @@ SettingsPanelState::SettingsPanelState()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ExportStage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SettingsPanelState::Stage SettingsPanelState::ExportStage() const
+{
+    Stage  stage;
+
+
+
+    stage.machineName = m_machineName;
+    stage.machineInfo = m_machineInfo;
+    stage.defaultJson = m_defaultJson;
+    stage.mergedJson  = m_mergedJson;
+    stage.original    = m_original;
+    stage.current     = m_current;
+
+    return stage;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ImportStage
+//
+//  Replace the state's contents with a stage. m_connectors reads through
+//  the state, so it is left as it is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsPanelState::ImportStage (const Stage & stage)
+{
+    m_machineName = stage.machineName;
+    m_machineInfo = stage.machineInfo;
+    m_defaultJson = stage.defaultJson;
+    m_mergedJson  = stage.mergedJson;
+    m_original    = stage.original;
+    m_current     = stage.current;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LoadFromMachine
 //
 //  Reload the snapshot from a freshly-merged machine config.
@@ -171,7 +220,37 @@ bool SettingsPanelState::IsDirty() const
 {
     return !SettingsJson::ArePrefsEqual    (m_original.prefs,    m_current.prefs)
         || !SettingsJson::AreHardwareEqual (m_original.hardware, m_current.hardware)
-        || AreSerialPortsChanged();
+        || AreSerialPortsChanged()
+        || AreSerialPortPathsChanged();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AreSerialPortPathsChanged
+//
+//  A //c serial port's file is a staged edit too.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SettingsPanelState::AreSerialPortPathsChanged() const
+{
+    bool  changed = false;
+
+
+
+    for (const char * name : kpszSerialPortNames)
+    {
+        const SettingsMachinePort  * before = FindMachinePort (m_original.machinePorts, name);
+        const SettingsMachinePort  * after  = FindMachinePort (m_current.machinePorts,  name);
+
+        changed = changed || (before != nullptr && after != nullptr && before->path != after->path);
+    }
+
+    return changed;
 }
 
 
@@ -1266,10 +1345,8 @@ Error:
 
 HRESULT SettingsPanelState::SetHardwareEnabled (size_t index, bool enabled)
 {
-    HRESULT            hr            = S_OK;
-    size_t             hardwareCount = 0;
-    PrinterConnection  printer;
-    bool               hadPrinter    = false;
+    HRESULT  hr            = S_OK;
+    size_t   hardwareCount = 0;
 
 
 
@@ -1281,24 +1358,6 @@ HRESULT SettingsPanelState::SetHardwareEnabled (size_t index, bool enabled)
         // FR-007 / FR-008: required and platform-locked entries
         // cannot be turned off. User input -- non-asserting.
         CBR (m_current.hardware[index].capability == CapabilityFlag::Optional);
-    }
-
-    //  Disconnect the ImageWriter II from a card before turning the card
-    //  off, so a Super Serial Card's mode is restored, and report the change
-    //  for the Printing tab.
-    printer    = m_connectors.FindPrinterConnection (m_current.hardware, m_current.machinePorts);
-    hadPrinter = !enabled
-              && m_current.hardware[index].kind == HardwareEntryKind::Slot
-              && printer.number == m_current.hardware[index].slot
-              && (printer.kind == PrinterConnection::Kind::ParallelCard || printer.kind == PrinterConnection::Kind::SerialCard);
-
-    if (hadPrinter)
-    {
-        SetPrinterConnection (PrinterConnection());
-
-        m_connectors.m_notice = std::format (L"The ImageWriter II has been disconnected from the {} in slot {} because the card is turned off. "
-                                L"You can reconnect it on the Printing tab.",
-                                printer.kind == PrinterConnection::Kind::ParallelCard ? L"parallel card" : L"Super Serial Card", printer.number);
     }
 
     m_current.hardware[index].enabled = enabled;
@@ -1314,6 +1373,133 @@ HRESULT SettingsPanelState::SetHardwareEnabled (size_t index, bool enabled)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HasBuiltInSerialPorts
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SettingsPanelState::HasBuiltInSerialPorts() const
+{
+    return FindMachinePort (m_current.machinePorts, kpszSerialPortNames[0]) != nullptr
+        || FindMachinePort (m_current.machinePorts, kpszSerialPortNames[1]) != nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetSerialAttachment
+//
+//  A connector the machine does not have reads as nothing attached. For a
+//  Super Serial Card, `slot` is the card's slot.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SerialAttachmentChoice SettingsPanelState::GetSerialAttachment (SerialPortId port, int slot) const
+{
+    SerialAttachmentChoice        choice;
+    int                           index   = (port == SerialPortId::Card) ? FindSerialCard (slot) : -1;
+    const SettingsMachinePort   * builtIn = nullptr;
+
+
+
+    if (port == SerialPortId::Card && index >= 0)
+    {
+        const HardwareEntry &  entry = m_current.hardware[static_cast<size_t> (index)];
+
+        choice.device = entry.ports.empty() ? std::string() : entry.ports.front();
+        choice.path   = entry.portPath;
+    }
+    else if (port != SerialPortId::Card)
+    {
+        builtIn = FindMachinePort (m_current.machinePorts, kpszSerialPortNames[(port == SerialPortId::Port1) ? 0 : 1]);
+
+        if (builtIn != nullptr)
+        {
+            choice.device = builtIn->device;
+            choice.path   = builtIn->path;
+        }
+    }
+
+    return choice;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetSerialAttachment
+//
+//  The device goes through SettingsConnectors, which sets a Super Serial
+//  Card's mode for the ImageWriter II; a //c port's file is staged here.
+//  For a card, `slot` is the card's slot.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT SettingsPanelState::SetSerialAttachment (
+    SerialPortId                    port,
+    const SerialAttachmentChoice  & choice,
+    int                             slot)
+{
+    HRESULT                hr      = S_OK;
+    int                    number  = (port == SerialPortId::Port1) ? 1 : 2;
+    SettingsMachinePort  * builtIn = nullptr;
+
+
+
+    if (port == SerialPortId::Card)
+    {
+        hr = SetSerialCardAttachment (slot, choice.device, choice.path);
+        CHR (hr);
+    }
+    else
+    {
+        for (SettingsMachinePort & each : m_current.machinePorts)
+        {
+            builtIn = (each.name == kpszSerialPortNames[number - 1]) ? &each : builtIn;
+        }
+
+        CBR (builtIn != nullptr);
+
+        SetSerialPortDevice (number, choice.device);
+
+        builtIn->path = choice.path;
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FindMachinePort
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const SettingsMachinePort * SettingsPanelState::FindMachinePort (
+    const std::vector<SettingsMachinePort>  & ports,
+    const std::string                       & name)
+{
+    auto  found = std::find_if (ports.begin(), ports.end(), [&name] (const SettingsMachinePort & port) { return port.name == name; });
+
+
+
+    return (found != ports.end()) ? &*found : nullptr;
 }
 
 
@@ -1351,19 +1537,24 @@ void SettingsPanelState::RefreshMergedJson (const JsonValue & mergedJson)
     // connected from the Storage menu and the drives' right-click menus,
     // which save it the moment it changes -- so the copy read when the sheet
     // opened is the stale one, and BuildJson writes it out on OK. The serial
-    // ports ARE edited here, on the Hardware page, so a staged change to one
+    // ports ARE edited here, on the Ports page, so a staged change to one
     // is put back on top of the list read from disk.
     hr = SettingsJson::ExtractMachinePorts (mergedJson, ports);
 
     if (SUCCEEDED (hr))
     {
-        std::array<std::string, std::size (kpszSerialPortNames)>  staged;
-        std::array<bool, std::size (kpszSerialPortNames)>         changed = {};
+        static constexpr SerialPortId  kPorts[] = { SerialPortId::Port1, SerialPortId::Port2 };
+        std::array<SerialAttachmentChoice, std::size (kPorts)>  staged;
+        std::array<bool, std::size (kPorts)>                    changed = {};
 
-        for (size_t i = 0; i < std::size (kpszSerialPortNames); i++)
+        for (size_t i = 0; i < std::size (kPorts); i++)
         {
-            staged[i]  = GetSerialPortDevice ((int) i + 1);
-            changed[i] = staged[i] != SettingsJson::GetPortDevice (m_original.machinePorts, kpszSerialPortNames[i]);
+            const SettingsMachinePort  * original = FindMachinePort (m_original.machinePorts, kpszSerialPortNames[i]);
+
+            staged[i]  = GetSerialAttachment (kPorts[i]);
+            changed[i] = original != nullptr
+                      && (staged[i].device != original->device
+                       || staged[i].path   != original->path);
         }
 
         std::optional<SettingsMachinePort>  stagedDiskPort = GetChangedDiskPort();
@@ -1371,11 +1562,13 @@ void SettingsPanelState::RefreshMergedJson (const JsonValue & mergedJson)
         m_current.machinePorts  = ports;
         m_original.machinePorts = ports;
 
-        for (size_t i = 0; i < std::size (kpszSerialPortNames); i++)
+        for (size_t i = 0; i < std::size (kPorts); i++)
         {
             if (changed[i])
             {
-                SetSerialPortDevice ((int) i + 1, staged[i]);
+                HRESULT  hrSet = SetSerialAttachment (kPorts[i], staged[i]);
+
+                IGNORE_RETURN_VALUE (hrSet, S_OK);
             }
         }
 
@@ -1490,19 +1683,19 @@ HRESULT SettingsPanelState::Apply (
         m_connectors.ApplyConnectors (sink);
     }
 
-    // The Super Serial Card's switches take effect without a reset: they are
-    // register reads. In the past a change to them discards history, so they
-    // are applied only when one changed.
-    if (HasEnabledSerialCard())
+    // A Super Serial Card's switches take effect without a reset: they are
+    // register reads. In the past a change to them discards history, so each
+    // card's are applied only when one changed.
+    for (size_t index = 0; index < m_current.hardware.size() && index < m_original.hardware.size(); index++)
     {
-        size_t                 index     = static_cast<size_t> (FindSerialCard());
-        const HardwareEntry &  card      = m_current.hardware[index];
-        const HardwareEntry &  before    = m_original.hardware[index];
-        bool                   isChanged = card.switchesSw1 != before.switchesSw1 || card.switchesSw2 != before.switchesSw2;
+        const HardwareEntry &  card         = m_current.hardware[index];
+        const HardwareEntry &  before       = m_original.hardware[index];
+        bool                   isSerialCard = card.kind == HardwareEntryKind::Slot && card.enabled && card.type == kpszSuperSerialCardDevice;
+        bool                   isChanged    = card.switchesSw1 != before.switchesSw1 || card.switchesSw2 != before.switchesSw2;
 
-        if (isChanged && !card.switchesSw1.empty())
+        if (isSerialCard && isChanged && !card.switchesSw1.empty())
         {
-            sink.ApplySerialCardSwitches (card.switchesSw1, card.switchesSw2);
+            sink.ApplySerialCardSwitches (card.slot, card.switchesSw1, card.switchesSw2);
         }
     }
 
