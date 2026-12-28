@@ -308,6 +308,10 @@ public:
     //  The clock in place of the system's, for a test.
     void  SetNow (NowFn fn) { m_now = std::move (fn); }
 
+    //  Stops the suite's clock while the user has a question to answer, and
+    //  starts it again from the same time.
+    void  SetPaused (bool isPaused);
+
     //  Runs every step of the plan, or until one stops the suite. isCanceled
     //  is checked before each step. Returns the HRESULT of a failed link, and
     //  S_OK for any other end.
@@ -335,6 +339,7 @@ private:
     void           SetState (size_t index, DriveSuiteStepState state);
     void           SetEnd   (DriveSuiteEnd end, HRESULT hr);
     int64_t        GetNowMs () const;
+    int64_t        GetClock () const { return m_now ? m_now() : (int64_t) GetTickCount64(); }
 
     DriveSuiteSettings           m_settings;
     std::vector<DriveSuiteStep>  m_plan;
@@ -345,7 +350,9 @@ private:
     std::vector<DriveSuiteStepState>  m_states;
     std::vector<Span>                 m_spans;
     Span                              m_total;
-    size_t                            m_current = 0;
-    DriveSuiteEnd                     m_end     = DriveSuiteEnd::Running;
-    HRESULT                           m_hr      = S_OK;
+    int64_t                           m_pausedAtMs = -1;    // the suite's time when it was paused, or -1
+    int64_t                           m_pausedMs   = 0;     // the total of the pauses that ended
+    size_t                            m_current    = 0;
+    DriveSuiteEnd                     m_end        = DriveSuiteEnd::Running;
+    HRESULT                           m_hr         = S_OK;
 };

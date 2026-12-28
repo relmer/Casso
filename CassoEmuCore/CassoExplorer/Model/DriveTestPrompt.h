@@ -44,12 +44,17 @@ public:
     };
 
     using RequestFn = std::function<void()>;
+    using WaitFn    = std::function<void (bool isWaiting)>;
 
     explicit DriveTestPrompt (DWORD answerLimitMs = kAnswerLimitMs, DWORD keepWaitingMs = kKeepWaitingMs);
 
     //  The function called after each request is queued, on the link's
     //  thread, so the window's next Refresh opens the request.
     void  SetOnRequest       (RequestFn onRequest);
+
+    //  Called with true before the wait for an answer and with false after it,
+    //  on the link's thread. Set it before the first request.
+    void  SetOnWait          (WaitFn onWait) { m_onWait = std::move (onWait); }
 
     void  ShowBlocked        (const std::string & message) override;
     void  ShowWriteProtected (const std::string & message) override;
@@ -77,6 +82,7 @@ private:
     std::condition_variable  m_answered;
     std::deque<Request>      m_requests;
     RequestFn                m_onRequest;
+    WaitFn                   m_onWait;
     DWORD                    m_answerLimitMs = kAnswerLimitMs;
     DWORD                    m_keepWaitingMs = kKeepWaitingMs;
     bool                     m_isAsking      = false;

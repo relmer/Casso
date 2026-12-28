@@ -69,6 +69,24 @@ public:
     }
 
 
+    TEST_METHOD (Confirm_ReportsTheStartAndTheEndOfTheWait)
+    {
+        DriveTestPrompt    prompt (kLongLimitMs);
+        std::vector<bool>  waits;
+
+
+
+        prompt.SetOnWait ([&waits] (bool isWaiting) { waits.push_back (isWaiting); });
+        (void) RunConfirm (prompt, true);
+
+        Assert::IsTrue (waits == std::vector<bool> { true, false });
+
+        prompt.Abandon();
+        Assert::IsFalse (prompt.ConfirmErase ("Erase?", nullptr));
+        Assert::AreEqual<size_t> (2, waits.size(), L"no wait after Abandon");
+    }
+
+
     TEST_METHOD (Move_QueuesAMoveRequest_AndReturnsTheAnswer)
     {
         DriveTestPrompt           prompt (kLongLimitMs);

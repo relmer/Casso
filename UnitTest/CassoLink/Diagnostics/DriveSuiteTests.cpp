@@ -516,6 +516,45 @@ public:
 
 
 
+    //  The disk check takes 5 seconds, and a question is open for 60 more.
+    TEST_METHOD (Run_PausedForAQuestion_HasNoTimeForIt)
+    {
+        DriveSuite            suite    { DriveSuiteSettings() };
+        FakeSteps             steps;
+        DriveSuite::Snapshot  snapshot;
+        int64_t               now      = 1'000;
+
+
+
+        steps.results[kSpeed] = MakeSpeed (300.0);
+        steps.onStep          = [&] (size_t index)
+        {
+            if (index == 0)
+            {
+                now += 2'000;
+                suite.SetPaused (true);
+                now += 60'000;
+                Assert::AreEqual<int64_t> (2'000, suite.GetSnapshot().total.GetElapsedMs (suite.GetSnapshot().nowMs), L"the clock is stopped");
+                suite.SetPaused (false);
+                now += 3'000;
+            }
+            else
+            {
+                now += 1'000;
+            }
+        };
+
+        suite.SetNow ([&now] () { return now; });
+        AssertSucceeded (suite.Run (steps, nullptr));
+        snapshot = suite.GetSnapshot();
+
+        Assert::AreEqual<int64_t> (5'000, snapshot.spans[0].GetElapsedMs (snapshot.nowMs));
+        Assert::AreEqual<int64_t> (1'000, snapshot.spans[1].GetElapsedMs (snapshot.nowMs));
+        Assert::AreEqual<int64_t> (5'000 + 1'000 * (int64_t) (suite.GetPlan().size() - 1), snapshot.total.GetElapsedMs (snapshot.nowMs));
+    }
+
+
+
     TEST_METHOD (EstimateMsLeft_Quick_HasTheShorterSteps)
     {
         DriveSuiteSettings           settings;

@@ -417,13 +417,42 @@ void DriveSuite::SetEnd (DriveSuiteEnd end, HRESULT hr)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveSuite::SetPaused
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveSuite::SetPaused (bool isPaused)
+{
+    std::lock_guard<std::mutex>  lock (m_lock);
+
+
+
+    if (isPaused && m_pausedAtMs < 0)
+    {
+        m_pausedAtMs = GetNowMs();
+    }
+    else if (!isPaused && m_pausedAtMs >= 0)
+    {
+        m_pausedMs   = GetClock() - m_pausedAtMs;
+        m_pausedAtMs = -1;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveSuite::GetNowMs
+//
+//  The clock without the time of the pauses.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 int64_t DriveSuite::GetNowMs() const
 {
-    return m_now ? m_now() : (int64_t) GetTickCount64();
+    return m_pausedAtMs >= 0 ? m_pausedAtMs : GetClock() - m_pausedMs;
 }
 
 

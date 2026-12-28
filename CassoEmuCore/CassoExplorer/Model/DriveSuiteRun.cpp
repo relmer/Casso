@@ -149,7 +149,8 @@ void DriveSuiteRun::Start()
     m_plan     = DriveSuite::BuildPlan (settings);
     m_shared   = std::make_shared<Shared> (settings);
 
-    m_shared->suite.SetNow (m_now);
+    m_shared->suite.SetNow     (m_now);
+    m_shared->prompt.SetOnWait ([&suite = m_shared->suite] (bool isWaiting) { suite.SetPaused (isWaiting); });
 
     m_models.assign (m_plan.size(), DriveTestPageModel());
     m_isStarted.assign (m_plan.size(), false);

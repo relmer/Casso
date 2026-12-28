@@ -148,6 +148,12 @@ bool DriveTestPrompt::Ask (Kind kind, const std::string & text, const KeepWaitin
         m_isConfirmed = false;
 
         lock.unlock();
+
+        if (m_onWait)
+        {
+            m_onWait (true);
+        }
+
         Queue (kind, text);
         lock.lock();
 
@@ -175,6 +181,13 @@ bool DriveTestPrompt::Ask (Kind kind, const std::string & text, const KeepWaitin
         isConfirmed = m_hasAnswer && m_isConfirmed && !m_isAbandoned;
         m_isAsking  = false;
         m_hasAnswer = false;
+
+        lock.unlock();
+
+        if (m_onWait)
+        {
+            m_onWait (false);
+        }
     }
 
     return isConfirmed;
