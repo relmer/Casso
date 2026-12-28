@@ -4,6 +4,8 @@
 
 #include "Config/GlobalUserPrefs.h"
 #include "Config/Win32FileSystem.h"
+#include "Ui/Settings/ISettingsWindows.h"
+#include "Ui/Settings/SettingsWindowOpener.h"
 
 
 
@@ -14,7 +16,6 @@ class MachineConfigSheet;
 class SettingsSheet;
 class ThemeManager;
 class UserConfigStore;
-enum class MachineConfigTab;
 
 
 
@@ -33,7 +34,7 @@ enum class MachineConfigTab;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class ShellSettings
+class ShellSettings : private ISettingsWindows
 {
 public:
     explicit ShellSettings (EmulatorShell & shell);
@@ -112,11 +113,11 @@ public:
     // The data folder, where the preferences files live.
     static std::wstring  GetSettingsFolder ();
 
-    // The Settings and Machine configuration windows, shown modeless so the
-    // emulator keeps running behind them. Both can be open. Each is brought to
-    // the front when it is open already, with its edits.
-    void                   OpenSettings          ();
-    void                   OpenMachineConfig     (MachineConfigTab tab);
+    // The Settings and Machine configuration windows, opened modeless so the
+    // emulator runs behind them. Both can be open.
+    SettingsWindowOpener &  GetWindowOpener () { return m_windowOpener; }
+
+    // Null while its window is closed.
     SettingsSheet       *  GetSheet              () const { return m_settingsSheet.get(); }
     MachineConfigSheet  *  GetMachineConfigSheet () const { return m_machineConfigSheet.get(); }
 
@@ -168,4 +169,16 @@ private:
     std::unique_ptr<IWindowCloak>        m_settingsCloak;
 
     void  UpdateSettingsCloak (bool isPreviewActive, const RECT & revealRect);
+
+    // ISettingsWindows, for m_windowOpener.
+    bool  IsWindowOpen           (PrefsWindow window) const override;
+    void  OpenNewWindow          (PrefsWindow window) override;
+    void  BringToFront           (PrefsWindow window) override;
+    void  SelectMachineConfigTab (MachineConfigTab tab) override;
+    void  StartNewProfile        (const ControllerUnitKey & unit) override;
+
+    void  OpenSettings           ();
+    void  OpenMachineConfig      ();
+
+    SettingsWindowOpener                 m_windowOpener { *this };
 };

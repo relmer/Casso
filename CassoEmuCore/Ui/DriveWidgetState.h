@@ -350,8 +350,8 @@ inline std::wstring ComposeWriteProtectTooltip (
 
         msg += L"Drive " + std::to_wstring (driveNumber)
              + ((causes.empty() && !wp.IsDamaged())
-                    ? L" is write-protected in Settings > Disk."
-                    : L" is also write-protected in Settings > Disk.");
+                    ? L" is write-protected in Machine configuration > Storage."
+                    : L" is also write-protected in Machine configuration > Storage.");
     }
 
     return msg;

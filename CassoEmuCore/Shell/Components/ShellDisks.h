@@ -81,7 +81,7 @@ public:
     std::array<DriveWidgetState, 2>  & GetDriveWidgetState ()       { return m_driveWidgetState; }
     DriveWidgetController            & GetDriveWidgets     ()       { return m_driveWidgets; }
 
-    // Live per-drive user write-protect preference (Settings > Disk
+    // Live per-drive user write-protect preference (Machine configuration > Storage
     // checkbox / write-protect menu). Seeded from $cassoUiPrefs at
     // startup and re-applied to each freshly mounted image so the guest
     // sees the disk as protected and dirty writes never flush. Distinct

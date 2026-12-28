@@ -9,7 +9,6 @@
 #include "Shell/Components/ShellRenderer.h"
 #include "Shell/Components/ShellSettings.h"
 #include "Ui/Chrome/EmulatorCommands.h"
-#include "Ui/Settings/MachineConfigSheet.h"
 
 
 
@@ -271,8 +270,7 @@ ClipboardManager * EmulatorShell::InputHost::GetClipboard()
 
 void EmulatorShell::InputHost::StartNewControllerProfile (ControllerUnitKey unit)
 {
-    m_shell.m_settings->OpenMachineConfig (MachineConfigTab::Controllers);
-    m_shell.m_settings->GetMachineConfigSheet()->StartNewControllerProfile (unit);
+    m_shell.m_settings->GetWindowOpener().StartNewControllerProfile (unit);
 }
 
 

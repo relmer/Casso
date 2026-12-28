@@ -9,6 +9,7 @@
 #include "SettingsMachineStages.h"
 #include "SettingsDisplayCrtBridge.h"
 #include "MachineConfigApplyController.h"
+#include "MachineConfigTab.h"
 #include "SettingsApplyHost.h"
 #include "SettingsPreviewController.h"
 #include "SettingsCompositor.h"
@@ -35,26 +36,6 @@ class ControllersPage;
 class PrintingPage;
 class SerialCardPage;
 class PortsPage;
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MachineConfigTab
-//
-//  The tab a command opens the Machine configuration window on. None is for a
-//  command that is for the window, not a tab.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-enum class MachineConfigTab
-{
-    None,
-    CrtEffects,
-    Controllers,
-};
 
 
 

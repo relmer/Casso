@@ -19,7 +19,7 @@ class SettingsPanelState;
 //
 //  SerialCardPage
 //
-//  Settings > Serial card: the Super Serial Card's firmware status, its DIP
+//  Machine configuration > Slots: the Super Serial Card's firmware status, its DIP
 //  switches as the settings they select (SscSettingsModel) and as a drawing
 //  of the switches themselves, and what is plugged into its serial
 //  connector, for the card in the slot set by SetSlot. With the ImageWriter

@@ -39,7 +39,7 @@ namespace PortsPageTestNs
     //
     //  PortsPageTests
     //
-    //  Settings > Ports on a //c: a row for each built-in port with its
+    //  Machine configuration > Ports on a //c: a row for each built-in port with its
     //  device as text, and the selected port's device in the panel, staged
     //  as the user picks it.
     //

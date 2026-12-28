@@ -20,7 +20,7 @@ class SettingsPanelState;
 //
 //  PortsPage
 //
-//  Settings > Ports, on a //c: the machine's connectors down the left, each
+//  Machine configuration > Ports, on a //c: the machine's connectors down the left, each
 //  with the device on it as text, and the selected connector's device and
 //  options in the panel at the right. Port 1 is the printer port and port 2
 //  the modem port; both take the same devices. The disk port's row has the

@@ -1605,7 +1605,7 @@ public:
     // The //c's drive is a built-in IWM, not a "disk-ii" slot, so the
     // hardware-list scan alone would hide the Settings Disk tab on the //c
     // (the dynamic-tab gate). A banked system ROM must count as a
-    // controller. Regression: Settings > Disk disappeared on the //c.
+    // controller. Regression: Machine configuration > Storage disappeared on the //c.
     TEST_METHOD (HasDiskIIController_TrueForBuiltInIwmMachine)
     {
         SettingsPanelState  st;

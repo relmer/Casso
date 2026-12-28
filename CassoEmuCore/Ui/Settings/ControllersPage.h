@@ -19,7 +19,7 @@ class DxuiHwndSource;
 //
 //  ControllersPage
 //
-//  Settings > Controllers: how each attached controller drives the game port.
+//  Machine configuration > Controllers: how each attached controller drives the game port.
 //  The page holds no settings of its own. It shows a ControllersPageState and
 //  forwards every edit to it; the sheet's apply pipeline commits that state on
 //  OK and reverts it on Cancel.

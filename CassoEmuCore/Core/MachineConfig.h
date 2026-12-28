@@ -270,7 +270,7 @@ struct SlotConfig
     size_t          romSize         = 0;
     CapabilityFlag  capabilityFlag  = CapabilityFlag::Optional;
     string          lockReason;              // Optional: shown as tooltip when PlatformLocked.
-    bool            enabled         = true;   // false => user disabled this slot (Settings > Hardware); skip install.
+    bool            enabled         = true;   // false => user disabled this slot (Machine configuration); skip install.
 
     // What is plugged into the CARD's connectors, in port order. Absent (an
     // empty vector) means this machine's own default, which is what every
@@ -348,7 +348,7 @@ enum class VideoStandard
 //
 //  HasEnabledSlotDevice is the question the UI actually asks -- "can this
 //  machine print?" -- and it deliberately ignores a slot the user disabled in
-//  Settings > Hardware, since a disabled card is not present as far as the
+//  Machine configuration, since a disabled card is not present as far as the
 //  guest or the UI is concerned.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -453,7 +453,7 @@ struct MachineConfig
 
     // True when an enabled slot hosts the given device type -- e.g. a query for
     // "parallel-printer" tells the UI whether this machine can print. A slot the
-    // user disabled in Settings > Hardware does not count.
+    // user disabled in Machine configuration does not count.
     bool  HasEnabledSlotDevice (const string & device) const
     {
         for (const SlotConfig & entry : slots)

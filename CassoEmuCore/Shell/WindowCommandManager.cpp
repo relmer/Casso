@@ -53,7 +53,6 @@
 #include "Core/PathResolver.h"
 #include "Seams/Win32ProcessLauncher.h"
 #include "Ui/Chrome/TapeDeckWidget.h"
-#include "Ui/Settings/MachineConfigSheet.h"
 
 
 
@@ -1009,26 +1008,11 @@ bool WindowCommandManager::OnViewCommand (int id)
         }
 
         COMMAND_CASE (IDM_VIEW_SETTINGS)
-        {
-            m_shell.m_settings->OpenSettings();
-            break;
-        }
-
         COMMAND_CASE (IDM_MACHINE_CONFIGURATION)
-        {
-            m_shell.m_settings->OpenMachineConfig (MachineConfigTab::None);
-            break;
-        }
-
         COMMAND_CASE (IDM_VIEW_CONTROLLER_SETTINGS)
-        {
-            m_shell.m_settings->OpenMachineConfig (MachineConfigTab::Controllers);
-            break;
-        }
-
         COMMAND_CASE (IDM_VIEW_CRT_SETTINGS)
         {
-            m_shell.m_settings->OpenMachineConfig (MachineConfigTab::CrtEffects);
+            m_shell.m_settings->GetWindowOpener().TryOpenForCommand (id);
             break;
         }
 

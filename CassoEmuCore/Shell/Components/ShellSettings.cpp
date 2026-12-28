@@ -689,9 +689,8 @@ void ShellSettings::OpenSettingsFolder()
 //  ShellSettings::OpenSettings
 //
 //  Opens the Settings window (View > Settings / Ctrl+,) MODELESS (FR-041), so
-//  the emulator keeps running behind it. The sheet is heap-owned; its close
-//  callback flags a deferred destroy handled by RunMessageLoop. While it is
-//  open, the existing sheet is brought to the front.
+//  the emulator runs behind it. The sheet is heap-owned; its close callback
+//  flags a deferred destroy handled by RunMessageLoop.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -701,12 +700,6 @@ void ShellSettings::OpenSettings()
     HINSTANCE  hInst = (HINSTANCE) GetWindowLongPtrW (m_shell.m_hwnd, GWLP_HINSTANCE);
 
 
-
-    if (m_settingsSheet != nullptr)
-    {
-        SetForegroundWindow (m_settingsSheet->GetHwnd());
-        return;
-    }
 
     m_settingsSheet = std::make_unique<SettingsSheet>();
     // A size the user dragged it to is kept for the next time it opens.
@@ -738,51 +731,123 @@ void ShellSettings::OpenSettings()
 //  ShellSettings::OpenMachineConfig
 //
 //  Opens the Machine configuration window (Machine > Configuration... /
-//  Ctrl+Shift+,) the same way. An open one is brought to the front with its
-//  edits, on the tab it is on unless the command is for a tab.
+//  Ctrl+Shift+,) the same way.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellSettings::OpenMachineConfig (MachineConfigTab tab)
+void ShellSettings::OpenMachineConfig()
 {
     HRESULT    hr    = S_OK;
     HINSTANCE  hInst = (HINSTANCE) GetWindowLongPtrW (m_shell.m_hwnd, GWLP_HINSTANCE);
 
 
 
-    if (m_machineConfigSheet != nullptr)
+    m_machineConfigSheet = std::make_unique<MachineConfigSheet>();
+    m_machineConfigSheet->SetOnDialogEnd ([this] (int)
     {
-        SetForegroundWindow (m_machineConfigSheet->GetHwnd());
+        if (m_machineConfigSheet->TryStoreResizedSize())
+        {
+            SaveGlobalPrefs();
+        }
+
+        // A preview that was active as the window closed is not
+        // reported as ended.
+        UpdateSettingsCloak (false, RECT {});
+
+        m_machineConfigSheetClosePending = true;
+    });
+    m_machineConfigSheet->SetOnRevealChanged ([this] (bool isActive, const RECT & revealRect)
+    {
+        UpdateSettingsCloak (isActive, revealRect);
+    });
+
+    hr = m_machineConfigSheet->OpenModeless (hInst, m_shell.m_hwnd,
+                                             (m_settingsSheet != nullptr) ? m_settingsSheet->GetHwnd() : nullptr,
+                                             *m_userConfigStore, m_globalPrefs, *m_themeManager,
+                                             m_shell, m_uiFs);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellSettings::IsWindowOpen
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellSettings::IsWindowOpen (PrefsWindow window) const
+{
+    return (window == PrefsWindow::Settings) ? m_settingsSheet != nullptr : m_machineConfigSheet != nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellSettings::OpenNewWindow
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellSettings::OpenNewWindow (PrefsWindow window)
+{
+    if (window == PrefsWindow::Settings)
+    {
+        OpenSettings();
     }
     else
     {
-        m_machineConfigSheet = std::make_unique<MachineConfigSheet>();
-        m_machineConfigSheet->SetOnDialogEnd ([this] (int)
-        {
-            if (m_machineConfigSheet->TryStoreResizedSize())
-            {
-                SaveGlobalPrefs();
-            }
-
-            // A preview that was active as the window closed is not
-            // reported as ended.
-            UpdateSettingsCloak (false, RECT {});
-
-            m_machineConfigSheetClosePending = true;
-        });
-        m_machineConfigSheet->SetOnRevealChanged ([this] (bool isActive, const RECT & revealRect)
-        {
-            UpdateSettingsCloak (isActive, revealRect);
-        });
-
-        hr = m_machineConfigSheet->OpenModeless (hInst, m_shell.m_hwnd,
-                                                 (m_settingsSheet != nullptr) ? m_settingsSheet->GetHwnd() : nullptr,
-                                                 *m_userConfigStore, m_globalPrefs, *m_themeManager,
-                                                 m_shell, m_uiFs);
-        IGNORE_RETURN_VALUE (hr, S_OK);
+        OpenMachineConfig();
     }
+}
 
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellSettings::BringToFront
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellSettings::BringToFront (PrefsWindow window)
+{
+    SetForegroundWindow ((window == PrefsWindow::Settings) ? m_settingsSheet->GetHwnd() : m_machineConfigSheet->GetHwnd());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellSettings::SelectMachineConfigTab
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellSettings::SelectMachineConfigTab (MachineConfigTab tab)
+{
     m_machineConfigSheet->SelectTab (tab);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellSettings::StartNewProfile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellSettings::StartNewProfile (const ControllerUnitKey & unit)
+{
+    m_machineConfigSheet->StartNewControllerProfile (unit);
 }
 
 

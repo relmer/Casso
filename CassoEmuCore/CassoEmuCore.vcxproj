@@ -1860,6 +1860,7 @@
     <ClCompile Include="Ui\Settings\SettingsMachineStages.cpp" />
     <ClCompile Include="Ui\Settings\SettingsSheet.cpp" />
     <ClCompile Include="Ui\Settings\MachineConfigSheet.cpp" />
+    <ClCompile Include="Ui\Settings\SettingsWindowOpener.cpp" />
     <ClCompile Include="Ui\Settings\SettingsWindowSetup.cpp" />
     <ClCompile Include="Ui\Settings\SettingsSheetFit.cpp" />
     <ClCompile Include="Ui\Settings\SettingsTabSparkle.cpp" />
@@ -3845,6 +3846,9 @@
     <ClInclude Include="Ui\Settings\SettingsCompositor.h" />
     <ClInclude Include="Ui\Settings\SettingsSheet.h" />
     <ClInclude Include="Ui\Settings\MachineConfigSheet.h" />
+    <ClInclude Include="Ui\Settings\ISettingsWindows.h" />
+    <ClInclude Include="Ui\Settings\MachineConfigTab.h" />
+    <ClInclude Include="Ui\Settings\SettingsWindowOpener.h" />
     <ClInclude Include="Ui\Settings\SettingsWindowSetup.h" />
     <ClInclude Include="Ui\Settings\IWindowCloak.h" />
     <ClInclude Include="Ui\Settings\SettingsSheetFit.h" />
