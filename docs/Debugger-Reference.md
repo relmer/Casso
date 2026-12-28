@@ -616,7 +616,7 @@ ahead of each line's number, over the range of bytes the line assembled to. A C
 line that compiled to code in several places, as a loop or an inlined call
 does, shows the range with the hottest byte. A C line with no row in the ELF's
 line table, because the compiler attributed its code to other lines, has no
-heat. The BASIC program pane has a **Heat** column that colors each line by
+heat. The BASIC program pane shows a **Heat** column that colors each line by
 how often BASIC began it: hotter for more often, with no color for a line that
 hasn't run. A line of several statements, split by colons, has its busiest
 statement's color there, and where its statements differ in heat, each is also
@@ -956,7 +956,7 @@ map tracks writes.
 The Kind, Trigger and File headings each have a chevron that opens a menu of
 the column's values, each checked while its breakpoints are listed. Clearing a
 check hides those rows at once and the menu stays open, as File Explorer's
-does. A filtered heading has a funnel, and **Clear filter** on its menu lists
+does. A filtered heading shows a funnel, and **Clear filter** on its menu lists
 every row again. Hiding a column clears its filter. The filters last until the
 debugger window closes.
 
@@ -1556,7 +1556,7 @@ AppleWin's address watch, and `W EXPR text` is the typed form.
 
 The Autos pane, a tab beside Watches and Locals, shows what the instruction at
 the PC and the one just run touch, with a blank ID column. The Watches pane
-has an ID column with the watch's number for a watch, and ZPn for a
+shows an ID column with the watch's number for a watch, and ZPn for a
 zero-page pointer. What is typed in the add row is watched as what it is,
 resolved once: a register's value, the word at an address or a symbol
 (followed to wherever the symbol moves), or an expression's value, each read
@@ -1927,7 +1927,7 @@ events show with a check box, and checking values lists only their rows. A
 column of numbers, such as Time, Cycle, Address or Since, filters by Less
 than, Greater than, Equal to or Between, typed as the column shows the value:
 a count with its commas, an address after a $, a time of day. A filtered
-column's heading has a funnel, Clear filter on its chevron ends the filter,
+column's heading shows a funnel, Clear filter on its chevron ends the filter,
 and the filters are saved with the log's settings.
 
 ### Disk II
@@ -1965,7 +1965,7 @@ harmonics, a strip of the recent phonemes with widths by duration under a
 Recent phonemes heading, a row under the strip with the same phonemes' labels
 in order and an arrow under the one playing, its timing values and its lamps.
 To go back through the strip, tilt the wheel over it or turn the wheel while
-pressing Shift. Each AY-3-8910's card has a row per channel: a mute, the
+pressing Shift. Each AY-3-8910's card shows a row per channel: a mute, the
 note and frequency, tone and noise indicators, a level meter and a scope. Below
 them are a picture of the envelope, the noise frequency, and its 6522's bus
 state, AY write count, last AY write, registers, T1 rate and lamps. A tip on
@@ -2023,12 +2023,12 @@ The serial log shows the traffic of each 6551: the Super Serial Card's and the
 //c's two ports. The network log shows the Uthernet II's sockets. Each opens from
 **View > Logs**, or from the serial and Uthernet II panels' menus.
 
-Each pane has a graph across the top and a list under it. The serial log's
-graph has a lane for each of TxD, RxD, RTS, CTS, DTR, DSR, DCD and the
+Each pane shows a graph across the top and a list under it. The serial log's
+graph shows a lane for each of TxD, RxD, RTS, CTS, DTR, DSR, DCD and the
 interrupt line. TxD and RxD are drawn bit by bit: each byte's start bit, data
 bits low bit first, parity bit and stop bits, laid out from the word length,
 parity and stop bits in force and the baud rate, as the 6551 times them. A
-line rests at mark. The network log's graph has a lane for each socket,
+line rests at mark. The network log's graph shows a lane for each socket,
 colored by its state, with a tick up for each send and down for each receive.
 
 The bar has a toggle for each lane, and Zoom in and Zoom out. The graph ends
@@ -2234,7 +2234,7 @@ Imaginary registers and Soft stack panes do. A pane closed while the info is
 loaded stays closed until the next ELF file loads; **View > Locals** opens it
 again. It has no add row, so a C watch is typed into the Watches pane.
 
-- A struct, union or array has a triangle in a slot before its name. While a
+- A struct, union or array shows a triangle in a slot before its name. While a
   list has such a row, a row with no triangle has the same slot blank, so
   names at one depth line up with each other. A list with no such row, as
   Autos and Locals often are, has no slot, and its names start at the
@@ -2440,7 +2440,7 @@ a number for each of `RC0` to `RC31`, and `rs`, with one for each of `RS0` to
 first, each with `function`, `file`, `line` and `inlined`; a stop on a C
 condition that couldn't be evaluated has `conditionError`. The reply to a
 `BLOAD` of an ELF has `entry`, the PC it set. [DebuggerForAgents.md](DebuggerForAgents.md)
-has the tools.
+lists the tools.
 
 ### cc65 programs
 
@@ -2513,7 +2513,7 @@ so a step doesn't rebuild it.
 A click on a column's heading sorts the list by it, and a second click reverses
 the order; each view opens sorted by cycles, by self for the routines, or by
 total for the call tree, most first, and the call tree sorts each routine's
-callees under it. The routines and the call tree have a square of each
+callees under it. The routines and the call tree show a square of each
 routine's timeline color before its name. A line above the list shows the totals
 and the time the profile's cycles cover, so a period longer than the history
 is reported as the shorter time there is; while a profile builds, its progress
@@ -3019,7 +3019,7 @@ for the section.
 Any other text is a search: every command whose syntax or description contains
 it, ignoring case, with `*` and `?` as wildcards (`help bp*`) or a regular
 expression between slashes (`help /^bp[de]/`).
-[Debugger-Commands.md](Debugger-Commands.md) has every mode's `help all`,
+[Debugger-Commands.md](Debugger-Commands.md) lists every mode's `help all`,
 generated from the same table.
 
 ### Mistyped commands

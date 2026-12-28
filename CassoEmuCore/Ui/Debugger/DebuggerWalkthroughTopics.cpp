@@ -88,7 +88,7 @@ static constexpr LPCWSTR  s_kpszProfilerBody   =
 static const DebuggerWalkthroughTopics::Step  s_kGeneralSteps[] =
 {
     { DebuggerArea::CommandBar, L"Run and step",
-      L"Run, pause, and step into, over, or out of the code. Each button's tip has its key in the scheme chosen in Tools > \"Keyboard scheme\".\n\n"
+      L"Run, pause, and step into, over, or out of the code. Each button's tip shows its key in the scheme chosen in Tools > \"Keyboard scheme\".\n\n"
       L"The buttons in the violet circles step back in time: back into, over, or out, or run backward. Forgot to set a breakpoint? "
       L"Set it now and run backward to it." },
 
@@ -141,8 +141,8 @@ static const DebuggerWalkthroughTopics::Step  s_kGeneralSteps[] =
       L"Add a condition to stop only when it's true, or log a message in place of stopping. Clear a box to turn a breakpoint off." },
 
     { DebuggerArea::Watches, L"Watches, Autos, and Locals",
-      L"Add an expression to Watches to follow its value as you step. Autos has what the instruction at the PC and the one just run "
-      L"touch, and Locals has a C function's variables." },
+      L"Add an expression to Watches to follow its value as you step. Autos shows what the instruction at the PC and the one just run "
+      L"touch, and Locals shows a C function's variables." },
 
     { DebuggerArea::Memory, L"Memory",
       L"Up to four memory windows. Type an address or a symbol in the Address box to go there, or type over the bytes to "
@@ -178,7 +178,7 @@ static const DebuggerWalkthroughTopics::Step  s_kGeneralSteps[] =
     { DebuggerArea::LogsMenu,         s_kpszLogsTitle,     s_kpszLogsBody,     DebuggerDemo::OpenMenu,    DebuggerTopic::Logs },
 
     { DebuggerArea::HelpMenu, L"More walkthroughs",
-      L"Help > Walkthroughs has a walkthrough for each big feature: going back in time, debugging assembly, C, and BASIC, the heat "
+      L"Help > Walkthroughs lists a walkthrough for each big feature: going back in time, debugging assembly, C, and BASIC, the heat "
       L"map, logs and device panels, and the profiler.\n\n"
       L"Each also opens by itself the first time you use its feature.",
       DebuggerDemo::OpenMenu },
@@ -268,7 +268,7 @@ static const DebuggerWalkthroughTopics::Step  s_kProfilerSteps[] =
 
     { DebuggerArea::ProfilerTimeline, L"The profiler's timeline",
       L"The strip across the top covers the period you chose. Each bar is one frame of video, about 1/60 of a second, "
-      L"divided into the colors of its busiest routines. A long period has several frames to a bar. Hover over a bar for its "
+      L"divided into the colors of its busiest routines. For a long period, each bar shows several frames. Hover over a bar for its "
       L"routines.\n\n"
       L"Drag across bars to profile only that time, and turn the wheel to zoom. Alt+Left and Alt+Right, or the mouse's back "
       L"and forward buttons, go back and forward through zooms and selections.",

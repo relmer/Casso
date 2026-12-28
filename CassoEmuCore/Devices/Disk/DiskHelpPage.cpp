@@ -308,7 +308,7 @@ static constexpr DiskHelpPage::DiskCommandHelp  s_kDiskCommandHelp[] =
         "Write the disk inspector's analysis of an image",
         "CassoCli disk inspect <image>",
         nullptr,
-        "Analyzes <image> as the disk inspector does. The first line is the summary the inspector's status bar has; each line"
+        "Analyzes <image> as the disk inspector does. The first line is the summary in the inspector's status bar; each line"
         " after it is one of its Issues, tab-separated: the track, the category, the sector, the cell and the finding. A field"
         " the finding doesn't have is a hyphen. For an 800K disk, a hard disk or a card image, the first line is the block"
         " count and each volume's file system, name and verdict, and each finding is the volume, the blocks, or a DOS volume's"

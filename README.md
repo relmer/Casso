@@ -435,7 +435,7 @@ disk port.
 <table align="center" width="100%">
 <tr>
   <td valign="top" width="50%" align="center"><img src="Assets/settings-1-33-slots.png" alt="The Settings dialog on its Slots tab for an Enhanced //e: a printer card in slot 1, the Super Serial Card in slot 2, a Mockingboard C in slot 4, a UniDisk 3.5 card in slot 5 and a Disk II in slot 6. The Super Serial Card is selected, and its panel has its mode, baud rate, data format, parity and other settings, with pictures of its two banks of DIP switches set to match." width="100%" /><br /><sub>The Super Serial Card. Its DIP switches follow its settings.</sub></td>
-  <td valign="top" width="50%" align="center"><img src="Assets/settings-1-33-uthernet.png" alt="The Settings dialog on its Slots tab with an Uthernet II in slot 3. Its panel has the DHCP address and gateway Casso provides, the card's MAC address with a New button, a switch for connections from other computers, and a port forwarding table with a row for adding a forward." width="100%" /><br /><sub>The Uthernet II, with its address and port forwards</sub></td>
+  <td valign="top" width="50%" align="center"><img src="Assets/settings-1-33-uthernet.png" alt="The Settings dialog on its Slots tab with an Uthernet II in slot 3. Its panel shows the DHCP address and gateway Casso provides, the card's MAC address with a New button, a switch for connections from other computers, and a port forwarding table with a row for adding a forward." width="100%" /><br /><sub>The Uthernet II, with its address and port forwards</sub></td>
 </tr>
 </table>
 

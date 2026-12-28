@@ -699,7 +699,7 @@ std::wstring SoundBoardTips::GetVoice (const std::wstring & label, const Diagnos
     if (label == L"Recent phonemes")
     {
         return L"The phonemes before the one playing, oldest at the left. Each block is as wide as its phoneme lasted, on one scale, and no narrower "
-               L"than the widest label, so a short consonant has its label too. The row under the blocks lists the phonemes by name, with an arrow "
+               L"than the widest label, so a short consonant shows its label too. The row under the blocks lists the phonemes by name, with an arrow "
                L"under the one playing, and a line is a pause. The wheel scrolls back through the last 256.";
     }
 

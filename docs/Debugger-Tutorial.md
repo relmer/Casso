@@ -52,7 +52,7 @@ watching a variable, and setting a breakpoint.
 3. Choose **File > Open symbol or debug file...** and pick
    `Apple2\Demos\SymbolsDemo\symbols-demo.dbg`. Typing
    `SYM LOAD "Apple2\Demos\SymbolsDemo\symbols-demo.dbg"` in the console, or
-   dropping the file on the debugger, does the same. The disassembly now has
+   dropping the file on the debugger, does the same. The disassembly now shows
    the program's labels, and a source pane opens beside it.
 4. Press F11 (**Debug > Step into**) a few times. Each press runs one
    instruction; the registers that changed are in the changed color. Press
@@ -126,7 +126,7 @@ disassembled.
    bytes are disassembled as instructions until the debug file loads again;
    load it again with **File > Open symbol or debug file...**.
 9. Hover `#>count_text` in a source line such as `lda #>count_text`. The tip
-   has `count_text = $60F2` and `#>count_text = #$60, its high byte`.
+   shows `count_text = $60F2` and `#>count_text = #$60, its high byte`.
 10. Type `BPC *` and press F5.
 
 **What you should see:** the PC's row is marked in the source pane, and a
@@ -164,7 +164,7 @@ default (**Tools > Options...**, History page).
    F5. The machine stops just after the next write to `count`; the instruction
    above the PC is the one that wrote it.
 6. Press Alt+F11 (**Debug > Step back into**). The machine steps back one
-   instruction, to the `INC`, and the watch on `count.b` has the value from
+   instruction, to the `INC`, and the watch on `count.b` shows the value from
    before the write.
 7. Press Alt+F5 (**Debug > Reverse continue**). The machine runs backward
    through history to the previous write to `count`, one count earlier.
@@ -253,7 +253,7 @@ DOS 3.3 sector breakpoint, on the DOS 3.3 disk `Apple2/Demos/Joyport.do`.
    program ends at the `]` prompt.
 5. Type `BPDISK RWTS` in the console. In the emulator, type `CATALOG` and press
    Return.
-6. The machine stops before RWTS's first instruction. The stop report has the
+6. The machine stops before RWTS's first instruction. The stop report shows the
    IOB's request: the slot, drive, volume, track, sector, command and buffer.
    The catalog is on track $11. The call stack lists the calls that led to
    RWTS.
@@ -309,7 +309,7 @@ of speech and song through the SSI-263.
 
 **What you should see:** the panel's level meters and scopes follow the music,
 and the arrow under the strip's labels marks the phoneme playing. A tip on each
-part of a card has the raw register values.
+part of a card shows the raw register values.
 
 **Reference:** [the Mockingboard](Debugger-Reference.md#the-mockingboard),
 [video and sound logs](Debugger-Reference.md#video-and-sound-logs) and
@@ -431,7 +431,7 @@ needed. To build them yourself, install the
    one function.
 3. Type `BP bounce.c:101 IF bounces > 2` and press F5. Line 101 is the call to
    `showCount` in the main loop, and `bounces` counts the walls the ball has
-   hit. The program stops on the third wall, and the console's stop line has
+   hit. The program stops on the third wall, and the console's stop line shows
    the condition. Change the condition's `2` to `0x2` to see
    that hex is written as in C. The Breakpoints pane's **New** drop-down opens
    the breakpoint dialog, which takes the same text in its Condition field; OK
@@ -443,11 +443,11 @@ needed. To build them yourself, install the
    `BLOAD "UnitTest\Fixtures\Debugger\LlvmMos\calls.sys.elf"` and
    `BP calls.c:56`, and press F5. Line 56 is in `move`, which takes a
    `struct point *`.
-6. Look at the Watches pane. Its **Locals** section has the parameter `p`, a
+6. Look at the Watches pane. Its **Locals** section shows the parameter `p`, a
    `struct point *`, with its value in the Value cell. Press the Right arrow on
    `p` to open it, and the Left arrow to close it. Opened, `p` has the members
    of the struct it points to under it: `x` and `y`. Hover `p` in the source
-   pane for a tip with the same value and members. The Call stack pane has
+   pane for a tip with the same value and members. The Call stack pane shows
    `move` above `main`.
 7. Clear the breakpoint, then type
    `BP calls.c:56 IF p->x == 11 && p->y == 9` and press F5. The program stops
@@ -481,7 +481,7 @@ needed. To build them yourself, install the
     the console line stays.
 
 **What you should see:** the stop in step 3 has `bounces` above 2, and the
-console's stop line shows the condition. The stop in step 6 has `p` open to `x`
+console's stop line shows the condition. The stop in step 6 shows `p` open to `x`
 and `y` with the values in memory. The conditional breakpoint of step 7 never
 stops with `p->x` other than 11. In step 8 F11 enters `move`, Shift+F11 returns
 to the next statement of `main`, and F10 runs `move` without stopping in it.
