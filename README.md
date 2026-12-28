@@ -764,7 +764,7 @@ full keyboard navigation. Preferences persist to
 `%LOCALAPPDATA%\Casso\UserPrefs.json` — global UI state under `global`,
 per-machine deltas under `machines`.
 
-<p align="center"><img src="Assets/feat-settings.png" alt="The Machine tab: machine and CPU speed dropdowns, the clock speed and memory, and the list of internal devices, under tabs for Slots, Storage, Theme, CRT effects, Printing, Screenshots and Controllers" width="540" /></p>
+<p align="center"><img src="Assets/feat-settings.png" alt="The Machine tab: machine and CPU speed dropdowns, the clock speed and memory, and the list of internal devices, in the Machine configuration window, beside tabs for Slots, Storage, CRT effects, Controllers, and Printing" width="540" /></p>
 
 Press **F10** to drive the painted chrome from the keyboard: a Tab focus ring
 walks the menu titles and the drive widgets, and never leaks keystrokes through

@@ -90,7 +90,7 @@ CassoEmuCore/Ui/Settings/
 ├── SettingsApplyHost.h/.cpp         # new: both host interfaces over EmulatorShell
 ├── SettingsThemeCatalog.h/.cpp      # new: PopulateThemeList, factored out of SettingsMachineCatalog
 ├── SettingsMachineCatalog.h/.cpp    # machine list only
-├── SettingsWindowSetup.h/.cpp       # new: shared CreateParams, offset origin, reveal test
+├── SettingsWindowSetup.h/.cpp       # new: shared CreateParams, offset origin, picture test
 ├── SettingsSheetFit.h/.cpp          # new: fits, grows, and stores the size of either window
 ├── IWindowCloak.h                   # new: hide and show a window, faked in tests
 ├── SettingsSheetSize.h/.cpp         # PrefsWindow argument
@@ -139,7 +139,7 @@ The decisions and their reasons are in [research.md](research.md). The types are
 - **Two apply controllers (R3).** `MachineConfigApplyController::CommitApply` is today's pipeline without the theme steps. `SettingsApplyController` commits the theme, the Theme page's check boxes, and the Screenshots edits, and has no access to a reset or a switch.
 - **ShellSettings.** It has both sheets and a close-pending flag for each. `OpenMachineConfig (MachineConfigTab)` and `OpenSettings ()` create or raise a sheet, apply the offset origin when the other is open, and never reload an open one. `OnThemeChanged` reskins both and has Machine configuration adopt the new CRT defaults (R6).
 - **Theme preview (R7).** Its drive sources read the running machine, so a pending edit in Machine configuration has no effect on it.
-- **CRT reveal (R8).** When a preview starts or the windows move, `ShellSettings` calls `SettingsWindowSetup::IsOverReveal` and cloaks or uncloaks Settings through `IWindowCloak`.
+- **CRT reveal (R8).** When a preview starts or the windows move, `ShellSettings` calls `SettingsWindowSetup::IsOverPicture` and cloaks or uncloaks Settings through `IWindowCloak`.
 - **Commands (R11).** One new id above every id in use on any open branch, a Machine menu row, an accelerator row, and a status bar row after the machine drop-down.
 
 ## Order of work

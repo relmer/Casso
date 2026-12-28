@@ -95,14 +95,16 @@ These are saved the moment the user changes them, and Cancel does not undo them:
 
 The reveal is a transparent region in the composited sheet. Windows shows whatever window is next below. `RaiseOwnerBehindSheet` puts the emulator window directly below the sheet, but both sheets are owned by the emulator window, and an owned window is always above its owner. If Settings is below Machine configuration and over the emulator's picture, the reveal shows Settings.
 
-**Decision**: While a CRT preview is active and the Settings window's rectangle intersects the reveal rectangle, cloak the Settings window with `DwmSetWindowAttribute (DWMWA_CLOAK)`, and uncloak it when the preview ends or Machine configuration closes. The test "does Settings intersect the reveal" is a static function on rectangles. The cloak call is behind `IWindowCloak`, so a test can fake it.
+**Decision**: While a CRT preview is active and the Settings window's rectangle intersects the emulator's picture, cloak the Settings window with `DwmSetWindowAttribute (DWMWA_CLOAK)`, and uncloak it when the preview ends or Machine configuration closes. The test "does Settings intersect the picture" is a static function on rectangles. The picture's full rectangle is used, not its overlap with Machine configuration, so Settings is also hidden when Machine configuration is off to the side. The cloak call is behind `IWindowCloak`, so a test can fake it.
 
 **Alternatives considered**:
 
 - `ShowWindow (SW_HIDE)`. Rejected: it changes activation and the taskbar.
 - Leave Settings visible and document it. Rejected by FR-021.
 
-**Risk**: Cloaking a composited (per-pixel alpha) Dxui window has not been tried in this tree. The first implementation task for this part is a check in a running Casso. The fallback is moving the Settings window off the reveal rectangle for the length of the preview.
+**Result (2026-12-28)**: The cloak works on a composited Dxui window. In a running Casso, `DWMWA_CLOAKED` is 1 during a brightness drag and 0 within 50 ms of its end, with Machine configuration over the picture and off to the side. The fallback was not built. The walk also found that `D3DRenderer` cached the picture's rectangle in its off-screen texture when the 3D monitor is on, so the see-through area was in the wrong place. That bug is also on master.
+
+**Risk before the check**: Cloaking a composited (per-pixel alpha) Dxui window has not been tried in this tree. The first implementation task for this part is a check in a running Casso. The fallback is moving the Settings window off the reveal rectangle for the length of the preview.
 
 ## R9. Window size and position
 
@@ -113,6 +115,10 @@ The reveal is a transparent region in the composited sheet. Windows shows whatev
 Both sheets open with `DxuiWindowPlacement::CenteredOnOwner`, which would put the second exactly over the first. **Decision**: `SettingsWindowSetup::GetOffsetOrigin` (a static function on rectangles) returns the other sheet's origin moved down and right by the caption height, clamped to the monitor's work area. Where the clamp makes an offset less than the caption height, the window goes up or left by the caption height. Each sheet calls `SettingsWindowSetup::PlaceBeside` with the other sheet's window after its last fit to content and before it is shown.
 
 Design sizes: Machine configuration stays 780 by 880 DIP. Settings stays 780 DIP wide, and its height comes from its content as today.
+
+**Found in the walk**: A saved size smaller than the content is stored but not used at the next open. Since `def3ff994` the window opens at its content's size within the work area, so that a page scrolls only when the monitor is too small. The split did not change this.
+
+**Also found**: Casso crashed when it closed with either window open, because `ShellSettings` destroyed the windows after the chrome, and they use its theme. `ShellSettings::DestroyWindows` now runs before the chrome is destroyed.
 
 ## R10. Tab strips fit (FR-005)
 

@@ -70,6 +70,9 @@ Entries before versioning was introduced use dates only.
 
 #### Casso
 
+- Fix a crash when Casso closes while Settings is open.
+- Make the picture visible through the window while you drag a CRT effects
+  slider with the 3D monitor on.
 - Draw video mode changes made partway down the screen. Split-screen
   programs had the whole screen in one mode.
 - Save writes between a disk's tracks, or past track 35, in a `.recovered.woz`
