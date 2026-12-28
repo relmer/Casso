@@ -6,6 +6,7 @@
 #include "Debugger/Basic/ApplesoftProgram.h"
 #include "Debugger/CDebug/CDebugInfo.h"
 #include "Debugger/RoutineProfile.h"
+#include "Ui/Debugger/CodeAnnotations.h"
 #include "Ui/Debugger/SoftRegisterRows.h"
 
 
@@ -108,10 +109,47 @@ static constexpr const char  * s_kpszAssemblyText       =
     "message:\n"
     "        .asciiz \"HELLO FROM CASSO\"\n";
 
+//  The assembly sample's code: the bytes each line assembled to, what the
+//  disassembly has for them with the L of HELLO in A, and how often the line
+//  ran, as a heat level.
+struct SampleCode
+{
+    Word          address      = 0;
+    const char  * bytes        = "";
+    const char  * label        = "";
+    const char  * mnemonic     = "";
+    const char  * operand      = "";
+    const char  * shown        = "";
+    const char  * source       = "";
+    const char  * registers    = "";
+    const char  * operandValue = "";
+    const char  * flags        = "";
+    Byte          heat         = 0;
+};
+
+static constexpr const char  * s_kpszAssemblyEffect = "PC=$FDED; 6 cycles";
+static constexpr Word          s_kAssemblyMessage   = 0x0313;
+static constexpr int           s_kMessageRead       = 3;
+static constexpr SampleCode    s_kAssemblyCode[]    =
+{
+    { 0x0300, "20 58 FC", "start",   "JSR", "$FC58",               "HOME",      "start:  jsr", "",     "",         "",    70  },
+    { 0x0303, "A2 00",    "",        "LDX", "#$00",                "",          "ldx     #0",  "",     "",         "",    70  },
+    { 0x0305, "BD 13 03", "loop",    "LDA", "$0313,X",             "message,X", "loop:   lda", "X=02", "$0315=4C", "",    210 },
+    { 0x0308, "F0 08",    "",        "BEQ", "$0312",               "done",      "beq",         "",     "",         "Z=0", 210 },
+    { 0x030A, "09 80",    "",        "ORA", "#$80",                "",          "ora",         "A=CC", "",         "",    210 },
+    { 0x030C, "20 ED FD", "",        "JSR", "$FDED",               "COUT",      "jsr     COUT", "",   "",         "",    210 },
+    { 0x030F, "E8",       "",        "INX", "",                    "",          "inx",         "X=02", "",         "",    170 },
+    { 0x0310, "D0 F3",    "",        "BNE", "$0305",               "loop",      "bne",         "",     "",         "Z=0", 170 },
+    { 0x0312, "60",       "done",    "RTS", "",                    "",          "done:   rts", "",     "",         "",    0   },
+    { 0x0313, "48 45 4C 4C 4F 20 46 52 4F 4D 20 43 41 53 53 4F", "message", "ASC", "\"HELLO FROM CASSO\"", "", ".asciiz", "", "", "", 0 },
+    { 0x0323, "00",       "",        "DB",  "$00",                 "",          ".asciiz",     "",     "",         "",    0   },
+};
+
 //  The BASIC sample: a table of scores, stopped as it prints the third.
-static constexpr Word          s_kBasicStop       = 220;
-static constexpr Word          s_kBasicBreakpoint = 210;
-static constexpr const char  * s_kpszBasicText    =
+static constexpr Word          s_kBasicStop         = 220;
+static constexpr Word          s_kBasicBreakpoint   = 210;
+static constexpr Word          s_kBasicNewStatement = 0xD820;
+static constexpr const char  * s_kpszBasicText      =
     "10 REM  HIGH SCORES\n"
     "20 DIM N$(5),S(5)\n"
     "30 HOME : PRINT \"HIGH SCORES\": PRINT\n"
@@ -629,8 +667,9 @@ Error:
 //
 //  WalkthroughSamples::AddBasic
 //
-//  The program, and what the other panes have for it: two watches, and a
-//  breakpoint of each of BASIC's kinds.
+//  The program, and what the other panes have for it: two watches, a
+//  breakpoint of each of BASIC's kinds, and the PC where Applesoft BASIC
+//  starts a statement, so Autos lists the statement's variables.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -671,6 +710,8 @@ void WalkthroughSamples::AddBasic (DebuggerViewSnapshot & snapshot)
     error.info.id           = error.id;
     error.info.kind         = BreakpointKind::BasicError;
 
+    snapshot.pc          = s_kBasicNewStatement;
+    snapshot.autoWatches.clear();
     snapshot.basic       = m_basic;
     snapshot.watches     = { name, score };
     snapshot.breakpoints = { line, variable, error };
@@ -870,4 +911,138 @@ void WalkthroughSamples::AddAssembly (DebuggerViewSnapshot & snapshot)
     }
 
     snapshot.source = m_assemblySource;
+
+    AddCode (snapshot, *m_assemblySource);
+    AddHeat (snapshot);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WalkthroughSamples::AddCode
+//
+//  The assembly sample's code in place of the machine's in each open
+//  disassembly, and the addresses of its source lines.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WalkthroughSamples::AddCode (DebuggerViewSnapshot & snapshot, const SourceState & source)
+{
+    std::vector<DebuggerViewSnapshot::CodeLine>           lines;
+    std::map<std::pair<int, int>, Word>                   addresses;
+    std::map<std::pair<int, int>, std::pair<Word, Word>>  ranges;
+
+
+
+    for (const SampleCode & each : s_kAssemblyCode)
+    {
+        DebuggerViewSnapshot::CodeLine  line;
+        std::string                     operand = (each.shown[0] != '\0') ? each.shown : each.operand;
+        Word                            last    = (Word) (each.address + (std::strlen (each.bytes) + 1) / 3 - 1);
+        std::pair<int, int>             place;
+
+        line.address                      = each.address;
+        line.bytes                        = each.bytes;
+        line.label                        = each.label;
+        line.instruction                  = operand.empty() ? each.mnemonic : each.mnemonic + (" " + operand);
+        line.sourceFileId                 = source.fileId;
+        line.sourceLine                   = FindLine (s_kpszAssemblyText, each.source);
+        line.isCurrent                    = line.sourceLine == source.line;
+        line.dataOrigin                   = (each.address >= s_kAssemblyMessage) ? DataOrigin::DebugFile : DataOrigin::None;
+        line.annotationParts.registers    = each.registers;
+        line.annotationParts.operandValue = each.operandValue;
+        line.annotationParts.flags        = each.flags;
+        line.annotation                   = CodeAnnotations::ComposeAnnotation (line.annotationParts, true, false);
+        place                             = { line.sourceFileId, line.sourceLine };
+
+        if (each.shown[0] != '\0')
+        {
+            line.memoryOperand = each.operand;
+            line.shownOperand  = each.shown;
+        }
+
+        if (line.isCurrent)
+        {
+            line.effect = s_kpszAssemblyEffect;
+        }
+
+        for (const std::tuple<int, int, int> & breakpoint : source.breakpointLines)
+        {
+            line.hasBreakpoint = line.hasBreakpoint || std::get<1> (breakpoint) == line.sourceLine;
+        }
+
+        addresses.try_emplace (place, each.address);
+        ranges.try_emplace    (place, each.address, last).first->second.second = last;
+        lines.push_back       (std::move (line));
+    }
+
+    for (size_t view = 0; view < snapshot.codeViews.size(); view++)
+    {
+        if (view == 0 || !snapshot.codeViews[view].empty())
+        {
+            snapshot.codeViews[view] = lines;
+        }
+    }
+
+    snapshot.source->lineAddresses = std::make_shared<const std::map<std::pair<int, int>, Word>>                  (std::move (addresses));
+    snapshot.source->lineRanges    = std::make_shared<const std::map<std::pair<int, int>, std::pair<Word, Word>>> (std::move (ranges));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WalkthroughSamples::AddHeat
+//
+//  The assembly sample's heat, in place of the machine's at the sample's
+//  addresses.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WalkthroughSamples::AddHeat (DebuggerViewSnapshot & snapshot)
+{
+    using Levels = DebuggerViewSnapshot::HeatColumnLevels;
+
+    static constexpr size_t  kAddresses = 0x10000;
+    std::shared_ptr<Levels>  levels     = (snapshot.heatColumns != nullptr) ? std::make_shared<Levels> (*snapshot.heatColumns) : std::make_shared<Levels>();
+
+
+
+    for (std::vector<Byte> * each : { &levels->execute, &levels->read, &levels->write, &levels->statement })
+    {
+        each->resize (kAddresses);
+    }
+
+    for (std::vector<uint32_t> * each : { &levels->executeCount, &levels->readCount, &levels->writeCount, &levels->statementCount })
+    {
+        each->resize (kAddresses);
+    }
+
+    for (const SampleCode & each : s_kAssemblyCode)
+    {
+        size_t  size = (std::strlen (each.bytes) + 1) / 3;
+
+        for (size_t address = each.address; address < each.address + size; address++)
+        {
+            levels->execute[address]      = each.heat;
+            levels->executeCount[address] = 0;
+            levels->read[address]         = 0;
+            levels->readCount[address]    = 0;
+            levels->write[address]        = 0;
+            levels->writeCount[address]   = 0;
+        }
+    }
+
+    for (int i = 0; i < s_kMessageRead; i++)
+    {
+        levels->read[(size_t) s_kAssemblyMessage + i]      = s_kAssemblyCode[2].heat;
+        levels->readCount[(size_t) s_kAssemblyMessage + i] = 1;
+    }
+
+    snapshot.heatColumns = levels;
 }

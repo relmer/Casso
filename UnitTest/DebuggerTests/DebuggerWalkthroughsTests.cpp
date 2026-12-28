@@ -6,6 +6,8 @@
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DebuggerWindow.h"
 #include "Ui/Debugger/Panes/BasicPanes.h"
+#include "Ui/Debugger/Panes/DisassemblyViewPane.h"
+#include "Ui/Debugger/Panes/DisassemblyViews.h"
 #include "Ui/Debugger/Panes/HeatMapGrid.h"
 #include "Ui/Debugger/Panes/HeatMapPane.h"
 #include "Ui/Debugger/Panes/HeatMapView.h"
@@ -54,6 +56,7 @@ namespace DebuggerTests
     public:
         RECT  GetWalkthroughAreaRect (DebuggerArea area) override  { return shown.contains (area) ? RECT { 10, 10, 100, 100 } : RECT {}; }
         bool  NeedsWalkthroughSample (DebuggerSample) override     { return needsSample; }
+        bool  HasWalkthroughBanks    () override                   { return hasBanks; }
         void  SetWalkthroughSample   (DebuggerSample value) override { sample = value; }
         void  BringWalkthroughArea   (DebuggerArea area) override  { brought.push_back (area); }
         void  RestoreWalkthroughTabs() override                    { restores++; }
@@ -67,6 +70,7 @@ namespace DebuggerTests
         std::set<DebuggerArea>     shown;
         DebuggerSample             sample      = DebuggerSample::None;
         bool                       needsSample = false;
+        bool                       hasBanks    = true;
         std::vector<DebuggerArea>  brought;
         std::vector<DebuggerDemo>  demos;
         int                        restores    = 0;
@@ -358,6 +362,34 @@ namespace DebuggerTests
 
             Assert::IsTrue (std::ranges::find (host.brought, DebuggerArea::Memory) != host.brought.end());
             Assert::IsTrue (std::ranges::find (host.brought, DebuggerArea::CallStack) != host.brought.end());
+        }
+
+
+        //  The Ranges card, which comes next, runs the right demonstration.
+        TEST_METHOD (AMachineWithNoBankedMemoryHasNoBankCard)
+        {
+            for (DebuggerTopic topic : { DebuggerTopic::General, DebuggerTopic::HeatMap })
+            {
+                MockWalkthroughHost   host;
+                MockWalkthroughPrefs  prefs;
+                DebuggerWalkthroughs  walkthroughs (host, &prefs);
+
+                host.hasBanks = false;
+                walkthroughs.Start (topic);
+
+                Assert::AreEqual (DebuggerWalkthroughTopics::GetTopic (topic).steps.size() - 1, (size_t) walkthroughs.GetWalkthrough().GetCount());
+
+                while (!walkthroughs.GetWalkthrough().IsLastStep())
+                {
+                    walkthroughs.GetWalkthrough().Next();
+                    Assert::IsTrue (host.brought.back() != DebuggerArea::HeatMapBank);
+
+                    if (host.brought.back() == DebuggerArea::HeatMapRangeSet)
+                    {
+                        Assert::IsTrue (host.demos.back() == DebuggerDemo::RangeSet);
+                    }
+                }
+            }
         }
 
 
@@ -654,15 +686,18 @@ namespace DebuggerTests
 
 
             Assert::IsTrue (assembly.front().area == DebuggerArea::FileMenu && assembly.front().demo == DebuggerDemo::OpenMenu, L"loading the symbols first");
-            Assert::IsTrue (hasArea (assembly, DebuggerArea::Source));
-            Assert::IsTrue (hasArea (assembly, DebuggerArea::Disassembly));
+
+            for (DebuggerArea area : { DebuggerArea::Source, DebuggerArea::StepBy, DebuggerArea::SourceLine, DebuggerArea::SourceHeat, DebuggerArea::Disassembly })
+            {
+                Assert::IsTrue (hasArea (assembly, area));
+            }
 
             for (DebuggerArea area : { DebuggerArea::Source, DebuggerArea::Locals, DebuggerArea::Autos, DebuggerArea::Watches, DebuggerArea::SoftStack, DebuggerArea::SoftRegisters })
             {
                 Assert::IsTrue (hasArea (c, area));
             }
 
-            for (DebuggerArea area : { DebuggerArea::BasicProgram, DebuggerArea::Breakpoints, DebuggerArea::Watches, DebuggerArea::CallStack })
+            for (DebuggerArea area : { DebuggerArea::BasicProgram, DebuggerArea::StepCommands, DebuggerArea::Breakpoints, DebuggerArea::Autos, DebuggerArea::Watches, DebuggerArea::CallStack })
             {
                 Assert::IsTrue (hasArea (basic, area));
             }
@@ -766,6 +801,7 @@ namespace DebuggerTests
         using DebuggerWindow::GetMenuBarItems;
         using DebuggerWindow::GetWalkthroughsForTest;
         using DebuggerWindow::GetWalkthroughAreaForTest;
+        using DebuggerWindow::GetCodeGroup;
         using DebuggerWindow::GetHeatMapPane;
         using DebuggerWindow::GetHeatRangesPane;
         using DebuggerWindow::GetMenuBar;
@@ -806,7 +842,8 @@ namespace DebuggerTests
 
 
 
-        snapshot->isPaused = isPaused;
+        snapshot->isPaused        = isPaused;
+        snapshot->hasBankedMemory = true;
 
         return snapshot;
     }
@@ -1357,6 +1394,7 @@ namespace DebuggerTests
 
             Assert::IsTrue  (window.IsPaneShownForTest (DebuggerLayout::kBasicProgram), L"the pane is open");
             Assert::IsTrue  (BasicWatches::IsStoppedInProgram (window.GetLatestForTest().basic), L"with the sample");
+            Assert::IsTrue  (window.GetLatestForTest().pc >= 0xD000, L"in a statement, so Autos has its variables");
 
             window.GetWalkthroughsForTest().GetWalkthrough().Close();
 
@@ -1528,6 +1566,92 @@ namespace DebuggerTests
         }
 
 
+        //  With "Show source code" off, source lines are above the sample's
+        //  code on the last card, and the option is off after it.
+        TEST_METHOD (TheAssemblyCardsOutlineTheirPartsAndShowSourceInTheDisassembly)
+        {
+            CassoTheme          theme;
+            TourHost            host;
+            TourWindow          window  (theme, host);
+            DisassemblyOptions  options;
+            RECT                source  = {};
+            RECT                line    = {};
+            RECT                heat    = {};
+            RECT                step    = {};
+            RECT                both    = {};
+            auto                hasRows = [&window]
+            {
+                const std::vector<DisassemblyOptions::Row>  rows = window.GetCodeGroup().GetView (0).GetRows();
+
+                return std::ranges::any_of (rows, [] (const DisassemblyOptions::Row & row) { return row.codeLine < 0; });
+            };
+
+
+
+            options.Set (DisassemblyOptions::Option::Source, false);
+            window.GetCodeGroup().SetOptions (options);
+            window.Relayout();
+            window.TakeSnapshot (MakeSnapshot (true));
+            window.GetWalkthroughsForTest().Start (DebuggerTopic::SourceDebugging);
+            window.GetWalkthroughsForTest().GetWalkthrough().Next();
+            window.Relayout();
+
+            source = window.GetWalkthroughAreaForTest (DebuggerArea::Source);
+            line   = window.GetWalkthroughAreaForTest (DebuggerArea::SourceLine);
+            heat   = window.GetWalkthroughAreaForTest (DebuggerArea::SourceHeat);
+            step   = window.GetWalkthroughAreaForTest (DebuggerArea::StepBy);
+
+            Assert::IsFalse (IsRectEmpty (&heat));
+            Assert::IsTrue  (heat.bottom - heat.top < (source.bottom - source.top) / 4, L"one button");
+            Assert::IsTrue  (IntersectRect (&both, &heat, &source), L"on the source tab's toolbar");
+            Assert::IsTrue  (IntersectRect (&both, &line, &source), L"on the source tab");
+            Assert::IsFalse (IsRectEmpty (&step));
+            Assert::IsTrue  (step.top >= source.bottom, L"on the status bar");
+            Assert::IsFalse (hasRows(), L"not before the last card");
+
+            while (!window.GetWalkthroughsForTest().GetWalkthrough().IsLastStep())
+            {
+                window.GetWalkthroughsForTest().GetWalkthrough().Next();
+            }
+
+            Assert::IsTrue  (hasRows(), L"source lines in the disassembly");
+            Assert::IsFalse (window.GetCodeGroup().GetOptions().IsOn (DisassemblyOptions::Option::Source), L"the option isn't changed");
+
+            window.GetWalkthroughsForTest().GetWalkthrough().Close();
+
+            Assert::IsFalse (hasRows(), L"none after the walkthrough");
+        }
+
+
+        //  Each line of the sample's code has its source line, one is at the
+        //  PC, and its bytes run on from the line before.
+        TEST_METHOD (TheAssemblySamplesCodeMatchesItsSource)
+        {
+            WalkthroughSamples                         samples;
+            WalkthroughSamples::Snapshot               sample  = samples.Apply (MakeSnapshot (true), DebuggerSample::Assembly);
+            const DebuggerViewSnapshot::SourceState  & source  = *sample->source;
+            int                                        current = 0;
+            size_t                                     next    = 0x0300;
+
+
+
+            Assert::IsFalse (sample->codeViews[0].empty());
+
+            for (const DebuggerViewSnapshot::CodeLine & line : sample->codeViews[0])
+            {
+                Assert::AreEqual (next, (size_t) line.address);
+                Assert::IsTrue   (line.sourceLine > 0);
+                Assert::IsTrue   (source.lineRanges->contains ({ line.sourceFileId, line.sourceLine }));
+
+                next    += (line.bytes.size() + 1) / 3;
+                current += line.isCurrent ? 1 : 0;
+            }
+
+            Assert::AreEqual (1, current);
+            Assert::IsTrue   (sample->heatColumns != nullptr && sample->heatColumns->execute[0x0305] > sample->heatColumns->execute[0x0300], L"the loop is hotter");
+        }
+
+
         TEST_METHOD (TheWaybackCardsOutlineTheReverseButtonsAndTheHistoryField)
         {
             CassoTheme  theme;
@@ -1536,6 +1660,7 @@ namespace DebuggerTests
             RECT        bar      = {};
             RECT        reverse  = {};
             RECT        run      = {};
+            RECT        steps    = {};
             RECT        status   = {};
             RECT        both     = {};
 
@@ -1547,9 +1672,12 @@ namespace DebuggerTests
             bar     = window.GetWalkthroughAreaForTest (DebuggerArea::CommandBar);
             reverse = window.GetWalkthroughAreaForTest (DebuggerArea::ReverseCommands);
             run     = window.GetWalkthroughAreaForTest (DebuggerArea::ReverseRun);
+            steps   = window.GetWalkthroughAreaForTest (DebuggerArea::StepCommands);
             status  = window.GetWalkthroughAreaForTest (DebuggerArea::HistoryStatus);
 
             Assert::IsFalse (IsRectEmpty (&run));
+            Assert::IsFalse (IsRectEmpty (&steps));
+            Assert::IsTrue  (steps.left > bar.left && steps.right < run.left, L"the forward step buttons are before the reverse ones");
             Assert::IsTrue  (IntersectRect (&both, &run, &reverse) && EqualRect (&both, &run), L"the run button is one of the reverse buttons");
             Assert::IsTrue  (reverse.right - reverse.left > run.right - run.left, L"with the step buttons beside it");
             Assert::IsTrue  (reverse.right - reverse.left < bar.right - bar.left,  L"and without the forward ones");

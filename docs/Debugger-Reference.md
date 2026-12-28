@@ -1657,7 +1657,8 @@ one on the same cell sits inside the first. The tip lists what marks the cell:
 "PC", "Stack pointer", "Breakpoint #2", "Read data breakpoint #3", "Write data
 breakpoint #4", "Read and write data breakpoint #5" and "Symbol COUT".
 Breakpoints and symbols are on the CPU's addresses, so in a RAM bank's view a
-breakpoint at $D100 marks both language card banks.
+breakpoint at $D100 marks both language card banks. ROM's view marks none
+below $C100, where ROM starts.
 
 Code is drawn two ways. A byte fetched as an instruction's opcode takes the
 full code color, and a byte only ever run as an operand is drawn part of the
@@ -2157,19 +2158,19 @@ when a BASIC line breakpoint is set.
   this pane, Step into runs `BASICSTEP`, Step over `BASICLINE` and Step out
   `BASICOUT`. With heat on, its **Heat** column colors each line by how often
   it ran; see [heat columns](#heat-columns).
-- **Watches** lists the variables while the machine is stopped in a running
-  program. The Automatic section shows the ones the statement being run uses,
-  then the ones the statement just run used, so a step past
-  `I = I + 1` lists I there too; a value that changed since the last stop is in
-  the changed color. `W` with a variable or array element as BASIC writes
-  it, such as `A$`, `N%` or `X(2,3)`, watches it, as it does a plain name the
-  stopped program has, unless a symbol has the name; text typed in the add row
-  is read the same way. `W BASIC name` always watches the variable. `WL` lists
-  each with its value, and the debug project saves them as `WA BASIC name`.
-  The BASIC variables heading expands to every simple variable and array
-  element, each value as `PRINT` writes it. BASIC reads only a name's first
-  two characters, so `HIGH` and `HI` are one variable, and the characters past
-  the second are dimmed.
+- **Autos** lists the variables while the machine is stopped in a running
+  program: the ones the statement being run uses, then the ones the statement
+  just run used, so a step past `I = I + 1` lists I there too. Arrays aren't
+  listed. A value that changed since the last stop is in the changed color.
+- **Watches** lists the variables you add. `W` with a variable or array
+  element as BASIC writes it, such as `A$`, `N%` or `X(2,3)`, watches it, as
+  it does a plain name the stopped program has, unless a symbol has the name;
+  text typed in the add row is read the same way. `W BASIC name` always
+  watches the variable. `WL` lists each with its value, and the debug project
+  saves them as `WA BASIC name`. The BASIC variables heading expands to every
+  simple variable and array element, each value as `PRINT` writes it. BASIC
+  reads only a name's first two characters, so `HIGH` and `HI` are one
+  variable, and the characters past the second are dimmed.
 - **Call stack** lists the active `GOSUB` returns and `FOR` loops first,
   newest first, each with its line; Enter or a double-click brings the line
   into view in the program pane.

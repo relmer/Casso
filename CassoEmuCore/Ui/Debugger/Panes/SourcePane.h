@@ -186,6 +186,10 @@ public:
     int   GetShownFileId () const;
     int   GetShownLine   () const;
 
+    //  A walkthrough card's line: the first in view with a breakpoint, or
+    //  else the line at the PC. False when neither is in view.
+    bool  TryGetCardLineRect (RECT & rect) const;
+
     //  The file line and 1-based column of the focused row, the column at
     //  the caret when the caret is on that row; false with no row focused.
     bool  TryGetCursor   (int & line, int & column) const;

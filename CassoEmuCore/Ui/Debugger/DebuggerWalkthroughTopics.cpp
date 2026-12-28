@@ -56,10 +56,9 @@ static constexpr LPCWSTR  s_kpszSectionsBody   =
 
 static constexpr LPCWSTR  s_kpszBanksTitle     = L"Banks of memory";
 static constexpr LPCWSTR  s_kpszBanksBody      =
-    L"With a Language Card, Bank selects the memory that the map shows. CPU, the default, is the 64 KB the CPU "
-    L"addresses, with whatever is switched in at the time.\n\n"
-    L"Main RAM, Aux RAM, the language cards, and ROM each show where the accesses really went, such as a write to aux memory with "
-    L"RAMWRT on.";
+    L"This machine has more memory than the CPU can address at one time. Bank chooses which memory the map shows.\n\n"
+    L"CPU, the default, is the 64 KB the CPU addresses, with whichever banks were switched in at each access. The other choices "
+    L"each show one bank by itself, even when it isn't switched in.";
 
 static constexpr LPCWSTR  s_kpszRangesTitle    = L"Ranges";
 static constexpr LPCWSTR  s_kpszRangesBody     =
@@ -229,17 +228,20 @@ static const DebuggerWalkthroughTopics::Step  s_kSourceSteps[] =
       L"Your program's source opens in a tab, syntax-highlighted for its particular assembler, and the line at the PC is "
       L"highlighted. If a source file isn't found automatically, simply drag-and-drop it on the debugger to open it." },
 
-    { DebuggerArea::Source, L"Step by line",
+    { DebuggerArea::StepBy, L"Step by line",
       L"When a source tab is active, the stepping operates in source mode, one line at a time. When disassembly is active, "
       L"the debugger single-steps one instruction at a time.\n\n"
       L"You can also click \"Step by\" on the status bar to switch between the two." },
 
-    { DebuggerArea::Source, L"Breakpoints and heat",
-      L"Press F9 on a line, or double-click it, to set a breakpoint there. \"Show heat\", the flame button on the toolbar, "
-      L"shades each line by how often its code ran." },
+    { DebuggerArea::SourceLine, L"Breakpoints on source lines",
+      L"Press F9 on a line, or double-click it, to set a breakpoint there." },
+
+    { DebuggerArea::SourceHeat, L"Heat",
+      L"\"Show heat\", the flame button on the toolbar, shades each line by how often its code ran." },
 
     { DebuggerArea::Disassembly, L"Source in the disassembly",
-      L"Check \"Show source code\" on the disassembly's toolbar to put each line of source above the code it assembled to." },
+      L"Check \"Show source code\" on the disassembly's toolbar to put each line of source above the code it assembled to.",
+      DebuggerDemo::SourceRows },
 };
 
 static const DebuggerWalkthroughTopics::Step  s_kCSteps[] =
@@ -312,11 +314,12 @@ static const DebuggerWalkthroughTopics::Step  s_kProfilerSteps[] =
 static const DebuggerWalkthroughTopics::Step  s_kBasicSteps[] =
 {
     { DebuggerArea::BasicProgram, L"Applesoft BASIC",
-      L"Shows the Applesoft BASIC program in memory, highlighting the currently executing line. Press F9 on a line, or "
+      L"Shows the Applesoft BASIC program in memory, highlighting the currently executing line. When that line has several "
+      L"statements, the ones that aren't running are dimmed. Press F9 on a line, or "
       L"double-click it, to stop there. All of the standard breakpoint and watch things work here too.\n\n"
       L"View > \"Source files\" > \"BASIC program\" opens it." },
 
-    { DebuggerArea::BasicProgram, L"Stepping in BASIC",
+    { DebuggerArea::StepCommands, L"Stepping in BASIC",
       L"With the BASIC pane active, \"Step into\" runs to the next statement, into a GOSUB. \"Step over\" runs to the next "
       L"line, and \"Step out\" runs until the GOSUB returns." },
 
@@ -324,9 +327,14 @@ static const DebuggerWalkthroughTopics::Step  s_kBasicSteps[] =
       L"Stop when a variable changes, or on an error, even one that ONERR handles. The New drop-down in the Breakpoints pane "
       L"lists them under BASIC: Line, \"Variable change\", and Errors." },
 
-    { DebuggerArea::Watches, L"BASIC variables",
-      L"While the program is stopped, the variables the statement uses are listed here. Specify variables like strings and "
-      L"arrays the same way you do in BASIC, such as A$ or X(2,3)." },
+    { DebuggerArea::Autos, L"BASIC variables in Autos",
+      L"Autos lists the variables that the current statement and the one before it use, so the list changes as you step. "
+      L"Arrays aren't listed there. Add an element, such as S(3), to Watches." },
+
+    { DebuggerArea::Watches, L"BASIC variables in Watches",
+      L"Watches lists the variables you add, wherever the program is stopped. Type them the same way you do in BASIC, such as A$ or "
+      L"X(2,3).\n\n"
+      L"Click \"BASIC variables\" at the end of the list to see every variable in the program." },
 
     { DebuggerArea::CallStack, L"GOSUBs and FOR loops",
       L"The GOSUB returns and FOR loops in progress, newest first. Double-click one to see its line." },
@@ -395,11 +403,26 @@ const DebuggerWalkthroughTopics::Topic & DebuggerWalkthroughTopics::GetTopic (De
 
 std::vector<DxuiWalkthroughStep> DebuggerWalkthroughTopics::BuildSteps (DebuggerTopic id)
 {
-    std::vector<DxuiWalkthroughStep>  steps;
+    return BuildSteps (GetTopic (id).steps);
+}
 
 
 
-    for (const Step & step : GetTopic (id).steps)
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWalkthroughTopics::BuildSteps
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DxuiWalkthroughStep> DebuggerWalkthroughTopics::BuildSteps (std::span<const Step> steps)
+{
+    std::vector<DxuiWalkthroughStep>  cards;
+
+
+
+    for (const Step & step : steps)
     {
         DxuiWalkthroughStep  card;
 
@@ -415,10 +438,10 @@ std::vector<DxuiWalkthroughStep> DebuggerWalkthroughTopics::BuildSteps (Debugger
             card.pictureHeightDip = BranchArrowPicture::kHeightDip;
         }
 
-        steps.push_back (std::move (card));
+        cards.push_back (std::move (card));
     }
 
-    return steps;
+    return cards;
 }
 
 
@@ -474,7 +497,9 @@ std::wstring DebuggerWalkthroughTopics::GetPaneId (DebuggerArea area)
         case DebuggerArea::Disassembly:
         case DebuggerArea::DisassemblyTips:
         case DebuggerArea::DisassemblyArrows: pane = DebuggerLayout::kCode;              break;
-        case DebuggerArea::Source:          pane = DebuggerLayout::kSource;              break;
+        case DebuggerArea::Source:
+        case DebuggerArea::SourceLine:
+        case DebuggerArea::SourceHeat:      pane = DebuggerLayout::kSource;              break;
         case DebuggerArea::Console:         pane = DebuggerLayout::kConsole;             break;
         case DebuggerArea::Registers:       pane = DebuggerLayout::kRegisters;           break;
         case DebuggerArea::Breakpoints:     pane = DebuggerLayout::kBreakpoints;         break;
@@ -498,10 +523,12 @@ std::wstring DebuggerWalkthroughTopics::GetPaneId (DebuggerArea area)
         case DebuggerArea::ProfilerTimeline:
         case DebuggerArea::ProfilerView:    pane = DebuggerLayout::kProfiler;            break;
         case DebuggerArea::CommandBar:
+        case DebuggerArea::StepCommands:
         case DebuggerArea::ReverseCommands:
         case DebuggerArea::ReverseRun:
         case DebuggerArea::Timeline:
         case DebuggerArea::HistoryStatus:
+        case DebuggerArea::StepBy:
         case DebuggerArea::FileMenu:
         case DebuggerArea::ProjectMenu:
         case DebuggerArea::LogsMenu:
@@ -522,8 +549,8 @@ std::wstring DebuggerWalkthroughTopics::GetPaneId (DebuggerArea area)
 //  DebuggerWalkthroughTopics::GetSample
 //
 //  The BASIC and C topics have one sample for all of their steps, so their
-//  panes don't change between cards. The assembly topic's is only for its
-//  source: its disassembly card is about the machine's code.
+//  panes don't change between cards. The assembly topic's opens after its
+//  first card, which is about loading a program.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -542,7 +569,7 @@ DebuggerSample DebuggerWalkthroughTopics::GetSample (DebuggerTopic topic, Debugg
     {
         case DebuggerTopic::BasicProgram:    return DebuggerSample::Basic;
         case DebuggerTopic::CDebugging:      return DebuggerSample::C;
-        case DebuggerTopic::SourceDebugging: return (area == DebuggerArea::Source) ? DebuggerSample::Assembly : DebuggerSample::None;
+        case DebuggerTopic::SourceDebugging: return (area == DebuggerArea::FileMenu) ? DebuggerSample::None : DebuggerSample::Assembly;
         default:                             break;
     }
 

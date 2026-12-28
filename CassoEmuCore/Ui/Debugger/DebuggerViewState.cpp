@@ -123,12 +123,13 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     snapshot.mode           = session.GetMode();
     m_commands.AddRequests (snapshot);
 
-    snapshot.machine        = machineInfo.name;
-    snapshot.ioRegisters    = machineInfo.ioRegisters;
-    snapshot.slotCards      = machineInfo.slotCards;
-    snapshot.machineId      = machineInfo.machineId;
-    snapshot.symbolSources  = DescribeSymbolSources (session.GetSymbols());
-    snapshot.heatMapSymbols = m_heatMap.GetHeatMapSymbols (session.GetSymbols());
+    snapshot.machine         = machineInfo.name;
+    snapshot.hasBankedMemory = machineInfo.hasBankedMemory;
+    snapshot.ioRegisters     = machineInfo.ioRegisters;
+    snapshot.slotCards       = machineInfo.slotCards;
+    snapshot.machineId       = machineInfo.machineId;
+    snapshot.symbolSources   = DescribeSymbolSources (session.GetSymbols());
+    snapshot.heatMapSymbols  = m_heatMap.GetHeatMapSymbols (session.GetSymbols());
 
     snapshot.pc        = r.pc;
     snapshot.cycles    = session.GetTarget().GetCycleCount();

@@ -1307,6 +1307,56 @@ int SourcePane::GetShownLine() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SourcePane::TryGetCardLineRect
+//
+//  The rectangle is the whole row, with the gutter's breakpoint mark.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SourcePane::TryGetCardLineRect (RECT & rect) const
+{
+    std::set<int>  lines;
+    bool           isInView = false;
+
+
+
+    if (!m_state.has_value() || m_isLoose)
+    {
+        return false;
+    }
+
+    for (const std::tuple<int, int, int> & each : m_state->breakpointLines)
+    {
+        if (std::get<0> (each) == m_fileId)
+        {
+            lines.insert (std::get<1> (each));
+        }
+    }
+
+    for (int line : lines)
+    {
+        isInView = isInView || m_view->GetCellRectPx (GetRowOfLine (line), 0, rect);
+    }
+
+    if (!isInView && GetShownFileId() == m_fileId)
+    {
+        isInView = m_view->GetCellRectPx (GetRowOfLine (GetShownLine()), 0, rect);
+    }
+
+    if (isInView)
+    {
+        rect.left = m_view->GetBounds().left;
+    }
+
+    return isInView;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SourcePane::GetFileName
 //
 ////////////////////////////////////////////////////////////////////////////////

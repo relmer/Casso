@@ -172,15 +172,26 @@ void DebuggerWalkthroughs::Request (DebuggerTopic topic)
 //
 //  A topic's walkthrough from its first step, after the welcome card if
 //  withIntro is set (FR-437). An open one is replaced, and its topic is
-//  seen.
+//  seen. A machine with no banked memory has nothing to choose in the heat
+//  map's Bank drop-down, so it doesn't get that card.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DebuggerWalkthroughs::Start (DebuggerTopic topic, bool withIntro)
 {
-    std::vector<DxuiWalkthroughStep>  steps = DebuggerWalkthroughTopics::BuildSteps (topic);
+    std::span<const DebuggerWalkthroughTopics::Step>  all      = DebuggerWalkthroughTopics::GetTopic (topic).steps;
+    std::vector<DebuggerWalkthroughTopics::Step>      chosen;
+    std::vector<DxuiWalkthroughStep>                  steps;
+    bool                                              hasBanks = m_host.HasWalkthroughBanks();
 
 
+
+    std::ranges::copy_if (all, std::back_inserter (chosen), [hasBanks] (const DebuggerWalkthroughTopics::Step & step)
+    {
+        return hasBanks || step.area != DebuggerArea::HeatMapBank;
+    });
+
+    steps = DebuggerWalkthroughTopics::BuildSteps (chosen);
 
     AddSampleNote (topic, steps);
 
@@ -197,6 +208,7 @@ void DebuggerWalkthroughs::Start (DebuggerTopic topic, bool withIntro)
     }
 
     m_topic     = topic;
+    m_steps     = std::move (chosen);
     m_hasIntro  = withIntro;
     m_isOnIntro = withIntro;
     m_walkthrough.Open (std::move (steps));
@@ -479,17 +491,16 @@ DebuggerDemo DebuggerWalkthroughs::GetStepDemo() const
 
 const DebuggerWalkthroughTopics::Step * DebuggerWalkthroughs::GetShownStep() const
 {
-    std::span<const DebuggerWalkthroughTopics::Step>  steps = DebuggerWalkthroughTopics::GetTopic (m_topic).steps;
-    int                                               index = m_walkthrough.GetStep() - (m_hasIntro ? 1 : 0);
+    int  index = m_walkthrough.GetStep() - (m_hasIntro ? 1 : 0);
 
 
 
-    if (!m_walkthrough.IsOpen() || index < 0 || index >= (int) steps.size())
+    if (!m_walkthrough.IsOpen() || index < 0 || index >= (int) m_steps.size())
     {
         return nullptr;
     }
 
-    return &steps[index];
+    return &m_steps[(size_t) index];
 }
 
 

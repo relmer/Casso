@@ -227,8 +227,8 @@ replaces the program in memory with a listing, such as
 **What you should see:** the stop in step 3 reports that `A$` changed in line
 220, and the machine stops at the start of the next statement, line 230. The
 line being run appears in the PC's row color and arrow in the BASIC program pane, with
-its statement in full color. The Automatic section of the Watches pane lists
-the variables the statement being run uses.
+its statement in full color. The Autos pane lists the variables the statement
+being run uses.
 
 **Reference:** [Applesoft BASIC](Debugger-Reference.md#applesoft-basic),
 [BASIC breakpoints and steps](Debugger-Reference.md#basic-breakpoints-and-steps)

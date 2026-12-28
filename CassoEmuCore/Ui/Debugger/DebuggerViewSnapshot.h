@@ -321,6 +321,9 @@ struct DebuggerViewSnapshot
     std::string                  runNotice;
     std::string                  machine;
 
+    //  Whether the machine has aux RAM or a language card.
+    bool                         hasBankedMemory = false;
+
     //  The error or result of the last action run from the window, not the
     //  console, and where the window displays it: over a pane, or in a
     //  message box. The console has no line of it. The serial changes with

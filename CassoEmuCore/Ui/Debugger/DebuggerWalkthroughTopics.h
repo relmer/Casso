@@ -35,7 +35,7 @@ enum class DebuggerTopic
 //  zoomed in partway, then all the way, on the busiest code, and then with
 //  that byte's tip and its menu open; the step's menu open, and its submenu
 //  where the area is one; the profiler opened, closed again after the step if it was
-//  closed; or the profiler's flame graph.
+//  closed; the profiler's flame graph; or source lines in the disassembly.
 enum class DebuggerDemo
 {
     None,
@@ -46,6 +46,7 @@ enum class DebuggerDemo
     OpenMenu,
     OpenProfiler,
     FlameGraph,
+    SourceRows,
 };
 
 
@@ -64,6 +65,7 @@ enum class DebuggerSample
 enum class DebuggerArea
 {
     CommandBar,
+    StepCommands,       // the command bar's Step into, Step over, and Step out
     ReverseCommands,    // the command bar's buttons that step and run backward
     ReverseRun,         // the last of them, Reverse continue
     Timeline,
@@ -72,6 +74,9 @@ enum class DebuggerArea
     DisassemblyTips,    // the inputs and results beside the instruction at the PC
     DisassemblyArrows,  // the branch arrows to and from the instruction at the PC
     Source,
+    SourceLine,         // a line of source with a breakpoint, or the line at the PC
+    SourceHeat,         // the source toolbar's Show heat button
+    StepBy,             // the status bar's Step by item
     Console,
     Trace,
     Registers,
@@ -140,6 +145,7 @@ public:
     static std::span<const Topic>            GetTopics  ();
     static const Topic                     & GetTopic   (DebuggerTopic id);
     static std::vector<DxuiWalkthroughStep>  BuildSteps (DebuggerTopic id);
+    static std::vector<DxuiWalkthroughStep>  BuildSteps (std::span<const Step> steps);
     static DxuiWalkthroughStep               BuildIntro ();
 
     //  The layout id of the pane an area is, empty for the bars and None.

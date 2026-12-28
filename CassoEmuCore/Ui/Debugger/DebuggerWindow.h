@@ -1047,7 +1047,8 @@ private:
     RECT                                   GetWalkthroughAreaRect  (DebuggerArea area) override;
     RECT                                   GetHeatMapPartRect      (DebuggerArea area);
     RECT                                   GetProfilerPartRect     (DebuggerArea area);
-    RECT                                   GetHistoryPartRect      (DebuggerArea area);
+    RECT                                   GetCommandPartRect      (DebuggerArea area);
+    RECT                                   GetSourcePartRect       (DebuggerArea area);
     RECT                                   GetCodeTipsRect         ();
     RECT                                   GetCodeArrowsRect       ();
     bool                                   IsPaneGroupRect         (const std::wstring & pane, const RECT & rect);
@@ -1057,6 +1058,7 @@ private:
     static const wchar_t                 * GetSubmenuOf            (DebuggerArea area);
     static const wchar_t                 * GetMenuRowOf            (DebuggerArea area);
     bool                                   NeedsWalkthroughSample  (DebuggerSample sample) override;
+    bool                                   HasWalkthroughBanks     () override { return m_machineSnapshot != nullptr && m_machineSnapshot->hasBankedMemory; }
     void                                   SetWalkthroughSample    (DebuggerSample sample) override;
     void                                   SaveWalkthroughFronts   ();
     void                                   MakeWalkthroughRoom     ();

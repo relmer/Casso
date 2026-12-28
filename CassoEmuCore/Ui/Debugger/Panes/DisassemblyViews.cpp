@@ -298,7 +298,7 @@ std::vector<DxuiToolbar::Entry> DisassemblyGroup::BuildBarEntries()
         command->id        = kOptionEntry + (int) option;
         command->label     = DisassemblyOptions::GetLabel (option);
         command->dispatch  = [this, option] { ToggleOption (option); };
-        command->isChecked = [this, option] { return m_options.IsOn (option); };
+        command->isChecked = [this, option] { return (option == DisassemblyOptions::Option::Source) ? IsSourceShown() : m_options.IsOn (option); };
         command->isEnabled = [this, option] { return IsOptionEnabled (option); };
 
         if (option == DisassemblyOptions::Option::Source)
@@ -311,7 +311,7 @@ std::vector<DxuiToolbar::Entry> DisassemblyGroup::BuildBarEntries()
             {
                 const DebuggerViewSnapshot  * snapshot = m_latest.Get();
 
-                return DisassemblyOptions::GetLineNumbersTip (snapshot != nullptr && snapshot->source.has_value(), m_options.IsOn (DisassemblyOptions::Option::Source));
+                return DisassemblyOptions::GetLineNumbersTip (snapshot != nullptr && snapshot->source.has_value(), IsSourceShown());
             };
         }
         else if (option == DisassemblyOptions::Option::Symbols)
@@ -394,6 +394,33 @@ void DisassemblyGroup::ToggleOption (DisassemblyOptions::Option option)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DisassemblyGroup::SetSourceDemo
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DisassemblyGroup::SetSourceDemo (bool isOn)
+{
+    if (isOn == m_isSourceDemo)
+    {
+        return;
+    }
+
+    m_isSourceDemo = isOn;
+
+    for (int view = 0; view < DebuggerViewState::kMaxCodeViews && m_latest.Get() != nullptr; view++)
+    {
+        ApplyView (view);
+    }
+
+    m_paneLayout.Repaint();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DisassemblyGroup::IsOptionEnabled
 //
 //  Source and line numbers only once a debug file maps the code; the line
@@ -415,7 +442,7 @@ bool DisassemblyGroup::IsOptionEnabled (DisassemblyOptions::Option option) const
 
     if (option == DisassemblyOptions::Option::LineNumbers)
     {
-        return hasDebugFile && m_options.IsOn (DisassemblyOptions::Option::Source);
+        return hasDebugFile && IsSourceShown();
     }
 
     return hasDebugFile;
@@ -651,7 +678,7 @@ DisassemblyGroup::RowContext DisassemblyGroup::MakeRowContext (int view)
 
 
     context.textColors = m_look.GetTextColors();
-    context.source     = m_options.IsOn (DisassemblyOptions::Option::Source) && IsOptionEnabled (DisassemblyOptions::Option::Source);
+    context.source     = IsSourceShown() && IsOptionEnabled (DisassemblyOptions::Option::Source);
     context.numbers    = m_options.IsOn (DisassemblyOptions::Option::LineNumbers) && IsOptionEnabled (DisassemblyOptions::Option::LineNumbers);
 
     DisassemblyCells::ShowColumns (*context.list, m_options);
@@ -1045,18 +1072,20 @@ void DisassemblyGroup::ApplyHistory (const HistoryStatus & status)
 //
 //  With source rows, a view's lines run past its rows, and the CPU thread
 //  uses how many are in view to bring the PC on screen and to center it;
-//  only a change is sent.
+//  only a change is sent. A walkthrough's sample isn't the machine's code, so
+//  its count isn't sent.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DisassemblyGroup::SendShownLines (int view, const std::vector<DisassemblyOptions::Row> & built)
 {
-    IDebuggerWindowHost  * host  = m_windowHost;
-    int                    shown = DisassemblyOptions::CountShownLines (built, GetCodeList (view)->GetVisibleRowCapacity());
+    IDebuggerWindowHost  * host     = m_windowHost;
+    int                    shown    = DisassemblyOptions::CountShownLines (built, GetCodeList (view)->GetVisibleRowCapacity());
+    bool                   isSample = m_latest.Get()->source.has_value() && m_latest.Get()->source->sampleText != nullptr;
 
 
 
-    if (host != nullptr && shown > 0 && shown != m_shownSentTo[(size_t) view])
+    if (host != nullptr && !isSample && shown > 0 && shown != m_shownSentTo[(size_t) view])
     {
         m_shownSentTo[(size_t) view] = shown;
         host->SetDebuggerCodeShown (shown, view);

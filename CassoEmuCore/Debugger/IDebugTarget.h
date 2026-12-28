@@ -81,6 +81,9 @@ struct DebugMachineInfo
     //  The model's directory name, by which the memory panes label the parts
     //  of its system ROM.
     std::string                         machineId;
+
+    //  Whether the machine has aux RAM or a language card.
+    bool                                hasBankedMemory = false;
 };
 
 //  The Disk II controller's state, read from its getters, never through the
