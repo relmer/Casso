@@ -5,8 +5,11 @@
 #include "Config/GlobalUserPrefs.h"
 #include "Config/UserConfigStore.h"
 #include "HResultAssert.h"
+#include "Shell/Input/IKeyboardLayoutInfo.h"
+#include "Ui/Settings/KeyboardPageState.h"
 #include "Ui/Settings/PendingPrefsEdits.h"
 #include "Ui/Settings/SettingsApplyController.h"
+#include "resource.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -140,6 +143,107 @@ public:
         Assert::AreEqual (!f.before.autoHideDrives, onDisk.autoHideDrives);
         Assert::AreEqual (!f.before.showSwitchBar,  onDisk.showSwitchBar);
         Assert::AreEqual (size_t (0), f.host.notifications.size());
+    }
+
+
+    TEST_METHOD (Ok_SavesAndAppliesTheShortcuts)
+    {
+        Fixture      f;
+        ShortcutSet  shortcuts;
+
+
+
+        shortcuts.Assign (IDM_MACHINE_RESET, { VK_F9, true });
+        f.apply.StageShortcuts (shortcuts);
+        Assert::AreEqual (size_t (0), f.host.shortcutSets.size(), L"staged shortcuts wait for OK");
+
+        f.apply.CommitApply();
+
+        Assert::IsTrue   (f.ReadFile().shortcuts == shortcuts.GetOverrides());
+        Assert::AreEqual (size_t (1), f.host.shortcutSets.size());
+        Assert::IsTrue   (f.host.shortcutSets[0] == shortcuts);
+    }
+
+
+    TEST_METHOD (Ok_WithoutChangedShortcuts_DoesNotWriteThem)
+    {
+        Fixture  f;
+
+
+
+        f.EditScreenshots();
+        f.apply.CommitApply();
+
+        Assert::IsTrue   (f.ReadFile().shortcuts.empty());
+        Assert::AreEqual (size_t (0), f.host.shortcutSets.size());
+    }
+
+
+    TEST_METHOD (Cancel_DropsTheShortcuts)
+    {
+        Fixture      f;
+        ShortcutSet  shortcuts;
+
+
+
+        shortcuts.Assign (IDM_MACHINE_RESET, { VK_F9, true });
+        f.apply.StageShortcuts (shortcuts);
+        f.apply.Cancel();
+        f.apply.CommitApply();
+
+        Assert::IsTrue   (f.ReadFile().shortcuts.empty());
+        Assert::AreEqual (size_t (0), f.host.shortcutSets.size());
+    }
+
+
+    TEST_METHOD (FailedSaveAtOk_DoesNotApplyTheShortcuts)
+    {
+        Fixture      f;
+        ShortcutSet  shortcuts;
+
+
+
+        shortcuts.Assign (IDM_MACHINE_RESET, { VK_F9, true });
+        f.apply.StageShortcuts (shortcuts);
+
+        f.fs.fFailWrite = true;
+        f.apply.CommitApply();
+
+        Assert::AreEqual (size_t (1), f.host.notifications.size());
+        Assert::AreEqual (size_t (0), f.host.shortcutSets.size());
+        Assert::IsTrue   (f.prefs.shortcuts.empty(), L"a later save does not write them");
+    }
+
+
+    TEST_METHOD (ResetShortcuts_ThroughOkAndCancel)
+    {
+        Fixture                 f;
+        NullKeyboardLayoutInfo  layout;
+        KeyboardPageState       page (layout);
+        ShortcutSet             changed;
+
+
+
+        changed.Assign (IDM_MACHINE_RESET, { VK_F9,  true });
+        changed.Assign (IDM_MACHINE_PAUSE, { VK_F11, true });
+        f.apply.StageShortcuts (changed);
+        f.apply.CommitApply();
+
+        page.Start (changed);
+        page.SelectCommand (IDM_MACHINE_RESET);
+        page.RequestResetCommand();
+        f.apply.StageShortcuts (page.GetShortcuts());
+        f.apply.CommitApply();
+        Assert::AreEqual (size_t (1), f.ReadFile().shortcuts.size(), L"one of the two is reset");
+
+        page.ResetAllShortcuts();
+        f.apply.StageShortcuts (page.GetShortcuts());
+        f.apply.Cancel();
+        Assert::AreEqual (size_t (1), f.ReadFile().shortcuts.size(), L"after Cancel");
+
+        f.apply.StageShortcuts (page.GetShortcuts());
+        f.apply.CommitApply();
+        Assert::IsTrue   (f.ReadFile().shortcuts.empty(), L"after Reset all shortcuts and OK");
     }
 
 

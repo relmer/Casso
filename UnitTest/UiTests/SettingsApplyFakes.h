@@ -6,6 +6,7 @@
 #include "SettingsRecordingSink.h"
 
 #include "Config/GlobalUserPrefs.h"
+#include "Shell/Input/ShortcutSet.h"
 #include "Ui/Settings/IMachineConfigApplyHost.h"
 #include "Ui/Settings/IMachineSwitcher.h"
 #include "Ui/Settings/ISettingsApplyHost.h"
@@ -59,6 +60,7 @@ class FakeSettingsApplyHost : public ISettingsApplyHost, public IMachineConfigAp
 public:
     std::vector<std::string>                   calls;
     std::vector<std::wstring>                  notifications;
+    std::vector<ShortcutSet>                   shortcutSets;
     std::wstring                               currentMachine;
     GlobalUserPrefs                          * prefs = nullptr;
     SettingsRecordingSink                      sink;
@@ -116,6 +118,11 @@ public:
         {
             prefs->showSwitchBar = shown;
         }
+    }
+
+    void SetShortcuts (const ShortcutSet & shortcuts) override
+    {
+        shortcutSets.push_back (shortcuts);
     }
 
 

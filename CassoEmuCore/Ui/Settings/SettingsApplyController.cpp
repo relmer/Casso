@@ -97,7 +97,8 @@ bool SettingsApplyController::HasStagedPicks() const
     return !m_pendingTheme.empty()             ||
            m_pendingCrtMonitor.has_value()     ||
            m_pendingAutoHideDrives.has_value() ||
-           m_pendingSwitchBar.has_value();
+           m_pendingSwitchBar.has_value()      ||
+           m_pendingShortcuts.has_value();
 }
 
 
@@ -116,6 +117,7 @@ void SettingsApplyController::ClearStagedPicks()
     m_pendingCrtMonitor.reset();
     m_pendingAutoHideDrives.reset();
     m_pendingSwitchBar.reset();
+    m_pendingShortcuts.reset();
 }
 
 
@@ -176,7 +178,8 @@ void SettingsApplyController::ApplyThemeLive (const std::string & name)
 //  CommitApply
 //
 //  Applies the staged theme and the Theme page's check boxes, then saves
-//  them with the Screenshots edits.
+//  them with the Screenshots edits and the shortcuts. The shortcuts take
+//  effect only once they are saved.
 //
 //  A window with unsaved edits to the other preferences has its baseline
 //  registered with the store, so the saves here write that window's
@@ -186,10 +189,11 @@ void SettingsApplyController::ApplyThemeLive (const std::string & name)
 
 void SettingsApplyController::CommitApply()
 {
-    HRESULT  hrSave    = S_OK;
-    HRESULT  hrTheme   = S_OK;
-    bool     hasEdits  = m_edits.HasEdits();
-    bool     hasStaged = HasStagedPicks();
+    HRESULT                                          hrSave         = S_OK;
+    HRESULT                                          hrTheme        = S_OK;
+    bool                                             hasEdits       = m_edits.HasEdits();
+    bool                                             hasStaged      = HasStagedPicks();
+    std::map<std::string, std::vector<std::string>>  savedShortcuts;
 
 
 
@@ -228,6 +232,12 @@ void SettingsApplyController::CommitApply()
         m_host->SetSwitchBarShown (*m_pendingSwitchBar);
     }
 
+    if (m_pendingShortcuts.has_value())
+    {
+        savedShortcuts     = m_prefs->shortcuts;
+        m_prefs->shortcuts = m_pendingShortcuts->GetOverrides();
+    }
+
     // The host saves the theme and each check box with no result for a
     // failed save. This save writes the Screenshots edits, and its result
     // is the one for all of them, since each save writes the whole file.
@@ -240,6 +250,15 @@ void SettingsApplyController::CommitApply()
     // edits reverts to this committed state. After one that failed, the old
     // baseline is what Cancel reverts to.
     m_edits.FinishSave (hrSave);
+
+    if (m_pendingShortcuts.has_value() && SUCCEEDED (hrSave))
+    {
+        m_host->SetShortcuts (*m_pendingShortcuts);
+    }
+    else if (m_pendingShortcuts.has_value())
+    {
+        m_prefs->shortcuts = std::move (savedShortcuts);
+    }
 
     // Posted, because this runs inside the window's OnOk: a modal opened
     // here would run a nested message loop before the window closes.

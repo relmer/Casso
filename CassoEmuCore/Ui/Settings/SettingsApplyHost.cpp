@@ -11,6 +11,7 @@
 #include "Shell/Components/ShellInput.h"
 #include "Shell/Components/ShellRenderer.h"
 #include "Shell/Components/ShellSettings.h"
+#include "Shell/Components/ShellWindow.h"
 
 
 
@@ -111,6 +112,25 @@ void SettingsApplyHost::SetAutoHideDrives (bool enabled)
 void SettingsApplyHost::SetSwitchBarShown (bool shown)
 {
     m_shell.GetChrome().SetSwitchBarShown (shown);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetShortcuts
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsApplyHost::SetShortcuts (const ShortcutSet & shortcuts)
+{
+    HRESULT  hr = m_shell.GetWindow().SetShortcuts (shortcuts);
+
+
+
+    IGNORE_RETURN_VALUE (hr, S_OK);
 }
 
 

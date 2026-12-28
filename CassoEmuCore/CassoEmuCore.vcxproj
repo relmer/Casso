@@ -1879,6 +1879,8 @@
     <ClCompile Include="Ui\Settings\SettingsInfoTip.cpp" />
     <ClCompile Include="Ui\Settings\SscSettingsModel.cpp" />
     <ClCompile Include="Ui\Settings\SscSwitchesView.cpp" />
+    <ClCompile Include="Ui\Settings\KeyboardPage.cpp" />
+    <ClCompile Include="Ui\Settings\ShortcutCaptureField.cpp" />
     <ClCompile Include="Ui\Settings\ScreenshotsPage.cpp" />
     <ClCompile Include="Ui\Settings\ThemePage.cpp" />
     <ClCompile Include="Ui\UiShell.cpp" />
@@ -3877,6 +3879,8 @@
     <ClInclude Include="Ui\Settings\SettingsInfoTip.h" />
     <ClInclude Include="Ui\Settings\SscSettingsModel.h" />
     <ClInclude Include="Ui\Settings\SscSwitchesView.h" />
+    <ClInclude Include="Ui\Settings\KeyboardPage.h" />
+    <ClInclude Include="Ui\Settings\ShortcutCaptureField.h" />
     <ClInclude Include="Ui\Settings\ScreenshotsPage.h" />
     <ClInclude Include="Ui\Settings\ThemePage.h" />
     <ClInclude Include="Ui\UiShell.h" />

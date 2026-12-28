@@ -1,0 +1,932 @@
+#include "Pch.h"
+
+#include "KeyboardPage.h"
+
+#include "Core/UnicodeSymbols.h"
+
+
+
+
+// Layout metrics (DIP).
+static constexpr int    s_kPagePadDp       = 16;
+static constexpr int    s_kRowDp           = 28;
+static constexpr int    s_kGapDp           = 8;
+static constexpr int    s_kListRowDp       = 26;
+static constexpr int    s_kListRows        = 9;
+static constexpr int    s_kCommandColumnDp = 270;
+static constexpr int    s_kNameColumnDp    = 200;
+static constexpr int    s_kCaptureDp       = 240;
+static constexpr int    s_kButtonPadDp     = 14;
+static constexpr float  s_kListRadiusDp    = 4.0f;
+static constexpr float  s_kTextDip         = 13.0f;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  KeyboardPage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+KeyboardPage::KeyboardPage (std::wstring title)
+    : DxuiPropertyPage (std::move (title))
+{
+    std::vector<DxuiListView::Column>  columns (3);
+
+
+
+    for (IDxuiControl * control : std::initializer_list<IDxuiControl *> {
+             &m_heading, &m_search, &m_searchKeys, &m_searchKeysButton, &m_list, &m_selectedLabel, &m_noShortcut,
+             &m_addLabel, &m_capture, &m_resetCommand, &m_resetAll, &m_notice })
+    {
+        Adopt (*control);
+    }
+
+    m_heading.SetText     (L"Shortcuts");
+    m_heading.SetTextRole (DxuiTextRole::Heading);
+    m_heading.SetFontWeight (DxuiFontWeight::SemiBold);
+
+    m_search.SetPlaceholder             (L"Search commands");
+    m_searchKeys.SetPlaceholder         (L"Press the shortcut to find");
+    m_searchKeys.SetVisible             (false);
+    m_searchKeysButton.SetGlyph          (s_kpszMdl2Keyboard);
+    m_searchKeysButton.SetAccessibleName (L"Search by shortcut");
+    m_searchKeysButton.SetTip            (L"Search by shortcut");
+
+    columns[kCommandColumn].title     = L"Command";
+    columns[kCommandColumn].widthDip  = s_kCommandColumnDp;
+    columns[kNameColumn].title        = L"Name";
+    columns[kNameColumn].widthDip     = s_kNameColumnDp;
+    columns[kShortcutColumn].title    = L"Shortcut";
+    columns[kShortcutColumn].stretch  = true;
+
+    m_list.SetColumns             (std::move (columns));
+    m_list.SetShowHeader          (true);
+    m_list.SetRowHeightDip        (s_kListRowDp);
+    m_list.SetAlwaysShowSelection (true);
+    m_list.SetKeyboardColumnNav   (true);
+    m_list.SetHeaderTabStop       (false);
+    m_list.SetKeyboardMoveNotify  (true);
+    m_list.SetTipFn               ([this] (POINT clientPx, DxuiTip & tip) { return TryGetListTip (clientPx, tip); });
+
+    m_noShortcut.SetText     (L"None");
+    m_noShortcut.SetTextRole (DxuiTextRole::Muted);
+    m_addLabel.SetText       (L"Add:");
+    m_capture.SetPlaceholder (L"Press the new shortcut");
+    m_resetCommand.SetLabel  (L"Reset this command");
+    m_resetAll.SetLabel      (L"Reset all shortcuts");
+    m_notice.SetVisible      (false);
+
+    WireCallbacks();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MakeRect
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT KeyboardPage::MakeRect (int left, int top, int width, int height)
+{
+    return { left, top, left + width, top + height };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MeasureTextPx
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int KeyboardPage::MeasureTextPx (const std::wstring & text, const DxuiDpiScaler & scaler)
+{
+    float    widthDip = 0.0f;
+    HRESULT  hr       = DxuiTextRenderer::MeasureLineDip (text.c_str(), s_kTextDip, DxuiTheme::GetUiFace(), DxuiFontWeight::Normal, widthDip);
+
+
+
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    return (int) std::ceil (scaler.ToPxf (widthDip));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetButtonPx
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int KeyboardPage::GetButtonPx (const DxuiButton & button, const DxuiDpiScaler & scaler)
+{
+    return MeasureTextPx (button.GetAccessibleName(), scaler) + scaler.ToPx (s_kButtonPadDp) * 2;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WireCallbacks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyboardPage::WireCallbacks()
+{
+    m_search.SetOnChange ([this] (const std::wstring & text)
+    {
+        if (m_state != nullptr)
+        {
+            m_state->SetFilterText (text);
+            Rebuild();
+        }
+    });
+
+    m_searchKeysButton.SetOnClick ([this] ()
+    {
+        SetSearchByKeys (!m_isSearchByKeys);
+        RequestFocus    (m_isSearchByKeys ? static_cast<IDxuiControl &> (m_searchKeys) : m_search);
+    });
+
+    m_list.SetOnSelectionChanged ([this] (int row) { OnRowSelected (row); });
+    m_searchKeys.SetOnStroke  ([this] (const DxuiKeyStroke & stroke, bool)                  { OnSearchStroke (stroke); });
+    m_capture.SetOnStroke     ([this] (const DxuiKeyStroke & stroke, bool isWindowsKeyDown) { OnNewStroke (stroke, isWindowsKeyDown); });
+    m_resetCommand.SetOnClick ([this] ()                                                    { OnReset (false); });
+    m_resetAll.SetOnClick     ([this] ()                                                    { OnReset (true); });
+    m_notice.SetOnAction      ([this] (size_t index)                                        { OnNoticeAnswer (index == 0); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyboardPage::SetState (KeyboardPageState * state)
+{
+    m_state = state;
+    Rebuild();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetPopupHost
+//
+//  The search box opens its context menu and reads the clipboard on this window.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyboardPage::SetPopupHost (DxuiHwndSource * host)
+{
+    m_search.SetHwnd (host != nullptr ? host->GetHwnd() : nullptr);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Rebuild
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyboardPage::Rebuild()
+{
+    if (m_state != nullptr)
+    {
+        SyncList();
+        OnCommandChanged();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SyncList
+//
+//  Fills the list with the commands that match the search, under a row for
+//  each menu's title.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyboardPage::SyncList()
+{
+    std::vector<std::vector<DxuiListView::Cell>>  rows;
+    int                                           selected = -1;
+
+
+
+    m_rowCommands.clear();
+
+    for (const KeyboardPageRow & row : m_state->GetRows())
+    {
+        std::vector<DxuiListView::Cell>  cells (3);
+
+        if (!row.isTitle && row.commandId == m_state->GetSelectedCommand())
+        {
+            selected = (int) rows.size();
+        }
+
+        cells[kCommandColumn].text     = (row.isChanged ? std::wstring (s_kpszBlackCircle) + L" " : std::wstring()) + row.text;
+        cells[kCommandColumn].weight   = row.isTitle ? DxuiFontWeight::SemiBold : DxuiFontWeight::Normal;
+        cells[kCommandColumn].spansRow = row.isTitle;
+        cells[kNameColumn].text        = row.name;
+        cells[kNameColumn].dim         = true;
+        cells[kShortcutColumn].text    = row.shortcuts;
+
+        rows.push_back (std::move (cells));
+        m_rowCommands.push_back ({ row.commandId, row.isChanged });
+    }
+
+    m_list.SetRows (std::move (rows));
+    SelectRow      (selected);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SelectRow
+//
+//  Selects a command's row in the list and scrolls it into view, with the
+//  title above it when it is the title's first command.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyboardPage::SelectRow (int row)
+{
+    m_selectedRow = row;
+    m_list.SetSelectedRow (row);
+
+    if (row > 0 && m_rowCommands[(size_t) row - 1].first == 0)
+    {
+        m_list.EnsureVisible (row - 1);
+    }
+
+    if (row >= 0)
+    {
+        m_list.EnsureVisible (row);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnRowSelected
+//
+//  A title can't be selected: the selection goes past it, in the direction it
+//  was moving, to a command.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyboardPage::OnRowSelected (int row)
+{
+    int  target = row;
+
+
+
+    if (m_state == nullptr || row < 0 || row >= (int) m_rowCommands.size())
+    {
+        return;
+    }
+
+    //  The first row is a title, and a title is always followed by a command.
+    if (m_rowCommands[(size_t) row].first == 0)
+    {
+        target = (row > 0 && row < m_selectedRow) ? row - 1 : row + 1;
+    }
+
+    SelectRow              (target);
+    m_state->SelectCommand (m_rowCommands[(size_t) target].first);
+    OnCommandChanged();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SyncSelection
+//
+//  Fills the part of the page about the selected command.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyboardPage::SyncSelection()
+{
+    const std::vector<DxuiKeyStroke>  & strokes    = m_state->GetSelectedStrokes();
+    bool                                hasCommand = m_state->GetSelectedCommand() != 0;
+
+
+
+    while (m_strokes.size() < strokes.size())
+    {
+        size_t                      index = m_strokes.size();
+        std::unique_ptr<StrokeRow>  row   = std::make_unique<StrokeRow>();
+
+        row->remove.SetLabel   (L"Remove");
+        row->remove.SetOnClick ([this, index] () { OnRemove (index); });
+        Adopt (row->keys);
+        Adopt (row->remove);
+        m_strokes.push_back (std::move (row));
+    }
+
+    m_shownStrokes = strokes.size();
+
+    for (size_t i = 0; i < m_strokes.size(); i++)
+    {
+        m_strokes[i]->keys.SetVisible   (i < m_shownStrokes);
+        m_strokes[i]->remove.SetVisible (i < m_shownStrokes);
+
+        if (i < m_shownStrokes)
+        {
+            m_strokes[i]->keys.SetText (m_state->FormatStroke (strokes[i]));
+        }
+    }
+
+    m_selectedLabel.SetText    (hasCommand ? std::format (L"Shortcuts for {}:", m_state->GetSelectedLabel()) : std::wstring());
+    m_noShortcut.SetVisible    (hasCommand && strokes.empty());
+    m_capture.SetEnabled       (hasCommand);
+    m_resetCommand.SetEnabled  (m_state->CanResetCommand());
+    m_resetAll.SetEnabled      (m_state->HasChangedShortcuts());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SyncNotice
+//
+//  The buttons are not replaced while the infobar goes away, since that can be
+//  in the click of one of them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyboardPage::SyncNotice()
+{
+    KeyboardPageNotice         notice  = m_state->GetNotice();
+    std::vector<std::wstring>  actions;
+
+
+
+    if (notice.IsShown())
+    {
+        if (notice.IsQuestion())
+        {
+            actions = { notice.acceptText, L"Cancel" };
+        }
+
+        m_notice.SetText     (notice.text);
+        m_notice.SetSeverity (notice.IsQuestion() ? DxuiInfoBar::Severity::Warning : DxuiInfoBar::Severity::Info);
+        m_notice.SetActions  (actions);
+    }
+
+    m_notice.SetVisible (notice.IsShown());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnCommandChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyboardPage::OnCommandChanged()
+{
+    SyncSelection();
+    SyncNotice();
+    Relayout();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetSearchByKeys
+//
+//  Switches the search between text and keys. Either way every command is
+//  listed until the user types or presses something, and the selected command
+//  stays selected.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyboardPage::SetSearchByKeys (bool isByKeys)
+{
+    m_isSearchByKeys = isByKeys;
+    m_isSearchEnding = false;
+
+    m_search.SetText        (L"");
+    m_searchKeys.SetText    (L"");
+    m_search.SetVisible     (!isByKeys);
+    m_searchKeys.SetVisible (isByKeys);
+
+    if (m_state != nullptr)
+    {
+        m_state->SetFilterText (L"");
+        Rebuild();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnSearchStroke
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyboardPage::OnSearchStroke (const DxuiKeyStroke & stroke)
+{
+    if (m_state != nullptr)
+    {
+        m_state->SetFilterStroke (stroke);
+        m_searchKeys.SetText     (m_state->GetFilterStrokeText());
+        Rebuild();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnNewStroke
+//
+//  With a question, the focus moves to its first button, so that Enter
+//  presses it rather than OK.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyboardPage::OnNewStroke (const DxuiKeyStroke & stroke, bool isWindowsKeyDown)
+{
+    if (m_state != nullptr)
+    {
+        m_state->AssignStroke (stroke, isWindowsKeyDown);
+        Rebuild();
+
+        if (m_state->GetNotice().IsQuestion())
+        {
+            RequestFocus (m_notice);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnRemove
+//
+//  The focus moves to the next Remove button, or to the capture field after the
+//  last one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyboardPage::OnRemove (size_t index)
+{
+    if (m_state != nullptr && index < m_state->GetSelectedStrokes().size())
+    {
+        m_state->RemoveStroke (m_state->GetSelectedStrokes()[index]);
+        Rebuild();
+        RequestFocus (index < m_shownStrokes ? static_cast<IDxuiControl &> (m_strokes[index]->remove) : m_capture);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnReset
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyboardPage::OnReset (bool isAll)
+{
+    if (m_state == nullptr)
+    {
+        return;
+    }
+
+    if (isAll)
+    {
+        m_state->ResetAllShortcuts();
+    }
+    else
+    {
+        m_state->RequestResetCommand();
+    }
+
+    Rebuild();
+
+    //  The button pressed is now disabled, or there is a question.
+    RequestFocus (m_state->GetNotice().IsQuestion() ? static_cast<IDxuiControl &> (m_notice) : m_capture);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnNoticeAnswer
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyboardPage::OnNoticeAnswer (bool isAccepted)
+{
+    if (m_state != nullptr)
+    {
+        m_state->AnswerNotice (isAccepted);
+        Rebuild();
+        RequestFocus (m_capture);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryGetListTip
+//
+//  The tip of a changed command.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool KeyboardPage::TryGetListTip (POINT clientPx, DxuiTip & tip) const
+{
+    RECT  list = m_list.GetBounds();
+    RECT  cell = {};
+    int   row  = m_list.HitTestRow (clientPx.x - list.left, clientPx.y - list.top);
+
+
+
+    if (row < 0 || row >= (int) m_rowCommands.size() || !m_rowCommands[(size_t) row].second || !m_list.GetCellRectPx (row, kCommandColumn, cell))
+    {
+        return false;
+    }
+
+    OffsetRect (&cell, list.left, list.top);
+
+    if (!PtInRect (&cell, clientPx))
+    {
+        return false;
+    }
+
+    tip.text   = L"Changed from the default";
+    tip.anchor = cell;
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnDescendantKey
+//
+//  Delete on a Remove button removes its shortcut, and Esc is Cancel
+//  for a question rather than for the window.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool KeyboardPage::OnDescendantKey (const DxuiKeyEvent & ev)
+{
+    if (ev.kind != DxuiKeyEventKind::Down || m_state == nullptr)
+    {
+        return false;
+    }
+
+    if (ev.vk == VK_TAB && m_isSearchByKeys && m_searchKeys.IsFocused())
+    {
+        m_isSearchEnding = true;
+
+        return false;
+    }
+
+    if (ev.vk == VK_ESCAPE && m_state->GetNotice().IsQuestion())
+    {
+        OnNoticeAnswer (false);
+
+        return true;
+    }
+
+    for (size_t i = 0; ev.vk == VK_DELETE && i < m_shownStrokes; i++)
+    {
+        if (m_strokes[i]->remove.IsFocused())
+        {
+            OnRemove (i);
+
+            return true;
+        }
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Tick
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyboardPage::Tick (int64_t nowMs)
+{
+    DxuiPropertyPage::Tick (nowMs);
+
+    if (m_isSearchEnding && !m_searchKeys.IsFocused())
+    {
+        SetSearchByKeys (false);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RequestFocus
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyboardPage::RequestFocus (IDxuiControl & control)
+{
+    if (m_onFocusRequest)
+    {
+        m_onFocusRequest (&control);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Relayout
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyboardPage::Relayout()
+{
+    if (m_hasLayout)
+    {
+        Layout (m_lastRect, m_lastScaler);
+    }
+
+    if (m_onLayoutChanged)
+    {
+        m_onLayoutChanged();
+    }
+
+    if (m_hasLayout && m_notice.IsVisible())
+    {
+        RequestReveal (m_notice.GetBounds());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Layout
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyboardPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
+{
+    int  pad   = scaler.ToPx (s_kPagePadDp);
+    int  x     = rect.left + pad;
+    int  y     = rect.top + pad;
+    int  width = (rect.right - rect.left) - pad * 2;
+
+
+
+    m_lastRect   = rect;
+    m_lastScaler = scaler;
+    m_hasLayout  = true;
+
+    m_heading.Layout (MakeRect (x, y, width, scaler.ToPx (s_kRowDp)), scaler);
+    y += scaler.ToPx (s_kRowDp);
+
+    y = LayoutSearch  (x, y, width);
+    y = LayoutStrokes (x, y, width);
+    y = LayoutCapture (x, y, width);
+
+    DxuiPanel::SetBounds (rect);
+    SetContentHeightPx (y + pad - rect.top);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LayoutSearch
+//
+//  The search box, its button, and the list. Returns the y under them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int KeyboardPage::LayoutSearch (int x, int y, int width)
+{
+    int  row    = m_lastScaler.ToPx (s_kRowDp);
+    int  gap    = m_lastScaler.ToPx (s_kGapDp);
+    int  height = 0;
+
+
+
+    m_search.Layout           (MakeRect (x, y, width - row - gap, row), m_lastScaler);
+    m_searchKeys.Layout       (MakeRect (x, y, width - row - gap, row), m_lastScaler);
+    m_searchKeysButton.Layout (MakeRect (x + width - row, y, row, row), m_lastScaler);
+    y += row + gap;
+
+    //  The header's height depends on the scale the list was laid out at.
+    m_list.Layout (MakeRect (x, y, width, row), m_lastScaler);
+    height = m_list.GetHeaderHeightPx() + s_kListRows * m_lastScaler.ToPx (s_kListRowDp);
+    m_list.Layout (MakeRect (x, y, width, height), m_lastScaler);
+
+    return y + height + gap;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LayoutStrokes
+//
+//  The selected command's shortcuts from left to right, onto more rows as
+//  needed. Returns the y under them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int KeyboardPage::LayoutStrokes (int x, int y, int width)
+{
+    int  row     = m_lastScaler.ToPx (s_kRowDp);
+    int  gap     = m_lastScaler.ToPx (s_kGapDp);
+    int  right   = x + width;
+    int  left    = x;
+    int  keysW   = 0;
+    int  removeW = 0;
+
+
+
+    m_selectedLabel.Layout (MakeRect (x, y, width, row), m_lastScaler);
+    y += row;
+    m_noShortcut.Layout    (MakeRect (x, y, width, row), m_lastScaler);
+
+    for (size_t i = 0; i < m_shownStrokes; i++)
+    {
+        keysW   = MeasureTextPx (m_strokes[i]->keys.GetText(), m_lastScaler) + 1;
+        removeW = GetButtonPx (m_strokes[i]->remove, m_lastScaler);
+
+        if (left > x && left + keysW + gap + removeW > right)
+        {
+            left  = x;
+            y    += row + gap;
+        }
+
+        m_strokes[i]->keys.Layout   (MakeRect (left, y, keysW, row), m_lastScaler);
+        m_strokes[i]->remove.Layout (MakeRect (left + keysW + gap, y, removeW, row), m_lastScaler);
+        left += keysW + gap + removeW + gap * 3;
+    }
+
+    return y + row + gap;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LayoutCapture
+//
+//  The capture field with the reset buttons at the right, and the infobar.
+//  Returns the y under them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int KeyboardPage::LayoutCapture (int x, int y, int width)
+{
+    int  row     = m_lastScaler.ToPx (s_kRowDp);
+    int  gap     = m_lastScaler.ToPx (s_kGapDp);
+    int  labelW  = MeasureTextPx (m_addLabel.GetText(), m_lastScaler) + gap;
+    int  allW    = GetButtonPx (m_resetAll, m_lastScaler);
+    int  oneW    = GetButtonPx (m_resetCommand, m_lastScaler);
+    int  noticeH = 0;
+
+
+
+    m_addLabel.Layout     (MakeRect (x, y, labelW, row), m_lastScaler);
+    m_capture.Layout      (MakeRect (x + labelW, y, m_lastScaler.ToPx (s_kCaptureDp), row), m_lastScaler);
+    m_resetAll.Layout     (MakeRect (x + width - allW, y, allW, row), m_lastScaler);
+    m_resetCommand.Layout (MakeRect (x + width - allW - gap - oneW, y, oneW, row), m_lastScaler);
+    y += row;
+
+    if (m_notice.IsVisible())
+    {
+        noticeH = (int) std::ceil (m_notice.GetPreferredHeightPx ((float) width, m_lastScaler));
+        m_notice.Layout (MakeRect (x, y + gap, width, noticeH), m_lastScaler);
+        y += gap + noticeH;
+    }
+
+    return y;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Paint
+//
+//  The list on a field's surface inside a border, with a rule under its column
+//  headings. The border is the focus color while the list has the focus.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyboardPage::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
+{
+    RECT   list   = m_list.GetBounds();
+    float  left   = (float) list.left;
+    float  top    = (float) list.top;
+    float  width  = (float) (list.right - list.left);
+    float  height = (float) (list.bottom - list.top);
+    float  edge   = m_lastScaler.ToPxf (1.0f);
+    float  radius = m_lastScaler.ToPxf (s_kListRadiusDp);
+
+
+
+    if (width > 0.0f)
+    {
+        painter.FillRoundedRect (left - edge, top - edge, width + edge * 2.0f, height + edge * 2.0f, radius, m_list.IsListFocused() ? theme.FocusRing() : theme.Border());
+        painter.FillRoundedRect (left, top, width, height, radius, theme.BackgroundElevated());
+    }
+
+    DxuiPropertyPage::Paint (painter, text, theme);
+
+    if (width > 0.0f)
+    {
+        painter.FillRect (left, top + (float) m_list.GetHeaderHeightPx(), width, edge, theme.Border());
+    }
+}

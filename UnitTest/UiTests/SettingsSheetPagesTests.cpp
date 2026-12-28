@@ -55,7 +55,7 @@ public:
     TEST_METHOD (SettingsHasTheTabsThatDontDependOnTheMachine)
     {
         std::unique_ptr<PagesOf<SettingsSheet>>  sheet    = std::make_unique<PagesOf<SettingsSheet>>();
-        std::vector<std::wstring>                expected = { L"General", L"Theme", L"Screenshots" };
+        std::vector<std::wstring>                expected = { L"General", L"Theme", L"Screenshots", L"Keyboard" };
 
 
 

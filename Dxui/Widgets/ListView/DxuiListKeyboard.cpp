@@ -806,7 +806,7 @@ bool DxuiListKeyboard::HandleTypeAhead (wchar_t ch)
         {
             m_list.SetSelectedRow (row);
 
-            if (m_list.m_multiSelect && m_list.m_onSelectionChanged)
+            if ((m_list.m_multiSelect || m_list.m_kbMoveNotify) && m_list.m_onSelectionChanged)
             {
                 m_list.m_onSelectionChanged (row);
             }

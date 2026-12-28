@@ -4,6 +4,7 @@
 
 #include "Config/GlobalUserPrefs.h"
 #include "PendingPrefsEdits.h"
+#include "Shell/Input/ShortcutSet.h"
 
 
 
@@ -42,6 +43,7 @@ public:
     void  StageCrtMonitor     (bool enabled) { m_pendingCrtMonitor     = enabled; }
     void  StageAutoHideDrives (bool enabled) { m_pendingAutoHideDrives = enabled; }
     void  StageSwitchBar      (bool shown)   { m_pendingSwitchBar      = shown; }
+    void  StageShortcuts      (const ShortcutSet & shortcuts) { m_pendingShortcuts = shortcuts; }
 
     // FR-132: apply the given theme LIVE to the real chrome now, without
     // closing the panel and without persisting. Keeps the pick staged so
@@ -49,9 +51,9 @@ public:
     // theme captured at panel open.
     void  ApplyThemeLive      (const std::string & name);
 
-    // Applies and saves the staged theme and check boxes, and saves the
-    // Screenshots edits. After a failed save, the "Settings not saved"
-    // notification is posted.
+    // Applies and saves the staged theme, check boxes, and shortcuts, and
+    // saves the Screenshots edits. After a failed save, the "Settings not
+    // saved" notification is posted and the shortcuts are not applied.
     void  CommitApply         ();
     void  Cancel              ();
 
@@ -76,10 +78,11 @@ private:
 
     // Staged user picks. Live writes occur on commit; cancel just
     // clears these without touching the running theme.
-    std::string           m_pendingTheme;
-    std::optional<bool>   m_pendingCrtMonitor;
-    std::optional<bool>   m_pendingAutoHideDrives;
-    std::optional<bool>   m_pendingSwitchBar;
+    std::string                 m_pendingTheme;
+    std::optional<bool>         m_pendingCrtMonitor;
+    std::optional<bool>         m_pendingAutoHideDrives;
+    std::optional<bool>         m_pendingSwitchBar;
+    std::optional<ShortcutSet>  m_pendingShortcuts;
 
     // FR-132: theme baseline captured at Show (the persisted active
     // theme id) plus a flag tracking whether "Apply now" live-applied a

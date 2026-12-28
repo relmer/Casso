@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+class ShortcutSet;
+
 
 
 
@@ -27,6 +29,7 @@ public:
     virtual void          SetCrtMonitorEnabled (bool enabled) = 0;
     virtual void          SetAutoHideDrives    (bool enabled) = 0;
     virtual void          SetSwitchBarShown    (bool shown) = 0;
+    virtual void          SetShortcuts         (const ShortcutSet & shortcuts) = 0;
     virtual void          PostNotification     (const std::wstring & message) = 0;
     virtual std::wstring  GetAssetBaseDir      () const = 0;
 };

@@ -16,11 +16,11 @@ New and changed user-facing text and behavior. None of the text here is approved
 |---|---|---|
 | Heading | `Shortcuts` | |
 | Search box | Placeholder: `Search commands` | Filters the list as the user types. A command matches when the typed text is anywhere in its text or its command name, with upper and lower case the same. `reset` and `MACHINE.` both find `machine.reset` |
-| Button beside it | Icon only. Tooltip: `Search by shortcut` | The search box then reads the next keys pressed and selects the command that has them. A second press of the button, or Tab, returns it to text |
-| List | Columns `Command`, `Name`, and `Shortcut` | A row for each menu's title, then that menu's commands in menu order. Commands on no menu are under `Other` |
+| Button beside it | Icon only. Tooltip: `Search by shortcut` | A field with the placeholder `Press the shortcut to find` replaces the search box. It reads the next keys pressed and selects the command that has them. A second press of the button, or Tab, returns it to text |
+| List | Columns `Command`, `Name`, and `Shortcut` | A row for each menu's title, then that menu's commands in menu order. Commands on no menu are under `Other`. A title can't be selected |
 | Changed mark | A dot before the command's text. Tooltip: `Changed from the default` | |
 | Under the list | `Shortcuts for <command>:` | For the selected command |
-| Each shortcut | Its keys, and a `Remove` button | |
+| Each shortcut | Its keys, and a `Remove` button | Left to right, on more than one line when they need it. `None` for a command with no shortcut |
 | Capture field | Placeholder: `Press the new shortcut` | Label: `Add:` |
 | Button | `Reset this command` | Disabled when the command has its defaults |
 | Button | `Reset all shortcuts` | Disabled when nothing is changed |
@@ -84,4 +84,5 @@ Messages for machine keys:
 - Tab reaches the search box, its button, the list, each Remove button, the capture field, the reset buttons, the infobar's buttons when shown, and every machine key control, in that order.
 - In the list, the arrow keys move the selection, and typing moves to a command by its first letters.
 - Tab, Shift+Tab, Enter, and Esc are never read as a shortcut. Tab and Shift+Tab leave a capture field, and Enter and Esc are OK and Cancel, as on every page.
-- Delete on a selected shortcut removes it.
+- Delete on a shortcut's Remove button removes that shortcut.
+- A message with buttons gets the focus, on its first button. Esc is then Cancel for the message, and the window stays open.

@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Shell/DiskMenuRule.h"
 #include "Shell/EmulatorShell.h"
 #include "Shell/Input/IKeyboardLayoutInfo.h"
 #include "Shell/Input/ShortcutSet.h"
@@ -294,6 +295,16 @@ public:
         Assert::IsTrue (WindowCommandManager::GetCommandRoute (IDM_DISK_INSPECT2) == WindowCommandRoute::Disk);
         Assert::IsTrue (WindowCommandManager::GetCommandRoute (IDM_DISK_THUMBNAIL1) == WindowCommandRoute::Disk);
         Assert::IsTrue (WindowCommandManager::GetCommandRoute (IDM_DISK_THUMBNAIL2) == WindowCommandRoute::Disk);
+    }
+
+
+    //  A shortcut can be assigned to a drive the machine doesn't have.
+    TEST_METHOD (A_Command_For_A_Missing_Drive_Is_Routed_And_Has_No_Drive)
+    {
+        Assert::IsTrue  (WindowCommandManager::GetCommandRoute (IDM_DISK_INSERT3) == WindowCommandRoute::Disk);
+        Assert::IsTrue  (WindowCommandManager::GetCommandRoute (IDM_DISK_EJECT3)  == WindowCommandRoute::Disk);
+        Assert::IsFalse (DiskMenuRule::Resolve (2, false, 2).IsDiskIi());
+        Assert::IsFalse (DiskMenuRule::Resolve (2, false, 2).isBuiltIn35);
     }
 
 

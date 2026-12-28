@@ -320,6 +320,10 @@ public:
     // Left/Right resize the column.
     void  SetKeyboardColumnResize (bool enabled)           { m_kbColResize = enabled; }
 
+    // Whether Tab stops on the header after the body. Off for a list whose
+    // header has nothing for the keyboard to do, since it doesn't sort.
+    void  SetHeaderTabStop        (bool isTabStop)         { m_isHeaderTabStop = isTabStop; }
+
     // Vertical scroll. The widget keeps a top-row index into m_rowData;
     // Paint clips to [m_topRow, m_topRow + capacity). A list opens at its
     // top. "Sticky tail" is opt-in, for live logs: once enabled, it pins
@@ -953,6 +957,7 @@ private:
     bool   m_isMonospaceTips    = false;
     bool   m_isCutTextTipped    = false;
     bool   m_kbMoveNotify       = false;
+    bool   m_isHeaderTabStop    = true;
     int    m_highlightRow       = -1;
     size_t m_highlightColumn    = 0;
 

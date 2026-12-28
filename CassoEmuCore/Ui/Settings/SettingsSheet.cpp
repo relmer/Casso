@@ -11,9 +11,11 @@
 #include "Shell/Components/ShellRenderer.h"
 #include "Shell/Components/ShellSettings.h"
 #include "Shell/Components/ShellUpdater.h"
+#include "Shell/Components/ShellWindow.h"
 #include "Config/GlobalUserPrefs.h"
 #include "GeneralPage.h"
 #include "GeneralPageModel.h"
+#include "KeyboardPage.h"
 #include "ScreenshotsPage.h"
 #include "ThemePage.h"
 #include "Ui/Chrome/ChromeMetrics.h"
@@ -70,6 +72,7 @@ void SettingsSheet::OnBuildPages()
     m_generalPage = CreatePage<GeneralPage>     (L"General");
     m_themePage   = CreatePage<ThemePage>       (L"Theme");
     m_shotsPage   = CreatePage<ScreenshotsPage> (L"Screenshots");
+    m_keyboardPage = CreatePage<KeyboardPage> (L"Keyboard");
 }
 
 
@@ -153,11 +156,13 @@ HRESULT SettingsSheet::OpenModeless (
     WireThemePage       (prefs);
     WireThemePreview();
     WireScreenshotsPage (prefs);
+    WireKeyboardPage();
 
     // The dropdown menus go through the host popup pool so they escape the
     // client clip (FR-054 / FR-061).
     m_themePage->SetPopupHost (GetPopupHost());
     m_shotsPage->SetPopupHost (GetPopupHost());
+    m_keyboardPage->SetPopupHost (GetPopupHost());
 
     m_themeCatalog.PopulateThemeList();
 
@@ -376,6 +381,25 @@ void SettingsSheet::WireScreenshotsPage (GlobalUserPrefs & prefs)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WireKeyboardPage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsSheet::WireKeyboardPage()
+{
+    m_keyboardPage->SetOnLayoutChanged ([this] ()                       { RefreshFocusOrder (m_keyboardPage); });
+    m_keyboardPage->SetOnFocusRequest  ([this] (IDxuiControl * control) { FocusControl (control); });
+
+    m_keyboardState.Start    (m_emuShell->GetWindow().GetShortcuts());
+    m_keyboardPage->SetState (&m_keyboardState);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RefreshDownloadOffers
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -442,6 +466,11 @@ void SettingsSheet::RefreshUpdateStatus()
 
 HRESULT SettingsSheet::OnOk()
 {
+    if (m_keyboardState.GetShortcuts() != m_emuShell->GetWindow().GetShortcuts())
+    {
+        m_settingsApply.StageShortcuts (m_keyboardState.GetShortcuts());
+    }
+
     m_settingsApply.CommitApply();
 
     // The sheet closes now, so the preferences stay as OK set them.
@@ -487,6 +516,28 @@ void SettingsSheet::OnDialogTick()
     SyncRunningMachine();
     m_fit.GrowToContent();
     DxuiPanel::Tick ((int64_t) GetTickCount64());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnInputLanguageChange
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiMessageResult SettingsSheet::OnInputLanguageChange()
+{
+    if (m_keyboardPage != nullptr)
+    {
+        m_keyboardPage->Rebuild();
+    }
+
+    Invalidate();
+
+    return DxuiMessageResult::NotHandled;
 }
 
 

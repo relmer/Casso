@@ -3,17 +3,20 @@
 #include "Pch.h"
 
 #include "IPreviewSceneHost.h"
+#include "KeyboardPageState.h"
 #include "SettingsApplyController.h"
 #include "SettingsApplyHost.h"
 #include "SettingsCompositor.h"
 #include "SettingsPreviewScene.h"
 #include "SettingsSheetFit.h"
 #include "SettingsThemeCatalog.h"
+#include "Seams/Win32KeyboardLayoutInfo.h"
 
 
 class EmulatorShell;
 class GeneralPage;
 class IFileSystem;
+class KeyboardPage;
 class ScreenshotsPage;
 class ThemeManager;
 class ThemePage;
@@ -29,7 +32,7 @@ struct GlobalUserPrefs;
 //  SettingsSheet
 //
 //  The Settings window: the settings that don't depend on the machine, on the
-//  General, Theme, and Screenshots tabs. The machine's are in
+//  General, Theme, Screenshots, and Keyboard tabs. The machine's are in
 //  MachineConfigSheet. IDM_VIEW_SETTINGS (Ctrl+,) opens it modeless, so
 //  the emulator runs and is interactive behind it.
 //
@@ -85,12 +88,15 @@ public:
 protected:
     void     OnBuildPages () override;
 
-    //  OnOk activates the staged theme and saves the Screenshots edits, then
-    //  the sheet closes. OnCancel undoes them, with an "Apply now" theme.
+    //  OnOk activates the staged theme and shortcuts and saves the Screenshots
+    //  edits, then the sheet closes. OnCancel undoes them, with an "Apply now" theme.
     HRESULT  OnOk         () override;
     void     OnCancel     () override;
 
     void     OnDialogTick () override;
+
+    //  The Keyboard page's shortcuts are in the characters of the new layout.
+    DxuiMessageResult  OnInputLanguageChange () override;
 
     //  The Theme page fits any room, so it doesn't have a content height. The
     //  largest height is at least the design height. Otherwise the other
@@ -110,6 +116,7 @@ private:
     void     WireThemePage       (GlobalUserPrefs & prefs);
     void     WireThemePreview    ();
     void     WireScreenshotsPage (GlobalUserPrefs & prefs);
+    void     WireKeyboardPage    ();
 
     //  Repaints the Theme preview for a machine switched to while the window
     //  is open.
@@ -133,12 +140,17 @@ private:
     // when the user has resized it.
     SettingsSheetFit                    m_fit { *this, PrefsWindow::Settings };
 
+    // The Keyboard page's staged shortcuts.
+    Win32KeyboardLayoutInfo             m_keyboardLayout;
+    KeyboardPageState                   m_keyboardState { m_keyboardLayout };
+
     // Owned by the DxuiPropertySheet child list (CreatePage); raw pointers
     // for wiring only.
     // The machine the Theme preview was last painted for.
     std::wstring       m_runningMachine;
 
-    GeneralPage      * m_generalPage = nullptr;
-    ThemePage        * m_themePage   = nullptr;
-    ScreenshotsPage  * m_shotsPage   = nullptr;
+    GeneralPage      * m_generalPage  = nullptr;
+    ThemePage        * m_themePage    = nullptr;
+    ScreenshotsPage  * m_shotsPage    = nullptr;
+    KeyboardPage     * m_keyboardPage = nullptr;
 };

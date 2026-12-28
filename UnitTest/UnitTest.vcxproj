@@ -156,6 +156,8 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="UiTests\KeyboardPageStateTests.cpp" />
+    <ClCompile Include="UiTests\KeyboardPageTests.cpp" />
+    <ClCompile Include="UiTests\ShortcutCaptureFieldTests.cpp" />
     <ClCompile Include="UiTests\PortsPageTests.cpp" />
     <ClCompile Include="UiTests\SerialAttachmentViewTests.cpp" />
     <ClCompile Include="SerialTests\SerialIdleCostTests.cpp" />
