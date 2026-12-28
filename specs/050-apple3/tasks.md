@@ -199,7 +199,7 @@ debugger tests pass with their expectations as they were.
 - [x] T072 [US7] Make the stack pane, call stack, step over, step out and the stack stop rules use the stack page in use (FR-041) in `CassoEmuCore/Debugger/CallStack.cpp` and the stack pane
 - [x] T073 [US7] Add the bank, environment and zero page change breakpoints (FR-043) to `CassoEmuCore/Debugger/` and the Breakpoints pane
 - [x] T074 [US7] Add the machine helper to `CassoCore/Disassembler.h` and `.cpp`: the resolved access annotation (FR-039) and inline call formatting (FR-044). `IDebugTarget::GetDisassemblyMachine` supplies the Apple /// machine to the code views and their line list, `MonitorRun`, the step trace and the history pane; a trace line takes its annotation from the access the entry recorded. A trace entry has three bytes, so a SOS call there is listed as a BRK
-- [ ] T075 [P] [US7] Write `SosCallNames` and `Apple3Symbols` (I/O addresses, VIA registers, documented ROM entry points) from the Apple documents in `CassoEmuCore/Machines/Apple3/`. Done except the ROM entry points: no Apple document found so far lists them. The debugger loads the Apple /// table in place of the Monitor table
+- [x] T075 [P] [US7] Write `SosCallNames` and `Apple3Symbols` (I/O addresses, VIA registers, documented ROM entry points) from the Apple documents in `CassoEmuCore/Machines/Apple3/`. The ROM's labels are from Apple's boot ROM source listing (David T. Craig's document 085, on apple3.org), and apply only while the ROM is mapped. The debugger loads the Apple /// table in place of the Monitor table
 - [x] T076 [US7] Store and load `DebugAddress` in debugger projects, with older projects loading as current view (FR-047), in `CassoEmuCore/Debugger/Project/`
 - [x] T077 [US7] Bind a debug file's addresses to the bank a program loaded in for source-level debugging (FR-048) in `CassoEmuCore/Debugger/Source/`. Done: `SYM<table> LOAD "file",BANK2:offset` binds a debug file or Merlin listing to the bank; its source lines in the switched region match only while that bank is mapped; a project stores the bank; a step by source line ends only at a line in the bank; and the file's labels in the switched region are in the bank, so an address looks up to one only while the bank is mapped
 - [x] T078 [US7] Get the owner's approval of the debugger strings and the device panel titles in `specs/050-apple3/contracts/ui-strings.md`
@@ -309,6 +309,8 @@ in `-owner` are the owner's.
 - [x] T171 [US4] Offer the 5 MB and 10 MB ProFile, and no drive, for the ProFile card in Settings > Slots
 - [x] T172 [US10] Limit the eye's height above the desk in the default view, so a ProFile under the monitor doesn't raise the camera
 - [x] T173 [US10] Zoom about the center of the window at the fitted size and smaller, so the desk stays centered
+- [x] T174 [US7] Load the Applesoft symbols only in Apple II emulation, since SOS has code at their addresses in the native mode
+- [x] T175 [US7] Make disk breakpoints work for drives 3 and 4: insert and eject events, `DISK.QTRACK3` and `DISK.QTRACK4`, and RWTS and driver breakpoints only in Apple II emulation. `Apple3DiskBreakpointTests` counts each drive's hits under Business BASIC
 
 ---
 
