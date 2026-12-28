@@ -344,6 +344,7 @@ public:
 private:
     static constexpr Byte  kRegisterMask = 0x0F;
 
+    static bool  IsSameFrame    (const IoEvent & previous, const IoEvent & event);
     static void  FormatEntry    (const IoEvent & entry, uint64_t since, bool hasSince, std::string & line);
     static void  FormatModeBits (uint16_t bits, const char * state, std::string & text);
 

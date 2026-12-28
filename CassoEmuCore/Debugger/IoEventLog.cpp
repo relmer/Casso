@@ -5,6 +5,7 @@
 #include "Debugger/Reply.h"
 #include "Devices/Acia6551.h"
 #include "Devices/Ssi263.h"
+#include "Machines/Apple2/Common/VideoTiming.h"
 
 
 
@@ -167,6 +168,34 @@ IoLogKind IoEventLog::GetLog (IoEventKind kind)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  IoEventLog::IsSameFrame
+//
+//  Whether a video entry fell in the same frame as the one before it. An
+//  Apple ///'s CPU runs from one to two cycles for each of the beam's, so
+//  within a frame the cycles between two entries are at most twice the
+//  beam's, and across a frame's end they are at least the beam's and a
+//  frame more. The margin is for an access in the middle of an instruction.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool IoEventLog::IsSameFrame (const IoEvent & previous, const IoEvent & event)
+{
+    constexpr uint64_t  kMargin = 32;
+    uint64_t            cycles  = event.cycle        - previous.cycle;
+    uint64_t            beam    = event.cycleInFrame - previous.cycleInFrame;
+
+
+
+    return event.cycle >= previous.cycle && event.cycleInFrame >= previous.cycleInFrame &&
+           cycles + kMargin < beam + VideoTiming::kCyclesPerFrame;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  IoEventLog::FormatEntries
 //
 //  A video entry is grouped under the frame it fell in, by the cycle the
@@ -182,7 +211,7 @@ void IoEventLog::FormatEntries (
     const std::vector<DebugEventEntry<IoEvent>>  & entries,
     std::vector<std::string>                     & lines)
 {
-    uint64_t     frameStart  = 0;
+    IoEvent      lastVideo;
     uint64_t     lastSpeaker = 0;
     uint64_t     lastBoard   = 0;
     bool         hasFrame    = false;
@@ -211,11 +240,15 @@ void IoEventLog::FormatEntries (
             continue;
         }
 
-        if (isVideo && (!hasFrame || event.cycle - event.cycleInFrame != frameStart))
+        if (isVideo && (!hasFrame || !IsSameFrame (lastVideo, event)))
         {
-            frameStart = event.cycle - event.cycleInFrame;
-            hasFrame   = true;
-            lines.push_back (std::format ("Frame from cycle {}:", frameStart));
+            hasFrame = true;
+            lines.push_back (std::format ("Frame from cycle {}:", event.cycle - event.cycleInFrame));
+        }
+
+        if (isVideo)
+        {
+            lastVideo = event;
         }
 
         hasSince = !isVideo && hasLast && event.cycle >= last;
