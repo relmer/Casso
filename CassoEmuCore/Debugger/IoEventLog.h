@@ -63,6 +63,10 @@ struct SoftSwitch;
 //      DosSectorCall     an RWTS call's command in `command`, the drive in
 //                        `chip`, the track in `reg`, the sector in `lines`
 //      DosSectorError    the same call, the error in `value`
+//      DosData           what a DOS call wrote or read, in the cache entry's
+//                        bytes: the call's kind (IoEventKind) in `control`,
+//                        with its number and address. A write's is after the
+//                        call and a read's after its return
 //      MemorySwitch      the memory map's bits (kMap*) that went on and off
 //      InterruptOn, InterruptOff
 //                        the source (IrqDevice) in `chip` and its number, a
@@ -116,6 +120,7 @@ enum class IoEventKind : uint8_t
     TapeOut,
     TapeIn,
     ClockRead,
+    DosData,
 };
 
 

@@ -703,7 +703,7 @@ void MachineEventFeed::OnBlockDeviceEvent (const BlockDeviceEvent & event)
     entry.length  = static_cast<uint16_t> (std::min (event.blockCount, kMaxCount));
     entry.value   = event.result;
 
-    OnCommEvent (entry, {});
+    OnCommEvent (entry, event.data);
 }
 
 
@@ -734,7 +734,7 @@ void MachineEventFeed::OnFloppy35Event (const Floppy35Event & event)
     entry.lines   = event.side;
     entry.command = event.sector;
 
-    OnCommEvent (entry, {});
+    OnCommEvent (entry, event.data);
 }
 
 
@@ -757,6 +757,15 @@ void MachineEventFeed::OnCall (Word target)
     GetCpuObservers()->SetReturnWatch (true);
 
     OnCommEvent (m_dosCall.event, std::span<const Byte> (reinterpret_cast<const Byte *> (m_dosCall.text.data()), m_dosCall.text.size()));
+
+    //  What a write is to write is in memory at the call.
+    if (!m_dosCall.data.empty())
+    {
+        m_dosCall.event.control = static_cast<Byte> (m_dosCall.event.kind);
+        m_dosCall.event.kind    = IoEventKind::DosData;
+
+        OnCommEvent (m_dosCall.event, m_dosCall.data);
+    }
 }
 
 
@@ -771,7 +780,7 @@ void MachineEventFeed::OnCall (Word target)
 
 void MachineEventFeed::OnReturn (Word pc)
 {
-    bool  isFailure = m_dosDecoder.OnReturn (*m_machine, pc, m_dosCall);
+    bool  isListed = m_dosDecoder.OnReturn (*m_machine, pc, m_dosCall);
 
 
 
@@ -780,9 +789,9 @@ void MachineEventFeed::OnReturn (Word pc)
         GetCpuObservers()->SetReturnWatch (false);
     }
 
-    if (isFailure)
+    if (isListed)
     {
-        OnCommEvent (m_dosCall.event, {});
+        OnCommEvent (m_dosCall.event, m_dosCall.data);
     }
 }
 

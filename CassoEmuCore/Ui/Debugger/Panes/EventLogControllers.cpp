@@ -9,6 +9,7 @@
 #include "Ui/Debugger/Panes/DiskLogPane.h"
 #include "Ui/Debugger/Panes/InputLogPane.h"
 #include "Ui/Debugger/Panes/IoLogPane.h"
+#include "Ui/Debugger/Panes/LogHexPart.h"
 #include "Ui/Debugger/ToolbarBoxEntry.h"
 #include "Ui/Debugger/DebuggerActions.h"
 #include "Ui/Debugger/SessionActions.h"
@@ -402,6 +403,25 @@ std::shared_ptr<DxuiCommand> EventLogController::AddEntry (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  EventLogController::AddHexEntry
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::shared_ptr<DxuiCommand> EventLogController::AddHexEntry (std::vector<DxuiToolbar::Entry> & entries)
+{
+    static constexpr int  kHexEntry = 22;
+
+
+
+    return AddEntry (entries, kHexEntry, L"Hex view", L"Show the selected rows' bytes in a hex view under the list", DxuiToolbar::Kind::Toggle, 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  EventLogController::Open
 //
 //  The pane opened for good, with its options: it comes back open with the
@@ -606,7 +626,8 @@ DiskLogController::DiskLogController (const DebuggerPaneParts & parts) :
     m_paneBars (parts.bars),
     m_paneRouting (parts.routing),
     m_panePlaces (parts.places),
-    m_look (parts.look)
+    m_look (parts.look),
+    m_hex (std::make_unique<LogHexPart> (parts))
 {
 }
 
@@ -655,6 +676,8 @@ void DiskLogController::CreateControls()
             GetWindowHost()->SendDebuggerEventLogRequest (DebugLogKind::Disk, request);
         }
     });
+
+    m_hex->Create (m_list, kMinListDip, [this] { OnHexChanged(); });
 }
 
 
@@ -670,6 +693,7 @@ void DiskLogController::CreateControls()
 void DiskLogController::Configure()
 {
     m_model->Configure();
+    m_hex->Configure();
     ConfigureColumnFilters();
     (void) LoadOptions();
 
@@ -713,12 +737,12 @@ void DiskLogController::Configure()
 void DiskLogController::AddToDock (DxuiDockSite & dock)
 {
     m_frame = std::make_unique<DebuggerPaneFrame> (m_title);
-    m_frame->SetMinFillDip (kMinListDip);
+    m_frame->SetMinFillDip (m_hex->GetMinimumDip());
     m_frame->AddPart (m_bar.GetSlot(), PaneBarSlot::GetHeightPx);
     m_frame->AddPart (m_error, [] (int, const DxuiDpiScaler & scaler) { return scaler.ToPx (kErrorDip); },
                       [this] { return !m_error->GetText().empty(); });
     m_frame->SetPartTextAligned (m_error);
-    m_frame->AddPart (m_list);
+    m_frame->AddPart (m_hex->GetContent());
 
     dock.AddPane (m_id, m_title, m_frame.get());
 }
@@ -735,7 +759,7 @@ void DiskLogController::AddToDock (DxuiDockSite & dock)
 
 std::vector<IDxuiControl *> DiskLogController::GetControls() const
 {
-    return { m_bar.GetSlot(), m_error, m_list, m_bar.GetBar() };
+    return { m_bar.GetSlot(), m_error, m_list, m_hex->GetSplitter(), m_hex->GetView(), m_bar.GetBar() };
 }
 
 
@@ -746,8 +770,8 @@ std::vector<IDxuiControl *> DiskLogController::GetControls() const
 //
 //  DiskLogController::SetBarEntries
 //
-//  Find. The columns' chevrons filter the rows, and the columns are chosen
-//  from the heading's menu.
+//  The hex view's toggle, and Find. The columns' chevrons filter the rows,
+//  and the columns are chosen from the heading's menu.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -758,6 +782,7 @@ void DiskLogController::SetBarEntries()
 
 
     m_commands.clear();
+    m_hex->ConfigureToggle (*AddHexEntry (entries));
     entries.push_back (m_paneBars.GetFindEntry (m_id));
     m_bar.GetBar()->SetEntries (std::move (entries));
 }
@@ -836,6 +861,7 @@ void DiskLogController::ApplyLogDeltas (const DebugLogDeltas & deltas, bool isWi
 
     m_model->Refresh();
     m_model->FollowScroll();
+    m_hex->Update (*m_model);
 
     invalid = m_hasDisk ? std::wstring() : std::wstring (L"This machine has no Disk II controller");
 
@@ -856,15 +882,40 @@ void DiskLogController::ApplyLogDeltas (const DebugLogDeltas & deltas, bool isWi
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskLogController::OnHexChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskLogController::OnHexChanged()
+{
+    if (m_frame != nullptr)
+    {
+        m_frame->SetMinFillDip (m_hex->GetMinimumDip());
+    }
+
+    m_hex->Update (*m_model);
+    SaveOptions();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskLogController model access
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring DiskLogController::GetModelText (bool isSelectedOnly) const  { return m_model->GetText (isSelectedOnly); }
-std::string  DiskLogController::GetOptionsText() const                    { return m_model->GetOptionsText(); }
-void         DiskLogController::SetOptionsText (const std::string & text) { m_model->SetOptionsText (text); }
+std::string  DiskLogController::GetOptionsText() const                    { return m_model->GetOptionsText() + m_hex->GetOptionsText(); }
+void         DiskLogController::SetOptionsText (const std::string & text) { m_model->SetOptionsText (text); m_hex->SetOptionsText (text); }
 void         DiskLogController::SetModelShown (bool isShown)              { m_model->SetShown (isShown); }
 size_t       DiskLogController::GetTextColumn() const                     { return DiskLogPane::kDetail; }
+void         DiskLogController::SetTextZoom (float zoom)                    { m_hex->SetTextZoom (zoom); }
+bool         DiskLogController::Tick (int64_t nowMs)                        { return m_hex->Tick (nowMs); }
+bool         DiskLogController::RouteContentMouse (const DxuiMouseEvent & ev) { return m_hex->RouteMouse (ev); }
+void         DiskLogController::AddContentMenuItems (POINT clientPx, PaneMenuItems & items) { m_hex->AddMenuItems (clientPx, items); }
 IEventLogFilter * DiskLogController::GetColumnFilters() const { return m_model.get(); }
 
 

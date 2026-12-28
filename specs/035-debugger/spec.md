@@ -4879,6 +4879,9 @@ either again.
   the Wayback Machine, and two writes of one block MUST each display its
   data. The bytes MUST come from the recorded history, and the state file
   MUST NOT grow for them. A row older than the history MUST display no bytes.
+  DOS 3.3 changes a file read's parameters as it runs, so a file read rebuilt
+  from a keyframe inside it has no bytes; the RWTS rows after it have each
+  sector's.
 - **FR-512**: The serial and network logs' graphs MUST show the left edge as
   a time of day, in the format of the list's Time column, and the width as
   a time. The serial log's graph MUST also show the width in bit times at the

@@ -106,7 +106,6 @@ private:
     void                   OnSplitterMoved      (int positionDip);
     void                   OnGraphSplitterMoved (int positionDip);
     void                   UpdateMinimum        ();
-    bool                   RouteHexMouse        (const DxuiMouseEvent & ev);
     std::optional<size_t>  GetSelectedIndex     () const;
     std::vector<size_t>    GetSelectedRows      () const;
     std::optional<RowKey>  GetRowKey            (std::optional<size_t> row) const;

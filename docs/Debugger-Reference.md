@@ -1954,7 +1954,9 @@ written, the door and the drive selected, with a Severity of Info, Warning or
 Error. Its Slot and Drive columns show the card and its drive. Its Track,
 Sector and Volume columns show the event's place: the quarter
 track a step or a bump is at, an address or data field's numbers, and `?` for a
-number not read yet.
+number not read yet. Under the list, a hex view shows the bytes of the selected
+sectors, as in the [drive and DOS
+logs](#drive-dos-memory-interrupt-and-device-logs).
 
 To stop on these events, see [disk breakpoints](#disk-breakpoints).
 
@@ -2116,6 +2118,15 @@ follow a rewind or a seek as the other logs do, and go back as far as history.
 - The **device log** shows the bytes a program prints, the //c mouse's movement
   and interrupt switches, the cassette output and input, and the times read
   from a No-Slot Clock or ThunderClock.
+
+Under the Disk II, drive and DOS logs' lists, a hex view shows what the selected
+rows read or wrote, or the newest row's bytes when none is selected. They are
+the bytes at the time of the row, so two writes of the same block each show
+their data, also after a rewind or a seek. For a DOS call they are the bytes
+the program read or wrote, and the RWTS and drive rows after it show each
+sector's or block's. A read or write that failed has no bytes. Drag the splitter
+to resize the hex view, and turn **Hex view** off on the bar to hide it.
+Right-click it to copy bytes.
 
 ### The input log
 

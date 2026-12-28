@@ -59,10 +59,10 @@ void ProFileDrive::StartHandshake()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ProFileDrive::RecordFastAccess (BlockDeviceOp op, uint32_t block, Byte result, uint64_t now)
+void ProFileDrive::RecordFastAccess (BlockDeviceOp op, uint32_t block, Byte result, std::span<const Byte> data, uint64_t now)
 {
     m_lastActivity.store (now == 0 ? 1 : now, std::memory_order_relaxed);
-    Emit (op, block, result);
+    Emit (op, block, result, data);
 }
 
 
@@ -427,7 +427,7 @@ void ProFileDrive::RunCommand()
     m_buffer.insert (m_buffer.end(), kTagBytes, (Byte) 0);
     m_state = kStateRead;
 
-    Emit (BlockDeviceOp::Read, m_block, m_buffer[0]);
+    Emit (BlockDeviceOp::Read, m_block, m_buffer[0], SUCCEEDED (hr) ? std::span<const Byte> (block) : std::span<const Byte>());
 }
 
 
@@ -444,9 +444,15 @@ void ProFileDrive::RunCommand()
 
 void ProFileDrive::FinishWrite()
 {
-    HRESULT  hr = m_media.WriteBlock (m_block, std::span<const Byte> (m_buffer).first (kBlockBytes));
+    std::vector<Byte>  written (m_buffer.begin(), m_buffer.begin() + kBlockBytes);
+    HRESULT            hr = m_media.WriteBlock (m_block, written);
 
 
+
+    if (FAILED (hr))
+    {
+        written.clear();
+    }
 
     m_buffer.assign (kStatusBytes, 0);
     m_buffer[0] = FAILED (hr) ? s_kStatusFailed : (Byte) 0;
@@ -456,7 +462,7 @@ void ProFileDrive::FinishWrite()
     hr = m_media.Flush();
     IGNORE_RETURN_VALUE (hr, S_OK);
 
-    Emit (BlockDeviceOp::Write, m_block, m_buffer[0]);
+    Emit (BlockDeviceOp::Write, m_block, m_buffer[0], written);
 }
 
 
@@ -507,7 +513,7 @@ void ProFileDrive::BuildIdBlock (std::vector<Byte> & outBlock) const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ProFileDrive::Emit (BlockDeviceOp op, uint32_t block, Byte result)
+void ProFileDrive::Emit (BlockDeviceOp op, uint32_t block, Byte result, std::span<const Byte> data)
 {
     BlockDeviceEvent  event;
 
@@ -525,6 +531,7 @@ void ProFileDrive::Emit (BlockDeviceOp op, uint32_t block, Byte result)
     event.firstBlock = block;
     event.blockCount = 1;
     event.result     = result;
+    event.data       = data;
 
     m_sinks.ForEach ([&event] (IBlockDeviceEventSink & sink) { sink.OnBlockDeviceEvent (event); });
 }

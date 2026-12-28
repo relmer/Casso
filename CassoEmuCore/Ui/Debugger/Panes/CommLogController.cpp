@@ -768,7 +768,7 @@ bool CommLogController::RouteContentMouse (const DxuiMouseEvent & ev)
         m_paneLayout.Repaint();
     }
 
-    return (m_graphSplitter->IsVisible() && m_graphSplitter->OnMouse (ev)) || m_navigator.RouteDrag (ev) || RouteHexMouse (ev);
+    return (m_graphSplitter->IsVisible() && m_graphSplitter->OnMouse (ev)) || m_navigator.RouteDrag (ev) || m_split->RouteMouse (ev, m_paneLayout, m_paneFocus, m_paneTips);
 }
 
 
@@ -784,53 +784,6 @@ bool CommLogController::RouteContentMouse (const DxuiMouseEvent & ev)
 bool CommLogController::RouteMiddleMouse (const DxuiMouseEvent & ev)
 {
     return m_graph != nullptr && m_paneRouting.IsRoutable (m_graph) && m_navigator.RoutePan (ev);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  CommLogController::RouteHexMouse
-//
-//  The splitter's drag, then the hex view's: a drag in it has its events until
-//  it ends, and a press or the wheel goes to it when over it.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool CommLogController::RouteHexMouse (const DxuiMouseEvent & ev)
-{
-    bool  isInside = m_hex->IsVisible() && DxuiDockSite::Contains (m_hex->GetBounds(), ev.positionDip);
-
-
-
-    if (m_splitter->IsVisible() && m_splitter->OnMouse (ev))
-    {
-        return true;
-    }
-
-    if (m_hex->IsDragging() && ev.kind != DxuiMouseEventKind::Down)
-    {
-        (void) m_hex->OnMouse (ev);
-        m_paneLayout.Repaint();
-        return true;
-    }
-
-    if (!isInside || (ev.kind != DxuiMouseEventKind::Down && ev.kind != DxuiMouseEventKind::Wheel))
-    {
-        return false;
-    }
-
-    if (ev.kind == DxuiMouseEventKind::Down)
-    {
-        m_paneTips.HideTooltip();
-        m_paneFocus.FocusControl (m_hex);
-    }
-
-    (void) m_hex->OnMouse (ev);
-    m_paneLayout.Repaint();
-    return true;
 }
 
 
@@ -876,13 +829,10 @@ bool CommLogController::RouteEditKey (const DxuiKeyEvent & ev, IDxuiControl * fo
 
 void CommLogController::AddContentMenuItems (POINT clientPx, PaneMenuItems & items)
 {
-    if (!m_hex->IsVisible() || !m_paneRouting.IsRoutable (m_hex) || !DxuiDockSite::Contains (m_hex->GetBounds(), clientPx))
+    if (m_paneRouting.IsRoutable (m_hex))
     {
-        return;
+        m_split->AddMenuItems (clientPx, m_paneLayout, items);
     }
-
-    items.push_back ({ L"Copy",       m_hex->HasSelection()       ? std::function<void()> ([this] { m_hex->CopySelection(); }) : std::function<void()>() });
-    items.push_back ({ L"Select all", m_hex->GetRowCount() > 0 ? std::function<void()> ([this] { m_hex->SelectAll(); m_paneLayout.Repaint(); }) : std::function<void()>() });
 }
 
 

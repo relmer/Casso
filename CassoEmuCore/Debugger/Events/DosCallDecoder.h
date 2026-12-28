@@ -20,6 +20,12 @@ class MachineHost;
 //  are read as it is made. A second entry, with the error, is made for a
 //  call that returns with the C flag set.
 //
+//  A call that moves data has a DosData entry with the bytes: a write's as it
+//  is made, and a read's as it returns, since only then are they in memory.
+//  Its control is the kind of call. A DOS 3.3 file read of a range changes
+//  its parameters as it goes, so its range is what it was at the call; found
+//  by Seed, that read's entry has no bytes.
+//
 //  A call in progress is the return address the CPU is due at. There is one of
 //  each kind, since none of the three can be entered again before it returns.
 //  Seed finds the calls in progress in the machine's memory, so the entries of
@@ -35,8 +41,9 @@ class DosCallDecoder
 public:
     struct Decoded
     {
-        IoEvent      event;
-        std::string  text;      // a path or a file's name
+        IoEvent            event;
+        std::string        text;   // a path or a file's name
+        std::vector<Byte>  data;   // a write's bytes, or a read's
     };
 
     //  The pages with an entry point.
@@ -48,13 +55,21 @@ public:
     //  is a call the log lists.
     bool  OnCall    (MachineHost & machine, Word target, Decoded & outDecoded);
 
-    //  An RTS or RTI to `pc`; true when it ends a call that failed.
+    //  An RTS or RTI to `pc`; true when it ends a call that failed or that
+    //  read data.
     bool  OnReturn  (MachineHost & machine, Word pc, Decoded & outDecoded);
 
     //  A call is in progress, so returns matter.
     bool  IsPending () const { return m_mliReturn != 0 || m_fileReturn != 0 || m_sectorReturn != 0; }
 
 private:
+    //  Bytes of memory a call reads or writes.
+    struct Range
+    {
+        Word  address = 0;
+        Word  length  = 0;
+    };
+
     static constexpr Word  kMliEntry        = 0xBF00;
     static constexpr Word  kMliActive       = 0xBF9B;
     static constexpr Word  kMliReturn       = 0xBF9C;
@@ -62,6 +77,9 @@ private:
     static constexpr Word  kFileExternal    = 0xAAFD;
     static constexpr Word  kFileManager     = 0xAB06;
     static constexpr Word  kFileParameters  = 0xB5BB;
+    static constexpr Word  kFileSubcall     = 1;
+    static constexpr Byte  kFileReadCall    = 0x03;
+    static constexpr Byte  kFileWriteCall   = 0x04;
     static constexpr Word  kSectorEntry     = 0xBD00;
     static constexpr Word  kSectorBlockAt   = 0x0048;
     static constexpr Word  kStackPage       = 0x0100;
@@ -80,9 +98,18 @@ private:
     static void  ReadFileCall   (MachineHost & machine, Decoded & outDecoded);
     static void  ReadSectorCall (MachineHost & machine, Word block, Decoded & outDecoded);
 
+    //  The bytes a call is to write, or on its return, those it read; empty
+    //  for the calls that move none.
+    static Range  GetProDosRange (MachineHost & machine, Word returnPc, bool isReturn);
+    static Range  GetFileRange   (MachineHost & machine, bool isRead);
+    static bool   IsFileRead     (MachineHost & machine);
+    static Range  GetSectorRange (MachineHost & machine, Word block, bool isReturn);
+    static void   ReadRange      (MachineHost & machine, const Range & range, std::vector<Byte> & outBytes);
+
     //  Where each call in progress returns to; 0 with none.
-    Word  m_mliReturn    = 0;
-    Word  m_fileReturn   = 0;
-    Word  m_sectorReturn = 0;
-    Word  m_sectorBlock  = 0;       // the RWTS call's parameter block
+    Word   m_mliReturn    = 0;
+    Word   m_fileReturn   = 0;
+    Word   m_sectorReturn = 0;
+    Word   m_sectorBlock  = 0;   // the RWTS call's parameter block
+    Range  m_fileRange;   // what a DOS 3.3 file read in progress reads
 };

@@ -145,13 +145,15 @@ private:
     void      RunFormat         (Byte code, uint32_t sector);
     void      RunSeek           (uint32_t sector);
     void      EmitNotReady      (Byte code, uint32_t sector, uint32_t count);
-    void      Emit              (BlockDeviceOp op, uint32_t sector, uint32_t count, Byte result);
-    void      Delay             (uint64_t cycles);
-    void      ApplyMechanics    ();
-    uint32_t  GetCommandSector  () const;
-    size_t    GetDataOutLength  () const;
-    uint32_t  GetImageSectors   () const { return m_media.GetBlockCount() * 2; }
-    uint64_t  GetNow            () const { return m_clock != nullptr ? *m_clock : 0; }
+    void      Emit              (BlockDeviceOp op, uint32_t sector, uint32_t count, Byte result, std::span<const Byte> data = {});
+
+    std::span<const Byte>  GetData          (Byte sense, uint32_t count) const;
+    void                   Delay            (uint64_t cycles);
+    void                   ApplyMechanics   ();
+    uint32_t               GetCommandSector () const;
+    size_t                 GetDataOutLength () const;
+    uint32_t               GetImageSectors  () const { return m_media.GetBlockCount() * 2; }
+    uint64_t               GetNow           () const { return m_clock != nullptr ? *m_clock : 0; }
 
     int                                     m_slot               = 0;
     Byte                                    m_idBit              = kIdBit;

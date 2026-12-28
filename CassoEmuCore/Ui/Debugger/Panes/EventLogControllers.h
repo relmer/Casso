@@ -8,6 +8,7 @@
 class DiskLogPane;
 class InputLogPane;
 class IoLogPane;
+class LogHexPart;
 
 
 
@@ -89,6 +90,9 @@ protected:
     std::shared_ptr<DxuiCommand> AddEntry           (std::vector<DxuiToolbar::Entry> & entries, int id, const wchar_t * label, const wchar_t * tip,
                                                      DxuiToolbar::Kind kind, int group);
 
+    //  The toggle of a log's hex view.
+    std::shared_ptr<DxuiCommand> AddHexEntry        (std::vector<DxuiToolbar::Entry> & entries);
+
     bool                         CopyRows           (bool isAll);
 
     IDebuggerWindowHost        * GetWindowHost      () const { return m_windowHost; }
@@ -125,7 +129,8 @@ protected:
 //  DiskLogController
 //
 //  The Disk II event log: its columns' chevrons filter its rows, and a line
-//  under its bar says when the machine has no Disk II controller.
+//  under its bar indicates a machine with no Disk II controller. Under the
+//  list is a hex view of the sectors its selected rows read or wrote.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -144,6 +149,12 @@ public:
     void                              ApplyLogDeltas   (const DebugLogDeltas & deltas, bool isWindowVisible) override;
     bool                              AddMenuItems     (DxuiListView * list, int row, PaneMenuItems & items) override;
 
+    LogHexPart                      & GetHexPart          () const { return *m_hex; }
+    void                              SetTextZoom         (float zoom) override;
+    bool                              Tick                (int64_t nowMs) override;
+    bool                              RouteContentMouse   (const DxuiMouseEvent & ev) override;
+    void                              AddContentMenuItems (POINT clientPx, PaneMenuItems & items) override;
+
 protected:
     std::wstring                      GetModelText     (bool isSelectedOnly) const override;
     std::string                       GetOptionsText   () const override;
@@ -157,6 +168,7 @@ private:
     static constexpr int  kErrorDip = 20;
 
     void  SetBarEntries ();
+    void  OnHexChanged  ();
 
     DxuiWindow                    & m_paneWindow;
     IPaneBars                     & m_paneBars;
@@ -164,6 +176,7 @@ private:
     IPanePlaces                   & m_panePlaces;
     const DebuggerPaneLook        & m_look;
     std::unique_ptr<DiskLogPane>    m_model;
+    std::unique_ptr<LogHexPart>     m_hex;
     DxuiLabel                     * m_error       = nullptr;
 };
 

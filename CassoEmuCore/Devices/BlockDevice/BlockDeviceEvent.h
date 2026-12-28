@@ -67,4 +67,8 @@ struct BlockDeviceEvent
     uint32_t         firstBlock = 0;
     uint32_t         blockCount = 0;
     Byte             result     = 0;
+
+    //  The bytes a read or a write moved, valid only during the call to a
+    //  sink; empty for a failure and for the other operations.
+    std::span<const Byte>  data;
 };

@@ -5,6 +5,7 @@
 #include "Ui/Debugger/Panes/EventLogControllers.h"
 
 class DeviceLogPane;
+class LogHexPart;
 
 
 
@@ -15,7 +16,8 @@ class DeviceLogPane;
 //  DeviceLogController
 //
 //  The drive, DOS, memory, interrupt or device log. Its bar has Find; its
-//  columns' chevrons filter its rows.
+//  columns' chevrons filter its rows. The drive and DOS logs also have a hex
+//  view of the bytes their selected rows read or wrote.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -33,6 +35,14 @@ public:
     std::vector<IDxuiControl *>   GetControls    () const override;
     void                          ApplyLogDeltas (const DebugLogDeltas & deltas, bool isWindowVisible) override;
 
+    //  Null in a log without a hex view.
+    LogHexPart                  * GetHexPart     () const { return m_hex.get(); }
+
+    void                          SetTextZoom         (float zoom) override;
+    bool                          Tick                (int64_t nowMs) override;
+    bool                          RouteContentMouse   (const DxuiMouseEvent & ev) override;
+    void                          AddContentMenuItems (POINT clientPx, PaneMenuItems & items) override;
+
 protected:
     std::wstring       GetModelText     (bool isSelectedOnly) const override;
     std::string        GetOptionsText   () const override;
@@ -46,7 +56,10 @@ private:
     static const wchar_t *  GetPaneId    (DebugLogKind kind);
     static const wchar_t *  GetPaneTitle (DebugLogKind kind);
 
+    void  OnHexChanged ();
+
     IPaneBars                       & m_paneBars;
     IPanePlaces                     & m_panePlaces;
     std::unique_ptr<DeviceLogPane>    m_model;
+    std::unique_ptr<LogHexPart>       m_hex;
 };

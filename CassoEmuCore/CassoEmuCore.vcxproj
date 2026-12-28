@@ -575,6 +575,8 @@
     <ClCompile Include="Ui\Debugger\Panes\DeviceLogPane.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\InputLogPane.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\IoLogPane.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\LogHexPart.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\LogHexSource.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\CommDataSplit.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\CommGraphSplit.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\SerialModemLines.cpp" />
@@ -2712,6 +2714,9 @@
     <ClInclude Include="Ui\Debugger\Panes\DeviceLogPane.h" />
     <ClInclude Include="Ui\Debugger\Panes\InputLogPane.h" />
     <ClInclude Include="Ui\Debugger\Panes\IoLogPane.h" />
+    <ClInclude Include="Ui\Debugger\Panes\ILogHexRows.h" />
+    <ClInclude Include="Ui\Debugger\Panes\LogHexPart.h" />
+    <ClInclude Include="Ui\Debugger\Panes\LogHexSource.h" />
     <ClInclude Include="Ui\Debugger\Panes\CommDataSplit.h" />
     <ClInclude Include="Ui\Debugger\Panes\CommGraphSplit.h" />
     <ClInclude Include="Ui\Debugger\Panes\SerialModemLines.h" />

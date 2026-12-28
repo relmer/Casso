@@ -168,7 +168,7 @@ public:
         rig.GetStorage().SetBlockMediaFileIo (&rig.io, [shown] (const std::string & file) { return WriteProtectInfo { .readOnlyFile = file == shown }; });
         rig.Insert (shown);
         rig.Run    (1);
-        GetTarget (rig).RecordFastAccess (BlockDeviceOp::Read, 0, 0, GetNow (rig));
+        GetTarget (rig).RecordFastAccess (BlockDeviceOp::Read, 0, 0, {}, GetNow (rig));
 
         InitializeDisks (rig);
         Show (rig);
@@ -226,7 +226,7 @@ public:
         Attach (rig, kSider,   kSiderPath,   BlockDeviceMedia::kSider10MbBlocks);
         rig.Run (1);
 
-        refs.proFileCards.at (0)->GetDrive().RecordFastAccess (BlockDeviceOp::Read, 0, 0, GetNow (rig));
+        refs.proFileCards.at (0)->GetDrive().RecordFastAccess (BlockDeviceOp::Read, 0, 0, {}, GetNow (rig));
         ReadSector (refs.siderCards.at (0)->GetDrive());
 
         InitializeDisks (rig);
@@ -284,7 +284,7 @@ public:
 
         Assert::IsTrue (chrome.GetDriveBarFan().GetFan().GetClassCount() > 0, L"the drives are on the bar");
 
-        GetTarget (rig).RecordFastAccess (BlockDeviceOp::Read, 0, 0, GetNow (rig));
+        GetTarget (rig).RecordFastAccess (BlockDeviceOp::Read, 0, 0, {}, GetNow (rig));
 
         AssertSucceeded (standIn.Take (rig.GetStore().GetThreadOwnership()), L"Take");
         isEarly = chrome.SyncDriveBarViews();

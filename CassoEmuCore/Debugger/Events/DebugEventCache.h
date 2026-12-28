@@ -52,6 +52,8 @@ struct DebugEventEntry
 //  The cache is complete from GetCoveredFrom on: from where it was reset
 //  until the ring first overwrites an entry, then from just past the
 //  overwritten entry's position, since others at that position may be gone.
+//  The oldest entries are also dropped while the entries' data is more than
+//  kMaxBytes.
 //  A rewind or seek cuts it back to the machine's position (CutBack), so
 //  every entry in it is from before the machine's position.
 //
@@ -71,6 +73,8 @@ class DebugEventCache
 public:
     using Entry = DebugEventEntry<T>;
 
+    static constexpr size_t  kMaxBytes = 32 * 1024 * 1024;
+
     explicit DebugEventCache (size_t capacity)
         : m_entries (std::max<size_t> (capacity, 1))
     {
@@ -79,8 +83,12 @@ public:
     //  Empties the cache, complete from position on.
     void  Reset (uint64_t position)
     {
+        while (m_count > 0)
+        {
+            ReleaseData (m_entries[(m_first + --m_count) % m_entries.size()]);
+        }
+
         m_first       = 0;
-        m_count       = 0;
         m_coveredFrom = position;
         m_hasDropped  = false;
     }
@@ -91,8 +99,14 @@ public:
 
 
 
-        entry.event = event;
-        entry.data  = std::move (data);
+        entry.event  = event;
+        entry.data   = std::move (data);
+        m_bytes     += GetBytes (entry);
+
+        while (m_bytes > kMaxBytes && m_count > 1)
+        {
+            DropOldest();
+        }
     }
 
     //  Appends an entry with no bytes and returns its event for the caller to
@@ -100,16 +114,7 @@ public:
     //  field needs a new one.
     T &   AppendInPlace (uint64_t position, uint64_t cycle)
     {
-        Entry  & entry = Push (position, cycle);
-
-
-
-        if (entry.data != nullptr)
-        {
-            entry.data.reset();
-        }
-
-        return entry.event;
+        return Push (position, cycle).event;
     }
 
     //  Drops every entry at or after position, newest first. After a cut to
@@ -120,6 +125,7 @@ public:
     {
         while (m_count > 0 && GetAt (m_count - 1).position >= position)
         {
+            ReleaseData (m_entries[(m_first + m_count - 1) % m_entries.size()]);
             m_count--;
             m_endSerial--;
         }
@@ -177,6 +183,30 @@ public:
     }
 
 private:
+    static size_t  GetBytes (const Entry & entry) { return (entry.data != nullptr) ? entry.data->size() : 0; }
+
+    void  ReleaseData (Entry & entry)
+    {
+        m_bytes -= GetBytes (entry);
+        entry.data.reset();
+    }
+
+    //  Others at the oldest entry's position may remain, so the cache is
+    //  complete only after it.
+    void  DropOldest ()
+    {
+        Entry  & entry = m_entries[m_first];
+
+
+
+        ReleaseData (entry);
+
+        m_coveredFrom = std::max (m_coveredFrom, entry.position + 1);
+        m_first       = (m_first + 1 == m_entries.size()) ? 0 : m_first + 1;
+        m_hasDropped  = true;
+        m_count--;
+    }
+
     //  The slot is found without a division: an append is on the path of
     //  every event the machine produces.
     Entry &  Push (uint64_t position, uint64_t cycle)
@@ -194,14 +224,10 @@ private:
 
         entry = &m_entries[slot];
 
-        //  The entry overwritten is the oldest; others at its position may
-        //  remain, so the cache is complete only after it.
+        //  The entry overwritten is the oldest.
         if (m_count == size)
         {
-            m_coveredFrom = std::max (m_coveredFrom, entry->position + 1);
-            m_first       = (m_first + 1 == size) ? 0 : m_first + 1;
-            m_hasDropped  = true;
-            m_count--;
+            DropOldest();
         }
 
         entry->kind     = DebugEventEntryKind::Event;
@@ -219,5 +245,6 @@ private:
     size_t              m_count       = 0;
     uint64_t            m_coveredFrom = 0;
     uint64_t            m_endSerial   = 0;
+    size_t              m_bytes       = 0;      // of the entries' data
     bool                m_hasDropped  = false;
 };

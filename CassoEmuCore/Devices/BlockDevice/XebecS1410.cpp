@@ -506,7 +506,7 @@ void XebecS1410::RunTransfer (Byte code, uint32_t sector, uint32_t count)
     }
 
     sense = ReadSectors (sector, count, isLong ? kEccBytes : 0);
-    Emit (BlockDeviceOp::Read, sector, count, sense);
+    Emit (BlockDeviceOp::Read, sector, count, sense, GetData (sense, count));
     Delay (m_timing.GetAccessCycles (GetNow(), sector, count));
 
     if (sense != kSenseNone)
@@ -516,6 +516,24 @@ void XebecS1410::RunTransfer (Byte code, uint32_t sector, uint32_t count)
     }
 
     StartDataIn();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetData
+//
+//  The sectors a command moved, in the buffer, for its event; none for a
+//  failure.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::span<const Byte> XebecS1410::GetData (Byte sense, uint32_t count) const
+{
+    return (sense == kSenseNone) ? std::span<const Byte> (m_buffer).first (std::min (m_buffer.size(), (size_t) count * kSectorBytes)) : std::span<const Byte>();
 }
 
 
@@ -608,13 +626,13 @@ void XebecS1410::FinishDataOut()
     {
         case kCmdWrite:
             sense = WriteSectors (sector, count, kSectorBytes);
-            Emit (BlockDeviceOp::Write, sector, count, sense);
+            Emit (BlockDeviceOp::Write, sector, count, sense, GetData (sense, count));
             Delay (m_timing.GetAccessCycles (GetNow(), sector, count));
             break;
 
         case kCmdWriteLong:
             sense = WriteSectors (sector, 1, kSectorBytes + kEccBytes);
-            Emit (BlockDeviceOp::Write, sector, 1, sense);
+            Emit (BlockDeviceOp::Write, sector, 1, sense, GetData (sense, 1));
             Delay (m_timing.GetAccessCycles (GetNow(), sector, 1));
             break;
 
@@ -946,7 +964,7 @@ void XebecS1410::EmitNotReady (Byte code, uint32_t sector, uint32_t count)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void XebecS1410::Emit (BlockDeviceOp op, uint32_t sector, uint32_t count, Byte result)
+void XebecS1410::Emit (BlockDeviceOp op, uint32_t sector, uint32_t count, Byte result, std::span<const Byte> data)
 {
     BlockDeviceEvent  event;
 
@@ -967,6 +985,7 @@ void XebecS1410::Emit (BlockDeviceOp op, uint32_t sector, uint32_t count, Byte r
     event.firstBlock = sector / 2;
     event.blockCount = count == 0 ? 0 : (sector + count - 1) / 2 - sector / 2 + 1;
     event.result     = result;
+    event.data       = data;
 
     m_sinks.ForEach ([&event] (IBlockDeviceEventSink & sink) { sink.OnBlockDeviceEvent (event); });
 }

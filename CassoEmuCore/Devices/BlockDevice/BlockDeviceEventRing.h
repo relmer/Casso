@@ -14,7 +14,8 @@
 //  BlockDeviceEventRing
 //
 //  A block device event sink that queues each event for the UI thread. A
-//  full ring drops the event and counts it.
+//  full ring drops the event and counts it. The queued copy has no data,
+//  which is valid only during the call.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -23,9 +24,13 @@ class BlockDeviceEventRing : public SpscEventRing<BlockDeviceEvent>, public IBlo
 public:
     void OnBlockDeviceEvent (const BlockDeviceEvent & event) override
     {
-        bool  pushed = TryPush (event);
+        BlockDeviceEvent  queued = event;
+        bool              pushed = false;
 
 
+
+        queued.data = {};
+        pushed      = TryPush (queued);
 
         IGNORE_RETURN_VALUE (pushed, false);
     }

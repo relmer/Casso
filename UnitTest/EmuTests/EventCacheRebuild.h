@@ -43,10 +43,13 @@ public:
     }
 
 
+    //  A DOS 3.3 file read rebuilt from a keyframe inside it has no bytes, so
+    //  bytes are compared only where both have them.
     template <typename T>
     static bool  IsSameEntry (const DebugEventEntry<T> & a, const DebugEventEntry<T> & b)
     {
-        return a.kind == b.kind && a.position == b.position && a.cycle == b.cycle && IsSameEvent (a.event, b.event);
+        return a.kind == b.kind && a.position == b.position && a.cycle == b.cycle && IsSameEvent (a.event, b.event) &&
+               (a.data == nullptr || b.data == nullptr || *a.data == *b.data);
     }
 
 

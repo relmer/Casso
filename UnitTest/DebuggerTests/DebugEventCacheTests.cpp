@@ -168,6 +168,45 @@ public:
     }
 
 
+    //  The entries' bytes have a limit, past which the oldest are dropped, and
+    //  a cut back or a reset frees the bytes it drops.
+    TEST_METHOD (TheOldestGoWhenTheirBytesPassTheLimit)
+    {
+        constexpr size_t                          kMegabyte = 1024 * 1024;
+        constexpr uint64_t                        kLimit    = Cache::kMaxBytes / kMegabyte;
+        Cache                                     cache (100);
+        std::shared_ptr<const std::vector<Byte>>  bytes     = std::make_shared<const std::vector<Byte>> (kMegabyte, (Byte) 0);
+        uint64_t                                  i         = 0;
+
+
+
+        cache.Reset (0);
+
+        for (i = 0; i < kLimit + 5; i++)
+        {
+            cache.Append (i, i, (int) i, bytes);
+        }
+
+        Assert::AreEqual ((size_t) kLimit, cache.GetCount());
+        Assert::AreEqual (5, cache.GetAt (0).event);
+        Assert::AreEqual ((uint64_t) 5, cache.GetCoveredFrom());
+        Assert::IsTrue   (cache.HasDropped());
+
+        cache.CutBack (10);
+        Assert::AreEqual ((size_t) 5, cache.GetCount());
+
+        cache.Reset (0);
+        Assert::AreEqual ((long) 1, bytes.use_count(), L"nothing in the cache refers to the bytes");
+
+        for (i = 0; i < kLimit; i++)
+        {
+            cache.Append (i, i, (int) i, bytes);
+        }
+
+        Assert::AreEqual ((size_t) kLimit, cache.GetCount());
+    }
+
+
     TEST_METHOD (AnAppendInPlaceDropsTheBytesOfTheEntryItOverwrites)
     {
         Cache  cache (1);

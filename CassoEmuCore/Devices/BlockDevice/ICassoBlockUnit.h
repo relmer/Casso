@@ -24,5 +24,5 @@ public:
     virtual ~ICassoBlockUnit() = default;
 
     virtual BlockDeviceMedia  & GetMedia         () = 0;
-    virtual void                RecordFastAccess (BlockDeviceOp op, uint32_t block, Byte result, uint64_t now) = 0;
+    virtual void                RecordFastAccess (BlockDeviceOp op, uint32_t block, Byte result, std::span<const Byte> data, uint64_t now) = 0;
 };

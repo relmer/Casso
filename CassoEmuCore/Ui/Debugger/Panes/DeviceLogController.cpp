@@ -4,6 +4,7 @@
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/Panes/DebuggerPaneFrame.h"
 #include "Ui/Debugger/Panes/DeviceLogPane.h"
+#include "Ui/Debugger/Panes/LogHexPart.h"
 
 
 
@@ -64,6 +65,10 @@ DeviceLogController::DeviceLogController (const DebuggerPaneParts & parts, Debug
     m_paneBars         (parts.bars),
     m_panePlaces       (parts.places)
 {
+    if (kind == DebugLogKind::Drive || kind == DebugLogKind::Dos)
+    {
+        m_hex = std::make_unique<LogHexPart> (parts);
+    }
 }
 
 
@@ -99,6 +104,11 @@ void DeviceLogController::CreateControls()
             GetWindowHost()->SendDebuggerEventLogRequest (m_kind, request);
         }
     }, TryGetIoLogKind (m_kind).value_or (IoLogKind::Device));
+
+    if (m_hex != nullptr)
+    {
+        m_hex->Create (m_list, kMinListDip, [this] { OnHexChanged(); });
+    }
 }
 
 
@@ -118,11 +128,23 @@ void DeviceLogController::Configure()
 
 
     m_model->Configure();
+
+    if (m_hex != nullptr)
+    {
+        m_hex->Configure();
+    }
+
     ConfigureColumnFilters();
     (void) LoadOptions();
     ConfigureBar();
 
     m_commands.clear();
+
+    if (m_hex != nullptr)
+    {
+        m_hex->ConfigureToggle (*AddHexEntry (entries));
+    }
+
     entries.push_back (m_paneBars.GetFindEntry (m_id));
 
     m_bar.GetBar()->SetEntries (std::move (entries));
@@ -141,9 +163,9 @@ void DeviceLogController::Configure()
 void DeviceLogController::AddToDock (DxuiDockSite & dock)
 {
     m_frame = std::make_unique<DebuggerPaneFrame> (m_title);
-    m_frame->SetMinFillDip (kMinListDip);
+    m_frame->SetMinFillDip ((m_hex != nullptr) ? m_hex->GetMinimumDip() : kMinListDip);
     m_frame->AddPart (m_bar.GetSlot(), PaneBarSlot::GetHeightPx);
-    m_frame->AddPart (m_list);
+    m_frame->AddPart ((m_hex != nullptr) ? m_hex->GetContent() : m_list);
 
     dock.AddPane (m_id, m_title, m_frame.get());
 }
@@ -160,6 +182,11 @@ void DeviceLogController::AddToDock (DxuiDockSite & dock)
 
 std::vector<IDxuiControl *> DeviceLogController::GetControls() const
 {
+    if (m_hex != nullptr)
+    {
+        return { m_bar.GetSlot(), m_list, m_hex->GetSplitter(), m_hex->GetView(), m_bar.GetBar() };
+    }
+
     return { m_bar.GetSlot(), m_list, m_bar.GetBar() };
 }
 
@@ -184,6 +211,133 @@ void DeviceLogController::ApplyLogDeltas (const DebugLogDeltas & deltas, bool is
     m_model->SetShownBefore (m_shownBefore);
     m_model->Refresh();
     m_model->FollowScroll();
+
+    if (m_hex != nullptr)
+    {
+        m_hex->Update (*m_model);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeviceLogController::OnHexChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DeviceLogController::OnHexChanged()
+{
+    if (m_frame != nullptr)
+    {
+        m_frame->SetMinFillDip (m_hex->GetMinimumDip());
+    }
+
+    m_hex->Update (*m_model);
+    SaveOptions();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeviceLogController::SetTextZoom
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DeviceLogController::SetTextZoom (float zoom)
+{
+    if (m_hex != nullptr)
+    {
+        m_hex->SetTextZoom (zoom);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeviceLogController::Tick
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DeviceLogController::Tick (int64_t nowMs)
+{
+    return m_hex != nullptr && m_hex->Tick (nowMs);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeviceLogController::RouteContentMouse
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DeviceLogController::RouteContentMouse (const DxuiMouseEvent & ev)
+{
+    return m_hex != nullptr && m_hex->RouteMouse (ev);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeviceLogController::AddContentMenuItems
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DeviceLogController::AddContentMenuItems (POINT clientPx, PaneMenuItems & items)
+{
+    if (m_hex != nullptr)
+    {
+        m_hex->AddMenuItems (clientPx, items);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeviceLogController::GetOptionsText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DeviceLogController::GetOptionsText() const
+{
+    return m_model->GetOptionsText() + ((m_hex != nullptr) ? m_hex->GetOptionsText() : std::string());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeviceLogController::SetOptionsText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DeviceLogController::SetOptionsText (const std::string & text)
+{
+    m_model->SetOptionsText (text);
+
+    if (m_hex != nullptr)
+    {
+        m_hex->SetOptionsText (text);
+    }
 }
 
 
@@ -197,8 +351,6 @@ void DeviceLogController::ApplyLogDeltas (const DebugLogDeltas & deltas, bool is
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring      DeviceLogController::GetModelText     (bool isSelectedOnly) const { return m_model->GetText (isSelectedOnly); }
-std::string       DeviceLogController::GetOptionsText() const                    { return m_model->GetOptionsText(); }
-void              DeviceLogController::SetOptionsText   (const std::string & text)  { m_model->SetOptionsText (text); }
 void              DeviceLogController::SetModelShown    (bool isShown)              { m_model->SetShown (isShown); }
 size_t            DeviceLogController::GetTextColumn() const                    { return DeviceLogPane::kEvent; }
 IEventLogFilter * DeviceLogController::GetColumnFilters() const                    { return m_model.get(); }

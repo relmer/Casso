@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+#include "Ui/Debugger/Panes/IDebuggerPane.h"
+
 
 
 
@@ -10,8 +12,8 @@
 //
 //  CommDataSplit
 //
-//  The part of the serial or network log's pane under its graph: the list,
-//  and the hex view under it with a splitter between them. It places the
+//  A log's list, and the hex view under it with a splitter between them. In
+//  the serial and network logs they are under the graph. It places the
 //  three, which stay children of the window. In a pane made taller the list
 //  gets taller, and the hex view stays at the height it was set to.
 //
@@ -35,6 +37,13 @@ public:
 
     //  The splitter at a new place, from its drag or its keys.
     void                OnSplitterMoved     (int positionDip);
+
+    //  The splitter's drag, then the hex view's: a drag in it has its events
+    //  until it ends, and a press or the wheel goes to it when over it.
+    bool                RouteMouse          (const DxuiMouseEvent & ev, IPaneLayout & layout, IPaneFocus & focus, IPaneTips & tips);
+
+    //  Copy and Select all, for a menu over the hex view.
+    void                AddMenuItems        (POINT clientPx, IPaneLayout & layout, PaneMenuItems & items);
 
     void                Layout              (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
     void                Paint               (IDxuiPainter &, IDxuiTextRenderer &, const IDxuiTheme &) override {}

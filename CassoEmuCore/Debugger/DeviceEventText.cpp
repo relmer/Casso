@@ -363,6 +363,10 @@ std::string DeviceEventText::Format (const IoEvent & entry, std::span<const Byte
 
 std::string DeviceEventText::GetSource (const IoEvent & entry)
 {
+    IoEvent  call;
+
+
+
     switch (entry.kind)
     {
     case IoEventKind::BlockDrive:
@@ -388,6 +392,10 @@ std::string DeviceEventText::GetSource (const IoEvent & entry)
     case IoEventKind::DosSectorCall:
     case IoEventKind::DosSectorError:
         return "RWTS";
+
+    case IoEventKind::DosData:
+        call.kind = static_cast<IoEventKind> (entry.control);
+        return (call.kind != IoEventKind::DosData) ? GetSource (call) : std::string();
 
     case IoEventKind::InterruptOn:
     case IoEventKind::InterruptOff:

@@ -218,7 +218,7 @@ ScsiStatus ScsiHardDisk::FinishDataOut (std::span<const Byte> data, uint64_t now
     }
 
     outDelayCycles = GetAccessDelay (m_writeLba, m_writeCount, now);
-    Emit (BlockDeviceOp::Write, m_writeLba, m_writeCount, result, now);
+    Emit (BlockDeviceOp::Write, m_writeLba, m_writeCount, result, now, (result == 0) ? data : std::span<const Byte>());
 
     m_writeCount = 0;
 
@@ -253,10 +253,10 @@ void ScsiHardDisk::ResetTarget()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ScsiHardDisk::RecordFastAccess (BlockDeviceOp op, uint32_t block, Byte result, uint64_t now)
+void ScsiHardDisk::RecordFastAccess (BlockDeviceOp op, uint32_t block, Byte result, std::span<const Byte> data, uint64_t now)
 {
     m_lastActivity.store (now == 0 ? 1 : now, std::memory_order_relaxed);
-    Emit (op, block, 1, result, now);
+    Emit (op, block, 1, result, now, data);
 }
 
 
@@ -413,7 +413,7 @@ uint64_t ScsiHardDisk::GetAccessDelay (uint32_t lba, uint32_t count, uint64_t no
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ScsiHardDisk::Emit (BlockDeviceOp op, uint32_t first, uint32_t count, Byte result, uint64_t now)
+void ScsiHardDisk::Emit (BlockDeviceOp op, uint32_t first, uint32_t count, Byte result, uint64_t now, std::span<const Byte> data)
 {
     BlockDeviceEvent  event;
 
@@ -432,6 +432,7 @@ void ScsiHardDisk::Emit (BlockDeviceOp op, uint32_t first, uint32_t count, Byte 
     event.firstBlock = first;
     event.blockCount = count;
     event.result     = result;
+    event.data       = data;
 
     m_sinks.ForEach ([&event] (IBlockDeviceEventSink & sink) { sink.OnBlockDeviceEvent (event); });
 }
@@ -475,7 +476,7 @@ void ScsiHardDisk::Read (uint32_t lba, uint32_t count, uint64_t now, ScsiCommand
     }
 
     outResult.delayCycles = GetAccessDelay (lba, count, now);
-    Emit (BlockDeviceOp::Read, lba, count, 0, now);
+    Emit (BlockDeviceOp::Read, lba, count, 0, now, outResult.dataIn);
 }
 
 

@@ -409,7 +409,9 @@ Byte CassoBlockFirmware::RunSmartPort()
 
 Byte CassoBlockFirmware::Transfer (ICassoBlockUnit & unit, BlockDeviceOp op, uint32_t block, Word buffer)
 {
-    Byte  result = kErrNone;
+    std::array<Byte, s_kBlockBytes>  bytes   {};
+    Byte                             result  = kErrNone;
+    bool                             isMoved = false;
 
 
 
@@ -421,11 +423,11 @@ Byte CassoBlockFirmware::Transfer (ICassoBlockUnit & unit, BlockDeviceOp op, uin
     switch (op)
     {
         case BlockDeviceOp::Read:
-            result = ReadTo (unit, block, buffer);
+            result = ReadTo (unit, block, buffer, bytes);
             break;
 
         case BlockDeviceOp::Write:
-            result = WriteFrom (unit, block, buffer);
+            result = WriteFrom (unit, block, buffer, bytes);
             break;
 
         case BlockDeviceOp::Format:
@@ -437,7 +439,9 @@ Byte CassoBlockFirmware::Transfer (ICassoBlockUnit & unit, BlockDeviceOp op, uin
             break;
     }
 
-    unit.RecordFastAccess (op, block, result, GetNow());
+    isMoved = result == kErrNone && (op == BlockDeviceOp::Read || op == BlockDeviceOp::Write);
+
+    unit.RecordFastAccess (op, block, result, isMoved ? std::span<const Byte> (bytes) : std::span<const Byte>(), GetNow());
 
     return result;
 }
@@ -452,10 +456,9 @@ Byte CassoBlockFirmware::Transfer (ICassoBlockUnit & unit, BlockDeviceOp op, uin
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Byte CassoBlockFirmware::ReadTo (ICassoBlockUnit & unit, uint32_t block, Word buffer)
+Byte CassoBlockFirmware::ReadTo (ICassoBlockUnit & unit, uint32_t block, Word buffer, std::span<Byte> outBytes)
 {
-    std::array<Byte, s_kBlockBytes>  bytes {};
-    HRESULT                          hr    = unit.GetMedia().ReadBlock (block, bytes);
+    HRESULT  hr = unit.GetMedia().ReadBlock (block, outBytes);
 
 
 
@@ -466,7 +469,7 @@ Byte CassoBlockFirmware::ReadTo (ICassoBlockUnit & unit, uint32_t block, Word bu
 
     for (size_t i = 0; i < s_kBlockBytes; i++)
     {
-        m_bus.WriteByte ((Word) (buffer + i), bytes[i]);
+        m_bus.WriteByte ((Word) (buffer + i), outBytes[i]);
     }
 
     return kErrNone;
@@ -482,10 +485,9 @@ Byte CassoBlockFirmware::ReadTo (ICassoBlockUnit & unit, uint32_t block, Word bu
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Byte CassoBlockFirmware::WriteFrom (ICassoBlockUnit & unit, uint32_t block, Word buffer)
+Byte CassoBlockFirmware::WriteFrom (ICassoBlockUnit & unit, uint32_t block, Word buffer, std::span<Byte> outBytes)
 {
-    std::array<Byte, s_kBlockBytes>  bytes {};
-    HRESULT                          hr    = S_OK;
+    HRESULT  hr = S_OK;
 
 
 
@@ -496,10 +498,10 @@ Byte CassoBlockFirmware::WriteFrom (ICassoBlockUnit & unit, uint32_t block, Word
 
     for (size_t i = 0; i < s_kBlockBytes; i++)
     {
-        bytes[i] = m_bus.ReadByte ((Word) (buffer + i));
+        outBytes[i] = m_bus.ReadByte ((Word) (buffer + i));
     }
 
-    hr = unit.GetMedia().WriteBlock (block, bytes);
+    hr = unit.GetMedia().WriteBlock (block, outBytes);
 
     if (FAILED (hr))
     {

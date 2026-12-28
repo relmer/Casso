@@ -10,6 +10,7 @@
 #include "Debugger/DeviceEventText.h"
 #include "Debugger/Events/ICommEventSink.h"
 #include "Debugger/Events/MachineEventFeed.h"
+#include "Devices/Floppy35/Gcr35Track.h"
 #include "Devices/Network/W5100Registers.h"
 #include "Devices/Tape/ITapeDeckPort.h"
 #include "Machines/Apple2/Common/AppleMouse.h"
@@ -149,6 +150,115 @@ name:   .byte "HELLO                         "
 
 
 
+    //  Substitutes for DOS 3.3 and ProDOS that read and write memory at $2000.
+    //  Each read stores the next number through the page, and each write
+    //  is of a page the program filled with the next number, so two of the
+    //  same sector, block or range have different bytes. The file read
+    //  changes its parameters as it goes, as DOS's does.
+    static constexpr const char *  s_kpszTransfers = R"(
+        .org $0800
+loop:   JSR fill
+        LDA #$02
+        STA block+12
+        LDY #<block
+        LDA #>block
+        JSR $BD00
+        LDA #$01
+        STA block+12
+        LDY #<block
+        LDA #>block
+        JSR $BD00
+        LDA #$00
+        STA $B5C3
+        STA $B5C2
+        LDA #$20
+        STA $B5C4
+        LDA #$10
+        STA $B5C1
+        JSR $AB06
+        JSR fill
+        JSR $BF00
+        .byte $81
+        .word blockio
+        JSR $BF00
+        .byte $80
+        .word blockio
+        JSR $BF00
+        .byte $CA
+        .word fileio
+        JMP loop
+
+fill:   INC number
+        LDA number
+        LDY #0
+fill1:  STA $2000,Y
+        STA $2100,Y
+        INY
+        BNE fill1
+        RTS
+
+number: .byte $00
+block:  .byte $01,$60,$01,$00,$11,$0F,$00,$00,$00,$20,$00,$00,$01,$00
+blockio:.byte $03,$60
+        .word $2000
+        .word $0007
+fileio: .byte $04,$01
+        .word $2000
+        .word $0100
+        .word $0020
+
+        .org $AB06
+        JSR fill
+        LDA #$10
+        STA $B5C3
+        LDA #$00
+        STA $B5C1
+        CLC
+        RTS
+
+        .org $B5BB
+        .byte $03,$02,$00,$00,$00,$00,$10,$00,$00,$20
+
+        .org $BD00
+        STY $48
+        STA $49
+        LDA block+12
+        CMP #$02
+        BEQ done
+        JSR fill
+done:   CLC
+        RTS
+
+        .org $BF00
+        JMP $BF20
+
+        .org $BF20
+        PLA
+        CLC
+        ADC #4
+        STA $BF9C
+        PLA
+        ADC #0
+        STA $BF9D
+        LDA #$80
+        STA $BF9B
+        JSR fill
+        LDA #$00
+        STA $BF9B
+        LDA $BF9D
+        PHA
+        LDA $BF9C
+        PHA
+        CLC
+        PHP
+        LDA #$00
+        RTI
+)";
+
+
+
+
+
     ////////////////////////////////////////////////////////////////////////////////
     //
     //  Session
@@ -264,6 +374,34 @@ name:   .byte "HELLO                         "
     }
 
 
+    //  The disk that copies its block 0 to block 5: the read and the write have
+    //  the same bytes, block 0's.
+    static void  AssertCopiesBlock0 (const std::vector<Entry> & entries)
+    {
+        constexpr size_t                          kBlock = 512;
+        std::shared_ptr<const std::vector<Byte>>  read;
+        std::shared_ptr<const std::vector<Byte>>  written;
+
+
+
+        for (const Entry & entry : entries)
+        {
+            if (entry.event.reg == static_cast<Byte> (BlockDeviceOp::Read) && entry.event.block == 0)
+            {
+                read = entry.data;
+            }
+
+            if (entry.event.reg == static_cast<Byte> (BlockDeviceOp::Write) && entry.event.block == 5)
+            {
+                written = entry.data;
+            }
+        }
+
+        Assert::IsTrue (read != nullptr && read->size() == kBlock, L"the read has block 0's bytes");
+        Assert::IsTrue (written != nullptr && *written == *read, L"the write has the same bytes");
+    }
+
+
     //  Whether an entry has the source and text.
     static void  AssertHas (const std::vector<Entry> & entries, const std::string & source, const std::string & text)
     {
@@ -343,6 +481,58 @@ name:   .byte "HELLO                         "
         }
 
 
+        //  A CALL'S BYTES ARE THOSE OF THE TIME: a write's as it was called, a
+        //  read's as it returned, each time around the loop with its next
+        //  number, and the same again rebuilt from history.
+        TEST_METHOD (TheDosLogHasEachCallsBytes)
+        {
+            TestMachine                       machine ("Apple2e");
+            std::vector<Entry>                entries;
+            std::map<std::string, std::vector<std::vector<Byte>>>  found;
+
+
+
+            machine.PowerCycle();
+            LoadProgram (machine, s_kpszTransfers);
+
+            Session  session (machine);
+
+            session.Run (6 * kFrameCycles);
+
+            entries = session.GetRebuilt (IoLogKind::Dos);
+
+            for (const Entry & entry : entries)
+            {
+                if (entry.event.kind == IoEventKind::DosData && entry.data != nullptr)
+                {
+                    found[std::format ("{}:{:02X}", (int) entry.event.control, entry.event.command)].push_back (*entry.data);
+                }
+            }
+
+            for (const auto & [kind, call, size] : { std::tuple (IoEventKind::DosSectorCall, 0x02, 256), std::tuple (IoEventKind::DosSectorCall, 0x01, 256),
+                                                     std::tuple (IoEventKind::DosFileCall,   0x03, 16),  std::tuple (IoEventKind::ProDosCall,    0x81, 512),
+                                                     std::tuple (IoEventKind::ProDosCall,    0x80, 512), std::tuple (IoEventKind::ProDosCall,    0xCA, 32) })
+            {
+                std::string                             key  = std::format ("{}:{:02X}", (int) kind, call);
+                const std::vector<std::vector<Byte>>  & all  = found[key];
+                std::wstring                            what = TextEncoding::NarrowToWide (key);
+
+
+
+                Assert::IsTrue (all.size() >= 2, (what + L" has entries").c_str());
+                Assert::AreEqual ((size_t) size, all[0].size(), what.c_str());
+                Assert::IsTrue (all[0] == std::vector<Byte> (all[0].size(), all[0][0]), (what + L" is all one number").c_str());
+                Assert::IsTrue (all[1][0] != all[0][0], (what + L" has the next number the second time").c_str());
+            }
+
+            //  The program's first write is of 1, and the sector read after it
+            //  is of 2.
+            Assert::AreEqual ((Byte) 1, found[std::format ("{}:02", (int) IoEventKind::DosSectorCall)][0][0]);
+            Assert::AreEqual ((Byte) 2, found[std::format ("{}:01", (int) IoEventKind::DosSectorCall)][0][0]);
+            Assert::AreEqual ((Byte) 3, found[std::format ("{}:03", (int) IoEventKind::DosFileCall)][0][0]);
+        }
+
+
         TEST_METHOD (ABootFromAScsiDiskIsInTheDriveLog)
         {
             FakeDiskFileIo      io;
@@ -364,6 +554,7 @@ name:   .byte "HELLO                         "
                 entries = session.GetRebuilt (IoLogKind::Drive);
                 AssertHas (entries, "SCSI ID 6", "Read block 0");
                 AssertHas (entries, "SCSI ID 6", "Write block 5");
+                AssertCopiesBlock0 (entries);
                 Assert::AreEqual ((Byte) CardBootRig::kScsiSlot, entries.back().event.slot);
             }
         }
@@ -390,6 +581,7 @@ name:   .byte "HELLO                         "
                 entries = session.GetRebuilt (IoLogKind::Drive);
                 AssertHas (entries, "ProFile", "Read block 0");
                 AssertHas (entries, "ProFile", "Write block 5");
+                AssertCopiesBlock0 (entries);
             }
         }
 
@@ -412,6 +604,8 @@ name:   .byte "HELLO                         "
             entries = session.GetRebuilt (IoLogKind::Drive);
             AssertHas (entries, "3.5-inch drive 1", "Motor on");
             AssertHas (entries, "3.5-inch drive 1", "Read track 0, side 0, sector 0");
+            Assert::IsTrue (std::ranges::all_of (entries, [] (const Entry & e) { return e.event.reg != static_cast<Byte> (Floppy35Op::DataRead) || (e.data != nullptr && e.data->size() == Gcr35Track::kDataBytes); }),
+                            L"every sector read has its bytes");
         }
 
 

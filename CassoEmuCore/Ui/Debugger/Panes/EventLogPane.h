@@ -5,6 +5,7 @@
 #include "Core/TextEncoding.h"
 #include "Ui/Debugger/Panes/EventLogRows.h"
 #include "Ui/Debugger/Panes/EventLogText.h"
+#include "Ui/Debugger/Panes/ILogHexRows.h"
 
 
 
@@ -90,7 +91,7 @@ public:
 ////////////////////////////////////////////////////////////////////////////////
 
 template <typename T>
-class EventLogPane : public IEventLogFilter
+class EventLogPane : public IEventLogFilter, public ILogHexRows
 {
 public:
     using Row       = DebugLogRow<T>;
@@ -807,6 +808,38 @@ public:
         }
     }
 
+    Stamp  GetHexStamp() const override { return { m_buildCount, m_rows.GetRows().size(), m_shownBefore }; }
+
+    //  The bytes a hex view under the list displays for a row in the list's
+    //  order.
+    Bytes  GetHexBytes (int viewRow) const override
+    {
+        if (viewRow < 0 || (size_t) viewRow >= m_view.size() || m_view[(size_t) viewRow] == kTopRow)
+        {
+            return nullptr;
+        }
+
+        return FindHexBytes ((size_t) m_view[(size_t) viewRow]);
+    }
+
+    //  Those of the newest row before the machine's position that has any.
+    Bytes  GetNewestBytes() const override
+    {
+        const std::vector<Row>  & rows = m_rows.GetRows();
+
+
+
+        for (size_t i = rows.size(); i > 0; i--)
+        {
+            if (rows[i - 1].position < m_shownBefore && rows[i - 1].data != nullptr && HasHexBytes (rows[i - 1]))
+            {
+                return rows[i - 1].data;
+            }
+        }
+
+        return nullptr;
+    }
+
     //  The bytes the row in the list's order has, as a sector's; null for
     //  none.
     std::shared_ptr<const std::vector<Byte>>  GetRowData (int viewRow) const
@@ -996,6 +1029,11 @@ protected:
     virtual void    PrepareView     (const std::vector<Row> & rows, size_t from) { (void) rows; (void) from; }
     virtual size_t  GetSettledCount (const std::vector<Row> & rows, size_t count) const { (void) rows; return count; }
     virtual bool    Matches         (const Row & row, size_t index) const = 0;
+
+    //  Whether a row's data is bytes for the hex view and not text, and the
+    //  bytes for a row, which can be another row's.
+    virtual bool    HasHexBytes     (const Row & row) const { (void) row; return true; }
+    virtual Bytes   FindHexBytes    (size_t index) const { return m_rows.GetRows()[index].data; }
     virtual void    MakeCells       (const Row & row, Cells & out) const = 0;
     virtual size_t  GetLabelColumn  () const = 0;
     virtual size_t  GetTextColumn   () const = 0;

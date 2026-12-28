@@ -112,3 +112,53 @@ void DeviceLogPane::MakeCells (
     out[kSource].text = TextEncoding::NarrowToWide (DeviceEventText::GetSource (event));
     out[kEvent].text  = TextEncoding::NarrowToWide (IoEventLog::FormatEvent (event, bytes));
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DeviceLogPane::FindHexBytes
+//
+//  A DOS call's bytes are in the first DosData row after it from the same
+//  call: a write's is the next row, and a read's is after the rows of the
+//  calls made during it. A second call of the kind from the same address ends
+//  the search, since the first one then had none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DeviceLogPane::Bytes DeviceLogPane::FindHexBytes (size_t index) const
+{
+    static constexpr size_t  kMaxRowsAhead = 4096;
+    const std::vector<Row> & rows          = GetRows().GetRows();
+    const IoEvent          & call          = rows[index].event;
+    size_t                   last          = std::min (rows.size(), index + 1 + kMaxRowsAhead);
+    bool                     isSame        = false;
+
+
+
+    if (m_kind != IoLogKind::Dos)
+    {
+        return rows[index].data;
+    }
+
+    for (size_t i = index + 1; i < last && rows[i].position < GetShownBefore(); i++)
+    {
+        const IoEvent  & event = rows[i].event;
+
+        isSame = rows[i].kind == DebugLogRowKind::Event && event.address == call.address && event.command == call.command;
+
+        if (isSame && event.kind == IoEventKind::DosData && event.control == static_cast<Byte> (call.kind))
+        {
+            return rows[i].data;
+        }
+
+        if (isSame && event.kind == call.kind)
+        {
+            return nullptr;
+        }
+    }
+
+    return nullptr;
+}

@@ -146,3 +146,68 @@ void CommDataSplit::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
     m_list->Layout (list, scaler);
     m_hex->Layout  (hex, scaler);
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommDataSplit::RouteMouse
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CommDataSplit::RouteMouse (const DxuiMouseEvent & ev, IPaneLayout & layout, IPaneFocus & focus, IPaneTips & tips)
+{
+    bool  isInside = m_hex->IsVisible() && DxuiDockSite::Contains (m_hex->GetBounds(), ev.positionDip);
+
+
+
+    if (m_splitter->IsVisible() && m_splitter->OnMouse (ev))
+    {
+        return true;
+    }
+
+    if (m_hex->IsDragging() && ev.kind != DxuiMouseEventKind::Down)
+    {
+        (void) m_hex->OnMouse (ev);
+        layout.Repaint();
+        return true;
+    }
+
+    if (!isInside || (ev.kind != DxuiMouseEventKind::Down && ev.kind != DxuiMouseEventKind::Wheel))
+    {
+        return false;
+    }
+
+    if (ev.kind == DxuiMouseEventKind::Down)
+    {
+        tips.HideTooltip();
+        focus.FocusControl (m_hex);
+    }
+
+    (void) m_hex->OnMouse (ev);
+    layout.Repaint();
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommDataSplit::AddMenuItems
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommDataSplit::AddMenuItems (POINT clientPx, IPaneLayout & layout, PaneMenuItems & items)
+{
+    if (!m_hex->IsVisible() || !DxuiDockSite::Contains (m_hex->GetBounds(), clientPx))
+    {
+        return;
+    }
+
+    items.push_back ({ L"Copy",       m_hex->HasSelection()    ? std::function<void()> ([this] { m_hex->CopySelection(); }) : std::function<void()>() });
+    items.push_back ({ L"Select all", m_hex->GetRowCount() > 0 ? std::function<void()> ([this, &layout] { m_hex->SelectAll(); layout.Repaint(); }) : std::function<void()>() });
+}
