@@ -17,7 +17,7 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Slot options | Empty, ProFile interface card | approved 2026-11-18 |
 | Ports page row | Serial port: | approved 2026-11-18 |
 | Machine page, ports | Joystick port A, Joystick port B | approved 2026-11-18 |
-| Printing page, ImageWriter II on the Apple ///'s port | ImageWriter II on the serial port | awaiting approval |
+| Printing page, ImageWriter II on the Apple ///'s port | ImageWriter II on the serial port | approved 2026-12-28 |
 | Machine page, joystick port options | None, Player 1, Player 2 | approved 2026-12-23 |
 | Controllers page, button line label | PB3: (player 2's second button on the Apple ///, beside the existing PB0: to PB2:) | approved 2026-12-26 |
 | Machine page, Apple /// Plus checkbox | Text interlace | approved 2026-12-26 |
@@ -101,12 +101,12 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Memory panel row | Apple II emulation | approved 2026-11-18 |
 | Memory panel mapping rows in Apple II emulation | Main RAM, I/O, Slot ROM, ROM | approved 2026-12-23 |
 | Video panel row | Apple II emulation | approved 2026-12-23 |
-| Video panel, Mode | 40-column text; 40-column color text; 80-column text; 280 x 192, monochrome; 280 x 192, 16 colors; 560 x 192, monochrome; 140 x 192, 16 colors | awaiting approval |
-| Video panel in Apple II emulation, Mode and switches | text, hi-res, lo-res, with ", mixed"; TEXT, MIXED, HIRES (the Apple II panel's text) | awaiting approval |
-| Memory log event, Apple /// | Environment $74 to $F4; Zero page $18 to $1A; Bank 2 to 5 | awaiting approval |
-| Sound log source and event, Apple /// | DAC, level $15; Beeper, started | awaiting approval |
-| Video log event, Apple /// | COLOR on, SCROLL off (with the Apple II's TEXT, 80COL, and PAGE2) | awaiting approval |
-| Error for a BASIC command with no Business BASIC program in memory | no Business BASIC | awaiting approval |
+| Video panel, Mode | 40-column text; 40-column color text; 80-column text; 280 x 192, monochrome; 280 x 192, 16 colors; 560 x 192, monochrome; 140 x 192, 16 colors | approved 2026-12-28 |
+| Video panel in Apple II emulation, Mode and switches | text, hi-res, lo-res, with ", mixed"; TEXT, MIXED, HIRES (the Apple II panel's text) | approved 2026-12-28 |
+| Memory log event, Apple /// | Environment $74 to $F4; Zero page $18 to $1A; Bank 2 to 5 | approved 2026-12-28 |
+| Sound log source and event, Apple /// | DAC, level $15; Beeper, started | approved 2026-12-28 |
+| Video log event, Apple /// | COLOR on, SCROLL off (with the Apple II's TEXT, 80COL, and PAGE2) | approved 2026-12-28 |
+| Error for a BASIC command with no Business BASIC program in memory | no Business BASIC | approved 2026-12-28 |
 | VIA E panel, port A bit | Apple II lockout | approved 2026-12-26 |
 | MAP command, Apple /// ranges | system bank, bank %1 (with the existing ROM, I/O and nothing) | approved 2026-12-23 |
 | Right-click menus of the Apple /// and its built-in drive | Hide Apple /// case, Show Apple /// case | approved 2026-12-27 |
