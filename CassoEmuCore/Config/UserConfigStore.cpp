@@ -1064,9 +1064,17 @@ JsonValue UserConfigStore::MergeHardwareArray (
                                                                userSwitches,
                                                                userNetwork));
             }
-            else if (slotArray)
+            else if (slotArray && IsSlotCard (userEntry))
             {
                 merged.emplace_back (userEntry);
+            }
+            else if (slotArray)
+            {
+                //  Settings for the shipped card that specify no card,
+                //  such as a list of ports added in a text editor.
+                enabled = true;
+                (void) TryGetBoolField (defEntry, "enabled", enabled);
+                merged.emplace_back (BuildObjectWithOverrides (defEntry, enabled, userPorts, userSwitches, userNetwork));
             }
             else
             {

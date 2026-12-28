@@ -3168,6 +3168,38 @@ public:
     }
 
 
+    //  An entry with ports alone, as one typed in a text editor has, is the
+    //  shipped card with those ports.
+    TEST_METHOD (Merge_SettingsWithNoCardOrEnablement_ApplyToTheShippedCard)
+    {
+        JsonValue  m;
+
+
+
+        JsonValue d = ParseOrFail (R"JSON({
+            "slots": [
+                { "slot": 2, "device": "super-serial" }
+            ]
+        })JSON");
+
+        JsonValue u = ParseOrFail (R"JSON({
+            "slots": [
+                { "slot": 2, "ports": ["modem"] }
+            ]
+        })JSON");
+
+        JsonValue expected = ParseOrFail (R"JSON({
+            "slots": [
+                { "slot": 2, "device": "super-serial", "enabled": true, "ports": ["modem"] }
+            ]
+        })JSON");
+
+        m = UserConfigStore::MergeJson (d, u);
+
+        Assert::IsTrue (UserConfigStore::AreJsonEqual (expected, m), L"the card stays, with the user's ports");
+    }
+
+
     TEST_METHOD (Merge_EnablementForASlotTheMachineLacks_IsDropped)
     {
         JsonValue  m;

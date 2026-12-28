@@ -100,6 +100,7 @@ DebuggerWindow::DebuggerWindow() :
     m_floating    (std::make_unique<FloatingPanes> (static_cast<IFloatingPanesHost &> (*this))),
     m_colorKeys   (std::make_unique<PaneColorKeys> (static_cast<IColorKeysHost &> (*this)))
 {
+    SetMiddleButtonUsed (true);
 }
 
 

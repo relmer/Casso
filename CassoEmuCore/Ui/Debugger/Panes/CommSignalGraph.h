@@ -16,7 +16,7 @@
 //  row under its name: for the serial log each line as a trace between its
 //  high and low levels, for the network log each socket's states as bands
 //  colored by state, with a tick up for each send and down for each
-//  receive. The span's first cycle and its length are along the bottom. A
+//  receive. The time the span starts at and its length are along the bottom. A
 //  tip at the pointer lists every shown lane's state there, and a line at
 //  the pointer crosses every lane.
 //
@@ -27,14 +27,29 @@
 class CommSignalGraph : public IDxuiControl
 {
 public:
-    static constexpr int  kLaneDip  = 18;
-    static constexpr int  kLabelDip = 64;
-    static constexpr int  kAxisDip  = 16;
+    static constexpr int  kLaneDip    = 18;
+    static constexpr int  kMinLaneDip = 10;
+    static constexpr int  kMaxLaneDip = 80;
+    static constexpr int  kLabelDip   = 64;
+    static constexpr int  kAxisDip    = 16;
 
     void  SetLanes (std::vector<CommLane> lanes, std::vector<bool> shown, uint64_t first, uint64_t last, bool isNetwork);
 
-    //  The height for the lanes shown and the axis.
-    int   GetHeightDip () const;
+    void  SetTimeScale (const CommTimeScale & scale) { m_scale = scale; }
+
+    //  The height for the visible lanes and the axis, at the height a lane has
+    //  been set to, and the least one. A lane's drawn height is its part of
+    //  the graph's bounds.
+    int   GetHeightDip        () const { return GetHeightDip (m_laneDip); }
+    int   GetMinimumHeightDip () const { return GetHeightDip ((float) kMinLaneDip); }
+    int   GetNaturalHeightDip () const { return GetHeightDip ((float) kLaneDip); }
+
+    //  A lane's height, the same as lanes are turned on and off.
+    void  SetLaneDip          (float dip) { m_laneDip = std::clamp (dip, (float) kMinLaneDip, (float) kMaxLaneDip); }
+    float GetLaneDip          () const    { return m_laneDip; }
+
+    //  The lane height that makes the graph as tall as `dip`.
+    void  SetHeightDip        (int dip);
 
     //  The cycles the graph spans.
     uint64_t  GetFirst () const { return m_first; }
@@ -71,17 +86,30 @@ public:
 
     static uint32_t     GetStateColor (Byte status);
 
+    //  A serial lane's color. Data sent has a warm color and data received a
+    //  cool one, in both logs.
+    static uint32_t     GetLaneColor     (size_t lane);
+    static uint32_t     GetSentColor     () { return GetLaneColor (CommGraph::kTxd); }
+    static uint32_t     GetReceivedColor () { return GetLaneColor (CommGraph::kRxd); }
+
+    //  How many cycles a pixel of the lanes covers.
+    double              GetCyclesPerPx   () const;
+
 private:
-    float  GetX        (uint64_t cycle) const;
-    void   PaintDrag   (IDxuiPainter & painter, const IDxuiTheme & theme, float bottom) const;
-    void   PaintLevels (IDxuiPainter & painter, const CommLane & lane, float top, float bottom, uint32_t color) const;
-    void   PaintStates (IDxuiPainter & painter, const CommLane & lane, float top, float bottom, uint32_t tick) const;
+    int    GetHeightDip  (float laneDip) const;
+    int    GetShownCount () const;
+    float  GetX          (uint64_t cycle) const;
+    void   PaintDrag     (IDxuiPainter & painter, const IDxuiTheme & theme, float bottom) const;
+    void   PaintLevels   (IDxuiPainter & painter, const CommLane & lane, float top, float bottom, uint32_t color) const;
+    void   PaintStates   (IDxuiPainter & painter, const CommLane & lane, float top, float bottom) const;
 
     std::vector<CommLane>               m_lanes;
     std::vector<bool>                   m_shown;
     uint64_t                            m_first     = 0;
     uint64_t                            m_last      = 1;
     bool                                m_isNetwork = false;
+    float                               m_laneDip   = (float) kLaneDip;
+    CommTimeScale                       m_scale;
     std::optional<int>                  m_pointerX;
     std::optional<uint64_t>             m_marker;
     std::optional<std::pair<int, int>>  m_dragRange;

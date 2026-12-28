@@ -5,6 +5,7 @@
 #include "Devices/Acia6551.h"
 #include "Devices/Network/W5100Registers.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
+#include "Ui/Debugger/Panes/EventLogText.h"
 
 
 
@@ -345,9 +346,11 @@ const CommSegment * CommGraph::FindSegment (
 std::wstring CommGraph::GetTip (
     const std::vector<CommLane>  & lanes,
     const std::vector<bool>      & shown,
-    uint64_t                       cycle)
+    uint64_t                       cycle,
+    const CommTimeScale          & scale)
 {
-    std::wstring  text = std::format (L"Cycle {}", DebuggerStatusText::FormatCount (cycle));
+    std::wstring  time = FormatTime (cycle, scale);
+    std::wstring  text = std::format (L"{}ycle {}", time.empty() ? L"C" : time + L", c", DebuggerStatusText::FormatCount (cycle));
 
 
 
@@ -378,6 +381,115 @@ std::wstring CommGraph::GetTip (
         {
             text += std::format (L"; {} bytes sent, {} received", DebuggerStatusText::FormatCount (mark->sentTotal), DebuggerStatusText::FormatCount (mark->receivedTotal));
         }
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommGraph::FindTimeScale
+//
+////////////////////////////////////////////////////////////////////////////////
+
+CommTimeScale CommGraph::FindTimeScale (
+    const std::vector<IoLogRow>  & rows,
+    bool                           isNetwork,
+    Byte                           port,
+    uint64_t                       first,
+    uint64_t                       last)
+{
+    CommTimeScale  scale;
+    uint64_t       nearest = UINT64_MAX;
+
+
+
+    for (const IoLogRow & row : rows)
+    {
+        const IoEvent  & event    = row.event;
+        uint64_t         distance = (event.cycle > first) ? event.cycle - first : first - event.cycle;
+
+        if (row.kind != DebugLogRowKind::Event)
+        {
+            continue;
+        }
+
+        if (row.wallTime != 0 && distance < nearest)
+        {
+            nearest        = distance;
+            scale.cycle    = event.cycle;
+            scale.wallTime = row.wallTime;
+        }
+
+        if (!isNetwork && event.chip == port && (event.kind == IoEventKind::SerialSent || event.kind == IoEventKind::SerialReceived) &&
+            (scale.baud == 0.0 || event.cycle < last))
+        {
+            scale.baud = Acia6551::GetBaudRate (event.control & Acia6551::kControlBaudMask);
+        }
+    }
+
+    return scale;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommGraph::FormatTime
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring CommGraph::FormatTime (
+    uint64_t               cycle,
+    const CommTimeScale  & scale)
+{
+    constexpr double  kFileTimePerSecond = 1e7;
+    double            seconds            = ((double) cycle - (double) scale.cycle) / (double) kCpuClockHz;
+
+
+
+    if (scale.wallTime == 0)
+    {
+        return std::wstring();
+    }
+
+    return EventLogText::FormatTime ((uint64_t) ((int64_t) scale.wallTime + std::llround (seconds * kFileTimePerSecond)));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommGraph::FormatSpan
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring CommGraph::FormatSpan (
+    uint64_t               cycles,
+    const CommTimeScale  & scale)
+{
+    constexpr double  kMsPerSecond = 1000.0;
+    constexpr double  kTenMs       = 10.0;
+    double            ms           = (double) cycles * kMsPerSecond / (double) kCpuClockHz;
+    std::wstring      text;
+
+
+
+    text = (ms >= kMsPerSecond) ? std::format (L"{:.2f} s", ms / kMsPerSecond)
+         : (ms >= kTenMs)       ? std::format (L"{:.1f} ms", ms)
+                                : std::format (L"{:.2f} ms", ms);
+
+    if (scale.baud > 0.0)
+    {
+        text += std::format (L", {} bits at {:g} baud", DebuggerStatusText::FormatCount ((uint64_t) std::llround (ms * scale.baud / kMsPerSecond)), scale.baud);
     }
 
     return text;

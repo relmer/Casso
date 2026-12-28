@@ -5,6 +5,7 @@
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/Panes/CommDataSplit.h"
 #include "Ui/Debugger/Panes/CommGraph.h"
+#include "Ui/Debugger/Panes/CommGraphSplit.h"
 #include "Ui/Debugger/Panes/CommHexContent.h"
 #include "Ui/Debugger/Panes/CommLogController.h"
 #include "Ui/Debugger/Panes/CommLogPane.h"
@@ -294,6 +295,100 @@ namespace CommLogHexTests
             (void) log.Send (DxuiMouseEventKind::Up,   from, DxuiMouseButton::Left);
             Assert::AreEqual (first, log.serial->GetGraph().GetFirst());
             Assert::AreEqual (last,  log.serial->GetGraph().GetLast());
+        }
+
+
+        //  A drag with the middle button moves the cycles with the pointer,
+        //  and one step back returns to where it started.
+        TEST_METHOD (AMiddleDragPansTheGraph)
+        {
+            SerialLogWindow  log;
+            POINT            from   = {};
+            POINT            middle = {};
+            POINT            to     = {};
+            uint64_t         first  = 0;
+            uint64_t         moved  = 0;
+
+
+
+            log.Add (IoEventKind::SerialSent, "ATDT\r");
+            from   = log.GetGraphPoint (0.25f);
+            middle = log.GetGraphPoint (0.50f);
+            to     = log.GetGraphPoint (0.75f);
+            first  = log.serial->GetGraph().GetFirst();
+            moved  = log.serial->GetGraph().GetCycleAtX (to.x) - log.serial->GetGraph().GetCycleAtX (from.x);
+
+            (void) log.Send (DxuiMouseEventKind::Down, from,   DxuiMouseButton::Middle);
+            (void) log.Send (DxuiMouseEventKind::Move, middle, DxuiMouseButton::Middle);
+            (void) log.Send (DxuiMouseEventKind::Move, to,     DxuiMouseButton::Middle);
+            (void) log.Send (DxuiMouseEventKind::Up,   to,     DxuiMouseButton::Middle);
+
+            Assert::AreEqual ((double) (first - moved), (double) log.serial->GetGraph().GetFirst(), 2.0);
+            Assert::AreEqual (CommLogController::kDefaultSpan, log.serial->GetSpan());
+
+            (void) log.Send (DxuiMouseEventKind::Up, to, DxuiMouseButton::Back);
+            Assert::AreEqual (first, log.serial->GetGraph().GetFirst());
+        }
+
+
+        //  The splitter under the graph makes its lanes taller, from the
+        //  keyboard too, and the height is in the options.
+        TEST_METHOD (TheGraphsSplitterSizesItsLanes)
+        {
+            SerialLogWindow              log;
+            std::vector<IDxuiControl *>  controls = log.serial->GetControls();
+            DxuiSplitter               * splitter = dynamic_cast<DxuiSplitter *> (controls[2]);
+            int                          before   = 0;
+            std::string                  saved;
+            DxuiKeyEvent                 down;
+            auto                         height   = [&] { RECT bounds = log.serial->GetGraph().GetBounds(); return (int) (bounds.bottom - bounds.top); };
+
+
+
+            log.Add (IoEventKind::SerialSent, "ATDT\r");
+            log.window.Layout (SerialLogWindow::kWindow, log.scaler);
+            before = height();
+
+            Assert::IsNotNull (splitter);
+            down.kind = DxuiKeyEventKind::Down;
+            down.vk   = VK_DOWN;
+            Assert::IsTrue   (splitter->OnKey (down));
+            Assert::AreEqual (before + DxuiSplitter::kKeyStepDip, height());
+
+            saved = log.serial->GetOptionsText();
+            down.vk = VK_UP;
+            (void) splitter->OnKey (down);
+            Assert::AreEqual (before, height());
+
+            log.serial->SetOptionsText (saved);
+            log.window.Layout (SerialLogWindow::kWindow, log.scaler);
+            Assert::AreEqual (before + DxuiSplitter::kKeyStepDip, height(), L"from the options");
+        }
+
+
+        //  A modem's commands and replies have separate directions, and
+        //  the bar's toggle takes them out of the list.
+        TEST_METHOD (AModemsCommandsAreMarkedAndCanBeHidden)
+        {
+            SerialLogWindow  log;
+            std::wstring     text;
+
+
+
+            log.Add (IoEventKind::SerialSent,     "ATE0\r");
+            log.Add (IoEventKind::SerialReceived, "\r\nOK\r\n");
+            log.Add (IoEventKind::SerialSent,     "HELLO\r");
+
+            text = log.serial->GetModel().GetText (false);
+            Assert::IsTrue (text.find (L"To modem")   != std::wstring::npos);
+            Assert::IsTrue (text.find (L"From modem") != std::wstring::npos);
+            Assert::IsTrue (text.find (L"Sent")       != std::wstring::npos);
+
+            log.serial->ShowModemLines (false);
+            text = log.serial->GetModel().GetText (false);
+            Assert::IsTrue (text.find (L"ATE0")  == std::wstring::npos);
+            Assert::IsTrue (text.find (L"HELLO") != std::wstring::npos);
+            Assert::IsTrue (log.serial->GetOptionsText().find ("modemCommands=0") != std::string::npos);
         }
 
 

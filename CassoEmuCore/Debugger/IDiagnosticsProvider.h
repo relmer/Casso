@@ -47,4 +47,8 @@ public:
 
     //  The provider with this id or title, in any case, or null.
     static const IDiagnosticsProvider * Find (const std::vector<const IDiagnosticsProvider *> & providers, const std::string & name);
+
+    //  The width of the id column in a list of the providers: the longest
+    //  id and two spaces.
+    static size_t  GetIdColumnWidth (const std::vector<const IDiagnosticsProvider *> & providers);
 };

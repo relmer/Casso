@@ -6,6 +6,7 @@
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/Panes/CommDataSplit.h"
 #include "Ui/Debugger/Panes/CommGraph.h"
+#include "Ui/Debugger/Panes/CommGraphSplit.h"
 #include "Ui/Debugger/Panes/CommHexContent.h"
 #include "Ui/Debugger/Panes/CommLogPane.h"
 #include "Ui/Debugger/Panes/CommSignalGraph.h"
@@ -19,6 +20,7 @@ static constexpr int  s_kCommZoomIn  = 20;
 static constexpr int  s_kCommZoomOut = 21;
 static constexpr int  s_kCommHex     = 22;
 static constexpr int  s_kCommWhole   = 23;
+static constexpr int  s_kCommModem   = 24;
 static constexpr int  s_kCommLane    = 30;     // plus the lane
 
 
@@ -84,14 +86,17 @@ void CommLogController::CreateControls()
         }
     }, IsNetwork());
 
+    m_graphSplitter = m_paneWindow.CreateChild<DxuiSplitter>();
     m_splitter   = m_paneWindow.CreateChild<DxuiSplitter>();
     m_hex        = m_paneWindow.CreateChild<DxuiHexView>();
     m_split      = std::make_unique<CommDataSplit> (m_list, m_splitter, m_hex, kMinListDip);
+    m_graphSplit = std::make_unique<CommGraphSplit> (m_graph, m_graphSplitter, m_split.get());
     m_hexContent = std::make_unique<CommHexContent> (*m_hex, *m_model, m_look);
 
     m_hex->SetTipFn ([this] (POINT clientPx, DxuiTip & tip) { return TryGetByteTipAt (clientPx, tip); });
 
     m_navigator.SetGraph          (m_graph);
+    m_graphSplitter->SetOnMoved   ([this] (int positionDip) { OnGraphSplitterMoved (positionDip); });
     m_splitter->SetOnMoved        ([this] (int positionDip) { OnSplitterMoved (positionDip); });
     m_hexContent->SetOnByteChosen ([this] (size_t row)      { OnByteChosen (row); });
 }
@@ -137,10 +142,9 @@ void CommLogController::Configure()
 void CommLogController::AddToDock (DxuiDockSite & dock)
 {
     m_frame = std::make_unique<DebuggerPaneFrame> (m_title);
-    m_frame->SetMinFillDip (m_split->GetMinimumDip());
+    UpdateMinimum();
     m_frame->AddPart (m_bar.GetSlot(), PaneBarSlot::GetHeightPx);
-    m_frame->AddPart (m_graph, [this] (int, const DxuiDpiScaler & scaler) { return scaler.ToPx (m_graph->GetHeightDip()); });
-    m_frame->AddPart (m_split.get());
+    m_frame->AddPart (m_graphSplit.get());
 
     dock.AddPane (m_id, m_title, m_frame.get());
 }
@@ -157,7 +161,7 @@ void CommLogController::AddToDock (DxuiDockSite & dock)
 
 std::vector<IDxuiControl *> CommLogController::GetControls() const
 {
-    return { m_bar.GetSlot(), m_graph, m_list, m_splitter, m_hex, m_bar.GetBar() };
+    return { m_bar.GetSlot(), m_graph, m_graphSplitter, m_list, m_splitter, m_hex, m_bar.GetBar() };
 }
 
 
@@ -193,12 +197,12 @@ void CommLogController::SetBarEntries()
         command->dispatch  = [this, lane] { ShowLane (lane, !m_model->IsLaneShown (lane)); };
     }
 
-    command           = AddEntry (entries, s_kCommZoomIn, L"Zoom in", L"Zoom in to half as many cycles across the graph", DxuiToolbar::Kind::Command, 1);
+    command           = AddEntry (entries, s_kCommZoomIn, L"Zoom in", L"Zoom in to half as much time across the graph", DxuiToolbar::Kind::Command, 1);
     command->glyph    = s_kpszMdl2ZoomIn;
     command->dispatch = [this] { Zoom (true); };
     entries.back().iconOnly = true;
 
-    command           = AddEntry (entries, s_kCommZoomOut, L"Zoom out", L"Zoom out to twice as many cycles across the graph", DxuiToolbar::Kind::Command, 1);
+    command           = AddEntry (entries, s_kCommZoomOut, L"Zoom out", L"Zoom out to twice as much time across the graph", DxuiToolbar::Kind::Command, 1);
     command->glyph    = s_kpszMdl2ZoomOut;
     command->dispatch = [this] { Zoom (false); };
     entries.back().iconOnly = true;
@@ -308,6 +312,7 @@ void CommLogController::ShowLane (size_t lane, bool isShown)
     m_isGraphDue = true;
 
     UpdateGraph();
+    UpdateMinimum();
     SaveOptions();
     m_paneLayout.RelayoutDock();
     m_paneLayout.Repaint();
@@ -547,8 +552,9 @@ void CommLogController::UpdateGraph()
         CommGraph::BuildSerial (rows, port, first, last, lanes);
     }
 
-    m_graph->SetLanes  (std::move (lanes), m_model->GetLanesShown(), first, last, IsNetwork());
-    m_graph->SetMarker (m_markedCycle);
+    m_graph->SetLanes     (std::move (lanes), m_model->GetLanesShown(), first, last, IsNetwork());
+    m_graph->SetTimeScale (CommGraph::FindTimeScale (rows, IsNetwork(), port, first, last));
+    m_graph->SetMarker    (m_markedCycle);
 }
 
 
@@ -762,7 +768,22 @@ bool CommLogController::RouteContentMouse (const DxuiMouseEvent & ev)
         m_paneLayout.Repaint();
     }
 
-    return m_navigator.RouteDrag (ev) || RouteHexMouse (ev);
+    return (m_graphSplitter->IsVisible() && m_graphSplitter->OnMouse (ev)) || m_navigator.RouteDrag (ev) || RouteHexMouse (ev);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogController::RouteMiddleMouse
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CommLogController::RouteMiddleMouse (const DxuiMouseEvent & ev)
+{
+    return m_graph != nullptr && m_paneRouting.IsRoutable (m_graph) && m_navigator.RoutePan (ev);
 }
 
 
@@ -921,6 +942,62 @@ void CommLogController::OnSplitterMoved (int positionDip)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CommLogController::OnGraphSplitterMoved
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommLogController::OnGraphSplitterMoved (int positionDip)
+{
+    m_graphSplit->OnSplitterMoved (positionDip);
+
+    UpdateMinimum();
+    SaveOptions();
+    m_paneLayout.Repaint();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogController::UpdateMinimum
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommLogController::UpdateMinimum()
+{
+    if (m_frame != nullptr)
+    {
+        m_frame->SetMinFillDip (m_graphSplit->GetMinimumDip());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogController::ShowModemLines
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommLogController::ShowModemLines (bool isShown)
+{
+    m_model->SetModemLinesShown (isShown);
+    m_model->Refresh();
+
+    SaveOptions();
+    m_paneLayout.Repaint();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CommLogController::AddHexEntries
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -941,6 +1018,13 @@ void CommLogController::AddHexEntries (std::vector<DxuiToolbar::Entry> & entries
     command->isChecked = [this] { return m_hexContent->IsWhole(); };
     command->isEnabled = [this] { return m_split->IsHexShown(); };
     command->dispatch  = [this] { ShowWhole (!m_hexContent->IsWhole()); };
+
+    if (!IsNetwork())
+    {
+        command            = AddEntry (entries, s_kCommModem, L"Modem commands", L"Show the AT commands sent to a modem and its replies in the list", DxuiToolbar::Kind::Toggle, 2);
+        command->isChecked = [this] { return m_model->IsModemLinesShown(); };
+        command->dispatch  = [this] { ShowModemLines (!m_model->IsModemLinesShown()); };
+    }
 }
 
 
@@ -960,11 +1044,7 @@ void CommLogController::ShowHex (bool isShown)
 {
     m_split->SetHexShown (isShown);
 
-    if (m_frame != nullptr)
-    {
-        m_frame->SetMinFillDip (m_split->GetMinimumDip());
-    }
-
+    UpdateMinimum();
     UpdateHex (false);
     SaveOptions();
     m_paneLayout.RelayoutDock();
@@ -1002,7 +1082,7 @@ void CommLogController::ShowWhole (bool isWhole)
 
 std::string CommLogController::GetOptionsText() const
 {
-    return std::format ("{};hex={};allBytes={};hexHeight={}", m_model->GetOptionsText(), m_split->IsHexShown() ? 1 : 0, m_hexContent->IsWhole() ? 1 : 0, m_split->GetHexDip());
+    return std::format ("{};hex={};allBytes={};hexHeight={};laneHeight={:.2f}", m_model->GetOptionsText(), m_split->IsHexShown() ? 1 : 0, m_hexContent->IsWhole() ? 1 : 0, m_split->GetHexDip(), m_graph->GetLaneDip());
 }
 
 
@@ -1014,13 +1094,14 @@ std::string CommLogController::GetOptionsText() const
 //  CommLogController::SetOptionsText
 //
 //  A text saved before the hex view was added doesn't have its fields. The
-//  hex view is then on, at its first height.
+//  hex view is then on, at its first height, as the graph's lanes are.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void CommLogController::SetOptionsText (const std::string & text)
 {
     size_t  height = text.find (";hexHeight=");
+    size_t  lane   = text.find (";laneHeight=");
 
 
 
@@ -1028,6 +1109,7 @@ void CommLogController::SetOptionsText (const std::string & text)
 
     m_split->SetHexShown   (text.find (";hex=0") == std::string::npos);
     m_split->SetHexDip     ((height != std::string::npos) ? std::atoi (text.c_str() + height + std::size (";hexHeight=") - 1) : CommDataSplit::kDefaultHexDip);
+    m_graph->SetLaneDip    ((lane != std::string::npos) ? (float) std::atof (text.c_str() + lane + std::size (";laneHeight=") - 1) : (float) CommSignalGraph::kLaneDip);
     m_hexContent->SetWhole (text.find (";allBytes=1") != std::string::npos);
 }
 

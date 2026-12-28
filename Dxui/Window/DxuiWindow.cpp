@@ -734,6 +734,65 @@ DxuiMessageResult DxuiWindow::OnRButtonUp (WPARAM wParam, LPARAM lParam)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  OnMButtonDown
+//
+//  Only for a window that uses the middle button, with the mouse captured so
+//  a drag goes on outside it. Any other window's controls get no middle
+//  press, which one that tests for a press alone would take as a click.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiMessageResult DxuiWindow::OnMButtonDown (WPARAM wParam, LPARAM lParam)
+{
+    HWND  hwnd = GetHwnd();
+
+
+
+    UNREFERENCED_PARAMETER (wParam);
+
+    if (!m_mouse.IsMiddleButtonUsed())
+    {
+        return DxuiMessageResult::NotHandled;
+    }
+
+    if (hwnd != nullptr)
+    {
+        SetCapture (hwnd);
+    }
+
+    return m_mouse.OnButton (DxuiMouseEventKind::Down, DxuiMouseButton::Middle, lParam);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnMButtonUp
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiMessageResult DxuiWindow::OnMButtonUp (WPARAM wParam, LPARAM lParam)
+{
+    UNREFERENCED_PARAMETER (wParam);
+
+    if (!m_mouse.IsMiddleButtonUsed())
+    {
+        return DxuiMessageResult::NotHandled;
+    }
+
+    ReleaseCapture();
+
+    return m_mouse.OnButton (DxuiMouseEventKind::Up, DxuiMouseButton::Middle, lParam);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  OnXButtonUp
 //
 //  A five-button mouse's back and forward buttons, delivered on release,

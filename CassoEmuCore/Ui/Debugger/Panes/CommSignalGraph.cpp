@@ -35,11 +35,11 @@ void CommSignalGraph::SetLanes (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CommSignalGraph::GetHeightDip
+//  CommSignalGraph::GetShownCount
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int CommSignalGraph::GetHeightDip() const
+int CommSignalGraph::GetShownCount() const
 {
     int  count = 0;
 
@@ -50,7 +50,64 @@ int CommSignalGraph::GetHeightDip() const
         count += (i >= m_shown.size() || m_shown[i]) ? 1 : 0;
     }
 
-    return count * kLaneDip + kAxisDip;
+    return count;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommSignalGraph::GetHeightDip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int CommSignalGraph::GetHeightDip (float laneDip) const
+{
+    return (int) std::lround ((float) GetShownCount() * laneDip) + kAxisDip;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommSignalGraph::SetHeightDip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommSignalGraph::SetHeightDip (int dip)
+{
+    int  count = GetShownCount();
+
+
+
+    if (count > 0)
+    {
+        SetLaneDip ((float) (dip - kAxisDip) / (float) count);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommSignalGraph::GetCyclesPerPx
+//
+////////////////////////////////////////////////////////////////////////////////
+
+double CommSignalGraph::GetCyclesPerPx() const
+{
+    double  left  = (double) m_boundsDip.left + m_scaler.ToPxf ((float) kLabelDip);
+    double  width = std::max (1.0, (double) m_boundsDip.right - left);
+
+
+
+    return (double) (m_last - m_first) / width;
 }
 
 
@@ -143,7 +200,7 @@ bool CommSignalGraph::TryGetTipAt (POINT point, std::wstring & text) const
         return false;
     }
 
-    text = CommGraph::GetTip (m_lanes, m_shown, *cycle);
+    text = CommGraph::GetTip (m_lanes, m_shown, *cycle, m_scale);
     return true;
 }
 
@@ -181,7 +238,7 @@ std::vector<uint32_t> CommSignalGraph::GetTipColors (POINT point, const IDxuiThe
 
         if (segment != nullptr)
         {
-            color = m_isNetwork ? GetStateColor ((Byte) segment->level) : FlameGraphView::GetRoutineColor (i);
+            color = m_isNetwork ? GetStateColor ((Byte) segment->level) : GetLaneColor (i);
         }
 
         colors.push_back (color == 0 ? GetDimmedTipColor (theme) : DxuiColor::ComputeFillForContrast (color, theme.TooltipBackground(), kMinTextContrast));
@@ -287,6 +344,30 @@ uint32_t CommSignalGraph::GetStateColor (Byte status)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CommSignalGraph::GetLaneColor
+//
+//  The profiler's palette in lane order, with its first two exchanged so
+//  that TxD is orange and RxD is blue.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t CommSignalGraph::GetLaneColor (size_t lane)
+{
+    size_t  color = (lane == CommGraph::kTxd) ? CommGraph::kRxd
+                  : (lane == CommGraph::kRxd) ? CommGraph::kTxd
+                                              : lane;
+
+
+
+    return FlameGraphView::GetRoutineColor (color);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CommSignalGraph::PaintLevels
 //
 //  The trace at the lane's rest level between segments, and at each
@@ -368,8 +449,7 @@ void CommSignalGraph::PaintStates (
     IDxuiPainter    & painter,
     const CommLane  & lane,
     float             top,
-    float             bottom,
-    uint32_t          tick) const
+    float             bottom) const
 {
     float  inset = m_scaler.ToPxf (3.0f);
     float  mid   = (top + bottom) / 2.0f;
@@ -400,7 +480,7 @@ void CommSignalGraph::PaintStates (
         }
 
         x = GetX (mark.cycle);
-        painter.FillRect (x, mark.isReceived ? mid : top + 1.0f, m_scaler.ToPxf (2.0f), mid - top - 1.0f, tick);
+        painter.FillRect (x, mark.isReceived ? mid : top + 1.0f, m_scaler.ToPxf (2.0f), mid - top - 1.0f, mark.isReceived ? GetReceivedColor() : GetSentColor());
     }
 }
 
@@ -452,8 +532,10 @@ void CommSignalGraph::PaintDrag (
 void CommSignalGraph::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
 {
     DxuiFontHandle  font   = theme.BodyFont();
+    std::wstring    time   = CommGraph::FormatTime (m_first, m_scale);
     float           size   = m_scaler.ToPxf (font.sizeDip);
-    float           laneH  = m_scaler.ToPxf ((float) kLaneDip);
+    float           height = (float) (m_boundsDip.bottom - m_boundsDip.top) - m_scaler.ToPxf ((float) kAxisDip);
+    float           laneH  = std::max (1.0f, height / (float) std::max (1, GetShownCount()));
     float           labelW = m_scaler.ToPxf ((float) kLabelDip);
     float           left   = (float) m_boundsDip.left;
     float           width  = (float) (m_boundsDip.right - m_boundsDip.left);
@@ -483,11 +565,11 @@ void CommSignalGraph::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
 
         if (m_isNetwork)
         {
-            PaintStates (painter, m_lanes[i], y, y + laneH, theme.Foreground());
+            PaintStates (painter, m_lanes[i], y, y + laneH);
         }
         else
         {
-            PaintLevels (painter, m_lanes[i], y, y + laneH, FlameGraphView::GetRoutineColor (i));
+            PaintLevels (painter, m_lanes[i], y, y + laneH, GetLaneColor (i));
         }
 
         painter.FillRect (left, y + laneH - 1.0f, width, 1.0f, theme.Divider());
@@ -511,11 +593,16 @@ void CommSignalGraph::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
                           theme.PlayheadHoverLine());
     }
 
-    hr = text.DrawString (std::format (L"Cycle {}", DebuggerStatusText::FormatCount (m_first)).c_str(), left + labelW, y, width - labelW, axisH,
+    if (time.empty())
+    {
+        time = std::format (L"Cycle {}", DebuggerStatusText::FormatCount (m_first));
+    }
+
+    hr = text.DrawString (time.c_str(), left + labelW, y, width - labelW, axisH,
                           theme.ForegroundMuted(), size, font.face, DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
     IGNORE_RETURN_VALUE (hr, S_OK);
 
-    hr = text.DrawString (std::format (L"{} cycles", DebuggerStatusText::FormatCount (m_last - m_first)).c_str(), left + labelW, y, width - labelW - m_scaler.ToPxf (4.0f), axisH,
+    hr = text.DrawString (CommGraph::FormatSpan (m_last - m_first, m_scale).c_str(), left + labelW, y, width - labelW - m_scaler.ToPxf (4.0f), axisH,
                           theme.ForegroundMuted(), size, font.face, DxuiTextHAlign::Right, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
     IGNORE_RETURN_VALUE (hr, S_OK);
 }

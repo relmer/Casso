@@ -4,6 +4,7 @@
 
 #include "Ui/Debugger/Panes/EventLogPane.h"
 #include "Ui/Debugger/Panes/SerialLogRuns.h"
+#include "Ui/Debugger/Panes/SerialModemLines.h"
 
 
 
@@ -47,6 +48,10 @@ public:
     bool                       IsLaneShown   (size_t lane) const { return lane < m_lanes.size() && m_lanes[lane]; }
     const std::vector<bool>  & GetLanesShown () const { return m_lanes; }
 
+    //  Whether a modem's commands and its replies are listed.
+    void                       SetModemLinesShown (bool isShown) { m_isModemLinesShown = isShown; MarkDirty(); }
+    bool                       IsModemLinesShown  () const       { return m_isModemLinesShown; }
+
     std::string   GetOptionsText () const;
     void          SetOptionsText (const std::string & text);
 
@@ -84,8 +89,11 @@ protected:
 
 private:
     std::vector<Byte>  GetRunBytes (const Row & row) const;
+    bool               IsModemLine (const Row & row) const;
 
-    bool               m_isNetwork = false;
+    bool               m_isNetwork         = false;
     std::vector<bool>  m_lanes;
     SerialLogRuns      m_runs;
+    SerialModemLines   m_modemLines;
+    bool               m_isModemLinesShown = true;
 };

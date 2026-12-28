@@ -37,6 +37,15 @@ struct CommMark
     uint64_t  receivedTotal = 0;
 };
 
+//  What the graph's times are worked out from: a cycle whose time of day is
+//  known, as a FILETIME, or 0 for none; and a serial port's baud rate, or 0.
+struct CommTimeScale
+{
+    uint64_t  cycle    = 0;
+    uint64_t  wallTime = 0;
+    double    baud     = 0.0;
+};
+
 struct CommLane
 {
     std::wstring              name;
@@ -93,7 +102,20 @@ public:
     static void  BuildNetwork (const std::vector<IoLogRow> & rows, uint64_t first, uint64_t last, std::vector<CommLane> & outLanes);
 
     //  Each shown lane's state at `cycle`, a line each: "TxD: space, start bit of $41".
-    static std::wstring  GetTip (const std::vector<CommLane> & lanes, const std::vector<bool> & shown, uint64_t cycle);
+    //  The first line has the time of day, where it is known, and the cycle.
+    static std::wstring  GetTip (const std::vector<CommLane> & lanes, const std::vector<bool> & shown, uint64_t cycle, const CommTimeScale & scale = {});
+
+    //  The scale for a span of cycles, from the row with a time that is
+    //  nearest its start, since a pause or a speed other than the machine's
+    //  separates the two clocks. The baud rate is of the port's last byte
+    //  before `last`, or its first one.
+    static CommTimeScale  FindTimeScale (const std::vector<IoLogRow> & rows, bool isNetwork, Byte port, uint64_t first, uint64_t last);
+
+    //  A cycle's time of day as the log's Time column has it, or empty; and
+    //  a count of cycles as a time, "19.6 ms", with the bit times in it at a
+    //  known baud rate.
+    static std::wstring   FormatTime (uint64_t cycle, const CommTimeScale & scale);
+    static std::wstring   FormatSpan (uint64_t cycles, const CommTimeScale & scale);
 
     static const wchar_t  * GetSerialLaneName  (size_t lane);
     static std::wstring     GetSocketStateName (Byte status);

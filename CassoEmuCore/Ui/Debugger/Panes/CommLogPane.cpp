@@ -67,7 +67,7 @@ std::string CommLogPane::GetOptionsText() const
         lanes += isShown ? '1' : '0';
     }
 
-    return std::format ("lanes={};columnLayout={}", lanes, GetColumnsText());
+    return std::format ("lanes={};modemCommands={};columnLayout={}", lanes, m_isModemLinesShown ? 1 : 0, GetColumnsText());
 }
 
 
@@ -107,6 +107,10 @@ void CommLogPane::SetOptionsText (const std::string & text)
             {
                 m_lanes[i] = value[i] == '1';
             }
+        }
+        else if (key == "modemCommands")
+        {
+            m_isModemLinesShown = value != "0";
         }
         else if (key == "columnLayout")
         {
@@ -244,7 +248,7 @@ CommLogPane::ColumnSpecs CommLogPane::GetColumnSpecs() const
     return { { L"Time",      DxuiTextHAlign::Left,  kFit, true        },
              { L"Cycle",     DxuiTextHAlign::Right, 110,  true        },
              { m_isNetwork ? L"Socket" : L"Port", DxuiTextHAlign::Left, 70, true },
-             { m_isNetwork ? L"Event" : L"Direction", DxuiTextHAlign::Left, 80, true },
+             { m_isNetwork ? L"Event" : L"Direction", DxuiTextHAlign::Left, 90, true },
              { L"Length",    DxuiTextHAlign::Right,  60,  true        },
              { L"Text",      DxuiTextHAlign::Left,    0,  true        } };
 }
@@ -265,7 +269,8 @@ void CommLogPane::PrepareView (
 {
     if (!m_isNetwork)
     {
-        m_runs.Build (rows, from == 0);
+        m_runs.Build       (rows, from == 0);
+        m_modemLines.Build (rows, m_runs, from == 0);
     }
 }
 
@@ -306,7 +311,7 @@ bool CommLogPane::Matches (
     const Row  & row,
     size_t       index) const
 {
-    return m_isNetwork || (IsDataRow (row.event) && (!SerialLogRuns::IsByte (row.event) || m_runs.IsFirst (index)));
+    return m_isNetwork || (IsDataRow (row.event) && (!SerialLogRuns::IsByte (row.event) || (m_runs.IsFirst (index) && (m_isModemLinesShown || !m_modemLines.IsModemLine (index)))));
 }
 
 
@@ -373,10 +378,26 @@ std::vector<Byte> CommLogPane::GetRunBytes (const Row & row) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CommLogPane::IsModemLine
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CommLogPane::IsModemLine (const Row & row) const
+{
+    return !m_isNetwork && m_modemLines.IsModemLine (static_cast<size_t> (&row - GetRows().GetRows().data()));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CommLogPane::MakeCells
 //
 //  A serial connection's row has the far end's address as its text; a
-//  received byte's direction lists its receive errors.
+//  received byte's direction lists its receive errors. A modem's commands and
+//  replies have separate directions, and are dimmed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -386,6 +407,7 @@ void CommLogPane::MakeCells (
 {
     const IoEvent          & event        = row.event;
     bool                     isConnection = event.kind == IoEventKind::SerialConnection;
+    bool                     isModemLine  = IsModemLine (row);
     std::vector<Byte>        run;
     std::span<const Byte>    bytes;
 
@@ -410,7 +432,11 @@ void CommLogPane::MakeCells (
         out[kPort].text = TextEncoding::NarrowToWide (IoEventLog::GetSerialPortName (event.chip));
     }
 
-    out[kDirection].text = GetEventName (event);
+    out[kDirection].text = !isModemLine                             ? GetEventName (event)
+                         : (event.kind == IoEventKind::SerialSent) ? L"To modem"
+                                                                   : L"From modem";
+    out[kDirection].dim  = isModemLine;
+    out[kText].dim       = isModemLine;
 
     if (event.kind == IoEventKind::SerialReceived)
     {
@@ -445,13 +471,14 @@ void CommLogPane::MakeCells (
 //  CommLogPane::GetFilterKey
 //
 //  A direction's text also depends on a received byte's errors and on whether
-//  a connection opened or closed.
+//  a connection opened or closed, and on whether a run is a modem's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::optional<uint64_t> CommLogPane::GetFilterKey (const Row & row, size_t column) const
 {
     constexpr int  kDetailShift = 8;
+    constexpr int  kModemShift  = 16;
     uint64_t       detail       = (row.event.kind == IoEventKind::SerialReceived)   ? row.event.reg
                                 : (row.event.kind == IoEventKind::SerialConnection) ? row.event.value
                                                                                     : 0;
@@ -461,7 +488,7 @@ std::optional<uint64_t> CommLogPane::GetFilterKey (const Row & row, size_t colum
     switch (column)
     {
         case kPort:      return row.event.chip;
-        case kDirection: return (uint64_t) row.event.kind | (detail << kDetailShift);
+        case kDirection: return (uint64_t) row.event.kind | (detail << kDetailShift) | ((uint64_t) IsModemLine (row) << kModemShift);
         default:         return std::nullopt;
     }
 }

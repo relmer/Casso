@@ -340,6 +340,21 @@ public:
         return DxuiMessageResult::NotHandled;
     }
 
+    // WM_MBUTTONDOWN / WM_MBUTTONUP, with the point in lParam.
+    virtual DxuiMessageResult  OnMButtonDown    (WPARAM wParam, LPARAM lParam)
+    {
+        UNREFERENCED_PARAMETER (wParam);
+        UNREFERENCED_PARAMETER (lParam);
+        return DxuiMessageResult::NotHandled;
+    }
+
+    virtual DxuiMessageResult  OnMButtonUp      (WPARAM wParam, LPARAM lParam)
+    {
+        UNREFERENCED_PARAMETER (wParam);
+        UNREFERENCED_PARAMETER (lParam);
+        return DxuiMessageResult::NotHandled;
+    }
+
     // WM_XBUTTONUP. HIWORD (wParam) is XBUTTON1 for a mouse's back button
     // or XBUTTON2 for its forward button; lParam packs the (x, y)
     // client-coordinate point. NotHandled lets DefWindowProc turn the

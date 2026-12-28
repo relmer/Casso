@@ -4,7 +4,7 @@
 #include "Ui/Debugger/DebuggerPaneLook.h"
 #include "Ui/Debugger/Panes/CommGraph.h"
 #include "Ui/Debugger/Panes/CommLogPane.h"
-#include "Ui/Debugger/Panes/FlameGraphView.h"
+#include "Ui/Debugger/Panes/CommSignalGraph.h"
 
 
 
@@ -94,7 +94,7 @@ uint32_t CommHexContent::GetMarkColor (uint8_t mark) const
         return theme->ForegroundMuted();
     }
 
-    return DxuiColor::ComputeFillForContrast (FlameGraphView::GetRoutineColor (mark == CommHexSource::kSent ? CommGraph::kTxd : CommGraph::kRxd),
+    return DxuiColor::ComputeFillForContrast (mark == CommHexSource::kSent ? CommSignalGraph::GetSentColor() : CommSignalGraph::GetReceivedColor(),
                                               theme->ContentBackground(), kMinTextContrast);
 }
 

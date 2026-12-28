@@ -1228,15 +1228,15 @@ void ConfigHandlers::Output (DebugSession & session, const DebugCommand & comman
 
 void ConfigHandlers::ListPanels (DebugSession & session, Reply & reply)
 {
-    constexpr int                              kIdWidth  = 16;
     std::vector<const IDiagnosticsProvider *>  providers = session.GetTarget().GetDiagnosticsProviders();
+    size_t                                     idWidth   = IDiagnosticsProvider::GetIdColumnWidth (providers);
     MessageData                                message;
 
 
 
     for (const IDiagnosticsProvider * provider : providers)
     {
-        message.lines.push_back (std::format ("{:<{}}{}", provider->GetDiagnosticsId(), kIdWidth, provider->GetDiagnosticsTitle()));
+        message.lines.push_back (std::format ("{:<{}}{}", provider->GetDiagnosticsId(), idWidth, provider->GetDiagnosticsTitle()));
     }
 
     if (providers.empty())

@@ -37,6 +37,7 @@ public:
     bool                   IsOver     (POINT positionPx) const;
     void                   RouteWheel (const DxuiMouseEvent & ev);
     bool                   RouteDrag  (const DxuiMouseEvent & ev);
+    bool                   RoutePan   (const DxuiMouseEvent & ev);
     void                   ZoomStep   (bool isIn);
     void                   Reset      () { SetState (State(), true); }
     bool                   GoBack     ();
@@ -57,4 +58,7 @@ private:
     int64_t              m_lastWheelMs = 0;
     std::optional<int>   m_dragFromX;
     std::optional<int>   m_dragToX;
+    std::optional<int>   m_panFromX;             // the middle button's press, and the range then
+    State                m_panFrom;
+    bool                 m_isPanMoved  = false;
 };
