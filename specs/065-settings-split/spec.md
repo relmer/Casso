@@ -127,7 +127,7 @@ A user picks Controller settings... from the Machine menu, and Machine configura
 - **Theme preview and a pending drive change.** The Theme tab's preview draws the drives of the running machine. A disk controller that is only pending in Machine configuration does not change it until OK.
 - **Machine switched from the status bar while Machine configuration is open.** The result is the same as with today's Settings window open.
 - **Casso closes with one or both windows open.** Pending edits are discarded, as they are today.
-- **A saved window size from before the split.** Settings opens at the saved size. Machine configuration opens at its default size.
+- **A saved window size from before the split.** It is not used. Each window opens at the size of its content, within the monitor's work area.
 
 ## Requirements *(mandatory)*
 
@@ -141,7 +141,7 @@ A user picks Controller settings... from the Machine menu, and Machine configura
 - **FR-004**: Every requirement of spec 062 MUST apply to Machine configuration: its machine tabs follow the picked machine, each edited machine has separate pending edits, and tabs that depend on the machine appear and disappear with the pick. The Controllers tab stays with the running machine.
 - **FR-005**: At its default size and at 100% to 200% display scale, neither window's tab strip may scroll.
 - **FR-006**: The emulator MUST run and be usable while either window is open, and both windows MUST be able to be open at the same time.
-- **FR-007**: The windows MUST have separate saved sizes. When one opens while the other is open, it MUST be offset so both title bars are visible.
+- **FR-007**: Each window MUST open at the size of its content, so that a page scrolls only when the monitor is too small for it. The user can resize a window while it is open, and the size applies until it closes. When one opens while the other is open, it MUST be offset so both title bars are visible.
 
 - **FR-023**: Machine configuration's title MUST include the picked machine and whether it is running: "Machine configuration for Apple //c (running)" or "Machine configuration for Apple //e Enhanced (pending switch)". The other window's title MUST be "Settings".
 

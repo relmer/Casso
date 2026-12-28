@@ -116,7 +116,7 @@ Both sheets open with `DxuiWindowPlacement::CenteredOnOwner`, which would put th
 
 Design sizes: Machine configuration stays 780 by 880 DIP. Settings stays 780 DIP wide, and its height comes from its content as today.
 
-**Found in the walk**: A saved size smaller than the content is stored but not used at the next open. Since `def3ff994` the window opens at its content's size within the work area, so that a page scrolls only when the monitor is too small. The split did not change this.
+**Found in the walk**: A saved size smaller than the content is stored but not used at the next open. Since `def3ff994` the window opens at its content's size within the work area, so that a page scrolls only when the monitor is too small. The split did not change this. The owner chose to keep it (2026-12-28), and FR-007 was corrected to match.
 
 **Also found**: Casso crashed when it closed with either window open, because `ShellSettings` destroyed the windows after the chrome, and they use its theme. `ShellSettings::DestroyWindows` now runs before the chrome is destroyed.
 

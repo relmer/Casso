@@ -38,6 +38,8 @@ State changes, all under the store's existing lock:
 
 ## Saved sizes
 
+A size the user changed is saved for each window. Each window is then fitted to its content as it opens, so the saved size has no visible effect (research R9).
+
 | Window | Fields | Status |
 |---|---|---|
 | Settings | `settingsWidthDip`, `settingsHeightDip` | Existing |

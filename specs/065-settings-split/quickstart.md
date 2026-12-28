@@ -58,7 +58,7 @@ Also:
 ### 4. Position, size, and preview
 
 1. Open one window, then the other. Both title bars are visible.
-2. Resize each, close, and reopen. Each opens at the size it had.
+2. Resize each, close, and reopen. Each opens at the size of its content, with no page scrolled on a monitor tall enough for it.
 3. Put Settings over the emulator's picture, then drag a CRT slider in Machine configuration. The picture is visible through the reveal, and Settings returns when the drag ends.
 
 ### 5. Keyboard
