@@ -414,15 +414,6 @@ struct ProfileRoutineEntry
     uint64_t     total   = 0;
     uint64_t     calls   = 0;
 
-    //  The routine's place among another profile's routines, which its color
-    //  comes from, when the timeline is drawn from that profile and the
-    //  lists from this one.
-    std::optional<size_t>  colorIndex;
-
-    //  The index the routine's color is chosen by: colorIndex, or its place
-    //  in its profile's routines.
-    size_t  GetColorIndex (size_t index) const { return colorIndex.value_or (index); }
-
     //  The symbol's line from SymbolDescriptions, empty for none.
     std::string  description;
 
@@ -506,6 +497,13 @@ struct ProfileData
     //  this profile's among them, so a later build of the same cycles is
     //  distinct from an earlier one.
     uint64_t                          historyBuild = 0;
+};
+
+//  A profile's two lists, as the Profiler reads them.
+struct BuiltProfile
+{
+    std::optional<ProfileData>  byOpcode;
+    std::optional<ProfileData>  byAddress;
 };
 
 struct CalcData

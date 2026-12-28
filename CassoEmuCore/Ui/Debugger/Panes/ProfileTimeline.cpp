@@ -446,4 +446,10 @@ void ProfileTimeline::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
         painter.FillRect ((float) *m_pointerX, (float) m_boundsDip.top, std::max (1.0f, (float) std::lround (m_scaler.ToPxf (1.0f))), height,
                           theme.PlayheadHoverLine());
     }
+
+    if (m_isFocused && IsFocusCueVisible())
+    {
+        painter.OutlineRect ((float) m_boundsDip.left, (float) m_boundsDip.top, (float) (m_boundsDip.right - m_boundsDip.left), (float) (m_boundsDip.bottom - m_boundsDip.top),
+                             std::max (1.0f, (float) std::lround (m_scaler.ToPxf (theme.FocusRingWidthDip()))), theme.FocusRing());
+    }
 }

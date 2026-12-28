@@ -684,6 +684,42 @@ void ExecutionHandlers::BuildProfile (DebugSession & session, ProfileList list, 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ExecutionHandlers::GetBuiltProfile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::shared_ptr<const BuiltProfile> ExecutionHandlers::GetBuiltProfile (DebugSession & session, bool isPaused)
+{
+    std::shared_ptr<BuiltProfile>  built;
+
+
+
+    if (isPaused)
+    {
+        m_builtProfile.reset();
+    }
+    else if (m_builtProfileCount != m_historyBuilds)
+    {
+        built            = std::make_shared<BuiltProfile>();
+        built->byOpcode  = ProfileData();
+        built->byAddress = ProfileData();
+
+        BuildProfile (session, ProfileList::Opcodes,   *built->byOpcode);
+        BuildProfile (session, ProfileList::Addresses, *built->byAddress);
+
+        m_builtProfile = std::move (built);
+    }
+
+    m_builtProfileCount = m_historyBuilds;
+    return m_builtProfile;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ExecutionHandlers::BuildAddresses
 //
 //  The addresses that took the most cycles, most first.

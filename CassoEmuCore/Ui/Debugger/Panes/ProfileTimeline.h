@@ -26,6 +26,8 @@
 class ProfileTimeline : public IDxuiControl
 {
 public:
+    ProfileTimeline() { m_focusable = true; }
+
     static constexpr int     kHeightDip        = 40;
     static constexpr size_t  kColoredRoutines  = 8;
     static constexpr float   kSelectionEdgeDip = 2.0f;
@@ -48,7 +50,7 @@ public:
     void     ResetView   () { m_view.reset(); }
     bool     IsZoomed    () const { return m_view.has_value(); }
 
-    //  A range of cycles selected, drawn over the bars, or none.
+    //  The cycles a drag has crossed, marked over the bars, or none.
     void     SetSelection (std::optional<Range> selection) { m_selection = selection; }
     Range    GetDataSpan  () const;
     int64_t  GetCycleAt   (int x) const;
@@ -77,6 +79,7 @@ public:
     void                Paint             (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
     DxuiAccessibleRole  GetAccessibleRole () const override { return DxuiAccessibleRole::Custom; }
     std::wstring        GetAccessibleName () const override { return L"Profile timeline"; }
+    void                OnFocusChanged    (bool isFocused) override { m_isFocused = isFocused; }
 
     static constexpr size_t  kTipRoutines = 6;
 
@@ -85,6 +88,7 @@ private:
 
     std::vector<ProfileFrameEntry>    m_frames;
     std::vector<ProfileRoutineEntry>  m_routines;
+    bool                              m_isFocused = false;
     bool                              m_isPeriod  = false;        // built from a period of history
     DxuiDpiScaler                     m_scaler;
     uint32_t                          m_otherArgb = 0xFF808080;   // the theme's divider color, as last painted

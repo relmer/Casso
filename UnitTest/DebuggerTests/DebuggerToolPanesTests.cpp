@@ -132,6 +132,7 @@ namespace DebuggerToolPanesTests
         using DebuggerWindow::OnMouse;
         using DebuggerWindow::OnKey;
         using DebuggerWindow::FocusControl;
+        using DebuggerWindow::GetFocused;
         using DebuggerWindow::GetTextZoom;
         using DebuggerWindow::FindPaneForTest;
         using DebuggerWindow::GetPaneContentForTest;
@@ -727,10 +728,10 @@ namespace DebuggerToolPanesTests
 
 
         //  The wheel over the timeline zooms it, and once the wheel stops the
-        //  view's profile is built from history; a drag selects frames, whose
-        //  profile is the list's. Back and forward move through the states
-        //  with no build, and a profile already taken goes nowhere.
-        TEST_METHOD (TheProfilerZoomsAndSelectsWithinAProfileFromHistory)
+        //  view's profile is built from history; a drag zooms to the cycles
+        //  it crosses. Back and forward move through the states with no
+        //  build, and a profile already taken is passed over.
+        TEST_METHOD (TheProfilerZoomsWithinAProfileFromHistory)
         {
             constexpr int64_t   kFrame   = (int64_t) RoutineProfile::kCyclesPerFrame;
             CassoTheme          theme    = CassoTheme::MakeSkeuomorphic();
@@ -738,12 +739,16 @@ namespace DebuggerToolPanesTests
             ToolWindow          window   (theme, host);
             DxuiDpiScaler       scaler;
             auto                snapshot = std::make_shared<DebuggerViewSnapshot>();
+            auto                built    = std::make_shared<BuiltProfile>();
             IDxuiControl      * timeline = nullptr;
             DxuiMouseEvent      ev;
+            DxuiKeyEvent        left     = { DxuiKeyEventKind::Down, VK_LEFT, false, false, false, false };
             RECT                bounds   = {};
             std::string         command;
             uint64_t            from     = 0;
             uint64_t            to       = 0;
+            ProfileZoom::Range  dragged;
+            ProfileZoom::Range  panned;
 
 
 
@@ -796,7 +801,7 @@ namespace DebuggerToolPanesTests
             window.TakeSnapshot (snapshot);
             Assert::IsTrue (pane.GetNavigator().GetLists().byOpcode->historyRange == CycleRange (from, to), L"the zoomed view's profile is the list's");
 
-            //  A drag selects frames.
+            //  A drag zooms to the cycles it crosses.
             ev             = DxuiMouseEvent();
             ev.kind        = DxuiMouseEventKind::Down;
             ev.button      = DxuiMouseButton::Left;
@@ -805,28 +810,61 @@ namespace DebuggerToolPanesTests
             ev.kind          = DxuiMouseEventKind::Move;
             ev.positionDip.x = bounds.left + 120;
             Assert::IsTrue (pane.RouteContentMouse (ev));
+            Assert::AreEqual ((size_t) 1, host.commands.size(), L"no build until the button comes up");
             ev.kind = DxuiMouseEventKind::Up;
             Assert::IsTrue (pane.RouteContentMouse (ev));
-            Assert::IsTrue (pane.GetNavigator().GetZoom().GetState().selection.has_value(), L"the drag's frames are selected");
-            Assert::AreEqual ((size_t) 2, host.commands.size(), L"the selection's profile is built");
 
-            snapshot                        = std::make_shared<DebuggerViewSnapshot> (*snapshot);
-            snapshot->profile->historyRange = CycleRange (pane.GetNavigator().GetZoom().GetState().selection->first, pane.GetNavigator().GetZoom().GetState().selection->second);
-            snapshot->profile->historyBuild = 3;
+            dragged = *pane.GetNavigator().GetZoom().GetState().view;
+            Assert::IsTrue (dragged.first > (int64_t) from && dragged.second < (int64_t) to, L"the timeline is zoomed to the drag");
+            Assert::AreEqual ((size_t) 2, host.commands.size(), L"its profile is built");
+
+            //  The next snapshots are a running machine's, with the profile
+            //  built from history in place of the paused machine's.
+            snapshot                         = std::make_shared<DebuggerViewSnapshot> (*snapshot);
+            built->byOpcode                  = snapshot->profile;
+            built->byOpcode->historyRange    = CycleRange (dragged.first, dragged.second);
+            built->byOpcode->historyBuild    = 3;
+            built->byAddress                 = built->byOpcode;
+            snapshot->builtProfile           = built;
+            snapshot->isPaused               = false;
+            snapshot->profile.reset();
+            snapshot->profileByAddress.reset();
             window.TakeSnapshot (snapshot);
-            Assert::IsTrue (pane.GetNavigator().GetLists().byOpcode->historyRange == snapshot->profile->historyRange, L"the selection's profile is the list's");
+            Assert::IsTrue (pane.GetNavigator().GetLists().byOpcode->historyRange == built->byOpcode->historyRange, L"the drag's profile is the list's while the machine runs");
 
             //  A move back or forward doesn't start a build.
             Assert::IsTrue (pane.GetNavigator().GoBack());
-            Assert::IsFalse (pane.GetNavigator().GetZoom().GetState().selection.has_value());
             Assert::IsTrue (pane.GetNavigator().GetLists().byOpcode->historyRange == CycleRange (from, to), L"the view's profile, as it was built");
             Assert::IsTrue (pane.GetNavigator().GoBack());
             Assert::IsTrue (pane.GetNavigator().GetLists().byOpcode->historyRange == CycleRange (0, 600 * kFrame), L"the whole profile");
             Assert::IsTrue (pane.GetNavigator().GoForward() && pane.GetNavigator().GoForward());
-            Assert::IsTrue (pane.GetNavigator().GetZoom().GetState().selection.has_value());
+            Assert::IsTrue (pane.GetNavigator().GetZoom().GetState().view == dragged);
             Assert::AreEqual ((size_t) 2, host.commands.size(), L"no build to move back and forward");
 
-            //  The selection's build, in the next snapshot, is taken once.
+            //  A middle-button drag pans the zoomed timeline, one state for
+            //  all of it, and Left pans it while it has the focus.
+            ev.kind          = DxuiMouseEventKind::Down;
+            ev.button        = DxuiMouseButton::Middle;
+            ev.positionDip.x = bounds.left + 20;
+            Assert::IsTrue (window.OnMouse (ev));
+            ev.kind          = DxuiMouseEventKind::Move;
+            ev.positionDip.x = bounds.left + 60;
+            Assert::IsTrue (window.OnMouse (ev));
+            ev.positionDip.x = bounds.left + 80;
+            Assert::IsTrue (window.OnMouse (ev));
+            ev.kind          = DxuiMouseEventKind::Up;
+            Assert::IsTrue (window.OnMouse (ev));
+
+            panned = *pane.GetNavigator().GetZoom().GetState().view;
+            Assert::IsTrue   (panned.first < dragged.first, L"the timeline moved right with the pointer");
+            Assert::AreEqual (dragged.second - dragged.first, panned.second - panned.first);
+            Assert::IsTrue   (window.GetFocused() == timeline, L"the press on the timeline focused it");
+            Assert::IsTrue   (window.OnKey (left));
+            Assert::IsTrue   (pane.GetNavigator().GetZoom().GetState().view->first < panned.first, L"Left pans it");
+            Assert::IsTrue   (pane.GetNavigator().GoBack() && pane.GetNavigator().GoBack());
+            Assert::IsTrue   (pane.GetNavigator().GetZoom().GetState().view == dragged, L"the drag's pan is one step back");
+
+            //  The build in the next snapshot, already taken, is passed over.
             snapshot = std::make_shared<DebuggerViewSnapshot> (*snapshot);
             window.TakeSnapshot (snapshot);
             Assert::IsTrue (pane.GetNavigator().GetZoom().CanGoBack(), L"the stack is the same after the same build again");
@@ -845,6 +883,7 @@ namespace DebuggerToolPanesTests
             auto                  snapshot = std::make_shared<DebuggerViewSnapshot>();
             FlameGraphView      * graph    = nullptr;
             DxuiMouseEvent        wheel;
+            DxuiMouseEvent        drag;
             FlameGraphView::View  zoomed;
 
 
@@ -892,6 +931,23 @@ namespace DebuggerToolPanesTests
             Assert::IsTrue  (pane.GetNavigator().GoForward());
             Assert::IsTrue  (graph->GetView() == zoomed);
 
+            //  A drag pans the zoomed graph, to its edge at most, and doesn't
+            //  select a bar.
+            drag.kind        = DxuiMouseEventKind::Down;
+            drag.button      = DxuiMouseButton::Left;
+            drag.positionDip = wheel.positionDip;
+            Assert::IsTrue  (window.OnMouse (drag));
+            drag.kind          = DxuiMouseEventKind::Move;
+            drag.positionDip.x -= 60;
+            Assert::IsTrue  (window.OnMouse (drag));
+            drag.kind = DxuiMouseEventKind::Up;
+            Assert::IsTrue  (window.OnMouse (drag));
+            Assert::IsTrue  (graph->GetView().first > zoomed.first, L"the drag panned it");
+            Assert::IsFalse (graph->GetSelected().has_value(), L"and selected nothing");
+            Assert::IsTrue  (pane.GetNavigator().GoBack());
+            Assert::IsTrue  (graph->GetView() == zoomed);
+
+            //  The press focused the graph, so the zoom keys are its.
             Assert::IsTrue  (pane.ResetContentZoom(), L"Ctrl+0");
             Assert::IsTrue  (graph->GetView() == FlameGraphView::kWholeView);
             Assert::IsTrue  (pane.ZoomContent (2.0f, std::nullopt), L"Ctrl+Plus");
@@ -901,6 +957,12 @@ namespace DebuggerToolPanesTests
             zoomed = graph->GetView();
             Assert::IsTrue  (pane.GetNavigator().PanFlame (1.0f), L"Shift+Right");
             Assert::IsTrue  (graph->GetView().first > zoomed.first);
+
+            window.FocusControl (pane.GetLists().front());
+            zoomed = graph->GetView();
+            Assert::IsTrue  (pane.ZoomContent (1.0f, std::nullopt), L"Ctrl+Plus with the focus elsewhere in the pane");
+            Assert::IsTrue  (graph->GetView() == zoomed);
+            Assert::IsTrue  (pane.GetNavigator().GetZoom().GetState().view.has_value(), L"zooms the timeline");
         }
 
 

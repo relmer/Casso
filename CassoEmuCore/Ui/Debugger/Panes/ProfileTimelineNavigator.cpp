@@ -18,9 +18,10 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 ProfileTimelineNavigator::ProfileTimelineNavigator (const DebuggerPaneParts & parts, IProfileNavigatorOwner & owner) :
-    m_paneLayout (parts.layout),
+    m_paneLayout  (parts.layout),
     m_paneRouting (parts.routing),
-    m_owner (owner)
+    m_paneFocus   (parts.focus),
+    m_owner       (owner)
 {
 }
 
@@ -82,7 +83,7 @@ ProfileZoom::Target ProfileTimelineNavigator::TakeSnapshotProfile (const std::op
 //
 //  ProfileTimelineNavigator::Reset
 //
-//  A new period: the whole timeline, no selection and no zoom states.
+//  A new period: the whole timeline and no zoom states.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -90,6 +91,8 @@ void ProfileTimelineNavigator::Reset()
 {
     m_zoomDueMs.reset();
     m_dragFromX.reset();
+    m_dragRange.reset();
+    m_pan.reset();
     m_zoom.Reset();
     m_timeline->ResetView();
     m_timeline->SetSelection (std::nullopt);
@@ -127,11 +130,9 @@ void ProfileTimelineNavigator::Clear()
 
     m_built.clear();
     m_wholeRange.reset();
-    m_isFlameDue     = false;
-    m_isSelectionDue = false;
+    m_isFlameDue = false;
 
-    SetTimeline ({}, std::nullopt);
-    SetLists    ({}, std::nullopt);
+    SetProfiles ({}, std::nullopt);
 }
 
 
@@ -192,7 +193,6 @@ void ProfileTimelineNavigator::SetFlame (const ProfileZoom::State & state)
 void ProfileTimelineNavigator::ZoomFlameAt (const DxuiMouseEvent & ev)
 {
     bool                  isNew = IsNewWheel();
-    ProfileZoom::State    state = m_zoom.GetState();
     double                step  = kPanPerNotch * (double) ev.wheelDelta;
     FlameGraphView::View  view  = m_flameGraph->GetView();
 
@@ -207,14 +207,56 @@ void ProfileTimelineNavigator::ZoomFlameAt (const DxuiMouseEvent & ev)
         view = m_flameGraph->ZoomAround (ev.positionDip.x, std::pow (kZoomPerNotch, (double) ev.wheelDelta));
     }
 
+    (void) ZoomFlameTo (view, isNew);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileTimelineNavigator::ZoomFlameTo
+//
+//  False when the flame graph is at that view already.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ProfileTimelineNavigator::ZoomFlameTo (const std::pair<double, double> & view, bool isNew)
+{
+    ProfileZoom::State  state = m_zoom.GetState();
+
+
+
     if (view == m_flameGraph->GetView())
     {
-        return;
+        return false;
     }
 
     state.flameZoom = m_flameGraph->GetZoom();
     state.flameView = (view != FlameGraphView::kWholeView) ? std::optional (view) : std::nullopt;
 
+    StoreState (state, isNew);
+    SetFlame   (state);
+    m_paneLayout.Repaint();
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileTimelineNavigator::StoreState
+//
+//  A new state for the first step of a turn of the wheel or a pan, and that
+//  state changed for the rest of it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProfileTimelineNavigator::StoreState (const ProfileZoom::State & state, bool isNew)
+{
     if (isNew)
     {
         m_zoom.Push (state);
@@ -223,9 +265,6 @@ void ProfileTimelineNavigator::ZoomFlameAt (const DxuiMouseEvent & ev)
     {
         m_zoom.Replace (state);
     }
-
-    SetFlame (state);
-    m_paneLayout.Repaint();
 }
 
 
@@ -289,9 +328,8 @@ bool ProfileTimelineNavigator::Tick (int64_t nowMs)
 //
 //  ProfileTimelineNavigator::Take
 //
-//  A whole new profile is the timeline's and the lists' with no zoom; the
-//  rest go to the parts the zoom routed them to. Each range's profile is
-//  stored in m_built, so a move back or forward doesn't start a build.
+//  A whole new profile has no zoom. Each range's profile is stored in
+//  m_built, so a move back or forward doesn't start a build.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -316,21 +354,22 @@ void ProfileTimelineNavigator::Take (const Profiles & profiles, ProfileZoom::Tar
     if (target == Target::Whole)
     {
         m_built.clear();
-        m_wholeRange     = range;
-        m_isSelectionDue = false;
-        m_isFlameDue     = false;
+        m_wholeRange = range;
+        m_isFlameDue = false;
         m_zoomDueMs.reset();
         m_dragFromX.reset();
+        m_dragRange.reset();
+        m_pan.reset();
+        m_timeline->SetSelection (std::nullopt);
         m_timeline->ResetView();
         m_timeline->SetSelection (std::nullopt);
     }
 
-    //  A range past the limit takes the place of one that is on neither
-    //  the timeline nor the lists; that one is built again on its next
-    //  request.
+    //  A range past the limit takes the place of one that is not on screen;
+    //  that one is built again on its next request.
     if (range.has_value() && !m_built.contains (*range) && m_built.size() >= kMaxBuilt)
     {
-        auto  spare = std::find_if (m_built.begin(), m_built.end(), [this] (const auto & built) { return built.first != m_timelineRange && built.first != m_listsRange && built.first != m_wholeRange; });
+        auto  spare = std::find_if (m_built.begin(), m_built.end(), [this] (const auto & built) { return built.first != m_listsRange && built.first != m_wholeRange; });
 
         if (spare != m_built.end())
         {
@@ -343,31 +382,7 @@ void ProfileTimelineNavigator::Take (const Profiles & profiles, ProfileZoom::Tar
         m_built[*range] = profiles;
     }
 
-    if (target != Target::Lists)
-    {
-        SetTimeline (profiles, range);
-    }
-
-    //  The lists' colors follow the timeline's new profile.
-    if (target == Target::Timeline && profiles.byOpcode.has_value())
-    {
-        ProfileZoom::MatchColors (m_lists.byOpcode,  profiles.byOpcode->routines);
-        ProfileZoom::MatchColors (m_lists.byAddress, profiles.byOpcode->routines);
-        m_flameGraph->SetData (m_lists.byOpcode);
-    }
-
-    if (target != Target::Timeline)
-    {
-        SetLists (profiles, range);
-    }
-
-    //  A selection's profile is requested once the timeline's profile of
-    //  the view it is in arrives.
-    if (target == Target::Timeline && m_isSelectionDue && m_zoom.GetState().selection.has_value())
-    {
-        m_isSelectionDue = false;
-        Request (*m_zoom.GetState().selection, true);
-    }
+    SetProfiles (profiles, range);
 }
 
 
@@ -376,24 +391,7 @@ void ProfileTimelineNavigator::Take (const Profiles & profiles, ProfileZoom::Tar
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ProfileTimelineNavigator::SetTimeline
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void ProfileTimelineNavigator::SetTimeline (const Profiles & profiles, const std::optional<Range> & range)
-{
-    m_timelineData  = profiles;
-    m_timelineRange = range;
-    m_timeline->SetData (profiles.byOpcode);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ProfileTimelineNavigator::SetLists
+//  ProfileTimelineNavigator::SetProfiles
 //
 //  The flame graph zooms to the same routine in the new profile, by its
 //  path from Top level, unless a move back or forward sets the state's zoom.
@@ -401,7 +399,7 @@ void ProfileTimelineNavigator::SetTimeline (const Profiles & profiles, const std
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ProfileTimelineNavigator::SetLists (const Profiles & profiles, const std::optional<Range> & range)
+void ProfileTimelineNavigator::SetProfiles (const Profiles & profiles, const std::optional<Range> & range)
 {
     ProfileZoom::State  state;
 
@@ -411,12 +409,7 @@ void ProfileTimelineNavigator::SetLists (const Profiles & profiles, const std::o
     m_lists.byAddress = profiles.byAddress;
     m_listsRange      = range;
 
-    if (m_timelineData.byOpcode.has_value())
-    {
-        ProfileZoom::MatchColors (m_lists.byOpcode,  m_timelineData.byOpcode->routines);
-        ProfileZoom::MatchColors (m_lists.byAddress, m_timelineData.byOpcode->routines);
-    }
-
+    m_timeline->SetData   (m_lists.byOpcode);
     m_flameGraph->SetData (m_lists.byOpcode);
 
     if (m_isFlameDue)
@@ -447,20 +440,19 @@ void ProfileTimelineNavigator::SetLists (const Profiles & profiles, const std::o
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ProfileTimelineNavigator::Request (const Range & range, bool isSelection)
+void ProfileTimelineNavigator::Request (const Range & range)
 {
-    ProfileZoom::Request  request { range, isSelection };
-    auto                  built   = m_built.find (range);
-    Profiles              profiles;
+    auto      built = m_built.find (range);
+    Profiles  profiles;
 
 
 
-    m_zoom.SetRequest (request);
+    m_zoom.SetRequest (range);
 
     if (built != m_built.end())
     {
         profiles = built->second;
-        Take (profiles, m_zoom.GetTarget (request));
+        Take (profiles, ProfileZoom::Target::View);
         return;
     }
 
@@ -476,8 +468,8 @@ void ProfileTimelineNavigator::Request (const Range & range, bool isSelection)
 //  ProfileTimelineNavigator::ApplyState
 //
 //  Brings the timeline, the lists and the flame graph to the zoom's state:
-//  the view at once, then each part's profile, from those built or built
-//  from history. The timeline's comes first, and a selection's after it.
+//  the view at once, then its profile, from those built or built from
+//  history.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -485,7 +477,6 @@ void ProfileTimelineNavigator::ApplyState (bool isFlameZoomSet)
 {
     ProfileZoom::State  state = m_zoom.GetState();
     Range               view;
-    Range               lists;
 
 
 
@@ -494,35 +485,15 @@ void ProfileTimelineNavigator::ApplyState (bool isFlameZoomSet)
         return;
     }
 
-    view  = state.view.value_or (*m_wholeRange);
-    lists = state.selection.value_or (view);
+    view = state.view.value_or (*m_wholeRange);
 
-    if (state.view.has_value())
-    {
-        m_timeline->SetView (view.first, view.second);
-    }
-    else
-    {
-        m_timeline->ResetView();
-    }
+    SetView (state.view);
 
-    m_timeline->SetSelection (state.selection);
+    m_isFlameDue = isFlameZoomSet;
 
-    m_isFlameDue     = isFlameZoomSet;
-    m_isSelectionDue = state.selection.has_value() && m_listsRange != lists;
-
-    if (m_timelineRange != view)
+    if (m_listsRange != view)
     {
-        Request (view, false);
-    }
-    else if (m_isSelectionDue)
-    {
-        m_isSelectionDue = false;
-        Request (lists, true);
-    }
-    else if (m_listsRange != lists)
-    {
-        SetLists (m_timelineData, view);
+        Request (view);
     }
     else if (m_isFlameDue)
     {
@@ -532,6 +503,28 @@ void ProfileTimelineNavigator::ApplyState (bool isFlameZoomSet)
 
     m_owner.Refresh();
     m_paneLayout.Repaint();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileTimelineNavigator::SetView
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProfileTimelineNavigator::SetView (const std::optional<Range> & view)
+{
+    if (view.has_value())
+    {
+        m_timeline->SetView (view->first, view->second);
+    }
+    else
+    {
+        m_timeline->ResetView();
+    }
 }
 
 
@@ -641,23 +634,8 @@ bool ProfileTimelineNavigator::ZoomAt (const DxuiMouseEvent & ev)
         return true;
     }
 
-    if (isNewGesture)
-    {
-        m_zoom.Push (state);
-    }
-    else
-    {
-        m_zoom.Replace (state);
-    }
-
-    if (state.view.has_value())
-    {
-        m_timeline->SetView (state.view->first, state.view->second);
-    }
-    else
-    {
-        m_timeline->ResetView();
-    }
+    StoreState (state, isNewGesture);
+    SetView    (state.view);
 
     m_zoomDueMs = now + kZoomSettleMs;
     m_paneLayout.Repaint();
@@ -674,8 +652,8 @@ bool ProfileTimelineNavigator::ZoomAt (const DxuiMouseEvent & ev)
 //
 //  Ctrl+wheel over the rest of the pane zooms the timeline as it does over
 //  the timeline, around the cycle above the pointer, since the lists span
-//  the timeline's width. The keys zoom the flame graph while it is on
-//  screen, and otherwise the timeline around the middle of the view.
+//  the timeline's width. The keys zoom the flame graph while it has the
+//  focus, and otherwise the timeline around the middle of the view.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -686,7 +664,7 @@ bool ProfileTimelineNavigator::ZoomContent (float notches, std::optional<POINT> 
 
 
 
-    if (m_timeline == nullptr || !m_paneRouting.IsRoutable (m_timeline) || !m_timeline->IsVisible())
+    if (!IsShown())
     {
         return false;
     }
@@ -697,7 +675,7 @@ bool ProfileTimelineNavigator::ZoomContent (float notches, std::optional<POINT> 
     wheel.ctrl       = true;
     wheel.wheelDelta = notches;
 
-    if (!clientPx.has_value() && IsFlameShown())
+    if (!clientPx.has_value() && IsFlameFocused())
     {
         wheel.positionDip = POINT { m_flameGraph->GetZoomX(), m_flameGraph->GetBounds().top };
         ZoomFlameAt (wheel);
@@ -717,9 +695,9 @@ bool ProfileTimelineNavigator::ZoomContent (float notches, std::optional<POINT> 
 //
 //  ProfileTimelineNavigator::ResetContentZoom
 //
-//  The flame graph's whole width again when it is zoomed, or else the whole
-//  profile in the timeline, as a new state, so the back button and Alt+Left
-//  move to the zoom before it.
+//  The flame graph's whole width again while it has the focus, or else the
+//  whole profile in the timeline, as a new state, so the back button and
+//  Alt+Left move to the zoom before it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -729,17 +707,14 @@ bool ProfileTimelineNavigator::ResetContentZoom()
 
 
 
-    if (m_timeline == nullptr || !m_paneRouting.IsRoutable (m_timeline) || !m_timeline->IsVisible())
+    if (!IsShown())
     {
         return false;
     }
 
-    if (state.flameView.has_value() && IsFlameShown())
+    if (IsFlameFocused())
     {
-        state.flameView.reset();
-        m_zoom.Push (state);
-        SetFlame (state);
-        m_paneLayout.Repaint();
+        (void) ZoomFlameTo (FlameGraphView::kWholeView, true);
     }
     else if (state.view.has_value())
     {
@@ -776,9 +751,9 @@ bool ProfileTimelineNavigator::IsOverTimeline (POINT positionDip) const
 //
 //  ProfileTimelineNavigator::RouteDrag
 //
-//  A press on the timeline starts a drag that selects the frames it
-//  crosses, and has the mouse until the button comes up. A click with no
-//  drag clears the selection.
+//  A press on the timeline starts a drag that marks the cycles it crosses,
+//  and has the mouse until the button comes up, which zooms to them. A click
+//  with no drag does nothing.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -805,7 +780,7 @@ bool ProfileTimelineNavigator::RouteDrag (const DxuiMouseEvent & ev)
     {
         if (m_dragRange.has_value() || std::abs (ev.positionDip.x - *m_dragFromX) >= kDragDip)
         {
-            m_dragRange = ProfileZoom::GetFramesBetween (m_timeline->GetCycleAt (*m_dragFromX), m_timeline->GetCycleAt (ev.positionDip.x), *m_wholeRange);
+            m_dragRange = ProfileZoom::GetCyclesBetween (m_timeline->GetCycleAt (*m_dragFromX), m_timeline->GetCycleAt (ev.positionDip.x), *m_wholeRange);
             m_timeline->SetSelection (m_dragRange);
             m_paneLayout.Repaint();
         }
@@ -818,16 +793,117 @@ bool ProfileTimelineNavigator::RouteDrag (const DxuiMouseEvent & ev)
         return true;
     }
 
-    state.selection = m_dragRange;
-    m_dragFromX.reset();
-    m_dragRange.reset();
-
-    if (state.selection != m_zoom.GetState().selection)
+    if (m_dragRange.has_value())
     {
+        state.view    = m_dragRange;
+        m_lastWheelMs = 0;
+        m_zoomDueMs.reset();
+        m_timeline->SetSelection (std::nullopt);
         PushState (state);
     }
 
+    m_dragFromX.reset();
+    m_dragRange.reset();
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileTimelineNavigator::RoutePan
+//
+//  A press of the middle button on the timeline or the flame graph, or of the
+//  left one on the flame graph, starts a pan of a part that is zoomed in. The
+//  whole drag is one state. A left press that doesn't move is a click on a
+//  bar, so its release is not taken.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ProfileTimelineNavigator::RoutePan (const DxuiMouseEvent & ev)
+{
+    bool  isMiddle  = ev.button == DxuiMouseButton::Middle;
+    bool  isFlame   = IsOverFlameGraph (ev.positionDip) && m_flameGraph->GetView() != FlameGraphView::kWholeView;
+    bool  isTimes   = isMiddle && IsOverTimeline (ev.positionDip) && m_zoom.GetState().view.has_value();
+    bool  isClick   = false;
+
+
+
+    if (!m_pan.has_value())
+    {
+        if (ev.kind != DxuiMouseEventKind::Down || m_dragFromX.has_value() || (!isMiddle && ev.button != DxuiMouseButton::Left) || (!isFlame && !isTimes))
+        {
+            return false;
+        }
+
+        m_pan = PanDrag { isFlame, ev.button, ev.positionDip.x, m_timeline->GetView(), m_zoom.GetState(), m_flameGraph->GetView(), false, false };
+
+        //  A turn of the wheel after the drag is a separate state.
+        m_lastWheelMs = 0;
+        return true;
+    }
+
+    if (ev.kind == DxuiMouseEventKind::Up || (ev.kind == DxuiMouseEventKind::Move && ev.button != m_pan->button))
+    {
+        isClick = !m_pan->isMoved && ev.kind == DxuiMouseEventKind::Up && ev.button == DxuiMouseButton::Left;
+        m_pan.reset();
+        return !isClick;
+    }
+
+    if (ev.kind == DxuiMouseEventKind::Move && (m_pan->isMoved || std::abs (ev.positionDip.x - m_pan->fromX) >= kDragDip))
+    {
+        MovePan (ev.positionDip.x);
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileTimelineNavigator::MovePan
+//
+//  The part under the pan's press moves with the pointer, to its edges at
+//  most. The timeline's profile is built once the drag rests.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProfileTimelineNavigator::MovePan (int x)
+{
+    RECT                  bounds  = m_pan->isFlame ? m_flameGraph->GetBounds() : m_timeline->GetBounds();
+    double                share   = (double) (m_pan->fromX - x) / (double) std::max<LONG> (bounds.right - bounds.left, 1);
+    double                span    = m_pan->flameView.second - m_pan->flameView.first;
+    double                first   = std::clamp (m_pan->flameView.first + share * span, 0.0, 1.0 - span);
+    ProfileZoom::State    state   = m_pan->state;
+    std::optional<Range>  view;
+
+
+
+    m_pan->isMoved = true;
+
+    if (m_pan->isFlame)
+    {
+        m_pan->isStored = ZoomFlameTo ({ first, first + span }, !m_pan->isStored) || m_pan->isStored;
+        return;
+    }
+
+    view = ProfileZoom::Pan (m_pan->view, (int64_t) std::llround (share * (double) (m_pan->view.second - m_pan->view.first)), *m_wholeRange);
+
+    if (view.has_value() && view != m_zoom.GetState().view)
+    {
+        state.view = view;
+        StoreState (state, !m_pan->isStored);
+        SetView    (view);
+
+        m_pan->isStored = true;
+        m_zoomDueMs     = (int64_t) GetTickCount64() + kZoomSettleMs;
+        m_paneLayout.Repaint();
+    }
 }
 
 
@@ -875,10 +951,9 @@ void ProfileTimelineNavigator::SetSymbols (const SymbolTable & symbols)
         set (profiles);
     }
 
-    set (m_timelineData);
     set (m_lists);
 
-    m_timeline->SetData   (m_timelineData.byOpcode);
+    m_timeline->SetData   (m_lists.byOpcode);
     m_flameGraph->SetData (m_lists.byOpcode);
 }
 
@@ -895,6 +970,69 @@ void ProfileTimelineNavigator::SetSymbols (const SymbolTable & symbols)
 bool ProfileTimelineNavigator::IsFlameShown() const
 {
     return m_paneRouting.IsRoutable (m_flameGraph) && m_flameGraph->IsVisible();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileTimelineNavigator::IsFlameFocused
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ProfileTimelineNavigator::IsFlameFocused() const
+{
+    return IsFlameShown() && m_paneFocus.GetFocusedControl() == m_flameGraph;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileTimelineNavigator::IsShown
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ProfileTimelineNavigator::IsShown() const
+{
+    return m_timeline != nullptr && m_paneRouting.IsRoutable (m_timeline) && m_timeline->IsVisible();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileTimelineNavigator::PanFocused
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ProfileTimelineNavigator::PanFocused (float notches)
+{
+    DxuiMouseEvent  wheel;
+
+
+
+    if (IsFlameFocused())
+    {
+        return PanFlame (notches);
+    }
+
+    if (!IsShown() || m_paneFocus.GetFocusedControl() != m_timeline || !m_zoom.GetState().view.has_value())
+    {
+        return false;
+    }
+
+    wheel.kind            = DxuiMouseEventKind::Wheel;
+    wheel.wheelHorizontal = true;
+    wheel.wheelDelta      = notches;
+
+    return ZoomAt (wheel);
 }
 
 

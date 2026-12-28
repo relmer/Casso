@@ -4844,18 +4844,19 @@ either again.
   Left, Right and a click on the chevron for a tree row, and report the
   change to the pane through one callback; a pane MUST NOT handle them. A
   group heading MUST be able to have a check box.
-- **FR-504**: The Symbols and Machine symbols panes and Casso Explorer's
-  listing preview MUST be grouped lists, and no row's text may begin with a
+- **FR-504**: The Symbols and Machine symbols panes MUST be grouped lists.
+  Casso Explorer's listing preview MUST use tree rows, since an array's row
+  has a type and a length and is sorted among the simple variables. No row's text may begin with a
   typed triangle as its expander. `.github/copilot-instructions.md` MUST have
   the rule of FR-503, `docs/dxui-controls.md` MUST list each Dxui control
   with its use and what it handles, and `DxuiListView.h` and `DxuiTreeView.h`
   MUST each have a comment on when to use the control.
-- **FR-505**: A drag on the profiler's timeline MUST select by cycle, moving
-  with the pointer, not by whole frames.
-- **FR-506**: A selection on the profiler's timeline MUST limit the lists,
-  the flame graph and the summary line to the selected span. Where the
-  instruction history lacks the span, the selection MUST be rounded to the
-  frames the profile has counts for.
+- **FR-505**: A drag on the profiler's timeline MUST mark cycles, moving
+  with the pointer, not whole frames.
+- **FR-506**: The lists, the flame graph and the summary line MUST cover the
+  span the timeline is zoomed to, both while the machine is paused and while
+  it runs. A profile counted as the machine ran, with no history, has routine
+  totals for each frame and nothing finer, so it MUST NOT be zoomed.
 - **FR-507**: A drag on the profiler's timeline MUST zoom to the span dragged
   over, as on the serial log's graph, and the mouse's back button MUST return
   to the zoom before it. A drag on a zoomed flame graph MUST pan it. A drag

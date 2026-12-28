@@ -465,6 +465,10 @@ struct DebuggerViewSnapshot
     std::optional<ProfileData>            profile;
     std::optional<ProfileData>            profileByAddress;
 
+    //  While the machine runs, the last profile built from history since it
+    //  was paused; null for none. Every running snapshot has the same one.
+    std::shared_ptr<const BuiltProfile>   builtProfile;
+
     //  Whether the profile is a walkthrough's sample, not the machine's.
     bool                                  isSampleProfile = false;
 

@@ -2029,18 +2029,23 @@ The serial log shows the traffic of each 6551: the Super Serial Card's and the
 //c's two ports. The network log shows the Uthernet II's sockets. Each opens from
 **View > Logs**, or from the serial and Uthernet II panels' menus.
 
-Each pane shows a graph across the top and a list under it. The serial log's
+Each pane shows a graph across the top and a list under it, with a splitter
+between them. Drag the splitter, or press Tab to get to it and use the arrow
+keys, to make the lanes taller or shorter. The serial log's
 graph shows a lane for each of TxD, RxD, RTS, CTS, DTR, DSR, DCD and the
 interrupt line. TxD and RxD are drawn bit by bit: each byte's start bit, data
 bits low bit first, parity bit and stop bits, laid out from the word length,
 parity and stop bits in force and the baud rate, as the 6551 times them. A
 line rests at mark. The network log's graph shows a lane for each socket,
 colored by its state, with a tick up for each send and down for each receive.
+Sent bytes are orange and received bytes are blue in both logs.
 
 The bar has a toggle for each lane, and Zoom in and Zoom out. The graph ends
 just after the newest row, or centers on the row the keyboard is on; the
-serial graph is of that row's port. The wheel over the graph zooms it around
-the pointer, and Shift+wheel or a horizontal wheel pans it. Drag across the
+serial graph is of that row's port. Under the graph are the time it is at and
+how much time it is wide, with the number of bits that is at the port's baud
+rate. The wheel over the graph zooms it around the pointer. Shift+wheel, a
+horizontal wheel, or a drag with the middle button pans it. Drag across the
 graph to zoom to that part of it. The mouse's back and forward buttons, or
 Alt+Left and Alt+Right, move through the zooms. Rest the pointer on the graph for the state
 of each lane turned on: on or off for a control line, mark or space for a data
@@ -2059,6 +2064,11 @@ in rows marked **Lost**. Bytes received with a framing, parity or overrun error
 list the error beside **Received**. A port attached to TCP or the modem also
 shows a row for each connection opening and closing, with the other end's
 address as its text.
+
+The AT commands a program sends to a modem and the modem's replies are dimmed,
+and are marked **To modem** and **From modem** in place of Sent and Received.
+Turn **Modem commands** off on the bar to list only what was sent and received
+in a call.
 
 The network log's list shows a row for each send and receive of a socket. It
 also shows a row for each register the program writes, each command
@@ -2580,9 +2590,12 @@ the pointer on a bar lists its routines. The wheel over the timeline zooms it
 around the pointer, with or without Ctrl, and a horizontal wheel or
 Shift+wheel pans it; once the wheel stops, the zoomed span is profiled from
 history, so its bars are single frames. A zoom into a period that was already
-profiled takes a moment at most. A drag across the timeline selects
-whole frames, and the list and the flame graph then cover only the selection;
-a click on the timeline clears it.
+profiled takes a moment at most. A drag across the timeline zooms in to
+exactly the time dragged over, and a drag with the middle button pans a zoomed
+timeline. The list and the flame graph always cover the time the timeline
+shows, whether the machine is paused or running. A profile counted by
+`PROFILE ON` with no history has only each frame's totals, so it can't be
+zoomed.
 
 The flame graph draws Top level across the top and each routine under its
 caller, as wide as its total: a click selects a routine, outlining its bar,
@@ -2590,12 +2603,14 @@ moves the disassembly to it and selects its row the next time you switch to
 the routines or the call tree; a double-click zooms into it, and a
 double-click on Top level or a caller above zooms back out. Ctrl+wheel over the
 flame graph zooms it around the pointer, so a bar too narrow to read gets
-wider, and Shift+wheel or a horizontal wheel pans it. While the flame graph is
-on screen, Ctrl+Plus, Ctrl+Minus and Ctrl+0 zoom it around the selected bar,
-and Shift+Left and Shift+Right pan it. The timeline and its period don't
-change.
+wider, and Shift+wheel, a horizontal wheel or a drag pans it. The timeline and
+its period don't change.
 
-Each zoom, selection and flame graph zoom is a step that the mouse's back
+Ctrl+Plus, Ctrl+Minus and Ctrl+0 zoom the timeline from anywhere in the pane.
+While the flame graph has the focus, from a click or Tab, they zoom it instead,
+around the selected bar. Left and Right pan whichever of the two has the focus.
+
+Each zoom and pan is a step that the mouse's back
 and forward buttons, or Alt+Left and Alt+Right, move through, as in a
 browser, without profiling again.
 
