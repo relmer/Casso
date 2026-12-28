@@ -109,6 +109,11 @@ void CommLogController::CreateControls()
 void CommLogController::Configure()
 {
     m_model->Configure();
+
+    //  The graph and the hex view follow the selected row, so it stays drawn
+    //  while either of them has the keyboard.
+    m_list->SetAlwaysShowSelection (true);
+
     m_hexContent->Configure (m_paneRouting.GetOwnerHwnd());
     ConfigureColumnFilters();
     (void) LoadOptions();
