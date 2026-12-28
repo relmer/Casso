@@ -123,8 +123,9 @@ public:
     void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
 
 private:
-    void     SetVerticalBlank  (bool isBlank);
-    void     HashDisplay       (Word first, Word end, uint32_t & hash) const;
+    std::string  GetModeTitle      () const;
+    void         SetVerticalBlank  (bool isBlank);
+    void         HashDisplay       (Word first, Word end, uint32_t & hash) const;
 
     Apple3CharacterSet   & m_characterSet;
     Apple3SystemVias     * m_vias            = nullptr;

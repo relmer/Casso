@@ -24,4 +24,5 @@ class Apple3ColorHiResMode : public IApple3VideoMode
 public:
     void          Decode      (const Apple3VideoInput & input, Apple3Screen & screen) const override;
     const char  * GetModeName () const override { return "apple3-hires-color"; }
+    const char  * GetTitle    () const override { return "280 x 192, 16 colors"; }
 };

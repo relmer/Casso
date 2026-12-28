@@ -440,11 +440,48 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Apple3Video::GetModeTitle
+//
+//  Under the Apple II lockout the mode is an Apple II's, with the text the
+//  Apple II's Video panel has for it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string Apple3Video::GetModeTitle() const
+{
+    std::string  title;
+
+
+
+    if (!IsEmulationMode())
+    {
+        title = GetMode()->GetTitle();
+    }
+    else if (IsApple2Text())
+    {
+        title = "text";
+    }
+    else
+    {
+        title  = IsApple2HiRes() ? "hi-res" : "lo-res";
+        title += IsApple2Mixed() ? ", mixed" : "";
+    }
+
+    return title;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Apple3Video::GetDiagnostics
 //
 //  The mode the switches select, each switch, which page the display reads,
 //  smooth scroll, whether the video is on, the interlace switch, and the
-//  beam's line.
+//  beam's line. Under the Apple II lockout the first three switches are the
+//  Apple II's TEXT, MIXED, and HIRES.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -452,15 +489,15 @@ void Apple3Video::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
 {
     using P = IDiagnosticsProvider;
 
-    const IApple3VideoMode  * mode  = GetMode();
-    DiagnosticsGroup          group { "Video", {} };
+    bool              isApple2 = IsEmulationMode();
+    DiagnosticsGroup  group    { "Video", {} };
 
 
 
-    group.rows.push_back (P::MakeTextRow ("Mode",               (mode != nullptr) ? mode->GetModeName() : "none"));
-    group.rows.push_back (P::MakeFlagRow ("Color",              m_isColor));
-    group.rows.push_back (P::MakeFlagRow ("80 columns",         m_is80Columns));
-    group.rows.push_back (P::MakeFlagRow ("Graphics",           m_isGraphics));
+    group.rows.push_back (P::MakeTextRow ("Mode",                                  GetModeTitle()));
+    group.rows.push_back (P::MakeFlagRow (isApple2 ? "TEXT"  : "Color",            m_isColor));
+    group.rows.push_back (P::MakeFlagRow (isApple2 ? "MIXED" : "80 columns",       m_is80Columns));
+    group.rows.push_back (P::MakeFlagRow (isApple2 ? "HIRES" : "Graphics",         m_isGraphics));
     group.rows.push_back (P::MakeTextRow ("Display buffer",     m_isPage2 ? "Page 2" : "Page 1"));
     group.rows.push_back (P::MakeFlagRow ("Smooth scroll",      m_isSmoothScroll));
     group.rows.push_back (P::MakeFlagRow ("Video enable",       m_isScreenOn));

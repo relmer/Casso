@@ -48,4 +48,7 @@ public:
 
     virtual void            Decode      (const Apple3VideoInput & input, Apple3Screen & screen) const = 0;
     virtual const char    * GetModeName () const = 0;
+
+    //  The mode as the debugger's Video panel displays it.
+    virtual const char    * GetTitle    () const = 0;
 };

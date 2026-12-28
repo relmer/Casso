@@ -24,4 +24,5 @@ class Apple3ColorTextMode : public IApple3VideoMode
 public:
     void          Decode      (const Apple3VideoInput & input, Apple3Screen & screen) const override;
     const char  * GetModeName () const override { return "apple3-text40-color"; }
+    const char  * GetTitle    () const override { return "40-column color text"; }
 };

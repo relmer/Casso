@@ -22,4 +22,5 @@ class Apple3HiResMode : public IApple3VideoMode
 public:
     void          Decode      (const Apple3VideoInput & input, Apple3Screen & screen) const override;
     const char  * GetModeName () const override { return "apple3-hires"; }
+    const char  * GetTitle    () const override { return "280 x 192, monochrome"; }
 };

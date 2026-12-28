@@ -312,7 +312,7 @@ public:
 
         snapshot = Snapshot (video);
 
-        ExpectValue (snapshot, "Mode",               video.GetMode()->GetModeName());
+        ExpectValue (snapshot, "Mode",               "140 x 192, 16 colors");
         ExpectValue (snapshot, "Color",              "on");
         ExpectValue (snapshot, "80 columns",         "on");
         ExpectValue (snapshot, "Graphics",           "on");
@@ -322,6 +322,34 @@ public:
         ExpectValue (snapshot, "Vertical blank",     "off");
         ExpectValue (snapshot, "Beam line",          "100");
         ExpectValue (snapshot, "Apple II emulation", "off");
+    }
+
+
+    //  Under the lockout the panel has an Apple II's modes and switches.
+    TEST_METHOD (Video_InAppleIiEmulationTheModeIsAnAppleIis)
+    {
+        ViaFixture          f;
+        Apple3CharacterSet  characterSet;
+        Apple3Video         video (characterSet);
+
+
+
+        video.AttachVias (&f.systemVias);
+        f.systemVias.Write (0xFFE3, 0x4F);
+        f.systemVias.Write (0xFFEF, 0x00);
+        Assert::IsTrue (video.IsEmulationMode());
+
+        video.HandleSwitch (0xC051);
+        ExpectValue (Snapshot (video), "Mode", "text");
+        ExpectValue (Snapshot (video), "TEXT", "on");
+
+        video.HandleSwitch (0xC050);
+        video.HandleSwitch (0xC053);
+        video.HandleSwitch (0xC057);
+        ExpectValue (Snapshot (video), "Mode",  "hi-res, mixed");
+        ExpectValue (Snapshot (video), "TEXT",  "off");
+        ExpectValue (Snapshot (video), "MIXED", "on");
+        ExpectValue (Snapshot (video), "HIRES", "on");
     }
 
 

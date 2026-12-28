@@ -22,4 +22,5 @@ class Apple3HiRes560Mode : public IApple3VideoMode
 public:
     void          Decode      (const Apple3VideoInput & input, Apple3Screen & screen) const override;
     const char  * GetModeName () const override { return "apple3-hires560"; }
+    const char  * GetTitle    () const override { return "560 x 192, monochrome"; }
 };
