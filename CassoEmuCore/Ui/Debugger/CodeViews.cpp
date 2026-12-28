@@ -978,6 +978,7 @@ void CodeViews::RefreshLineList (DebugSession & session, bool isPaused, const Ca
     //  blocks.
     mapped = session.GetTarget().ResolveSelectedView (DebugAddress::kFirstBanked);
     mix (((uint64_t) mapped.GetSpace() << 8) | mapped.GetBank());
+    mix (inputs.machine != nullptr);
 
     mix (session.GetFiles().GetDebugFileLines().size());
     mix (session.GetFiles().GetFilesRevision());
@@ -1051,9 +1052,11 @@ void CodeViews::RefreshLineList (DebugSession & session, bool isPaused, const Ca
 void CodeViews::MakeFindTextIfRequested (DebugSession & session, const DebugMemoryImage & image, std::unique_lock<std::mutex> & held) const
 {
     std::vector<DisassemblyLineList::Line>  lines;
+    DebugAddress                            mapped   = session.GetTarget().ResolveSelectedView (DebugAddress::kFirstBanked);
     uint64_t                                version  = m_lineList.GetVersion();
     uint64_t                                revision = ((uint64_t) session.GetSymbols().GetRevision() << 32) ^ session.GetFiles().GetFilesRevision() ^
-                                                       ((uint64_t) session.GetDataBlocks().GetAll().size() << 48);
+                                                       ((uint64_t) session.GetDataBlocks().GetAll().size() << 48) ^
+                                                       ((uint64_t) mapped.GetSpace() << 24) ^ ((uint64_t) mapped.GetBank() << 16);
     auto                                    made     = std::make_shared<std::vector<DebuggerViewSnapshot::CodeLine>>();
 
 
@@ -1073,8 +1076,8 @@ void CodeViews::MakeFindTextIfRequested (DebugSession & session, const DebugMemo
     lines = m_lineList.GetLines();
     held.unlock();
 
-    //  A symbol, a debug file or a data block can change any line's text,
-    //  and they change rarely, so a change makes every line's text again.
+    //  A symbol, a debug file, a data block or the bank mapped can change any
+    //  line's text, so a change makes every line's text again.
     if (revision != m_findRevision)
     {
         m_findCache.clear();

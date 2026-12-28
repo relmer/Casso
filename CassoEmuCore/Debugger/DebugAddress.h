@@ -84,6 +84,9 @@ public:
     std::string        Format           (char separator) const;
     std::string        FormatPrefix     (char separator) const;
     std::string        GetWord          () const;
+
+    //  The address as a list has it: `$0300`, and in a bank `BANK2:$3000`.
+    std::string        FormatListed     () const;
     HRESULT            Validate         (size_t bankCount) const;
 
     static std::string FormatBankRule   (size_t bankCount);

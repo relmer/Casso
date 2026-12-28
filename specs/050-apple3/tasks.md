@@ -305,6 +305,8 @@ in `-owner` are the owner's.
 - [x] T167 Make Reboot work while a program has turned the Apple ///'s reset key off, as System Demo does. Reboot reset the machine through `MachineHost::SoftReset`, which does nothing then. It now calls `ResetDevices`, and on an Apple /// it doesn't write the Apple II's power-up byte at $03F4
 - [x] T168 [US10] Offer Show Apple /// case while the monitor is hidden too. The monitor comes back with the case
 - [x] T169 [US10] Trim the empty sides of the 100% view. The camera is fitted to each device's box and centered on the picture, not on one box around the whole desk, and the window's height includes the drive label rows
+- [x] T170 [US7] Use the bank everywhere the debugger has an address: saved views and memory windows, undo, the symbols of breakpoints, watches, calls and profiled routines, the routines themselves, automatic watches of an indirect access, Go to disassembly, and SOS calls listed in a capture. A register breakpoint loads in Apple II mode
+- [x] T171 [US4] Offer the 5 MB and 10 MB ProFile, and no drive, for the ProFile card in Settings > Slots
 
 ---
 

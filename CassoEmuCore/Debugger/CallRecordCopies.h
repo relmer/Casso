@@ -82,6 +82,7 @@ private:
     static constexpr Byte    kIsRewritten   = 0x02;
     static constexpr Byte    kHasRisen      = 0x04;
     static constexpr Byte    kHasSoftStack  = 0x08;
+    static constexpr Byte    kHasTargetBank = 0x10;
 
     struct Entry
     {
@@ -110,6 +111,7 @@ private:
     static void      WriteNumber       (std::vector<Byte> & out, uint64_t value);
     static void      WriteText         (std::vector<Byte> & out, const std::string & text);
     static void      WriteFrame        (std::vector<Byte> & out, const CallStackFrame & frame);
+    static void      WriteAddress      (std::vector<Byte> & out, const DebugAddress & address);
     static void      WriteSoftStack    (std::vector<Byte> & out, const CallStackFrame & frame);
 
     static HRESULT   ReadByte          (Reader & reader, Byte & outValue);
@@ -118,7 +120,7 @@ private:
     static HRESULT   ReadCount         (Reader & reader, size_t & outCount);
     static HRESULT   ReadText          (Reader & reader, std::string & outText);
     static HRESULT   ReadFrame         (Reader & reader, CallStackFrame & outFrame);
-    static HRESULT   ReadStack         (Reader & reader, DebugAddress & outStack);
+    static HRESULT   ReadAddress       (Reader & reader, DebugAddress & outAddress);
     static HRESULT   ReadSoftStack     (Reader & reader, CallStackFrame & outFrame);
     static HRESULT   ReadBreak         (Reader & reader, CallStackRecorder::Break & outBreak);
 

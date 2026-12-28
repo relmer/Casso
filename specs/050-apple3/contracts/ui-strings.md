@@ -96,6 +96,8 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Interrupts log source, Apple /// | VIA D, VIA E, Serial port | awaiting approval |
 | Hard disks panel, Apple /// ProFile card | ProFile, slot %1; Lines, Drive, Busy (the Apple II card's rows, without Firmware) | awaiting approval |
 | Drive controllers panel, Apple /// ProFile card | The Apple II card's rows | awaiting approval with `Debugger`'s |
+| Slot options, ProFile interface card | Not connected, ProFile 5 MB, ProFile 10 MB (the Apple II card's choices) | approved for the Apple II card; awaiting approval for the Apple /// |
+| Call stack, Profiler, automatic watches | `BANK2:$3000` ahead of an address in a bank | awaiting approval |
 | Memory panel row | Apple II emulation | approved 2026-11-18 |
 | Memory panel mapping rows in Apple II emulation | Main RAM, I/O, Slot ROM, ROM | approved 2026-12-23 |
 | Video panel row | Apple II emulation | approved 2026-12-23 |

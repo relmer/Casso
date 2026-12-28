@@ -32,7 +32,7 @@ public:
         float   width = 0.0f;
     };
 
-    using ActivateFn = std::function<void (Word address)>;
+    using ActivateFn = std::function<void (const DebugAddress & at)>;
     using SelectFn   = std::function<void (size_t routine)>;
     using ZoomFn     = std::function<void (size_t node)>;
 

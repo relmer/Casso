@@ -803,6 +803,25 @@ void DebuggerWindow::ShowCode (std::optional<Word> address)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebuggerWindow::GoToCodeInBank
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::GoToCodeInBank (const DebugAddress & at)
+{
+    bool  isMapped = m_latest.Get() == nullptr || m_latest.Get()->IsMapped (at);
+
+
+
+    m_code->ShowCode (at.GetAddress(), isMapped ? std::string() : at.GetWord());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebuggerWindow::TryGetBranchTip
 //
 //  Over the PC's branch arrow, whether the branch is taken and why.

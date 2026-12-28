@@ -1123,12 +1123,17 @@ JsonValue ReplyJson::MakeProfile (const ProfileData & data)
 
     for (const ProfileRoutineEntry & entry : data.routines)
     {
-        routines.push_back (JsonValue (Members { { "address", MakeNumber ((int64_t) entry.address) },
-                                                 { "kind",    MakeString (kindName (entry.kind)) },
-                                                 { "name",    MakeString (entry.GetName()) },
-                                                 { "self",    MakeNumber ((int64_t) entry.self) },
-                                                 { "total",   MakeNumber ((int64_t) entry.total) },
-                                                 { "calls",   MakeNumber ((int64_t) entry.calls) } }));
+        Members  members { { "address", MakeNumber ((int64_t) entry.address) },
+                           { "kind",    MakeString (kindName (entry.kind)) },
+                           { "name",    MakeString (entry.GetName()) },
+                           { "self",    MakeNumber ((int64_t) entry.self) },
+                           { "total",   MakeNumber ((int64_t) entry.total) },
+                           { "calls",   MakeNumber ((int64_t) entry.calls) } };
+
+
+
+        AddSpace (entry.space, entry.address, members);
+        routines.push_back (JsonValue (std::move (members)));
     }
 
     for (const ProfileTreeEntry & entry : data.tree)

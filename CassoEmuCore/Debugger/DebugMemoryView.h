@@ -43,6 +43,9 @@ public:
     //  region, and for slot ROM in $C800-$CFFF the slot whose expansion ROM
     //  is selected. Never 0, which is unknown.
     uint16_t         GetSourceKey   (Word address) const;
+    //  The bank a source key is for, and the current view for a key that is
+    //  0 or is for memory no bank has.
+    static DebugAddress  GetSourceSpace (uint16_t source);
     static uint16_t  MakeSourceKey  (MemoryRegion region, Word address, int slot);
     void             CopyAll        (DebugMemoryImage & image) const;
     void             GetSpaces      (std::vector<DebugMemorySpace> & spaces) const;

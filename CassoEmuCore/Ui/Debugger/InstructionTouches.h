@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Debugger/DebugAddress.h"
 #include "Ui/Debugger/InstructionEffect.h"
 
 
@@ -55,6 +56,10 @@ public:
 
         bool         isRead  = false;
         bool         isWrite = false;
+
+        //  The address in its bank as the instruction ran or would run, on a
+        //  machine with banks; the current view on any other.
+        DebugAddress  at;
     };
 
     struct Result

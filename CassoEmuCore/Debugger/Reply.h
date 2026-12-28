@@ -436,12 +436,15 @@ struct ProfileAddressEntry
 // per call chain, and how many times it was called.
 struct ProfileRoutineEntry
 {
-    Word         address = 0;
-    RoutineKind  kind    = RoutineKind::Top;
-    std::string  symbol;
-    uint64_t     self    = 0;
-    uint64_t     total   = 0;
-    uint64_t     calls   = 0;
+    Word          address = 0;
+    RoutineKind   kind    = RoutineKind::Top;
+    std::string   symbol;
+    uint64_t      self    = 0;
+    uint64_t      total   = 0;
+    uint64_t      calls   = 0;
+    DebugAddress  space;                      // the bank address is in; the current view on a machine without banks
+
+    DebugAddress  GetAt () const { return DebugAddress::MakeInSpace (space, address); }
 
     //  The routine's place among another profile's routines, which its color
     //  comes from, when the timeline is drawn from that profile and the
@@ -616,6 +619,8 @@ enum class CallSiteState
 // the call is in memory now, and siteSymbol the call site as the nearest
 // symbol and an offset, as main_loop+6. stack is the memory mapped at the
 // stack page when the call was made; the Apple /// can move the stack.
+// targetSpace and siteSpace are the banks the target and the call site were
+// in when the call was made, the current view on a machine without banks.
 // softStackPointer is llvm-mos's RS0 as the call was made, and registers the
 // registers then, on a recorded frame while llvm-mos debug info is loaded.
 struct CallStackFrame
@@ -634,6 +639,8 @@ struct CallStackFrame
     bool                          hasRisen    = false;    // the stack pointer has since been above where the call left it; recorded frames only
     uint16_t                      source      = 0;
     CallSiteState                 site        = CallSiteState::Present;
+    DebugAddress                  targetSpace;
+    DebugAddress                  siteSpace;
     std::string                   symbol;
     std::string                   siteSymbol;
     std::string                   note;

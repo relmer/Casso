@@ -24,6 +24,7 @@ void DebugViewCapture::Take (
     Word            branchFrom = 0;
     Word            branchTo   = 0;
     DebugDiskState  disk;
+    DebugAddress    access;
 
 
 
@@ -39,6 +40,8 @@ void DebugViewCapture::Take (
     out.machineInfo    = target.GetMachineInfo();
     out.isKeyPending   = target.IsKeyPending();
     out.unwrittenStatus = target.GetUnwrittenStatus();
+    out.hasInlineCalls  = target.GetDisassemblyMachine (false, DebugAddress::kColon) != nullptr;
+    out.stopAccess      = target.TryGetStopAccess (access) ? std::optional<DebugAddress> (access) : std::nullopt;
 
     out.diskStates.clear();
 

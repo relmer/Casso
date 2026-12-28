@@ -406,6 +406,33 @@ uint16_t DebugMemoryView::MakeSourceKey (MemoryRegion region, Word address, int 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebugMemoryView::GetSourceSpace
+//
+//  A key has its region, plus one, in the low byte.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugAddress DebugMemoryView::GetSourceSpace (uint16_t source)
+{
+    static constexpr uint16_t  kRegionMask = 0xFF;
+    int                        region      = (source & kRegionMask) - 1;
+
+
+
+    if (region >= (int) MemoryRegion::Bank0 && region <= (int) MemoryRegion::BankLast)
+    {
+        return DebugAddress::MakeBank ((Byte) (region - (int) MemoryRegion::Bank0), 0);
+    }
+
+    return (region == (int) MemoryRegion::SystemBank) ? DebugAddress::MakeSystem (0) : DebugAddress();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebugMemoryView::GetSourceKey
 //
 ////////////////////////////////////////////////////////////////////////////////

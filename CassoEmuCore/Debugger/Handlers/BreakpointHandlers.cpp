@@ -915,7 +915,9 @@ void BreakpointHandlers::SetDisk (DebugSession & session, const DebugCommand & c
 //  BreakpointHandlers::SetRegisterChange
 //
 //  BPREG on a machine with the environment, bank and zero page registers,
-//  with the user's IF alone as the condition.
+//  with the user's IF alone as the condition. An Apple /// in Apple II
+//  emulation doesn't list its registers, and a breakpoint set there stops
+//  once the machine is out of it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -929,7 +931,7 @@ void BreakpointHandlers::SetRegisterChange (DebugSession & session, const DebugC
 
 
     session.GetTarget().GetMachineRegisters (registers);
-    hasRegisters = !registers.empty();
+    hasRegisters = !registers.empty() || session.GetTarget().IsApple2Emulation();
 
     if (!hasRegisters)
     {

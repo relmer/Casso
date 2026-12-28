@@ -1062,8 +1062,8 @@ namespace DebuggerToolPanesTests
             Assert::AreEqual (FlameGraphView::GetRoutineColor (2), cells[0][0].swatch, L"each node in its routine's color");
             Assert::AreEqual (FlameGraphView::GetRoutineColor (0), cells[2][0].swatch);
 
-            Assert::AreEqual ((Word) 0x6000, ProfileRows::GetRowAddress (profile, ProfileRows::View::Routines, 0).value_or (0));
-            Assert::AreEqual ((Word) 0x6200, ProfileRows::GetRowAddress (profile, ProfileRows::View::Tree, 1).value_or (0));
+            Assert::AreEqual ((Word) 0x6000, ProfileRows::GetRowAddress (profile, ProfileRows::View::Routines, 0).value_or (DebugAddress()).GetAddress());
+            Assert::AreEqual ((Word) 0x6200, ProfileRows::GetRowAddress (profile, ProfileRows::View::Tree, 1).value_or (DebugAddress()).GetAddress());
             Assert::IsFalse  (ProfileRows::GetRowAddress (profile, ProfileRows::View::Tree, 0).has_value(), L"Top level has no code to go to");
             Assert::IsFalse  (ProfileRows::GetRowAddress (profile, ProfileRows::View::Routines, 9).has_value(), L"past the last row");
         }
@@ -1172,7 +1172,7 @@ namespace DebuggerToolPanesTests
             scaler.SetDpi (96);
             flame.SetData       (MakeRoutineProfile());
             flame.Layout        (RECT { 0, 0, 1000, 200 }, scaler);
-            flame.SetOnActivate ([&] (Word address)    { activated = address; });
+            flame.SetOnActivate ([&] (const DebugAddress & at) { activated = at.GetAddress(); });
             flame.SetOnSelect   ([&] (size_t routine)  { selected  = routine; });
             flame.SetOnZoom     ([&] (size_t node)     { zoomed    = node; });
 

@@ -64,7 +64,7 @@ public:
     //  The address a row's activation moves the disassembly to: an address
     //  row's, or a routine's start other than Top level's. The row is an
     //  index in the profile's entries, before any sort.
-    static std::optional<Word>  GetRowAddress (const std::optional<ProfileData> & profile, View view, int row);
+    static std::optional<DebugAddress>  GetRowAddress (const std::optional<ProfileData> & profile, View view, int row);
 
     //  The sort a view opens with: the opcodes and the addresses by cycles,
     //  the routines by self and the call tree by total, most first.

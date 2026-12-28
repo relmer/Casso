@@ -830,7 +830,7 @@ void DebugSession::NoteLastStop (const StopEvent & stop)
 //
 //  The symbol where the machine stopped, for a breakpoint on an address or a
 //  range of them, or the symbol of the one address in memory a breakpoint is
-//  on.
+//  on, in the breakpoint's bank.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -841,10 +841,20 @@ void DebugSession::AttachSymbol (StopEvent & stop) const
                               (stop.breakpoint->kind == BreakpointKind::Memory || stop.breakpoint->kind == BreakpointKind::MemoryValue);
     SymbolTableId  table    = SymbolTableId::Main;
     std::string    name;
+    Word           address  = 0;
+    DebugAddress   at;
 
 
 
-    if ((isCode || isMemory) && m_parts->symbols.TryFindName (isCode ? stop.pc : stop.breakpoint->address, name, table))
+    if (!isCode && !isMemory)
+    {
+        return;
+    }
+
+    address = isCode ? stop.pc : stop.breakpoint->address;
+    at      = isCode ? DebugAddress (address) : DebugAddress::MakeInSpace (stop.breakpoint->space, address);
+
+    if (m_parts->symbols.TryFindAccessName (address, at, name, table))
     {
         stop.breakpoint->symbol = name;
     }

@@ -375,6 +375,13 @@ struct DebuggerViewSnapshot
     //  without banks.
     std::vector<DebugMemorySpace>       spaces;
 
+    //  The bank each $1000 addresses are mapped to now, and whether an address
+    //  in a bank is mapped.
+    static constexpr int                         kMapBlockShift = 12;
+    std::array<DebugAddress, (0x10000 >> kMapBlockShift)>  mappedSpaces;
+
+    bool  IsMapped (const DebugAddress & at) const { return at.IsCurrentView() || mappedSpaces[(size_t) at.GetAddress() >> kMapBlockShift].IsSameSpace (at); }
+
     //  The CPU's instruction set, which the code pane assembles an edited
     //  instruction with, and the copy that owns it when the snapshot was
     //  built from a capture.

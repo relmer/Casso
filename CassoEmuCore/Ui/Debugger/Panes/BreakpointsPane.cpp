@@ -179,7 +179,7 @@ void BreakpointsPane::Configure()
         }
         else if (bp != nullptr && (BreakpointColumns::HasAddress (bp->info) || BreakpointColumns::HasRoutine (bp->info)))
         {
-            m_paneNavigator.GoToCode (bp->address);
+            m_paneNavigator.GoToCodeInBank (DebugAddress::MakeInSpace (bp->info.space, bp->address));
         }
     });
 
@@ -625,7 +625,7 @@ bool BreakpointsPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems 
 
     if (BreakpointColumns::HasAddress (bp.info))
     {
-        items.push_back ({ L"Go to disassembly", [this, bp] { m_paneNavigator.GoToCode (bp.address); } });
+        items.push_back ({ L"Go to disassembly", [this, bp] { m_paneNavigator.GoToCodeInBank (DebugAddress::MakeInSpace (bp.info.space, bp.address)); } });
     }
 
     items.push_back ({ L"", {} });
@@ -760,7 +760,7 @@ void BreakpointsPane::RunBarEntry (int id)
         break;
 
     case BreakpointBarCommands::kGoToCode:
-        m_paneNavigator.GoToCode (selected[0].address);
+        m_paneNavigator.GoToCodeInBank (DebugAddress::MakeInSpace (selected[0].info.space, selected[0].address));
         break;
 
     default:

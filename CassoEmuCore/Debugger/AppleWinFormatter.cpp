@@ -1323,8 +1323,9 @@ void AppleWinFormatter::FormatCallStack (const CallStackData & data, Lines & lin
 
 std::string AppleWinFormatter::FormatCallFrame (const CallStackFrame & frame)
 {
-    std::string  line = std::format ("${:04X}  {} ${:04X} {:<12} {}",
-                                     frame.callSite, CallStack::GetKindName (frame.kind), frame.target, frame.symbol,
+    std::string  line = std::format ("{}  {} {} {:<12} {}",
+                                     DebugAddress::MakeInSpace (frame.siteSpace, frame.callSite).FormatListed(), CallStack::GetKindName (frame.kind),
+                                     DebugAddress::MakeInSpace (frame.targetSpace, frame.target).FormatListed(), frame.symbol,
                                      frame.provenance == CallProvenance::Recorded ? "recorded" : "guessed");
 
 

@@ -759,18 +759,21 @@ void CallRecordCopies::WriteFrame (
         flags |= kHasSoftStack;
     }
 
+    if (!frame.targetSpace.IsCurrentView())
+    {
+        flags |= kHasTargetBank;
+    }
+
     WriteWord (out, frame.callSite);
     WriteWord (out, frame.target);
 
     out.push_back ((Byte) frame.kind);
     out.push_back ((Byte) frame.provenance);
     out.push_back (frame.stackLevel);
-    out.push_back ((Byte) frame.stack.GetSpace());
-    out.push_back (frame.stack.GetBank());
 
-    WriteWord   (out, frame.stack.GetAddress());
-    WriteWord   (out, frame.source);
-    WriteNumber (out, frame.cycle);
+    WriteAddress (out, frame.stack);
+    WriteWord    (out, frame.source);
+    WriteNumber  (out, frame.cycle);
 
     out.push_back (flags);
 
@@ -781,6 +784,33 @@ void CallRecordCopies::WriteFrame (
     {
         WriteSoftStack (out, frame);
     }
+
+    if ((flags & kHasTargetBank) != 0)
+    {
+        WriteAddress (out, frame.targetSpace);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CallRecordCopies::WriteAddress
+//
+//  The space, the bank, and the address.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CallRecordCopies::WriteAddress (
+    std::vector<Byte>    & out,
+    const DebugAddress   & address)
+{
+    out.push_back ((Byte) address.GetSpace());
+    out.push_back (address.GetBank());
+
+    WriteWord (out, address.GetAddress());
 }
 
 
@@ -1020,7 +1050,7 @@ HRESULT CallRecordCopies::ReadFrame (
     hr = ReadByte (reader, outFrame.stackLevel);
     CHR (hr);
 
-    hr = ReadStack (reader, outFrame.stack);
+    hr = ReadAddress (reader, outFrame.stack);
     CHR (hr);
 
     hr = ReadWord (reader, outFrame.source);
@@ -1045,6 +1075,12 @@ HRESULT CallRecordCopies::ReadFrame (
     if ((flags & kHasSoftStack) != 0)
     {
         hr = ReadSoftStack (reader, outFrame);
+        CHR (hr);
+    }
+
+    if ((flags & kHasTargetBank) != 0)
+    {
+        hr = ReadAddress (reader, outFrame.targetSpace);
         CHR (hr);
     }
 
@@ -1106,15 +1142,15 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CallRecordCopies::ReadStack
+//  CallRecordCopies::ReadAddress
 //
-//  A frame's stack page: its space, its bank and its address.
+//  The space, the bank, and the address.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT CallRecordCopies::ReadStack (
+HRESULT CallRecordCopies::ReadAddress (
     Reader        & reader,
-    DebugAddress  & outStack)
+    DebugAddress  & outAddress)
 {
     HRESULT  hr      = S_OK;
     Byte     space   = 0;
@@ -1135,19 +1171,19 @@ HRESULT CallRecordCopies::ReadStack (
     switch ((DebugAddressSpace) space)
     {
     case DebugAddressSpace::CurrentView:
-        outStack = DebugAddress (address);
+        outAddress = DebugAddress (address);
         break;
 
     case DebugAddressSpace::System:
-        outStack = DebugAddress::MakeSystem (address);
+        outAddress = DebugAddress::MakeSystem (address);
         break;
 
     case DebugAddressSpace::Bank:
-        outStack = DebugAddress::MakeBank (bank, address);
+        outAddress = DebugAddress::MakeBank (bank, address);
         break;
 
     case DebugAddressSpace::Rom:
-        outStack = DebugAddress::MakeRom (address);
+        outAddress = DebugAddress::MakeRom (address);
         break;
 
     default:

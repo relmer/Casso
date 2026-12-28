@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/WatchEdits.h"
+#include "Ui/Debugger/DebuggerActions.h"
 #include "Ui/Debugger/MemoryActions.h"
 #include "Ui/Debugger/WatchActions.h"
 
@@ -101,6 +102,7 @@ std::vector<DebuggerAction> WatchEdits::GetWatchEditActions (const DebuggerViewS
     std::string  text     = typed;
     std::string  key;
     Word         address  = 0;
+    std::string  space;
     auto         oneValue = [] (DebuggerAction action) { action.isOneValue = true; return action; };
 
 
@@ -143,9 +145,9 @@ std::vector<DebuggerAction> WatchEdits::GetWatchEditActions (const DebuggerViewS
         return { MemoryActions::GetSetRegister (key.substr (2), text, mode) };
     }
 
-    if (key.starts_with ("M:") && TryParseHexWord (key.substr (2), address))
+    if (TryParseKeyAddress (key, space, address))
     {
-        return { oneValue (MemoryActions::GetEnterByte (address, text, mode)) };
+        return { DebuggerActions::InSpace (oneValue (MemoryActions::GetEnterByte (address, text, mode)), space, mode) };
     }
 
     //  A flag is 0 or 1 and nothing else; it is written as the whole status
@@ -284,9 +286,10 @@ std::optional<WatchEdits::WatchUndo> WatchEdits::GetWatchUndo (const DebuggerVie
                                                                std::optional<int> autoIndex, int column,
                                                                CommandMode mode)
 {
-    WatchUndo  undo;
-    Word       value   = 0;
-    Word       address = 0;
+    WatchUndo    undo;
+    Word         value   = 0;
+    Word         address = 0;
+    std::string  space;
 
 
 
@@ -359,12 +362,35 @@ std::optional<WatchEdits::WatchUndo> WatchEdits::GetWatchUndo (const DebuggerVie
     {
         undo.actions = { MemoryActions::GetSetRegister (line.key.substr (2), value, mode) };
     }
-    else if (line.key.starts_with ("M:") && TryParseHexWord (line.key.substr (2), address))
+    else if (TryParseKeyAddress (line.key, space, address))
     {
-        undo.actions = { MemoryActions::GetEnterByte (address, (Byte) value, mode) };
+        undo.actions = { DebuggerActions::InSpace (MemoryActions::GetEnterByte (address, (Byte) value, mode), space, mode) };
     }
 
     return undo.actions.empty() ? std::nullopt : std::optional<WatchUndo> (undo);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WatchEdits::TryParseKeyAddress
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WatchEdits::TryParseKeyAddress (const std::string & key, std::string & space, Word & address)
+{
+    static constexpr std::string_view  kMemory = "M:";
+    std::string                        text    = key.starts_with (kMemory) ? key.substr (kMemory.size()) : std::string();
+    size_t                             colon   = text.find (DebugAddress::kColon);
+
+
+
+    space = (colon == std::string::npos) ? std::string() : text.substr (0, colon);
+
+    return TryParseHexWord ((colon == std::string::npos) ? text : text.substr (colon + 1), address);
 }
 
 

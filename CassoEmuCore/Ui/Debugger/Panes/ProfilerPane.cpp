@@ -112,7 +112,7 @@ void ProfilerPane::CreateControls()
     m_totals->SetTextRole  (DxuiTextRole::Muted);
     m_totals->SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Center);
 
-    m_flameGraph->SetOnActivate ([this] (Word address)    { m_paneNavigator.GoToCode (address); });
+    m_flameGraph->SetOnActivate ([this] (const DebugAddress & at) { m_paneNavigator.GoToCodeInBank (at); });
     m_flameGraph->SetOnSelect   ([this] (size_t routine)  { m_selectedRoutine = routine; });
     m_flameGraph->SetOnZoom     ([this] (size_t node)   { m_navigator.OnFlameZoom (node); });
 
@@ -136,14 +136,14 @@ void ProfilerPane::Configure()
 
     m_list->SetOnActivateRow ([this] (int row)
     {
-        int                  entry   = (row >= 0 && (size_t) row < m_order.size()) ? (int) m_order[(size_t) row] : row;
-        std::optional<Word>  address = ProfileRows::GetRowAddress ((m_view == ProfileRows::View::Addresses) ? m_navigator.GetLists().byAddress : m_navigator.GetLists().byOpcode, m_view, entry);
+        int                          entry   = (row >= 0 && (size_t) row < m_order.size()) ? (int) m_order[(size_t) row] : row;
+        std::optional<DebugAddress>  address = ProfileRows::GetRowAddress ((m_view == ProfileRows::View::Addresses) ? m_navigator.GetLists().byAddress : m_navigator.GetLists().byOpcode, m_view, entry);
 
 
 
         if (address.has_value())
         {
-            m_paneNavigator.GoToCode (*address);
+            m_paneNavigator.GoToCodeInBank (*address);
         }
     });
 
@@ -924,8 +924,8 @@ bool ProfilerPane::TryGetTipAt (POINT clientPx, DxuiTip & tip)
 
 bool ProfilerPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & items)
 {
-    int                  entry   = (row >= 0 && (size_t) row < m_order.size()) ? (int) m_order[(size_t) row] : row;
-    std::optional<Word>  address;
+    int                          entry   = (row >= 0 && (size_t) row < m_order.size()) ? (int) m_order[(size_t) row] : row;
+    std::optional<DebugAddress>  address;
 
 
 
@@ -938,8 +938,8 @@ bool ProfilerPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & i
 
     if (address.has_value())
     {
-        items.push_back ({ L"Add symbol here...", [this, at = *address] { AddSymbolDialog::Run (m_paneDialogs, m_paneCommands, m_latest.GetMode(), at); } });
-        PaneMenuRows::AddBookmark (m_latest, m_paneCommands, *address, items);
+        items.push_back ({ L"Add symbol here...", [this, at = *address] { AddSymbolDialog::Run (m_paneDialogs, m_paneCommands, m_latest.GetMode(), at.GetAddress(), GetSymbolSpace (at)); } });
+        PaneMenuRows::AddBookmark (m_latest, m_paneCommands, address->GetAddress(), items);
     }
 
     items.push_back ({ m_isOn ? L"Stop profiling" : L"Start profiling", [this, on = m_isOn] { RunProfile (on ? "OFF" : "ON"); } });
@@ -977,8 +977,26 @@ void ProfilerPane::AddContentMenuItems (POINT clientPx, PaneMenuItems & items)
 
     if (routine.has_value() && *routine < m_navigator.GetLists().byOpcode->routines.size() && m_navigator.GetLists().byOpcode->routines[*routine].kind != RoutineKind::Top)
     {
-        items.push_back ({ L"Add symbol here...", [this, at = m_navigator.GetLists().byOpcode->routines[*routine].address] { AddSymbolDialog::Run (m_paneDialogs, m_paneCommands, m_latest.GetMode(), at); } });
+        items.push_back ({ L"Add symbol here...", [this, at = m_navigator.GetLists().byOpcode->routines[*routine].GetAt()] { AddSymbolDialog::Run (m_paneDialogs, m_paneCommands, m_latest.GetMode(), at.GetAddress(), GetSymbolSpace (at)); } });
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfilerPane::GetSymbolSpace
+//
+//  The bank a symbol added at an address is in, empty for one that every bank
+//  has.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string ProfilerPane::GetSymbolSpace (const DebugAddress & at)
+{
+    return (at.GetSpace() == DebugAddressSpace::Bank) ? at.GetWord() : std::string();
 }
 
 

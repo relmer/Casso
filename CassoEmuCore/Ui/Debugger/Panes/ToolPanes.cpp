@@ -249,7 +249,7 @@ void SymbolsPane::Configure()
 
         if (each != nullptr && !each->isHeading)
         {
-            m_paneNavigator.GoToCode (each->address);
+            m_paneNavigator.GoToCodeInBank (DebugAddress::MakeInSpace (each->space, each->address));
         }
         else if (each != nullptr && !isMouse)
         {
@@ -497,7 +497,7 @@ bool SymbolsPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & it
 
     if (each != nullptr && !each->isHeading)
     {
-        items.push_back ({ L"Go to",  [this, at = each->address] { m_paneNavigator.GoToCode (at); } });
+        items.push_back ({ L"Go to",  [this, at = DebugAddress::MakeInSpace (each->space, each->address)] { m_paneNavigator.GoToCodeInBank (at); } });
         items.push_back ({ L"Remove", [this, table = each->table, name = each->name]
         {
             m_paneCommands.RunAction (SymbolActions::GetRemoveSymbol (SymbolTable::ToUpper (table), name, m_latest.GetMode()));
@@ -1080,7 +1080,7 @@ void DataBlocksPane::Configure()
 
         if (block.has_value())
         {
-            m_paneNavigator.GoToCode (block->first);
+            m_paneNavigator.GoToCodeInBank (DebugAddress::MakeInSpace (block->space, block->first));
         }
     });
 }
@@ -1264,7 +1264,7 @@ bool DataBlocksPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems &
 
     if (block.has_value())
     {
-        items.push_back ({ L"Go to",     [this, at = block->first] { m_paneNavigator.GoToCode (at); } });
+        items.push_back ({ L"Go to",     [this, at = DebugAddress::MakeInSpace (block->space, block->first)] { m_paneNavigator.GoToCodeInBank (at); } });
         items.push_back ({ L"Rename...", [this, renamed = *block] { Rename (renamed); } });
         items.push_back ({ L"Delete",    [this, rows = GetActedRows (row)] { DeleteRows (rows); } });
     }

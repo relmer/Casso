@@ -2,6 +2,7 @@
 
 #include "Ui/Debugger/Panes/MemoryPane.h"
 #include "Ui/Debugger/MemoryActions.h"
+#include "Ui/Debugger/UndoText.h"
 
 
 
@@ -262,14 +263,21 @@ void MemoryPane::SetTextColors (const DebuggerTextColors::Set & colors)
 //
 //  MemoryPane::Apply
 //
+//  Undo and redo act on the space shown, so a window moved to another bank
+//  and back has the edits made there again.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void MemoryPane::Apply (const DebuggerViewSnapshot::MemoryWindow & window)
 {
     if (window.space != m_space)
     {
-        m_space = window.space;
+        m_otherHistories[m_space] = m_model.GetHistoryText();
+        m_space                   = window.space;
+
         m_model.Clear();
+        m_model.SetHistoryText (m_otherHistories[m_space]);
+        m_otherHistories.erase (m_space);
         ClearFindHighlights();
     }
 
@@ -287,6 +295,75 @@ void MemoryPane::Apply (const DebuggerViewSnapshot::MemoryWindow & window)
         m_view->GoToOffset (window.first);
         m_placed = true;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MemoryPane::GetHistoryText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string MemoryPane::GetHistoryText() const
+{
+    std::map<std::string, std::string>  histories = m_otherHistories;
+    std::string                         text;
+
+
+
+    histories[m_space] = m_model.GetHistoryText();
+    text               = histories[std::string()];
+    text               = text.empty() ? kNoHistory : text;
+
+    for (const auto & [space, history] : histories)
+    {
+        if (!space.empty() && !history.empty() && history != kNoHistory)
+        {
+            text += kHistorySeparator + space + '=' + history;
+        }
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MemoryPane::SetHistoryText
+//
+//  Text with no bank's history, as an earlier build wrote, is the current
+//  view's alone.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryPane::SetHistoryText (const std::string & text)
+{
+    m_otherHistories.clear();
+
+    for (const std::string & part : UndoText::Split (text, kHistorySeparator))
+    {
+        size_t  equals = part.find ('=');
+
+
+
+        if (equals == std::string::npos)
+        {
+            m_otherHistories[std::string()] = part;
+        }
+        else
+        {
+            m_otherHistories[part.substr (0, equals)] = part.substr (equals + 1);
+        }
+    }
+
+    m_model.SetHistoryText (m_otherHistories[m_space]);
+    m_otherHistories.erase (m_space);
 }
 
 

@@ -1224,7 +1224,8 @@ DxuiListView::Cell WatchesPane::MakeTypeCell (const std::wstring & text) const
 //  WatchesPane::GetAutoType
 //
 //  An automatic watch's kind, from its key in the snapshot: memory shown
-//  by a symbol is a symbol, as a watch typed by the symbol's name is.
+//  by a symbol is a symbol, as a watch typed by the symbol's name is. A
+//  symbol has its address after it, and an address alone has no space.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1232,7 +1233,7 @@ std::wstring WatchesPane::GetAutoType (const std::string & key, const std::strin
 {
     return key.starts_with ("R:")                    ? L"Register"
          : key.starts_with ("F:")                    ? L"Flag"
-         : !label.empty() && !label.starts_with ('$') ? L"Symbol"
+         : label.find (' ') != std::string::npos     ? L"Symbol"
          :                                             L"Memory";
 }
 
@@ -1990,7 +1991,7 @@ bool WatchesPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & it
     {
         std::string  hex = snapshot->autoWatches[(size_t) what.index].key.substr (2);
 
-        m_memory.AddShowInItems (L"$" + TextEncoding::NarrowToWide (hex), hex, items);
+        m_memory.AddShowInItems (((hex.find (DebugAddress::kColon) == std::string::npos) ? L"$" : L"") + TextEncoding::NarrowToWide (hex), hex, items);
     }
 
     if (what.kind != RowKind::Heading && what.kind != RowKind::BasicHeading)

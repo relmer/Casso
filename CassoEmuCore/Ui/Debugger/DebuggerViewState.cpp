@@ -197,7 +197,7 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
                                           std::format ("#{} ${:04X}{}", info.id, address, info.enabled ? "" : " (off)"),
                                           info.enabled, info });
 
-        session.GetSymbols().TryFindName (address, snapshot.breakpoints.back().label, table);
+        session.GetSymbols().TryFindAccessName (address, DebugAddress::MakeInSpace (info.space, address), snapshot.breakpoints.back().label, table);
     }
 
     AddSessionStops (session, snapshot);
@@ -246,6 +246,11 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     if (snapshot.hasBanks)
     {
         session.GetTarget().GetMemorySpaces (snapshot.spaces);
+
+        for (size_t block = 0; block < snapshot.mappedSpaces.size(); block++)
+        {
+            snapshot.mappedSpaces[block] = session.GetTarget().ResolveCurrentView ((Word) (block << DebuggerViewSnapshot::kMapBlockShift));
+        }
     }
 
     snapshot.searchHits    = session.GetSearchResults();

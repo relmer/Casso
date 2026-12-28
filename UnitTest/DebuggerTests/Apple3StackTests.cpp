@@ -200,6 +200,33 @@ namespace DebuggerTests
         }
 
 
+        //  A call into the bank that is mapped has that bank, whatever is
+        //  mapped later, and a call site's key has the call's.
+        TEST_METHOD (CallRecord_HasTheBankCalled)
+        {
+            DebugAddress       bank     = DebugAddress::MakeBank (2, 0);
+            CallStackRecorder  recorder;
+
+
+
+            recorder.SetPeek         ([] (Word) { return (Byte) 0; });
+            recorder.SetSpaceLocator ([&bank] (Word address) { return DebugAddress::MakeInSpace (bank, address); });
+            recorder.Begin (0x0800, kJsr);
+
+            recorder.OnInstruction (0x0800, 0xF0, kJsr);
+            recorder.OnInstruction (0x3000, 0xEE, kNop);
+            bank = DebugAddress::MakeBank (1, 0);
+            recorder.OnInstruction (0x3001, 0xEE, kNop);
+
+            Assert::AreEqual ((size_t) 1, recorder.GetFrames().size());
+            Assert::IsTrue   (recorder.GetFrames().back().targetSpace.IsSameSpace (DebugAddress::MakeBank (2, 0)));
+
+            Assert::IsTrue   (DebugMemoryView::GetSourceSpace (DebugMemoryView::MakeSourceKey ((MemoryRegion) ((int) MemoryRegion::Bank0 + 2), 0x3000, 0))
+                              == DebugAddress::MakeBank (2, 0));
+            Assert::IsTrue   (DebugMemoryView::GetSourceSpace (0).IsCurrentView(), L"not known");
+        }
+
+
         TEST_METHOD (CallRecord_FrameReturningEndsFramesPushedOnAnotherStack)
         {
             DebugAddress       primary   = DebugAddress::MakeSystem (0x0100);

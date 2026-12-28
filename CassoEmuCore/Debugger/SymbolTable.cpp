@@ -401,6 +401,63 @@ bool SymbolTable::TryFindNearestName (Word address, Word maxBack, std::string & 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SymbolTable::TryFindNearestAccessName
+//
+//  One pass over the symbols, as each has its distance from the address. A
+//  symbol in a bank is compared in that bank alone.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SymbolTable::TryFindNearestAccessName (Word address, const DebugAddress & resolved, Word maxBack, std::string & name) const
+{
+    const Entry  * nearest = nullptr;
+    int            least   = maxBack + 1;
+
+
+
+    if (resolved.IsCurrentView())
+    {
+        return TryFindNearestName (address, maxBack, name);
+    }
+
+    for (int i = 0; i < kTableCount; ++i)
+    {
+        if (!m_enabled[i] || m_isHidden[i])
+        {
+            continue;
+        }
+
+        for (const Entry & entry : m_tables[i])
+        {
+            bool  isInView = entry.space.IsCurrentView();
+            int   back     = (int) (isInView ? address : resolved.GetAddress()) - (int) entry.address;
+            bool  isData   = back > 0 && (SymbolTableId) i == SymbolTableId::Main && entry.address < kFirstFirmware;
+
+
+
+            if (back >= 0 && back < least && !isData && !entry.isConstant && (isInView || entry.space.IsSameSpace (resolved)))
+            {
+                nearest = &entry;
+                least   = back;
+            }
+        }
+    }
+
+    if (nearest == nullptr)
+    {
+        return false;
+    }
+
+    name = (least == 0) ? nearest->name : std::format ("{}+${:X}", nearest->name, least);
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SymbolTable::TryFindName
 //
 ////////////////////////////////////////////////////////////////////////////////

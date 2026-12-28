@@ -1721,6 +1721,21 @@ const IDisassemblyMachine * MachineDebugTarget::GetDisassemblyMachine (bool isAt
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineDebugTarget::TryGetStopAccess
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineDebugTarget::TryGetStopAccess (DebugAddress & outAccess) const
+{
+    return GetDisassemblyMachine (true, DebugAddress::kColon) != nullptr && m_disassemblyMachine->TryGetStopAccess (outAccess);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineDebugTarget::PeekView
 //
 //  A byte of the CPU's view, with no side effects; 0 where nothing reads.

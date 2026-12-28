@@ -98,6 +98,7 @@ public:
     bool                         RouteEditKey          (const DxuiKeyEvent & ev, IDxuiControl * focused) override;
     bool                         TryGetTipAt           (POINT clientPx, DxuiTip & tip);
     std::string                  GetTipHeadWithComment (const ProfileRoutineEntry & routine) const;
+    static std::string           GetSymbolSpace        (const DebugAddress & at);
     bool                         AddMenuItems          (DxuiListView * list, int row, PaneMenuItems & items) override;
     void                         AddContentMenuItems   (POINT clientPx, PaneMenuItems & items) override;
 

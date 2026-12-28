@@ -113,7 +113,7 @@ void ExecutionHandlers::OnInterrupt (DebugSession & session, Word pc)
 
     if (m_profile.IsOn())
     {
-        m_routines.OnInterrupt (pc);
+        m_routines.OnInterrupt (session.GetTarget().ResolveCurrentView (pc));
     }
 }
 
@@ -601,7 +601,7 @@ void ExecutionHandlers::BillProfile (DebugSession & session)
     penalties = target.GetLastPenalties();
 
     m_profile.Record  (m_profilePending->at, m_profilePending->opcode, (Byte) std::min (cycles, kMaxBilledCycles), penalties);
-    m_routines.Record (m_profilePending->pc, m_profilePending->opcode, std::min (cycles, kMaxBilledCycles), target.GetRegisters().sp,
+    m_routines.Record (m_profilePending->at, m_profilePending->opcode, std::min (cycles, kMaxBilledCycles), target.GetRegisters().sp,
                        m_profilePending->startCycles, RoutineProfile::kCyclesPerFrame);
     m_profilePending.reset();
 }
@@ -684,7 +684,7 @@ void ExecutionHandlers::BuildProfile (DebugSession & session, ProfileList list, 
         entry.address = entry.at.GetAddress();
         entry.cycles  = cycles;
         entry.symbol.clear();
-        session.GetSymbols().TryFindName (entry.address, entry.symbol, table);
+        session.GetSymbols().TryFindAccessName (entry.address, entry.at, entry.symbol, table);
         data.addresses.push_back (entry);
     }
 
@@ -721,9 +721,13 @@ void ExecutionHandlers::BuildTopAddresses (DebugSession & session, ProfileData &
 
     data.topAddresses.clear();
 
-    for (const auto & [address, cycles] : m_routines.GetTopCycles())
+    for (const auto & [key, cycles] : m_routines.GetTopCycles())
     {
-        data.topAddresses.push_back ({ address, std::string(), cycles });
+        DebugAddress  at = ProfileTable::KeyToAddress (key);
+
+
+
+        data.topAddresses.push_back ({ at.GetAddress(), std::string(), cycles, at });
     }
 
     std::sort (data.topAddresses.begin(), data.topAddresses.end(), [] (const ProfileAddressEntry & a, const ProfileAddressEntry & b)
@@ -738,7 +742,7 @@ void ExecutionHandlers::BuildTopAddresses (DebugSession & session, ProfileData &
 
     for (ProfileAddressEntry & entry : data.topAddresses)
     {
-        (void) session.GetSymbols().TryFindNearestName (entry.address, kMaxBack, entry.symbol);
+        (void) session.GetSymbols().TryFindNearestAccessName (entry.address, entry.at, kMaxBack, entry.symbol);
     }
 }
 
@@ -780,9 +784,10 @@ void ExecutionHandlers::BuildRoutines (DebugSession & session, ProfileData & dat
 
         entry.address = routines[i].address;
         entry.kind    = routines[i].kind;
+        entry.space   = routines[i].space;
         entry.total   = routineTotal[i];
 
-        if (entry.kind != RoutineKind::Top && session.GetSymbols().TryFindName (entry.address, entry.symbol, table))
+        if (entry.kind != RoutineKind::Top && session.GetSymbols().TryFindAccessName (entry.address, entry.GetAt(), entry.symbol, table))
         {
             const char *  description = SymbolDescriptions::Find (entry.symbol);
 

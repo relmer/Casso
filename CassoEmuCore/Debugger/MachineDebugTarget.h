@@ -139,6 +139,7 @@ public:
     std::vector<const IDiagnosticsProvider *>  GetDiagnosticsProviders () const override;
     std::vector<Word>                          GetMockingboardBases    () const override;
     const IDisassemblyMachine                * GetDisassemblyMachine   (bool isAtStop, char separator) const override;
+    bool                                       TryGetStopAccess        (DebugAddress & outAccess) const override;
 
 private:
     static void         ConfigureBankMap  (MachineHost & host, HeatBankMap & bankMap);

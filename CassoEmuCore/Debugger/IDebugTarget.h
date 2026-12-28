@@ -403,4 +403,9 @@ public:
     // a machine with neither, which is the default. The resolved address is
     // written with separator, ':' or '/'.
     virtual const IDisassemblyMachine  * GetDisassemblyMachine (bool isAtStop, char separator) const { (void) isAtStop; (void) separator; return nullptr; }
+
+    // The address in its bank that the indirect instruction at the PC reads or
+    // writes; false when its access is in the current view, which is the
+    // default.
+    virtual bool  TryGetStopAccess (DebugAddress & outAccess) const { (void) outAccess; return false; }
 };

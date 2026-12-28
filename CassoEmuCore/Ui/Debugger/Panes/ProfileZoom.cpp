@@ -243,7 +243,7 @@ void ProfileZoom::MatchColors (std::optional<ProfileData> & lists, const std::ve
 
     for (ProfileRoutineEntry & routine : lists->routines)
     {
-        auto  same = std::find_if (timeline.begin(), timeline.end(), [&routine] (const ProfileRoutineEntry & other) { return other.address == routine.address && other.kind == routine.kind; });
+        auto  same = std::find_if (timeline.begin(), timeline.end(), [&routine] (const ProfileRoutineEntry & other) { return other.GetAt() == routine.GetAt() && other.kind == routine.kind; });
 
         routine.colorIndex = (same != timeline.end()) ? (size_t) (same - timeline.begin()) : SIZE_MAX;
     }

@@ -2,6 +2,8 @@
 
 #include "Ui/Debugger/Panes/FlameGraphView.h"
 
+#include "Debugger/ProfileTable.h"
+
 #include "Core/TextEncoding.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
 
@@ -99,7 +101,7 @@ std::vector<uint64_t> FlameGraphView::GetPath (const std::vector<ProfileTreeEntr
 
         if (entry.depth == depth && entry.routine < routines.size())
         {
-            path.push_back (((uint64_t) routines[entry.routine].kind << 16) | routines[entry.routine].address);
+            path.push_back (((uint64_t) routines[entry.routine].kind << 32) | ProfileTable::GetKey (routines[entry.routine].GetAt()));
             depth--;
         }
     }
@@ -564,7 +566,7 @@ bool FlameGraphView::OnMouse (const DxuiMouseEvent & ev)
 
     if (routine->kind != RoutineKind::Top && m_activate)
     {
-        m_activate (routine->address);
+        m_activate (routine->GetAt());
     }
 
     return true;

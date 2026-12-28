@@ -42,6 +42,11 @@ struct DebugViewCapture
     std::vector<DebugSpaceImage>                     spaces;             // none on a machine without them
     std::vector<DebugAddress>                        currentView;        // the resolved address of each kViewBlockBytes, on a machine with spaces
 
+    //  Whether the machine has inline calls to disassemble, as the Apple ///'s
+    //  SOS calls are, and the bank and address of the access at the PC.
+    bool                                             hasInlineCalls   = false;
+    std::optional<DebugAddress>                      stopAccess;
+
     std::vector<std::pair<int, DebugDiskState>>  diskStates;   // each Disk II card's bay and state, the main card's first
 
     bool                      isTraceOn      = false;

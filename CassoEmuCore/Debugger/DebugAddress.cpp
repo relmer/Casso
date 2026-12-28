@@ -326,6 +326,28 @@ std::string DebugAddress::GetWord() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FormatListed
+//
+//  The system bank and the ROM have no prefix, since no bank has the same
+//  addresses.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DebugAddress::FormatListed() const
+{
+    std::string  prefix = (m_space == DebugAddressSpace::Bank) ? FormatPrefix (kColon) : std::string();
+
+
+
+    return std::format ("{}${:04X}", prefix, m_address);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Validate
 //
 //  A bank is allowed only on an address in $2000-$9FFF, and only a bank the

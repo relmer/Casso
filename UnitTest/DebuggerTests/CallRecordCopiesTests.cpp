@@ -63,6 +63,7 @@ namespace DebuggerTests
             frame.isRewritten = true;
             frame.hasRisen    = true;
             frame.source      = 0x0305;
+            frame.targetSpace = DebugAddress::MakeBank (2, 0);
             frame.symbol      = "INNER";
             frame.note        = "return address changed by the store at $0860";
             record.frames.push_back (frame);
@@ -117,6 +118,7 @@ namespace DebuggerTests
             Assert::AreEqual (expected.isRewritten,      actual.isRewritten,      L"rewritten");
             Assert::AreEqual ((int) expected.source,     (int) actual.source,     L"what was mapped at the call site");
             Assert::AreEqual (expected.hasRisen,         actual.hasRisen,         L"risen");
+            Assert::IsTrue   (expected.targetSpace.IsSameSpace (actual.targetSpace), L"the target's bank");
             Assert::AreEqual (expected.symbol,           actual.symbol,           L"symbol");
             Assert::AreEqual (expected.note,             actual.note,             L"note");
         }

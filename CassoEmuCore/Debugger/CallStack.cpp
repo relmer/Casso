@@ -945,6 +945,11 @@ void CallStackRecorder::Push (CallFrameKind kind, const Pending & held, Word tar
         frame->source = m_locateSource (held.pc);
     }
 
+    if (m_locateSpace)
+    {
+        frame->targetSpace = DebugAddress::MakeInSpace (m_locateSpace (target), 0);
+    }
+
     AddSoftStack (*frame);
 
     m_lastReturn.reset();

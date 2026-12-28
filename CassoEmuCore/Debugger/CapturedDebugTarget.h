@@ -2,6 +2,7 @@
 
 #include "Debugger/DebugViewCapture.h"
 #include "Debugger/IDebugTarget.h"
+#include "Machines/Apple3/Apple3DisassemblyMachine.h"
 
 
 
@@ -81,6 +82,9 @@ public:
     std::vector<int>    GetDiskBays       () const override;
     bool                TryGetDiskState   (int bay, DebugDiskState & state) const override;
 
+    const IDisassemblyMachine  * GetDisassemblyMachine (bool isAtStop, char separator) const override;
+    bool                         TryGetStopAccess      (DebugAddress & outAccess) const override;
+
     void                SetTraceOn        (bool) override {}
     bool                IsTraceOn         () const override { return m_capture->isTraceOn; }
     void                ClearTrace        () override {}
@@ -92,4 +96,5 @@ private:
 
     std::shared_ptr<const DebugViewCapture>  m_capture;
     std::string                              m_space;     // the selected space's word, or empty for the current view
+    mutable Apple3DisassemblyMachine         m_disassemblyMachine;
 };

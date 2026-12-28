@@ -195,6 +195,6 @@ void ProfileEventProbe::Bill (uint64_t cycle, Byte spAfter, Byte penalties)
     cycles = std::min<uint64_t> (cycle - m_pending->startCycle, 0xFF);
 
     m_counts.table.Record    (m_pending->at, m_pending->opcode, (Byte) cycles, penalties);
-    m_counts.routines.Record (m_pending->pc, m_pending->opcode, cycles, spAfter, m_pending->startCycle, RoutineProfile::kCyclesPerFrame);
+    m_counts.routines.Record (m_pending->at, m_pending->opcode, cycles, spAfter, m_pending->startCycle, RoutineProfile::kCyclesPerFrame);
     m_pending.reset();
 }

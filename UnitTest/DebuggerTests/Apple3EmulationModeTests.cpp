@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "DebuggerTests/HandlerTestRig.h"
+#include "Debugger/Handlers/BreakpointHandlers.h"
 #include "Debugger/Handlers/MemoryHandlers.h"
 #include "Debugger/Handlers/SymbolHandlers.h"
 #include "Debugger/MemoryMap.h"
@@ -106,6 +107,20 @@ namespace DebuggerTests
             Assert::IsTrue   (registers.empty());
             Assert::IsFalse  (rig->target.TrySetMachineRegister ("B", 1));
             Assert::IsNull   (rig->target.GetDisassemblyMachine (false, DebugAddress::kColon), L"BRK is a BRK");
+        }
+
+
+        //  A project saved in the native mode has register breakpoints, which
+        //  load in either mode.
+        TEST_METHOD (RegisterBreakpoints_AreSetInEmulation)
+        {
+            auto  rig = std::make_unique<MachineHandlerRig<BreakpointHandlers>> ("Apple3");
+
+
+
+            EnterEmulation (rig->machine);
+            rig->RunOk ("BPREG BANK 02");
+            Assert::AreEqual ((size_t) 1, rig->session.GetBreakpoints().GetAll().size());
         }
 
 

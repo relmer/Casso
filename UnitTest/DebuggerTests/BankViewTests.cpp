@@ -300,6 +300,75 @@ namespace BankViewTests
             Assert::IsFalse  (rig.captured.TrySelectMemorySpace ("BANK9"));
         }
 
+        //  LDA ($50),Y in bank 0, whose pointer has an extension byte that
+        //  sends the access to bank 1. The watches for the instruction have
+        //  bank 1's byte and symbol, and the line has the resolved access, as
+        //  the live machine lists it.
+        TEST_METHOD (AnExtendedAccessIsWatchedInItsBank)
+        {
+            static constexpr Byte  kZeroPage  = 0x1A;
+            static constexpr Word  kPointer   = 0x1A50;      // $50 in the zero page in use
+            static constexpr Word  kExtension = 0x1651;
+            static constexpr Byte  kInBank1   = 0x5C;
+            CaptureRig             rig;
+            DebuggerViewSnapshot   snapshot;
+            DebugAddress           access;
+            std::string            text;
+            auto                   poke       = [&rig] (const DebugAddress & at, Byte value) { Assert::IsTrue (rig.live.TryPoke (at, value)); };
+
+
+
+            rig.machine.GetApple3()->GetMmu().SetZeroPage (kZeroPage);
+            poke (DebugAddress::MakeBank   (0, kInBank),                0xB1);
+            poke (DebugAddress::MakeBank   (0, (Word) (kInBank + 1)),   0x50);
+            poke (DebugAddress::MakeSystem (kPointer),                  0x10);
+            poke (DebugAddress::MakeSystem ((Word) (kPointer + 1)),     0x4A);
+            poke (DebugAddress::MakeSystem (kExtension),                0x81);
+            poke (DebugAddress::MakeBank   (1, 0x6A10),                 kInBank1);
+            rig.session.GetSymbols().Add (SymbolTableId::User, "INBANK1", DebugAddress::MakeBank (1, 0x6A10));
+            rig.session.GetSymbols().Add (SymbolTableId::User, "INBANK0", DebugAddress::MakeBank (0, 0x4A10));
+            rig.Take();
+
+            Assert::IsTrue    (rig.live.TryGetStopAccess (access));
+            Assert::IsTrue    (access == DebugAddress::MakeBank (1, 0x6A10));
+            Assert::IsTrue    (rig.captured.TryGetStopAccess (access));
+            Assert::IsTrue    (access == DebugAddress::MakeBank (1, 0x6A10));
+            Assert::IsNotNull (rig.captured.GetDisassemblyMachine (true, DebugAddress::kColon));
+            Assert::IsTrue    (rig.captured.GetDisassemblyMachine (true, DebugAddress::kColon)->TryGetResolvedAccess (kInBank, text));
+            Assert::AreEqual  (std::string ("BANK1:6A10"), text);
+            Assert::IsFalse   (rig.captured.GetDisassemblyMachine (false, DebugAddress::kColon)->TryGetResolvedAccess (kInBank, text), L"no stop");
+
+            snapshot = rig.Build();
+
+            auto  found = std::ranges::find_if (snapshot.autoWatches, [] (const DebuggerViewSnapshot::AutoWatchLine & line) { return line.key == "M:BANK1:6A10"; });
+            Assert::IsTrue   (found != snapshot.autoWatches.end(), L"the access in its bank");
+            Assert::AreEqual (std::string ("INBANK1 BANK1:$6A10"), found->label);
+            Assert::AreEqual (std::string ("5C"), found->value);
+            Assert::IsTrue   (std::ranges::any_of (snapshot.autoWatches, [] (const DebuggerViewSnapshot::AutoWatchLine & line) { return line.key == "M:0050"; }), L"the pointer");
+        }
+
+        //  A breakpoint in a bank that isn't mapped has its bank's symbol, and
+        //  the address is not one the current view has.
+        TEST_METHOD (ABreakpointIsLabeledInItsBank)
+        {
+            CaptureRig            rig;
+            DebuggerViewSnapshot  snapshot;
+
+
+
+            rig.session.GetSymbols().Add (SymbolTableId::User, "INBANK0", DebugAddress::MakeBank (0, kInBank));
+            rig.session.GetSymbols().Add (SymbolTableId::User, "INBANK2", DebugAddress::MakeBank (2, kInBank));
+            (void) rig.session.GetBreakpoints().AddAddress (DebugAddress::MakeBank (2, kInBank), 0);
+
+            snapshot = rig.Build();
+
+            Assert::AreEqual ((size_t) 1, snapshot.breakpoints.size());
+            Assert::AreEqual (std::string ("INBANK2"), snapshot.breakpoints.front().label);
+            Assert::IsFalse  (snapshot.IsMapped (DebugAddress::MakeBank (2, kInBank)));
+            Assert::IsTrue   (snapshot.IsMapped (DebugAddress::MakeBank (0, kInBank)));
+            Assert::IsTrue   (snapshot.IsMapped (DebugAddress (kInBank)));
+        }
+
         TEST_METHOD (TheSelectedBankCoversOnlyItsAddresses)
         {
             CaptureRig  rig;
@@ -403,8 +472,11 @@ namespace BankViewTests
 
         TEST_METHOD (AFindInABankSearchesItsLines)
         {
-            CaptureRig            rig;
-            DebuggerViewSnapshot  snapshot;
+            //  Past the first bytes, which RAM below them can list as the end of a
+            //  SOS call.
+            static constexpr Word  kPastStart = kInBank + 0x10;
+            CaptureRig             rig;
+            DebuggerViewSnapshot   snapshot;
 
 
 
@@ -415,7 +487,7 @@ namespace BankViewTests
             snapshot = rig.Build();
             Assert::IsNotNull (snapshot.codeSpaceFind[0].get());
 
-            auto  found = std::ranges::find_if (*snapshot.codeSpaceFind[0], [] (const DebuggerViewSnapshot::CodeLine & line) { return line.address == kInBank; });
+            auto  found = std::ranges::find_if (*snapshot.codeSpaceFind[0], [] (const DebuggerViewSnapshot::CodeLine & line) { return line.address == kPastStart; });
 
             Assert::IsTrue   (found != snapshot.codeSpaceFind[0]->end());
             Assert::AreEqual (std::string ("60"), found->bytes);

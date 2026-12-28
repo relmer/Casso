@@ -70,6 +70,9 @@ public:
     //  before it, as "NEWSTT+3"; false with none in that span.
     bool     TryFindNearestName (Word address, Word maxBack, std::string & name) const;
 
+    //  The same for code that ran at resolved, the address in its bank.
+    bool     TryFindNearestAccessName (Word address, const DebugAddress & resolved, Word maxBack, std::string & name) const;
+
     //  Every enabled table's name for one address, in table order. One
     //  address carries two names wherever reading it and writing it operate
     //  different soft switches ($C000 is KBD read, 80STOREOFF written).

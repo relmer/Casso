@@ -249,10 +249,10 @@ std::string ProfileTimeline::GetTimelineName (const ProfileRoutineEntry & routin
 
     if (routine.description.empty())
     {
-        return std::format ("{} (${:04X})", routine.GetName(), routine.address);
+        return std::format ("{} ({})", routine.GetName(), routine.GetAt().FormatListed());
     }
 
-    return std::format ("{} (${:04X}, {})", routine.GetName(), routine.address, routine.description);
+    return std::format ("{} ({}, {})", routine.GetName(), routine.GetAt().FormatListed(), routine.description);
 }
 
 

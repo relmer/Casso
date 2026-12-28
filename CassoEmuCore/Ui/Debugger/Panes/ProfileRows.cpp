@@ -347,7 +347,7 @@ std::vector<size_t> ProfileRows::GetOrder (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::optional<Word> ProfileRows::GetRowAddress (const std::optional<ProfileData> & profile, View view, int row)
+std::optional<DebugAddress> ProfileRows::GetRowAddress (const std::optional<ProfileData> & profile, View view, int row)
 {
     size_t                       entry   = (size_t) row;
     const ProfileRoutineEntry  * routine = nullptr;
@@ -361,7 +361,7 @@ std::optional<Word> ProfileRows::GetRowAddress (const std::optional<ProfileData>
 
     if (view == View::Addresses)
     {
-        return (entry < profile->addresses.size()) ? std::optional<Word> (profile->addresses[entry].address) : std::nullopt;
+        return (entry < profile->addresses.size()) ? std::optional<DebugAddress> (DebugAddress::MakeInSpace (profile->addresses[entry].at, profile->addresses[entry].address)) : std::nullopt;
     }
 
     if (view == View::Routines && entry < profile->routines.size())
@@ -378,7 +378,7 @@ std::optional<Word> ProfileRows::GetRowAddress (const std::optional<ProfileData>
         return std::nullopt;
     }
 
-    return routine->address;
+    return routine->GetAt();
 }
 
 

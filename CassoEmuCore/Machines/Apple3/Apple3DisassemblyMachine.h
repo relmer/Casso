@@ -32,6 +32,10 @@ public:
     void  SetStop      (const Apple3Mmu & mmu, Word pc, Byte x, Byte y, const Peek & peek);
     void  ClearStop    ();
 
+    //  The same with an access resolved earlier, and the access set.
+    void  SetStopAccess    (Word pc, const DebugAddress & access) { m_stopPc = pc; m_stopAccess = access; }
+    bool  TryGetStopAccess (DebugAddress & outAccess) const;
+
     //  The separator the resolved address is written with: ':' or '/'.
     void  SetSeparator (char separator) { m_separator = separator; }
 

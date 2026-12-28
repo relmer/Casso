@@ -4,6 +4,7 @@
 
 #include "Debugger/Reply.h"
 #include "Debugger/HeatAccessJump.h"
+#include "Debugger/ProfileTable.h"
 
 
 
@@ -64,7 +65,7 @@ void RoutineProfile::Reset()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void RoutineProfile::Record (Word pc, Byte opcode, uint64_t cycles, Byte spAfter, uint64_t startCycle, uint64_t cyclesPerFrame)
+void RoutineProfile::Record (const DebugAddress & pc, Byte opcode, uint64_t cycles, Byte spAfter, uint64_t startCycle, uint64_t cyclesPerFrame)
 {
     int  node = 0;
 
@@ -82,7 +83,7 @@ void RoutineProfile::Record (Word pc, Byte opcode, uint64_t cycles, Byte spAfter
 
     if (node == 0)
     {
-        m_topCycles[pc] += cycles;
+        m_topCycles[ProfileTable::GetKey (pc)] += cycles;
     }
 
     //  A TXS can move the stack pointer any distance, so its change is not
@@ -130,7 +131,7 @@ void RoutineProfile::Seed (const std::vector<CallStackFrame> & frames, Byte sp)
                              : (frame.kind == CallFrameKind::Brk)  ? RoutineKind::Brk
                                                                    : RoutineKind::Interrupt;
         int          parent  = m_stack.empty() ? 0 : m_stack.back().node;
-        int          node    = FindChild (parent, FindRoutine (frame.target, kind));
+        int          node    = FindChild (parent, FindRoutine (DebugAddress::MakeInSpace (frame.targetSpace, frame.target), kind));
 
         if (m_stack.size() >= kMaxDepth)
         {
@@ -156,7 +157,7 @@ void RoutineProfile::Seed (const std::vector<CallStackFrame> & frames, Byte sp)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void RoutineProfile::OnInterrupt (Word pc)
+void RoutineProfile::OnInterrupt (const DebugAddress & pc)
 {
     if (m_pending.has_value())
     {
@@ -179,7 +180,7 @@ void RoutineProfile::OnInterrupt (Word pc)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void RoutineProfile::Begin (Word pc)
+void RoutineProfile::Begin (const DebugAddress & pc)
 {
     int     parent  = m_stack.empty() ? 0 : m_stack.back().node;
     size_t  routine = FindRoutine (pc, m_pending->kind);
@@ -266,7 +267,7 @@ void RoutineProfile::Merge (const RoutineProfile & later)
 
     for (size_t i = 0; i < later.m_routines.size(); i++)
     {
-        routines[i] = FindRoutine (later.m_routines[i].address, later.m_routines[i].kind);
+        routines[i] = FindRoutine (DebugAddress::MakeInSpace (later.m_routines[i].space, later.m_routines[i].address), later.m_routines[i].kind);
     }
 
     for (size_t i = 0; i < later.m_nodes.size(); i++)
@@ -286,9 +287,9 @@ void RoutineProfile::Merge (const RoutineProfile & later)
         }
     }
 
-    for (const auto & [address, cycles] : later.m_topCycles)
+    for (const auto & [key, cycles] : later.m_topCycles)
     {
-        m_topCycles[address] += cycles;
+        m_topCycles[key] += cycles;
     }
 
     m_bucket = std::max (m_bucket, later.m_bucket);
@@ -403,11 +404,14 @@ void RoutineProfile::AddShares (Frame & into, const Frame & from, const std::vec
 //
 //  RoutineProfile::FindRoutine
 //
+//  Two banks can have a routine at the same address, each a routine of its
+//  bank.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-size_t RoutineProfile::FindRoutine (Word address, RoutineKind kind)
+size_t RoutineProfile::FindRoutine (const DebugAddress & at, RoutineKind kind)
 {
-    uint32_t  key   = ((uint32_t) kind << 16) | address;
+    uint64_t  key   = ((uint64_t) kind << 32) | ProfileTable::GetKey (at);
     auto      found = m_routineIndex.find (key);
 
 
@@ -417,7 +421,7 @@ size_t RoutineProfile::FindRoutine (Word address, RoutineKind kind)
         return found->second;
     }
 
-    m_routines.push_back (Routine { address, kind });
+    m_routines.push_back (Routine { at.GetAddress(), kind, at });
     m_routineIndex[key] = m_routines.size() - 1;
 
     return m_routines.size() - 1;
@@ -606,7 +610,7 @@ std::vector<uint64_t> RoutineProfile::GetRoutineTotals() const
 
 std::string ProfileRoutineEntry::GetName() const
 {
-    std::string  name = symbol.empty() ? std::format ("${:04X}", address) : symbol;
+    std::string  name = symbol.empty() ? GetAt().FormatListed() : symbol;
 
 
 
@@ -637,7 +641,7 @@ std::string ProfileRoutineEntry::GetTipHead() const
 
     if (kind != RoutineKind::Top && !symbol.empty())
     {
-        head += std::format (" at ${:04X}", address);
+        head += " at " + GetAt().FormatListed();
     }
 
     if (!description.empty())
@@ -679,7 +683,7 @@ std::string ProfileData::GetTopLevelTip() const
 
     for (const ProfileAddressEntry & entry : topAddresses)
     {
-        tip += std::format ("\n${:04X} {}: {} cycles", entry.address, entry.symbol.empty() ? std::string ("(no symbol)") : entry.symbol, HeatAccessJump::GroupDigits (entry.cycles));
+        tip += std::format ("\n{} {}: {} cycles", DebugAddress::MakeInSpace (entry.at, entry.address).FormatListed(), entry.symbol.empty() ? std::string ("(no symbol)") : entry.symbol, HeatAccessJump::GroupDigits (entry.cycles));
     }
 
     return tip;

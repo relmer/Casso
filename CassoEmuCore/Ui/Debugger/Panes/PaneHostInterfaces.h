@@ -74,6 +74,10 @@ public:
     //  The disassembly to an address, or to the PC with none.
     virtual void  GoToCode (std::optional<Word> address) = 0;
 
+    //  The disassembly to an address in a bank: the current view when the bank
+    //  is mapped there, or the bank's bytes when it isn't.
+    virtual void  GoToCodeInBank (const DebugAddress & at) = 0;
+
     //  The memory window in front, or the first one in view, to an address,
     //  bringing that window forward.
     virtual void  ShowMemoryAddress (Word address) = 0;

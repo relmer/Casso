@@ -301,6 +301,52 @@ DebugAddress CapturedDebugTarget::ResolveSelectedView (Word address) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CapturedDebugTarget::GetDisassemblyMachine
+//
+//  The inline calls, and at a stop the access the capture has for the PC.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const IDisassemblyMachine * CapturedDebugTarget::GetDisassemblyMachine (bool isAtStop, char separator) const
+{
+    if (!m_capture->hasInlineCalls)
+    {
+        return nullptr;
+    }
+
+    m_disassemblyMachine.SetSeparator (separator);
+    m_disassemblyMachine.ClearStop();
+
+    if (isAtStop && m_capture->stopAccess.has_value())
+    {
+        m_disassemblyMachine.SetStopAccess (m_capture->registers.pc, *m_capture->stopAccess);
+    }
+
+    return &m_disassemblyMachine;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CapturedDebugTarget::TryGetStopAccess
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CapturedDebugTarget::TryGetStopAccess (DebugAddress & outAccess) const
+{
+    outAccess = m_capture->stopAccess.value_or (DebugAddress());
+    return m_capture->stopAccess.has_value();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CapturedDebugTarget::TryGetLastBranch
 //
 ////////////////////////////////////////////////////////////////////////////////

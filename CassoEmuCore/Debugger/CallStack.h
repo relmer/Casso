@@ -112,6 +112,10 @@ public:
     //  made (CallStackFrame::source).
     void    SetSourceLocator (std::function<uint16_t (Word)> locate) { m_locateSource = std::move (locate); }
 
+    //  The bank an address is in now, stored with each call made for its target
+    //  (CallStackFrame::targetSpace).
+    void    SetSpaceLocator  (std::function<DebugAddress (Word)> locate) { m_locateSpace = std::move (locate); }
+
     //  The machine's cycle count, which dates the start of the record and
     //  each call in it.
     void    SetClock      (std::function<uint64_t ()> clock) { m_clock = std::move (clock); }
@@ -238,17 +242,18 @@ private:
     static Word  GetExpectedReturn (const CallStackFrame & frame);
     static bool  IsBottom          (CallBreakKind kind);
 
-    CallStackPeek                  m_peek;
-    std::function<Word ()>         m_locateWriter;
-    std::function<uint16_t (Word)> m_locateSource;
-    std::function<uint64_t ()>     m_clock;
-    std::function<DebugAddress ()> m_locateStack;
+    CallStackPeek                          m_peek;
+    std::function<Word ()>                 m_locateWriter;
+    std::function<uint16_t (Word)>         m_locateSource;
+    std::function<DebugAddress (Word)>     m_locateSpace;
+    std::function<uint64_t ()>             m_clock;
+    std::function<DebugAddress ()>         m_locateStack;
     std::function<std::optional<Word> ()>  m_locateRc0;
     std::function<Cpu6502Registers ()>     m_readRegisters;
-    bool                           m_active     = false;
-    uint64_t                       m_startCycle = 0;
-    std::optional<Pending>         m_pending;
-    std::vector<CallStackFrame>    m_frames;
+    bool                                   m_active     = false;
+    uint64_t                               m_startCycle = 0;
+    std::optional<Pending>                 m_pending;
+    std::vector<CallStackFrame>            m_frames;
 
     //  While OnFetches runs, the calls above m_frames that have no frame yet,
     //  each followed by the fetch at its target. Most return before the

@@ -18,7 +18,7 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-CallStackPane::CallStackPane (DxuiListView * list, DxuiButton * modeButton, RunFn run, ShowFn showCode, ShowFn showBasicLine) :
+CallStackPane::CallStackPane (DxuiListView * list, DxuiButton * modeButton, RunFn run, ShowCodeFn showCode, ShowFn showBasicLine) :
     m_list          (list),
     m_modeButton    (modeButton),
     m_run           (std::move (run)),
@@ -117,7 +117,7 @@ void CallStackPane::ActivateRow (int row)
     }
     else
     {
-        m_showCode (chosen->address);
+        m_showCode (DebugAddress::MakeInSpace (chosen->space, chosen->address));
     }
 }
 
@@ -368,14 +368,18 @@ std::vector<CallStackPane::Row> CallStackPane::GetRows (const CallStackData & da
     bool                             isMidRun = false;
     auto                             frameRow = [] (const CallStackFrame & frame)
     {
-        Row  made;
+        Row           made;
+        std::wstring  site   = TextEncoding::NarrowToWide (DebugAddress::MakeInSpace (frame.siteSpace, frame.callSite).FormatListed());
+        std::wstring  target = TextEncoding::NarrowToWide (DebugAddress::MakeInSpace (frame.targetSpace, frame.target).FormatListed());
 
-        made.site           = frame.siteSymbol.empty() ? std::format (L"${:04X}", frame.callSite)
-                                                       : std::format (L"${:04X} {}", frame.callSite, TextEncoding::NarrowToWide (frame.siteSymbol));
-        made.routine        = std::format (L"{} ${:04X}", TextEncoding::NarrowToWide (CallStack::GetKindName (frame.kind)), frame.target);
+
+
+        made.site           = frame.siteSymbol.empty() ? site : site + L" " + TextEncoding::NarrowToWide (frame.siteSymbol);
+        made.routine        = TextEncoding::NarrowToWide (CallStack::GetKindName (frame.kind)) + L" " + target;
         made.foundBy        = (frame.provenance == CallProvenance::Recorded) ? L"found during execution" : L"found by stack walk";
         made.isDim          = !frame.isVerified || frame.site != CallSiteState::Present;
         made.address        = frame.callSite;
+        made.space          = frame.siteSpace;
         made.routineAddress = frame.target;
         made.stackLevel     = frame.stackLevel;
         made.routineSymbol  = frame.symbol;

@@ -58,8 +58,7 @@ void Apple3DisassemblyMachine::SetStop (
         return;
     }
 
-    m_stopPc     = pc;
-    m_stopAccess = access;
+    SetStopAccess (pc, access);
 }
 
 
@@ -76,6 +75,22 @@ void Apple3DisassemblyMachine::ClearStop()
 {
     m_stopPc.reset();
     m_stopAccess = DebugAddress();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple3DisassemblyMachine::TryGetStopAccess
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Apple3DisassemblyMachine::TryGetStopAccess (DebugAddress & outAccess) const
+{
+    outAccess = m_stopAccess;
+    return m_stopPc.has_value();
 }
 
 

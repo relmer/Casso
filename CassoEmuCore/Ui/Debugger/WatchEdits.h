@@ -81,4 +81,8 @@ public:
 
 private:
     static bool  TryParseHexWord (const std::string & text, Word & value);
+
+    //  The address an automatic watch's key has, and the bank ahead of it, as
+    //  in `M:0300` and `M:BANK2:3000`; false for a register's or a flag's.
+    static bool  TryParseKeyAddress (const std::string & key, std::string & space, Word & address);
 };
