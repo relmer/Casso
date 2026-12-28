@@ -477,6 +477,7 @@ struct ProfileData
     std::vector<ProfileRoutineEntry>  routines;
     std::vector<ProfileTreeEntry>     tree;
     std::vector<ProfileFrameEntry>    frames;
+    uint64_t                          frameCycles  = 17030;   // the cycles to a frame
 
     //  Top level's hottest addresses, most first, each with the nearest
     //  symbol at or before it.

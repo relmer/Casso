@@ -1141,7 +1141,8 @@ JsonValue ReplyJson::MakeProfile (const ProfileData & data)
                                 { "addresses",    JsonValue (std::move (addresses)) },
                                 { "routines",     JsonValue (std::move (routines)) },
                                 { "tree",         JsonValue (std::move (tree)) },
-                                { "frames",       JsonValue (std::move (frames)) } });
+                                { "frames",       JsonValue (std::move (frames)) },
+                                { "frameCycles",  MakeNumber ((int64_t) data.frameCycles) } });
 }
 
 

@@ -539,6 +539,9 @@ namespace DebuggerToolPanesTests
             Assert::AreEqual (std::wstring(), cells[1][1].text);
             Assert::AreEqual (std::wstring (L"$0300"), ProfileRows::GetCells (profile, ProfileRows::View::Addresses, true)[0][0].text);
             Assert::IsTrue   (ProfileRows::GetTotalsText (profile).starts_with (L"2.0 s of running: 10 instructions"), ProfileRows::GetTotalsText (profile).c_str());
+            Assert::AreEqual (std::wstring (L"14.3 ms"), ProfileRows::FormatTime (0.01427));
+            Assert::AreEqual (std::wstring (L"0.10 ms"), ProfileRows::FormatTime (0.0001));
+            Assert::AreEqual (std::wstring (L"250 ms"),  ProfileRows::FormatTime (0.25));
             Assert::AreEqual (std::wstring(), ProfileRows::GetTotalsText (std::nullopt));
 
             cells = DataBlocksPane::GetCells ({ { "TABLE", 0x0800, 0x080F, DataBlockKind::Words } });
@@ -1771,7 +1774,7 @@ namespace DebuggerToolPanesTests
         {
             ProfileData            profile  = MakeRoutineProfile();
             std::vector<uint32_t>  swatches;
-            std::wstring           tip      = ProfileTimeline::GetFrameTip (profile.frames[0], profile.routines, 0xFF808080, swatches);
+            std::wstring           tip      = ProfileTimeline::GetFrameTip (profile.frames[0], profile.frameCycles, profile.routines, 0xFF808080, swatches);
             std::wstring  head    = std::format (L"Frame 9: {} cycles\nPLOT ($6000): {} cycles (74.4%)\nTop level: {} cycles", DebuggerStatusText::FormatCount (4030),
                                                  DebuggerStatusText::FormatCount (3000), DebuggerStatusText::FormatCount (1000));
 
@@ -1780,6 +1783,10 @@ namespace DebuggerToolPanesTests
             //  The counts have the locale's thousands separators.
             Assert::IsTrue (tip.starts_with (head), tip.c_str());
             Assert::IsTrue (tip.ends_with   (L"Other routines: 30 cycles"), tip.c_str());
+
+            //  A frame shorter than one of video has its cycles in place of a
+            //  number.
+            Assert::IsTrue (ProfileTimeline::GetFrameTip (profile.frames[0], 16, profile.routines, 0xFF808080, swatches).starts_with (L"Cycles 144 to 159: "));
 
             //  A swatch in the bar's color before each routine, none before
             //  the frame's line.

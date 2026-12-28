@@ -233,7 +233,7 @@ std::optional<ProfileZoom::Range> ProfileZoom::ZoomAround (
 {
     int64_t  limitWidth = limit.second - limit.first;
     int64_t  viewWidth  = std::max (view.second - view.first, (int64_t) 1);
-    int64_t  minWidth   = std::min (kMinFrames * (int64_t) RoutineProfile::kCyclesPerFrame, viewWidth);
+    int64_t  minWidth   = std::min (kMinCycles, viewWidth);
     int64_t  width      = std::min (viewWidth, limitWidth);
     int64_t  next       = (int64_t) std::llround ((double) width * factor);
     double   share      = (double) (anchor - view.first) / (double) viewWidth;
@@ -305,10 +305,10 @@ ProfileZoom::Range ProfileZoom::GetCyclesBetween (int64_t fromCycle, int64_t toC
 
 
 
-    if (last - first < kMinDragCycles)
+    if (last - first < kMinCycles)
     {
-        last  = std::min (first + kMinDragCycles, limit.second);
-        first = std::max (last  - kMinDragCycles, limit.first);
+        last  = std::min (first + kMinCycles, limit.second);
+        first = std::max (last  - kMinCycles, limit.first);
     }
 
     return Range { first, last };

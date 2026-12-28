@@ -38,6 +38,7 @@ void ProfileEventProbe::Begin (uint64_t fromCycle, uint64_t toCycle)
 {
     m_fromCycle = fromCycle;
     m_toCycle   = std::max (toCycle, fromCycle + 1);
+    m_counts.routines.SetFrameCycles (RoutineProfile::GetFrameCyclesFor (m_toCycle - m_fromCycle));
     m_counts.table.Reset();
     m_counts.routines.Reset();
     m_pending.reset();
@@ -186,6 +187,6 @@ void ProfileEventProbe::Bill (uint64_t cycle, Byte spAfter, Byte penalties)
     cycles = std::min<uint64_t> (cycle - m_pending->startCycle, 0xFF);
 
     m_counts.table.Record    (m_pending->pc, m_pending->opcode, (Byte) cycles, penalties);
-    m_counts.routines.Record (m_pending->pc, m_pending->opcode, cycles, spAfter, m_pending->startCycle, RoutineProfile::kCyclesPerFrame);
+    m_counts.routines.Record (m_pending->pc, m_pending->opcode, cycles, spAfter, m_pending->startCycle, m_counts.routines.GetFrameCycles());
     m_pending.reset();
 }

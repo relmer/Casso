@@ -486,8 +486,8 @@ std::wstring ProfileRows::GetTotalsText (const std::optional<ProfileData> & prof
         return std::wstring();
     }
 
-    return std::format (L"{} s of running: {} instructions, {} cycles, {} page crossings, {} branches taken",
-                        FormatSeconds ((double) profile->cycles / kCyclesPerSecond), DebuggerStatusText::FormatCount (profile->instructions),
+    return std::format (L"{} of running: {} instructions, {} cycles, {} page crossings, {} branches taken",
+                        FormatTime ((double) profile->cycles / kCyclesPerSecond), DebuggerStatusText::FormatCount (profile->instructions),
                         DebuggerStatusText::FormatCount (profile->cycles), DebuggerStatusText::FormatCount (profile->pageCross),
                         DebuggerStatusText::FormatCount (profile->branchTaken));
 }
@@ -498,17 +498,25 @@ std::wstring ProfileRows::GetTotalsText (const std::optional<ProfileData> & prof
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ProfileRows::FormatSeconds
+//  ProfileRows::FormatTime
 //
-//  Tenths of a second, the whole seconds grouped as a count is.
+//  Tenths of a second, the whole seconds grouped as a count is, or for less
+//  than a second, milliseconds.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring ProfileRows::FormatSeconds (double seconds)
+std::wstring ProfileRows::FormatTime (double seconds)
 {
-    uint64_t  tenths = (uint64_t) std::llround (std::max (seconds, 0.0) * 10.0);
+    constexpr double  kMsPerSecond = 1000.0;
+    double            ms           = std::max (seconds, 0.0) * kMsPerSecond;
+    uint64_t          tenths       = (uint64_t) std::llround (std::max (seconds, 0.0) * 10.0);
 
 
 
-    return std::format (L"{}.{}", DebuggerStatusText::FormatCount (tenths / 10), tenths % 10);
+    if (seconds < 1.0)
+    {
+        return std::format (L"{:.{}f} ms", ms, (ms >= 100.0) ? 0 : (ms >= 10.0) ? 1 : 2);
+    }
+
+    return std::format (L"{}.{} s", DebuggerStatusText::FormatCount (tenths / 10), tenths % 10);
 }

@@ -49,8 +49,7 @@ public:
     };
 
     //  The narrowest view, for a zoom in by steps and for a drag.
-    static constexpr int64_t  kMinFrames     = 2;
-    static constexpr int64_t  kMinDragCycles = 100;
+    static constexpr int64_t  kMinCycles = 100;
 
     //  A new profile from the Show drop-down: no zoom, and an empty stack.
     void  Reset ();
@@ -83,13 +82,13 @@ public:
 
     //  The view zoomed by factor around anchor, less than 1 zooming in, and
     //  moved along by some cycles, each within limit; none once it covers
-    //  all of limit. A zoom in stops at kMinFrames frames, or at a narrower
+    //  all of limit. A zoom in stops at kMinCycles, or at a narrower
     //  view's width.
     static std::optional<Range>  ZoomAround (const Range & view, int64_t anchor, double factor, const Range & limit);
     static std::optional<Range>  Pan        (const Range & view, int64_t by, const Range & limit);
 
     //  The cycles from one to another, either way round, at least
-    //  kMinDragCycles of them, within limit.
+    //  kMinCycles of them, within limit.
     static Range                 GetCyclesBetween (int64_t fromCycle, int64_t toCycle, const Range & limit);
 
 private:

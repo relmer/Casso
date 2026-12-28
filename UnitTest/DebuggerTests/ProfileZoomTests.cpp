@@ -147,7 +147,7 @@ namespace DebuggerTests
         {
             Range                 limit = { 0, 300 * kFrame };
             Range                 wide  = { 0, 600 * kFrame };
-            Range                 brief = { 0, ProfileZoom::kMinFrames * kFrame / 2 };
+            Range                 brief = { 0, ProfileZoom::kMinCycles / 2 };
             std::optional<Range>  in    = ProfileZoom::ZoomAround (wide, 0, 0.8, limit);
 
 
@@ -159,20 +159,20 @@ namespace DebuggerTests
 
 
         //  After a zoom the cycle under the pointer is at the same place, the
-        //  view is within the profile's range and at least a few frames
-        //  wide, and a zoom out to all of it, or past, is no zoom.
+        //  view is within the profile's range and at least the narrowest
+        //  view's width, and a zoom out to all of it, or past, is no zoom.
         TEST_METHOD (AZoomKeepsTheAnchorAndStaysInTheProfile)
         {
             Range                 limit = { 0, 1000 * kFrame };
             std::optional<Range>  in    = ProfileZoom::ZoomAround (limit, 500 * kFrame, 0.5, limit);
             std::optional<Range>  edge  = ProfileZoom::ZoomAround (limit, 0, 0.5, limit);
-            std::optional<Range>  tiny  = ProfileZoom::ZoomAround (limit, 500 * kFrame, 0.0001, limit);
+            std::optional<Range>  tiny  = ProfileZoom::ZoomAround (limit, 500 * kFrame, 0.000001, limit);
 
 
 
             Assert::IsTrue  (in == Range { 250 * kFrame, 750 * kFrame }, L"half as wide, centered on the anchor");
             Assert::IsTrue  (edge == Range { 0, 500 * kFrame }, L"at the left edge, the anchor stays at the left");
-            Assert::AreEqual (ProfileZoom::kMinFrames * kFrame, tiny->second - tiny->first, L"no narrower than the least");
+            Assert::AreEqual (ProfileZoom::kMinCycles, tiny->second - tiny->first, L"no narrower than the least");
             Assert::IsFalse (ProfileZoom::ZoomAround (*in, 500 * kFrame, 4.0, limit).has_value(), L"zoomed out past the profile");
 
             Assert::IsTrue  (ProfileZoom::Pan (*in, 1000 * kFrame, limit) == Range { 500 * kFrame, 1000 * kFrame }, L"a pan stops at the profile's end");
@@ -185,7 +185,7 @@ namespace DebuggerTests
         //  widened to it.
         TEST_METHOD (ADragIsOfTheCyclesItCrosses)
         {
-            constexpr int64_t  kLeast = ProfileZoom::kMinDragCycles;
+            constexpr int64_t  kLeast = ProfileZoom::kMinCycles;
             Range              limit  = { 10 * kFrame, 100 * kFrame };
 
 
@@ -203,13 +203,13 @@ namespace DebuggerTests
         TEST_METHOD (AZoomInNeverWidensTheView)
         {
             Range                 limit  = { 0, 100 * kFrame };
-            Range                 narrow = { 50 * kFrame, 50 * kFrame + 500 };
-            std::optional<Range>  in     = ProfileZoom::ZoomAround (narrow, 50 * kFrame + 250, 0.5, limit);
+            Range                 narrow = { 50 * kFrame, 50 * kFrame + 60 };
+            std::optional<Range>  in     = ProfileZoom::ZoomAround (narrow, 50 * kFrame + 30, 0.5, limit);
 
 
 
             Assert::IsTrue   (in.has_value());
-            Assert::AreEqual ((int64_t) 500, in->second - in->first);
+            Assert::AreEqual ((int64_t) 60, in->second - in->first);
         }
     };
 }

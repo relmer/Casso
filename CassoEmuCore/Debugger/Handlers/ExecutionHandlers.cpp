@@ -180,7 +180,7 @@ void ExecutionHandlers::OnMachineChanged (DebugSession & session)
     (void) session;
 
     m_profile.Reset();
-    m_routines.Reset();
+    m_routines = RoutineProfile();
     m_profilePending.reset();
     m_stopwatch.Reset();
 }
@@ -601,7 +601,7 @@ void ExecutionHandlers::BillProfile (DebugSession & session)
 
     m_profile.Record  (m_profilePending->pc, m_profilePending->opcode, (Byte) std::min (cycles, kMaxBilledCycles), penalties);
     m_routines.Record (m_profilePending->pc, m_profilePending->opcode, std::min (cycles, kMaxBilledCycles), target.GetRegisters().sp,
-                       m_profilePending->startCycles, RoutineProfile::kCyclesPerFrame);
+                       m_profilePending->startCycles, m_routines.GetFrameCycles());
     m_profilePending.reset();
 }
 
@@ -878,6 +878,8 @@ void ExecutionHandlers::BuildRoutines (ProfileData & data) const
         }
     }
 
+    data.frameCycles = m_routines.GetFrameCycles();
+
     for (const RoutineProfile::Frame & frame : m_routines.GetFrames())
     {
         ProfileFrameEntry  entry;
@@ -1038,7 +1040,7 @@ void ExecutionHandlers::Profile (DebugSession & session, const DebugCommand & co
     else if (verb == "RESET" && argument.empty())
     {
         m_profile.Reset();
-        m_routines.Reset();
+        m_routines = RoutineProfile();
         m_profilePending.reset();
         m_historyRange.reset();
         reply.data = MessageData { { "Profile reset." } };

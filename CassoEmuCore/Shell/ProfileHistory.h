@@ -122,7 +122,7 @@ private:
         std::set<size_t>                                            blocks;          // the job's blocks not yet in
     };
 
-    using BlockKey = std::tuple<uint64_t, uint64_t, uint64_t, uint64_t>;
+    using BlockKey = std::tuple<uint64_t, uint64_t, uint64_t, uint64_t, uint64_t>;
 
     bool                                             IsStopped     () const;
     bool                                             MergeBlocks   ();
@@ -132,7 +132,7 @@ private:
     void                                             ClearCache    () { m_cached.clear(); m_cachedBytes = 0; }
     void                                             CancelAll     ();
     HRESULT                                          SubmitBlocks  (const std::vector<size_t> & pending, uint64_t fromCycle, uint64_t toCycle);
-    static BlockKey                                  GetKey        (const Block & block);
+    BlockKey                                         GetKey        (const Block & block) const;
     std::map<uint64_t, std::vector<CallStackFrame>>  GetStartCalls (const DebugEventJob & job) const;
 
     MachineHost                           & m_machine;

@@ -339,6 +339,35 @@ void RoutineProfile::Merge (const Packed & later)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  RoutineProfile::GetFrameCyclesFor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t RoutineProfile::GetFrameCyclesFor (uint64_t periodCycles)
+{
+    uint64_t  cycles = kCyclesPerFrame;
+
+
+
+    if (periodCycles >= kFewFrames * kCyclesPerFrame)
+    {
+        return cycles;
+    }
+
+    while (cycles / 2 >= kMinFrameCycles && periodCycles / (cycles / 2) < kFrameCount)
+    {
+        cycles /= 2;
+    }
+
+    return cycles;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RoutineProfile::Pack
 //
 ////////////////////////////////////////////////////////////////////////////////

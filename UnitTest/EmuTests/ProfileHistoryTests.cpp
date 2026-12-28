@@ -186,6 +186,11 @@ namespace ProfileHistoryTests
             whole = rig.BuildFrom (0);
             Assert::IsTrue (whole->table.GetTotalCycles() + 8 >= span && whole->table.GetTotalCycles() <= span + 8,
                             std::format (L"{} cycles counted of {}", whole->table.GetTotalCycles(), span).c_str());
+
+            //  A range shorter than a frame of video has many shorter frames.
+            counts = rig.BuildFrom (from, from + 10'000);
+            Assert::IsTrue (counts->routines.GetFrameCycles() < RoutineProfile::kCyclesPerFrame);
+            Assert::IsTrue (counts->routines.GetFrames().size() > 100, std::to_wstring (counts->routines.GetFrames().size()).c_str());
         }
 
 

@@ -342,6 +342,26 @@ namespace DebuggerTests
 
 
 
+        //  A SHORT PERIOD HAS MANY SHORT FRAMES, no more than kFrameCount of
+        //  them, and a period of a second or more has frames of video.
+        TEST_METHOD (AShortPeriodHasShorterFrames)
+        {
+            Assert::AreEqual (RoutineProfile::kCyclesPerFrame, RoutineProfile::GetFrameCyclesFor (600 * kFrame));
+            Assert::AreEqual (RoutineProfile::kCyclesPerFrame, RoutineProfile::GetFrameCyclesFor (RoutineProfile::kFewFrames * kFrame));
+            Assert::AreEqual (RoutineProfile::kMinFrameCycles, RoutineProfile::GetFrameCyclesFor (100));
+
+            for (uint64_t period : { (uint64_t) 14'565, (uint64_t) 100'000, RoutineProfile::kFewFrames * kFrame - 1 })
+            {
+                uint64_t  frames = period / RoutineProfile::GetFrameCyclesFor (period);
+
+
+
+                Assert::IsTrue (frames <= RoutineProfile::kFrameCount && frames >= RoutineProfile::kFrameCount / 4, std::format (L"{} frames in {} cycles", frames, period).c_str());
+            }
+        }
+
+
+
         //  Covering every frame, the profile has the first frame too, in no
         //  more than kFrameCount bars, each of the same number of frames.
         TEST_METHOD (FramesCoveringAllJoinIntoWiderBars)
