@@ -226,6 +226,177 @@ bool DxuiListRows::GetCheckRectPx (int row, size_t column, RECT & outRect) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiListRows::FindTreeColumn
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiListRows::FindTreeColumn (int row) const
+{
+    if (row < 0 || row >= m_list.GetRowCount())
+    {
+        return -1;
+    }
+
+    const std::vector<DxuiListViewTypes::Cell> &  cells = m_list.GetRowCells (row);
+
+    for (size_t c = 0; c < cells.size() && c < m_list.m_columns.size(); c++)
+    {
+        if (m_list.m_columns[c].visible && cells[c].treeDepth >= 0)
+        {
+            return (int) c;
+        }
+    }
+
+    return -1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiListRows::GetTreeDepth
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiListRows::GetTreeDepth (int row) const
+{
+    int  column = FindTreeColumn (row);
+
+
+
+    return column < 0 ? -1 : m_list.GetRowCells (row)[(size_t) column].treeDepth;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiListRows::TryGetChevronRectPx
+//
+//  The tree step the chevron is drawn in, just ahead of the text, and no
+//  narrower than the row is tall.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiListRows::TryGetChevronRectPx (int row, RECT & outRect) const
+{
+    int  column = m_list.IsItemsView() ? -1 : FindTreeColumn (row);
+    int  step   = m_list.GetTreeStepPx();
+    int  left   = 0;
+
+
+
+    if (column < 0 || m_list.GetRowCells (row)[(size_t) column].twisty == DxuiListViewTypes::Cell::Twisty::None || !m_list.GetCellRectPx (row, (size_t) column, outRect))
+    {
+        return false;
+    }
+
+    left          = outRect.left + m_list.m_columnSizing.GetCellPadLeftPx ((size_t) column) + m_list.GetRowCells (row)[(size_t) column].treeDepth * step;
+    outRect.right = left + step;
+    outRect.left  = outRect.right - (std::max) (step, m_list.GetRowHeightPx());
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiListRows::OnChevronPress
+//
+//  Returns whether the press was on a chevron. It selects nothing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiListRows::OnChevronPress (int lx, int ly, int row)
+{
+    RECT  chevron = {};
+    bool  isOpen  = false;
+
+
+
+    if (!m_list.m_onTreeToggled || !TryGetChevronRectPx (row, chevron) || PtInRect (&chevron, POINT { lx, ly }) == FALSE)
+    {
+        return false;
+    }
+
+    isOpen = m_list.GetRowCells (row)[(size_t) FindTreeColumn (row)].twisty == DxuiListViewTypes::Cell::Twisty::Expanded;
+    m_list.m_onTreeToggled (row, !isOpen);
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiListRows::OnTreeKey
+//
+//  As in a tree view: Right opens a closed row, and goes from an open one to
+//  its first child. Left closes an open row, and goes from any other to its
+//  parent. Returns whether the keyboard is on a tree's row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiListRows::OnTreeKey (bool isLeft)
+{
+    int                                    row    = m_list.m_selectedRow;
+    int                                    depth  = GetTreeDepth (row);
+    int                                    target = -1;
+    DxuiListViewTypes::Cell::Twisty        twisty = DxuiListViewTypes::Cell::Twisty::None;
+
+
+
+    if (!m_list.m_onTreeToggled || m_list.IsItemsView() || m_list.m_focusGroup >= 0 || depth < 0)
+    {
+        return false;
+    }
+
+    twisty = m_list.GetRowCells (row)[(size_t) FindTreeColumn (row)].twisty;
+
+    if (twisty == (isLeft ? DxuiListViewTypes::Cell::Twisty::Expanded : DxuiListViewTypes::Cell::Twisty::Collapsed))
+    {
+        m_list.m_onTreeToggled (row, !isLeft);
+        return true;
+    }
+
+    if (!isLeft && twisty == DxuiListViewTypes::Cell::Twisty::Expanded && GetTreeDepth (row + 1) > depth)
+    {
+        target = row + 1;
+    }
+
+    for (int above = row - 1; isLeft && above >= 0 && target < 0 && GetTreeDepth (above) >= 0; above--)
+    {
+        target = GetTreeDepth (above) < depth ? above : -1;
+    }
+
+    if (target >= 0)
+    {
+        m_list.SetSelectedRow (target);
+
+        if (m_list.m_onSelectionChanged)
+        {
+            m_list.m_onSelectionChanged (target);
+        }
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiListRows::ToggleChecks
 //
 //  Space toggles the check boxes of the selected rows: each row's first

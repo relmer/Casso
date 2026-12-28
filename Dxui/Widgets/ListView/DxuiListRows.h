@@ -48,6 +48,14 @@ public:
     bool  GetCheckRectPx (int row, size_t column, RECT & outRect) const;
     bool  ToggleChecks   (bool apply);
 
+    //  A tree row's chevron, relative to the list, with the row's whole height
+    //  to press in; false for a row with none or out of view. A press on one,
+    //  and Left or Right on the keyboard's row, in a list whose host opens and
+    //  closes its rows (SetOnTreeToggled).
+    bool  TryGetChevronRectPx (int row, RECT & outRect) const;
+    bool  OnChevronPress      (int lx, int ly, int row);
+    bool  OnTreeKey           (bool isLeft);
+
     //  Whether a press on a check box other than an item's selects its row.
     void  SetSelectOnCheckPress    (bool select) { m_selectOnCheckPress = select; }
 
@@ -98,6 +106,11 @@ public:
                          bool                               overText = false) const;
 
 private:
+    //  The first column in view whose cell in the row is a tree's, or -1, and
+    //  the row's depth in the tree, or -1.
+    int   FindTreeColumn (int row) const;
+    int   GetTreeDepth   (int row) const;
+
     //  Where a cell is drawn in its row, the row's ends and fill, and whether
     //  the cell is the first or last drawn and in the row's highlight.
     struct CellSpot

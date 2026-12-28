@@ -181,25 +181,25 @@ namespace DebuggerToolPanesTests
 
 
         //  The user's tables are in one pane and the machine's in the other,
-        //  each a heading over its symbols while it is open.
+        //  each a heading over its symbols.
         TEST_METHOD (EachTableIsAHeadingOverItsSymbols)
         {
             auto                                          symbols = MakeSymbols();
-            std::set<std::string>                         open    = { "main", "user" };
-            std::vector<SymbolsPane::Row>                 user    = SymbolsPane::GetRows (*symbols, SymbolsPane::Kind::User,    open);
-            std::vector<SymbolsPane::Row>                 machine = SymbolsPane::GetRows (*symbols, SymbolsPane::Kind::Machine, open);
-            std::vector<std::vector<DxuiListView::Cell>>  cells   = SymbolsPane::GetCells (*symbols, user, open);
+            SymbolsPane::Contents                         user    = SymbolsPane::GetContents (*symbols, SymbolsPane::Kind::User);
+            SymbolsPane::Contents                         machine = SymbolsPane::GetContents (*symbols, SymbolsPane::Kind::Machine);
+            std::vector<std::vector<DxuiListView::Cell>>  cells   = SymbolsPane::GetCells (user.rows);
+            std::vector<DxuiListView::Group>              groups  = SymbolsPane::GetGroups (*symbols, user.tables);
 
 
 
-            Assert::AreEqual ((size_t) 3, user.size(), L"the user table's heading and symbols");
-            Assert::AreEqual ((size_t) 2, machine.size(), L"main's heading and its symbol");
-            Assert::AreEqual (std::string ("main"), machine[0].table);
-            Assert::IsTrue   (user[0].isHeading);
-            Assert::AreEqual (std::format (L"{} user (2)", s_kpszSmallTriangleDown), cells[0][0].text);
-            Assert::IsTrue   (cells[0][0].check == DxuiListView::Cell::Check::Off, L"user is off");
-            Assert::AreEqual (std::wstring (L"$0300"), cells[1][1].text);
-            Assert::AreEqual (std::wstring (L"0028 (constant)"), cells[2][1].text, L"a constant is not an address");
+            Assert::AreEqual ((size_t) 2, user.rows.size(), L"the user table's symbols");
+            Assert::AreEqual ((size_t) 1, machine.rows.size(), L"main's symbol");
+            Assert::AreEqual (std::string ("main"), machine.tables[0].name);
+            Assert::AreEqual ((size_t) 1, groups.size());
+            Assert::AreEqual (std::wstring (L"user (2)"), groups[0].label);
+            Assert::IsTrue   (groups[0].check == DxuiListView::Cell::Check::Off, L"user is off");
+            Assert::AreEqual (std::wstring (L"$0300"), cells[0][1].text);
+            Assert::AreEqual (std::wstring (L"0028 (constant)"), cells[1][1].text, L"a constant is not an address");
         }
 
 
@@ -209,17 +209,16 @@ namespace DebuggerToolPanesTests
         TEST_METHOD (EachTablesSymbolsSortByNameOrAddress)
         {
             auto                           symbols = std::make_shared<DebuggerViewSnapshot::SymbolsState> (*MakeSymbols());
-            std::set<std::string>          open    = { "user" };
-            std::vector<SymbolsPane::Row>  rows;
-            auto                           names   = [&rows] ()
+            SymbolsPane::Contents          contents;
+            auto                           names   = [&contents] ()
             {
                 std::vector<std::string>  each;
 
 
 
-                for (const SymbolsPane::Row & row : rows)
+                for (const SymbolsPane::Row & row : contents.rows)
                 {
-                    each.push_back (row.isHeading ? "[" + row.table + "]" : row.name);
+                    each.push_back (row.name);
                 }
 
                 return each;
@@ -229,34 +228,34 @@ namespace DebuggerToolPanesTests
 
             symbols->symbols.push_back ({ "draw", 0x6000, SymbolTableId::User });
 
-            rows = SymbolsPane::GetRows (*symbols, SymbolsPane::Kind::User, open);
-            Assert::IsTrue (names() == std::vector<std::string> { "[user]", "draw", "LOOP", "WIDTH" }, L"by name, ignoring case");
+            contents = SymbolsPane::GetContents (*symbols, SymbolsPane::Kind::User);
+            Assert::IsTrue (names() == std::vector<std::string> { "draw", "LOOP", "WIDTH" }, L"by name, ignoring case");
 
-            rows = SymbolsPane::GetRows (*symbols, SymbolsPane::Kind::User, open, SymbolsPane::Sort::Address);
-            Assert::IsTrue (names() == std::vector<std::string> { "[user]", "WIDTH", "LOOP", "draw" }, L"by address");
+            contents = SymbolsPane::GetContents (*symbols, SymbolsPane::Kind::User, SymbolsPane::Sort::Address);
+            Assert::IsTrue (names() == std::vector<std::string> { "WIDTH", "LOOP", "draw" }, L"by address");
 
-            rows = SymbolsPane::GetRows (*symbols, SymbolsPane::Kind::User, open, SymbolsPane::Sort::Name, true);
-            Assert::IsTrue (names() == std::vector<std::string> { "[user]", "WIDTH", "LOOP", "draw" }, L"by name, reversed");
-            Assert::IsTrue (rows[1].isConstant, L"a constant is marked on its row");
+            contents = SymbolsPane::GetContents (*symbols, SymbolsPane::Kind::User, SymbolsPane::Sort::Name, true);
+            Assert::IsTrue (names() == std::vector<std::string> { "WIDTH", "LOOP", "draw" }, L"by name, reversed");
+            Assert::IsTrue (contents.rows[0].isConstant, L"a constant is marked on its row");
         }
 
 
-        //  A heading starts closed, with no symbols under it; a table loaded
-        //  from a file has the file's name.
+        //  A heading starts closed; a table loaded from a file has the file's
+        //  name, and its key is the table's, so a new count doesn't close it.
         TEST_METHOD (AHeadingStartsClosedAndHasItsFilesName)
         {
             auto                                          symbols = std::make_shared<DebuggerViewSnapshot::SymbolsState> (*MakeSymbols());
-            std::vector<SymbolsPane::Row>                 rows;
-            std::vector<std::vector<DxuiListView::Cell>>  cells;
+            std::vector<DxuiListView::Group>              groups;
 
 
 
             symbols->tables[1].origins = { "demo.dbg" };
-            rows  = SymbolsPane::GetRows (*symbols, SymbolsPane::Kind::User, {});
-            cells = SymbolsPane::GetCells (*symbols, rows, {});
+            groups = SymbolsPane::GetGroups (*symbols, SymbolsPane::GetContents (*symbols, SymbolsPane::Kind::User).tables);
 
-            Assert::AreEqual ((size_t) 1, rows.size(), L"only the heading");
-            Assert::AreEqual (std::format (L"{} demo.dbg (2)", s_kpszSmallTriangleRight), cells[0][0].text);
+            Assert::IsTrue   (groups[0].collapsed);
+            Assert::AreEqual (std::wstring (L"demo.dbg (2)"), groups[0].label);
+            Assert::AreEqual (std::wstring (L"user"), groups[0].key);
+            Assert::AreEqual (std::wstring (L"In the user table"), groups[0].tip);
         }
 
 
@@ -266,7 +265,7 @@ namespace DebuggerToolPanesTests
         TEST_METHOD (AnEmptySpareTableIsNotListed)
         {
             auto                           symbols = std::make_shared<DebuggerViewSnapshot::SymbolsState> (*MakeSymbols());
-            std::vector<SymbolsPane::Row>  rows;
+            SymbolsPane::Contents          contents;
 
 
 
@@ -274,11 +273,11 @@ namespace DebuggerToolPanesTests
             symbols->tables.push_back ({ "src",   0, true, SymbolTableId::Src   });
             symbols->tables.push_back ({ "src2",  3, true, SymbolTableId::Src2  });
 
-            rows = SymbolsPane::GetRows (*symbols, SymbolsPane::Kind::User, {});
+            contents = SymbolsPane::GetContents (*symbols, SymbolsPane::Kind::User);
 
-            Assert::AreEqual ((size_t) 2, rows.size(), L"user, and src2, which has symbols");
-            Assert::AreEqual (std::string ("user"), rows[0].table);
-            Assert::AreEqual (std::string ("src2"), rows[1].table);
+            Assert::AreEqual ((size_t) 2, contents.tables.size(), L"user, and src2, which has symbols");
+            Assert::AreEqual (std::string ("user"), contents.tables[0].name);
+            Assert::AreEqual (std::string ("src2"), contents.tables[1].name);
         }
 
 
@@ -2051,7 +2050,7 @@ namespace DebuggerToolPanesTests
 
             add (IoEventKind::SerialSent, { 0xD4, 0x8D });
             text = serial.GetModel().GetText (false);
-            Assert::IsTrue (text.find (L"Slot 2\tSent\t3\tAT.\r\n") != std::wstring::npos, text.c_str());
+            Assert::IsTrue (text.find (L"Slot 2\tTo modem\t3\tAT.\r\n") != std::wstring::npos, text.c_str());
             Assert::AreEqual (builds, serial.GetModel().GetBuildCount(), L"the list was extended, not built again");
 
             add (IoEventKind::SerialOverrun, { 'O', 'K' });
@@ -2424,13 +2423,15 @@ namespace DebuggerToolPanesTests
 
             snapshot.symbols = MakeSymbols();
             symbols.Apply (snapshot);
-            symbols.ToggleTable ("main");
 
-            Assert::IsTrue (GetMenuLabels (symbols, symbols.GetList(), 1) == std::vector<std::wstring> { L"Go to", L"Remove", L"Clear table", L"Save table...", L"Copy" });
-            Assert::IsTrue (GetMenuLabels (symbols, symbols.GetList(), 0) == std::vector<std::wstring> { L"Clear table", L"Save table...", L"Copy" });
-            Assert::IsTrue (GetMenuLabels (symbols, other.GetList(), 1)   == std::vector<std::wstring> { L"none" });
+            Assert::IsTrue (symbols.GetList()->IsGroupCollapsed (0), L"a heading starts closed");
+            symbols.GetList()->SelectGroup (0);
 
-            (void) symbols.AddMenuItems (symbols.GetList(), 1, items);
+            Assert::IsTrue (GetMenuLabels (symbols, symbols.GetList(), 0) == std::vector<std::wstring> { L"Go to", L"Remove", L"Clear table", L"Save table...", L"Copy" });
+            Assert::IsTrue (GetMenuLabels (symbols, symbols.GetList(), -1) == std::vector<std::wstring> { L"Clear table", L"Save table...", L"Copy" });
+            Assert::IsTrue (GetMenuLabels (symbols, other.GetList(), 0)   == std::vector<std::wstring> { L"none" });
+
+            (void) symbols.AddMenuItems (symbols.GetList(), 0, items);
             items[1].second();
 
             Assert::AreEqual ((size_t) 1, host.commands.size());
@@ -2461,9 +2462,10 @@ namespace DebuggerToolPanesTests
             snapshot.symbols         = state;
             symbols.Apply (snapshot);
 
-            Assert::IsTrue (GetMenuLabels (symbols, symbols.GetList(), 0) == std::vector<std::wstring> { L"Unload demo.dbg", L"Save table...", L"Copy" });
+            symbols.GetList()->SelectGroup (0);
+            Assert::IsTrue (GetMenuLabels (symbols, symbols.GetList(), -1) == std::vector<std::wstring> { L"Unload demo.dbg", L"Save table...", L"Copy" });
 
-            (void) symbols.AddMenuItems (symbols.GetList(), 0, items);
+            (void) symbols.AddMenuItems (symbols.GetList(), -1, items);
             items[0].second();
 
             Assert::AreEqual ((size_t) 1, host.commands.size());

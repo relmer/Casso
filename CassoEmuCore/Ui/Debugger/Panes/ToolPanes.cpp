@@ -233,38 +233,34 @@ void SymbolsPane::Configure()
                           { L"Address", 0, true,  DxuiTextHAlign::Left } });
 
     m_list->SetActivateOnDoubleClick (true);
+    m_list->SetMultiSelect           (true);
     m_list->SetSortIndicator         ((int) m_sort, m_isReverse);
     m_list->SetOnSortColumn          ([this] (int column) { SortBy (column); });
 
+    //  Enter on a heading opens or closes it.
     m_list->SetOnActivateRow ([this] (int row)
     {
-        const Row  * each = GetRow (row);
-
-        //  A double-click's press has opened or closed the heading already.
-        bool  isMouse = DxuiInputState::IsKeyDown (VK_LBUTTON);
+        const Row  * each    = GetRow (row);
+        int          heading = m_list->GetFocusedGroup();
 
 
 
-        if (each != nullptr && !each->isHeading)
+        if (heading >= 0)
+        {
+            m_list->SetGroupCollapsed (heading, !m_list->IsGroupCollapsed (heading));
+            m_paneLayout.Repaint();
+        }
+        else if (each != nullptr)
         {
             m_paneNavigator.GoToCode (each->address);
         }
-        else if (each != nullptr && !isMouse)
-        {
-            ToggleTable (each->table);
-        }
     });
 
-    m_list->SetSelectOnCheckPress (false);
-    m_list->SetOnCheckToggled ([this] (int row, size_t, bool checked)
+    m_list->SetOnGroupCheckToggled ([this] (int heading, bool checked)
     {
-        const Row  * each = GetRow (row);
-
-
-
-        if (each != nullptr && each->isHeading)
+        if (heading >= 0 && heading < (int) m_contents.tables.size())
         {
-            m_paneCommands.RunAction (SymbolActions::GetEnableSymbols (SymbolTable::ToUpper (each->table), checked, m_latest.GetMode()));
+            m_paneCommands.RunAction (SymbolActions::GetEnableSymbols (SymbolTable::ToUpper (m_contents.tables[(size_t) heading].name), checked, m_latest.GetMode()));
         }
     });
 }
@@ -360,8 +356,9 @@ void SymbolsPane::RebuildRows()
         return;
     }
 
-    m_rows = GetRows (*m_symbols, m_kind, m_open, m_sort, m_isReverse);
-    m_list->SetRows (GetCells (*m_symbols, m_rows, m_open));
+    m_contents = GetContents (*m_symbols, m_kind, m_sort, m_isReverse);
+    m_list->SetRows   (GetCells (m_contents.rows));
+    m_list->SetGroups (GetGroups (*m_symbols, m_contents.tables));
 }
 
 
@@ -395,76 +392,13 @@ void SymbolsPane::SortBy (int column)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  SymbolsPane::ToggleTable
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void SymbolsPane::ToggleTable (const std::string & table)
-{
-    if (!m_open.erase (table))
-    {
-        m_open.insert (table);
-    }
-
-    RebuildRows();
-    m_paneLayout.Repaint();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  SymbolsPane::RouteContentMouse
-//
-//  A press on a heading opens or closes it at once, except on its check,
-//  which turns the table on or off.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool SymbolsPane::RouteContentMouse (const DxuiMouseEvent & ev)
-{
-    RECT          bounds = m_list->GetBounds();
-    RECT          check  = {};
-    POINT         local  = { ev.positionDip.x - bounds.left, ev.positionDip.y - bounds.top };
-    int           row    = -1;
-    const Row   * each   = nullptr;
-
-
-
-    if (ev.kind != DxuiMouseEventKind::Down || ev.button != DxuiMouseButton::Left ||
-        !m_list->IsVisible() || !m_paneRouting.IsRoutable (m_list) || !DxuiDockSite::Contains (bounds, ev.positionDip))
-    {
-        return false;
-    }
-
-    row  = m_list->HitTestRow (local.x, local.y);
-    each = GetRow (row);
-
-    if (each == nullptr || !each->isHeading || (m_list->GetCheckRectPx (row, 0, check) && PtInRect (&check, local)))
-    {
-        return false;
-    }
-
-    m_list->SetSelectedRow (row);
-    ToggleTable (each->table);
-    return true;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  SymbolsPane::GetRow
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 const SymbolsPane::Row * SymbolsPane::GetRow (int row) const
 {
-    return (row >= 0 && row < (int) m_rows.size()) ? &m_rows[(size_t) row] : nullptr;
+    return (row >= 0 && row < (int) m_contents.rows.size()) ? &m_contents.rows[(size_t) row] : nullptr;
 }
 
 
@@ -475,11 +409,17 @@ const SymbolsPane::Row * SymbolsPane::GetRow (int row) const
 //
 //  SymbolsPane::AddMenuItems
 //
+//  A symbol's rows and its table's, or the table's alone on its heading.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool SymbolsPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & items)
 {
-    const Row  * each = GetRow (row);
+    const Row    * each    = GetRow (row);
+    int            heading = (row < 0) ? m_list->GetFocusedGroup() : -1;
+    std::string    table   = (each != nullptr)                                             ? each->table
+                           : (heading >= 0 && heading < (int) m_contents.tables.size()) ? m_contents.tables[(size_t) heading].name
+                                                                                           : std::string();
 
 
 
@@ -488,27 +428,56 @@ bool SymbolsPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & it
         return false;
     }
 
-    if (each != nullptr && !each->isHeading)
+    if (each != nullptr)
     {
         items.push_back ({ L"Go to",  [this, at = each->address] { m_paneNavigator.GoToCode (at); } });
-        items.push_back ({ L"Remove", [this, table = each->table, name = each->name]
-        {
-            m_paneCommands.RunAction (SymbolActions::GetRemoveSymbol (SymbolTable::ToUpper (table), name, m_latest.GetMode()));
-        } });
+        items.push_back ({ L"Remove", [this, rows = GetActedRows (row)] { RemoveRows (rows); } });
     }
 
     //  A table loaded from a file unloads it; any other is cleared.
-    if (each != nullptr)
+    if (!table.empty())
     {
-        std::string  file  = (m_symbols != nullptr) ? GetFileOf (*m_symbols, each->table) : std::string();
+        std::string  file  = (m_symbols != nullptr) ? GetFileOf (*m_symbols, table) : std::string();
         std::wstring label = file.empty() ? std::wstring (L"Clear table") : L"Unload " + TextEncoding::NarrowToWide (file);
 
-        items.push_back ({ label,            [this, table = each->table] { m_paneCommands.RunAction (SymbolActions::GetClearSymbols (SymbolTable::ToUpper (table), m_latest.GetMode())); } });
-        items.push_back ({ L"Save table...", [this, table = each->table] { SaveTable (table); } });
+        items.push_back ({ label,            [this, table] { m_paneCommands.RunAction (SymbolActions::GetClearSymbols (SymbolTable::ToUpper (table), m_latest.GetMode())); } });
+        items.push_back ({ L"Save table...", [this, table] { SaveTable (table); } });
     }
 
     AddCopyItem (items);
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolsPane::RemoveRows
+//
+//  The symbols are found first: each removal builds the rows again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SymbolsPane::RemoveRows (const std::vector<int> & rows)
+{
+    std::vector<Row>  symbols;
+
+
+
+    for (int row : rows)
+    {
+        if (GetRow (row) != nullptr)
+        {
+            symbols.push_back (*GetRow (row));
+        }
+    }
+
+    for (const Row & symbol : symbols)
+    {
+        m_paneCommands.RunAction (SymbolActions::GetRemoveSymbol (SymbolTable::ToUpper (symbol.table), symbol.name, m_latest.GetMode()));
+    }
 }
 
 
@@ -539,18 +508,17 @@ void SymbolsPane::SaveTable (const std::string & table)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  SymbolsPane::GetRows
+//  SymbolsPane::GetContents
 //
-//  The heading of each table the pane lists, then, under an open heading,
-//  its symbols in the order chosen.
+//  The tables the pane lists, and each one's symbols in the order chosen.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<SymbolsPane::Row> SymbolsPane::GetRows (const DebuggerViewSnapshot::SymbolsState & symbols, Kind kind, const std::set<std::string> & open,
-                                                    Sort sort, bool isReverse)
+SymbolsPane::Contents SymbolsPane::GetContents (const DebuggerViewSnapshot::SymbolsState & symbols, Kind kind, Sort sort, bool isReverse)
 {
-    std::vector<Row>  rows;
-    size_t            first = 0;
+    Contents             contents;
+    std::vector<Row>   & rows     = contents.rows;
+    size_t               first    = 0;
 
 
 
@@ -568,14 +536,14 @@ std::vector<SymbolsPane::Row> SymbolsPane::GetRows (const DebuggerViewSnapshot::
             continue;
         }
 
-        rows.push_back ({ table.name, std::string(), 0, true });
         first = rows.size();
+        contents.tables.push_back ({ table.name, first });
 
         for (const SymbolInfo & symbol : symbols.symbols)
         {
-            if (symbol.table == table.id && open.contains (table.name))
+            if (symbol.table == table.id)
             {
-                rows.push_back ({ table.name, symbol.name, symbol.address, false, symbol.isConstant });
+                rows.push_back ({ table.name, symbol.name, symbol.address, symbol.isConstant });
             }
         }
 
@@ -591,7 +559,7 @@ std::vector<SymbolsPane::Row> SymbolsPane::GetRows (const DebuggerViewSnapshot::
         });
     }
 
-    return rows;
+    return contents;
 }
 
 
@@ -643,14 +611,11 @@ std::string SymbolsPane::GetFileOf (const DebuggerViewSnapshot::SymbolsState & s
 //
 //  SymbolsPane::GetCells
 //
-//  A heading has the table's check, a triangle that points down while it is
-//  open, the name of the file the table was loaded from, or the table's
-//  name for one filled any other way, and its count. A constant's value is
-//  marked as one, since it is not an address.
+//  A constant's value is marked as one, since it is not an address.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<std::vector<DxuiListView::Cell>> SymbolsPane::GetCells (const DebuggerViewSnapshot::SymbolsState & symbols, const std::vector<Row> & rows, const std::set<std::string> & open)
+std::vector<std::vector<DxuiListView::Cell>> SymbolsPane::GetCells (const std::vector<Row> & rows)
 {
     std::vector<std::vector<DxuiListView::Cell>>  cells;
 
@@ -658,28 +623,54 @@ std::vector<std::vector<DxuiListView::Cell>> SymbolsPane::GetCells (const Debugg
 
     for (const Row & row : rows)
     {
-        if (row.isHeading)
-        {
-            auto                table = std::ranges::find_if (symbols.tables, [&row] (const DebuggerViewSnapshot::SymbolTableRow & each) { return each.name == row.table; });
-            std::string         file  = GetFileOf (symbols, row.table);
-            DxuiListView::Cell  name  = { std::format (L"{} {} ({})", open.contains (row.table) ? s_kpszSmallTriangleDown : s_kpszSmallTriangleRight,
-                                                       TextEncoding::NarrowToWide (file.empty() ? row.table : file), table->count) };
-
-
-
-            name.check = DxuiListView::Cell::GetCheck (table->enabled);
-            name.tip   = file.empty()          ? std::wstring()
-                       : table->path.empty()   ? std::format (L"In the {} table", TextEncoding::NarrowToWide (row.table))
-                       :                         std::format (L"{}\nIn the {} table", table->path, TextEncoding::NarrowToWide (row.table));
-            cells.push_back ({ name, { L"" } });
-            continue;
-        }
-
-        cells.push_back ({ { L"   " + TextEncoding::NarrowToWide (row.name) },
+        cells.push_back ({ { TextEncoding::NarrowToWide (row.name) },
                            { row.isConstant ? std::format (L"{:04X} (constant)", row.address) : std::format (L"${:04X}", row.address) } });
     }
 
     return cells;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolsPane::GetGroups
+//
+//  A heading has the table's check, the name of the file the table was loaded
+//  from, or the table's name for one filled any other way, and its count.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DxuiListView::Group> SymbolsPane::GetGroups (const DebuggerViewSnapshot::SymbolsState & symbols, const std::vector<Table> & tables)
+{
+    std::vector<DxuiListView::Group>  groups;
+
+
+
+    for (const Table & each : tables)
+    {
+        auto                 table = std::ranges::find_if (symbols.tables, [&each] (const DebuggerViewSnapshot::SymbolTableRow & row) { return row.name == each.name; });
+        std::string          file  = GetFileOf (symbols, each.name);
+        std::wstring         name  = TextEncoding::NarrowToWide (each.name);
+        DxuiListView::Group  group;
+
+
+
+        group.label     = std::format (L"{} ({})", file.empty() ? name : TextEncoding::NarrowToWide (file), table->count);
+        group.key       = name;
+        group.firstRow  = (int) each.firstRow;
+        group.collapsed = true;
+        group.check     = DxuiListView::Cell::GetCheck (table->enabled);
+        group.tip       = file.empty()        ? std::wstring()
+                        : table->path.empty() ? std::format (L"In the {} table", name)
+                        :                       std::format (L"{}\nIn the {} table", table->path, name);
+
+        groups.push_back (std::move (group));
+    }
+
+    return groups;
 }
 
 

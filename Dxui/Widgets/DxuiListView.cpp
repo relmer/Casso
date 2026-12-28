@@ -1625,7 +1625,7 @@ bool DxuiListView::OnMouse (const DxuiMouseEvent & ev)
 //  OnPress
 //
 //  Left-press priority chain: the scrollbars, then the header's dividers and
-//  columns, then a group's header, then a data row, then empty space, which
+//  columns, then a check box or a tree row's chevron, then a group's header, then a data row, then empty space, which
 //  starts a rubber band, as in Explorer: between items, below the last row,
 //  or past the last column. Without multiple selection, a plain click on the
 //  empty space below the rows selects nothing. A left-press anywhere inside
@@ -1652,7 +1652,7 @@ bool DxuiListView::OnPress (const DxuiMouseEvent & ev, int lx, int ly, bool insi
 
     row = HitTestRow (lx, ly);
 
-    if (m_rows.OnCheckPress (lx, ly, row))
+    if (m_rows.OnCheckPress (lx, ly, row) || m_rows.OnChevronPress (lx, ly, row))
     {
         m_checkPressed = true;
         return true;
@@ -1871,12 +1871,38 @@ void DxuiListView::OnFocusChanged (bool focused)
         //  pointer after the jump.
         //  With groups, the top is a line, and a header line has no row: its
         //  group's first row is the one below it.
-        if (m_seedRowOnFocus && GetSelectedRow() < 0 && GetRowCount() > 0)
+        if (m_seedRowOnFocus && GetSelectedRow() < 0)
         {
-            row = IsItemsView() ? m_topRow : m_grouping.GetRowOfLine (m_topRow);
-            row = (row >= 0) ? row : m_grouping.GetRowOfLine (m_topRow + 1);
-            SetSelectedRow ((std::max) (0, (std::min) (row, GetRowCount() - 1)));
+            SelectSeedLine (m_topRow);
         }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiListView::SelectSeedLine
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListView::SelectSeedLine (int line)
+{
+    int  row = IsItemsView() ? line : m_grouping.GetRowOfLine (line);
+
+
+
+    row = (row >= 0) ? row : m_grouping.GetRowOfLine (line + 1);
+
+    if (row < 0 && HasGroupLines())
+    {
+        m_grouping.SelectGroup ((std::max) (0, m_grouping.GetGroupOfLine (line)));
+    }
+    else if (GetRowCount() > 0)
+    {
+        SetSelectedRow (std::clamp (row, 0, GetRowCount() - 1));
     }
 }
 
@@ -1904,11 +1930,28 @@ bool DxuiListView::OnKey (const DxuiKeyEvent & ev)
 
     //  In a list with check boxes, Space checks or clears the selected rows',
     //  unless it is typed in a type-ahead search; the character it also sends
-    //  is then spent. On the header sub-stop it sorts instead, as Enter does
+    //  is then spent. With the keyboard on a group's header with a box, that
+    //  one box toggles. On the header sub-stop it sorts instead, as Enter does
     //  there.
+    if (ev.vk == VK_SPACE && !ev.ctrl && !ev.alt && m_header.m_focusedHeaderCol < 0 && !m_keyboard.IsTypingAhead() && m_grouping.HasGroupCheck (m_focusGroup))
+    {
+        if (ev.kind == DxuiKeyEventKind::Down)
+        {
+            m_grouping.ToggleGroupCheck (m_focusGroup);
+        }
+
+        return true;
+    }
+
     if (ev.vk == VK_SPACE && !ev.ctrl && !ev.alt && m_header.m_focusedHeaderCol < 0 && !m_keyboard.IsTypingAhead() && m_rows.ToggleChecks (false))
     {
         return (ev.kind == DxuiKeyEventKind::Down) ? m_rows.ToggleChecks (true) : true;
+    }
+
+    if (ev.kind == DxuiKeyEventKind::Down && (ev.vk == VK_LEFT || ev.vk == VK_RIGHT) && !ev.ctrl && !ev.alt && !ev.shift && m_header.m_focusedHeaderCol < 0
+        && m_rows.OnTreeKey (ev.vk == VK_LEFT))
+    {
+        return true;
     }
 
     //  A printable character jumps to a row, as it does in Explorer. With Ctrl
@@ -2251,6 +2294,7 @@ void DxuiListView::RestoreSelectedRows (std::vector<int> rows, int anchor, int k
 void DxuiListView::ShowNewRow (const std::vector<std::wstring> & keys)
 {
     auto  found = keys.end();
+    int   row   = -1;
 
 
 
@@ -2260,7 +2304,17 @@ void DxuiListView::ShowNewRow (const std::vector<std::wstring> & keys)
 
         if (found != keys.end())
         {
-            EnsureVisible ((int) (found - keys.begin()));
+            row = (int) (found - keys.begin());
+
+            //  A row under a collapsed header has its header brought into view.
+            if (m_grouping.GetLineOfRow (row) < 0)
+            {
+                m_grouping.EnsureLineVisible (m_grouping.GetLineOfGroup (m_grouping.GetGroupOfRow (row)));
+            }
+            else
+            {
+                EnsureVisible (row);
+            }
         }
     }
 

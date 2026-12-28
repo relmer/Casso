@@ -79,13 +79,6 @@ public:
     //  An item's chevron: none for a leaf, else open or closed.
     DxuiListView::Cell::Twisty  GetTwisty (int item) const;
 
-    //  A press on a row's arrow opens or closes the row. True when it did.
-    bool  OnPress (const DxuiMouseEvent & ev);
-
-    //  Right opens the selected row, or selects its first child; Left closes
-    //  it, or selects its parent. True for a key that did either.
-    bool  OnArrowKey (const DxuiKeyEvent & ev);
-
     //  The list's width with every column as wide as its title and its
     //  widest value, and room for the scrollbar. It only grows as rows are
     //  opened, until another image is opened, so the column doesn't jump.
@@ -96,7 +89,6 @@ private:
     void                                 OnRowSelected  (int row);
     void                                 OnRowActivated (int row);
     void                                 Toggle         (int item);
-    void                                 Choose         (int item);
     const vector<DxuiListView::Cell>   & GetRowCells    (int row);
     std::wstring                         GetCardLabel   () const;
 

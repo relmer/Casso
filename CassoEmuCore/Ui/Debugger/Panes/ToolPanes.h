@@ -78,10 +78,9 @@ protected:
 //  The user's symbol tables or the machine's, each a heading with its name,
 //  its count and a check that turns it on or off, and its symbols under it,
 //  each with its address. A user table loaded from a file has the file's
-//  name. A press on a heading opens or closes it; every heading starts
-//  closed. The pane's Find searches the open tables. Activating a symbol
-//  moves the disassembly to its address. The rows are built again only when
-//  the symbols change or a table opens or closes.
+//  name. Every heading starts closed. The pane's Find searches the open
+//  tables. Activating a symbol moves the disassembly to its address. The rows
+//  are built again only when the symbols change.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -96,14 +95,26 @@ public:
         Machine,
     };
 
-    //  What a row is: a table's heading, or one of its symbols.
+    //  One of a table's symbols.
     struct Row
     {
         std::string  table;
         std::string  name;
         Word         address    = 0;
-        bool         isHeading  = false;
         bool         isConstant = false;
+    };
+
+    //  A table's heading, over the symbols from its first row.
+    struct Table
+    {
+        std::string  name;
+        size_t       firstRow = 0;
+    };
+
+    struct Contents
+    {
+        std::vector<Table>  tables;
+        std::vector<Row>    rows;
     };
 
     //  The column a table's symbols are sorted by.
@@ -118,24 +129,21 @@ public:
     void                 Configure         () override;
     void                 Apply             (const DebuggerViewSnapshot & snapshot) override;
     bool                 AddMenuItems      (DxuiListView * list, int row, PaneMenuItems & items) override;
-    bool                 RouteContentMouse (const DxuiMouseEvent & ev) override;
     const Row          * GetRow            (int row) const;
-
-    //  A table's heading opened or closed, by the table's name.
-    void                 ToggleTable       (const std::string & table);
 
     static bool          IsUserTable       (SymbolTableId table);
 
     //  Each table's symbols are sorted by sort, by name ignoring case or by
     //  address, then by the other, in reverse when isReverse.
-    static std::vector<Row>                              GetRows  (const DebuggerViewSnapshot::SymbolsState & symbols, Kind kind, const std::set<std::string> & open,
-                                                                   Sort sort = Sort::Name, bool isReverse = false);
-    static std::vector<std::vector<DxuiListView::Cell>>  GetCells (const DebuggerViewSnapshot::SymbolsState & symbols, const std::vector<Row> & rows, const std::set<std::string> & open);
+    static Contents                                      GetContents (const DebuggerViewSnapshot::SymbolsState & symbols, Kind kind, Sort sort = Sort::Name, bool isReverse = false);
+    static std::vector<std::vector<DxuiListView::Cell>>  GetCells    (const std::vector<Row> & rows);
+    static std::vector<DxuiListView::Group>              GetGroups   (const DebuggerViewSnapshot::SymbolsState & symbols, const std::vector<Table> & tables);
 
 private:
     void  SaveTable    (const std::string & table);
     void  RebuildRows  ();
     void  SortBy       (int column);
+    void  RemoveRows   (const std::vector<int> & rows);
 
     //  The file a table was loaded from, or empty for a table filled any
     //  other way.
@@ -148,8 +156,7 @@ private:
     const LatestSnapshot                                       & m_latest;
     Kind                                                         m_kind;
     std::shared_ptr<const DebuggerViewSnapshot::SymbolsState>    m_symbols;
-    std::vector<Row>                                             m_rows;
-    std::set<std::string>                                        m_open;   // the tables whose headings are open
+    Contents                                                     m_contents;
     Sort                                                         m_sort          = Sort::Name;
     bool                                                         m_isReverse     = false;
 };

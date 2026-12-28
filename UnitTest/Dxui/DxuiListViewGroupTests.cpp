@@ -271,6 +271,97 @@ public:
 
 
 
+    //  A header's check box toggles by a press or by Space on the header. The
+    //  group stays open and the selection is the same.
+    TEST_METHOD (HeaderCheck_TogglesByPressAndSpace)
+    {
+        DxuiListView                       list;
+        DxuiListView::Group                on      { L"A", 0 };
+        DxuiListView::Group                fixed   { L"B", 3 };
+        std::vector<std::pair<int, bool>>  toggles;
+        RECT                               box     = {};
+
+        on.check    = DxuiListView::Cell::Check::On;
+        fixed.check = DxuiListView::Cell::Check::OffFixed;
+
+        ConfigureList (list, 6);
+        list.SetKeyboardColumnNav   (true);
+        list.SetGroups              ({ on, fixed });
+        list.SetOnGroupCheckToggled ([&] (int group, bool checked) { toggles.push_back ({ group, checked }); });
+
+        Assert::IsTrue   (list.TryGetGroupCheckRectPx (0, box));
+        list.AsControl().OnMouse (Press ((box.left + box.right) / 2, (box.top + box.bottom) / 2));
+
+        Assert::AreEqual ((size_t) 1, toggles.size());
+        Assert::IsTrue   (toggles[0] == std::pair<int, bool> { 0, false });
+        Assert::IsFalse  (list.IsGroupCollapsed (0));
+        Assert::IsTrue   (list.GetSelectedRows().empty());
+
+        list.OnKey (Key (VK_SPACE));
+        Assert::AreEqual ((size_t) 2, toggles.size(), L"the header has the keyboard after the press");
+
+        Assert::IsTrue   (list.TryGetGroupCheckRectPx (1, box));
+        list.AsControl().OnMouse (Press ((box.left + box.right) / 2, (box.top + box.bottom) / 2));
+        Assert::AreEqual ((size_t) 2, toggles.size(), L"a fixed box stays as it is");
+    }
+
+
+
+    //  A key matches the groups set again, so the group stays open with a new
+    //  count in the label.
+    TEST_METHOD (SetGroups_MatchesByKey)
+    {
+        DxuiListView         list;
+        DxuiListView::Group  group { L"user (2)", 0, true };
+
+        group.key = L"user";
+
+        ConfigureList (list, 3);
+        list.SetGroups ({ group });
+        Assert::IsTrue (list.IsGroupCollapsed (0));
+
+        list.SetGroupCollapsed (0, false);
+        group.label = L"user (3)";
+        list.SetGroups ({ group });
+        Assert::IsFalse (list.IsGroupCollapsed (0));
+    }
+
+
+
+    //  Focus on a list whose groups are all closed goes to the first header, a
+    //  tip is the header's, and neither typing nor a search finds a row in a
+    //  closed group.
+    TEST_METHOD (CollapsedRows_AreNotFocusedOrFound)
+    {
+        DxuiListView         list;
+        DxuiListView::Group  group { L"A", 0, true };
+        DxuiTip              tip;
+        DxuiKeyEvent         typed;
+        int                  index = 0;
+        int                  count = 0;
+
+        group.tip = L"In the user table";
+
+        ConfigureList (list, 3);
+        list.SetKeyboardColumnNav (true);
+        list.SetGroups ({ group });
+        list.OnFocusChanged (true);
+
+        Assert::AreEqual (0, list.GetFocusedGroup());
+        Assert::IsTrue   (list.TryGetTip (POINT { 100, 5 }, tip));
+        Assert::AreEqual (std::wstring (L"In the user table"), tip.text);
+
+        (void) list.SelectMatch (L"row", false, false, false, true, index, count);
+        Assert::AreEqual (0, count);
+
+        typed.kind = DxuiKeyEventKind::Char;
+        typed.vk   = L'r';
+        list.OnKey (typed);
+        Assert::AreEqual (0, list.GetFocusedGroup());
+    }
+
+
+
     //  Down from the last row of A reaches B's header, selecting B's rows;
     //  Left there collapses B and Right opens it.
     TEST_METHOD (Keys_HeaderIsAStopAndLeftRightToggle)

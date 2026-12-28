@@ -41,6 +41,13 @@ struct DxuiIconImage;
 //  hover / selection / focus state and pushes it back in via the
 //  Set* accessors.
 //
+//  Use it for rows with columns. Rows under headings are groups (SetGroups),
+//  and several levels, or a parent row with values in the columns, are tree
+//  rows (Cell::treeDepth and Cell::twisty). The list has the chevron, its
+//  press and Left and Right for both, so a pane has no code for them. Use
+//  DxuiTreeView for several levels with no columns. docs/dxui-controls.md
+//  lists the other controls.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class DxuiListView : public IDxuiControl, public IDxuiFindTarget, public DxuiListViewTypes
@@ -95,7 +102,7 @@ public:
     void  SetRows           (std::vector<std::vector<Cell>> rows);
     void  SetRowIcon        (int row, std::shared_ptr<const DxuiIconImage> icon);
 
-    //  A group set again under the same label keeps whether it was collapsed.
+    //  A group set again under the same key is collapsed if it was before.
     void                        SetGroups          (std::vector<Group> groups) { m_grouping.SetGroups (groups); }
     const std::vector<Group> &  GetGroups          () const                    { return m_grouping.m_groups; }
 
@@ -111,9 +118,14 @@ public:
     //  header takes focus but never selection: selecting it selects its rows.
     int                         GetFocusedGroup        () const { return m_focusGroup; }
 
+    //  Where a group header's check box is drawn and pressed, list-relative;
+    //  false for a header with none or out of view.
+    bool                        TryGetGroupCheckRectPx (int group, RECT & outRect) const { return m_grouping.TryGetGroupCheckRectPx (group, outRect); }
+
     //  Whether an item view cut the item's name short with an ellipsis when it
     //  last drew it, so a host can show the whole of it in a tip.
     bool                        IsItemNameCut          (int row) const { return std::find (m_itemPainter.m_nameCut.begin(), m_itemPainter.m_nameCut.end(), row) != m_itemPainter.m_nameCut.end(); }
+
     //  The group whose header is under a point, in the same coordinates as
     //  HitTestRow, or -1.
     int   HitTestGroupHeader (int xPx, int yPx) const { return m_grouping.HitTestGroupHeader (xPx, yPx); }
@@ -610,6 +622,19 @@ public:
     void  SetOnCheckToggled     (CheckToggledFn cb)              { m_onCheckToggled = std::move (cb); }
     void  SetSelectOnCheckPress (bool select)                    { m_rows.SetSelectOnCheckPress (select); }
 
+    //  A press on a group header's check box, or Space on the header. The
+    //  host sets the groups again with the new state.
+    void  SetOnGroupCheckToggled (GroupCheckToggledFn cb)        { m_onGroupCheckToggled = std::move (cb); }
+
+    //  A tree row (Cell::treeDepth) opened or closed by a press on its
+    //  chevron, or by Right or Left. The host sets the rows again. The list
+    //  moves the selection to a child or the parent itself.
+    void  SetOnTreeToggled       (TreeToggledFn cb)              { m_onTreeToggled = std::move (cb); }
+
+    //  A tree row's chevron, list-relative; false for a row with none or out
+    //  of view.
+    bool  TryGetChevronRectPx    (int row, RECT & outRect) const { return m_rows.TryGetChevronRectPx (row, outRect); }
+
     // Mouse activation policy. By default a click release over a row raises
     // onActivateRow; with double-click required, the release only activates
     // on the second click on the same row inside the system double-click
@@ -827,6 +852,10 @@ private:
     int   GetCellIconGapPx    () const { return m_explorerDetails ? (int) std::lround (m_scaler.ToPxf (s_kExplorerIconGapDip)) : m_scaler.ToPx (DxuiListColumns::s_kCellIconGapDip); }
     int   GetDetailsLeftPx    () const { return m_explorerDetails ? (int) std::lround (m_scaler.ToPxf (s_kItemsLeftDip)) : 0; }
     int   GetCheckBoxPx       () const;
+
+    //  Selects the row on a line, or the one under it for a header; a
+    //  collapsed group's header is selected itself.
+    void  SelectSeedLine      (int line);
     int   GetCheckBoxSpanPx   () const;
     int   GetCheckBoxLeftPx   () const { return (int) std::lround (m_scaler.ToPxf (s_kExplorerCheckBoxLeftDip)); }
     int   GetCheckBoxTopPx    () const { return (int) std::lround (m_scaler.ToPxf (s_kExplorerCheckBoxTopDip)); }
@@ -1014,6 +1043,8 @@ private:
     std::function<void (int, int)>    m_onColumnResized;
     std::function<void()>             m_onPaste;
     CheckToggledFn                    m_onCheckToggled;
+    GroupCheckToggledFn               m_onGroupCheckToggled;
+    TreeToggledFn                     m_onTreeToggled;
 
     int64_t  GetClockMs        () const;
 

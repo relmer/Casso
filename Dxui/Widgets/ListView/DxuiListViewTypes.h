@@ -255,6 +255,18 @@ struct DxuiListViewTypes
         std::wstring  label;
         int           firstRow  = 0;
         bool          collapsed = false;   // its rows hidden, the header kept
+
+        //  A check box ahead of the label, as a cell's is.
+        Cell::Check   check     = Cell::Check::None;
+
+        //  The tip over the header.
+        std::wstring  tip;
+
+        //  Groups set again are matched by key, or by label with no key, to
+        //  stay collapsed. A label with a count in it needs a key.
+        std::wstring  key;
+
+        const std::wstring &  GetKey () const { return key.empty() ? label : key; }
     };
 
     // Virtual (provider) row model. Instead of materializing every row up
@@ -378,6 +390,12 @@ struct DxuiListViewTypes
 
     //  A check box toggled: the row, the column, and the state it asks for.
     using CheckToggledFn = std::function<void (int row, size_t column, bool checked)>;
+
+    //  A group header's check box toggled: the group and its new state.
+    using GroupCheckToggledFn = std::function<void (int group, bool checked)>;
+
+    //  A tree row opened or closed: the row and whether it is to be open.
+    using TreeToggledFn = std::function<void (int row, bool isExpanded)>;
 
     // Resolved scrollbar state for the current rect, columns, and rows.
     // vBar / hBar account for one another (the horizontal bar steals row

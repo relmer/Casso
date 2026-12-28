@@ -749,8 +749,9 @@ bool DxuiListKeyboard::SelectFocused (bool ctrl)
 //  Characters typed close together build a prefix, so "te" finds Temp ahead
 //  of Tools. The same character typed again steps to the next row starting
 //  with it instead, as Explorer's does. A new search begins below the current
-//  row; a growing prefix starts at the current row, so it stays put while the
-//  row still matches. Either way the search wraps around the end.
+//  row; a growing prefix starts at the current row, which stays the current
+//  one while it matches. Either way the search wraps around the end, and a row
+//  under a collapsed header is passed over.
 //
 //  A row's text is matched past what leads it in a list drawn as a tree: the
 //  spaces of its indent and its expander's glyph.
@@ -795,6 +796,11 @@ bool DxuiListKeyboard::HandleTypeAhead (wchar_t ch)
         int                                           row   = ((from + step) % rows + rows) % rows;
         const std::vector<DxuiListViewTypes::Cell>  & cells = m_list.GetRowCells (row);
         size_t                                        lead  = 0;
+
+        if (m_list.m_grouping.GetLineOfRow (row) < 0)
+        {
+            continue;
+        }
 
         while (!cells.empty() && lead < cells[0].text.size() && (iswspace (cells[0].text[lead]) || cells[0].text[lead] >= kFirstGlyph))
         {

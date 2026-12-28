@@ -74,44 +74,6 @@ WatchesPane::~WatchesPane() = default;
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  WatchesPane::RouteContentMouse
-//
-//  A press on a C row's expander expands or collapses it at once.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool WatchesPane::RouteContentMouse (const DxuiMouseEvent & ev)
-{
-    const DebuggerViewSnapshot  * snapshot = m_latest.Get();
-    RECT                          bounds   = m_list->GetBounds();
-    int                           row      = -1;
-
-
-
-    if (ev.kind != DxuiMouseEventKind::Down || ev.button != DxuiMouseButton::Left || snapshot == nullptr ||
-        !m_list->IsVisible() || !m_paneRouting.IsRoutable (m_list) || !DxuiDockSite::Contains (bounds, ev.positionDip))
-    {
-        return false;
-    }
-
-    row = m_list->HitTestRow (ev.positionDip.x - bounds.left, ev.positionDip.y - bounds.top);
-
-    if (IsOnExpander (row, ev.positionDip.x - bounds.left) && TryToggleC (row))
-    {
-        ApplyRows (*snapshot);
-        m_paneLayout.Repaint();
-        return true;
-    }
-
-    return false;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  WatchesPane::Configure
 //
 //  The ID column has "Auto" for what the instruction touches, a watch's
@@ -159,7 +121,7 @@ void WatchesPane::Configure()
     {
         const DebuggerViewSnapshot  * snapshot = m_latest.Get();
 
-        //  A double-click's press has toggled the row already.
+        //  A double-click edits the cell it is on.
         bool  isMouse = DxuiInputState::IsKeyDown (VK_LBUTTON);
 
 
@@ -167,6 +129,19 @@ void WatchesPane::Configure()
         if (!isMouse && snapshot != nullptr && TryToggleC (row))
         {
             ApplyRows (*snapshot);
+        }
+    });
+
+    m_list->SetOnTreeToggled ([this] (int row, bool)
+    {
+        const DebuggerViewSnapshot  * snapshot = m_latest.Get();
+
+
+
+        if (snapshot != nullptr && TryToggleC (row))
+        {
+            ApplyRows (*snapshot);
+            m_paneLayout.Repaint();
         }
     });
 
@@ -977,44 +952,9 @@ const CWatchRow * WatchesPane::GetCRowAt (int row, std::string & key) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  WatchesPane::IsOnExpander
-//
-//  Whether a point, in the list's pixels, is on the expander of a C row that
-//  expands: the slot before its name, at least a row's height wide.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool WatchesPane::IsOnExpander (int row, int x) const
-{
-    const CWatchRow  * cRow = nullptr;
-    std::string        key;
-    RECT               cell = {};
-    int                wide = 0;
-
-
-
-    cRow = GetCRowAt (row, key);
-
-    if (cRow == nullptr || !cRow->isExpandable || !m_list->GetCellTextRectPx (row, GetFirstGridField() + 1, cell))
-    {
-        return false;
-    }
-
-    wide = (std::max) (m_list->GetTreeStepPx(), (int) (cell.bottom - cell.top));
-
-    return x >= cell.left - wide && x < cell.left;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  WatchesPane::TryToggleC
 //
-//  Expands or collapses a C row that expands: from the keyboard on any of
-//  it, and from a press on its expander.
+//  Expands or collapses a C row that expands.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1037,71 +977,6 @@ bool WatchesPane::TryToggleC (int row)
         m_cExpanded.insert (key);
     }
 
-    return true;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  WatchesPane::TryMoveInCTree
-//
-//  The Right arrow expands a C row that expands and is closed. The Left arrow
-//  closes one that is open, and on any other C row below the top level
-//  selects the row above it that is one level up, as a tree view does.
-//  Returns true when the key changed the pane.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool WatchesPane::TryMoveInCTree (int row, bool isLeft)
-{
-    const CWatchRow    * cRow     = nullptr;
-    const CWatchRow    * above    = nullptr;
-    std::string          key;
-    std::string          aboveKey;
-    bool                 isOpen   = false;
-    int                  parent   = -1;
-
-
-
-    cRow = GetCRowAt (row, key);
-
-    if (cRow == nullptr)
-    {
-        return false;
-    }
-
-    isOpen = m_cExpanded.contains (key);
-
-    if (cRow->isExpandable && isOpen == isLeft)
-    {
-        (void) TryToggleC (row);
-        return true;
-    }
-
-    if (!isLeft || cRow->depth == 0)
-    {
-        return false;
-    }
-
-    for (int candidate = row - 1; candidate >= 0 && parent < 0; candidate--)
-    {
-        above = GetCRowAt (candidate, aboveKey);
-
-        if (above != nullptr && above->depth < cRow->depth)
-        {
-            parent = candidate;
-        }
-    }
-
-    if (parent < 0)
-    {
-        return false;
-    }
-
-    m_list->SetSelectedRow (parent);
     return true;
 }
 
@@ -1870,48 +1745,7 @@ bool WatchesPane::RouteEditKey (const DxuiKeyEvent & ev, IDxuiControl * focused)
         return true;
     }
 
-    if (!ev.ctrl && !ev.shift && (ev.vk == VK_LEFT || ev.vk == VK_RIGHT))
-    {
-        return TryArrowKeyC (ev.vk == VK_LEFT);
-    }
-
     return false;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  WatchesPane::TryArrowKeyC
-//
-//  Applies the Left or Right arrow to the selected row when it is a C row.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool WatchesPane::TryArrowKeyC (bool isLeft)
-{
-    const DebuggerViewSnapshot  * snapshot = m_latest.Get();
-    int                           row      = m_list->GetSelectedRow();
-    bool                          isChange = false;
-
-
-
-    if (snapshot == nullptr)
-    {
-        return false;
-    }
-
-    isChange = TryMoveInCTree (row, isLeft);
-
-    if (isChange)
-    {
-        ApplyRows (*snapshot);
-        m_paneLayout.Repaint();
-    }
-
-    return isChange;
 }
 
 

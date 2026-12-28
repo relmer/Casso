@@ -1364,9 +1364,9 @@ void DxuiListHeader::ApplyBodyHeaderFocus()
 
     m_list.SetFocusedHeaderColumn (-1);    // body
 
-    if (m_list.GetSelectedRow() < 0 && m_list.GetRowCount() > 0)
+    if (m_list.GetSelectedRow() < 0)
     {
-        m_list.SetSelectedRow (0);
+        m_list.SelectSeedLine (0);
     }
 }
 

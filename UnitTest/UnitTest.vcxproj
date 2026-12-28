@@ -1319,6 +1319,7 @@
     <ClCompile Include="Dxui\DxuiListViewFindTests.cpp" />
     <ClCompile Include="Dxui\DxuiHexViewSelectionContrastTests.cpp" />
     <ClCompile Include="Dxui\DxuiListViewTextSelectionTests.cpp" />
+    <ClCompile Include="Dxui\DxuiListViewTreeTests.cpp" />
     <ClCompile Include="Dxui\DxuiListViewScrolledHitTests.cpp" />
     <ClCompile Include="Dxui\DxuiListViewScrollKeepTests.cpp" />
     <ClCompile Include="Dxui\DxuiListViewScrollModelTests.cpp" />

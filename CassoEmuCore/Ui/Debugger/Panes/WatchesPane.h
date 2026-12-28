@@ -56,7 +56,6 @@ public:
     DebuggerPaneFrame          * GetFindFrame      () const override { return m_frame.get(); }
     void                         Apply             (const DebuggerViewSnapshot & snapshot) override;
     bool                         RouteEditKey      (const DxuiKeyEvent & ev, IDxuiControl * focused) override;
-    bool                         RouteContentMouse (const DxuiMouseEvent & ev) override;
     bool                         AddMenuItems      (DxuiListView * list, int row, PaneMenuItems & items) override;
     bool                         CanUndo           (bool redo) const override;
     std::wstring                 GetUndoText       (bool redo) const override;
@@ -138,11 +137,8 @@ private:
     DxuiListView::Cell::Twisty       GetTwisty      (const CWatchRow & row, const std::string & key) const;
     static int                       GetTreeDepth   (const CWatchRow & row, DxuiListView::Cell::Twisty twisty);
     static void                      SetMissingCell (const CWatchRow & row, DxuiListView::Cell & value);
-    bool                             IsOnExpander   (int row, int x) const;
     bool                             TryToggleC     (int row);
     const CWatchRow                * GetCRowAt      (int row, std::string & key) const;
-    bool                             TryMoveInCTree (int row, bool isLeft);
-    bool                             TryArrowKeyC   (bool isLeft);
     const CWatchRow                * FindManualC    (int id, std::string & key) const;
 
     //  The selected rows a user can remove: the watches and the zero-page

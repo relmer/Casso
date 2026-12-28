@@ -255,12 +255,13 @@ namespace WatchesPaneCRowsTests
                 return (int) cell.left;
             }
 
-            //  A left-button press at `x` in the list's pixels on a row, as
-            //  the window routes it; returns whether the pane took it.
+            //  A left-button press at `x` in the list's pixels on a row;
+            //  returns whether it opened or closed the row.
             bool  Press (int row, int x)
             {
                 RECT            cell  = {};
                 DxuiMouseEvent  press;
+                std::wstring    name  = GetName (row);
 
 
 
@@ -270,22 +271,27 @@ namespace WatchesPaneCRowsTests
                 press.kind        = DxuiMouseEventKind::Down;
                 press.button      = DxuiMouseButton::Left;
                 press.positionDip = { GetGrid()->GetBounds().left + x, GetGrid()->GetBounds().top + (cell.top + cell.bottom) / 2 };
-                return GetPane().RouteContentMouse (press);
+                (void) GetGrid()->AsControl().OnMouse (press);
+
+                return GetName (row) != name;
             }
 
-            //  A press of an arrow key with the row selected and the list
-            //  focused; returns whether the pane took the key.
+            //  A press of an arrow key with the row selected; returns whether
+            //  it opened or closed the row, or selected another.
             bool  PressArrow (int row, WPARAM vk)
             {
                 DxuiKeyEvent       key;
                 DxuiEditableGrid * grid = GetGrid();
+                std::wstring       name = GetName (row);
 
 
 
                 grid->SetSelectedRow (row);
                 key.kind = DxuiKeyEventKind::Down;
                 key.vk   = vk;
-                return GetPane().RouteEditKey (key, grid);
+                (void) grid->OnKey (key);
+
+                return GetName (row) != name || grid->GetSelectedRow() != row;
             }
 
             //  The list row whose Watch cell has the text, or -1.
@@ -533,8 +539,9 @@ namespace WatchesPaneCRowsTests
         }
 
 
-        //  The Right arrow on a row that doesn't expand, or is open already,
-        //  does nothing; the Left arrow on a member selects its parent.
+        //  The Right arrow on a row that doesn't expand does nothing, and on
+        //  one that is open it selects the first member; the Left arrow on a
+        //  member selects its parent.
         TEST_METHOD (LeftOnAMemberSelectsItsParent)
         {
             Rig  rig (true);
@@ -551,7 +558,8 @@ namespace WatchesPaneCRowsTests
             Assert::IsTrue (rig.PressArrow (row, VK_RIGHT));
 
             Assert::IsFalse (rig.PressArrow (row + 1, VK_RIGHT), L"x is a scalar");
-            Assert::IsFalse (rig.PressArrow (row, VK_RIGHT),     L"b is open already");
+            Assert::IsTrue  (rig.PressArrow (row, VK_RIGHT),     L"b is open already");
+            Assert::AreEqual (row + 1, rig.GetGrid()->GetSelectedRow(), L"so its member is selected");
 
             Assert::IsTrue (rig.PressArrow (row + 1, VK_LEFT));
             Assert::AreEqual (row, rig.GetGrid()->GetSelectedRow(), L"the parent is selected");
